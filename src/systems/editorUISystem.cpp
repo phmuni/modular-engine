@@ -484,36 +484,8 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     toggleCheckbox("VSync", Toggle::VSync, "Off shows how fast the engine can actually run");
   }
 
+  // What the scene looks like and what it costs: resolution, antialiasing, detail and lighting
   if (ImGui::CollapsingHeader("Rendering")) {
-    toggleCheckbox("Wireframe", Toggle::Wireframe);
-    toggleCheckbox("Shadows", Toggle::Shadows);
-    toggleCheckbox("Gamma-correct lighting", Toggle::GammaCorrect, "Lights in linear space; off is the old look");
-    toggleCheckbox("Bloom", Toggle::Bloom, "Glow around light brighter than white (emission, highlights)");
-    toggleCheckbox("Game UI debugger", Toggle::UIDebugger, "RmlUi's element inspector and log for the game UI");
-    ImGui::Checkbox("Show navigation", &m_showNavigation);
-    if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("The walkable cells of the navigation map (nav.build) and the last path found");
-  }
-
-  if (ImGui::CollapsingHeader("Simulation")) {
-    toggleCheckbox("Paused", Toggle::Paused, "Freezes particles and game logic; the camera keeps moving");
-    float timeScale = timeSystem.getTimeScale();
-    if (ImGui::SliderFloat("Time scale", &timeScale, 0.0f, 4.0f, "%.2fx"))
-      timeSystem.setTimeScale(timeScale);
-    if (ImGui::SmallButton("Reset to 1x"))
-      timeSystem.setTimeScale(1.0f);
-  }
-
-  if (ImGui::CollapsingHeader("Interface", ImGuiTreeNodeFlags_DefaultOpen)) {
-    int percent = static_cast<int>(std::lround(m_uiScale * 100.0f));
-    if (ImGui::SliderInt("UI scale", &percent, static_cast<int>(kMinUiScale * 100.0f),
-                         static_cast<int>(kMaxUiScale * 100.0f), "%d%%")) {
-      m_uiScaleUser = static_cast<float>(percent) / 100.0f;
-      ImGui::MarkIniSettingsDirty();
-    }
-    if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("Size of the panels and text. Starts from the display's scale (%.0f%% here); kept between runs",
-                        systemManager.getSystem<WindowSystem>().getAutoUiScale() * 100.0f);
     // The 3D scene only: these panels stay at the screen's own resolution
     int renderPercent = static_cast<int>(std::lround(engine.renderScale() * 100.0f));
     if (ImGui::SliderInt("Render scale", &renderPercent, static_cast<int>(Renderer::kMinRenderScale * 100.0f),
@@ -558,6 +530,9 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Models far enough that a simplified version differs by under a pixel times this are drawn "
                         "with it. 1 is about a pixel; higher takes coarser versions sooner, 0 turns them off.");
+    toggleCheckbox("Shadows", Toggle::Shadows);
+    toggleCheckbox("Gamma-correct lighting", Toggle::GammaCorrect, "Lights in linear space; off is the old look");
+    toggleCheckbox("Bloom", Toggle::Bloom, "Glow around light brighter than white (emission, highlights)");
     // Ambient occlusion (the scene's radius and intensity are the Skybox's: this edits those when there is one)
     bool ssaoOn = engine.ssao();
     if (ImGui::Checkbox("Ambient occlusion", &ssaoOn))
@@ -579,6 +554,16 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
       changed |= ImGui::DragFloat("Intensity##ssao", &ssao.intensity, 0.01f, 0.0f, SsaoSettings::kMaxIntensity, "%.2f");
       if (changed)
         engine.setSsaoSettings(ssao);
+    }
+  }
+
+  // Views for finding problems: they change what is drawn, not the game
+  if (ImGui::CollapsingHeader("Debug views")) {
+    toggleCheckbox("Wireframe", Toggle::Wireframe);
+    ImGui::Checkbox("Show navigation", &m_showNavigation);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("The walkable cells of the navigation map (nav.build) and the last path found");
+    if (engine.ssao()) {
       bool debugView = engine.ssaoDebugView();
       if (ImGui::Checkbox("Show AO only##ssao", &debugView))
         engine.setSsaoDebugView(debugView);
@@ -590,6 +575,29 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
       if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Colors the scene by how many lights reach each pixel (blue: 1, red: 16 or more)");
     }
+    toggleCheckbox("Game UI debugger", Toggle::UIDebugger, "RmlUi's element inspector and log for the game UI");
+  }
+
+  if (ImGui::CollapsingHeader("Simulation")) {
+    toggleCheckbox("Paused", Toggle::Paused, "Freezes particles and game logic; the camera keeps moving");
+    float timeScale = timeSystem.getTimeScale();
+    if (ImGui::SliderFloat("Time scale", &timeScale, 0.0f, 4.0f, "%.2fx"))
+      timeSystem.setTimeScale(timeScale);
+    if (ImGui::SmallButton("Reset to 1x"))
+      timeSystem.setTimeScale(1.0f);
+  }
+
+  // The editor itself: the size of its panels and how they are laid out
+  if (ImGui::CollapsingHeader("Interface", ImGuiTreeNodeFlags_DefaultOpen)) {
+    int percent = static_cast<int>(std::lround(m_uiScale * 100.0f));
+    if (ImGui::SliderInt("UI scale", &percent, static_cast<int>(kMinUiScale * 100.0f),
+                         static_cast<int>(kMaxUiScale * 100.0f), "%d%%")) {
+      m_uiScaleUser = static_cast<float>(percent) / 100.0f;
+      ImGui::MarkIniSettingsDirty();
+    }
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Size of the panels and text. Starts from the display's scale (%.0f%% here); kept between runs",
+                        systemManager.getSystem<WindowSystem>().getAutoUiScale() * 100.0f);
     if (ImGui::SmallButton("Reset scale")) {
       m_uiScaleUser = 0.0f;
       ImGui::MarkIniSettingsDirty();
