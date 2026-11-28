@@ -5,7 +5,8 @@ The six projects are the ones `launcher --create` makes: Lua, C++ and C++ + Lua 
 an empty project. Every game runs with --deterministic and `--script tools/smoke/<example|empty>.lua`, which plays it
 the way a player would, by clicking the buttons of its documents (ui.click): the example games go main menu -> Options
 -> Back -> Play -> pause menu (Options, Resume) -> game over (Try again, Main menu) -> Play; the empty ones open the
-pause menu, visit Options and Resume. A game fails the test when it exits with an error, hangs (timeout), logs an
+pause menu, visit Options and Resume. Space Aliens (a Lua game under assets/games/aliens, started with `bin/engine aliens`)
+is played the same way by tools/smoke/aliens.lua, after the projects. A game fails the test when it exits with an error, hangs (timeout), logs an
 error (ERR or FTL lines, which include script errors) or never reaches the script's "SMOKE OK" line.
 
 The C++ and mixed projects are built against this checkout first (the same cmake calls as CI: a full engine build in
@@ -16,7 +17,7 @@ built (bin/<Name> exists) is not built again.
     python3 tools/smoke_templates.py                      all six, built into a temporary folder
     python3 tools/smoke_templates.py --cpp none           only the Lua projects (seconds)
     python3 tools/smoke_templates.py --cpp examples       skip the empty C++ and mixed projects' builds
-    python3 tools/smoke_templates.py LuaGame MixedGame    only these (LuaGame CppGame MixedGame EmptyLua EmptyCpp EmptyMixed)
+    python3 tools/smoke_templates.py LuaGame MixedGame    only these (LuaGame CppGame MixedGame EmptyLua EmptyCpp EmptyMixed Aliens)
     python3 tools/smoke_templates.py --work-dir ~/smoke   keep the projects there (reused by the next run)
     python3 tools/smoke_templates.py --cmake-arg=-DCPM_SDL_SOURCE=... --cmake-arg=...   for the cmake of C++ projects
 
@@ -49,6 +50,8 @@ PROJECTS = [
     ("EmptyCpp", "cpp", True),
     ("EmptyMixed", "mixed", True),
 ]
+
+ALIENS = "Aliens"  # the engine's example game, run from bin/engine rather than a project of its own
 
 
 def run(command, **options):
@@ -92,9 +95,13 @@ def play(folder, name, empty, env):
         if os.path.exists(os.path.join(BIN, mesa)):
             shutil.copy(os.path.join(BIN, mesa), os.path.join(folder, "bin", mesa))
     program = os.path.join(folder, "bin", name + EXE_SUFFIX)
+    return check_run([program, "--deterministic", "--script", script], os.path.join(folder, "bin"), env)
+
+
+def check_run(command, cwd, env):
+    """Runs a game with its driver script; the problems found: a bad exit, a hang, errors logged, no "SMOKE OK"."""
     try:
-        done = run([program, "--deterministic", "--script", script], cwd=os.path.join(folder, "bin"), env=env,
-                   timeout=RUN_TIMEOUT_SECONDS)
+        done = run(command, cwd=cwd, env=env, timeout=RUN_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired as hang:
         log = (hang.stdout or b"") + (hang.stderr or b"")
         log = log.decode("utf-8", "replace") if isinstance(log, bytes) else log
@@ -109,6 +116,14 @@ def play(folder, name, empty, env):
     return problems
 
 
+def play_aliens(env):
+    """Runs `engine aliens` with tools/smoke/aliens.lua; returns the problems found."""
+    program = os.path.join(BIN, "engine" + EXE_SUFFIX)
+    if not os.path.exists(program):
+        return ["bin/engine is not built (cmake --build build)"]
+    return check_run([program, "aliens", "--deterministic", "--script", os.path.join(SCRIPTS, "aliens.lua")], BIN, env)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("projects", nargs="*", metavar="PROJECT", help="only these (default: all six)")
@@ -119,11 +134,12 @@ def main():
     parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 2, help="parallel compile jobs")
     options = parser.parse_args()
 
-    known = [name for name, _, _ in PROJECTS]
+    known = [name for name, _, _ in PROJECTS] + [ALIENS]
     for name in options.projects:
         if name not in known:
             sys.exit(f"unknown project {name} (one of {', '.join(known)})")
     chosen = [p for p in PROJECTS if not options.projects or p[0] in options.projects]
+    aliens = not options.projects or ALIENS in options.projects
     if not options.projects:
         if options.cpp == "none":
             chosen = [p for p in chosen if p[1] == "lua"]
@@ -143,7 +159,7 @@ def main():
     listed = launcher_list()
     saved = open(listed, "rb").read() if listed and os.path.exists(listed) else None
     try:
-        return run_all(chosen, options, work_dir, env)
+        return run_all(chosen, aliens, options, work_dir, env)
     finally:
         if listed and saved is not None:
             with open(listed, "wb") as file:
@@ -161,7 +177,7 @@ def launcher_list():
     return None
 
 
-def run_all(chosen, options, work_dir, env):
+def run_all(chosen, aliens, options, work_dir, env):
     failures = []
     total = time.time()
     for name, kind, empty in chosen:
@@ -183,7 +199,17 @@ def run_all(chosen, options, work_dir, env):
             failures.append(name)
             for problem in problems:
                 print("    " + problem.replace("\n", "\n    "))
-    print(f"{len(chosen) - len(failures)}/{len(chosen)} passed in {time.time() - total:.1f} s (projects in {work_dir})")
+    if aliens:
+        print(f"{ALIENS:12}", end=" ", flush=True)
+        start = time.time()
+        problems = play_aliens(env)
+        print(("ok   " if not problems else "FAIL ") + f"(total {time.time() - start:.1f} s)")
+        if problems:
+            failures.append(ALIENS)
+            for problem in problems:
+                print("    " + problem.replace("\n", "\n    "))
+    count = len(chosen) + (1 if aliens else 0)
+    print(f"{count - len(failures)}/{count} passed in {time.time() - total:.1f} s (projects in {work_dir})")
     return 1 if failures else 0
 
 

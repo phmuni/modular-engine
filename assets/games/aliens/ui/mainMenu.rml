@@ -1,0 +1,21 @@
+<rml>
+<head>
+	<title>Main menu</title>
+	<link type="text/rcss" href="pauseMenu.rcss"/>
+	<link type="text/rcss" href="screens.rcss"/>
+</head>
+<!-- The main menu, shown by game.lua with ui.menu("games/aliens/ui/mainMenu.rml"): a menu like the pause menu, with the
+     same data model (named after this file, mainMenu) and events (see the README, under Menus). action('play') reaches
+     the game script's onMenuAction(menu, name); open(...) shows the Options screen over this one (Back or Escape
+     returns); quit() ends the game. -->
+<body data-model="mainMenu">
+	<div class="card hero">
+		<div class="title big">Space Aliens</div>
+		<div class="subtitle">Four waves of invaders. Hold the line.</div>
+		<button data-event-click="action('play')">Play</button>
+		<button data-event-click="open('games/aliens/ui/options.rml')">Options</button>
+		<button class="quit" data-event-click="quit()">Quit</button>
+		<div class="best">Best <span id="menu-best">0</span></div>
+	</div>
+</body>
+</rml>

@@ -1,0 +1,40 @@
+{
+  "format": "modular-engine-scene",
+  "version": 2,
+  "entities": [
+    {
+      "name": "Alien",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            30,
+            0,
+            0
+          ],
+          "scale": [
+            1.5,
+            1.5,
+            1.5
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/alien/alien.glb"
+        },
+        "Collision": {
+          "layer": "enemy"
+        },
+        "Tags": [
+          "alien"
+        ],
+        "Script": {
+          "path": "games/aliens/scripts/alien.lua"
+        }
+      }
+    }
+  ]
+}

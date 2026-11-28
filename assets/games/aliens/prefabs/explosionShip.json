@@ -1,0 +1,55 @@
+{
+  "format": "modular-engine-scene",
+  "version": 2,
+  "entities": [
+    {
+      "name": "Explosion",
+      "components": {
+        "Transform": {},
+        "ParticleEmitter": {
+          "emissionShape": "sphere",
+          "emitRate": 350.0,
+          "particleLifetime": 1.375,
+          "speed": 13.75,
+          "speedVariance": 7.5,
+          "size": 0.875,
+          "sizeDecay": 0.9,
+          "gravity": [
+            0,
+            0,
+            0
+          ],
+          "startColor": [
+            0.2,
+            1.0,
+            0.8,
+            1.0
+          ],
+          "endColor": [
+            0.06,
+            0.3,
+            0.24,
+            0.0
+          ],
+          "emitDirection": [
+            0,
+            0,
+            1
+          ],
+          "spread": 1.0,
+          "maxParticles": 35,
+          "additiveBlending": true
+        },
+        "Tags": [
+          "explosion"
+        ],
+        "Script": {
+          "path": "games/aliens/scripts/explosion.lua",
+          "properties": {
+            "life": 1.2375
+          }
+        }
+      }
+    }
+  ]
+}

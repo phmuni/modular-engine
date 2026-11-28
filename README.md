@@ -174,7 +174,7 @@ modular-engine/
 ├── src/                        # Source and header files
 │   ├── components/             # ECS component definitions and their JSON form for scene files
 │   ├── foundation/             # Core engine, ECS, config and file caches
-│   ├── game/                   # Example apps: Space Aliens, Black Hole, Stress, a model viewer and a scene browser
+│   ├── game/                   # Example apps: Space Aliens (a few lines that start its Lua game), Black Hole, Stress, a model viewer and a scene browser
 │   ├── rendering/              # Renderer and resources: meshes, materials, texture conversion and streaming
 │   └── systems/                # ECS systems: rendering, lights, audio, game UI, scenes, editor UI...
 ├── cmake/                      # CPM package manager script
@@ -209,14 +209,27 @@ cmake --build build
 **3. Run:**
 
 ```bash
-./bin/engine              # Space Aliens
+./bin/engine              # Space Aliens (a Lua game, assets/games/aliens/)
 ./bin/engine blackhole    # Black hole
 ./bin/engine stress       # 2500 lit, shadowed boxes (for benchmarking)
 ./bin/engine view path/to/model.glb   # any OBJ or glTF/GLB, framed automatically
 ./bin/engine scene [file.json]        # scene files in assets/scenes; [ and ] switch between them
 ```
 
-In Space Aliens a chase camera follows the ship: `W` `A` `S` `D` or the arrows fly up, down and sideways, `Space` fires, and four waves of aliens fly in from the far end into formations, shoot at the ship and dive at it.
+In Space Aliens a chase camera follows the ship: `W` `A` `S` `D` or the arrows (or a gamepad's left stick) fly up, down and sideways, `Space` fires, `Esc` pauses, and four waves of aliens fly in from the far end into formations, shoot at the ship and dive at it.
+
+**Space Aliens is the reference for making a game with the engine**, and it is written the way a new game is: in Lua, with no C++ of its own (`examples/spaceAliens.h` only loads the scene and starts the game script, as the Lua runner does). Everything is in [`assets/games/aliens/`](assets/games/aliens/):
+
+| File | What it shows |
+| --- | --- |
+| [`scene.json`](assets/games/aliens/scene.json) | The scene file: camera, sky, three directional lights, a particle starfield, the ship and the reticle (an entity with four children), and the collision layers that keep aliens and shots from hitting each other |
+| [`scripts/game.lua`](assets/games/aliens/scripts/game.lua) | The game script: formations, waves as a coroutine (`engine.run`, `wait`), dives and enemy fire, score and lives, the menus (`ui.menu`, `ui.pauseMenu`, `onMenuAction`), the HUD, saved best score (`save`), sounds and music |
+| [`scripts/ship.lua`](assets/games/aliens/scripts/ship.lua), [`alien.lua`](assets/games/aliens/scripts/alien.lua), [`shot.lua`](assets/games/aliens/scripts/shot.lua), [`explosion.lua`](assets/games/aliens/scripts/explosion.lua), [`camera.lua`](assets/games/aliens/scripts/camera.lua) | Entity scripts with `properties` (tunable in the editor's Properties panel), input actions and axes, tweens (`tween.value` flies an alien into its slot), collision events (`onOverlap`), ray tests against collision boxes (`physics.raycastBoxes`) and `camera.lookAt` |
+| [`prefabs/`](assets/games/aliens/prefabs/) | The alien, the two kinds of shot and the explosions, spawned with `engine.spawn` |
+| [`ui/`](assets/games/aliens/ui/) | The HUD (changed by element id with `ui.text`, `ui.class` and `ui.style`) and the main menu, pause menu, Options and game over documents, built on the generic menu data model |
+| [`input.json`](assets/games/aliens/input.json) | The actions and axes, for keys and a gamepad |
+
+[`tools/smoke/aliens.lua`](tools/smoke/aliens.lua) plays it from the main menu to the game over screen, and [`tests/lua/aliens.lua`](tests/lua/aliens.lua) tests its rules.
 
 In the black hole example and the model viewer the camera orbits on its own: `←` `→` orbit, `↑` `↓` change the elevation and `W` `S` zoom.
 
@@ -343,7 +356,7 @@ The optimizations are instanced drawing for opaque models and shadows, sparse-se
 
 ## Usage
 
-The engine exposes an `App` base class — override `setup()` and `update()` to implement your game logic. [`examples/`](examples/) contains four examples, a complete game (Space Aliens), a black hole scene, a stress scene for benchmarking and a model viewer, all launched from [`examples/main.cpp`](examples/main.cpp) (`./bin/engine --help` lists them).
+The engine exposes an `App` base class — override `setup()` and `update()` to implement your game logic. [`examples/`](examples/) contains four examples, a complete game (Space Aliens, written in Lua: see [Run](#building)), a black hole scene, a stress scene for benchmarking and a model viewer, all launched from [`examples/main.cpp`](examples/main.cpp) (`./bin/engine --help` lists them).
 
 ### Creating a game
 
@@ -1211,7 +1224,7 @@ if (engine.isColliding(player, door))
 
 Two static boxes (`Collision::isStatic`) are never reported, nor are boxes on layers that do not collide (see [Collision layers](#collision-layers)); `engine.raycast` takes a layer mask too. Pairs are found by sorting the boxes along one axis, not by testing every pair.
 
-`withModelCollision(fit)` sizes the box to the model's bounds as rotated and scaled, instead of a size you guess; `fit` below 1 makes a forgiving hitbox (Space Aliens uses 0.6 for the ship). The box does not rotate with the entity: after turning it a lot, call `engine.fitCollisionToModel(entity, fit)` again.
+`withModelCollision(fit)` sizes the box to the model's bounds as rotated and scaled, instead of a size you guess; `fit` below 1 makes a forgiving hitbox (Space Aliens' ship uses 0.6, in [`ship.lua`](assets/games/aliens/scripts/ship.lua)). The box does not rotate with the entity: after turning it a lot, call `engine.fitCollisionToModel(entity, fit)` again.
 
 Rays find the nearest box along a line, optionally only entities with a given component. With the distance a fast object moves in a frame, they are a swept test that thin targets cannot slip through:
 
@@ -1658,7 +1671,7 @@ void update(Engine& engine, float dt) override {
 </rml>
 ```
 
-RCSS has no default style sheet, so give `div` a `display: block`. Lato is loaded as `font-family: LatoLatin`; `engine.loadUIFont` adds others. Clicks and key presses the UI uses don't reach the game, and `pointer-events: none` lets clicks pass through HUD areas. `F9` opens RmlUi's debugger to inspect elements and see style errors. The Space Aliens HUD ([`assets/ui/aliens/`](assets/ui/aliens/)) is a complete example.
+RCSS has no default style sheet, so give `div` a `display: block`. Lato is loaded as `font-family: LatoLatin`; `engine.loadUIFont` adds others. Clicks and key presses the UI uses don't reach the game, and `pointer-events: none` lets clicks pass through HUD areas. `F9` opens RmlUi's debugger to inspect elements and see style errors. In Lua there is no data model to bind: a HUD gives its elements ids and the script changes them with `ui.text`, `ui.class` and `ui.style`. The Space Aliens HUD ([`assets/games/aliens/ui/hud.rml`](assets/games/aliens/ui/hud.rml), driven by `game.lua`) is a complete example, with its menus beside it.
 
 ### Ambient occlusion
 

@@ -1,0 +1,18 @@
+<rml>
+<head>
+	<title>Pause menu</title>
+	<link type="text/rcss" href="pauseMenu.rcss"/>
+</head>
+<!-- The pause menu (Escape while playing), set up by game.lua with ui.pauseMenu{ document = ... }. See the README,
+     under Menus, for its data model (pause_menu) and events; action('menu') reaches the game script's
+     onMenuAction("pause", "menu"). -->
+<body data-model="pause_menu">
+	<div class="card" data-if="screen == 'main'">
+		<div class="title">Paused</div>
+		<button data-event-click="resume()">Resume</button>
+		<button data-event-click="open('games/aliens/ui/options.rml')">Options</button>
+		<button data-event-click="action('menu')">Main menu</button>
+		<button class="quit" data-event-click="quit()">Quit</button>
+	</div>
+</body>
+</rml>

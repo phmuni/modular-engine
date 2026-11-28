@@ -1,0 +1,98 @@
+/* RmlUi has no default style sheet: every element starts as inline, unstyled text */
+body, div { display: block; }
+span { display: inline; }
+
+body {
+	width: 100%;
+	height: 100%;
+	font-family: LatoLatin;
+	font-size: 16dp;
+	color: #e8f6ff;
+	/* The HUD never takes clicks */
+	pointer-events: none;
+}
+
+/* --- Top bar ------------------------------------------------------------------------------------------------- */
+
+#topbar {
+	position: absolute;
+	top: 18dp;
+	left: 24dp;
+	right: 24dp;
+	display: flex;
+	justify-content: space-between;
+	align-items: flex-start;
+}
+
+.panel {
+	min-width: 140dp;
+	padding: 10dp 16dp 12dp;
+	background-color: #0a1428b0;
+	border: 1dp #3ee8ff40;
+	border-radius: 10dp;
+	box-shadow: #3ee8ff22 0 0 18dp 0;
+}
+
+.label {
+	font-size: 12dp;
+	font-weight: bold;
+	letter-spacing: 3dp;
+	color: #8fb4c8;
+	text-transform: uppercase;
+}
+
+#score {
+	font-size: 34dp;
+	font-weight: bold;
+	color: #ffffff;
+	font-effect: glow(0dp 6dp 0dp 0dp #3ee8ffaa);
+	transform-origin: left center;
+	transform: scale(1);
+	transition: transform 0.25s back-out;
+}
+#score.bump { transform: scale(1.18); transition: transform 0.06s cubic-out; }
+
+.invaders { width: 260dp; }
+.invaders .count { color: #ffffff; margin-left: 6dp; }
+
+.bar {
+	height: 8dp;
+	margin-top: 12dp;
+	border-radius: 4dp;
+	background-color: #ffffff14;
+	overflow: hidden;
+}
+.fill {
+	height: 100%;
+	border-radius: 4dp;
+	decorator: horizontal-gradient(#ff4d8d #ffb03e);
+	transition: width 0.3s cubic-out;
+}
+
+.lives { display: flex; margin-top: 12dp; gap: 12dp; }
+.life {
+	width: 20dp;
+	height: 20dp;
+	border-radius: 4dp;
+	decorator: vertical-gradient(#7ff5ff #1aa6d6);
+	box-shadow: #3ee8ff88 0 0 10dp 0;
+	transform: rotate(45deg) scale(1);
+	opacity: 1;
+	transition: opacity 0.4s cubic-out, transform 0.4s back-in;
+}
+.life.lost { opacity: 0.12; transform: rotate(45deg) scale(0.55); }
+
+/* --- Hint ---------------------------------------------------------------------------------------------------- */
+
+#hint {
+	position: absolute;
+	bottom: 26dp;
+	width: 100%;
+	text-align: center;
+	font-size: 14dp;
+	letter-spacing: 2dp;
+	color: #c9e6f5;
+	opacity: 0.85;
+	transition: opacity 1.2s cubic-in-out;
+}
+#hint.hidden { opacity: 0; }

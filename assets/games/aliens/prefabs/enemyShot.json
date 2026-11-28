@@ -1,0 +1,58 @@
+{
+  "format": "modular-engine-scene",
+  "version": 2,
+  "entities": [
+    {
+      "name": "EnemyShot",
+      "components": {
+        "Transform": {
+          "scale": [
+            0.3,
+            0.3,
+            0.9
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "emission": {
+                "color": [
+                  1.0,
+                  0.18,
+                  0.08
+                ],
+                "strength": 7.0
+              }
+            }
+          ]
+        },
+        "Collision": {
+          "min": [
+            -0.45,
+            -0.45,
+            -0.45
+          ],
+          "max": [
+            0.45,
+            0.45,
+            0.45
+          ],
+          "layer": "projectile"
+        },
+        "Tags": [
+          "shot"
+        ],
+        "Script": {
+          "path": "games/aliens/scripts/shot.lua",
+          "properties": {
+            "friendly": false,
+            "life": 6.0,
+            "spin": 400.0
+          }
+        }
+      }
+    }
+  ]
+}

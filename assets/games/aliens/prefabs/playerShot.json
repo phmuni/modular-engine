@@ -1,0 +1,40 @@
+{
+  "format": "modular-engine-scene",
+  "version": 2,
+  "entities": [
+    {
+      "name": "PlayerShot",
+      "components": {
+        "Transform": {
+          "scale": [
+            0.12,
+            0.12,
+            2.0
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "emission": {
+                "color": [
+                  0.15,
+                  1.0,
+                  0.75
+                ],
+                "strength": 7.0
+              }
+            }
+          ]
+        },
+        "Tags": [
+          "shot"
+        ],
+        "Script": {
+          "path": "games/aliens/scripts/shot.lua"
+        }
+      }
+    }
+  ]
+}

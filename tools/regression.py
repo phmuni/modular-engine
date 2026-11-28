@@ -39,7 +39,7 @@ OUT = os.path.join(DATA, "out")
 
 # name -> engine arguments (relative paths resolve from bin/, like the engine's own)
 CASES = {
-    "aliens": ["aliens"],
+    "aliens": ["aliens", "--script", "../tools/smoke/aliens_start.lua"],  # the Lua game, started past its main menu (Play is clicked)
     "blackhole": ["blackhole"],
     "stress": ["stress"],
     "viewer-alien": ["view", "../assets/models/alien/alien.glb"],

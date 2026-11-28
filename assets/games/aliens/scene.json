@@ -1,0 +1,438 @@
+{
+  "format": "modular-engine-scene",
+  "version": 2,
+  "layers": {
+    "ignore": [
+      [
+        "enemy",
+        "enemy"
+      ],
+      [
+        "projectile",
+        "projectile"
+      ],
+      [
+        "projectile",
+        "enemy"
+      ]
+    ]
+  },
+  "entities": [
+    {
+      "name": "Camera",
+      "components": {
+        "Transform": {},
+        "Camera": {
+          "active": true,
+          "position": [
+            0.0,
+            6.6,
+            14.5
+          ],
+          "pitch": -10.0,
+          "yaw": -90.0,
+          "fov": 60.0
+        },
+        "Script": {
+          "path": "games/aliens/scripts/camera.lua"
+        }
+      }
+    },
+    {
+      "name": "Sky",
+      "components": {
+        "Skybox": {
+          "path": "../assets/textures/skybox/space.png",
+          "intensity": 1.0,
+          "ambientColor": [
+            0.9539,
+            0.6873,
+            1.0
+          ],
+          "ambientIntensity": 0.4013
+        }
+      }
+    },
+    {
+      "name": "Sun",
+      "components": {
+        "Transform": {},
+        "Light": {
+          "type": "directional",
+          "direction": [
+            -0.8,
+            -0.25,
+            -0.3
+          ],
+          "color": [
+            1.0,
+            0.15,
+            0.1
+          ],
+          "intensity": 1.3
+        }
+      }
+    },
+    {
+      "name": "Fill",
+      "components": {
+        "Transform": {},
+        "Light": {
+          "type": "directional",
+          "direction": [
+            0.8,
+            -0.22,
+            -0.3
+          ],
+          "color": [
+            0.15,
+            0.3,
+            1.0
+          ],
+          "intensity": 1.0
+        }
+      }
+    },
+    {
+      "name": "Front",
+      "components": {
+        "Transform": {},
+        "Light": {
+          "type": "directional",
+          "direction": [
+            0.0,
+            -0.35,
+            -1.0
+          ],
+          "color": [
+            0.9,
+            0.9,
+            1.0
+          ],
+          "intensity": 0.55
+        }
+      }
+    },
+    {
+      "name": "Starfield",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            4,
+            -90
+          ]
+        },
+        "ParticleEmitter": {
+          "emissionShape": "box",
+          "boxHalfExtents": [
+            40,
+            24,
+            2
+          ],
+          "emitRate": 140.0,
+          "particleLifetime": 3.6,
+          "speed": 30.0,
+          "speedVariance": 8.0,
+          "size": 0.07,
+          "sizeDecay": 0.0,
+          "gravity": [
+            0,
+            0,
+            0
+          ],
+          "startColor": [
+            0.85,
+            0.85,
+            1.0,
+            0.8
+          ],
+          "endColor": [
+            0.85,
+            0.85,
+            1.0,
+            0.0
+          ],
+          "emitDirection": [
+            0,
+            0,
+            1
+          ],
+          "spread": 0.0,
+          "maxParticles": 700,
+          "additiveBlending": true
+        }
+      }
+    },
+    {
+      "name": "Ship",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            4,
+            6
+          ],
+          "scale": [
+            1.4,
+            0.6,
+            1.4
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/spaceship/spaceship.obj"
+        },
+        "Collision": {
+          "layer": "player"
+        },
+        "Script": {
+          "path": "games/aliens/scripts/ship.lua"
+        }
+      }
+    },
+    {
+      "name": "Reticle",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            4.0,
+            -18.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Reticle left",
+      "components": {
+        "Transform": {
+          "position": [
+            -1.1,
+            4.0,
+            -18.0
+          ],
+          "rotation": [
+            0,
+            0,
+            45
+          ],
+          "scale": [
+            0.32,
+            0.32,
+            0.02
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "emission": {
+                "color": [
+                  0.3,
+                  1.0,
+                  0.85
+                ],
+                "strength": 3.0
+              }
+            }
+          ]
+        },
+        "Parent": {
+          "parent": 7,
+          "local": {
+            "position": [
+              -1.1,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0,
+              0,
+              45
+            ],
+            "scale": [
+              0.32,
+              0.32,
+              0.02
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Reticle right",
+      "components": {
+        "Transform": {
+          "position": [
+            1.1,
+            4.0,
+            -18.0
+          ],
+          "rotation": [
+            0,
+            0,
+            45
+          ],
+          "scale": [
+            0.32,
+            0.32,
+            0.02
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "emission": {
+                "color": [
+                  0.3,
+                  1.0,
+                  0.85
+                ],
+                "strength": 3.0
+              }
+            }
+          ]
+        },
+        "Parent": {
+          "parent": 7,
+          "local": {
+            "position": [
+              1.1,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0,
+              0,
+              45
+            ],
+            "scale": [
+              0.32,
+              0.32,
+              0.02
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Reticle down",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            2.9,
+            -18.0
+          ],
+          "rotation": [
+            0,
+            0,
+            45
+          ],
+          "scale": [
+            0.32,
+            0.32,
+            0.02
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "emission": {
+                "color": [
+                  0.3,
+                  1.0,
+                  0.85
+                ],
+                "strength": 3.0
+              }
+            }
+          ]
+        },
+        "Parent": {
+          "parent": 7,
+          "local": {
+            "position": [
+              0.0,
+              -1.1,
+              0.0
+            ],
+            "rotation": [
+              0,
+              0,
+              45
+            ],
+            "scale": [
+              0.32,
+              0.32,
+              0.02
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Reticle up",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            5.1,
+            -18.0
+          ],
+          "rotation": [
+            0,
+            0,
+            45
+          ],
+          "scale": [
+            0.32,
+            0.32,
+            0.02
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "emission": {
+                "color": [
+                  0.3,
+                  1.0,
+                  0.85
+                ],
+                "strength": 3.0
+              }
+            }
+          ]
+        },
+        "Parent": {
+          "parent": 7,
+          "local": {
+            "position": [
+              0.0,
+              1.1,
+              0.0
+            ],
+            "rotation": [
+              0,
+              0,
+              45
+            ],
+            "scale": [
+              0.32,
+              0.32,
+              0.02
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

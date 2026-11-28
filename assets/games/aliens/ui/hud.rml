@@ -1,0 +1,33 @@
+<rml>
+<head>
+	<title>Space Aliens HUD</title>
+	<link type="text/rcss" href="hud.rcss"/>
+</head>
+<!-- The HUD, shown by game.lua with ui.load("games/aliens/ui/hud.rml"). It does not take clicks (the menus are other
+     documents, over it). The game script changes it by element id: ui.text("score", 120), ui.class("score", "bump",
+     true), ui.class("life2", "lost", true), ui.style("fill", "width", "40%"). -->
+<body>
+	<div id="topbar">
+		<div class="panel">
+			<div class="label">Score</div>
+			<div class="score" id="score">0</div>
+		</div>
+
+		<div class="panel invaders">
+			<div class="label">Wave <span id="wave">1</span> &#183; Invaders <span class="count" id="remaining">0</span></div>
+			<div class="bar"><div class="fill" id="fill"></div></div>
+		</div>
+
+		<div class="panel">
+			<div class="label">Lives</div>
+			<div class="lives">
+				<div class="life" id="life1"></div>
+				<div class="life" id="life2"></div>
+				<div class="life" id="life3"></div>
+			</div>
+		</div>
+	</div>
+
+	<div id="hint">WASD / arrows move &#183; SPACE fire &#183; ESC pause</div>
+</body>
+</rml>
