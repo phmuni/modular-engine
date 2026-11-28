@@ -9,11 +9,14 @@
 #include "rendering/ibl.h"
 #include "rendering/reflectionProbes.h"
 #include "rendering/ssao.h"
+#include <algorithm>
 #include <glm/glm.hpp>
 #include <optional>
 #include <string>
 #include <unordered_map>
 
+class Mesh;
+struct Model;
 class ResourceSystem;
 class TransformSystem;
 class LightSystem;
@@ -96,6 +99,17 @@ public:
   std::optional<ProbeData> captureProbe(SystemManager &systemManager, ComponentManager &componentManager, Entity entity);
   // How long the last capture took, in milliseconds (the faces, the pre-filtering and reading it back)
   double lastCaptureMs() const { return m_lastCaptureMs; }
+  // Levels of detail (see Mesh::lodCount): each model is drawn at the coarsest level whose simplification error, seen
+  // from the camera, is under kLodPixelThreshold pixels times the bias, and every pass of the frame (the depth prepass,
+  // the lit pass, the sun's cascades, the point light faces) uses that level, so shadows match what is drawn. A bias
+  // above 1 takes coarser levels sooner, below 1 later; 0 turns levels of detail off (clamped to 0..kMaxLodBias).
+  // A probe's capture always draws full detail.
+  static constexpr float kLodPixelThreshold = 1.0f;
+  static constexpr float kMaxLodBias = 8.0f;
+  void setLodBias(float bias) { m_lodBias = std::clamp(bias, 0.0f, kMaxLodBias); }
+  float lodBias() const { return m_lodBias; }
+  // Triangles the shadow passes (sun and points) sent in the last frame; Renderer's stats have the frame's whole count
+  int getShadowTriangles() const { return m_shadowTriangles; }
   // Models skipped by frustum culling in the last rendered frame
   int getCulledCount() const { return m_culledCount; }
   // Point lights with a cube shadow map, and how many of them had to render it again in the last frame
@@ -133,6 +147,8 @@ private:
   uint32_t m_seenShaderRevision = 0; // ResourceSystem::shaderRevision() when the batches were last built
   float m_shaderTime = 0.0f;
   int m_culledCount = 0;
+  float m_lodBias = 1.0f;
+  int m_shadowTriangles = 0;
   uint32_t m_shadowShaderHandle = 0;
   uint32_t m_tonemapShader = 0;
   uint32_t m_bloomDownsampleShader = 0;
@@ -155,6 +171,12 @@ private:
                   const glm::mat4 &projection, bool gammaCorrect);
 
   void rebuildRenderBatches(ComponentManager &componentManager, ResourceSystem &resourceSystem);
+  // Chooses every model's level of detail for the frame from the camera and stores it in Model::lodLevel
+  void updateLods(ComponentManager &componentManager, ResourceSystem &resourceSystem, TransformSystem &transformSystem,
+                  const glm::mat4 &view, const glm::mat4 &projection);
+  // The level a model is drawn at in this pass: its chosen one, or full detail for a probe's capture and a model that
+  // opted out
+  int drawLevel(const Model &model, const Mesh &mesh) const;
 
   // A probe's capture in progress (see captureProbe): where from, how big, and what it made
   struct ProbeCapture {
@@ -189,6 +211,7 @@ private:
     float radius;
     const std::vector<glm::mat4> *joints = nullptr; // skinned: its pose this frame (for the point light signature)
     int jointOffset = -1;                           // and where it is in the joint buffer
+    int level = 0;                                  // the level of detail it is drawn at
   };
   // Skinned models: every pose of the frame goes into the joint buffer once (gatherJoints), and each draw says where
   // its joints start. jointOffsetOf is -1 for an entity that is not skinned or has no pose.
@@ -217,6 +240,7 @@ private:
     float radius;
     const std::vector<glm::mat4> *joints = nullptr;
     int jointOffset = -1;
+    int level = 0;
     std::vector<ShadowRange> plain;
     std::vector<ShadowRange> custom;
   };

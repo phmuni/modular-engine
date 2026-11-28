@@ -124,6 +124,13 @@ CPMAddPackage(
   GIT_TAG v1.6.0
   DOWNLOAD_ONLY YES
 )
+# Mesh simplification for the levels of detail (compiled below from its sources)
+CPMAddPackage(
+  NAME meshoptimizer
+  GITHUB_REPOSITORY zeux/meshoptimizer
+  GIT_TAG v1.3
+  DOWNLOAD_ONLY YES
+)
 # Scripting: Lua (compiled below from its sources, which have no CMake build of their own) and sol2, the header-only
 # bridge between C++ and Lua
 CPMAddPackage(
@@ -201,6 +208,19 @@ else()
   target_compile_options(recast_static PRIVATE -w "$<$<CONFIG:Debug>:-O2>") # a map builds at full speed in Debug too
 endif()
 
+# --- meshoptimizer ---
+# Only the library's sources (not the glTF tool, the demo or the tests); the engine's .cpp files include its header
+# privately
+file(GLOB MESHOPT_SOURCES "${meshoptimizer_SOURCE_DIR}/src/*.cpp")
+add_library(meshoptimizer_static STATIC ${MESHOPT_SOURCES})
+target_include_directories(meshoptimizer_static SYSTEM PUBLIC "${meshoptimizer_SOURCE_DIR}/src")
+if(MSVC)
+  target_compile_options(meshoptimizer_static PRIVATE /w)
+else()
+  # a mesh simplifies at full speed in Debug too
+  target_compile_options(meshoptimizer_static PRIVATE -w "$<$<CONFIG:Debug>:-O2>")
+endif()
+
 # --- Engine library ---
 add_library(modular_engine STATIC ${SOURCE_FILES} ${GLAD_SOURCE} ${IMGUI_SOURCE} ${MINIAUDIO_SOURCE}
             ${RMLUI_BACKEND_SOURCE} ${IMGUIZMO_SOURCE})
@@ -225,7 +245,7 @@ target_link_libraries(modular_engine PUBLIC
     lua_static
 )
 # Not PUBLIC: no engine header includes Recast or Detour, so games need neither the headers nor the flags
-target_link_libraries(modular_engine PRIVATE recast_static)
+target_link_libraries(modular_engine PRIVATE recast_static meshoptimizer_static)
 if(MSVC)
   target_compile_definitions(modular_engine PUBLIC _CRT_SECURE_NO_WARNINGS)
   # sol2's templates make object files with more sections than MSVC allows by default

@@ -418,6 +418,8 @@ std::optional<SceneSerializer::json> SceneSerializer::saveModel(Entity entity) c
   data["path"] = EngineConfig::relativePath(path);
   if (model->opacity != 1.0f)
     data["opacity"] = model->opacity;
+  if (!model->lod)
+    data["lod"] = false;
 
   const uint32_t shader = resources.getMaterial(0).getShaderHandle();
   const std::vector<uint32_t> *original = resources.getModelMaterials(model->meshHandle, shader);
@@ -475,6 +477,7 @@ void SceneSerializer::loadModel(Entity entity, const json &data) {
   ModelLoadResult loaded = resources.loadModel(EngineConfig::resolveAsset(data.at("path").get<std::string>()), shader);
   m_componentManager.addInPlace<Model>(entity, loaded.meshHandle, std::move(loaded.materialHandles),
                                        data.value("opacity", 1.0f));
+  m_componentManager.get<Model>(entity).lod = data.value("lod", true);
   m_systemManager.getSystem<RenderSystem>().markBatchesDirty();
 
   for (const json &part : data.value("parts", json::array())) {

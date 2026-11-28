@@ -67,6 +67,23 @@ struct Submesh {
   std::string name;
 };
 
+// A run of indices in the index buffer
+struct IndexRange {
+  uint32_t start = 0;
+  uint32_t count = 0;
+};
+
+// A simplified version of the whole mesh (level of detail), made at load time by Mesh::generateLods. Its indices follow
+// the level before it in the same index buffer and use the same vertices, so a skinned mesh keeps its joints and
+// weights; the submeshes' own ranges are level 0 and never change.
+struct MeshLod {
+  // How far the simplified surface can lie from the original, in model units (it grows with the level)
+  float error = 0.0f;
+  uint32_t triangles = 0;
+  IndexRange range;              // every part together: the parts' ranges below, back to back
+  std::vector<IndexRange> parts; // one per submesh, in the submeshes' order; laid out in Mesh::getDrawOrder's order
+};
+
 // Skeletal animation (glTF skins and animations). A vertex follows up to four joints, by weight; the joints are nodes
 // of the model's node tree, which the clips animate. Parts of an animated model that have no skin follow their own
 // node as a single joint, so a sword parented to a hand moves with it.
@@ -169,8 +186,10 @@ struct PendingPart {
 // Everything a loader produces, without touching OpenGL, so it can be built on a worker thread
 struct MeshData {
   std::vector<Vertex> vertices;
-  std::vector<uint32_t> indices; // parts laid out by material
+  std::vector<uint32_t> indices; // parts laid out by material, then the simplified levels (see lods)
   std::vector<Submesh> submeshes;
+  // The simplified levels (1, 2...), after the original indices; the original is whatever precedes lods.front().range
+  std::vector<MeshLod> lods;
   std::vector<MtlMaterialData> materials;
   std::vector<DecodedImage> images;                             // embedded images
   std::unordered_map<std::string, DecodedImage> externalImages; // texture files, by baseDir + relative path
@@ -194,6 +213,7 @@ private:
   GLuint m_VBO = 0;
   GLuint m_EBO = 0;
   std::vector<Submesh> m_submeshes;
+  std::vector<MeshLod> m_lods; // level 1 and up; level 0 is the submeshes
   std::vector<MtlMaterialData> m_mtlMaterials;
   std::string m_baseDir;
 
@@ -210,6 +230,8 @@ private:
   GLuint m_skinVBO = 0;
   std::shared_ptr<const MeshAnimation> m_animation;
   static void buildCollisionGeometry(MeshData &data, const std::vector<glm::vec3> &positions);
+  // How many indices the original (level 0) triangles take: the simplified levels come after them
+  static uint32_t baseIndexCount(const MeshData &data);
 
   std::vector<uint32_t> m_drawOrder; // submesh indices sorted by indexStart
   uint32_t m_indexCount = 0;
@@ -225,10 +247,19 @@ private:
   // Embedded images of a cached glTF (MeshCache restores how many and their kinds), from the texture cache only;
   // false if any is missing, and the file must be parsed
   static bool loadCachedImages(const std::string &file, MeshData &data);
+  // Levels of detail for a mesh of at least kLodMinTriangles triangles (see MeshLod): up to kMaxLodLevels, each aiming
+  // at half the triangles of the one before, part by part so materials and shaders stay right, with the borders of
+  // each part kept so no cracks open between parts. Fills data.lods and appends their indices; a loader's result is
+  // given them before it goes to the mesh cache.
+  static void generateLods(MeshData &data);
   static bool parseOBJ(std::string filename, MeshData &data);
   static bool parseGLB(std::string filename, MeshData &data);
 
 public:
+  // Meshes smaller than this get no levels of detail; the others up to kMaxLodLevels simplified ones
+  static constexpr uint32_t kLodMinTriangles = 1000;
+  static constexpr int kMaxLodLevels = 3;
+
   Mesh() = default;
   // Parses and uploads in one go, on the calling (main) thread
   explicit Mesh(const std::string filename);
@@ -245,7 +276,8 @@ public:
   Mesh(Mesh &&other) noexcept
       : m_VAO(std::exchange(other.m_VAO, 0)), m_VBO(std::exchange(other.m_VBO, 0)),
         m_EBO(std::exchange(other.m_EBO, 0)), m_submeshes(std::move(other.m_submeshes)),
-        m_mtlMaterials(std::move(other.m_mtlMaterials)), m_baseDir(std::move(other.m_baseDir)),
+        m_lods(std::move(other.m_lods)), m_mtlMaterials(std::move(other.m_mtlMaterials)),
+        m_baseDir(std::move(other.m_baseDir)),
         m_boundsCenter(other.m_boundsCenter), m_boundsRadius(other.m_boundsRadius), m_boundsMin(other.m_boundsMin),
         m_boundsMax(other.m_boundsMax), m_collisionVertices(std::move(other.m_collisionVertices)),
         m_collisionIndices(std::move(other.m_collisionIndices)), m_skinVBO(std::exchange(other.m_skinVBO, 0)),
@@ -261,6 +293,7 @@ public:
       m_VBO = std::exchange(other.m_VBO, 0);
       m_EBO = std::exchange(other.m_EBO, 0);
       m_submeshes = std::move(other.m_submeshes);
+      m_lods = std::move(other.m_lods);
       m_mtlMaterials = std::move(other.m_mtlMaterials);
       m_baseDir = std::move(other.m_baseDir);
       m_boundsCenter = other.m_boundsCenter;
@@ -286,6 +319,15 @@ public:
   const std::vector<uint32_t> &getDrawOrder() const { return m_drawOrder; }
   // All parts together, for passes that ignore materials (shadows)
   uint32_t getIndexCount() const { return m_indexCount; }
+  // Levels of detail: 1 for a mesh with none, else the original (level 0) and its simplified versions, each coarser
+  // than the one before. Out-of-range levels are clamped to the coarsest.
+  int lodCount() const { return 1 + static_cast<int>(m_lods.size()); }
+  // Where a part's triangles are at a level (level 0: the submesh's own range), and all parts' together
+  IndexRange partRange(uint32_t part, int level) const;
+  IndexRange lodRange(int level) const;
+  uint32_t lodTriangles(int level) const { return lodRange(level).count / 3; }
+  // How far a level's surface can lie from the original, in model units (0 for level 0)
+  float lodError(int level) const;
   // Index of the first part with this name, or -1
   int findSubmesh(std::string_view name) const;
   const std::vector<MtlMaterialData> &getMtlMaterials() const { return m_mtlMaterials; }

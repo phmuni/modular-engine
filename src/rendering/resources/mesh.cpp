@@ -12,6 +12,7 @@
 #include <cctype>
 #include <filesystem>
 #include <future>
+#include <meshoptimizer.h>
 
 namespace {
 
@@ -47,6 +48,8 @@ MeshData Mesh::parse(std::string filename) {
     } else {
       data = MeshData{};
       loaded = parseGLB(normalized, data);
+      if (loaded)
+        generateLods(data);
       if (loaded && !data.animation) // animated models are read from the file each time (the cache has no skeletons)
         MeshCache::write(normalized, data);
     }
@@ -57,8 +60,10 @@ MeshData Mesh::parse(std::string filename) {
       data.fromCache = loaded = true;
     } else {
       loaded = parseOBJ(normalized, data);
-      if (loaded)
+      if (loaded) {
+        generateLods(data);
         MeshCache::write(normalized, data);
+      }
     }
   } else {
     loaded = parseOBJ(normalized, data);
@@ -66,6 +71,8 @@ MeshData Mesh::parse(std::string filename) {
       data = MeshData{};
       loaded = parseGLB(std::move(normalized), data);
     }
+    if (loaded)
+      generateLods(data);
   }
 
   if (!loaded || data.vertices.empty() || data.indices.empty()) {
@@ -156,14 +163,15 @@ void Mesh::upload(MeshData &data) {
   }
   data.images.clear();
 
+  m_indexCount = baseIndexCount(data);
   m_submeshes = std::move(data.submeshes);
+  m_lods = std::move(data.lods);
   m_mtlMaterials = std::move(data.materials);
   m_baseDir = std::move(data.baseDir);
   m_boundsCenter = data.boundsCenter;
   m_boundsRadius = data.boundsRadius;
   m_boundsMin = data.boundsMin;
   m_boundsMax = data.boundsMax;
-  m_indexCount = static_cast<uint32_t>(data.indices.size());
   m_collisionVertices = std::move(data.collisionVertices);
   m_collisionIndices = std::move(data.collisionIndices);
 
@@ -297,6 +305,172 @@ void Mesh::layoutParts(std::vector<PendingPart> &parts, MeshData &data) {
   }
 }
 
+uint32_t Mesh::baseIndexCount(const MeshData &data) {
+  return data.lods.empty() ? static_cast<uint32_t>(data.indices.size()) : data.lods.front().range.start;
+}
+
+IndexRange Mesh::partRange(uint32_t part, int level) const {
+  if (level <= 0 || m_lods.empty())
+    return {m_submeshes[part].indexStart, m_submeshes[part].indexCount};
+  return m_lods[std::min(static_cast<size_t>(level), m_lods.size()) - 1].parts[part];
+}
+
+IndexRange Mesh::lodRange(int level) const {
+  if (level <= 0 || m_lods.empty())
+    return {0, m_indexCount};
+  return m_lods[std::min(static_cast<size_t>(level), m_lods.size()) - 1].range;
+}
+
+float Mesh::lodError(int level) const {
+  if (level <= 0 || m_lods.empty())
+    return 0.0f;
+  return m_lods[std::min(static_cast<size_t>(level), m_lods.size()) - 1].error;
+}
+
+namespace {
+// Parts smaller than this are not simplified (the levels keep them as they are): there is little to save
+constexpr uint32_t kLodMinPartTriangles = 24;
+// A level is kept only if it has at most this share of the triangles of the one before
+constexpr float kLodMaxShare = 0.75f;
+// The most each level's surface may stray from the original, as a share of the mesh's bounding box diagonal: a part
+// that cannot be halved within it is simplified as far as it allows, and the level is kept if it saves enough overall
+constexpr float kLodErrors[Mesh::kMaxLodLevels] = {0.008f, 0.02f, 0.04f};
+// What simplification weighs besides position (the unit is the part's extent): normals and texture coordinates keep
+// shading and seams, and a skinned mesh's anchor (below) keeps it from collapsing across distant joints
+constexpr float kNormalWeight = 0.5f;
+constexpr float kUvWeight = 1.0f;
+constexpr float kSkinWeight = 1.0f;
+} // namespace
+
+void Mesh::generateLods(MeshData &data) {
+  data.lods.clear();
+  const uint32_t base = static_cast<uint32_t>(data.indices.size());
+  if (data.submeshes.empty() || base / 3 < kLodMinTriangles)
+    return;
+  const size_t vertexCount = data.vertices.size();
+
+  glm::vec3 low = data.vertices.front().position, high = low;
+  for (const Vertex &vertex : data.vertices) {
+    low = glm::min(low, vertex.position);
+    high = glm::max(high, vertex.position);
+  }
+  const float diagonal = glm::length(high - low);
+  if (!(diagonal > 0.0f))
+    return;
+
+  // What simplification weighs besides position, per vertex: the normal and the texture coordinates, then for a skinned
+  // mesh the weighted average of its joints' rest positions. Two vertices bound to joints far apart then differ in
+  // that, so a limb is not drawn into its neighbor (it does not know the joints' indices or the exact weights: a
+  // blend of unrelated joints that averages to the same point is not told apart).
+  const bool skinned = data.animation && data.skin.size() == vertexCount;
+  const size_t attributeCount = skinned ? 8 : 5;
+  std::vector<float> attributes(vertexCount * attributeCount);
+  std::vector<glm::vec3> jointOrigins;
+  if (skinned) {
+    const MeshAnimation &animation = *data.animation;
+    const size_t joints = std::min(animation.restJointMatrices.size(), animation.skeleton.inverseBind.size());
+    jointOrigins.resize(joints);
+    for (size_t j = 0; j < joints; ++j)
+      jointOrigins[j] =
+          glm::vec3((animation.restJointMatrices[j] * glm::inverse(animation.skeleton.inverseBind[j]))[3]);
+  }
+  for (size_t i = 0; i < vertexCount; ++i) {
+    float *out = &attributes[i * attributeCount];
+    const Vertex &vertex = data.vertices[i];
+    out[0] = vertex.normal.x;
+    out[1] = vertex.normal.y;
+    out[2] = vertex.normal.z;
+    out[3] = vertex.texCoord.x;
+    out[4] = vertex.texCoord.y;
+    if (skinned) {
+      glm::vec3 anchor(0.0f);
+      for (int k = 0; k < 4; ++k) {
+        const size_t joint = static_cast<size_t>(data.skin[i].joints[k]);
+        if (data.skin[i].weights[k] > 0.0f && joint < jointOrigins.size())
+          anchor += jointOrigins[joint] * data.skin[i].weights[k];
+      }
+      out[5] = anchor.x;
+      out[6] = anchor.y;
+      out[7] = anchor.z;
+    }
+  }
+  std::vector<float> weights = {kNormalWeight, kNormalWeight, kNormalWeight, kUvWeight, kUvWeight};
+  if (skinned)
+    weights.insert(weights.end(), {kSkinWeight, kSkinWeight, kSkinWeight});
+
+  // Parts in index-buffer order, so each level's parts are contiguous in the same order and can still be merged
+  std::vector<uint32_t> order(data.submeshes.size());
+  for (uint32_t i = 0; i < order.size(); ++i)
+    order[i] = i;
+  std::sort(order.begin(), order.end(),
+            [&](uint32_t a, uint32_t b) { return data.submeshes[a].indexStart < data.submeshes[b].indexStart; });
+
+  // Per part: what the level before has, and how far its surface already is from the original
+  std::vector<IndexRange> previous(data.submeshes.size());
+  for (size_t i = 0; i < previous.size(); ++i)
+    previous[i] = {data.submeshes[i].indexStart, data.submeshes[i].indexCount};
+  std::vector<float> partError(data.submeshes.size(), 0.0f);
+  uint32_t previousTriangles = base / 3;
+
+  std::vector<uint32_t> input, output;
+  for (int level = 1; level <= kMaxLodLevels; ++level) {
+    MeshLod lod;
+    lod.parts.resize(data.submeshes.size());
+    std::vector<uint32_t> indices;
+    std::vector<float> errors = partError;
+    for (uint32_t part : order) {
+      const IndexRange from = previous[part];
+      input.assign(data.indices.begin() + from.start, data.indices.begin() + from.start + from.count);
+      size_t kept = input.size();
+      const float budget = kLodErrors[level - 1] * diagonal - partError[part];
+      if (from.count / 3 >= kLodMinPartTriangles && budget > 0.0f) {
+        output.resize(input.size());
+        // The part's border stays where it is, which keeps the parts that touch it from opening cracks between them;
+        // the input is a small share of the vertices, and the error limit and result are in model units
+        float error = 0.0f;
+        const size_t target = std::max<size_t>(3, (input.size() / 2) / 3 * 3);
+        const unsigned int options =
+            meshopt_SimplifyLockBorder | meshopt_SimplifySparse | meshopt_SimplifyErrorAbsolute;
+        auto simplify = [&](unsigned int extra) {
+          return meshopt_simplifyWithAttributes(output.data(), input.data(), input.size(), &data.vertices[0].position.x,
+                                                vertexCount, sizeof(Vertex), attributes.data(),
+                                                attributeCount * sizeof(float), weights.data(), attributeCount,
+                                                nullptr, target, budget, options | extra, &error);
+        };
+        kept = simplify(0);
+        // Flat-shaded or heavily split meshes (every triangle with its own vertices and normals) are all attribute
+        // seams, which the simplifier will not collapse across: let it, the attribute error still counts
+        if (kept > input.size() * 9 / 10)
+          kept = simplify(meshopt_SimplifyPermissive);
+        if (kept < input.size()) {
+          errors[part] = partError[part] + error; // errors add up through the levels: an upper bound
+          input.swap(output);
+        } else {
+          kept = input.size(); // nothing could be removed: the part stays as it was
+        }
+      }
+      lod.parts[part] = {static_cast<uint32_t>(indices.size()), static_cast<uint32_t>(kept)}; // moved below
+      indices.insert(indices.end(), input.begin(), input.begin() + kept);
+    }
+
+    lod.triangles = static_cast<uint32_t>(indices.size() / 3);
+    lod.error = *std::max_element(errors.begin(), errors.end());
+    if (lod.triangles > static_cast<uint32_t>(previousTriangles * kLodMaxShare))
+      break;
+
+    // The level goes after everything so far; its parts were placed from the start of its own indices
+    const uint32_t start = static_cast<uint32_t>(data.indices.size());
+    for (IndexRange &range : lod.parts)
+      range.start += start;
+    lod.range = {start, static_cast<uint32_t>(indices.size())};
+    data.indices.insert(data.indices.end(), indices.begin(), indices.end());
+    previous = lod.parts;
+    partError = std::move(errors);
+    previousTriangles = lod.triangles;
+    data.lods.push_back(std::move(lod));
+  }
+}
+
 int Mesh::findSubmesh(std::string_view name) const {
   for (size_t i = 0; i < m_submeshes.size(); ++i)
     if (m_submeshes[i].name == name)
@@ -329,8 +503,9 @@ void Mesh::buildCollisionGeometry(MeshData &data, const std::vector<glm::vec3> &
     remap[i] = it->second;
   }
   data.collisionIndices.clear();
-  data.collisionIndices.reserve(data.indices.size());
-  for (size_t i = 0; i + 2 < data.indices.size(); i += 3) {
+  const size_t indexCount = baseIndexCount(data); // the simplified levels are not geometry to hit
+  data.collisionIndices.reserve(indexCount);
+  for (size_t i = 0; i + 2 < indexCount; i += 3) {
     const uint32_t a = remap[data.indices[i]], b = remap[data.indices[i + 1]], c = remap[data.indices[i + 2]];
     if (a != b && b != c && a != c) // degenerate triangles have no surface to hit
       data.collisionIndices.insert(data.collisionIndices.end(), {a, b, c});
@@ -343,6 +518,7 @@ void Mesh::resetMesh() {
     m_skinVBO = 0;
   }
   m_animation.reset();
+  m_lods.clear();
   m_collisionVertices.clear();
   m_collisionIndices.clear();
   m_submeshes.clear();

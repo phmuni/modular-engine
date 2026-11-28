@@ -12,7 +12,9 @@ namespace fs = std::filesystem;
 
 constexpr char kMagic[8] = {'M', 'E', 'S', 'H', 'C', 'A', 'C', 'H'};
 // Bump when the layout below or what a loader produces changes, so old entries are parsed again
-constexpr uint32_t kVersion = 4; // 4: PBR materials (metallic, roughness, occlusion) instead of specular and shininess
+// 5: levels of detail after the materials; 4: PBR materials (metallic, roughness, occlusion) instead of specular and
+// shininess
+constexpr uint32_t kVersion = 5;
 // The cache is binary-identical only for this layout of Vertex
 constexpr uint32_t kVertexSize = sizeof(Vertex);
 
@@ -121,6 +123,19 @@ bool read(const std::string &sourcePath, MeshData &data) {
     loaded.materials.push_back(std::move(material));
   }
 
+  // Levels of detail: their indices are already in the index array above
+  uint64_t lodCount = 0;
+  ok = ok && reader.value(lodCount) && lodCount <= 64;
+  for (uint64_t i = 0; ok && i < lodCount; ++i) {
+    MeshLod lod;
+    ok = reader.value(lod.error) && reader.value(lod.triangles) && reader.value(lod.range) &&
+         reader.array(lod.parts) && lod.parts.size() == loaded.submeshes.size() &&
+         static_cast<uint64_t>(lod.range.start) + lod.range.count <= loaded.indices.size();
+    for (const IndexRange &part : lod.parts)
+      ok = ok && static_cast<uint64_t>(part.start) + part.count <= loaded.indices.size();
+    loaded.lods.push_back(std::move(lod));
+  }
+
   if (!ok) {
     LOG_W("[MeshCache] Damaged entry for %s; parsing the file", sourcePath.c_str());
     return false;
@@ -181,6 +196,14 @@ void write(const std::string &sourcePath, const MeshData &data) {
     v.doubleSided = static_cast<uint8_t>(m.doubleSided);
     v.unlit = static_cast<uint8_t>(m.unlit);
     writer.value(v);
+  }
+
+  writer.value(static_cast<uint64_t>(data.lods.size()));
+  for (const MeshLod &lod : data.lods) {
+    writer.value(lod.error);
+    writer.value(lod.triangles);
+    writer.value(lod.range);
+    writer.array(lod.parts);
   }
 
   if (!writer.commit())

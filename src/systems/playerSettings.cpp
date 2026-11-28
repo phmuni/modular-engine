@@ -302,6 +302,20 @@ struct PlayerSettings::Impl {
       add(std::move(setting));
     }
 
+    {
+      Setting setting;
+      setting.name = "lodBias";
+      setting.kind = Kind::Number;
+      setting.range = {0.0, 4.0, 0.25};
+      setting.saveKey = "engine.lodBias";
+      setting.read = [this] { return Value(static_cast<double>(engine.lodBias())); };
+      setting.apply = [this](const Value &value) { engine.setLodBias(static_cast<float>(asNumber(value))); };
+      setting.format = [](const Value &value) {
+        return asNumber(value) <= 0.0 ? std::string("Off") : twoDecimals(asNumber(value));
+      };
+      add(std::move(setting));
+    }
+
     addToggle("fullscreen", "engine.fullscreen", [this] { return engine.isFullscreen(); },
               [this](bool on) { engine.setFullscreen(on); });
     addToggle("vsync", "engine.vsync", [this] { return engine.getState(Toggle::VSync); },

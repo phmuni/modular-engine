@@ -734,6 +734,11 @@ public:
   // Shows the AO alone instead of the image, for tuning in the editor (off by default)
   void setSsaoDebugView(bool enabled);
   bool ssaoDebugView();
+  // Levels of detail: models far enough that a simplified version of their mesh differs from the original by under
+  // about a pixel are drawn with it (Mesh::lodCount, Model::lod). The bias scales that pixel: 1 by default, above 1
+  // takes coarser versions sooner (faster, less exact), below 1 later, 0 turns them off. Clamped to 0..8.
+  void setLodBias(float bias);
+  float lodBias();
   // Colors the scene by how many lights reach each pixel (blue few, red 16 or more), for tuning lights in the editor
   void setLightHeatMap(bool enabled);
   bool lightHeatMap();
@@ -892,6 +897,7 @@ private:
     double elapsed = 0.0;
     uint64_t lastFrame = 0;
     std::vector<double> frameMs;
+    double triangles = 0.0; // summed over the frames measured
   };
   std::optional<Benchmark> m_benchmark;
   void recordBenchmarkFrame();

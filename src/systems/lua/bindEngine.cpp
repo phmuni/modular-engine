@@ -169,6 +169,9 @@ void LuaBindings::bindEngine() {
   // Ambient occlusion (see Engine::setSsao): engine.setSsao(false), engine.ssao(); engine.setSsaoSettings{ radius = 0.5,
   // intensity = 1, quality = "medium", halfResolution = true } changes only the fields given (quality: "low", "medium"
   // or "high"); engine.ssaoSettings() returns them all
+  // Levels of detail (see Engine::setLodBias): engine.setLodBias(2), engine.lodBias()
+  api.set_function("setLodBias", [this](float bias) { engine.setLodBias(bias); });
+  api.set_function("lodBias", [this]() { return engine.lodBias(); });
   api.set_function("setSsao", [this](bool enabled) { engine.setSsao(enabled); });
   api.set_function("ssao", [this]() { return engine.ssao(); });
   api.set_function("setSsaoSettings", [this](const sol::table &options) {

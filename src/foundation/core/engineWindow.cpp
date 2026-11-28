@@ -156,6 +156,8 @@ SsaoSettings Engine::ssaoSettings() {
   }
   return settings.clamped();
 }
+void Engine::setLodBias(float bias) { m_systemManager.getSystem<RenderSystem>().setLodBias(bias); }
+float Engine::lodBias() { return m_systemManager.getSystem<RenderSystem>().lodBias(); }
 void Engine::setSsaoDebugView(bool enabled) { m_systemManager.getSystem<RenderSystem>().setSsaoDebugView(enabled); }
 bool Engine::ssaoDebugView() { return m_systemManager.getSystem<RenderSystem>().ssaoDebugView(); }
 void Engine::setLightHeatMap(bool enabled) { m_systemManager.getSystem<RenderSystem>().setLightHeatMap(enabled); }

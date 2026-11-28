@@ -199,6 +199,7 @@ void Engine::recordBenchmarkFrame() {
   if (bench.elapsed < bench.warmup)
     return;
   bench.frameMs.push_back(frameMs);
+  bench.triangles += m_systemManager.getSystem<RenderSystem>().getRenderer().getStats().triangles;
   if (bench.elapsed < bench.warmup + bench.duration)
     return;
 
@@ -210,8 +211,10 @@ void Engine::recordBenchmarkFrame() {
     total += ms;
   double average = total / static_cast<double>(sorted.size());
 
-  LOG_I("[Benchmark] %zu frames | avg %.3f ms (%.0f FPS) | p50 %.3f | p95 %.3f | p99 %.3f | max %.3f ms", sorted.size(),
-        average, 1000.0 / average, percentile(0.50), percentile(0.95), percentile(0.99), sorted.back());
+  LOG_I("[Benchmark] %zu frames | avg %.3f ms (%.0f FPS) | p50 %.3f | p95 %.3f | p99 %.3f | max %.3f ms | %.0f triangles "
+        "per frame",
+        sorted.size(), average, 1000.0 / average, percentile(0.50), percentile(0.95), percentile(0.99), sorted.back(),
+        bench.triangles / static_cast<double>(sorted.size()));
 
   m_benchmark.reset();
   m_quitRequested = true;

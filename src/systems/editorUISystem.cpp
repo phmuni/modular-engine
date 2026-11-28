@@ -389,7 +389,7 @@ void EditorUISystem::renderViewportHint(SystemManager &systemManager) {
   ImGui::End();
 }
 
-void EditorUISystem::renderStatsOverlay() {
+void EditorUISystem::renderStatsOverlay(SystemManager &systemManager) {
   constexpr float kMargin = 10.0f;
   ImGui::SetNextWindowPos(ImVec2(m_viewRect.x + m_viewRect.z - kMargin, m_viewRect.y + kMargin), ImGuiCond_Always,
                           ImVec2(1.0f, 0.0f));
@@ -403,6 +403,8 @@ void EditorUISystem::renderStatsOverlay() {
     ImGui::Text("frame  %6.2f ms", m_shownFrameMs);
     ImGui::Text("work   %6.2f ms", m_shownWorkMs);
     ImGui::Text("max    %6.2f ms", m_shownMaxMs);
+    const int triangles = systemManager.getSystem<RenderSystem>().getRenderer().getStats().triangles;
+    ImGui::Text("tris   %6.2f M", static_cast<double>(triangles) * 1e-6);
   }
   ImGui::End();
 }
@@ -460,6 +462,7 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     ImGui::Text("Work before swap: %.2f ms", m_shownWorkMs);
     ImGui::Text("Draw calls: %d", stats.drawCalls);
     ImGui::Text("Meshes drawn: %d  (culled: %d)", stats.meshesDrawn, renderSystem.getCulledCount());
+    ImGui::Text("Triangles: %d  (shadow passes: %d)", stats.triangles, renderSystem.getShadowTriangles());
     if (int pointShadows = renderSystem.getPointShadowCount())
       ImGui::Text("Point shadows: %d  (re-rendered this frame: %d)", pointShadows,
                   renderSystem.getPointShadowUpdates());
@@ -548,6 +551,13 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
       if (ImGui::IsItemHovered())
         ImGui::SetTooltip("RCAS sharpening: 0 is the sharpest, each stop halves it (AMD's default is 0.2)");
     }
+    // Levels of detail (Model > Level of detail): how soon far models take their simplified versions
+    float lodBias = engine.lodBias();
+    if (ImGui::SliderFloat("LOD bias", &lodBias, 0.0f, 4.0f, lodBias <= 0.0f ? "off" : "%.2f"))
+      engine.setLodBias(lodBias);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Models far enough that a simplified version differs by under a pixel times this are drawn "
+                        "with it. 1 is about a pixel; higher takes coarser versions sooner, 0 turns them off.");
     // Ambient occlusion (the scene's radius and intensity are the Skybox's: this edits those when there is one)
     bool ssaoOn = engine.ssao();
     if (ImGui::Checkbox("Ambient occlusion", &ssaoOn))
@@ -749,7 +759,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
 
   const bool panels = m_renderUI && !m_panelsHidden;
   if (m_showStats)
-    renderStatsOverlay();
+    renderStatsOverlay(systemManager);
 
   if (!m_renderUI) {
     engine.endCheckpoint(); // hiding the panels (F2) mid-edit ends the edit
@@ -3871,6 +3881,20 @@ bool EditorUISystem::renderMaterialInspector(Engine &engine, Entity entity, Comp
   }
 
   ImGui::Text("%zu parts", submeshes.size());
+
+  // Levels of detail: simplified versions made when the model loads, chosen by distance (Settings > LOD bias)
+  if (mesh.lodCount() > 1) {
+    ImGui::Checkbox("Level of detail", &model.lod);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Drawn with fewer triangles when far enough that the difference is under a pixel");
+    std::string triangles;
+    for (int level = 0; level < mesh.lodCount(); ++level)
+      triangles += (level ? " / " : "") + std::to_string(mesh.lodTriangles(level));
+    ImGui::Text("%d levels: %s triangles", mesh.lodCount(), triangles.c_str());
+    ImGui::Text("Drawn at level %d", model.lod ? std::min(model.lodLevel, mesh.lodCount() - 1) : 0);
+  } else {
+    ImGui::TextDisabled("No levels of detail (%u triangles)", mesh.lodTriangles(0));
+  }
 
   // Global texture apply
   if (ImGui::TreeNode("Apply to All Submeshes")) {

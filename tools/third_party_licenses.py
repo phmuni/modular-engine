@@ -44,6 +44,7 @@ PACKAGES = [
     ("ImGuizmo", "MIT License", "ImGuizmo", ["LICENSE"], ""),
     ("Jolt Physics", "MIT License", "JoltPhysics", ["LICENSE"], ""),
     ("Recast Navigation", "zlib License", "recastnavigation", ["License.txt"], ""),
+    ("meshoptimizer", "MIT License", "meshoptimizer", ["LICENSE.md"], ""),
     ("Lua", "MIT License", "lua", [("lua.h", r"^\* Copyright \(C\) 1994", r"^\* SOFTWARE OR THE USE")], ""),
     ("sol2", "MIT License", "sol2", ["LICENSE.txt"], ""),
     ("miniaudio", "MIT No Attribution", "miniaudio", ["LICENSE"], "Either of the two licenses it offers."),

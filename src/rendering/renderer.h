@@ -32,12 +32,14 @@ struct ParticleVertex {
 struct RenderStats {
   int drawCalls = 0;
   int meshesDrawn = 0; // mesh or submesh instances, shadow pass included
+  int triangles = 0;   // triangles sent to the GPU (each instance counts), every pass included
   int particles = 0;
 };
 
 class Renderer {
 private:
   mutable RenderStats m_stats;
+  mutable RenderStats m_lastStats;
   mutable bool m_faceCulling = true;
 
   SDL_Window *m_window = nullptr;
@@ -95,6 +97,8 @@ public:
   // Binds the display target the scene was tone mapped into (after resolveScene), at the render size
   void bindDisplayTarget() { m_postProcess.bindDisplay(); }
   const RenderStats &getStats() const { return m_stats; }
+  // The whole of the frame before (what getStats holds is the frame being drawn, which is empty until it starts)
+  const RenderStats &getLastFrameStats() const { return m_lastStats; }
   void endFrame() const;
 
   // Mesh drawing

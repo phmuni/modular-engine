@@ -44,6 +44,7 @@ void Renderer::drawSkybox() const {
 }
 
 void Renderer::beginFrame() const {
+  m_lastStats = m_stats;
   m_stats = {};
   glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
@@ -60,6 +61,7 @@ void Renderer::drawSubmesh(const Mesh &mesh, const Submesh &submesh) const {
 void Renderer::drawIndexRange(const Mesh &mesh, uint32_t indexStart, uint32_t indexCount) const {
   m_stats.drawCalls += 1;
   m_stats.meshesDrawn += 1;
+  m_stats.triangles += static_cast<int>(indexCount / 3);
   glBindVertexArray(mesh.getVAO());
   glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(indexCount), GL_UNSIGNED_INT,
                  (void *)(static_cast<size_t>(indexStart) * sizeof(uint32_t)));
@@ -108,6 +110,7 @@ void Renderer::drawSubmeshInstanced(const Mesh &mesh, const Submesh &submesh, in
 void Renderer::drawIndexRangeInstanced(const Mesh &mesh, uint32_t indexStart, uint32_t indexCount, int count) const {
   m_stats.drawCalls += 1;
   m_stats.meshesDrawn += count;
+  m_stats.triangles += static_cast<int>(indexCount / 3) * count;
   bindInstanceAttributes(mesh);
   glDrawElementsInstanced(GL_TRIANGLES, static_cast<GLsizei>(indexCount), GL_UNSIGNED_INT,
                           (void *)(static_cast<size_t>(indexStart) * sizeof(uint32_t)), count);

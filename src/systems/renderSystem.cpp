@@ -37,15 +37,18 @@ struct TransparentDraw {
 // currently use the same material, among the parts whose material handle passes `include`. Parts sharing a material
 // are laid out together, so this is usually one draw per material; a part given a material of its own just becomes
 // its own run. With `singlePartIncluded`, a single-part mesh skips `include` (it saves a material lookup per entity
-// when the caller knows the answer).
+// when the caller knows the answer). The ranges are those of the level of detail `level`, whose parts are laid out in
+// the same order as the original's.
 template <typename Include, typename Fn>
-void forEachDrawRange(const Mesh &mesh, const Model &model, bool singlePartIncluded, Include &&include, Fn &&fn) {
+void forEachDrawRange(const Mesh &mesh, const Model &model, int level, bool singlePartIncluded, Include &&include,
+                      Fn &&fn) {
   const auto &submeshes = mesh.getSubmeshes();
   auto materialOf = [&](uint32_t part) { return part < model.materialHandles.size() ? model.materialHandles[part] : 0; };
 
   if (submeshes.size() == 1) {
-    if (singlePartIncluded || include(materialOf(0)))
-      fn(submeshes[0].indexStart, submeshes[0].indexCount, materialOf(0));
+    const IndexRange range = mesh.partRange(0, level);
+    if ((singlePartIncluded || include(materialOf(0))) && range.count > 0)
+      fn(range.start, range.count, materialOf(0));
     return;
   }
 
@@ -53,7 +56,9 @@ void forEachDrawRange(const Mesh &mesh, const Model &model, bool singlePartInclu
   uint32_t start = 0, end = 0, material = 0;
 
   for (uint32_t index : mesh.getDrawOrder()) {
-    const Submesh &part = submeshes[index];
+    const IndexRange part = mesh.partRange(index, level);
+    if (part.count == 0)
+      continue; // nothing left of it at this level; its neighbors stay contiguous
     const uint32_t partMaterial = materialOf(index);
     if (!include(partMaterial)) {
       if (open)
@@ -62,15 +67,15 @@ void forEachDrawRange(const Mesh &mesh, const Model &model, bool singlePartInclu
       continue;
     }
 
-    if (open && part.indexStart == end && partMaterial == material) {
-      end += part.indexCount;
+    if (open && part.start == end && partMaterial == material) {
+      end += part.count;
       continue;
     }
     if (open)
       fn(start, end - start, material);
     open = true;
-    start = part.indexStart;
-    end = part.indexStart + part.indexCount;
+    start = part.start;
+    end = part.start + part.count;
     material = partMaterial;
   }
   if (open)
@@ -222,6 +227,7 @@ void RenderSystem::gatherShadowCasters(ComponentManager &componentManager, Resou
       return;
     const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
     const glm::mat4 modelMatrix = transformSystem.calculateModelMatrix(componentManager.get<Transform>(entity));
+    const int level = drawLevel(model, mesh);
     // Parts with a custom shader are drawn through its shadow variant, so its vertex() movement and its discards
     // show in the shadow. A part that says `#pragma noshadow` casts none (when all of a model's parts do, the whole
     // model); one whose variant did not compile casts the shadow of its original geometry.
@@ -238,6 +244,7 @@ void RenderSystem::gatherShadowCasters(ComponentManager &componentManager, Resou
                                   mesh.getBoundsRadius() * maxScaleOf(modelMatrix),
                                   mesh.isSkinned() && m_animation ? m_animation->getJointMatrices(entity) : nullptr,
                                   jointOffsetOf(entity),
+                                  level,
                                   {},
                                   {}};
         auto isPlain = [&](uint32_t material) {
@@ -248,10 +255,10 @@ void RenderSystem::gatherShadowCasters(ComponentManager &componentManager, Resou
           const CustomShader *custom = customOf(material);
           return custom && custom->code.castsShadow && custom->shadowHandle != 0;
         };
-        forEachDrawRange(mesh, model, false, isPlain, [&](uint32_t start, uint32_t count, uint32_t material) {
+        forEachDrawRange(mesh, model, level, false, isPlain, [&](uint32_t start, uint32_t count, uint32_t material) {
           caster.plain.push_back({start, count, material, nullptr});
         });
-        forEachDrawRange(mesh, model, false, isCustom, [&](uint32_t start, uint32_t count, uint32_t material) {
+        forEachDrawRange(mesh, model, level, false, isCustom, [&](uint32_t start, uint32_t count, uint32_t material) {
           caster.custom.push_back({start, count, material, customOf(material)});
         });
         if (!caster.plain.empty() || !caster.custom.empty())
@@ -263,11 +270,12 @@ void RenderSystem::gatherShadowCasters(ComponentManager &componentManager, Resou
                                glm::vec3(modelMatrix * glm::vec4(mesh.getBoundsCenter(), 1.0f)),
                                mesh.getBoundsRadius() * maxScaleOf(modelMatrix),
                                mesh.isSkinned() && m_animation ? m_animation->getJointMatrices(entity) : nullptr,
-                               jointOffsetOf(entity)});
+                               jointOffsetOf(entity), level});
   });
-  // Sorted once, so every pass finds the instances of a mesh next to each other
-  std::sort(m_shadowCasters.begin(), m_shadowCasters.end(),
-            [](const ShadowCaster &a, const ShadowCaster &b) { return a.meshHandle < b.meshHandle; });
+  // Sorted once, so every pass finds the instances of a mesh at a level next to each other
+  std::sort(m_shadowCasters.begin(), m_shadowCasters.end(), [](const ShadowCaster &a, const ShadowCaster &b) {
+    return std::tie(a.meshHandle, a.level) < std::tie(b.meshHandle, b.level);
+  });
 }
 
 void RenderSystem::drawShadowCasters(Shader &depthShader, const glm::mat4 &viewProjection,
@@ -277,15 +285,18 @@ void RenderSystem::drawShadowCasters(Shader &depthShader, const glm::mat4 &viewP
   const bool instanced = depthShader.supportsInstancing();
   depthShader.setInt("useInstancing", instanced ? 1 : 0);
 
-  // Instances of one mesh go out together, skinned ones too (each with where its joints start); the list is sorted
-  // by mesh
+  // Instances of one mesh at one level of detail go out together, skinned ones too (each with where its joints
+  // start); the list is sorted by mesh and level
   uint32_t runMesh = 0;
+  int runLevel = 0;
   m_instanceData.clear();
   auto flush = [&] {
     if (m_instanceData.empty())
       return;
+    const Mesh &mesh = resourceSystem.getMesh(runMesh);
+    const IndexRange range = mesh.lodRange(runLevel);
     m_renderer.uploadInstances(m_instanceData.data(), static_cast<int>(m_instanceData.size()));
-    m_renderer.drawMeshInstanced(resourceSystem.getMesh(runMesh), static_cast<int>(m_instanceData.size()));
+    m_renderer.drawIndexRangeInstanced(mesh, range.start, range.count, static_cast<int>(m_instanceData.size()));
     m_instanceData.clear();
   };
 
@@ -295,12 +306,15 @@ void RenderSystem::drawShadowCasters(Shader &depthShader, const glm::mat4 &viewP
     if (!instanced) {
       depthShader.setInt("jointOffset", caster.jointOffset);
       depthShader.setMat4("model", caster.model);
-      m_renderer.drawMesh(resourceSystem.getMesh(caster.meshHandle));
+      const Mesh &mesh = resourceSystem.getMesh(caster.meshHandle);
+      const IndexRange range = mesh.lodRange(caster.level);
+      m_renderer.drawIndexRange(mesh, range.start, range.count);
       continue;
     }
-    if (caster.meshHandle != runMesh)
+    if (caster.meshHandle != runMesh || caster.level != runLevel)
       flush();
     runMesh = caster.meshHandle;
+    runLevel = caster.level;
     m_instanceData.push_back({caster.model, {}, caster.jointOffset});
   }
   flush();
@@ -466,6 +480,7 @@ uint64_t RenderSystem::pointShadowSignature(const PointShadowCaster &light) cons
     if (glm::length(caster.center - light.position) > caster.radius + light.range)
       continue;
     uint64_t meshHash = hashBytes(&caster.meshHandle, sizeof(caster.meshHandle));
+    meshHash = hashBytes(&caster.level, sizeof(caster.level), meshHash); // another level, another silhouette
     if (caster.joints && !caster.joints->empty()) // an animated pose changes the shadow without moving the model
       meshHash = hashBytes(caster.joints->data(), caster.joints->size() * sizeof(glm::mat4), meshHash);
     casters += hashBytes(&caster.model, sizeof(caster.model), meshHash);
@@ -478,6 +493,7 @@ uint64_t RenderSystem::pointShadowSignature(const PointShadowCaster &light) cons
     if (glm::length(caster.center - light.position) > caster.radius + light.range)
       continue;
     uint64_t meshHash = hashBytes(&caster.meshHandle, sizeof(caster.meshHandle));
+    meshHash = hashBytes(&caster.level, sizeof(caster.level), meshHash);
     if (caster.joints && !caster.joints->empty())
       meshHash = hashBytes(caster.joints->data(), caster.joints->size() * sizeof(glm::mat4), meshHash);
     meshHash = hashBytes(&caster.model, sizeof(caster.model), meshHash);
@@ -539,6 +555,50 @@ void RenderSystem::renderPointShadows(ComponentManager &componentManager, Resour
   }
   if (rendering)
     m_renderer.endShadowPass();
+}
+
+int RenderSystem::drawLevel(const Model &model, const Mesh &mesh) const {
+  if (m_capturing || !model.lod)
+    return 0;
+  return std::clamp(model.lodLevel, 0, mesh.lodCount() - 1);
+}
+
+void RenderSystem::updateLods(ComponentManager &componentManager, ResourceSystem &resourceSystem,
+                              TransformSystem &transformSystem, const glm::mat4 &view, const glm::mat4 &projection) {
+  // Pixels that one unit across, at distance 1, takes on the render target (an orthographic view: at any distance)
+  const float pixelsPerUnit = 0.5f * static_cast<float>(m_renderer.getRenderHeight()) * projection[1][1];
+  const bool orthographic = projection[3][3] == 1.0f;
+  const glm::vec3 viewPos = glm::vec3(glm::inverse(view)[3]);
+  const float threshold = kLodPixelThreshold * m_lodBias;
+  // A model goes to a coarser level only when it is well under the threshold, and back to a finer one as soon as it
+  // is over, so one standing at a boundary does not change level every frame
+  constexpr float kCoarserBelow = 0.8f;
+
+  componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
+    const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
+    const int levels = mesh.lodCount();
+    const Transform *transform = componentManager.tryGet<Transform>(entity);
+    if (!model.lod || threshold <= 0.0f || levels < 2 || !transform || isHidden(componentManager, entity)) {
+      model.lodLevel = 0;
+      return;
+    }
+    const glm::mat4 modelMatrix = transformSystem.calculateModelMatrix(*transform);
+    const float scale = maxScaleOf(modelMatrix);
+    // The closest the model gets to the camera: its bounds' surface (an animated mesh's bounds are 1.5 times the
+    // pose's)
+    const float radius = mesh.getBoundsRadius() * (mesh.isSkinned() ? 1.0f / 1.5f : 1.0f) * scale;
+    const glm::vec3 center = glm::vec3(modelMatrix * glm::vec4(mesh.getBoundsCenter(), 1.0f));
+    const float distance = orthographic ? 1.0f : std::max(glm::length(center - viewPos) - radius, 1e-3f);
+    auto pixels = [&](int level) { return mesh.lodError(level) * scale * pixelsPerUnit / distance; };
+
+    int level = levels - 1;
+    while (level > 0 && pixels(level) >= threshold)
+      --level;
+    const int current = std::clamp(model.lodLevel, 0, levels - 1);
+    while (level > current && pixels(level) >= threshold * kCoarserBelow)
+      --level;
+    model.lodLevel = level;
+  });
 }
 
 void RenderSystem::rebuildRenderBatches(ComponentManager &componentManager, ResourceSystem &resourceSystem) {
@@ -627,7 +687,12 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   const bool shadowsEnabled = state.isToggled(Toggle::Shadows);
   const bool gammaCorrect = state.isToggled(Toggle::GammaCorrect);
 
+  // Every model's level of detail, once for all the passes of the frame (a capture draws full detail)
+  if (!capture)
+    updateLods(componentManager, resourceSystem, transformSystem, view, projection);
+
   // Shadow passes
+  const int trianglesBeforeShadows = m_renderer.getStats().triangles;
   m_shadowCastersGathered = false;
   m_shadowViewPos = viewPos;
   DirectionalShadow sunShadow;
@@ -638,6 +703,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   lightSystem.collectLights(componentManager, shadowsEnabled, EngineConfig::MAX_POINT_SHADOWS, viewPos,
                             capture ? nullptr : frustum.planes);
   renderPointShadows(componentManager, resourceSystem, transformSystem, lightSystem.pointShadows());
+  if (!capture)
+    m_shadowTriangles = m_renderer.getStats().triangles - trianglesBeforeShadows;
   const int sceneLightCount = static_cast<int>(lightSystem.getLights().size());
   auto buildClusters = [&](int width, int height) {
     m_clusters.build(view, projection, width, height, lightSystem.directionalLights(), lightSystem.clusterLights());
@@ -907,7 +974,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
           const auto *model = componentManager.tryGet<Model>(entity);
           if (!model)
             continue;
-          forEachDrawRange(resourceSystem.getMesh(model->meshHandle), *model, !anyBlend, includeOpaque,
+          const Mesh &mesh = resourceSystem.getMesh(model->meshHandle);
+          forEachDrawRange(mesh, *model, drawLevel(*model, mesh), !anyBlend, includeOpaque,
                            [&](uint32_t start, uint32_t count, uint32_t material) {
                              drawRange(shader, entity, start, count, material, 1.0f);
                            });
@@ -934,7 +1002,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
 
         const InstanceData instance{modelMatrix, calculateNormalMatrix(modelMatrix), jointOffsetOf(entity)};
         const uint32_t probes = selectProbes(mesh, modelMatrix);
-        forEachDrawRange(mesh, *model, !anyBlend, includeOpaque,
+        forEachDrawRange(mesh, *model, drawLevel(*model, mesh), !anyBlend, includeOpaque,
                          [&](uint32_t start, uint32_t count, uint32_t material) {
                            m_instanceItems.push_back({model->meshHandle, start, count, material, probes, instance});
                          });
@@ -998,7 +1066,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
 
     // Transparent models draw every part here; opaque models only their blending parts
     auto include = [&](uint32_t material) { return transparentModel || isBlend(material); };
-    forEachDrawRange(resourceSystem.getMesh(model.meshHandle), model, transparentModel, include,
+    const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
+    forEachDrawRange(mesh, model, drawLevel(model, mesh), transparentModel, include,
                      [&](uint32_t start, uint32_t count, uint32_t material) {
                        draws.push_back({entity, start, count, material, distance,
                                         resourceSystem.getMaterial(material).getShaderHandle()});

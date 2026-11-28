@@ -49,6 +49,7 @@ Built on a robust **Entity-Component-System (ECS)** architecture with flexible r
 | **Generic Components**     | Any plain struct works as a component — no base class required                 |
 | **OpenGL Rendering**       | Modern graphics API integration with full shader support                       |
 | **Instanced Rendering**    | Models sharing mesh and material are drawn in one call, in the main and shadow passes |
+| **Levels of Detail**       | Meshes of 1000 triangles or more get up to three simplified versions when they load (meshoptimizer, kept in the mesh cache), and each model is drawn with the coarsest one whose error is under about a pixel on screen, in every pass; skinned models too. `engine.setLodBias`, `Model::lod`; see Levels of detail |
 | **Frustum Culling**        | Models outside the camera are skipped using their mesh's bounding sphere       |
 | **PBR Material System**    | Per-submesh metallic-roughness materials (Cook-Torrance GGX) with base color, metallic-roughness, occlusion, normal, and emission maps        |
 | **Solid Color Fallback**   | Centralized solid color texture generation and caching for simple rendering    |
@@ -1626,6 +1627,33 @@ Medium / High selector, kept in the save data (`engine.ssao`, `engine.ssaoQualit
 the editor, Settings > Interface has the same controls plus **Show AO only**, to tune the radius and intensity.
 Custom surface shaders keep texture units 10 to 14 for their texture parameters (5 per material); unit 15 holds the AO.
 
+### Levels of detail
+
+A mesh of 1000 triangles or more gets up to three simplified versions when it loads (on the loading thread, with
+[meshoptimizer](https://github.com/zeux/meshoptimizer), kept in the mesh cache so they are made once). Each level aims at
+half the triangles of the one before and is kept only if it saves a quarter or more. Parts are simplified one by one, so
+materials, part colors and per-part shaders stay right, and each part's open border is held in place, so no crack opens
+between parts that touch. A skinned model's levels use the same vertices, joints and weights, and the simplifier is told
+where each vertex's joints are, so it does not collapse a limb into its neighbor. The levels' indices follow the original
+ones in the same index buffer; the original (level 0) is what picking, physics, navigation and the bounds always use.
+
+Every frame each model is given the coarsest level whose error (how far the simplified surface can lie from the original,
+in model units, times the model's scale), seen from the camera, is under one pixel of the render target (so the render
+scale counts). The same level is used in every pass of the frame (the depth prepass, the lit pass, the sun's cascades and
+the point lights' faces), so shadows match what is drawn; a probe's capture always draws full detail. A model goes to a
+coarser level only when it is under 0.8 pixels, and to a finer one as soon as it is over one, so one at a boundary does not
+change level every frame. Models at the same level are still drawn in one instanced call.
+
+```cpp
+engine.setLodBias(2.0f);   // engine.lodBias(): scales the pixel; above 1 takes coarser levels sooner, 0 turns them off (0 to 8)
+engine.get<Model>(id).lod = false;   // this model always draws at full detail (saved in scenes as "lod": false)
+```
+
+`engine.setLodBias` and `engine.lodBias` are in Lua too, and the player setting `lodBias` (0 to 4) is in the pause menu's
+settings service. In the editor, a model's inspector shows its levels' triangle counts and the level it is drawn at, with
+a "Level of detail" switch; Settings > Interface has the LOD bias slider, and Settings > Performance and the stats overlay
+(F5) show the triangles drawn per frame (`RenderStats::triangles`).
+
 ### Window and render resolution
 
 The window starts at 1280x720 (grown on a display with a content scale above 1, such as Windows at 150 %, to at most 90 %
@@ -1970,6 +1998,7 @@ under the key it has always had, so saves from before keep working.
 | `fsrSharpness` | number | 0 to 2, step 0.05 | `engine.fsrSharpness` |
 | `ssao` | bool | | `engine.ssao` |
 | `ssaoQuality` | choice | `"low"`, `"medium"`, `"high"` | `engine.ssaoQuality` |
+| `lodBias` | number | 0 to 4, step 0.25 (0 is off) | `engine.lodBias` |
 | `fullscreen`, `vsync` | bool | | `engine.fullscreen`, `engine.vsync` |
 
 ```lua
