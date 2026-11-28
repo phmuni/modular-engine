@@ -205,7 +205,10 @@ TEST_CASE(light_sun_shadow_follows_the_entity_rotation) {
   const auto shot = std::make_shared<Shot>();
   steps.step(0, [&engine]() {
     makeFloor(engine);
-    engine.create("Pillar", Desc("box").at(0, 2.0f, 0).size(1, 4, 1).color(0.8f, 0.8f, 0.8f));
+    // Wide enough to be many texels across in the far cascade this view uses: a thin one is only a few there, and the
+    // 3x3 filter then reaches past its shadow's edge (by a texel more or less depending on how the platform rounds the
+    // cascade onto its texel grid: half lit on Linux, black on macOS, with the same shadow map)
+    engine.create("Pillar", Desc("box").at(0, 2.0f, 0).size(1, 4, 3).color(0.8f, 0.8f, 0.8f));
     // Straight down turned 45 degrees about Z: the light travels along (sin 45, -cos 45, 0), so the pillar's shadow
     // falls to +X. No other light, no ambient: shadow is black.
     engine.entities().create("Sun").withTransform(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, 45.0f))
@@ -218,11 +221,10 @@ TEST_CASE(light_sun_shadow_follows_the_entity_rotation) {
     CHECK(!shot->pixels.empty());
     if (shot->pixels.empty())
       return;
-    // The shadow falls to +X and not to the side. Measured against the lit floor rather than as black: under Mesa
-    // (Linux and Windows CI) the sun shadow comes out at about half strength (see CLAUDE.md), on macOS it is black.
+    // The shadow falls to +X, black, and not to the side
     const float lit = brightness(shot->at(glm::vec3(-4.0f, 0.0f, 0.0f)));
     CHECK(lit > 100.0f);                                                       // lit on the side the light comes from
-    CHECK(brightness(shot->at(glm::vec3(2.5f, 0.0f, 0.0f))) < lit * 0.6f);    // in the pillar's shadow, to +X
+    CHECK(brightness(shot->at(glm::vec3(2.5f, 0.0f, 0.0f))) < lit * 0.05f);   // in the pillar's shadow, to +X
     CHECK(brightness(shot->at(glm::vec3(0.0f, 0.0f, 3.0f))) > lit * 0.9f);    // and not to the side
   });
 }
