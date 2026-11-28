@@ -100,7 +100,7 @@ void LuaBindings::bindGame() {
                                      sol::protected_function onValue, sol::optional<sol::protected_function> onComplete) {
     return engine.tween().value(
         from, to, seconds, easeNamed(ease.value_or("linear")),
-        [this, onValue](float value) {
+        [this, onValue = sol::main_protected_function(onValue)](float value) { // kept as callback() does
           const sol::protected_function_result result = onValue(value);
           if (!result.valid()) {
             const sol::error error = result;

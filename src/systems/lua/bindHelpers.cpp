@@ -66,9 +66,12 @@ std::optional<PlayerSettings::Value> LuaBindings::luaToValue(const sol::object &
   return std::nullopt;
 }
 
-// A Lua function as a C++ callback: its errors are reported like any script's, and the game goes on
+// A Lua function as a C++ callback: its errors are reported like any script's, and the game goes on. It is kept through
+// the main Lua thread: handed over inside a coroutine, it would otherwise hold that coroutine's thread, which is gone
+// (collected) by the time the callback runs.
 std::function<void()> LuaBindings::callback(sol::protected_function handler, std::string where) {
-  return [this, handler = std::move(handler), where = std::move(where)]() {
+  sol::main_protected_function kept = std::move(handler);
+  return [this, handler = std::move(kept), where = std::move(where)]() {
     const sol::protected_function_result result = handler();
     if (!result.valid()) {
       const sol::error error = result;
