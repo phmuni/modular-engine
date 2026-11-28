@@ -73,12 +73,16 @@ public:
   bool save(const std::string &path, bool includeRuntime = false, int scene = -1) const;
   // Replaces everything with the file's: every open scene is closed and the file is the only one open (and the
   // active one). Reads the whole file first; if it cannot be read, the current scene stays.
-  bool load(const std::string &path);
+  // `prepared` is the file already read by read() (from another thread, say), so loading does not read it again
+  bool load(const std::string &path, std::optional<json> prepared = std::nullopt);
   // Adds the file as one more open scene (not the active one, unless none was open), keeping what is there. False,
   // with the scene left alone, if the file cannot be read or is already open. Its collision layers merge with the
   // ones in effect. The active camera stays the one that is active; one the file marks active does not take over,
   // except when there was none.
-  bool loadAdditive(const std::string &path);
+  bool loadAdditive(const std::string &path, std::optional<json> prepared = std::nullopt);
+  // Reads and checks a scene file, as load and loadAdditive do first (logging why when it cannot). Touches nothing of
+  // the serializer's state, so it may run on a worker thread to have the file ready for the main thread.
+  std::optional<json> read(const std::string &path) const { return readFile(path); }
   // Destroys the scene's entities (and their children) and closes it, taking its collision layers out. False if it
   // is not open. The active scene moves to the first one still open.
   bool unloadScene(int scene);
@@ -167,6 +171,8 @@ public:
 
   // The model files a scene file uses (resolved paths), to read them ahead of loading it; empty if it cannot be read
   std::vector<std::string> modelPaths(const std::string &path) const;
+  // The same for a scene file already read (see read)
+  static std::vector<std::string> modelPaths(const json &scene);
 
   // The .json files in a folder, sorted, as paths relative to the executable's folder
   std::vector<std::string> listScenes(const std::string &directory) const;

@@ -418,6 +418,7 @@ bool NavigationSystem::build(const glm::vec3 &min, const glm::vec3 &max, const N
   const auto started = std::chrono::steady_clock::now();
   m_built = false;
   m_dirty = false;
+  m_pendingTiles.clear();
   m_lastPath.clear();
   m_impl->release();
   m_settings = settings;
@@ -485,11 +486,13 @@ bool NavigationSystem::buildFromScene(const NavigationSettings &settings) {
   return build(min, max, settings);
 }
 
-bool NavigationSystem::rebuild(const glm::vec3 &min, const glm::vec3 &max) {
+// The tiles a box touches, as (x, z) pairs; a tile's border sees what stands beside it, so a change near an edge is
+// the neighbor's too
+std::vector<std::pair<int, int>> NavigationSystem::tilesTouching(const glm::vec3 &min, const glm::vec3 &max) const {
+  std::vector<std::pair<int, int>> tiles;
   if (!m_built || !std::isfinite(min.x + min.y + min.z + max.x + max.y + max.z))
-    return false;
-  Impl &impl = *m_impl;
-  // A tile's border sees what stands beside it, so a change near an edge is the neighbor's too
+    return tiles;
+  const Impl &impl = *m_impl;
   const float reach = static_cast<float>(impl.borderSize) * impl.voxel;
   const glm::vec3 low = glm::min(min, max) - glm::vec3(reach, 0.0f, reach);
   const glm::vec3 high = glm::max(min, max) + glm::vec3(reach, 0.0f, reach);
@@ -503,25 +506,63 @@ bool NavigationSystem::rebuild(const glm::vec3 &min, const glm::vec3 &max) {
   int firstX, lastX, firstZ, lastZ;
   if (!tileRange(low.x, high.x, impl.origin.x, impl.tilesX, firstX, lastX) ||
       !tileRange(low.z, high.z, impl.origin.z, impl.tilesZ, firstZ, lastZ))
-    return false;
-
-  m_physics.syncBodies();
+    return tiles;
   for (int tz = firstZ; tz <= lastZ; ++tz)
     for (int tx = firstX; tx <= lastX; ++tx)
-      impl.buildTile(tx, tz);
-  impl.markIslands();
+      tiles.emplace_back(tx, tz);
+  return tiles;
+}
+
+bool NavigationSystem::rebuild(const glm::vec3 &min, const glm::vec3 &max) {
+  const std::vector<std::pair<int, int>> tiles = tilesTouching(min, max);
+  if (tiles.empty())
+    return false;
+  m_physics.syncBodies();
+  for (const auto &[tx, tz] : tiles)
+    m_impl->buildTile(tx, tz);
+  m_impl->markIslands();
   m_lastPath.clear();
   return true;
 }
 
-void NavigationSystem::update() {
-  if (m_dirty && m_built)
-    build(m_min, m_max, m_settings);
+bool NavigationSystem::queueRebuild(const glm::vec3 &min, const glm::vec3 &max) {
+  const std::vector<std::pair<int, int>> tiles = tilesTouching(min, max);
+  for (const auto &tile : tiles)
+    if (std::find(m_pendingTiles.begin(), m_pendingTiles.end(), tile) == m_pendingTiles.end())
+      m_pendingTiles.push_back(tile);
+  return !tiles.empty();
+}
+
+void NavigationSystem::update(float tileBudgetMs) {
+  if (m_dirty && m_built) {
+    build(m_min, m_max, m_settings); // all of it: the tiles waiting are made by this
+    return;
+  }
+  if (m_pendingTiles.empty() || !m_built)
+    return;
+  // At least one tile a frame, then as many as fit in the budget. The islands are judged over the whole map, once the
+  // last tile is in.
+  m_physics.syncBodies();
+  const auto started = std::chrono::steady_clock::now();
+  size_t done = 0;
+  while (done < m_pendingTiles.size()) {
+    m_impl->buildTile(m_pendingTiles[done].first, m_pendingTiles[done].second);
+    ++done;
+    const float spent = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - started).count();
+    if (spent >= tileBudgetMs)
+      break;
+  }
+  m_pendingTiles.erase(m_pendingTiles.begin(), m_pendingTiles.begin() + static_cast<std::ptrdiff_t>(done));
+  if (m_pendingTiles.empty()) {
+    m_impl->markIslands();
+    m_lastPath.clear();
+  }
 }
 
 void NavigationSystem::clear() {
   m_built = false;
   m_dirty = false;
+  m_pendingTiles.clear();
   m_lastPath.clear();
   m_impl->release();
 }

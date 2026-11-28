@@ -73,6 +73,14 @@ onMenuClosed = nil
 ---@type fun(menu: string, name: string)
 onMenuAction = nil
 
+---Game script only: a streamed area (see `streaming`) finished loading, its entities are there. `scene` is the file as the
+---world file spells it. Also called for an area that was already open when streaming started.
+---@type fun(scene: string)
+onAreaLoaded = nil
+---Game script only: a streamed area is gone (its entities destroyed).
+---@type fun(scene: string)
+onAreaUnloaded = nil
+
 -- vec3 ---------------------------------------------------------------------------------------------------------------
 
 ---A 3D vector (positions, rotations in degrees, colors 0-1, velocities).
@@ -839,6 +847,63 @@ function engine.reflectionProbeCount() end
 ---How many reflection probe captures were made since the game started (when scenes load, and refresh and bake calls).
 ---@return integer
 function engine.reflectionProbeCaptures() end
+
+---The box that holds the models of an open scene, in the world: what to put in a world file's "bounds" (see `streaming`).
+---nil when the scene is not open or has no model.
+---@param path string The file as it was opened
+---@return { min: vec3, max: vec3 }|nil
+function engine.sceneBounds(path) end
+
+-- streaming ----------------------------------------------------------------------------------------------------------
+
+---One area of the world being streamed.
+---@class StreamingArea
+---@field scene string The scene file, as the world file spells it
+---@field state "unloaded"|"loading"|"loaded"|"unloading"
+---@field distance number From the focus to the area's box (0 inside it); -1 when there is nothing to measure from
+---@field min vec3
+---@field max vec3
+---@field loadDistance number
+---@field unloadDistance number
+
+---Streaming of scenes by distance: a game made of areas (scene files next to each other) keeps loaded the ones near the
+---player and unloads the far ones while it runs, with no loading screen. A world file (assets/worlds/name.json) lists
+---`always` scenes (loaded when streaming starts, never streamed out) and `areas`, each a scene file with a `bounds` box
+---(engine.sceneBounds measures one) and a `loadDistance` and `unloadDistance` (the second must be greater: the gap keeps
+---an area from flickering), which can be set once at the top of the file. Each frame the distance from the focus to each
+---box decides: the nearest area in load range starts loading (one start per frame), a far one unloads. The active scene,
+---the scene the focus is in and, in the editor, a scene with unsaved changes are never unloaded. Nothing starts while the
+---game is frozen in the editor. The game script gets onAreaLoaded(scene) and onAreaUnloaded(scene).
+---@class streaming
+streaming = {}
+
+---Starts streaming a world file (relative to assets/). Distances are measured from `focus`, or from the camera without
+---one. false when the file is not a valid world (streaming.error() says why; a world already streaming goes on).
+---@param world string
+---@param focus? Entity
+---@return boolean
+function streaming.start(world, focus) end
+
+---Stops. What is loaded stays open as plain additive scenes, unless `unloadAreas`: then the loaded areas go (not the
+---always scenes and not the active scene).
+---@param unloadAreas? boolean
+function streaming.stop(unloadAreas) end
+
+---Whether a world is streaming.
+---@return boolean
+function streaming.isActive() end
+
+---Measures distances from this entity from now on; nil goes back to the camera.
+---@param focus? Entity
+function streaming.setFocus(focus) end
+
+---The world's areas and where they stand now (empty when not streaming).
+---@return StreamingArea[]
+function streaming.areas() end
+
+---Why the last streaming.start failed ("" after one that worked).
+---@return string
+function streaming.error() end
 
 -- game ---------------------------------------------------------------------------------------------------------------
 

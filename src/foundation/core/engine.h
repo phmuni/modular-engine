@@ -31,6 +31,7 @@
 #include "systems/prefabFileEdit.h"
 #include "systems/resourceSystem.h"
 #include "systems/stateSystem.h"
+#include "systems/streamingSystem.h"
 #include <SDL3/SDL_events.h>
 #include <deque>
 #include <exception>
@@ -61,6 +62,7 @@ class SceneSerializer;
 class InputSystem;
 struct Camera;
 class ScriptSystem;
+struct SceneRead;
 
 class Renderer;
 
@@ -284,6 +286,7 @@ public:
 
   // allow entity builder to add components without exposing this publicly
   friend class EntityBuilder;
+  friend class StreamingSystem;
 
   // Collisions between entities with Collision components, using the positions as they are when called (so move,
   // then ask). forEachCollision<A, B> visits each overlapping pair where one entity has A and the other has B, as
@@ -523,6 +526,31 @@ public:
   const std::string &getActiveScene() const { return getScenePath(); }
   // False if that file is not open
   bool setActiveScene(std::string_view path);
+  // Streaming of scenes by distance (see streamingSystem.h and the README): a world file lists areas (scene files
+  // with a bounding box), and while it is on, the areas near the focus are loaded (as additive scenes, in the
+  // background, with no loading screen) and the far ones unloaded. `worldPath` is relative to assets/ like a scene
+  // path (worlds/demo.json). The focus is an entity, or the active camera when -1. False, with the reason in
+  // streamingError() and in the log, when the file is not a valid world (the world that was streaming goes on).
+  // App::onSceneLoaded is not called for a streamed area (onAreaLoaded is its callback).
+  bool startStreaming(std::string_view worldPath, Entity focus = -1);
+  // Stops. What is loaded stays open as plain additive scenes; with `unloadAreas` the streamed areas that are loaded go
+  // (not the world's always scenes, and not the active scene)
+  void stopStreaming(bool unloadAreas = false);
+  bool isStreaming() const;
+  // Measures distances from this entity from now on (-1: the active camera)
+  void setStreamingFocus(Entity focus);
+  // The world's areas now: their scene, state, distance from the focus, bounds and distances; empty when not streaming
+  std::vector<StreamingArea> streamingAreas() const;
+  // Why the last startStreaming failed ("" after one that worked)
+  const std::string &streamingError() const;
+  // Calls `listener` with the area's scene when it finished loading (its entities are there), and when it is gone, in
+  // the frame it happened. Also for an area opened or closed by someone else. Lua: onAreaLoaded(scene) and
+  // onAreaUnloaded(scene) in the game script.
+  void onAreaLoaded(std::function<void(const std::string &)> listener);
+  void onAreaUnloaded(std::function<void(const std::string &)> listener);
+  // The box that holds the models of an open scene, in the world: what to put in a world file's "bounds". Nothing if
+  // the scene is not open or has no model.
+  std::optional<std::pair<glm::vec3, glm::vec3>> sceneBounds(std::string_view path);
   // Moves the entity and everything below it into an open scene (the editor's drag onto a scene in the Scene
   // Explorer). One that has a parent in another scene is detached first (a child lives in its parent's scene), keeping
   // its place in the world. False if the scene is not open or the entity is in none (the game's own).
@@ -531,7 +559,8 @@ public:
   // has no file: the scene path is empty and nothing is unsaved. Takes effect at the end of the frame, like loadScene; the editor's
   // File > New Scene. App::onSceneLoaded is not called (there is no file).
   void newScene() { m_newScenePending = true; }
-  // Whether a loadScene or loadSceneAdditive is waiting for its models (or for its turn: they are done in order)
+  // Whether a loadScene or loadSceneAdditive is waiting for its models (or for its turn: they are done in order). The
+  // loads streaming does (startStreaming) are not counted: they are in the background by design.
   bool isLoadingScene() const;
   // How far the loading is, from 0 to 1: the share of the pending scenes' models that are read (1 when none is
   // loading). The
@@ -855,12 +884,16 @@ private:
   uint64_t m_editRevision = 0; // counts undo steps made, undone and redone
   // Unsaved changes per open scene (by id): a hash of what its file would hold when it was loaded or saved; a scene
   // is dirty when it holds something else now. Looked at again when m_editRevision moved.
-  std::unordered_map<int, size_t> m_savedHash;
+  mutable std::unordered_map<int, size_t> m_savedHash;
+  // Scenes streaming loaded with the editor closed: their saved fingerprint (a pass over every entity, a good part of
+  // what a load costs) is taken when the editor first asks whether they are dirty
+  mutable std::unordered_set<int> m_unmarkedScenes;
   mutable bool m_dirtyValid = false;
   mutable uint64_t m_dirtyRevision = 0;
   mutable std::unordered_set<int> m_dirtyScenes;
   void markSceneClean(int scene);
   void refreshDirty() const;
+  void markUnmarkedScenes() const;
   // Captures a reflection probe into memory, and with `write` to its baked file too (see bakeReflectionProbe)
   bool captureReflectionProbe(Entity entity, bool write);
   std::string reflectionProbeFile(Entity entity);
@@ -879,9 +912,19 @@ private:
     Kind kind = Kind::Replace;
     std::string path;
     std::vector<std::string> models;
+    // The file, read and parsed on a worker thread: the models are known (and being read) once it is `prepared`
+    std::shared_ptr<SceneRead> read;
+    bool prepared = false;
+    // Asked for by streaming: no loading screen, and the navigation map is updated under the bounds only
+    bool streamed = false;
+    glm::vec3 boundsMin{0.0f}, boundsMax{0.0f};
   };
   std::deque<PendingScene> m_pendingScenes;
-  void queueScene(PendingScene::Kind kind, std::string_view path);
+  void queueScene(PendingScene request);
+  // loadSceneAdditive and unloadScene for the streaming system: false when there is nothing to do
+  bool queueStreamed(PendingScene::Kind kind, const std::string &path, const glm::vec3 &min, const glm::vec3 &max);
+  void preparePendingScenes();
+  bool willBeOpen(const std::string &key) const;
   bool m_newScenePending = false;
   std::deque<ReflectedComponent> m_reflectedComponents; // a deque: the builder and the serializer keep references
   ReflectedComponent &addReflectedComponent(ReflectedComponent component);

@@ -1,0 +1,24 @@
+{
+ "loadDistance": 15,
+ "unloadDistance": 25,
+ "always": [
+  "../tests/fixtures/streaming/always.json"
+ ],
+ "areas": [
+  {
+   "scene": "../tests/fixtures/streaming/area_a.json",
+   "bounds": {
+    "min": [
+     20,
+     -1,
+     -5
+    ],
+    "max": [
+     30,
+     3,
+     5
+    ]
+   }
+  }
+ ]
+}

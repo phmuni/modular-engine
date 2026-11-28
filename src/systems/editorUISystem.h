@@ -277,6 +277,9 @@ private:
   // The navigation map's walkable cells and the last path found, over the scene (Settings: Show navigation)
   void drawNavigation(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   bool m_showNavigation = false;
+  // Each streaming area's box, colored by its state (Settings: Show streaming areas)
+  void drawStreaming(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  bool m_showStreaming = false;
   bool m_deleteRequested = false;   // from a context menu: done at the next frame, not while the lists are drawn
   bool m_scrollToSelection = false; // the scene explorer brings the entity a click selected into view
   char m_sceneFilter[128] = "";     // the scene list's search box
@@ -293,7 +296,7 @@ private:
   float m_shownWorkMs = 0.0f;
   float m_shownMaxMs = 0.0f;
 
-  void renderStatsOverlay(SystemManager &systemManager);
+  void renderStatsOverlay(Engine &engine, SystemManager &systemManager);
   void renderSettingsPanel(Engine &engine, EntityManager &entityManager, SystemManager &systemManager,
                            ComponentManager &componentManager);
   void renderSceneExplorer(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);

@@ -102,6 +102,12 @@ ENGINE_ALIASES = {
     "bakeReflectionProbe": "Entity.bakeReflectionProbe",
     "refreshReflectionProbe": "Entity.refreshReflectionProbe",
     "isReflectionProbeStale": "Entity.isReflectionProbeStale",
+    "startStreaming": "streaming.start",
+    "stopStreaming": "streaming.stop",
+    "isStreaming": "streaming.isActive",
+    "setStreamingFocus": "streaming.setFocus",
+    "streamingAreas": "streaming.areas",
+    "streamingError": "streaming.error",
     "ambientColor": "ambient",
     "ambientIntensity": "ambient",
 }
@@ -170,6 +176,8 @@ ENGINE_C_PLUS_PLUS_ONLY = {
     "forEachContactEnd": "template over C++ component types; the onContactEnd callback",
     "onAnimationStateChanged": "C++ listener; Lua scripts define onStateChanged(self, old, new, layer)",
     "onAnimationEvent": "C++ listener; Lua scripts define onAnimationEvent(self, name, phase, layer)",
+    "onAreaLoaded": "C++ listener; Lua scripts define onAreaLoaded(scene) in the game script",
+    "onAreaUnloaded": "C++ listener; Lua scripts define onAreaUnloaded(scene) in the game script",
     "findCollisions": "C++ iteration of Collision pairs; entity:isTouching asks about one pair",
     # Raw entity creation: Lua has engine.create, which does the same from a description
     "createEntity": "an empty entity; engine.create",

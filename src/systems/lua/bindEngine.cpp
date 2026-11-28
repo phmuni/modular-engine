@@ -268,4 +268,43 @@ void LuaBindings::bindEngine() {
   api.set_function("bakeReflectionProbes", [this]() { return engine.bakeReflectionProbes(); });
   api.set_function("reflectionProbeCount", [this]() { return engine.reflectionProbeCount(); });
   api.set_function("reflectionProbeCaptures", [this]() { return engine.reflectionProbeCaptures(); });
+
+  // The box that holds an open scene's models, { min = vec3, max = vec3 }, or nil (what a world file's "bounds" holds)
+  api.set_function("sceneBounds", [this](const std::string &path) -> sol::object {
+    const auto bounds = engine.sceneBounds(path);
+    if (!bounds)
+      return sol::lua_nil;
+    sol::table result = lua.create_table();
+    result["min"] = bounds->first;
+    result["max"] = bounds->second;
+    return sol::make_object(lua, result);
+  });
+
+  // Streaming of scenes by distance (see streamingSystem.h). The game script gets onAreaLoaded(scene) and
+  // onAreaUnloaded(scene) from C++.
+  sol::table streaming = lua.create_named_table("streaming");
+  streaming.set_function("start", [this](const std::string &world, sol::optional<GameEntity> focus) {
+    return engine.startStreaming(world, focus && focus->valid() ? focus->id() : -1);
+  });
+  streaming.set_function("stop", [this](sol::optional<bool> unloadAreas) { engine.stopStreaming(unloadAreas.value_or(false)); });
+  streaming.set_function("isActive", [this]() { return engine.isStreaming(); });
+  streaming.set_function("setFocus", [this](sol::optional<GameEntity> focus) {
+    engine.setStreamingFocus(focus && focus->valid() ? focus->id() : -1);
+  });
+  streaming.set_function("areas", [this]() {
+    sol::table list = lua.create_table();
+    for (const StreamingArea &area : engine.streamingAreas()) {
+      sol::table entry = lua.create_table();
+      entry["scene"] = area.scene;
+      entry["state"] = streamingStateName(area.state);
+      entry["distance"] = area.distance;
+      entry["min"] = area.min;
+      entry["max"] = area.max;
+      entry["loadDistance"] = area.loadDistance;
+      entry["unloadDistance"] = area.unloadDistance;
+      list.add(entry);
+    }
+    return list;
+  });
+  streaming.set_function("error", [this]() { return engine.streamingError(); });
 }

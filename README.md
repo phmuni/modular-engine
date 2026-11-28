@@ -89,6 +89,7 @@ Built on a robust **Entity-Component-System (ECS)** architecture with flexible r
 | **Performance Overlay**    | `F5` shows FPS, frame time, work time before the buffer swap and the worst frame |
 | **VSync & Pause**          | `F6` toggles vsync; `F7` pauses the simulation while the camera keeps moving |
 | **Scenes**                 | Save the running scene to JSON and load or switch scenes at runtime (`Engine::saveScene`/`loadScene`, Settings panel) |
+| **Streaming**              | Areas (scene files with bounds, listed in a world file) load as the player nears them and unload as it leaves, in the background and with no loading screen (`engine.startStreaming`, `streaming.start` in Lua, `onAreaLoaded`/`onAreaUnloaded`); drawn by the editor's "Show streaming areas"; see Streaming |
 | **Screenshots**            | `F12` (or `--screenshot`) saves the current frame as a BMP                     |
 | **UI Integration**         | ImGui-based editor (`F2`) with click-to-select in the scene, move/rotate/scale gizmos (ImGuizmo), material inspector, light tweaks, entity hierarchy and a settings panel |
 | **Behavior Tests**         | `tools/run_tests.py` runs Lua and C++ tests of the game API (entities, tags, timers, coroutines, tweens, camera, physics, navigation, saves, UI, input) in CI, headless under xvfb |
@@ -1546,6 +1547,79 @@ engine.registerComponent<Player>("Player")   // once, after engine.initialize()
 ```
 
 Components with handles or links to systems use `SceneSerializer::registerComponent(key, save, load)` instead (see [`src/systems/sceneSerializer.h`](src/systems/sceneSerializer.h)). In the debug UI (`F2`), the Settings panel saves and loads scenes and lists those in `assets/scenes` to switch with a click. `loadScene` reads the new scene's models on worker threads while the current one keeps running (`isLoadingScene()` tells when it is waiting), then switches at the end of a frame. Only uploading to the GPU stays on the main thread.
+
+### Streaming
+
+A game made of areas next to each other (a castle, a forest, a cave) does not need them all in memory: with streaming,
+the areas near the player load while it plays, and the far ones unload, with no loading screen. Each area is a scene file,
+and a **world file** (`assets/worlds/<name>.json`) says where they are:
+
+```json
+{
+  "loadDistance": 40, "unloadDistance": 60,
+  "always": ["scenes/hub.json"],
+  "areas": [
+    { "scene": "scenes/area_a.json", "bounds": { "min": [-15, -1, -60], "max": [15, 5, -20] } },
+    { "scene": "scenes/area_b.json", "bounds": { "min": [-15, -1, -100], "max": [15, 5, -60] },
+      "loadDistance": 50, "unloadDistance": 70 }
+  ]
+}
+```
+
+`always` scenes load when streaming starts and are never streamed out (the hub, the player). An area's distances default
+to the top-level ones; `unloadDistance` must be greater than `loadDistance` (the file is refused, with the reason in the
+log, otherwise): the gap is the hysteresis that keeps an area from loading and unloading as the player stands at its
+edge. A scene file is listed once. Paths are like any scene's (relative to `assets/`).
+
+```lua
+function onStart(self)
+  streaming.start("worlds/demo.json", engine.find("Knight"))   -- distances are measured from the knight (the camera if nil)
+end
+
+function onAreaLoaded(scene) print(scene .. " is there") end    -- game script: the area's entities exist
+function onAreaUnloaded(scene) end
+```
+
+```cpp
+engine.startStreaming("worlds/demo.json", knight.id());        // false (and engine.streamingError()) for a bad world
+engine.onAreaLoaded([](const std::string &scene) { /* ... */ });
+engine.onAreaUnloaded([](const std::string &scene) { /* ... */ });
+for (const StreamingArea &area : engine.streamingAreas())      // scene, state, distance, bounds, distances
+  ...
+engine.stopStreaming();      // what is loaded stays open; stopStreaming(true) unloads the areas (not the always scenes)
+```
+
+Each frame the distance from the focus to each area's box decides. An unloaded area within `loadDistance` starts loading,
+the nearest first and at most one start per frame; a loaded one past `unloadDistance` unloads (the farthest first, one a
+frame, not in a frame that started a load). States are `unloaded`, `loading`, `loaded` and `unloading` (`streaming.areas()`).
+
+- **Never half an area.** An area loads like `engine.loadSceneAdditive`: its file is read and parsed, and its models read,
+  on worker threads; its entities are all made in one step at the end of a frame (and destroyed in one), so the game sees
+  an area complete or not at all. A streamed load is not counted by `engine.isLoadingScene()` and does not show the
+  loading screen, and `App::onSceneLoaded` is not called for it (`onAreaLoaded` is).
+- **Never unloaded:** the active scene, the scene the focus entity is in, and, with the editor open, a scene with
+  unsaved changes (warned of once in the log).
+- **While the editor has the game frozen** (editing, paused) streaming starts nothing; what was asked for finishes.
+  Play, Pause and Stop work: Stop puts the scenes back as they were at Play and stops streaming (the game starts it again
+  in `onStart`).
+- **Navigation:** with a navigation map built (`nav.build` over the whole world, say), the tiles under an area's bounds
+  are made again after it loads or unloads, a few milliseconds a frame (a tile each frame at least). The map only covers
+  what `nav.build` was given, so build it over the world's extent.
+- **Cost.** What a load takes on the main thread is making the entities (about 1 ms for 350 entities with models, bodies
+  and 45 lights, in a release build; their physics bodies are made by the frame's physics step) plus what the first frame
+  does to draw new models.
+
+To fill in `bounds`, open the scene (`engine.loadSceneAdditive`, or the editor) and ask `engine.sceneBounds(path)`: it
+returns the box that holds the scene's models (`{ min = vec3, max = vec3 }`, nothing for a scene that is not open). Make
+the box a little larger than the models where the player should see the area appear later than it is walkable. In the
+editor, Settings > Rendering > **Show streaming areas** draws each box colored by state (grey unloaded, yellow loading,
+green loaded, orange unloading), the Scene Explorer marks the streamed scenes, and the performance overlay shows how many
+areas are loaded.
+
+[`assets/worlds/demo.json`](assets/worlds/demo.json) is a small world: a hub scene
+([`assets/scenes/streaming.json`](assets/scenes/streaming.json), the knight of the Animation section) and four areas
+along a path (`assets/scenes/streaming/`). Run `./bin/engine scene ../assets/scenes/streaming.json` and walk the knight
+down the path with WASD: the areas ahead appear and the ones behind go.
 
 ### Game UI
 

@@ -1,0 +1,51 @@
+{
+ "loadDistance": 15,
+ "unloadDistance": 25,
+ "areas": [
+  {
+   "scene": "../tests/fixtures/streaming/area_a.json",
+   "bounds": {
+    "min": [
+     20,
+     -1,
+     -5
+    ],
+    "max": [
+     30,
+     3,
+     5
+    ]
+   }
+  },
+  {
+   "scene": "../tests/fixtures/streaming/area_b.json",
+   "bounds": {
+    "min": [
+     60,
+     -1,
+     -5
+    ],
+    "max": [
+     70,
+     3,
+     5
+    ]
+   }
+  },
+  {
+   "scene": "../tests/fixtures/streaming/area_c.json",
+   "bounds": {
+    "min": [
+     100,
+     -1,
+     -5
+    ],
+    "max": [
+     110,
+     3,
+     5
+    ]
+   }
+  }
+ ]
+}

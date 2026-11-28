@@ -307,13 +307,16 @@ void Engine::update(bool &isRunning, bool pollInput) {
 
   // Scene switches wait until the app is done with this frame's entities
   applyPendingScene();
+  // Areas near the focus load and far ones unload (what it asks for is made at the end of a coming frame)
+  m_systemManager.getSystem<StreamingSystem>().update(isFrozen());
   // The loading screen follows what that left pending
   m_systemManager.getSystem<LoadingScreen>().update(timeSystem.getUnscaledDeltaTime(), isLoadingScene(),
                                                      sceneLoadProgress());
 
   // Bodies fall, collide and push; then children follow where their parents went this frame
   m_systemManager.getSystem<PhysicsSystem>().update(timeSystem.getDeltaTime());
-  m_systemManager.getSystem<NavigationSystem>().update();
+  // A deterministic run builds what is queued at once, so its frames do not depend on how fast the machine is
+  m_systemManager.getSystem<NavigationSystem>().update(m_deterministic ? std::numeric_limits<float>::max() : 2.0f);
   m_systemManager.getSystem<TransformSystem>().updateHierarchy(m_componentManager);
   // Skeletons posed from their clips (time stands still while paused or editing)
   auto &animationSystem = m_systemManager.getSystem<AnimationSystem>();
@@ -584,6 +587,7 @@ void Engine::registerSystems() {
   m_systemManager.insert<NavigationSystem>(m_systemManager.getSystem<PhysicsSystem>());
   m_systemManager.insert<AnimationSystem>(m_componentManager, m_systemManager.getSystem<ResourceSystem>());
   m_systemManager.insert<ScriptSystem>(*this);
+  m_systemManager.insert<StreamingSystem>(*this);
   m_systemManager.insert<AudioSystem>(m_componentManager);
   m_systemManager.insert<GameUISystem>(m_systemManager.getSystem<WindowSystem>().getWindow());
   m_systemManager.insert<SaveData>();

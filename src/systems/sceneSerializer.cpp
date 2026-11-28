@@ -814,8 +814,8 @@ void SceneSerializer::unmergeSceneLayers(const std::string &key) {
   m_sceneLayersVersion = m_layers->version();
 }
 
-bool SceneSerializer::load(const std::string &path) {
-  const std::optional<json> scene = readFile(path);
+bool SceneSerializer::load(const std::string &path, std::optional<json> prepared) {
+  const std::optional<json> scene = prepared ? std::move(prepared) : readFile(path);
   if (!scene)
     return false;
   const std::string key = sceneKey(path);
@@ -831,13 +831,13 @@ bool SceneSerializer::load(const std::string &path) {
   return true;
 }
 
-bool SceneSerializer::loadAdditive(const std::string &path) {
+bool SceneSerializer::loadAdditive(const std::string &path, std::optional<json> prepared) {
   const std::string key = sceneKey(path);
   if (m_entityManager.findSceneByKey(key) != -1) {
     LOG_I("[Scene] %s is already open", EngineConfig::resolveAsset(path).c_str());
     return false;
   }
-  const std::optional<json> scene = readFile(path);
+  const std::optional<json> scene = prepared ? std::move(prepared) : readFile(path);
   if (!scene)
     return false;
   auto &cameraSystem = m_systemManager.getSystem<CameraSystem>();
@@ -900,10 +900,13 @@ std::vector<Entity> SceneSerializer::instantiate(const std::string &path) {
 }
 
 std::vector<std::string> SceneSerializer::modelPaths(const std::string &path) const {
-  std::vector<std::string> paths;
   std::ifstream file(EngineConfig::resolveAsset(path));
-  json scene = json::parse(file, nullptr, false);
-  if (scene.is_discarded() || !scene.contains("entities") || !scene["entities"].is_array())
+  return modelPaths(json::parse(file, nullptr, false));
+}
+
+std::vector<std::string> SceneSerializer::modelPaths(const json &scene) {
+  std::vector<std::string> paths;
+  if (scene.is_discarded() || !scene.is_object() || !scene.contains("entities") || !scene["entities"].is_array())
     return paths;
   for (const json &entry : scene["entities"]) {
     const json *model = entry.contains("components") && entry["components"].contains("Model")

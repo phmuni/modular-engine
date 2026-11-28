@@ -249,7 +249,12 @@ bool EditorUISystem::renderSceneHeader(Engine &engine, const EntityManager::Scen
   const bool testing = engine.isTesting();
   const bool active = engine.getEntityManager().activeScene() == scene.id;
   const std::string name = scene.path.empty() ? "untitled" : displayName(scene.path);
-  const std::string label = name + (dirty ? " *" : "") + (active ? "  (active)" : "") + "##scene" + std::to_string(scene.id);
+  std::string streamed; // the state of a scene streaming manages
+  for (const StreamingArea &area : engine.streamingAreas())
+    if (SceneSerializer::sceneKey(area.scene) == scene.key)
+      streamed = std::string("  [streamed: ") + streamingStateName(area.state) + "]";
+  const std::string label =
+      name + (dirty ? " *" : "") + (active ? "  (active)" : "") + streamed + "##scene" + std::to_string(scene.id);
   const ImVec4 accent(1.0f, 0.82f, 0.4f, 1.0f);
   if (active)
     ImGui::PushStyleColor(ImGuiCol_Text, accent);

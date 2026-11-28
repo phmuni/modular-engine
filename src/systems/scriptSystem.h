@@ -54,6 +54,11 @@ public:
   void menuClosed(const std::string &menu);
   void menuAction(const std::string &menu, const std::string &name);
 
+  // Tells the game script (and the --script one) that a streamed area (see StreamingSystem) finished loading or is gone: onAreaLoaded(scene),
+  // onAreaUnloaded(scene), with the scene as the world file spells it
+  void areaLoaded(const std::string &scene);
+  void areaUnloaded(const std::string &scene);
+
   // Tells the entity's script (onStateChanged) that its animation state machine moved from one state to another, in
   // the layer of that name ("base" for the top-level states)
   void animationStateChanged(Entity entity, const std::string &from, const std::string &to, const std::string &layer);

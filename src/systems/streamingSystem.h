@@ -1,0 +1,101 @@
+#pragma once
+// Distance-based streaming of scenes: a game made of areas (scene files) next to each other loads the ones near the
+// player and unloads the far ones while it runs, with no loading screen. It is built on the additive scenes
+// (Engine::loadSceneAdditive and unloadScene), which read the file and its models on worker threads and make the
+// entities at the end of a frame.
+//
+// A world file (assets/worlds/<name>.json) says which scenes there are and where:
+//   { "loadDistance": 40, "unloadDistance": 60,
+//     "always": ["scenes/hub.json"],
+//     "areas": [ { "scene": "scenes/area_a.json",
+//                  "bounds": { "min": [-20, -2, -60], "max": [20, 12, -20] },
+//                  "loadDistance": 50, "unloadDistance": 70 } ] }
+// `always` scenes are loaded when streaming starts and never streamed out. An area's distances default to the top-level
+// ones; unloadDistance must be greater than loadDistance (the gap is the hysteresis that keeps an area from flickering
+// at the edge). Engine::sceneBounds gives the bounds of a scene to put in `bounds`.
+//
+// Each frame, after the scripts and the scene switches, the distance from the focus (an entity, or the active camera)
+// to each area's box decides: an unloaded area at most loadDistance away starts loading (the nearest first, at most one
+// per frame), a loaded one more than unloadDistance away unloads (the farthest first, one per frame, and not in a frame
+// that started a load, so the work spreads out). Never unloaded: the active scene, the scene the focus entity is in,
+// and (with the editor open) a scene with unsaved changes, which is warned of once. Nothing starts while the game is
+// frozen in the editor (editing or paused); what was asked for still finishes.
+//
+// A streamed load does not show the loading screen and is not counted by Engine::isLoadingScene. When the navigation
+// map exists, the tiles under the area's bounds are built again once it loaded or unloaded.
+
+#include "foundation/ecs/entityManager.h"
+#include "foundation/ecs/systemManager.h"
+#include <functional>
+#include <glm/glm.hpp>
+#include <string>
+#include <string_view>
+#include <unordered_set>
+#include <vector>
+
+class Engine;
+
+enum class StreamingState { Unloaded, Loading, Loaded, Unloading };
+const char *streamingStateName(StreamingState state);
+
+// An area of the world file as streaming sees it now
+struct StreamingArea {
+  std::string scene; // as the world file spells it
+  StreamingState state = StreamingState::Unloaded;
+  float distance = 0.0f; // from the focus to the box (0 inside it); -1 when there is no focus to measure from
+  glm::vec3 min{0.0f}, max{0.0f};
+  float loadDistance = 0.0f, unloadDistance = 0.0f;
+};
+
+class StreamingSystem : public BaseSystem {
+public:
+  using Listener = std::function<void(const std::string &scene)>;
+
+  explicit StreamingSystem(Engine &engine) : m_engine(engine) {}
+
+  // Reads the world file and starts: the `always` scenes are asked for, and areas are loaded as the focus nears them.
+  // False, with the reason in error() and in the log, if the file cannot be read or is wrong (the previous world, if
+  // any, keeps streaming). Starting while streaming replaces the world (what is loaded stays, and an area of the new
+  // file that is already open counts as loaded).
+  bool start(std::string_view worldPath, Entity focus);
+  // Stops looking at distances. What is loaded stays open as plain additive scenes, or with `unloadAreas` the loaded
+  // areas (not the `always` scenes) are unloaded, the ones that can be: never the last scene or the active one.
+  void stop(bool unloadAreas);
+  // Forgets the world without touching any scene: for the engine, when the scenes were replaced or restored
+  void reset();
+  bool isActive() const { return m_active; }
+  // The entity distances are measured from; -1 (the default) is the active camera. An entity that is gone also falls back
+  // to the camera.
+  void setFocus(Entity focus) { m_focus = focus; }
+  Entity focus() const { return m_focus; }
+  const std::string &worldPath() const { return m_worldPath; }
+  const std::string &error() const { return m_error; }
+  std::vector<StreamingArea> areas() const;
+
+  // Called when an area finishes loading and when it is gone (also for a scene opened or closed by someone else)
+  void onAreaLoaded(Listener listener) { m_loaded.push_back(std::move(listener)); }
+  void onAreaUnloaded(Listener listener) { m_unloaded.push_back(std::move(listener)); }
+
+  // Once per frame by the engine, after the scene switches
+  void update(bool frozen);
+
+private:
+  struct Area {
+    StreamingArea info;
+    std::string key; // SceneSerializer::sceneKey
+    bool failed = false; // the load did not happen: not asked for again until the focus has left its load distance
+  };
+  Engine &m_engine;
+  bool m_active = false;
+  Entity m_focus = -1;
+  std::string m_worldPath, m_error;
+  std::vector<std::string> m_always;
+  std::vector<Area> m_areas;
+  std::unordered_set<std::string> m_warned; // scenes kept open because of unsaved changes, told once
+  std::vector<Listener> m_loaded, m_unloaded;
+
+  bool focusPosition(glm::vec3 &position) const;
+  bool isProtected(const Area &area);
+  void sync();
+  void announce(const std::vector<Listener> &listeners, const std::string &scene, bool loaded);
+};

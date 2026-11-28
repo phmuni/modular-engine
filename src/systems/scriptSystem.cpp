@@ -515,6 +515,20 @@ void ScriptSystem::menuAction(const std::string &menu, const std::string &name) 
   if (impl.hasGameScript)
     impl.call(impl.gameScript, "onMenuAction", menu, name);
 }
+void ScriptSystem::areaLoaded(const std::string &scene) {
+  Impl &impl = *m_impl;
+  if (impl.hasGameScript)
+    impl.call(impl.gameScript, "onAreaLoaded", scene);
+  if (impl.hasSideScript)
+    impl.call(impl.sideScript, "onAreaLoaded", scene);
+}
+void ScriptSystem::areaUnloaded(const std::string &scene) {
+  Impl &impl = *m_impl;
+  if (impl.hasGameScript)
+    impl.call(impl.gameScript, "onAreaUnloaded", scene);
+  if (impl.hasSideScript)
+    impl.call(impl.sideScript, "onAreaUnloaded", scene);
+}
 void ScriptSystem::animationStateChanged(Entity entity, const std::string &from, const std::string &to,
                                          const std::string &layer) {
   m_impl->animationStateChanged(entity, from, to, layer);

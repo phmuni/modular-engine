@@ -39,13 +39,17 @@
 #include "systems/saveData.h"
 #include "systems/sceneSerializer.h"
 #include "systems/sceneSystem.h"
+#include "systems/streamingSystem.h"
 #include "systems/timeSystem.h"
 #include "systems/transformSystem.h"
 #include "systems/editorUISystem.h"
 #include "components/particleEmitter.h"
 #include "systems/windowSystem.h"
+#include <SDL3/SDL_timer.h>
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
+#include <future>
 #include <exception>
 #include <utility>
 #include <filesystem>
@@ -93,12 +97,22 @@ bool Engine::moveToScene(Entity entity, std::string_view path) {
 
 bool Engine::isLoadingScene() const {
   return std::any_of(m_pendingScenes.begin(), m_pendingScenes.end(),
-                     [](const PendingScene &scene) { return scene.kind != PendingScene::Kind::Unload; });
+                     [](const PendingScene &scene) { return scene.kind != PendingScene::Kind::Unload && !scene.streamed; });
 }
 
 void Engine::markSceneClean(int scene) {
+  m_unmarkedScenes.erase(scene);
   m_savedHash[scene] = std::hash<std::string>{}(getSceneSerializer().fingerprint(scene));
   m_dirtyValid = false;
+}
+
+// What a running game did to a scene streaming loaded is not an edit: the scene counts as clean as it is when the editor
+// first looks (it asks for the dirty state as it opens, and an edit begins with a checkpoint, which calls this)
+void Engine::markUnmarkedScenes() const {
+  const SceneSerializer &serializer = m_systemManager.getSystem<SceneSerializer>();
+  for (int scene : m_unmarkedScenes)
+    m_savedHash[scene] = std::hash<std::string>{}(serializer.fingerprint(scene));
+  m_unmarkedScenes.clear();
 }
 
 void Engine::refreshDirty() const {
@@ -106,6 +120,7 @@ void Engine::refreshDirty() const {
     return;
   m_dirtyScenes.clear();
   const SceneSerializer &serializer = m_systemManager.getSystem<SceneSerializer>();
+  markUnmarkedScenes();
   static const size_t kEmpty = std::hash<std::string>{}("[]"); // a scene nothing was made in
   for (const EntityManager::Scene &scene : m_entityManager.scenes()) {
     const auto saved = m_savedHash.find(scene.id);
@@ -194,50 +209,108 @@ ReflectedComponent &Engine::addReflectedComponent(ReflectedComponent component) 
   return stored;
 }
 
-void Engine::queueScene(PendingScene::Kind kind, std::string_view path) {
-  PendingScene request;
-  request.kind = kind;
-  request.path = std::string(path);
-  if (kind != PendingScene::Kind::Unload) {
-    auto &resources = m_systemManager.getSystem<ResourceSystem>();
-    request.models = m_systemManager.getSystem<SceneSerializer>().modelPaths(request.path);
-    for (const std::string &model : request.models)
-      resources.preloadModel(model); // returns at once for models already loaded or being read
+// What a worker thread does for a scene that is asked for: read the file, parse and check it
+struct SceneRead {
+  std::future<std::optional<SceneSerializer::json>> future;
+  std::optional<SceneSerializer::json> scene;
+};
+
+void Engine::queueScene(PendingScene request) {
+  if (request.kind != PendingScene::Kind::Unload) {
+    // The file is read on a worker (the parse of a big scene is milliseconds); the models start reading as soon as it
+    // says which they are (preparePendingScenes)
+    request.read = std::make_shared<SceneRead>();
+    request.read->future = std::async(std::launch::async, [serializer = &getSceneSerializer(), path = request.path] {
+      return serializer->read(path);
+    });
+  } else {
+    request.prepared = true;
   }
-  if (kind == PendingScene::Kind::Replace)
+  if (request.kind == PendingScene::Kind::Replace)
     m_pendingScenes.clear(); // the newer replace wins
   m_pendingScenes.push_back(std::move(request));
 }
 
-void Engine::loadScene(std::string_view path) { queueScene(PendingScene::Kind::Replace, path); }
+// Takes the files the workers finished reading (all of them in a deterministic run, which waits) and starts reading
+// their models, so every pending scene's models load at once, not one scene after the other
+void Engine::preparePendingScenes() {
+  auto &resources = m_systemManager.getSystem<ResourceSystem>();
+  for (PendingScene &request : m_pendingScenes) {
+    if (request.prepared)
+      continue;
+    if (!m_deterministic && request.read->future.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+      continue;
+    request.read->scene = request.read->future.get();
+    request.prepared = true;
+    if (!request.read->scene)
+      continue; // the file could not be read: the log says why, and the request is dropped at its turn
+    request.models = SceneSerializer::modelPaths(*request.read->scene);
+    for (const std::string &model : request.models)
+      resources.preloadModel(model); // returns at once for models already loaded or being read
+  }
+}
 
-void Engine::loadSceneAdditive(std::string_view path) {
-  const std::string key = SceneSerializer::sceneKey(std::string(path));
-  // Whether it will be open once what is already asked for is done (a loadScene before this closes the others)
+void Engine::loadScene(std::string_view path) {
+  PendingScene request;
+  request.kind = PendingScene::Kind::Replace;
+  request.path = std::string(path);
+  queueScene(std::move(request));
+}
+
+// Whether `key` will be open once what is already asked for is done (a loadScene before it closes the others)
+bool Engine::willBeOpen(const std::string &key) const {
   std::vector<std::string> open;
   for (const EntityManager::Scene &scene : m_entityManager.scenes())
     open.push_back(scene.key);
-  for (const PendingScene &pending : m_pendingScenes) {
-    const std::string pendingKey = SceneSerializer::sceneKey(pending.path);
-    if (pending.kind == PendingScene::Kind::Replace)
+  for (const PendingScene &request : m_pendingScenes) {
+    const std::string pendingKey = SceneSerializer::sceneKey(request.path);
+    if (request.kind == PendingScene::Kind::Replace)
       open = {pendingKey};
-    else if (pending.kind == PendingScene::Kind::Additive)
+    else if (request.kind == PendingScene::Kind::Additive)
       open.push_back(pendingKey);
     else
       open.erase(std::remove(open.begin(), open.end(), pendingKey), open.end());
   }
-  if (std::find(open.begin(), open.end(), key) != open.end()) {
+  return std::find(open.begin(), open.end(), key) != open.end();
+}
+
+void Engine::loadSceneAdditive(std::string_view path) {
+  const std::string key = SceneSerializer::sceneKey(std::string(path));
+  if (willBeOpen(key)) {
     LOG_I("[Engine] loadSceneAdditive: %s is already open", std::string(path).c_str());
     return;
   }
-  queueScene(PendingScene::Kind::Additive, path);
+  PendingScene request;
+  request.kind = PendingScene::Kind::Additive;
+  request.path = std::string(path);
+  queueScene(std::move(request));
 }
 
 bool Engine::unloadScene(std::string_view path) {
   const int id = m_entityManager.findSceneByKey(SceneSerializer::sceneKey(std::string(path)));
   if (id == -1 || m_entityManager.scenes().size() <= 1)
     return false;
-  queueScene(PendingScene::Kind::Unload, path);
+  PendingScene request;
+  request.kind = PendingScene::Kind::Unload;
+  request.path = std::string(path);
+  queueScene(std::move(request));
+  return true;
+}
+
+bool Engine::queueStreamed(PendingScene::Kind kind, const std::string &path, const glm::vec3 &min,
+                           const glm::vec3 &max) {
+  const std::string key = SceneSerializer::sceneKey(path);
+  if (kind == PendingScene::Kind::Additive ? willBeOpen(key)
+                                           : (m_entityManager.findSceneByKey(key) == -1 ||
+                                              m_entityManager.scenes().size() <= 1))
+    return false;
+  PendingScene request;
+  request.kind = kind;
+  request.path = path;
+  request.streamed = true;
+  request.boundsMin = min;
+  request.boundsMax = max;
+  queueScene(std::move(request));
   return true;
 }
 
@@ -246,12 +319,15 @@ float Engine::sceneLoadProgress() {
     return 1.0f;
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
   size_t total = 0, ready = 0;
-  for (const PendingScene &scene : m_pendingScenes)
+  for (const PendingScene &scene : m_pendingScenes) {
+    if (scene.streamed)
+      continue;
     for (const std::string &model : scene.models) {
       ++total;
       if (!resources.isModelPending(model))
         ++ready;
     }
+  }
   if (total == 0)
     return 0.0f; // nothing to wait for: the switch is this frame's
   return static_cast<float>(ready) / static_cast<float>(total);
@@ -265,6 +341,7 @@ void Engine::applyPendingScene() {
   if (m_newScenePending) {
     m_newScenePending = false;
     m_pendingScenes.clear(); // the newer request wins
+    m_systemManager.getSystem<StreamingSystem>().reset();
     m_entityManager.setCreatingRuntime(false); // a scene's own entities, so Save writes them
     m_systemManager.getSystem<SceneSerializer>().clear();
     m_entityManager.closeAllScenes();
@@ -279,22 +356,36 @@ void Engine::applyPendingScene() {
     m_systemManager.getSystem<NavigationSystem>().clear();
     clearHistory();
     m_savedHash.clear();
+    m_unmarkedScenes.clear();
     markSceneClean(m_entityManager.activeScene());
     return;
   }
-  // Waits while the first one's models are read in the background; ResourceSystem::update uploads each as it
-  // finishes. Deterministic runs switch on the next frame and wait for the reads there, so the frame does not vary.
-  // What a callback asks for in this frame waits for the next one.
+  // Waits while the first one's file and models are read in the background; ResourceSystem::update uploads each model
+  // as it finishes. Deterministic runs switch on the next frame and wait for the reads there, so the frame does not
+  // vary. What a callback asks for in this frame waits for the next one.
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
   auto &serializer = m_systemManager.getSystem<SceneSerializer>();
+  preparePendingScenes();
   size_t turns = m_pendingScenes.size();
   while (turns-- > 0 && !m_pendingScenes.empty()) {
+    if (!m_pendingScenes.front().prepared)
+      return;
     for (const std::string &model : m_pendingScenes.front().models)
       if (!m_deterministic && resources.isModelPending(model))
         return;
     PendingScene request = std::move(m_pendingScenes.front());
     m_pendingScenes.pop_front();
     const std::string key = SceneSerializer::sceneKey(request.path);
+    const uint64_t started = SDL_GetTicksNS();
+    const auto elapsed = [&] { return static_cast<double>(SDL_GetTicksNS() - started) / 1e6; };
+    // A streamed area has its own navigation tiles built again (over the next frames), not the whole map
+    const auto updateNavigation = [&] {
+      auto &navigation = m_systemManager.getSystem<NavigationSystem>();
+      if (request.streamed)
+        navigation.queueRebuild(request.boundsMin, request.boundsMax);
+      else
+        navigation.markDirty();
+    };
 
     if (request.kind == PendingScene::Kind::Unload) {
       const int id = m_entityManager.findSceneByKey(key);
@@ -303,7 +394,10 @@ void Engine::applyPendingScene() {
         continue;
       }
       serializer.unloadScene(id);
-      m_savedHash.erase(id);
+      if (!isTesting()) { // a Stop brings the scene back, as clean as it was at Play
+        m_savedHash.erase(id);
+        m_unmarkedScenes.erase(id);
+      }
       m_dirtyValid = false;
       auto &cameraSystem = m_systemManager.getSystem<CameraSystem>();
       if (cameraSystem.getActiveCamera() == -1) { // it was in the scene that went: the first camera left takes over
@@ -315,30 +409,50 @@ void Engine::applyPendingScene() {
         if (first != -1)
           cameraSystem.setActiveCamera(first);
       }
-      m_systemManager.getSystem<NavigationSystem>().markDirty();
       m_systemManager.getSystem<EditorUISystem>().pruneSelection(m_entityManager);
       clearHistory();
+      const double destroyMs = elapsed();
+      updateNavigation();
+      if (request.streamed)
+        LOG_I("[Streaming] %s unloaded: %.2f ms (navigation %.2f ms)", request.path.c_str(), destroyMs,
+              elapsed() - destroyMs);
       continue;
     }
 
     // What a scene file holds is the scene's, even when the game loads it while it runs
     const bool additive = request.kind == PendingScene::Kind::Additive;
+    if (!request.read->scene) // could not be read, and said why
+      continue;
+    std::optional<SceneSerializer::json> file = std::move(request.read->scene);
+    request.read.reset();
     m_entityManager.setCreatingRuntime(false);
-    const bool loaded = additive ? serializer.loadAdditive(request.path) : serializer.load(request.path);
+    const bool loaded = additive ? serializer.loadAdditive(request.path, std::move(file))
+                                 : serializer.load(request.path, std::move(file));
     m_entityManager.setCreatingRuntime(true);
     if (!loaded)
       continue;
+    const double createMs = elapsed();
     const int id = m_entityManager.findSceneByKey(key);
     if (additive) {
-      m_systemManager.getSystem<NavigationSystem>().markDirty();
+      updateNavigation();
     } else {
+      m_systemManager.getSystem<StreamingSystem>().reset(); // the areas were of the old level
       m_systemManager.getSystem<NavigationSystem>().clear(); // the map was of the old level
       m_camera.applyRememberedFollow();
       m_savedHash.clear();
+      m_unmarkedScenes.clear();
     }
     clearHistory();
-    markSceneClean(id);
-    if (m_app)
+    if (request.streamed && !m_systemManager.getSystem<EditorUISystem>().m_renderUI) {
+      m_unmarkedScenes.insert(id);
+      m_dirtyValid = false;
+    } else {
+      markSceneClean(id);
+    }
+    if (request.streamed)
+      LOG_I("[Streaming] %s loaded: %.2f ms (entities and bodies %.2f ms, navigation and bookkeeping %.2f ms)",
+            request.path.c_str(), elapsed(), createMs, elapsed() - createMs);
+    if (m_app && !request.streamed) // an app hears of areas through onAreaLoaded
       m_app->onSceneLoaded(*this, request.path);
   }
 }
@@ -432,6 +546,9 @@ void Engine::applyPlayModeRequest() {
     SceneSnapshot snapshot = std::move(*m_playSnapshot);
     m_playSnapshot.reset();
     restoreScene(std::move(snapshot), true, true);
+    // What the session asked for is moot: the scenes are the ones from Play, and the game starts streaming again itself
+    m_pendingScenes.clear();
+    m_systemManager.getSystem<StreamingSystem>().reset();
     m_systemManager.getSystem<ScriptSystem>().reset();
     m_systemManager.getSystem<MenuSystem>().closeAll();
     m_systemManager.getSystem<LoadingScreen>().stop();
@@ -453,6 +570,7 @@ void Engine::applyPlayModeRequest() {
 void Engine::beginCheckpoint() {
   if (isTesting() || m_openCheckpoint)
     return;
+  markUnmarkedScenes();
   m_openCheckpoint = std::make_unique<Checkpoint>(Checkpoint{captureScene(), getSceneSerializer().fingerprint()});
   getSceneSerializer().beginFileJournal(); // prefab files the edit writes belong to the step
   refreshPinnedMaterials();

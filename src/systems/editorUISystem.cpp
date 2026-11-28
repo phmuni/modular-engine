@@ -389,7 +389,7 @@ void EditorUISystem::renderViewportHint(SystemManager &systemManager) {
   ImGui::End();
 }
 
-void EditorUISystem::renderStatsOverlay(SystemManager &systemManager) {
+void EditorUISystem::renderStatsOverlay(Engine &engine, SystemManager &systemManager) {
   constexpr float kMargin = 10.0f;
   ImGui::SetNextWindowPos(ImVec2(m_viewRect.x + m_viewRect.z - kMargin, m_viewRect.y + kMargin), ImGuiCond_Always,
                           ImVec2(1.0f, 0.0f));
@@ -405,6 +405,15 @@ void EditorUISystem::renderStatsOverlay(SystemManager &systemManager) {
     ImGui::Text("max    %6.2f ms", m_shownMaxMs);
     const int triangles = systemManager.getSystem<RenderSystem>().getRenderer().getStats().triangles;
     ImGui::Text("tris   %6.2f M", static_cast<double>(triangles) * 1e-6);
+    if (engine.isStreaming()) {
+      int loaded = 0, loading = 0, total = 0;
+      for (const StreamingArea &area : engine.streamingAreas()) {
+        ++total;
+        loaded += area.state == StreamingState::Loaded || area.state == StreamingState::Unloading;
+        loading += area.state == StreamingState::Loading;
+      }
+      ImGui::Text("areas  %d/%d%s", loaded, total, loading ? " (loading)" : "");
+    }
   }
   ImGui::End();
 }
@@ -563,6 +572,10 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     ImGui::Checkbox("Show navigation", &m_showNavigation);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("The walkable cells of the navigation map (nav.build) and the last path found");
+    ImGui::Checkbox("Show streaming areas", &m_showStreaming);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("The box of each area of the world being streamed (streaming.start), by state: grey unloaded, "
+                        "yellow loading, green loaded, orange unloading");
     if (engine.ssao()) {
       bool debugView = engine.ssaoDebugView();
       if (ImGui::Checkbox("Show AO only##ssao", &debugView))
@@ -767,7 +780,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
 
   const bool panels = m_renderUI && !m_panelsHidden;
   if (m_showStats)
-    renderStatsOverlay(systemManager);
+    renderStatsOverlay(engine, systemManager);
 
   if (!m_renderUI) {
     engine.endCheckpoint(); // hiding the panels (F2) mid-edit ends the edit
@@ -793,6 +806,8 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     renderSettingsPanel(engine, entityManager, systemManager, componentManager);
   if (m_showNavigation)
     drawNavigation(engine, systemManager, componentManager);
+  if (m_showStreaming)
+    drawStreaming(engine, systemManager, componentManager);
   if (panels)
     renderSceneExplorer(engine, systemManager, componentManager);
   if (panels)
@@ -1589,6 +1604,49 @@ void EditorUISystem::drawNavigation(Engine &engine, SystemManager &systemManager
     if (i > 0 && project(path[i - 1] + glm::vec3(0.0f, 0.08f, 0.0f), previous))
       drawList->AddLine(previous, point, IM_COL32(255, 220, 60, 255), 2.5f);
     drawList->AddCircleFilled(point, 4.0f, IM_COL32(255, 120, 40, 255));
+  }
+}
+
+void EditorUISystem::drawStreaming(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
+  auto &cameraSystem = systemManager.getSystem<CameraSystem>();
+  const Entity cameraEntity = cameraSystem.getActiveCamera();
+  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  if (!engine.isStreaming() || !camera)
+    return;
+  const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);
+  ImDrawList *drawList = ImGui::GetBackgroundDrawList();
+  for (const StreamingArea &area : engine.streamingAreas()) {
+    unsigned color = IM_COL32(150, 160, 180, 200);
+    switch (area.state) {
+    case StreamingState::Loading:
+      color = IM_COL32(255, 220, 60, 255);
+      break;
+    case StreamingState::Loaded:
+      color = IM_COL32(80, 230, 120, 255);
+      break;
+    case StreamingState::Unloading:
+      color = IM_COL32(255, 150, 50, 255);
+      break;
+    case StreamingState::Unloaded:
+      break;
+    }
+    glm::vec4 corners[8];
+    for (int i = 0; i < 8; ++i)
+      corners[i] = toClip * glm::vec4(i & 1 ? area.max.x : area.min.x, i & 2 ? area.max.y : area.min.y,
+                                      i & 4 ? area.max.z : area.min.z, 1.0f);
+    for (int a = 0; a < 8; ++a)
+      for (int bit = 1; bit < 8; bit <<= 1) {
+        const int b = a | bit;
+        if (b == a || corners[a].w <= 0.01f || corners[b].w <= 0.01f) // skip edges behind the camera
+          continue;
+        drawList->AddLine(fromClip(corners[a]), fromClip(corners[b]), color, 2.0f);
+      }
+    // The scene's name and state at the box's middle, when that is in front of the camera
+    const glm::vec4 middle = toClip * glm::vec4((area.min + area.max) * 0.5f, 1.0f);
+    if (middle.w > 0.01f) {
+      const std::string label = std::filesystem::path(area.scene).stem().string() + " (" + streamingStateName(area.state) + ")";
+      drawList->AddText(fromClip(middle), color, label.c_str());
+    }
   }
 }
 

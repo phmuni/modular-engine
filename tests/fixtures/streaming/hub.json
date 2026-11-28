@@ -1,0 +1,5 @@
+{"format": "modular-engine-scene", "version": 2, "entities": [
+ {"name": "Hub Camera", "components": {"Transform": {}, "Camera": {"active": true, "position": [0, 3, 10], "yaw": -90, "pitch": -10}}},
+ {"name": "Hub Floor", "components": {"Transform": {"position": [0, -0.5, 0], "scale": [10, 1, 10]}, "Model": {"path": "../assets/models/box/box.obj"}, "RigidBody": {"type": "static"}}},
+ {"name": "Hub Sun", "components": {"Transform": {}, "Light": {"type": "directional", "direction": [-0.3, -1, -0.2]}}}
+]}
