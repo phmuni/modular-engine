@@ -127,6 +127,35 @@ EntityDesc LuaBindings::entityDesc(const sol::optional<sol::table> &options) {
   } else if (o.get_or("character", false)) {
     desc.character = CharacterController();
   }
+  // agent = true for the defaults, or { radius, height, maxSpeed, maxAcceleration, stoppingDistance, avoidance,
+  // separation, faceMovement, turnSpeed } (every field optional)
+  if (const sol::optional<sol::table> agent = o["agent"]) {
+    NavAgent settings;
+    settings.radius = agent->get_or("radius", settings.radius);
+    settings.height = agent->get_or("height", settings.height);
+    settings.maxSpeed = agent->get_or("maxSpeed", settings.maxSpeed);
+    settings.maxAcceleration = agent->get_or("maxAcceleration", settings.maxAcceleration);
+    settings.stoppingDistance = agent->get_or("stoppingDistance", settings.stoppingDistance);
+    settings.separation = agent->get_or("separation", settings.separation);
+    settings.faceMovement = agent->get_or("faceMovement", settings.faceMovement);
+    settings.turnSpeed = agent->get_or("turnSpeed", settings.turnSpeed);
+    if (const sol::optional<std::string> avoidance = (*agent)["avoidance"]) {
+      if (*avoidance == "off")
+        settings.avoidance = AgentAvoidance::Off;
+      else if (*avoidance == "low")
+        settings.avoidance = AgentAvoidance::Low;
+      else if (*avoidance == "medium")
+        settings.avoidance = AgentAvoidance::Medium;
+      else if (*avoidance == "high")
+        settings.avoidance = AgentAvoidance::High;
+      else
+        throw sol::error("create: agent.avoidance is \"off\", \"low\", \"medium\" or \"high\", not \"" +
+                         *avoidance + "\"");
+    }
+    desc.agent = settings;
+  } else if (o.get_or("agent", false)) {
+    desc.agent = NavAgent();
+  }
   if (const sol::optional<sol::table> components = o["components"])
     for (const auto &entry : *components)
       if (entry.second.get_type() == sol::type::string)

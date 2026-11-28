@@ -13,6 +13,7 @@
 #include "components/gravityLens.h"
 #include "components/joint.h"
 #include "components/light.h"
+#include "components/navAgent.h"
 #include "components/particleEmitter.h"
 #include "components/reflectionProbe.h"
 #include "components/skybox.h"
@@ -159,6 +160,14 @@ inline void from_json(const nlohmann::json &j, AnimationStateMachine &machine) {
 // move, jump, onGround and velocity are per frame, not part of the scene
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CharacterController, radius, height, maxSlope, stepHeight,
                                                 gravityScale, layer)
+
+// Only the settings: where the agent goes is the navigation system's and not part of the scene
+NLOHMANN_JSON_SERIALIZE_ENUM(AgentAvoidance, {{AgentAvoidance::Off, "off"},
+                                              {AgentAvoidance::Low, "low"},
+                                              {AgentAvoidance::Medium, "medium"},
+                                              {AgentAvoidance::High, "high"}})
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(NavAgent, radius, height, maxSpeed, maxAcceleration, stoppingDistance,
+                                                avoidance, separation, faceMovement, turnSpeed)
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GravityLens, schwarzschildRadius, maxMagnification)
 

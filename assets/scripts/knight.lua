@@ -6,6 +6,11 @@
 -- feet, because the capsule's Transform is its middle. The animation state machine is on that child, so this script
 -- gives it what a CharacterController on the same entity would: `speed` and `grounded`.
 --
+-- The knight can be hurt: the enemies (scripts/enemy_knight.lua) call its `takeDamage` field when their swing's `damage`
+-- window touches it. Raising the shield (the right mouse button) with the enemy in front takes no damage, and the dodge's
+-- `invulnerable` window (animators/knight.json) takes none from anywhere. A knight with no health falls (`dead`), and
+-- gets up at the start after a few seconds. The bar at the bottom of the screen is ui/knight/hud.rml.
+--
 -- The sword only hurts while the swing's `damage` window is open (animation events in animators/knight.json): then
 -- whatever "enemy" is in front of the knight, once per swing, is hit through its own `takeHit`, as the training dummy
 -- (scripts/knight_dummy.lua) has it. The model has no script, so this one asks the model whether the window is open.
@@ -21,12 +26,78 @@ properties = {
   dodgeTime = 0.4,    -- seconds, the length of Dodge_Forward
   reach = 0.9,        -- how far in front of the knight the sword's hit is centered
   hitRadius = 0.6,    -- and how far around that it reaches
+  maxHealth = 100,
+  blockAngle = 70,    -- degrees either side of where it faces that the shield covers
+  blockedShare = 0,   -- the share of a blocked hit's damage that gets through
+  respawnTime = 4,    -- seconds it lies there after dying
+  healthBar = true,   -- the bar at the bottom of the screen (a level with no enemies does not need it)
 }
 
 local START = vec3(0, 0.95, 0)
 
+local function updateHud(self)
+  if not self.healthBar then
+    return
+  end
+  ui.text("health-text", math.ceil(self.health))
+  ui.style("health-fill", "width", string.format("%d%%", math.floor(100 * self.health / self.maxHealth + 0.5)))
+  ui.show("dead", self.health <= 0)
+end
+
+local function die(self)
+  self.dead = true
+  self.model:setParam("dead", true)
+  self.heading = vec3(0)
+  self.pace = 0
+  self:run(function()
+    wait(self.respawnTime)
+    self.position = START
+    self.rotation = vec3(0)
+    self.health = self.maxHealth
+    self.dead = false
+    self.model:setParam("dead", false)
+    updateHud(self)
+  end)
+end
+
+-- Called by the script that hit it (`knight:takeDamage(20, attacker)`). Says what became of the blow: "hit", "blocked",
+-- "dodged" or "dead" (already down).
+local function takeDamage(self, amount, attacker)
+  if self.dead then
+    return "dead"
+  end
+  local model = self.model
+  if model:inAnimationWindow("invulnerable") then
+    return "dodged"
+  end
+  local shield = model:animationLayerState("upper")
+  if (shield == "block" or shield == "blocking") and attacker then
+    local toward = attacker.position - self.position
+    toward.y = 0
+    if toward:length() > 0.001 and self.forward:dot(toward:normalized()) >= math.cos(math.rad(self.blockAngle)) then
+      amount = amount * self.blockedShare
+      if amount <= 0 then
+        return "blocked"
+      end
+    end
+  end
+  self.health = math.max(0, self.health - amount)
+  model:trigger("hit")
+  if self.health <= 0 then
+    die(self)
+  end
+  updateHud(self)
+  return "hit"
+end
+
 function onStart(self)
   self.model = self:children()[1]
+  self.health = self.maxHealth
+  self.takeDamage = takeDamage -- the way another script reaches it: knight:takeDamage(amount, attacker)
+  if self.healthBar then
+    ui.load("ui/knight/hud.rml")
+  end
+  updateHud(self)
   self.pace = 0        -- how fast it is walking now
   self.dodging = 0     -- seconds of dodge left
   self.heading = vec3(0)

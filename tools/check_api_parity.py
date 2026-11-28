@@ -66,6 +66,7 @@ ENGINE_ALIASES = {
     "raycastModels": "physics.raycastModels",
     "pickModel": "pick",
     "isColliding": "Entity.isTouching",
+    "canSee": "Entity.canSee",
     "fitCollisionToModel": "Entity.fitCollision",
     "setEmission": "Entity.setEmission",
     "setTexture": "Entity.setTexture",

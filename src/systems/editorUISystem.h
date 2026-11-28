@@ -279,7 +279,9 @@ private:
   bool m_showNavigation = false;
   // Each streaming area's box, colored by its state (Settings: Show streaming areas)
   void drawStreaming(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  void drawAgents(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   bool m_showStreaming = false;
+  bool m_showAgents = false;
   bool m_deleteRequested = false;   // from a context menu: done at the next frame, not while the lists are drawn
   bool m_scrollToSelection = false; // the scene explorer brings the entity a click selected into view
   char m_sceneFilter[128] = "";     // the scene list's search box

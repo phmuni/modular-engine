@@ -314,6 +314,8 @@ void Engine::update(bool &isRunning, bool pollInput) {
                                                      sceneLoadProgress());
 
   // Bodies fall, collide and push; then children follow where their parents went this frame
+  // Agents steer first: the bodies then move with the velocity the crowd gave them
+  m_systemManager.getSystem<NavigationSystem>().updateAgents(timeSystem.getDeltaTime());
   m_systemManager.getSystem<PhysicsSystem>().update(timeSystem.getDeltaTime());
   // A deterministic run builds what is queued at once, so its frames do not depend on how fast the machine is
   m_systemManager.getSystem<NavigationSystem>().update(m_deterministic ? std::numeric_limits<float>::max() : 2.0f);
@@ -584,7 +586,7 @@ void Engine::registerSystems() {
   m_systemManager.insert<CollisionSystem>(m_layers);
   m_systemManager.insert<PhysicsSystem>(m_componentManager, m_systemManager.getSystem<ResourceSystem>(),
                                         m_systemManager.getSystem<TransformSystem>(), m_layers);
-  m_systemManager.insert<NavigationSystem>(m_systemManager.getSystem<PhysicsSystem>());
+  m_systemManager.insert<NavigationSystem>(m_systemManager.getSystem<PhysicsSystem>(), m_componentManager);
   m_systemManager.insert<AnimationSystem>(m_componentManager, m_systemManager.getSystem<ResourceSystem>());
   m_systemManager.insert<ScriptSystem>(*this);
   m_systemManager.insert<StreamingSystem>(*this);

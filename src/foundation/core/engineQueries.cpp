@@ -63,6 +63,40 @@ std::optional<RayHit> Engine::raycast(const glm::vec3 &origin, const glm::vec3 &
                  options.layerMask);
 }
 
+bool Engine::canSee(Entity viewer, Entity target, const SightOptions &options) {
+  const Transform *from = tryGet<Transform>(viewer);
+  const Transform *to = tryGet<Transform>(target);
+  if (!from || !to || viewer == target)
+    return false;
+  const glm::vec3 eye = from->position + glm::vec3(0.0f, options.eyeHeight, 0.0f);
+  const glm::vec3 facing = entity(viewer).forward();
+  const glm::vec3 toTarget = to->position - eye;
+  const float distance = glm::length(toTarget);
+
+  bool seen = false;
+  if (distance <= options.range) {
+    // The angle is measured on the ground: looking up at a balcony does not take it out of the field of view
+    const glm::vec2 flat(toTarget.x, toTarget.z);
+    const float flatLength = glm::length(flat);
+    const float halfAngle = glm::radians(glm::clamp(options.angle, 0.0f, 360.0f) * 0.5f);
+    const bool inView =
+        flatLength < 1e-4f || glm::dot(glm::vec2(facing.x, facing.z), flat / flatLength) >= std::cos(halfAngle);
+    if (inView) {
+      QueryOptions query;
+      query.ignore = {viewer, target};
+      query.accept = [this](Entity entity) {
+        const RigidBody *body = tryGet<RigidBody>(entity);
+        return !body || !body->sensor; // a trigger zone does not block the view
+      };
+      const std::optional<RayHit> hit = distance > 1e-4f ? physics().raycast(eye, toTarget / distance, distance, query)
+                                                         : std::nullopt;
+      seen = !hit || hit->distance >= distance - 0.01f;
+    }
+  }
+  navigation().noteSight({viewer, eye, facing, options.range, options.angle, seen});
+  return seen;
+}
+
 std::optional<Engine::Ray> Engine::screenRay(glm::vec2 windowPosition) {
   auto &cameraSystem = m_systemManager.getSystem<CameraSystem>();
   const Entity cameraEntity = cameraSystem.getActiveCamera();

@@ -2,9 +2,13 @@
 
 #include "systems/navigationSystem.h"
 
+#include "components/characterController.h"
+#include "components/transform.h"
 #include "foundation/core/logger.h"
 #include "systems/physicsSystem.h"
 
+#include <DetourCrowd.h>
+#include <DetourCommon.h>
 #include <DetourNavMesh.h>
 #include <DetourNavMeshBuilder.h>
 #include <DetourNavMeshQuery.h>
@@ -13,10 +17,12 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <glm/gtc/type_ptr.hpp>
 #include <limits>
 #include <memory>
 #include <numeric>
+#include <unordered_map>
 
 namespace {
 // A tile is this many voxels across (without its border): a build of a few milliseconds, and a tile's memory stays the
@@ -30,6 +36,11 @@ constexpr int kMaxPathPolys = 4096;
 constexpr int kMaxStraightPoints = 8192;
 constexpr unsigned short kFlagWalk = 1; // a polygon without it is left out of every query (a dropped island)
 constexpr float kStraightTolerance = 0.06f; // points of a path within this of the line between their neighbors go
+constexpr int kMaxAgents = 256;
+constexpr float kMaxAgentRadius = 1.0f;       // sizes the crowd's search grid: a bigger agent still works, a bit slower
+constexpr float kAgentTeleport = 1.0f;        // a body this far from its agent's place is a jump: the agent starts over
+constexpr float kArrivalHeight = 1.0f;        // how far above or below the target an agent may be and have arrived
+constexpr float kSightLifetime = 0.5f;        // game seconds a sight check stays in the debug view
 
 struct RecastDeleters {
   void operator()(rcHeightfield *p) const { rcFreeHeightField(p); }
@@ -64,7 +75,25 @@ struct NavigationSystem::Impl {
   int walkableHeight = 0, walkableClimb = 0, walkableRadius = 0, borderSize = 0;
   bool warnedHeight = false;
 
-  explicit Impl(PhysicsSystem &p) : physics(p) {
+  // What the crowd and the game's component know of one agent. The crowd's slot is -1 until the agent is on the map.
+  struct AgentRecord {
+    int slot = -1;
+    NavAgent applied; // the settings the crowd has
+    bool hasTarget = false;
+    bool active = false; // walking to the target (a target reached, or not reachable at all, ends it)
+    bool unreachable = false;
+    glm::vec3 target{0.0f};
+    glm::vec3 velocity{0.0f};
+    bool driving = false; // it wrote the character's `move` and has not zeroed it since
+    AgentState state = AgentState::Idle;
+  };
+
+  ComponentManager &components;
+  dtCrowd *crowd = nullptr;
+  std::unordered_map<Entity, AgentRecord> agents;
+  bool warnedCrowdFull = false;
+
+  Impl(PhysicsSystem &p, ComponentManager &c) : physics(p), components(c) {
     filter.setIncludeFlags(kFlagWalk);
     filter.setExcludeFlags(0);
   }
@@ -73,6 +102,11 @@ struct NavigationSystem::Impl {
   const dtNavMesh &view() const { return *mesh; } // the read-only side: its getTile is the public one
 
   void release() {
+    // The crowd holds the map: it goes first, and its agents start over on the next one
+    dtFreeCrowd(crowd);
+    crowd = nullptr;
+    for (auto &[entity, record] : agents)
+      record.slot = -1;
     dtFreeNavMeshQuery(query);
     dtFreeNavMesh(mesh);
     query = nullptr;
@@ -122,6 +156,26 @@ struct NavigationSystem::Impl {
       release();
       return false;
     }
+    crowd = dtAllocCrowd();
+    if (!crowd || !crowd->init(kMaxAgents, kMaxAgentRadius, mesh)) {
+      release();
+      return false;
+    }
+    // One set of avoidance settings for each AgentAvoidance (the number is the enum's value): the more samples, the
+    // better it goes around others and the more it costs. Those are the ones of Recast's own demo.
+    dtObstacleAvoidanceParams avoidance;
+    std::memcpy(&avoidance, crowd->getObstacleAvoidanceParams(0), sizeof(avoidance));
+    avoidance.velBias = 0.5f;
+    avoidance.adaptiveDivs = 5;
+    avoidance.adaptiveRings = 2;
+    avoidance.adaptiveDepth = 1;
+    crowd->setObstacleAvoidanceParams(static_cast<int>(AgentAvoidance::Low), &avoidance);
+    avoidance.adaptiveDepth = 2;
+    crowd->setObstacleAvoidanceParams(static_cast<int>(AgentAvoidance::Medium), &avoidance);
+    avoidance.adaptiveDivs = 7;
+    avoidance.adaptiveRings = 3;
+    avoidance.adaptiveDepth = 3;
+    crowd->setObstacleAvoidanceParams(static_cast<int>(AgentAvoidance::High), &avoidance);
     return true;
   }
 
@@ -409,8 +463,8 @@ struct NavigationSystem::Impl {
   }
 };
 
-NavigationSystem::NavigationSystem(PhysicsSystem &physicsSystem)
-    : m_physics(physicsSystem), m_impl(std::make_unique<Impl>(physicsSystem)) {}
+NavigationSystem::NavigationSystem(PhysicsSystem &physicsSystem, ComponentManager &componentManager)
+    : m_physics(physicsSystem), m_impl(std::make_unique<Impl>(physicsSystem, componentManager)) {}
 
 NavigationSystem::~NavigationSystem() = default;
 
@@ -560,6 +614,8 @@ void NavigationSystem::update(float tileBudgetMs) {
 }
 
 void NavigationSystem::clear() {
+  m_impl->agents.clear(); // for a scene that replaces the level: its agents are other entities
+  m_sights.clear();
   m_built = false;
   m_dirty = false;
   m_pendingTiles.clear();
@@ -697,4 +753,263 @@ void NavigationSystem::forEachPolygon(const glm::vec3 &center, float radius,
         visit(corners, poly.vertCount);
     }
   }
+}
+
+// ---- Agents ----
+
+namespace {
+dtCrowdAgentParams crowdParams(const NavAgent &agent) {
+  dtCrowdAgentParams params{};
+  params.radius = std::max(agent.radius, 0.05f);
+  params.height = std::max(agent.height, 0.1f);
+  params.maxAcceleration = std::max(agent.maxAcceleration, 0.1f);
+  params.maxSpeed = std::max(agent.maxSpeed, 0.0f);
+  params.collisionQueryRange = params.radius * 12.0f;
+  params.pathOptimizationRange = params.radius * 30.0f;
+  params.separationWeight = std::max(agent.separation, 0.0f);
+  params.updateFlags = DT_CROWD_ANTICIPATE_TURNS | DT_CROWD_OPTIMIZE_VIS | DT_CROWD_OPTIMIZE_TOPO;
+  if (agent.avoidance != AgentAvoidance::Off)
+    params.updateFlags |= DT_CROWD_OBSTACLE_AVOIDANCE;
+  if (agent.separation > 0.0f)
+    params.updateFlags |= DT_CROWD_SEPARATION;
+  params.obstacleAvoidanceType = static_cast<unsigned char>(agent.avoidance);
+  params.queryFilterType = 0;
+  return params;
+}
+
+glm::vec3 toGlm(const float *v) { return glm::vec3(v[0], v[1], v[2]); }
+
+float horizontalDistance(const glm::vec3 &a, const glm::vec3 &b) {
+  return glm::distance(glm::vec2(a.x, a.z), glm::vec2(b.x, b.z));
+}
+} // namespace
+
+void NavigationSystem::updateAgents(float deltaTime) {
+  Impl &impl = *m_impl;
+  ComponentManager &components = impl.components;
+  const auto started = std::chrono::steady_clock::now();
+  m_agentTime += std::max(deltaTime, 0.0f);
+
+  // Agents that lost their entity or component leave the crowd; new ones get a record
+  for (auto it = impl.agents.begin(); it != impl.agents.end();) {
+    if (components.has<NavAgent>(it->first) && components.has<Transform>(it->first)) {
+      ++it;
+      continue;
+    }
+    if (impl.crowd && it->second.slot >= 0)
+      impl.crowd->removeAgent(it->second.slot);
+    if (CharacterController *character = components.tryGet<CharacterController>(it->first);
+        character && it->second.driving)
+      character->move = glm::vec3(0.0f);
+    it = impl.agents.erase(it);
+  }
+  components.forEachComponent<NavAgent>([&](Entity entity, NavAgent &) {
+    if (components.has<Transform>(entity))
+      impl.agents.try_emplace(entity);
+  });
+  if (!m_built || !impl.crowd) {
+    m_agentMs = 0.0f;
+    return;
+  }
+
+  dtCrowd &crowd = *impl.crowd;
+  // The body's feet: a character's Transform is the capsule's middle
+  const auto feetOf = [&](Entity entity, const Transform &transform) {
+    const CharacterController *character = components.tryGet<CharacterController>(entity);
+    return character ? transform.position - glm::vec3(0.0f, character->height * 0.5f, 0.0f) : transform.position;
+  };
+
+  // Where the bodies are now (after last frame's physics) is where the agents are: the crowd's own step only decides
+  // the velocity
+  for (auto &[entity, record] : impl.agents) {
+    const NavAgent &settings = components.get<NavAgent>(entity);
+    const Transform &transform = components.get<Transform>(entity);
+    const glm::vec3 feet = feetOf(entity, transform);
+    if (record.slot >= 0) {
+      dtCrowdAgent *agent = crowd.getEditableAgent(record.slot);
+      if (glm::distance(toGlm(agent->npos), feet) > kAgentTeleport) {
+        crowd.removeAgent(record.slot); // moved by the game, or fell to another floor: placed again below
+        record.slot = -1;
+      } else {
+        if (!(record.applied == settings)) {
+          const dtCrowdAgentParams params = crowdParams(settings);
+          crowd.updateAgentParameters(record.slot, &params);
+          record.applied = settings;
+        }
+        agent->corridor.movePosition(glm::value_ptr(feet), impl.query, crowd.getFilter(0));
+        dtVcopy(agent->npos, agent->corridor.getPos());
+        // What the body really did (a wall stops it) is the velocity the crowd goes on from
+        if (const CharacterController *character = components.tryGet<CharacterController>(entity))
+          dtVset(agent->vel, character->velocity.x, 0.0f, character->velocity.z);
+      }
+    }
+    if (record.slot < 0) {
+      const dtCrowdAgentParams params = crowdParams(settings);
+      const int slot = crowd.addAgent(glm::value_ptr(feet), &params);
+      if (slot < 0) {
+        if (!impl.warnedCrowdFull)
+          LOG_W("[Navigation] More than %d agents: the rest do not walk", kMaxAgents);
+        impl.warnedCrowdFull = true;
+      } else if (crowd.getAgent(slot)->state != DT_CROWDAGENT_STATE_WALKING) {
+        crowd.removeAgent(slot); // not over walkable ground (yet): tried again next frame
+      } else {
+        record.slot = slot;
+        record.applied = settings;
+        if (record.active) {
+          Impl::Located goal;
+          if (impl.locate(record.target, kSnapDistance, false, goal))
+            crowd.requestMoveTarget(slot, goal.ref, glm::value_ptr(goal.point));
+        }
+      }
+    }
+  }
+
+  if (deltaTime > 0.0f)
+    crowd.update(deltaTime, nullptr);
+
+  for (auto &[entity, record] : impl.agents) {
+    if (record.slot < 0)
+      continue;
+    const NavAgent &settings = components.get<NavAgent>(entity);
+    Transform &transform = components.get<Transform>(entity);
+    CharacterController *character = components.tryGet<CharacterController>(entity);
+    const dtCrowdAgent *agent = crowd.getAgent(record.slot);
+    record.velocity = glm::vec3(agent->vel[0], 0.0f, agent->vel[2]);
+
+    if (record.active && deltaTime > 0.0f) {
+      switch (agent->targetState) {
+      case DT_CROWDAGENT_TARGET_FAILED:
+        record.unreachable = true;
+        record.active = false; // nowhere to go at all
+        break;
+      case DT_CROWDAGENT_TARGET_VALID:
+        record.unreachable = record.unreachable || agent->partial;
+        if (horizontalDistance(toGlm(agent->npos), toGlm(agent->targetPos)) <= settings.stoppingDistance &&
+            std::abs(agent->npos[1] - agent->targetPos[1]) <= kArrivalHeight) {
+          record.active = false;
+          crowd.resetMoveTarget(record.slot);
+        }
+        break;
+      default:
+        break; // the path is being made
+      }
+      if (!record.active)
+        record.velocity = glm::vec3(0.0f);
+    }
+    record.state = record.unreachable ? AgentState::Unreachable
+                   : record.active    ? AgentState::Moving
+                   : record.hasTarget ? AgentState::Arrived
+                                      : AgentState::Idle;
+
+    if (record.active) {
+      if (character) {
+        character->move = record.velocity;
+        record.driving = true;
+      } else {
+        transform.position = toGlm(agent->npos); // the Transform is at the feet
+      }
+      const float speed = glm::length(record.velocity);
+      if (settings.faceMovement && speed > 0.15f && deltaTime > 0.0f) {
+        // A heading of 0 looks down -Z
+        const float wanted = glm::degrees(std::atan2(-record.velocity.x, -record.velocity.z));
+        const float difference = std::fmod(wanted - transform.rotation.y + 540.0f, 360.0f) - 180.0f;
+        const float step = settings.turnSpeed * deltaTime;
+        transform.rotation.y += glm::clamp(difference, -step, step);
+      }
+    } else if (character && record.driving) {
+      character->move = glm::vec3(0.0f);
+      record.driving = false;
+    }
+  }
+  m_agentMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - started).count();
+}
+
+bool NavigationSystem::moveAgent(Entity entity, const glm::vec3 &point) {
+  Impl &impl = *m_impl;
+  if (!m_built || !impl.crowd || !impl.components.has<NavAgent>(entity) || !impl.components.has<Transform>(entity))
+    return false;
+  Impl::Located goal;
+  if (!impl.locate(point, kSnapDistance, false, goal))
+    return false;
+  Impl::AgentRecord &record = impl.agents[entity];
+  record.hasTarget = true;
+  record.active = true;
+  record.unreachable = false;
+  record.target = goal.point;
+  record.state = AgentState::Moving;
+  if (record.slot >= 0)
+    impl.crowd->requestMoveTarget(record.slot, goal.ref, glm::value_ptr(goal.point));
+  return true;
+}
+
+void NavigationSystem::stopAgent(Entity entity) {
+  Impl &impl = *m_impl;
+  const auto it = impl.agents.find(entity);
+  if (it == impl.agents.end())
+    return;
+  Impl::AgentRecord &record = it->second;
+  if (impl.crowd && record.slot >= 0) {
+    impl.crowd->resetMoveTarget(record.slot);
+    dtCrowdAgent *agent = impl.crowd->getEditableAgent(record.slot);
+    dtVset(agent->vel, 0.0f, 0.0f, 0.0f); // it does not coast on
+    dtVset(agent->dvel, 0.0f, 0.0f, 0.0f);
+  }
+  if (record.driving)
+    if (CharacterController *character = impl.components.tryGet<CharacterController>(entity))
+      character->move = glm::vec3(0.0f);
+  record.driving = false;
+  record.hasTarget = record.active = record.unreachable = false;
+  record.velocity = glm::vec3(0.0f);
+  record.state = AgentState::Idle;
+}
+
+AgentState NavigationSystem::agentState(Entity entity) const {
+  const auto it = m_impl->agents.find(entity);
+  return it == m_impl->agents.end() ? AgentState::Idle : it->second.state;
+}
+
+glm::vec3 NavigationSystem::agentVelocity(Entity entity) const {
+  const auto it = m_impl->agents.find(entity);
+  return it == m_impl->agents.end() ? glm::vec3(0.0f) : it->second.velocity;
+}
+
+size_t NavigationSystem::agentCount() const {
+  size_t count = 0;
+  for (const auto &[entity, record] : m_impl->agents)
+    count += record.slot >= 0 ? 1 : 0;
+  return count;
+}
+
+void NavigationSystem::forEachAgent(const std::function<void(const AgentView &)> &visit) const {
+  const Impl &impl = *m_impl;
+  if (!impl.crowd)
+    return;
+  for (const auto &[entity, record] : impl.agents) {
+    if (record.slot < 0)
+      continue;
+    const dtCrowdAgent *agent = impl.crowd->getAgent(record.slot);
+    AgentView view{entity, toGlm(agent->npos), record.target, record.velocity, record.state, record.hasTarget, {}};
+    for (int i = 0; i < std::min(agent->ncorners, 3); ++i)
+      view.corners.push_back(toGlm(&agent->cornerVerts[i * 3]));
+    visit(view);
+  }
+}
+
+void NavigationSystem::noteSight(const SightView &sight) {
+  m_sights.erase(std::remove_if(m_sights.begin(), m_sights.end(),
+                                [&](const auto &made) { return m_agentTime - made.second > kSightLifetime * 2.0f; }),
+                 m_sights.end());
+  for (auto &[view, time] : m_sights)
+    if (view.entity == sight.entity) {
+      view = sight;
+      time = m_agentTime;
+      return;
+    }
+  m_sights.emplace_back(sight, m_agentTime);
+}
+
+void NavigationSystem::forEachSight(const std::function<void(const SightView &)> &visit) const {
+  for (const auto &[view, time] : m_sights)
+    if (m_agentTime - time <= kSightLifetime)
+      visit(view);
 }

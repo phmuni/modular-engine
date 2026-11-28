@@ -8,6 +8,7 @@
 #include "components/script.h"
 #include "components/light.h"
 #include "components/joint.h"
+#include "components/navAgent.h"
 #include "components/reflectionProbe.h"
 #include "components/skybox.h"
 #include "rendering/ssao.h"
@@ -404,6 +405,8 @@ public:
   std::optional<RayHit> raycast(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance) {
     return raycast(origin, direction, maxDistance, [this](Entity entity) { return has<T>(entity); });
   }
+  // Whether `viewer` sees `target` (see GameEntity::canSee, which is how a game asks)
+  bool canSee(Entity viewer, Entity target, const SightOptions &options = {});
   // Picking: the ray from the active camera through a point of the game view (the window's coordinates, like mouse
   // positions; in the editor, measured from the corner of its Game panel), and the nearest model it hits, e.g.
   // pickModel(engine.input().getMousePosition())

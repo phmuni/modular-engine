@@ -5,7 +5,7 @@
  {"name": "Hub pillar L", "components": {"Transform": {"position": [-6, 1.5, -8], "scale": [0.8, 3, 0.8]}, "Model": {"path": "../assets/models/box/box.obj", "parts": [{"part": 0, "color": [0.8, 0.76, 0.7]}]}, "RigidBody": {"type": "static"}}},
  {"name": "Hub pillar R", "components": {"Transform": {"position": [6, 1.5, -8], "scale": [0.8, 3, 0.8]}, "Model": {"path": "../assets/models/box/box.obj", "parts": [{"part": 0, "color": [0.8, 0.76, 0.7]}]}, "RigidBody": {"type": "static"}}},
  {"name": "Hub lintel", "components": {"Transform": {"position": [0, 3.2, -8], "scale": [13, 0.5, 0.8]}, "Model": {"path": "../assets/models/box/box.obj", "parts": [{"part": 0, "color": [0.8, 0.76, 0.7]}]}, "RigidBody": {"type": "static"}}},
- {"name": "Knight", "components": {"Transform": {"position": [0, 0.95, 0], "rotation": [0, 0, 0]}, "CharacterController": {"radius": 0.35, "height": 1.8}, "Script": {"path": "scripts/knight.lua"}}},
+ {"name": "Knight", "components": {"Transform": {"position": [0, 0.95, 0], "rotation": [0, 0, 0]}, "CharacterController": {"radius": 0.35, "height": 1.8}, "Script": {"path": "scripts/knight.lua", "properties": {"healthBar": false}}}},
  {"name": "Knight Model", "components": {"Transform": {"position": [0, 0.05, 0], "rotation": [0, 180, 0], "scale": [0.8, 0.8, 0.8]}, "Model": {"path": "../assets/models/knight/knight.glb"}, "Parent": {"parent": 6, "local": {"position": [0, -0.9, 0], "rotation": [0, 180, 0], "scale": [0.8, 0.8, 0.8]}}, "AnimationStateMachine": {"path": "animators/knight.json"}}},
  {"name": "Streaming", "components": {"Transform": {}, "Script": {"path": "scripts/streaming.lua"}}},
  {"name": "Sky", "components": {"Skybox": {"ambientColor": [0.85, 0.9, 1.0], "ambientIntensity": 0.3}}}

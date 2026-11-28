@@ -9,11 +9,13 @@
 #include "components/light.h"
 #include "components/model.h"
 #include "components/name.h"
+#include "components/navAgent.h"
 #include "components/tags.h"
 #include "components/transform.h"
 #include "foundation/core/engine.h"
 #include "foundation/core/logger.h"
 #include "rendering/resources/material.h"
+#include "systems/navigationSystem.h"
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
 #include <algorithm>
@@ -368,6 +370,52 @@ void GameEntity::stopJointMotor() {
   if (Joint *joint = m_engine ? m_engine->tryGet<Joint>(m_id) : nullptr)
     joint->motor = JointMotor::Off;
 }
+
+bool GameEntity::moveTo(const glm::vec3 &point) {
+  if (!m_engine)
+    return false;
+  if (!m_engine->tryGet<NavAgent>(m_id)) {
+    LOG_W("[Entity] %s has no NavAgent to move (add the component)", describe().c_str());
+    return false;
+  }
+  return m_engine->navigation().moveAgent(m_id, point);
+}
+
+void GameEntity::stopMoving() {
+  if (m_engine)
+    m_engine->navigation().stopAgent(m_id);
+}
+
+std::string GameEntity::agentState() const {
+  switch (m_engine ? m_engine->navigation().agentState(m_id) : AgentState::Idle) {
+  case AgentState::Moving:
+    return "moving";
+  case AgentState::Arrived:
+    return "arrived";
+  case AgentState::Unreachable:
+    return "unreachable";
+  case AgentState::Idle:
+    break;
+  }
+  return "idle";
+}
+
+glm::vec3 GameEntity::agentVelocity() const {
+  return m_engine ? m_engine->navigation().agentVelocity(m_id) : glm::vec3(0.0f);
+}
+
+void GameEntity::setAgentSpeed(float speed) {
+  if (NavAgent *agent = m_engine ? m_engine->tryGet<NavAgent>(m_id) : nullptr)
+    agent->maxSpeed = std::max(speed, 0.0f);
+  else if (m_engine)
+    LOG_W("[Entity] %s has no NavAgent to set the speed of", describe().c_str());
+}
+
+bool GameEntity::canSee(const GameEntity &target, const SightOptions &options) const {
+  return m_engine && target.m_engine && m_engine->canSee(m_id, target.m_id, options);
+}
+
+float GameEntity::distanceTo(const GameEntity &other) const { return glm::distance(position(), other.position()); }
 
 std::string GameEntity::layer() const {
   if (!m_engine)

@@ -367,6 +367,50 @@ function Entity:setJointMotorTarget(target) end
 ---Switches its joint's motor off: the hinge or slider moves freely (apart from limits).
 function Entity:stopJointMotor() end
 
+---Sends a NavAgent (a component of the scene, see "Enemies and navigation agents" in the README) to the walkable ground nearest to
+---the point, within a unit: it plans its way over the navigation map (nav.build) and walks it, around walls and the other
+---agents, with its character controller when it has one. Call it again to change the target (every few tenths of a second
+---is fine for a chase). False, and the agent stays as it was, when there is no map or no ground near the point, or the entity
+---has no NavAgent (a warning).
+---@param point vec3
+---@return boolean
+function Entity:moveTo(point) end
+
+---Makes a NavAgent stop and forget where it was going; its agentState is "idle".
+function Entity:stopMoving() end
+
+---What a NavAgent is doing: "idle" (nowhere to go), "moving", "arrived" (within its stoppingDistance of the target) or
+---"unreachable" (no way to the target: it goes to the nearest point it can reach, and stays "unreachable").
+---@return "idle"|"moving"|"arrived"|"unreachable"
+function Entity:agentState() end
+
+---The velocity a NavAgent walks with, on the ground (y is 0): feed its length to an animation's `speed`.
+---@return vec3
+function Entity:agentVelocity() end
+
+---Changes a NavAgent's maxSpeed, in units per second.
+---@param speed number
+function Entity:setAgentSpeed(speed) end
+
+---Whether it sees the target: the target is within `range` of its eye, inside its field of view on the ground (centered on where
+---it faces, see Entity.forward), and a physics raycast from its eye to the target's position hits nothing (walls, floors and
+---crates block it; both entities' own bodies and sensors do not). Meant for scripts of enemies, once a few times a second.
+---@param target Entity
+---@param options? SightOptions
+---@return boolean
+function Entity:canSee(target, options) end
+
+---The straight distance between the positions of the two entities.
+---@param other Entity
+---@return number
+function Entity:distanceTo(other) end
+
+---Options for Entity:canSee. Everything is optional.
+---@class SightOptions
+---@field range? number How far it sees. Defaults to 20
+---@field angle? number The width of its field of view, in degrees, centered on where it faces. Defaults to 120
+---@field eyeHeight? number How far above its position its eye is (a character's position is its middle). Defaults to 0.6
+
 ---Sets the velocity its character controller walks with.
 ---@param velocity vec3
 function Entity:move(velocity) end
@@ -472,6 +516,7 @@ function Entity:sound(path, volume) end
 ---@field tags? string[] Tags to give it, e.g. {"enemy"}
 ---@field layer? string Collision layer of its body, character and collision box: "default", "static", "player", "enemy", "projectile", "trigger", or one from physics.addLayer. Defaults to "default"
 ---@field character? CharacterOptions|boolean A walking character (true for the defaults); it is its own physics body, so it replaces `body`. Its position is the capsule's middle
+---@field agent? AgentOptions|boolean A NavAgent (true for the defaults): it walks the navigation map where Entity.moveTo sends it, moving its `character` or, without one, its position (then at its feet)
 ---@field components? string[] Game components registered by C++ (Engine::registerComponent), by name, added with their default values: {"Player"}. A project with no C++ has none
 
 ---Options for Entity:setJoint. Everything is optional; a key left out keeps its default. Angles are degrees, relative to the pose the
@@ -494,6 +539,18 @@ function Entity:sound(path, volume) end
 ---@field springFrequency? number Hz. A position motor's stiffness (a door that swings back shut: motor "position", motorTarget 0, a low value like 2); for a distance joint it softens the limits into a rope or bungee. 0 (the default): a stiff 10 Hz motor, hard distance limits
 ---@field springDamping? number 0 (keeps oscillating) to 1 (settles without overshoot). Defaults to 1
 ---@field collideConnected? boolean Whether the two joined bodies collide with each other. Defaults to false
+
+---Options for a NavAgent in engine.create. Everything is optional.
+---@class AgentOptions
+---@field radius? number Defaults to 0.35
+---@field height? number Defaults to 1.8
+---@field maxSpeed? number Units per second. Defaults to 3.5
+---@field maxAcceleration? number Units per second, per second. Defaults to 10
+---@field stoppingDistance? number How close to the target counts as arrived. Defaults to 0.4
+---@field avoidance? "off"|"low"|"medium"|"high" How carefully it steers around other agents (more costs more). Defaults to "medium"
+---@field separation? number How hard other agents next to it push it away, 0 for none. Defaults to 1
+---@field faceMovement? boolean Turns toward where it goes. Defaults to true
+---@field turnSpeed? number Degrees per second. Defaults to 360
 
 ---Options for a character in engine.create. Everything is optional.
 ---@class CharacterOptions

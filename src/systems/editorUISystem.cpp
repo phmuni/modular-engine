@@ -572,6 +572,10 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     ImGui::Checkbox("Show navigation", &m_showNavigation);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("The walkable cells of the navigation map (nav.build) and the last path found");
+    ImGui::Checkbox("Show agents", &m_showAgents);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Each NavAgent's next path corners, target (a cross) and velocity (an arrow), by state; and the\n"
+                        "vision cone of what asked canSee lately: green when it saw the target, red when not");
     ImGui::Checkbox("Show streaming areas", &m_showStreaming);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("The box of each area of the world being streamed (streaming.start), by state: grey unloaded, "
@@ -806,6 +810,8 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     renderSettingsPanel(engine, entityManager, systemManager, componentManager);
   if (m_showNavigation)
     drawNavigation(engine, systemManager, componentManager);
+  if (m_showAgents)
+    drawAgents(engine, systemManager, componentManager);
   if (m_showStreaming)
     drawStreaming(engine, systemManager, componentManager);
   if (panels)
@@ -1605,6 +1611,85 @@ void EditorUISystem::drawNavigation(Engine &engine, SystemManager &systemManager
       drawList->AddLine(previous, point, IM_COL32(255, 220, 60, 255), 2.5f);
     drawList->AddCircleFilled(point, 4.0f, IM_COL32(255, 120, 40, 255));
   }
+}
+
+void EditorUISystem::drawAgents(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
+  const NavigationSystem &navigation = engine.navigation();
+  auto &cameraSystem = systemManager.getSystem<CameraSystem>();
+  const Entity cameraEntity = cameraSystem.getActiveCamera();
+  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  if (!camera)
+    return;
+  const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);
+  auto project = [&](const glm::vec3 &point, ImVec2 &screen) {
+    const glm::vec4 clip = toClip * glm::vec4(point, 1.0f);
+    if (clip.w <= 0.01f)
+      return false;
+    screen = fromClip(clip);
+    return true;
+  };
+  ImDrawList *drawList = ImGui::GetBackgroundDrawList();
+  const glm::vec3 lift(0.0f, 0.1f, 0.0f);
+  auto line = [&](const glm::vec3 &a, const glm::vec3 &b, unsigned color, float thickness) {
+    ImVec2 from, to;
+    if (project(a, from) && project(b, to))
+      drawList->AddLine(from, to, color, thickness);
+  };
+
+  navigation.forEachAgent([&](const NavigationSystem::AgentView &agent) {
+    unsigned color = IM_COL32(150, 160, 180, 255); // idle
+    switch (agent.state) {
+    case AgentState::Moving:
+      color = IM_COL32(255, 220, 60, 255);
+      break;
+    case AgentState::Arrived:
+      color = IM_COL32(80, 230, 120, 255);
+      break;
+    case AgentState::Unreachable:
+      color = IM_COL32(255, 90, 70, 255);
+      break;
+    case AgentState::Idle:
+      break;
+    }
+    // The way: from the agent through its next corners to the target
+    glm::vec3 previous = agent.position + lift;
+    for (const glm::vec3 &corner : agent.corners) {
+      line(previous, corner + lift, color, 2.0f);
+      previous = corner + lift;
+      ImVec2 screen;
+      if (project(previous, screen))
+        drawList->AddCircleFilled(screen, 3.0f, color);
+    }
+    if (agent.hasTarget && agent.state != AgentState::Idle) {
+      line(previous, agent.target + lift, color, 1.0f);
+      const glm::vec3 t = agent.target + lift;
+      line(t - glm::vec3(0.2f, 0.0f, 0.0f), t + glm::vec3(0.2f, 0.0f, 0.0f), color, 2.0f);
+      line(t - glm::vec3(0.0f, 0.0f, 0.2f), t + glm::vec3(0.0f, 0.0f, 0.2f), color, 2.0f);
+    }
+    // Its velocity, one second ahead
+    if (glm::length(agent.velocity) > 0.05f)
+      line(agent.position + lift, agent.position + lift + agent.velocity, IM_COL32(80, 200, 255, 255), 3.0f);
+  });
+
+  // The cones: the range along the field of view's edges and an arc between them, on the ground below the eye
+  navigation.forEachSight([&](const NavigationSystem::SightView &sight) {
+    const unsigned color = sight.seen ? IM_COL32(80, 230, 120, 200) : IM_COL32(255, 90, 70, 160);
+    const float half = glm::radians(glm::clamp(sight.angle, 0.0f, 360.0f) * 0.5f);
+    const float heading = std::atan2(-sight.forward.x, -sight.forward.z);
+    auto edge = [&](float offset) {
+      const float yaw = heading + offset;
+      return sight.eye + glm::vec3(-std::sin(yaw), 0.0f, -std::cos(yaw)) * sight.range;
+    };
+    constexpr int kArcSteps = 16;
+    glm::vec3 last = edge(-half);
+    line(sight.eye, last, color, 1.5f);
+    for (int i = 1; i <= kArcSteps; ++i) {
+      const glm::vec3 next = edge(-half + 2.0f * half * static_cast<float>(i) / kArcSteps);
+      line(last, next, color, 1.5f);
+      last = next;
+    }
+    line(sight.eye, last, color, 1.5f);
+  });
 }
 
 void EditorUISystem::drawStreaming(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
@@ -3476,6 +3561,39 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
     }
   }
 
+  // Navigation agent
+  if (!earlyOut && componentManager.has<NavAgent>(selectedEntity)) {
+    if (ImGui::CollapsingHeader("Nav Agent", ImGuiTreeNodeFlags_DefaultOpen)) {
+      if (ImGui::SmallButton("Remove##navagent")) {
+        componentManager.removeComponent<NavAgent>(selectedEntity);
+        earlyOut = true;
+      }
+      if (!earlyOut) {
+        ImGui::Separator();
+        auto &agent = componentManager.get<NavAgent>(selectedEntity);
+        ImGui::DragFloat("Radius##navagent", &agent.radius, 0.01f, 0.05f, 5.0f, "%.2f");
+        ImGui::DragFloat("Height##navagent", &agent.height, 0.01f, 0.1f, 10.0f, "%.2f");
+        ImGui::DragFloat("Max speed##navagent", &agent.maxSpeed, 0.05f, 0.0f, 50.0f, "%.2f");
+        ImGui::DragFloat("Max acceleration##navagent", &agent.maxAcceleration, 0.1f, 0.1f, 100.0f, "%.1f");
+        ImGui::DragFloat("Stopping distance##navagent", &agent.stoppingDistance, 0.01f, 0.0f, 10.0f, "%.2f");
+        int avoidance = static_cast<int>(agent.avoidance);
+        if (ImGui::Combo("Avoidance##navagent", &avoidance, "Off\0Low\0Medium\0High\0"))
+          agent.avoidance = static_cast<AgentAvoidance>(avoidance);
+        ImGui::DragFloat("Separation##navagent", &agent.separation, 0.05f, 0.0f, 20.0f, "%.2f");
+        ImGui::Checkbox("Face movement##navagent", &agent.faceMovement);
+        if (agent.faceMovement)
+          ImGui::DragFloat("Turn speed##navagent", &agent.turnSpeed, 1.0f, 1.0f, 2000.0f, "%.0f deg/s");
+        const AgentState state = engine.navigation().agentState(selectedEntity);
+        ImGui::Text("State: %s", state == AgentState::Moving        ? "moving"
+                                 : state == AgentState::Arrived     ? "arrived"
+                                 : state == AgentState::Unreachable ? "unreachable"
+                                                                    : "idle");
+        if (!componentManager.has<CharacterController>(selectedEntity))
+          ImGui::TextDisabled("Without a Character Controller the Transform is at its feet.");
+      }
+    }
+  }
+
   // Skybox
   if (!earlyOut && componentManager.has<Skybox>(selectedEntity)) {
     if (ImGui::CollapsingHeader("Skybox / Environment", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -3612,6 +3730,10 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
           componentManager.addInPlace<RigidBody>(selectedEntity);
         if (ImGui::Button("+ Character Controller", ImVec2(-1, 0)))
           componentManager.addInPlace<CharacterController>(selectedEntity);
+      }
+      if (!componentManager.has<NavAgent>(selectedEntity)) {
+        if (ImGui::Button("+ Nav Agent", ImVec2(-1, 0)))
+          componentManager.addInPlace<NavAgent>(selectedEntity);
       }
       if (!componentManager.has<Joint>(selectedEntity) && componentManager.has<RigidBody>(selectedEntity)) {
         if (ImGui::Button("+ Joint", ImVec2(-1, 0)))

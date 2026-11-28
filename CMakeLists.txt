@@ -195,13 +195,14 @@ if(NOT MSVC)
 endif()
 
 # --- Recast and Detour ---
-# Only the two libraries (not the demo, the tests or the debug utilities); the engine's .cpp files include their headers
+# Only the three libraries: Recast, Detour and DetourCrowd (not the demo, the tests or the debug utilities); the engine's .cpp files include their headers
 # privately, so no game sees them
 file(GLOB RECAST_SOURCES "${recastnavigation_SOURCE_DIR}/Recast/Source/*.cpp"
-     "${recastnavigation_SOURCE_DIR}/Detour/Source/*.cpp")
+     "${recastnavigation_SOURCE_DIR}/Detour/Source/*.cpp" "${recastnavigation_SOURCE_DIR}/DetourCrowd/Source/*.cpp")
 add_library(recast_static STATIC ${RECAST_SOURCES})
 target_include_directories(recast_static SYSTEM PUBLIC "${recastnavigation_SOURCE_DIR}/Recast/Include"
-                           "${recastnavigation_SOURCE_DIR}/Detour/Include")
+                           "${recastnavigation_SOURCE_DIR}/Detour/Include"
+                           "${recastnavigation_SOURCE_DIR}/DetourCrowd/Include")
 if(MSVC)
   target_compile_options(recast_static PRIVATE /w) # their code, their warnings
 else()

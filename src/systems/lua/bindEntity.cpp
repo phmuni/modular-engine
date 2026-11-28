@@ -291,6 +291,24 @@ void LuaBindings::bindEntity() {
       "setJointMotorTarget", &GameEntity::setJointMotorTarget,
       "stopJointMotor", &GameEntity::stopJointMotor,
 
+      // Navigation agents (see components/navAgent.h): the entity walks the nav map to the point on its own
+      "moveTo", &GameEntity::moveTo,
+      "stopMoving", &GameEntity::stopMoving,
+      "agentState", &GameEntity::agentState,
+      "agentVelocity", &GameEntity::agentVelocity,
+      "setAgentSpeed", &GameEntity::setAgentSpeed,
+      "canSee",
+      [](const GameEntity &e, const GameEntity &target, sol::optional<sol::table> options) {
+        SightOptions sight;
+        if (options) {
+          sight.range = options->get_or("range", sight.range);
+          sight.angle = options->get_or("angle", sight.angle);
+          sight.eyeHeight = options->get_or("eyeHeight", sight.eyeHeight);
+        }
+        return e.canSee(target, sight);
+      },
+      "distanceTo", &GameEntity::distanceTo,
+
       // The collision layer, by name (see physics.addLayer); also settable in engine.create
       "layer", sol::property(&GameEntity::layer, &GameEntity::setLayer),
 

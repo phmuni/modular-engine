@@ -467,8 +467,8 @@ What scripts can use:
 | | |
 | --- | --- |
 | `vec3(x, y, z)` | `+ - * /`, `:length()`, `:normalized()`, `:dot(v)`, `:cross(v)`, `:distance(v)`, `:lerp(v, t)` |
-| Entities (`self`, `other`) | `name`, `position`, `rotation`, `scale`, `forward`, `right`, `transform`, `light`, `valid`, `visible`, `:destroy()`, `:has("RigidBody")` (or a game component's name), `:parent()`, `:setParent(e)`, `:children()`, `:setColor(c)`, `:setEmission(c, strength)`, `:setVisible(b)`, `:setTexture(slot, path)`, `:setMetallic(n)`, `:setRoughness(n)`; bodies: `velocity`, `:impulse(v)`, `:force(v)`; characters: `:move(v)`, `:jump(speed)`, `onGround`; `layer` (collision layer, by name); `:play(clip, fade, loop)`, `:clips()`, `:sound(path, volume)`; tags: `:addTag(t)`, `:removeTag(t)`, `:hasTag(t)`, `:tags()`; its `AudioSource`: `:playAudio()`, `:stopAudio()`, `:pauseAudio()`, `audioPlaying`, `audioVolume`, `audioPitch`, `audioLoop`; `:color()`; `:run(fn)` (a coroutine that ends with the entity); any other field is the entity's own (`other.health`) |
-| `engine` | `find(name)`, `findAll(name)`, `findTagged(tag)`, `findWithComponent(name)`, `create(name, { model, position, rotation, scale, color, emission, body, shape, mass, collision, script, tags, layer, character, components })`, `spawn(prefab, position, rotation)`, `destroy(e)`, `loadScene(path)`, `setTitle(text)`, `quit()`, `setSkyColor(c)`, `skyColor()`, `setFog({...})`, `fog()`, `setAmbient(c, intensity)`, `ambient()`, `run(fn)` and `stop(handle)` (coroutines) |
+| Entities (`self`, `other`) | `name`, `position`, `rotation`, `scale`, `forward`, `right`, `transform`, `light`, `valid`, `visible`, `:destroy()`, `:has("RigidBody")` (or a game component's name), `:parent()`, `:setParent(e)`, `:children()`, `:setColor(c)`, `:setEmission(c, strength)`, `:setVisible(b)`, `:setTexture(slot, path)`, `:setMetallic(n)`, `:setRoughness(n)`; bodies: `velocity`, `:impulse(v)`, `:force(v)`; characters: `:move(v)`, `:jump(speed)`, `onGround`; agents: `:moveTo(p)`, `:stopMoving()`, `:agentState()`, `:agentVelocity()`, `:setAgentSpeed(s)`, `:canSee(e, opts)`, `:distanceTo(e)`; `layer` (collision layer, by name); `:play(clip, fade, loop)`, `:clips()`, `:sound(path, volume)`; tags: `:addTag(t)`, `:removeTag(t)`, `:hasTag(t)`, `:tags()`; its `AudioSource`: `:playAudio()`, `:stopAudio()`, `:pauseAudio()`, `audioPlaying`, `audioVolume`, `audioPitch`, `audioLoop`; `:color()`; `:run(fn)` (a coroutine that ends with the entity); any other field is the entity's own (`other.health`) |
+| `engine` | `find(name)`, `findAll(name)`, `findTagged(tag)`, `findWithComponent(name)`, `create(name, { model, position, rotation, scale, color, emission, body, shape, mass, collision, script, tags, layer, character, agent, components })`, `spawn(prefab, position, rotation)`, `destroy(e)`, `loadScene(path)`, `setTitle(text)`, `quit()`, `setSkyColor(c)`, `skyColor()`, `setFog({...})`, `fog()`, `setAmbient(c, intensity)`, `ambient()`, `run(fn)` and `stop(handle)` (coroutines) |
 | `wait(seconds)` | inside `engine.run` / `self:run`: suspends the coroutine for game time; `wait()` until the next frame |
 | `tween` | `to(entity, "position" \| "rotation" \| "scale" \| "color" \| "emission" \| "intensity", value, seconds, easing, onComplete)`, `value(from, to, seconds, easing, fn, onComplete)`, `cancel(handle)`; easings `linear`, and `easeIn`, `easeOut` and `easeInOut` followed by `Quad`, `Cubic`, `Sine`, `Back`, `Elastic` or `Bounce` (`easeOutBack`, `easeInOutElastic`...) |
 | `input` | `axis(name)`, `down(name)`, `pressed(name)`, `released(name)` (the actions and axes of `input.json`), `key("Space")`, `keyPressed("Space")`, `mouse()`, `mouseDown(button)`, `wheel()`, `click(button)`, `bindings(path)`; `mouseDelta()`, `captureMouse(b)`, `isMouseCaptured()`, `showCursor(b)`; text entry: `startText(initial, maxLength)`, `text()`, `typed()`, `stopText()`; `rumble(low, high, seconds)`, `stopRumble()` |
@@ -838,6 +838,47 @@ local ground = nav.nearest(self.position, 2)   -- the nearest walkable point wit
 Settings has "Show navigation", which draws the walkable polygons and the last path over the scene.
 [`assets/scenes/navigation.json`](assets/scenes/navigation.json) is a small maze where a character with the script
 [`nav_walker.lua`](assets/scripts/nav_walker.lua) walks to a target.
+
+### Enemies and navigation agents
+
+A `NavAgent` makes an entity walk the navigation map on its own: Detour's crowd (`DetourCrowd`, compiled with the rest of
+Recast) plans the way to the point it is sent to, steers around walls, corners and the other agents, and each frame
+hands the body its velocity. With a `CharacterController` that is the character's `move`, so gravity, steps, slopes and
+collisions still apply, and the crowd follows the body: it is put where the body is before every step, so the two never
+drift apart (a wall that stops the body slows the agent). Without one the agent moves the Transform itself along the
+ground, which is then at its feet; with one the Transform is the capsule's middle as always. Settings (saved in scenes;
+where it is going is not): `radius`, `height`, `maxSpeed`, `maxAcceleration`, `stoppingDistance`, `avoidance` (`off`,
+`low`, `medium`, `high`: how many samples it takes to go around others), `separation` (how hard agents next to it push
+it away), `faceMovement` and `turnSpeed`. A map built again (`nav.build`) or a tile made again under an agent (a door,
+streaming) only makes it plan its way anew; its target stays. Up to 256 agents; the crowd's step for 30 agents chasing
+one target costs about 0.03 ms a frame on an M-series Mac.
+
+```lua
+local guard = engine.create("Guard", { position = vec3(0, 0.9, 0), character = true, agent = { maxSpeed = 3 } })
+guard:moveTo(player.position)        -- true, or false with no map / no ground within a unit of the point
+if guard:agentState() == "arrived" then ... end   -- "idle", "moving", "arrived" or "unreachable"
+guard:setAgentSpeed(1.2)             -- the NavAgent's maxSpeed: a patrol's walk, a chase's run
+guard:stopMoving()
+if guard:canSee(player, { range = 12, angle = 110 }) then ... end   -- a field of view and a ray that walls block
+```
+
+`moveTo` snaps the point to the nearest walkable ground (within a unit). A target nothing leads to (a closed room) sends
+the agent to the nearest point it can reach and reports `"unreachable"`. `canSee(target, { range, angle, eyeHeight })`
+is true when the target is within `range` of the eye, inside the field of view (`angle` degrees wide, on the ground,
+centered on where the entity faces) and a physics ray from the eye to the target's position hits nothing (both
+entities' own bodies and sensors are skipped). In the C++ API: `GameEntity::moveTo`, `stopMoving`, `agentState`,
+`agentVelocity`, `setAgentSpeed`, `canSee(target, SightOptions)`, `distanceTo`, and `NavAgent` on `EntityDesc::agent`.
+
+[`assets/scenes/character.json`](assets/scenes/character.json) has three enemy knights on top of the example of the
+animation sections, with [`assets/scripts/enemy_knight.lua`](assets/scripts/enemy_knight.lua) as the base to copy:
+a small state machine in Lua (patrol between waypoints named in a `patrol` property, notice the knight with `canSee` or by
+being hit, chase with `moveTo` a few times a second, swing when in reach, give up after `loseTime` out of sight). The
+engine walks and sees; the decisions are the script's. The enemies swing with the animation's `damage` window
+and hurt through the player's own `takeDamage` field: [`knight.lua`](assets/scripts/knight.lua) keeps the health (a bar
+in [`assets/ui/knight/hud.rml`](assets/ui/knight/hud.rml)), takes no damage from an enemy in front of the raised shield
+(right mouse button) nor during the dodge's `invulnerable` window (Q), flinches with the `hit` layer, falls (`dead`) at
+zero and gets up at the start. Settings > Debug views > "Show agents" draws each agent's next path corners, target,
+velocity and state, and the vision cone of what called `canSee` lately (green when it saw its target).
 
 ### Skeletal animation
 

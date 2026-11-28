@@ -344,6 +344,7 @@ void SceneSerializer::registerBuiltIns() {
   registerComponent<RigidBody>("RigidBody");
   registerComponent<Joint>("Joint");
   registerComponent<CharacterController>("CharacterController");
+  registerComponent<NavAgent>("NavAgent");
   registerComponent<Animator>("Animator");
   registerComponent<AnimationStateMachine>("AnimationStateMachine");
   registerComponent<Script>("Script");

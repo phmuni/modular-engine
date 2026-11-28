@@ -37,6 +37,10 @@ public:
     m_desc.character = CharacterController();
     return *this;
   }
+  Desc &agent(const NavAgent &settings = NavAgent()) {
+    m_desc.agent = settings;
+    return *this;
+  }
   Desc &tags(std::vector<std::string> tags) {
     m_desc.tags = std::move(tags);
     return *this;

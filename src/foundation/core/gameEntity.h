@@ -8,6 +8,7 @@
 
 #include "components/characterController.h"
 #include "components/joint.h"
+#include "components/navAgent.h"
 #include "components/rigidBody.h"
 #include "foundation/ecs/entityManager.h"
 #include "rendering/resources/customShader.h"
@@ -21,6 +22,13 @@
 class Engine;
 struct Transform;
 struct Light;
+
+// What GameEntity::canSee looks for
+struct SightOptions {
+  float range = 20.0f;     // how far it sees, from the eye to the target's position
+  float angle = 120.0f;    // the width of its field of view on the ground, in degrees, centered on where it faces
+  float eyeHeight = 0.6f;  // above its position (a character's position is its middle: this is about head height)
+};
 
 class GameEntity {
 public:
@@ -50,7 +58,7 @@ public:
   // Whether it has a Script component
   bool hasScript() const;
   // Whether it has the component: an engine one ("Model", "RigidBody", "CharacterController", "Light", "Camera",
-  // "Animator", "AnimationStateMachine", "Script", "Transform", "AudioSource", "Skybox", "Collision", "ParticleEmitter", "Hidden", "CameraRig", "Tags", "Joint") or a game
+  // "Animator", "AnimationStateMachine", "Script", "Transform", "AudioSource", "Skybox", "Collision", "ParticleEmitter", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent") or a game
   // component registered with Engine::registerComponent, by its name
   bool has(const std::string &component) const;
 
@@ -163,6 +171,26 @@ public:
   void setJointMotorTarget(float target);
   void stopJointMotor();
 
+  // Navigation agent (see NavAgent and NavigationSystem): moveTo sends it to the walkable ground nearest to the point
+  // (within a unit), and it walks there around walls and other agents; false, and it stays as it was, when it has no
+  // NavAgent (a warning), there is no navigation map (nav.build) or no ground near the point. stopMoving stops it.
+  // agentState is "idle" (nowhere to go), "moving", "arrived" (within its stoppingDistance of the target) or
+  // "unreachable" (no way there: it goes to the nearest point it can reach). agentVelocity is its velocity on the ground.
+  // setAgentSpeed changes the NavAgent's maxSpeed.
+  bool moveTo(const glm::vec3 &point);
+  void stopMoving();
+  std::string agentState() const;
+  glm::vec3 agentVelocity() const;
+  void setAgentSpeed(float speed);
+
+  // Sight: whether the target is within `range` and inside the field of view around where this entity faces (its
+  // yaw), and nothing blocks the line from its eye to the target's position: a physics raycast that ignores both
+  // entities' own bodies and sensors, so walls, floors and crates block it. The check is kept for a moment for the
+  // editor's "Show agents" view.
+  bool canSee(const GameEntity &target, const SightOptions &options = {}) const;
+  // The straight distance between the two positions; a destroyed entity is at the origin
+  float distanceTo(const GameEntity &other) const;
+
   // The collision layer (see CollisionLayers) of its RigidBody, CharacterController and Collision, whichever it has: what
   // it hits and what hits it. "default" for an entity with none of them. setLayer takes effect at once, also on a body
   // that is already simulating; a name that is no layer is a warning and changes nothing.
@@ -237,6 +265,8 @@ struct EntityDesc {
   // A walking character (see CharacterController): radius, height, maxSlope and stepHeight; the Transform is the
   // capsule's middle. A character is its own physics body, so it replaces `body` when both are given.
   std::optional<CharacterController> character;
+  // A walker over the navigation map (see NavAgent): with a `character` it moves the character, else the Transform
+  std::optional<NavAgent> agent;
   // Game components registered with Engine::registerComponent, by their name, added with the values their default
   // constructor gives ("Player"); one nothing registered is skipped with a warning
   std::vector<std::string> components;
