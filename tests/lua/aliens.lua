@@ -131,6 +131,13 @@ test.run(function()
   test.eq(ui.isVisible("[data-event-click*=play]"), false, "and so are its menus")
   test.eq(sound.isMusicPlaying(), false, "and its music")
   test.eq(game.playing, false)
+  -- The play session starts over in that other scene (the editor's Stop runs the game script again): nothing of the
+  -- game comes up
+  startGame()
+  frames(2)
+  test.eq(ui.isVisible("#score"), false, "no HUD in another game's scene")
+  test.eq(ui.isVisible("[data-event-click*=play]"), false, "no main menu")
+  test.eq(sound.isMusicPlaying(), false, "no music")
   -- Its own scene again: it starts over from the main menu
   engine.loadScene("games/aliens/scene.json")
   while engine.isLoadingScene() do wait() end

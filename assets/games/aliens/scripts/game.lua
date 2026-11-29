@@ -285,8 +285,21 @@ local function leave()
   sound.stopMusic()
 end
 
+-- Whether the game's scene is open (a play session can start over in another game's scene: the editor's Stop)
+local function ownSceneOpen()
+  for _, path in ipairs(engine.loadedScenes()) do
+    if path:sub(-#SCENE) == SCENE then return true end
+  end
+  return false
+end
+
 function onStart()
   started = true
+  if not ownSceneOpen() then -- another scene: nothing of the game until its own comes back (onSceneLoaded)
+    away = true
+    return
+  end
+  away = false
   input.bindings("games/aliens/input.json") -- fire, moveX, moveY (keys and a gamepad)
   -- The HUD's values, made before the document that shows them is loaded (RmlUi binds a document to its model as it loads)
   hud = ui.model("hud", { score = 0, wave = 1, remaining = 0, fill = "100%", lives = 3, bump = false, hintHidden = false })

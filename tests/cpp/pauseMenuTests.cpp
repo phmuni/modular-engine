@@ -9,6 +9,7 @@
 #include "systems/playerSettings.h"
 #include "systems/saveData.h"
 #include "systems/scriptSystem.h"
+#include "systems/stateSystem.h"
 #include "testing.h"
 #include "uiHelpers.h"
 #include <RmlUi/Core.h>
@@ -400,4 +401,26 @@ TEST_CASE(settings_game_name) {
   engine.settings().applySaved();
   CHECK(engine.fxaa());
   CHECK_EQ(engine.msaa(), 4);
+}
+
+// The debug keys (F2 opens the editor) work while the pause menu has the keyboard
+TEST_CASE(pause_menu_open_leaves_the_debug_keys_working_input) {
+  auto &state = engine.getSystemManager().getSystem<StateSystem>();
+  engine.enablePauseMenu(true);
+  steps.step(2, [&engine]() { engine.pauseMenu().open(); });
+  steps.step(2, [&engine, &state]() {
+    CHECK(engine.pauseMenu().isOpen());
+    CHECK(!state.isToggled(Toggle::ShowUI));
+    testing::ui::pressKey(SDL_SCANCODE_F2, true);
+  });
+  steps.step(2, [&engine, &state]() {
+    testing::ui::pressKey(SDL_SCANCODE_F2, false);
+    CHECK(state.isToggled(Toggle::ShowUI)); // the editor opens over the menu
+    CHECK(engine.pauseMenu().isOpen());
+  });
+  steps.step(2, []() { testing::ui::pressKey(SDL_SCANCODE_F2, true); }); // again, a frame after letting go
+  steps.step(2, [&state]() {
+    testing::ui::pressKey(SDL_SCANCODE_F2, false);
+    CHECK(!state.isToggled(Toggle::ShowUI));
+  });
 }

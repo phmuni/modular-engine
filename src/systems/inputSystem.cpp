@@ -144,6 +144,10 @@ void InputSystem::update(bool *running, SystemManager &systemManager) {
       break;
 
     case SDL_EVENT_KEY_DOWN:
+      // The debug keys (F1 to F12: the editor, stats, the UI debugger...) work with a menu open or a text field
+      // focused too: they are the developer's, not the game's
+      if (isDebugKey(event.key.scancode))
+        m_debugKeys[event.key.scancode] = true;
       // A key the UI used (typing in a field, Enter on a button) is not a game key press, nor is the editor's undo and
       // redo (Ctrl+Z, Ctrl+Y) and edit keys (Ctrl+D, Ctrl+C, Ctrl+V, Delete). Releases always count.
       if (!usedByUI) {
@@ -172,6 +176,8 @@ void InputSystem::update(bool *running, SystemManager &systemManager) {
       break;
 
     case SDL_EVENT_KEY_UP:
+      if (isDebugKey(event.key.scancode))
+        m_debugKeys[event.key.scancode] = false;
       m_released[event.key.scancode] = m_released[event.key.scancode] || m_keys[event.key.scancode];
       m_keys[event.key.scancode] = false;
       break;
@@ -552,7 +558,7 @@ void InputSystem::processToggleKeys(SystemManager &systemManager) {
   auto &state = systemManager.getSystem<StateSystem>();
 
   for (auto &[key, toggle] : m_toggleKeyBinds) {
-    bool pressed = m_keys[key];
+    bool pressed = isDebugKey(key) ? m_debugKeys[key] : m_keys[key];
     bool wasPrev = m_prevKeyState[key];
 
     if (pressed && !wasPrev) {

@@ -177,6 +177,9 @@ private:
   bool gameBlocked() const { return m_gameInputBlocked || m_editorFlying; }
   bool m_escapePressed = false; // this frame
   bool m_keys[SDL_SCANCODE_COUNT]{false};
+  // F1 to F12 as they really are, whatever has the keyboard (see processToggleKeys)
+  bool m_debugKeys[SDL_SCANCODE_COUNT]{false};
+  static bool isDebugKey(SDL_Scancode key) { return key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12; }
   bool m_pressed[SDL_SCANCODE_COUNT]{false};  // this frame
   bool m_released[SDL_SCANCODE_COUNT]{false}; // this frame
 
