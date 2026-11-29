@@ -172,6 +172,9 @@ void LuaBindings::bindEngine() {
   // Levels of detail (see Engine::setLodBias): engine.setLodBias(2), engine.lodBias()
   api.set_function("setLodBias", [this](float bias) { engine.setLodBias(bias); });
   api.set_function("lodBias", [this]() { return engine.lodBias(); });
+  // Occlusion culling (see Engine::setOcclusionCulling): engine.setOcclusionCulling(false), engine.occlusionCulling()
+  api.set_function("setOcclusionCulling", [this](bool enabled) { engine.setOcclusionCulling(enabled); });
+  api.set_function("occlusionCulling", [this]() { return engine.occlusionCulling(); });
   api.set_function("setSsao", [this](bool enabled) { engine.setSsao(enabled); });
   api.set_function("ssao", [this]() { return engine.ssao(); });
   api.set_function("setSsaoSettings", [this](const sol::table &options) {

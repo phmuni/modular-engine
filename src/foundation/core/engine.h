@@ -715,6 +715,7 @@ public:
     std::string saveScenePath;
     float saveSceneDelay = 0.0f;
     bool deterministic = false;
+    bool noOcclusion = false; // --no-occlusion: occlusion culling off, to compare
     std::string scriptPath; // --script, absolute
     std::vector<std::string> arguments; // everything else, argv[0] left out
   };
@@ -789,6 +790,16 @@ public:
   // takes coarser versions sooner (faster, less exact), below 1 later, 0 turns them off. Clamped to 0..8.
   void setLodBias(float bias);
   float lodBias();
+  // Occlusion culling: models hidden behind large opaque ones (walls, floors, big props: Model::occluder) are not drawn
+  // by the camera's passes, which saves the most in interiors. Never changes the picture (only models that are fully
+  // behind something are skipped; shadows are not affected). On by default; off draws everything the camera could see,
+  // to compare. RenderSystem::occlusionStats has what it did in the last frame.
+  void setOcclusionCulling(bool enabled);
+  bool occlusionCulling();
+  // Draws the occlusion buffer (the depth image the test uses) in a corner of the view, for finding why a model is or
+  // is not culled
+  void setOcclusionDebugView(bool enabled);
+  bool occlusionDebugView();
   // Colors the scene by how many lights reach each pixel (blue few, red 16 or more), for tuning lights in the editor
   void setLightHeatMap(bool enabled);
   bool lightHeatMap();
@@ -962,6 +973,9 @@ private:
     uint64_t lastFrame = 0;
     std::vector<double> frameMs;
     double triangles = 0.0; // summed over the frames measured
+    double meshesDrawn = 0.0;
+    double occluded = 0.0;        // models occlusion culling skipped
+    double occlusionMs = 0.0;     // its CPU time
   };
   std::optional<Benchmark> m_benchmark;
   void recordBenchmarkFrame();

@@ -56,6 +56,7 @@ CASES = {
     "scene-joints": ["scene", "../assets/scenes/joints.json"],  # hinge wall stopped by a pillar, spring door, pendulum, elevator, welded pair
     "scene-character": ["scene", "../assets/scenes/character.json"],  # the knight standing idle in a small level (animation layers, feet on the ground)
     "scene-streaming": ["scene", "../assets/scenes/streaming.json"],  # the hub with the first area streamed in (area A, 20 away)
+    "scene-dungeon": ["scene", "../assets/scenes/dungeon.json"],  # rooms and corridors of walls with ~400 props, most hidden (occlusion culling)
     "scene-many-lights":["scene", "../assets/scenes/many_lights.json"],  # 180 colored point lights (clustered), 5 with shadows, metal and rough balls
 }
 

@@ -316,6 +316,9 @@ struct PlayerSettings::Impl {
       add(std::move(setting));
     }
 
+    addToggle("occlusionCulling", "engine.occlusionCulling", [this] { return engine.occlusionCulling(); },
+              [this](bool on) { engine.setOcclusionCulling(on); });
+
     addToggle("fullscreen", "engine.fullscreen", [this] { return engine.isFullscreen(); },
               [this](bool on) { engine.setFullscreen(on); });
     addToggle("vsync", "engine.vsync", [this] { return engine.getState(Toggle::VSync); },

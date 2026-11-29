@@ -51,6 +51,7 @@ Built on a robust **Entity-Component-System (ECS)** architecture with flexible r
 | **Instanced Rendering**    | Models sharing mesh and material are drawn in one call, in the main and shadow passes |
 | **Levels of Detail**       | Meshes of 1000 triangles or more get up to three simplified versions when they load (meshoptimizer, kept in the mesh cache), and each model is drawn with the coarsest one whose error is under about a pixel on screen, in every pass; skinned models too. `engine.setLodBias`, `Model::lod`; see Levels of detail |
 | **Frustum Culling**        | Models outside the camera are skipped using their mesh's bounding sphere       |
+| **Occlusion Culling**      | Models completely hidden behind large opaque geometry (walls, floors, pillars) are skipped in the camera's passes via a conservative CPU depth buffer, without affecting shadows or probes; `engine.setOcclusionCulling`, `Model::occluder`, `Model::occludable`; see Occlusion culling |
 | **PBR Material System**    | Per-submesh metallic-roughness materials (Cook-Torrance GGX) with base color, metallic-roughness, occlusion, normal, and emission maps        |
 | **Solid Color Fallback**   | Centralized solid color texture generation and caching for simple rendering    |
 | **Resource Caching**       | Automatic texture caching with handle-based resource management                |
@@ -1922,6 +1923,33 @@ settings service. In the editor, a model's inspector shows its levels' triangle 
 a "Level of detail" switch; Settings > Interface has the LOD bias slider, and Settings > Performance and the stats overlay
 (F5) show the triangles drawn per frame (`RenderStats::triangles`).
 
+### Occlusion culling
+
+Models completely hidden behind large opaque ones (walls, floors, pillars) are not drawn in the camera's passes (the
+SSAO depth prepass, the lit pass and the transparent pass). Because OpenGL 4.1 has no compute shaders, each frame the CPU
+rasterizes the front faces of nearby occluders into a small conservative depth image (`OcclusionBuffer`, 320 pixels along
+its longer side, storing `1 / distance` minus half a pixel's slope, with a min-nearness mip pyramid) and tests every other
+in-frustum model's world bounding box (widened by a pixel in every direction) against it. Everything is computed from the
+current frame's transforms, so a camera cut never flashes missing geometry, and shadow passes and reflection probe captures
+still draw every caster so hidden objects cast visible shadows.
+
+By default (`Model::occluder == OccluderMode::Auto`), opaque, unskinned, standard-shaded models with no physics body or a
+static one, at most 2000 triangles, and covering enough of the view act as occluders (up to 20,000 triangles per frame,
+nearest first). `OccluderMode::Always` includes moving or higher-poly opaque models (such as a moving platform), `Never`
+excludes a model, and `Model::occludable = false` keeps a model drawn even when covered.
+
+```cpp
+engine.setOcclusionCulling(false);                  // engine.occlusionCulling(): on by default; also --no-occlusion on the CLI
+engine.get<Model>(id).occluder = OccluderMode::Always; // saved in scenes as "occluder": "always" | "never"
+engine.get<Model>(id).occludable = false;           // saved in scenes as "occludable": false
+```
+
+`engine.setOcclusionCulling` and `engine.occlusionCulling` are in Lua too, alongside the `occlusionCulling` player setting.
+In the editor, a model's Material inspector has **Occluder** and **Occludable**, Settings > Interface has **Occlusion
+culling**, Settings > Debug views has **Show occlusion buffer** (draws the depth buffer in the corner of the Game view),
+and Settings > Performance and F5 show how many models were hidden and the CPU time spent (`assets/scenes/dungeon.json` is
+an interior test scene of rooms and corridors with ~400 props).
+
 ### Window and render resolution
 
 The window starts at 1280x720 (grown on a display with a content scale above 1, such as Windows at 150 %, to at most 90 %
@@ -2272,6 +2300,7 @@ under the key it has always had, so saves from before keep working.
 | `ssao` | bool | | `engine.ssao` |
 | `ssaoQuality` | choice | `"low"`, `"medium"`, `"high"` | `engine.ssaoQuality` |
 | `lodBias` | number | 0 to 4, step 0.25 (0 is off) | `engine.lodBias` |
+| `occlusionCulling` | bool | | `engine.occlusionCulling` |
 | `fullscreen`, `vsync` | bool | | `engine.fullscreen`, `engine.vsync` |
 
 ```lua

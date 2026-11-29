@@ -279,6 +279,7 @@ private:
   bool m_showNavigation = false;
   // Each streaming area's box, colored by its state (Settings: Show streaming areas)
   void drawStreaming(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  void drawOcclusionBuffer(SystemManager &systemManager);
   void drawAgents(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   bool m_showStreaming = false;
   bool m_showAgents = false;

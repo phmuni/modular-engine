@@ -113,6 +113,7 @@ void Engine::shutdown() {
   renderSystem.shutdownSsao();
   renderSystem.shutdownLights();
   renderSystem.shutdownIbl();
+  renderSystem.shutdownOcclusion();
   renderSystem.shutdownProbes();
   renderSystem.getRenderer().shutdown();
   SDL_Quit();
@@ -199,7 +200,11 @@ void Engine::recordBenchmarkFrame() {
   if (bench.elapsed < bench.warmup)
     return;
   bench.frameMs.push_back(frameMs);
-  bench.triangles += m_systemManager.getSystem<RenderSystem>().getRenderer().getStats().triangles;
+  RenderSystem &render = m_systemManager.getSystem<RenderSystem>();
+  bench.triangles += render.getRenderer().getStats().triangles;
+  bench.meshesDrawn += render.getRenderer().getStats().meshesDrawn;
+  bench.occluded += render.occlusionStats().culled;
+  bench.occlusionMs += render.occlusionStats().milliseconds;
   if (bench.elapsed < bench.warmup + bench.duration)
     return;
 
@@ -212,9 +217,10 @@ void Engine::recordBenchmarkFrame() {
   double average = total / static_cast<double>(sorted.size());
 
   LOG_I("[Benchmark] %zu frames | avg %.3f ms (%.0f FPS) | p50 %.3f | p95 %.3f | p99 %.3f | max %.3f ms | %.0f triangles "
-        "per frame",
+        "per frame | %.1f meshes drawn | %.1f hidden by occlusion culling (%.3f ms)",
         sorted.size(), average, 1000.0 / average, percentile(0.50), percentile(0.95), percentile(0.99), sorted.back(),
-        bench.triangles / static_cast<double>(sorted.size()));
+        bench.triangles / static_cast<double>(sorted.size()), bench.meshesDrawn / static_cast<double>(sorted.size()),
+        bench.occluded / static_cast<double>(sorted.size()), bench.occlusionMs / static_cast<double>(sorted.size()));
 
   m_benchmark.reset();
   m_quitRequested = true;
@@ -528,6 +534,8 @@ Engine::CommandLine Engine::parseCommandLine(int argc, char **argv) {
       number(i, result.saveSceneDelay);
     } else if (arg == "--script" && i + 1 < argc) {
       result.scriptPath = std::filesystem::absolute(argv[++i]).string();
+    } else if (arg == "--no-occlusion") {
+      result.noOcclusion = true;
     } else if (arg == "--deterministic") {
       result.deterministic = true;
       s_deterministicRun = true;
@@ -545,6 +553,7 @@ const char *Engine::commandLineHelp() {
   return "  --screenshot <file.bmp> [seconds]   Save a frame after that long (3 s by default) and quit\n"
          "  --benchmark [seconds]               Log frame-time statistics (10 s by default) and quit\n"
          "  --save-scene <file.json> [seconds]  Save what the game built (after 0 s by default) and quit\n"
+         "  --no-occlusion                      Turn occlusion culling off, to compare\n"
          "  --deterministic                     Fixed 1/60 s frames and seeded randomness, for repeatable runs\n"
          "  --script <file.lua>                 Run a Lua script beside the game (onStart, onUpdate, engine.run)\n";
 }
@@ -553,6 +562,8 @@ void Engine::applyCommandLine(const CommandLine &commandLine) {
   // Before the app exists, so its setup already runs on fixed frames and seeded randomness
   if (commandLine.deterministic)
     setDeterministic();
+  if (commandLine.noOcclusion)
+    setOcclusionCulling(false);
   if (!commandLine.screenshotPath.empty())
     captureScreenshot(commandLine.screenshotPath, commandLine.screenshotDelay, true);
   if (!commandLine.saveScenePath.empty())

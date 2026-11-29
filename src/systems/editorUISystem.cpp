@@ -405,6 +405,9 @@ void EditorUISystem::renderStatsOverlay(Engine &engine, SystemManager &systemMan
     ImGui::Text("max    %6.2f ms", m_shownMaxMs);
     const int triangles = systemManager.getSystem<RenderSystem>().getRenderer().getStats().triangles;
     ImGui::Text("tris   %6.2f M", static_cast<double>(triangles) * 1e-6);
+    const RenderSystem::OcclusionStats &occlusion = systemManager.getSystem<RenderSystem>().occlusionStats();
+    if (occlusion.active)
+      ImGui::Text("occl   %6d hidden (%.2f ms)", occlusion.culled, occlusion.milliseconds);
     if (engine.isStreaming()) {
       int loaded = 0, loading = 0, total = 0;
       for (const StreamingArea &area : engine.streamingAreas()) {
@@ -470,13 +473,23 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     ImGui::Text("%.0f FPS  |  %.2f ms frame", m_shownFps, m_shownFrameMs);
     ImGui::Text("Work before swap: %.2f ms", m_shownWorkMs);
     ImGui::Text("Draw calls: %d", stats.drawCalls);
-    ImGui::Text("Meshes drawn: %d  (culled: %d)", stats.meshesDrawn, renderSystem.getCulledCount());
+    ImGui::Text("Meshes drawn: %d  (culled: %d, occluded: %d)", stats.meshesDrawn, renderSystem.getCulledCount(),
+                stats.occlusionCulled);
     ImGui::Text("Triangles: %d  (shadow passes: %d)", stats.triangles, renderSystem.getShadowTriangles());
     if (int pointShadows = renderSystem.getPointShadowCount())
       ImGui::Text("Point shadows: %d  (re-rendered this frame: %d)", pointShadows,
                   renderSystem.getPointShadowUpdates());
     if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("Includes the shadow pass; culled meshes were outside the camera");
+      ImGui::SetTooltip("Includes the shadow pass; culled meshes were outside the camera, occluded ones behind others");
+    {
+      const RenderSystem::OcclusionStats &occlusion = renderSystem.occlusionStats();
+      if (occlusion.active)
+        ImGui::Text("Occlusion: %d occluders (%d triangles, %.0f%% of the view), %d tested, %d hidden (%.2f ms)",
+                    occlusion.occluders, occlusion.occluderTriangles, occlusion.coverage * 100.0f, occlusion.tested,
+                    occlusion.culled, occlusion.milliseconds);
+      else
+        ImGui::TextDisabled("Occlusion: off");
+    }
     {
       const ClusteredLights::Stats &lights = renderSystem.lightStats();
       ImGui::Text("Lights: %d point/spot, %d directional (cluster build %.2f ms)", lights.lights, lights.directional,
@@ -539,6 +552,12 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Models far enough that a simplified version differs by under a pixel times this are drawn "
                         "with it. 1 is about a pixel; higher takes coarser versions sooner, 0 turns them off.");
+    bool occlusion = engine.occlusionCulling();
+    if (ImGui::Checkbox("Occlusion culling", &occlusion))
+      engine.setOcclusionCulling(occlusion);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Models fully hidden behind large opaque ones (walls, floors) are not drawn. The picture is "
+                        "the same; shadows are not affected. See Model > Occluder / Occludable.");
     toggleCheckbox("Shadows", Toggle::Shadows);
     toggleCheckbox("Gamma-correct lighting", Toggle::GammaCorrect, "Lights in linear space; off is the old look");
     toggleCheckbox("Bloom", Toggle::Bloom, "Glow around light brighter than white (emission, highlights)");
@@ -591,6 +610,14 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
         engine.setLightHeatMap(heatMap);
       if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Colors the scene by how many lights reach each pixel (blue: 1, red: 16 or more)");
+    }
+    {
+      bool occlusionView = engine.occlusionDebugView();
+      if (ImGui::Checkbox("Show occlusion buffer", &occlusionView))
+        engine.setOcclusionDebugView(occlusionView);
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("The depth image the occlusion culling tests against, in the Game view's corner: brighter is "
+                          "nearer, blue is where no occluder covers");
     }
     toggleCheckbox("Game UI debugger", Toggle::UIDebugger, "RmlUi's element inspector and log for the game UI");
   }
@@ -814,6 +841,8 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     drawAgents(engine, systemManager, componentManager);
   if (m_showStreaming)
     drawStreaming(engine, systemManager, componentManager);
+  if (engine.occlusionDebugView())
+    drawOcclusionBuffer(systemManager);
   if (panels)
     renderSceneExplorer(engine, systemManager, componentManager);
   if (panels)
@@ -1690,6 +1719,28 @@ void EditorUISystem::drawAgents(Engine &engine, SystemManager &systemManager, Co
     }
     line(sight.eye, last, color, 1.5f);
   });
+}
+
+// The occlusion buffer in the Game view's bottom left corner (Debug views > Show occlusion buffer)
+void EditorUISystem::drawOcclusionBuffer(SystemManager &systemManager) {
+  const RenderSystem &renderSystem = systemManager.getSystem<RenderSystem>();
+  const GLuint texture = renderSystem.occlusionDebugTexture();
+  const glm::ivec2 size = renderSystem.occlusionDebugSize();
+  if (!texture || size.x <= 0 || size.y <= 0 || !renderSystem.occlusionStats().active)
+    return;
+  constexpr float kMargin = 10.0f;
+  const float width = std::min(m_viewRect.z * 0.4f, static_cast<float>(size.x) * 2.0f);
+  const float height = width * static_cast<float>(size.y) / static_cast<float>(size.x);
+  const ImVec2 low(m_viewRect.x + kMargin, m_viewRect.y + m_viewRect.w - kMargin - height);
+  const ImVec2 high(low.x + width, low.y + height);
+  ImDrawList *draw = ImGui::GetForegroundDrawList();
+  draw->AddImage(static_cast<ImTextureID>(texture), low, high);
+  draw->AddRect(low, high, IM_COL32(255, 255, 255, 200));
+  const RenderSystem::OcclusionStats &stats = renderSystem.occlusionStats();
+  char label[96];
+  std::snprintf(label, sizeof(label), "occlusion buffer %dx%d: %d occluders, %d hidden", size.x, size.y,
+                stats.occluders, stats.culled);
+  draw->AddText(ImVec2(low.x + 4.0f, low.y + 2.0f), IM_COL32(255, 255, 0, 255), label);
 }
 
 void EditorUISystem::drawStreaming(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
@@ -4082,6 +4133,20 @@ bool EditorUISystem::renderMaterialInspector(Engine &engine, Entity entity, Comp
     ImGui::Text("Drawn at level %d", model.lod ? std::min(model.lodLevel, mesh.lodCount() - 1) : 0);
   } else {
     ImGui::TextDisabled("No levels of detail (%u triangles)", mesh.lodTriangles(0));
+  }
+
+  // Occlusion culling (Settings > Occlusion culling): what this model hides, and whether it can be hidden
+  {
+    int occluder = static_cast<int>(model.occluder);
+    if (ImGui::Combo("Occluder", &occluder, "Auto\0Always\0Never\0"))
+      model.occluder = static_cast<OccluderMode>(occluder);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Whether this model hides what is behind it from the occlusion culling. Auto: large, opaque, "
+                        "static ones (no body or a static one). Always: also small or moving ones. Never: not even "
+                        "when large. Skinned, see-through and custom-shaded models never do.");
+    ImGui::Checkbox("Occludable", &model.occludable);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Not drawn when fully hidden behind occluders. Turn off for what must always be drawn.");
   }
 
   // Global texture apply

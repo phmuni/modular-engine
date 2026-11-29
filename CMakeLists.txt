@@ -169,11 +169,12 @@ set(RMLUI_BACKEND_SOURCE
   "${RmlUi_SOURCE_DIR}/Backends/RmlUi_Renderer_GL3.cpp"
 )
 
-# The file parsers (tinyobj, tinygltf, stb_image, stb_dxt), the texture conversion loops and the particle update are
-# optimized in every build type: unoptimized, the parsers take seconds on a large model, and the particles (every glm
-# operation a function call) cost the black hole 8x its frame time. MSVC is left alone, since its Debug runtime
-# checks (/RTC1) refuse to combine with /O2.
+# The file parsers (tinyobj, tinygltf, stb_image, stb_dxt), the texture conversion loops, the software occlusion
+# rasterizer and the particle update are optimized in every build type: unoptimized, the parsers take seconds on a large
+# model, and the rasterizer and particles (every glm operation a function call) slow a Debug frame down a lot. MSVC is
+# left alone, since its Debug runtime checks (/RTC1) refuse to combine with /O2.
 set_source_files_properties(
+  "${ENGINE_DIR}/src/rendering/occlusionBuffer.cpp"
   "${ENGINE_DIR}/src/rendering/resources/thirdPartyImpl.cpp"
   "${ENGINE_DIR}/src/rendering/resources/textureProcessing.cpp"
   "${ENGINE_DIR}/src/systems/particleSystem.cpp"

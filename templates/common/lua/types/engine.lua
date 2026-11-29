@@ -845,6 +845,17 @@ function engine.setLodBias(bias) end
 ---@return number
 function engine.lodBias() end
 
+---Turns occlusion culling on or off. On by default: models completely hidden behind large opaque ones (walls, floors,
+---big props) are not drawn by the camera's passes, which saves the most in interiors; shadows are not affected and the
+---picture stays the same. Off draws everything the camera could see (to compare). The player's choice in the options
+---overrides it.
+---@param enabled boolean
+function engine.setOcclusionCulling(enabled) end
+
+---Whether occlusion culling is on.
+---@return boolean
+function engine.occlusionCulling() end
+
 ---Turns ambient occlusion (SSAO) on or off. It darkens the ambient light in creases and where objects meet the floor
 ---(never direct lights or emission); on by default. The player's choice in the pause menu overrides a project's
 ---`"graphics"` setting.
@@ -1626,7 +1637,7 @@ function save.write() end
 
 ---The player's options, each by name: masterVolume, musicVolume, effectsVolume (0 to 1), resolution (a choice of window
 ---sizes, "1920 x 1080"), renderScale (0.5 to 2), msaa (a choice: 0, 2, 4, 8), fxaa, fsr, fsrSharpness (0 to 2), ssao,
----ssaoQuality (a choice: "low", "medium", "high"), lodBias (0 to 4; how soon far models take simplified meshes), fullscreen
+---ssaoQuality (a choice: "low", "medium", "high"), lodBias (0 to 4; how soon far models take simplified meshes), occlusionCulling, fullscreen
 ---and vsync. Choices from the list are set by value or by
 ---their text (`settings.set("msaa", "MSAA 4x")`). What `set` applies is kept in the save data (the "engine.*" keys), and
 ---the next run starts with it: it wins over project.json's defaults. The pause menu's document is built on these.

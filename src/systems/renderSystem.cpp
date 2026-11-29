@@ -195,7 +195,7 @@ template <typename SameRun, typename DrawRun> void RenderSystem::drawInstanceRun
     return std::tie(a.meshHandle, a.indexStart, a.indexCount, a.materialHandle, a.probes) <
            std::tie(b.meshHandle, b.indexStart, b.indexCount, b.materialHandle, b.probes);
   };
-  std::sort(m_instanceItems.begin(), m_instanceItems.end(), byKey);
+  std::stable_sort(m_instanceItems.begin(), m_instanceItems.end(), byKey);
 
   for (size_t start = 0; start < m_instanceItems.size();) {
     size_t end = start + 1;
@@ -659,6 +659,9 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   auto &lightSystem = systemManager.getSystem<LightSystem>();
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
   auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
+  // What an earlier frame found hidden says nothing about this one (a probe's capture draws everything)
+  m_occluded.clear();
+  m_occlusionStats = {};
 
   // A probe's capture sees from its own camera: 90 degrees, one face of the cube at a time (set below)
   const Entity cameraEntity = capture ? Entity(-1) : cameraSystem.getActiveCamera();
@@ -690,6 +693,10 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   // Every model's level of detail, once for all the passes of the frame (a capture draws full detail)
   if (!capture)
     updateLods(componentManager, resourceSystem, transformSystem, view, projection);
+  // Which models the opaque geometry hides from the camera (the shadow passes below draw them all)
+  if (!capture)
+    updateOcclusion(componentManager, resourceSystem, transformSystem, view, projection, frustum.planes);
+  m_renderer.setOcclusionCulled(m_occlusionStats.culled);
 
   // Shadow passes
   const int trianglesBeforeShadows = m_renderer.getStats().triangles;
@@ -935,6 +942,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
         ++m_culledCount;
       return;
     }
+    if (isOccluded(entity))
+      return;
 
     applyProbes(shader, selectProbes(mesh, modelMatrix));
     shader.setInt("useInstancing", 0);
@@ -999,6 +1008,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
             ++m_culledCount;
           continue;
         }
+        if (isOccluded(entity))
+          continue;
 
         const InstanceData instance{modelMatrix, calculateNormalMatrix(modelMatrix), jointOffsetOf(entity)};
         const uint32_t probes = selectProbes(mesh, modelMatrix);
@@ -1057,7 +1068,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
 
   componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
     const bool transparentModel = model.opacity < kSoftOpacityEnter;
-    if (isHidden(componentManager, entity) || (!transparentModel && !anyBlend))
+    if (isHidden(componentManager, entity) || (!transparentModel && !anyBlend) || isOccluded(entity))
       return;
 
     const auto &transform = componentManager.get<Transform>(entity);

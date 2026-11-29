@@ -160,6 +160,10 @@ void Engine::setLodBias(float bias) { m_systemManager.getSystem<RenderSystem>().
 float Engine::lodBias() { return m_systemManager.getSystem<RenderSystem>().lodBias(); }
 void Engine::setSsaoDebugView(bool enabled) { m_systemManager.getSystem<RenderSystem>().setSsaoDebugView(enabled); }
 bool Engine::ssaoDebugView() { return m_systemManager.getSystem<RenderSystem>().ssaoDebugView(); }
+void Engine::setOcclusionCulling(bool enabled) { m_systemManager.getSystem<RenderSystem>().setOcclusionCulling(enabled); }
+bool Engine::occlusionCulling() { return m_systemManager.getSystem<RenderSystem>().occlusionCulling(); }
+void Engine::setOcclusionDebugView(bool enabled) { m_systemManager.getSystem<RenderSystem>().setOcclusionDebugView(enabled); }
+bool Engine::occlusionDebugView() { return m_systemManager.getSystem<RenderSystem>().occlusionDebugView(); }
 void Engine::setLightHeatMap(bool enabled) { m_systemManager.getSystem<RenderSystem>().setLightHeatMap(enabled); }
 bool Engine::lightHeatMap() { return m_systemManager.getSystem<RenderSystem>().lightHeatMap(); }
 void Engine::setFullscreen(bool enabled) { m_systemManager.getSystem<WindowSystem>().setFullscreen(enabled); }

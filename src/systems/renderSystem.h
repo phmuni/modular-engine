@@ -5,6 +5,7 @@
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
 #include "rendering/clusteredLights.h"
+#include "rendering/occlusionBuffer.h"
 #include "rendering/renderer.h"
 #include "rendering/ibl.h"
 #include "rendering/reflectionProbes.h"
@@ -112,6 +113,40 @@ public:
   int getShadowTriangles() const { return m_shadowTriangles; }
   // Models skipped by frustum culling in the last rendered frame
   int getCulledCount() const { return m_culledCount; }
+
+  // Occlusion culling: models hidden behind large opaque ones are not drawn by the camera's passes (the depth prepass,
+  // the lit pass, the transparent pass). Each frame the CPU draws the occluders' triangles into a small depth image
+  // (OcclusionBuffer) and tests every other model's bounding box against it, so what is hidden is decided from the
+  // frame's own transforms: nothing is carried over from earlier frames, and a camera that jumps sees the right thing.
+  // Shadow passes and probe captures never use it (a hidden model can cast a visible shadow). On by default.
+  // Which models occlude: Model::occluder (Auto: opaque, not skinned, not custom-shaded, with no body or a static one,
+  // at most kMaxAutoOccluderTriangles triangles, and big on screen); which can be hidden: Model::occludable.
+  void setOcclusionCulling(bool enabled) { m_occlusionEnabled = enabled; }
+  bool occlusionCulling() const { return m_occlusionEnabled; }
+  static constexpr int kMaxAutoOccluderTriangles = 2000;    // a mesh with more is not an occluder unless it says so
+  static constexpr int kMaxOccluderTriangles = 20000;       // drawn into the buffer per frame, nearest first
+  static constexpr float kMinOccluderScreenSize = 0.15f;    // the radius, as a share of the screen's half height
+  struct OcclusionStats {
+    bool active = false;        // the buffer was made this frame (on, and a perspective camera)
+    int occluders = 0;          // models drawn into it
+    int occluderTriangles = 0;  // triangles that reached it
+    int tested = 0;             // models tested against it
+    int culled = 0;             // models found hidden: they were not drawn
+    float coverage = 0.0f;      // the share of the buffer an occluder covers
+    double milliseconds = 0.0;  // gathering, drawing the occluders and testing, on the CPU
+  };
+  const OcclusionStats &occlusionStats() const { return m_occlusionStats; }
+  // Whether the model was found hidden in the last frame drawn
+  bool isOccluded(Entity entity) const {
+    return entity >= 0 && static_cast<size_t>(entity) < m_occluded.size() && m_occluded[static_cast<size_t>(entity)];
+  }
+  // The buffer as a picture in a corner of the editor's Game view (an aid for finding why something is or is not
+  // culled): when on, each frame's buffer is also made into a texture
+  void setOcclusionDebugView(bool enabled) { m_occlusionDebugView = enabled; }
+  bool occlusionDebugView() const { return m_occlusionDebugView; }
+  GLuint occlusionDebugTexture() const { return m_occlusionDebugTexture; }
+  glm::ivec2 occlusionDebugSize() const { return {m_occlusionBuffer.width(), m_occlusionBuffer.height()}; }
+  void shutdownOcclusion();
   // Point lights with a cube shadow map, and how many of them had to render it again in the last frame
   int getPointShadowCount() const { return m_pointShadowCount; }
   int getPointShadowUpdates() const { return m_pointShadowUpdates; }
@@ -139,6 +174,18 @@ private:
 
   ClusteredLights m_clusters;
   bool m_lightHeatMap = false;
+
+  OcclusionBuffer m_occlusionBuffer;
+  bool m_occlusionEnabled = true;
+  bool m_occlusionDebugView = false;
+  OcclusionStats m_occlusionStats;
+  std::vector<uint8_t> m_occluded; // by entity: found hidden this frame
+  GLuint m_occlusionDebugTexture = 0;
+  std::vector<uint8_t> m_occlusionImage;
+  // Fills m_occluded for the camera's view; see setOcclusionCulling
+  void updateOcclusion(ComponentManager &componentManager, ResourceSystem &resourceSystem,
+                       TransformSystem &transformSystem, const glm::mat4 &view, const glm::mat4 &projection,
+                       const glm::vec4 *frustumPlanes);
 
   std::unordered_map<uint32_t, RenderBatch> m_renderBatches;
   std::vector<InstanceItem> m_instanceItems;

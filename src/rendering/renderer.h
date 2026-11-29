@@ -34,6 +34,7 @@ struct RenderStats {
   int meshesDrawn = 0; // mesh or submesh instances, shadow pass included
   int triangles = 0;   // triangles sent to the GPU (each instance counts), every pass included
   int particles = 0;
+  int occlusionCulled = 0; // models hidden behind others and so not drawn by the camera's passes (see RenderSystem)
 };
 
 class Renderer {
@@ -97,6 +98,7 @@ public:
   // Binds the display target the scene was tone mapped into (after resolveScene), at the render size
   void bindDisplayTarget() { m_postProcess.bindDisplay(); }
   const RenderStats &getStats() const { return m_stats; }
+  void setOcclusionCulled(int count) const { m_stats.occlusionCulled = count; }
   // The whole of the frame before (what getStats holds is the frame being drawn, which is empty until it starts)
   const RenderStats &getLastFrameStats() const { return m_lastStats; }
   void endFrame() const;
