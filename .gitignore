@@ -51,3 +51,6 @@ CLAUDE.md
 
 # Left behind if the scene menu tests crash
 /assets/scenes/zz_menu_test_*
+
+# Written by ImGui when the engine runs from the repository root (tests)
+/imgui.ini
