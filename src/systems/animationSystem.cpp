@@ -6,11 +6,14 @@
 #include "components/animator.h"
 #include "components/characterController.h"
 #include "components/model.h"
+#include "components/parent.h"
+#include "components/transform.h"
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
 #include "rendering/resources/skeletonPose.h"
 #include "systems/animationGraph.h"
 #include "systems/resourceSystem.h"
+#include "systems/transformSystem.h"
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -238,6 +241,57 @@ void driveState(Animator &playback, const AnimationGraph::State &state, const An
   playback.blendWeight = weight;
 }
 
+// An angle brought to -pi..pi
+float wrapPi(float angle) {
+  constexpr float kPi = 3.14159265358979f;
+  angle = std::fmod(angle + kPi, 2.0f * kPi);
+  return (angle < 0.0f ? angle + 2.0f * kPi : angle) - kPi;
+}
+
+// The turn of a rotation about the vertical axis, in radians
+float yawOf(const glm::quat &q) {
+  return std::atan2(2.0f * (q.w * q.y + q.x * q.z), 1.0f - 2.0f * (q.y * q.y + q.z * q.z));
+}
+
+// The value of a channel at `time`, as sample reads it (a rotation as xyzw; its interpolation is a normalized lerp, which
+// is all the turn of a root bone needs)
+glm::vec4 channelValue(const AnimationClip &clip, const AnimationChannel &channel, float time) {
+  const std::vector<float> &times = clip.tracks[channel.track].times;
+  size_t key = 0;
+  float blend = 0.0f, interval = 0.0f;
+  locate(times, time, key, blend, interval);
+  const size_t next = std::min(key + 1, times.size() - 1);
+  const bool isRotation = channel.path == AnimationChannel::Path::Rotation;
+  glm::vec4 value;
+  switch (channel.interpolation) {
+  case AnimationChannel::Interpolation::Step: value = channel.values[key]; break;
+  case AnimationChannel::Interpolation::Linear: {
+    const glm::vec4 &a = channel.values[key];
+    glm::vec4 b = channel.values[next];
+    if (isRotation && glm::dot(a, b) < 0.0f)
+      b = -b;
+    value = glm::mix(a, b, blend);
+    break;
+  }
+  case AnimationChannel::Interpolation::CubicSpline: {
+    const glm::vec4 &p0 = channel.values[key * 3 + 1], &m0 = channel.values[key * 3 + 2];
+    const glm::vec4 &p1 = channel.values[next * 3 + 1], &m1 = channel.values[next * 3];
+    value = key == next ? p0 : hermite(p0, m0 * interval, p1, m1 * interval, blend);
+    break;
+  }
+  }
+  return isRotation ? glm::vec4(glm::normalize(glm::vec4(value))) : value;
+}
+
+// How far a clock moves in one frame: seconds for a clip, shares of the cycle for a blend (as stepClock moves it)
+float clockTravel(float deltaTime, float speed, const AnimationClip &clip, const AnimationClip *blendClip,
+                  float weight) {
+  if (!blendClip)
+    return deltaTime * speed;
+  const float duration = cycleLength(clip, blendClip, weight);
+  return duration > 0.0f ? deltaTime * speed / duration : 0.0f;
+}
+
 // The layer's own clock of presence: moves toward where the state it is in wants it
 void movePresence(AnimationStateMachine::LayerState &layer, float deltaTime) {
   const float step = layer.presenceRate * deltaTime;
@@ -336,6 +390,155 @@ void AnimationSystem::sample(const MeshAnimation &animation, const AnimationClip
   }
 }
 
+// --- Root motion ------------------------------------------------------------------------------------------------
+
+const AnimationSystem::RootNode &AnimationSystem::rootNodeOf(const MeshAnimation &animation, const std::string &name,
+                                                             uint32_t meshHandle) {
+  const std::vector<SkeletonNode> &nodes = animation.skeleton.nodes;
+  const auto key = std::make_pair(&animation, name);
+  auto found = m_rootNodes.find(key);
+  if (found != m_rootNodes.end() && found->second.node < static_cast<int>(nodes.size()) &&
+      (name.empty() || nodes[found->second.node].name == name))
+    return found->second;
+
+  RootNode root;
+  const bool named = !name.empty();
+  if (named)
+    for (size_t i = 0; i < nodes.size() && root.node < 0; ++i)
+      if (nodes[i].name == name)
+        root.node = static_cast<int>(i);
+  if (named && root.node < 0)
+    LOG_W("[Animation] rootBone \"%s\": the model %s has no such node, looking for one", name.c_str(),
+          m_resourceSystem.getMeshPath(meshHandle).c_str());
+  if (root.node < 0) {
+    // The first of the model's top nodes (and their children, since an exporter's scene often has a "Rig" over the
+    // skeleton) that a clip moves; else the skeleton's own root
+    for (int node : animation.skeleton.order) {
+      const int parent = nodes[node].parent;
+      if (parent >= 0 && nodes[parent].parent >= 0)
+        continue;
+      for (const AnimationClip &clip : animation.clips)
+        for (const AnimationChannel &channel : clip.channels)
+          if (channel.node == node && channel.path == AnimationChannel::Path::Translation && root.node < 0)
+            root.node = node;
+      if (root.node >= 0)
+        break;
+    }
+    if (root.node < 0 && !animation.skeleton.order.empty())
+      root.node = animation.skeleton.order.front();
+  }
+  if (root.node >= 0) {
+    // Its parents' rest transform: what carries a movement along the root into the model's space
+    for (int parent = nodes[root.node].parent; parent >= 0; parent = nodes[parent].parent)
+      root.toModel = glm::mat3_cast(nodes[parent].rotation) * glm::mat3(glm::vec3(nodes[parent].scale.x, 0, 0),
+                                                                        glm::vec3(0, nodes[parent].scale.y, 0),
+                                                                        glm::vec3(0, 0, nodes[parent].scale.z)) *
+                     root.toModel;
+    LOG_I("[Animation] root motion of %s moves the node \"%s\" (%s)", m_resourceSystem.getMeshPath(meshHandle).c_str(),
+          nodes[root.node].name.c_str(), named && nodes[root.node].name == name ? "named by the graph" : "found");
+  }
+  return m_rootNodes[key] = root;
+}
+
+AnimationSystem::RootSample AnimationSystem::rootSample(const MeshAnimation &animation, const AnimationClip &clip,
+                                                        int node, float time) {
+  const SkeletonNode &skeleton = animation.skeleton.nodes[node];
+  glm::vec3 position = skeleton.translation;
+  glm::quat rotation = skeleton.rotation;
+  if (static_cast<size_t>(node) < animation.restPose.size()) {
+    position = animation.restPose[node].translation;
+    rotation = animation.restPose[node].rotation;
+  }
+  for (const ConstantChannel &constant : clip.constants) {
+    if (constant.node != node)
+      continue;
+    if (constant.path == AnimationChannel::Path::Translation)
+      position = glm::vec3(constant.value);
+    else if (constant.path == AnimationChannel::Path::Rotation)
+      rotation = glm::quat(constant.value.w, constant.value.x, constant.value.y, constant.value.z);
+  }
+  const auto key = std::make_tuple(&clip, node);
+  auto channels = m_rootChannels.find(key);
+  if (channels == m_rootChannels.end()) {
+    std::pair<int, int> found{-1, -1};
+    for (size_t i = 0; i < clip.channels.size(); ++i) {
+      if (clip.channels[i].node != node)
+        continue;
+      (clip.channels[i].path == AnimationChannel::Path::Translation ? found.first : found.second) =
+          static_cast<int>(i);
+    }
+    channels = m_rootChannels.emplace(key, found).first;
+  }
+  const auto [moves, turns] = channels->second;
+  if (moves >= 0 && moves < static_cast<int>(clip.channels.size()))
+    position = glm::vec3(channelValue(clip, clip.channels[moves], time));
+  if (turns >= 0 && turns < static_cast<int>(clip.channels.size())) {
+    const glm::vec4 value = channelValue(clip, clip.channels[turns], time);
+    rotation = glm::quat(value.w, value.x, value.y, value.z);
+  }
+  return {position, yawOf(rotation)};
+}
+
+AnimationSystem::RootSample AnimationSystem::rootMove(const MeshAnimation &animation, const AnimationClip &clip,
+                                                      int node, float from, float to, bool loop) {
+  const float duration = clip.duration;
+  if (duration <= 0.0f || from == to)
+    return {};
+  if (!loop) {
+    const RootSample a = rootSample(animation, clip, node, std::clamp(from, 0.0f, duration));
+    const RootSample b = rootSample(animation, clip, node, std::clamp(to, 0.0f, duration));
+    return {b.position - a.position, wrapPi(b.yaw - a.yaw)};
+  }
+  const float lapFrom = std::floor(from / duration), lapTo = std::floor(to / duration);
+  const float localFrom = from - lapFrom * duration, localTo = to - lapTo * duration;
+  const RootSample a = rootSample(animation, clip, node, localFrom);
+  const RootSample b = rootSample(animation, clip, node, localTo);
+  if (lapFrom == lapTo)
+    return {b.position - a.position, wrapPi(b.yaw - a.yaw)};
+  // Across the end of the loop: the rest of the lap it left, the laps it went through whole, the start of the one it
+  // is in (backward is the same walked the other way)
+  if (lapTo < lapFrom) {
+    const RootSample back = rootMove(animation, clip, node, to, from, true);
+    return {-back.position, -back.yaw};
+  }
+  const RootSample start = rootSample(animation, clip, node, 0.0f);
+  const RootSample end = rootSample(animation, clip, node, duration);
+  const float whole = lapTo - lapFrom - 1.0f;
+  return {(end.position - a.position) + (b.position - start.position) + whole * (end.position - start.position),
+          wrapPi(end.yaw - a.yaw) + wrapPi(b.yaw - start.yaw) + whole * wrapPi(end.yaw - start.yaw)};
+}
+
+AnimationSystem::RootSample AnimationSystem::rootMoveOf(const MeshAnimation &animation, const AnimationClip &clip,
+                                                        const AnimationClip *blend, float weight, int node,
+                                                        float from, float to, bool loop) {
+  if (!blend)
+    return rootMove(animation, clip, node, from, to, loop);
+  // A blend's clocks are phases: each clip is at its own length times the phase, mixed like the pose is
+  const float mix = std::clamp(weight, 0.0f, 1.0f);
+  const RootSample a = rootMove(animation, clip, node, from * clip.duration, to * clip.duration, loop);
+  const RootSample b = rootMove(animation, *blend, node, from * blend->duration, to * blend->duration, loop);
+  return {glm::mix(a.position, b.position, mix), glm::mix(a.yaw, b.yaw, mix)};
+}
+
+void AnimationSystem::pinRoot(const MeshAnimation &animation, const AnimationClip &clip, const AnimationClip *blend,
+                              float weight, const RootMotion &motion, int node, std::vector<NodePose> &pose) {
+  if (node < 0 || node >= static_cast<int>(pose.size()))
+    return;
+  // The root stays where the clip starts (mixed like the blend), so the mesh keeps the place it was drawn at on the
+  // character, and what the root moved after that went to the character
+  RootSample start = rootSample(animation, clip, node, 0.0f);
+  if (blend) {
+    const RootSample other = rootSample(animation, *blend, node, 0.0f);
+    const float mix = std::clamp(weight, 0.0f, 1.0f);
+    start = {glm::mix(start.position, other.position, mix), glm::mix(start.yaw, other.yaw, mix)};
+  }
+  pose[node].translation.x = start.position.x;
+  pose[node].translation.z = start.position.z;
+  if (motion.rotation)
+    pose[node].rotation = glm::angleAxis(-wrapPi(yawOf(pose[node].rotation) - start.yaw), glm::vec3(0, 1, 0)) *
+                          pose[node].rotation;
+}
+
 void AnimationSystem::update(float deltaTime) {
   // State machines first, so the clip they pick is the one posed this frame. In a stable order, for repeatable runs.
   reloadChangedGraphs();
@@ -365,6 +568,9 @@ void AnimationSystem::update(float deltaTime) {
     joints.clear();
   for (auto &[key, snapshot] : m_snapshots)
     snapshot.seen = false;
+
+  for (auto &[entity, record] : m_rootMotion)
+    record.touched = false;
 
   std::vector<NodePose> pose;
   m_componentManager.forEachComponent<Animator>([&](Entity entity, Animator &animator) {
@@ -396,8 +602,20 @@ void AnimationSystem::update(float deltaTime) {
         closeWindows(entity, baseLayer);
     }
 
+    // Root motion, for a playback (or the clip it fades out) that has it: the node the clips move
+    RootExtract extract;
+    if (animator.rootMotion.enabled || animator.fadeFromRootMotion.enabled) {
+      const RootNode &rootNode = rootNodeOf(*animation, layered ? layered->rootBone : std::string(), model->meshHandle);
+      extract.node = rootNode.node;
+      extract.toModel = rootNode.toModel;
+    }
+
     // The base layer; a clip the model lacks leaves the rest pose, which layers still go over
-    if (!evaluate(entity, 0, animator, *animation, deltaTime, true, pose, baseEvents.state ? &baseEvents : nullptr)) {
+    const bool posed = evaluate(entity, 0, animator, *animation, deltaTime, true, pose,
+                                baseEvents.state ? &baseEvents : nullptr, nullptr, extract.node >= 0 ? &extract : nullptr);
+    if (extract.node >= 0 && deltaTime > 0.0f)
+      handOverRootMotion(entity, extract);
+    if (!posed) {
       if (!hasLayers) {
         m_joints[entity] = animation->restJointMatrices;
         return;
@@ -410,6 +628,15 @@ void AnimationSystem::update(float deltaTime) {
     SkeletonPose::jointMatrices(animation->skeleton, pose, m_globals, m_joints[entity]);
   });
 
+  // Root motion that nothing asked for this frame is over (a paused frame leaves it as it was)
+  if (deltaTime > 0.0f)
+    for (auto &[entity, record] : m_rootMotion)
+      if (!record.touched) {
+        record.weight = 0.0f;
+        record.pending = glm::vec3(0.0f);
+        record.pendingYaw = 0.0f;
+      }
+
   for (auto it = m_joints.begin(); it != m_joints.end();)
     it = it->second.empty() ? m_joints.erase(it) : std::next(it);
   for (auto it = m_snapshots.begin(); it != m_snapshots.end();)
@@ -418,13 +645,20 @@ void AnimationSystem::update(float deltaTime) {
 
 bool AnimationSystem::evaluate(Entity entity, int slot, Animator &a, const MeshAnimation &animation, float deltaTime,
                                bool wanted, std::vector<NodePose> &pose, const EventSource *events,
-                               const uint8_t *active) {
+                               const uint8_t *active, RootExtract *root) {
   const AnimationClip *clip = findClip(animation, a.clip);
   if (!clip)
     return false;
   const AnimationClip *blendClip = a.blendClip.empty() ? nullptr : findClip(animation, a.blendClip);
 
+  // Root motion: how far the root bone goes this frame, taken out of the pose below
+  const bool moving = root && root->node >= 0;
+  RootSample mainMove;
   if (a.playing) {
+    if (moving && a.rootMotion.enabled && deltaTime > 0.0f) {
+      const float travel = clockTravel(deltaTime, a.speed, *clip, blendClip, a.blendWeight);
+      mainMove = rootMoveOf(animation, *clip, blendClip, a.blendWeight, root->node, a.time, a.time + travel, a.loop);
+    }
     bool finished = false;
     const float before = events ? cycleShare(a.time, *clip, blendClip) : 0.0f;
     const float length = events ? cycleLength(*clip, blendClip, a.blendWeight) : 0.0f;
@@ -436,8 +670,14 @@ bool AnimationSystem::evaluate(Entity entity, int slot, Animator &a, const MeshA
       moveEvents(entity, *events, a.loop, before, cycleShare(a.time, *clip, blendClip),
                  deltaTime * a.speed / length);
   }
-  if (wanted)
+  if (wanted) {
     sampleClock(animation, *clip, blendClip, a.blendWeight, a.time, pose, m_scratch, active);
+    if (moving && a.rootMotion.enabled)
+      pinRoot(animation, *clip, blendClip, a.blendWeight, a.rootMotion, root->node, pose);
+  }
+  float mainWeight = 1.0f, fromWeight = 0.0f;
+  RootSample fromMove;
+  bool fromMoves = false;
 
   // Fading out what it switched from: that keeps playing as it was (its own speed and loop, a blend in whole), or is a
   // frozen pose, and the two are mixed by how far the fade is
@@ -445,6 +685,8 @@ bool AnimationSystem::evaluate(Entity entity, int slot, Animator &a, const MeshA
     const uint64_t key = snapshotKey(entity, slot);
     a.fadeElapsed += deltaTime;
     const float mix = std::clamp(a.fadeElapsed / a.fadeDuration, 0.0f, 1.0f);
+    mainWeight = mix;
+    fromWeight = 1.0f - mix;
     auto kept = m_snapshots.find(key);
     if (a.fadeFromFrozen) {
       if (kept != m_snapshots.end() && !kept->second.frozen.empty()) {
@@ -456,10 +698,19 @@ bool AnimationSystem::evaluate(Entity entity, int slot, Animator &a, const MeshA
     } else if (const AnimationClip *from = findClip(animation, a.fadeFrom)) {
       const AnimationClip *fromBlend = a.fadeFromBlend.empty() ? nullptr : findClip(animation, a.fadeFromBlend);
       bool fromFinished = false;
+      // What fades out keeps moving the character as much as it is still in the pose
+      fromMoves = moving && a.fadeFromRootMotion.enabled;
+      if (fromMoves && deltaTime > 0.0f) {
+        const float travel = clockTravel(deltaTime, a.fadeFromSpeed, *from, fromBlend, a.fadeFromBlendWeight);
+        fromMove = rootMoveOf(animation, *from, fromBlend, a.fadeFromBlendWeight, root->node, a.fadeFromTime,
+                              a.fadeFromTime + travel, a.fadeFromLoop);
+      }
       a.fadeFromTime = stepClock(a.fadeFromTime, deltaTime, a.fadeFromSpeed, a.fadeFromLoop, *from, fromBlend,
                                  a.fadeFromBlendWeight, fromFinished);
       if (wanted) {
         sampleClock(animation, *from, fromBlend, a.fadeFromBlendWeight, a.fadeFromTime, m_fadePose, m_scratch, active);
+        if (fromMoves)
+          pinRoot(animation, *from, fromBlend, a.fadeFromBlendWeight, a.fadeFromRootMotion, root->node, m_fadePose);
         blendPoses(pose, m_fadePose, mix, active);
       }
     }
@@ -467,6 +718,7 @@ bool AnimationSystem::evaluate(Entity entity, int slot, Animator &a, const MeshA
       a.fadeFrom.clear();
       a.fadeFromBlend.clear();
       a.fadeFromFrozen = false;
+      a.fadeFromRootMotion = RootMotion();
       m_snapshots.erase(key);
     } else if (wanted) {
       // What is shown now is where an interrupting fade starts from
@@ -475,6 +727,19 @@ bool AnimationSystem::evaluate(Entity entity, int slot, Animator &a, const MeshA
       snapshot.seen = true;
     } else if (auto still = m_snapshots.find(key); still != m_snapshots.end()) {
       still->second.seen = true;
+    }
+  }
+  if (moving) {
+    // Each side moves the character as much as its share of the pose, by its own scale
+    if (a.rootMotion.enabled) {
+      root->delta += mainMove.position * a.rootMotion.scale * mainWeight;
+      root->yaw += a.rootMotion.rotation ? mainMove.yaw * a.rootMotion.scale * mainWeight : 0.0f;
+      root->weight += mainWeight;
+    }
+    if (fromMoves) {
+      root->delta += fromMove.position * a.fadeFromRootMotion.scale * fromWeight;
+      root->yaw += a.fadeFromRootMotion.rotation ? fromMove.yaw * a.fadeFromRootMotion.scale * fromWeight : 0.0f;
+      root->weight += fromWeight;
     }
   }
   return true;
@@ -617,7 +882,8 @@ void AnimationSystem::applyLayers(Entity entity, AnimationStateMachine &machine,
 }
 
 void AnimationSystem::crossfade(Entity entity, Animator &animator, const MeshAnimation *animation,
-                                const std::string &clip, float fadeSeconds, bool loop, int layer) {
+                                const std::string &clip, float fadeSeconds, bool loop, int layer,
+                                const RootMotion &rootMotion) {
   const bool previousLoop = animator.loop;
   animator.loop = loop;
   animator.playing = true;
@@ -633,6 +899,7 @@ void AnimationSystem::crossfade(Entity entity, Animator &animator, const MeshAni
       animator.fadeFrom = animator.clip.empty() ? std::string("(frozen)") : animator.clip; // only to tell it is on
       animator.fadeFromBlend.clear();
       animator.fadeFromFrozen = true;
+      animator.fadeFromRootMotion = RootMotion(); // a pose held still moves nobody
     } else {
       // What is on screen now is what it fades out, a blend of two clips whole, with its own speed and loop
       std::string from = animator.clip;
@@ -645,6 +912,7 @@ void AnimationSystem::crossfade(Entity entity, Animator &animator, const MeshAni
       animator.fadeFromSpeed = animator.speed;
       animator.fadeFromLoop = previousLoop;
       animator.fadeFromFrozen = false;
+      animator.fadeFromRootMotion = animator.rootMotion;
       m_snapshots.erase(key);
     }
     animator.fadeElapsed = 0.0f;
@@ -653,8 +921,10 @@ void AnimationSystem::crossfade(Entity entity, Animator &animator, const MeshAni
     animator.fadeFrom.clear();
     animator.fadeFromBlend.clear();
     animator.fadeFromFrozen = false;
+    animator.fadeFromRootMotion = RootMotion();
     m_snapshots.erase(key);
   }
+  animator.rootMotion = rootMotion;
   animator.blendClip.clear();
   animator.blendWeight = 0.0f;
   animator.clip = clip;
@@ -973,7 +1243,7 @@ void AnimationSystem::enterState(Entity entity, AnimationStateMachine &machine, 
   if (animation && animation->findClip(clip) < 0)
     LOG_W("[Animation] %s: state \"%s\" plays the clip \"%s\", which entity %d's model does not have",
           machine.path.c_str(), state.name.c_str(), clip.c_str(), entity);
-  crossfade(entity, *animator, animation, clip, fadeSeconds, state.loop);
+  crossfade(entity, *animator, animation, clip, fadeSeconds, state.loop, 0, state.rootMotion);
   animator->speed = state.speed;
   machine.state = state.name;
   machine.stateTime = 0.0f;
@@ -1121,6 +1391,82 @@ int AnimationSystem::runMachine(Entity entity, AnimationStateMachine &machine, f
     if (Animator *animator = m_componentManager.tryGet<Animator>(entity))
       driveState(*animator, graph.base.states[current], machine, graph);
   return current;
+}
+
+void AnimationSystem::handOverRootMotion(Entity entity, const RootExtract &extract) {
+  const Transform *model = m_componentManager.tryGet<Transform>(entity);
+  if (extract.weight <= 0.0f || !model)
+    return;
+  // From the root node's space to the model's, then through the model entity's world transform (its scale and turn
+  // too): what the character moves by. Never vertical: gravity and the ground belong to the CharacterController.
+  glm::vec3 local = extract.toModel * extract.delta;
+  local.y = 0.0f;
+  glm::vec3 world = glm::mat3(TransformSystem::calculateModelMatrix(*model)) * local;
+  world.y = 0.0f;
+  // It moves the nearest entity up the parents that has a CharacterController, else the one animated
+  Entity target = entity;
+  for (Entity at = entity; at >= 0;) {
+    if (m_componentManager.has<CharacterController>(at)) {
+      target = at;
+      break;
+    }
+    const Parent *parent = m_componentManager.tryGet<Parent>(at);
+    at = parent ? parent->entity : -1;
+  }
+  RootMotionRecord &record = m_rootMotion[entity];
+  record.target = target;
+  record.pending = world;
+  record.pendingYaw = glm::degrees(extract.yaw);
+  record.weight = extract.weight;
+  record.touched = true;
+}
+
+void AnimationSystem::applyRootMotion(float deltaTime) {
+  if (deltaTime <= 0.0f)
+    return;
+  for (auto it = m_rootMotion.begin(); it != m_rootMotion.end();) {
+    RootMotionRecord &record = it->second;
+    Transform *transform = m_componentManager.tryGet<Transform>(record.target);
+    if (!transform || !m_componentManager.tryGet<Transform>(it->first)) {
+      it = m_rootMotion.erase(it); // the entity, or the one it moved, is gone
+      continue;
+    }
+    CharacterController *character = m_componentManager.tryGet<CharacterController>(record.target);
+    if (record.weight > 0.0f) {
+      if (character) {
+        // A velocity for this step, so the capsule collides, climbs and falls as it does for any move
+        character->move = record.pending / deltaTime;
+        record.given = character->move;
+        record.owns = true;
+      } else {
+        transform->position += record.pending;
+      }
+      transform->rotation.y += record.pendingYaw;
+      record.applied = record.pending;
+      record.pending = glm::vec3(0.0f);
+      record.pendingYaw = 0.0f;
+      ++it;
+      continue;
+    }
+    // Over: the move it set is let go of, unless something has set another since
+    if (record.owns && character && character->move == record.given)
+      character->move = glm::vec3(0.0f);
+    it = m_rootMotion.erase(it);
+  }
+}
+
+bool AnimationSystem::rootMotionActive(Entity entity) const {
+  for (const auto &[source, record] : m_rootMotion)
+    if (record.weight > 0.0f && (source == entity || record.target == entity))
+      return true;
+  return false;
+}
+
+glm::vec3 AnimationSystem::rootMotionDelta(Entity entity) const {
+  for (const auto &[source, record] : m_rootMotion)
+    if (record.weight > 0.0f && (source == entity || record.target == entity))
+      return record.applied;
+  return glm::vec3(0.0f);
 }
 
 const std::vector<glm::mat4> *AnimationSystem::getJointMatrices(Entity entity) const {

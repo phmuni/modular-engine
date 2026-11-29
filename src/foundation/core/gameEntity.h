@@ -6,6 +6,7 @@
 // A handle is an engine pointer and an entity number: cheap to copy and to keep, and safe to keep after the entity
 // is gone (valid() says; getters then return defaults and setters do nothing).
 
+#include "components/animator.h"
 #include "components/characterController.h"
 #include "components/joint.h"
 #include "components/navAgent.h"
@@ -216,7 +217,9 @@ public:
   bool onGround() const;
 
   // Animation clip of its model, blended in over `fadeSeconds`; the clips there are
-  void play(const std::string &clip, float fadeSeconds = kDefaultFade, bool loop = true);
+  // With `rootMotion` the clip's root bone moves the character, not the mesh (see the README, "Root motion")
+  void play(const std::string &clip, float fadeSeconds = kDefaultFade, bool loop = true,
+            const RootMotion &rootMotion = RootMotion());
   std::vector<std::string> clips() const;
   // Animation state machine: its definition file (relative to assets/; see the README), parameters, triggers and
   // state. setAnimator("") removes it. A manual play() takes the Animator over until the machine's next state change.
@@ -238,6 +241,11 @@ public:
   // Whether a window of its animation state machine's events with that name is open, in any layer: true from the
   // window's begin event until its end (see Engine::onAnimationEvent). False without a machine.
   bool inAnimationWindow(const std::string &name) const;
+  // Whether root motion moves it (it is animated by a state or play with root motion, or is the character that one
+  // moves); while it does, its `move` is the animation's. rootMotionDelta is what it moved it by in the last physics
+  // step, in world space.
+  bool rootMotionActive() const;
+  glm::vec3 rootMotionDelta() const;
   // Its AudioSource (see components/audioSource.h): the sound attached to it, heard from where the entity is as it
   // moves. All of these do nothing without one (add it in the editor, or with the builder's withSound). playAudio
   // starts it over (or continues it after pauseAudio), stopAudio stops and rewinds it. Volume is 1 for normal,

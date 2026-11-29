@@ -1,0 +1,197 @@
+{
+  "default": "idle",
+  "params": {
+    "mode": "float",
+    "mix": "float"
+  },
+  "states": [
+    {
+      "name": "idle",
+      "clip": "Idle"
+    },
+    {
+      "name": "walk",
+      "clip": "Walk",
+      "rootMotion": true
+    },
+    {
+      "name": "walkHalf",
+      "clip": "Walk",
+      "rootMotion": {
+        "scale": 0.5
+      }
+    },
+    {
+      "name": "walkOff",
+      "clip": "Walk"
+    },
+    {
+      "name": "spin",
+      "clip": "Spin",
+      "rootMotion": {
+        "rotation": true
+      }
+    },
+    {
+      "name": "spinKeep",
+      "clip": "Spin",
+      "rootMotion": true
+    },
+    {
+      "name": "mix",
+      "blend": {
+        "param": "mix",
+        "clips": [
+          {
+            "clip": "Idle",
+            "at": 0
+          },
+          {
+            "clip": "Walk",
+            "at": 1
+          }
+        ]
+      },
+      "rootMotion": true
+    },
+    {
+      "name": "back",
+      "clip": "Walk",
+      "speed": -1,
+      "rootMotion": true
+    },
+    {
+      "name": "once",
+      "clip": "Walk",
+      "loop": false,
+      "rootMotion": true
+    },
+    {
+      "name": "drift",
+      "clip": "Drift",
+      "rootMotion": true
+    }
+  ],
+  "transitions": [
+    {
+      "from": "any",
+      "to": "idle",
+      "fade": 0,
+      "when": [
+        {
+          "param": "mode",
+          "op": "==",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "from": "any",
+      "to": "walk",
+      "fade": 0,
+      "when": [
+        {
+          "param": "mode",
+          "op": "==",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "from": "any",
+      "to": "walkHalf",
+      "fade": 0,
+      "when": [
+        {
+          "param": "mode",
+          "op": "==",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "from": "any",
+      "to": "walkOff",
+      "fade": 0,
+      "when": [
+        {
+          "param": "mode",
+          "op": "==",
+          "value": 3
+        }
+      ]
+    },
+    {
+      "from": "any",
+      "to": "spin",
+      "fade": 0,
+      "when": [
+        {
+          "param": "mode",
+          "op": "==",
+          "value": 4
+        }
+      ]
+    },
+    {
+      "from": "any",
+      "to": "spinKeep",
+      "fade": 0,
+      "when": [
+        {
+          "param": "mode",
+          "op": "==",
+          "value": 5
+        }
+      ]
+    },
+    {
+      "from": "any",
+      "to": "mix",
+      "fade": 0,
+      "when": [
+        {
+          "param": "mode",
+          "op": "==",
+          "value": 6
+        }
+      ]
+    },
+    {
+      "from": "any",
+      "to": "back",
+      "fade": 0,
+      "when": [
+        {
+          "param": "mode",
+          "op": "==",
+          "value": 7
+        }
+      ]
+    },
+    {
+      "from": "any",
+      "to": "once",
+      "fade": 0,
+      "when": [
+        {
+          "param": "mode",
+          "op": "==",
+          "value": 8
+        }
+      ]
+    },
+    {
+      "from": "any",
+      "to": "drift",
+      "fade": 0,
+      "when": [
+        {
+          "param": "mode",
+          "op": "==",
+          "value": 9
+        }
+      ]
+    }
+  ]
+}

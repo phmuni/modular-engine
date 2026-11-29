@@ -74,8 +74,21 @@ public:
   // loop, and switching again in the middle of a fade fades out the pose the fade had reached, so nothing jumps.
   // `animation` is the model's, for names and lengths (may be null). `layer` is 0 for the Animator's own playback, a
   // state machine layer's number plus one for the playback of that layer.
+  // `rootMotion` is what the new clip does with its root bone's movement (layers never have any).
   void crossfade(Entity entity, Animator &animator, const MeshAnimation *animation, const std::string &clip,
-                 float fadeSeconds, bool loop, int layer = 0);
+                 float fadeSeconds, bool loop, int layer = 0, const RootMotion &rootMotion = RootMotion());
+
+  // Root motion (README, "Root motion"). The base layer's clips whose state asks for it (or a manual play) take the
+  // root bone's horizontal movement out of the pose; update works out how far that moved the model this frame, and
+  // this hands it to the character (the CharacterController up the parents from the machine's entity, else the
+  // entity itself) in the physics step that follows: as `move`, so collisions, slopes and steps still count. Call it
+  // after whatever else sets `move` (scripts, agents) and right before PhysicsSystem::update; while root motion is
+  // active it owns the horizontal movement, and what others set is overwritten. Does nothing for deltaTime <= 0.
+  void applyRootMotion(float deltaTime);
+  // Whether root motion moves the entity: it is the one animated, or the one it moves (the character)
+  bool rootMotionActive(Entity entity) const;
+  // What root motion moved the entity by in the last step, in world space (zero when it is not active)
+  glm::vec3 rootMotionDelta(Entity entity) const;
 
   // The joint matrices to skin the entity's model with this frame: its Animator's pose, or the model's rest pose
   // when it has none; null for a static model
@@ -142,12 +155,22 @@ private:
   std::vector<Running> m_running; // scratch, ascending by entity
   void reloadChangedGraphs();
 
+  // What evaluate of the base layer gathers for root motion in a frame: the node, and the weighted horizontal movement
+  // of the model (scale applied; yaw in radians) with the share of the pose that has root motion
+  struct RootExtract {
+    int node = -1;
+    glm::vec3 delta{0.0f};
+    float yaw = 0.0f;
+    float weight = 0.0f;
+    glm::mat3 toModel{1.0f}; // from the root node's local space into the model's
+  };
+
   // Posing: one playback (the Animator's, or a layer's) advanced by deltaTime and its pose written to `pose` (not when
   // `wanted` is false: only the clocks move). False when its clip is not in the model.
   // `events`, when given, is where the clock's move is looked at for animation events.
   bool evaluate(Entity entity, int slot, Animator &playback, const MeshAnimation &animation, float deltaTime,
                 bool wanted, std::vector<NodePose> &pose, const EventSource *events = nullptr,
-                const uint8_t *active = nullptr);
+                const uint8_t *active = nullptr, RootExtract *root = nullptr);
   void applyLayers(Entity entity, AnimationStateMachine &machine, const std::shared_ptr<const AnimationGraph> &graph,
                    uint32_t meshHandle, const MeshAnimation &animation, float deltaTime, std::vector<NodePose> &pose);
   // A layer's mask for a model, worked out once per graph and model: the weight of each node of the skeleton, and a
@@ -185,6 +208,43 @@ private:
     Mask mask;
   };
   std::map<MaskKey, CachedMask> m_masks;
+
+  // Root motion: what update left for applyRootMotion, by the entity animated
+  struct RootMotionRecord {
+    Entity target = -1;       // what it moves
+    glm::vec3 pending{0.0f};  // world space, horizontal, for the next applyRootMotion
+    float pendingYaw = 0.0f;  // degrees about the vertical axis
+    float weight = 0.0f;      // how much of the pose is root-motion clips, as of the last update: > 0 is active
+    glm::vec3 applied{0.0f};  // what the last applyRootMotion gave
+    glm::vec3 given{0.0f};    // the `move` it set, to tell whether anyone changed it since
+    bool owns = false;        // it has set the target's `move` and not given it back
+    bool touched = false;     // scratch of update
+  };
+  std::unordered_map<Entity, RootMotionRecord> m_rootMotion;
+  // The node of a model whose movement is root motion, by model and the graph's choice (the name or ""), found once;
+  // with what carries its rest-pose parents' transform into the model's space
+  struct RootNode {
+    int node = -1;
+    glm::mat3 toModel{1.0f};
+  };
+  std::map<std::pair<const MeshAnimation *, std::string>, RootNode> m_rootNodes;
+  // The channels of a clip that move a node (translation, rotation: the index in the clip's channels, or -1)
+  std::map<std::tuple<const AnimationClip *, int>, std::pair<int, int>> m_rootChannels;
+  void handOverRootMotion(Entity entity, const RootExtract &extract);
+  const RootNode &rootNodeOf(const MeshAnimation &animation, const std::string &name, uint32_t meshHandle);
+  struct RootSample {
+    glm::vec3 position{0.0f};
+    float yaw = 0.0f; // radians
+  };
+  RootSample rootSample(const MeshAnimation &animation, const AnimationClip &clip, int node, float time);
+  // How far the root node moved (position, yaw) while the clock of a clip, or of a blend of two (then the times are
+  // phases), went from `from` to `to`: laps of a loop, a clip that stops at its ends and a clock going backward counted
+  RootSample rootMove(const MeshAnimation &animation, const AnimationClip &clip, int node, float from, float to,
+                      bool loop);
+  RootSample rootMoveOf(const MeshAnimation &animation, const AnimationClip &clip, const AnimationClip *blend,
+                        float weight, int node, float from, float to, bool loop);
+  void pinRoot(const MeshAnimation &animation, const AnimationClip &clip, const AnimationClip *blend, float weight,
+               const RootMotion &motion, int node, std::vector<NodePose> &pose);
 
   std::unordered_map<Entity, std::vector<glm::mat4>> m_joints;
   std::vector<glm::mat4> m_globals; // scratch

@@ -160,6 +160,24 @@ bool parseStates(const json &list, const std::map<std::string, AnimationGraph::P
     }
     if (item.contains("events") && !parseEvents(item["events"], state, layer, error))
       return false;
+    if (item.contains("rootMotion")) {
+      const json &motion = item["rootMotion"];
+      if (allowEmpty) {
+        error = "state \"" + state.name + "\"" + where(layer) + " has root motion, which only the base layer's " +
+                "states can have (a layer does not move the character)";
+        return false;
+      }
+      if (motion.is_boolean()) {
+        state.rootMotion.enabled = motion.get<bool>();
+      } else if (motion.is_object()) {
+        state.rootMotion.enabled = true;
+        state.rootMotion.scale = floatOf(motion, "scale", 1.0f);
+        state.rootMotion.rotation = motion.contains("rotation") && floatOf(motion, "rotation", 0.0f) != 0.0f;
+      } else {
+        error = "state \"" + state.name + "\": \"rootMotion\" is true, false or { \"scale\", \"rotation\" }";
+        return false;
+      }
+    }
     set.states.push_back(std::move(state));
   }
   return true;
@@ -357,6 +375,8 @@ bool AnimationGraph::parse(const json &data, AnimationGraph &graph, std::string 
   }
   if (!parseStates(data["states"], graph.params, graph.base, false, std::string(), error))
     return false;
+
+  graph.rootBone = textOf(data, "rootBone");
 
   if (data.contains("default")) {
     graph.base.defaultState = graph.base.findState(textOf(data, "default"));

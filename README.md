@@ -491,7 +491,7 @@ engine.scripts().lua()["celebrate"] = [&] { /* ... */ };   // in Lua: celebrate(
 
 #### Particles from scripts
 
-An entity's `ParticleEmitter` (made in the editor or a scene file, or with `entity:addParticles()`) is `entity.particles` (nil without one): `active`, `emitRate`, `lifetime`, `speed`, `speedVariance`, `size`, `sizeDecay`, `gravity`, `startColor` and `endColor` (an rgb `vec3`; `startAlpha` and `endAlpha` are the alphas, so setting a color keeps its alpha), `direction`, `offset`, `spread`, `maxParticles`, `additive`, `friction`, `shape` (`"cone"`, `"sphere"`, `"box"`, `"ring"`) and the shape's own `radius`, `surfaceOnly`, `innerRadius`, `outerRadius`, `thickness`, `halfExtents`; `count` is how many are alive. A change applies to the particles emitted from then on. `entity:burst(count)` emits `count` particles at once from where the entity is, **whether the emitter is active or not** (an emitter with `active = false` only bursts: explosions, sparks), up to `maxParticles`; `entity:clearParticles()` removes the live ones; `entity:removeParticles()` takes the component off. Space Aliens has one explosion prefab: `game.explode` sets its colors from the alien's row, scales it for the ship, and bursts it.
+An entity's `ParticleEmitter` (made in the editor or a scene file, or with `entity:addParticles()`) is `entity.particles` (nil without one): `active`, `emitRate`, `lifetime`, `speed`, `speedVariance`, `size`, `sizeDecay`, `gravity`, `startColor` and `endColor` (an rgb `vec3`; `startAlpha` and `endAlpha` are the alphas, so setting a color keeps its alpha), `direction`, `offset`, `spread`, `maxParticles`, `additive`, `friction`, `shape` (`"cone"`, `"sphere"`, `"box"`, `"ring"`) and the shape's own `radius`, `surfaceOnly`, `innerRadius`, `outerRadius`, `thickness`, `halfExtents`; `count` is how many are alive. `entity.particles` (like `entity.light` and `entity.transform`) is a handle that looks the component up at every use, so keeping it in a variable is safe: once the entity or the emitter is gone, using it is a Lua error ("the entity's ParticleEmitter is gone"), never a crash; a vector field reads as a copy (assign a whole `vec3` to change it). A change applies to the particles emitted from then on. `entity:burst(count)` emits `count` particles at once from where the entity is, **whether the emitter is active or not** (an emitter with `active = false` only bursts: explosions, sparks), up to `maxParticles`; `entity:clearParticles()` removes the live ones; `entity:removeParticles()` takes the component off. Space Aliens has one explosion prefab: `game.explode` sets its colors from the alien's row, scales it for the ship, and bursts it.
 
 ```lua
 local boom = engine.spawn("prefabs/explosion.json", position)   -- its emitter is inactive in the prefab
@@ -946,7 +946,8 @@ auto &animator = engine.get<Animator>(hero); // speed, time, loop, playing
 
 `./bin/engine view model.glb` plays an animated model's first clip and switches clips with `1`-`9`. The Properties
 panel picks a clip and scrubs through it; `Animator` is saved in scenes ([`assets/scenes/animation.json`](assets/scenes/animation.json)).
-[`tools/generateAnimatedTestModel.py`](tools/generateAnimatedTestModel.py) writes the small test model it uses, and
+[`tools/generateAnimatedTestModel.py`](tools/generateAnimatedTestModel.py) writes the small test model it uses
+([`tools/generateRootMotionTestModel.py`](tools/generateRootMotionTestModel.py) the one for root motion), and
 [`tools/trimGlb.py`](tools/trimGlb.py) cuts a glTF down to some of its clips and nodes (it made the knight, below). Skinned
 models are drawn instanced like any other mesh: the frame's poses sit in one buffer texture (texture unit 16, three
 texels per joint), so any number of joints per model is animated, limited only by what the driver's
@@ -1075,7 +1076,7 @@ jump, landing, dodge and death in the base, an `upper` layer for the sword swing
 again) and the shield, and an additive `hit` layer. [`assets/scenes/character.json`](assets/scenes/character.json) puts it
 in a small level with [`assets/scripts/knight.lua`](assets/scripts/knight.lua) (`./bin/engine scene ../assets/scenes/character.json`:
 WASD runs, Shift walks, the mouse turns the camera, Space jumps, the left mouse button attacks, the right
-one blocks, Q dodges, H plays a hit, K lies down). A training dummy stands a few steps ahead: the sword only hurts
+one blocks, Q dodges (by root motion, below), H plays a hit, K lies down). A training dummy stands a few steps ahead: the sword only hurts
 during the `damage` window of each swing (animation events, below), the dummy flinches once per swing that reaches it,
 falls after three hits and gets up a few seconds later.
 
@@ -1129,6 +1130,57 @@ open windows next to the state and the layers. The knight's machine has a `damag
 measuring where the sword moves fast in front of it), `invulnerable` during the dodge and `step` at the two foot plants
 of the locomotion cycle; [`assets/scripts/knight.lua`](assets/scripts/knight.lua) asks the model whether `damage` is open
 and hits what is in front of the sword.
+
+### Root motion
+
+A clip can move its root bone, a character that lunges, rolls or climbs. By default that slides the mesh away from the
+entity that is supposed to be there; with root motion the root's **horizontal** movement is taken out of the pose (the root
+stays where the clip starts, so the mesh stays on the character) and given to the character instead. It is opt-in per
+state, in the machine's file:
+
+```json
+{ "rootBone": "root",
+  "states": [
+    { "name": "dodge", "clip": "Dodge_Forward", "loop": false, "rootMotion": { "scale": 6.3 } },
+    { "name": "roll",  "clip": "Roll", "rootMotion": { "rotation": true } },
+    { "name": "lunge", "clip": "Lunge", "rootMotion": true } ] }
+```
+
+- **`rootMotion`** is `true`, or `{ "scale": 1, "rotation": false }`: `scale` multiplies the movement (a clip authored in
+  place with a token root movement, like the knight's 0.25 units, can be given the distance the game wants);
+  `rotation` also takes the root's turn about the vertical axis out of the pose and turns the character by it. Only the
+  states of the base layer have it (a layer's does not load: layers do not move the character).
+- **`rootBone`** (graph level) names the node whose movement counts. Without it, it is the first node at the top of the
+  skeleton (the scene's node and its children, in order) that some clip moves, else the skeleton's root; which one was picked
+  is logged once per model. The root's own parents are taken at their rest transform.
+- **What moves**: the delta of the root's translation between the previous and the current clock of the clip, so loops
+  (also several laps in a frame), a clip that stops at its end, a negative `speed`, and blends (the clips' deltas mixed
+  like the pose) are exact. A crossfade moves by each side's delta times its share of the pose (`mix` for the clip that comes in,
+  `1 - mix` for the one going out), and a side whose state has no root motion adds none: the character
+  does not jump when a state with root motion is entered or left. **Vertical is never taken**: `y` stays in the pose
+  (gravity, slopes and steps are the CharacterController's), and the layers have none.
+- **Who moves**: the delta goes through the model entity's world transform (its scale and turn count) and moves the nearest
+  entity, from the one with the machine up its parents, that has a `CharacterController` (the knight's capsule moves though the
+  machine is on its child model), as a velocity for that physics step (`move`), so walls, slopes and steps still apply. With no
+  `CharacterController` anywhere it moves the machine entity's own `Transform` (not the topmost parent: the entity that
+  is animated is the one the animation is about; parent a `CharacterController` to move the whole). The turn, when asked, goes
+  to the `Transform` of the same entity.
+- **Who owns the movement**: while a state with root motion is active (its share of the pose is above 0, which includes the
+  fade out of it), root motion owns the horizontal `move` of that character: what a script (`entity:move`) or a `NavAgent`
+  sets is replaced, and the next frame after it ends it is given back. `entity:rootMotionActive()` (on the model or on the
+  character it moves) says whether that is so, and `entity:rootMotionDelta()` is what it moved the entity by in the last
+  step, in the world. A script that plays an attack with root motion should therefore not also move the character.
+- **Order**: the animation is evaluated after physics, so the delta of frame *n* is applied in the physics step of frame
+  *n + 1*: the body is one frame behind the clip. The pose never is (the root is pinned, the mesh is the body's child), so
+  nothing slides; the extra frame shows only as the character starting to move, and stopping, a frame after the clip.
+- **A clip played by hand**: `hero:play("Roll", { rootMotion = true })` or `{ rootMotion = { scale = 2, rotation = true } }`
+  (also `{ fade = 0.1, loop = false, rootMotion = true }`; C++: `play(clip, fade, loop, RootMotion{true, 2.0f, true})`). Playing
+  it again without the option takes it back.
+
+The knight's dodge ([`assets/animators/knight.json`](assets/animators/knight.json)) is `Dodge_Forward` with
+`"rootMotion": { "scale": 6.3 }`: the clip moves its root 0.25 units in 0.4 s and the model is scaled 0.8, so the scale
+makes it cover about 1.2 m, what the script's push used to (the script only turns the knight toward the dodge). Death keeps
+its movement in the hips, below the root, so the mesh falls where the knight is. Costs nothing for the states without it.
 
 ### Play and Stop
 

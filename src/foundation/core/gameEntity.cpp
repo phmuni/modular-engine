@@ -493,9 +493,9 @@ bool GameEntity::onGround() const {
   return character && character->onGround;
 }
 
-void GameEntity::play(const std::string &clip, float fadeSeconds, bool loop) {
+void GameEntity::play(const std::string &clip, float fadeSeconds, bool loop, const RootMotion &rootMotion) {
   if (m_engine)
-    m_engine->playAnimation(m_id, clip, fadeSeconds, loop);
+    m_engine->playAnimation(m_id, clip, fadeSeconds, loop, rootMotion);
 }
 
 std::vector<std::string> GameEntity::clips() const {
@@ -542,6 +542,12 @@ std::string GameEntity::animationLayerState(const std::string &layer) const {
 
 bool GameEntity::inAnimationWindow(const std::string &name) const {
   return m_engine && m_engine->inAnimationWindow(m_id, name);
+}
+
+bool GameEntity::rootMotionActive() const { return m_engine && m_engine->rootMotionActive(m_id); }
+
+glm::vec3 GameEntity::rootMotionDelta() const {
+  return m_engine ? m_engine->rootMotionDelta(m_id) : glm::vec3(0.0f);
 }
 
 void GameEntity::playAudio() {

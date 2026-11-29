@@ -6,6 +6,9 @@
 -- feet, because the capsule's Transform is its middle. The animation state machine is on that child, so this script
 -- gives it what a CharacterController on the same entity would: `speed` and `grounded`.
 --
+-- The dodge is the clip's own movement: the `dodge` state of animators/knight.json has root motion, so Dodge_Forward
+-- moves the capsule (the script only turns the knight to the way it wants to go, then lets the animation carry it).
+--
 -- The knight can be hurt: the enemies (scripts/enemy_knight.lua) call its `takeDamage` field when their swing's `damage`
 -- window touches it. Raising the shield (the right mouse button) with the enemy in front takes no damage, and the dodge's
 -- `invulnerable` window (animators/knight.json) takes none from anywhere. A knight with no health falls (`dead`), and
@@ -22,8 +25,6 @@ properties = {
   turnSpeed = 540,    -- degrees per second
   jumpSpeed = 5.5,    -- upward
   blockSlowdown = 0.5, -- movement while blocking, as a share
-  dodgeSpeed = 3.0,   -- units per second along the dodge
-  dodgeTime = 0.4,    -- seconds, the length of Dodge_Forward
   reach = 0.9,        -- how far in front of the knight the sword's hit is centered
   hitRadius = 0.6,    -- and how far around that it reaches
   maxHealth = 100,
@@ -99,7 +100,6 @@ function onStart(self)
   end
   updateHud(self)
   self.pace = 0        -- how fast it is walking now
-  self.dodging = 0     -- seconds of dodge left
   self.heading = vec3(0)
   self.struck = {}     -- who this swing has hit already, by entity number
   self.dead = false
@@ -130,6 +130,13 @@ local function turnToward(self, direction, dt)
   local difference = (wanted - rotation.y + 540) % 360 - 180
   local step = self.turnSpeed * dt
   rotation.y = rotation.y + math.max(-step, math.min(step, difference))
+  self.rotation = rotation
+end
+
+-- Turns at once to look along `direction`, for what moves the knight along the way it faces (the dodge)
+local function faceAt(self, direction)
+  local rotation = self.rotation
+  rotation.y = math.deg(math.atan(-direction.x, -direction.z))
   self.rotation = rotation
 end
 
@@ -180,8 +187,9 @@ function onUpdate(self, dt)
   end
   if free and input.keyPressed("Q") then
     model:trigger("dodge")
-    self.dodging = self.dodgeTime
-    self.dodgeDirection = direction:length() > 0 and direction or self.forward
+    faceAt(self, direction:length() > 0 and direction or self.forward)
+    self.pace = 0 -- the run stops where the dodge starts
+    self.heading = vec3(0)
   end
   if free and input.keyPressed("Space") then
     self:jump(self.jumpSpeed)
@@ -198,11 +206,10 @@ function onUpdate(self, dt)
   local change = self.acceleration * dt
   self.pace = self.pace + math.max(-change, math.min(change, wanted - self.pace))
 
-  if self.dodging > 0 then
-    self.dodging = self.dodging - dt
-    self:move(self.dodgeDirection * self.dodgeSpeed)
-    turnToward(self, self.dodgeDirection, dt)
+  if state == "dodge" then
+    -- Dodge_Forward's root motion moves the capsule and owns its move while the state lasts
     self.pace = 0
+    self.heading = vec3(0)
   elseif alive and direction:length() > 0 then
     self.heading = direction
     self:move(direction * self.pace)

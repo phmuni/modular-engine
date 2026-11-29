@@ -43,6 +43,14 @@
 #include <variant>
 #include <vector>
 
+namespace {
+// A property of a component handle that reads and writes a plain member (see ComponentRef in luaBindings.h)
+template <typename Component, typename Value> auto field(Value Component::*member) {
+  return sol::property([member](const ComponentRef<Component> &ref) -> Value { return ref.get().*member; },
+                       [member](const ComponentRef<Component> &ref, const Value &value) { ref.get().*member = value; });
+}
+} // namespace
+
 void LuaBindings::bindMath() {
   lua.new_usertype<glm::vec3>(
       "vec3",
@@ -76,52 +84,59 @@ void LuaBindings::bindMath() {
       "distance", [](const glm::vec3 &a, const glm::vec3 &b) { return glm::distance(a, b); },
       "lerp", [](const glm::vec3 &a, const glm::vec3 &b, float t) { return glm::mix(a, b, t); });
 
-  lua.new_usertype<Transform>("Transform", sol::no_constructor, "position", &Transform::position, "rotation",
-                              &Transform::rotation, "scale", &Transform::scale);
-  lua.new_usertype<Light>("Light", sol::no_constructor, "color", &Light::color, "intensity", &Light::intensity,
-                         "range", &Light::range);
+  // The components an entity hands out (entity.transform, .light, .particles) are ComponentRef handles that find the
+  // component again at every field read or write (see luaBindings.h): `field` is a plain member of the component.
+  // Vectors read as copies, as entity.position does: assign the whole vec3 to change one.
+  lua.new_usertype<ComponentRef<Transform>>("Transform", sol::no_constructor, "position", field(&Transform::position),
+                                            "rotation", field(&Transform::rotation), "scale",
+                                            field(&Transform::scale));
+  lua.new_usertype<ComponentRef<Light>>("Light", sol::no_constructor, "color", field(&Light::color), "intensity",
+                                        field(&Light::intensity), "range", field(&Light::range));
 
   // The ParticleEmitter of an entity (entity.particles). Colors are a vec3 and an alpha apart, like the other colors
   // in Lua, so setting `startColor` keeps the alpha the file gave it.
-  const auto rgb = [](glm::vec4 ParticleEmitter::*field) {
-    return sol::property([field](const ParticleEmitter &e) { return glm::vec3(e.*field); },
-                         [field](ParticleEmitter &e, const glm::vec3 &color) {
-                           e.*field = glm::vec4(color, (e.*field).a);
+  using Emitter = ComponentRef<ParticleEmitter>;
+  const auto rgb = [](glm::vec4 ParticleEmitter::*member) {
+    return sol::property([member](const Emitter &e) { return glm::vec3(e.get().*member); },
+                         [member](const Emitter &e, const glm::vec3 &color) {
+                           e.get().*member = glm::vec4(color, (e.get().*member).a);
                          });
   };
-  const auto alpha = [](glm::vec4 ParticleEmitter::*field) {
-    return sol::property([field](const ParticleEmitter &e) { return (e.*field).a; },
-                         [field](ParticleEmitter &e, float a) { (e.*field).a = a; });
+  const auto alpha = [](glm::vec4 ParticleEmitter::*member) {
+    return sol::property([member](const Emitter &e) { return (e.get().*member).a; },
+                         [member](const Emitter &e, float a) { (e.get().*member).a = a; });
   };
-  lua.new_usertype<ParticleEmitter>(
-      "ParticleEmitter", sol::no_constructor, "active", &ParticleEmitter::active, "emitRate",
-      &ParticleEmitter::emitRate, "lifetime", &ParticleEmitter::particleLifetime, "speed", &ParticleEmitter::speed, "speedVariance",
-      &ParticleEmitter::speedVariance, "size", &ParticleEmitter::size, "sizeDecay", &ParticleEmitter::sizeDecay,
-      "gravity", &ParticleEmitter::gravity, "startColor", rgb(&ParticleEmitter::startColor), "startAlpha",
+  lua.new_usertype<Emitter>(
+      "ParticleEmitter", sol::no_constructor, "active", field(&ParticleEmitter::active), "emitRate",
+      field(&ParticleEmitter::emitRate), "lifetime", field(&ParticleEmitter::particleLifetime), "speed",
+      field(&ParticleEmitter::speed), "speedVariance", field(&ParticleEmitter::speedVariance), "size",
+      field(&ParticleEmitter::size), "sizeDecay", field(&ParticleEmitter::sizeDecay), "gravity",
+      field(&ParticleEmitter::gravity), "startColor", rgb(&ParticleEmitter::startColor), "startAlpha",
       alpha(&ParticleEmitter::startColor), "endColor", rgb(&ParticleEmitter::endColor), "endAlpha",
-      alpha(&ParticleEmitter::endColor), "direction", &ParticleEmitter::emitDirection, "offset",
-      &ParticleEmitter::offset,
-      "spread", &ParticleEmitter::spread, "maxParticles", &ParticleEmitter::maxParticles, "additive",
-      &ParticleEmitter::additiveBlending, "friction", &ParticleEmitter::friction, "radius",
-      &ParticleEmitter::sphereRadius, "surfaceOnly", &ParticleEmitter::sphereSurfaceOnly, "innerRadius",
-      &ParticleEmitter::ringInnerRadius, "outerRadius", &ParticleEmitter::ringOuterRadius, "thickness",
-      &ParticleEmitter::ringThickness, "halfExtents", &ParticleEmitter::boxHalfExtents, "shape",
+      alpha(&ParticleEmitter::endColor), "direction", field(&ParticleEmitter::emitDirection), "offset",
+      field(&ParticleEmitter::offset), "spread", field(&ParticleEmitter::spread), "maxParticles",
+      field(&ParticleEmitter::maxParticles), "additive", field(&ParticleEmitter::additiveBlending), "friction",
+      field(&ParticleEmitter::friction), "radius", field(&ParticleEmitter::sphereRadius), "surfaceOnly",
+      field(&ParticleEmitter::sphereSurfaceOnly), "innerRadius", field(&ParticleEmitter::ringInnerRadius),
+      "outerRadius", field(&ParticleEmitter::ringOuterRadius), "thickness", field(&ParticleEmitter::ringThickness),
+      "halfExtents", field(&ParticleEmitter::boxHalfExtents), "shape",
       sol::property(
-          [](const ParticleEmitter &e) {
+          [](const Emitter &e) {
             static const char *names[] = {"cone", "sphere", "box", "ring"};
-            return std::string(names[static_cast<int>(e.emissionShape)]);
+            return std::string(names[static_cast<int>(e.get().emissionShape)]);
           },
-          [](ParticleEmitter &e, const std::string &name) {
+          [](const Emitter &e, const std::string &name) {
+            ParticleEmitter &emitter = e.get();
             if (name == "cone")
-              e.emissionShape = EmissionShape::Cone;
+              emitter.emissionShape = EmissionShape::Cone;
             else if (name == "sphere")
-              e.emissionShape = EmissionShape::Sphere;
+              emitter.emissionShape = EmissionShape::Sphere;
             else if (name == "box")
-              e.emissionShape = EmissionShape::Box;
+              emitter.emissionShape = EmissionShape::Box;
             else if (name == "ring")
-              e.emissionShape = EmissionShape::Ring;
+              emitter.emissionShape = EmissionShape::Ring;
             else
               throw sol::error("particles.shape is \"cone\", \"sphere\", \"box\" or \"ring\", not \"" + name + "\"");
           }),
-      "count", sol::readonly_property([](const ParticleEmitter &e) { return static_cast<int>(e.particles.size()); }));
+      "count", sol::readonly_property([](const Emitter &e) { return static_cast<int>(e.get().particles.size()); }));
 }

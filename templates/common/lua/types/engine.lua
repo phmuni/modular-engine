@@ -195,14 +195,14 @@ local ParticleEmitter = {}
 ---@field valid boolean (read-only) false once the entity was destroyed
 ---@field runtime boolean (read-only) true for entities the game created while it ran (create, spawn): they are not saved with the scene in the editor, and Stop discards them
 ---@field name string
----@field transform Transform|nil (read-only)
+---@field transform Transform|nil (read-only) a handle that looks the component up at each use: it is an error once the entity or its Transform is gone
 ---@field position vec3 Without a Transform, setting it does nothing
 ---@field rotation vec3 In degrees
 ---@field scale vec3 Size factor per axis
 ---@field forward vec3 (read-only) -Z turned by the entity's yaw (rotation.y), on the ground (y is 0)
 ---@field right vec3 (read-only) The way to its right, on the ground
----@field light Light|nil (read-only)
----@field particles ParticleEmitter|nil (read-only) its particle emitter (see Entity:addParticles)
+---@field light Light|nil (read-only) a handle like `transform`: an error once the entity or its Light is gone
+---@field particles ParticleEmitter|nil (read-only) its particle emitter (see Entity:addParticles), a handle like `transform`: an error once the entity or its emitter is gone ("the entity's ParticleEmitter is gone")
 ---@field script Entity|nil (read-only) the entity itself when it has a Script component, else nil
 ---@field visible boolean (read-only) false after setVisible(false)
 ---@field velocity vec3 Linear velocity of its physics body
@@ -471,9 +471,11 @@ function Entity:move(velocity) end
 ---@param speed number
 function Entity:jump(speed) end
 
----Plays an animation clip.
+---Plays an animation clip. The second argument is the fade in seconds, or a table of options:
+---`{ fade = 0.2, loop = true, rootMotion = true }`. `rootMotion` (true, or `{ scale = 1, rotation = false }`) makes the
+---clip's root bone move the character instead of the mesh: see the README, "Root motion".
 ---@param clip string
----@param fade? number Seconds to blend from the current clip. Defaults to 0.2
+---@param fade? number|table Seconds to blend from the current clip (defaults to 0.2), or `{ fade, loop, rootMotion }`
 ---@param loop? boolean Defaults to true
 function Entity:play(clip, fade, loop) end
 
@@ -501,6 +503,16 @@ function Entity:animationLayerState(layer) end
 ---@param name string
 ---@return boolean
 function Entity:inAnimationWindow(name) end
+
+---Whether root motion moves it: it is the model whose animation state (or play) has root motion, or the character that
+---one moves (the nearest CharacterController up its parents). While it does, what a script or a NavAgent sets with
+---`move` is replaced by the animation's.
+---@return boolean
+function Entity:rootMotionActive() end
+
+---What root motion moved it by in the last physics step, in world space (zero when it is not active).
+---@return vec3
+function Entity:rootMotionDelta() end
 
 ---Reflection probe (the "ReflectionProbe" component, made in the editor): captures what is around the entity and writes it to
 ---the probe's file under assets/probes/, setting its bakedPath, so saving the scene keeps it. Returns false when the

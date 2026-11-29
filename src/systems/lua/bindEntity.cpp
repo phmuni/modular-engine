@@ -148,6 +148,16 @@ sol::object shaderValueToLua(sol::state_view lua, const std::optional<ShaderValu
 }
 } // namespace
 
+namespace {
+// The entity's ParticleEmitter as the handle Lua keeps (see ComponentRef), nil without one
+sol::object particlesHandle(sol::state &lua, const GameEntity &entity) {
+  if (!entity.particles())
+    return sol::object(sol::lua_nil);
+  return sol::make_object(
+      lua, ComponentRef<ParticleEmitter>{entity, [](const GameEntity &g) { return g.particles(); }, "ParticleEmitter"});
+}
+} // namespace
+
 void LuaBindings::bindEntity() {
   // The Lua `Entity` is the C++ GameEntity: its members are bound as they are, so a script and a C++ game do the
   // same things the same way. Only the script's own fields (self.speed = 5) are Lua's: they live here, by entity.
@@ -166,16 +176,22 @@ void LuaBindings::bindEntity() {
       "valid", sol::readonly_property(&GameEntity::valid),
       "runtime", sol::readonly_property(&GameEntity::isRuntime),
       "name", sol::property(&GameEntity::name, &GameEntity::setName),
-      "transform", sol::readonly_property(&GameEntity::transform),
+      "transform", sol::readonly_property([this](GameEntity &e) -> sol::object {
+        return e.transform() ? sol::make_object(lua, ComponentRef<Transform>{e, [](const GameEntity &g) { return g.transform(); }, "Transform"})
+                             : sol::object(sol::lua_nil);
+      }),
       "position", sol::property(&GameEntity::position, &GameEntity::setPosition),
       "rotation", sol::property(&GameEntity::rotation, &GameEntity::setRotation),
       "scale", sol::property(&GameEntity::scale, &GameEntity::setScale),
       "forward", sol::readonly_property(&GameEntity::forward),
       "right", sol::readonly_property(&GameEntity::right),
-      "light", sol::readonly_property(&GameEntity::light),
+      "light", sol::readonly_property([this](GameEntity &e) -> sol::object {
+        return e.light() ? sol::make_object(lua, ComponentRef<Light>{e, [](const GameEntity &g) { return g.light(); }, "Light"})
+                         : sol::object(sol::lua_nil);
+      }),
       // The ParticleEmitter (nil without one): entity.particles.emitRate = 40; burst emits at once, active or not
-      "particles", sol::readonly_property(&GameEntity::particles),
-      "addParticles", &GameEntity::addParticles,
+      "particles", sol::readonly_property([this](GameEntity &e) { return particlesHandle(lua, e); }),
+      "addParticles", [this](GameEntity &e) { return e.addParticles() ? particlesHandle(lua, e) : sol::object(sol::lua_nil); },
       "removeParticles", &GameEntity::removeParticles,
       "burst", &GameEntity::burst,
       "clearParticles", &GameEntity::clearParticles,
@@ -325,8 +341,28 @@ void LuaBindings::bindEntity() {
       "onGround", sol::readonly_property(&GameEntity::onGround),
 
       // Animation and sound
-      "play", [](GameEntity &e, const std::string &clip, sol::optional<float> fade, sol::optional<bool> loop) {
-        e.play(clip, fade.value_or(GameEntity::kDefaultFade), loop.value_or(true));
+      // play(clip, fade, loop) or play(clip, { fade = 0.2, loop = true, rootMotion = true }); rootMotion is true or
+      // { scale = 1, rotation = false }
+      "play", [](GameEntity &e, const std::string &clip, sol::optional<sol::object> second, sol::optional<bool> loop) {
+        if (second && second->is<sol::table>()) {
+          const sol::table options = second->as<sol::table>();
+          RootMotion motion;
+          const sol::object given = options["rootMotion"];
+          if (given.is<bool>()) {
+            motion.enabled = given.as<bool>();
+          } else if (given.is<sol::table>()) {
+            const sol::table spec = given.as<sol::table>();
+            motion.enabled = true;
+            motion.scale = spec.get_or("scale", 1.0f);
+            motion.rotation = spec.get_or("rotation", false);
+          } else if (given != sol::lua_nil) {
+            throw sol::error("play: rootMotion is true, false or { scale = 1, rotation = false }");
+          }
+          e.play(clip, options.get_or("fade", GameEntity::kDefaultFade), options.get_or("loop", true), motion);
+          return;
+        }
+        e.play(clip, second && second->is<float>() ? second->as<float>() : GameEntity::kDefaultFade,
+               loop.value_or(true));
       },
       "clips", [](GameEntity &e) { return sol::as_table(e.clips()); },
       // Animation state machines (see the README): the JSON file, parameters (a number or a boolean), triggers and
@@ -349,6 +385,8 @@ void LuaBindings::bindEntity() {
       "animationState", sol::readonly_property(&GameEntity::animationState),
       "animationLayerState", &GameEntity::animationLayerState,
       "inAnimationWindow", &GameEntity::inAnimationWindow,
+      "rootMotionActive", &GameEntity::rootMotionActive,
+      "rootMotionDelta", &GameEntity::rootMotionDelta,
       // The entity's AudioSource: audioPlaying is read-only, the others read and write
       "playAudio", &GameEntity::playAudio,
       "stopAudio", &GameEntity::stopAudio,

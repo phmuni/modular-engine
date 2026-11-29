@@ -2,6 +2,7 @@
 // The definition of an animation state machine, read from a JSON file (see the README, "Animation state machines"):
 // what the AnimationStateMachine component's `path` names. A graph is only data; the AnimationSystem runs it.
 
+#include "components/animator.h"
 #include <map>
 #include <utility>
 #include <nlohmann/json_fwd.hpp>
@@ -41,6 +42,7 @@ struct AnimationGraph {
     std::string blendParam;
     std::vector<BlendPoint> blend; // ascending by `at`
     std::vector<Event> events;
+    RootMotion rootMotion; // the base layer's states only: the clip's root bone moves the character
   };
   struct Condition {
     std::string param;
@@ -79,6 +81,7 @@ struct AnimationGraph {
   std::map<std::string, Param> params; // shared by the base and every layer
   StateSet base;                       // the top-level states: the base layer, which is called "base"
   std::vector<Layer> layers;           // in file order, which is the order they are applied in
+  std::string rootBone;                // the node whose movement is root motion; empty: found on the model
   bool hasEvents = false;              // some state, in the base or a layer, has animation events
 
   static constexpr const char *kBaseLayer = "base";

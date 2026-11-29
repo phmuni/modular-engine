@@ -325,7 +325,9 @@ public:
 
   // Skeletal animation (glTF): plays a clip of the entity's model, fading over from the one playing for
   // `fadeSeconds`; adds an Animator if it has none. Playing the clip already playing keeps it going.
-  void playAnimation(Entity entity, std::string_view clip, float fadeSeconds = 0.2f, bool loop = true);
+  // `rootMotion` makes the clip's root bone move the character instead of the mesh (README, "Root motion").
+  void playAnimation(Entity entity, std::string_view clip, float fadeSeconds = 0.2f, bool loop = true,
+                     const RootMotion &rootMotion = RootMotion());
   // The clips of the entity's model, in file order (empty for a model without animations)
   std::vector<std::string> getAnimationClips(Entity entity);
 
@@ -359,6 +361,11 @@ public:
   // Whether a window of that name is open on the entity, in any layer: true from the Begin event until the End one (a
   // listener told of the Begin sees true, one told of the End sees false)
   bool inAnimationWindow(Entity entity, std::string_view name);
+  // Whether root motion (a state with "rootMotion", or play with it) moves the entity: it is the one animated, or the
+  // character that is moved by it. While it does, what scripts and agents set as the character's `move` is replaced.
+  bool rootMotionActive(Entity entity);
+  // What root motion moved the entity by in the last physics step, in world space (zero when it is not active)
+  glm::vec3 rootMotionDelta(Entity entity);
   // Bodies that started touching during the last update, one of them with component A and the other with B (each
   // pair once, A's first), e.g. forEachContact<Player, Coin>
   template <typename A, typename B, typename Fn> void forEachContact(Fn &&fn) {

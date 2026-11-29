@@ -316,6 +316,8 @@ void Engine::update(bool &isRunning, bool pollInput) {
   // Bodies fall, collide and push; then children follow where their parents went this frame
   // Agents steer first: the bodies then move with the velocity the crowd gave them
   m_systemManager.getSystem<NavigationSystem>().updateAgents(timeSystem.getDeltaTime());
+  // What the animation's root bones moved last frame goes in as the characters' move, over what scripts and agents set
+  m_systemManager.getSystem<AnimationSystem>().applyRootMotion(timeSystem.getDeltaTime());
   m_systemManager.getSystem<PhysicsSystem>().update(timeSystem.getDeltaTime());
   // A deterministic run builds what is queued at once, so its frames do not depend on how fast the machine is
   m_systemManager.getSystem<NavigationSystem>().update(m_deterministic ? std::numeric_limits<float>::max() : 2.0f);

@@ -62,6 +62,8 @@ ENGINE_ALIASES = {
     "getAnimationParam": "Entity.param",
     "getAnimationState": "Entity.animationState",
     "inAnimationWindow": "Entity.inAnimationWindow",
+    "rootMotionActive": "Entity.rootMotionActive",
+    "rootMotionDelta": "Entity.rootMotionDelta",
     "raycast": "physics.raycastBoxes",
     "raycastModels": "physics.raycastModels",
     "pickModel": "pick",

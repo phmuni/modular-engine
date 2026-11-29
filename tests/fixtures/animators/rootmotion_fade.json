@@ -1,0 +1,44 @@
+{
+  "default": "idle",
+  "params": {
+    "mode": "float",
+    "mix": "float"
+  },
+  "states": [
+    {
+      "name": "idle",
+      "clip": "Idle"
+    },
+    {
+      "name": "walk",
+      "clip": "Walk",
+      "rootMotion": true
+    }
+  ],
+  "transitions": [
+    {
+      "from": "any",
+      "to": "idle",
+      "fade": 0.5,
+      "when": [
+        {
+          "param": "mode",
+          "op": "==",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "from": "any",
+      "to": "walk",
+      "fade": 0.5,
+      "when": [
+        {
+          "param": "mode",
+          "op": "==",
+          "value": 1
+        }
+      ]
+    }
+  ]
+}

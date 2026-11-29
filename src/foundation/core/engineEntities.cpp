@@ -156,7 +156,8 @@ void Engine::throwMissingComponent(Entity entity, const std::type_info &type) co
   throw std::runtime_error(message);
 }
 
-void Engine::playAnimation(Entity entity, std::string_view clip, float fadeSeconds, bool loop) {
+void Engine::playAnimation(Entity entity, std::string_view clip, float fadeSeconds, bool loop,
+                           const RootMotion &rootMotion) {
   Animator *animator = tryGet<Animator>(entity);
   if (!animator) {
     animator = &addComponent<Animator>(entity);
@@ -175,10 +176,12 @@ void Engine::playAnimation(Entity entity, std::string_view clip, float fadeSecon
   const bool same = animator->clip == clip && animator->playing && animator->blendClip.empty();
   animator->loop = loop;
   animator->playing = true;
-  if (same)
+  if (same) {
+    animator->rootMotion = rootMotion;
     return; // already playing it: keep going rather than restart
+  }
   m_systemManager.getSystem<AnimationSystem>().crossfade(entity, *animator, animation, std::string(clip), fadeSeconds,
-                                                         loop);
+                                                         loop, 0, rootMotion);
 }
 
 std::vector<std::string> Engine::getAnimationClips(Entity entity) {
@@ -261,6 +264,12 @@ void Engine::onAnimationEvent(std::function<void(const GameEntity &, const Anima
 
 bool Engine::inAnimationWindow(Entity entity, std::string_view name) {
   return m_systemManager.getSystem<AnimationSystem>().inWindow(entity, name);
+}
+
+bool Engine::rootMotionActive(Entity entity) { return m_systemManager.getSystem<AnimationSystem>().rootMotionActive(entity); }
+
+glm::vec3 Engine::rootMotionDelta(Entity entity) {
+  return m_systemManager.getSystem<AnimationSystem>().rootMotionDelta(entity);
 }
 
 Entity Engine::createCameraEntity(std::string_view name, glm::vec3 position, float yaw, float pitch, float fov,

@@ -28,6 +28,7 @@
       "name": "dodge",
       "clip": "Dodge_Forward",
       "loop": false,
+      "rootMotion": { "scale": 6.3 },
       "events": [{ "name": "invulnerable", "from": 0.05, "to": 0.6 }]
     },
     { "name": "dead", "clip": "Death_A", "loop": false }

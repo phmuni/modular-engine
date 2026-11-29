@@ -21,6 +21,23 @@
 #include <sol/sol.hpp>
 #include <string>
 
+// What Lua holds for one of an entity's components (entity.transform, entity.light, entity.particles): the entity and a
+// way to look the component up, done at every use, never a pointer into the component's storage. A script that keeps one
+// in a variable past the entity's death, or the component's removal, gets an error that says so; a pointer would be
+// a freed slot, or another component's. (Entity numbers are never reused, so a stale handle cannot reach another entity.)
+template <typename T> struct ComponentRef {
+  GameEntity entity;
+  T *(*find)(const GameEntity &) = nullptr;
+  const char *name = "";
+
+  T &get() const {
+    T *component = find ? find(entity) : nullptr;
+    if (!component)
+      throw sol::error(std::string("the entity's ") + name + " is gone");
+    return *component;
+  }
+};
+
 // What the bindings need from the script system itself: its error reports, the Lua objects of entities, the
 // coroutines and who owns what a script opens. ScriptSystem implements it.
 class LuaHost {

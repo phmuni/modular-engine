@@ -4,12 +4,22 @@
 
 #include <string>
 
+// What a playback does with the horizontal movement of its clip's root bone (see the README, "Root motion"): `enabled`
+// takes it out of the pose and gives it to the character instead, times `scale`; `rotation` does the same with the
+// root's turn about the vertical axis. Set by a state machine's states (`"rootMotion"`) or by a manual play.
+struct RootMotion {
+  bool enabled = false;
+  float scale = 1.0f;
+  bool rotation = false;
+};
+
 struct Animator {
   std::string clip;   // the clip playing, by name; empty: the model's first
   float time = 0.0f;  // seconds into it
   float speed = 1.0f; // 2: twice as fast, negative: backward
   bool loop = true;
   bool playing = true; // a clip that does not loop stops (playing = false) at its end
+  RootMotion rootMotion; // runtime, not saved: set by the machine's state or by a manual play
 
   // A blend of two clips (set by the AnimationStateMachine for a state that blends by a parameter): `clip` and
   // `blendClip` mixed by `blendWeight` (0: only `clip`, 1: only `blendClip`). While blendClip is set, `time` is how far
@@ -31,4 +41,5 @@ struct Animator {
   float fadeFromSpeed = 1.0f;
   bool fadeFromLoop = true;
   bool fadeFromFrozen = false;
+  RootMotion fadeFromRootMotion; // the fade-out source's, which keeps moving the character while it fades
 };
