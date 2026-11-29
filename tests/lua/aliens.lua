@@ -10,12 +10,13 @@ for _, path in ipairs({ "assets/games/aliens/scripts/game.lua", "../assets/games
 end
 assert(gameScript, "games/aliens/scripts/game.lua not found")
 gameScript() -- defines `game`, which the entities' scripts use as soon as the scene is in, and the callbacks
-local startGame, updateGame, actionOfMenu = onStart, onUpdate, onMenuAction
-onStart, onUpdate, onMenuAction = nil, nil, nil -- globals: the engine looks in the script's own environment
+local startGame, updateGame, actionOfMenu, sceneOfGame = onStart, onUpdate, onMenuAction, onSceneLoaded
+onStart, onUpdate, onMenuAction, onSceneLoaded = nil, nil, nil, nil -- globals: the engine looks in the script's own environment
 
 -- Its callbacks, as the test's own. The engine would call onStart before the scene is there, so the test does, below.
 function onUpdate(dt) updateGame(dt) end
 function onMenuAction(menu, name) actionOfMenu(menu, name) end
+function onSceneLoaded(path) sceneOfGame(path) end
 
 local function frames(count)
   for _ = 1, count do
@@ -98,4 +99,23 @@ test.run(function()
   test.eq(game.score, 0)
   test.eq(game.lives, 3)
   test.eq(#engine.findTagged("alien"), 0, "the aliens of the last round are gone")
+
+  -- Another scene replaces the game's (the editor's File > Open): its menus, HUD and music go
+  engine.loadScene("scenes/physics.json")
+  while engine.isLoadingScene() do wait() end
+  frames(2)
+  test.eq(ui.isVisible("#score"), false, "the HUD is gone with the game's scene")
+  test.eq(ui.isVisible("[data-event-click*=play]"), false, "and so are its menus")
+  test.eq(sound.isMusicPlaying(), false, "and its music")
+  test.eq(game.playing, false)
+  -- Its own scene again: it starts over from the main menu
+  engine.loadScene("games/aliens/scene.json")
+  while engine.isLoadingScene() do wait() end
+  frames(2)
+  test.eq(ui.isVisible("#score"), true, "the HUD is back")
+  test.eq(ui.isVisible("[data-event-click*=play]"), true, "and the main menu")
+  test.ok(ui.click("[data-event-click*=play]"))
+  frames(90) -- the first wave flies in a second after Play
+  test.eq(game.playing, true, "and it plays again")
+  test.ok(#engine.findTagged("alien") > 0)
 end)

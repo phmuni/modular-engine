@@ -67,6 +67,15 @@ bool GameUI::load(const std::string &path) {
   return document != nullptr;
 }
 
+bool GameUI::unload(const std::string &path) {
+  auto it = m_impl->documents.find(path);
+  if (it == m_impl->documents.end())
+    return false;
+  it->second->Close(); // RmlUi releases it at its next update
+  m_impl->documents.erase(it);
+  return true;
+}
+
 void GameUI::text(const std::string &id, const std::string &value) {
   if (Rml::Element *element = m_impl->find(id))
     element->SetInnerRML(value);

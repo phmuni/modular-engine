@@ -522,6 +522,13 @@ void ScriptSystem::areaLoaded(const std::string &scene) {
   if (impl.hasSideScript)
     impl.call(impl.sideScript, "onAreaLoaded", scene);
 }
+void ScriptSystem::sceneLoaded(const std::string &path) {
+  Impl &impl = *m_impl;
+  if (impl.hasGameScript)
+    impl.call(impl.gameScript, "onSceneLoaded", path);
+  if (impl.hasSideScript)
+    impl.call(impl.sideScript, "onSceneLoaded", path);
+}
 void ScriptSystem::areaUnloaded(const std::string &scene) {
   Impl &impl = *m_impl;
   if (impl.hasGameScript)

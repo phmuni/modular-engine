@@ -24,6 +24,9 @@ public:
   // Loads an RML document (path relative to assets/) and shows it. A document is loaded once: loading it again just
   // shows the same one, so a game script that runs again (after Stop) does not stack copies. False if it failed.
   bool load(const std::string &path);
+  // Closes a document load() opened and forgets it (loading it again reads it anew); false if it was not open. For a
+  // game whose scene goes away, its HUD with it.
+  bool unload(const std::string &path);
 
   // Loads a font file (path relative to assets/); documents use it by the family name inside the file. With `fallback`
   // it also serves glyphs the other fonts lack (symbols, other scripts). False if the file could not be read.

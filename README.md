@@ -2080,6 +2080,11 @@ engine.ui().onMenuOpened([](const std::string &menu) { /* ... */ });
 engine.ui().onMenuClosed([](const std::string &menu) { /* ... */ });
 ```
 
+**Another scene.** The game script runs across scene loads (levels keep their menus and score). When a scene replaces the
+open ones (`engine.loadScene`, the editor's File > Open), the game script and the `--script` one get
+`onSceneLoaded(path)`; a game whose scene that is not puts its menus, HUD (`ui.unload(path)` closes a document
+`ui.load` opened) and music away, as Space Aliens does ([`game.lua`](assets/games/aliens/scripts/game.lua)).
+
 The pause menu is the menu named `pause`: its actions call `onMenuAction("pause", name)`, and `onMenuOpened("pause")`
 and `onMenuClosed("pause")` tell when it opens and closes. A button that should
 close its menu and start something does both in the game (`main:close()` in `onMenuAction`): closing is the game's

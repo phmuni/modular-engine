@@ -80,6 +80,11 @@ onAreaLoaded = nil
 ---Game script only: a streamed area is gone (its entities destroyed).
 ---@type fun(scene: string)
 onAreaUnloaded = nil
+---Game script (and --script) only: a scene replaced the ones that were open (engine.loadScene, the editor's File > Open),
+---its entities are there. `path` as it was asked for. Not called for additive scenes or streamed areas. A game whose
+---scene that is not can put its menus, HUD (ui.unload) and music away.
+---@type fun(path: string)
+onSceneLoaded = nil
 
 -- vec3 ---------------------------------------------------------------------------------------------------------------
 
@@ -1565,6 +1570,11 @@ ui = {}
 ---@param path string Relative to assets/
 ---@return boolean
 function ui.load(path) end
+
+---Closes a document ui.load opened (loading it again reads it anew); false if it was not open.
+---@param path string The same path ui.load was given
+---@return boolean
+function ui.unload(path) end
 
 ---Loads a font file; documents use it by the family name inside the file (Lato is there already).
 ---@param path string Relative to assets/

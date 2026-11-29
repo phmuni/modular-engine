@@ -245,7 +245,25 @@ end
 
 -- Callbacks ------------------------------------------------------------------------------------------------------------
 
+local SCENE = "games/aliens/scene.json"
+local started = false -- onStart has run (a scene loaded before that is the game's own first one)
+local away = false    -- another scene replaced the game's
+
+-- Puts the game away: its round, menus, HUD and music
+local function leave()
+  if waves then engine.stop(waves) end
+  waves = nil
+  game.playing = false
+  for _, menu in ipairs({ mainMenu, gameOver, ui.pauseMenu() }) do
+    if menu and menu:isOpen() then menu:close() end
+  end
+  ui.pauseMenu(false)
+  ui.unload("games/aliens/ui/hud.rml")
+  sound.stopMusic()
+end
+
 function onStart()
+  started = true
   input.bindings("games/aliens/input.json") -- fire, moveX, moveY (keys and a gamepad)
   ui.load("games/aliens/ui/hud.rml")
   ui.pauseMenu{ document = "games/aliens/ui/pauseMenu.rml" } -- Escape while playing: Resume, Options, Main menu, Quit
@@ -266,6 +284,17 @@ function onStart()
   game.over, game.won = false, false
   refreshHud()
   showMainMenu()
+end
+
+-- A scene replaced the open ones (the editor's File > Open, say): another game's scene puts this one away; its own
+-- scene, opened again, starts it over from the main menu
+function onSceneLoaded(path)
+  if not started then return end
+  local own = path:sub(-#SCENE) == SCENE
+  if not own and away then return end
+  leave()
+  away = not own
+  if own then onStart() end
 end
 
 -- What the buttons of the menus ask for: action('play') in mainMenu.rml, and so on

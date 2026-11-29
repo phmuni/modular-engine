@@ -46,6 +46,7 @@ void LuaBindings::bindUi() {
   // ui: RmlUi documents, changed by element id
   sol::table ui = lua.create_named_table("ui");
   ui.set_function("load", &GameUI::load, &engine.ui());
+  ui.set_function("unload", &GameUI::unload, &engine.ui());
   // ui.loadFont("fonts/Pixel.ttf"): documents use it by the family name inside the file; with fallback = true it
   // also supplies glyphs the other fonts lack
   ui.set_function("loadFont", [this](const std::string &path, sol::optional<bool> fallback) {

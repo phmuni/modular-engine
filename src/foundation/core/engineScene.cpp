@@ -454,6 +454,9 @@ void Engine::applyPendingScene() {
             request.path.c_str(), elapsed(), createMs, elapsed() - createMs);
     if (m_app && !request.streamed) // an app hears of areas through onAreaLoaded
       m_app->onSceneLoaded(*this, request.path);
+    // The game script too, of a scene that replaced the others
+    if (!request.streamed && request.kind == PendingScene::Kind::Replace)
+      m_systemManager.getSystem<ScriptSystem>().sceneLoaded(request.path);
   }
 }
 
