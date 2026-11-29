@@ -22,6 +22,7 @@
 class Engine;
 struct Transform;
 struct Light;
+struct ParticleEmitter;
 
 // What GameEntity::canSee looks for
 struct SightOptions {
@@ -55,6 +56,18 @@ public:
   // The Transform and Light components, or null (the pointer stays good until the entity loses the component)
   Transform *transform() const;
   Light *light() const;
+  // Its ParticleEmitter, or null: every plain field reads and writes (active, emitRate, startColor, ...). The pointer
+  // stays good until the entity loses the component.
+  ParticleEmitter *particles() const;
+  // Adds a ParticleEmitter with the defaults (the one it has already, unchanged) and returns it; null for an entity
+  // that is gone. removeParticles takes it off, particles and all.
+  ParticleEmitter *addParticles();
+  void removeParticles();
+  // Emits `count` particles at once, from where the entity is, whether the emitter is active or not (an emitter with
+  // active = false only bursts: explosions, sparks). Stops at its maxParticles; does nothing without an emitter.
+  void burst(int count);
+  // Removes every live particle (an emitter that is active goes on emitting)
+  void clearParticles();
   // Whether it has a Script component
   bool hasScript() const;
   // Whether it has the component: an engine one ("Model", "RigidBody", "CharacterController", "Light", "Camera",
@@ -241,7 +254,7 @@ public:
   bool audioLoop() const;
   void setAudioLoop(bool loop);
   // A sound from where it is; returns a handle for Engine::stopSound and friends (0: nothing played)
-  uint32_t sound(const std::string &path, float volume = 1.0f);
+  uint32_t sound(const std::string &path, float volume = 1.0f, float pitch = 1.0f);
 
 private:
   Engine *m_engine = nullptr;

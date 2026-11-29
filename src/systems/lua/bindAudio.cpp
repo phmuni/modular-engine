@@ -48,8 +48,9 @@ void LuaBindings::bindAudio() {
   sound.set_function("play", [this](const std::string &path, sol::optional<float> volume, sol::optional<float> pitch) {
     return engine.playSound(path, volume.value_or(1.0f), pitch.value_or(1.0f));
   });
-  sound.set_function("playAt", [this](const std::string &path, const glm::vec3 &position, sol::optional<float> volume) {
-    return engine.playSoundAt(path, position, volume.value_or(1.0f));
+  sound.set_function("playAt", [this](const std::string &path, const glm::vec3 &position, sol::optional<float> volume,
+                                      sol::optional<float> pitch) {
+    return engine.playSoundAt(path, position, volume.value_or(1.0f), pitch.value_or(1.0f));
   });
   sound.set_function("stop", [this](uint32_t handle) { engine.stopSound(handle); });
   sound.set_function("setVolume", [this](uint32_t handle, float volume) { engine.setSoundVolume(handle, volume); });
@@ -59,6 +60,34 @@ void LuaBindings::bindAudio() {
   // none for the music playing now
   sound.set_function("music", [this](const std::string &path, sol::optional<float> volume, sol::optional<bool> loop) {
     return ownership().playMusic(path, volume.value_or(1.0f), loop.value_or(true));
+  });
+  // The music stack (see Engine::pushMusic): sound.pushMusic("boss.wav", { volume = 0.8, priority = 10, fade = 2 })
+  // returns a handle; sound.popMusic(handle) brings the track below back. Like sound.music, what an entity script
+  // pushes is popped when the entity goes.
+  sound.set_function("pushMusic", [this](const std::string &path, sol::optional<sol::table> table) {
+    MusicOptions options;
+    if (table) {
+      options.volume = table->get_or("volume", options.volume);
+      options.loop = table->get_or("loop", options.loop);
+      options.priority = table->get_or("priority", options.priority);
+      if (sol::optional<float> fade = (*table)["fade"])
+        options.fade = *fade;
+    }
+    return ownership().pushMusic(path, options);
+  });
+  sound.set_function("popMusic", [this](uint32_t handle, sol::optional<float> fade) {
+    engine.popMusic(handle, fade ? std::optional<float>(*fade) : std::nullopt);
+  });
+  sound.set_function("currentMusic", [this]() { return engine.currentMusic(); });
+  // The stack, bottom first: a list of { handle, priority, base, gain, playing, leaving, cursor, volume }
+  sound.set_function("musicStack", [this](sol::this_state state) {
+    sol::state_view view(state);
+    sol::table list = view.create_table();
+    for (const MusicState &track : engine.musicStack())
+      list.add(view.create_table_with("handle", track.handle, "priority", track.priority, "base", track.base, "gain",
+                                      track.gain, "playing", track.playing, "leaving", track.leaving, "cursor",
+                                      static_cast<double>(track.cursor), "volume", track.volume));
+    return list;
   });
   sound.set_function("stopMusic", [this](sol::optional<uint32_t> handle) { engine.stopMusic(handle.value_or(0)); });
   sound.set_function("setMusicVolume", [this](float volume, sol::optional<uint32_t> handle) {

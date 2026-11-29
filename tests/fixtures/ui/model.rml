@@ -1,0 +1,19 @@
+<rml>
+<head>
+  <title>Data model</title>
+  <style>
+    body { font-family: LatoLatin; font-size: 16dp; color: white; }
+    div, body { display: block; }
+    button { display: block; width: 100dp; height: 20dp; }
+  </style>
+</head>
+<body data-model="hud">
+  <div id="score">{{ score }}</div>
+  <div id="lives" data-if="lives > 0">lives {{ lives }}</div>
+  <div id="dead" data-if="lives == 0">dead</div>
+  <div id="flag" data-class-hot="hot">flag</div>
+  <div id="count">{{ items.size }}</div>
+  <div id="list"><div class="item" data-for="item : items">{{ item.name }}:{{ item.qty }}</div></div>
+  <button id="buy" data-event-click="buy(7, 'pear')">buy</button>
+</body>
+</rml>

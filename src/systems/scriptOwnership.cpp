@@ -48,6 +48,13 @@ uint32_t ScriptOwnership::playMusic(std::string_view path, float volume, bool lo
   return handle;
 }
 
+uint32_t ScriptOwnership::pushMusic(std::string_view path, const MusicOptions &options) {
+  const uint32_t handle = m_engine.pushMusic(path, options);
+  if (m_current != -1 && handle != 0)
+    m_owners[m_current].pushed.insert(handle);
+  return handle;
+}
+
 int ScriptOwnership::after(float seconds, std::function<void()> action) {
   if (m_current != -1)
     m_owners[m_current];
@@ -71,6 +78,22 @@ bool ScriptOwnership::onClick(const std::string &id, std::function<void()> handl
   if (m_current != -1)
     m_owners[m_current];
   return m_engine.ui().onClick(id, std::move(handler), m_current);
+}
+
+std::shared_ptr<UiModel> ScriptOwnership::model(const std::string &name, const ModelValue &initial,
+                                                 UiModel::Events events) {
+  std::shared_ptr<UiModel> model = m_engine.ui().model(name, initial, std::move(events));
+  if (!model)
+    return nullptr;
+  m_models[name] = m_current;
+  if (m_current != -1)
+    m_owners[m_current].models.insert(name);
+  return model;
+}
+
+bool ScriptOwnership::removeModel(const std::string &name) {
+  m_models.erase(name);
+  return m_engine.ui().removeModel(name);
 }
 
 void ScriptOwnership::release(Entity owner) {
@@ -105,8 +128,19 @@ void ScriptOwnership::release(Entity owner) {
         menu->close();
     }
   }
+  // After the documents above: RmlUi detaches what is still bound to a model it removes, and a document of this entity
+  // that is closing is such a one
+  for (const std::string &name : holdings.models) {
+    auto it = m_models.find(name);
+    if (it != m_models.end() && it->second == owner) {
+      m_models.erase(it);
+      m_engine.ui().removeModel(name);
+    }
+  }
   if (holdings.music != 0)
     m_engine.stopMusic(holdings.music);
+  for (uint32_t handle : holdings.pushed)
+    m_engine.popMusic(handle); // crossfades back to the track below
 }
 
 void ScriptOwnership::releaseDead() {

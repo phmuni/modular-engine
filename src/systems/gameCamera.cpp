@@ -7,11 +7,19 @@
 #include "foundation/core/logger.h"
 #include "systems/cameraSystem.h"
 
-void GameCamera::lookAt(const glm::vec3 &from, const glm::vec3 &target) {
+void GameCamera::lookAt(const glm::vec3 &from, const glm::vec3 &target, std::optional<glm::vec3> up) {
   if (m_engine.getState(Toggle::FreeCamera))
     return;
   if (Camera *active = m_engine.getActiveCamera()) {
-    active->lookAt(from, target);
+    glm::vec3 upDirection = active->worldUp;
+    if (up) {
+      // Whatever is along the view is no use as an up: keep the part across it, or the world's when nothing is left
+      const glm::vec3 view = glm::normalize(target - from);
+      const glm::vec3 across = *up - view * glm::dot(*up, view);
+      if (glm::length(across) > 1e-4f)
+        upDirection = glm::normalize(across);
+    }
+    active->lookAt(from, target, upDirection);
     m_engine.getSystemManager().getSystem<CameraSystem>().noteManualPlacement();
   }
 }
@@ -69,6 +77,11 @@ glm::vec3 GameCamera::position() const {
 glm::vec3 GameCamera::forward() const {
   const Camera *active = m_engine.getActiveCamera();
   return active ? active->front : glm::vec3(0.0f, 0.0f, -1.0f);
+}
+
+glm::vec3 GameCamera::up() const {
+  const Camera *active = m_engine.getActiveCamera();
+  return active ? glm::normalize(active->up) : glm::vec3(0.0f, 1.0f, 0.0f);
 }
 
 float GameCamera::fov() const {

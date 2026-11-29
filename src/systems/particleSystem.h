@@ -15,6 +15,11 @@ public:
   void setShaderHandle(uint32_t handle) { m_shaderHandle = handle; }
 
   void update(float deltaTime);
+  // Emits `count` particles of an entity's emitter right now, whether it is active or not (an inactive emitter that
+  // bursts is the one-shot effect: explosions, sparks). Stops at the emitter's maxParticles; returns how many it made.
+  int burst(Entity entity, int count);
+  // Removes every particle of the entity's emitter at once
+  void clear(Entity entity);
   void render(SystemManager &systemManager);
 
 private:
@@ -24,5 +29,7 @@ private:
   std::vector<ParticleVertex> m_alphaVertices;
 
   void emitParticles(ParticleEmitter &emitter, Entity entity, const glm::vec3 &origin, float deltaTime);
+  // Makes `count` particles (fewer when the emitter is full)
+  int spawnParticles(ParticleEmitter &emitter, Entity entity, const glm::vec3 &origin, int count);
   void updateParticles(ParticleEmitter &emitter, Entity entity, float deltaTime);
 };

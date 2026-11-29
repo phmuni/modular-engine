@@ -18,10 +18,33 @@ function onUpdate(dt) updateGame(dt) end
 function onMenuAction(menu, name) actionOfMenu(menu, name) end
 function onSceneLoaded(path) sceneOfGame(path) end
 
+-- The ship's shots in flight (the aliens' are tagged "shot" too, and are not friendly)
+local function shipShots()
+  local count = 0
+  for _, shot in ipairs(engine.findTagged("shot")) do
+    if shot.friendly then count = count + 1 end
+  end
+  return count
+end
+
 local function frames(count)
   for _ = 1, count do
     wait()
   end
+end
+
+-- The player's way of shooting: the ship goes under `target` and Space is held (simulated, so the ship's own script reads
+-- it as a key press) until the target is gone or `limit` frames pass. The shots meet in front of the ship, where it is.
+local function shootDown(target, limit)
+  local ship = engine.find("Ship")
+  input.simulateKey("Space", true)
+  for _ = 1, limit do
+    if not target.valid then break end
+    ship.position = vec3(target.position.x, target.position.y, game.PLAYER_Z)
+    wait()
+  end
+  input.simulateKey("Space", false)
+  wait()
 end
 
 test.run(function()
@@ -53,24 +76,20 @@ test.run(function()
   local target
   for _, alien in ipairs(engine.findTagged("alien")) do
     test.eq(alien.state, "formation", "they all took their places")
-    target = target or alien
+    if not target and alien.slot.z == 0 then target = alien end -- the front row, which the first shots reach
   end
 
-  -- A shot that reaches it destroys the alien and adds its points; the others stay
+  -- Space (simulated) makes the ship fire, and a shot that reaches an alien destroys it and adds its points
   local points = target.points
   test.ok(points >= 10, "an alien is worth something")
-  local shot = game.spawnShot("playerShot", target.position + vec3(0, 0, 8), vec3(0, 0, -70))
-  frames(12)
-  test.eq(game.score, points, "the score is the alien's points")
-  test.eq(game.alive, 17)
+  test.eq(shipShots(), 0, "nothing fired yet")
+  shootDown(target, 90)
   test.eq(target.valid, false, "the alien is gone")
-  test.eq(shot.valid, false, "and so is the shot")
-
-  -- A shot that misses scores nothing (it flies on and ends by itself)
-  shot = game.spawnShot("playerShot", vec3(30, 4, -20), vec3(0, 0, -70))
-  frames(130)
-  test.eq(game.score, points)
-  test.eq(shot.valid, false, "it is gone after its flight")
+  test.ok(game.score >= points, "the score has the alien's points")
+  test.ok(game.alive <= 17)
+  frames(130) -- the shots that missed fly on and end by themselves
+  test.eq(shipShots(), 0, "the shots are gone after their flight")
+  test.ok(game.score % 10 == 0)
 
   -- Hits: a life each, none while the ship blinks, the third ends the round (the aliens' own shots may hit it too, so
   -- the test counts from where it is)
@@ -86,6 +105,10 @@ test.run(function()
   end
   test.eq(game.over, true)
   test.eq(game.won, false)
+
+  -- Without Space the ship does not fire
+  frames(2)
+  test.eq(shipShots(), 0)
 
   -- The game over card comes up, and Play again starts over
   for _ = 1, 200 do

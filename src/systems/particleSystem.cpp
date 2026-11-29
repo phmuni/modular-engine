@@ -47,8 +47,12 @@ void ParticleSystem::emitParticles(ParticleEmitter &emitter, Entity entity, cons
   int toEmit = static_cast<int>(emitter.emitAccumulator);
   emitter.emitAccumulator -= static_cast<float>(toEmit);
 
+  spawnParticles(emitter, entity, origin, toEmit);
+}
+
+int ParticleSystem::spawnParticles(ParticleEmitter &emitter, Entity entity, const glm::vec3 &origin, int toEmit) {
   int available = emitter.maxParticles - static_cast<int>(emitter.particles.size());
-  toEmit = std::min(toEmit, available);
+  toEmit = std::max(std::min(toEmit, available), 0);
 
   glm::vec3 worldAttractPoint = emitter.attractPoint;
   if (emitter.attractPointRelative) {
@@ -122,6 +126,23 @@ void ParticleSystem::emitParticles(ParticleEmitter &emitter, Entity entity, cons
     p.color = emitter.startColor;
 
     emitter.particles.push_back(p);
+  }
+  return toEmit;
+}
+
+int ParticleSystem::burst(Entity entity, int count) {
+  auto *emitter = m_componentManager.tryGet<ParticleEmitter>(entity);
+  if (!emitter)
+    return 0;
+  auto *transform = m_componentManager.tryGet<Transform>(entity);
+  const glm::vec3 origin = (transform ? transform->position : glm::vec3(0.0f)) + emitter->offset;
+  return spawnParticles(*emitter, entity, origin, count);
+}
+
+void ParticleSystem::clear(Entity entity) {
+  if (auto *emitter = m_componentManager.tryGet<ParticleEmitter>(entity)) {
+    emitter->particles.clear();
+    emitter->emitAccumulator = 0.0f;
   }
 }
 

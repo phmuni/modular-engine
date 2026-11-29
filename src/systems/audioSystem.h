@@ -5,6 +5,12 @@
 // editor's freeze) and follow the time scale. Music pauses with both too, except that setMusicPausesWithGame(false)
 // lets it play through the game's pause menu (the editor's freeze always pauses it). A paused sound resumes where it
 // was; the time scale never touches music. Without an audio device every call does nothing.
+//
+// Music is a stack. The base track (playMusic) is its bottom; pushMusic adds tracks over it, each with a priority. One
+// track is audible at a time: the one with the highest priority (the newest of equals), and every other keeps its
+// stream paused where it was. When the audible one is popped, or a higher one arrives, the two crossfade (a second by
+// default), and a track that was held resumes from where it paused. No layered stems, no bar-synced transitions or
+// stingers: just which single track plays now.
 
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/systemManager.h"
@@ -13,6 +19,31 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
+
+// What pushMusic takes
+struct MusicOptions {
+  float volume = 1.0f;
+  bool loop = true;
+  // Seconds of the crossfade this push starts, and of the one that returns to the track below when it is popped; unset
+  // takes kDefaultMusicFade. Set, it also fades the track in when nothing else plays.
+  std::optional<float> fade;
+  // The highest priority plays; ties go to the newest. The base track (playMusic) is below every priority.
+  int priority = 0;
+};
+constexpr float kDefaultMusicFade = 1.0f;
+
+// One track of the stack, for tests and tools
+struct MusicState {
+  uint32_t handle = 0;
+  int priority = 0;
+  bool base = false;     // playMusic's track
+  float gain = 0.0f;     // 0 to 1, how far its crossfade is (1: the audible track); times its own volume when mixed
+  bool playing = false;  // its stream runs (a track held under another is paused, whatever its gain)
+  bool leaving = false;  // popped, fading out
+  uint64_t cursor = 0;   // PCM frames into its file
+  float volume = 1.0f;
+};
 
 class AudioSystem : public BaseSystem {
 public:
@@ -41,14 +72,27 @@ public:
   void stopVoice(uint32_t voice);
   void setVoiceVolume(uint32_t voice, float volume);
   bool isVoicePlaying(uint32_t voice) const;
-  // Streams from disk, replacing the current music. Returns a handle (0 when nothing plays) for the calls below, so
-  // one that was replaced by newer music cannot stop that; a call with handle 0 means the music playing now.
+  // Streams from disk as the stack's base track, replacing the one there (the new one is audible at once if nothing
+  // is pushed over it, else it waits paused under it). Returns a handle (0 when nothing plays) for the calls below, so
+  // one that was replaced by newer music cannot stop that; a call with handle 0 means the audible track.
   uint32_t playMusic(const std::string &path, float volume, bool loop);
+  // Pushes a track over the stack; it is audible when no other has a higher priority (see MusicOptions). Returns its
+  // handle, 0 when it could not play.
+  uint32_t pushMusic(const std::string &path, const MusicOptions &options = {});
+  // Takes a track off the stack, the base too, with the crossfade (`fade` seconds, else the track's own) to the one
+  // below, which resumes where it paused. A handle that is not in the stack does nothing. stopMusic is the same without
+  // the fade: a cut.
+  void popMusic(uint32_t music, std::optional<float> fade = std::nullopt);
   void stopMusic(uint32_t music = 0);
-  // Volume of the music (playMusic's own volume sets it at the start)
+  // Volume of a track (the one given when it started is its own); applies to the audible one when none is named
   void setMusicVolume(float volume, uint32_t music = 0);
-  // False once music that does not loop has ended, and for a handle that is no longer the current music
+  // True while the track is in the stack and, if it does not loop, has not ended: a track held under another counts
+  // (it is paused, not gone). False for a handle that is no longer in the stack.
   bool isMusicPlaying(uint32_t music = 0) const;
+  // The handle of the audible track, 0 when none
+  uint32_t currentMusic() const;
+  // The whole stack, bottom first (by age), then the tracks fading out
+  std::vector<MusicState> musicStack() const;
 
   // Whether music pauses together with the game's own pause, the pause menu (on by default; off: music plays through
   // it). The editor's freeze always pauses music. Takes effect at the next update; music started while paused then waits
@@ -75,5 +119,4 @@ private:
   std::unique_ptr<Impl> m_impl;
   ComponentManager &m_componentManager;
   bool m_musicPausesWithGame = true;
-  bool isCurrentMusic(uint32_t music) const;
 };

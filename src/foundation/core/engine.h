@@ -22,6 +22,7 @@
 #include "foundation/ecs/systemManager.h"
 #include "rendering/graphicsSettings.h"
 #include "systems/animationEvent.h"
+#include "systems/audioSystem.h"
 #include "systems/collisionSystem.h"
 #include "systems/gameCamera.h"
 #include "systems/gameTime.h"
@@ -481,6 +482,16 @@ public:
   // Streams from disk, replacing the music already playing; returns a handle (0: nothing plays) like the effects do.
   // The calls below take it to leave newer music alone; without one (0) they mean the music playing now.
   uint32_t playMusic(std::string_view path, float volume = 1.0f, bool loop = true);
+  // Music is a stack (see AudioSystem): playMusic is its base track; pushMusic adds a track over it, and the one with
+  // the highest priority (the newest of equals) is audible while the others stay paused where they were. A push or a
+  // pop crossfades (a second, or options.fade) and the track below resumes from its cursor. One audible track at a
+  // time: no layered stems, no bar-synced transitions or stingers. Returns a handle (0: nothing plays).
+  uint32_t pushMusic(std::string_view path, const MusicOptions &options = {});
+  // Takes the track off the stack with a crossfade (`fade` seconds, else the track's own); stopMusic cuts it instead
+  void popMusic(uint32_t music, std::optional<float> fade = std::nullopt);
+  // The handle of the audible track (0: none), and the whole stack, bottom first then the tracks fading out
+  uint32_t currentMusic();
+  std::vector<MusicState> musicStack();
   void stopMusic(uint32_t music = 0);
   void setMusicVolume(float volume, uint32_t music = 0);
   // False once music that does not loop has ended

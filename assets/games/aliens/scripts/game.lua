@@ -1,7 +1,7 @@
 -- Space Aliens, the game script: the waves, the formations, the dives and the enemy fire, the score and the lives, and
 -- the menus (main menu, pause menu, game over). Waves of aliens fly in from the far end into formations, sway there,
 -- shoot at the ship and now and then dive at it. The scene (scene.json) has the camera, the sky, the lights and the
--- ship; the aliens, the shots and the explosions are prefabs this script spawns (prefabs/). The entities' own
+-- ship; the aliens, the shots and the explosion are prefabs this script spawns (prefabs/). The entities' own
 -- scripts (ship.lua, alien.lua, shot.lua, explosion.lua, camera.lua) move them and call back into the shared `game`
 -- table defined here. Starts after the scene is loaded and runs before the entities' scripts.
 
@@ -16,14 +16,16 @@ local PREFABS = {
   alien = "games/aliens/prefabs/alien.json",
   playerShot = "games/aliens/prefabs/playerShot.json",
   enemyShot = "games/aliens/prefabs/enemyShot.json",
-  shipExplosion = "games/aliens/prefabs/explosionShip.json",
+  explosion = "games/aliens/prefabs/explosion.json",
 }
--- The explosion of an alien has its row's color; the front row is worth the least
+-- An alien and its explosion have its row's color; the front row is worth the least
 local ROWS = {
-  { color = vec3(0.2, 0.85, 0.25), explosion = "games/aliens/prefabs/explosionGreen.json" },
-  { color = vec3(0.95, 0.75, 0.1), explosion = "games/aliens/prefabs/explosionYellow.json" },
-  { color = vec3(1.0, 0.15, 0.12), explosion = "games/aliens/prefabs/explosionRed.json" },
+  { color = vec3(0.2, 0.85, 0.25) },
+  { color = vec3(0.95, 0.75, 0.1) },
+  { color = vec3(1.0, 0.15, 0.12) },
 }
+local SHIP_COLOR = vec3(0.2, 1.0, 0.8) -- the ship's explosion, bigger than an alien's
+local SHIP_EXPLOSION = 1.786
 
 game.PLAYER_Z = PLAYER_Z
 game.WAVES = WAVES
@@ -92,6 +94,7 @@ end
 -- State --------------------------------------------------------------------------------------------------------------
 
 local mainMenu, gameOver
+local hud          -- the HUD's data model (ui/hud.rml shows it)
 local waves        -- the coroutine that spawns the waves
 local diveTimer, shootTimer = 0, 0
 local waiting = true   -- between waves: the next one has not spawned yet
@@ -100,28 +103,47 @@ local endTimer = 0       -- seconds until the game over card, after the last hit
 
 local function random(from, to) return from + (to - from) * math.random() end
 
--- The HUD (ui/hud.rml) is changed by element id, only when something changes
+-- The HUD (ui/hud.rml) shows a data model: writing a value updates the document, and a value that did not change
+-- changes nothing
 local function refreshHud()
+  if not hud then return end
   local remaining = game.alive
   for wave = game.wave + (waiting and 0 or 1), WAVES - 1 do
     remaining = remaining + waveSizes[wave]
   end
-  ui.text("score", game.score)
-  ui.text("wave", math.min(game.wave + 1, WAVES))
-  ui.text("remaining", remaining)
-  ui.style("fill", "width", string.format("%.1f%%", 100 * remaining / totalAliens))
-  for life = 1, 3 do
-    ui.class("life" .. life, "lost", game.lives < life)
-  end
+  hud.score = game.score
+  hud.wave = math.min(game.wave + 1, WAVES)
+  hud.remaining = remaining
+  hud.fill = string.format("%.1f%%", 100 * remaining / totalAliens)
+  hud.lives = game.lives
 end
 
 local function addScore(points)
   game.score = game.score + points
-  ui.class("score", "bump", true)
-  time.after(0.08, function() ui.class("score", "bump", false) end)
+  if hud then hud.bump = true end
+  time.after(0.08, function() if hud then hud.bump = false end end)
 end
 
 -- Entities --------------------------------------------------------------------------------------------------------------
+
+-- An explosion at `position` in `color`: one prefab for every color and size, its emitter set here and burst all at
+-- once (explosion.lua removes it afterwards). `power` scales how far, how long and how big it is.
+function game.explode(position, color, power)
+  power = power or 1
+  local explosion = engine.spawn(PREFABS.explosion, position)
+  explosion.power = power
+  local particles = explosion.particles
+  particles.startColor = color
+  particles.endColor = color * 0.3 -- fades to a darker shade, and out
+  particles.lifetime = particles.lifetime * power
+  particles.speed = particles.speed * power
+  particles.speedVariance = particles.speedVariance * power
+  particles.size = particles.size * power
+  explosion:burst(particles.maxParticles)
+  return explosion
+end
+
+local function pitchJitter() return 0.92 + math.random() * 0.16 end
 
 -- A shot flying with `velocity`, pointed along its flight; shot.lua moves it
 function game.spawnShot(prefab, position, velocity)
@@ -140,7 +162,6 @@ local function spawnWave(wave)
     -- What this alien is, for alien.lua (set before its onStart)
     alien.slot = slot.offset
     alien.tint = row.color
-    alien.explosion = row.explosion
     alien.points = slot.row * 10 * (wave + 1)
     alien.delay = (index - 1) * 0.12
     alien.origin = from
@@ -155,8 +176,8 @@ end
 function game.destroyAlien(alien, scored)
   if alien.dead then return end
   alien.dead = true
-  engine.spawn(alien.explosion, alien.position)
-  sound.playAt("sounds/explosion.wav", alien.position, 0.8)
+  game.explode(alien.position, alien.tint)
+  sound.playAt("sounds/explosion.wav", alien.position, 0.8, pitchJitter())
   if scored then addScore(alien.points) end
   game.alive = game.alive - 1
   if alien.entry then tween.cancel(alien.entry) end
@@ -236,7 +257,7 @@ function game.hitPlayer()
   local ship = game.ship
   if game.over or ship.hitCooldown > 0 then return end
   ship.hitCooldown = ship.hitInvincibility
-  engine.spawn(PREFABS.shipExplosion, ship.position)
+  game.explode(ship.position, SHIP_COLOR, SHIP_EXPLOSION)
   sound.playAt("sounds/player_hit.wav", ship.position, 1)
   game.lives = game.lives - 1
   refreshHud()
@@ -259,12 +280,16 @@ local function leave()
   end
   ui.pauseMenu(false)
   ui.unload("games/aliens/ui/hud.rml")
+  ui.removeModel("hud")
+  hud = nil
   sound.stopMusic()
 end
 
 function onStart()
   started = true
   input.bindings("games/aliens/input.json") -- fire, moveX, moveY (keys and a gamepad)
+  -- The HUD's values, made before the document that shows them is loaded (RmlUi binds a document to its model as it loads)
+  hud = ui.model("hud", { score = 0, wave = 1, remaining = 0, fill = "100%", lives = 3, bump = false, hintHidden = false })
   ui.load("games/aliens/ui/hud.rml")
   ui.pauseMenu{ document = "games/aliens/ui/pauseMenu.rml" } -- Escape while playing: Resume, Options, Main menu, Quit
   game.ship = engine.find("Ship")
@@ -326,7 +351,7 @@ function onUpdate(dt)
     hintTimer = hintTimer - dt
     if hintTimer <= 0 then
       hintTimer = -1 -- never again
-      ui.class("hint", "hidden", true)
+      hud.hintHidden = true
     end
   end
   if endTimer > 0 then
@@ -354,7 +379,7 @@ function onUpdate(dt)
   if shootTimer <= 0 then
     local from = inFormation[math.random(#inFormation)].position + vec3(0, 0, 1)
     game.spawnShot("enemyShot", from, (ship - from):normalized() * (16 + game.wave * 3))
-    sound.playAt("sounds/enemy_shot.wav", from, 0.5)
+    sound.playAt("sounds/enemy_shot.wav", from, 0.5, pitchJitter())
     shootTimer = shootInterval(game.wave) * random(0.6, 1.4)
   end
 end

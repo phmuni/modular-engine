@@ -4,30 +4,31 @@
 	<link type="text/rcss" href="hud.rcss"/>
 </head>
 <!-- The HUD, shown by game.lua with ui.load("games/aliens/ui/hud.rml"). It does not take clicks (the menus are other
-     documents, over it). The game script changes it by element id: ui.text("score", 120), ui.class("score", "bump",
-     true), ui.class("life2", "lost", true), ui.style("fill", "width", "40%"). -->
-<body>
+     documents, over it). It shows the data model "hud", which game.lua makes with ui.model("hud", { score = 0, ... })
+     BEFORE loading this document: the script writes hud.score = 120, hud.lives = 2, hud.bump = true, and what is
+     between {{ }}, data-class-* and data-style-* follows. -->
+<body data-model="hud">
 	<div id="topbar">
 		<div class="panel">
 			<div class="label">Score</div>
-			<div class="score" id="score">0</div>
+			<div class="score" id="score" data-class-bump="bump">{{ score }}</div>
 		</div>
 
 		<div class="panel invaders">
-			<div class="label">Wave <span id="wave">1</span> &#183; Invaders <span class="count" id="remaining">0</span></div>
-			<div class="bar"><div class="fill" id="fill"></div></div>
+			<div class="label">Wave <span id="wave">{{ wave }}</span> &#183; Invaders <span class="count" id="remaining">{{ remaining }}</span></div>
+			<div class="bar"><div class="fill" id="fill" data-style-width="fill"></div></div>
 		</div>
 
 		<div class="panel">
 			<div class="label">Lives</div>
 			<div class="lives">
-				<div class="life" id="life1"></div>
-				<div class="life" id="life2"></div>
-				<div class="life" id="life3"></div>
+				<div class="life" id="life1" data-class-lost="lives &lt; 1"></div>
+				<div class="life" id="life2" data-class-lost="lives &lt; 2"></div>
+				<div class="life" id="life3" data-class-lost="lives &lt; 3"></div>
 			</div>
 		</div>
 	</div>
 
-	<div id="hint">WASD / arrows move &#183; SPACE fire &#183; ESC pause</div>
+	<div id="hint" data-class-hidden="hintHidden">WASD / arrows move &#183; SPACE fire &#183; ESC pause</div>
 </body>
 </rml>

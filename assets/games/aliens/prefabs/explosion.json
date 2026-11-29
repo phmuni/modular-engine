@@ -8,11 +8,11 @@
         "Transform": {},
         "ParticleEmitter": {
           "emissionShape": "sphere",
-          "emitRate": 350.0,
-          "particleLifetime": 1.375,
-          "speed": 13.75,
-          "speedVariance": 7.5,
-          "size": 0.875,
+          "emitRate": 0.0,
+          "particleLifetime": 0.77,
+          "speed": 7.7,
+          "speedVariance": 4.2,
+          "size": 0.49,
           "sizeDecay": 0.9,
           "gravity": [
             0,
@@ -20,15 +20,15 @@
             0
           ],
           "startColor": [
-            0.2,
             1.0,
-            0.8,
+            0.15,
+            0.12,
             1.0
           ],
           "endColor": [
-            0.06,
             0.3,
-            0.24,
+            0.045,
+            0.036,
             0.0
           ],
           "emitDirection": [
@@ -38,7 +38,8 @@
           ],
           "spread": 1.0,
           "maxParticles": 35,
-          "additiveBlending": true
+          "additiveBlending": true,
+          "active": false
         },
         "Tags": [
           "explosion"
@@ -46,7 +47,7 @@
         "Script": {
           "path": "games/aliens/scripts/explosion.lua",
           "properties": {
-            "life": 1.2375
+            "life": 0.693
           }
         }
       }

@@ -93,5 +93,15 @@ void LuaBindings::bindInput() {
     return engine.input().rumble(low, high, seconds.value_or(0.2f));
   });
   input.set_function("stopRumble", [this]() { engine.input().stopRumble(); });
+  // Simulated input, for tests, demos and automation (see InputSystem::simulateKey): pushed as SDL events, read by the
+  // next frame like real ones. Keys by SDL's names, buttons as for input.click, the position in window pixels.
+  input.set_function("simulateKey", [this](const std::string &name, sol::optional<bool> down) {
+    if (!engine.input().simulateKey(name, down.value_or(true)))
+      report("input.simulateKey", "input.simulateKey: SDL has no key named \"" + name + "\"");
+  });
+  input.set_function("simulateMouseButton", [this](sol::optional<int> button, sol::optional<bool> down) {
+    engine.input().simulateMouseButton(static_cast<MouseButton>(button.value_or(1)), down.value_or(true));
+  });
+  input.set_function("simulateMouseMove", [this](float x, float y) { engine.input().simulateMouseMove(x, y); });
   input.set_function("bindings", [this](const std::string &path) { return engine.input().loadBindings(path); });
 }

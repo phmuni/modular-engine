@@ -1,7 +1,7 @@
 -- Drives Space Aliens (assets/games/aliens, started with `engine aliens`) the way a player would: main menu ->
 -- Options -> Back -> Play -> shots that hit the aliens score -> pause menu (Options, Resume) -> hits take the lives ->
--- game over (Play again) -> pause menu -> Main menu -> Play. The script cannot press keys, so the ship's shots are
--- spawned the way ship.lua does (game.spawnShot) and aimed at an alien. tools/smoke_templates.py runs it.
+-- game over (Play again) -> pause menu -> Main menu -> Play. The ship fires on a (simulated) Space key press, with the
+-- ship moved under an alien to aim. tools/smoke_templates.py runs it.
 local smoke = dofile(os.getenv("SMOKE_DIR") .. "/common.lua") -- the folder of these scripts, set by smoke_templates.py
 
 local function visitOptions()
@@ -13,13 +13,21 @@ local function visitOptions()
   smoke.gone("[data-event-click*=back]", "the Options screen")
 end
 
--- A shot of the ship's, fired from in front of an alien that holds its place in the formation
+-- Shoots an alien of the front row that holds its place in the formation: the ship goes under it and Space (simulated) is
+-- held until the alien is gone. Returns what it was worth (nil: none to shoot at, or it did not fall).
 local function shootAnAlien()
   for _, alien in ipairs(engine.findTagged("alien")) do
-    if alien.state == "formation" and not alien.dead then
-      local target = alien.position
-      game.spawnShot("playerShot", target + vec3(0, 0, 8), vec3(0, 0, -70))
-      return alien.points
+    if alien.state == "formation" and not alien.dead and alien.slot.z == 0 then
+      local points, ship = alien.points, engine.find("Ship")
+      input.simulateKey("Space", true)
+      for _ = 1, 90 do
+        if not alien.valid then break end
+        ship.position = vec3(alien.position.x, alien.position.y, game.PLAYER_Z)
+        wait()
+      end
+      input.simulateKey("Space", false)
+      wait()
+      return not alien.valid and points or nil
     end
   end
   return nil
@@ -50,12 +58,12 @@ function onStart()
     local score = 0
     for _ = 1, 3 do
       local points = shootAnAlien()
-      smoke.check(points, "no alien in formation to shoot at")
-      smoke.frames(12) -- the shot flies the 8 units in about 7 frames
+      smoke.check(points, "no alien in formation to shoot at, or it did not fall to the shots")
+      smoke.frames(20) -- the shots still in flight
       score = score + points
-      smoke.check(game.score == score, "score is " .. game.score .. ", expected " .. score)
     end
-    smoke.check(game.alive == 15, "alive is " .. game.alive .. ", expected 15")
+    smoke.check(game.score >= score, "score is " .. game.score .. ", expected at least " .. score)
+    smoke.check(game.alive <= 15, "alive is " .. game.alive .. ", expected 15 or fewer")
 
     -- The pause menu: open, visit Options, Resume
     ui.pauseMenu():open()

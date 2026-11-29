@@ -154,6 +154,37 @@ function vec3.lerp(a, b, t) end
 ---@field intensity number
 ---@field range number How far a point or spot light reaches, in world units: it falls off like the inverse square of the distance and is exactly 0 at the range
 
+---The particle emitter of an entity (`entity.particles`). Colors are an rgb vec3 with the alpha apart, so setting
+---`startColor` keeps the alpha. Whatever you change applies to the particles emitted from then on.
+---@class ParticleEmitter
+---@field active boolean Whether it emits continuously (false: it only emits when you call Entity:burst; live particles keep flying)
+---@field emitRate number Particles per second while active
+---@field lifetime number Seconds a particle lives (varies by up to 20%)
+---@field speed number Initial speed
+---@field speedVariance number
+---@field size number Initial size
+---@field sizeDecay number Size at the end of life, as a fraction of the size at the start
+---@field gravity vec3
+---@field startColor vec3 Color at birth (rgb)
+---@field startAlpha number
+---@field endColor vec3 Color at the end of life (rgb)
+---@field endAlpha number
+---@field direction vec3 The way a cone or box emitter points
+---@field offset vec3 From the entity's position
+---@field spread number How far the cone opens (0: a line)
+---@field maxParticles integer The most alive at once; emitting and Entity:burst stop there
+---@field additive boolean Additive blending (glowing) instead of alpha
+---@field friction number
+---@field shape string "cone", "sphere", "box" or "ring"
+---@field radius number Of the "sphere" shape
+---@field surfaceOnly boolean "sphere": spawn on its surface instead of inside
+---@field innerRadius number "ring"
+---@field outerRadius number "ring"
+---@field thickness number "ring": half its height
+---@field halfExtents vec3 "box"
+---@field count integer (read-only) particles alive now
+local ParticleEmitter = {}
+
 -- Entity (`self`, `other`, and what engine.find and friends return) --------------------------------------------------
 
 ---An entity. Any other key is the entity's own Lua field (`self.speed = 5`, `other.health`), kept when the script
@@ -171,6 +202,7 @@ function vec3.lerp(a, b, t) end
 ---@field forward vec3 (read-only) -Z turned by the entity's yaw (rotation.y), on the ground (y is 0)
 ---@field right vec3 (read-only) The way to its right, on the ground
 ---@field light Light|nil (read-only)
+---@field particles ParticleEmitter|nil (read-only) its particle emitter (see Entity:addParticles)
 ---@field script Entity|nil (read-only) the entity itself when it has a Script component, else nil
 ---@field visible boolean (read-only) false after setVisible(false)
 ---@field velocity vec3 Linear velocity of its physics body
@@ -204,6 +236,21 @@ function Entity:hasTag(tag) end
 ---Its tags.
 ---@return string[]
 function Entity:tags() end
+
+---Adds a particle emitter with the defaults (the one it has, unchanged) and returns it.
+---@return ParticleEmitter
+function Entity:addParticles() end
+
+---Takes its particle emitter off, particles and all.
+function Entity:removeParticles() end
+
+---Emits `count` particles at once, from where the entity is, whether its emitter is active or not (an emitter with
+---`active = false` only bursts: explosions, sparks). Stops at `maxParticles`. Does nothing without an emitter.
+---@param count integer
+function Entity:burst(count) end
+
+---Removes every live particle (an active emitter goes on emitting).
+function Entity:clearParticles() end
 
 ---Whether it has an engine component: "Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator",
 ---"Script", "Transform", "AudioSource", "Skybox", "ReflectionProbe", "Collision", "ParticleEmitter" or "Hidden", or a game component
@@ -499,8 +546,9 @@ function Entity:pauseAudio() end
 ---Plays a sound from the entity's position.
 ---@param path string Relative to assets/ ("sounds/laser.wav")
 ---@param volume? number Defaults to 1
+---@param pitch? number Defaults to 1 (the sound as recorded)
 ---@return integer handle For sound.stop, sound.setVolume and sound.isPlaying (0: nothing played)
-function Entity:sound(path, volume) end
+function Entity:sound(path, volume, pitch) end
 
 -- engine -------------------------------------------------------------------------------------------------------------
 
@@ -981,9 +1029,17 @@ camera = {}
 
 ---Points the camera from a position at a target (does nothing while the free camera in Settings is on). A lookAt
 ---made in a frame wins over camera.follow for that frame.
+---`up` is what the top of the screen points at (the world's up when left out), so the camera can roll: banking by
+---`r` radians around the line of sight is `camera.lookAt(from, target, vec3(math.sin(r), math.cos(r), 0))` for a
+---camera that looks along -Z. Only the part of `up` across the view counts. A lookAt without `up` straightens the view.
 ---@param from vec3
 ---@param target vec3
-function camera.lookAt(from, target) end
+---@param up? vec3
+function camera.lookAt(from, target, up) end
+
+---What the top of the screen points at (a unit vector; it tilts when lookAt was given an `up`).
+---@return vec3
+function camera.up() end
 
 ---Options for camera.follow. Everything is optional.
 ---@class CameraFollowOptions
@@ -1248,6 +1304,24 @@ function input.rumble(low, high, seconds) end
 ---Stops the rumble.
 function input.stopRumble() end
 
+---Simulates a key going down (or up with `down = false`), for tests, demos and automation. It is pushed as an SDL
+---event and read by the next frame like a real key press, so actions (`input.pressed`), `input.key`, the game UI and
+---the editor's panels all react as they do to the keyboard. A key stays down until you simulate its release.
+---@param name string SDL's key name: "Space", "Left Shift", "A", "Escape"
+---@param down? boolean Defaults to true
+function input.simulateKey(name, down) end
+
+---Simulates a mouse button going down or up, at the position the last input.simulateMouseMove left the cursor (for
+---tests, demos and automation; the next frame reads it like a real click, so a UI button under the cursor is clicked).
+---@param button? integer 1 left (the default), 2 middle, 3 right
+---@param down? boolean Defaults to true
+function input.simulateMouseButton(button, down) end
+
+---Simulates the mouse moving to a position in window pixels (for tests, demos and automation).
+---@param x number
+---@param y number
+function input.simulateMouseMove(x, y) end
+
 ---Loads actions and axes from a JSON file; false if it cannot be read.
 ---@param path string Relative to assets/
 ---@return boolean
@@ -1408,8 +1482,9 @@ function sound.play(path, volume, pitch) end
 ---@param path string
 ---@param position vec3
 ---@param volume? number Defaults to 1
+---@param pitch? number Defaults to 1 (the sound as recorded)
 ---@return integer handle As sound.play returns
-function sound.playAt(path, position, volume) end
+function sound.playAt(path, position, volume, pitch) end
 
 ---Stops a sound that is playing (nothing for one that ended).
 ---@param handle integer
@@ -1429,14 +1504,17 @@ function sound.isPlaying(handle) end
 ---@param path string
 function sound.preload(path) end
 
----Plays music, replacing what plays. Started by an entity script, it stops when the entity goes (if it still plays).
+---Plays music as the base track of the music stack, replacing the base track there (it is audible at once unless a
+---pushed track is over it, and then it waits under it). Started by an entity script, it stops when the entity goes (if
+---it still plays). See sound.pushMusic for tracks over it.
 ---@param path string
 ---@param volume? number Defaults to 1
 ---@param loop? boolean Defaults to true
 ---@return integer handle For the music calls below, so a handle of replaced music leaves the newer alone (0: nothing played)
 function sound.music(path, volume, loop) end
 
----Stops the music (the music of the handle, if given and still the one playing).
+---Stops (cuts, no fade) a track of the music stack: the audible one, or the one of the handle if it is still in the stack.
+---The track below the audible one then fades in.
 ---@param handle? integer
 function sound.stopMusic(handle) end
 
@@ -1445,10 +1523,52 @@ function sound.stopMusic(handle) end
 ---@param handle? integer
 function sound.setMusicVolume(volume, handle) end
 
----Whether music plays: false once music that does not loop has ended, or for a handle that was replaced.
+---Whether the track plays: false once music that does not loop has ended, or for a handle that is no longer in the stack.
+---A track held paused under a higher one still counts. Without a handle, the audible track.
 ---@param handle? integer
 ---@return boolean
 function sound.isMusicPlaying(handle) end
+
+---@class MusicPushOptions
+---@field volume? number Defaults to 1
+---@field loop? boolean Defaults to true
+---@field priority? integer The highest priority plays; ties go to the newest. Defaults to 0; the base track (sound.music) is below any
+---@field fade? number Seconds of the crossfade this push starts, and of the one back when it is popped. Defaults to 1; set, it also fades the track in over silence
+
+---Pushes a music track over the stack and returns a handle. The audible track is the one with the highest priority
+---(the newest of equals); the others stay paused where they were (their position is kept), and the switch crossfades.
+---When the audible track is popped (sound.popMusic, or the entity script that pushed it goes away) the next one fades
+---back in from where it paused; the base track (sound.music) is the bottom of the stack. The music still pauses with
+---the pause menu and the editor's freeze, and the crossfades stand still then. One audible track at a time: there are
+---no layered stems, no bar-synced transitions and no stingers.
+---@param path string
+---@param options? MusicPushOptions
+---@return integer handle (0: nothing played)
+function sound.pushMusic(path, options) end
+
+---Takes a track off the stack (the base track too) with a crossfade to the one below, which resumes where it paused.
+---A handle that is not in the stack does nothing. sound.stopMusic(handle) removes it without the fade.
+---@param handle integer
+---@param fade? number Seconds; defaults to the track's own fade
+function sound.popMusic(handle, fade) end
+
+---The handle of the audible track (0: none).
+---@return integer
+function sound.currentMusic() end
+
+---@class MusicTrack
+---@field handle integer
+---@field priority integer
+---@field base boolean The track of sound.music
+---@field gain number 0 to 1: how far its crossfade is (1 is the audible track)
+---@field playing boolean Its stream runs; a track held under another is paused
+---@field leaving boolean Popped and fading out
+---@field cursor number How far into its file it is, in PCM frames
+---@field volume number Its own volume
+
+---The music stack, bottom first, then the tracks fading out.
+---@return MusicTrack[]
+function sound.musicStack() end
 
 ---Whether music pauses together with the game's pause menu and resumes where it was. On by default; false lets music
 ---play through the pause menu (effects always pause). The editor's Pause always pauses music. The time scale never
@@ -1577,6 +1697,54 @@ function ui.load(path) end
 ---@param path string The same path ui.load was given
 ---@return boolean
 function ui.unload(path) end
+
+---A data model's values, as a script holds them (what ui.model returns, and what reading a table in it gives). Reading a
+---number, boolean or string gives it; reading a table gives another reference, so `hud.items[2].name` walks into the
+---model. Writing a value changes the model and the documents that show it update at the next frame. `#` and `ipairs`
+---work on arrays, `pairs` on records (over a copy), `table.insert` and `table.remove` on arrays; nil removes a record's
+---field or an array's last element. A value is a number, boolean, string, a vec3 (the record x, y, z) or a table of
+---them: a table with 1, 2, 3... is an array (an empty one too), one with names is a record. Using a reference after its
+---model was removed is an error.
+---@class UiModel
+---@field [string|integer] any
+local UiModel = {}
+
+---Makes a data model for documents (RmlUi's data binding) and returns it. `values`' fields are the variables the
+---documents can use (`{{ score }}`, `data-if="lives > 0"`, `data-class-hot="hot"`, `data-style-width="fill"`,
+---`data-for="item : items"` with `{{ item.name }}`, `{{ items.size }}`); a field that is a function is an event, called
+---by `data-event-click="buy(item.id, 'pear')"` with the arguments the document gives (numbers, booleans, strings). The
+---names the documents use must be declared here, at the top level; below it a record's fields and an array's elements
+---can come and go freely. A document says `<body data-model="hud">` for the model `"hud"`.
+---
+---MAKE THE MODEL BEFORE LOADING THE DOCUMENTS THAT USE IT: RmlUi binds a document to its model while it loads, so a
+---document loaded first stays unbound (the engine warns in the log; ui.unload it and ui.load it again). Calling ui.model
+---again for a name that exists (a game script that runs again after Stop) puts the new values and handlers in the same
+---model, which the documents already bound to it keep using. Menus have their own models ("mainMenu", "pause_menu",
+---"loading"): those names are taken (nil, with a warning).
+---
+---A model an entity script makes goes with the entity, after the documents it opened close; the game script's stays until
+---ui.removeModel. A document that another script keeps open while the model is removed keeps what it shows and stops
+---updating.
+---@param name string
+---@param values table
+---@return UiModel|nil
+function ui.model(name, values) end
+
+---The model of that name that ui.model made, or nil.
+---@param name string
+---@return UiModel|nil
+function ui.findModel(name) end
+
+---Removes a model (the documents bound to it keep what they show and stop updating, so close them first); references
+---to it stop working. False if there is no such model.
+---@param name string
+---@return boolean
+function ui.removeModel(name) end
+
+---Copies a model's values (or a table in it) as plain Lua tables and values, with no link to the model.
+---@param value UiModel
+---@return any
+function ui.snapshot(value) end
 
 ---Loads a font file; documents use it by the family name inside the file (Lato is there already).
 ---@param path string Relative to assets/

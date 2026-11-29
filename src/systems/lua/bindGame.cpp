@@ -45,7 +45,10 @@
 void LuaBindings::bindGame() {
   // camera: the active one
   sol::table camera = lua.create_named_table("camera");
-  camera.set_function("lookAt", &GameCamera::lookAt, &engine.camera());
+  camera.set_function("lookAt", [this](const glm::vec3 &from, const glm::vec3 &target, sol::optional<glm::vec3> up) {
+    engine.camera().lookAt(from, target, up ? std::optional<glm::vec3>(*up) : std::nullopt);
+  });
+  camera.set_function("up", &GameCamera::up, &engine.camera());
   camera.set_function("position", &GameCamera::position, &engine.camera());
   camera.set_function("forward", &GameCamera::forward, &engine.camera());
   // camera.follow(player, { offset = vec3(0, 4, 7), lookAhead = 2, smoothing = 0.15, orbit = true }): trails the

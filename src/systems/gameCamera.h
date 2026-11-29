@@ -14,8 +14,11 @@ public:
   explicit GameCamera(Engine &engine) : m_engine(engine) {}
 
   // Places the camera at `from`, facing `target`. Does nothing while the free camera (Settings) is on, so the
-  // engine's own examples and the editor can fly around a game that drives the camera.
-  void lookAt(const glm::vec3 &from, const glm::vec3 &target);
+  // engine's own examples and the editor can fly around a game that drives the camera. `up` is what the top of the
+  // screen points at (the world's up when left out): lookAt(from, target, vec3(sin(r), cos(r), 0)) rolls the view by r
+  // radians around the line of sight, to bank the camera with a ship. A degenerate one (zero, or along the view) is the
+  // world's up. A lookAt without `up` straightens the view again.
+  void lookAt(const glm::vec3 &from, const glm::vec3 &target, std::optional<glm::vec3> up = std::nullopt);
   glm::vec3 position() const;
   // Trails `target` from behind, as the CameraRig component says (see components/cameraRig.h; `options.target` and
   // the runtime fields are ignored). It adds a rig to the active camera's entity, replacing one that is there, and
@@ -32,6 +35,8 @@ public:
   bool isFollowing() const;
   // The way it looks, a unit vector (-Z with no camera)
   glm::vec3 forward() const;
+  // What the top of the screen points at, a unit vector (the world's up with no camera); a roll shows here
+  glm::vec3 up() const;
   // Vertical field of view in degrees (90 with no camera); the setter ignores values outside 1..179
   float fov() const;
   void setFov(float degrees);

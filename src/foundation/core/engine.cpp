@@ -474,6 +474,18 @@ uint32_t Engine::playMusic(std::string_view path, float volume, bool loop) {
   return m_systemManager.getSystem<AudioSystem>().playMusic(std::string(path), volume, loop);
 }
 
+uint32_t Engine::pushMusic(std::string_view path, const MusicOptions &options) {
+  return m_systemManager.getSystem<AudioSystem>().pushMusic(std::string(path), options);
+}
+
+void Engine::popMusic(uint32_t music, std::optional<float> fade) {
+  m_systemManager.getSystem<AudioSystem>().popMusic(music, fade);
+}
+
+uint32_t Engine::currentMusic() { return m_systemManager.getSystem<AudioSystem>().currentMusic(); }
+
+std::vector<MusicState> Engine::musicStack() { return m_systemManager.getSystem<AudioSystem>().musicStack(); }
+
 void Engine::setMusicPausesWithGame(bool enabled) {
   m_systemManager.getSystem<AudioSystem>().setMusicPausesWithGame(enabled);
 }

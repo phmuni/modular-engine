@@ -10,6 +10,7 @@
 #include "components/characterController.h"
 #include "components/hidden.h"
 #include "components/light.h"
+#include "components/particleEmitter.h"
 #include "components/model.h"
 #include "components/name.h"
 #include "components/rigidBody.h"
@@ -79,4 +80,48 @@ void LuaBindings::bindMath() {
                               &Transform::rotation, "scale", &Transform::scale);
   lua.new_usertype<Light>("Light", sol::no_constructor, "color", &Light::color, "intensity", &Light::intensity,
                          "range", &Light::range);
+
+  // The ParticleEmitter of an entity (entity.particles). Colors are a vec3 and an alpha apart, like the other colors
+  // in Lua, so setting `startColor` keeps the alpha the file gave it.
+  const auto rgb = [](glm::vec4 ParticleEmitter::*field) {
+    return sol::property([field](const ParticleEmitter &e) { return glm::vec3(e.*field); },
+                         [field](ParticleEmitter &e, const glm::vec3 &color) {
+                           e.*field = glm::vec4(color, (e.*field).a);
+                         });
+  };
+  const auto alpha = [](glm::vec4 ParticleEmitter::*field) {
+    return sol::property([field](const ParticleEmitter &e) { return (e.*field).a; },
+                         [field](ParticleEmitter &e, float a) { (e.*field).a = a; });
+  };
+  lua.new_usertype<ParticleEmitter>(
+      "ParticleEmitter", sol::no_constructor, "active", &ParticleEmitter::active, "emitRate",
+      &ParticleEmitter::emitRate, "lifetime", &ParticleEmitter::particleLifetime, "speed", &ParticleEmitter::speed, "speedVariance",
+      &ParticleEmitter::speedVariance, "size", &ParticleEmitter::size, "sizeDecay", &ParticleEmitter::sizeDecay,
+      "gravity", &ParticleEmitter::gravity, "startColor", rgb(&ParticleEmitter::startColor), "startAlpha",
+      alpha(&ParticleEmitter::startColor), "endColor", rgb(&ParticleEmitter::endColor), "endAlpha",
+      alpha(&ParticleEmitter::endColor), "direction", &ParticleEmitter::emitDirection, "offset",
+      &ParticleEmitter::offset,
+      "spread", &ParticleEmitter::spread, "maxParticles", &ParticleEmitter::maxParticles, "additive",
+      &ParticleEmitter::additiveBlending, "friction", &ParticleEmitter::friction, "radius",
+      &ParticleEmitter::sphereRadius, "surfaceOnly", &ParticleEmitter::sphereSurfaceOnly, "innerRadius",
+      &ParticleEmitter::ringInnerRadius, "outerRadius", &ParticleEmitter::ringOuterRadius, "thickness",
+      &ParticleEmitter::ringThickness, "halfExtents", &ParticleEmitter::boxHalfExtents, "shape",
+      sol::property(
+          [](const ParticleEmitter &e) {
+            static const char *names[] = {"cone", "sphere", "box", "ring"};
+            return std::string(names[static_cast<int>(e.emissionShape)]);
+          },
+          [](ParticleEmitter &e, const std::string &name) {
+            if (name == "cone")
+              e.emissionShape = EmissionShape::Cone;
+            else if (name == "sphere")
+              e.emissionShape = EmissionShape::Sphere;
+            else if (name == "box")
+              e.emissionShape = EmissionShape::Box;
+            else if (name == "ring")
+              e.emissionShape = EmissionShape::Ring;
+            else
+              throw sol::error("particles.shape is \"cone\", \"sphere\", \"box\" or \"ring\", not \"" + name + "\"");
+          }),
+      "count", sol::readonly_property([](const ParticleEmitter &e) { return static_cast<int>(e.particles.size()); }));
 }

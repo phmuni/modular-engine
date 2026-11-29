@@ -4,7 +4,9 @@
 
 #include "foundation/core/engine.h"
 #include <RmlUi/Core.h>
+#include "foundation/core/logger.h"
 #include <cstdio>
+#include <map>
 #include <unordered_map>
 #include <vector>
 
@@ -44,6 +46,7 @@ private:
 struct GameUI::Impl {
   Engine &engine;
   std::unordered_map<std::string, Rml::ElementDocument *> documents; // by path as written
+  std::map<std::string, std::shared_ptr<UiModel>> models;
   std::vector<std::unique_ptr<ClickListener>> listeners;
   // Listeners taken off their element, kept until no click handler is running (a handler may drop itself)
   std::vector<std::unique_ptr<ClickListener>> retired;
@@ -99,10 +102,69 @@ bool GameUI::load(const std::string &path) {
     it->second->Show();
     return true;
   }
+  Rml::Context *context = m_impl->engine.getUIContext();
   Rml::ElementDocument *document = m_impl->engine.loadUIDocument(path);
   if (document)
     m_impl->documents[path] = document;
+  if (document && context) {
+    // RmlUi binds a document to its model while it loads, so a model made afterwards is of no use to it
+    Rml::ElementList users;
+    document->QuerySelectorAll(users, "[data-model]");
+    if (document->HasAttribute("data-model"))
+      users.push_back(document);
+    for (Rml::Element *user : users) {
+      const std::string name = user->GetAttribute<Rml::String>("data-model", "");
+      if (!name.empty() && !context->GetDataModels().count(name))
+        LOG_W("[GameUI] %s uses the data model \"%s\", which does not exist: make it with ui.model(\"%s\", {...}) "
+              "before loading the document (then unload and load it again)",
+              path.c_str(), name.c_str(), name.c_str());
+    }
+  }
   return document != nullptr;
+}
+
+std::shared_ptr<UiModel> GameUI::model(const std::string &name, const ModelValue &initial, UiModel::Events events) {
+  Rml::Context *context = m_impl->engine.getUIContext();
+  if (!context) {
+    LOG_W("[GameUI] model %s: there is no UI to bind to", name.c_str());
+    return nullptr;
+  }
+  if (initial.kind != ModelValue::Kind::Record) {
+    LOG_W("[GameUI] model %s: the initial values are a record of named values", name.c_str());
+    return nullptr;
+  }
+  auto found = m_impl->models.find(name);
+  if (found != m_impl->models.end()) {
+    found->second->build(initial, std::move(events));
+    return found->second;
+  }
+  if (context->GetDataModels().count(name)) { // not GetDataModel: that logs an error for a name that is free
+    LOG_W("[GameUI] model %s: a menu or the engine already has a data model of that name", name.c_str());
+    return nullptr;
+  }
+  std::shared_ptr<UiModel> model(new UiModel(*context, name));
+  if (!model->build(initial, std::move(events))) {
+    LOG_W("[GameUI] model %s: RmlUi could not make it (is the name valid?)", name.c_str());
+    return nullptr;
+  }
+  m_impl->models[name] = model;
+  return model;
+}
+
+std::shared_ptr<UiModel> GameUI::findModel(const std::string &name) const {
+  auto found = m_impl->models.find(name);
+  return found == m_impl->models.end() ? nullptr : found->second;
+}
+
+bool GameUI::removeModel(const std::string &name) {
+  auto found = m_impl->models.find(name);
+  if (found == m_impl->models.end())
+    return false;
+  if (Rml::Context *context = m_impl->engine.getUIContext())
+    context->RemoveDataModel(name);
+  found->second->retire();
+  m_impl->models.erase(found);
+  return true;
 }
 
 bool GameUI::isLoaded(const std::string &path) const { return m_impl->documents.count(path) > 0; }

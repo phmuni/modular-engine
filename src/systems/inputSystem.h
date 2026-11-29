@@ -76,6 +76,15 @@ public:
   bool wasKeyReleased(const std::string &keyName) const;
   bool isActionPressed(Action action) const;
 
+  // Simulated input, for tests, demos and automation: each pushes an SDL event for the window, which the next frame
+  // reads like a real one, so the game's actions, the game UI (a button under the simulated cursor is clicked) and ImGui
+  // all react as to hardware. A key is named as SDL does ("Space", "Left Shift", "A"); false for a name it does not
+  // know. The mouse position is in window units, like a real event's: a click lands where the last simulated
+  // movement left the cursor (0, 0 before any), so move it first. A key or button held stays down until its release is simulated.
+  bool simulateKey(const std::string &keyName, bool down);
+  void simulateMouseButton(MouseButton button, bool down);
+  void simulateMouseMove(float x, float y);
+
   // Mouse, for the game: clicks the game UI or the editor handled are left out
   bool isMouseButtonDown(MouseButton button) const;
   bool wasMouseButtonPressed(MouseButton button) const;
@@ -176,6 +185,7 @@ private:
   bool m_mousePressed[kMouseButtons]{false};
   bool m_mouseReleased[kMouseButtons]{false};
   glm::vec2 m_mousePosition{0.0f};
+  glm::vec2 m_simulatedMouse{0.0f}; // where the last simulated movement put the cursor
   glm::vec2 m_viewOrigin{0.0f};
   bool m_mouseOverView = false;
   bool m_viewFocused = false;

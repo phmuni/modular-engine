@@ -29,12 +29,16 @@ struct Camera {
     front = glm::normalize(glm::vec3(cos(pitchRad) * sin(yawRad), sin(pitchRad), -cos(pitchRad) * cos(yawRad)));
   }
 
-  // Places the camera at `from`, facing `target` (yaw and pitch follow, so the free camera continues from there)
-  void lookAt(const glm::vec3 &from, const glm::vec3 &target) {
+  // Places the camera at `from`, facing `target` (yaw and pitch follow, so the free camera continues from there). `up`
+  // is what the top of the screen points at, for a camera that rolls (banking, a ship upside down); it is kept as given,
+  // so it can sit off the view direction, and it must not be parallel to it. The overload without it is the world's up.
+  void lookAt(const glm::vec3 &from, const glm::vec3 &target) { lookAt(from, target, worldUp); }
+  void lookAt(const glm::vec3 &from, const glm::vec3 &target, const glm::vec3 &upDirection) {
     const glm::vec3 direction = glm::normalize(target - from);
     position = from;
     yaw = glm::degrees(std::atan2(direction.x, -direction.z));
     pitch = glm::degrees(std::asin(direction.y));
     updateFront();
+    up = upDirection;
   }
 };

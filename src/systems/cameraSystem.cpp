@@ -204,6 +204,7 @@ void CameraSystem::updateEditorFlight(Camera &cam, float deltaTime, const StateS
     m_flySpeedScale = glm::clamp(m_flySpeedScale * std::pow(1.25f, wheel), 0.05f, 50.0f);
 
   cam.updateFront(); // the mouse turned it this frame
+  cam.up = cam.worldUp; // flying is level, whatever a game's lookAt rolled it to
   const glm::vec3 right = glm::normalize(glm::cross(cam.front, cam.worldUp));
   auto down = [&](SDL_Scancode key) { return m_input.isRawKeyDown(key) ? 1.0f : 0.0f; };
   // Up and down always while editing; in Play the free camera's up/down setting (FreeCameraVertical) decides, as it does with

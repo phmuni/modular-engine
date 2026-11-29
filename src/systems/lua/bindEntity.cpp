@@ -13,6 +13,7 @@
 #include "components/light.h"
 #include "components/model.h"
 #include "components/name.h"
+#include "components/particleEmitter.h"
 #include "components/rigidBody.h"
 #include "components/script.h"
 #include "components/transform.h"
@@ -172,6 +173,12 @@ void LuaBindings::bindEntity() {
       "forward", sol::readonly_property(&GameEntity::forward),
       "right", sol::readonly_property(&GameEntity::right),
       "light", sol::readonly_property(&GameEntity::light),
+      // The ParticleEmitter (nil without one): entity.particles.emitRate = 40; burst emits at once, active or not
+      "particles", sol::readonly_property(&GameEntity::particles),
+      "addParticles", &GameEntity::addParticles,
+      "removeParticles", &GameEntity::removeParticles,
+      "burst", &GameEntity::burst,
+      "clearParticles", &GameEntity::clearParticles,
       // The entity itself when it has a Script component, else nil
       "script", sol::readonly_property([this](GameEntity &e) -> sol::object {
         return e.hasScript() ? sol::make_object(lua, e) : sol::lua_nil;
@@ -350,7 +357,7 @@ void LuaBindings::bindEntity() {
       "audioVolume", sol::property(&GameEntity::audioVolume, &GameEntity::setAudioVolume),
       "audioPitch", sol::property(&GameEntity::audioPitch, &GameEntity::setAudioPitch),
       "audioLoop", sol::property(&GameEntity::audioLoop, &GameEntity::setAudioLoop),
-      "sound", [](GameEntity &e, const std::string &path, sol::optional<float> volume) {
-        return e.sound(path, volume.value_or(1.0f));
+      "sound", [](GameEntity &e, const std::string &path, sol::optional<float> volume, sol::optional<float> pitch) {
+        return e.sound(path, volume.value_or(1.0f), pitch.value_or(1.0f));
       });
 }

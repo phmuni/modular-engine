@@ -10,12 +10,14 @@
 #include "components/model.h"
 #include "components/name.h"
 #include "components/navAgent.h"
+#include "components/particleEmitter.h"
 #include "components/tags.h"
 #include "components/transform.h"
 #include "foundation/core/engine.h"
 #include "foundation/core/logger.h"
 #include "rendering/resources/material.h"
 #include "systems/navigationSystem.h"
+#include "systems/particleSystem.h"
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
 #include <algorithm>
@@ -42,6 +44,31 @@ void GameEntity::setName(const std::string &name) {
 
 Transform *GameEntity::transform() const { return m_engine ? m_engine->tryGet<Transform>(m_id) : nullptr; }
 Light *GameEntity::light() const { return m_engine ? m_engine->tryGet<Light>(m_id) : nullptr; }
+ParticleEmitter *GameEntity::particles() const { return m_engine ? m_engine->tryGet<ParticleEmitter>(m_id) : nullptr; }
+
+ParticleEmitter *GameEntity::addParticles() {
+  if (!valid())
+    return nullptr;
+  if (ParticleEmitter *existing = particles())
+    return existing;
+  return &m_engine->getComponentManager().addInPlace<ParticleEmitter>(m_id);
+}
+
+void GameEntity::removeParticles() {
+  if (m_engine)
+    m_engine->removeComponent<ParticleEmitter>(m_id);
+}
+
+void GameEntity::burst(int count) {
+  if (valid())
+    m_engine->getSystemManager().getSystem<ParticleSystem>().burst(m_id, count);
+}
+
+void GameEntity::clearParticles() {
+  if (valid())
+    m_engine->getSystemManager().getSystem<ParticleSystem>().clear(m_id);
+}
+
 bool GameEntity::hasScript() const { return has("Script"); }
 bool GameEntity::has(const std::string &component) const { return m_engine && m_engine->hasComponent(m_id, component); }
 
@@ -578,6 +605,6 @@ void GameEntity::setAudioLoop(bool loop) {
     source->loop = loop;
 }
 
-uint32_t GameEntity::sound(const std::string &path, float volume) {
-  return m_engine ? m_engine->playSoundAt(path, position(), volume) : 0;
+uint32_t GameEntity::sound(const std::string &path, float volume, float pitch) {
+  return m_engine ? m_engine->playSoundAt(path, position(), volume, pitch) : 0;
 }

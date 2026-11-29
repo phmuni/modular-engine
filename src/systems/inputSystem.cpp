@@ -587,6 +587,49 @@ bool InputSystem::wasKeyReleased(const std::string &keyName) const {
   return key != SDL_SCANCODE_UNKNOWN && wasKeyReleased(key);
 }
 
+bool InputSystem::simulateKey(const std::string &keyName, bool down) {
+  const SDL_Scancode scancode = SDL_GetScancodeFromName(keyName.c_str());
+  if (scancode == SDL_SCANCODE_UNKNOWN || !m_window)
+    return false;
+  SDL_Event event{};
+  event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+  event.key.windowID = SDL_GetWindowID(m_window);
+  event.key.scancode = scancode;
+  event.key.mod = SDL_GetModState();
+  event.key.key = SDL_GetKeyFromScancode(scancode, event.key.mod, false); // the UI reads the key code
+  event.key.down = down;
+  SDL_PushEvent(&event);
+  return true;
+}
+
+void InputSystem::simulateMouseButton(MouseButton button, bool down) {
+  if (!m_window)
+    return;
+  SDL_Event event{};
+  event.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+  event.button.windowID = SDL_GetWindowID(m_window);
+  event.button.button = static_cast<Uint8>(button);
+  event.button.down = down;
+  event.button.clicks = 1;
+  event.button.x = m_simulatedMouse.x;
+  event.button.y = m_simulatedMouse.y;
+  SDL_PushEvent(&event);
+}
+
+void InputSystem::simulateMouseMove(float x, float y) {
+  if (!m_window)
+    return;
+  SDL_Event event{};
+  event.type = SDL_EVENT_MOUSE_MOTION;
+  event.motion.windowID = SDL_GetWindowID(m_window);
+  event.motion.x = x;
+  event.motion.y = y;
+  event.motion.xrel = x - m_simulatedMouse.x;
+  event.motion.yrel = y - m_simulatedMouse.y;
+  m_simulatedMouse = {x, y};
+  SDL_PushEvent(&event);
+}
+
 bool InputSystem::isMouseButtonDown(MouseButton button) const {
   return !gameBlocked() && m_mouseDown[static_cast<int>(button)];
 }

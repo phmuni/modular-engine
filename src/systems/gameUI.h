@@ -8,6 +8,7 @@
 #include "systems/loadingScreen.h"
 #include "systems/menu.h"
 #include "systems/pauseMenu.h"
+#include "systems/uiModel.h"
 #include <functional>
 #include <memory>
 #include <string>
@@ -20,6 +21,21 @@ public:
   ~GameUI();
   GameUI(const GameUI &) = delete;
   GameUI &operator=(const GameUI &) = delete;
+
+  // Data binding for the game's own documents (see systems/uiModel.h): a model named like the document's
+  // <body data-model="hud"> lets it show `{{ score }}`, `data-if`, `data-class-*` and `data-for` over what the game
+  // writes, and call the game's `events` (data-event-click="buy(item.id)"). `initial` is a record whose top-level fields
+  // are the variables the documents may use. Make the model BEFORE loading the documents that use it: RmlUi binds a
+  // document to its model while it loads, and a document that loaded first stays unbound (load() warns; unload() and
+  // load() it again). Making a model that exists (a game script that runs again after Stop) puts the new values and
+  // handlers in the same model, which the documents already bound to it keep using. Null, with a warning, if the name is
+  // taken by a menu's or another's model, or there is no UI.
+  std::shared_ptr<UiModel> model(const std::string &name, const ModelValue &initial, UiModel::Events events = {});
+  // The model of that name that model() made, or null
+  std::shared_ptr<UiModel> findModel(const std::string &name) const;
+  // Removes a model: the documents bound to it keep what they show but stop updating (close them first). Whatever
+  // still holds the UiModel finds it empty of effect; false if there is no such model.
+  bool removeModel(const std::string &name);
 
   // Loads an RML document (path relative to assets/) and shows it. A document is loaded once: loading it again just
   // shows the same one, so a game script that runs again (after Stop) does not stack copies. False if it failed.

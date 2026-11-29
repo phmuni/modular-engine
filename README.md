@@ -224,9 +224,9 @@ In Space Aliens a chase camera follows the ship: `W` `A` `S` `D` or the arrows (
 | --- | --- |
 | [`scene.json`](assets/games/aliens/scene.json) | The scene file: camera, sky, three directional lights, a particle starfield, the ship and the reticle (an entity with four children), and the collision layers that keep aliens and shots from hitting each other |
 | [`scripts/game.lua`](assets/games/aliens/scripts/game.lua) | The game script: formations, waves as a coroutine (`engine.run`, `wait`), dives and enemy fire, score and lives, the menus (`ui.menu`, `ui.pauseMenu`, `onMenuAction`), the HUD, saved best score (`save`), sounds and music |
-| [`scripts/ship.lua`](assets/games/aliens/scripts/ship.lua), [`alien.lua`](assets/games/aliens/scripts/alien.lua), [`shot.lua`](assets/games/aliens/scripts/shot.lua), [`explosion.lua`](assets/games/aliens/scripts/explosion.lua), [`camera.lua`](assets/games/aliens/scripts/camera.lua) | Entity scripts with `properties` (tunable in the editor's Properties panel), input actions and axes, tweens (`tween.value` flies an alien into its slot), collision events (`onOverlap`), ray tests against collision boxes (`physics.raycastBoxes`) and `camera.lookAt` |
-| [`prefabs/`](assets/games/aliens/prefabs/) | The alien, the two kinds of shot and the explosions, spawned with `engine.spawn` |
-| [`ui/`](assets/games/aliens/ui/) | The HUD (changed by element id with `ui.text`, `ui.class` and `ui.style`) and the main menu, pause menu, Options and game over documents, built on the generic menu data model |
+| [`scripts/ship.lua`](assets/games/aliens/scripts/ship.lua), [`alien.lua`](assets/games/aliens/scripts/alien.lua), [`shot.lua`](assets/games/aliens/scripts/shot.lua), [`explosion.lua`](assets/games/aliens/scripts/explosion.lua), [`camera.lua`](assets/games/aliens/scripts/camera.lua) | Entity scripts with `properties` (tunable in the editor's Properties panel), input actions and axes, tweens (`tween.value` flies an alien into its slot), collision events (`onOverlap`), ray tests against collision boxes (`physics.raycastBoxes`) and `camera.lookAt` (with an `up` that banks the chase camera with the ship) |
+| [`prefabs/`](assets/games/aliens/prefabs/) | The alien, the two kinds of shot and the explosion (one prefab for every color and size: its emitter is set from Lua and burst), spawned with `engine.spawn` |
+| [`ui/`](assets/games/aliens/ui/) | The HUD (a data model made with `ui.model`: `{{ score }}`, `data-class-*`) and the main menu, pause menu, Options and game over documents, built on the generic menu data model |
 | [`input.json`](assets/games/aliens/input.json) | The actions and axes, for keys and a gamepad |
 
 [`tools/smoke/aliens.lua`](tools/smoke/aliens.lua) plays it from the main menu to the game over screen, and [`tests/lua/aliens.lua`](tests/lua/aliens.lua) tests its rules.
@@ -467,17 +467,17 @@ What scripts can use:
 | | |
 | --- | --- |
 | `vec3(x, y, z)` | `+ - * /`, `:length()`, `:normalized()`, `:dot(v)`, `:cross(v)`, `:distance(v)`, `:lerp(v, t)` |
-| Entities (`self`, `other`) | `name`, `position`, `rotation`, `scale`, `forward`, `right`, `transform`, `light`, `valid`, `visible`, `:destroy()`, `:has("RigidBody")` (or a game component's name), `:parent()`, `:setParent(e)`, `:children()`, `:setColor(c)`, `:setEmission(c, strength)`, `:setVisible(b)`, `:setTexture(slot, path)`, `:setMetallic(n)`, `:setRoughness(n)`; bodies: `velocity`, `:impulse(v)`, `:force(v)`; characters: `:move(v)`, `:jump(speed)`, `onGround`; agents: `:moveTo(p)`, `:stopMoving()`, `:agentState()`, `:agentVelocity()`, `:setAgentSpeed(s)`, `:canSee(e, opts)`, `:distanceTo(e)`; `layer` (collision layer, by name); `:play(clip, fade, loop)`, `:clips()`, `:sound(path, volume)`; tags: `:addTag(t)`, `:removeTag(t)`, `:hasTag(t)`, `:tags()`; its `AudioSource`: `:playAudio()`, `:stopAudio()`, `:pauseAudio()`, `audioPlaying`, `audioVolume`, `audioPitch`, `audioLoop`; `:color()`; `:run(fn)` (a coroutine that ends with the entity); any other field is the entity's own (`other.health`) |
+| Entities (`self`, `other`) | `name`, `position`, `rotation`, `scale`, `forward`, `right`, `transform`, `light`, `particles`, `valid`, `visible`, `:destroy()`, `:has("RigidBody")` (or a game component's name), `:parent()`, `:setParent(e)`, `:children()`, `:setColor(c)`, `:setEmission(c, strength)`, `:setVisible(b)`, `:setTexture(slot, path)`, `:setMetallic(n)`, `:setRoughness(n)`; bodies: `velocity`, `:impulse(v)`, `:force(v)`; characters: `:move(v)`, `:jump(speed)`, `onGround`; agents: `:moveTo(p)`, `:stopMoving()`, `:agentState()`, `:agentVelocity()`, `:setAgentSpeed(s)`, `:canSee(e, opts)`, `:distanceTo(e)`; `layer` (collision layer, by name); `:play(clip, fade, loop)`, `:clips()`, `:sound(path, volume, pitch)`; particles: `:addParticles()`, `:removeParticles()`, `:burst(count)`, `:clearParticles()` and the emitter's fields in `particles` (see Particles from scripts); tags: `:addTag(t)`, `:removeTag(t)`, `:hasTag(t)`, `:tags()`; its `AudioSource`: `:playAudio()`, `:stopAudio()`, `:pauseAudio()`, `audioPlaying`, `audioVolume`, `audioPitch`, `audioLoop`; `:color()`; `:run(fn)` (a coroutine that ends with the entity); any other field is the entity's own (`other.health`) |
 | `engine` | `find(name)`, `findAll(name)`, `findTagged(tag)`, `findWithComponent(name)`, `create(name, { model, position, rotation, scale, color, emission, body, shape, mass, collision, script, tags, layer, character, agent, components })`, `spawn(prefab, position, rotation)`, `destroy(e)`, `loadScene(path)`, `setTitle(text)`, `quit()`, `setSkyColor(c)`, `skyColor()`, `setFog({...})`, `fog()`, `setAmbient(c, intensity)`, `ambient()`, `run(fn)` and `stop(handle)` (coroutines) |
 | `wait(seconds)` | inside `engine.run` / `self:run`: suspends the coroutine for game time; `wait()` until the next frame |
 | `tween` | `to(entity, "position" \| "rotation" \| "scale" \| "color" \| "emission" \| "intensity", value, seconds, easing, onComplete)`, `value(from, to, seconds, easing, fn, onComplete)`, `cancel(handle)`; easings `linear`, and `easeIn`, `easeOut` and `easeInOut` followed by `Quad`, `Cubic`, `Sine`, `Back`, `Elastic` or `Bounce` (`easeOutBack`, `easeInOutElastic`...) |
-| `input` | `axis(name)`, `down(name)`, `pressed(name)`, `released(name)` (the actions and axes of `input.json`), `key("Space")`, `keyPressed("Space")`, `mouse()`, `mouseDown(button)`, `wheel()`, `click(button)`, `bindings(path)`; `mouseDelta()`, `captureMouse(b)`, `isMouseCaptured()`, `showCursor(b)`; text entry: `startText(initial, maxLength)`, `text()`, `typed()`, `stopText()`; `rumble(low, high, seconds)`, `stopRumble()` |
-| `camera` | `lookAt(from, target)`, `position()`, `forward()`, `fov()`, `setFov(degrees)`, `follow(entity, { offset, lookAhead, smoothing, orbit... })`, `stopFollow()`, `isFollowing()` |
+| `input` | `axis(name)`, `down(name)`, `pressed(name)`, `released(name)` (the actions and axes of `input.json`), `key("Space")`, `keyPressed("Space")`, `simulateKey(name, down)`, `simulateMouseMove(x, y)`, `simulateMouseButton(button, down)` (tests and automation), `mouse()`, `mouseDown(button)`, `wheel()`, `click(button)`, `bindings(path)`; `mouseDelta()`, `captureMouse(b)`, `isMouseCaptured()`, `showCursor(b)`; text entry: `startText(initial, maxLength)`, `text()`, `typed()`, `stopText()`; `rumble(low, high, seconds)`, `stopRumble()` |
+| `camera` | `lookAt(from, target, up)` (`up` rolls the view), `up()`, `position()`, `forward()`, `fov()`, `setFov(degrees)`, `follow(entity, { offset, lookAhead, smoothing, orbit... })`, `stopFollow()`, `isFollowing()` |
 | `time` | `scale()`, `setScale(n)` (slow motion), `isPaused()`, `setPaused(b)`, `elapsed()`, `delta()`, `after(seconds, fn)` and `every(seconds, fn)` (timers on game time, return a handle), `cancel(handle)` |
 | `physics` | `raycast(origin, direction, distance, { layers = {"enemy"}, ignore = self, characters = true })` (a table with `entity`, `point`, `normal`, `distance`; every option is optional: `ignore` is an entity or a list of them, and rays pass through character controllers unless `characters` is set), `overlapSphere(center, radius, options)` and `overlapBox(center, halfExtents, rotation, options)` (the entities whose bodies overlap the shape), `gravity()`, `setGravity(v)`; collision layers: `addLayer(name)`, `layers()`, `setLayersCollide(a, b, bool)`, `layersCollide(a, b)` |
 | `nav` | `build({ min, max, cellSize, agentRadius, agentHeight, maxSlope, stepHeight })` (all optional; without `min` and `max` it covers the static bodies), `path(from, to)` (a table of `vec3` on the ground, or `nil` if there is no way), `walkable(point)` |
-| `sound` | `play(path, volume, pitch)` and `playAt(path, position, volume)` (return a handle for `stop(handle)`, `setVolume(handle, v)`, `isPlaying(handle)`), `preload(path)`, `music(path, volume, loop)` (returns a handle), `setMusicVolume(v, handle)`, `stopMusic(handle)`, `isMusicPlaying(handle)` |
-| `ui` | `load(path)` (an RmlUi document), `text(id, value)`, `show(id, visible)`, `class(id, name, on)`, `style(id, property, value)`, `attribute(id, name, value)`, `onClick(id, function)`; the pause menu: `pauseMenu(enabled or options)` (returns its `Menu`: `ui.pauseMenu():open(screen)`, `:close()`, `:isOpen()`) |
+| `sound` | `play(path, volume, pitch)` and `playAt(path, position, volume, pitch)` (return a handle for `stop(handle)`, `setVolume(handle, v)`, `isPlaying(handle)`), `preload(path)`, `music(path, volume, loop)` (the base track; returns a handle), `pushMusic(path, { volume, loop, fade, priority })` and `popMusic(handle, fade)` (the music stack), `currentMusic()`, `musicStack()`, `setMusicVolume(v, handle)`, `stopMusic(handle)`, `isMusicPlaying(handle)` |
+| `ui` | `load(path)` (an RmlUi document), `text(id, value)`, `show(id, visible)`, `class(id, name, on)`, `style(id, property, value)`, `attribute(id, name, value)`, `onClick(id, function)`; data binding: `model(name, values)`, `findModel(name)`, `removeModel(name)`, `snapshot(value)` (see Data models in Lua); the pause menu: `pauseMenu(enabled or options)` (returns its `Menu`: `ui.pauseMenu():open(screen)`, `:close()`, `:isOpen()`) |
 | `settings` | The player's options: `get(name)`, `set(name, value)`, `step(name, dir)`, `choices(name)`, `label(name)`, `enabled(name)`, `kind(name)`, `range(name)`, `names()`, `reset(name)`; see Player settings |
 | `save` | `set(key, value)` (a number, string, boolean, or a table of those, nested), `get(key, default)`, `has(key)`, `remove(key)`, `write()` |
 
@@ -489,13 +489,30 @@ to scripts with sol2:
 engine.scripts().lua()["celebrate"] = [&] { /* ... */ };   // in Lua: celebrate()
 ```
 
+#### Particles from scripts
+
+An entity's `ParticleEmitter` (made in the editor or a scene file, or with `entity:addParticles()`) is `entity.particles` (nil without one): `active`, `emitRate`, `lifetime`, `speed`, `speedVariance`, `size`, `sizeDecay`, `gravity`, `startColor` and `endColor` (an rgb `vec3`; `startAlpha` and `endAlpha` are the alphas, so setting a color keeps its alpha), `direction`, `offset`, `spread`, `maxParticles`, `additive`, `friction`, `shape` (`"cone"`, `"sphere"`, `"box"`, `"ring"`) and the shape's own `radius`, `surfaceOnly`, `innerRadius`, `outerRadius`, `thickness`, `halfExtents`; `count` is how many are alive. A change applies to the particles emitted from then on. `entity:burst(count)` emits `count` particles at once from where the entity is, **whether the emitter is active or not** (an emitter with `active = false` only bursts: explosions, sparks), up to `maxParticles`; `entity:clearParticles()` removes the live ones; `entity:removeParticles()` takes the component off. Space Aliens has one explosion prefab: `game.explode` sets its colors from the alien's row, scales it for the ship, and bursts it.
+
+```lua
+local boom = engine.spawn("prefabs/explosion.json", position)   -- its emitter is inactive in the prefab
+boom.particles.startColor = vec3(1, 0.2, 0.1)
+boom.particles.endColor = vec3(0.3, 0.05, 0.03)
+boom:burst(35)
+```
+
+#### Camera roll, sound pitch and simulated input
+
+`camera.lookAt(from, target, up)` takes an optional `up`, what the top of the screen points at (the world's up when left out), so a camera can roll: banking by `r` radians is `camera.lookAt(eye, target, up * math.cos(r) + right * math.sin(r))`, with `right = forward:cross(vec3(0, 1, 0)):normalized()`. Only the part of `up` across the view counts, and a `lookAt` without it straightens the view. `camera.up()` reads it back. `sound.playAt(path, position, volume, pitch)` and `entity:sound(path, volume, pitch)` take a pitch, like `sound.play`.
+
+`input.simulateKey(name, down)`, `input.simulateMouseMove(x, y)` and `input.simulateMouseButton(button, down)` are for tests, demos and automation: they push SDL events for the window, read by the next frame exactly like real ones, so actions (`input.pressed("fire")`), `input.key`, the game UI (a click lands on the button under the simulated cursor, window pixels) and the editor's panels all react as they do to hardware. A key stays down until its release is simulated (`input.simulateKey("Space", false)`). In C++ they are `engine.input().simulateKey(name, down)` and friends. Space Aliens' tests and smoke script fire by simulating Space.
+
 #### Who owns what a script opens
 
 Scripts come in two layers. The game script (with the `--script` side script, and C++) lives the whole game: the main
 menu, the HUD, the pause menu, the score and the music across levels are its, and stay until it closes them. An entity
 script lives and dies with its entity, and so with its scene. So what an entity script opens belongs to that entity and
 goes away with it: the documents it loads (`ui.load`), the menus it opens (`ui.menu`), the music it starts
-(`sound.music`), the timers (`time.after`, `time.every`) and tweens (`tween.value`) it starts, and the click handlers it
+(`sound.music`, and the tracks it pushes with `sound.pushMusic`, which are popped), the data models it makes (`ui.model`, removed after its documents close), the timers (`time.after`, `time.every`) and tweens (`tween.value`) it starts, and the click handlers it
 adds (`ui.onClick`). This holds whether the entity is destroyed, its scene is unloaded or replaced, a streamed area goes
 away, or the editor's Stop ends the session. It also holds for what the entity's coroutines (`self:run`) and callbacks
 (a timer, a tween, a click handler) open, since they run as the entity's script.
@@ -531,7 +548,10 @@ Everything above is implemented once, in C++, and Lua only adapts types and call
 | `engine.spawn("prefabs/coin.json", pos)` | `engine.spawn("prefabs/coin.json", pos);` |
 | `ui.load("ui/hud.rml")`, `ui.text("score", 5)` | `engine.ui().load("ui/hud.rml");`, `engine.ui().text("score", 5);` |
 | `ui.onClick("play", function() ... end)` | `engine.ui().onClick("play", [] { ... });` |
-| `camera.lookAt(from, target)`, `camera.fov(70)` | `engine.camera().lookAt(from, target);`, `engine.camera().setFov(70);` |
+| `camera.lookAt(from, target)`, `camera.lookAt(from, target, up)`, `camera.fov(70)` | `engine.camera().lookAt(from, target);`, `engine.camera().lookAt(from, target, up);`, `engine.camera().setFov(70);` |
+| `p:burst(20)`, `p.particles.emitRate = 40` | `p.burst(20);`, `p.particles()->emitRate = 40.0f;` |
+| `sound.pushMusic(path, { priority = 5 })`, `sound.popMusic(h)` | `engine.pushMusic(path, options);`, `engine.popMusic(h);` |
+| `ui.model("hud", { score = 0 })` | `engine.ui().model("hud", initial, events);` |
 | `camera.follow(p, { offset = vec3(0, 4, 7), smoothing = 0.1 })` | `CameraRig rig; rig.offset = {0, 4, 7}; rig.positionSmoothing = rig.rotationSmoothing = 0.1f; engine.camera().follow(p, rig);` |
 | `p:addTag("enemy")`, `engine.findTagged("enemy")` | `p.addTag("enemy");`, `engine.findTagged("enemy");` |
 | `tween.to(p, "scale", vec3(2), 0.3, "easeOutQuad", fn)` | `engine.tween().to(p, TweenProperty::Scale, {2, 2, 2}, 0.3f, Ease::EaseOutQuad, [] { ... });` |
@@ -1571,6 +1591,15 @@ fan.stopAudio();  // an entity's AudioSource, from its handle: also playAudio, p
 uint32_t music = engine.playMusic("../assets/sounds/music.wav"); // a handle like the effects, for stopMusic(music)...
 ```
 
+**The music stack.** Music is a stack of tracks. `playMusic` (Lua `sound.music`) is its bottom, the base track, and works as it always did: it replaces the base track. `pushMusic(path, { volume, loop, fade, priority })` (Lua `sound.pushMusic`) puts a track over it and returns a handle. One track is audible at a time: the one with the highest priority (ties: the newest; the base track is below every priority), and the others stay paused where they were (their position is kept). The change crossfades, a second by default (`fade` is the crossfade of this push, and of the one back when it is popped; given, it also fades the track in over silence). When the audible track is popped, with `popMusic(handle)` (Lua `sound.popMusic`) or because the entity script that pushed it went away (see Who owns what a script opens), the track below fades back in from where it paused. `stopMusic(handle)` takes a track out without the fade, and with no handle means the audible track. `currentMusic()` is the audible handle and `musicStack()` lists the tracks (handle, priority, gain, whether the stream runs, how far into its file it is), for tests. Music pauses with the pause menu and the editor's freeze, and a crossfade stands still then. The limits: one audible track at a time (no layered stems), and no bar-synced transitions or stingers; a track that does not loop and ends stays in the stack, silent, until popped.
+
+```lua
+local calm = sound.music("sounds/explore.ogg", 0.5)                          -- the base track
+local fight = sound.pushMusic("sounds/boss.ogg", { priority = 10, fade = 2 }) -- crossfades over 2 s
+-- ... later
+sound.popMusic(fight)                                                         -- the exploring track resumes where it was
+```
+
 `AudioSource` also sets pitch, whether it is spatial, and how it fades with distance (`minDistance`, `maxDistance`, `rolloff`). Effects (sources and one-shots) pause with `F7` and follow the time scale; music keeps playing. The Settings panel has master, effects and music volumes, and the Properties panel edits an entity's `AudioSource`. Without an audio device the engine runs silently. See [`src/systems/audioSystem.h`](src/systems/audioSystem.h).
 
 ### Scenes
@@ -1739,7 +1768,39 @@ void update(Engine& engine, float dt) override {
 </rml>
 ```
 
-RCSS has no default style sheet, so give `div` a `display: block`. Lato is loaded as `font-family: LatoLatin`; `engine.loadUIFont` adds others. Clicks and key presses the UI uses don't reach the game, and `pointer-events: none` lets clicks pass through HUD areas. `F9` opens RmlUi's debugger to inspect elements and see style errors. In Lua there is no data model to bind: a HUD gives its elements ids and the script changes them with `ui.text`, `ui.class` and `ui.style`. The Space Aliens HUD ([`assets/games/aliens/ui/hud.rml`](assets/games/aliens/ui/hud.rml), driven by `game.lua`) is a complete example, with its menus beside it.
+RCSS has no default style sheet, so give `div` a `display: block`. Lato is loaded as `font-family: LatoLatin`; `engine.loadUIFont` adds others. Clicks and key presses the UI uses don't reach the game, and `pointer-events: none` lets clicks pass through HUD areas. `F9` opens RmlUi's debugger to inspect elements and see style errors. Lua can change a document's elements by id (`ui.text`, `ui.class`, `ui.style`), or bind it to a data model of its own (next section). The Space Aliens HUD ([`assets/games/aliens/ui/hud.rml`](assets/games/aliens/ui/hud.rml), driven by `game.lua`) is a complete example of the second, with its menus beside it.
+
+#### Data models in Lua
+
+`ui.model(name, values)` makes a data model from a Lua table, so a document written like the C++ one above (`<body data-model="hud">`, `{{ score }}`, `data-if`, `data-class-*`, `data-style-*`, `data-for`, `data-event-click`) shows what the script writes, with no ids and no `ui.text` calls:
+
+```lua
+-- Make the model BEFORE loading the documents that use it
+local hud = ui.model("hud", {
+  score = 0, lives = 3, items = {},
+  buy = function(id, name) ... end,   -- a function is an event: data-event-click="buy(item.id, item.name)"
+})
+ui.load("ui/hud.rml")
+
+hud.score = hud.score + 10                           -- the document updates at the next frame
+hud.items[1] = { name = "pear", qty = 2 }            -- an array of records, shown by data-for="item : items"
+table.insert(hud.items, { name = "fig", qty = 4 })
+hud.items[2].qty = 5
+hud.items[#hud.items] = nil                          -- nil removes the last element (or a record's field)
+```
+
+```html
+<body data-model="hud">
+  <div>{{ score }}</div>
+  <div data-class-lost="lives < 1">...</div>          <!-- data-class-NAME="expression" -->
+  <div data-for="item : items">{{ item.name }} x{{ item.qty }}</div>
+  <button data-event-click="buy(7, 'pear')">Buy</button>
+</body>
+```
+
+The table's top-level names are the variables a document may use (declare every one there: a new top-level name added later works for the model, but not for a document that was loaded before it); below that level a record's fields and an array's elements come and go freely, nested as deep as you like. A value is a number, a boolean, a string, a `vec3` (the record `x`, `y`, `z`), or a table: `{1, 2, 3}` is an array (so is `{}`), `{ a = 1 }` is a record. What `ui.model` returns is a reference: reading a number gives it, reading a table gives another reference (`hud.items[2].name`), and `#`, `ipairs`, `table.insert` and `table.remove` work on arrays, `pairs` on records. `ui.snapshot(hud.items)` copies one as plain Lua tables, `ui.findModel(name)` finds a model again, and `ui.removeModel(name)` removes it (the documents bound to it keep what they show and stop updating; references to it become errors). Event functions get the arguments the document wrote (numbers, booleans, strings).
+
+**RmlUi binds a document to its model while it loads, so the model must exist before `ui.load` of the documents that use it.** A document that was loaded first stays unbound: the engine says so in the log (`uses the data model "hud", which does not exist`), and `ui.unload` plus `ui.load` after making the model fixes it. Making a model again (a game script that runs again after Stop) puts the new values and events into the model that is there, and the documents already bound to it keep using it. The names the menus use (`pause_menu`, the menu documents' file names, `loading`) are taken. A model an entity script makes goes with that entity (removed after the documents it opened); a document that another holder keeps open when it goes keeps what it shows and stops updating. In C++ it is `engine.ui().model(name, initial, events)` with a `ModelValue` record ([`uiModel.h`](src/systems/uiModel.h)).
 
 ### Ambient occlusion
 

@@ -1,0 +1,12 @@
+<rml>
+<head>
+  <title>Click target</title>
+  <style>
+    body { width: 100%; height: 100%; }
+    button { display: block; width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <button id="target">Everything is the button</button>
+</body>
+</rml>
