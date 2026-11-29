@@ -346,7 +346,10 @@ void dragFrom(Engine &engine, testing::Steps &steps, const glm::vec3 &grab, cons
     steps.step(2, [&engine, aside, to, part]() {
       mouseEvent(glm::mix(screenOf(engine, aside), screenOf(engine, to), part / 3.0f), SDL_EVENT_MOUSE_MOTION);
     });
-  steps.step(2, [&engine, to]() { mouseEvent(screenOf(engine, to), SDL_EVENT_MOUSE_BUTTON_UP); });
+  // Held at the target a few frames before letting go: where the real pointer is moved too (Linux, Windows), the
+  // system reports that move a frame or two late, and a release before it would drop the object short of the target
+  steps.step(2, [&engine, to]() { mouseEvent(screenOf(engine, to), SDL_EVENT_MOUSE_MOTION); });
+  steps.step(4, [&engine, to]() { mouseEvent(screenOf(engine, to), SDL_EVENT_MOUSE_BUTTON_UP); });
 }
 } // namespace
 

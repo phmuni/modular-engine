@@ -99,21 +99,19 @@ jobs:
           cp "$RUNNER_TEMP/mesa/x64/opengl32.dll" "$RUNNER_TEMP/mesa/x64/libgallium_wgl.dll" bin/
           ls -la bin/*.dll
 
-      # Not required to pass until it has been seen passing. If it fails, look first at the output of this one test
-      # (does a window open, which OpenGL version does the engine report?), then at which tests fail and why.
-      - name: Behavior tests, one first (Windows, not required to pass)
+      # One test first: if it fails, its output shows whether a window opens and which OpenGL the engine reports
+      - name: Behavior tests, one first (Windows)
         if: runner.os == 'Windows'
-        continue-on-error: true
         env:
           GALLIUM_DRIVER: llvmpipe
         run: python tools/run_tests.py -v tags
 
-      - name: Behavior tests (Windows, not required to pass)
+      # Software OpenGL on two cores: the knight's long input tests take 40 to 120 s there, hence the longer limit
+      - name: Behavior tests (Windows)
         if: runner.os == 'Windows'
-        continue-on-error: true
         env:
           GALLIUM_DRIVER: llvmpipe
-        run: python tools/run_tests.py -j 2
+        run: python tools/run_tests.py -j 2 --timeout 300
 
       - name: Create a project of each kind with the launcher
         shell: bash
@@ -153,9 +151,8 @@ jobs:
         continue-on-error: true
         run: python3 tools/smoke_templates.py --cpp examples --work-dir "$RUNNER_TEMP"
 
-      - name: Smoke test of the projects' menus (Windows, not required to pass)
+      - name: Smoke test of the projects' menus (Windows)
         if: runner.os == 'Windows'
-        continue-on-error: true
         shell: bash
         env:
           GALLIUM_DRIVER: llvmpipe
