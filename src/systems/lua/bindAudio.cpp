@@ -58,7 +58,7 @@ void LuaBindings::bindAudio() {
   // music returns a handle like play does (0: nothing plays); the others take it to leave newer music alone, or
   // none for the music playing now
   sound.set_function("music", [this](const std::string &path, sol::optional<float> volume, sol::optional<bool> loop) {
-    return engine.playMusic(path, volume.value_or(1.0f), loop.value_or(true));
+    return ownership().playMusic(path, volume.value_or(1.0f), loop.value_or(true));
   });
   sound.set_function("stopMusic", [this](sol::optional<uint32_t> handle) { engine.stopMusic(handle.value_or(0)); });
   sound.set_function("setMusicVolume", [this](float volume, sol::optional<uint32_t> handle) {

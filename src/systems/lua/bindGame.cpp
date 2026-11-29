@@ -70,10 +70,10 @@ void LuaBindings::bindGame() {
   time.set_function("delta", &GameTime::delta, &engine.time());
   // time.after(2, function() ... end) once, time.every(1, fn) repeatedly; both return a handle for time.cancel
   time.set_function("after", [this](float seconds, sol::protected_function action) {
-    return engine.time().after(seconds, callback(std::move(action), "time.after"));
+    return ownership().after(seconds, callback(std::move(action), "time.after"));
   });
   time.set_function("every", [this](float seconds, sol::protected_function action) {
-    return engine.time().every(seconds, callback(std::move(action), "time.every"));
+    return ownership().every(seconds, callback(std::move(action), "time.every"));
   });
   time.set_function("cancel", &GameTime::cancel, &engine.time());
 
@@ -98,14 +98,17 @@ void LuaBindings::bindGame() {
   });
   tween.set_function("value", [this](float from, float to, float seconds, sol::optional<std::string> ease,
                                      sol::protected_function onValue, sol::optional<sol::protected_function> onComplete) {
-    return engine.tween().value(
+    return ownership().tweenValue(
         from, to, seconds, easeNamed(ease.value_or("linear")),
-        [this, onValue = sol::main_protected_function(onValue)](float value) { // kept as callback() does
-          const sol::protected_function_result result = onValue(value);
-          if (!result.valid()) {
-            const sol::error error = result;
-            report("tween.value", error.what());
-          }
+        // kept through the main thread as callback() does, and run as the entity script that made it
+        [this, owner = ownership().current(), onValue = sol::main_protected_function(onValue)](float value) {
+          asOwner(owner, [&] {
+            const sol::protected_function_result result = onValue(value);
+            if (!result.valid()) {
+              const sol::error error = result;
+              report("tween.value", error.what());
+            }
+          });
         },
         onComplete ? callback(*onComplete, "tween.value") : std::function<void()>());
   });

@@ -71,12 +71,15 @@ std::optional<PlayerSettings::Value> LuaBindings::luaToValue(const sol::object &
 // (collected) by the time the callback runs.
 std::function<void()> LuaBindings::callback(sol::protected_function handler, std::string where) {
   sol::main_protected_function kept = std::move(handler);
-  return [this, handler = std::move(kept), where = std::move(where)]() {
-    const sol::protected_function_result result = handler();
-    if (!result.valid()) {
-      const sol::error error = result;
-      report(where, error.what());
-    }
+  // Runs as the entity script that made it (-1: the game's), so what it opens belongs to the same owner
+  return [this, owner = ownership().current(), handler = std::move(kept), where = std::move(where)]() {
+    asOwner(owner, [&] {
+      const sol::protected_function_result result = handler();
+      if (!result.valid()) {
+        const sol::error error = result;
+        report(where, error.what());
+      }
+    });
   };
 }
 

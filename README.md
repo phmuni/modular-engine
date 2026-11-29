@@ -489,6 +489,33 @@ to scripts with sol2:
 engine.scripts().lua()["celebrate"] = [&] { /* ... */ };   // in Lua: celebrate()
 ```
 
+#### Who owns what a script opens
+
+Scripts come in two layers. The game script (with the `--script` side script, and C++) lives the whole game: the main
+menu, the HUD, the pause menu, the score and the music across levels are its, and stay until it closes them. An entity
+script lives and dies with its entity, and so with its scene. So what an entity script opens belongs to that entity and
+goes away with it: the documents it loads (`ui.load`), the menus it opens (`ui.menu`), the music it starts
+(`sound.music`), the timers (`time.after`, `time.every`) and tweens (`tween.value`) it starts, and the click handlers it
+adds (`ui.onClick`). This holds whether the entity is destroyed, its scene is unloaded or replaced, a streamed area goes
+away, or the editor's Stop ends the session. It also holds for what the entity's coroutines (`self:run`) and callbacks
+(a timer, a tween, a click handler) open, since they run as the entity's script.
+
+```lua
+-- scripts/boss.lua, on the boss entity
+function onStart(self)
+  ui.load("ui/boss.rml")                  -- the boss's health bar
+  sound.music("sounds/boss.ogg")          -- the fight's music
+end
+-- Both are gone when the boss dies, and when the area it is in is streamed out.
+```
+
+A document or menu that the game script (or another entity) also opened stays open until the last holder lets go: the
+game script holding it counts as a holder that never goes, and a `ui.load` from the game script after the entity's
+promotes it to the game's. `ui.unload` still closes a document for everyone. A `tween.to` of an entity belongs to that
+entity, as before. C++ code that calls the same API (`engine.ui().load`, `engine.time().after`...) is the game's, and
+nothing releases it: pass an owner entity to `GameTime::after`, `every`, `GameTween::value` and `GameUI::onClick` to
+have it go with that entity.
+
 ### One API for C++ and Lua
 
 Everything above is implemented once, in C++, and Lua only adapts types and calls it (the rule at the top of

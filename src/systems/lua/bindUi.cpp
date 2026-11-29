@@ -45,8 +45,10 @@
 void LuaBindings::bindUi() {
   // ui: RmlUi documents, changed by element id
   sol::table ui = lua.create_named_table("ui");
-  ui.set_function("load", &GameUI::load, &engine.ui());
-  ui.set_function("unload", &GameUI::unload, &engine.ui());
+  // What an entity script opens (documents, menus, music, timers, tweens, click handlers) goes when the entity does: see
+  // ScriptOwnership
+  ui.set_function("load", [this](const std::string &path) { return ownership().loadDocument(path); });
+  ui.set_function("unload", [this](const std::string &path) { return ownership().unloadDocument(path); });
   // ui.loadFont("fonts/Pixel.ttf"): documents use it by the family name inside the file; with fallback = true it
   // also supplies glyphs the other fonts lack
   ui.set_function("loadFont", [this](const std::string &path, sol::optional<bool> fallback) {
@@ -104,7 +106,7 @@ void LuaBindings::bindUi() {
           report("ui.menu", "ui.menu: escape is \"none\", \"back\", \"close\" or \"quit\", not \"" + mode + "\"");
       }
     }
-    return engine.ui().menu(path, options);
+    return ownership().openMenu(path, options);
   });
   // The loading screen: ui.loadingScreen{ document = "ui/loading.rml", delay = 0.2, minimumTime = 0.5 } shows that
   // document when a loadScene takes more than a moment (ui.loadingScreen(true) takes the defaults, false turns it
@@ -134,6 +136,6 @@ void LuaBindings::bindUi() {
   ui.set_function("click", &GameUI::click, &engine.ui());
   ui.set_function("isVisible", &GameUI::isVisible, &engine.ui());
   ui.set_function("onClick", [this](const std::string &id, sol::protected_function handler) {
-    return engine.ui().onClick(id, callback(std::move(handler), "ui.onClick"));
+    return ownership().onClick(id, callback(std::move(handler), "ui.onClick"));
   });
 }

@@ -1060,13 +1060,13 @@ function time.elapsed() end
 ---@return number
 function time.delta() end
 
----Calls a function once after some seconds of game time.
+---Calls a function once after some seconds of game time. From an entity script, the timer is cancelled when the entity goes.
 ---@param seconds number
 ---@param action fun()
 ---@return integer handle For time.cancel
 function time.after(seconds, action) end
 
----Calls a function every so many seconds of game time.
+---Calls a function every so many seconds of game time. From an entity script, the timer is cancelled when the entity goes.
 ---@param seconds number
 ---@param action fun()
 ---@return integer handle For time.cancel
@@ -1105,7 +1105,8 @@ tween = {}
 ---@return integer handle For tween.cancel (0 if nothing started)
 function tween.to(entity, property, value, seconds, easing, onComplete) end
 
----Calls a function every frame with a number going from `from` to `to` (ending exactly on `to`).
+---Calls a function every frame with a number going from `from` to `to` (ending exactly on `to`). From an entity script,
+---the tween is cancelled when the entity goes.
 ---@param from number
 ---@param to number
 ---@param seconds number
@@ -1428,7 +1429,7 @@ function sound.isPlaying(handle) end
 ---@param path string
 function sound.preload(path) end
 
----Plays music, replacing what plays.
+---Plays music, replacing what plays. Started by an entity script, it stops when the entity goes (if it still plays).
 ---@param path string
 ---@param volume? number Defaults to 1
 ---@param loop? boolean Defaults to true
@@ -1566,7 +1567,8 @@ function settings.reset(name) end
 ---@class ui
 ui = {}
 
----Loads and shows a document (the same one when loaded again); false if it cannot be loaded.
+---Loads and shows a document (the same one when loaded again); false if it cannot be loaded. Loaded by an entity script,
+---the document is that entity's and closes with it (unless the game script or another entity also holds it).
 ---@param path string Relative to assets/
 ---@return boolean
 function ui.load(path) end
@@ -1638,6 +1640,7 @@ function Menu:name() end
 ---`show('screen')`, `back()`, `close()`, `quit()`, `open('ui/other.rml')` (another menu on top; `back()` returns) and
 ---`action('name')`, which calls `onMenuAction(menu, name)` in the game script. Only the menu opened last takes input.
 ---Calling it again with other options changes them. Elements are changed by id with ui.text and the rest, once it is opened.
+---Opened by an entity script, the menu is closed when the entity goes (unless the game script or another entity also holds it).
 ---@param path string Relative to assets/
 ---@param options? MenuOptions
 ---@return Menu

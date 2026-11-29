@@ -71,12 +71,19 @@ public:
   // animation event of its state machine
   void animationEvent(Entity entity, const AnimationEvent &event);
 
+  // An entity is being destroyed: what its script opened (documents, menus, music, timers, tweens, click handlers)
+  // goes with it. SceneSystem calls it for every entity it destroys; update() also catches any that were removed
+  // another way. The game script's things are not touched.
+  void entityDestroyed(Entity entity);
+
   // The Lua state, to give scripts more functions or types from C++ (with sol2)
   sol::state &lua();
 
   // The last error (file:line: message), until that script loads and runs cleanly again; empty when all is well
   const std::string &getLastError() const;
   size_t getInstanceCount() const;
+  // How many entities hold something their script opened (see scriptOwnership.h), for tests
+  size_t getOwnerCount() const;
 
 private:
   struct Impl;

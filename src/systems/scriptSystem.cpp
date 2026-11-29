@@ -29,6 +29,7 @@
 #include "systems/playerSettings.h"
 #include "systems/renderSystem.h"
 #include "systems/saveData.h"
+#include "systems/scriptOwnership.h"
 #include <RmlUi/Core.h>
 #include <algorithm>
 #include <cmath>
@@ -75,6 +76,7 @@ struct ScriptSystem::Impl : LuaHost {
     std::vector<ScriptProperty> properties; // from the file's `properties` table, by name
     bool started = false;
     bool broken = false; // failed to load or run: waits for the file to change
+    Entity owner = -1;   // the entity it is the script of; -1 for the game's, the side script and declared-only ones
   };
   std::unordered_map<Entity, Instance> instances;
   // Scripts read only to list their properties for the editor, by resolved path (no entity runs them)
@@ -110,9 +112,10 @@ struct ScriptSystem::Impl : LuaHost {
   std::string lastErrorPath;
   float reloadCheck = 0.0f;
 
+  ScriptOwnership owned;
   LuaBindings bindings;
 
-  explicit Impl(Engine &e) : engine(e), bindings(e, lua, *this) {
+  explicit Impl(Engine &e) : engine(e), owned(e), bindings(e, lua, *this) {
     lua.open_libraries(sol::lib::base, sol::lib::math, sol::lib::string, sol::lib::table, sol::lib::os,
                        sol::lib::io, sol::lib::coroutine, sol::lib::utf8, sol::lib::package);
     // require("enemies") finds assets/scripts/enemies.lua
@@ -130,10 +133,14 @@ struct ScriptSystem::Impl : LuaHost {
     LOG_E("[Script] %s", message.c_str());
   }
 
-  // Runs a script function if the script defines it; false (and reported) if it raised an error
+  ScriptOwnership &ownership() override { return owned; }
+
+  // Runs a script function if the script defines it; false (and reported) if it raised an error. What the function
+  // opens belongs to the instance's entity.
   template <typename... Args> bool call(Instance &instance, const char *name, Args &&...args) {
     if (instance.broken)
       return false;
+    ScriptOwnership::Scope scope(owned, instance.owner);
     sol::object function = instance.environment.raw_get<sol::object>(name);
     if (!function.is<sol::protected_function>())
       return true;
@@ -155,6 +162,7 @@ struct ScriptSystem::Impl : LuaHost {
       instance.broken = true;
       return false;
     }
+    ScriptOwnership::Scope scope(owned, instance.owner); // its top level may open things too
     if (!instance.environment.valid())
       instance.environment = sol::environment(lua, sol::create, lua.globals());
     // Read here rather than by Lua, to name it by its short path in error messages ("scripts/coin.lua:12: ...")
@@ -299,6 +307,7 @@ struct ScriptSystem::Impl : LuaHost {
         return;
       Instance &instance = instances[entity];
       instance.written = script.path;
+      instance.owner = entity;
       instance.path = EngineConfig::resolveAsset(script.path);
       load(instance);
     });
@@ -311,6 +320,7 @@ struct ScriptSystem::Impl : LuaHost {
       reloadChanged();
     }
     syncInstances();
+    owned.releaseDead();
     if (!routines.empty())
       pruneRoutines();
 
@@ -407,6 +417,7 @@ struct ScriptSystem::Impl : LuaHost {
       finishRoutine(routine);
       return;
     }
+    ScriptOwnership::Scope scope(owned, routine->owner); // what the coroutine opens belongs to its entity
     lua_State *thread = routine->thread.thread_state();
     int results = 0;
     const int status = lua_resume(thread, lua.lua_state(), 0, &results);
@@ -463,8 +474,11 @@ ScriptSystem::~ScriptSystem() = default;
 
 void ScriptSystem::update(float deltaTime) { m_impl->update(deltaTime); }
 
+void ScriptSystem::entityDestroyed(Entity entity) { m_impl->owned.release(entity); }
+
 void ScriptSystem::reset() {
   Impl &impl = *m_impl;
+  impl.owned.releaseAll(); // the entities are replaced wholesale: what their scripts opened goes with them
   impl.instances.clear();
   while (!impl.routines.empty())
     impl.finishRoutine(impl.routines.begin()->second);
@@ -542,3 +556,4 @@ void ScriptSystem::animationStateChanged(Entity entity, const std::string &from,
 }
 void ScriptSystem::animationEvent(Entity entity, const AnimationEvent &event) { m_impl->animationEvent(entity, event); }
 size_t ScriptSystem::getInstanceCount() const { return m_impl->instances.size(); }
+size_t ScriptSystem::getOwnerCount() const { return m_impl->owned.ownerCount(); }

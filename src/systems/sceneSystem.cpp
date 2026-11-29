@@ -10,6 +10,7 @@
 #include "systems/lightSystem.h"
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
+#include "systems/scriptSystem.h"
 
 void SceneSystem::destroyEntity(Entity entity) {
   // Children go with their parent, the deepest first
@@ -21,6 +22,8 @@ void SceneSystem::destroyEntity(Entity entity) {
 }
 
 void SceneSystem::destroySingle(Entity entity) {
+  if (m_systemManager.hasSystem<ScriptSystem>())
+    m_systemManager.getSystem<ScriptSystem>().entityDestroyed(entity); // what its script opened goes with it
   const bool hadModel = m_componentManager.has<Model>(entity);
 
   if (m_componentManager.has<Light>(entity)) {

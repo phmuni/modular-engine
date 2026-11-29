@@ -27,6 +27,8 @@ public:
   // Closes a document load() opened and forgets it (loading it again reads it anew); false if it was not open. For a
   // game whose scene goes away, its HUD with it.
   bool unload(const std::string &path);
+  // Whether load() opened the document and unload() has not closed it
+  bool isLoaded(const std::string &path) const;
 
   // Loads a font file (path relative to assets/); documents use it by the family name inside the file. With `fallback`
   // it also serves glyphs the other fonts lack (symbols, other scripts). False if the file could not be read.
@@ -45,7 +47,11 @@ public:
   // An attribute ("src" of an image, "value" of an input)
   void attribute(const std::string &id, const std::string &name, const std::string &value);
   // Calls the handler whenever the element is clicked; false if there is no such element
-  bool onClick(const std::string &id, std::function<void()> handler);
+  // `owner` is the entity whose script added the handler (-1: the game's): dropClicks removes its handlers when that
+  // entity goes away (see ScriptSystem).
+  bool onClick(const std::string &id, std::function<void()> handler, int owner = -1);
+  // Removes every click handler added with that owner
+  void dropClicks(int owner);
   // Clicks the first element that is shown and matches an RCSS selector ("button.quit", "#play",
   // "[data-event-click*=options]"), as if the player had: its data-event-click runs. For driving a game's menus from a
   // script (smoke tests); false if nothing shown matches.

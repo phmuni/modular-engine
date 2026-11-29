@@ -14,20 +14,27 @@ bool GameTime::isPaused() const { return m_engine.getState(Toggle::Paused); }
 
 void GameTime::setPaused(bool paused) { m_engine.setState(Toggle::Paused, paused); }
 
-int GameTime::after(float seconds, std::function<void()> action) {
-  m_timers.push_back({m_nextId, std::max(seconds, 0.0f), 0.0f, std::move(action)});
+int GameTime::after(float seconds, std::function<void()> action, Entity owner) {
+  m_timers.push_back({m_nextId, std::max(seconds, 0.0f), 0.0f, std::move(action), owner});
   return m_nextId++;
 }
 
-int GameTime::every(float seconds, std::function<void()> action) {
+int GameTime::every(float seconds, std::function<void()> action, Entity owner) {
   // Not 0: that would run it every frame, and more than once if the clock allowed
   const float interval = std::max(seconds, 0.001f);
-  m_timers.push_back({m_nextId, interval, interval, std::move(action)});
+  m_timers.push_back({m_nextId, interval, interval, std::move(action), owner});
   return m_nextId++;
 }
 
 void GameTime::cancel(int timer) {
   m_timers.erase(std::remove_if(m_timers.begin(), m_timers.end(), [&](const Timer &t) { return t.id == timer; }),
+                 m_timers.end());
+}
+
+void GameTime::cancelOwned(Entity owner) {
+  if (owner == -1)
+    return;
+  m_timers.erase(std::remove_if(m_timers.begin(), m_timers.end(), [&](const Timer &t) { return t.owner == owner; }),
                  m_timers.end());
 }
 

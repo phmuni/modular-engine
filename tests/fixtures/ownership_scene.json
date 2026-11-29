@@ -1,0 +1,8 @@
+{
+  "format": "modular-engine-scene",
+  "version": 1,
+  "entities": [
+    { "name": "Owner Camera", "components": { "Transform": {}, "Camera": { "active": true } } },
+    { "name": "Owner", "components": { "Transform": {}, "Script": { "path": "../tests/fixtures/ownership_entity.lua" } } }
+  ]
+}

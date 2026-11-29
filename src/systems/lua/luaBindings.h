@@ -15,13 +15,14 @@
 #include "systems/collisionSystem.h"
 #include "systems/gameTween.h"
 #include "systems/playerSettings.h"
+#include "systems/scriptOwnership.h"
 #include <functional>
 #include <optional>
 #include <sol/sol.hpp>
 #include <string>
 
-// What the bindings need from the script system itself: its error reports, the Lua objects of entities and the
-// coroutines. ScriptSystem implements it.
+// What the bindings need from the script system itself: its error reports, the Lua objects of entities, the
+// coroutines and who owns what a script opens. ScriptSystem implements it.
 class LuaHost {
 public:
   virtual ~LuaHost() = default;
@@ -30,6 +31,8 @@ public:
   virtual sol::table &fieldsOf(Entity entity) = 0;
   virtual int startRoutine(const sol::protected_function &function, Entity owner, const char *where) = 0;
   virtual void stopRoutine(int id) = 0;
+  // Which entity script is running, for what a script opens to belong to it (see scriptOwnership.h)
+  virtual ScriptOwnership &ownership() = 0;
 };
 
 class LuaBindings {
@@ -62,6 +65,7 @@ private:
     return host.startRoutine(function, owner, where);
   }
   void stopRoutine(int id) { host.stopRoutine(id); }
+  ScriptOwnership &ownership() { return host.ownership(); }
 
   void bindMath();     // bindMath.cpp: vec3, Transform, Light
   void bindEntity();   // bindEntity.cpp: Entity
@@ -78,6 +82,13 @@ private:
   sol::object valueToLua(const PlayerSettings::Value &value);
   static std::optional<PlayerSettings::Value> luaToValue(const sol::object &value);
   std::function<void()> callback(sol::protected_function handler, std::string where);
+  // Runs `body` as the entity script that handed the callback over (not at all once that entity is gone)
+  template <typename Body> void asOwner(Entity owner, Body &&body) {
+    if (owner != -1 && !engine.isAlive(owner))
+      return;
+    ScriptOwnership::Scope scope(ownership(), owner);
+    body();
+  }
   static std::optional<glm::vec3> vectorField(const sol::table &table, const char *key);
   static EntityDesc entityDesc(const sol::optional<sol::table> &options);
   uint32_t layerMaskOf(const sol::table &names);

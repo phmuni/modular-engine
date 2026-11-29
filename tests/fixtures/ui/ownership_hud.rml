@@ -1,0 +1,11 @@
+<rml>
+<head>
+	<title>A plain document, for the script ownership tests</title>
+	<style>
+		body, div { display: block; font-family: LatoLatin; font-size: 12dp; }
+	</style>
+</head>
+<body>
+	<div id="hud_label">HUD</div>
+</body>
+</rml>

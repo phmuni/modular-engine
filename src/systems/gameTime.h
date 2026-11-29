@@ -5,6 +5,7 @@
 // Game time is what frames advance by: the real frame time times the scale, and nothing while paused or while the
 // editor has the game frozen. Timers run on it, so a paused game keeps its timers where they were.
 
+#include "foundation/ecs/entityManager.h"
 #include <functional>
 #include <vector>
 
@@ -27,10 +28,14 @@ public:
   // Calls `action` once after `seconds` of game time, or every `seconds`; returns a handle for cancel. Called
   // between frames, so an action can create and destroy entities. Timers belong to the game, not to a scene: they
   // outlive loadScene, and a stopped play session (the editor's Stop) cancels them.
-  int after(float seconds, std::function<void()> action);
-  int every(float seconds, std::function<void()> action);
+  // `owner` is the entity whose script made the timer (-1: the game's, which nothing ends): cancelOwned drops its timers
+  // when that entity goes away (see ScriptSystem).
+  int after(float seconds, std::function<void()> action, Entity owner = -1);
+  int every(float seconds, std::function<void()> action, Entity owner = -1);
   // A timer that has already run (or never existed) is not an error
   void cancel(int timer);
+  // Cancels every timer made with that owner
+  void cancelOwned(Entity owner);
 
   // Cancels every timer and restarts the clock, for a new play session
   void clear();
@@ -43,6 +48,7 @@ private:
     float remaining;
     float interval; // 0: once
     std::function<void()> action;
+    Entity owner = -1;
   };
 
   Engine &m_engine;

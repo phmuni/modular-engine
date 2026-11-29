@@ -149,13 +149,13 @@ int GameTween::to(const GameEntity &entity, TweenProperty property, const glm::v
 }
 
 int GameTween::value(float from, float to, float seconds, Ease ease, std::function<void(float)> onValue,
-                     std::function<void()> onComplete) {
+                     std::function<void()> onComplete, Entity owner) {
   auto apply = [from, to, onValue = std::move(onValue)](float progress) {
     if (onValue)
       onValue(from + (to - from) * progress);
   };
   m_items.push_back(std::make_shared<Item>(Item{m_nextId, 0.0f, std::max(seconds, 0.0f), ease, -1, -1,
-                                                 std::move(apply), std::move(onComplete), false}));
+                                                 std::move(apply), std::move(onComplete), false, owner}));
   return m_nextId++;
 }
 
@@ -169,6 +169,17 @@ void GameTween::remove(int id) {
 }
 
 void GameTween::cancel(int tween) { remove(tween); }
+
+void GameTween::cancelOwned(Entity owner) {
+  if (owner == -1)
+    return;
+  std::vector<int> mine;
+  for (const std::shared_ptr<Item> &item : m_items)
+    if (item->scriptOwner == owner)
+      mine.push_back(item->id);
+  for (int id : mine)
+    remove(id);
+}
 
 void GameTween::clear() {
   for (const std::shared_ptr<Item> &item : m_items)

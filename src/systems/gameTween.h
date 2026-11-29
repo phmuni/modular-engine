@@ -60,10 +60,14 @@ public:
   int to(const GameEntity &entity, TweenProperty property, const glm::vec3 &target, float seconds,
          Ease ease = Ease::Linear, std::function<void()> onComplete = nullptr);
   // Calls `onValue` each frame with a number going from `from` to `to`, ending exactly on `to`
+  // `owner` is the entity whose script made the tween (-1: the game's): cancelOwned stops its tweens when that entity
+  // goes away (see ScriptSystem).
   int value(float from, float to, float seconds, Ease ease, std::function<void(float)> onValue,
-            std::function<void()> onComplete = nullptr);
+            std::function<void()> onComplete = nullptr, Entity owner = -1);
   // Stops it where it is, without calling onComplete; one that has finished (or never existed) is not an error
   void cancel(int tween);
+  // Stops every plain-number tween made with that owner, without their completion callbacks
+  void cancelOwned(Entity owner);
 
   // Cancels every tween, for a new play session
   void clear();
@@ -81,6 +85,7 @@ private:
     std::function<void(float)> apply; // given the eased progress
     std::function<void()> onComplete;
     bool cancelled = false; // set while it may be running, so it does not report completing
+    Entity scriptOwner = -1; // the entity whose script made a plain-number tween
   };
 
   void remove(int id);

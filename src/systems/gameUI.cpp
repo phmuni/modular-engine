@@ -11,11 +11,33 @@
 namespace {
 class ClickListener final : public Rml::EventListener {
 public:
-  explicit ClickListener(std::function<void()> handler) : m_handler(std::move(handler)) {}
-  void ProcessEvent(Rml::Event &) override { m_handler(); }
+  ClickListener(std::function<void()> handler, int owner, int &dispatching)
+      : m_handler(std::move(handler)), m_owner(owner), m_dispatching(dispatching) {}
+  void ProcessEvent(Rml::Event &) override {
+    ++m_dispatching;
+    m_handler();
+    --m_dispatching;
+  }
+  // The element went away (its document closed) or the listener was removed from it
+  void OnDetach(Rml::Element *) override { m_element = nullptr; }
+
+  int owner() const { return m_owner; }
+  Rml::Element *element() const { return m_element; }
+  void attach(Rml::Element *element) {
+    m_element = element;
+    element->AddEventListener(Rml::EventId::Click, this);
+  }
+  void detach() {
+    if (m_element)
+      m_element->RemoveEventListener(Rml::EventId::Click, this);
+    m_element = nullptr;
+  }
 
 private:
   std::function<void()> m_handler;
+  int m_owner;
+  int &m_dispatching;
+  Rml::Element *m_element = nullptr;
 };
 } // namespace
 
@@ -23,6 +45,22 @@ struct GameUI::Impl {
   Engine &engine;
   std::unordered_map<std::string, Rml::ElementDocument *> documents; // by path as written
   std::vector<std::unique_ptr<ClickListener>> listeners;
+  // Listeners taken off their element, kept until no click handler is running (a handler may drop itself)
+  std::vector<std::unique_ptr<ClickListener>> retired;
+  int dispatching = 0;
+
+  // Click handlers of elements that are gone are not kept forever
+  void sweepListeners() {
+    for (auto it = listeners.begin(); it != listeners.end();)
+      if (!(*it)->element()) {
+        retired.push_back(std::move(*it));
+        it = listeners.erase(it);
+      } else {
+        ++it;
+      }
+    if (dispatching == 0)
+      retired.clear();
+  }
 
   explicit Impl(Engine &e) : engine(e) {}
 
@@ -66,6 +104,8 @@ bool GameUI::load(const std::string &path) {
     m_impl->documents[path] = document;
   return document != nullptr;
 }
+
+bool GameUI::isLoaded(const std::string &path) const { return m_impl->documents.count(path) > 0; }
 
 bool GameUI::unload(const std::string &path) {
   auto it = m_impl->documents.find(path);
@@ -117,13 +157,29 @@ void GameUI::attribute(const std::string &id, const std::string &name, const std
     element->SetAttribute(name, value);
 }
 
-bool GameUI::onClick(const std::string &id, std::function<void()> handler) {
+bool GameUI::onClick(const std::string &id, std::function<void()> handler, int owner) {
   Rml::Element *element = m_impl->find(id);
   if (!element)
     return false;
-  m_impl->listeners.push_back(std::make_unique<ClickListener>(std::move(handler)));
-  element->AddEventListener(Rml::EventId::Click, m_impl->listeners.back().get());
+  m_impl->sweepListeners();
+  m_impl->listeners.push_back(std::make_unique<ClickListener>(std::move(handler), owner, m_impl->dispatching));
+  m_impl->listeners.back()->attach(element);
   return true;
+}
+
+void GameUI::dropClicks(int owner) {
+  if (owner == -1)
+    return;
+  for (auto it = m_impl->listeners.begin(); it != m_impl->listeners.end();) {
+    if ((*it)->owner() == owner) {
+      (*it)->detach();
+      m_impl->retired.push_back(std::move(*it));
+      it = m_impl->listeners.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  m_impl->sweepListeners();
 }
 
 bool GameUI::click(const std::string &selector) {
