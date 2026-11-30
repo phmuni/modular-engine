@@ -1,5 +1,6 @@
 #pragma once
-// Performance test of the final paper: 2 directional lights, 12 untextured models and 100,000 particles.
+// Performance test of the final paper: a still frame of the example game (3 lights, ship, 12 invaders,
+// 2 bullets, all untextured) with 100,000 particles.
 // Records every frame time after a warm-up and writes a summary and a CSV, then closes the engine.
 
 #include <glad/glad.h> // before SDL, for glGetString
@@ -7,6 +8,7 @@
 #include "SDL3/SDL.h"
 #include "components/particleEmitter.h"
 #include "components/transform.h"
+#include "foundation/core/config.h"
 #include "foundation/core/engine.h"
 #include "systems/particleSystem.h"
 #include <algorithm>
@@ -88,20 +90,50 @@ public:
     if (m_options.fullscreen)
       SDL_SetWindowFullscreen(SDL_GL_GetCurrentWindow(), true);
 
+    // A still frame of the example game: same camera, lights, models and starfield, but nothing moves.
     engine.createLightEntity("Sun", glm::vec3(0.0f), glm::vec3(-0.8f, -0.25f, 0.1f), glm::vec3(1.0f, 0.0f, 0.0f),
                              LightType::Directional, 1.4f, 0.0f, 0.0f);
-    engine.createLightEntity("Fill", glm::vec3(0.0f), glm::vec3(0.8f, -0.22f, 0.15f), glm::vec3(0.0f, 1.0f, 0.0f),
+    engine.createLightEntity("Fill", glm::vec3(0.0f), glm::vec3(0.8f, -0.22f, 0.15f), glm::vec3(0.0f, 0.0f, 1.0f),
                              LightType::Directional, 0.95f, 0.0f, 0.0f);
+    engine.createLightEntity("Overhead", glm::vec3(0.0f, 12.0f, -15.0f), glm::vec3(0.0f, -1.0f, 0.5f),
+                             glm::vec3(1.0f), LightType::Spot, 10.0f, glm::cos(glm::radians(80.0f)),
+                             glm::cos(glm::radians(85.0f)));
     engine.createCameraEntity("Camera", glm::vec3(0.0f, 14.0f, 18.0f), 0.0f, -35.0f, 55.0f);
 
+    engine.entities()
+        .create("Player")
+        .withModel("../assets/models/spaceship/spaceship.obj", glm::vec3(0.0f, 0.0f, 8.0f), glm::vec3(0.0f),
+                   glm::vec3(1.4f, 0.6f, 1.4f))
+        .withSolidColor(glm::vec3(0.8f))
+        .build();
+
+    // 12 invaders in two rows
     for (int i = 0; i < 12; ++i) {
-      const glm::vec3 position((i % 6 - 2.5f) * 2.4f, 0.0f, -8.0f + (i / 6) * 2.0f);
+      const int row = i / 6;
+      const float x = (i % 6 - 2.5f) * 2.4f + (row == 0 ? -0.6f : 0.6f);
+      const glm::vec3 position(x, std::sin(x * 0.4f) * 0.3f, -10.0f + row * 1.5f);
+      const glm::vec3 color = glm::mix(glm::vec3(0.2f, 0.8f, 0.2f), glm::vec3(1.0f, 0.08f, 0.08f), row / 4.0f);
       engine.entities()
-          .create("Model")
-          .withModel("../assets/models/alien/alien.glb", position, glm::vec3(-90.0f), glm::vec3(1.1f, 0.5f, 1.1f))
-          .withSolidColor(glm::vec3(0.8f, 0.8f, 0.8f))
+          .create("Invader")
+          // the rotation the game gives a moving invader
+          .withModel("../assets/models/alien/alien.glb", position, glm::vec3(0.0f, -90.0f, 0.0f),
+                     glm::vec3(1.1f, 0.5f, 1.1f))
+          .withSolidColor(color)
           .build();
     }
+
+    // One bullet of each side
+    engine.entities()
+        .create("PlayerBullet")
+        .withModel(EngineConfig::MODEL_BOX, glm::vec3(0.0f, 0.0f, 3.0f), glm::vec3(0.0f), glm::vec3(0.12f, 0.12f, 1.2f))
+        .withEmission(glm::vec3(0.15f, 1.0f, 0.75f), 7.0f)
+        .build();
+    engine.entities()
+        .create("EnemyBullet")
+        .withModel(EngineConfig::MODEL_BOX, glm::vec3(3.0f, 0.0f, -1.0f), glm::vec3(0.0f),
+                   glm::vec3(0.22f, 0.22f, 0.70f))
+        .withEmission(glm::vec3(1.0f, 0.18f, 0.08f), 7.0f)
+        .build();
 
     m_emitter = engine.entities()
                     .create("Particles")
@@ -112,7 +144,7 @@ public:
     p.maxParticles = kParticles;
     p.particleLifetime = 9.0f;
     p.emitRate = 1.2f * kParticles / p.particleLifetime; // slightly above what keeps the pool full
-    p.speed = 6.0f;
+    p.speed = 12.0f;
     p.speedVariance = 3.5f;
     p.size = 0.09f;
     p.sizeDecay = 0.0f;

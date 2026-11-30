@@ -17,6 +17,6 @@ O executável sai em `bin/`.
     ./bin/engine --benchmark --no-vsync --fullscreen --out run1
 
 ## Teste de desempenho
-Cena: 2 luzes direcionais, 12 modelos sem textura e 100.000 partículas. Após 15 s de aquecimento, mede o tempo de cada quadro por 60 s (`--seconds` muda) e fecha. Gera `run1.txt` (resumo: GPU, resolução, VSync, FPS médio, desvio, percentis) e `run1.csv` (todos os quadros).
+Cena: um quadro parado do jogo de exemplo (2 luzes direcionais e 1 focal, nave, 12 invasores e 2 projéteis, sem texturas) com 100.000 partículas. Após 15 s de aquecimento, mede o tempo de cada quadro por 60 s (`--seconds` muda) e fecha. Gera `run1.txt` (resumo: GPU, resolução, VSync, FPS médio, desvio, percentis) e `run1.csv` (todos os quadros).
 
 Sem `--no-vsync` o VSync fica ligado e o FPS é limitado pela taxa do monitor. Rode 5 vezes, com `--out run1` ... `run5`, com o computador sem outros programas abertos.
