@@ -1,5 +1,5 @@
 #pragma once
-// PBR material with diffuse, specular, normal, and emission textures.
+// Phong material with diffuse, specular, normal, and emission textures.
 
 #include <filesystem>
 #include <glad/glad.h>

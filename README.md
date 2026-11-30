@@ -11,6 +11,8 @@
 
 Built on a robust **Entity-Component-System (ECS)** architecture with flexible rendering capabilities using OpenGL and SDL3.
 
+**Final paper (TCC) version:** see [TCC.md](TCC.md).
+
 [Features](#features) · [Architecture](#architecture) · [Installation](#installation) · [Usage](#usage) · [Contributing](#contributing)
 
 </div>
@@ -42,16 +44,16 @@ Built on a robust **Entity-Component-System (ECS)** architecture with flexible r
 | **App Base Class**         | Simple `App` interface with `setup()` and `update()` for clean game logic      |
 | **Generic Components**     | Any plain struct works as a component — no base class required                 |
 | **OpenGL Rendering**       | Modern graphics API integration with full shader support                       |
-| **PBR Material System**    | Per-submesh materials with diffuse, specular, normal, and emission maps        |
+| **Material System**        | Phong materials per submesh: diffuse, specular and emission maps (normal maps are loaded, not yet applied) |
 | **Solid Color Fallback**   | Centralized solid color texture generation and caching for simple rendering    |
-| **Resource Caching**       | Automatic texture caching with handle-based resource management                |
-| **Shadow Mapping**         | Real-time shadow rendering with configurable depth maps                        |
+| **Resource Caching**       | Handle-based mesh cache; textures set through the API are cached too           |
+| **Shadow Mapping**         | Real-time shadows cast by the first directional light                          |
 | **Asset Loading**          | OBJ (Tiny_Obj) and GLB (tinygltf) support with automated resource management                    |
-| **Camera System**          | Flexible camera control with quaternion-based rotations                        |
+| **Camera System**          | Yaw and pitch camera control                                                   |
 | **Input System**           | Keyboard and mouse handling via SDL3                                           |
-| **Lighting System**        | Directional, point, and spotlight types with intensity and cutoff controls     |
+| **Lighting System**        | Phong directional, point and spot lights (up to 10)                            |
 | **Transparency & Sorting** | Back-to-front sorting for transparent objects with opacity support             |
-| **Particle System**        | Advanced emitter with cone/sphere/box shapes, attraction, and recycling        |
+| **Particle System**        | Advanced emitter with cone/sphere/box shapes, attraction (with recycling)         |
 | **UI Integration**         | ImGui-based editor with material inspector, light tweaks, and entity hierarchy |
 | **Scene Management**       | Entity lifecycle management and component composition                          |
 
