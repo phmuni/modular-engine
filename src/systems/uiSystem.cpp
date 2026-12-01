@@ -19,6 +19,7 @@
 #include "systems/windowSystem.h"
 
 #include <array>
+#include <cstring>
 #include <glm/glm.hpp>
 #include <imgui/imgui.h>
 #include <imgui/imgui_impl_opengl3.h>
