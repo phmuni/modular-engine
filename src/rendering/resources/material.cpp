@@ -6,6 +6,7 @@
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
 #include <stb_image/stb_image.h>
+#include <vector>
 
 static const std::vector<std::string> kSupportedExtensions = {".png", ".jpg", ".jpeg", ".bmp", ".tga"};
 
