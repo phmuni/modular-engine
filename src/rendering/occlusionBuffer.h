@@ -59,6 +59,8 @@ private:
   float m_near = 0.1f;
   glm::mat4 m_view{1.0f};
   glm::mat4 m_projection{1.0f};
-  std::vector<Level> m_levels; // 0 is the full buffer
+  std::vector<Level> m_levels; // 0 is the full buffer; kept between frames, the first m_levelCount in use
+  int m_levelCount = 0;
+  float m_coverage = 0.0f;
   std::vector<glm::vec3> m_viewVertices;
 };

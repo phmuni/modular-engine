@@ -32,8 +32,15 @@ bool OcclusionBuffer::begin(const glm::mat4 &view, const glm::mat4 &projection, 
     m_height = kLongSide;
     m_width = std::max(static_cast<int>(std::lround(kLongSide * aspect)), 8);
   }
-  m_levels.clear();
-  m_levels.push_back({m_width, m_height, std::vector<float>(static_cast<size_t>(m_width) * m_height, kEmpty)});
+  // The buffers are kept from frame to frame (same size unless the view's shape changes): no allocation per frame
+  if (m_levels.empty())
+    m_levels.emplace_back();
+  Level &full = m_levels[0];
+  full.width = m_width;
+  full.height = m_height;
+  full.nearness.assign(static_cast<size_t>(m_width) * m_height, kEmpty);
+  m_levelCount = 1;
+  m_coverage = 0.0f;
   return true;
 }
 
@@ -164,24 +171,36 @@ void OcclusionBuffer::drawTriangle(const glm::dvec3 &a, const glm::dvec3 &b0, co
 void OcclusionBuffer::finish() {
   if (!m_active)
     return;
-  m_levels.resize(1);
-  while (m_levels.back().width > 1 || m_levels.back().height > 1) {
-    const Level &below = m_levels.back();
-    Level level;
+  // How much of the full buffer the occluders cover, for the stats (counted once here, not by every caller)
+  const std::vector<float> &full = m_levels[0].nearness;
+  const size_t covered = static_cast<size_t>(std::count_if(full.begin(), full.end(), [](float v) { return v > kEmpty; }));
+  m_coverage = full.empty() ? 0.0f : static_cast<float>(covered) / static_cast<float>(full.size());
+
+  // Each coarser level: per texel, the smallest nearness of the (up to) four below it, read once each
+  m_levelCount = 1;
+  while (m_levels[m_levelCount - 1].width > 1 || m_levels[m_levelCount - 1].height > 1) {
+    if (static_cast<int>(m_levels.size()) == m_levelCount)
+      m_levels.emplace_back();
+    const Level &below = m_levels[m_levelCount - 1];
+    Level &level = m_levels[m_levelCount];
     level.width = (below.width + 1) / 2;
     level.height = (below.height + 1) / 2;
-    level.nearness.assign(static_cast<size_t>(level.width) * level.height, 3.0e38f);
-    for (int y = 0; y < below.height; ++y)
-      for (int x = 0; x < below.width; ++x) {
-        float &out = level.nearness[static_cast<size_t>(y / 2) * level.width + x / 2];
-        out = std::min(out, below.nearness[static_cast<size_t>(y) * below.width + x]);
+    level.nearness.resize(static_cast<size_t>(level.width) * level.height);
+    for (int y = 0; y < level.height; ++y) {
+      const float *row0 = &below.nearness[static_cast<size_t>(2 * y) * below.width];
+      const float *row1 = 2 * y + 1 < below.height ? row0 + below.width : row0;
+      float *out = &level.nearness[static_cast<size_t>(y) * level.width];
+      for (int x = 0; x < level.width; ++x) {
+        const int x0 = 2 * x, x1 = std::min(2 * x + 1, below.width - 1);
+        out[x] = std::min(std::min(row0[x0], row0[x1]), std::min(row1[x0], row1[x1]));
       }
-    m_levels.push_back(std::move(level));
+    }
+    ++m_levelCount;
   }
 }
 
 bool OcclusionBuffer::isBoxOccluded(const glm::vec3 corners[8]) const {
-  if (!m_active || m_levels.size() < 2)
+  if (!m_active || m_levelCount < 2)
     return false;
 
   float nearestDistance = 3.0e38f;
@@ -210,7 +229,7 @@ bool OcclusionBuffer::isBoxOccluded(const glm::vec3 corners[8]) const {
     return false;
 
   int level = 0;
-  while (level + 1 < static_cast<int>(m_levels.size()) &&
+  while (level + 1 < m_levelCount &&
          ((x1 >> level) - (x0 >> level) >= kMaxTexelsAcross || (y1 >> level) - (y0 >> level) >= kMaxTexelsAcross))
     ++level;
 
@@ -224,11 +243,7 @@ bool OcclusionBuffer::isBoxOccluded(const glm::vec3 corners[8]) const {
 }
 
 float OcclusionBuffer::coverage() const {
-  if (!m_active || m_levels.empty())
-    return 0.0f;
-  const std::vector<float> &pixels = m_levels[0].nearness;
-  const size_t covered = static_cast<size_t>(std::count_if(pixels.begin(), pixels.end(), [](float v) { return v > kEmpty; }));
-  return static_cast<float>(covered) / static_cast<float>(pixels.size());
+  return m_active ? m_coverage : 0.0f; // counted in finish
 }
 
 void OcclusionBuffer::debugImage(std::vector<uint8_t> &rgba) const {
