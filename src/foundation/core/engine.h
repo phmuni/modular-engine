@@ -17,6 +17,7 @@
 #include "foundation/core/collisionLayers.h"
 #include "foundation/core/componentRegistry.h"
 #include "foundation/core/gameEntity.h"
+#include "foundation/core/profiler.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
@@ -693,8 +694,24 @@ public:
   // uploads that do not depend on background threads. Call before the app is set up.
   void setDeterministic();
 
-  // Runs with vsync off for `seconds` (after a 1 s warm-up), logs frame-time statistics and closes the engine.
-  void runBenchmark(float seconds);
+  // Runs with vsync off for `seconds` (after a 1 s warm-up), logs frame-time statistics and closes the engine. With
+  // `profile`, the profiler's table (CPU and GPU per stage, averaged over the run) is logged after the statistics.
+  void runBenchmark(float seconds, bool profile = false);
+
+  // The frame profiler (foundation/core/profiler.h): CPU time per engine stage and GPU time per render pass. Off by
+  // default, and a shipped game then pays one branch per scope. It also records while the editor's Profiler panel or
+  // the performance overlay (F5) is up, whatever this says.
+  // `gpu` false times the CPU only: the GPU timers cost time of their own on some drivers (macOS), so measure the CPU
+  // side without them
+  void setProfiling(bool enabled, bool gpu = true) {
+    m_profiling = enabled;
+    Profiler::global().setGpuTiming(gpu);
+  }
+  bool isProfiling() const { return m_profiling; }
+  // The profile as a tree in drawing order (a row's depth says where it hangs): moving averages in milliseconds and
+  // the worst of the last 120 frames; gpuMs is negative where there is no GPU time (not a GPU scope, no timer
+  // queries, or the result is not in yet: it comes a few frames after the frame). Empty until a frame was recorded.
+  std::vector<ProfileEntry> profile() const;
 
   // Saves a BMP of the next frame. With a delay, waits that long after start-up; `quitAfter` closes the engine.
   void captureScreenshot(std::string path, float delaySeconds = 0.0f, bool quitAfter = false);
@@ -702,6 +719,8 @@ public:
   // The options every game gets on its command line:
   //   --screenshot <file.bmp> [seconds]   save a frame after that long (3 s by default) and quit
   //   --benchmark [seconds]               log frame-time statistics (10 s by default) and quit
+  //   --profile                           with --benchmark: also log where the time went (CPU and GPU per stage)
+  //   --profile-cpu                       the same with CPU times only (the GPU timers cost time on some drivers)
   //   --save-scene <file.json> [seconds]  save what the game built (after 0 s by default) and quit
   //   --deterministic                     fixed 1/60 s frames and seeded randomness, for repeatable runs
   //   --script <file.lua>                 run a Lua script beside the game (onStart, onUpdate, engine.run), e.g. to
@@ -712,6 +731,8 @@ public:
     std::string screenshotPath;
     float screenshotDelay = 3.0f;
     float benchmarkSeconds = 0.0f;
+    bool profile = false; // --profile or --profile-cpu
+    bool profileGpu = true; // not with --profile-cpu
     std::string saveScenePath;
     float saveSceneDelay = 0.0f;
     bool deterministic = false;
@@ -976,7 +997,10 @@ private:
     double meshesDrawn = 0.0;
     double occluded = 0.0;        // models occlusion culling skipped
     double occlusionMs = 0.0;     // its CPU time
+    bool profile = false;         // log the profiler's table at the end
+    bool totalsReset = false;     // the profiler's averages restarted when the warm-up ended
   };
+  bool m_profiling = false;
   std::optional<Benchmark> m_benchmark;
   void recordBenchmarkFrame();
 

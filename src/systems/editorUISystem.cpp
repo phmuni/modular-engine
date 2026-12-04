@@ -237,6 +237,7 @@ void EditorUISystem::buildDefaultLayout(ImGuiID dockSpace, float width, float he
   ImGui::DockBuilderDockWindow("Settings", settings);
   ImGui::DockBuilderDockWindow("Properties", rightColumn);
   ImGui::DockBuilderDockWindow("Assets", bottom);
+  ImGui::DockBuilderDockWindow("Profiler", bottom); // a tab beside Assets, until it is opened
   ImGui::DockBuilderDockWindow(kGamePanel, center);
   ImGui::DockBuilderFinish(dockSpace);
 }
@@ -323,6 +324,7 @@ void EditorUISystem::update(SystemManager &systemManager) {
 
   m_renderUI = state.isToggled(Toggle::ShowUI);
   m_showStats = state.isToggled(Toggle::ShowStats);
+  m_showProfiler = state.isToggled(Toggle::ShowProfiler);
 
   // Opening the editor gives the cursor back (a game that locks it for aiming would leave the panels unreachable),
   // and closing it gives the game the lock it had
@@ -408,6 +410,28 @@ void EditorUISystem::renderStatsOverlay(Engine &engine, SystemManager &systemMan
     const RenderSystem::OcclusionStats &occlusion = systemManager.getSystem<RenderSystem>().occlusionStats();
     if (occlusion.active)
       ImGui::Text("occl   %6d hidden (%.2f ms)", occlusion.culled, occlusion.milliseconds);
+    // The profiler records while this overlay is up: the frame's CPU work, the GPU's span, and the dearest passes
+    const std::vector<ProfileEntry> profile = engine.profile();
+    if (const ProfileEntry *frame = Profiler::find(profile, "frame")) {
+      const ProfileEntry *swap = Profiler::find(profile, "swap");
+      ImGui::Separator();
+      ImGui::Text("cpu    %6.2f ms", frame->cpuMs - (swap ? swap->cpuMs : 0.0));
+      const ProfileEntry *render = Profiler::find(profile, "frame/render");
+      if (render && render->hasGpu())
+        ImGui::Text("gpu    %6.2f ms", render->gpuMs);
+      else
+        ImGui::TextDisabled("gpu         n/a");
+      // The passes with nothing timed inside them, dearest first
+      std::vector<const ProfileEntry *> passes;
+      for (size_t i = 0; i < profile.size(); ++i) {
+        const bool inner = i + 1 < profile.size() && profile[i + 1].depth > profile[i].depth && profile[i + 1].hasGpu();
+        if (profile[i].hasGpu() && !inner && profile[i].depth >= 2)
+          passes.push_back(&profile[i]);
+      }
+      std::sort(passes.begin(), passes.end(), [](const ProfileEntry *a, const ProfileEntry *b) { return a->gpuMs > b->gpuMs; });
+      for (size_t i = 0; i < passes.size() && i < 3; ++i)
+        ImGui::Text("%-12.12s %5.2f", passes[i]->name.c_str(), passes[i]->gpuMs);
+    }
     if (engine.isStreaming()) {
       int loaded = 0, loading = 0, total = 0;
       for (const StreamingArea &area : engine.streamingAreas()) {
@@ -503,6 +527,8 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     if (size_t streaming = TextureUploader::pendingCount())
       ImGui::Text("Textures still uploading: %zu", streaming);
     toggleCheckbox("Performance overlay", Toggle::ShowStats);
+    toggleCheckbox("Profiler panel", Toggle::ShowProfiler,
+                   "CPU time per engine stage and GPU time per render pass (it records while it is open)");
     toggleCheckbox("VSync", Toggle::VSync, "Off shows how fast the engine can actually run");
   }
 
@@ -847,6 +873,10 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     renderSceneExplorer(engine, systemManager, componentManager);
   if (panels)
     renderAssetPanel(engine, systemManager, componentManager);
+  if (panels && m_showProfiler)
+    renderProfilerPanel(engine);
+  else
+    m_profilerWasOpen = false;
   renderPlayToolbar(engine, systemManager);
   m_gizmoShown = false;
   updateBodyGrab(engine);

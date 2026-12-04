@@ -1,6 +1,7 @@
 #pragma once
 // ImGui-based editor UI: scene explorer, properties panel, and entity creation.
 
+#include "foundation/core/profiler.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
 #include "rendering/viewRect.h"
@@ -90,6 +91,9 @@ public:
   const std::vector<std::string> &recentScenes() const { return m_recentScenes; }
   void rememberScene(const std::string &path);
   bool hasPendingSceneAction() const { return m_pendingScene.kind != SceneAction::Kind::None; }
+
+  // The Profiler panel is open (it records only while it is)
+  bool profilerShown() const { return m_renderUI && m_showProfiler; }
 
   // Feeds the performance overlay: the whole frame, and the part spent in update + render before the buffer swap
   void recordFrame(float frameSeconds, float workSeconds);
@@ -300,6 +304,14 @@ private:
   float m_shownMaxMs = 0.0f;
 
   void renderStatsOverlay(Engine &engine, SystemManager &systemManager);
+  // The Profiler panel (editor/editorProfiler.cpp): the frame-time graph and the table of stages, frozen on request
+  void renderProfilerPanel(Engine &engine);
+  bool m_showProfiler = false;
+  bool m_profilerFrozen = false;
+  int m_profilerFocusFrames = 0;
+  bool m_profilerWasOpen = false; // last frame, to bring the panel forward when it opens
+  std::vector<ProfileEntry> m_profilerRows;   // what the panel shows: the live profile, or the frozen copy
+  std::vector<ProfileFrame> m_profilerFrames;
   void renderSettingsPanel(Engine &engine, EntityManager &entityManager, SystemManager &systemManager,
                            ComponentManager &componentManager);
   void renderSceneExplorer(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);

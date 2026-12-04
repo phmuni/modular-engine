@@ -1,4 +1,5 @@
 #include "systems/renderSystem.h"
+#include "foundation/core/profiler.h"
 #include "components/hidden.h"
 #include "components/light.h"
 #include "components/model.h"
@@ -624,6 +625,7 @@ void RenderSystem::renderPipeline(SystemManager &systemManager, ComponentManager
   // is drawn (the capture draws the scene itself, see drawPipeline)
   m_probes.update(componentManager);
   for (Entity entity : m_probes.takePendingCaptures()) {
+    PROFILE_GPU("probe capture");
     if (std::optional<ProbeData> data = captureProbe(systemManager, componentManager, entity)) {
       const ReflectionProbe *probe = componentManager.tryGet<ReflectionProbe>(entity);
       m_probes.setData(entity, std::move(*data), probe ? probe->bakedPath : std::string(), true);
@@ -668,7 +670,10 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   if (cameraEntity == -1 && !capture)
     return;
   m_animation = systemManager.hasSystem<AnimationSystem>() ? &systemManager.getSystem<AnimationSystem>() : nullptr;
-  gatherJoints(componentManager, resourceSystem);
+  {
+    PROFILE_GPU("joints");
+    gatherJoints(componentManager, resourceSystem);
+  }
 
   Camera camera;
   glm::mat4 view(1.0f), projection(1.0f);
@@ -691,11 +696,15 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   const bool gammaCorrect = state.isToggled(Toggle::GammaCorrect);
 
   // Every model's level of detail, once for all the passes of the frame (a capture draws full detail)
-  if (!capture)
+  if (!capture) {
+    PROFILE_SCOPE("lod");
     updateLods(componentManager, resourceSystem, transformSystem, view, projection);
+  }
   // Which models the opaque geometry hides from the camera (the shadow passes below draw them all)
-  if (!capture)
+  if (!capture) {
+    PROFILE_SCOPE("occlusion");
     updateOcclusion(componentManager, resourceSystem, transformSystem, view, projection, frustum.planes);
+  }
   m_renderer.setOcclusionCulled(m_occlusionStats.culled);
 
   // Shadow passes
@@ -703,17 +712,26 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   m_shadowCastersGathered = false;
   m_shadowViewPos = viewPos;
   DirectionalShadow sunShadow;
-  if (shadowsEnabled && !capture) // a capture fits the cascades to each of its faces, below
+  if (shadowsEnabled && !capture) { // a capture fits the cascades to each of its faces, below
+    PROFILE_GPU("sun shadow");
     sunShadow = renderDirectionalShadow(componentManager, resourceSystem, transformSystem, lightSystem, camera, view,
                                          cameraSystem.viewAspect() > 0.0f ? cameraSystem.viewAspect() : camera.aspectRatio);
+  }
   // The lights this view uses and the shadowed ones among them; a capture sees from everywhere (no frustum)
-  lightSystem.collectLights(componentManager, shadowsEnabled, EngineConfig::MAX_POINT_SHADOWS, viewPos,
-                            capture ? nullptr : frustum.planes);
-  renderPointShadows(componentManager, resourceSystem, transformSystem, lightSystem.pointShadows());
+  {
+    PROFILE_SCOPE("lights");
+    lightSystem.collectLights(componentManager, shadowsEnabled, EngineConfig::MAX_POINT_SHADOWS, viewPos,
+                              capture ? nullptr : frustum.planes);
+  }
+  {
+    PROFILE_GPU("point shadows");
+    renderPointShadows(componentManager, resourceSystem, transformSystem, lightSystem.pointShadows());
+  }
   if (!capture)
     m_shadowTriangles = m_renderer.getStats().triangles - trianglesBeforeShadows;
   const int sceneLightCount = static_cast<int>(lightSystem.getLights().size());
   auto buildClusters = [&](int width, int height) {
+    PROFILE_GPU("clusters"); // built on the CPU; the GPU time is the upload of its buffers
     m_clusters.build(view, projection, width, height, lightSystem.directionalLights(), lightSystem.clusterLights());
   };
   if (!capture)
@@ -1038,30 +1056,45 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   // reads the AO for its ambient light. Skipped (and the lit pass unchanged) when off.
   ssao = ssao.clamped();
   if (m_ssaoEnabled && ssao.intensity > 0.0f && !capture) {
-    m_ssao.beginDepthPrepass(renderer.getRenderWidth(), renderer.getRenderHeight());
-    depthPass = true;
-    // The prepass's depth is single-sample: cut-out edges are cut hard there, not smoothed by alpha-to-coverage
-    opaquePass = false;
-    drawOpaque();
-    opaquePass = true;
-    depthPass = false;
-    m_ssao.compute(projection, ssao);
+    PROFILE_GPU("ssao");
+    {
+      PROFILE_GPU("depth prepass");
+      m_ssao.beginDepthPrepass(renderer.getRenderWidth(), renderer.getRenderHeight());
+      depthPass = true;
+      // The prepass's depth is single-sample: cut-out edges are cut hard there, not smoothed by alpha-to-coverage
+      opaquePass = false;
+      drawOpaque();
+      opaquePass = true;
+      depthPass = false;
+    }
+    {
+      PROFILE_GPU("ao");
+      m_ssao.compute(projection, ssao);
+    }
     aoActive = true;
   }
 
   // The lit passes: opaque, the sky, then transparent surfaces blended over it. Into the HDR scene target, or for a
   // probe's capture one face of its cube.
   auto drawLit = [&] {
-  opaquePass = true;
-  drawOpaque();
-  opaquePass = false;
-  if (coverageOn) {
-    coverageOn = false;
-    renderer.setAlphaToCoverage(false);
+  {
+    PROFILE_GPU("opaque");
+    opaquePass = true;
+    drawOpaque();
+    opaquePass = false;
+    if (coverageOn) {
+      coverageOn = false;
+      renderer.setAlphaToCoverage(false);
+    }
   }
 
   // The sky fills what the opaque geometry left empty; transparent surfaces then blend over it
-  drawSkybox(componentManager, resourceSystem, view, projection, gammaCorrect);
+  {
+    PROFILE_GPU("sky");
+    drawSkybox(componentManager, resourceSystem, view, projection, gammaCorrect);
+  }
+
+  PROFILE_GPU("transparent");
 
   std::vector<TransparentDraw> softDraws;
   std::vector<TransparentDraw> transparentDraws;
@@ -1152,8 +1185,10 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       viewPos = capture->position;
       frustum = Frustum(projection * view);
       sunShadow = DirectionalShadow();
-      if (shadowsEnabled)
+      if (shadowsEnabled) {
+        PROFILE_GPU("sun shadow");
         sunShadow = renderDirectionalShadow(componentManager, resourceSystem, transformSystem, lightSystem, camera, view, 1.0f);
+      }
 
       glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
       glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, cube, 0);
@@ -1203,8 +1238,11 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     m_lastCaptureMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     return;
   }
-  renderer.beginScene(skyColor);
-  drawLit();
+  {
+    PROFILE_GPU("scene");
+    renderer.beginScene(skyColor);
+    drawLit();
+  }
 
   // Lit geometry is done: tone mapped into the display target, where particles draw in display space
   PostProcess::Settings post;
@@ -1216,13 +1254,17 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   const bool showAo = aoActive && m_ssaoDebugView;
   if (showAo)
     post.bloom = false;
-  renderer.resolveScene(resourceSystem.getShader(m_tonemapShader), post);
-  if (showAo) {
-    renderer.bindDisplayTarget();
-    m_ssao.drawDebug();
+  {
+    PROFILE_GPU("resolve");
+    renderer.resolveScene(resourceSystem.getShader(m_tonemapShader), post);
+    if (showAo) {
+      renderer.bindDisplayTarget();
+      m_ssao.drawDebug();
+    }
   }
 
   if (!showAo && systemManager.hasSystem<ParticleSystem>()) {
+    PROFILE_GPU("particles");
     systemManager.getSystem<ParticleSystem>().render(systemManager);
   }
 
@@ -1234,6 +1276,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   shaders.fxaa = &resourceSystem.getShader(m_fxaaShader);
   shaders.easu = &resourceSystem.getShader(m_easuShader);
   shaders.rcas = &resourceSystem.getShader(m_rcasShader);
+  PROFILE_GPU("post");
   renderer.finishScene(shaders, post);
 }
 

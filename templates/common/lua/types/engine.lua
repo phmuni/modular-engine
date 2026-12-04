@@ -792,6 +792,34 @@ function engine.setRenderScale(scale) end
 ---@return number
 function engine.renderScale() end
 
+---@class engine.ProfileEntry
+---@field name string                 the stage ("physics", "opaque")
+---@field path string                 names from the top of the tree: "frame/update/physics"
+---@field depth integer               0 for the top; deeper rows are inside the row above them with a lower depth
+---@field cpuMs number                CPU milliseconds, a moving average over the recent frames
+---@field cpuMax number               the worst of the last 120 frames
+---@field gpuMs number|nil            GPU milliseconds for render passes; nil elsewhere, and where the driver has no
+---                                   timer queries or the result is not in yet (it comes a few frames late)
+---@field gpuMax number|nil
+
+---Turns the frame profiler on or off. Off by default (then a stage costs almost nothing); it also records while the
+---editor's Profiler panel (`showProfiler`) or the performance overlay (`showStats`, F5) is up.
+---`gpu = false` times the CPU only: the GPU timers cost time of their own on some drivers (macOS), so measure the CPU
+---side without them.
+---@param on boolean
+---@param gpu? boolean  true by default
+function engine.setProfiling(on, gpu) end
+
+---Whether `engine.setProfiling(true)` is in effect (not whether the panel or the overlay turned it on).
+---@return boolean
+function engine.profiling() end
+
+---Where the frame's time went, as a list of rows in the order of a tree (see `depth`): "frame" holds "update" (input,
+---physics, scripts...) and "render" (shadows, ssao, opaque, sky, transparent, post, game ui...) and "swap", the wait for
+---the buffer swap. Empty until a frame was recorded, so turn it on a frame or two before reading.
+---@return engine.ProfileEntry[]
+function engine.profile() end
+
 ---The scene's size in pixels now: the framebuffer's size (the window's, times its pixel density) times the render
 ---scale.
 ---@return integer width
@@ -903,6 +931,7 @@ function engine.isFullscreen() end
 ---| "gammaCorrect"
 ---| "uiDebugger"          # the game UI debugger (F9)
 ---| "bloom"
+---| "showProfiler"        # the editor's Profiler panel (it records while it is open; needs showUI)
 
 ---Turns one of the engine's switches on or off, the same ones the F keys and the editor's Settings change. An unknown
 ---name is an error that lists the known ones.

@@ -16,6 +16,7 @@ enum class Toggle {
   GammaCorrect,
   UIDebugger,
   Bloom,
+  ShowProfiler, // the editor's Profiler panel
 };
 
 #include <optional>
@@ -29,6 +30,7 @@ inline constexpr std::pair<std::string_view, Toggle> TOGGLE_NAMES[] = {
     {"showStats", Toggle::ShowStats},   {"vsync", Toggle::VSync},
     {"paused", Toggle::Paused},         {"gammaCorrect", Toggle::GammaCorrect},
     {"uiDebugger", Toggle::UIDebugger}, {"bloom", Toggle::Bloom},
+    {"showProfiler", Toggle::ShowProfiler},
 };
 
 inline std::optional<Toggle> toggleFromName(std::string_view name) {

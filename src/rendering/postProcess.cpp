@@ -3,6 +3,7 @@
 #include "rendering/postProcess.h"
 
 #include "foundation/core/logger.h"
+#include "foundation/core/profiler.h"
 #include "rendering/resources/shader.h"
 #include <algorithm>
 #include <glm/glm.hpp>
@@ -252,6 +253,7 @@ void PostProcess::finish(const Shaders &shaders, const Settings &settings) {
 
   const bool bloom = settings.bloom && !m_bloom.empty();
   if (bloom) {
+    PROFILE_GPU("bloom");
     glBindFramebuffer(GL_FRAMEBUFFER, m_bloomFBO);
 
     // Down: scene -> half -> quarter..., the first pass keeping only highlights
@@ -292,6 +294,7 @@ void PostProcess::finish(const Shaders &shaders, const Settings &settings) {
   // The display image through the filters. FXAA first, at the render size, so the upscale gets a clean image.
   GLuint image = m_displayColor;
   if (settings.fxaa && shaders.fxaa) {
+    PROFILE_GPU("fxaa");
     ensureFilterTarget(m_fxaaTarget, m_width, m_height);
     glBindFramebuffer(GL_FRAMEBUFFER, m_fxaaTarget.fbo);
     glViewport(0, 0, m_width, m_height);
@@ -305,6 +308,7 @@ void PostProcess::finish(const Shaders &shaders, const Settings &settings) {
   // at 1 or above there is nothing to reconstruct, so the image goes straight on (above 1 it is a plain downsample).
   const bool upscale = settings.fsr && shaders.easu && shaders.rcas && (m_width < m_displayWidth || m_height < m_displayHeight);
   if (upscale) {
+    PROFILE_GPU("fsr");
     ensureFilterTarget(m_upscaleTarget, m_displayWidth, m_displayHeight);
     ensureFilterTarget(m_sharpenTarget, m_displayWidth, m_displayHeight);
     glBindFramebuffer(GL_FRAMEBUFFER, m_upscaleTarget.fbo);
@@ -323,6 +327,7 @@ void PostProcess::finish(const Shaders &shaders, const Settings &settings) {
     image = m_sharpenTarget.texture;
   }
 
+  PROFILE_GPU("composite");
   // Onto the screen, at its own size: this is where the render scale is undone (by the stretch, if FSR did not)
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
   glViewport(m_outputX, m_outputY, m_displayWidth, m_displayHeight);

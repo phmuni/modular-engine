@@ -175,6 +175,28 @@ void LuaBindings::bindEngine() {
   // Occlusion culling (see Engine::setOcclusionCulling): engine.setOcclusionCulling(false), engine.occlusionCulling()
   api.set_function("setOcclusionCulling", [this](bool enabled) { engine.setOcclusionCulling(enabled); });
   api.set_function("occlusionCulling", [this]() { return engine.occlusionCulling(); });
+  // The frame profiler (see Engine::setProfiling): engine.setProfiling(true), engine.profiling(), engine.profile()
+  api.set_function("setProfiling", [this](bool enabled, sol::optional<bool> gpu) {
+    engine.setProfiling(enabled, gpu.value_or(true));
+  });
+  api.set_function("profiling", [this]() { return engine.isProfiling(); });
+  api.set_function("profile", [this]() {
+    sol::table result = lua.create_table();
+    for (const ProfileEntry &entry : engine.profile()) {
+      sol::table row = lua.create_table();
+      row["name"] = entry.name;
+      row["path"] = entry.path;
+      row["depth"] = entry.depth;
+      row["cpuMs"] = entry.cpuMs;
+      row["cpuMax"] = entry.cpuMax;
+      if (entry.hasGpu()) { // no GPU time leaves the fields nil
+        row["gpuMs"] = entry.gpuMs;
+        row["gpuMax"] = entry.gpuMax;
+      }
+      result.add(row);
+    }
+    return result;
+  });
   api.set_function("setSsao", [this](bool enabled) { engine.setSsao(enabled); });
   api.set_function("ssao", [this]() { return engine.ssao(); });
   api.set_function("setSsaoSettings", [this](const sol::table &options) {

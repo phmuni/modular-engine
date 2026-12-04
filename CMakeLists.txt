@@ -163,10 +163,40 @@ file(GLOB IMGUI_SOURCE "${EXTERNAL_DIR}/imgui/*.cpp")
 list(FILTER IMGUI_SOURCE EXCLUDE REGEX "imgui_demo\\.cpp$")
 set(MINIAUDIO_SOURCE "${miniaudio_SOURCE_DIR}/miniaudio.c")
 set(IMGUIZMO_SOURCE "${ImGuizmo_SOURCE_DIR}/src/ImGuizmo.cpp")
-# RmlUi's reference SDL platform and OpenGL 3 renderer, built against the engine's SDL3 and glad
+# RmlUi's reference SDL platform and OpenGL 3 renderer, built against the engine's SDL3 and glad.
+# The renderer is patched at configure time (two one-line edits, in a copy under the build folder; RmlUi stays as
+# fetched). Its EndFrame resolves the UI's multisampled layer with glBlitFramebuffer into a second texture and then
+# draws that texture over the frame; on macOS that costs 0.6 ms a frame at 1280x720 (about the same with a 4 px
+# document as with a full HUD: 1.14 ms without UI, 1.80 with it, in tools/regression.py's character scene), because the
+# blit and the draw that reads its result serialize the GPU with the CPU. The layer is drawn without MSAA instead
+# (RMLUI_NUM_MSAA_SAMPLES=0: a single-sample layer is a texture already), and the edits skip the copy and composite
+# that texture directly: 1.21 ms. Cost of dropping MSAA: the edges of rounded boxes are not smoothed (text and images
+# are not affected).
+set(RMLUI_GL3_ORIGINAL "${RmlUi_SOURCE_DIR}/Backends/RmlUi_Renderer_GL3.cpp")
+set(RMLUI_GL3_PATCHED "${CMAKE_BINARY_DIR}/rmlui/RmlUi_Renderer_GL3.cpp")
+file(READ "${RMLUI_GL3_ORIGINAL}" RMLUI_GL3_TEXT)
+set(RMLUI_BLIT "glBlitFramebuffer(0, 0, fb_active.width, fb_active.height, 0, 0, fb_postprocess.width, fb_postprocess.height, GL_COLOR_BUFFER_BIT, GL_NEAREST);")
+set(RMLUI_BIND "Gfx::BindTexture(fb_postprocess);")
+string(FIND "${RMLUI_GL3_TEXT}" "${RMLUI_BLIT}" RMLUI_BLIT_AT)
+string(FIND "${RMLUI_GL3_TEXT}" "${RMLUI_BIND}" RMLUI_BIND_AT)
+if(RMLUI_BLIT_AT EQUAL -1 OR RMLUI_BIND_AT EQUAL -1)
+  message(FATAL_ERROR "RmlUi_Renderer_GL3.cpp is not the version the engine's patch (CMakeLists.txt) was written for; "
+                      "look at RenderInterface_GL3::EndFrame and update the two edits")
+endif()
+# A layer with a color texture (no MSAA) needs no resolve: it is composited as it is
+string(REPLACE "${RMLUI_BLIT}" "if (!fb_active.color_tex_buffer)\n\t\t${RMLUI_BLIT}" RMLUI_GL3_TEXT "${RMLUI_GL3_TEXT}")
+string(REPLACE "${RMLUI_BIND}" "Gfx::BindTexture(fb_active.color_tex_buffer ? fb_active : fb_postprocess);" RMLUI_GL3_TEXT "${RMLUI_GL3_TEXT}")
+set(RMLUI_GL3_OLD "")
+if(EXISTS "${RMLUI_GL3_PATCHED}")
+  file(READ "${RMLUI_GL3_PATCHED}" RMLUI_GL3_OLD)
+endif()
+if(NOT RMLUI_GL3_OLD STREQUAL RMLUI_GL3_TEXT) # not rewritten when unchanged, so it is not compiled again each configure
+  file(WRITE "${RMLUI_GL3_PATCHED}" "${RMLUI_GL3_TEXT}")
+endif()
+set_source_files_properties("${RMLUI_GL3_PATCHED}" PROPERTIES COMPILE_DEFINITIONS "RMLUI_NUM_MSAA_SAMPLES=0")
 set(RMLUI_BACKEND_SOURCE
   "${RmlUi_SOURCE_DIR}/Backends/RmlUi_Platform_SDL.cpp"
-  "${RmlUi_SOURCE_DIR}/Backends/RmlUi_Renderer_GL3.cpp"
+  "${RMLUI_GL3_PATCHED}"
 )
 
 # The file parsers (tinyobj, tinygltf, stb_image, stb_dxt), the texture conversion loops, the software occlusion

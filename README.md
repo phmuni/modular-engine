@@ -88,6 +88,7 @@ Built on a robust **Entity-Component-System (ECS)** architecture with flexible r
 | **Particle System**        | Advanced emitter with cone/sphere/box/ring shapes, attraction, and recycling   |
 | **Gravitational Lensing**  | `GravityLens` component bends particles behind it into primary and secondary images |
 | **Performance Overlay**    | `F5` shows FPS, frame time, work time before the buffer swap and the worst frame |
+| **Frame Profiler**         | CPU time per engine stage and GPU time per render pass, as a tree: the editor's Profiler panel (View menu), the F5 overlay, `engine.profile()` / `Engine::profile()` and `--benchmark --profile`; off unless one of them asks. See Profiling |
 | **VSync & Pause**          | `F6` toggles vsync; `F7` pauses the simulation while the camera keeps moving |
 | **Scenes**                 | Save the running scene to JSON and load or switch scenes at runtime (`Engine::saveScene`/`loadScene`, Settings panel) |
 | **Streaming**              | Areas (scene files with bounds, listed in a world file) load as the player nears them and unload as it leaves, in the background and with no loading screen (`engine.startStreaming`, `streaming.start` in Lua, `onAreaLoaded`/`onAreaUnloaded`); drawn by the editor's "Show streaming areas"; see Streaming |
@@ -349,6 +350,27 @@ Average frame time on an Apple M5 at 1280×720, 8 s runs:
 | Black Hole | 16.04 ms | 0.98 ms | 0.78 ms |
 | Stress | 24.18 ms | 6.32 ms | 0.38 ms |
 
+### Profiling
+
+The frame profiler times the CPU side of every stage of the frame (input, scripts, physics, animation, the render passes...) with `PROFILE_SCOPE("name")` scopes, and the GPU side of each render pass (sun and point shadows, probe captures, SSAO, opaque, sky, transparent, resolve, bloom, FXAA/FSR, composite, the game UI, the editor's draw) with GL timer queries. The rows form a tree (`frame` holds `update`, `render` and `swap`, the wait for the buffer swap, which does not count as work); each has a moving average and the worst of the last 120 frames. It records only while something shows it, so a shipped game pays one branch per scope (nothing measurable):
+
+- **Editor:** View > Profiler (or Settings > Performance > Profiler panel, or the Lua toggle `showProfiler`) opens a dockable panel with a graph of the last 512 frames (CPU work and the GPU's `render` span) and the table; Freeze keeps what it shows so a spike can be read.
+- **F5 overlay:** total CPU work, total GPU time and the three dearest GPU passes.
+- **Code:** `engine.setProfiling(true)` (Lua) / `engine.setProfiling(true)` (C++) turns it on; `engine.profile()` returns the rows (`name`, `path`, `depth`, `cpuMs`, `cpuMax`, and `gpuMs`/`gpuMax` where a pass was timed). `setProfiling(true, false)` times the CPU only. The scope macros are in [`profiler.h`](src/foundation/core/profiler.h).
+- **Command line:** `--benchmark 8 --profile` logs the table averaged over the measured frames after the statistics line; `--profile-cpu` leaves the GPU timers out.
+
+```bash
+./bin/engine scene ../assets/scenes/character.json --deterministic --benchmark 4 --profile-cpu
+# [Profile]                                  cpu avg   cpu max   gpu avg   gpu max
+# [Profile] frame                              1.211     6.536         -         -
+# [Profile]   update                           0.090     0.374         -         -
+# [Profile]   render                           0.460     0.640         -         -
+# [Profile]     game ui                        0.108     0.230         -         -
+# [Profile]   swap                             0.610     3.200         -         -
+```
+
+GPU times are read a few frames after the frames they time (a ring of 4 frames of queries; a frame whose queries are not ready is skipped, never waited for), so the newest rows lag. Drivers with timestamp queries get one `GL_TIMESTAMP` pair per pass; macOS's OpenGL has none, so each pass there is a `GL_TIME_ELAPSED` query that pauses while a pass inside it runs. Two things to know on macOS: the queries cost real time (about 0.7 to 0.9 ms a frame on the scenes above, against nothing measurable for the CPU scopes), so use `--profile-cpu` when the frame time itself is what you are comparing; and the GPU is tile-based, so work can show up in the pass where the tile is flushed (the sky row, say) rather than where it was drawn. A GPU row is the time between the GPU reaching a pass's first command and finishing its last, so a pass that waits for the CPU to submit it includes the wait. Where a row has no GPU time (it is not a pass, or the driver cannot time the GPU) the GPU columns show `-` (`gpuMs` is nil in Lua).
+
 The optimizations are instanced drawing for opaque models and shadows, sparse-set component storage, frustum culling, hardware shadow PCF, allocation-free uniform lookups and reused particle buffers.
 
 ---
@@ -469,7 +491,7 @@ What scripts can use:
 | --- | --- |
 | `vec3(x, y, z)` | `+ - * /`, `:length()`, `:normalized()`, `:dot(v)`, `:cross(v)`, `:distance(v)`, `:lerp(v, t)` |
 | Entities (`self`, `other`) | `name`, `position`, `rotation`, `scale`, `forward`, `right`, `transform`, `light`, `particles`, `valid`, `visible`, `:destroy()`, `:has("RigidBody")` (or a game component's name), `:parent()`, `:setParent(e)`, `:children()`, `:setColor(c)`, `:setEmission(c, strength)`, `:setVisible(b)`, `:setTexture(slot, path)`, `:setMetallic(n)`, `:setRoughness(n)`; bodies: `velocity`, `:impulse(v)`, `:force(v)`; characters: `:move(v)`, `:jump(speed)`, `onGround`; agents: `:moveTo(p)`, `:stopMoving()`, `:agentState()`, `:agentVelocity()`, `:setAgentSpeed(s)`, `:canSee(e, opts)`, `:distanceTo(e)`; `layer` (collision layer, by name); `:play(clip, fade, loop)`, `:clips()`, `:sound(path, volume, pitch)`; particles: `:addParticles()`, `:removeParticles()`, `:burst(count)`, `:clearParticles()` and the emitter's fields in `particles` (see Particles from scripts); tags: `:addTag(t)`, `:removeTag(t)`, `:hasTag(t)`, `:tags()`; its `AudioSource`: `:playAudio()`, `:stopAudio()`, `:pauseAudio()`, `audioPlaying`, `audioVolume`, `audioPitch`, `audioLoop`; `:color()`; `:run(fn)` (a coroutine that ends with the entity); any other field is the entity's own (`other.health`) |
-| `engine` | `find(name)`, `findAll(name)`, `findTagged(tag)`, `findWithComponent(name)`, `create(name, { model, position, rotation, scale, color, emission, body, shape, mass, collision, script, tags, layer, character, agent, components })`, `spawn(prefab, position, rotation)`, `destroy(e)`, `loadScene(path)`, `setTitle(text)`, `quit()`, `setSkyColor(c)`, `skyColor()`, `setFog({...})`, `fog()`, `setAmbient(c, intensity)`, `ambient()`, `run(fn)` and `stop(handle)` (coroutines) |
+| `engine` | `setProfiling(on, gpu)`, `profiling()`, `profile()` (see Profiling), `find(name)`, `findAll(name)`, `findTagged(tag)`, `findWithComponent(name)`, `create(name, { model, position, rotation, scale, color, emission, body, shape, mass, collision, script, tags, layer, character, agent, components })`, `spawn(prefab, position, rotation)`, `destroy(e)`, `loadScene(path)`, `setTitle(text)`, `quit()`, `setSkyColor(c)`, `skyColor()`, `setFog({...})`, `fog()`, `setAmbient(c, intensity)`, `ambient()`, `run(fn)` and `stop(handle)` (coroutines) |
 | `wait(seconds)` | inside `engine.run` / `self:run`: suspends the coroutine for game time; `wait()` until the next frame |
 | `tween` | `to(entity, "position" \| "rotation" \| "scale" \| "color" \| "emission" \| "intensity", value, seconds, easing, onComplete)`, `value(from, to, seconds, easing, fn, onComplete)`, `cancel(handle)`; easings `linear`, and `easeIn`, `easeOut` and `easeInOut` followed by `Quad`, `Cubic`, `Sine`, `Back`, `Elastic` or `Bounce` (`easeOutBack`, `easeInOutElastic`...) |
 | `input` | `axis(name)`, `down(name)`, `pressed(name)`, `released(name)` (the actions and axes of `input.json`), `key("Space")`, `keyPressed("Space")`, `simulateKey(name, down)`, `simulateMouseMove(x, y)`, `simulateMouseButton(button, down)` (tests and automation), `mouse()`, `mouseDown(button)`, `wheel()`, `click(button)`, `bindings(path)`; `mouseDelta()`, `captureMouse(b)`, `isMouseCaptured()`, `showCursor(b)`; text entry: `startText(initial, maxLength)`, `text()`, `typed()`, `stopText()`; `rumble(low, high, seconds)`, `stopRumble()` |
@@ -1821,7 +1843,7 @@ void update(Engine& engine, float dt) override {
 </rml>
 ```
 
-RCSS has no default style sheet, so give `div` a `display: block`. Lato is loaded as `font-family: LatoLatin`; `engine.loadUIFont` adds others. Clicks and key presses the UI uses don't reach the game, and `pointer-events: none` lets clicks pass through HUD areas. `F9` opens RmlUi's debugger to inspect elements and see style errors. Lua can change a document's elements by id (`ui.text`, `ui.class`, `ui.style`), or bind it to a data model of its own (next section). The Space Aliens HUD ([`assets/games/aliens/ui/hud.rml`](assets/games/aliens/ui/hud.rml), driven by `game.lua`) is a complete example of the second, with its menus beside it.
+RCSS has no default style sheet, so give `div` a `display: block`. Lato is loaded as `font-family: LatoLatin`; `engine.loadUIFont` adds others. Clicks and key presses the UI uses don't reach the game, and `pointer-events: none` lets clicks pass through HUD areas. `F9` opens RmlUi's debugger to inspect elements and see style errors. The UI layer is drawn without MSAA and composited as it is: RmlUi's own multisampled layer, resolved with a blit, cost 0.6 ms a frame on macOS even for a four-pixel document (the edges of rounded boxes are the only visible difference), so `CMakeLists.txt` patches two lines of RmlUi's GL3 renderer at configure time. Lua can change a document's elements by id (`ui.text`, `ui.class`, `ui.style`), or bind it to a data model of its own (next section). The Space Aliens HUD ([`assets/games/aliens/ui/hud.rml`](assets/games/aliens/ui/hud.rml), driven by `game.lua`) is a complete example of the second, with its menus beside it.
 
 #### Data models in Lua
 

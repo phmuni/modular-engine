@@ -1,6 +1,7 @@
 // Core engine class managing the main loop, system registration, and resource loading.
 
 #include "foundation/core/engine.h"
+#include "foundation/core/profiler.h"
 
 #include "components/animationStateMachine.h"
 #include "components/collision.h"
@@ -109,6 +110,7 @@ void Engine::shutdown() {
   m_systemManager.getSystem<SaveData>().writeIfChanged();
   // Attempt to clean up renderer and SDL; the game UI frees its GPU resources first, while the context is alive
   m_systemManager.getSystem<GameUISystem>().shutdown();
+  Profiler::global().shutdown(); // its GL queries, while the context is alive
   auto &renderSystem = m_systemManager.getSystem<RenderSystem>();
   renderSystem.shutdownSsao();
   renderSystem.shutdownLights();
@@ -179,9 +181,12 @@ void Engine::setDeterministic() {
   m_systemManager.getSystem<ResourceSystem>().setTextureUploadBudget(SIZE_MAX);
 }
 
-void Engine::runBenchmark(float seconds) {
+std::vector<ProfileEntry> Engine::profile() const { return Profiler::global().entries(); }
+
+void Engine::runBenchmark(float seconds, bool profile) {
   m_benchmark = Benchmark{};
   m_benchmark->duration = seconds;
+  m_benchmark->profile = profile;
   setState(Toggle::VSync, false);
 }
 
@@ -199,6 +204,10 @@ void Engine::recordBenchmarkFrame() {
 
   if (bench.elapsed < bench.warmup)
     return;
+  if (bench.profile && !bench.totalsReset) {
+    bench.totalsReset = true; // the table covers the measured frames, like the statistics
+    Profiler::global().resetTotals();
+  }
   bench.frameMs.push_back(frameMs);
   RenderSystem &render = m_systemManager.getSystem<RenderSystem>();
   bench.triangles += render.getRenderer().getStats().triangles;
@@ -222,6 +231,13 @@ void Engine::recordBenchmarkFrame() {
         bench.triangles / static_cast<double>(sorted.size()), bench.meshesDrawn / static_cast<double>(sorted.size()),
         bench.occluded / static_cast<double>(sorted.size()), bench.occlusionMs / static_cast<double>(sorted.size()));
 
+  if (bench.profile) {
+    LOG_I("[Profile] ms per frame over the %zu frames above ('-' in a GPU column: not a pass, or the driver has no timer queries)",
+          sorted.size());
+    for (const std::string &line : Profiler::format(Profiler::global().averaged()))
+      LOG_I("[Profile] %s", line.c_str());
+  }
+
   m_benchmark.reset();
   m_quitRequested = true;
 }
@@ -229,6 +245,13 @@ void Engine::recordBenchmarkFrame() {
 
 void Engine::update(bool &isRunning, bool pollInput) {
   m_frameStartNs = SDL_GetTicksNS();
+  // Recording follows what shows it: the panel, the overlay, a benchmark or the game's own request
+  Profiler &profiler = Profiler::global();
+  profiler.setEnabled(m_profiling || (m_benchmark && m_benchmark->profile) ||
+                      m_systemManager.getSystem<StateSystem>().isToggled(Toggle::ShowStats) ||
+                      m_systemManager.getSystem<EditorUISystem>().profilerShown());
+  profiler.beginFrame();
+  PROFILE_SCOPE("update");
 
   auto &inputSystem = m_systemManager.getSystem<InputSystem>();
   // The editor has the camera while the game is frozen for editing: the right button flies it (or, with the free
@@ -239,18 +262,27 @@ void Engine::update(bool &isRunning, bool pollInput) {
     cameraSystem.setEditorNavigation(isFrozen(), toggles.isToggled(Toggle::ShowUI));
     inputSystem.setEditorFlyAllowed(cameraSystem.canNavigate(toggles));
   }
-  if (pollInput)
-    inputSystem.update(&isRunning, m_systemManager);
-  else
-    inputSystem.clearFrameState();
+  {
+    PROFILE_SCOPE("input");
+    if (pollInput)
+      inputSystem.update(&isRunning, m_systemManager);
+    else
+      inputSystem.clearFrameState();
+  }
 
   // Play, Stop and freezing, from the editor's last frame
-  applyPlayModeRequest();
-  applyHistoryRequest();
+  {
+    PROFILE_SCOPE("play mode");
+    applyPlayModeRequest();
+    applyHistoryRequest();
+  }
 
   // Before the pause state is read below; while it is open the game sees no input
   auto &menus = m_systemManager.getSystem<MenuSystem>();
-  menus.update(inputSystem.wasEscapePressed());
+  {
+    PROFILE_SCOPE("menus");
+    menus.update(inputSystem.wasEscapePressed());
+  }
   inputSystem.setGameInputBlocked(menus.blocksInput());
 
   auto &state = m_systemManager.getSystem<StateSystem>();
@@ -258,14 +290,20 @@ void Engine::update(bool &isRunning, bool pollInput) {
   m_systemManager.getSystem<WindowSystem>().setCursorVisible(m_cursorVisible || menus.showsCursor() ||
                                                               state.isToggled(Toggle::ShowUI));
   // Upload models whose background reads finished
-  m_systemManager.getSystem<ResourceSystem>().update();
+  {
+    PROFILE_SCOPE("resources");
+    m_systemManager.getSystem<ResourceSystem>().update();
+  }
 
   auto &timeSystem = m_systemManager.getSystem<TimeSystem>();
   timeSystem.setPaused(state.isToggled(Toggle::Paused) || isFrozen());
   timeSystem.update();
 
   // The camera runs on real time, so it can still fly around a paused scene
-  cameraSystem.update(timeSystem.getUnscaledDeltaTime(), m_systemManager);
+  {
+    PROFILE_SCOPE("camera");
+    cameraSystem.update(timeSystem.getUnscaledDeltaTime(), m_systemManager);
+  }
 
   // Apply wireframe and vsync toggles
   auto &renderer = m_systemManager.getSystem<RenderSystem>().getRenderer();
@@ -274,13 +312,19 @@ void Engine::update(bool &isRunning, bool pollInput) {
 
   // Particle simulation (update phase, not render)
   auto &particleSystem = m_systemManager.getSystem<ParticleSystem>();
-  particleSystem.update(timeSystem.getDeltaTime());
+  {
+    PROFILE_SCOPE("particles");
+    particleSystem.update(timeSystem.getDeltaTime());
+  }
 
   // UI/Cursor show detection
   auto &editorUI = m_systemManager.getSystem<EditorUISystem>();
   // What the editor creates (add, duplicate, paste, drop) is the scene's, not the game's
   m_entityManager.setCreatingRuntime(false);
-  editorUI.update(m_systemManager);
+  {
+    PROFILE_SCOPE("editor");
+    editorUI.update(m_systemManager);
+  }
   m_entityManager.setCreatingRuntime(true);
 
   // Prefab files edited while the editor is open: their linked instances follow. A stat per prefab in use, a few
@@ -301,36 +345,60 @@ void Engine::update(bool &isRunning, bool pollInput) {
     m_previewTime += timeSystem.getUnscaledDeltaTime();
 
   if (!isFrozen()) {
+    PROFILE_SCOPE("timers");
     m_time.tick(timeSystem.getDeltaTime()); // the game clock and timers, before the app
     m_tween.tick(timeSystem.getDeltaTime());
   }
   if (m_app && !isFrozen()) {
+    PROFILE_SCOPE("app");
     m_app->update(*this, timeSystem.getDeltaTime());
   }
   // Lua scripts, after the app (frozen while editing, like it)
-  if (!isFrozen())
+  if (!isFrozen()) {
+    PROFILE_SCOPE("scripts");
     m_systemManager.getSystem<ScriptSystem>().update(timeSystem.getDeltaTime());
+  }
 
-  // Scene switches wait until the app is done with this frame's entities
-  applyPendingScene();
-  // Areas near the focus load and far ones unload (what it asks for is made at the end of a coming frame)
-  m_systemManager.getSystem<StreamingSystem>().update(isFrozen());
-  // The loading screen follows what that left pending
-  m_systemManager.getSystem<LoadingScreen>().update(timeSystem.getUnscaledDeltaTime(), isLoadingScene(),
-                                                     sceneLoadProgress());
+  {
+    PROFILE_SCOPE("scenes");
+    // Scene switches wait until the app is done with this frame's entities
+    applyPendingScene();
+    // Areas near the focus load and far ones unload (what it asks for is made at the end of a coming frame)
+    m_systemManager.getSystem<StreamingSystem>().update(isFrozen());
+    // The loading screen follows what that left pending
+    m_systemManager.getSystem<LoadingScreen>().update(timeSystem.getUnscaledDeltaTime(), isLoadingScene(),
+                                                       sceneLoadProgress());
+  }
 
   // Bodies fall, collide and push; then children follow where their parents went this frame
   // Agents steer first: the bodies then move with the velocity the crowd gave them
-  m_systemManager.getSystem<NavigationSystem>().updateAgents(timeSystem.getDeltaTime());
+  {
+    PROFILE_SCOPE("agents");
+    m_systemManager.getSystem<NavigationSystem>().updateAgents(timeSystem.getDeltaTime());
+  }
   // What the animation's root bones moved last frame goes in as the characters' move, over what scripts and agents set
   m_systemManager.getSystem<AnimationSystem>().applyRootMotion(timeSystem.getDeltaTime());
-  m_systemManager.getSystem<PhysicsSystem>().update(timeSystem.getDeltaTime());
-  // A deterministic run builds what is queued at once, so its frames do not depend on how fast the machine is
-  m_systemManager.getSystem<NavigationSystem>().update(m_deterministic ? std::numeric_limits<float>::max() : 2.0f);
-  m_systemManager.getSystem<TransformSystem>().updateHierarchy(m_componentManager);
+  {
+    PROFILE_SCOPE("physics");
+    m_systemManager.getSystem<PhysicsSystem>().update(timeSystem.getDeltaTime());
+  }
+  {
+    PROFILE_SCOPE("navigation");
+    // A deterministic run builds what is queued at once, so its frames do not depend on how fast the machine is
+    m_systemManager.getSystem<NavigationSystem>().update(m_deterministic ? std::numeric_limits<float>::max() : 2.0f);
+  }
+  {
+    PROFILE_SCOPE("transforms");
+    m_systemManager.getSystem<TransformSystem>().updateHierarchy(m_componentManager);
+  }
   // Skeletons posed from their clips (time stands still while paused or editing)
   auto &animationSystem = m_systemManager.getSystem<AnimationSystem>();
-  animationSystem.update(timeSystem.getDeltaTime());
+  {
+    PROFILE_SCOPE("animation");
+    animationSystem.update(timeSystem.getDeltaTime());
+  }
+  {
+  PROFILE_SCOPE("animation events");
   // State machines that changed state: C++ listeners, then the entity's script
   for (const AnimationSystem::StateChange &change : animationSystem.takeStateChanges()) {
     if (!isAlive(change.entity))
@@ -357,8 +425,12 @@ void Engine::update(bool &isRunning, bool pollInput) {
         m_systemManager.getSystem<ScriptSystem>().animationEvent(pending.entity, pending.event);
     }
   }
+  }
   // The camera rig last of the movement: it trails where the target ended up this frame
-  cameraSystem.updateRigs(timeSystem.getDeltaTime(), m_systemManager);
+  {
+    PROFILE_SCOPE("camera rigs");
+    cameraSystem.updateRigs(timeSystem.getDeltaTime(), m_systemManager);
+  }
 
   if (m_sceneSave) {
     m_sceneSave->delay -= timeSystem.getUnscaledDeltaTime();
@@ -371,11 +443,17 @@ void Engine::update(bool &isRunning, bool pollInput) {
 
   // After the app had its chance to destroy entities this frame
   m_systemManager.getSystem<ResourceSystem>().collectUnusedMaterials();
-  m_systemManager.getSystem<AudioSystem>().update(m_systemManager, state.isToggled(Toggle::Paused), isFrozen(),
-                                                  timeSystem.getTimeScale());
-  // After the app, so data models it changed this frame are shown this frame
-  m_systemManager.getSystem<GameUISystem>().update(state.isToggled(Toggle::UIDebugger),
-                                                   timeSystem.getUnscaledDeltaTime());
+  {
+    PROFILE_SCOPE("audio");
+    m_systemManager.getSystem<AudioSystem>().update(m_systemManager, state.isToggled(Toggle::Paused), isFrozen(),
+                                                    timeSystem.getTimeScale());
+  }
+  {
+    PROFILE_SCOPE("game ui update");
+    // After the app, so data models it changed this frame are shown this frame
+    m_systemManager.getSystem<GameUISystem>().update(state.isToggled(Toggle::UIDebugger),
+                                                     timeSystem.getUnscaledDeltaTime());
+  }
 
   bool screenshotKey = inputSystem.isKeyDown(EngineConfig::SCREENSHOT_KEY);
   if (screenshotKey && !m_screenshotKeyDown)
@@ -394,44 +472,66 @@ void Engine::render() {
   auto &renderer = renderSystem.getRenderer();
   auto &editorUI = m_systemManager.getSystem<EditorUISystem>();
 
-  renderer.beginFrame();
+  {
+    // Its GPU time runs from the first command of the frame to the last one before the swap
+    PROFILE_GPU("render");
+    renderer.beginFrame();
 
-  editorUI.beginFrame(*this);
-  // With the editor docked the game is drawn into its Game panel: the picture, its aspect, the game UI and the mouse
-  // follow that rectangle (the whole window when it is not docked)
-  const ViewRect view = editorUI.gameViewPixels();
-  renderer.setViewRect(view);
-  const glm::vec4 viewUnits = editorUI.gameViewRect();
-  m_systemManager.getSystem<CameraSystem>().setViewAspect(view.active ? view.width / static_cast<float>(view.height)
-                                                                      : 0.0f);
-  m_systemManager.getSystem<GameUISystem>().setView(view);
-  m_systemManager.getSystem<InputSystem>().setView(view.active ? glm::vec2(viewUnits.x, viewUnits.y) : glm::vec2(0.0f),
-                                                   editorUI.gameHasMouse(), editorUI.gameFocused());
+    {
+      PROFILE_SCOPE("editor begin");
+      editorUI.beginFrame(*this);
+    }
+    // With the editor docked the game is drawn into its Game panel: the picture, its aspect, the game UI and the mouse
+    // follow that rectangle (the whole window when it is not docked)
+    const ViewRect view = editorUI.gameViewPixels();
+    renderer.setViewRect(view);
+    const glm::vec4 viewUnits = editorUI.gameViewRect();
+    m_systemManager.getSystem<CameraSystem>().setViewAspect(
+        view.active ? view.width / static_cast<float>(view.height) : 0.0f);
+    m_systemManager.getSystem<GameUISystem>().setView(view);
+    m_systemManager.getSystem<InputSystem>().setView(
+        view.active ? glm::vec2(viewUnits.x, viewUnits.y) : glm::vec2(0.0f), editorUI.gameHasMouse(),
+        editorUI.gameFocused());
 
-  renderSystem.setShaderTime(m_playMode == PlayMode::Editing ? m_previewTime : m_time.elapsed());
+    renderSystem.setShaderTime(m_playMode == PlayMode::Editing ? m_previewTime : m_time.elapsed());
 
-  renderSystem.renderPipeline(m_systemManager, m_componentManager);
+    renderSystem.renderPipeline(m_systemManager, m_componentManager);
 
-  // Game UI over the scene, debug panels over the game UI
-  m_systemManager.getSystem<GameUISystem>().render();
+    {
+      // Game UI over the scene, debug panels over the game UI
+      PROFILE_GPU("game ui");
+      m_systemManager.getSystem<GameUISystem>().render();
+    }
 
-  m_entityManager.setCreatingRuntime(false); // the editor's edits are the scene's
-  editorUI.render(*this, m_entityManager, m_systemManager, m_componentManager);
-  m_entityManager.setCreatingRuntime(true);
+    {
+      PROFILE_SCOPE("editor ui");
+      m_entityManager.setCreatingRuntime(false); // the editor's edits are the scene's
+      editorUI.render(*this, m_entityManager, m_systemManager, m_componentManager);
+      m_entityManager.setCreatingRuntime(true);
+    }
 
-  editorUI.endFrame();
+    {
+      PROFILE_GPU("editor draw");
+      editorUI.endFrame();
+    }
 
-  // Everything this frame did before the swap, which may wait on vsync
-  float workSeconds = static_cast<float>(static_cast<double>(SDL_GetTicksNS() - m_frameStartNs) / 1e9);
-  editorUI.recordFrame(m_systemManager.getSystem<TimeSystem>().getUnscaledDeltaTime(), workSeconds);
+    // Everything this frame did before the swap, which may wait on vsync
+    float workSeconds = static_cast<float>(static_cast<double>(SDL_GetTicksNS() - m_frameStartNs) / 1e9);
+    editorUI.recordFrame(m_systemManager.getSystem<TimeSystem>().getUnscaledDeltaTime(), workSeconds);
 
-  if (m_screenshot && m_screenshot->delay <= 0.0f) {
-    renderer.saveScreenshot(m_screenshot->path);
-    m_quitRequested = m_screenshot->quitAfter;
-    m_screenshot.reset();
+    if (m_screenshot && m_screenshot->delay <= 0.0f) {
+      renderer.saveScreenshot(m_screenshot->path);
+      m_quitRequested = m_screenshot->quitAfter;
+      m_screenshot.reset();
+    }
   }
 
-  renderer.endFrame();
+  {
+    // Time spent waiting (vsync, the driver's frame queue) is in the tree but not in the frame's work
+    PROFILE_IDLE("swap");
+    renderer.endFrame();
+  }
+  Profiler::global().endFrame();
 }
 
 Camera *Engine::getActiveCamera() {
@@ -529,6 +629,9 @@ Engine::CommandLine Engine::parseCommandLine(int argc, char **argv) {
     } else if (arg == "--benchmark") {
       result.benchmarkSeconds = 10.0f;
       number(i, result.benchmarkSeconds);
+    } else if (arg == "--profile" || arg == "--profile-cpu") {
+      result.profile = true;
+      result.profileGpu = arg == "--profile";
     } else if (arg == "--save-scene" && i + 1 < argc) {
       result.saveScenePath = std::filesystem::absolute(argv[++i]).string();
       number(i, result.saveSceneDelay);
@@ -552,6 +655,8 @@ Engine::CommandLine Engine::parseCommandLine(int argc, char **argv) {
 const char *Engine::commandLineHelp() {
   return "  --screenshot <file.bmp> [seconds]   Save a frame after that long (3 s by default) and quit\n"
          "  --benchmark [seconds]               Log frame-time statistics (10 s by default) and quit\n"
+         "  --profile                           With --benchmark: also log CPU and GPU time per stage\n"
+         "  --profile-cpu                       Like --profile, with CPU times only (GPU timers cost time on macOS)\n"
          "  --save-scene <file.json> [seconds]  Save what the game built (after 0 s by default) and quit\n"
          "  --no-occlusion                      Turn occlusion culling off, to compare\n"
          "  --deterministic                     Fixed 1/60 s frames and seeded randomness, for repeatable runs\n"
@@ -568,8 +673,9 @@ void Engine::applyCommandLine(const CommandLine &commandLine) {
     captureScreenshot(commandLine.screenshotPath, commandLine.screenshotDelay, true);
   if (!commandLine.saveScenePath.empty())
     saveSceneAfter(commandLine.saveScenePath, commandLine.saveSceneDelay, true);
+  Profiler::global().setGpuTiming(commandLine.profileGpu);
   if (commandLine.benchmarkSeconds > 0.0f)
-    runBenchmark(commandLine.benchmarkSeconds);
+    runBenchmark(commandLine.benchmarkSeconds, commandLine.profile);
   if (!commandLine.scriptPath.empty())
     scripts().runSideScript(commandLine.scriptPath);
 }

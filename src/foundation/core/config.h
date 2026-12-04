@@ -208,6 +208,7 @@ inline const std::pair<Toggle, bool> DEFAULT_TOGGLES[] = {
     {Toggle::ShowStats, false},     {Toggle::VSync, true},     {Toggle::Paused, false},
     {Toggle::GammaCorrect, true},   {Toggle::UIDebugger, false},
     {Toggle::Bloom, true},
+    {Toggle::ShowProfiler, false},
 };
 constexpr int DEFAULT_TOGGLES_COUNT = std::size(DEFAULT_TOGGLES);
 

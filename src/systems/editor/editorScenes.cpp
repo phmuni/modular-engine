@@ -216,6 +216,13 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
     ImGui::EndMenu();
   }
 
+  if (ImGui::BeginMenu("View")) {
+    bool profiler = engine.getState(Toggle::ShowProfiler);
+    if (ImGui::MenuItem("Profiler", nullptr, &profiler))
+      engine.setState(Toggle::ShowProfiler, profiler);
+    ImGui::EndMenu();
+  }
+
   // The active scene's file at the right, with +N for the other scenes open and a * for changes not saved
   const bool dirty = engine.isSceneDirty();
   const std::vector<std::string> open = engine.loadedScenes();
