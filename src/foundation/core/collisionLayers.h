@@ -2,8 +2,8 @@
 // Collision layers: named groups of entities and a matrix saying which groups interact, so that bullets can pass the
 // player or enemies stop pushing each other. Physics bodies, characters, Collision boxes and raycasts all read it.
 //
-// There are up to 32 layers: six built in ("default", "static", "player", "enemy", "projectile", "trigger"), which
-// are always there, and up to 26 more a game defines. Everything starts on "default" and every pair collides, which
+// There are up to 32 layers: seven built in ("default", "static", "player", "enemy", "projectile", "trigger",
+// "ragdoll": where the bodies of a ragdoll live), which are always there, and up to 25 more a game defines. Everything starts on "default" and every pair collides, which
 // is how things behaved before layers existed. Components keep their layer by name (RigidBody::layer and friends),
 // so scene files do not depend on the order layers were defined in; a name nothing answers to counts as "default".
 //
@@ -19,7 +19,7 @@
 class CollisionLayers {
 public:
   static constexpr int kMaxLayers = 32;
-  static constexpr int kBuiltInLayers = 6;
+  static constexpr int kBuiltInLayers = 7;
   static constexpr uint32_t kAllLayers = 0xFFFFFFFFu; // a layer mask with every layer in it
   static constexpr const char *kDefaultLayer = "default";
 

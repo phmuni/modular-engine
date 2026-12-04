@@ -544,6 +544,24 @@ bool GameEntity::inAnimationWindow(const std::string &name) const {
   return m_engine && m_engine->inAnimationWindow(m_id, name);
 }
 
+void GameEntity::lookAt(const glm::vec3 &target, const LookAtOptions &options) {
+  if (m_engine)
+    m_engine->lookAt(m_id, target, options);
+}
+void GameEntity::lookAt(const GameEntity &target, const LookAtOptions &options) {
+  if (m_engine)
+    m_engine->lookAtEntity(m_id, target.id(), options);
+}
+void GameEntity::stopLookAt() {
+  if (m_engine)
+    m_engine->clearLookAt(m_id);
+}
+bool GameEntity::isLookingAt() const { return m_engine && m_engine->isLookingAt(m_id); }
+bool GameEntity::ragdoll(bool on, const RagdollOptions &options) {
+  return m_engine && m_engine->setRagdoll(m_id, on, options);
+}
+bool GameEntity::isRagdoll() const { return m_engine && m_engine->isRagdoll(m_id); }
+
 bool GameEntity::rootMotionActive() const { return m_engine && m_engine->rootMotionActive(m_id); }
 
 glm::vec3 GameEntity::rootMotionDelta() const {

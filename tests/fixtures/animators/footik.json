@@ -1,0 +1,13 @@
+{
+  "default": "stand",
+  "footIK": true,
+  "params": { "off": "bool" },
+  "states": [
+    { "name": "stand", "clip": "Idle" },
+    { "name": "standOff", "clip": "Idle", "footIK": false }
+  ],
+  "transitions": [
+    { "from": "stand", "to": "standOff", "fade": 0.0, "when": [{ "param": "off" }] },
+    { "from": "standOff", "to": "stand", "fade": 0.0, "when": [{ "param": "off", "op": "false" }] }
+  ]
+}

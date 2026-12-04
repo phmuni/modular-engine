@@ -22,6 +22,7 @@
 #include "rendering/resources/textureProcessing.h"
 #include "systems/animationGraph.h"
 #include "systems/animationSystem.h"
+#include "systems/ragdollSystem.h"
 #include "systems/scriptSystem.h"
 #include "systems/audioSystem.h"
 #include "systems/cameraSystem.h"
@@ -271,6 +272,35 @@ bool Engine::rootMotionActive(Entity entity) { return m_systemManager.getSystem<
 glm::vec3 Engine::rootMotionDelta(Entity entity) {
   return m_systemManager.getSystem<AnimationSystem>().rootMotionDelta(entity);
 }
+
+void Engine::lookAt(Entity entity, const glm::vec3 &target, const LookAtOptions &options) {
+  const Entity model = m_systemManager.getSystem<RagdollSystem>().animatedModelOf(entity);
+  if (model >= 0)
+    m_systemManager.getSystem<AnimationSystem>().lookAtPoint(model, target, options);
+}
+
+void Engine::lookAtEntity(Entity entity, Entity target, const LookAtOptions &options) {
+  const Entity model = m_systemManager.getSystem<RagdollSystem>().animatedModelOf(entity);
+  if (model >= 0)
+    m_systemManager.getSystem<AnimationSystem>().lookAtEntity(model, target, options);
+}
+
+void Engine::clearLookAt(Entity entity) {
+  const Entity model = m_systemManager.getSystem<RagdollSystem>().animatedModelOf(entity);
+  if (model >= 0)
+    m_systemManager.getSystem<AnimationSystem>().clearLookAt(model);
+}
+
+bool Engine::isLookingAt(Entity entity) {
+  const Entity model = m_systemManager.getSystem<RagdollSystem>().animatedModelOf(entity);
+  return model >= 0 && m_systemManager.getSystem<AnimationSystem>().isLookingAt(model);
+}
+
+bool Engine::setRagdoll(Entity entity, bool on, const RagdollOptions &options) {
+  return m_systemManager.getSystem<RagdollSystem>().set(entity, on, options);
+}
+
+bool Engine::isRagdoll(Entity entity) { return m_systemManager.getSystem<RagdollSystem>().isRagdoll(entity); }
 
 Entity Engine::createCameraEntity(std::string_view name, glm::vec3 position, float yaw, float pitch, float fov,
                                   bool isActive) {

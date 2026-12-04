@@ -31,7 +31,9 @@
 #include "systems/gameUI.h"
 #include "systems/navigationSystem.h"
 #include "systems/physicsSystem.h"
+#include "systems/inverseKinematics.h"
 #include "systems/prefabFileEdit.h"
+#include "systems/ragdollOptions.h"
 #include "systems/resourceSystem.h"
 #include "systems/stateSystem.h"
 #include "systems/streamingSystem.h"
@@ -367,6 +369,20 @@ public:
   bool rootMotionActive(Entity entity);
   // What root motion moved the entity by in the last physics step, in world space (zero when it is not active)
   glm::vec3 rootMotionDelta(Entity entity);
+  // Look-at (README, "Look-at"): the bones of the entity's skeleton (the model itself, or the first one under the
+  // entity) turn toward a point or toward another entity's position, after the animation, eased in and out. clearLookAt
+  // lets it go. `options.bones` empty: the humanoid's chest and head.
+  void lookAt(Entity entity, const glm::vec3 &target, const LookAtOptions &options = LookAtOptions());
+  void lookAtEntity(Entity entity, Entity target, const LookAtOptions &options = LookAtOptions());
+  void clearLookAt(Entity entity);
+  // Whether it is turning toward something now (not while easing out)
+  bool isLookingAt(Entity entity);
+  // Ragdoll (README, "Ragdoll"): `on` makes the character (the entity with the CharacterController, its model, or a parent
+  // of them) go limp and fall by physics, with `options.impulse` as a push; off blends back to the animation over
+  // `options.blendBack` seconds, the character standing where the hips ended. False when the entity has no skinned
+  // humanoid model. isRagdoll: the bodies are there (not while blending back).
+  bool setRagdoll(Entity entity, bool on, const RagdollOptions &options = RagdollOptions());
+  bool isRagdoll(Entity entity);
   // Bodies that started touching during the last update, one of them with component A and the other with B (each
   // pair once, A's first), e.g. forEachContact<Player, Coin>
   template <typename A, typename B, typename Fn> void forEachContact(Fn &&fn) {

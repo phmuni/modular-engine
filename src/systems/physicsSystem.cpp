@@ -39,11 +39,13 @@
 #include <Jolt/Physics/Constraints/FixedConstraint.h>
 #include <Jolt/Physics/Constraints/HingeConstraint.h>
 #include <Jolt/Physics/Constraints/SliderConstraint.h>
+#include <Jolt/Physics/Constraints/SwingTwistConstraint.h>
 #include <Jolt/Physics/PhysicsSettings.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/RegisterTypes.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <functional>
@@ -52,9 +54,12 @@
 #include <mutex>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace {
 constexpr float kStep = 1.0f / 60.0f;
+// Set in the user data of a ragdoll's bodies (the entity number stays in the low bits, which is all a cast to Entity reads)
+constexpr JPH::uint64 kRagdollMark = 1ull << 62;
 constexpr int kMaxStepsPerUpdate = 4; // after a long hitch, slow down rather than spiral
 
 // Jolt's object layers are a collision layer (CollisionLayers) times two: the low bit says whether the body moves. The
@@ -155,6 +160,8 @@ public:
 
   void OnContactAdded(const JPH::Body &a, const JPH::Body &b, const JPH::ContactManifold &manifold,
                       JPH::ContactSettings &) override {
+    if (((a.GetUserData() | b.GetUserData()) & kRagdollMark) != 0)
+      return; // a ragdoll's pieces touching things are not events of the entity they belong to
     const JPH::RVec3 point = manifold.GetWorldSpaceContactPointOn1(0);
     const JPH::Vec3 normal = manifold.mWorldSpaceNormal;
     const uint64_t key = keyOf(a.GetID(), b.GetID());
@@ -386,6 +393,17 @@ struct PhysicsSystem::Impl {
     int layerIndex = 0;
   };
   std::unordered_map<Entity, CharacterRecord> characters;
+  std::unordered_set<Entity> disabledCharacters; // controllers that are off (see setCharacterEnabled)
+
+  struct RagdollRecord {
+    Entity owner = -1;
+    std::vector<JPH::BodyID> ids;
+    std::vector<JPH::Ref<JPH::TwoBodyConstraint>> constraints; // per body; null for the root
+    std::vector<RagdollBody> specs;
+    std::vector<std::pair<float, float>> hingeLimits; // radians, as the constraint was made
+  };
+  std::unordered_map<int, RagdollRecord> ragdolls;
+  int nextRagdoll = 1;
 
   std::vector<PhysicsContact> contacts;       // from the last update
   std::vector<PhysicsContactEnd> contactEnds; // from the last update
@@ -450,8 +468,26 @@ struct PhysicsSystem::Impl {
     return false;
   }
 
+  void removeRagdoll(RagdollRecord &record) {
+    JPH::BodyInterface &bodyInterface = system->GetBodyInterface();
+    for (auto &constraint : record.constraints)
+      if (constraint)
+        system->RemoveConstraint(constraint);
+    record.constraints.clear();
+    if (!record.ids.empty()) {
+      bodyInterface.RemoveBodies(record.ids.data(), static_cast<int>(record.ids.size()));
+      bodyInterface.DestroyBodies(record.ids.data(), static_cast<int>(record.ids.size()));
+    }
+    record.ids.clear();
+    contactCollector.allowPair(record.owner, record.owner);
+  }
+
   void removeAll() {
     JPH::BodyInterface &bodyInterface = system->GetBodyInterface();
+    for (auto &[id, record] : ragdolls)
+      removeRagdoll(record);
+    ragdolls.clear();
+    disabledCharacters.clear();
     for (auto &[entity, record] : joints) // before the bodies they hold
       releaseJoint(entity, record);
     joints.clear();
@@ -655,11 +691,14 @@ struct PhysicsSystem::Impl {
       }
     }
     for (auto it = characters.begin(); it != characters.end();) {
-      if (!componentManager.has<CharacterController>(it->first) || !componentManager.has<Transform>(it->first))
+      if (!componentManager.has<CharacterController>(it->first) || !componentManager.has<Transform>(it->first) ||
+          disabledCharacters.count(it->first) > 0)
         it = characters.erase(it);
       else
         ++it;
     }
+    for (auto it = disabledCharacters.begin(); it != disabledCharacters.end();) // a gone entity's number may be reused
+      it = componentManager.has<CharacterController>(*it) ? std::next(it) : disabledCharacters.erase(it);
 
     componentManager.forEachComponent<RigidBody>([&](Entity entity, RigidBody &body) {
       const Transform *transform = componentManager.tryGet<Transform>(entity);
@@ -720,7 +759,7 @@ struct PhysicsSystem::Impl {
 
     componentManager.forEachComponent<CharacterController>([&](Entity entity, CharacterController &controller) {
       const Transform *transform = componentManager.tryGet<Transform>(entity);
-      if (!transform)
+      if (!transform || disabledCharacters.count(entity) > 0)
         return;
       auto it = characters.find(entity);
       if (it != characters.end() &&
@@ -1345,6 +1384,215 @@ const std::vector<PhysicsContact> &PhysicsSystem::getContacts() const { return m
 const std::vector<PhysicsContactEnd> &PhysicsSystem::getContactEnds() const { return m_impl->contactEnds; }
 
 size_t PhysicsSystem::getBodyCount() const { return m_impl->bodies.size(); }
+
+size_t PhysicsSystem::getTotalBodyCount() const { return m_impl->system->GetNumBodies(); }
+
+void PhysicsSystem::setCharacterEnabled(Entity entity, bool enabled) {
+  Impl &impl = *m_impl;
+  if (enabled) {
+    impl.disabledCharacters.erase(entity);
+    return;
+  }
+  impl.disabledCharacters.insert(entity);
+  impl.characters.erase(entity); // its body leaves the world with it
+  if (CharacterController *controller = impl.componentManager.tryGet<CharacterController>(entity)) {
+    controller->onGround = false;
+    controller->velocity = glm::vec3(0.0f);
+  }
+}
+
+bool PhysicsSystem::isCharacterEnabled(Entity entity) const { return m_impl->disabledCharacters.count(entity) == 0; }
+
+int PhysicsSystem::createRagdoll(Entity owner, const std::vector<RagdollBody> &bodies, const glm::vec3 &velocity) {
+  Impl &impl = *m_impl;
+  if (bodies.empty())
+    return 0;
+  JPH::BodyInterface &bodyInterface = impl.system->GetBodyInterface();
+  Impl::RagdollRecord record;
+  record.owner = owner;
+  record.specs = bodies;
+  const JPH::ObjectLayer layer = Layers::objectLayer(impl.layers.resolve("ragdoll"), true);
+
+  auto fail = [&]() {
+    impl.removeRagdoll(record);
+    return 0;
+  };
+  for (const RagdollBody &spec : bodies) {
+    JPH::ShapeSettings::ShapeResult capsule =
+        JPH::CapsuleShapeSettings(std::max(spec.halfHeight, 0.005f), std::max(spec.radius, 0.01f)).Create();
+    if (capsule.HasError())
+      return fail();
+    JPH::ShapeSettings::ShapeResult shape =
+        JPH::RotatedTranslatedShapeSettings(toJolt(spec.shapeCenter), toJolt(spec.shapeRotation), capsule.Get())
+            .Create();
+    if (shape.HasError())
+      return fail();
+    JPH::BodyCreationSettings settings(shape.Get(), JPH::RVec3(toJolt(spec.position)), toJolt(spec.rotation),
+                                       JPH::EMotionType::Dynamic, layer);
+    settings.mUserData = static_cast<JPH::uint64>(static_cast<uint32_t>(owner)) | kRagdollMark;
+    settings.mFriction = 0.8f;
+    settings.mRestitution = 0.0f;
+    settings.mLinearDamping = 0.05f;
+    settings.mAngularDamping = 0.3f;
+    settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
+    settings.mMassPropertiesOverride.mMass = std::max(spec.mass, 0.01f);
+    settings.mNumPositionStepsOverride = 6; // jointed bodies settle better with more of them
+    settings.mNumVelocityStepsOverride = 12;
+    const JPH::BodyID id = bodyInterface.CreateAndAddBody(settings, JPH::EActivation::Activate);
+    if (id.IsInvalid())
+      return fail();
+    record.ids.push_back(id);
+    bodyInterface.SetLinearVelocity(id, toJolt(velocity));
+  }
+
+  record.constraints.resize(bodies.size());
+  record.hingeLimits.assign(bodies.size(), {0.0f, 0.0f});
+  for (size_t i = 0; i < bodies.size(); ++i) {
+    const RagdollBody &spec = bodies[i];
+    if (spec.parent < 0 || spec.parent >= static_cast<int>(i))
+      continue;
+    const JPH::Vec3 axis = toJolt(glm::normalize(spec.axis));
+    const JPH::Vec3 normal = axis.GetNormalizedPerpendicular();
+    JPH::Ref<JPH::TwoBodyConstraintSettings> settings;
+    if (spec.joint == RagdollBody::Joint::Hinge) {
+      auto *hinge = new JPH::HingeConstraintSettings();
+      hinge->mSpace = JPH::EConstraintSpace::WorldSpace;
+      hinge->mPoint1 = hinge->mPoint2 = JPH::RVec3(toJolt(spec.pivot));
+      hinge->mHingeAxis1 = hinge->mHingeAxis2 = axis;
+      hinge->mNormalAxis1 = hinge->mNormalAxis2 = normal;
+      hinge->mLimitsMin = std::clamp(glm::radians(spec.twistMin), -JPH::JPH_PI, 0.0f);
+      hinge->mLimitsMax = std::clamp(glm::radians(spec.twistMax), 0.0f, JPH::JPH_PI);
+      hinge->mMaxFrictionTorque = 0.5f;
+      record.hingeLimits[i] = {hinge->mLimitsMin, hinge->mLimitsMax};
+      settings = hinge;
+    } else {
+      auto *swing = new JPH::SwingTwistConstraintSettings();
+      swing->mSpace = JPH::EConstraintSpace::WorldSpace;
+      swing->mPosition1 = swing->mPosition2 = JPH::RVec3(toJolt(spec.pivot));
+      swing->mTwistAxis1 = swing->mTwistAxis2 = axis;
+      swing->mPlaneAxis1 = swing->mPlaneAxis2 = normal;
+      swing->mNormalHalfConeAngle = glm::radians(spec.swingNormal);
+      swing->mPlaneHalfConeAngle = glm::radians(spec.swingPlane);
+      swing->mTwistMinAngle = glm::radians(spec.twistMin);
+      swing->mTwistMaxAngle = glm::radians(spec.twistMax);
+      swing->mMaxFrictionTorque = 0.5f;
+      settings = swing;
+    }
+    const JPH::BodyID ids[2] = {record.ids[static_cast<size_t>(spec.parent)], record.ids[i]};
+    JPH::BodyLockMultiWrite lock(impl.system->GetBodyLockInterface(), ids, 2);
+    if (!lock.GetBody(0) || !lock.GetBody(1))
+      return fail();
+    JPH::Ref<JPH::TwoBodyConstraint> constraint = settings->Create(*lock.GetBody(0), *lock.GetBody(1));
+    if (!constraint)
+      return fail();
+    impl.system->AddConstraint(constraint);
+    record.constraints[i] = constraint;
+  }
+  impl.contactCollector.ignorePair(owner, owner); // its pieces pass through each other (and its own character)
+  const int id = impl.nextRagdoll++;
+  impl.ragdolls[id] = std::move(record);
+  return id;
+}
+
+void PhysicsSystem::destroyRagdoll(int id) {
+  const auto it = m_impl->ragdolls.find(id);
+  if (it == m_impl->ragdolls.end())
+    return;
+  m_impl->removeRagdoll(it->second);
+  m_impl->ragdolls.erase(it);
+}
+
+bool PhysicsSystem::ragdollFrames(int id, std::vector<glm::mat4> &frames) const {
+  const auto it = m_impl->ragdolls.find(id);
+  if (it == m_impl->ragdolls.end())
+    return false;
+  const JPH::BodyInterface &bodyInterface = m_impl->system->GetBodyInterface();
+  frames.resize(it->second.ids.size());
+  for (size_t i = 0; i < frames.size(); ++i) {
+    JPH::RVec3 position;
+    JPH::Quat rotation;
+    bodyInterface.GetPositionAndRotation(it->second.ids[i], position, rotation);
+    frames[i] = glm::translate(glm::mat4(1.0f), toGlm(JPH::Vec3(position))) * glm::mat4_cast(toGlm(rotation));
+  }
+  return true;
+}
+
+std::vector<glm::vec3> PhysicsSystem::ragdollVelocities(int id) const {
+  std::vector<glm::vec3> velocities;
+  const auto it = m_impl->ragdolls.find(id);
+  if (it != m_impl->ragdolls.end())
+    for (JPH::BodyID body : it->second.ids)
+      velocities.push_back(toGlm(m_impl->system->GetBodyInterface().GetLinearVelocity(body)));
+  return velocities;
+}
+
+void PhysicsSystem::ragdollImpulse(int id, const glm::vec3 &impulse, const glm::vec3 &point) {
+  const auto it = m_impl->ragdolls.find(id);
+  if (it == m_impl->ragdolls.end() || it->second.ids.empty())
+    return;
+  JPH::BodyInterface &bodyInterface = m_impl->system->GetBodyInterface();
+  const Impl::RagdollRecord &record = it->second;
+  float total = 0.0f;
+  size_t nearest = 0;
+  float nearestDistance = 1e30f;
+  for (size_t i = 0; i < record.ids.size(); ++i) {
+    total += record.specs[i].mass;
+    const glm::vec3 center = toGlm(JPH::Vec3(bodyInterface.GetCenterOfMassPosition(record.ids[i])));
+    const float distance = glm::length(center - point);
+    if (distance < nearestDistance) {
+      nearestDistance = distance;
+      nearest = i;
+    }
+  }
+  bodyInterface.AddImpulse(record.ids[nearest], toJolt(impulse * 0.5f), JPH::RVec3(toJolt(point)));
+  for (size_t i = 0; i < record.ids.size(); ++i)
+    bodyInterface.AddImpulse(record.ids[i], toJolt(impulse * 0.5f * (record.specs[i].mass / total)));
+}
+
+float PhysicsSystem::ragdollLimitExcess(int id) const {
+  const auto it = m_impl->ragdolls.find(id);
+  if (it == m_impl->ragdolls.end())
+    return 0.0f;
+  float worst = 0.0f;
+  const Impl::RagdollRecord &record = it->second;
+  for (size_t i = 0; i < record.constraints.size(); ++i) {
+    if (!record.constraints[i])
+      continue;
+    const RagdollBody &spec = record.specs[i];
+    if (spec.joint == RagdollBody::Joint::Hinge) {
+      const float angle = static_cast<const JPH::HingeConstraint &>(*record.constraints[i]).GetCurrentAngle();
+      const auto [low, high] = record.hingeLimits[i];
+      worst = std::max(worst, glm::degrees(std::max(low - angle, angle - high)));
+    } else {
+      JPH::Quat swing, twist;
+      static_cast<const JPH::SwingTwistConstraint &>(*record.constraints[i])
+          .GetRotationInConstraintSpace()
+          .GetSwingTwist(swing, twist);
+      const float twistAngle = glm::degrees(2.0f * std::atan2(twist.GetX(), twist.GetW()));
+      worst = std::max(worst, std::max(spec.twistMin - twistAngle, twistAngle - spec.twistMax));
+      const float about = glm::degrees(2.0f * std::atan2(swing.GetY(), swing.GetW())); // across the plane axis
+      const float across = glm::degrees(2.0f * std::atan2(swing.GetZ(), swing.GetW()));
+      const float ellipse = std::sqrt(std::pow(about / std::max(spec.swingPlane, 1.0f), 2.0f) +
+                                      std::pow(across / std::max(spec.swingNormal, 1.0f), 2.0f));
+      worst = std::max(worst, (ellipse - 1.0f) * std::max(spec.swingPlane, spec.swingNormal));
+    }
+  }
+  return worst;
+}
+
+bool PhysicsSystem::ragdollSane(int id, float maxDistance) const {
+  const auto it = m_impl->ragdolls.find(id);
+  if (it == m_impl->ragdolls.end())
+    return false;
+  const JPH::BodyInterface &bodyInterface = m_impl->system->GetBodyInterface();
+  for (JPH::BodyID body : it->second.ids) {
+    const JPH::Vec3 position(bodyInterface.GetPosition(body)), velocity = bodyInterface.GetLinearVelocity(body);
+    if (!position.IsNaN() && !velocity.IsNaN() && position.Length() < maxDistance && velocity.Length() < 200.0f)
+      continue;
+    return false;
+  }
+  return true;
+}
 
 bool PhysicsSystem::isJointBuilt(Entity entity) const {
   const auto it = m_impl->joints.find(entity);

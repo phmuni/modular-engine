@@ -10,6 +10,8 @@
 #include <glm/glm.hpp>
 #include "systems/animationEvent.h"
 #include "systems/animationGraph.h"
+#include "systems/inverseKinematics.h"
+#include <functional>
 #include <map>
 #include <memory>
 #include <tuple>
@@ -89,6 +91,41 @@ public:
   bool rootMotionActive(Entity entity) const;
   // What root motion moved the entity by in the last step, in world space (zero when it is not active)
   glm::vec3 rootMotionDelta(Entity entity) const;
+
+  // Foot IK (README, "Foot IK"): a graph with "footIK" plants the feet of its character on the ground below. The ground
+  // comes from `probe`, which the Engine points at the physics world: a ray from `origin` straight down for `distance`,
+  // not hitting `ignore` (the character itself), true with the point and surface normal it hit.
+  struct GroundHit {
+    glm::vec3 point{0.0f}, normal{0.0f, 1.0f, 0.0f};
+  };
+  using GroundProbe = std::function<bool(const glm::vec3 &origin, float distance, Entity ignore, GroundHit &hit)>;
+  void setGroundProbe(GroundProbe probe) { m_groundProbe = std::move(probe); }
+  // What foot IK did to an entity's pose in the last update: how much it applies (0 to 1: faded out in the air and in
+  // states that turn it off) and how far the pelvis was lowered (world units, 0 or less)
+  struct FootIKInfo {
+    float weight = 0.0f;
+    float pelvisOffset = 0.0f;
+  };
+  FootIKInfo footIKInfo(Entity entity) const;
+
+  // Look-at (README, "Look-at"): the bones of the entity's skeleton turn toward a world point, or toward an entity (its
+  // position, followed), after the animation. Smoothed in and out; `clearLookAt` lets it go. `entity` is the animated
+  // model. A skeleton with none of the bones asked for ignores it.
+  void lookAtPoint(Entity entity, const glm::vec3 &point, const LookAtOptions &options);
+  void lookAtEntity(Entity entity, Entity target, const LookAtOptions &options);
+  void clearLookAt(Entity entity);
+  // Whether it is turning toward something (not while easing out after clearLookAt)
+  bool isLookingAt(Entity entity) const;
+
+  // A pose from outside (the ragdoll): the model-space transform of each node flagged in `active`, taken in place of the
+  // animation's by `weight` (1: all of it, 0 or less: none), in nodes' skeleton order and not scaled. Kept until
+  // cleared, so give it again every frame the nodes move.
+  void setPoseOverride(Entity entity, const std::vector<glm::mat4> &globals, const std::vector<uint8_t> &active,
+                       float weight);
+  void clearPoseOverride(Entity entity);
+  // Where each node of the entity's skeleton is in the model's space now (unscaled, joint nodes only: the others are
+  // identity), as the last update left it; false without a skinned model
+  bool currentGlobals(Entity entity, std::vector<glm::mat4> &globals) const;
 
   // The joint matrices to skin the entity's model with this frame: its Animator's pose, or the model's rest pose
   // when it has none; null for a static model
@@ -245,6 +282,57 @@ private:
                         float weight, int node, float from, float to, bool loop);
   void pinRoot(const MeshAnimation &animation, const AnimationClip &clip, const AnimationClip *blend, float weight,
                const RootMotion &motion, int node, std::vector<NodePose> &pose);
+
+  // ---- Inverse kinematics (animationSystemIK.cpp) ----
+  struct FootRig {
+    struct Leg {
+      int hip = -1, knee = -1, foot = -1;
+    };
+    std::vector<Leg> legs;
+    int pelvis = -1;
+    float ankle = 0.0f; // the foot joint's height above the model's origin at rest, in model units
+    bool valid = false;
+  };
+  struct CachedFootRig {
+    std::shared_ptr<const AnimationGraph> graph;
+    FootRig rig;
+  };
+  std::map<std::pair<const AnimationGraph *, const MeshAnimation *>, CachedFootRig> m_footRigs;
+  const FootRig &footRigOf(const std::shared_ptr<const AnimationGraph> &graph, const MeshAnimation &animation);
+  struct FootState {
+    float weight = 0.0f;
+    float pelvis = 0.0f;
+    float offset[2] = {0.0f, 0.0f}; // smoothed ground height under each foot relative to under the character
+    glm::vec3 normal[2] = {glm::vec3(0, 1, 0), glm::vec3(0, 1, 0)};
+    bool seen = false;
+  };
+  std::unordered_map<Entity, FootState> m_footStates;
+  GroundProbe m_groundProbe;
+  void applyFootIK(Entity entity, const MeshAnimation &animation, const std::shared_ptr<const AnimationGraph> &graph,
+                   int baseState, const Animator &animator, float deltaTime, std::vector<NodePose> &pose);
+
+  struct LookAtState {
+    LookAtOptions options;
+    bool targeted = false;
+    Entity targetEntity = -1;
+    glm::vec3 point{0.0f};
+    glm::quat applied{1.0f, 0.0f, 0.0f, 0.0f}; // the smoothed turn of the whole chain, in model space
+    std::vector<int> chain;                    // nodes, root first
+    const MeshAnimation *chainFor = nullptr;
+    glm::vec3 tipForward{0.0f, 0.0f, 1.0f};    // the last node's facing in its own space
+  };
+  std::unordered_map<Entity, LookAtState> m_lookAts;
+  void applyLookAt(Entity entity, LookAtState &state, const MeshAnimation &animation, float deltaTime,
+                   std::vector<NodePose> &pose);
+
+  struct PoseOverride {
+    std::vector<glm::mat4> globals;
+    std::vector<uint8_t> active;
+    float weight = 1.0f;
+  };
+  std::unordered_map<Entity, PoseOverride> m_overrides;
+  void applyPoseOverride(const PoseOverride &external, const MeshAnimation &animation, std::vector<NodePose> &pose);
+  std::vector<glm::mat4> m_ikGlobals; // scratch
 
   std::unordered_map<Entity, std::vector<glm::mat4>> m_joints;
   std::vector<glm::mat4> m_globals; // scratch

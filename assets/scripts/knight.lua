@@ -1,6 +1,6 @@
 -- A third-person knight (assets/models/knight, animators/knight.json): runs camera-relative with WASD (Shift walks),
 -- Space jumps, the left mouse button attacks (press again during the swing for the second one), the right one blocks
--- (hold), Q dodges, H plays the hit reaction, K lies down and gets up again. The mouse turns the camera.
+-- (hold), Q dodges, H plays the hit reaction, K goes limp and gets up again. The mouse turns the camera.
 --
 -- The entity with the CharacterController is the capsule; the model hangs under it as a child, lowered to the capsule's
 -- feet, because the capsule's Transform is its middle. The animation state machine is on that child, so this script
@@ -11,8 +11,10 @@
 --
 -- The knight can be hurt: the enemies (scripts/enemy_knight.lua) call its `takeDamage` field when their swing's `damage`
 -- window touches it. Raising the shield (the right mouse button) with the enemy in front takes no damage, and the dodge's
--- `invulnerable` window (animators/knight.json) takes none from anywhere. A knight with no health falls (`dead`), and
--- gets up at the start after a few seconds. The bar at the bottom of the screen is ui/knight/hud.rml.
+-- `invulnerable` window (animators/knight.json) takes none from anywhere. A knight with no health goes limp (a ragdoll,
+-- pushed away from whoever struck it), and gets up at the start after a few seconds, the pose blending back.
+--
+-- The feet stand on the steps and the ramp by themselves: animators/knight.json has "footIK" (the README, "Foot IK"). The bar at the bottom of the screen is ui/knight/hud.rml.
 --
 -- The sword only hurts while the swing's `damage` window is open (animation events in animators/knight.json): then
 -- whatever "enemy" is in front of the knight, once per swing, is hit through its own `takeHit`, as the training dummy
@@ -31,6 +33,8 @@ properties = {
   blockAngle = 70,    -- degrees either side of where it faces that the shield covers
   blockedShare = 0,   -- the share of a blocked hit's damage that gets through
   respawnTime = 4,    -- seconds it lies there after dying
+  deathPush = 90,     -- the blow that sends it down, kg * units/s: away from the one that struck it
+  getUpBlend = 0.6,   -- seconds the ragdoll's pose takes to blend back into the animation
   healthBar = true,   -- the bar at the bottom of the screen (a level with no enemies does not need it)
 }
 
@@ -45,18 +49,32 @@ local function updateHud(self)
   ui.show("dead", self.health <= 0)
 end
 
-local function die(self)
+-- Goes limp (a ragdoll: the engine lets the capsule go and the bones fall by physics) with a push away from `attacker`
+local function goLimp(self, attacker)
+  local push = vec3(0, 0.35, 0)
+  if attacker then
+    local away = self.position - attacker.position
+    away.y = 0
+    if away:length() > 0.001 then
+      push = away:normalized() + push
+    end
+  end
+  self.model:ragdoll(true, { impulse = push:normalized() * self.deathPush })
+end
+
+local function die(self, attacker)
   self.dead = true
-  self.model:setParam("dead", true)
   self.heading = vec3(0)
   self.pace = 0
+  goLimp(self, attacker)
   self:run(function()
     wait(self.respawnTime)
+    -- Up again: the pose blends back, and the capsule goes to the start (the blend goes with it)
+    self.model:ragdoll(false, { blendBack = self.getUpBlend })
     self.position = START
     self.rotation = vec3(0)
     self.health = self.maxHealth
     self.dead = false
-    self.model:setParam("dead", false)
     updateHud(self)
   end)
 end
@@ -85,7 +103,7 @@ local function takeDamage(self, amount, attacker)
   self.health = math.max(0, self.health - amount)
   model:trigger("hit")
   if self.health <= 0 then
-    die(self)
+    die(self, attacker)
   end
   updateHud(self)
   return "hit"
@@ -152,7 +170,7 @@ local function swordHits(self)
   for _, target in ipairs(physics.overlapSphere(center, self.hitRadius, { characters = true, ignore = self })) do
     if target:hasTag("enemy") and target.takeHit and not self.struck[target.id] then
       self.struck[target.id] = true
-      target:takeHit()
+      target:takeHit(self)
     end
   end
 end
@@ -165,7 +183,11 @@ function onUpdate(self, dt)
 
   if input.keyPressed("K") then
     self.dead = not self.dead
-    model:setParam("dead", self.dead)
+    if self.dead then
+      goLimp(self, nil)
+    else
+      model:ragdoll(false, { blendBack = self.getUpBlend })
+    end
   end
   if input.keyPressed("H") then
     model:trigger("hit")

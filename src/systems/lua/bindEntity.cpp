@@ -387,6 +387,45 @@ void LuaBindings::bindEntity() {
       "inAnimationWindow", &GameEntity::inAnimationWindow,
       "rootMotionActive", &GameEntity::rootMotionActive,
       "rootMotionDelta", &GameEntity::rootMotionDelta,
+      // lookAt(target, { weight, maxAngle, speed, bones = { "chest", "head" }, offset }): target is a vec3, an entity, or
+      // nil to let go
+      "lookAt",
+      [](GameEntity &e, const sol::object &target, sol::optional<sol::table> options) {
+        LookAtOptions look;
+        if (options) {
+          look.weight = options->get_or("weight", look.weight);
+          look.maxAngle = options->get_or("maxAngle", look.maxAngle);
+          look.speed = options->get_or("speed", look.speed);
+          look.offset = options->get_or("offset", look.offset);
+          const sol::object bones = (*options)["bones"];
+          if (bones.is<sol::table>())
+            for (const auto &item : bones.as<sol::table>())
+              look.bones.push_back(item.second.as<std::string>());
+        }
+        if (target == sol::lua_nil)
+          e.stopLookAt();
+        else if (target.is<glm::vec3>())
+          e.lookAt(target.as<glm::vec3>(), look);
+        else if (target.is<GameEntity>())
+          e.lookAt(target.as<GameEntity>(), look);
+        else
+          throw sol::error("lookAt: the target is a vec3, an entity, or nil to let go");
+      },
+      "isLookingAt", &GameEntity::isLookingAt,
+      // ragdoll(true, { impulse = vec3, at = vec3 }) goes limp; ragdoll(false, { blendBack = 0.5 }) gets up again
+      "ragdoll",
+      [](GameEntity &e, bool on, sol::optional<sol::table> options) {
+        RagdollOptions ragdoll;
+        if (options) {
+          ragdoll.impulse = options->get_or("impulse", ragdoll.impulse);
+          ragdoll.blendBack = options->get_or("blendBack", ragdoll.blendBack);
+          const sol::object at = (*options)["at"];
+          if (at.is<glm::vec3>())
+            ragdoll.at = at.as<glm::vec3>();
+        }
+        return e.ragdoll(on, ragdoll);
+      },
+      "isRagdoll", &GameEntity::isRagdoll,
       // The entity's AudioSource: audioPlaying is read-only, the others read and write
       "playAudio", &GameEntity::playAudio,
       "stopAudio", &GameEntity::stopAudio,

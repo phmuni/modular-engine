@@ -20,7 +20,9 @@
 #include "rendering/resources/material.h"
 #include "rendering/resources/textureProcessing.h"
 #include "systems/animationGraph.h"
+#include "components/rigidBody.h"
 #include "systems/animationSystem.h"
+#include "systems/ragdollSystem.h"
 #include "systems/scriptSystem.h"
 #include "systems/audioSystem.h"
 #include "systems/cameraSystem.h"
@@ -378,6 +380,7 @@ void Engine::update(bool &isRunning, bool pollInput) {
   }
   // What the animation's root bones moved last frame goes in as the characters' move, over what scripts and agents set
   m_systemManager.getSystem<AnimationSystem>().applyRootMotion(timeSystem.getDeltaTime());
+  m_systemManager.getSystem<RagdollSystem>().update(timeSystem.getDeltaTime());
   {
     PROFILE_SCOPE("physics");
     m_systemManager.getSystem<PhysicsSystem>().update(timeSystem.getDeltaTime());
@@ -393,6 +396,7 @@ void Engine::update(bool &isRunning, bool pollInput) {
   }
   // Skeletons posed from their clips (time stands still while paused or editing)
   auto &animationSystem = m_systemManager.getSystem<AnimationSystem>();
+  m_systemManager.getSystem<RagdollSystem>().pose();
   {
     PROFILE_SCOPE("animation");
     animationSystem.update(timeSystem.getDeltaTime());
@@ -719,6 +723,28 @@ void Engine::registerSystems() {
                                         m_systemManager.getSystem<TransformSystem>(), m_layers);
   m_systemManager.insert<NavigationSystem>(m_systemManager.getSystem<PhysicsSystem>(), m_componentManager);
   m_systemManager.insert<AnimationSystem>(m_componentManager, m_systemManager.getSystem<ResourceSystem>());
+  // Foot IK finds the ground with a ray through the physics world: not through the character itself, a trigger or a
+  // ragdoll
+  m_systemManager.getSystem<AnimationSystem>().setGroundProbe(
+      [this](const glm::vec3 &origin, float distance, Entity ignore, AnimationSystem::GroundHit &hit) {
+        QueryOptions options;
+        options.layerMask = CollisionLayers::kAllLayers & ~(1u << m_layers.resolve("ragdoll"));
+        options.accept = [this, ignore](Entity entity) {
+          const RigidBody *body = m_componentManager.tryGet<RigidBody>(entity);
+          return entity != ignore && !(body && body->sensor);
+        };
+        const std::optional<RayHit> found = m_systemManager.getSystem<PhysicsSystem>().raycast(
+            origin, glm::vec3(0.0f, -1.0f, 0.0f), distance, options);
+        if (!found)
+          return false;
+        hit.point = found->point;
+        hit.normal = found->normal;
+        return true;
+      });
+  m_systemManager.insert<RagdollSystem>(m_componentManager, m_systemManager.getSystem<ResourceSystem>(),
+                                        m_systemManager.getSystem<PhysicsSystem>(),
+                                        m_systemManager.getSystem<AnimationSystem>(),
+                                        m_systemManager.getSystem<TransformSystem>());
   m_systemManager.insert<ScriptSystem>(*this);
   m_systemManager.insert<StreamingSystem>(*this);
   m_systemManager.insert<AudioSystem>(m_componentManager);

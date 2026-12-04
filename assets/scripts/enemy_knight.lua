@@ -5,13 +5,16 @@
 --     (`nav.build`, see scripts/character_level.lua) around walls and the other agents and walks it with its
 --     CharacterController, so gravity, steps and slopes apply. `agentState()` says when it got there.
 --   * `canSee(target)` is the eyes: range, field of view and a ray that walls block.
+--   * the eyes also turn the head: while it sees the player, `lookAt` points its chest and head at him (the README,
+--     "Look-at").
 --   * the sword is the player's: a swing's `damage` window (animation events in animators/knight.json) hurts what is in
 --     front of it once, through the target's own `takeDamage` field (see knight.lua), which says "hit", "blocked" or
 --     "dodged".
 --
 -- Like the player and the dummy, the entity with the CharacterController is the capsule and the model, which has the
 -- animation state machine, hangs under it as its first child. Tag it "enemy" so the player's sword finds it: it has a
--- `takeHit` field too, which makes it flinch, notice where the blow came from, and, after `hitsToDie` of them, fall.
+-- `takeHit` field too, which makes it flinch, notice where the blow came from, and, after `hitsToDie` of them, go limp (a
+-- ragdoll, pushed away from the blow) and, `getUpAfter` seconds later, get up with the pose blending back.
 --
 -- States: patrol -> chase (it saw the player, or was hit) -> attack (in reach: turn to face, swing, wait) -> chase;
 -- out of sight for `loseTime` seconds, it gives up and goes back to patrol. `down` is lying dead until it gets up.
@@ -32,6 +35,9 @@ properties = {
   turnSpeed = 360,      -- degrees per second, when it turns to face the target
   hitsToDie = 3,        -- hits from the player's sword before it falls
   getUpAfter = 8,       -- seconds it lies there
+  deathPush = 90,       -- the blow that sends it down, kg * units/s: away from the player's sword
+  getUpBlend = 0.6,     -- seconds the ragdoll's pose takes to blend back into the animation
+  lookAngle = 60,       -- degrees the head and chest turn toward the player at most
   tint = vec3(1, 1, 1), -- multiplies the colors of the cape and the tunic: tell the enemies apart
 }
 
@@ -58,13 +64,21 @@ local function setState(self, state)
   self.stateTime = 0
 end
 
-local function die(self)
+local function die(self, attacker)
   setState(self, "down")
   self:stopMoving()
-  self.model:setParam("dead", true)
+  self.model:lookAt(nil)
+  local push = vec3(0, 0.35, 0)
+  if attacker then
+    local away = flat(self.position - attacker.position)
+    if away:length() > 0.001 then
+      push = away:normalized() + push
+    end
+  end
+  self.model:ragdoll(true, { impulse = push:normalized() * self.deathPush })
   self:run(function()
     wait(self.getUpAfter)
-    self.model:setParam("dead", false)
+    self.model:ragdoll(false, { blendBack = self.getUpBlend })
     self.hits = 0
     self.struck = {}
     setState(self, "patrol")
@@ -73,7 +87,7 @@ local function die(self)
 end
 
 -- Called by the script that hit it (the player's sword)
-local function takeHit(self)
+local function takeHit(self, attacker)
   if self.state == "down" then
     return false
   end
@@ -82,7 +96,7 @@ local function takeHit(self)
   self.alerted = true -- it knows where that came from, even from behind
   self.lastSeen = self.clock
   if self.hits >= self.hitsToDie then
-    die(self)
+    die(self, attacker)
   end
   return true
 end
@@ -139,6 +153,9 @@ local function look(self, player)
   self.sees = self:canSee(player, { range = self.sightRange, angle = self.sightAngle })
   if self.sees then
     self.lastSeen = self.clock
+    self.model:lookAt(player, { maxAngle = self.lookAngle, weight = 0.9 }) -- the head follows him as he moves
+  else
+    self.model:lookAt(nil)
   end
 end
 

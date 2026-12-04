@@ -39,6 +39,7 @@ NOT_FACADES = {"GameUISystem"}
 # Bound under another Lua name: (class, method) -> the Lua name
 ALIASES = {
     ("GameEntity", "hasScript"): "script",  # Lua's `script` is the entity itself or nil, a different type
+    ("GameEntity", "stopLookAt"): "lookAt",  # entity:lookAt(nil)
     ("PlayerSettings", "resetAll"): "reset",  # settings.reset() with no name resets all of them
 }
 
@@ -64,6 +65,12 @@ ENGINE_ALIASES = {
     "inAnimationWindow": "Entity.inAnimationWindow",
     "rootMotionActive": "Entity.rootMotionActive",
     "rootMotionDelta": "Entity.rootMotionDelta",
+    "lookAt": "Entity.lookAt",
+    "lookAtEntity": "Entity.lookAt",
+    "clearLookAt": "Entity.lookAt",
+    "isLookingAt": "Entity.isLookingAt",
+    "setRagdoll": "Entity.ragdoll",
+    "isRagdoll": "Entity.isRagdoll",
     "raycast": "physics.raycastBoxes",
     "raycastModels": "physics.raycastModels",
     "pickModel": "pick",

@@ -664,7 +664,7 @@ TEST_CASE(knight_example_moves_attacks_and_blocks_input) {
               [key]() { key(SDL_SCANCODE_K, true); });
   steps.step(3, [model, key]() {
     key(SDL_SCANCODE_K, false);
-    CHECK_EQ(model().animationState(), std::string("dead"));
+    CHECK(model().isRagdoll()); // K goes limp
   });
 }
 
@@ -749,16 +749,17 @@ TEST_CASE(knight_example_hits_the_training_dummy_once_per_swing_input) {
   swing();
   steps.step(5, [flinches, dummy]() {
     CHECK_EQ(*flinches, 3);
-    CHECK_EQ(dummy().animationState(), std::string("dead"));
+    CHECK(dummy().isRagdoll());
   });
   // A dummy that is down takes no hits
   swing();
   steps.step(5, [flinches, dummy]() {
     CHECK_EQ(*flinches, 3);
-    CHECK_EQ(dummy().animationState(), std::string("dead"));
+    CHECK(dummy().isRagdoll());
   });
   // ...and gets up after its few seconds
-  steps.until([dummy]() { return dummy().animationState() == "locomotion"; }, "the dummy to get up", 400);
+  steps.until([dummy]() { return !dummy().isRagdoll(); }, "the dummy to get up", 400);
+  steps.seconds(1.0f, []() {}); // the pose blends back and the capsule stands again
   swing();
   steps.step(5, [flinches]() { CHECK_EQ(*flinches, 4); });
 }

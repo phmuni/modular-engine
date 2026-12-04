@@ -13,6 +13,8 @@
 #include "components/rigidBody.h"
 #include "foundation/ecs/entityManager.h"
 #include "rendering/resources/customShader.h"
+#include "systems/inverseKinematics.h"
+#include "systems/ragdollOptions.h"
 #include <cstdint>
 #include <glm/glm.hpp>
 #include <optional>
@@ -246,6 +248,18 @@ public:
   // step, in world space.
   bool rootMotionActive() const;
   glm::vec3 rootMotionDelta() const;
+  // Its skeleton (this entity's model, or the first one below it) turns toward a world point or toward another entity
+  // after the animation: the chest and head by default, or the bones named in `options.bones`; see LookAtOptions and the
+  // README, "Look-at". stopLookAt eases it out.
+  void lookAt(const glm::vec3 &target, const LookAtOptions &options = LookAtOptions());
+  void lookAt(const GameEntity &target, const LookAtOptions &options = LookAtOptions());
+  void stopLookAt();
+  bool isLookingAt() const;
+  // Makes the character go limp and fall by physics (on), with a push `options.impulse` at `options.at`; or gets it up
+  // again (off), blending from the ragdoll's pose to the animation over `options.blendBack` seconds with the character
+  // standing where the hips ended (see the README, "Ragdoll"). False when there is no skinned humanoid model to do it to.
+  bool ragdoll(bool on, const RagdollOptions &options = RagdollOptions());
+  bool isRagdoll() const;
   // Its AudioSource (see components/audioSource.h): the sound attached to it, heard from where the entity is as it
   // moves. All of these do nothing without one (add it in the editor, or with the builder's withSound). playAudio
   // starts it over (or continues it after pauseAudio), stopAudio stops and rewinds it. Volume is 1 for normal,

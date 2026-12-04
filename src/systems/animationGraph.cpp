@@ -178,6 +178,15 @@ bool parseStates(const json &list, const std::map<std::string, AnimationGraph::P
         return false;
       }
     }
+    if (item.contains("footIK")) {
+      if (allowEmpty || !item["footIK"].is_boolean()) {
+        error = "state \"" + state.name + "\"" + where(layer) +
+                (allowEmpty ? " has \"footIK\", which only the base layer's states can have"
+                            : ": \"footIK\" is true or false (the graph's \"footIK\" sets up the legs)");
+        return false;
+      }
+      state.footIK = item["footIK"].get<bool>();
+    }
     set.states.push_back(std::move(state));
   }
   return true;
@@ -377,6 +386,33 @@ bool AnimationGraph::parse(const json &data, AnimationGraph &graph, std::string 
     return false;
 
   graph.rootBone = textOf(data, "rootBone");
+  if (data.contains("footIK")) {
+    const json &ik = data["footIK"];
+    if (ik.is_boolean()) {
+      graph.footIK.enabled = ik.get<bool>();
+    } else if (ik.is_object()) {
+      graph.footIK.enabled = true;
+      graph.footIK.pelvis = textOf(ik, "pelvis");
+      graph.footIK.maxStep = std::max(floatOf(ik, "maxStep", 0.4f), 0.01f);
+      if (ik.contains("legs")) {
+        if (!ik["legs"].is_array()) {
+          error = "\"footIK\".\"legs\" must be a list of { \"hip\", \"knee\", \"foot\" }";
+          return false;
+        }
+        for (const json &leg : ik["legs"]) {
+          AnimationGraph::FootIK::Leg parsed{textOf(leg, "hip"), textOf(leg, "knee"), textOf(leg, "foot")};
+          if (parsed.hip.empty() || parsed.knee.empty() || parsed.foot.empty()) {
+            error = "every leg of \"footIK\" needs a \"hip\", a \"knee\" and a \"foot\" (node names)";
+            return false;
+          }
+          graph.footIK.legs.push_back(std::move(parsed));
+        }
+      }
+    } else {
+      error = "\"footIK\" is true, false or { \"legs\", \"pelvis\", \"maxStep\" }";
+      return false;
+    }
+  }
 
   if (data.contains("default")) {
     graph.base.defaultState = graph.base.findState(textOf(data, "default"));

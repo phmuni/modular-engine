@@ -435,11 +435,9 @@ TEST_CASE(knight_example_enemy_notices_chases_and_hurts_the_player_input) {
     CHECK_EQ(engine.find("Knight Model").animationLayerState("hit"), std::string("flinch"));
   });
   // It goes on swinging at it, and the knight finally falls and gets up again
-  steps.until([&engine]() { return engine.find("Knight Model").animationState() == "dead"; }, "the knight to fall",
-              1500);
+  steps.until([&engine]() { return engine.find("Knight Model").isRagdoll(); }, "the knight to fall", 1500);
   steps.step(2, [&engine]() { CHECK_EQ(engine.find("Probe").position().x, 0.0f); });
-  steps.until([&engine]() { return engine.find("Knight Model").animationState() == "locomotion"; },
-              "the knight to get up", 600);
+  steps.until([&engine]() { return !engine.find("Knight Model").isRagdoll(); }, "the knight to get up", 600);
   steps.step(5, [&engine]() { CHECK_EQ(engine.find("Probe").position().x, 100.0f); });
 }
 

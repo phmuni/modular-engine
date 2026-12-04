@@ -615,8 +615,9 @@ void AnimationSystem::update(float deltaTime) {
                                 baseEvents.state ? &baseEvents : nullptr, nullptr, extract.node >= 0 ? &extract : nullptr);
     if (extract.node >= 0 && deltaTime > 0.0f)
       handOverRootMotion(entity, extract);
+    const bool postPass = !m_overrides.empty() || !m_lookAts.empty();
     if (!posed) {
-      if (!hasLayers) {
+      if (!hasLayers && !postPass) {
         m_joints[entity] = animation->restJointMatrices;
         return;
       }
@@ -624,6 +625,25 @@ void AnimationSystem::update(float deltaTime) {
     }
     if (hasLayers)
       applyLayers(entity, *machine, layered, model->meshHandle, *animation, deltaTime, pose);
+
+    // Inverse kinematics and poses from outside, over what the animation made (a ragdoll that has all of the pose
+    // needs neither)
+    const auto external = m_overrides.empty() ? m_overrides.end() : m_overrides.find(entity);
+    const bool ragdolled = external != m_overrides.end() && external->second.weight >= 0.999f;
+    if (!ragdolled) {
+      if (layered && layered->footIK.enabled)
+        applyFootIK(entity, *animation, layered, baseState, animator, deltaTime, pose);
+      if (!m_lookAts.empty()) {
+        const auto look = m_lookAts.find(entity);
+        if (look != m_lookAts.end()) {
+          applyLookAt(entity, look->second, *animation, deltaTime, pose);
+          if (!look->second.targeted && InverseKinematics::angleOf(look->second.applied) < 1e-3f)
+            m_lookAts.erase(look);
+        }
+      }
+    }
+    if (external != m_overrides.end())
+      applyPoseOverride(external->second, *animation, pose);
 
     SkeletonPose::jointMatrices(animation->skeleton, pose, m_globals, m_joints[entity]);
   });
@@ -637,6 +657,15 @@ void AnimationSystem::update(float deltaTime) {
         record.pendingYaw = 0.0f;
       }
 
+  // What was asked of entities that are gone (or no longer animated) goes with them
+  for (auto it = m_lookAts.begin(); it != m_lookAts.end();)
+    it = m_componentManager.has<Animator>(it->first) ? std::next(it) : m_lookAts.erase(it);
+  for (auto it = m_overrides.begin(); it != m_overrides.end();)
+    it = m_componentManager.has<Animator>(it->first) ? std::next(it) : m_overrides.erase(it);
+  for (auto it = m_footStates.begin(); it != m_footStates.end();) // an entity foot IK did not look at is done with it
+    it = it->second.seen ? std::next(it) : m_footStates.erase(it);
+  for (auto &[entity, footState] : m_footStates)
+    footState.seen = false;
   for (auto it = m_joints.begin(); it != m_joints.end();)
     it = it->second.empty() ? m_joints.erase(it) : std::next(it);
   for (auto it = m_snapshots.begin(); it != m_snapshots.end();)

@@ -43,6 +43,7 @@ struct AnimationGraph {
     std::vector<BlendPoint> blend; // ascending by `at`
     std::vector<Event> events;
     RootMotion rootMotion; // the base layer's states only: the clip's root bone moves the character
+    bool footIK = true;    // the base layer's states only: foot IK acts in this state (when the graph has it)
   };
   struct Condition {
     std::string param;
@@ -77,6 +78,18 @@ struct AnimationGraph {
     std::string weightParam; // a float parameter that sets the weight instead of the number above
     bool additive = false;
   };
+
+  // Foot IK (the README, "Foot IK"): planted feet on uneven ground. Off unless the graph asks for it with "footIK".
+  struct FootIK {
+    struct Leg {
+      std::string hip, knee, foot; // node names: the thigh, the shin and the foot
+    };
+    bool enabled = false;
+    std::vector<Leg> legs;     // empty: found by the bones' names (skeletonRoles.h)
+    std::string pelvis;        // the node that is lowered so the lower foot reaches; empty: the hips, found by name
+    float maxStep = 0.4f;      // how far (world units) above and below the character's feet it looks for ground
+  };
+  FootIK footIK;
 
   std::map<std::string, Param> params; // shared by the base and every layer
   StateSet base;                       // the top-level states: the base layer, which is called "base"

@@ -1,5 +1,6 @@
 {
   "default": "locomotion",
+  "footIK": true,
   "params": {
     "speed": { "type": "float" },
     "grounded": { "type": "bool", "default": true },
@@ -22,8 +23,8 @@
       },
       "events": [{ "name": "step", "at": 0.08 }, { "name": "step", "at": 0.58 }]
     },
-    { "name": "air", "clip": "Jump_Idle" },
-    { "name": "landing", "clip": "Jump_Land", "speed": 1.6, "loop": false },
+    { "name": "air", "clip": "Jump_Idle", "footIK": false },
+    { "name": "landing", "clip": "Jump_Land", "speed": 1.6, "loop": false, "footIK": false },
     {
       "name": "dodge",
       "clip": "Dodge_Forward",
@@ -31,7 +32,7 @@
       "rootMotion": { "scale": 6.3 },
       "events": [{ "name": "invulnerable", "from": 0.05, "to": 0.6 }]
     },
-    { "name": "dead", "clip": "Death_A", "loop": false }
+    { "name": "dead", "clip": "Death_A", "loop": false, "footIK": false }
   ],
   "transitions": [
     { "from": "any", "to": "dead", "fade": 0.15, "when": [{ "param": "dead" }] },

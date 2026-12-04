@@ -1,0 +1,5 @@
+{
+  "default": "stand",
+  "params": { "off": "bool" },
+  "states": [{ "name": "stand", "clip": "Idle" }]
+}

@@ -1,0 +1,413 @@
+#include "systems/ragdollSystem.h"
+
+#include "components/characterController.h"
+#include "components/model.h"
+#include "components/parent.h"
+#include "components/rigidBody.h"
+#include "components/transform.h"
+#include "foundation/core/collisionLayers.h"
+#include "foundation/core/config.h"
+#include "foundation/core/logger.h"
+#include "foundation/core/profiler.h"
+#include "rendering/resources/skeletonPose.h"
+#include "systems/animationSystem.h"
+#include "systems/collisionSystem.h"
+#include "systems/inverseKinematics.h"
+#include "systems/physicsSystem.h"
+#include "systems/resourceSystem.h"
+#include "systems/skeletonRoles.h"
+#include "systems/transformSystem.h"
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <glm/gtc/matrix_transform.hpp>
+#include <nlohmann/json.hpp>
+
+namespace {
+// The rotation of a matrix with its scale taken out
+glm::quat rotationOf(const glm::mat4 &matrix) {
+  glm::mat3 basis(matrix);
+  for (int c = 0; c < 3; ++c)
+    if (glm::length(basis[c]) > 1e-8f)
+      basis[c] = glm::normalize(basis[c]);
+  return glm::normalize(glm::quat_cast(basis));
+}
+
+// The matrix with unit axes: where a node is in model space, without the scale `inverse(model world)` brings
+glm::mat4 unscaled(const glm::mat4 &matrix) {
+  glm::mat4 result = glm::mat4_cast(rotationOf(matrix));
+  result[3] = matrix[3];
+  return result;
+}
+
+float yawOf(const glm::vec3 &direction) { return std::atan2(direction.x, direction.z); }
+} // namespace
+
+Entity RagdollSystem::animatedModelOf(Entity entity) const {
+  auto skinned = [&](Entity e) {
+    const Model *model = m_components.tryGet<Model>(e);
+    return model && m_resources.getMesh(model->meshHandle).getAnimation() != nullptr;
+  };
+  if (!m_components.has<Transform>(entity))
+    return -1;
+  if (skinned(entity))
+    return entity;
+  for (Entity child : m_transforms.getDescendants(m_components, entity))
+    if (skinned(child))
+      return child;
+  return -1;
+}
+
+Entity RagdollSystem::characterOf(Entity model) const {
+  Entity entity = model;
+  for (int hops = 0; entity >= 0 && hops < 64; ++hops) {
+    if (m_components.has<CharacterController>(entity))
+      return entity;
+    const Parent *parent = m_components.tryGet<Parent>(entity);
+    entity = parent ? parent->entity : -1;
+  }
+  return -1;
+}
+
+RagdollSystem::Ragdoll *RagdollSystem::find(Entity entity) {
+  if (const auto it = m_ragdolls.find(entity); it != m_ragdolls.end())
+    return &it->second;
+  for (auto &[model, ragdoll] : m_ragdolls)
+    if (ragdoll.character == entity)
+      return &ragdoll;
+  const Entity model = animatedModelOf(entity);
+  const auto it = model >= 0 ? m_ragdolls.find(model) : m_ragdolls.end();
+  return it != m_ragdolls.end() ? &it->second : nullptr;
+}
+
+const RagdollSystem::Ragdoll *RagdollSystem::find(Entity entity) const {
+  return const_cast<RagdollSystem *>(this)->find(entity);
+}
+
+bool RagdollSystem::isRagdoll(Entity entity) const {
+  const Ragdoll *ragdoll = find(entity);
+  return ragdoll && ragdoll->physics != 0;
+}
+
+int RagdollSystem::physicsId(Entity entity) const {
+  const Ragdoll *ragdoll = find(entity);
+  return ragdoll ? ragdoll->physics : 0;
+}
+
+const RagdollDescription *RagdollSystem::description(Entity entity) const {
+  const Ragdoll *ragdoll = find(entity);
+  return ragdoll ? ragdoll->description.get() : nullptr;
+}
+
+std::shared_ptr<const RagdollDescription> RagdollSystem::describe(uint32_t meshHandle) {
+  if (const auto it = m_descriptions.find(meshHandle); it != m_descriptions.end())
+    return it->second;
+  const Mesh &mesh = m_resources.getMesh(meshHandle);
+  // assets/ragdolls/<model file name>.json, when there is one
+  nlohmann::json overrides;
+  const std::string stem = std::filesystem::path(m_resources.getMeshPath(meshHandle)).stem().string();
+  const std::string path = EngineConfig::resolveAsset("ragdolls/" + stem + ".json");
+  std::error_code error;
+  bool hasOverrides = false;
+  if (std::filesystem::exists(path, error)) {
+    std::ifstream in(path);
+    overrides = nlohmann::json::parse(in, nullptr, false);
+    hasOverrides = overrides.is_object();
+    if (!hasOverrides)
+      LOG_E("[Ragdoll] ragdolls/%s.json is not a JSON object; the skeleton's own settings are used", stem.c_str());
+  }
+  auto description = std::make_shared<RagdollDescription>(
+      describeRagdoll(mesh.getAnimation()->skeleton, mesh.getBoundsMin(), mesh.getBoundsMax(),
+                      hasOverrides ? &overrides : nullptr));
+  if (!description->valid())
+    LOG_W("[Ragdoll] %s: %s", m_resources.getMeshPath(meshHandle).c_str(), description->error.c_str());
+  return m_descriptions[meshHandle] = description;
+}
+
+bool RagdollSystem::set(Entity entity, bool on, const RagdollOptions &options) {
+  const Entity model = animatedModelOf(entity);
+  if (model < 0) {
+    if (on)
+      LOG_W("[Ragdoll] entity %d has no skinned model to make limp", entity);
+    return false;
+  }
+  if (on)
+    return turnOn(model, options);
+  turnOff(model, options);
+  return true;
+}
+
+bool RagdollSystem::turnOn(Entity model, const RagdollOptions &options) {
+  PROFILE_SCOPE("ragdoll on");
+  const Model &modelComponent = m_components.get<Model>(model);
+  const Mesh &mesh = m_resources.getMesh(modelComponent.meshHandle);
+  const MeshAnimation &animation = *mesh.getAnimation();
+  const Skeleton &skeleton = animation.skeleton;
+
+  if (const auto it = m_ragdolls.find(model); it != m_ragdolls.end()) {
+    if (it->second.physics != 0) { // already limp: a new blow only pushes it
+      if (options.impulse != glm::vec3(0.0f)) {
+        std::vector<glm::mat4> frames;
+        m_physics.ragdollFrames(it->second.physics, frames);
+        m_physics.ragdollImpulse(it->second.physics, options.impulse,
+                                 options.at.value_or(frames.empty() ? glm::vec3(0.0f) : glm::vec3(frames[0][3])));
+      }
+      return true;
+    }
+    drop(model, false); // one that was blending back goes limp again from the pose on screen
+  }
+  const std::shared_ptr<const RagdollDescription> description = describe(modelComponent.meshHandle);
+  if (!description->valid())
+    return false;
+
+  std::vector<glm::mat4> nodes; // model space, now
+  if (!m_animation.currentGlobals(model, nodes))
+    return false;
+  const Transform &transform = m_components.get<Transform>(model);
+  const glm::mat4 world = TransformSystem::calculateModelMatrix(transform);
+  const float scale = std::max(glm::length(glm::vec3(world[0])), 1e-4f);
+
+  // Rest rotations (model space) to work out how far each hinge is bent already
+  std::vector<NodePose> restPose = SkeletonPose::rest(skeleton);
+  std::vector<glm::mat4> restGlobals, restJoints;
+  SkeletonPose::jointMatrices(skeleton, restPose, restGlobals, restJoints);
+
+  std::vector<PhysicsSystem::RagdollBody> bodies;
+  const std::vector<RagdollBoneDescription> &bones = description->bones;
+  for (size_t i = 0; i < bones.size(); ++i) {
+    const RagdollBoneDescription &bone = bones[i];
+    const glm::mat4 frame = world * unscaled(nodes[bone.node]);
+    PhysicsSystem::RagdollBody body;
+    body.position = glm::vec3(frame[3]);
+    body.rotation = rotationOf(frame);
+    const float length = bone.length * scale, radius = std::min(bone.radius * scale, length * 0.5f);
+    body.radius = radius;
+    body.halfHeight = std::max(length * 0.5f - radius, 0.005f);
+    body.shapeCenter = bone.direction * (length * 0.5f);
+    body.shapeRotation = InverseKinematics::rotationBetween(glm::vec3(0, 1, 0), bone.direction);
+    body.mass = bone.mass;
+    body.parent = bone.parent;
+    body.pivot = body.position;
+    if (bone.joint == RagdollBoneDescription::Joint::Hinge) {
+      body.joint = PhysicsSystem::RagdollBody::Joint::Hinge;
+      body.axis = body.rotation * bone.hingeAxis;
+      // How far it is bent already, from its rest pose, about the hinge: the limits are measured from this pose
+      const glm::quat parentCurrent = rotationOf(nodes[bones[bone.parent].node]);
+      const glm::quat childCurrent = rotationOf(nodes[bone.node]);
+      const glm::quat parentRest = rotationOf(restGlobals[bones[bone.parent].node]);
+      const glm::quat childRest = rotationOf(restGlobals[bone.node]);
+      const glm::quat bend = (glm::inverse(parentCurrent) * childCurrent) * glm::inverse(glm::inverse(parentRest) * childRest);
+      const glm::vec3 axisInParent = glm::inverse(parentRest) * (childRest * bone.hingeAxis);
+      float angle = glm::degrees(2.0f * std::atan2(glm::dot(glm::vec3(bend.x, bend.y, bend.z), axisInParent), bend.w));
+      angle = angle > 180.0f ? angle - 360.0f : (angle < -180.0f ? angle + 360.0f : angle);
+      body.twistMin = std::min(0.0f, bone.flexMin - angle);
+      body.twistMax = std::max(0.0f, bone.flexMax - angle);
+    } else {
+      body.joint = PhysicsSystem::RagdollBody::Joint::SwingTwist;
+      body.axis = body.rotation * bone.direction;
+      body.swingNormal = bone.swingNormal;
+      body.swingPlane = bone.swingPlane;
+      body.twistMin = bone.twistMin;
+      body.twistMax = bone.twistMax;
+    }
+    bodies.push_back(body);
+  }
+
+  Ragdoll ragdoll;
+  ragdoll.model = model;
+  ragdoll.character = characterOf(model);
+  ragdoll.followed = ragdoll.character >= 0 ? ragdoll.character : model;
+  ragdoll.mesh = modelComponent.meshHandle;
+  ragdoll.description = description;
+  glm::vec3 velocity(0.0f);
+  if (ragdoll.character >= 0)
+    velocity = m_components.get<CharacterController>(ragdoll.character).velocity;
+  const Entity owner = ragdoll.followed;
+  ragdoll.physics = m_physics.createRagdoll(owner, bodies, velocity);
+  if (ragdoll.physics == 0) {
+    LOG_W("[Ragdoll] entity %d: the bodies could not be made", model);
+    return false;
+  }
+  ragdoll.hipsOffset = bodies[0].position - m_components.get<Transform>(ragdoll.followed).position;
+  if (ragdoll.character >= 0)
+    m_physics.setCharacterEnabled(ragdoll.character, false);
+  if (options.impulse != glm::vec3(0.0f)) {
+    glm::vec3 point = bodies[0].position;
+    for (size_t i = 0; i < bones.size(); ++i)
+      if (bones[i].node == detectHumanoid(skeleton).chest)
+        point = bodies[i].position + bodies[i].rotation * bones[i].direction * (bones[i].length * scale * 0.5f);
+    m_physics.ragdollImpulse(ragdoll.physics, options.impulse, options.at.value_or(point));
+  }
+  m_ragdolls[model] = std::move(ragdoll);
+  return true;
+}
+
+void RagdollSystem::drop(Entity model, bool restoreCharacter) {
+  const auto it = m_ragdolls.find(model);
+  if (it == m_ragdolls.end())
+    return;
+  if (it->second.physics != 0)
+    m_physics.destroyRagdoll(it->second.physics);
+  if (restoreCharacter && it->second.character >= 0)
+    m_physics.setCharacterEnabled(it->second.character, true);
+  m_animation.clearPoseOverride(model);
+  m_ragdolls.erase(it);
+}
+
+void RagdollSystem::turnOff(Entity model, const RagdollOptions &options) {
+  PROFILE_SCOPE("ragdoll off");
+  const auto it = m_ragdolls.find(model);
+  if (it == m_ragdolls.end() || it->second.physics == 0)
+    return;
+  Ragdoll &ragdoll = it->second;
+  std::vector<glm::mat4> frames;
+  if (!m_physics.ragdollFrames(ragdoll.physics, frames)) { // the bodies are gone already
+    drop(model, true);
+    return;
+  }
+  const Mesh &mesh = m_resources.getMesh(ragdoll.mesh);
+  const Skeleton &skeleton = mesh.getAnimation()->skeleton;
+  const std::vector<RagdollBoneDescription> &bones = ragdoll.description->bones;
+  Transform &followed = m_components.get<Transform>(ragdoll.followed);
+  const glm::mat4 world = TransformSystem::calculateModelMatrix(m_components.get<Transform>(model));
+  const float scale = std::max(glm::length(glm::vec3(world[0])), 1e-4f);
+
+  // Where the hips ended: the ground there, and the way the body lies, so that the character stands up facing it
+  const glm::vec3 hips(frames[0][3]);
+  QueryOptions query;
+  query.layerMask = CollisionLayers::kAllLayers;
+  query.accept = [this](Entity entity) {
+    const RigidBody *body = m_components.tryGet<RigidBody>(entity);
+    return !(body && body->sensor);
+  };
+  const std::optional<RayHit> ground = m_physics.raycast(hips + glm::vec3(0, 0.5f, 0), glm::vec3(0, -1, 0), 4.0f, query);
+  const float groundY = ground ? ground->point.y : hips.y - 0.1f * scale;
+
+  // Heading: the hips' front when it is level, else the head's direction (face down) or the feet's (face up)
+  std::vector<NodePose> restPose = SkeletonPose::rest(skeleton);
+  std::vector<glm::mat4> restGlobals, restJoints;
+  SkeletonPose::jointMatrices(skeleton, restPose, restGlobals, restJoints);
+  const glm::quat hipsRest = rotationOf(restGlobals[bones[0].node]);
+  const glm::quat hipsNow = rotationOf(frames[0]);
+  const glm::vec3 front = hipsNow * (glm::inverse(hipsRest) * glm::vec3(0, 0, 1));
+  const glm::vec3 headward = hipsNow * (glm::inverse(hipsRest) * glm::vec3(0, 1, 0));
+  glm::vec3 heading = glm::vec3(front.x, 0, front.z);
+  if (glm::length(heading) < 0.5f)
+    heading = front.y < 0.0f ? glm::vec3(headward.x, 0, headward.z) : glm::vec3(-headward.x, 0, -headward.z);
+  const glm::vec3 modelFront = glm::mat3(world) * glm::vec3(0, 0, 1);
+  if (glm::length(heading) > 1e-3f && glm::length(glm::vec3(modelFront.x, 0, modelFront.z)) > 1e-3f)
+    followed.rotation.y += glm::degrees(yawOf(heading) - yawOf(modelFront));
+  // Standing: a character's origin is the middle of its capsule; a model alone has its feet at its origin
+  float lift = 0.0f;
+  if (ragdoll.character >= 0) {
+    const CharacterController &controller = m_components.get<CharacterController>(ragdoll.character);
+    lift = controller.height * 0.5f + 0.05f;
+  }
+  followed.position = glm::vec3(hips.x, groundY + lift, hips.z);
+
+  // The new model matrix, which is not there until the transforms update: the character's, and the links down to it
+  glm::mat4 modelNow = TransformSystem::calculateModelMatrix(followed);
+  if (ragdoll.followed != model) {
+    glm::mat4 links(1.0f);
+    Entity e = model;
+    for (int hops = 0; e >= 0 && e != ragdoll.followed && hops < 64; ++hops) {
+      const Parent *parent = m_components.tryGet<Parent>(e);
+      if (!parent)
+        break;
+      links = TransformSystem::calculateModelMatrix(parent->local) * links;
+      e = parent->entity;
+    }
+    modelNow = e == ragdoll.followed ? modelNow * links : world;
+  }
+  const glm::mat4 modelInverse = glm::inverse(modelNow);
+
+  if (ragdoll.character >= 0)
+    m_physics.setCharacterEnabled(ragdoll.character, true);
+  if (options.blendBack > 0.0f) {
+    // The pose on screen as it is now, in the new model frame; the blend leaves it for the animation
+    ragdoll.snapshot.assign(skeleton.nodes.size(), glm::mat4(1.0f));
+    ragdoll.active.assign(skeleton.nodes.size(), 0);
+    for (size_t i = 0; i < bones.size(); ++i) {
+      ragdoll.snapshot[bones[i].node] = unscaled(modelInverse * frames[i]);
+      ragdoll.active[bones[i].node] = 1;
+    }
+    ragdoll.blendTime = 0.0f;
+    ragdoll.blendDuration = options.blendBack;
+    m_animation.setPoseOverride(model, ragdoll.snapshot, ragdoll.active, 1.0f);
+    m_physics.destroyRagdoll(ragdoll.physics);
+    ragdoll.physics = 0;
+  } else {
+    drop(model, false);
+  }
+}
+
+void RagdollSystem::update(float deltaTime) {
+  if (m_ragdolls.empty())
+    return;
+  PROFILE_SCOPE("ragdoll");
+  std::vector<Entity> gone;
+  for (auto &[model, ragdoll] : m_ragdolls) {
+    const Model *modelComponent = m_components.tryGet<Model>(model);
+    if (!modelComponent || modelComponent->meshHandle != ragdoll.mesh || !m_components.has<Transform>(ragdoll.followed)) {
+      gone.push_back(model);
+      continue;
+    }
+    if (ragdoll.physics != 0) {
+      std::vector<glm::mat4> frames;
+      if (!m_physics.ragdollFrames(ragdoll.physics, frames)) { // the physics world was reset under it
+        ragdoll.physics = 0;
+        gone.push_back(model);
+        continue;
+      }
+      // The character goes where its hips went, so the model, its bounds and its sounds are where the body is
+      m_components.get<Transform>(ragdoll.followed).position = glm::vec3(frames[0][3]) - ragdoll.hipsOffset;
+    } else if (deltaTime > 0.0f) {
+      ragdoll.blendTime += deltaTime;
+      if (ragdoll.blendTime >= ragdoll.blendDuration)
+        gone.push_back(model);
+    }
+  }
+  for (Entity model : gone) {
+    const auto it = m_ragdolls.find(model);
+    const bool alive = m_components.tryGet<Model>(model) != nullptr;
+    if (it != m_ragdolls.end() && it->second.physics != 0)
+      m_physics.destroyRagdoll(it->second.physics);
+    if (it != m_ragdolls.end() && it->second.character >= 0 && m_components.has<CharacterController>(it->second.character))
+      m_physics.setCharacterEnabled(it->second.character, true);
+    (void)alive;
+    m_animation.clearPoseOverride(model);
+    m_ragdolls.erase(model);
+  }
+}
+
+void RagdollSystem::pose() {
+  if (m_ragdolls.empty())
+    return;
+  PROFILE_SCOPE("ragdoll pose");
+  std::vector<glm::mat4> frames;
+  std::vector<glm::mat4> nodes;
+  std::vector<uint8_t> active;
+  for (auto &[model, ragdoll] : m_ragdolls) {
+    const Transform *transform = m_components.tryGet<Transform>(model);
+    if (!transform)
+      continue;
+    if (ragdoll.physics == 0) {
+      const float t = glm::clamp(ragdoll.blendTime / std::max(ragdoll.blendDuration, 1e-4f), 0.0f, 1.0f);
+      m_animation.setPoseOverride(model, ragdoll.snapshot, ragdoll.active, 1.0f - t * t * (3.0f - 2.0f * t));
+      continue;
+    }
+    if (!m_physics.ragdollFrames(ragdoll.physics, frames))
+      continue;
+    const Skeleton &skeleton = m_resources.getMesh(ragdoll.mesh).getAnimation()->skeleton;
+    const glm::mat4 inverse = glm::inverse(TransformSystem::calculateModelMatrix(*transform));
+    nodes.assign(skeleton.nodes.size(), glm::mat4(1.0f));
+    active.assign(skeleton.nodes.size(), 0);
+    const std::vector<RagdollBoneDescription> &bones = ragdoll.description->bones;
+    for (size_t i = 0; i < bones.size() && i < frames.size(); ++i) {
+      nodes[bones[i].node] = unscaled(inverse * frames[i]);
+      active[bones[i].node] = 1;
+    }
+    m_animation.setPoseOverride(model, nodes, active, 1.0f);
+  }
+}

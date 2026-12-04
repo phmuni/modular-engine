@@ -9,7 +9,7 @@
 #include <nlohmann/json.hpp>
 
 void CollisionLayers::reset() {
-  m_names = {kDefaultLayer, "static", "player", "enemy", "projectile", "trigger"};
+  m_names = {kDefaultLayer, "static", "player", "enemy", "projectile", "trigger", "ragdoll"};
   std::fill(std::begin(m_masks), std::end(m_masks), kAllLayers);
   update();
 }

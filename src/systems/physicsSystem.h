@@ -15,6 +15,7 @@
 #include "systems/collisionSystem.h"
 #include <functional>
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -103,6 +104,47 @@ public:
   const std::vector<PhysicsContactEnd> &getContactEnds() const;
 
   size_t getBodyCount() const;
+  // Every body Jolt holds, those of ragdolls included (for telling that something leaked)
+  size_t getTotalBodyCount() const;
+
+  // A character controller that is off has no body in the world and is not moved (the entity keeps its Transform); on
+  // again it is made at the Transform it has then, standing nowhere yet (not on the ground until the next update).
+  // Used while a ragdoll has the character.
+  void setCharacterEnabled(Entity entity, bool enabled);
+  bool isCharacterEnabled(Entity entity) const;
+
+  // ---- Ragdolls ----
+  // Bodies that are not components: a jointed set of capsules for one entity (the character that falls limp), made and
+  // removed by the RagdollSystem. They are dynamic, on the "ragdoll" collision layer, never collide with each other,
+  // and are not reported as contacts; a ray or an overlap that hits one reports the owner entity.
+  struct RagdollBody {
+    glm::vec3 position{0.0f};                  // the body's frame in the world (a bone's origin)...
+    glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f}; // ...and orientation
+    glm::vec3 shapeCenter{0.0f};               // the capsule's middle, in the body's frame
+    glm::quat shapeRotation{1.0f, 0.0f, 0.0f, 0.0f}; // turns the capsule's long (Y) axis along the bone
+    float halfHeight = 0.1f;                   // of the capsule's straight part
+    float radius = 0.05f;
+    float mass = 1.0f;
+    int parent = -1; // the index of the body it hangs from (always before it); -1 for the root
+    enum class Joint { SwingTwist, Hinge } joint = Joint::SwingTwist;
+    glm::vec3 pivot{0.0f};        // the joint's place, in the world
+    glm::vec3 axis{0.0f, 1.0f, 0.0f}; // the twist axis of a SwingTwist, the turning axis of a Hinge (world)
+    // Degrees. SwingTwist: the cone's half-angles about the two axes across `axis`, and the twist range. Hinge: the
+    // range (twistMin <= 0 <= twistMax), from the pose it is made in.
+    float swingNormal = 45.0f, swingPlane = 45.0f, twistMin = -30.0f, twistMax = 30.0f;
+  };
+  // Returns an id (> 0), or 0 when it could not be made. Every body moves at `velocity` to start with.
+  int createRagdoll(Entity owner, const std::vector<RagdollBody> &bodies, const glm::vec3 &velocity);
+  void destroyRagdoll(int id);
+  // Each body's frame in the world now (position and rotation, no scale); false for an id that is not a ragdoll
+  bool ragdollFrames(int id, std::vector<glm::mat4> &frames) const;
+  std::vector<glm::vec3> ragdollVelocities(int id) const;
+  // A push of `impulse` (kg * units/s) in all: half at `point` on the nearest body, the rest shared out by mass
+  void ragdollImpulse(int id, const glm::vec3 &impulse, const glm::vec3 &point);
+  // How far, in degrees, the worst joint is outside its limits now (0: all within)
+  float ragdollLimitExcess(int id) const;
+  // The bodies' frames and velocities are finite and none is out in the distance (a ragdoll that blew up is not)
+  bool ragdollSane(int id, float maxDistance) const;
 
   // Joints (see Joint): whether the entity's constraint exists now (not while its target is missing or has no body),
   // a hinge's current angle in degrees from the pose it was built in (-180 to 180) and a slider's current position in

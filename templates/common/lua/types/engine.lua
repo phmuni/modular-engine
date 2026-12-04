@@ -514,6 +514,41 @@ function Entity:rootMotionActive() end
 ---@return vec3
 function Entity:rootMotionDelta() end
 
+---@class LookAtOptions
+---@field weight? number 0 to 1: how much of the turn it takes (1)
+---@field maxAngle? number degrees the bones may turn in all, away from where the animation has them (70)
+---@field speed? number how fast it follows, 1/s: the turn eases in, and out when it is let go (8)
+---@field bones? string[] the bones that turn, root first, sharing the turn (the chest and the head)
+---@field offset? vec3 added to the target, to aim at an entity's head and not its middle
+
+---Turns the bones of the entity's skeleton (its model, or the first one below it) toward `target` after the animation: a
+---world point, or an entity (followed as it moves). `nil` lets go, easing out. A skeleton without the bones ignores it.
+---@param target vec3|Entity|nil
+---@param options? LookAtOptions
+function Entity:lookAt(target, options) end
+
+---Whether it is turning toward something (not while easing out after `lookAt(nil)`).
+---@return boolean
+function Entity:isLookingAt() end
+
+---@class RagdollOptions
+---@field impulse? vec3 a push when going limp (the killing blow), in kg * units/s
+---@field at? vec3 where in the world the push lands (the middle of the chest)
+---@field blendBack? number turning off: seconds to blend from the ragdoll's pose to the animation's (0: at once)
+
+---Makes the character go limp and fall by physics (`true`), or gets it up again (`false`): the pose blends back to the
+---animation over `blendBack` seconds, with the character standing where the hips ended. The entity is the character (with
+---the CharacterController), its animated model, or a parent of them. Returns false when there is no skinned humanoid
+---model (hips, head, legs and arms, found by name) to do it to. Nothing of it is saved.
+---@param on boolean
+---@param options? RagdollOptions
+---@return boolean
+function Entity:ragdoll(on, options) end
+
+---Whether the ragdoll's bodies are there (not while the pose is blending back).
+---@return boolean
+function Entity:isRagdoll() end
+
 ---Reflection probe (the "ReflectionProbe" component, made in the editor): captures what is around the entity and writes it to
 ---the probe's file under assets/probes/, setting its bakedPath, so saving the scene keeps it. Returns false when the
 ---entity is not a probe, the capture failed or the file could not be written. Does nothing while the editor is testing.

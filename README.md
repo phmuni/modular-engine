@@ -822,8 +822,9 @@ Stop rebuilds the bodies. [`assets/scenes/physics.json`](assets/scenes/physics.j
 
 Everything collides with everything until layers say otherwise. A layer is a name; each `RigidBody`,
 `CharacterController` and `Collision` is on one (`layer`, "default" unless set), and a matrix says which pairs of layers
-interact, so bullets can pass the player or enemies stop pushing each other. There are six layers from the start
-("default", "static", "player", "enemy", "projectile", "trigger") and up to 26 more a game defines, 32 in all.
+interact, so bullets can pass the player or enemies stop pushing each other. There are seven layers from the start
+("default", "static", "player", "enemy", "projectile", "trigger", "ragdoll": the bodies of a ragdoll, see
+[Ragdoll](#ragdoll)) and up to 25 more a game defines, 32 in all.
 
 ```cpp
 engine.layers().add("water");                              // another layer
@@ -946,9 +947,54 @@ being hit, chase with `moveTo` a few times a second, swing when in reach, give u
 engine walks and sees; the decisions are the script's. The enemies swing with the animation's `damage` window
 and hurt through the player's own `takeDamage` field: [`knight.lua`](assets/scripts/knight.lua) keeps the health (a bar
 in [`assets/ui/knight/hud.rml`](assets/ui/knight/hud.rml)), takes no damage from an enemy in front of the raised shield
-(right mouse button) nor during the dodge's `invulnerable` window (Q), flinches with the `hit` layer, falls (`dead`) at
-zero and gets up at the start. Settings > Debug views > "Show agents" draws each agent's next path corners, target,
+(right mouse button) nor during the dodge's `invulnerable` window (Q), flinches with the `hit` layer, goes limp (a [ragdoll](#ragdoll), pushed away from the enemy) at
+zero and gets up at the start with the pose blending back. The enemies turn their heads toward the player while they see him ([look-at](#look-at)), and every knight's feet stand on the steps and the ramp ([foot IK](#foot-ik)). Settings > Debug views > "Show agents" draws each agent's next path corners, target,
 velocity and state, and the vision cone of what called `canSee` lately (green when it saw its target).
+
+### Ragdoll
+
+A character that goes limp and falls by physics: `entity:ragdoll(true, { impulse = vec3, at = vec3 })` on the character (the entity
+with the `CharacterController`), on its model, or on a parent of either. C++: `GameEntity::ragdoll(on, RagdollOptions)`,
+`isRagdoll()`. Nothing of it is saved in scenes: it is a state the game puts a character in.
+
+```lua
+-- the killing blow: push it away from the attacker, at the chest (the default point)
+knight.model:ragdoll(true, { impulse = (knight.position - attacker.position):normalized() * 90 })
+...
+knight.model:ragdoll(false, { blendBack = 0.6 })   -- get up: the pose blends back to the animation over 0.6 s
+if knight.model:isRagdoll() then ... end           -- true while the bodies are there (not while blending back)
+```
+
+- **On**: a jointed capsule per bone is made at the pose the character has now, moving with the character's velocity (a character
+  that falls dead while running keeps running as it goes). The `CharacterController` steps out of the physics world
+  (`onGround` is false, `move` is ignored) and the animation stops posing the bones that have a body: the skeleton follows the
+  bodies every frame (the nodes with no body, like hands and toes, follow their parent). The character's `Transform` follows the hips, so the model,
+  its bounds and the camera that follows it are where the body is. `impulse` (kg * units/s) is shared: half at `at` (a world point, the
+  chest by default) on the nearest bone, half over all of them by mass. A second `ragdoll(true, ...)` on a limp character is a second blow.
+- **Off**: the bodies go, the character is put on the ground below where the hips ended, turned to face the way the body lies
+  (the hips' front if it lies level, else head-first for face down and feet-first for face up), and its controller is back;
+  the pose blends from the ragdoll's, as it was, to the animation's over `blendBack` seconds (0: at once). Move the character (a respawn
+  point) right after `ragdoll(false)`: the blend goes along with it.
+- **Description**: made from the skeleton: the bones are found by name (the same as [foot IK](#foot-ik)): hips, spine, chest,
+  head, upper and lower arms and legs and feet (hands are left to the forearm). Each capsule runs from its bone to the next
+  one's joint; the radius is a share of the model's height by the bone's role, the mass a share of 70 kg; the joints are swing-twist
+  (shoulders, hips, spine, head, ankles) or hinge (elbows and knees, which bend the way they do on a person: forearms forward,
+  shins back, about 145 degrees) with the limits a person has, measured from the pose the ragdoll starts in. A skeleton that is not a humanoid the
+  names say (no hips, head, two legs and two arms) cannot go limp: the call returns false and logs why.
+- **`assets/ragdolls/<model file name>.json`** changes it: `{ "mass": 70, "feet": true, "bones": { "upperarm.l": { "radius": 0.07,
+  "mass": 3, "swing": 80, "twist": [-40, 40] }, "lowerleg.l": { "flex": [0, 140] }, "head": { "skip": true } } }`
+  (names are the skeleton's nodes; radius in model units; `skip` leaves a bone to the one above).
+- **Physics**: the bodies are dynamic, on their own `ragdoll` collision layer (so `setLayersCollide("ragdoll", "enemy", false)`
+  keeps corpses out of the way), collide with the world and not with each other nor with their character, and give no
+  contact events (`onContact`) to the entity. A ray or an overlap query that hits one reports the character's entity, so a sword
+  still finds a body on the ground. Navigation ignores them. Destroying the character takes its bodies with it, and so does stopping the game.
+- **Stability**: capsules with friction, joint friction and damping, and more solver iterations than a prop gets; the knight comes to rest in
+  about four seconds. A joint's limits are soft under a hard blow (the worst seen is a few degrees past).
+
+The example: the player knight and the enemy knights of [`character.json`](assets/scenes/character.json) and its training
+dummy go limp with a push away from the blow ([`knight.lua`](assets/scripts/knight.lua),
+[`enemy_knight.lua`](assets/scripts/enemy_knight.lua), [`knight_dummy.lua`](assets/scripts/knight_dummy.lua)), instead of the
+`Death_A` clip, and get up with the pose blending back (the player at the start; `K` toggles it).
 
 ### Skeletal animation
 
@@ -1204,6 +1250,68 @@ The knight's dodge ([`assets/animators/knight.json`](assets/animators/knight.jso
 `"rootMotion": { "scale": 6.3 }`: the clip moves its root 0.25 units in 0.4 s and the model is scaled 0.8, so the scale
 makes it cover about 1.2 m, what the script's push used to (the script only turns the knight toward the dodge). Death keeps
 its movement in the hips, below the root, so the mesh falls where the knight is. Costs nothing for the states without it.
+
+### Foot IK
+
+Feet that stand on stairs, ramps and uneven ground instead of sliding through them or hanging over them, and a pelvis that
+drops so the lower foot reaches. It is opt-in per state machine, in the file, and costs nothing for a machine without it:
+
+```json
+{ "footIK": true,
+  "states": [
+    { "name": "locomotion", "blend": { "param": "speed", "clips": [ ... ] } },
+    { "name": "air", "clip": "Jump_Idle", "footIK": false } ] }
+```
+
+`"footIK": true` finds the legs by the bones' names (`upperleg.l`, `thigh_r`, `mixamorig:LeftUpLeg`, ... in
+[`systems/skeletonRoles.h`](src/systems/skeletonRoles.h)); a rig named otherwise says which bones are the legs:
+`"footIK": { "legs": [{ "hip": "thigh_L", "knee": "shin_L", "foot": "foot_L" }, ...], "pelvis": "hips", "maxStep": 0.4 }`
+(`maxStep`, 0.4 world units, is how far above and below the character's feet it looks for ground). A state says
+`"footIK": false` to turn it off in that state (a base layer state only).
+
+- **What it does, each frame**, on the pose after the clips and layers and before the joint matrices: a physics ray goes
+  down from each foot (and one from the model's origin) to find the ground, skipping the character itself, sensors and
+  ragdolls; the animation stands on the highest of the three (the one the capsule rests on), and each foot is moved by how
+  far its own ground is from that, with an analytic two-bone solver (hip, knee, foot) that keeps the way the knee bends,
+  and the pelvis lowered by the lowest foot's need so it can reach; the sole leans to the ground's slope, up to 30 degrees. All of it
+  is smoothed over time, so a step does not pop.
+- **Planted feet only**: a foot the clip lifts off the ground (a swing, a step) is left to the clip; the weight goes from 1
+  at the ankle's own height to 0 about 0.18 units above it. On flat ground nothing changes (the pose equals the animation's).
+- **Fades out** (about a tenth of a second) in the air (the `CharacterController`'s `onGround` is false), in a state with
+  `"footIK": false`, and while a state with [root motion](#root-motion) moves the character (a dodge roll's feet are not on the
+  ground to plant). A model with no `CharacterController` counts as on the ground.
+- Assumes the model's origin is where its feet stand (the knight's is) and that it faces +Z in its own space (glTF's front).
+- **Cost** (M-series Mac, Release): about 2 microseconds per character per frame on flat ground (three rays and a few
+  matrix passes), the "foot ik" row of the profiler; 400 knights: 0.9 ms. Machines without the graph's `footIK` pay a branch.
+
+In the example, [`animators/knight.json`](assets/animators/knight.json) has `"footIK": true` and turns it off in the `air`,
+`landing` and `dead` states: walk the knight onto the steps of [`character.json`](assets/scenes/character.json) and its feet
+land on each one.
+
+### Look-at
+
+`entity:lookAt(target, options)` turns bones of the entity's skeleton toward a point, or toward another entity (followed as it
+moves), after the animation: a guard's head following the player, a turret's operator watching. `entity` is the animated
+model, or an entity above it (the knight's capsule: the first skinned model below it is used). `lookAt(nil)` lets go.
+
+```lua
+enemy.model:lookAt(player, { maxAngle = 60, weight = 0.9 })     -- chest and head toward him
+enemy.model:lookAt(vec3(4, 1.6, 0), { bones = { "head" }, offset = vec3(0, 0.2, 0) })
+enemy.model:lookAt(nil)                                          -- let go: it eases out
+if enemy.model:isLookingAt() then ... end
+```
+
+C++: `GameEntity::lookAt(point | entity, LookAtOptions)`, `stopLookAt()`, `isLookingAt()`.
+
+- **Options**: `weight` (0 to 1, how much of the turn it takes), `maxAngle` (degrees the bones may turn in all, away from where
+  the animation has them; 70), `speed` (how fast it follows, 1/s; 8: it eases in and out, so a target that jumps
+  does not snap the head), `bones` (names, root first; the turn is shared equally among them; default the humanoid's chest and head)
+  and `offset` (added to the target: aim at an entity's head, not its middle).
+- The last bone's front is the model's +Z at rest (glTF), whatever the bone's own axes are; the bones turn about themselves so the front
+  points at the target, as far as `maxAngle` lets them. A skeleton without the bones ignores the call (logged once).
+- A machine's layers, foot IK and the rest of the pose are not touched: it works on the final pose, so it also turns the head over an
+  attack. About 2.5 microseconds per entity per frame while it is on. The enemy knight
+  ([`enemy_knight.lua`](assets/scripts/enemy_knight.lua)) calls it while it sees the player and lets go when it does not.
 
 ### Play and Stop
 

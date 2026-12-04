@@ -1,0 +1,43 @@
+#pragma once
+// What a ragdoll is made of, worked out from a skeleton: a capsule per bone of the main chain with the joint that holds
+// it to the bone above. Pure data (no physics, no engine), so it can be looked at and tested on its own; the
+// RagdollSystem turns it into bodies at a pose.
+//
+// By default everything comes from the skeleton: the bones are found by name (skeletonRoles.h), a bone's capsule runs
+// from its joint to the next bone's, its thickness is a share of the model's height by the bone's role, its mass a
+// share of 70 kg, and its joint is a swing-twist (shoulders, hips, spine, head) or a hinge (elbows, knees) with limits a
+// human has. assets/ragdolls/<name>.json, <name> being the model file's name, changes any of it: see the README.
+
+#include "rendering/resources/mesh.h"
+#include <glm/glm.hpp>
+#include <nlohmann/json_fwd.hpp>
+#include <string>
+#include <vector>
+
+struct RagdollBoneDescription {
+  enum class Joint { None, SwingTwist, Hinge };
+  int node = -1;   // in the skeleton
+  int parent = -1; // index in the description's bones of the bone it hangs from; -1 for the root
+  std::string name;
+  glm::vec3 direction{0.0f, 1.0f, 0.0f}; // along the bone, in the node's own space, unit
+  float length = 0.1f;                   // model units, from the node to where the next bone starts
+  float radius = 0.03f;
+  float mass = 1.0f;                     // kg
+  Joint joint = Joint::None;
+  // SwingTwist: the cone's half-angles and the twist range, degrees. Hinge: `flexMin` to `flexMax` is the range in
+  // degrees from the bone's rest pose; `hingeAxis` is the turning axis in the node's own space.
+  float swingNormal = 45.0f, swingPlane = 45.0f, twistMin = -30.0f, twistMax = 30.0f;
+  float flexMin = 0.0f, flexMax = 140.0f;
+  glm::vec3 hingeAxis{1.0f, 0.0f, 0.0f};
+};
+
+struct RagdollDescription {
+  std::vector<RagdollBoneDescription> bones; // parents before their children; the first is the root
+  std::string error;                         // why there are no bones
+  bool valid() const { return !bones.empty(); }
+};
+
+// `boundsMin`/`boundsMax` are the model's, to size the bones by. `overrides` is the content of the model's
+// assets/ragdolls file (or null).
+RagdollDescription describeRagdoll(const Skeleton &skeleton, const glm::vec3 &boundsMin, const glm::vec3 &boundsMax,
+                                   const nlohmann::json *overrides);
