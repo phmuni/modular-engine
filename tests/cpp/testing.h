@@ -135,8 +135,9 @@ bool saveWholeScene(Engine &engine, const std::string &path);
 
 #define CHECK_EQ(actual, expected)                                                                                   \
   do {                                                                                                               \
-    const auto &actualValue = (actual);                                                                              \
-    const auto &expectedValue = (expected);                                                                          \
+    /* copies: a reference to a member of a temporary (track(...)->gain) would dangle */                         \
+    const auto actualValue = (actual);                                                                               \
+    const auto expectedValue = (expected);                                                                           \
     if (!(actualValue == expectedValue))                                                                             \
       testing::fail(__FILE__, __LINE__,                                                                              \
                     #actual " is " + testing::show(actualValue) + ", expected " + testing::show(expectedValue));     \
