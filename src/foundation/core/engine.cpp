@@ -381,6 +381,9 @@ void Engine::update(bool &isRunning, bool pollInput) {
   // What the animation's root bones moved last frame goes in as the characters' move, over what scripts and agents set
   m_systemManager.getSystem<AnimationSystem>().applyRootMotion(timeSystem.getDeltaTime());
   m_systemManager.getSystem<RagdollSystem>().update(timeSystem.getDeltaTime());
+  // Characters that start limp (RagdollSettings::startLimp) go limp as the game runs, not while the editor is open
+  if (!isFrozen())
+    m_systemManager.getSystem<RagdollSystem>().startLimp();
   {
     PROFILE_SCOPE("physics");
     m_systemManager.getSystem<PhysicsSystem>().update(timeSystem.getDeltaTime());

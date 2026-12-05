@@ -956,7 +956,7 @@ velocity and state, and the vision cone of what called `canSee` lately (green wh
 
 A character that goes limp and falls by physics: `entity:ragdoll(true, { impulse = vec3, at = vec3 })` on the character (the entity
 with the `CharacterController`), on its model, or on a parent of either. C++: `GameEntity::ragdoll(on, RagdollOptions)`,
-`isRagdoll()`. Nothing of it is saved in scenes: it is a state the game puts a character in.
+`isRagdoll()`. The limp state is not saved in scenes (the game puts a character in it); the settings below are.
 
 ```lua
 -- the killing blow: push it away from the attacker, at the chest (the default point)
@@ -988,6 +988,8 @@ if knight.model:isRagdoll() then ... end           -- true while the bodies are 
   (its capsule's length), `swingNormal` and `swingPlane` (the swing cone's two half-angles, degrees; `swing` sets both).
   The editor's **Ragdoll** section (Properties, for an entity with a skinned humanoid model) writes this file: Save writes what
   the file had (skipped bones included) with the values changed in the panel on top, Revert reads it again. Go limp and Get up work in Play.
+- **Ragdoll settings** (`RagdollSettings`; `entity:setRagdollSettings{ asset, massScale, startLimp, blendBack }`, `entity:removeRagdollSettings()`, `engine.create{ ragdoll = {...} }`, `+ Ragdoll` in the editor): one character's settings, saved in scenes and prefabs. `asset` names another ragdoll file under `assets/` for this character only, so two characters sharing a model can differ; `massScale` multiplies every body's mass; `startLimp` makes it go limp as the game runs (a corpse placed in the level, not while editing); `blendBack` is the get-up blend when `ragdoll(false)` gets no `blendBack`. It sits on the character or on its model (the one nearer the model wins). Without it a humanoid still goes limp from script, with the model's file and the defaults.
+- **Editor**: the Ragdoll section's bones are the file the character uses, shared by every entity naming it (the label says which). Asset edits are undone with Ctrl+Z, interleaved with the scene's undo in the order they happened; Undo does not touch the file, Save does. The component's fields are scene edits.
 - **Physics**: the bodies are dynamic, on their own `ragdoll` collision layer (so `setLayersCollide("ragdoll", "enemy", false)`
   keeps corpses out of the way), collide with the world and not with each other nor with their character, and give no
   contact events (`onContact`) to the entity. A ray or an overlap query that hits one reports the character's entity, so a sword

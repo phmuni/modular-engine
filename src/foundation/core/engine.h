@@ -5,6 +5,7 @@
 #include "components/audioSource.h"
 #include "components/characterController.h"
 #include "components/hitbox.h"
+#include "components/ragdoll.h"
 #include "components/parent.h"
 #include "components/rigidBody.h"
 #include "components/script.h"
@@ -399,6 +400,9 @@ public:
   // humanoid model. isRagdoll: the bodies are there (not while blending back).
   bool setRagdoll(Entity entity, bool on, const RagdollOptions &options = RagdollOptions());
   bool isRagdoll(Entity entity);
+  // The ragdoll settings of an entity (components/ragdoll.h), added or updated, and removed
+  void setRagdollSettings(Entity entity, const RagdollSettings &settings);
+  void removeRagdollSettings(Entity entity);
   // Bodies that started touching during the last update, one of them with component A and the other with B (each
   // pair once, A's first), e.g. forEachContact<Player, Coin>
   template <typename A, typename B, typename Fn> void forEachContact(Fn &&fn) {
@@ -695,6 +699,15 @@ public:
   void redo() { m_historyRequest = HistoryRequest::Redo; }
   bool canUndo() const { return !isTesting() && !m_undoStack.empty(); }
   bool canRedo() const { return !isTesting() && !m_redoStack.empty(); }
+  // Numbers of the scene's undo steps, for the editor's asset history (EditorUISystem): every step taken gets the next
+  // number, undo and redo keep it, and the counter never goes back (loadScene clears the steps, not the count). The
+  // newest undo is the largest number on the undo stack, the next redo the smallest on the redo stack; 0 for none.
+  uint64_t undoSequence() const { return m_undoSequence; }
+  uint64_t newestUndoSequence() const { return m_undoStack.empty() ? 0 : m_undoStack.back().sequence; }
+  uint64_t newestRedoSequence() const { return m_redoStack.empty() ? 0 : m_redoStack.back().sequence; }
+  // Drops what could be redone, as a new edit does: the editor calls it when it records an edit the scene history does
+  // not hold (an asset edit), so Ctrl+Y never brings back a scene step from before it
+  void clearRedo() { m_redoStack.clear(); }
 
   // Prefabs: an entity and its children saved to a file (the same format as scenes, with the entity at the origin)
   // and copied into the scene as often as needed. instantiate puts the copy's root at `position`, turned `rotation`
@@ -948,6 +961,7 @@ private:
     ComponentManager::Snapshot components;
     EntityManager entities;
     Entity activeCamera = -1;
+    uint64_t sequence = 0; // undo history only: the step's number (see Engine::undoSequence); it moves with the step
     std::vector<uint32_t> materials; // the models' materials, kept alive while the snapshot exists
     // Undo history only: the prefab files the edit this step covers wrote (Apply). Undo puts their `before` back,
     // redo their `after`.
@@ -981,6 +995,7 @@ private:
   };
   enum class HistoryRequest { Undo, Redo };
   std::unique_ptr<Checkpoint> m_openCheckpoint;
+  uint64_t m_undoSequence = 0; // the last number given to a step (see undoSequence)
   std::deque<SceneSnapshot> m_undoStack; // oldest first; each is the scene before an edit
   std::vector<SceneSnapshot> m_redoStack;
   std::optional<HistoryRequest> m_historyRequest;

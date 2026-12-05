@@ -74,6 +74,8 @@ ENGINE_ALIASES = {
     "isLookingAt": "Entity.isLookingAt",
     "setRagdoll": "Entity.ragdoll",
     "isRagdoll": "Entity.isRagdoll",
+    "setRagdollSettings": "Entity.setRagdollSettings",
+    "removeRagdollSettings": "Entity.removeRagdollSettings",
     "raycast": "physics.raycastBoxes",
     "raycastModels": "physics.raycastModels",
     "pickModel": "pick",
@@ -156,6 +158,11 @@ C_PLUS_PLUS_ONLY = {
 
 # Engine methods that stay C++ only: method -> why. Anything else public on Engine must be bound (or aliased above).
 ENGINE_C_PLUS_PLUS_ONLY = {
+    # The editor's asset history: it orders Ctrl+Z between the scene's steps and its own (editor only)
+    "undoSequence": "editor only: the asset history numbers its steps against the scene's",
+    "newestUndoSequence": "editor only: the number of the scene's newest undo step",
+    "newestRedoSequence": "editor only: the number of the scene's next redo step",
+    "clearRedo": "editor only: an asset edit drops the scene's redo, as a new edit does",
     # The editor's World window: it edits the running world's file (editor only)
     "streamingWorld": "editor only: the World window reads the running world",
     "streamingWorldPath": "editor only: the World window saves the world it is streaming",

@@ -325,6 +325,21 @@ bool Engine::setRagdoll(Entity entity, bool on, const RagdollOptions &options) {
 
 bool Engine::isRagdoll(Entity entity) { return m_systemManager.getSystem<RagdollSystem>().isRagdoll(entity); }
 
+void Engine::setRagdollSettings(Entity entity, const RagdollSettings &settings) {
+  RagdollSettings &target = has<RagdollSettings>(entity) ? get<RagdollSettings>(entity) : addComponent<RagdollSettings>(entity);
+  // `started` is the runtime record that startLimp already happened: changing the settings must not make a character
+  // that went limp (or got up since) go limp again. Only turning startLimp on anew arms it again.
+  const bool started = target.started && !(settings.startLimp && !target.startLimp);
+  target = settings;
+  target.started = started;
+  if (!(target.massScale > 0.0f)) {
+    LOG_W("[Ragdoll] massScale must be greater than 0 (was %g): 0.01 is used", static_cast<double>(target.massScale));
+    target.massScale = 0.01f;
+  }
+}
+
+void Engine::removeRagdollSettings(Entity entity) { removeComponent<RagdollSettings>(entity); }
+
 Entity Engine::createCameraEntity(std::string_view name, glm::vec3 position, float yaw, float pitch, float fov,
                                   bool isActive) {
   return m_systemManager.getSystem<SceneSystem>().createCameraEntity(std::string(name), position, yaw, pitch, fov,
@@ -417,6 +432,7 @@ bool Engine::hasComponent(Entity entity, std::string_view component) {
   if (component == "ReflectionProbe") return has<ReflectionProbe>(entity);
   if (component == "Joint") return has<Joint>(entity);
   if (component == "Hitbox") return has<Hitbox>(entity);
+  if (component == "Ragdoll") return has<RagdollSettings>(entity);
   if (component == "Parent") return has<Parent>(entity);
   if (component == "NavAgent") return has<NavAgent>(entity);
   if (component == "Collision") return has<Collision>(entity);
@@ -491,6 +507,8 @@ GameEntity Engine::create(std::string_view name, const EntityDesc &desc) {
   GameEntity created(*this, builder.build());
   if (desc.hitbox)
     created.setHitbox(*desc.hitbox);
+  if (desc.ragdoll)
+    created.setRagdollSettings(*desc.ragdoll);
   if (!desc.layer.empty())
     created.setLayer(desc.layer);
   for (const std::string &tag : desc.tags)

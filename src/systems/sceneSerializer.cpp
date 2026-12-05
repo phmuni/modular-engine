@@ -337,6 +337,7 @@ void SceneSerializer::registerBuiltIns() {
   registerComponent<CameraRig>("CameraRig");
   registerComponent<Collision>("Collision");
   registerComponent<Hitbox>("Hitbox");
+  registerComponent<RagdollSettings>("Ragdoll");
   registerComponent<ParticleEmitter>("ParticleEmitter");
   registerComponent<GravityLens>("GravityLens");
   registerComponent<AudioSource>("AudioSource");

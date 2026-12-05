@@ -16,6 +16,7 @@
 #include "foundation/ecs/entityManager.h"
 #include "rendering/resources/customShader.h"
 #include "systems/inverseKinematics.h"
+#include "components/ragdoll.h"
 #include "systems/ragdollOptions.h"
 #include <cstdint>
 #include <glm/glm.hpp>
@@ -283,6 +284,10 @@ public:
   // standing where the hips ended (see the README, "Ragdoll"). False when there is no skinned humanoid model to do it to.
   bool ragdoll(bool on, const RagdollOptions &options = RagdollOptions());
   bool isRagdoll() const;
+  // The character's ragdoll settings (components/ragdoll.h): adds or updates the component, or removes it. Without
+  // it a humanoid still goes limp, with the defaults.
+  void setRagdollSettings(const RagdollSettings &settings);
+  void removeRagdollSettings();
   // Its AudioSource (see components/audioSource.h): the sound attached to it, heard from where the entity is as it
   // moves. All of these do nothing without one (add it in the editor, or with the builder's withSound). playAudio
   // starts it over (or continues it after pauseAudio), stopAudio stops and rewinds it. Volume is 1 for normal,
@@ -336,6 +341,7 @@ struct EntityDesc {
   float mass = 0.0f;
   bool collision = false; // a Collision box that hugs the model (see Engine::fitCollisionToModel)
   std::optional<HitboxOptions> hitbox; // a swept weapon capsule (see GameEntity::setHitbox)
+  std::optional<RagdollSettings> ragdoll; // ragdoll settings for a humanoid (see GameEntity::setRagdollSettings)
   std::optional<SocketDesc> socket;    // follows a bone; position, rotation and scale are relative to it
   // A walking character (see CharacterController): radius, height, maxSlope and stepHeight; the Transform is the
   // capsule's middle. A character is its own physics body, so it replaces `body` when both are given.

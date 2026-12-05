@@ -3,6 +3,7 @@
 #include "components/characterController.h"
 #include "components/model.h"
 #include "components/parent.h"
+#include "components/ragdoll.h"
 #include "components/rigidBody.h"
 #include "components/transform.h"
 #include "foundation/core/collisionLayers.h"
@@ -90,6 +91,48 @@ bool RagdollSystem::isRagdoll(Entity entity) const {
   return ragdoll && ragdoll->physics != 0;
 }
 
+const RagdollSettings *RagdollSystem::settingsOf(Entity model) const {
+  // The model's own settings first, then its parents' (the character's): the one nearer to the model wins
+  Entity entity = model;
+  for (int hops = 0; entity >= 0 && hops < 64; ++hops) {
+    if (const RagdollSettings *settings = m_components.tryGet<RagdollSettings>(entity))
+      return settings;
+    const Parent *parent = m_components.tryGet<Parent>(entity);
+    entity = parent ? parent->entity : -1;
+  }
+  return nullptr;
+}
+
+std::string RagdollSystem::assetOf(Entity entity) const {
+  const Entity model = animatedModelOf(entity);
+  const RagdollSettings *settings = model >= 0 ? settingsOf(model) : nullptr;
+  return settings ? settings->asset : std::string();
+}
+
+float RagdollSystem::massOf(Entity entity) const {
+  const Ragdoll *ragdoll = find(entity);
+  return ragdoll ? ragdoll->mass : 0.0f;
+}
+
+void RagdollSystem::startLimp() {
+  std::vector<Entity> starting;
+  m_components.forEachComponent<RagdollSettings>([&](Entity entity, RagdollSettings &settings) {
+    if (settings.startLimp && !settings.started)
+      starting.push_back(entity);
+  });
+  for (Entity entity : starting) {
+    const Entity model = animatedModelOf(entity);
+    if (model < 0) { // not a humanoid: nothing to make limp, so it is not retried every frame
+      LOG_W("[Ragdoll] entity %d has startLimp but no skinned model", entity);
+      m_components.get<RagdollSettings>(entity).started = true;
+      continue;
+    }
+    // Retried while the model is not ready (no pose yet); done once the bodies are there
+    if (set(entity, true, RagdollOptions()))
+      m_components.get<RagdollSettings>(entity).started = true;
+  }
+}
+
 int RagdollSystem::physicsId(Entity entity) const {
   const Ragdoll *ragdoll = find(entity);
   return ragdoll ? ragdoll->physics : 0;
@@ -100,17 +143,24 @@ const RagdollDescription *RagdollSystem::description(Entity entity) const {
   return ragdoll ? ragdoll->description.get() : nullptr;
 }
 
-std::string RagdollSystem::overridesPath(uint32_t meshHandle) const {
+std::string RagdollSystem::overridesPath(uint32_t meshHandle, const std::string &asset) const {
+  if (!asset.empty())
+    return EngineConfig::resolveAsset(asset);
   // assets/ragdolls/<model file name>.json
   const std::string stem = std::filesystem::path(m_resources.getMeshPath(meshHandle)).stem().string();
   return EngineConfig::resolveAsset("ragdolls/" + stem + ".json");
 }
 
-nlohmann::json RagdollSystem::overridesOf(uint32_t meshHandle) {
-  if (const auto it = m_overrides.find(meshHandle); it != m_overrides.end())
+std::string RagdollSystem::cacheKey(uint32_t meshHandle, const std::string &asset) const {
+  return std::to_string(meshHandle) + "|" + overridesPath(meshHandle, asset);
+}
+
+nlohmann::json RagdollSystem::overridesOf(uint32_t meshHandle, const std::string &asset) {
+  const std::string key = cacheKey(meshHandle, asset);
+  if (const auto it = m_overrides.find(key); it != m_overrides.end())
     return it->second;
   nlohmann::json overrides = nlohmann::json::object();
-  const std::string path = overridesPath(meshHandle);
+  const std::string path = overridesPath(meshHandle, asset);
   std::error_code error;
   if (std::filesystem::exists(path, error)) {
     std::ifstream in(path);
@@ -120,21 +170,24 @@ nlohmann::json RagdollSystem::overridesOf(uint32_t meshHandle) {
     else
       LOG_E("[Ragdoll] %s is not a JSON object; the skeleton's own settings are used", path.c_str());
   }
-  return m_overrides[meshHandle] = overrides;
+  return m_overrides[key] = overrides;
 }
 
-void RagdollSystem::setOverrides(uint32_t meshHandle, const nlohmann::json &overrides) {
-  m_overrides[meshHandle] = overrides;
-  m_descriptions.erase(meshHandle);
+void RagdollSystem::setOverrides(uint32_t meshHandle, const nlohmann::json &overrides, const std::string &asset) {
+  const std::string key = cacheKey(meshHandle, asset);
+  m_overrides[key] = overrides;
+  m_descriptions.erase(key);
 }
 
-void RagdollSystem::reloadOverrides(uint32_t meshHandle) {
-  m_overrides.erase(meshHandle);
-  m_descriptions.erase(meshHandle);
+void RagdollSystem::reloadOverrides(uint32_t meshHandle, const std::string &asset) {
+  const std::string key = cacheKey(meshHandle, asset);
+  m_overrides.erase(key);
+  m_descriptions.erase(key);
 }
 
-bool RagdollSystem::saveOverrides(uint32_t meshHandle, const nlohmann::json &overrides, std::string *error) {
-  const std::string path = overridesPath(meshHandle);
+bool RagdollSystem::saveOverrides(uint32_t meshHandle, const nlohmann::json &overrides, std::string *error,
+                                  const std::string &asset) {
+  const std::string path = overridesPath(meshHandle, asset);
   std::error_code fsError;
   std::filesystem::create_directories(std::filesystem::path(path).parent_path(), fsError);
   std::ofstream out(path);
@@ -147,8 +200,8 @@ bool RagdollSystem::saveOverrides(uint32_t meshHandle, const nlohmann::json &ove
   return true;
 }
 
-std::shared_ptr<const RagdollDescription> RagdollSystem::descriptionOf(uint32_t meshHandle) {
-  return describe(meshHandle);
+std::shared_ptr<const RagdollDescription> RagdollSystem::descriptionOf(uint32_t meshHandle, const std::string &asset) {
+  return describe(meshHandle, asset);
 }
 
 std::vector<Entity> RagdollSystem::limpModels() const {
@@ -164,16 +217,17 @@ bool RagdollSystem::bodyFrames(Entity model, std::vector<glm::mat4> &frames) con
   return it != m_ragdolls.end() && it->second.physics != 0 && m_physics.ragdollFrames(it->second.physics, frames);
 }
 
-std::shared_ptr<const RagdollDescription> RagdollSystem::describe(uint32_t meshHandle) {
-  if (const auto it = m_descriptions.find(meshHandle); it != m_descriptions.end())
+std::shared_ptr<const RagdollDescription> RagdollSystem::describe(uint32_t meshHandle, const std::string &asset) {
+  const std::string key = cacheKey(meshHandle, asset);
+  if (const auto it = m_descriptions.find(key); it != m_descriptions.end())
     return it->second;
   const Mesh &mesh = m_resources.getMesh(meshHandle);
-  const nlohmann::json overrides = overridesOf(meshHandle);
+  const nlohmann::json overrides = overridesOf(meshHandle, asset);
   auto description = std::make_shared<RagdollDescription>(
       describeRagdoll(mesh.getAnimation()->skeleton, mesh.getBoundsMin(), mesh.getBoundsMax(), &overrides));
   if (!description->valid())
     LOG_W("[Ragdoll] %s: %s", m_resources.getMeshPath(meshHandle).c_str(), description->error.c_str());
-  return m_descriptions[meshHandle] = description;
+  return m_descriptions[key] = description;
 }
 
 bool RagdollSystem::set(Entity entity, bool on, const RagdollOptions &options) {
@@ -185,7 +239,12 @@ bool RagdollSystem::set(Entity entity, bool on, const RagdollOptions &options) {
   }
   if (on)
     return turnOn(model, options);
-  turnOff(model, options);
+  RagdollOptions getUp = options;
+  if (!getUp.blendBack) {
+    const RagdollSettings *settings = settingsOf(model);
+    getUp.blendBack = settings ? settings->blendBack : 0.0f;
+  }
+  turnOff(model, getUp);
   return true;
 }
 
@@ -208,7 +267,12 @@ bool RagdollSystem::turnOn(Entity model, const RagdollOptions &options) {
     }
     drop(model, false); // one that was blending back goes limp again from the pose on screen
   }
-  const std::shared_ptr<const RagdollDescription> description = describe(modelComponent.meshHandle);
+  // The character's settings pick the file (its own, or one other characters of the model share) and scale the mass
+  const RagdollSettings *settings = settingsOf(model);
+  // At least 0.01: a scene file can hold anything, and a body without mass is not one Jolt can move
+  const float massScale = settings ? std::max(settings->massScale, 0.01f) : 1.0f;
+  const std::shared_ptr<const RagdollDescription> description =
+      describe(modelComponent.meshHandle, settings ? settings->asset : std::string());
   if (!description->valid())
     return false;
 
@@ -237,7 +301,7 @@ bool RagdollSystem::turnOn(Entity model, const RagdollOptions &options) {
     body.halfHeight = std::max(length * 0.5f - radius, 0.005f);
     body.shapeCenter = bone.direction * (length * 0.5f);
     body.shapeRotation = InverseKinematics::rotationBetween(glm::vec3(0, 1, 0), bone.direction);
-    body.mass = bone.mass;
+    body.mass = bone.mass * massScale;
     body.parent = bone.parent;
     body.pivot = body.position;
     if (bone.joint == RagdollBoneDescription::Joint::Hinge) {
@@ -271,6 +335,8 @@ bool RagdollSystem::turnOn(Entity model, const RagdollOptions &options) {
   ragdoll.followed = ragdoll.character >= 0 ? ragdoll.character : model;
   ragdoll.mesh = modelComponent.meshHandle;
   ragdoll.description = description;
+  for (const PhysicsSystem::RagdollBody &body : bodies)
+    ragdoll.mass += body.mass;
   glm::vec3 velocity(0.0f);
   if (ragdoll.character >= 0)
     velocity = m_components.get<CharacterController>(ragdoll.character).velocity;
@@ -375,7 +441,8 @@ void RagdollSystem::turnOff(Entity model, const RagdollOptions &options) {
 
   if (ragdoll.character >= 0)
     m_physics.setCharacterEnabled(ragdoll.character, true);
-  if (options.blendBack > 0.0f) {
+  const float blendBack = options.blendBack.value_or(0.0f);
+  if (blendBack > 0.0f) {
     // The pose on screen as it is now, in the new model frame; the blend leaves it for the animation
     ragdoll.snapshot.assign(skeleton.nodes.size(), glm::mat4(1.0f));
     ragdoll.active.assign(skeleton.nodes.size(), 0);
@@ -384,7 +451,7 @@ void RagdollSystem::turnOff(Entity model, const RagdollOptions &options) {
       ragdoll.active[bones[i].node] = 1;
     }
     ragdoll.blendTime = 0.0f;
-    ragdoll.blendDuration = options.blendBack;
+    ragdoll.blendDuration = blendBack;
     m_animation.setPoseOverride(model, ragdoll.snapshot, ragdoll.active, 1.0f);
     m_physics.destroyRagdoll(ragdoll.physics);
     ragdoll.physics = 0;

@@ -614,6 +614,16 @@ bool GameEntity::ragdoll(bool on, const RagdollOptions &options) {
 }
 bool GameEntity::isRagdoll() const { return m_engine && m_engine->isRagdoll(m_id); }
 
+void GameEntity::setRagdollSettings(const RagdollSettings &settings) {
+  if (m_engine)
+    m_engine->setRagdollSettings(m_id, settings);
+}
+
+void GameEntity::removeRagdollSettings() {
+  if (m_engine)
+    m_engine->removeRagdollSettings(m_id);
+}
+
 bool GameEntity::rootMotionActive() const { return m_engine && m_engine->rootMotionActive(m_id); }
 
 glm::vec3 GameEntity::rootMotionDelta() const {

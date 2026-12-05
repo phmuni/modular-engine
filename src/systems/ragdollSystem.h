@@ -5,6 +5,7 @@
 // each frame the skeleton follows the bodies. Turning it off blends the pose back to the animation, with the character
 // standing where the hips ended. Nothing of it is saved: it is a runtime state.
 
+#include "components/ragdoll.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/systemManager.h"
 #include "systems/ragdollDescription.h"
@@ -36,6 +37,13 @@ public:
   bool set(Entity entity, bool on, const RagdollOptions &options);
   // Whether the physical ragdoll is there (not while the pose is blending back)
   bool isRagdoll(Entity entity) const;
+  // Carries out RagdollSettings::startLimp for the characters that have it and have not gone limp yet (once per
+  // component; retried while the model is not ready). Called by the Engine while the game runs.
+  void startLimp();
+  // The total mass of the entity's ragdoll bodies, with the settings' massScale (0 when there is no ragdoll)
+  float massOf(Entity entity) const;
+  // The ragdoll file the entity's character uses (RagdollSettings::asset; empty: the model's own)
+  std::string assetOf(Entity entity) const;
 
   // Before physics: the character follows its hips, blends advance, ragdolls of gone entities are dropped
   void update(float deltaTime);
@@ -54,15 +62,17 @@ public:
   // The ragdoll editor (editor/ragdollEditor.cpp). By model mesh: the description the ragdolls use now (the file's
   // overrides, or the ones set in memory), the overrides in effect (the
   // file's content until they are set), and their path in assets/ragdolls.
-  std::shared_ptr<const RagdollDescription> descriptionOf(uint32_t meshHandle);
-  nlohmann::json overridesOf(uint32_t meshHandle);
-  std::string overridesPath(uint32_t meshHandle) const;
+  // `asset` picks the file, as RagdollSettings::asset does: empty for the model's own, else a path under assets/.
+  std::shared_ptr<const RagdollDescription> descriptionOf(uint32_t meshHandle, const std::string &asset = {});
+  nlohmann::json overridesOf(uint32_t meshHandle, const std::string &asset = {});
+  std::string overridesPath(uint32_t meshHandle, const std::string &asset = {}) const;
   // Replaces the overrides in effect (and the description new ragdolls use); the file is not touched
-  void setOverrides(uint32_t meshHandle, const nlohmann::json &overrides);
+  void setOverrides(uint32_t meshHandle, const nlohmann::json &overrides, const std::string &asset = {});
   // Forgets the overrides set in memory: the next use reads the file again (Revert)
-  void reloadOverrides(uint32_t meshHandle);
-  // Writes the overrides to the model's file; false with the reason in `error` when it cannot be written
-  bool saveOverrides(uint32_t meshHandle, const nlohmann::json &overrides, std::string *error = nullptr);
+  void reloadOverrides(uint32_t meshHandle, const std::string &asset = {});
+  // Writes the overrides to the file; false with the reason in `error` when it cannot be written
+  bool saveOverrides(uint32_t meshHandle, const nlohmann::json &overrides, std::string *error = nullptr,
+                     const std::string &asset = {});
   // The models that are limp now, and the frames of a limp model's bodies (false when it is not limp)
   std::vector<Entity> limpModels() const;
   bool bodyFrames(Entity model, std::vector<glm::mat4> &frames) const;
@@ -78,6 +88,7 @@ private:
     std::vector<glm::mat4> snapshot;
     std::vector<uint8_t> active;
     float blendTime = 0.0f, blendDuration = 0.0f;
+    float mass = 0.0f; // of the bodies, with the settings' massScale
   };
   ComponentManager &m_components;
   ResourceSystem &m_resources;
@@ -85,13 +96,16 @@ private:
   AnimationSystem &m_animation;
   TransformSystem &m_transforms;
   std::unordered_map<Entity, Ragdoll> m_ragdolls; // by model entity
-  std::unordered_map<uint32_t, std::shared_ptr<const RagdollDescription>> m_descriptions; // by mesh handle
-  std::unordered_map<uint32_t, nlohmann::json> m_overrides;                                // by mesh handle
+  // By cacheKey: the model's mesh and the file in use, so characters sharing a model can use different files
+  std::unordered_map<std::string, std::shared_ptr<const RagdollDescription>> m_descriptions;
+  std::unordered_map<std::string, nlohmann::json> m_overrides;
 
   Entity characterOf(Entity model) const;
   Ragdoll *find(Entity entity);
   const Ragdoll *find(Entity entity) const;
-  std::shared_ptr<const RagdollDescription> describe(uint32_t meshHandle);
+  const RagdollSettings *settingsOf(Entity model) const;
+  std::string cacheKey(uint32_t meshHandle, const std::string &asset) const;
+  std::shared_ptr<const RagdollDescription> describe(uint32_t meshHandle, const std::string &asset);
   void drop(Entity model, bool restoreCharacter);
   bool turnOn(Entity model, const RagdollOptions &options);
   void turnOff(Entity model, const RagdollOptions &options);

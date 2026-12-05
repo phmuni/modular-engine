@@ -12,6 +12,7 @@
 #include <imgui/imgui.h>
 #include <glm/gtc/quaternion.hpp>
 #include <string>
+#include "systems/editor/assetHistory.h"
 #include <unordered_set>
 #include <vector>
 #include "components/transform.h"
@@ -301,13 +302,19 @@ private:
   bool m_showRagdolls = false;
   std::string m_ragdollBone;              // the bone of the selected model's ragdoll being edited, by name ("" none)
   float m_ragdollBlend = 0.5f;            // seconds, for Get up
-  std::unordered_set<uint32_t> m_ragdollDirty; // models whose override file has edits not saved yet
+  std::unordered_set<std::string> m_ragdollDirty; // ragdoll files (see ragdollKey) with edits not saved yet
   std::string m_ragdollError;             // why the last Save failed
   // The World window (View > World; editor/worldEditor.cpp): the streaming world's areas and distances, and the
   // gizmo on the selected area (its place in the viewport; the entity's gizmo is not drawn meanwhile)
   void renderWorldWindow(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   void renderWorldAreaGizmo(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   void applyWorldEdit(Engine &engine);
+  // Undo of the asset edits (ragdoll files, the World window; editor/assetHistory.h). Ctrl+Z and the Undo button undo
+  // whichever of them and the scene's is newer; Redo the same. Undoing an asset edit does not touch its file.
+  AssetHistory m_assetHistory;
+  void commitAssetEdit(Engine &engine);
+  void undoOrRedo(Engine &engine, bool redo);
+  void applyAssetStep(Engine &engine, const AssetHistory::Step &step, bool undo);
   // Edit in viewport (the Joint section; editor/jointEditor.cpp): the joint's handles replace the entity's gizmo
   bool m_jointEdit = false;
   enum class JointHandle { Anchor, TargetAnchor, Axis };

@@ -586,6 +586,7 @@ void Engine::endCheckpoint() {
   checkpoint->snapshot.files = getSceneSerializer().endFileJournal();
   if (checkpoint->fingerprint != getSceneSerializer().fingerprint() || !checkpoint->snapshot.files.empty()) {
     m_redoStack.clear();
+    checkpoint->snapshot.sequence = ++m_undoSequence;
     m_undoStack.push_back(std::move(checkpoint->snapshot));
     if (m_undoStack.size() > kMaxUndoSteps)
       m_undoStack.pop_front();
@@ -609,12 +610,14 @@ void Engine::applyHistoryRequest() {
     m_undoStack.pop_back();
     SceneSnapshot other = captureScene(); // what is about to be replaced is the step the other way
     other.files = target.files;
+    other.sequence = target.sequence;
     m_redoStack.push_back(std::move(other));
   } else {
     target = std::move(m_redoStack.back());
     m_redoStack.pop_back();
     SceneSnapshot other = captureScene();
     other.files = target.files;
+    other.sequence = target.sequence;
     m_undoStack.push_back(std::move(other));
     if (m_undoStack.size() > kMaxUndoSteps)
       m_undoStack.pop_front();

@@ -2,6 +2,8 @@
 // UI that games build with RmlUi (GameUISystem).
 
 #include "systems/editorUISystem.h"
+#include "components/ragdoll.h"
+#include "systems/ragdollSystem.h"
 #include <RmlUi/Core/Context.h>
 #include "components/animationStateMachine.h"
 #include "components/animator.h"
@@ -912,6 +914,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   renderSaveAsDialog(engine);
   handleClickSelection(engine, systemManager, componentManager);
   endEditTracking(engine);
+  commitAssetEdit(engine);
 }
 
 void EditorUISystem::toggleMaximized() {
@@ -940,9 +943,9 @@ void EditorUISystem::handleHistoryShortcuts(Engine &engine, SystemManager &syste
   if (!io.KeyCtrl || io.KeyAlt || io.WantTextInput || systemManager.getSystem<CameraSystem>().isNavigating())
     return;
   if (ImGui::IsKeyPressed(ImGuiKey_Z))
-    io.KeyShift ? engine.redo() : engine.undo();
+    undoOrRedo(engine, io.KeyShift);
   else if (ImGui::IsKeyPressed(ImGuiKey_Y))
-    engine.redo();
+    undoOrRedo(engine, true);
 }
 
 void EditorUISystem::handleEditShortcuts(Engine &engine, SystemManager &systemManager,
@@ -3089,11 +3092,13 @@ void EditorUISystem::renderPlayToolbar(Engine &engine, SystemManager &systemMana
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
       ImGui::SetTooltip("%s", tooltip);
   };
-  historyButton("Undo", engine.canUndo(), "Undoes the last edit (Ctrl+Z); not available while testing",
-                [&] { engine.undo(); });
+  const bool assetUndo = !engine.isTesting() && m_assetHistory.undoCount() > 0;
+  const bool assetRedo = !engine.isTesting() && m_assetHistory.redoCount() > 0;
+  historyButton("Undo", engine.canUndo() || assetUndo, "Undoes the last edit (Ctrl+Z); not available while testing",
+                [&] { undoOrRedo(engine, false); });
   ImGui::SameLine();
-  historyButton("Redo", engine.canRedo(), "Does the undone edit again (Ctrl+Shift+Z or Ctrl+Y)",
-                [&] { engine.redo(); });
+  historyButton("Redo", engine.canRedo() || assetRedo, "Does the undone edit again (Ctrl+Shift+Z or Ctrl+Y)",
+                [&] { undoOrRedo(engine, true); });
   ImGui::SameLine();
   if (ImGui::Button(m_panelsHidden ? "Restore" : "Maximize"))
     toggleMaximized();
@@ -4035,6 +4040,14 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
       if (!componentManager.has<Joint>(selectedEntity) && componentManager.has<RigidBody>(selectedEntity)) {
         if (ImGui::Button("+ Joint", ImVec2(-1, 0)))
           componentManager.addInPlace<Joint>(selectedEntity);
+      }
+      // A humanoid's ragdoll settings (its own model, or one below it): see components/ragdoll.h
+      if (!componentManager.has<RagdollSettings>(selectedEntity) &&
+          engine.getSystemManager().getSystem<RagdollSystem>().animatedModelOf(selectedEntity) >= 0) {
+        if (ImGui::Button("+ Ragdoll", ImVec2(-1, 0)))
+          engine.setRagdollSettings(selectedEntity, RagdollSettings());
+        if (ImGui::IsItemHovered())
+          ImGui::SetTooltip("Gives the character its ragdoll settings: its own ragdoll file, mass, Start limp and the get-up blend");
       }
       if (!componentManager.has<Hitbox>(selectedEntity)) {
         if (ImGui::Button("+ Hitbox", ImVec2(-1, 0))) {

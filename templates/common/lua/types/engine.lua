@@ -608,7 +608,7 @@ function Entity:isLookingAt() end
 ---@class RagdollOptions
 ---@field impulse? vec3 a push when going limp (the killing blow), in kg * units/s
 ---@field at? vec3 where in the world the push lands (the middle of the chest)
----@field blendBack? number turning off: seconds to blend from the ragdoll's pose to the animation's (0: at once)
+---@field blendBack? number turning off: seconds to blend from the ragdoll's pose to the animation's (0: at once). Not given: the entity's RagdollSettings.blendBack, or 0 without settings
 
 ---Makes the character go limp and fall by physics (`true`), or gets it up again (`false`): the pose blends back to the
 ---animation over `blendBack` seconds, with the character standing where the hips ended. The entity is the character (with
@@ -622,6 +622,20 @@ function Entity:ragdoll(on, options) end
 ---Whether the ragdoll's bodies are there (not while the pose is blending back).
 ---@return boolean
 function Entity:isRagdoll() end
+
+---Options for Entity:setRagdollSettings (and `ragdoll` in engine.create): the character's ragdoll settings (README, "Ragdoll").
+---@class RagdollSettings
+---@field asset? string A ragdoll file under assets/ (e.g. "ragdolls/boss.json") instead of the model's own, so characters sharing a model can differ. Defaults to the model's own
+---@field massScale? number Multiplies the mass of every body. Defaults to 1
+---@field startLimp? boolean Goes limp as soon as the game runs (a corpse placed in the level). Defaults to false
+---@field blendBack? number Seconds the get-up blend takes when ragdoll(false) is given no blendBack. Defaults to 0.5
+
+---Adds or updates the character's ragdoll settings. The component sits on the character or its model; without it a humanoid still goes limp from script, with the defaults.
+---@param settings RagdollSettings
+function Entity:setRagdollSettings(settings) end
+
+---Removes the character's ragdoll settings.
+function Entity:removeRagdollSettings() end
 
 ---Reflection probe (the "ReflectionProbe" component, made in the editor): captures what is around the entity and writes it to
 ---the probe's file under assets/probes/, setting its bakedPath, so saving the scene keeps it. Returns false when the
@@ -687,6 +701,7 @@ function Entity:sound(path, volume, pitch) end
 ---@field mass? number
 ---@field collision? boolean Adds collision from its model
 ---@field hitbox? HitboxOptions|boolean Adds a swept weapon capsule hitbox (true fits it to the model)
+---@field ragdoll? RagdollSettings|boolean Adds the ragdoll settings of a humanoid (true: the defaults)
 ---@field socket? SocketOptions Follows a bone of another entity's skeleton; `position`, `rotation` and `scale` are then relative to the bone
 ---@field script? string Script path relative to assets/ ("scripts/coin.lua")
 ---@field tags? string[] Tags to give it, e.g. {"enemy"}

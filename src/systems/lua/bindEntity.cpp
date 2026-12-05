@@ -465,7 +465,8 @@ void LuaBindings::bindEntity() {
         RagdollOptions ragdoll;
         if (options) {
           ragdoll.impulse = options->get_or("impulse", ragdoll.impulse);
-          ragdoll.blendBack = options->get_or("blendBack", ragdoll.blendBack);
+          if (const sol::optional<float> blendBack = (*options)["blendBack"])
+            ragdoll.blendBack = *blendBack;
           const sol::object at = (*options)["at"];
           if (at.is<glm::vec3>())
             ragdoll.at = at.as<glm::vec3>();
@@ -473,6 +474,9 @@ void LuaBindings::bindEntity() {
         return e.ragdoll(on, ragdoll);
       },
       "isRagdoll", &GameEntity::isRagdoll,
+      // setRagdollSettings{ asset, massScale, startLimp, blendBack } adds or updates the character's settings
+      "setRagdollSettings", [this](GameEntity &e, sol::table settings) { e.setRagdollSettings(ragdollSettings(settings)); },
+      "removeRagdollSettings", &GameEntity::removeRagdollSettings,
       // The entity's AudioSource: audioPlaying is read-only, the others read and write
       "playAudio", &GameEntity::playAudio,
       "stopAudio", &GameEntity::stopAudio,

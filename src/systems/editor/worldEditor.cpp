@@ -42,6 +42,15 @@ std::vector<std::string> filesUnder(const std::string &folder, const std::string
   return files;
 }
 
+// The World window's state before an edit, for the asset history (the window's edits are one step per drag)
+AssetHistory::Step worldStep(const StreamingWorld &world, bool dirty) {
+  AssetHistory::Step step;
+  step.kind = "world";
+  step.before = world;
+  step.dirtyBefore = dirty;
+  return step;
+}
+
 std::string baseName(const std::string &path) { return std::filesystem::path(path).filename().string(); }
 } // namespace
 
@@ -95,6 +104,8 @@ void EditorUISystem::renderWorldWindow(Engine &engine, SystemManager &systemMana
   if (m_worldArea >= static_cast<int>(m_worldEdit.areas.size()))
     m_worldArea = -1;
 
+  const StreamingWorld worldAtStart = m_worldEdit; // before this frame's edits, for the asset history
+  const bool dirtyAtStart = m_worldDirty;
   bool edited = false;
   edited |= ImGui::DragFloat("Load distance##world", &m_worldEdit.loadDistance, 0.1f, 0.0f, 100000.0f, "%.1f");
   if (ImGui::IsItemHovered())
@@ -190,6 +201,8 @@ void EditorUISystem::renderWorldWindow(Engine &engine, SystemManager &systemMana
   }
 
   if (edited) {
+    if (!m_assetHistory.editing())
+      m_assetHistory.beginEdit(worldStep(worldAtStart, dirtyAtStart));
     m_worldDirty = true;
     applyWorldEdit(engine);
   }
@@ -263,6 +276,9 @@ void EditorUISystem::renderWorldAreaGizmo(Engine &engine, SystemManager &systemM
   const bool snapping = m_gizmoSnap || io.KeyCtrl;
   const float snap[3] = {0.5f, 0.5f, 0.5f};
   const glm::vec3 centre = (low + high) * 0.5f;
+  // The world before this frame's change: a drag's undo step goes back to it (commitAssetEdit closes it on release)
+  const StreamingWorld worldAtStart = m_worldEdit;
+  const bool dirtyAtStart = m_worldDirty;
   glm::mat4 matrix = glm::translate(glm::mat4(1.0f), centre);
   const glm::mat4 before = matrix;
   bool moved = false;
@@ -292,6 +308,8 @@ void EditorUISystem::renderWorldAreaGizmo(Engine &engine, SystemManager &systemM
     }
   }
   if (moved) {
+    if (!m_assetHistory.editing())
+      m_assetHistory.beginEdit(worldStep(worldAtStart, dirtyAtStart));
     m_worldDirty = true;
     applyWorldEdit(engine);
   }

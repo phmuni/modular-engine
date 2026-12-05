@@ -5,14 +5,20 @@
 #include "systems/editorUISystem.h"
 
 #include "components/model.h"
+#include "components/parent.h"
+#include "components/ragdoll.h"
 #include "components/transform.h"
 #include "foundation/core/engine.h"
 #include "systems/animationSystem.h"
 #include "systems/cameraSystem.h"
 #include "systems/ragdollSystem.h"
 #include "systems/transformSystem.h"
+#include <ImGuizmo.h>
 #include <algorithm>
+#include <any>
 #include <cmath>
+#include <cstdio>
+#include <filesystem>
 #include <glm/gtc/matrix_transform.hpp>
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -47,25 +53,160 @@ int depthOf(const RagdollDescription &description, int index) {
     ++depth;
   return depth;
 }
+// The ragdoll file's key in the editor's dirty set: its model's mesh and the file in use ("" the model's own)
+std::string ragdollKey(uint32_t mesh, const std::string &asset) { return std::to_string(mesh) + "|" + asset; }
+
+// The entity that holds the character's ragdoll settings, the model itself or the nearest parent (as RagdollSystem reads them)
+Entity settingsOwner(ComponentManager &components, Entity model) {
+  Entity entity = model;
+  for (int hops = 0; entity >= 0 && hops < 64; ++hops) {
+    if (components.has<RagdollSettings>(entity))
+      return entity;
+    const Parent *parent = components.tryGet<Parent>(entity);
+    entity = parent ? parent->entity : -1;
+  }
+  return -1;
+}
+
+// An asset step of the ragdoll file, with the overrides before the edit
+AssetHistory::Step ragdollStep(uint32_t mesh, const std::string &asset, const nlohmann::json &before, bool dirty) {
+  AssetHistory::Step step;
+  step.kind = "ragdoll";
+  step.mesh = mesh;
+  step.asset = asset;
+  step.before = before;
+  step.dirtyBefore = dirty;
+  return step;
+}
 } // namespace
 
-// The Ragdoll section of the Properties panel, for an entity with a skinned humanoid model (its own or a child's)
+// Ctrl+Z / Ctrl+Y and the Undo / Redo buttons: the newest of the asset edits and the scene's edits goes first
+// An asset drag (or click) ends when no widget is held and no gizmo is dragged: that is its one undo step. Done once a
+// frame, after every panel and gizmo, so it closes even when the panel that opened it is no longer drawn (another
+// selection, the window closed), with the state of the asset the step is about. A new edit, like a new scene edit, is
+// then the newest thing in the history: what was undone in the scene can no longer be redone.
+void EditorUISystem::commitAssetEdit(Engine &engine) {
+  if (!m_assetHistory.editing() || ImGui::IsAnyItemActive() || ImGuizmo::IsUsing())
+    return;
+  const AssetHistory::Step &step = m_assetHistory.pending();
+  bool pushed = false;
+  if (step.kind == "ragdoll") {
+    auto &ragdolls = engine.getSystemManager().getSystem<RagdollSystem>();
+    pushed = m_assetHistory.commitEdit(ragdolls.overridesOf(step.mesh, step.asset),
+                                       m_ragdollDirty.count(ragdollKey(step.mesh, step.asset)) > 0, true,
+                                       engine.undoSequence());
+  } else if (step.kind == "world") {
+    pushed = m_assetHistory.commitEdit(m_worldEdit, m_worldDirty, true, engine.undoSequence());
+  } else {
+    m_assetHistory.cancelEdit();
+  }
+  if (pushed)
+    engine.clearRedo();
+}
+
+void EditorUISystem::undoOrRedo(Engine &engine, bool redo) {
+  if (engine.isTesting())
+    return; // like the scene's undo: the snapshot taken at Play brings the scene back on Stop
+  m_assetHistory.sync(engine.undoSequence());
+  const AssetHistory::Apply apply = [this, &engine](const AssetHistory::Step &step, bool undo) {
+    applyAssetStep(engine, step, undo);
+  };
+  if (redo) {
+    if (m_assetHistory.nextRedo(engine.newestRedoSequence()) == AssetHistory::Next::Asset)
+      m_assetHistory.redo(apply);
+    else
+      engine.redo();
+  } else if (m_assetHistory.nextUndo(engine.newestUndoSequence()) == AssetHistory::Next::Asset) {
+    m_assetHistory.undo(apply);
+  } else {
+    engine.undo();
+  }
+}
+
+// Puts an asset step's state back in memory (the files are not touched: Save writes them)
+void EditorUISystem::applyAssetStep(Engine &engine, const AssetHistory::Step &step, bool undo) {
+  const bool dirty = undo ? step.dirtyBefore : step.dirtyAfter;
+  if (step.kind == "ragdoll") {
+    const nlohmann::json state = std::any_cast<nlohmann::json>(undo ? step.before : step.after);
+    engine.getSystemManager().getSystem<RagdollSystem>().setOverrides(step.mesh, state, step.asset);
+    const std::string key = ragdollKey(step.mesh, step.asset);
+    if (dirty)
+      m_ragdollDirty.insert(key);
+    else
+      m_ragdollDirty.erase(key);
+  } else if (step.kind == "world") {
+    m_worldEdit = std::any_cast<StreamingWorld>(undo ? step.before : step.after);
+    m_worldDirty = dirty;
+    applyWorldEdit(engine);
+  }
+}
+
+// The Ragdoll section of the Properties panel, for an entity with a skinned humanoid model (its own or a child's). In
+// order: the character's ragdoll settings (components/ragdoll.h), Go limp / Get up, then the bones of the file the
+// character uses, which every entity naming that file shares.
 void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
   auto &ragdolls = engine.getSystemManager().getSystem<RagdollSystem>();
+  auto &components = engine.getComponentManager();
   const Entity model = ragdolls.animatedModelOf(entity);
-  const Model *modelComponent = model >= 0 ? engine.getComponentManager().tryGet<Model>(model) : nullptr;
+  const Model *modelComponent = model >= 0 ? components.tryGet<Model>(model) : nullptr;
   if (!modelComponent)
     return;
   const uint32_t mesh = modelComponent->meshHandle;
-  const std::shared_ptr<const RagdollDescription> description = ragdolls.descriptionOf(mesh);
+  const Entity owner = settingsOwner(components, model);
+  RagdollSettings *settings = owner >= 0 ? &components.get<RagdollSettings>(owner) : nullptr;
+  const std::string asset = settings ? settings->asset : std::string();
+  const std::string key = ragdollKey(mesh, asset);
+  const std::shared_ptr<const RagdollDescription> description = ragdolls.descriptionOf(mesh, asset);
   if (!description->valid())
     return;
-  const bool dirty = m_ragdollDirty.count(mesh) > 0;
+  const bool dirty = m_ragdollDirty.count(key) > 0;
   const std::string title = dirty ? "Ragdoll*" : "Ragdoll";
   if (!ImGui::CollapsingHeader((title + "##ragdoll").c_str(), ImGuiTreeNodeFlags_DefaultOpen))
     return;
 
-  // Going limp is play-only: the bodies are made in the physics world of a running game
+  // The component's fields are scene edits: a click or a drag is one undo step (the checkpoint opens on the press)
+  auto sceneEdit = [&engine]() {
+    if (ImGui::IsItemActivated() && !engine.hasOpenCheckpoint())
+      engine.beginCheckpoint();
+    if (ImGui::IsItemDeactivated() && engine.hasOpenCheckpoint())
+      engine.endCheckpoint();
+  };
+  if (settings) {
+    ImGui::Text("Ragdoll component");
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Remove##ragdollSettings")) {
+      engine.beginCheckpoint();
+      engine.removeRagdollSettings(owner);
+      engine.endCheckpoint();
+      return;
+    }
+    char assetText[256] = {};
+    std::snprintf(assetText, sizeof assetText, "%s", settings->asset.c_str());
+    if (ImGui::InputText("File##ragdollSettings", assetText, sizeof assetText))
+      settings->asset = assetText;
+    sceneEdit();
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Another ragdoll file under assets/ (e.g. ragdolls/boss.json), shared by every entity naming it;\nempty: the model's own");
+    ImGui::DragFloat("Mass scale##ragdollSettings", &settings->massScale, 0.01f, 0.01f, 100.0f, "%.2f");
+    sceneEdit();
+    ImGui::Checkbox("Start limp##ragdollSettings", &settings->startLimp);
+    sceneEdit();
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Goes limp as soon as the game runs (a corpse placed in the level); not while editing");
+    ImGui::DragFloat("Default get-up blend##ragdollSettings", &settings->blendBack, 0.02f, 0.0f, 10.0f, "%.2f s");
+    sceneEdit();
+  } else {
+    if (ImGui::Button("+ Ragdoll component##ragdoll", ImVec2(-1, 0))) {
+      engine.beginCheckpoint();
+      engine.setRagdollSettings(entity, RagdollSettings());
+      engine.endCheckpoint();
+    }
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Adds the character's ragdoll settings: its own ragdoll file, mass, Start limp and the default\nget-up blend. Going limp works without it, with the model's file.");
+  }
+  ImGui::Separator();
+
+  // Go limp / Get up: play only, the bodies are made in the physics world of a running game
   const bool playing = !engine.isFrozen();
   if (engine.isRagdoll(entity))
     ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.4f, 1.0f), "Limp now");
@@ -87,12 +228,23 @@ void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
   else if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
     ImGui::SetTooltip("Makes the character a body of jointed capsules (Get up blends its pose back to the animation)");
 
+  // The bones: the file's overrides, shared by every entity that uses this file. Each edit is an asset step (Ctrl+Z),
+  // a drag one step; the file is only written by Save
   ImGui::Separator();
-  // The overrides in effect are the asset's content until they are edited; every edit regenerates the description
-  nlohmann::json overrides = ragdolls.overridesOf(mesh);
+  const std::string fileLabel = asset.empty()
+                                    ? "assets/ragdolls/" + std::filesystem::path(ragdolls.overridesPath(mesh)).filename().string()
+                                    : "assets/" + asset;
+  ImGui::TextUnformatted(("Bones - " + fileLabel + " (shared by every entity using it)").c_str());
+  nlohmann::json overrides = ragdolls.overridesOf(mesh, asset);
+  // The overrides as the frame starts: what a drag's step goes back to
+  const nlohmann::json overridesAtStart = overrides;
+  const bool dirtyAtStart = dirty;
+  // The overrides in effect are the file's content until they are edited; every edit regenerates the description
   auto changed = [&]() {
-    ragdolls.setOverrides(mesh, overrides);
-    m_ragdollDirty.insert(mesh);
+    if (!m_assetHistory.editing())
+      m_assetHistory.beginEdit(ragdollStep(mesh, asset, overridesAtStart, dirtyAtStart));
+    ragdolls.setOverrides(mesh, overrides, asset);
+    m_ragdollDirty.insert(key);
   };
   bool feet = description->feet;
   if (ImGui::Checkbox("Feet##ragdoll", &feet)) {
@@ -126,10 +278,10 @@ void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
     const RagdollBoneDescription &bone = *selected;
     ImGui::Text("%s", bone.name.c_str());
     // Each field writes its key of the bone's override object: the reader takes the same names
-    auto edit = [&](const char *label, const char *key, float &value, float step, float lo, float hi) {
+    auto edit = [&](const char *label, const char *fieldKey, float &value, float step, float lo, float hi) {
       if (ImGui::DragFloat(label, &value, step, lo, hi, "%.3f")) {
         nlohmann::json &custom = boneOverrides(overrides, bone.name);
-        custom[key] = rounded(value);
+        custom[fieldKey] = rounded(value);
         // The older `swing` key sets both cone angles and is read after them: written out as the two it stands for
         if (custom.contains("swing")) {
           const double swing = custom["swing"].get<double>();
@@ -165,6 +317,7 @@ void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
     }
   }
 
+
   // Saved: what the file had plus what was changed here, in the format the reader takes
   ImGui::Separator();
   if (ImGui::Button("Save##ragdoll")) {
@@ -172,8 +325,8 @@ void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
     // changed here on top. Not rebuilt from the description, which would also write every bone's mass once the total
     // changes and lose what the description does not carry.
     std::string error;
-    if (ragdolls.saveOverrides(mesh, overrides, &error)) {
-      m_ragdollDirty.erase(mesh);
+    if (ragdolls.saveOverrides(mesh, overrides, &error, asset)) {
+      m_ragdollDirty.erase(key);
       m_ragdollError.clear();
     } else {
       m_ragdollError = error;
@@ -181,14 +334,14 @@ void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
   }
   ImGui::SameLine();
   if (ImGui::Button("Revert##ragdoll")) {
-    ragdolls.reloadOverrides(mesh);
-    m_ragdollDirty.erase(mesh);
+    ragdolls.reloadOverrides(mesh, asset);
+    m_ragdollDirty.erase(key);
     m_ragdollError.clear();
   }
   if (!m_ragdollError.empty())
     ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", m_ragdollError.c_str());
   else if (dirty)
-    ImGui::TextDisabled("Not saved yet: Save writes %s", ragdolls.overridesPath(mesh).c_str());
+    ImGui::TextDisabled("Not saved yet: Save writes %s", ragdolls.overridesPath(mesh, asset).c_str());
 }
 
 // Each ragdoll's capsules over the scene (Debug views > Show ragdolls): the selected model's bones in its current pose

@@ -89,6 +89,16 @@ std::optional<glm::vec3> LuaBindings::vectorField(const sol::table &table, const
   return value ? std::optional<glm::vec3>(*value) : std::nullopt;
 }
 
+// entity:setRagdollSettings's and engine.create's `ragdoll` table as the component (components/ragdoll.h)
+RagdollSettings LuaBindings::ragdollSettings(const sol::table &table) {
+  RagdollSettings settings;
+  settings.asset = table.get_or<std::string>("asset", settings.asset);
+  settings.massScale = table.get_or("massScale", settings.massScale);
+  settings.startLimp = table.get_or("startLimp", settings.startLimp);
+  settings.blendBack = table.get_or("blendBack", settings.blendBack);
+  return settings;
+}
+
 // engine.create's table as the description the C++ side takes (see EntityDesc for the fields)
 HitboxOptions LuaBindings::hitboxOptions(const sol::optional<sol::table> &table) {
   HitboxOptions options;
@@ -164,6 +174,10 @@ EntityDesc LuaBindings::entityDesc(const sol::optional<sol::table> &options) {
     desc.hitbox = hitboxOptions(hb);
   else if (o.get_or("hitbox", false))
     desc.hitbox = HitboxOptions();
+  if (const sol::optional<sol::table> rd = o["ragdoll"])
+    desc.ragdoll = ragdollSettings(*rd);
+  else if (o.get_or("ragdoll", false))
+    desc.ragdoll = RagdollSettings();
   desc.script = o.get_or<std::string>("script", "");
   desc.layer = o.get_or<std::string>("layer", "");
   // character = true for the defaults, or { radius, height, maxSlope, stepHeight } (every field optional)

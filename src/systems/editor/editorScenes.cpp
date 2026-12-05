@@ -69,6 +69,8 @@ bool EditorUISystem::saveDirtyScenes(Engine &engine) {
 }
 
 void EditorUISystem::performScene(Engine &engine, const SceneAction &action) {
+  // Like the engine's undo history, which the scene change clears: asset edits of the old scene are not undone now
+  m_assetHistory.clear();
   if (action.kind == SceneAction::Kind::New) {
     engine.newScene();
   } else if (action.kind == SceneAction::Kind::Open) {
