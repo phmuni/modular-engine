@@ -813,6 +813,10 @@ bool AnimatorDocument::setEventAt(const std::string &layerName, const std::strin
     error = "that event is a window, not a point";
     return false;
   }
+  if (moved)
+    *moved = index;
+  if (event->contains("at") && (*event)["at"] == json(roundTime(at)))
+    return true; // where it is already: not an edit
   (*event)["at"] = roundTime(at);
   int position = index;
   sortByStart((*set)["events"], &position);
@@ -835,6 +839,10 @@ bool AnimatorDocument::setEventWindow(const std::string &layerName, const std::s
   const float least = std::clamp(minWidth, 0.0001f, 1.0f);
   const float end = std::clamp(to, least, 1.0f);
   const float start = std::clamp(from, 0.0f, end - least);
+  if (moved)
+    *moved = index;
+  if ((*event)["from"] == json(roundTime(start)) && event->contains("to") && (*event)["to"] == json(roundTime(end)))
+    return true; // as it is already: not an edit
   (*event)["from"] = roundTime(start);
   (*event)["to"] = roundTime(end);
   int position = index;

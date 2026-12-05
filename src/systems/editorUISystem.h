@@ -112,6 +112,7 @@ public:
   // The window's view state (the tests select a state or a transition through it) and whether the Animator has the keys
   // (Delete, Ctrl+C...): the editor's own shortcuts leave them alone then
   AnimatorView &animatorView() { return m_animatorView; }
+  const AnimatorDocument &animatorDocument() const { return m_animator; }
   bool animatorOwnsKeys() const { return m_animatorKeys; }
   void setSelection(std::vector<Entity> entities);
   void selectOnly(Entity entity);

@@ -565,3 +565,22 @@ TEST_CASE(animator_event_sort_keeps_the_list_when_it_is_in_order_and_fixes_it_wh
   CHECK_EQ(eventsOf(doc, "walk").dump(), std::string(R"([{"name":"swing","from":0.2,"to":0.4},{"name":"step","at":0.5}])"));
   CHECK(!doc.sortEvents("base", "walk")); // in order now: nothing to do
 }
+
+TEST_CASE(animator_event_set_to_where_it_is_is_not_an_edit) {
+  // A click on an event without a move writes its own time back: no revision, no dirty flag (so no undo step)
+  TempDir dir;
+  AnimatorDocument doc;
+  std::string error;
+  CHECK(openFile(doc, dir.file("machine.json", kEventMachine)));
+  const unsigned revision = doc.revision();
+  int moved = -1;
+  CHECK(doc.setEventAt("base", "walk", 0, 0.5f, error, &moved));
+  CHECK_EQ(moved, 0);
+  CHECK(doc.setEventWindow("base", "walk", 1, 0.2f, 0.4f, 0.01f, error, &moved));
+  CHECK_EQ(moved, 1);
+  CHECK_EQ(doc.revision(), revision);
+  CHECK(!doc.dirty());
+  // A window moved whole keeps a width under the minimum it is given
+  CHECK(doc.setEventWindow("base", "walk", 1, 0.6f, 0.605f, 0.005f, error, &moved));
+  CHECK_EQ(eventsOf(doc, "walk")[moved].dump(), std::string(R"({"name":"swing","from":0.6,"to":0.605})"));
+}

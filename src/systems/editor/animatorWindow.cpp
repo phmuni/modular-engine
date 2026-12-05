@@ -1055,69 +1055,65 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
           doc.touch();
         }
       }
-      // Events: plain rows; the one selected on the timeline is marked, and the list is kept in order when no field is held
+      // Events: a row each, a click selects it (as on the timeline); the selected one's fields below, every change
+      // through the document's event edits (times in 0..1, a window's from before its to, the list kept in order)
       ImGui::TextDisabled("Events");
-      if (!state->contains("events") || !(*state)["events"].is_array())
-        (*state)["events"] = json::array();
-      int removeEvent = -1;
-      for (size_t i = 0; i < (*state)["events"].size(); ++i) {
-        json &event = (*state)["events"][i];
-        ImGui::PushID(static_cast<int>(i) + 1000);
-        if (static_cast<int>(i) == view.event)
-          ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "Selected event");
+      const std::string eventOwner = layer + '\n' + view.name;
+      const json &events = state->contains("events") && (*state)["events"].is_array() ? (*state)["events"] : kNoArray;
+      if (view.eventOwner != eventOwner || view.event >= static_cast<int>(events.size()))
+        view.event = -1;
+      for (size_t i = 0; i < events.size(); ++i) {
+        const json &event = events[i];
+        char row[160];
+        if (event.contains("from"))
+          std::snprintf(row, sizeof(row), "%s  %.2f-%.2f##event%zu", event.value("name", std::string()).c_str(),
+                        event.value("from", 0.0f), event.value("to", 1.0f), i);
+        else
+          std::snprintf(row, sizeof(row), "%s  %.2f##event%zu", event.value("name", std::string()).c_str(),
+                        event.value("at", 0.0f), i);
+        if (ImGui::Selectable(row, static_cast<int>(i) == view.event)) {
+          view.event = static_cast<int>(i);
+          view.eventOwner = eventOwner;
+        }
+      }
+      std::string eventError;
+      if (view.event >= 0) {
+        ImGui::PushID(1000);
+        const json &event = events[static_cast<size_t>(view.event)];
         std::string eventName = event.value("name", std::string());
-        ImGui::SetNextItemWidth(-30.0f * scale);
-        if (ImGui::InputText("##eventname", &eventName)) {
-          event["name"] = eventName;
-          doc.touch();
-        }
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::InputText("##eventname", &eventName) && !eventName.empty())
+          report(doc.renameEvent(layer, view.name, view.event, eventName, eventError), eventError);
         bool window = event.contains("from");
-        if (ImGui::Checkbox("window##event", &window)) {
-          if (window) {
-            event.erase("at");
-            event["from"] = 0.0f;
-            event["to"] = 1.0f;
-          } else {
-            event.erase("from");
-            event.erase("to");
-            event["at"] = 0.5f;
-          }
-          doc.touch();
-        }
-        ImGui::SameLine();
-        if (window) {
-          float from = event.value("from", 0.0f), to = event.value("to", 1.0f);
-          const bool a = ImGui::DragFloat("from##event", &from, 0.01f, 0.0f, 1.0f);
-          const bool b = ImGui::DragFloat("to##event", &to, 0.01f, 0.0f, 1.0f);
-          if (a || b) {
-            event["from"] = from;
-            event["to"] = to;
-            doc.touch();
-          }
+        int moved = view.event;
+        if (ImGui::Checkbox("window##event", &window) &&
+            report(doc.convertEvent(layer, view.name, view.event, window, eventError, &moved), eventError))
+          view.event = moved;
+        const json &current = events[static_cast<size_t>(view.event)];
+        if (current.contains("from")) {
+          float from = current.value("from", 0.0f), to = current.value("to", 1.0f);
+          const bool a = ImGui::DragFloat("from##event", &from, 0.005f, 0.0f, 1.0f, "%.4f");
+          const bool b = ImGui::DragFloat("to##event", &to, 0.005f, 0.0f, 1.0f, "%.4f");
+          if ((a || b) && report(doc.setEventWindow(layer, view.name, view.event, from, to, 0.0001f, eventError, &moved),
+                                 eventError))
+            view.event = moved;
         } else {
-          float at = event.value("at", 0.0f);
-          if (ImGui::DragFloat("at##event", &at, 0.01f, 0.0f, 1.0f)) {
-            event["at"] = at;
-            doc.touch();
-          }
+          float at = current.value("at", 0.0f);
+          if (ImGui::DragFloat("at##event", &at, 0.005f, 0.0f, 1.0f, "%.4f") &&
+              report(doc.setEventAt(layer, view.name, view.event, at, eventError, &moved), eventError))
+            view.event = moved;
         }
-        if (ImGui::SmallButton("x##event"))
-          removeEvent = static_cast<int>(i);
+        if (ImGui::SmallButton("Delete event##event") &&
+            report(doc.deleteEvent(layer, view.name, view.event, eventError), eventError))
+          view.event = -1;
         ImGui::PopID();
       }
-      if (removeEvent >= 0) {
-        (*state)["events"].erase((*state)["events"].begin() + removeEvent);
-        view.event = -1;
-        doc.touch();
-      }
-      if (ImGui::SmallButton("+ Event")) {
-        (*state)["events"].push_back(json{{"name", "event"}, {"at", 0.5f}});
-        doc.touch();
-      }
-      if (!ImGui::IsAnyItemActive()) {
-        int tracked = view.event;
-        if (doc.sortEvents(layer, view.name, &tracked))
-          view.event = tracked;
+      if (ImGui::SmallButton("+ Event##inspector")) {
+        int added = -1;
+        if (report(doc.addEvent(layer, view.name, "event", false, 0.5f, eventError, &added), eventError)) {
+          view.event = added;
+          view.eventOwner = eventOwner;
+        }
       }
       ImGui::Separator();
       if (ImGui::SmallButton("Delete state##state") && report(doc.deleteState(layer, view.name, error), error))
@@ -1519,7 +1515,7 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
             view.event = hit.index;
             view.eventOwner = owner;
             view.eventDrag = hit.kind;
-            view.dragFrom = event.value("from", 0.0f);
+            view.dragFrom = event.value("from", event.value("at", 0.0f)); // a point's moment, for its drag
             view.dragTo = event.value("to", 0.0f);
             view.dragStart = tOf(mouse.x);
           } else {
@@ -1533,7 +1529,10 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
           view.eventDrag = AnimatorView::EventDrag::None;
         } else {
           const float time = animatorTimeline::snapTime(tOf(mouse.x), duration, io.KeyAlt);
-          const float minWidth = animatorTimeline::snapStep(duration);
+          // A window keeps at least a frame (a hundredth when the clip is shorter than a couple of frames); moved whole, it
+          // keeps its own width even when narrower than that
+          const float step = animatorTimeline::snapStep(duration);
+          const float minWidth = step >= 0.5f ? 0.01f : step;
           const bool chosen = view.event >= 0;
           std::string error;
           int moved = view.event;
@@ -1541,16 +1540,19 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
           case AnimatorView::EventDrag::Scrub:
             view.scrub = time;
             break;
-          case AnimatorView::EventDrag::Point:
-            if (chosen && report(doc.setEventAt(layer, view.name, view.event, time, error, &moved), error))
+          case AnimatorView::EventDrag::Point: {
+            // Moved by the frames the mouse moved, so a press beside the diamond does not make it jump
+            const float at = animatorTimeline::snapTime(view.dragFrom + tOf(mouse.x) - view.dragStart, duration, io.KeyAlt);
+            if (chosen && report(doc.setEventAt(layer, view.name, view.event, at, error, &moved), error))
               view.event = moved;
             break;
+          }
           case AnimatorView::EventDrag::Whole: {
             // The whole window moves by the frames the mouse moved, kept inside the clip
             const float delta = std::clamp(time - animatorTimeline::snapTime(view.dragStart, duration, io.KeyAlt),
                                            -view.dragFrom, 1.0f - view.dragTo);
             if (chosen && report(doc.setEventWindow(layer, view.name, view.event, view.dragFrom + delta, view.dragTo + delta,
-                                                    minWidth, error, &moved),
+                                                    std::min(minWidth, view.dragTo - view.dragFrom), error, &moved),
                                  error))
               view.event = moved;
             break;
@@ -1581,6 +1583,7 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
           ImGui::OpenPopup("animator-event-menu");
         }
       }
+      bool openRename = false; // opened after the menu closes: a popup opened from inside another has another ID
       if (ImGui::BeginPopup("animator-event-menu")) {
         if (view.event >= 0) {
           const json &event = list[static_cast<size_t>(view.event)];
@@ -1589,12 +1592,12 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
           if (ImGui::MenuItem("Rename")) {
             std::snprintf(view.eventText, sizeof(view.eventText), "%s", name.c_str());
             view.eventRename = 1;
-            ImGui::OpenPopup("animator-rename-event");
+            openRename = true;
           }
           if (ImGui::MenuItem(("Rename all \"" + name + "\" in this state").c_str())) {
             std::snprintf(view.eventText, sizeof(view.eventText), "%s", name.c_str());
             view.eventRename = 2;
-            ImGui::OpenPopup("animator-rename-event");
+            openRename = true;
           }
           if (ImGui::MenuItem(window ? "Convert to point" : "Convert to window")) {
             std::string error;
@@ -1611,6 +1614,8 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
         }
         ImGui::EndPopup();
       }
+      if (openRename)
+        ImGui::OpenPopup("animator-rename-event");
       if (ImGui::BeginPopup("animator-rename-event")) {
         ImGui::TextUnformatted(view.eventRename == 2 ? "Rename every event of this name in the state" : "Rename this event");
         ImGui::SetNextItemWidth(180.0f * scale);

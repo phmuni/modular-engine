@@ -1,0 +1,6 @@
+{
+  "default": "walk",
+  "states": [
+    { "name": "walk", "clip": "Twist", "events": [ { "name": "late", "at": 0.8 }, { "name": "early", "at": 0.1 } ] }
+  ]
+}

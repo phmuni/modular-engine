@@ -328,3 +328,25 @@ TEST_CASE(animator_window_opens_with_a_selected_state_and_its_timeline_draws_wit
     CHECK(drawnVertices() < *closed);
   });
 }
+
+TEST_CASE(animator_selecting_a_state_with_unsorted_events_does_not_edit_it) {
+  // A hand-written file lists its events out of order: showing the state (inspector and timeline) only reads them; the
+  // list is put in order by the next edit, not by looking at it
+  const std::string file = "../tests/fixtures/animators/unsorted_events.json";
+  engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
+  auto &editor = engine.getSystemManager().getSystem<EditorUISystem>();
+  editor.openAnimator(file, -1);
+  steps.step(3, [&editor]() {
+    CHECK(editor.animatorShown());
+    ImGui::SetWindowFocus("Animator");
+    editor.animatorView().selection = AnimatorView::Selection::State;
+    editor.animatorView().name = "walk";
+  });
+  auto revision = std::make_shared<unsigned>(0);
+  steps.step(1, [&editor, revision]() { *revision = editor.animatorDocument().revision(); });
+  steps.step(5, [&editor, revision]() {
+    CHECK(!editor.animatorDocument().dirty());
+    CHECK_EQ(editor.animatorDocument().revision(), *revision);
+    CHECK_EQ(editor.animatorDocument().document()["states"][0]["events"][0].value("name", std::string()), std::string("late"));
+  });
+}

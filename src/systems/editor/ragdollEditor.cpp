@@ -132,6 +132,8 @@ void EditorUISystem::applyAssetStep(Engine &engine, const AssetHistory::Step &st
   if (step.kind == "animator") {
     // The Animator window's document: the whole file as it was (the running machines follow in syncAnimatorGraph)
     m_animator.restore(std::any_cast<nlohmann::ordered_json>(undo ? step.before : step.after));
+    m_animatorView.event = -1; // its index may name another event in the restored list
+    m_animatorView.eventDrag = AnimatorView::EventDrag::None;
     return;
   }
   if (step.kind == "ragdoll") {
