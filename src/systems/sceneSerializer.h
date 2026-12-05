@@ -275,7 +275,8 @@ private:
   // entities as a file's "entities" list; `root` (a prefab's) is written without its parent, at the origin, and
   // without links to prefabs. `written` gets the entities that made it into the list, in order.
   json entitiesToJson(const std::vector<Entity> &entities, Entity root, std::vector<Entity> *written = nullptr) const;
-  bool writeFile(const std::string &path, json entities, bool withLayers = false) const;
+  bool writeFile(const std::string &path, json entities, bool withLayers = false,
+                 const SceneWorld &world = SceneWorld{}) const;
   std::optional<json> readFile(const std::string &path, bool log = true) const;
   std::vector<Entity> createEntities(const json &entries);
   std::optional<json> saveModel(Entity entity) const;

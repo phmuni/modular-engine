@@ -308,6 +308,15 @@ public:
   friend class EntityBuilder;
   friend class StreamingSystem;
 
+  // Starts the active scene's world (or stops the streaming when it has none), as the scene becomes the active one;
+  // syncSceneWorld does it when the active scene changed since the last look (a switch made without the engine's calls)
+  void applySceneWorld();
+  void syncSceneWorld();
+  int m_worldScene = -1; // the active scene applySceneWorld last looked at
+  std::string m_worldFocusName; // the active scene's worldFocus, looked for again while missing
+  unsigned m_worldFocusFrames = 0;
+  bool m_worldFromScene = false; // the world streaming now is the active scene's (not one a script or the editor started)
+
   // Collisions between entities with Collision components, using the positions as they are when called (so move,
   // then ask). forEachCollision<A, B> visits each overlapping pair where one entity has A and the other has B, as
   // fn(Entity, A &, Entity, B &); a pair whose entity was destroyed by an earlier call is skipped.
@@ -618,6 +627,13 @@ public:
   // Editor only (the Explorer's pin): a pinned area's scene is kept loaded by streaming until unpinned (see StreamingSystem::pin)
   void pinStreamingArea(std::string_view scene, bool pinned);
   bool isStreamingAreaPinned(std::string_view scene) const;
+  // The world a scene file says it streams (see the README, Streaming): when the scene becomes the active one, the
+  // world starts with the focus entity named there (the active camera when none is named or none has that name). Only
+  // the active scene's world streams; no world stops the streaming it started. A scene is named by its file ("" is the
+  // untitled one). setSceneWorld is an undoable scene edit that marks the scene dirty and, when the scene is active,
+  // applies at once. Editor only (the Scene section and the World window edit it); it is not bound to Lua.
+  SceneWorld sceneWorld(std::string_view path) const;
+  bool setSceneWorld(std::string_view path, const SceneWorld &world);
   // Calls `listener` with the area's scene when it finished loading (its entities are there), and when it is gone, in
   // the frame it happened. Also for an area opened or closed by someone else. Lua: onAreaLoaded(scene) and
   // onAreaUnloaded(scene) in the game script.

@@ -176,12 +176,27 @@ bool EditorUISystem::createWorld(Engine &engine, const std::string &path, std::s
   world.loadDistance = kNewLoadDistance;
   world.unloadDistance = kNewUnloadDistance;
   std::string why;
+  const EntityManager &entities = engine.getEntityManager();
+  const EntityManager::Scene *active = entities.findScene(entities.activeScene());
   if (m_worldDirty)
     why = "save the world before starting another one";
   else if (std::filesystem::exists(EngineConfig::resolveAsset(path)))
     why = "a world named " + baseName(path) + " already exists";
-  else if (writeWorldFile(path, world, why) && !engine.startStreaming(path))
-    why = engine.streamingError();
+  else if (!writeWorldFile(path, world, why)) {
+    // why says what went wrong
+  } else if (!active) {
+    // No scene is open to take it: the world just starts, as it did before scenes owned worlds
+    if (!engine.startStreaming(path))
+      why = engine.streamingError();
+  } else {
+    // The active scene takes the new world (an undoable scene edit, which starts it); its focus is kept
+    const std::string scenePath = active->path;
+    const SceneWorld chosen{path, active->world.focus};
+    if (!engine.setSceneWorld(scenePath, chosen))
+      why = "the scene cannot take a world now";
+    else if (!engine.isStreaming())
+      why = engine.streamingError();
+  }
   if (!why.empty()) {
     m_worldError = why;
     if (error)
@@ -196,6 +211,7 @@ bool EditorUISystem::createWorld(Engine &engine, const std::string &path, std::s
 // Save As: the world as it is (its unsaved edits too) written under a new name, which then streams
 bool EditorUISystem::saveWorldAs(Engine &engine, const std::string &path, std::string *error) {
   syncWorldEdit(engine);
+  const std::string previous = engine.streamingWorldPath();
   // Starting the copy forgets the pins (a new world), so the pinned areas are pinned again once it streams
   std::vector<std::string> pinned;
   for (const StreamingArea &area : m_worldEdit.areas)
@@ -214,6 +230,11 @@ bool EditorUISystem::saveWorldAs(Engine &engine, const std::string &path, std::s
       *error = why;
     return false;
   }
+  // An active scene that names the world it copied takes the copy (an undoable scene edit; the same world, so it keeps streaming)
+  const EntityManager &entities = engine.getEntityManager();
+  const EntityManager::Scene *active = entities.findScene(entities.activeScene());
+  if (active && active->world.world == previous)
+    engine.setSceneWorld(std::string(active->path), SceneWorld{path, active->world.focus});
   for (const std::string &scene : pinned)
     engine.pinStreamingArea(scene, true);
   m_worldDirty = false;

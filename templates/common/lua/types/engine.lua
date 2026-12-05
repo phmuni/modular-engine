@@ -1167,6 +1167,9 @@ streaming = {}
 
 ---Starts streaming a world file (relative to assets/). Distances are measured from `focus`, or from the camera without
 ---one. false when the file is not a valid world (streaming.error() says why; a world already streaming goes on).
+---A scene's own world (its `world` and `worldFocus` keys in the scene file) starts when the scene becomes active: this
+---call overrides it until the next active-scene change, which applies the new scene's world again (a scene without one
+---stops the streaming).
 ---@param world string
 ---@param focus? Entity
 ---@return boolean

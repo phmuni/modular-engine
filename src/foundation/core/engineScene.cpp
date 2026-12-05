@@ -441,6 +441,7 @@ void Engine::applyPendingScene() {
       m_camera.applyRememberedFollow();
       m_savedHash.clear();
       m_unmarkedScenes.clear();
+      applySceneWorld(); // the scene's own world, before its script hears of the scene (the script's start wins)
     }
     clearHistory();
     if (request.streamed && !m_systemManager.getSystem<EditorUISystem>().m_renderUI) {
@@ -552,6 +553,7 @@ void Engine::applyPlayModeRequest() {
     // What the session asked for is moot: the scenes are the ones from Play, and the game starts streaming again itself
     m_pendingScenes.clear();
     m_systemManager.getSystem<StreamingSystem>().reset();
+    applySceneWorld(); // the world of the scene restored, as it was when the scene became active
     m_systemManager.getSystem<ScriptSystem>().reset();
     m_systemManager.getSystem<MenuSystem>().closeAll();
     m_systemManager.getSystem<LoadingScreen>().stop();
@@ -600,6 +602,9 @@ void Engine::applyHistoryRequest() {
     return;
   const bool undoing = *m_historyRequest == HistoryRequest::Undo;
   m_historyRequest.reset();
+  // The active scene's world before the step: only a change of it (an undone or redone world edit) starts or stops streaming
+  const EntityManager::Scene *activeBefore = m_entityManager.findScene(m_entityManager.activeScene());
+  const SceneWorld worldBefore = activeBefore ? activeBefore->world : SceneWorld{};
   // Not in the middle of an edit (a drag would lose its footing), and not while testing
   if (m_openCheckpoint || (undoing ? !canUndo() : !canRedo()))
     return;
@@ -635,6 +640,9 @@ void Engine::applyHistoryRequest() {
   for (const PrefabFileEdit &edit : target.files)
     getSceneSerializer().restorePrefabFile(edit.path, undoing ? edit.before : edit.after);
   restoreScene(std::move(target));
+  const EntityManager::Scene *activeAfter = m_entityManager.findScene(m_entityManager.activeScene());
+  if ((activeAfter ? activeAfter->world : SceneWorld{}) != worldBefore)
+    applySceneWorld();
   ++m_editRevision;
   // Scripts are left alone: their Lua state stays, and ScriptSystem follows the restored Script components
   if (view && cameraSystem.getActiveCamera() == cameraEntity)

@@ -8,14 +8,25 @@
 
 using Entity = int;
 
+// A scene's streaming world (Engine::sceneWorld): the world file it starts when it becomes the active scene, and the
+// name of the entity its distances are measured from ("" the active camera). No `world`: the scene has none.
+struct SceneWorld {
+  std::string world; // as the scene file spells it (worlds/demo.json)
+  std::string focus;
+  bool operator==(const SceneWorld &other) const { return world == other.world && focus == other.focus; }
+  bool operator!=(const SceneWorld &other) const { return !(*this == other); }
+};
+
 class EntityManager {
 public:
   // An open scene file. `path` is as it was asked for (empty: no file yet), `key` the same file however it is
-  // spelled (resolved, normalized), to tell whether two paths are one file. `id` never repeats.
+  // spelled (resolved, normalized), to tell whether two paths are one file. `id` never repeats. `world` is what the
+  // scene file says about streaming (only the active scene's is in effect).
   struct Scene {
     int id = -1;
     std::string path;
     std::string key;
+    SceneWorld world;
   };
 
 private:
@@ -60,6 +71,7 @@ public:
   void setActiveScene(int id); // ignored if not open
   int openScene(std::string path, std::string key); // makes it the active one when it is the first
   void setScenePath(int id, std::string path, std::string key);
+  void setSceneWorld(int id, SceneWorld world); // ignored if not open
   // Forgets the scene; its entities are not destroyed (SceneSerializer::unloadScene does), they just belong to none.
   // The active one moves to the first still open.
   void closeScene(int id);

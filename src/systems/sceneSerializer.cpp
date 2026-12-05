@@ -595,8 +595,13 @@ SceneSerializer::json SceneSerializer::entitiesToJson(const std::vector<Entity> 
   return list;
 }
 
-bool SceneSerializer::writeFile(const std::string &path, json entities, bool withLayers) const {
+bool SceneSerializer::writeFile(const std::string &path, json entities, bool withLayers, const SceneWorld &world) const {
   json scene = {{"format", kFormat}, {"version", kVersion}};
+  // The scene's streaming world (see SceneWorld); a scene without one has neither key
+  if (!world.world.empty())
+    scene["world"] = world.world;
+  if (!world.focus.empty())
+    scene["worldFocus"] = world.focus;
   if (withLayers && m_layers && !m_layers->isDefault())
     scene["layers"] = m_layers->toJson();
   scene["entities"] = std::move(entities);
@@ -627,7 +632,9 @@ bool SceneSerializer::save(const std::string &path, bool includeRuntime, int sce
   m_writeOverrides = true; // linked prefab instances record what they changed from their file
   json list = entitiesToJson(entities, -1);
   m_writeOverrides = false;
-  return writeFile(path, std::move(list), true);
+  // The world of the scene saved (of the active one when every scene goes into the file)
+  const EntityManager::Scene *owner = m_entityManager.findScene(scene != -1 ? scene : m_entityManager.activeScene());
+  return writeFile(path, std::move(list), true, owner ? owner->world : SceneWorld{});
 }
 
 std::string SceneSerializer::fingerprint(int scene) const {
@@ -641,6 +648,10 @@ std::string SceneSerializer::fingerprint(int scene) const {
     for (Entity entity : entities)
       text += ',' + std::to_string(m_entityManager.sceneOf(entity));
   }
+  // The world a scene is set to is part of it too (an edit of it is a change); a scene without one adds nothing
+  for (const EntityManager::Scene &open : m_entityManager.scenes())
+    if ((scene == -1 || open.id == scene) && (!open.world.world.empty() || !open.world.focus.empty()))
+      text += "|world:" + open.world.world + "|" + open.world.focus;
   return text;
 }
 
@@ -847,6 +858,16 @@ void SceneSerializer::unmergeSceneLayers(const std::string &key) {
   m_sceneLayersVersion = m_layers->version();
 }
 
+// The streaming world a scene file names (see SceneWorld): none when the file has no "world" key
+static SceneWorld worldOf(const SceneSerializer::json &scene) {
+  SceneWorld world;
+  if (scene.contains("world") && scene["world"].is_string())
+    world.world = scene["world"].get<std::string>();
+  if (scene.contains("worldFocus") && scene["worldFocus"].is_string())
+    world.focus = scene["worldFocus"].get<std::string>();
+  return world;
+}
+
 bool SceneSerializer::load(const std::string &path, std::optional<json> prepared) {
   const std::optional<json> scene = prepared ? std::move(prepared) : readFile(path);
   if (!scene)
@@ -856,6 +877,7 @@ bool SceneSerializer::load(const std::string &path, std::optional<json> prepared
   clear();
   m_entityManager.closeAllScenes();
   const int id = m_entityManager.openScene(path, key);
+  m_entityManager.setSceneWorld(id, worldOf(*scene));
   m_entityManager.setCreatingInto(id);
   createEntities((*scene)["entities"]);
   m_entityManager.setCreatingInto(-1);
@@ -877,6 +899,7 @@ bool SceneSerializer::loadAdditive(const std::string &path, std::optional<json> 
   const Entity activeCamera = cameraSystem.getActiveCamera();
   mergeSceneLayers(*scene, key, true);
   const int id = m_entityManager.openScene(path, key);
+  m_entityManager.setSceneWorld(id, worldOf(*scene));
   m_entityManager.setCreatingInto(id);
   createEntities((*scene)["entities"]);
   m_entityManager.setCreatingInto(-1);

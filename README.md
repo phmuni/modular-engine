@@ -1941,9 +1941,29 @@ to the top-level ones; `unloadDistance` must be greater than `loadDistance` (the
 log, otherwise): the gap is the hysteresis that keeps an area from loading and unloading as the player stands at its
 edge. A scene file is listed once. Paths are like any scene's (relative to `assets/`).
 
+**The scene owns its world.** A scene file names the world it streams with two optional keys: `"world"` (a world file,
+`worlds/demo.json`) and `"worldFocus"` (the name of the entity the distances are measured from; none, or a name no entity
+has, and the active camera is used, with a warning). When the scene becomes the **active** scene (opened with the game's
+first load, `loadScene`, the editor's Open, `setActiveScene`, or restored by Stop), its world starts; a scene without
+`"world"` ends the streaming the previous one started, as a scene switch leaves the loaded areas open as plain scenes.
+Starting the same world again (another scene of the same world becoming active) changes nothing: its areas and pins stay.
+Additive scenes (`loadSceneAdditive`) keep their `"world"` but it is ignored: only the active scene owns the world.
+In the editor, the Scene section of the Properties panel sets **World** and **Focus** for the selected scene (an undoable
+scene edit that marks it dirty and applies at once when it is active), and the World window's **New world...** fills the
+active scene's World field. The Explorer's group header says which scene names the running world
+(`World: demo (from streaming.json)`, or `(started by script)`).
+
+```json
+{"format": "modular-engine-scene", "version": 2, "world": "worlds/demo.json", "worldFocus": "Knight", "entities": [ ... ]}
+```
+
+Precedence: a script's `streaming.start` / `streaming.stop` override the scene's world until the next active-scene
+change, which applies the new scene's world again. Use `streaming.start` for the special cases (a world chosen at run
+time, or one started from a menu); the scene's own world is the normal way.
+
 ```lua
 function onStart(self)
-  streaming.start("worlds/demo.json", engine.find("Knight"))   -- distances are measured from the knight (the camera if nil)
+  streaming.start("worlds/demo.json", engine.find("Knight"))   -- a special case: the scene's "world" is the normal way
 end
 
 function onAreaLoaded(scene) print(scene .. " is there") end    -- game script: the area's entities exist

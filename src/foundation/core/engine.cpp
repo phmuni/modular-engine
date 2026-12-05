@@ -365,6 +365,7 @@ void Engine::update(bool &isRunning, bool pollInput) {
     PROFILE_SCOPE("scenes");
     // Scene switches wait until the app is done with this frame's entities
     applyPendingScene();
+    syncSceneWorld(); // a scene made active without the engine's calls starts its world (or ends the one it had)
     // Areas near the focus load and far ones unload (what it asks for is made at the end of a coming frame)
     m_systemManager.getSystem<StreamingSystem>().update(isFrozen());
     // The loading screen follows what that left pending

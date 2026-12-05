@@ -9,6 +9,7 @@
 #include "systems/navigationSystem.h"
 #include "systems/sceneSerializer.h"
 #include "systems/stateSystem.h"
+#include "systems/streamingSystem.h"
 #include "testing.h"
 #include <SDL3/SDL_timer.h>
 #include <fstream>
@@ -483,5 +484,197 @@ TEST_CASE(streaming_scene_bounds_are_the_box_of_the_scenes_models) {
       CHECK_NEAR(bounds->first, glm::vec3(20, -1, -5), 0.01f);
       CHECK_NEAR(bounds->second, glm::vec3(30, 3, 5), 0.01f);
     }
+  });
+}
+
+namespace {
+// A scene file with an active camera at x = -50 and an entity named Walker at x = 10 (no world unless `worldKeys`
+// says so: the scene-level keys, written as they are)
+std::string walkerScene(const std::string &worldKeys) {
+  return "{\"format\": \"modular-engine-scene\", \"version\": 2, " + worldKeys +
+         "\"entities\": [{\"name\": \"Camera\", \"components\": {\"Transform\": {\"position\": [-50, 0, 0]}, "
+         "\"Camera\": {\"active\": true, \"position\": [-50, 0, 0]}}}, "
+         "{\"name\": \"Walker\", \"components\": {\"Transform\": {\"position\": [10, 0, 0]}}}]}";
+}
+
+std::string worldKeys(const std::string &world, const std::string &focus) {
+  return "\"world\": \"" + world + "\", \"worldFocus\": \"" + focus + "\", ";
+}
+} // namespace
+
+// The scene's own world starts with its focus when the scene becomes the active one: Walker is 10 from the box at x = 20
+TEST_CASE(scene_world_starts_when_its_scene_becomes_active_with_the_focus_entity) {
+  const std::string folder = testing::tempDir("scene_worlds");
+  const std::string scene = writeWorld(folder, "walker.json", walkerScene(worldKeys(fixture("world.json"), "Walker")));
+  engine.loadScene(scene);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene to load", 300);
+  steps.step(0, [&engine, scene] {
+    CHECK(engine.isStreaming());
+    CHECK_EQ(engine.streamingWorldPath(), fixture("world.json"));
+    CHECK_NEAR(engine.streamingAreas()[0].distance, 10.0f, 0.01f);
+    CHECK(engine.sceneWorld(scene) == (SceneWorld{fixture("world.json"), "Walker"}));
+  });
+}
+
+// A focus name no entity has falls back to the active camera (70 from the box at x = 20, from x = -50)
+TEST_CASE(scene_world_with_no_entity_of_its_focus_name_measures_from_the_camera) {
+  const std::string folder = testing::tempDir("scene_worlds");
+  const std::string scene = writeWorld(folder, "nobody.json", walkerScene(worldKeys(fixture("world.json"), "Nobody")));
+  engine.loadScene(scene);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene to load", 300);
+  steps.step(0, [&engine] {
+    CHECK(engine.isStreaming());
+    CHECK_NEAR(engine.streamingAreas()[0].distance, 70.0f, 0.01f);
+  });
+}
+
+// Another scene of the same world becomes active: the world keeps streaming (a restart would forget the pin)
+TEST_CASE(scene_world_is_not_restarted_when_the_active_scene_changes_to_the_same_world) {
+  const std::string folder = testing::tempDir("scene_worlds");
+  const std::string keys = worldKeys(fixture("world.json"), "Walker");
+  const std::string first = writeWorld(folder, "same_first.json", walkerScene(keys));
+  const std::string second = writeWorld(folder, "same_second.json", walkerScene(keys));
+  engine.loadScene(first);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "the first scene to load", 300);
+  steps.step(0, [&engine, second] {
+    CHECK(engine.isStreaming());
+    engine.pinStreamingArea(fixture("area_a.json"), true);
+    engine.loadSceneAdditive(second);
+  });
+  steps.until([&engine, second] { return open(engine, second); }, "the second scene to open", 300);
+  steps.step(0, [&engine, second] { CHECK(engine.setActiveScene(second)); });
+  steps.step(2, [&engine] {
+    CHECK(engine.isStreaming());
+    CHECK(engine.isStreamingAreaPinned(fixture("area_a.json")));
+  });
+}
+
+// Only the active scene owns the world: an additive scene's world does not start
+TEST_CASE(scene_world_of_an_additive_scene_is_ignored) {
+  const std::string folder = testing::tempDir("scene_worlds");
+  const std::string plain = writeWorld(folder, "plain_active.json", walkerScene(""));
+  const std::string added = writeWorld(folder, "added_world.json", walkerScene(worldKeys(fixture("world.json"), "Walker")));
+  engine.loadScene(plain);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "the plain scene to load", 300);
+  steps.step(0, [&engine, added] { engine.loadSceneAdditive(added); });
+  steps.until([&engine, added] { return open(engine, added); }, "the additive scene to open", 300);
+  steps.step(2, [&engine, added] {
+    CHECK(!engine.isStreaming());
+    CHECK(engine.sceneWorld(added).world == fixture("world.json")); // kept, for when it is the active one
+  });
+}
+
+// A scene without a world, made active, stops the streaming the previous active scene started
+TEST_CASE(scene_without_a_world_stops_streaming_when_it_becomes_active) {
+  const std::string folder = testing::tempDir("scene_worlds");
+  const std::string withWorld = writeWorld(folder, "stop_world.json", walkerScene(worldKeys(fixture("world.json"), "Walker")));
+  const std::string plain = writeWorld(folder, "stop_plain.json", walkerScene(""));
+  engine.loadScene(withWorld);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene with a world to load", 300);
+  steps.step(0, [&engine, plain] {
+    CHECK(engine.isStreaming());
+    engine.loadSceneAdditive(plain);
+  });
+  steps.until([&engine, plain] { return open(engine, plain); }, "the plain scene to open", 300);
+  steps.step(0, [&engine, plain] { CHECK(engine.setActiveScene(plain)); });
+  steps.step(2, [&engine] { CHECK(!engine.isStreaming()); });
+}
+
+// A world a script (or the editor) started is not the scene's: switching to a scene without a world keeps it
+TEST_CASE(a_world_started_by_script_survives_a_switch_to_a_scene_without_one) {
+  const std::string folder = testing::tempDir("scene_worlds");
+  const std::string first = writeWorld(folder, "script_first.json", walkerScene(""));
+  const std::string second = writeWorld(folder, "script_second.json", walkerScene(""));
+  engine.loadScene(first);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "the first scene to load", 300);
+  steps.step(0, [&engine, second] {
+    CHECK(engine.startStreaming(fixture("world.json")));
+    engine.loadSceneAdditive(second);
+  });
+  steps.until([&engine, second] { return open(engine, second); }, "the second scene to open", 300);
+  steps.step(0, [&engine, second] { CHECK(engine.setActiveScene(second)); });
+  steps.step(2, [&engine] { CHECK(engine.isStreaming()); });
+}
+
+// A scene whose world cannot start (a typo in its name) does not leave the previous scene's world streaming under it
+TEST_CASE(a_scene_whose_world_cannot_start_ends_the_previous_scenes_world) {
+  const std::string folder = testing::tempDir("scene_worlds");
+  const std::string good = writeWorld(folder, "typo_good.json", walkerScene(worldKeys(fixture("world.json"), "Walker")));
+  const std::string typo = writeWorld(folder, "typo_bad.json", walkerScene(worldKeys("worlds/no_such_world.json", "Walker")));
+  engine.loadScene(good);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene with a world to load", 300);
+  steps.step(0, [&engine, typo] {
+    CHECK(engine.isStreaming());
+    engine.loadScene(typo);
+  });
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene with a missing world to load", 300);
+  steps.step(1, [&engine] { CHECK(!engine.isStreaming()); });
+}
+
+// The focus may be an entity the game spawns after the scene loads (a player from a prefab): it is picked up then
+TEST_CASE(a_scene_worlds_focus_spawned_later_is_picked_up) {
+  const std::string folder = testing::tempDir("scene_worlds");
+  const std::string scene = writeWorld(folder, "late_focus.json", walkerScene(worldKeys(fixture("world.json"), "Player")));
+  auto player = std::make_shared<Entity>(-1);
+  engine.loadScene(scene);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene to load", 300);
+  steps.step(0, [&engine, player] {
+    CHECK(engine.isStreaming());
+    *player = engine.create("Player", Desc().at(10, 0, 0)).id();
+  });
+  steps.until([&engine, player] {
+    return engine.getSystemManager().getSystem<StreamingSystem>().focus() == *player;
+  }, "the spawned player to become the focus", 60);
+}
+
+// The world and focus are saved in the scene file and read back; a file without them has none
+TEST_CASE(scene_world_round_trips_through_save_and_load) {
+  const std::string folder = testing::tempDir("scene_worlds");
+  const std::string plain = writeWorld(folder, "round_plain.json", walkerScene(""));
+  const std::string none = writeWorld(folder, "round_none.json", walkerScene(""));
+  const std::string saved = folder + "/round_saved.json";
+  engine.loadScene(plain);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene to load", 300);
+  steps.step(0, [&engine, plain, saved] {
+    CHECK(engine.setSceneWorld(plain, SceneWorld{fixture("world.json"), "Walker"}));
+    CHECK(engine.saveScene(saved));
+  });
+  steps.step(2, [&engine, saved] { engine.loadScene(saved); });
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "the saved scene to load", 300);
+  steps.step(0, [&engine, saved, none] {
+    CHECK(engine.sceneWorld(saved) == (SceneWorld{fixture("world.json"), "Walker"}));
+    CHECK(engine.isStreaming());
+    engine.loadScene(none);
+  });
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene without a world to load", 300);
+  steps.step(0, [&engine, none] {
+    CHECK(engine.sceneWorld(none).world.empty());
+    CHECK(!engine.isStreaming());
+  });
+}
+
+// The edit the World and Focus fields make: one undo step that marks the scene dirty, starts the world, and undoing it stops it
+TEST_CASE(scene_world_edit_is_undoable_and_starts_and_stops_the_world) {
+  const std::string folder = testing::tempDir("scene_worlds");
+  const std::string plain = writeWorld(folder, "undo_plain.json", walkerScene(""));
+  engine.loadScene(plain);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene to load", 300);
+  steps.step(0, [&engine, plain] {
+    CHECK(!engine.isStreaming());
+    // Nobody is 70 from the box: no area loads (a streamed load would clear the undo steps)
+    CHECK(engine.setSceneWorld(plain, SceneWorld{fixture("world.json"), "Nobody"}));
+    CHECK(engine.isStreaming());
+    CHECK(engine.isSceneDirty(plain));
+    CHECK(engine.canUndo());
+  });
+  steps.step(2, [&engine] { engine.undo(); });
+  steps.step(2, [&engine, plain] {
+    CHECK(!engine.isStreaming());
+    CHECK(engine.sceneWorld(plain).world.empty());
+    engine.redo();
+  });
+  steps.step(2, [&engine, plain] {
+    CHECK(engine.isStreaming());
+    CHECK(engine.sceneWorld(plain).focus == "Nobody");
   });
 }

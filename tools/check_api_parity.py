@@ -169,6 +169,11 @@ ENGINE_C_PLUS_PLUS_ONLY = {
     "streamingWorld": "editor only: the World window reads the running world",
     "streamingWorldPath": "editor only: the World window saves the world it is streaming",
     "setStreamingWorld": "editor only: the World window applies its edits to the running world",
+    "sceneWorld": "editor only: the Scene section shows the world a scene starts when it becomes active",
+    "setSceneWorld": "editor only: the Scene section and the World window set that world (an undoable scene edit)",
+    # Internal: run on scene switches, play/stop and undo/redo, not API
+    "applySceneWorld": "internal: starts or stops the active scene's world, called by the engine itself",
+    "syncSceneWorld": "internal: called each frame by the engine to notice a scene switch made outside its calls",
     # Lifecycle: the game's main() or the Lua runner calls these
     "shutdown": "lifecycle",
     "initialize": "lifecycle",

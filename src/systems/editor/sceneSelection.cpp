@@ -6,6 +6,7 @@
 #include "systems/editorUISystem.h"
 
 #include "components/camera.h"
+#include "components/name.h"
 #include "components/parent.h"
 #include "components/transform.h"
 #include "foundation/core/config.h"
@@ -47,6 +48,39 @@ int areaIndexOf(const StreamingWorld &world, const std::string &key) {
     if (SceneSerializer::sceneKey(world.areas[i].scene) == key)
       return static_cast<int>(i);
   return -1;
+}
+
+// The World and Focus choices of a scene: the world it starts when it is the active one, and the entity its distances
+// are measured from. A change is a scene edit (Engine::setSceneWorld: one undo step, applied at once when active).
+void renderWorldChoice(Engine &engine, ComponentManager &componentManager, const EntityManager::Scene &scene) {
+  SceneWorld edited = scene.world;
+  const std::string worldShown = scene.world.world.empty() ? std::string("(none)") : scene.world.world;
+  if (ImGui::BeginCombo("World##sceneWorld", worldShown.c_str())) {
+    std::vector<std::string> worlds = engine.getSceneSerializer().listScenes("worlds");
+    if (!scene.world.world.empty() && std::find(worlds.begin(), worlds.end(), scene.world.world) == worlds.end())
+      worlds.push_back(scene.world.world); // a file outside the folder, as the scene file names it
+    if (ImGui::Selectable("(none)##sceneWorld", scene.world.world.empty()))
+      edited.world.clear();
+    for (const std::string &path : worlds)
+      if (ImGui::Selectable((path + "##sceneWorld").c_str(), path == scene.world.world))
+        edited.world = path;
+    ImGui::EndCombo();
+  }
+  const std::string focusShown = scene.world.focus.empty() ? std::string("(camera)") : scene.world.focus;
+  if (ImGui::BeginCombo("Focus##sceneWorld", focusShown.c_str())) {
+    if (ImGui::Selectable("(camera)##sceneWorld", scene.world.focus.empty()))
+      edited.focus.clear();
+    for (Entity entity : engine.getEntityManager().entitiesOf(scene.id)) {
+      const Name *name = componentManager.tryGet<Name>(entity);
+      if (!name || name->name.empty())
+        continue;
+      if (ImGui::Selectable((name->name + "##sceneFocus" + std::to_string(entity)).c_str(), name->name == scene.world.focus))
+        edited.focus = name->name;
+    }
+    ImGui::EndCombo();
+  }
+  if (edited != scene.world)
+    engine.setSceneWorld(scene.path, edited);
 }
 } // namespace
 
@@ -162,6 +196,7 @@ void EditorUISystem::renderSceneSection(Engine &engine, SystemManager &systemMan
                         bounds->second.x, bounds->second.y, bounds->second.z);
   else
     ImGui::TextDisabled("No models: no bounds");
+  renderWorldChoice(engine, componentManager, *scene);
   if (!active && ImGui::Button("Set Active##sceneSection"))
     entityManager.setActiveScene(scene->id);
   ImGui::BeginDisabled(testing);

@@ -39,6 +39,10 @@ void EntityManager::restore(const EntityManager &saved, bool wholeScenes) {
   m_creatingInto = creatingInto;
   if (!wholeScenes) {
     m_scenes = std::move(scenes);
+    // The scenes stay open, but what they say about their world is part of the edit that is being undone or redone
+    for (Scene &scene : m_scenes)
+      if (const Scene *saidBefore = saved.findScene(scene.id))
+        scene.world = saidBefore->world;
     m_activeScene = active;
     for (auto it = m_sceneOf.begin(); it != m_sceneOf.end();) // a scene closed since: its entities belong to none
       it = findScene(it->second) ? std::next(it) : m_sceneOf.erase(it);
@@ -78,6 +82,12 @@ void EntityManager::setScenePath(int id, std::string path, std::string key) {
       scene.path = std::move(path);
       scene.key = std::move(key);
     }
+}
+
+void EntityManager::setSceneWorld(int id, SceneWorld world) {
+  for (Scene &scene : m_scenes)
+    if (scene.id == id)
+      scene.world = std::move(world);
 }
 
 void EntityManager::closeScene(int id) {

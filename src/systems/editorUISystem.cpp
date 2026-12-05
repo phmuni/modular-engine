@@ -2872,8 +2872,17 @@ void EditorUISystem::renderHierarchy(Engine &engine, SystemManager &systemManage
     };
     if (world) {
       const std::string name = std::filesystem::path(engine.streamingWorldPath()).stem().string();
+      // The scene that names the running world says so (the active one first); a world nothing names was started by a script
+      const EntityManager &entities = engine.getEntityManager();
+      std::string origin = "(started by script)";
+      bool named = false;
+      for (const EntityManager::Scene &scene : entities.scenes())
+        if (scene.world.world == engine.streamingWorldPath() && (!named || scene.id == entities.activeScene())) {
+          origin = "(from " + (scene.path.empty() ? std::string("untitled") : std::filesystem::path(scene.path).filename().string()) + ")";
+          named = true;
+        }
       const bool dirty = worldDirty();
-      const std::string title = "World: " + name + (dirty ? " *" : "") + "##worldGroup";
+      const std::string title = "World: " + name + " " + origin + (dirty ? " *" : "") + "##worldGroup";
       const bool worldOpen = ImGui::TreeNodeEx(title.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_OpenOnArrow |
                                                                   ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_Framed);
       // A scene header dragged here, or a scene file from the Assets panel: added as an area (addWorldArea refuses one
