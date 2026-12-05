@@ -394,3 +394,174 @@ TEST_CASE(animator_any_is_not_a_state_name) {
   CHECK(!doc.renameState("base", "walk", "any", error));
   CHECK(doc.statesOf("base").size() == size_t(3));
 }
+
+// --- Animation events: the timeline's operations ----------------------------------------------------------------------
+
+namespace {
+// Two events in "walk" (a point at 0.5, a window 0.2 to 0.4, given in that order), a state with no clip, a note kept
+const char *kEventMachine = R"({
+  "note": "kept",
+  "default": "walk",
+  "params": { "go": "trigger" },
+  "states": [
+    { "name": "walk", "clip": "Walk", "events": [ { "name": "step", "at": 0.5 }, { "name": "swing", "from": 0.2, "to": 0.4 } ] },
+    { "name": "idle", "clip": "Idle" }
+  ],
+  "transitions": [ { "from": "walk", "to": "idle", "when": [ { "param": "go" } ] } ]
+})";
+
+nlohmann::ordered_json eventsOf(AnimatorDocument &doc, const std::string &state) {
+  return doc.state("base", state)->value("events", nlohmann::ordered_json::array());
+}
+} // namespace
+
+TEST_CASE(animator_timeline_snaps_to_frames_and_maps_pixels) {
+  // 1.2 s at 30 fps is 36 frames: a snap is 1/36 of the clip
+  CHECK_NEAR(animatorTimeline::snapStep(1.2f), 1.0f / 36.0f, 1e-6f);
+  CHECK_NEAR(animatorTimeline::snapTime(0.5f, 1.2f, false), 0.5f, 1e-6f);
+  CHECK_NEAR(animatorTimeline::snapTime(0.52f, 1.2f, false), 19.0f / 36.0f, 1e-6f); // 18.72 frames: 19
+  CHECK_NEAR(animatorTimeline::snapTime(0.51f, 1.2f, false), 18.0f / 36.0f, 1e-6f); // 18.36 frames: 18
+  CHECK_NEAR(animatorTimeline::snapTime(0.52f, 1.2f, true), 0.52f, 1e-6f);         // Alt: free
+  CHECK_NEAR(animatorTimeline::snapTime(1.4f, 1.2f, false), 1.0f, 1e-6f);           // kept in the clip
+  // The length not known (a blend cycle, no model): hundredths
+  CHECK_NEAR(animatorTimeline::snapStep(0.0f), 0.01f, 1e-6f);
+  CHECK_NEAR(animatorTimeline::snapTime(0.123f, 0.0f, false), 0.12f, 1e-6f);
+  CHECK_NEAR(animatorTimeline::snapTime(0.123f, -1.0f, false), 0.12f, 1e-6f);
+  CHECK_NEAR(animatorTimeline::snapTime(0.123f, 0.0f, true), 0.123f, 1e-6f);
+  // The track: 100 px to 300 px
+  CHECK_NEAR(animatorTimeline::timeAt(200.0f, 100.0f, 200.0f), 0.5f, 1e-6f);
+  CHECK_NEAR(animatorTimeline::timeAt(50.0f, 100.0f, 200.0f), 0.0f, 1e-6f);
+  CHECK_NEAR(animatorTimeline::timeAt(400.0f, 100.0f, 200.0f), 1.0f, 1e-6f);
+  CHECK_NEAR(animatorTimeline::xAt(0.25f, 100.0f, 200.0f), 150.0f, 1e-4f);
+  CHECK_NEAR(animatorTimeline::xAt(1.5f, 100.0f, 200.0f), 300.0f, 1e-4f);
+}
+
+TEST_CASE(animator_event_add_point_and_window_sorted_by_start_with_the_index_followed) {
+  TempDir dir;
+  AnimatorDocument doc;
+  std::string error;
+  CHECK(openFile(doc, dir.file("machine.json", kEventMachine)));
+  int index = -1;
+  CHECK(doc.addEvent("base", "walk", "land", false, 0.3f, error, &index));
+  CHECK_EQ(index, 1); // between the window (0.2) and the point at 0.5
+  CHECK_EQ(eventsOf(doc, "walk").dump(), std::string(R"([{"name":"swing","from":0.2,"to":0.4},{"name":"land","at":0.3},{"name":"step","at":0.5}])"));
+  // A window added at the playhead is a tenth of the clip, kept inside it
+  CHECK(doc.addEvent("base", "walk", "dash", true, 0.95f, error, &index));
+  CHECK_EQ(index, 3);
+  CHECK_EQ(eventsOf(doc, "walk")[3].dump(), std::string(R"({"name":"dash","from":0.9,"to":1.0})"));
+  CHECK(doc.document().value("note", std::string()) == std::string("kept")); // keys the editor does not know survive
+}
+
+TEST_CASE(animator_event_refusals_change_nothing) {
+  TempDir dir;
+  AnimatorDocument doc;
+  std::string error;
+  CHECK(openFile(doc, dir.file("machine.json", kEventMachine)));
+  CHECK(doc.addLayer("upper", error));
+  const nlohmann::ordered_json before = doc.document();
+  CHECK(!doc.addEvent("upper", "empty", "x", false, 0.5f, error)); // plays nothing: no events
+  CHECK(!doc.addEvent("base", "walk", "", false, 0.5f, error));    // a name is needed
+  CHECK(!doc.addEvent("base", "nope", "x", false, 0.5f, error));
+  CHECK(!doc.setEventAt("base", "walk", 1, 0.6f, error));          // index 1 is a window
+  CHECK(!doc.setEventWindow("base", "walk", 0, 0.1f, 0.2f, 0.01f, error)); // index 0 is a point
+  CHECK(!doc.renameEvent("base", "walk", 7, "x", error));          // no such index
+  CHECK(!doc.deleteEvent("base", "walk", -1, error));
+  CHECK(!doc.convertEvent("base", "walk", 1, true, error));        // already a window
+  CHECK(!doc.renameEvents("base", "walk", "nothing", "x", error));
+  CHECK(doc.document() == before);
+}
+
+TEST_CASE(animator_event_point_moves_and_resorts_and_the_index_follows_it) {
+  TempDir dir;
+  AnimatorDocument doc;
+  std::string error;
+  CHECK(openFile(doc, dir.file("machine.json", kEventMachine)));
+  int moved = -1;
+  // step (index 0) moves to 0.3: it now comes after the window's start, so it is index 1
+  CHECK(doc.setEventAt("base", "walk", 0, 0.3f, error, &moved));
+  CHECK_EQ(moved, 1);
+  CHECK_EQ(eventsOf(doc, "walk").dump(), std::string(R"([{"name":"swing","from":0.2,"to":0.4},{"name":"step","at":0.3}])"));
+  // Values are kept in 0..1 and written short
+  CHECK(doc.setEventAt("base", "walk", 1, 1.7f, error, &moved));
+  CHECK_EQ(moved, 1);
+  CHECK_EQ(eventsOf(doc, "walk")[1].dump(), std::string(R"({"name":"step","at":1.0})"));
+}
+
+TEST_CASE(animator_event_window_edges_clamp_to_the_clip_and_keep_a_minimum_width) {
+  TempDir dir;
+  AnimatorDocument doc;
+  std::string error;
+  CHECK(openFile(doc, dir.file("machine.json", kEventMachine)));
+  int moved = -1;
+  // The file lists the point first and the window second: the window (its start is 0.2) sorts to index 0
+  CHECK(doc.setEventWindow("base", "walk", 1, 0.2f, 0.9f, 1.0f / 36.0f, error, &moved));
+  CHECK_EQ(moved, 0);
+  CHECK_EQ(eventsOf(doc, "walk")[0].dump(), std::string(R"({"name":"swing","from":0.2,"to":0.9})"));
+  // A start dragged past its end stops a width short of it (the end is kept)
+  CHECK(doc.setEventWindow("base", "walk", 0, 0.95f, 0.5f, 0.05f, error, &moved));
+  CHECK_EQ(moved, 0); // from 0.45 still sorts before the point at 0.5
+  CHECK_EQ(eventsOf(doc, "walk")[0].dump(), std::string(R"({"name":"swing","from":0.45,"to":0.5})"));
+  // An end dragged below zero stops at the minimum width from the start, which is pushed into the clip
+  CHECK(doc.setEventWindow("base", "walk", 0, -1.0f, 0.001f, 0.05f, error, &moved));
+  CHECK_EQ(eventsOf(doc, "walk")[0].dump(), std::string(R"({"name":"swing","from":0.0,"to":0.05})"));
+}
+
+TEST_CASE(animator_event_converts_between_point_and_window) {
+  TempDir dir;
+  AnimatorDocument doc;
+  std::string error;
+  CHECK(openFile(doc, dir.file("machine.json", kEventMachine)));
+  int moved = -1;
+  // The point at 0.5 becomes a tenth-of-clip window starting there (it sorts after the window at 0.2)
+  CHECK(doc.convertEvent("base", "walk", 0, true, error, &moved));
+  CHECK_EQ(moved, 1);
+  CHECK_EQ(eventsOf(doc, "walk").dump(), std::string(R"([{"name":"swing","from":0.2,"to":0.4},{"name":"step","from":0.5,"to":0.6}])"));
+  // A window becomes a point at its start
+  CHECK(doc.convertEvent("base", "walk", 1, false, error, &moved));
+  CHECK_EQ(moved, 1);
+  CHECK_EQ(eventsOf(doc, "walk").dump(), std::string(R"([{"name":"swing","from":0.2,"to":0.4},{"name":"step","at":0.5}])"));
+  // A window at the very end is moved back so its width fits
+  CHECK(doc.setEventWindow("base", "walk", 0, 0.95f, 1.0f, 0.05f, error, &moved));
+  CHECK_EQ(moved, 1); // the window at 0.95 sorts after the point at 0.5
+  CHECK(doc.convertEvent("base", "walk", moved, false, error, &moved));
+  CHECK(doc.convertEvent("base", "walk", moved, true, error, &moved));
+  CHECK_EQ(eventsOf(doc, "walk")[moved].dump(), std::string(R"({"name":"swing","from":0.9,"to":1.0})"));
+}
+
+TEST_CASE(animator_event_rename_one_or_every_of_a_name_in_the_state) {
+  TempDir dir;
+  AnimatorDocument doc;
+  std::string error;
+  CHECK(openFile(doc, dir.file("machine.json", kEventMachine)));
+  int added = -1;
+  CHECK(doc.addEvent("base", "walk", "step", false, 0.8f, error, &added)); // a second "step", at 0.8
+  CHECK_EQ(added, 2);
+  CHECK(doc.renameEvent("base", "walk", 1, "kick", error)); // the one at 0.5 only
+  CHECK_EQ(eventsOf(doc, "walk").dump(), std::string(R"([{"name":"swing","from":0.2,"to":0.4},{"name":"kick","at":0.5},{"name":"step","at":0.8}])"));
+  CHECK(doc.renameEvents("base", "walk", "step", "beat", error)); // every "step" in this state
+  CHECK_EQ(eventsOf(doc, "walk").dump(), std::string(R"([{"name":"swing","from":0.2,"to":0.4},{"name":"kick","at":0.5},{"name":"beat","at":0.8}])"));
+  CHECK(!doc.renameEvent("base", "walk", 0, "", error)); // a name is needed
+}
+
+TEST_CASE(animator_event_delete_removes_one_and_is_refused_for_a_missing_one) {
+  TempDir dir;
+  AnimatorDocument doc;
+  std::string error;
+  CHECK(openFile(doc, dir.file("machine.json", kEventMachine)));
+  CHECK(doc.deleteEvent("base", "walk", 0, error));
+  CHECK_EQ(eventsOf(doc, "walk").dump(), std::string(R"([{"name":"swing","from":0.2,"to":0.4}])"));
+  CHECK(!doc.deleteEvent("base", "walk", 1, error));
+  CHECK(doc.sortEvents("base", "walk") == false); // one event: in order already
+}
+
+TEST_CASE(animator_event_sort_keeps_the_list_when_it_is_in_order_and_fixes_it_when_not) {
+  TempDir dir;
+  AnimatorDocument doc;
+  std::string error;
+  CHECK(openFile(doc, dir.file("machine.json", kEventMachine)));
+  // Opening does not sort (the file is as written): the file's step at 0.5 comes before the window at 0.2 until an edit
+  CHECK_EQ(eventsOf(doc, "walk")[0].value("name", std::string()), std::string("step"));
+  CHECK(doc.sortEvents("base", "walk"));
+  CHECK_EQ(eventsOf(doc, "walk").dump(), std::string(R"([{"name":"swing","from":0.2,"to":0.4},{"name":"step","at":0.5}])"));
+  CHECK(!doc.sortEvents("base", "walk")); // in order now: nothing to do
+}

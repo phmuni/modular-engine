@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <functional>
 #include <map>
@@ -28,6 +29,7 @@ constexpr float kNodeMinWidth = 170.0f, kNodeMinHeight = 56.0f; // at zoom 1
 constexpr float kNodePad = 8.0f;                                 // inside a node, at zoom 1
 constexpr float kClickSlop = 4.0f;                               // pixels a button may move before it is a drag
 constexpr const char *kAnyState = "any";
+constexpr float kTimelineHeight = 120.0f;                        // the strip under the canvas, at zoom 1 (its scale too)
 const json kNoObject = json::object();
 const json kNoArray = json::array();
 
@@ -409,6 +411,9 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
   ImGui::SameLine();
   if (ImGui::SmallButton("Frame all"))
     view.framed = false;
+  ImGui::SameLine();
+  if (ImGui::SmallButton(view.timelineOpen ? "Hide timeline" : "Timeline"))
+    view.timelineOpen = !view.timelineOpen;
   if (!m_animatorError.empty())
     ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", m_animatorError.c_str());
   else if (!m_animatorInvalid.empty())
@@ -421,9 +426,11 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
   const float available = ImGui::GetContentRegionAvail().x;
   const float sideWidth = std::clamp(available * 0.2f, 170.0f * scale, 280.0f * scale);
   const float canvasWidth = std::max(200.0f * scale, available - 2.0f * sideWidth - 3.0f * ImGui::GetStyle().ItemSpacing.x);
+  // The timeline takes the bottom strip of the full width when it is shown (its spacing included)
+  const float timelineSpace = view.timelineOpen ? kTimelineHeight * scale + ImGui::GetStyle().ItemSpacing.y : 0.0f;
 
   // Left: the parameters, with the selected one's fields and its live value
-  ImGui::BeginChild("animator-params", ImVec2(sideWidth, 0), true);
+  ImGui::BeginChild("animator-params", ImVec2(sideWidth, -timelineSpace), true);
   ImGui::TextUnformatted("Parameters");
   if (ImGui::SmallButton("+ Parameter"))
     ImGui::OpenPopup("animator-add-param");
@@ -512,7 +519,7 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
   ImGui::SameLine();
 
   // Middle: the canvas of the layer
-  ImGui::BeginChild("animator-canvas", ImVec2(canvasWidth, 0), true,
+  ImGui::BeginChild("animator-canvas", ImVec2(canvasWidth, -timelineSpace), true,
                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
   const ImVec2 origin = ImGui::GetCursorScreenPos();
   const ImVec2 size = ImGui::GetContentRegionAvail();
@@ -892,7 +899,8 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
       view.framed = false;
     ImGui::EndPopup();
   }
-  if (view.selection != AnimatorView::Selection::None && (hovered || windowFocused) &&
+  // With an event selected, Delete belongs to the timeline (below), not to the state
+  if (view.selection != AnimatorView::Selection::None && view.event < 0 && (hovered || windowFocused) &&
       ImGui::IsKeyPressed(ImGuiKey_Delete, false) && !io.WantTextInput) {
     std::string error;
     if (view.selection == AnimatorView::Selection::State) {
@@ -1044,7 +1052,7 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
           doc.touch();
         }
       }
-      // Events: plain rows (the timeline comes later)
+      // Events: plain rows; the one selected on the timeline is marked, and the list is kept in order when no field is held
       ImGui::TextDisabled("Events");
       if (!state->contains("events") || !(*state)["events"].is_array())
         (*state)["events"] = json::array();
@@ -1052,6 +1060,8 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
       for (size_t i = 0; i < (*state)["events"].size(); ++i) {
         json &event = (*state)["events"][i];
         ImGui::PushID(static_cast<int>(i) + 1000);
+        if (static_cast<int>(i) == view.event)
+          ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "Selected event");
         std::string eventName = event.value("name", std::string());
         ImGui::SetNextItemWidth(-30.0f * scale);
         if (ImGui::InputText("##eventname", &eventName)) {
@@ -1094,11 +1104,17 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
       }
       if (removeEvent >= 0) {
         (*state)["events"].erase((*state)["events"].begin() + removeEvent);
+        view.event = -1;
         doc.touch();
       }
       if (ImGui::SmallButton("+ Event")) {
         (*state)["events"].push_back(json{{"name", "event"}, {"at", 0.5f}});
         doc.touch();
+      }
+      if (!ImGui::IsAnyItemActive()) {
+        int tracked = view.event;
+        if (doc.sortEvents(layer, view.name, &tracked))
+          view.event = tracked;
       }
       ImGui::Separator();
       if (ImGui::SmallButton("Delete state##state") && report(doc.deleteState(layer, view.name, error), error))
@@ -1311,6 +1327,330 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
                        "pans, the wheel zooms, Shift+drag from a state makes a transition.");
   }
   ImGui::EndChild();
+
+  // The timeline under the columns: the selected state's events on its clip, one row a name. A click selects an event (the
+  // inspector shows its fields); a drag moves it, snapped to frames (Alt moves freely); a click on the ruler moves the
+  // playhead when the state is not running; a double-click adds an event of that row's name at that time, and below the
+  // rows opens the add popup (at the playhead); right-click opens the event's menu; Delete removes the selected event.
+  const std::string owner = layer + '\n' + view.name;
+  if (view.selection != AnimatorView::Selection::State || view.eventOwner != owner || !view.timelineOpen)
+    view.event = -1;
+  json *timelineState = view.selection == AnimatorView::Selection::State ? doc.state(layer, view.name) : nullptr;
+  if (view.timelineOpen) {
+    ImGui::BeginChild("animator-timeline", ImVec2(0, kTimelineHeight * scale), true);
+    if (!timelineState) {
+      ImGui::TextDisabled("Select a state on the canvas to see the events of its clip here.");
+    } else {
+      const bool blend = timelineState->contains("blend");
+      const bool empty = !timelineState->contains("clip") && !blend;
+      const float duration =
+          !blend && !empty && view.preview >= 0 ? animation.clipDuration(view.preview, clipOf(*timelineState)) : 0.0f;
+      const json &list = timelineState->contains("events") && (*timelineState)["events"].is_array() ? (*timelineState)["events"]
+                                                                                                   : kNoArray;
+      if (view.event >= static_cast<int>(list.size()))
+        view.event = -1;
+
+      // The header: the clip and its length (a blend has a cycle, so its time is only normalized), and the add button
+      if (duration > 0.0f)
+        ImGui::Text("%s %.2f s, %d frames at %g fps", clipOf(*timelineState).c_str(), duration,
+                    static_cast<int>(std::round(duration * animatorTimeline::kFrameRate)), animatorTimeline::kFrameRate);
+      else
+        ImGui::TextUnformatted(empty ? "plays nothing" : blend ? "blend cycle (normalized time)" : "clip length unknown (normalized time)");
+      if (!empty) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton("+ Event")) {
+          view.eventAsWindow = false;
+          view.eventText[0] = '\0';
+          ImGui::OpenPopup("animator-add-event");
+        }
+      }
+
+      // The rows: one per distinct name, in order of first appearance
+      std::vector<std::string> rowNames;
+      for (const json &event : list) {
+        const std::string name = event.value("name", std::string());
+        if (std::find(rowNames.begin(), rowNames.end(), name) == rowNames.end())
+          rowNames.push_back(name);
+      }
+      const float rulerHeight = 18.0f * scale, rowHeight = 22.0f * scale, labelWidth = 110.0f * scale;
+      const size_t rows = std::max<size_t>(1, rowNames.size());
+      const ImVec2 area(std::max(1.0f, ImGui::GetContentRegionAvail().x), rulerHeight + rowHeight * static_cast<float>(rows) + 4.0f * scale);
+      ImGui::InvisibleButton("timeline-area", area);
+      const bool areaHovered = ImGui::IsItemHovered();
+      const ImVec2 top = ImGui::GetItemRectMin();
+      const float left = top.x + labelWidth, right = top.x + area.x;
+      const float width = std::max(40.0f * scale, area.x - labelWidth - 8.0f * scale);
+      const float rowsTop = top.y + rulerHeight, rowsBottom = rowsTop + rowHeight * static_cast<float>(rows);
+      const float edge = 5.0f * scale;
+      const ImVec2 mouse = io.MousePos;
+      const bool inRuler = mouse.y >= top.y && mouse.y < rowsTop;
+      const bool inRows = mouse.y >= rowsTop && mouse.y < rowsBottom;
+      const float fontSize = ImGui::GetFontSize();
+      ImFont *labelFont = ImGui::GetFont();
+
+      auto xOf = [&](float time) { return animatorTimeline::xAt(time, left, width); };
+      auto tOf = [&](float x) { return animatorTimeline::timeAt(x, left, width); };
+      auto rowOf = [&rowNames](const std::string &name) {
+        return static_cast<size_t>(std::find(rowNames.begin(), rowNames.end(), name) - rowNames.begin());
+      };
+      auto rowMid = [&](size_t row) { return rowsTop + rowHeight * (static_cast<float>(row) + 0.5f); };
+
+      // The event under the mouse, and what a drag from there moves: its point, its whole window, or one of its edges
+      struct Hit {
+        int index = -1;
+        AnimatorView::EventDrag kind = AnimatorView::EventDrag::None;
+      };
+      auto hitTest = [&]() {
+        if (!inRows)
+          return Hit();
+        for (size_t i = 0; i < list.size(); ++i) {
+          const json &event = list[i];
+          if (std::abs(mouse.y - rowMid(rowOf(event.value("name", std::string())))) > rowHeight * 0.5f)
+            continue;
+          if (event.contains("from")) {
+            const float x0 = xOf(event.value("from", 0.0f)), x1 = xOf(event.value("to", 1.0f));
+            if (std::abs(mouse.x - x0) <= edge)
+              return Hit{static_cast<int>(i), AnimatorView::EventDrag::From};
+            if (std::abs(mouse.x - x1) <= edge)
+              return Hit{static_cast<int>(i), AnimatorView::EventDrag::To};
+            if (mouse.x > x0 && mouse.x < x1)
+              return Hit{static_cast<int>(i), AnimatorView::EventDrag::Whole};
+          } else if (std::abs(mouse.x - xOf(event.value("at", 0.0f))) <= 7.0f * scale) {
+            return Hit{static_cast<int>(i), AnimatorView::EventDrag::Point};
+          }
+        }
+        return Hit();
+      };
+
+      // The playhead: the running state's time (when the clip's length is known), else the edit-mode one
+      const bool running = machine && live.state == view.name && duration > 0.0f;
+      float playAt = view.scrub;
+      if (running)
+        playAt = timelineState->value("loop", true) ? std::fmod(live.time, duration) / duration
+                                                     : std::min(1.0f, live.time / duration);
+
+      // Drawing: the background, the ruler (quarters, and frames when they have room), the row names, the events, the playhead
+      ImDrawList *track = ImGui::GetWindowDrawList();
+      track->AddRectFilled(top, ImVec2(right, rowsBottom), IM_COL32(28, 30, 34, 255));
+      track->AddRectFilled(top, ImVec2(right, rowsTop), IM_COL32(40, 42, 48, 255));
+      for (size_t r = 1; r < rows; r += 2)
+        track->AddRectFilled(ImVec2(left, rowsTop + rowHeight * static_cast<float>(r)),
+                             ImVec2(right, rowsTop + rowHeight * static_cast<float>(r + 1)), IM_COL32(34, 36, 42, 255));
+      for (int k = 0; k <= 10; ++k)
+        track->AddLine(ImVec2(xOf(k * 0.1f), top.y + rulerHeight * (k % 5 == 0 ? 0.4f : 0.7f)), ImVec2(xOf(k * 0.1f), rowsTop),
+                       IM_COL32(120, 125, 135, 255));
+      if (duration > 0.0f) {
+        const float frames = duration * animatorTimeline::kFrameRate;
+        if (width / frames >= 4.0f * scale)
+          for (int f = 0; f <= static_cast<int>(std::ceil(frames)); ++f)
+            track->AddLine(ImVec2(xOf(f / frames), top.y + rulerHeight * 0.8f), ImVec2(xOf(f / frames), rowsTop),
+                           IM_COL32(90, 95, 105, 255));
+      }
+      char label[64];
+      for (int q = 0; q <= 4; ++q) {
+        if (duration > 0.0f)
+          std::snprintf(label, sizeof(label), "%.2f (%.2f s)", q * 0.25f, q * 0.25f * duration);
+        else
+          std::snprintf(label, sizeof(label), "%.2f", q * 0.25f);
+        track->AddText(labelFont, fontSize * 0.85f, ImVec2(xOf(q * 0.25f) + 2.0f * scale, top.y), IM_COL32(170, 175, 185, 255), label);
+      }
+      track->PushClipRect(top, ImVec2(left - 4.0f * scale, rowsBottom), true);
+      if (rowNames.empty())
+        track->AddText(labelFont, fontSize, ImVec2(top.x + 4.0f * scale, rowMid(0) - fontSize * 0.5f), IM_COL32(150, 155, 165, 255),
+                       "no events: double-click here or + Event");
+      for (size_t r = 0; r < rowNames.size(); ++r)
+        track->AddText(labelFont, fontSize, ImVec2(top.x + 4.0f * scale, rowMid(r) - fontSize * 0.5f), IM_COL32(210, 215, 225, 255),
+                       rowNames[r].c_str());
+      track->PopClipRect();
+      for (size_t i = 0; i < list.size(); ++i) {
+        const json &event = list[i];
+        const float y = rowMid(rowOf(event.value("name", std::string())));
+        const bool chosen = static_cast<int>(i) == view.event;
+        if (event.contains("from")) {
+          const float x0 = xOf(event.value("from", 0.0f)), x1 = std::max(xOf(event.value("to", 1.0f)), x0 + 2.0f * scale);
+          track->AddRectFilled(ImVec2(x0, y - 5.0f * scale), ImVec2(x1, y + 5.0f * scale),
+                               chosen ? IM_COL32(255, 210, 110, 255) : IM_COL32(80, 130, 190, 255), 3.0f * scale);
+        } else {
+          const float x = xOf(event.value("at", 0.0f)), h = 6.0f * scale;
+          track->AddQuadFilled(ImVec2(x, y - h), ImVec2(x + h, y), ImVec2(x, y + h), ImVec2(x - h, y),
+                               chosen ? IM_COL32(255, 210, 110, 255) : IM_COL32(120, 200, 240, 255));
+        }
+      }
+      const float playX = xOf(playAt);
+      track->AddLine(ImVec2(playX, top.y), ImVec2(playX, rowsBottom), running ? IM_COL32(90, 230, 120, 255) : IM_COL32(245, 245, 245, 255),
+                     1.5f * scale);
+      if (duration > 0.0f)
+        std::snprintf(label, sizeof(label), "%.2f s", playAt * duration);
+      else
+        std::snprintf(label, sizeof(label), "%.2f", playAt);
+      track->AddText(labelFont, fontSize * 0.85f, ImVec2(playX + 3.0f * scale, rowsBottom - fontSize), IM_COL32(245, 245, 245, 255), label);
+
+      // Double-click: a point of that row's name at the time; on the empty space below the rows, the add popup
+      if (areaHovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !inRuler) {
+        if (inRows && !rowNames.empty() && hitTest().index < 0) {
+          const size_t row = std::min(rowNames.size() - 1, static_cast<size_t>((mouse.y - rowsTop) / rowHeight));
+          int added = -1;
+          std::string error;
+          if (report(doc.addEvent(layer, view.name, rowNames[row], false,
+                                  animatorTimeline::snapTime(tOf(mouse.x), duration, io.KeyAlt), error, &added),
+                     error)) {
+            view.event = added;
+            view.eventOwner = owner;
+          }
+        } else if (!inRows || rowNames.empty()) {
+          view.eventAsWindow = false;
+          view.eventText[0] = '\0';
+          ImGui::OpenPopup("animator-add-event");
+        }
+      }
+
+      // Click: the ruler scrubs (when not running), an event is selected and may be dragged, empty space clears the selection
+      if (areaHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        if (inRuler) {
+          if (!running)
+            view.eventDrag = AnimatorView::EventDrag::Scrub;
+        } else {
+          const Hit hit = hitTest();
+          if (hit.index >= 0) {
+            const json &event = list[static_cast<size_t>(hit.index)];
+            view.event = hit.index;
+            view.eventOwner = owner;
+            view.eventDrag = hit.kind;
+            view.dragFrom = event.value("from", 0.0f);
+            view.dragTo = event.value("to", 0.0f);
+            view.dragStart = tOf(mouse.x);
+          } else {
+            view.event = -1;
+          }
+        }
+      }
+      // A drag: every frame it writes the document (one undo step, closed when the button is released)
+      if (view.eventDrag != AnimatorView::EventDrag::None) {
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+          view.eventDrag = AnimatorView::EventDrag::None;
+        } else {
+          const float time = animatorTimeline::snapTime(tOf(mouse.x), duration, io.KeyAlt);
+          const float minWidth = animatorTimeline::snapStep(duration);
+          const bool chosen = view.event >= 0;
+          std::string error;
+          int moved = view.event;
+          switch (view.eventDrag) {
+          case AnimatorView::EventDrag::Scrub:
+            view.scrub = time;
+            break;
+          case AnimatorView::EventDrag::Point:
+            if (chosen && report(doc.setEventAt(layer, view.name, view.event, time, error, &moved), error))
+              view.event = moved;
+            break;
+          case AnimatorView::EventDrag::Whole: {
+            // The whole window moves by the frames the mouse moved, kept inside the clip
+            const float delta = std::clamp(time - animatorTimeline::snapTime(view.dragStart, duration, io.KeyAlt),
+                                           -view.dragFrom, 1.0f - view.dragTo);
+            if (chosen && report(doc.setEventWindow(layer, view.name, view.event, view.dragFrom + delta, view.dragTo + delta,
+                                                    minWidth, error, &moved),
+                                 error))
+              view.event = moved;
+            break;
+          }
+          case AnimatorView::EventDrag::From:
+          case AnimatorView::EventDrag::To:
+            if (chosen) {
+              const json &event = list[static_cast<size_t>(view.event)];
+              const bool fromEdge = view.eventDrag == AnimatorView::EventDrag::From;
+              const float from = fromEdge ? time : event.value("from", 0.0f);
+              const float to = fromEdge ? event.value("to", 1.0f) : time;
+              if (report(doc.setEventWindow(layer, view.name, view.event, from, to, minWidth, error, &moved), error))
+                view.event = moved;
+            }
+            break;
+          default:
+            break;
+          }
+        }
+      }
+
+      // Right-click on an event: its menu
+      if (areaHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !inRuler) {
+        const Hit hit = hitTest();
+        if (hit.index >= 0) {
+          view.event = hit.index;
+          view.eventOwner = owner;
+          ImGui::OpenPopup("animator-event-menu");
+        }
+      }
+      if (ImGui::BeginPopup("animator-event-menu")) {
+        if (view.event >= 0) {
+          const json &event = list[static_cast<size_t>(view.event)];
+          const std::string name = event.value("name", std::string());
+          const bool window = event.contains("from");
+          if (ImGui::MenuItem("Rename")) {
+            std::snprintf(view.eventText, sizeof(view.eventText), "%s", name.c_str());
+            view.eventRename = 1;
+            ImGui::OpenPopup("animator-rename-event");
+          }
+          if (ImGui::MenuItem(("Rename all \"" + name + "\" in this state").c_str())) {
+            std::snprintf(view.eventText, sizeof(view.eventText), "%s", name.c_str());
+            view.eventRename = 2;
+            ImGui::OpenPopup("animator-rename-event");
+          }
+          if (ImGui::MenuItem(window ? "Convert to point" : "Convert to window")) {
+            std::string error;
+            int moved = view.event;
+            if (report(doc.convertEvent(layer, view.name, view.event, !window, error, &moved), error))
+              view.event = moved;
+          }
+          ImGui::Separator();
+          if (ImGui::MenuItem("Delete")) {
+            std::string error;
+            if (report(doc.deleteEvent(layer, view.name, view.event, error), error))
+              view.event = -1;
+          }
+        }
+        ImGui::EndPopup();
+      }
+      if (ImGui::BeginPopup("animator-rename-event")) {
+        ImGui::TextUnformatted(view.eventRename == 2 ? "Rename every event of this name in the state" : "Rename this event");
+        ImGui::SetNextItemWidth(180.0f * scale);
+        const bool enter = ImGui::InputText("##eventrename", view.eventText, sizeof(view.eventText), ImGuiInputTextFlags_EnterReturnsTrue);
+        ImGui::SameLine();
+        if ((ImGui::Button("OK") || enter) && view.event >= 0) {
+          std::string error;
+          const std::string from = list[static_cast<size_t>(view.event)].value("name", std::string());
+          const bool ok = view.eventRename == 2
+                              ? report(doc.renameEvents(layer, view.name, from, view.eventText, error), error)
+                              : report(doc.renameEvent(layer, view.name, view.event, view.eventText, error), error);
+          if (ok)
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+      }
+      if (ImGui::BeginPopup("animator-add-event")) {
+        ImGui::TextUnformatted("New event at the playhead");
+        ImGui::SetNextItemWidth(180.0f * scale);
+        const bool enter = ImGui::InputText("Name##newevent", view.eventText, sizeof(view.eventText), ImGuiInputTextFlags_EnterReturnsTrue);
+        ImGui::Checkbox("Window##newevent", &view.eventAsWindow);
+        ImGui::SameLine();
+        if (ImGui::Button("Add") || enter) {
+          std::string error;
+          int added = -1;
+          if (report(doc.addEvent(layer, view.name, view.eventText, view.eventAsWindow, playAt, error, &added), error)) {
+            view.event = added;
+            view.eventOwner = owner;
+            ImGui::CloseCurrentPopup();
+          }
+        }
+        ImGui::EndPopup();
+      }
+
+      // Delete removes the selected event (the canvas's Delete leaves the state alone while one is selected)
+      if (view.event >= 0 && (areaHovered || windowFocused) && ImGui::IsKeyPressed(ImGuiKey_Delete, false) && !io.WantTextInput) {
+        std::string error;
+        if (report(doc.deleteEvent(layer, view.name, view.event, error), error))
+          view.event = -1;
+      }
+    }
+    ImGui::EndChild();
+  }
 
   // One undo step for what this frame changed: opened when the first change is seen (no step while an edit is held),
   // closed by commitAssetEdit once no widget is held, so a drag or a typed name is one step. A pan changes nothing.

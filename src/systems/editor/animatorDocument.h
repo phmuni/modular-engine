@@ -28,7 +28,33 @@ struct AnimatorView {
   std::string nameFor;            // the name field's buffer belongs to this item ("kind:name"); see nameField
   char nameBuffer[128] = "";
   int preview = -1;               // the entity whose machine the canvas and inspector follow (-1 none)
+  // The timeline under the canvas: shown or not; the selected event (its index in the selected state's "events", -1
+  // none) and the state it belongs to ("layer", a newline, the state); the drag in progress; the edit-mode playhead
+  bool timelineOpen = true;
+  int event = -1;
+  std::string eventOwner;
+  enum class EventDrag { None, Scrub, Point, Whole, From, To };
+  EventDrag eventDrag = EventDrag::None;
+  float dragFrom = 0.0f, dragTo = 0.0f; // the window when a whole window's drag started
+  float dragStart = 0.0f;               // the normalized time under the mouse when that drag started
+  float scrub = 0.0f;                   // the playhead when the state is not running (normalized)
+  bool eventAsWindow = false;           // the add popup's choice: a window or a point
+  int eventRename = 0;                  // what the rename popup renames: 1 this event, 2 every event of its name
+  char eventText[128] = "";             // the name the add and rename popups type
 };
+
+// The timeline's arithmetic, without ImGui: the clip's frames, the snapping and the pixel mapping of a track
+namespace animatorTimeline {
+constexpr float kFrameRate = 30.0f;    // the file has no rate: a clip's frames are counted at 30 a second
+constexpr float kDefaultWindow = 0.1f; // a window made from a point, or added: a tenth of the clip
+// The step a drag snaps to: one frame of a clip of that length, or 0.01 when the length is not known (0 or less)
+float snapStep(float duration);
+// A normalized time snapped to snapStep and kept in 0..1; `free` (Alt held) keeps it where it is, only clamped
+float snapTime(float time, float duration, bool free);
+// The normalized time under a pixel of a track that starts at `left` and is `width` pixels wide (clamped), and back
+float timeAt(float x, float left, float width);
+float xAt(float time, float left, float width);
+} // namespace animatorTimeline
 
 class AnimatorDocument {
 public:
@@ -114,6 +140,28 @@ public:
   // Rounded to a tenth of a pixel: a drag writes a position per frame, the file keeps it short
   void setPosition(const std::string &layerName, const std::string &state, float x, float y);
   void layoutMissing(const std::string &layerName);
+
+  // Animation events: the "events" list of a state, edited by the timeline. Times are fractions of the clip, kept in
+  // 0..1 and rounded to a ten-thousandth. A window keeps 0 <= from < to <= 1 with at least `minWidth` between them.
+  // Each returns false with the reason when refused; `index` (in, and out where given) follows the event through the
+  // sort by start, which every edit ends with.
+  bool addEvent(const std::string &layerName, const std::string &state, const std::string &name, bool window, float at,
+                std::string &error, int *index = nullptr);
+  bool setEventAt(const std::string &layerName, const std::string &state, int index, float at, std::string &error,
+                  int *moved = nullptr);
+  bool setEventWindow(const std::string &layerName, const std::string &state, int index, float from, float to,
+                      float minWidth, std::string &error, int *moved = nullptr);
+  // A point becomes a window that starts where it was; a window becomes a point at its start
+  bool convertEvent(const std::string &layerName, const std::string &state, int index, bool toWindow, std::string &error,
+                    int *moved = nullptr);
+  bool renameEvent(const std::string &layerName, const std::string &state, int index, const std::string &name,
+                   std::string &error);
+  // Every event of the name `from` in the state
+  bool renameEvents(const std::string &layerName, const std::string &state, const std::string &from, const std::string &to,
+                    std::string &error);
+  bool deleteEvent(const std::string &layerName, const std::string &state, int index, std::string &error);
+  // Orders the events by their start (a point's moment, a window's from), stably; false when they are in order already
+  bool sortEvents(const std::string &layerName, const std::string &state, int *index = nullptr);
 
 private:
   nlohmann::ordered_json m_doc = nlohmann::ordered_json::object();

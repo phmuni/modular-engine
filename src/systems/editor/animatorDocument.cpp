@@ -97,7 +97,70 @@ bool validName(const std::string &name) { return !name.empty() && name.find('\n'
 
 // "any" is the transition source that means every state, so no state can take the name
 bool validStateName(const std::string &name) { return validName(name) && name != "any"; }
+
+// An event's start on its clip: the moment of a point, the from of a window
+float startOf(const json &event) { return event.contains("from") ? event.value("from", 0.0f) : event.value("at", 0.0f); }
+
+float clamp01(float value) { return std::clamp(value, 0.0f, 1.0f); }
+
+// Times are stored to a ten-thousandth: a drag writes one per frame, the file keeps them short
+double roundTime(double value) { return std::round(std::clamp(value, 0.0, 1.0) * 10000.0) / 10000.0; }
+
+// The event at `index` of a state's list; null, with the reason in `error`, when there is none
+json *eventAt(json *state, int index, const std::string &stateName, std::string &error) {
+  if (!state) {
+    error = "there is no state \"" + stateName + "\"";
+    return nullptr;
+  }
+  if (!state->contains("events") || !(*state)["events"].is_array() || index < 0 ||
+      index >= static_cast<int>((*state)["events"].size())) {
+    error = "there is no such event in \"" + stateName + "\"";
+    return nullptr;
+  }
+  return &(*state)["events"][static_cast<size_t>(index)];
+}
+
+// Orders an events list by start, stably (the events keep their keys); `index` follows the event it points at. False
+// when the list was in order already.
+bool sortByStart(json &events, int *index) {
+  std::vector<size_t> order(events.size());
+  for (size_t i = 0; i < order.size(); ++i)
+    order[i] = i;
+  std::stable_sort(order.begin(), order.end(),
+                   [&events](size_t a, size_t b) { return startOf(events[a]) < startOf(events[b]); });
+  bool changed = false;
+  for (size_t i = 0; i < order.size(); ++i)
+    changed = changed || order[i] != i;
+  if (!changed)
+    return false;
+  const int old = index ? *index : -1;
+  json sorted = json::array();
+  for (size_t i = 0; i < order.size(); ++i) {
+    sorted.push_back(events[order[i]]);
+    if (index && old == static_cast<int>(order[i]))
+      *index = static_cast<int>(i);
+  }
+  events = sorted;
+  return true;
+}
 } // namespace
+
+namespace animatorTimeline {
+float snapStep(float duration) {
+  return duration > 0.0f ? std::min(1.0f, 1.0f / (duration * kFrameRate)) : 0.01f;
+}
+
+float snapTime(float time, float duration, bool free) {
+  if (free)
+    return clamp01(time);
+  const float step = snapStep(duration);
+  return clamp01(std::round(time / step) * step);
+}
+
+float timeAt(float x, float left, float width) { return width <= 0.0f ? 0.0f : clamp01((x - left) / width); }
+
+float xAt(float time, float left, float width) { return left + clamp01(time) * width; }
+} // namespace animatorTimeline
 
 std::string AnimatorDocument::format(const json &value) {
   std::string out;
@@ -703,4 +766,170 @@ bool AnimatorDocument::deleteLayer(const std::string &name, std::string &error) 
     }
   error = "there is no layer \"" + name + "\" to delete";
   return false;
+}
+
+bool AnimatorDocument::addEvent(const std::string &layerName, const std::string &stateName, const std::string &name,
+                                bool window, float at, std::string &error, int *index) {
+  json *set = state(layerName, stateName);
+  if (!set) {
+    error = "there is no state \"" + stateName + "\"";
+    return false;
+  }
+  if (!validName(name)) {
+    error = "an event needs a name";
+    return false;
+  }
+  if (!set->contains("clip") && !set->contains("blend")) {
+    error = "\"" + stateName + "\" plays nothing, so it has no events";
+    return false;
+  }
+  json event = json{{"name", name}};
+  if (window) {
+    const double from = std::min(roundTime(at), roundTime(1.0 - animatorTimeline::kDefaultWindow));
+    event["from"] = from;
+    event["to"] = roundTime(std::min(1.0, from + animatorTimeline::kDefaultWindow));
+  } else {
+    event["at"] = roundTime(at);
+  }
+  if (!set->contains("events") || !(*set)["events"].is_array())
+    (*set)["events"] = json::array();
+  json &events = (*set)["events"];
+  events.push_back(event);
+  int position = static_cast<int>(events.size()) - 1;
+  sortByStart(events, &position);
+  if (index)
+    *index = position;
+  touch();
+  return true;
+}
+
+bool AnimatorDocument::setEventAt(const std::string &layerName, const std::string &stateName, int index, float at,
+                                  std::string &error, int *moved) {
+  json *set = state(layerName, stateName);
+  json *event = eventAt(set, index, stateName, error);
+  if (!event)
+    return false;
+  if (event->contains("from")) {
+    error = "that event is a window, not a point";
+    return false;
+  }
+  (*event)["at"] = roundTime(at);
+  int position = index;
+  sortByStart((*set)["events"], &position);
+  if (moved)
+    *moved = position;
+  touch();
+  return true;
+}
+
+bool AnimatorDocument::setEventWindow(const std::string &layerName, const std::string &stateName, int index, float from,
+                                      float to, float minWidth, std::string &error, int *moved) {
+  json *set = state(layerName, stateName);
+  json *event = eventAt(set, index, stateName, error);
+  if (!event)
+    return false;
+  if (!event->contains("from")) {
+    error = "that event is a point, not a window";
+    return false;
+  }
+  const float least = std::clamp(minWidth, 0.0001f, 1.0f);
+  const float end = std::clamp(to, least, 1.0f);
+  const float start = std::clamp(from, 0.0f, end - least);
+  (*event)["from"] = roundTime(start);
+  (*event)["to"] = roundTime(end);
+  int position = index;
+  sortByStart((*set)["events"], &position);
+  if (moved)
+    *moved = position;
+  touch();
+  return true;
+}
+
+bool AnimatorDocument::convertEvent(const std::string &layerName, const std::string &stateName, int index, bool toWindow,
+                                    std::string &error, int *moved) {
+  json *set = state(layerName, stateName);
+  json *event = eventAt(set, index, stateName, error);
+  if (!event)
+    return false;
+  const bool window = event->contains("from");
+  if (window == toWindow) {
+    error = toWindow ? "that event is a window already" : "that event is a point already";
+    return false;
+  }
+  if (toWindow) {
+    const double from = std::min(roundTime(event->value("at", 0.0)), roundTime(1.0 - animatorTimeline::kDefaultWindow));
+    event->erase("at");
+    (*event)["from"] = from;
+    (*event)["to"] = roundTime(std::min(1.0, from + animatorTimeline::kDefaultWindow));
+  } else {
+    const double at = event->value("from", 0.0);
+    event->erase("from");
+    event->erase("to");
+    (*event)["at"] = roundTime(at);
+  }
+  int position = index;
+  sortByStart((*set)["events"], &position);
+  if (moved)
+    *moved = position;
+  touch();
+  return true;
+}
+
+bool AnimatorDocument::renameEvent(const std::string &layerName, const std::string &stateName, int index,
+                                   const std::string &name, std::string &error) {
+  json *event = eventAt(state(layerName, stateName), index, stateName, error);
+  if (!event)
+    return false;
+  if (!validName(name)) {
+    error = "an event needs a name";
+    return false;
+  }
+  (*event)["name"] = name;
+  touch();
+  return true;
+}
+
+bool AnimatorDocument::renameEvents(const std::string &layerName, const std::string &stateName, const std::string &from,
+                                    const std::string &to, std::string &error) {
+  json *set = state(layerName, stateName);
+  if (!set || !set->contains("events") || !(*set)["events"].is_array()) {
+    error = "there is no event \"" + from + "\" in \"" + stateName + "\"";
+    return false;
+  }
+  if (!validName(to)) {
+    error = "an event needs a name";
+    return false;
+  }
+  int count = 0;
+  for (json &event : (*set)["events"])
+    if (event.value("name", std::string()) == from) {
+      event["name"] = to;
+      ++count;
+    }
+  if (count == 0) {
+    error = "there is no event \"" + from + "\" in \"" + stateName + "\"";
+    return false;
+  }
+  touch();
+  return true;
+}
+
+bool AnimatorDocument::deleteEvent(const std::string &layerName, const std::string &stateName, int index,
+                                   std::string &error) {
+  json *set = state(layerName, stateName);
+  if (!eventAt(set, index, stateName, error))
+    return false;
+  (*set)["events"].erase((*set)["events"].begin() + index);
+  touch();
+  return true;
+}
+
+bool AnimatorDocument::sortEvents(const std::string &layerName, const std::string &stateName, int *index) {
+  json *set = state(layerName, stateName);
+  if (!set || !set->contains("events") || !(*set)["events"].is_array())
+    return false;
+  if (!sortByStart((*set)["events"], index))
+    return false;
+  touch();
+  return true;
 }

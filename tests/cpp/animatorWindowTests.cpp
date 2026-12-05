@@ -242,3 +242,89 @@ TEST_CASE(animator_renaming_a_param_keeps_the_running_value) {
   CHECK(machine.params.count("speed") == 0);
   CHECK_NEAR(machine.params.at("pace"), 0.4f, 1e-5f);
 }
+
+// --- The timeline: undo of a drag, a moved event heard at its new time, and the strip drawn ----------------------------
+
+TEST_CASE(animator_event_drag_is_one_undo_step_and_undo_puts_the_event_back) {
+  AnimatorDocument doc;
+  std::string error;
+  CHECK(doc.open(EngineConfig::resolveAsset(kMachine), kMachine, error));
+  // The machine has no events: add one, then drag it (several document writes, one step as the window records it)
+  CHECK(doc.addEvent("base", "walk", "step", false, 0.4f, error));
+  const nlohmann::ordered_json before = doc.document();
+  CHECK(doc.setEventAt("base", "walk", 0, 0.5f, error));
+  CHECK(doc.setEventAt("base", "walk", 0, 0.6f, error));
+  CHECK(doc.setEventAt("base", "walk", 0, 0.7f, error));
+  const nlohmann::ordered_json after = doc.document();
+
+  AssetHistory history;
+  AssetHistory::Step step;
+  step.kind = "animator";
+  step.asset = doc.asset();
+  step.before = before;
+  step.after = after;
+  step.dirtyBefore = true;
+  step.dirtyAfter = true;
+  history.push(step, 0);
+  const AssetHistory::Apply apply = [&doc](const AssetHistory::Step &s, bool undo) {
+    doc.restore(std::any_cast<nlohmann::ordered_json>(undo ? s.before : s.after));
+  };
+  CHECK(history.undo(apply));
+  CHECK(doc.document() == before);
+  CHECK(history.redo(apply));
+  CHECK(doc.document() == after);
+}
+
+TEST_CASE(animator_event_moved_on_the_timeline_fires_at_its_new_time_after_the_live_reload) {
+  // The fixture's "points" state loops Sway (2 s) with zero at 0, quarter at 0.25 and one at 1. Its quarter moves to 0.5 in
+  // the document, which is handed to the running machine: the quarter is then heard at 1 s, not at 0.5 s, and once a lap.
+  const std::string events = "../tests/fixtures/animators/events.json";
+  auto heard = std::make_shared<std::vector<float>>();
+  engine.onAnimationEvent([heard](const GameEntity &, const AnimationEvent &event) {
+    if (event.name == "quarter" && event.phase == AnimationEvent::Phase::Fire)
+      heard->push_back(0.0f);
+  });
+  auto &animation = engine.getSystemManager().getSystem<AnimationSystem>();
+  GameEntity entity = engine.create("Tentacle", Desc("models/tentacle/tentacle.glb"));
+  entity.setAnimator(events);
+
+  AnimatorDocument doc;
+  std::string error;
+  CHECK(doc.open(EngineConfig::resolveAsset(events), events, error));
+  int index = -1;
+  for (size_t i = 0; i < doc.state("base", "points")->value("events", nlohmann::json::array()).size(); ++i)
+    if ((*doc.state("base", "points"))["events"][i].value("name", std::string()) == "quarter")
+      index = static_cast<int>(i);
+  CHECK(index >= 0);
+  CHECK(doc.setEventAt("base", "points", index, 0.5f, error));
+  CHECK(animation.replaceGraph(events, nlohmann::json::parse(doc.document().dump())));
+  entity.trigger("points");
+
+  steps.seconds(0.7f, [heard]() { CHECK(heard->empty()); }); // not at 0.5 s any more
+  steps.seconds(0.6f, [heard]() { CHECK_EQ(heard->size(), size_t(1)); }); // at 1.0 s
+}
+
+TEST_CASE(animator_window_opens_with_a_selected_state_and_its_timeline_draws_without_error) {
+  // Opened with "walk" selected, the window (timeline included) is drawn; closed, it contributes nothing. The vertex counts
+  // here only show the window is drawn: the timeline's own strokes are not measured (the harness lays the body out small).
+  engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
+  auto &editor = engine.getSystemManager().getSystem<EditorUISystem>();
+  auto closed = std::make_shared<int>(0);
+  editor.openAnimator(kMachine, -1);
+  steps.step(3, [&editor]() { CHECK(editor.animatorShown()); ImGui::SetWindowFocus("Animator"); });
+  steps.step(2, [&editor]() {
+    editor.animatorView().selection = AnimatorView::Selection::State;
+    editor.animatorView().name = "walk";
+  });
+  steps.step(3, [&editor, closed]() {
+    CHECK(editor.animatorShown());
+    CHECK(editor.animatorView().timelineOpen);
+    CHECK(drawnVertices() > 0);
+    *closed = drawnVertices();
+    editor.toggleAnimator();
+  });
+  steps.step(3, [&editor, closed]() {
+    CHECK(!editor.animatorShown());
+    CHECK(drawnVertices() < *closed);
+  });
+}
