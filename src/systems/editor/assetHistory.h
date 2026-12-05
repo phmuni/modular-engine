@@ -52,6 +52,8 @@ public:
   bool redo(const Apply &apply);
 
   void clear();
+  // Drops the steps of one kind (the Animator window's steps when another file opens or the window closes)
+  void removeKind(const std::string &kind);
   size_t undoCount() const { return m_undo.size(); }
   size_t redoCount() const { return m_redo.size(); }
 

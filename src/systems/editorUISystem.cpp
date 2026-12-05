@@ -241,6 +241,7 @@ void EditorUISystem::buildDefaultLayout(ImGuiID dockSpace, float width, float he
   ImGui::DockBuilderDockWindow("Properties", rightColumn);
   ImGui::DockBuilderDockWindow("Assets", bottom);
   ImGui::DockBuilderDockWindow("Profiler", bottom); // a tab beside Assets, until it is opened
+  ImGui::DockBuilderDockWindow("Animator", bottom); // likewise
   ImGui::DockBuilderDockWindow(kGamePanel, center);
   ImGui::DockBuilderFinish(dockSpace);
 }
@@ -894,6 +895,10 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     m_profilerWasOpen = false;
   if (panels && m_showWorld)
     renderWorldWindow(engine, systemManager, componentManager);
+  if (panels && m_showAnimator)
+    renderAnimatorWindow(engine, systemManager, componentManager);
+  else
+    m_animatorKeys = false;
   renderPlayToolbar(engine, systemManager);
   m_gizmoShown = false;
   updateBodyGrab(engine);
@@ -915,6 +920,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   handleClickSelection(engine, systemManager, componentManager);
   endEditTracking(engine);
   commitAssetEdit(engine);
+  syncAnimatorGraph(engine);
 }
 
 void EditorUISystem::toggleMaximized() {
@@ -957,6 +963,8 @@ void EditorUISystem::handleEditShortcuts(Engine &engine, SystemManager &systemMa
   }
   if (io.WantTextInput || io.KeyAlt || systemManager.getSystem<CameraSystem>().isNavigating())
     return;
+  if (m_animatorKeys)
+    return; // the Animator canvas takes Delete and Ctrl+C/V/D for its own selection (renderAnimatorWindow)
   if (io.KeyCtrl && !io.KeyShift) {
     if (ImGui::IsKeyPressed(ImGuiKey_D, false))
       duplicateSelected(engine, systemManager, componentManager);
@@ -3270,8 +3278,10 @@ void drawReflectedField(const ReflectedField &field, void *component) {
 }
 // The Animation State Machine section: the definition file (typed, or dropped from the asset browser), the state it
 // is in, and a widget per parameter, so a character can be driven from here while the game plays
-void drawAnimationStateMachine(Engine &engine, SystemManager &systemManager, Entity entity,
+// Returns true when "Open in Animator" was pressed
+bool drawAnimationStateMachine(Engine &engine, SystemManager &systemManager, Entity entity,
                                AnimationStateMachine &machine) {
+  bool openRequested = false;
   static char pathBuffer[256] = "";
   static Entity pathEntity = -1;
   static std::string shownPath;
@@ -3299,18 +3309,18 @@ void drawAnimationStateMachine(Engine &engine, SystemManager &systemManager, Ent
     engine.setAnimator(entity, *path);
     // setAnimator with "" removed the component
     if (!engine.has<AnimationStateMachine>(entity))
-      return;
+      return false;
   }
 
   auto &animationSystem = systemManager.getSystem<AnimationSystem>();
   const std::shared_ptr<const AnimationGraph> graph = animationSystem.graph(machine.path);
   if (machine.path.empty()) {
     ImGui::TextDisabled("No file yet");
-    return;
+    return false;
   }
   if (!graph) {
     ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "The file did not load (see the log)");
-    return;
+    return false;
   }
 
   // The animation events' windows open in a layer, by name: " [damage, invulnerable]"
@@ -3335,6 +3345,9 @@ void drawAnimationStateMachine(Engine &engine, SystemManager &systemManager, Ent
     engine.setAnimator(entity, machine.path);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Back to the default state with the parameters at their initial values");
+  ImGui::SameLine();
+  if (ImGui::SmallButton("Open in Animator##statemachine"))
+    openRequested = true;
   // The layers on top of it: where each is and how much of it shows now (its weight times its presence)
   for (const AnimationStateMachine::LayerState &layer : machine.layers)
     ImGui::TextDisabled("  %s: %s (weight %.2f)%s", layer.name.c_str(), layer.state.c_str(), layer.effectiveWeight,
@@ -3358,6 +3371,7 @@ void drawAnimationStateMachine(Engine &engine, SystemManager &systemManager, Ent
       ImGui::TextDisabled(value != 0.0f ? "trigger (raised)" : "trigger");
     }
   }
+  return openRequested;
 }
 
 } // namespace
@@ -3837,8 +3851,9 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
       }
       if (!earlyOut) {
         ImGui::Separator();
-        drawAnimationStateMachine(engine, systemManager, selectedEntity,
-                                  componentManager.get<AnimationStateMachine>(selectedEntity));
+        AnimationStateMachine &machine = componentManager.get<AnimationStateMachine>(selectedEntity);
+        if (drawAnimationStateMachine(engine, systemManager, selectedEntity, machine))
+          openAnimator(machine.path, selectedEntity);
       }
     }
   }

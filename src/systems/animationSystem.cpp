@@ -1001,6 +1001,42 @@ std::shared_ptr<const AnimationGraph> AnimationSystem::graph(const std::string &
   return m_graphs.emplace(path, cached).first->second.graph;
 }
 
+void AnimationSystem::renameParameter(const std::string &path, const std::string &from, const std::string &to) {
+  m_componentManager.forEachComponent<AnimationStateMachine>([&](Entity, AnimationStateMachine &machine) {
+    if (machine.path != path)
+      return;
+    auto it = machine.params.find(from);
+    if (it == machine.params.end())
+      return;
+    const float value = it->second;
+    machine.params.erase(it);
+    machine.params[to] = value;
+  });
+}
+
+float AnimationSystem::clipDuration(Entity entity, const std::string &clip) const {
+  const MeshAnimation *animation = animationOf(entity);
+  const int index = animation ? animation->findClip(clip) : -1;
+  return index < 0 ? 0.0f : animation->clips[index].duration;
+}
+
+bool AnimationSystem::replaceGraph(const std::string &path, const nlohmann::json &data) {
+  auto parsed = std::make_shared<AnimationGraph>();
+  std::string reason;
+  if (!AnimationGraph::parse(data, *parsed, reason))
+    return false;
+  CachedGraph cached;
+  cached.graph = parsed;
+  cached.exists = true;
+  std::error_code error;
+  cached.modified = std::filesystem::last_write_time(EngineConfig::resolveAsset(path), error);
+  m_graphs[path] = cached;
+  // Masks worked out for the definition it replaces are of no use now (as in reloadChangedGraphs)
+  for (auto it = m_masks.begin(); it != m_masks.end();)
+    it = it->second.graph.use_count() <= 1 ? m_masks.erase(it) : std::next(it);
+  return true;
+}
+
 void AnimationSystem::reloadChangedGraphs() {
   // A couple of times a second: a file edited while the game runs (or the editor is open) is read again
   if (++m_graphCheck < 30)
@@ -1015,8 +1051,19 @@ void AnimationSystem::reloadChangedGraphs() {
       changed.push_back(path);
   }
   for (const std::string &path : changed) {
+    std::error_code error;
+    // A file that no longer loads keeps the machines on the version that did: the reason is logged by graph()
+    const std::shared_ptr<const AnimationGraph> previous = m_graphs[path].graph;
     m_graphs.erase(path);
-    graph(path);
+    if (!graph(path) && previous) {
+      CachedGraph cached;
+      cached.graph = previous;
+      cached.exists = std::filesystem::exists(EngineConfig::resolveAsset(path), error);
+      if (cached.exists)
+        cached.modified = std::filesystem::last_write_time(EngineConfig::resolveAsset(path), error);
+      m_graphs[path] = cached;
+      LOG_W("[Animation] %s: the running machines keep the last version that loaded", path.c_str());
+    }
   }
   // Masks worked out for a definition that was replaced are of no use now
   for (auto it = m_masks.begin(); it != m_masks.end();)

@@ -1094,6 +1094,16 @@ panel on its `File` field, or on an entity in the viewport), its current state, 
 checkbox, a button for a trigger) to drive a character while the game plays, and under the state, each layer with its state
 and its weight now (read only).
 
+### Animator window
+
+View > Animator (or "Open in Animator" in a Properties section, or double-click a file under `animators/` in Assets) opens a state machine file as a node graph. Each layer has its own canvas (the tabs above it), with the parameters on the left and the selected state, transition, layer or parameter on the right.
+
+- **Edit:** right-click the canvas for New state or New blend state, right-click a node for Set default, Make transition (then click the target) or Delete. Shift+drag from a node onto another makes a transition. Drag nodes to place them, middle-drag, Alt+drag or right-drag to pan, the wheel to zoom, F to frame all. While the window has the keyboard (or the mouse is over its canvas), Delete and Ctrl+C/V/D act on the canvas selection, not on the scene. Delete removes the selection. A transition's conditions, its priority among the transitions from the same state (Move up/Move down) and a state's clip, blend, speed, loop, root motion, foot IK and events are edited in the inspector.
+- **Save:** Save writes the file in a compact layout (short objects on one line), keeping keys the editor does not know. A file that does not load is shown in red, and Save asks before writing it.
+- **Undo:** each edit is an undo step, shared with Ctrl+Z for the scene. Revert drops the unsaved edits.
+- **Live reload:** every valid edit that changes the machine (node moves do not) reaches the running machines at once (in edit mode and in Play), without restarting the scene. A running machine keeps its state if that state still exists, else it goes to the default, and keeps its parameter values. A file that fails to load keeps the last version that did running (the error goes to the log). Its live state shows a progress bar of the clip it plays.
+- **Positions:** node positions are kept in a top-level `"editor"` object (`"positions": {"base": {"locomotion": [x, y]}}`). The runtime ignores it. A state without a position is laid out automatically.
+
 ### Animation layers
 
 A state machine file can have layers that play over the top-level states (the base layer, called `"base"`): swing a sword

@@ -223,6 +223,8 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
     if (ImGui::MenuItem("Profiler", nullptr, &profiler))
       engine.setState(Toggle::ShowProfiler, profiler);
     ImGui::MenuItem("World", nullptr, &m_showWorld);
+    if (ImGui::MenuItem("Animator", nullptr, m_showAnimator))
+      toggleAnimator();
     ImGui::EndMenu();
   }
 

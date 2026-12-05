@@ -40,6 +40,15 @@ public:
   // A state machine's definition, read from the file once and again after it changes on disk; null for a file that is
   // missing or invalid (logged once, with the reason). The pointer stays good while the caller holds it.
   std::shared_ptr<const AnimationGraph> graph(const std::string &path);
+  // The Animator window's live reload: the definition of `path` becomes `data` at once (running machines take it on
+  // their next frame), until the file changes on disk. False, with the machine unchanged, when `data` does not parse.
+  bool replaceGraph(const std::string &path, const nlohmann::json &data);
+  // Forgets a definition so the next graph() reads the file again (the Animator window's Discard and Revert)
+  void forgetGraph(const std::string &path) { m_graphs.erase(path); }
+  // Gives the running machines of this file the value of a parameter the window renamed in it, so it survives the rename
+  void renameParameter(const std::string &path, const std::string &from, const std::string &to);
+  // The length in seconds of a clip of the entity's model (0 when it has none): the Animator window's progress bar
+  float clipDuration(Entity entity, const std::string &clip) const;
   // Puts the entity's state machine in its default state if it has not started (the Animator is added if needed)
   void startMachine(Entity entity);
   // Makes the machine start over from the default state with every parameter at the file's initial value

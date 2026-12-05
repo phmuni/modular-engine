@@ -1,5 +1,7 @@
 #include "systems/editor/assetHistory.h"
 
+#include <algorithm>
+
 // Timeline positions: an engine step numbered n sits at 2n, an asset step taken while the engine's counter was n at
 // 2n + 1 (after that step, before the next one).
 namespace {
@@ -84,4 +86,12 @@ void AssetHistory::clear() {
   m_undo.clear();
   m_redo.clear();
   m_editing = false;
+}
+
+void AssetHistory::removeKind(const std::string &kind) {
+  auto same = [&kind](const Step &step) { return step.kind == kind; };
+  m_undo.erase(std::remove_if(m_undo.begin(), m_undo.end(), same), m_undo.end());
+  m_redo.erase(std::remove_if(m_redo.begin(), m_redo.end(), same), m_redo.end());
+  if (m_editing && m_pending.kind == kind)
+    m_editing = false;
 }

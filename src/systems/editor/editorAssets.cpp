@@ -79,6 +79,9 @@ void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManag
   case Kind::Scene:
     requestSceneLoad(engine, event.path);
     break;
+  case Kind::Animator:
+    openAnimator(event.path, -1);
+    break;
   case Kind::Model:
   case Kind::Prefab: {
     // In front of the camera, as Add Entity > Prefab does

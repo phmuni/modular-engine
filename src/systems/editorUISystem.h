@@ -13,6 +13,7 @@
 #include <glm/gtc/quaternion.hpp>
 #include <string>
 #include "systems/editor/assetHistory.h"
+#include "systems/editor/animatorDocument.h"
 #include <unordered_set>
 #include <vector>
 #include "components/transform.h"
@@ -103,6 +104,17 @@ public:
 
   // The Profiler panel is open (it records only while it is)
   bool profilerShown() const { return m_renderUI && m_showProfiler; }
+  // The Animator window (editor/animatorWindow.cpp): opens a state machine file in it (asks first about unsaved edits
+  // of the file shown); `preview` is the entity whose machine the canvas follows (-1 none)
+  void openAnimator(const std::string &asset, Entity preview);
+  void toggleAnimator(); // View > Animator: closes it (asking first about unsaved edits) or shows it
+  bool animatorShown() const { return m_showAnimator; }
+  // The window's view state (the tests select a state or a transition through it) and whether the Animator has the keys
+  // (Delete, Ctrl+C...): the editor's own shortcuts leave them alone then
+  AnimatorView &animatorView() { return m_animatorView; }
+  bool animatorOwnsKeys() const { return m_animatorKeys; }
+  void setSelection(std::vector<Entity> entities);
+  void selectOnly(Entity entity);
 
   // Feeds the performance overlay: the whole frame, and the part spent in update + render before the buffer swap
   void recordFrame(float frameSeconds, float workSeconds);
@@ -114,8 +126,6 @@ private:
   // last of m_selection.
   std::vector<Entity> m_selection;
   Entity m_selectionAnchor = -1; // where a Shift+click range starts: the entity last clicked without Shift
-  void setSelection(std::vector<Entity> entities);
-  void selectOnly(Entity entity);
   void toggleSelected(Entity entity);
   // The selected entities that have no selected ancestor: what moves, duplicates and deletes (the rest follow them)
   std::vector<Entity> selectionRoots(ComponentManager &componentManager) const;
@@ -314,6 +324,29 @@ private:
   void commitAssetEdit(Engine &engine);
   void undoOrRedo(Engine &engine, bool redo);
   void applyAssetStep(Engine &engine, const AssetHistory::Step &step, bool undo);
+  // The Animator window (View > Animator; editor/animatorWindow.cpp): a state machine file as a node graph, edited in
+  // place and saved to it (editor/animatorDocument.h). Its edits are asset steps of kind "animator" (Ctrl+Z).
+  void renderAnimatorWindow(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  void requestAnimatorClose();
+  void syncAnimatorGraph(Engine &engine); // the running machines take each valid edit (the file's name is the key)
+  bool m_showAnimator = false;
+  AnimatorDocument m_animator;
+  AnimatorView m_animatorView;
+  enum class AnimatorAsk { None, Close, Open, Invalid };
+  AnimatorAsk m_animatorAsk = AnimatorAsk::None; // a question the window asks (unsaved edits, an invalid save)
+  std::string m_animatorNext;                    // the file an Open asked for
+  Entity m_animatorNextPreview = -1;
+  std::string m_animatorError;                   // why the last edit, save or open was refused
+  void renderAnimatorDialogs(Engine &engine);    // the unsaved-changes and invalid-save questions (drawn even when hidden)
+  bool m_animatorKeys = false;                   // the canvas or the window has the keyboard (see animatorOwnsKeys)
+  nlohmann::ordered_json m_animatorBefore;       // the document as the last undo step saw it (copied only on change)
+  bool m_animatorBeforeDirty = false;
+  int m_animatorSnapRevision = -1;               // the document revision m_animatorBefore was taken at
+  std::string m_animatorInvalid;                 // what is wrong with the file ("" when it loads), see validate()
+  int m_animatorInvalidRevision = -1;            // the graph revision m_animatorInvalid was worked out at
+  int m_animatorLiveRevision = -1;               // the graph revision the running machines were last given
+  int m_animatorFocus = 0;
+  bool m_animatorWasOpen = false;
   // Edit in viewport (the Joint section; editor/jointEditor.cpp): the joint's handles replace the entity's gizmo
   bool m_jointEdit = false;
   enum class JointHandle { Anchor, TargetAnchor, Axis };

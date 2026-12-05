@@ -97,6 +97,8 @@ void EditorUISystem::commitAssetEdit(Engine &engine) {
                                        engine.undoSequence());
   } else if (step.kind == "world") {
     pushed = m_assetHistory.commitEdit(m_worldEdit, m_worldDirty, true, engine.undoSequence());
+  } else if (step.kind == "animator" && m_animator.isOpen()) {
+    pushed = m_assetHistory.commitEdit(m_animator.document(), m_animator.dirty(), true, engine.undoSequence());
   } else {
     m_assetHistory.cancelEdit();
   }
@@ -126,6 +128,11 @@ void EditorUISystem::undoOrRedo(Engine &engine, bool redo) {
 // Puts an asset step's state back in memory (the files are not touched: Save writes them)
 void EditorUISystem::applyAssetStep(Engine &engine, const AssetHistory::Step &step, bool undo) {
   const bool dirty = undo ? step.dirtyBefore : step.dirtyAfter;
+  if (step.kind == "animator") {
+    // The Animator window's document: the whole file as it was (the running machines follow in syncAnimatorGraph)
+    m_animator.restore(std::any_cast<nlohmann::ordered_json>(undo ? step.before : step.after));
+    return;
+  }
   if (step.kind == "ragdoll") {
     const nlohmann::json state = std::any_cast<nlohmann::json>(undo ? step.before : step.after);
     engine.getSystemManager().getSystem<RagdollSystem>().setOverrides(step.mesh, state, step.asset);
