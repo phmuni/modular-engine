@@ -581,6 +581,24 @@ void AnimationSystem::update(float deltaTime) {
     if (!animation)
       return;
 
+    // The editor's preview of a clip at a time takes the place of everything else (see setPreviewPose)
+    if (!m_previews.empty()) {
+      const auto preview = m_previews.find(entity);
+      if (preview != m_previews.end()) {
+        Animator shown;
+        shown.clip = preview->second.clip;
+        shown.time = preview->second.time;
+        shown.playing = false;
+        if (evaluate(entity, 0, shown, *animation, 0.0f, true, pose, nullptr, nullptr, nullptr))
+          SkeletonPose::jointMatrices(animation->skeleton, pose, m_nodeGlobals[entity], m_joints[entity]);
+        else {
+          m_joints[entity] = animation->restJointMatrices;
+          m_nodeGlobals[entity] = animation->restGlobals;
+        }
+        return;
+      }
+    }
+
     AnimationStateMachine *machine = m_componentManager.tryGet<AnimationStateMachine>(entity);
     std::shared_ptr<const AnimationGraph> layered;
     int baseState = -1;
@@ -665,6 +683,7 @@ void AnimationSystem::update(float deltaTime) {
     it = m_componentManager.has<Animator>(it->first) ? std::next(it) : m_lookAts.erase(it);
   for (auto it = m_overrides.begin(); it != m_overrides.end();)
     it = m_componentManager.has<Animator>(it->first) ? std::next(it) : m_overrides.erase(it);
+  m_previews.clear(); // one update each
   for (auto it = m_footStates.begin(); it != m_footStates.end();) // an entity foot IK did not look at is done with it
     it = it->second.seen ? std::next(it) : m_footStates.erase(it);
   for (auto &[entity, footState] : m_footStates)
@@ -1557,4 +1576,8 @@ const std::vector<glm::mat4> *AnimationSystem::getJointMatrices(Entity entity) c
   const Model *model = m_componentManager.tryGet<Model>(entity);
   const MeshAnimation *animation = model ? m_resourceSystem.getMesh(model->meshHandle).getAnimation() : nullptr;
   return animation ? &animation->restJointMatrices : nullptr;
+}
+
+void AnimationSystem::setPreviewPose(Entity entity, const std::string &clip, float time) {
+  m_previews[entity] = PreviewPose{clip, time};
 }

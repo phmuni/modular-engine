@@ -424,16 +424,39 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
 
   // The three columns: the sidebars take a fifth of the width each (between their minimum and maximum), the canvas the rest
   const float available = ImGui::GetContentRegionAvail().x;
-  const float sideWidth = std::clamp(available * 0.2f, 170.0f * scale, 280.0f * scale);
-  const float canvasWidth = std::max(200.0f * scale, available - 2.0f * sideWidth - 3.0f * ImGui::GetStyle().ItemSpacing.x);
+  // Each sidebar can be dragged wider or narrower by the splitter beside it (kept while the editor runs)
+  const float splitter = 6.0f * scale;
+  const float automatic = std::clamp(available * 0.2f, 170.0f * scale, 280.0f * scale);
+  const float most = std::max(120.0f * scale, available * 0.4f);
+  const float leftWidth = std::clamp(view.leftWidth > 0.0f ? view.leftWidth : automatic, 120.0f * scale, most);
+  const float rightWidth = std::clamp(view.rightWidth > 0.0f ? view.rightWidth : automatic, 120.0f * scale, most);
+  const float canvasWidth = std::max(200.0f * scale, available - leftWidth - rightWidth - 2.0f * splitter);
   // The timeline takes the bottom strip of the full width when it is shown (its spacing included); in a short panel it
   // gives up height so the canvas keeps at least about half of it
   const float timelineHeight =
       std::min(kTimelineHeight * scale, std::max(60.0f * scale, ImGui::GetContentRegionAvail().y * 0.45f));
   const float timelineSpace = view.timelineOpen ? timelineHeight + ImGui::GetStyle().ItemSpacing.y : 0.0f;
+  // A splitter: a thin handle the height of the columns; dragging it moves `width` (sign: which way widens it)
+  auto splitterHandle = [&](const char *id, float &width, float current, float sign) {
+    ImGui::SameLine(0.0f, 0.0f);
+    const float height = std::max(1.0f, ImGui::GetContentRegionAvail().y - timelineSpace);
+    ImGui::InvisibleButton(id, ImVec2(splitter, height));
+    if (ImGui::IsItemHovered() || ImGui::IsItemActive())
+      ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+    if (ImGui::IsItemActive())
+      width = std::clamp(current + sign * ImGui::GetIO().MouseDelta.x, 120.0f * scale, most);
+    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+      width = 0.0f; // back to the default
+    const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
+    ImGui::GetWindowDrawList()->AddLine(ImVec2((min.x + max.x) * 0.5f, min.y + 4.0f * scale),
+                                        ImVec2((min.x + max.x) * 0.5f, max.y - 4.0f * scale),
+                                        ImGui::IsItemActive() || ImGui::IsItemHovered() ? IM_COL32(120, 160, 220, 255)
+                                                                                         : IM_COL32(70, 72, 80, 255));
+    ImGui::SameLine(0.0f, 0.0f);
+  };
 
   // Left: the parameters, with the selected one's fields and its live value
-  ImGui::BeginChild("animator-params", ImVec2(sideWidth, -timelineSpace), true);
+  ImGui::BeginChild("animator-params", ImVec2(leftWidth, -timelineSpace), true);
   ImGui::TextUnformatted("Parameters");
   if (ImGui::SmallButton("+ Parameter"))
     ImGui::OpenPopup("animator-add-param");
@@ -519,7 +542,7 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
     }
   }
   ImGui::EndChild();
-  ImGui::SameLine();
+  splitterHandle("##animator-split-left", view.leftWidth, leftWidth, 1.0f);
 
   // Middle: the canvas of the layer
   ImGui::BeginChild("animator-canvas", ImVec2(canvasWidth, -timelineSpace), true,
@@ -920,10 +943,10 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
   }
   draw->PopClipRect();
   ImGui::EndChild();
-  ImGui::SameLine();
+  splitterHandle("##animator-split-right", view.rightWidth, rightWidth, -1.0f);
 
   // Right: the selection's fields
-  ImGui::BeginChild("animator-inspector", ImVec2(sideWidth, -timelineSpace), true);
+  ImGui::BeginChild("animator-inspector", ImVec2(rightWidth, -timelineSpace), true);
   if (view.selection == AnimatorView::Selection::State) {
     json *state = doc.state(layer, view.name);
     if (!state) {
@@ -1421,8 +1444,8 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
         return Hit();
       };
 
-      // The playhead: the running state's time (when the clip's length is known), else the edit-mode one
-      const bool running = machine && live.state == view.name && duration > 0.0f;
+      // The playhead: the running state's time (when the clip's length is known and the game runs), else the ruler's
+      const bool running = machine && live.state == view.name && duration > 0.0f && !engine.isFrozen();
       float playAt = view.scrub;
       if (running)
         playAt = timelineState->value("loop", true) ? std::fmod(live.time, duration) / duration
@@ -1506,8 +1529,11 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
       // Click: the ruler scrubs (when not running), an event is selected and may be dragged, empty space clears the selection
       if (areaHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         if (inRuler) {
-          if (!running)
+          if (!running) {
             view.eventDrag = AnimatorView::EventDrag::Scrub;
+            view.posing = true;
+            view.posingOwner = owner;
+          }
         } else {
           const Hit hit = hitTest();
           if (hit.index >= 0) {
@@ -1572,6 +1598,16 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
             break;
           }
         }
+      }
+
+      // The preview character at the playhead, while the game is frozen (editing or paused) and the ruler was used for
+      // this state; a blend shows its first clip at that point of the cycle
+      if (view.posing && (view.posingOwner != owner || !engine.isFrozen() || empty || view.preview < 0))
+        view.posing = false;
+      if (view.posing) {
+        const std::string clip = clipOf(*timelineState);
+        const float length = duration > 0.0f ? duration : animation.clipDuration(view.preview, clip);
+        animation.setPreviewPose(view.preview, clip, playAt * length);
       }
 
       // Right-click on an event: its menu

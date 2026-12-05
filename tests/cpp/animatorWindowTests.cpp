@@ -350,3 +350,35 @@ TEST_CASE(animator_selecting_a_state_with_unsorted_events_does_not_edit_it) {
     CHECK_EQ(editor.animatorDocument().document()["states"][0]["events"][0].value("name", std::string()), std::string("late"));
   });
 }
+
+namespace {
+// How far apart two sets of joint matrices are (the largest difference of any element)
+float poseDifference(const std::vector<glm::mat4> &a, const std::vector<glm::mat4> &b) {
+  float most = a.size() == b.size() ? 0.0f : 1e9f;
+  for (size_t i = 0; i < std::min(a.size(), b.size()); ++i)
+    for (int c = 0; c < 4; ++c)
+      most = std::max(most, glm::length(a[i][c] - b[i][c]));
+  return most;
+}
+} // namespace
+
+TEST_CASE(animator_preview_pose_shows_a_clip_for_one_update_and_leaves_the_animator_alone) {
+  // The tentacle plays Sway, paused (so its pose stands still). A preview of Twist at 0.5 s shows for the update it was
+  // asked for; the next one is Sway's pose again, and the Animator still says Sway where it was.
+  auto &animation = engine.getSystemManager().getSystem<AnimationSystem>();
+  GameEntity entity = engine.create("Tentacle", Desc(kModel));
+  entity.play("Sway", 0.0f);
+  auto still = std::make_shared<std::vector<glm::mat4>>();
+  steps.step(10, [&engine]() { engine.time().setPaused(true); });
+  steps.step(2, [&animation, entity, still]() {
+    *still = *animation.getJointMatrices(entity.id());
+    animation.setPreviewPose(entity.id(), "Twist", 0.5f);
+  });
+  steps.step(1, [&engine, &animation, entity, still]() {
+    CHECK(poseDifference(*animation.getJointMatrices(entity.id()), *still) > 0.01f); // Twist shows
+    CHECK_EQ(engine.get<Animator>(entity.id()).clip, std::string("Sway"));
+  });
+  steps.step(1, [&animation, entity, still]() {
+    CHECK(poseDifference(*animation.getJointMatrices(entity.id()), *still) < 1e-4f); // back to Sway, as it stood
+  });
+}

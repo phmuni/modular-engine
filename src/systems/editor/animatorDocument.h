@@ -38,6 +38,12 @@ struct AnimatorView {
   float dragFrom = 0.0f, dragTo = 0.0f; // the window when a whole window's drag started
   float dragStart = 0.0f;               // the normalized time under the mouse when that drag started
   float scrub = 0.0f;                   // the playhead when the state is not running (normalized)
+  // The preview character shows the selected state's clip at the playhead (the ruler was scrubbed while the game is
+  // frozen); off when another state is selected or the game runs
+  bool posing = false;
+  // The sidebars' widths, dragged by the splitters beside the canvas (0: a fifth of the window, the default)
+  float leftWidth = 0.0f, rightWidth = 0.0f;
+  std::string posingOwner;
   bool eventAsWindow = false;           // the add popup's choice: a window or a point
   int eventRename = 0;                  // what the rename popup renames: 1 this event, 2 every event of its name
   char eventText[128] = "";             // the name the add and rename popups type

@@ -132,6 +132,11 @@ public:
   void setPoseOverride(Entity entity, const std::vector<glm::mat4> &globals, const std::vector<uint8_t> &active,
                        float weight);
   void clearPoseOverride(Entity entity);
+  // The editor's preview (the Animator window's timeline scrubbed while the game is frozen): in the next update the
+  // entity shows `clip` at `time` seconds instead of what its Animator and machine say, with no layers, IK or events.
+  // For that one update only (the window asks again each frame it wants it), and nothing of it is saved: the component
+  // is not touched.
+  void setPreviewPose(Entity entity, const std::string &clip, float time);
   // Where each node of the entity's skeleton is in the model's space now (pose or rest pose); null without a skinned
   // model
   const std::vector<glm::mat4> *getNodeGlobals(Entity entity) const;
@@ -347,4 +352,10 @@ private:
   std::unordered_map<Entity, std::vector<glm::mat4>> m_joints;
   std::unordered_map<Entity, std::vector<glm::mat4>> m_nodeGlobals;
   std::vector<NodePose> m_scratch, m_fadePose, m_layerPose; // scratch
+
+  struct PreviewPose {
+    std::string clip;
+    float time = 0.0f;
+  };
+  std::unordered_map<Entity, PreviewPose> m_previews;
 };
