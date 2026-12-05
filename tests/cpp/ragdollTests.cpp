@@ -229,3 +229,47 @@ TEST_CASE(ragdoll_an_entity_with_no_skinned_model_is_refused) {
     CHECK(!box.isRagdoll());
   });
 }
+
+TEST_CASE(ragdoll_pieces_collide_with_each_other_except_the_joined_ones) {
+  // Lying on the floor, the pieces that may touch (an arm and the chest, a leg and the other leg) are not inside each
+  // other: in the old model no two pieces collided and they came to rest about 13 cm into one another
+  makeFloor(engine);
+  Knight k = makeKnight(engine, "K", 0, 1.5f);
+  steps.step(10, [k]() mutable { CHECK(k.model.ragdoll(true)); });
+  steps.seconds(4.0f, [&engine, k]() {
+    const int id = ragdolls(engine).physicsId(k.model.id());
+    CHECK(physics(engine).ragdollSane(id, 1000.0f));
+    CHECK(physics(engine).ragdollSelfOverlap(id) < 0.02f);
+    CHECK(fastest(engine, k.model.id()) < 0.2f); // at rest: the pieces do not fight each other
+  });
+}
+
+TEST_CASE(ragdoll_a_character_walks_through_it_and_shoves_the_pieces) {
+  // Another character walking over the body lying there neither stops nor climbs on it: it goes through at its height,
+  // and the pieces it meets are pushed out of its way
+  makeFloor(engine);
+  Knight k = makeKnight(engine, "K", 0, 0.95f);
+  auto before = std::make_shared<std::vector<glm::mat4>>();
+  auto walker = std::make_shared<GameEntity>();
+  auto highest = std::make_shared<float>(0.0f);
+  steps.step(10, [k]() mutable { CHECK(k.model.ragdoll(true)); });
+  steps.seconds(4.0f, [&engine, k, before, walker]() {
+    *before = framesOf(engine, k.model.id());
+    *walker = engine.create("Walker", Desc().at(-3, 0.95f, 0).character());
+  });
+  for (int i = 0; i < 180; ++i)
+    steps.step(1, [&engine, walker, highest]() {
+      engine.get<CharacterController>(walker->id()).move = glm::vec3(2.5f, 0, 0);
+      *highest = std::max(*highest, walker->position().y);
+    });
+  steps.step(1, [&engine, k, before, walker, highest]() {
+    CHECK(walker->position().x > 3.5f);  // through
+    CHECK(*highest < 1.0f);              // not over it: it stood at 0.9
+    const std::vector<glm::mat4> after = framesOf(engine, k.model.id());
+    float most = 0.0f;
+    for (size_t i = 0; i < after.size(); ++i)
+      most = std::max(most, glm::length(position(after[i]) - position((*before)[i])));
+    CHECK(most > 0.15f); // shoved
+    CHECK(physics(engine).ragdollSane(ragdolls(engine).physicsId(k.model.id()), 1000.0f));
+  });
+}

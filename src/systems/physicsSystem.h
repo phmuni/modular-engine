@@ -150,6 +150,8 @@ public:
   void ragdollImpulse(int id, const glm::vec3 &impulse, const glm::vec3 &point);
   // How far, in degrees, the worst joint is outside its limits now (0: all within)
   float ragdollLimitExcess(int id) const;
+  // How deep, in world units, the worst two of its pieces that collide with each other are inside one another now
+  float ragdollSelfOverlap(int id) const;
   // The bodies' frames and velocities are finite and none is out in the distance (a ragdoll that blew up is not)
   bool ragdollSane(int id, float maxDistance) const;
 

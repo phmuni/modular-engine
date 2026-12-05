@@ -28,6 +28,7 @@
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Collision/TransformedShape.h>
 #include <Jolt/Physics/Collision/ContactListener.h>
+#include <Jolt/Physics/Collision/GroupFilterTable.h>
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/ShapeCast.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
@@ -61,6 +62,44 @@ namespace {
 constexpr float kStep = 1.0f / 60.0f;
 // Set in the user data of a ragdoll's bodies (the entity number stays in the low bits, which is all a cast to Entity reads)
 constexpr JPH::uint64 kRagdollMark = 1ull << 62;
+
+// The closest distance between segments p0-p1 and q0-q1
+float segmentDistance(const glm::vec3 &p0, const glm::vec3 &p1, const glm::vec3 &q0, const glm::vec3 &q1) {
+  const glm::vec3 d1 = p1 - p0, d2 = q1 - q0, r = p0 - q0;
+  const float a = glm::dot(d1, d1), e = glm::dot(d2, d2), f = glm::dot(d2, r);
+  float s = 0.0f, t = 0.0f;
+  if (a <= 1e-8f && e <= 1e-8f)
+    return glm::length(r);
+  if (a <= 1e-8f) {
+    t = std::clamp(f / e, 0.0f, 1.0f);
+  } else {
+    const float c = glm::dot(d1, r);
+    if (e <= 1e-8f) {
+      s = std::clamp(-c / a, 0.0f, 1.0f);
+    } else {
+      const float b = glm::dot(d1, d2), denom = a * e - b * b;
+      s = denom > 1e-8f ? std::clamp((b * f - c * e) / denom, 0.0f, 1.0f) : 0.0f;
+      t = (b * s + f) / e;
+      if (t < 0.0f) {
+        t = 0.0f;
+        s = std::clamp(-c / a, 0.0f, 1.0f);
+      } else if (t > 1.0f) {
+        t = 1.0f;
+        s = std::clamp((b - c) / a, 0.0f, 1.0f);
+      }
+    }
+  }
+  return glm::length((p0 + d1 * s) - (q0 + d2 * t));
+}
+
+// A ragdoll piece's capsule as a segment in the world (its radius around it)
+void ragdollSegment(const PhysicsSystem::RagdollBody &body, glm::vec3 &from, glm::vec3 &to) {
+  const glm::vec3 center = body.position + body.rotation * body.shapeCenter;
+  const glm::vec3 axis = body.rotation * body.shapeRotation * glm::vec3(0.0f, 1.0f, 0.0f);
+  const float half = std::max(body.halfHeight, 0.005f); // as the capsule is made
+  from = center - axis * half;
+  to = center + axis * half;
+}
 constexpr int kMaxStepsPerUpdate = 4; // after a long hitch, slow down rather than spiral
 
 // Jolt's object layers are a collision layer (CollisionLayers) times two: the low bit says whether the body moves. The
@@ -147,6 +186,10 @@ public:
   // are idle, so reading them needs no lock; most scenes have none, which is a single empty() check per candidate pair.
   JPH::ValidateResult OnContactValidate(const JPH::Body &a, const JPH::Body &b, JPH::RVec3Arg,
                                         const JPH::CollideShapeResult &) override {
+    // Two pieces of one ragdoll: their group filter already let only the pairs that may touch through (see createRagdoll)
+    if ((a.GetUserData() & b.GetUserData() & kRagdollMark) != 0 &&
+        static_cast<Entity>(a.GetUserData()) == static_cast<Entity>(b.GetUserData()))
+      return JPH::ValidateResult::AcceptAllContactsForThisBodyPair;
     if (!ignored.empty() && ignored.count(entityKey(static_cast<Entity>(a.GetUserData()),
                                                     static_cast<Entity>(b.GetUserData()))) > 0)
       return JPH::ValidateResult::RejectAllContactsForThisBodyPair;
@@ -402,6 +445,7 @@ struct PhysicsSystem::Impl {
     std::vector<JPH::Ref<JPH::TwoBodyConstraint>> constraints; // per body; null for the root
     std::vector<RagdollBody> specs;
     std::vector<std::pair<float, float>> hingeLimits; // radians, as the constraint was made
+    std::vector<bool> apart; // pairs (i * count + j) that do not collide: joined, siblings, or deep in each other at the start
   };
   std::unordered_map<int, RagdollRecord> ragdolls;
   int nextRagdoll = 1;
@@ -1073,6 +1117,12 @@ struct PhysicsSystem::Impl {
     });
   }
 
+  // Lets the characters' moves see every body but a ragdoll's pieces
+  class NotRagdoll final : public JPH::BodyFilter {
+  public:
+    bool ShouldCollideLocked(const JPH::Body &body) const override { return (body.GetUserData() & kRagdollMark) == 0; }
+  } notRagdoll;
+
   void updateCharacters(float stepTime) {
     const JPH::Vec3 gravity = system->GetGravity();
     for (auto &[entity, record] : characters) {
@@ -1102,9 +1152,11 @@ struct PhysicsSystem::Impl {
 
       JPH::CharacterVirtual::ExtendedUpdateSettings update;
       update.mWalkStairsStepUp = JPH::Vec3(0.0f, controller.stepHeight, 0.0f);
+      // A ragdoll is not ground or a wall to it: it walks through the bodies lying there (as in the souls games), and its
+      // inner body, which moves with it, shoves the pieces it meets out of the way
       character.ExtendedUpdate(stepTime, gravity * controller.gravityScale, update,
                                system->GetDefaultBroadPhaseLayerFilter(objectLayer),
-                               system->GetDefaultLayerFilter(objectLayer), {}, {}, *tempAllocator);
+                               system->GetDefaultLayerFilter(objectLayer), notRagdoll, {}, *tempAllocator);
     }
   }
 
@@ -1556,6 +1608,33 @@ int PhysicsSystem::createRagdoll(Entity owner, const std::vector<RagdollBody> &b
   record.specs = bodies;
   const JPH::ObjectLayer layer = Layers::objectLayer(impl.layers.resolve("ragdoll"), true);
 
+  // Which pieces collide with each other: all but a piece and the one it hangs from, two hanging from the same one (the
+  // thighs at the hips, the arms and the head at the chest), and two that start deep in each other (more than half
+  // the thinner one's radius), which would fly apart. So an arm stops at the chest and a leg at the other leg.
+  const size_t count = bodies.size();
+  record.apart.assign(count * count, false);
+  JPH::Ref<JPH::GroupFilterTable> groups = new JPH::GroupFilterTable(static_cast<JPH::uint>(count));
+  for (size_t i = 0; i < count; ++i)
+    for (size_t j = i + 1; j < count; ++j) {
+      const RagdollBody &a = bodies[i], &b = bodies[j];
+      const bool joined = a.parent == static_cast<int>(j) || b.parent == static_cast<int>(i);
+      const bool siblings = a.parent >= 0 && a.parent == b.parent;
+      glm::vec3 a0, a1, b0, b1;
+      ragdollSegment(a, a0, a1);
+      ragdollSegment(b, b0, b1);
+      const float ra = std::max(a.radius, 0.01f), rb = std::max(b.radius, 0.01f); // as the capsules are made
+      const float depth = ra + rb - segmentDistance(a0, a1, b0, b1);
+      if (joined || siblings || depth > 0.5f * std::min(ra, rb)) {
+        groups->DisableCollision(static_cast<JPH::CollisionGroup::SubGroupID>(i),
+                                 static_cast<JPH::CollisionGroup::SubGroupID>(j));
+        record.apart[i * count + j] = record.apart[j * count + i] = true;
+      }
+    }
+
+  // Its pieces do not touch the owner's other bodies (see OnContactValidate); undone by removeRagdoll, a failure's too
+  impl.contactCollector.ignorePair(owner, owner);
+  // The group of its pieces: this ragdoll's own number, so two of one owner (or a reused entity number) never share one
+  const int ragdollId = impl.nextRagdoll++;
   auto fail = [&]() {
     impl.removeRagdoll(record);
     return 0;
@@ -1573,6 +1652,8 @@ int PhysicsSystem::createRagdoll(Entity owner, const std::vector<RagdollBody> &b
     JPH::BodyCreationSettings settings(shape.Get(), JPH::RVec3(toJolt(spec.position)), toJolt(spec.rotation),
                                        JPH::EMotionType::Dynamic, layer);
     settings.mUserData = static_cast<JPH::uint64>(static_cast<uint32_t>(owner)) | kRagdollMark;
+    settings.mCollisionGroup = JPH::CollisionGroup(groups, static_cast<JPH::CollisionGroup::GroupID>(ragdollId),
+                                                   static_cast<JPH::CollisionGroup::SubGroupID>(&spec - bodies.data()));
     settings.mFriction = 0.8f;
     settings.mRestitution = 0.0f;
     settings.mLinearDamping = 0.05f;
@@ -1631,10 +1712,8 @@ int PhysicsSystem::createRagdoll(Entity owner, const std::vector<RagdollBody> &b
     impl.system->AddConstraint(constraint);
     record.constraints[i] = constraint;
   }
-  impl.contactCollector.ignorePair(owner, owner); // its pieces pass through each other (and its own character)
-  const int id = impl.nextRagdoll++;
-  impl.ragdolls[id] = std::move(record);
-  return id;
+  impl.ragdolls[ragdollId] = std::move(record);
+  return ragdollId;
 }
 
 void PhysicsSystem::destroyRagdoll(int id) {
@@ -1643,6 +1722,32 @@ void PhysicsSystem::destroyRagdoll(int id) {
     return;
   m_impl->removeRagdoll(it->second);
   m_impl->ragdolls.erase(it);
+}
+
+float PhysicsSystem::ragdollSelfOverlap(int id) const {
+  const auto it = m_impl->ragdolls.find(id);
+  if (it == m_impl->ragdolls.end())
+    return 0.0f;
+  const Impl::RagdollRecord &record = it->second;
+  const JPH::BodyInterface &bodyInterface = m_impl->system->GetBodyInterface();
+  const size_t count = record.ids.size();
+  std::vector<glm::vec3> from(count), to(count);
+  for (size_t i = 0; i < count; ++i) {
+    RagdollBody now = record.specs[i];
+    JPH::RVec3 position;
+    JPH::Quat rotation;
+    bodyInterface.GetPositionAndRotation(record.ids[i], position, rotation);
+    now.position = toGlm(JPH::Vec3(position));
+    now.rotation = toGlm(rotation);
+    ragdollSegment(now, from[i], to[i]);
+  }
+  float worst = 0.0f;
+  for (size_t i = 0; i < count; ++i)
+    for (size_t j = i + 1; j < count; ++j)
+      if (!record.apart[i * count + j])
+        worst = std::max(worst, record.specs[i].radius + record.specs[j].radius -
+                                    segmentDistance(from[i], to[i], from[j], to[j]));
+  return worst;
 }
 
 bool PhysicsSystem::ragdollFrames(int id, std::vector<glm::mat4> &frames) const {
