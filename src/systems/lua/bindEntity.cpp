@@ -474,6 +474,19 @@ void LuaBindings::bindEntity() {
         return e.ragdoll(on, ragdoll);
       },
       "isRagdoll", &GameEntity::isRagdoll,
+      // teleport(position, { rotation = vec3, wait = false }): moved, and with a streaming world the game holds until
+      // the areas there are loaded (onTeleported(self) in its script when it is over)
+      "teleport",
+      [](GameEntity &e, const glm::vec3 &position, sol::optional<sol::table> options) {
+        TeleportOptions teleport;
+        if (options) {
+          const sol::object rotation = (*options)["rotation"];
+          if (rotation.is<glm::vec3>())
+            teleport.rotation = rotation.as<glm::vec3>();
+          teleport.waitForAreas = options->get_or("wait", true);
+        }
+        return e.teleport(position, teleport);
+      },
       // setRagdollSettings{ asset, massScale, startLimp, blendBack } adds or updates the character's settings
       "setRagdollSettings", [this](GameEntity &e, sol::table settings) { e.setRagdollSettings(ragdollSettings(settings)); },
       "removeRagdollSettings", &GameEntity::removeRagdollSettings,

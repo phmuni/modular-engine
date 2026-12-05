@@ -57,6 +57,8 @@ public:
   // Tells the game script (and the --script one) that a streamed area (see StreamingSystem) finished loading or is gone: onAreaLoaded(scene),
   // onAreaUnloaded(scene), with the scene as the world file spells it
   void areaLoaded(const std::string &scene);
+  // A teleport is over (Engine::teleport): the entity's script gets onTeleported(self), the game script onTeleported(entity)
+  void teleported(Entity entity);
   // Tells the game script (and the --script one) that a scene replaced the ones that were open (loadScene, the editor's
   // File > Open): onSceneLoaded(path), with the path as it was asked for. A game whose scene that is not can put its
   // menus, HUD and music away.

@@ -48,6 +48,7 @@ ALIASES = {
 ENGINE_ALIASES = {
     "destroyEntity": "destroy",
     "setParent": "Entity.setParent",
+    "teleport": "Entity.teleport",
     "attachToBone": "Entity.attachTo",
     "getAttachedBone": "Entity.attachedBone",
     "getParent": "Entity.parent",
@@ -224,6 +225,7 @@ ENGINE_C_PLUS_PLUS_ONLY = {
     "onAnimationStateChanged": "C++ listener; Lua scripts define onStateChanged(self, old, new, layer)",
     "onAnimationEvent": "C++ listener; Lua scripts define onAnimationEvent(self, name, phase, layer)",
     "onAreaLoaded": "C++ listener; Lua scripts define onAreaLoaded(scene) in the game script",
+    "onTeleported": "C++ listener; Lua scripts define onTeleported(entity) (the entity's own script: onTeleported(self))",
     "onAreaUnloaded": "C++ listener; Lua scripts define onAreaUnloaded(scene) in the game script",
     "findCollisions": "C++ iteration of Collision pairs; entity:isTouching asks about one pair",
     # Raw entity creation: Lua has engine.create, which does the same from a description

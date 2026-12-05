@@ -15,6 +15,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <nlohmann/json.hpp>
 
 namespace {
@@ -415,6 +416,7 @@ void StreamingSystem::stop(bool unloadAreas) {
   m_warned.clear();
   m_removed.clear();
   m_pinned.clear();
+  m_holding = false;
 }
 
 void StreamingSystem::reset() {
@@ -425,6 +427,7 @@ void StreamingSystem::reset() {
   m_warned.clear();
   m_removed.clear();
   m_focus = -1;
+  m_holding = false;
 }
 
 bool StreamingSystem::focusPosition(glm::vec3 &position) const {
@@ -603,14 +606,18 @@ void StreamingSystem::update(bool frozen) {
   sync();
   unloadRemoved();
   glm::vec3 focus;
-  if (frozen || !focusPosition(focus))
+  const bool hasFocus = focusPosition(focus);
+  if (frozen || (!hasFocus && !m_holding))
     return;
 
-  // Which to load: the nearest of those in range; which to unload: the farthest of those out of range
+  // Which to load: the nearest of those in range; which to unload: the farthest of those out of range. A held point
+  // counts as a second focus: the distance is the nearer of the two.
   Area *toLoad = nullptr, *toUnload = nullptr;
   float nearest = 0.0f, farthest = 0.0f;
   for (Area &area : m_areas) {
-    const float distance = distanceToBox(focus, area.info.min, area.info.max);
+    float distance = hasFocus ? distanceToBox(focus, area.info.min, area.info.max) : std::numeric_limits<float>::max();
+    if (m_holding)
+      distance = std::min(distance, distanceToBox(m_hold, area.info.min, area.info.max));
     if (distance > area.info.loadDistance)
       area.failed = false; // out of range: a next visit tries again
     if (area.info.state == StreamingState::Unloaded && !area.failed && distance <= area.info.loadDistance &&
@@ -634,4 +641,27 @@ void StreamingSystem::update(bool frozen) {
                                toUnload->info.max))
       toUnload->info.state = StreamingState::Unloading;
   }
+}
+
+void StreamingSystem::hold(const glm::vec3 &point) {
+  m_hold = point;
+  m_holding = true;
+  // Areas near the point that failed before get another try: a teleport there is a new visit
+  for (Area &area : m_areas)
+    if (distanceToBox(point, area.info.min, area.info.max) <= area.info.loadDistance)
+      area.failed = false;
+}
+
+std::pair<int, int> StreamingSystem::holdProgress() const {
+  if (!m_holding || !m_active)
+    return {0, 0};
+  int needed = 0, done = 0;
+  for (const Area &area : m_areas) {
+    if (distanceToBox(m_hold, area.info.min, area.info.max) > area.info.loadDistance)
+      continue;
+    ++needed;
+    if (area.info.state == StreamingState::Loaded || area.failed)
+      ++done;
+  }
+  return {needed, done};
 }

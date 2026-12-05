@@ -1,6 +1,7 @@
 // Streaming of scenes by distance: areas load as the focus nears them and unload as it leaves (with a gap between the
 // two distances), one start per frame nearest first, never half an area, never a scene that is in use.
 
+#include "components/characterController.h"
 #include "components/transform.h"
 #include "describe.h"
 #include "foundation/core/config.h"
@@ -676,5 +677,166 @@ TEST_CASE(scene_world_edit_is_undoable_and_starts_and_stops_the_world) {
   steps.step(2, [&engine, plain] {
     CHECK(engine.isStreaming());
     CHECK(engine.sceneWorld(plain).focus == "Nobody");
+  });
+}
+
+// --- Teleport ---------------------------------------------------------------------------------------------------------
+
+namespace {
+struct Teleports {
+  std::vector<Entity> heard; // onTeleported, in order
+};
+std::shared_ptr<Teleports> listen(Engine &engine) {
+  auto teleports = std::make_shared<Teleports>();
+  engine.onTeleported([teleports](Entity entity) { teleports->heard.push_back(entity); });
+  return teleports;
+}
+} // namespace
+
+TEST_CASE(teleport_holds_the_game_until_the_areas_at_the_destination_are_loaded) {
+  // Area C (100..110) is far from everything; the focus teleports into it. The game clock stands still until C is in,
+  // and only C loads (B, 35 away, is out of the load distance of 15)
+  auto focus = std::make_shared<Entity>(-1);
+  auto teleports = listen(engine);
+  auto clock = std::make_shared<float>(0.0f);
+  openHub(engine, steps, focus);
+  steps.step(2, [&engine, focus, clock] {
+    CHECK(engine.startStreaming(fixture("world.json"), *focus));
+    CHECK(engine.teleport(*focus, glm::vec3(105, 0, 0), {glm::vec3(0, 90, 0)}));
+    CHECK(engine.isTeleporting());
+    CHECK_NEAR(engine.get<Transform>(*focus).position, glm::vec3(105, 0, 0), 1e-5f);
+    CHECK_NEAR(engine.get<Transform>(*focus).rotation, glm::vec3(0, 90, 0), 1e-5f);
+    *clock = engine.time().elapsed();
+  });
+  steps.step(0, [&engine, clock] {
+    if (engine.isTeleporting()) // held: the clock did not move
+      CHECK_NEAR(engine.time().elapsed(), *clock, 1e-6f);
+  });
+  steps.until([&engine] { return !engine.isTeleporting(); }, "the teleport to end", 300);
+  steps.step(0, [&engine, focus, teleports] {
+    CHECK(isLoaded(engine, "area_c"));
+    CHECK(engine.findEntity("C Floor") != -1);
+    CHECK(!isLoaded(engine, "area_b"));
+    CHECK(isUnloaded(engine, "area_a"));
+    CHECK_EQ(teleports->heard.size(), size_t(1));
+    CHECK_EQ(teleports->heard[0], *focus);
+  });
+  steps.step(3, [&engine, clock] { CHECK(engine.time().elapsed() > *clock); }); // running again
+}
+
+TEST_CASE(teleport_loads_the_destination_even_when_the_focus_is_the_camera) {
+  // Streaming measures from the camera, which stays at the hub: the destination is held loaded anyway, and once the
+  // teleport is over it streams out like any area away from the focus
+  auto focus = std::make_shared<Entity>(-1);
+  auto teleports = listen(engine);
+  openHub(engine, steps, focus);
+  steps.step(2, [&engine, focus] {
+    CHECK(engine.startStreaming(fixture("world.json"), -1));
+    CHECK(engine.teleport(*focus, glm::vec3(65, 0, 0)));
+  });
+  steps.until([&engine] { return !engine.isTeleporting(); }, "the teleport to end", 300);
+  steps.step(0, [&engine, teleports] {
+    CHECK(isLoaded(engine, "area_b"));
+    CHECK_EQ(teleports->heard.size(), size_t(1));
+  });
+}
+
+TEST_CASE(teleport_without_streaming_or_without_waiting_only_moves) {
+  auto focus = std::make_shared<Entity>(-1);
+  auto teleports = listen(engine);
+  openHub(engine, steps, focus);
+  steps.step(2, [&engine, focus, teleports] {
+    // No world: moved, heard at once, nothing held
+    CHECK(engine.teleport(*focus, glm::vec3(5, 0, 0)));
+    CHECK(!engine.isTeleporting());
+    CHECK_EQ(teleports->heard.size(), size_t(1));
+    CHECK_NEAR(engine.get<Transform>(*focus).position, glm::vec3(5, 0, 0), 1e-5f);
+    // A world, but wait = false: the same, and nothing is held at the destination
+    CHECK(engine.startStreaming(fixture("world.json"), *focus));
+    TeleportOptions options;
+    options.waitForAreas = false;
+    CHECK(engine.teleport(*focus, glm::vec3(65, 0, 0), options));
+    CHECK(!engine.isTeleporting());
+    CHECK_EQ(teleports->heard.size(), size_t(2));
+    // A gone entity: refused
+    CHECK(!engine.teleport(123456, glm::vec3(0.0f)));
+    CHECK_EQ(teleports->heard.size(), size_t(2));
+  });
+}
+
+TEST_CASE(teleport_drops_the_speed_of_a_falling_body) {
+  GameEntity box = engine.create("Box", Desc("box").at(0, 20, 0).body(BodyType::Dynamic));
+  steps.step(30, [&engine, box]() mutable {
+    CHECK(box.velocity().y < -2.0f); // falling
+    CHECK(engine.teleport(box.id(), glm::vec3(3, 20, 0)));
+    CHECK_NEAR(box.velocity(), glm::vec3(0.0f), 1e-4f);
+  });
+  steps.step(1, [box]() { CHECK(box.velocity().y > -1.0f); }); // starts its fall again from rest
+}
+
+TEST_CASE(teleport_drops_the_fall_of_a_character) {
+  GameEntity hero = engine.create("Hero", Desc().at(0, 30, 0).character());
+  steps.step(30, [&engine, hero]() mutable {
+    CHECK(engine.get<CharacterController>(hero.id()).velocity.y < -2.0f); // falling
+    CHECK(engine.teleport(hero.id(), glm::vec3(3, 30, 0)));
+  });
+  steps.step(1, [&engine, hero]() {
+    CHECK_NEAR(hero.position().x, 3.0f, 1e-3f);
+    CHECK(engine.get<CharacterController>(hero.id()).velocity.y > -1.0f); // from rest again, not at the old speed
+  });
+}
+
+TEST_CASE(teleport_replaced_while_waiting_tells_the_first_and_a_listener_may_teleport_again) {
+  // The focus waits for C; another entity's teleport to B replaces it: the focus is told then, and its listener sends a
+  // third entity to A (and adds a listener, while being called). That last teleport is the one that waits and ends.
+  auto focus = std::make_shared<Entity>(-1);
+  auto other = std::make_shared<Entity>(-1);
+  auto third = std::make_shared<Entity>(-1);
+  auto teleports = listen(engine);
+  auto added = std::make_shared<int>(0);
+  openHub(engine, steps, focus);
+  steps.step(2, [&engine, focus, other, third, teleports, added] {
+    *other = engine.create("Other", Desc().at(0, 0, 0)).id();
+    *third = engine.create("Third", Desc().at(0, 0, 0)).id();
+    Engine *game = &engine;
+    engine.onTeleported([game, focus, third, added](Entity entity) {
+      if (entity != *focus)
+        return;
+      game->onTeleported([added](Entity) { ++*added; });
+      CHECK(game->teleport(*third, glm::vec3(25, 0, 0)));
+    });
+    CHECK(engine.startStreaming(fixture("world.json"), *focus));
+    CHECK(engine.teleport(*focus, glm::vec3(105, 0, 0)));
+    CHECK(engine.isTeleporting());
+    CHECK(engine.teleport(*other, glm::vec3(65, 0, 0))); // replaces it; the focus's listener sends the third away
+    CHECK_EQ(teleports->heard.size(), size_t(2));         // the focus (replaced), then the other (replaced by the third)
+    CHECK_EQ(teleports->heard[0], *focus);
+    CHECK_EQ(teleports->heard[1], *other);
+    CHECK(engine.isTeleporting()); // the third's
+  });
+  steps.until([&engine] { return !engine.isTeleporting(); }, "the teleport to end", 300);
+  steps.step(0, [&engine, third, teleports, added] {
+    CHECK_EQ(teleports->heard.size(), size_t(3));
+    CHECK_EQ(teleports->heard[2], *third);
+    CHECK_EQ(*added, 2); // added during a call, it hears the next ones (the other and the third)
+    CHECK(isLoaded(engine, "area_a"));
+  });
+}
+
+TEST_CASE(teleport_waiting_is_dropped_by_a_scene_switch) {
+  auto focus = std::make_shared<Entity>(-1);
+  auto teleports = listen(engine);
+  openHub(engine, steps, focus);
+  steps.step(2, [&engine, focus] {
+    CHECK(engine.startStreaming(fixture("world.json"), *focus));
+    CHECK(engine.teleport(*focus, glm::vec3(105, 0, 0)));
+    CHECK(engine.isTeleporting());
+    engine.loadScene(fixture("hub.json"));
+  });
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "the hub to load again", 300);
+  steps.step(2, [&engine, teleports] {
+    CHECK(!engine.isTeleporting());
+    CHECK(teleports->heard.empty());
+    CHECK(!engine.time().isPaused());
   });
 }

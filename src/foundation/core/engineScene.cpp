@@ -342,6 +342,7 @@ void Engine::applyPendingScene() {
     m_newScenePending = false;
     m_pendingScenes.clear(); // the newer request wins
     m_systemManager.getSystem<StreamingSystem>().reset();
+    m_teleportEntity = -1; // a teleport waiting was into the scenes that are gone: no callback
     m_entityManager.setCreatingRuntime(false); // a scene's own entities, so Save writes them
     m_systemManager.getSystem<SceneSerializer>().clear();
     m_entityManager.closeAllScenes();
@@ -437,6 +438,7 @@ void Engine::applyPendingScene() {
       updateNavigation();
     } else {
       m_systemManager.getSystem<StreamingSystem>().reset(); // the areas were of the old level
+      m_teleportEntity = -1;
       m_systemManager.getSystem<NavigationSystem>().clear(); // the map was of the old level
       m_camera.applyRememberedFollow();
       m_savedHash.clear();
@@ -553,6 +555,7 @@ void Engine::applyPlayModeRequest() {
     // What the session asked for is moot: the scenes are the ones from Play, and the game starts streaming again itself
     m_pendingScenes.clear();
     m_systemManager.getSystem<StreamingSystem>().reset();
+    m_teleportEntity = -1; // a teleport of the session is moot too
     applySceneWorld(); // the world of the scene restored, as it was when the scene became active
     m_systemManager.getSystem<ScriptSystem>().reset();
     m_systemManager.getSystem<MenuSystem>().closeAll();

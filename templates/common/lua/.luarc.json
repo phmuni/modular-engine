@@ -6,6 +6,6 @@
     "checkThirdParty": false
   },
   "diagnostics": {
-    "globals": ["onStart", "onUpdate", "onContact", "onContactEnd", "onOverlap", "onReload", "onStateChanged", "onAnimationEvent", "onMenuOpened", "onMenuClosed", "onMenuAction", "onAreaLoaded", "onAreaUnloaded", "onSceneLoaded", "properties"]
+    "globals": ["onStart", "onUpdate", "onContact", "onContactEnd", "onOverlap", "onReload", "onStateChanged", "onAnimationEvent", "onMenuOpened", "onMenuClosed", "onMenuAction", "onAreaLoaded", "onAreaUnloaded", "onTeleported", "onSceneLoaded", "properties"]
   }
 }

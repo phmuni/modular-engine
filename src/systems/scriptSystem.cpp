@@ -536,6 +536,18 @@ void ScriptSystem::areaLoaded(const std::string &scene) {
   if (impl.hasSideScript)
     impl.call(impl.sideScript, "onAreaLoaded", scene);
 }
+void ScriptSystem::teleported(Entity entity) {
+  Impl &impl = *m_impl;
+  if (!impl.engine.isAlive(entity))
+    return;
+  auto it = impl.instances.find(entity);
+  if (it != impl.instances.end() && it->second.started)
+    impl.call(it->second, "onTeleported", impl.engine.entity(entity));
+  if (impl.hasGameScript)
+    impl.call(impl.gameScript, "onTeleported", impl.engine.entity(entity));
+  if (impl.hasSideScript)
+    impl.call(impl.sideScript, "onTeleported", impl.engine.entity(entity));
+}
 void ScriptSystem::sceneLoaded(const std::string &path) {
   Impl &impl = *m_impl;
   if (impl.hasGameScript)

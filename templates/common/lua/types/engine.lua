@@ -80,6 +80,10 @@ onAreaLoaded = nil
 ---Game script only: a streamed area is gone (its entities destroyed).
 ---@type fun(scene: string)
 onAreaUnloaded = nil
+---A teleport is over (Entity:teleport): the areas there are loaded and the game runs again. The entity's own script gets
+---it as onTeleported(self), the game script as onTeleported(entity).
+---@type fun(entity: Entity)
+onTeleported = nil
 ---Game script (and --script) only: a scene replaced the ones that were open (engine.loadScene, the editor's File > Open),
 ---its entities are there. `path` as it was asked for. Not called for additive scenes or streamed areas. A game whose
 ---scene that is not can put its menus, HUD (ui.unload) and music away.
@@ -623,6 +627,22 @@ function Entity:ragdoll(on, options) end
 ---@return boolean
 function Entity:isRagdoll() end
 
+---@class TeleportOptions
+---@field rotation? vec3 its rotation there, in degrees (not given: it keeps its own)
+---@field wait? boolean false: only move, even while a world streams (default true)
+
+---Sends the entity somewhere else in the world (a bonfire warp, a door, a respawn): its position (and rotation), with no
+---speed left from a fall or a run. While a world streams (see `streaming`), the game then holds until the areas around
+---the destination are loaded, whatever the streaming focus is: the game clock stops (scripts get a delta of 0, nothing
+---falls), the loading screen (ui.loadingScreen) shows when it takes longer than its delay, and onTeleported is called
+---when it is over (engine.isTeleporting is true until then). Without streaming it only moves, and onTeleported is called
+---at once. A teleport while another waits replaces it. A place in another scene that is not an area of the world is
+---engine.loadScene's job, with the entity placed in onSceneLoaded.
+---@param position vec3
+---@param options? TeleportOptions
+---@return boolean ok false when the entity is gone
+function Entity:teleport(position, options) end
+
 ---Options for Entity:setRagdollSettings (and `ragdoll` in engine.create): the character's ragdoll settings (README, "Ragdoll").
 ---@class RagdollSettings
 ---@field asset? string A ragdoll file under assets/ (e.g. "ragdolls/boss.json") instead of the model's own, so characters sharing a model can differ. Defaults to the model's own
@@ -856,6 +876,10 @@ function engine.setActiveScene(path) end
 ---Whether a loadScene or loadSceneAdditive is still waiting for its models (the old scenes keep running until they are ready).
 ---@return boolean
 function engine.isLoadingScene() end
+
+---Whether a teleport (Entity:teleport) waits for the areas at its destination (the game is held meanwhile).
+---@return boolean
+function engine.isTeleporting() end
 
 ---How far a loadScene is, from 0 to 1: the share of the scene's models that are read (1 when none is loading). The
 ---scene's entities are made in the last frame, in one step, and textures upload as they are first drawn: neither is counted.

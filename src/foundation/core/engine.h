@@ -634,6 +634,20 @@ public:
   // applies at once. Editor only (the Scene section and the World window edit it); it is not bound to Lua.
   SceneWorld sceneWorld(std::string_view path) const;
   bool setSceneWorld(std::string_view path, const SceneWorld &world);
+  // Moves an entity somewhere else in the world (a bonfire warp, a door to another area, a respawn): its position (and
+  // rotation, if given) and no velocity left. While a world streams, the game then holds until the areas around the
+  // destination are loaded (the areas within their load distance of it, whatever the streaming focus is): the game clock
+  // stops (scripts run with a delta of 0, nothing falls), the loading screen shows when that takes longer than its delay,
+  // and onTeleported is called when it is over. Without streaming (or with waitForAreas off, or in the editor's frozen
+  // game) the move is all, and onTeleported is called in the same frame. A teleport while one waits replaces it (the
+  // replaced one's onTeleported is called then; the same entity sent again hears only the last). A scene switch or the
+  // editor's Stop drops a waiting teleport without a call. `position` is as Transform::position: in the parent's space
+  // for a child (warned), so teleport the root. False if the entity does not exist. Lua: entity:teleport(position, {rotation, wait}); the entity's script gets
+  // onTeleported(self) and the game script onTeleported(entity).
+  bool teleport(Entity entity, const glm::vec3 &position, const TeleportOptions &options = {});
+  // Whether a teleport is waiting for its areas
+  bool isTeleporting() const { return m_teleportEntity != -1; }
+  void onTeleported(std::function<void(Entity)> listener);
   // Calls `listener` with the area's scene when it finished loading (its entities are there), and when it is gone, in
   // the frame it happened. Also for an area opened or closed by someone else. Lua: onAreaLoaded(scene) and
   // onAreaUnloaded(scene) in the game script.
@@ -928,6 +942,13 @@ public:
   bool isPartVisible(Entity entity, std::string_view part);
 
 private:
+  // A teleport (see teleport): the entity moved, waiting for its areas (-1: none); finished in updateTeleport, each
+  // frame after streaming, or at once when there is nothing to wait for
+  Entity m_teleportEntity = -1;
+  std::vector<std::function<void(Entity)>> m_teleportListeners;
+  void updateTeleport();
+  void finishTeleport(Entity entity);
+  float teleportProgress() const;
   // The Skybox the scene uses (the first visible one, made if there is none), or null
   Skybox &sceneSky();
   const Skybox *findSceneSky();

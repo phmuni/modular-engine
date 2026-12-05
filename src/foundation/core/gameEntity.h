@@ -16,6 +16,7 @@
 #include "foundation/ecs/entityManager.h"
 #include "rendering/resources/customShader.h"
 #include "systems/inverseKinematics.h"
+#include "systems/teleportOptions.h"
 #include "components/ragdoll.h"
 #include "systems/ragdollOptions.h"
 #include <cstdint>
@@ -284,6 +285,8 @@ public:
   // standing where the hips ended (see the README, "Ragdoll"). False when there is no skinned humanoid model to do it to.
   bool ragdoll(bool on, const RagdollOptions &options = RagdollOptions());
   bool isRagdoll() const;
+  // Sends it somewhere else in the world, waiting for the areas there when a world streams (see Engine::teleport)
+  bool teleport(const glm::vec3 &position, const TeleportOptions &options = TeleportOptions());
   // The character's ragdoll settings (components/ragdoll.h): adds or updates the component, or removes it. Without
   // it a humanoid still goes limp, with the defaults.
   void setRagdollSettings(const RagdollSettings &settings);

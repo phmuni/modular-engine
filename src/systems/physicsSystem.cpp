@@ -1210,6 +1210,14 @@ glm::vec3 PhysicsSystem::getAngularVelocity(Entity entity) const {
   return it != m_impl->pending.end() && it->second.angular ? *it->second.angular : glm::vec3(0.0f);
 }
 
+void PhysicsSystem::stopCharacter(Entity entity) {
+  const auto it = m_impl->characters.find(entity);
+  if (it != m_impl->characters.end())
+    it->second.character->SetLinearVelocity(JPH::Vec3::sZero());
+  if (CharacterController *controller = m_impl->componentManager.tryGet<CharacterController>(entity))
+    controller->velocity = glm::vec3(0.0f);
+}
+
 void PhysicsSystem::setAngularVelocity(Entity entity, const glm::vec3 &velocity) {
   if (const auto *record = m_impl->dynamicBody(entity))
     m_impl->system->GetBodyInterface().SetAngularVelocity(record->id, toJolt(velocity));

@@ -4,10 +4,13 @@
 
 #include "components/model.h"
 #include "components/name.h"
+#include "components/parent.h"
 #include "components/transform.h"
 #include "foundation/core/logger.h"
 #include "rendering/resources/mesh.h"
+#include "systems/physicsSystem.h"
 #include "systems/resourceSystem.h"
+#include "systems/scriptSystem.h"
 #include "systems/sceneSerializer.h"
 #include "systems/streamingSystem.h"
 #include "systems/transformSystem.h"
@@ -175,4 +178,73 @@ void Engine::pinStreamingArea(std::string_view scene, bool pinned) {
 
 bool Engine::isStreamingAreaPinned(std::string_view scene) const {
   return m_systemManager.getSystem<StreamingSystem>().isPinned(scene);
+}
+
+// --- Teleport ---------------------------------------------------------------------------------------------------------
+
+bool Engine::teleport(Entity entity, const glm::vec3 &position, const TeleportOptions &options) {
+  Transform *transform = isAlive(entity) ? m_componentManager.tryGet<Transform>(entity) : nullptr;
+  if (!transform) {
+    LOG_W("[Teleport] Entity %d does not exist (or has no Transform): nothing to move", entity);
+    return false;
+  }
+  // The Transform is where it goes; physics hands a moved Transform over to its body or character on its next step
+  transform->position = position;
+  if (options.rotation)
+    transform->rotation = *options.rotation;
+  physics().setLinearVelocity(entity, glm::vec3(0.0f)); // a fall or a run does not go on at the destination
+  physics().setAngularVelocity(entity, glm::vec3(0.0f));
+  physics().stopCharacter(entity);
+  if (m_componentManager.has<Parent>(entity))
+    LOG_W("[Teleport] Entity %d has a parent: the position is taken in its parent's space, and the areas held loaded "
+          "are the ones around that point as if it were in the world's. Teleport the root (the character)", entity);
+
+  // The new teleport is set up before anything is told, so a listener that teleports again starts from it
+  auto &streaming = m_systemManager.getSystem<StreamingSystem>();
+  const Entity replaced = m_teleportEntity != entity ? m_teleportEntity : -1; // the same entity again: one callback
+  const bool wait = options.waitForAreas && streaming.isActive() && !isFrozen();
+  m_teleportEntity = wait ? entity : -1;
+  if (wait)
+    streaming.hold(position);
+  else
+    streaming.release();
+  if (replaced != -1)
+    finishTeleport(replaced); // the one waiting is over: its entity is where it was sent
+  if (!wait)
+    finishTeleport(entity);
+  else if (m_teleportEntity == entity)
+    updateTeleport(); // nothing to wait for (every area there loaded already) ends it now
+  return true;
+}
+
+void Engine::onTeleported(std::function<void(Entity)> listener) { m_teleportListeners.push_back(std::move(listener)); }
+
+// Each frame after streaming: over when the areas the destination needs are loaded (or failed), or when streaming
+// stopped (another scene, the world ended)
+void Engine::updateTeleport() {
+  if (m_teleportEntity == -1)
+    return;
+  auto &streaming = m_systemManager.getSystem<StreamingSystem>();
+  const auto [needed, done] = streaming.holdProgress();
+  if (streaming.isActive() && streaming.isHolding() && done < needed)
+    return;
+  const Entity entity = m_teleportEntity;
+  m_teleportEntity = -1;
+  streaming.release();
+  finishTeleport(entity);
+}
+
+void Engine::finishTeleport(Entity entity) {
+  if (!isAlive(entity))
+    return;
+  const auto listeners = m_teleportListeners; // a listener may add another
+  for (const auto &listener : listeners)
+    listener(entity);
+  m_systemManager.getSystem<ScriptSystem>().teleported(entity);
+}
+
+// What the loading screen shows while a teleport waits: the share of the destination's areas that are loaded
+float Engine::teleportProgress() const {
+  const auto [needed, done] = m_systemManager.getSystem<StreamingSystem>().holdProgress();
+  return needed > 0 ? static_cast<float>(done) / static_cast<float>(needed) : 1.0f;
 }

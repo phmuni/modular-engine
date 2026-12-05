@@ -613,6 +613,9 @@ bool GameEntity::ragdoll(bool on, const RagdollOptions &options) {
   return m_engine && m_engine->setRagdoll(m_id, on, options);
 }
 bool GameEntity::isRagdoll() const { return m_engine && m_engine->isRagdoll(m_id); }
+bool GameEntity::teleport(const glm::vec3 &position, const TeleportOptions &options) {
+  return m_engine && m_engine->teleport(m_id, position, options);
+}
 
 void GameEntity::setRagdollSettings(const RagdollSettings &settings) {
   if (m_engine)

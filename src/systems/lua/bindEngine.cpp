@@ -105,6 +105,7 @@ void LuaBindings::bindEngine() {
   api.set_function("activeScene", [this]() { return engine.getActiveScene(); });
   api.set_function("setActiveScene", [this](const std::string &path) { return engine.setActiveScene(path); });
   api.set_function("isLoadingScene", [this]() { return engine.isLoadingScene(); });
+  api.set_function("isTeleporting", [this]() { return engine.isTeleporting(); });
   api.set_function("sceneLoadProgress", [this]() { return engine.sceneLoadProgress(); });
   // Reads a model on a worker thread so creating it later does not stall a frame
   api.set_function("preload", [this](const std::string &path) { engine.preloadModel(path); });

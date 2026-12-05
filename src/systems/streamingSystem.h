@@ -32,6 +32,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 class Engine;
@@ -102,6 +103,15 @@ public:
   StreamingWorld world() const;
   bool setWorld(const StreamingWorld &world, std::string *error);
 
+  // A point held loaded (a teleport's destination, see Engine::teleport): the areas within their load distance of it
+  // load as if the focus were there too (nearest first, one per frame), and none of them unloads while it is held,
+  // whatever the focus. One point at a time; release() ends it.
+  void hold(const glm::vec3 &point);
+  void release() { m_holding = false; }
+  bool isHolding() const { return m_holding; }
+  // The areas the held point needs (within their load distance of it), and how many of those are done: loaded (their
+  // entities made), or failed to load (the log says why). {0, 0} when nothing is held.
+  std::pair<int, int> holdProgress() const;
   // Called when an area finishes loading and when it is gone (also for a scene opened or closed by someone else)
   void onAreaLoaded(Listener listener) { m_loaded.push_back(std::move(listener)); }
   void onAreaUnloaded(Listener listener) { m_unloaded.push_back(std::move(listener)); }
@@ -128,6 +138,8 @@ private:
   std::unordered_set<std::string> m_pinned; // keys of the pinned areas' scenes
   std::unordered_set<std::string> m_warned; // scenes kept open because of unsaved changes, told once
   std::vector<Listener> m_loaded, m_unloaded;
+  bool m_holding = false;
+  glm::vec3 m_hold{0.0f};
 
   bool focusPosition(glm::vec3 &position) const;
   bool isProtected(const Area &area);

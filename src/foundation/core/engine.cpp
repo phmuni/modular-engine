@@ -298,7 +298,7 @@ void Engine::update(bool &isRunning, bool pollInput) {
   }
 
   auto &timeSystem = m_systemManager.getSystem<TimeSystem>();
-  timeSystem.setPaused(state.isToggled(Toggle::Paused) || isFrozen());
+  timeSystem.setPaused(state.isToggled(Toggle::Paused) || isFrozen() || isTeleporting()); // a teleport holds the game
   timeSystem.update();
 
   // The camera runs on real time, so it can still fly around a paused scene
@@ -368,9 +368,11 @@ void Engine::update(bool &isRunning, bool pollInput) {
     syncSceneWorld(); // a scene made active without the engine's calls starts its world (or ends the one it had)
     // Areas near the focus load and far ones unload (what it asks for is made at the end of a coming frame)
     m_systemManager.getSystem<StreamingSystem>().update(isFrozen());
-    // The loading screen follows what that left pending
-    m_systemManager.getSystem<LoadingScreen>().update(timeSystem.getUnscaledDeltaTime(), isLoadingScene(),
-                                                       sceneLoadProgress());
+    updateTeleport(); // a teleport waiting for its areas ends when they are in
+    // The loading screen follows what that left pending (a scene load, or a teleport's areas)
+    const bool loadingScene = isLoadingScene();
+    m_systemManager.getSystem<LoadingScreen>().update(timeSystem.getUnscaledDeltaTime(), loadingScene || (isTeleporting() && !isFrozen()),
+                                                       loadingScene ? sceneLoadProgress() : teleportProgress());
   }
 
   // Bodies fall, collide and push; then children follow where their parents went this frame

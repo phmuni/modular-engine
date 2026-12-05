@@ -59,6 +59,8 @@ public:
   void setLinearVelocity(Entity entity, const glm::vec3 &velocity);
   glm::vec3 getAngularVelocity(Entity entity) const;
   void setAngularVelocity(Entity entity, const glm::vec3 &velocity);
+  // A character (CharacterController) stops: its fall or jump speed is dropped (Engine::teleport); nothing for others
+  void stopCharacter(Entity entity);
   void addImpulse(Entity entity, const glm::vec3 &impulse); // kg * units/s, at the center of mass
   void addForce(Entity entity, const glm::vec3 &force);     // for this step
   void addTorque(Entity entity, const glm::vec3 &torque);   // N * m, for this step
