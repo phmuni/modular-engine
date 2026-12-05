@@ -893,6 +893,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     renderProfilerPanel(engine);
   else
     m_profilerWasOpen = false;
+  updateAutoBounds(engine); // the areas that follow their scene, before the World window shows them
   if (panels && m_showWorld)
     renderWorldWindow(engine, systemManager, componentManager);
   if (panels && m_showAnimator)
@@ -904,7 +905,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   updateBodyGrab(engine);
   if (panels)
     renderPropertiesPanel(engine, systemManager, componentManager); // always there, so its dock slot is not empty
-  if (m_showWorld && m_worldArea >= 0) {
+  if (m_worldArea >= 0) {
     renderWorldAreaGizmo(engine, systemManager, componentManager); // the selected area takes the gizmo's place
   } else if (jointEditActive(engine, componentManager)) {
     drawSelectionBoxes(systemManager, componentManager);
@@ -912,6 +913,8 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   } else if (selectedEntity != -1) {
     drawSelectionBoxes(systemManager, componentManager);
     renderGizmo(systemManager, componentManager);
+  } else if (m_selectedSceneId != -1) {
+    renderSceneGizmo(engine, systemManager, componentManager); // the selected scene: moves its roots
   }
   renderViewportHint(systemManager);
   handleAssetDrop(engine, systemManager, componentManager);
@@ -982,7 +985,8 @@ bool EditorUISystem::isSelected(Entity entity) const {
 }
 
 void EditorUISystem::setSelection(std::vector<Entity> entities) {
-  m_worldArea = -1; // a click on an entity takes the gizmo back from the selected streaming area
+  m_worldArea = -1;
+  m_selectedSceneId = -1; // an entity (or none) takes the selection from the scene; a click on an entity takes the gizmo back from the selected streaming area
   m_selection.clear();
   for (Entity entity : entities)
     if (entity != -1 && !isSelected(entity))
@@ -2843,9 +2847,9 @@ void EditorUISystem::renderHierarchy(Engine &engine, SystemManager &systemManage
     // One header per open scene, its entities below it; the game's own (in no scene) after them. With no scene open the
     // list is flat, as when only the game has made entities.
     const auto &scenes = engine.getEntityManager().scenes();
-    for (const EntityManager::Scene &scene : scenes) {
+    auto sceneBlock = [&](const EntityManager::Scene &scene) {
       if (!renderSceneHeader(engine, scene, engine.isSceneDirty(scene.path)))
-        continue;
+        return;
       bool any = false;
       for (Entity root : roots)
         if (engine.getEntityManager().sceneOf(root) == scene.id) {
@@ -2855,7 +2859,58 @@ void EditorUISystem::renderHierarchy(Engine &engine, SystemManager &systemManage
       if (!any)
         ImGui::TextDisabled("  (empty scene)");
       ImGui::TreePop();
+    };
+    // With a world streaming, its group lists every area of the world (open ones with their entities, the others greyed);
+    // the scenes open outside it are listed below, as without a world
+    const bool world = engine.isStreaming();
+    const std::vector<WorldRow> worldAreas = world ? worldRows(engine) : std::vector<WorldRow>{};
+    auto isArea = [&](const EntityManager::Scene &scene) {
+      for (const WorldRow &row : worldAreas)
+        if (SceneSerializer::sceneKey(row.scene) == scene.key)
+          return true;
+      return false;
+    };
+    if (world) {
+      const std::string name = std::filesystem::path(engine.streamingWorldPath()).stem().string();
+      const bool dirty = worldDirty();
+      const std::string title = "World: " + name + (dirty ? " *" : "") + "##worldGroup";
+      const bool worldOpen = ImGui::TreeNodeEx(title.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_OpenOnArrow |
+                                                                  ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_Framed);
+      // A scene header dragged here, or a scene file from the Assets panel: added as an area (addWorldArea refuses one
+      // that is one already). Hovered, it also keeps the Explorer's panel-wide drop from opening the scene (acceptSceneDrop)
+      m_worldGroupDropHovered = ImGui::BeginDragDropTarget();
+      if (m_worldGroupDropHovered) {
+        if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload(kSceneRowPayload)) {
+          std::string error;
+          addWorldArea(engine, systemManager, componentManager, static_cast<const char *>(payload->Data), &error);
+        }
+        const ImGuiPayload *asset = ImGui::GetDragDropPayload();
+        if (asset && asset->IsDataType(AssetBrowser::kPayload) && asset->Data &&
+            AssetBrowser::classify(static_cast<const char *>(asset->Data)) == AssetBrowser::Kind::Scene)
+          if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload(AssetBrowser::kPayload)) {
+            std::string error;
+            addWorldArea(engine, systemManager, componentManager,
+                         std::string(EngineConfig::ASSETS_PREFIX) + static_cast<const char *>(payload->Data), &error);
+          }
+        ImGui::EndDragDropTarget();
+      }
+      if (worldOpen) {
+        for (const WorldRow &row : worldAreas) {
+          const EntityManager::Scene *open = nullptr;
+          for (const EntityManager::Scene &scene : scenes)
+            if (scene.key == SceneSerializer::sceneKey(row.scene))
+              open = &scene;
+          if (open)
+            sceneBlock(*open);
+          else
+            renderWorldRow(engine, row);
+        }
+        ImGui::TreePop();
+      }
     }
+    for (const EntityManager::Scene &scene : scenes)
+      if (!(world && isArea(scene)))
+        sceneBlock(scene);
     std::vector<Entity> loose;
     for (Entity root : roots)
       if (engine.getEntityManager().sceneOf(root) == -1)
@@ -3185,6 +3240,7 @@ void EditorUISystem::renderSceneExplorer(Engine &engine, SystemManager &systemMa
   const ImVec2 treeMin = ImGui::GetCursorScreenPos();
   ImGui::BeginChild("SceneTree", ImVec2(avail.x, avail.y - buttonHeight), true);
 
+  m_worldGroupDropHovered = false; // set again by the World group, if it is drawn and hovered
   renderHierarchy(engine, systemManager, componentManager);
 
   ImGui::EndChild();
@@ -3387,7 +3443,12 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
   bool propOpen = true;
   ImGui::Begin("Properties", &propOpen);
   if (selectedEntity == -1) {
-    ImGui::TextDisabled("Nothing selected");
+    if (m_worldArea >= 0 && engine.isStreaming())
+      renderWorldAreaSection(engine); // an area selected in the World window or the Explorer
+    else if (sceneSelected(engine))
+      renderSceneSection(engine, systemManager, componentManager);
+    else
+      ImGui::TextDisabled("Nothing selected");
     ImGui::End();
     return;
   }

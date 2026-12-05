@@ -271,7 +271,14 @@ bool EditorUISystem::renderSceneHeader(Engine &engine, const EntityManager::Scen
   if (active)
     ImGui::PushStyleColor(ImGuiCol_Text, accent);
   const bool open = ImGui::TreeNodeEx(label.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_OpenOnArrow |
-                                                         ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_Framed);
+                                                         ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_Framed |
+                                                         (m_selectedSceneId == scene.id ? ImGuiTreeNodeFlags_Selected : 0));
+  // An open scene can be dragged onto the World group to become one of its areas (the source is the header just drawn)
+  if (!scene.path.empty() && ImGui::BeginDragDropSource()) {
+    ImGui::SetDragDropPayload(kSceneRowPayload, scene.path.c_str(), scene.path.size() + 1);
+    ImGui::TextUnformatted(name.c_str());
+    ImGui::EndDragDropSource();
+  }
   if (active)
     ImGui::PopStyleColor();
   if (ImGui::IsItemHovered()) {
@@ -282,7 +289,14 @@ bool EditorUISystem::renderSceneHeader(Engine &engine, const EntityManager::Scen
       engine.getEntityManager().setActiveScene(scene.id);
   }
 
+  // A click on the header selects the scene (the entity selection goes): its section and gizmo are in the Properties panel.
+  // The open/close arrow only opens and closes it.
+  if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
+    selectScene(scene.id);
+
   if (ImGui::BeginPopupContextItem("##sceneMenu")) {
+    if (renderAreaMenu(engine, scene.path))
+      ImGui::Separator();
     if (ImGui::MenuItem("Set Active", nullptr, false, !active))
       engine.getEntityManager().setActiveScene(scene.id);
     if (scene.path.empty()) {
@@ -321,7 +335,8 @@ bool EditorUISystem::renderSceneHeader(Engine &engine, const EntityManager::Scen
 
 void EditorUISystem::acceptSceneDrop(Engine &engine, ImVec2 min, ImVec2 max) {
   const ImGuiPayload *asset = ImGui::GetDragDropPayload();
-  if (!asset || !asset->IsDataType(AssetBrowser::kPayload) || !asset->Data ||
+  // The World group took this drop (it adds the area, and must not also open the scene)
+  if (m_worldGroupDropHovered || !asset || !asset->IsDataType(AssetBrowser::kPayload) || !asset->Data ||
       AssetBrowser::classify(static_cast<const char *>(asset->Data)) != AssetBrowser::Kind::Scene)
     return;
   if (ImGui::BeginDragDropTargetCustom(ImRect(min, max), ImGui::GetID("##sceneAddDrop"))) {

@@ -12,7 +12,8 @@
 //                  "loadDistance": 50, "unloadDistance": 70 } ] }
 // `always` scenes are loaded when streaming starts and never streamed out. An area's distances default to the top-level
 // ones; unloadDistance must be greater than loadDistance (the gap is the hysteresis that keeps an area from flickering
-// at the edge). Engine::sceneBounds gives the bounds of a scene to put in `bounds`.
+// at the edge). Engine::sceneBounds gives the bounds of a scene to put in `bounds`. With "autoBounds": true (and
+// "margin", 2 by default) the editor fits the box to the scene while the scene is loaded, and writes it.
 //
 // Each frame, after the scripts and the scene switches, the distance from the focus (an entity, or the active camera)
 // to each area's box decides: an unloaded area at most loadDistance away starts loading (the nearest first, at most one
@@ -46,6 +47,10 @@ struct StreamingArea {
   glm::vec3 min{0.0f}, max{0.0f};
   float loadDistance = 0.0f, unloadDistance = 0.0f;
   bool ownDistances = false; // the file gives this area its own distances (else the top-level ones, as in loadDistance)
+  // The editor keeps the box at the scene's content bounds plus `margin` while the scene is loaded (the file still holds the
+  // box, so the game does not need the scene); a box set by hand has autoBounds off
+  bool autoBounds = false;
+  float margin = 2.0f;
 };
 
 // A world as the file says it, and as the editor edits it: what readWorldFile reads, writeWorldFile writes and
@@ -78,6 +83,12 @@ public:
   // Forgets the world without touching any scene: for the engine, when the scenes were replaced or restored
   void reset();
   bool isActive() const { return m_active; }
+  // A pinned area's scene is kept loaded by streaming (never unloaded for distance) until it is unpinned, by scene key.
+  // Pinning an area that is unloading cancels that unload; one not loaded starts loading. Pins go with the area when it
+  // leaves the world, and a start of another world forgets them (stop and reset too). The editor's Explorer pins the
+  // areas it loads for editing.
+  void pin(std::string_view scene, bool pinned);
+  bool isPinned(std::string_view scene) const;
   // The entity distances are measured from; -1 (the default) is the active camera. An entity that is gone also falls back
   // to the camera.
   void setFocus(Entity focus) { m_focus = focus; }
@@ -114,12 +125,14 @@ private:
   // same rules as an area out of range (not the active scene, the focus's or one with unsaved edits)
   std::vector<Area> m_removed;
   float m_defaultLoad = -1.0f, m_defaultUnload = -1.0f; // the top-level distances of the file
+  std::unordered_set<std::string> m_pinned; // keys of the pinned areas' scenes
   std::unordered_set<std::string> m_warned; // scenes kept open because of unsaved changes, told once
   std::vector<Listener> m_loaded, m_unloaded;
 
   bool focusPosition(glm::vec3 &position) const;
   bool isProtected(const Area &area);
   void unloadRemoved();
+  void prunePins();
   void sync();
   void announce(const std::vector<Listener> &listeners, const std::string &scene, bool loaded);
 };

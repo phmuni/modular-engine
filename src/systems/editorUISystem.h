@@ -115,6 +115,46 @@ public:
   bool animatorOwnsKeys() const { return m_animatorKeys; }
   void setSelection(std::vector<Entity> entities);
   void selectOnly(Entity entity);
+  // The scene selected in the Scene Explorer (its id; -1 none, sceneSelection.cpp). Selecting a scene clears the entity
+  // selection and the reverse. The Properties panel then shows the scene's section, and the gizmo moves the scene.
+  void selectScene(int sceneId);
+  // The World's areas as the Explorer lists them (file order, the window's copy; syncs it). An unloaded area's row is greyed.
+  struct WorldRow {
+    int index = -1;
+    std::string scene;
+    StreamingState state = StreamingState::Unloaded;
+    float distance = -1.0f;
+    bool open = false;
+    bool pinned = false;
+  };
+  std::vector<WorldRow> worldRows(Engine &engine);
+  // The drag payload of a scene header in the Scene Explorer (its path), dropped on the World group to add it as an area
+  static constexpr const char *kSceneRowPayload = "EXPLORER_SCENE";
+  // Selects a world area (the window's list, the Explorer's row): its box and gizmo show; the entity and scene selections go
+  void selectWorldArea(int index);
+  // Loads an area's scene and pins it (streaming keeps it loaded until unpinned): the Explorer's double click and menu
+  void loadAndPinArea(Engine &engine, const std::string &scene);
+  void setAreaPinned(Engine &engine, const std::string &scene, bool pinned);
+  // The area menu (Load & pin, Unpin, Select box, Remove from world, Open World window); false when `scene` is no area
+  bool renderAreaMenu(Engine &engine, const std::string &scene);
+  void renderWorldRow(Engine &engine, const WorldRow &row);
+  int selectedScene() const { return m_selectedSceneId; }
+  int selectedWorldArea() const { return m_worldArea; }
+  // The World file name the user typed, as "worlds/<name>.json"; error says why it is refused (no folders, no Windows
+  // invalid characters, no empty name)
+  static std::string worldFileOf(const std::string &typed, std::string &error);
+  // Moves the scene's root entities by `change`, a rigid transform in the world (children follow through their parent).
+  // What the scene gizmo applies each drag frame; one undo step per drag (the gizmo's checkpoint).
+  void moveSceneRoots(Engine &engine, ComponentManager &componentManager, int sceneId, const glm::mat4 &change);
+  // World window (worldEditor.cpp): areas with autoBounds follow their scene (once a frame, not journaled); a new world,
+  // a Save As and adding a scene as an area. Refusals go to the window and to `error`. `path` is relative to assets/
+  // ("worlds/x.json") or absolute.
+  void updateAutoBounds(Engine &engine);
+  bool worldDirty() const { return m_worldDirty; }
+  bool createWorld(Engine &engine, const std::string &path, std::string *error = nullptr);
+  bool saveWorldAs(Engine &engine, const std::string &path, std::string *error = nullptr);
+  bool addWorldArea(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
+                    const std::string &scene, std::string *error = nullptr);
 
   // Feeds the performance overlay: the whole frame, and the part spent in update + render before the buffer swap
   void recordFrame(float frameSeconds, float workSeconds);
@@ -357,8 +397,20 @@ private:
   StreamingWorld m_worldEdit;      // the world as the window shows it (kept while edits wait for a save)
   bool m_worldDirty = false;       // edited since the last save
   std::string m_worldEditPath;     // the world file m_worldEdit was taken from (edits never go to another one)
+  std::unordered_set<std::string> m_autoBoundsDirty; // area scenes dirty last frame (see updateAutoBounds)
   std::string m_worldError;        // why the last edit or save was refused
   int m_worldArea = -1;            // the area selected in the window (-1: none)
+  int m_selectedSceneId = -1;      // the scene selected in the Scene Explorer (-1: none)
+  bool m_worldGroupDropHovered = false; // the World group is the drop target of this frame (acceptSceneDrop steps aside)
+  glm::mat4 m_sceneGizmo{1.0f};    // the scene gizmo's matrix during a drag (ImGuizmo edits it in place)
+  char m_worldName[96] = {};       // the name typed in New world / Save As
+  void syncWorldEdit(Engine &engine); // the window's copy follows the running world while it has no unsaved edits
+  void journalWorldEdit(Engine &engine, const StreamingWorld &before, bool dirtyBefore);
+  bool sceneSelected(Engine &engine); // the selected scene is still open (else the selection is dropped)
+  void renderSceneGizmo(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  void renderSceneSection(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  void renderWorldAreaSection(Engine &engine);
+  void renderWorldAreaFields(Engine &engine, int index);
   bool m_showStreaming = false;
   bool m_showAgents = false;
   bool m_showHitboxes = false;

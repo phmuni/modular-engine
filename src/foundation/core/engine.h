@@ -615,6 +615,9 @@ public:
   StreamingWorld streamingWorld() const;
   const std::string &streamingWorldPath() const;
   bool setStreamingWorld(const StreamingWorld &world, std::string *error = nullptr);
+  // Editor only (the Explorer's pin): a pinned area's scene is kept loaded by streaming until unpinned (see StreamingSystem::pin)
+  void pinStreamingArea(std::string_view scene, bool pinned);
+  bool isStreamingAreaPinned(std::string_view scene) const;
   // Calls `listener` with the area's scene when it finished loading (its entities are there), and when it is gone, in
   // the frame it happened. Also for an area opened or closed by someone else. Lua: onAreaLoaded(scene) and
   // onAreaUnloaded(scene) in the game script.

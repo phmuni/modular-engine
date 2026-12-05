@@ -109,6 +109,17 @@ bool parseWorld(const json &file, World &world, std::string &error) {
     area.loadDistance = defaultLoad;
     area.unloadDistance = defaultUnload;
     area.ownDistances = entry.contains("loadDistance") || entry.contains("unloadDistance");
+    if (entry.contains("autoBounds") && !entry["autoBounds"].is_boolean()) {
+      error = named + "\"autoBounds\" must be true or false";
+      return false;
+    }
+    area.autoBounds = entry.value("autoBounds", false);
+    if (!number(entry, "margin", area.margin, named))
+      return false;
+    if (area.margin < 0.0f) {
+      error = named + "\"margin\" must be 0 or more";
+      return false;
+    }
     if (!number(entry, "loadDistance", area.loadDistance, named) ||
         !number(entry, "unloadDistance", area.unloadDistance, named))
       return false;
@@ -163,6 +174,10 @@ bool validateWorld(const StreamingWorld &world, std::string &error) {
     }
     if (area.min.x > area.max.x || area.min.y > area.max.y || area.min.z > area.max.z) {
       error = named + "bounds min is above max";
+      return false;
+    }
+    if (!std::isfinite(area.margin) || area.margin < 0.0f) {
+      error = named + "margin must be 0 or more";
       return false;
     }
     // Its own distances, or the top-level ones it inherits
@@ -242,6 +257,8 @@ bool writeWorldFile(std::string_view path, const StreamingWorld &world, std::str
     const StreamingArea &area = world.areas[i];
     text += "  {\"scene\": " + json(area.scene).dump() + ", \"bounds\": {\"min\": " + vector(area.min) +
             ", \"max\": " + vector(area.max) + "}";
+    if (area.autoBounds)
+      text += ", \"autoBounds\": true, \"margin\": " + number(area.margin);
     if (area.ownDistances)
       text += ", \"loadDistance\": " + number(area.loadDistance) + ", \"unloadDistance\": " + number(area.unloadDistance);
     text += i + 1 < world.areas.size() ? "},\n" : "}\n";
@@ -289,6 +306,9 @@ bool StreamingSystem::start(std::string_view worldPath, Entity focus) {
     return refuse(why);
 
   m_error.clear();
+  // Pins belong to the world they were made for: another world forgets them, the same one keeps the pins of its areas
+  if (std::string(worldPath) != m_worldPath)
+    m_pinned.clear();
   m_active = true;
   m_focus = focus;
   m_worldPath = std::string(worldPath);
@@ -304,6 +324,7 @@ bool StreamingSystem::start(std::string_view worldPath, Entity focus) {
     area.key = key;
     m_areas.push_back(std::move(area));
   }
+  prunePins();
   for (const std::string &scene : m_always)
     m_engine.loadSceneAdditive(scene); // does nothing for one that is open or already asked for
   sync();                              // the areas that are open already
@@ -370,6 +391,7 @@ bool StreamingSystem::setWorld(const StreamingWorld &edited, std::string *error)
     return std::any_of(areas.begin(), areas.end(), [&](const Area &area) { return area.key == removed.key; });
   }), m_removed.end());
   m_areas = std::move(areas);
+  prunePins();
   for (const std::string &scene : m_always)
     m_engine.loadSceneAdditive(scene); // does nothing for one that is open or already asked for
   sync();
@@ -392,12 +414,14 @@ void StreamingSystem::stop(bool unloadAreas) {
   m_always.clear();
   m_warned.clear();
   m_removed.clear();
+  m_pinned.clear();
 }
 
 void StreamingSystem::reset() {
   m_active = false;
   m_areas.clear();
   m_always.clear();
+  m_pinned.clear();
   m_warned.clear();
   m_removed.clear();
   m_focus = -1;
@@ -431,11 +455,54 @@ std::vector<StreamingArea> StreamingSystem::areas() const {
   return result;
 }
 
+void StreamingSystem::pin(std::string_view scene, bool pinned) {
+  const std::string key = SceneSerializer::sceneKey(std::string(scene));
+  if (!pinned) {
+    m_pinned.erase(key);
+    return;
+  }
+  m_pinned.insert(key);
+  // Kept loaded from now on: an unload waiting for the frame is cancelled (the scene is open all along), and an area
+  // that is not loaded starts loading
+  for (Area &area : m_areas) {
+    if (area.key != key)
+      continue;
+    if (area.info.state == StreamingState::Unloading) {
+      auto &pending = m_engine.m_pendingScenes;
+      pending.erase(std::remove_if(pending.begin(), pending.end(),
+                                   [&](const Engine::PendingScene &request) {
+                                     return request.kind == Engine::PendingScene::Kind::Unload &&
+                                            SceneSerializer::sceneKey(request.path) == key;
+                                   }),
+                    pending.end());
+      area.info.state = StreamingState::Loaded;
+    } else if (area.info.state == StreamingState::Unloaded &&
+               m_engine.queueStreamed(Engine::PendingScene::Kind::Additive, area.info.scene, area.info.min,
+                                      area.info.max)) {
+      area.info.state = StreamingState::Loading;
+    }
+  }
+}
+
+// The pins of the areas the world has (an area that leaves the world takes its pin with it)
+void StreamingSystem::prunePins() {
+  for (auto it = m_pinned.begin(); it != m_pinned.end();) {
+    const bool inWorld = std::any_of(m_areas.begin(), m_areas.end(), [&](const Area &area) { return area.key == *it; });
+    it = inWorld ? std::next(it) : m_pinned.erase(it);
+  }
+}
+
+bool StreamingSystem::isPinned(std::string_view scene) const {
+  return m_pinned.count(SceneSerializer::sceneKey(std::string(scene))) > 0;
+}
+
 bool StreamingSystem::isProtected(const Area &area) {
   const EntityManager &entities = m_engine.getEntityManager();
   const int id = entities.findSceneByKey(area.key);
   if (id == -1)
     return false;
+  if (m_pinned.count(area.key))
+    return true;
   if (id == entities.activeScene())
     return true;
   if (m_focus != -1 && entities.isAlive(m_focus) && entities.sceneOf(m_focus) == id)

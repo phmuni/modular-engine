@@ -75,3 +75,11 @@ std::optional<std::pair<glm::vec3, glm::vec3>> Engine::sceneBounds(std::string_v
     return std::nullopt;
   return std::make_pair(low, high);
 }
+
+void Engine::pinStreamingArea(std::string_view scene, bool pinned) {
+  m_systemManager.getSystem<StreamingSystem>().pin(scene, pinned);
+}
+
+bool Engine::isStreamingAreaPinned(std::string_view scene) const {
+  return m_systemManager.getSystem<StreamingSystem>().isPinned(scene);
+}
