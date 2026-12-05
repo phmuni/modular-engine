@@ -426,8 +426,11 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
   const float available = ImGui::GetContentRegionAvail().x;
   const float sideWidth = std::clamp(available * 0.2f, 170.0f * scale, 280.0f * scale);
   const float canvasWidth = std::max(200.0f * scale, available - 2.0f * sideWidth - 3.0f * ImGui::GetStyle().ItemSpacing.x);
-  // The timeline takes the bottom strip of the full width when it is shown (its spacing included)
-  const float timelineSpace = view.timelineOpen ? kTimelineHeight * scale + ImGui::GetStyle().ItemSpacing.y : 0.0f;
+  // The timeline takes the bottom strip of the full width when it is shown (its spacing included); in a short panel it
+  // gives up height so the canvas keeps at least about half of it
+  const float timelineHeight =
+      std::min(kTimelineHeight * scale, std::max(60.0f * scale, ImGui::GetContentRegionAvail().y * 0.45f));
+  const float timelineSpace = view.timelineOpen ? timelineHeight + ImGui::GetStyle().ItemSpacing.y : 0.0f;
 
   // Left: the parameters, with the selected one's fields and its live value
   ImGui::BeginChild("animator-params", ImVec2(sideWidth, -timelineSpace), true);
@@ -920,7 +923,7 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
   ImGui::SameLine();
 
   // Right: the selection's fields
-  ImGui::BeginChild("animator-inspector", ImVec2(sideWidth, 0), true);
+  ImGui::BeginChild("animator-inspector", ImVec2(sideWidth, -timelineSpace), true);
   if (view.selection == AnimatorView::Selection::State) {
     json *state = doc.state(layer, view.name);
     if (!state) {
@@ -1337,7 +1340,7 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
     view.event = -1;
   json *timelineState = view.selection == AnimatorView::Selection::State ? doc.state(layer, view.name) : nullptr;
   if (view.timelineOpen) {
-    ImGui::BeginChild("animator-timeline", ImVec2(0, kTimelineHeight * scale), true);
+    ImGui::BeginChild("animator-timeline", ImVec2(0, timelineHeight), true);
     if (!timelineState) {
       ImGui::TextDisabled("Select a state on the canvas to see the events of its clip here.");
     } else {
