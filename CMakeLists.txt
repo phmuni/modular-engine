@@ -99,6 +99,10 @@ CPMAddPackage(
     "TARGET_VIEWER OFF"
     "ENABLE_ALL_WARNINGS OFF"
     "INTERPROCEDURAL_OPTIMIZATION OFF"
+    # Jolt traps floating-point exceptions in its worker threads on MSVC builds: a debugging aid that turns a degenerate
+    # case deep in the solver (an invalid operation whose result is discarded, as ragdoll constraints can produce) into
+    # a crash of the whole game. The engine's other compilers never trapped them.
+    "FLOATING_POINT_EXCEPTIONS_ENABLED OFF"
     "USE_STATIC_MSVC_RUNTIME_LIBRARY OFF"
     "OVERRIDE_CXX_FLAGS OFF"
     "DEBUG_RENDERER_IN_DEBUG_AND_RELEASE OFF"
