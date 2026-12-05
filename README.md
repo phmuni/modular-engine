@@ -1978,7 +1978,8 @@ per area), each area's box (numbers, the viewport's move and resize handles on t
 Remove area, and Save, which writes the file back in the layout of `demo.json`. Each valid edit takes effect at once, without
 reloading a loaded scene (an area that stays keeps its state); a load distance not below its unload distance is refused and
 shown in red. "Open world" starts another world (not while edits are unsaved); unsaved edits are dropped when streaming stops or
-another world starts.
+another world starts. Removing an area whose scene is open unloads it (unless it is the active scene, the focus's or has
+unsaved edits); one still loading is unloaded once it is open.
 
 ### Editing joints, ragdolls and worlds in the editor
 

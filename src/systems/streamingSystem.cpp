@@ -297,6 +297,7 @@ bool StreamingSystem::start(std::string_view worldPath, Entity focus) {
   m_always = world.always;
   m_areas.clear();
   m_warned.clear();
+  m_removed.clear();
   for (auto &[key, info] : world.areas) {
     Area area;
     area.info = std::move(info);
@@ -339,7 +340,8 @@ bool StreamingSystem::setWorld(const StreamingWorld &edited, std::string *error)
       *error = why;
     return false;
   }
-  // The areas that stay keep their state (a loaded one stays loaded); the others are simply no longer streamed
+  // The areas that stay keep their state (a loaded one stays loaded); a removed one that is open or loading is
+  // unloaded (unloadRemoved), unless the new world still loads its scene as an `always` one
   std::vector<Area> areas;
   for (const StreamingArea &info : next.areas) {
     Area area;
@@ -356,6 +358,17 @@ bool StreamingSystem::setWorld(const StreamingWorld &edited, std::string *error)
   m_defaultLoad = next.loadDistance;
   m_defaultUnload = next.unloadDistance;
   m_always = next.always;
+  for (const Area &old : m_areas) {
+    const bool kept = std::any_of(areas.begin(), areas.end(), [&](const Area &area) { return area.key == old.key; }) ||
+                      std::any_of(next.always.begin(), next.always.end(),
+                                  [&](const std::string &scene) { return SceneSerializer::sceneKey(scene) == old.key; });
+    if (!kept && old.info.state != StreamingState::Unloaded)
+      m_removed.push_back(old);
+  }
+  // One added back is streamed again, not unloaded
+  m_removed.erase(std::remove_if(m_removed.begin(), m_removed.end(), [&](const Area &removed) {
+    return std::any_of(areas.begin(), areas.end(), [&](const Area &area) { return area.key == removed.key; });
+  }), m_removed.end());
   m_areas = std::move(areas);
   for (const std::string &scene : m_always)
     m_engine.loadSceneAdditive(scene); // does nothing for one that is open or already asked for
@@ -378,6 +391,7 @@ void StreamingSystem::stop(bool unloadAreas) {
   m_areas.clear();
   m_always.clear();
   m_warned.clear();
+  m_removed.clear();
 }
 
 void StreamingSystem::reset() {
@@ -385,6 +399,7 @@ void StreamingSystem::reset() {
   m_areas.clear();
   m_always.clear();
   m_warned.clear();
+  m_removed.clear();
   m_focus = -1;
 }
 
@@ -498,10 +513,28 @@ void StreamingSystem::sync() {
   }
 }
 
+// Removed areas: an open one is unloaded (a protected one stays open, now an ordinary scene), one still loading waits
+// until it is open, one whose load failed is forgotten. Also while frozen: removing it was an edit, not streaming.
+void StreamingSystem::unloadRemoved() {
+  const EntityManager &entities = m_engine.getEntityManager();
+  m_removed.erase(std::remove_if(m_removed.begin(), m_removed.end(), [&](const Area &area) {
+    bool loadWaiting = false;
+    for (const Engine::PendingScene &pending : m_engine.m_pendingScenes)
+      if (SceneSerializer::sceneKey(pending.path) == area.key)
+        loadWaiting = loadWaiting || pending.kind == Engine::PendingScene::Kind::Additive;
+    if (entities.findSceneByKey(area.key) == -1)
+      return !loadWaiting;
+    if (!isProtected(area))
+      m_engine.queueStreamed(Engine::PendingScene::Kind::Unload, area.info.scene, area.info.min, area.info.max);
+    return true;
+  }), m_removed.end());
+}
+
 void StreamingSystem::update(bool frozen) {
   if (!m_active)
     return;
   sync();
+  unloadRemoved();
   glm::vec3 focus;
   if (frozen || !focusPosition(focus))
     return;

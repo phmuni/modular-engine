@@ -7,6 +7,7 @@
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
 #include "testing.h"
+#include <algorithm>
 #include <filesystem>
 #include <memory>
 
@@ -123,4 +124,41 @@ TEST_CASE(world_edit_refuses_distances_that_load_and_unload_at_once) {
     CHECK(!writeWorldFile(path, top, error));
     CHECK(!std::filesystem::exists(path));
   });
+}
+
+namespace {
+bool sceneOpen(Engine &engine, const char *name) {
+  for (const std::string &scene : engine.loadedScenes())
+    if (scene.find(name) != std::string::npos)
+      return true;
+  return false;
+}
+} // namespace
+
+// An area taken out of the world while its scene is open is unloaded with it (not left open and no longer streamed)
+TEST_CASE(world_edit_a_removed_loaded_area_is_unloaded) {
+  auto focus = std::make_shared<Entity>(-1);
+  // A hub to be the active scene (the active one is never unloaded)
+  engine.loadScene(fixture("hub.json"));
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "the hub to load", 300);
+  steps.step(0, [&engine, focus]() {
+    *focus = engine.create("Focus", Desc().at(0, 0, 0)).id();
+    CHECK(engine.startStreaming(fixture("world.json"), *focus));
+  });
+  steps.step(0, [&engine]() {
+    StreamingWorld world = engine.streamingWorld();
+    StreamingArea &area = areaNamed(world, "area_c");
+    area.min = glm::vec3(-5.0f, -1.0f, -5.0f);
+    area.max = glm::vec3(5.0f, 3.0f, 5.0f);
+    CHECK(engine.setStreamingWorld(world));
+  });
+  steps.until([&engine]() { return isLoaded(engine, "area_c"); }, "the moved area C to load", 120);
+  steps.step(0, [&engine]() {
+    CHECK(sceneOpen(engine, "area_c"));
+    StreamingWorld world = engine.streamingWorld();
+    world.areas.erase(std::remove_if(world.areas.begin(), world.areas.end(), [](const StreamingArea &area) { return area.scene.find("area_c") != std::string::npos; }), world.areas.end());
+    CHECK(engine.setStreamingWorld(world));
+    CHECK_EQ(engine.streamingAreas().size(), size_t(2));
+  });
+  steps.until([&engine]() { return !sceneOpen(engine, "area_c"); }, "the removed area C's scene to unload", 120);
 }

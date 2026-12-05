@@ -110,12 +110,16 @@ private:
   std::string m_worldPath, m_error;
   std::vector<std::string> m_always;
   std::vector<Area> m_areas;
+  // Areas taken out of the world (setWorld) whose scene is open or still loading: unloaded once it is open, by the
+  // same rules as an area out of range (not the active scene, the focus's or one with unsaved edits)
+  std::vector<Area> m_removed;
   float m_defaultLoad = -1.0f, m_defaultUnload = -1.0f; // the top-level distances of the file
   std::unordered_set<std::string> m_warned; // scenes kept open because of unsaved changes, told once
   std::vector<Listener> m_loaded, m_unloaded;
 
   bool focusPosition(glm::vec3 &position) const;
   bool isProtected(const Area &area);
+  void unloadRemoved();
   void sync();
   void announce(const std::vector<Listener> &listeners, const std::string &scene, bool loaded);
 };
