@@ -302,6 +302,12 @@ private:
     glm::vec3 point{0.0f};        // the spot pressed, world space; then the grabbed point as last placed
     glm::vec3 local{0.0f};        // the grab: the pressed spot from the entity's origin, in its own frame
   } m_bodyGrab;
+  struct ClickPick {
+    Entity root = -1;     // the top of the hierarchy of the model clicked
+    Entity selected = -1; // the deepest of the model and its parents that is selected (-1: none)
+    Entity next = -1;     // one level under `selected` towards the model (the model when it is selected); else root
+  };
+  ClickPick clickPick(Engine &engine, Entity hit) const;
   // Starts, ends and cancels the body grab from the mouse; begins the undo step of a drag
   void updateBodyGrab(Engine &engine);
   // Without a surface under the cursor: the grabbed point follows the cursor on the plane facing the camera

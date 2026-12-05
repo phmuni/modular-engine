@@ -428,3 +428,73 @@ TEST_CASE(docked_editor_body_drag_without_align_moves_on_the_screen_plane_input)
     CHECK_NEAR(scene.pillar.rotation(), glm::vec3(0.0f), 1e-3f);
   });
 }
+
+namespace {
+// A character as the games build one: an empty root (where the physics and the script would be) with the mesh as its
+// child, and a sword under the mesh (low and to the side, off the gizmo); placed where pillarScene's pillar is, the pillar itself moved out of the way
+struct Character {
+  GameEntity root, body, sword;
+};
+Character characterScene(Engine &engine) {
+  Pillar scene = pillarScene(engine);
+  scene.pillar.setPosition(glm::vec3(8, 1.5f, 1));
+  Character character{engine.create("Character", Desc().at(0, 1.5f, 1)),
+                      engine.create("Body", Desc("box").at(0, 1.5f, 1).size(1, 3, 1)),
+                      engine.create("Sword", Desc("box").at(-1.6f, 0.3f, 1.5f).size(2, 0.4f, 0.4f))};
+  CHECK(character.body.setParent(character.root));
+  CHECK(character.sword.setParent(character.body));
+  return character;
+}
+
+void clickAt(Engine &engine, testing::Steps &steps, const glm::vec3 &point) {
+  steps.step(4, [&engine, point]() { mouseEvent(screenOf(engine, point), SDL_EVENT_MOUSE_MOTION); });
+  steps.step(2, [&engine, point]() { mouseEvent(screenOf(engine, point), SDL_EVENT_MOUSE_BUTTON_DOWN); });
+  steps.step(4, [&engine, point]() { mouseEvent(screenOf(engine, point), SDL_EVENT_MOUSE_BUTTON_UP); });
+  steps.step(4, []() {}); // the release reaches the editor a few frames later
+}
+} // namespace
+
+// As in Unity: the first click on a model picks the whole object (its hierarchy's root), each next click on it goes one
+// level down towards the model clicked, and stays there
+TEST_CASE(docked_editor_click_picks_the_root_then_steps_down_input) {
+  Character character = characterScene(engine);
+  const glm::vec3 onSword(-2.2f, 0.3f, 1.7f); // away from the gizmo, which sits on the root
+  clickAt(engine, steps, onSword);
+  steps.step(1, [&engine, character]() { CHECK_EQ(editorOf(engine).selectedEntity, character.root.id()); });
+  clickAt(engine, steps, onSword);
+  steps.step(1, [&engine, character]() { CHECK_EQ(editorOf(engine).selectedEntity, character.body.id()); });
+  clickAt(engine, steps, onSword);
+  steps.step(1, [&engine, character]() { CHECK_EQ(editorOf(engine).selectedEntity, character.sword.id()); });
+  clickAt(engine, steps, onSword);
+  steps.step(1, [&engine, character]() { CHECK_EQ(editorOf(engine).selectedEntity, character.sword.id()); });
+  // Another object starts over at its own root
+  clickAt(engine, steps, glm::vec3(8, 0.3f, 1.5f));
+  steps.step(1, [&engine]() { CHECK_EQ(engine.entity(editorOf(engine).selectedEntity).name(), "Pillar"); });
+  clickAt(engine, steps, glm::vec3(0, 0.3f, 1.5f));
+  steps.step(1, [&engine, character]() { CHECK_EQ(editorOf(engine).selectedEntity, character.root.id()); });
+}
+
+// A drag by the body of an unselected character moves the whole character, the mesh kept on its root
+TEST_CASE(docked_editor_body_drag_moves_the_root_of_the_model_input) {
+  Character character = characterScene(engine);
+  const glm::vec3 grab(0, 0.3f, 1.5f);
+  dragFrom(engine, steps, grab, grab + glm::vec3(-2, 0, 0));
+  steps.step(3, [&engine, character]() {
+    CHECK_EQ(editorOf(engine).selectedEntity, character.root.id());
+    CHECK(character.root.position().x < -1.0f);
+    CHECK_NEAR(character.body.position() - character.root.position(), glm::vec3(0.0f), 1e-3f);
+  });
+}
+
+// With the root selected, a drag on the mesh still moves the root (the step down is only for a click)
+TEST_CASE(docked_editor_body_drag_of_a_selected_root_keeps_it_input) {
+  Character character = characterScene(engine);
+  const glm::vec3 grab(0, 0.3f, 1.5f);
+  clickAt(engine, steps, grab);
+  dragFrom(engine, steps, grab, grab + glm::vec3(-2, 0, 0));
+  steps.step(3, [&engine, character]() {
+    CHECK_EQ(editorOf(engine).selectedEntity, character.root.id());
+    CHECK(character.root.position().x < -1.0f);
+    CHECK_NEAR(character.body.position() - character.root.position(), glm::vec3(0.0f), 1e-3f);
+  });
+}

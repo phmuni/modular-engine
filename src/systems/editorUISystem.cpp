@@ -1209,18 +1209,26 @@ void EditorUISystem::handleClickSelection(Engine &engine, SystemManager &systemM
   const auto hit = engine.pickModel(viewMouse());
   if (hit) {
     m_marquee.active = false;
+    // As in Unity: the first click picks the whole object (the root of the hierarchy of the model hit, e.g. the
+    // character and not its mesh); a click on an object already selected goes one level down, towards the model hit.
+    // The step down happens when the button is up without a drag, so a press on a selected object still drags it.
     // With Move, a press on a model may be the start of a drag by its body (see updateBodyGrab). Pressing
     // one of several selected models keeps the selection until the button is up without a drag, so the drag moves all.
+    const ClickPick pick = clickPick(engine, hit->entity);
     const bool grabbing = m_gizmoOperation == GizmoOperation::Move;
     Entity collapseTo = -1;
     if (io.KeyCtrl)
-      toggleSelected(hit->entity); // Ctrl/Cmd adds or removes
-    else if (grabbing && isSelected(hit->entity) && m_selection.size() > 1)
-      collapseTo = hit->entity;
-    else
-      selectOnly(hit->entity);
-    m_scrollToSelection = isSelected(hit->entity);
-    if (grabbing && isSelected(hit->entity))
+      toggleSelected(pick.selected != -1 ? pick.next : pick.root); // Ctrl/Cmd adds or removes
+    else if (pick.selected != -1) {
+      if (grabbing)
+        collapseTo = pick.next;
+      else
+        selectOnly(pick.next);
+    } else
+      selectOnly(pick.root);
+    const Entity target = isSelected(pick.next) ? pick.next : pick.selected != -1 ? pick.selected : pick.root;
+    m_scrollToSelection = isSelected(target);
+    if (grabbing && isSelected(target))
       m_bodyGrab = {true, false, false, collapseTo, mouse, hit->point, glm::vec3(0.0f)};
   } else {
     // Empty space: clears (unless adding), and may start a box
@@ -1228,6 +1236,24 @@ void EditorUISystem::handleClickSelection(Engine &engine, SystemManager &systemM
       selectOnly(-1);
     m_marquee = {true, false, mouse};
   }
+}
+
+// What a click on a model picks: the root of its hierarchy, and, when the model or one of its parents is selected
+// already, the deepest selected one and the next level under it towards the model (the model itself at the bottom)
+EditorUISystem::ClickPick EditorUISystem::clickPick(Engine &engine, Entity hit) const {
+  std::vector<Entity> path{hit}; // the model, then its parents up to the root
+  for (Entity up = engine.getParent(hit); up != -1 && path.size() < 256; up = engine.getParent(up))
+    path.push_back(up);
+  ClickPick pick;
+  pick.root = path.back();
+  pick.next = pick.root;
+  for (size_t i = 0; i < path.size(); ++i)
+    if (isSelected(path[i])) {
+      pick.selected = path[i];
+      pick.next = i > 0 ? path[i - 1] : path[i];
+      break;
+    }
+  return pick;
 }
 
 // Dragging by the body (Move): a press on a model followed by a drag of a few pixels grabs the model at the spot
@@ -1239,7 +1265,7 @@ void EditorUISystem::updateBodyGrab(Engine &engine) {
   const ImGuiIO &io = ImGui::GetIO();
   const bool allowed = m_viewForEditor && m_gizmoOperation == GizmoOperation::Move;
   if (!allowed || !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-    if (allowed && !m_bodyGrab.active && m_bodyGrab.collapseTo != -1 && isSelected(m_bodyGrab.collapseTo))
+    if (allowed && !m_bodyGrab.active && m_bodyGrab.collapseTo != -1 && engine.isAlive(m_bodyGrab.collapseTo))
       selectOnly(m_bodyGrab.collapseTo);
     m_bodyGrab = {};
     return;
