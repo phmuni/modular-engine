@@ -34,6 +34,8 @@ struct RagdollBoneDescription {
 struct RagdollDescription {
   std::vector<RagdollBoneDescription> bones; // parents before their children; the first is the root
   std::string error;                         // why there are no bones
+  float mass = 70.0f;                        // kg, the whole (what the bones' shares of it add up to by default)
+  bool feet = true;                          // whether the feet have a capsule
   bool valid() const { return !bones.empty(); }
 };
 
@@ -41,3 +43,4 @@ struct RagdollDescription {
 // assets/ragdolls file (or null).
 RagdollDescription describeRagdoll(const Skeleton &skeleton, const glm::vec3 &boundsMin, const glm::vec3 &boundsMax,
                                    const nlohmann::json *overrides);
+

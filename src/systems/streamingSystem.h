@@ -45,7 +45,21 @@ struct StreamingArea {
   float distance = 0.0f; // from the focus to the box (0 inside it); -1 when there is no focus to measure from
   glm::vec3 min{0.0f}, max{0.0f};
   float loadDistance = 0.0f, unloadDistance = 0.0f;
+  bool ownDistances = false; // the file gives this area its own distances (else the top-level ones, as in loadDistance)
 };
+
+// A world as the file says it, and as the editor edits it: what readWorldFile reads, writeWorldFile writes and
+// StreamingSystem::setWorld applies to the running world. A state is not part of it.
+struct StreamingWorld {
+  float loadDistance = -1.0f, unloadDistance = -1.0f; // the top-level ones; -1 when the file has none
+  std::vector<std::string> always;
+  std::vector<StreamingArea> areas;
+};
+// The reason in `error` for a world that streaming would refuse (distances, bounds, scene files that do not exist)
+bool validateWorld(const StreamingWorld &world, std::string &error);
+// Reads and writes a world file (path relative to assets/, as Engine::startStreaming takes it). Writing validates first.
+bool readWorldFile(std::string_view path, StreamingWorld &world, std::string &error);
+bool writeWorldFile(std::string_view path, const StreamingWorld &world, std::string &error);
 
 class StreamingSystem : public BaseSystem {
 public:
@@ -71,6 +85,11 @@ public:
   const std::string &worldPath() const { return m_worldPath; }
   const std::string &error() const { return m_error; }
   std::vector<StreamingArea> areas() const;
+  // The running world as the file says it (empty when not streaming) and its replacement: the areas and distances
+  // change in place, an area that stays keeps its state, and a loaded one that goes stays open as a plain scene.
+  // False, with the reason in `error`, for a world that is not valid or when nothing streams.
+  StreamingWorld world() const;
+  bool setWorld(const StreamingWorld &world, std::string *error);
 
   // Called when an area finishes loading and when it is gone (also for a scene opened or closed by someone else)
   void onAreaLoaded(Listener listener) { m_loaded.push_back(std::move(listener)); }
@@ -91,6 +110,7 @@ private:
   std::string m_worldPath, m_error;
   std::vector<std::string> m_always;
   std::vector<Area> m_areas;
+  float m_defaultLoad = -1.0f, m_defaultUnload = -1.0f; // the top-level distances of the file
   std::unordered_set<std::string> m_warned; // scenes kept open because of unsaved changes, told once
   std::vector<Listener> m_loaded, m_unloaded;
 

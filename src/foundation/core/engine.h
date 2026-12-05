@@ -606,6 +606,11 @@ public:
   std::vector<StreamingArea> streamingAreas() const;
   // Why the last startStreaming failed ("" after one that worked)
   const std::string &streamingError() const;
+  // The editor's World window: the running world as its file says it, its path (assets/worlds/...), and a replacement
+  // applied at once (see StreamingSystem::setWorld). Not bound to Lua: the editor is the only user.
+  StreamingWorld streamingWorld() const;
+  const std::string &streamingWorldPath() const;
+  bool setStreamingWorld(const StreamingWorld &world, std::string *error = nullptr);
   // Calls `listener` with the area's scene when it finished loading (its entities are there), and when it is gone, in
   // the frame it happened. Also for an area opened or closed by someone else. Lua: onAreaLoaded(scene) and
   // onAreaUnloaded(scene) in the game script.

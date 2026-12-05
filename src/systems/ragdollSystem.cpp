@@ -100,26 +100,77 @@ const RagdollDescription *RagdollSystem::description(Entity entity) const {
   return ragdoll ? ragdoll->description.get() : nullptr;
 }
 
+std::string RagdollSystem::overridesPath(uint32_t meshHandle) const {
+  // assets/ragdolls/<model file name>.json
+  const std::string stem = std::filesystem::path(m_resources.getMeshPath(meshHandle)).stem().string();
+  return EngineConfig::resolveAsset("ragdolls/" + stem + ".json");
+}
+
+nlohmann::json RagdollSystem::overridesOf(uint32_t meshHandle) {
+  if (const auto it = m_overrides.find(meshHandle); it != m_overrides.end())
+    return it->second;
+  nlohmann::json overrides = nlohmann::json::object();
+  const std::string path = overridesPath(meshHandle);
+  std::error_code error;
+  if (std::filesystem::exists(path, error)) {
+    std::ifstream in(path);
+    nlohmann::json file = nlohmann::json::parse(in, nullptr, false);
+    if (file.is_object())
+      overrides = file;
+    else
+      LOG_E("[Ragdoll] %s is not a JSON object; the skeleton's own settings are used", path.c_str());
+  }
+  return m_overrides[meshHandle] = overrides;
+}
+
+void RagdollSystem::setOverrides(uint32_t meshHandle, const nlohmann::json &overrides) {
+  m_overrides[meshHandle] = overrides;
+  m_descriptions.erase(meshHandle);
+}
+
+void RagdollSystem::reloadOverrides(uint32_t meshHandle) {
+  m_overrides.erase(meshHandle);
+  m_descriptions.erase(meshHandle);
+}
+
+bool RagdollSystem::saveOverrides(uint32_t meshHandle, const nlohmann::json &overrides, std::string *error) {
+  const std::string path = overridesPath(meshHandle);
+  std::error_code fsError;
+  std::filesystem::create_directories(std::filesystem::path(path).parent_path(), fsError);
+  std::ofstream out(path);
+  if (!out) {
+    if (error)
+      *error = "cannot write " + path;
+    return false;
+  }
+  out << overrides.dump(2) << "\n";
+  return true;
+}
+
+std::shared_ptr<const RagdollDescription> RagdollSystem::descriptionOf(uint32_t meshHandle) {
+  return describe(meshHandle);
+}
+
+std::vector<Entity> RagdollSystem::limpModels() const {
+  std::vector<Entity> limp;
+  for (const auto &[model, ragdoll] : m_ragdolls)
+    if (ragdoll.physics != 0)
+      limp.push_back(model);
+  return limp;
+}
+
+bool RagdollSystem::bodyFrames(Entity model, std::vector<glm::mat4> &frames) const {
+  const auto it = m_ragdolls.find(model);
+  return it != m_ragdolls.end() && it->second.physics != 0 && m_physics.ragdollFrames(it->second.physics, frames);
+}
+
 std::shared_ptr<const RagdollDescription> RagdollSystem::describe(uint32_t meshHandle) {
   if (const auto it = m_descriptions.find(meshHandle); it != m_descriptions.end())
     return it->second;
   const Mesh &mesh = m_resources.getMesh(meshHandle);
-  // assets/ragdolls/<model file name>.json, when there is one
-  nlohmann::json overrides;
-  const std::string stem = std::filesystem::path(m_resources.getMeshPath(meshHandle)).stem().string();
-  const std::string path = EngineConfig::resolveAsset("ragdolls/" + stem + ".json");
-  std::error_code error;
-  bool hasOverrides = false;
-  if (std::filesystem::exists(path, error)) {
-    std::ifstream in(path);
-    overrides = nlohmann::json::parse(in, nullptr, false);
-    hasOverrides = overrides.is_object();
-    if (!hasOverrides)
-      LOG_E("[Ragdoll] ragdolls/%s.json is not a JSON object; the skeleton's own settings are used", stem.c_str());
-  }
+  const nlohmann::json overrides = overridesOf(meshHandle);
   auto description = std::make_shared<RagdollDescription>(
-      describeRagdoll(mesh.getAnimation()->skeleton, mesh.getBoundsMin(), mesh.getBoundsMax(),
-                      hasOverrides ? &overrides : nullptr));
+      describeRagdoll(mesh.getAnimation()->skeleton, mesh.getBoundsMin(), mesh.getBoundsMax(), &overrides));
   if (!description->valid())
     LOG_W("[Ragdoll] %s: %s", m_resources.getMeshPath(meshHandle).c_str(), description->error.c_str());
   return m_descriptions[meshHandle] = description;

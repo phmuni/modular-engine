@@ -38,6 +38,7 @@ bool readVec3(const json &object, const char *key, glm::vec3 &out) {
 }
 
 struct World {
+  float loadDistance = -1.0f, unloadDistance = -1.0f;
   std::vector<std::string> always;
   std::vector<std::pair<std::string, StreamingArea>> areas; // the scene key is made by the caller
 };
@@ -62,6 +63,8 @@ bool parseWorld(const json &file, World &world, std::string &error) {
   float defaultLoad = -1.0f, defaultUnload = -1.0f;
   if (!number(file, "loadDistance", defaultLoad, "") || !number(file, "unloadDistance", defaultUnload, ""))
     return false;
+  world.loadDistance = defaultLoad;
+  world.unloadDistance = defaultUnload;
 
   if (const auto always = file.find("always"); always != file.end()) {
     if (!always->is_array()) {
@@ -105,6 +108,7 @@ bool parseWorld(const json &file, World &world, std::string &error) {
     }
     area.loadDistance = defaultLoad;
     area.unloadDistance = defaultUnload;
+    area.ownDistances = entry.contains("loadDistance") || entry.contains("unloadDistance");
     if (!number(entry, "loadDistance", area.loadDistance, named) ||
         !number(entry, "unloadDistance", area.unloadDistance, named))
       return false;
@@ -144,6 +148,114 @@ bool parseWorld(const json &file, World &world, std::string &error) {
 }
 } // namespace
 
+// The checks of parseWorld for a world made in memory: distances, bounds, and the scene files
+bool validateWorld(const StreamingWorld &world, std::string &error) {
+  if (world.loadDistance >= 0.0f && world.unloadDistance >= 0.0f && world.unloadDistance <= world.loadDistance) {
+    error = "the top-level unloadDistance must be greater than loadDistance";
+    return false;
+  }
+  std::vector<std::string> keys;
+  for (const StreamingArea &area : world.areas) {
+    const std::string named = "area " + area.scene + ": ";
+    if (area.scene.empty()) {
+      error = "an area has no scene file";
+      return false;
+    }
+    if (area.min.x > area.max.x || area.min.y > area.max.y || area.min.z > area.max.z) {
+      error = named + "bounds min is above max";
+      return false;
+    }
+    // Its own distances, or the top-level ones it inherits
+    const float load = area.ownDistances ? area.loadDistance : world.loadDistance;
+    const float unload = area.ownDistances ? area.unloadDistance : world.unloadDistance;
+    if (!std::isfinite(load) || !std::isfinite(unload) || load < 0.0f || unload < 0.0f) {
+      error = named + "no loadDistance or unloadDistance (here or at the top of the file)";
+      return false;
+    }
+    if (unload <= load) {
+      error = named + "unloadDistance (" + std::to_string(unload) + ") must be greater than loadDistance (" +
+              std::to_string(load) + ")";
+      return false;
+    }
+    if (!std::filesystem::exists(EngineConfig::resolveAsset(area.scene))) {
+      error = "the scene " + area.scene + " does not exist";
+      return false;
+    }
+    keys.push_back(SceneSerializer::sceneKey(area.scene));
+  }
+  for (const std::string &scene : world.always) {
+    if (!std::filesystem::exists(EngineConfig::resolveAsset(scene))) {
+      error = "the scene " + scene + " does not exist";
+      return false;
+    }
+    keys.push_back(SceneSerializer::sceneKey(scene));
+  }
+  std::sort(keys.begin(), keys.end());
+  if (std::adjacent_find(keys.begin(), keys.end()) != keys.end()) {
+    error = "a scene is listed twice (in \"always\" and \"areas\", or in two areas)";
+    return false;
+  }
+  return true;
+}
+
+bool readWorldFile(std::string_view path, StreamingWorld &world, std::string &error) {
+  const std::string resolved = EngineConfig::resolveAsset(path);
+  std::ifstream stream(resolved);
+  if (!stream) {
+    error = "could not open " + resolved;
+    return false;
+  }
+  json file = json::parse(stream, nullptr, false);
+  if (file.is_discarded()) {
+    error = "it is not valid JSON";
+    return false;
+  }
+  World parsed;
+  if (!parseWorld(file, parsed, error))
+    return false;
+  world = StreamingWorld();
+  world.loadDistance = parsed.loadDistance;
+  world.unloadDistance = parsed.unloadDistance;
+  world.always = parsed.always;
+  for (auto &[key, area] : parsed.areas)
+    world.areas.push_back(area);
+  return true;
+}
+
+bool writeWorldFile(std::string_view path, const StreamingWorld &world, std::string &error) {
+  if (!validateWorld(world, error))
+    return false;
+  // The layout of assets/worlds/demo.json: the top-level distances, always, then one area per line
+  // Rounded as typed: a float widened to double would be written as 0.10000000149011612
+  auto round4 = [](float value) { return std::round(static_cast<double>(value) * 10000.0) / 10000.0; };
+  auto number = [&](float value) { return json(round4(value)).dump(); };
+  auto vector = [&](const glm::vec3 &value) {
+    return json::array({round4(value.x), round4(value.y), round4(value.z)}).dump();
+  };
+  std::string text = "{\n";
+  if (world.loadDistance >= 0.0f)
+    text += " \"loadDistance\": " + number(world.loadDistance) + ",";
+  if (world.unloadDistance >= 0.0f)
+    text += " \"unloadDistance\": " + number(world.unloadDistance) + ",";
+  text += "\n \"always\": " + json(world.always).dump() + ",\n \"areas\": [\n";
+  for (size_t i = 0; i < world.areas.size(); ++i) {
+    const StreamingArea &area = world.areas[i];
+    text += "  {\"scene\": " + json(area.scene).dump() + ", \"bounds\": {\"min\": " + vector(area.min) +
+            ", \"max\": " + vector(area.max) + "}";
+    if (area.ownDistances)
+      text += ", \"loadDistance\": " + number(area.loadDistance) + ", \"unloadDistance\": " + number(area.unloadDistance);
+    text += i + 1 < world.areas.size() ? "},\n" : "}\n";
+  }
+  text += " ]\n}\n";
+  const std::string resolved = EngineConfig::resolveAsset(path);
+  std::ofstream out(resolved);
+  if (!out) {
+    error = "cannot write " + resolved;
+    return false;
+  }
+  out << text;
+  return true;
+}
 const char *streamingStateName(StreamingState state) {
   switch (state) {
   case StreamingState::Unloaded:
@@ -180,6 +292,8 @@ bool StreamingSystem::start(std::string_view worldPath, Entity focus) {
   m_active = true;
   m_focus = focus;
   m_worldPath = std::string(worldPath);
+  m_defaultLoad = world.loadDistance;
+  m_defaultUnload = world.unloadDistance;
   m_always = world.always;
   m_areas.clear();
   m_warned.clear();
@@ -193,6 +307,61 @@ bool StreamingSystem::start(std::string_view worldPath, Entity focus) {
     m_engine.loadSceneAdditive(scene); // does nothing for one that is open or already asked for
   sync();                              // the areas that are open already
   LOG_I("[Streaming] %s: %zu areas, %zu always loaded", m_worldPath.c_str(), m_areas.size(), m_always.size());
+  return true;
+}
+
+StreamingWorld StreamingSystem::world() const {
+  StreamingWorld result;
+  if (!m_active)
+    return result;
+  result.loadDistance = m_defaultLoad;
+  result.unloadDistance = m_defaultUnload;
+  result.always = m_always;
+  for (const Area &area : m_areas)
+    result.areas.push_back(area.info);
+  return result;
+}
+
+bool StreamingSystem::setWorld(const StreamingWorld &edited, std::string *error) {
+  std::string why;
+  if (!m_active) {
+    why = "no world is streaming";
+  }
+  StreamingWorld next = edited;
+  // An area without its own distances has the top-level ones, whatever it was given
+  for (StreamingArea &area : next.areas)
+    if (!area.ownDistances) {
+      area.loadDistance = edited.loadDistance;
+      area.unloadDistance = edited.unloadDistance;
+    }
+  if (!m_active || !validateWorld(next, why)) {
+    if (error)
+      *error = why;
+    return false;
+  }
+  // The areas that stay keep their state (a loaded one stays loaded); the others are simply no longer streamed
+  std::vector<Area> areas;
+  for (const StreamingArea &info : next.areas) {
+    Area area;
+    area.info = info;
+    area.info.state = StreamingState::Unloaded;
+    area.key = SceneSerializer::sceneKey(info.scene);
+    for (const Area &old : m_areas)
+      if (old.key == area.key) {
+        area.info.state = old.info.state;
+        area.failed = old.failed;
+      }
+    areas.push_back(std::move(area));
+  }
+  m_defaultLoad = next.loadDistance;
+  m_defaultUnload = next.unloadDistance;
+  m_always = next.always;
+  m_areas = std::move(areas);
+  for (const std::string &scene : m_always)
+    m_engine.loadSceneAdditive(scene); // does nothing for one that is open or already asked for
+  sync();
+  if (error)
+    error->clear();
   return true;
 }
 

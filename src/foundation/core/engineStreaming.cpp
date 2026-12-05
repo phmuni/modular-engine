@@ -27,6 +27,16 @@ std::vector<StreamingArea> Engine::streamingAreas() const {
 
 const std::string &Engine::streamingError() const { return m_systemManager.getSystem<StreamingSystem>().error(); }
 
+StreamingWorld Engine::streamingWorld() const { return m_systemManager.getSystem<StreamingSystem>().world(); }
+
+const std::string &Engine::streamingWorldPath() const {
+  return m_systemManager.getSystem<StreamingSystem>().worldPath();
+}
+
+bool Engine::setStreamingWorld(const StreamingWorld &world, std::string *error) {
+  return m_systemManager.getSystem<StreamingSystem>().setWorld(world, error);
+}
+
 void Engine::onAreaLoaded(std::function<void(const std::string &)> listener) {
   m_systemManager.getSystem<StreamingSystem>().onAreaLoaded(std::move(listener));
 }

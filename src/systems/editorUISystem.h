@@ -6,11 +6,13 @@
 #include "foundation/ecs/systemManager.h"
 #include "rendering/viewRect.h"
 #include "systems/editor/assetBrowser.h"
+#include "systems/streamingSystem.h"
 #include <SDL3/SDL.h>
 #include <glm/glm.hpp>
 #include <imgui/imgui.h>
 #include <glm/gtc/quaternion.hpp>
 #include <string>
+#include <unordered_set>
 #include <vector>
 #include "components/transform.h"
 
@@ -57,6 +59,9 @@ public:
   // Settings > Debug views > Show hitboxes: every Hitbox's capsule, and what a sweep covered, drawn over the game view
   bool showHitboxes() const { return m_showHitboxes; }
   void setShowHitboxes(bool shown) { m_showHitboxes = shown; }
+  // Settings > Debug views > Show ragdolls: each ragdoll's capsules (the selected model's bones, the limp ones' bodies)
+  bool showRagdolls() const { return m_showRagdolls; }
+  void setShowRagdolls(bool shown) { m_showRagdolls = shown; }
   // The mouse is over the game view (nothing in front of it), or a press that began there is still held
   bool gameHasMouse() const { return m_gameMouse && !m_altPicking; }
   // The gizmo bar's "Align to surface": dragging an object by its body, and the gizmo's center, slide it over surfaces
@@ -290,6 +295,31 @@ private:
   void drawAgents(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   // Each Hitbox's capsule, and the volume its last sweep covered while a swing is active (Settings: Show hitboxes)
   void drawHitboxes(SystemManager &systemManager, ComponentManager &componentManager);
+  // The Ragdoll section of the Properties panel and the Show ragdolls debug view (editor/ragdollEditor.cpp)
+  void drawRagdollSection(Engine &engine, Entity entity);
+  void drawRagdolls(SystemManager &systemManager, ComponentManager &componentManager);
+  bool m_showRagdolls = false;
+  std::string m_ragdollBone;              // the bone of the selected model's ragdoll being edited, by name ("" none)
+  float m_ragdollBlend = 0.5f;            // seconds, for Get up
+  std::unordered_set<uint32_t> m_ragdollDirty; // models whose override file has edits not saved yet
+  std::string m_ragdollError;             // why the last Save failed
+  // The World window (View > World; editor/worldEditor.cpp): the streaming world's areas and distances, and the
+  // gizmo on the selected area (its place in the viewport; the entity's gizmo is not drawn meanwhile)
+  void renderWorldWindow(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  void renderWorldAreaGizmo(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  void applyWorldEdit(Engine &engine);
+  // Edit in viewport (the Joint section; editor/jointEditor.cpp): the joint's handles replace the entity's gizmo
+  bool m_jointEdit = false;
+  enum class JointHandle { Anchor, TargetAnchor, Axis };
+  JointHandle m_jointHandle = JointHandle::Anchor;
+  bool jointEditActive(Engine &engine, ComponentManager &componentManager);
+  void renderJointGizmo(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  bool m_showWorld = false;
+  StreamingWorld m_worldEdit;      // the world as the window shows it (kept while edits wait for a save)
+  bool m_worldDirty = false;       // edited since the last save
+  std::string m_worldEditPath;     // the world file m_worldEdit was taken from (edits never go to another one)
+  std::string m_worldError;        // why the last edit or save was refused
+  int m_worldArea = -1;            // the area selected in the window (-1: none)
   bool m_showStreaming = false;
   bool m_showAgents = false;
   bool m_showHitboxes = false;

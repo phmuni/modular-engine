@@ -220,6 +220,7 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
     bool profiler = engine.getState(Toggle::ShowProfiler);
     if (ImGui::MenuItem("Profiler", nullptr, &profiler))
       engine.setState(Toggle::ShowProfiler, profiler);
+    ImGui::MenuItem("World", nullptr, &m_showWorld);
     ImGui::EndMenu();
   }
 

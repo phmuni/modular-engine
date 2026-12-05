@@ -156,6 +156,10 @@ C_PLUS_PLUS_ONLY = {
 
 # Engine methods that stay C++ only: method -> why. Anything else public on Engine must be bound (or aliased above).
 ENGINE_C_PLUS_PLUS_ONLY = {
+    # The editor's World window: it edits the running world's file (editor only)
+    "streamingWorld": "editor only: the World window reads the running world",
+    "streamingWorldPath": "editor only: the World window saves the world it is streaming",
+    "setStreamingWorld": "editor only: the World window applies its edits to the running world",
     # Lifecycle: the game's main() or the Lua runner calls these
     "shutdown": "lifecycle",
     "initialize": "lifecycle",

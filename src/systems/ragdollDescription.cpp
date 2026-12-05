@@ -5,6 +5,7 @@
 #include "systems/skeletonRoles.h"
 
 #include <algorithm>
+#include <cmath>
 #include <glm/gtc/quaternion.hpp>
 #include <nlohmann/json.hpp>
 
@@ -102,6 +103,8 @@ RagdollDescription describeRagdoll(const Skeleton &skeleton, const glm::vec3 &bo
   for (const Candidate &c : list)
     totalShare += settingsOf(c.role).mass;
   const float totalMass = overrides ? overrides->value("mass", 70.0f) : 70.0f;
+  description.mass = totalMass;
+  description.feet = wantFeet;
 
   auto indexOf = [&](int node) {
     for (size_t i = 0; i < description.bones.size(); ++i)
@@ -139,6 +142,8 @@ RagdollDescription describeRagdoll(const Skeleton &skeleton, const glm::vec3 &bo
       along = glm::vec3(0.0f, 0.0f, 0.045f * height); // a foot with no toes: forward
     }
     bone.length = std::max(glm::length(along), 0.01f * height);
+    if (custom.contains("length") && custom["length"].is_number())
+      bone.length = std::max(custom["length"].get<float>(), 0.01f * height);
     bone.direction = glm::inverse(rotation(c.node)) * (along / glm::length(along));
     bone.radius = std::min(custom.value("radius", role.radius * height), 0.5f * bone.length);
     bone.radius = std::max(bone.radius, 0.005f * height);
@@ -153,6 +158,10 @@ RagdollDescription describeRagdoll(const Skeleton &skeleton, const glm::vec3 &bo
     if (custom.contains("swing")) {
       bone.swingNormal = bone.swingPlane = custom.value("swing", 45.0f);
     }
+    if (custom.contains("swingNormal") && custom["swingNormal"].is_number())
+      bone.swingNormal = custom["swingNormal"].get<float>();
+    if (custom.contains("swingPlane") && custom["swingPlane"].is_number())
+      bone.swingPlane = custom["swingPlane"].get<float>();
     if (custom.contains("twist") && custom["twist"].is_array() && custom["twist"].size() == 2) {
       bone.twistMin = custom["twist"][0].get<float>();
       bone.twistMax = custom["twist"][1].get<float>();

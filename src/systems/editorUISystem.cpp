@@ -626,6 +626,10 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Each Hitbox's capsule (the selected one brighter); while a swing is sweeping, the volume the\n"
                         "blade covered since the last frame, in red");
+    ImGui::Checkbox("Show ragdolls", &m_showRagdolls);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Each ragdoll's capsules: the selected model's bones in its pose (the selected bone brighter), and\n"
+                        "the bodies of every model that is limp now");
     ImGui::Checkbox("Show streaming areas", &m_showStreaming);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("The box of each area of the world being streamed (streaming.start), by state: grey unloaded, "
@@ -874,6 +878,8 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     drawStreaming(engine, systemManager, componentManager);
   if (m_showHitboxes)
     drawHitboxes(systemManager, componentManager);
+  if (m_showRagdolls)
+    drawRagdolls(systemManager, componentManager);
   if (engine.occlusionDebugView())
     drawOcclusionBuffer(systemManager);
   if (panels)
@@ -884,12 +890,19 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     renderProfilerPanel(engine);
   else
     m_profilerWasOpen = false;
+  if (panels && m_showWorld)
+    renderWorldWindow(engine, systemManager, componentManager);
   renderPlayToolbar(engine, systemManager);
   m_gizmoShown = false;
   updateBodyGrab(engine);
   if (panels)
     renderPropertiesPanel(engine, systemManager, componentManager); // always there, so its dock slot is not empty
-  if (selectedEntity != -1) {
+  if (m_showWorld && m_worldArea >= 0) {
+    renderWorldAreaGizmo(engine, systemManager, componentManager); // the selected area takes the gizmo's place
+  } else if (jointEditActive(engine, componentManager)) {
+    drawSelectionBoxes(systemManager, componentManager);
+    renderJointGizmo(engine, systemManager, componentManager);
+  } else if (selectedEntity != -1) {
     drawSelectionBoxes(systemManager, componentManager);
     renderGizmo(systemManager, componentManager);
   }
@@ -958,11 +971,15 @@ bool EditorUISystem::isSelected(Entity entity) const {
 }
 
 void EditorUISystem::setSelection(std::vector<Entity> entities) {
+  m_worldArea = -1; // a click on an entity takes the gizmo back from the selected streaming area
   m_selection.clear();
   for (Entity entity : entities)
     if (entity != -1 && !isSelected(entity))
       m_selection.push_back(entity);
+  const Entity previous = selectedEntity;
   selectedEntity = m_selection.empty() ? -1 : m_selection.back();
+  if (selectedEntity != previous)
+    m_jointEdit = false; // the joint handles are for the entity they were turned on for, not the next one with a Joint
 }
 
 void EditorUISystem::selectOnly(Entity entity) {
@@ -1532,6 +1549,35 @@ void EditorUISystem::drawJoint(Engine &engine, Entity entity, Joint &joint) {
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("The pivot (or attach point), in this entity's own space: a unit box has its faces at +-0.5.\n"
                       "Scaled with the entity.");
+  // Edit in viewport: handles over the scene replace the entity's gizmo (editor/jointEditor.cpp); not while playing
+  ImGui::BeginDisabled(engine.isTesting());
+  ImGui::Checkbox("Edit in viewport##joint", &m_jointEdit);
+  ImGui::EndDisabled();
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+    ImGui::SetTooltip(engine.isTesting() ? "Works while editing: stop the game first"
+                                         : "Replaces the entity's gizmo with handles on the joint: a move handle on the\n"
+                                           "anchor (or the target anchor, see the picker below) and, for a hinge or slider,\n"
+                                           "a rotate handle that sets the axis. Each drag is one undo step.");
+  if (m_jointEdit && !engine.isTesting()) {
+    const bool moves = joint.type == JointType::Hinge || joint.type == JointType::Slider;
+    if ((m_jointHandle == JointHandle::TargetAnchor && joint.type != JointType::Distance) ||
+        (m_jointHandle == JointHandle::Axis && !moves))
+      m_jointHandle = JointHandle::Anchor;
+    int handle = static_cast<int>(m_jointHandle);
+    ImGui::RadioButton("Anchor##jointHandle", &handle, 0);
+    if (joint.type == JointType::Distance) {
+      ImGui::SameLine();
+      ImGui::RadioButton("Target anchor##jointHandle", &handle, 1);
+    }
+    if (moves) {
+      ImGui::SameLine();
+      ImGui::RadioButton("Axis##jointHandle", &handle, 2);
+    }
+    m_jointHandle = static_cast<JointHandle>(handle);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Which handle the viewport shows: Anchor (move the pivot), Target anchor (the other end of a\n"
+                        "distance joint, or the world point when the target is World), Axis (rotate the hinge or slider)");
+  }
   if (joint.type == JointType::Distance) {
     ImGui::DragFloat3("Target anchor##joint", &joint.targetAnchor.x, 0.02f, -1000.0f, 1000.0f, "%.2f");
     if (ImGui::IsItemHovered())
@@ -3637,6 +3683,10 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
       }
     }
   }
+
+  // Ragdoll: a skinned humanoid model (the entity's or a child's) with a valid description
+  if (!earlyOut)
+    drawRagdollSection(engine, selectedEntity);
 
   // Hitbox
   if (!earlyOut && componentManager.has<Hitbox>(selectedEntity)) {

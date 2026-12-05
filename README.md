@@ -984,7 +984,10 @@ if knight.model:isRagdoll() then ... end           -- true while the bodies are 
   names say (no hips, head, two legs and two arms) cannot go limp: the call returns false and logs why.
 - **`assets/ragdolls/<model file name>.json`** changes it: `{ "mass": 70, "feet": true, "bones": { "upperarm.l": { "radius": 0.07,
   "mass": 3, "swing": 80, "twist": [-40, 40] }, "lowerleg.l": { "flex": [0, 140] }, "head": { "skip": true } } }`
-  (names are the skeleton's nodes; radius in model units; `skip` leaves a bone to the one above).
+  (names are the skeleton's nodes; radius in model units; `skip` leaves a bone to the one above). A bone also takes `length`
+  (its capsule's length), `swingNormal` and `swingPlane` (the swing cone's two half-angles, degrees; `swing` sets both).
+  The editor's **Ragdoll** section (Properties, for an entity with a skinned humanoid model) writes this file: Save writes what
+  the file had (skipped bones included) with the values changed in the panel on top, Revert reads it again. Go limp and Get up work in Play.
 - **Physics**: the bodies are dynamic, on their own `ragdoll` collision layer (so `setLayersCollide("ragdoll", "enemy", false)`
   keeps corpses out of the way), collide with the world and not with each other nor with their character, and give no
   contact events (`onContact`) to the entity. A ray or an overlap query that hits one reports the character's entity, so a sword
@@ -1970,6 +1973,23 @@ the box a little larger than the models where the player should see the area app
 editor, Settings > Rendering > **Show streaming areas** draws each box colored by state (grey unloaded, yellow loading,
 green loaded, orange unloading), the Scene Explorer marks the streamed scenes, and the performance overlay shows how many
 areas are loaded.
+The **World** window (View > World) edits the world being streamed: its top-level and per-area distances (own distances
+per area), each area's box (numbers, the viewport's move and resize handles on the selected area, W and R), Add area and
+Remove area, and Save, which writes the file back in the layout of `demo.json`. Each valid edit takes effect at once, without
+reloading a loaded scene (an area that stays keeps its state); a load distance not below its unload distance is refused and
+shown in red. "Open world" starts another world (not while edits are unsaved); unsaved edits are dropped when streaming stops or
+another world starts.
+
+### Editing joints, ragdolls and worlds in the editor
+
+- **Joints** (the Joint section): **Edit in viewport** replaces the entity's gizmo with handles on the joint: a move handle on
+  the anchor (Anchor), on the other end of a distance joint (Target anchor), or, for a hinge or slider, a rotate handle that
+  sets the axis (Axis). Values are the joint's own (scale and rotation of the entity included), and each drag is one undo step.
+  Not while playing.
+- **Ragdolls** (the Ragdoll section): Go limp / Get up in Play, the bones with their radius, length, mass, swing, twist or
+  flex, total mass and feet, and Save / Revert to `assets/ragdolls/<model>.json`. Settings > Debug views > **Show ragdolls**
+  draws the selected model's bones in its pose (the selected bone brighter), or the bodies of a limp one.
+
 
 [`assets/worlds/demo.json`](assets/worlds/demo.json) is a small world: a hub scene
 ([`assets/scenes/streaming.json`](assets/scenes/streaming.json), the knight of the Animation section) and four areas

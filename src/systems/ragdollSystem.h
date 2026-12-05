@@ -11,6 +11,8 @@
 #include "systems/ragdollOptions.h"
 #include <glm/glm.hpp>
 #include <memory>
+#include <nlohmann/json.hpp>
+#include <string>
 #include <optional>
 #include <unordered_map>
 #include <vector>
@@ -49,6 +51,22 @@ public:
   // The entity itself when it has a skinned model, else the first of its descendants that has one; -1 for none
   Entity animatedModelOf(Entity entity) const;
 
+  // The ragdoll editor (editor/ragdollEditor.cpp). By model mesh: the description the ragdolls use now (the file's
+  // overrides, or the ones set in memory), the overrides in effect (the
+  // file's content until they are set), and their path in assets/ragdolls.
+  std::shared_ptr<const RagdollDescription> descriptionOf(uint32_t meshHandle);
+  nlohmann::json overridesOf(uint32_t meshHandle);
+  std::string overridesPath(uint32_t meshHandle) const;
+  // Replaces the overrides in effect (and the description new ragdolls use); the file is not touched
+  void setOverrides(uint32_t meshHandle, const nlohmann::json &overrides);
+  // Forgets the overrides set in memory: the next use reads the file again (Revert)
+  void reloadOverrides(uint32_t meshHandle);
+  // Writes the overrides to the model's file; false with the reason in `error` when it cannot be written
+  bool saveOverrides(uint32_t meshHandle, const nlohmann::json &overrides, std::string *error = nullptr);
+  // The models that are limp now, and the frames of a limp model's bodies (false when it is not limp)
+  std::vector<Entity> limpModels() const;
+  bool bodyFrames(Entity model, std::vector<glm::mat4> &frames) const;
+
 private:
   struct Ragdoll {
     Entity model = -1, character = -1, followed = -1;
@@ -68,6 +86,7 @@ private:
   TransformSystem &m_transforms;
   std::unordered_map<Entity, Ragdoll> m_ragdolls; // by model entity
   std::unordered_map<uint32_t, std::shared_ptr<const RagdollDescription>> m_descriptions; // by mesh handle
+  std::unordered_map<uint32_t, nlohmann::json> m_overrides;                                // by mesh handle
 
   Entity characterOf(Entity model) const;
   Ragdoll *find(Entity entity);
