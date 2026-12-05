@@ -119,6 +119,15 @@ EditorUISystem::EditorUISystem(SDL_Window *window, SDL_GLContext glContext) : m_
   applyUiScale();
 }
 
+void EditorUISystem::keepSettingsInMemory() {
+  ImGui::GetIO().IniFilename = nullptr;
+  if (ImGui::GetCurrentContext()->SettingsLoaded) {
+    // Read already (it is read on the first frame): back to nothing, so the default layout is built again
+    ImGui::ClearIniSettings();
+    m_resetLayout = true;
+  }
+}
+
 // This ImGui has no FontScaleMain: the font atlas is rebuilt at the scale (and at the framebuffer's density, drawn
 // back at 1/density), and the style's sizes scaled with it. Before NewFrame, never inside a frame.
 void EditorUISystem::applyUiScale() {

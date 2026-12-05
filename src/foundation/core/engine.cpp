@@ -177,6 +177,9 @@ void Engine::setDeterministic() {
   s_deterministicRun = true;
   // The player's save file stays out of it, both ways
   m_systemManager.getSystem<SaveData>().setInMemory(true);
+  // And the editor's imgui.ini (panel layout, scale, recent scenes): a run starts from the default layout, whatever
+  // runs before it left in the working folder
+  m_systemManager.getSystem<EditorUISystem>().keepSettingsInMemory();
   Random::seed(1);
   m_systemManager.getSystem<TimeSystem>().setFixedStep(1.0f / 60.0f);
   // Whole textures each frame: streaming would depend on when background reads finish

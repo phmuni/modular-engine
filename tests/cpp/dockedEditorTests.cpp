@@ -405,14 +405,6 @@ TEST_CASE(docked_editor_press_without_a_drag_only_selects_input) {
 }
 
 TEST_CASE(docked_editor_body_drag_without_align_moves_on_the_screen_plane_input) {
-#ifdef _WIN32
-  // Off on Windows for now: on the CI runner the pillar ends ~0.18 to the side, the same amount every failing run but
-  // not every run, after the drag's real-pointer moves; holding at the target before letting go did not change it.
-  // Not seen on macOS or Linux. To look into (see the project notes).
-  (void)engine;
-  (void)steps;
-  return;
-#endif
   // Align off: like the gizmo's center, the grabbed spot moves on the plane through it facing the camera, the rotation
   // kept: sent one unit along the camera's up (which lies in that plane), the pillar goes one unit along it too
   Pillar scene = pillarScene(engine, false);
