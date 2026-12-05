@@ -48,7 +48,7 @@ void forEachDrawRange(const Mesh &mesh, const Model &model, int level, bool sing
 
   if (submeshes.size() == 1) {
     const IndexRange range = mesh.partRange(0, level);
-    if ((singlePartIncluded || include(materialOf(0))) && range.count > 0)
+    if (model.isPartVisible(0) && (singlePartIncluded || include(materialOf(0))) && range.count > 0)
       fn(range.start, range.count, materialOf(0));
     return;
   }
@@ -61,7 +61,7 @@ void forEachDrawRange(const Mesh &mesh, const Model &model, int level, bool sing
     if (part.count == 0)
       continue; // nothing left of it at this level; its neighbors stay contiguous
     const uint32_t partMaterial = materialOf(index);
-    if (!include(partMaterial)) {
+    if (!model.isPartVisible(index) || !include(partMaterial)) {
       if (open)
         fn(start, end - start, material);
       open = false;
@@ -231,14 +231,18 @@ void RenderSystem::gatherShadowCasters(ComponentManager &componentManager, Resou
     const int level = drawLevel(model, mesh);
     // Parts with a custom shader are drawn through its shadow variant, so its vertex() movement and its discards
     // show in the shadow. A part that says `#pragma noshadow` casts none (when all of a model's parts do, the whole
-    // model); one whose variant did not compile casts the shadow of its original geometry.
-    if (resourceSystem.hasCustomShaders() && !model.materialHandles.empty()) {
-      auto customOf = [&](uint32_t material) {
+    // model); one whose variant did not compile casts the shadow of its original geometry. Models with hidden parts
+    // also split into their visible ranges here so hidden parts cast no shadow.
+    const bool hasHidden = model.hasHiddenParts();
+    if ((resourceSystem.hasCustomShaders() && !model.materialHandles.empty()) || hasHidden) {
+      auto customOf = [&](uint32_t material) -> const CustomShader * {
+        if (!resourceSystem.hasCustomShaders() || material == 0)
+          return nullptr;
         return resourceSystem.customShaderForHandle(resourceSystem.getMaterial(material).getShaderHandle());
       };
       const bool anyCustom = std::any_of(model.materialHandles.begin(), model.materialHandles.end(),
                                          [&](uint32_t material) { return customOf(material) != nullptr; });
-      if (anyCustom) {
+      if (anyCustom || hasHidden) {
         CustomShadowCaster caster{model.meshHandle,
                                   modelMatrix,
                                   glm::vec3(modelMatrix * glm::vec4(mesh.getBoundsCenter(), 1.0f)),

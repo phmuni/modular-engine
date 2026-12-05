@@ -11,13 +11,32 @@
 
 #include "components/transform.h"
 #include "foundation/ecs/entityManager.h"
+#include <cstdint>
+#include <glm/glm.hpp>
+#include <optional>
+#include <string>
+
+// Options for attaching an entity to a skeleton bone (GameEntity::attachTo, Engine::attachToBone)
+struct AttachOptions {
+  glm::vec3 offset{0.0f};   // relative to the bone
+  glm::vec3 rotation{0.0f}; // degrees, Y-X-Z
+  std::optional<glm::vec3> scale;
+  bool keepWorld = false;   // true: keep its current place in the world instead of snapping to the bone
+};
 
 struct Parent {
   Entity entity = -1;
-  Transform local; // relative to the parent
+  std::string bone; // skeleton node of `entity`'s Model (empty: follows `entity` itself)
+  Transform local;  // relative to the parent (or to `bone`, when `bone` is not empty)
 
   // What the TransformSystem last wrote, to tell which side changed since
   Transform lastWorld;
   Transform lastLocal;
   Transform lastParent;
+  glm::mat4 lastAnchor{1.0f};
+  bool wasBone = false;
+  int cachedNode = -2; // -2: not looked up yet, -1: missing, >= 0: node in Skeleton::nodes
+  uint32_t cachedMesh = 0;
+  std::string cachedBone;
+  bool warnedMissingBone = false;
 };

@@ -336,6 +336,7 @@ void SceneSerializer::registerBuiltIns() {
 
   registerComponent<CameraRig>("CameraRig");
   registerComponent<Collision>("Collision");
+  registerComponent<Hitbox>("Hitbox");
   registerComponent<ParticleEmitter>("ParticleEmitter");
   registerComponent<GravityLens>("GravityLens");
   registerComponent<AudioSource>("AudioSource");
@@ -433,39 +434,46 @@ std::optional<SceneSerializer::json> SceneSerializer::saveModel(Entity entity) c
   json parts = json::array();
   for (size_t i = 0; i < model->materialHandles.size(); ++i) {
     const uint32_t originalHandle = original && i < original->size() ? (*original)[i] : 0;
-    if (model->materialHandles[i] == originalHandle)
+    const bool materialChanged = model->materialHandles[i] != originalHandle;
+    const bool visible = model->isPartVisible(i);
+    if (!materialChanged && visible)
       continue;
-    const Material &now = resources.getMaterial(model->materialHandles[i]);
-    const Material &before = resources.getMaterial(originalHandle);
 
     json part;
-    for (const auto &[slot, name] : kTextureSlots) {
-      GLuint texture = textureIn(now, slot);
-      if (texture == textureIn(before, slot) || texture == 0)
-        continue;
-      std::string texturePath = resources.getTexturePath(texture);
-      if (slot == TextureSlot::Diffuse && texturePath.rfind("solid_", 0) == 0)
-        part["color"] = now.getDiffuseColor();
-      else if (!texturePath.empty())
-        part["textures"][name] = EngineConfig::relativePath(texturePath);
-    }
-    if (now.getEmissionColor() != before.getEmissionColor() ||
-        now.getEmissionStrength() != before.getEmissionStrength())
-      part["emission"] = {{"color", now.getEmissionColor()}, {"strength", now.getEmissionStrength()}};
-    if (now.getMetallic() != before.getMetallic())
-      part["metallic"] = now.getMetallic();
-    if (now.getRoughness() != before.getRoughness())
-      part["roughness"] = now.getRoughness();
-    // Unlit parts are written as unlit, whether the file's material or the override made them so; turning it off is kept too
-    if (now.isUnlit() || before.isUnlit())
-      part["unlit"] = now.isUnlit();
-    if (!now.getShaderPath().empty()) {
-      part["shader"] = now.getShaderPath();
-      json params = json::object();
-      for (const auto &[paramName, param] : now.getShaderParams())
-        params[paramName] = shaderValueToJson(param.value);
-      if (!params.empty())
-        part["shaderParams"] = std::move(params);
+    if (!visible)
+      part["visible"] = false;
+    if (materialChanged) {
+      const Material &now = resources.getMaterial(model->materialHandles[i]);
+      const Material &before = resources.getMaterial(originalHandle);
+
+      for (const auto &[slot, name] : kTextureSlots) {
+        GLuint texture = textureIn(now, slot);
+        if (texture == textureIn(before, slot) || texture == 0)
+          continue;
+        std::string texturePath = resources.getTexturePath(texture);
+        if (slot == TextureSlot::Diffuse && texturePath.rfind("solid_", 0) == 0)
+          part["color"] = now.getDiffuseColor();
+        else if (!texturePath.empty())
+          part["textures"][name] = EngineConfig::relativePath(texturePath);
+      }
+      if (now.getEmissionColor() != before.getEmissionColor() ||
+          now.getEmissionStrength() != before.getEmissionStrength())
+        part["emission"] = {{"color", now.getEmissionColor()}, {"strength", now.getEmissionStrength()}};
+      if (now.getMetallic() != before.getMetallic())
+        part["metallic"] = now.getMetallic();
+      if (now.getRoughness() != before.getRoughness())
+        part["roughness"] = now.getRoughness();
+      // Unlit parts are written as unlit, whether the file's material or the override made them so; turning it off is kept too
+      if (now.isUnlit() || before.isUnlit())
+        part["unlit"] = now.isUnlit();
+      if (!now.getShaderPath().empty()) {
+        part["shader"] = now.getShaderPath();
+        json params = json::object();
+        for (const auto &[paramName, param] : now.getShaderParams())
+          params[paramName] = shaderValueToJson(param.value);
+        if (!params.empty())
+          part["shaderParams"] = std::move(params);
+      }
     }
 
     if (!part.empty()) {
@@ -495,6 +503,8 @@ void SceneSerializer::loadModel(Entity entity, const json &data) {
 
   for (const json &part : data.value("parts", json::array())) {
     const int index = part.at("part").get<int>();
+    if (part.contains("visible") && part["visible"].is_boolean() && index >= 0)
+      loadedModel.setPartVisible(static_cast<size_t>(index), part["visible"].get<bool>());
     if (part.contains("color"))
       resources.setSolidColor(entity, index, part["color"].get<glm::vec3>());
     if (part.contains("textures"))
@@ -569,8 +579,12 @@ SceneSerializer::json SceneSerializer::entitiesToJson(const std::vector<Entity> 
     if (!parent)
       continue;
     auto it = std::find(saved.begin(), saved.end(), parent->entity);
-    if (it != saved.end())
-      entries[i]["components"]["Parent"] = {{"parent", it - saved.begin()}, {"local", parent->local}};
+    if (it != saved.end()) {
+      json linkData = {{"parent", it - saved.begin()}, {"local", parent->local}};
+      if (!parent->bone.empty())
+        linkData["bone"] = parent->bone;
+      entries[i]["components"]["Parent"] = std::move(linkData);
+    }
   }
   json list = json::array();
   for (json &entry : entries)
@@ -729,6 +743,7 @@ std::vector<Entity> SceneSerializer::createEntities(const json &entries) {
   struct Link {
     Entity child;
     size_t parentIndex;
+    std::string bone;
     Transform local;
   };
   std::vector<Link> links;
@@ -753,7 +768,8 @@ std::vector<Entity> SceneSerializer::createEntities(const json &entries) {
     if (components.contains("Parent")) {
       try {
         const json &parent = components["Parent"];
-        links.push_back({entity, parent.at("parent").get<size_t>(), parent.value("local", Transform())});
+        links.push_back({entity, parent.at("parent").get<size_t>(), parent.value("bone", std::string()),
+                         parent.value("local", Transform())});
       } catch (const std::exception &error) {
         LOG_W("[Scene] Could not load Parent of entity %d: %s", entity, error.what());
       }
@@ -776,12 +792,15 @@ std::vector<Entity> SceneSerializer::createEntities(const json &entries) {
     // parent was, so nothing moves until one of them does
     Parent &parent = m_componentManager.addInPlace<Parent>(link.child);
     parent.entity = created[link.parentIndex];
+    parent.bone = link.bone;
     parent.local = link.local;
     parent.lastLocal = link.local;
     if (const Transform *world = m_componentManager.tryGet<Transform>(link.child))
       parent.lastWorld = *world;
-    if (const Transform *parentWorld = m_componentManager.tryGet<Transform>(parent.entity))
-      parent.lastParent = *parentWorld;
+    if (parent.bone.empty()) {
+      if (const Transform *parentWorld = m_componentManager.tryGet<Transform>(parent.entity))
+        parent.lastParent = *parentWorld;
+    }
   }
   return created;
 }

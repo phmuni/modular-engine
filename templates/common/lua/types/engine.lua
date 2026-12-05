@@ -253,7 +253,7 @@ function Entity:burst(count) end
 function Entity:clearParticles() end
 
 ---Whether it has an engine component: "Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator",
----"Script", "Transform", "AudioSource", "Skybox", "ReflectionProbe", "Collision", "ParticleEmitter" or "Hidden", or a game component
+---"Script", "Transform", "AudioSource", "Skybox", "ReflectionProbe", "Collision", "ParticleEmitter", "Hitbox", "Parent" or "Hidden", or a game component
 ---registered in C++ (by the name it was registered with).
 ---@param component string
 ---@return boolean
@@ -271,6 +271,41 @@ function Entity:setParent(parent) end
 ---Its children.
 ---@return Entity[]
 function Entity:children() end
+
+---Options for Entity:attachTo. Everything is optional.
+---@class AttachOptions
+---@field offset? vec3 Position relative to the bone. Defaults to vec3(0)
+---@field rotation? vec3 Euler angles in degrees relative to the bone. Defaults to vec3(0)
+---@field scale? vec3 Scale relative to the bone (its own scale when left out)
+---@field keepWorld? boolean Keep its current place in the world instead of snapping to the bone. Defaults to false
+
+---Where `engine.create{ socket = ... }` puts the new entity: on a bone of `target`'s skeleton.
+---@class SocketOptions
+---@field target Entity The animated entity (or one above it): the bone is looked up in its skeleton, or in the first animated model below it
+---@field bone string Name of the bone, as Entity:bones lists them
+---@field offset? vec3 Position relative to the bone (the same as `position` in the description)
+---@field rotation? vec3 Euler angles in degrees relative to the bone
+---@field scale? vec3 Scale relative to the bone
+
+---Makes it follow a bone of `target`'s skeleton (or of the first animated model below `target`), snapping to the bone
+---(plus `offset` and `rotation`) unless `keepWorld` is true: a sword on `"hand.r"`, a shield on `"hand.l"`, a helmet on
+---`"head"`. Pass `nil` (or call Entity:detach) to let go, keeping its current place in the world.
+---@param target Entity|nil
+---@param bone? string
+---@param options? AttachOptions
+---@return boolean
+function Entity:attachTo(target, bone, options) end
+
+---Lets go of its parent or bone, keeping its current place in the world.
+function Entity:detach() end
+
+---The name of the bone it is attached to ("" when not attached to a bone).
+---@return string
+function Entity:attachedBone() end
+
+---The names of the bones in its skeleton (or in the first animated model below it); empty without one.
+---@return string[]
+function Entity:bones() end
 
 ---Paints its model one solid color (0-1 per channel).
 ---@param color vec3
@@ -295,9 +330,15 @@ function Entity:run(fn) end
 ---@param part? integer|string Only this part of the model: a submesh number (from 0, as the editor lists them) or the name of an OBJ object/group or glTF node; every part without it
 function Entity:setEmission(color, strength, part) end
 
----Shows or hides it (and its model's shadow).
+---Shows or hides it (and its model's shadow), or a single part of its model.
 ---@param visible boolean
-function Entity:setVisible(visible) end
+---@param part? integer|string Only this part of the model: a submesh number (from 0, as the editor lists them) or the name of an OBJ object/group or glTF node; the whole entity without it
+function Entity:setVisible(visible, part) end
+
+---Whether the entity (or a part of its model) is visible.
+---@param part? integer|string A submesh number (from 0) or part name; the whole entity without it
+---@return boolean
+function Entity:isVisible(part) end
 
 ---Puts an image on its model (a part of the material).
 ---@param slot "diffuse"|"normal"|"emission"|"metallicRoughness"|"occlusion" "metallicRoughness" is a glTF-style map (G = roughness, B = metallic; they multiply setRoughness / setMetallic); "occlusion" reads R (an ORM map can be both)
@@ -331,6 +372,39 @@ function Entity:fitCollision(fit, isStatic) end
 ---@param other Entity|nil
 ---@return boolean
 function Entity:isTouching(other) end
+
+---Options for Entity:setHitbox (and `hitbox` in engine.create). Omitted endpoints are fitted along the entity's Model.
+---@class HitboxOptions
+---@field start? vec3 Base of the blade capsule, in the entity's own space
+---@field tip? vec3 Tip of the blade capsule, in the entity's own space
+---@field radius? number Radius of the capsule, in the entity's own space (scales with the entity)
+---@field characters? boolean Hit CharacterControllers (enemies, the player) as well as physics bodies. Defaults to true
+---@field layers? string[] Only bodies on these collision layers count; every layer without it
+---@field ignore? Entity Extra entity (and its children) to skip; the weapon's own parent hierarchy is always skipped
+
+---Gives it a swept capsule hitbox along its blade (fitted to its Model when `start`, `tip` or `radius` are left out).
+---@param options? HitboxOptions
+function Entity:setHitbox(options) end
+
+---Removes its hitbox.
+function Entity:removeHitbox() end
+
+---Whether it has a hitbox.
+---@return boolean
+function Entity:hasHitbox() end
+
+---Sizes its hitbox capsule along the longest axis of its Model.
+function Entity:fitHitbox() end
+
+---Sweeps its hitbox from the blade's previous pose to its current one (translation and rotation alike) while `active`
+---is true, returning each target struck for the first time in this swing (`RaycastHit`: `entity`, `point`, `normal`,
+---`distance`). Passing `false` ends the swing so the next window can hit them again.
+---@param active? boolean Defaults to true
+---@return RaycastHit[]
+function Entity:sweep(active) end
+
+---Clears the current swing's hit list and previous blade pose so the next sweep starts fresh.
+function Entity:resetHitbox() end
 
 ---Draws a part (or all of them) of its model with a custom surface shader: a .glsl file with a
 ---`void surface(inout Surface s)` and/or `void vertex(inout VertexData v)` function that the engine adds to its lit
@@ -612,6 +686,8 @@ function Entity:sound(path, volume, pitch) end
 ---@field shape? "box"|"sphere"|"capsule"|"convexHull"|"mesh" The body's shape. Defaults to "box"
 ---@field mass? number
 ---@field collision? boolean Adds collision from its model
+---@field hitbox? HitboxOptions|boolean Adds a swept weapon capsule hitbox (true fits it to the model)
+---@field socket? SocketOptions Follows a bone of another entity's skeleton; `position`, `rotation` and `scale` are then relative to the bone
 ---@field script? string Script path relative to assets/ ("scripts/coin.lua")
 ---@field tags? string[] Tags to give it, e.g. {"enemy"}
 ---@field layer? string Collision layer of its body, character and collision box: "default", "static", "player", "enemy", "projectile", "trigger", or one from physics.addLayer. Defaults to "default"
@@ -1465,6 +1541,17 @@ function physics.overlapSphere(center, radius, options) end
 ---@param options? RaycastOptions
 ---@return Entity[]
 function physics.overlapBox(center, halfExtents, rotation, options) end
+
+---Sweeps a capsule from segment `fromStart..fromTip` to `toStart..toTip` (both translation and rotation), `radius`
+---thick, and returns each hit entity once (earliest hit first) with its contact point and surface normal.
+---@param fromStart vec3
+---@param fromTip vec3
+---@param toStart vec3
+---@param toTip vec3
+---@param radius number
+---@param options? RaycastOptions
+---@return RaycastHit[]
+function physics.sweepCapsule(fromStart, fromTip, toStart, toTip, radius, options) end
 
 ---Casts a ray against the triangles of visible models, and returns the nearest hit with the surface normal there, or nil.
 ---@param origin vec3

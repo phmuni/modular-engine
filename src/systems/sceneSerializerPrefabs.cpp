@@ -387,6 +387,8 @@ SceneSerializer::json SceneSerializer::livePart(Entity entity, Entity root, cons
   if (parent) {
     auto it = keyOf.find(parent->entity);
     components["Parent"] = {{"parent", keyJson(it != keyOf.end() ? it->second : keyOf.at(root))}, {"local", parent->local}};
+    if (!parent->bone.empty())
+      components["Parent"]["bone"] = parent->bone;
   }
   // A nested instance's root says which prefab it is
   if (entity != root)
@@ -662,6 +664,7 @@ void SceneSerializer::syncInstance(Entity root, const json &target, const std::v
       continue;
     if (transformSystem.getParent(m_componentManager, entity) != parent)
       transformSystem.setParent(m_componentManager, entity, parent);
+    transformSystem.setBone(m_componentManager, entity, wantParent.value("bone", std::string()));
     transformSystem.setLocalTransform(m_componentManager, entity, wantParent.value("local", Transform()));
     changed = true;
   }

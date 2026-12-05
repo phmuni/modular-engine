@@ -162,6 +162,7 @@ struct MeshAnimation {
   Skeleton skeleton;
   std::vector<AnimationClip> clips;
   std::vector<glm::mat4> restJointMatrices; // the rest pose, for entities without an Animator
+  std::vector<glm::mat4> restGlobals;       // every node's model-space matrix at rest (for bone sockets without an Animator)
   std::vector<NodePose> restPose;           // every node's rest pose (the loader fills it; sampling copes without)
   // Each clip posed at time 0, the reference of an additive layer; made on first use, by the main thread alone (the
   // one that poses), so it lives and dies with the model. Empty until worked out.

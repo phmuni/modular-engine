@@ -405,7 +405,7 @@ void setUpDuel(Engine &engine, testing::Steps &steps, float distance) {
 } // namespace
 
 // An enemy that sees the knight comes for it around the level, swings when it is in reach, and the knight loses health:
-// 20 a blow. The dummy of the scene stays out of it.
+// 20 a blow, when the blade of its swing (a Hitbox on its sword hand) passes through the knight. The dummy of the scene stays out of it.
 TEST_CASE(knight_example_enemy_notices_chases_and_hurts_the_player_input) {
   setUpDuel(engine, steps, 8.0f);
   auto closest = std::make_shared<float>(1000.0f);
@@ -434,6 +434,9 @@ TEST_CASE(knight_example_enemy_notices_chases_and_hurts_the_player_input) {
     CHECK_EQ(engine.find("Probe").position().z, 0.0f); // nothing was blocked
     CHECK_EQ(engine.find("Knight Model").animationLayerState("hit"), std::string("flinch"));
   });
+  // The blade is inside the knight for several frames of the window, and still it is one blow: the sweep reports each
+  // target once per swing (the next swing is 1.2 s away)
+  steps.step(20, [&engine]() { CHECK_EQ(engine.find("Probe").position().y, 1.0f); });
   // It goes on swinging at it, and the knight finally falls and gets up again
   steps.until([&engine]() { return engine.find("Knight Model").isRagdoll(); }, "the knight to fall", 1500);
   steps.step(2, [&engine]() { CHECK_EQ(engine.find("Probe").position().x, 0.0f); });

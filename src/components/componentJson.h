@@ -11,6 +11,7 @@
 #include "components/cameraRig.h"
 #include "components/collision.h"
 #include "components/gravityLens.h"
+#include "components/hitbox.h"
 #include "components/joint.h"
 #include "components/light.h"
 #include "components/navAgent.h"
@@ -66,6 +67,8 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CameraRig, target, offset, lookA
                                                 rotationSmoothing, followRotation, orbit, orbitSensitivity, orbitSpeed)
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Collision, min, max, isStatic, layer)
+// Runtime sweep state (active, previousWorldStart/Tip, struck, ignore) is per swing and not saved
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Hitbox, start, tip, radius, characters, layers)
 
 NLOHMANN_JSON_SERIALIZE_ENUM(FogMode, {{FogMode::Linear, "linear"}, {FogMode::Exponential, "exponential"}})
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Fog, enabled, mode, matchSky, color, start, finish, density)

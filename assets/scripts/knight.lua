@@ -17,8 +17,12 @@
 -- The feet stand on the steps and the ramp by themselves: animators/knight.json has "footIK" (the README, "Foot IK"). The bar at the bottom of the screen is ui/knight/hud.rml.
 --
 -- The sword only hurts while the swing's `damage` window is open (animation events in animators/knight.json): then
--- whatever "enemy" is in front of the knight, once per swing, is hit through its own `takeHit`, as the training dummy
+-- whatever "enemy" the blade passes through, once per swing, is hit through its own `takeHit`, as the training dummy
 -- (scripts/knight_dummy.lua) has it. The model has no script, so this one asks the model whether the window is open.
+-- The blade is a Hitbox on the "Knight Sword" entity, a child of the model that follows the model's `handslot.r` bone
+-- (the hand): `sword:sweep(true)` sweeps the capsule from where the blade was last frame to where it is now, so a fast
+-- swing cannot skip over anyone, and reports each target once per swing. The sword you see is still the one in the
+-- model's file; the hitbox only lies along it (select the sword entity in the editor, Debug views > Show hitboxes).
 
 properties = {
   walkSpeed = 0.68,   -- units per second: the pace Walking_A covers at the model's scale, so the feet do not slide
@@ -27,8 +31,6 @@ properties = {
   turnSpeed = 540,    -- degrees per second
   jumpSpeed = 5.5,    -- upward
   blockSlowdown = 0.5, -- movement while blocking, as a share
-  reach = 0.9,        -- how far in front of the knight the sword's hit is centered
-  hitRadius = 0.6,    -- and how far around that it reaches
   maxHealth = 100,
   blockAngle = 70,    -- degrees either side of where it faces that the shield covers
   blockedShare = 0,   -- the share of a blocked hit's damage that gets through
@@ -111,6 +113,11 @@ end
 
 function onStart(self)
   self.model = self:children()[1]
+  for _, part in ipairs(self.model:children()) do
+    if part:hasHitbox() then
+      self.sword = part -- the blade's capsule (scenes/character.json: "Knight Sword", on the bone handslot.r)
+    end
+  end
   self.health = self.maxHealth
   self.takeDamage = takeDamage -- the way another script reaches it: knight:takeDamage(amount, attacker)
   if self.healthBar then
@@ -119,7 +126,6 @@ function onStart(self)
   updateHud(self)
   self.pace = 0        -- how fast it is walking now
   self.heading = vec3(0)
-  self.struck = {}     -- who this swing has hit already, by entity number
   self.dead = false
   -- The scene browser flies the camera with the same keys: off, so the camera is the knight's
   engine.setToggle("freeCamera", false)
@@ -158,18 +164,16 @@ local function faceAt(self, direction)
   self.rotation = rotation
 end
 
--- While the damage window is open, hits what is in front of the sword: the "enemy" entities with a `takeHit`
+-- While the damage window is open, hits what the blade passes through: the "enemy" entities with a `takeHit`. The sweep
+-- reports each one once per swing (a window that closes lets the next swing, or the next window of a combo, hit again),
+-- and never the knight itself.
 local function swordHits(self)
-  if not self.model:inAnimationWindow("damage") then
-    if next(self.struck) then
-      self.struck = {} -- the next swing (or the next window of a combo) may hit them again
-    end
+  if not self.sword then
     return
   end
-  local center = self.position + self.forward * self.reach
-  for _, target in ipairs(physics.overlapSphere(center, self.hitRadius, { characters = true, ignore = self })) do
-    if target:hasTag("enemy") and target.takeHit and not self.struck[target.id] then
-      self.struck[target.id] = true
+  for _, hit in ipairs(self.sword:sweep(self.model:inAnimationWindow("damage"))) do
+    local target = hit.entity
+    if target:hasTag("enemy") and target.takeHit then
       target:takeHit(self)
     end
   end

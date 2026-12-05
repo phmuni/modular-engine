@@ -24,6 +24,28 @@ struct Model {
   bool occludable{true};
   // The level it was drawn at in the last frame (0 is full detail). Set by the render system; not saved.
   int lodLevel{0};
+  // Parts hidden on this entity (indexed by submesh, 1 = hidden); empty when every part is shown
+  std::vector<uint8_t> hiddenParts{};
+
+  bool isPartVisible(size_t part) const { return part >= hiddenParts.size() || hiddenParts[part] == 0; }
+  bool hasHiddenParts() const {
+    for (uint8_t hidden : hiddenParts)
+      if (hidden)
+        return true;
+    return false;
+  }
+  void setPartVisible(size_t part, bool visible) {
+    if (visible) {
+      if (part < hiddenParts.size())
+        hiddenParts[part] = 0;
+      while (!hiddenParts.empty() && hiddenParts.back() == 0)
+        hiddenParts.pop_back();
+    } else {
+      if (part >= hiddenParts.size())
+        hiddenParts.resize(part + 1, 0);
+      hiddenParts[part] = 1;
+    }
+  }
 
   Model() = default;
   Model(uint32_t mesh, std::vector<uint32_t> materials, float modelOpacity = 1.0f)

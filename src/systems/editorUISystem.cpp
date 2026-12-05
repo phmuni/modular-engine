@@ -9,6 +9,7 @@
 #include "components/cameraRig.h"
 #include "components/collision.h"
 #include "components/hidden.h"
+#include "components/hitbox.h"
 #include "components/joint.h"
 #include "components/light.h"
 #include "components/model.h"
@@ -621,6 +622,10 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Each NavAgent's next path corners, target (a cross) and velocity (an arrow), by state; and the\n"
                         "vision cone of what asked canSee lately: green when it saw the target, red when not");
+    ImGui::Checkbox("Show hitboxes", &m_showHitboxes);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Each Hitbox's capsule (the selected one brighter); while a swing is sweeping, the volume the\n"
+                        "blade covered since the last frame, in red");
     ImGui::Checkbox("Show streaming areas", &m_showStreaming);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("The box of each area of the world being streamed (streaming.start), by state: grey unloaded, "
@@ -867,6 +872,8 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     drawAgents(engine, systemManager, componentManager);
   if (m_showStreaming)
     drawStreaming(engine, systemManager, componentManager);
+  if (m_showHitboxes)
+    drawHitboxes(systemManager, componentManager);
   if (engine.occlusionDebugView())
     drawOcclusionBuffer(systemManager);
   if (panels)
@@ -1748,6 +1755,78 @@ void EditorUISystem::drawAgents(Engine &engine, SystemManager &systemManager, Co
       last = next;
     }
     line(sight.eye, last, color, 1.5f);
+  });
+}
+
+// Each Hitbox's capsule over the scene, and the volume its last sweep covered (Debug views > Show hitboxes)
+void EditorUISystem::drawHitboxes(SystemManager &systemManager, ComponentManager &componentManager) {
+  auto &cameraSystem = systemManager.getSystem<CameraSystem>();
+  const Entity cameraEntity = cameraSystem.getActiveCamera();
+  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  if (!camera)
+    return;
+  const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);
+  auto project = [&](const glm::vec3 &point, ImVec2 &screen) {
+    const glm::vec4 clip = toClip * glm::vec4(point, 1.0f);
+    if (clip.w <= 0.01f)
+      return false;
+    screen = fromClip(clip);
+    return true;
+  };
+  ImDrawList *drawList = ImGui::GetBackgroundDrawList();
+  auto line = [&](const glm::vec3 &a, const glm::vec3 &b, unsigned color, float thickness) {
+    ImVec2 from, to;
+    if (project(a, from) && project(b, to))
+      drawList->AddLine(from, to, color, thickness);
+  };
+  // The capsule as its axis, a ring at each end and four lines along it
+  auto capsule = [&](const glm::vec3 &start, const glm::vec3 &tip, float radius, unsigned color, float thickness) {
+    glm::vec3 axis = tip - start;
+    const float length = glm::length(axis);
+    axis = length > 1e-6f ? axis / length : glm::vec3(0.0f, 1.0f, 0.0f);
+    const glm::vec3 helper = std::abs(axis.y) < 0.9f ? glm::vec3(0.0f, 1.0f, 0.0f) : glm::vec3(1.0f, 0.0f, 0.0f);
+    const glm::vec3 u = glm::normalize(glm::cross(axis, helper)), v = glm::cross(axis, u);
+    line(start, tip, color, thickness);
+    constexpr int kSegments = 16;
+    for (const glm::vec3 &end : {start, tip}) {
+      glm::vec3 last = end + u * radius;
+      for (int i = 1; i <= kSegments; ++i) {
+        const float angle = 6.2831853f * static_cast<float>(i) / kSegments;
+        const glm::vec3 next = end + (u * std::cos(angle) + v * std::sin(angle)) * radius;
+        line(last, next, color, thickness);
+        last = next;
+      }
+    }
+    for (const glm::vec3 &side : {u, -u, v, -v})
+      line(start + side * radius, tip + side * radius, color, thickness);
+  };
+
+  componentManager.forEachComponent<Hitbox>([&](Entity entity, Hitbox &hitbox) {
+    const Transform *transform = componentManager.tryGet<Transform>(entity);
+    if (!transform)
+      return;
+    const glm::mat4 world = TransformSystem::calculateModelMatrix(*transform);
+    const glm::vec3 start = glm::vec3(world * glm::vec4(hitbox.start, 1.0f));
+    const glm::vec3 tip = glm::vec3(world * glm::vec4(hitbox.tip, 1.0f));
+    const float scale = std::max({glm::length(glm::vec3(world[0])), glm::length(glm::vec3(world[1])),
+                                  glm::length(glm::vec3(world[2]))});
+    const float radius = std::max(hitbox.radius * scale, 0.001f);
+    const bool selected = isSelected(entity);
+    if (hitbox.active) {
+      // The blade's previous pose and where it is now, joined at both ends: what the sweep covered
+      const unsigned fill = IM_COL32(255, 80, 60, 70), edge = IM_COL32(255, 90, 60, 255);
+      ImVec2 quad[4];
+      if (project(hitbox.sweptFromStart, quad[0]) && project(hitbox.sweptFromTip, quad[1]) &&
+          project(hitbox.sweptToTip, quad[2]) && project(hitbox.sweptToStart, quad[3])) {
+        drawList->AddConvexPolyFilled(quad, 4, fill);
+        drawList->AddPolyline(quad, 4, edge, ImDrawFlags_Closed, 1.5f);
+      }
+      capsule(hitbox.sweptFromStart, hitbox.sweptFromTip, hitbox.sweptRadius, IM_COL32(255, 150, 60, 200), 1.0f);
+      capsule(start, tip, radius, edge, 2.0f);
+    } else {
+      capsule(start, tip, radius, selected ? IM_COL32(90, 230, 255, 255) : IM_COL32(60, 170, 210, 170),
+              selected ? 2.0f : 1.0f);
+    }
   });
 }
 
@@ -2836,7 +2915,8 @@ void EditorUISystem::renderHierarchy(Engine &engine, SystemManager &systemManage
   ImGui::EndChild();
 }
 
-void EditorUISystem::renderParentAndPrefab(SystemManager &systemManager, ComponentManager &componentManager) {
+void EditorUISystem::renderParentAndPrefab(Engine &engine, SystemManager &systemManager,
+                                           ComponentManager &componentManager) {
   auto &transformSystem = systemManager.getSystem<TransformSystem>();
   if (!componentManager.has<Transform>(selectedEntity))
     return;
@@ -2856,7 +2936,7 @@ void EditorUISystem::renderParentAndPrefab(SystemManager &systemManager, Compone
     std::sort(candidates.begin(), candidates.end());
     for (Entity candidate : candidates) {
       const std::string label = displayName(componentManager, candidate) + "##parent" + std::to_string(candidate);
-      if (ImGui::Selectable(label.c_str(), candidate == current))
+      if (ImGui::Selectable(label.c_str(), candidate == current) && candidate != current) // (the same one: keeps its bone)
         transformSystem.setParent(componentManager, selectedEntity, candidate);
     }
     ImGui::EndCombo();
@@ -2864,6 +2944,43 @@ void EditorUISystem::renderParentAndPrefab(SystemManager &systemManager, Compone
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Follows the parent; keeps its place in the world when attached or detached.\n"
                       "Dragging one entity onto another in the Scene Explorer does the same.");
+
+  // Bone: a child of an animated model can follow one of the bones of its skeleton instead of the model's origin (a
+  // sword in a hand). It keeps its place in the world when it is attached; its offset and rotation are then relative
+  // to the bone.
+  if (current != -1) {
+    const std::vector<std::string> bones = engine.getAnimationBones(current);
+    if (!bones.empty()) {
+      const std::string attached = engine.getAttachedBone(selectedEntity);
+      if (ImGui::BeginCombo("Bone", attached.empty() ? "(none)" : attached.c_str())) {
+        if (ImGui::Selectable("(none)", attached.empty()) && !attached.empty())
+          engine.setParent(selectedEntity, current); // a plain child again, where it is
+        for (const std::string &bone : bones) {
+          const std::string label = bone + "##bone";
+          if (ImGui::Selectable(label.c_str(), bone == attached) && bone != attached) {
+            AttachOptions options;
+            options.keepWorld = true;
+            engine.attachToBone(selectedEntity, current, bone, options);
+          }
+        }
+        ImGui::EndCombo();
+      }
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Follows a bone of the parent's skeleton (a hand, the head) as it animates, keeping its place\n"
+                          "in the world when picked. (none): follows the parent itself.");
+    }
+    const Parent *link = componentManager.tryGet<Parent>(selectedEntity);
+    if (link && !link->bone.empty()) {
+      Transform local = link->local;
+      bool edited = ImGui::DragFloat3("Bone offset", &local.position.x, 0.005f);
+      edited |= ImGui::DragFloat3("Bone rotation", &local.rotation.x, 0.5f);
+      edited |= ImGui::DragFloat3("Bone scale", &local.scale.x, 0.01f);
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Its place relative to the bone, in the bone's own axes");
+      if (edited)
+        engine.setLocalTransform(selectedEntity, local);
+    }
+  }
 
   // Prefab: this entity and its children, to instantiate as often as needed
   static char prefabPath[256] = "";
@@ -3240,7 +3357,7 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
         ImGui::SetTooltip("Position, rotation and scale edits here apply to all of them (as changes);\n"
                           "the gizmo moves, turns and scales them together");
     }
-    renderParentAndPrefab(systemManager, componentManager);
+    renderParentAndPrefab(engine, systemManager, componentManager);
     renderPrefabLink(engine, systemManager, componentManager);
     ImGui::Separator();
   }
@@ -3517,6 +3634,55 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
         Joint joint = componentManager.get<Joint>(selectedEntity);
         drawJoint(engine, selectedEntity, joint);
         componentManager.get<Joint>(selectedEntity) = joint;
+      }
+    }
+  }
+
+  // Hitbox
+  if (!earlyOut && componentManager.has<Hitbox>(selectedEntity)) {
+    if (ImGui::CollapsingHeader("Hitbox", ImGuiTreeNodeFlags_DefaultOpen)) {
+      if (ImGui::SmallButton("Remove##hitbox")) {
+        componentManager.removeComponent<Hitbox>(selectedEntity);
+        earlyOut = true;
+      }
+      if (!earlyOut) {
+        ImGui::Separator();
+        Hitbox &hitbox = componentManager.get<Hitbox>(selectedEntity);
+        bool edited = ImGui::DragFloat3("Start##hitbox", &hitbox.start.x, 0.005f);
+        if (ImGui::IsItemHovered())
+          ImGui::SetTooltip("Base of the blade capsule, in this entity's own space (scaled by its Transform)");
+        edited |= ImGui::DragFloat3("Tip##hitbox", &hitbox.tip.x, 0.005f);
+        edited |= ImGui::DragFloat("Radius##hitbox", &hitbox.radius, 0.002f, 0.001f, 100.0f, "%.3f");
+        hitbox.radius = std::max(hitbox.radius, 0.001f);
+        if (componentManager.has<Model>(selectedEntity)) {
+          if (ImGui::Button("Fit to model##hitbox"))
+            engine.fitHitboxToModel(selectedEntity);
+          if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Lays the capsule along the longest axis of this entity's model");
+        }
+        ImGui::Checkbox("Hit characters##hitbox", &hitbox.characters);
+        if (ImGui::IsItemHovered())
+          ImGui::SetTooltip("Also strikes CharacterControllers (enemies, the player), not only physics bodies");
+        std::string layersShown = hitbox.layers.empty() ? "(all layers)" : "";
+        for (const std::string &layer : hitbox.layers)
+          layersShown += (layersShown.empty() ? "" : ", ") + layer;
+        if (ImGui::BeginCombo("Layers##hitbox", layersShown.c_str())) {
+          for (const std::string &name : engine.layers().names()) {
+            const auto found = std::find(hitbox.layers.begin(), hitbox.layers.end(), name);
+            if (ImGui::Selectable(name.c_str(), found != hitbox.layers.end(), ImGuiSelectableFlags_DontClosePopups)) {
+              if (found != hitbox.layers.end())
+                hitbox.layers.erase(found);
+              else
+                hitbox.layers.push_back(name);
+            }
+          }
+          ImGui::EndCombo();
+        }
+        if (ImGui::IsItemHovered())
+          ImGui::SetTooltip("Only bodies on these layers are struck; none ticked means every layer");
+        if (edited)
+          hitbox.hasPrevious = false;
+        ImGui::TextDisabled("Drawn by Settings > Debug views > Show hitboxes");
       }
     }
   }
@@ -3819,6 +3985,13 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
       if (!componentManager.has<Joint>(selectedEntity) && componentManager.has<RigidBody>(selectedEntity)) {
         if (ImGui::Button("+ Joint", ImVec2(-1, 0)))
           componentManager.addInPlace<Joint>(selectedEntity);
+      }
+      if (!componentManager.has<Hitbox>(selectedEntity)) {
+        if (ImGui::Button("+ Hitbox", ImVec2(-1, 0))) {
+          if (!componentManager.has<Transform>(selectedEntity))
+            componentManager.addInPlace<Transform>(selectedEntity);
+          engine.setHitbox(selectedEntity);
+        }
       }
       if (!componentManager.has<Script>(selectedEntity)) {
         if (ImGui::Button("+ Script", ImVec2(-1, 0))) {
@@ -4257,8 +4430,16 @@ bool EditorUISystem::renderMaterialInspector(Engine &engine, Entity entity, Comp
     const std::string &partName = i < submeshes.size() ? submeshes[i].name : std::string();
     // A part with a custom shader starts open, so its parameters are in sight
     const bool hasShader = model.materialHandles[i] != 0 && !resourceSystem.getMaterial(model.materialHandles[i]).getShaderPath().empty();
-    if (ImGui::TreeNodeEx((std::to_string(i) + ": " + (partName.empty() ? "part" : partName)).c_str(),
+    if (ImGui::TreeNodeEx((std::to_string(i) + ": " + (partName.empty() ? "part" : partName) +
+                           (model.isPartVisible(i) ? "" : " (hidden)")).c_str(),
                           hasShader ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None)) {
+      bool partVisible = model.isPartVisible(i);
+      if (ImGui::Checkbox("Visible", &partVisible)) {
+        engine.beginCheckpoint();
+        engine.setPartVisible(entity, partVisible, static_cast<int>(i));
+      }
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Draws this part (and its shadow) or not; saved with the scene");
       uint32_t &handle = model.materialHandles[i];
       Material *matPtr = (handle != 0) ? &resourceSystem.getMaterial(handle) : nullptr;
       ImGui::Text("Material Handle: %u", handle);

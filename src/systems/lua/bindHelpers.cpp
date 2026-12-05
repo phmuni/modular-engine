@@ -90,6 +90,31 @@ std::optional<glm::vec3> LuaBindings::vectorField(const sol::table &table, const
 }
 
 // engine.create's table as the description the C++ side takes (see EntityDesc for the fields)
+HitboxOptions LuaBindings::hitboxOptions(const sol::optional<sol::table> &table) {
+  HitboxOptions options;
+  if (!table)
+    return options;
+  const sol::table &o = *table;
+  options.start = vectorField(o, "start");
+  options.tip = vectorField(o, "tip");
+  if (const sol::optional<float> radius = o["radius"])
+    options.radius = *radius;
+  options.characters = o.get_or("characters", options.characters);
+  if (const sol::optional<sol::table> layers = o["layers"])
+    for (const auto &entry : *layers)
+      if (entry.second.get_type() == sol::type::string) {
+        const std::string name = entry.second.as<std::string>();
+        requireLayer("setHitbox", name);
+        options.layers.push_back(name);
+      }
+  const sol::object ignore = o["ignore"];
+  if (ignore.is<GameEntity>())
+    options.ignore = ignore.as<GameEntity>().id();
+  else if (ignore.valid() && ignore.get_type() != sol::type::lua_nil)
+    throw std::runtime_error("setHitbox: ignore is an entity");
+  return options;
+}
+
 EntityDesc LuaBindings::entityDesc(const sol::optional<sol::table> &options) {
   EntityDesc desc;
   if (!options)
@@ -118,6 +143,27 @@ EntityDesc LuaBindings::entityDesc(const sol::optional<sol::table> &options) {
                                        : BodyShape::Box;
   desc.mass = o.get_or("mass", desc.mass);
   desc.collision = o.get_or("collision", false);
+  // socket = { target = entity, bone = "hand.r", offset = vec3, rotation = vec3, scale = vec3 }: the offset, rotation and
+  // scale are the entity's place relative to the bone (the same as position, rotation and scale)
+  if (const sol::optional<sol::table> socket = o["socket"]) {
+    const sol::object target = (*socket)["target"];
+    if (!target.is<GameEntity>())
+      throw std::runtime_error("create: socket.target is an entity");
+    const sol::optional<std::string> bone = (*socket)["bone"];
+    if (!bone || bone->empty())
+      throw std::runtime_error("create: socket.bone is the name of a bone");
+    desc.socket = SocketDesc{target.as<GameEntity>().id(), *bone};
+    if (const sol::optional<glm::vec3> offset = (*socket)["offset"])
+      desc.position = *offset;
+    if (const sol::optional<glm::vec3> rotation = (*socket)["rotation"])
+      desc.rotation = *rotation;
+    if (const sol::optional<glm::vec3> scale = (*socket)["scale"])
+      desc.scale = *scale;
+  }
+  if (const sol::optional<sol::table> hb = o["hitbox"])
+    desc.hitbox = hitboxOptions(hb);
+  else if (o.get_or("hitbox", false))
+    desc.hitbox = HitboxOptions();
   desc.script = o.get_or<std::string>("script", "");
   desc.layer = o.get_or<std::string>("layer", "");
   // character = true for the defaults, or { radius, height, maxSlope, stepHeight } (every field optional)
@@ -213,6 +259,13 @@ sol::table LuaBindings::hitTable(const RayHit &hit) {
   result["point"] = hit.point;
   result["normal"] = hit.normal;
   result["distance"] = hit.distance;
+  return result;
+}
+
+sol::table LuaBindings::hitList(const std::vector<RayHit> &hits) {
+  sol::table result = lua.create_table();
+  for (const RayHit &hit : hits)
+    result.add(hitTable(hit));
   return result;
 }
 

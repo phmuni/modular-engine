@@ -1,0 +1,347 @@
+// Weapon hitboxes: a capsule on an entity that sweeps from where the blade was last frame to where it is now (both ends,
+// translation and rotation alike), hitting each target once per swing. The blade is `start` (0,0,0) to `tip` (1,0,0)
+// in these tests, pointing along +X when the entity is not turned, so rotating the entity about Y swings it round
+// like a sword about the wielder. The Lua side is tests/lua/hitboxes.lua.
+
+#include "components/hitbox.h"
+#include "components/model.h"
+#include "describe.h"
+#include "foundation/core/engine.h"
+#include "systems/editorUISystem.h"
+#include "systems/physicsSystem.h"
+#include "systems/stateSystem.h"
+#include "testing.h"
+#include <algorithm>
+#include <SDL3/SDL.h>
+#include <fstream>
+#include <memory>
+#include <sstream>
+#include <vector>
+
+namespace {
+
+// Runs `fn` on each of the next `frames` frames (Steps::step runs its action once, that many frames on)
+template <typename Fn> void everyFrame(testing::Steps &steps, int frames, Fn fn) {
+  auto count = std::make_shared<int>(0);
+  steps.until(
+      [count, frames, fn]() mutable {
+        fn();
+        return ++*count >= frames;
+      },
+      "the frames to pass", frames + 5);
+}
+HitboxOptions blade(float radius = 0.05f) {
+  HitboxOptions options;
+  options.start = glm::vec3(0.0f);
+  options.tip = glm::vec3(1.0f, 0.0f, 0.0f);
+  options.radius = radius;
+  return options;
+}
+
+GameEntity wall(Engine &engine, const std::string &name, glm::vec3 at, glm::vec3 size = glm::vec3(0.2f, 1.0f, 0.2f)) {
+  return engine.create(name, Desc("box").at(at.x, at.y, at.z).size(size.x, size.y, size.z).body(BodyType::Static));
+}
+
+std::vector<Entity> ids(const std::vector<SweepHit> &hits) {
+  std::vector<Entity> found;
+  for (const SweepHit &hit : hits)
+    found.push_back(hit.entity.id());
+  return found;
+}
+
+bool has(const std::vector<SweepHit> &hits, const GameEntity &entity) {
+  const std::vector<Entity> found = ids(hits);
+  return std::find(found.begin(), found.end(), entity.id()) != found.end();
+}
+
+std::string readFile(const std::string &path) {
+  std::ifstream in(path);
+  std::stringstream text;
+  text << in.rdbuf();
+  return text.str();
+}
+} // namespace
+
+TEST_CASE(hitbox_a_fast_swing_hits_what_it_crossed_between_frames) {
+  // Frame 1 the blade points +X, frame 2 it has turned 120 degrees (to point back and to -Z): the post sits where the
+  // blade passed at 60 degrees and was never at either end
+  GameEntity post = wall(engine, "Post", glm::vec3(0.35f, 1.0f, -0.6f));
+  GameEntity sword = engine.create("Sword", Desc().at(0, 1, 0).hitbox(blade()));
+  steps.step(3, []() {});
+  steps.step(1, [sword, post]() mutable {
+    CHECK(sword.hasHitbox());
+    CHECK(sword.sweep(true).empty()); // the first frame of a swing: the pose it starts from
+    sword.setRotation(glm::vec3(0.0f, 120.0f, 0.0f));
+  });
+  steps.step(1, [sword, post]() mutable {
+    const std::vector<SweepHit> hits = sword.sweep(true);
+    CHECK_EQ(hits.size(), size_t(1));
+    if (!hits.empty()) {
+      CHECK(hits[0].entity == post);
+      CHECK(hits[0].distance >= 0.0f);
+      CHECK_NEAR(hits[0].point.z, -0.5f, 0.2f);
+    }
+    sword.sweep(false);
+    sword.setRotation(glm::vec3(0.0f));
+  });
+  // The control: the same two poses with no memory of the first (a static check at each end) find nothing
+  steps.step(1, [sword]() mutable { CHECK(sword.sweep(true).empty()); });
+  steps.step(1, [sword]() mutable {
+    sword.setRotation(glm::vec3(0.0f, 120.0f, 0.0f));
+    sword.resetHitbox();
+    CHECK(sword.sweep(true).empty());
+  });
+}
+
+TEST_CASE(hitbox_a_fast_slide_does_not_tunnel_through_a_thin_wall) {
+  GameEntity wallBetween = wall(engine, "Thin Wall", glm::vec3(5.0f, 1.0f, 0.0f), glm::vec3(0.05f, 3.0f, 3.0f));
+  GameEntity sword = engine.create("Sword", Desc().at(0, 1, 0).hitbox(blade()));
+  steps.step(3, []() {});
+  steps.step(1, [sword]() mutable { CHECK(sword.sweep(true).empty()); });
+  steps.step(1, [sword, wallBetween]() mutable {
+    sword.setPosition(glm::vec3(12.0f, 1.0f, 0.0f)); // 12 units in a frame: well past the wall
+    const std::vector<SweepHit> hits = sword.sweep(true);
+    CHECK_EQ(hits.size(), size_t(1));
+    CHECK(has(hits, wallBetween));
+  });
+}
+
+TEST_CASE(hitbox_hits_each_target_once_per_swing_and_again_on_the_next) {
+  GameEntity a = wall(engine, "A", glm::vec3(0.5f, 1.0f, 0.0f));
+  GameEntity b = wall(engine, "B", glm::vec3(0.8f, 1.0f, 0.0f));
+  GameEntity sword = engine.create("Sword", Desc().at(0, 1, 0).hitbox(blade()));
+  steps.step(3, []() {});
+  steps.step(1, [sword, a, b]() mutable {
+    const std::vector<SweepHit> first = sword.sweep(true);
+    CHECK_EQ(first.size(), size_t(2));
+    CHECK(has(first, a) && has(first, b));
+    CHECK(sword.sweep(true).empty()); // still inside them: not again in the same swing
+  });
+  steps.step(1, [sword]() mutable { CHECK(sword.sweep(true).empty()); });
+  steps.step(1, [sword, a, b]() mutable {
+    CHECK(sword.sweep(false).empty()); // the swing ends...
+    const std::vector<SweepHit> next = sword.sweep(true); // ...and the next one hits both again
+    CHECK_EQ(next.size(), size_t(2));
+    CHECK(has(next, a) && has(next, b));
+  });
+  steps.step(1, [sword, a]() mutable {
+    sword.resetHitbox(); // the same as ending it
+    CHECK(has(sword.sweep(true), a));
+  });
+}
+
+TEST_CASE(hitbox_ignores_its_own_hierarchy_and_the_wielder) {
+  engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(80, 1, 80).body(BodyType::Static)); // it stands, not falls
+  GameEntity wielder = engine.create("Wielder", Desc().at(0, 0.9f, 0).character());
+  GameEntity shield = engine.create("Shield", Desc("box").at(0.75f, 0.9f, 0.0f).size(0.2f).body(BodyType::Static));
+  shield.setParent(wielder);
+  GameEntity arm = engine.create("Arm", Desc());
+  arm.setParent(wielder);
+  GameEntity sword = engine.create("Sword", Desc().at(0, 0.9f, 0).hitbox(blade(0.2f)));
+  sword.setParent(arm);
+  GameEntity enemy = wall(engine, "Enemy", glm::vec3(1.1f, 0.9f, 0.0f));
+  GameEntity bystander = wall(engine, "Bystander", glm::vec3(0.5f, 0.9f, 0.0f));
+  HitboxOptions options = blade(0.2f);
+  options.ignore = bystander.id();
+  sword.setHitbox(options);
+  steps.step(4, []() {});
+  steps.step(1, [sword, wielder, shield, enemy, bystander]() mutable {
+    const std::vector<SweepHit> hits = sword.sweep(true);
+    CHECK_EQ(hits.size(), size_t(1)); // the wielder's capsule, its shield and the sword's own parent are not struck
+    CHECK(has(hits, enemy));
+    CHECK(!has(hits, wielder) && !has(hits, shield) && !has(hits, bystander));
+  });
+}
+
+TEST_CASE(hitbox_layers_and_characters_filter_what_it_hits) {
+  GameEntity foe = wall(engine, "Foe", glm::vec3(0.5f, 1.0f, 0.0f));
+  foe.setLayer("enemy");
+  GameEntity crate = wall(engine, "Crate", glm::vec3(0.8f, 1.0f, 0.0f));
+  GameEntity guard = engine.create("Guard", Desc().at(0.65f, 0.9f, 0.5f).character());
+  guard.setLayer("enemy");
+  HitboxOptions onlyEnemies = blade(0.3f);
+  onlyEnemies.layers = {"enemy"};
+  GameEntity sword = engine.create("Sword", Desc().at(0, 1, 0).hitbox(onlyEnemies));
+  steps.step(4, []() {});
+  steps.step(1, [sword, foe, crate, guard, onlyEnemies]() mutable {
+    const std::vector<SweepHit> hits = sword.sweep(true);
+    CHECK(has(hits, foe) && has(hits, guard)); // on the "enemy" layer, a body and a character
+    CHECK(!has(hits, crate));                   // on "default"
+    sword.sweep(false);
+    HitboxOptions noCharacters = onlyEnemies;
+    noCharacters.characters = false;
+    sword.setHitbox(noCharacters);
+    const std::vector<SweepHit> bodiesOnly = sword.sweep(true);
+    CHECK(has(bodiesOnly, foe));
+    CHECK(!has(bodiesOnly, guard));
+    sword.sweep(false);
+    HitboxOptions everything = blade(0.3f);
+    sword.setHitbox(everything);
+    const std::vector<SweepHit> all = sword.sweep(true);
+    CHECK(has(all, foe) && has(all, crate) && has(all, guard));
+  });
+}
+
+TEST_CASE(hitbox_ragdoll_bodies_report_the_entity_they_belong_to) {
+  engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(80, 1, 80).body(BodyType::Static));
+  GameEntity body = engine.create("Fallen", Desc().at(0, 0.95f, 0).character());
+  GameEntity model = engine.create("Fallen Model", Desc("models/knight/knight.glb").at(0, 0.05f, 0).size(0.8f));
+  model.setParent(body);
+  GameEntity sword = engine.create("Sword", Desc().at(0, 0.5f, 0).hitbox(blade(0.2f)));
+  steps.step(5, [model]() mutable { CHECK(model.ragdoll(true)); });
+  steps.seconds(2.0f, []() {});
+  steps.step(1, [sword, body, model]() mutable {
+    // The blade lies across the hips of the knight on the floor (the character went where they are). The ragdoll's own
+    // bodies belong to no entity: what is struck is the knight (the model, or the capsule it hangs under)
+    const glm::vec3 hips(body.position().x - 0.3f, 0.12f, body.position().z);
+    sword.setPosition(hips);
+    const std::vector<SweepHit> hits = sword.sweep(true);
+    bool owner = false;
+    for (const SweepHit &hit : hits) {
+      CHECK(hit.entity.valid());
+      CHECK(hit.entity.name() == "Fallen" || hit.entity.name() == "Fallen Model" || hit.entity.name() == "Floor");
+      owner = owner || hit.entity == body || hit.entity == model;
+    }
+    CHECK(owner);
+  });
+}
+
+TEST_CASE(hitbox_fits_the_model_and_sets_its_own_defaults) {
+  GameEntity pole = engine.create("Pole", Desc("models/tentacle/tentacle.glb").hitbox());
+  steps.step(0, []() {});
+  const Hitbox &fitted = engine.get<Hitbox>(pole.id());
+  // The tentacle is long on Y: the capsule runs up it, from near the bottom to near the top
+  CHECK(fitted.tip.y > fitted.start.y + 1.0f);
+  CHECK_NEAR(fitted.start.x, fitted.tip.x, 1e-4f);
+  CHECK(fitted.radius > 0.05f);
+
+  GameEntity plain = engine.create("Plain", Desc());
+  plain.setHitbox();
+  CHECK(plain.hasHitbox());
+  CHECK_NEAR(engine.get<Hitbox>(plain.id()).tip, glm::vec3(0.0f, 1.0f, 0.0f), 1e-6f);
+  plain.removeHitbox();
+  CHECK(!plain.hasHitbox());
+  CHECK(plain.sweep(true).empty()); // no hitbox, no hits
+  CHECK(pole.has("Hitbox"));
+  CHECK(!plain.has("Hitbox"));
+}
+
+TEST_CASE(hitbox_is_saved_and_loaded_with_the_scene) {
+  const std::string file = testing::tempDir("hitbox_scene") + "/scene.json";
+  HitboxOptions options;
+  options.start = glm::vec3(0.0f, 0.1f, 0.0f);
+  options.tip = glm::vec3(0.0f, 1.2f, 0.1f);
+  options.radius = 0.17f;
+  options.characters = false;
+  options.layers = {"enemy", "default"};
+  GameEntity sword = engine.create("Sword", Desc().hitbox(options));
+  CHECK(testing::saveWholeScene(engine, file));
+  const std::string text = readFile(file);
+  CHECK(text.find("\"Hitbox\"") != std::string::npos);
+  CHECK(text.find("\"struck\"") == std::string::npos); // the state of a swing is not saved
+  sword.destroy();
+  engine.loadScene(file);
+  steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene to load", 300);
+  steps.step(2, [&engine]() {
+    GameEntity loaded = engine.find("Sword");
+    CHECK(loaded.valid());
+    if (!loaded.valid())
+      return;
+    const Hitbox &hitbox = engine.get<Hitbox>(loaded.id());
+    CHECK_NEAR(hitbox.start, glm::vec3(0.0f, 0.1f, 0.0f), 1e-5f);
+    CHECK_NEAR(hitbox.tip, glm::vec3(0.0f, 1.2f, 0.1f), 1e-5f);
+    CHECK_NEAR(hitbox.radius, 0.17f, 1e-5f);
+    CHECK(!hitbox.characters);
+    CHECK_EQ(hitbox.layers.size(), size_t(2));
+    CHECK(!hitbox.active && hitbox.struck.empty());
+  });
+}
+
+TEST_CASE(hitbox_on_a_bone_sweeps_with_the_hand) {
+  // The knight's sword hand swings through the clip: a post placed at where the blade will be is struck, and the wielder
+  // never is. The hitbox hangs from handslot.r like the example's sword.
+  engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(80, 1, 80).body(BodyType::Static));
+  GameEntity body = engine.create("Knight", Desc().at(0, 0.95f, 0).character());
+  GameEntity model = engine.create("Knight Model", Desc("models/knight/knight.glb").at(0, 0.05f, 0).size(0.8f));
+  model.setParent(body);
+  model.setAnimator("animators/knight.json");
+  HitboxOptions options;
+  options.start = glm::vec3(0.0f, 0.43f, 0.0f);
+  options.tip = glm::vec3(0.0f, 1.4f, 0.0f);
+  options.radius = 0.3f;
+  GameEntity sword = engine.create("Sword", Desc().hitbox(options));
+  CHECK(sword.attachTo(model, "handslot.r"));
+  // A wide wall of posts in front of the knight (it faces +Z here): the swing cannot miss all of them
+  std::vector<GameEntity> posts;
+  for (int i = -4; i <= 4; ++i)
+    posts.push_back(wall(engine, "Post " + std::to_string(i), glm::vec3(0.25f * i, 1.0f, 0.55f), glm::vec3(0.1f, 2.0f, 0.1f)));
+  auto struck = std::make_shared<std::vector<Entity>>();
+  auto repeated = std::make_shared<bool>(false);
+  steps.step(10, []() {});
+  steps.step(1, [model]() mutable {
+    model.setParam("grounded", true); // what the example's script tells the machine
+    model.trigger("attack");
+  });
+  everyFrame(steps, 120, [model, sword, body, struck, repeated]() mutable {
+    for (const SweepHit &hit : sword.sweep(model.inAnimationWindow("damage"))) {
+      CHECK(hit.entity != body && hit.entity != model && hit.entity != sword);
+      if (std::find(struck->begin(), struck->end(), hit.entity.id()) != struck->end())
+        *repeated = true;
+      struck->push_back(hit.entity.id());
+    }
+  });
+  steps.step(1, [struck, repeated]() {
+    CHECK(!struck->empty()); // the swing reached something
+    CHECK(!*repeated);       // and nothing twice in one swing
+  });
+}
+
+namespace {
+// How many pixels of a screenshot have the debug view's cyan (the capsule's outline; nothing else on screen is)
+int cyanPixels(const std::string &bmpPath) {
+  SDL_Surface *loaded = SDL_LoadBMP(bmpPath.c_str());
+  if (!loaded) {
+    testing::context().fail("cannot read the screenshot " + bmpPath);
+    return -1;
+  }
+  SDL_Surface *rgba = SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_RGBA32);
+  SDL_DestroySurface(loaded);
+  int count = 0;
+  if (rgba) {
+    for (int y = 0; y < rgba->h; ++y) {
+      const uint8_t *row = static_cast<const uint8_t *>(rgba->pixels) + y * rgba->pitch;
+      for (int x = 0; x < rgba->w; ++x)
+        if (row[x * 4 + 2] > 120 && row[x * 4 + 1] > 90 && row[x * 4] < 110 && row[x * 4 + 2] > row[x * 4 + 1] + 20)
+          ++count;
+    }
+    SDL_DestroySurface(rgba);
+  }
+  return count;
+}
+} // namespace
+
+TEST_CASE(hitbox_debug_view_draws_the_capsule_only_when_asked) {
+  const std::string dir = testing::tempDir("hitbox_view");
+  engine.create("Blade", Desc().at(0, 2, 0).hitbox([] {
+    HitboxOptions options = blade(0.3f);
+    options.start = glm::vec3(-1.5f, 0.0f, 0.0f);
+    options.tip = glm::vec3(1.5f, 0.0f, 0.0f);
+    return options;
+  }()));
+  auto off = std::make_shared<int>(0), on = std::make_shared<int>(0);
+  steps.step(0, [&engine]() {
+    engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
+    engine.getSystemManager().getSystem<EditorUISystem>().setMaximized(true); // only the game view and the toolbar
+  });
+  steps.step(6, [&engine, dir]() { engine.captureScreenshot(dir + "/off.bmp", 0.0f, false); });
+  steps.step(3, [&engine, dir, off]() {
+    *off = cyanPixels(dir + "/off.bmp");
+    CHECK(!engine.getSystemManager().getSystem<EditorUISystem>().showHitboxes());
+    engine.getSystemManager().getSystem<EditorUISystem>().setShowHitboxes(true);
+  });
+  steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/on.bmp", 0.0f, false); });
+  steps.step(3, [dir, off, on]() {
+    *on = cyanPixels(dir + "/on.bmp");
+    CHECK(*on > *off + 150); // the capsule's rings and sides are lines across the view
+  });
+}

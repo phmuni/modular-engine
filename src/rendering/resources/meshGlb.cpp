@@ -865,9 +865,9 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
 
   if (animation) {
     // The rest pose, for bounds, picking and entities without an Animator
-    std::vector<glm::mat4> globals;
     animation->restPose = SkeletonPose::rest(animation->skeleton);
-    SkeletonPose::jointMatrices(animation->skeleton, animation->restPose, globals, animation->restJointMatrices);
+    SkeletonPose::jointMatrices(animation->skeleton, animation->restPose, animation->restGlobals,
+                                animation->restJointMatrices);
     data.animation = std::move(animation);
   }
 

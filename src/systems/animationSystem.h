@@ -123,8 +123,9 @@ public:
   void setPoseOverride(Entity entity, const std::vector<glm::mat4> &globals, const std::vector<uint8_t> &active,
                        float weight);
   void clearPoseOverride(Entity entity);
-  // Where each node of the entity's skeleton is in the model's space now (unscaled, joint nodes only: the others are
-  // identity), as the last update left it; false without a skinned model
+  // Where each node of the entity's skeleton is in the model's space now (pose or rest pose); null without a skinned
+  // model
+  const std::vector<glm::mat4> *getNodeGlobals(Entity entity) const;
   bool currentGlobals(Entity entity, std::vector<glm::mat4> &globals) const;
 
   // The joint matrices to skin the entity's model with this frame: its Animator's pose, or the model's rest pose
@@ -335,6 +336,6 @@ private:
   std::vector<glm::mat4> m_ikGlobals; // scratch
 
   std::unordered_map<Entity, std::vector<glm::mat4>> m_joints;
-  std::vector<glm::mat4> m_globals; // scratch
+  std::unordered_map<Entity, std::vector<glm::mat4>> m_nodeGlobals;
   std::vector<NodePose> m_scratch, m_fadePose, m_layerPose; // scratch
 };

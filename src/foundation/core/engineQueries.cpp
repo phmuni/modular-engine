@@ -179,3 +179,132 @@ const std::vector<CollisionEvent> &Engine::findCollisions() {
 bool Engine::isColliding(Entity a, Entity b) {
   return m_systemManager.getSystem<CollisionSystem>().overlaps(a, b, m_componentManager);
 }
+
+void Engine::fitHitboxToModel(Entity entity) {
+  const Model *model = tryGet<Model>(entity);
+  if (!model) {
+    LOG_W("[Engine] fitHitboxToModel: entity %d has no Model", entity);
+    return;
+  }
+  const Mesh &mesh = m_systemManager.getSystem<ResourceSystem>().getMesh(model->meshHandle);
+  const glm::vec3 low = mesh.getBoundsMin(), high = mesh.getBoundsMax();
+  const glm::vec3 size = glm::max(high - low, glm::vec3(0.01f));
+  int axis = 0;
+  if (size.y >= size.x && size.y >= size.z)
+    axis = 1;
+  else if (size.z >= size.x && size.z >= size.y)
+    axis = 2;
+  const int u = (axis + 1) % 3, v = (axis + 2) % 3;
+  const float radius = std::max(0.5f * std::max(size[u], size[v]), 0.02f);
+  const glm::vec3 mid = 0.5f * (low + high);
+  const float inset = std::min(0.5f * radius, 0.45f * size[axis]);
+
+  Hitbox &hitbox = has<Hitbox>(entity) ? get<Hitbox>(entity) : addComponent<Hitbox>(entity);
+  hitbox.start = mid;
+  hitbox.tip = mid;
+  hitbox.start[axis] = low[axis] + inset;
+  hitbox.tip[axis] = high[axis] - inset;
+  hitbox.radius = radius;
+  hitbox.hasPrevious = false;
+}
+
+void Engine::setHitbox(Entity entity, const HitboxOptions &options) {
+  if (!isAlive(entity))
+    return;
+  const bool hadModel = has<Model>(entity);
+  if (!has<Hitbox>(entity)) {
+    addComponent<Hitbox>(entity);
+    if (hadModel && (!options.start || !options.tip || !options.radius))
+      fitHitboxToModel(entity);
+  } else if (hadModel && !options.start && !options.tip && !options.radius) {
+    fitHitboxToModel(entity);
+  }
+  Hitbox &hitbox = get<Hitbox>(entity);
+  if (options.start)
+    hitbox.start = *options.start;
+  if (options.tip)
+    hitbox.tip = *options.tip;
+  if (options.radius)
+    hitbox.radius = std::max(*options.radius, 0.001f);
+  hitbox.characters = options.characters;
+  hitbox.layers = options.layers;
+  hitbox.ignore = options.ignore;
+  hitbox.hasPrevious = false;
+  hitbox.struck.clear();
+  hitbox.active = false;
+}
+
+void Engine::removeHitbox(Entity entity) { removeComponent<Hitbox>(entity); }
+
+bool Engine::hasHitbox(Entity entity) { return has<Hitbox>(entity); }
+
+void Engine::resetHitbox(Entity entity) {
+  if (Hitbox *hitbox = tryGet<Hitbox>(entity)) {
+    hitbox->active = false;
+    hitbox->hasPrevious = false;
+    hitbox->struck.clear();
+  }
+}
+
+std::vector<RayHit> Engine::sweepHitbox(Entity entity, bool active) {
+  Hitbox *hitbox = tryGet<Hitbox>(entity);
+  const Transform *transform = tryGet<Transform>(entity);
+  if (!hitbox || !transform)
+    return {};
+  if (!active) {
+    hitbox->active = false;
+    hitbox->hasPrevious = false;
+    hitbox->struck.clear();
+    return {};
+  }
+
+  const glm::mat4 world = TransformSystem::calculateModelMatrix(*transform);
+  const glm::vec3 worldStart = glm::vec3(world * glm::vec4(hitbox->start, 1.0f));
+  const glm::vec3 worldTip = glm::vec3(world * glm::vec4(hitbox->tip, 1.0f));
+  const float scale =
+      std::max({glm::length(glm::vec3(world[0])), glm::length(glm::vec3(world[1])), glm::length(glm::vec3(world[2]))});
+  const float worldRadius = std::max(hitbox->radius * scale, 0.001f);
+
+  const glm::vec3 fromStart = hitbox->hasPrevious ? hitbox->previousWorldStart : worldStart;
+  const glm::vec3 fromTip = hitbox->hasPrevious ? hitbox->previousWorldTip : worldTip;
+  hitbox->sweptFromStart = fromStart;
+  hitbox->sweptFromTip = fromTip;
+  hitbox->sweptToStart = worldStart;
+  hitbox->sweptToTip = worldTip;
+  hitbox->sweptRadius = worldRadius;
+  hitbox->previousWorldStart = worldStart;
+  hitbox->previousWorldTip = worldTip;
+  hitbox->hasPrevious = true;
+  hitbox->active = true;
+
+  QueryOptions query;
+  query.characters = hitbox->characters;
+  if (!hitbox->layers.empty())
+    query.layerMask = m_layers.maskOf(hitbox->layers);
+
+  auto &transforms = m_systemManager.getSystem<TransformSystem>();
+  Entity root = entity;
+  for (int hops = 0; hops < 256; ++hops) {
+    const Entity up = transforms.getParent(m_componentManager, root);
+    if (up == -1)
+      break;
+    root = up;
+  }
+  query.ignore = transforms.getDescendants(m_componentManager, root);
+  query.ignore.push_back(root);
+  if (hitbox->ignore >= 0 && isAlive(hitbox->ignore)) {
+    query.ignore.push_back(hitbox->ignore);
+    for (Entity descendant : transforms.getDescendants(m_componentManager, hitbox->ignore))
+      query.ignore.push_back(descendant);
+  }
+
+  const std::vector<RayHit> hits = physics().sweepCapsule(fromStart, fromTip, worldStart, worldTip, worldRadius, query);
+  std::vector<RayHit> fresh;
+  for (const RayHit &hit : hits) {
+    if (std::find(hitbox->struck.begin(), hitbox->struck.end(), hit.entity) != hitbox->struck.end())
+      continue;
+    hitbox->struck.push_back(hit.entity);
+    fresh.push_back(hit);
+  }
+  return fresh;
+}

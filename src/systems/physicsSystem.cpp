@@ -29,6 +29,7 @@
 #include <Jolt/Physics/Collision/TransformedShape.h>
 #include <Jolt/Physics/Collision/ContactListener.h>
 #include <Jolt/Physics/Collision/RayCast.h>
+#include <Jolt/Physics/Collision/ShapeCast.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
@@ -1304,6 +1305,140 @@ std::vector<Entity> PhysicsSystem::overlapBox(const glm::vec3 &center, const glm
   const glm::vec3 half = glm::max(glm::abs(halfExtents), glm::vec3(0.001f));
   const JPH::BoxShape shape(toJolt(half), 0.0f); // no rounding: the box is exactly the size asked for
   return m_impl->overlapping(shape, center, rotationOf(rotation), options);
+}
+
+namespace {
+// Unit quaternion that turns +Y onto `axis` (identity when `axis` has zero length)
+glm::quat alignUpTo(const glm::vec3 &axis) {
+  const float len = glm::length(axis);
+  if (len <= 1e-6f)
+    return glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+  const glm::vec3 dir = axis / len;
+  const float d = glm::clamp(dir.y, -1.0f, 1.0f);
+  if (d > 0.99999f)
+    return glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+  if (d < -0.99999f)
+    return glm::quat(0.0f, 1.0f, 0.0f, 0.0f); // 180 deg about +X
+  const glm::vec3 cross = glm::cross(glm::vec3(0.0f, 1.0f, 0.0f), dir);
+  return glm::normalize(glm::quat(1.0f + d, cross.x, cross.y, cross.z));
+}
+} // namespace
+
+std::vector<RayHit> PhysicsSystem::sweepCapsule(const glm::vec3 &fromStart, const glm::vec3 &fromTip,
+                                                const glm::vec3 &toStart, const glm::vec3 &toTip, float radius,
+                                                const QueryOptions &options) const {
+  const float r = std::max(radius, 0.001f);
+  const glm::vec3 seg0 = fromTip - fromStart;
+  const glm::vec3 seg1 = toTip - toStart;
+  const float length0 = glm::length(seg0), length1 = glm::length(seg1);
+  const float halfHeight = 0.25f * (length0 + length1);
+  const bool useCapsule = halfHeight > 1e-4f;
+
+  glm::quat q0 = alignUpTo(seg0);
+  glm::quat q1 = alignUpTo(seg1);
+  if (length0 <= 1e-6f)
+    q0 = q1;
+  else if (length1 <= 1e-6f)
+    q1 = q0;
+  if (glm::dot(q0, q1) < 0.0f)
+    q1 = -q1;
+
+  // The capsule's middle at step `s` of the frame: the blade's base slides straight from where it was to where it is
+  // and its direction turns by the shortest arc, so a blade swung about its base keeps the base in place and the tip on
+  // its circle. (A turn of 180 degrees or more in one frame has no shortest arc: it goes the way the endpoints say.)
+  auto centerAt = [&](float s, glm::quat &rotation) {
+    rotation = glm::normalize(glm::slerp(q0, q1, s));
+    const glm::vec3 base = glm::mix(fromStart, toStart, s);
+    const float length = glm::mix(length0, length1, s);
+    return base + rotation * glm::vec3(0.0f, 0.5f * length, 0.0f);
+  };
+  glm::quat unused;
+  const glm::vec3 c0 = centerAt(0.0f, unused), c1 = centerAt(1.0f, unused);
+
+  // Jolt's CastShape sweeps linearly at a fixed rotation; when a swing turns the blade through a wide arc in one
+  // frame, splitting the turn into small chords covers the fan without gaps
+  const float angle = 2.0f * std::acos(glm::clamp(std::abs(glm::dot(q0, q1)), 0.0f, 1.0f));
+  const float tipArc = angle * halfHeight * 2.0f; // the tip is a whole blade length from the base
+  const int steps = useCapsule ? std::clamp(static_cast<int>(std::ceil(tipArc / std::max(r, 0.05f))), 1, 12) : 1;
+
+  const JPH::CapsuleShape capsule(std::max(halfHeight, 0.001f), r);
+  const JPH::SphereShape sphere(r);
+  const JPH::Shape &shape = useCapsule ? static_cast<const JPH::Shape &>(capsule) : static_cast<const JPH::Shape &>(sphere);
+
+  const std::function<bool(const JPH::Body &)> isCharacterBody = [this](const JPH::Body &body) {
+    return m_impl->isCharacter(body);
+  };
+  const QueryFilter filter(options, isCharacterBody);
+  const LayerMaskFilter layerFilter(options.layerMask);
+  JPH::ShapeCastSettings castSettings;
+  castSettings.SetBackFaceMode(JPH::EBackFaceMode::CollideWithBackFaces);
+
+  struct BestHit {
+    float order = 2.0f;
+    RayHit hit{};
+  };
+  std::unordered_map<Entity, BestHit> best;
+  const float totalTravel = glm::length(toStart - fromStart) + tipArc;
+
+  auto recordHit = [&](Entity entity, float order, const JPH::Vec3 &contact, const JPH::Vec3 &axis) {
+    auto it = best.find(entity);
+    if (it != best.end() && order >= it->second.order)
+      return;
+    const float axisLen = axis.Length();
+    const glm::vec3 normal = axisLen > 1e-6f ? toGlm(-axis / axisLen) : glm::vec3(0.0f, 1.0f, 0.0f);
+    best[entity] = BestHit{order, RayHit{entity, order * totalTravel, toGlm(contact), normal}};
+  };
+
+  for (int i = 0; i < steps; ++i) {
+    const float s0 = static_cast<float>(i) / static_cast<float>(steps);
+    const float s1 = static_cast<float>(i + 1) / static_cast<float>(steps);
+    glm::quat startRotation, endRotation;
+    const glm::vec3 p0 = centerAt(s0, startRotation);
+    const glm::vec3 p1 = centerAt(s1, endRotation);
+    const glm::vec3 delta = p1 - p0;
+    const glm::quat qm = glm::normalize(glm::slerp(q0, q1, 0.5f * (s0 + s1)));
+    const JPH::RMat44 startTransform = JPH::RMat44::sRotationTranslation(toJolt(qm), JPH::RVec3(toJolt(p0)));
+
+    if (glm::dot(delta, delta) < 1e-10f) {
+      JPH::AllHitCollisionCollector<JPH::CollideShapeCollector> collector;
+      m_impl->system->GetNarrowPhaseQuery().CollideShape(&shape, JPH::Vec3::sReplicate(1.0f), startTransform,
+                                                         JPH::CollideShapeSettings(), JPH::RVec3::sZero(), collector,
+                                                         {}, layerFilter, filter);
+      for (const JPH::CollideShapeResult &hit : collector.mHits) {
+        JPH::BodyLockRead lock(m_impl->system->GetBodyLockInterface(), hit.mBodyID2);
+        if (!lock.Succeeded())
+          continue;
+        recordHit(static_cast<Entity>(lock.GetBody().GetUserData()), s0, hit.mContactPointOn2, hit.mPenetrationAxis);
+      }
+    } else {
+      const JPH::RShapeCast cast =
+          JPH::RShapeCast::sFromWorldTransform(&shape, JPH::Vec3::sReplicate(1.0f), startTransform, toJolt(delta));
+      JPH::AllHitCollisionCollector<JPH::CastShapeCollector> collector;
+      m_impl->system->GetNarrowPhaseQuery().CastShape(cast, castSettings, JPH::RVec3::sZero(), collector, {},
+                                                      layerFilter, filter);
+      for (const JPH::ShapeCastResult &hit : collector.mHits) {
+        JPH::BodyLockRead lock(m_impl->system->GetBodyLockInterface(), hit.mBodyID2);
+        if (!lock.Succeeded())
+          continue;
+        const float order = (static_cast<float>(i) + std::clamp(hit.mFraction, 0.0f, 1.0f)) / static_cast<float>(steps);
+        recordHit(static_cast<Entity>(lock.GetBody().GetUserData()), order, hit.mContactPointOn2, hit.mPenetrationAxis);
+      }
+    }
+  }
+
+  std::vector<std::pair<float, RayHit>> ordered;
+  ordered.reserve(best.size());
+  for (auto &[entity, entry] : best)
+    ordered.emplace_back(entry.order, entry.hit);
+  std::sort(ordered.begin(), ordered.end(), [](const auto &a, const auto &b) {
+    return a.first != b.first ? a.first < b.first : a.second.entity < b.second.entity;
+  });
+
+  std::vector<RayHit> results;
+  results.reserve(ordered.size());
+  for (auto &[order, hit] : ordered)
+    results.push_back(hit);
+  return results;
 }
 
 bool PhysicsSystem::isCapsuleBlocked(const glm::vec3 &base, float height, float radius) const {

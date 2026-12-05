@@ -30,8 +30,6 @@ properties = {
   attackRange = 1.4,    -- distance to the target (on the ground) at which it swings
   attackDamage = 20,
   attackCooldown = 1.2, -- seconds after a swing before the next
-  reach = 0.9,          -- where in front of it the sword's hit is centered
-  hitRadius = 0.6,      -- and how far around that it reaches
   turnSpeed = 360,      -- degrees per second, when it turns to face the target
   hitsToDie = 3,        -- hits from the player's sword before it falls
   getUpAfter = 8,       -- seconds it lies there
@@ -59,6 +57,13 @@ local function turnToward(self, direction, dt)
   return math.abs(difference) < 12
 end
 
+-- Forgets who the current swing has hit (the blade's sweep starts over)
+local function resetSword(self)
+  if self.sword then
+    self.sword:resetHitbox()
+  end
+end
+
 local function setState(self, state)
   self.state = state
   self.stateTime = 0
@@ -80,7 +85,7 @@ local function die(self, attacker)
     wait(self.getUpAfter)
     self.model:ragdoll(false, { blendBack = self.getUpBlend })
     self.hits = 0
-    self.struck = {}
+    resetSword(self)
     setState(self, "patrol")
     self.waiting = 0
   end)
@@ -103,13 +108,17 @@ end
 
 function onStart(self)
   self.model = self:children()[1]
+  for _, part in ipairs(self.model:children()) do
+    if part:hasHitbox() then
+      self.sword = part -- the blade's capsule (scenes/character.json: "Enemy 1 Sword", on the bone handslot.r)
+    end
+  end
   self.takeHit = takeHit -- the way another script reaches it: enemy:takeHit()
   self.hits = 0
   self.clock = 0
   self.cooldown = 0
   self.think = 0
   self.repath = 0
-  self.struck = {}   -- who this swing has hit already, by entity number
   self.sees = false
   self.alerted = false
   self.lastSeen = -1000
@@ -159,18 +168,15 @@ local function look(self, player)
   end
 end
 
--- While the damage window is open, hits the player if the sword reaches it, once per swing
+-- While the damage window is open, sweeps the blade (a Hitbox on the bone handslot.r) and hurts the player if it passes
+-- through him: once per swing, since the sweep reports each target once until the window closes
 local function swordHits(self)
-  if not self.model:inAnimationWindow("damage") then
-    if next(self.struck) then
-      self.struck = {}
-    end
+  if not self.sword then
     return
   end
-  local center = self.position + self.forward * self.reach
-  for _, target in ipairs(physics.overlapSphere(center, self.hitRadius, { characters = true, ignore = self })) do
-    if target:hasTag("player") and target.takeDamage and not self.struck[target.id] then
-      self.struck[target.id] = true
+  for _, hit in ipairs(self.sword:sweep(self.model:inAnimationWindow("damage"))) do
+    local target = hit.entity
+    if target:hasTag("player") and target.takeDamage then
       target:takeDamage(self.attackDamage, self)
     end
   end
@@ -219,7 +225,7 @@ local function chase(self, dt, player)
     if facing and self.cooldown <= 0 then
       setState(self, "attack")
       self.model:trigger("attack")
-      self.struck = {}
+      resetSword(self)
     end
     return
   end
@@ -244,7 +250,7 @@ local function attack(self, dt, player)
   if (self.swung and not swinging) or self.stateTime > 3 then
     self.swung = false
     self.cooldown = self.attackCooldown
-    self.struck = {}
+    resetSword(self)
     setState(self, "chase")
     self.repath = 0
   end

@@ -401,6 +401,8 @@ void Engine::update(bool &isRunning, bool pollInput) {
     PROFILE_SCOPE("animation");
     animationSystem.update(timeSystem.getDeltaTime());
   }
+  // Entities attached to bones follow the pose the animation just produced
+  m_systemManager.getSystem<TransformSystem>().updateBoneAttachments(m_componentManager);
   {
   PROFILE_SCOPE("animation events");
   // State machines that changed state: C++ listeners, then the entity's script
@@ -723,6 +725,8 @@ void Engine::registerSystems() {
                                         m_systemManager.getSystem<TransformSystem>(), m_layers);
   m_systemManager.insert<NavigationSystem>(m_systemManager.getSystem<PhysicsSystem>(), m_componentManager);
   m_systemManager.insert<AnimationSystem>(m_componentManager, m_systemManager.getSystem<ResourceSystem>());
+  m_systemManager.getSystem<TransformSystem>().setAnimationSystems(m_systemManager.getSystem<ResourceSystem>(),
+                                                                   m_systemManager.getSystem<AnimationSystem>());
   // Foot IK finds the ground with a ray through the physics world: not through the character itself, a trigger or a
   // ragdoll
   m_systemManager.getSystem<AnimationSystem>().setGroundProbe(

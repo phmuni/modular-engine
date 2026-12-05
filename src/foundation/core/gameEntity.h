@@ -8,8 +8,10 @@
 
 #include "components/animator.h"
 #include "components/characterController.h"
+#include "components/hitbox.h"
 #include "components/joint.h"
 #include "components/navAgent.h"
+#include "components/parent.h"
 #include "components/rigidBody.h"
 #include "foundation/ecs/entityManager.h"
 #include "rendering/resources/customShader.h"
@@ -33,6 +35,8 @@ struct SightOptions {
   float angle = 120.0f;    // the width of its field of view on the ground, in degrees, centered on where it faces
   float eyeHeight = 0.6f;  // above its position (a character's position is its middle: this is about head height)
 };
+
+struct SweepHit;
 
 class GameEntity {
 public:
@@ -74,7 +78,7 @@ public:
   // Whether it has a Script component
   bool hasScript() const;
   // Whether it has the component: an engine one ("Model", "RigidBody", "CharacterController", "Light", "Camera",
-  // "Animator", "AnimationStateMachine", "Script", "Transform", "AudioSource", "Skybox", "Collision", "ParticleEmitter", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent") or a game
+  // "Animator", "AnimationStateMachine", "Script", "Transform", "AudioSource", "Skybox", "Collision", "ParticleEmitter", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent", "Hitbox", "Parent") or a game
   // component registered with Engine::registerComponent, by its name
   bool has(const std::string &component) const;
 
@@ -103,6 +107,13 @@ public:
   GameEntity parent() const;
   bool setParent(const GameEntity &parent);
   std::vector<GameEntity> children() const;
+  // Bone sockets: makes this entity follow `bone` of `target`'s skeleton (or of the first animated model below it),
+  // snapping to the bone (plus `options.offset` and `options.rotation`) unless `options.keepWorld` is true. detach()
+  // lets go, keeping its current place in the world; attachedBone() is the bone name ("" when not attached to one).
+  bool attachTo(const GameEntity &target, const std::string &bone, const AttachOptions &options = {});
+  void detach();
+  std::string attachedBone() const;
+  std::vector<std::string> bones() const;
 
   // Looks: a color for the whole model (no model: nothing), emission, and whether it is drawn at all. color() is the
   // first part's color (white without a model).
@@ -113,8 +124,11 @@ public:
   void setColor(const glm::vec3 &color, const std::string &part);
   void setEmission(const glm::vec3 &color, float strength = 1.0f, int submesh = -1);
   void setEmission(const glm::vec3 &color, float strength, const std::string &part);
-  void setVisible(bool visible);
+  void setVisible(bool visible, int submesh = -1);
+  void setVisible(bool visible, const std::string &part);
   bool isVisible() const;
+  bool isVisible(int submesh) const;
+  bool isVisible(const std::string &part) const;
   // slot: "diffuse", "normal", "emission", "metallicRoughness" (G roughness, B metallic) or "occlusion" (R); path relative to assets/ like every asset path
   void setTexture(const std::string &slot, const std::string &path, int submesh = -1);
   void setTexture(const std::string &slot, const std::string &path, const std::string &part);
@@ -132,6 +146,15 @@ public:
   void fitCollision(float fit = 1.0f, bool isStatic = false);
   // Whether its Collision box overlaps the other's now (see Engine::isColliding)
   bool isTouching(const GameEntity &other) const;
+
+  // Weapon hitbox (see components/hitbox.h): a capsule along the entity (fitted to its Model when endpoints are left
+  // out) that sweeps through the physics world while `active` is true, hitting each target at most once per swing.
+  void setHitbox(const HitboxOptions &options = {});
+  void removeHitbox();
+  bool hasHitbox() const;
+  void fitHitbox();
+  std::vector<SweepHit> sweep(bool active = true);
+  void resetHitbox();
 
   // Custom surface shaders (see rendering/resources/customShader.h and the README): a GLSL file in assets/ with a
   // surface() and/or vertex() function that the engine adds to its lit shader, so lights, shadows and fog still apply.
@@ -283,6 +306,21 @@ private:
   Entity m_id = -1;
 };
 
+// One target struck by GameEntity::sweep during a weapon's swing
+struct SweepHit {
+  GameEntity entity;
+  float distance = 0.0f;
+  glm::vec3 point{0.0f};
+  glm::vec3 normal{0.0f, 1.0f, 0.0f};
+};
+
+// A bone socket for EntityDesc: follows `bone` of `target`'s skeleton (see GameEntity::attachTo); the description's
+// position, rotation and scale are then relative to the bone
+struct SocketDesc {
+  Entity target = -1;
+  std::string bone;
+};
+
 // What Engine::create builds an entity from; every field is optional.
 struct EntityDesc {
   // "box", "sphere" or "cylinder" (the engine's own models), or a model file; empty: no model, only a Transform
@@ -297,6 +335,8 @@ struct EntityDesc {
   BodyShape shape = BodyShape::Box;
   float mass = 0.0f;
   bool collision = false; // a Collision box that hugs the model (see Engine::fitCollisionToModel)
+  std::optional<HitboxOptions> hitbox; // a swept weapon capsule (see GameEntity::setHitbox)
+  std::optional<SocketDesc> socket;    // follows a bone; position, rotation and scale are relative to it
   // A walking character (see CharacterController): radius, height, maxSlope and stepHeight; the Transform is the
   // capsule's middle. A character is its own physics body, so it replaces `body` when both are given.
   std::optional<CharacterController> character;

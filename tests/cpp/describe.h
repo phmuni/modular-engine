@@ -41,6 +41,14 @@ public:
     m_desc.agent = settings;
     return *this;
   }
+  Desc &socket(Entity target, std::string bone) {
+    m_desc.socket = SocketDesc{target, std::move(bone)};
+    return *this;
+  }
+  Desc &hitbox(const HitboxOptions &options = HitboxOptions()) {
+    m_desc.hitbox = options;
+    return *this;
+  }
   Desc &tags(std::vector<std::string> tags) {
     m_desc.tags = std::move(tags);
     return *this;

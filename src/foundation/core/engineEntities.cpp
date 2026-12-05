@@ -119,14 +119,22 @@ Entity Engine::EntityBuilder::build() {
     action(*m_entity);
   m_actions.clear();
 
-  // Last, once it has its Transform: what it was given becomes its place relative to the parent
+  // Last, once it has its Transform: what it was given becomes its place relative to the parent (or bone)
   if (m_parent != -1) {
     if (const Transform *given = m_engine.tryGet<Transform>(*m_entity)) {
       const Transform local = *given;
-      if (m_engine.setParent(*m_entity, m_parent))
+      if (!m_bone.empty()) {
+        AttachOptions options;
+        options.offset = local.position;
+        options.rotation = local.rotation;
+        options.scale = local.scale;
+        m_engine.attachToBone(*m_entity, m_parent, m_bone, options);
+      } else if (m_engine.setParent(*m_entity, m_parent)) {
         m_engine.setLocalTransform(*m_entity, local);
+      }
     }
     m_parent = -1;
+    m_bone.clear();
   }
 
   return *m_entity;
@@ -192,6 +200,21 @@ std::vector<std::string> Engine::getAnimationClips(Entity entity) {
           model ? m_systemManager.getSystem<ResourceSystem>().getMesh(model->meshHandle).getAnimation() : nullptr)
     for (const AnimationClip &clip : animation->clips)
       names.push_back(clip.name);
+  return names;
+}
+
+std::vector<std::string> Engine::getAnimationBones(Entity entity) {
+  std::vector<std::string> names;
+  Entity modelEntity = has<Model>(entity) ? entity : -1;
+  if (modelEntity < 0 ||
+      !m_systemManager.getSystem<ResourceSystem>().getMesh(get<Model>(modelEntity).meshHandle).getAnimation())
+    modelEntity = m_systemManager.getSystem<RagdollSystem>().animatedModelOf(entity);
+  const Model *model = modelEntity >= 0 ? tryGet<Model>(modelEntity) : nullptr;
+  if (const MeshAnimation *animation =
+          model ? m_systemManager.getSystem<ResourceSystem>().getMesh(model->meshHandle).getAnimation() : nullptr)
+    for (const SkeletonNode &node : animation->skeleton.nodes)
+      if (!node.name.empty())
+        names.push_back(node.name);
   return names;
 }
 
@@ -329,6 +352,14 @@ bool Engine::setParent(Entity child, Entity parent) {
   return m_systemManager.getSystem<TransformSystem>().setParent(m_componentManager, child, parent);
 }
 
+bool Engine::attachToBone(Entity child, Entity target, std::string_view bone, const AttachOptions &options) {
+  return m_systemManager.getSystem<TransformSystem>().attachTo(m_componentManager, child, target, bone, options);
+}
+
+std::string Engine::getAttachedBone(Entity entity) {
+  return m_systemManager.getSystem<TransformSystem>().getAttachedBone(m_componentManager, entity);
+}
+
 Entity Engine::getParent(Entity entity) {
   return m_systemManager.getSystem<TransformSystem>().getParent(m_componentManager, entity);
 }
@@ -385,6 +416,8 @@ bool Engine::hasComponent(Entity entity, std::string_view component) {
   if (component == "Skybox") return has<Skybox>(entity);
   if (component == "ReflectionProbe") return has<ReflectionProbe>(entity);
   if (component == "Joint") return has<Joint>(entity);
+  if (component == "Hitbox") return has<Hitbox>(entity);
+  if (component == "Parent") return has<Parent>(entity);
   if (component == "NavAgent") return has<NavAgent>(entity);
   if (component == "Collision") return has<Collision>(entity);
   if (component == "ParticleEmitter") return has<ParticleEmitter>(entity);
@@ -453,7 +486,11 @@ GameEntity Engine::create(std::string_view name, const EntityDesc &desc) {
     builder.withModelCollision();
   if (!desc.script.empty())
     builder.withScript(desc.script);
+  if (desc.socket)
+    builder.withSocket(desc.socket->target, desc.socket->bone);
   GameEntity created(*this, builder.build());
+  if (desc.hitbox)
+    created.setHitbox(*desc.hitbox);
   if (!desc.layer.empty())
     created.setLayer(desc.layer);
   for (const std::string &tag : desc.tags)
@@ -534,4 +571,51 @@ void Engine::setSolidColor(Entity entity, glm::vec3 color, std::string_view part
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
   if (int submesh = resources.findSubmesh(entity, part); submesh >= 0)
     resources.setSolidColor(entity, submesh, color);
+}
+
+void Engine::setPartVisible(Entity entity, bool visible, int submesh) {
+  if (!isAlive(entity))
+    return;
+  if (submesh < 0) {
+    if (visible == !has<Hidden>(entity))
+      return;
+    if (visible)
+      removeComponent<Hidden>(entity);
+    else
+      addComponent<Hidden>(entity);
+    m_systemManager.getSystem<RenderSystem>().markBatchesDirty();
+    return;
+  }
+  Model *model = tryGet<Model>(entity);
+  if (!model || submesh >= static_cast<int>(model->materialHandles.size()))
+    return;
+  if (model->isPartVisible(static_cast<size_t>(submesh)) == visible)
+    return;
+  model->setPartVisible(static_cast<size_t>(submesh), visible);
+  m_systemManager.getSystem<RenderSystem>().markBatchesDirty();
+}
+
+void Engine::setPartVisible(Entity entity, bool visible, std::string_view part) {
+  auto &resources = m_systemManager.getSystem<ResourceSystem>();
+  if (int submesh = resources.findSubmesh(entity, part); submesh >= 0)
+    setPartVisible(entity, visible, submesh);
+}
+
+bool Engine::isPartVisible(Entity entity, int submesh) {
+  if (!isAlive(entity) || has<Hidden>(entity))
+    return false;
+  if (submesh < 0)
+    return true;
+  const Model *model = tryGet<Model>(entity);
+  if (!model || submesh >= static_cast<int>(model->materialHandles.size()))
+    return false;
+  return model->isPartVisible(static_cast<size_t>(submesh));
+}
+
+bool Engine::isPartVisible(Entity entity, std::string_view part) {
+  if (!isAlive(entity) || has<Hidden>(entity))
+    return false;
+  auto &resources = m_systemManager.getSystem<ResourceSystem>();
+  const int submesh = resources.findSubmesh(entity, part);
+  return submesh >= 0 && isPartVisible(entity, submesh);
 }

@@ -387,15 +387,19 @@ void AnimationSystem::applyPoseOverride(const PoseOverride &external, const Mesh
   }
 }
 
-bool AnimationSystem::currentGlobals(Entity entity, std::vector<glm::mat4> &globals) const {
+const std::vector<glm::mat4> *AnimationSystem::getNodeGlobals(Entity entity) const {
+  auto it = m_nodeGlobals.find(entity);
+  if (it != m_nodeGlobals.end() && !it->second.empty())
+    return &it->second;
   const Model *model = m_componentManager.tryGet<Model>(entity);
   const MeshAnimation *animation = model ? m_resourceSystem.getMesh(model->meshHandle).getAnimation() : nullptr;
-  const std::vector<glm::mat4> *joints = getJointMatrices(entity);
-  if (!animation || !joints)
+  return animation ? &animation->restGlobals : nullptr;
+}
+
+bool AnimationSystem::currentGlobals(Entity entity, std::vector<glm::mat4> &globals) const {
+  const std::vector<glm::mat4> *current = getNodeGlobals(entity);
+  if (!current || current->empty())
     return false;
-  const Skeleton &skeleton = animation->skeleton;
-  globals.assign(skeleton.nodes.size(), glm::mat4(1.0f));
-  for (size_t j = 0; j < joints->size() && j < skeleton.jointNodes.size(); ++j)
-    globals[skeleton.jointNodes[j]] = (*joints)[j] * glm::inverse(skeleton.inverseBind[j]);
+  globals = *current;
   return true;
 }

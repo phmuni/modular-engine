@@ -81,6 +81,7 @@ Built on a robust **Entity-Component-System (ECS)** architecture with flexible r
 | **Navigation**             | A tiled navigation mesh (Recast and Detour) built from the physics world: bridges, floors above floors, stairs, ramps and ceilings, paths around obstacles (`engine.navigation().findPath`, `nav.path` in Lua), tiles rebuilt on demand (`rebuild`, `nav.rebuild`), drawn by the editor's "Show navigation" |
 | **Play / Stop**            | Freeze the game, edit, Play from there and Stop back to the saved state, game components included (`Ctrl+P`) |
 | **Hierarchy & Prefabs**    | Parent/child entities (`setParent`, `withParent`) and prefabs (`savePrefab`, `instantiate`, nested prefabs), saved in scenes and edited in the editor |
+| **Bone sockets & hitboxes** | Entities that follow a bone of an animated model (`attachTo`, `socket` in `create`, a Bone picker in the editor), swept weapon capsules that hit each target once per swing (`setHitbox`, `sweep`, drawn by "Show hitboxes"), per-part visibility (`setVisible(false, part)`) |
 | **Linked Prefabs**         | Instances remember their prefab file and follow it when it changes (in the editor or on disk), keeping what they changed themselves; Apply, Revert and Unpack in the Properties panel (undoing an Apply puts the prefab file back too) |
 | **Asset Browser**          | The editor's Assets panel lists `assets/` by kind with a search box: drag models and prefabs into the view, scripts and sounds onto entities, double-click to open |
 | **Multi-select**           | Ctrl/Cmd+click, Shift+click ranges and a box in the view select several entities; the gizmo, Properties, duplicate, copy, paste and delete work on all of them |
@@ -490,14 +491,14 @@ What scripts can use:
 | | |
 | --- | --- |
 | `vec3(x, y, z)` | `+ - * /`, `:length()`, `:normalized()`, `:dot(v)`, `:cross(v)`, `:distance(v)`, `:lerp(v, t)` |
-| Entities (`self`, `other`) | `name`, `position`, `rotation`, `scale`, `forward`, `right`, `transform`, `light`, `particles`, `valid`, `visible`, `:destroy()`, `:has("RigidBody")` (or a game component's name), `:parent()`, `:setParent(e)`, `:children()`, `:setColor(c)`, `:setEmission(c, strength)`, `:setVisible(b)`, `:setTexture(slot, path)`, `:setMetallic(n)`, `:setRoughness(n)`; bodies: `velocity`, `:impulse(v)`, `:force(v)`; characters: `:move(v)`, `:jump(speed)`, `onGround`; agents: `:moveTo(p)`, `:stopMoving()`, `:agentState()`, `:agentVelocity()`, `:setAgentSpeed(s)`, `:canSee(e, opts)`, `:distanceTo(e)`; `layer` (collision layer, by name); `:play(clip, fade, loop)`, `:clips()`, `:sound(path, volume, pitch)`; particles: `:addParticles()`, `:removeParticles()`, `:burst(count)`, `:clearParticles()` and the emitter's fields in `particles` (see Particles from scripts); tags: `:addTag(t)`, `:removeTag(t)`, `:hasTag(t)`, `:tags()`; its `AudioSource`: `:playAudio()`, `:stopAudio()`, `:pauseAudio()`, `audioPlaying`, `audioVolume`, `audioPitch`, `audioLoop`; `:color()`; `:run(fn)` (a coroutine that ends with the entity); any other field is the entity's own (`other.health`) |
+| Entities (`self`, `other`) | `name`, `position`, `rotation`, `scale`, `forward`, `right`, `transform`, `light`, `particles`, `valid`, `visible`, `:destroy()`, `:has("RigidBody")` (or a game component's name), `:parent()`, `:setParent(e)`, `:children()`, `:setColor(c)`, `:setEmission(c, strength)`, `:setVisible(b, part)`, `:isVisible(part)`, `:attachTo(e, bone, opts)`, `:detach()`, `:attachedBone()`, `:bones()`, `:setHitbox(opts)`, `:sweep(active)`, `:setTexture(slot, path)`, `:setMetallic(n)`, `:setRoughness(n)`; bodies: `velocity`, `:impulse(v)`, `:force(v)`; characters: `:move(v)`, `:jump(speed)`, `onGround`; agents: `:moveTo(p)`, `:stopMoving()`, `:agentState()`, `:agentVelocity()`, `:setAgentSpeed(s)`, `:canSee(e, opts)`, `:distanceTo(e)`; `layer` (collision layer, by name); `:play(clip, fade, loop)`, `:clips()`, `:sound(path, volume, pitch)`; particles: `:addParticles()`, `:removeParticles()`, `:burst(count)`, `:clearParticles()` and the emitter's fields in `particles` (see Particles from scripts); tags: `:addTag(t)`, `:removeTag(t)`, `:hasTag(t)`, `:tags()`; its `AudioSource`: `:playAudio()`, `:stopAudio()`, `:pauseAudio()`, `audioPlaying`, `audioVolume`, `audioPitch`, `audioLoop`; `:color()`; `:run(fn)` (a coroutine that ends with the entity); any other field is the entity's own (`other.health`) |
 | `engine` | `setProfiling(on, gpu)`, `profiling()`, `profile()` (see Profiling), `find(name)`, `findAll(name)`, `findTagged(tag)`, `findWithComponent(name)`, `create(name, { model, position, rotation, scale, color, emission, body, shape, mass, collision, script, tags, layer, character, agent, components })`, `spawn(prefab, position, rotation)`, `destroy(e)`, `loadScene(path)`, `setTitle(text)`, `quit()`, `setSkyColor(c)`, `skyColor()`, `setFog({...})`, `fog()`, `setAmbient(c, intensity)`, `ambient()`, `run(fn)` and `stop(handle)` (coroutines) |
 | `wait(seconds)` | inside `engine.run` / `self:run`: suspends the coroutine for game time; `wait()` until the next frame |
 | `tween` | `to(entity, "position" \| "rotation" \| "scale" \| "color" \| "emission" \| "intensity", value, seconds, easing, onComplete)`, `value(from, to, seconds, easing, fn, onComplete)`, `cancel(handle)`; easings `linear`, and `easeIn`, `easeOut` and `easeInOut` followed by `Quad`, `Cubic`, `Sine`, `Back`, `Elastic` or `Bounce` (`easeOutBack`, `easeInOutElastic`...) |
 | `input` | `axis(name)`, `down(name)`, `pressed(name)`, `released(name)` (the actions and axes of `input.json`), `key("Space")`, `keyPressed("Space")`, `simulateKey(name, down)`, `simulateMouseMove(x, y)`, `simulateMouseButton(button, down)` (tests and automation), `mouse()`, `mouseDown(button)`, `wheel()`, `click(button)`, `bindings(path)`; `mouseDelta()`, `captureMouse(b)`, `isMouseCaptured()`, `showCursor(b)`; text entry: `startText(initial, maxLength)`, `text()`, `typed()`, `stopText()`; `rumble(low, high, seconds)`, `stopRumble()` |
 | `camera` | `lookAt(from, target, up)` (`up` rolls the view), `up()`, `position()`, `forward()`, `fov()`, `setFov(degrees)`, `follow(entity, { offset, lookAhead, smoothing, orbit... })`, `stopFollow()`, `isFollowing()` |
 | `time` | `scale()`, `setScale(n)` (slow motion), `isPaused()`, `setPaused(b)`, `elapsed()`, `delta()`, `after(seconds, fn)` and `every(seconds, fn)` (timers on game time, return a handle), `cancel(handle)` |
-| `physics` | `raycast(origin, direction, distance, { layers = {"enemy"}, ignore = self, characters = true })` (a table with `entity`, `point`, `normal`, `distance`; every option is optional: `ignore` is an entity or a list of them, and rays pass through character controllers unless `characters` is set), `overlapSphere(center, radius, options)` and `overlapBox(center, halfExtents, rotation, options)` (the entities whose bodies overlap the shape), `gravity()`, `setGravity(v)`; collision layers: `addLayer(name)`, `layers()`, `setLayersCollide(a, b, bool)`, `layersCollide(a, b)` |
+| `physics` | `raycast(origin, direction, distance, { layers = {"enemy"}, ignore = self, characters = true })` (a table with `entity`, `point`, `normal`, `distance`; every option is optional: `ignore` is an entity or a list of them, and rays pass through character controllers unless `characters` is set), `overlapSphere(center, radius, options)` and `overlapBox(center, halfExtents, rotation, options)` (the entities whose bodies overlap the shape), `sweepCapsule(fromStart, fromTip, toStart, toTip, radius, options)` (a capsule moved and turned across a frame: the hits, nearest first, once per entity), `gravity()`, `setGravity(v)`; collision layers: `addLayer(name)`, `layers()`, `setLayersCollide(a, b, bool)`, `layersCollide(a, b)` |
 | `nav` | `build({ min, max, cellSize, agentRadius, agentHeight, maxSlope, stepHeight })` (all optional; without `min` and `max` it covers the static bodies), `path(from, to)` (a table of `vec3` on the ground, or `nil` if there is no way), `walkable(point)` |
 | `sound` | `play(path, volume, pitch)` and `playAt(path, position, volume, pitch)` (return a handle for `stop(handle)`, `setVolume(handle, v)`, `isPlaying(handle)`), `preload(path)`, `music(path, volume, loop)` (the base track; returns a handle), `pushMusic(path, { volume, loop, fade, priority })` and `popMusic(handle, fade)` (the music stack), `currentMusic()`, `musicStack()`, `setMusicVolume(v, handle)`, `stopMusic(handle)`, `isMusicPlaying(handle)` |
 | `ui` | `load(path)` (an RmlUi document), `text(id, value)`, `show(id, visible)`, `class(id, name, on)`, `style(id, property, value)`, `attribute(id, name, value)`, `onClick(id, function)`; data binding: `model(name, values)`, `findModel(name)`, `removeModel(name)`, `snapshot(value)` (see Data models in Lua); the pause menu: `pauseMenu(enabled or options)` (returns its `Menu`: `ui.pauseMenu():open(screen)`, `:close()`, `:isOpen()`) |
@@ -1146,7 +1147,7 @@ again) and the shield, and an additive `hit` layer. [`assets/scenes/character.js
 in a small level with [`assets/scripts/knight.lua`](assets/scripts/knight.lua) (`./bin/engine scene ../assets/scenes/character.json`:
 WASD runs, Shift walks, the mouse turns the camera, Space jumps, the left mouse button attacks, the right
 one blocks, Q dodges (by root motion, below), H plays a hit, K lies down). A training dummy stands a few steps ahead: the sword only hurts
-during the `damage` window of each swing (animation events, below), the dummy flinches once per swing that reaches it,
+during the `damage` window of each swing (animation events, below), the dummy flinches once per swing whose blade passes through it,
 falls after three hits and gets up a few seconds later.
 
 ### Animation events
@@ -1198,7 +1199,7 @@ so a script that wants a child's windows asks `child:inAnimationWindow(name)` ea
 open windows next to the state and the layers. The knight's machine has a `damage` window on each swing (found by
 measuring where the sword moves fast in front of it), `invulnerable` during the dodge and `step` at the two foot plants
 of the locomotion cycle; [`assets/scripts/knight.lua`](assets/scripts/knight.lua) asks the model whether `damage` is open
-and hits what is in front of the sword.
+and sweeps the sword's hitbox ([bone sockets and hitboxes](#bone-sockets-weapon-hitboxes-and-hidden-parts)) while it is.
 
 ### Root motion
 
@@ -1312,6 +1313,67 @@ C++: `GameEntity::lookAt(point | entity, LookAtOptions)`, `stopLookAt()`, `isLoo
 - A machine's layers, foot IK and the rest of the pose are not touched: it works on the final pose, so it also turns the head over an
   attack. About 2.5 microseconds per entity per frame while it is on. The enemy knight
   ([`enemy_knight.lua`](assets/scripts/enemy_knight.lua)) calls it while it sees the player and lets go when it does not.
+
+### Bone sockets, weapon hitboxes and hidden parts
+
+**Sockets.** An entity can follow a bone of an animated model instead of the model's origin: a sword in a hand, a helmet on a
+head, a lantern on a belt. It is placed after the animation poses the skeleton each frame (so it never lags a frame behind the
+mesh), and its own children follow it. The position, rotation and scale you give are relative to the bone, in the bone's axes
+(the model's own scale and rotation are inherited, as with any parent).
+
+```lua
+sword:attachTo(knight, "handslot.r", { offset = vec3(0, 0.05, 0), rotation = vec3(0, 90, 0) }) -- snaps to the hand
+sword:attachTo(knight, "handslot.r", { keepWorld = true })   -- stays where it is, follows the bone from there
+sword:attachTo(nil)                                          -- (or sword:detach()) lets go, keeping its place in the world
+sword:attachedBone()                                         -- "handslot.r", or "" when it is not on a bone
+knight:bones()                                               -- every bone name of the skeleton (the editor lists them too)
+engine.create("Lantern", { model = "models/lantern.glb", socket = { target = knight, bone = "hips", offset = vec3(0.2, 0, 0) } })
+```
+
+`target` is the animated model, or an entity above it (the knight's capsule: the first skinned model below it is used, and that
+model becomes the parent). A bone the skeleton does not have fails with a warning and attaches nothing (`false`); if the model
+later changes to one without the bone (or loses its skeleton), the entity stays at the model's origin and warns once. Attaching
+again, or `setParent`, replaces the link. The socket is a child like any other: it is destroyed with the model, saved in scenes
+(`"bone"` in its `Parent`), prefabs and kept through Play and Stop. C++: `GameEntity::attachTo(target, bone, AttachOptions)`,
+`detach()`, `attachedBone()`, `bones()`, `Engine::attachToBone`, `EntityBuilder::withSocket(parent, bone)`, `EntityDesc::socket`.
+In the editor, the Properties panel of a child of an animated model has a **Bone** combo ("(none)" is a plain child) and,
+with a bone picked, **Bone offset / rotation / scale** in the bone's space; moving it with the gizmo works too.
+
+**Hitboxes.** A `Hitbox` is a capsule along a weapon (`start` to `tip` in the entity's own space, scaled by its Transform,
+`radius` thick). While a swing's damage window is open, `entity:sweep(true)` sweeps it from where the blade was at the last
+call to where it is now, across the translation *and* the rotation of the swing, so a fast swing cannot pass through anyone
+between two frames, and returns the targets struck for the first time in this swing; `sweep(false)` (or `resetHitbox()`) ends
+the swing, so the next window can hit them again. The first call of a swing only checks the pose it starts in.
+
+```lua
+sword:setHitbox({ start = vec3(0, 0.4, 0), tip = vec3(0, 1.4, 0), radius = 0.3, layers = { "enemy" }, characters = true, ignore = other })
+-- each frame:
+for _, hit in ipairs(sword:sweep(model:inAnimationWindow("damage"))) do
+  hit.entity:takeHit(self)      -- hit.point, hit.normal, hit.distance (along the sweep) too
+end
+```
+
+Without `start`, `tip` or `radius` the capsule is fitted along the longest axis of the entity's `Model` (`fitHitbox()` does it
+again). The weapon's own hierarchy up to the root (the wielder, its capsule, its shield) is never struck, `ignore` skips one more
+entity and its children, `layers` limits it to collision layers and `characters = false` leaves out `CharacterController`s. A
+ragdoll's pieces report the entity they belong to. Limits: a swing that turns 180 degrees or more between two frames has no
+shortest arc to sweep along; the blade's base moves in a straight line over a frame, so a frame's wide turn about a point far
+from the blade bends the covered volume slightly. `physics.sweepCapsule(fromStart, fromTip, toStart, toTip, radius, options)` is
+the same query on its own. C++: `GameEntity::setHitbox(HitboxOptions)`, `sweep(active)`, `resetHitbox()`, `fitHitbox()`,
+`Engine::sweepHitbox`. The component is saved in scenes. In the editor the Properties panel has a **Hitbox** section (start,
+tip, radius, Fit to model, characters, layers), and Settings > Debug views > **Show hitboxes** draws every capsule (the
+selected one brighter) and, while a swing is sweeping, the volume it covered since the last frame in red.
+
+In the knight example the blade is a `Hitbox` on the "Knight Sword" entity (and "Enemy N Sword"), a child of the model that
+follows the bone `handslot.r`: the sword you see is still the one in the model's file (its parts are rigid nodes of the same
+glb), and the hitbox lies along it, radius 0.3 so a swing hits what its path comes near, as the old overlap sphere did
+(`scripts/knight.lua`, `scripts/enemy_knight.lua`: `sword:sweep(model:inAnimationWindow("damage"))`).
+
+**Hidden parts.** `entity:setVisible(false, part)` hides one part of a model (and its shadow): `part` is a submesh number (from
+0, as the editor lists them) or a name, like `setColor`. `entity:isVisible(part)` asks. It is how you swap a sword baked into a
+character's file for a separate weapon entity on a socket: hide the built-in part and attach the other. Hidden parts are saved
+in scenes (`"visible": false` in the model's `parts`) and have a **Visible** checkbox in the Material section of the Properties
+panel. A model with hidden parts is not an occluder for the occlusion culling.
 
 ### Play and Stop
 

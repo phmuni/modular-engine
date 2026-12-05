@@ -566,6 +566,8 @@ void AnimationSystem::update(float deltaTime) {
   // nobody used this frame
   for (auto &[entity, joints] : m_joints)
     joints.clear();
+  for (auto &[entity, globals] : m_nodeGlobals)
+    globals.clear();
   for (auto &[key, snapshot] : m_snapshots)
     snapshot.seen = false;
 
@@ -619,6 +621,7 @@ void AnimationSystem::update(float deltaTime) {
     if (!posed) {
       if (!hasLayers && !postPass) {
         m_joints[entity] = animation->restJointMatrices;
+        m_nodeGlobals[entity] = animation->restGlobals;
         return;
       }
       pose = SkeletonPose::rest(animation->skeleton);
@@ -645,7 +648,7 @@ void AnimationSystem::update(float deltaTime) {
     if (external != m_overrides.end())
       applyPoseOverride(external->second, *animation, pose);
 
-    SkeletonPose::jointMatrices(animation->skeleton, pose, m_globals, m_joints[entity]);
+    SkeletonPose::jointMatrices(animation->skeleton, pose, m_nodeGlobals[entity], m_joints[entity]);
   });
 
   // Root motion that nothing asked for this frame is over (a paused frame leaves it as it was)
@@ -668,6 +671,8 @@ void AnimationSystem::update(float deltaTime) {
     footState.seen = false;
   for (auto it = m_joints.begin(); it != m_joints.end();)
     it = it->second.empty() ? m_joints.erase(it) : std::next(it);
+  for (auto it = m_nodeGlobals.begin(); it != m_nodeGlobals.end();)
+    it = it->second.empty() ? m_nodeGlobals.erase(it) : std::next(it);
   for (auto it = m_snapshots.begin(); it != m_snapshots.end();)
     it = it->second.seen ? std::next(it) : m_snapshots.erase(it);
 }

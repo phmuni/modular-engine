@@ -81,6 +81,11 @@ public:
   std::vector<Entity> overlapSphere(const glm::vec3 &center, float radius, const QueryOptions &options = {}) const;
   std::vector<Entity> overlapBox(const glm::vec3 &center, const glm::vec3 &halfExtents,
                                  const glm::vec3 &rotation = glm::vec3(0.0f), const QueryOptions &options = {}) const;
+  // Sweeps a capsule (segment `fromStart..fromTip` at the start of the step to `toStart..toTip` at the end, `radius`
+  // thick) across both translation and rotation, returning each hit entity once (earliest hit first) with its contact
+  // point and surface normal.
+  std::vector<RayHit> sweepCapsule(const glm::vec3 &fromStart, const glm::vec3 &fromTip, const glm::vec3 &toStart,
+                                   const glm::vec3 &toTip, float radius, const QueryOptions &options = {}) const;
 
   // Whether an upright capsule standing on `base` (its lowest point), `height` tall in all and `radius` wide,
   // overlaps a static or kinematic body (dynamic bodies and sensors are not obstacles: they move or do not block)

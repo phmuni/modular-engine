@@ -668,8 +668,9 @@ TEST_CASE(knight_example_moves_attacks_and_blocks_input) {
   });
 }
 
-// The sword only hurts while the swing's damage window is open (animation events), and only what is within its reach: the
-// training dummy of the example scene flinches once per swing that reaches it, falls after three and gets up again
+// The sword only hurts while the swing's damage window is open (animation events), and only what the blade passes through
+// (the Hitbox on "Knight Sword", sweeping from bone handslot.r): the training dummy of the example scene flinches once
+// per swing that reaches it, falls after three and gets up again
 TEST_CASE(knight_example_hits_the_training_dummy_once_per_swing_input) {
   auto key = [](SDL_Scancode scancode, bool down) {
     SDL_Event event{};

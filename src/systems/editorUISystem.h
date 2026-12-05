@@ -54,6 +54,9 @@ public:
   // gameViewPixels(): the same in framebuffer pixels, `active` only while it is not the whole window.
   glm::vec4 gameViewRect() const { return m_viewRect; }
   const ViewRect &gameViewPixels() const { return m_viewPixels; }
+  // Settings > Debug views > Show hitboxes: every Hitbox's capsule, and what a sweep covered, drawn over the game view
+  bool showHitboxes() const { return m_showHitboxes; }
+  void setShowHitboxes(bool shown) { m_showHitboxes = shown; }
   // The mouse is over the game view (nothing in front of it), or a press that began there is still held
   bool gameHasMouse() const { return m_gameMouse && !m_altPicking; }
   // The gizmo bar's "Align to surface": dragging an object by its body, and the gizmo's center, slide it over surfaces
@@ -285,8 +288,11 @@ private:
   void drawStreaming(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   void drawOcclusionBuffer(SystemManager &systemManager);
   void drawAgents(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  // Each Hitbox's capsule, and the volume its last sweep covered while a swing is active (Settings: Show hitboxes)
+  void drawHitboxes(SystemManager &systemManager, ComponentManager &componentManager);
   bool m_showStreaming = false;
   bool m_showAgents = false;
+  bool m_showHitboxes = false;
   bool m_deleteRequested = false;   // from a context menu: done at the next frame, not while the lists are drawn
   bool m_scrollToSelection = false; // the scene explorer brings the entity a click selected into view
   char m_sceneFilter[128] = "";     // the scene list's search box
@@ -341,7 +347,7 @@ private:
   void dragToParent(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager, Entity entity,
                     const std::string &label);
   // In the Properties panel: the entity's parent, and saving it with its children as a prefab
-  void renderParentAndPrefab(SystemManager &systemManager, ComponentManager &componentManager);
+  void renderParentAndPrefab(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   void renderPropertiesPanel(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
 
   // --- Assets and linked prefabs (editor/editorAssets.cpp)

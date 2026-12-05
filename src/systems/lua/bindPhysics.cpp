@@ -75,6 +75,11 @@ void LuaBindings::bindPhysics() {
     return entityList(engine.physics().overlapBox(center, halfExtents, rotation.value_or(glm::vec3(0.0f)),
                                                   queryOptions(options)));
   });
+  physics.set_function("sweepCapsule", [this](const glm::vec3 &fromStart, const glm::vec3 &fromTip,
+                                              const glm::vec3 &toStart, const glm::vec3 &toTip, float radius,
+                                              sol::optional<sol::table> options) {
+    return hitList(engine.physics().sweepCapsule(fromStart, fromTip, toStart, toTip, radius, queryOptions(options)));
+  });
   // physics.raycastModels(origin, direction, distance): the nearest triangle of a visible model, with the surface
   // normal there (physics.raycast stops at the body's shape); distance is unlimited without one
   physics.set_function("raycastModels", [this](const glm::vec3 &origin, const glm::vec3 &direction,

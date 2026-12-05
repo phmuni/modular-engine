@@ -163,6 +163,21 @@ std::vector<GameEntity> GameEntity::children() const {
   return list;
 }
 
+bool GameEntity::attachTo(const GameEntity &target, const std::string &bone, const AttachOptions &options) {
+  return m_engine && m_engine->attachToBone(m_id, target.m_id, bone, options);
+}
+
+void GameEntity::detach() {
+  if (m_engine)
+    m_engine->setParent(m_id, -1);
+}
+
+std::string GameEntity::attachedBone() const { return m_engine ? m_engine->getAttachedBone(m_id) : std::string(); }
+
+std::vector<std::string> GameEntity::bones() const {
+  return m_engine ? m_engine->getAnimationBones(m_id) : std::vector<std::string>();
+}
+
 glm::vec3 GameEntity::color() const {
   const Model *model = m_engine ? m_engine->tryGet<Model>(m_id) : nullptr;
   if (!model || model->materialHandles.empty())
@@ -190,17 +205,21 @@ void GameEntity::setEmission(const glm::vec3 &color, float strength, const std::
     m_engine->setEmission(m_id, color, strength, part);
 }
 
-void GameEntity::setVisible(bool visible) {
-  if (!valid() || visible == isVisible())
-    return;
-  if (visible)
-    m_engine->removeComponent<Hidden>(m_id);
-  else
-    m_engine->getComponentManager().addInPlace<Hidden>(m_id);
-  m_engine->getSystemManager().getSystem<RenderSystem>().markBatchesDirty();
+void GameEntity::setVisible(bool visible, int submesh) {
+  if (m_engine)
+    m_engine->setPartVisible(m_id, visible, submesh);
+}
+
+void GameEntity::setVisible(bool visible, const std::string &part) {
+  if (m_engine)
+    m_engine->setPartVisible(m_id, visible, part);
 }
 
 bool GameEntity::isVisible() const { return !(m_engine && m_engine->has<Hidden>(m_id)); }
+
+bool GameEntity::isVisible(int submesh) const { return m_engine && m_engine->isPartVisible(m_id, submesh); }
+
+bool GameEntity::isVisible(const std::string &part) const { return m_engine && m_engine->isPartVisible(m_id, part); }
 
 static TextureSlot textureSlotNamed(const std::string &slot) {
   return slot == "normal"              ? TextureSlot::Normal
@@ -257,6 +276,39 @@ void GameEntity::fitCollision(float fit, bool isStatic) {
 
 bool GameEntity::isTouching(const GameEntity &other) const {
   return m_engine && other.m_engine && m_engine->isColliding(m_id, other.m_id);
+}
+
+void GameEntity::setHitbox(const HitboxOptions &options) {
+  if (m_engine)
+    m_engine->setHitbox(m_id, options);
+}
+
+void GameEntity::removeHitbox() {
+  if (m_engine)
+    m_engine->removeHitbox(m_id);
+}
+
+bool GameEntity::hasHitbox() const { return m_engine && m_engine->hasHitbox(m_id); }
+
+void GameEntity::fitHitbox() {
+  if (m_engine)
+    m_engine->fitHitboxToModel(m_id);
+}
+
+std::vector<SweepHit> GameEntity::sweep(bool active) {
+  std::vector<SweepHit> results;
+  if (!m_engine)
+    return results;
+  const std::vector<RayHit> hits = m_engine->sweepHitbox(m_id, active);
+  results.reserve(hits.size());
+  for (const RayHit &hit : hits)
+    results.push_back({GameEntity(*m_engine, hit.entity), hit.distance, hit.point, hit.normal});
+  return results;
+}
+
+void GameEntity::resetHitbox() {
+  if (m_engine)
+    m_engine->resetHitbox(m_id);
 }
 
 void GameEntity::setShader(const std::string &path, int submesh) {

@@ -77,7 +77,8 @@ void RenderSystem::updateOcclusion(ComponentManager &componentManager, ResourceS
     const float distance = -(view * glm::vec4(center, 1.0f)).z;
 
     bool occluder = false;
-    const bool drawable = opaque && !custom && !mesh.isSkinned() && !mesh.getCollisionIndices().empty();
+    const bool drawable =
+        opaque && !custom && !mesh.isSkinned() && !model.hasHiddenParts() && !mesh.getCollisionIndices().empty();
     if (drawable && model.occluder != OccluderMode::Never) {
       if (model.occluder == OccluderMode::Always) {
         occluder = true;

@@ -207,6 +207,29 @@ void LuaBindings::bindEntity() {
         return e.setParent(parent.value_or(GameEntity()));
       },
       "children", [](GameEntity &e) { return sol::as_table(e.children()); },
+      // Bone sockets: attachTo(model, "hand.r", { offset = vec3, rotation = vec3, scale = vec3, keepWorld = false });
+      // attachTo(nil) or detach() lets go, keeping its current place in the world
+      "attachTo",
+      [](GameEntity &e, const sol::object &target, sol::optional<std::string> bone, sol::optional<sol::table> options) {
+        if (target == sol::lua_nil) {
+          e.detach();
+          return true;
+        }
+        if (!target.is<GameEntity>())
+          throw sol::error("attachTo: the target is an entity (or nil to detach)");
+        AttachOptions attach;
+        if (options) {
+          attach.offset = options->get_or("offset", attach.offset);
+          attach.rotation = options->get_or("rotation", attach.rotation);
+          if (const sol::optional<glm::vec3> scale = (*options)["scale"])
+            attach.scale = *scale;
+          attach.keepWorld = options->get_or("keepWorld", attach.keepWorld);
+        }
+        return e.attachTo(target.as<GameEntity>(), bone.value_or(""), attach);
+      },
+      "detach", &GameEntity::detach,
+      "attachedBone", &GameEntity::attachedBone,
+      "bones", [](GameEntity &e) { return sol::as_table(e.bones()); },
 
       // A coroutine that ends with the entity: self:run(function() wait(1) self:setColor(...) end)
       "run", [this](GameEntity &e, sol::protected_function function) {
@@ -236,8 +259,20 @@ void LuaBindings::bindEntity() {
         else
           e.setEmission(color, strength.value_or(1.0f), part && part->is<int>() ? part->as<int>() : -1);
       },
-      "setVisible", &GameEntity::setVisible,
-      "visible", sol::readonly_property(&GameEntity::isVisible),
+      "setVisible", [](GameEntity &e, bool visible, sol::optional<sol::object> part) {
+        if (part && part->is<std::string>())
+          e.setVisible(visible, part->as<std::string>());
+        else
+          e.setVisible(visible, part && part->is<int>() ? part->as<int>() : -1);
+      },
+      "isVisible", [](GameEntity &e, sol::optional<sol::object> part) {
+        if (!part || *part == sol::lua_nil)
+          return e.isVisible();
+        if (part->is<std::string>())
+          return e.isVisible(part->as<std::string>());
+        return e.isVisible(part->is<int>() ? part->as<int>() : -1);
+      },
+      "visible", sol::readonly_property([](const GameEntity &e) { return e.isVisible(); }),
       "setTexture", [](GameEntity &e, const std::string &slot, const std::string &path, sol::optional<sol::object> part) {
         if (part && part->is<std::string>())
           e.setTexture(slot, path, part->as<std::string>());
@@ -268,6 +303,18 @@ void LuaBindings::bindEntity() {
         e.fitCollision(fit.value_or(1.0f), isStatic.value_or(false));
       },
       "isTouching", [](GameEntity &e, sol::optional<GameEntity> other) { return other && e.isTouching(*other); },
+
+      // Weapon hitboxes: setHitbox({ start, tip, radius, characters, layers, ignore }) configures a swept capsule
+      // (fitted to the model when omitted); sweep(active) sweeps it while active and returns each newly hit target once
+      // per swing
+      "setHitbox", [this](GameEntity &e, sol::optional<sol::table> options) { e.setHitbox(hitboxOptions(options)); },
+      "removeHitbox", &GameEntity::removeHitbox,
+      "hasHitbox", &GameEntity::hasHitbox,
+      "fitHitbox", &GameEntity::fitHitbox,
+      "sweep", [this](GameEntity &e, sol::optional<bool> active) {
+        return hitList(engine.sweepHitbox(e.id(), active.value_or(true)));
+      },
+      "resetHitbox", &GameEntity::resetHitbox,
 
       // Custom surface shaders; the optional last argument is a part, as for setColor: none means every part
       "setShader", [](GameEntity &e, sol::optional<std::string> path, sol::optional<sol::object> part) {

@@ -4,6 +4,8 @@
 #include "components/animator.h"
 #include "components/audioSource.h"
 #include "components/characterController.h"
+#include "components/hitbox.h"
+#include "components/parent.h"
 #include "components/rigidBody.h"
 #include "components/script.h"
 #include "components/light.h"
@@ -140,6 +142,14 @@ public:
     // withTransform are then relative to the parent
     EntityBuilder &withParent(Entity parent) {
       m_parent = parent;
+      m_bone.clear();
+      return *this;
+    }
+    // Follows `bone` of `parent`'s skeleton (or of the first animated model below `parent`); the position, rotation
+    // and scale given to withModel or withTransform are relative to the bone
+    EntityBuilder &withSocket(Entity parent, std::string_view bone) {
+      m_parent = parent;
+      m_bone = std::string(bone);
       return *this;
     }
     // A panorama behind the scene (see Skybox); the first one in the scene is drawn
@@ -163,6 +173,7 @@ public:
     std::vector<std::function<void(Entity)>> m_actions;
     std::optional<Entity> m_entity;
     Entity m_parent = -1;
+    std::string m_bone;
   };
 
   class EntityFactory {
@@ -192,9 +203,12 @@ public:
   // components of that entity's type (forEachComponent): collect the entities first, then destroy them.
   void destroyEntity(Entity entity);
   // Hierarchy (see components/parent.h). setParent keeps the child where it is in the world (parent -1: follows
-  // nothing any more) and returns false for a loop; setLocalTransform places a child relative to its parent (an
-  // entity without one: in the world).
+  // nothing any more) and returns false for a loop; attachToBone makes `child` follow a skeleton bone of `target` (or
+  // of the first animated model below it), snapping to the bone unless `options.keepWorld` is true; setLocalTransform
+  // places a child relative to its parent or bone (an entity without one: in the world).
   bool setParent(Entity child, Entity parent);
+  bool attachToBone(Entity child, Entity target, std::string_view bone, const AttachOptions &options = {});
+  std::string getAttachedBone(Entity entity);
   Entity getParent(Entity entity);
   std::vector<Entity> getChildren(Entity entity);
   void setLocalTransform(Entity entity, const Transform &local);
@@ -331,8 +345,10 @@ public:
   // `rootMotion` makes the clip's root bone move the character instead of the mesh (README, "Root motion").
   void playAnimation(Entity entity, std::string_view clip, float fadeSeconds = 0.2f, bool loop = true,
                      const RootMotion &rootMotion = RootMotion());
-  // The clips of the entity's model, in file order (empty for a model without animations)
+  // The clips of the entity's model, in file order (empty for a model without animations), and the names of the bones
+  // in its skeleton (or in the first animated model below it)
   std::vector<std::string> getAnimationClips(Entity entity);
+  std::vector<std::string> getAnimationBones(Entity entity);
 
   // Animation state machines (see components/animationStateMachine.h and the README): setAnimator gives the entity the
   // machine in a JSON file (relative to assets/; adds an AnimationStateMachine and an Animator if needed) and starts it
@@ -453,6 +469,15 @@ public:
   void fitCollisionToModel(Entity entity, float fit = 1.0f, bool isStatic = false);
   // Whether these two entities' boxes overlap now
   bool isColliding(Entity a, Entity b);
+
+  // Weapon hitboxes (see components/hitbox.h): a capsule along the entity (fitted to its Model when endpoints are not
+  // given) that sweeps through the physics world while `active` is true, hitting each target at most once per swing.
+  void setHitbox(Entity entity, const HitboxOptions &options = {});
+  void removeHitbox(Entity entity);
+  bool hasHitbox(Entity entity);
+  void fitHitboxToModel(Entity entity);
+  std::vector<RayHit> sweepHitbox(Entity entity, bool active = true);
+  void resetHitbox(Entity entity);
 
   // Entity creation utilities
   Entity createCameraEntity(std::string_view name, glm::vec3 position, float yaw = 0.0f, float pitch = 0.0f,
@@ -852,6 +877,8 @@ public:
   void setRoughness(Entity entity, float roughness, int submesh = -1);
   void setUnlit(Entity entity, bool unlit, int submesh = -1);
   void setSolidColor(Entity entity, glm::vec3 color, int submesh = -1);
+  void setPartVisible(Entity entity, bool visible, int submesh = -1);
+  bool isPartVisible(Entity entity, int submesh = -1);
 
   // Same, addressing a part by name (an OBJ object/group or glTF node); logs a warning if there is none
   void setEmission(Entity entity, glm::vec3 color, float strength, std::string_view part);
@@ -860,6 +887,8 @@ public:
   void setRoughness(Entity entity, float roughness, std::string_view part);
   void setUnlit(Entity entity, bool unlit, std::string_view part);
   void setSolidColor(Entity entity, glm::vec3 color, std::string_view part);
+  void setPartVisible(Entity entity, bool visible, std::string_view part);
+  bool isPartVisible(Entity entity, std::string_view part);
 
 private:
   // The Skybox the scene uses (the first visible one, made if there is none), or null
