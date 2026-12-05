@@ -171,70 +171,85 @@ void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
     if (ImGui::IsItemDeactivated() && engine.hasOpenCheckpoint())
       engine.endCheckpoint();
   };
+  // One ragdoll per character. Its settings show with their defaults whether or not the entity stores them: the
+  // first change stores them (the RagdollSettings component, in the same undo step), Reset drops them again.
+  ImGui::SeparatorText("This character");
+  RagdollSettings shown = settings ? *settings : RagdollSettings();
+  const Entity target = settings ? owner : entity;
+  auto store = [&]() {
+    if (settings)
+      *settings = shown;
+    else
+      engine.setRagdollSettings(target, shown);
+  };
+  char assetText[256] = {};
+  std::snprintf(assetText, sizeof assetText, "%s", shown.asset.c_str());
+  const std::string ownFile =
+      "ragdolls/" + std::filesystem::path(ragdolls.overridesPath(mesh)).filename().string() + " (the model's)";
+  if (ImGui::InputTextWithHint("File##ragdollSettings", ownFile.c_str(), assetText, sizeof assetText)) {
+    shown.asset = assetText;
+    store();
+  }
+  sceneEdit();
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("The ragdoll file this character uses, under assets/ (e.g. ragdolls/boss.json), so characters\n"
+                      "sharing a model can differ; empty: the model's own");
+  if (ImGui::DragFloat("Mass scale##ragdollSettings", &shown.massScale, 0.01f, 0.01f, 100.0f, "%.2f"))
+    store();
+  sceneEdit();
+  if (ImGui::Checkbox("Start limp##ragdollSettings", &shown.startLimp))
+    store();
+  sceneEdit();
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Goes limp as soon as the game runs (a corpse placed in the level); not while editing");
+  if (ImGui::DragFloat("Get-up blend##ragdollSettings", &shown.blendBack, 0.02f, 0.0f, 10.0f, "%.2f s"))
+    store();
+  sceneEdit();
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Seconds to blend from the fallen pose back to the animation when it gets up\n"
+                      "(entity:ragdoll(false) without options, and Get up below)");
   if (settings) {
-    ImGui::Text("Ragdoll component");
-    ImGui::SameLine();
-    if (ImGui::SmallButton("Remove##ragdollSettings")) {
+    if (ImGui::SmallButton("Reset##ragdollSettings")) {
       engine.beginCheckpoint();
       engine.removeRagdollSettings(owner);
       engine.endCheckpoint();
       return;
     }
-    char assetText[256] = {};
-    std::snprintf(assetText, sizeof assetText, "%s", settings->asset.c_str());
-    if (ImGui::InputText("File##ragdollSettings", assetText, sizeof assetText))
-      settings->asset = assetText;
-    sceneEdit();
     if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("Another ragdoll file under assets/ (e.g. ragdolls/boss.json), shared by every entity naming it;\nempty: the model's own");
-    ImGui::DragFloat("Mass scale##ragdollSettings", &settings->massScale, 0.01f, 0.01f, 100.0f, "%.2f");
-    sceneEdit();
-    ImGui::Checkbox("Start limp##ragdollSettings", &settings->startLimp);
-    sceneEdit();
-    if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("Goes limp as soon as the game runs (a corpse placed in the level); not while editing");
-    ImGui::DragFloat("Default get-up blend##ragdollSettings", &settings->blendBack, 0.02f, 0.0f, 10.0f, "%.2f s");
-    sceneEdit();
-  } else {
-    if (ImGui::Button("+ Ragdoll component##ragdoll", ImVec2(-1, 0))) {
-      engine.beginCheckpoint();
-      engine.setRagdollSettings(entity, RagdollSettings());
-      engine.endCheckpoint();
-    }
-    if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("Adds the character's ragdoll settings: its own ragdoll file, mass, Start limp and the default\nget-up blend. Going limp works without it, with the model's file.");
+      ImGui::SetTooltip("Back to the defaults (the model's file, mass x1, standing, 0.5 s)");
   }
-  ImGui::Separator();
 
-  // Go limp / Get up: play only, the bodies are made in the physics world of a running game
+  // Go limp / Get up: play only, the bodies are made in the physics world of a running game. Get up blends back with
+  // the character's get-up blend above.
   const bool playing = !engine.isFrozen();
-  if (engine.isRagdoll(entity))
-    ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.4f, 1.0f), "Limp now");
-  else
-    ImGui::TextDisabled("Standing");
+  const bool limp = engine.isRagdoll(entity);
   ImGui::BeginDisabled(!playing);
-  if (engine.isRagdoll(entity)) {
+  if (limp) {
     if (ImGui::Button("Get up##ragdoll"))
-      engine.setRagdoll(entity, false, RagdollOptions{glm::vec3(0.0f), std::nullopt, m_ragdollBlend});
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(ImGui::CalcTextSize("0000").x + 40.0f * m_uiScale);
-    ImGui::DragFloat("Blend back##ragdoll", &m_ragdollBlend, 0.02f, 0.0f, 10.0f, "%.2f s");
+      engine.setRagdoll(entity, false, RagdollOptions{glm::vec3(0.0f), std::nullopt, shown.blendBack});
   } else if (ImGui::Button("Go limp##ragdoll")) {
     engine.setRagdoll(entity, true, RagdollOptions());
   }
   ImGui::EndDisabled();
   if (!playing && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-    ImGui::SetTooltip("Going limp works in Play: the bodies are made in the running game");
+    ImGui::SetTooltip("Works in Play: the bodies are made in the running game (Stop puts everything back)");
   else if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-    ImGui::SetTooltip("Makes the character a body of jointed capsules (Get up blends its pose back to the animation)");
+    ImGui::SetTooltip("The same as entity:ragdoll(true / false) in a script");
+  ImGui::SameLine();
+  if (limp)
+    ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.4f, 1.0f), "limp");
+  else
+    ImGui::TextDisabled("standing");
 
   // The bones: the file's overrides, shared by every entity that uses this file. Each edit is an asset step (Ctrl+Z),
   // a drag one step; the file is only written by Save
-  ImGui::Separator();
   const std::string fileLabel = asset.empty()
                                     ? "assets/ragdolls/" + std::filesystem::path(ragdolls.overridesPath(mesh)).filename().string()
                                     : "assets/" + asset;
-  ImGui::TextUnformatted(("Bones - " + fileLabel + " (shared by every entity using it)").c_str());
+  ImGui::SeparatorText("Bones (shared)");
+  ImGui::TextDisabled("%s", fileLabel.c_str());
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Every character using this file has these bones: editing them here changes all of them");
   nlohmann::json overrides = ragdolls.overridesOf(mesh, asset);
   // The overrides as the frame starts: what a drag's step goes back to
   const nlohmann::json overridesAtStart = overrides;
@@ -260,7 +275,6 @@ void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
   }
 
   // The bones, indented by how far down the chain they are; clicking one shows its numbers and highlights its capsule
-  ImGui::Text("Bones");
   ImGui::BeginChild("##ragdollBones", ImVec2(0, std::min<float>(160.0f, 20.0f * m_uiScale * description->bones.size())),
                     ImGuiChildFlags_Borders);
   for (size_t i = 0; i < description->bones.size(); ++i) {

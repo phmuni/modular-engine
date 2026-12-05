@@ -4041,14 +4041,7 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
         if (ImGui::Button("+ Joint", ImVec2(-1, 0)))
           componentManager.addInPlace<Joint>(selectedEntity);
       }
-      // A humanoid's ragdoll settings (its own model, or one below it): see components/ragdoll.h
-      if (!componentManager.has<RagdollSettings>(selectedEntity) &&
-          engine.getSystemManager().getSystem<RagdollSystem>().animatedModelOf(selectedEntity) >= 0) {
-        if (ImGui::Button("+ Ragdoll", ImVec2(-1, 0)))
-          engine.setRagdollSettings(selectedEntity, RagdollSettings());
-        if (ImGui::IsItemHovered())
-          ImGui::SetTooltip("Gives the character its ragdoll settings: its own ragdoll file, mass, Start limp and the get-up blend");
-      }
+      // (No "+ Ragdoll": a humanoid always shows its Ragdoll section, and editing a setting there stores it)
       if (!componentManager.has<Hitbox>(selectedEntity)) {
         if (ImGui::Button("+ Hitbox", ImVec2(-1, 0))) {
           if (!componentManager.has<Transform>(selectedEntity))

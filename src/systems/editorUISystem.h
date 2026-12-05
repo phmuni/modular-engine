@@ -301,7 +301,6 @@ private:
   void drawRagdolls(SystemManager &systemManager, ComponentManager &componentManager);
   bool m_showRagdolls = false;
   std::string m_ragdollBone;              // the bone of the selected model's ragdoll being edited, by name ("" none)
-  float m_ragdollBlend = 0.5f;            // seconds, for Get up
   std::unordered_set<std::string> m_ragdollDirty; // ragdoll files (see ragdollKey) with edits not saved yet
   std::string m_ragdollError;             // why the last Save failed
   // The World window (View > World; editor/worldEditor.cpp): the streaming world's areas and distances, and the
