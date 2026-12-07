@@ -1,0 +1,12 @@
+{
+  "format": "modular-engine-scene",
+  "version": 2,
+  "entities": [
+    { "name": "Chest", "id": "chest001", "components": { "Transform": { "position": [1, 0, 0] } } },
+    { "name": "Goblin", "id": "goblin01", "respawn": true, "components": { "Transform": { "position": [2, 0, 0] } } },
+    { "name": "Goblin", "components": { "Transform": { "position": [3, 0, 0] } } },
+    { "name": "Goblin", "components": { "Transform": { "position": [4, 0, 0] } } },
+    { "name": "Door", "id": "door0001", "components": { "Transform": { "position": [5, 0, 0] } } },
+    { "name": "Key", "id": "key00001", "components": { "Transform": {}, "Parent": { "parent": 4, "local": {} } } }
+  ]
+}

@@ -62,6 +62,7 @@ class Context;
 class ElementDocument;
 } // namespace Rml
 class SaveData;
+class GameProgress;
 class PlayerSettings;
 class PauseMenu;
 class MenuSystem;
@@ -782,6 +783,23 @@ public:
   void setGameName(std::string_view name);
   SaveData &saveData();
 
+  // Save games (systems/gameProgress.h): one playthrough per numbered slot, with the slot's own values, the scene
+  // entities the game destroyed (recorded by destroyEntity while the game runs; scenes loaded later come without
+  // them) and per-entity state (GameEntity::setSavedState). progress() is the slot in use. Until a game picks a slot
+  // nothing is recorded.
+  GameProgress &progress();
+  // Picks the slot (from 1) and reads it, writing the one in use first if it changed. With the game running, the
+  // entities the slot says were destroyed leave the open scenes too (pick the slot before loading the level: the
+  // ones another slot destroyed do not come back). False for a slot below 1.
+  bool useSaveSlot(int slot);
+  // Writes the saved data (save.json) and the slot in use, noting the active scene in the slot; true if both worked
+  // (no slot in use counts as worked)
+  bool writeSave();
+  // The name scenes have in save slots: the active scene's file, relative to the executable's folder ("" for none)
+  std::string savedSceneName() const;
+  // The same for the scene an entity belongs to ("" for a runtime entity, or a scene with no file yet)
+  std::string savedSceneOf(Entity entity) const;
+
   // Repeatable runs for regression tests: fixed 1/60 s frames, seeded randomness, scene switches and texture
   // uploads that do not depend on background threads. Call before the app is set up.
   void setDeterministic();
@@ -1087,6 +1105,10 @@ private:
   std::deque<ReflectedComponent> m_reflectedComponents; // a deque: the builder and the serializer keep references
   ReflectedComponent &addReflectedComponent(ReflectedComponent component);
   void applyPendingScene();
+  // Destroys the open scene's entities the save slot says the game destroyed (-1: every open scene); only while the
+  // game runs, never in the editor's Editing
+  void applySavedProgress(int scene = -1);
+  int m_playSlot = 0; // the save slot in use at Play, back at Stop
   bool m_screenshotKeyDown = false;
   bool m_quitRequested = false;
   bool m_cursorVisible = true;

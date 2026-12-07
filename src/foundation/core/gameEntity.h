@@ -21,6 +21,7 @@
 #include "systems/ragdollOptions.h"
 #include <cstdint>
 #include <glm/glm.hpp>
+#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <type_traits>
@@ -61,6 +62,19 @@ public:
 
   std::string name() const;
   void setName(const std::string &name);
+
+  // Save games (systems/gameProgress.h). saveId: the entity's id in its scene file ("" for what the game created
+  // while running, which save games do not track). respawns: it comes back on GameProgress::respawn (a bonfire rest)
+  // after being destroyed, its state forgotten; without it a destroyed entity stays gone in that slot.
+  std::string saveId() const;
+  bool respawns() const;
+  void setRespawns(bool respawns);
+  // A value kept for this entity in the save slot in use (a door opened, a lever pulled, a chest emptied), there the
+  // next time its scene loads. Numbers, strings, booleans, arrays and objects; null forgets the key. False (with a
+  // warning) for an entity save games do not track, or with no slot in use.
+  bool setSavedState(const std::string &key, const nlohmann::json &value);
+  // null when there is none
+  nlohmann::json savedState(const std::string &key) const;
 
   // The Transform and Light components, or null (the pointer stays good until the entity loses the component)
   Transform *transform() const;

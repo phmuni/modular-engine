@@ -17,6 +17,7 @@
 #include "systems/playerSettings.h"
 #include "systems/scriptOwnership.h"
 #include <functional>
+#include <nlohmann/json.hpp>
 #include <optional>
 #include <sol/sol.hpp>
 #include <string>
@@ -51,6 +52,12 @@ public:
   // Which entity script is running, for what a script opens to belong to it (see scriptOwnership.h)
   virtual ScriptOwnership &ownership() = 0;
 };
+
+// Saved values (save.*, entity:setState) are JSON: numbers, strings, booleans and tables of those (a table of 1..n is an
+// array, any other an object with string keys). luaToJson returns false for anything else (functions, userdata, mixed
+// keys, tables nested too deep). In bindHelpers.cpp.
+bool luaToJson(const sol::object &value, nlohmann::json &out, int depth = 0);
+sol::object jsonToLua(sol::state_view lua, const nlohmann::json &value);
 
 class LuaBindings {
 public:

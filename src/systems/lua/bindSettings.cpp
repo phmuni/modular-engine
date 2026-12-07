@@ -24,6 +24,7 @@
 #include "systems/physicsSystem.h"
 #include "systems/playerSettings.h"
 #include "systems/renderSystem.h"
+#include "systems/gameProgress.h"
 #include "systems/saveData.h"
 #include <RmlUi/Core.h>
 #include <algorithm>
@@ -42,92 +43,6 @@
 #include <variant>
 #include <vector>
 
-namespace {
-// Saved data holds JSON: numbers, strings, booleans and tables of those (a table of 1..n is an array, any other an
-// object with string keys). Returns false for anything else (functions, userdata, mixed keys, tables nested too deep).
-bool luaToJson(const sol::object &value, nlohmann::json &out, int depth = 0) {
-  switch (value.get_type()) {
-  case sol::type::boolean:
-    out = value.as<bool>();
-    return true;
-  case sol::type::string:
-    out = value.as<std::string>();
-    return true;
-  case sol::type::number: {
-    // Whole numbers stay integers, so a score of 12 comes back as 12 and not 12.0
-    const double number = value.as<double>();
-    if (std::isfinite(number) && number == std::floor(number) && std::abs(number) < 9007199254740992.0)
-      out = static_cast<int64_t>(number);
-    else if (std::isfinite(number))
-      out = number;
-    else
-      return false;
-    return true;
-  }
-  case sol::type::table: {
-    if (depth > 16)
-      return false;
-    const sol::table table = value.as<sol::table>();
-    const size_t length = table.size();
-    size_t count = 0;
-    for (const auto &entry : table) {
-      (void)entry;
-      ++count;
-    }
-    if (count == length) { // keys 1..n: an array
-      out = nlohmann::json::array();
-      for (size_t i = 1; i <= length; ++i) {
-        nlohmann::json item;
-        if (!luaToJson(table[i], item, depth + 1))
-          return false;
-        out.push_back(std::move(item));
-      }
-      return true;
-    }
-    out = nlohmann::json::object();
-    for (const auto &[key, item] : table) {
-      if (key.get_type() != sol::type::string)
-        return false;
-      nlohmann::json converted;
-      if (!luaToJson(item, converted, depth + 1))
-        return false;
-      out[key.as<std::string>()] = std::move(converted);
-    }
-    return true;
-  }
-  default:
-    return false;
-  }
-}
-
-sol::object jsonToLua(sol::state_view lua, const nlohmann::json &value) {
-  switch (value.type()) {
-  case nlohmann::json::value_t::boolean:
-    return sol::make_object(lua, value.get<bool>());
-  case nlohmann::json::value_t::number_integer:
-  case nlohmann::json::value_t::number_unsigned:
-    return sol::make_object(lua, value.get<int64_t>());
-  case nlohmann::json::value_t::number_float:
-    return sol::make_object(lua, value.get<double>());
-  case nlohmann::json::value_t::string:
-    return sol::make_object(lua, value.get<std::string>());
-  case nlohmann::json::value_t::array: {
-    sol::table table = lua.create_table();
-    for (const nlohmann::json &item : value)
-      table.add(jsonToLua(lua, item));
-    return table;
-  }
-  case nlohmann::json::value_t::object: {
-    sol::table table = lua.create_table();
-    for (const auto &[key, item] : value.items())
-      table[key] = jsonToLua(lua, item);
-    return table;
-  }
-  default:
-    return sol::lua_nil;
-  }
-}
-} // namespace
 
 void LuaBindings::bindSettings() {
   // save: progress and settings that stay between runs (see SaveData); values are numbers, strings, booleans or
@@ -147,7 +62,37 @@ void LuaBindings::bindSettings() {
   });
   save.set_function("has", [this](const std::string &key) { return engine.saveData().has(key); });
   save.set_function("remove", [this](const std::string &key) { engine.saveData().remove(key); });
-  save.set_function("write", [this]() { return engine.saveData().write(); });
+  save.set_function("write", [this]() { return engine.writeSave(); });
+
+  // Save slots (see GameProgress): one playthrough each
+  save.set_function("useSlot", [this](int slot) { return engine.useSaveSlot(slot); });
+  save.set_function("slot", [this]() -> sol::object {
+    const int slot = engine.progress().slot();
+    return slot < 1 ? sol::object(sol::lua_nil) : sol::make_object(lua, slot);
+  });
+  save.set_function("slots", [this]() {
+    sol::table list = lua.create_table();
+    for (const SaveSlotInfo &info : engine.progress().slots())
+      list.add(lua.create_table_with("slot", info.slot, "scene", info.scene, "savedAt", info.savedAt, "playTime",
+                                     info.playTime));
+    return list;
+  });
+  save.set_function("deleteSlot", [this](int slot) { return engine.progress().deleteSlot(slot); });
+  save.set_function("setSlotValue", [this](const std::string &key, sol::object value) {
+    nlohmann::json json;
+    if (value.get_type() != sol::type::lua_nil && !luaToJson(value, json)) {
+      report("save.setSlotValue",
+             "save.setSlotValue(\"" + key + "\"): only numbers, strings, booleans and tables of those can be saved");
+      return;
+    }
+    engine.progress().set(key, json); // nil forgets it
+  });
+  save.set_function("slotValue", [this](const std::string &key, sol::object fallback) {
+    const nlohmann::json json = engine.progress().get(key);
+    return json.is_null() ? fallback : jsonToLua(lua, json);
+  });
+  save.set_function("respawn", [this]() { engine.progress().respawn(); });
+  save.set_function("playTime", [this]() { return engine.progress().playTime(); });
 
   // settings: the player's options (see systems/playerSettings.h); a name that is not one is reported
   sol::table settings = lua.create_named_table("settings");

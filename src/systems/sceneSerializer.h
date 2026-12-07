@@ -169,6 +169,12 @@ public:
   // Destroys every entity
   void clear();
 
+  // Save ids (components/saveId.h): gives a new one to each entity of the scene without one, or sharing one with
+  // another entity of the scene; returns how many it gave. Engine::saveScene calls it before writing the file.
+  size_t assignSaveIds(int scene);
+  // A random id in the format scenes use (8 hex digits)
+  static std::string newSaveId();
+
   // The model files a scene file uses (resolved paths), to read them ahead of loading it; empty if it cannot be read
   std::vector<std::string> modelPaths(const std::string &path) const;
   // The same for a scene file already read (see read)
@@ -278,7 +284,9 @@ private:
   bool writeFile(const std::string &path, json entities, bool withLayers = false,
                  const SceneWorld &world = SceneWorld{}) const;
   std::optional<json> readFile(const std::string &path, bool log = true) const;
-  std::vector<Entity> createEntities(const json &entries);
+  // `keepIds`: the entries are a scene's, so each keeps its save id (SaveId), one it lacks made from its name; else
+  // (copies, prefabs) the entities get none, and a new one when their scene is saved (assignSaveIds)
+  std::vector<Entity> createEntities(const json &entries, bool keepIds);
   std::optional<json> saveModel(Entity entity) const;
   void loadModel(Entity entity, const json &data);
 };

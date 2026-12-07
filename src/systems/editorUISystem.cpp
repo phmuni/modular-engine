@@ -16,6 +16,7 @@
 #include "components/light.h"
 #include "components/model.h"
 #include "components/name.h"
+#include "components/saveId.h"
 #include "components/parent.h"
 #include "components/prefabInstance.h"
 #include "components/particleEmitter.h"
@@ -3622,6 +3623,23 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
       }
     }
     ImGui::Text("Entity ID: %d", selectedEntity);
+    // Save games (components/saveId.h): the id the scene file gives it, and whether a bonfire rest brings it back
+    if (!engine.isRuntime(selectedEntity)) {
+      const SaveId *saveId = componentManager.tryGet<SaveId>(selectedEntity);
+      bool respawns = saveId && saveId->respawns;
+      if (ImGui::Checkbox("Respawns", &respawns)) {
+        if (SaveId *existing = componentManager.tryGet<SaveId>(selectedEntity))
+          existing->respawns = respawns;
+        else
+          componentManager.addInPlace<SaveId>(selectedEntity, SaveId{std::string(), respawns});
+      }
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Save games: once the game destroys it, it stays gone in that save slot.\n"
+                          "With Respawns it comes back when the game calls save.respawn()\n"
+                          "(resting at a bonfire), and its saved state is forgotten.");
+      ImGui::SameLine();
+      ImGui::TextDisabled("save id: %s", saveId && !saveId->id.empty() ? saveId->id.c_str() : "(given on save)");
+    }
     if (m_selection.size() > 1) {
       ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f), "%zu selected; showing the last one clicked", m_selection.size());
       if (ImGui::IsItemHovered())

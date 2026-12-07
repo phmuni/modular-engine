@@ -34,7 +34,7 @@ FACADES = {
 }
 
 # Classes named Game... that are not facades of the game API
-NOT_FACADES = {"GameUISystem"}
+NOT_FACADES = {"GameUISystem", "GameProgress"}  # GameProgress: the save slots, reached through Engine::progress()
 
 # Bound under another Lua name: (class, method) -> the Lua name
 ALIASES = {
@@ -47,6 +47,8 @@ ALIASES = {
 # of the entity handle). An engine function that is only a different name in the `engine` table needs no table.
 ENGINE_ALIASES = {
     "destroyEntity": "destroy",
+    "useSaveSlot": "save.useSlot",
+    "writeSave": "save.write",
     "setParent": "Entity.setParent",
     "teleport": "Entity.teleport",
     "attachToBone": "Entity.attachTo",
@@ -205,6 +207,9 @@ ENGINE_C_PLUS_PLUS_ONLY = {
     "scripts": "accessor of the script system",
     "layers": "accessor; physics.addLayer, setLayersCollide and layersCollide",
     "saveData": "accessor; the Lua save table",
+    "progress": "accessor; the Lua save table's slot functions (save.useSlot, save.slotValue...)",
+    "savedSceneName": "the name save slots give the active scene; Lua reads it in save.slots()",
+    "savedSceneOf": "what GameEntity::setSavedState/savedState use to find the entity's scene in the slot",
     "settings": "accessor; the Lua settings table",
     "pauseMenu": "accessor of the pause menu system; the Lua ui.pauseMenu (its Menu opens and closes it) and the script callbacks",
     "menus": "accessor of the menu system; the Lua ui.menu and the Menu handle it returns",

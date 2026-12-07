@@ -39,6 +39,7 @@
 #include "systems/playerSettings.h"
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
+#include "systems/gameProgress.h"
 #include "systems/saveData.h"
 #include "systems/sceneSerializer.h"
 #include "systems/sceneSystem.h"
@@ -110,6 +111,9 @@ void Engine::shutdown() {
 
   rememberWindow(); // before the save data is written
   m_systemManager.getSystem<SaveData>().writeIfChanged();
+  // The slot in use, if it changed; not what an editor test session did (Stop would have thrown that away)
+  if (!isTesting())
+    m_systemManager.getSystem<GameProgress>().writeIfChanged(savedSceneName());
   // Attempt to clean up renderer and SDL; the game UI frees its GPU resources first, while the context is alive
   m_systemManager.getSystem<GameUISystem>().shutdown();
   Profiler::global().shutdown(); // its GL queries, while the context is alive
@@ -353,6 +357,9 @@ void Engine::update(bool &isRunning, bool pollInput) {
     PROFILE_SCOPE("timers");
     m_time.tick(timeSystem.getDeltaTime()); // the game clock and timers, before the app
     m_tween.tick(timeSystem.getDeltaTime());
+    // Time played in the save slot: real time, while the game runs (not paused, not in the editor)
+    if (!state.isToggled(Toggle::Paused))
+      m_systemManager.getSystem<GameProgress>().addPlayTime(timeSystem.getUnscaledDeltaTime());
   }
   if (m_app && !isFrozen()) {
     PROFILE_SCOPE("app");
@@ -710,6 +717,8 @@ void Engine::setGameName(std::string_view name) {
 }
 SaveData &Engine::saveData() { return m_systemManager.getSystem<SaveData>(); }
 
+GameProgress &Engine::progress() { return m_systemManager.getSystem<GameProgress>(); }
+
 SystemManager &Engine::getSystemManager() { return m_systemManager; }
 ComponentManager &Engine::getComponentManager() { return m_componentManager; }
 EntityManager &Engine::getEntityManager() { return m_entityManager; }
@@ -763,6 +772,7 @@ void Engine::registerSystems() {
   m_systemManager.insert<AudioSystem>(m_componentManager);
   m_systemManager.insert<GameUISystem>(m_systemManager.getSystem<WindowSystem>().getWindow());
   m_systemManager.insert<SaveData>();
+  m_systemManager.insert<GameProgress>(m_systemManager.getSystem<SaveData>());
   m_systemManager.insert<PlayerSettings>(*this);
   m_systemManager.insert<MenuSystem>(*this);
   m_systemManager.insert<LoadingScreen>(*this);

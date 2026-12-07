@@ -176,6 +176,22 @@ void LuaBindings::bindEntity() {
       "valid", sol::readonly_property(&GameEntity::valid),
       "runtime", sol::readonly_property(&GameEntity::isRuntime),
       "name", sol::property(&GameEntity::name, &GameEntity::setName),
+      // Save games: the id in its scene file ("" for what the game made) and whether a bonfire rest brings it back
+      "saveId", sol::readonly_property(&GameEntity::saveId),
+      "respawns", sol::property(&GameEntity::respawns, &GameEntity::setRespawns),
+      "setSavedState", [this](GameEntity &e, const std::string &key, sol::object value) {
+        nlohmann::json json;
+        if (value.get_type() != sol::type::lua_nil && !luaToJson(value, json)) {
+          report("Entity.setSavedState", "entity:setSavedState(\"" + key +
+                                        "\"): only numbers, strings, booleans and tables of those can be saved");
+          return false;
+        }
+        return e.setSavedState(key, json);
+      },
+      "savedState", [this](GameEntity &e, const std::string &key, sol::object fallback) {
+        const nlohmann::json json = e.savedState(key);
+        return json.is_null() ? fallback : jsonToLua(lua, json);
+      },
       "transform", sol::readonly_property([this](GameEntity &e) -> sol::object {
         return e.transform() ? sol::make_object(lua, ComponentRef<Transform>{e, [](const GameEntity &g) { return g.transform(); }, "Transform"})
                              : sol::object(sol::lua_nil);

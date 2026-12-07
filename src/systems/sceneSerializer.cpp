@@ -7,6 +7,7 @@
 #include "components/name.h"
 #include "components/parent.h"
 #include "components/prefabInstance.h"
+#include "components/saveId.h"
 #include "foundation/core/componentRegistry.h"
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
@@ -23,6 +24,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <random>
 #include <regex>
 
 namespace {
@@ -571,6 +573,13 @@ SceneSerializer::json SceneSerializer::entitiesToJson(const std::vector<Entity> 
     json entry;
     if (const Name *name = m_componentManager.tryGet<Name>(entity); name && !link)
       entry["name"] = name->name;
+    // The entity's name in save games (scenes only: a prefab's copies each get their own) and whether it respawns
+    if (const SaveId *saveId = m_componentManager.tryGet<SaveId>(entity); saveId && !link) {
+      if (root == -1 && !saveId->id.empty())
+        entry["id"] = saveId->id;
+      if (saveId->respawns)
+        entry["respawn"] = true;
+    }
     entry["components"] = std::move(components);
     saved.push_back(entity);
     entries.push_back(std::move(entry));
@@ -712,7 +721,7 @@ std::vector<Entity> SceneSerializer::pasteFromJson(const std::string &text) {
   if (scene.is_discarded() || !scene.is_object() || scene.value("format", "") != kFormat ||
       !scene.contains("entities") || !scene["entities"].is_array())
     return {};
-  std::vector<Entity> created = createEntities(scene["entities"]);
+  std::vector<Entity> created = createEntities(scene["entities"], false); // copies are other entities: new ids
   m_loadedOverrides.clear(); // a pasted instance is as it was copied, not brought up to date with its file
   return created;
 }
@@ -749,9 +758,60 @@ std::optional<SceneSerializer::json> SceneSerializer::readFile(const std::string
   return scene;
 }
 
-std::vector<Entity> SceneSerializer::createEntities(const json &entries) {
+// A deterministic id for an entry of a scene file that has none: the same file gives the same ids at every load
+static std::string fallbackSaveId(const std::string &name, int occurrence) {
+  uint32_t hash = 2166136261u; // FNV-1a
+  for (char c : name + "#" + std::to_string(occurrence)) {
+    hash ^= static_cast<unsigned char>(c);
+    hash *= 16777619u;
+  }
+  char text[9];
+  std::snprintf(text, sizeof(text), "%08x", hash);
+  return text;
+}
+
+std::string SceneSerializer::newSaveId() {
+  static std::mt19937 generator{std::random_device{}()};
+  char text[9];
+  std::snprintf(text, sizeof(text), "%08x", static_cast<uint32_t>(generator()));
+  return text;
+}
+
+size_t SceneSerializer::assignSaveIds(int scene) {
+  std::vector<Entity> entities = m_entityManager.entitiesOf(scene);
+  std::unordered_set<std::string> taken;
+  std::vector<Entity> missing;
+  for (Entity entity : entities) {
+    SaveId *saveId = m_componentManager.tryGet<SaveId>(entity);
+    if (saveId && !saveId->id.empty() && taken.insert(saveId->id).second)
+      continue;
+    if (saveId && !saveId->id.empty())
+      LOG_W("[Scene] Two entities share the save id %s; entity %d gets a new one", saveId->id.c_str(), entity);
+    missing.push_back(entity);
+  }
+  for (Entity entity : missing) {
+    std::string id;
+    do
+      id = newSaveId();
+    while (!taken.insert(id).second);
+    if (SaveId *saveId = m_componentManager.tryGet<SaveId>(entity))
+      saveId->id = std::move(id); // keeping whether it respawns
+    else
+      m_componentManager.addInPlace<SaveId>(entity, SaveId{std::move(id), false});
+  }
+  return missing.size();
+}
+
+std::vector<Entity> SceneSerializer::createEntities(const json &entries, bool keepIds) {
   std::vector<Entity> created;
   m_loadedOverrides.clear();
+  std::unordered_set<std::string> takenIds; // of this file: ids are unique within a scene
+  std::unordered_map<std::string, int> nameCount;
+  if (keepIds)
+    for (const json &entry : entries)
+      if (entry.is_object() && entry.contains("id") && entry["id"].is_string())
+        takenIds.insert(entry["id"].get<std::string>());
+  std::unordered_set<std::string> usedIds;
   struct Link {
     Entity child;
     size_t parentIndex;
@@ -765,6 +825,24 @@ std::vector<Entity> SceneSerializer::createEntities(const json &entries) {
     created.push_back(entity);
     if (entry.contains("name"))
       m_componentManager.addInPlace<Name>(entity, entry["name"].get<std::string>());
+    const bool respawns = entry.value("respawn", false);
+    if (keepIds) {
+      std::string id = entry.contains("id") && entry["id"].is_string() ? entry["id"].get<std::string>() : std::string();
+      if (!id.empty() && !usedIds.insert(id).second) {
+        LOG_W("[Scene] Two entities of the file share the save id %s; the later one gets another", id.c_str());
+        id.clear();
+      }
+      if (id.empty()) {
+        const std::string name = entry.value("name", std::string());
+        int &occurrence = nameCount[name];
+        do
+          id = fallbackSaveId(name, occurrence++);
+        while (takenIds.count(id) || !usedIds.insert(id).second);
+      }
+      m_componentManager.addInPlace<SaveId>(entity, SaveId{std::move(id), respawns});
+    } else if (respawns) {
+      m_componentManager.addInPlace<SaveId>(entity, SaveId{std::string(), true});
+    }
 
     const json &components = entry.contains("components") ? entry["components"] : json::object();
     for (const Serializer &serializer : m_serializers) {
@@ -879,7 +957,7 @@ bool SceneSerializer::load(const std::string &path, std::optional<json> prepared
   const int id = m_entityManager.openScene(path, key);
   m_entityManager.setSceneWorld(id, worldOf(*scene));
   m_entityManager.setCreatingInto(id);
-  createEntities((*scene)["entities"]);
+  createEntities((*scene)["entities"], true);
   m_entityManager.setCreatingInto(-1);
   syncLoadedInstances();
   LOG_I("[Scene] Loaded %zu entities from %s", (*scene)["entities"].size(), EngineConfig::resolveAsset(path).c_str());
@@ -901,7 +979,7 @@ bool SceneSerializer::loadAdditive(const std::string &path, std::optional<json> 
   const int id = m_entityManager.openScene(path, key);
   m_entityManager.setSceneWorld(id, worldOf(*scene));
   m_entityManager.setCreatingInto(id);
-  createEntities((*scene)["entities"]);
+  createEntities((*scene)["entities"], true);
   m_entityManager.setCreatingInto(-1);
   syncLoadedInstances();
   if (activeCamera != -1 && m_entityManager.isAlive(activeCamera))
@@ -933,7 +1011,7 @@ std::vector<Entity> SceneSerializer::instantiate(const std::string &path) {
           EngineConfig::resolveAsset(path).c_str());
     return {};
   }
-  std::vector<Entity> created = createEntities(prefab->entities);
+  std::vector<Entity> created = createEntities(prefab->entities, false);
   m_loadedOverrides.clear();
   if (prefab->root >= 0 && static_cast<size_t>(prefab->root) < created.size()) {
     const Entity root = created[prefab->root];

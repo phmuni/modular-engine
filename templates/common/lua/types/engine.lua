@@ -199,6 +199,8 @@ local ParticleEmitter = {}
 ---@field valid boolean (read-only) false once the entity was destroyed
 ---@field runtime boolean (read-only) true for entities the game created while it ran (create, spawn): they are not saved with the scene in the editor, and Stop discards them
 ---@field name string
+---@field saveId string (read-only) its id in its scene file, what save slots know it by ("" for entities the game created while it ran: save games do not track those)
+---@field respawns boolean Whether save.respawn() (a bonfire rest) brings it back after the game destroyed it, its state forgotten. Without it a destroyed scene entity stays gone in that save slot. Saved in the scene; the Properties panel has it too
 ---@field transform Transform|nil (read-only) a handle that looks the component up at each use: it is an error once the entity or its Transform is gone
 ---@field position vec3 Without a Transform, setting it does nothing
 ---@field rotation vec3 In degrees
@@ -220,8 +222,24 @@ local ParticleEmitter = {}
 ---@field audioLoop boolean Whether its AudioSource starts over when it ends
 local Entity = {}
 
----Destroys the entity.
+---Destroys the entity. While the game runs with a save slot in use (save.useSlot), destroying an entity of a scene
+---file is recorded in the slot: the scene comes without it from then on (until save.respawn() for entities that
+---respawn).
 function Entity:destroy() end
+
+---Keeps a value for this entity in the save slot in use (a door opened, a lever pulled), there the next time its scene
+---loads: read it back with savedState in the entity's start. nil forgets the key. Only for entities of a scene file,
+---with a slot in use (false, with a warning, otherwise).
+---@param key string
+---@param value number|string|boolean|table|nil
+---@return boolean
+function Entity:setSavedState(key, value) end
+
+---A value setSavedState kept for this entity in the save slot in use, or `fallback`.
+---@param key string
+---@param fallback? any
+---@return any
+function Entity:savedState(key, fallback) end
 
 ---Gives it a tag (a label like "enemy" to find groups of entities by: engine.findTagged). An entity has each tag once.
 ---Tags are saved in the scene and prefab files, and edited in the Properties panel.
@@ -1822,9 +1840,58 @@ function save.has(key) end
 ---@param key string
 function save.remove(key) end
 
----Writes the saved data to disk; returns whether it worked.
+---Writes the saved data to disk, and the save slot in use (noting the active scene in it); returns whether it worked.
+---Both are also written when the game closes, if they changed.
 ---@return boolean
 function save.write() end
+
+---Picks save slot `slot` (1, 2, ...): one playthrough each, in its own file. A slot holds its own values
+---(setSlotValue), the scene entities the game destroyed and the entities' state (Entity:setSavedState). Pick it before
+---loading the level: with the game running the entities it says were destroyed leave the open scenes too, but those
+---another slot destroyed do not come back. The slot in use before is written first if it changed. Until a slot is
+---picked nothing is recorded: scenes load as their files have them. The save.set/get values belong to the whole game,
+---not to slots.
+---@param slot integer
+---@return boolean
+function save.useSlot(slot) end
+
+---The save slot in use, or nil before useSlot.
+---@return integer|nil
+function save.slot() end
+
+---@class SaveSlotInfo
+---@field slot integer
+---@field scene string the active scene when it was written
+---@field savedAt number when it was written, in seconds since 1970 (UTC)
+---@field playTime number seconds played in it
+
+---The save slots that exist, by number: for a Continue or Load menu.
+---@return SaveSlotInfo[]
+function save.slots() end
+
+---Deletes a save slot's file; deleting the one in use starts its progress over.
+---@param slot integer
+---@return boolean
+function save.deleteSlot(slot) end
+
+---Sets a value of the save slot in use (souls, the last bonfire, the player's place). nil forgets it.
+---@param key string
+---@param value number|string|boolean|table|nil
+function save.setSlotValue(key, value) end
+
+---A value of the save slot in use, or `fallback`.
+---@param key string
+---@param fallback? any
+---@return any
+function save.slotValue(key, fallback) end
+
+---Forgets the destruction and state of the entities that respawn (Entity.respawns), as resting at a bonfire does.
+---Load the scene again to bring them back: save.respawn(); engine.loadScene(...).
+function save.respawn() end
+
+---Seconds played in the save slot (real time while the game runs, not paused).
+---@return number
+function save.playTime() end
 
 -- settings -----------------------------------------------------------------------------------------------------------
 

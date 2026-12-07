@@ -39,7 +39,9 @@
 #include "systems/playerSettings.h"
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
+#include "systems/gameProgress.h"
 #include "systems/saveData.h"
+#include "components/saveId.h"
 #include "systems/sceneSerializer.h"
 #include "systems/sceneSystem.h"
 #include "systems/timeSystem.h"
@@ -148,7 +150,19 @@ Entity Engine::createEntity() { return m_entityManager.createEntity(); }
 
 Engine::EntityFactory Engine::entities() { return EntityFactory(*this); }
 
-void Engine::destroyEntity(Entity entity) { m_systemManager.getSystem<SceneSystem>().destroyEntity(entity); }
+void Engine::destroyEntity(Entity entity) {
+  // The game destroying a scene entity is progress the save slot in use keeps (an enemy killed, an item taken): scenes
+  // loaded later come without it. Its children go with it, and are recorded too. No slot chosen: nothing is kept.
+  GameProgress &progress = m_systemManager.getSystem<GameProgress>();
+  if (!isFrozen() && progress.slot() >= 1 && m_entityManager.isAlive(entity)) {
+    std::vector<Entity> gone = m_systemManager.getSystem<TransformSystem>().getDescendants(m_componentManager, entity);
+    gone.push_back(entity);
+    for (Entity each : gone)
+      if (const SaveId *saveId = m_componentManager.tryGet<SaveId>(each); saveId && !saveId->id.empty())
+        progress.markDestroyed(savedSceneOf(each), saveId->id, saveId->respawns);
+  }
+  m_systemManager.getSystem<SceneSystem>().destroyEntity(entity);
+}
 
 bool Engine::isAlive(Entity entity) const { return m_entityManager.isAlive(entity); }
 

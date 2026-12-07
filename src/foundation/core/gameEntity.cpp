@@ -11,6 +11,7 @@
 #include "components/name.h"
 #include "components/navAgent.h"
 #include "components/particleEmitter.h"
+#include "components/saveId.h"
 #include "components/tags.h"
 #include "components/transform.h"
 #include "foundation/core/engine.h"
@@ -18,6 +19,7 @@
 #include "rendering/resources/material.h"
 #include "systems/navigationSystem.h"
 #include "systems/particleSystem.h"
+#include "systems/gameProgress.h"
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
 #include <algorithm>
@@ -26,6 +28,50 @@
 bool GameEntity::valid() const { return m_engine && m_id >= 0 && m_engine->isAlive(m_id); }
 
 bool GameEntity::isRuntime() const { return valid() && m_engine->isRuntime(m_id); }
+
+std::string GameEntity::saveId() const {
+  const SaveId *saveId = valid() ? m_engine->tryGet<SaveId>(m_id) : nullptr;
+  return saveId ? saveId->id : std::string();
+}
+
+bool GameEntity::respawns() const {
+  const SaveId *saveId = valid() ? m_engine->tryGet<SaveId>(m_id) : nullptr;
+  return saveId && saveId->respawns;
+}
+
+void GameEntity::setRespawns(bool respawns) {
+  if (!valid())
+    return;
+  if (SaveId *saveId = m_engine->tryGet<SaveId>(m_id))
+    saveId->respawns = respawns;
+  else if (respawns)
+    m_engine->getComponentManager().addInPlace<SaveId>(m_id, SaveId{std::string(), true});
+}
+
+bool GameEntity::setSavedState(const std::string &key, const nlohmann::json &value) {
+  const std::string id = saveId();
+  const std::string scene = valid() ? m_engine->savedSceneOf(m_id) : std::string();
+  if (id.empty() || scene.empty()) {
+    LOG_W("[Save] setSavedState(\"%s\") on %s: only entities of a saved scene file are kept in save games",
+          key.c_str(), describe().c_str());
+    return false;
+  }
+  if (m_engine->progress().slot() < 1) {
+    LOG_W("[Save] setSavedState(\"%s\") on %s: no save slot in use (pick one with useSaveSlot / save.useSlot)",
+          key.c_str(), describe().c_str());
+    return false;
+  }
+  m_engine->progress().setState(scene, id, respawns(), key, value);
+  return true;
+}
+
+nlohmann::json GameEntity::savedState(const std::string &key) const {
+  const std::string id = saveId();
+  const std::string scene = valid() ? m_engine->savedSceneOf(m_id) : std::string();
+  if (id.empty() || scene.empty())
+    return nullptr;
+  return m_engine->progress().state(scene, id, key);
+}
 
 std::string GameEntity::describe() const {
   const Name *name = m_engine ? m_engine->tryGet<Name>(m_id) : nullptr;

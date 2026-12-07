@@ -36,7 +36,9 @@
 #include "systems/playerSettings.h"
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
+#include "systems/gameProgress.h"
 #include "systems/saveData.h"
+#include "components/saveId.h"
 #include "systems/sceneSerializer.h"
 #include "systems/sceneSystem.h"
 #include "systems/streamingSystem.h"
@@ -158,6 +160,8 @@ bool Engine::saveSceneTo(int scene, std::string_view path) {
     LOG_E("[Engine] Not saving to %s: it is another open scene's file", std::string(path).c_str());
     return false;
   }
+  // Entities made in the editor since the last save get their save ids, so the file names each of them
+  m_systemManager.getSystem<SceneSerializer>().assignSaveIds(scene);
   if (!m_systemManager.getSystem<SceneSerializer>().save(std::string(path), false, scene))
     return false;
   m_entityManager.setScenePath(scene, std::string(path), key);
@@ -432,8 +436,10 @@ void Engine::applyPendingScene() {
     m_entityManager.setCreatingRuntime(true);
     if (!loaded)
       continue;
-    const double createMs = elapsed();
     const int id = m_entityManager.findSceneByKey(key);
+    if (id != -1)
+      applySavedProgress(id); // what the save slot says the game destroyed stays gone
+    const double createMs = elapsed();
     if (additive) {
       updateNavigation();
     } else {
@@ -531,9 +537,11 @@ void Engine::applyPlayModeRequest() {
     m_openCheckpoint.reset();
     m_historyRequest.reset();
     m_playSnapshot = std::make_unique<SceneSnapshot>(captureScene());
+    m_playSlot = m_systemManager.getSystem<GameProgress>().slot();
     // Its materials stay alive, and count as used: a game changing one during play changes a copy
     refreshPinnedMaterials();
     m_playMode = PlayMode::Testing;
+    applySavedProgress(); // the game starts with what the save slot says it destroyed gone (back at Stop)
     LOG_I("[Engine] Play: %zu entities saved", m_entityManager.count());
     return;
   }
@@ -562,6 +570,8 @@ void Engine::applyPlayModeRequest() {
     m_systemManager.getSystem<LoadingScreen>().stop();
     m_time.clear();
     m_tween.clear();
+    // The slot in use at Play, as last written: what the session did and did not write is forgotten
+    m_systemManager.getSystem<GameProgress>().reopen(m_playSlot);
     refreshPinnedMaterials();
     LOG_I("[Engine] Stop: %zu entities restored", m_entityManager.count());
     m_playMode = PlayMode::Editing;
@@ -748,4 +758,65 @@ void Engine::setEnvironmentIntensity(float intensity) { sceneSky().environmentIn
 float Engine::environmentIntensity() {
   const Skybox *sky = findSceneSky();
   return sky ? sky->environmentIntensity : 1.0f;
+}
+
+std::string Engine::savedSceneName() const {
+  const EntityManager::Scene *scene = m_entityManager.findScene(m_entityManager.activeScene());
+  return scene && !scene->key.empty() ? EngineConfig::relativePath(scene->key) : std::string();
+}
+
+std::string Engine::savedSceneOf(Entity entity) const {
+  const EntityManager::Scene *scene = m_entityManager.findScene(m_entityManager.sceneOf(entity));
+  return scene && !scene->key.empty() ? EngineConfig::relativePath(scene->key) : std::string();
+}
+
+void Engine::applySavedProgress(int sceneId) {
+  if (m_playMode == PlayMode::Editing)
+    return; // the editor edits the scene as its file has it
+  const GameProgress &progress = m_systemManager.getSystem<GameProgress>();
+  auto &sceneSystem = m_systemManager.getSystem<SceneSystem>();
+  for (const EntityManager::Scene &scene : std::vector<EntityManager::Scene>(m_entityManager.scenes())) {
+    if ((sceneId != -1 && scene.id != sceneId) || scene.key.empty())
+      continue;
+    const std::vector<std::string> destroyed = progress.destroyedIn(EngineConfig::relativePath(scene.key));
+    if (destroyed.empty())
+      continue;
+    const std::unordered_set<std::string> gone(destroyed.begin(), destroyed.end());
+    size_t count = 0;
+    for (Entity entity : m_entityManager.entitiesOf(scene.id)) {
+      if (!m_entityManager.isAlive(entity)) // went with a parent destroyed before it
+        continue;
+      const SaveId *saveId = m_componentManager.tryGet<SaveId>(entity);
+      if (saveId && gone.count(saveId->id)) {
+        sceneSystem.destroyEntity(entity);
+        ++count;
+      }
+    }
+    if (count > 0) {
+      m_systemManager.getSystem<NavigationSystem>().markDirty();
+      LOG_I("[Save] %zu entities of %s stay destroyed (save slot %d)", count, scene.path.c_str(), progress.slot());
+    }
+  }
+}
+
+bool Engine::useSaveSlot(int slot) {
+  GameProgress &progress = m_systemManager.getSystem<GameProgress>();
+  if (slot < 1) {
+    LOG_W("[Save] useSaveSlot(%d): slots are numbered from 1", slot);
+    return false;
+  }
+  if (slot == progress.slot())
+    return true;
+  progress.writeIfChanged(savedSceneName());
+  if (!progress.useSlot(slot))
+    return false;
+  applySavedProgress();
+  return true;
+}
+
+bool Engine::writeSave() {
+  const bool data = m_systemManager.getSystem<SaveData>().write();
+  GameProgress &progress = m_systemManager.getSystem<GameProgress>();
+  const bool slot = progress.slot() < 1 || progress.write(savedSceneName());
+  return data && slot;
 }
