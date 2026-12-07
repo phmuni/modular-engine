@@ -348,7 +348,7 @@ std::vector<SweepHit> GameEntity::sweep(bool active) {
   const std::vector<RayHit> hits = m_engine->sweepHitbox(m_id, active);
   results.reserve(hits.size());
   for (const RayHit &hit : hits)
-    results.push_back({GameEntity(*m_engine, hit.entity), hit.distance, hit.point, hit.normal});
+    results.push_back({GameEntity(*m_engine, hit.entity), hit.distance, hit.point, hit.normal, hit.part});
   return results;
 }
 

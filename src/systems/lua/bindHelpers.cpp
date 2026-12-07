@@ -96,6 +96,7 @@ RagdollSettings LuaBindings::ragdollSettings(const sol::table &table) {
   settings.massScale = table.get_or("massScale", settings.massScale);
   settings.startLimp = table.get_or("startLimp", settings.startLimp);
   settings.blendBack = table.get_or("blendBack", settings.blendBack);
+  settings.hurtboxes = table.get_or("hurtboxes", settings.hurtboxes);
   return settings;
 }
 
@@ -273,6 +274,8 @@ sol::table LuaBindings::hitTable(const RayHit &hit) {
   result["point"] = hit.point;
   result["normal"] = hit.normal;
   result["distance"] = hit.distance;
+  if (!hit.part.empty())
+    result["bone"] = hit.part; // a hurtbox's (RagdollSettings::hurtboxes)
   return result;
 }
 

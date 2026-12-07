@@ -191,7 +191,7 @@ local function swordHits(self)
   for _, hit in ipairs(self.sword:sweep(self.model:inAnimationWindow("damage"))) do
     local target = hit.entity
     if target:hasTag("enemy") and target.takeHit then
-      target:takeHit(self)
+      target:takeHit(self, hit.bone) -- the bone struck: the enemies have hurtboxes (RagdollSettings in the scene)
     end
   end
 end

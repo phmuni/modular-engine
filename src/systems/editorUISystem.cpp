@@ -638,7 +638,7 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     ImGui::Checkbox("Show hitboxes", &m_showHitboxes);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Each Hitbox's capsule (the selected one brighter); while a swing is sweeping, the volume the\n"
-                        "blade covered since the last frame, in red");
+                        "blade covered since the last frame, in red; and the hurtboxes on characters' bones, in yellow");
     ImGui::Checkbox("Show ragdolls", &m_showRagdolls);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Each ragdoll's capsules: the selected model's bones in its pose (the selected bone brighter), and\n"
@@ -1924,6 +1924,16 @@ void EditorUISystem::drawHitboxes(SystemManager &systemManager, ComponentManager
       capsule(start, tip, radius, selected ? IM_COL32(90, 230, 255, 255) : IM_COL32(60, 170, 210, 170),
               selected ? 2.0f : 1.0f);
     }
+  });
+
+  // Hurtboxes (RagdollSettings::hurtboxes), in yellow: the capsules on the bones that weapons hit
+  auto &ragdolls = systemManager.getSystem<RagdollSystem>();
+  std::vector<RagdollSystem::HurtCapsule> capsules;
+  componentManager.forEachComponent<RagdollSettings>([&](Entity entity, RagdollSettings &settings) {
+    if (!settings.hurtboxes || !ragdolls.hurtCapsules(entity, capsules))
+      return;
+    for (const RagdollSystem::HurtCapsule &hurt : capsules)
+      capsule(hurt.a, hurt.b, hurt.radius, IM_COL32(255, 220, 60, 170), 1.0f);
   });
 }
 

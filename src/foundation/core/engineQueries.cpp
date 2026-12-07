@@ -45,6 +45,8 @@
 #include "components/particleEmitter.h"
 #include "systems/windowSystem.h"
 #include <algorithm>
+#include <cmath>
+#include "systems/ragdollSystem.h"
 #include <cstdlib>
 #include <exception>
 #include <utility>
@@ -298,7 +300,9 @@ std::vector<RayHit> Engine::sweepHitbox(Entity entity, bool active) {
       query.ignore.push_back(descendant);
   }
 
-  const std::vector<RayHit> hits = physics().sweepCapsule(fromStart, fromTip, worldStart, worldTip, worldRadius, query);
+  std::vector<RayHit> hits = physics().sweepCapsule(fromStart, fromTip, worldStart, worldTip, worldRadius, query);
+  hurtboxHits(hits, fromStart, fromTip, worldStart, worldTip, worldRadius, query);
+  std::stable_sort(hits.begin(), hits.end(), [](const RayHit &a, const RayHit &b) { return a.distance < b.distance; });
   std::vector<RayHit> fresh;
   for (const RayHit &hit : hits) {
     if (std::find(hitbox->struck.begin(), hitbox->struck.end(), hit.entity) != hitbox->struck.end())
@@ -307,4 +311,109 @@ std::vector<RayHit> Engine::sweepHitbox(Entity entity, bool active) {
     fresh.push_back(hit);
   }
   return fresh;
+}
+
+namespace {
+// The closest points of segments p1-q1 and p2-q2 (Ericson, Real-Time Collision Detection 5.1.9); returns the squared
+// distance between them
+float closestBetweenSegments(const glm::vec3 &p1, const glm::vec3 &q1, const glm::vec3 &p2, const glm::vec3 &q2,
+                             glm::vec3 &c1, glm::vec3 &c2) {
+  const glm::vec3 d1 = q1 - p1, d2 = q2 - p2, r = p1 - p2;
+  const float a = glm::dot(d1, d1), e = glm::dot(d2, d2), f = glm::dot(d2, r);
+  float s = 0.0f, t = 0.0f;
+  if (a <= 1e-8f && e <= 1e-8f) {
+    c1 = p1;
+    c2 = p2;
+    return glm::dot(c1 - c2, c1 - c2);
+  }
+  if (a <= 1e-8f) {
+    t = glm::clamp(f / e, 0.0f, 1.0f);
+  } else {
+    const float c = glm::dot(d1, r);
+    if (e <= 1e-8f) {
+      s = glm::clamp(-c / a, 0.0f, 1.0f);
+    } else {
+      const float b = glm::dot(d1, d2), denom = a * e - b * b;
+      s = denom > 1e-8f ? glm::clamp((b * f - c * e) / denom, 0.0f, 1.0f) : 0.0f;
+      t = (b * s + f) / e;
+      if (t < 0.0f) {
+        t = 0.0f;
+        s = glm::clamp(-c / a, 0.0f, 1.0f);
+      } else if (t > 1.0f) {
+        t = 1.0f;
+        s = glm::clamp((b - c) / a, 0.0f, 1.0f);
+      }
+    }
+  }
+  c1 = p1 + d1 * s;
+  c2 = p2 + d2 * t;
+  return glm::dot(c1 - c2, c1 - c2);
+}
+} // namespace
+
+void Engine::hurtboxHits(std::vector<RayHit> &hits, const glm::vec3 &fromStart, const glm::vec3 &fromTip,
+                         const glm::vec3 &toStart, const glm::vec3 &toTip, float radius, const QueryOptions &query) {
+  auto &ragdolls = m_systemManager.getSystem<RagdollSystem>();
+  if (!ragdolls.anyHurtboxes())
+    return;
+  // Characters with hurtboxes are not hit by their character capsule (nor their limp bodies): by their bones' capsules
+  std::vector<Entity> candidates;
+  hits.erase(std::remove_if(hits.begin(), hits.end(),
+                            [&](const RayHit &hit) {
+                              if (!ragdolls.usesHurtboxes(hit.entity))
+                                return false;
+                              if (std::find(candidates.begin(), candidates.end(), hit.entity) == candidates.end())
+                                candidates.push_back(hit.entity);
+                              return true;
+                            }),
+             hits.end());
+  // A limb can reach out of the character capsule: the characters near the swept blade are looked at too
+  const glm::vec3 center = (fromStart + fromTip + toStart + toTip) * 0.25f;
+  float reach = 0.0f;
+  for (const glm::vec3 &corner : {fromStart, fromTip, toStart, toTip})
+    reach = std::max(reach, glm::distance(center, corner));
+  // (only when the hitbox hits characters at all: Hitbox::characters)
+  if (query.characters)
+    for (Entity entity : physics().overlapSphere(center, reach + radius + 0.6f, query))
+      if (ragdolls.usesHurtboxes(entity) && std::find(candidates.begin(), candidates.end(), entity) == candidates.end())
+        candidates.push_back(entity);
+  if (candidates.empty())
+    return;
+
+  // The blade at steps between its two poses, close enough that it cannot skip over a limb
+  const float moved = std::max(glm::distance(fromStart, toStart), glm::distance(fromTip, toTip));
+  // (a step no longer than the blade's radius and a thin limb's together: nothing slips between two steps)
+  const int steps = std::clamp(static_cast<int>(std::ceil(moved / std::max(radius + 0.03f, 0.02f))), 1, 128);
+  std::vector<RagdollSystem::HurtCapsule> capsules;
+  for (Entity entity : candidates) {
+    if (!ragdolls.hurtCapsules(entity, capsules))
+      continue;
+    bool found = false;
+    for (int step = 0; step <= steps && !found; ++step) {
+      const float t = static_cast<float>(step) / static_cast<float>(steps);
+      const glm::vec3 start = glm::mix(fromStart, toStart, t), tip = glm::mix(fromTip, toTip, t);
+      // The deepest bone at the first step that touches one
+      float deepest = 0.0f;
+      for (const RagdollSystem::HurtCapsule &capsule : capsules) {
+        glm::vec3 onBlade, onBone;
+        const float distance = std::sqrt(closestBetweenSegments(start, tip, capsule.a, capsule.b, onBlade, onBone));
+        const float depth = radius + capsule.radius - distance;
+        if (depth < 0.0f || (found && depth <= deepest))
+          continue;
+        RayHit hit;
+        hit.entity = entity;
+        hit.distance = t * moved;
+        const glm::vec3 away = onBlade - onBone;
+        hit.normal = glm::length(away) > 1e-5f ? glm::normalize(away) : glm::vec3(0.0f, 1.0f, 0.0f);
+        hit.point = onBone + hit.normal * capsule.radius;
+        hit.part = capsule.bone;
+        if (found)
+          hits.back() = hit;
+        else
+          hits.push_back(hit);
+        found = true;
+        deepest = depth;
+      }
+    }
+  }
 }

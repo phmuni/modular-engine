@@ -13,11 +13,12 @@ properties = {
 }
 
 -- Called by the script that hit it. A dummy that is down takes no hits.
-local function takeHit(self, attacker)
+-- `bone` is where the blade struck (hurtboxes, see the scene's RagdollSettings): the head counts twice
+local function takeHit(self, attacker, bone)
   if self.down then
     return false
   end
-  self.hits = self.hits + 1
+  self.hits = self.hits + (bone == "head" and 2 or 1)
   self.model:trigger("hit")
   if self.hits >= self.hitsToDie then
     self.down = true

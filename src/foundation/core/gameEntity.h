@@ -334,6 +334,7 @@ struct SweepHit {
   float distance = 0.0f;
   glm::vec3 point{0.0f};
   glm::vec3 normal{0.0f, 1.0f, 0.0f};
+  std::string bone; // the hurtbox hit, for a character with RagdollSettings::hurtboxes; else empty
 };
 
 // A bone socket for EntityDesc: follows `bone` of `target`'s skeleton (see GameEntity::attachTo); the description's

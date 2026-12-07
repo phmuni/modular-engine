@@ -11,6 +11,7 @@
 #include <functional>
 #include <glm/glm.hpp>
 #include <optional>
+#include <string>
 #include <vector>
 
 struct CollisionEvent {
@@ -23,6 +24,7 @@ struct RayHit {
   float distance; // along the ray, from its origin
   glm::vec3 point;
   glm::vec3 normal{0.0f}; // of the surface hit, facing the ray (zero when the ray starts inside)
+  std::string part;       // a weapon sweep that hit a hurtbox: its bone (RagdollSettings::hurtboxes); else empty
 };
 
 // What a ray or an overlap query skips and takes: the layers it looks at, entities it leaves out, and (for physics

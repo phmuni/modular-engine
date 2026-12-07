@@ -529,3 +529,48 @@ void RagdollSystem::pose() {
     m_animation.setPoseOverride(model, nodes, active, 1.0f);
   }
 }
+
+// The animated model whose hurtboxes `entity` stands for: its own, or the one under it whose character it is (not
+// one of a character standing on it, a platform's or a room's); -1 for none
+Entity RagdollSystem::hurtboxModelOf(Entity entity) const {
+  const Entity model = animatedModelOf(entity);
+  if (model < 0 || (model != entity && characterOf(model) != entity))
+    return -1;
+  const RagdollSettings *settings = settingsOf(model);
+  return settings && settings->hurtboxes ? model : -1;
+}
+
+bool RagdollSystem::usesHurtboxes(Entity entity) const { return hurtboxModelOf(entity) >= 0; }
+
+bool RagdollSystem::anyHurtboxes() const {
+  bool any = false;
+  m_components.forEachComponent<RagdollSettings>([&](Entity, RagdollSettings &settings) { any = any || settings.hurtboxes; });
+  return any;
+}
+
+bool RagdollSystem::hurtCapsules(Entity entity, std::vector<HurtCapsule> &capsules) {
+  capsules.clear();
+  const Entity model = hurtboxModelOf(entity);
+  const RagdollSettings *settings = model >= 0 ? settingsOf(model) : nullptr;
+  const Model *modelComponent = model >= 0 ? m_components.tryGet<Model>(model) : nullptr;
+  const Transform *transform = model >= 0 ? m_components.tryGet<Transform>(model) : nullptr;
+  if (!settings || !settings->hurtboxes || !modelComponent || !transform)
+    return false;
+  const std::shared_ptr<const RagdollDescription> description = describe(modelComponent->meshHandle, settings->asset);
+  std::vector<glm::mat4> nodes;
+  if (!description->valid() || !m_animation.currentGlobals(model, nodes))
+    return false;
+  // Placed as the ragdoll's bodies are (turnOn): the bone's frame, the capsule along its direction
+  const glm::mat4 world = TransformSystem::calculateModelMatrix(*transform);
+  const float scale = std::max(glm::length(glm::vec3(world[0])), 1e-4f);
+  for (const RagdollBoneDescription &bone : description->bones) {
+    if (bone.node < 0 || static_cast<size_t>(bone.node) >= nodes.size())
+      continue;
+    const glm::mat4 frame = world * unscaled(nodes[bone.node]);
+    const glm::vec3 origin(frame[3]);
+    const glm::vec3 along = glm::normalize(rotationOf(frame) * bone.direction);
+    const float length = bone.length * scale, radius = std::min(bone.radius * scale, length * 0.5f);
+    capsules.push_back({origin + along * radius, origin + along * (length - radius), radius, bone.name});
+  }
+  return !capsules.empty();
+}

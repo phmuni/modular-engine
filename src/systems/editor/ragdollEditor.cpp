@@ -225,6 +225,12 @@ void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Seconds to blend from the fallen pose back to the animation when it gets up\n"
                       "(entity:ragdoll(false) without options, and Get up below)");
+  if (ImGui::Checkbox("Hurtboxes##ragdollSettings", &shown.hurtboxes))
+    store();
+  sceneEdit();
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Weapons hit the ragdoll's capsules on the bones, as the animation poses them, instead of\n"
+                      "the character's capsule, and the hit says which bone (hit.bone): damage by body part");
   if (settings) {
     if (ImGui::SmallButton("Reset##ragdollSettings")) {
       engine.beginCheckpoint();

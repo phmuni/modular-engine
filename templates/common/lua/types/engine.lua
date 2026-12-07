@@ -425,7 +425,9 @@ function Entity:fitHitbox() end
 
 ---Sweeps its hitbox from the blade's previous pose to its current one (translation and rotation alike) while `active`
 ---is true, returning each target struck for the first time in this swing (`RaycastHit`: `entity`, `point`, `normal`,
----`distance`). Passing `false` ends the swing so the next window can hit them again.
+---`distance`). Passing `false` ends the swing so the next window can hit them again. A character whose ragdoll settings
+---have `hurtboxes` is hit on the capsules of its bones instead of its character capsule, and the hit has the `bone`
+---(damage by body part: "head", a hand...).
 ---@param active? boolean Defaults to true
 ---@return RaycastHit[]
 function Entity:sweep(active) end
@@ -672,6 +674,7 @@ function Entity:teleport(position, options) end
 ---@field massScale? number Multiplies the mass of every body. Defaults to 1
 ---@field startLimp? boolean Goes limp as soon as the game runs (a corpse placed in the level). Defaults to false
 ---@field blendBack? number Seconds the get-up blend takes when ragdoll(false) is given no blendBack. Defaults to 0.5
+---@field hurtboxes? boolean Weapons (entity:sweep) hit the capsules of its ragdoll on its bones, as the animation poses them, instead of its character capsule, and the hit says which bone (hit.bone). Defaults to false
 
 ---Adds or updates the character's ragdoll settings. The component sits on the character or its model; without it a humanoid still goes limp from script, with the defaults.
 ---@param settings RagdollSettings
@@ -1596,6 +1599,7 @@ function input.bindings(path) end
 ---@field point vec3
 ---@field normal vec3
 ---@field distance number
+---@field bone? string entity:sweep only: the bone of the hurtbox hit, on a character with ragdoll settings `hurtboxes`
 
 ---Physics bodies.
 ---@class physics

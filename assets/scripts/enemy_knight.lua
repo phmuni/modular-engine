@@ -94,11 +94,12 @@ local function die(self, attacker)
 end
 
 -- Called by the script that hit it (the player's sword)
-local function takeHit(self, attacker)
+-- `bone` is where the blade struck (hurtboxes, see the scene's RagdollSettings): the head counts twice
+local function takeHit(self, attacker, bone)
   if self.state == "down" then
     return false
   end
-  self.hits = self.hits + 1
+  self.hits = self.hits + (bone == "head" and 2 or 1)
   self.model:trigger("hit")
   self.alerted = true -- it knows where that came from, even from behind
   self.lastSeen = self.clock

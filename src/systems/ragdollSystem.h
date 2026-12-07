@@ -73,6 +73,17 @@ public:
   // Writes the overrides to the file; false with the reason in `error` when it cannot be written
   bool saveOverrides(uint32_t meshHandle, const nlohmann::json &overrides, std::string *error = nullptr,
                      const std::string &asset = {});
+  // Hurtboxes (RagdollSettings::hurtboxes): the ragdoll's capsules where the bones are now (animated or limp), in the
+  // world, for weapon sweeps. False when the character (or its model) does not have them on.
+  struct HurtCapsule {
+    glm::vec3 a{0.0f}, b{0.0f}; // the segment's ends
+    float radius = 0.0f;
+    std::string bone;
+  };
+  bool usesHurtboxes(Entity entity) const;
+  bool anyHurtboxes() const; // any character has them: else sweeps skip looking for them
+  bool hurtCapsules(Entity entity, std::vector<HurtCapsule> &capsules);
+
   // The models that are limp now, and the frames of a limp model's bodies (false when it is not limp)
   std::vector<Entity> limpModels() const;
   bool bodyFrames(Entity model, std::vector<glm::mat4> &frames) const;
@@ -101,6 +112,7 @@ private:
   std::unordered_map<std::string, nlohmann::json> m_overrides;
 
   Entity characterOf(Entity model) const;
+  Entity hurtboxModelOf(Entity entity) const;
   Ragdoll *find(Entity entity);
   const Ragdoll *find(Entity entity) const;
   const RagdollSettings *settingsOf(Entity model) const;

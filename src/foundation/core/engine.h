@@ -1121,6 +1121,10 @@ private:
   // game runs, never in the editor's Editing
   void applySavedProgress(int scene = -1);
   int m_playSlot = 0; // the save slot in use at Play, back at Stop
+  // sweepHitbox's hurtboxes (RagdollSettings::hurtboxes): drops the hits of characters that have them from `hits` and
+  // adds the ones the blade, from its old pose to its new one, makes on their bones' capsules
+  void hurtboxHits(std::vector<RayHit> &hits, const glm::vec3 &fromStart, const glm::vec3 &fromTip,
+                   const glm::vec3 &toStart, const glm::vec3 &toTip, float radius, const QueryOptions &query);
   float m_autosaveWait = 0.0f; // real seconds since the slot changed, toward the next autosave
   bool m_autosave = true;
   bool m_screenshotKeyDown = false;

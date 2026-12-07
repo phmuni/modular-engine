@@ -9,6 +9,7 @@
 #include "foundation/core/engine.h"
 #include "systems/editorUISystem.h"
 #include "systems/physicsSystem.h"
+#include "systems/ragdollSystem.h"
 #include "systems/stateSystem.h"
 #include "testing.h"
 #include <imgui/imgui.h>
@@ -361,5 +362,76 @@ TEST_CASE(hitbox_debug_view_draws_the_capsule_only_when_asked) {
     // the pixels are only reported. What must hold everywhere is that the view hands ImGui its lines (below).
     if (*on <= *off + 150)
       printf("hitbox view: %d cyan pixels on, %d off (not counted on this driver)\n", *on, *off);
+  });
+}
+
+// Hurtboxes (RagdollSettings::hurtboxes): a standing character is hit on its bones' capsules, as the animation poses
+// them, with the bone said; a blade inside its character capsule that touches no limb misses, as it would not without
+// them
+TEST_CASE(hitbox_hurtboxes_hit_the_bones_and_say_which) {
+  engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(80, 1, 80).body(BodyType::Static));
+  GameEntity body = engine.create("Knight", Desc().at(0, 0.95f, 0).character());
+  GameEntity model = engine.create("Knight Model", Desc("models/knight/knight.glb").at(0, 0.05f, 0).size(0.8f));
+  model.setParent(body);
+  model.setAnimator("../tests/fixtures/animators/footik_none.json");
+  GameEntity plain = engine.create("Plain", Desc().at(5, 0.95f, 0).character());
+  GameEntity sword = engine.create("Sword", Desc().at(-10, 0, 0).hitbox(blade(0.05f)));
+  steps.step(10, [&engine, body, plain, sword]() mutable {
+    RagdollSettings settings;
+    settings.hurtboxes = true;
+    engine.setRagdollSettings(body.id(), settings);
+    auto &ragdolls = engine.getSystemManager().getSystem<RagdollSystem>();
+    CHECK(ragdolls.usesHurtboxes(body.id()));
+    CHECK(!ragdolls.usesHurtboxes(plain.id()));
+    std::vector<RagdollSystem::HurtCapsule> capsules;
+    CHECK(ragdolls.hurtCapsules(body.id(), capsules));
+    CHECK(capsules.size() >= 10);
+    // The highest capsule is the head's: a blade across its middle hits it, and says so
+    const RagdollSystem::HurtCapsule *head = nullptr;
+    for (const RagdollSystem::HurtCapsule &capsule : capsules)
+      if (!head || capsule.b.y + capsule.a.y > head->b.y + head->a.y)
+        head = &capsule;
+    if (!head)
+      return;
+    const glm::vec3 middle = (head->a + head->b) * 0.5f;
+    sword.setPosition(middle - glm::vec3(0.5f, 0.0f, 0.0f)); // the blade runs 1 along +X: through the middle
+    std::vector<SweepHit> hits = sword.sweep(true);
+    CHECK_EQ(hits.size(), size_t(1));
+    if (!hits.empty()) {
+      CHECK(hits[0].entity == body);
+      CHECK_EQ(hits[0].bone, head->bone);
+    }
+    sword.sweep(false);
+
+    // In front of the legs, inside the character capsule (radius 0.35) but touching no bone: missed
+    sword.setPosition(glm::vec3(-0.5f, 0.55f, -0.3f));
+    CHECK(sword.sweep(true).empty());
+    sword.sweep(false);
+    // The same place on a character without hurtboxes is its capsule: hit, with no bone
+    sword.setPosition(glm::vec3(4.5f, 0.55f, -0.3f));
+    hits = sword.sweep(true);
+    CHECK_EQ(hits.size(), size_t(1));
+    if (!hits.empty()) {
+      CHECK(hits[0].entity == plain);
+      CHECK(hits[0].bone.empty());
+    }
+    sword.sweep(false);
+
+    // A swing that crosses the legs between two frames hits a leg, though both poses are clear of it
+    sword.setPosition(glm::vec3(-0.5f, 0.5f, -0.6f));
+    CHECK(sword.sweep(true).empty());
+    sword.setPosition(glm::vec3(-0.5f, 0.5f, 0.6f));
+    hits = sword.sweep(true);
+    CHECK_EQ(hits.size(), size_t(1));
+    if (!hits.empty())
+      CHECK(!hits[0].bone.empty());
+    sword.sweep(false);
+
+    // A hitbox that leaves characters alone leaves their hurtboxes alone too
+    HitboxOptions trap = blade(0.05f);
+    trap.characters = false;
+    GameEntity spikes = engine.create("Spikes", Desc().at(-10, 0, 0).hitbox(trap));
+    spikes.setPosition(middle - glm::vec3(0.5f, 0.0f, 0.0f));
+    CHECK(spikes.sweep(true).empty());
   });
 }
