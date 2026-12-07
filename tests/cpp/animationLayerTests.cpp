@@ -5,6 +5,7 @@
 #include "components/animationStateMachine.h"
 #include "components/animator.h"
 #include "components/model.h"
+#include "components/ragdoll.h"
 #include "describe.h"
 #include "foundation/core/engine.h"
 #include "rendering/resources/skeletonPose.h"
@@ -719,6 +720,9 @@ TEST_CASE(knight_example_hits_the_training_dummy_once_per_swing_input) {
     CHECK(apart.z < -2.5f);
     CHECK_EQ(dummy().animationState(), std::string("locomotion"));
     CHECK(engine.find("Dummy").forward().z > 0.9f); // and facing the player, a little off to the side of its way
+    // The scene gives the characters hurtboxes (its Ragdoll component; a misspelled key is skipped with a warning)
+    const RagdollSettings *settings = engine.tryGet<RagdollSettings>(engine.find("Dummy").id());
+    CHECK(settings && settings->hurtboxes);
   });
 
   // Out of reach: the window opens and closes in the air, nobody is hit
@@ -746,21 +750,23 @@ TEST_CASE(knight_example_hits_the_training_dummy_once_per_swing_input) {
   });
   swing();
   steps.step(5, [flinches]() { CHECK_EQ(*flinches, 2); });
-  // The third takes it down
+  // Three hits take it down, and a blow on the head (its hurtboxes) counts two: down by the second or third swing
+  auto downAt = std::make_shared<int>(0);
   swing();
-  steps.step(5, [flinches, dummy]() {
-    CHECK_EQ(*flinches, 3);
+  steps.step(5, [flinches, dummy, downAt]() {
+    CHECK(*flinches == 2 || *flinches == 3); // one hit at most, none if it was already down
     CHECK(dummy().isRagdoll());
+    *downAt = *flinches;
   });
   // A dummy that is down takes no hits
   swing();
-  steps.step(5, [flinches, dummy]() {
-    CHECK_EQ(*flinches, 3);
+  steps.step(5, [flinches, dummy, downAt]() {
+    CHECK_EQ(*flinches, *downAt);
     CHECK(dummy().isRagdoll());
   });
   // ...and gets up after its few seconds
   steps.until([dummy]() { return !dummy().isRagdoll(); }, "the dummy to get up", 400);
   steps.seconds(1.0f, []() {}); // the pose blends back and the capsule stands again
   swing();
-  steps.step(5, [flinches]() { CHECK_EQ(*flinches, 4); });
+  steps.step(5, [flinches, downAt]() { CHECK_EQ(*flinches, *downAt + 1); });
 }

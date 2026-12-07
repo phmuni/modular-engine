@@ -94,7 +94,7 @@ local function die(self, attacker)
 end
 
 -- Called by the script that hit it (the player's sword)
--- `bone` is where the blade struck (hurtboxes, see the scene's RagdollSettings): the head counts twice
+-- `bone` is where the blade struck (hurtboxes, see the scene's Ragdoll component): the head counts twice
 local function takeHit(self, attacker, bone)
   if self.state == "down" then
     return false

@@ -13,7 +13,7 @@ properties = {
 }
 
 -- Called by the script that hit it. A dummy that is down takes no hits.
--- `bone` is where the blade struck (hurtboxes, see the scene's RagdollSettings): the head counts twice
+-- `bone` is where the blade struck (hurtboxes, see the scene's Ragdoll component): the head counts twice
 local function takeHit(self, attacker, bone)
   if self.down then
     return false
