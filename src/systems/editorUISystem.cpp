@@ -2665,8 +2665,9 @@ bool EditorUISystem::hierarchyBounds(SystemManager &systemManager, ComponentMana
                                        corner & 4 ? high.z : low.z, 1.0f)));
   });
   if (const CharacterController *controller = withCapsule ? componentManager.tryGet<CharacterController>(root) : nullptr) {
-    // Upright, around the origin, not scaled
-    const glm::vec3 half(controller->radius, controller->height * 0.5f, controller->radius);
+    // Upright, around the origin, as big as the scale makes it (characterCapsule)
+    const CharacterCapsule capsule = characterCapsule(*controller, rootTransform->scale);
+    const glm::vec3 half(capsule.radius, capsule.height * 0.5f, capsule.radius);
     const glm::vec3 scale = glm::max(glm::abs(rootTransform->scale), glm::vec3(1e-4f));
     add(-half / scale);
     add(half / scale);

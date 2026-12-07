@@ -340,3 +340,26 @@ TEST_CASE(physics_point_pushes_on_creation_frame) {
     CHECK_NEAR(spun.angularVelocity(), glm::vec3(0, 0, 114.592f), 1.0f);
   });
 }
+
+TEST_CASE(physics_character_capsule_follows_the_scale) {
+  // As in Unity: the capsule's height times the y scale, its radius times the larger of x and z. Twice as big, the
+  // 1.8 high character stands with its middle at 1.8; scaled back to 1 it is rebuilt and settles at 0.9.
+  engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(30, 1, 30).body(BodyType::Static));
+  GameEntity hero = engine.create("Hero", Desc().at(0, 2.5f, 0).size(2, 2, 2).character());
+  // A wall whose face is 1.5 from the hero's middle: the 0.7 wide capsule (scaled) stops 0.7 before it, not 0.35
+  engine.create("Wall", Desc("box").at(2.0f, 2, 0).size(1, 4, 4).body(BodyType::Static));
+  steps.seconds(1.5f, [hero]() mutable {
+    CHECK(hero.onGround());
+    CHECK_NEAR(hero.position().y, 1.8f, 0.05f);
+    hero.move(glm::vec3(2, 0, 0));
+  });
+  steps.seconds(1.5f, [hero]() mutable {
+    hero.move(glm::vec3(0));
+    CHECK_NEAR(hero.position().x, 1.5f - 0.7f, 0.06f);
+    hero.setScale(glm::vec3(1));
+  });
+  steps.seconds(1.0f, [hero]() {
+    CHECK(hero.onGround());
+    CHECK_NEAR(hero.position().y, 0.9f, 0.05f);
+  });
+}

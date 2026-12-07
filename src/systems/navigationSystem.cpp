@@ -816,7 +816,8 @@ void NavigationSystem::updateAgents(float deltaTime) {
   // The body's feet: a character's Transform is the capsule's middle
   const auto feetOf = [&](Entity entity, const Transform &transform) {
     const CharacterController *character = components.tryGet<CharacterController>(entity);
-    return character ? transform.position - glm::vec3(0.0f, character->height * 0.5f, 0.0f) : transform.position;
+    return character ? transform.position - glm::vec3(0.0f, characterCapsule(*character, transform.scale).height * 0.5f, 0.0f)
+                     : transform.position;
   };
 
   // Where the bodies are now (after last frame's physics) is where the agents are: the crowd's own step only decides

@@ -275,8 +275,8 @@
           ]
         },
         "CharacterController": {
-          "radius": 0.4,
-          "height": 0.8
+          "radius": 0.5,
+          "height": 1.0
         },
         "Collision": {
           "min": [

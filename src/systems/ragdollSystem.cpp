@@ -419,7 +419,7 @@ void RagdollSystem::turnOff(Entity model, const RagdollOptions &options) {
   float lift = 0.0f;
   if (ragdoll.character >= 0) {
     const CharacterController &controller = m_components.get<CharacterController>(ragdoll.character);
-    lift = controller.height * 0.5f + 0.05f;
+    lift = characterCapsule(controller, followed.scale).height * 0.5f + 0.05f;
   }
   followed.position = glm::vec3(hips.x, groundY + lift, hips.z);
 

@@ -431,6 +431,7 @@ struct PhysicsSystem::Impl {
   struct CharacterRecord {
     JPH::Ref<JPH::CharacterVirtual> character;
     CharacterController settings; // the shape part, to rebuild it
+    float radius = 0.0f, height = 0.0f; // the capsule built, scaled (characterCapsule)
     Transform written;
     std::string layerName; // what layerIndex was resolved from, and when
     uint32_t layerVersion = 0;
@@ -669,8 +670,9 @@ struct PhysicsSystem::Impl {
   }
 
   void createCharacter(Entity entity, const CharacterController &controller, const Transform &transform) {
-    const float radius = std::max(controller.radius, 0.05f);
-    const float halfCylinder = std::max(controller.height * 0.5f - radius, 0.01f);
+    const CharacterCapsule capsule = characterCapsule(controller, transform.scale);
+    const float radius = std::max(capsule.radius, 0.05f);
+    const float halfCylinder = std::max(capsule.height * 0.5f - radius, 0.01f);
     JPH::CharacterVirtualSettings settings;
     settings.mShape = new JPH::CapsuleShape(halfCylinder, radius);
     settings.mMaxSlopeAngle = glm::radians(controller.maxSlope);
@@ -688,8 +690,9 @@ struct PhysicsSystem::Impl {
     JPH::Ref<JPH::CharacterVirtual> character = new JPH::CharacterVirtual(
         &settings, JPH::RVec3(toJolt(transform.position)), JPH::Quat::sIdentity(), static_cast<JPH::uint64>(entity),
         system.get());
-    characters[entity] = CharacterRecord{character, controller, transform, controller.layer, layers.version(),
-                                         layers.resolve(controller.layer)};
+    characters[entity] = CharacterRecord{character,       controller,       capsule.radius,
+                                         capsule.height,  transform,        controller.layer,
+                                         layers.version(), layers.resolve(controller.layer)};
   }
 
   // Bodies and characters for the components there are now, with Transforms moved from outside handed over
@@ -807,9 +810,9 @@ struct PhysicsSystem::Impl {
       if (!transform || disabledCharacters.count(entity) > 0)
         return;
       auto it = characters.find(entity);
-      if (it != characters.end() &&
-          (it->second.settings.radius != controller.radius || it->second.settings.height != controller.height ||
-           it->second.settings.maxSlope != controller.maxSlope)) {
+      const CharacterCapsule capsule = characterCapsule(controller, transform->scale);
+      if (it != characters.end() && (it->second.radius != capsule.radius || it->second.height != capsule.height ||
+                                     it->second.settings.maxSlope != controller.maxSlope)) {
         characters.erase(it); // its shape changed: built again
         it = characters.end();
       }

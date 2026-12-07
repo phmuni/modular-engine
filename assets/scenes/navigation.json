@@ -340,8 +340,8 @@
           ]
         },
         "CharacterController": {
-          "radius": 0.35,
-          "height": 1.8
+          "radius": 0.5833,
+          "height": 1.0
         },
         "Script": {
           "path": "scripts/nav_walker.lua"

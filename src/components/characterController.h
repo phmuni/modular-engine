@@ -4,10 +4,13 @@
 // it and bump into it (physics raycasts pass through it). Its Transform is the capsule's middle. Each frame the game sets `move` (and `jump` to jump); PhysicsSystem moves it and fills in
 // `onGround` and `velocity`.
 
+#include <algorithm>
+#include <cmath>
 #include <glm/glm.hpp>
 #include <string>
 
 struct CharacterController {
+  // The capsule's size before the Transform's scale (see characterCapsule): what it is in the world at scale 1
   float radius = 0.35f;
   float height = 1.8f;    // total, both round ends included
   float maxSlope = 50.0f; // degrees
@@ -25,3 +28,12 @@ struct CharacterController {
   bool onGround = false;
   glm::vec3 velocity{0.0f};
 };
+
+// The capsule as it is in the world, as in Unity: the radius scaled by the larger of the Transform's x and z scales,
+// the height by its y scale. It stays upright whatever the rotation.
+struct CharacterCapsule {
+  float radius, height;
+};
+inline CharacterCapsule characterCapsule(const CharacterController &controller, const glm::vec3 &scale) {
+  return {controller.radius * std::max(std::abs(scale.x), std::abs(scale.z)), controller.height * std::abs(scale.y)};
+}

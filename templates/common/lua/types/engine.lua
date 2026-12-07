@@ -765,8 +765,8 @@ function Entity:sound(path, volume, pitch) end
 
 ---Options for a character in engine.create. Everything is optional.
 ---@class CharacterOptions
----@field radius? number Defaults to 0.35
----@field height? number Total, round ends included. Defaults to 1.8
+---@field radius? number Defaults to 0.35; times the larger of the entity's x and z scales
+---@field height? number Total, round ends included. Defaults to 1.8; times the entity's y scale
 ---@field maxSlope? number Steepest slope it climbs, in degrees. Defaults to 50
 ---@field stepHeight? number Highest step it climbs. Defaults to 0.35
 
