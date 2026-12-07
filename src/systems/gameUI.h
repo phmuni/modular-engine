@@ -36,6 +36,8 @@ public:
   // Removes a model: the documents bound to it keep what they show but stop updating (close them first). Whatever
   // still holds the UiModel finds it empty of effect; false if there is no such model.
   bool removeModel(const std::string &name);
+  // Once a frame (the engine): finishes the removals of models that were removed inside their own event handlers
+  void update();
 
   // Loads an RML document (path relative to assets/) and shows it. A document is loaded once: loading it again just
   // shows the same one, so a game script that runs again (after Stop) does not stack copies. False if it failed.

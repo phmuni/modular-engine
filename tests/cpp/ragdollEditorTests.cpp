@@ -96,6 +96,19 @@ TEST_CASE(ragdoll_editor_debug_view_draws_the_bones_and_the_limp_bodies) {
   });
 }
 
+// An overrides file edited by hand with a value of the wrong type: no ragdoll, and why, not an exception
+TEST_CASE(ragdoll_overrides_of_the_wrong_type_give_no_ragdoll_and_say_why) {
+  makeKnight(engine, "Typed");
+  GameEntity model = engine.find("Typed Model");
+  const uint32_t mesh = meshOf(engine, model.id());
+  const Skeleton &skeleton = skeletonOf(engine, mesh);
+  const Mesh &meshData = engine.getSystemManager().getSystem<ResourceSystem>().getMesh(mesh);
+  const nlohmann::json overrides = nlohmann::json::parse(R"({"feet": "yes", "mass": "seventy"})");
+  const RagdollDescription described = describeRagdoll(skeleton, meshData.getBoundsMin(), meshData.getBoundsMax(), &overrides);
+  CHECK(!described.valid());
+  CHECK(described.error.find("wrong type") != std::string::npos);
+}
+
 TEST_CASE(ragdoll_editor_saved_radius_round_trips_and_keeps_the_other_bones) {
   makeKnight(engine, "Saved");
   GameEntity model = engine.find("Saved Model");

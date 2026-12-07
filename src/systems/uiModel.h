@@ -84,6 +84,8 @@ private:
   bool build(const ModelValue &initial, Events events);
   // RmlUi's model is gone: writes still change the values, and nothing reaches the documents
   void retire();
+  // Whether an event handler of some model is running: RmlUi must not lose a model inside its own event
+  static bool dispatching();
   struct Impl;
   std::unique_ptr<Impl> m_impl;
 };

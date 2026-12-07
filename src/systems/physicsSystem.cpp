@@ -374,7 +374,7 @@ struct PhysicsSystem::Impl {
   BroadPhaseLayerMap broadPhaseLayers;
   ObjectVsBroadPhase objectVsBroadPhase;
   ContactCollector contactCollector;
-  std::unique_ptr<JPH::TempAllocatorImpl> tempAllocator;
+  std::unique_ptr<JPH::TempAllocatorImplWithMallocFallback> tempAllocator;
   std::unique_ptr<JPH::JobSystemThreadPool> jobSystem;
   std::unique_ptr<JPH::PhysicsSystem> system;
 
@@ -461,7 +461,8 @@ struct PhysicsSystem::Impl {
       : componentManager(cm), resourceSystem(rs), transformSystem(ts), layers(collisionLayers),
         layersVersion(collisionLayers.version()), objectLayerPairs(collisionLayers) {
     initializeJolt();
-    tempAllocator = std::make_unique<JPH::TempAllocatorImpl>(16 * 1024 * 1024);
+    // Past the 16 MB (a crowd of ragdolls, many contacts) it falls back to malloc instead of aborting
+    tempAllocator = std::make_unique<JPH::TempAllocatorImplWithMallocFallback>(16 * 1024 * 1024);
     const int threads = std::max(1, static_cast<int>(std::thread::hardware_concurrency()) - 1);
     jobSystem = std::make_unique<JPH::JobSystemThreadPool>(JPH::cMaxPhysicsJobs, JPH::cMaxPhysicsBarriers, threads);
     system = std::make_unique<JPH::PhysicsSystem>();

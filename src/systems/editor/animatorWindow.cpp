@@ -1541,8 +1541,10 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
             view.event = hit.index;
             view.eventOwner = owner;
             view.eventDrag = hit.kind;
-            view.dragFrom = event.value("from", event.value("at", 0.0f)); // a point's moment, for its drag
-            view.dragTo = event.value("to", 0.0f);
+            // A point's moment, for its drag; kept to the clip (a file edited by hand may say otherwise), the end not
+            // before the start, so the drag's limits below are in order
+            view.dragFrom = std::clamp(event.value("from", event.value("at", 0.0f)), 0.0f, 1.0f);
+            view.dragTo = std::clamp(event.value("to", 0.0f), view.dragFrom, 1.0f);
             view.dragStart = tOf(mouse.x);
           } else {
             view.event = -1;

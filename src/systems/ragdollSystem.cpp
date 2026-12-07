@@ -222,6 +222,11 @@ std::shared_ptr<const RagdollDescription> RagdollSystem::describe(uint32_t meshH
   if (const auto it = m_descriptions.find(key); it != m_descriptions.end())
     return it->second;
   const Mesh &mesh = m_resources.getMesh(meshHandle);
+  if (!mesh.getAnimation()) { // not a skinned model: nothing to build a ragdoll from
+    auto none = std::make_shared<RagdollDescription>();
+    none->error = "the model has no skeleton";
+    return m_descriptions[key] = none;
+  }
   const nlohmann::json overrides = overridesOf(meshHandle, asset);
   auto description = std::make_shared<RagdollDescription>(
       describeRagdoll(mesh.getAnimation()->skeleton, mesh.getBoundsMin(), mesh.getBoundsMax(), &overrides));

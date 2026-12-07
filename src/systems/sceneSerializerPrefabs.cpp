@@ -97,6 +97,12 @@ const nlohmann::json *nestedLinkOf(const nlohmann::json &entry) {
   return link.is_object() && link.contains("path") && link["path"].is_string() ? &link : nullptr;
 }
 
+// An entry's name; empty when it is not text (an edited file)
+std::string nameOf(const nlohmann::json &entry) {
+  const auto found = entry.find("name");
+  return found != entry.end() && found->is_string() ? found->get<std::string>() : std::string();
+}
+
 bool contains(const std::vector<std::string> &list, const std::string &value) {
   return std::find(list.begin(), list.end(), value) != list.end();
 }
@@ -566,7 +572,7 @@ void SceneSerializer::syncInstance(Entity root, const json &target, const std::v
     entityOf[key] = entity;
     created.push_back(key);
     if (item.value().contains("name"))
-      m_componentManager.addInPlace<Name>(entity, item.value()["name"].get<std::string>());
+      m_componentManager.addInPlace<Name>(entity, nameOf(item.value()));
     const json &components = componentsOf(item.value());
     for (const Serializer &serializer : m_serializers) {
       if (isInstanceOwned(serializer.key) || serializer.key == "Parent" || !components.contains(serializer.key))
@@ -599,13 +605,16 @@ void SceneSerializer::syncInstance(Entity root, const json &target, const std::v
   for (const auto &[key, entity] : entityOf) {
     if (std::find(created.begin(), created.end(), key) != created.end() || isOpaque(key))
       continue;
+    // The file may lack a part the instance still keys to its root (the root's place changed by an edit)
+    if (!target.contains(key) || !current.contains(key))
+      continue;
     const json &want = target[key];
     const json &have = current[key];
     if (!want.is_object())
       continue;
     const bool wantName = want.contains("name"), haveName = have.contains("name");
     if (wantName && (!haveName || have["name"] != want["name"])) {
-      m_componentManager.addInPlace<Name>(entity, want["name"].get<std::string>());
+      m_componentManager.addInPlace<Name>(entity, nameOf(want));
       changed = true;
     } else if (!wantName && haveName) {
       m_componentManager.removeComponent<Name>(entity);

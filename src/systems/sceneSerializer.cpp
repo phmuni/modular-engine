@@ -105,6 +105,22 @@ GLuint textureIn(const Material &material, TextureSlot slot) {
   return 0;
 }
 
+// Whether `scene` is a scene file of this engine (its format, its entities), without throwing on wrong types
+static bool isSceneFile(const nlohmann::json &scene, const std::string &format) {
+  if (!scene.is_object())
+    return false;
+  const auto found = scene.find("format");
+  const auto entities = scene.find("entities");
+  return found != scene.end() && found->is_string() && found->get<std::string>() == format &&
+         entities != scene.end() && entities->is_array();
+}
+
+// A scene file's version: 0 when missing or not a number
+static int sceneVersion(const nlohmann::json &scene) {
+  const auto found = scene.find("version");
+  return found != scene.end() && found->is_number() ? found->get<int>() : 0;
+}
+
 // Scene format 1 -> 2, for the lights of a file. Exact where the old values allow it:
 //  - direction and position were world values (the entity's rotation was ignored); they become local: inverse(R) * old
 //  - range: what lightRange() made of the old constants, brightness (with the old ambient) and color
@@ -718,8 +734,7 @@ std::string SceneSerializer::copyToJson(const std::vector<Entity> &roots) const 
 
 std::vector<Entity> SceneSerializer::pasteFromJson(const std::string &text) {
   const json scene = json::parse(text, nullptr, false);
-  if (scene.is_discarded() || !scene.is_object() || scene.value("format", "") != kFormat ||
-      !scene.contains("entities") || !scene["entities"].is_array())
+  if (scene.is_discarded() || !isSceneFile(scene, kFormat))
     return {};
   std::vector<Entity> created = createEntities(scene["entities"], false); // copies are other entities: new ids
   m_loadedOverrides.clear(); // a pasted instance is as it was copied, not brought up to date with its file
@@ -742,17 +757,22 @@ std::optional<SceneSerializer::json> SceneSerializer::readFile(const std::string
       LOG_E("[Scene] %s is not valid JSON: %s", resolved.c_str(), error.what());
     return std::nullopt;
   }
-  if (!scene.is_object() || scene.value("format", "") != kFormat || !scene.contains("entities") ||
-      !scene["entities"].is_array()) {
+  if (!isSceneFile(scene, kFormat)) {
     if (log)
       LOG_E("[Scene] %s is not a scene file", resolved.c_str());
     return std::nullopt;
   }
-  if (scene.value("version", 0) > kVersion)
-    LOG_W("[Scene] %s is from a newer engine (version %d); loading what this one knows", resolved.c_str(),
-          scene.value("version", 0));
-  if (scene.value("version", 0) < 2) {
-    migrateLights(scene, resolved);
+  const int version = sceneVersion(scene);
+  if (version > kVersion)
+    LOG_W("[Scene] %s is from a newer engine (version %d); loading what this one knows", resolved.c_str(), version);
+  if (version < 2) {
+    try { // a value of the wrong type in an old file: the file is refused, not the engine stopped
+      migrateLights(scene, resolved);
+    } catch (const json::exception &error) {
+      if (log)
+        LOG_E("[Scene] %s could not be brought up to date: %s", resolved.c_str(), error.what());
+      return std::nullopt;
+    }
     scene["version"] = kVersion;
   }
   return scene;
@@ -822,10 +842,17 @@ std::vector<Entity> SceneSerializer::createEntities(const json &entries, bool ke
 
   for (const json &entry : entries) {
     Entity entity = m_entityManager.createEntity();
-    created.push_back(entity);
-    if (entry.contains("name"))
-      m_componentManager.addInPlace<Name>(entity, entry["name"].get<std::string>());
-    const bool respawns = entry.value("respawn", false);
+    created.push_back(entity); // even for an entry that is not an object: parents are named by their place in the file
+    if (!entry.is_object()) {
+      LOG_W("[Scene] Entry %zu of the file is not an object; it is an empty entity", created.size() - 1);
+      continue;
+    }
+    const auto nameField = entry.find("name");
+    const std::string entryName = nameField != entry.end() && nameField->is_string() ? nameField->get<std::string>() : "";
+    if (nameField != entry.end())
+      m_componentManager.addInPlace<Name>(entity, entryName);
+    const auto respawnField = entry.find("respawn");
+    const bool respawns = respawnField != entry.end() && respawnField->is_boolean() && respawnField->get<bool>();
     if (keepIds) {
       std::string id = entry.contains("id") && entry["id"].is_string() ? entry["id"].get<std::string>() : std::string();
       if (!id.empty() && !usedIds.insert(id).second) {
@@ -833,10 +860,9 @@ std::vector<Entity> SceneSerializer::createEntities(const json &entries, bool ke
         id.clear();
       }
       if (id.empty()) {
-        const std::string name = entry.value("name", std::string());
-        int &occurrence = nameCount[name];
+        int &occurrence = nameCount[entryName];
         do
-          id = fallbackSaveId(name, occurrence++);
+          id = fallbackSaveId(entryName, occurrence++);
         while (takenIds.count(id) || !usedIds.insert(id).second);
       }
       m_componentManager.addInPlace<SaveId>(entity, SaveId{std::move(id), respawns});
@@ -844,7 +870,9 @@ std::vector<Entity> SceneSerializer::createEntities(const json &entries, bool ke
       m_componentManager.addInPlace<SaveId>(entity, SaveId{std::string(), true});
     }
 
-    const json &components = entry.contains("components") ? entry["components"] : json::object();
+    static const json kNoComponents = json::object();
+    const json &components =
+        entry.contains("components") && entry["components"].is_object() ? entry["components"] : kNoComponents;
     for (const Serializer &serializer : m_serializers) {
       if (!components.contains(serializer.key))
         continue;

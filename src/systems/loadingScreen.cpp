@@ -29,6 +29,12 @@ struct LoadingScreen::Impl {
   State state = State::Idle;
   float time = 0.0f; // waiting for the delay, then showing for the minimum time
 
+  // A variable changed; nothing while the model is not there (unloaded, or the document failed to load)
+  void dirtyModel(const char *variable) {
+    if (model)
+      model.DirtyVariable(variable);
+  }
+
   void unload() {
     hide();
     if (!document)
@@ -38,6 +44,7 @@ struct LoadingScreen::Impl {
       context->RemoveDataModel(MODEL);
     }
     document = nullptr;
+    model = Rml::DataModelHandle(); // the model is gone with it: no later DirtyVariable reaches freed memory
   }
 
   bool load() {
@@ -57,6 +64,7 @@ struct LoadingScreen::Impl {
     document = engine.loadUIDocument(options.document, false);
     if (!document) {
       context->RemoveDataModel(MODEL);
+      model = Rml::DataModelHandle();
       return false;
     }
     return true;
@@ -68,8 +76,8 @@ struct LoadingScreen::Impl {
     if (value != progress || whole != percent) {
       progress = value;
       percent = whole;
-      model.DirtyVariable("progress");
-      model.DirtyVariable("percent");
+      dirtyModel("progress");
+      dirtyModel("percent");
     }
   }
 

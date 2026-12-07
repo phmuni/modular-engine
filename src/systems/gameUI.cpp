@@ -51,6 +51,17 @@ struct GameUI::Impl {
   // Listeners taken off their element, kept until no click handler is running (a handler may drop itself)
   std::vector<std::unique_ptr<ClickListener>> retired;
   int dispatching = 0;
+  // Models removed while one of their event handlers ran: RmlUi's model goes once no handler runs (see flush)
+  std::vector<std::pair<std::string, std::shared_ptr<UiModel>>> removedModels;
+
+  void flushRemovedModels() {
+    if (UiModel::dispatching() || removedModels.empty())
+      return;
+    if (Rml::Context *context = engine.getUIContext())
+      for (const auto &[name, model] : removedModels)
+        context->RemoveDataModel(name);
+    removedModels.clear();
+  }
 
   // Click handlers of elements that are gone are not kept forever
   void sweepListeners() {
@@ -138,6 +149,14 @@ std::shared_ptr<UiModel> GameUI::model(const std::string &name, const ModelValue
     found->second->build(initial, std::move(events));
     return found->second;
   }
+  m_impl->flushRemovedModels(); // a model of that name removed just before (outside a handler) is gone
+  for (const auto &removed : m_impl->removedModels)
+    if (removed.first == name) {
+      LOG_W("[GameUI] model %s: removed inside one of its own event handlers, it is still in use until the handler "
+            "returns; make it again on a later frame (or change it with ui.model instead of removing it)",
+            name.c_str());
+      return nullptr;
+    }
   if (context->GetDataModels().count(name)) { // not GetDataModel: that logs an error for a name that is free
     LOG_W("[GameUI] model %s: a menu or the engine already has a data model of that name", name.c_str());
     return nullptr;
@@ -160,12 +179,16 @@ bool GameUI::removeModel(const std::string &name) {
   auto found = m_impl->models.find(name);
   if (found == m_impl->models.end())
     return false;
-  if (Rml::Context *context = m_impl->engine.getUIContext())
-    context->RemoveDataModel(name);
   found->second->retire();
+  // Inside one of its own event handlers (a "close" button that removes the model): RmlUi is still dispatching that
+  // model's event, so its model goes once the handler is done (kept alive until then)
+  m_impl->removedModels.emplace_back(name, found->second);
   m_impl->models.erase(found);
+  m_impl->flushRemovedModels();
   return true;
 }
+
+void GameUI::update() { m_impl->flushRemovedModels(); }
 
 bool GameUI::isLoaded(const std::string &path) const { return m_impl->documents.count(path) > 0; }
 

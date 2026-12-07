@@ -636,12 +636,20 @@ void InputSystem::simulateMouseMove(float x, float y) {
   SDL_PushEvent(&event);
 }
 
-bool InputSystem::isMouseButtonDown(MouseButton button) const {
-  return !gameBlocked() && m_mouseDown[static_cast<int>(button)];
+// A button the arrays hold (a script may ask for any number: input.click(9) is no button, not a read past them)
+static bool knownMouseButton(MouseButton button, int count) {
+  const int index = static_cast<int>(button);
+  return index >= 0 && index < count;
 }
-bool InputSystem::wasMouseButtonPressed(MouseButton button) const { return m_mousePressed[static_cast<int>(button)]; }
+
+bool InputSystem::isMouseButtonDown(MouseButton button) const {
+  return !gameBlocked() && knownMouseButton(button, kMouseButtons) && m_mouseDown[static_cast<int>(button)];
+}
+bool InputSystem::wasMouseButtonPressed(MouseButton button) const {
+  return knownMouseButton(button, kMouseButtons) && m_mousePressed[static_cast<int>(button)];
+}
 bool InputSystem::wasMouseButtonReleased(MouseButton button) const {
-  return m_mouseReleased[static_cast<int>(button)];
+  return knownMouseButton(button, kMouseButtons) && m_mouseReleased[static_cast<int>(button)];
 }
 
 bool InputSystem::isActionPressed(Action action) const {

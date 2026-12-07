@@ -45,8 +45,9 @@ struct Candidate {
 
 } // namespace
 
-RagdollDescription describeRagdoll(const Skeleton &skeleton, const glm::vec3 &boundsMin, const glm::vec3 &boundsMax,
-                                   const nlohmann::json *overrides) {
+namespace {
+RagdollDescription describeUnchecked(const Skeleton &skeleton, const glm::vec3 &boundsMin, const glm::vec3 &boundsMax,
+                                     const nlohmann::json *overrides) {
   RagdollDescription description;
   const HumanoidRig rig = detectHumanoid(skeleton);
   if (rig.hips < 0 || rig.head < 0 || !rig.hasLegs() || rig.arms[0].upper < 0 || rig.arms[1].upper < 0 ||
@@ -183,4 +184,17 @@ RagdollDescription describeRagdoll(const Skeleton &skeleton, const glm::vec3 &bo
     description.bones.push_back(bone);
   }
   return description;
+}
+} // namespace
+
+RagdollDescription describeRagdoll(const Skeleton &skeleton, const glm::vec3 &boundsMin, const glm::vec3 &boundsMax,
+                                   const nlohmann::json *overrides) {
+  try {
+    return describeUnchecked(skeleton, boundsMin, boundsMax, overrides);
+  } catch (const nlohmann::json::exception &error) {
+    // A value of the wrong type in the overrides file (an edit by hand): no ragdoll, said why, not the engine stopped
+    RagdollDescription description;
+    description.error = std::string("the ragdoll file has a value of the wrong type: ") + error.what();
+    return description;
+  }
 }

@@ -18,6 +18,9 @@ public:
   void onPlayStopped(Engine &engine) final;
 
   int frame() const { return m_frame; }
+  // Whether the test got to its end (passed, failed or timed out); false when the engine stopped first (an exception
+  // out of a frame, which Engine::run reports and ends the run on)
+  bool finished() const { return m_finished; }
 
 protected:
   // The test's own start (after the engine is ready for it) and per-frame work; update returns true when it is over

@@ -157,6 +157,10 @@ std::string describe(const ModelPath &path) {
 }
 } // namespace
 
+namespace {
+int s_dispatching = 0; // event handlers of models running (the main thread's)
+} // namespace
+
 struct UiModel::Impl {
   Rml::Context &context;
   std::string name;
@@ -191,8 +195,15 @@ struct UiModel::Impl {
     constructor.BindEventCallback(
         event, [this, event](Rml::DataModelHandle, Rml::Event &, const Rml::VariantList &arguments) {
           auto found = handlers.find(event);
-          if (found != handlers.end() && found->second)
-            found->second(argumentsOf(arguments));
+          if (found == handlers.end() || !found->second)
+            return;
+          // A copy: the handler may build the model again (its handlers replaced) while it runs
+          const EventHandler handler = found->second;
+          struct Depth {
+            Depth() { ++s_dispatching; }
+            ~Depth() { --s_dispatching; }
+          } depth;
+          handler(argumentsOf(arguments));
         });
   }
 };
@@ -201,6 +212,8 @@ UiModel::UiModel(Rml::Context &context, std::string name) : m_impl(std::make_uni
 UiModel::~UiModel() = default;
 
 void UiModel::retire() { m_impl->alive = false; }
+
+bool UiModel::dispatching() { return s_dispatching > 0; }
 
 const std::string &UiModel::name() const { return m_impl->name; }
 

@@ -315,6 +315,25 @@ TEST_CASE(streaming_callbacks_fire_once_per_load_and_unload) {
   });
 }
 
+// The game may stop streaming (or start another world) from inside onAreaLoaded: the areas are replaced after the
+// system is done with them, and every listener is still told
+TEST_CASE(streaming_may_be_stopped_from_inside_an_area_callback) {
+  auto focus = std::make_shared<Entity>(-1);
+  auto told = std::make_shared<int>(0);
+  engine.onAreaLoaded([&engine](const std::string &) { engine.stopStreaming(); });
+  engine.onAreaLoaded([told](const std::string &) { ++*told; });
+  openHub(engine, steps, focus);
+  steps.step(0, [&engine, focus] {
+    CHECK(engine.startStreaming(fixture("world.json"), *focus));
+    moveTo(engine, *focus, 10.0f);
+  });
+  steps.until([&engine] { return !engine.isStreaming(); }, "streaming to stop from the callback", 120);
+  steps.step(5, [&engine, told] {
+    CHECK_EQ(*told, 1);
+    CHECK(engine.findEntity("A Floor") != -1); // the area stays, an ordinary scene now
+  });
+}
+
 TEST_CASE(streaming_removes_the_physics_bodies_of_an_unloaded_area) {
   auto focus = std::make_shared<Entity>(-1);
   openHub(engine, steps, focus);

@@ -61,6 +61,8 @@
 #include <functional>
 #include <iterator>
 #include <limits>
+#include <memory>
+#include <mutex>
 #include <array>
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -193,31 +195,59 @@ float EditorUISystem::panelWidth(float base) const {
   return std::min(ui(base), ImGui::GetIO().DisplaySize.x * 0.27f);
 }
 
-void EditorUISystem::fileDialogCallback(void *userdata, const char *const *filelist, int /*filter*/) {
-  if (!userdata)
-    return;
-  auto *buf = static_cast<char *>(userdata);
-  if (filelist && filelist[0]) {
-    std::strncpy(buf, filelist[0], 255);
-    buf[255] = '\0';
+namespace {
+// The file a dialog picked, for the "..." button that opened it (by its id). SDL calls back later, maybe on another
+// thread, and the text field the button fills may be gone by then (another entity selected): the path waits here and
+// the button copies it into its field the next time it is drawn, a frame or two at most
+struct PickedFile {
+  std::mutex mutex;
+  std::string id;
+  std::string path;
+  int age = -1; // frames since it came; -1: none waiting
+};
+PickedFile &pickedFile() {
+  static PickedFile picked;
+  return picked;
+}
+} // namespace
 
-    for (int i = 0; buf[i] != '\0'; ++i) {
-      if (buf[i] == '\\')
-        buf[i] = '/';
-    }
-  }
+void EditorUISystem::fileDialogCallback(void *userdata, const char *const *filelist, int /*filter*/) {
+  std::unique_ptr<std::string> id(static_cast<std::string *>(userdata));
+  if (!id || !filelist || !filelist[0])
+    return;
+  std::string path = filelist[0];
+  std::replace(path.begin(), path.end(), '\\', '/');
+  PickedFile &picked = pickedFile();
+  std::lock_guard<std::mutex> lock(picked.mutex);
+  picked.id = *id;
+  picked.path = std::move(path);
+  picked.age = 0;
 }
 
-void EditorUISystem::pickFileButton(const char *id, char *buf, int /*bufSize*/, SDL_Window *window,
+void EditorUISystem::pickFileButton(const char *id, char *buf, int bufSize, SDL_Window *window,
                                     const SDL_DialogFileFilter *filters, int nfilters) {
+  {
+    PickedFile &picked = pickedFile();
+    std::lock_guard<std::mutex> lock(picked.mutex);
+    if (picked.age >= 0 && picked.id == id && bufSize > 0) {
+      std::strncpy(buf, picked.path.c_str(), static_cast<size_t>(bufSize) - 1);
+      buf[bufSize - 1] = '\0';
+      picked.age = -1;
+    }
+  }
   ImGui::SameLine();
   std::string label = std::string("...") + "##" + id;
-  if (ImGui::Button(label.c_str())) {
-    SDL_ShowOpenFileDialog(fileDialogCallback, buf, window, filters, nfilters, nullptr, true);
-  }
+  if (ImGui::Button(label.c_str()))
+    SDL_ShowOpenFileDialog(fileDialogCallback, new std::string(id), window, filters, nfilters, nullptr, true);
 }
 
 void EditorUISystem::beginFrame(Engine &engine) {
+  { // A picked file whose button is no longer drawn (its panel closed) is dropped after a few frames
+    PickedFile &picked = pickedFile();
+    std::lock_guard<std::mutex> lock(picked.mutex);
+    if (picked.age >= 0 && ++picked.age > 3)
+      picked.age = -1;
+  }
   applyUiScale();
   ImGui_ImplOpenGL3_NewFrame();
   ImGui_ImplSDL3_NewFrame();
@@ -839,6 +869,17 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
 
 void EditorUISystem::render(Engine &engine, EntityManager &entityManager, SystemManager &systemManager,
                             ComponentManager &componentManager) {
+  // What the game destroyed (a script's destroyEntity, an area streamed out) leaves the selection, so no panel adds a
+  // component to, or drags, an entity that is gone
+  const bool selectionDead =
+      (selectedEntity != -1 && !entityManager.isAlive(selectedEntity)) ||
+      std::any_of(m_selection.begin(), m_selection.end(), [&](Entity entity) { return !entityManager.isAlive(entity); });
+  if (selectionDead) {
+    pruneSelection(entityManager);
+    m_bodyGrab = {};
+    m_resize.axis = -1;
+    m_resizeHovered = false;
+  }
   // Script errors show on screen, editor open or not, until the script loads and runs cleanly again
   const std::string &scriptError = engine.scripts().getLastError();
   if (!scriptError.empty()) {
@@ -909,9 +950,25 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     renderWorldWindow(engine, systemManager, componentManager);
   if (panels && m_showScatter)
     renderScatterWindow(engine);
-  if (panels && m_showAnimator)
-    renderAnimatorWindow(engine, systemManager, componentManager);
-  else
+  if (panels && m_showAnimator) {
+    // The Animator reads a JSON file that may have been edited by hand: a value of a type it does not expect throws.
+    // The window is then closed (its document dropped) and the stack ImGui keeps rewound, the editor going on
+    ImGuiErrorRecoveryState recovery;
+    ImGui::ErrorRecoveryStoreState(&recovery);
+    try {
+      renderAnimatorWindow(engine, systemManager, componentManager);
+    } catch (const std::exception &error) {
+      ImGuiIO &imguiIo = ImGui::GetIO();
+      const bool asserts = imguiIo.ConfigErrorRecoveryEnableAssert;
+      imguiIo.ConfigErrorRecoveryEnableAssert = false;
+      ImGui::ErrorRecoveryTryToRecoverState(&recovery);
+      imguiIo.ConfigErrorRecoveryEnableAssert = asserts;
+      LOG_E("[Editor] The Animator could not show %s: %s", m_animator.file().c_str(), error.what());
+      m_animatorError = "could not show " + m_animator.file() + ": " + error.what();
+      m_animator.close();
+      m_animatorKeys = false;
+    }
+  } else
     m_animatorKeys = false;
   renderPlayToolbar(engine, systemManager);
   m_gizmoShown = false;
@@ -1007,8 +1064,12 @@ void EditorUISystem::setSelection(std::vector<Entity> entities) {
       m_selection.push_back(entity);
   const Entity previous = selectedEntity;
   selectedEntity = m_selection.empty() ? -1 : m_selection.back();
-  if (selectedEntity != previous)
+  if (selectedEntity != previous) {
     m_jointEdit = false; // the joint handles are for the entity they were turned on for, not the next one with a Joint
+    // A face being resized belongs to the entity that was selected: let go, or the edit's undo step never closes
+    m_resize.axis = -1;
+    m_resizeHovered = false;
+  }
 }
 
 void EditorUISystem::selectOnly(Entity entity) {
@@ -3673,12 +3734,8 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
   if (!earlyOut && componentManager.has<Transform>(selectedEntity)) {
     bool open = ImGui::CollapsingHeader("Transform", ImGuiTreeNodeFlags_DefaultOpen);
     if (open) {
-      if (ImGui::SmallButton("Remove##transform")) {
-        componentManager.removeComponent<Transform>(selectedEntity);
-        earlyOut = true;
-      }
-      if (!earlyOut) {
-        ImGui::Separator();
+      // No Remove, as in Unity: the render, physics, camera and children all read an entity's Transform
+      {
         auto &t = componentManager.get<Transform>(selectedEntity);
         if (!componentManager.has<Camera>(selectedEntity))
           renderGizmoControls();

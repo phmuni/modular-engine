@@ -122,8 +122,12 @@ void EditorUISystem::syncWorldEdit(Engine &engine) {
     m_worldDirty = false;
     m_worldError.clear();
   }
+  // So are their undo steps: undone in another world they would put the old world's areas into it (and its file)
+  if (current != m_worldEditPath)
+    m_assetHistory.removeKind("world");
   if (!streaming) { // no world, no area selected (whatever the edits were)
     m_worldArea = -1;
+    m_worldEditPath = current;
     return;
   }
   // The running world, unless edited here and not saved yet (then the window keeps its edits)

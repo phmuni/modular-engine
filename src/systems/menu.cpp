@@ -266,10 +266,17 @@ struct Menu::Impl {
     document = engine.loadUIDocument(path, false);
     if (!document) {
       context->RemoveDataModel(modelName);
+      model = Rml::DataModelHandle();
       return false;
     }
     loadedPath = path;
     return true;
+  }
+
+  // A variable changed; nothing while the model is not there (unloaded, or the document failed to load)
+  void dirtyModel(const char *variable) {
+    if (model)
+      model.DirtyVariable(variable);
   }
 
   void unload() {
@@ -282,6 +289,7 @@ struct Menu::Impl {
       context->RemoveDataModel(modelName);
     }
     document = nullptr;
+    model = Rml::DataModelHandle(); // gone with its model
     loadedPath.clear();
   }
 
@@ -315,11 +323,11 @@ struct Menu::Impl {
       }
     }
     if (valuesChanged)
-      model.DirtyVariable("settings");
+      dirtyModel("settings");
     if (labelsChanged)
-      model.DirtyVariable("labels");
+      dirtyModel("labels");
     if (enabledChanged)
-      model.DirtyVariable("enabled");
+      dirtyModel("enabled");
   }
 
   // --- Open and close ----------------------------------------------------------------------------------------------
@@ -349,7 +357,7 @@ struct Menu::Impl {
     requests.clear();
     screenStack.clear();
     screen = startScreen.empty() ? MAIN_SCREEN : startScreen;
-    model.DirtyVariable("screen");
+    dirtyModel("screen");
     display();
     engine.scripts().menuOpened(name);
     if (openedCallback)
@@ -388,7 +396,7 @@ struct Menu::Impl {
       return;
     screenStack.push_back(screen);
     screen = target;
-    model.DirtyVariable("screen");
+    dirtyModel("screen");
   }
 
   void goBack() {
@@ -398,7 +406,7 @@ struct Menu::Impl {
     }
     screen = screenStack.back();
     screenStack.pop_back();
-    model.DirtyVariable("screen");
+    dirtyModel("screen");
     save().writeIfChanged();
   }
 

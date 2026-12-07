@@ -166,6 +166,48 @@ TEST_CASE(ui_model_event_calls_the_lua_function_with_the_documents_arguments) {
   steps.step(1, [game] { CHECK_EQ(gameString(*game, "bought"), std::string("pear7")); });
 }
 
+// A handler that removes its own model (a "close" button) or makes it again: RmlUi is still in that model's event, so
+// the model goes once the handler returns, and frames go on
+TEST_CASE(ui_model_event_handler_may_remove_its_own_model) {
+  Engine *game = &engine;
+  lua(*game, R"(
+    game.bought = ""
+    ui.model("hud", { score = 0, lives = 3, hot = false, items = {},
+                      buy = function(id, what)
+                        ui.model("hud", { buy = function() game.bought = "rebuilt" end }) -- its handlers replaced
+                        game.bought = "removed"
+                        ui.removeModel("hud")
+                      end })
+    ui.load("../tests/fixtures/ui/model.rml")
+  )");
+  steps.step(2, [game] { click(*game, "buy"); });
+  steps.step(3, [game] {
+    CHECK_EQ(gameString(*game, "bought"), std::string("removed"));
+    CHECK(game->ui().findModel("hud") == nullptr);
+  });
+}
+
+// Removed and made again inside its own handler: not yet (RmlUi is still in its event), nil and a warning; on a later
+// frame the name is free again
+TEST_CASE(ui_model_removed_in_its_handler_can_be_made_again_later) {
+  Engine *game = &engine;
+  lua(*game, R"(
+    game.bought = ""
+    ui.model("hud", { score = 0, lives = 3, hot = false, items = {},
+                      buy = function()
+                        ui.removeModel("hud")
+                        game.bought = ui.model("hud", { score = 1 }) == nil and "refused" or "made"
+                      end })
+    ui.load("../tests/fixtures/ui/model.rml")
+  )");
+  steps.step(2, [game] { click(*game, "buy"); });
+  steps.step(2, [game] {
+    CHECK_EQ(gameString(*game, "bought"), std::string("refused"));
+    lua(*game, R"(game.bought = ui.model("hud", { score = 2 }) == nil and "refused" or "made")");
+    CHECK_EQ(gameString(*game, "bought"), std::string("made"));
+  });
+}
+
 // The model made again (a game script that runs again after Stop) keeps the documents bound to it
 TEST_CASE(ui_model_made_again_keeps_the_bound_document) {
   Engine *game = &engine;

@@ -62,6 +62,8 @@ int main(int argc, char **argv) {
     if (name == test)
       startup(engine, engine.saveData()); // before run(): what the game would have configured, and what was saved
   engine.run(*host);
+  if (!host->finished()) // not a pass: what was left to check never ran
+    testing::context().fail("the engine stopped before the test was over (an error out of a frame: see the log)");
 
   const std::vector<std::string> &failures = testing::context().failures;
   if (failures.empty()) {

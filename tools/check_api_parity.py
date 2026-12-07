@@ -151,6 +151,7 @@ C_PLUS_PLUS_ONLY = {
     ("GameTween", "tick"): "the engine calls it once per frame",
     ("GameTween", "clear"): "the engine calls it when a play session ends",
     ("GameUI", "isLoaded"): "ScriptOwnership asks before ui.load, to tell a document the game already had from a new one",
+    ("GameUI", "update"): "the engine calls it once a frame, to finish removing models removed inside their own event handlers",
     ("GameUI", "dropClicks"): "the script system calls it when an entity goes (see systems/scriptOwnership.h)",
     ("GameTime", "cancelOwned"): "the script system calls it when an entity goes (see systems/scriptOwnership.h)",
     ("GameTween", "cancelOwned"): "the script system calls it when an entity goes (see systems/scriptOwnership.h)",

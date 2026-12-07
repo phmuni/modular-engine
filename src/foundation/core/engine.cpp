@@ -436,13 +436,18 @@ void Engine::update(bool &isRunning, bool pollInput) {
   {
   PROFILE_SCOPE("animation events");
   // State machines that changed state: C++ listeners, then the entity's script
+  // The listener lists are copied before each round: a listener may register another (a push that would move the
+  // list under the loop); one that destroys the entity ends its round
   for (const AnimationSystem::StateChange &change : animationSystem.takeStateChanges()) {
     if (!isAlive(change.entity))
       continue;
-    for (const auto &listener : m_animationListeners)
-      listener(entity(change.entity), change.from, change.to, change.layer);
-    m_systemManager.getSystem<ScriptSystem>().animationStateChanged(change.entity, change.from, change.to,
-                                                                    change.layer);
+    const auto listeners = m_animationListeners;
+    for (const auto &listener : listeners)
+      if (isAlive(change.entity))
+        listener(entity(change.entity), change.from, change.to, change.layer);
+    if (isAlive(change.entity))
+      m_systemManager.getSystem<ScriptSystem>().animationStateChanged(change.entity, change.from, change.to,
+                                                                      change.layer);
   }
   // Animation events, after the state changes. What a listener does (a destroyed entity, a machine removed) may make
   // more events (the windows it closes), which are delivered in the rounds after, a few at most.
@@ -454,7 +459,8 @@ void Engine::update(bool &isRunning, bool pollInput) {
       animationSystem.announce(pending);
       if (!isAlive(pending.entity))
         continue;
-      for (const auto &listener : m_animationEventListeners)
+      const auto listeners = m_animationEventListeners;
+      for (const auto &listener : listeners)
         if (isAlive(pending.entity))
           listener(entity(pending.entity), pending.event);
       if (isAlive(pending.entity))
@@ -467,9 +473,15 @@ void Engine::update(bool &isRunning, bool pollInput) {
     PROFILE_SCOPE("camera rigs");
     cameraSystem.updateRigs(timeSystem.getDeltaTime(), m_systemManager);
     // Lock-on changes of the frame (the game's own calls, and the rig letting go or switching), told once it moved
+    // C++ listeners: a follower gone by now has nothing to be told, a target gone is told as no target (-1). The
+    // scripts are always told (ScriptSystem sorts out what is gone: the game script still hears the lock ended)
     for (const auto &[follower, target] : cameraSystem.takeLockChanges()) {
-      for (const auto &listener : m_lockListeners)
-        listener(follower, target);
+      if (isAlive(follower)) {
+        const Entity alive = target != -1 && isAlive(target) ? target : -1;
+        const auto listeners = m_lockListeners;
+        for (const auto &listener : listeners)
+          listener(follower, alive);
+      }
       m_systemManager.getSystem<ScriptSystem>().lockChanged(follower, target);
     }
   }
@@ -493,6 +505,7 @@ void Engine::update(bool &isRunning, bool pollInput) {
   {
     PROFILE_SCOPE("game ui update");
     // After the app, so data models it changed this frame are shown this frame
+    m_ui.update();
     m_systemManager.getSystem<GameUISystem>().update(state.isToggled(Toggle::UIDebugger),
                                                      timeSystem.getUnscaledDeltaTime());
   }

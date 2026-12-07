@@ -524,7 +524,8 @@ bool StreamingSystem::isProtected(const Area &area) {
 }
 
 void StreamingSystem::announce(const std::vector<Listener> &listeners, const std::string &scene, bool loaded) {
-  for (const Listener &listener : listeners)
+  const std::vector<Listener> copy = listeners; // a listener may register another
+  for (const Listener &listener : copy)
     listener(scene);
   auto &scripts = m_engine.getSystemManager().getSystem<ScriptSystem>();
   if (loaded)
@@ -536,6 +537,9 @@ void StreamingSystem::announce(const std::vector<Listener> &listeners, const std
 // Brings each area's state in line with the scenes that are open and the requests still waiting, telling the game
 void StreamingSystem::sync() {
   const EntityManager &entities = m_engine.getEntityManager();
+  // The game is told after the areas are all brought in line: what it does then (streaming.start of another world,
+  // stop) may replace the areas, which must not happen under this loop
+  std::vector<std::pair<std::string, bool>> announcements; // scene, loaded
   for (Area &area : m_areas) {
     const bool open = entities.findSceneByKey(area.key) != -1;
     bool loadWaiting = false, unloadWaiting = false;
@@ -549,7 +553,7 @@ void StreamingSystem::sync() {
     case StreamingState::Unloaded:
       if (open) {
         state = StreamingState::Loaded;
-        announce(m_loaded, area.info.scene, true);
+        announcements.emplace_back(area.info.scene, true);
       } else if (loadWaiting) {
         state = StreamingState::Loading;
       }
@@ -557,7 +561,7 @@ void StreamingSystem::sync() {
     case StreamingState::Loading:
       if (open) {
         state = StreamingState::Loaded;
-        announce(m_loaded, area.info.scene, true);
+        announcements.emplace_back(area.info.scene, true);
       } else if (!loadWaiting) {
         state = StreamingState::Unloaded; // the file could not be read: the log says why
         area.failed = true;
@@ -566,7 +570,7 @@ void StreamingSystem::sync() {
     case StreamingState::Loaded:
       if (!open) {
         state = StreamingState::Unloaded;
-        announce(m_unloaded, area.info.scene, false);
+        announcements.emplace_back(area.info.scene, false);
       } else if (unloadWaiting) {
         state = StreamingState::Unloading;
       }
@@ -574,13 +578,15 @@ void StreamingSystem::sync() {
     case StreamingState::Unloading:
       if (!open) {
         state = StreamingState::Unloaded;
-        announce(m_unloaded, area.info.scene, false);
+        announcements.emplace_back(area.info.scene, false);
       } else if (!unloadWaiting) {
         state = StreamingState::Loaded; // it was refused
       }
       break;
     }
   }
+  for (const auto &[scene, loaded] : announcements)
+    announce(loaded ? m_loaded : m_unloaded, scene, loaded);
 }
 
 // Removed areas: an open one is unloaded (a protected one stays open, now an ordinary scene), one still loading waits

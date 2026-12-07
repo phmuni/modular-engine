@@ -89,7 +89,8 @@ struct GameProgress::Impl {
       return emptySlot(); // a new slot
     try {
       nlohmann::json parsed = nlohmann::json::parse(stream);
-      if (!parsed.is_object() || parsed.value("format", "") != kFormat)
+      if (!parsed.is_object() || !parsed.contains("format") || !parsed["format"].is_string() ||
+          parsed["format"].get<std::string>() != kFormat)
         throw std::runtime_error("not a save slot");
       normalize(parsed);
       return parsed;
@@ -139,12 +140,18 @@ int GameProgress::slot() const { return m_impl->slot; }
 std::vector<SaveSlotInfo> GameProgress::slots() const {
   const Impl &impl = *m_impl;
   std::vector<SaveSlotInfo> result;
+  // What the slot says of itself; a field of the wrong type (an edited file) reads as missing
   auto describe = [](int number, const nlohmann::json &slot) {
+    const auto numberOf = [&slot](const char *key) {
+      const auto found = slot.find(key);
+      return found != slot.end() && found->is_number() ? found->get<double>() : 0.0;
+    };
     SaveSlotInfo info;
     info.slot = number;
-    info.scene = slot.value("scene", std::string());
-    info.savedAt = slot.value("savedAt", 0.0);
-    info.playTime = slot.value("playTime", 0.0);
+    const auto scene = slot.find("scene");
+    info.scene = scene != slot.end() && scene->is_string() ? scene->get<std::string>() : std::string();
+    info.savedAt = numberOf("savedAt");
+    info.playTime = numberOf("playTime");
     return info;
   };
   const std::filesystem::path dir = impl.folder();
@@ -155,10 +162,13 @@ std::vector<SaveSlotInfo> GameProgress::slots() const {
   }
   static const std::regex name(R"(slot_([0-9]+)\.json)");
   std::error_code error;
-  for (const auto &entry : std::filesystem::directory_iterator(dir, error)) {
+  std::filesystem::directory_iterator it(dir, error), end;
+  for (; !error && it != end; it.increment(error)) { // the non-throwing increment: a folder that changes underneath
+    const std::filesystem::directory_entry &entry = *it;
     std::smatch match;
     const std::string file = entry.path().filename().string();
-    if (!entry.is_regular_file() || !std::regex_match(file, match, name))
+    std::error_code kind;
+    if (!entry.is_regular_file(kind) || !std::regex_match(file, match, name))
       continue;
     int number = 0;
     try {
@@ -170,7 +180,9 @@ std::vector<SaveSlotInfo> GameProgress::slots() const {
       continue;
     std::ifstream stream(entry.path());
     const nlohmann::json slot = nlohmann::json::parse(stream, nullptr, false);
-    if (slot.is_discarded() || !slot.is_object() || slot.value("format", "") != kFormat)
+    const auto format = slot.is_object() ? slot.find("format") : slot.end();
+    if (slot.is_discarded() || !slot.is_object() || format == slot.end() || !format->is_string() ||
+        format->get<std::string>() != kFormat)
       continue;
     result.push_back(describe(number, slot));
   }
