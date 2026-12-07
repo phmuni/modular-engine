@@ -6,11 +6,13 @@
 #include "foundation/ecs/systemManager.h"
 #include "rendering/viewRect.h"
 #include "systems/editor/assetBrowser.h"
+#include "systems/editor/scatterBrush.h"
 #include "systems/streamingSystem.h"
 #include <SDL3/SDL.h>
 #include <glm/glm.hpp>
 #include <imgui/imgui.h>
 #include <glm/gtc/quaternion.hpp>
+#include <random>
 #include <string>
 #include "systems/editor/assetHistory.h"
 #include "systems/editor/animatorDocument.h"
@@ -70,6 +72,17 @@ public:
   void setAlignToSurface(bool enabled) { m_gizmoAlign = enabled; }
   // The gizmo bar's "Solid": moving, turning and resizing stop against other models
   void setGizmoSolid(bool enabled) { m_gizmoSolid = enabled; }
+  // The Scatter window (View > Scatter; editor/scatterTool.cpp): a brush that spreads models and prefabs (trees, rocks)
+  // over the surfaces under it. With `painting` on, a drag in the view adds instances, Shift+drag removes them; each
+  // stroke is one undo step. Instances go under an entity named "Scatter" (tag "scatter") of the active scene.
+  struct Scatter {
+    bool painting = false;
+    std::vector<std::string> assets; // relative to assets/ ("models/rock.glb", "prefabs/tree.json"), picked at random
+    scatterBrush::Settings settings;
+  };
+  Scatter &scatter() { return m_scatter; }
+  bool scatterShown() const { return m_showScatter; }
+  void setShowScatter(bool shown) { m_showScatter = shown; }
   // The gizmo bar's Resize tool (T): a handle on each face of the selection
   void setResizeTool() { m_gizmoOperation = GizmoOperation::Resize; }
   // The Game panel is the window ImGui has focused
@@ -411,6 +424,18 @@ private:
   bool jointEditActive(Engine &engine, ComponentManager &componentManager);
   void renderJointGizmo(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   bool m_showWorld = false;
+  // The scatter brush (see scatter())
+  Scatter m_scatter;
+  bool m_showScatter = false;
+  bool m_scatterStroke = false;     // a stroke (the left button held after a press in the view) is going on
+  glm::vec3 m_scatterLastDab{0.0f}; // where the stroke last added or removed
+  std::mt19937 m_scatterRng{20261207u};
+  bool m_scatterActive = false;     // the view's clicks paint this frame (Paint on, editing, the editor has the view)
+  void renderScatterWindow(Engine &engine);
+  void updateScatterBrush(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  Entity scatterGroup(Engine &engine, ComponentManager &componentManager); // the active scene's, made when missing
+  void scatterDab(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
+                  const glm::vec3 &center, bool erase);
   StreamingWorld m_worldEdit;      // the world as the window shows it (kept while edits wait for a save)
   bool m_worldDirty = false;       // edited since the last save
   std::string m_worldEditPath;     // the world file m_worldEdit was taken from (edits never go to another one)

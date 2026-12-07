@@ -248,6 +248,7 @@ void EditorUISystem::buildDefaultLayout(ImGuiID dockSpace, float width, float he
   settings = ImGui::DockBuilderSplitNode(leftColumn, ImGuiDir_Down, 0.45f, nullptr, &leftColumn);
   ImGui::DockBuilderDockWindow("Scene Explorer", leftColumn);
   ImGui::DockBuilderDockWindow("Settings", settings);
+  ImGui::DockBuilderDockWindow("Scatter", settings); // a tab beside Settings, until it is opened
   ImGui::DockBuilderDockWindow("Properties", rightColumn);
   ImGui::DockBuilderDockWindow("Assets", bottom);
   ImGui::DockBuilderDockWindow("Profiler", bottom); // a tab beside Assets, until it is opened
@@ -906,6 +907,8 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   updateAutoBounds(engine); // the areas that follow their scene, before the World window shows them
   if (panels && m_showWorld)
     renderWorldWindow(engine, systemManager, componentManager);
+  if (panels && m_showScatter)
+    renderScatterWindow(engine);
   if (panels && m_showAnimator)
     renderAnimatorWindow(engine, systemManager, componentManager);
   else
@@ -930,6 +933,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   handleAssetDrop(engine, systemManager, componentManager);
   renderSceneLoadDialog(engine);
   renderSaveAsDialog(engine);
+  updateScatterBrush(engine, systemManager, componentManager); // with Paint on, the view's clicks are the brush's
   handleClickSelection(engine, systemManager, componentManager);
   endEditTracking(engine);
   commitAssetEdit(engine);
@@ -1202,6 +1206,10 @@ void EditorUISystem::handleClickSelection(Engine &engine, SystemManager &systemM
                                           ComponentManager &componentManager) {
   const ImGuiIO &io = ImGui::GetIO();
   if (!m_viewForEditor) { // the game is playing: its clicks are its own
+    m_marquee.active = false;
+    return;
+  }
+  if (m_scatterActive) { // the scatter brush has the view's clicks
     m_marquee.active = false;
     return;
   }

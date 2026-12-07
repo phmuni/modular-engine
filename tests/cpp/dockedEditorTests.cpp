@@ -534,3 +534,106 @@ TEST_CASE(docked_editor_resize_handles_of_a_root_input) {
     CHECK_NEAR(character.body.position().y, 2.0f, 0.05f);
   });
 }
+
+// The scatter brush (View > Scatter): a drag in the view paints instances on the floor, as one undo step; Shift+drag
+// removes them. A floor (top at y = 0) and the camera above and in front, as for the body drags.
+namespace {
+EditorUISystem::Scatter &scatterSetup(Engine &engine) {
+  engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(20, 1, 20));
+  engine.tryGet<Camera>(engine.getSystemManager().getSystem<CameraSystem>().getActiveCamera())
+      ->lookAt(glm::vec3(0, 7, 7), glm::vec3(0, 0, -1));
+  showEditor(engine, true);
+  engine.time().setPaused(true);
+  auto &editor = editorOf(engine);
+  editor.setShowScatter(true);
+  auto &scatter = editor.scatter();
+  scatter.painting = true;
+  scatter.assets = {"models/cylinder/cylinder.obj"}; // 1 wide, 1 high, centered on its origin
+  scatter.settings.radius = 2.0f;
+  scatter.settings.density = 50.0f; // 6 in a circle of radius 2
+  scatter.settings.spacing = 1.0f;
+  scatter.settings.scaleMin = scatter.settings.scaleMax = 1.0f;
+  scatter.settings.randomYaw = false;
+  return scatter;
+}
+
+// A stroke: presses at `from`, moves to `to` in steps, lets go
+void stroke(Engine &engine, testing::Steps &steps, const glm::vec3 &from, const glm::vec3 &to) {
+  steps.step(6, [&engine, from]() { mouseEvent(screenOf(engine, from), SDL_EVENT_MOUSE_MOTION); });
+  steps.step(2, [&engine, from]() { mouseEvent(screenOf(engine, from), SDL_EVENT_MOUSE_BUTTON_DOWN); });
+  for (int part = 1; part <= 4; ++part)
+    steps.step(2, [&engine, from, to, part]() {
+      mouseEvent(glm::mix(screenOf(engine, from), screenOf(engine, to), part / 4.0f), SDL_EVENT_MOUSE_MOTION);
+    });
+  steps.step(3, [&engine, to]() { mouseEvent(screenOf(engine, to), SDL_EVENT_MOUSE_BUTTON_UP); });
+}
+
+std::vector<GameEntity> scattered(Engine &engine) {
+  std::vector<GameEntity> found;
+  for (const GameEntity &group : engine.findTagged("scatter"))
+    for (Entity child : engine.getChildren(group.id()))
+      found.push_back(engine.entity(child));
+  return found;
+}
+} // namespace
+
+TEST_CASE(docked_editor_scatter_paints_on_the_floor_input) {
+  scatterSetup(engine);
+  stroke(engine, steps, glm::vec3(-1, 0, 0), glm::vec3(1, 0, 0));
+  steps.step(2, [&engine]() {
+    const std::vector<GameEntity> placed = scattered(engine);
+    CHECK(placed.size() >= 6); // the first dab fills its circle, the moves add more beside it
+    CHECK(engine.findTagged("scatter").size() == 1);
+    for (size_t i = 0; i < placed.size(); ++i) {
+      const glm::vec3 at = placed[i].position();
+      CHECK_NEAR(at.y, 0.5f, 0.02f); // standing on the floor
+      CHECK_NEAR(placed[i].rotation(), glm::vec3(0.0f), 0.01f);
+      CHECK(std::abs(at.x) <= 3.5f && std::abs(at.z) <= 2.5f);
+      for (size_t j = i + 1; j < placed.size(); ++j) {
+        const glm::vec3 other = placed[j].position();
+        CHECK(glm::distance(glm::vec2(at.x, at.z), glm::vec2(other.x, other.z)) >= 1.0f - 1e-3f);
+      }
+    }
+    CHECK_EQ(editorOf(engine).selectedEntity, -1); // the clicks painted, they did not select the floor
+    engine.undo();
+  });
+  steps.step(2, [&engine]() {
+    CHECK(scattered(engine).empty()); // the stroke is one undo step
+    CHECK(engine.findTagged("scatter").empty());
+    CHECK(engine.find("Floor").valid());
+  });
+}
+
+TEST_CASE(docked_editor_scatter_shift_drag_erases_input) {
+  scatterSetup(engine);
+  stroke(engine, steps, glm::vec3(-1, 0, 0), glm::vec3(1, 0, 0));
+  size_t *before = new size_t(0);
+  steps.step(2, [&engine, before]() {
+    *before = scattered(engine).size();
+    CHECK(*before >= 6);
+    pressWithShift(SDL_SCANCODE_LSHIFT, true);
+  });
+  // A small brush at the left end: only what is near it goes
+  steps.step(1, [&engine]() { editorOf(engine).scatter().settings.radius = 1.5f; });
+  stroke(engine, steps, glm::vec3(-1, 0, 0), glm::vec3(-1, 0, 0.01f));
+  steps.step(2, [&engine, before]() {
+    pressWithShift(SDL_SCANCODE_LSHIFT, false);
+    const std::vector<GameEntity> left = scattered(engine);
+    CHECK(left.size() < *before);
+    for (const GameEntity &entity : left) {
+      const glm::vec3 at = entity.position();
+      CHECK(glm::distance(glm::vec2(at.x, at.z), glm::vec2(-1, 0)) > 1.5f - 0.1f); // the brush is where a pixel points, a few cm off
+    }
+    CHECK(engine.find("Floor").valid()); // only the brush's instances are removed
+    delete before;
+  });
+}
+
+TEST_CASE(docked_editor_scatter_off_clicks_select_again_input) {
+  scatterSetup(engine).painting = false;
+  stroke(engine, steps, glm::vec3(0, 0, 0), glm::vec3(0, 0, 0.01f));
+  steps.step(2, [&engine]() {
+    CHECK(scattered(engine).empty());
+    CHECK_EQ(editorOf(engine).selectedEntity, engine.find("Floor").id());
+  });
+}
