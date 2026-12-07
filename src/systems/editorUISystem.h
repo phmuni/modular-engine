@@ -292,6 +292,8 @@ private:
   // the turn itself in 15 degree steps from where the drag started
   glm::vec3 snappedRotation(const glm::quat &dragged) const;
   // `grab`: the point of the entity held under the cursor, an offset from its origin in its own frame (zero: the origin)
+  bool hierarchyBounds(SystemManager &systemManager, ComponentManager &componentManager, Entity root,
+                       glm::vec3 &boundsMin, glm::vec3 &boundsMax) const;
   bool alignToSurface(SystemManager &systemManager, ComponentManager &componentManager, Transform &transform,
                       bool snapped, const glm::vec3 &grab = glm::vec3(0.0f));
   // Dragging by the body (Move, whatever the Align toggle says): pressing on a model and dragging it keeps the grabbed point under the cursor (not

@@ -2573,19 +2573,66 @@ glm::vec3 EditorUISystem::snappedRotation(const glm::quat &dragged) const {
   return eulerOf(glm::angleAxis(stepped, axis) * m_dragStartRotation);
 }
 
+// The box of what an entity is, in its own frame before its scale: its model, the models of everything below it (a
+// character's mesh, its sword) and a CharacterController's capsule, which is what stands on the ground. False when
+// there is none of those.
+bool EditorUISystem::hierarchyBounds(SystemManager &systemManager, ComponentManager &componentManager, Entity root,
+                                     glm::vec3 &boundsMin, glm::vec3 &boundsMax) const {
+  const Transform *rootTransform = componentManager.tryGet<Transform>(root);
+  if (!rootTransform)
+    return false;
+  auto &transformSystem = systemManager.getSystem<TransformSystem>();
+  auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
+  const glm::mat4 toLocal = glm::inverse(transformSystem.calculateModelMatrix(*rootTransform));
+  boundsMin = glm::vec3(std::numeric_limits<float>::max());
+  boundsMax = glm::vec3(-std::numeric_limits<float>::max());
+  bool any = false;
+  const auto add = [&](const glm::vec3 &point) {
+    boundsMin = glm::min(boundsMin, point);
+    boundsMax = glm::max(boundsMax, point);
+    any = true;
+  };
+  componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
+    Entity up = entity;
+    for (int guard = 0; guard < 256 && up != -1 && up != root; ++guard)
+      up = transformSystem.getParent(componentManager, up);
+    const Transform *transform = componentManager.tryGet<Transform>(entity);
+    if (up != root || !transform)
+      return;
+    const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
+    const glm::vec3 low = mesh.getBoundsMin(), high = mesh.getBoundsMax();
+    if (entity == root) { // its own: exactly the mesh's box
+      add(low);
+      add(high);
+      return;
+    }
+    const glm::mat4 toRoot = toLocal * transformSystem.calculateModelMatrix(*transform);
+    for (int corner = 0; corner < 8; ++corner)
+      add(glm::vec3(toRoot * glm::vec4(corner & 1 ? high.x : low.x, corner & 2 ? high.y : low.y,
+                                       corner & 4 ? high.z : low.z, 1.0f)));
+  });
+  if (const CharacterController *controller = componentManager.tryGet<CharacterController>(root)) {
+    // Upright, around the origin, not scaled
+    const glm::vec3 half(controller->radius, controller->height * 0.5f, controller->radius);
+    const glm::vec3 scale = glm::max(glm::abs(rootTransform->scale), glm::vec3(1e-4f));
+    add(-half / scale);
+    add(half / scale);
+  }
+  return any;
+}
+
 bool EditorUISystem::alignToSurface(SystemManager &systemManager, ComponentManager &componentManager,
                                     Transform &transform, bool snapped, const glm::vec3 &grab) {
-  const auto *model = componentManager.tryGet<Model>(m_gizmoEntity);
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
   const Entity cameraEntity = cameraSystem.getActiveCamera();
   const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
   const ImGuiIO &io = ImGui::GetIO();
-  if (!model || !camera || m_viewRect.z <= 0.0f || m_viewRect.w <= 0.0f)
+  glm::vec3 boundsMin, boundsMax; // the whole of it: a character selected by its root rests on its feet
+  if (!camera || m_viewRect.z <= 0.0f || m_viewRect.w <= 0.0f ||
+      !hierarchyBounds(systemManager, componentManager, m_gizmoEntity, boundsMin, boundsMax))
     return false;
 
   auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
-  const Mesh &mesh = resourceSystem.getMesh(model->meshHandle);
-  const glm::vec3 boundsMin = mesh.getBoundsMin(), boundsMax = mesh.getBoundsMax();
   const glm::mat4 viewProjection = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);
   const glm::vec2 mouse(io.MousePos.x, io.MousePos.y);
 
