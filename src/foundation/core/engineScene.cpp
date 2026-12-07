@@ -807,7 +807,8 @@ bool Engine::useSaveSlot(int slot) {
   }
   if (slot == progress.slot())
     return true;
-  progress.writeIfChanged(savedSceneName());
+  if (m_autosave)
+    progress.writeIfChanged(savedSceneName()); // without autosave, what was not saved is dropped
   if (!progress.useSlot(slot))
     return false;
   applySavedProgress();

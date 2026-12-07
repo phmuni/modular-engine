@@ -293,3 +293,33 @@ TEST_CASE(save_slot_switched_during_play_is_put_back_at_stop) {
   });
   steps.step(3, [&engine] { CHECK_EQ(engine.progress().slot(), 1); });
 }
+
+TEST_CASE(save_slot_autosaves_unless_switched_off) {
+  const std::string folder = testing::tempDir("autosave");
+  engine.saveData().setFolder(folder);
+  load(engine, steps);
+  steps.step(1, [&engine, folder] {
+    CHECK(engine.autosave()); // on by default
+    CHECK(engine.useSaveSlot(1));
+    engine.destroyEntity(engine.findEntity("Chest"));
+    CHECK(!std::filesystem::exists(folder + "/slot_1.json")); // not at once: about a second later
+  });
+  steps.step(70, [&engine, folder] {
+    CHECK(std::filesystem::exists(folder + "/slot_1.json"));
+    CHECK(!engine.progress().isDirty());
+    // Off: only an explicit save writes, and switching slots drops what was not saved
+    engine.setAutosave(false);
+    CHECK(engine.useSaveSlot(2));
+    engine.destroyEntity(engine.findEntity("Door"));
+  });
+  steps.step(70, [&engine, folder] {
+    CHECK(!std::filesystem::exists(folder + "/slot_2.json"));
+    CHECK(engine.useSaveSlot(1));
+    CHECK(engine.useSaveSlot(2));
+    CHECK(!engine.progress().isDestroyed(sceneName(), "door0001")); // dropped
+    CHECK(engine.progress().slots().size() == 1);
+    engine.destroyEntity(engine.findEntity("Door"));
+    CHECK(engine.writeSave()); // a bonfire
+    CHECK(std::filesystem::exists(folder + "/slot_2.json"));
+  });
+}

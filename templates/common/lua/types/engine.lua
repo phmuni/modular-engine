@@ -1848,7 +1848,8 @@ function save.write() end
 ---Picks save slot `slot` (1, 2, ...): one playthrough each, in its own file. A slot holds its own values
 ---(setSlotValue), the scene entities the game destroyed and the entities' state (Entity:setSavedState). Pick it before
 ---loading the level: with the game running the entities it says were destroyed leave the open scenes too, but those
----another slot destroyed do not come back. The slot in use before is written first if it changed. Until a slot is
+---another slot destroyed do not come back. With autosave (setAutosave) the slot in use before is written first if it
+---changed; without it, what it did not save is dropped. Until a slot is
 ---picked nothing is recorded: scenes load as their files have them. The save.set/get values belong to the whole game,
 ---not to slots.
 ---@param slot integer
@@ -1888,6 +1889,16 @@ function save.slotValue(key, fallback) end
 ---Forgets the destruction and state of the entities that respawn (Entity.respawns), as resting at a bonfire does.
 ---Load the scene again to bring them back: save.respawn(); engine.loadScene(...).
 function save.respawn() end
+
+---Autosave (on by default): the save slot writes itself about a second after something in it changes, and when the
+---game closes, as in Dark Souls. Off: only save.write() saves the slot (at bonfires, checkpoints); quitting or
+---switching slots drops what was not saved. An editor Play session never autosaves.
+---@param enabled boolean
+function save.setAutosave(enabled) end
+
+---Whether the save slot saves itself (see setAutosave).
+---@return boolean
+function save.autosave() end
 
 ---Seconds played in the save slot (real time while the game runs, not paused).
 ---@return number

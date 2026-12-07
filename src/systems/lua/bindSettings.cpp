@@ -93,6 +93,8 @@ void LuaBindings::bindSettings() {
   });
   save.set_function("respawn", [this]() { engine.progress().respawn(); });
   save.set_function("playTime", [this]() { return engine.progress().playTime(); });
+  save.set_function("setAutosave", [this](bool enabled) { engine.setAutosave(enabled); });
+  save.set_function("autosave", [this]() { return engine.autosave(); });
 
   // settings: the player's options (see systems/playerSettings.h); a name that is not one is reported
   sol::table settings = lua.create_named_table("settings");

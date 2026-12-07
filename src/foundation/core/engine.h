@@ -788,10 +788,18 @@ public:
   // them) and per-entity state (GameEntity::setSavedState). progress() is the slot in use. Until a game picks a slot
   // nothing is recorded.
   GameProgress &progress();
-  // Picks the slot (from 1) and reads it, writing the one in use first if it changed. With the game running, the
+  // Picks the slot (from 1) and reads it; with autosave the one in use is written first if it changed, without it
+  // its unsaved changes are dropped. With the game running, the
   // entities the slot says were destroyed leave the open scenes too (pick the slot before loading the level: the
   // ones another slot destroyed do not come back). False for a slot below 1.
   bool useSaveSlot(int slot);
+  // Autosave, on by default: the slot saves itself as in Dark Souls, written within kAutosaveSeconds (real time,
+  // while the game runs) of a change, and when the game quits. Off: only writeSave() writes it (bonfires,
+  // checkpoints), and quitting or switching slots without saving loses what changed since. An editor test session
+  // (Play) never autosaves: Stop throws its progress away.
+  static constexpr float kAutosaveSeconds = 1.0f;
+  void setAutosave(bool enabled) { m_autosave = enabled; }
+  bool autosave() const { return m_autosave; }
   // Writes the saved data (save.json) and the slot in use, noting the active scene in the slot; true if both worked
   // (no slot in use counts as worked)
   bool writeSave();
@@ -1109,6 +1117,8 @@ private:
   // game runs, never in the editor's Editing
   void applySavedProgress(int scene = -1);
   int m_playSlot = 0; // the save slot in use at Play, back at Stop
+  float m_autosaveWait = 0.0f; // real seconds since the slot changed, toward the next autosave
+  bool m_autosave = true;
   bool m_screenshotKeyDown = false;
   bool m_quitRequested = false;
   bool m_cursorVisible = true;

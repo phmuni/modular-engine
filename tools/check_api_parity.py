@@ -49,6 +49,8 @@ ENGINE_ALIASES = {
     "destroyEntity": "destroy",
     "useSaveSlot": "save.useSlot",
     "writeSave": "save.write",
+    "setAutosave": "save.setAutosave",
+    "autosave": "save.autosave",
     "setParent": "Entity.setParent",
     "teleport": "Entity.teleport",
     "attachToBone": "Entity.attachTo",

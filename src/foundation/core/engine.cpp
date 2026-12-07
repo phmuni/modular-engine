@@ -112,8 +112,10 @@ void Engine::shutdown() {
   rememberWindow(); // before the save data is written
   m_systemManager.getSystem<SaveData>().writeIfChanged();
   // The slot in use, if it changed; not what an editor test session did (Stop would have thrown that away)
-  if (!isTesting())
-    m_systemManager.getSystem<GameProgress>().writeIfChanged(savedSceneName());
+  // With autosave, always (the time played changes without marking the slot changed); without it, quitting is not
+  // saving: the game saves at its bonfires
+  if (!isTesting() && m_autosave && m_systemManager.getSystem<GameProgress>().slot() >= 1)
+    m_systemManager.getSystem<GameProgress>().write(savedSceneName());
   // Attempt to clean up renderer and SDL; the game UI frees its GPU resources first, while the context is alive
   m_systemManager.getSystem<GameUISystem>().shutdown();
   Profiler::global().shutdown(); // its GL queries, while the context is alive
@@ -371,6 +373,18 @@ void Engine::update(bool &isRunning, bool pollInput) {
     m_systemManager.getSystem<ScriptSystem>().update(timeSystem.getDeltaTime());
   }
 
+  // Autosave: the save slot writes itself shortly after it changes (Dark Souls style); a test session in the editor
+  // does not
+  GameProgress &progress = m_systemManager.getSystem<GameProgress>();
+  if (m_autosave && !isFrozen() && !isTesting() && progress.slot() >= 1 && progress.isDirty()) {
+    m_autosaveWait += timeSystem.getUnscaledDeltaTime();
+    if (m_autosaveWait >= kAutosaveSeconds) {
+      progress.write(savedSceneName());
+      m_autosaveWait = 0.0f;
+    }
+  } else {
+    m_autosaveWait = 0.0f;
+  }
   {
     PROFILE_SCOPE("scenes");
     // Scene switches wait until the app is done with this frame's entities
