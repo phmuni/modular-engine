@@ -12,7 +12,11 @@
 #include "uiHelpers.h"
 #include <ImGuizmo.h>
 #include <imgui/imgui_internal.h>
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
 #include <memory>
+#include <random>
 
 using namespace testing::ui;
 
@@ -635,5 +639,89 @@ TEST_CASE(docked_editor_scatter_off_clicks_select_again_input) {
   steps.step(2, [&engine]() {
     CHECK(scattered(engine).empty());
     CHECK_EQ(editorOf(engine).selectedEntity, engine.find("Floor").id());
+  });
+}
+
+// The knight's root dragged by the gizmo (Alt held, as while the game plays) while the game runs, Solid on then off.
+// Solid tests the triangles of everything moved against those it reaches: all of the character's against all of the
+// floor's froze the editor for seconds a frame (2.4 s in a Debug build); only the parts that can touch are tested now
+TEST_CASE(docked_editor_gizmo_on_the_playing_knight_stays_quick_input) {
+  engine.loadScene("../assets/scenes/character.json");
+  steps.until([&engine]() { return !engine.isLoadingScene() && engine.find("Knight Model").valid(); }, "the scene", 300);
+  steps.step(2, [&engine]() {
+    showEditor(engine, true);
+    engine.play();
+  });
+  struct State {
+    std::chrono::steady_clock::time_point last{};
+    std::vector<double> solidMs, plainMs; // the frames of the drags, Solid on and off
+    bool solid = true;
+    std::mt19937 rng{7};
+    glm::vec2 cursor{0.0f};
+    glm::vec3 start{0.0f};
+    float farthest = 0.0f;
+  };
+  auto state = std::make_shared<State>();
+  // Each frame of a drag: how long since the last, and how far the knight has been moved
+  const auto tick = [&engine, state]() {
+    const auto now = std::chrono::steady_clock::now();
+    if (state->last.time_since_epoch().count() != 0)
+      (state->solid ? state->solidMs : state->plainMs)
+          .push_back(std::chrono::duration<double, std::milli>(now - state->last).count());
+    state->last = now;
+    state->farthest = std::max(state->farthest, glm::distance(engine.find("Knight").position(), state->start));
+  };
+  steps.step(10, [&engine, state]() {
+    CHECK(engine.isTesting());
+    state->start = engine.find("Knight").position();
+    // Selected once: an Alt press that misses the gizmo picks what is under it (the floor, a wall), as by hand
+    editorOf(engine).selectOnly(engine.find("Knight").id());
+  });
+  for (int round = 0; round < 2; ++round) {
+    steps.step(1, [&engine, state, round]() {
+      editorOf(engine).setGizmoSolid(round == 0);
+      state->solid = round == 0;
+      state->last = {}; // not the frame across the switch
+    });
+    for (int drag = 0; drag < 12; ++drag) {
+      // Onto the gizmo's center (the root, wherever it is now), press, wander, let go
+      steps.step(2, [&engine, state, tick]() {
+        tick();
+        state->cursor = screenOf(engine, engine.find("Knight").position());
+        mouseEvent(state->cursor, SDL_EVENT_MOUSE_MOTION);
+        altKey(true);
+      });
+      steps.step(2, [state, tick]() {
+        tick();
+        mouseEvent(state->cursor, SDL_EVENT_MOUSE_BUTTON_DOWN);
+      });
+      for (int move = 0; move < 20; ++move)
+        steps.step(1, [&engine, state, tick]() {
+          tick();
+          std::uniform_real_distribution<float> step(-25.0f, 25.0f);
+          const glm::vec4 rect = editorOf(engine).gameViewRect();
+          state->cursor = glm::clamp(state->cursor + glm::vec2(step(state->rng), step(state->rng)),
+                                     glm::vec2(rect.x + 5, rect.y + 5), glm::vec2(rect.x + rect.z - 5, rect.y + rect.w - 5));
+          mouseEvent(state->cursor, SDL_EVENT_MOUSE_MOTION);
+        });
+      steps.step(1, [state, tick]() {
+        tick();
+        mouseEvent(state->cursor, SDL_EVENT_MOUSE_BUTTON_UP);
+        altKey(false);
+      });
+    }
+  }
+  steps.step(1, [state]() {
+    CHECK(state->farthest > 1.0f); // the gizmo had it
+    // No Solid frame anywhere near the seconds they took, measured against the same drags without Solid (a slow
+    // software renderer slows both)
+    std::vector<double> plain = state->plainMs;
+    CHECK(!plain.empty() && !state->solidMs.empty());
+    if (plain.empty() || state->solidMs.empty())
+      return;
+    std::nth_element(plain.begin(), plain.begin() + plain.size() / 2, plain.end());
+    const double median = plain[plain.size() / 2];
+    const double worst = *std::max_element(state->solidMs.begin(), state->solidMs.end());
+    CHECK(worst < std::max(1000.0, 20.0 * median));
   });
 }

@@ -184,7 +184,7 @@ SweepResult ModelQueries::sweep(Entity moving, const Transform &from, const glm:
   // Hits a hair behind the start still count: a model resting on a surface touches it within rounding
   const float behind = -1e-4f / length;
 
-  std::vector<size_t> candidates;
+  std::vector<size_t> candidates, facing;
   m_componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
     const auto *transform = m_componentManager.tryGet<Transform>(entity);
     if (entity == moving || !transform || m_componentManager.has<Hidden>(entity) || (accept && !accept(entity)))
@@ -205,9 +205,28 @@ SweepResult ModelQueries::sweep(Entity moving, const Transform &from, const glm:
       if (overlap(triangleBox(vertices[indices[i]], vertices[indices[i + 1]], vertices[indices[i + 2]]), sweptLocal))
         candidates.push_back(i);
 
-    // The moving model's corners running into the obstacle's faces, entering them from outside
+    // The moving model's corners running into the obstacle's faces, entering them from outside: only corners whose
+    // path reaches the candidates' box (a character's thousands of vertices, a floor's few triangles near its feet)
+    Box candidatesBox;
+    for (size_t i : candidates) {
+      candidatesBox.add(vertices[indices[i]]);
+      candidatesBox.add(vertices[indices[i + 1]]);
+      candidatesBox.add(vertices[indices[i + 2]]);
+    }
+    // The path from a hair behind the start (those hits count too) to the end, with room for rayTriangle's edge
+    // tolerance (a fraction of the triangles' size) and rounding
+    const glm::vec3 pathMargin = (candidatesBox.max - candidatesBox.min) * 1e-4f + glm::vec3(1e-4f);
     for (const glm::vec3 &worldVertex : movingWorld) {
+      if (candidates.empty())
+        break;
       const glm::vec3 p = glm::vec3(toLocal * glm::vec4(worldVertex, 1.0f));
+      Box path;
+      path.add(p + deltaLocal * behind);
+      path.add(p + deltaLocal);
+      path.min -= pathMargin;
+      path.max += pathMargin;
+      if (!overlap(path, candidatesBox))
+        continue;
       for (size_t i : candidates) {
         const glm::vec3 &a = vertices[indices[i]], &b = vertices[indices[i + 1]], &c = vertices[indices[i + 2]];
         const glm::vec3 normal = glm::cross(b - a, c - a);
@@ -222,12 +241,32 @@ SweepResult ModelQueries::sweep(Entity moving, const Transform &from, const glm:
       }
     }
 
-    // The obstacle's corners running into the moving model's faces (a pillar's edge against a wall that moves)
+    // The obstacle's corners running into the moving model's faces (a pillar's edge against a wall that moves): the
+    // corners within the move's reach, then only the moving model's faces their paths reach
+    std::vector<glm::vec3> corners;
+    Box cornersPath;
     for (size_t v = 0; v < vertices.size(); ++v) {
       if (!contains(sweptLocal, vertices[v]))
         continue;
       const glm::vec3 q = glm::vec3(movingToLocal * (toWorld * glm::vec4(vertices[v], 1.0f)));
-      for (size_t i = 0; i + 2 < movingIndices.size(); i += 3) {
+      corners.push_back(q);
+      cornersPath.add(q + reverseLocal * behind);
+      cornersPath.add(q + reverseLocal);
+    }
+    if (corners.empty())
+      return;
+    const glm::vec3 movingSize = movingMesh.getBoundsMax() - movingMesh.getBoundsMin();
+    const glm::vec3 reverseMargin = glm::abs(movingSize) * 1e-4f + glm::vec3(1e-4f);
+    cornersPath.min -= reverseMargin;
+    cornersPath.max += reverseMargin;
+    facing.clear();
+    for (size_t i = 0; i + 2 < movingIndices.size(); i += 3)
+      if (overlap(triangleBox(movingVertices[movingIndices[i]], movingVertices[movingIndices[i + 1]],
+                              movingVertices[movingIndices[i + 2]]),
+                  cornersPath))
+        facing.push_back(i);
+    for (const glm::vec3 &q : corners) {
+      for (size_t i : facing) {
         const glm::vec3 &a = movingVertices[movingIndices[i]], &b = movingVertices[movingIndices[i + 1]],
                         &c = movingVertices[movingIndices[i + 2]];
         const glm::vec3 normal = glm::cross(b - a, c - a);
@@ -270,9 +309,15 @@ bool ModelQueries::intersects(Entity moving, const Transform &pose, Entity other
   const auto &vertices = otherMesh.getCollisionVertices();
   const auto &indices = otherMesh.getCollisionIndices();
   std::vector<size_t> nearby;
-  for (size_t i = 0; i + 2 < indices.size(); i += 3)
-    if (overlap(triangleBox(vertices[indices[i]], vertices[indices[i + 1]], vertices[indices[i + 2]]), movedBox))
+  Box nearbyBox; // what of the other model the moving one could touch: only its faces near that are tested
+  for (size_t i = 0; i + 2 < indices.size(); i += 3) {
+    const Box box = triangleBox(vertices[indices[i]], vertices[indices[i + 1]], vertices[indices[i + 2]]);
+    if (overlap(box, movedBox)) {
       nearby.push_back(i);
+      nearbyBox.add(box.min);
+      nearbyBox.add(box.max);
+    }
+  }
   if (nearby.empty())
     return false;
 
@@ -284,9 +329,12 @@ bool ModelQueries::intersects(Entity moving, const Transform &pose, Entity other
   };
   for (size_t m = 0; m + 2 < movingIndices.size(); m += 3) {
     const glm::vec3 &p0 = moved[movingIndices[m]], &p1 = moved[movingIndices[m + 1]], &p2 = moved[movingIndices[m + 2]];
+    const Box movingTriangle = triangleBox(p0, p1, p2);
+    if (!overlap(movingTriangle, nearbyBox))
+      continue;
     for (size_t i : nearby) {
       const glm::vec3 &a = vertices[indices[i]], &b = vertices[indices[i + 1]], &c = vertices[indices[i + 2]];
-      if (!overlap(triangleBox(p0, p1, p2), triangleBox(a, b, c)))
+      if (!overlap(movingTriangle, triangleBox(a, b, c)))
         continue;
       if (edgeThrough(p0, p1, a, b, c) || edgeThrough(p1, p2, a, b, c) || edgeThrough(p2, p0, a, b, c) ||
           edgeThrough(a, b, p0, p1, p2) || edgeThrough(b, c, p0, p1, p2) || edgeThrough(c, a, p0, p1, p2))
