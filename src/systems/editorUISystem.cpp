@@ -3747,6 +3747,16 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
           ImGui::DragFloat("Mouse sensitivity##rig", &rig.orbitSensitivity, 0.005f, 0.01f, 2.0f, "%.3f");
           ImGui::DragFloat("Stick speed##rig", &rig.orbitSpeed, 1.0f, 10.0f, 720.0f, "%.0f deg/s");
         }
+        if (ImGui::TreeNode("Lock-on##rig")) {
+          editString("Tag##rigLock", rig.lockTag);
+          if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("camera.lockOn() picks among the entities with this tag");
+          ImGui::DragFloat("Range##rigLock", &rig.lockRange, 0.1f, 0.0f, 200.0f, "%.1f");
+          ImGui::DragFloat("Break range##rigLock", &rig.lockBreakRange, 0.1f, 0.0f, 200.0f, "%.1f");
+          ImGui::DragFloat("Height##rigLock", &rig.lockHeight, 0.05f, -5.0f, 5.0f, "%.2f");
+          ImGui::DragFloat("Lost sight after##rigLock", &rig.lockLostSight, 0.05f, 0.0f, 30.0f, "%.2f s");
+          ImGui::TreePop();
+        }
         if (!rig.target.empty() && rig.targetEntity == -1)
           ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.3f, 1.0f), "No entity named \"%s\"", rig.target.c_str());
         if (systemManager.getSystem<StateSystem>().isToggled(Toggle::FreeCamera))

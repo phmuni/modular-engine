@@ -71,6 +71,7 @@ end
 
 local function die(self, attacker)
   setState(self, "down")
+  self:removeTag("lockable") -- the player's lock-on lets go of a fallen enemy
   self:stopMoving()
   self.model:lookAt(nil)
   local push = vec3(0, 0.35, 0)
@@ -84,6 +85,7 @@ local function die(self, attacker)
   self:run(function()
     wait(self.getUpAfter)
     self.model:ragdoll(false, { blendBack = self.getUpBlend })
+    self:addTag("lockable")
     self.hits = 0
     resetSword(self)
     setState(self, "patrol")
@@ -114,6 +116,7 @@ function onStart(self)
     end
   end
   self.takeHit = takeHit -- the way another script reaches it: enemy:takeHit()
+  self:addTag("lockable") -- the player's camera can lock on it (camera.lockOn)
   self.hits = 0
   self.clock = 0
   self.cooldown = 0

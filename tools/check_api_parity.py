@@ -233,6 +233,7 @@ ENGINE_C_PLUS_PLUS_ONLY = {
     "onAnimationEvent": "C++ listener; Lua scripts define onAnimationEvent(self, name, phase, layer)",
     "onAreaLoaded": "C++ listener; Lua scripts define onAreaLoaded(scene) in the game script",
     "onTeleported": "C++ listener; Lua scripts define onTeleported(entity) (the entity's own script: onTeleported(self))",
+    "onLockChanged": "C++ listener; Lua scripts define onLockChanged(target) (the followed entity's: onLockChanged(self, target))",
     "onAreaUnloaded": "C++ listener; Lua scripts define onAreaUnloaded(scene) in the game script",
     "findCollisions": "C++ iteration of Collision pairs; entity:isTouching asks about one pair",
     # Raw entity creation: Lua has engine.create, which does the same from a description

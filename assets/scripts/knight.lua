@@ -1,6 +1,7 @@
 -- A third-person knight (assets/models/knight, animators/knight.json): runs camera-relative with WASD (Shift walks),
 -- Space jumps, the left mouse button attacks (press again during the swing for the second one), the right one blocks
--- (hold), Q dodges, H plays the hit reaction, K goes limp and gets up again. The mouse turns the camera.
+-- (hold), Q dodges, H plays the hit reaction, K goes limp and gets up again. The mouse turns the camera; the middle
+-- button (or Tab) locks the camera on an enemy (a mouse flick switches), and again lets go.
 --
 -- The entity with the CharacterController is the capsule; the model hangs under it as a child, lowered to the capsule's
 -- feet, because the capsule's Transform is its middle. The animation state machine is on that child, so this script
@@ -131,6 +132,15 @@ function onStart(self)
   engine.setToggle("freeCamera", false)
   -- The camera trails it and turns around it with the mouse; movement is relative to where it looks
   camera.follow(self, { offset = vec3(0, 1.8, 4.5), smoothing = 0.1, followRotation = false, orbit = true })
+  -- Over the lock-on target: a small glowing ball, hidden while nothing is locked
+  self.lockMarker = engine.create("Lock Marker", { model = "sphere", scale = vec3(0.12), color = vec3(1, 0.85, 0.4),
+                                                  emission = vec3(1, 0.8, 0.3), glow = 3 })
+  self.lockMarker:setVisible(false)
+end
+
+-- The camera's lock-on target changed (camera.lockOn, a switch, or the lock letting go by itself)
+function onLockChanged(self, target)
+  self.lockMarker:setVisible(target ~= nil)
 end
 
 local function key(name)
@@ -146,6 +156,13 @@ local function cameraAxes()
   end
   forward = forward:normalized()
   return forward, vec3(-forward.z, 0, forward.x)
+end
+
+-- The way from the knight to another entity, flat on the ground
+local function flatToward(self, other)
+  local way = other.position - self.position
+  way.y = 0
+  return way:length() > 0.001 and way:normalized() or self.forward
 end
 
 local function turnToward(self, direction, dt)
@@ -198,6 +215,19 @@ function onUpdate(self, dt)
   end
 
   local alive = not self.dead
+  -- Lock-on: the middle button (or Tab) locks on the enemy nearest the middle of the screen, and lets go again; while
+  -- locked, flicking the mouse sideways switches targets (the camera does that)
+  if alive and (input.click(2) or input.keyPressed("Tab")) then
+    if camera.isLocked() then
+      camera.unlock()
+    else
+      camera.lockOn()
+    end
+  end
+  local locked = camera.lockTarget()
+  if locked then
+    self.lockMarker.position = locked.position + vec3(0, 1.25, 0)
+  end
   local forward, right = cameraAxes()
   local direction = forward * (key("W") - key("S")) + right * (key("D") - key("A"))
   if direction:length() > 0 then
@@ -239,7 +269,7 @@ function onUpdate(self, dt)
   elseif alive and direction:length() > 0 then
     self.heading = direction
     self:move(direction * self.pace)
-    turnToward(self, direction, dt)
+    turnToward(self, locked and flatToward(self, locked) or direction, dt) -- locked: it keeps facing the target
   else
     -- Letting go: it slows down along the way it was going
     self:move(self.heading * self.pace)

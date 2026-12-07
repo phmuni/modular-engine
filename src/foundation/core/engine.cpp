@@ -466,6 +466,12 @@ void Engine::update(bool &isRunning, bool pollInput) {
   {
     PROFILE_SCOPE("camera rigs");
     cameraSystem.updateRigs(timeSystem.getDeltaTime(), m_systemManager);
+    // Lock-on changes of the frame (the game's own calls, and the rig letting go or switching), told once it moved
+    for (const auto &[follower, target] : cameraSystem.takeLockChanges()) {
+      for (const auto &listener : m_lockListeners)
+        listener(follower, target);
+      m_systemManager.getSystem<ScriptSystem>().lockChanged(follower, target);
+    }
   }
 
   if (m_sceneSave) {

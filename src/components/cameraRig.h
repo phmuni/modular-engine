@@ -26,6 +26,17 @@ struct CameraRig {
   float orbitSensitivity = 0.15f; // degrees per pixel of mouse movement
   float orbitSpeed = 120.0f;      // degrees per second at full stick
 
+  // Lock-on (GameCamera::lockOn): the camera keeps a target in view from behind the followed entity. lockOn() with
+  // no target picks, among the entities tagged `lockTag` within `lockRange` of the followed one and in sight, the one
+  // nearest the middle of the screen. While locked, a quick mouse flick or the right stick pushed to a side switches
+  // to the next one that way (instead of orbiting). It lets go by itself when the target is gone, loses the tag,
+  // gets farther than `lockBreakRange`, or stays out of sight (behind a wall) for `lockLostSight` seconds.
+  std::string lockTag = "lockable";
+  float lockRange = 15.0f;
+  float lockBreakRange = 20.0f;
+  float lockHeight = 0.5f;    // the point looked at, this far above the target's position (a character's: its middle)
+  float lockLostSight = 2.0f; // seconds
+
   // Runtime state, not saved
   Entity targetEntity = -1;
   std::string resolvedName; // the `target` that targetEntity was found for
@@ -36,4 +47,11 @@ struct CameraRig {
   glm::vec3 position{0.0f}; // where the camera is, smoothed
   float orbitYaw = 0.0f;
   float orbitPitch = 0.0f;
+  Entity lockEntity = -1;    // the lock-on target, -1 for none
+  Entity lockFollower = -1;  // what the rig followed when it locked: following another lets go
+  bool lockByTag = true;     // picked by its tag: losing it lets go (a target given by hand needs none)
+  float lockUnseen = 0.0f;   // seconds the target has been out of sight
+  float lockFlick = 0.0f;    // mouse movement sideways, fading, toward a switch
+  bool lockStickArmed = true; // the stick came back to the middle since the last switch
+  float lockCooldown = 0.0f;  // seconds before a flick can switch again (one flick, one switch)
 };

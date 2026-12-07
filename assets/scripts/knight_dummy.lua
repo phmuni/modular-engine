@@ -21,6 +21,7 @@ local function takeHit(self, attacker)
   self.model:trigger("hit")
   if self.hits >= self.hitsToDie then
     self.down = true
+    self:removeTag("lockable")
     local push = vec3(0, 0.35, 0)
     if attacker then
       local away = self.position - attacker.position
@@ -35,6 +36,7 @@ local function takeHit(self, attacker)
       self.model:ragdoll(false, { blendBack = self.getUpBlend })
       self.hits = 0
       self.down = false
+      self:addTag("lockable")
     end)
   end
   return true
@@ -45,4 +47,5 @@ function onStart(self)
   self.hits = 0
   self.down = false
   self.takeHit = takeHit -- the way another script reaches it: other:takeHit()
+  self:addTag("lockable") -- the player's camera can lock on it
 end

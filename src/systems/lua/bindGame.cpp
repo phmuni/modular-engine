@@ -58,6 +58,18 @@ void LuaBindings::bindGame() {
       engine.camera().follow(*target, cameraRigOptions(options));
   });
   camera.set_function("stopFollow", &GameCamera::stopFollow, &engine.camera());
+  // Lock-on: camera.lockOn() picks a target, camera.lockOn(enemy) takes that one; nil when there is none
+  camera.set_function("lockOn", [this](sol::optional<GameEntity> target) -> sol::object {
+    const GameEntity locked = target ? engine.camera().lockOn(*target) : engine.camera().lockOn();
+    return locked.valid() ? entityObject(locked) : sol::object(sol::lua_nil);
+  });
+  camera.set_function("unlock", &GameCamera::unlock, &engine.camera());
+  camera.set_function("lockTarget", [this]() -> sol::object {
+    const GameEntity target = engine.camera().lockTarget();
+    return target.valid() ? entityObject(target) : sol::object(sol::lua_nil);
+  });
+  camera.set_function("isLocked", &GameCamera::isLocked, &engine.camera());
+  camera.set_function("switchLockTarget", &GameCamera::switchLockTarget, &engine.camera());
   camera.set_function("isFollowing", &GameCamera::isFollowing, &engine.camera());
   // The field of view in degrees
   camera.set_function("fov", &GameCamera::fov, &engine.camera());

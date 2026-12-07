@@ -93,3 +93,30 @@ void GameCamera::setFov(float degrees) {
   if (Camera *active = m_engine.getActiveCamera(); active && degrees > 1.0f && degrees < 179.0f)
     active->fov = degrees;
 }
+
+GameEntity GameCamera::lockOn() {
+  const Entity target = m_engine.getSystemManager().getSystem<CameraSystem>().lockOn(-1, m_engine.getSystemManager());
+  return target == -1 ? GameEntity() : m_engine.entity(target);
+}
+
+GameEntity GameCamera::lockOn(const GameEntity &target) {
+  if (!target.valid())
+    return lockOn();
+  const Entity locked = m_engine.getSystemManager().getSystem<CameraSystem>().lockOn(target.id(), m_engine.getSystemManager());
+  if (locked == -1)
+    LOG_W("[Camera] lockOn: no camera following an entity, or the target is that entity");
+  return locked == -1 ? GameEntity() : m_engine.entity(locked);
+}
+
+void GameCamera::unlock() { m_engine.getSystemManager().getSystem<CameraSystem>().unlock(); }
+
+GameEntity GameCamera::lockTarget() const {
+  const Entity target = m_engine.getSystemManager().getSystem<CameraSystem>().lockTarget();
+  return target == -1 ? GameEntity() : m_engine.entity(target);
+}
+
+bool GameCamera::isLocked() const { return m_engine.getSystemManager().getSystem<CameraSystem>().lockTarget() != -1; }
+
+bool GameCamera::switchLockTarget(int direction) {
+  return m_engine.getSystemManager().getSystem<CameraSystem>().switchLockTarget(direction, m_engine.getSystemManager());
+}

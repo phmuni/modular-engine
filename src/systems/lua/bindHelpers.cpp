@@ -347,6 +347,11 @@ CameraRig LuaBindings::cameraRigOptions(const sol::optional<sol::table> &options
   rig.orbit = o.get_or("orbit", rig.orbit);
   rig.orbitSensitivity = o.get_or("orbitSensitivity", rig.orbitSensitivity);
   rig.orbitSpeed = o.get_or("orbitSpeed", rig.orbitSpeed);
+  rig.lockTag = o.get_or("lockTag", rig.lockTag);
+  rig.lockRange = o.get_or("lockRange", rig.lockRange);
+  rig.lockBreakRange = o.get_or("lockBreakRange", rig.lockBreakRange);
+  rig.lockHeight = o.get_or("lockHeight", rig.lockHeight);
+  rig.lockLostSight = o.get_or("lockLostSight", rig.lockLostSight);
   return rig;
 }
 

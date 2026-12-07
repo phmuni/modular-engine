@@ -219,6 +219,8 @@ bool Engine::teleport(Entity entity, const glm::vec3 &position, const TeleportOp
 
 void Engine::onTeleported(std::function<void(Entity)> listener) { m_teleportListeners.push_back(std::move(listener)); }
 
+void Engine::onLockChanged(std::function<void(Entity, Entity)> listener) { m_lockListeners.push_back(std::move(listener)); }
+
 // Each frame after streaming: over when the areas the destination needs are loaded (or failed), or when streaming
 // stopped (another scene, the world ended)
 void Engine::updateTeleport() {

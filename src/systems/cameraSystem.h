@@ -6,6 +6,8 @@
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/systemManager.h"
 #include "systems/inputSystem.h"
+#include <utility>
+#include <vector>
 
 class CameraSystem : public BaseSystem {
 
@@ -42,6 +44,22 @@ public:
   void setViewAspect(float aspect) { m_viewAspect = aspect; }
   float viewAspect() const { return m_viewAspect; }
 
+  // Lock-on (see CameraRig): of the active camera's rig. lockOn(-1) picks the target as CameraRig says, lockOn(e)
+  // takes that one (no tag or range needed); both return the target, -1 when there is none (or no rig following
+  // anything). switchLockTarget goes to the next candidate left (direction < 0) or right of the current one.
+  Entity lockOn(Entity target, SystemManager &systemManager);
+  void unlock();
+  Entity lockTarget() const;
+  bool switchLockTarget(int direction, SystemManager &systemManager);
+  // Changes of lock-on target since the last call: (the followed entity, the new target or -1), for the engine to tell
+  // the game after the rigs moved
+  // (either may be gone by then)
+  std::vector<std::pair<Entity, Entity>> takeLockChanges() {
+    std::vector<std::pair<Entity, Entity>> changes;
+    changes.swap(m_lockChanges);
+    return changes;
+  }
+
   Entity getActiveCamera() const;
   void removeActiveCamera();
   void setActiveCamera(Entity newCamera);
@@ -57,6 +75,15 @@ private:
   bool m_navigating = false;
   float m_flySpeedScale = 1.0f;
   float m_viewAspect = 0.0f;
+  std::vector<std::pair<Entity, Entity>> m_lockChanges;
+
+  CameraRig *activeRig() const;
+  // The best target for `rig` (direction 0: nearest the middle of the screen; -1 / 1: the nearest one left / right of
+  // the current target on screen), -1 for none
+  Entity findLockTarget(const CameraRig &rig, int direction, SystemManager &systemManager) const;
+  bool inSight(const CameraRig &rig, Entity target, SystemManager &systemManager) const;
+  void setLock(CameraRig &rig, Entity target, bool byTag);
+  void updateLock(CameraRig &rig, float deltaTime, SystemManager &systemManager);
 
   // Finds the entity a rig follows by its name; false when there is none (yet)
   bool resolveRigTarget(CameraRig &rig, float deltaTime);

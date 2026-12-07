@@ -4,6 +4,9 @@
 #include "systems/cameraSystem.h"
 #include "foundation/core/config.h"
 #include "components/name.h"
+#include "components/parent.h"
+#include "components/tags.h"
+#include "systems/physicsSystem.h"
 #include "components/transform.h"
 #include "systems/windowSystem.h"
 #include <glm/ext/matrix_clip_space.hpp>
@@ -88,12 +91,20 @@ void CameraSystem::updateRigs(float deltaTime, SystemManager &systemManager) {
     rig->primed = false; // whoever moved the camera, the rig starts from where it should be when it takes over again
     return;
   }
-  if (!resolveRigTarget(*rig, deltaTime))
+  if (!resolveRigTarget(*rig, deltaTime)) {
+    if (rig->lockEntity != -1)
+      setLock(*rig, -1, true); // nothing followed: nothing to keep a target in view from
     return;
+  }
   const Transform &target = m_componentManager.get<Transform>(rig->targetEntity);
 
   const bool running = deltaTime > 0.0f;
-  if (rig->orbit && running) {
+  if (running)
+    updateLock(*rig, deltaTime, systemManager); // may let go, or switch on a flick
+  // (a target destroyed while the game stood still is let go by the next running update)
+  const Transform *lockedOn = rig->lockEntity != -1 ? m_componentManager.tryGet<Transform>(rig->lockEntity) : nullptr;
+  const bool locked = lockedOn != nullptr;
+  if (rig->orbit && running && !locked) {
     glm::vec2 turn(0.0f); // degrees: x around the target, y up and down
     if (state.isToggled(Toggle::CursorLock) || m_input.isMouseButtonDown(MouseButton::Right))
       turn += m_input.getMouseDelta() * rig->orbitSensitivity;
@@ -115,6 +126,24 @@ void CameraSystem::updateRigs(float deltaTime, SystemManager &systemManager) {
     yawStep += 360.0f;
   rig->yaw = rig->primed ? rig->yaw + yawStep * blend(rig->rotationSmoothing) : targetYaw;
 
+  // Locked on: the orbit turns the camera behind the followed entity, looking toward the target, a little from above
+  glm::vec3 lockPoint(0.0f);
+  if (locked) {
+    lockPoint = lockedOn->position + glm::vec3(0.0f, rig->lockHeight, 0.0f);
+    const glm::vec3 toward = lockPoint - target.position;
+    if (toward.x * toward.x + toward.z * toward.z > 1e-4f) {
+      const float lockYaw = glm::degrees(std::atan2(-toward.x, -toward.z)); // a yaw of 0 looks down -Z
+      float step = std::fmod(lockYaw - rig->yaw - rig->orbitYaw, 360.0f);
+      if (step > 180.0f)
+        step -= 360.0f;
+      else if (step < -180.0f)
+        step += 360.0f;
+      const float turn = blend(std::max(rig->rotationSmoothing, 0.12f));
+      rig->orbitYaw += step * turn;
+      rig->orbitPitch += (10.0f - rig->orbitPitch) * turn;
+    }
+  }
+
   // The offset in the rig's frame (x right, y up, z behind), tilted up by the orbit pitch, then turned by the yaw
   const float yaw = glm::radians(rig->yaw + rig->orbitYaw), pitch = glm::radians(rig->orbitPitch);
   const glm::vec3 tilted(rig->offset.x, rig->offset.y * std::cos(pitch) + rig->offset.z * std::sin(pitch),
@@ -122,7 +151,9 @@ void CameraSystem::updateRigs(float deltaTime, SystemManager &systemManager) {
   const glm::vec3 forward(-std::sin(yaw), 0.0f, -std::cos(yaw)), right(std::cos(yaw), 0.0f, -std::sin(yaw));
   const glm::vec3 wantedPosition =
       target.position + right * tilted.x + glm::vec3(0.0f, tilted.y, 0.0f) - forward * tilted.z;
-  const glm::vec3 wantedFocus = target.position + forward * rig->lookAhead;
+  // Locked: a point between the two, nearer the followed entity, so both stay in the picture
+  const glm::vec3 wantedFocus =
+      locked ? glm::mix(target.position, lockPoint, 0.4f) : target.position + forward * rig->lookAhead;
 
   rig->position = rig->primed ? glm::mix(rig->position, wantedPosition, blend(rig->positionSmoothing)) : wantedPosition;
   rig->focus = rig->primed ? glm::mix(rig->focus, wantedFocus, blend(rig->rotationSmoothing)) : wantedFocus;
@@ -230,3 +261,190 @@ void CameraSystem::updateEditorFlight(Camera &cam, float deltaTime, const StateS
 Entity CameraSystem::getActiveCamera() const { return m_activeCamera; }
 void CameraSystem::removeActiveCamera() { m_activeCamera = -1; }
 void CameraSystem::setActiveCamera(Entity newCamera) { m_activeCamera = newCamera; }
+
+// Lock-on ------------------------------------------------------------------------------------------------------------
+
+namespace {
+Entity rootOf(ComponentManager &components, Entity entity) {
+  for (int depth = 0; depth < 64; ++depth) {
+    const Parent *parent = components.tryGet<Parent>(entity);
+    if (!parent || parent->entity == -1)
+      break;
+    entity = parent->entity;
+  }
+  return entity;
+}
+
+bool hasTag(ComponentManager &components, Entity entity, const std::string &tag) {
+  const Tags *tags = components.tryGet<Tags>(entity);
+  return tags && std::find(tags->tags.begin(), tags->tags.end(), tag) != tags->tags.end();
+}
+} // namespace
+
+CameraRig *CameraSystem::activeRig() const {
+  const Entity camera = getActiveCamera();
+  return camera == -1 ? nullptr : m_componentManager.tryGet<CameraRig>(camera);
+}
+
+bool CameraSystem::inSight(const CameraRig &rig, Entity target, SystemManager &systemManager) const {
+  const Transform *follower = m_componentManager.tryGet<Transform>(rig.targetEntity);
+  const Transform *aimed = m_componentManager.tryGet<Transform>(target);
+  if (!follower || !aimed || !systemManager.hasSystem<PhysicsSystem>())
+    return false;
+  const glm::vec3 eye = follower->position + glm::vec3(0.0f, 0.6f, 0.0f);
+  const glm::vec3 point = aimed->position + glm::vec3(0.0f, rig.lockHeight, 0.0f);
+  const glm::vec3 line = point - eye;
+  const float distance = glm::length(line);
+  if (distance < 1e-3f)
+    return true;
+  // Walls block the view, the two of them (and what they carry) do not; characters never do
+  const Entity ownRoot = rootOf(m_componentManager, rig.targetEntity), targetRoot = rootOf(m_componentManager, target);
+  auto other = [&](Entity entity) {
+    const Entity root = rootOf(m_componentManager, entity);
+    return root != ownRoot && root != targetRoot;
+  };
+  return !systemManager.getSystem<PhysicsSystem>().raycast(eye, line / distance, distance, other);
+}
+
+Entity CameraSystem::findLockTarget(const CameraRig &rig, int direction, SystemManager &systemManager) const {
+  const Camera *cam = m_componentManager.tryGet<Camera>(getActiveCamera());
+  const Transform *follower = m_componentManager.tryGet<Transform>(rig.targetEntity);
+  if (!cam || !follower || rig.lockTag.empty())
+    return -1;
+  const glm::mat4 viewProjection = getProjectionMatrix(*cam) * getViewMatrix(*cam);
+  // Where an entity's lock point is across the screen (-1 left edge, 1 right edge); nothing behind the camera
+  auto screenX = [&](const Transform &transform, float &x) {
+    const glm::vec4 clip = viewProjection * glm::vec4(transform.position + glm::vec3(0.0f, rig.lockHeight, 0.0f), 1.0f);
+    if (clip.w <= 1e-4f)
+      return false;
+    x = clip.x / clip.w;
+    return true;
+  };
+  float currentX = 0.0f;
+  if (direction != 0) {
+    const Transform *current = rig.lockEntity != -1 ? m_componentManager.tryGet<Transform>(rig.lockEntity) : nullptr;
+    if (!current || !screenX(*current, currentX))
+      return -1;
+  }
+  const Entity ownRoot = rootOf(m_componentManager, rig.targetEntity);
+  Entity best = -1;
+  float bestScore = 0.0f;
+  m_componentManager.forEachComponent<Tags>([&](Entity entity, Tags &) {
+    if (entity == rig.lockEntity || rootOf(m_componentManager, entity) == ownRoot ||
+        !hasTag(m_componentManager, entity, rig.lockTag))
+      return;
+    const Transform *transform = m_componentManager.tryGet<Transform>(entity);
+    if (!transform)
+      return;
+    const float distance = glm::distance(transform->position, follower->position);
+    float x = 0.0f;
+    if (distance > rig.lockRange || !screenX(*transform, x) || std::abs(x) > 1.2f)
+      return;
+    float score;
+    if (direction == 0) {
+      score = std::abs(x) + 0.5f * distance / std::max(rig.lockRange, 1e-3f); // the middle first, then the nearest
+    } else {
+      const float side = (x - currentX) * static_cast<float>(direction);
+      if (side <= 0.02f)
+        return; // not on that side
+      score = side + 0.1f * distance / std::max(rig.lockRange, 1e-3f);
+    }
+    if ((best == -1 || score < bestScore) && inSight(rig, entity, systemManager)) {
+      best = entity;
+      bestScore = score;
+    }
+  });
+  return best;
+}
+
+void CameraSystem::setLock(CameraRig &rig, Entity target, bool byTag) {
+  if (rig.lockEntity == target)
+    return;
+  rig.lockEntity = target;
+  rig.lockFollower = target == -1 ? -1 : rig.targetEntity;
+  rig.lockByTag = byTag;
+  rig.lockUnseen = 0.0f;
+  rig.lockFlick = 0.0f;
+  m_lockChanges.emplace_back(rig.targetEntity, target);
+}
+
+Entity CameraSystem::lockOn(Entity target, SystemManager &systemManager) {
+  CameraRig *rig = activeRig();
+  if (!rig || rig->targetEntity == -1 || !m_componentManager.has<Transform>(rig->targetEntity))
+    return -1;
+  if (target != -1) {
+    if (!m_componentManager.has<Transform>(target) || rootOf(m_componentManager, target) == rootOf(m_componentManager, rig->targetEntity))
+      return -1;
+    setLock(*rig, target, false);
+    return target;
+  }
+  const Entity found = findLockTarget(*rig, 0, systemManager);
+  if (found != -1)
+    setLock(*rig, found, true);
+  return found;
+}
+
+void CameraSystem::unlock() {
+  if (CameraRig *rig = activeRig(); rig && rig->lockEntity != -1)
+    setLock(*rig, -1, true);
+}
+
+Entity CameraSystem::lockTarget() const {
+  const CameraRig *rig = activeRig();
+  return rig ? rig->lockEntity : -1;
+}
+
+bool CameraSystem::switchLockTarget(int direction, SystemManager &systemManager) {
+  CameraRig *rig = activeRig();
+  if (!rig || rig->lockEntity == -1 || direction == 0)
+    return false;
+  const Entity next = findLockTarget(*rig, direction < 0 ? -1 : 1, systemManager);
+  if (next == -1)
+    return false;
+  setLock(*rig, next, true);
+  return true;
+}
+
+void CameraSystem::updateLock(CameraRig &rig, float deltaTime, SystemManager &systemManager) {
+  if (rig.lockEntity == -1)
+    return;
+  const Transform *target = m_componentManager.tryGet<Transform>(rig.lockEntity);
+  const Transform *follower = m_componentManager.tryGet<Transform>(rig.targetEntity);
+  // Let go: the target is gone, no longer a target, too far, or out of sight too long
+  bool keep = target && follower && rig.lockFollower == rig.targetEntity && (!rig.lockByTag || hasTag(m_componentManager, rig.lockEntity, rig.lockTag)) &&
+              glm::distance(target->position, follower->position) <= rig.lockBreakRange;
+  if (keep) {
+    rig.lockUnseen = inSight(rig, rig.lockEntity, systemManager) ? 0.0f : rig.lockUnseen + deltaTime;
+    keep = rig.lockUnseen <= rig.lockLostSight;
+  }
+  if (!keep) {
+    setLock(rig, -1, true);
+    return;
+  }
+  // Switching: a quick push of the mouse sideways (it fades in about a tenth of a second) or of the right stick
+  int direction = 0;
+  rig.lockFlick *= std::exp(-deltaTime / 0.1f);
+  rig.lockCooldown = std::max(0.0f, rig.lockCooldown - deltaTime);
+  const auto &state = systemManager.getSystem<StateSystem>();
+  if (rig.orbit && (state.isToggled(Toggle::CursorLock) || m_input.isMouseButtonDown(MouseButton::Right))) {
+    rig.lockFlick += m_input.getMouseDelta().x;
+    if (rig.lockCooldown > 0.0f)
+      rig.lockFlick = 0.0f; // the rest of the flick that switched
+    else if (std::abs(rig.lockFlick) > 60.0f)
+      direction = rig.lockFlick > 0.0f ? 1 : -1;
+  }
+  const float stick = m_input.getGamepadAxis(SDL_GAMEPAD_AXIS_RIGHTX);
+  if (std::abs(stick) < 0.3f)
+    rig.lockStickArmed = true;
+  else if (rig.lockStickArmed && std::abs(stick) > 0.7f) {
+    direction = stick > 0.0f ? 1 : -1;
+    rig.lockStickArmed = false;
+  }
+  if (direction != 0) {
+    rig.lockFlick = 0.0f;
+    rig.lockCooldown = 0.3f;
+    const Entity next = findLockTarget(rig, direction, systemManager);
+    if (next != -1)
+      setLock(rig, next, true);
+  }
+}

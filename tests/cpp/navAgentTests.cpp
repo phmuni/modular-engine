@@ -559,3 +559,30 @@ TEST_CASE(nav_agent_thirty_chasers_surround_a_target_without_overlapping) {
                 *spent / 300.0, *worst, static_cast<double>(*closest));
   });
 }
+
+// Lock-on in the example (scripts/knight.lua): Tab locks the camera on the dummy in front, the knight keeps facing it
+// while it strafes, and Tab again lets go
+TEST_CASE(knight_example_locks_on_and_strafes_facing_the_target_input) {
+  engine.loadScene("../assets/scenes/character.json");
+  steps.until([&engine]() { return !engine.isLoadingScene() && engine.find("Dummy").valid(); }, "the scene to load", 300);
+  steps.step(30, []() { pushKey(SDL_SCANCODE_TAB, true); });
+  steps.step(2, [&engine]() {
+    pushKey(SDL_SCANCODE_TAB, false);
+    CHECK(engine.camera().lockTarget() == engine.find("Dummy"));
+    CHECK(engine.find("Lock Marker").valid());
+    pushKey(SDL_SCANCODE_D, true); // strafes to the right of the camera
+  });
+  steps.step(60, [&engine]() {
+    pushKey(SDL_SCANCODE_D, false);
+    GameEntity knight = engine.find("Knight");
+    glm::vec3 toward = engine.find("Dummy").position() - knight.position();
+    toward.y = 0.0f;
+    CHECK(knight.position().x > 0.8f); // it went right
+    CHECK(glm::dot(glm::normalize(toward), knight.forward()) > 0.9f); // still facing the dummy
+    pushKey(SDL_SCANCODE_TAB, true);
+  });
+  steps.step(2, [&engine]() {
+    pushKey(SDL_SCANCODE_TAB, false);
+    CHECK(!engine.camera().lockTarget().valid());
+  });
+}

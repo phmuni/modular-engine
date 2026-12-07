@@ -37,6 +37,19 @@ public:
   glm::vec3 forward() const;
   // What the top of the screen points at, a unit vector (the world's up with no camera); a roll shows here
   glm::vec3 up() const;
+  // Lock-on (see components/cameraRig.h for how targets are picked, switched and let go): the camera, following an
+  // entity, keeps the target in view from behind it. lockOn() picks the target (the lockable entity in range and in
+  // sight nearest the middle of the screen); lockOn(target) takes that one. Both return the target, an empty handle
+  // when there is none or the camera follows nothing. switchLockTarget goes to the next target to the left
+  // (direction < 0) or right (> 0); false when there is none that way. Every change, by these or by the rig itself
+  // (a flick, a target gone), is told to the followed entity's script as onLockChanged(self, target) and to the game
+  // script as onLockChanged(target), target nil when it let go; C++ listens with Engine::onLockChanged.
+  GameEntity lockOn();
+  GameEntity lockOn(const GameEntity &target);
+  void unlock();
+  GameEntity lockTarget() const;
+  bool isLocked() const;
+  bool switchLockTarget(int direction);
   // Vertical field of view in degrees (90 with no camera); the setter ignores values outside 1..179
   float fov() const;
   void setFov(float degrees);

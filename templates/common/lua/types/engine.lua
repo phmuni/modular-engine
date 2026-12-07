@@ -84,6 +84,11 @@ onAreaUnloaded = nil
 ---it as onTeleported(self), the game script as onTeleported(entity).
 ---@type fun(entity: Entity)
 onTeleported = nil
+---The camera's lock-on target changed (camera.lockOn, unlock, a switch, or the lock letting go by itself); target is nil
+---when it let go. The followed entity's own script gets it as onLockChanged(self, target), the game script as
+---onLockChanged(target).
+---@type fun(target: Entity|nil)
+onLockChanged = nil
 ---Game script (and --script) only: a scene replaced the ones that were open (engine.loadScene, the editor's File > Open),
 ---its entities are there. `path` as it was asked for. Not called for additive scenes or streamed areas. A game whose
 ---scene that is not can put its menus, HUD (ui.unload) and music away.
@@ -1275,6 +1280,11 @@ function camera.up() end
 ---@field orbit? boolean Turns around the target with the mouse (while the cursor is captured, or the right button is held) and the gamepad's right stick
 ---@field orbitSensitivity? number Degrees per pixel of mouse movement. Defaults to 0.15
 ---@field orbitSpeed? number Degrees per second at full stick. Defaults to 120
+---@field lockTag? string camera.lockOn() picks among the entities with this tag. Defaults to "lockable"
+---@field lockRange? number How far from the followed entity a target can be picked. Defaults to 15
+---@field lockBreakRange? number Farther than this, the lock lets go. Defaults to 20
+---@field lockHeight? number The point looked at, this far above the target's position. Defaults to 0.5
+---@field lockLostSight? number Seconds out of sight (behind a wall) before the lock lets go. Defaults to 2
 
 ---Makes the active camera trail an entity, from behind, after physics and scripts have moved it (so it does not
 ---jitter). Replaces the camera's follow settings. It stands aside while the free camera in Settings is on, and
@@ -1288,6 +1298,34 @@ function camera.follow(target, options) end
 
 ---Stops following (removes the camera's rig); the camera stays where it is.
 function camera.stopFollow() end
+
+---Lock-on: the camera, following an entity (camera.follow), keeps a target in view from behind it, looking toward it.
+---With no argument it picks the target: of the entities tagged lockTag ("lockable") within lockRange and in sight,
+---the one nearest the middle of the screen. With one, it takes that entity (no tag or range needed). Returns the
+---target, or nil when there is none. While locked, a quick mouse flick or the right stick pushed to a side switches
+---targets, and the lock lets go when the target is destroyed, loses the tag, gets farther than lockBreakRange or
+---stays out of sight lockLostSight seconds. Every change is told as onLockChanged(self, target) to the followed
+---entity's script and onLockChanged(target) to the game script (target nil when it let go).
+---@param target? Entity
+---@return Entity|nil
+function camera.lockOn(target) end
+
+---Lets go of the lock-on target.
+function camera.unlock() end
+
+---The lock-on target, or nil.
+---@return Entity|nil
+function camera.lockTarget() end
+
+---Whether the camera is locked on a target.
+---@return boolean
+function camera.isLocked() end
+
+---Switches the lock-on target to the next one to the left (direction < 0) or right (> 0) on screen; false when there
+---is none that way.
+---@param direction integer
+---@return boolean
+function camera.switchLockTarget(direction) end
 
 ---Whether the active camera has a follow rig.
 ---@return boolean

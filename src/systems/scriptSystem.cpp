@@ -548,6 +548,20 @@ void ScriptSystem::teleported(Entity entity) {
   if (impl.hasSideScript)
     impl.call(impl.sideScript, "onTeleported", impl.engine.entity(entity));
 }
+void ScriptSystem::lockChanged(Entity follower, Entity target) {
+  Impl &impl = *m_impl;
+  sol::object locked = impl.engine.isAlive(target) ? sol::make_object(impl.lua, impl.engine.entity(target))
+                                                   : sol::object(sol::lua_nil);
+  if (impl.engine.isAlive(follower)) {
+    auto it = impl.instances.find(follower);
+    if (it != impl.instances.end() && it->second.started)
+      impl.call(it->second, "onLockChanged", impl.engine.entity(follower), locked);
+  }
+  if (impl.hasGameScript)
+    impl.call(impl.gameScript, "onLockChanged", locked);
+  if (impl.hasSideScript)
+    impl.call(impl.sideScript, "onLockChanged", locked);
+}
 void ScriptSystem::sceneLoaded(const std::string &path) {
   Impl &impl = *m_impl;
   if (impl.hasGameScript)

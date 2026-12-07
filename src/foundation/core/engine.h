@@ -649,6 +649,9 @@ public:
   // Whether a teleport is waiting for its areas
   bool isTeleporting() const { return m_teleportEntity != -1; }
   void onTeleported(std::function<void(Entity)> listener);
+  // Lock-on changes (GameCamera::lockOn): `target` is the new target, -1 when the camera let go (either entity may have
+  // been destroyed by the time it is told)
+  void onLockChanged(std::function<void(Entity follower, Entity target)> listener);
   // Calls `listener` with the area's scene when it finished loading (its entities are there), and when it is gone, in
   // the frame it happened. Also for an area opened or closed by someone else. Lua: onAreaLoaded(scene) and
   // onAreaUnloaded(scene) in the game script.
@@ -972,6 +975,7 @@ private:
   // frame after streaming, or at once when there is nothing to wait for
   Entity m_teleportEntity = -1;
   std::vector<std::function<void(Entity)>> m_teleportListeners;
+  std::vector<std::function<void(Entity, Entity)>> m_lockListeners;
   void updateTeleport();
   void finishTeleport(Entity entity);
   float teleportProgress() const;

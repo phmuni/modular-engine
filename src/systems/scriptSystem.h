@@ -59,6 +59,9 @@ public:
   void areaLoaded(const std::string &scene);
   // A teleport is over (Engine::teleport): the entity's script gets onTeleported(self), the game script onTeleported(entity)
   void teleported(Entity entity);
+  // The camera's lock-on target changed (-1: let go): onLockChanged(self, target) on the followed entity's script,
+  // onLockChanged(target) on the game's
+  void lockChanged(Entity follower, Entity target);
   // Tells the game script (and the --script one) that a scene replaced the ones that were open (loadScene, the editor's
   // File > Open): onSceneLoaded(path), with the path as it was asked for. A game whose scene that is not can put its
   // menus, HUD and music away.

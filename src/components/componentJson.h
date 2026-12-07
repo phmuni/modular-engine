@@ -65,7 +65,8 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Camera, position, yaw, pitch, fo
 
 // What it follows is the target's Name; the smoothed state and the orbit angles start over
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CameraRig, target, offset, lookAhead, positionSmoothing,
-                                                rotationSmoothing, followRotation, orbit, orbitSensitivity, orbitSpeed)
+                                                rotationSmoothing, followRotation, orbit, orbitSensitivity, orbitSpeed,
+                                                lockTag, lockRange, lockBreakRange, lockHeight, lockLostSight)
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Collision, min, max, isStatic, layer)
 // Runtime sweep state (active, previousWorldStart/Tip, struck, ignore) is per swing and not saved
