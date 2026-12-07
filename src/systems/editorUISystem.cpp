@@ -2263,6 +2263,23 @@ void EditorUISystem::renderGizmoOn(SystemManager &systemManager, ComponentManage
 }
 
 namespace {
+// Whether `entity` is `root` or below it
+bool descendsFrom(ComponentManager &componentManager, TransformSystem &transformSystem, Entity entity, Entity root) {
+  for (int guard = 0; guard < 256 && entity != -1; ++guard) {
+    if (entity == root)
+      return true;
+    entity = transformSystem.getParent(componentManager, entity);
+  }
+  return false;
+}
+
+// Whether a model is part of what `root` is, for the gizmo: the root's own, or a shown one below it (a hidden proxy
+// is neither boxed nor collided)
+bool isHierarchyPart(ComponentManager &componentManager, TransformSystem &transformSystem, Entity entity, Entity root) {
+  return componentManager.has<Transform>(entity) && descendsFrom(componentManager, transformSystem, entity, root) &&
+         (entity == root || !componentManager.has<Hidden>(entity));
+}
+
 // The world box of a model as placed (its bounds, rotated and scaled, boxed again along the world axes)
 struct WorldBox {
   glm::vec3 min, max;
@@ -2281,50 +2298,90 @@ WorldBox worldBox(const Mesh &mesh, const glm::mat4 &matrix) {
 bool boxesOverlap(const WorldBox &a, const WorldBox &b) {
   return glm::all(glm::lessThan(a.min, b.max)) && glm::all(glm::lessThan(b.min, a.max));
 }
+WorldBox merged(const WorldBox &a, const WorldBox &b) { return {glm::min(a.min, b.min), glm::max(a.max, b.max)}; }
 } // namespace
 
 bool EditorUISystem::applyGizmoChange(SystemManager &systemManager, ComponentManager &componentManager,
                                       Transform &transform, const Transform &wanted, bool translating) {
-  const auto *model = componentManager.tryGet<Model>(m_gizmoEntity);
-  if (!m_gizmoSolid || !model) {
+  // Flattened to nothing on an axis, there is no frame to carry the parts by
+  if (!m_gizmoSolid || glm::any(glm::lessThan(glm::abs(transform.scale), glm::vec3(1e-6f)))) {
     transform = wanted;
     return true;
   }
   auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
   auto &transformSystem = systemManager.getSystem<TransformSystem>();
   const ModelQueries queries(componentManager, resourceSystem, transformSystem);
-  const Mesh &mesh = resourceSystem.getMesh(model->meshHandle);
+
+  // What moves: its model and the models below it (a character selected by its root), carried along as it moves
+  std::vector<Entity> parts;
+  componentManager.forEachComponent<Model>([&](Entity entity, Model &) {
+    if (isHierarchyPart(componentManager, transformSystem, entity, m_gizmoEntity))
+      parts.push_back(entity);
+  });
+  if (parts.empty()) {
+    transform = wanted;
+    return true;
+  }
+  const auto isPart = [&](Entity entity) { return std::find(parts.begin(), parts.end(), entity) != parts.end(); };
+  const glm::mat4 fromStart = glm::inverse(transformSystem.calculateModelMatrix(transform));
+  // A part's pose with the entity at `pose`
+  const auto partPose = [&](Entity part, const Transform &pose) {
+    if (part == m_gizmoEntity)
+      return pose;
+    return TransformSystem::decompose(transformSystem.calculateModelMatrix(pose) * fromStart *
+                                      transformSystem.calculateModelMatrix(componentManager.get<Transform>(part)));
+  };
+  // The world box of all of it with the entity at `pose`
+  const auto boxAt = [&](const Transform &pose) {
+    WorldBox box{glm::vec3(std::numeric_limits<float>::max()), glm::vec3(-std::numeric_limits<float>::max())};
+    for (Entity part : parts)
+      box = merged(box, worldBox(resourceSystem.getMesh(componentManager.get<Model>(part).meshHandle),
+                                 transformSystem.calculateModelMatrix(partPose(part, pose))));
+    return box;
+  };
+  const auto touches = [&](const Transform &pose, Entity other) {
+    for (Entity part : parts)
+      if (queries.intersects(part, partPose(part, pose), other))
+        return true;
+    return false;
+  };
 
   // Models it already cuts into (a floor it is sunk into a little) cannot block every move, or it would be stuck:
   // it may leave them or slide along them, just not sink deeper. Their boxes judge "deeper".
   std::vector<Entity> alreadyIn;
   std::vector<WorldBox> alreadyInBoxes;
-  const WorldBox startBox = worldBox(mesh, transformSystem.calculateModelMatrix(transform));
+  const WorldBox startBox = boxAt(transform);
   componentManager.forEachComponent<Model>([&](Entity entity, Model &other) {
     const auto *otherTransform = componentManager.tryGet<Transform>(entity);
-    if (entity == m_gizmoEntity || !otherTransform || componentManager.has<Hidden>(entity))
+    if (isPart(entity) || !otherTransform || componentManager.has<Hidden>(entity))
       return;
     const WorldBox box =
         worldBox(resourceSystem.getMesh(other.meshHandle), transformSystem.calculateModelMatrix(*otherTransform));
-    if (boxesOverlap(startBox, box) && queries.intersects(m_gizmoEntity, transform, entity)) {
+    if (boxesOverlap(startBox, box) && touches(transform, entity)) {
       alreadyIn.push_back(entity);
       alreadyInBoxes.push_back(box);
     }
   });
-  const auto blocks = [&](Entity entity) { return std::find(alreadyIn.begin(), alreadyIn.end(), entity) == alreadyIn.end(); };
+  const auto blocks = [&](Entity entity) {
+    return !isPart(entity) && std::find(alreadyIn.begin(), alreadyIn.end(), entity) == alreadyIn.end();
+  };
 
   if (!translating) {
     // Whether a pose cuts into another model, or deeper into one it already cuts into (by their boxes: sticking out
     // past one side of it at the start, it may not reach further in on that side)
+    // What could be in the way, with its box: only those its box reaches are tested triangle by triangle
+    std::vector<std::pair<Entity, WorldBox>> others;
+    componentManager.forEachComponent<Model>([&](Entity entity, Model &other) {
+      const auto *otherTransform = componentManager.tryGet<Transform>(entity);
+      if (otherTransform && blocks(entity) && !componentManager.has<Hidden>(entity))
+        others.emplace_back(entity, worldBox(resourceSystem.getMesh(other.meshHandle),
+                                             transformSystem.calculateModelMatrix(*otherTransform)));
+    });
     const auto collidesAt = [&](const Transform &pose) {
-      bool collides = false;
-      componentManager.forEachComponent<Model>([&](Entity entity, Model &) {
-        if (!collides && entity != m_gizmoEntity && blocks(entity) && !componentManager.has<Hidden>(entity))
-          collides = queries.intersects(m_gizmoEntity, pose, entity);
-      });
-      if (collides)
-        return true;
-      const WorldBox now = worldBox(mesh, transformSystem.calculateModelMatrix(pose));
+      const WorldBox now = boxAt(pose);
+      for (const auto &[entity, box] : others)
+        if (boxesOverlap(now, box) && touches(pose, entity))
+          return true;
       for (const WorldBox &box : alreadyInBoxes)
         for (int axis = 0; axis < 3; ++axis) {
           const bool fromAbove = startBox.max[axis] > box.max[axis] && startBox.min[axis] > box.min[axis];
@@ -2352,11 +2409,13 @@ bool EditorUISystem::applyGizmoChange(SystemManager &systemManager, ComponentMan
     delta[axis] = wanted.position[axis] - pose.position[axis];
     if (delta[axis] == 0.0f)
       continue;
-    float fraction = queries.sweep(m_gizmoEntity, pose, delta, blocks).fraction;
+    float fraction = 1.0f;
+    for (Entity part : parts)
+      fraction = std::min(fraction, queries.sweep(part, partPose(part, pose), delta, blocks).fraction);
 
     // Not deeper into what it already cuts into: sticking out past its top (resting on a floor), no further down,
     // and so on for each side. Within it (a room) or across it on this axis there is nothing to sink into.
-    const WorldBox here = worldBox(mesh, transformSystem.calculateModelMatrix(pose));
+    const WorldBox here = boxAt(pose);
     for (const WorldBox &box : alreadyInBoxes) {
       const bool inside = here.min[axis] >= box.min[axis] && here.max[axis] <= box.max[axis];
       const bool around = here.min[axis] <= box.min[axis] && here.max[axis] >= box.max[axis];
@@ -2371,62 +2430,57 @@ bool EditorUISystem::applyGizmoChange(SystemManager &systemManager, ComponentMan
   return true;
 }
 
-glm::vec3 EditorUISystem::oneSidedScalePosition(SystemManager &systemManager, ComponentManager &componentManager,
-                                                const Transform &transform, const glm::vec3 &newScale,
-                                                bool keepLowSide) const {
-  const auto *model = componentManager.tryGet<Model>(m_gizmoEntity);
-  if (!model)
-    return transform.position;
-  const Mesh &mesh = systemManager.getSystem<ResourceSystem>().getMesh(model->meshHandle);
-  const glm::vec3 fixedSide = keepLowSide ? mesh.getBoundsMin() : mesh.getBoundsMax();
+glm::vec3 EditorUISystem::oneSidedScalePosition(SystemManager &systemManager, const Transform &transform,
+                                                const glm::vec3 &newScale, const glm::vec3 &fixedPoint) const {
   // The entity's own axes (unit length): its rotation alone
   Transform rotationOnly = transform;
   rotationOnly.position = glm::vec3(0.0f);
   rotationOnly.scale = glm::vec3(1.0f);
   const glm::mat3 axes(systemManager.getSystem<TransformSystem>().calculateModelMatrix(rotationOnly));
-  // A point at the fixed side stays put: position + axes * (scale * side) is the same before and after
+  // The fixed point stays put: position + axes * (scale * point) is the same before and after
   glm::vec3 position = transform.position;
   for (int axis = 0; axis < 3; ++axis)
-    position += axes[axis] * ((transform.scale[axis] - newScale[axis]) * fixedSide[axis]);
+    position += axes[axis] * ((transform.scale[axis] - newScale[axis]) * fixedPoint[axis]);
   return position;
 }
 
 Transform EditorUISystem::resizedTransform(SystemManager &systemManager, ComponentManager &componentManager,
                                           float offset) const {
   Transform result = m_resize.start;
-  const auto *model = componentManager.tryGet<Model>(m_gizmoEntity);
-  if (!model)
-    return result;
-  const Mesh &mesh = systemManager.getSystem<ResourceSystem>().getMesh(model->meshHandle);
   const int axis = m_resize.axis;
-  const float localSize = mesh.getBoundsMax()[axis] - mesh.getBoundsMin()[axis];
-  if (localSize <= 0.0f)
+  const float localSize = m_resize.high[axis] - m_resize.low[axis];
+  if (axis < 0 || localSize <= 0.0f)
     return result;
   // The face moves `offset` outward: the size along the axis changes by that much, at least a sliver remaining
   const float startSize = localSize * m_resize.start.scale[axis];
+  if (std::abs(startSize) < 1e-6f) // flattened: no size to grow from
+    return result;
   const float size = std::max(startSize + offset, 0.01f);
   glm::vec3 scale = m_resize.start.scale;
   scale[axis] = m_resize.start.scale[axis] * size / startSize;
   result.scale = scale;
   // The opposite face stays: the low one when dragging the high face, and the other way round
-  result.position = oneSidedScalePosition(systemManager, componentManager, m_resize.start, scale, m_resize.side > 0.0f);
+  result.position = oneSidedScalePosition(systemManager, m_resize.start, scale,
+                                          m_resize.side > 0.0f ? m_resize.low : m_resize.high);
   return result;
 }
 
 void EditorUISystem::renderResizeHandles(SystemManager &systemManager, ComponentManager &componentManager,
                                          Transform &transform, const glm::mat4 &view, const glm::mat4 &projection) {
-  const auto *model = componentManager.tryGet<Model>(m_gizmoEntity);
   ImGuiIO &io = ImGui::GetIO();
-  if (!model || m_viewRect.z <= 0.0f || m_viewRect.w <= 0.0f) {
+  // The faces of what scales with it: its model and those below it (a character selected by its root), not the
+  // capsule, which keeps its size. Kept from the start while a face is dragged.
+  glm::vec3 low = m_resize.low, high = m_resize.high;
+  const bool boxed = m_resize.axis >= 0 || hierarchyBounds(systemManager, componentManager, m_gizmoEntity, low, high, false);
+  if (!boxed || m_viewRect.z <= 0.0f || m_viewRect.w <= 0.0f) {
     m_resize.axis = -1;
     m_resizeHovered = false;
     return;
   }
   auto &transformSystem = systemManager.getSystem<TransformSystem>();
-  const Mesh &mesh = systemManager.getSystem<ResourceSystem>().getMesh(model->meshHandle);
   const glm::mat4 toWorld = transformSystem.calculateModelMatrix(transform);
   const glm::mat4 toClip = projection * view;
-  const glm::vec3 low = mesh.getBoundsMin(), high = mesh.getBoundsMax(), center = (low + high) * 0.5f;
+  const glm::vec3 center = (low + high) * 0.5f;
   Transform rotationOnly = transform;
   rotationOnly.position = glm::vec3(0.0f);
   rotationOnly.scale = glm::vec3(1.0f);
@@ -2475,6 +2529,8 @@ void EditorUISystem::renderResizeHandles(SystemManager &systemManager, Component
     m_resize.faceStart = handles[hovered].world;
     m_resize.direction = glm::normalize(axes[m_resize.axis] * m_resize.side);
     m_resize.applied = 0.0f;
+    m_resize.low = low;
+    m_resize.high = high;
     systemManager.getSystem<CameraSystem>().editorTookCamera();
   }
 
@@ -2577,7 +2633,7 @@ glm::vec3 EditorUISystem::snappedRotation(const glm::quat &dragged) const {
 // character's mesh, its sword) and a CharacterController's capsule, which is what stands on the ground. False when
 // there is none of those.
 bool EditorUISystem::hierarchyBounds(SystemManager &systemManager, ComponentManager &componentManager, Entity root,
-                                     glm::vec3 &boundsMin, glm::vec3 &boundsMax) const {
+                                     glm::vec3 &boundsMin, glm::vec3 &boundsMax, bool withCapsule) const {
   const Transform *rootTransform = componentManager.tryGet<Transform>(root);
   if (!rootTransform)
     return false;
@@ -2593,11 +2649,8 @@ bool EditorUISystem::hierarchyBounds(SystemManager &systemManager, ComponentMana
     any = true;
   };
   componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
-    Entity up = entity;
-    for (int guard = 0; guard < 256 && up != -1 && up != root; ++guard)
-      up = transformSystem.getParent(componentManager, up);
     const Transform *transform = componentManager.tryGet<Transform>(entity);
-    if (up != root || !transform)
+    if (!isHierarchyPart(componentManager, transformSystem, entity, root))
       return;
     const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
     const glm::vec3 low = mesh.getBoundsMin(), high = mesh.getBoundsMax();
@@ -2611,7 +2664,7 @@ bool EditorUISystem::hierarchyBounds(SystemManager &systemManager, ComponentMana
       add(glm::vec3(toRoot * glm::vec4(corner & 1 ? high.x : low.x, corner & 2 ? high.y : low.y,
                                        corner & 4 ? high.z : low.z, 1.0f)));
   });
-  if (const CharacterController *controller = componentManager.tryGet<CharacterController>(root)) {
+  if (const CharacterController *controller = withCapsule ? componentManager.tryGet<CharacterController>(root) : nullptr) {
     // Upright, around the origin, not scaled
     const glm::vec3 half(controller->radius, controller->height * 0.5f, controller->radius);
     const glm::vec3 scale = glm::max(glm::abs(rootTransform->scale), glm::vec3(1e-4f));

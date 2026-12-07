@@ -490,3 +490,47 @@ TEST_CASE(docked_editor_body_drag_of_a_selected_root_keeps_it_input) {
     CHECK_NEAR(character.body.position() - character.root.position(), glm::vec3(0.0f), 1e-3f);
   });
 }
+
+// Solid with a character selected by its root (which has no model of its own): its mesh stops against what is in the
+// way. The body (1 wide) at x = 0 is dragged towards the pillar moved to x = 3: the body's face stops at the pillar's.
+TEST_CASE(docked_editor_solid_drag_of_a_root_stops_at_a_wall_input) {
+  Character character = characterScene(engine);
+  engine.find("Pillar").setPosition(glm::vec3(3, 1.5f, 1));
+  character.sword.destroy(); // only the body: its faces are what the check measures
+  editorOf(engine).setGizmoSolid(true);
+  editorOf(engine).setAlignToSurface(false); // with it, the cursor over the pillar would put the character on top
+  const glm::vec3 grab(0, 0.3f, 1.5f);
+  dragFrom(engine, steps, grab, grab + glm::vec3(5, 0, 0));
+  steps.step(3, [&engine, character]() {
+    CHECK_EQ(editorOf(engine).selectedEntity, character.root.id());
+    CHECK(character.root.position().x > 1.0f);                // it moved
+    CHECK(character.root.position().x < 2.0f + 1e-3f);        // and stopped against the pillar (its face at 2.5)
+    CHECK_NEAR(character.root.position().y, 1.5f, 1e-3f);
+    CHECK_NEAR(character.body.position() - character.root.position(), glm::vec3(0.0f), 1e-3f);
+  });
+}
+
+// Resize with a character selected by its root: the handles are on the faces of its mesh, and dragging the top one
+// grows the root (so the mesh with it) upwards, its bottom staying on the floor
+TEST_CASE(docked_editor_resize_handles_of_a_root_input) {
+  Character character = characterScene(engine);
+  character.sword.destroy();
+  const glm::vec3 grab(0, 0.3f, 1.5f);
+  clickAt(engine, steps, grab);
+  steps.step(1, [&engine]() { editorOf(engine).setResizeTool(); });
+  // The top face's center (the body is 3 high, standing on the floor), dragged 1 up
+  const glm::vec3 top(0, 3, 1), to(0, 4, 1);
+  steps.step(4, [&engine, top]() { mouseEvent(screenOf(engine, top), SDL_EVENT_MOUSE_MOTION); });
+  steps.step(2, [&engine, top]() { mouseEvent(screenOf(engine, top), SDL_EVENT_MOUSE_BUTTON_DOWN); });
+  for (int part = 1; part <= 3; ++part)
+    steps.step(2, [&engine, top, to, part]() {
+      mouseEvent(screenOf(engine, glm::mix(top, to, part / 3.0f)), SDL_EVENT_MOUSE_MOTION);
+    });
+  steps.step(4, [&engine, to]() { mouseEvent(screenOf(engine, to), SDL_EVENT_MOUSE_BUTTON_UP); });
+  steps.step(3, [&engine, character]() {
+    CHECK_EQ(editorOf(engine).selectedEntity, character.root.id());
+    CHECK_NEAR(character.root.scale().y, 4.0f / 3.0f, 0.05f);
+    CHECK_NEAR(character.root.position().y, 2.0f, 0.05f); // the bottom at 0: half of 4 up
+    CHECK_NEAR(character.body.position().y, 2.0f, 0.05f);
+  });
+}

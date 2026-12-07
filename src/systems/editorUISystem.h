@@ -68,6 +68,10 @@ public:
   bool gameHasMouse() const { return m_gameMouse && !m_altPicking; }
   // The gizmo bar's "Align to surface": dragging an object by its body, and the gizmo's center, slide it over surfaces
   void setAlignToSurface(bool enabled) { m_gizmoAlign = enabled; }
+  // The gizmo bar's "Solid": moving, turning and resizing stop against other models
+  void setGizmoSolid(bool enabled) { m_gizmoSolid = enabled; }
+  // The gizmo bar's Resize tool (T): a handle on each face of the selection
+  void setResizeTool() { m_gizmoOperation = GizmoOperation::Resize; }
   // The Game panel is the window ImGui has focused
   bool gameFocused() const { return m_gameFocused; }
   // Maximized: the panels are hidden and the game view fills the window, the editor staying on (toolbar, gizmo,
@@ -252,10 +256,13 @@ private:
   bool m_gizmoSnap = false;
   // Solid: the gizmo does not push the entity into other models (it stops against them and slides along them)
   bool m_gizmoSolid = false;
-  // Where the entity goes when scaled to newScale with one face kept in place: its low side on each axis when
-  // keepLowSide, else its high side
-  glm::vec3 oneSidedScalePosition(SystemManager &systemManager, ComponentManager &componentManager,
-                                  const Transform &transform, const glm::vec3 &newScale, bool keepLowSide) const;
+  // The box of an entity and everything below it, in its own frame before its scale: its model, its descendants'
+  // models and (withCapsule) its CharacterController's capsule. False when there is none of those.
+  bool hierarchyBounds(SystemManager &systemManager, ComponentManager &componentManager, Entity root,
+                       glm::vec3 &boundsMin, glm::vec3 &boundsMax, bool withCapsule = true) const;
+  // Where the entity goes when scaled to newScale with one point of its own frame (before scale) kept in place
+  glm::vec3 oneSidedScalePosition(SystemManager &systemManager, const Transform &transform, const glm::vec3 &newScale,
+                                  const glm::vec3 &fixedPoint) const;
 
   // Resize (T): a handle on each face of the model; dragging one moves that face alone, the opposite one stays
   struct ResizeDrag {
@@ -265,6 +272,7 @@ private:
     glm::vec3 faceStart;  // the face's center then, world space
     glm::vec3 direction;  // the face's outward normal, world space
     float applied = 0.0f; // how far the face has moved so far (world units, outward)
+    glm::vec3 low{0.0f}, high{0.0f}; // the box resized (its models, hierarchyBounds) when the drag began
   } m_resize;
   bool m_resizeHovered = false; // the cursor is on a handle this frame (a click there drags, not selects)
   void renderResizeHandles(SystemManager &systemManager, ComponentManager &componentManager, Transform &transform,
@@ -292,8 +300,6 @@ private:
   // the turn itself in 15 degree steps from where the drag started
   glm::vec3 snappedRotation(const glm::quat &dragged) const;
   // `grab`: the point of the entity held under the cursor, an offset from its origin in its own frame (zero: the origin)
-  bool hierarchyBounds(SystemManager &systemManager, ComponentManager &componentManager, Entity root,
-                       glm::vec3 &boundsMin, glm::vec3 &boundsMax) const;
   bool alignToSurface(SystemManager &systemManager, ComponentManager &componentManager, Transform &transform,
                       bool snapped, const glm::vec3 &grab = glm::vec3(0.0f));
   // Dragging by the body (Move, whatever the Align toggle says): pressing on a model and dragging it keeps the grabbed point under the cursor (not
