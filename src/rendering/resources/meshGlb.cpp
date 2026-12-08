@@ -318,7 +318,7 @@ std::vector<uint8_t> decodeBase64(std::string_view encoded) {
     if (digit < 0)
       return {};
 
-    value = (value << 6) | digit;
+    value = ((value << 6) | digit) & 0xFFFF; // only the last 14 bits are ever read
     bits += 6;
     if (bits >= 0) {
       decoded.push_back(static_cast<uint8_t>((value >> bits) & 0xFF));
@@ -594,12 +594,16 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
     for (uint32_t i = 0; i < gltf->nodes_count; ++i)
       if (skeleton.nodes[i].parent < 0)
         skeleton.order.push_back(static_cast<int>(i));
+    std::vector<std::vector<int>> childrenOf(gltf->nodes_count); // in node order, as the scan before this listed them
+    for (uint32_t i = 0; i < gltf->nodes_count; ++i)
+      if (skeleton.nodes[i].parent >= 0)
+        childrenOf[skeleton.nodes[i].parent].push_back(static_cast<int>(i));
     for (size_t k = 0; k < skeleton.order.size() && skeleton.order.size() <= gltf->nodes_count; ++k)
-      for (uint32_t i = 0; i < gltf->nodes_count; ++i)
-        if (skeleton.nodes[i].parent == skeleton.order[k])
-          skeleton.order.push_back(static_cast<int>(i));
+      for (int child : childrenOf[skeleton.order[k]])
+        skeleton.order.push_back(child);
 
-    for (uint32_t s = 0; s < gltf->skins_count; ++s) {
+    // A skin needs nodes for its joints; without any, no mesh is reached either
+    for (uint32_t s = 0; s < gltf->skins_count && gltf->nodes_count > 0; ++s) {
       const tg3_skin &skin = gltf->skins[s];
       skinJointOffset[s] = static_cast<int>(skeleton.jointNodes.size());
       const tg3_accessor *inverseBinds = skin.inverse_bind_matrices >= 0 &&
@@ -608,7 +612,11 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
                                              : nullptr;
       const AccessorView binds = makeAccessorView(*gltf, inverseBinds);
       for (uint32_t j = 0; j < skin.joints_count; ++j) {
-        skeleton.jointNodes.push_back(skin.joints ? skin.joints[j] : 0);
+        const int32_t jointNode = skin.joints ? skin.joints[j] : 0;
+        if (jointNode < 0 || jointNode >= static_cast<int32_t>(gltf->nodes_count))
+          LOG_W("[Mesh] GLB skin %u joint %u names node %d, which does not exist", s, j, jointNode);
+        skeleton.jointNodes.push_back(jointNode >= 0 && jointNode < static_cast<int32_t>(gltf->nodes_count) ? jointNode
+                                                                                                           : 0);
         glm::mat4 inverseBind(1.0f);
         if (binds.valid() && j < binds.count && binds.componentType == TG3_COMPONENT_TYPE_FLOAT) {
           const uint8_t *element = binds.base + j * binds.stride;
@@ -693,6 +701,11 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
       return;
 
     const AccessorView positions = makeAccessorView(*gltf, positionAccessor);
+    // Its data must be in the file: the count alone could be anything
+    if (!positions.valid()) {
+      LOG_W("[Mesh] GLB primitive POSITION data is missing or outside its buffer");
+      return;
+    }
     const AccessorView normals = makeAccessorView(*gltf, findAccessor(*gltf, primitive, "NORMAL"));
     const AccessorView texcoords = makeAccessorView(*gltf, findAccessor(*gltf, primitive, "TEXCOORD_0"));
     const AccessorView tangents = makeAccessorView(*gltf, findAccessor(*gltf, primitive, "TANGENT"));
@@ -735,8 +748,16 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
       if (animation) {
         VertexSkin skin;
         if (skinIndex >= 0 && joints.valid() && weights.valid()) {
-          skin.joints = joints.read<4>(i) + glm::vec4(static_cast<float>(skinJointOffset[skinIndex]));
+          skin.joints = joints.read<4>(i);
           skin.weights = weights.read<4>(i);
+          // A joint the skin does not have moves nothing
+          const float skinJoints = static_cast<float>(gltf->skins[skinIndex].joints_count);
+          for (int k = 0; k < 4; ++k)
+            if (!(skin.joints[k] >= 0.0f && skin.joints[k] < skinJoints)) {
+              skin.joints[k] = 0.0f;
+              skin.weights[k] = 0.0f;
+            }
+          skin.joints += glm::vec4(static_cast<float>(skinJointOffset[skinIndex]));
           const float total = skin.weights.x + skin.weights.y + skin.weights.z + skin.weights.w;
           skin.weights = total > 0.0f ? skin.weights / total : glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
         } else {
@@ -751,6 +772,14 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
     if (primitive.indices >= 0 && primitive.indices < static_cast<int32_t>(gltf->accessors_count)) {
       primitiveIndices = readAccessorIndices(*gltf, gltf->accessors[primitive.indices]);
     }
+    if (primitiveIndices.empty() && primitive.indices >= 0) {
+      LOG_W("[Mesh] GLB primitive '%s' names indices that are missing or outside their buffer; it is skipped",
+            name.c_str());
+      vertices.resize(primitiveBaseVertex);
+      if (animation)
+        data.skin.resize(primitiveBaseVertex);
+      return;
+    }
     if (primitiveIndices.empty()) {
       primitiveIndices.reserve(vertexCount);
       for (uint32_t i = 0; i < vertexCount; ++i)
@@ -760,7 +789,12 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
     PendingPart part;
     part.name = std::move(name);
     part.materialIndex = primitive.material;
+    size_t droppedTriangles = 0;
     auto emitTriangle = [&](uint32_t a, uint32_t b, uint32_t c) {
+      if (a >= vertexCount || b >= vertexCount || c >= vertexCount) {
+        ++droppedTriangles;
+        return;
+      }
       part.indices.push_back(static_cast<uint32_t>(primitiveBaseVertex) + a);
       part.indices.push_back(static_cast<uint32_t>(primitiveBaseVertex) + b);
       part.indices.push_back(static_cast<uint32_t>(primitiveBaseVertex) + c);
@@ -789,6 +823,9 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
       break;
     }
 
+    if (droppedTriangles > 0)
+      LOG_W("[Mesh] GLB primitive '%s' had %zu triangles with indices past its %zu vertices; they were dropped",
+            part.name.c_str(), droppedTriangles, vertexCount);
     if (!part.indices.empty())
       parts.push_back(std::move(part));
   };
@@ -803,9 +840,17 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
     }
   }
 
-  std::function<void(int32_t, const glm::mat4 &)> traverseNode = [&](int32_t nodeIndex, const glm::mat4 &parentMatrix) {
-    if (nodeIndex < 0 || nodeIndex >= static_cast<int32_t>(gltf->nodes_count))
+  // Each node is visited once (glTF gives a node one parent at most): a file whose nodes are their own ancestors, or
+  // share children level after level, would otherwise loop forever or take exponential time. Depth first, parents
+  // before children and children in order, with a stack of its own so a deep tree cannot overflow the thread's.
+  std::vector<char> visited(gltf->nodes_count, 0);
+  std::vector<std::pair<int32_t, glm::mat4>> pending;
+  auto visitNode = [&](int32_t nodeIndex, const glm::mat4 &parentMatrix) {
+    if (visited[nodeIndex]) {
+      LOG_W("[Mesh] GLB node %d is reached more than once (a loop or a shared child); drawn once", nodeIndex);
       return;
+    }
+    visited[nodeIndex] = 1;
 
     const tg3_node &node = gltf->nodes[nodeIndex];
     glm::mat4 worldMatrix = parentMatrix * composeNodeTransform(node);
@@ -830,10 +875,20 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
       }
     }
 
-    for (uint32_t c = 0; c < node.children_count; ++c) {
-      int32_t childIndex = node.children ? node.children[c] : -1;
-      if (childIndex >= 0)
-        traverseNode(childIndex, worldMatrix);
+    for (uint32_t c = node.children_count; c-- > 0;) { // reversed: the first child comes off the stack first
+      const int32_t childIndex = node.children ? node.children[c] : -1;
+      if (childIndex >= 0 && childIndex < static_cast<int32_t>(gltf->nodes_count))
+        pending.emplace_back(childIndex, worldMatrix);
+    }
+  };
+  auto traverseNode = [&](int32_t nodeIndex, const glm::mat4 &rootMatrix) {
+    if (nodeIndex < 0 || nodeIndex >= static_cast<int32_t>(gltf->nodes_count))
+      return;
+    pending.emplace_back(nodeIndex, rootMatrix);
+    while (!pending.empty()) {
+      const auto [next, parentMatrix] = pending.back();
+      pending.pop_back();
+      visitNode(next, parentMatrix);
     }
   };
 

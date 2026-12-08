@@ -121,7 +121,10 @@ bool readCached(const std::string &key, const std::string &sourceFile, DecodedIm
   if (!reader.value(magic) || std::memcmp(magic, kMagic, sizeof(magic)) != 0 || !reader.value(version) ||
       version != kVersion || !reader.value(stored) || !(stored == current) || !reader.string(storedKey) ||
       storedKey != key || !reader.value(width) || !reader.value(height) || !reader.value(channels) ||
-      !reader.value(format) || !reader.value(levels) || levels == 0 || levels > 32)
+      !reader.value(format) || !reader.value(levels) || levels == 0 || levels > 32 || width <= 0 || height <= 0 ||
+      width > 65536 || height > 65536 ||
+      (format != GL_COMPRESSED_RGB_S3TC_DXT1_EXT && format != GL_COMPRESSED_RGBA_S3TC_DXT5_EXT &&
+       format != GL_COMPRESSED_RG_RGTC2))
     return false;
 
   DecodedImage loaded;
@@ -130,9 +133,16 @@ bool readCached(const std::string &key, const std::string &sourceFile, DecodedIm
   loaded.channels = channels;
   loaded.compressedFormat = format;
   loaded.compressedLevels.resize(levels);
-  for (auto &level : loaded.compressedLevels)
-    if (!reader.array(level))
+  // Each level holds exactly its 4x4 blocks; anything else is a damaged entry, decoded again from the source
+  const size_t blockBytes = format == GL_COMPRESSED_RGB_S3TC_DXT1_EXT ? 8 : 16;
+  int levelWidth = width, levelHeight = height;
+  for (auto &level : loaded.compressedLevels) {
+    if (!reader.array(level) ||
+        level.size() != static_cast<size_t>((levelWidth + 3) / 4) * static_cast<size_t>((levelHeight + 3) / 4) * blockBytes)
       return false;
+    levelWidth = std::max(levelWidth / 2, 1);
+    levelHeight = std::max(levelHeight / 2, 1);
+  }
   image = std::move(loaded);
   return true;
 }

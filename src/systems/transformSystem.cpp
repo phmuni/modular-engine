@@ -411,12 +411,32 @@ std::vector<Entity> TransformSystem::getChildren(ComponentManager &componentMana
 }
 
 std::vector<Entity> TransformSystem::getDescendants(ComponentManager &componentManager, Entity entity) const {
-  std::vector<Entity> descendants = getChildren(componentManager, entity);
-  for (size_t i = 0; i < descendants.size(); ++i) { // grows while it is read: breadth first
-    if (descendants.size() > 100000)
-      break; // a loop in a hand-written file
-    for (Entity grandchild : getChildren(componentManager, descendants[i]))
-      descendants.push_back(grandchild);
+  // Breadth first, one pass over the Parent components per level (not per descendant: a group of 20000 children
+  // would take 20000 passes). Within a level, children are grouped by their parent's place in the level above, each
+  // group in creation order, as getChildren lists them.
+  std::vector<Entity> descendants;
+  std::vector<Entity> level{entity};
+  std::vector<std::pair<Entity, size_t>> lookup; // the level above, sorted by entity: entity -> place in it
+  std::vector<std::pair<size_t, Entity>> next;   // (parent's place, child)
+  while (!level.empty() && descendants.size() <= 100000) {
+    lookup.clear();
+    for (size_t i = 0; i < level.size(); ++i)
+      lookup.emplace_back(level[i], i);
+    std::sort(lookup.begin(), lookup.end());
+    next.clear();
+    componentManager.forEachComponent<Parent>([&](Entity child, Parent &parent) {
+      // The entity itself is never its own descendant: only a loop in a hand-written file comes back to it
+      if (child == entity)
+        return;
+      const auto found = std::lower_bound(lookup.begin(), lookup.end(), std::make_pair(parent.entity, size_t(0)));
+      if (found != lookup.end() && found->first == parent.entity)
+        next.emplace_back(found->second, child);
+    });
+    std::sort(next.begin(), next.end());
+    level.clear();
+    for (const auto &[place, child] : next)
+      level.push_back(child);
+    descendants.insert(descendants.end(), level.begin(), level.end());
   }
   return descendants;
 }

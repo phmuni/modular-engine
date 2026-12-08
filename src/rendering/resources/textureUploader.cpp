@@ -3,6 +3,8 @@
 
 #include "rendering/resources/textureUploader.h"
 
+#include "foundation/core/logger.h"
+
 #include <algorithm>
 #include <deque>
 
@@ -118,6 +120,19 @@ GLuint upload(DecodedImage image) {
       addLevel(std::move(level));
   }
   const bool gpuMipmaps = !job.compressed && image.mipmaps.empty(); // images prepare() could not handle
+
+  // Every level must hold the bytes its size needs, or the driver reads past the data (a damaged cache entry)
+  if (job.levels.empty() || image.width <= 0 || image.height <= 0)
+    return magentaTexture();
+  for (size_t i = 0; i < job.levels.size(); ++i) {
+    const Level &level = job.levels[i];
+    const size_t bands = static_cast<size_t>((level.height + bandHeight(job) - 1) / bandHeight(job));
+    if (level.data.size() < bands * bandBytes(job, level)) {
+      LOG_W("[Texture] Level %zu of a %dx%d image has %zu bytes, fewer than its size needs; not uploaded", i,
+            image.width, image.height, level.data.size());
+      return magentaTexture();
+    }
+  }
 
   glGenTextures(1, &job.texture);
   glBindTexture(GL_TEXTURE_2D, job.texture);

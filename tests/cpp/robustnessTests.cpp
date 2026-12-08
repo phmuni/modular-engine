@@ -3,16 +3,75 @@
 
 #include "describe.h"
 #include "foundation/core/engine.h"
+#include "foundation/core/fileCache.h"
+#include "rendering/resources/mesh.h"
+#include "rendering/resources/textureUploader.h"
 #include "systems/editorUISystem.h"
 #include "systems/gameProgress.h"
 #include "systems/inputSystem.h"
 #include "systems/saveData.h"
 #include "systems/stateSystem.h"
 #include "testing.h"
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <vector>
 
 namespace {
+// A .glb file: the JSON chunk, then the binary one
+std::string writeGlb(const char *name, std::string json, std::vector<uint8_t> bin) {
+  while (json.size() % 4)
+    json.push_back(' ');
+  while (bin.size() % 4)
+    bin.push_back(0);
+  std::vector<uint8_t> file;
+  auto u32 = [&file](uint32_t v) {
+    for (int i = 0; i < 4; ++i)
+      file.push_back(static_cast<uint8_t>(v >> (8 * i)));
+  };
+  u32(0x46546C67);
+  u32(2);
+  u32(static_cast<uint32_t>(12 + 8 + json.size() + 8 + bin.size()));
+  u32(static_cast<uint32_t>(json.size()));
+  u32(0x4E4F534A);
+  file.insert(file.end(), json.begin(), json.end());
+  u32(static_cast<uint32_t>(bin.size()));
+  u32(0x004E4942);
+  file.insert(file.end(), bin.begin(), bin.end());
+  const std::string path = testing::tempDir("robust_glb") + "/" + name;
+  std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char *>(file.data()), file.size());
+  return path;
+}
+
+template <typename T> void append(std::vector<uint8_t> &bytes, std::initializer_list<T> values) {
+  for (T value : values) {
+    uint8_t raw[sizeof(T)];
+    std::memcpy(raw, &value, sizeof(T));
+    bytes.insert(bytes.end(), raw, raw + sizeof(T));
+  }
+}
+
+// One triangle's corners at bytes 0-35, then six 16-bit indices, the last three naming vertices it does not have
+std::vector<uint8_t> triangleBytes() {
+  std::vector<uint8_t> bin;
+  append<float>(bin, {0, 0, 0, 1, 0, 0, 0, 1, 0});
+  append<uint16_t>(bin, {0, 1, 2, 0, 1, 7});
+  return bin;
+}
+const char *kTriangleAccessors = R"("buffers": [{"byteLength": 48}],
+  "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 36}, {"buffer": 0, "byteOffset": 36, "byteLength": 12}],
+  "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0]},
+                {"bufferView": 1, "componentType": 5123, "count": 6, "type": "SCALAR"}])";
+const char *kTriangleMesh = R"("meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1}]}])";
+
+void forgetCachedMesh(const std::string &path) {
+  std::error_code error;
+  std::filesystem::remove(FileCache::entryPath("meshes", FileCache::canonicalKey(path), ".mesh"), error);
+}
+
 std::string writeScene(const char *name, const std::string &text) {
   const std::string path = testing::tempDir("robust_scenes") + "/" + name;
   std::ofstream(path) << text;
@@ -74,4 +133,218 @@ TEST_CASE(editor_selection_lets_go_of_an_entity_the_game_destroyed) {
     engine.destroyEntity(target.id());
   });
   steps.step(2, [&engine]() { CHECK_EQ(engine.getSystemManager().getSystem<EditorUISystem>().selectedEntity, -1); });
+}
+
+TEST_CASE(glb_triangles_with_indices_past_the_vertices_are_dropped) {
+  const std::string path = writeGlb("indices.glb", std::string(R"({"asset": {"version": "2.0"}, "scene": 0,
+    "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}], )") + kTriangleMesh + ", " + kTriangleAccessors + "}",
+                                    triangleBytes());
+  const MeshData data = Mesh::parse(path);
+  forgetCachedMesh(path);
+  CHECK_EQ(data.vertices.size(), size_t(3));
+  CHECK_EQ(data.indices.size(), size_t(3)); // the good triangle only
+  for (uint32_t index : data.indices)
+    CHECK(index < data.vertices.size());
+}
+
+TEST_CASE(glb_positions_counted_past_their_buffer_give_no_mesh) {
+  // A billion vertices said, 36 bytes there: nothing is allocated for them
+  const std::string path = writeGlb("positions.glb", std::string(R"({"asset": {"version": "2.0"}, "scene": 0,
+    "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
+    "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}], "buffers": [{"byteLength": 48}],
+    "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 36}],
+    "accessors": [{"bufferView": 0, "componentType": 5126, "count": 1000000000, "type": "VEC3"}]})"),
+                                    triangleBytes());
+  const MeshData data = Mesh::parse(path);
+  forgetCachedMesh(path);
+  CHECK(data.vertices.empty());
+}
+
+TEST_CASE(glb_nodes_in_a_cycle_load_once) {
+  const std::string path = writeGlb("cycle.glb", std::string(R"({"asset": {"version": "2.0"}, "scene": 0,
+    "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0, "children": [1]}, {"children": [0]}], )") + kTriangleMesh +
+                                                  ", " + kTriangleAccessors + "}",
+                                    triangleBytes());
+  const MeshData data = Mesh::parse(path);
+  forgetCachedMesh(path);
+  CHECK_EQ(data.indices.size(), size_t(3));
+}
+
+TEST_CASE(glb_skin_joints_that_do_not_exist_move_nothing) {
+  // The skin names node 9 (there are two), and a vertex names joint 5 (the skin has two)
+  std::vector<uint8_t> bin;
+  append<float>(bin, {0, 0, 0, 1, 0, 0, 0, 1, 0});
+  append<uint16_t>(bin, {0, 1, 2, 0});
+  append<uint8_t>(bin, {0, 0, 0, 0, 5, 0, 0, 0, 1, 0, 0, 0});
+  append<float>(bin, {1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0});
+  const std::string path = writeGlb("skin.glb", R"({"asset": {"version": "2.0"}, "scene": 0,
+    "scenes": [{"nodes": [0, 1]}], "nodes": [{"mesh": 0, "skin": 0}, {"name": "bone"}],
+    "skins": [{"joints": [1, 9]}],
+    "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 2, "WEIGHTS_0": 3}, "indices": 1}]}],
+    "buffers": [{"byteLength": 104}],
+    "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 36}, {"buffer": 0, "byteOffset": 36, "byteLength": 6},
+                    {"buffer": 0, "byteOffset": 44, "byteLength": 12}, {"buffer": 0, "byteOffset": 56, "byteLength": 48}],
+    "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0]},
+                  {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"},
+                  {"bufferView": 2, "componentType": 5121, "count": 3, "type": "VEC4"},
+                  {"bufferView": 3, "componentType": 5126, "count": 3, "type": "VEC4"}]})",
+                                    bin);
+  const MeshData data = Mesh::parse(path);
+  CHECK(data.animation != nullptr);
+  if (!data.animation)
+    return;
+  const Skeleton &skeleton = data.animation->skeleton;
+  CHECK_EQ(skeleton.jointNodes.size(), size_t(2));
+  for (int node : skeleton.jointNodes)
+    CHECK(node >= 0 && node < static_cast<int>(skeleton.nodes.size()));
+  CHECK_EQ(data.skin.size(), size_t(3));
+  for (const VertexSkin &skin : data.skin)
+    for (int k = 0; k < 4; ++k)
+      if (skin.weights[k] > 0.0f)
+        CHECK(skin.joints[k] >= 0.0f && skin.joints[k] < 2.0f);
+}
+
+TEST_CASE(mesh_cache_entry_with_an_index_past_the_vertices_is_parsed_again) {
+  const std::string path = writeGlb("cached.glb", std::string(R"({"asset": {"version": "2.0"}, "scene": 0,
+    "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}], )") + kTriangleMesh + ", " + kTriangleAccessors + "}",
+                                    triangleBytes());
+  Mesh::parse(path);
+  CHECK(Mesh::parse(path).fromCache);
+  // Header: magic, version, vertex size, the source's stamp (40 bytes); then the vertices, then the indices
+  const std::string entry = FileCache::entryPath("meshes", FileCache::canonicalKey(path), ".mesh");
+  std::fstream file(entry, std::ios::in | std::ios::out | std::ios::binary);
+  uint64_t vertexCount = 0;
+  file.seekg(40);
+  file.read(reinterpret_cast<char *>(&vertexCount), sizeof(vertexCount));
+  CHECK_EQ(vertexCount, uint64_t(3));
+  file.seekp(static_cast<std::streamoff>(40 + 8 + vertexCount * sizeof(Vertex) + 8));
+  const uint32_t wrong = 999999;
+  file.write(reinterpret_cast<const char *>(&wrong), sizeof(wrong));
+  file.close();
+
+  const MeshData data = Mesh::parse(path);
+  forgetCachedMesh(path);
+  CHECK(!data.fromCache);
+  CHECK_EQ(data.indices.size(), size_t(3));
+  for (uint32_t index : data.indices)
+    CHECK(index < data.vertices.size());
+}
+
+TEST_CASE(cache_reader_refuses_a_count_larger_than_the_file) {
+  const std::string path = testing::tempDir("robust_cache") + "/entry.bin";
+  {
+    FileCache::Writer writer(path);
+    writer.value(uint64_t(1) << 31); // an array "of two billion floats", with nothing after it
+    CHECK(writer.commit());
+  }
+  FileCache::Reader reader(path);
+  std::vector<float> items;
+  CHECK(!reader.array(items));
+  CHECK(items.size() < 1000); // refused before the 8 GB were allocated
+}
+
+TEST_CASE(destroying_a_group_of_many_children_is_quick) {
+  // A scatter group: thousands of children under one entity, removed at once
+  GameEntity group = engine.create("Group", Desc());
+  std::vector<Entity> children;
+  for (int i = 0; i < 20000; ++i) {
+    GameEntity child = engine.create("Child", Desc());
+    child.setParent(group);
+    children.push_back(child.id());
+  }
+  GameEntity other = engine.create("Other", Desc());
+  GameEntity otherChild = engine.create("OtherChild", Desc());
+  otherChild.setParent(other);
+  const auto start = std::chrono::steady_clock::now();
+  engine.destroyEntity(group.id());
+  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  std::printf("destroying 20000 children took %.3f s\n", seconds);
+  CHECK(seconds < 3.0);
+  steps.step(2, [&engine, children, other, otherChild]() {
+    for (Entity child : children)
+      CHECK(!engine.isAlive(child));
+    CHECK(other.valid());
+    CHECK(otherChild.valid());
+  });
+}
+
+namespace {
+// A file of `count` nodes built by `nodes` (the JSON of the node array's entries), the triangle mesh on `meshNode`
+std::string writeNodesGlb(const char *name, const std::string &nodes) {
+  return writeGlb(name, std::string(R"({"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [)") +
+                            nodes + "], " + kTriangleMesh + ", " + kTriangleAccessors + "}",
+                  triangleBytes());
+}
+} // namespace
+
+TEST_CASE(glb_children_shared_level_after_level_load_quickly_and_once) {
+  // 30 diamonds: each top node has two children that both name the next top node, 2^30 paths to the last
+  std::string nodes;
+  for (int k = 0; k < 30; ++k) {
+    const int top = 3 * k, next = 3 * (k + 1);
+    nodes += "{\"children\": [" + std::to_string(top + 1) + ", " + std::to_string(top + 2) + "]}, ";
+    nodes += "{\"children\": [" + std::to_string(next) + "]}, {\"children\": [" + std::to_string(next) + "]}, ";
+  }
+  nodes += R"({"mesh": 0})";
+  const std::string path = writeNodesGlb("diamonds.glb", nodes);
+  const MeshData data = Mesh::parse(path);
+  forgetCachedMesh(path);
+  CHECK_EQ(data.indices.size(), size_t(3));
+}
+
+TEST_CASE(glb_a_very_deep_node_chain_loads) {
+  // 100000 levels: deeper than any thread's stack would allow a recursive walk
+  std::string nodes;
+  const int depth = 100000;
+  for (int i = 0; i < depth; ++i)
+    nodes += "{\"children\": [" + std::to_string(i + 1) + "]}, ";
+  nodes += R"({"mesh": 0})";
+  const std::string path = writeNodesGlb("deep.glb", nodes);
+  const MeshData data = Mesh::parse(path);
+  forgetCachedMesh(path);
+  CHECK_EQ(data.indices.size(), size_t(3));
+}
+
+TEST_CASE(glb_primitive_whose_indices_are_outside_their_buffer_is_skipped) {
+  // Two primitives: the first's index accessor says 600 indices in a 12-byte view, the second is whole
+  const std::string path = writeGlb("badindices.glb", R"({"asset": {"version": "2.0"}, "scene": 0,
+    "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
+    "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 2}, {"attributes": {"POSITION": 0}, "indices": 1}]}],
+    "buffers": [{"byteLength": 48}],
+    "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 36}, {"buffer": 0, "byteOffset": 36, "byteLength": 12}],
+    "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0]},
+                  {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"},
+                  {"bufferView": 1, "componentType": 5123, "count": 600, "type": "SCALAR"}]})",
+                                    triangleBytes());
+  const MeshData data = Mesh::parse(path);
+  forgetCachedMesh(path);
+  CHECK_EQ(data.vertices.size(), size_t(3)); // the skipped primitive's vertices are gone too
+  CHECK_EQ(data.indices.size(), size_t(3));
+  CHECK_EQ(data.submeshes.size(), size_t(1));
+}
+
+TEST_CASE(compressed_texture_with_a_short_level_is_not_uploaded) {
+  auto widthOf = [](GLuint texture) {
+    GLint width = 0;
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &width);
+    return width;
+  };
+  // 5x3 in RGTC2 (16 bytes per 4x4 block): levels of 2, 1 and 1 blocks
+  DecodedImage good;
+  good.width = 5;
+  good.height = 3;
+  good.channels = 3;
+  good.compressedFormat = GL_COMPRESSED_RG_RGTC2;
+  good.compressedLevels = {std::vector<uint8_t>(32, 0), std::vector<uint8_t>(16, 0), std::vector<uint8_t>(16, 0)};
+  DecodedImage shortLevel = good;
+  shortLevel.compressedLevels[0].resize(16);
+
+  const GLuint goodTexture = TextureUploader::upload(good);
+  const GLuint shortTexture = TextureUploader::upload(shortLevel);
+  CHECK_EQ(widthOf(goodTexture), 5);
+  CHECK_EQ(widthOf(shortTexture), 1); // the 1x1 magenta stand-in
+  TextureUploader::pump(1 << 20);
+  glDeleteTextures(1, &goodTexture);
+  glDeleteTextures(1, &shortTexture);
 }

@@ -2,10 +2,14 @@
 // Helpers for caches that store processed assets in bin/cache (see cacheRoot): entry names, source-file stamps and binary I/O.
 
 #include "foundation/core/config.h"
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <random>
+#include <thread>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -74,10 +78,15 @@ inline bool stampOf(const std::string &path, FileStamp &stamp) {
   return !error;
 }
 
-// Writes into a temporary file and renames it over the entry when done, so a reader never sees half a file
+// Writes into a temporary file and renames it over the entry when done, so a reader never sees half a file. The
+// temporary name is unique to the process and thread, so two loaders writing the same entry at once (threads, or test
+// processes sharing the cache) do not mix their bytes.
 class Writer {
 public:
-  explicit Writer(std::string path) : m_path(std::move(path)), m_temporary(m_path + ".tmp") {
+  explicit Writer(std::string path)
+      : m_path(std::move(path)),
+        m_temporary(m_path + "." + std::to_string(processToken()) + "-" +
+                    std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id())) + ".tmp") {
     std::error_code error;
     std::filesystem::create_directories(std::filesystem::path(m_path).parent_path(), error);
     m_out.open(m_temporary, std::ios::binary | std::ios::trunc);
@@ -110,6 +119,11 @@ public:
   }
 
 private:
+  static unsigned processToken() {
+    static const unsigned token = std::random_device{}();
+    return token;
+  }
+
   std::string m_path;
   std::string m_temporary;
   std::ofstream m_out;
@@ -117,7 +131,11 @@ private:
 
 class Reader {
 public:
-  explicit Reader(const std::string &path) : m_in(path, std::ios::binary) {}
+  explicit Reader(const std::string &path) : m_in(path, std::ios::binary) {
+    std::error_code error;
+    const uintmax_t size = std::filesystem::file_size(path, error);
+    m_size = error ? 0 : static_cast<uint64_t>(size);
+  }
   explicit operator bool() const { return static_cast<bool>(m_in); }
 
   template <typename T> bool value(T &v) {
@@ -126,7 +144,8 @@ public:
   }
   template <typename T> bool array(std::vector<T> &items) {
     uint64_t count = 0;
-    if (!value(count) || count > (1ull << 32))
+    // No more items than the bytes left in the file could hold: a damaged count would ask for gigabytes
+    if (!value(count) || count > (1ull << 32) || count > remaining() / std::max<size_t>(sizeof(T), 1))
       return false;
     items.resize(count);
     return static_cast<bool>(
@@ -134,14 +153,20 @@ public:
   }
   bool string(std::string &s) {
     uint32_t size = 0;
-    if (!value(size) || size > (1u << 20))
+    if (!value(size) || size > (1u << 20) || size > remaining())
       return false;
     s.resize(size);
     return static_cast<bool>(m_in.read(s.data(), size));
   }
 
 private:
+  uint64_t remaining() {
+    const std::streamoff at = m_in.tellg();
+    return at < 0 || static_cast<uint64_t>(at) > m_size ? 0 : m_size - static_cast<uint64_t>(at);
+  }
+
   std::ifstream m_in;
+  uint64_t m_size = 0;
 };
 
 } // namespace FileCache

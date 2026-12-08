@@ -76,6 +76,9 @@ bool read(const std::string &sourcePath, MeshData &data) {
 
   MeshData loaded;
   bool ok = reader.array(loaded.vertices) && reader.array(loaded.indices);
+  // Every index must name a vertex: the GPU, picking and physics read them as positions
+  for (size_t i = 0; ok && i < loaded.indices.size(); ++i)
+    ok = loaded.indices[i] < loaded.vertices.size();
 
   uint64_t submeshCount = 0;
   ok = ok && reader.value(submeshCount);
@@ -85,6 +88,7 @@ bool read(const std::string &sourcePath, MeshData &data) {
     ok = reader.value(submesh.indexStart) && reader.value(submesh.indexCount) && reader.value(material) &&
          reader.string(submesh.name);
     submesh.materialIndex = material;
+    ok = ok && static_cast<uint64_t>(submesh.indexStart) + submesh.indexCount <= loaded.indices.size();
     loaded.submeshes.push_back(std::move(submesh));
   }
 
