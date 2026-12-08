@@ -1,4 +1,5 @@
 #include "systems/renderSystem.h"
+#include "foundation/core/sortKey.h"
 #include "foundation/core/profiler.h"
 #include "components/hidden.h"
 #include "components/light.h"
@@ -1127,7 +1128,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       return;
 
     std::sort(draws.begin(), draws.end(),
-              [](const TransparentDraw &a, const TransparentDraw &b) { return a.distance > b.distance; });
+              [](const TransparentDraw &a, const TransparentDraw &b) { return sortKey(a.distance) > sortKey(b.distance); });
 
     (renderer.*begin)();
     for (const auto &draw : draws) {

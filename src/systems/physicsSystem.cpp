@@ -1207,7 +1207,7 @@ void PhysicsSystem::update(float deltaTime) {
   Impl &impl = *m_impl;
   impl.contacts.clear();
   impl.contactEnds.clear();
-  if (deltaTime <= 0.0f) {
+  if (!(deltaTime > 0.0f)) { // NaN too: it would stay in the accumulator and stop physics for good
     impl.sync(kStep); // paused: bodies still follow edits, nothing simulates
     return;
   }

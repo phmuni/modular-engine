@@ -257,6 +257,8 @@ bool RagdollSystem::turnOn(Entity model, const RagdollOptions &options) {
   PROFILE_SCOPE("ragdoll on");
   const Model &modelComponent = m_components.get<Model>(model);
   const Mesh &mesh = m_resources.getMesh(modelComponent.meshHandle);
+  if (!mesh.getAnimation())
+    return false;
   const MeshAnimation &animation = *mesh.getAnimation();
   const Skeleton &skeleton = animation.skeleton;
 
@@ -282,9 +284,10 @@ bool RagdollSystem::turnOn(Entity model, const RagdollOptions &options) {
     return false;
 
   std::vector<glm::mat4> nodes; // model space, now
-  if (!m_animation.currentGlobals(model, nodes))
+  const Transform *placed = m_components.tryGet<Transform>(model);
+  if (!placed || !m_animation.currentGlobals(model, nodes) || nodes.size() != skeleton.nodes.size())
     return false;
-  const Transform &transform = m_components.get<Transform>(model);
+  const Transform &transform = *placed;
   const glm::mat4 world = TransformSystem::calculateModelMatrix(transform);
   const float scale = std::max(glm::length(glm::vec3(world[0])), 1e-4f);
 

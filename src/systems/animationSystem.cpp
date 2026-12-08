@@ -397,11 +397,13 @@ const AnimationSystem::RootNode &AnimationSystem::rootNodeOf(const MeshAnimation
   const std::vector<SkeletonNode> &nodes = animation.skeleton.nodes;
   const auto key = std::make_pair(&animation, name);
   auto found = m_rootNodes.find(key);
-  if (found != m_rootNodes.end() && found->second.node < static_cast<int>(nodes.size()) &&
-      (name.empty() || nodes[found->second.node].name == name))
+  // Kept until the skeleton changes, also when the named bone is missing (found once, warned once, not every frame)
+  if (found != m_rootNodes.end() && found->second.nodeCount == nodes.size() &&
+      (found->second.node < 0 || nodes[found->second.node].name == found->second.nodeName))
     return found->second;
 
   RootNode root;
+  root.nodeCount = nodes.size();
   const bool named = !name.empty();
   if (named)
     for (size_t i = 0; i < nodes.size() && root.node < 0; ++i)
@@ -429,7 +431,9 @@ const AnimationSystem::RootNode &AnimationSystem::rootNodeOf(const MeshAnimation
   }
   if (root.node >= 0) {
     // Its parents' rest transform: what carries a movement along the root into the model's space
-    for (int parent = nodes[root.node].parent; parent >= 0; parent = nodes[parent].parent)
+    root.nodeName = nodes[root.node].name;
+    size_t steps = 0; // a loop of parents in a hand-made file ends here
+    for (int parent = nodes[root.node].parent; parent >= 0 && steps++ < nodes.size(); parent = nodes[parent].parent)
       root.toModel = glm::mat3_cast(nodes[parent].rotation) * glm::mat3(glm::vec3(nodes[parent].scale.x, 0, 0),
                                                                         glm::vec3(0, nodes[parent].scale.y, 0),
                                                                         glm::vec3(0, 0, nodes[parent].scale.z)) *

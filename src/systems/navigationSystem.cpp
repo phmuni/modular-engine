@@ -425,8 +425,18 @@ struct NavigationSystem::Impl {
     const float climb = static_cast<float>(walkableClimb) * voxelHeight;
     const float below = settings.agentHeight, above = climb;
     const float tolerance = voxelHeight * 0.5f;
-    const float center[3] = {p.x, p.y - (below - above) * 0.5f, p.z};
-    const float half[3] = {snap, (below + above) * 0.5f + tolerance, snap};
+    if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) || std::isnan(snap))
+      return false;
+    // The search box, cut to the tiles' grid: Detour walks every tile cell the box covers, built or not, so a huge
+    // `snap` (nav.nearest(p, 1e9)) would loop for minutes over empty cells
+    const float gridHighX = origin.x + static_cast<float>(tilesX) * tileWorld;
+    const float gridHighZ = origin.z + static_cast<float>(tilesZ) * tileWorld;
+    const float lowX = std::max(p.x - snap, origin.x), highX = std::min(p.x + snap, gridHighX);
+    const float lowZ = std::max(p.z - snap, origin.z), highZ = std::min(p.z + snap, gridHighZ);
+    if (lowX > highX || lowZ > highZ)
+      return false;
+    const float center[3] = {(lowX + highX) * 0.5f, p.y - (below - above) * 0.5f, (lowZ + highZ) * 0.5f};
+    const float half[3] = {(highX - lowX) * 0.5f, (below + above) * 0.5f + tolerance, (highZ - lowZ) * 0.5f};
     // Every polygon in the box, however many: a wide search (nav.nearest far away) over a fine mesh finds hundreds, and
     // a fixed-size list would keep the first ones, not the nearest
     class Collector final : public dtPolyQuery {

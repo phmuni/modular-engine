@@ -278,6 +278,9 @@ private:
   struct RootNode {
     int node = -1;
     glm::mat3 toModel{1.0f};
+    // The chosen node's name and the skeleton's size when cached: a skeleton at a reused address will not match them
+    std::string nodeName;
+    size_t nodeCount = 0;
   };
   std::map<std::pair<const MeshAnimation *, std::string>, RootNode> m_rootNodes;
   // The channels of a clip that move a node (translation, rotation: the index in the clip's channels, or -1)

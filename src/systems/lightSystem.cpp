@@ -1,6 +1,9 @@
 // Light system implementation: the scene's lights, and the choice of the ones a view lights with and casts shadows from.
 
 #include "systems/lightSystem.h"
+#include "foundation/core/sortKey.h"
+
+#include <cmath>
 #include "components/light.h"
 #include "components/transform.h"
 #include "systems/transformSystem.h"
@@ -71,7 +74,10 @@ glm::vec3 LightSystem::worldPosition(const Light &light, const Transform *transf
 }
 
 glm::vec3 LightSystem::worldDirection(const Light &light, const Transform *transform) {
-  return transform ? rotationOf(*transform) * light.direction : light.direction;
+  const glm::vec3 direction = transform ? rotationOf(*transform) * light.direction : light.direction;
+  // A zero (or broken) direction would light, and cast shadows, with NaN: such a light points down
+  const float length = glm::length(direction);
+  return std::isfinite(length) && length > 1e-6f ? direction : glm::vec3(0.0f, -1.0f, 0.0f);
 }
 
 void LightSystem::collectLights(ComponentManager &componentManager, bool shadowsEnabled, int maxCasters,
@@ -114,7 +120,7 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
 
   // Most important first, so that the cap (and a full index list) drop the least important
   std::stable_sort(candidates.begin(), candidates.end(),
-                   [](const Candidate &a, const Candidate &b) { return a.importance > b.importance; });
+                   [](const Candidate &a, const Candidate &b) { return sortKey(a.importance) > sortKey(b.importance); });
   const size_t cap = static_cast<size_t>(lightingLimits().maxLights);
   if (candidates.size() > cap) {
     if (!warnedLights) {
@@ -142,7 +148,7 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
       return candidate->importance * (has ? 1.5f : 1.0f);
     };
     std::stable_sort(wanting.begin(), wanting.end(),
-                     [&](const Candidate *a, const Candidate *b) { return score(a) > score(b); });
+                     [&](const Candidate *a, const Candidate *b) { return sortKey(score(a)) > sortKey(score(b)); });
     if (static_cast<int>(wanting.size()) > maxCasters) {
       if (!warnedShadows) {
         warnedShadows = true;

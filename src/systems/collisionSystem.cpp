@@ -1,6 +1,7 @@
 // AABB collision queries: world boxes from Collision + Transform, sort and sweep for the pairs.
 
 #include "systems/collisionSystem.h"
+#include "foundation/core/sortKey.h"
 
 #include "components/collision.h"
 #include "components/transform.h"
@@ -27,7 +28,7 @@ const std::vector<CollisionEvent> &CollisionSystem::findCollisions(ComponentMana
   });
 
   // Sorted by their left edge, a box can only overlap the boxes after it that start before it ends
-  std::sort(m_boxes.begin(), m_boxes.end(), [](const Box &a, const Box &b) { return a.min.x < b.min.x; });
+  std::sort(m_boxes.begin(), m_boxes.end(), [](const Box &a, const Box &b) { return sortKey(a.min.x) < sortKey(b.min.x); });
   for (size_t i = 0; i < m_boxes.size(); ++i) {
     const Box &a = m_boxes[i];
     for (size_t j = i + 1; j < m_boxes.size() && m_boxes[j].min.x < a.max.x; ++j) {

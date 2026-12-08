@@ -26,6 +26,9 @@ glm::vec3 safeNormalize(const glm::vec3 &v, const glm::vec3 &fallback = glm::vec
   return v / len;
 }
 
+// More than any effect needs; a script's typo (1e9) would otherwise allocate gigabytes
+constexpr int kMaxParticlesPerEmitter = 100000;
+
 glm::vec3 randomUnitVector() {
   float z = distSym(rng);
   float a = dist01(rng) * glm::two_pi<float>();
@@ -44,6 +47,10 @@ void ParticleSystem::emitParticles(ParticleEmitter &emitter, Entity entity, cons
     return;
 
   emitter.emitAccumulator += emitter.emitRate * deltaTime;
+  // Never more than an emitter can hold (a huge rate or a NaN would not fit an int)
+  if (!(emitter.emitAccumulator >= 0.0f))
+    emitter.emitAccumulator = 0.0f;
+  emitter.emitAccumulator = std::min(emitter.emitAccumulator, static_cast<float>(kMaxParticlesPerEmitter) + 1.0f);
   int toEmit = static_cast<int>(emitter.emitAccumulator);
   emitter.emitAccumulator -= static_cast<float>(toEmit);
 
@@ -51,7 +58,7 @@ void ParticleSystem::emitParticles(ParticleEmitter &emitter, Entity entity, cons
 }
 
 int ParticleSystem::spawnParticles(ParticleEmitter &emitter, Entity entity, const glm::vec3 &origin, int toEmit) {
-  int available = emitter.maxParticles - static_cast<int>(emitter.particles.size());
+  int available = std::min(emitter.maxParticles, kMaxParticlesPerEmitter) - static_cast<int>(emitter.particles.size());
   toEmit = std::max(std::min(toEmit, available), 0);
 
   glm::vec3 worldAttractPoint = emitter.attractPoint;
@@ -109,9 +116,10 @@ int ParticleSystem::spawnParticles(ParticleEmitter &emitter, Entity entity, cons
 
       glm::vec3 inward = toCenter / (d + 0.0001f);
       glm::vec3 up = glm::vec3(0.0f, 1.0f, 0.0f);
-      glm::vec3 tangDir = glm::normalize(glm::cross(inward, up));
+      // Straight above or below the center (or on it) the tangent is any sideways direction
+      glm::vec3 tangDir = safeNormalize(glm::cross(inward, up), glm::vec3(1.0f, 0.0f, 0.0f));
 
-      float orbSpeed = glm::sqrt(emitter.attractStrength / d);
+      float orbSpeed = glm::sqrt(glm::max(emitter.attractStrength, 0.0f) / glm::max(d, 0.0001f));
       float variance = 1.0f + distSym(rng) * emitter.tangentVariance;
       p.velocity = tangDir * (orbSpeed * emitter.tangentStrength * variance);
 
@@ -191,7 +199,7 @@ void ParticleSystem::updateParticles(ParticleEmitter &emitter, Entity entity, fl
           glm::vec3 up = glm::vec3(0.0f, 1.0f, 0.0f);
           glm::vec3 tangDir = glm::normalize(glm::cross(inwardRecycle, up));
 
-          float orbSpeed = glm::sqrt(emitter.attractStrength / spawnRadius);
+          float orbSpeed = glm::sqrt(glm::max(emitter.attractStrength, 0.0f) / spawnRadius);
 
           p.velocity = tangDir * orbSpeed * emitter.tangentStrength;
 
@@ -225,7 +233,7 @@ void ParticleSystem::updateParticles(ParticleEmitter &emitter, Entity entity, fl
   }
 
   emitter.particles.erase(std::remove_if(emitter.particles.begin(), emitter.particles.end(),
-                                         [](const Particle &p) { return p.life <= 0.0f; }),
+                                         [](const Particle &p) { return !(p.life > 0.0f); }), // NaN too
                           emitter.particles.end());
 }
 

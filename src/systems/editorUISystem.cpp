@@ -3635,7 +3635,8 @@ bool drawAnimationStateMachine(Engine &engine, SystemManager &systemManager, Ent
                         windowsOf(layer.name).c_str());
 
   for (const auto &[name, param] : graph->params) {
-    float &value = machine.params[name];
+    // A parameter the running machine does not have yet (added to the file while it ran) starts at its initial value
+    float &value = machine.params.try_emplace(name, param.initial).first->second;
     const std::string label = name + "##param";
     if (param.source != AnimationGraph::Source::None) {
       ImGui::TextDisabled("%s: %.2f (from the character)", name.c_str(), value);
@@ -4580,7 +4581,7 @@ bool EditorUISystem::renderParticleInspector(Entity entity, ComponentManager &co
 
   int alive = static_cast<int>(p.particles.size());
   ImGui::Text("Alive: %d / %d", alive, p.maxParticles);
-  ImGui::ProgressBar(static_cast<float>(alive) / static_cast<float>(p.maxParticles));
+  ImGui::ProgressBar(p.maxParticles > 0 ? static_cast<float>(alive) / static_cast<float>(p.maxParticles) : 0.0f);
 
   return false;
 }

@@ -31,14 +31,37 @@ struct Camera {
 
   // Places the camera at `from`, facing `target` (yaw and pitch follow, so the free camera continues from there). `up`
   // is what the top of the screen points at, for a camera that rolls (banking, a ship upside down); it is kept as given,
-  // so it can sit off the view direction, and it must not be parallel to it. The overload without it is the world's up.
+  // so it can sit off the view direction (along it, the view falls back to viewUp's). The overload without it is the
+  // world's up.
   void lookAt(const glm::vec3 &from, const glm::vec3 &target) { lookAt(from, target, worldUp); }
   void lookAt(const glm::vec3 &from, const glm::vec3 &target, const glm::vec3 &upDirection) {
-    const glm::vec3 direction = glm::normalize(target - from);
     position = from;
-    yaw = glm::degrees(std::atan2(direction.x, -direction.z));
-    pitch = glm::degrees(std::asin(direction.y));
-    updateFront();
-    up = upDirection;
+    // A target on the camera (or a NaN) gives no direction: the camera keeps facing where it did
+    const glm::vec3 offset = target - from;
+    const float distance = glm::length(offset);
+    if (std::isfinite(distance) && distance > 1e-6f) {
+      const glm::vec3 direction = offset / distance;
+      yaw = glm::degrees(std::atan2(direction.x, -direction.z));
+      pitch = glm::degrees(std::asin(glm::clamp(direction.y, -1.0f, 1.0f)));
+      updateFront();
+    }
+    const float upLength = glm::length(upDirection);
+    if (std::isfinite(upLength) && upLength > 1e-6f)
+      up = upDirection;
+  }
+
+  // The up the view is built with: `up`, unless it is (nearly) along the view direction, which has no roll to give;
+  // then the world's up, and looking straight up or down the up a camera turned from there would have
+  glm::vec3 viewUp() const {
+    auto across = [this](const glm::vec3 &candidate) {
+      const glm::vec3 side = glm::cross(front, candidate);
+      return glm::dot(side, side) > 1e-8f * glm::dot(candidate, candidate);
+    };
+    if (across(up))
+      return up;
+    if (across(worldUp))
+      return worldUp;
+    const float yawRad = glm::radians(yaw);
+    return glm::vec3(std::sin(yawRad), 0.0f, -std::cos(yawRad)) * (front.y > 0.0f ? -1.0f : 1.0f);
   }
 };

@@ -2,6 +2,7 @@
 // and OcclusionBuffer).
 
 #include "components/characterController.h"
+#include "foundation/core/sortKey.h"
 #include "components/hidden.h"
 #include "components/model.h"
 #include "components/navAgent.h"
@@ -138,7 +139,7 @@ void RenderSystem::updateOcclusion(ComponentManager &componentManager, ResourceS
     return;
   }
   std::sort(occluders.begin(), occluders.end(),
-            [](const OcclusionItem *a, const OcclusionItem *b) { return a->distance < b->distance; });
+            [](const OcclusionItem *a, const OcclusionItem *b) { return sortKey(a->distance) < sortKey(b->distance); });
   int budget = kMaxOccluderTriangles;
   for (const OcclusionItem *item : occluders) {
     const int triangles = static_cast<int>(item->mesh->getCollisionIndices().size() / 3);

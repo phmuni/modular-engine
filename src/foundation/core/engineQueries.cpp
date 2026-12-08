@@ -1,6 +1,7 @@
 // Engine: raycasts, picking and collision queries.
 
 #include "foundation/core/engine.h"
+#include "foundation/core/sortKey.h"
 
 #include "components/animationStateMachine.h"
 #include "components/collision.h"
@@ -302,7 +303,7 @@ std::vector<RayHit> Engine::sweepHitbox(Entity entity, bool active) {
 
   std::vector<RayHit> hits = physics().sweepCapsule(fromStart, fromTip, worldStart, worldTip, worldRadius, query);
   hurtboxHits(hits, fromStart, fromTip, worldStart, worldTip, worldRadius, query);
-  std::stable_sort(hits.begin(), hits.end(), [](const RayHit &a, const RayHit &b) { return a.distance < b.distance; });
+  std::stable_sort(hits.begin(), hits.end(), [](const RayHit &a, const RayHit &b) { return sortKey(a.distance) < sortKey(b.distance); });
   std::vector<RayHit> fresh;
   for (const RayHit &hit : hits) {
     if (std::find(hitbox->struck.begin(), hitbox->struck.end(), hit.entity) != hitbox->struck.end())

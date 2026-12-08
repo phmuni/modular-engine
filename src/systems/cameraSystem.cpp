@@ -172,10 +172,10 @@ glm::mat4 CameraSystem::getViewMatrix(const Camera &cam) const {
   if (m_componentManager.has<Transform>(getActiveCamera()) && cam.isRelative) {
     auto &transform = m_componentManager.get<Transform>(getActiveCamera());
     auto finalPosition = transform.position + cam.position;
-    return glm::lookAt(finalPosition, finalPosition + cam.front, cam.up);
+    return glm::lookAt(finalPosition, finalPosition + cam.front, cam.viewUp());
   }
 
-  return glm::lookAt(cam.position, cam.position + cam.front, cam.up);
+  return glm::lookAt(cam.position, cam.position + cam.front, cam.viewUp());
 }
 
 glm::mat4 CameraSystem::getProjectionMatrix(const Camera &cam) const {

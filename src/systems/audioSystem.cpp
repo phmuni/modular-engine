@@ -295,7 +295,8 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
         position += transform->position;
     ma_engine_listener_set_position(&impl.engine, 0, position.x, position.y, position.z);
     ma_engine_listener_set_direction(&impl.engine, 0, camera->front.x, camera->front.y, camera->front.z);
-    ma_engine_listener_set_world_up(&impl.engine, 0, camera->up.x, camera->up.y, camera->up.z);
+    const glm::vec3 up = camera->viewUp(); // never along the direction, which would leave left and right undefined
+    ma_engine_listener_set_world_up(&impl.engine, 0, up.x, up.y, up.z);
   }
 
   // Sources

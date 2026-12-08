@@ -1,12 +1,19 @@
 // What a crash review found: files edited by hand with values of the wrong type, numbers a script passes, the editor's
 // selection of an entity the game destroyed. Each must be refused or shrugged off, the engine going on.
 
+#include "components/camera.h"
+#include "components/light.h"
+#include "components/particleEmitter.h"
+#include "components/rigidBody.h"
 #include "describe.h"
 #include "foundation/core/engine.h"
 #include "foundation/core/fileCache.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/textureUploader.h"
+#include "systems/cameraSystem.h"
 #include "systems/editorUISystem.h"
+#include "systems/lightSystem.h"
+#include "systems/physicsSystem.h"
 #include "systems/gameProgress.h"
 #include "systems/inputSystem.h"
 #include "systems/saveData.h"
@@ -15,6 +22,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -347,4 +355,108 @@ TEST_CASE(compressed_texture_with_a_short_level_is_not_uploaded) {
   TextureUploader::pump(1 << 20);
   glDeleteTextures(1, &goodTexture);
   glDeleteTextures(1, &shortTexture);
+}
+
+namespace {
+bool finite(const glm::mat4 &m) {
+  for (int c = 0; c < 4; ++c)
+    for (int r = 0; r < 4; ++r)
+      if (!std::isfinite(m[c][r]))
+        return false;
+  return true;
+}
+bool finite(const glm::vec3 &v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
+} // namespace
+
+TEST_CASE(camera_looking_at_itself_or_straight_down_keeps_a_view) {
+  const CameraSystem &cameras = engine.getSystemManager().getSystem<CameraSystem>();
+  Camera camera;
+  camera.lookAt(glm::vec3(0, 2, 0), glm::vec3(0, 2, -5));
+  const glm::vec3 before = camera.front;
+  camera.lookAt(glm::vec3(1, 2, 3), glm::vec3(1, 2, 3)); // no direction: keeps facing where it did
+  CHECK(camera.front == before);
+  CHECK(camera.position == glm::vec3(1, 2, 3));
+  CHECK(finite(cameras.getViewMatrix(camera)));
+  camera.lookAt(glm::vec3(0, 10, 0), glm::vec3(0, 0, 0)); // along the world's up
+  CHECK(finite(camera.front));
+  CHECK(finite(cameras.getViewMatrix(camera)));
+  camera.lookAt(glm::vec3(0, 0, 0), glm::vec3(0, 10, 0));
+  CHECK(finite(cameras.getViewMatrix(camera)));
+  camera.lookAt(glm::vec3(0, 0, 0), glm::vec3(1, 0, 0), glm::vec3(1, 0, 0)); // an up along the view
+  CHECK(finite(cameras.getViewMatrix(camera)));
+  camera.lookAt(glm::vec3(0, 0, 0), glm::vec3(NAN, 0, 0));
+  CHECK(finite(camera.front));
+
+  // An ordinary camera keeps its up; straight down the top of the screen is where it faced, straight up behind it
+  camera.lookAt(glm::vec3(0, 0, 0), glm::vec3(0, -1, -2));
+  CHECK(camera.viewUp() == glm::vec3(0, 1, 0));
+  CHECK_NEAR(camera.front, glm::normalize(glm::vec3(0, -1, -2)), 1e-5f); // recovers after looking at itself
+  camera.lookAt(glm::vec3(0, 10, 0), glm::vec3(0, 0, 0));
+  const glm::vec3 down = camera.viewUp();
+  camera.lookAt(glm::vec3(0, 0, 0), glm::vec3(0, 10, 0));
+  const glm::vec3 up = camera.viewUp();
+  CHECK_NEAR(glm::length(down), 1.0f, 1e-5f);
+  CHECK_NEAR(glm::dot(down, glm::vec3(0, 1, 0)), 0.0f, 1e-5f);
+  CHECK_NEAR(down, -up, 1e-5f);
+  camera.lookAt(glm::vec3(0, 0, 0), glm::vec3(0, 0, -1), glm::vec3(1, 1, 0)); // a rolled camera keeps its roll
+  CHECK(camera.viewUp() == glm::vec3(1, 1, 0));
+}
+
+TEST_CASE(light_with_no_direction_points_down) {
+  Light light;
+  light.direction = glm::vec3(0.0f);
+  CHECK(LightSystem::worldDirection(light, nullptr) == glm::vec3(0, -1, 0));
+  light.direction = glm::vec3(0, 0, -4); // a real direction is left as it is
+  CHECK_NEAR(LightSystem::worldDirection(light, nullptr), glm::vec3(0, 0, -4), 1e-6f);
+}
+
+TEST_CASE(particles_with_a_huge_rate_and_count_stay_bounded_and_finite) {
+  GameEntity fx = engine.create("Fx", Desc().at(0, 1, 0));
+  ParticleEmitter *emitter = fx.addParticles();
+  emitter->emitRate = 1e30f;
+  emitter->maxParticles = 1000000000;
+  GameEntity orbit = engine.create("Orbit", Desc().at(0, 1, 0));
+  ParticleEmitter *orbiting = orbit.addParticles();
+  // Born on the point they orbit, and straight above it: no tangent to follow, no distance to divide by
+  orbiting->attractMode = true;
+  orbiting->emitTangentially = true;
+  orbiting->attractPointRelative = true;
+  orbiting->attractStrength = 2.0f;
+  orbiting->tangentStrength = 1.0f;
+  orbiting->emissionShape = EmissionShape::Cone;
+  orbiting->emitRate = 100.0f;
+  steps.step(3, [fx, orbit]() {
+    const ParticleEmitter *emitter = fx.particles();
+    CHECK(emitter && emitter->particles.size() <= 100000u);
+    CHECK(emitter && !emitter->particles.empty());
+    const ParticleEmitter *orbiting = orbit.particles();
+    CHECK(orbiting && !orbiting->particles.empty());
+    if (orbiting)
+      for (const Particle &particle : orbiting->particles) {
+        CHECK(finite(particle.position));
+        CHECK(finite(particle.velocity));
+      }
+  });
+}
+
+TEST_CASE(nav_nearest_with_a_huge_radius_or_a_nan_point_answers_at_once) {
+  engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(20, 1, 20).body(BodyType::Static));
+  CHECK(engine.navigation().build(glm::vec3(-10, -1, -10), glm::vec3(10, 4, 10)));
+  const auto start = std::chrono::steady_clock::now();
+  const auto far = engine.navigation().getNearestWalkable(glm::vec3(500, 0, 0), 1e9f);
+  const auto nan = engine.navigation().getNearestWalkable(glm::vec3(NAN, 0, 0), 5.0f);
+  const auto outside = engine.navigation().getNearestWalkable(glm::vec3(500, 0, 0), 5.0f);
+  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  CHECK(seconds < 1.0);
+  CHECK(far.has_value());
+  if (far)
+    CHECK(far->x > 9.0f && far->x <= 10.01f); // the floor's edge nearest to it
+  CHECK(!nan.has_value());
+  CHECK(!outside.has_value());
+}
+
+TEST_CASE(physics_survives_a_nan_time_step) {
+  GameEntity box = engine.create("Box", Desc("box").at(0, 5, 0).body(BodyType::Dynamic));
+  steps.step(1, [&engine]() { engine.physics().update(NAN); });
+  steps.step(30, [box]() { CHECK(box.position().y < 4.9f); }); // still falling
 }
