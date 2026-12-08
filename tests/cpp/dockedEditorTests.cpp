@@ -219,8 +219,13 @@ void mouseEvent(glm::vec2 at, Uint32 type) {
   // ImGui's SDL backend reads the real pointer's place every frame while the window has the focus and no button is down,
   // over what the pushed events said: on Linux (Xvfb in CI) and on a Windows runner the window has it, so the real
   // pointer goes there too. Not on macOS, where it would move the user's own pointer (and the test window, in the
-  // background, lacks the focus).
-  if (type == SDL_EVENT_MOUSE_MOTION)
+  // background, lacks the focus). Not while the button is held either: the backend does not read it then, and the
+  // system's own report of the move comes a frame or two late in whole pixels (Windows truncates the warp), so it
+  // could land after the last pushed move and drop a drag up to a pixel off its target
+  static bool held = false;
+  if (type == SDL_EVENT_MOUSE_BUTTON_DOWN || type == SDL_EVENT_MOUSE_BUTTON_UP)
+    held = type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+  if (type == SDL_EVENT_MOUSE_MOTION && !held)
     SDL_WarpMouseInWindow(SDL_GetWindowFromID(windowId()), at.x, at.y);
 #endif
   SDL_Event event{};
@@ -350,8 +355,7 @@ void dragFrom(Engine &engine, testing::Steps &steps, const glm::vec3 &grab, cons
     steps.step(2, [&engine, aside, to, part]() {
       mouseEvent(glm::mix(screenOf(engine, aside), screenOf(engine, to), part / 3.0f), SDL_EVENT_MOUSE_MOTION);
     });
-  // Held at the target a few frames before letting go: where the real pointer is moved too (Linux, Windows), the
-  // system reports that move a frame or two late, and a release before it would drop the object short of the target
+  // Held at the target a few frames before letting go, so the drag has settled there before the release
   steps.step(2, [&engine, to]() { mouseEvent(screenOf(engine, to), SDL_EVENT_MOUSE_MOTION); });
   steps.step(4, [&engine, to]() { mouseEvent(screenOf(engine, to), SDL_EVENT_MOUSE_BUTTON_UP); });
 }
