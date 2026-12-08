@@ -11,26 +11,28 @@
 exclude/
 .cache/
 
-# Assets: only the models used by the engine are tracked
+# Assets: only the models used by the engine and tracked examples are tracked
 assets/models/*
 !assets/models/box/
-!assets/models/spaceship/
-!assets/models/alien/
 !assets/models/sphere/
 !assets/models/cylinder/
-!assets/models/tentacle/
-!assets/models/knight/
+!assets/models/grid/
+examples/assets/models/*
+!examples/assets/models/spaceship/
+!examples/assets/models/alien/
+!examples/assets/models/tentacle/
+!examples/assets/models/knight/
 
 # Temporary files
 *.log
 *.obj
 !assets/models/box/*.obj
-!assets/models/spaceship/*.obj
-!assets/models/alien/*.glb
 !assets/models/sphere/*.obj
 !assets/models/cylinder/*.obj
-!assets/models/tentacle/*.glb
-!assets/models/knight/*.glb
+!examples/assets/models/spaceship/*.obj
+!examples/assets/models/alien/*.glb
+!examples/assets/models/tentacle/*.glb
+!examples/assets/models/knight/*.glb
 
 # IDEs
 .vscode/
@@ -51,6 +53,7 @@ CLAUDE.md
 
 # Left behind if the scene menu tests crash
 /assets/scenes/zz_menu_test_*
+/examples/assets/scenes/zz_menu_test_*
 
 # Written by ImGui when the engine runs from the repository root (tests)
 /imgui.ini

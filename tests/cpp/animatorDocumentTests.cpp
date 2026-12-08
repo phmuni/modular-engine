@@ -15,7 +15,7 @@
 
 namespace {
 // The knight's file as the engine finds it (the engine's assets folder, whatever the test runs from)
-std::string knightFile() { return EngineConfig::resolveAsset("animators/knight.json"); }
+std::string knightFile() { return EngineConfig::resolveAsset("games/knight/animators/knight.json"); }
 
 // A small machine with a layer, a blend, and keys the editor does not know
 const char *kMachine = R"({
@@ -215,7 +215,7 @@ TEST_CASE(animator_compact_layout_puts_small_objects_on_one_line) {
 TEST_CASE(animator_saved_knight_parses_to_an_equivalent_graph) {
   AnimatorDocument doc;
   std::string error;
-  CHECK(doc.open(knightFile(), "animators/knight.json", error));
+  CHECK(doc.open(knightFile(), "games/knight/animators/knight.json", error));
   CHECK(doc.validate().empty());
   doc.setPosition("base", "locomotion", 5.0f, 6.0f);
   // The text a save writes, read back by the real parser (a file copy would only repeat this)

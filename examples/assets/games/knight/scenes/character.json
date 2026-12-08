@@ -351,7 +351,7 @@
           "enemy"
         ],
         "Script": {
-          "path": "scripts/knight_dummy.lua"
+          "path": "games/knight/scripts/knight_dummy.lua"
         }
       }
     },
@@ -399,7 +399,7 @@
           }
         },
         "AnimationStateMachine": {
-          "path": "animators/knight.json"
+          "path": "games/knight/animators/knight.json"
         }
       }
     },
@@ -421,7 +421,7 @@
       "components": {
         "Transform": {},
         "Script": {
-          "path": "scripts/character_level.lua"
+          "path": "games/knight/scripts/character_level.lua"
         }
       }
     },
@@ -575,7 +575,7 @@
           "enemy"
         ],
         "Script": {
-          "path": "scripts/enemy_knight.lua",
+          "path": "games/knight/scripts/enemy_knight.lua",
           "properties": {
             "patrol": "Patrol 1A, Patrol 1B, Patrol 1C, Patrol 1D",
             "tint": [
@@ -631,7 +631,7 @@
           }
         },
         "AnimationStateMachine": {
-          "path": "animators/knight.json"
+          "path": "games/knight/animators/knight.json"
         }
       }
     },
@@ -665,7 +665,7 @@
           "enemy"
         ],
         "Script": {
-          "path": "scripts/enemy_knight.lua",
+          "path": "games/knight/scripts/enemy_knight.lua",
           "properties": {
             "patrol": "Patrol 2A, Patrol 2B, Patrol 2C",
             "tint": [
@@ -721,7 +721,7 @@
           }
         },
         "AnimationStateMachine": {
-          "path": "animators/knight.json"
+          "path": "games/knight/animators/knight.json"
         }
       }
     },
@@ -755,7 +755,7 @@
           "enemy"
         ],
         "Script": {
-          "path": "scripts/enemy_knight.lua",
+          "path": "games/knight/scripts/enemy_knight.lua",
           "properties": {
             "patrol": "Patrol 3A, Patrol 3B, Patrol 3C",
             "tint": [
@@ -811,7 +811,7 @@
           }
         },
         "AnimationStateMachine": {
-          "path": "animators/knight.json"
+          "path": "games/knight/animators/knight.json"
         }
       }
     },

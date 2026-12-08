@@ -46,7 +46,7 @@
           "player"
         ],
         "Script": {
-          "path": "scripts/knight.lua"
+          "path": "games/knight/scripts/knight.lua"
         }
       }
     },
@@ -94,7 +94,7 @@
           }
         },
         "AnimationStateMachine": {
-          "path": "animators/knight.json"
+          "path": "games/knight/animators/knight.json"
         }
       }
     },

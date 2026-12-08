@@ -54,6 +54,13 @@ inline std::string &assetsOverlay() {
   return folder;
 }
 
+// An optional secondary asset folder searched after "../assets/" (before bin/engine-assets/). Used by the engine's
+// built-in examples and tests to read demo content from examples/assets/ while keeping assets/ strictly engine-core.
+inline std::string &extraAssetsDir() {
+  static std::string folder;
+  return folder;
+}
+
 inline std::string resolvePath(std::string_view relativePath) {
   std::filesystem::path path(relativePath);
   if (path.is_absolute())
@@ -71,10 +78,17 @@ inline std::string resolvePath(std::string_view relativePath) {
   result.append(relativePath);
   result = PathUtils::normalizeSeparators(std::move(result));
 
-  // Not in the game's assets: the engine's copy of it, if there is one (a new file to write stays in the game's)
+  // Not in assets/: check extraAssetsDir() (examples/assets for demos/tests) and bin/engine-assets/ (shipped games)
   if (relativePath.substr(0, ASSETS_PREFIX.size()) == ASSETS_PREFIX) {
     std::error_code error;
     if (!std::filesystem::exists(result, error)) {
+      if (!extraAssetsDir().empty()) {
+        std::string extra = extraAssetsDir();
+        extra.append("/").append(relativePath.substr(ASSETS_PREFIX.size()));
+        extra = PathUtils::normalizeSeparators(std::move(extra));
+        if (std::filesystem::exists(extra, error))
+          return extra;
+      }
       std::string engineCopy = getBasePath();
       engineCopy.append(ENGINE_ASSETS_FOLDER).append(relativePath.substr(ASSETS_PREFIX.size()));
       engineCopy = PathUtils::normalizeSeparators(std::move(engineCopy));

@@ -70,6 +70,7 @@ int main(int argc, char **argv) {
     return 1;
   }
 
+  EngineConfig::extraAssetsDir() = EngineConfig::resolvePath("../examples/assets");
   Engine engine;
   if (!engine.initialize())
     return 1;

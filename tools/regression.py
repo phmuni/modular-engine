@@ -42,22 +42,22 @@ CASES = {
     "aliens": ["aliens", "--script", "../tools/smoke/aliens_start.lua"],  # the Lua game, started past its main menu (Play is clicked)
     "blackhole": ["blackhole"],
     "stress": ["stress"],
-    "viewer-alien": ["view", "../assets/models/alien/alien.glb"],
-    "scene-playground": ["scene", "../assets/scenes/playground.json"],
-    "scene-point-shadows": ["scene", "../assets/scenes/point_shadows.json"],
-    "scene-sun-shadows": ["scene", "../assets/scenes/sun_shadows.json"],
-    "scene-black-hole": ["scene", "../assets/scenes/black_hole.json"],
-    "scene-normal-maps": ["scene", "../assets/scenes/normal_maps.json"],
-    "scene-physics": ["scene", "../assets/scenes/physics.json"],  # Jolt is deterministic, threads and all
-    "scene-animation": ["scene", "../assets/scenes/animation.json"],
-    "scene-navigation": ["scene", "../assets/scenes/navigation.json"],  # a character walking a computed path
-    "scene-custom-shaders": ["scene", "../assets/scenes/custom_shaders.json"],  # water, hologram and dissolve shaders
-    "scene-reflection-probes": ["scene", "../assets/scenes/reflection_probes.json"],  # two baked reflection probes: a room and a corridor
-    "scene-joints": ["scene", "../assets/scenes/joints.json"],  # hinge wall stopped by a pillar, spring door, pendulum, elevator, welded pair
-    "scene-character": ["scene", "../assets/games/knight/scenes/character.json"],  # the knight standing idle in a small level (animation layers, feet on the ground)
-    "scene-streaming": ["scene", "../assets/games/knight/scenes/streaming.json"],  # the hub with the first area streamed in (area A, 20 away)
-    "scene-dungeon": ["scene", "../assets/scenes/dungeon.json"],  # rooms and corridors of walls with ~400 props, most hidden (occlusion culling)
-    "scene-many-lights":["scene", "../assets/scenes/many_lights.json"],  # 180 colored point lights (clustered), 5 with shadows, metal and rough balls
+    "viewer-alien": ["view", "../examples/assets/models/alien/alien.glb"],
+    "scene-playground": ["scene", "../examples/assets/scenes/playground.json"],
+    "scene-point-shadows": ["scene", "../examples/assets/scenes/point_shadows.json"],
+    "scene-sun-shadows": ["scene", "../examples/assets/scenes/sun_shadows.json"],
+    "scene-black-hole": ["scene", "../examples/assets/scenes/black_hole.json"],
+    "scene-normal-maps": ["scene", "../examples/assets/scenes/normal_maps.json"],
+    "scene-physics": ["scene", "../examples/assets/scenes/physics.json"],  # Jolt is deterministic, threads and all
+    "scene-animation": ["scene", "../examples/assets/scenes/animation.json"],
+    "scene-navigation": ["scene", "../examples/assets/scenes/navigation.json"],  # a character walking a computed path
+    "scene-custom-shaders": ["scene", "../examples/assets/scenes/custom_shaders.json"],  # water, hologram and dissolve shaders
+    "scene-reflection-probes": ["scene", "../examples/assets/scenes/reflection_probes.json"],  # two baked reflection probes: a room and a corridor
+    "scene-joints": ["scene", "../examples/assets/scenes/joints.json"],  # hinge wall stopped by a pillar, spring door, pendulum, elevator, welded pair
+    "scene-character": ["scene", "../examples/assets/games/knight/scenes/character.json"],  # the knight standing idle in a small level (animation layers, feet on the ground)
+    "scene-streaming": ["scene", "../examples/assets/games/knight/scenes/streaming.json"],  # the hub with the first area streamed in (area A, 20 away)
+    "scene-dungeon": ["scene", "../examples/assets/scenes/dungeon.json"],  # rooms and corridors of walls with ~400 props, most hidden (occlusion culling)
+    "scene-many-lights":["scene", "../examples/assets/scenes/many_lights.json"],  # 180 colored point lights (clustered), 5 with shadows, metal and rough balls
 }
 
 SCREENSHOT_SECONDS = 2.0     # 120 fixed frames

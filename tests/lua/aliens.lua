@@ -1,11 +1,11 @@
--- Space Aliens (assets/games/aliens): the scene loads, the game script starts a round from the main menu's Play
+-- Space Aliens (examples/assets/games/aliens): the scene loads, the game script starts a round from the main menu's Play
 -- button, a shot that reaches an alien destroys it and scores its points, a hit costs a life, the third ends the game
 -- and Play again starts over. The test is the game script here, so it loads the real one (game.lua) once the scene is
 -- in; the test hands its onUpdate and onMenuAction to the engine and calls its onStart.
 
 -- Where the game script is depends on where the test was started from (the repository, or bin/)
 local gameScript
-for _, path in ipairs({ "assets/games/aliens/scripts/game.lua", "../assets/games/aliens/scripts/game.lua" }) do
+for _, path in ipairs({ "examples/assets/games/aliens/scripts/game.lua", "../examples/assets/games/aliens/scripts/game.lua" }) do
   gameScript = gameScript or loadfile(path)
 end
 assert(gameScript, "games/aliens/scripts/game.lua not found")

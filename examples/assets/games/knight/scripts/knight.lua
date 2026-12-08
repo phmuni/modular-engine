@@ -115,11 +115,11 @@ end
 local function syncHud(self)
   local want = self.healthBar and #engine.findTagged("enemy") > 0
   if want and not self.hudLoaded then
-    ui.load("ui/knight/hud.rml")
+    ui.load("games/knight/ui/hud.rml")
     self.hudLoaded = true
     updateHud(self)
   elseif not want and self.hudLoaded then
-    ui.unload("ui/knight/hud.rml")
+    ui.unload("games/knight/ui/hud.rml")
     self.hudLoaded = false
   end
 end

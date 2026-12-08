@@ -106,7 +106,7 @@ TEST_CASE(animator_live_reload_of_an_invalid_document_is_refused) {
 TEST_CASE(animator_window_opens_on_the_knight_and_draws) {
   engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true); // the editor draws (as the other editor tests)
   auto &editor = engine.getSystemManager().getSystem<EditorUISystem>();
-  editor.openAnimator("animators/knight.json", -1);
+  editor.openAnimator("games/knight/animators/knight.json", -1);
   steps.step(3, [&editor]() {
     CHECK(editor.animatorShown());
     CHECK(drawnVertices() > 0);

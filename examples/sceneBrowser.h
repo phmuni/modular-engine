@@ -67,7 +67,7 @@ class SceneBrowser : public App {
           m_scenes.push_back(s);
     };
     addDir(EngineConfig::SCENES_DIR);
-    // Also include scenes from assets/games/*/scenes
+    // Also include scenes from examples/assets/games/*/scenes
     const std::filesystem::path gamesDir = EngineConfig::resolveAsset("games");
     std::error_code ec;
     if (std::filesystem::is_directory(gamesDir, ec)) {

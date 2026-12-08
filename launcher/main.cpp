@@ -332,9 +332,9 @@ struct ProjectFiles {
 
   void copyAssetEntry(const fs::path &srcRel, const fs::path &dstRel, const fs::path &into,
                       bool skipProjectJson = false) const {
-    const fs::path source = engineDir / "assets" / srcRel;
+    const fs::path source = engineDir / "examples" / "assets" / srcRel;
     if (!fs::exists(source))
-      throw std::runtime_error("missing engine asset: " + source.string());
+      throw std::runtime_error("missing example asset: " + source.string());
     const fs::path target = into / "assets" / dstRel;
     if (fs::is_regular_file(source)) {
       fs::create_directories(target.parent_path());
@@ -376,10 +376,6 @@ struct ProjectFiles {
     } else if (example == ExampleGame::Knight) {
       copyAssetEntry("games/knight", "games/knight", project.path, true);
       copyAssetEntry("models/knight", "models/knight", project.path);
-      copyAssetEntry("animators/knight.json", "animators/knight.json", project.path);
-      copyAssetEntry("ui/knight", "ui/knight", project.path);
-      for (const char *scr : {"knight.lua", "enemy_knight.lua", "knight_dummy.lua", "character_level.lua"})
-        copyAssetEntry(fs::path("scripts") / scr, fs::path("scripts") / scr, project.path);
       std::ofstream out(project.path / "project.json");
       out << "{\n"
           << "  \"name\": \"" << project.name << "\",\n"

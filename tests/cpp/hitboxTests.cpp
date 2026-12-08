@@ -273,7 +273,7 @@ TEST_CASE(hitbox_on_a_bone_sweeps_with_the_hand) {
   GameEntity body = engine.create("Knight", Desc().at(0, 0.95f, 0).character());
   GameEntity model = engine.create("Knight Model", Desc("models/knight/knight.glb").at(0, 0.05f, 0).size(0.8f));
   model.setParent(body);
-  model.setAnimator("animators/knight.json");
+  model.setAnimator("games/knight/animators/knight.json");
   HitboxOptions options;
   options.start = glm::vec3(0.0f, 0.43f, 0.0f);
   options.tip = glm::vec3(0.0f, 1.4f, 0.0f);

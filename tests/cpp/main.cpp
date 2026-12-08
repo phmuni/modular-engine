@@ -50,6 +50,7 @@ int main(int argc, char **argv) {
   }
 
   // Nobody sees or hears a test: no sound card to open, and no window to wait for the system to bring to the front
+  EngineConfig::extraAssetsDir() = EngineConfig::resolvePath("../examples/assets");
   WindowSystem::setUnattended(true);
   AudioSystem::setNullBackend(true);
   Engine engine;
