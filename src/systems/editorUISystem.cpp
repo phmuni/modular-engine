@@ -1231,14 +1231,20 @@ void EditorUISystem::entityContextMenu(Engine &engine, SystemManager &systemMana
     return;
   if (!isSelected(entity)) // right-clicking one of several keeps them all
     selectOnly(entity);
-  if (ImGui::MenuItem("Duplicate", "Ctrl+D"))
+  const bool testing = engine.isTesting();
+  if (ImGui::BeginMenu("Add Child", !testing)) {
+    renderCreateEntityMenuItems(engine, systemManager, componentManager, entity);
+    ImGui::EndMenu();
+  }
+  ImGui::Separator();
+  if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, !testing))
     duplicateSelected(engine, systemManager, componentManager);
   if (ImGui::MenuItem("Copy", "Ctrl+C"))
     copySelected(systemManager, componentManager);
-  if (ImGui::MenuItem("Paste", "Ctrl+V"))
+  if (ImGui::MenuItem("Paste", "Ctrl+V", false, !testing))
     pasteClipboard(engine, systemManager, componentManager);
   ImGui::Separator();
-  if (ImGui::MenuItem("Delete", "Del"))
+  if (ImGui::MenuItem("Delete", "Del", false, !testing))
     m_deleteRequested = true;
   ImGui::EndPopup();
 }
@@ -3101,6 +3107,11 @@ void EditorUISystem::renderHierarchy(Engine &engine, SystemManager &systemManage
                                                    ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_Framed);
       ImGui::PopStyleColor();
       if (ImGui::BeginPopupContextItem("##gameLayerMenu")) {
+        if (ImGui::BeginMenu("Add Entity", !testing && !game->path.empty())) {
+          renderCreateEntityMenuItems(engine, systemManager, componentManager, -1, game->path);
+          ImGui::EndMenu();
+        }
+        ImGui::Separator();
         if (ImGui::MenuItem("Save", nullptr, false, !testing && !game->path.empty()))
           engine.saveOpenScene(game->path);
         const std::string prefix(EngineConfig::ASSETS_PREFIX);
@@ -3148,6 +3159,11 @@ void EditorUISystem::renderHierarchy(Engine &engine, SystemManager &systemManage
       if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
         selectScene(activeScene->id);
       if (ImGui::BeginPopupContextItem("##activeSceneMenu")) {
+        if (ImGui::BeginMenu("Add Entity", !testing)) {
+          renderCreateEntityMenuItems(engine, systemManager, componentManager, -1, activeScene->path);
+          ImGui::EndMenu();
+        }
+        ImGui::Separator();
         if (ImGui::MenuItem("New Area", nullptr, false, !testing))
           createNewArea(engine, systemManager, componentManager);
         if (ImGui::BeginMenu("Add Scene as Area", !testing)) {
@@ -3226,6 +3242,14 @@ void EditorUISystem::renderHierarchy(Engine &engine, SystemManager &systemManage
 
           auto areaContextMenu = [&]() {
             if (ImGui::BeginPopupContextItem(("##areaCtx" + std::to_string(i)).c_str())) {
+              if (loaded) {
+                const EntityManager::Scene *areaScene = entities.findScene(openId);
+                if (ImGui::BeginMenu("Add Entity", !testing && areaScene && !areaScene->path.empty())) {
+                  renderCreateEntityMenuItems(engine, systemManager, componentManager, -1, areaScene->path);
+                  ImGui::EndMenu();
+                }
+                ImGui::Separator();
+              }
               if (!loaded && ImGui::MenuItem("Load", nullptr, false, !testing))
                 loadAndPinArea(engine, area.scene);
               if (loaded && ImGui::MenuItem("Unload", nullptr, false, !testing)) {
@@ -3301,6 +3325,11 @@ void EditorUISystem::renderHierarchy(Engine &engine, SystemManager &systemManage
           if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
             selectScene(other.id);
           if (ImGui::BeginPopupContextItem(("##dynAreaCtx" + std::to_string(other.id)).c_str())) {
+            if (ImGui::BeginMenu("Add Entity", !testing && !other.path.empty())) {
+              renderCreateEntityMenuItems(engine, systemManager, componentManager, -1, other.path);
+              ImGui::EndMenu();
+            }
+            ImGui::Separator();
             if (ImGui::MenuItem("Unload", nullptr, false, !testing))
               requestScene(engine, SceneAction::Kind::Unload, other.path);
             if (ImGui::MenuItem("Edit Alone", nullptr, false, !testing && !other.path.empty())) {
@@ -3643,11 +3672,7 @@ void EditorUISystem::renderPlayToolbar(Engine &engine, SystemManager &systemMana
 
 void EditorUISystem::renderSceneExplorer(Engine &engine, SystemManager &systemManager,
                                          ComponentManager &componentManager) {
-  auto &renderSystem = systemManager.getSystem<RenderSystem>();
-  auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
-  auto &sceneSystem = systemManager.getSystem<SceneSystem>();
-  auto *window = systemManager.getSystem<WindowSystem>().getWindow();
-  ImGuiIO &io = ImGui::GetIO();
+  pollPendingFileCreate(engine, systemManager, componentManager);
 
   // Docked at the left, the top part of the column (Settings is below it)
   ImGui::Begin("Scene Explorer");
@@ -3660,14 +3685,24 @@ void EditorUISystem::renderSceneExplorer(Engine &engine, SystemManager &systemMa
   m_worldGroupDropHovered = false; // set again by the World group, if it is drawn and hovered
   renderHierarchy(engine, systemManager, componentManager);
 
+  // Right-click on empty space in the hierarchy opens the quick creation menu
+  if (!engine.isTesting() &&
+      ImGui::BeginPopupContextWindow("ExplorerEmptyContext",
+                                     ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
+    renderCreateEntityMenuItems(engine, systemManager, componentManager);
+    ImGui::EndPopup();
+  }
+
   ImGui::EndChild();
   // A scene dragged from the Assets panel onto the list is added next to the open ones
   acceptSceneDrop(engine, treeMin, ImVec2(treeMin.x + avail.x, treeMin.y + avail.y - buttonHeight));
 
+  ImGui::BeginDisabled(engine.isTesting());
   if (ImGui::Button("+ Add Entity", ImVec2(-1, 0))) {
     ImGui::OpenPopup("AddEntityPopup");
   }
-  renderAddEntityPopup(engine, sceneSystem, systemManager, componentManager, resourceSystem, renderSystem, window);
+  ImGui::EndDisabled();
+  renderAddEntityPopup(engine, systemManager, componentManager);
 
   ImGui::End();
 }
@@ -5154,241 +5189,220 @@ bool EditorUISystem::renderMaterialInspector(Engine &engine, Entity entity, Comp
   return false;
 }
 
-void EditorUISystem::renderAddEntityPopup(Engine &engine, SceneSystem &sceneSystem, SystemManager &systemManager,
-                                          ComponentManager &componentManager, ResourceSystem &resourceSystem,
-                                          RenderSystem &renderSystem, SDL_Window *window) {
-  if (!ImGui::BeginPopup("AddEntityPopup"))
+namespace {
+glm::vec3 spawnPositionFor(Engine &engine, Entity parent) {
+  if (parent != -1)
+    return glm::vec3(0.0f);
+  if (const Camera *camera = engine.getActiveCamera())
+    return camera->position + glm::normalize(camera->front) * 5.0f;
+  return glm::vec3(0.0f);
+}
+
+std::string normalizePickedAssetPath(const std::string &picked) {
+  std::error_code ec;
+  const std::filesystem::path abs = std::filesystem::weakly_canonical(picked, ec);
+  if (ec)
+    return picked;
+  auto tryRoot = [&](const std::string &rootStr) -> std::optional<std::string> {
+    if (rootStr.empty())
+      return std::nullopt;
+    std::error_code rootEc;
+    const std::filesystem::path root = std::filesystem::weakly_canonical(rootStr, rootEc);
+    if (rootEc)
+      return std::nullopt;
+    const std::filesystem::path rel = std::filesystem::relative(abs, root, rootEc);
+    if (rootEc || rel.empty())
+      return std::nullopt;
+    const std::string relStr = rel.generic_string();
+    if (relStr.rfind("..", 0) == 0)
+      return std::nullopt;
+    return std::string(EngineConfig::ASSETS_PREFIX) + relStr;
+  };
+  if (auto r = tryRoot(EngineConfig::resolvePath("../assets")))
+    return *r;
+  if (auto r = tryRoot(EngineConfig::extraAssetsDir()))
+    return *r;
+  return picked;
+}
+
+void attachOrPlaceInScene(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
+                          Entity entity, Entity parent, const std::string &scenePath) {
+  if (entity == -1)
+    return;
+  if (parent != -1) {
+    auto &transformSystem = systemManager.getSystem<TransformSystem>();
+    transformSystem.setParent(componentManager, entity, parent);
+    transformSystem.setLocalTransform(componentManager, entity, Transform{});
+  } else if (!scenePath.empty()) {
+    engine.moveToScene(entity, scenePath);
+  }
+}
+} // namespace
+
+void EditorUISystem::pollPendingFileCreate(Engine &engine, SystemManager &systemManager,
+                                           ComponentManager &componentManager) {
+  if (m_pendingFileCreate.kind == PendingFileCreate::Kind::None)
+    return;
+  std::string path;
+  {
+    PickedFile &picked = pickedFile();
+    std::lock_guard<std::mutex> lock(picked.mutex);
+    if (picked.age >= 0 && picked.id == "create_entity_file") {
+      path = picked.path;
+      picked.age = -1;
+    }
+  }
+  if (path.empty())
     return;
 
-  ImGui::SetNextItemWidth(300.0f);
-  ImGui::Dummy(ImVec2(300.0f, 0.0f));
+  const PendingFileCreate req = m_pendingFileCreate;
+  m_pendingFileCreate = {};
+  if (engine.isTesting())
+    return;
 
-  // A prefab: copies of a saved entity and its children, placed in front of the camera
-  {
-    static char prefabFile[256] = "../assets/prefabs/";
-    ImGui::TextUnformatted("Prefab");
-    ImGui::SetNextItemWidth(200.0f);
-    ImGui::InputText("##prefabFile", prefabFile, sizeof(prefabFile));
-    pickFileButton("pick_prefab", prefabFile, sizeof(prefabFile), window);
-    ImGui::SameLine();
-    if (ImGui::Button("Place##prefab")) {
-      glm::vec3 position(0.0f);
-      if (const Camera *camera = engine.getActiveCamera())
-        position = camera->position + glm::normalize(camera->front) * 5.0f;
-      const Entity placed = engine.instantiate(prefabFile, position);
-      if (placed != -1) {
-        selectOnly(placed);
-        m_scrollToSelection = true;
-        ImGui::CloseCurrentPopup();
-      }
+  const std::string assetPath = normalizePickedAssetPath(path);
+  const glm::vec3 pos = spawnPositionFor(engine, req.parent);
+  engine.beginCheckpoint();
+  Entity created = -1;
+  if (req.kind == PendingFileCreate::Kind::Prefab) {
+    created = engine.instantiate(assetPath, pos);
+  } else if (req.kind == PendingFileCreate::Kind::Model) {
+    auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
+    const uint32_t shader = resourceSystem.getMaterial(0).getShaderHandle();
+    const std::string name = std::filesystem::path(assetPath).stem().string();
+    created = engine.entities()
+                  .create(name.empty() ? std::string("Model") : name)
+                  .withModel(assetPath, pos, glm::vec3(0.0f), glm::vec3(1.0f), shader)
+                  .build();
+    systemManager.getSystem<RenderSystem>().markBatchesDirty();
+  }
+  attachOrPlaceInScene(engine, systemManager, componentManager, created, req.parent, req.scenePath);
+  engine.endCheckpoint();
+  if (created != -1) {
+    selectOnly(created);
+    m_scrollToSelection = true;
+  }
+}
+
+void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &systemManager,
+                                                 ComponentManager &componentManager, Entity parent,
+                                                 const std::string &scenePath) {
+  const glm::vec3 pos = spawnPositionFor(engine, parent);
+  auto *window = systemManager.getSystem<WindowSystem>().getWindow();
+
+  auto finish = [&](Entity e) {
+    attachOrPlaceInScene(engine, systemManager, componentManager, e, parent, scenePath);
+    engine.endCheckpoint();
+    if (e != -1) {
+      selectOnly(e);
+      m_scrollToSelection = true;
     }
-    ImGui::Separator();
+  };
+
+  auto createPrimitive = [&](const char *name, const char *modelPath) {
+    engine.beginCheckpoint();
+    auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
+    const uint32_t shader = resourceSystem.getMaterial(0).getShaderHandle();
+    Entity e = engine.entities().create(name).withModel(modelPath, pos, glm::vec3(0.0f), glm::vec3(1.0f), shader).build();
+    systemManager.getSystem<RenderSystem>().markBatchesDirty();
+    finish(e);
+  };
+
+  auto createLight = [&](const char *name, const Light &light) {
+    engine.beginCheckpoint();
+    Entity e = engine.entities().create(name).withTransform(pos).withComponent<Light>(light).build();
+    systemManager.getSystem<LightSystem>().createLight(e);
+    finish(e);
+  };
+
+  if (ImGui::MenuItem("Empty")) {
+    engine.beginCheckpoint();
+    Entity e = engine.entities().create("Empty").withTransform(pos).build();
+    finish(e);
   }
 
-  // Single unified create dialog with per-component checkboxes and options
-  static char entityName[64] = "";
-  static bool addModel = false;
-  static bool addLight = false;
-  static bool addParticle = false;
-  static bool addCamera = false;
-  static bool addCollision = false;
-  static bool addProbe = false;
-
-  // Transform defaults
-  static float tpos[3] = {0, 0, 0};
-  static float trot[3] = {0, 0, 0};
-  static float tscale[3] = {1, 1, 1};
-
-  // Model options
-  static char modelPath[256] = "";
-  static float modelOpacity = 1.0f;
-  static float modelSolidColor[3] = {1.0f, 1.0f, 1.0f};
-  static bool modelUseSolidTexture = false;
-
-  // Light options
-  static float lpos[3] = {0, 0, 0};
-  static float ldir[3] = {0, -1, 0};
-  static float lcolor[3] = {1, 1, 1};
-  static int ltype = 0;
-  static float lintensity = 1.0f;
-  static float lcut = 0.207911f;
-  static float louter = 0.139173f;
-
-  // Particle options
-  static char emitterName[64] = "Emitter";
-  static float ppos[3] = {0, 0, 0};
-  static float pemitRate = 40.0f;
-  static float plifetime = 2.0f;
-  static float pspeed = 2.0f;
-  static float pspread = 0.5f;
-  static float pstartCol[4] = {1, 0.8f, 0.2f, 1};
-  static float pendCol[4] = {1, 0, 0, 0};
-
-  // Camera options
-  static char camName[64] = "New Camera";
-  static float cpos[3] = {0, 0, 0};
-  static float cyaw = 0;
-  static float cpitch = 0;
-  static float cfov = 60.0f;
-  static bool cisActive = false;
-
-  ImGui::InputText("Name", entityName, 64);
+  if (ImGui::MenuItem("Character")) {
+    engine.beginCheckpoint();
+    Entity root = engine.entities().create("Character").withTransform(pos).withComponent<CharacterController>().build();
+    attachOrPlaceInScene(engine, systemManager, componentManager, root, parent, scenePath);
+    Entity visual = engine.entities().create("Model").withTransform(glm::vec3(0.0f)).build();
+    auto &transformSystem = systemManager.getSystem<TransformSystem>();
+    transformSystem.setParent(componentManager, visual, root);
+    transformSystem.setLocalTransform(componentManager, visual, Transform{});
+    engine.endCheckpoint();
+    selectOnly(root);
+    m_scrollToSelection = true;
+  }
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Root with CharacterController + child Model slot for a player, enemy or NPC");
 
   ImGui::Separator();
-  ImGui::Checkbox("Model", &addModel);
-  ImGui::SameLine();
-  ImGui::Checkbox("Light", &addLight);
-  ImGui::SameLine();
-  ImGui::Checkbox("ParticleEmitter", &addParticle);
-  ImGui::SameLine();
-  ImGui::Checkbox("Camera", &addCamera);
-  ImGui::Checkbox("Collision (AABB)", &addCollision);
-  ImGui::SameLine();
-  ImGui::Checkbox("Reflection Probe", &addProbe);
 
-  // Transform is mandatory
-  ImGui::Text("Transform");
-  ImGui::InputFloat3("Position##create", tpos);
-  ImGui::InputFloat3("Rotation##create", trot);
-  ImGui::InputFloat3("Scale##create", tscale);
+  if (ImGui::BeginMenu("3D Object")) {
+    if (ImGui::MenuItem("Box"))
+      createPrimitive("Box", "../assets/models/box/box.obj");
+    if (ImGui::MenuItem("Sphere"))
+      createPrimitive("Sphere", "../assets/models/sphere/sphere.obj");
+    if (ImGui::MenuItem("Cylinder"))
+      createPrimitive("Cylinder", "../assets/models/cylinder/cylinder.obj");
+    if (ImGui::MenuItem("Grid / Floor"))
+      createPrimitive("Grid", "../assets/models/grid/grid.obj");
+    ImGui::Separator();
+    if (ImGui::MenuItem("Model...")) {
+      m_pendingFileCreate = {PendingFileCreate::Kind::Model, parent, scenePath};
+      static const SDL_DialogFileFilter filters[] = {{"3D Models", "glb;gltf;obj;fbx"}};
+      SDL_ShowOpenFileDialog(fileDialogCallback, new std::string("create_entity_file"), window, filters, 1, nullptr,
+                             false);
+    }
+    ImGui::EndMenu();
+  }
+
+  if (ImGui::BeginMenu("Light")) {
+    if (ImGui::MenuItem("Point Light"))
+      createLight("Point Light", Light::point(glm::vec3(1.0f), 2.0f));
+    if (ImGui::MenuItem("Spot Light"))
+      createLight("Spot Light", Light::spot(glm::vec3(0.0f, -1.0f, 0.0f), glm::vec3(1.0f), 3.0f, 15.0f, 25.0f));
+    if (ImGui::MenuItem("Directional Light"))
+      createLight("Directional Light", Light::directional(glm::vec3(-0.3f, -1.0f, -0.3f), glm::vec3(1.0f), 1.0f));
+    ImGui::EndMenu();
+  }
+
+  if (ImGui::MenuItem("Camera")) {
+    engine.beginCheckpoint();
+    Entity e = engine.entities().create("Camera").withTransform(pos).withComponent<Camera>().build();
+    auto &cam = componentManager.get<Camera>(e);
+    cam.position = pos;
+    finish(e);
+  }
+
+  if (ImGui::BeginMenu("Effects")) {
+    if (ImGui::MenuItem("Particle Emitter")) {
+      engine.beginCheckpoint();
+      Entity e = engine.entities().create("Particle Emitter").withTransform(pos).withComponent<ParticleEmitter>().build();
+      finish(e);
+    }
+    if (ImGui::MenuItem("Reflection Probe")) {
+      engine.beginCheckpoint();
+      Entity e = engine.entities().create("Reflection Probe").withTransform(pos).withComponent<ReflectionProbe>().build();
+      finish(e);
+    }
+    ImGui::EndMenu();
+  }
+
   ImGui::Separator();
 
-  if (addModel) {
-    ImGui::Text("Model");
-    ImGui::InputText("Model Path", modelPath, 256);
-    pickFileButton("pick_model_path", modelPath, 256, window);
-    ImGui::DragFloat("Opacity##create", &modelOpacity, 0.01f, 0.0f, 1.0f, "%.2f");
-    ImGui::ColorEdit3("Solid Color##create", modelSolidColor);
-    ImGui::Checkbox("Use Solid Texture", &modelUseSolidTexture);
-    ImGui::Separator();
+  if (ImGui::MenuItem("Prefab...")) {
+    m_pendingFileCreate = {PendingFileCreate::Kind::Prefab, parent, scenePath};
+    static const SDL_DialogFileFilter filters[] = {{"Prefabs", "json"}};
+    SDL_ShowOpenFileDialog(fileDialogCallback, new std::string("create_entity_file"), window, filters, 1, nullptr,
+                           false);
   }
+}
 
-  if (addLight) {
-    ImGui::Text("Light");
-    ImGui::InputFloat3("Local offset##lf", lpos);
-    ImGui::InputFloat3("Local direction##lf", ldir);
-    ImGui::ColorEdit3("Color##lf", lcolor);
-    ImGui::Combo("Type##lf", &ltype, "Directional\0Point\0Spot\0");
-    ImGui::DragFloat("Intensity##lf", &lintensity, 0.1f, 0.0f, 50.0f);
-    if (ltype == 2) {
-      ImGui::DragFloat("Cutoff##lf", &lcut, 0.01f, 0.0f, glm::min(louter - 0.01f, 0.98f));
-      ImGui::DragFloat("Outer Cutoff##lf", &louter, 0.01f, lcut + 0.01f, 0.98f);
-    }
-    ImGui::Separator();
-  }
-
-  if (addParticle) {
-    ImGui::Text("ParticleEmitter");
-    ImGui::InputText("Name##pf", emitterName, 64);
-    ImGui::InputFloat3("Position##pf", ppos);
-    ImGui::DragFloat("Emit Rate##pf", &pemitRate, 1.0f, 1, 10000);
-    ImGui::DragFloat("Lifetime##pf", &plifetime, 0.1f, 0.1f, 100);
-    ImGui::DragFloat("Speed##pf", &pspeed, 0.1f, 0, 100);
-    ImGui::DragFloat("Spread##pf", &pspread, 0.01f, 0, 10);
-    ImGui::ColorEdit4("Start Color##pf", pstartCol);
-    ImGui::ColorEdit4("End Color##pf", pendCol);
-    ImGui::Separator();
-  }
-
-  if (addCamera) {
-    ImGui::Text("Camera");
-    ImGui::InputText("Name##cf", camName, 64);
-    ImGui::InputFloat3("Position##cf", cpos);
-    ImGui::InputFloat("Yaw##cf", &cyaw);
-    ImGui::InputFloat("Pitch##cf", &cpitch);
-    ImGui::SliderFloat("FOV##cf", &cfov, 30.0f, 120.0f);
-    ImGui::Checkbox("Active##cf", &cisActive);
-    ImGui::Separator();
-  }
-
-  if (ImGui::Button("Create", ImVec2(120, 0))) {
-    const std::string finalName = entityName[0] != '\0' ? std::string(entityName) : std::string("Entity");
-    auto builder = engine.entities().create(finalName);
-    const bool createModel = addModel && modelPath[0] != '\0';
-
-    // Transform is mandatory
-    builder.withTransform(glm::vec3(tpos[0], tpos[1], tpos[2]), glm::vec3(trot[0], trot[1], trot[2]),
-                          glm::vec3(tscale[0], tscale[1], tscale[2]));
-
-    // Model
-    if (createModel) {
-      uint32_t shaderHandle = resourceSystem.getMaterial(0).getShaderHandle();
-      builder.withModel(modelPath, glm::vec3(tpos[0], tpos[1], tpos[2]), glm::vec3(trot[0], trot[1], trot[2]),
-                        glm::vec3(tscale[0], tscale[1], tscale[2]), shaderHandle);
-    }
-
-    // Light
-    if (addLight) {
-      builder.withComponent<Light>(static_cast<LightType>(ltype), glm::vec3(lpos[0], lpos[1], lpos[2]),
-                                   glm::vec3(ldir[0], ldir[1], ldir[2]), glm::vec3(lcolor[0], lcolor[1], lcolor[2]),
-                                   lintensity, lcut, louter);
-    }
-
-    // Particle
-    if (addParticle) {
-      builder.withComponent<ParticleEmitter>();
-    }
-
-    // Collision
-    if (addCollision) {
-      builder.withCollision(glm::vec3(tscale[0], tscale[1], tscale[2]));
-    }
-
-    // Camera
-    if (addCamera) {
-      builder.withComponent<Camera>();
-    }
-
-    // Reflection probe: its box is the default size, around the entity
-    if (addProbe) {
-      builder.withComponent<ReflectionProbe>();
-    }
-
-    Entity e = builder.build();
-
-    if (createModel) {
-      auto &model = componentManager.get<Model>(e);
-      model.opacity = modelOpacity;
-      renderSystem.markBatchesDirty();
-      if (modelUseSolidTexture) {
-        resourceSystem.setSolidColor(e, -1, glm::vec3(modelSolidColor[0], modelSolidColor[1], modelSolidColor[2]));
-      }
-    }
-
-    if (addLight) {
-      systemManager.getSystem<LightSystem>().createLight(e);
-    }
-
-    if (addParticle) {
-      auto &p = componentManager.get<ParticleEmitter>(e);
-      p.emitRate = pemitRate;
-      p.particleLifetime = plifetime;
-      p.speed = pspeed;
-      p.spread = pspread;
-      p.startColor = glm::vec4(pstartCol[0], pstartCol[1], pstartCol[2], pstartCol[3]);
-      p.endColor = glm::vec4(pendCol[0], pendCol[1], pendCol[2], pendCol[3]);
-    }
-
-    if (addCamera) {
-      auto &cam = componentManager.get<Camera>(e);
-      cam.position = glm::vec3(cpos[0], cpos[1], cpos[2]);
-      cam.yaw = cyaw;
-      cam.pitch = cpitch;
-      cam.fov = cfov;
-      if (cisActive)
-        systemManager.getSystem<CameraSystem>().setActiveCamera(e);
-    }
-
-    selectOnly(e);
-
-    // Reset some fields
-    memset(entityName, 0, sizeof(entityName));
-    ImGui::CloseCurrentPopup();
-  }
-  ImGui::SameLine();
-  if (ImGui::Button("Cancel", ImVec2(120, 0))) {
-    ImGui::CloseCurrentPopup();
-  }
-
+void EditorUISystem::renderAddEntityPopup(Engine &engine, SystemManager &systemManager,
+                                          ComponentManager &componentManager) {
+  if (!ImGui::BeginPopup("AddEntityPopup"))
+    return;
+  renderCreateEntityMenuItems(engine, systemManager, componentManager);
   ImGui::EndPopup();
 }

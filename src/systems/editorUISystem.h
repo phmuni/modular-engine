@@ -577,7 +577,13 @@ private:
   bool renderParticleInspector(Entity entity, ComponentManager &componentManager);
   bool renderMaterialInspector(Engine &engine, Entity entity, ComponentManager &componentManager,
                                ResourceSystem &resourceSystem, RenderSystem &renderSystem, SDL_Window *window);
-  void renderAddEntityPopup(Engine &engine, SceneSystem &sceneSystem, SystemManager &systemManager,
-                            ComponentManager &componentManager, ResourceSystem &resourceSystem,
-                            RenderSystem &renderSystem, SDL_Window *window);
+  struct PendingFileCreate {
+    enum class Kind { None, Model, Prefab } kind = Kind::None;
+    Entity parent = -1;
+    std::string scenePath;
+  } m_pendingFileCreate;
+  void pollPendingFileCreate(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  void renderCreateEntityMenuItems(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
+                                   Entity parent = -1, const std::string &scenePath = {});
+  void renderAddEntityPopup(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
 };
