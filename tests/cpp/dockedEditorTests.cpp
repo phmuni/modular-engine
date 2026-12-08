@@ -227,6 +227,18 @@ void mouseEvent(glm::vec2 at, Uint32 type) {
     held = type == SDL_EVENT_MOUSE_BUTTON_DOWN;
   if (type == SDL_EVENT_MOUSE_MOTION && !held)
     SDL_WarpMouseInWindow(SDL_GetWindowFromID(windowId()), at.x, at.y);
+  // The real pointer is on whole pixels (SDL rounds the warp, and the system's position is in pixels), and until the
+  // button is down ImGui takes its place over the pushed one: a press would land up to half a pixel off `at`, which
+  // in a small view is a good part of a unit. A move to the exact place just before the press is what ImGui has when
+  // the button goes down, and from then on it no longer reads the real pointer
+  if (type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+    SDL_Event move{};
+    move.type = SDL_EVENT_MOUSE_MOTION;
+    move.motion.windowID = windowId();
+    move.motion.x = at.x;
+    move.motion.y = at.y;
+    SDL_PushEvent(&move);
+  }
 #endif
   SDL_Event event{};
   event.type = type;
