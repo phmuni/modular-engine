@@ -107,7 +107,7 @@ public:
   // A probe's capture always draws full detail.
   static constexpr float kLodPixelThreshold = 1.0f;
   static constexpr float kMaxLodBias = 8.0f;
-  void setLodBias(float bias) { m_lodBias = std::clamp(bias, 0.0f, kMaxLodBias); }
+  void setLodBias(float bias) { m_lodBias = std::clamp(bias > 0.0f ? bias : 0.0f, 0.0f, kMaxLodBias); }
   float lodBias() const { return m_lodBias; }
   // Triangles the shadow passes (sun and points) sent in the last frame; Renderer's stats have the frame's whole count
   int getShadowTriangles() const { return m_shadowTriangles; }

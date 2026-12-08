@@ -26,7 +26,7 @@ public:
   float getUnscaledDeltaTime() const;
 
   float getTimeScale() const { return m_timeScale; }
-  void setTimeScale(float scale) { m_timeScale = scale < 0.0f ? 0.0f : scale; }
+  void setTimeScale(float scale) { m_timeScale = scale > 0.0f ? scale : 0.0f; } // NaN too: it would poison every step
   bool isPaused() const { return m_paused; }
   void setPaused(bool paused) { m_paused = paused; }
   float getLastFrameTime() const;

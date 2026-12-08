@@ -351,7 +351,8 @@ ViewRect Renderer::viewRect() const {
 }
 
 void Renderer::setRenderScale(float scale) {
-  m_renderScale = std::clamp(scale, kMinRenderScale, kMaxRenderScale);
+  // NaN would survive the clamp and size the targets with garbage
+  m_renderScale = std::isnan(scale) ? 1.0f : std::clamp(scale, kMinRenderScale, kMaxRenderScale);
   if (m_window) // before init() the scale waits for the targets to be made
     updateTargets();
 }

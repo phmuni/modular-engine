@@ -345,6 +345,8 @@ struct PlayerSettings::Impl {
         if (text->empty() || *end != '\0')
           return std::nullopt;
       }
+      if (std::isnan(asNumber(requested))) // clamping keeps NaN: it would reach a buffer size or a volume
+        return std::nullopt;
       return Value(snap(asNumber(requested), setting.range));
     case Kind::Choice: {
       const std::vector<Choice> choices = choicesOf(setting);

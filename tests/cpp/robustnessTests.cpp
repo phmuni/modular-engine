@@ -14,6 +14,11 @@
 #include "systems/editorUISystem.h"
 #include "systems/lightSystem.h"
 #include "systems/physicsSystem.h"
+#include "systems/playerSettings.h"
+#include "systems/renderSystem.h"
+#include "systems/timeSystem.h"
+#include "systems/audioSystem.h"
+#include "systems/editor/scatterBrush.h"
 #include "systems/gameProgress.h"
 #include "systems/inputSystem.h"
 #include "systems/saveData.h"
@@ -459,4 +464,29 @@ TEST_CASE(physics_survives_a_nan_time_step) {
   GameEntity box = engine.create("Box", Desc("box").at(0, 5, 0).body(BodyType::Dynamic));
   steps.step(1, [&engine]() { engine.physics().update(NAN); });
   steps.step(30, [box]() { CHECK(box.position().y < 4.9f); }); // still falling
+}
+
+TEST_CASE(nan_numbers_from_a_script_are_refused_or_ignored) {
+  // A player setting: refused, the value before stays
+  const double scale = std::get<double>(engine.settings().get("renderScale"));
+  CHECK(!engine.settings().set("renderScale", PlayerSettings::Value(std::nan(""))));
+  CHECK_NEAR(static_cast<float>(std::get<double>(engine.settings().get("renderScale"))), static_cast<float>(scale),
+             1e-6f);
+  // The engine's own setters
+  engine.setRenderScale(NAN);
+  CHECK(std::isfinite(engine.renderScale()));
+  TimeSystem &time = engine.getSystemManager().getSystem<TimeSystem>();
+  time.setTimeScale(NAN);
+  CHECK_EQ(time.getTimeScale(), 0.0f);
+  time.setTimeScale(1.0f);
+  AudioSystem &audio = engine.getSystemManager().getSystem<AudioSystem>();
+  audio.setMasterVolume(NAN);
+  CHECK_EQ(audio.getMasterVolume(), 0.0f);
+  audio.setMasterVolume(1.0f);
+  engine.setLodBias(NAN);
+  CHECK(std::isfinite(engine.lodBias()));
+  // The scatter brush with a typed-in radius
+  CHECK_EQ(scatterBrush::targetCount(NAN, 10.0f), 0);
+  CHECK(scatterBrush::targetCount(1e30f, 1e30f) <= 1000000);
+  steps.step(3, [&engine]() { CHECK(std::isfinite(engine.renderScale())); });
 }

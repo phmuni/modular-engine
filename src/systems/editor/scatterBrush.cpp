@@ -7,16 +7,17 @@
 namespace scatterBrush {
 
 int targetCount(float radius, float density) {
-  if (radius <= 0.0f || density <= 0.0f)
+  if (!(radius > 0.0f) || !(density > 0.0f)) // NaN too
     return 0;
-  const float area = glm::pi<float>() * radius * radius;
-  return std::max(1, static_cast<int>(std::lround(area * density / 100.0f)));
+  // In double and capped: a typed-in radius or density (Ctrl+click) must not overflow the int
+  const double wanted = glm::pi<double>() * radius * radius * density / 100.0;
+  return std::max(1, static_cast<int>(std::min(std::round(wanted), 1e6)));
 }
 
 std::vector<glm::vec2> samplePoints(const glm::vec2 &center, float radius, int count, float spacing,
                                     const std::vector<glm::vec2> &existing, std::mt19937 &rng) {
   std::vector<glm::vec2> points;
-  if (count <= 0 || radius <= 0.0f)
+  if (count <= 0 || !(radius > 0.0f))
     return points;
   std::uniform_real_distribution<float> unit(0.0f, 1.0f);
   const float spacingSquared = spacing * spacing;

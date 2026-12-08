@@ -408,7 +408,7 @@ void AudioSystem::stopVoice(uint32_t voice) {
 void AudioSystem::setVoiceVolume(uint32_t voice, float volume) {
   auto it = m_impl->voices.find(voice);
   if (it != m_impl->voices.end() && it->second.owner == -1)
-    ma_sound_set_volume(it->second.sound.get(), std::max(volume, 0.0f));
+    ma_sound_set_volume(it->second.sound.get(), (volume > 0.0f ? volume : 0.0f));
 }
 
 bool AudioSystem::isVoicePlaying(uint32_t voice) const {
@@ -492,7 +492,7 @@ void AudioSystem::stopMusic(uint32_t music) {
 
 void AudioSystem::setMusicVolume(float volume, uint32_t music) {
   if (Impl::Track *track = m_impl->findTrack(music)) {
-    track->volume = std::max(volume, 0.0f);
+    track->volume = (volume > 0.0f ? volume : 0.0f);
     m_impl->setTrackVolume(*track);
   }
 }
@@ -552,7 +552,7 @@ uint64_t AudioSystem::musicCursor(uint32_t music) const {
 }
 
 void AudioSystem::setMasterVolume(float volume) {
-  m_impl->masterVolume = std::max(volume, 0.0f);
+  m_impl->masterVolume = (volume > 0.0f ? volume : 0.0f);
   if (m_impl->ready)
     ma_engine_set_volume(&m_impl->engine, m_impl->masterVolume);
 }
@@ -560,7 +560,7 @@ void AudioSystem::setMasterVolume(float volume) {
 float AudioSystem::getMasterVolume() const { return m_impl->masterVolume; }
 
 void AudioSystem::setBusVolume(Bus bus, float volume) {
-  volume = std::max(volume, 0.0f);
+  volume = (volume > 0.0f ? volume : 0.0f);
   float &stored = bus == Bus::Music ? m_impl->musicVolume : m_impl->effectsVolume;
   stored = volume;
   if (m_impl->ready)
