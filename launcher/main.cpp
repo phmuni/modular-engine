@@ -283,6 +283,8 @@ private:
 
 // --- Creating projects (the window and --create share it) ---------------------------------------------------------
 
+enum class ExampleGame { Coins, Aliens, Knight };
+
 struct ProjectFiles {
   fs::path engineDir;
 
@@ -304,7 +306,12 @@ struct ProjectFiles {
   // An empty project is the same with the example game left out: from the example template only what
   // templates/empty/keep.txt lists is taken (the input bindings, the pause menu, CMake's file), and then
   // templates/empty/<lua|cpp|mixed> (the minimal scene, the stubbed game code, the README) goes over it.
-  void create(const Project &project, bool empty = false) const {
+  // For Space Aliens or Knight, copies the self-contained Lua game from engine assets/.
+  void create(const Project &project, bool empty = false, ExampleGame example = ExampleGame::Coins) const {
+    if (!empty && example != ExampleGame::Coins) {
+      createExampleFromAssets(project, example);
+      return;
+    }
     const std::string base = project.type == ProjectType::Lua ? "lua" : "cpp";
     if (empty) {
       copyTemplate(base, project.path, readKeepList());
@@ -321,6 +328,66 @@ struct ProjectFiles {
     fillPlaceholders(project.path, project.name);
     if (project.type == ProjectType::Lua)
       installRunner(project);
+  }
+
+  void copyAssetEntry(const fs::path &srcRel, const fs::path &dstRel, const fs::path &into,
+                      bool skipProjectJson = false) const {
+    const fs::path source = engineDir / "assets" / srcRel;
+    if (!fs::exists(source))
+      throw std::runtime_error("missing engine asset: " + source.string());
+    const fs::path target = into / "assets" / dstRel;
+    if (fs::is_regular_file(source)) {
+      fs::create_directories(target.parent_path());
+      fs::copy_file(source, target, fs::copy_options::overwrite_existing);
+      return;
+    }
+    for (const auto &entry : fs::recursive_directory_iterator(source)) {
+      if (!entry.is_regular_file())
+        continue;
+      const std::string fname = entry.path().filename().string();
+      if (fname == ".DS_Store" || (skipProjectJson && fname == "project.json"))
+        continue;
+      const fs::path rel = fs::relative(entry.path(), source);
+      fs::create_directories((target / rel).parent_path());
+      fs::copy_file(entry.path(), target / rel, fs::copy_options::overwrite_existing);
+    }
+  }
+
+  void createExampleFromAssets(const Project &project, ExampleGame example) const {
+    fs::create_directories(project.path / "assets");
+    copyTemplate("lua", project.path, {".gitignore"});
+    copyTemplate("common/lua", project.path);
+
+    if (example == ExampleGame::Aliens) {
+      copyAssetEntry("games/aliens", "games/aliens", project.path);
+      copyAssetEntry("models/alien", "models/alien", project.path);
+      copyAssetEntry("models/spaceship", "models/spaceship", project.path);
+      copyAssetEntry("textures/skybox/space.png", "textures/skybox/space.png", project.path);
+      for (const char *snd : {"laser.wav", "enemy_shot.wav", "explosion.wav", "player_hit.wav", "music.wav",
+                              "ui_click.wav", "ui_hover.wav"})
+        copyAssetEntry(fs::path("sounds") / snd, fs::path("sounds") / snd, project.path);
+      std::ofstream out(project.path / "project.json");
+      out << "{\n"
+          << "  \"name\": \"" << project.name << "\",\n"
+          << "  \"scene\": \"games/aliens/scene.json\",\n"
+          << "  \"script\": \"games/aliens/scripts/game.lua\",\n"
+          << "  \"input\": \"games/aliens/input.json\"\n"
+          << "}\n";
+    } else if (example == ExampleGame::Knight) {
+      copyAssetEntry("games/knight", "games/knight", project.path, true);
+      copyAssetEntry("models/knight", "models/knight", project.path);
+      copyAssetEntry("animators/knight.json", "animators/knight.json", project.path);
+      copyAssetEntry("ui/knight", "ui/knight", project.path);
+      for (const char *scr : {"knight.lua", "enemy_knight.lua", "knight_dummy.lua", "character_level.lua"})
+        copyAssetEntry(fs::path("scripts") / scr, fs::path("scripts") / scr, project.path);
+      std::ofstream out(project.path / "project.json");
+      out << "{\n"
+          << "  \"name\": \"" << project.name << "\",\n"
+          << "  \"game\": \"games/knight/game.json\",\n"
+          << "  \"scene\": \"games/knight/scenes/character.json\"\n"
+          << "}\n";
+    }
+    installRunner(project);
   }
 
   // The paths templates/empty/keep.txt lists (one per line; # starts a comment)
@@ -579,7 +646,8 @@ private:
   std::string m_newName = "MyGame";
   std::string m_location;
   int m_newType = 0;
-  int m_newContent = 0; // 0: the example game, 1: an empty project
+  int m_newContent = 0; // 0: an example game, 1: an empty project
+  int m_newExample = 0; // 0: Coin collector, 1: Space Aliens (Lua), 2: Knight (Lua)
 
   // The system's folder picker answers on its own time (and maybe thread)
   enum class PickPurpose { Location, AddExisting, ExportTo };
@@ -790,7 +858,16 @@ private:
     ImGui::TextUnformatted("Start from");
     ImGui::RadioButton("Example game", &m_newContent, 0);
     ImGui::SameLine(160);
-    ImGui::TextDisabled("a small playable game to read and change");
+    static const char *const kExamples[] = {"Coin collector", "Space Aliens (Lua)", "Knight (Lua)"};
+    ImGui::BeginDisabled(m_newContent != 0);
+    ImGui::SetNextItemWidth(220);
+    if (ImGui::Combo("##exampleGame", &m_newExample, kExamples, 3)) {
+      if (m_newExample != 0)
+        m_newType = 0; // Space Aliens and Knight are Lua projects
+    }
+    ImGui::EndDisabled();
+    if (m_newType != 0 && m_newExample != 0)
+      m_newExample = 0; // C++ and C++ + Lua use the Coin collector example
     ImGui::RadioButton("Empty project", &m_newContent, 1);
     ImGui::SameLine(160);
     ImGui::TextDisabled("a camera, a light, a sky and a floor, with the code stubbed");
@@ -820,6 +897,9 @@ private:
     const ProjectType type = m_newType == 0 ? ProjectType::Lua : m_newType == 1 ? ProjectType::Cpp : ProjectType::Mixed;
     const Project project{m_newName, folder, type};
     const bool empty = m_newContent == 1;
+    const ExampleGame example = m_newExample == 1 ? ExampleGame::Aliens
+                                : m_newExample == 2 ? ExampleGame::Knight
+                                                    : ExampleGame::Coins;
 
     if (type == ProjectType::Lua && !fs::exists(m_files.runner())) {
       if (!m_files.hasSources()) {
@@ -830,21 +910,22 @@ private:
       if (!requireToolchain(toolchain))
         return false;
       // The prebuilt runner comes first: build it, then create
-      m_tasks.run("Building the Lua runner (once)", m_files.buildRunnerCommands(toolchain), [this, project, empty](bool ok) {
-        if (ok)
-          finishCreating(project, empty);
-        else
-          say("Could not build the Lua runner; see the output", true);
-      });
+      m_tasks.run("Building the Lua runner (once)", m_files.buildRunnerCommands(toolchain),
+                  [this, project, empty, example](bool ok) {
+                    if (ok)
+                      finishCreating(project, empty, example);
+                    else
+                      say("Could not build the Lua runner; see the output", true);
+                  });
       return true;
     }
-    finishCreating(project, empty);
+    finishCreating(project, empty, example);
     return true;
   }
 
-  void finishCreating(const Project &project, bool empty) {
+  void finishCreating(const Project &project, bool empty, ExampleGame example = ExampleGame::Coins) {
     try {
-      m_files.create(project, empty);
+      m_files.create(project, empty, example);
     } catch (const std::exception &exception) {
       say(std::string("Could not create it: ") + exception.what(), true);
       return;
@@ -930,20 +1011,34 @@ private:
   }
 };
 
-// launcher --create <folder> <lua|cpp|mixed> [name] [--empty]: the same as New project, from a terminal. The project
-// is the example game, or with --empty (anywhere after the folder) an empty one.
+// launcher --create <folder> <lua|cpp|mixed> [name] [--empty] [--example coins|aliens|knight]: the same as New project,
+// from a terminal.
 int createFromCommandLine(const fs::path &engineDir, int argc, char **argv) {
   std::vector<std::string> arguments;
   bool empty = false;
+  ExampleGame example = ExampleGame::Coins;
   for (int i = 2; i < argc; ++i) {
-    if (std::string(argv[i]) == "--empty")
+    if (std::string(argv[i]) == "--empty") {
       empty = true;
-    else
+    } else if (std::string(argv[i]) == "--example" && i + 1 < argc) {
+      const std::string chosen = argv[++i];
+      if (chosen == "aliens")
+        example = ExampleGame::Aliens;
+      else if (chosen == "knight")
+        example = ExampleGame::Knight;
+      else if (chosen == "coins")
+        example = ExampleGame::Coins;
+      else {
+        std::fprintf(stderr, "launcher: unknown --example \"%s\" (coins, aliens or knight)\n", chosen.c_str());
+        return 1;
+      }
+    } else {
       arguments.push_back(argv[i]);
+    }
   }
   if (arguments.size() < 2 || arguments.size() > 3) {
     std::fprintf(stderr,
-                 "usage: launcher --create <folder> <lua|cpp|mixed> [name] [--empty]\n"
+                 "usage: launcher --create <folder> <lua|cpp|mixed> [name] [--empty] [--example coins|aliens|knight]\n"
                  "  --empty: a camera, a light, a sky and a floor with the code stubbed, instead of the example game\n");
     return 1;
   }
@@ -988,7 +1083,7 @@ int createFromCommandLine(const fs::path &engineDir, int argc, char **argv) {
     }
   }
   try {
-    files.create(project, empty);
+    files.create(project, empty, example);
   } catch (const std::exception &exception) {
     std::fprintf(stderr, "launcher: could not create it: %s\n", exception.what());
     return 1;
