@@ -25,12 +25,15 @@ struct SceneArea {
   glm::vec3 min{0.0f}, max{0.0f};
   float loadDistance = -1.0f, unloadDistance = -1.0f;
   bool ownDistances = false;
+  bool ownLoadDistance = false;
+  bool ownUnloadDistance = false;
   bool autoBounds = false;
   float margin = 2.0f;
   bool operator==(const SceneArea &other) const {
     return scene == other.scene && load == other.load && hasBounds == other.hasBounds && min == other.min &&
            max == other.max && loadDistance == other.loadDistance && unloadDistance == other.unloadDistance &&
-           ownDistances == other.ownDistances && autoBounds == other.autoBounds && margin == other.margin;
+           ownDistances == other.ownDistances && ownLoadDistance == other.ownLoadDistance &&
+           ownUnloadDistance == other.ownUnloadDistance && autoBounds == other.autoBounds && margin == other.margin;
   }
   bool operator!=(const SceneArea &other) const { return !(*this == other); }
 };

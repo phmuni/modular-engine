@@ -688,9 +688,9 @@ bool SceneSerializer::writeFile(const std::string &path, json entities, bool wit
   json scene = {{"format", kFormat}, {"version", kVersion}};
   if (!kind.empty())
     scene["kind"] = kind;
-  if (!world.focus.empty())
-    scene["focus"] = world.focus;
   if (!world.areas.empty()) {
+    if (!world.focus.empty())
+      scene["focus"] = world.focus;
     if (world.loadDistance >= 0.0f)
       scene["loadDistance"] = world.loadDistance;
     if (world.unloadDistance >= 0.0f)
@@ -706,15 +706,26 @@ bool SceneSerializer::writeFile(const std::string &path, json entities, bool wit
         entry["autoBounds"] = true;
         entry["margin"] = area.margin;
       }
-      if (area.ownDistances) {
-        if (area.loadDistance >= 0.0f)
-          entry["loadDistance"] = area.loadDistance;
-        if (area.unloadDistance >= 0.0f)
-          entry["unloadDistance"] = area.unloadDistance;
-      }
+      const bool writeLoad =
+          (area.ownLoadDistance || (area.ownDistances && !area.ownUnloadDistance)) && area.loadDistance >= 0.0f;
+      const bool writeUnload =
+          (area.ownUnloadDistance || (area.ownDistances && !area.ownLoadDistance)) && area.unloadDistance >= 0.0f;
+      if (writeLoad)
+        entry["loadDistance"] = area.loadDistance;
+      if (writeUnload)
+        entry["unloadDistance"] = area.unloadDistance;
       areas.push_back(std::move(entry));
     }
     scene["areas"] = std::move(areas);
+  } else if (!world.world.empty()) {
+    // Migration of a v2 world file failed on load: preserve original "world"/"worldFocus" so nothing is lost on save
+    scene["world"] = world.world;
+    if (!world.focus.empty())
+      scene["worldFocus"] = world.focus;
+    LOG_W("[Scene] %s: keeping original \"world\" (%s) because the world file could not be read", path.c_str(),
+          world.world.c_str());
+  } else if (!world.focus.empty()) {
+    scene["focus"] = world.focus;
   }
   if (withLayers && m_layers && !m_layers->isDefault())
     scene["layers"] = m_layers->toJson();
@@ -737,8 +748,9 @@ bool SceneSerializer::writeFile(const std::string &path, json entities, bool wit
 bool SceneSerializer::save(const std::string &path, bool includeRuntime, int scene) const {
   std::vector<Entity> entities;
   for (Entity entity : m_entityManager.entities()) {
-    const bool wanted = scene != -1 ? m_entityManager.sceneOf(entity) == scene
-                                    : includeRuntime || !m_entityManager.isRuntime(entity);
+    const bool wanted = scene != -1
+                            ? m_entityManager.sceneOf(entity) == scene
+                            : !m_entityManager.isInGame(entity) && (includeRuntime || !m_entityManager.isRuntime(entity));
     if (wanted)
       entities.push_back(entity);
   }
@@ -1029,44 +1041,64 @@ std::vector<Entity> SceneSerializer::createEntities(const json &entries, bool ke
   return created;
 }
 
-void SceneSerializer::mergeSceneLayers(const json &scene, const std::string &key, bool additive) {
+void SceneSerializer::mergeSceneLayers(const json &scene, const std::string &key, bool additive, bool isGame) {
   if (!m_layers)
     return;
   // Still as the last merge left them: nothing changed them since (code's changes in between become the base)
   const bool untouched = m_sceneLayersMerged && m_layers->version() == m_sceneLayersVersion;
   if (!additive) {
-    // Back to the base first, so the previous scene's layers do not stay
+    // Back to the base first, so the previous scene's layers do not stay (but the Game layer's survive)
     if (untouched)
       m_layers->fromJson(m_baseLayers);
     m_baseLayers = m_layers->toJson();
     m_sceneLayersMerged = false;
     m_sceneLayers.clear();
+    if (m_gameLayers) {
+      m_layers->merge(m_gameLayers->second);
+      m_sceneLayersMerged = true;
+      m_sceneLayersVersion = m_layers->version();
+    }
   } else if (!untouched) {
     m_baseLayers = m_layers->toJson();
     m_sceneLayersMerged = false;
     m_sceneLayers.clear();
+    m_gameLayers.reset();
   }
   const auto layers = scene.find("layers");
   if (layers == scene.end() || !layers->is_object())
     return;
   m_layers->merge(*layers);
-  m_sceneLayers.emplace_back(key, *layers);
+  if (isGame)
+    m_gameLayers = std::make_pair(key, *layers);
+  else
+    m_sceneLayers.emplace_back(key, *layers);
   m_sceneLayersMerged = true;
   m_sceneLayersVersion = m_layers->version();
 }
 
 void SceneSerializer::unmergeSceneLayers(const std::string &key) {
-  const auto found = std::find_if(m_sceneLayers.begin(), m_sceneLayers.end(),
-                                  [&](const auto &entry) { return entry.first == key; });
-  if (found == m_sceneLayers.end())
+  bool removed = false;
+  if (m_gameLayers && m_gameLayers->first == key) {
+    m_gameLayers.reset();
+    removed = true;
+  } else {
+    const auto found = std::find_if(m_sceneLayers.begin(), m_sceneLayers.end(),
+                                    [&](const auto &entry) { return entry.first == key; });
+    if (found != m_sceneLayers.end()) {
+      m_sceneLayers.erase(found);
+      removed = true;
+    }
+  }
+  if (!removed)
     return;
-  m_sceneLayers.erase(found);
   if (!m_layers || !m_sceneLayersMerged || m_layers->version() != m_sceneLayersVersion)
     return; // code changed the layers since: they are its now
   m_layers->fromJson(m_baseLayers);
+  if (m_gameLayers)
+    m_layers->merge(m_gameLayers->second);
   for (const auto &entry : m_sceneLayers)
     m_layers->merge(entry.second);
-  m_sceneLayersMerged = !m_sceneLayers.empty();
+  m_sceneLayersMerged = m_gameLayers.has_value() || !m_sceneLayers.empty();
   m_sceneLayersVersion = m_layers->version();
 }
 
@@ -1118,11 +1150,20 @@ static SceneWorld worldOf(const SceneSerializer::json &scene) {
       } else {
         area.load = area.hasBounds ? AreaLoadMode::Distance : AreaLoadMode::Always;
       }
-      area.ownDistances = entry.contains("loadDistance") || entry.contains("unloadDistance");
-      if (entry.contains("loadDistance") && entry["loadDistance"].is_number())
+      // D6: a `distance` area without bounds logs a warning and is treated as `script`
+      if (area.load == AreaLoadMode::Distance && !area.hasBounds) {
+        LOG_W("[Scene] area %s: load mode \"distance\" has no bounds; treating as \"script\"", area.scene.c_str());
+        area.load = AreaLoadMode::Script;
+      }
+      if (entry.contains("loadDistance") && entry["loadDistance"].is_number()) {
         area.loadDistance = entry["loadDistance"].get<float>();
-      if (entry.contains("unloadDistance") && entry["unloadDistance"].is_number())
+        area.ownLoadDistance = true;
+      }
+      if (entry.contains("unloadDistance") && entry["unloadDistance"].is_number()) {
         area.unloadDistance = entry["unloadDistance"].get<float>();
+        area.ownUnloadDistance = true;
+      }
+      area.ownDistances = area.ownLoadDistance || area.ownUnloadDistance;
       area.autoBounds = entry.value("autoBounds", false);
       if (entry.contains("margin") && entry["margin"].is_number())
         area.margin = entry["margin"].get<float>();
@@ -1253,7 +1294,7 @@ bool SceneSerializer::loadGame(const std::string &path) {
     return false;
   unloadGame();
   const std::string key = sceneKey(path);
-  mergeSceneLayers(*scene, key, true);
+  mergeSceneLayers(*scene, key, true, true);
   const int id = m_entityManager.openGameScene(path, key);
   m_entityManager.setCreatingInto(id);
   createEntities((*scene)["entities"], true);

@@ -24,6 +24,10 @@ struct Context {
   void fail(const std::string &message);
 };
 Context &context();
+inline std::vector<std::string> &appSceneLoadedLog() {
+  static std::vector<std::string> log;
+  return log;
+}
 
 // Checks to run on later frames, in order: step(n, fn) runs fn n frames after the previous step ran (0: in the same
 // frame). The test is over when the last one has run. State between steps lives in captured shared_ptrs.

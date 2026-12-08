@@ -886,10 +886,13 @@ function engine.scenePath() end
 ---Opens one more scene file next to the ones that are open, keeping their entities (several scenes at once, each entity
 ---in one of them). Like engine.loadScene it reads the models first (engine.isLoadingScene is true meanwhile) and makes
 ---the entities at the end of a frame; asking for a file that is already open does nothing. The active scene and the
----active camera stay as they are (a camera the file marks active takes the view only if there was none), and the file's
----collision layers are added to the ones in effect. Entities of different scenes find each other by name
----(engine.find): a parent or a prefab link never crosses scenes, and parenting an entity under one of another scene
----moves it (and what is below it) into that scene.
+---Adds a scene file as a `script` area of the active scene (owned per ScriptOwnership: when called from an entity's
+---script, it unloads when that entity is destroyed). The active scene and active camera stay as they are (a camera the
+---file marks active takes the view only if there was none), and the file's collision layers are added to the ones in
+---effect. Only the active scene's Environment (Skybox and directional lights) counts; Skybox and directional lights in
+---a non-active additive scene are ignored until it becomes the active scene. Entities of different scenes find each
+---other by name (engine.find): a parent or a prefab link never crosses scenes, and parenting an entity under one of
+---another scene moves it (and what is below it) into that scene.
 ---@param path string Relative to assets/
 function engine.loadSceneAdditive(path) end
 
@@ -1253,14 +1256,15 @@ function streaming.isActive() end
 ---@param focus? Entity
 function streaming.setFocus(focus) end
 
----Loads an area of the active scene (typically one with `load = "script"`). When called from an entity's script, the
----area belongs to that entity and unloads automatically when the entity is destroyed; from the game script, C++ or
----`--script`, it is global until `streaming.unload` or a scene switch.
+---Loads a `script` area of the active scene. Returns false with a warning for `distance` or `always` areas (or unknown
+---areas). When called from an entity's script, the area belongs to that entity and unloads automatically when the entity
+---is destroyed; from the game script, C++ or `--script`, it is global until `streaming.unload` or a scene switch.
 ---@param area string The area's scene path
 ---@return boolean
 function streaming.load(area) end
 
----Unloads an area of the active scene. Returns false if it is not loaded or is the active scene.
+---Unloads a `script` area of the active scene. Returns false with a warning for `distance` or `always` areas (or if
+---not loaded / is the active scene).
 ---@param area string The area's scene path
 ---@return boolean
 function streaming.unload(area) end

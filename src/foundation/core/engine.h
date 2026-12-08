@@ -1042,6 +1042,7 @@ private:
   struct SceneSnapshot {
     ComponentManager::Snapshot components;
     EntityManager entities;
+    CollisionLayers layers;
     Entity activeCamera = -1;
     uint64_t sequence = 0; // undo history only: the step's number (see Engine::undoSequence); it moves with the step
     std::vector<uint32_t> materials; // the models' materials, kept alive while the snapshot exists
@@ -1117,6 +1118,8 @@ private:
     bool prepared = false;
     // Asked for by streaming: no loading screen, and the navigation map is updated under the bounds only
     bool streamed = false;
+    // Loaded as an area of the active scene (always, distance, or script): never fires App::onSceneLoaded
+    bool isArea = false;
     glm::vec3 boundsMin{0.0f}, boundsMax{0.0f};
   };
   std::deque<PendingScene> m_pendingScenes;

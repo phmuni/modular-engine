@@ -401,21 +401,23 @@ void Engine::update(bool &isRunning, bool pollInput) {
                                                       loadingScene ? sceneLoadProgress() : teleportProgress());
   }
 
-  // Bodies fall, collide and push; then children follow where their parents went this frame
+  // Bodies fall, collide and push; then children follow where their parents went this frame.
+  // If a teleport or startup hold began mid-frame (e.g. a focus entity just spawned), hold physics this frame too.
+  const float simDt = isHoldingForAreas() ? 0.0f : timeSystem.getDeltaTime();
   // Agents steer first: the bodies then move with the velocity the crowd gave them
   {
     PROFILE_SCOPE("agents");
-    m_systemManager.getSystem<NavigationSystem>().updateAgents(timeSystem.getDeltaTime());
+    m_systemManager.getSystem<NavigationSystem>().updateAgents(simDt);
   }
   // What the animation's root bones moved last frame goes in as the characters' move, over what scripts and agents set
-  m_systemManager.getSystem<AnimationSystem>().applyRootMotion(timeSystem.getDeltaTime());
-  m_systemManager.getSystem<RagdollSystem>().update(timeSystem.getDeltaTime());
+  m_systemManager.getSystem<AnimationSystem>().applyRootMotion(simDt);
+  m_systemManager.getSystem<RagdollSystem>().update(simDt);
   // Characters that start limp (RagdollSettings::startLimp) go limp as the game runs, not while the editor is open
   if (!isFrozen())
     m_systemManager.getSystem<RagdollSystem>().startLimp();
   {
     PROFILE_SCOPE("physics");
-    m_systemManager.getSystem<PhysicsSystem>().update(timeSystem.getDeltaTime());
+    m_systemManager.getSystem<PhysicsSystem>().update(simDt);
   }
   {
     PROFILE_SCOPE("navigation");

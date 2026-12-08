@@ -203,9 +203,10 @@ private:
   nlohmann::json m_baseLayers;      // the layers before the last scene merged its own (CollisionLayers::toJson)
   bool m_sceneLayersMerged = false; // the last load merged some, so they are in effect until the layers change
   uint32_t m_sceneLayersVersion = 0;
-  std::vector<std::pair<std::string, json>> m_sceneLayers; // what each open scene merged, by scene key
+  std::vector<std::pair<std::string, json>> m_sceneLayers; // what each open place scene merged, by scene key
+  std::optional<std::pair<std::string, json>> m_gameLayers; // what the Game layer merged (survives loadScene)
   // `additive`: on top of the layers in effect (those of the scenes already open), not on the base
-  void mergeSceneLayers(const json &scene, const std::string &key, bool additive);
+  void mergeSceneLayers(const json &scene, const std::string &key, bool additive, bool isGame = false);
   void unmergeSceneLayers(const std::string &key);
   SystemManager &m_systemManager;
   std::vector<Serializer> m_serializers;

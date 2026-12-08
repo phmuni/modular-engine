@@ -119,6 +119,7 @@ public:
   void hold(const glm::vec3 &point);
   void release() { m_holding = false; }
   bool isHolding() const { return m_holding; }
+  const glm::vec3 &holdPoint() const { return m_hold; }
   // The areas the held point needs (within their load distance of it), and how many of those are done: loaded (their
   // entities made), or failed to load (the log says why). {0, 0} when nothing is held.
   std::pair<int, int> holdProgress() const;

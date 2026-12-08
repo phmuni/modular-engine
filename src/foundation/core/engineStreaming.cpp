@@ -171,14 +171,20 @@ void Engine::syncSceneWorld() {
     applySceneWorld();
     return;
   }
-  // The scene's focus not there (spawned later, deleted, undone): looked for again a few times a second
+  // The scene's focus not there (spawned later, deleted, undone): looked for again every frame while holding startup
+  // (or every 15 frames otherwise). Once found, set it and start/refresh the startup hold if needed (D3).
   auto &streaming = m_systemManager.getSystem<StreamingSystem>();
   if (!m_worldFromScene || m_worldFocusName.empty() || !streaming.isActive() ||
-      m_entityManager.isAlive(streaming.focus()) || ++m_worldFocusFrames % 15 != 0)
+      m_entityManager.isAlive(streaming.focus()))
+    return;
+  if (!m_holdingStartup && ++m_worldFocusFrames % 15 != 0)
     return;
   const Entity focus = find(m_worldFocusName).id();
-  if (focus != -1)
+  if (focus != -1) {
     streaming.setFocus(focus);
+    if (!isTeleporting())
+      beginStartupHold();
+  }
 }
 
 void Engine::onAreaLoaded(std::function<void(const std::string &)> listener) {
@@ -321,8 +327,16 @@ void Engine::updateStartupHold() {
     return;
   }
   auto &streaming = m_systemManager.getSystem<StreamingSystem>();
+  if (!streaming.isActive()) {
+    m_holdingStartup = false;
+    return;
+  }
+  // Follow the focus every frame while holding (D3): if the focus moved or appeared, update the hold point.
+  glm::vec3 pos{0.0f};
+  if (streaming.focusPosition(pos) && (!streaming.isHolding() || pos != streaming.holdPoint()))
+    streaming.hold(pos);
   const auto [needed, done] = streaming.holdProgress();
-  if (streaming.isActive() && streaming.isHolding() && done < needed)
+  if (streaming.isHolding() && done < needed)
     return;
   m_holdingStartup = false;
   streaming.release();

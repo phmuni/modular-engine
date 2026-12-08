@@ -86,9 +86,11 @@ bool Engine::loadGame(std::string_view path) {
   const int gameId = m_entityManager.gameSceneId();
   if (gameId != -1) {
     applySavedProgress(gameId);
-    markSceneClean(gameId);
+    if (!isTesting())
+      markSceneClean(gameId);
   }
-  clearHistory();
+  if (!isTesting())
+    clearHistory();
   return true;
 }
 
@@ -96,12 +98,15 @@ void Engine::unloadGame() {
   const int gameId = m_entityManager.gameSceneId();
   if (gameId == -1)
     return;
-  m_savedHash.erase(gameId);
-  m_unmarkedScenes.erase(gameId);
+  if (!isTesting()) {
+    m_savedHash.erase(gameId);
+    m_unmarkedScenes.erase(gameId);
+  }
   m_systemManager.getSystem<SceneSerializer>().unloadGame();
   m_dirtyValid = false;
   m_systemManager.getSystem<EditorUISystem>().pruneSelection(m_entityManager);
-  clearHistory();
+  if (!isTesting())
+    clearHistory();
 }
 
 std::vector<std::string> Engine::loadedScenes() const {
@@ -346,6 +351,7 @@ void Engine::queueAlwaysArea(const std::string &path) {
   PendingScene request;
   request.kind = PendingScene::Kind::Additive;
   request.path = path;
+  request.isArea = true;
   queueScene(std::move(request));
 }
 
@@ -371,6 +377,7 @@ bool Engine::queueStreamed(PendingScene::Kind kind, const std::string &path, con
   request.kind = kind;
   request.path = path;
   request.streamed = true;
+  request.isArea = true;
   request.boundsMin = min;
   request.boundsMax = max;
   queueScene(std::move(request));
@@ -520,7 +527,6 @@ void Engine::applyPendingScene() {
       for (auto it = m_unmarkedScenes.begin(); it != m_unmarkedScenes.end();)
         it = (gameId != -1 && *it == gameId) ? std::next(it) : m_unmarkedScenes.erase(it);
       applySceneWorld(); // the scene's own areas, before its script hears of the scene (the script's start wins)
-      beginStartupHold(); // hold clock & show loading screen until focus's areas are loaded
     }
     clearHistory();
     if (request.streamed && !m_systemManager.getSystem<EditorUISystem>().m_renderUI) {
@@ -532,11 +538,16 @@ void Engine::applyPendingScene() {
     if (request.streamed)
       LOG_I("[Streaming] %s loaded: %.2f ms (entities and bodies %.2f ms, navigation and bookkeeping %.2f ms)",
             request.path.c_str(), elapsed(), createMs, elapsed() - createMs);
-    if (m_app && !request.streamed) // an app hears of areas through onAreaLoaded
+    if (m_app && !request.streamed && !request.isArea) // an app hears of areas through onAreaLoaded (D1)
       m_app->onSceneLoaded(*this, request.path);
     // The game script too, of a scene that replaced the others
     if (!request.streamed && request.kind == PendingScene::Kind::Replace)
       m_systemManager.getSystem<ScriptSystem>().sceneLoaded(request.path);
+    // After onSceneLoaded/sceneLoaded: any focus entity spawned or repositioned there is picked up immediately (D3)
+    if (!additive) {
+      syncSceneWorld();
+      beginStartupHold();
+    }
   }
 }
 
@@ -544,6 +555,7 @@ Engine::SceneSnapshot Engine::captureScene() {
   SceneSnapshot snapshot;
   snapshot.components = m_componentManager.snapshot();
   snapshot.entities = m_entityManager;
+  snapshot.layers = m_layers;
   snapshot.activeCamera = m_systemManager.getSystem<CameraSystem>().getActiveCamera();
   m_componentManager.forEachComponent<Model>([&](Entity, Model &model) {
     snapshot.materials.insert(snapshot.materials.end(), model.materialHandles.begin(), model.materialHandles.end());
@@ -554,6 +566,8 @@ Engine::SceneSnapshot Engine::captureScene() {
 void Engine::restoreScene(SceneSnapshot snapshot, bool dropRuntime, bool wholeScenes) {
   m_componentManager.restore(std::move(snapshot.components));
   m_entityManager.restore(snapshot.entities, wholeScenes);
+  if (wholeScenes)
+    m_layers = snapshot.layers;
   m_dirtyValid = false;
   if (dropRuntime) {
     // What the game had made before Play was in the snapshot (the editor was opened over a running game); it goes

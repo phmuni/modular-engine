@@ -1,0 +1,10 @@
+{
+  "format": "modular-engine-scene",
+  "version": 3,
+  "areas": [
+    {"scene": "../tests/fixtures/streaming/area_b.json", "load": "script"}
+  ],
+  "entities": [
+    {"name": "Camera", "components": {"Transform": {"position": [-50, 0, 0]}, "Camera": {"active": true, "position": [-50, 0, 0]}}}
+  ]
+}

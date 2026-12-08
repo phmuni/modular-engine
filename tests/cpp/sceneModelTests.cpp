@@ -8,10 +8,13 @@
 #include "systems/lightSystem.h"
 #include "systems/sceneSerializer.h"
 #include "systems/streamingSystem.h"
+#include "systems/timeSystem.h"
 #include "testing.h"
 #include <fstream>
+#include <memory>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <vector>
 
 namespace {
 std::string writeFile(const std::string &dir, const std::string &name, const std::string &content) {
@@ -192,7 +195,8 @@ TEST_CASE(scene_model_area_skybox_and_sun_ignored) {
   });
 }
 
-// 5. Startup waits for the focus's area so a dynamic player does not fall through an unloaded floor.
+// 5. Startup waits for the focus's area so a dynamic player does not fall through an unloaded floor,
+//    and the clock is actually paused while the focus's area is still loading.
 TEST_CASE(scene_model_startup_waits_for_focus_area) {
   const std::string dir = testing::tempDir("scene_model_startup");
   const std::string floorArea = writeFile(
@@ -223,10 +227,27 @@ TEST_CASE(scene_model_startup_waits_for_focus_area) {
 
   CHECK(engine.loadGame(gameFile));
   engine.loadScene(sceneFile);
-  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("Floor") != -1; },
-              "level and floor area to load", 300);
-  // Let physics settle for 60 frames: the player must land on the floor (y >= -0.5), NOT fall into the void!
+  auto sawHold = std::make_shared<bool>(false);
+  auto fellDuringLoad = std::make_shared<bool>(false);
+  steps.until(
+      [&engine, sawHold, fellDuringLoad] {
+        const bool floorLoaded = engine.findEntity("Floor") != -1;
+        if (!floorLoaded && engine.getSystemManager().getSystem<StreamingSystem>().isHolding()) {
+          *sawHold = true;
+          const Entity player = engine.findEntity("Player");
+          if (player != -1 && engine.get<Transform>(player).position.y < 1.49f)
+            *fellDuringLoad = true;
+        }
+        return !engine.isLoadingScene() && floorLoaded;
+      },
+      "level and floor area to load", 300);
+  steps.step(0, [sawHold, fellDuringLoad] {
+    CHECK(*sawHold);
+    CHECK(!*fellDuringLoad);
+  });
+  // Let physics settle for 60 frames: the player lands on the floor (y >= -0.5) and hold is released
   steps.step(60, [&engine] {
+    CHECK(!engine.getSystemManager().getSystem<StreamingSystem>().isHolding());
     const Entity player = engine.findEntity("Player");
     CHECK(player != -1);
     const float y = engine.get<Transform>(player).position.y;
@@ -251,5 +272,275 @@ TEST_CASE(scene_model_without_game_layer_behaves_normally) {
   steps.step(0, [&engine] {
     CHECK_EQ(engine.findEntity("OnlyA"), -1);
     CHECK(engine.getGamePath().empty());
+  });
+}
+
+// 7. Fix 1 (D1): `always` areas do not fire App::onSceneLoaded; the scene does once; onAreaLoaded fires per area.
+TEST_CASE(scene_model_always_areas_do_not_fire_on_scene_loaded) {
+  const std::string dir = testing::tempDir("scene_model_always_cb");
+  const std::string area1 = writeFile(
+      dir, "a1.json",
+      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[{"name":"A1","components":{"Transform":{}}}]})");
+  const std::string area2 = writeFile(
+      dir, "a2.json",
+      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[{"name":"A2","components":{"Transform":{}}}]})");
+  const std::string scene = writeFile(
+      dir, "main.json",
+      "{\"format\":\"modular-engine-scene\",\"version\":3,\"areas\":["
+      "{\"scene\":\"" + area1 + "\",\"load\":\"always\"},"
+      "{\"scene\":\"" + area2 + "\",\"load\":\"always\"}"
+      "],\"entities\":[]}");
+
+  testing::appSceneLoadedLog().clear();
+  auto areasLoaded = std::make_shared<std::vector<std::string>>();
+  engine.onAreaLoaded([areasLoaded](const std::string &s) { areasLoaded->push_back(s); });
+  engine.loadScene(scene);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("A1") != -1 && engine.findEntity("A2") != -1; },
+              "scene and both always areas to load", 300);
+  steps.step(2, [scene, areasLoaded] {
+    CHECK_EQ(testing::appSceneLoadedLog().size(), size_t(1));
+    if (!testing::appSceneLoadedLog().empty())
+      CHECK_EQ(testing::appSceneLoadedLog()[0], scene);
+    CHECK_EQ(areasLoaded->size(), size_t(2));
+  });
+}
+
+// 8. Fix 2 (D3): startup hold ends when an area file fails to load (invalid JSON).
+TEST_CASE(scene_model_startup_hold_ends_on_failed_area) {
+  const std::string dir = testing::tempDir("scene_model_hold_fail");
+  const std::string badArea = writeFile(dir, "broken.json", "{ not valid json !!!");
+  const std::string scene = writeFile(
+      dir, "main.json",
+      "{\"format\":\"modular-engine-scene\",\"version\":3,\"focus\":\"Walker\","
+      "\"loadDistance\":20,\"unloadDistance\":40,\"areas\":["
+      "{\"scene\":\"" + badArea + "\",\"load\":\"distance\",\"bounds\":{\"min\":[-10,-2,-10],\"max\":[10,5,10]}}"
+      "],\"entities\":["
+      "{\"name\":\"Walker\",\"components\":{\"Transform\":{\"position\":[0,1,0]}}},"
+      "{\"name\":\"Camera\",\"components\":{\"Transform\":{\"position\":[0,3,8]},\"Camera\":{\"active\":true,\"position\":[0,3,8]}}}"
+      "]}");
+
+  engine.loadScene(scene);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "scene to load", 300);
+  steps.until([&engine] { return !engine.getSystemManager().getSystem<StreamingSystem>().isHolding(); },
+              "startup hold to end after broken area fails", 120);
+  steps.step(1, [&engine] {
+    CHECK(!engine.getSystemManager().getSystem<TimeSystem>().isPaused());
+  });
+}
+
+// 9. Fix 2 (D3): focus created after the scene loads triggers startup hold and waits for its area.
+TEST_CASE(scene_model_startup_hold_follows_late_spawned_focus) {
+  const std::string dir = testing::tempDir("scene_model_late_focus_hold");
+  const std::string floorArea = writeFile(
+      dir, "floor.json",
+      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[
+        {"name":"LateFloor","components":{
+          "Transform":{"position":[100,-1,0],"scale":[20,1,20]},
+          "Model":{"path":"models/box/box.obj"},
+          "RigidBody":{"type":"static","shape":"box","size":[20,1,20]}
+        }}
+      ]})");
+  const std::string scene = writeFile(
+      dir, "main.json",
+      "{\"format\":\"modular-engine-scene\",\"version\":3,\"focus\":\"LateHero\","
+      "\"loadDistance\":20,\"unloadDistance\":40,\"areas\":["
+      "{\"scene\":\"" + floorArea + "\",\"load\":\"distance\",\"bounds\":{\"min\":[90,-2,-10],\"max\":[110,5,10]}}"
+      "],\"entities\":["
+      "{\"name\":\"Camera\",\"components\":{\"Transform\":{\"position\":[-50,3,8]},\"Camera\":{\"active\":true,\"position\":[-50,3,8]}}}"
+      "]}");
+
+  engine.loadScene(scene);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "scene to load", 300);
+  steps.step(2, [&engine] {
+    CHECK_EQ(engine.findEntity("LateFloor"), -1);
+    EntityDesc desc;
+    desc.model = "box";
+    desc.position = glm::vec3(100.0f, 1.5f, 0.0f);
+    desc.body = BodyType::Dynamic;
+    desc.mass = 1.0f;
+    engine.create("LateHero", desc);
+  });
+  steps.until([&engine] { return engine.findEntity("LateFloor") != -1; }, "floor area around late focus to load", 200);
+  steps.step(40, [&engine] {
+    const Entity hero = engine.findEntity("LateHero");
+    CHECK(hero != -1);
+    CHECK(engine.get<Transform>(hero).position.y > -0.5f);
+  });
+}
+
+// 10. Fix 3: area with only `loadDistance` inherits scene `unloadDistance`, and saving keeps only its own key.
+TEST_CASE(scene_model_area_single_own_distance_round_trips) {
+  const std::string dir = testing::tempDir("scene_model_own_dist");
+  const std::string areaFile = writeFile(
+      dir, "a.json",
+      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[{"name":"OwnDistMark","components":{"Transform":{}}}]})");
+  const std::string sceneFile = writeFile(
+      dir, "main.json",
+      "{\"format\":\"modular-engine-scene\",\"version\":3,\"focus\":\"Walker\","
+      "\"loadDistance\":10,\"unloadDistance\":40,\"areas\":["
+      "{\"scene\":\"" + areaFile + "\",\"load\":\"distance\",\"bounds\":{\"min\":[20,-2,-10],\"max\":[40,5,10]},\"loadDistance\":15}"
+      "],\"entities\":["
+      "{\"name\":\"Walker\",\"components\":{\"Transform\":{\"position\":[6,0,0]}}},"
+      "{\"name\":\"Camera\",\"components\":{\"Transform\":{\"position\":[-50,3,8]},\"Camera\":{\"active\":true,\"position\":[-50,3,8]}}}"
+      "]}");
+  const std::string savedFile = dir + "/saved.json";
+
+  engine.loadScene(sceneFile);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("OwnDistMark") != -1; },
+              "area within own loadDistance (14 <= 15) to load", 200);
+  steps.step(0, [&engine, savedFile] {
+    const auto areas = engine.streamingAreas();
+    CHECK_EQ(areas.size(), size_t(1));
+    CHECK_NEAR(areas[0].loadDistance, 15.0f, 0.01f);
+    CHECK_NEAR(areas[0].unloadDistance, 40.0f, 0.01f);
+    CHECK(engine.saveScene(savedFile));
+    std::ifstream in(savedFile);
+    const nlohmann::json json = nlohmann::json::parse(in);
+    CHECK(json["areas"][0].contains("loadDistance"));
+    CHECK(!json["areas"][0].contains("unloadDistance"));
+  });
+}
+
+// 11. Fix 4 (D4): saving all entities (`save(..., -1)` / `writeScene`) excludes Game layer; saving game.json works.
+TEST_CASE(scene_model_write_scene_excludes_game_layer) {
+  const std::string dir = testing::tempDir("scene_model_write_scene");
+  const std::string gameFile = writeFile(
+      dir, "game.json",
+      R"({"format":"modular-engine-scene","version":3,"entities":[{"name":"GameHero","components":{"Transform":{}}}]})");
+  const std::string sceneFile = writeFile(
+      dir, "level.json",
+      R"({"format":"modular-engine-scene","version":3,"entities":[{"name":"LevelProp","components":{"Transform":{}}}]})");
+  const std::string dumpedFile = dir + "/dumped.json";
+
+  CHECK(engine.loadGame(gameFile));
+  engine.loadScene(sceneFile);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("LevelProp") != -1; }, "level", 300);
+  steps.step(0, [&engine, dumpedFile, gameFile] {
+    CHECK(engine.getSceneSerializer().save(dumpedFile, true, -1));
+    std::ifstream in(dumpedFile);
+    const std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    CHECK(content.find("LevelProp") != std::string::npos);
+    CHECK(content.find("GameHero") == std::string::npos);
+    // Saving game.json directly still writes GameHero
+    CHECK(engine.saveOpenScene(gameFile));
+    std::ifstream gin(gameFile);
+    const std::string gcontent((std::istreambuf_iterator<char>(gin)), std::istreambuf_iterator<char>());
+    CHECK(gcontent.find("GameHero") != std::string::npos);
+  });
+}
+
+// 12. Fix 6 (D6): `distance` area without bounds is treated as `script` with a warning.
+TEST_CASE(scene_model_distance_without_bounds_becomes_script) {
+  const std::string dir = testing::tempDir("scene_model_d6");
+  const std::string areaFile = writeFile(
+      dir, "nobounds.json",
+      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[{"name":"NoBoundsMark","components":{"Transform":{}}}]})");
+  const std::string sceneFile = writeFile(
+      dir, "main.json",
+      "{\"format\":\"modular-engine-scene\",\"version\":3,\"loadDistance\":20,\"unloadDistance\":40,\"areas\":["
+      "{\"scene\":\"" + areaFile + "\",\"load\":\"distance\"}"
+      "],\"entities\":[]}");
+
+  engine.loadScene(sceneFile);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "scene to load", 300);
+  steps.step(5, [&engine, areaFile] {
+    CHECK_EQ(engine.findEntity("NoBoundsMark"), -1);
+    const auto areas = engine.streamingAreas();
+    CHECK_EQ(areas.size(), size_t(1));
+    CHECK(areas[0].load == AreaLoadMode::Script);
+    CHECK(engine.loadArea(areaFile));
+  });
+  steps.until([&engine] { return engine.findEntity("NoBoundsMark") != -1; }, "script area to load on demand", 120);
+}
+
+// 13. Fix 7: v2 scene with missing world file preserves `"world"` and `"worldFocus"` on save.
+TEST_CASE(scene_model_v2_missing_world_preserved_on_save) {
+  const std::string dir = testing::tempDir("scene_model_v2_broken");
+  const std::string v2 = writeFile(
+      dir, "broken_v2.json",
+      R"({"format":"modular-engine-scene","version":2,"world":"worlds/does_not_exist.json","worldFocus":"Knight","entities":[]})");
+  const std::string saved = dir + "/resaved.json";
+
+  engine.loadScene(v2);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "v2 scene to load", 300);
+  steps.step(0, [&engine, saved] {
+    CHECK(!engine.isStreaming());
+    CHECK(engine.saveScene(saved));
+    std::ifstream in(saved);
+    const nlohmann::json json = nlohmann::json::parse(in);
+    CHECK_EQ(json.value("world", std::string()), std::string("worlds/does_not_exist.json"));
+    CHECK_EQ(json.value("worldFocus", std::string()), std::string("Knight"));
+  });
+}
+
+// 14. Fix 8: Stop restores a destroyed Game entity and reverts loadGame/unloadGame + collision layers done during Play.
+TEST_CASE(scene_model_stop_restores_destroyed_game_entity_and_load_game_during_play) {
+  const std::string dir = testing::tempDir("scene_model_stop_game");
+  const std::string game1 = writeFile(
+      dir, "game1.json",
+      R"({"format":"modular-engine-scene","version":3,"layers":{"names":["layerA"]},"entities":[{"name":"Hero1","components":{"Transform":{}}}]})");
+  const std::string game2 = writeFile(
+      dir, "game2.json",
+      R"({"format":"modular-engine-scene","version":3,"layers":{"names":["layerB"]},"entities":[{"name":"Hero2","components":{"Transform":{}}}]})");
+  const std::string sceneFile = writeFile(
+      dir, "level.json",
+      R"({"format":"modular-engine-scene","version":3,"entities":[{"name":"Floor","components":{"Transform":{}}}]})");
+
+  CHECK(engine.loadGame(game1));
+  engine.loadScene(sceneFile);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("Floor") != -1; }, "level", 300);
+  steps.step(0, [&engine, game1] {
+    CHECK_EQ(engine.getGamePath(), game1);
+    CHECK(engine.findEntity("Hero1") != -1);
+    CHECK(engine.layers().indexOf("layerA") != -1);
+    CHECK(!engine.isSceneDirty(game1));
+    engine.play();
+  });
+  steps.step(2, [&engine, game2] {
+    // Destroy Hero1, then swap Game layer to game2 during Play
+    engine.destroyEntity(engine.findEntity("Hero1"));
+    CHECK_EQ(engine.findEntity("Hero1"), -1);
+    CHECK(engine.loadGame(game2));
+    CHECK(engine.findEntity("Hero2") != -1);
+    CHECK(engine.layers().indexOf("layerB") != -1);
+    engine.stop();
+  });
+  steps.step(2, [&engine, game1] {
+    // Stop restores game1, Hero1, layerA (not layerB), and clean dirty state
+    CHECK_EQ(engine.getGamePath(), game1);
+    CHECK(engine.findEntity("Hero1") != -1);
+    CHECK_EQ(engine.findEntity("Hero2"), -1);
+    CHECK(engine.layers().indexOf("layerA") != -1);
+    CHECK_EQ(engine.layers().indexOf("layerB"), -1);
+    CHECK(!engine.isSceneDirty(game1));
+  });
+}
+
+// 15. D5: Sky of a non-active additive scene is ignored; after setActiveScene to it, it counts.
+TEST_CASE(scene_model_additive_scene_sky_counts_after_set_active_scene) {
+  const std::string dir = testing::tempDir("scene_model_d5_sky");
+  const std::string sceneA = writeFile(
+      dir, "a.json",
+      R"({"format":"modular-engine-scene","version":3,"entities":[
+        {"name":"SkyA","components":{"Skybox":{"color":[0.1,0.2,0.9]}}}
+      ]})");
+  const std::string sceneB = writeFile(
+      dir, "b.json",
+      R"({"format":"modular-engine-scene","version":3,"entities":[
+        {"name":"SkyB","components":{"Skybox":{"color":[0.9,0.2,0.1]}}}
+      ]})");
+
+  engine.loadScene(sceneA);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("SkyA") != -1; }, "scene A", 300);
+  steps.step(0, [&engine, sceneB] { engine.loadSceneAdditive(sceneB); });
+  steps.until([&engine] { return engine.findEntity("SkyB") != -1; }, "scene B additive", 300);
+  steps.step(1, [&engine, sceneB] {
+    // Scene A is active -> SkyA wins
+    CHECK_NEAR(engine.skyColor().b, 0.9f, 0.01f);
+    CHECK(engine.setActiveScene(sceneB));
+  });
+  steps.step(1, [&engine] {
+    // Scene B is now active -> SkyB wins
+    CHECK_NEAR(engine.skyColor().r, 0.9f, 0.01f);
   });
 }
