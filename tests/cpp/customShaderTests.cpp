@@ -110,6 +110,62 @@ TEST_CASE(custom_shader_file_format) {
   CHECK_NEAR(std::get<glm::vec3>(shaderValueAs(ShaderValue(0.5f), ShaderParamType::Vec3)), glm::vec3(0.5f), 1e-6f);
 }
 
+// The file is read by hand-written scanners (libstdc++'s std::regex recursed per character and overflowed the stack on
+// a long initializer): what counts as a word, a pragma, a hook and a call, and a huge file read without trouble
+TEST_CASE(custom_shader_file_scanning) {
+  const CustomShaderCode code = parseCustomShader(
+      "uniform\tvec2  offset=vec2(0.5,\n 0.25) ;\n" // tabs, spaces and a line break inside the initializer
+      "myuniform float notOne;\n"                     // not the word `uniform`
+      "uniform float noSemicolon = 1.0\n"             // its initializer runs to the next `;`, as the regex read it
+      "uniform mat4 swallowed;\n"
+      "uniform mat4 unsupported;\n"
+      "uniform float time;\n" // the engine's own
+      "/* uniform float commented; */\n"
+      "uniform sampler2D tex;\n"
+      "\t # \tpragma\t blend\n"
+      "#pragmanoshadow\n" // no space: not the pragma
+      "float x = 1.0; #pragma noshadow\n" // not at the start of a line
+      "void surfaceHelper(inout Surface s) {}\n"
+      "void\n  surface  (inout Surface s) { s.alpha = 1.0; }\n");
+  CHECK(code.error.empty());
+  CHECK(code.hasSurface && !code.hasVertex);
+  CHECK(code.blend);
+  CHECK(code.castsShadow);
+  CHECK(!code.cutout); // blending is never a cutout
+  CHECK_EQ(code.params.size(), size_t(3));
+  if (code.params.size() == 3) {
+    CHECK_EQ(code.params[0].name, std::string("offset"));
+    CHECK_NEAR(glm::vec2(code.params[0].defaultValue), glm::vec2(0.5f, 0.25f), 1e-6f);
+    CHECK_EQ(code.params[1].name, std::string("noSemicolon"));
+    CHECK_NEAR(code.params[1].defaultValue.x, 1.0f, 1e-6f);
+    CHECK_EQ(code.params[2].name, std::string("tex"));
+  }
+  // The real hook, not the helper whose name starts the same: its body is what the vertex stage loses
+  CHECK(code.vertexStage.find("s.alpha = 1.0") == std::string::npos);
+  CHECK(code.vertexStage.find("surfaceHelper") != std::string::npos);
+
+  CHECK(parseCustomShader("void surface(inout Surface s) { cutBelow (0.5); }").cutout);
+  CHECK(!parseCustomShader("void surface(inout Surface s) { mycutBelow(0.5); }").cutout);
+  CHECK(!parseCustomShader("void surface(inout Surface s) { // cutBelow(0.5);\n}").cutout);
+  CHECK(!parseCustomShader("voidsurface(inout Surface s) {}").hasSurface);
+  CHECK(!parseCustomShader("void surfaces(inout Surface s) {}").hasSurface);
+
+  // A 4 MB initializer and a long function: read, not a crash
+  std::string huge = "uniform vec4 big = vec4(";
+  for (int i = 0; i < 400000; ++i)
+    huge += "1.0 + ";
+  huge += "2.0, 3.0, 4.0, 5.0);\nvoid surface(inout Surface s) {\n";
+  for (int i = 0; i < 100000; ++i)
+    huge += "  s.alpha = s.alpha * 1.0;\n";
+  huge += "}\n";
+  const CustomShaderCode big = parseCustomShader(huge);
+  CHECK(big.error.empty());
+  CHECK(big.hasSurface);
+  CHECK_EQ(big.params.size(), size_t(1));
+  if (!big.params.empty())
+    CHECK_NEAR(big.params[0].defaultValue.x, 1.0f, 1e-6f);
+}
+
 TEST_CASE(custom_shader_per_part_and_per_entity) {
   const std::string model = twoPartModel("shader_parts");
   GameEntity a = engine.create("A", Desc(model).at(0, 0, 0));

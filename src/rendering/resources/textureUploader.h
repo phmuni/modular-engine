@@ -16,5 +16,7 @@ GLuint upload(DecodedImage image);
 void pump(size_t budgetBytes);
 // Textures still being sent
 size_t pendingCount();
+// The largest side the GPU takes (GL_MAX_TEXTURE_SIZE); larger images are uploaded at a smaller mip level
+int maxTextureSize();
 
 } // namespace TextureUploader

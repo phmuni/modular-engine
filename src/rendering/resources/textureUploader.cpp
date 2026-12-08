@@ -4,6 +4,7 @@
 #include "rendering/resources/textureUploader.h"
 
 #include "foundation/core/logger.h"
+#include "rendering/resources/textureProcessing.h"
 
 #include <algorithm>
 #include <deque>
@@ -93,6 +94,13 @@ GLuint magentaTexture() {
 
 namespace TextureUploader {
 
+int maxTextureSize() {
+  static GLint size = 0;
+  if (!size)
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &size);
+  return size > 0 ? size : 2048; // 2048 is what every GL 3+ GPU must take
+}
+
 GLuint upload(DecodedImage image) {
   if (image.empty() || (!image.compressed() && (image.channels < 1 || image.channels > 4)))
     return magentaTexture();
@@ -132,6 +140,29 @@ GLuint upload(DecodedImage image) {
             image.width, image.height, level.data.size());
       return magentaTexture();
     }
+  }
+
+  // Larger than the GPU takes: the creation would fail and the texture draw black. Start at the first mip level that
+  // fits, or shrink a single uncompressed level on the CPU.
+  const int maxSize = maxTextureSize();
+  const auto tooLarge = [maxSize](const Level &level) { return level.width > maxSize || level.height > maxSize; };
+  if (tooLarge(job.levels[0])) {
+    const int fullWidth = image.width, fullHeight = image.height;
+    size_t first = 0;
+    while (first + 1 < job.levels.size() && tooLarge(job.levels[first]))
+      ++first;
+    job.levels.erase(job.levels.begin(), job.levels.begin() + static_cast<std::ptrdiff_t>(first));
+    Level &top = job.levels[0];
+    if (tooLarge(top)) {
+      if (job.compressed) {
+        LOG_W("[Texture] A %dx%d compressed image is over the GPU's %d limit and has no smaller level; not uploaded",
+              fullWidth, fullHeight, maxSize);
+        return magentaTexture();
+      }
+      TextureProcessing::shrinkToFit(top.data, top.width, top.height, job.channels, job.type, maxSize);
+    }
+    LOG_W("[Texture] A %dx%d image is over the GPU's %d limit; uploaded at %dx%d", fullWidth, fullHeight, maxSize,
+          top.width, top.height);
   }
 
   glGenTextures(1, &job.texture);

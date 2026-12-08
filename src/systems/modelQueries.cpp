@@ -225,7 +225,7 @@ SweepResult ModelQueries::sweep(Entity moving, const Transform &from, const glm:
       path.add(p + deltaLocal);
       path.min -= pathMargin;
       path.max += pathMargin;
-      if (!overlap(path, candidatesBox))
+      if (!exhaustive && !overlap(path, candidatesBox))
         continue;
       for (size_t i : candidates) {
         const glm::vec3 &a = vertices[indices[i]], &b = vertices[indices[i + 1]], &c = vertices[indices[i + 2]];
@@ -261,9 +261,9 @@ SweepResult ModelQueries::sweep(Entity moving, const Transform &from, const glm:
     cornersPath.max += reverseMargin;
     facing.clear();
     for (size_t i = 0; i + 2 < movingIndices.size(); i += 3)
-      if (overlap(triangleBox(movingVertices[movingIndices[i]], movingVertices[movingIndices[i + 1]],
-                              movingVertices[movingIndices[i + 2]]),
-                  cornersPath))
+      if (exhaustive || overlap(triangleBox(movingVertices[movingIndices[i]], movingVertices[movingIndices[i + 1]],
+                                            movingVertices[movingIndices[i + 2]]),
+                                cornersPath))
         facing.push_back(i);
     for (const glm::vec3 &q : corners) {
       for (size_t i : facing) {
@@ -330,7 +330,7 @@ bool ModelQueries::intersects(Entity moving, const Transform &pose, Entity other
   for (size_t m = 0; m + 2 < movingIndices.size(); m += 3) {
     const glm::vec3 &p0 = moved[movingIndices[m]], &p1 = moved[movingIndices[m + 1]], &p2 = moved[movingIndices[m + 2]];
     const Box movingTriangle = triangleBox(p0, p1, p2);
-    if (!overlap(movingTriangle, nearbyBox))
+    if (!exhaustive && !overlap(movingTriangle, nearbyBox))
       continue;
     for (size_t i : nearby) {
       const glm::vec3 &a = vertices[indices[i]], &b = vertices[indices[i + 1]], &c = vertices[indices[i + 2]];

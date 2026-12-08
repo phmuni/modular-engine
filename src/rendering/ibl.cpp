@@ -4,6 +4,8 @@
 
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
+#include "rendering/resources/textureProcessing.h"
+#include "rendering/resources/textureUploader.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -225,6 +227,23 @@ bool Ibl::generate(const std::string &imagePath, bool gammaCorrect) {
     LOG_W("[Ibl] Cannot read the sky image %s: %s", imagePath.c_str(), stbi_failure_reason());
     return false;
   }
+  // Larger than the GPU takes (an 8K .hdr is fine, a 32K one is not): halved on the CPU, or the upload fails and the
+  // sky lights nothing. The maps are 512 wide at most, so the detail lost does not show.
+  std::vector<uint8_t> shrunk;
+  const int maxSize = TextureUploader::maxTextureSize();
+  if (width > maxSize || height > maxSize) {
+    const uint8_t *source = hdr ? reinterpret_cast<const uint8_t *>(floatPixels) : bytePixels;
+    const int fullWidth = width, fullHeight = height;
+    shrunk = TextureProcessing::shrunkToFit(source, width, height, 3, hdr ? GL_FLOAT : GL_UNSIGNED_BYTE, maxSize);
+    stbi_image_free(hdr ? static_cast<void *>(floatPixels) : static_cast<void *>(bytePixels));
+    floatPixels = nullptr;
+    bytePixels = nullptr;
+    LOG_W("[Ibl] The sky image %s is %dx%d, over the GPU's %d limit; used at %dx%d", imagePath.c_str(), fullWidth,
+          fullHeight, maxSize, width, height);
+  }
+  const void *pixels = !shrunk.empty() ? static_cast<const void *>(shrunk.data())
+                       : hdr          ? static_cast<const void *>(floatPixels)
+                                      : static_cast<const void *>(bytePixels);
   m_decodeMs = millisecondsSince(decodeStart);
 
   const auto gpuStart = Clock::now();
@@ -237,10 +256,11 @@ bool Ibl::generate(const std::string &imagePath, bool gammaCorrect) {
   glBindTexture(GL_TEXTURE_2D, panorama);
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
   if (hdr)
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB16F, width, height, 0, GL_RGB, GL_FLOAT, floatPixels);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB16F, width, height, 0, GL_RGB, GL_FLOAT, pixels);
   else
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, width, height, 0, GL_RGB, GL_UNSIGNED_BYTE, bytePixels);
-  stbi_image_free(hdr ? static_cast<void *>(floatPixels) : static_cast<void *>(bytePixels));
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, width, height, 0, GL_RGB, GL_UNSIGNED_BYTE, pixels);
+  stbi_image_free(hdr ? static_cast<void *>(floatPixels) : static_cast<void *>(bytePixels)); // null when shrunk
+  std::vector<uint8_t>().swap(shrunk);
   glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
   setLinearClamped(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT); // around, but not past the poles

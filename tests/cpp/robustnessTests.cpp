@@ -3,6 +3,8 @@
 
 #include "components/camera.h"
 #include "components/light.h"
+#include "components/model.h"
+#include "components/script.h"
 #include "components/particleEmitter.h"
 #include "components/rigidBody.h"
 #include "describe.h"
@@ -29,6 +31,7 @@
 #include <cstdio>
 #include <cmath>
 #include <cstring>
+#include <stdexcept>
 #include <filesystem>
 #include <fstream>
 #include <vector>
@@ -113,6 +116,46 @@ TEST_CASE(scene_file_with_entries_of_the_wrong_type_loads_what_it_can) {
     if (ok.valid())
       CHECK_NEAR(ok.position(), glm::vec3(1, 2, 3), 1e-4f);
   });
+}
+
+// A part number the model does not have (a box has one part): skipped, not a hidden-parts list billions long
+TEST_CASE(scene_model_part_past_the_model_is_skipped) {
+  const std::string path = writeScene("parts.json", R"({"format": "modular-engine-scene", "version": 2,
+    "entities": [{"name": "Box", "components": {"Model": {"path": "../assets/models/box/box.obj", "parts": [
+      {"part": 2000000000, "visible": false}, {"part": -3, "visible": false},
+      {"part": 0, "visible": false}]}}}]})");
+  engine.loadScene(path);
+  steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene", 120);
+  steps.step(2, [&engine]() {
+    GameEntity box = engine.find("Box");
+    CHECK(box.valid());
+    if (!box.valid())
+      return;
+    const Model &model = engine.get<Model>(box.id());
+    CHECK_EQ(model.hiddenParts.size(), size_t(1)); // the real part 0 was still read
+    CHECK(!model.isPartVisible(0));
+  });
+}
+
+// Components given to no entity (-1) are refused instead of writing before the start of the pool's table, and a
+// component replaced by a copy of itself keeps its values (the copy is made before the old one is destroyed)
+TEST_CASE(component_for_no_entity_is_refused_and_self_replacement_keeps_values) {
+  ComponentManager &components = engine.getComponentManager();
+  bool refused = false;
+  try {
+    components.addInPlace<Script>(Entity(-1), std::string("scripts/a.lua"));
+  } catch (const std::out_of_range &) {
+    refused = true;
+  }
+  CHECK(refused);
+  CHECK(components.tryGet<Script>(Entity(-1)) == nullptr);
+
+  GameEntity holder = engine.create("Holder", Desc());
+  const std::string longPath(200, 'x'); // on the heap, so reading a destroyed copy would show
+  components.addInPlace<Script>(holder.id(), longPath);
+  components.addInPlace<Script>(holder.id(), components.get<Script>(holder.id()));
+  CHECK_EQ(components.get<Script>(holder.id()).path, longPath);
+  components.removeComponent<Script>(holder.id());
 }
 
 TEST_CASE(save_slot_with_values_of_the_wrong_type_is_listed_without_them) {

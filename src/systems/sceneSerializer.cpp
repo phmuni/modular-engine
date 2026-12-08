@@ -25,7 +25,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <random>
-#include <regex>
+#include <cstring>
 
 namespace {
 constexpr const char *kFormat = "modular-engine-scene";
@@ -39,18 +39,73 @@ constexpr std::pair<TextureSlot, const char *> kTextureSlots[] = {{TextureSlot::
                                                                   {TextureSlot::MetallicRoughness, "metallicRoughness"},
                                                                   {TextureSlot::Occlusion, "occlusion"}};
 
-// Vectors on one line: "position": [0.0, 1.5, -2.0] instead of five
+// Vectors on one line: "position": [0.0, 1.5, -2.0] instead of five. A scan rather than std::regex, whose libstdc++
+// version recurses once per element and overflowed the stack on a long array; text inside JSON strings is left alone.
 std::string compactNumberArrays(const std::string &text) {
-  static const std::regex numberArray(R"(\[\s*(-?[0-9][-+0-9.eE]*(?:,\s*-?[0-9][-+0-9.eE]*)*)\s*\])");
-  static const std::regex spacing(R"(,\s+)");
+  const auto isSpace = [](char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; };
+  const auto isDigit = [](char c) { return c >= '0' && c <= '9'; };
+  // The end of a number (-?[0-9][-+0-9.eE]*) starting at `pos`, or npos
+  const auto numberEnd = [&](size_t pos) -> size_t {
+    if (pos < text.size() && text[pos] == '-')
+      ++pos;
+    if (pos >= text.size() || !isDigit(text[pos]))
+      return std::string::npos;
+    while (pos < text.size() && (isDigit(text[pos]) || (text[pos] != '\0' && std::strchr("-+.eE", text[pos]))))
+      ++pos;
+    return pos;
+  };
+  const auto skipSpaces = [&](size_t pos) {
+    while (pos < text.size() && isSpace(text[pos]))
+      ++pos;
+    return pos;
+  };
+
   std::string result;
-  auto last = text.cbegin();
-  for (std::sregex_iterator it(text.begin(), text.end(), numberArray), end; it != end; ++it) {
-    result.append(last, text.cbegin() + it->position());
-    result += "[" + std::regex_replace((*it)[1].str(), spacing, ", ") + "]";
-    last = text.cbegin() + it->position() + it->length();
+  result.reserve(text.size());
+  for (size_t i = 0; i < text.size();) {
+    const char c = text[i];
+    if (c == '"') { // a string, copied as is (with its escapes)
+      size_t end = i + 1;
+      while (end < text.size() && text[end] != '"')
+        end += text[end] == '\\' ? 2 : 1;
+      end = std::min(end + 1, text.size());
+      result.append(text, i, end - i);
+      i = end;
+      continue;
+    }
+    if (c != '[') {
+      result += c;
+      ++i;
+      continue;
+    }
+    // [ number (, number)* ]
+    std::string compact = "[";
+    size_t pos = skipSpaces(i + 1);
+    bool ok = false;
+    for (;;) {
+      const size_t end = numberEnd(pos);
+      if (end == std::string::npos)
+        break;
+      compact.append(text, pos, end - pos);
+      pos = end;
+      if (pos < text.size() && text[pos] == ',') {
+        const size_t next = skipSpaces(pos + 1);
+        compact += next > pos + 1 ? ", " : ",";
+        pos = next;
+        continue;
+      }
+      pos = skipSpaces(pos);
+      ok = pos < text.size() && text[pos] == ']';
+      break;
+    }
+    if (ok) {
+      result += compact + "]";
+      i = pos + 1;
+    } else {
+      result += c;
+      ++i;
+    }
   }
-  result.append(last, text.cend());
   return result;
 }
 
@@ -522,7 +577,13 @@ void SceneSerializer::loadModel(Entity entity, const json &data) {
 
   for (const json &part : data.value("parts", json::array())) {
     const int index = part.at("part").get<int>();
-    if (part.contains("visible") && part["visible"].is_boolean() && index >= 0)
+    // A part the model does not have: a huge number would make the hidden-parts list gigabytes long
+    if (index < 0 || index >= static_cast<int>(loadedModel.materialHandles.size())) {
+      LOG_W("[SceneSerializer] %s has no part %d; its settings are skipped", data.at("path").get<std::string>().c_str(),
+            index);
+      continue;
+    }
+    if (part.contains("visible") && part["visible"].is_boolean())
       loadedModel.setPartVisible(static_cast<size_t>(index), part["visible"].get<bool>());
     if (part.contains("color"))
       resources.setSolidColor(entity, index, part["color"].get<glm::vec3>());

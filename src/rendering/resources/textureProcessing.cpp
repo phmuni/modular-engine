@@ -7,10 +7,12 @@
 #include "foundation/core/logger.h"
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstring>
 #include <future>
 #include <stb_dxt/stb_dxt.h>
 #include <thread>
+#include <type_traits>
 
 #ifndef GL_COMPRESSED_RGB_S3TC_DXT1_EXT
 #define GL_COMPRESSED_RGB_S3TC_DXT1_EXT 0x83F0
@@ -234,6 +236,69 @@ void prepare(DecodedImage &image) {
   }
   image.pixels = {};
   image.mipmaps = {};
+}
+
+namespace {
+// One 2x2 box-filter halving of `source` (read where it is, a component at a time, so the peak is the source plus a
+// quarter of it), into `out`
+template <typename T>
+void halveFrom(const uint8_t *source, int &width, int &height, int channels, std::vector<uint8_t> &out) {
+  const int outWidth = std::max(width / 2, 1), outHeight = std::max(height / 2, 1);
+  const auto at = [&](int px, int py, int c) {
+    T value;
+    std::memcpy(&value, source + ((static_cast<size_t>(py) * width + px) * channels + c) * sizeof(T), sizeof(T));
+    return static_cast<double>(value);
+  };
+  std::vector<uint8_t> result(static_cast<size_t>(outWidth) * outHeight * channels * sizeof(T));
+  for (int y = 0; y < outHeight; ++y) {
+    const int y0 = std::min(y * 2, height - 1), y1 = std::min(y * 2 + 1, height - 1);
+    for (int x = 0; x < outWidth; ++x) {
+      const int x0 = std::min(x * 2, width - 1), x1 = std::min(x * 2 + 1, width - 1);
+      for (int c = 0; c < channels; ++c) {
+        double average = (at(x0, y0, c) + at(x1, y0, c) + at(x0, y1, c) + at(x1, y1, c)) / 4.0;
+        if constexpr (std::is_integral_v<T>)
+          average = std::round(average);
+        const T value = static_cast<T>(average);
+        std::memcpy(result.data() + ((static_cast<size_t>(y) * outWidth + x) * channels + c) * sizeof(T), &value,
+                    sizeof(T));
+      }
+    }
+  }
+  out = std::move(result);
+  width = outWidth;
+  height = outHeight;
+}
+
+void halveOnce(const uint8_t *source, int &width, int &height, int channels, GLenum type, std::vector<uint8_t> &out) {
+  if (type == GL_FLOAT)
+    halveFrom<float>(source, width, height, channels, out);
+  else if (type == GL_UNSIGNED_SHORT)
+    halveFrom<uint16_t>(source, width, height, channels, out);
+  else
+    halveFrom<uint8_t>(source, width, height, channels, out);
+}
+
+size_t componentBytes(GLenum type) { return type == GL_FLOAT ? 4 : type == GL_UNSIGNED_SHORT ? 2 : 1; }
+} // namespace
+
+int shrinkToFit(std::vector<uint8_t> &pixels, int &width, int &height, int channels, GLenum type, int maxSize) {
+  if (maxSize < 1 || channels < 1 || width < 1 || height < 1 ||
+      pixels.size() < static_cast<size_t>(width) * height * channels * componentBytes(type))
+    return 0;
+  int halvings = 0;
+  for (; width > maxSize || height > maxSize; ++halvings)
+    halveOnce(pixels.data(), width, height, channels, type, pixels);
+  return halvings;
+}
+
+std::vector<uint8_t> shrunkToFit(const uint8_t *pixels, int &width, int &height, int channels, GLenum type,
+                                 int maxSize) {
+  std::vector<uint8_t> result;
+  if (!pixels || maxSize < 1 || channels < 1 || width < 1 || height < 1 || (width <= maxSize && height <= maxSize))
+    return result;
+  halveOnce(pixels, width, height, channels, type, result);
+  shrinkToFit(result, width, height, channels, type, maxSize);
+  return result;
 }
 
 bool loadCached(const std::string &key, const std::string &sourceFile, TextureKind kind, DecodedImage &image) {

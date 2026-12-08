@@ -20,6 +20,15 @@ void detectSupport();
 // Other images are left alone, and the GPU builds their mipmaps on upload.
 void prepare(DecodedImage &image);
 
+// Halves `pixels` (tightly packed, `channels` components of `type`: GL_UNSIGNED_BYTE, GL_UNSIGNED_SHORT or GL_FLOAT)
+// with a box filter until neither side is over `maxSize`, updating width and height; returns how many times it halved.
+// Used for images larger than the GPU takes (GL_MAX_TEXTURE_SIZE), which would otherwise fail to upload.
+int shrinkToFit(std::vector<uint8_t> &pixels, int &width, int &height, int channels, GLenum type, int maxSize);
+// The same from pixels kept elsewhere (a decoder's buffer), without copying them first: the shrunk pixels, or empty
+// when they already fit
+std::vector<uint8_t> shrunkToFit(const uint8_t *pixels, int &width, int &height, int channels, GLenum type,
+                                 int maxSize);
+
 // A ready-to-upload image of `kind` for `key` (a file path, or "model.glb#image3" for embedded ones): from the cache
 // if it is newer than `sourceFile`, otherwise decoded with `decode`, prepared, and cached when compressed.
 // A normal map that turns out to be grayscale (a height map, as some .mtl files give for `bump`) comes back empty.

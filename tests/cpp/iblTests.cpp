@@ -7,10 +7,13 @@
 #include "describe.h"
 #include "foundation/core/engine.h"
 #include "rendering/ibl.h"
+#include "rendering/resources/textureProcessing.h"
+#include "rendering/resources/textureUploader.h"
 #include "systems/renderSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <cmath>
+#include <cstring>
 #include <fstream>
 #include <functional>
 #include <memory>
@@ -157,6 +160,65 @@ TEST_CASE(ibl_lights_a_metal_sphere) {
     CHECK(brightness(s[3]) > 60.0f);
     CHECK(s[3].z > s[3].x); // the bluish color
     CHECK(brightness(s[4]) < 6.0f);
+  });
+}
+
+// A panorama wider than the GPU takes (GL_MAX_TEXTURE_SIZE): it used to fail to upload, and the sky drew black and lit
+// nothing. Now it is halved until it fits, both for the sky drawn behind the scene and for the lighting maps.
+TEST_CASE(ibl_panorama_over_the_gpu_limit_is_shrunk) {
+  // The shrinking itself: a box filter on bytes and floats, until neither side is over the limit
+  std::vector<uint8_t> bytes = {0, 100, 200, 255, 10, 20, 30, 40};
+  int width = 4, height = 2;
+  CHECK_EQ(TextureProcessing::shrinkToFit(bytes, width, height, 1, GL_UNSIGNED_BYTE, 1), 2);
+  CHECK(width == 1 && height == 1);
+  CHECK_EQ(bytes.size(), size_t(1));
+  if (!bytes.empty())
+    CHECK_EQ(int(bytes[0]), 82); // (0 + 100 + 10 + 20) / 4 = 33, (200 + 255 + 30 + 40) / 4 = 131, then 82
+  std::vector<float> floats = {1.0f, 3.0f, 5.0f, 7.0f, 100.0f, 0.0f};
+  std::vector<uint8_t> floatBytes(floats.size() * sizeof(float));
+  std::memcpy(floatBytes.data(), floats.data(), floatBytes.size());
+  width = 3;
+  height = 1;
+  CHECK_EQ(TextureProcessing::shrinkToFit(floatBytes, width, height, 2, GL_FLOAT, 2), 1);
+  CHECK(width == 1 && height == 1);
+  CHECK_EQ(floatBytes.size(), 2 * sizeof(float));
+  if (floatBytes.size() == 2 * sizeof(float)) {
+    std::memcpy(floats.data(), floatBytes.data(), floatBytes.size());
+    CHECK_NEAR(floats[0], 3.0f, 1e-6f); // the first two pixels averaged: (1 + 5) / 2 and (3 + 7) / 2
+    CHECK_NEAR(floats[1], 5.0f, 1e-6f);
+  }
+  std::vector<uint8_t> fits = {1, 2, 3, 4};
+  width = 2;
+  height = 2;
+  CHECK_EQ(TextureProcessing::shrinkToFit(fits, width, height, 1, GL_UNSIGNED_BYTE, 2), 0);
+  CHECK_EQ(fits.size(), size_t(4));
+
+  // A blue .hdr a little wider than the limit, uncompressed (RGBE 25, 51, 128, 129 is about 0.2, 0.4, 1.0)
+  const int limit = TextureUploader::maxTextureSize();
+  const int skyWidth = limit + 64, skyHeight = 4;
+  const std::string path = testing::tempDir("ibl_wide") + "/wide.hdr";
+  {
+    std::ofstream out(path, std::ios::binary);
+    out << "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y " << skyHeight << " +X " << skyWidth << "\n";
+    const char pixel[4] = {25, 51, char(128), char(129)};
+    for (int i = 0; i < skyWidth * skyHeight; ++i)
+      out.write(pixel, 4);
+  }
+  const std::string shot = testing::tempDir("ibl_wide") + "/sky.bmp";
+  steps.step(0, [&engine, path]() { engine.entities().create("Sky").withSkybox(path, 1.0f).build(); });
+  steps.step(5, [&engine, shot]() {
+    const Ibl &ibl = renderOf(engine).ibl();
+    CHECK(ibl.hasMaps());
+    const glm::vec3 up = ibl.irradianceFaceAverage(2);
+    CHECK(up.z > 0.3f);
+    CHECK(up.z > up.x);
+    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
+    engine.captureScreenshot(shot, 0.0f, false);
+  });
+  steps.step(2, [shot]() {
+    const glm::vec3 center = centerOf(shot); // the sky drawn behind the empty scene: blue, not black
+    CHECK(center.z > 60.0f);
+    CHECK(center.z > center.x);
   });
 }
 

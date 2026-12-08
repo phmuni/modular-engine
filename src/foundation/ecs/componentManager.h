@@ -73,9 +73,17 @@ public:
 
   // Replaces an existing component in place, keeping its address
   template <typename... Args> T &emplace(Entity entity, Args &&...args) {
+    // -1 (no entity) would index the sparse table at -1: it grew to size 0 and wrote before its start
+    if (entity < 0) {
+      LOG_E("[ComponentManager] A %s component was added to no entity (%d)", typeName(typeid(T)).c_str(), entity);
+      throw std::out_of_range("Component added to an invalid entity");
+    }
     if (T *existing = get(entity)) {
-      existing->~T();
-      return *new (existing) T{std::forward<Args>(args)...};
+      // The new one is made before it replaces the old one, by assignment (the old one is never destroyed first): the
+      // arguments may be the old component itself (a copy of it), and a throw leaves the old one alive
+      T replacement{std::forward<Args>(args)...};
+      *existing = std::move(replacement);
+      return *existing;
     }
 
     uint32_t slot = acquireSlot();

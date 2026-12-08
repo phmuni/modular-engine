@@ -1,8 +1,9 @@
 // Reading custom surface shader files: parameters, the two hook functions and the render mode pragma.
 
 #include "rendering/resources/customShader.h"
+#include <cctype>
 #include <cstdlib>
-#include <regex>
+#include <cstring>
 
 namespace {
 // The text with comments blanked out (newlines kept), so positions match the original and searches skip comments
@@ -24,13 +25,85 @@ std::string withoutComments(const std::string &text) {
   return out;
 }
 
+// Hand-written scanners instead of std::regex: libstdc++'s regex recurses once per character matched, so a long
+// initializer or function overflowed the stack (a file is the user's, of any size)
+bool isWordChar(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; }
+bool isSpace(char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; }
+
+// Whether `word` stands alone at `pos` (no word character right before or after it)
+bool wordAt(const std::string &code, size_t pos, const char *word) {
+  const size_t length = std::strlen(word);
+  return code.compare(pos, length, word) == 0 && (pos == 0 || !isWordChar(code[pos - 1])) &&
+         (pos + length >= code.size() || !isWordChar(code[pos + length]));
+}
+
+size_t skipSpaces(const std::string &code, size_t pos) {
+  while (pos < code.size() && isSpace(code[pos]))
+    ++pos;
+  return pos;
+}
+
+// The end of the identifier starting at `pos` (== pos when there is none)
+size_t identifierEnd(const std::string &code, size_t pos) {
+  while (pos < code.size() && isWordChar(code[pos]))
+    ++pos;
+  return pos;
+}
+
+// The first `name` standing alone in `code` followed by optional whitespace and `(`, or npos
+size_t findCall(const std::string &code, const char *name) {
+  for (size_t pos = code.find(name); pos != std::string::npos; pos = code.find(name, pos + 1))
+    if (wordAt(code, pos, name)) {
+      const size_t after = skipSpaces(code, pos + std::strlen(name));
+      if (after < code.size() && code[after] == '(')
+        return pos;
+    }
+  return std::string::npos;
+}
+
+// Whether a line of `code` reads `#pragma <name>` (spaces and tabs allowed around `#` and between the words)
+bool hasPragma(const std::string &code, const char *name) {
+  for (size_t line = 0; line < code.size();) {
+    size_t pos = line;
+    while (pos < code.size() && (code[pos] == ' ' || code[pos] == '\t'))
+      ++pos;
+    if (pos < code.size() && code[pos] == '#') {
+      ++pos;
+      while (pos < code.size() && (code[pos] == ' ' || code[pos] == '\t'))
+        ++pos;
+      if (code.compare(pos, 6, "pragma") == 0) {
+        size_t word = pos + 6;
+        while (word < code.size() && (code[word] == ' ' || code[word] == '\t'))
+          ++word;
+        if (word > pos + 6 && wordAt(code, word, name))
+          return true;
+      }
+    }
+    const size_t next = code.find('\n', line);
+    if (next == std::string::npos)
+      break;
+    line = next + 1;
+  }
+  return false;
+}
+
 // The span of `void name(...) { ... }` in `code` (comments already blanked), or false
 bool findFunction(const std::string &code, const char *name, size_t &begin, size_t &end) {
-  const std::regex pattern(std::string("\\bvoid\\s+") + name + "\\s*\\(");
-  std::smatch match;
-  if (!std::regex_search(code, match, pattern))
+  bool found = false;
+  for (size_t pos = code.find("void"); pos != std::string::npos && !found; pos = code.find("void", pos + 1)) {
+    if (!wordAt(code, pos, "void"))
+      continue;
+    const size_t nameAt = skipSpaces(code, pos + 4);
+    if (nameAt == pos + 4 || !wordAt(code, nameAt, name))
+      continue;
+    const size_t paren = skipSpaces(code, nameAt + std::strlen(name));
+    if (paren < code.size() && code[paren] == '(') {
+      begin = pos;
+      found = true;
+    }
+  }
+  if (!found)
     return false;
-  begin = static_cast<size_t>(match.position(0));
   const size_t open = code.find('{', begin);
   if (open == std::string::npos)
     return false;
@@ -94,28 +167,50 @@ CustomShaderCode parseCustomShader(const std::string &text) {
   CustomShaderCode code;
   const std::string bare = withoutComments(text);
 
-  static const std::regex uniformPattern(
-      R"(\buniform\s+(float|vec2|vec3|vec4|sampler2D)\s+(\w+)\s*(?:=\s*([^;]*))?;)");
-  for (auto it = std::sregex_iterator(bare.begin(), bare.end(), uniformPattern); it != std::sregex_iterator(); ++it) {
-    const std::string type = (*it)[1];
+  // uniform <float|vec2|vec3|vec4|sampler2D> <name> [= <initializer>];
+  for (size_t pos = bare.find("uniform"); pos != std::string::npos; pos = bare.find("uniform", pos + 1)) {
+    if (!wordAt(bare, pos, "uniform"))
+      continue;
+    const size_t typeAt = skipSpaces(bare, pos + 7);
+    const size_t typeEnd = identifierEnd(bare, typeAt);
+    const std::string type = bare.substr(typeAt, typeEnd - typeAt);
+    if (typeAt == pos + 7 ||
+        (type != "float" && type != "vec2" && type != "vec3" && type != "vec4" && type != "sampler2D"))
+      continue;
+    const size_t nameAt = skipSpaces(bare, typeEnd);
+    const size_t nameEnd = identifierEnd(bare, nameAt);
+    if (nameAt == typeEnd || nameEnd == nameAt)
+      continue;
+    size_t after = skipSpaces(bare, nameEnd);
+    bool hasInitializer = false;
+    std::string initializer;
+    if (after < bare.size() && bare[after] == '=') {
+      const size_t semicolon = bare.find(';', after + 1);
+      if (semicolon == std::string::npos)
+        continue;
+      hasInitializer = true;
+      initializer = bare.substr(skipSpaces(bare, after + 1), semicolon - skipSpaces(bare, after + 1));
+      after = semicolon;
+    }
+    if (after >= bare.size() || bare[after] != ';')
+      continue;
     ShaderParamDecl decl;
-    decl.name = (*it)[2];
+    decl.name = bare.substr(nameAt, nameEnd - nameAt);
     decl.type = type == "float"  ? ShaderParamType::Float
                 : type == "vec2" ? ShaderParamType::Vec2
                 : type == "vec3" ? ShaderParamType::Vec3
                 : type == "vec4" ? ShaderParamType::Vec4
                                  : ShaderParamType::Texture;
+    pos = after;
     if (decl.name == "time")
       continue; // the engine's own
-    if (decl.type != ShaderParamType::Texture && (*it)[3].matched)
-      decl.defaultValue = parseDefault(decl.type, (*it)[3]);
+    if (decl.type != ShaderParamType::Texture && hasInitializer)
+      decl.defaultValue = parseDefault(decl.type, initializer);
     code.params.push_back(std::move(decl));
   }
 
-  static const std::regex blendPattern(R"((^|\n)[ \t]*#[ \t]*pragma[ \t]+blend\b)");
-  code.blend = std::regex_search(bare, blendPattern);
-  static const std::regex noShadowPattern(R"((^|\n)[ \t]*#[ \t]*pragma[ \t]+noshadow\b)");
-  code.castsShadow = !std::regex_search(bare, noShadowPattern);
+  code.blend = hasPragma(bare, "blend");
+  code.castsShadow = !hasPragma(bare, "noshadow");
 
   size_t surfaceBegin = 0, surfaceEnd = 0, vertexBegin = 0, vertexEnd = 0;
   code.hasSurface = findFunction(bare, "surface", surfaceBegin, surfaceEnd);
@@ -128,8 +223,7 @@ CustomShaderCode parseCustomShader(const std::string &text) {
   // Each stage gets the file without the other stage's function: it may use things only that stage has
   code.vertexStage = code.hasSurface ? eraseKeepingLines(text, surfaceBegin, surfaceEnd) : text;
   code.fragmentStage = code.hasVertex ? eraseKeepingLines(text, vertexBegin, vertexEnd) : text;
-  static const std::regex cutBelowPattern(R"(\bcutBelow\s*\()");
-  code.cutout = !code.blend && std::regex_search(withoutComments(code.fragmentStage), cutBelowPattern);
+  code.cutout = !code.blend && findCall(withoutComments(code.fragmentStage), "cutBelow") != std::string::npos;
   return code;
 }
 
