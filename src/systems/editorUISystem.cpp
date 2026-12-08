@@ -945,9 +945,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     renderProfilerPanel(engine);
   else
     m_profilerWasOpen = false;
-  updateAutoBounds(engine); // the areas that follow their scene, before the World window shows them
-  if (panels && m_showWorld)
-    renderWorldWindow(engine, systemManager, componentManager);
+  updateAutoBounds(engine);
   if (panels && m_showScatter)
     renderScatterWindow(engine);
   if (panels && m_showAnimator) {
@@ -975,7 +973,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   updateBodyGrab(engine);
   if (panels)
     renderPropertiesPanel(engine, systemManager, componentManager); // always there, so its dock slot is not empty
-  if (m_worldArea >= 0) {
+  if (m_selectedSceneArea >= 0 || m_worldArea >= 0) {
     renderWorldAreaGizmo(engine, systemManager, componentManager); // the selected area takes the gizmo's place
   } else if (jointEditActive(engine, componentManager)) {
     drawSelectionBoxes(systemManager, componentManager);
@@ -989,6 +987,8 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   renderViewportHint(systemManager);
   handleAssetDrop(engine, systemManager, componentManager);
   renderSceneLoadDialog(engine);
+  renderOpenSceneDialog(engine);
+  renderOpenAreaPrompt(engine);
   renderSaveAsDialog(engine);
   updateScatterBrush(engine, systemManager, componentManager); // with Paint on, the view's clicks are the brush's
   handleClickSelection(engine, systemManager, componentManager);
@@ -1057,6 +1057,8 @@ bool EditorUISystem::isSelected(Entity entity) const {
 
 void EditorUISystem::setSelection(std::vector<Entity> entities) {
   m_worldArea = -1;
+  m_selectedSceneArea = -1;
+  m_environmentSelected = false;
   m_selectedSceneId = -1; // an entity (or none) takes the selection from the scene; a click on an entity takes the gizmo back from the selected streaming area
   m_selection.clear();
   for (Entity entity : entities)
@@ -3081,98 +3083,267 @@ void EditorUISystem::renderHierarchy(Engine &engine, SystemManager &systemManage
         ImGui::TreePop();
       }
     };
-    // One header per open scene, its entities below it; the game's own (in no scene) after them. With no scene open the
-    // list is flat, as when only the game has made entities.
-    const auto &scenes = engine.getEntityManager().scenes();
-    auto sceneBlock = [&](const EntityManager::Scene &scene) {
-      if (!renderSceneHeader(engine, scene, engine.isSceneDirty(scene.path)))
-        return;
-      bool any = false;
-      for (Entity root : roots)
-        if (engine.getEntityManager().sceneOf(root) == scene.id) {
-          any = true;
-          node(root, 0);
+    // Explorer layout: Game -> Scene (Environment + embedded entities + Areas) -> Running (N)
+    const EntityManager &entities = engine.getEntityManager();
+    const bool testing = engine.isTesting();
+    const auto &scenes = entities.scenes();
+
+    // 1. Game layer (only when the project has one)
+    if (const EntityManager::Scene *game = entities.gameScene()) {
+      const bool gameDirty = engine.isSceneDirty(game->path);
+      const std::string gameName =
+          game->path.empty() ? std::string("game.json") : std::filesystem::path(game->path).filename().string();
+      const std::string gameLabel =
+          "Game  (" + gameName + ")" + (gameDirty ? "  *" : "") + "##gameLayer";
+      ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.65f, 0.88f, 1.0f, 1.0f));
+      const bool gameOpen =
+          ImGui::TreeNodeEx(gameLabel.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_OpenOnArrow |
+                                                   ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_Framed);
+      ImGui::PopStyleColor();
+      if (ImGui::BeginPopupContextItem("##gameLayerMenu")) {
+        if (ImGui::MenuItem("Save", nullptr, false, !testing && !game->path.empty()))
+          engine.saveOpenScene(game->path);
+        const std::string prefix(EngineConfig::ASSETS_PREFIX);
+        const bool inAssets = game->path.compare(0, prefix.size(), prefix) == 0;
+        if (ImGui::MenuItem("Show in Assets", nullptr, false, inAssets)) {
+          m_assets.reveal(game->path.substr(prefix.size()));
+          m_assetsOpenRequest = true;
         }
-      if (!any)
-        ImGui::TextDisabled("  (empty scene)");
-      ImGui::TreePop();
-    };
-    // With a world streaming, its group lists every area of the world (open ones with their entities, the others greyed);
-    // the scenes open outside it are listed below, as without a world
-    const bool world = engine.isStreaming();
-    const std::vector<WorldRow> worldAreas = world ? worldRows(engine) : std::vector<WorldRow>{};
-    auto isArea = [&](const EntityManager::Scene &scene) {
-      for (const WorldRow &row : worldAreas)
-        if (SceneSerializer::sceneKey(row.scene) == scene.key)
-          return true;
-      return false;
-    };
-    if (world) {
-      const std::string name = std::filesystem::path(engine.streamingWorldPath()).stem().string();
-      // The scene that names the running world says so (the active one first); a world nothing names was started by a script
-      const EntityManager &entities = engine.getEntityManager();
-      std::string origin = "(started by script)";
-      bool named = false;
-      for (const EntityManager::Scene &scene : entities.scenes())
-        if (scene.world.world == engine.streamingWorldPath() && (!named || scene.id == entities.activeScene())) {
-          origin = "(from " + (scene.path.empty() ? std::string("untitled") : std::filesystem::path(scene.path).filename().string()) + ")";
-          named = true;
+        ImGui::EndPopup();
+      }
+      if (ImGui::BeginDragDropTarget()) {
+        if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload("ENTITY"))
+          if (!testing && !game->path.empty())
+            engine.moveToScene(*static_cast<const Entity *>(payload->Data), game->path);
+        ImGui::EndDragDropTarget();
+      }
+      if (gameOpen) {
+        bool any = false;
+        for (Entity root : roots)
+          if (entities.sceneOf(root) == game->id) {
+            any = true;
+            node(root, 0);
+          }
+        if (!any)
+          ImGui::TextDisabled("  (empty)");
+        ImGui::TreePop();
+      }
+    }
+
+    // 2. Active Scene (Environment + embedded entities + Areas)
+    const EntityManager::Scene *activeScene = entities.findScene(entities.activeScene());
+    if (activeScene) {
+      const bool sceneDirty = engine.isSceneDirty(activeScene->path);
+      const std::string sceneStem = activeScene->path.empty()
+                                        ? std::string("untitled")
+                                        : std::filesystem::path(activeScene->path).stem().string();
+      const std::string sceneLabel =
+          "Scene: " + sceneStem + (sceneDirty ? "  *" : "") + "##scene" + std::to_string(activeScene->id);
+      ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.82f, 0.4f, 1.0f));
+      const bool sceneOpen = ImGui::TreeNodeEx(
+          sceneLabel.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_OpenOnArrow |
+                                  ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_Framed |
+                                  (m_selectedSceneId == activeScene->id ? ImGuiTreeNodeFlags_Selected : 0));
+      ImGui::PopStyleColor();
+      if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
+        selectScene(activeScene->id);
+      if (ImGui::BeginPopupContextItem("##activeSceneMenu")) {
+        if (ImGui::MenuItem("New Area", nullptr, false, !testing))
+          createNewArea(engine, systemManager, componentManager);
+        if (ImGui::BeginMenu("Add Scene as Area", !testing)) {
+          bool any = false;
+          for (const std::string &candidate : engine.getSceneSerializer().listScenes(EngineConfig::SCENES_DIR)) {
+            if (SceneSerializer::sceneKey(candidate) == activeScene->key)
+              continue;
+            const std::string ckey = SceneSerializer::sceneKey(candidate);
+            const bool already = std::any_of(activeScene->world.areas.begin(), activeScene->world.areas.end(),
+                                             [&](const SceneArea &a) { return SceneSerializer::sceneKey(a.scene) == ckey; });
+            if (already)
+              continue;
+            any = true;
+            if (ImGui::MenuItem(std::filesystem::path(candidate).filename().string().c_str()))
+              addSceneArea(engine, systemManager, componentManager, candidate);
+          }
+          if (!any)
+            ImGui::TextDisabled("No scene available");
+          ImGui::EndMenu();
         }
-      const bool dirty = worldDirty();
-      const std::string title = "World: " + name + " " + origin + (dirty ? " *" : "") + "##worldGroup";
-      const bool worldOpen = ImGui::TreeNodeEx(title.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_OpenOnArrow |
-                                                                  ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_Framed);
-      // A scene header dragged here, or a scene file from the Assets panel: added as an area (addWorldArea refuses one
-      // that is one already). Hovered, it also keeps the Explorer's panel-wide drop from opening the scene (acceptSceneDrop)
-      m_worldGroupDropHovered = ImGui::BeginDragDropTarget();
-      if (m_worldGroupDropHovered) {
-        if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload(kSceneRowPayload)) {
-          std::string error;
-          addWorldArea(engine, systemManager, componentManager, static_cast<const char *>(payload->Data), &error);
+        ImGui::Separator();
+        if (activeScene->path.empty()) {
+          if (ImGui::MenuItem("Save As...", nullptr, false, !testing))
+            openSaveAs();
+        } else if (ImGui::MenuItem("Save", nullptr, false, !testing)) {
+          if (engine.saveOpenScene(activeScene->path))
+            rememberScene(activeScene->path);
         }
+        const std::string prefix(EngineConfig::ASSETS_PREFIX);
+        const bool inAssets = activeScene->path.compare(0, prefix.size(), prefix) == 0;
+        if (ImGui::MenuItem("Show in Assets", nullptr, false, inAssets)) {
+          m_assets.reveal(activeScene->path.substr(prefix.size()));
+          m_assetsOpenRequest = true;
+        }
+        ImGui::EndPopup();
+      }
+      if (ImGui::BeginDragDropTarget()) {
+        if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload("ENTITY"))
+          if (!testing)
+            engine.moveToScene(*static_cast<const Entity *>(payload->Data), activeScene->path);
         const ImGuiPayload *asset = ImGui::GetDragDropPayload();
         if (asset && asset->IsDataType(AssetBrowser::kPayload) && asset->Data &&
             AssetBrowser::classify(static_cast<const char *>(asset->Data)) == AssetBrowser::Kind::Scene)
-          if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload(AssetBrowser::kPayload)) {
-            std::string error;
-            addWorldArea(engine, systemManager, componentManager,
-                         std::string(EngineConfig::ASSETS_PREFIX) + static_cast<const char *>(payload->Data), &error);
-          }
+          if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload(AssetBrowser::kPayload))
+            addSceneArea(engine, systemManager, componentManager,
+                         std::string(EngineConfig::ASSETS_PREFIX) + static_cast<const char *>(payload->Data));
         ImGui::EndDragDropTarget();
       }
-      if (worldOpen) {
-        for (const WorldRow &row : worldAreas) {
-          const EntityManager::Scene *open = nullptr;
-          for (const EntityManager::Scene &scene : scenes)
-            if (scene.key == SceneSerializer::sceneKey(row.scene))
-              open = &scene;
-          if (open)
-            sceneBlock(*open);
-          else
-            renderWorldRow(engine, row);
+
+      if (sceneOpen) {
+        // Fixed Environment row
+        if (ImGui::Selectable("  Environment##sceneEnv", m_environmentSelected))
+          selectEnvironment();
+
+        // Embedded entities of the active scene
+        for (Entity root : roots)
+          if (entities.sceneOf(root) == activeScene->id)
+            node(root, 0);
+
+        // Listed Areas of the active scene
+        std::unordered_set<std::string> listedKeys;
+        const std::vector<SceneArea> &sceneAreas = activeScene->world.areas;
+        for (size_t i = 0; i < sceneAreas.size(); ++i) {
+          const SceneArea &area = sceneAreas[i];
+          const std::string akey = SceneSerializer::sceneKey(area.scene);
+          listedKeys.insert(akey);
+          const int openId = entities.findSceneByKey(akey);
+          const bool loaded = openId != -1;
+          const bool pinned = engine.isStreamingAreaPinned(area.scene);
+          const bool dirty = loaded && engine.isSceneDirty(area.scene);
+          const std::string stem = std::filesystem::path(area.scene).stem().string();
+          std::string label = "Area: " + stem + "   " + areaLoadModeName(area.load) +
+                              (loaded ? "   [loaded]" : "   [unloaded]") + (pinned ? " [pin]" : "") +
+                              (dirty ? " *" : "") + "##area" + std::to_string(i);
+          const bool selected = m_selectedSceneArea == static_cast<int>(i);
+
+          auto areaContextMenu = [&]() {
+            if (ImGui::BeginPopupContextItem(("##areaCtx" + std::to_string(i)).c_str())) {
+              if (!loaded && ImGui::MenuItem("Load", nullptr, false, !testing))
+                loadAndPinArea(engine, area.scene);
+              if (loaded && ImGui::MenuItem("Unload", nullptr, false, !testing)) {
+                setAreaPinned(engine, area.scene, false);
+                requestScene(engine, SceneAction::Kind::Unload, area.scene);
+              }
+              if (ImGui::MenuItem(pinned ? "Unpin" : "Pin", nullptr, false, !testing))
+                setAreaPinned(engine, area.scene, !pinned);
+              if (ImGui::MenuItem("Edit Alone", nullptr, false, !testing)) {
+                m_editingAreaParent = sceneStem;
+                requestScene(engine, SceneAction::Kind::Open, area.scene);
+              }
+              ImGui::Separator();
+              if (ImGui::MenuItem("Remove from Scene", nullptr, false, !testing)) {
+                SceneWorld edited = activeScene->world;
+                edited.areas.erase(edited.areas.begin() + static_cast<ptrdiff_t>(i));
+                if (m_selectedSceneArea == static_cast<int>(i))
+                  m_selectedSceneArea = -1;
+                engine.setSceneWorld(activeScene->path, edited);
+              }
+              ImGui::EndPopup();
+            }
+          };
+
+          if (loaded) {
+            const bool areaOpen =
+                ImGui::TreeNodeEx(label.c_str(), ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth |
+                                                     (selected ? ImGuiTreeNodeFlags_Selected : 0));
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
+              selectSceneArea(static_cast<int>(i));
+            areaContextMenu();
+            if (ImGui::BeginDragDropTarget()) {
+              if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload("ENTITY"))
+                if (!testing)
+                  engine.moveToScene(*static_cast<const Entity *>(payload->Data),
+                                     entities.findScene(openId)->path);
+              ImGui::EndDragDropTarget();
+            }
+            if (areaOpen) {
+              bool any = false;
+              for (Entity root : roots)
+                if (entities.sceneOf(root) == openId) {
+                  any = true;
+                  node(root, 0);
+                }
+              if (!any)
+                ImGui::TextDisabled("  (empty area)");
+              ImGui::TreePop();
+            }
+          } else {
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            if (ImGui::Selectable(("   " + label).c_str(), selected))
+              selectSceneArea(static_cast<int>(i));
+            ImGui::PopStyleColor();
+            if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !testing)
+              loadAndPinArea(engine, area.scene);
+            areaContextMenu();
+          }
+        }
+
+        // Dynamic script areas (loaded via loadSceneAdditive, not listed in scene file)
+        for (const EntityManager::Scene &other : scenes) {
+          if (other.id == activeScene->id || listedKeys.count(other.key))
+            continue;
+          const std::string stem =
+              other.path.empty() ? std::string("untitled") : std::filesystem::path(other.path).stem().string();
+          const bool dirty = engine.isSceneDirty(other.path);
+          const std::string label =
+              "Area: " + stem + "   script   [loaded]" + (dirty ? " *" : "") + "##dynArea" + std::to_string(other.id);
+          const bool areaOpen =
+              ImGui::TreeNodeEx(label.c_str(), ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth |
+                                                   (m_selectedSceneId == other.id ? ImGuiTreeNodeFlags_Selected : 0));
+          if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
+            selectScene(other.id);
+          if (ImGui::BeginPopupContextItem(("##dynAreaCtx" + std::to_string(other.id)).c_str())) {
+            if (ImGui::MenuItem("Unload", nullptr, false, !testing))
+              requestScene(engine, SceneAction::Kind::Unload, other.path);
+            if (ImGui::MenuItem("Edit Alone", nullptr, false, !testing && !other.path.empty())) {
+              m_editingAreaParent = sceneStem;
+              requestScene(engine, SceneAction::Kind::Open, other.path);
+            }
+            ImGui::EndPopup();
+          }
+          if (ImGui::BeginDragDropTarget()) {
+            if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload("ENTITY"))
+              if (!testing)
+                engine.moveToScene(*static_cast<const Entity *>(payload->Data), other.path);
+            ImGui::EndDragDropTarget();
+          }
+          if (areaOpen) {
+            for (Entity root : roots)
+              if (entities.sceneOf(root) == other.id)
+                node(root, 0);
+            ImGui::TreePop();
+          }
         }
         ImGui::TreePop();
       }
     }
-    for (const EntityManager::Scene &scene : scenes)
-      if (!(world && isArea(scene)))
-        sceneBlock(scene);
+
+    // 3. Running (runtime entities created by game code while playing; dimmed, read-only)
     std::vector<Entity> loose;
     for (Entity root : roots)
-      if (engine.getEntityManager().sceneOf(root) == -1)
+      if (entities.sceneOf(root) == -1)
         loose.push_back(root);
-    if (scenes.empty()) {
+    if (scenes.empty() && !entities.gameScene()) {
       for (Entity root : loose)
         node(root, 0);
       if (roots.empty())
         ImGui::TextDisabled("  (empty scene)");
     } else if (!loose.empty()) {
       ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-      const bool open = ImGui::TreeNodeEx("Created by the game##gameEntities",
+      const std::string runLabel = "Running (" + std::to_string(loose.size()) + ")##runningEntities";
+      const bool open = ImGui::TreeNodeEx(runLabel.c_str(),
                                           ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth);
       ImGui::PopStyleColor();
       if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Not part of any scene: not saved, gone on Stop");
+        ImGui::SetTooltip("Runtime entities created while playing: not saved, gone on Stop or scene switch");
       if (open) {
         for (Entity root : loose)
           node(root, 0);
@@ -3690,8 +3861,12 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
   bool propOpen = true;
   ImGui::Begin("Properties", &propOpen);
   if (selectedEntity == -1) {
-    if (m_worldArea >= 0 && engine.isStreaming())
-      renderWorldAreaSection(engine); // an area selected in the World window or the Explorer
+    if (m_environmentSelected)
+      renderEnvironmentSection(engine, systemManager, componentManager);
+    else if (m_selectedSceneArea >= 0)
+      renderSceneAreaSection(engine);
+    else if (m_worldArea >= 0 && engine.isStreaming())
+      renderWorldAreaSection(engine);
     else if (sceneSelected(engine))
       renderSceneSection(engine, systemManager, componentManager);
     else

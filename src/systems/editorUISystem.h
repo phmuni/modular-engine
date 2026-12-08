@@ -441,18 +441,34 @@ private:
   std::string m_worldEditPath;     // the world file m_worldEdit was taken from (edits never go to another one)
   std::unordered_set<std::string> m_autoBoundsDirty; // area scenes dirty last frame (see updateAutoBounds)
   std::string m_worldError;        // why the last edit or save was refused
-  int m_worldArea = -1;            // the area selected in the window (-1: none)
+  int m_worldArea = -1;            // the area selected in the legacy World window (-1: none)
+  int m_selectedSceneArea = -1;    // the area selected in the active scene's Explorer (-1: none)
+  bool m_environmentSelected = false; // the Environment row selected in the Explorer
   int m_selectedSceneId = -1;      // the scene selected in the Scene Explorer (-1: none)
-  bool m_worldGroupDropHovered = false; // the World group is the drop target of this frame (acceptSceneDrop steps aside)
+  bool m_openSceneRequest = false; // Ctrl+O / Open Scene... modal
+  std::string m_openAreaPromptPath;   // area file opened directly: asks whether to open its parent scene
+  std::string m_openAreaPromptParent; // the parent scene that lists m_openAreaPromptPath
+  std::string m_editingAreaParent;    // cached parent scene stem when editing an area alone (for title bar)
+  bool m_worldGroupDropHovered = false; // kept for legacy drop handling
   glm::mat4 m_sceneGizmo{1.0f};    // the scene gizmo's matrix during a drag (ImGuizmo edits it in place)
   char m_worldName[96] = {};       // the name typed in New world / Save As
   void syncWorldEdit(Engine &engine); // the window's copy follows the running world while it has no unsaved edits
   void journalWorldEdit(Engine &engine, const StreamingWorld &before, bool dirtyBefore);
   bool sceneSelected(Engine &engine); // the selected scene is still open (else the selection is dropped)
+  void selectEnvironment();
+  void selectSceneArea(int index);
+  bool createNewArea(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  bool addSceneArea(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
+                    const std::string &scenePath);
+  std::string findParentSceneOfArea(const std::string &areaPath) const;
   void renderSceneGizmo(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   void renderSceneSection(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  void renderEnvironmentSection(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  void renderSceneAreaSection(Engine &engine);
   void renderWorldAreaSection(Engine &engine);
   void renderWorldAreaFields(Engine &engine, int index);
+  void renderOpenSceneDialog(Engine &engine);
+  void renderOpenAreaPrompt(Engine &engine);
   bool m_showStreaming = false;
   bool m_showAgents = false;
   bool m_showHitboxes = false;

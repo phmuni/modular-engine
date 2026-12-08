@@ -11,8 +11,10 @@
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h> // BeginDragDropTargetCustom
+#include <nlohmann/json.hpp>
 
 namespace {
 // Scene paths come in several spellings; this is the one the lists and the recent scenes use
@@ -26,6 +28,7 @@ bool fileExists(const std::string &path) {
 }
 
 std::string displayName(const std::string &path) { return std::filesystem::path(path).filename().string(); }
+std::string stemName(const std::string &path) { return std::filesystem::path(path).stem().string(); }
 
 void setName(char *buffer, size_t size, const std::string &text) {
   std::strncpy(buffer, text.c_str(), size - 1);
@@ -35,14 +38,52 @@ void setName(char *buffer, size_t size, const std::string &text) {
 constexpr const char *kTestingTip = "Not while a test is running: Stop first (the scene is restored then)";
 } // namespace
 
+std::string EditorUISystem::findParentSceneOfArea(const std::string &areaPath) const {
+  const std::string targetKey = SceneSerializer::sceneKey(areaPath);
+  if (targetKey.empty())
+    return {};
+  const std::filesystem::path root = EngineConfig::resolvePath(EngineConfig::SCENES_DIR);
+  std::error_code error;
+  if (!std::filesystem::is_directory(root, error))
+    return {};
+  for (const auto &entry : std::filesystem::recursive_directory_iterator(root, error)) {
+    if (!entry.is_regular_file(error) || entry.path().extension() != ".json")
+      continue;
+    std::ifstream in(entry.path());
+    if (!in)
+      continue;
+    const nlohmann::json parsed = nlohmann::json::parse(in, nullptr, false);
+    if (parsed.is_discarded() || !parsed.is_object() || !parsed.contains("areas") || !parsed["areas"].is_array())
+      continue;
+    for (const auto &area : parsed["areas"]) {
+      if (area.is_object() && area.contains("scene") && area["scene"].is_string() &&
+          SceneSerializer::sceneKey(area["scene"].get<std::string>()) == targetKey)
+        return EngineConfig::relativePath(entry.path().string());
+    }
+  }
+  return {};
+}
+
 void EditorUISystem::rememberScene(const std::string &path) {
-  if (!path.empty())
-    sceneFiles::pushRecent(m_recentScenes, normalized(path));
+  if (path.empty())
+    return;
+  if (SceneSerializer::readKind(path) == "area")
+    return; // Open Recent lists scenes only
+  sceneFiles::pushRecent(m_recentScenes, normalized(path));
 }
 
 void EditorUISystem::requestScene(Engine &engine, SceneAction::Kind kind, const std::string &path) {
   if (engine.isTesting())
     return;
+  if (kind == SceneAction::Kind::Open && !path.empty() && m_editingAreaParent.empty() &&
+      SceneSerializer::readKind(path) == "area") {
+    const std::string parent = findParentSceneOfArea(path);
+    if (!parent.empty()) {
+      m_openAreaPromptPath = path;
+      m_openAreaPromptParent = parent;
+      return;
+    }
+  }
   const SceneAction action{kind, path};
   // Adding loses nothing; replacing loses every scene's changes, unloading the one scene's
   const bool unsaved = kind == SceneAction::Kind::Add      ? false
@@ -132,6 +173,9 @@ void EditorUISystem::handleSceneShortcuts(Engine &engine, SystemManager &systemM
     return;
   if (ImGui::IsKeyPressed(ImGuiKey_N, false) && !io.KeyShift) {
     requestScene(engine, SceneAction::Kind::New);
+  } else if (ImGui::IsKeyPressed(ImGuiKey_O, false) && !io.KeyShift) {
+    if (!engine.isTesting())
+      m_openSceneRequest = true;
   } else if (ImGui::IsKeyPressed(ImGuiKey_S, false)) {
     if (!io.KeyShift)
       requestSave(engine);
@@ -154,39 +198,14 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
     if (ImGui::MenuItem("New Scene", "Ctrl+N", false, !testing))
       requestScene(engine, SceneAction::Kind::New);
     tip();
-    if (ImGui::BeginMenu("Open Scene", !testing)) {
-      const auto scenes = engine.getSceneSerializer().listScenes(EngineConfig::SCENES_DIR);
-      if (scenes.empty())
-        ImGui::TextDisabled("No scenes in %s", EngineConfig::SCENES_DIR);
-      for (const std::string &scene : scenes)
-        if (ImGui::MenuItem(displayName(scene).c_str(), nullptr, scene == current))
-          requestScene(engine, SceneAction::Kind::Open, scene);
-      ImGui::EndMenu();
-    }
+    if (ImGui::MenuItem("Open Scene...", "Ctrl+O", false, !testing))
+      m_openSceneRequest = true;
     tip();
-    if (ImGui::BeginMenu("Add Scene...", !testing)) {
-      std::vector<std::string> open;
-      for (const std::string &path : engine.loadedScenes())
-        open.push_back(SceneSerializer::sceneKey(path));
-      bool any = false;
-      for (const std::string &scene : engine.getSceneSerializer().listScenes(EngineConfig::SCENES_DIR)) {
-        if (std::find(open.begin(), open.end(), SceneSerializer::sceneKey(scene)) != open.end())
-          continue; // already open
-        any = true;
-        if (ImGui::MenuItem(displayName(scene).c_str()))
-          requestScene(engine, SceneAction::Kind::Add, scene);
-      }
-      if (!any)
-        ImGui::TextDisabled("No scene left to add");
-      ImGui::EndMenu();
-    }
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-      ImGui::SetTooltip("%s", testing ? kTestingTip : "Opens another scene next to the ones open (several at once)");
-    if (ImGui::BeginMenu("Recent", !testing)) {
+    if (ImGui::BeginMenu("Open Recent", !testing)) {
       bool any = false;
       for (const std::string &scene : m_recentScenes) {
-        if (!fileExists(scene))
-          continue; // deleted or moved since
+        if (!fileExists(scene) || SceneSerializer::readKind(scene) == "area")
+          continue;
         any = true;
         if (ImGui::MenuItem(scene.c_str(), nullptr, scene == current))
           requestScene(engine, SceneAction::Kind::Open, scene);
@@ -200,11 +219,14 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
     if (ImGui::MenuItem("Save", "Ctrl+S", false, !testing))
       requestSave(engine);
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-      ImGui::SetTooltip("%s", testing ? kTestingTip : "Saves every scene with unsaved changes");
+      ImGui::SetTooltip("%s", testing ? kTestingTip : "Saves Game, Scene and loaded areas with unsaved changes");
     if (ImGui::MenuItem("Save As...", "Ctrl+Shift+S", false, !testing))
       openSaveAs();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
       ImGui::SetTooltip("%s", testing ? kTestingTip : "Saves the active scene under another name");
+    ImGui::Separator();
+    if (ImGui::MenuItem("Exit"))
+      engine.quit();
     ImGui::EndMenu();
   }
 
@@ -222,19 +244,29 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
     bool profiler = engine.getState(Toggle::ShowProfiler);
     if (ImGui::MenuItem("Profiler", nullptr, &profiler))
       engine.setState(Toggle::ShowProfiler, profiler);
-    ImGui::MenuItem("World", nullptr, &m_showWorld);
     ImGui::MenuItem("Scatter", nullptr, &m_showScatter);
     if (ImGui::MenuItem("Animator", nullptr, m_showAnimator))
       toggleAnimator();
     ImGui::EndMenu();
   }
 
-  // The active scene's file at the right, with +N for the other scenes open and a * for changes not saved
+  // Title at the right: `lordran *` or `area_b (lordran)` when editing an area alone
   const bool dirty = engine.isSceneDirty();
-  const std::vector<std::string> open = engine.loadedScenes();
-  std::string name = engine.getScenePath().empty() ? "untitled" : displayName(engine.getScenePath());
-  if (open.size() > 1)
-    name += " +" + std::to_string(open.size() - 1);
+  const EntityManager &entities = engine.getEntityManager();
+  const EntityManager::Scene *activeScene = entities.findScene(entities.activeScene());
+  std::string name = engine.getScenePath().empty() ? "untitled" : stemName(engine.getScenePath());
+  if (activeScene && activeScene->kind == "area") {
+    std::string parentStem = m_editingAreaParent;
+    if (parentStem.empty()) {
+      const std::string parent = findParentSceneOfArea(activeScene->path);
+      if (!parent.empty())
+        parentStem = stemName(parent);
+    }
+    if (!parentStem.empty())
+      name += " (" + parentStem + ")";
+  } else {
+    m_editingAreaParent.clear();
+  }
   const std::string label = name + (dirty ? " *" : "");
   const ImGuiStyle &style = ImGui::GetStyle();
   const float width = ImGui::CalcTextSize(label.c_str()).x;
@@ -242,17 +274,15 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
                                 ImGui::GetWindowWidth() - width - style.WindowPadding.x * 2.0f));
   ImGui::TextUnformatted(label.c_str());
   if (ImGui::IsItemHovered()) {
-    if (open.size() > 1) {
+    const std::vector<std::string> dirtyList = engine.dirtyScenes();
+    if (!dirtyList.empty()) {
       ImGui::BeginTooltip();
-      for (const std::string &scene : open) {
-        const bool active = scene == engine.getScenePath();
-        ImGui::Text("%s%s%s", scene.empty() ? "untitled" : displayName(scene).c_str(), active ? " (active)" : "",
-                    engine.isSceneDirty(scene) ? " *" : "");
-      }
+      ImGui::TextDisabled("Unsaved changes:");
+      for (const std::string &s : dirtyList)
+        ImGui::Text("  %s", s.empty() ? "untitled" : displayName(s).c_str());
       ImGui::EndTooltip();
     } else {
-      ImGui::SetTooltip("%s", engine.getScenePath().empty() ? "No file yet: Save asks for a name"
-                                                            : (dirty ? "Has changes that are not saved" : "Saved"));
+      ImGui::SetTooltip("%s", engine.getScenePath().empty() ? "No file yet: Save asks for a name" : "Saved");
     }
   }
   ImGui::EndMainMenuBar();
@@ -336,16 +366,82 @@ bool EditorUISystem::renderSceneHeader(Engine &engine, const EntityManager::Scen
 
 void EditorUISystem::acceptSceneDrop(Engine &engine, ImVec2 min, ImVec2 max) {
   const ImGuiPayload *asset = ImGui::GetDragDropPayload();
-  // The World group took this drop (it adds the area, and must not also open the scene)
-  if (m_worldGroupDropHovered || !asset || !asset->IsDataType(AssetBrowser::kPayload) || !asset->Data ||
+  if (!asset || !asset->IsDataType(AssetBrowser::kPayload) || !asset->Data ||
       AssetBrowser::classify(static_cast<const char *>(asset->Data)) != AssetBrowser::Kind::Scene)
     return;
   if (ImGui::BeginDragDropTargetCustom(ImRect(min, max), ImGui::GetID("##sceneAddDrop"))) {
     if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload(AssetBrowser::kPayload))
-      requestScene(engine, SceneAction::Kind::Add,
+      addSceneArea(engine, engine.getSystemManager(), engine.getComponentManager(),
                    std::string(EngineConfig::ASSETS_PREFIX) + static_cast<const char *>(payload->Data));
     ImGui::EndDragDropTarget();
   }
+}
+
+void EditorUISystem::renderOpenSceneDialog(Engine &engine) {
+  constexpr const char *kTitle = "Open Scene";
+  if (m_openSceneRequest) {
+    m_openSceneRequest = false;
+    if (!engine.isTesting())
+      ImGui::OpenPopup(kTitle);
+  }
+  if (!ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    return;
+  const std::string current = normalized(engine.getScenePath());
+  const auto all = engine.getSceneSerializer().listScenes(EngineConfig::SCENES_DIR);
+  ImGui::TextDisabled("Scenes in %s (area files hidden)", EngineConfig::SCENES_DIR);
+  ImGui::BeginChild("##openSceneList", ImVec2(ImGui::GetFontSize() * 24.0f, ImGui::GetFontSize() * 12.0f), true);
+  bool any = false;
+  for (const std::string &scene : all) {
+    if (SceneSerializer::readKind(scene) == "area")
+      continue;
+    any = true;
+    if (ImGui::Selectable(displayName(scene).c_str(), scene == current)) {
+      ImGui::CloseCurrentPopup();
+      requestScene(engine, SceneAction::Kind::Open, scene);
+    }
+  }
+  if (!any)
+    ImGui::TextDisabled("No scenes found");
+  ImGui::EndChild();
+  if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape))
+    ImGui::CloseCurrentPopup();
+  ImGui::EndPopup();
+}
+
+void EditorUISystem::renderOpenAreaPrompt(Engine &engine) {
+  if (m_openAreaPromptPath.empty())
+    return;
+  constexpr const char *kTitle = "Open Area";
+  if (!ImGui::IsPopupOpen(kTitle))
+    ImGui::OpenPopup(kTitle);
+  if (!ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    return;
+  const std::string parentName = stemName(m_openAreaPromptParent);
+  ImGui::Text("This is an area of scene %s. Open the scene?", parentName.c_str());
+  if (ImGui::Button(("Open " + parentName).c_str())) {
+    const std::string parent = m_openAreaPromptParent;
+    m_openAreaPromptPath.clear();
+    m_openAreaPromptParent.clear();
+    m_editingAreaParent.clear();
+    ImGui::CloseCurrentPopup();
+    requestScene(engine, SceneAction::Kind::Open, parent);
+  }
+  ImGui::SameLine();
+  if (ImGui::Button("Edit Area Alone")) {
+    const std::string area = m_openAreaPromptPath;
+    m_editingAreaParent = parentName;
+    m_openAreaPromptPath.clear();
+    m_openAreaPromptParent.clear();
+    ImGui::CloseCurrentPopup();
+    requestScene(engine, SceneAction::Kind::Open, area);
+  }
+  ImGui::SameLine();
+  if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+    m_openAreaPromptPath.clear();
+    m_openAreaPromptParent.clear();
+    ImGui::CloseCurrentPopup();
+  }
+  ImGui::EndPopup();
 }
 
 void EditorUISystem::renderSceneLoadDialog(Engine &engine) {

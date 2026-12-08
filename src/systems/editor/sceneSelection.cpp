@@ -6,18 +6,24 @@
 #include "systems/editorUISystem.h"
 
 #include "components/camera.h"
+#include "components/hidden.h"
+#include "components/light.h"
 #include "components/name.h"
 #include "components/parent.h"
+#include "components/skybox.h"
 #include "components/transform.h"
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
 #include "systems/cameraSystem.h"
+#include "systems/lightSystem.h"
 #include "systems/sceneSerializer.h"
 #include "systems/streamingSystem.h"
 #include "systems/transformSystem.h"
 #include <ImGuizmo.h>
 #include <algorithm>
+#include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <glm/gtx/euler_angles.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -50,39 +56,129 @@ int areaIndexOf(const StreamingWorld &world, const std::string &key) {
   return -1;
 }
 
-// The World and Focus choices of a scene: the world it starts when it is the active one, and the entity its distances
-// are measured from. A change is a scene edit (Engine::setSceneWorld: one undo step, applied at once when active).
+// The Focus and default streaming distances of a scene (format v3: areas live in the scene file, no separate World).
 void renderWorldChoice(Engine &engine, ComponentManager &componentManager, const EntityManager::Scene &scene) {
   SceneWorld edited = scene.world;
-  const std::string worldShown = scene.world.world.empty() ? std::string("(none)") : scene.world.world;
-  if (ImGui::BeginCombo("World##sceneWorld", worldShown.c_str())) {
-    std::vector<std::string> worlds = engine.getSceneSerializer().listScenes("worlds");
-    if (!scene.world.world.empty() && std::find(worlds.begin(), worlds.end(), scene.world.world) == worlds.end())
-      worlds.push_back(scene.world.world); // a file outside the folder, as the scene file names it
-    if (ImGui::Selectable("(none)##sceneWorld", scene.world.world.empty()))
-      edited.world.clear();
-    for (const std::string &path : worlds)
-      if (ImGui::Selectable((path + "##sceneWorld").c_str(), path == scene.world.world))
-        edited.world = path;
-    ImGui::EndCombo();
-  }
   const std::string focusShown = scene.world.focus.empty() ? std::string("(camera)") : scene.world.focus;
   if (ImGui::BeginCombo("Focus##sceneWorld", focusShown.c_str())) {
     if (ImGui::Selectable("(camera)##sceneWorld", scene.world.focus.empty()))
       edited.focus.clear();
-    for (Entity entity : engine.getEntityManager().entitiesOf(scene.id)) {
-      const Name *name = componentManager.tryGet<Name>(entity);
-      if (!name || name->name.empty())
-        continue;
-      if (ImGui::Selectable((name->name + "##sceneFocus" + std::to_string(entity)).c_str(), name->name == scene.world.focus))
-        edited.focus = name->name;
-    }
+    auto listEntities = [&](int id, const char *suffix) {
+      for (Entity entity : engine.getEntityManager().entitiesOf(id)) {
+        const Name *name = componentManager.tryGet<Name>(entity);
+        if (!name || name->name.empty())
+          continue;
+        const std::string label = name->name + suffix + "##sceneFocus" + std::to_string(entity);
+        if (ImGui::Selectable(label.c_str(), name->name == scene.world.focus))
+          edited.focus = name->name;
+      }
+    };
+    if (engine.getEntityManager().gameSceneId() != -1)
+      listEntities(engine.getEntityManager().gameSceneId(), "  (Game)");
+    listEntities(scene.id, "");
     ImGui::EndCombo();
+  }
+  if (!edited.areas.empty()) {
+    float loadD = edited.loadDistance >= 0.0f ? edited.loadDistance : 40.0f;
+    float unloadD = edited.unloadDistance >= 0.0f ? edited.unloadDistance : 60.0f;
+    if (ImGui::DragFloat("Load distance##sceneWorld", &loadD, 0.5f, 0.0f, 100000.0f, "%.1f"))
+      edited.loadDistance = loadD;
+    if (ImGui::DragFloat("Unload distance##sceneWorld", &unloadD, 0.5f, loadD + 0.1f, 100000.0f, "%.1f"))
+      edited.unloadDistance = std::max(unloadD, loadD + 0.1f);
   }
   if (edited != scene.world)
     engine.setSceneWorld(scene.path, edited);
 }
 } // namespace
+
+void EditorUISystem::selectEnvironment() {
+  setSelection({});
+  m_selectionAnchor = -1;
+  m_environmentSelected = true;
+}
+
+void EditorUISystem::selectSceneArea(int index) {
+  setSelection({});
+  m_selectionAnchor = -1;
+  m_selectedSceneArea = index;
+}
+
+bool EditorUISystem::createNewArea(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
+  if (engine.isTesting())
+    return false;
+  const EntityManager &entities = engine.getEntityManager();
+  const EntityManager::Scene *active = entities.findScene(entities.activeScene());
+  if (!active)
+    return false;
+  const std::string stem = active->path.empty() ? std::string("untitled")
+                                                : std::filesystem::path(active->path).stem().string();
+  std::string relPath;
+  for (int n = 1; n < 10000; ++n) {
+    const std::string candidate = "scenes/" + stem + "/area_" + std::to_string(n) + ".json";
+    if (!std::filesystem::exists(EngineConfig::resolveAsset(candidate))) {
+      relPath = candidate;
+      break;
+    }
+  }
+  if (relPath.empty())
+    return false;
+  const std::string resolved = EngineConfig::resolveAsset(relPath);
+  std::error_code ec;
+  std::filesystem::create_directories(std::filesystem::path(resolved).parent_path(), ec);
+  std::ofstream out(resolved);
+  if (!out)
+    return false;
+  out << "{\n  \"format\": \"modular-engine-scene\",\n  \"version\": 3,\n  \"kind\": \"area\",\n  \"entities\": []\n}\n";
+  out.close();
+  return addSceneArea(engine, systemManager, componentManager, relPath);
+}
+
+bool EditorUISystem::addSceneArea(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
+                                  const std::string &scenePath) {
+  if (engine.isTesting())
+    return false;
+  const EntityManager &entities = engine.getEntityManager();
+  const EntityManager::Scene *active = entities.findScene(entities.activeScene());
+  if (!active)
+    return false;
+  const std::string prefix(EngineConfig::ASSETS_PREFIX);
+  std::string rel = scenePath.compare(0, prefix.size(), prefix) == 0 ? scenePath.substr(prefix.size()) : scenePath;
+  if (rel.empty())
+    return false;
+  const std::string key = SceneSerializer::sceneKey(rel);
+  if (key == active->key)
+    return false;
+  SceneWorld edited = active->world;
+  for (const SceneArea &existing : edited.areas)
+    if (SceneSerializer::sceneKey(existing.scene) == key)
+      return false;
+  if (edited.loadDistance < 0.0f)
+    edited.loadDistance = 40.0f;
+  if (edited.unloadDistance <= edited.loadDistance)
+    edited.unloadDistance = edited.loadDistance + 20.0f;
+
+  SceneArea area;
+  area.scene = rel;
+  area.load = AreaLoadMode::Distance;
+  area.hasBounds = true;
+  if (const auto bounds = engine.sceneBounds(rel)) {
+    area.autoBounds = true;
+    area.min = bounds->first - glm::vec3(area.margin);
+    area.max = bounds->second + glm::vec3(area.margin);
+  } else {
+    glm::vec3 centre(0.0f);
+    auto &cameraSystem = systemManager.getSystem<CameraSystem>();
+    if (const Camera *camera = componentManager.tryGet<Camera>(cameraSystem.getActiveCamera()))
+      centre = camera->position + glm::normalize(camera->front) * 10.0f;
+    area.min = centre - glm::vec3(5.0f);
+    area.max = centre + glm::vec3(5.0f);
+  }
+  edited.areas.push_back(area);
+  if (!engine.setSceneWorld(active->path, edited))
+    return false;
+  selectSceneArea(static_cast<int>(edited.areas.size()) - 1);
+  return true;
+}
 
 // Selects a scene: the entity selection goes (a click on a header is not a pick of what is inside the scene)
 void EditorUISystem::selectScene(int sceneId) {
@@ -224,28 +320,185 @@ void EditorUISystem::renderSceneSection(Engine &engine, SystemManager &systemMan
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && (testing || onlyOne))
     ImGui::SetTooltip("%s", testing ? "Not while testing (Play)" : "The only open scene stays (Open Scene replaces it)");
 
-  // The streaming part: the scene as an area of the running world
+  // Areas summary & New Area action
   ImGui::Separator();
-  ImGui::TextDisabled("Streaming");
-  if (!engine.isStreaming()) {
-    ImGui::TextDisabled("No world is streaming: start one in the World window");
-    return;
-  }
-  syncWorldEdit(engine);
-  const std::string key = SceneSerializer::sceneKey(scene->path);
-  const int index = scene->path.empty() ? -1 : areaIndexOf(m_worldEdit, key);
-  if (index < 0) {
-    ImGui::TextDisabled("Not an area of the world");
-    ImGui::BeginDisabled(scene->path.empty());
-    if (ImGui::Button("Add to world as area##sceneSection")) {
-      std::string error;
-      addWorldArea(engine, systemManager, componentManager, scene->path, &error);
+  ImGui::Text("Areas (%zu)", scene->world.areas.size());
+  ImGui::BeginDisabled(testing || !active);
+  if (ImGui::Button("+ New Area##sceneSection"))
+    createNewArea(engine, systemManager, componentManager);
+  ImGui::EndDisabled();
+}
+
+void EditorUISystem::renderEnvironmentSection(Engine &engine, SystemManager &systemManager,
+                                              ComponentManager &componentManager) {
+  const EntityManager &entities = engine.getEntityManager();
+  const bool testing = engine.isTesting();
+  ImGui::TextDisabled("Environment");
+  ImGui::Separator();
+
+  // Skybox (the active scene's first non-area Skybox)
+  Entity skyEntity = -1;
+  componentManager.forEachComponent<Skybox>([&](Entity entity, Skybox &) {
+    if (skyEntity == -1 && !entities.isAreaEntity(entity))
+      skyEntity = entity;
+  });
+  if (skyEntity != -1) {
+    Skybox &sky = componentManager.get<Skybox>(skyEntity);
+    if (ImGui::CollapsingHeader("Sky & Ambient", ImGuiTreeNodeFlags_DefaultOpen)) {
+      char pathBuf[256];
+      std::strncpy(pathBuf, sky.path.c_str(), sizeof(pathBuf) - 1);
+      pathBuf[sizeof(pathBuf) - 1] = '\0';
+      if (ImGui::InputText("Panorama##env", pathBuf, sizeof(pathBuf)))
+        sky.path = pathBuf;
+      ImGui::ColorEdit3("Sky color##env", &sky.color.x);
+      ImGui::DragFloat("Sky intensity##env", &sky.intensity, 0.05f, 0.0f, 20.0f);
+      ImGui::DragFloat("Sky rotation##env", &sky.rotation, 1.0f, -360.0f, 360.0f);
+      ImGui::DragFloat("IBL intensity##env", &sky.environmentIntensity, 0.05f, 0.0f, 10.0f);
+      ImGui::ColorEdit3("Ambient color##env", &sky.ambientColor.x);
+      ImGui::DragFloat("Ambient intensity##env", &sky.ambientIntensity, 0.02f, 0.0f, 5.0f);
+      ImGui::Checkbox("Fog##env", &sky.fog.enabled);
+      if (sky.fog.enabled) {
+        ImGui::Checkbox("Match sky##env", &sky.fog.matchSky);
+        if (!sky.fog.matchSky)
+          ImGui::ColorEdit3("Fog color##env", &sky.fog.color.x);
+        ImGui::DragFloat("Fog start##env", &sky.fog.start, 0.5f, 0.0f, 10000.0f);
+        ImGui::DragFloat("Fog finish##env", &sky.fog.finish, 0.5f, 0.0f, 10000.0f);
+      }
+    }
+  } else {
+    ImGui::TextDisabled("No Skybox in this scene");
+    ImGui::BeginDisabled(testing);
+    if (ImGui::Button("+ Add Sky / Environment##env")) {
+      engine.setSkyColor(glm::vec3(0.45f, 0.65f, 0.9f));
     }
     ImGui::EndDisabled();
-    return;
   }
 
-  renderWorldAreaFields(engine, index);
+  ImGui::Separator();
+  // Directional light(s) of the active scene
+  std::vector<Entity> suns;
+  for (Entity entity : systemManager.getSystem<LightSystem>().getLights()) {
+    if (entities.isAreaEntity(entity))
+      continue;
+    if (const Light *light = componentManager.tryGet<Light>(entity); light && light->type == LightType::Directional)
+      suns.push_back(entity);
+  }
+  if (ImGui::CollapsingHeader("Sun / Directional Lights", ImGuiTreeNodeFlags_DefaultOpen)) {
+    for (Entity sun : suns) {
+      Light &light = componentManager.get<Light>(sun);
+      const Name *name = componentManager.tryGet<Name>(sun);
+      const std::string label = (name && !name->name.empty() ? name->name : "Sun") + "##envSun" + std::to_string(sun);
+      ImGui::PushID(sun);
+      if (ImGui::TreeNodeEx(label.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::ColorEdit3("Color", &light.color.x);
+        ImGui::DragFloat("Intensity", &light.intensity, 0.05f, 0.0f, 50.0f);
+        ImGui::DragFloat3("Direction", &light.direction.x, 0.02f, -1.0f, 1.0f);
+        ImGui::TreePop();
+      }
+      ImGui::PopID();
+    }
+    if (suns.empty()) {
+      ImGui::TextDisabled("No directional light in this scene");
+      ImGui::BeginDisabled(testing);
+      if (ImGui::Button("+ Add Sun##env"))
+        engine.createLightEntity("Sun", glm::vec3(0.0f, 10.0f, 0.0f), glm::vec3(-0.4f, -1.0f, -0.3f), glm::vec3(1.0f),
+                                 LightType::Directional, 1.0f, 0.0f, 0.0f);
+      ImGui::EndDisabled();
+    }
+  }
+}
+
+void EditorUISystem::renderSceneAreaSection(Engine &engine) {
+  const EntityManager &entities = engine.getEntityManager();
+  const EntityManager::Scene *active = entities.findScene(entities.activeScene());
+  if (!active || m_selectedSceneArea < 0 || m_selectedSceneArea >= static_cast<int>(active->world.areas.size())) {
+    m_selectedSceneArea = -1;
+    return;
+  }
+  SceneWorld edited = active->world;
+  SceneArea &area = edited.areas[m_selectedSceneArea];
+  const std::string key = SceneSerializer::sceneKey(area.scene);
+
+  ImGui::TextDisabled("Area");
+  ImGui::Text("%s", std::filesystem::path(area.scene).stem().string().c_str());
+  ImGui::TextDisabled("%s", area.scene.c_str());
+
+  const std::vector<StreamingArea> running = engine.streamingAreas();
+  const auto state = std::find_if(running.begin(), running.end(), [&](const StreamingArea &other) {
+    return SceneSerializer::sceneKey(other.scene) == key;
+  });
+  if (state != running.end()) {
+    ImGui::Text("State: %s", streamingStateName(state->state));
+    if (state->distance >= 0.0f) {
+      ImGui::SameLine();
+      ImGui::TextDisabled("%.1f away", state->distance);
+    }
+  }
+
+  // Load mode: Always / Distance / Script
+  static const char *kModes[] = {"Always", "Distance", "Script"};
+  int modeIdx = area.load == AreaLoadMode::Always ? 0 : area.load == AreaLoadMode::Distance ? 1 : 2;
+  if (ImGui::Combo("Load##areaProp", &modeIdx, kModes, 3)) {
+    area.load = modeIdx == 0 ? AreaLoadMode::Always : modeIdx == 1 ? AreaLoadMode::Distance : AreaLoadMode::Script;
+    if (area.load == AreaLoadMode::Distance) {
+      area.hasBounds = true;
+      if (edited.loadDistance < 0.0f)
+        edited.loadDistance = 40.0f;
+      if (edited.unloadDistance <= edited.loadDistance)
+        edited.unloadDistance = edited.loadDistance + 20.0f;
+    }
+  }
+
+  if (area.load == AreaLoadMode::Distance) {
+    bool pinned = engine.isStreamingAreaPinned(area.scene);
+    if (ImGui::Checkbox("Pinned (stays loaded)##areaProp", &pinned))
+      setAreaPinned(engine, area.scene, pinned);
+
+    if (ImGui::Checkbox("Own distances##areaProp", &area.ownDistances)) {
+      if (area.ownDistances) {
+        area.loadDistance = edited.loadDistance >= 0.0f ? edited.loadDistance : 40.0f;
+        area.unloadDistance = edited.unloadDistance > area.loadDistance ? edited.unloadDistance : area.loadDistance + 20.0f;
+      }
+    }
+    if (area.ownDistances) {
+      ImGui::DragFloat("Load distance##areaProp", &area.loadDistance, 0.5f, 0.0f, 100000.0f, "%.1f");
+      ImGui::DragFloat("Unload distance##areaProp", &area.unloadDistance, 0.5f, area.loadDistance + 0.1f, 100000.0f,
+                       "%.1f");
+    } else {
+      ImGui::TextDisabled("Load %.1f, unload %.1f (scene default)", edited.loadDistance, edited.unloadDistance);
+    }
+  } else {
+    ImGui::Checkbox("Has bounds##areaProp", &area.hasBounds);
+  }
+
+  if (area.load == AreaLoadMode::Distance || area.hasBounds) {
+    ImGui::Checkbox("Auto bounds (from scene)##areaProp", &area.autoBounds);
+    if (area.autoBounds)
+      ImGui::DragFloat("Margin##areaProp", &area.margin, 0.1f, 0.0f, 1000.0f, "%.1f");
+    const auto fit = engine.sceneBounds(area.scene);
+    ImGui::BeginDisabled(!fit.has_value());
+    if (ImGui::Button("Fit to scene##areaProp") && fit.has_value()) {
+      area.min = fit->first - glm::vec3(area.margin);
+      area.max = fit->second + glm::vec3(area.margin);
+    }
+    ImGui::EndDisabled();
+    if (ImGui::DragFloat3("Min##areaProp", &area.min.x, 0.1f) | ImGui::DragFloat3("Max##areaProp", &area.max.x, 0.1f))
+      area.autoBounds = false;
+    for (int axis = 0; axis < 3; ++axis)
+      if (area.max[axis] < area.min[axis] + 0.01f)
+        area.max[axis] = area.min[axis] + 0.01f;
+  }
+
+  bool removed = false;
+  ImGui::Separator();
+  if (ImGui::Button("Remove from Scene##areaProp")) {
+    edited.areas.erase(edited.areas.begin() + m_selectedSceneArea);
+    m_selectedSceneArea = -1;
+    removed = true;
+  }
+
+  if (removed || edited != active->world)
+    engine.setSceneWorld(active->path, edited);
 }
 
 // The fields of a streaming area of the window's list: pin, state, own distances, auto bounds and margin, Fit to scene,

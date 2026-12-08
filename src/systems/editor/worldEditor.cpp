@@ -508,9 +508,18 @@ void EditorUISystem::renderWorldWindow(Engine &engine, SystemManager &systemMana
 // The selected area's box, and its handles: a move gizmo on the centre (W) and a resize on the box's faces (R, which
 // ImGuizmo's BOUNDS operation gives). The area takes the gizmo's place while it is selected in the window.
 void EditorUISystem::renderWorldAreaGizmo(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
-  if (m_worldArea < 0 || m_worldArea >= static_cast<int>(m_worldEdit.areas.size()))
+  // Support both the new scene-area selection (m_selectedSceneArea) and legacy m_worldArea
+  const EntityManager &entities = engine.getEntityManager();
+  const EntityManager::Scene *activeScene = entities.findScene(entities.activeScene());
+  const bool useSceneArea = m_selectedSceneArea >= 0 && activeScene &&
+                            m_selectedSceneArea < static_cast<int>(activeScene->world.areas.size());
+  if (!useSceneArea && (m_worldArea < 0 || m_worldArea >= static_cast<int>(m_worldEdit.areas.size())))
     return;
-  StreamingArea &area = m_worldEdit.areas[m_worldArea];
+  if (useSceneArea) {
+    const SceneArea &sa = activeScene->world.areas[m_selectedSceneArea];
+    if (sa.load != AreaLoadMode::Distance && !sa.hasBounds)
+      return;
+  }
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
   const Entity cameraEntity = cameraSystem.getActiveCamera();
   const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
@@ -522,7 +531,8 @@ void EditorUISystem::renderWorldAreaGizmo(Engine &engine, SystemManager &systemM
 
   // The box in the view, behind the editor's windows
   ImDrawList *drawList = ImGui::GetBackgroundDrawList();
-  const glm::vec3 low = area.min, high = area.max;
+  glm::vec3 low = useSceneArea ? activeScene->world.areas[m_selectedSceneArea].min : m_worldEdit.areas[m_worldArea].min;
+  glm::vec3 high = useSceneArea ? activeScene->world.areas[m_selectedSceneArea].max : m_worldEdit.areas[m_worldArea].max;
   glm::vec4 corners[8];
   for (int i = 0; i < 8; ++i)
     corners[i] = toClip * glm::vec4(i & 1 ? high.x : low.x, i & 2 ? high.y : low.y, i & 4 ? high.z : low.z, 1.0f);
@@ -537,7 +547,7 @@ void EditorUISystem::renderWorldAreaGizmo(Engine &engine, SystemManager &systemM
   const glm::vec4 centreClip = toClip * glm::vec4((low + high) * 0.5f, 1.0f);
   if (centreClip.w > 0.01f)
     drawList->AddText(ImVec2(fromClip(centreClip).x + 6.0f, fromClip(centreClip).y - 6.0f), IM_COL32(255, 230, 80, 255),
-                      "Trigger box: moving it does not move the scene");
+                      "Area bounds: moving it does not move the area's content");
 
   ImGuiIO &io = ImGui::GetIO();
   if (!io.WantTextInput && !ImGuizmo::IsUsing()) {
@@ -557,46 +567,53 @@ void EditorUISystem::renderWorldAreaGizmo(Engine &engine, SystemManager &systemM
   ImGuizmo::SetAlternativeWindow(ImGui::FindWindowByName(kGamePanel));
   ImGuizmo::SetRect(m_viewRect.x, m_viewRect.y, m_viewRect.z, m_viewRect.w);
   ImGuizmo::Enable(m_viewForEditor);
-  // Marks the gizmo as there, so a click on its handles is the gizmo's and not a pick (which would select what is
-  // behind the box and take the area away mid-grab) nor the start of a body drag or marquee
   m_gizmoShown = true;
   const bool snapping = m_gizmoSnap || io.KeyCtrl;
   const float snap[3] = {0.5f, 0.5f, 0.5f};
   const glm::vec3 centre = (low + high) * 0.5f;
-  // The world before this frame's change: a drag's undo step goes back to it (commitAssetEdit closes it on release)
   const StreamingWorld worldAtStart = m_worldEdit;
   const bool dirtyAtStart = m_worldDirty;
   glm::mat4 matrix = glm::translate(glm::mat4(1.0f), centre);
   const glm::mat4 before = matrix;
+  glm::vec3 newLow = low, newHigh = high;
   bool moved = false;
   if (m_gizmoOperation == GizmoOperation::Move) {
     ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(projection), ImGuizmo::TRANSLATE, ImGuizmo::WORLD,
                          glm::value_ptr(matrix), nullptr, snapping ? snap : nullptr);
     if (matrix != before) {
       const glm::vec3 step = glm::vec3(matrix[3]) - centre;
-      area.min += step;
-      area.max += step;
+      newLow = low + step;
+      newHigh = high + step;
       moved = true;
     }
   } else {
-    // The box as offsets from the matrix's origin, which the BOUNDS operation edits in place
     float bounds[6] = {low.x - centre.x, low.y - centre.y, low.z - centre.z,
                        high.x - centre.x, high.y - centre.y, high.z - centre.z};
     const float boundsSnap[3] = {0.5f, 0.5f, 0.5f};
     ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(projection), ImGuizmo::BOUNDS, ImGuizmo::LOCAL,
                          glm::value_ptr(matrix), nullptr, nullptr, bounds, snapping ? boundsSnap : nullptr);
     const glm::vec3 origin(matrix[3]);
-    const glm::vec3 newLow = origin + glm::vec3(bounds[0], bounds[1], bounds[2]);
-    const glm::vec3 newHigh = origin + glm::vec3(bounds[3], bounds[4], bounds[5]);
+    newLow = origin + glm::vec3(bounds[0], bounds[1], bounds[2]);
+    newHigh = origin + glm::vec3(bounds[3], bounds[4], bounds[5]);
     if (newLow != low || newHigh != high) {
-      area.min = newLow;
-      area.max = glm::max(newHigh, newLow + glm::vec3(0.01f)); // min below max on every axis
+      newHigh = glm::max(newHigh, newLow + glm::vec3(0.01f));
       moved = true;
     }
   }
   if (moved) {
-    area.autoBounds = false; // a box moved or resized by hand is not the scene's any more
-    journalWorldEdit(engine, worldAtStart, dirtyAtStart);
+    if (useSceneArea) {
+      SceneWorld edited = activeScene->world;
+      edited.areas[m_selectedSceneArea].min = newLow;
+      edited.areas[m_selectedSceneArea].max = newHigh;
+      edited.areas[m_selectedSceneArea].autoBounds = false;
+      engine.setSceneWorld(activeScene->path, edited);
+    } else {
+      StreamingArea &area = m_worldEdit.areas[m_worldArea];
+      area.min = newLow;
+      area.max = newHigh;
+      area.autoBounds = false;
+      journalWorldEdit(engine, worldAtStart, dirtyAtStart);
+    }
   }
 }
 
