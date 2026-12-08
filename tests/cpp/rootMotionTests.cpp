@@ -313,7 +313,8 @@ TEST_CASE(rootmotion_a_manual_play_can_have_it) {
 // The example knight: the dodge is Dodge_Forward with root motion, and the capsule goes about as far as the script's
 // push used to (1.2 units) with the mesh still on it
 TEST_CASE(rootmotion_the_knights_dodge_moves_the_capsule_with_the_mesh_on_it) {
-  engine.loadScene("../assets/scenes/character.json");
+  engine.loadGame("../assets/games/knight/game.json");
+  engine.loadScene("../assets/games/knight/scenes/character.json");
   steps.until([&engine]() { return !engine.isLoadingScene() && engine.find("Knight Model").valid(); },
               "the scene to load", 300);
   auto start = std::make_shared<glm::vec3>();

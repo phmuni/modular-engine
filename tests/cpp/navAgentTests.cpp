@@ -383,7 +383,8 @@ void pushButton(int which, bool down) {
 // The scene loaded, the other enemies out of the way, the probe in, and Enemy 1 on the +X side of the knight, facing it
 // from `distance` away. The knight faces +X (its way to the enemy), where nothing stands between them.
 void setUpDuel(Engine &engine, testing::Steps &steps, float distance) {
-  engine.loadScene("../assets/scenes/character.json");
+  engine.loadGame("../assets/games/knight/game.json");
+  engine.loadScene("../assets/games/knight/scenes/character.json");
   steps.until([&engine]() { return !engine.isLoadingScene() && engine.find("Enemy 1 Model").valid(); },
               "the scene to load", 300);
   steps.step(10, [&engine, distance]() {
@@ -501,7 +502,8 @@ TEST_CASE(knight_example_dodging_too_early_is_hurt_input) { dodgeAfterTheSwordRi
 // Thirty agents sent after the knight over the character scene: all of them get there without standing on one another,
 // and the crowd's step stays cheap (its times are printed: they are timings, not checks)
 TEST_CASE(nav_agent_thirty_chasers_surround_a_target_without_overlapping) {
-  engine.loadScene("../assets/scenes/character.json");
+  engine.loadGame("../assets/games/knight/game.json");
+  engine.loadScene("../assets/games/knight/scenes/character.json");
   steps.until([&engine]() { return !engine.isLoadingScene() && engine.find("Knight Model").valid(); },
               "the scene to load", 300);
   auto chasers = std::make_shared<std::vector<GameEntity>>();
@@ -563,7 +565,8 @@ TEST_CASE(nav_agent_thirty_chasers_surround_a_target_without_overlapping) {
 // Lock-on in the example (scripts/knight.lua): Tab locks the camera on the dummy in front, the knight keeps facing it
 // while it strafes, and Tab again lets go
 TEST_CASE(knight_example_locks_on_and_strafes_facing_the_target_input) {
-  engine.loadScene("../assets/scenes/character.json");
+  engine.loadGame("../assets/games/knight/game.json");
+  engine.loadScene("../assets/games/knight/scenes/character.json");
   steps.until([&engine]() { return !engine.isLoadingScene() && engine.find("Dummy").valid(); }, "the scene to load", 300);
   steps.step(30, []() { pushKey(SDL_SCANCODE_TAB, true); });
   steps.step(2, [&engine]() {

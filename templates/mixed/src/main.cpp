@@ -105,7 +105,8 @@ public:
     engine.scripts().lua()["celebrate"] = [this] { celebration = 1.5f; };
 
     engine.setState(Toggle::FreeCamera, false); // the game drives the camera
-    engine.loadScene(LEVEL);                         // its entities arrive in onSceneLoaded
+    engine.loadGame("game.json");
+    engine.loadScene(LEVEL); // its entities arrive in onSceneLoaded
   }
 
   void onSceneLoaded(Engine &engine, const std::string &) override {

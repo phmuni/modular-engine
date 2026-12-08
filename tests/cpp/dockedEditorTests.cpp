@@ -662,7 +662,8 @@ TEST_CASE(docked_editor_scatter_off_clicks_select_again_input) {
 // Solid tests the triangles of everything moved against those it reaches: all of the character's against all of the
 // floor's froze the editor for seconds a frame (2.4 s in a Debug build); only the parts that can touch are tested now
 TEST_CASE(docked_editor_gizmo_on_the_playing_knight_stays_quick_input) {
-  engine.loadScene("../assets/scenes/character.json");
+  engine.loadGame("../assets/games/knight/game.json");
+  engine.loadScene("../assets/games/knight/scenes/character.json");
   steps.until([&engine]() { return !engine.isLoadingScene() && engine.find("Knight Model").valid(); }, "the scene", 300);
   steps.step(2, [&engine]() {
     showEditor(engine, true);

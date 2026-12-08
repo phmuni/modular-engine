@@ -1,0 +1,139 @@
+{
+  "format": "modular-engine-scene",
+  "version": 3,
+  "kind": "area",
+  "entities": [
+    {
+      "name": "Hub floor",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -0.25,
+            0
+          ],
+          "scale": [
+            40,
+            0.5,
+            40
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.42,
+                0.44,
+                0.4
+              ]
+            }
+          ]
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Hub pillar L",
+      "components": {
+        "Transform": {
+          "position": [
+            -6,
+            1.5,
+            -8
+          ],
+          "scale": [
+            0.8,
+            3,
+            0.8
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.8,
+                0.76,
+                0.7
+              ]
+            }
+          ]
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Hub pillar R",
+      "components": {
+        "Transform": {
+          "position": [
+            6,
+            1.5,
+            -8
+          ],
+          "scale": [
+            0.8,
+            3,
+            0.8
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.8,
+                0.76,
+                0.7
+              ]
+            }
+          ]
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Hub lintel",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            3.2,
+            -8
+          ],
+          "scale": [
+            13,
+            0.5,
+            0.8
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.8,
+                0.76,
+                0.7
+              ]
+            }
+          ]
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    }
+  ]
+}

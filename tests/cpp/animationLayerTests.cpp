@@ -605,7 +605,8 @@ TEST_CASE(knight_example_moves_attacks_and_blocks_input) {
   auto model = [&engine]() { return engine.find("Knight Model"); };
   auto start = std::make_shared<glm::vec3>(0.0f);
 
-  engine.loadScene("../assets/scenes/character.json");
+  engine.loadGame("../assets/games/knight/game.json");
+  engine.loadScene("../assets/games/knight/scenes/character.json");
   steps.until([&engine, model]() { return !engine.isLoadingScene() && model().valid(); }, "the scene to load", 300);
   steps.step(40, [&engine, model, key, start]() {
     CHECK_EQ(model().animationState(), std::string("locomotion")); // it stands on the floor
@@ -711,7 +712,8 @@ TEST_CASE(knight_example_hits_the_training_dummy_once_per_swing_input) {
     steps.until([knight]() { return knight().animationLayerState("upper") == "none"; }, "the swing to end", 120);
   };
 
-  engine.loadScene("../assets/scenes/character.json");
+  engine.loadGame("../assets/games/knight/game.json");
+  engine.loadScene("../assets/games/knight/scenes/character.json");
   steps.until([&engine, knight, dummy]() { return !engine.isLoadingScene() && knight().valid() && dummy().valid(); },
               "the scene to load", 300);
   steps.step(40, [&engine, dummy]() {

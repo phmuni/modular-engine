@@ -112,6 +112,26 @@ local function takeDamage(self, amount, attacker)
   return "hit"
 end
 
+local function syncHud(self)
+  local want = self.healthBar and #engine.findTagged("enemy") > 0
+  if want and not self.hudLoaded then
+    ui.load("ui/knight/hud.rml")
+    self.hudLoaded = true
+    updateHud(self)
+  elseif not want and self.hudLoaded then
+    ui.unload("ui/knight/hud.rml")
+    self.hudLoaded = false
+  end
+end
+
+local function ensureLockMarker(self)
+  if not self.lockMarker or not self.lockMarker.valid then
+    self.lockMarker = engine.create("Lock Marker", { model = "sphere", scale = vec3(0.12), color = vec3(1, 0.85, 0.4),
+                                                    emission = vec3(1, 0.8, 0.3), glow = 3 })
+    self.lockMarker:setVisible(false)
+  end
+end
+
 function onStart(self)
   self.model = self:children()[1]
   for _, part in ipairs(self.model:children()) do
@@ -121,10 +141,8 @@ function onStart(self)
   end
   self.health = self.maxHealth
   self.takeDamage = takeDamage -- the way another script reaches it: knight:takeDamage(amount, attacker)
-  if self.healthBar then
-    ui.load("ui/knight/hud.rml")
-  end
-  updateHud(self)
+  self.hudLoaded = false
+  syncHud(self)
   self.pace = 0        -- how fast it is walking now
   self.heading = vec3(0)
   self.dead = false
@@ -133,13 +151,12 @@ function onStart(self)
   -- The camera trails it and turns around it with the mouse; movement is relative to where it looks
   camera.follow(self, { offset = vec3(0, 1.8, 4.5), smoothing = 0.1, followRotation = false, orbit = true })
   -- Over the lock-on target: a small glowing ball, hidden while nothing is locked
-  self.lockMarker = engine.create("Lock Marker", { model = "sphere", scale = vec3(0.12), color = vec3(1, 0.85, 0.4),
-                                                  emission = vec3(1, 0.8, 0.3), glow = 3 })
-  self.lockMarker:setVisible(false)
+  ensureLockMarker(self)
 end
 
 -- The camera's lock-on target changed (camera.lockOn, a switch, or the lock letting go by itself)
 function onLockChanged(self, target)
+  ensureLockMarker(self)
   self.lockMarker:setVisible(target ~= nil)
 end
 
@@ -197,6 +214,8 @@ local function swordHits(self)
 end
 
 function onUpdate(self, dt)
+  syncHud(self)
+  ensureLockMarker(self)
   local model = self.model
   swordHits(self)
   local grounded = self.onGround

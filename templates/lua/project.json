@@ -1,5 +1,6 @@
 {
   "name": "MyGame",
+  "game": "game.json",
   "scene": "scenes/level.json",
   "script": "scripts/game.lua",
   "input": "input.json"

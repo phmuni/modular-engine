@@ -235,7 +235,8 @@ public:
     engine.ui().text("best", best);
 
     engine.setState(Toggle::FreeCamera, false); // the game drives the camera
-    engine.loadScene(LEVEL);                         // its entities arrive in onSceneLoaded
+    engine.loadGame("game.json");
+    engine.loadScene(LEVEL); // its entities arrive in onSceneLoaded
   }
 
   void onSceneLoaded(Engine &engine, const std::string &) override {

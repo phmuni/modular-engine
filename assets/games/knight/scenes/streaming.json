@@ -1,0 +1,113 @@
+{
+  "format": "modular-engine-scene",
+  "version": 3,
+  "focus": "Knight",
+  "loadDistance": 30,
+  "unloadDistance": 50,
+  "areas": [
+    {
+      "scene": "games/knight/scenes/streaming/hub.json",
+      "load": "always"
+    },
+    {
+      "scene": "games/knight/scenes/streaming/area_a.json",
+      "load": "distance",
+      "bounds": {
+        "min": [
+          -15.0,
+          -0.5,
+          -60.0
+        ],
+        "max": [
+          15.0,
+          5.0,
+          -20.0
+        ]
+      }
+    },
+    {
+      "scene": "games/knight/scenes/streaming/area_b.json",
+      "load": "distance",
+      "bounds": {
+        "min": [
+          -15.0,
+          -0.5,
+          -100.0
+        ],
+        "max": [
+          15.0,
+          5.0,
+          -60.0
+        ]
+      }
+    },
+    {
+      "scene": "games/knight/scenes/streaming/area_c.json",
+      "load": "distance",
+      "bounds": {
+        "min": [
+          -15.0,
+          -0.5,
+          -140.0
+        ],
+        "max": [
+          15.0,
+          5.0,
+          -100.0
+        ]
+      }
+    },
+    {
+      "scene": "games/knight/scenes/streaming/area_d.json",
+      "load": "distance",
+      "bounds": {
+        "min": [
+          -15.0,
+          -0.5,
+          -180.0
+        ],
+        "max": [
+          15.0,
+          5.0,
+          -140.0
+        ]
+      }
+    }
+  ],
+  "entities": [
+    {
+      "name": "Sun",
+      "components": {
+        "Transform": {},
+        "Light": {
+          "type": "directional",
+          "direction": [
+            -0.5,
+            -1.0,
+            -0.35
+          ],
+          "color": [
+            1.0,
+            0.95,
+            0.86
+          ],
+          "intensity": 1.1,
+          "castShadows": true
+        }
+      }
+    },
+    {
+      "name": "Sky",
+      "components": {
+        "Skybox": {
+          "ambientColor": [
+            0.85,
+            0.9,
+            1.0
+          ],
+          "ambientIntensity": 0.3
+        }
+      }
+    }
+  ]
+}

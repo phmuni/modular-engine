@@ -20,6 +20,7 @@ public:
     // A C++ function for the scripts, which call it as hello():
     // engine.scripts().lua()["hello"] = [] { LOG_I("[MyGame] Hello from C++"); };
 
+    engine.loadGame("game.json");
     engine.loadScene("scenes/level.json"); // its entities arrive in onSceneLoaded
   }
 

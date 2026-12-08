@@ -1,24 +1,7 @@
 {
   "format": "modular-engine-scene",
-  "version": 2,
+  "version": 3,
   "entities": [
-    {
-      "name": "Camera",
-      "components": {
-        "Transform": {},
-        "Camera": {
-          "active": true,
-          "position": [
-            0.0,
-            4.0,
-            10.0
-          ],
-          "pitch": -20.0,
-          "fov": 60.0,
-          "moveSpeed": 6.0
-        }
-      }
-    },
     {
       "name": "Sun",
       "components": {

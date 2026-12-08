@@ -1,0 +1,72 @@
+{
+  "format": "modular-engine-scene",
+  "version": 3,
+  "entities": [
+    {
+      "name": "Camera",
+      "components": {
+        "Transform": {},
+        "Camera": {
+          "active": true,
+          "position": [
+            0.0,
+            4.0,
+            10.0
+          ],
+          "pitch": -20.0,
+          "fov": 60.0,
+          "moveSpeed": 6.0
+        }
+      }
+    },
+    {
+      "name": "Player",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.6,
+            3.0
+          ],
+          "scale": [
+            0.8,
+            0.8,
+            0.8
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.2,
+                0.55,
+                1.0
+              ]
+            }
+          ]
+        },
+        "CharacterController": {
+          "radius": 0.5,
+          "height": 1.0
+        },
+        "Collision": {
+          "min": [
+            -0.4,
+            -0.4,
+            -0.4
+          ],
+          "max": [
+            0.4,
+            0.4,
+            0.4
+          ]
+        },
+        "Script": {
+          "path": "scripts/player.lua"
+        }
+      }
+    }
+  ]
+}
