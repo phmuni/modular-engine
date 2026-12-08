@@ -51,7 +51,7 @@ public:
   //    importance; a light that already has a slot gets 1.5 times its score, so two lights of about the same rank do not
   //    swap slots (and redraw their cubes) with every move of the camera. A shadowed light keeps its slot while chosen.
   void collectLights(ComponentManager &componentManager, bool shadowsEnabled, int maxCasters, const glm::vec3 &viewPos,
-                     const glm::vec4 *frustumPlanes);
+                     const glm::vec4 *frustumPlanes, const EntityManager *entityManager = nullptr);
   // What collectLights chose
   const std::vector<PointShadowCaster> &pointShadows() const { return m_pointShadows; }
   const std::vector<GpuLight> &directionalLights() const { return m_directional; }

@@ -29,6 +29,14 @@ void Engine::stopStreaming(bool unloadAreas) {
   m_systemManager.getSystem<StreamingSystem>().stop(unloadAreas);
 }
 
+bool Engine::loadArea(std::string_view scene) {
+  return m_systemManager.getSystem<StreamingSystem>().loadArea(scene);
+}
+
+bool Engine::unloadArea(std::string_view scene) {
+  return m_systemManager.getSystem<StreamingSystem>().unloadArea(scene);
+}
+
 bool Engine::isStreaming() const { return m_systemManager.getSystem<StreamingSystem>().isActive(); }
 
 void Engine::setStreamingFocus(Entity focus) { m_systemManager.getSystem<StreamingSystem>().setFocus(focus); }
@@ -62,10 +70,40 @@ bool Engine::setSceneWorld(std::string_view path, const SceneWorld &world) {
   const EntityManager::Scene *scene = m_entityManager.findScene(id);
   if (!scene)
     return false;
-  if (scene->world == world)
+  SceneWorld resolved = world;
+  if (resolved.areas.empty() && !resolved.world.empty()) {
+    StreamingWorld legacy;
+    std::string err;
+    if (readWorldFile(resolved.world, legacy, err)) {
+      resolved.loadDistance = legacy.loadDistance;
+      resolved.unloadDistance = legacy.unloadDistance;
+      for (const std::string &s : legacy.always) {
+        SceneArea area;
+        area.scene = s;
+        area.load = AreaLoadMode::Always;
+        area.hasBounds = false;
+        resolved.areas.push_back(std::move(area));
+      }
+      for (const StreamingArea &sa : legacy.areas) {
+        SceneArea area;
+        area.scene = sa.scene;
+        area.load = AreaLoadMode::Distance;
+        area.hasBounds = true;
+        area.min = sa.min;
+        area.max = sa.max;
+        area.ownDistances = sa.ownDistances;
+        area.loadDistance = sa.loadDistance;
+        area.unloadDistance = sa.unloadDistance;
+        area.autoBounds = sa.autoBounds;
+        area.margin = sa.margin;
+        resolved.areas.push_back(std::move(area));
+      }
+    }
+  }
+  if (scene->world == resolved)
     return true;
   beginCheckpoint(); // one undo step, as an entity edit is
-  m_entityManager.setSceneWorld(id, world);
+  m_entityManager.setSceneWorld(id, resolved);
   endCheckpoint();
   if (id == m_entityManager.activeScene())
     applySceneWorld();
@@ -76,17 +114,17 @@ void Engine::applySceneWorld() {
   m_worldScene = m_entityManager.activeScene();
   const EntityManager::Scene *active = m_entityManager.findScene(m_worldScene);
   auto &streaming = m_systemManager.getSystem<StreamingSystem>();
-  if (!active || active->world.world.empty()) {
-    // A scene without a world ends the streaming a scene started (what is loaded stays open, as a scene switch leaves
-    // it). One a script or the editor started keeps going: the explicit call wins until a scene with a world of its own
-    // becomes active.
+  if (!active || !active->world.hasStreaming()) {
+    // A scene without areas/world ends the streaming a scene started (what is loaded stays open, as a scene switch
+    // leaves it). One a script or the editor started keeps going: the explicit call wins until a scene with its own
+    // areas becomes active.
     if (streaming.isActive() && m_worldFromScene)
       streaming.reset();
     m_worldFromScene = false;
     return;
   }
-  // The focus by name: the scene's own entity first, else any (a player the game spawns has no scene). One not there
-  // yet is looked for again while the world runs (syncSceneWorld); the camera measures until then.
+  // The focus by name: the scene's own entity first, then the Game layer (e.g. Knight), else any (runtime). One not
+  // there yet is looked for again while the world runs (syncSceneWorld); the camera measures until then.
   m_worldFocusName = active->world.focus;
   Entity focus = -1;
   if (!m_worldFocusName.empty()) {
@@ -97,25 +135,35 @@ void Engine::applySceneWorld() {
         break;
       }
     }
+    if (focus == -1 && m_entityManager.gameSceneId() != -1) {
+      for (Entity entity : m_entityManager.entitiesOf(m_entityManager.gameSceneId())) {
+        const Name *name = tryGet<Name>(entity);
+        if (name && name->name == m_worldFocusName) {
+          focus = entity;
+          break;
+        }
+      }
+    }
     if (focus == -1)
       focus = find(m_worldFocusName).id();
     if (focus == -1)
       LOG_I("[Streaming] %s: no entity named %s yet; the active camera measures the world until there is one",
             active->path.c_str(), m_worldFocusName.c_str());
   }
-  // The same world already streaming keeps its areas (and its pins): only the focus is set. Paths are compared as
-  // files, so "worlds/demo.json" and the resolved path of the same file are one world.
-  if (streaming.isActive() &&
+  // The same legacy world already streaming keeps its areas (and its pins): only the focus is set.
+  if (streaming.isActive() && !active->world.world.empty() && !streaming.worldPath().empty() &&
       SceneSerializer::sceneKey(streaming.worldPath()) == SceneSerializer::sceneKey(active->world.world)) {
     streaming.setFocus(focus);
     m_worldFromScene = true;
     return;
   }
-  // The previous scene's world ends even when this one cannot start (a typo in its file name), so it does not keep
-  // streaming under a scene that names another
+  // The previous scene's streaming ends even when this one cannot start, so it does not keep streaming under another
   if (streaming.isActive() && m_worldFromScene)
     streaming.reset();
-  m_worldFromScene = streaming.start(active->world.world, focus); // logs why when the file is not a valid world
+  if (!active->world.areas.empty())
+    m_worldFromScene = streaming.startFromScene(active->world, focus);
+  else
+    m_worldFromScene = streaming.start(active->world.world, focus);
 }
 
 void Engine::syncSceneWorld() {
@@ -204,10 +252,12 @@ bool Engine::teleport(Entity entity, const glm::vec3 &position, const TeleportOp
   const Entity replaced = m_teleportEntity != entity ? m_teleportEntity : -1; // the same entity again: one callback
   const bool wait = options.waitForAreas && streaming.isActive() && !isFrozen();
   m_teleportEntity = wait ? entity : -1;
-  if (wait)
+  if (wait) {
+    m_holdingStartup = false; // teleport takes over the hold
     streaming.hold(position);
-  else
+  } else {
     streaming.release();
+  }
   if (replaced != -1)
     finishTeleport(replaced); // the one waiting is over: its entity is where it was sent
   if (!wait)
@@ -245,7 +295,40 @@ void Engine::finishTeleport(Entity entity) {
   m_systemManager.getSystem<ScriptSystem>().teleported(entity);
 }
 
-// What the loading screen shows while a teleport waits: the share of the destination's areas that are loaded
+void Engine::beginStartupHold() {
+  m_holdingStartup = false;
+  if (isFrozen())
+    return;
+  auto &streaming = m_systemManager.getSystem<StreamingSystem>();
+  if (!streaming.isActive())
+    return;
+  glm::vec3 pos{0.0f};
+  if (!streaming.focusPosition(pos))
+    pos = glm::vec3(0.0f);
+  streaming.hold(pos);
+  const auto [needed, done] = streaming.holdProgress();
+  if (done < needed)
+    m_holdingStartup = true;
+  else
+    streaming.release();
+}
+
+void Engine::updateStartupHold() {
+  if (!m_holdingStartup)
+    return;
+  if (m_teleportEntity != -1) {
+    m_holdingStartup = false;
+    return;
+  }
+  auto &streaming = m_systemManager.getSystem<StreamingSystem>();
+  const auto [needed, done] = streaming.holdProgress();
+  if (streaming.isActive() && streaming.isHolding() && done < needed)
+    return;
+  m_holdingStartup = false;
+  streaming.release();
+}
+
+// What the loading screen shows while a teleport or startup hold waits: the share of the areas that are loaded
 float Engine::teleportProgress() const {
   const auto [needed, done] = m_systemManager.getSystem<StreamingSystem>().holdProgress();
   return needed > 0 ? static_cast<float>(done) / static_cast<float>(needed) : 1.0f;

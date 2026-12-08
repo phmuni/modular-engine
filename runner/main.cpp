@@ -26,6 +26,7 @@
 namespace {
 struct Project {
   std::string name = "Game";
+  std::string game;
   std::string scene;
   std::string script;
   std::string input;
@@ -50,6 +51,7 @@ bool readProject(Project &project, std::string &error) {
   try {
     const nlohmann::json json = nlohmann::json::parse(file);
     project.name = json.value("name", project.name);
+    project.game = json.value("game", "");
     project.scene = json.value("scene", "");
     project.script = json.value("script", "");
     project.input = json.value("input", "");
@@ -94,6 +96,8 @@ public:
     engine.setState(Toggle::FreeCamera, false); // the game's scripts drive the camera
     if (!m_project.input.empty() && std::filesystem::exists(EngineConfig::resolvePath(inAssets(m_project.input))))
       engine.input().loadBindings(inAssets(m_project.input));
+    if (!m_project.game.empty())
+      engine.loadGame(inAssets(m_project.game));
     if (!m_project.scene.empty())
       engine.loadScene(inAssets(m_project.scene)); // the game script starts once it is in (onSceneLoaded)
     else

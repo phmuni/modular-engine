@@ -387,6 +387,8 @@ RenderSystem::renderDirectionalShadow(ComponentManager &componentManager, Resour
   for (Entity lightEntity : lightSystem.getLights()) {
     const Light &light = componentManager.get<Light>(lightEntity);
     if (light.type == LightType::Directional) {
+      if (m_entityManager && m_entityManager->isAreaEntity(lightEntity))
+        continue;
       sun = &light;
       sunDirection = LightSystem::worldDirection(light, componentManager.tryGet<Transform>(lightEntity));
       break;
@@ -726,7 +728,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   {
     PROFILE_SCOPE("lights");
     lightSystem.collectLights(componentManager, shadowsEnabled, EngineConfig::MAX_POINT_SHADOWS, viewPos,
-                              capture ? nullptr : frustum.planes);
+                              capture ? nullptr : frustum.planes, m_entityManager);
   }
   {
     PROFILE_GPU("point shadows");
@@ -752,7 +754,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   m_environment = SceneEnvironment();
   bool skyFound = false;
   componentManager.forEachComponent<Skybox>([&](Entity entity, Skybox &skybox) {
-    if (skyFound || componentManager.has<Hidden>(entity))
+    if (skyFound || componentManager.has<Hidden>(entity) || (m_entityManager && m_entityManager->isAreaEntity(entity)))
       return;
     skyFound = true;
     skyColor = skybox.color;
@@ -1291,7 +1293,8 @@ void RenderSystem::drawSkybox(ComponentManager &componentManager, ResourceSystem
     return;
   const Skybox *sky = nullptr;
   componentManager.forEachComponent<Skybox>([&](Entity entity, Skybox &skybox) {
-    if (!sky && !skybox.path.empty() && !componentManager.has<Hidden>(entity))
+    if (!sky && !skybox.path.empty() && !componentManager.has<Hidden>(entity) &&
+        !(m_entityManager && m_entityManager->isAreaEntity(entity)))
       sky = &skybox;
   });
   if (!sky)

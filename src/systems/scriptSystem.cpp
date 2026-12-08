@@ -476,6 +476,8 @@ void ScriptSystem::update(float deltaTime) { m_impl->update(deltaTime); }
 
 void ScriptSystem::entityDestroyed(Entity entity) { m_impl->owned.release(entity); }
 
+void ScriptSystem::clearAreaOwnership() { m_impl->owned.clearAreas(); }
+
 void ScriptSystem::reset() {
   Impl &impl = *m_impl;
   impl.owned.releaseAll(); // the entities are replaced wholesale: what their scripts opened goes with them

@@ -66,6 +66,44 @@ const std::string &Engine::getScenePath() const {
   return scene ? scene->path : kNoScene;
 }
 
+const std::string &Engine::getGamePath() const {
+  const EntityManager::Scene *game = m_entityManager.gameScene();
+  return game ? game->path : kNoScene;
+}
+
+bool Engine::loadGame(std::string_view path) {
+  if (path.empty()) {
+    unloadGame();
+    return true;
+  }
+  auto &serializer = m_systemManager.getSystem<SceneSerializer>();
+  const bool wasRuntime = m_entityManager.creatingRuntime();
+  m_entityManager.setCreatingRuntime(false);
+  const bool loaded = serializer.loadGame(std::string(path));
+  m_entityManager.setCreatingRuntime(wasRuntime);
+  if (!loaded)
+    return false;
+  const int gameId = m_entityManager.gameSceneId();
+  if (gameId != -1) {
+    applySavedProgress(gameId);
+    markSceneClean(gameId);
+  }
+  clearHistory();
+  return true;
+}
+
+void Engine::unloadGame() {
+  const int gameId = m_entityManager.gameSceneId();
+  if (gameId == -1)
+    return;
+  m_savedHash.erase(gameId);
+  m_unmarkedScenes.erase(gameId);
+  m_systemManager.getSystem<SceneSerializer>().unloadGame();
+  m_dirtyValid = false;
+  m_systemManager.getSystem<EditorUISystem>().pruneSelection(m_entityManager);
+  clearHistory();
+}
+
 std::vector<std::string> Engine::loadedScenes() const {
   std::vector<std::string> paths;
   for (const EntityManager::Scene &scene : m_entityManager.scenes())
@@ -82,7 +120,7 @@ bool Engine::setActiveScene(std::string_view path) {
 }
 
 bool Engine::moveToScene(Entity entity, std::string_view path) {
-  const int scene = m_entityManager.findSceneByKey(SceneSerializer::sceneKey(std::string(path)));
+  const int scene = m_entityManager.findAnySceneByKey(SceneSerializer::sceneKey(std::string(path)));
   if (scene == -1 || !m_entityManager.isAlive(entity) || m_entityManager.sceneOf(entity) == -1)
     return false;
   if (m_entityManager.sceneOf(entity) == scene)
@@ -124,11 +162,15 @@ void Engine::refreshDirty() const {
   const SceneSerializer &serializer = m_systemManager.getSystem<SceneSerializer>();
   markUnmarkedScenes();
   static const size_t kEmpty = std::hash<std::string>{}("[]"); // a scene nothing was made in
-  for (const EntityManager::Scene &scene : m_entityManager.scenes()) {
+  auto checkScene = [&](const EntityManager::Scene &scene) {
     const auto saved = m_savedHash.find(scene.id);
     if (std::hash<std::string>{}(serializer.fingerprint(scene.id)) != (saved == m_savedHash.end() ? kEmpty : saved->second))
       m_dirtyScenes.insert(scene.id);
-  }
+  };
+  if (const EntityManager::Scene *game = m_entityManager.gameScene())
+    checkScene(*game);
+  for (const EntityManager::Scene &scene : m_entityManager.scenes())
+    checkScene(scene);
   m_dirtyValid = true;
   m_dirtyRevision = m_editRevision;
 }
@@ -140,13 +182,16 @@ bool Engine::isSceneDirty() const {
 
 bool Engine::isSceneDirty(std::string_view path) const {
   refreshDirty();
-  const int id = m_entityManager.findSceneByKey(SceneSerializer::sceneKey(std::string(path)));
+  const int id = m_entityManager.findAnySceneByKey(SceneSerializer::sceneKey(std::string(path)));
   return id != -1 && m_dirtyScenes.count(id) > 0;
 }
 
 std::vector<std::string> Engine::dirtyScenes() const {
   refreshDirty();
   std::vector<std::string> paths;
+  if (const EntityManager::Scene *game = m_entityManager.gameScene())
+    if (m_dirtyScenes.count(game->id))
+      paths.push_back(game->path);
   for (const EntityManager::Scene &scene : m_entityManager.scenes())
     if (m_dirtyScenes.count(scene.id))
       paths.push_back(scene.path);
@@ -155,7 +200,7 @@ std::vector<std::string> Engine::dirtyScenes() const {
 
 bool Engine::saveSceneTo(int scene, std::string_view path) {
   const std::string key = SceneSerializer::sceneKey(std::string(path));
-  const int other = m_entityManager.findSceneByKey(key);
+  const int other = m_entityManager.findAnySceneByKey(key);
   if (other != -1 && other != scene) {
     LOG_E("[Engine] Not saving to %s: it is another open scene's file", std::string(path).c_str());
     return false;
@@ -177,7 +222,7 @@ bool Engine::saveScene(std::string_view path) {
 }
 
 bool Engine::saveOpenScene(std::string_view path) {
-  const int scene = m_entityManager.findSceneByKey(SceneSerializer::sceneKey(std::string(path)));
+  const int scene = m_entityManager.findAnySceneByKey(SceneSerializer::sceneKey(std::string(path)));
   if (scene == -1) {
     LOG_W("[Engine] saveOpenScene: %s is not open", std::string(path).c_str());
     return false;
@@ -187,6 +232,9 @@ bool Engine::saveOpenScene(std::string_view path) {
 
 bool Engine::saveAllScenes() {
   bool ok = true;
+  if (const EntityManager::Scene *game = m_entityManager.gameScene())
+    if (!game->path.empty())
+      ok = saveSceneTo(game->id, game->path) && ok;
   const std::vector<EntityManager::Scene> scenes = m_entityManager.scenes();
   for (const EntityManager::Scene &scene : scenes) {
     if (scene.path.empty()) {
@@ -288,6 +336,17 @@ void Engine::loadSceneAdditive(std::string_view path) {
   request.kind = PendingScene::Kind::Additive;
   request.path = std::string(path);
   queueScene(std::move(request));
+  m_systemManager.getSystem<StreamingSystem>().registerScriptArea(path);
+}
+
+void Engine::queueAlwaysArea(const std::string &path) {
+  const std::string key = SceneSerializer::sceneKey(path);
+  if (willBeOpen(key))
+    return;
+  PendingScene request;
+  request.kind = PendingScene::Kind::Additive;
+  request.path = path;
+  queueScene(std::move(request));
 }
 
 bool Engine::unloadScene(std::string_view path) {
@@ -346,22 +405,28 @@ void Engine::applyPendingScene() {
     m_newScenePending = false;
     m_pendingScenes.clear(); // the newer request wins
     m_systemManager.getSystem<StreamingSystem>().reset();
+    m_systemManager.getSystem<ScriptSystem>().clearAreaOwnership();
     m_teleportEntity = -1; // a teleport waiting was into the scenes that are gone: no callback
+    m_holdingStartup = false;
     m_entityManager.setCreatingRuntime(false); // a scene's own entities, so Save writes them
-    m_systemManager.getSystem<SceneSerializer>().clear();
+    m_systemManager.getSystem<SceneSerializer>().clear(false); // keep Game layer
     m_entityManager.closeAllScenes();
     m_systemManager.getSystem<EditorUISystem>().pruneSelection(m_entityManager);
     // Looks down at the origin from a bit above and behind; the light shines from above, a little slanted
     // (the first of them opens the untitled scene)
-    createCameraEntity("Camera", glm::vec3(0.0f, 3.0f, 8.0f), 0.0f, -15.0f, 60.0f);
+    const bool needCamera = m_systemManager.getSystem<CameraSystem>().getActiveCamera() == -1;
+    createCameraEntity("Camera", glm::vec3(0.0f, 3.0f, 8.0f), 0.0f, -15.0f, 60.0f, needCamera);
     createLightEntity("Sun", glm::vec3(0.0f, 10.0f, 0.0f), glm::vec3(-0.4f, -1.0f, -0.3f), glm::vec3(1.0f),
                       LightType::Directional, 1.0f, 0.0f, 0.0f);
     setAmbient(glm::vec3(1.0f), 0.2f); // the fill a Light's own ambient used to give
     m_entityManager.setCreatingRuntime(true);
     m_systemManager.getSystem<NavigationSystem>().clear();
     clearHistory();
-    m_savedHash.clear();
-    m_unmarkedScenes.clear();
+    const int gameId = m_entityManager.gameSceneId();
+    for (auto it = m_savedHash.begin(); it != m_savedHash.end();)
+      it = (gameId != -1 && it->first == gameId) ? std::next(it) : m_savedHash.erase(it);
+    for (auto it = m_unmarkedScenes.begin(); it != m_unmarkedScenes.end();)
+      it = (gameId != -1 && *it == gameId) ? std::next(it) : m_unmarkedScenes.erase(it);
     markSceneClean(m_entityManager.activeScene());
     return;
   }
@@ -444,12 +509,18 @@ void Engine::applyPendingScene() {
       updateNavigation();
     } else {
       m_systemManager.getSystem<StreamingSystem>().reset(); // the areas were of the old level
+      m_systemManager.getSystem<ScriptSystem>().clearAreaOwnership();
       m_teleportEntity = -1;
+      m_holdingStartup = false;
       m_systemManager.getSystem<NavigationSystem>().clear(); // the map was of the old level
       m_camera.applyRememberedFollow();
-      m_savedHash.clear();
-      m_unmarkedScenes.clear();
-      applySceneWorld(); // the scene's own world, before its script hears of the scene (the script's start wins)
+      const int gameId = m_entityManager.gameSceneId();
+      for (auto it = m_savedHash.begin(); it != m_savedHash.end();)
+        it = (gameId != -1 && it->first == gameId) ? std::next(it) : m_savedHash.erase(it);
+      for (auto it = m_unmarkedScenes.begin(); it != m_unmarkedScenes.end();)
+        it = (gameId != -1 && *it == gameId) ? std::next(it) : m_unmarkedScenes.erase(it);
+      applySceneWorld(); // the scene's own areas, before its script hears of the scene (the script's start wins)
+      beginStartupHold(); // hold clock & show loading screen until focus's areas are loaded
     }
     clearHistory();
     if (request.streamed && !m_systemManager.getSystem<EditorUISystem>().m_renderUI) {
@@ -542,6 +613,7 @@ void Engine::applyPlayModeRequest() {
     refreshPinnedMaterials();
     m_playMode = PlayMode::Testing;
     applySavedProgress(); // the game starts with what the save slot says it destroyed gone (back at Stop)
+    beginStartupHold();   // wait for focus's areas if not loaded yet so the player does not fall
     LOG_I("[Engine] Play: %zu entities saved", m_entityManager.count());
     return;
   }
@@ -564,6 +636,7 @@ void Engine::applyPlayModeRequest() {
     m_pendingScenes.clear();
     m_systemManager.getSystem<StreamingSystem>().reset();
     m_teleportEntity = -1; // a teleport of the session is moot too
+    m_holdingStartup = false;
     applySceneWorld(); // the world of the scene restored, as it was when the scene became active
     m_systemManager.getSystem<ScriptSystem>().reset();
     m_systemManager.getSystem<MenuSystem>().closeAll();
@@ -704,7 +777,7 @@ Entity Engine::instantiate(std::string_view path, glm::vec3 position, glm::vec3 
 Skybox &Engine::sceneSky() {
   Skybox *sky = nullptr;
   m_componentManager.forEachComponent<Skybox>([&](Entity entity, Skybox &skybox) {
-    if (!sky && !has<Hidden>(entity))
+    if (!sky && !has<Hidden>(entity) && !m_entityManager.isAreaEntity(entity))
       sky = &skybox;
   });
   if (sky)
@@ -717,7 +790,7 @@ Skybox &Engine::sceneSky() {
 const Skybox *Engine::findSceneSky() {
   const Skybox *sky = nullptr;
   m_componentManager.forEachComponent<Skybox>([&](Entity entity, Skybox &skybox) {
-    if (!sky && !has<Hidden>(entity))
+    if (!sky && !has<Hidden>(entity) && !m_entityManager.isAreaEntity(entity))
       sky = &skybox;
   });
   return sky;
@@ -775,12 +848,12 @@ void Engine::applySavedProgress(int sceneId) {
     return; // the editor edits the scene as its file has it
   const GameProgress &progress = m_systemManager.getSystem<GameProgress>();
   auto &sceneSystem = m_systemManager.getSystem<SceneSystem>();
-  for (const EntityManager::Scene &scene : std::vector<EntityManager::Scene>(m_entityManager.scenes())) {
+  auto applyTo = [&](const EntityManager::Scene &scene) {
     if ((sceneId != -1 && scene.id != sceneId) || scene.key.empty())
-      continue;
+      return;
     const std::vector<std::string> destroyed = progress.destroyedIn(EngineConfig::relativePath(scene.key));
     if (destroyed.empty())
-      continue;
+      return;
     const std::unordered_set<std::string> gone(destroyed.begin(), destroyed.end());
     size_t count = 0;
     for (Entity entity : m_entityManager.entitiesOf(scene.id)) {
@@ -796,7 +869,11 @@ void Engine::applySavedProgress(int sceneId) {
       m_systemManager.getSystem<NavigationSystem>().markDirty();
       LOG_I("[Save] %zu entities of %s stay destroyed (save slot %d)", count, scene.path.c_str(), progress.slot());
     }
-  }
+  };
+  if (const EntityManager::Scene *game = m_entityManager.gameScene())
+    applyTo(*game);
+  for (const EntityManager::Scene &scene : std::vector<EntityManager::Scene>(m_entityManager.scenes()))
+    applyTo(scene);
 }
 
 bool Engine::useSaveSlot(int slot) {

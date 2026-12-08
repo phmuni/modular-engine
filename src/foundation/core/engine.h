@@ -603,6 +603,14 @@ public:
   const std::string &getActiveScene() const { return getScenePath(); }
   // False if that file is not open
   bool setActiveScene(std::string_view path);
+  // Loads the Game layer file (player, camera, HUD, managers) into the dedicated Game slot: loaded once before the
+  // first scene, survives loadScene, and is reset by editor Stop like everything else. Empty path unloads it.
+  bool loadGame(std::string_view path);
+  void unloadGame();
+  const std::string &getGamePath() const;
+  // Loads or unloads an area of the active scene (used for `script` areas: streaming.load / streaming.unload).
+  bool loadArea(std::string_view scene);
+  bool unloadArea(std::string_view scene);
   // Streaming of scenes by distance (see streamingSystem.h and the README): a world file lists areas (scene files
   // with a bounding box), and while it is on, the areas near the focus are loaded (as additive scenes, in the
   // background, with no loading screen) and the far ones unloaded. `worldPath` is relative to assets/ like a scene
@@ -974,10 +982,14 @@ private:
   // A teleport (see teleport): the entity moved, waiting for its areas (-1: none); finished in updateTeleport, each
   // frame after streaming, or at once when there is nothing to wait for
   Entity m_teleportEntity = -1;
+  bool m_holdingStartup = false; // scene startup or editor Play waiting for focus's areas to load
   std::vector<std::function<void(Entity)>> m_teleportListeners;
   std::vector<std::function<void(Entity, Entity)>> m_lockListeners;
   void updateTeleport();
   void finishTeleport(Entity entity);
+  void beginStartupHold();
+  void updateStartupHold();
+  bool isHoldingForAreas() const { return m_teleportEntity != -1 || m_holdingStartup; }
   float teleportProgress() const;
   // The Skybox the scene uses (the first visible one, made if there is none), or null
   Skybox &sceneSky();
@@ -1111,6 +1123,8 @@ private:
   void queueScene(PendingScene request);
   // loadSceneAdditive and unloadScene for the streaming system: false when there is nothing to do
   bool queueStreamed(PendingScene::Kind kind, const std::string &path, const glm::vec3 &min, const glm::vec3 &max);
+  // Loads an `always` area non-streamed (loading screen waits) without registering it as a dynamic `script` area
+  void queueAlwaysArea(const std::string &path);
   void preparePendingScenes();
   bool willBeOpen(const std::string &key) const;
   bool m_newScenePending = false;

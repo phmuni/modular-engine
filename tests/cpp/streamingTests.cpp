@@ -148,7 +148,7 @@ TEST_CASE(streaming_always_scenes_load_at_the_start_and_are_never_streamed_out) 
   openHub(engine, steps, focus);
   steps.step(0, [&engine, focus] {
     CHECK(engine.startStreaming(fixture("world_always.json"), *focus));
-    CHECK_EQ(engine.streamingAreas().size(), size_t(1)); // the always scene is not an area
+    CHECK_EQ(engine.streamingAreas().size(), size_t(2)); // 1 always area + 1 distance area
   });
   steps.until([&engine] { return engine.findEntity("Always Floor") != -1; }, "the always scene", 120);
   steps.step(30, [&engine] {
@@ -532,7 +532,8 @@ TEST_CASE(scene_world_starts_when_its_scene_becomes_active_with_the_focus_entity
     CHECK(engine.isStreaming());
     CHECK_EQ(engine.streamingWorldPath(), fixture("world.json"));
     CHECK_NEAR(engine.streamingAreas()[0].distance, 10.0f, 0.01f);
-    CHECK(engine.sceneWorld(scene) == (SceneWorld{fixture("world.json"), "Walker"}));
+    CHECK_EQ(engine.sceneWorld(scene).focus, std::string("Walker"));
+    CHECK_EQ(engine.sceneWorld(scene).areas.size(), size_t(3));
   });
 }
 
@@ -662,7 +663,8 @@ TEST_CASE(scene_world_round_trips_through_save_and_load) {
   steps.step(2, [&engine, saved] { engine.loadScene(saved); });
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the saved scene to load", 300);
   steps.step(0, [&engine, saved, none] {
-    CHECK(engine.sceneWorld(saved) == (SceneWorld{fixture("world.json"), "Walker"}));
+    CHECK_EQ(engine.sceneWorld(saved).focus, std::string("Walker"));
+    CHECK_EQ(engine.sceneWorld(saved).areas.size(), size_t(3));
     CHECK(engine.isStreaming());
     engine.loadScene(none);
   });

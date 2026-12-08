@@ -58,6 +58,7 @@ public:
     m_rcasShader = rcas;
   }
   void setSkyboxShader(uint32_t handle) { m_skyboxShader = handle; }
+  void setEntityManager(const EntityManager *entityManager) { m_entityManager = entityManager; }
   void markBatchesDirty();
   // The seconds custom surface shaders see as `time`: the game clock (the engine sets it every frame)
   void setShaderTime(float seconds) { m_shaderTime = seconds; }
@@ -205,6 +206,7 @@ private:
   uint32_t m_easuShader = 0;
   uint32_t m_rcasShader = 0;
   Renderer m_renderer;
+  const EntityManager *m_entityManager = nullptr;
   // The first Skybox component's panorama, behind the opaque geometry
   SceneEnvironment m_environment;
   Ibl m_ibl;

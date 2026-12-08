@@ -307,7 +307,7 @@ void Engine::update(bool &isRunning, bool pollInput) {
   }
 
   auto &timeSystem = m_systemManager.getSystem<TimeSystem>();
-  timeSystem.setPaused(state.isToggled(Toggle::Paused) || isFrozen() || isTeleporting()); // a teleport holds the game
+  timeSystem.setPaused(state.isToggled(Toggle::Paused) || isFrozen() || isHoldingForAreas()); // teleport or startup hold
   timeSystem.update();
 
   // The camera runs on real time, so it can still fly around a paused scene
@@ -393,10 +393,12 @@ void Engine::update(bool &isRunning, bool pollInput) {
     // Areas near the focus load and far ones unload (what it asks for is made at the end of a coming frame)
     m_systemManager.getSystem<StreamingSystem>().update(isFrozen());
     updateTeleport(); // a teleport waiting for its areas ends when they are in
-    // The loading screen follows what that left pending (a scene load, or a teleport's areas)
+    updateStartupHold(); // startup/Play waiting for the focus's areas ends when they are in
+    // The loading screen follows what that left pending (a scene load, or a teleport/startup hold's areas)
     const bool loadingScene = isLoadingScene();
-    m_systemManager.getSystem<LoadingScreen>().update(timeSystem.getUnscaledDeltaTime(), loadingScene || (isTeleporting() && !isFrozen()),
-                                                       loadingScene ? sceneLoadProgress() : teleportProgress());
+    m_systemManager.getSystem<LoadingScreen>().update(timeSystem.getUnscaledDeltaTime(),
+                                                      loadingScene || (isHoldingForAreas() && !isFrozen()),
+                                                      loadingScene ? sceneLoadProgress() : teleportProgress());
   }
 
   // Bodies fall, collide and push; then children follow where their parents went this frame
@@ -861,6 +863,7 @@ bool Engine::loadResources() {
   m_systemManager.getSystem<RenderSystem>().setPostProcessShaders(tonemap, bloomDownsample, bloomUpsample, composite);
   m_systemManager.getSystem<RenderSystem>().setAntialiasingShaders(fxaa, fsrEasu, fsrRcas);
   m_systemManager.getSystem<RenderSystem>().setSkyboxShader(skybox);
+  m_systemManager.getSystem<RenderSystem>().setEntityManager(&m_entityManager);
 
   auto &particleSystem = m_systemManager.getSystem<ParticleSystem>();
   particleSystem.setShaderHandle(particleShader);

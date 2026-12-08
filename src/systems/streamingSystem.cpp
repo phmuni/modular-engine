@@ -173,25 +173,29 @@ bool validateWorld(const StreamingWorld &world, std::string &error) {
       error = "an area has no scene file";
       return false;
     }
-    if (area.min.x > area.max.x || area.min.y > area.max.y || area.min.z > area.max.z) {
-      error = named + "bounds min is above max";
-      return false;
+    if (area.load == AreaLoadMode::Distance || area.hasBounds) {
+      if (area.min.x > area.max.x || area.min.y > area.max.y || area.min.z > area.max.z) {
+        error = named + "bounds min is above max";
+        return false;
+      }
     }
     if (!std::isfinite(area.margin) || area.margin < 0.0f) {
       error = named + "margin must be 0 or more";
       return false;
     }
-    // Its own distances, or the top-level ones it inherits
-    const float load = area.ownDistances ? area.loadDistance : world.loadDistance;
-    const float unload = area.ownDistances ? area.unloadDistance : world.unloadDistance;
-    if (!std::isfinite(load) || !std::isfinite(unload) || load < 0.0f || unload < 0.0f) {
-      error = named + "no loadDistance or unloadDistance (here or at the top of the file)";
-      return false;
-    }
-    if (unload <= load) {
-      error = named + "unloadDistance (" + std::to_string(unload) + ") must be greater than loadDistance (" +
-              std::to_string(load) + ")";
-      return false;
+    if (area.load == AreaLoadMode::Distance) {
+      // Its own distances, or the top-level ones it inherits
+      const float load = area.ownDistances ? area.loadDistance : world.loadDistance;
+      const float unload = area.ownDistances ? area.unloadDistance : world.unloadDistance;
+      if (!std::isfinite(load) || !std::isfinite(unload) || load < 0.0f || unload < 0.0f) {
+        error = named + "no loadDistance or unloadDistance (here or at the top of the file)";
+        return false;
+      }
+      if (unload <= load) {
+        error = named + "unloadDistance (" + std::to_string(unload) + ") must be greater than loadDistance (" +
+                std::to_string(load) + ")";
+        return false;
+      }
     }
     if (!std::filesystem::exists(EngineConfig::resolveAsset(area.scene))) {
       error = "the scene " + area.scene + " does not exist";
@@ -319,18 +323,165 @@ bool StreamingSystem::start(std::string_view worldPath, Entity focus) {
   m_areas.clear();
   m_warned.clear();
   m_removed.clear();
+  for (const std::string &scene : m_always) {
+    Area area;
+    area.info.scene = scene;
+    area.info.load = AreaLoadMode::Always;
+    area.info.hasBounds = false;
+    area.key = SceneSerializer::sceneKey(scene);
+    m_areas.push_back(std::move(area));
+  }
   for (auto &[key, info] : world.areas) {
     Area area;
     area.info = std::move(info);
+    area.info.load = AreaLoadMode::Distance;
+    area.info.hasBounds = true;
     area.key = key;
     m_areas.push_back(std::move(area));
   }
   prunePins();
   for (const std::string &scene : m_always)
-    m_engine.loadSceneAdditive(scene); // does nothing for one that is open or already asked for
-  sync();                              // the areas that are open already
+    m_engine.queueAlwaysArea(scene); // non-streamed: loading screen waits, not registered as script area
+  sync();                            // the areas that are open already
   LOG_I("[Streaming] %s: %zu areas, %zu always loaded", m_worldPath.c_str(), m_areas.size(), m_always.size());
   return true;
+}
+
+bool StreamingSystem::startFromScene(const SceneWorld &sceneWorld, Entity focus) {
+  StreamingWorld sw;
+  sw.loadDistance = sceneWorld.loadDistance;
+  sw.unloadDistance = sceneWorld.unloadDistance;
+  for (const SceneArea &sa : sceneWorld.areas) {
+    StreamingArea area;
+    area.scene = sa.scene;
+    area.load = sa.load;
+    area.hasBounds = sa.hasBounds;
+    area.min = sa.min;
+    area.max = sa.max;
+    area.ownDistances = sa.ownDistances;
+    area.loadDistance = sa.ownDistances ? sa.loadDistance : sceneWorld.loadDistance;
+    area.unloadDistance = sa.ownDistances ? sa.unloadDistance : sceneWorld.unloadDistance;
+    area.autoBounds = sa.autoBounds;
+    area.margin = sa.margin;
+    sw.areas.push_back(std::move(area));
+  }
+  std::string why;
+  if (!validateWorld(sw, why)) {
+    m_error = why;
+    LOG_E("[Streaming] %s", m_error.c_str());
+    return false;
+  }
+
+  m_error.clear();
+  m_active = true;
+  m_focus = focus;
+  m_worldPath = sceneWorld.world; // empty for v3 scenes, legacy path if migrated from v2
+  m_defaultLoad = sw.loadDistance;
+  m_defaultUnload = sw.unloadDistance;
+  m_always.clear();
+  m_areas.clear();
+  m_warned.clear();
+  m_removed.clear();
+  for (const StreamingArea &info : sw.areas) {
+    Area area;
+    area.info = info;
+    area.key = SceneSerializer::sceneKey(info.scene);
+    if (info.load == AreaLoadMode::Always)
+      m_always.push_back(info.scene);
+    m_areas.push_back(std::move(area));
+  }
+  prunePins();
+  for (const std::string &scene : m_always)
+    m_engine.queueAlwaysArea(scene);
+  sync();
+  LOG_I("[Streaming] Scene areas: %zu total (%zu always)", m_areas.size(), m_always.size());
+  return true;
+}
+
+bool StreamingSystem::loadArea(std::string_view scene) {
+  const std::string key = SceneSerializer::sceneKey(std::string(scene));
+  for (Area &area : m_areas) {
+    if (area.key != key)
+      continue;
+    if (area.info.state == StreamingState::Loaded || area.info.state == StreamingState::Loading)
+      return true;
+    if (area.info.state == StreamingState::Unloading) {
+      auto &pending = m_engine.m_pendingScenes;
+      pending.erase(std::remove_if(pending.begin(), pending.end(),
+                                   [&](const Engine::PendingScene &request) {
+                                     return request.kind == Engine::PendingScene::Kind::Unload &&
+                                            SceneSerializer::sceneKey(request.path) == key;
+                                   }),
+                    pending.end());
+      area.info.state = StreamingState::Loaded;
+      return true;
+    }
+    area.failed = false;
+    if (m_engine.queueStreamed(Engine::PendingScene::Kind::Additive, area.info.scene, area.info.min, area.info.max)) {
+      area.info.state = StreamingState::Loading;
+      return true;
+    }
+    return false;
+  }
+  LOG_W("[Streaming] load: %s is not an area of the active scene", std::string(scene).c_str());
+  return false;
+}
+
+bool StreamingSystem::unloadArea(std::string_view scene) {
+  const std::string key = SceneSerializer::sceneKey(std::string(scene));
+  for (Area &area : m_areas) {
+    if (area.key != key)
+      continue;
+    if (area.info.state == StreamingState::Unloaded)
+      return true;
+    if (area.info.state == StreamingState::Loading) {
+      auto &pending = m_engine.m_pendingScenes;
+      pending.erase(std::remove_if(pending.begin(), pending.end(),
+                                   [&](const Engine::PendingScene &request) {
+                                     return request.kind == Engine::PendingScene::Kind::Additive &&
+                                            SceneSerializer::sceneKey(request.path) == key;
+                                   }),
+                    pending.end());
+      area.info.state = StreamingState::Unloaded;
+      if (area.dynamic)
+        m_areas.erase(std::remove_if(m_areas.begin(), m_areas.end(), [&](const Area &a) { return a.key == key; }),
+                      m_areas.end());
+      return true;
+    }
+    if (area.info.state == StreamingState::Unloading)
+      return true;
+    // Loaded: active scene cannot be unloaded
+    const EntityManager &entities = m_engine.getEntityManager();
+    const int id = entities.findSceneByKey(area.key);
+    if (id == -1 || id == entities.activeScene())
+      return false;
+    if (m_engine.queueStreamed(Engine::PendingScene::Kind::Unload, area.info.scene, area.info.min, area.info.max)) {
+      area.info.state = StreamingState::Unloading;
+      return true;
+    }
+    return false;
+  }
+  // Not in m_areas: fall back to unloading an open non-active scene by key
+  const EntityManager &entities = m_engine.getEntityManager();
+  const int id = entities.findSceneByKey(key);
+  if (id != -1 && id != entities.activeScene())
+    return m_engine.unloadScene(entities.findScene(id)->path);
+  return false;
+}
+
+void StreamingSystem::registerScriptArea(std::string_view scene) {
+  const std::string key = SceneSerializer::sceneKey(std::string(scene));
+  for (const Area &area : m_areas)
+    if (area.key == key)
+      return; // already listed in the scene's areas
+  Area area;
+  area.info.scene = std::string(scene);
+  area.info.load = AreaLoadMode::Script;
+  area.info.hasBounds = false;
+  area.info.state = StreamingState::Loading;
+  area.key = key;
+  area.dynamic = true;
+  m_areas.push_back(std::move(area));
 }
 
 StreamingWorld StreamingSystem::world() const {
@@ -341,7 +492,8 @@ StreamingWorld StreamingSystem::world() const {
   result.unloadDistance = m_defaultUnload;
   result.always = m_always;
   for (const Area &area : m_areas)
-    result.areas.push_back(area.info);
+    if (!area.dynamic && area.info.load != AreaLoadMode::Always)
+      result.areas.push_back(area.info);
   return result;
 }
 
@@ -353,7 +505,7 @@ bool StreamingSystem::setWorld(const StreamingWorld &edited, std::string *error)
   StreamingWorld next = edited;
   // An area without its own distances has the top-level ones, whatever it was given
   for (StreamingArea &area : next.areas)
-    if (!area.ownDistances) {
+    if (area.load == AreaLoadMode::Distance && !area.ownDistances) {
       area.loadDistance = edited.loadDistance;
       area.unloadDistance = edited.unloadDistance;
     }
@@ -365,6 +517,19 @@ bool StreamingSystem::setWorld(const StreamingWorld &edited, std::string *error)
   // The areas that stay keep their state (a loaded one stays loaded); a removed one that is open or loading is
   // unloaded (unloadRemoved), unless the new world still loads its scene as an `always` one
   std::vector<Area> areas;
+  for (const std::string &scene : next.always) {
+    Area area;
+    area.info.scene = scene;
+    area.info.load = AreaLoadMode::Always;
+    area.info.hasBounds = false;
+    area.key = SceneSerializer::sceneKey(scene);
+    for (const Area &old : m_areas)
+      if (old.key == area.key) {
+        area.info.state = old.info.state;
+        area.failed = old.failed;
+      }
+    areas.push_back(std::move(area));
+  }
   for (const StreamingArea &info : next.areas) {
     Area area;
     area.info = info;
@@ -377,13 +542,16 @@ bool StreamingSystem::setWorld(const StreamingWorld &edited, std::string *error)
       }
     areas.push_back(std::move(area));
   }
+  // Keep dynamic script areas (opened via loadSceneAdditive)
+  for (const Area &old : m_areas)
+    if (old.dynamic &&
+        std::none_of(areas.begin(), areas.end(), [&](const Area &area) { return area.key == old.key; }))
+      areas.push_back(old);
   m_defaultLoad = next.loadDistance;
   m_defaultUnload = next.unloadDistance;
   m_always = next.always;
   for (const Area &old : m_areas) {
-    const bool kept = std::any_of(areas.begin(), areas.end(), [&](const Area &area) { return area.key == old.key; }) ||
-                      std::any_of(next.always.begin(), next.always.end(),
-                                  [&](const std::string &scene) { return SceneSerializer::sceneKey(scene) == old.key; });
+    const bool kept = std::any_of(areas.begin(), areas.end(), [&](const Area &area) { return area.key == old.key; });
     if (!kept && old.info.state != StreamingState::Unloaded)
       m_removed.push_back(old);
   }
@@ -394,7 +562,7 @@ bool StreamingSystem::setWorld(const StreamingWorld &edited, std::string *error)
   m_areas = std::move(areas);
   prunePins();
   for (const std::string &scene : m_always)
-    m_engine.loadSceneAdditive(scene); // does nothing for one that is open or already asked for
+    m_engine.queueAlwaysArea(scene);
   sync();
   if (error)
     error->clear();
@@ -406,7 +574,7 @@ void StreamingSystem::stop(bool unloadAreas) {
     return;
   if (unloadAreas) {
     for (Area &area : m_areas)
-      if (area.info.state == StreamingState::Loaded && !isProtected(area) &&
+      if (area.info.load == AreaLoadMode::Distance && area.info.state == StreamingState::Loaded && !isProtected(area) &&
           m_engine.queueStreamed(Engine::PendingScene::Kind::Unload, area.info.scene, area.info.min, area.info.max))
         area.info.state = StreamingState::Unloading;
   }
@@ -453,7 +621,7 @@ std::vector<StreamingArea> StreamingSystem::areas() const {
   const bool measured = focusPosition(focus);
   for (const Area &area : m_areas) {
     result.push_back(area.info);
-    result.back().distance = measured ? distanceToBox(focus, area.info.min, area.info.max) : -1.0f;
+    result.back().distance = (measured && area.info.hasBounds) ? distanceToBox(focus, area.info.min, area.info.max) : -1.0f;
   }
   return result;
 }
@@ -585,6 +753,12 @@ void StreamingSystem::sync() {
       break;
     }
   }
+  // Drop dynamic script areas (opened via loadSceneAdditive) once they have unloaded
+  m_areas.erase(std::remove_if(m_areas.begin(), m_areas.end(),
+                               [](const Area &area) {
+                                 return area.dynamic && area.info.state == StreamingState::Unloaded;
+                               }),
+                m_areas.end());
   for (const auto &[scene, loaded] : announcements)
     announce(loaded ? m_loaded : m_unloaded, scene, loaded);
 }
@@ -607,8 +781,11 @@ void StreamingSystem::unloadRemoved() {
 }
 
 void StreamingSystem::update(bool frozen) {
-  if (!m_active)
+  if (!m_active) {
+    if (!m_areas.empty())
+      sync();
     return;
+  }
   sync();
   unloadRemoved();
   glm::vec3 focus;
@@ -617,10 +794,12 @@ void StreamingSystem::update(bool frozen) {
     return;
 
   // Which to load: the nearest of those in range; which to unload: the farthest of those out of range. A held point
-  // counts as a second focus: the distance is the nearer of the two.
+  // counts as a second focus: the distance is the nearer of the two. Only `distance` areas participate.
   Area *toLoad = nullptr, *toUnload = nullptr;
   float nearest = 0.0f, farthest = 0.0f;
   for (Area &area : m_areas) {
+    if (area.info.load != AreaLoadMode::Distance)
+      continue;
     float distance = hasFocus ? distanceToBox(focus, area.info.min, area.info.max) : std::numeric_limits<float>::max();
     if (m_holding)
       distance = std::min(distance, distanceToBox(m_hold, area.info.min, area.info.max));
@@ -654,7 +833,8 @@ void StreamingSystem::hold(const glm::vec3 &point) {
   m_holding = true;
   // Areas near the point that failed before get another try: a teleport there is a new visit
   for (Area &area : m_areas)
-    if (distanceToBox(point, area.info.min, area.info.max) <= area.info.loadDistance)
+    if (area.info.load == AreaLoadMode::Distance &&
+        distanceToBox(point, area.info.min, area.info.max) <= area.info.loadDistance)
       area.failed = false;
 }
 
@@ -663,7 +843,10 @@ std::pair<int, int> StreamingSystem::holdProgress() const {
     return {0, 0};
   int needed = 0, done = 0;
   for (const Area &area : m_areas) {
-    if (distanceToBox(m_hold, area.info.min, area.info.max) > area.info.loadDistance)
+    if (area.info.load == AreaLoadMode::Script)
+      continue;
+    if (area.info.load == AreaLoadMode::Distance &&
+        distanceToBox(m_hold, area.info.min, area.info.max) > area.info.loadDistance)
       continue;
     ++needed;
     if (area.info.state == StreamingState::Loaded || area.failed)

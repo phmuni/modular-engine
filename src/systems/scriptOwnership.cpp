@@ -3,6 +3,7 @@
 #include "systems/scriptOwnership.h"
 
 #include "foundation/core/engine.h"
+#include "systems/sceneSerializer.h"
 #include <filesystem>
 #include <vector>
 
@@ -96,6 +97,43 @@ bool ScriptOwnership::removeModel(const std::string &name) {
   return m_engine.ui().removeModel(name);
 }
 
+bool ScriptOwnership::loadArea(const std::string &path) {
+  const std::string key = SceneSerializer::sceneKey(path);
+  const bool wasOpen = m_engine.getEntityManager().findSceneByKey(key) != -1;
+  if (!m_engine.loadArea(path))
+    return false;
+  Holders &holders = m_areas[key];
+  if (m_current != -1 && wasOpen && holders.empty())
+    holders.global = true;
+  holders.add(m_current);
+  if (m_current != -1)
+    m_owners[m_current].areas.insert(key);
+  return true;
+}
+
+bool ScriptOwnership::unloadArea(const std::string &path) {
+  m_areas.erase(SceneSerializer::sceneKey(path));
+  return m_engine.unloadArea(path);
+}
+
+void ScriptOwnership::loadSceneAdditive(const std::string &path) {
+  const std::string key = SceneSerializer::sceneKey(path);
+  const bool wasOpen = m_engine.getEntityManager().findSceneByKey(key) != -1;
+  m_engine.loadSceneAdditive(path);
+  Holders &holders = m_areas[key];
+  if (m_current != -1 && wasOpen && holders.empty())
+    holders.global = true;
+  holders.add(m_current);
+  if (m_current != -1)
+    m_owners[m_current].areas.insert(key);
+}
+
+void ScriptOwnership::clearAreas() {
+  m_areas.clear();
+  for (auto &[owner, holdings] : m_owners)
+    holdings.areas.clear();
+}
+
 void ScriptOwnership::release(Entity owner) {
   if (owner == -1)
     return;
@@ -141,6 +179,16 @@ void ScriptOwnership::release(Entity owner) {
     m_engine.stopMusic(holdings.music);
   for (uint32_t handle : holdings.pushed)
     m_engine.popMusic(handle); // crossfades back to the track below
+  for (const std::string &key : holdings.areas) {
+    auto it = m_areas.find(key);
+    if (it == m_areas.end())
+      continue;
+    it->second.entities.erase(owner);
+    if (it->second.empty()) {
+      m_areas.erase(it);
+      m_engine.unloadArea(key);
+    }
+  }
 }
 
 void ScriptOwnership::releaseDead() {

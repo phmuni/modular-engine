@@ -40,11 +40,13 @@ class Engine;
 enum class StreamingState { Unloaded, Loading, Loaded, Unloading };
 const char *streamingStateName(StreamingState state);
 
-// An area of the world file as streaming sees it now
+// An area of the scene/world as streaming sees it now
 struct StreamingArea {
-  std::string scene; // as the world file spells it
+  std::string scene; // as the scene/world file spells it
+  AreaLoadMode load = AreaLoadMode::Distance;
   StreamingState state = StreamingState::Unloaded;
-  float distance = 0.0f; // from the focus to the box (0 inside it); -1 when there is no focus to measure from
+  float distance = 0.0f; // from the focus to the box (0 inside it); -1 when there is no focus or no bounds
+  bool hasBounds = true;
   glm::vec3 min{0.0f}, max{0.0f};
   float loadDistance = 0.0f, unloadDistance = 0.0f;
   bool ownDistances = false; // the file gives this area its own distances (else the top-level ones, as in loadDistance)
@@ -78,12 +80,20 @@ public:
   // any, keeps streaming). Starting while streaming replaces the world (what is loaded stays, and an area of the new
   // file that is already open counts as loaded).
   bool start(std::string_view worldPath, Entity focus);
+  // Starts from the active scene's embedded area list (format version 3).
+  bool startFromScene(const SceneWorld &sceneWorld, Entity focus);
+  // Loads or unloads an area by path (used by streaming.load / streaming.unload for `script` areas).
+  bool loadArea(std::string_view scene);
+  bool unloadArea(std::string_view scene);
+  // Registers an ad-hoc scene opened by loadSceneAdditive as a dynamic `script` area of the active scene.
+  void registerScriptArea(std::string_view scene);
   // Stops looking at distances. What is loaded stays open as plain additive scenes, or with `unloadAreas` the loaded
   // areas (not the `always` scenes) are unloaded, the ones that can be: never the last scene or the active one.
   void stop(bool unloadAreas);
   // Forgets the world without touching any scene: for the engine, when the scenes were replaced or restored
   void reset();
   bool isActive() const { return m_active; }
+  bool focusPosition(glm::vec3 &position) const;
   // A pinned area's scene is kept loaded by streaming (never unloaded for distance) until it is unpinned, by scene key.
   // Pinning an area that is unloading cancels that unload; one not loaded starts loading. Pins go with the area when it
   // leaves the world, and a start of another world forgets them (stop and reset too). The editor's Explorer pins the
@@ -122,8 +132,9 @@ public:
 private:
   struct Area {
     StreamingArea info;
-    std::string key; // SceneSerializer::sceneKey
+    std::string key;     // SceneSerializer::sceneKey
     bool failed = false; // the load did not happen: not asked for again until the focus has left its load distance
+    bool dynamic = false; // added at runtime via loadSceneAdditive (not listed in the scene file)
   };
   Engine &m_engine;
   bool m_active = false;
@@ -141,7 +152,6 @@ private:
   bool m_holding = false;
   glm::vec3 m_hold{0.0f};
 
-  bool focusPosition(glm::vec3 &position) const;
   bool isProtected(const Area &area);
   void unloadRemoved();
   void prunePins();

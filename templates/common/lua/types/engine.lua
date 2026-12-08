@@ -860,10 +860,24 @@ function engine.create(name, options) end
 ---@param entity Entity|nil
 function engine.destroy(entity) end
 
----Loads a scene file, replacing the current one (every open scene: this file is the only one open afterwards; see
----engine.loadSceneAdditive to keep them).
+---Loads a scene file, replacing the current place (the active scene, its areas, and runtime entities).
+---The Game layer (loaded with engine.loadGame or project.json's "game") survives the switch.
 ---@param path string Relative to assets/
 function engine.loadScene(path) end
+
+---Loads the Game layer file (player, camera, HUD, managers) into the dedicated Game slot.
+---Entities in the Game layer survive engine.loadScene and are reset on editor Stop like everything else.
+---Passing "" unloads the Game layer. Returns false if the file could not be read.
+---@param path string Relative to assets/
+---@return boolean
+function engine.loadGame(path) end
+
+---Unloads the Game layer and destroys its entities.
+function engine.unloadGame() end
+
+---The loaded Game layer file path, or "" if none is loaded.
+---@return string
+function engine.gamePath() end
 
 ---The active scene's file (the last one loaded with loadScene, until engine.setActiveScene picks another), "" before one was.
 ---@return string
@@ -1194,43 +1208,44 @@ function engine.sceneBounds(path) end
 
 -- streaming ----------------------------------------------------------------------------------------------------------
 
----One area of the world being streamed.
+---One area of the active scene.
 ---@class StreamingArea
----@field scene string The scene file, as the world file spells it
+---@field scene string The area's scene file path
+---@field load "always"|"distance"|"script" Load mode: with the scene, by distance from the focus, or via streaming.load/unload
 ---@field state "unloaded"|"loading"|"loaded"|"unloading"
----@field distance number From the focus to the area's box (0 inside it); -1 when there is nothing to measure from
+---@field distance number From the focus to the area's box (0 inside it); -1 when there is no focus or no bounds
 ---@field min vec3
 ---@field max vec3
 ---@field loadDistance number
 ---@field unloadDistance number
 
----Streaming of scenes by distance: a game made of areas (scene files next to each other) keeps loaded the ones near the
----player and unloads the far ones while it runs, with no loading screen. A world file (assets/worlds/name.json) lists
----`always` scenes (loaded when streaming starts, never streamed out) and `areas`, each a scene file with a `bounds` box
----(engine.sceneBounds measures one) and a `loadDistance` and `unloadDistance` (the second must be greater: the gap keeps
----an area from flickering), which can be set once at the top of the file. Each frame the distance from the focus to each
----box decides: the nearest area in load range starts loading (one start per frame), a far one unloads. The active scene,
----the scene the focus is in and, in the editor, a scene with unsaved changes are never unloaded. Nothing starts while the
----game is frozen in the editor. The game script gets onAreaLoaded(scene) and onAreaUnloaded(scene).
+---Area streaming for the active scene: a scene lists its areas (`areas` in the scene file, format version 3), each
+---with a load mode:
+--- - `"always"`: loaded with the scene (loading screen waits), never streamed out.
+--- - `"distance"`: streamed in/out by distance from the scene's `focus` entity (or active camera) using its `bounds`
+---   box (`engine.sceneBounds` measures one) and `loadDistance` / `unloadDistance`.
+--- - `"script"`: never loaded by distance; only `streaming.load(area)` loads it and `streaming.unload(area)` (or its
+---   owning entity being destroyed) unloads it.
+---The active scene, the scene the focus is in and, in the editor, an area with unsaved changes are never unloaded by
+---distance. Nothing starts while the game is frozen in the editor. The game script gets `onAreaLoaded(scene)` and
+---`onAreaUnloaded(scene)`.
 ---@class streaming
 streaming = {}
 
----Starts streaming a world file (relative to assets/). Distances are measured from `focus`, or from the camera without
----one. false when the file is not a valid world (streaming.error() says why; a world already streaming goes on).
----A scene's own world (its `world` and `worldFocus` keys in the scene file) starts when the scene becomes active: this
----call overrides it until the next active-scene change, which applies the new scene's world again (a scene without one
----stops the streaming).
+---Starts streaming a legacy world file (relative to assets/), applying its areas to the current scene until the next
+---scene switch. Distances are measured from `focus`, or from the camera without one. false when the file is not a
+---valid world (streaming.error() says why; streaming already active goes on).
 ---@param world string
 ---@param focus? Entity
 ---@return boolean
 function streaming.start(world, focus) end
 
----Stops. What is loaded stays open as plain additive scenes, unless `unloadAreas`: then the loaded areas go (not the
----always scenes and not the active scene).
+---Stops distance streaming. Loaded areas stay open unless `unloadAreas` is true, in which case loaded `distance` areas
+---unload (`always` areas and the active scene stay).
 ---@param unloadAreas? boolean
 function streaming.stop(unloadAreas) end
 
----Whether a world is streaming.
+---Whether area streaming is active for the current scene.
 ---@return boolean
 function streaming.isActive() end
 
@@ -1238,11 +1253,23 @@ function streaming.isActive() end
 ---@param focus? Entity
 function streaming.setFocus(focus) end
 
----The world's areas and where they stand now (empty when not streaming).
+---Loads an area of the active scene (typically one with `load = "script"`). When called from an entity's script, the
+---area belongs to that entity and unloads automatically when the entity is destroyed; from the game script, C++ or
+---`--script`, it is global until `streaming.unload` or a scene switch.
+---@param area string The area's scene path
+---@return boolean
+function streaming.load(area) end
+
+---Unloads an area of the active scene. Returns false if it is not loaded or is the active scene.
+---@param area string The area's scene path
+---@return boolean
+function streaming.unload(area) end
+
+---The active scene's areas and where they stand now (empty when none).
 ---@return StreamingArea[]
 function streaming.areas() end
 
----Why the last streaming.start failed ("" after one that worked).
+---Why the last streaming start failed ("" after one that worked).
 ---@return string
 function streaming.error() end
 

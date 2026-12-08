@@ -63,6 +63,13 @@ public:
   // documents that entity opened close. The latest script to make a model of a name is the one that holds it.
   std::shared_ptr<UiModel> model(const std::string &name, const ModelValue &initial, UiModel::Events events);
   bool removeModel(const std::string &name);
+  // Script-loaded areas (streaming.load / engine.loadSceneAdditive): owned by the entity whose script loaded them,
+  // unloaded when the last holding entity goes (global when loaded from the game script, C++ or --script).
+  bool loadArea(const std::string &path);
+  bool unloadArea(const std::string &path);
+  void loadSceneAdditive(const std::string &path);
+  // Forgets area ownership on a scene switch (areas never survive loadScene).
+  void clearAreas();
 
   // The entity is gone (or its scripts start over): closes what only it held, stops its music, cancels its timers and
   // tweens and drops its click handlers
@@ -92,6 +99,7 @@ private:
     std::set<std::string> documents;
     std::set<std::string> menus; // by menu name
     std::set<std::string> models; // data models it made, by name
+    std::set<std::string> areas;  // script-loaded area keys (SceneSerializer::sceneKey)
     uint32_t music = 0;          // the last base track it started: only one plays, and a newer one is left alone
     std::set<uint32_t> pushed;   // tracks it pushed on the music stack
   };
@@ -101,5 +109,6 @@ private:
   std::map<std::string, Holders> m_documents; // by path as written
   std::map<std::string, Holders> m_menus;
   std::map<std::string, Entity> m_models; // who made each data model last (-1: the game's)
+  std::map<std::string, Holders> m_areas; // by SceneSerializer::sceneKey
   std::map<Entity, Holdings> m_owners;
 };

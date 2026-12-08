@@ -86,6 +86,12 @@ public:
   // Destroys the scene's entities (and their children) and closes it, taking its collision layers out. False if it
   // is not open. The active scene moves to the first one still open.
   bool unloadScene(int scene);
+  // Loads the Game layer file into the dedicated game scene slot (replacing any previous Game layer).
+  bool loadGame(const std::string &path);
+  // Destroys the Game layer's entities and closes its slot.
+  void unloadGame();
+  // Reads only the top-level "kind" field of a scene file ("area", or "" if absent/unreadable).
+  static std::string readKind(const std::string &path);
   // The one name for a scene file however it is spelled ("scenes/a.json", "../assets/scenes/a.json", absolute)
   static std::string sceneKey(const std::string &path);
 
@@ -166,8 +172,8 @@ public:
   // Adds the entities of such text to the scene; returns them in order, the root first (empty if the text is not
   // a scene or prefab in this format)
   std::vector<Entity> pasteFromJson(const std::string &text);
-  // Destroys every entity
-  void clear();
+  // Destroys every entity (when `includeGame` is false, leaves Game layer entities alive)
+  void clear(bool includeGame = false);
 
   // Save ids (components/saveId.h): gives a new one to each entity of the scene without one, or sharing one with
   // another entity of the scene; returns how many it gave. Engine::saveScene calls it before writing the file.
@@ -282,7 +288,7 @@ private:
   // without links to prefabs. `written` gets the entities that made it into the list, in order.
   json entitiesToJson(const std::vector<Entity> &entities, Entity root, std::vector<Entity> *written = nullptr) const;
   bool writeFile(const std::string &path, json entities, bool withLayers = false,
-                 const SceneWorld &world = SceneWorld{}) const;
+                 const SceneWorld &world = SceneWorld{}, const std::string &kind = {}) const;
   std::optional<json> readFile(const std::string &path, bool log = true) const;
   // `keepIds`: the entries are a scene's, so each keeps its save id (SaveId), one it lacks made from its name; else
   // (copies, prefabs) the entities get none, and a new one when their scene is saved (assignSaveIds)

@@ -94,12 +94,15 @@ void LuaBindings::bindEngine() {
       e->destroy();
   });
   api.set_function("loadScene", [this](const std::string &path) { engine.loadScene(path); });
+  api.set_function("loadGame", [this](const std::string &path) { return engine.loadGame(path); });
+  api.set_function("unloadGame", [this]() { engine.unloadGame(); });
+  api.set_function("gamePath", [this]() { return engine.getGamePath(); });
   // The file last loaded, "" before one was; engine.isLoadingScene() is true while a loadScene waits for its models
   api.set_function("scenePath", [this]() { return engine.getScenePath(); });
-  // Several scenes at once: loadSceneAdditive adds a file to the open ones (waits for its models like loadScene, does
-  // nothing for one already open), unloadScene removes one (false if it is not open or the only one); loadedScenes lists
+  // Several scenes at once: loadSceneAdditive adds a file as a `script` area of the active scene (owned per
+  // ScriptOwnership), unloadScene removes one (false if it is not open or the only one); loadedScenes lists
   // the files in the order they were opened, activeScene is the one new entities and scenePath mean
-  api.set_function("loadSceneAdditive", [this](const std::string &path) { engine.loadSceneAdditive(path); });
+  api.set_function("loadSceneAdditive", [this](const std::string &path) { ownership().loadSceneAdditive(path); });
   api.set_function("unloadScene", [this](const std::string &path) { return engine.unloadScene(path); });
   api.set_function("loadedScenes", [this]() { return sol::as_table(engine.loadedScenes()); });
   api.set_function("activeScene", [this]() { return engine.getActiveScene(); });
@@ -317,11 +320,14 @@ void LuaBindings::bindEngine() {
   streaming.set_function("setFocus", [this](sol::optional<GameEntity> focus) {
     engine.setStreamingFocus(focus && focus->valid() ? focus->id() : -1);
   });
+  streaming.set_function("load", [this](const std::string &area) { return ownership().loadArea(area); });
+  streaming.set_function("unload", [this](const std::string &area) { return ownership().unloadArea(area); });
   streaming.set_function("areas", [this]() {
     sol::table list = lua.create_table();
     for (const StreamingArea &area : engine.streamingAreas()) {
       sol::table entry = lua.create_table();
       entry["scene"] = area.scene;
+      entry["load"] = areaLoadModeName(area.load);
       entry["state"] = streamingStateName(area.state);
       entry["distance"] = area.distance;
       entry["min"] = area.min;

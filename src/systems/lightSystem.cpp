@@ -81,7 +81,8 @@ glm::vec3 LightSystem::worldDirection(const Light &light, const Transform *trans
 }
 
 void LightSystem::collectLights(ComponentManager &componentManager, bool shadowsEnabled, int maxCasters,
-                                const glm::vec3 &viewPos, const glm::vec4 *frustumPlanes) {
+                                const glm::vec3 &viewPos, const glm::vec4 *frustumPlanes,
+                                const EntityManager *entityManager) {
   m_directional.clear();
   m_clustered.clear();
   m_pointShadows.clear();
@@ -95,6 +96,8 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
     if (!light)
       continue;
     if (light->type == LightType::Directional) {
+      if (entityManager && entityManager->isAreaEntity(entity))
+        continue; // only the active scene's Environment counts
       if (static_cast<int>(m_directional.size()) < EngineConfig::MAX_DIRECTIONAL_LIGHTS)
         m_directional.push_back(pack(*light, glm::vec3(0.0f),
                                      worldDirection(*light, componentManager.tryGet<Transform>(entity)), 0.0f, -1));

@@ -1,45 +1,82 @@
 #pragma once
 
 #include <cstddef>
+#include <glm/vec3.hpp>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
 using Entity = int;
 
-// A scene's streaming world (Engine::sceneWorld): the world file it starts when it becomes the active scene, and the
-// name of the entity its distances are measured from ("" the active camera). No `world`: the scene has none.
+// How an area of a scene loads: with the scene (never streamed out), by distance from the focus, or only when a script
+// asks for it (streaming.load / streaming.unload).
+enum class AreaLoadMode { Always, Distance, Script };
+const char *areaLoadModeName(AreaLoadMode mode);
+std::optional<AreaLoadMode> areaLoadModeFromName(std::string_view name);
+
+// One area listed in a scene file (format version 3).
+struct SceneArea {
+  std::string scene; // as the scene file spells it
+  AreaLoadMode load = AreaLoadMode::Distance;
+  bool hasBounds = false;
+  glm::vec3 min{0.0f}, max{0.0f};
+  float loadDistance = -1.0f, unloadDistance = -1.0f;
+  bool ownDistances = false;
+  bool autoBounds = false;
+  float margin = 2.0f;
+  bool operator==(const SceneArea &other) const {
+    return scene == other.scene && load == other.load && hasBounds == other.hasBounds && min == other.min &&
+           max == other.max && loadDistance == other.loadDistance && unloadDistance == other.unloadDistance &&
+           ownDistances == other.ownDistances && autoBounds == other.autoBounds && margin == other.margin;
+  }
+  bool operator!=(const SceneArea &other) const { return !(*this == other); }
+};
+
+// A scene's streaming areas and focus (Engine::sceneWorld). In format version 3, areas live directly in the scene file;
+// `world` is kept only for legacy v2 scenes whose world file was not yet folded in or failed to read.
 struct SceneWorld {
-  std::string world; // as the scene file spells it (worlds/demo.json)
+  std::string world; // legacy v2 world file path (empty for v3 scenes)
   std::string focus;
-  bool operator==(const SceneWorld &other) const { return world == other.world && focus == other.focus; }
+  float loadDistance = -1.0f, unloadDistance = -1.0f;
+  std::vector<SceneArea> areas;
+  bool hasStreaming() const { return !world.empty() || !areas.empty(); }
+  bool operator==(const SceneWorld &other) const {
+    return world == other.world && focus == other.focus && loadDistance == other.loadDistance &&
+           unloadDistance == other.unloadDistance && areas == other.areas;
+  }
   bool operator!=(const SceneWorld &other) const { return !(*this == other); }
 };
 
 class EntityManager {
 public:
-  // An open scene file. `path` is as it was asked for (empty: no file yet), `key` the same file however it is
-  // spelled (resolved, normalized), to tell whether two paths are one file. `id` never repeats. `world` is what the
-  // scene file says about streaming (only the active scene's is in effect).
+  // An open scene file (or the Game layer). `path` is as it was asked for (empty: no file yet), `key` the same file
+  // however it is spelled (resolved, normalized), to tell whether two paths are one file. `id` never repeats. `world`
+  // is what the scene file says about its areas and focus (only the active scene's is in effect). `kind` is "area"
+  // for an area file, empty for a scene or game file.
   struct Scene {
     int id = -1;
     std::string path;
     std::string key;
     SceneWorld world;
+    std::string kind;
   };
 
 private:
   Entity m_nextEntity = 0;
   std::unordered_set<Entity> m_activeEntities;
-  // Entities the game made while it ran (see Engine::isRuntime); the rest belong to the scene. Copied with the
-  // manager, so undo and redo keep who is who.
+  // Entities the game made while it ran (see Engine::isRuntime); the rest belong to the scene or Game layer. Copied
+  // with the manager, so undo and redo keep who is who.
   std::unordered_set<Entity> m_runtimeEntities;
   bool m_creatingRuntime = true; // not part of what restore() puts back: it says who is creating now
 
-  // Open scenes (additive scenes: several files at once, each entity of the scene in one of them). Copied with the
-  // manager, so Play/Stop and undo keep who belongs where. Runtime entities are in none.
+  // Open scenes of the current place (the active scene and its loaded areas). Copied with the manager, so Play/Stop
+  // and undo keep who belongs where. Runtime entities are in none.
   std::vector<Scene> m_scenes; // in the order they were opened
+  // The Game layer slot (entities that survive loadScene: player, camera, HUD, managers). Not part of m_scenes.
+  std::optional<Scene> m_gameScene;
   std::unordered_map<Entity, int> m_sceneOf;
   int m_activeScene = -1;
   int m_nextScene = 0;
@@ -51,8 +88,8 @@ public:
   // Puts back the entities `saved` had. Numbers handed out since stay taken, so an entity that existed only in
   // between never shares its number with a later one (per-entity state kept elsewhere, like a script's fields,
   // would mistake the new one for it). Which scene each belongs to comes back too; with `wholeScenes` so does the
-  // set of open scenes (their files and which is active), without it (undo and redo: those do not change by
-  // editing) only who belongs to which.
+  // set of open scenes (their files, the Game layer, and which is active), without it (undo and redo: those do not
+  // change by editing) only who belongs to which.
   void restore(const EntityManager &saved, bool wholeScenes = true);
 
   // Whether the entities created from now on are the game's (true at first) or the scene's: the editor and scene
@@ -62,21 +99,37 @@ public:
   bool isRuntime(Entity entity) const { return m_runtimeEntities.count(entity) > 0; }
   const std::unordered_set<Entity> &runtimeEntities() const { return m_runtimeEntities; }
 
-  // Scenes. Entities created while creatingRuntime() is off go to the scene being created into (setCreatingInto) or
-  // else the active one; with none open an untitled one (no file) is opened for them.
+  // Scenes of the place. Entities created while creatingRuntime() is off go to the scene being created into
+  // (setCreatingInto) or else the active one; with none open an untitled one (no file) is opened for them.
   const std::vector<Scene> &scenes() const { return m_scenes; }
   const Scene *findScene(int id) const;
-  int findSceneByKey(const std::string &key) const; // -1 if not open
+  int findSceneByKey(const std::string &key) const;    // place scenes only (-1 if not open)
+  int findAnySceneByKey(const std::string &key) const; // place scenes and Game layer (-1 if not open)
   int activeScene() const { return m_activeScene; }
-  void setActiveScene(int id); // ignored if not open
+  void setActiveScene(int id); // ignored if not an open place scene
   int openScene(std::string path, std::string key); // makes it the active one when it is the first
   void setScenePath(int id, std::string path, std::string key);
   void setSceneWorld(int id, SceneWorld world); // ignored if not open
+  void setSceneKind(int id, std::string kind);  // ignored if not open
   // Forgets the scene; its entities are not destroyed (SceneSerializer::unloadScene does), they just belong to none.
   // The active one moves to the first still open.
   void closeScene(int id);
+  // Closes all place scenes (leaves the Game layer alone).
   void closeAllScenes();
+
+  // The Game layer slot (survives loadScene; reset on Stop like everything else).
+  const Scene *gameScene() const { return m_gameScene ? &*m_gameScene : nullptr; }
+  int gameSceneId() const { return m_gameScene ? m_gameScene->id : -1; }
+  bool isInGame(Entity entity) const;
+  int openGameScene(std::string path, std::string key);
+  void closeGameScene();
+
   int sceneOf(Entity entity) const;
+  // True when the entity belongs to a loaded area (not the active scene, not the Game layer, not a runtime entity).
+  bool isAreaEntity(Entity entity) const {
+    const int scene = sceneOf(entity);
+    return scene != -1 && scene != m_activeScene && scene != gameSceneId();
+  }
   void setSceneOf(Entity entity, int id);
   std::vector<Entity> entitiesOf(int id) const; // ascending
   void setCreatingInto(int id) { m_creatingInto = id; }

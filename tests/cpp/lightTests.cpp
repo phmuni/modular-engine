@@ -315,7 +315,7 @@ TEST_CASE(light_legacy_scene_is_converted_exactly) {
     CHECK(!scene.is_discarded());
     if (scene.is_discarded())
       return;
-    CHECK_EQ(scene.value("version", 0), 2);
+    CHECK_EQ(scene.value("version", 0), 3);
     int lights = 0;
     for (const auto &entity : scene["entities"]) {
       if (!entity["components"].contains("Light"))

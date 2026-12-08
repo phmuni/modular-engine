@@ -80,6 +80,8 @@ public:
   // goes with it. SceneSystem calls it for every entity it destroys; update() also catches any that were removed
   // another way. The game script's things are not touched.
   void entityDestroyed(Entity entity);
+  // Forgets script-area ownership when the active scene is replaced (areas never survive a scene switch)
+  void clearAreaOwnership();
 
   // The Lua state, to give scripts more functions or types from C++ (with sol2)
   sol::state &lua();

@@ -18,6 +18,7 @@
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
 #include "systems/sceneSystem.h"
+#include "systems/streamingSystem.h"
 #include "systems/transformSystem.h"
 #include <algorithm>
 #include <filesystem>
@@ -31,7 +32,8 @@ namespace {
 constexpr const char *kFormat = "modular-engine-scene";
 // 2: a Light's position and direction are local to its entity, it has a `range` (not constant, linear and quadratic) and
 // no `ambient` (a directional light's ambient went into the Skybox's ambient)
-constexpr int kVersion = 2;
+// 3: scenes embed their streaming areas (`areas`, `focus`, `loadDistance`, `unloadDistance`) and optional `kind` ("area")
+constexpr int kVersion = 3;
 
 constexpr std::pair<TextureSlot, const char *> kTextureSlots[] = {{TextureSlot::Diffuse, "diffuse"},
                                                                   {TextureSlot::Normal, "normal"},
@@ -681,13 +683,39 @@ SceneSerializer::json SceneSerializer::entitiesToJson(const std::vector<Entity> 
   return list;
 }
 
-bool SceneSerializer::writeFile(const std::string &path, json entities, bool withLayers, const SceneWorld &world) const {
+bool SceneSerializer::writeFile(const std::string &path, json entities, bool withLayers, const SceneWorld &world,
+                                const std::string &kind) const {
   json scene = {{"format", kFormat}, {"version", kVersion}};
-  // The scene's streaming world (see SceneWorld); a scene without one has neither key
-  if (!world.world.empty())
-    scene["world"] = world.world;
+  if (!kind.empty())
+    scene["kind"] = kind;
   if (!world.focus.empty())
-    scene["worldFocus"] = world.focus;
+    scene["focus"] = world.focus;
+  if (!world.areas.empty()) {
+    if (world.loadDistance >= 0.0f)
+      scene["loadDistance"] = world.loadDistance;
+    if (world.unloadDistance >= 0.0f)
+      scene["unloadDistance"] = world.unloadDistance;
+    json areas = json::array();
+    for (const SceneArea &area : world.areas) {
+      json entry = {{"scene", area.scene}, {"load", areaLoadModeName(area.load)}};
+      if (area.hasBounds || area.load == AreaLoadMode::Distance) {
+        entry["bounds"] = {{"min", json::array({area.min.x, area.min.y, area.min.z})},
+                           {"max", json::array({area.max.x, area.max.y, area.max.z})}};
+      }
+      if (area.autoBounds) {
+        entry["autoBounds"] = true;
+        entry["margin"] = area.margin;
+      }
+      if (area.ownDistances) {
+        if (area.loadDistance >= 0.0f)
+          entry["loadDistance"] = area.loadDistance;
+        if (area.unloadDistance >= 0.0f)
+          entry["unloadDistance"] = area.unloadDistance;
+      }
+      areas.push_back(std::move(entry));
+    }
+    scene["areas"] = std::move(areas);
+  }
   if (withLayers && m_layers && !m_layers->isDefault())
     scene["layers"] = m_layers->toJson();
   scene["entities"] = std::move(entities);
@@ -718,9 +746,10 @@ bool SceneSerializer::save(const std::string &path, bool includeRuntime, int sce
   m_writeOverrides = true; // linked prefab instances record what they changed from their file
   json list = entitiesToJson(entities, -1);
   m_writeOverrides = false;
-  // The world of the scene saved (of the active one when every scene goes into the file)
+  // The areas/focus/kind of the scene saved (of the active one when every scene goes into the file)
   const EntityManager::Scene *owner = m_entityManager.findScene(scene != -1 ? scene : m_entityManager.activeScene());
-  return writeFile(path, std::move(list), true, owner ? owner->world : SceneWorld{});
+  return writeFile(path, std::move(list), true, owner ? owner->world : SceneWorld{},
+                   owner ? owner->kind : std::string{});
 }
 
 std::string SceneSerializer::fingerprint(int scene) const {
@@ -734,10 +763,26 @@ std::string SceneSerializer::fingerprint(int scene) const {
     for (Entity entity : entities)
       text += ',' + std::to_string(m_entityManager.sceneOf(entity));
   }
-  // The world a scene is set to is part of it too (an edit of it is a change); a scene without one adds nothing
-  for (const EntityManager::Scene &open : m_entityManager.scenes())
-    if ((scene == -1 || open.id == scene) && (!open.world.world.empty() || !open.world.focus.empty()))
-      text += "|world:" + open.world.world + "|" + open.world.focus;
+  // The areas, focus and kind a scene carries are part of it too (an edit of them is a change)
+  for (const EntityManager::Scene &open : m_entityManager.scenes()) {
+    if (scene != -1 && open.id != scene)
+      continue;
+    if (!open.kind.empty())
+      text += "|kind:" + open.kind;
+    if (!open.world.world.empty() || !open.world.focus.empty() || !open.world.areas.empty()) {
+      text += "|world:" + open.world.world + "|" + open.world.focus + "|" + std::to_string(open.world.loadDistance) +
+              "|" + std::to_string(open.world.unloadDistance);
+      for (const SceneArea &area : open.world.areas) {
+        text += "|area:" + area.scene + ":" + areaLoadModeName(area.load) + ":" +
+                (area.hasBounds ? "1" : "0") + ":" + std::to_string(area.min.x) + "," + std::to_string(area.min.y) +
+                "," + std::to_string(area.min.z) + ":" + std::to_string(area.max.x) + "," +
+                std::to_string(area.max.y) + "," + std::to_string(area.max.z) + ":" +
+                (area.ownDistances ? "1" : "0") + ":" + std::to_string(area.loadDistance) + ":" +
+                std::to_string(area.unloadDistance) + ":" + (area.autoBounds ? "1" : "0") + ":" +
+                std::to_string(area.margin);
+      }
+    }
+  }
   return text;
 }
 
@@ -1025,14 +1070,119 @@ void SceneSerializer::unmergeSceneLayers(const std::string &key) {
   m_sceneLayersVersion = m_layers->version();
 }
 
-// The streaming world a scene file names (see SceneWorld): none when the file has no "world" key
+static bool readBoundsVec3(const SceneSerializer::json &object, const char *key, glm::vec3 &out) {
+  const auto found = object.find(key);
+  if (found == object.end() || !found->is_array() || found->size() != 3)
+    return false;
+  for (const auto &v : *found)
+    if (!v.is_number())
+      return false;
+  out = glm::vec3((*found)[0].get<float>(), (*found)[1].get<float>(), (*found)[2].get<float>());
+  return std::isfinite(out.x + out.y + out.z);
+}
+
+// The streaming areas and focus a scene file carries (format v3 `areas`/`focus`, or v2 `world`/`worldFocus` migrated on load).
 static SceneWorld worldOf(const SceneSerializer::json &scene) {
   SceneWorld world;
-  if (scene.contains("world") && scene["world"].is_string())
-    world.world = scene["world"].get<std::string>();
-  if (scene.contains("worldFocus") && scene["worldFocus"].is_string())
+  if (scene.contains("focus") && scene["focus"].is_string())
+    world.focus = scene["focus"].get<std::string>();
+  else if (scene.contains("worldFocus") && scene["worldFocus"].is_string())
     world.focus = scene["worldFocus"].get<std::string>();
+
+  if (scene.contains("loadDistance") && scene["loadDistance"].is_number())
+    world.loadDistance = scene["loadDistance"].get<float>();
+  if (scene.contains("unloadDistance") && scene["unloadDistance"].is_number())
+    world.unloadDistance = scene["unloadDistance"].get<float>();
+
+  if (scene.contains("areas") && scene["areas"].is_array()) {
+    for (const auto &entry : scene["areas"]) {
+      if (!entry.is_object() || !entry.contains("scene") || !entry["scene"].is_string())
+        continue;
+      SceneArea area;
+      area.scene = entry["scene"].get<std::string>();
+      if (area.scene.empty())
+        continue;
+      if (const auto bounds = entry.find("bounds"); bounds != entry.end() && bounds->is_object()) {
+        glm::vec3 bmin{0.0f}, bmax{0.0f};
+        if (readBoundsVec3(*bounds, "min", bmin) && readBoundsVec3(*bounds, "max", bmax)) {
+          area.hasBounds = true;
+          area.min = bmin;
+          area.max = bmax;
+        }
+      }
+      if (entry.contains("load") && entry["load"].is_string()) {
+        if (const auto parsed = areaLoadModeFromName(entry["load"].get<std::string>()))
+          area.load = *parsed;
+        else
+          area.load = area.hasBounds ? AreaLoadMode::Distance : AreaLoadMode::Always;
+      } else {
+        area.load = area.hasBounds ? AreaLoadMode::Distance : AreaLoadMode::Always;
+      }
+      area.ownDistances = entry.contains("loadDistance") || entry.contains("unloadDistance");
+      if (entry.contains("loadDistance") && entry["loadDistance"].is_number())
+        area.loadDistance = entry["loadDistance"].get<float>();
+      if (entry.contains("unloadDistance") && entry["unloadDistance"].is_number())
+        area.unloadDistance = entry["unloadDistance"].get<float>();
+      area.autoBounds = entry.value("autoBounds", false);
+      if (entry.contains("margin") && entry["margin"].is_number())
+        area.margin = entry["margin"].get<float>();
+      world.areas.push_back(std::move(area));
+    }
+    return world;
+  }
+
+  // Migration from v2: fold "world" file into v3 areas
+  if (scene.contains("world") && scene["world"].is_string()) {
+    const std::string worldPath = scene["world"].get<std::string>();
+    if (!worldPath.empty()) {
+      StreamingWorld legacy;
+      std::string err;
+      if (readWorldFile(worldPath, legacy, err)) {
+        world.world = worldPath; // kept for legacy streamingWorldPath() inspection; v3 Save does not write it
+        world.loadDistance = legacy.loadDistance;
+        world.unloadDistance = legacy.unloadDistance;
+        for (const std::string &s : legacy.always) {
+          SceneArea area;
+          area.scene = s;
+          area.load = AreaLoadMode::Always;
+          area.hasBounds = false;
+          world.areas.push_back(std::move(area));
+        }
+        for (const StreamingArea &sa : legacy.areas) {
+          SceneArea area;
+          area.scene = sa.scene;
+          area.load = AreaLoadMode::Distance;
+          area.hasBounds = true;
+          area.min = sa.min;
+          area.max = sa.max;
+          area.ownDistances = sa.ownDistances;
+          area.loadDistance = sa.loadDistance;
+          area.unloadDistance = sa.unloadDistance;
+          area.autoBounds = sa.autoBounds;
+          area.margin = sa.margin;
+          world.areas.push_back(std::move(area));
+        }
+      } else {
+        LOG_E("[Streaming] %s: %s", worldPath.c_str(), err.c_str());
+        world.world = worldPath; // applySceneWorld sees it and stops previous streaming
+      }
+    }
+  }
   return world;
+}
+
+static std::string kindOf(const SceneSerializer::json &scene) {
+  return scene.contains("kind") && scene["kind"].is_string() ? scene["kind"].get<std::string>() : std::string{};
+}
+
+std::string SceneSerializer::readKind(const std::string &path) {
+  std::ifstream file(EngineConfig::resolveAsset(path));
+  if (!file)
+    return {};
+  json parsed = json::parse(file, nullptr, false);
+  if (parsed.is_discarded() || !parsed.is_object())
+    return {};
+  return kindOf(parsed);
 }
 
 bool SceneSerializer::load(const std::string &path, std::optional<json> prepared) {
@@ -1041,10 +1191,11 @@ bool SceneSerializer::load(const std::string &path, std::optional<json> prepared
     return false;
   const std::string key = sceneKey(path);
   mergeSceneLayers(*scene, key, false);
-  clear();
+  clear(false); // keep Game layer entities
   m_entityManager.closeAllScenes();
   const int id = m_entityManager.openScene(path, key);
   m_entityManager.setSceneWorld(id, worldOf(*scene));
+  m_entityManager.setSceneKind(id, kindOf(*scene));
   m_entityManager.setCreatingInto(id);
   createEntities((*scene)["entities"], true);
   m_entityManager.setCreatingInto(-1);
@@ -1064,17 +1215,67 @@ bool SceneSerializer::loadAdditive(const std::string &path, std::optional<json> 
     return false;
   auto &cameraSystem = m_systemManager.getSystem<CameraSystem>();
   const Entity activeCamera = cameraSystem.getActiveCamera();
+  const bool hadActiveScene = m_entityManager.activeScene() != -1;
   mergeSceneLayers(*scene, key, true);
   const int id = m_entityManager.openScene(path, key);
   m_entityManager.setSceneWorld(id, worldOf(*scene));
+  m_entityManager.setSceneKind(id, kindOf(*scene));
   m_entityManager.setCreatingInto(id);
-  createEntities((*scene)["entities"], true);
+  const std::vector<Entity> created = createEntities((*scene)["entities"], true);
   m_entityManager.setCreatingInto(-1);
   syncLoadedInstances();
+  if (hadActiveScene) {
+    bool warnedSky = false, warnedDir = false;
+    for (Entity entity : created) {
+      if (!warnedSky && m_componentManager.has<Skybox>(entity)) {
+        warnedSky = true;
+        LOG_W("[Scene] %s: Skybox in an area is ignored (only the scene's Environment counts)", path.c_str());
+      }
+      if (!warnedDir) {
+        if (const Light *light = m_componentManager.tryGet<Light>(entity);
+            light && light->type == LightType::Directional) {
+          warnedDir = true;
+          LOG_W("[Scene] %s: directional light in an area is ignored (only the scene's Environment counts)",
+                path.c_str());
+        }
+      }
+    }
+  }
   if (activeCamera != -1 && m_entityManager.isAlive(activeCamera))
     cameraSystem.setActiveCamera(activeCamera); // a camera the file marks active does not take the view over
   LOG_I("[Scene] Added %zu entities from %s", (*scene)["entities"].size(), EngineConfig::resolveAsset(path).c_str());
   return true;
+}
+
+bool SceneSerializer::loadGame(const std::string &path) {
+  const std::optional<json> scene = readFile(path);
+  if (!scene)
+    return false;
+  unloadGame();
+  const std::string key = sceneKey(path);
+  mergeSceneLayers(*scene, key, true);
+  const int id = m_entityManager.openGameScene(path, key);
+  m_entityManager.setCreatingInto(id);
+  createEntities((*scene)["entities"], true);
+  m_entityManager.setCreatingInto(-1);
+  syncLoadedInstances();
+  LOG_I("[Scene] Loaded Game layer (%zu entities) from %s", (*scene)["entities"].size(),
+        EngineConfig::resolveAsset(path).c_str());
+  return true;
+}
+
+void SceneSerializer::unloadGame() {
+  const EntityManager::Scene *game = m_entityManager.gameScene();
+  if (!game)
+    return;
+  const int id = game->id;
+  const std::string key = game->key;
+  auto &sceneSystem = m_systemManager.getSystem<SceneSystem>();
+  for (Entity entity : m_entityManager.entitiesOf(id))
+    if (m_entityManager.isAlive(entity))
+      sceneSystem.destroyEntity(entity);
+  m_entityManager.closeGameScene();
+  unmergeSceneLayers(key);
 }
 
 bool SceneSerializer::unloadScene(int id) {
@@ -1144,11 +1345,12 @@ std::vector<std::string> SceneSerializer::modelPaths(const json &scene) {
   return paths;
 }
 
-void SceneSerializer::clear() {
+void SceneSerializer::clear(bool includeGame) {
   auto &sceneSystem = m_systemManager.getSystem<SceneSystem>();
   std::vector<Entity> entities(m_entityManager.entities().begin(), m_entityManager.entities().end());
   for (Entity entity : entities)
-    sceneSystem.destroyEntity(entity);
+    if (m_entityManager.isAlive(entity) && (includeGame || !m_entityManager.isInGame(entity)))
+      sceneSystem.destroyEntity(entity);
 }
 
 std::vector<std::string> SceneSerializer::listScenes(const std::string &directory) const {
