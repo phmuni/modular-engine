@@ -157,9 +157,23 @@ struct AnimationClip {
   void addChannel(AnimationChannel channel, std::vector<float> times);
 };
 
+// A vertex of an animated model at rest, in the model's space, for fitting shapes to the body (hurtboxes): the node it
+// follows most, and whether it belongs to a rigid piece hung from a node (a helmet, a sword) rather than the skin
+struct BodyPoint {
+  glm::vec3 position{0.0f};
+  int node = -1;
+  bool rigid = false;
+};
+
 // What a skinned or animated mesh keeps for the animation system
 struct MeshAnimation {
   Skeleton skeleton;
+  // skeleton.jointNodes from this one on are rigid pieces (unskinned mesh nodes), not the skins' joints
+  size_t skinJointCount = 0;
+  // Every vertex at rest (see BodyPoint), filled when the mesh is parsed. Kept for the mesh's life (20 bytes a vertex,
+  // ~100 KB for the knight; shared by every entity of the model), because the skin weights are on the GPU only after
+  // that and a ragdoll file edited in the editor fits the hurtboxes again
+  std::vector<BodyPoint> bodyPoints;
   std::vector<AnimationClip> clips;
   std::vector<glm::mat4> restJointMatrices; // the rest pose, for entities without an Animator
   std::vector<glm::mat4> restGlobals;       // every node's model-space matrix at rest (for bone sockets without an Animator)

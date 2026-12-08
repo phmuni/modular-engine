@@ -627,6 +627,8 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
       }
     }
 
+    animation->skinJointCount = skeleton.jointNodes.size(); // rigid pieces get their joints after these
+
     // Clips: channels of translation, rotation and scale (morph weights are not supported)
     for (uint32_t a = 0; a < gltf->animations_count; ++a) {
       const tg3_animation &source = gltf->animations[a];

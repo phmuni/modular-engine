@@ -29,6 +29,15 @@ struct RagdollBoneDescription {
   float swingNormal = 45.0f, swingPlane = 45.0f, twistMin = -30.0f, twistMax = 30.0f;
   float flexMin = 0.0f, flexMax = 140.0f;
   glm::vec3 hingeAxis{1.0f, 0.0f, 0.0f};
+
+  // The bone's hurtbox (RagdollSettings::hurtboxes), apart from its ragdoll capsule, which stays thin so a limp body
+  // does not catch on itself: a capsule from `hurtStart` to `hurtEnd` along `direction` (model units from the node),
+  // its axis moved by `hurtOffset` (the node's own space, model units), `hurtRadius` thick. Fitted to the mesh around
+  // the bone when the model's body points are given (the bone's skin, and rigid pieces hung right on it such as a
+  // helmet; not what hangs from a hand slot); else the ragdoll capsule. `hurtScale` is what scaled the radius.
+  float hurtStart = 0.0f, hurtEnd = 0.1f, hurtRadius = 0.03f, hurtScale = 1.0f;
+  glm::vec3 hurtOffset{0.0f};
+  bool hurtFitted = false; // fitted to the mesh (false: the ragdoll capsule)
 };
 
 struct RagdollDescription {
@@ -41,6 +50,7 @@ struct RagdollDescription {
 
 // `boundsMin`/`boundsMax` are the model's, to size the bones by. `overrides` is the content of the model's
 // assets/ragdolls file (or null).
+// `body`, when given, is the model's vertices at rest (MeshAnimation::bodyPoints), which the hurtboxes are fitted to.
 RagdollDescription describeRagdoll(const Skeleton &skeleton, const glm::vec3 &boundsMin, const glm::vec3 &boundsMax,
-                                   const nlohmann::json *overrides);
+                                   const nlohmann::json *overrides, const std::vector<BodyPoint> *body = nullptr);
 

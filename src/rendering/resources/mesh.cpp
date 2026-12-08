@@ -96,6 +96,25 @@ MeshData Mesh::parse(std::string filename) {
       }
       rest[i] = glm::vec3(matrix * glm::vec4(rest[i], 1.0f));
     }
+    // The body at rest, each vertex with the node that moves it most, for shapes fitted to it (hurtboxes)
+    MeshAnimation &animation = *data.animation;
+    const auto &jointNodes = animation.skeleton.jointNodes;
+    animation.bodyPoints.clear();
+    animation.bodyPoints.reserve(rest.size());
+    for (size_t i = 0; i < rest.size(); ++i) {
+      const VertexSkin &skin = data.skin[i];
+      int best = -1;
+      for (int k = 0; k < 4; ++k) {
+        const int joint = static_cast<int>(skin.joints[k]);
+        if (skin.weights[k] > 0.0f && joint >= 0 && joint < static_cast<int>(jointNodes.size()) &&
+            (best < 0 || skin.weights[k] > skin.weights[best]))
+          best = k;
+      }
+      if (best < 0)
+        continue;
+      const size_t joint = static_cast<size_t>(skin.joints[best]);
+      animation.bodyPoints.push_back({rest[i], jointNodes[joint], joint >= animation.skinJointCount});
+    }
   }
 
   glm::vec3 boundsMin = rest.front();

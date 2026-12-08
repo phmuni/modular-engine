@@ -1945,26 +1945,47 @@ void EditorUISystem::drawHitboxes(SystemManager &systemManager, ComponentManager
     if (project(a, from) && project(b, to))
       drawList->AddLine(from, to, color, thickness);
   };
-  // The capsule as its axis, a ring at each end and four lines along it
+  // A capsule as a wireframe that reads its shape from afar: rings along it (one per radius of length, the two ends
+  // included), eight lines along it, and round caps of four half circles over each end with two rings of latitude. A
+  // capsule as short as it is thick, a ball, shows as one.
   auto capsule = [&](const glm::vec3 &start, const glm::vec3 &tip, float radius, unsigned color, float thickness) {
     glm::vec3 axis = tip - start;
     const float length = glm::length(axis);
     axis = length > 1e-6f ? axis / length : glm::vec3(0.0f, 1.0f, 0.0f);
     const glm::vec3 helper = std::abs(axis.y) < 0.9f ? glm::vec3(0.0f, 1.0f, 0.0f) : glm::vec3(1.0f, 0.0f, 0.0f);
     const glm::vec3 u = glm::normalize(glm::cross(axis, helper)), v = glm::cross(axis, u);
-    line(start, tip, color, thickness);
     constexpr int kSegments = 16;
-    for (const glm::vec3 &end : {start, tip}) {
-      glm::vec3 last = end + u * radius;
+    constexpr float kTau = 6.2831853f;
+    const auto around = [&](float angle) { return u * std::cos(angle) + v * std::sin(angle); };
+    const auto ring = [&](const glm::vec3 &center, float ringRadius) {
+      glm::vec3 last = center + around(0.0f) * ringRadius;
       for (int i = 1; i <= kSegments; ++i) {
-        const float angle = 6.2831853f * static_cast<float>(i) / kSegments;
-        const glm::vec3 next = end + (u * std::cos(angle) + v * std::sin(angle)) * radius;
+        const glm::vec3 next = center + around(kTau * static_cast<float>(i) / kSegments) * ringRadius;
         line(last, next, color, thickness);
         last = next;
       }
+    };
+    const int rings = std::clamp(static_cast<int>(length / std::max(radius, 1e-4f)), 0, 8) + 2;
+    for (int i = 0; i < rings; ++i)
+      ring(start + axis * (length * static_cast<float>(i) / static_cast<float>(rings - 1)), radius);
+    for (int k = 0; k < 8; ++k) {
+      const glm::vec3 side = around(kTau * static_cast<float>(k) / 8.0f) * radius;
+      line(start + side, tip + side, color, thickness);
     }
-    for (const glm::vec3 &side : {u, -u, v, -v})
-      line(start + side * radius, tip + side * radius, color, thickness);
+    for (const auto &[end, outward] : {std::pair{start, -axis}, std::pair{tip, axis}}) {
+      for (int k = 0; k < 4; ++k) { // half circles over the end, from one side to the opposite one
+        const glm::vec3 side = around(kTau * static_cast<float>(k) / 8.0f);
+        glm::vec3 last = end + side * radius;
+        for (int i = 1; i <= kSegments / 2; ++i) {
+          const float angle = kTau * 0.5f * static_cast<float>(i) / (static_cast<float>(kSegments) * 0.5f);
+          const glm::vec3 next = end + (side * std::cos(angle) + outward * std::sin(angle)) * radius;
+          line(last, next, color, thickness);
+          last = next;
+        }
+      }
+      for (const float latitude : {0.5235988f, 1.0471976f}) // 30 and 60 degrees up from the end's ring
+        ring(end + outward * (std::sin(latitude) * radius), std::cos(latitude) * radius);
+    }
   };
 
   componentManager.forEachComponent<Hitbox>([&](Entity entity, Hitbox &hitbox) {

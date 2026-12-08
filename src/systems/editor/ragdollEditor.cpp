@@ -296,6 +296,16 @@ void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
     overrides["mass"] = rounded(mass);
     changed();
   }
+  // Every hurtbox thicker or thinner; a bone's own Hurt scale multiplies this one
+  float hurtScaleAll = overrides.contains("hurtScale") && overrides["hurtScale"].is_number()
+                           ? overrides["hurtScale"].get<float>()
+                           : 1.0f;
+  if (ImGui::DragFloat("Hurt scale (all)##ragdoll", &hurtScaleAll, 0.01f, 0.1f, 5.0f, "%.2f")) {
+    overrides["hurtScale"] = rounded(hurtScaleAll);
+    changed();
+  }
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("How thick every hurtbox is, against its fit to the mesh (a bone's Hurt scale multiplies it)");
 
   // The bones, indented by how far down the chain they are; clicking one shows its numbers and highlights its capsule
   ImGui::BeginChild("##ragdollBones", ImVec2(0, std::min<float>(160.0f, 20.0f * m_uiScale * description->bones.size())),
@@ -334,6 +344,15 @@ void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
     edit("Radius##ragdoll", "radius", radius, 0.002f, 0.001f, 10.0f);
     edit("Length##ragdoll", "length", length, 0.002f, 0.001f, 10.0f);
     edit("Mass##ragdoll", "mass", boneMass, 0.05f, 0.01f, 1000.0f);
+    // The hurtbox: fitted to the mesh around the bone (or the ragdoll capsule); the scale thickens it from there
+    float hurtScale = 1.0f;
+    if (const auto bones = overrides.find("bones"); bones != overrides.end() && bones->is_object())
+      if (const auto own = bones->find(bone.name); own != bones->end() && own->is_object())
+        if (const auto value = own->find("hurtScale"); value != own->end() && value->is_number())
+          hurtScale = value->get<float>();
+    edit("Hurt scale (bone)##ragdoll", "hurtScale", hurtScale, 0.01f, 0.1f, 5.0f);
+    ImGui::TextDisabled("Hurtbox: radius %.3f (scale %.2f in all), %s", bone.hurtRadius, bone.hurtScale,
+                        bone.hurtFitted ? "fitted to the mesh" : "the ragdoll capsule (too few vertices)");
     if (bone.joint == RagdollBoneDescription::Joint::SwingTwist) {
       float swingNormal = bone.swingNormal, swingPlane = bone.swingPlane;
       edit("Swing normal##ragdoll", "swingNormal", swingNormal, 0.5f, 0.0f, 180.0f);

@@ -988,6 +988,14 @@ if knight.model:isRagdoll() then ... end           -- true while the bodies are 
   (its capsule's length), `swingNormal` and `swingPlane` (the swing cone's two half-angles, degrees; `swing` sets both).
   The editor's **Ragdoll** section (Properties, for an entity with a skinned humanoid model) writes this file: Save writes what
   the file had (skipped bones included) with the values changed in the panel on top, Revert reads it again. Go limp and Get up work in Play.
+- **Hurtboxes** (`RagdollSettings::hurtboxes`, `entity:setRagdollSettings{ hurtboxes = true }`): a weapon's sweep tests a capsule
+  per bone, posed by the animation, instead of the character's capsule, and says which bone it hit (`hit.bone`). They are not
+  the ragdoll's capsules, which stay thin so a limp body does not catch on itself: each is fitted to the mesh around its bone
+  when the model loads (the skin that bone moves most, hands with the forearm, and rigid pieces hung right on a bone such as a
+  helmet; not a sword or shield hung from a hand slot), thick enough to hold 95 % of those vertices and as long as they reach.
+  The ragdoll file adjusts them: `"hurtScale": 1.2` thickens every one, and a bone takes `hurtScale` or `hurtRadius` (model units)
+  of its own; the Ragdoll section shows each bone's hurtbox radius and edits its Hurt scale. Settings > Debug views > Show hitboxes
+  draws them in yellow.
 - **Ragdoll settings** (`RagdollSettings`; `entity:setRagdollSettings{ asset, massScale, startLimp, blendBack }`, `entity:removeRagdollSettings()`, `engine.create{ ragdoll = {...} }`; in the editor the Ragdoll section's "This character" fields, stored on the first change, Reset drops them): one character's settings, saved in scenes and prefabs. `asset` names another ragdoll file under `assets/` for this character only, so two characters sharing a model can differ; `massScale` multiplies every body's mass; `startLimp` makes it go limp as the game runs (a corpse placed in the level, not while editing); `blendBack` is the get-up blend when `ragdoll(false)` gets no `blendBack`. It sits on the character or on its model (the one nearer the model wins). Without it a humanoid still goes limp from script, with the model's file and the defaults.
 - **Editor**: the Ragdoll section's bones are the file the character uses, shared by every entity naming it (the label says which). Asset edits are undone with Ctrl+Z, interleaved with the scene's undo in the order they happened; Undo does not touch the file, Save does. The component's fields are scene edits.
 - **Physics**: the bodies are dynamic, on their own `ragdoll` collision layer (so `setLayersCollide("ragdoll", "enemy", false)`

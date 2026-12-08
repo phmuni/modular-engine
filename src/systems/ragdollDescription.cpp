@@ -46,8 +46,126 @@ struct Candidate {
 } // namespace
 
 namespace {
+// The value below which `share` of `values` lie (values reordered)
+float percentile(std::vector<float> &values, float share) {
+  const size_t at = std::min(values.size() - 1, static_cast<size_t>(share * static_cast<float>(values.size() - 1) + 0.5f));
+  std::nth_element(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(at), values.end());
+  return values[at];
+}
+
+constexpr size_t kMinFitPoints = 8;    // fewer vertices on a bone: its ragdoll capsule stands for it
+constexpr float kRadiusShare = 0.95f; // the radius holds this share of the bone's vertices (a lone spike stays out)
+constexpr float kLengthTrim = 0.01f;  // and its length all but this share at each end
+
+// Each bone's hurtbox: the ragdoll capsule, or fitted to the body points that belong to it. A skinned vertex belongs
+// to the first bone at or above the node that moves it most (a hand's to the forearm); a rigid piece's only when the
+// node it hangs from is a bone (a helmet on the head), not a hand slot's sword or shield.
+template <typename Position, typename Rotation>
+void fitHurtboxes(RagdollDescription &description, const Skeleton &skeleton, const std::vector<BodyPoint> *body,
+                  const nlohmann::json *overrides, Position position, Rotation rotation) {
+  // The hurt keys are read only when they are numbers: a typo there leaves the defaults (with a warning), not the
+  // whole ragdoll refused as a wrong-typed physics value is
+  const auto numberOr = [](const nlohmann::json &object, const char *key, float fallback, const std::string &where) {
+    const auto it = object.find(key);
+    if (it == object.end())
+      return fallback;
+    if (!it->is_number()) {
+      LOG_W("[Ragdoll] %s%s is not a number; ignored", where.c_str(), key);
+      return fallback;
+    }
+    return it->get<float>();
+  };
+  const float scaleAll = overrides && overrides->is_object() ? numberOr(*overrides, "hurtScale", 1.0f, "") : 1.0f;
+  const nlohmann::json empty = nlohmann::json::object();
+  const nlohmann::json &bonesJson = overrides && overrides->contains("bones") ? (*overrides)["bones"] : empty;
+
+  std::vector<int> boneOfNode(skeleton.nodes.size(), -1);
+  for (size_t i = 0; i < description.bones.size(); ++i)
+    if (description.bones[i].node >= 0 && static_cast<size_t>(description.bones[i].node) < boneOfNode.size())
+      boneOfNode[static_cast<size_t>(description.bones[i].node)] = static_cast<int>(i);
+  std::vector<std::vector<glm::vec3>> points(description.bones.size());
+  if (body) {
+    // The first bone at or above each node, worked out once per node (parents come first in `order`)
+    std::vector<int> boneAbove(skeleton.nodes.size(), -1);
+    for (int node : skeleton.order) {
+      const size_t n = static_cast<size_t>(node);
+      const int parent = skeleton.nodes[n].parent;
+      boneAbove[n] = boneOfNode[n] >= 0 ? boneOfNode[n] : parent >= 0 ? boneAbove[static_cast<size_t>(parent)] : -1;
+    }
+    for (const BodyPoint &point : *body) {
+      if (point.node < 0 || static_cast<size_t>(point.node) >= skeleton.nodes.size())
+        continue;
+      int bone = -1;
+      if (!point.rigid) {
+        bone = boneAbove[static_cast<size_t>(point.node)];
+      } else {
+        const int parent = skeleton.nodes[static_cast<size_t>(point.node)].parent;
+        bone = boneOfNode[static_cast<size_t>(point.node)] >= 0 ? boneOfNode[static_cast<size_t>(point.node)]
+               : parent >= 0                                    ? boneOfNode[static_cast<size_t>(parent)]
+                                                                : -1;
+      }
+      if (bone >= 0)
+        points[static_cast<size_t>(bone)].push_back(point.position);
+    }
+  }
+
+  for (size_t i = 0; i < description.bones.size(); ++i) {
+    RagdollBoneDescription &bone = description.bones[i];
+    const nlohmann::json &custom =
+        bonesJson.contains(bone.name) && bonesJson[bone.name].is_object() ? bonesJson[bone.name] : empty;
+    bone.hurtScale = scaleAll * numberOr(custom, "hurtScale", 1.0f, bone.name + ".");
+    // The ragdoll capsule, unless the mesh says better
+    bone.hurtRadius = bone.radius;
+    bone.hurtStart = bone.radius;
+    bone.hurtEnd = bone.length - bone.radius;
+    bone.hurtOffset = glm::vec3(0.0f);
+    bone.hurtFitted = false;
+    const std::vector<glm::vec3> &mine = points[i];
+    if (mine.size() >= kMinFitPoints) {
+      const glm::quat turn = rotation(bone.node);
+      const glm::vec3 origin = position(bone.node), axis = glm::normalize(turn * bone.direction);
+      // Along the bone and across it; the axis moved to the middle of the vertices around it (a chest is in front of
+      // the spine)
+      std::vector<float> along(mine.size()), across(mine.size());
+      glm::vec3 center(0.0f);
+      for (size_t k = 0; k < mine.size(); ++k) {
+        const glm::vec3 d = mine[k] - origin;
+        along[k] = glm::dot(d, axis);
+        center += d - axis * along[k];
+      }
+      center /= static_cast<float>(mine.size());
+      for (size_t k = 0; k < mine.size(); ++k)
+        across[k] = glm::length(mine[k] - origin - axis * along[k] - center);
+      const float radius = std::max(percentile(across, kRadiusShare), 1e-4f);
+      const float low = percentile(along, kLengthTrim), high = percentile(along, 1.0f - kLengthTrim);
+      bone.hurtRadius = radius;
+      bone.hurtStart = low + radius;
+      bone.hurtEnd = high - radius;
+      if (bone.hurtStart > bone.hurtEnd) // shorter than it is thick: a ball in the middle
+        bone.hurtStart = bone.hurtEnd = (low + high) * 0.5f;
+      bone.hurtOffset = glm::inverse(turn) * center;
+      bone.hurtFitted = true;
+    }
+    if (const float given = numberOr(custom, "hurtRadius", 0.0f, bone.name + "."); given > 0.0f) {
+      // A radius given outright: the ends kept where the fitted ones' caps reached
+      const float low = bone.hurtStart - bone.hurtRadius, high = bone.hurtEnd + bone.hurtRadius;
+      bone.hurtRadius = given;
+      bone.hurtStart = std::min(low + given, (low + high) * 0.5f);
+      bone.hurtEnd = std::max(high - given, (low + high) * 0.5f);
+    }
+    if (bone.hurtScale != 1.0f) {
+      // Thicker (or thinner) around the same ends
+      const float low = bone.hurtStart - bone.hurtRadius, high = bone.hurtEnd + bone.hurtRadius;
+      bone.hurtRadius *= std::max(bone.hurtScale, 0.01f);
+      const float middle = (low + high) * 0.5f;
+      bone.hurtStart = std::min(low + bone.hurtRadius, middle);
+      bone.hurtEnd = std::max(high - bone.hurtRadius, middle);
+    }
+  }
+}
+
 RagdollDescription describeUnchecked(const Skeleton &skeleton, const glm::vec3 &boundsMin, const glm::vec3 &boundsMax,
-                                     const nlohmann::json *overrides) {
+                                     const nlohmann::json *overrides, const std::vector<BodyPoint> *body) {
   RagdollDescription description;
   const HumanoidRig rig = detectHumanoid(skeleton);
   if (rig.hips < 0 || rig.head < 0 || !rig.hasLegs() || rig.arms[0].upper < 0 || rig.arms[1].upper < 0 ||
@@ -183,14 +301,16 @@ RagdollDescription describeUnchecked(const Skeleton &skeleton, const glm::vec3 &
     }
     description.bones.push_back(bone);
   }
+
+  fitHurtboxes(description, skeleton, body, overrides, position, rotation);
   return description;
 }
 } // namespace
 
 RagdollDescription describeRagdoll(const Skeleton &skeleton, const glm::vec3 &boundsMin, const glm::vec3 &boundsMax,
-                                   const nlohmann::json *overrides) {
+                                   const nlohmann::json *overrides, const std::vector<BodyPoint> *body) {
   try {
-    return describeUnchecked(skeleton, boundsMin, boundsMax, overrides);
+    return describeUnchecked(skeleton, boundsMin, boundsMax, overrides, body);
   } catch (const nlohmann::json::exception &error) {
     // A value of the wrong type in the overrides file (an edit by hand): no ragdoll, said why, not the engine stopped
     RagdollDescription description;

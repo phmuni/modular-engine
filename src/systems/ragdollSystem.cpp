@@ -229,7 +229,8 @@ std::shared_ptr<const RagdollDescription> RagdollSystem::describe(uint32_t meshH
   }
   const nlohmann::json overrides = overridesOf(meshHandle, asset);
   auto description = std::make_shared<RagdollDescription>(
-      describeRagdoll(mesh.getAnimation()->skeleton, mesh.getBoundsMin(), mesh.getBoundsMax(), &overrides));
+      describeRagdoll(mesh.getAnimation()->skeleton, mesh.getBoundsMin(), mesh.getBoundsMax(), &overrides,
+                      &mesh.getAnimation()->bodyPoints));
   if (!description->valid())
     LOG_W("[Ragdoll] %s: %s", m_resources.getMeshPath(meshHandle).c_str(), description->error.c_str());
   return m_descriptions[key] = description;
@@ -574,11 +575,14 @@ bool RagdollSystem::hurtCapsules(Entity entity, std::vector<HurtCapsule> &capsul
   for (const RagdollBoneDescription &bone : description->bones) {
     if (bone.node < 0 || static_cast<size_t>(bone.node) >= nodes.size())
       continue;
+    // The bone's hurtbox (see RagdollBoneDescription), in the pose: the node's frame, the capsule along the bone
     const glm::mat4 frame = world * unscaled(nodes[bone.node]);
-    const glm::vec3 origin(frame[3]);
-    const glm::vec3 along = glm::normalize(rotationOf(frame) * bone.direction);
-    const float length = bone.length * scale, radius = std::min(bone.radius * scale, length * 0.5f);
-    capsules.push_back({origin + along * radius, origin + along * (length - radius), radius, bone.name});
+    const glm::quat turn = rotationOf(frame);
+    const glm::vec3 origin = glm::vec3(frame[3]) + turn * bone.hurtOffset * scale;
+    const glm::vec3 along = glm::normalize(turn * bone.direction);
+    capsules.push_back(
+        {origin + along * (bone.hurtStart * scale), origin + along * (bone.hurtEnd * scale), bone.hurtRadius * scale,
+         bone.name});
   }
   return !capsules.empty();
 }

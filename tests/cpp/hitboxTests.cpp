@@ -9,14 +9,21 @@
 #include "foundation/core/engine.h"
 #include "systems/editorUISystem.h"
 #include "systems/physicsSystem.h"
+#include "rendering/resources/skeletonPose.h"
+#include "systems/ragdollDescription.h"
 #include "systems/ragdollSystem.h"
+#include "systems/resourceSystem.h"
 #include "systems/stateSystem.h"
 #include "testing.h"
 #include <imgui/imgui.h>
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <SDL3/SDL.h>
 #include <fstream>
 #include <memory>
+#include <nlohmann/json.hpp>
+#include <optional>
 #include <sstream>
 #include <vector>
 
@@ -365,6 +372,197 @@ TEST_CASE(hitbox_debug_view_draws_the_capsule_only_when_asked) {
   });
 }
 
+namespace {
+// How much of a model's body (at rest) a set of capsules holds: the share of its points inside one of them, the points
+// of the body (skin and the rigid pieces on a bone) and those of what it holds (pieces hung from other nodes) apart
+struct Coverage {
+  float body = 0.0f, held = 0.0f;
+};
+float segmentDistance(const glm::vec3 &p, const glm::vec3 &a, const glm::vec3 &b) {
+  const glm::vec3 ab = b - a;
+  const float t = glm::dot(ab, ab) > 1e-12f ? glm::clamp(glm::dot(p - a, ab) / glm::dot(ab, ab), 0.0f, 1.0f) : 0.0f;
+  return glm::length(p - (a + ab * t));
+}
+Coverage coverageOf(const MeshAnimation &animation, const RagdollDescription &description, bool hurt) {
+  const Skeleton &skeleton = animation.skeleton;
+  std::vector<glm::mat4> globals, joints;
+  SkeletonPose::jointMatrices(skeleton, SkeletonPose::rest(skeleton), globals, joints);
+  struct Shape {
+    glm::vec3 a, b;
+    float radius;
+  };
+  std::vector<Shape> shapes;
+  for (const RagdollBoneDescription &bone : description.bones) {
+    glm::mat3 basis(globals[bone.node]);
+    for (int c = 0; c < 3; ++c)
+      basis[c] = glm::normalize(basis[c]);
+    const glm::vec3 origin = glm::vec3(globals[bone.node][3]) + (hurt ? basis * bone.hurtOffset : glm::vec3(0.0f));
+    const glm::vec3 along = glm::normalize(basis * bone.direction);
+    if (hurt)
+      shapes.push_back({origin + along * bone.hurtStart, origin + along * bone.hurtEnd, bone.hurtRadius});
+    else
+      shapes.push_back({origin + along * bone.radius, origin + along * (bone.length - bone.radius), bone.radius});
+  }
+  std::vector<bool> isBone(skeleton.nodes.size(), false);
+  for (const RagdollBoneDescription &bone : description.bones)
+    isBone[static_cast<size_t>(bone.node)] = true;
+  int body = 0, bodyIn = 0, held = 0, heldIn = 0;
+  for (const BodyPoint &point : animation.bodyPoints) {
+    // The engine's rule: a rigid piece is body when its node or the node it hangs from is a bone
+    const int parent = skeleton.nodes[static_cast<size_t>(point.node)].parent;
+    const bool isHeld = point.rigid && !isBone[static_cast<size_t>(point.node)] &&
+                        !(parent >= 0 && isBone[static_cast<size_t>(parent)]);
+    bool inside = false;
+    for (const Shape &shape : shapes)
+      inside = inside || segmentDistance(point.position, shape.a, shape.b) <= shape.radius;
+    (isHeld ? held : body) += 1;
+    (isHeld ? heldIn : bodyIn) += inside ? 1 : 0;
+  }
+  return {body ? float(bodyIn) / float(body) : 0.0f, held ? float(heldIn) / float(held) : 0.0f};
+}
+} // namespace
+
+// The hurtboxes are fitted to the mesh around each bone (the ragdoll's capsules stay thin, for a limp body): the
+// knight's body is held by them, its sword and shield are not, and the ragdoll file's hurtScale and hurtRadius change
+// them
+TEST_CASE(hitbox_hurtboxes_fit_the_body) {
+  GameEntity model = engine.create("Knight Model", Desc("models/knight/knight.glb"));
+  steps.step(2, [&engine, model]() {
+    const Mesh &mesh =
+        engine.getSystemManager().getSystem<ResourceSystem>().getMesh(engine.get<Model>(model.id()).meshHandle);
+    CHECK(mesh.getAnimation() != nullptr);
+    if (!mesh.getAnimation())
+      return;
+    const MeshAnimation &animation = *mesh.getAnimation();
+    CHECK(animation.bodyPoints.size() > 3000);
+    const RagdollDescription fitted = describeRagdoll(animation.skeleton, mesh.getBoundsMin(), mesh.getBoundsMax(),
+                                                      nullptr, &animation.bodyPoints);
+    CHECK(fitted.valid());
+    const Coverage ragdoll = coverageOf(animation, fitted, false), hurt = coverageOf(animation, fitted, true);
+    std::printf("knight body held: ragdoll %.2f, hurtboxes %.2f; held items: ragdoll %.2f, hurtboxes %.2f\n",
+                ragdoll.body, hurt.body, ragdoll.held, hurt.held);
+    // The ragdoll's thin capsules hold next to none of the chunky knight; the hurtboxes hold most of it (round caps
+    // leave the corners of a boxy mesh out) and little of the sword and shield, which are only near the forearms
+    CHECK(ragdoll.body < 0.1f);
+    CHECK(hurt.body > 0.75f);
+    CHECK(hurt.held < 0.35f);
+    for (const RagdollBoneDescription &bone : fitted.bones) {
+      CHECK(bone.hurtFitted);
+      CHECK(bone.hurtRadius > bone.radius); // never thinner than the ragdoll's, on this model
+      CHECK(bone.hurtStart <= bone.hurtEnd);
+    }
+
+    // The ragdoll file: a scale for all, a scale or a radius for one bone; the ragdoll capsules stay as they were
+    const nlohmann::json overrides = nlohmann::json::parse(
+        R"({"hurtScale": 2, "bones": {"head": {"hurtRadius": 0.1}, "spine": {"hurtScale": 1.5}}})");
+    const RagdollDescription changed = describeRagdoll(animation.skeleton, mesh.getBoundsMin(), mesh.getBoundsMax(),
+                                                       &overrides, &animation.bodyPoints);
+    CHECK_EQ(changed.bones.size(), fitted.bones.size());
+    for (size_t i = 0; i < changed.bones.size() && i < fitted.bones.size(); ++i) {
+      const RagdollBoneDescription &now = changed.bones[i], &before = fitted.bones[i];
+      CHECK_NEAR(now.radius, before.radius, 1e-6f);
+      const float expected = now.name == "head"    ? 0.1f * 2.0f
+                             : now.name == "spine" ? before.hurtRadius * 3.0f
+                                                   : before.hurtRadius * 2.0f;
+      CHECK_NEAR(now.hurtRadius, expected, 1e-5f);
+    }
+
+    // Without the body points (or a bone with too few): the ragdoll capsule
+    const RagdollDescription plain = describeRagdoll(animation.skeleton, mesh.getBoundsMin(), mesh.getBoundsMax(),
+                                                     nullptr, nullptr);
+    for (const RagdollBoneDescription &bone : plain.bones) {
+      CHECK(!bone.hurtFitted);
+      CHECK_NEAR(bone.hurtRadius, bone.radius, 1e-6f);
+      CHECK_NEAR(bone.hurtStart, bone.radius, 1e-6f);
+      CHECK_NEAR(bone.hurtEnd, bone.length - bone.radius, 1e-6f);
+    }
+  });
+}
+
+// The fit's edges, with body points made by hand on the knight's skeleton: a bone with fewer than 8 points keeps its
+// ragdoll capsule, a thick short cluster makes a ball, rigid pieces count on a bone or hung right on one but not
+// further down (a sword in a hand slot), and hurt keys of the wrong type are ignored instead of refusing the ragdoll
+TEST_CASE(hitbox_hurtboxes_fit_edge_cases) {
+  GameEntity model = engine.create("Knight Model", Desc("models/knight/knight.glb"));
+  steps.step(2, [&engine, model]() {
+    const Mesh &mesh =
+        engine.getSystemManager().getSystem<ResourceSystem>().getMesh(engine.get<Model>(model.id()).meshHandle);
+    if (!mesh.getAnimation()) {
+      CHECK(mesh.getAnimation() != nullptr);
+      return;
+    }
+    const Skeleton &skeleton = mesh.getAnimation()->skeleton;
+    const auto nodeNamed = [&skeleton](const std::string &name) {
+      for (size_t i = 0; i < skeleton.nodes.size(); ++i)
+        if (skeleton.nodes[i].name == name)
+          return static_cast<int>(i);
+      return -1;
+    };
+    const int head = nodeNamed("head"), helmet = nodeNamed("Knight_Helmet"), sword = nodeNamed("1H_Sword");
+    CHECK(head >= 0 && helmet >= 0 && sword >= 0);
+    if (head < 0 || helmet < 0 || sword < 0)
+      return;
+    std::vector<glm::mat4> globals, joints;
+    SkeletonPose::jointMatrices(skeleton, SkeletonPose::rest(skeleton), globals, joints);
+    const glm::vec3 headAt(globals[static_cast<size_t>(head)][3]);
+    const auto describe = [&](const std::vector<BodyPoint> &points, const nlohmann::json *overrides = nullptr) {
+      return describeRagdoll(skeleton, mesh.getBoundsMin(), mesh.getBoundsMax(), overrides, &points);
+    };
+    const auto headOf = [](const RagdollDescription &description) -> const RagdollBoneDescription * {
+      for (const RagdollBoneDescription &bone : description.bones)
+        if (bone.name == "head")
+          return &bone;
+      return nullptr;
+    };
+    // A ring of points around the head, `count` of them, `node`/`rigid` as given
+    const auto ring = [&](int count, int node, bool rigid, float radius = 0.2f) {
+      std::vector<BodyPoint> points;
+      for (int i = 0; i < count; ++i) {
+        const float angle = 6.2831853f * static_cast<float>(i) / static_cast<float>(count);
+        points.push_back({headAt + glm::vec3(radius * std::cos(angle), 0.1f, radius * std::sin(angle)), node, rigid});
+      }
+      return points;
+    };
+
+    // 7 points: too few, the ragdoll capsule; 8: fitted, and a ring this flat is a ball as thick as the ring
+    RagdollDescription seven = describe(ring(7, head, false));
+    RagdollDescription eight = describe(ring(8, head, false));
+    if (const RagdollBoneDescription *bone = headOf(seven)) {
+      CHECK(!bone->hurtFitted);
+      CHECK_NEAR(bone->hurtRadius, bone->radius, 1e-6f);
+    }
+    if (const RagdollBoneDescription *bone = headOf(eight)) {
+      CHECK(bone->hurtFitted);
+      CHECK_NEAR(bone->hurtStart, bone->hurtEnd, 1e-6f);
+      CHECK_NEAR(bone->hurtRadius, 0.2f, 0.03f);
+    }
+    // Rigid: on the head itself and hung right on it (the helmet) count for the head; a sword below a hand slot
+    // counts for nothing
+    CHECK(headOf(describe(ring(8, head, true))) && headOf(describe(ring(8, head, true)))->hurtFitted);
+    CHECK(headOf(describe(ring(8, helmet, true))) && headOf(describe(ring(8, helmet, true)))->hurtFitted);
+    const RagdollDescription swordOnly = describe(ring(8, sword, true));
+    for (const RagdollBoneDescription &bone : swordOnly.bones)
+      CHECK(!bone.hurtFitted);
+
+    // Wrong types are ignored (the ragdoll is still described); zero or negative scales are clamped, not inverted
+    const nlohmann::json wrong =
+        nlohmann::json::parse(R"({"hurtScale": "big", "bones": {"head": {"hurtRadius": null, "hurtScale": -3}}})");
+    const RagdollDescription typed = describe(ring(8, head, false), &wrong);
+    CHECK(typed.valid());
+    if (const RagdollBoneDescription *bone = headOf(typed)) {
+      CHECK(bone->hurtRadius > 0.0f);
+      CHECK(bone->hurtRadius < 0.01f); // -3 clamps to the smallest scale (0.01)
+    }
+    // A radius given to a bone with no fit: around the ragdoll capsule's ends
+    const nlohmann::json given = nlohmann::json::parse(R"({"bones": {"head": {"hurtRadius": 0.3}}})");
+    if (const RagdollBoneDescription *bone = headOf(describe({}, &given))) {
+      CHECK(!bone->hurtFitted);
+      CHECK_NEAR(bone->hurtRadius, 0.3f, 1e-6f);
+      CHECK(bone->hurtStart <= bone->hurtEnd);
+    }
+  });
+}
+
 // Hurtboxes (RagdollSettings::hurtboxes): a standing character is hit on its bones' capsules, as the animation poses
 // them, with the bone said; a blade inside its character capsule that touches no limb misses, as it would not without
 // them
@@ -393,6 +591,11 @@ TEST_CASE(hitbox_hurtboxes_hit_the_bones_and_say_which) {
         head = &capsule;
     if (!head)
       return;
+    // In the world: the fitted radius times the model's scale (0.8)
+    const auto description = ragdolls.descriptionOf(engine.get<Model>(engine.find("Knight Model").id()).meshHandle, "");
+    for (const RagdollBoneDescription &bone : description->bones)
+      if (bone.name == head->bone)
+        CHECK_NEAR(head->radius, bone.hurtRadius * 0.8f, 1e-4f);
     const glm::vec3 middle = (head->a + head->b) * 0.5f;
     sword.setPosition(middle - glm::vec3(0.5f, 0.0f, 0.0f)); // the blade runs 1 along +X: through the middle
     std::vector<SweepHit> hits = sword.sweep(true);
@@ -403,19 +606,43 @@ TEST_CASE(hitbox_hurtboxes_hit_the_bones_and_say_which) {
     }
     sword.sweep(false);
 
-    // In front of the legs, inside the character capsule (radius 0.35) but touching no bone: missed
-    sword.setPosition(glm::vec3(-0.5f, 0.55f, -0.3f));
-    CHECK(sword.sweep(true).empty());
-    sword.sweep(false);
-    // The same place on a character without hurtboxes is its capsule: hit, with no bone
-    sword.setPosition(glm::vec3(4.5f, 0.55f, -0.3f));
-    hits = sword.sweep(true);
-    CHECK_EQ(hits.size(), size_t(1));
-    if (!hits.empty()) {
-      CHECK(hits[0].entity == plain);
-      CHECK(hits[0].bone.empty());
+    // A spot inside the character capsule (radius 0.35, x = z = 0) that no hurtbox reaches: missed there. The fitted
+    // hurtboxes fill most of the chunky knight's capsule, so the spot is looked for rather than written down.
+    HitboxOptions point;
+    point.start = glm::vec3(0.0f);
+    point.tip = glm::vec3(0.01f, 0.0f, 0.0f);
+    point.radius = 0.02f;
+    GameEntity needle = engine.create("Needle", Desc().at(-10, 0, 0).hitbox(point));
+    std::optional<glm::vec3> clear;
+    for (float y = 0.45f; y <= 1.45f && !clear; y += 0.05f)
+      for (float angle = 0.0f; angle < 6.28f && !clear; angle += 0.2f)
+        for (float r = 0.3f; r >= 0.05f && !clear; r -= 0.05f) {
+          const glm::vec3 spot(r * std::cos(angle), y, r * std::sin(angle));
+          bool free = true;
+          for (const RagdollSystem::HurtCapsule &capsule : capsules) {
+            const glm::vec3 ab = capsule.b - capsule.a;
+            const float t =
+                glm::dot(ab, ab) > 1e-12f ? glm::clamp(glm::dot(spot - capsule.a, ab) / glm::dot(ab, ab), 0.0f, 1.0f) : 0.0f;
+            free = free && glm::length(spot - (capsule.a + ab * t)) > capsule.radius + 0.06f;
+          }
+          if (free)
+            clear = spot;
+        }
+    CHECK(clear.has_value());
+    if (clear) {
+      needle.setPosition(*clear);
+      CHECK(needle.sweep(true).empty());
+      needle.sweep(false);
+      // The same spot on a character without hurtboxes is its capsule: hit, with no bone
+      needle.setPosition(*clear + glm::vec3(5.0f, 0.0f, 0.0f));
+      hits = needle.sweep(true);
+      CHECK_EQ(hits.size(), size_t(1));
+      if (!hits.empty()) {
+        CHECK(hits[0].entity == plain);
+        CHECK(hits[0].bone.empty());
+      }
+      needle.sweep(false);
     }
-    sword.sweep(false);
 
     // A swing that crosses the legs between two frames hits a leg, though both poses are clear of it
     sword.setPosition(glm::vec3(-0.5f, 0.5f, -0.6f));
