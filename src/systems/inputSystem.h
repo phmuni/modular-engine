@@ -189,6 +189,7 @@ private:
   bool m_mouseReleased[kMouseButtons]{false};
   glm::vec2 m_mousePosition{0.0f};
   glm::vec2 m_simulatedMouse{0.0f}; // where the last simulated movement put the cursor
+  bool m_simulatedMouseMoved = false; // a simulated movement happened: simulated presses land there
   glm::vec2 m_viewOrigin{0.0f};
   bool m_mouseOverView = false;
   bool m_viewFocused = false;

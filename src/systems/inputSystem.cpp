@@ -611,6 +611,17 @@ bool InputSystem::simulateKey(const std::string &keyName, bool down) {
 void InputSystem::simulateMouseButton(MouseButton button, bool down) {
   if (!m_window)
     return;
+  // The UI presses where its last movement left the pointer, not at the button event's place: a real movement in
+  // between (the system reporting the real pointer, or it leaving the window) would send the press elsewhere. A move
+  // to the simulated cursor first keeps the press where the script put it
+  if (m_simulatedMouseMoved) {
+    SDL_Event move{};
+    move.type = SDL_EVENT_MOUSE_MOTION;
+    move.motion.windowID = SDL_GetWindowID(m_window);
+    move.motion.x = m_simulatedMouse.x;
+    move.motion.y = m_simulatedMouse.y;
+    SDL_PushEvent(&move);
+  }
   SDL_Event event{};
   event.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
   event.button.windowID = SDL_GetWindowID(m_window);
@@ -633,6 +644,7 @@ void InputSystem::simulateMouseMove(float x, float y) {
   event.motion.xrel = x - m_simulatedMouse.x;
   event.motion.yrel = y - m_simulatedMouse.y;
   m_simulatedMouse = {x, y};
+  m_simulatedMouseMoved = true;
   SDL_PushEvent(&event);
 }
 
