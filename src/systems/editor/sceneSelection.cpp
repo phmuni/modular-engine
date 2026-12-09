@@ -489,6 +489,89 @@ void EditorUISystem::renderSceneAreaSection(Engine &engine) {
         area.max[axis] = area.min[axis] + 0.01f;
   }
 
+  ImGui::Separator();
+  if (ImGui::CollapsingHeader("Environment Override##areaProp",
+                              area.environment.enabled ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None)) {
+    AreaEnvironment &env = area.environment;
+    if (ImGui::Checkbox("Enable override##areaEnv", &env.enabled) && env.enabled && !area.hasBounds) {
+      area.hasBounds = true;
+      if (area.min == area.max) {
+        area.min = glm::vec3(-10.0f, -2.0f, -10.0f);
+        area.max = glm::vec3(10.0f, 10.0f, 10.0f);
+      }
+    }
+    if (env.enabled) {
+      if (!area.hasBounds)
+        ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.3f, 1.0f), "Needs bounds to trigger");
+      ImGui::DragFloat("Blend distance##areaEnv", &env.blendDistance, 0.25f, 0.0f, 500.0f, "%.1f m");
+      ImGui::DragInt("Priority##areaEnv", &env.priority);
+
+      ImGui::Checkbox("Sky color##areaEnv", &env.overrideSkyColor);
+      if (env.overrideSkyColor) {
+        ImGui::Indent();
+        ImGui::ColorEdit3("Color##areaEnvSky", &env.skyColor.x);
+        ImGui::Unindent();
+      }
+
+      ImGui::Checkbox("Ambient / Sky lighting##areaEnv", &env.overrideAmbient);
+      if (env.overrideAmbient) {
+        ImGui::Indent();
+        ImGui::ColorEdit3("Ambient color##areaEnvAmb", &env.ambientColor.x);
+        ImGui::DragFloat("Ambient intensity##areaEnvAmb", &env.ambientIntensity, 0.02f, 0.0f, 10.0f, "%.2f");
+        ImGui::DragFloat("Sky lighting##areaEnvAmb", &env.environmentIntensity, 0.02f, 0.0f, 10.0f, "%.2f");
+        ImGui::Unindent();
+      }
+
+      ImGui::Checkbox("Fog##areaEnv", &env.overrideFog);
+      if (env.overrideFog) {
+        ImGui::Indent();
+        ImGui::Checkbox("Enabled##areaEnvFog", &env.fogEnabled);
+        if (env.fogEnabled) {
+          static const char *kFogModes[] = {"Linear", "Exponential"};
+          ImGui::Combo("Mode##areaEnvFog", &env.fogMode, kFogModes, 2);
+          ImGui::ColorEdit3("Color##areaEnvFog", &env.fogColor.x);
+          if (env.fogMode == 0) {
+            ImGui::DragFloat("Start##areaEnvFog", &env.fogStart, 0.5f, 0.0f, 10000.0f, "%.1f");
+            ImGui::DragFloat("Finish##areaEnvFog", &env.fogFinish, 0.5f, env.fogStart + 0.1f, 10000.0f, "%.1f");
+          } else {
+            ImGui::DragFloat("Density##areaEnvFog", &env.fogDensity, 0.001f, 0.0f, 1.0f, "%.4f");
+          }
+        }
+        ImGui::Unindent();
+      }
+
+      ImGui::Checkbox("Sun##areaEnv", &env.overrideSun);
+      if (env.overrideSun) {
+        ImGui::Indent();
+        ImGui::ColorEdit3("Color##areaEnvSun", &env.sunColor.x);
+        ImGui::DragFloat("Intensity##areaEnvSun", &env.sunIntensity, 0.05f, 0.0f, 50.0f, "%.2f");
+        ImGui::DragFloat3("Direction##areaEnvSun", &env.sunDirection.x, 0.02f, -1.0f, 1.0f, "%.2f");
+        ImGui::Unindent();
+      }
+
+      ImGui::Checkbox("Music##areaEnv", &env.overrideMusic);
+      if (env.overrideMusic) {
+        ImGui::Indent();
+        char musicBuf[256];
+        std::snprintf(musicBuf, sizeof(musicBuf), "%s", env.music.c_str());
+        if (ImGui::InputTextWithHint("Track##areaEnvMus", "sounds/music.wav (drop from Assets)", musicBuf,
+                                     sizeof(musicBuf)))
+          env.music = musicBuf;
+        if (ImGui::BeginDragDropTarget()) {
+          const ImGuiPayload *asset = ImGui::GetDragDropPayload();
+          if (asset && asset->IsDataType(AssetBrowser::kPayload) && asset->Data &&
+              AssetBrowser::classify(static_cast<const char *>(asset->Data)) == AssetBrowser::Kind::Sound &&
+              ImGui::AcceptDragDropPayload(AssetBrowser::kPayload))
+            env.music = static_cast<const char *>(asset->Data);
+          ImGui::EndDragDropTarget();
+        }
+        ImGui::DragFloat("Volume##areaEnvMus", &env.musicVolume, 0.02f, 0.0f, 2.0f, "%.2f");
+        ImGui::DragFloat("Fade (s)##areaEnvMus", &env.musicFade, 0.05f, 0.0f, 10.0f, "%.2f");
+        ImGui::Unindent();
+      }
+    }
+  }
+
   bool removed = false;
   ImGui::Separator();
   if (ImGui::Button("Remove from Scene##areaProp")) {

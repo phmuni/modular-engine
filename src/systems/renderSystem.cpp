@@ -627,6 +627,99 @@ void RenderSystem::rebuildRenderBatches(ComponentManager &componentManager, Reso
   m_batchesDirty = false;
 }
 
+ResolvedAreaEnvironment evaluateAreaEnvironment(const SceneWorld &world, const glm::vec3 &point) {
+  ResolvedAreaEnvironment out;
+  struct Candidate {
+    const SceneArea *area;
+    float weight;
+  };
+  std::vector<Candidate> active;
+  for (const SceneArea &area : world.areas) {
+    if (!area.environment.enabled || !area.hasBounds)
+      continue;
+    const glm::vec3 clamped = glm::clamp(point, area.min, area.max);
+    const float dist = glm::length(point - clamped);
+    float weight = 0.0f;
+    if (dist <= 0.0f) {
+      weight = 1.0f;
+    } else if (area.environment.blendDistance > 0.0f && dist < area.environment.blendDistance) {
+      const float t = 1.0f - dist / area.environment.blendDistance;
+      weight = t * t * (3.0f - 2.0f * t); // smoothstep
+    }
+    if (weight > 0.0f)
+      active.push_back({&area, weight});
+  }
+  if (active.empty())
+    return out;
+
+  std::stable_sort(active.begin(), active.end(), [](const Candidate &a, const Candidate &b) {
+    return a.area->environment.priority < b.area->environment.priority;
+  });
+
+  for (const Candidate &c : active) {
+    const AreaEnvironment &env = c.area->environment;
+    const float w = c.weight;
+    if (env.overrideSkyColor) {
+      out.skyColor = out.skyColorWeight > 0.0f ? glm::mix(out.skyColor, env.skyColor, w) : env.skyColor;
+      out.skyColorWeight = std::max(out.skyColorWeight, w);
+    }
+    if (env.overrideAmbient) {
+      if (out.ambientWeight > 0.0f) {
+        out.ambientColor = glm::mix(out.ambientColor, env.ambientColor, w);
+        out.ambientIntensity = glm::mix(out.ambientIntensity, env.ambientIntensity, w);
+        out.environmentIntensity = glm::mix(out.environmentIntensity, env.environmentIntensity, w);
+      } else {
+        out.ambientColor = env.ambientColor;
+        out.ambientIntensity = env.ambientIntensity;
+        out.environmentIntensity = env.environmentIntensity;
+      }
+      out.ambientWeight = std::max(out.ambientWeight, w);
+    }
+    if (env.overrideFog) {
+      if (out.fogWeight > 0.0f) {
+        out.fogColor = glm::mix(out.fogColor, env.fogColor, w);
+        out.fogStart = glm::mix(out.fogStart, env.fogStart, w);
+        out.fogFinish = glm::mix(out.fogFinish, env.fogFinish, w);
+        out.fogDensity = glm::mix(out.fogDensity, env.fogDensity, w);
+        if (w >= 0.5f) {
+          out.fogEnabled = env.fogEnabled;
+          out.fogMode = env.fogMode;
+        }
+      } else {
+        out.fogEnabled = env.fogEnabled;
+        out.fogMode = env.fogMode;
+        out.fogColor = env.fogColor;
+        out.fogStart = env.fogStart;
+        out.fogFinish = env.fogFinish;
+        out.fogDensity = env.fogDensity;
+      }
+      out.fogWeight = std::max(out.fogWeight, w);
+    }
+    if (env.overrideSun) {
+      const glm::vec3 dir =
+          glm::length(env.sunDirection) > 1e-4f ? glm::normalize(env.sunDirection) : glm::vec3(0.0f, -1.0f, 0.0f);
+      if (out.sunWeight > 0.0f) {
+        out.sunColor = glm::mix(out.sunColor, env.sunColor, w);
+        out.sunIntensity = glm::mix(out.sunIntensity, env.sunIntensity, w);
+        const glm::vec3 blended = glm::mix(out.sunDirection, dir, w);
+        out.sunDirection = glm::length(blended) > 1e-4f ? glm::normalize(blended) : dir;
+      } else {
+        out.sunColor = env.sunColor;
+        out.sunIntensity = env.sunIntensity;
+        out.sunDirection = dir;
+      }
+      out.sunWeight = std::max(out.sunWeight, w);
+    }
+    if (env.overrideMusic && !env.music.empty() && w >= 0.5f) {
+      out.music = env.music;
+      out.musicPriority = env.priority;
+      out.musicVolume = env.musicVolume;
+      out.musicFade = env.musicFade;
+    }
+  }
+  return out;
+}
+
 void RenderSystem::renderPipeline(SystemManager &systemManager, ComponentManager &componentManager) {
   // The probes of the open scenes: their baked files are read now, and those with none are captured before this frame
   // is drawn (the capture draws the scene itself, see drawPipeline)
@@ -737,9 +830,34 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   if (!capture)
     m_shadowTriangles = m_renderer.getStats().triangles - trianglesBeforeShadows;
   const int sceneLightCount = static_cast<int>(lightSystem.getLights().size());
+  std::vector<GpuLight> dirLights = lightSystem.directionalLights();
+  if (!capture && m_areaEnv.sunWeight > 0.0f) {
+    const float w = m_areaEnv.sunWeight;
+    const glm::vec3 targetDir = glm::length(m_areaEnv.sunDirection) > 1e-4f ? glm::normalize(m_areaEnv.sunDirection)
+                                                                            : glm::vec3(0.0f, -1.0f, 0.0f);
+    if (!dirLights.empty()) {
+      const glm::vec3 baseCol(dirLights[0].data[1]);
+      const float baseInt = dirLights[0].data[1].w;
+      const glm::vec3 baseDirRaw(dirLights[0].data[2]);
+      const glm::vec3 baseDir = glm::length(baseDirRaw) > 1e-4f ? glm::normalize(baseDirRaw) : targetDir;
+      const glm::vec3 blendedDir = glm::mix(baseDir, targetDir, w);
+      dirLights[0].data[1] =
+          glm::vec4(glm::mix(baseCol, m_areaEnv.sunColor, w), glm::mix(baseInt, m_areaEnv.sunIntensity, w));
+      dirLights[0].data[2] =
+          glm::vec4(glm::length(blendedDir) > 1e-4f ? glm::normalize(blendedDir) : targetDir, 0.0f);
+    } else {
+      GpuLight sun;
+      sun.data[0] = glm::vec4(0.0f);
+      sun.data[1] = glm::vec4(m_areaEnv.sunColor, m_areaEnv.sunIntensity * w);
+      sun.data[2] = glm::vec4(targetDir, 0.0f);
+      sun.data[3] = glm::vec4(0.0f, 0.0f, 0.0f, static_cast<float>(LightType::Directional));
+      sun.data[4] = glm::vec4(0.0f, 0.0f, 0.0f, -1.0f);
+      dirLights.push_back(sun);
+    }
+  }
   auto buildClusters = [&](int width, int height) {
     PROFILE_GPU("clusters"); // built on the CPU; the GPU time is the upload of its buffers
-    m_clusters.build(view, projection, width, height, lightSystem.directionalLights(), lightSystem.clusterLights());
+    m_clusters.build(view, projection, width, height, dirLights, lightSystem.clusterLights());
   };
   if (!capture)
     buildClusters(renderer.getRenderWidth(), renderer.getRenderHeight()); // a capture builds them for each face
@@ -782,6 +900,58 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       iblColor = toScene(skybox.color);
     }
   });
+  // Blend per-area environment overrides smoothly over the active scene's base environment
+  if (!capture) {
+    auto toScene = [&](const glm::vec3 &color) { return gammaCorrect ? glm::pow(color, glm::vec3(2.2f)) : color; };
+    if (m_areaEnv.skyColorWeight > 0.0f) {
+      skyColor = glm::mix(skyColor, m_areaEnv.skyColor, m_areaEnv.skyColorWeight);
+      if (iblImage.empty())
+        iblColor = toScene(skyColor);
+    }
+    if (m_areaEnv.ambientWeight > 0.0f) {
+      const float w = m_areaEnv.ambientWeight;
+      const glm::vec3 targetAmbient = toScene(m_areaEnv.ambientColor) * std::max(m_areaEnv.ambientIntensity, 0.0f);
+      m_environment.ambient = glm::mix(m_environment.ambient, targetAmbient, w);
+      iblStrength = glm::mix(iblStrength, std::max(m_areaEnv.environmentIntensity, 0.0f), w);
+      if (iblStrength > 0.0f && iblImage.empty())
+        iblColor = toScene(skyColor);
+    }
+    if (m_areaEnv.fogWeight > 0.0f) {
+      const float w = m_areaEnv.fogWeight;
+      const glm::vec3 targetFogColor = toScene(m_areaEnv.fogColor);
+      if (m_areaEnv.fogEnabled) {
+        if (m_environment.fogMode == 0) {
+          m_environment.fogMode = m_areaEnv.fogMode == 1 ? 2 : 1;
+          m_environment.fogColor = targetFogColor;
+          if (m_environment.fogMode == 2) {
+            m_environment.fogDensity = std::max(m_areaEnv.fogDensity, 0.0f) * w;
+          } else {
+            // Smoothly pull linear fog in from far away
+            m_environment.fogStart = glm::mix(500.0f, m_areaEnv.fogStart, w);
+            m_environment.fogFinish =
+                std::max(glm::mix(1000.0f, m_areaEnv.fogFinish, w), m_environment.fogStart + 1e-3f);
+          }
+        } else {
+          m_environment.fogColor = glm::mix(m_environment.fogColor, targetFogColor, w);
+          m_environment.fogStart = glm::mix(m_environment.fogStart, m_areaEnv.fogStart, w);
+          m_environment.fogFinish =
+              std::max(glm::mix(m_environment.fogFinish, m_areaEnv.fogFinish, w), m_environment.fogStart + 1e-3f);
+          m_environment.fogDensity = glm::mix(m_environment.fogDensity, std::max(m_areaEnv.fogDensity, 0.0f), w);
+          if (w >= 0.5f)
+            m_environment.fogMode = m_areaEnv.fogMode == 1 ? 2 : 1;
+        }
+      } else if (m_environment.fogMode != 0) {
+        if (w >= 0.99f) {
+          m_environment.fogMode = 0;
+        } else if (m_environment.fogMode == 2) {
+          m_environment.fogDensity *= (1.0f - w);
+        } else {
+          m_environment.fogStart = glm::mix(m_environment.fogStart, 500.0f, w);
+          m_environment.fogFinish = std::max(glm::mix(m_environment.fogFinish, 1000.0f, w), m_environment.fogStart + 1e-3f);
+        }
+      }
+    }
+  }
   // The sky lights the scene: from its image as cube maps (mode 2), or with its color from every direction (mode 1; an
   // image that cannot be read leaves that). A black sky with no image adds nothing, and neither does an intensity of
   // 0, so those scenes light exactly as without it.

@@ -17,6 +17,53 @@ enum class AreaLoadMode { Always, Distance, Script };
 const char *areaLoadModeName(AreaLoadMode mode);
 std::optional<AreaLoadMode> areaLoadModeFromName(std::string_view name);
 
+// Per-area environment overrides (sky color, ambient/IBL, fog, sun, music) blended smoothly as the focus/camera enters
+// the area's bounds. Only written to the scene file when `enabled` is true.
+struct AreaEnvironment {
+  bool enabled = false;
+  float blendDistance = 8.0f; // world units outside bounds where blending begins (0 = instant at box edge)
+  int priority = 0;           // higher priority wins when two area boxes overlap
+
+  bool overrideSkyColor = false;
+  glm::vec3 skyColor{0.0f};
+
+  bool overrideAmbient = false;
+  glm::vec3 ambientColor{1.0f};
+  float ambientIntensity = 0.0f;
+  float environmentIntensity = 1.0f;
+
+  bool overrideFog = false;
+  bool fogEnabled = true;
+  int fogMode = 0; // 0 = Linear, 1 = Exponential
+  glm::vec3 fogColor{0.5f, 0.6f, 0.7f};
+  float fogStart = 10.0f;
+  float fogFinish = 100.0f;
+  float fogDensity = 0.02f;
+
+  bool overrideSun = false;
+  glm::vec3 sunColor{1.0f};
+  float sunIntensity = 1.0f;
+  glm::vec3 sunDirection{-0.3f, -1.0f, -0.3f};
+
+  bool overrideMusic = false;
+  std::string music; // relative to assets/, e.g. "sounds/dungeon.ogg"
+  float musicVolume = 1.0f;
+  float musicFade = 1.5f;
+
+  bool operator==(const AreaEnvironment &o) const {
+    return enabled == o.enabled && blendDistance == o.blendDistance && priority == o.priority &&
+           overrideSkyColor == o.overrideSkyColor && skyColor == o.skyColor && overrideAmbient == o.overrideAmbient &&
+           ambientColor == o.ambientColor && ambientIntensity == o.ambientIntensity &&
+           environmentIntensity == o.environmentIntensity && overrideFog == o.overrideFog &&
+           fogEnabled == o.fogEnabled && fogMode == o.fogMode && fogColor == o.fogColor && fogStart == o.fogStart &&
+           fogFinish == o.fogFinish && fogDensity == o.fogDensity && overrideSun == o.overrideSun &&
+           sunColor == o.sunColor && sunIntensity == o.sunIntensity && sunDirection == o.sunDirection &&
+           overrideMusic == o.overrideMusic && music == o.music && musicVolume == o.musicVolume &&
+           musicFade == o.musicFade;
+  }
+  bool operator!=(const AreaEnvironment &o) const { return !(*this == o); }
+};
+
 // One area listed in a scene file (format version 3).
 struct SceneArea {
   std::string scene; // as the scene file spells it
@@ -29,11 +76,13 @@ struct SceneArea {
   bool ownUnloadDistance = false;
   bool autoBounds = false;
   float margin = 2.0f;
+  AreaEnvironment environment;
   bool operator==(const SceneArea &other) const {
     return scene == other.scene && load == other.load && hasBounds == other.hasBounds && min == other.min &&
            max == other.max && loadDistance == other.loadDistance && unloadDistance == other.unloadDistance &&
            ownDistances == other.ownDistances && ownLoadDistance == other.ownLoadDistance &&
-           ownUnloadDistance == other.ownUnloadDistance && autoBounds == other.autoBounds && margin == other.margin;
+           ownUnloadDistance == other.ownUnloadDistance && autoBounds == other.autoBounds && margin == other.margin &&
+           environment == other.environment;
   }
   bool operator!=(const SceneArea &other) const { return !(*this == other); }
 };

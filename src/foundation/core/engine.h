@@ -1036,6 +1036,12 @@ private:
   std::optional<ScreenshotRequest> m_screenshot;
   std::optional<ScreenshotRequest> m_sceneSave;
 
+  // Per-area environment music stack handle (pushed on enter, popped on exit or stop)
+  uint32_t m_areaMusicHandle = 0;
+  std::string m_areaMusicPath;
+  float m_areaMusicFade = 1.5f;
+  void updateAreaEnvironment();
+
   PlayMode m_playMode = PlayMode::Running;
   std::optional<PlayMode> m_requestedPlayMode;
   // Everything a scene is made of, for Play/Stop and the undo history

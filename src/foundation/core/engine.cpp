@@ -554,6 +554,7 @@ void Engine::render() {
 
     renderSystem.setShaderTime(m_playMode == PlayMode::Editing ? m_previewTime : m_time.elapsed());
     renderSystem.setEditorGridEnabled(m_playMode == PlayMode::Editing && editorUI.editorGridShown());
+    updateAreaEnvironment();
 
     renderSystem.renderPipeline(m_systemManager, m_componentManager);
 
@@ -816,6 +817,61 @@ void Engine::registerSystems() {
   m_systemManager.insert<LoadingScreen>(*this);
   m_systemManager.insert<EditorUISystem>(m_systemManager.getSystem<WindowSystem>().getWindow(),
                                          m_systemManager.getSystem<WindowSystem>().getContext());
+}
+
+void Engine::updateAreaEnvironment() {
+  auto &renderSystem = m_systemManager.getSystem<RenderSystem>();
+  auto &audioSystem = m_systemManager.getSystem<AudioSystem>();
+  const EntityManager::Scene *active = m_entityManager.findScene(m_entityManager.activeScene());
+  if (!active || active->world.areas.empty()) {
+    renderSystem.setAreaEnvironment({});
+    if (m_areaMusicHandle != 0) {
+      audioSystem.popMusic(m_areaMusicHandle, m_areaMusicFade);
+      m_areaMusicHandle = 0;
+      m_areaMusicPath.clear();
+    }
+    return;
+  }
+
+  glm::vec3 point(0.0f);
+  bool hasPoint = false;
+  if (m_playMode != PlayMode::Editing) {
+    auto &streaming = m_systemManager.getSystem<StreamingSystem>();
+    if (streaming.isActive())
+      hasPoint = streaming.focusPosition(point);
+  }
+  if (!hasPoint) {
+    if (const Camera *cam = getActiveCamera()) {
+      point = cam->position;
+      hasPoint = true;
+    }
+  }
+
+  const ResolvedAreaEnvironment env =
+      hasPoint ? evaluateAreaEnvironment(active->world, point) : ResolvedAreaEnvironment{};
+  renderSystem.setAreaEnvironment(env);
+
+  if (m_playMode == PlayMode::Running || m_playMode == PlayMode::Testing) {
+    if (env.music != m_areaMusicPath) {
+      if (m_areaMusicHandle != 0) {
+        audioSystem.popMusic(m_areaMusicHandle, m_areaMusicFade);
+        m_areaMusicHandle = 0;
+      }
+      m_areaMusicPath = env.music;
+      m_areaMusicFade = env.musicFade;
+      if (!env.music.empty()) {
+        MusicOptions opts;
+        opts.priority = 10 + env.musicPriority;
+        opts.volume = env.musicVolume;
+        opts.fade = env.musicFade;
+        m_areaMusicHandle = audioSystem.pushMusic(EngineConfig::resolveAsset(env.music), opts);
+      }
+    }
+  } else if (m_playMode == PlayMode::Editing && m_areaMusicHandle != 0) {
+    audioSystem.popMusic(m_areaMusicHandle, 0.2f);
+    m_areaMusicHandle = 0;
+    m_areaMusicPath.clear();
+  }
 }
 
 bool Engine::loadResources() {

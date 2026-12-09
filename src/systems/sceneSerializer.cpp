@@ -714,6 +714,34 @@ bool SceneSerializer::writeFile(const std::string &path, json entities, bool wit
         entry["loadDistance"] = area.loadDistance;
       if (writeUnload)
         entry["unloadDistance"] = area.unloadDistance;
+      if (area.environment.enabled) {
+        const AreaEnvironment &env = area.environment;
+        json e = {{"blendDistance", env.blendDistance}, {"priority", env.priority}};
+        if (env.overrideSkyColor)
+          e["skyColor"] = json::array({env.skyColor.x, env.skyColor.y, env.skyColor.z});
+        if (env.overrideAmbient) {
+          e["ambient"] = {{"color", json::array({env.ambientColor.x, env.ambientColor.y, env.ambientColor.z})},
+                          {"intensity", env.ambientIntensity},
+                          {"environmentIntensity", env.environmentIntensity}};
+        }
+        if (env.overrideFog) {
+          e["fog"] = {{"enabled", env.fogEnabled},
+                      {"mode", env.fogMode == 1 ? "exponential" : "linear"},
+                      {"color", json::array({env.fogColor.x, env.fogColor.y, env.fogColor.z})},
+                      {"start", env.fogStart},
+                      {"finish", env.fogFinish},
+                      {"density", env.fogDensity}};
+        }
+        if (env.overrideSun) {
+          e["sun"] = {{"color", json::array({env.sunColor.x, env.sunColor.y, env.sunColor.z})},
+                      {"intensity", env.sunIntensity},
+                      {"direction", json::array({env.sunDirection.x, env.sunDirection.y, env.sunDirection.z})}};
+        }
+        if (env.overrideMusic && !env.music.empty()) {
+          e["music"] = {{"path", env.music}, {"volume", env.musicVolume}, {"fade", env.musicFade}};
+        }
+        entry["environment"] = std::move(e);
+      }
       areas.push_back(std::move(entry));
     }
     scene["areas"] = std::move(areas);
@@ -1167,6 +1195,56 @@ static SceneWorld worldOf(const SceneSerializer::json &scene) {
       area.autoBounds = entry.value("autoBounds", false);
       if (entry.contains("margin") && entry["margin"].is_number())
         area.margin = entry["margin"].get<float>();
+      if (const auto envIt = entry.find("environment"); envIt != entry.end() && envIt->is_object()) {
+        const auto &e = *envIt;
+        AreaEnvironment &env = area.environment;
+        env.enabled = true;
+        if (e.contains("blendDistance") && e["blendDistance"].is_number())
+          env.blendDistance = std::max(0.0f, e["blendDistance"].get<float>());
+        if (e.contains("priority") && e["priority"].is_number_integer())
+          env.priority = e["priority"].get<int>();
+        if (readBoundsVec3(e, "skyColor", env.skyColor))
+          env.overrideSkyColor = true;
+        if (const auto amb = e.find("ambient"); amb != e.end() && amb->is_object()) {
+          env.overrideAmbient = true;
+          readBoundsVec3(*amb, "color", env.ambientColor);
+          if (amb->contains("intensity") && (*amb)["intensity"].is_number())
+            env.ambientIntensity = (*amb)["intensity"].get<float>();
+          if (amb->contains("environmentIntensity") && (*amb)["environmentIntensity"].is_number())
+            env.environmentIntensity = (*amb)["environmentIntensity"].get<float>();
+        }
+        if (const auto fog = e.find("fog"); fog != e.end() && fog->is_object()) {
+          env.overrideFog = true;
+          if (fog->contains("enabled") && (*fog)["enabled"].is_boolean())
+            env.fogEnabled = (*fog)["enabled"].get<bool>();
+          if (fog->contains("mode") && (*fog)["mode"].is_string())
+            env.fogMode = (*fog)["mode"].get<std::string>() == "exponential" ? 1 : 0;
+          readBoundsVec3(*fog, "color", env.fogColor);
+          if (fog->contains("start") && (*fog)["start"].is_number())
+            env.fogStart = (*fog)["start"].get<float>();
+          if (fog->contains("finish") && (*fog)["finish"].is_number())
+            env.fogFinish = (*fog)["finish"].get<float>();
+          if (fog->contains("density") && (*fog)["density"].is_number())
+            env.fogDensity = (*fog)["density"].get<float>();
+        }
+        if (const auto sun = e.find("sun"); sun != e.end() && sun->is_object()) {
+          env.overrideSun = true;
+          readBoundsVec3(*sun, "color", env.sunColor);
+          if (sun->contains("intensity") && (*sun)["intensity"].is_number())
+            env.sunIntensity = (*sun)["intensity"].get<float>();
+          readBoundsVec3(*sun, "direction", env.sunDirection);
+        }
+        if (const auto mus = e.find("music"); mus != e.end() && mus->is_object()) {
+          if (mus->contains("path") && (*mus)["path"].is_string()) {
+            env.music = (*mus)["path"].get<std::string>();
+            env.overrideMusic = !env.music.empty();
+          }
+          if (mus->contains("volume") && (*mus)["volume"].is_number())
+            env.musicVolume = (*mus)["volume"].get<float>();
+          if (mus->contains("fade") && (*mus)["fade"].is_number())
+            env.musicFade = (*mus)["fade"].get<float>();
+        }
+      }
       world.areas.push_back(std::move(area));
     }
     return world;

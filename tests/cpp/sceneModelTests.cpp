@@ -1,11 +1,14 @@
 // Behavior tests for the Game layer, Scenes made of Areas (v3 format), Environment rule, and Startup Hold.
 
+#include "components/camera.h"
 #include "components/light.h"
 #include "components/skybox.h"
 #include "components/transform.h"
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
+#include "systems/audioSystem.h"
 #include "systems/lightSystem.h"
+#include "systems/renderSystem.h"
 #include "systems/sceneSerializer.h"
 #include "systems/streamingSystem.h"
 #include "systems/timeSystem.h"
@@ -542,5 +545,192 @@ TEST_CASE(scene_model_additive_scene_sky_counts_after_set_active_scene) {
   steps.step(1, [&engine] {
     // Scene B is now active -> SkyB wins
     CHECK_NEAR(engine.skyColor().r, 0.9f, 0.01f);
+  });
+}
+
+// 16. AreaEnvironment round-trips through v3 JSON; areas without override omit "environment".
+TEST_CASE(scene_model_area_environment_round_trips) {
+  const std::string dir = testing::tempDir("scene_model_area_env_rt");
+  const std::string areaA =
+      writeFile(dir, "area_a.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+  const std::string areaB =
+      writeFile(dir, "area_b.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+  const std::string mainFile =
+      writeFile(dir, "main.json", R"({"format":"modular-engine-scene","version":3,"entities":[]})");
+
+  auto expectedEnv = std::make_shared<AreaEnvironment>();
+  expectedEnv->enabled = true;
+  expectedEnv->blendDistance = 12.0f;
+  expectedEnv->priority = 5;
+  expectedEnv->overrideSkyColor = true;
+  expectedEnv->skyColor = glm::vec3(0.2f, 0.4f, 0.1f);
+  expectedEnv->overrideAmbient = true;
+  expectedEnv->ambientColor = glm::vec3(0.3f, 0.5f, 0.2f);
+  expectedEnv->ambientIntensity = 0.4f;
+  expectedEnv->environmentIntensity = 0.75f;
+  expectedEnv->overrideFog = true;
+  expectedEnv->fogEnabled = true;
+  expectedEnv->fogMode = 1;
+  expectedEnv->fogColor = glm::vec3(0.15f, 0.25f, 0.1f);
+  expectedEnv->fogStart = 5.0f;
+  expectedEnv->fogFinish = 40.0f;
+  expectedEnv->fogDensity = 0.045f;
+  expectedEnv->overrideSun = true;
+  expectedEnv->sunColor = glm::vec3(0.9f, 0.8f, 0.6f);
+  expectedEnv->sunIntensity = 1.8f;
+  expectedEnv->sunDirection = glm::vec3(0.2f, -1.0f, 0.1f);
+  expectedEnv->overrideMusic = true;
+  expectedEnv->music = "sounds/music.wav";
+  expectedEnv->musicVolume = 0.6f;
+  expectedEnv->musicFade = 2.0f;
+
+  engine.loadScene(mainFile);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "main scene loaded", 300);
+  steps.step(0, [&engine, mainFile, areaA, areaB, expectedEnv] {
+    SceneWorld world;
+    SceneArea a;
+    a.scene = areaA;
+    a.load = AreaLoadMode::Always;
+    a.hasBounds = true;
+    a.min = glm::vec3(-10.0f, -2.0f, -10.0f);
+    a.max = glm::vec3(10.0f, 10.0f, 10.0f);
+    a.environment = *expectedEnv;
+
+    SceneArea b;
+    b.scene = areaB;
+    b.load = AreaLoadMode::Always;
+
+    world.areas = {a, b};
+    CHECK(engine.setSceneWorld(mainFile, world));
+    CHECK(engine.saveOpenScene(mainFile));
+
+    // Verify raw JSON omits "environment" on area B
+    std::ifstream in(mainFile);
+    nlohmann::json saved;
+    in >> saved;
+    CHECK(saved["areas"].size() == 2);
+    CHECK(saved["areas"][0].contains("environment"));
+    CHECK(!saved["areas"][1].contains("environment"));
+
+    engine.loadScene(mainFile);
+  });
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "main scene reloaded", 300);
+  steps.step(0, [&engine, expectedEnv] {
+    const EntityManager::Scene *reloaded = engine.getEntityManager().findScene(engine.getEntityManager().activeScene());
+    CHECK(reloaded != nullptr);
+    CHECK(reloaded->world.areas.size() == 2);
+    CHECK(reloaded->world.areas[0].environment == *expectedEnv);
+    CHECK(!reloaded->world.areas[1].environment.enabled);
+  });
+}
+
+// 17. evaluateAreaEnvironment blends smoothly across blendDistance and respects priority.
+TEST_CASE(scene_model_area_environment_blends_by_distance_and_priority) {
+  (void)engine;
+  steps.step(0, [] {
+    SceneWorld world;
+    SceneArea low;
+    low.scene = "low.json";
+    low.hasBounds = true;
+    low.min = glm::vec3(0.0f, 0.0f, 0.0f);
+    low.max = glm::vec3(10.0f, 10.0f, 10.0f);
+    low.environment.enabled = true;
+    low.environment.blendDistance = 10.0f;
+    low.environment.priority = 1;
+    low.environment.overrideSkyColor = true;
+    low.environment.skyColor = glm::vec3(0.0f, 1.0f, 0.0f);
+    low.environment.overrideMusic = true;
+    low.environment.music = "sounds/low.wav";
+
+    SceneArea high;
+    high.scene = "high.json";
+    high.hasBounds = true;
+    high.min = glm::vec3(4.0f, 0.0f, 0.0f);
+    high.max = glm::vec3(8.0f, 10.0f, 10.0f);
+    high.environment.enabled = true;
+    high.environment.blendDistance = 0.0f;
+    high.environment.priority = 5;
+    high.environment.overrideSkyColor = true;
+    high.environment.skyColor = glm::vec3(1.0f, 0.0f, 0.0f);
+    high.environment.overrideMusic = true;
+    high.environment.music = "sounds/high.wav";
+
+    world.areas = {high, low}; // intentionally out of priority order
+
+    // Outside blend distance -> weight 0
+    auto farOut = evaluateAreaEnvironment(world, glm::vec3(-15.0f, 5.0f, 5.0f));
+    CHECK_NEAR(farOut.skyColorWeight, 0.0f, 1e-4f);
+    CHECK(farOut.music.empty());
+
+    // Halfway through blend distance (-5 from x=0, blend=10 -> smoothstep(0.5) = 0.5)
+    auto mid = evaluateAreaEnvironment(world, glm::vec3(-5.0f, 5.0f, 5.0f));
+    CHECK_NEAR(mid.skyColorWeight, 0.5f, 1e-4f);
+    CHECK_NEAR(mid.skyColor.g, 1.0f, 1e-4f);
+    CHECK(mid.music == "sounds/low.wav");
+
+    // Inside low only -> full green
+    auto inLow = evaluateAreaEnvironment(world, glm::vec3(1.0f, 5.0f, 5.0f));
+    CHECK_NEAR(inLow.skyColorWeight, 1.0f, 1e-4f);
+    CHECK_NEAR(inLow.skyColor.g, 1.0f, 1e-4f);
+    CHECK(inLow.music == "sounds/low.wav");
+
+    // Inside both -> higher priority (red) wins
+    auto inBoth = evaluateAreaEnvironment(world, glm::vec3(6.0f, 5.0f, 5.0f));
+    CHECK_NEAR(inBoth.skyColorWeight, 1.0f, 1e-4f);
+    CHECK_NEAR(inBoth.skyColor.r, 1.0f, 1e-4f);
+    CHECK_NEAR(inBoth.skyColor.g, 0.0f, 1e-4f);
+    CHECK(inBoth.music == "sounds/high.wav");
+  });
+}
+
+// 18. Entering an area with environment override updates RenderSystem areaEnvironment and pushes/pops its music.
+TEST_CASE(scene_model_area_environment_renders_and_switches_music) {
+  const std::string dir = testing::tempDir("scene_model_area_env_render");
+  const std::string areaFile =
+      writeFile(dir, "red_zone.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+  const std::string mainFile = writeFile(
+      dir, "main.json",
+      R"({"format":"modular-engine-scene","version":3,"entities":[
+        {"name":"Cam","components":{"Transform":{"position":[0,2,25]},"Camera":{"position":[0,2,25],"yaw":0,"pitch":0,"fov":60,"active":true}}},
+        {"name":"Sky","components":{"Skybox":{"color":[0.0,0.0,0.0]}}}
+      ]})");
+
+  engine.loadScene(mainFile);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("Cam") != -1; }, "scene loaded", 300);
+  steps.step(0, [&engine, mainFile, areaFile] {
+    SceneWorld world;
+    SceneArea area;
+    area.scene = areaFile;
+    area.load = AreaLoadMode::Always;
+    area.hasBounds = true;
+    area.min = glm::vec3(-5.0f, -5.0f, -5.0f);
+    area.max = glm::vec3(5.0f, 5.0f, 5.0f);
+    area.environment.enabled = true;
+    area.environment.blendDistance = 2.0f;
+    area.environment.overrideSkyColor = true;
+    area.environment.skyColor = glm::vec3(0.9f, 0.1f, 0.1f);
+    area.environment.overrideMusic = true;
+    area.environment.music = "sounds/music.wav";
+    area.environment.musicFade = 0.0f;
+    world.areas = {area};
+    CHECK(engine.setSceneWorld(mainFile, world));
+  });
+  steps.step(2, [&engine] {
+    const auto &env = engine.getSystemManager().getSystem<RenderSystem>().areaEnvironment();
+    CHECK_NEAR(env.skyColorWeight, 0.0f, 1e-4f);
+    CHECK_EQ(engine.getSystemManager().getSystem<AudioSystem>().currentMusic(), 0u);
+    engine.getActiveCamera()->position = glm::vec3(0.0f, 2.0f, 0.0f);
+  });
+  steps.step(2, [&engine] {
+    const auto &env = engine.getSystemManager().getSystem<RenderSystem>().areaEnvironment();
+    CHECK_NEAR(env.skyColorWeight, 1.0f, 1e-4f);
+    CHECK_NEAR(env.skyColor.r, 0.9f, 1e-4f);
+    CHECK(engine.getSystemManager().getSystem<AudioSystem>().currentMusic() != 0u);
+    engine.getActiveCamera()->position = glm::vec3(0.0f, 2.0f, 25.0f);
+  });
+  steps.step(2, [&engine] {
+    const auto &env = engine.getSystemManager().getSystem<RenderSystem>().areaEnvironment();
+    CHECK_NEAR(env.skyColorWeight, 0.0f, 1e-4f);
+    CHECK_EQ(engine.getSystemManager().getSystem<AudioSystem>().currentMusic(), 0u);
   });
 }

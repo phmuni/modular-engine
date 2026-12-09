@@ -40,6 +40,36 @@ struct SceneEnvironment {
   float environmentRotation = 0.0f; // radians around +Y, the panorama's rotation
 };
 
+// Resolved per-area environment overrides at a world point (blended smoothly across area bounds).
+struct ResolvedAreaEnvironment {
+  float skyColorWeight = 0.0f;
+  glm::vec3 skyColor{0.0f};
+
+  float ambientWeight = 0.0f;
+  glm::vec3 ambientColor{1.0f};
+  float ambientIntensity = 0.0f;
+  float environmentIntensity = 1.0f;
+
+  float fogWeight = 0.0f;
+  bool fogEnabled = false;
+  int fogMode = 0; // 0 = Linear, 1 = Exponential
+  glm::vec3 fogColor{0.5f, 0.6f, 0.7f};
+  float fogStart = 10.0f;
+  float fogFinish = 100.0f;
+  float fogDensity = 0.02f;
+
+  float sunWeight = 0.0f;
+  glm::vec3 sunColor{1.0f};
+  float sunIntensity = 1.0f;
+  glm::vec3 sunDirection{-0.3f, -1.0f, -0.3f};
+
+  std::string music;
+  int musicPriority = 0;
+  float musicVolume = 1.0f;
+  float musicFade = 1.5f;
+};
+ResolvedAreaEnvironment evaluateAreaEnvironment(const SceneWorld &world, const glm::vec3 &point);
+
 class RenderSystem : public BaseSystem {
 public:
   void renderPipeline(SystemManager &systemManager, ComponentManager &componentManager);
@@ -60,6 +90,8 @@ public:
   void setSkyboxShader(uint32_t handle) { m_skyboxShader = handle; }
   void setEditorGridShader(uint32_t handle) { m_editorGridShader = handle; }
   void setEditorGridEnabled(bool enabled) { m_editorGridEnabled = enabled; }
+  void setAreaEnvironment(const ResolvedAreaEnvironment &env) { m_areaEnv = env; }
+  const ResolvedAreaEnvironment &areaEnvironment() const { return m_areaEnv; }
   void setEntityManager(const EntityManager *entityManager) { m_entityManager = entityManager; }
   void markBatchesDirty();
   // The seconds custom surface shaders see as `time`: the game clock (the engine sets it every frame)
@@ -222,6 +254,7 @@ private:
                   const glm::mat4 &projection, bool gammaCorrect);
   uint32_t m_editorGridShader = 0;
   bool m_editorGridEnabled = false;
+  ResolvedAreaEnvironment m_areaEnv;
   void drawEditorGrid(ResourceSystem &resourceSystem, const glm::mat4 &view, const glm::mat4 &projection,
                       const glm::vec3 &cameraPos, bool gammaCorrect);
 
