@@ -18,6 +18,7 @@
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
 #include "systems/modelQueries.h"
+#include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
 #include "systems/sceneSerializer.h"
 #include "systems/transformSystem.h"
@@ -117,6 +118,21 @@ bool EditorUISystem::assignAssetToEntity(Engine &engine, ComponentManager &compo
   case AssetBrowser::Kind::Animator:
     engine.setAnimator(entity, asset); // an animation state machine dropped on a character
     return true;
+  case AssetBrowser::Kind::Model: {
+    if (!componentManager.has<Transform>(entity))
+      componentManager.addInPlace<Transform>(entity);
+    auto &rs = engine.getSystemManager().getSystem<ResourceSystem>();
+    const uint32_t shader = rs.getMaterial(0).getShaderHandle();
+    auto modelData = rs.loadModel(std::string(EngineConfig::ASSETS_PREFIX) + asset, shader);
+    if (Model *existing = componentManager.tryGet<Model>(entity)) {
+      existing->meshHandle = modelData.meshHandle;
+      existing->materialHandles = std::move(modelData.materialHandles);
+    } else {
+      componentManager.addInPlace<Model>(entity, modelData.meshHandle, std::move(modelData.materialHandles), 1.0f);
+    }
+    engine.getSystemManager().getSystem<RenderSystem>().markBatchesDirty();
+    return true;
+  }
   default:
     return false;
   }

@@ -819,7 +819,15 @@ private:
       return;
     }
     const std::string name = readProjectName(folder);
-    add({name, folder, detectType(folder)});
+    const ProjectType type = detectType(folder);
+    if (type == ProjectType::Lua) {
+      const fs::path exe = folder / "bin" / (name + kExeSuffix);
+      if (!fs::exists(exe)) {
+        say(name + " has no executable in bin/ — for engine examples, use New project > Example game", true);
+        return;
+      }
+    }
+    add({name, folder, type});
     say("Added " + name);
   }
 

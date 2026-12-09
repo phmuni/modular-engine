@@ -580,8 +580,16 @@ private:
   bool renderParticleInspector(Entity entity, ComponentManager &componentManager);
   bool renderMaterialInspector(Engine &engine, Entity entity, ComponentManager &componentManager,
                                ResourceSystem &resourceSystem, RenderSystem &renderSystem, SDL_Window *window);
+  // Inline rename in Scene Explorer (F2 or right-click > Rename)
+  Entity m_renamingEntity = -1;
+  bool m_renameFocus = false;
+  char m_renameBuf[128] = "";
+  void beginRename(ComponentManager &componentManager, Entity entity);
+  // Frame the active camera on the selected entity (F or double-click in Explorer)
+  void focusEntity(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager, Entity entity);
+
   struct PendingFileCreate {
-    enum class Kind { None, Model, Prefab } kind = Kind::None;
+    enum class Kind { None, Model, Prefab, AttachModel } kind = Kind::None;
     Entity parent = -1;
     std::string scenePath;
   } m_pendingFileCreate;

@@ -1046,9 +1046,49 @@ void EditorUISystem::handleEditShortcuts(Engine &engine, SystemManager &systemMa
       copySelected(systemManager, componentManager);
     else if (ImGui::IsKeyPressed(ImGuiKey_V, false))
       pasteClipboard(engine, systemManager, componentManager);
-  } else if (!io.KeyCtrl && (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false))) {
-    deleteSelected(engine, systemManager, componentManager);
+  } else if (!io.KeyCtrl && !io.KeyShift) {
+    if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false))
+      deleteSelected(engine, systemManager, componentManager);
+    else if (ImGui::IsKeyPressed(ImGuiKey_F2, false) && selectedEntity != -1 && !engine.isTesting())
+      beginRename(componentManager, selectedEntity);
+    else if (ImGui::IsKeyPressed(ImGuiKey_F, false) && selectedEntity != -1)
+      focusEntity(engine, systemManager, componentManager, selectedEntity);
   }
+}
+
+void EditorUISystem::beginRename(ComponentManager &componentManager, Entity entity) {
+  m_renamingEntity = entity;
+  m_renameFocus = true;
+  const Name *name = componentManager.tryGet<Name>(entity);
+  const std::string current = name ? name->name : "";
+  std::snprintf(m_renameBuf, sizeof(m_renameBuf), "%s", current.c_str());
+}
+
+void EditorUISystem::focusEntity(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
+                                 Entity entity) {
+  Camera *cam = engine.getActiveCamera();
+  if (!cam || entity == -1 || !engine.getEntityManager().isAlive(entity))
+    return;
+  glm::vec3 target(0.0f);
+  float radius = 1.5f;
+  if (const Transform *t = componentManager.tryGet<Transform>(entity)) {
+    glm::vec3 bmin(0.0f), bmax(0.0f);
+    if (hierarchyBounds(systemManager, componentManager, entity, bmin, bmax, true)) {
+      const glm::mat4 m = systemManager.getSystem<TransformSystem>().calculateModelMatrix(*t);
+      target = glm::vec3(m * glm::vec4((bmin + bmax) * 0.5f, 1.0f));
+      const glm::vec3 halfExtents = (bmax - bmin) * 0.5f * glm::abs(t->scale);
+      radius = std::max(glm::length(halfExtents), 0.5f);
+    } else {
+      target = t->position;
+    }
+  } else if (const Camera *otherCam = componentManager.tryGet<Camera>(entity)) {
+    target = otherCam->position;
+  } else {
+    return;
+  }
+  const float dist = std::clamp(radius * 2.8f, 3.0f, 60.0f);
+  glm::vec3 dir = glm::length(cam->front) > 1e-4f ? glm::normalize(cam->front) : glm::normalize(glm::vec3(0.4f, -0.35f, -0.85f));
+  cam->lookAt(target - dir * dist, target);
 }
 
 bool EditorUISystem::isSelected(Entity entity) const {
@@ -1236,6 +1276,10 @@ void EditorUISystem::entityContextMenu(Engine &engine, SystemManager &systemMana
     renderCreateEntityMenuItems(engine, systemManager, componentManager, entity);
     ImGui::EndMenu();
   }
+  if (ImGui::MenuItem("Focus", "F"))
+    focusEntity(engine, systemManager, componentManager, entity);
+  if (ImGui::MenuItem("Rename", "F2", false, !testing))
+    beginRename(componentManager, entity);
   ImGui::Separator();
   if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, !testing))
     duplicateSelected(engine, systemManager, componentManager);
@@ -2955,15 +2999,17 @@ void EditorUISystem::dragToParent(Engine &engine, SystemManager &systemManager, 
       if (dragged != entity)
         systemManager.getSystem<TransformSystem>().setParent(componentManager, dragged, entity);
     }
-    // A script or a sound from the asset browser goes onto the entity (other assets do not belong on an entity)
+    // A script, sound, model or animator from the asset browser goes onto the entity
     const ImGuiPayload *asset = ImGui::GetDragDropPayload();
     if (asset && asset->IsDataType(AssetBrowser::kPayload) && asset->Data) {
       const std::string path = static_cast<const char *>(asset->Data);
       const AssetBrowser::Kind kind = AssetBrowser::classify(path);
-      if ((kind == AssetBrowser::Kind::Script || kind == AssetBrowser::Kind::Sound) &&
+      if ((kind == AssetBrowser::Kind::Script || kind == AssetBrowser::Kind::Sound ||
+           kind == AssetBrowser::Kind::Model || kind == AssetBrowser::Kind::Animator) &&
           ImGui::AcceptDragDropPayload(AssetBrowser::kPayload)) {
         engine.beginCheckpoint();
         assignAssetToEntity(engine, componentManager, entity, path);
+        engine.endCheckpoint();
         selectOnly(entity);
       }
     }
@@ -3067,6 +3113,38 @@ void EditorUISystem::renderHierarchy(Engine &engine, SystemManager &systemManage
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
       else if (linked)
         ImGui::PushStyleColor(ImGuiCol_Text, kPrefabLinkColor);
+      if (m_renamingEntity == entity) {
+        if (runtime || linked)
+          ImGui::PopStyleColor();
+        ImGui::SetNextItemWidth(-1.0f);
+        if (m_renameFocus) {
+          ImGui::SetKeyboardFocusHere();
+          m_renameFocus = false;
+        }
+        const bool submitted =
+            ImGui::InputText("##inlineRename", m_renameBuf, sizeof(m_renameBuf),
+                             ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+        const bool cancelled = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+        if (submitted || (!cancelled && ImGui::IsItemDeactivatedAfterEdit())) {
+          const std::string newName(m_renameBuf);
+          if (!newName.empty()) {
+            engine.beginCheckpoint();
+            if (Name *n = componentManager.tryGet<Name>(entity))
+              n->name = newName;
+            else
+              componentManager.addInPlace<Name>(entity, newName);
+            engine.endCheckpoint();
+          }
+          m_renamingEntity = -1;
+        } else if (cancelled || ImGui::IsItemDeactivated()) {
+          m_renamingEntity = -1;
+        }
+        if (openPath.count(entity) && !kids.empty()) {
+          for (Entity child : kids)
+            node(child, depth + 1);
+        }
+        return;
+      }
       const bool open = ImGui::TreeNodeEx(label.c_str(), flags);
       if (runtime || linked)
         ImGui::PopStyleColor();
@@ -3078,6 +3156,8 @@ void EditorUISystem::renderHierarchy(Engine &engine, SystemManager &systemManage
         else
           clickInList(entity, visible, false);
       }
+      if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
+        focusEntity(engine, systemManager, componentManager, entity);
       if (scroll && selectedEntity == entity)
         ImGui::SetScrollHereY();
       dragToParent(engine, systemManager, componentManager, entity, label);
@@ -4560,136 +4640,148 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
     ImGui::PopID();
   }
 
-  // Add Component section
+  // Add Component button with searchable popup
   if (!earlyOut) {
     ImGui::Separator();
-    if (ImGui::CollapsingHeader("Add Component", ImGuiTreeNodeFlags_None)) {
-      if (!componentManager.has<Transform>(selectedEntity)) {
-        if (ImGui::Button("+ Transform", ImVec2(-1, 0))) {
-          componentManager.addInPlace<Transform>(selectedEntity);
+    static char compFilter[64] = "";
+    static bool focusCompFilter = false;
+    ImGui::BeginDisabled(engine.isTesting());
+    if (ImGui::Button("+ Add Component", ImVec2(-1, 0))) {
+      compFilter[0] = '\0';
+      focusCompFilter = true;
+      ImGui::OpenPopup("AddComponentPopup");
+    }
+    ImGui::EndDisabled();
+    if (ImGui::BeginPopup("AddComponentPopup")) {
+      ImGui::SetNextItemWidth(220.0f);
+      if (focusCompFilter) {
+        ImGui::SetKeyboardFocusHere();
+        focusCompFilter = false;
+      }
+      const bool enterPressed =
+          ImGui::InputTextWithHint("##compFilter", "Search component...", compFilter, sizeof(compFilter),
+                                   ImGuiInputTextFlags_EnterReturnsTrue);
+      ImGui::Separator();
+
+      std::string queryLower(compFilter);
+      std::transform(queryLower.begin(), queryLower.end(), queryLower.begin(),
+                     [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+      auto matches = [&](const char *label) {
+        if (queryLower.empty())
+          return true;
+        std::string lower(label);
+        std::transform(lower.begin(), lower.end(), lower.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return lower.find(queryLower) != std::string::npos;
+      };
+
+      bool picked = false;
+      bool anyShown = false;
+      auto compItem = [&](const char *label, const std::function<void()> &addFn) {
+        if (!matches(label))
+          return;
+        anyShown = true;
+        if (ImGui::MenuItem(label) || (enterPressed && !picked)) {
+          engine.beginCheckpoint();
+          addFn();
+          engine.endCheckpoint();
+          picked = true;
+          ImGui::CloseCurrentPopup();
         }
+      };
+
+      if (!componentManager.has<Model>(selectedEntity)) {
+        compItem("Model...", [&] {
+          m_pendingFileCreate = {PendingFileCreate::Kind::AttachModel, selectedEntity, {}};
+          static const SDL_DialogFileFilter filters[] = {{"3D Models", "glb;gltf;obj;fbx"}};
+          SDL_ShowOpenFileDialog(fileDialogCallback, new std::string("create_entity_file"), window, filters, 1,
+                                 nullptr, false);
+        });
       }
       if (!componentManager.has<Light>(selectedEntity)) {
-        if (ImGui::Button("+ Light", ImVec2(-1, 0))) {
+        compItem("Light", [&] {
           componentManager.addInPlace<Light>(selectedEntity);
           systemManager.getSystem<LightSystem>().createLight(selectedEntity);
-        }
+        });
+      }
+      if (!componentManager.has<Camera>(selectedEntity)) {
+        compItem("Camera", [&] { componentManager.addInPlace<Camera>(selectedEntity); });
+      }
+      if (componentManager.has<Camera>(selectedEntity) && !componentManager.has<CameraRig>(selectedEntity)) {
+        compItem("Camera Rig", [&] { componentManager.addInPlace<CameraRig>(selectedEntity); });
       }
       if (!componentManager.has<ParticleEmitter>(selectedEntity)) {
-        if (ImGui::Button("+ ParticleEmitter Emitter", ImVec2(-1, 0))) {
-          componentManager.addInPlace<ParticleEmitter>(selectedEntity);
-        }
+        compItem("Particle Emitter", [&] { componentManager.addInPlace<ParticleEmitter>(selectedEntity); });
       }
-      if (!componentManager.has<Collision>(selectedEntity)) {
-        if (ImGui::Button("+ Collision (AABB)", ImVec2(-1, 0))) {
-          componentManager.addInPlace<Collision>(selectedEntity);
-        }
+      if (!componentManager.has<ReflectionProbe>(selectedEntity)) {
+        compItem("Reflection Probe", [&] {
+          if (!componentManager.has<Transform>(selectedEntity))
+            componentManager.addInPlace<Transform>(selectedEntity);
+          componentManager.addInPlace<ReflectionProbe>(selectedEntity);
+        });
       }
-      if (!componentManager.has<AudioSource>(selectedEntity)) {
-        if (ImGui::Button("+ Audio Source", ImVec2(-1, 0))) {
-          // Stopped until a file is chosen
-          auto &src = componentManager.addInPlace<AudioSource>(selectedEntity);
-          src.playing = false;
-        }
+      if (!componentManager.has<Skybox>(selectedEntity)) {
+        compItem("Skybox / Environment", [&] { componentManager.addInPlace<Skybox>(selectedEntity); });
       }
       if (!componentManager.has<RigidBody>(selectedEntity) && !componentManager.has<CharacterController>(selectedEntity)) {
-        if (ImGui::Button("+ Rigid Body", ImVec2(-1, 0)))
-          componentManager.addInPlace<RigidBody>(selectedEntity);
-        if (ImGui::Button("+ Character Controller", ImVec2(-1, 0)))
-          componentManager.addInPlace<CharacterController>(selectedEntity);
+        compItem("Rigid Body", [&] { componentManager.addInPlace<RigidBody>(selectedEntity); });
+        compItem("Character Controller", [&] { componentManager.addInPlace<CharacterController>(selectedEntity); });
       }
-      if (!componentManager.has<NavAgent>(selectedEntity)) {
-        if (ImGui::Button("+ Nav Agent", ImVec2(-1, 0)))
-          componentManager.addInPlace<NavAgent>(selectedEntity);
+      if (!componentManager.has<Collision>(selectedEntity)) {
+        compItem("Collision (AABB)", [&] { componentManager.addInPlace<Collision>(selectedEntity); });
       }
       if (!componentManager.has<Joint>(selectedEntity) && componentManager.has<RigidBody>(selectedEntity)) {
-        if (ImGui::Button("+ Joint", ImVec2(-1, 0)))
-          componentManager.addInPlace<Joint>(selectedEntity);
+        compItem("Joint", [&] { componentManager.addInPlace<Joint>(selectedEntity); });
       }
-      // (No "+ Ragdoll": a humanoid always shows its Ragdoll section, and editing a setting there stores it)
       if (!componentManager.has<Hitbox>(selectedEntity)) {
-        if (ImGui::Button("+ Hitbox", ImVec2(-1, 0))) {
+        compItem("Hitbox", [&] {
           if (!componentManager.has<Transform>(selectedEntity))
             componentManager.addInPlace<Transform>(selectedEntity);
           engine.setHitbox(selectedEntity);
-        }
+        });
+      }
+      if (!componentManager.has<NavAgent>(selectedEntity)) {
+        compItem("Nav Agent", [&] { componentManager.addInPlace<NavAgent>(selectedEntity); });
       }
       if (!componentManager.has<Script>(selectedEntity)) {
-        if (ImGui::Button("+ Script", ImVec2(-1, 0))) {
+        compItem("Script", [&] {
           std::string name = "entity";
           if (const Name *entityName = componentManager.tryGet<Name>(selectedEntity))
             name = entityName->name;
           std::transform(name.begin(), name.end(), name.begin(),
                          [](unsigned char c) { return std::isalnum(c) ? static_cast<char>(std::tolower(c)) : '_'; });
           componentManager.addInPlace<Script>(selectedEntity, "scripts/" + name + ".lua");
-        }
+        });
+      }
+      if (!componentManager.has<AudioSource>(selectedEntity)) {
+        compItem("Audio Source", [&] {
+          auto &src = componentManager.addInPlace<AudioSource>(selectedEntity);
+          src.playing = false;
+        });
       }
       if (!componentManager.has<Animator>(selectedEntity)) {
         const Model *model = componentManager.tryGet<Model>(selectedEntity);
-        if (model && systemManager.getSystem<ResourceSystem>().getMesh(model->meshHandle).getAnimation() &&
-            ImGui::Button("+ Animator", ImVec2(-1, 0)))
-          componentManager.addInPlace<Animator>(selectedEntity);
+        if (model && systemManager.getSystem<ResourceSystem>().getMesh(model->meshHandle).getAnimation())
+          compItem("Animator", [&] { componentManager.addInPlace<Animator>(selectedEntity); });
       }
       if (!componentManager.has<AnimationStateMachine>(selectedEntity)) {
         const Model *model = componentManager.tryGet<Model>(selectedEntity);
-        if (model && systemManager.getSystem<ResourceSystem>().getMesh(model->meshHandle).getAnimation() &&
-            ImGui::Button("+ Animation State Machine", ImVec2(-1, 0)))
-          componentManager.addInPlace<AnimationStateMachine>(selectedEntity);
-      }
-      if (!componentManager.has<Skybox>(selectedEntity)) {
-        if (ImGui::Button("+ Skybox / Environment", ImVec2(-1, 0))) {
-          componentManager.addInPlace<Skybox>(selectedEntity);
-        }
-      }
-      if (!componentManager.has<ReflectionProbe>(selectedEntity)) {
-        if (ImGui::Button("+ Reflection Probe", ImVec2(-1, 0))) {
-          if (!componentManager.has<Transform>(selectedEntity))
-            componentManager.addInPlace<Transform>(selectedEntity);
-          componentManager.addInPlace<ReflectionProbe>(selectedEntity);
-        }
-      }
-      if (!componentManager.has<Model>(selectedEntity)) {
-        static char addModelPath[256] = "";
-        static Entity addModelEntity = -1;
-        if (addModelEntity != selectedEntity) {
-          addModelEntity = selectedEntity;
-          addModelPath[0] = '\0';
-        }
-        ImGui::SetNextItemWidth(140.0f);
-        ImGui::InputText("##addModelPath", addModelPath, 256);
-        pickFileButton("pick_add_model", addModelPath, 256, window);
-        ImGui::SameLine();
-        if (ImGui::Button("+ Model", ImVec2(-1, 0)) && addModelPath[0] != '\0') {
-          if (!componentManager.has<Transform>(selectedEntity)) {
-            componentManager.addInPlace<Transform>(selectedEntity);
-          }
-          auto &rs = resourceSystem;
-          uint32_t shaderHandle = rs.getMaterial(0).getShaderHandle();
-          auto modelData = rs.loadModel(addModelPath, shaderHandle);
-          componentManager.addInPlace<Model>(selectedEntity, modelData.meshHandle,
-                                             std::move(modelData.materialHandles), 1.0f);
-          systemManager.getSystem<RenderSystem>().markBatchesDirty();
-          addModelPath[0] = '\0';
-        }
-      }
-      if (!componentManager.has<Camera>(selectedEntity)) {
-        if (ImGui::Button("+ Camera", ImVec2(-1, 0))) {
-          componentManager.addInPlace<Camera>(selectedEntity);
-        }
+        if (model && systemManager.getSystem<ResourceSystem>().getMesh(model->meshHandle).getAnimation())
+          compItem("Animation State Machine", [&] { componentManager.addInPlace<AnimationStateMachine>(selectedEntity); });
       }
       if (!componentManager.has<Tags>(selectedEntity)) {
-        if (ImGui::Button("+ Tags", ImVec2(-1, 0)))
-          componentManager.addInPlace<Tags>(selectedEntity);
+        compItem("Tags", [&] { componentManager.addInPlace<Tags>(selectedEntity); });
       }
-      if (componentManager.has<Camera>(selectedEntity) && !componentManager.has<CameraRig>(selectedEntity)) {
-        if (ImGui::Button("+ Camera Rig", ImVec2(-1, 0)))
-          componentManager.addInPlace<CameraRig>(selectedEntity);
+      if (!componentManager.has<Transform>(selectedEntity)) {
+        compItem("Transform", [&] { componentManager.addInPlace<Transform>(selectedEntity); });
       }
       for (const ReflectedComponent &reflected : engine.getReflectedComponents()) {
-        if (reflected.add && !reflected.get(componentManager, selectedEntity) &&
-            ImGui::Button(("+ " + reflected.name).c_str(), ImVec2(-1, 0)))
-          reflected.add(componentManager, selectedEntity);
+        if (reflected.add && !reflected.get(componentManager, selectedEntity))
+          compItem(reflected.name.c_str(), [&] { reflected.add(componentManager, selectedEntity); });
       }
+      if (!anyShown)
+        ImGui::TextDisabled("No matching component");
+      ImGui::EndPopup();
     }
 
     ImGui::Separator();
@@ -5270,6 +5362,27 @@ void EditorUISystem::pollPendingFileCreate(Engine &engine, SystemManager &system
     return;
 
   const std::string assetPath = normalizePickedAssetPath(path);
+  if (req.kind == PendingFileCreate::Kind::AttachModel) {
+    if (req.parent != -1 && engine.getEntityManager().isAlive(req.parent)) {
+      engine.beginCheckpoint();
+      if (!componentManager.has<Transform>(req.parent))
+        componentManager.addInPlace<Transform>(req.parent);
+      auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
+      const uint32_t shader = resourceSystem.getMaterial(0).getShaderHandle();
+      auto modelData = resourceSystem.loadModel(assetPath, shader);
+      if (Model *existing = componentManager.tryGet<Model>(req.parent)) {
+        existing->meshHandle = modelData.meshHandle;
+        existing->materialHandles = std::move(modelData.materialHandles);
+      } else {
+        componentManager.addInPlace<Model>(req.parent, modelData.meshHandle, std::move(modelData.materialHandles),
+                                           1.0f);
+      }
+      systemManager.getSystem<RenderSystem>().markBatchesDirty();
+      engine.endCheckpoint();
+    }
+    return;
+  }
+
   const glm::vec3 pos = spawnPositionFor(engine, req.parent);
   engine.beginCheckpoint();
   Entity created = -1;
