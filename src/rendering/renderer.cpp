@@ -43,6 +43,33 @@ void Renderer::drawSkybox() const {
   glPolygonMode(GL_FRONT_AND_BACK, polygonMode[0]);
 }
 
+void Renderer::drawEditorGrid() const {
+  GLint polygonMode[2] = {GL_FILL, GL_FILL};
+  glGetIntegerv(GL_POLYGON_MODE, polygonMode);
+  const GLboolean culling = glIsEnabled(GL_CULL_FACE);
+  const GLboolean blend = glIsEnabled(GL_BLEND);
+  const GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST);
+  glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+  glEnable(GL_DEPTH_TEST);
+  glDepthFunc(GL_LESS);
+  glDepthMask(GL_FALSE);
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glDisable(GL_CULL_FACE);
+  glBindVertexArray(m_skyboxVAO);
+  glDrawArrays(GL_TRIANGLES, 0, 3);
+  glBindVertexArray(0);
+  ++m_stats.drawCalls;
+  if (culling)
+    glEnable(GL_CULL_FACE);
+  if (!blend)
+    glDisable(GL_BLEND);
+  if (!depthTest)
+    glDisable(GL_DEPTH_TEST);
+  glDepthMask(GL_TRUE);
+  glPolygonMode(GL_FRONT_AND_BACK, polygonMode[0]);
+}
+
 void Renderer::beginFrame() const {
   m_lastStats = m_stats;
   m_stats = {};

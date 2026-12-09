@@ -3616,6 +3616,15 @@ void EditorUISystem::renderPlayToolbar(Engine &engine, SystemManager &systemMana
                       "(Shift+Space or Tab)",
                       m_panelsHidden ? "Shows" : "Hides");
   ImGui::SameLine();
+  if (m_showEditorGrid)
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.24f, 0.44f, 0.72f, 1.0f));
+  if (ImGui::Button("Grid"))
+    m_showEditorGrid = !m_showEditorGrid;
+  if (m_showEditorGrid)
+    ImGui::PopStyleColor();
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Shows the horizontal XZ ground grid (y = 0) while editing");
+  ImGui::SameLine();
   ImGui::TextDisabled("|");
   ImGui::SameLine();
   const ImVec4 green(0.25f, 0.65f, 0.3f, 1.0f), red(0.75f, 0.2f, 0.2f, 1.0f), blue(0.25f, 0.45f, 0.8f, 1.0f);

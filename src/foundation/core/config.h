@@ -187,6 +187,8 @@ constexpr const char *SHADER_FRAGMENT_FSR_EASU = "../assets/shaders/fsrEasu.frag
 constexpr const char *SHADER_FRAGMENT_FSR_RCAS = "../assets/shaders/fsrRcas.frag";
 constexpr const char *SHADER_VERTEX_SKYBOX = "../assets/shaders/skybox.vert";
 constexpr const char *SHADER_FRAGMENT_SKYBOX = "../assets/shaders/skybox.frag";
+constexpr const char *SHADER_VERTEX_EDITOR_GRID = "../assets/shaders/editorGrid.vert";
+constexpr const char *SHADER_FRAGMENT_EDITOR_GRID = "../assets/shaders/editorGrid.frag";
 
 // Bloom (F10): light brighter than the threshold (emission, strong highlights) glows; strength scales the glow.
 // Above 1.0, so surfaces that are merely well lit do not glow.

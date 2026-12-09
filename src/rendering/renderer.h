@@ -127,6 +127,8 @@ public:
 
   // Skybox: one screen-covering triangle at the far plane with the bound skybox shader, behind what was drawn
   void drawSkybox() const;
+  // Editor grid: one screen-covering triangle blended with depth test (no depth write) using the bound grid shader
+  void drawEditorGrid() const;
 
   // Particle / transparent pass
   void beginTransparentPass();

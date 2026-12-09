@@ -58,6 +58,8 @@ public:
     m_rcasShader = rcas;
   }
   void setSkyboxShader(uint32_t handle) { m_skyboxShader = handle; }
+  void setEditorGridShader(uint32_t handle) { m_editorGridShader = handle; }
+  void setEditorGridEnabled(bool enabled) { m_editorGridEnabled = enabled; }
   void setEntityManager(const EntityManager *entityManager) { m_entityManager = entityManager; }
   void markBatchesDirty();
   // The seconds custom surface shaders see as `time`: the game clock (the engine sets it every frame)
@@ -218,6 +220,10 @@ private:
   GLuint m_skyboxTexture = 0;
   void drawSkybox(ComponentManager &componentManager, ResourceSystem &resourceSystem, const glm::mat4 &view,
                   const glm::mat4 &projection, bool gammaCorrect);
+  uint32_t m_editorGridShader = 0;
+  bool m_editorGridEnabled = false;
+  void drawEditorGrid(ResourceSystem &resourceSystem, const glm::mat4 &view, const glm::mat4 &projection,
+                      const glm::vec3 &cameraPos, bool gammaCorrect);
 
   void rebuildRenderBatches(ComponentManager &componentManager, ResourceSystem &resourceSystem);
   // Chooses every model's level of detail for the frame from the camera and stores it in Model::lodLevel

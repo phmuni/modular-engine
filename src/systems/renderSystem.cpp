@@ -1249,6 +1249,10 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     PROFILE_GPU("scene");
     renderer.beginScene(skyColor);
     drawLit();
+    if (m_editorGridEnabled && m_editorGridShader) {
+      PROFILE_GPU("grid");
+      drawEditorGrid(resourceSystem, view, projection, camera.position, gammaCorrect);
+    }
   }
 
   // Lit geometry is done: tone mapped into the display target, where particles draw in display space
@@ -1318,6 +1322,20 @@ void RenderSystem::drawSkybox(ComponentManager &componentManager, ResourceSystem
   shader.setFloat("rotation", glm::radians(sky->rotation));
   shader.setInt("gammaCorrect", gammaCorrect ? 1 : 0);
   m_renderer.drawSkybox();
+}
+
+void RenderSystem::drawEditorGrid(ResourceSystem &resourceSystem, const glm::mat4 &view, const glm::mat4 &projection,
+                                  const glm::vec3 &cameraPos, bool gammaCorrect) {
+  if (!m_editorGridShader)
+    return;
+  Shader &shader = resourceSystem.getShader(m_editorGridShader);
+  shader.use();
+  const glm::mat4 viewProjection = projection * view;
+  shader.setMat4("viewProjection", viewProjection);
+  shader.setMat4("inverseViewProjection", glm::inverse(viewProjection));
+  shader.setVec3("cameraPos", cameraPos);
+  shader.setInt("gammaCorrect", gammaCorrect ? 1 : 0);
+  m_renderer.drawEditorGrid();
 }
 
 int RenderSystem::jointOffsetOf(Entity entity) const {

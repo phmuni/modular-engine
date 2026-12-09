@@ -553,6 +553,7 @@ void Engine::render() {
         editorUI.gameFocused());
 
     renderSystem.setShaderTime(m_playMode == PlayMode::Editing ? m_previewTime : m_time.elapsed());
+    renderSystem.setEditorGridEnabled(m_playMode == PlayMode::Editing && editorUI.editorGridShown());
 
     renderSystem.renderPipeline(m_systemManager, m_componentManager);
 
@@ -852,8 +853,10 @@ bool Engine::loadResources() {
   uint32_t fsrRcas = fullscreen(EngineConfig::SHADER_FRAGMENT_FSR_RCAS);
   uint32_t skybox = resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_SKYBOX),
                                               EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_SKYBOX));
+  uint32_t editorGrid = resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_EDITOR_GRID),
+                                                  EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_EDITOR_GRID));
   if (!baseShader || !shadowShader || !particleShader || !maskShader || !tonemap || !bloomDownsample ||
-      !bloomUpsample || !composite || !fxaa || !fsrEasu || !fsrRcas || !skybox) {
+      !bloomUpsample || !composite || !fxaa || !fsrEasu || !fsrRcas || !skybox || !editorGrid) {
     LOG_E("[Engine] Failed to load shaders.");
     return false;
   }
@@ -865,6 +868,7 @@ bool Engine::loadResources() {
   m_systemManager.getSystem<RenderSystem>().setPostProcessShaders(tonemap, bloomDownsample, bloomUpsample, composite);
   m_systemManager.getSystem<RenderSystem>().setAntialiasingShaders(fxaa, fsrEasu, fsrRcas);
   m_systemManager.getSystem<RenderSystem>().setSkyboxShader(skybox);
+  m_systemManager.getSystem<RenderSystem>().setEditorGridShader(editorGrid);
   m_systemManager.getSystem<RenderSystem>().setEntityManager(&m_entityManager);
 
   auto &particleSystem = m_systemManager.getSystem<ParticleSystem>();

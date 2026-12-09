@@ -121,6 +121,9 @@ public:
 
   // The Profiler panel is open (it records only while it is)
   bool profilerShown() const { return m_renderUI && m_showProfiler; }
+  // The horizontal XZ ground grid (y = 0), shown only while editing
+  bool editorGridShown() const { return m_renderUI && m_showEditorGrid; }
+  bool m_showEditorGrid = true;
   // The Animator window (editor/animatorWindow.cpp): opens a state machine file in it (asks first about unsaved edits
   // of the file shown); `preview` is the entity whose machine the canvas follows (-1 none)
   void openAnimator(const std::string &asset, Entity preview);
