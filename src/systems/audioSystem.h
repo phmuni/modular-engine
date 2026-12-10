@@ -4,7 +4,8 @@
 // The listener follows the active camera. Effects (sources and one-shots) pause with the game (the pause menu, the
 // editor's freeze) and follow the time scale. Music pauses with both too, except that setMusicPausesWithGame(false)
 // lets it play through the game's pause menu (the editor's freeze always pauses it). A paused sound resumes where it
-// was; the time scale never touches music. Without an audio device every call does nothing.
+// was; the time scale never touches music. Stops, pauses, restarts and volume changes take a few milliseconds of fade, so
+// they do not click. Without an audio device every call does nothing.
 //
 // Music is a stack. The base track (playMusic) is its bottom; pushMusic adds tracks over it, each with a priority. One
 // track is audible at a time: the one with the highest priority (the newest of equals), and every other keeps its

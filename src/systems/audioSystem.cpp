@@ -19,6 +19,23 @@
 namespace {
 constexpr ma_uint32 kEffectFlags = MA_SOUND_FLAG_DECODE | MA_SOUND_FLAG_ASYNC;
 constexpr ma_uint32 kMusicFlags = MA_SOUND_FLAG_STREAM | MA_SOUND_FLAG_ASYNC | MA_SOUND_FLAG_NO_SPATIALIZATION;
+
+// A sound cut dead (stopped, paused, jumping back to its start) or whose volume steps is heard as a click: those take
+// this long instead. A sound's own start is not faded, which would take the punch out of a shot or a hit.
+constexpr ma_uint64 kDeclickMs = 10;
+
+// Both work on groups too (a group is a sound)
+void stopFading(ma_sound *sound) { ma_sound_stop_with_fade_in_milliseconds(sound, kDeclickMs); }
+
+// Starts a sound that stopFading stopped: from silence back to full, or (`fresh`) at full at once, for its beginning
+void startAgain(ma_sound *sound, bool fresh) {
+  ma_sound_reset_stop_time(sound);
+  if (fresh)
+    ma_sound_set_fade_in_milliseconds(sound, 1.0f, 1.0f, 0);
+  else
+    ma_sound_set_fade_in_milliseconds(sound, -1.0f, 1.0f, kDeclickMs); // -1: from where the fade out got to
+  ma_sound_start(sound);
+}
 } // namespace
 
 struct AudioSystem::Impl {
@@ -27,6 +44,7 @@ struct AudioSystem::Impl {
     Entity owner = -1;      // -1 for one-shots, which are freed when they end
     std::string sourcePath; // AudioSource::path as written, to notice when it changes
     bool wantPlaying = false;
+    bool fresh = true; // at its beginning: it starts without a fade
     uint64_t seenFrame = 0;
   };
 
@@ -40,6 +58,8 @@ struct AudioSystem::Impl {
   std::unordered_map<uint32_t, Voice> voices;
   uint32_t nextVoice = 1;
   uint64_t frame = 0;
+
+  std::vector<std::unique_ptr<ma_sound>> ending; // cut by the game, in their last milliseconds (see kDeclickMs)
 
   // One decoded copy per effect, kept so replays share it instead of decoding the file again
   std::unordered_map<std::string, std::unique_ptr<ma_sound>> decoded;
@@ -86,6 +106,8 @@ struct AudioSystem::Impl {
       destroySound(track.sound);
     for (Track &track : leaving)
       destroySound(track.sound);
+    for (auto &sound : ending)
+      destroySound(sound);
     ma_sound_group_uninit(&effects);
     ma_sound_group_uninit(&music);
     ma_engine_uninit(&engine);
@@ -98,6 +120,37 @@ struct AudioSystem::Impl {
       ma_sound_uninit(sound.get());
       sound.reset();
     }
+  }
+
+  using Clock = std::chrono::steady_clock;
+  // When a bus was resumed, until its fade is done with
+  std::optional<Clock::time_point> effectsResumed, musicResumed;
+
+  void resumeBus(ma_sound_group &bus, std::optional<Clock::time_point> &resumed) {
+    startAgain(&bus, false);
+    resumed = Clock::now();
+  }
+
+  // A fader that reached full volume goes on as a limiter (miniaudio clips what it lets through), which would distort
+  // a bus of several loud sounds before its own volume turns them down: take it off once the fade is over
+  void finishResume(ma_sound_group &bus, std::optional<Clock::time_point> &resumed) {
+    if (!resumed || Clock::now() - *resumed < std::chrono::milliseconds(20 * kDeclickMs))
+      return;
+    if (ma_sound_group_is_playing(&bus))
+      ma_sound_set_fade_in_milliseconds(&bus, 1.0f, 1.0f, 0);
+    resumed.reset();
+  }
+
+  // Lets go of a sound without a click: it fades out and is freed by a later update
+  void endSound(std::unique_ptr<ma_sound> &sound) {
+    if (!sound)
+      return;
+    if (!ma_sound_is_playing(sound.get()) || ma_sound_at_end(sound.get())) {
+      destroySound(sound); // silent already
+      return;
+    }
+    stopFading(sound.get());
+    ending.push_back(std::move(sound));
   }
 
   // Checked up front: an asynchronous load would otherwise fail silently later
@@ -133,8 +186,6 @@ struct AudioSystem::Impl {
     ensureDecoded(path);
     return decoded.count(path) ? createSound(path, kEffectFlags, &effects) : nullptr;
   }
-
-  void freeVoice(Voice &voice) { destroySound(voice.sound); }
 
   // The audible track: the highest priority, the newest of equals (the base is below every priority)
   Track *top() {
@@ -221,7 +272,7 @@ struct AudioSystem::Impl {
         leaving.push_back(std::move(track));
       } else {
         crossfadeRate = 1.0f / std::max(fade.value_or(track.fade), 0.01f);
-        destroySound(track.sound);
+        endSound(track.sound);
       }
       return;
     }
@@ -230,6 +281,8 @@ struct AudioSystem::Impl {
 
 AudioSystem::AudioSystem(ComponentManager &cm) : m_impl(std::make_unique<Impl>()), m_componentManager(cm) {
   ma_engine_config config = ma_engine_config_init();
+  // Volume changes glide rather than step (at the usual 48 kHz)
+  config.defaultVolumeSmoothTimeInPCMFrames = static_cast<ma_uint32>(kDeclickMs) * 48;
   if (s_nullBackend) {
     const ma_backend backends[] = {ma_backend_null};
     if (ma_context_init(backends, 1, nullptr, &m_impl->context) == MA_SUCCESS) {
@@ -259,6 +312,16 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
     return;
   ++impl.frame;
 
+  // Sounds that were cut and have faded out
+  impl.ending.erase(std::remove_if(impl.ending.begin(), impl.ending.end(),
+                                   [](std::unique_ptr<ma_sound> &sound) {
+                                     if (ma_sound_is_playing(sound.get()) && !ma_sound_at_end(sound.get()))
+                                       return false;
+                                     Impl::destroySound(sound);
+                                     return true;
+                                   }),
+                    impl.ending.end());
+
   // A stopped group stops pulling audio from its sounds, which pauses them where they are
   // The editor's freeze stops music too; the game's pause only by option; the time scale never
   const bool musicPaused = editorFrozen || (paused && m_musicPausesWithGame);
@@ -266,18 +329,23 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
   if (paused != impl.paused) {
     impl.paused = paused;
     if (paused)
-      ma_sound_group_stop(&impl.effects);
+      stopFading(&impl.effects);
     else
-      ma_sound_group_start(&impl.effects);
+      impl.resumeBus(impl.effects, impl.effectsResumed);
   }
   if (musicPaused != impl.musicPaused) {
     impl.musicPaused = musicPaused;
     if (musicPaused)
-      ma_sound_group_stop(&impl.music);
+      stopFading(&impl.music);
     else
-      ma_sound_group_start(&impl.music);
+      impl.resumeBus(impl.music, impl.musicResumed);
   }
-  ma_sound_group_set_pitch(&impl.effects, std::max(timeScale, 0.01f));
+  if (!impl.paused)
+    impl.finishResume(impl.effects, impl.effectsResumed);
+  if (!impl.musicPaused)
+    impl.finishResume(impl.music, impl.musicResumed);
+  if (timeScale > 0.0f) // at 0 they are paused: fading out, which a bend down would be heard in
+    ma_sound_group_set_pitch(&impl.effects, std::max(timeScale, 0.01f));
 
   // Crossfades run on the wall clock (the time scale never touches music) and stand still while music is paused
   const auto now = std::chrono::steady_clock::now();
@@ -304,6 +372,15 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
     auto it = impl.voices.find(source.voice);
     if (it != impl.voices.end() && (it->second.owner != entity || it->second.sourcePath != source.path))
       it = impl.voices.end(); // copied from another entity, or given a new file: the old voice is freed below
+
+    // Started over, or stopped (which rewinds), while it sounds: jumping back would click, so this voice fades out and
+    // the sound, if it goes on, gets a new one
+    if (it != impl.voices.end() && source.rewind && it->second.wantPlaying &&
+        !ma_sound_at_end(it->second.sound.get())) {
+      impl.endSound(it->second.sound);
+      impl.voices.erase(it);
+      it = impl.voices.end();
+    }
 
     if (it == impl.voices.end()) {
       source.voice = 0;
@@ -346,19 +423,22 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
         voice.wantPlaying = false;
       }
       ma_sound_seek_to_pcm_frame(sound, 0);
+      voice.fresh = true;
       source.rewind = false;
     }
     const bool wantPlaying = source.playing && !source.paused;
     if (wantPlaying && !voice.wantPlaying) {
-      ma_sound_start(sound); // from the start again if it had ended
+      startAgain(sound, voice.fresh); // from the start again if it had ended
+      voice.fresh = false;
       voice.wantPlaying = true;
     } else if (!wantPlaying && voice.wantPlaying) {
-      ma_sound_stop(sound);
+      stopFading(sound);
       voice.wantPlaying = false;
     } else if (voice.wantPlaying && ma_sound_at_end(sound)) {
       ma_sound_stop(sound); // now, not at the mixer's next pass: see above
       source.playing = false;
       voice.wantPlaying = false;
+      voice.fresh = true;
     }
   });
 
@@ -367,7 +447,7 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
     Impl::Voice &voice = it->second;
     bool done = voice.owner == -1 ? ma_sound_at_end(voice.sound.get()) : voice.seenFrame != impl.frame;
     if (done) {
-      impl.freeVoice(voice);
+      impl.endSound(voice.sound);
       it = impl.voices.erase(it);
     } else {
       ++it;
@@ -400,7 +480,7 @@ uint32_t AudioSystem::playOneShot(const std::string &path, std::optional<glm::ve
   ma_sound_start(sound.get());
 
   const uint32_t id = impl.nextVoice++;
-  impl.voices.emplace(id, Impl::Voice{std::move(sound), -1, {}, true, impl.frame});
+  impl.voices.emplace(id, Impl::Voice{std::move(sound), -1, {}, true, false, impl.frame});
   return id;
 }
 
@@ -408,7 +488,7 @@ void AudioSystem::stopVoice(uint32_t voice) {
   auto it = m_impl->voices.find(voice);
   if (it == m_impl->voices.end() || it->second.owner != -1) // a source's voice belongs to its component
     return;
-  m_impl->freeVoice(it->second);
+  m_impl->endSound(it->second.sound);
   m_impl->voices.erase(it);
 }
 
@@ -429,7 +509,7 @@ uint32_t AudioSystem::playMusic(const std::string &path, float volume, bool loop
     return 0;
   for (auto it = impl.stack.begin(); it != impl.stack.end(); ++it)
     if (it->base) {
-      Impl::destroySound(it->sound);
+      impl.endSound(it->sound);
       impl.stack.erase(it);
       break;
     }

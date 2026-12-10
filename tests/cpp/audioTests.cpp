@@ -522,6 +522,46 @@ TEST_CASE(audio_source_pause_resume_and_stop) {
               kFrames);
 }
 
+// Started over while it plays: the sound goes back to its beginning, and the one that faded out is gone
+TEST_CASE(audio_source_started_over_while_playing) {
+  Engine *game = &engine;
+  GameEntity radio = makeRadio(engine, kSound, true);
+  auto mark = std::make_shared<uint64_t>(0);
+  steps.until([=] { return radioCursor(*game, radio) > 0; }, "it plays", kFrames);
+  waitMs(steps, 300);
+  steps.step(0, [=]() mutable {
+    *mark = radioCursor(*game, radio);
+    radio.playAudio();
+  });
+  steps.step(1, [=] {
+    CHECK(radio.isAudioPlaying());
+    CHECK_EQ(audio(*game).getVoiceCount(), size_t(1)); // the one fading out is no longer a voice
+  });
+  steps.until([=] { return radioCursor(*game, radio) > 0 && radioCursor(*game, radio) < *mark; }, "it starts over",
+              kFrames);
+}
+
+// Paused and resumed faster than the fade takes, over and over: it ends up playing, not stuck silent
+TEST_CASE(audio_source_toggled_quickly) {
+  Engine *game = &engine;
+  GameEntity radio = makeRadio(engine, kSound, true);
+  auto mark = std::make_shared<uint64_t>(0);
+  steps.until([=] { return radioCursor(*game, radio) > 0; }, "it plays", kFrames);
+  for (int i = 0; i < 10; ++i) {
+    steps.step(1, [=]() mutable { radio.pauseAudio(); });
+    steps.step(1, [=]() mutable { radio.playAudio(); });
+    steps.step(1, [=] { game->setState(Toggle::Paused, true); });
+    steps.step(1, [=] { game->setState(Toggle::Paused, false); });
+  }
+  waitMs(steps, kSettleMs); // past the last scheduled stop
+  steps.step(0, [=] {
+    CHECK(radio.isAudioPlaying());
+    CHECK(audio(*game).isBusRunning(AudioSystem::Bus::Effects));
+    *mark = radioCursor(*game, radio);
+  });
+  steps.until([=] { return radioCursor(*game, radio) > *mark; }, "it goes on", kFrames);
+}
+
 TEST_CASE(audio_source_changes_file) {
   Engine *game = &engine;
   GameEntity radio = makeRadio(engine, kSound, true);
