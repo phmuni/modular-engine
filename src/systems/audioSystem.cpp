@@ -339,6 +339,12 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
     }
 
     if (source.rewind) {
+      // One that just ended runs until the mixer's next pass (~10 ms), and a start before that would do nothing: stop it
+      // here, so the start below plays it over
+      if (ma_sound_at_end(sound)) {
+        ma_sound_stop(sound);
+        voice.wantPlaying = false;
+      }
       ma_sound_seek_to_pcm_frame(sound, 0);
       source.rewind = false;
     }
@@ -350,6 +356,7 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
       ma_sound_stop(sound);
       voice.wantPlaying = false;
     } else if (voice.wantPlaying && ma_sound_at_end(sound)) {
+      ma_sound_stop(sound); // now, not at the mixer's next pass: see above
       source.playing = false;
       voice.wantPlaying = false;
     }
