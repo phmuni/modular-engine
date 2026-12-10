@@ -823,8 +823,21 @@ private:
     if (type == ProjectType::Lua) {
       const fs::path exe = folder / "bin" / (name + kExeSuffix);
       if (!fs::exists(exe)) {
-        say(name + " has no executable in bin/ — for engine examples, use New project > Example game", true);
-        return;
+        if (!fs::exists(folder / "assets")) {
+          say(name + " has no assets folder: for the engine's examples, use New project > Example game", true);
+          return;
+        }
+        // bin/ is not versioned, so a cloned project has none: it gets the runner a new one would
+        if (!fs::exists(m_files.runner())) {
+          say(name + " has no executable in bin/, and the Lua runner is not built: create a Lua project first", true);
+          return;
+        }
+        try {
+          m_files.installRunner({name, folder, type});
+        } catch (const std::exception &exception) {
+          say("Could not put the runner in " + folder.string() + ": " + exception.what(), true);
+          return;
+        }
       }
     }
     add({name, folder, type});
