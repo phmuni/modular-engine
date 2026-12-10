@@ -42,23 +42,22 @@ std::string EditorUISystem::findParentSceneOfArea(const std::string &areaPath) c
   const std::string targetKey = SceneSerializer::sceneKey(areaPath);
   if (targetKey.empty())
     return {};
-  const std::filesystem::path root = EngineConfig::resolvePath(EngineConfig::SCENES_DIR);
   std::error_code error;
-  if (!std::filesystem::is_directory(root, error))
-    return {};
-  for (const auto &entry : std::filesystem::recursive_directory_iterator(root, error)) {
-    if (!entry.is_regular_file(error) || entry.path().extension() != ".json")
-      continue;
-    std::ifstream in(entry.path());
-    if (!in)
-      continue;
-    const nlohmann::json parsed = nlohmann::json::parse(in, nullptr, false);
-    if (parsed.is_discarded() || !parsed.is_object() || !parsed.contains("areas") || !parsed["areas"].is_array())
-      continue;
-    for (const auto &area : parsed["areas"]) {
-      if (area.is_object() && area.contains("scene") && area["scene"].is_string() &&
-          SceneSerializer::sceneKey(area["scene"].get<std::string>()) == targetKey)
-        return EngineConfig::relativePath(entry.path().string());
+  for (const std::string &root : EngineConfig::resolveFolders(EngineConfig::SCENES_DIR)) {
+    for (const auto &entry : std::filesystem::recursive_directory_iterator(root, error)) {
+      if (!entry.is_regular_file(error) || entry.path().extension() != ".json")
+        continue;
+      std::ifstream in(entry.path());
+      if (!in)
+        continue;
+      const nlohmann::json parsed = nlohmann::json::parse(in, nullptr, false);
+      if (parsed.is_discarded() || !parsed.is_object() || !parsed.contains("areas") || !parsed["areas"].is_array())
+        continue;
+      for (const auto &area : parsed["areas"]) {
+        if (area.is_object() && area.contains("scene") && area["scene"].is_string() &&
+            SceneSerializer::sceneKey(area["scene"].get<std::string>()) == targetKey)
+          return EngineConfig::relativePath(entry.path().string());
+      }
     }
   }
   return {};

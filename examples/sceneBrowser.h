@@ -68,9 +68,8 @@ class SceneBrowser : public App {
     };
     addDir(EngineConfig::SCENES_DIR);
     // Also include scenes from examples/assets/games/*/scenes
-    const std::filesystem::path gamesDir = EngineConfig::resolveAsset("games");
     std::error_code ec;
-    if (std::filesystem::is_directory(gamesDir, ec)) {
+    for (const std::string &gamesDir : EngineConfig::resolveFolders("../assets/games")) {
       for (const auto &entry : std::filesystem::directory_iterator(gamesDir, ec)) {
         const std::filesystem::path scenesSub = entry.path() / "scenes";
         if (std::filesystem::is_directory(scenesSub, ec))
@@ -78,6 +77,7 @@ class SceneBrowser : public App {
       }
     }
     std::sort(m_scenes.begin(), m_scenes.end());
+    m_scenes.erase(std::unique(m_scenes.begin(), m_scenes.end()), m_scenes.end());
   }
 
   void step(Engine &engine, int direction) {

@@ -13,6 +13,8 @@
 #include "systems/streamingSystem.h"
 #include "systems/timeSystem.h"
 #include "testing.h"
+#include <algorithm>
+#include <filesystem>
 #include <fstream>
 #include <memory>
 #include <nlohmann/json.hpp>
@@ -733,4 +735,75 @@ TEST_CASE(scene_model_area_environment_renders_and_switches_music) {
     CHECK_NEAR(env.skyColorWeight, 0.0f, 1e-4f);
     CHECK_EQ(engine.getSystemManager().getSystem<AudioSystem>().currentMusic(), 0u);
   });
+}
+
+// 19. Editing an area's environment is a change of the scene: marked as such, and undone.
+TEST_CASE(scene_model_area_environment_edit_is_dirty_and_undoable) {
+  const std::string dir = testing::tempDir("scene_model_area_env_dirty");
+  const std::string areaFile =
+      writeFile(dir, "area.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+  const std::string mainFile = writeFile(
+      dir, "main.json",
+      "{\"format\":\"modular-engine-scene\",\"version\":3,\"areas\":[{\"scene\":\"" + areaFile +
+          "\",\"load\":\"script\",\"bounds\":{\"min\":[-5,-5,-5],\"max\":[5,5,5]}}],\"entities\":[]}");
+  engine.loadScene(mainFile);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "scene loaded", 300);
+  steps.step(2, [&engine, mainFile] {
+    CHECK(!engine.isSceneDirty());
+    SceneWorld world = engine.sceneWorld(mainFile);
+    CHECK_EQ(world.areas.size(), size_t{1});
+    if (world.areas.empty())
+      return;
+    world.areas[0].environment.enabled = true;
+    world.areas[0].environment.overrideFog = true;
+    CHECK(engine.setSceneWorld(mainFile, world));
+    CHECK(engine.isSceneDirty());
+    world.areas[0].environment.fogDensity = 0.5f; // a field of it alone, too
+    CHECK(engine.setSceneWorld(mainFile, world));
+    engine.undo();
+  });
+  steps.step(2, [&engine, mainFile] {
+    const SceneWorld world = engine.sceneWorld(mainFile);
+    CHECK_EQ(world.areas.size(), size_t{1});
+    if (world.areas.empty())
+      return;
+    CHECK(world.areas[0].environment.enabled);
+    CHECK_NEAR(world.areas[0].environment.fogDensity, 0.02f, 1e-6f);
+    engine.undo();
+  });
+  steps.step(2, [&engine, mainFile] {
+    const SceneWorld world = engine.sceneWorld(mainFile);
+    CHECK_EQ(world.areas.size(), size_t{1});
+    if (!world.areas.empty())
+      CHECK(!world.areas[0].environment.enabled);
+    CHECK(!engine.isSceneDirty());
+  });
+}
+
+// 20. The extra assets folder (the examples'): listed along with the game's own, and named as "../assets/..." in files.
+TEST_CASE(scene_model_extra_assets_folder_is_listed_and_maps_back) {
+  namespace fs = std::filesystem;
+  const std::string dir = testing::tempDir("scene_model_extra_assets");
+  const std::string own = dir + "/own", extra = dir + "/extra";
+  for (const std::string &root : {own, extra})
+    fs::create_directories(root + "/scenes");
+  writeFile(extra, "scenes/demo.json", "{}");
+  writeFile(extra, "scenes/both.json", "{}");
+  const std::string saved = EngineConfig::extraAssetsDir();
+  const std::string savedOverlay = EngineConfig::assetsOverlay();
+  EngineConfig::extraAssetsDir() = extra;
+  EngineConfig::assetsOverlay() = own; // stands for the game's assets/, whose scenes folder is empty
+
+  const std::vector<std::string> scenes = engine.getSceneSerializer().listScenes(EngineConfig::SCENES_DIR);
+  CHECK_EQ(scenes.size(), size_t{2});
+  CHECK_EQ(std::count(scenes.begin(), scenes.end(), "../assets/scenes/demo.json"), 1);
+  CHECK_EQ(EngineConfig::resolveFolders(EngineConfig::SCENES_DIR).size(), size_t{2});
+  CHECK_EQ(EngineConfig::relativePath(extra + "/scenes/demo.json"), std::string("../assets/scenes/demo.json"));
+  CHECK_EQ(EngineConfig::relativePath(dir + "/elsewhere.json").find("../assets/"), std::string::npos);
+  // Hidden by a file of the game's own: not called by its name
+  writeFile(own, "scenes/both.json", "{}");
+  CHECK(EngineConfig::relativePath(extra + "/scenes/both.json") != "../assets/scenes/both.json");
+
+  EngineConfig::extraAssetsDir() = saved;
+  EngineConfig::assetsOverlay() = savedOverlay;
 }

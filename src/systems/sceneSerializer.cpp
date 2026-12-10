@@ -683,6 +683,39 @@ SceneSerializer::json SceneSerializer::entitiesToJson(const std::vector<Entity> 
   return list;
 }
 
+namespace {
+// What a scene file says of an area's environment; also part of the fingerprint, so editing it is a change
+nlohmann::json environmentJson(const AreaEnvironment &env) {
+  using nlohmann::json;
+  json e = {{"blendDistance", env.blendDistance}, {"priority", env.priority}};
+  if (env.overrideSkyColor)
+    e["skyColor"] = json::array({env.skyColor.x, env.skyColor.y, env.skyColor.z});
+  if (env.overrideAmbient) {
+    e["ambient"] = {{"color", json::array({env.ambientColor.x, env.ambientColor.y, env.ambientColor.z})},
+                    {"intensity", env.ambientIntensity},
+                    {"environmentIntensity", env.environmentIntensity}};
+  }
+  if (env.overrideFog) {
+    e["fog"] = {{"enabled", env.fogEnabled},
+                {"mode", env.fogMode == 1 ? "exponential" : "linear"},
+                {"color", json::array({env.fogColor.x, env.fogColor.y, env.fogColor.z})},
+                {"start", env.fogStart},
+                {"finish", env.fogFinish},
+                {"density", env.fogDensity}};
+  }
+  if (env.overrideSun) {
+    e["sun"] = {{"color", json::array({env.sunColor.x, env.sunColor.y, env.sunColor.z})},
+                {"intensity", env.sunIntensity},
+                {"direction", json::array({env.sunDirection.x, env.sunDirection.y, env.sunDirection.z})}};
+  }
+  if (env.overrideMusic && !env.music.empty()) {
+    e["music"] = {{"path", env.music}, {"volume", env.musicVolume}, {"fade", env.musicFade}};
+  }
+  return e;
+}
+
+} // namespace
+
 bool SceneSerializer::writeFile(const std::string &path, json entities, bool withLayers, const SceneWorld &world,
                                 const std::string &kind) const {
   json scene = {{"format", kFormat}, {"version", kVersion}};
@@ -715,32 +748,7 @@ bool SceneSerializer::writeFile(const std::string &path, json entities, bool wit
       if (writeUnload)
         entry["unloadDistance"] = area.unloadDistance;
       if (area.environment.enabled) {
-        const AreaEnvironment &env = area.environment;
-        json e = {{"blendDistance", env.blendDistance}, {"priority", env.priority}};
-        if (env.overrideSkyColor)
-          e["skyColor"] = json::array({env.skyColor.x, env.skyColor.y, env.skyColor.z});
-        if (env.overrideAmbient) {
-          e["ambient"] = {{"color", json::array({env.ambientColor.x, env.ambientColor.y, env.ambientColor.z})},
-                          {"intensity", env.ambientIntensity},
-                          {"environmentIntensity", env.environmentIntensity}};
-        }
-        if (env.overrideFog) {
-          e["fog"] = {{"enabled", env.fogEnabled},
-                      {"mode", env.fogMode == 1 ? "exponential" : "linear"},
-                      {"color", json::array({env.fogColor.x, env.fogColor.y, env.fogColor.z})},
-                      {"start", env.fogStart},
-                      {"finish", env.fogFinish},
-                      {"density", env.fogDensity}};
-        }
-        if (env.overrideSun) {
-          e["sun"] = {{"color", json::array({env.sunColor.x, env.sunColor.y, env.sunColor.z})},
-                      {"intensity", env.sunIntensity},
-                      {"direction", json::array({env.sunDirection.x, env.sunDirection.y, env.sunDirection.z})}};
-        }
-        if (env.overrideMusic && !env.music.empty()) {
-          e["music"] = {{"path", env.music}, {"volume", env.musicVolume}, {"fade", env.musicFade}};
-        }
-        entry["environment"] = std::move(e);
+        entry["environment"] = environmentJson(area.environment);
       }
       areas.push_back(std::move(entry));
     }
@@ -820,6 +828,8 @@ std::string SceneSerializer::fingerprint(int scene) const {
                 (area.ownDistances ? "1" : "0") + ":" + std::to_string(area.loadDistance) + ":" +
                 std::to_string(area.unloadDistance) + ":" + (area.autoBounds ? "1" : "0") + ":" +
                 std::to_string(area.margin);
+        if (area.environment.enabled)
+          text += ":" + environmentJson(area.environment).dump();
       }
     }
   }
@@ -1475,9 +1485,11 @@ void SceneSerializer::clear(bool includeGame) {
 std::vector<std::string> SceneSerializer::listScenes(const std::string &directory) const {
   std::vector<std::string> scenes;
   std::error_code error;
-  for (const auto &entry : std::filesystem::directory_iterator(EngineConfig::resolvePath(directory), error))
-    if (entry.is_regular_file() && entry.path().extension() == ".json")
-      scenes.push_back(EngineConfig::relativePath(entry.path().string()));
+  for (const std::string &folder : EngineConfig::resolveFolders(directory))
+    for (const auto &entry : std::filesystem::directory_iterator(folder, error))
+      if (entry.is_regular_file() && entry.path().extension() == ".json")
+        scenes.push_back(EngineConfig::relativePath(entry.path().string()));
   std::sort(scenes.begin(), scenes.end());
+  scenes.erase(std::unique(scenes.begin(), scenes.end()), scenes.end());
   return scenes;
 }

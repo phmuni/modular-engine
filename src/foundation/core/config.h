@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <vector>
 #include <utility>
 
 namespace PathUtils {
@@ -99,6 +100,26 @@ inline std::string resolvePath(std::string_view relativePath) {
   return result;
 }
 
+// The folders a "../assets/..." folder stands for: the game's own and the one in extraAssetsDir(), those that exist.
+// For listings: resolvePath picks only one, so an empty assets/scenes would hide the examples' scenes.
+inline std::vector<std::string> resolveFolders(std::string_view relativeFolder) {
+  std::vector<std::string> folders;
+  const auto add = [&folders](const std::string &folder) {
+    std::error_code error;
+    if (!std::filesystem::is_directory(folder, error))
+      return;
+    for (const std::string &known : folders)
+      if (std::filesystem::path(known).lexically_normal() == std::filesystem::path(folder).lexically_normal())
+        return;
+    folders.push_back(folder);
+  };
+  add(resolvePath(relativeFolder));
+  if (!extraAssetsDir().empty() && relativeFolder.substr(0, ASSETS_PREFIX.size()) == ASSETS_PREFIX)
+    add(PathUtils::normalizeSeparators(extraAssetsDir() + "/" +
+                                       std::string(relativeFolder.substr(ASSETS_PREFIX.size()))));
+  return folders;
+}
+
 // The one rule for paths a game writes: relative to assets/ ("prefabs/coin.json", "sounds/laser.wav"), the same in
 // C++ and Lua. A path that starts with "../" (relative to the executable, as scene files store them) or is absolute
 // is kept, so the older spelling "../assets/prefabs/coin.json" works too.
@@ -113,7 +134,7 @@ inline std::string resolveAsset(std::string_view path) { return resolvePath(asse
 
 // The inverse of resolvePath: a path relative to the executable's folder (e.g. "../assets/x.obj"), so files that
 // store paths keep working when the project moves. Paths on another drive stay absolute. The engine's copies in
-// bin/engine-assets map back to "../assets/...", the path they were asked for.
+// bin/engine-assets and the files of extraAssetsDir() map back to "../assets/...", the path they were asked for.
 inline std::string relativePath(std::string_view absolutePath) {
   std::filesystem::path path(absolutePath);
   if (!path.is_absolute())
@@ -123,6 +144,16 @@ inline std::string relativePath(std::string_view absolutePath) {
     return PathUtils::normalizeSeparators(path.string());
   if (relative.compare(0, ENGINE_ASSETS_FOLDER.size(), ENGINE_ASSETS_FOLDER) == 0)
     return std::string(ASSETS_PREFIX) + relative.substr(ENGINE_ASSETS_FOLDER.size());
+  if (!extraAssetsDir().empty()) {
+    const std::string inside = PathUtils::normalizeSeparators(
+        path.lexically_normal().lexically_relative(std::filesystem::path(extraAssetsDir()).lexically_normal()).string());
+    if (!inside.empty() && inside != "." && inside.compare(0, 2, "..") != 0) {
+      const std::string asset = std::string(ASSETS_PREFIX) + inside;
+      // Not when a file of the game's own assets/ has that path: it would name that one instead
+      if (std::filesystem::path(resolvePath(asset)).lexically_normal() == path.lexically_normal())
+        return asset;
+    }
+  }
   return relative;
 }
 

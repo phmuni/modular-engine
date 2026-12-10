@@ -12,6 +12,7 @@
 #include <cstring>
 #include <filesystem>
 #include <imgui/imgui.h>
+#include <unordered_set>
 
 namespace fs = std::filesystem;
 
@@ -125,27 +126,35 @@ void AssetBrowser::revealInFileManager(const std::string &absolutePath) {
 void AssetBrowser::scan() {
   const auto start = std::chrono::steady_clock::now();
   m_entries.clear();
-  const fs::path root = rootPath();
-  std::error_code error;
-  for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, error), end;
-       !error && it != end; it.increment(error)) {
-    const std::string name = it->path().filename().generic_string();
-    std::error_code entryError;
-    const bool directory = it->is_directory(entryError);
-    if (name.empty() || name[0] == '.') { // .DS_Store, .git...
-      if (directory)
-        it.disable_recursion_pending();
-      continue;
+  // The examples' folder too, when there is one: the game's own file or folder wins over one of the same path
+  std::vector<fs::path> roots;
+  for (const std::string &folder : EngineConfig::resolveFolders(EngineConfig::ASSETS_PREFIX))
+    roots.push_back(fs::path(folder).lexically_normal());
+  std::unordered_set<std::string> known;
+  for (const fs::path &root : roots) {
+    std::error_code error;
+    for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, error), end;
+         !error && it != end; it.increment(error)) {
+      const std::string name = it->path().filename().generic_string();
+      std::error_code entryError;
+      const bool directory = it->is_directory(entryError);
+      if (name.empty() || name[0] == '.') { // .DS_Store, .git...
+        if (directory)
+          it.disable_recursion_pending();
+        continue;
+      }
+      Entry entry;
+      entry.path = it->path().lexically_relative(root).generic_string();
+      if (!known.insert(entry.path).second)
+        continue;
+      entry.name = name;
+      const size_t slash = entry.path.rfind('/');
+      entry.folder = slash == std::string::npos ? std::string() : entry.path.substr(0, slash);
+      entry.kind = directory ? Kind::Folder : classify(entry.path);
+      m_entries.push_back(std::move(entry));
+      if (m_entries.size() >= kMaxEntries)
+        break;
     }
-    Entry entry;
-    entry.path = it->path().lexically_relative(root).generic_string();
-    entry.name = name;
-    const size_t slash = entry.path.rfind('/');
-    entry.folder = slash == std::string::npos ? std::string() : entry.path.substr(0, slash);
-    entry.kind = directory ? Kind::Folder : classify(entry.path);
-    m_entries.push_back(std::move(entry));
-    if (m_entries.size() >= kMaxEntries)
-      break;
   }
   m_scanned = true;
   m_dirty = false;
@@ -345,7 +354,7 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
           event = {Event::Type::SelectInstances, entry.path, entry.kind};
         ImGui::Separator();
         if (ImGui::MenuItem("Reveal in file manager"))
-          revealInFileManager(rootPath() + "/" + entry.path);
+          revealInFileManager(EngineConfig::resolveAsset(entry.path));
         if (ImGui::MenuItem("Copy relative path"))
           SDL_SetClipboardText(entry.path.c_str());
         ImGui::EndPopup();
