@@ -408,15 +408,58 @@ struct PhysicsSystem::Impl {
   };
   std::unordered_map<Entity, BodyRecord> bodies;
 
-  // Velocity, impulse and force set on an entity whose body Jolt does not have yet (created this frame): applied when
+  // Velocity and impulse set on an entity whose body Jolt does not have yet (created this frame): applied when
   // sync builds it. Empty almost always, so it costs nothing per frame.
   struct PendingMotion {
     std::optional<glm::vec3> linear, angular;
-    glm::vec3 impulse{0.0f}, force{0.0f}, torque{0.0f}, angularImpulse{0.0f};
+    glm::vec3 impulse{0.0f}, angularImpulse{0.0f};
     // Pushes off the center: (vector, world point), applied in order
-    std::vector<std::pair<glm::vec3, glm::vec3>> impulsesAt, forcesAt;
+    std::vector<std::pair<glm::vec3, glm::vec3>> impulsesAt;
   };
   std::unordered_map<Entity, PendingMotion> pending;
+
+  // Forces act for the length of the frame they are asked for in, while the simulation advances in steps of its own:
+  // each is kept as what it gives in that time (force x seconds), shared out among the steps of the frame or, when it
+  // has none, left for the next one. So a force asked for every frame pushes as hard at any frame rate.
+  struct Force {
+    enum class Kind { Center, AtPoint, Torque };
+    Entity entity;
+    Kind kind;
+    glm::vec3 amount;
+    glm::vec3 offset{0.0f}; // AtPoint: from the body's position, which may move before the step
+  };
+  std::vector<Force> frameForces; // asked for since the last update, in newtons
+  std::vector<Force> stepForces;  // waiting for a step, times the seconds they last
+
+  void addForce(Entity entity, Force::Kind kind, const glm::vec3 &amount, const glm::vec3 &offset = glm::vec3(0.0f)) {
+    if (dynamicBody(entity) || pendingFor(entity))
+      frameForces.push_back({entity, kind, amount, offset});
+  }
+
+  // Before each of the frame's steps
+  void applyForces(int steps) {
+    JPH::BodyInterface &bodyInterface = system->GetBodyInterface();
+    const float share = 1.0f / (static_cast<float>(steps) * kStep);
+    for (const Force &force : stepForces) {
+      const BodyRecord *record = dynamicBody(force.entity);
+      if (!record)
+        continue; // gone, or no longer dynamic
+      const JPH::Vec3 amount = toJolt(force.amount * share);
+      if (force.kind == Force::Kind::Torque)
+        bodyInterface.AddTorque(record->id, amount);
+      else if (force.kind == Force::Kind::AtPoint)
+        bodyInterface.AddForce(record->id, amount, bodyInterface.GetPosition(record->id) + toJolt(force.offset));
+      else
+        bodyInterface.AddForce(record->id, amount);
+    }
+  }
+
+  // Where a world point is from the body, as game code sees it: from its Transform, which may show the body a little
+  // behind the simulation (see interpolate)
+  glm::vec3 offsetOf(Entity entity, const glm::vec3 &worldPoint) const {
+    const Transform *transform = componentManager.tryGet<Transform>(entity);
+    return transform ? worldPoint - transform->position : glm::vec3(0.0f);
+  }
 
   // The entity's pending motion, if it is a dynamic body that sync has yet to build
   PendingMotion *pendingFor(Entity entity) {
@@ -676,13 +719,9 @@ struct PhysicsSystem::Impl {
         if (motion.angular)
           bodyInterface.SetAngularVelocity(id, toJolt(*motion.angular));
         bodyInterface.AddImpulse(id, toJolt(motion.impulse));
-        bodyInterface.AddForce(id, toJolt(motion.force));
-        bodyInterface.AddTorque(id, toJolt(motion.torque));
         bodyInterface.AddAngularImpulse(id, toJolt(motion.angularImpulse));
         for (const auto &[impulse, point] : motion.impulsesAt)
           bodyInterface.AddImpulse(id, toJolt(impulse), JPH::RVec3(toJolt(point)));
-        for (const auto &[force, point] : motion.forcesAt)
-          bodyInterface.AddForce(id, toJolt(force), JPH::RVec3(toJolt(point)));
       }
       pending.erase(it);
     }
@@ -1269,10 +1308,20 @@ void PhysicsSystem::update(float deltaTime) {
   impl.contacts.clear();
   impl.contactEnds.clear();
   if (!(deltaTime > 0.0f)) { // NaN too: it would stay in the accumulator and stop physics for good
+    impl.frameForces.clear(); // they last no time
     impl.sync(kStep); // paused: bodies still follow edits, nothing simulates
     return;
   }
   impl.accumulator = std::min(impl.accumulator + deltaTime, kStep * kMaxStepsPerUpdate);
+  int steps = 0;
+  for (float left = impl.accumulator; left >= kStep; left -= kStep)
+    ++steps;
+  const float seconds = std::min(deltaTime, kStep * kMaxStepsPerUpdate);
+  for (Impl::Force &force : impl.frameForces) {
+    force.amount *= seconds;
+    impl.stepForces.push_back(force);
+  }
+  impl.frameForces.clear();
   bool stepped = false;
   while (impl.accumulator >= kStep) {
     stepped = true;
@@ -1282,9 +1331,12 @@ void PhysicsSystem::update(float deltaTime) {
     impl.sync(kStep);
     impl.simulating = false;
     impl.updateCharacters(kStep);
+    impl.applyForces(steps);
     impl.system->Update(kStep, 1, impl.tempAllocator.get(), impl.jobSystem.get());
     impl.writeBack();
   }
+  if (stepped)
+    impl.stepForces.clear();
   if (impl.interpolation)
     impl.interpolate(impl.accumulator / kStep);
   impl.contactCollector.collect(
@@ -1299,6 +1351,8 @@ void PhysicsSystem::syncBodies() { m_impl->sync(kStep); }
 void PhysicsSystem::reset() {
   m_impl->removeAll();
   m_impl->accumulator = 0.0f;
+  m_impl->frameForces.clear();
+  m_impl->stepForces.clear();
   m_impl->contacts.clear();
   m_impl->contactEnds.clear();
   m_impl->contactCollector.clear();
@@ -1356,17 +1410,11 @@ void PhysicsSystem::addImpulse(Entity entity, const glm::vec3 &impulse) {
 }
 
 void PhysicsSystem::addForce(Entity entity, const glm::vec3 &force) {
-  if (const auto *record = m_impl->dynamicBody(entity))
-    m_impl->system->GetBodyInterface().AddForce(record->id, toJolt(force));
-  else if (auto *pending = m_impl->pendingFor(entity))
-    pending->force += force;
+  m_impl->addForce(entity, Impl::Force::Kind::Center, force);
 }
 
 void PhysicsSystem::addTorque(Entity entity, const glm::vec3 &torque) {
-  if (const auto *record = m_impl->dynamicBody(entity))
-    m_impl->system->GetBodyInterface().AddTorque(record->id, toJolt(torque));
-  else if (auto *pending = m_impl->pendingFor(entity))
-    pending->torque += torque;
+  m_impl->addForce(entity, Impl::Force::Kind::Torque, torque);
 }
 
 void PhysicsSystem::addAngularImpulse(Entity entity, const glm::vec3 &impulse) {
@@ -1377,17 +1425,17 @@ void PhysicsSystem::addAngularImpulse(Entity entity, const glm::vec3 &impulse) {
 }
 
 void PhysicsSystem::addImpulseAt(Entity entity, const glm::vec3 &impulse, const glm::vec3 &worldPoint) {
-  if (const auto *record = m_impl->dynamicBody(entity))
-    m_impl->system->GetBodyInterface().AddImpulse(record->id, toJolt(impulse), JPH::RVec3(toJolt(worldPoint)));
+  if (const auto *record = m_impl->dynamicBody(entity)) {
+    JPH::BodyInterface &bodyInterface = m_impl->system->GetBodyInterface();
+    bodyInterface.AddImpulse(record->id, toJolt(impulse),
+                             bodyInterface.GetPosition(record->id) + toJolt(m_impl->offsetOf(entity, worldPoint)));
+  }
   else if (auto *pending = m_impl->pendingFor(entity))
     pending->impulsesAt.emplace_back(impulse, worldPoint);
 }
 
 void PhysicsSystem::addForceAt(Entity entity, const glm::vec3 &force, const glm::vec3 &worldPoint) {
-  if (const auto *record = m_impl->dynamicBody(entity))
-    m_impl->system->GetBodyInterface().AddForce(record->id, toJolt(force), JPH::RVec3(toJolt(worldPoint)));
-  else if (auto *pending = m_impl->pendingFor(entity))
-    pending->forcesAt.emplace_back(force, worldPoint);
+  m_impl->addForce(entity, Impl::Force::Kind::AtPoint, force, m_impl->offsetOf(entity, worldPoint));
 }
 
 std::optional<RayHit> PhysicsSystem::raycast(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance,

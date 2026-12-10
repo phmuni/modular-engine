@@ -468,11 +468,11 @@ function Entity:shaderParam(name, part) end
 ---@param impulse vec3
 function Entity:impulse(impulse) end
 
----Adds a force to its physics body.
+---Adds a force to its physics body for this frame (N): call it every frame to keep pushing, with no need of dt.
 ---@param force vec3
 function Entity:force(force) end
 
----Adds a torque to its physics body for this step only (N*m, about each axis): call it each step to keep spinning it up.
+---Adds a torque to its physics body for this frame only (N*m, about each axis): call it every frame to keep spinning it up.
 ---@param torque vec3
 function Entity:torque(torque) end
 
@@ -485,7 +485,7 @@ function Entity:angularImpulse(impulse) end
 ---@param point vec3
 function Entity:impulseAt(impulse, point) end
 
----Adds a force at a world point instead of the center of mass, for this step (N): the body moves and spins.
+---Adds a force at a world point instead of the center of mass, for this frame (N): the body moves and spins.
 ---@param force vec3
 ---@param point vec3
 function Entity:forceAt(force, point) end

@@ -415,3 +415,39 @@ TEST_CASE(physics_interpolation_moves_characters_between_steps) {
     });
   steps.step(0, [hero, start]() { CHECK_NEAR(hero.position().x - start->x, 1.5f, 0.02f); });
 }
+
+namespace {
+// Half a second of a force, a torque and a force off the center asked for every frame, at `rate` frames per second
+void pushAtFrameRate(Engine &engine, testing::Steps &steps, int rate, bool interpolated) {
+  engine.getSystemManager().getSystem<TimeSystem>().setFixedStep(1.0f / static_cast<float>(rate));
+  engine.physics().setGravity(glm::vec3(0.0f));
+  engine.physics().setInterpolation(interpolated);
+  const auto ball = [&engine](const char *name, float z) {
+    return engine.create(name, Desc("sphere").at(0, 0, z).body(BodyType::Dynamic, BodyShape::Sphere, 2.0f));
+  };
+  GameEntity pushed = ball("Pushed", 0), spun = ball("Spun", 10), both = ball("Both", 20);
+  for (const GameEntity &each : {pushed, spun, both}) {
+    RigidBody &body = engine.get<RigidBody>(each.id());
+    body.linearDamping = body.angularDamping = 0.0f;
+  }
+  // Frames until the forces have lasted half a second, the first ones before the bodies exist
+  for (int i = 0; i < rate / 2; ++i)
+    steps.step(i == 0 ? 0 : 1, [pushed, spun, both]() mutable {
+      pushed.force(glm::vec3(8, 0, 0));
+      spun.torque(glm::vec3(0, 0, 1.6f));
+      both.forceAt(glm::vec3(8, 0, 0), both.position() + glm::vec3(0, 0, 0.5f));
+    });
+  steps.step(5, [pushed, spun, both]() mutable { // some frames without any: what was left for a step is in
+    CHECK_NEAR(pushed.velocity(), glm::vec3(2, 0, 0), 0.01f); // 8 N x 0.5 s / 2 kg
+    CHECK_NEAR(spun.angularVelocity(), glm::vec3(0, 0, 57.3f), 0.6f); // 1.6 N m x 0.5 s / 0.8 kg m^2 = 1 rad/s
+    CHECK_NEAR(both.velocity(), glm::vec3(2, 0, 0), 0.01f);
+    CHECK_NEAR(both.angularVelocity().y, 143.2f, 1.5f); // 4 N m x 0.5 s / 0.8
+  });
+}
+} // namespace
+
+TEST_CASE(physics_forces_push_the_same_at_30_fps) { pushAtFrameRate(engine, steps, 30, false); }
+TEST_CASE(physics_forces_push_the_same_at_60_fps) { pushAtFrameRate(engine, steps, 60, false); }
+TEST_CASE(physics_forces_push_the_same_at_120_fps) { pushAtFrameRate(engine, steps, 120, false); }
+TEST_CASE(physics_forces_push_the_same_at_120_fps_interpolated) { pushAtFrameRate(engine, steps, 120, true); }
+TEST_CASE(physics_forces_push_the_same_at_144_fps) { pushAtFrameRate(engine, steps, 144, true); }
