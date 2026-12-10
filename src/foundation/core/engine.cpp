@@ -188,6 +188,7 @@ void Engine::setDeterministic() {
   m_systemManager.getSystem<EditorUISystem>().keepSettingsInMemory();
   Random::seed(1);
   m_systemManager.getSystem<TimeSystem>().setFixedStep(1.0f / 60.0f);
+  m_systemManager.getSystem<PhysicsSystem>().setInterpolation(false); // a step a frame: the last step, not one late
   // Whole textures each frame: streaming would depend on when background reads finish
   m_systemManager.getSystem<ResourceSystem>().setTextureUploadBudget(SIZE_MAX);
 }
@@ -780,6 +781,7 @@ void Engine::registerSystems() {
   m_systemManager.insert<CollisionSystem>(m_layers);
   m_systemManager.insert<PhysicsSystem>(m_componentManager, m_systemManager.getSystem<ResourceSystem>(),
                                         m_systemManager.getSystem<TransformSystem>(), m_layers);
+  m_systemManager.getSystem<PhysicsSystem>().setInterpolation(true);
   m_systemManager.insert<NavigationSystem>(m_systemManager.getSystem<PhysicsSystem>(), m_componentManager);
   m_systemManager.insert<AnimationSystem>(m_componentManager, m_systemManager.getSystem<ResourceSystem>());
   m_systemManager.getSystem<TransformSystem>().setAnimationSystems(m_systemManager.getSystem<ResourceSystem>(),

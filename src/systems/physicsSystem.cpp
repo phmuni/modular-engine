@@ -380,6 +380,20 @@ struct PhysicsSystem::Impl {
 
   // What each entity's body was built from, to rebuild it when that changes, and its last written Transform, to
   // tell a move by game code or the editor (handed to the body) from the simulation's own
+  // The simulated pose at the last step and the one before it, for interpolate(). The Transform may show something
+  // between them (that is `written`); the simulation's own is `current`.
+  struct Pose {
+    glm::vec3 position{0.0f};
+    glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
+    bool operator==(const Pose &other) const { return position == other.position && rotation == other.rotation; }
+  };
+  struct Motion {
+    Pose previous, current;
+    bool settled = true; // the Transform shows `current`, and nothing moved it since
+    void jump(const Pose &pose) { previous = current = pose; settled = true; }
+    void advance(const Pose &pose) { previous = current; current = pose; settled = previous == current; }
+  };
+
   struct BodyRecord {
     JPH::BodyID id;
     RigidBody settings;
@@ -390,6 +404,7 @@ struct PhysicsSystem::Impl {
     uint64_t lastMovedStep = 0;
     int movedSteps = 0;
     bool warnedMoving = false;
+    Motion motion; // dynamic bodies only
   };
   std::unordered_map<Entity, BodyRecord> bodies;
 
@@ -436,8 +451,10 @@ struct PhysicsSystem::Impl {
     std::string layerName; // what layerIndex was resolved from, and when
     uint32_t layerVersion = 0;
     int layerIndex = 0;
+    Motion motion;
   };
   std::unordered_map<Entity, CharacterRecord> characters;
+  bool interpolation = false;
   std::unordered_set<Entity> disabledCharacters; // controllers that are off (see setCharacterEnabled)
 
   struct RagdollRecord {
@@ -647,6 +664,7 @@ struct PhysicsSystem::Impl {
     }
     const Model *model = componentManager.tryGet<Model>(entity);
     bodies[entity] = BodyRecord{id, body, transform.scale, model ? model->meshHandle : UINT32_MAX, transform};
+    bodies[entity].motion.jump({transform.position, rotationOf(transform)});
     if (pending.empty())
       return;
     if (auto it = pending.find(entity); it != pending.end()) {
@@ -694,6 +712,7 @@ struct PhysicsSystem::Impl {
     characters[entity] = CharacterRecord{character,       controller,       capsule.radius,
                                          capsule.height,  transform,        controller.layer,
                                          layers.version(), layers.resolve(controller.layer)};
+    characters[entity].motion.jump({transform.position, {}});
   }
 
   // Bodies and characters for the components there are now, with Transforms moved from outside handed over
@@ -790,8 +809,17 @@ struct PhysicsSystem::Impl {
         record.written = *transform;
       } else if (*transform != record.written) {
         // Moved by game code or the editor: the body jumps there, and its joints are built again where it is now
+        // (what was not moved of an interpolated Transform stays where the simulation has it)
         releaseJointsOf(entity);
-        bodyInterface.SetPositionAndRotation(record.id, position, rotation,
+        Pose pose{transform->position, rotationOf(*transform)};
+        if (body.type == BodyType::Dynamic) {
+          if (transform->position == record.written.position)
+            pose.position = record.motion.current.position;
+          if (transform->rotation == record.written.rotation)
+            pose.rotation = record.motion.current.rotation;
+        }
+        record.motion.jump(pose);
+        bodyInterface.SetPositionAndRotation(record.id, JPH::RVec3(toJolt(pose.position)), toJolt(pose.rotation),
                                              body.type == BodyType::Static ? JPH::EActivation::DontActivate
                                                                            : JPH::EActivation::Activate);
         record.written = *transform;
@@ -822,7 +850,12 @@ struct PhysicsSystem::Impl {
         return;
       }
       if (*transform != it->second.written) {
-        it->second.character->SetPosition(JPH::RVec3(toJolt(transform->position)));
+        // Only when the position changed: a script that turns the character each frame must not set it back to the
+        // interpolated place it is shown at
+        if (transform->position != it->second.written.position) {
+          it->second.character->SetPosition(JPH::RVec3(toJolt(transform->position)));
+          it->second.motion.jump({transform->position, {}});
+        }
         it->second.written = *transform;
       }
     });
@@ -1173,12 +1206,8 @@ struct PhysicsSystem::Impl {
       JPH::RVec3 position;
       JPH::Quat rotation;
       bodyInterface.GetPositionAndRotation(record.id, position, rotation);
-      // The rotation back to the Transform's degrees, through the same Y, X, Z decomposition as the editor's
-      const Transform placed =
-          TransformSystem::decompose(glm::translate(glm::mat4(1.0f), toGlm(JPH::Vec3(position))) *
-                                     glm::mat4_cast(toGlm(rotation)));
-      transform.position = placed.position;
-      transform.rotation = placed.rotation;
+      record.motion.advance({toGlm(JPH::Vec3(position)), toGlm(rotation)});
+      show(transform, record.motion.current);
       record.written = transform;
     }
     for (auto &[entity, record] : characters) {
@@ -1187,7 +1216,39 @@ struct PhysicsSystem::Impl {
       transform.position = toGlm(JPH::Vec3(record.character->GetPosition()));
       controller.onGround = record.character->GetGroundState() == JPH::CharacterVirtual::EGroundState::OnGround;
       controller.velocity = toGlm(record.character->GetLinearVelocity());
+      record.motion.advance({transform.position, {}});
       record.written = transform;
+    }
+  }
+
+  // The pose in the Transform, its rotation back to degrees through the same Y, X, Z decomposition as the editor's
+  static void show(Transform &transform, const Pose &pose) {
+    const Transform placed =
+        TransformSystem::decompose(glm::translate(glm::mat4(1.0f), pose.position) * glm::mat4_cast(pose.rotation));
+    transform.position = placed.position;
+    transform.rotation = placed.rotation;
+  }
+
+  // Frames come between steps: shows what moves at `alpha` of the way from the last step but one to the last. A
+  // Transform that game code changed since is left as it is, for the next sync.
+  void interpolate(float alpha) {
+    for (auto &[entity, record] : bodies) {
+      if (record.settings.type != BodyType::Dynamic || record.motion.settled)
+        continue;
+      Transform *transform = componentManager.tryGet<Transform>(entity);
+      if (!transform || *transform != record.written)
+        continue;
+      const Motion &motion = record.motion;
+      show(*transform, {glm::mix(motion.previous.position, motion.current.position, alpha),
+                        glm::slerp(motion.previous.rotation, motion.current.rotation, alpha)});
+      record.written = *transform;
+    }
+    for (auto &[entity, record] : characters) {
+      Transform *transform = componentManager.tryGet<Transform>(entity);
+      if (record.motion.settled || !transform || transform->position != record.written.position)
+        continue;
+      transform->position = glm::mix(record.motion.previous.position, record.motion.current.position, alpha);
+      record.written.position = transform->position;
     }
   }
 
@@ -1224,10 +1285,14 @@ void PhysicsSystem::update(float deltaTime) {
     impl.system->Update(kStep, 1, impl.tempAllocator.get(), impl.jobSystem.get());
     impl.writeBack();
   }
+  if (impl.interpolation)
+    impl.interpolate(impl.accumulator / kStep);
   impl.contactCollector.collect(
       impl.system->GetBodyInterface(), stepped, [&impl](Entity entity, JPH::BodyID id) { return impl.hasBody(entity, id); },
       impl.contacts, impl.contactEnds);
 }
+
+void PhysicsSystem::setInterpolation(bool on) { m_impl->interpolation = on; }
 
 void PhysicsSystem::syncBodies() { m_impl->sync(kStep); }
 

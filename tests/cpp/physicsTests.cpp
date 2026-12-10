@@ -3,6 +3,10 @@
 #include "components/collision.h"
 #include "describe.h"
 #include "foundation/core/engine.h"
+#include "components/transform.h"
+#include "components/characterController.h"
+#include "systems/physicsSystem.h"
+#include "systems/timeSystem.h"
 #include "testing.h"
 #include <cmath>
 #include <memory>
@@ -362,4 +366,52 @@ TEST_CASE(physics_character_capsule_follows_the_scale) {
     CHECK(hero.onGround());
     CHECK_NEAR(hero.position().y, 0.9f, 0.05f);
   });
+}
+
+// Frames at twice the physics rate: what moves advances every frame, not every other one, and what game code does to it
+// in between is respected
+TEST_CASE(physics_interpolation_moves_bodies_between_steps) {
+  engine.getSystemManager().getSystem<TimeSystem>().setFixedStep(1.0f / 120.0f);
+  engine.physics().setGravity(glm::vec3(0.0f));
+  engine.physics().setInterpolation(true);
+  GameEntity ball = engine.create("Ball", Desc("sphere").at(0, 5, 0).body(BodyType::Dynamic, BodyShape::Sphere, 1.0f));
+  auto last = std::make_shared<glm::vec3>(0.0f);
+  steps.step(2, [ball]() mutable { ball.setVelocity(glm::vec3(6, 0, 0)); });
+  steps.step(6, [ball, last]() { *last = ball.position(); });
+  for (int i = 0; i < 8; ++i)
+    steps.step(1, [ball, last]() {
+      CHECK_NEAR(ball.position().x - last->x, 0.05f, 0.005f); // 6 units/s at 120 frames/s
+      *last = ball.position();
+    });
+  // A jump is immediate: no frame shows it on the way there, and it goes on from there
+  steps.step(0, [ball, last]() mutable {
+    ball.setPosition(glm::vec3(50, 5, 0));
+    *last = glm::vec3(50, 5, 0);
+  });
+  for (int i = 0; i < 6; ++i)
+    steps.step(1, [ball, last]() {
+      const float moved = ball.position().x - last->x;
+      CHECK(moved > -1e-4f && moved < 0.11f);
+      *last = ball.position();
+    });
+  steps.step(0, [ball]() { CHECK(ball.position().x > 50.1f); });
+}
+
+TEST_CASE(physics_interpolation_moves_characters_between_steps) {
+  engine.getSystemManager().getSystem<TimeSystem>().setFixedStep(1.0f / 120.0f);
+  engine.physics().setInterpolation(true);
+  engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(200, 1, 200).body(BodyType::Static));
+  GameEntity hero = engine.create("Hero", Desc("box").at(0, 1.0f, 0).character());
+  auto start = std::make_shared<glm::vec3>(0.0f);
+  auto last = std::make_shared<glm::vec3>(0.0f);
+  steps.seconds(0.5f, [&engine, hero]() { engine.get<CharacterController>(hero.id()).move = glm::vec3(6, 0, 0); });
+  steps.seconds(1.0f, [hero, start, last]() { *start = *last = hero.position(); });
+  for (int i = 0; i < 30; ++i)
+    steps.step(1, [&engine, hero, last, i]() mutable {
+      CHECK_NEAR(hero.position().x - last->x, 0.05f, 0.005f);
+      *last = hero.position();
+      // Turned every frame, as scripts do: that must not set it back to where it is shown
+      engine.get<Transform>(hero.id()).rotation.y = static_cast<float>(i);
+    });
+  steps.step(0, [hero, start]() { CHECK_NEAR(hero.position().x - start->x, 1.5f, 0.02f); });
 }
