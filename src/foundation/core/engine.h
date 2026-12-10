@@ -12,7 +12,7 @@
 #include "components/light.h"
 #include "components/joint.h"
 #include "components/navAgent.h"
-#include "components/reflectionProbe.h"
+#include "components/cubemap.h"
 #include "components/skybox.h"
 #include "rendering/ssao.h"
 #include "components/transform.h"
@@ -24,6 +24,9 @@
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
+#include "rendering/dynamicResolution.h"
+#include "rendering/lightProbes.h"
+#include "rendering/gpuFrameTimer.h"
 #include "rendering/graphicsSettings.h"
 #include "systems/animationEvent.h"
 #include "systems/audioSystem.h"
@@ -41,6 +44,7 @@
 #include "systems/stateSystem.h"
 #include "systems/streamingSystem.h"
 #include <SDL3/SDL_events.h>
+#include <chrono>
 #include <deque>
 #include <exception>
 #include <functional>
@@ -271,23 +275,23 @@ public:
   void setEnvironmentIntensity(float intensity);
   float environmentIntensity();
 
-  // Reflection probes (the ReflectionProbe component, see components/reflectionProbe.h and rendering/reflectionProbes.h):
+  // Cubemaps (the Cubemap component, see components/cubemap.h and rendering/cubemaps.h):
   // static captures of a place that light the things inside their box, taken when the scene loads or read from a baked
   // file. Nothing happens per frame; these are the ways to take them again.
   // Captures every probe of the open scenes and writes each one's file (assets/probes/<scene file name>/<entity
   // name>.probe, or the probe's own bakedPath when it is an absolute path), setting its bakedPath: the scene changes, so
   // saving it keeps the path. Returns how many were baked. Writes nothing (0) while the editor is testing (Play).
-  int bakeReflectionProbes();
+  int bakeCubemaps();
   // The same for one entity; false if it is not a probe, the capture failed or the file could not be written
-  bool bakeReflectionProbe(Entity entity);
+  bool bakeCubemap(Entity entity);
   // Captures one probe again into memory only (no file is written, bakedPath stays): what a game does when something
   // in the room changed. The result lasts until the scene is loaded again. False if the entity is not a probe.
-  bool refreshReflectionProbe(Entity entity);
+  bool refreshCubemap(Entity entity);
   // Whether the probe's data (file or capture) is of another position, box or resolution than it has now
-  bool isReflectionProbeStale(Entity entity);
+  bool isCubemapStale(Entity entity);
   // Probes in use now (those with data, not hidden), and how many captures were made since the start
-  int reflectionProbeCount();
-  int reflectionProbeCaptures();
+  int cubemapCount();
+  int cubemapCaptures();
 
   // Component access. get throws, with a message saying whether the entity lacks the component or no longer
   // exists; tryGet returns null instead.
@@ -901,8 +905,30 @@ public:
   // and the game UI keep drawing at the framebuffer's own size.
   void setRenderScale(float scale);
   float renderScale();
-  // The scene's size in pixels now: the framebuffer's times the render scale
+  // The scene's size in pixels now: the framebuffer's times the render scale (the current one, see dynamic resolution)
   glm::ivec2 renderResolution();
+  // Dynamic resolution (graphicsSettings.h, rendering/dynamicResolution.h), off by default: while on, the scene is drawn
+  // below the render scale (never above it) when the GPU cannot keep up with settings.targetFps, down to
+  // settings.minScale, and goes back up when there is room. The settings are clamped. Deterministic runs keep the
+  // render scale whatever the settings say. currentRenderScale() is what it is drawn at now (renderScale() without it).
+  void setDynamicResolution(const DynamicResolutionSettings &settings);
+  DynamicResolutionSettings dynamicResolution() const { return m_dynamicResolutionSettings; }
+  float currentRenderScale();
+  // Baked lighting (components/lightProbeVolume.h): fills the open scenes' light probe volumes with the light that the
+  // static models (Model::isStatic) bounce from the mixed lights (Light::mode) and the sky, and writes
+  // assets/lighting/<scene file name>/<entity name>.lightprobes; save the scene to keep the paths. bakeLighting does it
+  // all before it returns, how many volumes it baked; startLightingBake goes on over the next frames instead (false:
+  // nothing to bake), with lightingBakeProgress() from 0 to 1 while it does (-1: none). Refused while the editor is
+  // testing (Play). clearLighting forgets the baked files (how many volumes; the files stay on disk).
+  int bakeLighting();
+  bool startLightingBake();
+  void cancelLightingBake();
+  float lightingBakeProgress() const;
+  int clearLighting();
+  // Whether a volume, a static model, a mixed light or the sky changed since the volume was baked
+  bool isLightingStale(Entity entity);
+  // Marks as static every model with nothing that moves it (a script, an animation, a moving body...); how many
+  int markStillModelsStatic();
   // Antialiasing and upscaling (graphicsSettings.h). Defaults: MSAA 2x on, FXAA off, FSR off.
   // MSAA samples: 0 (off), 2, 4 or 8; other numbers snap down (1 and below are off) and the GPU's maximum caps it.
   // Changing it remakes the scene targets; msaa() is what is in use. The scene's size (renderResolution) is not
@@ -1022,6 +1048,10 @@ private:
   bool m_windowShown = false; // the window was put in place and shown: its size is worth remembering
   Renderer &renderer(); // the render system's
   AntialiasingSettings m_graphicsConfig; // from configureGraphics before initialize()
+  DynamicResolutionSettings m_dynamicResolutionSettings;
+  DynamicResolution m_dynamicResolution;
+  GpuFrameTimer m_gpuFrameTimer;
+  void updateDynamicResolution(); // before the frame is drawn
   WindowConfig m_windowConfig; // from configureWindow before initialize()
   // Puts the window where it was last time and shows it; the window starts hidden for this
   void startWindow();
@@ -1101,9 +1131,27 @@ private:
   void markSceneClean(int scene);
   void refreshDirty() const;
   void markUnmarkedScenes() const;
-  // Captures a reflection probe into memory, and with `write` to its baked file too (see bakeReflectionProbe)
-  bool captureReflectionProbe(Entity entity, bool write);
-  std::string reflectionProbeFile(Entity entity);
+  // Captures a cubemap into memory, and with `write` to its baked file too (see bakeCubemap)
+  bool captureCubemap(Entity entity, bool write);
+  std::string cubemapFile(Entity entity);
+  struct LightingBake {
+    struct Volume {
+      Entity entity;
+      LightProbeData data;
+    };
+    std::vector<Volume> volumes;
+    size_t volume = 0; // the point being baked: of this volume...
+    int point = 0;     // ... this one...
+    int bounce = 0;    // ... in this round
+    int done = 0, total = 0;
+    std::chrono::steady_clock::time_point start;
+  };
+  std::optional<LightingBake> m_lightingBake;
+  int m_lastLightingBake = 0; // volumes written by the last one
+  std::string lightingFile(Entity entity);
+  uint64_t lightingHash(Entity entity);
+  bool stepLightingBake(float milliseconds);
+  void updateLightingBake(); // before the frame is drawn
   static constexpr float kPrefabPollSeconds = 0.5f;
   float m_prefabPollTime = 0.0f;
   std::vector<std::function<void(const GameEntity &, const std::string &, const std::string &, const std::string &)>>

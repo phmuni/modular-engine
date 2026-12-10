@@ -57,6 +57,16 @@
 					<input type="range" min="0.5" max="2" step="0.05" data-value="settings.renderScale"/>
 					<div class="value">{{ labels.renderScale }}</div>
 				</div>
+				<!-- Draws the scene below that share while the graphics card cannot keep up with the frame rate chosen -->
+				<button class="toggle" data-class-on="settings.dynamicResolution" data-event-click="toggle('dynamicResolution')">
+					Dynamic <span class="state">{{ labels.dynamicResolution }}</span>
+				</button>
+				<div class="row" data-class-disabled="!enabled.targetFps">
+					<div class="name">Target</div>
+					<button class="step" data-event-click="step('targetFps', -1)">&lt;</button>
+					<div class="choice">{{ labels.targetFps }}</div>
+					<button class="step" data-event-click="step('targetFps', 1)">&gt;</button>
+				</div>
 				<!-- Antialiasing: MSAA off, 2x, 4x, 8x (the GPU's maximum caps it), then the FXAA filter -->
 				<div class="row">
 					<div class="name">AA</div>

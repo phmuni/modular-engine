@@ -1,12 +1,12 @@
 // Occlusion culling: the CPU depth buffer on its own (front faces, near clipping, shared edges without cracks, coarse
 // levels, conservative box tests), what hides what in the renderer (Auto/Always/Never, Occludable, skinned and
-// transparent models, immediate recovery when the camera moves), shadows and reflection probes staying whole, the
+// transparent models, immediate recovery when the camera moves), shadows and cubemaps staying whole, the
 // dungeon scene looking the same with it on and off, and scene files and player settings keeping the switches.
 
 #include "components/camera.h"
 #include "components/light.h"
 #include "components/model.h"
-#include "components/reflectionProbe.h"
+#include "components/cubemap.h"
 #include "components/rigidBody.h"
 #include "components/transform.h"
 #include "describe.h"
@@ -353,13 +353,13 @@ TEST_CASE(occlusion_hidden_models_still_cast_shadows_and_appear_in_probes) {
     *wall = engine.create("Wall", Desc("box").at(-2.0f, 2.0f, 3.0f).size(4.5f, 5.0f, 0.4f).color(0.5f, 0.5f, 0.5f));
     *caster = engine.create("HiddenPillar", Desc("box").at(-2.2f, 1.5f, 0.0f).size(1.2f, 3.0f, 2.5f).color(0.9f, 0.2f, 0.2f));
 
-    // A reflection probe tucked behind the wall (away from the tested floor spot)
+    // A cubemap tucked behind the wall (away from the tested floor spot)
     Entity probeId = engine.entities()
                          .create("BackProbe")
                          .withTransform(glm::vec3(-2.2f, 1.5f, -3.0f))
-                         .withComponent<ReflectionProbe>()
+                         .withComponent<Cubemap>()
                          .build();
-    ReflectionProbe &probe = engine.get<ReflectionProbe>(probeId);
+    Cubemap &probe = engine.get<Cubemap>(probeId);
     probe.size = glm::vec3(4.0f);
     probe.resolution = 64;
     *probeEntity = engine.entity(probeId);
@@ -370,7 +370,7 @@ TEST_CASE(occlusion_hidden_models_still_cast_shadows_and_appear_in_probes) {
     *shadowTrianglesOn = renderOf(engine).getShadowTriangles();
     CHECK(*shadowTrianglesOn > 0);
     // Refreshing the probe behind the wall still draws everything into the probe, then keeps the camera's occlusion
-    CHECK(probeEntity->refreshReflectionProbe());
+    CHECK(probeEntity->refreshCubemap());
     engine.captureScreenshot(dir + "/on.bmp", 0.0f, false);
   });
 

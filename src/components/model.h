@@ -22,6 +22,9 @@ struct Model {
   // (Occludable; off for things that must always be drawn, whose draw has an effect beyond their own pixels)
   OccluderMode occluder{OccluderMode::Auto};
   bool occludable{true};
+  // Never moves: baked lighting (Engine::bakeLighting) sees this model, so light bounces off it and it blocks light.
+  // It can still be moved; the bake just does not follow.
+  bool isStatic{false};
   // The level it was drawn at in the last frame (0 is full detail). Set by the render system; not saved.
   int lodLevel{0};
   // Parts hidden on this entity (indexed by submesh, 1 = hidden); empty when every part is shown

@@ -230,13 +230,56 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
   }
 
   if (ImGui::BeginMenu("Lighting")) {
-    if (ImGui::MenuItem("Bake Reflection Probes", nullptr, false, !testing))
-      engine.bakeReflectionProbes();
+    const bool baking = engine.lightingBakeProgress() >= 0.0f;
+    if (ImGui::MenuItem("Bake All", nullptr, false, !testing && !baking)) {
+      m_bakeCubemapsNext = engine.startLightingBake(); // the cubemaps see the baked light: they come after
+      if (!m_bakeCubemapsNext)
+        engine.bakeCubemaps();
+    }
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+      ImGui::SetTooltip("%s", testing ? kTestingTip : "Bakes the lighting, then the cubemaps");
+    if (ImGui::MenuItem("Bake Lighting", nullptr, false, !testing && !baking))
+      engine.startLightingBake();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
       ImGui::SetTooltip("%s", testing ? kTestingTip
-                                      : "Captures every reflection probe of the open scenes and writes their files under\n"
+                                      : "Fills the light probe volumes of the open scenes with the light that static\n"
+                                        "models bounce from the mixed lights and the sky. Save the scenes to keep it.");
+    if (ImGui::MenuItem("Clear Lighting", nullptr, false, !testing && !baking))
+      engine.clearLighting();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+      ImGui::SetTooltip("%s", testing ? kTestingTip : "Forgets the baked lighting: everything is real time again");
+    if (ImGui::MenuItem("Mark Still Models as Static", nullptr, false, !testing && !baking))
+      engine.markStillModelsStatic();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+      ImGui::SetTooltip("%s", testing ? kTestingTip : "Marks every model that nothing moves, so the bake sees it");
+    ImGui::Separator();
+    if (ImGui::MenuItem("Bake Cubemaps", nullptr, false, !testing))
+      engine.bakeCubemaps();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+      ImGui::SetTooltip("%s", testing ? kTestingTip
+                                      : "Captures every cubemap of the open scenes and writes their files under\n"
                                         "assets/probes/. Save the scenes to keep the paths.");
     ImGui::EndMenu();
+  }
+
+  // The bake's progress, over everything until it ends
+  const float bakeProgress = engine.lightingBakeProgress();
+  if (bakeProgress >= 0.0f) {
+    const ImGuiViewport *viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    if (ImGui::Begin("Baking lighting", nullptr,
+                     ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
+                         ImGuiWindowFlags_NoDocking)) {
+      ImGui::ProgressBar(bakeProgress, ImVec2(320.0f, 0.0f));
+      if (ImGui::Button("Cancel")) {
+        engine.cancelLightingBake();
+        m_bakeCubemapsNext = false;
+      }
+    }
+    ImGui::End();
+  } else if (m_bakeCubemapsNext) {
+    m_bakeCubemapsNext = false;
+    engine.bakeCubemaps();
   }
 
   if (ImGui::BeginMenu("View")) {

@@ -13,8 +13,8 @@
 // needs no cube maps (see RenderSystem), so this class holds none.
 //
 // The environment cube map is only an intermediate: it is deleted once the other two are made. The two steps that turn
-// an environment into the lighting (irradianceSh, prefilterCube) are public because a reflection probe's capture goes
-// through them as well (see reflectionProbes.h).
+// an environment into the lighting (irradianceSh, prefilterCube) are public because a cubemap's capture goes
+// through them as well (see cubemaps.h).
 
 #include "rendering/resources/shader.h"
 #include "rendering/sphericalHarmonics.h"
@@ -39,7 +39,7 @@ public:
   // Whether there are maps made from an image
   bool hasMaps() const { return m_prefiltered != 0; }
   // The sky's diffuse light: the cosine-weighted irradiance cube (kIrradianceSize per face) read back as RGB16F, face by
-  // face (+X -X +Y -Y +Z -Z); empty without maps. ReflectionProbes keeps it in the cube map array, so the lit shader needs
+  // face (+X -X +Y -Y +Z -Z); empty without maps. Cubemaps keeps it in the cube map array, so the lit shader needs
   // no texture unit of its own for it.
   const std::vector<uint16_t> &irradianceTexels() const { return m_irradianceTexels; }
   // The average color of one face of it (linear), for tests

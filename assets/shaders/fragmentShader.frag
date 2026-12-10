@@ -84,12 +84,11 @@ uniform samplerCubeArrayShadow pointShadowMaps;
 uniform float pointShadowTexel; // one texel of a cube face at distance 1 (2 / POINT_SHADOW_SIZE)
 // Image-based lighting (see ibl.h): the sky as diffuse light and reflections. iblMode 0 is none, 1 one color from every
 // direction (iblColor), 2 the sky's image (its diffuse light from layer 0, mip level 2 of probeCubes below, its
-// reflections as the cube map iblPrefiltered), times iblColor (the sky's intensity and the environment's).
+// reflections from layer 1), times iblColor (the sky's intensity and the environment's).
 uniform int iblMode;
 uniform vec3 iblColor;
 uniform float iblRotation; // radians around +Y: the panorama's rotation, applied to the lookup vectors
 uniform float iblMaxLod;   // the pre-filtered maps' last mip level: roughness 1
-uniform samplerCube iblPrefiltered;
 uniform sampler2D iblBrdf; // split-sum scale and bias by (NdotV, roughness)
 // Reflection probes (reflectionProbes.h): up to 4 whose boxes overlap what is drawn, picked on the CPU per draw. Each
 // brings its box, its diffuse light as spherical harmonics and a layer of the cube map array (reflections, pre-filtered
@@ -100,7 +99,15 @@ uniform vec3 probeMin[4];
 uniform vec3 probeMax[4];
 uniform vec4 probeInfo[4]; // x blend distance, y intensity, z layer in probeCubes, w 1 when reflections follow the box
 uniform vec3 probeSh[36];  // 9 per probe
-uniform samplerCubeArray probeCubes; // layer 0: the sky's irradiance (32 across, at mip level 2), then the probes
+uniform samplerCubeArray probeCubes; // layers 0 and 1: the sky's irradiance (32 across, at mip level 2) and reflections, then the probes
+// Baked light probes (lightProbes.h): grids of points with the light reaching them, which take the place of the sky's
+// and the cubemaps' diffuse light inside their boxes. Up to 8 volumes, the smallest first.
+uniform int lightVolumeCount;
+uniform vec4 lightVolumeMin[8];  // xyz the box's corner, w blend distance
+uniform vec4 lightVolumeMax[8];  // xyz the other corner, w intensity
+uniform vec4 lightVolumeGrid[8]; // xyz points along each axis, w the volume's first layer in the texture
+uniform vec3 lightVolumeTexel;   // 1 / the texture's size
+uniform sampler3D lightVolumes;
 uniform int useShadows;
 uniform float opacity;
 uniform int useNormalMap;
@@ -304,13 +311,45 @@ void shBasis(vec3 n, out float b[9])
     b[8] = n.x * n.x - n.y * n.y;
 }
 
+// The baked diffuse light around a point: rgb, and in a how much of the ambient it stands for (0 outside every volume)
+vec4 bakedLight(vec3 N)
+{
+    vec3 sum = vec3(0.0);
+    float left = 1.0;
+    for (int i = 0; i < lightVolumeCount; ++i) {
+        vec3 lo = lightVolumeMin[i].xyz, hi = lightVolumeMax[i].xyz;
+        vec3 inside = min(FragPos - lo, hi - FragPos);
+        float depth = min(inside.x, min(inside.y, inside.z));
+        float blend = lightVolumeMin[i].w;
+        float w = left * (blend > 1e-4 ? clamp(depth / blend, 0.0, 1.0) : step(0.0, depth));
+        if (w <= 0.0)
+            continue;
+        vec3 last = lightVolumeGrid[i].xyz - 1.0;
+        vec3 cell = (hi - lo) / last;
+        // Off the surface a little, so a wall leans on the points in front of it rather than on those behind
+        vec3 point = FragPos + N * 0.3 * min(cell.x, min(cell.y, cell.z));
+        vec3 at = clamp((point - lo) / cell, vec3(0.0), last) + 0.5;
+        vec4 basis = vec4(1.0, N.y, N.z, N.x);
+        vec3 light;
+        for (int channel = 0; channel < 3; ++channel) {
+            float layer = at.z + lightVolumeGrid[i].w + float(channel) * lightVolumeGrid[i].z;
+            light[channel] = dot(textureLod(lightVolumes, vec3(at.xy, layer) * lightVolumeTexel, 0.0), basis);
+        }
+        sum += max(light, vec3(0.0)) * lightVolumeMax[i].w * w;
+        left -= w;
+        if (left <= 0.001)
+            break;
+    }
+    return vec4(sum, 1.0 - left);
+}
+
 // Image-based lighting: the diffuse light (irradiance as spherical harmonics) and the reflections (pre-filtered by
 // roughness, split-sum with the BRDF table) of the sky and of the reflection probes around, blended: a probe's weight
 // is how far inside its box the point is (0 at the edge, 1 from its blend distance in), and the sky fills what the
-// weights leave of 1. Occlusion darkens both: the specular one with a cheaper, weaker term (Lagarde).
+// weights leave of 1. Where there are baked light probes they give the diffuse light instead. Occlusion darkens both: the specular one with a cheaper, weaker term (Lagarde).
 vec3 environmentLight(vec3 N, vec3 V, vec3 albedo, float metallic, float roughness, vec3 F0, float NdotV, float occlusion)
 {
-    if (iblMode == 0 && probeCount == 0)
+    if (iblMode == 0 && probeCount == 0 && lightVolumeCount == 0)
         return vec3(0.0);
     vec2 brdf = textureLod(iblBrdf, vec2(NdotV, roughness), 0.0).rg;
     vec3 specularColor = F0 * brdf.x + brdf.y;
@@ -341,7 +380,7 @@ vec3 environmentLight(vec3 N, vec3 V, vec3 albedo, float metallic, float roughne
             vec3 rotatedN = vec3(c * N.x + s * N.z, N.y, -s * N.x + c * N.z);
             vec3 rotatedR = vec3(c * R.x + s * R.z, R.y, -s * R.x + c * R.z);
             skyIrradiance = textureLod(probeCubes, vec4(rotatedN, 0.0), 2.0).rgb * iblColor;
-            skyReflected = textureLod(iblPrefiltered, rotatedR, lod).rgb * iblColor;
+            skyReflected = textureLod(probeCubes, vec4(rotatedR, 1.0), lod).rgb * iblColor;
         }
         irradiance += skyIrradiance * skyWeight;
         reflected += skyReflected * skyWeight;
@@ -369,6 +408,10 @@ vec3 environmentLight(vec3 N, vec3 V, vec3 albedo, float metallic, float roughne
             }
             reflected += textureLod(probeCubes, vec4(dir, probeInfo[i].z), lod).rgb * w;
         }
+    }
+    if (lightVolumeCount > 0) {
+        vec4 baked = bakedLight(N);
+        irradiance = irradiance * (1.0 - baked.a) + baked.rgb;
     }
     vec3 diffuse = irradiance * albedo * (1.0 - metallic) * (vec3(1.0) - specularColor);
     float specularOcclusion = clamp(pow(NdotV + occlusion, exp2(-16.0 * roughness - 1.0)) - 1.0 + occlusion, 0.0, 1.0);

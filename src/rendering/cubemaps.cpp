@@ -1,7 +1,7 @@
-// Reflection probes at run time: the baked files, the cube map array and the per-draw selection (see
-// reflectionProbes.h).
+// Cubemaps at run time: the baked files, the cube map array and the per-draw selection (see
+// cubemaps.h).
 
-#include "rendering/reflectionProbes.h"
+#include "rendering/cubemaps.h"
 
 #include "components/hidden.h"
 #include "components/transform.h"
@@ -54,11 +54,11 @@ size_t ProbeData::texelCount() {
   return texels;
 }
 
-uint64_t probeHash(const glm::vec3 &position, const ReflectionProbe &probe) {
+uint64_t probeHash(const glm::vec3 &position, const Cubemap &probe) {
   uint64_t hash = 1469598103934665603ull;
   const float values[6] = {position.x, position.y, position.z, probe.size.x, probe.size.y, probe.size.z};
   hash = hashBytes(values, sizeof(values), hash);
-  const int resolution = ReflectionProbe::clampResolution(probe.resolution);
+  const int resolution = Cubemap::clampResolution(probe.resolution);
   hash = hashBytes(&resolution, sizeof(resolution), hash);
   return hash;
 }
@@ -126,7 +126,7 @@ ProbeFileResult readProbeFile(const std::string &path, ProbeData &data, std::str
   return ProbeFileResult::Ok;
 }
 
-std::vector<uint16_t> ReflectionProbes::readCube(GLuint cube) {
+std::vector<uint16_t> Cubemaps::readCube(GLuint cube) {
   std::vector<uint16_t> texels;
   texels.reserve(ProbeData::texelCount());
   GLint previous = 0;
@@ -148,11 +148,11 @@ std::vector<uint16_t> ReflectionProbes::readCube(GLuint cube) {
   return texels;
 }
 
-void ReflectionProbes::update(ComponentManager &componentManager) {
+void Cubemaps::update(ComponentManager &componentManager) {
   // Probes in the scene now; a slot whose probe is gone is dropped below
   bool changed = false;
   std::vector<Entity> seen;
-  componentManager.forEachComponent<ReflectionProbe>([&](Entity entity, ReflectionProbe &probe) {
+  componentManager.forEachComponent<Cubemap>([&](Entity entity, Cubemap &probe) {
     const Transform *transform = componentManager.tryGet<Transform>(entity);
     if (!transform)
       return;
@@ -211,7 +211,7 @@ void ReflectionProbes::update(ComponentManager &componentManager) {
       slot.queued = true;
       m_pending.push_back(entity);
       if (probe.bakedPath.empty())
-        LOG_I("[Probes] Entity %d has a reflection probe that was never baked: capturing it when the scene loads",
+        LOG_I("[Probes] Entity %d has a cubemap that was never baked: capturing it when the scene loads",
               static_cast<int>(entity));
     }
   });
@@ -239,7 +239,7 @@ void ReflectionProbes::update(ComponentManager &componentManager) {
     rebuildArray();
 }
 
-std::vector<Entity> ReflectionProbes::takePendingCaptures() {
+std::vector<Entity> Cubemaps::takePendingCaptures() {
   std::vector<Entity> pending;
   pending.swap(m_pending);
   // A probe removed since it was queued, or captured by other means meanwhile, is not captured
@@ -252,7 +252,7 @@ std::vector<Entity> ReflectionProbes::takePendingCaptures() {
   return pending;
 }
 
-void ReflectionProbes::setData(Entity entity, ProbeData data, const std::string &source, bool captured) {
+void Cubemaps::setData(Entity entity, ProbeData data, const std::string &source, bool captured) {
   auto found = m_slots.find(entity);
   if (found == m_slots.end())
     return;
@@ -267,17 +267,17 @@ void ReflectionProbes::setData(Entity entity, ProbeData data, const std::string 
     ++m_captures;
 }
 
-const ProbeData *ReflectionProbes::data(Entity entity) const {
+const ProbeData *Cubemaps::data(Entity entity) const {
   const auto found = m_slots.find(entity);
   return found != m_slots.end() && found->second.hasData ? &found->second.data : nullptr;
 }
 
-bool ReflectionProbes::isStale(Entity entity) const {
+bool Cubemaps::isStale(Entity entity) const {
   const auto found = m_slots.find(entity);
   return found != m_slots.end() && found->second.hasData && found->second.data.hash != found->second.currentHash;
 }
 
-void ReflectionProbes::shutdown() {
+void Cubemaps::shutdown() {
   if (m_array)
     glDeleteTextures(1, &m_array);
   if (m_empty)
@@ -289,7 +289,7 @@ void ReflectionProbes::shutdown() {
   m_uploaded.clear();
 }
 
-GLuint ReflectionProbes::texture() {
+GLuint Cubemaps::texture() {
   if (m_array)
     return m_array;
   if (!m_empty) {
@@ -302,7 +302,7 @@ GLuint ReflectionProbes::texture() {
   return m_empty;
 }
 
-void ReflectionProbes::uploadLayer(int layer, const ProbeData &data) {
+void Cubemaps::uploadLayer(int layer, const ProbeData &data) {
   glBindTexture(GL_TEXTURE_CUBE_MAP_ARRAY, m_array);
   GLint alignment = 4;
   glGetIntegerv(GL_UNPACK_ALIGNMENT, &alignment);
@@ -320,16 +320,17 @@ void ReflectionProbes::uploadLayer(int layer, const ProbeData &data) {
   glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
 }
 
-void ReflectionProbes::setSkyIrradiance(const std::vector<uint16_t> *texels, int revision) {
+void Cubemaps::setSky(const std::vector<uint16_t> *texels, GLuint prefiltered, int revision) {
   const bool had = m_sky != nullptr;
   if ((texels != nullptr) == had && (!texels || revision == m_skyRevision))
     return;
   m_sky = texels;
+  m_skyReflections = prefiltered;
   m_skyRevision = revision;
   rebuildArray();
 }
 
-void ReflectionProbes::uploadSky() {
+void Cubemaps::uploadSky() {
   glBindTexture(GL_TEXTURE_CUBE_MAP_ARRAY, m_array);
   GLint alignment = 4;
   glGetIntegerv(GL_UNPACK_ALIGNMENT, &alignment);
@@ -339,15 +340,30 @@ void ReflectionProbes::uploadSky() {
     glTexSubImage3D(GL_TEXTURE_CUBE_MAP_ARRAY, kSkyLevel, 0, 0, kSkyLayer * 6 + face, Ibl::kIrradianceSize,
                     Ibl::kIrradianceSize, 1, GL_RGB, GL_HALF_FLOAT, m_sky->data() + face * faceHalves);
   glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
+  // Its reflections, copied from the cube they were made in
+  GLint previousRead = 0;
+  glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &previousRead);
+  GLuint source = 0;
+  glGenFramebuffers(1, &source);
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, source);
+  for (int level = 0; level < Ibl::kPrefilterLevels; ++level)
+    for (int face = 0; face < 6; ++face) {
+      glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_CUBE_MAP_POSITIVE_X + face,
+                             m_skyReflections, level);
+      glCopyTexSubImage3D(GL_TEXTURE_CUBE_MAP_ARRAY, level, 0, 0, kSkyReflectionLayer * 6 + face, 0, 0,
+                          levelSize(level), levelSize(level));
+    }
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(previousRead));
+  glDeleteFramebuffers(1, &source);
   m_uploadedSkyRevision = m_skyRevision;
 }
 
-// Layer 0 is the sky's irradiance, layer i + 1 the i-th probe
-void ReflectionProbes::rebuildArray() {
+// Layers 0 and 1 are the sky's lighting, layer kFirstProbeLayer + i the i-th probe
+void Cubemaps::rebuildArray() {
   GLint previous = 0;
   glGetIntegerv(GL_TEXTURE_BINDING_CUBE_MAP_ARRAY, &previous);
   const bool sky = m_sky != nullptr && m_sky->size() >= static_cast<size_t>(Ibl::kIrradianceSize) * Ibl::kIrradianceSize * 18;
-  const int cubes = static_cast<int>(m_active.size()) + 1;
+  const int cubes = static_cast<int>(m_active.size()) + kFirstProbeLayer;
   const bool needed = sky || !m_active.empty();
   // The same probes in the same layers: only the ones whose data changed go up again
   bool sameLayout = m_array != 0 && m_uploaded.size() == m_active.size();
@@ -390,14 +406,14 @@ void ReflectionProbes::rebuildArray() {
   for (size_t i = 0; i < m_active.size(); ++i) {
     if (sameLayout && m_uploaded[i].second == m_active[i].revision)
       continue;
-    uploadLayer(static_cast<int>(i) + 1, m_active[i].slot->data);
+    uploadLayer(static_cast<int>(i) + kFirstProbeLayer, m_active[i].slot->data);
     m_uploaded[i].second = m_active[i].revision;
   }
   glBindTexture(GL_TEXTURE_CUBE_MAP_ARRAY, static_cast<GLuint>(previous));
   ++m_uploads;
 }
 
-uint32_t ReflectionProbes::select(const glm::vec3 &center, float radius) const {
+uint32_t Cubemaps::select(const glm::vec3 &center, float radius) const {
   if (m_active.empty())
     return kNone;
   int picked[kMaxPerDraw];
@@ -431,7 +447,7 @@ uint32_t ReflectionProbes::select(const glm::vec3 &center, float radius) const {
   return selection;
 }
 
-void ReflectionProbes::apply(const Shader &shader, uint32_t selection) const {
+void Cubemaps::apply(const Shader &shader, uint32_t selection) const {
   glm::vec3 centers[kMaxPerDraw], lows[kMaxPerDraw], highs[kMaxPerDraw], harmonics[kMaxPerDraw * 9];
   glm::vec4 info[kMaxPerDraw];
   int count = 0;
@@ -443,7 +459,7 @@ void ReflectionProbes::apply(const Shader &shader, uint32_t selection) const {
     centers[count] = slot.center;
     lows[count] = slot.lo;
     highs[count] = slot.hi;
-    info[count] = glm::vec4(slot.blend, slot.intensity, static_cast<float>(index + 1), slot.boxProjection ? 1.0f : 0.0f);
+    info[count] = glm::vec4(slot.blend, slot.intensity, static_cast<float>(index + kFirstProbeLayer), slot.boxProjection ? 1.0f : 0.0f);
     for (int c = 0; c < 9; ++c)
       harmonics[count * 9 + c] = slot.data.sh[c];
     ++count;

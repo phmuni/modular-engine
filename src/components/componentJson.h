@@ -17,7 +17,8 @@
 #include "components/light.h"
 #include "components/navAgent.h"
 #include "components/particleEmitter.h"
-#include "components/reflectionProbe.h"
+#include "components/cubemap.h"
+#include "components/lightProbeVolume.h"
 #include "components/skybox.h"
 #include "components/tags.h"
 #include "components/characterController.h"
@@ -49,6 +50,8 @@ NLOHMANN_JSON_SERIALIZE_ENUM(LightType, {{LightType::Directional, "directional"}
                                          {LightType::Point, "point"},
                                          {LightType::Spot, "spot"}})
 
+NLOHMANN_JSON_SERIALIZE_ENUM(LightMode, {{LightMode::Realtime, "realtime"}, {LightMode::Mixed, "mixed"}})
+
 NLOHMANN_JSON_SERIALIZE_ENUM(EmissionShape, {{EmissionShape::Cone, "cone"},
                                              {EmissionShape::Sphere, "sphere"},
                                              {EmissionShape::Box, "box"},
@@ -57,7 +60,7 @@ NLOHMANN_JSON_SERIALIZE_ENUM(EmissionShape, {{EmissionShape::Cone, "cone"},
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Transform, position, rotation, scale)
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Light, type, position, direction, color, intensity, range, cutOff,
-                                                outerCutOff, castShadows, shadowRange)
+                                                outerCutOff, castShadows, shadowRange, mode)
 
 // front/up follow from yaw and pitch; aspectRatio from the window
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Camera, position, yaw, pitch, fov, moveSpeed, mouseSensitivity,
@@ -79,8 +82,9 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Fog, enabled, mode, matchSky, co
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Skybox, path, intensity, rotation, color, fog, ambientColor,
                                                 ambientIntensity, environmentIntensity, ssaoRadius, ssaoIntensity)
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ReflectionProbe, size, blendDistance, intensity, boxProjection,
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Cubemap, size, blendDistance, intensity, boxProjection,
                                                 resolution, bakedPath)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LightProbeVolume, size, spacing, blendDistance, intensity, bakedPath)
 
 NLOHMANN_JSON_SERIALIZE_ENUM(BodyType, {{BodyType::Static, "static"},
                                         {BodyType::Dynamic, "dynamic"},

@@ -91,7 +91,16 @@ void LuaBindings::bindMath() {
                                             "rotation", field(&Transform::rotation), "scale",
                                             field(&Transform::scale));
   lua.new_usertype<ComponentRef<Light>>("Light", sol::no_constructor, "color", field(&Light::color), "intensity",
-                                        field(&Light::intensity), "range", field(&Light::range));
+                                        field(&Light::intensity), "range", field(&Light::range), "mode",
+                                        sol::property(
+                                            [](const ComponentRef<Light> &light) {
+                                              return light.get().mode == LightMode::Mixed ? "mixed" : "realtime";
+                                            },
+                                            [](const ComponentRef<Light> &light, const std::string &mode) {
+                                              if (mode != "mixed" && mode != "realtime")
+                                                throw sol::error("light.mode is \"realtime\" or \"mixed\"");
+                                              light.get().mode = mode == "mixed" ? LightMode::Mixed : LightMode::Realtime;
+                                            }));
 
   // The ParticleEmitter of an entity (entity.particles). Colors are a vec3 and an alpha apart, like the other colors
   // in Lua, so setting `startColor` keeps the alpha the file gave it.

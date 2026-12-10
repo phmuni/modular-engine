@@ -1,5 +1,5 @@
 #pragma once
-// Reflection probes at run time (see components/reflectionProbe.h): what each probe in the open scenes captured, the
+// Cubemaps at run time (see components/cubemap.h): what each probe in the open scenes captured, the
 // GL cube map array that holds all their reflections, and the per-draw choice of which probes light a thing.
 //
 // A probe's data is its pre-filtered reflections (the same kind of map as the sky's, ibl.h: kPrefilterSize with
@@ -14,7 +14,7 @@
 // on (position, size, resolution: when it differs from the probe's now the file is "stale"), the 9 SH coefficients, and
 // the reflection cube's levels as RGB16F, level by level and face by face (+X -X +Y -Y +Z -Z).
 
-#include "components/reflectionProbe.h"
+#include "components/cubemap.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/entityManager.h"
 #include "rendering/ibl.h"
@@ -38,19 +38,19 @@ struct ProbeData {
 
 // What a bake depends on: the probe's position, box and resolution (not its blend, intensity or box projection, which
 // apply when drawing)
-uint64_t probeHash(const glm::vec3 &position, const ReflectionProbe &probe);
+uint64_t probeHash(const glm::vec3 &position, const Cubemap &probe);
 
 enum class ProbeFileResult { Ok, Missing, Invalid };
 bool writeProbeFile(const std::string &path, const ProbeData &data);
 // `why` says what was wrong with an Invalid file (a bad magic or version, a short file)
 ProbeFileResult readProbeFile(const std::string &path, ProbeData &data, std::string &why);
 
-class ReflectionProbes {
+class Cubemaps {
 public:
   static constexpr int kMaxPerDraw = 4;
   static constexpr uint32_t kNone = 0xFFFFFFFFu; // a probe selection with no probe in it
 
-  // Makes the probes follow the scene's ReflectionProbe components: new ones read their baked file (or are queued for a
+  // Makes the probes follow the scene's Cubemap components: new ones read their baked file (or are queued for a
   // capture, see takePendingCaptures), gone ones are forgotten, and the cube map array is made again when the set that
   // has data changed. Needs the GL context. Cheap when nothing changed.
   void update(ComponentManager &componentManager);
@@ -69,11 +69,14 @@ public:
   // The cube map array to bind (a 1x1 black one stands in when no probe has data, so the sampler is never left with
   // another kind of texture)
   GLuint texture();
-  // The sky's irradiance cube (Ibl::irradianceTexels, or null for none) lives in layer 0 of the array, at mip level 2 (the
-  // 32 across the cube is); `revision` says when it changed. Probes follow from layer 1. Cheap when unchanged.
-  void setSkyIrradiance(const std::vector<uint16_t> *texels, int revision);
+  // The sky's lighting shares the array, to spare a texture unit: its irradiance cube (Ibl::irradianceTexels, or null
+  // for none) is layer 0, at mip level 2 (the 32 across the cube is), and its reflections (Ibl::prefiltered) layer 1.
+  // `revision` says when they changed. Probes follow from layer 2. Cheap when unchanged.
+  void setSky(const std::vector<uint16_t> *irradiance, GLuint prefiltered, int revision);
   // The layer and mip level of the sky's irradiance in the array (the lit shader reads them as constants)
   static constexpr int kSkyLayer = 0;
+  static constexpr int kSkyReflectionLayer = 1;
+  static constexpr int kFirstProbeLayer = 2;
   static constexpr int kSkyLevel = 2; // Ibl::kPrefilterSize >> 2 == Ibl::kIrradianceSize
   // Probes in the array: those with data that are not hidden
   int layerCount() const { return static_cast<int>(m_active.size()); }
@@ -124,6 +127,7 @@ private:
   std::vector<Entity> m_pending;
   GLuint m_array = 0;
   const std::vector<uint16_t> *m_sky = nullptr;
+  GLuint m_skyReflections = 0;
   int m_skyRevision = -1;
   int m_uploadedSkyRevision = -1; // what layer 0 holds: -1 nothing
   std::vector<std::pair<Entity, uint64_t>> m_uploaded; // what is in the array: entity and revision per layer

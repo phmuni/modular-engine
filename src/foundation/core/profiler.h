@@ -21,6 +21,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 struct ProfileEntry {
@@ -68,6 +69,11 @@ public:
   bool gpuTiming() const { return m_gpuTiming; }
   // Recording this frame (enabled at its beginFrame)
   bool active() const { return m_active; }
+
+  // Whether this frame's GPU scopes are GL_TIME_ELAPSED queries (no other such query may run inside the frame then)
+  bool usesElapsedQueries() const { return m_active && m_gpuReady && m_gpuTiming && !m_timestamps; }
+  // The newest frame whose GPU time is in (as frames() counted it while it was drawn), and its milliseconds; 0 for none
+  std::pair<uint64_t, float> lastGpuFrame() const { return {m_lastGpuFrame, m_lastGpuMs}; }
 
   // A frame: the top of the tree is the "frame" entry that beginFrame opens and endFrame closes and commits
   void beginFrame();
@@ -154,6 +160,8 @@ private:
   std::vector<Open> m_stack;
   uint64_t m_frame = 0;
   double m_idleMs = 0.0;
+  uint64_t m_lastGpuFrame = 0;
+  float m_lastGpuMs = 0.0f;
   std::array<ProfileFrame, kHistory> m_history{};
   std::array<Slot, kSlots> m_slots;
   int m_slot = -1; // the slot this frame's GPU scopes go into; -1 when none was free

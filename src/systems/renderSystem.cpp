@@ -4,7 +4,7 @@
 #include "components/hidden.h"
 #include "components/light.h"
 #include "components/model.h"
-#include "components/reflectionProbe.h"
+#include "components/cubemap.h"
 #include "components/skybox.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
@@ -151,10 +151,9 @@ constexpr int kAmbientOcclusionUnit = 15;
 // The material's occlusion map takes the unit after the point shadows (0 to 4: diffuse, metallic-roughness, emission,
 // normal, the sun's shadow map)
 constexpr int kOcclusionUnit = kPointShadowUnit + 1;
-// Image-based lighting: the sky's pre-filtered cube map, the reflection probes' cube map array and the BRDF table (the
-// sky's diffuse light is uniforms, spherical harmonics)
-constexpr int kPrefilteredUnit = kOcclusionUnit + 1;
-constexpr int kProbeUnit = kPrefilteredUnit + 1;
+// Then the baked light probes, the cube map array of the sky's lighting and the cubemaps, and the BRDF table
+constexpr int kLightVolumeUnit = kOcclusionUnit + 1; // the baked light probes (the sky's reflections share the cubemaps')
+constexpr int kProbeUnit = kLightVolumeUnit + 1;
 constexpr int kBrdfUnit = kProbeUnit + 1;
 // Custom shaders' texture parameters take the units after those, up to the AO's
 constexpr int kFirstCustomTextureUnit = kBrdfUnit + 1;
@@ -394,7 +393,7 @@ RenderSystem::renderDirectionalShadow(ComponentManager &componentManager, Resour
   glm::vec3 sunDirection(0.0f, -1.0f, 0.0f); // in the world: the light's direction turned by its entity
   for (Entity lightEntity : lightSystem.getLights()) {
     const Light &light = componentManager.get<Light>(lightEntity);
-    if (light.type == LightType::Directional) {
+    if (light.type == LightType::Directional && lightSystem.shines(light)) {
       if (m_entityManager && m_entityManager->isAreaEntity(lightEntity))
         continue;
       sun = &light;
@@ -733,27 +732,45 @@ ResolvedAreaEnvironment evaluateAreaEnvironment(const SceneWorld &world, const g
 void RenderSystem::renderPipeline(SystemManager &systemManager, ComponentManager &componentManager) {
   // The probes of the open scenes: their baked files are read now, and those with none are captured before this frame
   // is drawn (the capture draws the scene itself, see drawPipeline)
-  m_probes.update(componentManager);
-  for (Entity entity : m_probes.takePendingCaptures()) {
+  m_cubemaps.update(componentManager);
+  m_lightProbes.update(componentManager);
+  for (Entity entity : m_cubemaps.takePendingCaptures()) {
     PROFILE_GPU("probe capture");
     if (std::optional<ProbeData> data = captureProbe(systemManager, componentManager, entity)) {
-      const ReflectionProbe *probe = componentManager.tryGet<ReflectionProbe>(entity);
-      m_probes.setData(entity, std::move(*data), probe ? probe->bakedPath : std::string(), true);
+      const Cubemap *probe = componentManager.tryGet<Cubemap>(entity);
+      m_cubemaps.setData(entity, std::move(*data), probe ? probe->bakedPath : std::string(), true);
     }
   }
-  m_probes.update(componentManager); // the array, with what was captured
+  m_cubemaps.update(componentManager); // the array, with what was captured
   drawPipeline(systemManager, componentManager, nullptr);
+}
+
+std::optional<Sh9> RenderSystem::captureLightProbe(SystemManager &systemManager, ComponentManager &componentManager,
+                                                   const glm::vec3 &position, bool bakedLight) {
+  if (m_capturing)
+    return std::nullopt;
+  ProbeCapture capture;
+  capture.position = position;
+  capture.resolution = 32; // what its light is averaged from
+  capture.diffuseOnly = true;
+  capture.bakedLight = bakedLight;
+  m_capturing = true;
+  drawPipeline(systemManager, componentManager, &capture);
+  m_capturing = false;
+  if (!capture.ok)
+    return std::nullopt;
+  return capture.result.sh;
 }
 
 std::optional<ProbeData> RenderSystem::captureProbe(SystemManager &systemManager, ComponentManager &componentManager,
                                                     Entity entity) {
-  const ReflectionProbe *probe = componentManager.tryGet<ReflectionProbe>(entity);
+  const Cubemap *probe = componentManager.tryGet<Cubemap>(entity);
   const Transform *transform = componentManager.tryGet<Transform>(entity);
   if (!probe || !transform || m_capturing)
     return std::nullopt;
   ProbeCapture capture;
   capture.position = transform->position;
-  capture.resolution = ReflectionProbe::clampResolution(probe->resolution);
+  capture.resolution = Cubemap::clampResolution(probe->resolution);
   capture.result.hash = probeHash(transform->position, *probe);
   capture.result.resolution = capture.resolution;
   m_capturing = true;
@@ -839,7 +856,9 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   }
   if (!capture)
     m_shadowTriangles = m_renderer.getStats().triangles - trianglesBeforeShadows;
-  const int sceneLightCount = static_cast<int>(lightSystem.getLights().size());
+  int sceneLightCount = static_cast<int>(lightSystem.getLights().size());
+  if (capture && capture->diffuseOnly)
+    sceneLightCount = std::max(sceneLightCount, 1); // not the plain ambient of a scene with no lights
   std::vector<GpuLight> dirLights = lightSystem.directionalLights();
   if (!capture && m_areaEnv.sunWeight > 0.0f) {
     const float w = m_areaEnv.sunWeight;
@@ -960,7 +979,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   // image that cannot be read leaves that). A black sky with no image adds nothing, and neither does an intensity of
   // 0, so those scenes light exactly as without it.
   m_ibl.update(iblImage, gammaCorrect);
-  m_probes.setSkyIrradiance(m_ibl.hasMaps() ? &m_ibl.irradianceTexels() : nullptr, m_ibl.generations());
+  m_cubemaps.setSky(m_ibl.hasMaps() ? &m_ibl.irradianceTexels() : nullptr, m_ibl.prefiltered(), m_ibl.generations());
   if (iblStrength > 0.0f) {
     if (m_ibl.hasMaps()) {
       m_environment.environmentMode = 2;
@@ -971,7 +990,12 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       m_environment.environmentColor = iblColor * iblStrength;
     }
   }
-  if (m_environment.environmentMode != 0 || !m_probes.empty())
+  if (capture && capture->diffuseOnly) {
+    m_environment.environmentMode = 0;
+    m_environment.ambient = glm::vec3(0.0f);
+    m_environment.fogMode = 0;
+  }
+  if (m_environment.environmentMode != 0 || !m_cubemaps.empty() || m_lightProbes.volumeCount() > 0)
     m_ibl.ensureBrdf();
   if (gammaCorrect)
     skyColor = glm::pow(skyColor, glm::vec3(2.2f));
@@ -992,7 +1016,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   const float renderHeight = static_cast<float>(renderer.getRenderHeight());
 
   // The probes the program in use has set (kNone: none), so a run of draws with the same ones sets them once
-  uint32_t appliedProbes = ReflectionProbes::kNone;
+  uint32_t appliedProbes = Cubemaps::kNone;
   auto configureShader = [&](Shader &shader, bool receiveAo = false) {
     shader.setInt("depthOnly", 0);
     shader.setInt("aoTexture", kAmbientOcclusionUnit);
@@ -1030,12 +1054,16 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     shader.setFloat("iblRotation", m_environment.environmentRotation);
     shader.setFloat("iblMaxLod", static_cast<float>(Ibl::kPrefilterLevels - 1));
     // The samplers always hold the right kinds of texture (black stand-ins when there is no environment or probe)
-    shader.setTex("iblPrefiltered", m_ibl.prefiltered(), kPrefilteredUnit, GL_TEXTURE_CUBE_MAP);
-    shader.setTex("probeCubes", m_probes.texture(), kProbeUnit, GL_TEXTURE_CUBE_MAP_ARRAY);
+    shader.setTex("lightVolumes", m_lightProbes.texture(), kLightVolumeUnit, GL_TEXTURE_3D);
+    if (capture && !capture->bakedLight)
+      shader.setInt("lightVolumeCount", 0);
+    else
+      m_lightProbes.apply(shader, viewPos);
+    shader.setTex("probeCubes", m_cubemaps.texture(), kProbeUnit, GL_TEXTURE_CUBE_MAP_ARRAY);
     shader.setTex("iblBrdf", m_ibl.brdfLut(), kBrdfUnit, GL_TEXTURE_2D);
     // No probe until a draw says which light it (applyProbes)
     shader.setInt("probeCount", 0);
-    appliedProbes = ReflectionProbes::kNone;
+    appliedProbes = Cubemaps::kNone;
     shader.setFloat("time", m_shaderTime); // only custom surface shaders have it
 
     m_clusters.setUniforms(shader);
@@ -1112,18 +1140,18 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
 
   // The probes that light a thing, by its world bounds: none in the depth prepass and in a probe's own capture (first
   // bounce only), and the walk is skipped when the scene has no probes
-  const bool probesWanted = !capture && !m_probes.empty();
+  const bool probesWanted = !capture && !m_cubemaps.empty();
   auto selectProbes = [&](const Mesh &mesh, const glm::mat4 &modelMatrix) -> uint32_t {
     if (!probesWanted || depthPass)
-      return ReflectionProbes::kNone;
+      return Cubemaps::kNone;
     const glm::vec3 center = glm::vec3(modelMatrix * glm::vec4(mesh.getBoundsCenter(), 1.0f));
-    return m_probes.select(center, mesh.getBoundsRadius() * maxScaleOf(modelMatrix));
+    return m_cubemaps.select(center, mesh.getBoundsRadius() * maxScaleOf(modelMatrix));
   };
   auto applyProbes = [&](const Shader &shader, uint32_t selection) {
     if (selection == appliedProbes)
       return;
     appliedProbes = selection;
-    m_probes.apply(shader, selection);
+    m_cubemaps.apply(shader, selection);
   };
 
   // Per-draw path: shaders without instancing support and transparent models
@@ -1407,10 +1435,14 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       glBindTexture(GL_TEXTURE_CUBE_MAP, cube);
       glGenerateMipmap(GL_TEXTURE_CUBE_MAP);
       capture->result.sh = m_ibl.irradianceSh(cube, size);
-      const GLuint prefiltered = m_ibl.prefilterCube(cube, size);
-      capture->result.texels = ReflectionProbes::readCube(prefiltered);
-      glDeleteTextures(1, &prefiltered);
-      capture->ok = capture->result.valid();
+      if (capture->diffuseOnly) {
+        capture->ok = true;
+      } else {
+        const GLuint prefiltered = m_ibl.prefilterCube(cube, size);
+        capture->result.texels = Cubemaps::readCube(prefiltered);
+        glDeleteTextures(1, &prefiltered);
+        capture->ok = capture->result.valid();
+      }
     } else {
       LOG_W("[Probes] The capture target is incomplete (%d x %d): no probe data", size, size);
     }

@@ -1764,9 +1764,10 @@ making them again. A `.hdr` panorama keeps its range (a very bright sun lights a
 with only a `color` lights evenly with that color, and the default black sky adds nothing. `environmentIntensity`
 (1 by default, `engine.setEnvironmentIntensity(x)`) scales it; 0 turns it off.
 
-#### Reflection probes
+#### Cubemaps
 
-Indoors the sky should not light things: add a **Reflection Probe** component (Add Entity or Add Component in the
+Also known as reflection probes (the component's name until December 2026: scenes saved with it still load). Indoors
+the sky should not light things: add a **Cubemap** component (Add Entity or Add Component in the
 editor) to an entity in the room. It is a static capture of what is around its position, lit as the game lights it
 (the sun's and the lights' shadows, the sky, transparent surfaces; no ambient occlusion, particles or other probes:
 first bounce only), turned into pre-filtered reflections and spherical-harmonics diffuse light the same way as the sky.
@@ -1778,13 +1779,36 @@ sky's light, which a capture already contains). `resolution` (64, 128 or 256) is
 reflections are always 128 across, in one cube map array for all probes (one texture unit).
 
 Probes are static: captured when their scene loads (or read from the file below), again only on request. The editor's
-Lighting > Bake Reflection Probes (or Bake in the probe's section) writes `assets/probes/<scene file name>/<entity
+Lighting > Bake Cubemaps (or Bake in the probe's section) writes `assets/probes/<scene file name>/<entity
 name>.probe` (about 0.8 MB each) and sets `bakedPath`; save the scene to keep it. The file carries a hash of the
 probe's position, size and resolution, and the inspector says "Stale" when it no longer matches. A missing, unreadable
-or other-version file is logged and the probe captured at load instead. From code: `engine.bakeReflectionProbes()`,
-`entity:bakeReflectionProbe()`, `entity:refreshReflectionProbe()` (memory only, for when the room changed),
-`entity:isReflectionProbeStale()`; C++ has the same on `Engine`. Probes belong to their scene: unloading it removes
+or other-version file is logged and the probe captured at load instead. From code: `engine.bakeCubemaps()`,
+`entity:bakeCubemap()`, `entity:refreshCubemap()` (memory only, for when the room changed),
+`entity:isCubemapStale()`; C++ has the same on `Engine`. Probes belong to their scene: unloading it removes
 them. Not baked while the editor is testing (Play).
+
+#### Baked lighting: light probes
+
+Direct light is always real time. What bounces off the walls can be **baked**, so a room lit by one torch is not black
+where the torch does not reach:
+
+1. Mark what never moves as **Static** (Model section; Lighting > Mark Still Models as Static does it for every model
+   with no script, animation, moving body...).
+2. Set the lights that should bounce to **Mixed** (Light section, `light.mode = "mixed"` in Lua): their direct light and
+   shadows stay real time, so they can still move, flicker or go out, and what they bounce is baked. **Realtime**, the
+   default, is never baked.
+3. Add a **Light Probe Volume** around the room (Add Entity > Effects; "Cubemap + Light Probes" makes one entity with
+   both, the cubemap for the reflections): a grid of points, `spacing` apart, that remember the light reaching them.
+   It lights everything inside its box, moving or not, instead of the sky's and the cubemaps' diffuse light, fading in
+   over `blendDistance` from its faces; where volumes overlap the smallest wins. The 8 nearest the camera are used.
+4. Lighting > **Bake Lighting** (Bake All also bakes the cubemaps afterwards), then save the scene. The files go to
+   `assets/lighting/<scene file name>/<entity name>.lightprobes`.
+
+A bake is two bounces, plus the sky seen through the openings. It is never redone by itself: the volume's section says
+"Stale" when a static model, a mixed light, the sky or the volume changed, and Clear Lighting goes back to all real
+time. The bounce does not follow a light that flickers or goes out. Each bake point sees the shadows of at most 8 point
+lights (the same limit as a frame), so in a place with more, some bounce can pass through walls. From code:
+`engine.bakeLighting()`, `engine.clearLighting()`, `engine.isLightingStale(entity)`; not while the editor is testing.
 
 The image goes through the same texture cache and streaming as model textures. Its center column is straight ahead (-Z); `intensity` above 1 lets bright stars reach the bloom. [`tools/generateSpaceSkybox.c`](tools/generateSpaceSkybox.c) generated the space panorama used by Space Aliens.
 
@@ -2184,7 +2208,7 @@ SSAO depth prepass, the lit pass and the transparent pass). Because OpenGL 4.1 h
 rasterizes the front faces of nearby occluders into a small conservative depth image (`OcclusionBuffer`, 320 pixels along
 its longer side, storing `1 / distance` minus half a pixel's slope, with a min-nearness mip pyramid) and tests every other
 in-frustum model's world bounding box (widened by a pixel in every direction) against it. Everything is computed from the
-current frame's transforms, so a camera cut never flashes missing geometry, and shadow passes and reflection probe captures
+current frame's transforms, so a camera cut never flashes missing geometry, and shadow passes and cubemap captures
 still draw every caster so hidden objects cast visible shadows.
 
 By default (`Model::occluder == OccluderMode::Auto`), opaque, unskinned, standard-shaded models with no physics body or a
@@ -2237,13 +2261,34 @@ are saved too (`engine.window.x`, `y`, `width`, `height`) and restored at the ne
 connected display, otherwise the window opens centered; a player's saved options win over the game's `window` defaults.
 `--deterministic` runs ignore all of this: a fixed window, density 1 and render scale 1.
 
+### Dynamic resolution
+
+```cpp
+DynamicResolutionSettings dynamic; // off by default
+dynamic.enabled = true;
+dynamic.targetFps = 60.0f;
+dynamic.minScale = 0.6f;
+engine.setDynamicResolution(dynamic);
+engine.currentRenderScale(); // what the scene is drawn at now
+```
+
+```lua
+engine.setDynamicResolution(true)                             -- or { targetFps = 120, minScale = 0.7 }
+```
+
+While it is on, the scene is drawn below the render scale when the GPU cannot keep up with `targetFps`, down to
+`minScale`, and goes back up when there is room. It follows the GPU's time alone: a game held back by its scripts or
+physics keeps its resolution. Combine it with FSR for a sharper upscale. It does not limit the frame rate. Changes come in
+5 % steps. `--deterministic` runs always draw at the render scale.
+
 ### Antialiasing and upscaling
 
 The 3D scene is antialiased with **MSAA** (2x by default), and two optional filters are off by default: **FXAA** and
 **FSR 1** (AMD FidelityFX Super Resolution) upscaling for a render scale below 1.
 
 ```json
-"graphics": { "msaa": 2, "fxaa": false, "fsr": false, "fsrSharpness": 0.2 }
+"graphics": { "msaa": 2, "fxaa": false, "fsr": false, "fsrSharpness": 0.2,
+              "dynamicResolution": false, "targetFps": 60, "minRenderScale": 0.6 }
 ```
 
 In `project.json` every field is optional (a C++ game calls `engine.configureGraphics({...})`, before `initialize()` or in
@@ -2548,6 +2593,8 @@ under the key it has always had, so saves from before keep working.
 | `masterVolume`, `musicVolume`, `effectsVolume` | number | 0 to 1, step 0.01 | `engine.volume.master`, `.music`, `.effects` |
 | `resolution` | choice | the window sizes that fit the display (`"1920 x 1080"`) and the window's own | `engine.window.width`, `engine.window.height` |
 | `renderScale` | number | 0.5 to 2, step 0.05 | `engine.renderScale` |
+| `dynamicResolution` | bool | | `engine.dynamicResolution` |
+| `targetFps` | choice | `30`, `60`, `90`, `120`, `144`: dynamic resolution's frame rate | `engine.targetFps` |
 | `msaa` | choice | `0`, `2`, `4`, `8` (`Off`, `MSAA 2x`...; the GPU may cap it) | `engine.msaa` |
 | `fxaa`, `fsr` | bool | | `engine.fxaa`, `engine.fsr` |
 | `fsrSharpness` | number | 0 to 2, step 0.05 | `engine.fsrSharpness` |

@@ -1,11 +1,11 @@
-// Engine: reflection probes, baking them to files and capturing them again (see components/reflectionProbe.h).
+// Engine: cubemaps, baking them to files and capturing them again (see components/cubemap.h).
 
 #include "foundation/core/engine.h"
 
 #include "components/name.h"
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
-#include "rendering/reflectionProbes.h"
+#include "rendering/cubemaps.h"
 #include "systems/renderSystem.h"
 #include <algorithm>
 #include <cctype>
@@ -30,8 +30,8 @@ bool isExplicitPath(const std::string &path) {
 // Where the probe's baked file goes: its own bakedPath when that is an absolute path or one starting with ../ (a project
 // can put the files anywhere), else probes/<scene file name>/<entity name>.probe relative to assets/. Two probes of one scene with the same
 // name are told apart by their entity numbers (the lower one keeps the plain name).
-std::string Engine::reflectionProbeFile(Entity entity) {
-  const ReflectionProbe &probe = m_componentManager.get<ReflectionProbe>(entity);
+std::string Engine::cubemapFile(Entity entity) {
+  const Cubemap &probe = m_componentManager.get<Cubemap>(entity);
   if (isExplicitPath(probe.bakedPath))
     return probe.bakedPath;
   std::string stem = "untitled";
@@ -44,34 +44,34 @@ std::string Engine::reflectionProbeFile(Entity entity) {
     return fileSafe(name ? name->name : std::string(), "probe");
   };
   std::string name = nameOf(entity);
-  m_componentManager.forEachComponent<ReflectionProbe>([&](Entity other, ReflectionProbe &) {
+  m_componentManager.forEachComponent<Cubemap>([&](Entity other, Cubemap &) {
     if (other < entity && m_entityManager.sceneOf(other) == scene && nameOf(other) == name)
       name = nameOf(entity) + "_" + std::to_string(entity);
   });
   return "probes/" + stem + "/" + name + ".probe";
 }
 
-bool Engine::captureReflectionProbe(Entity entity, bool write) {
-  if (!isAlive(entity) || !m_componentManager.has<ReflectionProbe>(entity) || !m_componentManager.has<Transform>(entity))
+bool Engine::captureCubemap(Entity entity, bool write) {
+  if (!isAlive(entity) || !m_componentManager.has<Cubemap>(entity) || !m_componentManager.has<Transform>(entity))
     return false;
   if (write && isTesting()) {
     LOG_W("[Probes] Not baking while the game is testing in the editor: stop it first");
     return false;
   }
   auto &renderSystem = m_systemManager.getSystem<RenderSystem>();
-  ReflectionProbes &probes = renderSystem.probes();
+  Cubemaps &probes = renderSystem.cubemaps();
   probes.update(m_componentManager); // it may have been added since the last frame
   std::optional<ProbeData> data = renderSystem.captureProbe(m_systemManager, m_componentManager, entity);
   if (!data) {
     LOG_W("[Probes] Capturing the probe of entity %d failed", static_cast<int>(entity));
     return false;
   }
-  ReflectionProbe &probe = m_componentManager.get<ReflectionProbe>(entity);
+  Cubemap &probe = m_componentManager.get<Cubemap>(entity);
   LOG_I("[Probes] Captured entity %d at %d x %d in %.1f ms", static_cast<int>(entity), data->resolution,
         data->resolution, renderSystem.lastCaptureMs());
   std::string source = probe.bakedPath;
   if (write) {
-    const std::string path = reflectionProbeFile(entity);
+    const std::string path = cubemapFile(entity);
     if (!writeProbeFile(EngineConfig::resolveAsset(path), *data)) {
       LOG_E("[Probes] Cannot write %s", EngineConfig::resolveAsset(path).c_str());
       return false;
@@ -88,41 +88,41 @@ bool Engine::captureReflectionProbe(Entity entity, bool write) {
   return true;
 }
 
-bool Engine::bakeReflectionProbe(Entity entity) {
+bool Engine::bakeCubemap(Entity entity) {
   const bool undoable = m_playMode == PlayMode::Editing && !hasOpenCheckpoint();
   if (undoable)
     beginCheckpoint();
-  const bool baked = captureReflectionProbe(entity, true);
+  const bool baked = captureCubemap(entity, true);
   if (undoable)
     endCheckpoint();
   return baked;
 }
 
-int Engine::bakeReflectionProbes() {
+int Engine::bakeCubemaps() {
   std::vector<Entity> all;
-  m_componentManager.forEachComponent<ReflectionProbe>([&](Entity entity, ReflectionProbe &) { all.push_back(entity); });
+  m_componentManager.forEachComponent<Cubemap>([&](Entity entity, Cubemap &) { all.push_back(entity); });
   std::sort(all.begin(), all.end());
   const bool undoable = m_playMode == PlayMode::Editing && !hasOpenCheckpoint();
   if (undoable)
     beginCheckpoint();
   int baked = 0;
   for (Entity entity : all)
-    if (captureReflectionProbe(entity, true))
+    if (captureCubemap(entity, true))
       ++baked;
   if (undoable)
     endCheckpoint();
-  LOG_I("[Probes] Baked %d of %d reflection probes", baked, static_cast<int>(all.size()));
+  LOG_I("[Probes] Baked %d of %d cubemaps", baked, static_cast<int>(all.size()));
   return baked;
 }
 
-bool Engine::refreshReflectionProbe(Entity entity) { return captureReflectionProbe(entity, false); }
+bool Engine::refreshCubemap(Entity entity) { return captureCubemap(entity, false); }
 
-bool Engine::isReflectionProbeStale(Entity entity) {
-  ReflectionProbes &probes = m_systemManager.getSystem<RenderSystem>().probes();
+bool Engine::isCubemapStale(Entity entity) {
+  Cubemaps &probes = m_systemManager.getSystem<RenderSystem>().cubemaps();
   probes.update(m_componentManager); // so a probe moved this frame is compared as it is now
   return probes.isStale(entity);
 }
 
-int Engine::reflectionProbeCount() { return m_systemManager.getSystem<RenderSystem>().probes().layerCount(); }
+int Engine::cubemapCount() { return m_systemManager.getSystem<RenderSystem>().cubemaps().layerCount(); }
 
-int Engine::reflectionProbeCaptures() { return m_systemManager.getSystem<RenderSystem>().probes().captureCount(); }
+int Engine::cubemapCaptures() { return m_systemManager.getSystem<RenderSystem>().cubemaps().captureCount(); }

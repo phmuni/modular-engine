@@ -248,6 +248,38 @@ struct PlayerSettings::Impl {
       add(std::move(setting));
     }
 
+    addToggle("dynamicResolution", "engine.dynamicResolution", [this] { return engine.dynamicResolution().enabled; },
+              [this](bool on) {
+                DynamicResolutionSettings current = engine.dynamicResolution();
+                current.enabled = on;
+                engine.setDynamicResolution(current);
+              });
+    {
+      Setting setting;
+      setting.name = "targetFps";
+      setting.kind = Kind::Choice;
+      setting.saveKey = "engine.targetFps";
+      setting.choices = [this] {
+        std::vector<double> rates = {30.0, 60.0, 90.0, 120.0, 144.0};
+        const double current = engine.dynamicResolution().targetFps; // the game's own, when it is another
+        if (std::find(rates.begin(), rates.end(), current) == rates.end())
+          rates.push_back(current);
+        std::sort(rates.begin(), rates.end());
+        std::vector<Choice> choices;
+        for (double rate : rates)
+          choices.push_back({Value(rate), std::to_string(std::lround(rate)) + " FPS"});
+        return choices;
+      };
+      setting.read = [this] { return Value(static_cast<double>(engine.dynamicResolution().targetFps)); };
+      setting.apply = [this](const Value &value) {
+        DynamicResolutionSettings current = engine.dynamicResolution();
+        current.targetFps = static_cast<float>(asNumber(value));
+        engine.setDynamicResolution(current);
+      };
+      setting.enabled = [this] { return engine.dynamicResolution().enabled; };
+      add(std::move(setting));
+    }
+
     {
       Setting setting;
       setting.name = "msaa";
@@ -275,7 +307,7 @@ struct PlayerSettings::Impl {
       setting.apply = [this](const Value &value) { engine.setFsrSharpness(static_cast<float>(asNumber(value))); };
       setting.format = [](const Value &value) { return twoDecimals(asNumber(value)); };
       // FSR sharpens the upscale: it matters while FSR is on and the scene is drawn below full size
-      setting.enabled = [this] { return engine.fsr() && engine.renderScale() < 1.0f - 1e-4f; };
+      setting.enabled = [this] { return engine.fsr() && (engine.renderScale() < 1.0f - 1e-4f || engine.dynamicResolution().enabled); };
       add(std::move(setting));
     }
 

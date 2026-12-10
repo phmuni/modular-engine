@@ -6,8 +6,8 @@
 // (paths relative to assets/). An optional "layers" sets the collision layers (see CollisionLayers::fromJson), and an
 // optional "window" the window: { "width": 1280, "height": 720, "fullscreen": false, "renderScale": 1.0 }, every field
 // optional (see Engine::configureWindow), and an optional "graphics": { "msaa": 2, "fxaa": false, "fsr": false,
-// "fsrSharpness": 0.2, "ssao": true, "ssaoQuality": "medium" } the antialiasing, upscaling (see
-// Engine::configureGraphics) and ambient occlusion ("low", "medium" or "high"); what the player picked
+// "fsrSharpness": 0.2, "dynamicResolution": false, "targetFps": 60, "minRenderScale": 0.6, "ssao": true,
+// "ssaoQuality": "medium" } the antialiasing, upscaling, dynamic resolution (see Engine::configureGraphics) and ambient occlusion ("low", "medium" or "high"); what the player picked
 // (PlayerSettings, kept in the save data) wins. The scene loads first, then the game script runs (onStart, then onUpdate every frame),
 // and the entities' own scripts come with the scene. The editor (F2), Play and Stop work as in any game.
 
@@ -70,6 +70,10 @@ bool readProject(Project &project, std::string &error) {
       project.graphics.fxaa = graphics.value("fxaa", project.graphics.fxaa);
       project.graphics.fsr = graphics.value("fsr", project.graphics.fsr);
       project.graphics.fsrSharpness = graphics.value("fsrSharpness", project.graphics.fsrSharpness);
+      DynamicResolutionSettings &dynamic = project.graphics.dynamicResolution;
+      dynamic.enabled = graphics.value("dynamicResolution", dynamic.enabled);
+      dynamic.targetFps = graphics.value("targetFps", dynamic.targetFps);
+      dynamic.minScale = graphics.value("minRenderScale", dynamic.minScale);
       if (graphics.contains("ssao") && graphics["ssao"].is_boolean())
         project.ssao = graphics["ssao"].get<bool>();
       if (graphics.contains("ssaoQuality") && graphics["ssaoQuality"].is_string()) {

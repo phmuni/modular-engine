@@ -55,7 +55,7 @@ CASES = {
     "scene-animation": ["scene", "../examples/assets/scenes/animation.json"],
     "scene-navigation": ["scene", "../examples/assets/scenes/navigation.json"],  # a character walking a computed path
     "scene-custom-shaders": ["scene", "../examples/assets/scenes/custom_shaders.json"],  # water, hologram and dissolve shaders
-    "scene-reflection-probes": ["scene", "../examples/assets/scenes/reflection_probes.json"],  # two baked reflection probes: a room and a corridor
+    "scene-reflection-probes": ["scene", "../examples/assets/scenes/reflection_probes.json"],  # two baked cubemaps: a room and a corridor
     "scene-joints": ["scene", "../examples/assets/scenes/joints.json"],  # hinge wall stopped by a pillar, spring door, pendulum, elevator, welded pair
     "scene-character": ["scene", "../examples/assets/games/knight/scenes/character.json"],  # the knight standing idle in a small level (animation layers, feet on the ground)
     "scene-streaming": ["scene", "../examples/assets/games/knight/scenes/streaming.json"],  # the hub with the first area streamed in (area A, 20 away)

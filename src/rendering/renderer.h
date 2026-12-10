@@ -64,6 +64,7 @@ private:
   ViewRect m_view;
   // The 3D scene's own size: the screen's times the render scale
   float m_renderScale = 1.0f;
+  float m_drawScale = 1.0f; // what it is drawn at now: below m_renderScale while dynamic resolution lowers it
   int m_renderWidth = 1280;
   int m_renderHeight = 720;
   void updateTargets();
@@ -166,6 +167,9 @@ public:
   static constexpr float kMaxRenderScale = 2.0f;
   void setRenderScale(float scale);
   float getRenderScale() const { return m_renderScale; }
+  // The scale the scene is drawn at now, up to the render scale (dynamic resolution's). setRenderScale resets it.
+  void setDrawScale(float scale);
+  float getDrawScale() const { return m_drawScale; }
   int getRenderWidth() const { return m_renderWidth; }
   int getRenderHeight() const { return m_renderHeight; }
   // Antialiasing and upscaling (see graphicsSettings.h). The sample count is 0 (off), 2, 4 or 8, capped by the GPU:

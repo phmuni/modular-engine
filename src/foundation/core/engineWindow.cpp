@@ -111,6 +111,26 @@ void Engine::setRenderScale(float scale) {
   m_systemManager.getSystem<RenderSystem>().getRenderer().setRenderScale(scale);
 }
 float Engine::renderScale() { return m_systemManager.getSystem<RenderSystem>().getRenderer().getRenderScale(); }
+float Engine::currentRenderScale() { return renderer().getDrawScale(); }
+
+void Engine::setDynamicResolution(const DynamicResolutionSettings &settings) {
+  const bool restart = settings.enabled != m_dynamicResolutionSettings.enabled;
+  m_dynamicResolutionSettings = settings.clamped();
+  if (!restart)
+    return;
+  renderer().setDrawScale(renderScale()); // on: it starts from the player's scale; off: back to it
+  m_dynamicResolution.reset(renderScale());
+}
+
+void Engine::updateDynamicResolution() {
+  // A deterministic run draws the same pixels every time
+  if (!m_dynamicResolutionSettings.enabled || m_deterministic)
+    return;
+  if (const auto frame = m_gpuFrameTimer.poll())
+    renderer().setDrawScale(m_dynamicResolution.sample(frame->milliseconds, frame->tag, renderScale(),
+                                                       m_dynamicResolutionSettings));
+}
+
 glm::ivec2 Engine::renderResolution() {
   const Renderer &renderer = m_systemManager.getSystem<RenderSystem>().getRenderer();
   return {renderer.getRenderWidth(), renderer.getRenderHeight()};
@@ -132,6 +152,7 @@ void Engine::configureGraphics(const AntialiasingSettings &config) {
     setFxaa(config.fxaa);
     setFsr(config.fsr);
     setFsrSharpness(config.fsrSharpness);
+    setDynamicResolution(config.dynamicResolution);
     return;
   }
   m_graphicsConfig = config;

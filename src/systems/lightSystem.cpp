@@ -93,7 +93,7 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
   candidates.reserve(m_lights.size());
   for (Entity entity : m_lights) {
     const Light *light = componentManager.tryGet<Light>(entity);
-    if (!light)
+    if (!light || !shines(*light))
       continue;
     if (light->type == LightType::Directional) {
       if (entityManager && entityManager->isAreaEntity(entity))

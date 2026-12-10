@@ -20,7 +20,8 @@
 #include "components/parent.h"
 #include "components/prefabInstance.h"
 #include "components/particleEmitter.h"
-#include "components/reflectionProbe.h"
+#include "components/cubemap.h"
+#include "components/lightProbeVolume.h"
 #include "components/skybox.h"
 #include "components/characterController.h"
 #include "components/rigidBody.h"
@@ -590,6 +591,22 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
                         "100%% is faster, above sharper. The panels are not affected.",
                         scene.x, scene.y);
     }
+    DynamicResolutionSettings dynamic = engine.dynamicResolution();
+    bool dynamicChanged = ImGui::Checkbox("Dynamic resolution", &dynamic.enabled);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Draws the scene below Render scale while the GPU cannot keep up with the target, and goes back "
+                        "up when it can");
+    if (dynamic.enabled) {
+      dynamicChanged |= ImGui::SliderFloat("Target FPS", &dynamic.targetFps, 20.0f, 240.0f, "%.0f");
+      int lowest = static_cast<int>(std::lround(dynamic.minScale * 100.0f));
+      if (ImGui::SliderInt("Lowest scale", &lowest, 50, 100, "%d%%")) {
+        dynamic.minScale = static_cast<float>(lowest) / 100.0f;
+        dynamicChanged = true;
+      }
+      ImGui::TextDisabled("Drawn at %.0f%% now", engine.currentRenderScale() * 100.0f);
+    }
+    if (dynamicChanged)
+      engine.setDynamicResolution(dynamic);
     // Antialiasing and upscaling (graphicsSettings.h)
     {
       static const char *const kMsaaNames[] = {"Off", "MSAA 2x", "MSAA 4x", "MSAA 8x"};
@@ -1475,6 +1492,7 @@ void EditorUISystem::drawSelectionBoxes(SystemManager &systemManager, ComponentM
     drawBox(systemManager, componentManager, entity, primary ? IM_COL32(255, 200, 60, 230) : IM_COL32(255, 140, 40, 170),
             primary ? 1.8f : 1.2f);
     drawProbeBox(systemManager, componentManager, entity);
+    drawLightProbeGizmo(systemManager, componentManager, entity);
     drawJointGizmo(systemManager, componentManager, entity);
     drawLightGizmo(systemManager, componentManager, entity);
   }
@@ -1531,10 +1549,10 @@ void EditorUISystem::drawLightGizmo(SystemManager &systemManager, ComponentManag
   }
 }
 
-// A selected reflection probe's influence box (the world-aligned one the lit shader uses) in cyan, and inside it the
+// A selected cubemap's influence box (the world-aligned one the lit shader uses) in cyan, and inside it the
 // box where the probe is at full strength (the blend distance in from each face) in a dimmer one
 void EditorUISystem::drawProbeBox(SystemManager &systemManager, ComponentManager &componentManager, Entity entity) {
-  const auto *probe = componentManager.tryGet<ReflectionProbe>(entity);
+  const auto *probe = componentManager.tryGet<Cubemap>(entity);
   const auto *transform = componentManager.tryGet<Transform>(entity);
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
   const Entity cameraEntity = cameraSystem.getActiveCamera();
@@ -1564,8 +1582,8 @@ void EditorUISystem::drawProbeBox(SystemManager &systemManager, ComponentManager
     drawWire(inner, IM_COL32(80, 220, 255, 110), 1.0f);
 }
 
-// The Reflection Probe section of the Properties panel
-void EditorUISystem::drawReflectionProbe(Engine &engine, Entity entity, ReflectionProbe &probe) {
+// The Cubemap section of the Properties panel
+void EditorUISystem::drawCubemap(Engine &engine, Entity entity, Cubemap &probe) {
   const bool testing = engine.isTesting();
   ImGui::DragFloat3("Size##probe", &probe.size.x, 0.1f, 0.1f, 1000.0f, "%.1f");
   if (ImGui::IsItemHovered())
@@ -1587,7 +1605,7 @@ void EditorUISystem::drawReflectionProbe(Engine &engine, Entity entity, Reflecti
     ImGui::SetTooltip("Size of a face of the capture; the stored reflections are 128 across whatever this is");
 
   ImGui::Separator();
-  const bool stale = engine.isReflectionProbeStale(entity);
+  const bool stale = engine.isCubemapStale(entity);
   if (probe.bakedPath.empty())
     ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f), "Not baked: captured when the scene loads");
   else if (stale)
@@ -1599,7 +1617,7 @@ void EditorUISystem::drawReflectionProbe(Engine &engine, Entity entity, Reflecti
   if (testing)
     ImGui::BeginDisabled();
   if (ImGui::Button("Bake##probe"))
-    engine.bakeReflectionProbe(entity);
+    engine.bakeCubemap(entity);
   if (testing)
     ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
@@ -1608,9 +1626,68 @@ void EditorUISystem::drawReflectionProbe(Engine &engine, Entity entity, Reflecti
                                       "save the scene to keep the path");
   ImGui::SameLine();
   if (ImGui::Button("Capture (no file)##probe"))
-    engine.refreshReflectionProbe(entity);
+    engine.refreshCubemap(entity);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Captures it again into memory only, to preview; the baked file is not touched");
+}
+
+// The Light Probe Volume section of the Properties panel
+void EditorUISystem::drawLightProbeVolume(Engine &engine, Entity entity, LightProbeVolume &volume) {
+  ImGui::DragFloat3("Size##lightvolume", &volume.size.x, 0.1f, 0.1f, 1000.0f, "%.1f");
+  ImGui::DragFloat("Spacing##lightvolume", &volume.spacing, 0.05f, 0.25f, 50.0f, "%.2f");
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Distance between the points that remember the light. Closer follows the light better and takes "
+                      "longer to bake.");
+  ImGui::DragFloat("Blend distance##lightvolume", &volume.blendDistance, 0.05f, 0.0f, 100.0f, "%.2f");
+  ImGui::DragFloat("Intensity##lightvolume", &volume.intensity, 0.01f, 0.0f, 10.0f, "%.2f");
+  const glm::ivec3 counts = volume.pointCounts();
+  ImGui::TextDisabled("%d x %d x %d points", counts.x, counts.y, counts.z);
+  ImGui::Separator();
+  if (volume.bakedPath.empty())
+    ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f), "Not baked: does nothing yet");
+  else if (engine.isLightingStale(entity))
+    ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.3f, 1.0f), "Stale: something static or a mixed light changed");
+  else
+    ImGui::TextColored(ImVec4(0.5f, 0.9f, 0.5f, 1.0f), "Baked");
+  const bool testing = engine.isTesting();
+  ImGui::BeginDisabled(testing || engine.lightingBakeProgress() >= 0.0f);
+  if (ImGui::Button("Bake Lighting##lightvolume"))
+    engine.startLightingBake();
+  ImGui::EndDisabled();
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+    ImGui::SetTooltip("%s", testing ? "Stop the game to bake" : "Bakes every volume of the open scenes; save the scenes to keep it");
+}
+
+void EditorUISystem::drawLightProbeGizmo(SystemManager &systemManager, ComponentManager &componentManager, Entity entity) {
+  const auto *volume = componentManager.tryGet<LightProbeVolume>(entity);
+  const auto *transform = componentManager.tryGet<Transform>(entity);
+  auto &cameraSystem = systemManager.getSystem<CameraSystem>();
+  const Entity cameraEntity = cameraSystem.getActiveCamera();
+  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  if (!volume || !transform || !camera)
+    return;
+  const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);
+  ImDrawList *drawList = ImGui::GetBackgroundDrawList();
+  const glm::vec3 half = glm::max(volume->size, glm::vec3(0.0f)) * 0.5f;
+  const glm::ivec3 counts = volume->pointCounts();
+  auto clipAt = [&](const glm::vec3 &share) {
+    return toClip * glm::vec4(transform->position - half + 2.0f * half * share, 1.0f);
+  };
+  for (int a = 0; a < 8; ++a)
+    for (int bit = 1; bit < 8; bit <<= 1) {
+      const int b = a | bit;
+      const glm::vec4 from = clipAt(glm::vec3(a & 1, (a >> 1) & 1, (a >> 2) & 1));
+      const glm::vec4 to = clipAt(glm::vec3(b & 1, (b >> 1) & 1, (b >> 2) & 1));
+      if (b != a && from.w > 0.01f && to.w > 0.01f)
+        drawList->AddLine(fromClip(from), fromClip(to), IM_COL32(255, 220, 110, 230), 1.6f);
+    }
+  for (int z = 0; z < counts.z; ++z)
+    for (int y = 0; y < counts.y; ++y)
+      for (int x = 0; x < counts.x; ++x) {
+        const glm::vec4 at = clipAt(glm::vec3(x, y, z) / glm::vec3(counts - 1));
+        if (at.w > 0.01f)
+          drawList->AddCircleFilled(fromClip(at), 2.0f, IM_COL32(255, 220, 110, 150), 6);
+      }
 }
 
 // A selected joint: the anchor as a dot, the axis through it, the limits (an arc around a hinge's axis, a segment along
@@ -4189,6 +4266,12 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
         if (ImGui::Combo("Type##light", &type, types, IM_ARRAYSIZE(types))) {
           light.type = static_cast<LightType>(type);
         }
+        int mode = static_cast<int>(light.mode);
+        if (ImGui::Combo("Mode##light", &mode, "Realtime\0Mixed\0"))
+          light.mode = static_cast<LightMode>(mode);
+        if (ImGui::IsItemHovered())
+          ImGui::SetTooltip("Realtime: nothing is baked.\nMixed: direct light and shadows stay real time; the light it "
+                            "bounces off static\nmodels is baked into the light probe volumes (Lighting > Bake Lighting).");
         ImGui::DragFloat3("Local offset##lp", &light.position.x, 0.1f);
         if (ImGui::IsItemHovered())
           ImGui::SetTooltip("Where the light is, relative to the entity (turned by its rotation)");
@@ -4620,15 +4703,27 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
     }
   }
 
-  // Reflection probe
-  if (!earlyOut && componentManager.has<ReflectionProbe>(selectedEntity)) {
-    if (ImGui::CollapsingHeader("Reflection Probe", ImGuiTreeNodeFlags_DefaultOpen)) {
+  // Cubemap
+  if (!earlyOut && componentManager.has<Cubemap>(selectedEntity)) {
+    if (ImGui::CollapsingHeader("Cubemap", ImGuiTreeNodeFlags_DefaultOpen)) {
       if (ImGui::SmallButton("Remove##probe")) {
-        componentManager.removeComponent<ReflectionProbe>(selectedEntity);
+        componentManager.removeComponent<Cubemap>(selectedEntity);
         earlyOut = true;
       }
       if (!earlyOut)
-        drawReflectionProbe(engine, selectedEntity, componentManager.get<ReflectionProbe>(selectedEntity));
+        drawCubemap(engine, selectedEntity, componentManager.get<Cubemap>(selectedEntity));
+    }
+  }
+
+  // Light probe volume
+  if (!earlyOut && componentManager.has<LightProbeVolume>(selectedEntity)) {
+    if (ImGui::CollapsingHeader("Light Probe Volume", ImGuiTreeNodeFlags_DefaultOpen)) {
+      if (ImGui::SmallButton("Remove##lightvolume")) {
+        componentManager.removeComponent<LightProbeVolume>(selectedEntity);
+        earlyOut = true;
+      }
+      if (!earlyOut)
+        drawLightProbeVolume(engine, selectedEntity, componentManager.get<LightProbeVolume>(selectedEntity));
     }
   }
 
@@ -4724,11 +4819,18 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
       if (!componentManager.has<ParticleEmitter>(selectedEntity)) {
         compItem("Particle Emitter", [&] { componentManager.addInPlace<ParticleEmitter>(selectedEntity); });
       }
-      if (!componentManager.has<ReflectionProbe>(selectedEntity)) {
-        compItem("Reflection Probe", [&] {
+      if (!componentManager.has<Cubemap>(selectedEntity)) {
+        compItem("Cubemap", [&] {
           if (!componentManager.has<Transform>(selectedEntity))
             componentManager.addInPlace<Transform>(selectedEntity);
-          componentManager.addInPlace<ReflectionProbe>(selectedEntity);
+          componentManager.addInPlace<Cubemap>(selectedEntity);
+        });
+      }
+      if (!componentManager.has<LightProbeVolume>(selectedEntity)) {
+        compItem("Light Probe Volume", [&] {
+          if (!componentManager.has<Transform>(selectedEntity))
+            componentManager.addInPlace<Transform>(selectedEntity);
+          componentManager.addInPlace<LightProbeVolume>(selectedEntity);
         });
       }
       if (!componentManager.has<Skybox>(selectedEntity)) {
@@ -5074,6 +5176,9 @@ bool EditorUISystem::renderMaterialInspector(Engine &engine, Entity entity, Comp
     ImGui::Checkbox("Occludable", &model.occludable);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Not drawn when fully hidden behind occluders. Turn off for what must always be drawn.");
+    ImGui::Checkbox("Static", &model.isStatic);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Never moves: baked lighting sees it, so light bounces off it and it blocks light");
   }
 
   // Global texture apply
@@ -5514,11 +5619,24 @@ void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &
       Entity e = engine.entities().create("Particle Emitter").withTransform(pos).withComponent<ParticleEmitter>().build();
       finish(e);
     }
-    if (ImGui::MenuItem("Reflection Probe")) {
+    if (ImGui::MenuItem("Cubemap")) {
       engine.beginCheckpoint();
-      Entity e = engine.entities().create("Reflection Probe").withTransform(pos).withComponent<ReflectionProbe>().build();
+      Entity e = engine.entities().create("Cubemap").withTransform(pos).withComponent<Cubemap>().build();
       finish(e);
     }
+    if (ImGui::MenuItem("Light Probe Volume")) {
+      engine.beginCheckpoint();
+      Entity e = engine.entities().create("Light Probe Volume").withTransform(pos).withComponent<LightProbeVolume>().build();
+      finish(e);
+    }
+    if (ImGui::MenuItem("Cubemap + Light Probes")) {
+      engine.beginCheckpoint();
+      Entity e = engine.entities().create("Room Lighting").withTransform(pos).withComponent<Cubemap>().withComponent<LightProbeVolume>().build();
+      componentManager.get<LightProbeVolume>(e).size = componentManager.get<Cubemap>(e).size;
+      finish(e);
+    }
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("One entity with both, over the same box: a room's reflections and its baked light");
     ImGui::EndMenu();
   }
 

@@ -8,7 +8,8 @@
 #include "rendering/occlusionBuffer.h"
 #include "rendering/renderer.h"
 #include "rendering/ibl.h"
-#include "rendering/reflectionProbes.h"
+#include "rendering/cubemaps.h"
+#include "rendering/lightProbes.h"
 #include "rendering/ssao.h"
 #include <algorithm>
 #include <glm/glm.hpp>
@@ -123,16 +124,24 @@ public:
   void shutdownLights() { m_clusters.shutdown(); }
   void shutdownIbl() { m_ibl.shutdown(); }
   const Ibl &ibl() const { return m_ibl; }
-  // Reflection probes (see reflectionProbes.h): their data, array and per-draw choice
-  ReflectionProbes &probes() { return m_probes; }
-  const ReflectionProbes &probes() const { return m_probes; }
-  void shutdownProbes() { m_probes.shutdown(); }
+  // Cubemaps (see cubemaps.h): their data, array and per-draw choice
+  Cubemaps &cubemaps() { return m_cubemaps; }
+  const Cubemaps &cubemaps() const { return m_cubemaps; }
+  void shutdownProbes() {
+    m_cubemaps.shutdown();
+    m_lightProbes.shutdown();
+  }
   // Draws the scene from the probe entity's position into a cube (a face at a time, with the sun's and the lights'
   // shadows, the sky, transparent surfaces; no ambient occlusion, post-processing, particles or other probes) and turns
-  // it into the probe's reflections and diffuse light. Does not store the result (ReflectionProbes::setData does).
+  // it into the probe's reflections and diffuse light. Does not store the result (Cubemaps::setData does).
   // Needs the GL context and may be called between frames; it restores the framebuffer and viewport it found. Empty
   // when the entity is not a probe with a Transform.
   std::optional<ProbeData> captureProbe(SystemManager &systemManager, ComponentManager &componentManager, Entity entity);
+  // The same for a point of a light probe volume: the diffuse light reaching it, from surfaces lit by direct light alone
+  // and, with `bakedLight`, by the baked lighting in memory too (the bounce before). See Engine::bakeLighting.
+  std::optional<Sh9> captureLightProbe(SystemManager &systemManager, ComponentManager &componentManager,
+                                       const glm::vec3 &position, bool bakedLight);
+  LightProbes &lightProbes() { return m_lightProbes; }
   // How long the last capture took, in milliseconds (the faces, the pre-filtering and reading it back)
   double lastCaptureMs() const { return m_lastCaptureMs; }
   // Levels of detail (see Mesh::lodCount): each model is drawn at the coarsest level whose simplification error, seen
@@ -197,7 +206,7 @@ private:
     uint32_t indexStart; // a range of parts merged by material, see forEachDrawRange
     uint32_t indexCount;
     uint32_t materialHandle;
-    uint32_t probes; // the reflection probes that light it (ReflectionProbes::select): draws with others cannot share a call
+    uint32_t probes; // the cubemaps that light it (Cubemaps::select): draws with others cannot share a call
     InstanceData instance; // with the instance's joints, if it is skinned
   };
 
@@ -244,7 +253,8 @@ private:
   // The first Skybox component's panorama, behind the opaque geometry
   SceneEnvironment m_environment;
   Ibl m_ibl;
-  ReflectionProbes m_probes;
+  Cubemaps m_cubemaps;
+  LightProbes m_lightProbes;
   bool m_capturing = false; // a probe's capture is being drawn
   double m_lastCaptureMs = 0.0;
   uint32_t m_skyboxShader = 0;
@@ -272,6 +282,8 @@ private:
     int resolution = 128;
     ProbeData result;
     bool ok = false;
+    bool diffuseOnly = false;   // a light probe: only the light itself, with none of the scene's ambient
+    bool bakedLight = true;     // surfaces take the baked lighting
   };
   // The whole frame, or with `capture` the six faces of a probe's cube instead of the camera's view
   void drawPipeline(SystemManager &systemManager, ComponentManager &componentManager, ProbeCapture *capture);

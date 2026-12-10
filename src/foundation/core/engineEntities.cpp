@@ -443,7 +443,8 @@ bool Engine::hasComponent(Entity entity, std::string_view component) {
   if (component == "Transform") return has<Transform>(entity);
   if (component == "AudioSource") return has<AudioSource>(entity);
   if (component == "Skybox") return has<Skybox>(entity);
-  if (component == "ReflectionProbe") return has<ReflectionProbe>(entity);
+  if (component == "Cubemap") return has<Cubemap>(entity);
+  if (component == "LightProbeVolume") return has<LightProbeVolume>(entity);
   if (component == "Joint") return has<Joint>(entity);
   if (component == "Hitbox") return has<Hitbox>(entity);
   if (component == "Ragdoll") return has<RagdollSettings>(entity);

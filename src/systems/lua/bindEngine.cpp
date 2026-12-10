@@ -159,6 +159,31 @@ void LuaBindings::bindEngine() {
     const glm::ivec2 size = engine.renderResolution();
     return std::make_tuple(size.x, size.y);
   });
+  // Dynamic resolution (see Engine::setDynamicResolution): engine.setDynamicResolution(true), or
+  // engine.setDynamicResolution{ enabled = true, targetFps = 60, minScale = 0.6 }, which changes only the fields given
+  api.set_function("setDynamicResolution", [this](sol::object options) {
+    DynamicResolutionSettings settings = engine.dynamicResolution();
+    if (options.is<bool>()) {
+      settings.enabled = options.as<bool>();
+    } else if (options.is<sol::table>()) {
+      const sol::table o = options.as<sol::table>();
+      settings.enabled = o.get_or("enabled", settings.enabled);
+      settings.targetFps = o.get_or("targetFps", settings.targetFps);
+      settings.minScale = o.get_or("minScale", settings.minScale);
+    } else {
+      throw std::runtime_error("engine.setDynamicResolution takes true, false or a table");
+    }
+    engine.setDynamicResolution(settings);
+  });
+  api.set_function("dynamicResolution", [this]() {
+    const DynamicResolutionSettings settings = engine.dynamicResolution();
+    sol::table result = lua.create_table();
+    result["enabled"] = settings.enabled;
+    result["targetFps"] = settings.targetFps;
+    result["minScale"] = settings.minScale;
+    return result;
+  });
+  api.set_function("currentRenderScale", [this]() { return engine.currentRenderScale(); });
   // Antialiasing and upscaling (see Engine::setMsaa and friends)
   api.set_function("setMsaa", [this](int samples) { engine.setMsaa(samples); });
   api.set_function("msaa", [this]() { return engine.msaa(); });
@@ -293,10 +318,14 @@ void LuaBindings::bindEngine() {
   // How strongly the sky lights the scene (image-based lighting); 1 by default, 0 is off
   api.set_function("setEnvironmentIntensity", [this](float intensity) { engine.setEnvironmentIntensity(intensity); });
   api.set_function("environmentIntensity", [this]() { return engine.environmentIntensity(); });
-  // Reflection probes (see Engine::bakeReflectionProbes): bake every probe to its file, and how many are in use
-  api.set_function("bakeReflectionProbes", [this]() { return engine.bakeReflectionProbes(); });
-  api.set_function("reflectionProbeCount", [this]() { return engine.reflectionProbeCount(); });
-  api.set_function("reflectionProbeCaptures", [this]() { return engine.reflectionProbeCaptures(); });
+  // Baked lighting (see Engine::bakeLighting)
+  api.set_function("bakeLighting", [this]() { return engine.bakeLighting(); });
+  api.set_function("clearLighting", [this]() { return engine.clearLighting(); });
+  api.set_function("isLightingStale", [this](const GameEntity &entity) { return engine.isLightingStale(entity.id()); });
+  // Cubemaps (see Engine::bakeCubemaps): bake every probe to its file, and how many are in use
+  api.set_function("bakeCubemaps", [this]() { return engine.bakeCubemaps(); });
+  api.set_function("cubemapCount", [this]() { return engine.cubemapCount(); });
+  api.set_function("cubemapCaptures", [this]() { return engine.cubemapCaptures(); });
 
   // The box that holds an open scene's models, { min = vec3, max = vec3 }, or nil (what a world file's "bounds" holds)
   api.set_function("sceneBounds", [this](const std::string &path) -> sol::object {

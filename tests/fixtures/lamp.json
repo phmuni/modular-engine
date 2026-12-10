@@ -1,0 +1,7 @@
+{
+  "format": "modular-engine-scene",
+  "version": 3,
+  "entities": [
+    { "name": "Lamp", "components": { "Transform": { "position": [0, 2, 0] }, "Light": { "type": "point" } } }
+  ]
+}

@@ -162,6 +162,7 @@ function vec3.lerp(a, b, t) end
 ---@field color vec3
 ---@field intensity number
 ---@field range number How far a point or spot light reaches, in world units: it falls off like the inverse square of the distance and is exactly 0 at the range
+---@field mode "realtime"|"mixed" What engine.bakeLighting does with it: "mixed" bakes the light it bounces off static models (its direct light stays real time)
 
 ---The particle emitter of an entity (`entity.particles`). Colors are an rgb vec3 with the alpha apart, so setting
 ---`startColor` keeps the alpha. Whatever you change applies to the particles emitted from then on.
@@ -280,7 +281,7 @@ function Entity:burst(count) end
 function Entity:clearParticles() end
 
 ---Whether it has an engine component: "Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator",
----"Script", "Transform", "AudioSource", "Skybox", "ReflectionProbe", "Collision", "ParticleEmitter", "Hitbox", "Parent" or "Hidden", or a game component
+---"Script", "Transform", "AudioSource", "Skybox", "Cubemap", "LightProbeVolume", "Collision", "ParticleEmitter", "Hitbox", "Parent" or "Hidden", or a game component
 ---registered in C++ (by the name it was registered with).
 ---@param component string
 ---@return boolean
@@ -683,21 +684,21 @@ function Entity:setRagdollSettings(settings) end
 ---Removes the character's ragdoll settings.
 function Entity:removeRagdollSettings() end
 
----Reflection probe (the "ReflectionProbe" component, made in the editor): captures what is around the entity and writes it to
+---Cubemap (the "Cubemap" component, made in the editor): captures what is around the entity and writes it to
 ---the probe's file under assets/probes/, setting its bakedPath, so saving the scene keeps it. Returns false when the
 ---entity is not a probe, the capture failed or the file could not be written. Does nothing while the editor is testing.
 ---@return boolean
-function Entity:bakeReflectionProbe() end
+function Entity:bakeCubemap() end
 
----Reflection probe: captures it again into memory only (nothing is written, the baked file stays as it is): for when
+---Cubemap: captures it again into memory only (nothing is written, the baked file stays as it is): for when
 ---something in the room changed. The result lasts until the scene is loaded again. Returns false if the entity is not a probe.
 ---@return boolean
-function Entity:refreshReflectionProbe() end
+function Entity:refreshCubemap() end
 
----Reflection probe: whether what it holds (the baked file or a capture) is of another position, box size or resolution
+---Cubemap: whether what it holds (the baked file or a capture) is of another position, box size or resolution
 ---than the probe has now, so it needs baking or refreshing.
 ---@return boolean
-function Entity:isReflectionProbeStale() end
+function Entity:isCubemapStale() end
 
 ---Sets a parameter of its animation state machine: a number for a float, a boolean for a bool. A name the machine's
 ---file does not declare is a warning.
@@ -985,6 +986,20 @@ function engine.setRenderScale(scale) end
 ---@return number
 function engine.renderScale() end
 
+---Dynamic resolution, off by default: while on, the scene is drawn below the render scale (never above it) when the GPU
+---cannot keep up with `targetFps` (20 to 240, 60 by default), down to `minScale` (0.5 to 1, 0.6 by default), and goes
+---back up when there is room. Pass true or false, or a table: only the fields given change.
+---@param options boolean|{ enabled?: boolean, targetFps?: number, minScale?: number }
+function engine.setDynamicResolution(options) end
+
+---The dynamic resolution settings in use.
+---@return { enabled: boolean, targetFps: number, minScale: number }
+function engine.dynamicResolution() end
+
+---The render scale the scene is drawn at now: `engine.renderScale()`, or below it while dynamic resolution lowers it.
+---@return number
+function engine.currentRenderScale() end
+
 ---@class engine.ProfileEntry
 ---@field name string                 the stage ("physics", "opaque")
 ---@field path string                 names from the top of the tree: "frame/update/physics"
@@ -1189,19 +1204,34 @@ function engine.setEnvironmentIntensity(intensity) end
 ---@return number
 function engine.environmentIntensity() end
 
----Captures every reflection probe of the open scenes and writes each one's file (assets/probes/<scene file name>/<entity
+---Captures every cubemap of the open scenes and writes each one's file (assets/probes/<scene file name>/<entity
 ---name>.probe), setting its bakedPath; saving the scene then keeps the paths. Returns how many were baked. Writes nothing
----(returns 0) while the editor is testing. See also Entity:refreshReflectionProbe.
+---(returns 0) while the editor is testing. See also Entity:refreshCubemap.
 ---@return integer
-function engine.bakeReflectionProbes() end
+function engine.bakeCubemaps() end
 
----How many reflection probes are lighting the scene now (those with data that are not hidden).
+---How many cubemaps are lighting the scene now (those with data that are not hidden).
 ---@return integer
-function engine.reflectionProbeCount() end
+function engine.cubemapCount() end
 
----How many reflection probe captures were made since the game started (when scenes load, and refresh and bake calls).
+---How many cubemap captures were made since the game started (when scenes load, and refresh and bake calls).
 ---@return integer
-function engine.reflectionProbeCaptures() end
+function engine.cubemapCaptures() end
+
+---Bakes the lighting of the open scenes: fills their light probe volumes (the "LightProbeVolume" component, made in the
+---editor) with the light that the static models bounce from the "mixed" lights and the sky, and writes their files.
+---Takes seconds: a tool, not something to call in play. Returns how many volumes it baked; 0 while the editor is testing.
+---@return integer
+function engine.bakeLighting() end
+
+---Forgets the baked lighting of the open scenes. Returns how many volumes had one.
+---@return integer
+function engine.clearLighting() end
+
+---Whether a volume, a static model, a mixed light or the sky changed since the light probe volume was baked.
+---@param volume Entity
+---@return boolean
+function engine.isLightingStale(volume) end
 
 ---The box that holds the models of an open scene, in the world: what to put in a world file's "bounds" (see `streaming`).
 ---nil when the scene is not open or has no model.
@@ -1980,7 +2010,7 @@ function save.playTime() end
 -- settings -----------------------------------------------------------------------------------------------------------
 
 ---The player's options, each by name: masterVolume, musicVolume, effectsVolume (0 to 1), resolution (a choice of window
----sizes, "1920 x 1080"), renderScale (0.5 to 2), msaa (a choice: 0, 2, 4, 8), fxaa, fsr, fsrSharpness (0 to 2), ssao,
+---sizes, "1920 x 1080"), renderScale (0.5 to 2), dynamicResolution, targetFps (a choice: 30, 60, 90, 120, 144; dynamic resolution's), msaa (a choice: 0, 2, 4, 8), fxaa, fsr, fsrSharpness (0 to 2), ssao,
 ---ssaoQuality (a choice: "low", "medium", "high"), lodBias (0 to 4; how soon far models take simplified meshes), occlusionCulling, fullscreen
 ---and vsync. Choices from the list are set by value or by
 ---their text (`settings.set("msaa", "MSAA 4x")`). What `set` applies is kept in the save data (the "engine.*" keys), and

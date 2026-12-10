@@ -118,6 +118,7 @@ void Engine::shutdown() {
     m_systemManager.getSystem<GameProgress>().write(savedSceneName());
   // Attempt to clean up renderer and SDL; the game UI frees its GPU resources first, while the context is alive
   m_systemManager.getSystem<GameUISystem>().shutdown();
+  m_gpuFrameTimer.shutdown();
   Profiler::global().shutdown(); // its GL queries, while the context is alive
   auto &renderSystem = m_systemManager.getSystem<RenderSystem>();
   renderSystem.shutdownSsao();
@@ -532,6 +533,11 @@ void Engine::render() {
   auto &renderer = renderSystem.getRenderer();
   auto &editorUI = m_systemManager.getSystem<EditorUISystem>();
 
+  updateLightingBake();
+  updateDynamicResolution();
+  const bool timeGpu = m_dynamicResolutionSettings.enabled && !m_deterministic;
+  if (timeGpu)
+    m_gpuFrameTimer.begin(renderer.getDrawScale());
   {
     // Its GPU time runs from the first command of the frame to the last one before the swap
     PROFILE_GPU("render");
@@ -587,6 +593,9 @@ void Engine::render() {
       m_screenshot.reset();
     }
   }
+
+  if (timeGpu)
+    m_gpuFrameTimer.end();
 
   {
     // Time spent waiting (vsync, the driver's frame queue) is in the tree but not in the frame's work
@@ -885,6 +894,7 @@ bool Engine::loadResources() {
   renderer.setFxaa(m_graphicsConfig.fxaa);
   renderer.setFsr(m_graphicsConfig.fsr);
   renderer.setFsrSharpness(m_graphicsConfig.fsrSharpness);
+  setDynamicResolution(m_graphicsConfig.dynamicResolution);
   renderer.init(windowSystem.getWindow());
   TextureProcessing::detectSupport();
 

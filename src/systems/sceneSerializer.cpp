@@ -283,6 +283,36 @@ void migrateLights(nlohmann::json &scene, const std::string &path) {
   LOG_I("[Scene] %s: converted %d light(s) from scene format 1 (%s%s)", path.c_str(), lights, ambientNote.c_str(),
         droppedNote.c_str());
 }
+
+// Files from before the Cubemap component had its name call it ReflectionProbe: in an entity's components, and in the
+// paths and values of a prefab instance's overrides (a JSON patch)
+void renameCubemaps(nlohmann::json &node) {
+  if (node.is_array()) {
+    for (nlohmann::json &item : node)
+      if (item.is_structured())
+        renameCubemaps(item);
+    return;
+  }
+  if (!node.is_object())
+    return;
+  if (const auto old = node.find("ReflectionProbe"); old != node.end()) {
+    nlohmann::json value = std::move(*old);
+    node.erase(old);
+    if (!node.contains("Cubemap"))
+      node["Cubemap"] = std::move(value);
+  }
+  for (auto &[key, value] : node.items()) {
+    if (value.is_structured()) {
+      renameCubemaps(value);
+    } else if ((key == "path" || key == "from") && value.is_string()) {
+      std::string path = value.get<std::string>();
+      const std::string from = "/components/ReflectionProbe";
+      const size_t at = path.find(from);
+      if (at != std::string::npos && (at + from.size() == path.size() || path[at + from.size()] == '/'))
+        value = path.replace(at, from.size(), "/components/Cubemap");
+    }
+  }
+}
 } // namespace
 
 SceneSerializer::SceneSerializer(EntityManager &em, ComponentManager &cm, SystemManager &sm)
@@ -417,7 +447,8 @@ void SceneSerializer::registerBuiltIns() {
   registerComponent<GravityLens>("GravityLens");
   registerComponent<AudioSource>("AudioSource");
   registerComponent<Skybox>("Skybox");
-  registerComponent<ReflectionProbe>("ReflectionProbe");
+  registerComponent<Cubemap>("Cubemap");
+  registerComponent<LightProbeVolume>("LightProbeVolume");
   registerComponent<RigidBody>("RigidBody");
   registerComponent<Joint>("Joint");
   registerComponent<CharacterController>("CharacterController");
@@ -504,6 +535,8 @@ std::optional<SceneSerializer::json> SceneSerializer::saveModel(Entity entity) c
     data["occluder"] = "never";
   if (!model->occludable)
     data["occludable"] = false;
+  if (model->isStatic)
+    data["static"] = true;
 
   const uint32_t shader = resources.getMaterial(0).getShaderHandle();
   const std::vector<uint32_t> *original = resources.getModelMaterials(model->meshHandle, shader);
@@ -575,6 +608,7 @@ void SceneSerializer::loadModel(Entity entity, const json &data) {
                          : occluder == "never" ? OccluderMode::Never
                                                : OccluderMode::Auto;
   loadedModel.occludable = data.value("occludable", true);
+  loadedModel.isStatic = data.value("static", false);
   m_systemManager.getSystem<RenderSystem>().markBatchesDirty();
 
   for (const json &part : data.value("parts", json::array())) {
@@ -931,6 +965,7 @@ std::optional<SceneSerializer::json> SceneSerializer::readFile(const std::string
     }
     scene["version"] = kVersion;
   }
+  renameCubemaps(scene["entities"]);
   return scene;
 }
 

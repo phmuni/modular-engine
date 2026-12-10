@@ -250,6 +250,10 @@ void Profiler::collectGpu() {
       ++node.gpuFrames;
       node.gpuTotalMax = std::max(node.gpuTotalMax, ms);
       // The graph's GPU line is the frame's render span
+      if (node.path == "frame/render") {
+        m_lastGpuFrame = slot.frame;
+        m_lastGpuMs = static_cast<float>(ms);
+      }
       if (node.path == "frame/render" && m_frame - slot.frame < static_cast<uint64_t>(kHistory))
         m_history[slot.frame % kHistory].gpu = static_cast<float>(ms);
     }

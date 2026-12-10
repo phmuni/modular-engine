@@ -440,7 +440,7 @@
         "Transform": {
           "position": [0, 2.5, -1]
         },
-        "ReflectionProbe": {
+        "Cubemap": {
           "size": [13.4, 6, 13.4],
           "blendDistance": 1.5,
           "intensity": 1.0,
@@ -456,7 +456,7 @@
         "Transform": {
           "position": [12.4, 1.7, -1.5]
         },
-        "ReflectionProbe": {
+        "Cubemap": {
           "size": [13.2, 3.6, 3.8],
           "blendDistance": 1.0,
           "intensity": 1.0,

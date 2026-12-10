@@ -17,10 +17,10 @@ test.run(function()
 
   -- The registry
   local names = settings.names()
-  test.eq(#names, 15)
+  test.eq(#names, 17)
   for _, name in ipairs({ "masterVolume", "musicVolume", "effectsVolume", "fullscreen", "vsync", "resolution",
                           "renderScale", "msaa", "fxaa", "fsr", "fsrSharpness", "ssao", "ssaoQuality", "lodBias",
-                          "occlusionCulling" }) do
+                          "occlusionCulling", "dynamicResolution", "targetFps" }) do
     test.ok(settings.has(name), name .. " is a setting")
   end
   test.ok(not settings.has("nothing"))
@@ -117,6 +117,24 @@ test.run(function()
   test.eq(settings.enabled("fsrSharpness"), true)
   settings.set("renderScale", 1)
   test.eq(settings.enabled("fsrSharpness"), false, "drawn at full size")
+
+  -- Dynamic resolution and the frame rate it aims at
+  test.eq(settings.get("dynamicResolution"), false)
+  test.eq(settings.enabled("targetFps"), false)
+  settings.set("dynamicResolution", true)
+  test.eq(engine.dynamicResolution().enabled, true)
+  test.eq(settings.enabled("targetFps"), true)
+  test.eq(save.get("engine.dynamicResolution"), true)
+  test.eq(settings.label("targetFps"), "60 FPS")
+  settings.step("targetFps", 1)
+  test.eq(engine.dynamicResolution().targetFps, 90)
+  test.eq(save.get("engine.targetFps"), 90)
+  engine.setDynamicResolution { targetFps = 75 }
+  test.eq(settings.label("targetFps"), "75 FPS", "the game's own rate is on the list")
+  test.eq(engine.dynamicResolution().enabled, true, "only the fields given change")
+  settings.reset("targetFps")
+  settings.reset("dynamicResolution")
+  test.eq(engine.dynamicResolution().enabled, false)
 
   -- The window's size: a list of sizes with the window's own on it; saved as the window's size keys
   local before = settings.get("resolution")

@@ -3,6 +3,24 @@
 // Plain data: the renderer applies it (Renderer::setMsaa and friends) and the engine, the pause menu and the editor
 // pass it around.
 
+#include <algorithm>
+#include <cmath>
+
+// Dynamic resolution (Engine::setDynamicResolution, dynamicResolution.h): while on, the render scale drops below the
+// one chosen, down to minScale, when the GPU cannot keep up with targetFps. Off by default.
+struct DynamicResolutionSettings {
+  bool enabled = false;
+  float targetFps = 60.0f; // 20 to 240
+  float minScale = 0.6f;   // 0.5 to 1: the lowest render scale it may use
+
+  DynamicResolutionSettings clamped() const {
+    DynamicResolutionSettings result = *this;
+    result.targetFps = std::isfinite(targetFps) ? std::clamp(targetFps, 20.0f, 240.0f) : 60.0f;
+    result.minScale = std::isfinite(minScale) ? std::clamp(minScale, 0.5f, 1.0f) : 0.6f;
+    return result;
+  }
+};
+
 // The defaults: MSAA 2x on, FXAA and FSR off. Also what deterministic runs (tools/regression.py) use.
 struct AntialiasingSettings {
   // Samples per pixel of the 3D scene: 0 (off), 2, 4 or 8. Other numbers snap down to one of these, and the GPU's
@@ -16,6 +34,7 @@ struct AntialiasingSettings {
   // RCAS sharpening attenuation in stops, kMinFsrSharpness to kMaxFsrSharpness: 0 is the sharpest, each stop halves the
   // strength (2 is subtle). AMD's default is 0.2.
   float fsrSharpness = 0.2f;
+  DynamicResolutionSettings dynamicResolution;
 };
 
 constexpr float kMinFsrSharpness = 0.0f;

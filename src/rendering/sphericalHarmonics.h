@@ -2,7 +2,7 @@
 // Diffuse light as order-2 spherical harmonics: nine RGB coefficients describe the cosine-weighted average of an
 // environment around every direction (irradiance divided by PI, which the lit shader multiplies by the albedo), in
 // place of an irradiance cube map. Smooth by nature, so it fits what diffuse light is, and small enough to pass as
-// uniforms with each reflection probe.
+// uniforms with each cubemap.
 //
 // The coefficients are stored ready to use: the cosine lobe's convolution (A_l / PI) and the basis functions' constants
 // are folded in, so the shader only evaluates the polynomials

@@ -359,8 +359,11 @@ private:
   void handleClickSelection(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   void drawSelectionBoxes(SystemManager &systemManager, ComponentManager &componentManager);
   void drawProbeBox(SystemManager &systemManager, ComponentManager &componentManager, Entity entity);
-  // The Reflection Probe section of the Properties panel (its fields, whether the baked file is up to date, Bake)
-  void drawReflectionProbe(Engine &engine, Entity entity, struct ReflectionProbe &probe);
+  // The Cubemap section of the Properties panel (its fields, whether the baked file is up to date, Bake)
+  void drawCubemap(Engine &engine, Entity entity, struct Cubemap &probe);
+  void drawLightProbeVolume(Engine &engine, Entity entity, struct LightProbeVolume &volume);
+  // A selected light probe volume's box and points
+  void drawLightProbeGizmo(SystemManager &systemManager, ComponentManager &componentManager, Entity entity);
   // A selected joint over the scene: its anchor, axis, limits (an arc for a hinge) and the line to what it holds on to
   void drawJointGizmo(SystemManager &systemManager, ComponentManager &componentManager, Entity entity);
   // A selected light over the scene: a dot where it is, and for a directional or spot light an arrow along its world
@@ -429,6 +432,7 @@ private:
   bool m_showWorld = false;
   // The scatter brush (see scatter())
   Scatter m_scatter;
+  bool m_bakeCubemapsNext = false; // Bake All: once the lighting is done
   bool m_showScatter = false;
   bool m_scatterStroke = false;     // a stroke (the left button held after a press in the view) is going on
   glm::vec3 m_scatterLastDab{0.0f}; // where the stroke last added or removed

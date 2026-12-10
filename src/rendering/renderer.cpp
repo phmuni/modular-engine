@@ -380,18 +380,28 @@ ViewRect Renderer::viewRect() const {
 void Renderer::setRenderScale(float scale) {
   // NaN would survive the clamp and size the targets with garbage
   m_renderScale = std::isnan(scale) ? 1.0f : std::clamp(scale, kMinRenderScale, kMaxRenderScale);
+  m_drawScale = m_renderScale;
   if (m_window) // before init() the scale waits for the targets to be made
     updateTargets();
 }
 
-// The scene's targets follow the screen's size times the render scale; the screen is only drawn onto at the end
+void Renderer::setDrawScale(float scale) {
+  const float clamped = std::isnan(scale) ? m_renderScale : std::clamp(scale, kMinRenderScale, m_renderScale);
+  if (clamped == m_drawScale)
+    return;
+  m_drawScale = clamped;
+  if (m_window)
+    updateTargets();
+}
+
+// The scene's targets follow the screen's size times the draw scale; the screen is only drawn onto at the end
 void Renderer::updateTargets() {
   // A target larger than the GPU allows would fail to be created: a 4K screen at 200 % is already 7680 pixels wide
   static GLint maxSize = 0;
   if (!maxSize)
     glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxSize);
   const auto scaled = [&](int pixels) {
-    return std::clamp(static_cast<int>(std::lround(static_cast<double>(pixels) * m_renderScale)), 1,
+    return std::clamp(static_cast<int>(std::lround(static_cast<double>(pixels) * m_drawScale)), 1,
                       std::max(static_cast<int>(maxSize), 1));
   };
   m_renderWidth = scaled(getViewWidth());
