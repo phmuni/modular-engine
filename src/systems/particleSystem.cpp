@@ -219,7 +219,7 @@ void ParticleSystem::updateParticles(ParticleEmitter &emitter, Entity entity, fl
 
     if (emitter.distBasedColor) {
       float distUpdated = glm::length(worldAttractPoint - p.position);
-      float t = glm::clamp(distUpdated / emitter.colorRadius, 0.0f, 1.0f);
+      float t = glm::clamp(distUpdated / glm::max(emitter.colorRadius, 0.0001f), 0.0f, 1.0f);
       p.color = glm::mix(emitter.endColor, emitter.startColor, t);
     } else {
       float t = 1.0f - (p.life / p.maxLife);
@@ -268,13 +268,16 @@ void ParticleSystem::render(SystemManager &systemManager) {
 
   size_t additiveCount = 0;
   size_t alphaCount = 0;
-  m_componentManager.forEachComponent<ParticleEmitter>([&](Entity /*entity*/, ParticleEmitter &emitter) {
-    (emitter.additiveBlending ? additiveCount : alphaCount) += emitter.particles.size();
+  m_componentManager.forEachComponent<ParticleEmitter>([&](Entity entity, ParticleEmitter &emitter) {
+    if (!m_componentManager.has<Hidden>(entity))
+      (emitter.additiveBlending ? additiveCount : alphaCount) += emitter.particles.size();
   });
   additiveVertices.reserve(additiveCount);
   alphaVertices.reserve(alphaCount);
 
-  m_componentManager.forEachComponent<ParticleEmitter>([&](Entity /*entity*/, ParticleEmitter &emitter) {
+  m_componentManager.forEachComponent<ParticleEmitter>([&](Entity entity, ParticleEmitter &emitter) {
+    if (m_componentManager.has<Hidden>(entity))
+      return; // not drawn, as the rest of the entity; its particles live on
     auto &target = emitter.additiveBlending ? additiveVertices : alphaVertices;
     for (const auto &p : emitter.particles) {
       if (p.life > 0.0f) {
