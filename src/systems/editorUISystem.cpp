@@ -922,6 +922,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   handleSceneShortcuts(engine, systemManager);
   handleHistoryShortcuts(engine, systemManager);
   handleEditShortcuts(engine, systemManager, componentManager);
+  m_explorerFocused = false; // set again as it is drawn, below
   beginEditTracking(engine);
   if (panels)
     renderSettingsPanel(engine, entityManager, systemManager, componentManager);
@@ -1049,7 +1050,9 @@ void EditorUISystem::handleEditShortcuts(Engine &engine, SystemManager &systemMa
   } else if (!io.KeyCtrl && !io.KeyShift) {
     if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false))
       deleteSelected(engine, systemManager, componentManager);
-    else if (ImGui::IsKeyPressed(ImGuiKey_F2, false) && selectedEntity != -1 && !engine.isTesting())
+    else if ((ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) &&
+             m_explorerFocused && m_renamingEntity == -1 && selectedEntity != -1 && !engine.isTesting() &&
+             !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
       beginRename(componentManager, selectedEntity);
     else if (ImGui::IsKeyPressed(ImGuiKey_F, false) && selectedEntity != -1)
       focusEntity(engine, systemManager, componentManager, selectedEntity);
@@ -1066,6 +1069,8 @@ void EditorUISystem::beginRename(ComponentManager &componentManager, Entity enti
 
 void EditorUISystem::focusEntity(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
                                  Entity entity) {
+  if (!engine.isFrozen()) // while the game runs, the camera is the game's
+    return;
   Camera *cam = engine.getActiveCamera();
   if (!cam || entity == -1 || !engine.getEntityManager().isAlive(entity))
     return;
@@ -1088,6 +1093,7 @@ void EditorUISystem::focusEntity(Engine &engine, SystemManager &systemManager, C
   }
   const float dist = std::clamp(radius * 2.8f, 3.0f, 60.0f);
   glm::vec3 dir = glm::length(cam->front) > 1e-4f ? glm::normalize(cam->front) : glm::normalize(glm::vec3(0.4f, -0.35f, -0.85f));
+  systemManager.getSystem<CameraSystem>().editorTookCamera(); // or a CameraRig would put it back
   cam->lookAt(target - dir * dist, target);
 }
 
@@ -1276,9 +1282,9 @@ void EditorUISystem::entityContextMenu(Engine &engine, SystemManager &systemMana
     renderCreateEntityMenuItems(engine, systemManager, componentManager, entity);
     ImGui::EndMenu();
   }
-  if (ImGui::MenuItem("Focus", "F"))
+  if (ImGui::MenuItem("Focus", "F", false, engine.isFrozen()))
     focusEntity(engine, systemManager, componentManager, entity);
-  if (ImGui::MenuItem("Rename", "F2", false, !testing))
+  if (ImGui::MenuItem("Rename", "Enter", false, !testing))
     beginRename(componentManager, entity);
   ImGui::Separator();
   if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, !testing))
@@ -3769,6 +3775,7 @@ void EditorUISystem::renderSceneExplorer(Engine &engine, SystemManager &systemMa
 
   // Docked at the left, the top part of the column (Settings is below it)
   ImGui::Begin("Scene Explorer");
+  m_explorerFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
 
   ImVec2 avail = ImGui::GetContentRegionAvail();
   float buttonHeight = ImGui::GetFrameHeightWithSpacing();

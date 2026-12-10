@@ -580,9 +580,10 @@ private:
   bool renderParticleInspector(Entity entity, ComponentManager &componentManager);
   bool renderMaterialInspector(Engine &engine, Entity entity, ComponentManager &componentManager,
                                ResourceSystem &resourceSystem, RenderSystem &renderSystem, SDL_Window *window);
-  // Inline rename in Scene Explorer (F2 or right-click > Rename)
+  // Inline rename in Scene Explorer (Enter or right-click > Rename)
   Entity m_renamingEntity = -1;
   bool m_renameFocus = false;
+  bool m_explorerFocused = false; // last frame: Enter renames only there
   char m_renameBuf[128] = "";
   void beginRename(ComponentManager &componentManager, Entity entity);
   // Frame the active camera on the selected entity (F or double-click in Explorer)
