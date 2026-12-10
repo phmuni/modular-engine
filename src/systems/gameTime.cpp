@@ -68,5 +68,5 @@ void GameTime::tick(float deltaTime) {
 
 void GameTime::clear() {
   m_timers.clear();
-  m_elapsed = 0.0f;
+  m_elapsed = 0.0;
 }

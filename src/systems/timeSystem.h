@@ -2,6 +2,7 @@
 // Frame timing: delta time and elapsed time tracking.
 
 #include "foundation/ecs/systemManager.h"
+#include <cstdint>
 
 class TimeSystem : public BaseSystem {
 private:
@@ -9,8 +10,7 @@ private:
   float m_unscaledDeltaTime = 0.0f; // real time between frames
   float m_timeScale = 1.0f;
   bool m_paused = false;
-  float m_lastFrameTime = 0.0f;
-  float m_startTime = 0.0f;
+  uint64_t m_lastFrameNs = 0;
   float m_fixedStep = 0.0f; // when set, every frame lasts exactly this long, whatever the clock says
 
 public:
@@ -19,6 +19,8 @@ public:
 
   void begin();
   void update();
+  // The same at a given time of the clock, in nanoseconds
+  void update(uint64_t nowNs);
 
   // Simulation time (particles, game logic)
   float getDeltaTime() const;
@@ -29,12 +31,7 @@ public:
   void setTimeScale(float scale) { m_timeScale = scale > 0.0f ? scale : 0.0f; } // NaN too: it would poison every step
   bool isPaused() const { return m_paused; }
   void setPaused(bool paused) { m_paused = paused; }
-  float getLastFrameTime() const;
-  float getTimeSinceStart() const;
 
   // Repeatable runs: each frame advances time by `seconds` (0 goes back to real time)
   void setFixedStep(float seconds) { m_fixedStep = seconds; }
-
-  void setDeltaTime(float dt);
-  void setLastFrameTime(float time);
 };

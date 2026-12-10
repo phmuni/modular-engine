@@ -5,6 +5,7 @@
 #include "foundation/core/engine.h"
 #include "rendering/resources/material.h"
 #include "systems/resourceSystem.h"
+#include "systems/timeSystem.h"
 #include "testing.h"
 #include <memory>
 
@@ -232,4 +233,21 @@ TEST_CASE(camera_rig) {
     CHECK(engine.camera().isFollowing());
   });
   steps.seconds(3.0f, [&engine]() { CHECK_NEAR(engine.camera().position(), glm::vec3(20, 4, 7), 0.1f); });
+}
+
+// Frames measure the same however long the game has been open
+TEST_CASE(time_frames_stay_exact_after_days) {
+  (void)engine;
+  (void)steps;
+  TimeSystem time;
+  const uint64_t frame = 8333333; // 120 frames per second
+  uint64_t now = uint64_t{100} * 3600 * 1000000000; // 100 hours
+  time.update(now);
+  for (int i = 0; i < 50; ++i) {
+    now += frame;
+    time.update(now);
+    CHECK_NEAR(time.getDeltaTime(), 1.0f / 120.0f, 1e-6f);
+  }
+  time.update(now - frame); // a clock that went back gives no time, not a huge one
+  CHECK_NEAR(time.getDeltaTime(), 0.0f, 1e-9f);
 }

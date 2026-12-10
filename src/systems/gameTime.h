@@ -22,7 +22,7 @@ public:
   bool isPaused() const;
   void setPaused(bool paused);
   // Seconds of game time since the game started, and the length of this frame in it
-  float elapsed() const { return m_elapsed; }
+  float elapsed() const { return static_cast<float>(m_elapsed); }
   float delta() const { return m_delta; }
 
   // Calls `action` once after `seconds` of game time, or every `seconds`; returns a handle for cancel. Called
@@ -54,6 +54,6 @@ private:
   Engine &m_engine;
   std::vector<Timer> m_timers;
   int m_nextId = 1;
-  float m_elapsed = 0.0f;
+  double m_elapsed = 0.0; // a float would stop adding up short frames exactly after some hours
   float m_delta = 0.0f;
 };
