@@ -255,3 +255,47 @@ TEST_CASE(input_mouse_capture_and_cursor) {
   engine.setCursorVisible(true);
   CHECK(engine.isCursorVisible());
 }
+
+// Cmd (the Windows key) begins a system shortcut, and the system may keep the release of what was held: macOS's
+// Cmd+Shift+5 left the walking key down for good
+TEST_CASE(input_system_shortcut_lets_go_of_held_keys) {
+  InputSystem &input = engine.input();
+  const auto key = [](SDL_Scancode code, bool down, SDL_Keymod mod, bool repeat = false) {
+    SDL_Event event{};
+    event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+    event.key.windowID = windowId();
+    event.key.scancode = code;
+    event.key.down = down;
+    event.key.mod = mod;
+    event.key.repeat = repeat;
+    push(event);
+  };
+  steps.step(1, [key]() { key(SDL_SCANCODE_W, true, SDL_KMOD_NONE); });
+  steps.step(1, [&input, key]() {
+    CHECK(input.isKeyDown(SDL_SCANCODE_W));
+    key(SDL_SCANCODE_LGUI, true, SDL_KMOD_LGUI);
+  });
+  steps.step(1, [&input, key]() {
+    CHECK(!input.isKeyDown(SDL_SCANCODE_W));
+    CHECK(input.wasKeyReleased(SDL_SCANCODE_W));
+    // The rest of the shortcut, and the held key repeating: the system's
+    key(SDL_SCANCODE_W, true, SDL_KMOD_LGUI, true);
+    key(SDL_SCANCODE_5, true, SDL_KMOD_LGUI);
+  });
+  steps.step(1, [&input, key]() {
+    CHECK(!input.isKeyDown(SDL_SCANCODE_W));
+    CHECK(!input.isKeyDown(SDL_SCANCODE_5));
+    CHECK(!input.wasKeyPressed(SDL_SCANCODE_5));
+    key(SDL_SCANCODE_LGUI, false, SDL_KMOD_NONE); // W and 5 came up, but nobody said so
+  });
+  steps.step(2, [&input, key]() {
+    CHECK(!input.isKeyDown(SDL_SCANCODE_W));
+    key(SDL_SCANCODE_W, true, SDL_KMOD_NONE); // pressed again: the game's, as ever
+  });
+  steps.step(1, [&input, key]() {
+    CHECK(input.isKeyDown(SDL_SCANCODE_W));
+    CHECK(input.wasKeyPressed(SDL_SCANCODE_W));
+    key(SDL_SCANCODE_W, false, SDL_KMOD_NONE);
+  });
+  steps.step(1, [&input]() { CHECK(!input.isKeyDown(SDL_SCANCODE_W)); });
+}

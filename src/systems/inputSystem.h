@@ -205,6 +205,7 @@ private:
   std::unordered_map<SDL_Scancode, Toggle> m_toggleKeyBinds;
   std::unordered_map<SDL_Scancode, bool> m_prevKeyState;
 
+  void releaseKeys(); // as if every key held were let go
   void processToggleKeys(SystemManager &systemManager);
 
   struct GamepadState {

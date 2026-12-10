@@ -148,6 +148,14 @@ void InputSystem::update(bool *running, SystemManager &systemManager) {
       // focused too: they are the developer's, not the game's
       if (isDebugKey(event.key.scancode))
         m_debugKeys[event.key.scancode] = true;
+      // Cmd (the Windows key) starts system shortcuts, like the screenshot one, which can take the release of the keys
+      // held: they are let go here, and those pressed with it are the system's
+      if (event.key.scancode == SDL_SCANCODE_LGUI || event.key.scancode == SDL_SCANCODE_RGUI) {
+        if (!event.key.repeat)
+          releaseKeys();
+      } else if ((event.key.mod & SDL_KMOD_GUI) != 0) {
+        break;
+      }
       // A key the UI used (typing in a field, Enter on a button) is not a game key press, nor is the editor's undo and
       // redo (Ctrl+Z, Ctrl+Y) and edit keys (Ctrl+D, Ctrl+C, Ctrl+V, Delete). Releases always count.
       if (!usedByUI) {
@@ -304,6 +312,13 @@ void InputSystem::startTextInput(const std::string &initial, size_t maxLength) {
 }
 
 void InputSystem::stopTextInput() { m_textInputWanted = false; }
+
+void InputSystem::releaseKeys() {
+  for (int key = 0; key < SDL_SCANCODE_COUNT; ++key) {
+    m_released[key] = m_released[key] || m_keys[key];
+    m_keys[key] = false;
+  }
+}
 
 bool InputSystem::rumble(float low, float high, float seconds) {
   auto strength = [](float value) { return static_cast<Uint16>(std::clamp(value, 0.0f, 1.0f) * 65535.0f); };
