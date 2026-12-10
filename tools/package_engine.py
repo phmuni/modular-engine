@@ -19,11 +19,15 @@ compiler), while Lua projects need nothing else.
 """
 
 import argparse
+import os
 import platform
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+# not a bare -j: with Makefiles that is a compiler per source file at once, and the computer runs out of memory
+BUILD_JOBS = str(max(1, min((os.cpu_count() or 1) - 2, 8)))
 
 ENGINE_DIR = Path(__file__).resolve().parent.parent
 # What a run leaves next to the programs
@@ -58,7 +62,7 @@ def main():
     build = Path(args.build_dir).resolve()
     run(["cmake", "-S", str(ENGINE_DIR), "-B", str(build), "-DCMAKE_BUILD_TYPE=Release",
          "-DMODULAR_ENGINE_BUILD_EXAMPLES=OFF", f"-DMODULAR_ENGINE_BIN_DIR={build / 'bin'}", *args.cmake_arg])
-    run(["cmake", "--build", str(build), "--config", "Release", "--target", "launcher", "runner", "-j"])
+    run(["cmake", "--build", str(build), "--config", "Release", "--target", "launcher", "runner", "-j", BUILD_JOBS])
 
     package = ENGINE_DIR / "dist" / f"modular-engine-{platform_name()}"
     shutil.rmtree(package, ignore_errors=True)

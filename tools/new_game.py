@@ -16,11 +16,15 @@ first if needed.
 """
 
 import argparse
+import os
 import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+# not a bare -j: with Makefiles that is a compiler per source file at once, and the computer runs out of memory
+BUILD_JOBS = str(max(1, min((os.cpu_count() or 1) - 2, 8)))
 
 ENGINE_DIR = Path(__file__).resolve().parent.parent
 TEMPLATES = ENGINE_DIR / "templates"
@@ -93,7 +97,7 @@ def ensure_runner():
     print("Building the Lua runner (once)...")
     build = ENGINE_DIR / "build"
     steps = [["cmake", "-S", str(ENGINE_DIR), "-B", str(build)],
-             ["cmake", "--build", str(build), "--target", "runner", "-j"]]
+             ["cmake", "--build", str(build), "--target", "runner", "-j", BUILD_JOBS]]
     for step in steps:
         if subprocess.run(step).returncode != 0:
             return False
@@ -137,7 +141,7 @@ def create(folder, name, kind, empty=False):
     if kind == "mixed":
         copy_template("common/lua", folder)  # the editor's Lua settings and API definitions
     fill_placeholders(folder, name)
-    return ["cmake -B build && cmake --build build -j", f"./bin/{name}"]
+    return ["cmake -B build && cmake --build build -j 8", f"./bin/{name}"]
 
 
 def main():

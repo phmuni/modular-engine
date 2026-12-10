@@ -3,7 +3,7 @@
 A game on [modular-engine](https://github.com/phmuni/modular-engine), in C++ and Lua.
 
 ```bash
-cmake -B build && cmake --build build -j     # Release; add -DCMAKE_BUILD_TYPE=Debug to debug
+cmake -B build && cmake --build build -j 8   # Release; add -DCMAKE_BUILD_TYPE=Debug to debug
 ./bin/MyGame
 ```
 

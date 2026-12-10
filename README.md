@@ -395,7 +395,7 @@ A game is its own project, in one of three kinds:
 The **launcher** creates, builds and plays them. Build the engine once, then open it:
 
 ```bash
-cmake -B build && cmake --build build -j
+cmake -B build && cmake --build build -j 8
 ./bin/launcher/launcher
 ```
 

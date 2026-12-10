@@ -29,6 +29,9 @@ import tempfile
 import time
 import zlib
 
+# not a bare -j: with Makefiles that is a compiler per source file at once, and the computer runs out of memory
+BUILD_JOBS = str(max(1, min((os.cpu_count() or 1) - 2, 8)))
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.path.join(ROOT, "bin")
 ENGINE = os.path.join(BIN, "engine.exe" if os.name == "nt" else "engine")
@@ -192,7 +195,7 @@ def main():
     options = parser.parse_args()
 
     if options.build:
-        subprocess.run(["cmake", "--build", "build", "-j"], cwd=ROOT, check=True)
+        subprocess.run(["cmake", "--build", "build", "-j", BUILD_JOBS], cwd=ROOT, check=True)
     if not os.path.exists(ENGINE):
         sys.exit(f"{ENGINE} not found; build the engine first (or pass --build)")
 

@@ -131,7 +131,7 @@ def main():
                         help="which C++ and mixed projects to build and run (default: all four)")
     parser.add_argument("--work-dir", help="where the projects are made (default: a temporary folder)")
     parser.add_argument("--cmake-arg", action="append", default=[], help="an extra argument for the cmake of C++ projects")
-    parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 2, help="parallel compile jobs")
+    parser.add_argument("-j", "--jobs", type=int, default=max(1, min((os.cpu_count() or 1) - 2, 8)), help="parallel compile jobs")
     options = parser.parse_args()
 
     known = [name for name, _, _ in PROJECTS] + [ALIENS]

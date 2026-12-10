@@ -281,6 +281,13 @@ private:
   std::function<void()> m_finished;
 };
 
+// How many files to compile at once. Never a bare -j: with Makefiles it means no limit, and a compiler per source file
+// (over a hundred, of 100 MB and more each) takes all the memory and freezes the computer.
+std::string parallelJobs() {
+  const unsigned cores = std::thread::hardware_concurrency();
+  return " -j " + std::to_string(cores > 2 ? std::min(cores - 2, 8u) : 1u);
+}
+
 // --- Creating projects (the window and --create share it) ---------------------------------------------------------
 
 enum class ExampleGame { Coins, Aliens, Knight };
@@ -296,7 +303,7 @@ struct ProjectFiles {
   std::vector<std::string> buildRunnerCommands(const Toolchain &toolchain) const {
     const fs::path build = engineDir / "build";
     return {toolchain.command("-S " + quoted(engineDir) + " -B " + quoted(build)),
-            toolchain.command("--build " + quoted(build) + " --target runner -j")};
+            toolchain.command("--build " + quoted(build) + " --target runner" + parallelJobs())};
   }
 
   // The template's files into the project (a C++ + Lua project is the C++ template with the mixed one over it),
@@ -485,7 +492,7 @@ struct Exporter {
     const fs::path build = releaseDir(project);
     return {toolchain.command("-S " + quoted(project.path) + " -B " + quoted(build) +
                               " -DCMAKE_BUILD_TYPE=Release -DMODULAR_ENGINE_GAME_OUTPUT_DIR=" + quoted(build / "bin")),
-            toolchain.command("--build " + quoted(build) + " --config Release -j")};
+            toolchain.command("--build " + quoted(build) + " --config Release" + parallelJobs())};
   }
 
   // The game from the built program, SDL, the engine's assets and the project's assets into outputDir; returns what
@@ -977,7 +984,7 @@ private:
     std::vector<std::string> commands;
     if (!fs::exists(buildDir / "CMakeCache.txt"))
       commands.push_back(toolchain.command("-S " + quoted(project.path) + " -B " + quoted(buildDir)));
-    commands.push_back(toolchain.command("--build " + quoted(buildDir) + " -j"));
+    commands.push_back(toolchain.command("--build " + quoted(buildDir) + parallelJobs()));
     m_tasks.run("Building " + project.name, commands, [this, project, thenPlay](bool ok) {
       if (!ok) {
         say("The build of " + project.name + " failed; the output shows why", true);
@@ -1126,7 +1133,7 @@ int createFromCommandLine(const fs::path &engineDir, int argc, char **argv) {
   std::printf("Created %s (%s%s) in %s\n\n  cd %s\n", name.c_str(), typeName(project.type), empty ? ", empty" : "",
               folder.string().c_str(), folder.string().c_str());
   if (project.compiled())
-    std::printf("  cmake -B build && cmake --build build -j\n");
+    std::printf("  cmake -B build && cmake --build build -j 8\n");
   std::printf("  ./bin/%s\n", name.c_str());
   return 0;
 }
