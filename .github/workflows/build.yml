@@ -106,12 +106,13 @@ jobs:
           GALLIUM_DRIVER: llvmpipe
         run: python tools/run_tests.py -v tags
 
-      # Software OpenGL: the knight's long input tests take 40 to 120 s there, hence the longer limit
+      # Software OpenGL: the knight's long input tests take 40 to 120 s there, hence the longer limit. Two at a time:
+      # llvmpipe already spreads each test over the cores, and four at once took no less time
       - name: Behavior tests (Windows)
         if: runner.os == 'Windows'
         env:
           GALLIUM_DRIVER: llvmpipe
-        run: python tools/run_tests.py -j 4 --timeout 300
+        run: python tools/run_tests.py -j 2 --timeout 300
 
       - name: Create a project of each kind with the launcher
         shell: bash
