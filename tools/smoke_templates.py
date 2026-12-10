@@ -5,7 +5,7 @@ The six projects are the ones `launcher --create` makes: Lua, C++ and C++ + Lua 
 an empty project. Every game runs with --deterministic and `--script tools/smoke/<example|empty>.lua`, which plays it
 the way a player would, by clicking the buttons of its documents (ui.click): the example games go main menu -> Options
 -> Back -> Play -> pause menu (Options, Resume) -> game over (Try again, Main menu) -> Play; the empty ones open the
-pause menu, visit Options and Resume. Space Aliens (a Lua game under assets/games/aliens, started with `bin/engine aliens`)
+pause menu, visit Options and Resume. Space Aliens (a Lua game under examples/assets/games/aliens, started with `bin/engine aliens`)
 is played the same way by tools/smoke/aliens.lua, after the projects. A game fails the test when it exits with an error, hangs (timeout), logs an
 error (ERR or FTL lines, which include script errors) or never reaches the script's "SMOKE OK" line.
 

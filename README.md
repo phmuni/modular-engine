@@ -212,25 +212,25 @@ cmake --build build
 **3. Run:**
 
 ```bash
-./bin/engine              # Space Aliens (a Lua game, assets/games/aliens/)
+./bin/engine              # Space Aliens (a Lua game, examples/assets/games/aliens/)
 ./bin/engine blackhole    # Black hole
 ./bin/engine stress       # 2500 lit, shadowed boxes (for benchmarking)
 ./bin/engine view path/to/model.glb   # any OBJ or glTF/GLB, framed automatically
-./bin/engine scene [file.json]        # scene files in assets/scenes; [ and ] switch between them
+./bin/engine scene [file.json]        # scene files in examples/assets and assets/scenes; [ and ] switch between them
 ```
 
 In Space Aliens a chase camera follows the ship: `W` `A` `S` `D` or the arrows (or a gamepad's left stick) fly up, down and sideways, `Space` fires, `Esc` pauses, and four waves of aliens fly in from the far end into formations, shoot at the ship and dive at it.
 
-**Space Aliens is the reference for making a game with the engine**, and it is written the way a new game is: in Lua, with no C++ of its own (`examples/spaceAliens.h` only loads the scene and starts the game script, as the Lua runner does). Everything is in [`assets/games/aliens/`](assets/games/aliens/):
+**Space Aliens is the reference for making a game with the engine**, and it is written the way a new game is: in Lua, with no C++ of its own (`examples/spaceAliens.h` only loads the scene and starts the game script, as the Lua runner does). Everything is in [`examples/assets/games/aliens/`](examples/assets/games/aliens/):
 
 | File | What it shows |
 | --- | --- |
-| [`scene.json`](assets/games/aliens/scene.json) | The scene file: camera, sky, three directional lights, a particle starfield, the ship and the reticle (an entity with four children), and the collision layers that keep aliens and shots from hitting each other |
-| [`scripts/game.lua`](assets/games/aliens/scripts/game.lua) | The game script: formations, waves as a coroutine (`engine.run`, `wait`), dives and enemy fire, score and lives, the menus (`ui.menu`, `ui.pauseMenu`, `onMenuAction`), the HUD, saved best score (`save`), sounds and music |
-| [`scripts/ship.lua`](assets/games/aliens/scripts/ship.lua), [`alien.lua`](assets/games/aliens/scripts/alien.lua), [`shot.lua`](assets/games/aliens/scripts/shot.lua), [`explosion.lua`](assets/games/aliens/scripts/explosion.lua), [`camera.lua`](assets/games/aliens/scripts/camera.lua) | Entity scripts with `properties` (tunable in the editor's Properties panel), input actions and axes, tweens (`tween.value` flies an alien into its slot), collision events (`onOverlap`), ray tests against collision boxes (`physics.raycastBoxes`) and `camera.lookAt` (with an `up` that banks the chase camera with the ship) |
-| [`prefabs/`](assets/games/aliens/prefabs/) | The alien, the two kinds of shot and the explosion (one prefab for every color and size: its emitter is set from Lua and burst), spawned with `engine.spawn` |
-| [`ui/`](assets/games/aliens/ui/) | The HUD (a data model made with `ui.model`: `{{ score }}`, `data-class-*`) and the main menu, pause menu, Options and game over documents, built on the generic menu data model |
-| [`input.json`](assets/games/aliens/input.json) | The actions and axes, for keys and a gamepad |
+| [`scene.json`](examples/assets/games/aliens/scene.json) | The scene file: camera, sky, three directional lights, a particle starfield, the ship and the reticle (an entity with four children), and the collision layers that keep aliens and shots from hitting each other |
+| [`scripts/game.lua`](examples/assets/games/aliens/scripts/game.lua) | The game script: formations, waves as a coroutine (`engine.run`, `wait`), dives and enemy fire, score and lives, the menus (`ui.menu`, `ui.pauseMenu`, `onMenuAction`), the HUD, saved best score (`save`), sounds and music |
+| [`scripts/ship.lua`](examples/assets/games/aliens/scripts/ship.lua), [`alien.lua`](examples/assets/games/aliens/scripts/alien.lua), [`shot.lua`](examples/assets/games/aliens/scripts/shot.lua), [`explosion.lua`](examples/assets/games/aliens/scripts/explosion.lua), [`camera.lua`](examples/assets/games/aliens/scripts/camera.lua) | Entity scripts with `properties` (tunable in the editor's Properties panel), input actions and axes, tweens (`tween.value` flies an alien into its slot), collision events (`onOverlap`), ray tests against collision boxes (`physics.raycastBoxes`) and `camera.lookAt` (with an `up` that banks the chase camera with the ship) |
+| [`prefabs/`](examples/assets/games/aliens/prefabs/) | The alien, the two kinds of shot and the explosion (one prefab for every color and size: its emitter is set from Lua and burst), spawned with `engine.spawn` |
+| [`ui/`](examples/assets/games/aliens/ui/) | The HUD (a data model made with `ui.model`: `{{ score }}`, `data-class-*`) and the main menu, pause menu, Options and game over documents, built on the generic menu data model |
+| [`input.json`](examples/assets/games/aliens/input.json) | The actions and axes, for keys and a gamepad |
 
 [`tools/smoke/aliens.lua`](tools/smoke/aliens.lua) plays it from the main menu to the game over screen, and [`tests/lua/aliens.lua`](tests/lua/aliens.lua) tests its rules.
 
@@ -274,7 +274,7 @@ To save a frame without a window manager screenshot, pass `--screenshot <file.bm
 To turn what an example builds into a scene file, pass `--save-scene <file.json> [seconds]`; the engine runs that long (0 by default), saves and exits:
 
 ```bash
-./bin/engine blackhole --save-scene ../assets/scenes/black_hole.json 0.5
+./bin/engine blackhole --save-scene ../examples/assets/scenes/black_hole.json 0.5
 ```
 
 ### Regression tests
@@ -361,7 +361,7 @@ The frame profiler times the CPU side of every stage of the frame (input, script
 - **Command line:** `--benchmark 8 --profile` logs the table averaged over the measured frames after the statistics line; `--profile-cpu` leaves the GPU timers out.
 
 ```bash
-./bin/engine scene ../assets/scenes/character.json --deterministic --benchmark 4 --profile-cpu
+./bin/engine scene ../examples/assets/games/knight/scenes/character.json --deterministic --benchmark 4 --profile-cpu
 # [Profile]                                  cpu avg   cpu max   gpu avg   gpu max
 # [Profile] frame                              1.211     6.536         -         -
 # [Profile]   update                           0.090     0.374         -         -
@@ -817,7 +817,7 @@ that is not the end of a contact; a body that is destroyed (or rebuilt) while to
 The simulation steps at a fixed 60 Hz, writes dynamic bodies' and characters' Transforms, and takes Transforms moved
 by game code or the editor's gizmo as teleports; changing a `RigidBody` (or the entity's scale) rebuilds its body. Both
 components are saved in scenes and edited in the Properties panel, the simulation stands still while editing, and
-Stop rebuilds the bodies. [`assets/scenes/physics.json`](assets/scenes/physics.json) is a small example.
+Stop rebuilds the bodies. [`examples/assets/scenes/physics.json`](examples/assets/scenes/physics.json) is a small example.
 
 #### Collision layers
 
@@ -908,8 +908,8 @@ local ground = nav.nearest(self.position, 2)   -- the nearest walkable point wit
 ```
 
 Settings has "Show navigation", which draws the walkable polygons and the last path over the scene.
-[`assets/scenes/navigation.json`](assets/scenes/navigation.json) is a small maze where a character with the script
-[`nav_walker.lua`](assets/scripts/nav_walker.lua) walks to a target.
+[`examples/assets/scenes/navigation.json`](examples/assets/scenes/navigation.json) is a small maze where a character with the script
+[`nav_walker.lua`](examples/assets/scripts/nav_walker.lua) walks to a target.
 
 ### Enemies and navigation agents
 
@@ -941,13 +941,13 @@ centered on where the entity faces) and a physics ray from the eye to the target
 entities' own bodies and sensors are skipped). In the C++ API: `GameEntity::moveTo`, `stopMoving`, `agentState`,
 `agentVelocity`, `setAgentSpeed`, `canSee(target, SightOptions)`, `distanceTo`, and `NavAgent` on `EntityDesc::agent`.
 
-[`assets/scenes/character.json`](assets/scenes/character.json) has three enemy knights on top of the example of the
-animation sections, with [`assets/scripts/enemy_knight.lua`](assets/scripts/enemy_knight.lua) as the base to copy:
+[`examples/assets/games/knight/scenes/character.json`](examples/assets/games/knight/scenes/character.json) has three enemy knights on top of the example of the
+animation sections, with [`examples/assets/games/knight/scripts/enemy_knight.lua`](examples/assets/games/knight/scripts/enemy_knight.lua) as the base to copy:
 a small state machine in Lua (patrol between waypoints named in a `patrol` property, notice the knight with `canSee` or by
 being hit, chase with `moveTo` a few times a second, swing when in reach, give up after `loseTime` out of sight). The
 engine walks and sees; the decisions are the script's. The enemies swing with the animation's `damage` window
-and hurt through the player's own `takeDamage` field: [`knight.lua`](assets/scripts/knight.lua) keeps the health (a bar
-in [`assets/ui/knight/hud.rml`](assets/ui/knight/hud.rml)), takes no damage from an enemy in front of the raised shield
+and hurt through the player's own `takeDamage` field: [`knight.lua`](examples/assets/games/knight/scripts/knight.lua) keeps the health (a bar
+in [`examples/assets/games/knight/ui/hud.rml`](examples/assets/games/knight/ui/hud.rml)), takes no damage from an enemy in front of the raised shield
 (right mouse button) nor during the dodge's `invulnerable` window (Q), flinches with the `hit` layer, goes limp (a [ragdoll](#ragdoll), pushed away from the enemy) at
 zero and gets up at the start with the pose blending back. The enemies turn their heads toward the player while they see him ([look-at](#look-at)), and every knight's feet stand on the steps and the ramp ([foot IK](#foot-ik)). Settings > Debug views > "Show agents" draws each agent's next path corners, target,
 velocity and state, and the vision cone of what called `canSee` lately (green when it saw its target).
@@ -1005,9 +1005,9 @@ if knight.model:isRagdoll() then ... end           -- true while the bodies are 
 - **Stability**: capsules with friction, joint friction and damping, and more solver iterations than a prop gets; the knight comes to rest in
   about four seconds. A joint's limits are soft under a hard blow (the worst seen is a few degrees past).
 
-The example: the player knight and the enemy knights of [`character.json`](assets/scenes/character.json) and its training
-dummy go limp with a push away from the blow ([`knight.lua`](assets/scripts/knight.lua),
-[`enemy_knight.lua`](assets/scripts/enemy_knight.lua), [`knight_dummy.lua`](assets/scripts/knight_dummy.lua)), instead of the
+The example: the player knight and the enemy knights of [`character.json`](examples/assets/games/knight/scenes/character.json) and its training
+dummy go limp with a push away from the blow ([`knight.lua`](examples/assets/games/knight/scripts/knight.lua),
+[`enemy_knight.lua`](examples/assets/games/knight/scripts/enemy_knight.lua), [`knight_dummy.lua`](examples/assets/games/knight/scripts/knight_dummy.lua)), instead of the
 `Death_A` clip, and get up with the pose blending back (the player at the start; `K` toggles it).
 
 ### Skeletal animation
@@ -1028,7 +1028,7 @@ auto &animator = engine.get<Animator>(hero); // speed, time, loop, playing
 ```
 
 `./bin/engine view model.glb` plays an animated model's first clip and switches clips with `1`-`9`. The Properties
-panel picks a clip and scrubs through it; `Animator` is saved in scenes ([`assets/scenes/animation.json`](assets/scenes/animation.json)).
+panel picks a clip and scrubs through it; `Animator` is saved in scenes ([`examples/assets/scenes/animation.json`](examples/assets/scenes/animation.json)).
 [`tools/generateAnimatedTestModel.py`](tools/generateAnimatedTestModel.py) writes the small test model it uses
 ([`tools/generateRootMotionTestModel.py`](tools/generateRootMotionTestModel.py) the one for root motion), and
 [`tools/trimGlb.py`](tools/trimGlb.py) cuts a glTF down to some of its clips and nodes (it made the knight, below). Skinned
@@ -1042,7 +1042,7 @@ drawn in its rest pose and logged once). Morph targets are not supported.
 An `AnimationStateMachine` component drives an entity's `Animator` from a JSON file: states that play a clip (or a blend
 of clips), parameters the game sets, and transitions that cross-fade between states. A character is then driven by
 parameters (`speed`, `grounded`, a `jump` trigger) instead of calling `play` at the right moments.
-[`assets/animators/tentacle.json`](assets/animators/tentacle.json) is a small example for the tentacle model.
+[`examples/assets/animators/tentacle.json`](examples/assets/animators/tentacle.json) is a small example for the tentacle model.
 
 ```json
 {
@@ -1164,11 +1164,11 @@ hero.animationLayerState("upper");   // "attack"; "" for a layer the file has no
 engine.getAnimationState(hero.id(), "upper");
 ```
 
-In Lua: `hero:animationLayerState("upper")`. [`assets/animators/knight.json`](assets/animators/knight.json) is the knight's
+In Lua: `hero:animationLayerState("upper")`. [`examples/assets/games/knight/animators/knight.json`](examples/assets/games/knight/animators/knight.json) is the knight's
 machine: a locomotion blend by `speed` (Idle, Walking_A and Running_A at the speeds their feet cover, so they do not slide),
 jump, landing, dodge and death in the base, an `upper` layer for the sword swings (two in a combo if the button is pressed
-again) and the shield, and an additive `hit` layer. [`assets/scenes/character.json`](assets/scenes/character.json) puts it
-in a small level with [`assets/scripts/knight.lua`](assets/scripts/knight.lua) (`./bin/engine scene ../assets/scenes/character.json`:
+again) and the shield, and an additive `hit` layer. [`examples/assets/games/knight/scenes/character.json`](examples/assets/games/knight/scenes/character.json) puts it
+in a small level with [`examples/assets/games/knight/scripts/knight.lua`](examples/assets/games/knight/scripts/knight.lua) (`./bin/engine scene ../examples/assets/games/knight/scenes/character.json`:
 WASD runs, Shift walks, the mouse turns the camera, Space jumps, the left mouse button attacks, the right
 one blocks, Q dodges (by root motion, below), H plays a hit, K lies down). A training dummy stands a few steps ahead: the sword only hurts
 during the `damage` window of each swing (animation events, below), the dummy flinches once per swing whose blade passes through it,
@@ -1222,7 +1222,7 @@ so a script that wants a child's windows asks `child:inAnimationWindow(name)` ea
 `function onAnimationEvent(self, name, phase, layer)`, with `phase` "fire", "begin" or "end". The editor's inspector shows the
 open windows next to the state and the layers. The knight's machine has a `damage` window on each swing (found by
 measuring where the sword moves fast in front of it), `invulnerable` during the dodge and `step` at the two foot plants
-of the locomotion cycle; [`assets/scripts/knight.lua`](assets/scripts/knight.lua) asks the model whether `damage` is open
+of the locomotion cycle; [`examples/assets/games/knight/scripts/knight.lua`](examples/assets/games/knight/scripts/knight.lua) asks the model whether `damage` is open
 and sweeps the sword's hitbox ([bone sockets and hitboxes](#bone-sockets-weapon-hitboxes-and-hidden-parts)) while it is.
 
 ### Root motion
@@ -1271,7 +1271,7 @@ state, in the machine's file:
   (also `{ fade = 0.1, loop = false, rootMotion = true }`; C++: `play(clip, fade, loop, RootMotion{true, 2.0f, true})`). Playing
   it again without the option takes it back.
 
-The knight's dodge ([`assets/animators/knight.json`](assets/animators/knight.json)) is `Dodge_Forward` with
+The knight's dodge ([`examples/assets/games/knight/animators/knight.json`](examples/assets/games/knight/animators/knight.json)) is `Dodge_Forward` with
 `"rootMotion": { "scale": 6.3 }`: the clip moves its root 0.25 units in 0.4 s and the model is scaled 0.8, so the scale
 makes it cover about 1.2 m, what the script's push used to (the script only turns the knight toward the dodge). Death keeps
 its movement in the hips, below the root, so the mesh falls where the knight is. Costs nothing for the states without it.
@@ -1309,8 +1309,8 @@ drops so the lower foot reaches. It is opt-in per state machine, in the file, an
 - **Cost** (M-series Mac, Release): about 2 microseconds per character per frame on flat ground (three rays and a few
   matrix passes), the "foot ik" row of the profiler; 400 knights: 0.9 ms. Machines without the graph's `footIK` pay a branch.
 
-In the example, [`animators/knight.json`](assets/animators/knight.json) has `"footIK": true` and turns it off in the `air`,
-`landing` and `dead` states: walk the knight onto the steps of [`character.json`](assets/scenes/character.json) and its feet
+In the example, [`animators/knight.json`](examples/assets/games/knight/animators/knight.json) has `"footIK": true` and turns it off in the `air`,
+`landing` and `dead` states: walk the knight onto the steps of [`character.json`](examples/assets/games/knight/scenes/character.json) and its feet
 land on each one.
 
 ### Look-at
@@ -1336,7 +1336,7 @@ C++: `GameEntity::lookAt(point | entity, LookAtOptions)`, `stopLookAt()`, `isLoo
   points at the target, as far as `maxAngle` lets them. A skeleton without the bones ignores the call (logged once).
 - A machine's layers, foot IK and the rest of the pose are not touched: it works on the final pose, so it also turns the head over an
   attack. About 2.5 microseconds per entity per frame while it is on. The enemy knight
-  ([`enemy_knight.lua`](assets/scripts/enemy_knight.lua)) calls it while it sees the player and lets go when it does not.
+  ([`enemy_knight.lua`](examples/assets/games/knight/scripts/enemy_knight.lua)) calls it while it sees the player and lets go when it does not.
 
 ### Bone sockets, weapon hitboxes and hidden parts
 
@@ -1581,7 +1581,7 @@ if (engine.isColliding(player, door))
 
 Two static boxes (`Collision::isStatic`) are never reported, nor are boxes on layers that do not collide (see [Collision layers](#collision-layers)); `engine.raycast` takes a layer mask too. Pairs are found by sorting the boxes along one axis, not by testing every pair.
 
-`withModelCollision(fit)` sizes the box to the model's bounds as rotated and scaled, instead of a size you guess; `fit` below 1 makes a forgiving hitbox (Space Aliens' ship uses 0.6, in [`ship.lua`](assets/games/aliens/scripts/ship.lua)). The box does not rotate with the entity: after turning it a lot, call `engine.fitCollisionToModel(entity, fit)` again.
+`withModelCollision(fit)` sizes the box to the model's bounds as rotated and scaled, instead of a size you guess; `fit` below 1 makes a forgiving hitbox (Space Aliens' ship uses 0.6, in [`ship.lua`](examples/assets/games/aliens/scripts/ship.lua)). The box does not rotate with the entity: after turning it a lot, call `engine.fitCollisionToModel(entity, fit)` again.
 
 Rays find the nearest box along a line, optionally only entities with a given component. With the distance a fast object moves in a frame, they are a swept test that thin targets cannot slip through:
 
@@ -1653,7 +1653,7 @@ Parsing a large model is slow, so the first load writes the result to `bin/cache
 
 Textures go through the same idea. The first time one is loaded, a worker thread builds its mipmaps and, when the GPU supports S3TC, compresses it to BC1 (RGB) or BC3 (RGBA): 6 or 4 times less memory, and no PNG/JPEG decode afterwards, since the result is cached in `bin/cache/textures` (with both caches, the room and its 8192×8192 JPEG load in 65 ms in a Debug build, down from 3.5 s). Normal maps compress to BC5, which keeps their X and Y precisely (the shader rebuilds Z); a grayscale "normal map" is a height map, which some `.mtl` files give as `bump`, and is skipped with a warning. On the main thread, textures are then uploaded a few megabytes per frame (`EngineConfig::TEXTURE_UPLOAD_BUDGET`), smallest mip level first, so a large one appears blurry at once and sharpens over the next frames instead of stalling one; switching to the room scene went from a 540 ms frame to none above normal rendering. `EngineConfig::COMPRESS_TEXTURES` turns compression off.
 
-Lit geometry renders into a 16-bit floating-point target, so light can go past white. A tone mapping pass leaves colors below about 0.76 untouched and rolls brighter ones off smoothly, keeping their hue instead of clipping them; particles then draw on top in display space, where their colors and additive blending were tuned. Bloom (`F10`) spreads light brighter than `EngineConfig::BLOOM_THRESHOLD` (emission, strong highlights) through a mip chain and adds it at the end. [`assets/scenes/normal_maps.json`](assets/scenes/normal_maps.json) shows normal maps lit from the side by a point light with shadows.
+Lit geometry renders into a 16-bit floating-point target, so light can go past white. A tone mapping pass leaves colors below about 0.76 untouched and rolls brighter ones off smoothly, keeping their hue instead of clipping them; particles then draw on top in display space, where their colors and additive blending were tuned. Bloom (`F10`) spreads light brighter than `EngineConfig::BLOOM_THRESHOLD` (emission, strong highlights) through a mip chain and adds it at the end. [`examples/assets/scenes/normal_maps.json`](examples/assets/scenes/normal_maps.json) shows normal maps lit from the side by a point light with shadows.
 
 For direct ResourceSystem access and full API reference, explore [`src/systems/resourceSystem.h`](src/systems/resourceSystem.h).
 
@@ -1675,7 +1675,7 @@ print(e:shader(), e:shaderParam("dissolve"))
 e:setShader(nil)                                              -- standard shader again
 ```
 
-The file is GLSL 330 with a few additions, all optional (but it needs at least one of the two functions). [`assets/shaders/examples/`](assets/shaders/examples/) has three: `water.glsl` (waves and a see-through tint), `hologram.glsl` (emission, alpha and scan lines) and `dissolve.glsl` (a noise threshold with a burning edge). [`assets/scenes/custom_shaders.json`](assets/scenes/custom_shaders.json) shows them.
+The file is GLSL 330 with a few additions, all optional (but it needs at least one of the two functions). [`examples/assets/shaders/examples/`](examples/assets/shaders/examples/) has three: `water.glsl` (waves and a see-through tint), `hologram.glsl` (emission, alpha and scan lines) and `dissolve.glsl` (a noise threshold with a burning edge). [`examples/assets/scenes/custom_shaders.json`](examples/assets/scenes/custom_shaders.json) shows them.
 
 ```glsl
 #pragma blend                          // draw with alpha blending (the transparent pass)
@@ -1873,7 +1873,7 @@ sound.popMusic(fight)                                                         --
 
 ### Scenes
 
-A scene file is JSON with one object per entity: its name and its components. Missing fields take the component's defaults, so files can be short and written by hand ([`assets/scenes/playground.json`](assets/scenes/playground.json); [`point_shadows.json`](assets/scenes/point_shadows.json) shows two lights with cube-map shadows):
+A scene file is JSON with one object per entity: its name and its components. Missing fields take the component's defaults, so files can be short and written by hand ([`examples/assets/scenes/playground.json`](examples/assets/scenes/playground.json); [`point_shadows.json`](examples/assets/scenes/point_shadows.json) shows two lights with cube-map shadows):
 
 ```json
 {
@@ -2034,9 +2034,8 @@ unsaved edits); one still loading is unloaded once it is open.
   draws the selected model's bones in its pose (the selected bone brighter), or the bodies of a limp one.
 
 
-[`assets/worlds/demo.json`](assets/worlds/demo.json) is a small world: a hub scene
-([`assets/scenes/streaming.json`](assets/scenes/streaming.json), the knight of the Animation section) and four areas
-along a path (`assets/scenes/streaming/`). Run `./bin/engine scene ../assets/scenes/streaming.json` and walk the knight
+[`examples/assets/games/knight/scenes/streaming.json`](examples/assets/games/knight/scenes/streaming.json) is a small example: a hub
+with the knight of the Animation section, and four areas along a path (the `streaming/` folder next to it). Run `./bin/engine scene ../examples/assets/games/knight/scenes/streaming.json` and walk the knight
 down the path with WASD: the areas ahead appear and the ones behind go.
 
 ### Game UI
@@ -2076,7 +2075,7 @@ void update(Engine& engine, float dt) override {
 </rml>
 ```
 
-RCSS has no default style sheet, so give `div` a `display: block`. Lato is loaded as `font-family: LatoLatin`; `engine.loadUIFont` adds others. Clicks and key presses the UI uses don't reach the game, and `pointer-events: none` lets clicks pass through HUD areas. `F9` opens RmlUi's debugger to inspect elements and see style errors. The UI layer is drawn without MSAA and composited as it is: RmlUi's own multisampled layer, resolved with a blit, cost 0.6 ms a frame on macOS even for a four-pixel document (the edges of rounded boxes are the only visible difference), so `CMakeLists.txt` patches two lines of RmlUi's GL3 renderer at configure time. Lua can change a document's elements by id (`ui.text`, `ui.class`, `ui.style`), or bind it to a data model of its own (next section). The Space Aliens HUD ([`assets/games/aliens/ui/hud.rml`](assets/games/aliens/ui/hud.rml), driven by `game.lua`) is a complete example of the second, with its menus beside it.
+RCSS has no default style sheet, so give `div` a `display: block`. Lato is loaded as `font-family: LatoLatin`; `engine.loadUIFont` adds others. Clicks and key presses the UI uses don't reach the game, and `pointer-events: none` lets clicks pass through HUD areas. `F9` opens RmlUi's debugger to inspect elements and see style errors. The UI layer is drawn without MSAA and composited as it is: RmlUi's own multisampled layer, resolved with a blit, cost 0.6 ms a frame on macOS even for a four-pixel document (the edges of rounded boxes are the only visible difference), so `CMakeLists.txt` patches two lines of RmlUi's GL3 renderer at configure time. Lua can change a document's elements by id (`ui.text`, `ui.class`, `ui.style`), or bind it to a data model of its own (next section). The Space Aliens HUD ([`examples/assets/games/aliens/ui/hud.rml`](examples/assets/games/aliens/ui/hud.rml), driven by `game.lua`) is a complete example of the second, with its menus beside it.
 
 #### Data models in Lua
 
@@ -2202,7 +2201,7 @@ engine.get<Model>(id).occludable = false;           // saved in scenes as "occlu
 `engine.setOcclusionCulling` and `engine.occlusionCulling` are in Lua too, alongside the `occlusionCulling` player setting.
 In the editor, a model's Material inspector has **Occluder** and **Occludable**, Settings > Interface has **Occlusion
 culling**, Settings > Debug views has **Show occlusion buffer** (draws the depth buffer in the corner of the Game view),
-and Settings > Performance and F5 show how many models were hidden and the CPU time spent (`assets/scenes/dungeon.json` is
+and Settings > Performance and F5 show how many models were hidden and the CPU time spent (`examples/assets/scenes/dungeon.json` is
 an interior test scene of rooms and corridors with ~400 props).
 
 ### Window and render resolution
@@ -2506,7 +2505,7 @@ engine.ui().onMenuClosed([](const std::string &menu) { /* ... */ });
 **Another scene.** The game script runs across scene loads (levels keep their menus and score). When a scene replaces the
 open ones (`engine.loadScene`, the editor's File > Open), the game script and the `--script` one get
 `onSceneLoaded(path)`; a game whose scene that is not puts its menus, HUD (`ui.unload(path)` closes a document
-`ui.load` opened) and music away, as Space Aliens does ([`game.lua`](assets/games/aliens/scripts/game.lua)).
+`ui.load` opened) and music away, as Space Aliens does ([`game.lua`](examples/assets/games/aliens/scripts/game.lua)).
 
 The pause menu is the menu named `pause`: its actions call `onMenuAction("pause", name)`, and `onMenuOpened("pause")`
 and `onMenuClosed("pause")` tell when it opens and closes. A button that should
@@ -2638,7 +2637,7 @@ Check the [Issues](https://github.com/phmuni/modular-engine/issues) and [Project
 
 This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
 
-The knight (`assets/models/knight`, see its [LICENSE.txt](assets/models/knight/LICENSE.txt)) is from KayKit: Adventurers by
+The knight (`examples/assets/models/knight`, see its [LICENSE.txt](examples/assets/models/knight/LICENSE.txt)) is from KayKit: Adventurers by
 Kay Lousberg (www.kaylousberg.com), CC0.
 
 The libraries it is built with have licenses of their own, quoted in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt)

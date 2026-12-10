@@ -1,10 +1,10 @@
-// Generates assets/textures/skybox/space.png: an equirectangular (360 x 180 degree) panorama of stars and nebulae.
+// Generates examples/assets/textures/skybox/space.png: an equirectangular (360 x 180 degree) panorama of stars and nebulae.
 //
 // Everything is computed from the view direction (3D noise on the unit sphere), so the image has no seam at the
 // left/right edge and no pinching at the poles.
 //
 //   cc -O2 -o /tmp/generateSpaceSkybox tools/generateSpaceSkybox.c -lz -lm
-//   /tmp/generateSpaceSkybox assets/textures/skybox/space.png [width]
+//   /tmp/generateSpaceSkybox examples/assets/textures/skybox/space.png [width]
 
 #include <math.h>
 #include <stdint.h>

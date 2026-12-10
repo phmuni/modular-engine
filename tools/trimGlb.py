@@ -4,9 +4,9 @@ those need.
 
   python3 tools/trimGlb.py in.glb out.glb --clips Idle,Walking_A --drop 2H_Sword,Badge_Shield
 
-The knight (assets/models/knight) is Knight.glb from KayKit: Adventurers 1.0 (CC0), trimmed with:
+The knight (examples/assets/models/knight) is Knight.glb from KayKit: Adventurers 1.0 (CC0), trimmed with:
 
-  python3 tools/trimGlb.py Knight.glb assets/models/knight/knight.glb \\
+  python3 tools/trimGlb.py Knight.glb examples/assets/models/knight/knight.glb \\
     --clips Idle,Walking_A,Walking_Backwards,Running_A,Running_Strafe_Left,Running_Strafe_Right,Jump_Start,Jump_Idle,\\
 Jump_Land,Dodge_Forward,1H_Melee_Attack_Chop,1H_Melee_Attack_Slice_Diagonal,Block,Blocking,Block_Hit,Hit_A,Death_A \\
     --drop 1H_Sword_Offhand,Badge_Shield,Rectangle_Shield,Spike_Shield,2H_Sword

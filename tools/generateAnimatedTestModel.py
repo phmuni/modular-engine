@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes assets/models/tentacle/tentacle.glb: a small animated glTF for testing skeletal animation.
+"""Writes examples/assets/models/tentacle/tentacle.glb: a small animated glTF for testing skeletal animation.
 
 A tube skinned to a chain of four joints (each vertex shared by the two nearest, so it bends smoothly), a cube at its
 tip that is not skinned but hangs from the last joint (a rigid part), and two clips: "Sway" bends the chain from

@@ -1,4 +1,4 @@
--- Drives Space Aliens (assets/games/aliens, started with `engine aliens`) the way a player would: main menu ->
+-- Drives Space Aliens (examples/assets/games/aliens, started with `engine aliens`) the way a player would: main menu ->
 -- Options -> Back -> Play -> shots that hit the aliens score -> pause menu (Options, Resume) -> hits take the lives ->
 -- game over (Play again) -> pause menu -> Main menu -> Play. The ship fires on a (simulated) Space key press, with the
 -- ship moved under an alien to aim. tools/smoke_templates.py runs it.
