@@ -1,14 +1,19 @@
 # Builds the engine, its tools and a game of each kind on macOS, Linux and Windows, and checks that the launcher creates
 # projects that build. Linux also runs the behavior tests (tests/, tools/run_tests.py) on a virtual screen with Mesa's
-# software OpenGL, as the runners have no GPU. macOS runs them too, without failing the build (a runner's OpenGL is not
-# something to rely on). Windows has no OpenGL beyond 1.1 on a runner, so its tests run with Mesa's llvmpipe
-# (pal1000/mesa-dist-win, a pinned release) copied next to engine_tests.exe, and do not fail the build either.
+# software OpenGL, as the runners have no GPU. Windows has no OpenGL beyond 1.1 on a runner, so its tests run with Mesa's
+# llvmpipe (pal1000/mesa-dist-win, a pinned release) copied next to engine_tests.exe. macOS only builds: a runner's
+# OpenGL there is too slow and unreliable for the tests (hours, with many of them hanging until their timeout).
 name: Build
 
 on:
   push:
     branches: [main, ci]
   pull_request:
+
+# A new push to a branch (or pull request) cancels the run still going for an older one: only the latest is of interest
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -75,12 +80,7 @@ jobs:
         env:
           SDL_VIDEODRIVER: x11
           LIBGL_ALWAYS_SOFTWARE: "1"
-        run: xvfb-run -a -s "-screen 0 1280x720x24" python3 tools/run_tests.py -j 2
-
-      - name: Behavior tests (macOS, not required to pass)
-        if: runner.os == 'macOS'
-        continue-on-error: true
-        run: python3 tools/run_tests.py -j 2
+        run: xvfb-run -a -s "-screen 0 1280x720x24" python3 tools/run_tests.py -j 4
 
       # A runner has no GPU and Windows' own opengl32.dll is OpenGL 1.1. Mesa's opengl32.dll and libgallium_wgl.dll (its
       # software rasterizer, llvmpipe: OpenGL 4.5 core) in the folder of the program are loaded instead of the system's.
@@ -106,12 +106,12 @@ jobs:
           GALLIUM_DRIVER: llvmpipe
         run: python tools/run_tests.py -v tags
 
-      # Software OpenGL on two cores: the knight's long input tests take 40 to 120 s there, hence the longer limit
+      # Software OpenGL: the knight's long input tests take 40 to 120 s there, hence the longer limit
       - name: Behavior tests (Windows)
         if: runner.os == 'Windows'
         env:
           GALLIUM_DRIVER: llvmpipe
-        run: python tools/run_tests.py -j 2 --timeout 300
+        run: python tools/run_tests.py -j 4 --timeout 300
 
       - name: Create a project of each kind with the launcher
         shell: bash
@@ -145,11 +145,6 @@ jobs:
           SDL_VIDEODRIVER: x11
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: xvfb-run -a -s "-screen 0 1280x720x24" python3 tools/smoke_templates.py --cpp examples --work-dir "$RUNNER_TEMP"
-
-      - name: Smoke test of the projects' menus (macOS, not required to pass)
-        if: runner.os == 'macOS'
-        continue-on-error: true
-        run: python3 tools/smoke_templates.py --cpp examples --work-dir "$RUNNER_TEMP"
 
       - name: Smoke test of the projects' menus (Windows)
         if: runner.os == 'Windows'
