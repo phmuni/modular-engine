@@ -139,11 +139,8 @@ inline std::string relativePath(std::string_view absolutePath) {
   std::filesystem::path path(absolutePath);
   if (!path.is_absolute())
     return PathUtils::normalizeSeparators(std::string(absolutePath));
-  std::string relative = PathUtils::normalizeSeparators(path.lexically_relative(getBasePath()).string());
-  if (relative.empty())
-    return PathUtils::normalizeSeparators(path.string());
-  if (relative.compare(0, ENGINE_ASSETS_FOLDER.size(), ENGINE_ASSETS_FOLDER) == 0)
-    return std::string(ASSETS_PREFIX) + relative.substr(ENGINE_ASSETS_FOLDER.size());
+  // Before the path relative to the executable: extraAssetsDir() may be on another drive than it (Windows), where
+  // there is none
   if (!extraAssetsDir().empty()) {
     const std::string inside = PathUtils::normalizeSeparators(
         path.lexically_normal().lexically_relative(std::filesystem::path(extraAssetsDir()).lexically_normal()).string());
@@ -154,6 +151,11 @@ inline std::string relativePath(std::string_view absolutePath) {
         return asset;
     }
   }
+  std::string relative = PathUtils::normalizeSeparators(path.lexically_relative(getBasePath()).string());
+  if (relative.empty())
+    return PathUtils::normalizeSeparators(path.string());
+  if (relative.compare(0, ENGINE_ASSETS_FOLDER.size(), ENGINE_ASSETS_FOLDER) == 0)
+    return std::string(ASSETS_PREFIX) + relative.substr(ENGINE_ASSETS_FOLDER.size());
   return relative;
 }
 
