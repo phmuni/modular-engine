@@ -377,6 +377,14 @@ void RenderSystem::drawCustomShadowCasters(Shader &depthShader, const glm::mat4 
     depthShader.use(); // the caller goes on drawing with it (the next cascade or face)
 }
 
+glm::vec3 RenderSystem::areaSunDirection(const glm::vec3 &sceneDirection) const {
+  const auto unit = [](const glm::vec3 &v, const glm::vec3 &fallback) {
+    return glm::length(v) > 1e-4f ? glm::normalize(v) : fallback;
+  };
+  const glm::vec3 target = unit(m_areaEnv.sunDirection, glm::vec3(0.0f, -1.0f, 0.0f));
+  return unit(glm::mix(unit(sceneDirection, target), target, m_areaEnv.sunWeight), target);
+}
+
 RenderSystem::DirectionalShadow
 RenderSystem::renderDirectionalShadow(ComponentManager &componentManager, ResourceSystem &resourceSystem,
                                       TransformSystem &transformSystem, LightSystem &lightSystem, const Camera &camera,
@@ -396,6 +404,8 @@ RenderSystem::renderDirectionalShadow(ComponentManager &componentManager, Resour
   }
   if (!sun || m_shadowShaderHandle == 0)
     return shadow;
+  if (!m_capturing && m_areaEnv.sunWeight > 0.0f)
+    sunDirection = areaSunDirection(sunDirection); // the shadow falls where the lighting says it does
   shadow.active = true;
 
   gatherShadowCasters(componentManager, resourceSystem, transformSystem);
@@ -833,23 +843,17 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   std::vector<GpuLight> dirLights = lightSystem.directionalLights();
   if (!capture && m_areaEnv.sunWeight > 0.0f) {
     const float w = m_areaEnv.sunWeight;
-    const glm::vec3 targetDir = glm::length(m_areaEnv.sunDirection) > 1e-4f ? glm::normalize(m_areaEnv.sunDirection)
-                                                                            : glm::vec3(0.0f, -1.0f, 0.0f);
     if (!dirLights.empty()) {
       const glm::vec3 baseCol(dirLights[0].data[1]);
       const float baseInt = dirLights[0].data[1].w;
-      const glm::vec3 baseDirRaw(dirLights[0].data[2]);
-      const glm::vec3 baseDir = glm::length(baseDirRaw) > 1e-4f ? glm::normalize(baseDirRaw) : targetDir;
-      const glm::vec3 blendedDir = glm::mix(baseDir, targetDir, w);
       dirLights[0].data[1] =
           glm::vec4(glm::mix(baseCol, m_areaEnv.sunColor, w), glm::mix(baseInt, m_areaEnv.sunIntensity, w));
-      dirLights[0].data[2] =
-          glm::vec4(glm::length(blendedDir) > 1e-4f ? glm::normalize(blendedDir) : targetDir, 0.0f);
+      dirLights[0].data[2] = glm::vec4(areaSunDirection(glm::vec3(dirLights[0].data[2])), 0.0f);
     } else {
       GpuLight sun;
       sun.data[0] = glm::vec4(0.0f);
       sun.data[1] = glm::vec4(m_areaEnv.sunColor, m_areaEnv.sunIntensity * w);
-      sun.data[2] = glm::vec4(targetDir, 0.0f);
+      sun.data[2] = glm::vec4(areaSunDirection(m_areaEnv.sunDirection), 0.0f);
       sun.data[3] = glm::vec4(0.0f, 0.0f, 0.0f, static_cast<float>(LightType::Directional));
       sun.data[4] = glm::vec4(0.0f, 0.0f, 0.0f, -1.0f);
       dirLights.push_back(sun);

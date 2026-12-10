@@ -10,6 +10,7 @@
 #include "rendering/clusteredLights.h"
 #include "systems/cameraSystem.h"
 #include "systems/lightSystem.h"
+#include "systems/renderSystem.h"
 #include "systems/transformSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
@@ -364,5 +365,42 @@ TEST_CASE(light_current_scenes_load_unchanged) {
     CHECK_NEAR(light.range, 33.0f, 1e-4f);
     CHECK(testing::isNear(light.direction, glm::vec3(0.0f, 0.0f, -1.0f), 1e-5f));
     CHECK(testing::isNear(light.position, glm::vec3(0.25f, 0.5f, -0.75f), 1e-5f));
+  });
+}
+
+// An area's sun turns the shadow with the lighting, not the lighting alone
+TEST_CASE(light_area_sun_turns_the_shadow_too) {
+  const std::string dir = testing::tempDir("light_area_sun_shadow");
+  steps.step(0, [&engine]() {
+    makeFloor(engine);
+    engine.create("Pillar", Desc("box").at(0, 2.0f, 0).size(1, 4, 3).color(0.8f, 0.8f, 0.8f));
+    // The scene's sun casts to -X; the area's, to +X
+    engine.entities().create("Sun").withTransform(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -45.0f))
+        .withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.0f))).build();
+    aimCamera(engine, glm::vec3(0.0f, 40.0f, 20.0f), glm::vec3(0.0f, 0.0f, 0.0f));
+    SceneArea area;
+    area.scene = "nowhere.json";
+    area.load = AreaLoadMode::Script;
+    area.hasBounds = true;
+    area.min = glm::vec3(-100.0f);
+    area.max = glm::vec3(100.0f);
+    area.environment.enabled = true;
+    area.environment.overrideSun = true;
+    area.environment.sunDirection = glm::vec3(1.0f, -1.0f, 0.0f);
+    EntityManager &entities = engine.getEntityManager();
+    SceneWorld world;
+    world.areas = {area};
+    entities.setSceneWorld(entities.openScene("", ""), world);
+  });
+  steps.step(4, [&engine, dir]() { engine.captureScreenshot(dir + "/sun.bmp", 0.0f, false); });
+  steps.step(2, [&engine, dir]() {
+    CHECK_NEAR(engine.getSystemManager().getSystem<RenderSystem>().areaEnvironment().sunWeight, 1.0f, 1e-4f);
+    const Shot shot = readShot(engine, dir + "/sun.bmp");
+    if (shot.pixels.empty())
+      return;
+    const float lit = brightness(shot.at(glm::vec3(-4.0f, 0.0f, 0.0f)));
+    CHECK(lit > 100.0f);
+    CHECK(brightness(shot.at(glm::vec3(2.5f, 0.0f, 0.0f))) < lit * 0.05f);
+    CHECK(brightness(shot.at(glm::vec3(-2.5f, 0.0f, 0.0f))) > lit * 0.9f);
   });
 }

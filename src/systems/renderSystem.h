@@ -284,6 +284,8 @@ private:
     float texels[EngineConfig::SHADOW_CASCADES] = {};  // the world size of one shadow texel in each cascade
   };
   // The first directional light's shadow, in cascades fitted to the camera's view out to SHADOW_DISTANCE
+  // The sun's direction turned toward the area's, by how much of the area's sun applies
+  glm::vec3 areaSunDirection(const glm::vec3 &sceneDirection) const;
   DirectionalShadow renderDirectionalShadow(ComponentManager &componentManager, ResourceSystem &resourceSystem,
                                             TransformSystem &transformSystem, LightSystem &lightSystem,
                                             const Camera &camera, const glm::mat4 &view, float aspect);
