@@ -432,7 +432,7 @@ void EditorUISystem::renderViewportHint(SystemManager &systemManager) {
                                       ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs;
   if (ImGui::Begin("##viewportHint", nullptr, kFlags)) {
     if (cameraSystem.isNavigating()) {
-      ImGui::Text("Flying   speed x%.2f   Shift: faster   Q/E: down/up", cameraSystem.getFlySpeedScale());
+      ImGui::Text("Flying   speed x%.2f   Shift: faster   Q/E: up/down", cameraSystem.getFlySpeedScale());
     } else {
       ImGui::TextDisabled("Right-drag: look  |  WASD: fly  |  Wheel: speed  |  Drag an object: move it (Align on: onto surfaces)");
     }
@@ -612,10 +612,10 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
       engine.setDynamicResolution(dynamic);
     // Antialiasing and upscaling (graphicsSettings.h)
     {
-      static const char *const kMsaaNames[] = {"Off", "MSAA 2x", "MSAA 4x", "MSAA 8x"};
+      static const char *const kMsaaNames[] = {"Off", "2x", "4x", "8x"};
       const int samples = engine.msaa();
       int msaaIndex = samples >= 8 ? 3 : samples >= 4 ? 2 : samples >= 2 ? 1 : 0;
-      if (ImGui::Combo("Antialiasing", &msaaIndex, kMsaaNames, 4))
+      if (ImGui::Combo("MSAA", &msaaIndex, kMsaaNames, 4))
         engine.setMsaa(msaaIndex == 0 ? 0 : 1 << msaaIndex);
       if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Multisampling of the 3D scene (the GPU's maximum caps it). Also smooths the edges of "
@@ -870,8 +870,8 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     ImGui::BeginDisabled(!state.isToggled(Toggle::FreeCamera));
     ImGui::Indent();
     toggleCheckbox("Up / down", Toggle::FreeCameraVertical,
-                   "The free camera also moves up and down: Space / Q with the cursor locked, E / Q or Space /\n"
-                   "Ctrl while right-dragging. Off: it moves on the ground plane, at its height. Key: F4");
+                   "The free camera also moves up and down: Q / E (or Ctrl while right-dragging).\n"
+                   "Off: it moves on the ground plane, at its height. Key: F4");
     ImGui::Unindent();
     ImGui::EndDisabled();
     toggleCheckbox("Cursor lock", Toggle::CursorLock, "Holds the mouse for looking around (with the free camera on or while editing)");

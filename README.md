@@ -243,7 +243,7 @@ In the black hole example and the model viewer the camera orbits on its own: `â†
 | `F1` | Wireframe |
 | `F2` | Debug UI (scene explorer, properties, settings), docked at the sides so the middle of the view stays free; it gives the cursor back, and the cursor lock returns when it closes |
 | `F3` | Shadows |
-| `F4` | Free camera up/down: with the free camera on, `Space` and `Q` also move it vertically |
+| `F4` | Free camera up/down: with the free camera on, `Q` (up) and `E` (down) also move it vertically |
 | `F5` | Performance overlay |
 | `F6` | VSync |
 | `F7` | Pause the simulation |
@@ -253,8 +253,8 @@ In the black hole example and the model viewer the camera orbits on its own: `â†
 | `F12` | Screenshot (`bin/screenshot.bmp`) |
 | `Escape` | The pause menu, in games that enable it |
 | `Right Alt` / `Right Option` | Cursor lock |
-| Hold the right mouse button in the view | Editor camera, while editing (**Edit**): the mouse looks, `W` `A` `S` `D` fly (`E` or `Space` up, `Q` or `Ctrl` down, `Shift` faster, the wheel changes the speed). The game gets none of it, and `W` `E` `R` `T` keep their gizmo meaning off the button. With the free camera on (Settings) it works in any mode |
-| `W` `A` `S` `D`, `Space` up, `Q` down, `Shift` faster + mouse | Free camera with the cursor locked (`Right Alt`), when it is on in Settings or while editing |
+| Hold the right mouse button in the view | Editor camera, while editing (**Edit**): the mouse looks, `W` `A` `S` `D` fly (`Q` up, `E` or `Ctrl` down, `Shift` faster, the wheel changes the speed). The game gets none of it, and `W` `E` `R` `T` keep their gizmo meaning off the button. With the free camera on (Settings) it works in any mode |
+| `W` `A` `S` `D`, `Q` up, `E` down, `Shift` faster + mouse | Free camera with the cursor locked (`Right Alt`), when it is on in Settings or while editing |
 | `Tab` | Editor: hide or show every panel; the editor stays on (selecting, the gizmo, the camera). Settings > Interface has the UI scale (75 % to 200 %, automatic from the display by default, kept in `imgui.ini`) |
 | Left click in the scene | Editor: select the model under the cursor (empty space clears the selection; debug UI shown, cursor unlocked) |
 | `Ctrl` + `P` | Editor: freeze the game to edit the scene, Play from there, Stop to put the scene back (also the bar at the top) |

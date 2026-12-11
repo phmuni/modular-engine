@@ -302,8 +302,8 @@ TEST_CASE(input_system_shortcut_lets_go_of_held_keys) {
   steps.step(1, [&input]() { CHECK(!input.isKeyDown(SDL_SCANCODE_W)); });
 }
 
-// The free camera with the cursor locked: Shift makes it faster and Q takes it down, as while the right button flies it
-TEST_CASE(free_camera_shift_is_faster_and_q_goes_down) {
+// The free camera with the cursor locked: Shift makes it faster, Q goes up, E goes down, and Space does not move it up
+TEST_CASE(free_camera_shift_is_faster_and_q_e_move_vertically) {
   auto from = std::make_shared<glm::vec3>(0.0f);
   auto walked = std::make_shared<float>(0.0f);
   auto position = [&engine]() { return engine.get<Camera>(engine.find("TestCamera").id()).position; };
@@ -328,7 +328,19 @@ TEST_CASE(free_camera_shift_is_faster_and_q_goes_down) {
   });
   steps.step(2, [from, position]() { *from = position(); });
   steps.step(10, [from, position, key]() {
-    CHECK(position().y < from->y - 0.01f);
+    CHECK(position().y > from->y + 0.01f);
     key("Q", false);
+    key("E", true);
+  });
+  steps.step(2, [from, position]() { *from = position(); });
+  steps.step(10, [from, position, key]() {
+    CHECK(position().y < from->y - 0.01f);
+    key("E", false);
+    key("Space", true);
+  });
+  steps.step(2, [from, position]() { *from = position(); });
+  steps.step(10, [from, position, key]() {
+    CHECK_NEAR(position().y, from->y, 1e-4f);
+    key("Space", false);
   });
 }

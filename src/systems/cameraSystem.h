@@ -90,6 +90,6 @@ private:
   void updateOrientation(Camera &cam);
   bool flyingFast() const; // Shift
   void updatePositionFromInput(Camera &cam, float deltaTime, const StateSystem &state);
-  // Right button flight: along where the camera looks, W A S D, E/Space up, Q/Ctrl down, Shift faster, wheel for speed
+  // Right button flight: along where the camera looks, W A S D, Q up, E/Ctrl down, Shift faster, wheel for speed
   void updateEditorFlight(Camera &cam, float deltaTime, const StateSystem &state);
 };

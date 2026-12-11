@@ -250,8 +250,7 @@ void CameraSystem::updateEditorFlight(Camera &cam, float deltaTime, const StateS
   // Up and down always while editing; in Play the free camera's up/down setting (FreeCameraVertical) decides, as it does with
   // the cursor locked
   const bool free3d = (m_editing && m_editorShown) || state.isToggled(Toggle::FreeCameraVertical);
-  const float vertical = free3d ? std::max(down(SDL_SCANCODE_E), down(SDL_SCANCODE_SPACE)) -
-                                   std::max(down(SDL_SCANCODE_Q), down(SDL_SCANCODE_LCTRL))
+  const float vertical = free3d ? down(SDL_SCANCODE_Q) - std::max(down(SDL_SCANCODE_E), down(SDL_SCANCODE_LCTRL))
                              : 0.0f;
   // Without up/down, forward stays on the ground plane: looking up and pressing W does not climb
   glm::vec3 forward = cam.front;
