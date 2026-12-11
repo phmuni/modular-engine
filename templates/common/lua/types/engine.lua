@@ -285,7 +285,7 @@ function Entity:burst(count) end
 function Entity:clearParticles() end
 
 ---Whether it has an engine component: "Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator",
----"Script", "Transform", "AudioSource", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Collision", "ParticleEmitter", "Hitbox", "Parent" or "Hidden", or a game component
+---"Script", "Transform", "AudioSource", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Hitbox", "Parent" or "Hidden", or a game component
 ---registered in C++ (by the name it was registered with).
 ---@param component string
 ---@return boolean
@@ -937,6 +937,53 @@ function engine.sceneLoadProgress() end
 ---Reads a model on a worker thread, so creating it later (engine.create, engine.spawn) does not stall a frame.
 ---@param path string Relative to assets/
 function engine.preload(path) end
+
+---What engine.addDecal sticks on.
+---@class DecalOptions
+---@field position vec3 On the surface
+---@field normal? vec3 Of the surface there. Defaults to vec3(0, 1, 0)
+---@field texture? string Relative to assets/, transparent at its borders; without one, just the color
+---@field normalMap? string Relative to assets/
+---@field color? vec3 Times the texture
+---@field opacity? number 0 to 1 (the default)
+---@field size? number World units across. Defaults to 1
+---@field width? number In place of size, across
+---@field height? number In place of size, from its bottom to its top
+---@field depth? number How far in and out of the surface it reaches, for what is not flat. Defaults to half its size
+---@field rotation? number Degrees around the normal; any without it. At 0 its top is up on a wall
+---@field maxAngle? number Degrees that what it wraps around can be turned away. Defaults to 70
+---@field blend? "lit"|"multiply" "lit" (the default) covers the surface; "multiply" darkens it, keeping its look
+---@field roughness? number Defaults to 0.9
+---@field metallic? number Defaults to 0
+---@field life? number Seconds it lasts; 0 (the default) until it makes room for another
+---@field fade? number Seconds of its life it takes to fade out. Defaults to 1
+---@field entity? Entity Only on this one
+
+---Sticks a picture on the surfaces around a place: a bullet hole, blood, soot. It goes along with what it is on, and
+---away with it. Animated models take none. All go when the scene is replaced.
+---@param options DecalOptions
+---@return integer|nil id For engine.removeDecal; nil when there is no surface there
+function engine.addDecal(options) end
+
+---Takes off a decal that engine.addDecal stuck on; false if it was gone.
+---@param id integer
+---@return boolean
+function engine.removeDecal(id) end
+
+---Takes off every decal that engine.addDecal stuck on.
+function engine.clearDecals() end
+
+---How many decals engine.addDecal stuck on are there.
+---@return integer
+function engine.decalCount() end
+
+---How many there can be before the oldest goes: 256 by default, 1024 at most; 0 turns them off.
+---@param count integer
+function engine.setMaxDecals(count) end
+
+---How many decals there can be.
+---@return integer
+function engine.maxDecals() end
 
 ---Saves a BMP of the next frame.
 ---@param path string

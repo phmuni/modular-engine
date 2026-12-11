@@ -5,6 +5,7 @@
 #include "components/light.h"
 #include "components/model.h"
 #include "components/cubemap.h"
+#include "components/terrain.h"
 #include "components/skybox.h"
 #include "rendering/lightBaker.h"
 #include "rendering/resources/material.h"
@@ -868,6 +869,7 @@ void RenderSystem::renderPipeline(SystemManager &systemManager, ComponentManager
   m_cubemaps.update(componentManager);
   m_lightProbes.update(componentManager);
   m_lightmaps.update(componentManager, systemManager.getSystem<ResourceSystem>());
+  m_decals.update(componentManager, systemManager.getSystem<ResourceSystem>(), m_decalTime, m_decalSurfaces);
   m_lightProbes.updateFlickers(componentManager, m_shaderTime);
   m_lightmaps.updateFlickers(componentManager, m_shaderTime);
   systemManager.getSystem<LightSystem>().setTime(m_shaderTime);
@@ -1376,6 +1378,62 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     m_terrains.draw(shader, renderer, componentManager, {viewPos, frustum.planes, terrainDetail()}, false);
   };
 
+  auto drawDecals = [&] {
+    if (m_capturing || m_decals.batches().empty() || !m_decalShader)
+      return;
+    const GLuint vao = m_decals.vertexArray();
+    Shader &shader = litShader(m_decalShader);
+    shader.use();
+    configureShader(shader, aoActive);
+    shader.setInt("useInstancing", 0);
+    shader.setFloat("decalTime", m_decals.now());
+    const Material &plain = resourceSystem.getMaterial(0);
+    applyMaterial(shader, plain, 1.0f);
+    shader.setVec3("solidDiffuseColor", glm::vec3(1.0f));
+    shader.setVec4("baseColorFactor", glm::vec4(1.0f));
+    shader.setInt("alphaMode", static_cast<int>(AlphaMode::Blend));
+    shader.setInt("unlit", 0);
+    renderer.beginTransparentPass();
+    for (const Decals::Batch &batch : m_decals.batches()) {
+      const auto *transform = componentManager.tryGet<Transform>(batch.entity);
+      const auto *model = componentManager.tryGet<Model>(batch.entity);
+      const bool ground = componentManager.has<Terrain>(batch.entity);
+      if (!transform || (!model && !ground) || isHidden(componentManager, batch.entity) || isOccluded(batch.entity) ||
+          (model && !ground && (leftOut(*model) || drawnAsImpostor(*model) || model->opacity < kSoftOpacityEnter)))
+        continue;
+      const glm::mat4 modelMatrix = ground ? glm::translate(glm::mat4(1.0f), transform->position)
+                                           : transformSystem.calculateModelMatrix(*transform);
+      const glm::vec3 center = glm::vec3(modelMatrix * glm::vec4(batch.center, 1.0f));
+      const float radius = batch.radius * maxScaleOf(modelMatrix);
+      if (!frustum.intersectsSphere(center, radius))
+        continue;
+      applyProbes(shader, ground || !probesWanted ? Cubemaps::kNone
+                                                  : selectProbes(resourceSystem.getMesh(model->meshHandle), modelMatrix));
+      shader.setMat4("MVP", projection * view * modelMatrix);
+      shader.setMat4("model", modelMatrix);
+      shader.setMat3("normalMatrix", calculateNormalMatrix(modelMatrix));
+      shader.setVec4("lightmapPlace", m_lightmaps.surfaceOf(batch.entity));
+      shader.setInt("useSolidDiffuseColor", batch.texture ? 0 : 1);
+      shader.setTex("material.diffuse", batch.texture ? batch.texture : plain.getDiffuse(), 0);
+      shader.setTex("material.normal", batch.normalMap, 3);
+      shader.setInt("useNormalMap", batch.normalMap ? 1 : 0);
+      shader.setFloat("material.roughness", batch.roughness);
+      shader.setFloat("material.metallic", batch.metallic);
+      shader.setInt("doubleSided", batch.bothSides ? 1 : 0);
+      renderer.setFaceCulling(!batch.bothSides);
+      const bool multiply = batch.blend == DecalBlend::Multiply;
+      shader.setInt("decalMultiply", multiply ? 1 : 0);
+      if (multiply)
+        glBlendFunc(GL_DST_COLOR, GL_ZERO);
+      else
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+      renderer.drawTriangles(vao, batch.first, batch.count);
+    }
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    renderer.endTransparentPass();
+    renderer.setFaceCulling(true);
+  };
+
   // Far models, as pictures of themselves; or, with `fading`, those that still let their mesh through (impostorFade)
   auto drawImpostors = [&](bool fading) {
     if (m_capturing || m_impostorModels.empty())
@@ -1626,6 +1684,10 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   {
     PROFILE_GPU("sky");
     drawSkybox(componentManager, resourceSystem, view, projection, gammaCorrect);
+  }
+  {
+    PROFILE_GPU("decals");
+    drawDecals();
   }
   if (std::any_of(m_impostorModels.begin(), m_impostorModels.end(),
                   [](const ImpostorModel &each) { return each.fade < kSolidFade; })) {

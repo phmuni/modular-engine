@@ -18,6 +18,7 @@
 #include "components/navAgent.h"
 #include "components/particleEmitter.h"
 #include "components/cubemap.h"
+#include "components/decal.h"
 #include "components/lightProbeVolume.h"
 #include "components/lightmap.h"
 #include "components/farModel.h"
@@ -92,6 +93,9 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Skybox, path, intensity, rotatio
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Cubemap, size, blendDistance, intensity, boxProjection,
                                                 resolution, bakedPath)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FarModel, area, distance, detail, textureSize, bakedPath, bakedHash)
+NLOHMANN_JSON_SERIALIZE_ENUM(DecalBlend, {{DecalBlend::Lit, "lit"}, {DecalBlend::Multiply, "multiply"}})
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Decal, texture, normalMap, color, opacity, size, depth, maxAngle, blend,
+                                                roughness, metallic)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TerrainLayer, texture, normalMap, color, tile, roughness)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Terrain, path, size, height, layers)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Lightmap, texelsPerUnit, samples, bounces, intensity, bakedPath)

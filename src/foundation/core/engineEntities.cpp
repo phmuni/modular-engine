@@ -448,6 +448,7 @@ bool Engine::hasComponent(Entity entity, std::string_view component) {
   if (component == "Cubemap") return has<Cubemap>(entity);
   if (component == "LightProbeVolume") return has<LightProbeVolume>(entity);
   if (component == "FarModel") return has<FarModel>(entity);
+  if (component == "Decal") return has<Decal>(entity);
   if (component == "Terrain") return has<Terrain>(entity);
   if (component == "Lightmap") return has<Lightmap>(entity);
   if (component == "Joint") return has<Joint>(entity);

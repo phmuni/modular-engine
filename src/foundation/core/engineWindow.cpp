@@ -140,6 +140,15 @@ void Engine::setMsaa(int samples) { renderer().setMsaa(samples); }
 int Engine::msaa() { return renderer().getMsaa(); }
 void Engine::setFxaa(bool enabled) { renderer().setFxaa(enabled); }
 bool Engine::fxaa() { return renderer().getFxaa(); }
+int Engine::addDecal(const DecalOptions &options) {
+  return m_systemManager.getSystem<RenderSystem>().decals().add(options, m_componentManager,
+                                                                m_systemManager.getSystem<ResourceSystem>(), m_time.elapsed());
+}
+bool Engine::removeDecal(int id) { return m_systemManager.getSystem<RenderSystem>().decals().remove(id); }
+void Engine::clearDecals() { m_systemManager.getSystem<RenderSystem>().decals().clear(); }
+int Engine::decalCount() { return m_systemManager.getSystem<RenderSystem>().decals().count(); }
+void Engine::setMaxDecals(int count) { m_systemManager.getSystem<RenderSystem>().decals().setMax(count); }
+int Engine::maxDecals() { return m_systemManager.getSystem<RenderSystem>().decals().max(); }
 void Engine::setTaa(bool enabled) { m_systemManager.getSystem<RenderSystem>().setTaaEnabled(enabled); }
 bool Engine::taa() { return m_systemManager.getSystem<RenderSystem>().taaEnabled(); }
 void Engine::setTaaSharpness(float amount) { m_systemManager.getSystem<RenderSystem>().setTaaSharpness(amount); }

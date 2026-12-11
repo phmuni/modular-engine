@@ -573,6 +573,7 @@ void Engine::render() {
     renderSystem.setShaderTime(m_playMode == PlayMode::Editing ? m_previewTime : m_time.elapsed());
     renderSystem.setEditorGridEnabled(m_playMode == PlayMode::Editing && editorUI.editorGridShown());
     updateAreaEnvironment();
+    renderSystem.setDecalContext(m_time.elapsed(), [this](Entity entity) { return isStaticModel(entity); });
 
     renderSystem.renderPipeline(m_systemManager, m_componentManager);
 
@@ -942,6 +943,7 @@ bool Engine::loadResources() {
   const uint32_t impostor = litVariant("#define IMPOSTOR\n#define ALPHA_MASK\n");
   const uint32_t impostorCapture = litVariant("#define IMPOSTOR_CAPTURE\n#define ALPHA_MASK\n");
   const uint32_t terrainShader = litVariant("#define TERRAIN\n");
+  const uint32_t decalShader = litVariant("#define DECAL\n");
   const uint32_t terrainShadow = resourceSystem.loadShader(
       EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX), EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_SHADOW),
       "#define TERRAIN\n");
@@ -950,7 +952,8 @@ bool Engine::loadResources() {
       {baseShader, litVariant("#define NO_BAKED\n")},
       {maskShader, litVariant("#define NO_BAKED\n#define ALPHA_MASK\n")},
       {impostor, litVariant("#define NO_BAKED\n#define IMPOSTOR\n#define ALPHA_MASK\n")},
-      {terrainShader, litVariant("#define NO_BAKED\n#define TERRAIN\n")}};
+      {terrainShader, litVariant("#define NO_BAKED\n#define TERRAIN\n")},
+      {decalShader, litVariant("#define NO_BAKED\n#define DECAL\n")}};
   auto fullscreen = [&](const char *fragment) {
     return resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_FULLSCREEN),
                                      EngineConfig::resolvePath(fragment));
@@ -968,7 +971,7 @@ bool Engine::loadResources() {
                                                   EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_EDITOR_GRID));
   if (!baseShader || !shadowShader || !particleShader || !maskShader || !tonemap || !bloomDownsample ||
       !bloomUpsample || !composite || !fxaa || !fsrEasu || !fsrRcas || !skybox || !editorGrid || !impostor ||
-      !impostorCapture || !terrainShader || !terrainShadow) {
+      !impostorCapture || !terrainShader || !terrainShadow || !decalShader) {
     LOG_E("[Engine] Failed to load shaders.");
     return false;
   }
@@ -982,6 +985,7 @@ bool Engine::loadResources() {
   m_systemManager.getSystem<RenderSystem>().setSkyboxShader(skybox);
   m_systemManager.getSystem<RenderSystem>().setImpostorShaders(impostor, impostorCapture);
   m_systemManager.getSystem<RenderSystem>().setTerrainShaders(terrainShader, terrainShadow);
+  m_systemManager.getSystem<RenderSystem>().setDecalShader(decalShader);
   for (const auto &[shader, variant] : unbaked)
     m_systemManager.getSystem<RenderSystem>().setUnbakedVariant(shader, variant);
   m_systemManager.getSystem<RenderSystem>().setEditorGridShader(editorGrid);

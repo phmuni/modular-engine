@@ -662,6 +662,7 @@ void Engine::applyPendingScene() {
       m_teleportEntity = -1;
       m_holdingStartup = false;
       m_systemManager.getSystem<NavigationSystem>().clear(); // the map was of the old level
+      clearDecals();
       m_camera.applyRememberedFollow();
       const int gameId = m_entityManager.gameSceneId();
       for (auto it = m_savedHash.begin(); it != m_savedHash.end();)
@@ -799,6 +800,7 @@ void Engine::applyPlayModeRequest() {
     m_systemManager.getSystem<LoadingScreen>().stop();
     m_time.clear();
     m_tween.clear();
+    clearDecals();
     // The slot in use at Play, as last written: what the session did and did not write is forgotten
     m_systemManager.getSystem<GameProgress>().reopen(m_playSlot);
     refreshPinnedMaterials();

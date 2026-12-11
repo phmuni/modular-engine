@@ -13,6 +13,8 @@
 #include "components/joint.h"
 #include "components/navAgent.h"
 #include "components/cubemap.h"
+#include "components/decal.h"
+#include "rendering/decals.h"
 #include "components/skybox.h"
 #include "rendering/ssao.h"
 #include "rendering/volumetricFog.h"
@@ -495,6 +497,17 @@ public:
                                       float maxDistance = std::numeric_limits<float>::max(),
                                       const std::function<bool(Entity)> &accept = nullptr);
   std::optional<RayHit> pickModel(glm::vec2 windowPosition);
+
+  // Decals (see rendering/decals.h): pictures stuck on the surfaces around a place, such as bullet holes and blood. Those
+  // that stay in the scene are Decal components instead. Animated models take none.
+  // Its number, or 0 when there is no surface there. They go when the scene is replaced and on Stop.
+  int addDecal(const DecalOptions &options);
+  bool removeDecal(int id);
+  void clearDecals();
+  int decalCount();
+  // Past this many (256 by default, 1024 at most) the oldest goes when one is added; 0 turns them off
+  void setMaxDecals(int count);
+  int maxDecals();
 
   // Sets the entity's Collision box (adding one if needed) to its model's bounds, as rotated and scaled by its
   // Transform. `fit` scales the box around its center: below 1 for forgiving hitboxes, above 1 for generous ones.

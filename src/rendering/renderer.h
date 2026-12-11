@@ -111,6 +111,7 @@ public:
   // Mesh drawing
   void drawMesh(const Mesh &mesh) const;
   void drawSubmesh(const Mesh &mesh, const Submesh &submesh) const;
+  void drawTriangles(GLuint vao, int first, int count) const; // not indexed
   void drawIndexRange(const Mesh &mesh, uint32_t indexStart, uint32_t indexCount) const;
 
   // The joint matrices of this frame's skinned models (see RenderSystem::gatherJoints)

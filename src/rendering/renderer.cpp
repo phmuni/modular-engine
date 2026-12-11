@@ -95,6 +95,14 @@ void Renderer::drawIndexRange(const Mesh &mesh, uint32_t indexStart, uint32_t in
   glBindVertexArray(0);
 }
 
+void Renderer::drawTriangles(GLuint vao, int first, int count) const {
+  m_stats.drawCalls += 1;
+  m_stats.triangles += count / 3;
+  glBindVertexArray(vao);
+  glDrawArrays(GL_TRIANGLES, first, count);
+  glBindVertexArray(0);
+}
+
 void Renderer::uploadInstances(const InstanceData *data, int count) {
   glBindBuffer(GL_ARRAY_BUFFER, m_instanceVBO);
   glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(count * sizeof(InstanceData)), data, GL_STREAM_DRAW);

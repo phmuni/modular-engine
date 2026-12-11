@@ -116,6 +116,52 @@ void LuaBindings::bindEngine() {
   api.set_function("screenshot", [this](const std::string &path, sol::optional<float> delay, sol::optional<bool> quitAfter) {
     engine.captureScreenshot(path, delay.value_or(0.0f), quitAfter.value_or(false));
   });
+  // engine.addDecal{ position = hit.point, normal = hit.normal, texture = "textures/hole.png", size = 0.2 }: the decal's
+  // number, or nil when there is no surface there (see DecalOptions)
+  api.set_function("addDecal", [this](const sol::table &o) -> sol::optional<int> {
+    const std::optional<glm::vec3> position = vectorField(o, "position");
+    if (!position)
+      throw std::runtime_error("addDecal: position is a vec3");
+    DecalOptions options;
+    options.position = *position;
+    options.normal = vectorField(o, "normal").value_or(options.normal);
+    options.texture = o.get_or<std::string>("texture", "");
+    options.normalMap = o.get_or<std::string>("normalMap", "");
+    options.color = vectorField(o, "color").value_or(options.color);
+    options.opacity = o.get_or("opacity", options.opacity);
+    options.size = glm::vec2(o.get_or("size", 1.0f));
+    if (const sol::optional<float> width = o["width"])
+      options.size.x = *width;
+    if (const sol::optional<float> height = o["height"])
+      options.size.y = *height;
+    if (const sol::optional<float> depth = o["depth"])
+      options.reach = *depth;
+    if (const sol::optional<float> rotation = o["rotation"])
+      options.turn = *rotation;
+    options.maxAngle = o.get_or("maxAngle", options.maxAngle);
+    options.roughness = o.get_or("roughness", options.roughness);
+    options.metallic = o.get_or("metallic", options.metallic);
+    options.life = o.get_or("life", options.life);
+    options.fade = o.get_or("fade", options.fade);
+    const std::string blend = o.get_or<std::string>("blend", "lit");
+    if (blend != "lit" && blend != "multiply")
+      throw std::runtime_error("addDecal: blend is \"lit\" or \"multiply\"");
+    options.blend = blend == "multiply" ? DecalBlend::Multiply : DecalBlend::Lit;
+    const sol::object on = o["entity"];
+    if (on.is<GameEntity>()) {
+      options.entity = on.as<GameEntity>().id();
+      if (options.entity == -1)
+        return sol::nullopt;
+    } else if (on.valid() && on.get_type() != sol::type::lua_nil)
+      throw std::runtime_error("addDecal: entity is an entity");
+    const int id = engine.addDecal(options);
+    return id ? sol::optional<int>(id) : sol::nullopt;
+  });
+  api.set_function("removeDecal", [this](int id) { return engine.removeDecal(id); });
+  api.set_function("clearDecals", [this] { engine.clearDecals(); });
+  api.set_function("decalCount", [this] { return engine.decalCount(); });
+  api.set_function("setMaxDecals", [this](int count) { engine.setMaxDecals(count); });
+  api.set_function("maxDecals", [this] { return engine.maxDecals(); });
   // Picking, with window coordinates such as input.mouse() gives: engine.screenRay(input.mouse()) returns the active
   // camera's ray through that point as origin, direction (nil without a camera); engine.pick(input.mouse()) the
   // nearest model it hits, as { entity, point, normal, distance }, or nil

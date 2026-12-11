@@ -452,6 +452,7 @@ void SceneSerializer::registerBuiltIns() {
   registerComponent<LightProbeVolume>("LightProbeVolume");
   registerComponent<Lightmap>("Lightmap");
   registerComponent<FarModel>("FarModel");
+  registerComponent<Decal>("Decal");
   registerComponent(
       "Terrain",
       [this](Entity entity) -> std::optional<json> {

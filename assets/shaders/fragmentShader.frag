@@ -71,6 +71,11 @@ in vec4 Tangent;
 in vec2 LightmapUv;
 flat in float LightmapCode; // which lightmap * 4096 + the page's first layer; -1: none
 #endif
+#ifdef DECAL
+in vec4 DecalColor;
+in float DecalHeight; // in its box, from -0.5 to 0.5
+uniform int decalMultiply;
+#endif
 
 uniform vec3 viewPos;
 uniform Material material;
@@ -960,6 +965,22 @@ void main()
                                                    : diffuseTexel * vec4(baseColorFactor.rgb, 1.0);
     diffuseSample.a *= baseColorFactor.a;
 #endif
+#ifdef DECAL
+    // Gone by the top and the bottom of its box, so where it goes over an edge it does not end in a line
+    diffuseSample *= vec4(DecalColor.rgb, DecalColor.a * clamp((0.5 - abs(DecalHeight)) * 6.0, 0.0, 1.0));
+    // Where it is clear there is nothing to light. Not a discard: with one, and more than one return, Apple's compiler
+    // makes the lit color come out 0.
+    if (decalMultiply == 1 || diffuseSample.a < 0.004) {
+        float seen = diffuseSample.a;
+        if (fogMode != 0) {
+            float away = length(viewPos - FragPos);
+            seen *= fogMode == 1 ? 1.0 - clamp((away - fogStart) / (fogFinish - fogStart), 0.0, 1.0)
+                                 : exp(-away * away * fogDensity * fogDensity);
+        }
+        FragColor = decalMultiply == 1 ? vec4(mix(vec3(1.0), toLinear(diffuseSample.rgb), seen), 1.0) : vec4(0.0);
+        return;
+    }
+#endif
 #ifdef CUSTOM_SURFACE
     Surface surf;
     surf.albedo = diffuseSample.rgb;
@@ -991,10 +1012,12 @@ void main()
     if (cutCoverage <= 0.0)
         discard; // covers no sample: not worth lighting
 #endif
+#ifndef DECAL
     if (depthOnly == 1) {
         FragColor = vec4(0.0, 0.0, 0.0, cutCoverage); // of the samples, with alpha-to-coverage
         return;
     }
+#endif
 #ifdef IMPOSTOR_CAPTURE
     FragColor = vec4(diffuseSample.rgb, 1.0);
     CaptureSurface = vec4(normal * 0.5 + 0.5, dot(captureDepth, vec4(FragPos, 1.0)));

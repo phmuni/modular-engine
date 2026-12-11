@@ -1560,6 +1560,7 @@ void EditorUISystem::drawSelectionBoxes(SystemManager &systemManager, ComponentM
     drawBox(systemManager, componentManager, entity, primary ? IM_COL32(255, 200, 60, 230) : IM_COL32(255, 140, 40, 170),
             primary ? 1.8f : 1.2f);
     drawProbeBox(systemManager, componentManager, entity);
+    drawDecalBox(systemManager, componentManager, entity);
     drawLightProbeGizmo(systemManager, componentManager, entity);
     drawJointGizmo(systemManager, componentManager, entity);
     drawLightGizmo(systemManager, componentManager, entity);
@@ -1648,6 +1649,86 @@ void EditorUISystem::drawProbeBox(SystemManager &systemManager, ComponentManager
   const glm::vec3 inner = glm::max(half - glm::vec3(std::max(probe->blendDistance, 0.0f)), glm::vec3(0.0f));
   if (probe->blendDistance > 0.0f && inner != half)
     drawWire(inner, IM_COL32(80, 220, 255, 110), 1.0f);
+}
+
+// A selected decal's box, and an arrow the way it goes
+void EditorUISystem::drawDecalBox(SystemManager &systemManager, ComponentManager &componentManager, Entity entity) {
+  const auto *decal = componentManager.tryGet<Decal>(entity);
+  const auto *transform = componentManager.tryGet<Transform>(entity);
+  auto &cameraSystem = systemManager.getSystem<CameraSystem>();
+  const Entity cameraEntity = cameraSystem.getActiveCamera();
+  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  if (!decal || !transform || !camera)
+    return;
+  const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera) *
+                           TransformSystem::calculateModelMatrix(*transform);
+  const glm::vec3 half = glm::vec3(decal->size.x, decal->depth, decal->size.y) * 0.5f;
+  ImDrawList *drawList = ImGui::GetBackgroundDrawList();
+  const auto line = [&](const glm::vec3 &from, const glm::vec3 &to, float thickness) {
+    const glm::vec4 a = toClip * glm::vec4(from * half, 1.0f), b = toClip * glm::vec4(to * half, 1.0f);
+    if (a.w > 0.01f && b.w > 0.01f)
+      drawList->AddLine(fromClip(a), fromClip(b), IM_COL32(255, 120, 200, 230), thickness);
+  };
+  for (int a = 0; a < 8; ++a)
+    for (int axis = 0; axis < 3; ++axis)
+      if (!(a & (1 << axis))) {
+        glm::vec3 from(a & 1 ? 1.0f : -1.0f, a & 2 ? 1.0f : -1.0f, a & 4 ? 1.0f : -1.0f), to = from;
+        to[axis] = 1.0f;
+        line(from, to, 1.4f);
+      }
+  const glm::vec3 tip(0.0f, -1.0f, 0.0f);
+  line(glm::vec3(0.0f, 1.0f, 0.0f), tip, 2.0f);
+  for (const glm::vec3 &offset : {glm::vec3(0.15f, 0.3f, 0.0f), glm::vec3(-0.15f, 0.3f, 0.0f)})
+    line(tip, tip + offset, 2.0f);
+}
+
+// The Decal section of the Properties panel
+void EditorUISystem::drawDecal(Engine &engine, Decal &decal) {
+  const auto tip = [](const char *text) {
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("%s", text);
+  };
+  const auto image = [&](const char *label, std::string &path) {
+    char text[512];
+    std::strncpy(text, path.c_str(), sizeof(text) - 1);
+    text[sizeof(text) - 1] = '\0';
+    ImGui::SetNextItemWidth(ImGui::CalcItemWidth() - ImGui::GetFrameHeight() * 1.5f);
+    ImGui::InputText((std::string("##decal") + label).c_str(), text, sizeof(text));
+    if (ImGui::IsItemDeactivatedAfterEdit())
+      path = text;
+    if (ImGui::BeginDragDropTarget()) {
+      if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload(AssetBrowser::kPayload))
+        path = static_cast<const char *>(payload->Data);
+      ImGui::EndDragDropTarget();
+    }
+    char picked[512] = "";
+    pickFileButton((std::string("decal_") + label).c_str(), picked, sizeof(picked), m_window);
+    if (picked[0]) {
+      engine.endCheckpoint();
+      engine.beginCheckpoint();
+      path = EngineConfig::relativePath(picked);
+    }
+    ImGui::SameLine();
+    ImGui::TextUnformatted(label);
+  };
+  ImGui::TextDisabled("Paints the ground and the static models\ninside its box, down its Y");
+  image("Texture", decal.texture);
+  image("Normal map", decal.normalMap);
+  ImGui::ColorEdit3("Color##decal", &decal.color.x);
+  ImGui::SliderFloat("Opacity##decal", &decal.opacity, 0.0f, 1.0f, "%.2f");
+  ImGui::DragFloat2("Size##decal", &decal.size.x, 0.02f, 0.01f, 100.0f, "%.2f");
+  ImGui::DragFloat("Depth##decal", &decal.depth, 0.02f, 0.01f, 100.0f, "%.2f");
+  tip("How tall its box is: surfaces inside it are painted");
+  ImGui::SliderFloat("Max angle##decal", &decal.maxAngle, 0.0f, 89.0f, "%.0f");
+  tip("How much a surface can be turned away (degrees) and still be painted");
+  int blend = static_cast<int>(decal.blend);
+  if (ImGui::Combo("Blend##decal", &blend, "Lit\0Multiply\0"))
+    decal.blend = static_cast<DecalBlend>(blend);
+  tip("Lit covers the surface. Multiply darkens it and keeps its look: stains, soot, blood");
+  if (decal.blend == DecalBlend::Lit) {
+    ImGui::SliderFloat("Roughness##decal", &decal.roughness, 0.05f, 1.0f, "%.2f");
+    ImGui::SliderFloat("Metallic##decal", &decal.metallic, 0.0f, 1.0f, "%.2f");
+  }
 }
 
 // The Cubemap section of the Properties panel
@@ -4884,6 +4965,18 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
     }
   }
 
+  // Decal
+  if (!earlyOut && componentManager.has<Decal>(selectedEntity)) {
+    if (ImGui::CollapsingHeader("Decal", ImGuiTreeNodeFlags_DefaultOpen)) {
+      if (ImGui::SmallButton("Remove##decal")) {
+        componentManager.removeComponent<Decal>(selectedEntity);
+        earlyOut = true;
+      }
+      if (!earlyOut)
+        drawDecal(engine, componentManager.get<Decal>(selectedEntity));
+    }
+  }
+
   // Lightmap
   if (!earlyOut && componentManager.has<Lightmap>(selectedEntity)) {
     if (ImGui::CollapsingHeader("Lightmap", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -5023,6 +5116,13 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
           if (!componentManager.has<Transform>(selectedEntity))
             componentManager.addInPlace<Transform>(selectedEntity);
           componentManager.addInPlace<Cubemap>(selectedEntity);
+        });
+      }
+      if (!componentManager.has<Decal>(selectedEntity)) {
+        compItem("Decal", [&] {
+          if (!componentManager.has<Transform>(selectedEntity))
+            componentManager.addInPlace<Transform>(selectedEntity);
+          componentManager.addInPlace<Decal>(selectedEntity);
         });
       }
       if (!componentManager.has<Lightmap>(selectedEntity))
@@ -5894,6 +5994,13 @@ void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &
       Entity e = engine.entities().create("Particle Emitter").withTransform(pos).withComponent<ParticleEmitter>().build();
       finish(e);
     }
+    if (ImGui::MenuItem("Decal")) {
+      engine.beginCheckpoint();
+      Entity e = engine.entities().create("Decal").withTransform(pos).withComponent<Decal>().build();
+      finish(e);
+    }
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("A picture on the ground and the static models below it: dirt, cracks, posters");
     if (ImGui::MenuItem("Cubemap")) {
       engine.beginCheckpoint();
       Entity e = engine.entities().create("Cubemap").withTransform(pos).withComponent<Cubemap>().build();

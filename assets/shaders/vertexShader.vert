@@ -46,6 +46,14 @@ out vec3 Normal;
 out vec2 TexCoords;
 out vec4 Tangent;
 out vec2 LightmapUv;
+#ifdef DECAL
+// A decal (see decals.h): never skinned, so its own attributes are where the joints would be
+#define aDecalColor aJoints
+#define aDecalFade aWeights
+uniform float decalTime;
+out vec4 DecalColor;
+out float DecalHeight; // in its box, from -0.5 to 0.5
+#endif
 flat out float LightmapCode;
 
 #ifdef CUSTOM_SURFACE
@@ -171,6 +179,15 @@ void main() {
         Tangent = vec4(mat3(model) * tangent, aTangent.w);
         gl_Position = MVP * position;
     }
+#ifdef DECAL
+    DecalColor = aDecalColor;
+    if (aDecalFade.x > 0.0)
+        DecalColor.a *= clamp((aDecalFade.x - decalTime) * aDecalFade.y, 0.0, 1.0);
+    DecalHeight = aDecalFade.z;
+    // Over the surface it is on: as deep as if it were a little nearer
+    vec4 nearer = projection * vec4(vec3(view * vec4(FragPos, 1.0)) * 0.998, 1.0);
+    gl_Position.z = nearer.z / nearer.w * gl_Position.w;
+#endif
     TexCoords = aTex;
     vec4 place = useInstancing == 1 ? aInstanceLightmap : lightmapPlace;
     LightmapUv = aLightmapUv * place.z + place.xy;

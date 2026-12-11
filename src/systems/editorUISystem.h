@@ -384,6 +384,8 @@ private:
   // unlocked, not over a panel or the gizmo). The selected model's box is outlined.
   void handleClickSelection(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   void drawSelectionBoxes(SystemManager &systemManager, ComponentManager &componentManager);
+  void drawDecalBox(SystemManager &systemManager, ComponentManager &componentManager, Entity entity);
+  void drawDecal(Engine &engine, struct Decal &decal);
   void drawProbeBox(SystemManager &systemManager, ComponentManager &componentManager, Entity entity);
   // The Cubemap section of the Properties panel (its fields, whether the baked file is up to date, Bake)
   void drawCubemap(Engine &engine, Entity entity, struct Cubemap &probe);

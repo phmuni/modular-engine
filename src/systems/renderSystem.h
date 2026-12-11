@@ -7,6 +7,7 @@
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
 #include "rendering/clusteredLights.h"
+#include "rendering/decals.h"
 #include "rendering/impostors.h"
 #include "rendering/occlusionBuffer.h"
 #include "rendering/renderer.h"
@@ -201,6 +202,13 @@ public:
     if (variant)
       m_unbakedVariants[shader] = variant;
   }
+  void setDecalShader(uint32_t shader) { m_decalShader = shader; }
+  Decals &decals() { return m_decals; }
+  // The game's time, and what the Decal components paint
+  void setDecalContext(float time, Decals::Test isStatic) {
+    m_decalTime = time;
+    m_decalSurfaces = std::move(isStatic);
+  }
   void setTerrainShaders(uint32_t lit, uint32_t shadow) {
     m_terrainShader = lit;
     m_terrainShadowShader = shadow;
@@ -330,6 +338,10 @@ private:
            model.farState == (m_capturing ? FarState::StandIn : FarState::StoodInFor);
   }
   Impostors m_impostors;
+  Decals m_decals;
+  uint32_t m_decalShader = 0;
+  float m_decalTime = 0.0f;
+  Decals::Test m_decalSurfaces;
   bool m_impostorsEnabled = true;
   uint32_t m_impostorShader = 0, m_impostorCaptureShader = 0;
   struct ImpostorModel {
