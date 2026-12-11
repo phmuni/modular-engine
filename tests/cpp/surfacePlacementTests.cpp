@@ -107,3 +107,24 @@ TEST_CASE(surface_placement_support_on_slope) {
   CHECK_NEAR(supportDistance(-half, half, glm::vec3(1.0f), tilt, normal), 1.0f, 1e-4f);
   CHECK_NEAR(supportDistance(-half, half, glm::vec3(1.0f), kNone, normal), 1.4142135f, 1e-4f);
 }
+
+TEST_CASE(surface_placement_of_pictures) {
+  // Upright on every wall, whichever way it faces; its up along the normal, always
+  for (const glm::vec3 &normal : {glm::vec3(1, 0, 0), glm::vec3(-1, 0, 0), glm::vec3(0, 0, 1), glm::vec3(0, 0, -1),
+                                  glm::normalize(glm::vec3(1, 0.3f, 1))}) {
+    const glm::quat rotation = pictureRotation(normal, 0.0f);
+    CHECK_NEAR(rotation * kUp, normal, 1e-4f);
+    const glm::vec3 right = rotation * glm::vec3(1, 0, 0), top = rotation * glm::vec3(0, 0, -1);
+    CHECK_NEAR(right.y, 0.0f, 1e-4f);
+    CHECK(top.y > 0.9f);
+  }
+  CHECK_NEAR(pictureRotation(kUp, 0.0f) * glm::vec3(0, 0, -1), glm::vec3(0, 0, -1), 1e-4f);
+  CHECK_NEAR(pictureRotation(-kUp, 0.0f) * kUp, -kUp, 1e-4f); // a ceiling
+  // The heading it is given is the one it is found to have, so a drag that starts does not turn it
+  for (const glm::vec3 &normal : {kUp, glm::vec3(1, 0, 0), glm::vec3(0, 0, -1), glm::normalize(glm::vec3(0.4f, 1, 0.2f))})
+    for (float heading : {0.0f, 37.0f, -90.0f, 150.0f}) {
+      const glm::quat rotation = pictureRotation(normal, heading);
+      const glm::quat again = pictureRotation(normal, pictureHeading(rotation));
+      CHECK_NEAR(std::abs(glm::dot(rotation, again)), 1.0f, 1e-4f);
+    }
+}

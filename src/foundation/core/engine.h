@@ -499,7 +499,7 @@ public:
   std::optional<RayHit> pickModel(glm::vec2 windowPosition);
 
   // Decals (see rendering/decals.h): pictures stuck on the surfaces around a place, such as bullet holes and blood. Those
-  // that stay in the scene are Decal components instead. Animated models take none.
+  // that stay in the scene are Decal components instead. On an animated model one bends with the bones.
   // Its number, or 0 when there is no surface there. They go when the scene is replaced and on Stop.
   int addDecal(const DecalOptions &options);
   bool removeDecal(int id);

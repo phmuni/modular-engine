@@ -39,4 +39,9 @@ glm::vec3 slideToSupport(const glm::vec3 &held, const glm::vec3 &fallback,
 glm::vec3 snapInFrame(const glm::vec3 &point, const glm::vec3 &normal, const glm::quat &frameRotation,
                       const glm::vec3 &frameOrigin, float step);
 
+// How a picture (a Decal) lies on a surface: its up (+Y) along the normal and, on a wall, its top (-Z) up. Turned by
+// `heading` degrees around the normal; pictureHeading is the one a rotation has.
+glm::quat pictureRotation(const glm::vec3 &normal, float heading);
+float pictureHeading(const glm::quat &rotation);
+
 } // namespace surfacePlacement

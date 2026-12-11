@@ -573,7 +573,8 @@ void Engine::render() {
     renderSystem.setShaderTime(m_playMode == PlayMode::Editing ? m_previewTime : m_time.elapsed());
     renderSystem.setEditorGridEnabled(m_playMode == PlayMode::Editing && editorUI.editorGridShown());
     updateAreaEnvironment();
-    renderSystem.setDecalContext(m_time.elapsed(), [this](Entity entity) { return isStaticModel(entity); });
+    renderSystem.setDecalContext(m_time.elapsed(), [this](Entity entity) { return isStaticModel(entity); },
+                                  m_playMode != PlayMode::Editing);
 
     renderSystem.renderPipeline(m_systemManager, m_componentManager);
 
@@ -986,6 +987,8 @@ bool Engine::loadResources() {
   m_systemManager.getSystem<RenderSystem>().setImpostorShaders(impostor, impostorCapture);
   m_systemManager.getSystem<RenderSystem>().setTerrainShaders(terrainShader, terrainShadow);
   m_systemManager.getSystem<RenderSystem>().setDecalShader(decalShader);
+  m_systemManager.getSystem<RenderSystem>().decals().setPoses(
+      [this](Entity entity) { return m_systemManager.getSystem<AnimationSystem>().getJointMatrices(entity); });
   for (const auto &[shader, variant] : unbaked)
     m_systemManager.getSystem<RenderSystem>().setUnbakedVariant(shader, variant);
   m_systemManager.getSystem<RenderSystem>().setEditorGridShader(editorGrid);

@@ -1422,8 +1422,25 @@ void EditorUISystem::handleClickSelection(Engine &engine, SystemManager &systemM
   if (const Rml::Context *gameUI = engine.getUIContext(); gameUI && gameUI->IsMouseInteracting())
     return; // a button of the game's UI (a pause menu over the scene) is not a pick of what is behind it
   const glm::vec2 mouse(io.MousePos.x, io.MousePos.y);
-  const auto hit = engine.pickModel(viewMouse());
+  auto hit = engine.pickModel(viewMouse());
   if (hit) {
+    // A decal is where its picture is: a click on the surface inside its box picks it (the smallest, of several)
+    float smallest = std::numeric_limits<float>::max();
+    componentManager.forEachComponent<Decal>([&](Entity entity, Decal &decal) {
+      const Transform *transform = componentManager.tryGet<Transform>(entity);
+      if (!transform || componentManager.has<Hidden>(entity))
+        return;
+      const glm::mat4 box = TransformSystem::calculateModelMatrix(*transform) *
+                            glm::scale(glm::mat4(1.0f), glm::vec3(decal.size.x, decal.depth, decal.size.y));
+      const float volume = std::abs(glm::determinant(glm::mat3(box)));
+      if (!(volume > 1e-12f) || volume >= smallest)
+        return;
+      const glm::vec3 inside = glm::vec3(glm::inverse(box) * glm::vec4(hit->point, 1.0f));
+      if (glm::all(glm::lessThanEqual(glm::abs(inside), glm::vec3(0.5f)))) {
+        smallest = volume;
+        hit->entity = entity;
+      }
+    });
     m_marquee.active = false;
     // As in Unity: the first click picks the whole object (the root of the hierarchy of the model hit, e.g. the
     // character and not its mesh); a click on an object already selected goes one level down, towards the model hit.
@@ -1711,7 +1728,7 @@ void EditorUISystem::drawDecal(Engine &engine, Decal &decal) {
     ImGui::SameLine();
     ImGui::TextUnformatted(label);
   };
-  ImGui::TextDisabled("Paints the ground and the static models\ninside its box, down its Y");
+  ImGui::TextDisabled("Paints the ground and the models\ninside its box, down its Y");
   image("Texture", decal.texture);
   image("Normal map", decal.normalMap);
   ImGui::ColorEdit3("Color##decal", &decal.color.x);
@@ -2616,7 +2633,8 @@ void EditorUISystem::renderGizmoOn(SystemManager &systemManager, ComponentManage
   // The heading kept while aligning to surfaces is the one the entity had when the drag started
   const bool bodyGrab = m_bodyGrab.active && operation == ImGuizmo::TRANSLATE;
   if (!ImGuizmo::IsUsing() && (!bodyGrab || m_bodyGrab.fresh)) {
-    m_alignHeading = headingAround(rotationOf(*transform));
+    m_alignHeading = componentManager.has<Decal>(m_gizmoEntity) ? surfacePlacement::pictureHeading(rotationOf(*transform))
+                                                                : headingAround(rotationOf(*transform));
     m_alignSurface = -1;
     m_alignRotation = rotationOf(*transform);
     m_alignTurned = false;
@@ -3131,9 +3149,14 @@ bool EditorUISystem::alignToSurface(SystemManager &systemManager, ComponentManag
   const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
   const ImGuiIO &io = ImGui::GetIO();
   glm::vec3 boundsMin, boundsMax; // the whole of it: a character selected by its root rests on its feet
-  if (!camera || m_viewRect.z <= 0.0f || m_viewRect.w <= 0.0f ||
-      !hierarchyBounds(systemManager, componentManager, m_gizmoEntity, boundsMin, boundsMax))
+  if (!camera || m_viewRect.z <= 0.0f || m_viewRect.w <= 0.0f)
     return false;
+  // Without a model (a light, an empty, a sound) its origin goes on the surface, and it keeps its rotation; a picture
+  // (Decal) lies on it
+  const bool picture = componentManager.has<Decal>(m_gizmoEntity);
+  const bool point = picture || !hierarchyBounds(systemManager, componentManager, m_gizmoEntity, boundsMin, boundsMax);
+  if (point)
+    boundsMin = boundsMax = glm::vec3(0.0f);
 
   auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
   const glm::mat4 viewProjection = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);
@@ -3191,7 +3214,8 @@ bool EditorUISystem::alignToSurface(SystemManager &systemManager, ComponentManag
   if (m_gizmoAlignTilt) {
     const glm::vec3 up(0.0f, 1.0f, 0.0f);
     const float headingDegrees = snapped ? std::round(m_alignHeading / kSnapAngle) * kSnapAngle : m_alignHeading;
-    rotation = glm::rotation(up, normal) * glm::angleAxis(glm::radians(headingDegrees), up);
+    rotation = picture ? surfacePlacement::pictureRotation(normal, headingDegrees)
+                       : glm::rotation(up, normal) * glm::angleAxis(glm::radians(headingDegrees), up);
   }
 
   // The gizmo's center (the origin) stays under the cursor: on the cursor's ray, as high above the surface it points
@@ -3221,7 +3245,7 @@ bool EditorUISystem::alignToSurface(SystemManager &systemManager, ComponentManag
   const glm::vec3 overHit = hit->point + normal * height - (grabbed - grabbedAlong); // the grabbed spot over the hit
   glm::vec3 position =
       canHold && m_alignHeld ? surfacePlacement::slideToSupport(center, overHit, onSurface) : overHit;
-  if (m_gizmoAlignTilt || m_alignTurned)
+  if ((m_gizmoAlignTilt && (picture || !point)) || m_alignTurned)
     transform.rotation = eulerOf(rotation);
 
   // When snapping, the spot under its origin goes to the grid of the model it rests on, and the origin follows
@@ -5874,6 +5898,17 @@ void EditorUISystem::pollPendingFileCreate(Engine &engine, SystemManager &system
   }
 }
 
+Transform EditorUISystem::newDecalPlace(Engine &engine) {
+  Transform place;
+  place.position = spawnPositionFor(engine, -1);
+  if (const Camera *camera = engine.getActiveCamera())
+    if (const auto hit = engine.raycastModels(camera->position, glm::normalize(camera->front), 100.0f)) {
+      place.position = hit->point;
+      place.rotation = eulerOf(surfacePlacement::pictureRotation(hit->normal, 0.0f));
+    }
+  return place;
+}
+
 void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &systemManager,
                                                  ComponentManager &componentManager, Entity parent,
                                                  const std::string &scenePath) {
@@ -5996,11 +6031,12 @@ void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &
     }
     if (ImGui::MenuItem("Decal")) {
       engine.beginCheckpoint();
-      Entity e = engine.entities().create("Decal").withTransform(pos).withComponent<Decal>().build();
+      const Transform place = parent == -1 ? newDecalPlace(engine) : Transform(pos, glm::vec3(0.0f), glm::vec3(1.0f));
+      Entity e = engine.entities().create("Decal").withTransform(place.position, place.rotation).withComponent<Decal>().build();
       finish(e);
     }
     if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("A picture on the ground and the static models below it: dirt, cracks, posters");
+      ImGui::SetTooltip("A picture on the ground and the models below it: dirt, cracks, posters");
     if (ImGui::MenuItem("Cubemap")) {
       engine.beginCheckpoint();
       Entity e = engine.entities().create("Cubemap").withTransform(pos).withComponent<Cubemap>().build();

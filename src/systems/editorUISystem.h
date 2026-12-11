@@ -74,6 +74,8 @@ public:
   // The mouse is over the game view (nothing in front of it), or a press that began there is still held
   bool gameHasMouse() const { return m_gameMouse && !m_altPicking; }
   // The gizmo bar's "Align to surface": dragging an object by its body, and the gizmo's center, slide it over surfaces
+  // Where a new Decal goes: on the surface in the middle of the view, or some way ahead of the camera with none near
+  static Transform newDecalPlace(Engine &engine);
   void setAlignToSurface(bool enabled) { m_gizmoAlign = enabled; }
   // The gizmo bar's "Solid": moving, turning and resizing stop against other models
   void setGizmoSolid(bool enabled) { m_gizmoSolid = enabled; }

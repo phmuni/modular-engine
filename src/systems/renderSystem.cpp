@@ -869,7 +869,7 @@ void RenderSystem::renderPipeline(SystemManager &systemManager, ComponentManager
   m_cubemaps.update(componentManager);
   m_lightProbes.update(componentManager);
   m_lightmaps.update(componentManager, systemManager.getSystem<ResourceSystem>());
-  m_decals.update(componentManager, systemManager.getSystem<ResourceSystem>(), m_decalTime, m_decalSurfaces);
+  m_decals.update(componentManager, systemManager.getSystem<ResourceSystem>(), m_decalTime, m_decalSurfaces, m_decalRunning);
   m_lightProbes.updateFlickers(componentManager, m_shaderTime);
   m_lightmaps.updateFlickers(componentManager, m_shaderTime);
   systemManager.getSystem<LightSystem>().setTime(m_shaderTime);
@@ -1405,8 +1405,11 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
                                            : transformSystem.calculateModelMatrix(*transform);
       const glm::vec3 center = glm::vec3(modelMatrix * glm::vec4(batch.center, 1.0f));
       const float radius = batch.radius * maxScaleOf(modelMatrix);
-      if (!frustum.intersectsSphere(center, radius))
+      // On an animated model: wherever the bones took it, it is drawn when the model is
+      const int jointOffset = batch.skinned ? jointOffsetOf(batch.entity) : -1;
+      if ((batch.skinned && jointOffset < 0) || (!batch.skinned && !frustum.intersectsSphere(center, radius)))
         continue;
+      shader.setInt("jointOffset", jointOffset);
       applyProbes(shader, ground || !probesWanted ? Cubemaps::kNone
                                                   : selectProbes(resourceSystem.getMesh(model->meshHandle), modelMatrix));
       shader.setMat4("MVP", projection * view * modelMatrix);
@@ -1430,6 +1433,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       renderer.drawTriangles(vao, batch.first, batch.count);
     }
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    shader.setInt("jointOffset", -1);
     renderer.endTransparentPass();
     renderer.setFaceCulling(true);
   };

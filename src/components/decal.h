@@ -1,8 +1,9 @@
 #pragma once
 // Decal: a picture stuck on the surfaces around a place, like dirt, a crack or a poster. It goes down the entity's own
-// Y onto the terrain and the static models inside its box, following their shape, and is lit as they are. The box is
-// centered on the entity, and its Transform turns and stretches it. Games stick them on while they run (bullet holes,
-// blood) with Engine::addDecal, which takes these fields too.
+// Y onto the terrain and the models inside its box (including animated ones, bending with their bones; one that moves
+// while the game runs takes its part along), following their shape, and is lit as they are. The box is centered on the
+// entity, and its Transform turns and stretches it. Games stick them on while they run (bullet holes, blood) with
+// Engine::addDecal, which takes these fields too.
 
 #include <glm/glm.hpp>
 #include <string>

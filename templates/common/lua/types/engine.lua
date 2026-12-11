@@ -960,7 +960,8 @@ function engine.preload(path) end
 ---@field entity? Entity Only on this one
 
 ---Sticks a picture on the surfaces around a place: a bullet hole, blood, soot. It goes along with what it is on, and
----away with it. Animated models take none. All go when the scene is replaced.
+---away with it; on an animated model it bends with the bones, from the pose it was stuck on in. All go when the scene
+---is replaced.
 ---@param options DecalOptions
 ---@return integer|nil id For engine.removeDecal; nil when there is no surface there
 function engine.addDecal(options) end

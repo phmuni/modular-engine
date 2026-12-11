@@ -47,9 +47,9 @@ out vec2 TexCoords;
 out vec4 Tangent;
 out vec2 LightmapUv;
 #ifdef DECAL
-// A decal (see decals.h): never skinned, so its own attributes are where the joints would be
-#define aDecalColor aJoints
-#define aDecalFade aWeights
+// A decal (see decals.h): never instanced, so its own attributes are where an instance's would be
+#define aDecalColor aInstanceLightmap
+#define aDecalFade aInstanceModel[0]
 uniform float decalTime;
 out vec4 DecalColor;
 out float DecalHeight; // in its box, from -0.5 to 0.5

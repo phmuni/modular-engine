@@ -1,6 +1,8 @@
 #include "systems/editor/surfacePlacement.h"
+#define GLM_ENABLE_EXPERIMENTAL
 #include <algorithm>
 #include <cmath>
+#include <glm/gtx/quaternion.hpp>
 #include <limits>
 
 namespace surfacePlacement {
@@ -59,6 +61,22 @@ glm::vec3 snapInFrame(const glm::vec3 &point, const glm::vec3 &normal, const glm
   local[j] = std::round(local[j] / step) * step;
   const glm::vec3 world = frameRotation * local + frameOrigin;
   return world - normal * glm::dot(world - point, normal);
+}
+
+glm::quat pictureRotation(const glm::vec3 &normal, float heading) {
+  const glm::vec3 up(0.0f, 1.0f, 0.0f);
+  glm::quat rotation = glm::rotation(up, normal);
+  // On ground, the shortest turn: on a hill the picture keeps its heading. On a wall that leaves it on its side.
+  if (std::abs(normal.y) < 0.5f) {
+    const glm::vec3 top = glm::normalize(up - normal * normal.y);
+    rotation = glm::quat_cast(glm::mat3(glm::cross(top, normal), normal, -top));
+  }
+  return rotation * glm::angleAxis(glm::radians(heading), up);
+}
+
+float pictureHeading(const glm::quat &rotation) {
+  const glm::quat turn = glm::inverse(pictureRotation(rotation * glm::vec3(0.0f, 1.0f, 0.0f), 0.0f)) * rotation;
+  return glm::degrees(2.0f * std::atan2(turn.y, turn.w));
 }
 
 } // namespace surfacePlacement

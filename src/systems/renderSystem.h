@@ -205,8 +205,9 @@ public:
   void setDecalShader(uint32_t shader) { m_decalShader = shader; }
   Decals &decals() { return m_decals; }
   // The game's time, and what the Decal components paint
-  void setDecalContext(float time, Decals::Test isStatic) {
+  void setDecalContext(float time, Decals::Test isStatic, bool running) {
     m_decalTime = time;
+    m_decalRunning = running;
     m_decalSurfaces = std::move(isStatic);
   }
   void setTerrainShaders(uint32_t lit, uint32_t shadow) {
@@ -341,6 +342,7 @@ private:
   Decals m_decals;
   uint32_t m_decalShader = 0;
   float m_decalTime = 0.0f;
+  bool m_decalRunning = false;
   Decals::Test m_decalSurfaces;
   bool m_impostorsEnabled = true;
   uint32_t m_impostorShader = 0, m_impostorCaptureShader = 0;

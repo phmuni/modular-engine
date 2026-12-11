@@ -267,6 +267,17 @@ MeshGeometry Mesh::readGeometry() const {
   return geometry;
 }
 
+std::vector<VertexSkin> Mesh::readSkin() const {
+  std::vector<VertexSkin> skin;
+  if (!m_skinVBO)
+    return skin;
+  skin.resize(m_vertexCount);
+  glBindBuffer(GL_COPY_READ_BUFFER, m_skinVBO);
+  glGetBufferSubData(GL_COPY_READ_BUFFER, 0, static_cast<GLsizeiptr>(skin.size() * sizeof(VertexSkin)), skin.data());
+  glBindBuffer(GL_COPY_READ_BUFFER, 0);
+  return skin;
+}
+
 uint64_t Mesh::lightmapHash(size_t vertexCount, const std::vector<uint32_t> &indices) {
   uint64_t hash = 1469598103934665603ull ^ vertexCount;
   for (uint32_t index : indices)

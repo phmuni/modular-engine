@@ -1,7 +1,9 @@
 // The editor's docked layout: with it open the game is drawn into the Game panel (its rectangle is the game view for
 // picking, the camera's aspect, the render size and the mouse position), closed or maximized it fills the window.
 
+#include "components/decal.h"
 #include "components/farModel.h"
+#include "components/light.h"
 #include "components/model.h"
 #include "components/terrain.h"
 #include "components/transform.h"
@@ -12,6 +14,7 @@
 #include "systems/editorUISystem.h"
 #include "systems/inputSystem.h"
 #include "systems/stateSystem.h"
+#include "systems/transformSystem.h"
 #include "testing.h"
 #include "uiHelpers.h"
 #include <ImGuizmo.h>
@@ -389,6 +392,61 @@ TEST_CASE(docked_editor_body_drag_base_grab_stays_on_the_floor_input) {
     CHECK(at.z < 0.0f);                   // it went towards the wall
     CHECK(at.z > -2.0f);                  // and is not on it
     CHECK_NEAR(at.z, -1.5f, 0.15f);       // the grabbed spot (0.5 in front of the center) went to z = -1
+  });
+}
+
+// A decal has no body: by the gizmo's center it goes over the floor and up the wall, upright there
+TEST_CASE(docked_editor_decal_drag_aligns_to_surfaces_input) {
+  pillarScene(engine);
+  GameEntity decal = engine.create("Decal", Desc().at(3, 0, 1));
+  engine.getComponentManager().addInPlace<Decal>(decal.id());
+  // A new one goes where the camera looks
+  const Transform fresh = EditorUISystem::newDecalPlace(engine);
+  CHECK_NEAR(fresh.position.z, 1.5f, 1e-2f); // the pillar's side, upright
+  CHECK_NEAR(fresh.rotation, glm::vec3(90, 0, 0), 1e-2f);
+  editorOf(engine).selectOnly(decal.id());
+  dragFrom(engine, steps, glm::vec3(3, 0, 1), glm::vec3(-2, 0, -1));
+  steps.step(2, [&engine, decal]() {
+    CHECK_NEAR(decal.position(), glm::vec3(-2, 0, -1), 0.4f); // the view is so small that a pixel is this much
+    CHECK_NEAR(decal.position().y, 0.0f, 1e-3f);
+    CHECK_NEAR(decal.rotation(), glm::vec3(0.0f), 0.1f);
+  });
+  dragFrom(engine, steps, glm::vec3(-2, 0, -1), glm::vec3(-3, 1.5f, -2.5f));
+  steps.step(2, [&engine, decal]() {
+    CHECK_NEAR(decal.position(), glm::vec3(-3, 1.5f, -2.5f), 0.4f);
+    const glm::mat4 world = TransformSystem::calculateModelMatrix(engine.get<Transform>(decal.id()));
+    CHECK_NEAR(glm::vec3(world[1]), glm::vec3(0, 0, 1), 1e-2f);  // off the wall
+    CHECK_NEAR(glm::vec3(world[2]), glm::vec3(0, -1, 0), 1e-2f); // its top is up
+  });
+}
+
+// A press on its picture picks the decal, not the floor under it, and drags it by that spot
+TEST_CASE(docked_editor_decal_body_drag_input) {
+  pillarScene(engine);
+  GameEntity decal = engine.create("Decal", Desc().at(3, 0, 1));
+  engine.getComponentManager().addInPlace<Decal>(decal.id()).size = glm::vec2(2.0f);
+  editorOf(engine).selectOnly(-1);
+  dragFrom(engine, steps, glm::vec3(3.5f, 0, 1.5f), glm::vec3(-2, 0, -1));
+  steps.step(2, [&engine, decal]() {
+    CHECK_EQ(editorOf(engine).selectedEntity, decal.id());
+    CHECK_NEAR(decal.position(), glm::vec3(-2.5f, 0, -1.5f), 0.4f); // the spot pressed went to the cursor
+    CHECK_NEAR(decal.position().y, 0.0f, 1e-3f);
+    CHECK_EQ(engine.find("Floor").position(), glm::vec3(0, -0.5f, 0));
+  });
+}
+
+// Something with no model, a lamp, goes on surfaces too, keeping its rotation
+TEST_CASE(docked_editor_lamp_drag_aligns_to_surfaces_input) {
+  pillarScene(engine);
+  const Entity lamp = engine.entities().create("Lamp").withTransform(glm::vec3(3, 0, 1), glm::vec3(10, 20, 0))
+                          .withLight(Light::point(glm::vec3(1.0f), 1.0f)).build();
+  editorOf(engine).selectOnly(lamp);
+  dragFrom(engine, steps, glm::vec3(3, 0, 1), glm::vec3(-3, 1.5f, -2.5f));
+  steps.step(2, [&engine, lamp]() {
+    const Transform &transform = engine.get<Transform>(lamp);
+    CHECK_NEAR(transform.position, glm::vec3(-3, 1.5f, -2.5f), 0.4f);
+    CHECK_NEAR(transform.position.z, -2.5f, 1e-3f); // on the wall's face
+    CHECK_NEAR(transform.rotation, glm::vec3(10, 20, 0), 1e-3f);
   });
 }
 

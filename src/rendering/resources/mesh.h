@@ -391,6 +391,8 @@ public:
 
   // Lightmaps (static meshes). The triangles as they are on the GPU now; main thread only.
   MeshGeometry readGeometry() const;
+  // A skinned mesh's joints and weights, a vertex each, as they are on the GPU (empty when it is not skinned)
+  std::vector<VertexSkin> readSkin() const;
   // Makes lightmap coordinates for the mesh (null when it cannot: no triangles); the ones it already has, if it has.
   // Takes a while for a large mesh.
   std::shared_ptr<const LightmapUvs> makeLightmapUvs() const;

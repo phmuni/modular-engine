@@ -3,7 +3,8 @@
 // the CPU; they are drawn over those surfaces, pulled a little toward the camera, with the lit shader. So a decal costs
 // what its few triangles cover, follows a body that moves, and takes the surface's lightmap and shadows.
 //
-// Animated models take none (they change shape), nor do see-through and cut-out parts.
+// On an animated model it is cut from the pose of the moment and bends with the bones after that (setPoses). See-through
+// and cut-out parts take none.
 
 #include "components/decal.h"
 #include "foundation/ecs/componentManager.h"
@@ -38,6 +39,7 @@ struct DecalVertex {
   glm::vec4 color;
   glm::vec4 fade; // when it ends (0: never), 1 over how long it fades, how high in the box from -0.5 to 0.5, unused
   glm::vec2 lightmapUv;
+  glm::vec4 joints{0.0f}, weights{0.0f}; // on an animated model: the bones that move it (Mesh's VertexSkin)
 };
 
 namespace decals {
@@ -50,6 +52,7 @@ public:
   struct Corner {
     glm::vec3 position, normal;
     glm::vec2 lightmapUv{0.0f};
+    glm::vec4 joints{0.0f}, weights{0.0f}; // of an animated model; a point between corners takes the bones of both
   };
   Cutter(const glm::mat4 &box, const glm::mat4 &model, float maxAngleDegrees);
   // False when the box or the model is flat: nothing can be cut
@@ -77,10 +80,14 @@ public:
     float roughness = 0.9f, metallic = 0.0f;
     DecalBlend blend = DecalBlend::Lit;
     bool bothSides = false;
+    bool skinned = false; // on an animated model: its vertices are moved by the bones, and center and radius are of the rest pose
     glm::vec3 center{0.0f}; // of a sphere around it, in the entity's space
     float radius = 0.0f;
   };
   using Test = std::function<bool(Entity)>;
+  // The joint matrices an animated model is drawn with now (AnimationSystem::getJointMatrices); none: they take no decals
+  using Poses = std::function<const std::vector<glm::mat4> *(Entity)>;
+  void setPoses(Poses poses) { m_poses = std::move(poses); }
 
   // Sticks one on. Its number, or 0 when there is no surface there.
   int add(const DecalOptions &options, ComponentManager &components, ResourceSystem &resources, float now);
@@ -92,10 +99,12 @@ public:
   int max() const { return m_max; }
   int triangleCount() const { return static_cast<int>(m_vertices.size() / 3); } // of them all
 
-  // Each frame: follows the Decal components and what they are on (`isStatic` says what they paint), forgets decals
-  // that ended or lost what they were on. `now` is the game's time.
-  void update(ComponentManager &components, ResourceSystem &resources, float now, const Test &isStatic);
+  // Each frame: follows the Decal components and what they are on, forgets decals that ended or lost what they were
+  // on. A component's paints whatever is in its box; while the game is `running`, what moves (not `isStatic`) keeps
+  // the decal it had and is not painted as it goes by.
+  void update(ComponentManager &components, ResourceSystem &resources, float now, const Test &isStatic, bool running);
   const std::vector<Batch> &batches() const { return m_batches; }
+  const std::vector<DecalVertex> &vertices() const { return m_vertices; } // the batches' triangles, in order
   // The triangles, for the GPU: sent when they changed
   GLuint vertexArray();
   float now() const { return m_now; }
@@ -110,7 +119,7 @@ private:
   };
   struct Piece {
     Surface surface;
-    bool bothSides = false;
+    bool bothSides = false, skinned = false;
     std::vector<DecalVertex> vertices;
   };
   struct Item {
@@ -122,11 +131,14 @@ private:
     std::vector<Piece> pieces;
     uint64_t surfaces = 0;   // of a component's decal: what was inside its box
     bool waiting = false;    // a component's, not cut yet
+    glm::mat4 cutBox{0.0f};  // the box and the angle of the last cut
+    float cutMaxAngle = -1.0f;
   };
   struct Shape {
     uint64_t revision = 0;
     uint64_t used = 0; // the last update that needed it
     MeshGeometry geometry;
+    std::vector<VertexSkin> skin; // of an animated mesh
   };
   std::vector<Item> m_added;       // oldest first
   std::map<Entity, Item> m_placed; // the Decal components'
@@ -139,6 +151,7 @@ private:
   uint64_t m_frame = 0;
   Entity m_lastChecked = -1;
   float m_now = 0.0f;
+  Poses m_poses;
 
   std::vector<Surface> surfacesIn(const glm::mat4 &box, ComponentManager &components, ResourceSystem &resources,
                                   const Test &accept) const;
@@ -147,7 +160,8 @@ private:
   bool cutOn(Item &item, const Surface &surface, ComponentManager &components, ResourceSystem &resources);
   // False when nothing is left of what it was on
   bool keepUp(Item &item, ComponentManager &components, ResourceSystem &resources);
-  void place(Entity entity, Item &item, ComponentManager &components, ResourceSystem &resources, const Test &isStatic);
+  void place(Entity entity, Item &item, ComponentManager &components, ResourceSystem &resources, const Test &isStatic,
+             bool running);
   void rebuild();
   void loadTextures(Item &item, ResourceSystem &resources);
 };

@@ -42,6 +42,56 @@ uint64_t mix(uint64_t hash, const glm::mat4 &matrix) {
   return hash;
 }
 
+// The bones of a point between two corners, `t` of the way: the four that weigh most of both, weighed as it is placed
+void mixSkin(const glm::vec4 &jointsA, const glm::vec4 &weightsA, const glm::vec4 &jointsB, const glm::vec4 &weightsB,
+             float t, glm::vec4 &joints, glm::vec4 &weights) {
+  if (weightsA == glm::vec4(0.0f) && weightsB == glm::vec4(0.0f)) {
+    joints = weights = glm::vec4(0.0f);
+    return;
+  }
+  float ids[8], amounts[8];
+  int count = 0;
+  const auto add = [&](float id, float amount) {
+    if (!(amount > 0.0f))
+      return;
+    for (int i = 0; i < count; ++i)
+      if (ids[i] == id) {
+        amounts[i] += amount;
+        return;
+      }
+    ids[count] = id;
+    amounts[count++] = amount;
+  };
+  for (int i = 0; i < 4; ++i) {
+    add(jointsA[i], weightsA[i] * (1.0f - t));
+    add(jointsB[i], weightsB[i] * t);
+  }
+  joints = weights = glm::vec4(0.0f);
+  float total = 0.0f;
+  for (int slot = 0; slot < 4 && count > 0; ++slot) {
+    const int most = static_cast<int>(std::max_element(amounts, amounts + count) - amounts);
+    joints[slot] = ids[most];
+    weights[slot] = amounts[most];
+    total += amounts[most];
+    ids[most] = ids[count - 1];
+    amounts[most] = amounts[--count];
+  }
+  if (total > 0.0f)
+    weights /= total;
+}
+
+// Joint matrices blended by a vertex's weights, as the vertex shader does (skinMatrix)
+glm::mat4 skinMatrix(const std::vector<glm::mat4> &pose, const glm::vec4 &joints, const glm::vec4 &weights) {
+  glm::mat4 sum(0.0f);
+  for (int i = 0; i < 4; ++i) {
+    const size_t joint = static_cast<size_t>(std::max(joints[i], 0.0f));
+    if (weights[i] != 0.0f && joint < pose.size())
+      sum += pose[joint] * weights[i];
+  }
+  sum[3][3] = weights.x + weights.y + weights.z + weights.w;
+  return sum;
+}
+
 // A thing a decal can be on
 bool takesDecals(Entity entity, ComponentManager &components) {
   if (!components.has<Transform>(entity))
@@ -140,10 +190,13 @@ void Cutter::cut(const Corner (&triangle)[3], bool bothSides, std::vector<DecalV
         next[kept++] = from;
       if ((before >= 0.0f) != (after >= 0.0f)) {
         const float t = before / (before - after);
-        next[kept++] = {glm::mix(from.at, to.at, t),
-                        {glm::mix(from.corner.position, to.corner.position, t),
-                         glm::mix(from.corner.normal, to.corner.normal, t),
-                         glm::mix(from.corner.lightmapUv, to.corner.lightmapUv, t)}};
+        Point made{glm::mix(from.at, to.at, t),
+                   {glm::mix(from.corner.position, to.corner.position, t),
+                    glm::mix(from.corner.normal, to.corner.normal, t),
+                    glm::mix(from.corner.lightmapUv, to.corner.lightmapUv, t)}};
+        mixSkin(from.corner.joints, from.corner.weights, to.corner.joints, to.corner.weights, t, made.corner.joints,
+                made.corner.weights);
+        next[kept++] = made;
       }
     }
     count = kept;
@@ -157,6 +210,8 @@ void Cutter::cut(const Corner (&triangle)[3], bool bothSides, std::vector<DecalV
     made.tangent = glm::vec4(m_tangent, 1.0f);
     made.fade.z = point.at.y;
     made.lightmapUv = point.corner.lightmapUv;
+    made.joints = point.corner.joints;
+    made.weights = point.corner.weights;
     return made;
   };
   for (int i = 2; i < count; ++i) {
@@ -224,15 +279,18 @@ std::vector<Decals::Surface> Decals::surfacesIn(const glm::mat4 &box, ComponentM
     if (!transform || components.has<Terrain>(entity))
       return;
     const Mesh &mesh = resources.getMesh(model.meshHandle);
+    // A pose may reach out of the rest pose's bounds: an animated model's are taken twice as large
+    const float grow = mesh.isSkinned() ? 2.0f : 1.0f;
     // Cheap and generous first: most of the scene is nowhere near
     const float scale = std::max({std::abs(transform->scale.x), std::abs(transform->scale.y), std::abs(transform->scale.z)});
-    const float reach = radius + (glm::length(mesh.getBoundsCenter()) + mesh.getBoundsRadius()) * scale;
+    const float reach = radius + (glm::length(mesh.getBoundsCenter()) + mesh.getBoundsRadius() * grow) * scale;
     const glm::vec3 apart = transform->position - center;
-    if (!(glm::dot(apart, apart) <= reach * reach) || !mesh.isLoaded() || mesh.isSkinned() ||
+    if (!(glm::dot(apart, apart) <= reach * reach) || !mesh.isLoaded() || (mesh.isSkinned() && !m_poses) ||
         !takesDecals(entity, components))
       return;
     const glm::mat4 matrix = TransformSystem::calculateModelMatrix(*transform);
-    if (!decals::Cutter(box, matrix, 0.0f).reaches(mesh.getBoundsMin(), mesh.getBoundsMax()) || (accept && !accept(entity)))
+    const glm::vec3 middle = mesh.getBoundsCenter(), half = (mesh.getBoundsMax() - mesh.getBoundsMin()) * 0.5f * grow;
+    if (!decals::Cutter(box, matrix, 0.0f).reaches(middle - half, middle + half) || (accept && !accept(entity)))
       return;
     found.push_back({entity, matrix, stateOf(entity, components, resources)});
   });
@@ -295,10 +353,27 @@ bool Decals::cutOn(Item &item, const Surface &surface, ComponentManager &compone
     Shape &shape = m_shapes[model.meshHandle];
     if (shape.geometry.indices.empty() || shape.revision != mesh.revision()) {
       shape.geometry = mesh.readGeometry();
+      shape.skin = mesh.readSkin();
       shape.revision = mesh.revision();
     }
     shape.used = m_frame;
     const MeshGeometry &geometry = shape.geometry;
+    // An animated model is cut as it is posed now; each vertex made is taken back to the rest pose by its bones' matrices
+    // of now, so the bones take it along from there
+    const std::vector<glm::mat4> *pose = nullptr;
+    std::vector<glm::vec3> posed, posedNormals;
+    if (mesh.isSkinned()) {
+      pose = m_poses ? m_poses(surface.entity) : nullptr;
+      if (!pose || pose->empty() || shape.skin.size() != geometry.vertices.size())
+        return false;
+      posed.resize(geometry.vertices.size());
+      posedNormals.resize(geometry.vertices.size());
+      for (size_t v = 0; v < geometry.vertices.size(); ++v) {
+        const glm::mat4 skin = skinMatrix(*pose, shape.skin[v].joints, shape.skin[v].weights);
+        posed[v] = glm::vec3(skin * glm::vec4(geometry.vertices[v].position, 1.0f));
+        posedNormals[v] = glm::mat3(skin) * geometry.vertices[v].normal;
+      }
+    }
     const std::vector<glm::vec2> *lightmapUvs = mesh.lightmapUvs() ? &mesh.lightmapUvs()->uvs : nullptr;
     if (lightmapUvs && lightmapUvs->size() != geometry.vertices.size())
       lightmapUvs = nullptr;
@@ -311,6 +386,7 @@ bool Decals::cutOn(Item &item, const Surface &surface, ComponentManager &compone
         continue;
       const bool bothSides = material.isDoubleSided();
       std::vector<DecalVertex> &out = sides[bothSides ? 1 : 0].vertices;
+      const size_t from = out.size();
       const size_t end = std::min<size_t>(static_cast<size_t>(parts[part].indexStart) + parts[part].indexCount, geometry.indices.size());
       for (size_t i = parts[part].indexStart; i + 2 < end && out.size() < kMaxVertices; i += 3) {
         decals::Cutter::Corner corners[3];
@@ -321,15 +397,36 @@ bool Decals::cutOn(Item &item, const Surface &surface, ComponentManager &compone
             good = false;
             break;
           }
-          corners[k].position = geometry.vertices[index].position;
-          corners[k].normal = geometry.vertices[index].normal;
+          if (pose) {
+            corners[k].position = posed[index];
+            corners[k].normal = posedNormals[index];
+            corners[k].joints = shape.skin[index].joints;
+            corners[k].weights = shape.skin[index].weights;
+          } else {
+            corners[k].position = geometry.vertices[index].position;
+            corners[k].normal = geometry.vertices[index].normal;
+          }
           if (lightmapUvs)
             corners[k].lightmapUv = (*lightmapUvs)[index];
         }
         if (good)
           cutter.cut(corners, bothSides, out);
       }
+      if (!pose)
+        continue;
+      for (size_t v = from; v < out.size(); ++v) {
+        DecalVertex &vertex = out[v];
+        const glm::mat4 skin = skinMatrix(*pose, vertex.joints, vertex.weights);
+        if (!(std::abs(glm::determinant(glm::mat3(skin))) > 1e-12f) || !finite(skin))
+          continue; // bones scaled to nothing: the model is flat there now, and so is the decal
+        const glm::mat4 back = glm::inverse(skin);
+        vertex.position = glm::vec3(back * glm::vec4(vertex.position, 1.0f));
+        vertex.normal = glm::mat3(back) * vertex.normal;
+        vertex.tangent = glm::vec4(glm::normalize(glm::mat3(back) * glm::vec3(vertex.tangent)), vertex.tangent.w);
+      }
     }
+    for (Piece &piece : sides)
+      piece.skinned = pose != nullptr;
   }
   bool any = false;
   for (Piece &piece : sides)
@@ -341,9 +438,24 @@ bool Decals::cutOn(Item &item, const Surface &surface, ComponentManager &compone
 }
 
 void Decals::cut(Item &item, const std::vector<Surface> &surfaces, ComponentManager &components, ResourceSystem &resources) {
+  std::vector<Piece> before = std::move(item.pieces);
   item.pieces.clear();
-  for (const Surface &surface : surfaces)
-    cutOn(item, surface, components, resources);
+  // What is on an animated model keeps the pose it was cut in: cut again, it would take the pose of now, somewhere else
+  const bool sameBox = item.cutBox == item.box && item.cutMaxAngle == item.look.maxAngle;
+  for (const Surface &surface : surfaces) {
+    bool kept = false;
+    for (Piece &piece : before)
+      if (sameBox && piece.skinned && piece.surface.entity == surface.entity && piece.surface.state == surface.state &&
+          piece.surface.model == surface.model) {
+        item.pieces.push_back(std::move(piece));
+        piece.surface.entity = -1;
+        kept = true;
+      }
+    if (!kept)
+      cutOn(item, surface, components, resources);
+  }
+  item.cutBox = item.box;
+  item.cutMaxAngle = item.look.maxAngle;
   m_dirty = true;
 }
 
@@ -412,10 +524,25 @@ bool Decals::keepUp(Item &item, ComponentManager &components, ResourceSystem &re
   return !item.pieces.empty();
 }
 
-void Decals::place(Entity entity, Item &item, ComponentManager &components, ResourceSystem &resources, const Test &isStatic) {
-  const std::vector<Surface> surfaces = surfacesIn(item.box, components, resources, [&](Entity other) {
-    return other != entity && (components.has<Terrain>(other) || !isStatic || isStatic(other));
+void Decals::place(Entity entity, Item &item, ComponentManager &components, ResourceSystem &resources,
+                   const Test &isStatic, bool running) {
+  // While the game runs, what moves keeps what it was given (it takes it along) and is not painted anew as it passes
+  const auto moves = [&](Entity other) { return isStatic && !components.has<Terrain>(other) && !isStatic(other); };
+  const bool settled = running && !item.waiting;
+  std::vector<Surface> surfaces = surfacesIn(item.box, components, resources, [&](Entity other) {
+    return other != entity && !(settled && moves(other));
   });
+  if (settled) {
+    for (const Piece &piece : item.pieces) {
+      Surface kept = piece.surface;
+      const bool listed = std::any_of(surfaces.begin(), surfaces.end(), [&](const Surface &s) { return s.entity == kept.entity; });
+      if (listed || !moves(kept.entity) || !components.has<Transform>(kept.entity) || !components.has<Model>(kept.entity))
+        continue;
+      kept.state = stateOf(kept.entity, components, resources);
+      surfaces.push_back(kept);
+    }
+    std::sort(surfaces.begin(), surfaces.end(), [](const Surface &a, const Surface &b) { return a.entity < b.entity; });
+  }
   uint64_t state = 1469598103934665603ull;
   for (const Surface &surface : surfaces)
     state = mix(mix(state, surface.state), surface.model);
@@ -426,7 +553,8 @@ void Decals::place(Entity entity, Item &item, ComponentManager &components, Reso
   cut(item, surfaces, components, resources);
 }
 
-void Decals::update(ComponentManager &components, ResourceSystem &resources, float now, const Test &isStatic) {
+void Decals::update(ComponentManager &components, ResourceSystem &resources, float now, const Test &isStatic,
+                    bool running) {
   m_now = now;
   ++m_frame;
 
@@ -471,11 +599,11 @@ void Decals::update(ComponentManager &components, ResourceSystem &resources, flo
     if (next == m_placed.end())
       next = m_placed.begin();
     m_lastChecked = next->first;
-    place(next->first, next->second, components, resources, isStatic);
+    place(next->first, next->second, components, resources, isStatic, running);
   }
   for (auto &[entity, item] : m_placed)
     if (item.waiting)
-      place(entity, item, components, resources, isStatic);
+      place(entity, item, components, resources, isStatic, running);
 
   for (auto each = m_shapes.begin(); each != m_shapes.end();)
     each = each->second.used + 600 < m_frame ? m_shapes.erase(each) : std::next(each);
@@ -507,12 +635,13 @@ void Decals::rebuild() {
       batch.metallic = between01(item->look.metallic, 0.0f);
       batch.blend = item->look.blend;
       batch.bothSides = piece.bothSides;
+      batch.skinned = piece.skinned;
       size_t at = 0;
       for (; at < m_batches.size(); ++at) {
         const Batch &other = m_batches[at];
         if (other.entity == batch.entity && other.texture == batch.texture && other.normalMap == batch.normalMap &&
             other.roughness == batch.roughness && other.metallic == batch.metallic && other.blend == batch.blend &&
-            other.bothSides == batch.bothSides)
+            other.bothSides == batch.bothSides && other.skinned == batch.skinned)
           break;
       }
       if (at == m_batches.size()) {
@@ -558,8 +687,12 @@ GLuint Decals::vertexArray() {
     attribute(1, 3, offsetof(DecalVertex, normal));
     attribute(2, 2, offsetof(DecalVertex, uv));
     attribute(10, 4, offsetof(DecalVertex, tangent));
-    attribute(11, 4, offsetof(DecalVertex, color));
-    attribute(12, 4, offsetof(DecalVertex, fade));
+    // Color and fade where an instance's lightmap place and matrix would be (decals are not instanced), so the joints
+    // and weights are where the vertex shader skins from
+    attribute(15, 4, offsetof(DecalVertex, color));
+    attribute(3, 4, offsetof(DecalVertex, fade));
+    attribute(11, 4, offsetof(DecalVertex, joints));
+    attribute(12, 4, offsetof(DecalVertex, weights));
     attribute(14, 2, offsetof(DecalVertex, lightmapUv));
     glBindVertexArray(0);
     m_upload = true;

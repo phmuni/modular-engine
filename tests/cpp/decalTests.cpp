@@ -10,7 +10,9 @@
 #include "describe.h"
 #include "foundation/core/engine.h"
 #include "rendering/decals.h"
+#include "systems/animationSystem.h"
 #include "systems/renderSystem.h"
+#include "systems/transformSystem.h"
 #include "systems/resourceSystem.h"
 #include "rendering/resources/material.h"
 #include "testing.h"
@@ -139,13 +141,11 @@ TEST_CASE(decals_go_on_surfaces_and_not_in_the_air) {
   engine.get<Model>(engine.find("Ghost").id()).opacity = 0.5f;
   engine.create("Gone", Desc("box").at(-3, 1, 3));
   engine.getComponentManager().addInPlace<Hidden>(engine.find("Gone").id());
-  engine.create("Knight", Desc("models/knight/knight.glb").at(3, 0, 3));
   CHECK(engine.addDecal(at(glm::vec3(0.0f))) != 0);
   CHECK(engine.addDecal(at(glm::vec3(3, 2, 0))) != 0);
   CHECK_EQ(engine.addDecal(at(glm::vec3(0, 5, 0))), 0);
   CHECK_EQ(engine.addDecal(at(glm::vec3(-3, 1.5f, 0))), 0); // see-through
   CHECK_EQ(engine.addDecal(at(glm::vec3(-3, 1.5f, 3))), 0); // hidden
-  CHECK_EQ(engine.addDecal(at(glm::vec3(3, 1, 3), glm::vec3(0, 0, 1))), 0); // animated
   CHECK_EQ(engine.addDecal(at(glm::vec3(0.0f), glm::vec3(0, -1, 0))), 0); // from inside the floor
   CHECK_EQ(engine.addDecal(at(glm::vec3(0.0f), glm::vec3(0, 1, 0), 0.0f)), 0); // of no size
   CHECK_EQ(engine.addDecal(at(glm::vec3(std::nanf("")))), 0);
@@ -168,6 +168,97 @@ TEST_CASE(decals_go_on_surfaces_and_not_in_the_air) {
   steps.step(1, [&engine, low] {
     CHECK_EQ(decalsOf(engine).batches().size(), size_t(1));
     CHECK_EQ(decalsOf(engine).batches()[0].entity, low.id());
+  });
+}
+
+// Where the bones put a decal's vertex: as the vertex shader skins it
+glm::vec3 skinned(const DecalVertex &vertex, const std::vector<glm::mat4> &pose) {
+  glm::mat4 sum(0.0f);
+  for (int i = 0; i < 4; ++i)
+    sum += pose[static_cast<size_t>(vertex.joints[i])] * vertex.weights[i];
+  sum[3][3] = 1.0f;
+  return glm::vec3(sum * glm::vec4(vertex.position, 1.0f));
+}
+
+TEST_CASE(decals_go_on_animated_models_and_bend_with_them) {
+  floorScene(engine);
+  GameEntity knight = engine.create("Knight", Desc("models/knight/knight.glb").at(0, 0, 0));
+  knight.play("Walking_A");
+  auto pose = std::make_shared<std::vector<glm::mat4>>();
+  auto cut = std::make_shared<std::vector<glm::vec3>>();
+  steps.step(10, [&engine, knight, pose] {
+    DecalOptions options = at(glm::vec3(0, 1, 0), glm::vec3(0, 0, 1), 0.6f);
+    options.reach = 2.0f;
+    options.turn = 0.0f;
+    options.entity = knight.id();
+    CHECK(engine.addDecal(options) != 0);
+    *pose = *engine.getSystemManager().getSystem<AnimationSystem>().getJointMatrices(knight.id());
+  });
+  steps.step(1, [&engine, knight, pose, cut] {
+    const Decals &decals = decalsOf(engine);
+    CHECK_EQ(decals.batches().size(), size_t(1));
+    if (decals.batches().size() != 1)
+      return;
+    CHECK(decals.batches()[0].skinned);
+    CHECK_EQ(decals.batches()[0].entity, knight.id());
+    CHECK(decals.vertices().size() >= 30);
+    // In the pose it was cut in, the bones put it back where it was cut: inside its box, on the front of the chest
+    const glm::mat4 model = TransformSystem::calculateModelMatrix(engine.get<Transform>(knight.id()));
+    int inside = 0;
+    for (const DecalVertex &vertex : decals.vertices()) {
+      CHECK_NEAR(vertex.weights.x + vertex.weights.y + vertex.weights.z + vertex.weights.w, 1.0f, 1e-4f);
+      const glm::vec3 at = glm::vec3(model * glm::vec4(skinned(vertex, *pose), 1.0f));
+      cut->push_back(at);
+      inside += std::abs(at.x) <= 0.301f && std::abs(at.y - 1.0f) <= 0.301f && std::abs(at.z) <= 1.001f;
+    }
+    CHECK_EQ(inside, static_cast<int>(decals.vertices().size()));
+  });
+  // Walking, it goes along with the body
+  steps.step(20, [&engine, knight, cut] {
+    const Decals &decals = decalsOf(engine);
+    const auto *now = engine.getSystemManager().getSystem<AnimationSystem>().getJointMatrices(knight.id());
+    CHECK(now != nullptr);
+    if (!now || decals.vertices().size() != cut->size())
+      return;
+    float most = 0.0f;
+    for (size_t v = 0; v < cut->size(); ++v)
+      most = std::max(most, glm::length(skinned(decals.vertices()[v], *now) - (*cut)[v]));
+    CHECK(most > 0.01f);
+    CHECK(most < 0.5f);
+  });
+}
+
+// Cut again for something else (a box under it went), the part on a walking body stays as it was cut
+TEST_CASE(decal_on_an_animated_model_keeps_its_pose_when_cut_again) {
+  floorScene(engine);
+  GameEntity knight = engine.create("Knight", Desc("models/knight/knight.glb").at(0, 0, 0));
+  knight.play("Walking_A");
+  engine.create("Box", Desc("box").at(0, 1.0f, 0.9f).size(0.3f, 0.3f, 0.3f));
+  auto before = std::make_shared<std::vector<glm::vec3>>();
+  const auto onKnight = [knight](Engine &engine) {
+    std::vector<glm::vec3> found;
+    const Decals &decals = decalsOf(engine);
+    for (const Decals::Batch &batch : decals.batches())
+      if (batch.entity == knight.id())
+        for (int v = batch.first; v < batch.first + batch.count; ++v)
+          found.push_back(decals.vertices()[static_cast<size_t>(v)].position);
+    return found;
+  };
+  steps.step(10, [&engine, knight] {
+    DecalOptions options = at(glm::vec3(0, 1, 0), glm::vec3(0, 0, 1), 1.0f);
+    options.reach = 2.5f;
+    options.turn = 0.0f;
+    CHECK(engine.addDecal(options) != 0);
+  });
+  steps.step(1, [&engine, knight, before, onKnight] {
+    CHECK_EQ(decalsOf(engine).batches().size(), size_t(2)); // the knight and the box
+    *before = onKnight(engine);
+    CHECK(!before->empty());
+    engine.destroyEntity(engine.find("Box").id());
+  });
+  steps.step(10, [&engine, before, onKnight] {
+    CHECK_EQ(decalsOf(engine).batches().size(), size_t(1));
+    CHECK(onKnight(engine) == *before);
   });
 }
 
@@ -322,17 +413,31 @@ TEST_CASE(decals_take_the_lightmap_of_what_they_are_on) {
   });
 }
 
-TEST_CASE(decal_component_paints_what_is_static) {
+// What is in its box when it is placed, moving or not; while the game runs, what moves takes its part along
+TEST_CASE(decal_component_paints_what_is_there) {
   floorScene(engine);
-  sceneBox(engine, "Crate", Desc("box").at(0, 0.1f, 0).size(0.5f, 0.2f, 0.5f).body(BodyType::Dynamic));
+  const GameEntity crate =
+      sceneBox(engine, "Crate", Desc("box").at(0, 0.1f, 0).size(0.5f, 0.2f, 0.5f).body(BodyType::Kinematic));
   const GameEntity stain = sceneBox(engine, "Stain", Desc().at(0, 0, 0));
   engine.getComponentManager().addInPlace<Decal>(stain.id());
   const Entity floor = engine.find("Floor").id();
-  steps.step(2, [&engine, stain, floor] {
-    CHECK_EQ(decalsOf(engine).batches().size(), size_t(1));
-    CHECK_EQ(decalsOf(engine).batches()[0].entity, floor);
+  const auto on = [&engine](Entity entity) {
+    int count = 0;
+    for (const Decals::Batch &batch : decalsOf(engine).batches())
+      count += batch.entity == entity;
+    return count;
+  };
+  steps.step(2, [&engine, crate, floor, on] {
+    CHECK_EQ(decalsOf(engine).batches().size(), size_t(2));
+    CHECK_EQ(on(floor), 1);
+    CHECK_EQ(on(crate.id()), 1);
     CHECK_EQ(engine.decalCount(), 0); // not one of the game's
     engine.clearDecals();
+    engine.find("Crate").setPosition(glm::vec3(3, 0.1f, 0));
+  });
+  steps.step(4, [&engine, crate, stain, on] {
+    CHECK_EQ(on(crate.id()), 1); // it went along
+    CHECK_EQ(decalsOf(engine).batches().size(), size_t(2));
     engine.get<Transform>(stain.id()).position = glm::vec3(0, 9, 0);
   });
   steps.step(2, [&engine, stain] {
