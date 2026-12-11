@@ -6,6 +6,7 @@
 #include "components/model.h"
 #include "components/cubemap.h"
 #include "components/skybox.h"
+#include "rendering/lightBaker.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/textureUploader.h"
@@ -157,6 +158,8 @@ constexpr int kProbeUnit = kLightVolumeUnit + 1;
 constexpr int kBrdfUnit = kProbeUnit + 1;
 // Custom shaders' texture parameters take the units after those, up to the AO's
 constexpr int kFirstCustomTextureUnit = kBrdfUnit + 1;
+// The lightmaps, after the joint buffer's: a unit past 15 is as good as any, as long as no shader uses more than 16
+constexpr int kLightmapUnit = 17;
 constexpr int kMaxCustomTextures = kAmbientOcclusionUnit - kFirstCustomTextureUnit;
 
 // The values a material gives its custom shader's uniforms; the ones it did not set get the file's defaults, since
@@ -393,7 +396,8 @@ RenderSystem::renderDirectionalShadow(ComponentManager &componentManager, Resour
   glm::vec3 sunDirection(0.0f, -1.0f, 0.0f); // in the world: the light's direction turned by its entity
   for (Entity lightEntity : lightSystem.getLights()) {
     const Light &light = componentManager.get<Light>(lightEntity);
-    if (light.type == LightType::Directional && lightSystem.shines(light)) {
+    if (light.type == LightType::Directional &&
+        lightSystem.shines(light, componentManager.tryGet<Transform>(lightEntity))) {
       if (m_entityManager && m_entityManager->isAreaEntity(lightEntity))
         continue;
       sun = &light;
@@ -734,6 +738,8 @@ void RenderSystem::renderPipeline(SystemManager &systemManager, ComponentManager
   // is drawn (the capture draws the scene itself, see drawPipeline)
   m_cubemaps.update(componentManager);
   m_lightProbes.update(componentManager);
+  m_lightmaps.update(componentManager, systemManager.getSystem<ResourceSystem>());
+  systemManager.getSystem<LightSystem>().setLightmaps(m_lightmaps.empty() ? nullptr : &m_lightmaps);
   for (Entity entity : m_cubemaps.takePendingCaptures()) {
     PROFILE_GPU("probe capture");
     if (std::optional<ProbeData> data = captureProbe(systemManager, componentManager, entity)) {
@@ -745,21 +751,32 @@ void RenderSystem::renderPipeline(SystemManager &systemManager, ComponentManager
   drawPipeline(systemManager, componentManager, nullptr);
 }
 
-std::optional<Sh9> RenderSystem::captureLightProbe(SystemManager &systemManager, ComponentManager &componentManager,
-                                                   const glm::vec3 &position, bool bakedLight) {
-  if (m_capturing)
-    return std::nullopt;
-  ProbeCapture capture;
-  capture.position = position;
-  capture.resolution = 32; // what its light is averaged from
-  capture.diffuseOnly = true;
-  capture.bakedLight = bakedLight;
-  m_capturing = true;
-  drawPipeline(systemManager, componentManager, &capture);
-  m_capturing = false;
-  if (!capture.ok)
-    return std::nullopt;
-  return capture.result.sh;
+void RenderSystem::bakeSky(ComponentManager &componentManager, bool gammaCorrect, LightBakeScene &scene) {
+  const Skybox *sky = nullptr;
+  componentManager.forEachComponent<Skybox>([&](Entity entity, Skybox &skybox) {
+    if (!sky && !componentManager.has<Hidden>(entity) && !(m_entityManager && m_entityManager->isAreaEntity(entity)))
+      sky = &skybox;
+  });
+  const float strength = sky ? std::max(sky->environmentIntensity, 0.0f) : 0.0f;
+  if (strength <= 0.0f)
+    return;
+  m_ibl.update(sky->path.empty() ? std::string() : EngineConfig::resolveAsset(sky->path), gammaCorrect);
+  if (!m_ibl.hasMaps()) {
+    scene.skyColor = (gammaCorrect ? glm::pow(sky->color, glm::vec3(2.2f)) : sky->color) * strength;
+    return;
+  }
+  scene.skyColor = glm::vec3(sky->intensity * strength);
+  scene.skyRotation = glm::radians(sky->rotation);
+  scene.skySize = Ibl::kPrefilterSize;
+  GLint previous = 0;
+  glGetIntegerv(GL_TEXTURE_BINDING_CUBE_MAP, &previous);
+  glBindTexture(GL_TEXTURE_CUBE_MAP, m_ibl.prefiltered());
+  std::vector<glm::vec4> texels(static_cast<size_t>(scene.skySize) * scene.skySize);
+  for (int face = 0; face < 6; ++face) {
+    glGetTexImage(GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, 0, GL_RGBA, GL_FLOAT, texels.data());
+    scene.skyFaces[face].assign(texels.begin(), texels.end());
+  }
+  glBindTexture(GL_TEXTURE_CUBE_MAP, static_cast<GLuint>(previous));
 }
 
 std::optional<ProbeData> RenderSystem::captureProbe(SystemManager &systemManager, ComponentManager &componentManager,
@@ -856,9 +873,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   }
   if (!capture)
     m_shadowTriangles = m_renderer.getStats().triangles - trianglesBeforeShadows;
-  int sceneLightCount = static_cast<int>(lightSystem.getLights().size());
-  if (capture && capture->diffuseOnly)
-    sceneLightCount = std::max(sceneLightCount, 1); // not the plain ambient of a scene with no lights
+  const int sceneLightCount = static_cast<int>(lightSystem.getLights().size());
   std::vector<GpuLight> dirLights = lightSystem.directionalLights();
   if (!capture && m_areaEnv.sunWeight > 0.0f) {
     const float w = m_areaEnv.sunWeight;
@@ -873,7 +888,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       sun.data[0] = glm::vec4(0.0f);
       sun.data[1] = glm::vec4(m_areaEnv.sunColor, m_areaEnv.sunIntensity * w);
       sun.data[2] = glm::vec4(areaSunDirection(m_areaEnv.sunDirection), 0.0f);
-      sun.data[3] = glm::vec4(0.0f, 0.0f, 0.0f, static_cast<float>(LightType::Directional));
+      sun.data[3] = glm::vec4(-1.0f, 0.0f, 0.0f, static_cast<float>(LightType::Directional));
       sun.data[4] = glm::vec4(0.0f, 0.0f, 0.0f, -1.0f);
       dirLights.push_back(sun);
     }
@@ -990,12 +1005,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       m_environment.environmentColor = iblColor * iblStrength;
     }
   }
-  if (capture && capture->diffuseOnly) {
-    m_environment.environmentMode = 0;
-    m_environment.ambient = glm::vec3(0.0f);
-    m_environment.fogMode = 0;
-  }
-  if (m_environment.environmentMode != 0 || !m_cubemaps.empty() || m_lightProbes.volumeCount() > 0)
+  if (m_environment.environmentMode != 0 || !m_cubemaps.empty() || m_lightProbes.volumeCount() > 0 ||
+      !m_lightmaps.empty())
     m_ibl.ensureBrdf();
   if (gammaCorrect)
     skyColor = glm::pow(skyColor, glm::vec3(2.2f));
@@ -1055,10 +1066,9 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     shader.setFloat("iblMaxLod", static_cast<float>(Ibl::kPrefilterLevels - 1));
     // The samplers always hold the right kinds of texture (black stand-ins when there is no environment or probe)
     shader.setTex("lightVolumes", m_lightProbes.texture(), kLightVolumeUnit, GL_TEXTURE_3D);
-    if (capture && !capture->bakedLight)
-      shader.setInt("lightVolumeCount", 0);
-    else
-      m_lightProbes.apply(shader, viewPos);
+    m_lightProbes.apply(shader, viewPos);
+    shader.setTex("lightmaps", m_lightmaps.texture(), kLightmapUnit, GL_TEXTURE_2D_ARRAY);
+    m_lightmaps.apply(shader);
     shader.setTex("probeCubes", m_cubemaps.texture(), kProbeUnit, GL_TEXTURE_CUBE_MAP_ARRAY);
     shader.setTex("iblBrdf", m_ibl.brdfLut(), kBrdfUnit, GL_TEXTURE_2D);
     // No probe until a draw says which light it (applyProbes)
@@ -1177,6 +1187,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     shader.setMat4("MVP", projection * view * modelMatrix);
     shader.setMat4("model", modelMatrix);
     shader.setMat3("normalMatrix", calculateNormalMatrix(modelMatrix));
+    shader.setVec4("lightmapPlace", m_lightmaps.surfaceOf(entity));
     bindMaterial(shader, resourceSystem.getMaterial(materialHandle), opacity);
     const int jointOffset = jointOffsetOf(entity);
     if (jointOffset >= 0)
@@ -1238,7 +1249,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
         if (isOccluded(entity))
           continue;
 
-        const InstanceData instance{modelMatrix, calculateNormalMatrix(modelMatrix), jointOffsetOf(entity)};
+        const InstanceData instance{modelMatrix, calculateNormalMatrix(modelMatrix), jointOffsetOf(entity),
+                                    m_lightmaps.surfaceOf(entity)};
         const uint32_t probes = selectProbes(mesh, modelMatrix);
         forEachDrawRange(mesh, *model, drawLevel(*model, mesh), !anyBlend, includeOpaque,
                          [&](uint32_t start, uint32_t count, uint32_t material) {
@@ -1435,14 +1447,10 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       glBindTexture(GL_TEXTURE_CUBE_MAP, cube);
       glGenerateMipmap(GL_TEXTURE_CUBE_MAP);
       capture->result.sh = m_ibl.irradianceSh(cube, size);
-      if (capture->diffuseOnly) {
-        capture->ok = true;
-      } else {
-        const GLuint prefiltered = m_ibl.prefilterCube(cube, size);
-        capture->result.texels = Cubemaps::readCube(prefiltered);
-        glDeleteTextures(1, &prefiltered);
-        capture->ok = capture->result.valid();
-      }
+      const GLuint prefiltered = m_ibl.prefilterCube(cube, size);
+      capture->result.texels = Cubemaps::readCube(prefiltered);
+      glDeleteTextures(1, &prefiltered);
+      capture->ok = capture->result.valid();
     } else {
       LOG_W("[Probes] The capture target is incomplete (%d x %d): no probe data", size, size);
     }

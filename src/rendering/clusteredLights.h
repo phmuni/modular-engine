@@ -56,7 +56,7 @@ float lightAttenuation(float distance, float range);
 //   0: position.xyz (world), range (Light::range)
 //   1: color.xyz (as authored), intensity
 //   2: direction.xyz (world), unused
-//   3: unused xyz, type (0 directional, 1 point, 2 spot)
+//   3: where its baked shadows are (Lightmaps::LightState::mask), unused yz, type (0 directional, 1 point, 2 spot)
 //   4: cutOff, outerCutOff, shadowFar, shadow slot (-1 for none)
 struct GpuLight {
   glm::vec4 data[5];

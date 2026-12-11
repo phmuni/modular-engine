@@ -449,6 +449,7 @@ void SceneSerializer::registerBuiltIns() {
   registerComponent<Skybox>("Skybox");
   registerComponent<Cubemap>("Cubemap");
   registerComponent<LightProbeVolume>("LightProbeVolume");
+  registerComponent<Lightmap>("Lightmap");
   registerComponent<RigidBody>("RigidBody");
   registerComponent<Joint>("Joint");
   registerComponent<CharacterController>("CharacterController");
@@ -535,8 +536,10 @@ std::optional<SceneSerializer::json> SceneSerializer::saveModel(Entity entity) c
     data["occluder"] = "never";
   if (!model->occludable)
     data["occludable"] = false;
-  if (model->isStatic)
-    data["static"] = true;
+  if (model->staticMode != StaticMode::Auto)
+    data["static"] = model->staticMode == StaticMode::Yes;
+  if (model->lightmapScale != 1.0f)
+    data["lightmapScale"] = model->lightmapScale;
 
   const uint32_t shader = resources.getMaterial(0).getShaderHandle();
   const std::vector<uint32_t> *original = resources.getModelMaterials(model->meshHandle, shader);
@@ -608,7 +611,9 @@ void SceneSerializer::loadModel(Entity entity, const json &data) {
                          : occluder == "never" ? OccluderMode::Never
                                                : OccluderMode::Auto;
   loadedModel.occludable = data.value("occludable", true);
-  loadedModel.isStatic = data.value("static", false);
+  if (data.contains("static"))
+    loadedModel.staticMode = data.at("static").get<bool>() ? StaticMode::Yes : StaticMode::No;
+  loadedModel.lightmapScale = data.value("lightmapScale", 1.0f);
   m_systemManager.getSystem<RenderSystem>().markBatchesDirty();
 
   for (const json &part : data.value("parts", json::array())) {

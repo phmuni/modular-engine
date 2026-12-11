@@ -164,15 +164,6 @@ void LightProbes::setData(Entity entity, LightProbeData data, const std::string 
   slot.revision = m_nextRevision++;
 }
 
-void LightProbes::reload(Entity entity) {
-  const auto found = m_slots.find(entity);
-  if (found == m_slots.end())
-    return;
-  found->second.hasData = false;
-  found->second.sourcePath.clear();
-  found->second.triedPath.clear();
-}
-
 const LightProbeData *LightProbes::data(Entity entity) const {
   const auto found = m_slots.find(entity);
   return found != m_slots.end() && found->second.hasData ? &found->second.data : nullptr;

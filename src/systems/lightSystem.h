@@ -7,6 +7,7 @@
 #include "components/light.h"
 #include "foundation/core/config.h"
 #include "rendering/clusteredLights.h"
+#include "rendering/lightmaps.h"
 #include <glm/glm.hpp>
 #include <vector>
 
@@ -27,7 +28,7 @@ private:
   Entity m_slotOwners[EngineConfig::MAX_POINT_SHADOWS]; // the light each shadow slot was given to, -1 for none
   std::vector<GpuLight> m_directional;
   std::vector<GpuLight> m_clustered;
-  bool m_baking = false;
+  const Lightmaps *m_lightmaps = nullptr;
   int m_candidates = 0; // point and spot lights that reach the view, before the cap
 
 public:
@@ -53,9 +54,10 @@ public:
   //    swap slots (and redraw their cubes) with every move of the camera. A shadowed light keeps its slot while chosen.
   void collectLights(ComponentManager &componentManager, bool shadowsEnabled, int maxCasters, const glm::vec3 &viewPos,
                      const glm::vec4 *frustumPlanes, const EntityManager *entityManager = nullptr);
-  // While a lighting bake captures, only mixed lights shine (the engine sets it around the captures)
-  void setBaking(bool baking) { m_baking = baking; }
-  bool shines(const Light &light) const { return !m_baking || light.mode == LightMode::Mixed; }
+  // The baked lighting in use (or null): the lights it holds whole do not shine, and the others learn where their
+  // baked shadows are
+  void setLightmaps(const Lightmaps *lightmaps) { m_lightmaps = lightmaps; }
+  bool shines(const Light &light, const Transform *transform) const;
   // What collectLights chose
   const std::vector<PointShadowCaster> &pointShadows() const { return m_pointShadows; }
   const std::vector<GpuLight> &directionalLights() const { return m_directional; }

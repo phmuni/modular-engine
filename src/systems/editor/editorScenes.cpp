@@ -242,16 +242,23 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
       engine.startLightingBake();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
       ImGui::SetTooltip("%s", testing ? kTestingTip
-                                      : "Fills the light probe volumes of the open scenes with the light that static\n"
-                                        "models bounce from the mixed lights and the sky. Save the scenes to keep it.");
+                                      : "Works out the light of the mixed and baked lights and the sky for the open\n"
+                                        "scenes' lightmaps and light probe volumes. Save the scenes to keep it.");
     if (ImGui::MenuItem("Clear Lighting", nullptr, false, !testing && !baking))
       engine.clearLighting();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
       ImGui::SetTooltip("%s", testing ? kTestingTip : "Forgets the baked lighting: everything is real time again");
-    if (ImGui::MenuItem("Mark Still Models as Static", nullptr, false, !testing && !baking))
-      engine.markStillModelsStatic();
+    if (ImGui::BeginMenu("Set All Lights to", !testing && !baking)) {
+      if (ImGui::MenuItem("Realtime"))
+        engine.setAllLightModes(LightMode::Realtime);
+      if (ImGui::MenuItem("Mixed"))
+        engine.setAllLightModes(LightMode::Mixed);
+      if (ImGui::MenuItem("Baked"))
+        engine.setAllLightModes(LightMode::Baked);
+      ImGui::EndMenu();
+    }
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-      ImGui::SetTooltip("%s", testing ? kTestingTip : "Marks every model that nothing moves, so the bake sees it");
+      ImGui::SetTooltip("%s", testing ? kTestingTip : "Changes the Mode of every light of the open scenes");
     ImGui::Separator();
     if (ImGui::MenuItem("Bake Cubemaps", nullptr, false, !testing))
       engine.bakeCubemaps();
@@ -279,7 +286,8 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
     ImGui::End();
   } else if (m_bakeCubemapsNext) {
     m_bakeCubemapsNext = false;
-    engine.bakeCubemaps();
+    if (!testing) // else the game starting is what stopped the bake
+      engine.bakeCubemaps();
   }
 
   if (ImGui::BeginMenu("View")) {

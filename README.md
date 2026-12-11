@@ -1787,28 +1787,44 @@ or other-version file is logged and the probe captured at load instead. From cod
 `entity:isCubemapStale()`; C++ has the same on `Engine`. Probes belong to their scene: unloading it removes
 them. Not baked while the editor is testing (Play).
 
-#### Baked lighting: light probes
+#### Baked lighting: lightmaps and light probes
 
-Direct light is always real time. What bounces off the walls can be **baked**, so a room lit by one torch is not black
-where the torch does not reach:
+The engine works out light in two places: as the game runs, and once, in the editor (a **bake**). A bake brings the
+light that bounces off the walls, so a room lit by one torch is not black where the torch does not reach, and can take
+whole lights off the frame. Each light says how much of it is baked (Light section, or `light.mode` in Lua):
 
-1. Mark what never moves as **Static** (Model section; Lighting > Mark Still Models as Static does it for every model
-   with no script, animation, moving body...).
-2. Set the lights that should bounce to **Mixed** (Light section, `light.mode = "mixed"` in Lua): their direct light and
-   shadows stay real time, so they can still move, flicker or go out, and what they bounce is baked. **Realtime**, the
-   default, is never baked.
-3. Add a **Light Probe Volume** around the room (Add Entity > Effects; "Cubemap + Light Probes" makes one entity with
-   both, the cubemap for the reflections): a grid of points, `spacing` apart, that remember the light reaching them.
-   It lights everything inside its box, moving or not, instead of the sky's and the cubemaps' diffuse light, fading in
-   over `blendDistance` from its faces; where volumes overlap the smallest wins. The 8 nearest the camera are used.
-4. Lighting > **Bake Lighting** (Bake All also bakes the cubemaps afterwards), then save the scene. The files go to
-   `assets/lighting/<scene file name>/<entity name>.lightprobes`.
+| Mode | Direct light and shadows | Bounced light | For |
+|---|---|---|---|
+| **Realtime** (default) | real time | none | what moves, or goes on and off: a lantern in hand, an explosion |
+| **Mixed** | real time | baked | the sun, the torches: they may flicker, though what they bounce does not follow |
+| **Baked** | baked | baked | the many small lights that never change: they cost nothing in the frame |
 
-A bake is two bounces, plus the sky seen through the openings. It is never redone by itself: the volume's section says
-"Stale" when a static model, a mixed light, the sky or the volume changed, and Clear Lighting goes back to all real
-time. The bounce does not follow a light that flickers or goes out. Each bake point sees the shadows of at most 8 point
-lights (the same limit as a frame), so in a place with more, some bounce can pass through walls. From code:
-`engine.bakeLighting()`, `engine.clearLighting()`, `engine.isLightingStale(entity)`; not while the editor is testing.
+What moves casts no shadow from a baked light, and baked lights give no highlights. Until a bake, a light of any mode
+looks like a real-time one.
+
+1. Only what never moves blocks and bounces the light, and the engine finds it by itself: every model with no script,
+   animation, moving body... on it or on what it hangs from. Where it guesses wrong, as with a door that a lever's script
+   opens, set **Static** in the Model section to No (or Yes).
+2. Set the lights to **Mixed** or **Baked**: one by one, several selected at once, or all (Lighting > Set All Lights to).
+3. Add a **Lightmap** (Add Entity > Effects), one per scene: the static models get a texture of the light on them. It sets
+   the texels per unit, the light paths per texel (more is smoother and slower) and the bounces; a model's "Lightmap
+   scale" gives it more or fewer texels, and 0 leaves it out. Without a Lightmap, baked lights shine in real time.
+4. Add a **Light Probe Volume** around each room (Add Entity > Effects; "Cubemap + Light Probes" makes one entity with
+   both, the cubemap for the reflections): a grid of points, `spacing` apart, that remember the light reaching them, for
+   what moves and for the models with no lightmap. It takes the place of the sky's and the cubemaps' diffuse light inside
+   its box, fading in over `blendDistance` from its faces; where volumes overlap the smallest wins. The 8 nearest the
+   camera are used.
+5. Lighting > **Bake Lighting** (Bake All also bakes the cubemaps afterwards), then save the scene. The files go to
+   `assets/lighting/<scene file name>/<entity name>.lightmap` and `.lightprobes`.
+
+A bake also remembers where the mixed lights' shadows fall on the lightmapped models, and uses it past the distance of the
+real-time shadows or when a light gets none (up to 4 mixed lights over the same spot).
+
+It is never redone by itself: the Lightmap's and the volume's sections say "Stale" when a static model, a light, the sky
+or their own settings changed, and Clear Lighting goes back to all real time. A model that moved loses its lightmap
+until the next bake. Textures count by their average color, and cut-out (alpha) textures block light as if solid. From
+code: `engine.bakeLighting()`, `engine.clearLighting()`, `engine.isLightingStale(entity)`; not while the editor is
+testing.
 
 The image goes through the same texture cache and streaming as model textures. Its center column is straight ahead (-Z); `intensity` above 1 lets bright stars reach the bloom. [`tools/generateSpaceSkybox.c`](tools/generateSpaceSkybox.c) generated the space panorama used by Space Aliens.
 

@@ -1,4 +1,4 @@
--- Baked lighting from Lua: a light's mode, and the calls on a scene with no light probe volume (what a bake does is in
+-- Baked lighting from Lua: a light's mode, and the calls on a scene with no lightmap or light probe volume (what a bake does is in
 -- tests/cpp/lightProbeTests.cpp)
 
 test.run(function()
@@ -13,6 +13,9 @@ test.run(function()
   test.eq(lamp.light.mode, "realtime")
   lamp.light.mode = "mixed"
   test.eq(lamp.light.mode, "mixed")
+  lamp.light.mode = "baked"
+  test.eq(lamp.light.mode, "baked")
+  lamp.light.mode = "mixed"
   test.eq(pcall(function() lamp.light.mode = "baked please" end), false, "an unknown mode is an error")
   test.eq(lamp.light.mode, "mixed")
 

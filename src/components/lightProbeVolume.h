@@ -1,8 +1,9 @@
 #pragma once
 // Light probe volume: a box with a grid of points that remember the light reaching them, baked in the editor (Lighting >
-// Bake Lighting) from the static models (Model::isStatic) and the mixed lights (Light::mode). Everything inside the box,
-// moving or not, takes its ambient light from the points around it: the light that bounced off the walls, the sky seen
-// through a window. Direct light and shadows stay real time. Without a baked file it does nothing.
+// Bake Lighting) from the static models (Model::staticMode) and the mixed and baked lights (Light::mode). Everything inside the
+// box but the lightmapped models (Lightmap) takes its ambient light from the points around it: the light that bounced off
+// the walls, the sky seen through a window, and all of the baked lights' when the scene has a lightmap. Without a baked
+// file it does nothing.
 //
 // Put it on an entity with a Transform: the box is centered there, in world units, aligned to the world axes (the
 // entity's rotation and scale do not turn or stretch it). Reflections are the Cubemap component's.

@@ -17,6 +17,7 @@
 #include <imgui/imgui.h>
 #include "foundation/core/config.h"
 #include <chrono>
+#include <random>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -124,7 +125,7 @@ struct Folder {
   std::filesystem::path path;
   Folder() {
     static int counter = 0;
-    const auto ticks = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto ticks = std::random_device{}(); // tests run at the same time: a clock could give two the same
     path = std::filesystem::temp_directory_path() / ("animator-window-" + std::to_string(ticks) + "-" + std::to_string(++counter));
     std::filesystem::create_directories(path);
   }

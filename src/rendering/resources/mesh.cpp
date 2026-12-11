@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <future>
 #include <meshoptimizer.h>
+#include <xatlas.h>
 
 namespace {
 
@@ -211,18 +212,9 @@ void Mesh::upload(MeshData &data) {
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_EBO);
   glBufferData(GL_ELEMENT_ARRAY_BUFFER, data.indices.size() * sizeof(uint32_t), data.indices.data(), GL_STATIC_DRAW);
 
-  glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void *)offsetof(Vertex, position));
-  glEnableVertexAttribArray(0);
-
-  glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void *)offsetof(Vertex, normal));
-  glEnableVertexAttribArray(1);
-
-  glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void *)offsetof(Vertex, texCoord));
-  glEnableVertexAttribArray(2);
-
-  // Location 10: 3-9 hold the per-instance matrices (Renderer::InstanceData)
-  glVertexAttribPointer(10, 4, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void *)offsetof(Vertex, tangent));
-  glEnableVertexAttribArray(10);
+  setVertexAttributes();
+  m_vertexCount = static_cast<uint32_t>(data.vertices.size());
+  ++m_revision;
 
   // Skinned: joints and weights in a second buffer, so static meshes do not carry them
   if (data.animation && data.skin.size() == data.vertices.size()) {
@@ -240,6 +232,148 @@ void Mesh::upload(MeshData &data) {
 
   data.vertices = {};
   data.indices = {};
+}
+
+// Of the vertex buffer that is bound, on the vertex array that is bound
+void Mesh::setVertexAttributes() {
+  glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void *)offsetof(Vertex, position));
+  glEnableVertexAttribArray(0);
+
+  glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void *)offsetof(Vertex, normal));
+  glEnableVertexAttribArray(1);
+
+  glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void *)offsetof(Vertex, texCoord));
+  glEnableVertexAttribArray(2);
+
+  // Location 10: 3-9 hold the per-instance matrices (Renderer::InstanceData)
+  glVertexAttribPointer(10, 4, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void *)offsetof(Vertex, tangent));
+  glEnableVertexAttribArray(10);
+}
+
+MeshGeometry Mesh::readGeometry() const {
+  MeshGeometry geometry;
+  if (!m_VAO)
+    return geometry;
+  geometry.vertices.resize(m_vertexCount);
+  geometry.indices.resize(m_indexCount);
+  // As plain copies: binding the index buffer to its own target would change the bound vertex array
+  glBindBuffer(GL_COPY_READ_BUFFER, m_VBO);
+  glGetBufferSubData(GL_COPY_READ_BUFFER, 0, static_cast<GLsizeiptr>(geometry.vertices.size() * sizeof(Vertex)),
+                     geometry.vertices.data());
+  glBindBuffer(GL_COPY_READ_BUFFER, m_EBO);
+  glGetBufferSubData(GL_COPY_READ_BUFFER, 0, static_cast<GLsizeiptr>(geometry.indices.size() * sizeof(uint32_t)),
+                     geometry.indices.data());
+  glBindBuffer(GL_COPY_READ_BUFFER, 0);
+  return geometry;
+}
+
+uint64_t Mesh::lightmapHash(size_t vertexCount, const std::vector<uint32_t> &indices) {
+  uint64_t hash = 1469598103934665603ull ^ vertexCount;
+  for (uint32_t index : indices)
+    hash = (hash ^ index) * 1099511628211ull;
+  return hash;
+}
+
+std::shared_ptr<const LightmapUvs> Mesh::makeLightmapUvs() const {
+  if (m_lightmapUvs)
+    return m_lightmapUvs;
+  const MeshGeometry geometry = readGeometry();
+  if (geometry.indices.size() < 3)
+    return nullptr;
+  double area = 0.0;
+  for (size_t i = 0; i + 2 < geometry.indices.size(); i += 3) {
+    const glm::vec3 &a = geometry.vertices[geometry.indices[i]].position;
+    area += 0.5 * glm::length(glm::cross(geometry.vertices[geometry.indices[i + 1]].position - a,
+                                         geometry.vertices[geometry.indices[i + 2]].position - a));
+  }
+  if (!(area > 0.0) || !std::isfinite(area))
+    return nullptr;
+
+  struct Deleter {
+    void operator()(xatlas::Atlas *atlas) const { xatlas::Destroy(atlas); }
+  };
+  std::unique_ptr<xatlas::Atlas, Deleter> atlas(xatlas::Create());
+  xatlas::MeshDecl mesh;
+  mesh.vertexCount = static_cast<uint32_t>(geometry.vertices.size());
+  mesh.vertexPositionData = &geometry.vertices[0].position;
+  mesh.vertexPositionStride = sizeof(Vertex);
+  mesh.vertexNormalData = &geometry.vertices[0].normal;
+  mesh.vertexNormalStride = sizeof(Vertex);
+  mesh.indexCount = static_cast<uint32_t>(geometry.indices.size());
+  mesh.indexData = geometry.indices.data();
+  mesh.indexFormat = xatlas::IndexFormat::UInt32;
+  if (xatlas::AddMesh(atlas.get(), mesh) != xatlas::AddMeshError::Success)
+    return nullptr;
+  xatlas::ChartOptions charts;
+  charts.normalSeamWeight = 1001.0f; // a hard edge is a cut: light does not bleed around a corner
+  xatlas::PackOptions packing;
+  // As if for a 256-texel lightmap: the pieces are 4 texels apart there, so still 1 apart in a 64-texel one
+  packing.padding = 4;
+  packing.texelsPerUnit = static_cast<float>(std::sqrt(0.6 * 256.0 * 256.0 / area));
+  packing.bruteForce = geometry.indices.size() < 3000;
+  xatlas::Generate(atlas.get(), charts, packing);
+  if (atlas->meshCount != 1 || atlas->width == 0 || atlas->height == 0 ||
+      atlas->meshes[0].indexCount != geometry.indices.size())
+    return nullptr;
+
+  auto made = std::make_shared<LightmapUvs>();
+  made->meshHash = lightmapHash(geometry.vertices.size(), geometry.indices);
+  const xatlas::Mesh &out = atlas->meshes[0];
+  const float size = static_cast<float>(std::max(atlas->width, atlas->height));
+  for (uint32_t i = 0; i < out.vertexCount; ++i) {
+    made->vertices.push_back(out.vertexArray[i].xref);
+    made->uvs.emplace_back(out.vertexArray[i].uv[0] / size, out.vertexArray[i].uv[1] / size);
+  }
+  made->indices.assign(out.indexArray, out.indexArray + out.indexCount);
+  return made;
+}
+
+bool Mesh::applyLightmapUvs(const std::shared_ptr<const LightmapUvs> &uvs) {
+  if (!uvs || !m_VAO || isSkinned())
+    return false;
+  if (m_lightmapUvs) // the same ones, made by another bake (or read from another file)
+    return m_lightmapUvs == uvs || (m_lightmapUvs->meshHash == uvs->meshHash && m_lightmapUvs->uvs == uvs->uvs &&
+                                    m_lightmapUvs->vertices == uvs->vertices);
+  const MeshGeometry geometry = readGeometry();
+  if (uvs->indices.size() != geometry.indices.size() || uvs->uvs.size() != uvs->vertices.size() ||
+      lightmapHash(geometry.vertices.size(), geometry.indices) != uvs->meshHash)
+    return false;
+  MeshData data;
+  data.vertices.reserve(uvs->vertices.size());
+  for (uint32_t vertex : uvs->vertices) {
+    if (vertex >= geometry.vertices.size())
+      return false;
+    data.vertices.push_back(geometry.vertices[vertex]);
+  }
+  for (uint32_t index : uvs->indices)
+    if (index >= data.vertices.size())
+      return false;
+  data.indices = uvs->indices;
+  data.submeshes = m_submeshes;
+  generateLods(data);
+
+  m_lods = std::move(data.lods);
+  m_vertexCount = static_cast<uint32_t>(data.vertices.size());
+  glDeleteVertexArrays(1, &m_VAO);
+  glGenVertexArrays(1, &m_VAO);
+  glBindVertexArray(m_VAO);
+  glBindBuffer(GL_ARRAY_BUFFER, m_VBO);
+  glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(data.vertices.size() * sizeof(Vertex)), data.vertices.data(),
+               GL_STATIC_DRAW);
+  setVertexAttributes();
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_EBO);
+  glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(data.indices.size() * sizeof(uint32_t)),
+               data.indices.data(), GL_STATIC_DRAW);
+  glGenBuffers(1, &m_lightmapVBO);
+  glBindBuffer(GL_ARRAY_BUFFER, m_lightmapVBO);
+  glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(uvs->uvs.size() * sizeof(glm::vec2)), uvs->uvs.data(),
+               GL_STATIC_DRAW);
+  glVertexAttribPointer(14, 2, GL_FLOAT, GL_FALSE, sizeof(glm::vec2), nullptr);
+  glEnableVertexAttribArray(14);
+  glBindVertexArray(0);
+  m_lightmapUvs = uvs;
+  ++m_revision;
+  return true;
 }
 
 std::string Mesh::embeddedImageKey(const std::string &file, size_t image) {
@@ -536,6 +670,11 @@ void Mesh::resetMesh() {
     glDeleteBuffers(1, &m_skinVBO);
     m_skinVBO = 0;
   }
+  if (m_lightmapVBO) {
+    glDeleteBuffers(1, &m_lightmapVBO);
+    m_lightmapVBO = 0;
+  }
+  m_lightmapUvs.reset();
   m_animation.reset();
   m_lods.clear();
   m_collisionVertices.clear();

@@ -135,6 +135,13 @@ CPMAddPackage(
   GIT_TAG v1.3
   DOWNLOAD_ONLY YES
 )
+# Texture coordinates for lightmaps (compiled below from its one source)
+CPMAddPackage(
+  NAME xatlas
+  GITHUB_REPOSITORY jpcy/xatlas
+  GIT_TAG f700c7790aaa030e794b52ba7791a05c085faf0c
+  DOWNLOAD_ONLY YES
+)
 # Scripting: Lua (compiled below from its sources, which have no CMake build of their own) and sol2, the header-only
 # bridge between C++ and Lua
 CPMAddPackage(
@@ -209,6 +216,7 @@ set(RMLUI_BACKEND_SOURCE
 # left alone, since its Debug runtime checks (/RTC1) refuse to combine with /O2.
 set_source_files_properties(
   "${ENGINE_DIR}/src/rendering/occlusionBuffer.cpp"
+  "${ENGINE_DIR}/src/rendering/lightBaker.cpp"
   "${ENGINE_DIR}/src/rendering/resources/thirdPartyImpl.cpp"
   "${ENGINE_DIR}/src/rendering/resources/textureProcessing.cpp"
   "${ENGINE_DIR}/src/systems/particleSystem.cpp"
@@ -257,6 +265,15 @@ else()
   target_compile_options(meshoptimizer_static PRIVATE -w "$<$<CONFIG:Debug>:-O2>")
 endif()
 
+# --- xatlas ---
+add_library(xatlas_static STATIC "${xatlas_SOURCE_DIR}/source/xatlas/xatlas.cpp")
+target_include_directories(xatlas_static SYSTEM PUBLIC "${xatlas_SOURCE_DIR}/source/xatlas")
+if(MSVC)
+  target_compile_options(xatlas_static PRIVATE /w)
+else()
+  target_compile_options(xatlas_static PRIVATE -w "$<$<CONFIG:Debug>:-O2>")
+endif()
+
 # --- Engine library ---
 add_library(modular_engine STATIC ${SOURCE_FILES} ${GLAD_SOURCE} ${IMGUI_SOURCE} ${MINIAUDIO_SOURCE}
             ${RMLUI_BACKEND_SOURCE} ${IMGUIZMO_SOURCE})
@@ -281,7 +298,7 @@ target_link_libraries(modular_engine PUBLIC
     lua_static
 )
 # Not PUBLIC: no engine header includes Recast or Detour, so games need neither the headers nor the flags
-target_link_libraries(modular_engine PRIVATE recast_static meshoptimizer_static)
+target_link_libraries(modular_engine PRIVATE recast_static meshoptimizer_static xatlas_static)
 if(MSVC)
   target_compile_definitions(modular_engine PUBLIC _CRT_SECURE_NO_WARNINGS)
   # sol2's templates make object files with more sections than MSVC allows by default

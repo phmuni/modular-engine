@@ -26,12 +26,15 @@ struct Light {
     int type;        // 0 directional, 1 point, 2 spot
     int shadowSlot;  // point shadow cube map, -1 for none
     float shadowFar; // its far plane (Light::shadowRange)
+    int mask;        // its baked shadows: which lightmap * 4 + the channel, -1 for none
 };
 
 in vec3 FragPos;
 in vec3 Normal;
 in vec2 TexCoords;
 in vec4 Tangent;
+in vec2 LightmapUv;
+flat in float LightmapCode; // which lightmap * 4096 + the page's first layer; -1: none
 
 uniform vec3 viewPos;
 uniform Material material;
@@ -89,7 +92,9 @@ uniform int iblMode;
 uniform vec3 iblColor;
 uniform float iblRotation; // radians around +Y: the panorama's rotation, applied to the lookup vectors
 uniform float iblMaxLod;   // the pre-filtered maps' last mip level: roughness 1
+#ifndef ANALYTIC_BRDF
 uniform sampler2D iblBrdf; // split-sum scale and bias by (NdotV, roughness)
+#endif
 // Reflection probes (reflectionProbes.h): up to 4 whose boxes overlap what is drawn, picked on the CPU per draw. Each
 // brings its box, its diffuse light as spherical harmonics and a layer of the cube map array (reflections, pre-filtered
 // like the sky's). Inside a box a probe replaces the sky, fading in over its blend distance from the box's edges.
@@ -108,6 +113,9 @@ uniform vec4 lightVolumeMax[8];  // xyz the other corner, w intensity
 uniform vec4 lightVolumeGrid[8]; // xyz points along each axis, w the volume's first layer in the texture
 uniform vec3 lightVolumeTexel;   // 1 / the texture's size
 uniform sampler3D lightVolumes;
+// Lightmaps (lightmaps.h): the baked light of static surfaces
+uniform sampler2DArray lightmaps;
+uniform vec4 lightmapInfo[8]; // x intensity
 uniform int useShadows;
 uniform float opacity;
 uniform int useNormalMap;
@@ -181,6 +189,37 @@ struct Surface {
 //@CUSTOM_SURFACE_CODE
 #endif
 
+// The lightmap under this pixel, read once by main
+int lightmapIndex = -1; // which lightmap, -1 for none
+vec4 lightmapLight;     // rgb the light, a mask channel 0
+vec4 lightmapDirection; // rgb the direction it comes from, a mask channel 1
+
+void readLightmap()
+{
+    if (LightmapCode < 0.0)
+        return;
+    int code = int(LightmapCode + 0.5);
+    lightmapIndex = code / 4096;
+    float layer = float(code - lightmapIndex * 4096);
+    lightmapLight = textureLod(lightmaps, vec3(LightmapUv, layer), 0.0);
+    lightmapDirection = textureLod(lightmaps, vec3(LightmapUv, layer + 1.0), 0.0);
+}
+
+// How much of a light the static scene hides from here, as it was baked (0 when that is not known)
+float bakedShadow(int mask)
+{
+    if (mask < 0 || mask / 4 != lightmapIndex)
+        return 0.0;
+    int channel = mask - (mask / 4) * 4;
+    if (channel == 0) return 1.0 - lightmapLight.a;
+    if (channel == 1) return 1.0 - lightmapDirection.a;
+    float layer = float(int(LightmapCode + 0.5) - lightmapIndex * 4096 + 2);
+    return 1.0 - textureLod(lightmaps, vec3(LightmapUv, layer), 0.0)[channel - 2];
+}
+
+// How much the sun's real-time shadow has to say here: 1 near the camera, 0 past its distance or without one
+float sunShadowReach = 0.0;
+
 float calculateShadow(vec3 normal)
 {
     if (useShadows == 0) return 0.0;
@@ -199,6 +238,7 @@ float calculateShadow(vec3 normal)
     // Normal offset of a couple of texels against acne; texels grow from cascade to cascade, so the offset does too
     vec3 offsetPos = FragPos + normal * cascadeTexels[cascade] * 1.5;
     vec3 projCoords = (cascadeMatrices[cascade] * vec4(offsetPos, 1.0)).xyz * 0.5 + 0.5;
+    sunShadowReach = 1.0;
     if (projCoords.z > 1.0) return 0.0;
 
     // 3x3 PCF: each tap is already a filtered 2x2 comparison. Taps outside the map read the border (lit).
@@ -214,7 +254,8 @@ float calculateShadow(vec3 normal)
 
     // Fades out over the last tenth of the shadow distance instead of ending in a line
     float end = cascadeSplits[cascadeCount - 1];
-    return shadow * (1.0 - smoothstep(end * 0.9, end, depth));
+    sunShadowReach = 1.0 - smoothstep(end * 0.9, end, depth);
+    return shadow * sunShadowReach;
 }
 
 // The depth the cube face facing `toFrag` stored for that point: a perspective depth along the major axis, with
@@ -230,10 +271,10 @@ float cubeFaceDepth(vec3 toFrag, float far)
 
 float calculatePointShadow(Light light, vec3 normal)
 {
-    if (light.shadowSlot < 0) return 0.0;
+    if (light.shadowSlot < 0) return bakedShadow(light.mask);
     vec3 toFrag = FragPos - light.position;
     float dist = length(toFrag);
-    if (dist >= light.shadowFar) return 0.0;
+    if (dist >= light.shadowFar) return bakedShadow(light.mask);
 
     // Normal offset of about two texels at this distance keeps lit surfaces from shadowing themselves (acne);
     // it grows with distance, as the texels do
@@ -311,6 +352,21 @@ void shBasis(vec3 n, out float b[9])
     b[8] = n.x * n.x - n.y * n.y;
 }
 
+// The light a surface facing N gets, from order 1 spherical harmonics (x the average, yzw its slope along y, z and x).
+// Read as a plain slope they go below zero on the side away from a strong light, each color by a different amount, and
+// what faces away comes out tinted; this curve has the same average and slope and never does (Geomerics)
+float harmonicLight(vec4 c, vec3 N)
+{
+    float slope = length(c.yzw);
+    if (c.x <= 1e-6 || slope <= 1e-6)
+        return max(c.x, 0.0);
+    float r = min(0.5 * slope / c.x, 1.0); // how directional: 0 from everywhere alike, 1 a single light
+    float q = clamp(0.5 + 0.5 * dot(c.yzw / slope, N.yzx), 0.0, 1.0);
+    float a = (1.0 - r) / (1.0 + r);
+    float p = 1.0 + 2.0 * r;
+    return c.x * (a + (1.0 - a) * (p + 1.0) * pow(q, p));
+}
+
 // The baked diffuse light around a point: rgb, and in a how much of the ambient it stands for (0 outside every volume)
 vec4 bakedLight(vec3 N)
 {
@@ -329,13 +385,12 @@ vec4 bakedLight(vec3 N)
         // Off the surface a little, so a wall leans on the points in front of it rather than on those behind
         vec3 point = FragPos + N * 0.3 * min(cell.x, min(cell.y, cell.z));
         vec3 at = clamp((point - lo) / cell, vec3(0.0), last) + 0.5;
-        vec4 basis = vec4(1.0, N.y, N.z, N.x);
         vec3 light;
         for (int channel = 0; channel < 3; ++channel) {
             float layer = at.z + lightVolumeGrid[i].w + float(channel) * lightVolumeGrid[i].z;
-            light[channel] = dot(textureLod(lightVolumes, vec3(at.xy, layer) * lightVolumeTexel, 0.0), basis);
+            light[channel] = harmonicLight(textureLod(lightVolumes, vec3(at.xy, layer) * lightVolumeTexel, 0.0), N);
         }
-        sum += max(light, vec3(0.0)) * lightVolumeMax[i].w * w;
+        sum += light * lightVolumeMax[i].w * w;
         left -= w;
         if (left <= 0.001)
             break;
@@ -346,12 +401,16 @@ vec4 bakedLight(vec3 N)
 // Image-based lighting: the diffuse light (irradiance as spherical harmonics) and the reflections (pre-filtered by
 // roughness, split-sum with the BRDF table) of the sky and of the reflection probes around, blended: a probe's weight
 // is how far inside its box the point is (0 at the edge, 1 from its blend distance in), and the sky fills what the
-// weights leave of 1. Where there are baked light probes they give the diffuse light instead. Occlusion darkens both: the specular one with a cheaper, weaker term (Lagarde).
-vec3 environmentLight(vec3 N, vec3 V, vec3 albedo, float metallic, float roughness, vec3 F0, float NdotV, float occlusion)
+// weights leave of 1. Where there is a lightmap or baked light probes those give the diffuse light instead. Occlusion darkens both: the specular one with a cheaper, weaker term (Lagarde).
+vec3 environmentLight(vec3 N, vec3 surfaceN, vec3 V, vec3 albedo, float metallic, float roughness, vec3 F0, float NdotV, float occlusion)
 {
-    if (iblMode == 0 && probeCount == 0 && lightVolumeCount == 0)
+    if (iblMode == 0 && probeCount == 0 && lightVolumeCount == 0 && lightmapIndex < 0)
         return vec3(0.0);
+#ifdef ANALYTIC_BRDF
+    vec2 brdf = environmentBrdf(roughness, NdotV);
+#else
     vec2 brdf = textureLod(iblBrdf, vec2(NdotV, roughness), 0.0).rg;
+#endif
     vec3 specularColor = F0 * brdf.x + brdf.y;
     // Rough surfaces reflect a direction nearer the normal than the mirror one
     vec3 R = reflect(-V, N);
@@ -409,7 +468,11 @@ vec3 environmentLight(vec3 N, vec3 V, vec3 albedo, float metallic, float roughne
             reflected += textureLod(probeCubes, vec4(dir, probeInfo[i].z), lod).rgb * w;
         }
     }
-    if (lightVolumeCount > 0) {
+    if (lightmapIndex >= 0) {
+        // Baked for the surface as it is; the normal map's bumps turn toward or away from where the light comes from
+        float bumps = max(1.0 + dot(lightmapDirection.rgb, N), 0.0) / max(1.0 + dot(lightmapDirection.rgb, surfaceN), 0.05);
+        irradiance = lightmapLight.rgb * lightmapInfo[lightmapIndex].x * bumps;
+    } else if (lightVolumeCount > 0) {
         vec4 baked = bakedLight(N);
         irradiance = irradiance * (1.0 - baked.a) + baked.rgb;
     }
@@ -458,6 +521,7 @@ Light makeLight(vec4 v0, vec4 v1, vec4 v2, vec4 v3, vec4 v4)
     light.color = v1.xyz;
     light.intensity = v1.w;
     light.direction = v2.xyz;
+    light.mask = int(floor(v3.x + 0.5));
     light.type = int(v3.w + 0.5);
     light.cutOff = v4.x;
     light.outerCutOff = v4.y;
@@ -508,7 +572,8 @@ vec3 shadeLight(Light light, vec3 normal, vec3 surfaceNormal, vec3 viewDir, vec3
         spotFactor = clamp((theta - light.outerCutOff) / epsilon, 0.0, 1.0);
     }
 
-    float shadowFactor = (light.type == 0) ? sunShadow : calculatePointShadow(light, surfaceNormal);
+    float shadowFactor = (light.type == 0) ? max(sunShadow, bakedShadow(light.mask) * (1.0 - sunShadowReach))
+                                            : calculatePointShadow(light, surfaceNormal);
 
     return ((1.0 - shadowFactor) * direct) * (attenuation * spotFactor);
 }
@@ -585,6 +650,7 @@ void main()
     emissionResult += toLinear(surf.emission);
 #endif
 
+    readLightmap();
     float shadow = calculateShadow(surfaceNormal);
 
     vec3 result = emissionResult;
@@ -629,7 +695,7 @@ void main()
     }
 
     if (unlit != 1)
-        result += environmentLight(normal, viewDir, albedo, metallic, roughness, F0, NdotV, occlusion);
+        result += environmentLight(normal, surfaceNormal, viewDir, albedo, metallic, roughness, F0, NdotV, occlusion);
 
     if (lightHeatMap == 1) {
         // Lights per pixel: blue (1) through green and yellow to red (16 or more); gray where there is none

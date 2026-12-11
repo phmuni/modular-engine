@@ -162,7 +162,7 @@ function vec3.lerp(a, b, t) end
 ---@field color vec3
 ---@field intensity number
 ---@field range number How far a point or spot light reaches, in world units: it falls off like the inverse square of the distance and is exactly 0 at the range
----@field mode "realtime"|"mixed" What engine.bakeLighting does with it: "mixed" bakes the light it bounces off static models (its direct light stays real time)
+---@field mode "realtime"|"mixed"|"baked" What engine.bakeLighting does with it: "mixed" bakes the light it bounces off static models (its direct light stays real time), "baked" all of it (the scene needs a Lightmap)
 
 ---The particle emitter of an entity (`entity.particles`). Colors are an rgb vec3 with the alpha apart, so setting
 ---`startColor` keeps the alpha. Whatever you change applies to the particles emitted from then on.
@@ -281,7 +281,7 @@ function Entity:burst(count) end
 function Entity:clearParticles() end
 
 ---Whether it has an engine component: "Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator",
----"Script", "Transform", "AudioSource", "Skybox", "Cubemap", "LightProbeVolume", "Collision", "ParticleEmitter", "Hitbox", "Parent" or "Hidden", or a game component
+---"Script", "Transform", "AudioSource", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Collision", "ParticleEmitter", "Hitbox", "Parent" or "Hidden", or a game component
 ---registered in C++ (by the name it was registered with).
 ---@param component string
 ---@return boolean
@@ -1218,18 +1218,20 @@ function engine.cubemapCount() end
 ---@return integer
 function engine.cubemapCaptures() end
 
----Bakes the lighting of the open scenes: fills their light probe volumes (the "LightProbeVolume" component, made in the
----editor) with the light that the static models bounce from the "mixed" lights and the sky, and writes their files.
----Takes seconds: a tool, not something to call in play. Returns how many volumes it baked; 0 while the editor is testing.
+---Bakes the lighting of the open scenes: their lightmaps and light probe volumes (the "Lightmap" and "LightProbeVolume"
+---components, made in the editor) get the light that the static models receive and bounce from the "mixed" and "baked"
+---lights and the sky, and their files are written. Takes seconds to minutes: a tool, not something to call in play.
+---Returns how many lightmaps and volumes it baked; 0 while the editor is testing.
 ---@return integer
 function engine.bakeLighting() end
 
----Forgets the baked lighting of the open scenes. Returns how many volumes had one.
+---Forgets the baked lighting of the open scenes. Returns how many lightmaps and volumes had one.
 ---@return integer
 function engine.clearLighting() end
 
----Whether a volume, a static model, a mixed light or the sky changed since the light probe volume was baked.
----@param volume Entity
+---Whether a static model, a mixed or baked light, the sky or the lightmap or light probe volume itself changed since it
+---was baked.
+---@param volume Entity The one with the Lightmap or LightProbeVolume
 ---@return boolean
 function engine.isLightingStale(volume) end
 

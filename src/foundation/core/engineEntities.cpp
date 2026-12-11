@@ -445,6 +445,7 @@ bool Engine::hasComponent(Entity entity, std::string_view component) {
   if (component == "Skybox") return has<Skybox>(entity);
   if (component == "Cubemap") return has<Cubemap>(entity);
   if (component == "LightProbeVolume") return has<LightProbeVolume>(entity);
+  if (component == "Lightmap") return has<Lightmap>(entity);
   if (component == "Joint") return has<Joint>(entity);
   if (component == "Hitbox") return has<Hitbox>(entity);
   if (component == "Ragdoll") return has<RagdollSettings>(entity);

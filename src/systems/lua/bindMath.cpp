@@ -94,12 +94,17 @@ void LuaBindings::bindMath() {
                                         field(&Light::intensity), "range", field(&Light::range), "mode",
                                         sol::property(
                                             [](const ComponentRef<Light> &light) {
-                                              return light.get().mode == LightMode::Mixed ? "mixed" : "realtime";
+                                              const LightMode mode = light.get().mode;
+                                              return mode == LightMode::Mixed   ? "mixed"
+                                                     : mode == LightMode::Baked ? "baked"
+                                                                                : "realtime";
                                             },
                                             [](const ComponentRef<Light> &light, const std::string &mode) {
-                                              if (mode != "mixed" && mode != "realtime")
-                                                throw sol::error("light.mode is \"realtime\" or \"mixed\"");
-                                              light.get().mode = mode == "mixed" ? LightMode::Mixed : LightMode::Realtime;
+                                              if (mode != "mixed" && mode != "realtime" && mode != "baked")
+                                                throw sol::error("light.mode is \"realtime\", \"mixed\" or \"baked\"");
+                                              light.get().mode = mode == "mixed"   ? LightMode::Mixed
+                                                                 : mode == "baked" ? LightMode::Baked
+                                                                                   : LightMode::Realtime;
                                             }));
 
   // The ParticleEmitter of an entity (entity.particles). Colors are a vec3 and an alpha apart, like the other colors

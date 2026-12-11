@@ -534,6 +534,10 @@ std::string defineLines(const CustomShaderCode &code, bool mask) {
     defines += "#define CUSTOM_HAS_VERTEX\n";
   if (mask)
     defines += "#define ALPHA_MASK\n";
+  // The lit shader has 12 textures of its own and a stage may use 16: one that brings 5 does without the BRDF table
+  if (std::count_if(code.params.begin(), code.params.end(),
+                    [](const ShaderParamDecl &param) { return param.type == ShaderParamType::Texture; }) > 4)
+    defines += "#define ANALYTIC_BRDF\n";
   return defines;
 }
 

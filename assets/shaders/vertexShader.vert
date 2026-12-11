@@ -14,12 +14,17 @@ layout(location = 12) in vec4 aWeights;
 // Where the instance's joints start in the joint buffer, -1 when it is not skinned
 layout(location = 13) in int aJointOffset;
 
+// Lightmaps: the vertex's place in its mesh's lightmap, and where that is (Lightmaps::surfaceOf)
+layout(location = 14) in vec2 aLightmapUv;
+layout(location = 15) in vec4 aInstanceLightmap;
+
 uniform mat4 MVP;
 uniform mat4 model;
 uniform mat3 normalMatrix;
 uniform mat4 view;
 uniform mat4 projection;
 uniform int useInstancing;
+uniform vec4 lightmapPlace = vec4(0.0, 0.0, 0.0, -1.0); // the same for a draw that is not instanced
 uniform int jointOffset = -1; // the same for a draw that is not instanced
 
 // Skinning: the joints' matrices come from the joint buffer, three texels (the rows of an affine matrix) per joint
@@ -40,6 +45,8 @@ out vec3 FragPos;
 out vec3 Normal;
 out vec2 TexCoords;
 out vec4 Tangent;
+out vec2 LightmapUv;
+flat out float LightmapCode;
 
 #ifdef CUSTOM_SURFACE
 // A custom surface shader (see README, "Custom surface shaders"): its code goes in at the marker, and vertex() moves
@@ -76,6 +83,9 @@ void main() {
         gl_Position = MVP * position;
     }
     TexCoords = aTex;
+    vec4 place = useInstancing == 1 ? aInstanceLightmap : lightmapPlace;
+    LightmapUv = aLightmapUv * place.z + place.xy;
+    LightmapCode = place.w;
 
 #ifdef CUSTOM_SURFACE
     VertexData vertexData;

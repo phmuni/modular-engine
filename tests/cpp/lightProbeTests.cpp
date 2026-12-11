@@ -54,7 +54,7 @@ glm::vec3 averageOf(const LightProbeData *data) {
 
 void wall(Engine &engine, const char *name, const glm::vec3 &at, const glm::vec3 &size, const glm::vec3 &color) {
   GameEntity slab = engine.create(name, Desc("box").at(at.x, at.y, at.z).size(size.x, size.y, size.z).color(color.x, color.y, color.z));
-  engine.get<Model>(slab.id()).isStatic = true;
+  engine.get<Model>(slab.id()).staticMode = StaticMode::Yes;
 }
 
 // A closed white room around the test camera (0, 2, 8), 24 across and 9 high, with no sky and a mixed lamp up in it
@@ -159,7 +159,7 @@ TEST_CASE(lighting_bake_sees_static_models_and_mixed_lights_alone) {
     CHECK(!engine.has<Hidden>(engine.find("Floor").id()));
 
     // Static, the glowing box lights the room red
-    engine.get<Model>(glow.id()).isStatic = true;
+    engine.get<Model>(glow.id()).staticMode = StaticMode::Yes;
     CHECK(engine.isLightingStale(volume));
     CHECK_EQ(engine.bakeLighting(), 1);
     const glm::vec3 red = averageOf(probesOf(engine).data(volume));
@@ -168,7 +168,7 @@ TEST_CASE(lighting_bake_sees_static_models_and_mixed_lights_alone) {
     printf("[lighting bake] alone %.3f, with others %.3f, red glow %.3f %.3f\n", alone.x, after.x, red.x, red.y);
 
     // Without the lamp and the glow, nothing: no plain ambient either
-    engine.get<Model>(glow.id()).isStatic = false;
+    engine.get<Model>(glow.id()).staticMode = StaticMode::No;
     engine.get<Light>(lamp).mode = LightMode::Realtime;
     CHECK_EQ(engine.bakeLighting(), 1);
     CHECK(sum(averageOf(probesOf(engine).data(volume))) < 0.003f);
@@ -221,7 +221,7 @@ TEST_CASE(lighting_bake_files_and_staleness) {
     lamp.intensity += 1.0f;
     CHECK(engine.isLightingStale(volume));
     lamp.intensity -= 1.0f;
-    engine.create("Moving", Desc("box").at(0, 2, 0));
+    engine.get<Model>(engine.create("Moving", Desc("box").at(0, 2, 0)).id()).staticMode = StaticMode::No;
     CHECK(!engine.isLightingStale(volume));
     engine.get<LightProbeVolume>(volume).spacing = 4.0f;
     CHECK(engine.isLightingStale(volume));
@@ -233,8 +233,8 @@ TEST_CASE(lighting_bake_files_and_staleness) {
   steps.step(3, [&engine, baked, file]() {
     const Entity volume = engine.find("Volume").id();
     CHECK(engine.hasComponent(volume, "LightProbeVolume"));
-    CHECK(engine.get<Model>(engine.find("Floor").id()).isStatic);
-    CHECK(!engine.get<Model>(engine.find("Moving").id()).isStatic);
+    CHECK(engine.get<Model>(engine.find("Floor").id()).staticMode == StaticMode::Yes);
+    CHECK(engine.get<Model>(engine.find("Moving").id()).staticMode == StaticMode::No);
     CHECK(engine.get<Light>(engine.find("Lamp").id()).mode == LightMode::Mixed);
     CHECK(probesOf(engine).data(volume) != nullptr);
     CHECK_NEAR(averageOf(probesOf(engine).data(volume)), *baked, 1e-5f);
@@ -317,20 +317,28 @@ TEST_CASE(lighting_bake_over_frames_and_cancel) {
   });
 }
 
-TEST_CASE(mark_still_models_static) {
-  steps.step(0, [&engine]() {
+// Static on Auto: a scene's models are, but for those that something moves
+TEST_CASE(static_models_found_by_themselves) {
+  const std::string scene = testing::tempDir("static_models") + "/scene.json";
+  steps.step(0, [&engine, scene]() {
     engine.create("Plain", Desc("box"));
     engine.create("Fixed", Desc("box").at(3, 0, 0).body(BodyType::Static));
     engine.create("Falls", Desc("box").at(6, 0, 0).body(BodyType::Dynamic));
     engine.create("Hero", Desc("box").at(9, 0, 0).character());
-    GameEntity child = engine.create("Sword", Desc("box").at(9, 1, 0));
-    child.setParent(engine.find("Hero"));
-    CHECK_EQ(engine.markStillModelsStatic(), 2);
-    for (const char *name : {"Plain", "Fixed"})
-      CHECK(engine.get<Model>(engine.find(name).id()).isStatic);
-    for (const char *name : {"Falls", "Hero", "Sword"}) // the sword moves with its parent
-      CHECK(!engine.get<Model>(engine.find(name).id()).isStatic);
-    CHECK_EQ(engine.markStillModelsStatic(), 0);
+    engine.create("Sword", Desc("box").at(9, 1, 0)).setParent(engine.find("Hero"));
+    engine.get<Model>(engine.create("Door", Desc("box").at(12, 0, 0)).id()).staticMode = StaticMode::No;
+    engine.get<Model>(engine.create("Lift", Desc("box").at(15, 0, 0).body(BodyType::Dynamic)).id()).staticMode = StaticMode::Yes;
+    CHECK(testing::saveWholeScene(engine, scene));
+  });
+  steps.step(0, [&engine, scene]() { engine.loadScene(scene); });
+  steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene to load", 300);
+  steps.step(0, [&engine]() {
+    for (const char *name : {"Plain", "Fixed", "Lift"})
+      CHECK(engine.isStaticModel(engine.find(name).id()));
+    for (const char *name : {"Falls", "Hero", "Sword", "Door"}) // the sword moves with its parent
+      CHECK(!engine.isStaticModel(engine.find(name).id()));
+    CHECK(!engine.isStaticModel(engine.create("Bullet", Desc("box")).id())); // the game's own, made as it runs
+    CHECK(!engine.isStaticModel(-1));
   });
 }
 
@@ -340,4 +348,64 @@ TEST_CASE(light_probe_grid_sizes) {
   const glm::ivec3 huge = LightProbeVolume::pointCounts(glm::vec3(1000.0f), 0.0f);
   CHECK(huge.x * huge.y * huge.z <= LightProbeVolume::kMaxPoints);
   CHECK(huge.x >= 2);
+}
+
+// The side away from a strong light keeps its color: no channel is taken below zero
+TEST_CASE(light_probes_do_not_tint_the_side_away_from_a_strong_light) {
+  const std::string dir = testing::tempDir("light_probes_tint");
+  const Shots shots = std::make_shared<std::vector<glm::vec3>>();
+  steps.step(0, [&engine, dir]() {
+    LightProbeData data;
+    data.counts = glm::ivec3(2);
+    data.lo = glm::vec3(-10.0f);
+    data.hi = glm::vec3(10.0f);
+    // Even red, and green mostly from behind the ball: its slope alone would make the near side's green negative
+    data.points.assign(8, {glm::vec3(0.25f, 1.0f, 0.25f), glm::vec3(0.0f), glm::vec3(0.0f, -1.2f, 0.0f), glm::vec3(0.0f)});
+    CHECK(writeLightProbeFile(dir + "/tint.lightprobes", data));
+    Entity entity = engine.entities().create("Volume").withTransform(glm::vec3(0.0f)).withComponent<LightProbeVolume>().build();
+    LightProbeVolume &volume = engine.get<LightProbeVolume>(entity);
+    volume.size = glm::vec3(20.0f);
+    volume.bakedPath = dir + "/tint.lightprobes";
+    Light lamp = Light::point(glm::vec3(1.0f), 0.0f); // none of the plain ambient of a scene without lights
+    engine.entities().create("Lamp").withTransform(glm::vec3(0.0f, 6.0f, 0.0f)).withLight(lamp).build();
+    engine.create("Ball", Desc("sphere").at(0, 2, 0).size(4).color(1, 1, 1)).setRoughness(1.0f);
+  });
+  shoot(engine, steps, dir, "near", shots);
+  steps.step(0, [&engine, shots]() {
+    CHECK_EQ(probesOf(engine).volumeCount(), 1);
+    CHECK_EQ(shots->size(), size_t(1));
+    if (shots->empty())
+      return;
+    const glm::vec3 c = (*shots)[0];
+    printf("[light probes] away from the green light: %.0f %.0f %.0f\n", c.x, c.y, c.z);
+    CHECK(c.x > 10.0f);
+    CHECK_NEAR(c.y, c.x, 12.0f);
+  });
+}
+
+// Lighting > Set All Lights to, and the Mode of several lights selected
+TEST_CASE(light_modes_of_all_and_of_the_selected) {
+  steps.step(0, [&engine]() {
+    std::vector<Entity> lamps;
+    for (const char *name : {"A", "B", "C"})
+      lamps.push_back(engine.entities().create(name).withTransform(glm::vec3(0.0f)).withLight(Light::point(glm::vec3(1.0f), 1.0f)).build());
+    const Entity box = engine.create("Box", Desc("box")).id();
+    auto mode = [&](int i) { return engine.get<Light>(lamps[static_cast<size_t>(i)]).mode; };
+    auto &editor = engine.getSystemManager().getSystem<EditorUISystem>();
+    editor.setSelection({lamps[0], box, lamps[2]});
+    editor.setSelectedLightModes(engine.getComponentManager(), LightMode::Baked);
+    CHECK(mode(0) == LightMode::Baked && mode(1) == LightMode::Realtime && mode(2) == LightMode::Baked);
+    CHECK_EQ(engine.setAllLightModes(LightMode::Baked), 1);
+    CHECK(mode(1) == LightMode::Baked);
+    CHECK_EQ(engine.setAllLightModes(LightMode::Baked), 0);
+    engine.beginCheckpoint();
+    CHECK_EQ(engine.setAllLightModes(LightMode::Mixed), 3);
+    CHECK(mode(0) == LightMode::Mixed && mode(1) == LightMode::Mixed && mode(2) == LightMode::Mixed);
+    engine.endCheckpoint();
+    engine.undo();
+  });
+  steps.step(2, [&engine]() {
+    for (const char *name : {"A", "B", "C"})
+      CHECK(engine.get<Light>(engine.find(name).id()).mode == LightMode::Baked);
+  });
 }

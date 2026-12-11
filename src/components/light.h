@@ -7,8 +7,10 @@ enum class LightType { Directional, Point, Spot };
 
 // What a bake (Engine::bakeLighting) does with the light. Realtime: nothing, it only shines as the game runs. Mixed: its
 // direct light and shadows stay real time, and the light it bounces off the static models is baked into the light
-// probe volumes. A mixed light that is not baked yet looks like a real-time one.
-enum class LightMode { Realtime, Mixed };
+// probe volumes and lightmaps. Baked: all of it is baked, direct light and shadows too, and it costs nothing as the game
+// runs; nothing that moves casts a shadow from it, and it needs the scene to have a Lightmap (components/lightmap.h).
+// Until it is baked, a light of either kind looks like a real-time one.
+enum class LightMode { Realtime, Mixed, Baked };
 
 // Like Unity's, Godot's and Unreal's lights, it is placed and aimed by its entity: `position` and `direction` are LOCAL,
 // relative to the entity's Transform, so turning the entity (or a parent it follows) turns the light. World direction =

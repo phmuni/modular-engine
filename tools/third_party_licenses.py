@@ -45,6 +45,9 @@ PACKAGES = [
     ("Jolt Physics", "MIT License", "JoltPhysics", ["LICENSE"], ""),
     ("Recast Navigation", "zlib License", "recastnavigation", ["License.txt"], ""),
     ("meshoptimizer", "MIT License", "meshoptimizer", ["LICENSE.md"], ""),
+    ("xatlas", "MIT License", "xatlas", ["LICENSE"],
+     "Includes code of thekla_atlas (Copyright (c) 2013 Thekla, Inc; Copyright NVIDIA Corporation 2006 -- Ignacio "
+     "Castano) and Fast-BVH (Copyright (c) 2012 Brandon Pelfrey), both under the same MIT License."),
     ("Lua", "MIT License", "lua", [("lua.h", r"^\* Copyright \(C\) 1994", r"^\* SOFTWARE OR THE USE")], ""),
     ("sol2", "MIT License", "sol2", ["LICENSE.txt"], ""),
     ("miniaudio", "MIT No Attribution", "miniaudio", ["LICENSE"], "Either of the two licenses it offers."),

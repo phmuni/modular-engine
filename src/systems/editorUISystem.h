@@ -1,6 +1,7 @@
 #pragma once
 // ImGui-based editor UI: scene explorer, properties panel, and entity creation.
 
+#include "components/light.h"
 #include "foundation/core/profiler.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
@@ -137,6 +138,8 @@ public:
   const AnimatorDocument &animatorDocument() const { return m_animator; }
   bool animatorOwnsKeys() const { return m_animatorKeys; }
   void setSelection(std::vector<Entity> entities);
+  // Gives every selected light a mode (Light::mode)
+  void setSelectedLightModes(ComponentManager &componentManager, LightMode mode);
   void selectOnly(Entity entity);
   // The scene selected in the Scene Explorer (its id; -1 none, sceneSelection.cpp). Selecting a scene clears the entity
   // selection and the reverse. The Properties panel then shows the scene's section, and the gizmo moves the scene.
@@ -362,6 +365,9 @@ private:
   // The Cubemap section of the Properties panel (its fields, whether the baked file is up to date, Bake)
   void drawCubemap(Engine &engine, Entity entity, struct Cubemap &probe);
   void drawLightProbeVolume(Engine &engine, Entity entity, struct LightProbeVolume &volume);
+  void drawLightmap(Engine &engine, Entity entity, struct Lightmap &lightmap);
+  // The end of both sections: whether it is baked, and the button
+  void drawBakedStatus(Engine &engine, Entity entity, const std::string &bakedPath);
   // A selected light probe volume's box and points
   void drawLightProbeGizmo(SystemManager &systemManager, ComponentManager &componentManager, Entity entity);
   // A selected joint over the scene: its anchor, axis, limits (an arc for a hinge) and the line to what it holds on to

@@ -5,6 +5,8 @@
 #include "rendering/resources/decodedImage.h"
 #include <glad/glad.h>
 #include <glm/glm.hpp>
+#include <algorithm>
+#include <cstdint>
 #include <glm/gtc/quaternion.hpp>
 #include <memory>
 #include <string>
@@ -222,6 +224,21 @@ struct MeshData {
   bool fromCache = false; // read from the mesh cache instead of parsing the file
 };
 
+// Texture coordinates for lightmaps: no two triangles share a spot. Making them cuts the mesh into pieces, so some vertices
+// are repeated; a mesh takes them (Mesh::applyLightmapUvs) when something that has a lightmap is drawn with it.
+struct LightmapUvs {
+  uint64_t meshHash = 0;          // of the mesh they were made for (Mesh::lightmapHash)
+  std::vector<uint32_t> vertices; // the mesh's vertex that each one is
+  std::vector<glm::vec2> uvs;     // of each, from 0 to 1
+  std::vector<uint32_t> indices;  // in place of the mesh's, triangle by triangle
+};
+
+// A mesh's triangles at full detail, read back from the GPU
+struct MeshGeometry {
+  std::vector<Vertex> vertices;
+  std::vector<uint32_t> indices;
+};
+
 class Mesh {
 private:
   GLuint m_VAO = 0;
@@ -250,6 +267,12 @@ private:
 
   std::vector<uint32_t> m_drawOrder; // submesh indices sorted by indexStart
   uint32_t m_indexCount = 0;
+  // Lightmap coordinates: those it has (attribute 14, in a buffer of their own) and how often its buffers changed
+  GLuint m_lightmapVBO = 0;
+  std::shared_ptr<const LightmapUvs> m_lightmapUvs;
+  uint64_t m_revision = 0;
+  uint32_t m_vertexCount = 0;
+  void setVertexAttributes();
 
   void resetMesh();
   // Fills data.submeshes (in file order) and data.indices (grouped by material, in order of first use)
@@ -297,7 +320,9 @@ public:
         m_boundsMax(other.m_boundsMax), m_collisionVertices(std::move(other.m_collisionVertices)),
         m_collisionIndices(std::move(other.m_collisionIndices)), m_skinVBO(std::exchange(other.m_skinVBO, 0)),
         m_animation(std::move(other.m_animation)),
-        m_drawOrder(std::move(other.m_drawOrder)), m_indexCount(other.m_indexCount) {}
+        m_drawOrder(std::move(other.m_drawOrder)), m_indexCount(other.m_indexCount),
+        m_lightmapVBO(std::exchange(other.m_lightmapVBO, 0)), m_lightmapUvs(std::move(other.m_lightmapUvs)),
+        m_revision(other.m_revision), m_vertexCount(other.m_vertexCount) {}
 
   Mesh &operator=(Mesh &&other) noexcept {
     if (this != &other) {
@@ -323,6 +348,12 @@ public:
       m_animation = std::move(other.m_animation);
       m_drawOrder = std::move(other.m_drawOrder);
       m_indexCount = other.m_indexCount;
+      if (m_lightmapVBO)
+        glDeleteBuffers(1, &m_lightmapVBO);
+      m_lightmapVBO = std::exchange(other.m_lightmapVBO, 0);
+      m_lightmapUvs = std::move(other.m_lightmapUvs);
+      m_revision = std::max(m_revision, other.m_revision) + 1;
+      m_vertexCount = other.m_vertexCount;
     }
     return *this;
   }
@@ -357,4 +388,17 @@ public:
   // Skinned or animated: drawn with its joints' matrices (see AnimationSystem); null for static meshes
   const MeshAnimation *getAnimation() const { return m_animation.get(); }
   bool isSkinned() const { return m_animation != nullptr; }
+
+  // Lightmaps (static meshes). The triangles as they are on the GPU now; main thread only.
+  MeshGeometry readGeometry() const;
+  // Makes lightmap coordinates for the mesh (null when it cannot: no triangles); the ones it already has, if it has.
+  // Takes a while for a large mesh.
+  std::shared_ptr<const LightmapUvs> makeLightmapUvs() const;
+  // Gives the mesh these, once: false when they are for another mesh, or it has others. Its parts and their triangles
+  // stay where they are; its levels of detail are made again.
+  bool applyLightmapUvs(const std::shared_ptr<const LightmapUvs> &uvs);
+  const std::shared_ptr<const LightmapUvs> &lightmapUvs() const { return m_lightmapUvs; }
+  // Grows when the mesh's buffers are made again
+  uint64_t revision() const { return m_revision; }
+  static uint64_t lightmapHash(size_t vertexCount, const std::vector<uint32_t> &indices);
 };

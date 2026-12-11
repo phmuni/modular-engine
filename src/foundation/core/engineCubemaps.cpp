@@ -28,11 +28,11 @@ bool isExplicitPath(const std::string &path) {
 } // namespace
 
 // Where the probe's baked file goes: its own bakedPath when that is an absolute path or one starting with ../ (a project
-// can put the files anywhere), else probes/<scene file name>/<entity name>.probe relative to assets/. Two probes of one scene with the same
+// can put the files anywhere; only a .probe, so that a scene cannot have a bake write over some other file), else probes/<scene file name>/<entity name>.probe relative to assets/. Two probes of one scene with the same
 // name are told apart by their entity numbers (the lower one keeps the plain name).
 std::string Engine::cubemapFile(Entity entity) {
   const Cubemap &probe = m_componentManager.get<Cubemap>(entity);
-  if (isExplicitPath(probe.bakedPath))
+  if (isExplicitPath(probe.bakedPath) && std::filesystem::path(probe.bakedPath).extension() == ".probe")
     return probe.bakedPath;
   std::string stem = "untitled";
   const int scene = m_entityManager.sceneOf(entity);

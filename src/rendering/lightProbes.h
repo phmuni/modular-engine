@@ -49,8 +49,6 @@ public:
   void update(ComponentManager &componentManager);
   // Replaces a volume's data (a bake's result); `source` is the bakedPath it stands for
   void setData(Entity entity, LightProbeData data, const std::string &source);
-  // Back to what the volume's file holds
-  void reload(Entity entity);
   const LightProbeData *data(Entity entity) const;
   // Volumes with data that are not hidden
   int volumeCount() const { return static_cast<int>(m_active.size()); }

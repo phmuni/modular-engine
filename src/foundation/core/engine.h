@@ -26,6 +26,7 @@
 #include "foundation/ecs/systemManager.h"
 #include "rendering/dynamicResolution.h"
 #include "rendering/lightProbes.h"
+#include "components/lightmap.h"
 #include "rendering/gpuFrameTimer.h"
 #include "rendering/graphicsSettings.h"
 #include "systems/animationEvent.h"
@@ -914,21 +915,26 @@ public:
   void setDynamicResolution(const DynamicResolutionSettings &settings);
   DynamicResolutionSettings dynamicResolution() const { return m_dynamicResolutionSettings; }
   float currentRenderScale();
-  // Baked lighting (components/lightProbeVolume.h): fills the open scenes' light probe volumes with the light that the
-  // static models (Model::isStatic) bounce from the mixed lights (Light::mode) and the sky, and writes
-  // assets/lighting/<scene file name>/<entity name>.lightprobes; save the scene to keep the paths. bakeLighting does it
-  // all before it returns, how many volumes it baked; startLightingBake goes on over the next frames instead (false:
-  // nothing to bake), with lightingBakeProgress() from 0 to 1 while it does (-1: none). Refused while the editor is
-  // testing (Play). clearLighting forgets the baked files (how many volumes; the files stay on disk).
+  // Baked lighting (components/lightmap.h, components/lightProbeVolume.h): works out the light that the static models
+  // (isStaticModel) get and bounce from the mixed and baked lights (Light::mode) and the sky, for the open scenes'
+  // lightmaps and light probe volumes, and writes it to assets/lighting/<scene file name>/<entity name>.lightmap and
+  // .lightprobes; save the scene to keep the paths. bakeLighting does it all before it returns, how many of the two it
+  // baked; startLightingBake does it in the background instead (false: nothing to bake), with lightingBakeProgress()
+  // from 0 to 1 meanwhile (-1: none). Refused while the editor is testing (Play). clearLighting forgets the baked files
+  // (how many; the files stay on disk).
   int bakeLighting();
   bool startLightingBake();
   void cancelLightingBake();
   float lightingBakeProgress() const;
   int clearLighting();
-  // Whether a volume, a static model, a mixed light or the sky changed since the volume was baked
+  // Whether a lightmap or volume, a static model, a mixed or baked light or the sky changed since it was baked
   bool isLightingStale(Entity entity);
-  // Marks as static every model with nothing that moves it (a script, an animation, a moving body...); how many
-  int markStillModelsStatic();
+  // Whether a bake takes this entity's model as one that never moves: as its Model::staticMode says, and when that is
+  // Auto, if neither it nor what it hangs from has something that moves it (a script, an animation, a moving body...)
+  // and the game did not create it as it ran
+  bool isStaticModel(Entity entity);
+  // Gives every light of the open scenes a mode; how many changed
+  int setAllLightModes(LightMode mode);
   // Antialiasing and upscaling (graphicsSettings.h). Defaults: MSAA 2x on, FXAA off, FSR off.
   // MSAA samples: 0 (off), 2, 4 or 8; other numbers snap down (1 and below are off) and the GPU's maximum caps it.
   // Changing it remakes the scene targets; msaa() is what is in use. The scene's size (renderResolution) is not
@@ -1134,23 +1140,13 @@ private:
   // Captures a cubemap into memory, and with `write` to its baked file too (see bakeCubemap)
   bool captureCubemap(Entity entity, bool write);
   std::string cubemapFile(Entity entity);
-  struct LightingBake {
-    struct Volume {
-      Entity entity;
-      LightProbeData data;
-    };
-    std::vector<Volume> volumes;
-    size_t volume = 0; // the point being baked: of this volume...
-    int point = 0;     // ... this one...
-    int bounce = 0;    // ... in this round
-    int done = 0, total = 0;
-    std::chrono::steady_clock::time_point start;
-  };
-  std::optional<LightingBake> m_lightingBake;
-  int m_lastLightingBake = 0; // volumes written by the last one
-  std::string lightingFile(Entity entity);
-  uint64_t lightingHash(Entity entity);
-  bool stepLightingBake(float milliseconds);
+  struct LightingBake; // one under way
+  std::shared_ptr<LightingBake> m_lightingBake;
+  std::string lightingFile(Entity entity, const std::string &current, const char *extension);
+  uint64_t lightingSceneHash();
+  uint64_t lightmapHash(Entity entity);
+  uint64_t lightVolumeHash(Entity entity);
+  int finishLightingBake(); // how many volumes and lightmaps it wrote
   void updateLightingBake(); // before the frame is drawn
   static constexpr float kPrefabPollSeconds = 0.5f;
   float m_prefabPollTime = 0.0f;

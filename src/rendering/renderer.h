@@ -14,11 +14,13 @@
 class Mesh;
 struct Submesh;
 
-// Per-instance data for instanced mesh drawing: vertex attributes 3-6 (model), 7-9 (normal matrix) and 13 (joints)
+// Per-instance data for instanced mesh drawing: vertex attributes 3-6 (model), 7-9 (normal matrix), 13 (joints) and
+// 15 (lightmap)
 struct InstanceData {
   glm::mat4 model;
   glm::mat3 normal;
   int jointOffset = -1; // the first of the instance's joints in the JointBuffer, -1 for a model that is not skinned
+  glm::vec4 lightmap{0.0f, 0.0f, 0.0f, -1.0f}; // where its lightmap is (Lightmaps::surfaceOf), w -1 for none
 };
 
 // Interleaved vertex data for particle GPU upload

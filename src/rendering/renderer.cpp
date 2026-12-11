@@ -124,6 +124,9 @@ void Renderer::bindInstanceAttributes(const Mesh &mesh) const {
   glEnableVertexAttribArray(13);
   glVertexAttribIPointer(13, 1, GL_INT, stride, (void *)offsetof(InstanceData, jointOffset));
   glVertexAttribDivisor(13, 1);
+  glEnableVertexAttribArray(15);
+  glVertexAttribPointer(15, 4, GL_FLOAT, GL_FALSE, stride, (void *)offsetof(InstanceData, lightmap));
+  glVertexAttribDivisor(15, 1);
 }
 
 void Renderer::drawMeshInstanced(const Mesh &mesh, int count) const {

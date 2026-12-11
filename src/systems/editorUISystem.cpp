@@ -22,6 +22,7 @@
 #include "components/particleEmitter.h"
 #include "components/cubemap.h"
 #include "components/lightProbeVolume.h"
+#include "components/lightmap.h"
 #include "components/skybox.h"
 #include "components/characterController.h"
 #include "components/rigidBody.h"
@@ -1486,6 +1487,12 @@ void EditorUISystem::updateMarquee(Engine &engine, SystemManager &systemManager,
   m_selectionAnchor = selectedEntity;
 }
 
+void EditorUISystem::setSelectedLightModes(ComponentManager &componentManager, LightMode mode) {
+  for (Entity entity : m_selection)
+    if (Light *light = componentManager.tryGet<Light>(entity))
+      light->mode = mode;
+}
+
 void EditorUISystem::drawSelectionBoxes(SystemManager &systemManager, ComponentManager &componentManager) {
   for (Entity entity : m_selection) {
     const bool primary = entity == selectedEntity;
@@ -1642,20 +1649,40 @@ void EditorUISystem::drawLightProbeVolume(Engine &engine, Entity entity, LightPr
   ImGui::DragFloat("Intensity##lightvolume", &volume.intensity, 0.01f, 0.0f, 10.0f, "%.2f");
   const glm::ivec3 counts = volume.pointCounts();
   ImGui::TextDisabled("%d x %d x %d points", counts.x, counts.y, counts.z);
+  drawBakedStatus(engine, entity, volume.bakedPath);
+}
+
+void EditorUISystem::drawBakedStatus(Engine &engine, Entity entity, const std::string &bakedPath) {
   ImGui::Separator();
-  if (volume.bakedPath.empty())
+  ImGui::PushID("baked");
+  if (bakedPath.empty())
     ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f), "Not baked: does nothing yet");
   else if (engine.isLightingStale(entity))
-    ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.3f, 1.0f), "Stale: something static or a mixed light changed");
+    ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.3f, 1.0f), "Stale: something static or a light changed");
   else
     ImGui::TextColored(ImVec4(0.5f, 0.9f, 0.5f, 1.0f), "Baked");
   const bool testing = engine.isTesting();
   ImGui::BeginDisabled(testing || engine.lightingBakeProgress() >= 0.0f);
-  if (ImGui::Button("Bake Lighting##lightvolume"))
+  if (ImGui::Button("Bake Lighting"))
     engine.startLightingBake();
   ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-    ImGui::SetTooltip("%s", testing ? "Stop the game to bake" : "Bakes every volume of the open scenes; save the scenes to keep it");
+    ImGui::SetTooltip("%s", testing ? "Stop the game to bake"
+                                    : "Bakes every lightmap and light probe volume of the open scenes; save the scenes to keep it");
+  ImGui::PopID();
+}
+
+// The Lightmap section of the Properties panel
+void EditorUISystem::drawLightmap(Engine &engine, Entity entity, Lightmap &lightmap) {
+  ImGui::DragFloat("Texels per unit", &lightmap.texelsPerUnit, 0.05f, 0.1f, 64.0f, "%.2f");
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Resolution. Twice as much shows shadows twice as fine, and takes 4 times the memory and the time.");
+  ImGui::DragInt("Samples", &lightmap.samples, 2.0f, 16, 4096);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Light paths per texel: more is smoother and takes longer");
+  ImGui::DragInt("Bounces", &lightmap.bounces, 0.05f, 1, 8);
+  ImGui::DragFloat("Intensity##lightmap", &lightmap.intensity, 0.01f, 0.0f, 10.0f, "%.2f");
+  drawBakedStatus(engine, entity, lightmap.bakedPath);
 }
 
 void EditorUISystem::drawLightProbeGizmo(SystemManager &systemManager, ComponentManager &componentManager, Entity entity) {
@@ -4132,7 +4159,7 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
       ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f), "%zu selected; showing the last one clicked", m_selection.size());
       if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Position, rotation and scale edits here apply to all of them (as changes);\n"
-                          "the gizmo moves, turns and scales them together");
+                          "the gizmo moves, turns and scales them together.\nA light's Mode applies to all the lights selected");
     }
     renderParentAndPrefab(engine, systemManager, componentManager);
     renderPrefabLink(engine, systemManager, componentManager);
@@ -4266,12 +4293,26 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
         if (ImGui::Combo("Type##light", &type, types, IM_ARRAYSIZE(types))) {
           light.type = static_cast<LightType>(type);
         }
-        int mode = static_cast<int>(light.mode);
-        if (ImGui::Combo("Mode##light", &mode, "Realtime\0Mixed\0"))
-          light.mode = static_cast<LightMode>(mode);
-        if (ImGui::IsItemHovered())
+        const char *modes[] = {"Realtime", "Mixed", "Baked"};
+        const bool differ = std::any_of(m_selection.begin(), m_selection.end(), [&](Entity other) {
+          const Light *otherLight = componentManager.tryGet<Light>(other);
+          return otherLight && otherLight->mode != light.mode;
+        });
+        // Not a Combo, which says nothing when the one shown is picked again for the others to follow
+        const bool modesOpen = ImGui::BeginCombo("Mode##light", differ ? "(several)" : modes[static_cast<int>(light.mode)]);
+        const bool modeHovered = ImGui::IsItemHovered();
+        if (modesOpen) {
+          for (int i = 0; i < IM_ARRAYSIZE(modes); ++i)
+            if (ImGui::Selectable(modes[i], !differ && static_cast<int>(light.mode) == i))
+              setSelectedLightModes(componentManager, static_cast<LightMode>(i));
+          ImGui::EndCombo();
+        }
+        if (modeHovered)
           ImGui::SetTooltip("Realtime: nothing is baked.\nMixed: direct light and shadows stay real time; the light it "
-                            "bounces off static\nmodels is baked into the light probe volumes (Lighting > Bake Lighting).");
+                            "bounces off static\nmodels is baked into the lightmap and the light probe volumes.\n"
+                            "Baked: all of it is baked, so it costs nothing as the game runs, but nothing\nthat moves "
+                            "casts a shadow from it. The scene needs a Lightmap.\n\nThen Lighting > Bake Lighting.\n"
+                            "With several lights selected, it changes them all.");
         ImGui::DragFloat3("Local offset##lp", &light.position.x, 0.1f);
         if (ImGui::IsItemHovered())
           ImGui::SetTooltip("Where the light is, relative to the entity (turned by its rotation)");
@@ -4715,6 +4756,18 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
     }
   }
 
+  // Lightmap
+  if (!earlyOut && componentManager.has<Lightmap>(selectedEntity)) {
+    if (ImGui::CollapsingHeader("Lightmap", ImGuiTreeNodeFlags_DefaultOpen)) {
+      if (ImGui::SmallButton("Remove##lightmap")) {
+        componentManager.removeComponent<Lightmap>(selectedEntity);
+        earlyOut = true;
+      }
+      if (!earlyOut)
+        drawLightmap(engine, selectedEntity, componentManager.get<Lightmap>(selectedEntity));
+    }
+  }
+
   // Light probe volume
   if (!earlyOut && componentManager.has<LightProbeVolume>(selectedEntity)) {
     if (ImGui::CollapsingHeader("Light Probe Volume", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -4826,6 +4879,8 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
           componentManager.addInPlace<Cubemap>(selectedEntity);
         });
       }
+      if (!componentManager.has<Lightmap>(selectedEntity))
+        compItem("Lightmap", [&] { componentManager.addInPlace<Lightmap>(selectedEntity); });
       if (!componentManager.has<LightProbeVolume>(selectedEntity)) {
         compItem("Light Probe Volume", [&] {
           if (!componentManager.has<Transform>(selectedEntity))
@@ -5176,9 +5231,29 @@ bool EditorUISystem::renderMaterialInspector(Engine &engine, Entity entity, Comp
     ImGui::Checkbox("Occludable", &model.occludable);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Not drawn when fully hidden behind occluders. Turn off for what must always be drawn.");
-    ImGui::Checkbox("Static", &model.isStatic);
-    if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("Never moves: baked lighting sees it, so light bounces off it and it blocks light");
+    const bool isStatic = engine.isStaticModel(selectedEntity);
+    const char *statics[] = {isStatic ? "Auto (static)" : "Auto (moves)", "Yes", "No"};
+    const bool staticsOpen = ImGui::BeginCombo("Static", statics[static_cast<int>(model.staticMode)]);
+    const bool staticHovered = ImGui::IsItemHovered();
+    if (staticsOpen) {
+      for (int i = 0; i < IM_ARRAYSIZE(statics); ++i)
+        if (ImGui::Selectable(i == 0 ? "Auto" : statics[i], static_cast<int>(model.staticMode) == i))
+          for (Entity each : m_selection)
+            if (Model *other = componentManager.tryGet<Model>(each))
+              other->staticMode = static_cast<StaticMode>(i);
+      ImGui::EndCombo();
+    }
+    if (staticHovered)
+      ImGui::SetTooltip("Whether baked lighting sees it: light bounces off it, and it blocks light.\n"
+                        "Auto: yes, unless it has a script, an animation, a moving body... or hangs from something\n"
+                        "that does. Yes: always. No: never, for what something else moves (a door a lever opens).\n"
+                        "With several models selected, it changes them all.");
+    if (isStatic) {
+      ImGui::DragFloat("Lightmap scale", &model.lightmapScale, 0.05f, 0.0f, 16.0f, "%.2f");
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Resolution of its lightmap, times the scene's. 0: no lightmap, lit by the light probes\n"
+                          "(enough for something small).");
+    }
   }
 
   // Global texture apply
@@ -5624,6 +5699,13 @@ void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &
       Entity e = engine.entities().create("Cubemap").withTransform(pos).withComponent<Cubemap>().build();
       finish(e);
     }
+    if (ImGui::MenuItem("Lightmap")) {
+      engine.beginCheckpoint();
+      Entity e = engine.entities().create("Lightmap").withComponent<Lightmap>().build();
+      finish(e);
+    }
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Bakes the scene's light into textures for its static models. One per scene.");
     if (ImGui::MenuItem("Light Probe Volume")) {
       engine.beginCheckpoint();
       Entity e = engine.entities().create("Light Probe Volume").withTransform(pos).withComponent<LightProbeVolume>().build();

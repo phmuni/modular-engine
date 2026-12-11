@@ -19,6 +19,7 @@
 #include "components/particleEmitter.h"
 #include "components/cubemap.h"
 #include "components/lightProbeVolume.h"
+#include "components/lightmap.h"
 #include "components/skybox.h"
 #include "components/tags.h"
 #include "components/characterController.h"
@@ -50,7 +51,7 @@ NLOHMANN_JSON_SERIALIZE_ENUM(LightType, {{LightType::Directional, "directional"}
                                          {LightType::Point, "point"},
                                          {LightType::Spot, "spot"}})
 
-NLOHMANN_JSON_SERIALIZE_ENUM(LightMode, {{LightMode::Realtime, "realtime"}, {LightMode::Mixed, "mixed"}})
+NLOHMANN_JSON_SERIALIZE_ENUM(LightMode, {{LightMode::Realtime, "realtime"}, {LightMode::Mixed, "mixed"}, {LightMode::Baked, "baked"}})
 
 NLOHMANN_JSON_SERIALIZE_ENUM(EmissionShape, {{EmissionShape::Cone, "cone"},
                                              {EmissionShape::Sphere, "sphere"},
@@ -84,6 +85,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Skybox, path, intensity, rotatio
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Cubemap, size, blendDistance, intensity, boxProjection,
                                                 resolution, bakedPath)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Lightmap, texelsPerUnit, samples, bounces, intensity, bakedPath)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LightProbeVolume, size, spacing, blendDistance, intensity, bakedPath)
 
 NLOHMANN_JSON_SERIALIZE_ENUM(BodyType, {{BodyType::Static, "static"},
