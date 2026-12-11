@@ -158,7 +158,7 @@ TEST_CASE(impostor_looks_like_the_model_from_every_side) {
   const glm::vec3 sides[] = {{0, 0.15f, 1}, {1, 0.4f, 0.3f}, {-0.6f, 1.0f, -0.5f}, {0.1f, 1.0f, 0.05f}, {-1, 0.0f, 0.2f}};
   for (const glm::vec3 &side : sides) {
     steps.step(2, [&engine, ship, side]() {
-      const float distance = distanceForPixels(engine, *ship, 60.0f);
+      const float distance = distanceForPixels(engine, *ship, 55.0f); // 77 with its stretch: the limit is 86
       const glm::vec3 at = engine.get<Transform>(ship->id()).position;
       look(engine, at + glm::normalize(side) * distance, at);
       engine.setImpostors(true);
@@ -308,7 +308,8 @@ TEST_CASE(impostor_auto_waits_for_enough_triangles) {
       GameEntity ball = engine.create("Ball" + std::to_string(i), Desc(kSphere).at(0, 0, -5));
       const float distance = distanceForPixels(engine, ball, 60.0f);
       engine.get<Transform>(ball.id()).position =
-          glm::vec3((i % 20 - 10) * 1.5f, (i / 20 - 5) * 1.5f, i == 0 ? -distance : -distance * 1.2f);
+          glm::vec3((i % 20 - 10) * 1.5f, (i / 20 - 9) * 1.5f, // below the eye: from far below, none is one
+                    i == 0 ? -distance : -distance * 1.2f);
       if (i > 0)
         engine.getComponentManager().addInPlace<Hidden>(ball.id());
     }
