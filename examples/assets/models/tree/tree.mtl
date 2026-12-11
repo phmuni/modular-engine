@@ -1,0 +1,6 @@
+newmtl bark
+Kd 0.35 0.22 0.12
+newmtl leaf
+Kd 0.2 0.45 0.12
+newmtl leaf2
+Kd 0.35 0.5 0.15

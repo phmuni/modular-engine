@@ -201,6 +201,18 @@ void LuaBindings::bindEngine() {
   // Levels of detail (see Engine::setLodBias): engine.setLodBias(2), engine.lodBias()
   api.set_function("setLodBias", [this](float bias) { engine.setLodBias(bias); });
   api.set_function("lodBias", [this]() { return engine.lodBias(); });
+  // The ground at a place: engine.terrainHeight(x, z) is a number or nil, engine.terrainLayer(x, z) 1 to 4 or nil
+  api.set_function("terrainHeight", [this](float x, float z) -> sol::optional<float> {
+    const auto height = engine.terrainHeight(x, z);
+    return height ? sol::optional<float>(*height) : sol::nullopt;
+  });
+  api.set_function("terrainLayer", [this](float x, float z) -> sol::optional<int> {
+    const int layer = engine.terrainLayer(x, z);
+    return layer > 0 ? sol::optional<int>(layer) : sol::nullopt;
+  });
+  // Impostors (see Engine::setImpostors): engine.setImpostors(false), engine.impostors()
+  api.set_function("setImpostors", [this](bool enabled) { engine.setImpostors(enabled); });
+  api.set_function("impostors", [this]() { return engine.impostors(); });
   // Occlusion culling (see Engine::setOcclusionCulling): engine.setOcclusionCulling(false), engine.occlusionCulling()
   api.set_function("setOcclusionCulling", [this](bool enabled) { engine.setOcclusionCulling(enabled); });
   api.set_function("occlusionCulling", [this]() { return engine.occlusionCulling(); });

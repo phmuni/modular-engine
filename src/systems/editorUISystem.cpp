@@ -2,6 +2,8 @@
 // UI that games build with RmlUi (GameUISystem).
 
 #include "systems/editorUISystem.h"
+#include "components/farModel.h"
+#include "components/terrain.h"
 #include "components/ragdoll.h"
 #include "systems/ragdollSystem.h"
 #include <RmlUi/Core/Context.h>
@@ -280,7 +282,7 @@ void EditorUISystem::buildDefaultLayout(ImGuiID dockSpace, float width, float he
   settings = ImGui::DockBuilderSplitNode(leftColumn, ImGuiDir_Down, 0.45f, nullptr, &leftColumn);
   ImGui::DockBuilderDockWindow("Scene Explorer", leftColumn);
   ImGui::DockBuilderDockWindow("Settings", settings);
-  ImGui::DockBuilderDockWindow("Scatter", settings); // a tab beside Settings, until it is opened
+  ImGui::DockBuilderDockWindow("Terrain", settings); // a tab beside Settings, until it is opened
   ImGui::DockBuilderDockWindow("Properties", rightColumn);
   ImGui::DockBuilderDockWindow("Assets", bottom);
   ImGui::DockBuilderDockWindow("Profiler", bottom); // a tab beside Assets, until it is opened
@@ -641,6 +643,13 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Models far enough that a simplified version differs by under a pixel times this are drawn "
                         "with it. 1 is about a pixel; higher takes coarser versions sooner, 0 turns them off.");
+    bool impostors = engine.impostors();
+    if (ImGui::Checkbox("Impostors", &impostors))
+      engine.setImpostors(impostors);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Detailed models far away are drawn as flat pictures of themselves. See Model > Impostor.\n"
+                        "%d drawn this way now, %d kinds of model with pictures.",
+                        renderSystem.impostorCount(), renderSystem.impostorAtlases());
     bool occlusion = engine.occlusionCulling();
     if (ImGui::Checkbox("Occlusion culling", &occlusion))
       engine.setOcclusionCulling(occlusion);
@@ -923,6 +932,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
 
   if (!m_renderUI) {
     engine.endCheckpoint(); // hiding the panels (F2) mid-edit ends the edit
+    endTerrainStroke();
     return;
   }
 
@@ -965,8 +975,8 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   else
     m_profilerWasOpen = false;
   updateAutoBounds(engine);
-  if (panels && m_showScatter)
-    renderScatterWindow(engine);
+  if (panels && m_showTerrain)
+    renderTerrainWindow(engine, componentManager);
   if (panels && m_showAnimator) {
     // The Animator reads a JSON file that may have been edited by hand: a value of a type it does not expect throws.
     // The window is then closed (its document dropped) and the stack ImGui keeps rewound, the editor going on
@@ -997,6 +1007,8 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   } else if (jointEditActive(engine, componentManager)) {
     drawSelectionBoxes(systemManager, componentManager);
     renderJointGizmo(engine, systemManager, componentManager);
+  } else if (m_terrainActive) {
+    m_resizeHovered = false; // the brush's turn: a gizmo would be in its way
   } else if (selectedEntity != -1) {
     drawSelectionBoxes(systemManager, componentManager);
     renderGizmo(systemManager, componentManager);
@@ -1009,6 +1021,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   renderOpenSceneDialog(engine);
   renderOpenAreaPrompt(engine);
   renderSaveAsDialog(engine);
+  updateTerrainBrush(engine, systemManager, componentManager);
   updateScatterBrush(engine, systemManager, componentManager); // with Paint on, the view's clicks are the brush's
   handleClickSelection(engine, systemManager, componentManager);
   endEditTracking(engine);
@@ -1346,7 +1359,7 @@ void EditorUISystem::handleClickSelection(Engine &engine, SystemManager &systemM
     m_marquee.active = false;
     return;
   }
-  if (m_scatterActive) { // the scatter brush has the view's clicks
+  if (m_scatterActive || m_terrainActive) { // a brush has the view's clicks
     m_marquee.active = false;
     return;
   }
@@ -1670,6 +1683,50 @@ void EditorUISystem::drawBakedStatus(Engine &engine, Entity entity, const std::s
     ImGui::SetTooltip("%s", testing ? "Stop the game to bake"
                                     : "Bakes every lightmap and light probe volume of the open scenes; save the scenes to keep it");
   ImGui::PopID();
+}
+
+// The Far Model section of the Properties panel
+void EditorUISystem::drawFarModel(Engine &engine, Entity entity, FarModel &far) {
+  ImGui::DragFloat("Distance##far", &far.distance, 1.0f, 1.0f, 20000.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("How far from the camera it takes the place of the models");
+  ImGui::SliderFloat("Detail##far", &far.detail, 0.01f, 1.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("How much of the models' triangles it keeps");
+  if (ImGui::BeginCombo("Texture##far", std::to_string(far.textureSize).c_str())) {
+    for (int size : {256, 512, 1024, 2048, 4096})
+      if (ImGui::Selectable(std::to_string(size).c_str(), far.textureSize == size))
+        far.textureSize = size;
+    ImGui::EndCombo();
+  }
+  // Which models
+  const std::vector<StreamingArea> areas = engine.streamingAreas();
+  if (!areas.empty() || !far.area.empty()) {
+    if (ImGui::BeginCombo("Area##far", far.area.empty() ? "(none)" : far.area.c_str())) {
+      if (ImGui::Selectable("(none)", far.area.empty()))
+        far.area.clear();
+      for (const StreamingArea &area : areas)
+        if (ImGui::Selectable(area.scene.c_str(), far.area == area.scene))
+          far.area = area.scene;
+      ImGui::EndCombo();
+    }
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("The streaming area whose models it stands for, seen also while that is not loaded.\n"
+                        "None: the models under this entity's parent, or of all its scene if it has none.");
+  }
+  ImGui::Separator();
+  if (far.bakedPath.empty())
+    ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f), "Not baked: does nothing yet");
+  else if (engine.isFarModelStale(entity))
+    ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.3f, 1.0f), "Stale: the models changed");
+  else
+    ImGui::TextColored(ImVec4(0.5f, 0.9f, 0.5f, 1.0f), "Baked%s", far.shown ? " (shown now)" : "");
+  ImGui::BeginDisabled(engine.isTesting() || engine.isBakingFarModel());
+  if (ImGui::Button(engine.isBakingFarModel() ? "Baking...###bakefar" : "Bake Far Model###bakefar"))
+    engine.startFarModelBake(entity);
+  ImGui::EndDisabled();
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+    ImGui::SetTooltip("Makes one simple model out of all of them; again when they change. Save the scene to keep it.");
 }
 
 // The Lightmap section of the Properties panel
@@ -4785,6 +4842,24 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
     }
   }
 
+  // Terrain
+  if (!earlyOut && componentManager.has<Terrain>(selectedEntity)) {
+    if (ImGui::CollapsingHeader("Terrain", ImGuiTreeNodeFlags_DefaultOpen)) {
+      if (ImGui::SmallButton("Remove##terrain")) {
+        componentManager.removeComponent<Terrain>(selectedEntity);
+        earlyOut = true;
+      }
+      if (!earlyOut)
+        drawTerrain(engine, selectedEntity, componentManager.get<Terrain>(selectedEntity), window);
+    }
+  }
+
+  // Far model
+  if (!earlyOut && componentManager.has<FarModel>(selectedEntity)) {
+    if (ImGui::CollapsingHeader("Far Model", ImGuiTreeNodeFlags_DefaultOpen))
+      drawFarModel(engine, selectedEntity, componentManager.get<FarModel>(selectedEntity));
+  }
+
   // Light probe volume
   if (!earlyOut && componentManager.has<LightProbeVolume>(selectedEntity)) {
     if (ImGui::CollapsingHeader("Light Probe Volume", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -4905,6 +4980,15 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
           componentManager.addInPlace<LightProbeVolume>(selectedEntity);
         });
       }
+      if (!componentManager.has<Terrain>(selectedEntity) && !componentManager.has<Model>(selectedEntity)) {
+        compItem("Terrain", [&] {
+          if (!componentManager.has<Transform>(selectedEntity))
+            componentManager.addInPlace<Transform>(selectedEntity);
+          Terrain &terrain = componentManager.addInPlace<Terrain>(selectedEntity);
+          terrain.path = systemManager.getSystem<SceneSerializer>().freeTerrainPath();
+          terrain.edit();
+        });
+      }
       if (!componentManager.has<Skybox>(selectedEntity)) {
         compItem("Skybox / Environment", [&] { componentManager.addInPlace<Skybox>(selectedEntity); });
       }
@@ -5013,6 +5097,12 @@ bool EditorUISystem::renderCameraInspector(Entity entity, SystemManager &systemM
   ImGui::Checkbox("Relative to Transform##ce", &cam.isRelative);
   ImGui::DragFloat3("Position##ce", &cam.position.x, 0.1f);
   ImGui::DragFloat("FOV##ce", &cam.fov, 0.5f, 30.0f, 120.0f);
+  ImGui::DragFloat("View distance##ce", &cam.viewDistance, 1.0f, 1.0f, 20000.0f, "%.0f");
+  ImGui::DragFloat("Shadow distance##ce", &cam.shadowDistance, 1.0f, 1.0f, 2000.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("How far the sun's shadows go: farther is less sharp up close");
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("How far the camera sees; nothing further is drawn");
   ImGui::DragFloat("Move Speed##ce", &cam.moveSpeed, 0.1f, 0.5f, 20.0f);
   ImGui::DragFloat("Sensitivity##ce", &cam.mouseSensitivity, 0.05f, 0.1f, 5.0f);
   ImGui::DragFloat("Yaw##ce", &cam.yaw, 0.5f);
@@ -5248,6 +5338,22 @@ bool EditorUISystem::renderMaterialInspector(Engine &engine, Entity entity, Comp
     ImGui::Checkbox("Occludable", &model.occludable);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Not drawn when fully hidden behind occluders. Turn off for what must always be drawn.");
+    const char *impostors[] = {model.drawnAsImpostor ? "Auto (a picture now)" : "Auto", "Yes", "No"};
+    const bool impostorsOpen = ImGui::BeginCombo("Impostor", impostors[static_cast<int>(model.impostor)]);
+    const bool impostorHovered = ImGui::IsItemHovered();
+    if (impostorsOpen) {
+      for (int i = 0; i < IM_ARRAYSIZE(impostors); ++i)
+        if (ImGui::Selectable(i == 0 ? "Auto" : impostors[i], static_cast<int>(model.impostor) == i))
+          for (Entity each : m_selection)
+            if (Model *other = componentManager.tryGet<Model>(each))
+              other->impostor = static_cast<ImpostorMode>(i);
+      ImGui::EndCombo();
+    }
+    if (impostorHovered)
+      ImGui::SetTooltip("Whether it is drawn as a flat picture of itself when far away, which costs almost nothing.\n"
+                        "The pictures are made by the engine. Auto: when the models like it have triangles enough\n"
+                        "to be worth it. Yes: always. No: never. Animated and see-through models never are.\n"
+                        "With several models selected, it changes them all.");
     const bool isStatic = engine.isStaticModel(selectedEntity);
     const char *statics[] = {isStatic ? "Auto (static)" : "Auto (moves)", "Yes", "No"};
     const bool staticsOpen = ImGui::BeginCombo("Static", statics[static_cast<int>(model.staticMode)]);
@@ -5677,6 +5783,29 @@ void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &
       createPrimitive("Cylinder", "../assets/models/cylinder/cylinder.obj");
     if (ImGui::MenuItem("Grid / Floor"))
       createPrimitive("Grid", "../assets/models/grid/grid.obj");
+    if (ImGui::MenuItem("Far Model")) {
+      engine.beginCheckpoint();
+      const Entity e = engine.entities().create("Far Model").withTransform(glm::vec3(0.0f)).withComponent<FarModel>().build();
+      finish(e);
+    }
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("One simple model drawn instead of many that are far away. In a group, it stands for the models\n"
+                        "of the group; outside any, for all of the scene. Properties > Bake Far Model makes it.");
+    if (ImGui::MenuItem("Terrain")) {
+      engine.beginCheckpoint();
+      // As wide as what is seen of it, so it is level with the world rather than wherever the view is
+      const Entity e = engine.createTerrain("Terrain", glm::vec3(std::round(pos.x), 0.0f, std::round(pos.z)));
+      auto &cameraSystem = systemManager.getSystem<CameraSystem>();
+      if (const Entity eye = cameraSystem.getActiveCamera(); e != -1 && eye != -1)
+        if (Camera *camera = componentManager.tryGet<Camera>(eye))
+        {
+          camera->viewDistance = std::max(camera->viewDistance, componentManager.get<Terrain>(e).size * 1.5f);
+          camera->shadowDistance = std::max(camera->shadowDistance, 160.0f);
+        }
+      finish(e);
+    }
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Ground to sculpt and paint (Properties > Terrain)");
     ImGui::Separator();
     if (ImGui::MenuItem("Model...")) {
       m_pendingFileCreate = {PendingFileCreate::Kind::Model, parent, scenePath};

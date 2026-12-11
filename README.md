@@ -212,7 +212,7 @@ cmake --build build
 **3. Run:**
 
 ```bash
-./bin/engine              # Space Aliens (a Lua game, examples/assets/games/aliens/)
+./bin/engine              # opens in the editor (Play, Ctrl+P, starts the game; --play starts it at once): Space Aliens (a Lua game, examples/assets/games/aliens/)
 ./bin/engine blackhole    # Black hole
 ./bin/engine stress       # 2500 lit, shadowed boxes (for benchmarking)
 ./bin/engine view path/to/model.glb   # any OBJ or glTF/GLB, framed automatically
@@ -399,8 +399,8 @@ cmake -B build && cmake --build build -j 8
 ./bin/launcher/launcher
 ```
 
-**New project** asks for a name, a folder, the kind and what to start from (the example game or an empty project); each project in the list then has **Play** (a C++ project
-builds what changed first), **Build**, **VS Code** and **Folder**. From a terminal, the same:
+**New project** asks for a name, a folder, the kind and what to start from (the example game or an empty project); each project in the list then has **Edit** (opens it in the
+editor, with the game stopped), **Play** (starts the game, as an exported one does; for both, a C++ project builds what changed first), **Build**, **VS Code** and **Folder**. From a terminal, the same:
 
 ```bash
 ./bin/launcher/launcher --create ~/Games/Asteroids lua     # or cpp, mixed
@@ -422,7 +422,7 @@ empty, the engine is downloaded from GitHub) and builds `src/*.cpp` with `modula
 `bin/` holds `bin/engine-assets` (the engine's shaders, fonts and basic models) and SDL's library, asset paths are
 written relative to `assets/` (`"prefabs/coin.json"`, in C++ and Lua alike; the older `"../assets/..."`, relative to the
 executable, works too), and the folder is the whole game, runnable from anywhere. Every game
-gets `--screenshot`, `--benchmark`, `--deterministic` and `--save-scene` on its command line.
+gets `--edit` (open in the editor), `--screenshot`, `--benchmark`, `--deterministic` and `--save-scene` on its command line.
 
 Setting the `CPM_SOURCE_CACHE` environment variable to a folder shares the dependency downloads (SDL, RmlUi...)
 between C++ projects.
@@ -1401,6 +1401,10 @@ panel. A model with hidden parts is not an occluder for the occlusion culling.
 
 ### Play and Stop
 
+`bin/engine` and the launcher's **Edit** open with the game stopped (`--edit`): the app's `setup` has run and the scene
+is loaded, but no script started. A game run any other way, exported ones included, starts at once. While editing, the
+game's own menus and HUD are hidden.
+
 With the editor open (`F2`), the bar at the top (or `Ctrl` + `P`) freezes the game for editing: the app's `update`
 stops and time stands still, while the camera and the editor keep working. **Play** then runs the game from the scene
 as it is, and **Stop** puts every entity and component back as they were at Play (game components too, since the
@@ -2229,6 +2233,65 @@ engine.get<Model>(id).lod = false;   // this model always draws at full detail (
 settings service. In the editor, a model's inspector shows its levels' triangle counts and the level it is drawn at, with
 a "Level of detail" switch; Settings > Interface has the LOD bias slider, and Settings > Performance and the stats overlay
 (F5) show the triangles drawn per frame (`RenderStats::triangles`).
+
+### Impostors
+
+A detailed model that is small on the screen (under 96 pixels across, times the LOD bias) is drawn as a picture of itself
+on one quad: two triangles, however detailed it is. The engine takes the pictures on its own the first time they are worth
+having: 64 views of the model from its upper half sphere, in one texture (about 11 MB for each kind of model, shared by
+every copy of it, at most 16 kinds at a time). The shader blends the three views nearest to the camera's. The pictures hold
+the surface (color, normal, depth), not the lit result, so the sun, point lights, shadows and fog work as on the model.
+
+| `Model::impostor` | In scenes | |
+|---|---|---|
+| `Auto` (default) | | when the far models of its kind add up to 4000 triangles or more, and it has no lightmap |
+| `Yes` | `"impostor": true` | always |
+| `No` | `"impostor": false` | never |
+
+Skinned models, see-through ones, and ones with a custom shader or a hidden part never are, nor those with the level of
+detail off. Their shadows are still the mesh's. Long thin parts (antennas, wings edge-on) are what the pictures show worst:
+say No for a model where it can be seen.
+
+```cpp
+engine.setImpostors(false);                             // engine.impostors(): on by default (Lua too)
+engine.get<Model>(id).impostor = ImpostorMode::No;
+engine.camera().setViewDistance(800);                   // how far the camera sees, 100 by default (Lua: camera.setViewDistance)
+```
+
+### Far models
+
+A far model is one simple model drawn instead of a whole group of them (a village, a castle) when the camera is far: one
+draw, a tenth of the triangles, one texture painted with what their materials look like.
+
+1. Put the group's models under one entity, and create 3D Object > Far Model in it.
+2. Properties > Far Model > **Bake Far Model**, then save the scene. The panel says "Stale" when the models have changed
+   since: press it again.
+
+It stands for the static models under its parent; with no parent, for all the ones of its scene; or for those of a
+streaming `area`, in which case it is also what is seen while that area is not loaded. The file is a .glb in
+`assets/models/far`. What moves (a door, a person) is still drawn itself, see-through parts are left out, and near `distance`
+(150) the two change places at once. Collision, clicks and the light bake are always the real models'.
+
+### Terrain
+
+3D Object > Terrain makes the ground, and View > Terrain has the brushes, used by dragging in the view: **Sculpt** (Raise,
+which Shift turns to lowering, Lower, Smooth, Flatten), **Paint** (its layers) and **Scatter** (trees, rocks and prefabs,
+over any surface, with Shift to remove them). The ground changed is the selected one, or the scene's. A stroke is one
+undo step. In Properties, **Import heightmap** takes a
+black and white picture (a 16-bit PNG is best) or a square .r16/.raw file. Up to four layers, each with a color, a texture,
+a normal map and a size; a place is a mix of them.
+
+The heights and the paint are in a file of their own (`assets/terrains/*.terrain`), written when the scene is saved. The
+ground is solid, the navigation map covers it, and the detail goes down with the distance. It is never turned or scaled:
+only the position of its entity counts. It gets no lightmap (light probes light it), though a light bake sees it.
+
+```cpp
+engine.terrainHeight(x, z);   // the ground's height there, if there is any (Lua: engine.terrainHeight(x, z), or nil)
+engine.terrainLayer(x, z);    // 1 to 4, the layer painted the most there, for footsteps; 0 for none (Lua: nil)
+engine.createTerrain("Ground", glm::vec3(0.0f), 512.0f, 120.0f, 513);  // size, lowest to highest, samples per side
+engine.get<Terrain>(id).edit().importHeightmap(file);
+engine.camera().setShadowDistance(200);  // how far the sun's shadows go, 80 by default (Lua: camera.setShadowDistance)
+```
 
 ### Occlusion culling
 

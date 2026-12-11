@@ -125,6 +125,8 @@ void Engine::shutdown() {
   renderSystem.shutdownLights();
   renderSystem.shutdownIbl();
   renderSystem.shutdownOcclusion();
+  renderSystem.shutdownImpostors();
+  renderSystem.shutdownTerrain();
   renderSystem.shutdownProbes();
   renderSystem.getRenderer().shutdown();
   SDL_Quit();
@@ -274,6 +276,7 @@ void Engine::update(bool &isRunning, bool pollInput) {
     const auto &toggles = m_systemManager.getSystem<StateSystem>();
     cameraSystem.setEditorNavigation(isFrozen(), toggles.isToggled(Toggle::ShowUI));
     inputSystem.setEditorFlyAllowed(cameraSystem.canNavigate(toggles));
+    inputSystem.setGameUIAllowed(m_playMode != PlayMode::Editing); // not drawn then, see render()
   }
   {
     PROFILE_SCOPE("input");
@@ -294,9 +297,9 @@ void Engine::update(bool &isRunning, bool pollInput) {
   auto &menus = m_systemManager.getSystem<MenuSystem>();
   {
     PROFILE_SCOPE("menus");
-    menus.update(inputSystem.wasEscapePressed());
+    menus.update(inputSystem.wasEscapePressed() && m_playMode != PlayMode::Editing);
   }
-  inputSystem.setGameInputBlocked(menus.blocksInput());
+  inputSystem.setGameInputBlocked(menus.blocksInput() && m_playMode != PlayMode::Editing);
 
   auto &state = m_systemManager.getSystem<StateSystem>();
   // A cursor the game hid comes back where it has to be clicked
@@ -534,6 +537,7 @@ void Engine::render() {
   auto &editorUI = m_systemManager.getSystem<EditorUISystem>();
 
   updateLightingBake();
+  updateFarModels();
   updateDynamicResolution();
   const bool timeGpu = m_dynamicResolutionSettings.enabled && !m_deterministic;
   if (timeGpu)
@@ -568,7 +572,9 @@ void Engine::render() {
     {
       // Game UI over the scene, debug panels over the game UI
       PROFILE_GPU("game ui");
-      m_systemManager.getSystem<GameUISystem>().render();
+      // Not while the editor edits: a main menu would cover the scene
+      if (m_playMode != PlayMode::Editing)
+        m_systemManager.getSystem<GameUISystem>().render();
     }
 
     {
@@ -708,6 +714,10 @@ Engine::CommandLine Engine::parseCommandLine(int argc, char **argv) {
       number(i, result.saveSceneDelay);
     } else if (arg == "--script" && i + 1 < argc) {
       result.scriptPath = std::filesystem::absolute(argv[++i]).string();
+    } else if (arg == "--edit") {
+      result.edit = true;
+    } else if (arg == "--play") {
+      result.play = true;
     } else if (arg == "--no-occlusion") {
       result.noOcclusion = true;
     } else if (arg == "--deterministic") {
@@ -731,6 +741,8 @@ const char *Engine::commandLineHelp() {
          "  --save-scene <file.json> [seconds]  Save what the game built (after 0 s by default) and quit\n"
          "  --no-occlusion                      Turn occlusion culling off, to compare\n"
          "  --deterministic                     Fixed 1/60 s frames and seeded randomness, for repeatable runs\n"
+         "  --edit                              Open in the editor, with the game stopped until Play\n"
+         "  --play                              Start the game at once\n"
          "  --script <file.lua>                 Run a Lua script beside the game (onStart, onUpdate, engine.run)\n";
 }
 
@@ -747,6 +759,11 @@ void Engine::applyCommandLine(const CommandLine &commandLine) {
   Profiler::global().setGpuTiming(commandLine.profileGpu);
   if (commandLine.benchmarkSeconds > 0.0f)
     runBenchmark(commandLine.benchmarkSeconds, commandLine.profile);
+  // The app's setup still runs, so what it makes is there to edit; its update and the scripts wait for Play
+  if (commandLine.edit && !commandLine.play) {
+    m_playMode = PlayMode::Editing;
+    setState(Toggle::ShowUI, true);
+  }
   if (!commandLine.scriptPath.empty())
     scripts().runSideScript(commandLine.scriptPath);
 }
@@ -908,6 +925,16 @@ bool Engine::loadResources() {
   uint32_t maskShader = resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX),
                                                   EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT),
                                                   "#define ALPHA_MASK\n");
+  auto litVariant = [&](std::string_view defines) {
+    return resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX),
+                                     EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT), defines);
+  };
+  const uint32_t impostor = litVariant("#define IMPOSTOR\n#define ALPHA_MASK\n");
+  const uint32_t impostorCapture = litVariant("#define IMPOSTOR_CAPTURE\n#define ALPHA_MASK\n");
+  const uint32_t terrainShader = litVariant("#define TERRAIN\n");
+  const uint32_t terrainShadow = resourceSystem.loadShader(
+      EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX), EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_SHADOW),
+      "#define TERRAIN\n");
   auto fullscreen = [&](const char *fragment) {
     return resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_FULLSCREEN),
                                      EngineConfig::resolvePath(fragment));
@@ -924,7 +951,8 @@ bool Engine::loadResources() {
   uint32_t editorGrid = resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_EDITOR_GRID),
                                                   EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_EDITOR_GRID));
   if (!baseShader || !shadowShader || !particleShader || !maskShader || !tonemap || !bloomDownsample ||
-      !bloomUpsample || !composite || !fxaa || !fsrEasu || !fsrRcas || !skybox || !editorGrid) {
+      !bloomUpsample || !composite || !fxaa || !fsrEasu || !fsrRcas || !skybox || !editorGrid || !impostor ||
+      !impostorCapture || !terrainShader || !terrainShadow) {
     LOG_E("[Engine] Failed to load shaders.");
     return false;
   }
@@ -936,6 +964,8 @@ bool Engine::loadResources() {
   m_systemManager.getSystem<RenderSystem>().setPostProcessShaders(tonemap, bloomDownsample, bloomUpsample, composite);
   m_systemManager.getSystem<RenderSystem>().setAntialiasingShaders(fxaa, fsrEasu, fsrRcas);
   m_systemManager.getSystem<RenderSystem>().setSkyboxShader(skybox);
+  m_systemManager.getSystem<RenderSystem>().setImpostorShaders(impostor, impostorCapture);
+  m_systemManager.getSystem<RenderSystem>().setTerrainShaders(terrainShader, terrainShadow);
   m_systemManager.getSystem<RenderSystem>().setEditorGridShader(editorGrid);
   m_systemManager.getSystem<RenderSystem>().setEntityManager(&m_entityManager);
 

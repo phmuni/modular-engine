@@ -102,8 +102,8 @@ void Renderer::uploadInstances(const InstanceData *data, int count) {
 
 // Points the mesh's VAO at the instance buffer. Cheap enough to redo per draw, and it stays correct if a VAO name
 // is reused by a newly loaded mesh.
-void Renderer::bindInstanceAttributes(const Mesh &mesh) const {
-  glBindVertexArray(mesh.getVAO());
+void Renderer::bindInstanceAttributes(GLuint vao) const {
+  glBindVertexArray(vao);
   glBindBuffer(GL_ARRAY_BUFFER, m_instanceVBO);
 
   constexpr GLsizei stride = sizeof(InstanceData);
@@ -141,9 +141,27 @@ void Renderer::drawIndexRangeInstanced(const Mesh &mesh, uint32_t indexStart, ui
   m_stats.drawCalls += 1;
   m_stats.meshesDrawn += count;
   m_stats.triangles += static_cast<int>(indexCount / 3) * count;
-  bindInstanceAttributes(mesh);
+  bindInstanceAttributes(mesh.getVAO());
   glDrawElementsInstanced(GL_TRIANGLES, static_cast<GLsizei>(indexCount), GL_UNSIGNED_INT,
                           (void *)(static_cast<size_t>(indexStart) * sizeof(uint32_t)), count);
+  glBindVertexArray(0);
+}
+
+void Renderer::drawQuadsInstanced(GLuint vao, int count) const {
+  m_stats.drawCalls += 1;
+  m_stats.meshesDrawn += count;
+  m_stats.triangles += 2 * count;
+  bindInstanceAttributes(vao);
+  glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, count);
+  glBindVertexArray(0);
+}
+
+void Renderer::drawElementsInstanced(GLuint vao, int indexCount, int count) const {
+  m_stats.drawCalls += 1;
+  m_stats.meshesDrawn += count;
+  m_stats.triangles += indexCount / 3 * count;
+  bindInstanceAttributes(vao);
+  glDrawElementsInstanced(GL_TRIANGLES, indexCount, GL_UNSIGNED_SHORT, nullptr, count);
   glBindVertexArray(0);
 }
 

@@ -21,6 +21,7 @@
 #include "systems/streamingSystem.h"
 #include "systems/transformSystem.h"
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <cstdio>
 #include <cstdlib>
@@ -450,6 +451,60 @@ void SceneSerializer::registerBuiltIns() {
   registerComponent<Cubemap>("Cubemap");
   registerComponent<LightProbeVolume>("LightProbeVolume");
   registerComponent<Lightmap>("Lightmap");
+  registerComponent<FarModel>("FarModel");
+  registerComponent(
+      "Terrain",
+      [this](Entity entity) -> std::optional<json> {
+        Terrain *terrain = m_componentManager.tryGet<Terrain>(entity);
+        if (!terrain)
+          return std::nullopt;
+        json data = *terrain;
+        if (!terrain->data)
+          return data;
+        // A scene's file goes with the ground's; any other copy (to tell whether something changed) with its number
+        if (!m_writeOverrides)
+        {
+          data["edit"] = terrain->data->edit;
+          for (auto it = m_terrainCopies.begin(); it != m_terrainCopies.end();)
+            it = it->second.expired() ? m_terrainCopies.erase(it) : std::next(it);
+          m_terrainCopies[terrain->data->edit] = terrain->data;
+        } else if (!terrain->path.empty()) {
+          const std::string file = EngineConfig::resolveAsset(terrain->path);
+          std::error_code error;
+          const auto known = m_terrainFiles.find(file);
+          if ((known == m_terrainFiles.end() || known->second != terrain->data->edit ||
+               !std::filesystem::exists(file, error)) &&
+              terrain->data->write(file))
+            m_terrainFiles[file] = terrain->data->edit;
+        }
+        return data;
+      },
+      [this](Entity entity, const json &data) {
+        Terrain terrain = data.get<Terrain>();
+        terrain.size = std::isfinite(terrain.size) ? std::clamp(terrain.size, 1.0f, 16384.0f) : 256.0f;
+        terrain.height = std::isfinite(terrain.height) ? std::clamp(terrain.height, 0.1f, 4096.0f) : 80.0f;
+        // A copy of ground that is here (duplicated or pasted) is as that is now, and has a file of its own
+        if (data.contains("edit"))
+          m_componentManager.forEachComponent<Terrain>([&](Entity other, Terrain &ground) {
+            if (other != entity && ground.path == terrain.path && ground.data)
+              terrain.data = ground.data;
+          });
+        if (terrain.data) {
+          terrain.path = freeTerrainPath();
+        } else if (const auto copy = m_terrainCopies.find(data.value("edit", uint64_t(0))); copy != m_terrainCopies.end())
+          terrain.data = copy->second.lock();
+        if (!terrain.data && !terrain.path.empty()) {
+          const std::string file = EngineConfig::resolveAsset(terrain.path);
+          if (auto read = TerrainData::read(file)) {
+            terrain.data = std::make_shared<TerrainData>(std::move(*read));
+            m_terrainFiles[file] = terrain.data->edit;
+          }
+        }
+        if (!terrain.data)
+          terrain.data = std::make_shared<TerrainData>();
+        m_componentManager.addInPlace<Terrain>(entity) = std::move(terrain);
+      },
+      [this](Entity entity) { m_componentManager.removeComponent<Terrain>(entity); });
   registerComponent<RigidBody>("RigidBody");
   registerComponent<Joint>("Joint");
   registerComponent<CharacterController>("CharacterController");
@@ -538,6 +593,8 @@ std::optional<SceneSerializer::json> SceneSerializer::saveModel(Entity entity) c
     data["occludable"] = false;
   if (model->staticMode != StaticMode::Auto)
     data["static"] = model->staticMode == StaticMode::Yes;
+  if (model->impostor != ImpostorMode::Auto)
+    data["impostor"] = model->impostor == ImpostorMode::Yes;
   if (model->lightmapScale != 1.0f)
     data["lightmapScale"] = model->lightmapScale;
 
@@ -613,6 +670,8 @@ void SceneSerializer::loadModel(Entity entity, const json &data) {
   loadedModel.occludable = data.value("occludable", true);
   if (data.contains("static"))
     loadedModel.staticMode = data.at("static").get<bool>() ? StaticMode::Yes : StaticMode::No;
+  if (data.contains("impostor"))
+    loadedModel.impostor = data.at("impostor").get<bool>() ? ImpostorMode::Yes : ImpostorMode::No;
   loadedModel.lightmapScale = data.value("lightmapScale", 1.0f);
   m_systemManager.getSystem<RenderSystem>().markBatchesDirty();
 
@@ -818,6 +877,17 @@ bool SceneSerializer::writeFile(const std::string &path, json entities, bool wit
   file << compactNumberArrays(scene.dump(2)) << '\n';
   LOG_I("[Scene] Saved %zu entities to %s", scene["entities"].size(), resolved.c_str());
   return static_cast<bool>(file);
+}
+
+std::string SceneSerializer::freeTerrainPath() const {
+  for (int number = 1;; ++number) {
+    std::string path = "terrains/terrain_" + std::to_string(number) + ".terrain";
+    bool taken = false;
+    m_componentManager.forEachComponent<Terrain>([&](Entity, Terrain &terrain) { taken = taken || terrain.path == path; });
+    std::error_code error;
+    if (!taken && !std::filesystem::exists(EngineConfig::resolveAsset(path), error))
+      return path;
+  }
 }
 
 bool SceneSerializer::save(const std::string &path, bool includeRuntime, int scene) const {

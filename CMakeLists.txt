@@ -217,6 +217,7 @@ set(RMLUI_BACKEND_SOURCE
 set_source_files_properties(
   "${ENGINE_DIR}/src/rendering/occlusionBuffer.cpp"
   "${ENGINE_DIR}/src/rendering/lightBaker.cpp"
+  "${ENGINE_DIR}/src/rendering/farModelBaker.cpp"
   "${ENGINE_DIR}/src/rendering/resources/thirdPartyImpl.cpp"
   "${ENGINE_DIR}/src/rendering/resources/textureProcessing.cpp"
   "${ENGINE_DIR}/src/systems/particleSystem.cpp"

@@ -74,6 +74,10 @@ void LuaBindings::bindGame() {
   // The field of view in degrees
   camera.set_function("fov", &GameCamera::fov, &engine.camera());
   camera.set_function("setFov", &GameCamera::setFov, &engine.camera());
+  camera.set_function("viewDistance", &GameCamera::viewDistance, &engine.camera());
+  camera.set_function("setViewDistance", &GameCamera::setViewDistance, &engine.camera());
+  camera.set_function("shadowDistance", &GameCamera::shadowDistance, &engine.camera());
+  camera.set_function("setShadowDistance", &GameCamera::setShadowDistance, &engine.camera());
 
   // time: the scale and pause, the game clock, timers
   sol::table time = lua.create_named_table("time");

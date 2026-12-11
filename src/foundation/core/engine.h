@@ -475,7 +475,14 @@ public:
     glm::vec3 direction; // unit length
   };
   std::optional<Ray> screenRay(glm::vec2 windowPosition);
-  // The nearest triangle of a visible model along a ray, with the surface normal there (see ModelQueries);
+  // The ground (Terrain) at a place: its height in the world, if there is any, and the layer painted the most there (1 to
+  // 4; 0 where there is none), for footsteps and the like
+  std::optional<float> terrainHeight(float x, float z);
+  int terrainLayer(float x, float z);
+  // New flat ground `size` world units across that can go from height/2 below `position` to height/2 above it
+  Entity createTerrain(std::string_view name, const glm::vec3 &position, float size = 256.0f, float height = 80.0f,
+                       int samples = 257);
+  // The nearest triangle of a visible model or terrain along a ray, with the surface normal there (see ModelQueries);
   // `accept` skips entities it returns false for
   std::optional<RayHit> raycastModels(const glm::vec3 &origin, const glm::vec3 &direction,
                                       float maxDistance = std::numeric_limits<float>::max(),
@@ -859,6 +866,9 @@ public:
   //   --deterministic                     fixed 1/60 s frames and seeded randomness, for repeatable runs
   //   --script <file.lua>                 run a Lua script beside the game (onStart, onUpdate, engine.run), e.g. to
   //                                       drive its menus in a smoke test; a script error is logged like any other
+  //   --edit                              open in the editor with the game stopped (Play starts it)
+  //   --play                              start the game at once (the default of every game; bin/engine opens in the
+  //                                       editor unless told this, or run unattended)
   // parseCommandLine reads them (no window needed, so bad arguments can be reported first) and leaves the rest,
   // in order, to the game; applyCommandLine acts on them, after initialize() and before run().
   struct CommandLine {
@@ -872,6 +882,13 @@ public:
     bool deterministic = false;
     bool noOcclusion = false; // --no-occlusion: occlusion culling off, to compare
     std::string scriptPath; // --script, absolute
+    bool edit = false;      // --edit
+    bool play = false;      // --play
+    // Nobody is there to press Play: a screenshot, a benchmark, a scripted or deterministic run...
+    bool unattended() const {
+      return deterministic || benchmarkSeconds > 0.0f || !screenshotPath.empty() || !saveScenePath.empty() ||
+             !scriptPath.empty();
+    }
     std::vector<std::string> arguments; // everything else, argv[0] left out
   };
   static CommandLine parseCommandLine(int argc, char **argv);
@@ -933,6 +950,14 @@ public:
   // Auto, if neither it nor what it hangs from has something that moves it (a script, an animation, a moving body...)
   // and the game did not create it as it ran
   bool isStaticModel(Entity entity);
+  // Far models (components/farModel.h): makes the stand-in of one, from what it stands for now, as a file in
+  // assets/models/far; save the scene to keep it. bakeFarModel does it before it returns; startFarModelBake in the
+  // background (isBakingFarModel meanwhile). Refused while the editor is testing (Play).
+  bool bakeFarModel(Entity entity);
+  bool startFarModelBake(Entity entity);
+  bool isBakingFarModel() const;
+  // Whether what it stands for changed since
+  bool isFarModelStale(Entity entity);
   // Gives every light of the open scenes a mode; how many changed
   int setAllLightModes(LightMode mode);
   // Antialiasing and upscaling (graphicsSettings.h). Defaults: MSAA 2x on, FXAA off, FSR off.
@@ -972,6 +997,11 @@ public:
   // takes coarser versions sooner (faster, less exact), below 1 later, 0 turns them off. Clamped to 0..8.
   void setLodBias(float bias);
   float lodBias();
+  // Impostors: detailed models that are small on the screen are drawn as a picture of themselves on one quad
+  // (Model::impostor; see rendering/impostors.h), which costs next to nothing however many there are. The LOD bias
+  // scales how small. On by default; off draws their meshes, to compare.
+  void setImpostors(bool enabled);
+  bool impostors();
   // Occlusion culling: models hidden behind large opaque ones (walls, floors, big props: Model::occluder) are not drawn
   // by the camera's passes, which saves the most in interiors. Never changes the picture (only models that are fully
   // behind something are skipped; shadows are not affected). On by default; off draws everything the camera could see,
@@ -1142,8 +1172,25 @@ private:
   std::string cubemapFile(Entity entity);
   struct LightingBake; // one under way
   std::shared_ptr<LightingBake> m_lightingBake;
+  struct FarModelBake;
+  std::shared_ptr<FarModelBake> m_farModelBake;
+  std::unordered_map<Entity, std::vector<Entity>> m_farModelParts; // of the ones shown
+  std::unordered_set<std::string> m_farModelFiles;                 // made or replaced since the start
+  int m_farModelFrame = 0;
+  bool m_farModelsDrawn = false; // in the last frame there were some
+  struct FarModelGroup {
+    Entity group = -1;
+    int scene = -1;
+    bool loaded = true;
+  };
+  FarModelGroup farModelOf(Entity entity);
+  std::vector<Entity> farModelParts(Entity entity);
+  uint64_t farModelHash(Entity entity, const std::vector<Entity> &parts);
+  bool finishFarModelBake();
+  void updateFarModels(); // before the frame is drawn
   std::string lightingFile(Entity entity, const std::string &current, const char *extension);
   uint64_t lightingSceneHash();
+  std::unordered_map<Entity, std::pair<uint64_t, uint64_t>> m_terrainHashes; // a Terrain's edit, and its contentHash then
   uint64_t lightmapHash(Entity entity);
   uint64_t lightVolumeHash(Entity entity);
   int finishLightingBake(); // how many volumes and lightmaps it wrote

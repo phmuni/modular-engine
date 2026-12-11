@@ -10,6 +10,7 @@
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
 #include "systems/prefabFileEdit.h"
+#include <memory>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -22,6 +23,8 @@
 #include <vector>
 
 struct ReflectedComponent;
+
+struct TerrainData;
 
 class SceneSerializer : public BaseSystem {
 public:
@@ -57,6 +60,9 @@ public:
 
   // The layers a scene file carries (see load). Without them, scenes neither save nor change the layers.
   void setCollisionLayers(CollisionLayers &layers) { m_layers = &layers; }
+
+  // The path for a new Terrain's file: one that nothing has
+  std::string freeTerrainPath() const;
 
   // Scene files also hold the collision layers when they are not the default (a "layers" key in the format of
   // project.json: the layers beyond the built-in ones, and the pairs that do not collide), saved as they are when
@@ -236,6 +242,11 @@ private:
   mutable std::unordered_map<std::string, PrefabFile> m_prefabFiles;
   // Set while save() writes a scene: PrefabInstance then holds the overrides too (not wanted in undo copies)
   mutable bool m_writeOverrides = false;
+  // Terrain files as they are on disk: the TerrainData::edit each was last written or read at
+  mutable std::unordered_map<std::string, uint64_t> m_terrainFiles;
+  // The ground of what was copied, by its edit, for as long as something (an undo step) keeps it: pasting what was
+  // deleted since brings back what no file has
+  mutable std::unordered_map<uint64_t, std::weak_ptr<TerrainData>> m_terrainCopies;
   bool m_journaling = false;
   mutable std::vector<PrefabFileEdit> m_journal; // mutable: savePrefab is const
   // Notes the file's content before a write, while the journal is on (once per file)

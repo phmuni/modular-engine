@@ -717,7 +717,7 @@ private:
       ImGui::TableSetupColumn("Project", ImGuiTableColumnFlags_WidthStretch, 1.0f);
       ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 80.0f);
       ImGui::TableSetupColumn("Folder", ImGuiTableColumnFlags_WidthStretch, 2.0f);
-      ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 440.0f);
+      ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 490.0f);
       ImGui::TableHeadersRow();
       int remove = -1;
       for (size_t i = 0; i < m_projects.size(); ++i) {
@@ -736,12 +736,19 @@ private:
           ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "missing: %s", project.path.string().c_str());
         ImGui::TableNextColumn();
         ImGui::BeginDisabled(!exists || m_tasks.busy());
+        if (ImGui::Button("Edit"))
+          play(project, true);
+        if (ImGui::IsItemHovered())
+          ImGui::SetTooltip("Opens it in the editor, with the game stopped");
+        ImGui::SameLine();
         if (ImGui::Button("Play"))
-          play(project);
+          play(project, false);
+        if (ImGui::IsItemHovered())
+          ImGui::SetTooltip("Starts the game, as a player sees it");
         if (project.compiled()) {
           ImGui::SameLine();
           if (ImGui::Button("Build"))
-            build(project, false);
+            build(project, Then::Nothing);
         }
         ImGui::SameLine();
         if (ImGui::Button("Export")) {
@@ -958,9 +965,9 @@ private:
     save();
     if (project.compiled()) {
       say("Created " + project.name + "; building it");
-      build(project, false);
+      build(project, Then::Nothing);
     } else {
-      say("Created " + project.name + ": Play runs it");
+      say("Created " + project.name + ": Edit opens it, Play runs it");
     }
   }
 
@@ -976,7 +983,9 @@ private:
     return false;
   }
 
-  void build(const Project &project, bool thenPlay) {
+  enum class Then { Nothing, Edit, Play };
+
+  void build(const Project &project, Then then) {
     const Toolchain toolchain = Toolchain::locate();
     if (!requireToolchain(toolchain))
       return;
@@ -985,22 +994,23 @@ private:
     if (!fs::exists(buildDir / "CMakeCache.txt"))
       commands.push_back(toolchain.command("-S " + quoted(project.path) + " -B " + quoted(buildDir)));
     commands.push_back(toolchain.command("--build " + quoted(buildDir) + parallelJobs()));
-    m_tasks.run("Building " + project.name, commands, [this, project, thenPlay](bool ok) {
+    m_tasks.run("Building " + project.name, commands, [this, project, then](bool ok) {
       if (!ok) {
         say("The build of " + project.name + " failed; the output shows why", true);
         return;
       }
       say("Built " + project.name);
-      if (thenPlay)
-        start(project);
+      if (then != Then::Nothing)
+        start(project, then == Then::Edit);
     });
   }
 
-  void play(const Project &project) {
+  // Opens the game in the editor (edit), or plays it
+  void play(const Project &project, bool edit) {
     if (project.compiled())
-      build(project, true); // only what changed is built again
+      build(project, edit ? Then::Edit : Then::Play); // only what changed is built again
     else
-      start(project);
+      start(project, edit);
   }
 
   // A C++ project is built in Release first; then the files a player needs go into the folder
@@ -1025,13 +1035,13 @@ private:
                 });
   }
 
-  void start(const Project &project) {
+  void start(const Project &project, bool edit) {
     if (!fs::exists(project.executable())) {
       say(project.executable().string() + " is not there", true);
       return;
     }
-    launch(quoted(project.executable()));
-    say("Started " + project.name);
+    launch(quoted(project.executable()) + (edit ? " --edit" : ""));
+    say((edit ? "Opened " : "Started ") + project.name);
   }
 };
 

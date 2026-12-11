@@ -53,6 +53,12 @@ public:
   // Vertical field of view in degrees (90 with no camera); the setter ignores values outside 1..179
   float fov() const;
   void setFov(float degrees);
+  // How far it sees, in world units (100 with no camera); the setter ignores values outside 1..20000
+  float viewDistance() const;
+  void setViewDistance(float distance);
+  // How far the sun's shadows go (80 unless the camera says otherwise); farther is less sharp up close. 1..2000.
+  float shadowDistance() const;
+  void setShadowDistance(float distance);
 
 private:
   friend class Engine; // applyRememberedFollow, after a scene load

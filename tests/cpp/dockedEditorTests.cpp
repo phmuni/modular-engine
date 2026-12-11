@@ -1,6 +1,10 @@
 // The editor's docked layout: with it open the game is drawn into the Game panel (its rectangle is the game view for
 // picking, the camera's aspect, the render size and the mouse position), closed or maximized it fills the window.
 
+#include "components/farModel.h"
+#include "components/model.h"
+#include "components/terrain.h"
+#include "components/transform.h"
 #include "describe.h"
 #include "foundation/core/engine.h"
 #include "rendering/renderer.h"
@@ -555,7 +559,7 @@ TEST_CASE(docked_editor_resize_handles_of_a_root_input) {
   });
 }
 
-// The scatter brush (View > Scatter): a drag in the view paints instances on the floor, as one undo step; Shift+drag
+// The scatter brush (View > Terrain > Scatter): a drag in the view paints instances on the floor, as one undo step; Shift+drag
 // removes them. A floor (top at y = 0) and the camera above and in front, as for the body drags.
 namespace {
 EditorUISystem::Scatter &scatterSetup(Engine &engine) {
@@ -565,7 +569,7 @@ EditorUISystem::Scatter &scatterSetup(Engine &engine) {
   showEditor(engine, true);
   engine.time().setPaused(true);
   auto &editor = editorOf(engine);
-  editor.setShowScatter(true);
+  editor.showTerrainWindow(EditorUISystem::TerrainTab::Scatter);
   auto &scatter = editor.scatter();
   scatter.painting = true;
   scatter.assets = {"models/cylinder/cylinder.obj"}; // 1 wide, 1 high, centered on its origin
@@ -658,6 +662,62 @@ TEST_CASE(docked_editor_scatter_off_clicks_select_again_input) {
   });
 }
 
+// The terrain brush: a drag in the view raises the ground under it as one undo step, and neither selects nor moves anything
+TEST_CASE(docked_editor_terrain_brush_raises_the_ground_input) {
+  const Entity ground = engine.createTerrain("Ground", glm::vec3(0.0f), 64.0f, 40.0f, 129);
+  engine.tryGet<Camera>(engine.getSystemManager().getSystem<CameraSystem>().getActiveCamera())
+      ->lookAt(glm::vec3(0, 7, 7), glm::vec3(0, 0, -1));
+  showEditor(engine, true);
+  engine.time().setPaused(true);
+  auto &editor = editorOf(engine);
+  editor.selectOnly(ground);
+  editor.showTerrainWindow(EditorUISystem::TerrainTab::Sculpt);
+  steps.step(3, [&engine]() {
+    auto &editor = editorOf(engine);
+    editor.terrainTool().tool = terrainBrush::Tool::Raise;
+    editor.terrainTool().radius = 2.0f;
+  });
+  stroke(engine, steps, glm::vec3(-1, 0, 0), glm::vec3(1, 0, 0));
+  auto raised = std::make_shared<float>(0.0f);
+  steps.step(3, [&engine, ground, raised]() {
+    *raised = *engine.terrainHeight(0.0f, 0.0f);
+    CHECK(*raised > 0.002f); // the brush follows real time, of which a test frame takes little
+    CHECK_NEAR(*engine.terrainHeight(8.0f, 0.0f), 0.0f, 1e-3f);
+    CHECK_NEAR(engine.get<Transform>(ground).position, glm::vec3(0.0f), 1e-6f);
+    CHECK_EQ(editorOf(engine).selectedEntity, ground);
+    CHECK(!engine.get<Terrain>(ground).data->busy);
+    engine.undo();
+  });
+  steps.step(2, [&engine]() {
+    CHECK_NEAR(*engine.terrainHeight(0.0f, 0.0f), 0.0f, 1e-3f);
+    engine.redo();
+  });
+  steps.step(2, [&engine, ground, raised]() {
+    CHECK_NEAR(*engine.terrainHeight(0.0f, 0.0f), *raised, 1e-3f);
+    auto &editor = editorOf(engine);
+    editor.selectOnly(ground);
+    editor.terrainTool().tool = terrainBrush::Tool::None;
+  });
+  // Off: a drag is the gizmo's or the selection's, and leaves the ground alone
+  stroke(engine, steps, glm::vec3(-3, 0, 0), glm::vec3(-3, 0, 0.01f));
+  steps.step(2, [&engine, raised]() { CHECK_NEAR(*engine.terrainHeight(0.0f, 0.0f), *raised, 1e-3f); });
+}
+
+// The Far Model section shows, baked or not
+TEST_CASE(docked_editor_far_model_section_shows) {
+  const GameEntity box = engine.create("Box", Desc("box").at(0, 0, 0));
+  engine.get<Model>(box.id()).staticMode = StaticMode::Yes;
+  const Entity far = engine.entities().create("Far").withTransform(glm::vec3(0.0f)).withComponent<FarModel>().build();
+  engine.get<FarModel>(far).bakedPath = testing::tempDir("far_panel") + "/far_1_0000.glb";
+  showEditor(engine, true);
+  steps.step(3, [&engine, far]() { editorOf(engine).selectOnly(far); });
+  steps.step(3, [&engine, far]() { CHECK(engine.startFarModelBake(far)); });
+  steps.until([&engine]() { return !engine.isBakingFarModel(); }, "the bake", 600, [&engine, far]() {
+    CHECK(engine.has<Model>(far));
+  });
+  steps.step(3, [&engine, far]() { CHECK(!engine.isFarModelStale(far)); });
+}
+
 // The knight's root dragged by the gizmo (Alt held, as while the game plays) while the game runs, Solid on then off.
 // Solid tests the triangles of everything moved against those it reaches: all of the character's against all of the
 // floor's froze the editor for seconds a frame (2.4 s in a Debug build); only the parts that can touch are tested now
@@ -740,5 +800,27 @@ TEST_CASE(docked_editor_gizmo_on_the_playing_knight_stays_quick_input) {
     const double median = plain[plain.size() / 2];
     const double worst = *std::max_element(state->solidMs.begin(), state->solidMs.end());
     CHECK(worst < std::max(1000.0, 20.0 * median));
+  });
+}
+
+// Going to another tab of the Terrain window puts the brush down, and the tab asked for is the one shown
+TEST_CASE(docked_editor_terrain_window_tabs) {
+  engine.createTerrain("Ground", glm::vec3(0.0f), 64.0f, 40.0f, 129);
+  showEditor(engine, true);
+  auto &editor = editorOf(engine);
+  steps.step(3, [&editor]() { // as from the menu, with the panels already there
+    editor.showTerrainWindow(EditorUISystem::TerrainTab::Scatter);
+    editor.scatter().painting = true;
+  });
+  steps.step(5, [&editor]() {
+    CHECK(editor.terrainTab() == EditorUISystem::TerrainTab::Scatter);
+    CHECK(editor.scatter().painting); // asking for the tab keeps its brush
+    const ImGuiWindow *window = ImGui::FindWindowByName("Terrain");
+    CHECK(window && window->DockTabIsVisible);
+    editor.showTerrainWindow(EditorUISystem::TerrainTab::Paint);
+  });
+  steps.step(3, [&editor]() {
+    CHECK(editor.terrainTab() == EditorUISystem::TerrainTab::Paint);
+    CHECK(!editor.scatter().painting);
   });
 }

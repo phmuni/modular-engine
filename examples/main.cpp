@@ -18,6 +18,7 @@
 
 namespace {
 constexpr const char *kUsage = "Usage: engine [example] [options]\n"
+                               "Opens in the editor: Play (Ctrl+P) starts the example, and --play starts it at once.\n"
                                "\n"
                                "Examples:\n"
                                "  aliens                 Space Aliens (the default)\n"
@@ -38,7 +39,9 @@ std::string lowercase(std::string text) {
 
 int main(int argc, char **argv) {
   // The engine's options (--screenshot, --benchmark...) are read by the engine; the rest name the example
-  const Engine::CommandLine commandLine = Engine::parseCommandLine(argc, argv);
+  Engine::CommandLine commandLine = Engine::parseCommandLine(argc, argv);
+  // bin/engine is where scenes are worked on: it opens in the editor, and Play starts the game
+  commandLine.edit = commandLine.edit || !commandLine.unattended();
   std::string example = "aliens";
   std::string fileArgument; // view's model, scene's scene file
   bool exampleGiven = false;

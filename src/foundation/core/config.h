@@ -167,14 +167,15 @@ constexpr float DEFAULT_SCREEN_HEIGHT = 720.0f;
 constexpr float CAMERA_NEAR = 0.1f;
 constexpr float CAMERA_FAR = 100.0f;
 
-// Sun (directional) shadows: cascaded shadow maps. The view from the camera out to SHADOW_DISTANCE is cut into
+// Sun (directional) shadows: cascaded shadow maps. The view from the camera out to Camera::shadowDistance is cut into
 // SHADOW_CASCADES slices, each with its own map that follows the camera; nearer slices cover less and look sharper.
 constexpr int SHADOW_CASCADES = 3; // at most 4, the size of the arrays in fragmentShader.frag
 constexpr int SHADOW_CASCADE_SIZE = 2048;
-constexpr float SHADOW_DISTANCE = 80.0f;
+constexpr float SHADOW_DISTANCE = 80.0f; // what Camera::shadowDistance is unless set
 // 0 splits the distance evenly, 1 logarithmically (much more detail up close)
 constexpr float SHADOW_CASCADE_SPLIT = 0.75f;
-// How far toward the sun, beyond a cascade, objects still cast into it (tall things outside the view)
+// How far toward the sun, beyond a cascade, objects still cast into it (tall things outside the view);
+// with a longer Camera::shadowDistance, that much more
 constexpr float SHADOW_CASTER_REACH = 60.0f;
 // Point and spot lights with Light::castShadows each render a depth cube map of this size per face into one cube
 // map array (MAX_POINT_SHADOWS cubes = 6 layers each; 4 bytes per texel, so 512 and 8 cubes are 48 MB). Each frame the

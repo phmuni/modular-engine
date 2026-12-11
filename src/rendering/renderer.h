@@ -78,7 +78,7 @@ private:
   GLuint m_instanceVBO = 0;
   JointBuffer m_jointBuffer;
   GLuint m_skyboxVAO = 0; // empty: the skybox triangle comes from gl_VertexID
-  void bindInstanceAttributes(const Mesh &mesh) const;
+  void bindInstanceAttributes(GLuint vao) const;
 
   // Particle GPU resources
   GLuint m_particleVAO = 0;
@@ -119,6 +119,10 @@ public:
   void drawMeshInstanced(const Mesh &mesh, int count) const;
   void drawSubmeshInstanced(const Mesh &mesh, const Submesh &submesh, int count) const;
   void drawIndexRangeInstanced(const Mesh &mesh, uint32_t indexStart, uint32_t indexCount, int count) const;
+  // A four-corner strip per instance, placed by the vertex shader (impostors)
+  void drawQuadsInstanced(GLuint vao, int count) const;
+  // All of a vertex array's indices (16-bit), once per instance (terrain)
+  void drawElementsInstanced(GLuint vao, int indexCount, int count) const;
 
   // Shadow pass: renders into one sun cascade (a layer of getDepthMap)
   void beginShadowPass(int cascade);

@@ -12,6 +12,8 @@
 #include "components/name.h"
 #include "components/parent.h"
 #include "components/tags.h"
+#include "components/terrain.h"
+#include "components/transform.h"
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
 #include "foundation/core/random.h"
@@ -138,6 +140,43 @@ std::optional<RayHit> Engine::raycastModels(const glm::vec3 &origin, const glm::
   if (auto hit = queries.raycast(origin, direction, maxDistance, accept))
     return RayHit{hit->entity, hit->distance, hit->point, hit->normal};
   return std::nullopt;
+}
+
+std::optional<float> Engine::terrainHeight(float x, float z) {
+  std::optional<float> highest;
+  m_componentManager.forEachComponent<Terrain>([&](Entity entity, Terrain &ground) {
+    if (const Transform *transform = tryGet<Transform>(entity); transform && !has<Hidden>(entity))
+      if (const auto height = terrain::heightAt(ground, transform->position, x, z); height && (!highest || *height > *highest))
+        highest = height;
+  });
+  return highest;
+}
+
+int Engine::terrainLayer(float x, float z) {
+  int layer = 0;
+  float highest = -std::numeric_limits<float>::max();
+  m_componentManager.forEachComponent<Terrain>([&](Entity entity, Terrain &ground) {
+    const Transform *transform = tryGet<Transform>(entity);
+    if (!transform || has<Hidden>(entity))
+      return;
+    if (const auto height = terrain::heightAt(ground, transform->position, x, z); height && *height > highest) {
+      highest = *height;
+      layer = terrain::layerAt(ground, transform->position, x, z) + 1;
+    }
+  });
+  return layer;
+}
+
+Entity Engine::createTerrain(std::string_view name, const glm::vec3 &position, float size, float height, int samples) {
+  const Entity entity = entities().create(std::string(name)).withTransform(position).withComponent<Terrain>().build();
+  if (entity == -1)
+    return -1;
+  Terrain &ground = get<Terrain>(entity);
+  ground.size = std::clamp(size, 1.0f, 16384.0f);
+  ground.height = std::clamp(height, 0.1f, 4096.0f);
+  ground.data = std::make_shared<TerrainData>(samples);
+  ground.path = getSceneSerializer().freeTerrainPath(); // written when the scene is saved
+  return entity;
 }
 
 std::optional<RayHit> Engine::pickModel(glm::vec2 windowPosition) {

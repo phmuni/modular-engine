@@ -4,6 +4,7 @@
 
 #include "components/animationStateMachine.h"
 #include "components/collision.h"
+#include "components/farModel.h"
 #include "components/hidden.h"
 #include "components/joint.h"
 #include "components/navAgent.h"
@@ -13,6 +14,7 @@
 #include "components/name.h"
 #include "components/parent.h"
 #include "components/tags.h"
+#include "components/terrain.h"
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
 #include "foundation/core/random.h"
@@ -445,6 +447,8 @@ bool Engine::hasComponent(Entity entity, std::string_view component) {
   if (component == "Skybox") return has<Skybox>(entity);
   if (component == "Cubemap") return has<Cubemap>(entity);
   if (component == "LightProbeVolume") return has<LightProbeVolume>(entity);
+  if (component == "FarModel") return has<FarModel>(entity);
+  if (component == "Terrain") return has<Terrain>(entity);
   if (component == "Lightmap") return has<Lightmap>(entity);
   if (component == "Joint") return has<Joint>(entity);
   if (component == "Hitbox") return has<Hitbox>(entity);

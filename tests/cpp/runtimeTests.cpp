@@ -158,3 +158,33 @@ TEST_CASE(play_pause_resume_stop) {
     CHECK_NEAR(game->find("Keeper").position().x, 1.0f, 1e-4f);
   });
 }
+
+// --edit: the app's setup runs with the game stopped and the editor open, and Play starts it
+STARTUP(runtime_edit_option_opens_stopped) {
+  (void)save;
+  const char *arguments[] = {"engine", "--edit"};
+  const Engine::CommandLine commandLine = Engine::parseCommandLine(2, const_cast<char **>(arguments));
+  CHECK(commandLine.edit && !commandLine.play && !commandLine.unattended());
+  engine.applyCommandLine(commandLine);
+  CHECK(engine.getPlayMode() == Engine::PlayMode::Editing);
+  engine.play();
+}
+TEST_CASE(runtime_edit_option_opens_stopped) {
+  Engine *game = &engine;
+  CHECK(game->getPlayMode() == Engine::PlayMode::Editing); // setup: the game has not started
+  CHECK(game->scripts().runGameScript(EngineConfig::resolvePath("../tests/fixtures/runtime_game.lua")));
+  CHECK_EQ(countNamed(*game, "Spawned"), 0);
+  steps.step(2, [=] {
+    CHECK(game->getPlayMode() == Engine::PlayMode::Testing);
+    CHECK(game->getState(Toggle::ShowUI));
+    CHECK_EQ(countNamed(*game, "Spawned"), 2);
+  });
+}
+
+TEST_CASE(runtime_play_option_beats_edit) {
+  const char *arguments[] = {"engine", "--edit", "--play"};
+  engine.applyCommandLine(Engine::parseCommandLine(3, const_cast<char **>(arguments)));
+  CHECK(engine.getPlayMode() == Engine::PlayMode::Running);
+  const char *unattended[] = {"engine", "--benchmark"};
+  CHECK(Engine::parseCommandLine(2, const_cast<char **>(unattended)).unattended());
+}

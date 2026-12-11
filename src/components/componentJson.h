@@ -20,6 +20,8 @@
 #include "components/cubemap.h"
 #include "components/lightProbeVolume.h"
 #include "components/lightmap.h"
+#include "components/farModel.h"
+#include "components/terrain.h"
 #include "components/skybox.h"
 #include "components/tags.h"
 #include "components/characterController.h"
@@ -66,8 +68,8 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Light, type, position, direction
                                                 outerCutOff, castShadows, shadowRange, mode, flicker, flickerSpeed, flickerAmount, dimmer)
 
 // front/up follow from yaw and pitch; aspectRatio from the window
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Camera, position, yaw, pitch, fov, moveSpeed, mouseSensitivity,
-                                                smoothFactor, isRelative)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Camera, position, yaw, pitch, fov, viewDistance, shadowDistance, moveSpeed,
+                                                mouseSensitivity, smoothFactor, isRelative)
 
 // What it follows is the target's Name; the smoothed state and the orbit angles start over
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CameraRig, target, offset, lookAhead, positionSmoothing,
@@ -87,6 +89,9 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Skybox, path, intensity, rotatio
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Cubemap, size, blendDistance, intensity, boxProjection,
                                                 resolution, bakedPath)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FarModel, area, distance, detail, textureSize, bakedPath, bakedHash)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TerrainLayer, texture, normalMap, color, tile, roughness)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Terrain, path, size, height, layers)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Lightmap, texelsPerUnit, samples, bounces, intensity, bakedPath)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LightProbeVolume, size, spacing, blendDistance, intensity, bakedPath)
 

@@ -57,6 +57,8 @@ public:
   // editor has the camera, the mouse looks and W A S D Q E fly it. The game sees none of it: no keys, clicks or wheel,
   // as under a menu. `allowed` says whether the editor has the camera now (set each frame, before update).
   void setEditorFlyAllowed(bool allowed) { m_editorFlyAllowed = allowed; }
+  // While the editor edits, the game's menus and HUD are hidden and get no events
+  void setGameUIAllowed(bool allowed) { m_gameUIAllowed = allowed; }
   bool isEditorFlying() const { return m_editorFlying; }
   // Keys and wheel as they are, for the editor's camera, whatever the game is allowed to see
   bool isRawKeyDown(SDL_Scancode key) const { return key > SDL_SCANCODE_UNKNOWN && key < SDL_SCANCODE_COUNT && m_keys[key]; }
@@ -171,6 +173,7 @@ private:
 
   bool m_gameInputBlocked = false;
   bool m_editorFlyAllowed = false;
+  bool m_gameUIAllowed = true;
   bool m_editorFlying = false; // the right button is held for the editor camera
   float m_flyWheel = 0.0f;     // this frame
   // What the game may not read: a menu has the input, or the editor's camera does

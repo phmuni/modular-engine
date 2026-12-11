@@ -227,11 +227,12 @@ void RenderSystem::gatherShadowCasters(ComponentManager &componentManager, Resou
   m_shadowCasters.clear();
   m_customShadowCasters.clear();
   componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
-    if (isHidden(componentManager, entity))
+    if (isHidden(componentManager, entity) || leftOut(model))
       return;
     const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
     const glm::mat4 modelMatrix = transformSystem.calculateModelMatrix(componentManager.get<Transform>(entity));
-    const int level = drawLevel(model, mesh);
+    // An impostor's shadow is its mesh's, which needs no detail that far away
+    const int level = drawnAsImpostor(model) ? mesh.lodCount() - 1 : drawLevel(model, mesh);
     // Parts with a custom shader are drawn through its shadow variant, so its vertex() movement and its discards
     // show in the shadow. A part that says `#pragma noshadow` casts none (when all of a model's parts do, the whole
     // model); one whose variant did not compile casts the shadow of its original geometry. Models with hidden parts
@@ -330,6 +331,19 @@ void RenderSystem::drawShadowCasters(Shader &depthShader, const glm::mat4 &viewP
     drawCustomShadowCasters(depthShader, viewProjection, resourceSystem);
 }
 
+void RenderSystem::drawTerrainShadows(Shader &depthShader, const glm::mat4 &viewProjection, const glm::vec3 &eye,
+                                      ComponentManager &componentManager, ResourceSystem &resourceSystem) {
+  if (m_terrains.empty() || !m_terrainShadowShader)
+    return;
+  Shader &shader = resourceSystem.getShader(m_terrainShadowShader);
+  shader.use();
+  shader.setMat4("view", viewProjection);
+  shader.setMat4("projection", glm::mat4(1.0f));
+  const Frustum frustum(viewProjection);
+  m_terrains.draw(shader, m_renderer, componentManager, {eye, frustum.planes, terrainDetail()}, true);
+  depthShader.use();
+}
+
 // Models with custom-shader parts, one at a time (the shadow variant moves vertices from per-draw uniforms)
 void RenderSystem::drawCustomShadowCasters(Shader &depthShader, const glm::mat4 &viewProjection,
                                            ResourceSystem &resourceSystem) {
@@ -415,7 +429,9 @@ RenderSystem::renderDirectionalShadow(ComponentManager &componentManager, Resour
   constexpr int cascades = EngineConfig::SHADOW_CASCADES;
   constexpr float size = static_cast<float>(EngineConfig::SHADOW_CASCADE_SIZE);
   const float nearPlane = EngineConfig::CAMERA_NEAR;
-  const float farPlane = std::min(EngineConfig::SHADOW_DISTANCE, EngineConfig::CAMERA_FAR);
+  const float farPlane = std::min(std::isfinite(camera.shadowDistance) ? std::clamp(camera.shadowDistance, 1.0f, 2000.0f)
+                                                                   : EngineConfig::SHADOW_DISTANCE,
+                                  std::max(camera.viewDistance, 1.0f));
   const glm::mat4 cameraToWorld = glm::inverse(view);
   const float tanY = std::tan(glm::radians(camera.fov) * 0.5f);
   const float tanX = tanY * aspect;
@@ -450,7 +466,7 @@ RenderSystem::renderDirectionalShadow(ComponentManager &componentManager, Resour
 
     // Looking along the light from just outside the sphere, pulled back further so casters up to
     // SHADOW_CASTER_REACH beyond it still land in the map
-    const float reach = EngineConfig::SHADOW_CASTER_REACH;
+    const float reach = EngineConfig::SHADOW_CASTER_REACH * std::max(farPlane / EngineConfig::SHADOW_DISTANCE, 1.0f);
     const glm::mat4 lightView = glm::lookAt(center - lightDir * (radius + reach), center, up);
     glm::mat4 lightProjection = glm::ortho(-radius, radius, -radius, radius, 0.0f, 2.0f * radius + reach);
 
@@ -468,6 +484,7 @@ RenderSystem::renderDirectionalShadow(ComponentManager &componentManager, Resour
 
     m_renderer.beginShadowPass(cascade);
     drawShadowCasters(depthShader, shadow.matrices[cascade], resourceSystem);
+    drawTerrainShadows(depthShader, shadow.matrices[cascade], m_shadowViewPos, componentManager, resourceSystem);
     sliceNear = sliceFar;
   }
   m_renderer.endShadowPass();
@@ -555,7 +572,8 @@ void RenderSystem::renderPointShadows(ComponentManager &componentManager, Resour
   bool rendering = false;
   for (const PointShadowCaster &caster : casters) {
     // Unchanged since this slot's cube map was rendered: keep it
-    const uint64_t signature = pointShadowSignature(caster);
+    const uint64_t signature =
+        pointShadowSignature(caster) ^ m_terrains.shadowHash(componentManager, caster.position, caster.range);
     if (signature == m_pointShadowSignatures[caster.slot])
       continue;
     m_pointShadowSignatures[caster.slot] = signature;
@@ -572,6 +590,7 @@ void RenderSystem::renderPointShadows(ComponentManager &componentManager, Resour
           glm::lookAt(caster.position, caster.position + kCubeFaceDirections[face], kCubeFaceUps[face]);
       m_renderer.beginPointShadowFace(caster.slot, face);
       drawShadowCasters(depthShader, projection * view, resourceSystem);
+      drawTerrainShadows(depthShader, projection * view, caster.position, componentManager, resourceSystem);
     }
   }
   if (rendering)
@@ -620,6 +639,67 @@ void RenderSystem::updateLods(ComponentManager &componentManager, ResourceSystem
       --level;
     model.lodLevel = level;
   });
+}
+
+bool RenderSystem::drawnAsImpostor(const Model &model) const { return model.drawnAsImpostor && !m_capturing; }
+
+void RenderSystem::updateImpostors(ComponentManager &componentManager, ResourceSystem &resourceSystem,
+                                   TransformSystem &transformSystem, const glm::mat4 &view,
+                                   const glm::mat4 &projection) {
+  m_impostors.beginFrame();
+  m_impostorModels.clear();
+  const bool orthographic = projection[3][3] == 1.0f;
+  const bool active = m_impostorsEnabled && m_impostorShader && m_impostorCaptureShader && m_lodBias > 0.0f &&
+                      !orthographic;
+  const float pixelsPerUnit = 0.5f * static_cast<float>(m_renderer.getRenderHeight()) * projection[1][1];
+  const glm::vec3 viewPos = glm::vec3(glm::inverse(view)[3]);
+  const float limit = kImpostorPixels * m_lodBias;
+  // Becomes one only when well under the limit, so one standing there does not change every frame
+  constexpr float kEnterBelow = 0.9f;
+  // A mesh this cheap is drawn as it is, and a camera this far below one sees what the pictures do not show
+  constexpr int kMinMeshTriangles = 64;
+  constexpr float kLowestView = -0.4f;
+
+  componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
+    const bool before = model.drawnAsImpostor;
+    model.drawnAsImpostor = false;
+    if (!active || model.impostor == ImpostorMode::No || !model.lod || model.opacity < kSoftOpacityEnter)
+      return;
+    const Transform *transform = componentManager.tryGet<Transform>(entity);
+    if (!transform || isHidden(componentManager, entity) || model.hasHiddenParts() || leftOut(model))
+      return;
+    const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
+    if (mesh.isSkinned())
+      return;
+    const bool always = model.impostor == ImpostorMode::Yes;
+    const int triangles = static_cast<int>(mesh.lodTriangles(drawLevel(model, mesh)));
+    if (!always && (triangles < kMinMeshTriangles || m_lightmaps.surfaceOf(entity).w >= 0.0f))
+      return;
+    const glm::mat4 modelMatrix = transformSystem.calculateModelMatrix(*transform);
+    const glm::vec3 center = glm::vec3(modelMatrix * glm::vec4(mesh.getBoundsCenter(), 1.0f));
+    const float radius = mesh.getBoundsRadius() * maxScaleOf(modelMatrix);
+    const float distance = glm::length(viewPos - center);
+    if (distance <= radius || 2.0f * radius * pixelsPerUnit / distance > limit * (before ? 1.0f : kEnterBelow))
+      return;
+    if (std::abs(glm::determinant(glm::mat3(modelMatrix))) < 1e-12f)
+      return;
+    const glm::vec3 eye = glm::vec3(glm::inverse(modelMatrix) * glm::vec4(viewPos, 1.0f)) - mesh.getBoundsCenter();
+    if (eye.y < kLowestView * glm::length(eye))
+      return;
+    const Impostors::Atlas *atlas = m_impostors.request(model, resourceSystem, triangles, always);
+    if (!atlas)
+      return;
+    model.drawnAsImpostor = true;
+    m_impostorModels.push_back({entity, atlas});
+  });
+  // Drawn one atlas at a time
+  std::stable_sort(m_impostorModels.begin(), m_impostorModels.end(),
+                   [](const ImpostorModel &a, const ImpostorModel &b) { return a.atlas < b.atlas; });
+
+  if (active) {
+    PROFILE_GPU("impostor pictures");
+    m_impostors.captureWanted(resourceSystem.getShader(m_impostorCaptureShader), m_renderer, resourceSystem);
+  }
 }
 
 void RenderSystem::rebuildRenderBatches(ComponentManager &componentManager, ResourceSystem &resourceSystem) {
@@ -846,6 +926,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   if (!capture) {
     PROFILE_SCOPE("lod");
     updateLods(componentManager, resourceSystem, transformSystem, view, projection);
+    updateImpostors(componentManager, resourceSystem, transformSystem, view, projection);
   }
   // Which models the opaque geometry hides from the camera (the shadow passes below draw them all)
   if (!capture) {
@@ -855,6 +936,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   m_renderer.setOcclusionCulled(m_occlusionStats.culled);
 
   // Shadow passes
+  m_terrains.update(componentManager);
   const int trianglesBeforeShadows = m_renderer.getStats().triangles;
   m_shadowCastersGathered = false;
   m_shadowViewPos = viewPos;
@@ -1201,6 +1283,87 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       shader.setInt("jointOffset", -1);
   };
 
+  auto drawTerrains = [&] {
+    if (m_terrains.empty() || !m_terrainShader)
+      return;
+    Shader &shader = resourceSystem.getShader(m_terrainShader);
+    shader.use();
+    if (depthPass)
+      configureDepth(shader);
+    else
+      configureShader(shader, aoActive);
+    shader.setFloat("opacity", 1.0f);
+    shader.setInt("alphaMode", 0);
+    shader.setInt("alphaToCoverage", 0);
+    shader.setInt("doubleSided", 0);
+    shader.setInt("unlit", 0);
+    if (coverageOn) {
+      coverageOn = false;
+      renderer.setAlphaToCoverage(false);
+    }
+    renderer.setFaceCulling(true);
+    m_terrains.draw(shader, renderer, componentManager, {viewPos, frustum.planes, terrainDetail()}, false);
+  };
+
+  // Far models, as pictures of themselves
+  auto drawImpostors = [&] {
+    if (m_capturing || m_impostorModels.empty())
+      return;
+    Shader &shader = resourceSystem.getShader(m_impostorShader);
+    shader.use();
+    if (depthPass)
+      configureDepth(shader);
+    else
+      configureShader(shader, aoActive);
+    shader.setFloat("LightmapCode", -1.0f);
+    shader.setFloat("opacity", 1.0f);
+    shader.setInt("alphaMode", static_cast<int>(AlphaMode::Mask));
+    shader.setFloat("alphaCutoff", 0.5f);
+    shader.setInt("doubleSided", 0);
+    shader.setInt("unlit", 0);
+    const bool coverage = opaquePass && renderer.alphaToCoverageAvailable();
+    shader.setInt("alphaToCoverage", coverage ? 1 : 0);
+    if (coverage != coverageOn) {
+      coverageOn = coverage;
+      renderer.setAlphaToCoverage(coverage);
+    }
+    renderer.setFaceCulling(false);
+
+    const Impostors::Atlas *atlas = nullptr;
+    uint32_t probes = Cubemaps::kNone;
+    m_impostorInstances.clear();
+    auto flush = [&] {
+      if (m_impostorInstances.empty())
+        return;
+      applyProbes(shader, probes);
+      m_impostors.draw(*atlas, shader, renderer, m_impostorInstances);
+      m_impostorInstances.clear();
+    };
+    for (const ImpostorModel &each : m_impostorModels) {
+      const auto *transform = componentManager.tryGet<Transform>(each.entity);
+      const auto *model = componentManager.tryGet<Model>(each.entity);
+      if (!transform || !model)
+        continue;
+      const Mesh &mesh = resourceSystem.getMesh(model->meshHandle);
+      const glm::mat4 modelMatrix = transformSystem.calculateModelMatrix(*transform);
+      if (!isMeshVisible(frustum, mesh, modelMatrix)) {
+        if (!depthPass)
+          ++m_culledCount;
+        continue;
+      }
+      if (isOccluded(each.entity))
+        continue;
+      const uint32_t selection = selectProbes(mesh, modelMatrix);
+      if (each.atlas != atlas || selection != probes)
+        flush();
+      atlas = each.atlas;
+      probes = selection;
+      m_impostorInstances.push_back({modelMatrix, calculateNormalMatrix(modelMatrix)});
+    }
+    flush();
+    renderer.setFaceCulling(true);
+  };
+
   // The opaque parts, grouped by shader: once into the depth prepass, once lit
   auto drawOpaque = [&] {
     for (auto &[shaderHandle, batch] : m_renderBatches) {
@@ -1222,7 +1385,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       if (!shader.supportsInstancing()) {
         for (Entity entity : batch) {
           const auto *model = componentManager.tryGet<Model>(entity);
-          if (!model)
+          if (!model || leftOut(*model) || drawnAsImpostor(*model))
             continue;
           const Mesh &mesh = resourceSystem.getMesh(model->meshHandle);
           forEachDrawRange(mesh, *model, drawLevel(*model, mesh), !anyBlend, includeOpaque,
@@ -1239,7 +1402,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       for (Entity entity : batch) {
         auto *transform = componentManager.tryGet<Transform>(entity);
         auto *model = componentManager.tryGet<Model>(entity);
-        if (!transform || !model)
+        if (!transform || !model || leftOut(*model) || drawnAsImpostor(*model))
           continue;
 
         const Mesh &mesh = resourceSystem.getMesh(model->meshHandle);
@@ -1274,6 +1437,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
                                              first.indexCount, count);
           });
     }
+    drawImpostors();
+    drawTerrains();
   };
 
   // Ambient occlusion: the opaque geometry's depth into the AO's own target, then the AO from it. The lit pass then
@@ -1325,7 +1490,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
 
   componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
     const bool transparentModel = model.opacity < kSoftOpacityEnter;
-    if (isHidden(componentManager, entity) || (!transparentModel && !anyBlend) || isOccluded(entity))
+    if (isHidden(componentManager, entity) || leftOut(model) || (!transparentModel && !anyBlend) || isOccluded(entity))
       return;
 
     const auto &transform = componentManager.get<Transform>(entity);

@@ -80,7 +80,7 @@ void RenderSystem::updateOcclusion(ComponentManager &componentManager, ResourceS
     bool occluder = false;
     const bool drawable =
         opaque && !custom && !mesh.isSkinned() && !model.hasHiddenParts() && !mesh.getCollisionIndices().empty();
-    if (drawable && model.occluder != OccluderMode::Never) {
+    if (drawable && model.occluder != OccluderMode::Never && model.farState == FarState::None) {
       if (model.occluder == OccluderMode::Always) {
         occluder = true;
       } else {

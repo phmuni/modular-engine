@@ -294,7 +294,12 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
     bool profiler = engine.getState(Toggle::ShowProfiler);
     if (ImGui::MenuItem("Profiler", nullptr, &profiler))
       engine.setState(Toggle::ShowProfiler, profiler);
-    ImGui::MenuItem("Scatter", nullptr, &m_showScatter);
+    if (ImGui::MenuItem("Terrain", nullptr, m_showTerrain)) {
+      if (m_showTerrain)
+        m_showTerrain = false;
+      else
+        showTerrainWindow(m_terrainTab);
+    }
     if (ImGui::MenuItem("Animator", nullptr, m_showAnimator))
       toggleAnimator();
     ImGui::EndMenu();

@@ -1085,6 +1085,27 @@ function engine.setLodBias(bias) end
 ---@return number
 function engine.lodBias() end
 
+---The height of the ground (a terrain) at a place, or nil where there is none.
+---@param x number
+---@param z number
+---@return number?
+function engine.terrainHeight(x, z) end
+
+---The layer the ground is painted with at a place, 1 to 4, or nil where there is none: for footsteps, say.
+---@param x number
+---@param z number
+---@return integer?
+function engine.terrainLayer(x, z) end
+
+---Turns impostors on or off. On by default: detailed models that are far away are drawn as flat pictures of themselves,
+---which cost next to nothing. Off draws their meshes (to compare).
+---@param enabled boolean
+function engine.setImpostors(enabled) end
+
+---Whether impostors are on.
+---@return boolean
+function engine.impostors() end
+
 ---Turns occlusion culling on or off. On by default: models completely hidden behind large opaque ones (walls, floors,
 ---big props) are not drawn by the camera's passes, which saves the most in interiors; shadows are not affected and the
 ---picture stays the same. Off draws everything the camera could see (to compare). The player's choice in the options
@@ -1412,6 +1433,22 @@ function camera.forward() end
 ---The vertical field of view in degrees.
 ---@return number
 function camera.fov() end
+
+---How far the camera sees, in world units.
+---@return number
+function camera.viewDistance() end
+
+---Sets how far the camera sees, in world units (100 unless the scene says otherwise); nothing further is drawn.
+---@param distance number
+function camera.setViewDistance(distance) end
+
+---How far the sun's shadows go, in world units.
+---@return number
+function camera.shadowDistance() end
+
+---Sets how far the sun's shadows go (80 unless the scene says otherwise). Farther is less sharp up close.
+---@param distance number
+function camera.setShadowDistance(distance) end
 
 ---Sets the vertical field of view in degrees (between 1 and 179).
 ---@param degrees number

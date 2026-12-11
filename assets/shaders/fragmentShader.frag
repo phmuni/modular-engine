@@ -1,5 +1,15 @@
 #version 410 core
+#ifdef IMPOSTOR_CAPTURE
+// The pictures of a model for its impostor (see impostors.h), in place of the lit image
+layout(location = 0) out vec4 FragColor;        // base color
+layout(location = 1) out vec4 CaptureSurface;   // normal, how near the camera
+layout(location = 2) out vec4 CaptureMaterial;  // roughness, metallic, occlusion
+layout(location = 3) out vec4 CaptureEmission;
+uniform vec4 captureDepth;
+uniform float captureEmission; // 1 over the brightest
+#else
 out vec4 FragColor;
+#endif
 
 // PBR metallic-roughness (glTF): the base color is `diffuse`, times baseColorFactor below
 struct Material {
@@ -29,12 +39,27 @@ struct Light {
     int mask;        // its baked shadows: which lightmap * 4 + the channel, -1 for none
 };
 
+#ifdef IMPOSTOR
+// A far model as a quad: what it is like at this pixel comes from its pictures (readImpostor), and fills in these
+in vec3 ImpostorRay;
+flat in vec3 ImpostorEye;
+flat in vec4 ImpostorViews[3];
+flat in vec3 ImpostorWeights;
+flat in mat4 ImpostorModel;
+flat in mat3 ImpostorNormal;
+uniform vec3 impostorCenter, impostorExtent;
+vec3 FragPos;
+vec3 Normal;
+const vec2 LightmapUv = vec2(0.0);
+uniform float LightmapCode; // -1
+#else
 in vec3 FragPos;
 in vec3 Normal;
 in vec2 TexCoords;
 in vec4 Tangent;
 in vec2 LightmapUv;
 flat in float LightmapCode; // which lightmap * 4096 + the page's first layer; -1: none
+#endif
 
 uniform vec3 viewPos;
 uniform Material material;
@@ -599,15 +624,150 @@ vec3 shadeLight(Light light, vec3 normal, vec3 surfaceNormal, vec3 viewDir, vec3
     return ((1.0 - shadowFactor) * direct) * (attenuation * spotFactor);
 }
 
+#ifdef IMPOSTOR
+const float IMPOSTOR_VIEWS = 8.0;     // Impostors::kViews
+const float IMPOSTOR_PADDING = 0.0625; // kPadding / kCell
+
+// The model's surface along the pixel's ray, from the three pictures: sets FragPos and Normal (in the world)
+void readImpostor(out vec4 color, out vec3 emitted)
+{
+    vec3 ray = normalize(ImpostorRay);
+    color = vec4(0.0);
+    emitted = vec3(0.0);
+    vec3 normalSum = vec3(0.0);
+    float distanceSum = 0.0;
+    for (int i = 0; i < 3; ++i) {
+        vec3 axis = ImpostorViews[i].xyz;
+        vec2 cell = vec2(mod(ImpostorViews[i].w + 0.5, IMPOSTOR_VIEWS) - 0.5, floor((ImpostorViews[i].w + 0.5) / IMPOSTOR_VIEWS));
+        cell.x = floor(cell.x + 0.5);
+        vec3 side = normalize(vec3(axis.z, 0.0, -axis.x));
+        vec3 up = cross(axis, side);
+        vec3 reach = vec3(dot(impostorExtent, abs(side)), dot(impostorExtent, abs(up)), dot(impostorExtent, abs(axis)));
+        float start = dot(ImpostorEye, axis);
+        float along = min(dot(ray, axis), -0.05);
+
+        // Where the ray meets the plane through the model's middle, then, with the depth found there, the surface. From
+        // the blurred pictures to the sharp ones, so a part away from the middle is found from the empty space the
+        // ray first meets.
+        vec3 point = ImpostorEye + ray * (-start / along);
+        vec2 at = vec2(dot(point, side), dot(point, up)) / reach.xy;
+        vec2 scale = vec2((0.5 - IMPOSTOR_PADDING) / IMPOSTOR_VIEWS);
+        vec2 middle = (cell + 0.5) / IMPOSTOR_VIEWS;
+        vec2 dx = dFdx(at) * scale, dy = dFdy(at) * scale;
+        float travel = -start / along;
+        // One look is enough for a model a few pixels across, and for the depth prepass
+        bool small = max(length(dx), length(dy)) * IMPOSTOR_VIEWS > 0.03;
+        for (int blur = small || depthOnly == 1 ? 1 : 3; blur >= 0; blur -= 2) {
+            vec2 uv = middle + clamp(at, vec2(-1.1), vec2(1.1)) * scale;
+            float coverage = textureLod(material.diffuse, uv, float(blur)).a;
+            float depth = textureLod(material.normal, uv, float(blur)).a;
+            if (coverage < 0.02)
+                continue;
+            travel = ((depth / coverage * 2.0 - 1.0) * reach.z - start) / along;
+            point = ImpostorEye + ray * travel;
+            at = vec2(dot(point, side), dot(point, up)) / reach.xy;
+        }
+        vec2 uv = middle + clamp(at, vec2(-1.1), vec2(1.1)) * scale;
+        vec4 texel = textureGrad(material.diffuse, uv, dx, dy);
+        color += texel * ImpostorWeights[i];
+        normalSum += (textureGrad(material.normal, uv, dx, dy).rgb * 2.0 - texel.a) * ImpostorWeights[i];
+        emitted += textureGrad(material.emission, uv, dx, dy).rgb * ImpostorWeights[i];
+        distanceSum += travel * texel.a * ImpostorWeights[i];
+    }
+    float coverage = max(color.a, 1e-3);
+    color.rgb /= coverage;
+    emitted /= coverage;
+    FragPos = vec3(ImpostorModel * vec4(impostorCenter + ImpostorEye + ray * (distanceSum / coverage), 1.0));
+    Normal = ImpostorNormal * (length(normalSum) > 1e-4 ? normalSum : vec3(0.0, 1.0, 0.0));
+}
+#endif
+
+#ifdef TERRAIN
+uniform sampler2D terrainHeights;
+uniform sampler2D terrainWeights;
+uniform sampler2DArray terrainColors;
+uniform sampler2DArray terrainNormals;
+uniform vec4 terrainPlace;
+uniform vec3 terrainShape;
+uniform vec4 terrainLayers[4]; // color, roughness
+uniform vec4 terrainTiles;     // how many times each repeats in a world unit
+
+float terrainNoise(vec2 p) {
+    vec2 cell = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    vec4 corners = fract(sin(vec4(dot(cell, vec2(127.1, 311.7)), dot(cell + vec2(1.0, 0.0), vec2(127.1, 311.7)),
+                                  dot(cell + vec2(0.0, 1.0), vec2(127.1, 311.7)), dot(cell + 1.0, vec2(127.1, 311.7)))) * 43758.5453);
+    return mix(mix(corners.x, corners.y, f.x), mix(corners.z, corners.w, f.x), f.y);
+}
+
+// The ground's normal, from the heights around; farther apart the farther away, so that it does not sparkle
+vec3 terrainNormal() {
+    float lod = max(textureQueryLod(terrainHeights, TexCoords).y, 0.0);
+    float apart = exp2(lod);
+    float left, right, back, front;
+    if (lod <= 0.0) {
+        // Up close, between the samples to the bit: what the GPU's own reading rounds to would show as rings
+        vec2 place = TexCoords * terrainShape.y - 0.5;
+        vec2 part = fract(place);
+        ivec2 at = ivec2(floor(place)), last = ivec2(terrainShape.y) - 1;
+        float h[16];
+        for (int i = 0; i < 16; ++i)
+            h[i] = texelFetch(terrainHeights, clamp(at + ivec2(i & 3, i >> 2) - 1, ivec2(0), last), 0).r;
+        left = mix(mix(h[4], h[5], part.x), mix(h[8], h[9], part.x), part.y);
+        right = mix(mix(h[6], h[7], part.x), mix(h[10], h[11], part.x), part.y);
+        back = mix(mix(h[1], h[2], part.x), mix(h[5], h[6], part.x), part.y);
+        front = mix(mix(h[9], h[10], part.x), mix(h[13], h[14], part.x), part.y);
+    } else {
+        vec2 off = vec2(apart / terrainShape.y, 0.0);
+        left = textureLod(terrainHeights, TexCoords - off.xy, lod).r;
+        right = textureLod(terrainHeights, TexCoords + off.xy, lod).r;
+        back = textureLod(terrainHeights, TexCoords - off.yx, lod).r;
+        front = textureLod(terrainHeights, TexCoords + off.yx, lod).r;
+    }
+    float run = 2.0 * apart * terrainPlace.w;
+    return normalize(vec3((left - right) * terrainShape.x, run, (back - front) * terrainShape.x));
+}
+
+// The paint: the layers there, by how much of each there is. The normal, in and out, is the ground's.
+void readTerrain(inout vec3 normal, out vec3 color, out float roughness) {
+    vec4 weights = texture(terrainWeights, TexCoords);
+    weights /= max(weights.x + weights.y + weights.z + weights.w, 1e-3);
+    color = vec3(0.0);
+    roughness = 0.0;
+    vec2 bumps = vec2(0.0);
+    for (int i = 0; i < 4; ++i) {
+        vec3 place = vec3(FragPos.xz * terrainTiles[i] * vec2(1.0, -1.0), float(i));
+        vec3 texel = texture(terrainColors, place).rgb;
+        vec2 bump = texture(terrainNormals, place).rg * 2.0 - 1.0;
+        color += weights[i] * texel * terrainLayers[i].rgb;
+        bumps += weights[i] * bump;
+        roughness += weights[i] * terrainLayers[i].a;
+    }
+    // Uneven, so that large ground is not flat paint, and what repeats shows less
+    color *= 0.86 + 0.16 * terrainNoise(FragPos.xz * 0.9) + 0.12 * terrainNoise(FragPos.xz * 0.07);
+    normal = normalize(normal + vec3(bumps.x, 0.0, -bumps.y));
+}
+#endif
+
 void main()
 {
+#ifdef IMPOSTOR
+    vec4 impostorColor;
+    vec3 impostorEmission;
+    readImpostor(impostorColor, impostorEmission);
+#endif
+#ifdef TERRAIN
+    vec3 normal = terrainNormal();
+#else
     vec3 normal = normalize(Normal);
+#endif
     // Back faces of double-sided materials are lit as the front
     if (doubleSided == 1 && !gl_FrontFacing)
         normal = -normal;
     // Shadow lookups offset along the surface itself: the normal map's bumps would make them miss
     vec3 surfaceNormal = normal;
 
+#if !defined(IMPOSTOR) && !defined(TERRAIN)
     // Sampled unconditionally, like the other textures; without a normal map the result is not used
     vec2 normalTexel = texture(material.normal, TexCoords).rg * 2.0 - 1.0;
     if (useNormalMap == 1 && dot(Tangent.xyz, Tangent.xyz) > 0.0) {
@@ -617,9 +777,22 @@ void main()
         vec3 mapped = vec3(normalTexel, sqrt(max(1.0 - dot(normalTexel, normalTexel), 0.0)));
         normal = normalize(mat3(tangent, bitangent, normal) * mapped);
     }
+#endif
 
     vec3 viewDir = normalize(viewPos - FragPos);
 
+#ifdef IMPOSTOR
+    float metallic = material.metallic;
+    float roughness = material.roughness;
+    float materialOcclusion = material.occlusionStrength;
+    vec4 diffuseSample = impostorColor;
+#elif defined(TERRAIN)
+    float metallic = 0.0;
+    float roughness;
+    float materialOcclusion = 1.0;
+    vec4 diffuseSample = vec4(1.0);
+    readTerrain(normal, diffuseSample.rgb, roughness);
+#else
     // Sampled unconditionally: texture lookups in a branch get unreliable derivatives at triangle edges
     vec4 diffuseTexel = texture(material.diffuse, TexCoords);
     vec3 metallicRoughnessTexel = texture(material.metallicRoughness, TexCoords).rgb;
@@ -629,6 +802,7 @@ void main()
     vec4 diffuseSample = useSolidDiffuseColor == 1 ? vec4(solidDiffuseColor, 1.0)
                                                    : diffuseTexel * vec4(baseColorFactor.rgb, 1.0);
     diffuseSample.a *= baseColorFactor.a;
+#endif
 #ifdef CUSTOM_SURFACE
     Surface surf;
     surf.albedo = diffuseSample.rgb;
@@ -662,11 +836,24 @@ void main()
         FragColor = vec4(0.0);
         return;
     }
+#ifdef IMPOSTOR_CAPTURE
+    FragColor = vec4(diffuseSample.rgb, 1.0);
+    CaptureSurface = vec4(normal * 0.5 + 0.5, dot(captureDepth, vec4(FragPos, 1.0)));
+    CaptureMaterial = vec4(roughness, metallic, materialOcclusion, 1.0);
+    CaptureEmission = vec4(toLinear(material.emissionColor) * toLinear(texture(material.emission, TexCoords).rgb) *
+                               material.emissionStrength * captureEmission, 1.0);
+#else
     // SSAO and the material's occlusion map darken the ambient light only
     float occlusion = (useAmbientOcclusion == 1 ? texture(aoTexture, gl_FragCoord.xy * aoTexel).r : 1.0) * materialOcclusion;
     vec3 albedo = toLinear(diffuseSample.rgb);
+#ifdef IMPOSTOR
+    vec3 emissionResult = impostorEmission * material.emissionStrength;
+#elif defined(TERRAIN)
+    vec3 emissionResult = vec3(0.0);
+#else
     vec3 emissionTex = texture(material.emission, TexCoords).rgb;
     vec3 emissionResult = toLinear(material.emissionColor) * material.emissionStrength * toLinear(emissionTex);
+#endif
 #ifdef CUSTOM_SURFACE
     emissionResult += toLinear(surf.emission);
 #endif
@@ -737,4 +924,5 @@ void main()
     if (alphaToCoverage == 1)
         alpha = cutCoverage; // the draw is opaque: this alpha only sets the coverage of the samples
     FragColor = vec4(max(result, vec3(0.0)), alpha * opacity);
+#endif
 }

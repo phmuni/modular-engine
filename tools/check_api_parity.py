@@ -180,6 +180,11 @@ ENGINE_C_PLUS_PLUS_ONLY = {
     "setStreamingWorld": "editor only: the World window applies its edits to the running world",
     "sceneWorld": "editor only: the Scene section shows the world a scene starts when it becomes active",
     "setSceneWorld": "editor only: the Scene section and the World window set that world (an undoable scene edit)",
+    "bakeFarModel": "editor and build tools: makes a file of the project, not something a game does as it runs",
+    "startFarModelBake": "editor: the same in the background",
+    "isBakingFarModel": "editor: the button waits for it",
+    "isFarModelStale": "editor: tells when to bake again",
+    "createTerrain": "the editor makes ground (its heights are sculpted or imported there); Lua scenes load it",
     # Internal: run on scene switches, play/stop and undo/redo, not API
     "applySceneWorld": "internal: starts or stops the active scene's world, called by the engine itself",
     "syncSceneWorld": "internal: called each frame by the engine to notice a scene switch made outside its calls",

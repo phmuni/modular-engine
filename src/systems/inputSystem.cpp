@@ -122,7 +122,11 @@ void InputSystem::update(bool *running, SystemManager &systemManager) {
     const ImGuiIO &io = ImGui::GetIO();
     const bool panelsHaveMouse = io.WantCaptureMouse && !m_mouseOverView; // the view is an ImGui window too
     bool mouseAllowed = !state.isToggled(Toggle::CursorLock) && !panelsHaveMouse;
-    bool usedByUI = gameUI.processEvent(event, mouseAllowed, !io.WantCaptureKeyboard);
+    // Hidden, it still hears releases, so nothing held when the game stopped stays pressed
+    const bool forGameUI =
+        m_gameUIAllowed || event.type == SDL_EVENT_MOUSE_BUTTON_UP || event.type == SDL_EVENT_KEY_UP;
+    bool usedByUI =
+        gameUI.processEvent(event, mouseAllowed && forGameUI, !io.WantCaptureKeyboard && forGameUI);
     // Escape belongs to the panels while one of them is focused (closing a popup, leaving a field), and to the game UI
     // when it used the key; otherwise it is the pause menu's. Seen before the block below, so it can close the menu.
     if (event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_ESCAPE && !event.key.repeat &&

@@ -7,6 +7,7 @@
 #include "components/model.h"
 #include "components/name.h"
 #include "components/rigidBody.h"
+#include "components/terrain.h"
 #include "components/transform.h"
 #include "foundation/core/collisionLayers.h"
 #include "foundation/core/logger.h"
@@ -34,6 +35,7 @@
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
+#include <Jolt/Physics/Collision/Shape/HeightFieldShape.h>
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
@@ -408,6 +410,83 @@ struct PhysicsSystem::Impl {
   };
   std::unordered_map<Entity, BodyRecord> bodies;
 
+  // The ground of a Terrain, and what it was built from
+  struct TerrainRecord {
+    JPH::BodyID id;
+    uint64_t edit = 0;
+    float size = 0.0f, height = 0.0f;
+    glm::vec3 position{0.0f};
+  };
+  std::unordered_map<Entity, TerrainRecord> terrains;
+
+  void removeTerrain(const TerrainRecord &record) {
+    JPH::BodyInterface &bodyInterface = system->GetBodyInterface();
+    bodyInterface.RemoveBody(record.id);
+    bodyInterface.DestroyBody(record.id);
+  }
+
+  void syncTerrains() {
+    for (auto it = terrains.begin(); it != terrains.end();) {
+      const Terrain *terrain = componentManager.tryGet<Terrain>(it->first);
+      if (terrain && terrain->data && componentManager.has<Transform>(it->first)) {
+        ++it;
+        continue;
+      }
+      removeTerrain(it->second);
+      it = terrains.erase(it);
+    }
+    componentManager.forEachComponent<Terrain>([&](Entity entity, Terrain &terrain) {
+      const Transform *transform = componentManager.tryGet<Transform>(entity);
+      if (!terrain.data || !transform || !(terrain.size > 0.0f))
+        return;
+      const TerrainData &data = *terrain.data;
+      auto found = terrains.find(entity);
+      if (found != terrains.end()) {
+        TerrainRecord &record = found->second;
+        // While the brush is at work, the ground it leaves is made solid once, when it is done
+        const bool changed = record.edit != data.edit || record.size != terrain.size || record.height != terrain.height;
+        if (!changed || data.busy) {
+          if (record.position != transform->position) {
+            record.position = transform->position;
+            system->GetBodyInterface().SetPosition(record.id, JPH::RVec3(toJolt(transform->position)),
+                                                   JPH::EActivation::DontActivate);
+          }
+          return;
+        }
+        removeTerrain(record);
+        terrains.erase(found);
+      }
+      TerrainRecord record{{}, data.edit, terrain.size, terrain.height, transform->position};
+      const float spacing = terrain.spacing();
+      JPH::HeightFieldShapeSettings settings;
+      settings.mOffset = JPH::Vec3(-terrain.size * 0.5f, 0.0f, -terrain.size * 0.5f);
+      settings.mScale = JPH::Vec3(spacing, 1.0f, spacing);
+      settings.mSampleCount = static_cast<JPH::uint32>(data.samples);
+      settings.mBlockSize = 4;
+      settings.mBitsPerSample = 12;
+      settings.mHeightSamples.reserve(data.heights.size());
+      for (uint16_t value : data.heights)
+        settings.mHeightSamples.push_back((static_cast<float>(value) - TerrainData::kFlat) / 65535.0f * terrain.height);
+      const JPH::ShapeSettings::ShapeResult shape = settings.Create();
+      if (shape.HasError()) {
+        LOG_W("[Physics] Entity %d: could not build its terrain (%s)", entity, shape.GetError().c_str());
+        return;
+      }
+      JPH::BodyCreationSettings body(shape.Get(), JPH::RVec3(toJolt(transform->position)), JPH::Quat::sIdentity(),
+                                     JPH::EMotionType::Static, Layers::objectLayer(layers.resolve(RigidBody().layer), false));
+      body.mUserData = static_cast<JPH::uint64>(entity);
+      body.mFriction = RigidBody().friction;
+      record.id = system->GetBodyInterface().CreateAndAddBody(body, JPH::EActivation::DontActivate);
+      if (record.id.IsInvalid())
+        return;
+      terrains[entity] = record;
+      // What slept on the old ground looks for the new one
+      for (const auto &[other, each] : bodies)
+        if (each.settings.type == BodyType::Dynamic)
+          system->GetBodyInterface().ActivateBody(each.id);
+    });
+  }
+
   // Velocity and impulse set on an entity whose body Jolt does not have yet (created this frame): applied when
   // sync builds it. Empty almost always, so it costs nothing per frame.
   struct PendingMotion {
@@ -572,6 +651,8 @@ struct PhysicsSystem::Impl {
       return it->second.id == id;
     if (const auto it = characters.find(entity); it != characters.end())
       return it->second.character->GetInnerBodyID() == id;
+    if (const auto it = terrains.find(entity); it != terrains.end())
+      return it->second.id == id;
     return false;
   }
 
@@ -603,6 +684,9 @@ struct PhysicsSystem::Impl {
       bodyInterface.DestroyBody(record.id);
     }
     bodies.clear();
+    for (auto &[entity, record] : terrains)
+      removeTerrain(record);
+    terrains.clear();
     characters.clear();
     pending.clear();
   }
@@ -866,6 +950,7 @@ struct PhysicsSystem::Impl {
           warnIfStaticMoves(entity, record);
       }
     });
+    syncTerrains();
     pending.clear(); // for entities that never got a body (destroyed, or no longer dynamic)
     // Sleeping bodies do not notice that what they rest on stopped colliding with them
     if (layerMoved)
@@ -1685,6 +1770,8 @@ bool PhysicsSystem::getStaticBounds(glm::vec3 &min, glm::vec3 &max) const {
   for (const auto &[entity, record] : m_impl->bodies)
     if (record.settings.type == BodyType::Static && !record.settings.sensor)
       bounds.Encapsulate(bodyInterface.GetTransformedShape(record.id).GetWorldSpaceBounds());
+  for (const auto &[entity, record] : m_impl->terrains)
+    bounds.Encapsulate(bodyInterface.GetTransformedShape(record.id).GetWorldSpaceBounds());
   if (!bounds.IsValid())
     return false;
   min = toGlm(bounds.mMin);

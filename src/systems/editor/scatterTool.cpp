@@ -1,4 +1,4 @@
-// The scatter brush (View > Scatter): spreads models and prefabs over the surfaces under a circle that follows the
+// The scatter brush (View > Terrain, the Scatter tab): spreads models and prefabs over the surfaces under a circle that follows the
 // mouse in the view. A drag adds instances up to the density, keeping the spacing; Shift+drag removes the ones in the
 // circle. Instances are children of an entity named "Scatter" with the tag "scatter" in the active scene, so they are
 // saved with it, and only those children are ever removed. The math is in scatterBrush.h.
@@ -50,11 +50,7 @@ bool insideView(const glm::vec4 &rect, const ImVec2 &mouse) {
 }
 } // namespace
 
-void EditorUISystem::renderScatterWindow(Engine &engine) {
-  if (!ImGui::Begin("Scatter", &m_showScatter)) {
-    ImGui::End();
-    return;
-  }
+void EditorUISystem::renderScatterTab(Engine &engine) {
   scatterBrush::Settings &settings = m_scatter.settings;
   ImGui::Checkbox("Paint", &m_scatter.painting);
   if (ImGui::IsItemHovered())
@@ -114,7 +110,6 @@ void EditorUISystem::renderScatterWindow(Engine &engine) {
     if (entities.sceneOf(group.id()) == entities.activeScene())
       count += engine.getChildren(group.id()).size();
   ImGui::TextDisabled("%zu instance(s) in the active scene", count);
-  ImGui::End();
 }
 
 Entity EditorUISystem::scatterGroup(Engine &engine, ComponentManager &componentManager) {
@@ -131,7 +126,7 @@ Entity EditorUISystem::scatterGroup(Engine &engine, ComponentManager &componentM
 
 void EditorUISystem::updateScatterBrush(Engine &engine, SystemManager &systemManager,
                                         ComponentManager &componentManager) {
-  m_scatterActive = m_showScatter && m_scatter.painting && m_viewForEditor && !m_altPicking && !engine.isTesting() &&
+  m_scatterActive = m_showTerrain && m_terrainVisible && m_scatter.painting && m_viewForEditor && !m_altPicking && !engine.isTesting() &&
                     !systemManager.getSystem<StateSystem>().isToggled(Toggle::CursorLock);
   if (!m_scatterActive) {
     m_scatterStroke = false;

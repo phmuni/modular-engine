@@ -1,0 +1,84 @@
+#pragma once
+// Impostors: far models drawn as one flat quad each, from pictures of the model taken from 64 directions of the upper
+// half of a sphere (8 by 8 on a hemi-octahedral map). The shader (the IMPOSTOR variant of the lit shader) blends the
+// three pictures nearest to where the camera is. They hold the surface (base color, normal, how near the camera it is)
+// rather than the lit result, so lights, shadows and fog work as on the model itself.
+// The pictures are taken on the GPU, the first time enough far models of a kind are on screen, and shared by every
+// model with the same mesh and materials. See RenderSystem::setImpostors. Main thread only.
+
+#include <cstdint>
+#include <glad/glad.h>
+#include <glm/glm.hpp>
+#include <unordered_map>
+#include <vector>
+
+class Renderer;
+class ResourceSystem;
+class Shader;
+struct InstanceData;
+struct Model;
+
+class Impostors {
+public:
+  static constexpr int kViews = 8;        // along each side of the map
+  static constexpr int kCell = 128;       // texels across each picture
+  static constexpr int kPadding = 8;      // empty texels around each, for the mip levels
+  static constexpr int kMaxLevel = 3;     // the last mip level: kPadding is one texel there
+  static constexpr int kSupersample = 2;  // pictures are drawn at this many times kCell, then averaged
+  static constexpr int kMaxAtlases = 16;  // about 11 MB each; the longest unused make room for others
+  static constexpr int kMinTriangles = 4000; // what a kind's far models must add up to on screen for an Auto atlas
+
+  // The pictures of one mesh with one set of materials
+  struct Atlas {
+    GLuint color = 0;    // base color and coverage (colors times coverage)
+    GLuint surface = 0;  // normal in the model's space and depth (times coverage)
+    GLuint emission = 0; // emitted light over emissionScale; 0 when the model emits none
+    float emissionScale = 0.0f;
+    float metallic = 0.0f, roughness = 1.0f, occlusion = 1.0f; // averages over the model
+    glm::vec3 center{0.0f}, extent{1.0f};                      // the model's box: its middle and half its size
+
+    bool ready() const { return color != 0; }
+
+  private:
+    friend class Impostors;
+    uint32_t mesh = 0;
+    std::vector<uint32_t> materials;
+    uint64_t materialHash = 0;
+    uint64_t meshRevision = 0;
+    bool eligible = false; // what its materials are can be drawn this way
+    uint64_t checkedFrame = 0, usedFrame = 0;
+    int wantedTriangles = 0;
+    bool wanted = false;
+  };
+
+  // Once a frame, before any request
+  void beginFrame();
+  // The atlas to draw `model` with this frame, or null when there is none (yet): not a kind that can have one, or not
+  // worth one. `triangles` is what drawing its mesh would cost; `always` asks for an atlas however little that is.
+  const Atlas *request(const Model &model, ResourceSystem &resources, int triangles, bool always);
+  // Takes the pictures the frame's requests ask for, at most one model's. False when there were none to take.
+  bool captureWanted(Shader &shader, Renderer &renderer, ResourceSystem &resources);
+
+  // Draws instances of one atlas with the IMPOSTOR shader, which is in use
+  void draw(const Atlas &atlas, Shader &shader, Renderer &renderer, const std::vector<InstanceData> &instances);
+
+  int atlasCount() const;
+  void clear();
+  void shutdown();
+
+  // The direction a picture is taken from, towards the camera; `cell` can be between pictures (tests, and the shader's
+  // own copy of it)
+  static glm::vec3 viewDirection(const glm::vec2 &cell);
+  // Where a direction is on the map, in pictures (0 to kViews - 1)
+  static glm::vec2 viewCell(const glm::vec3 &direction);
+
+private:
+  uint64_t m_frame = 0;
+  std::unordered_map<uint64_t, Atlas> m_atlases;
+  GLuint m_vao = 0, m_black = 0;
+
+  void check(Atlas &atlas, ResourceSystem &resources);
+  void capture(Atlas &atlas, Shader &shader, Renderer &renderer, ResourceSystem &resources);
+  void makeRoom();
+  static void release(Atlas &atlas);
+};

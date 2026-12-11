@@ -2,8 +2,10 @@
 
 #include "systems/modelQueries.h"
 
+#include "components/farModel.h"
 #include "components/hidden.h"
 #include "components/model.h"
+#include "components/terrain.h"
 #include "components/transform.h"
 #include "rendering/resources/mesh.h"
 #include "systems/resourceSystem.h"
@@ -119,8 +121,9 @@ std::optional<ModelHit> ModelQueries::raycast(const glm::vec3 &origin, const glm
 
   m_componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
     const auto *transform = m_componentManager.tryGet<Transform>(entity);
-    if (!transform || m_componentManager.has<Hidden>(entity) || (accept && !accept(entity)))
-      return;
+    if (!transform || m_componentManager.has<Hidden>(entity) || m_componentManager.has<FarModel>(entity) ||
+        (accept && !accept(entity)))
+      return; // a far model: what it stands for is there itself
     const Mesh &mesh = m_resourceSystem.getMesh(model.meshHandle);
     const glm::mat4 toWorld = m_transformSystem.calculateModelMatrix(*transform);
     const glm::mat4 toLocal = glm::inverse(toWorld);
@@ -144,6 +147,20 @@ std::optional<ModelHit> ModelQueries::raycast(const glm::vec3 &origin, const glm
       }
     }
   });
+
+  std::optional<terrain::Hit> ground;
+  m_componentManager.forEachComponent<Terrain>([&](Entity entity, Terrain &terrain) {
+    const auto *transform = m_componentManager.tryGet<Transform>(entity);
+    if (!transform || m_componentManager.has<Hidden>(entity) || (accept && !accept(entity)))
+      return;
+    if (const auto hit = terrain::raycast(terrain, transform->position, origin, dir, bestT)) {
+      ground = hit;
+      bestT = hit->distance;
+      best = ModelHit{entity, hit->distance, hit->point, hit->normal};
+    }
+  });
+  if (ground)
+    return best;
 
   if (best) {
     best->point = origin + dir * bestT;

@@ -57,7 +57,7 @@ PACKAGES = [
     ("glad", "MIT License, Apache License 2.0", "external/glad", ["external/glad/LICENSE.txt"],
      "A generated OpenGL loader; the Apache License 2.0 is quoted in full under JSON for Modern C++."),
     ("khrplatform.h", "MIT License", "external/KHR", [("external/KHR/khrplatform.h", r"Copyright", r"MATERIALS OR THE USE")], ""),
-    ("stb_image, stb_dxt", "MIT License", "external/stb_image",
+    ("stb_image, stb_image_write, stb_dxt", "MIT License", "external/stb_image",
      [("external/stb_image/stb_image.h", r"^ALTERNATIVE A - MIT", r"^SOFTWARE\.$")],
      "Used under the MIT License, one of the two they offer."),
     ("tinygltf", "MIT License", "external/tiny_gltf_loader",

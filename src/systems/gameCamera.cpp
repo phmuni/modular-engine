@@ -94,6 +94,26 @@ void GameCamera::setFov(float degrees) {
     active->fov = degrees;
 }
 
+float GameCamera::viewDistance() const {
+  const Camera *active = m_engine.getActiveCamera();
+  return active ? active->viewDistance : 100.0f;
+}
+
+void GameCamera::setViewDistance(float distance) {
+  if (Camera *active = m_engine.getActiveCamera(); active && distance >= 1.0f && distance <= 20000.0f)
+    active->viewDistance = distance;
+}
+
+float GameCamera::shadowDistance() const {
+  const Camera *active = m_engine.getActiveCamera();
+  return active ? active->shadowDistance : 80.0f;
+}
+
+void GameCamera::setShadowDistance(float distance) {
+  if (Camera *active = m_engine.getActiveCamera(); active && distance >= 1.0f && distance <= 2000.0f)
+    active->shadowDistance = distance;
+}
+
 GameEntity GameCamera::lockOn() {
   const Entity target = m_engine.getSystemManager().getSystem<CameraSystem>().lockOn(-1, m_engine.getSystemManager());
   return target == -1 ? GameEntity() : m_engine.entity(target);

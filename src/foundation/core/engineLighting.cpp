@@ -4,6 +4,7 @@
 
 #include "foundation/core/engine.h"
 
+#include "components/terrain.h"
 #include "components/animationStateMachine.h"
 #include "components/hidden.h"
 #include "components/lightProbeVolume.h"
@@ -195,6 +196,25 @@ uint64_t Engine::lightingSceneHash() {
       mix(one, glm::vec3(material.getBaseColorFactor()));
       mix(one, material.getEmissionColor() * material.getEmissionStrength());
     }
+    scene += one;
+  });
+  m_componentManager.forEachComponent<Terrain>([&](Entity id, Terrain &ground) {
+    const Transform *transform = m_componentManager.tryGet<Transform>(id);
+    if (!transform || has<Hidden>(id) || !ground.data)
+      return;
+    uint64_t one = kHashStart + 3;
+    mix(one, transform->position);
+    mix(one, ground.size);
+    mix(one, ground.height);
+    for (const TerrainLayer &layer : ground.layers)
+      mix(one, layer.color);
+    // All of its heights, once per change: the editor asks often whether a bake is old
+    auto &[edit, heights] = m_terrainHashes[id];
+    if (edit != ground.data->edit) {
+      edit = ground.data->edit;
+      heights = ground.data->contentHash();
+    }
+    mix(one, static_cast<float>(heights & 0xffffff));
     scene += one;
   });
   m_componentManager.forEachComponent<Light>([&](Entity id, Light &light) {
@@ -428,6 +448,44 @@ bool Engine::startLightingBake() {
     pieces.push_back({surfaces.size(), surface.width, surface.height});
     bake->rects.push_back({map->second, 0, 0, 0});
     surfaces.push_back(std::move(surface));
+  });
+  // The ground stops light and throws it back, but has no lightmap (it is lit by probes): some large triangles will do
+  m_componentManager.forEachComponent<Terrain>([&](Entity entity, Terrain &ground) {
+    const Transform *transform = m_componentManager.tryGet<Transform>(entity);
+    if (!transform || has<Hidden>(entity) || !ground.data || !(ground.size > 0.0f))
+      return;
+    glm::vec3 color(0.0f);
+    float paint = 0.0f;
+    for (const glm::u8vec4 &weight : ground.data->weights)
+      for (int layer = 0; layer < Terrain::kLayers; ++layer) {
+        color += ground.layers[static_cast<size_t>(layer)].color * static_cast<float>(weight[layer] / 255.0);
+        paint += weight[layer] / 255.0f;
+      }
+    LightBakeScene::Material material;
+    material.albedo = toLinear(color / std::max(paint, 1.0f));
+    const uint32_t which = static_cast<uint32_t>(scene.materials.size());
+    scene.materials.push_back(material);
+    const int quads = std::min(ground.data->samples - 1, 128);
+    const auto corner = [&](int x, int z, LightBakeScene::Triangle &triangle, int at) {
+      const float half = ground.size * 0.5f * (1.0f - 1e-5f);
+      const glm::vec2 place = glm::vec2(transform->position.x, transform->position.z) +
+                              (glm::vec2(x, z) / static_cast<float>(quads) * 2.0f - 1.0f) * half;
+      triangle.position[at] = glm::vec3(
+          place.x, terrain::heightAt(ground, transform->position, place.x, place.y).value_or(transform->position.y), place.y);
+      triangle.normal[at] = terrain::normalAt(ground, transform->position, place.x, place.y);
+    };
+    for (int z = 0; z < quads; ++z)
+      for (int x = 0; x < quads; ++x)
+        for (int half = 0; half < 2; ++half) {
+          LightBakeScene::Triangle triangle;
+          triangle.material = which;
+          triangle.owner = entity;
+          corner(x, z, triangle, 0);
+          corner(x + half, z + 1, triangle, 1);
+          corner(x + 1, z + 1 - half, triangle, 2);
+          scene.triangles.push_back(triangle);
+        }
+    anyStatic = true;
   });
   if (!anyStatic)
     LOG_W("[Lighting] No model is static, so the bake sees only the sky (Model section > Static)");

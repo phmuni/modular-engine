@@ -18,6 +18,9 @@ assets/models/*
 !assets/models/cylinder/
 !assets/models/grid/
 examples/assets/models/*
+!examples/assets/models/tree/
+!examples/assets/models/house/
+!examples/assets/models/far/
 !examples/assets/models/spaceship/
 !examples/assets/models/alien/
 !examples/assets/models/tentacle/
@@ -30,6 +33,8 @@ examples/assets/models/*
 !assets/models/sphere/*.obj
 !assets/models/cylinder/*.obj
 !examples/assets/models/spaceship/*.obj
+!examples/assets/models/tree/*.obj
+!examples/assets/models/house/*.obj
 !examples/assets/models/alien/*.glb
 !examples/assets/models/tentacle/*.glb
 !examples/assets/models/knight/*.glb

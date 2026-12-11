@@ -61,6 +61,92 @@ struct VertexData {
 //@CUSTOM_SURFACE_CODE
 #endif
 
+#ifdef IMPOSTOR
+// A far model as one quad facing the camera (see impostors.h): no vertices of its own, only the instance's attributes
+uniform vec3 viewPos;
+uniform vec3 impostorCenter, impostorExtent; // the model's box: its middle and half its size
+out vec3 ImpostorRay;               // from the camera to this point, in the model's space
+flat out vec3 ImpostorEye;          // the camera, from the box's middle
+flat out vec4 ImpostorViews[3];     // the pictures blended: the direction each was taken from, and its number
+flat out vec3 ImpostorWeights;
+flat out mat4 ImpostorModel;
+flat out mat3 ImpostorNormal;
+
+const float IMPOSTOR_LAST = 7.0; // Impostors::kViews - 1
+
+// Impostors::viewDirection
+vec3 impostorDirection(vec2 cell) {
+    vec2 place = cell / IMPOSTOR_LAST * 2.0 - 1.0;
+    vec2 side = vec2(place.x + place.y, place.x - place.y) * 0.5;
+    return normalize(vec3(side.x, 1.0 - abs(side.x) - abs(side.y), side.y));
+}
+
+vec4 impostorView(vec2 cell) {
+    cell = clamp(cell, vec2(0.0), vec2(IMPOSTOR_LAST));
+    return vec4(impostorDirection(cell), cell.y * (IMPOSTOR_LAST + 1.0) + cell.x);
+}
+
+void main() {
+    ImpostorModel = aInstanceModel;
+    ImpostorNormal = aInstanceNormal;
+    ImpostorEye = vec3(inverse(aInstanceModel) * vec4(viewPos, 1.0)) - impostorCenter;
+
+    // The three pictures around where the camera is on the map (from below, the ones from the horizon)
+    vec3 direction = normalize(ImpostorEye);
+    vec3 upper = vec3(direction.x, max(direction.y, 0.0), direction.z);
+    upper /= max(abs(upper.x) + upper.y + abs(upper.z), 1e-6);
+    vec2 place = (vec2(upper.x + upper.z, upper.x - upper.z) * 0.5 + 0.5) * IMPOSTOR_LAST;
+    vec2 cell = min(floor(place), vec2(IMPOSTOR_LAST - 1.0));
+    vec2 part = place - cell;
+    bool right = part.x > part.y;
+    ImpostorViews[0] = impostorView(cell);
+    ImpostorViews[1] = impostorView(cell + (right ? vec2(1.0, 0.0) : vec2(0.0, 1.0)));
+    ImpostorViews[2] = impostorView(cell + vec2(1.0));
+    ImpostorWeights = vec3(1.0 - max(part.x, part.y), abs(part.x - part.y), min(part.x, part.y));
+
+    vec3 side = vec3(direction.z, 0.0, -direction.x); // the same axes as the pictures'
+    side = length(side) > 1e-4 ? normalize(side) : vec3(1.0, 0.0, 0.0);
+    vec3 up = cross(direction, side);
+    // A little larger than the box: the near half of it looks larger than its middle, where the quad is
+    vec2 corner = vec2((gl_VertexID & 1) * 2 - 1, (gl_VertexID & 2) - 1) * 1.1;
+    vec3 point = side * corner.x * dot(impostorExtent, abs(side)) + up * corner.y * dot(impostorExtent, abs(up));
+    ImpostorRay = point - ImpostorEye;
+    gl_Position = projection * view * (aInstanceModel * vec4(impostorCenter + point, 1.0));
+}
+#elif defined(TERRAIN)
+// The ground (see terrainRenderer.h): a corner of a grid, lifted to its height
+uniform sampler2D terrainHeights;
+uniform vec4 terrainPlace; // the corner of the ground in the world (y where it is flat); a sample's spacing
+uniform vec4 terrainEye;   // x and z of the eye, between them how far it is above or below it all; where detail begins to go
+uniform vec3 terrainShape; // lowest to highest, samples to a side, levels of detail after the first
+
+float detailAt(vec2 at) {
+    vec2 world = terrainPlace.xz + at * terrainPlace.w;
+    return clamp(log2(max(length(vec3(world - terrainEye.xz, terrainEye.y)), 1e-3) / terrainEye.w), 0.0, terrainShape.z);
+}
+
+void main() {
+    // The square's corner in samples, and how many are between its corners
+    vec2 at = aInstanceModel[0].xy + aPos.xz * aInstanceModel[0].z;
+    // Where it is in the grid of its distance's level of detail, sliding into the next one's
+    float level = floor(detailAt(at));
+    float step = exp2(level);
+    at = floor(at / step) * step;
+    float slide = clamp((clamp(detailAt(at) - level, 0.0, 1.0) - 0.6) / 0.4, 0.0, 1.0);
+    if (level < terrainShape.z)
+        at = mix(at, floor(at / (step * 2.0)) * step * 2.0, slide);
+
+    float height = textureLod(terrainHeights, (at + 0.5) / terrainShape.y, 0.0).r - 32768.0 / 65535.0;
+    FragPos = vec3(terrainPlace.x + at.x * terrainPlace.w, terrainPlace.y + height * terrainShape.x,
+                   terrainPlace.z + at.y * terrainPlace.w);
+    Normal = vec3(0.0, 1.0, 0.0); // the fragment shader reads its own from the heights
+    TexCoords = (at + 0.5) / terrainShape.y;
+    Tangent = vec4(0.0);
+    LightmapUv = vec2(0.0);
+    LightmapCode = -1.0;
+    gl_Position = projection * view * vec4(FragPos, 1.0);
+}
+#else
 void main() {
     // Skinning: the vertex moved by its joints' matrices, in the model's space
     mat4 skin = mat4(1.0);
@@ -102,3 +188,4 @@ void main() {
     gl_Position = projection * view * vec4(FragPos, 1.0);
 #endif
 }
+#endif

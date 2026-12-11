@@ -1,10 +1,12 @@
 #pragma once
 // Render system for managing renderable entities and issuing draw calls.
 
+#include "components/model.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
 #include "rendering/clusteredLights.h"
+#include "rendering/impostors.h"
 #include "rendering/occlusionBuffer.h"
 #include "rendering/renderer.h"
 #include "rendering/ibl.h"
@@ -12,6 +14,7 @@
 #include "rendering/lightProbes.h"
 #include "rendering/lightmaps.h"
 #include "rendering/ssao.h"
+#include "rendering/terrainRenderer.h"
 #include <algorithm>
 #include <glm/glm.hpp>
 #include <optional>
@@ -154,6 +157,27 @@ public:
   static constexpr float kMaxLodBias = 8.0f;
   void setLodBias(float bias) { m_lodBias = std::clamp(bias > 0.0f ? bias : 0.0f, 0.0f, kMaxLodBias); }
   float lodBias() const { return m_lodBias; }
+  // Impostors (see impostors.h): models under kImpostorPixels across on the screen, times the LOD bias, are drawn as a
+  // picture of themselves on one quad (Model::impostor). Not animated or see-through ones, nor those with a shader or a
+  // part of their own hidden. Their shadows stay the mesh's. On by default; a cubemap's capture draws the models.
+  static constexpr float kImpostorPixels = 96.0f;
+  void setImpostors(bool enabled) { m_impostorsEnabled = enabled; }
+  bool impostorsEnabled() const { return m_impostorsEnabled; }
+  // Models that were drawn as one in the last frame, and the kinds of model that have pictures
+  int impostorCount() const { return static_cast<int>(m_impostorModels.size()); }
+  int impostorAtlases() const { return m_impostors.atlasCount(); }
+  void setImpostorShaders(uint32_t draw, uint32_t capture) {
+    m_impostorShader = draw;
+    m_impostorCaptureShader = capture;
+  }
+  void shutdownImpostors() { m_impostors.shutdown(); }
+  // Terrains (see terrainRenderer.h)
+  void setTerrainShaders(uint32_t lit, uint32_t shadow) {
+    m_terrainShader = lit;
+    m_terrainShadowShader = shadow;
+  }
+  const TerrainRenderer &terrains() const { return m_terrains; }
+  void shutdownTerrain() { m_terrains.shutdown(); }
   // Triangles the shadow passes (sun and points) sent in the last frame; Renderer's stats have the frame's whole count
   int getShadowTriangles() const { return m_shadowTriangles; }
   // Models skipped by frustum culling in the last rendered frame
@@ -241,6 +265,31 @@ private:
   int m_culledCount = 0;
   float m_lodBias = 1.0f;
   int m_shadowTriangles = 0;
+  TerrainRenderer m_terrains;
+  uint32_t m_terrainShader = 0, m_terrainShadowShader = 0;
+  // In a shadow pass, whose own shader is put back
+  void drawTerrainShadows(Shader &depthShader, const glm::mat4 &viewProjection, const glm::vec3 &eye,
+                          ComponentManager &componentManager, ResourceSystem &resourceSystem);
+  float terrainDetail() const { return m_lodBias > 0.0f ? 1.0f / std::clamp(m_lodBias, 0.25f, 4.0f) : 1e6f; }
+  // Not drawn now, because of a far model (see FarModel). A capture (of a cubemap) sees from wherever it is, so it has
+  // what those stand for.
+  bool leftOut(const Model &model) const {
+    return model.farState == FarState::StandInAway ||
+           model.farState == (m_capturing ? FarState::StandIn : FarState::StoodInFor);
+  }
+  Impostors m_impostors;
+  bool m_impostorsEnabled = true;
+  uint32_t m_impostorShader = 0, m_impostorCaptureShader = 0;
+  struct ImpostorModel {
+    Entity entity;
+    const Impostors::Atlas *atlas;
+  };
+  std::vector<ImpostorModel> m_impostorModels; // this frame's
+  std::vector<InstanceData> m_impostorInstances;
+  // Which models the frame draws as impostors (Model::drawnAsImpostor), and the pictures of those that ask for them
+  void updateImpostors(ComponentManager &componentManager, ResourceSystem &resourceSystem,
+                       TransformSystem &transformSystem, const glm::mat4 &view, const glm::mat4 &projection);
+  bool drawnAsImpostor(const struct Model &model) const;
   uint32_t m_shadowShaderHandle = 0;
   uint32_t m_tonemapShader = 0;
   uint32_t m_bloomDownsampleShader = 0;
@@ -295,7 +344,7 @@ private:
     float splits[EngineConfig::SHADOW_CASCADES] = {};  // where each cascade ends, in distance along the view
     float texels[EngineConfig::SHADOW_CASCADES] = {};  // the world size of one shadow texel in each cascade
   };
-  // The first directional light's shadow, in cascades fitted to the camera's view out to SHADOW_DISTANCE
+  // The first directional light's shadow, in cascades fitted to the camera's view out to its shadowDistance
   // The sun's direction turned toward the area's, by how much of the area's sun applies
   glm::vec3 areaSunDirection(const glm::vec3 &sceneDirection) const;
   DirectionalShadow renderDirectionalShadow(ComponentManager &componentManager, ResourceSystem &resourceSystem,

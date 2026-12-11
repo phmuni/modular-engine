@@ -1132,7 +1132,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 MATERIALS OR THE USE OR OTHER DEALINGS IN THE MATERIALS.
 
 ====================================================================================================
-stb_image, stb_dxt - MIT License
+stb_image, stb_image_write, stb_dxt - MIT License
 ====================================================================================================
 
 Used under the MIT License, one of the two they offer.

@@ -18,6 +18,9 @@ struct Camera {
   float mouseSensitivity = 1.0f;
   float smoothFactor = 9.0f;
   float fov = 90.0f;
+  float viewDistance = 100.0f; // how far it sees, in world units
+  // How far the sun's shadows go. They are drawn with the same detail in all, so farther is less sharp up close.
+  float shadowDistance = 80.0f;
   float aspectRatio = 16.0f / 9.0f;
 
   Camera() = default;
