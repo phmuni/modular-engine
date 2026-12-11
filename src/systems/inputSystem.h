@@ -11,6 +11,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 enum class Action { MoveForward, MoveBackward, MoveLeft, MoveRight, MoveUp, MoveDown };
@@ -206,6 +207,8 @@ private:
   void setDefaultToggleKeyBinds();
 
   std::unordered_map<SDL_Scancode, Toggle> m_toggleKeyBinds;
+  // Those of the defaults that are the developer's (all but F5's stats): off with the developer's tools (developerTools.h)
+  std::unordered_set<SDL_Scancode> m_developerKeys;
   std::unordered_map<SDL_Scancode, bool> m_prevKeyState;
 
   void releaseKeys(); // as if every key held were let go

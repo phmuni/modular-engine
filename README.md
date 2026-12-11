@@ -430,7 +430,16 @@ between C++ projects.
 **Export** (a button per project, or `./bin/launcher/launcher --export ~/Games/Asteroids ~/Desktop`) makes the game
 to give to players: only the program, SDL's library, `engine-assets` and the project's `assets/` (and `project.json`),
 without sources, build folders or caches. A C++ project is built in Release first, in its own `build-release/`, so
-your Debug `build/` and `bin/` are left alone. On macOS the result is `<Name>.app` (the program and SDL in
+your Debug `build/` and `bin/` are left alone. A Lua project gets the engine's player runner, `bin/runner-player`
+(built with the engine, and by Export itself in a checkout that has not built it yet).
+
+An exported game is the one players get: it has no editor (F2), no debug keys but `F5` (stats) and `F12` (a
+screenshot), no script error banner (errors still go to the log) and takes no engine options on its command line
+(`--script`, `--benchmark`, `--edit`...: they are all left to the game). A C++ game is built with
+`-DMODULAR_ENGINE_DEVELOPER_TOOLS=OFF`; a Lua game runs on `runner-player`, which has them off whatever its
+`project.json` says (the development runner reads `"developerTools": false` there, which Export writes too). Games can do the
+same with their own cheats: `engine.developerTools()` (C++ `Engine::developerTools()`) is false there. On Windows the
+program opens no console window. On macOS the result is `<Name>.app` (the program and SDL in
 `Contents/MacOS`, `assets/` and `project.json` in `Contents`, `engine-assets` in `Contents/Resources`, which is where
 SDL says an app's files are); elsewhere a `<Name>/` folder with `bin/` and `assets/`.
 The texture and mesh caches normally go in `bin/cache`; inside an `.app` they go to

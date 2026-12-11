@@ -917,7 +917,11 @@ public:
     }
     std::vector<std::string> arguments; // everything else, argv[0] left out
   };
+  // With the developer's tools off (developerTools.h: a game exported for players), every argument is the game's
   static CommandLine parseCommandLine(int argc, char **argv);
+  // The editor, the debug keys and the command line options (see developerTools.h): before parseCommandLine
+  static void setDeveloperTools(bool enabled);
+  static bool developerTools();
   static const char *commandLineHelp();
   void applyCommandLine(const CommandLine &commandLine);
 

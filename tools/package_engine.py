@@ -9,6 +9,7 @@ are) and gathers dist/modular-engine-<platform>/:
 
     bin/launcher/   the launcher and SDL's library
     bin/runner/     the Lua runner, SDL's library and engine-assets (copied into each Lua project)
+    bin/runner-player/  the same without the developer's tools, which Export ships to players
     templates/      the project templates
     examples/assets/  what the example games (Aliens, Knight) are made of
     README.md, LICENSE, THIRD_PARTY_LICENSES.txt
@@ -62,11 +63,11 @@ def main():
     build = Path(args.build_dir).resolve()
     run(["cmake", "-S", str(ENGINE_DIR), "-B", str(build), "-DCMAKE_BUILD_TYPE=Release",
          "-DMODULAR_ENGINE_BUILD_EXAMPLES=OFF", f"-DMODULAR_ENGINE_BIN_DIR={build / 'bin'}", *args.cmake_arg])
-    run(["cmake", "--build", str(build), "--config", "Release", "--target", "launcher", "runner", "-j", BUILD_JOBS])
+    run(["cmake", "--build", str(build), "--config", "Release", "--target", "launcher", "runner", "runner-player", "-j", BUILD_JOBS])
 
     package = ENGINE_DIR / "dist" / f"modular-engine-{platform_name()}"
     shutil.rmtree(package, ignore_errors=True)
-    for program in ("launcher", "runner"):
+    for program in ("launcher", "runner", "runner-player"):
         shutil.copytree(build / "bin" / program, package / "bin" / program, symlinks=True, ignore=RUN_LEFTOVERS)
     # All of templates/, which includes templates/common (what every Lua or mixed project gets)
     shutil.copytree(ENGINE_DIR / "templates", package / "templates", ignore=shutil.ignore_patterns("build", "bin", ".DS_Store"))

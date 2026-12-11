@@ -3,6 +3,7 @@
 test.run(function()
   test.eq(engine.scenePath(), "", "no scene loaded yet")
   test.eq(engine.isLoadingScene(), false)
+  test.eq(engine.developerTools(), true, "on while a game is made")
 
   -- A model read ahead of time is then created as usual
   engine.preload("models/box/box.obj")

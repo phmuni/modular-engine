@@ -200,6 +200,7 @@ ENGINE_C_PLUS_PLUS_ONLY = {
     "parseCommandLine": "the game's main() reads the command line",
     "commandLineHelp": "the game's main() reads the command line",
     "applyCommandLine": "the game's main() reads the command line",
+    "setDeveloperTools": "set before start-up by the game's main() or the Lua runner (project.json's developerTools)",
     "saveSceneAfter": "command line (--save-scene)",
     "renameScene": "the editor's Rename: it changes the project's files",
     "newScene": "the editor's File > New Scene; a script loads the scene it wants with loadScene",

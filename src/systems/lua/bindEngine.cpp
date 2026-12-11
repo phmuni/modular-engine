@@ -162,6 +162,7 @@ void LuaBindings::bindEngine() {
   api.set_function("decalCount", [this] { return engine.decalCount(); });
   api.set_function("setMaxDecals", [this](int count) { engine.setMaxDecals(count); });
   api.set_function("maxDecals", [this] { return engine.maxDecals(); });
+  api.set_function("developerTools", [] { return Engine::developerTools(); });
   // Picking, with window coordinates such as input.mouse() gives: engine.screenRay(input.mouse()) returns the active
   // camera's ray through that point as origin, direction (nil without a camera); engine.pick(input.mouse()) the
   // nearest model it hits, as { entity, point, normal, distance }, or nil

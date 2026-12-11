@@ -11,6 +11,8 @@ endif()
 option(MODULAR_ENGINE_BUILD_EXAMPLES "Build the example apps (bin/engine)" ${MODULAR_ENGINE_TOP_LEVEL})
 option(MODULAR_ENGINE_BUILD_TOOLS "Build the Lua runner (bin/runner) and the project launcher (bin/launcher)"
        ${MODULAR_ENGINE_TOP_LEVEL})
+# Off in a game built for players (the launcher's Export): no editor, debug keys or command line options (developerTools.h)
+option(MODULAR_ENGINE_DEVELOPER_TOOLS "Keep the editor (F2), the debug keys and the command line options in games" ON)
 option(MODULAR_ENGINE_BUILD_TESTS "Build bin/engine_tests, the behavior tests of the game API (see tests/ and tools/run_tests.py)" OFF)
 set(ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 # Where this checkout's own programs (bin/engine, bin/runner, bin/launcher) are built; tools/package_engine.py points it
@@ -290,6 +292,9 @@ target_include_directories(modular_engine SYSTEM PUBLIC ${miniaudio_SOURCE_DIR} 
 target_compile_definitions(modular_engine PRIVATE RMLUI_SDL_VERSION_MAJOR=3 "RMLUI_GL3_CUSTOM_LOADER=<glad/glad.h>")
 # sol2's checks on what scripts pass in; public, since every file including sol2 must agree on them
 target_compile_definitions(modular_engine PUBLIC SOL_ALL_SAFETIES_ON=1)
+if(NOT MODULAR_ENGINE_DEVELOPER_TOOLS)
+  target_compile_definitions(modular_engine PRIVATE MODULAR_ENGINE_NO_DEVELOPER_TOOLS)
+endif()
 target_link_libraries(modular_engine PUBLIC
     SDL3::SDL3
     glm::glm
@@ -378,6 +383,11 @@ endif()
 # bin/runner: the prebuilt player of Lua projects, copied (with its engine-assets and SDL) into each Lua project's bin/
 if(MODULAR_ENGINE_BUILD_TOOLS)
   modular_engine_add_game(runner OUTPUT_DIR "${MODULAR_ENGINE_BIN_DIR}/runner" SOURCES "${ENGINE_DIR}/runner/main.cpp")
+  # bin/runner-player: the same, for players: the launcher's Export ships it. Its developer's tools (developerTools.h)
+  # are always off, whatever project.json says
+  modular_engine_add_game(runner-player OUTPUT_DIR "${MODULAR_ENGINE_BIN_DIR}/runner-player"
+                          SOURCES "${ENGINE_DIR}/runner/main.cpp")
+  target_compile_definitions(runner-player PRIVATE MODULAR_ENGINE_PLAYER_RUNNER)
   # bin/launcher: creates, builds and plays projects; finds the templates two folders up (no engine assets needed)
   modular_engine_add_game(launcher OUTPUT_DIR "${MODULAR_ENGINE_BIN_DIR}/launcher" SOURCES "${ENGINE_DIR}/launcher/main.cpp"
                           ENGINE_ASSETS_IN_PLACE)

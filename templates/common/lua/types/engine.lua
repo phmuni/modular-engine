@@ -982,6 +982,11 @@ function engine.decalCount() end
 ---@param count integer
 function engine.setMaxDecals(count) end
 
+---Whether the developer's tools are on: the editor (F2), the debug keys and the command line options. Off in a game
+---exported for players (the launcher's Export), so a game can leave its own cheats and debug drawing out there too.
+---@return boolean
+function engine.developerTools() end
+
 ---How many decals there can be.
 ---@return integer
 function engine.maxDecals() end

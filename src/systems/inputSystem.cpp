@@ -2,6 +2,7 @@
 // Input system implementation for handling keyboard and mouse input, including action mapping and toggle states.
 
 #include "systems/inputSystem.h"
+#include "foundation/core/developerTools.h"
 #include <algorithm>
 #include <iterator>
 #include "foundation/core/config.h"
@@ -31,8 +32,11 @@ void InputSystem::setDefaultKeyBinds() {
 
 void InputSystem::setDefaultToggleKeyBinds() {
   for (int i = 0; i < EngineConfig::DEFAULT_TOGGLE_KEYBINDS_COUNT; ++i) {
-    m_toggleKeyBinds[EngineConfig::DEFAULT_TOGGLE_KEYBINDS[i].first] = EngineConfig::DEFAULT_TOGGLE_KEYBINDS[i].second;
-    m_prevKeyState[EngineConfig::DEFAULT_TOGGLE_KEYBINDS[i].first] = false;
+    const auto &[key, toggle] = EngineConfig::DEFAULT_TOGGLE_KEYBINDS[i];
+    m_toggleKeyBinds[key] = toggle;
+    m_prevKeyState[key] = false;
+    if (toggle != Toggle::ShowStats)
+      m_developerKeys.insert(key);
   }
 }
 
@@ -576,7 +580,10 @@ bool InputSystem::loadBindings(const std::string &path) {
 void InputSystem::processToggleKeys(SystemManager &systemManager) {
   auto &state = systemManager.getSystem<StateSystem>();
 
+  const bool developer = DeveloperTools::enabled();
   for (auto &[key, toggle] : m_toggleKeyBinds) {
+    if (!developer && m_developerKeys.count(key))
+      continue;
     bool pressed = isDebugKey(key) ? m_debugKeys[key] : m_keys[key];
     bool wasPrev = m_prevKeyState[key];
 
@@ -591,6 +598,7 @@ void InputSystem::processToggleKeys(SystemManager &systemManager) {
 void InputSystem::bindToggleKey(SDL_Scancode key, Toggle toggle) {
   m_toggleKeyBinds[key] = toggle;
   m_prevKeyState[key] = false;
+  m_developerKeys.erase(key); // the game's own
 }
 
 bool InputSystem::isKeyDown(SDL_Scancode key) const { return !gameBlocked() && m_keys[key]; }

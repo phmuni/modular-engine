@@ -4,6 +4,7 @@
 
 #include "systems/stateSystem.h"
 #include "foundation/core/config.h"
+#include "foundation/core/developerTools.h"
 
 StateSystem::StateSystem() {
   for (int i = 0; i < EngineConfig::DEFAULT_TOGGLES_COUNT; ++i) {
@@ -16,6 +17,14 @@ bool StateSystem::isToggled(Toggle toggle) const {
   return it != m_states.end() && it->second;
 }
 
-void StateSystem::setToggle(Toggle toggle, bool value) { m_states[toggle] = value; }
+namespace {
+// The developer's own panels: not to be opened in a game for players, from a key, a script or the game's code
+bool developersOnly(Toggle toggle) {
+  return !DeveloperTools::enabled() &&
+         (toggle == Toggle::ShowUI || toggle == Toggle::UIDebugger || toggle == Toggle::ShowProfiler);
+}
+} // namespace
 
-void StateSystem::flipToggle(Toggle toggle) { m_states[toggle] = !isToggled(toggle); }
+void StateSystem::setToggle(Toggle toggle, bool value) { m_states[toggle] = value && !developersOnly(toggle); }
+
+void StateSystem::flipToggle(Toggle toggle) { setToggle(toggle, !isToggled(toggle)); }

@@ -1,6 +1,7 @@
 // Core engine class managing the main loop, system registration, and resource loading.
 
 #include "foundation/core/engine.h"
+#include "foundation/core/developerTools.h"
 #include "foundation/core/profiler.h"
 
 #include "components/animationStateMachine.h"
@@ -700,8 +701,16 @@ bool Engine::loadUIFont(std::string_view path, bool fallback) {
 
 void Engine::stopMusic(uint32_t music) { m_systemManager.getSystem<AudioSystem>().stopMusic(music); }
 
+void Engine::setDeveloperTools(bool enabled) { DeveloperTools::setEnabled(enabled); }
+bool Engine::developerTools() { return DeveloperTools::enabled(); }
+
 Engine::CommandLine Engine::parseCommandLine(int argc, char **argv) {
   CommandLine result;
+  if (!DeveloperTools::enabled()) {
+    for (int i = 1; i < argc; ++i)
+      result.arguments.push_back(argv[i]);
+    return result;
+  }
   // An optional number after an option: a following argument that does not start with '-'
   auto number = [&](int &i, float &value) {
     if (i + 1 < argc && argv[i + 1][0] != '-')
@@ -743,6 +752,8 @@ Engine::CommandLine Engine::parseCommandLine(int argc, char **argv) {
 }
 
 const char *Engine::commandLineHelp() {
+  if (!DeveloperTools::enabled())
+    return ""; // none of them is taken
   return "  --screenshot <file.bmp> [seconds]   Save a frame after that long (3 s by default) and quit\n"
          "  --benchmark [seconds]               Log frame-time statistics (10 s by default) and quit\n"
          "  --profile                           With --benchmark: also log CPU and GPU time per stage\n"

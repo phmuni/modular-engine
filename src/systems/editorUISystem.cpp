@@ -932,9 +932,10 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     m_resize.axis = -1;
     m_resizeHovered = false;
   }
-  // Script errors show on screen, editor open or not, until the script loads and runs cleanly again
+  // Script errors show on screen, editor open or not, until the script loads and runs cleanly again; not to players
+  // (they are in the log)
   const std::string &scriptError = engine.scripts().getLastError();
-  if (!scriptError.empty()) {
+  if (!scriptError.empty() && Engine::developerTools()) {
     ImGui::SetNextWindowPos(ImVec2(m_viewRect.x + m_viewRect.z * 0.5f, m_viewRect.y + m_viewRect.w - 12.0f),
                             ImGuiCond_Always, ImVec2(0.5f, 1.0f));
     ImGui::SetNextWindowBgAlpha(0.9f);

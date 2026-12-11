@@ -9,7 +9,10 @@
 // "fsrSharpness": 0.2, "dynamicResolution": false, "targetFps": 60, "minRenderScale": 0.6, "ssao": true,
 // "ssaoQuality": "medium", "ssaoMethod": "ssao" (or "gtao"), "taa": false, "taaSharpness": 0.5, "volumetricFog": "medium" } the antialiasing, upscaling, dynamic resolution (see Engine::configureGraphics) and ambient occlusion ("low", "medium" or "high"); what the player picked
 // (PlayerSettings, kept in the save data) wins. The scene loads first, then the game script runs (onStart, then onUpdate every frame),
-// and the entities' own scripts come with the scene. The editor (F2), Play and Stop work as in any game.
+// and the entities' own scripts come with the scene. The editor (F2), Play and Stop work as in any game, unless
+// "developerTools": false, which the launcher's Export writes: then there is no editor, no debug keys but F5 and F12,
+// and no command line options (see developerTools.h). Built as bin/runner-player (MODULAR_ENGINE_PLAYER_RUNNER), the
+// runner the launcher's Export ships, they are off whatever project.json says: a player cannot turn them back on.
 
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
@@ -38,6 +41,7 @@ struct Project {
   std::optional<SsaoQuality> ssaoQuality;
   std::optional<AoMethod> aoMethod;
   std::optional<VolumetricFogQuality> fogQuality;
+  bool developerTools = true;
 };
 
 std::string inAssets(const std::string &path) { return path.empty() ? path : "../assets/" + path; }
@@ -57,6 +61,8 @@ bool readProject(Project &project, std::string &error) {
     project.scene = json.value("scene", "");
     project.script = json.value("script", "");
     project.input = json.value("input", "");
+    if (json.contains("developerTools") && json["developerTools"].is_boolean())
+      project.developerTools = json["developerTools"].get<bool>();
     if (json.contains("layers"))
       project.layers = json["layers"];
     if (json.contains("window") && json["window"].is_object()) {
@@ -142,7 +148,6 @@ private:
 } // namespace
 
 int main(int argc, char **argv) {
-  const Engine::CommandLine commandLine = Engine::parseCommandLine(argc, argv);
   Project project;
   std::string error;
   if (!readProject(project, error)) {
@@ -150,6 +155,11 @@ int main(int argc, char **argv) {
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Cannot start the game", error.c_str(), nullptr);
     return 1;
   }
+#ifdef MODULAR_ENGINE_PLAYER_RUNNER
+  project.developerTools = false;
+#endif
+  Engine::setDeveloperTools(project.developerTools); // before the command line, which it may leave to the game
+  const Engine::CommandLine commandLine = Engine::parseCommandLine(argc, argv);
 
   Engine engine;
   engine.configureGraphics(project.graphics); // MSAA decides the scene's targets: set before initialize()

@@ -18,6 +18,7 @@
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -296,6 +297,10 @@ struct ProjectFiles {
   fs::path engineDir;
 
   fs::path runner() const { return engineDir / "bin" / "runner" / (std::string("runner") + kExeSuffix); }
+  // The runner an exported Lua game gets: without the developer's tools, whatever its project.json says
+  fs::path playerRunner() const {
+    return engineDir / "bin" / "runner-player" / (std::string("runner-player") + kExeSuffix);
+  }
 
   // The packaged engine has no sources: its runner is already built, and cannot be
   bool hasSources() const { return fs::exists(engineDir / "CMakeLists.txt"); }
@@ -304,6 +309,11 @@ struct ProjectFiles {
     const fs::path build = engineDir / "build";
     return {toolchain.command("-S " + quoted(engineDir) + " -B " + quoted(build)),
             toolchain.command("--build " + quoted(build) + " --target runner" + parallelJobs())};
+  }
+  std::vector<std::string> buildPlayerRunnerCommands(const Toolchain &toolchain) const {
+    const fs::path build = engineDir / "build";
+    return {toolchain.command("-S " + quoted(engineDir) + " -B " + quoted(build)),
+            toolchain.command("--build " + quoted(build) + " --target runner-player" + parallelJobs())};
   }
 
   // The template's files into the project (a C++ + Lua project is the C++ template with the mixed one over it),
@@ -480,27 +490,48 @@ struct ProjectFiles {
 };
 
 // --- Exporting: the files a player needs, and nothing else -----------------------------------------------------------
+// An exported game is for players: built without the developer's tools (the editor, the debug keys but F5 and F12, the
+// command line options; see src/foundation/core/developerTools.h), and on Windows with no console window.
 
 struct Exporter {
   static fs::path releaseDir(const Project &project) { return project.path / "build-release"; }
 
   // A C++ project is built in Release in its own build folder and its own output folder, so the build/ and bin/ the
-  // developer plays from stay as they are; a Lua project has nothing to build
-  static std::vector<std::string> buildCommands(const Project &project, const Toolchain &toolchain) {
+  // developer plays from stay as they are; a Lua project has nothing to build, but the engine's player runner when a
+  // checkout has not built it yet
+  static std::vector<std::string> buildCommands(const Project &project, const Toolchain &toolchain,
+                                                const ProjectFiles &files) {
     if (!project.compiled())
-      return {};
+      return !fs::exists(files.playerRunner()) && files.hasSources() && toolchain.problem().empty()
+                 ? files.buildPlayerRunnerCommands(toolchain)
+                 : std::vector<std::string>{};
     const fs::path build = releaseDir(project);
     return {toolchain.command("-S " + quoted(project.path) + " -B " + quoted(build) +
-                              " -DCMAKE_BUILD_TYPE=Release -DMODULAR_ENGINE_GAME_OUTPUT_DIR=" + quoted(build / "bin")),
+                              " -DCMAKE_BUILD_TYPE=Release -DMODULAR_ENGINE_DEVELOPER_TOOLS=OFF" +
+                              " -DMODULAR_ENGINE_GAME_OUTPUT_DIR=" + quoted(build / "bin")),
             toolchain.command("--build " + quoted(build) + " --config Release" + parallelJobs())};
   }
 
+  // The runner a Lua game is exported with: the player one; the developer's if the engine has no player one (its
+  // project.json still turns the tools off), saying so in `warning`
+  static fs::path runnerFor(const ProjectFiles &files, std::string &warning) {
+    if (fs::exists(files.playerRunner()))
+      return files.playerRunner();
+    warning = files.playerRunner().string() + " is not there: exported with the developer's runner, whose tools a "
+              "player can turn back on in project.json (build the runner-player target)";
+    return files.runner();
+  }
+
   // The game from the built program, SDL, the engine's assets and the project's assets into outputDir; returns what
-  // was made: <name>.app on macOS, a <name> folder elsewhere. Throws on failure.
-  static fs::path assemble(const Project &project, const fs::path &outputDir) {
-    const fs::path built = project.compiled() ? releaseDir(project) / "bin" : project.path / "bin";
-    if (!fs::exists(built / (project.name + kExeSuffix)))
-      throw std::runtime_error((built / (project.name + kExeSuffix)).string() + " is not there (build it first)");
+  // was made: <name>.app on macOS, a <name> folder elsewhere. A Lua project takes the engine's `runner` (its folder),
+  // as the one copied into its bin/ when it was made may be older; the one in bin/ when the engine has none. Throws on
+  // failure.
+  static fs::path assemble(const Project &project, const fs::path &outputDir, const fs::path &runner) {
+    const bool newRunner = !project.compiled() && fs::exists(runner);
+    const fs::path built = project.compiled() ? releaseDir(project) / "bin" : newRunner ? runner.parent_path() : project.path / "bin";
+    const fs::path builtProgram = newRunner ? runner : built / (project.name + kExeSuffix);
+    if (!fs::exists(builtProgram))
+      throw std::runtime_error(builtProgram.string() + " is not there (build it first)");
     if (!fs::exists(project.path / "assets"))
       throw std::runtime_error(project.path.string() + " has no assets folder");
     if (!project.compiled() && !fs::exists(project.path / "project.json"))
@@ -530,13 +561,21 @@ struct Exporter {
       return relative.begin()->string() == "cache" || extension == ".ini" || extension == ".bmp" ||
              extension == ".log" || extension == ".pdb" || extension == ".ilk";
     });
+    const fs::path exported = program / (project.name + kExeSuffix);
+    if (newRunner)
+      fs::rename(program / runner.filename(), exported);
+#ifdef _WIN32
+    if (!makeWindowProgram(exported))
+      std::fprintf(stderr, "launcher: %s still opens a console window (its header could not be changed)\n",
+                   exported.string().c_str());
+#endif
     if (baseFolder != program) {
       fs::create_directories(baseFolder);
       fs::rename(program / "engine-assets", baseFolder / "engine-assets");
     }
     copyTree(project.path / "assets", root / "assets", [](const fs::path &) { return false; });
     if (!project.compiled())
-      fs::copy_file(project.path / "project.json", root / "project.json");
+      writeProjectForPlayers(project.path / "project.json", root / "project.json");
 #ifdef __APPLE__
     writeInfoPlist(project, root / "Info.plist");
     // The programs are signed ad hoc by the linker; signing the bundle too lets macOS treat it as one app. Optional.
@@ -562,6 +601,58 @@ struct Exporter {
       else
         fs::copy_file(it->path(), target, fs::copy_options::overwrite_existing);
     }
+  }
+
+  // project.json with "developerTools": false, which the Lua runner reads
+  static void writeProjectForPlayers(const fs::path &from, const fs::path &to) {
+    nlohmann::json json;
+    try {
+      std::ifstream file(from);
+      json = nlohmann::json::parse(file);
+    } catch (const std::exception &exception) {
+      throw std::runtime_error(from.string() + " is not valid JSON: " + exception.what());
+    }
+    if (!json.is_object())
+      throw std::runtime_error(from.string() + " is not a JSON object");
+    json["developerTools"] = false;
+    std::ofstream(to) << json.dump(2) << "\n";
+  }
+
+  // A Windows program made a window program, so no console window opens with it (what "editbin /SUBSYSTEM:WINDOWS"
+  // does): the Subsystem field of its PE header, 2 instead of 3. Its main() still runs, from the same entry point.
+  // False when it is not a Windows console program (a macOS or Linux one is left as it is).
+  static bool makeWindowProgram(const fs::path &path) {
+    std::error_code error;
+    fs::permissions(path, fs::perms::owner_write, fs::perm_options::add, error);
+    std::fstream file(path, std::ios::in | std::ios::out | std::ios::binary);
+    char header[64];
+    if (!file || !file.read(header, sizeof(header)) || header[0] != 'M' || header[1] != 'Z')
+      return false;
+    uint32_t peAt = 0;
+    std::memcpy(&peAt, header + 0x3C, sizeof(peAt));
+    char signature[4];
+    file.seekg(peAt);
+    if (!file.read(signature, sizeof(signature)) || std::memcmp(signature, "PE\0\0", 4) != 0)
+      return false;
+    // After the signature and the 20 bytes of the file header comes the optional header, with Subsystem at byte 68 in
+    // its 32-bit (magic 0x10B) and 64-bit (0x20B) forms alike
+    const std::streamoff optionalAt = static_cast<std::streamoff>(peAt) + 4 + 20;
+    uint16_t optionalSize = 0, magic = 0;
+    file.seekg(static_cast<std::streamoff>(peAt) + 4 + 16);
+    if (!file.read(reinterpret_cast<char *>(&optionalSize), sizeof(optionalSize)) || optionalSize < 70)
+      return false;
+    file.seekg(optionalAt);
+    if (!file.read(reinterpret_cast<char *>(&magic), sizeof(magic)) || (magic != 0x10B && magic != 0x20B))
+      return false;
+    const std::streamoff subsystemAt = optionalAt + 68;
+    uint16_t subsystem = 0;
+    file.seekg(subsystemAt);
+    if (!file.read(reinterpret_cast<char *>(&subsystem), sizeof(subsystem)) || subsystem != 3) // 3: console
+      return false;
+    subsystem = 2; // a window program
+    file.seekp(subsystemAt);
+    file.write(reinterpret_cast<const char *>(&subsystem), sizeof(subsystem));
+    return static_cast<bool>(file);
   }
 
   static void writeInfoPlist(const Project &project, const fs::path &path) {
@@ -1011,14 +1102,18 @@ private:
     const Toolchain toolchain = Toolchain::locate();
     if (project.compiled() && !requireToolchain(toolchain))
       return;
-    m_tasks.run("Exporting " + project.name, Exporter::buildCommands(project, toolchain),
+    m_tasks.run("Exporting " + project.name, Exporter::buildCommands(project, toolchain, m_files),
                 [this, project, folder](bool ok) {
                   if (!ok) {
                     say("The build of " + project.name + " failed; the output shows why", true);
                     return;
                   }
                   try {
-                    const fs::path result = Exporter::assemble(project, folder);
+                    std::string warning;
+                    const fs::path runner = Exporter::runnerFor(m_files, warning);
+                    const fs::path result = Exporter::assemble(project, folder, runner);
+                    if (!project.compiled() && !warning.empty())
+                      m_tasks.append("Warning: " + warning + "\n");
                     m_tasks.append("Exported to " + result.string() + "\n");
                     say("Exported " + project.name + " to " + result.string());
                     openFolder(folder);
@@ -1142,7 +1237,9 @@ int createFromCommandLine(const fs::path &engineDir, int argc, char **argv) {
 }
 
 // launcher --export <projectDir> <outputDir>: the same as the window's Export
-int exportFromCommandLine(int argc, char **argv) {
+int exportFromCommandLine(const fs::path &engineDir, int argc, char **argv) {
+  const ProjectFiles files{engineDir};
+  std::string warning;
   if (argc < 4) {
     std::fprintf(stderr, "usage: launcher --export <projectDir> <outputDir>\n");
     return 1;
@@ -1162,7 +1259,7 @@ int exportFromCommandLine(int argc, char **argv) {
       return 1;
     }
   }
-  for (const std::string &command : Exporter::buildCommands(project, toolchain)) {
+  for (const std::string &command : Exporter::buildCommands(project, toolchain, files)) {
     std::printf("$ %s\n", command.c_str());
     std::fflush(stdout);
     if (std::system(command.c_str()) != 0) {
@@ -1171,7 +1268,10 @@ int exportFromCommandLine(int argc, char **argv) {
     }
   }
   try {
-    std::printf("Exported %s to %s\n", project.name.c_str(), Exporter::assemble(project, output).string().c_str());
+    const fs::path runner = Exporter::runnerFor(files, warning);
+    std::printf("Exported %s to %s\n", project.name.c_str(), Exporter::assemble(project, output, runner).string().c_str());
+    if (!project.compiled() && !warning.empty())
+      std::fprintf(stderr, "launcher: warning: %s\n", warning.c_str());
   } catch (const std::exception &exception) {
     std::fprintf(stderr, "launcher: could not export: %s\n", exception.what());
     return 1;
@@ -1204,7 +1304,7 @@ int main(int argc, char **argv) {
   if (argc > 1 && std::string(argv[1]) == "--create")
     return fs::exists(engineDir / "templates") ? createFromCommandLine(engineDir, argc, argv) : 1;
   if (argc > 1 && std::string(argv[1]) == "--export")
-    return fs::exists(engineDir / "templates") ? exportFromCommandLine(argc, argv) : 1;
+    return fs::exists(engineDir / "templates") ? exportFromCommandLine(engineDir, argc, argv) : 1;
   std::string screenshot; // --screenshot <file.bmp>: saves the window after a few frames and quits
   if (argc > 2 && std::string(argv[1]) == "--screenshot")
     screenshot = fs::absolute(argv[2]).string();
