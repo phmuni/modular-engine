@@ -3,7 +3,8 @@
 // by the normal rebuilt from the depth, counts how many of them are behind a nearer surface (see ssao.h).
 
 in vec2 TexCoords;
-out float FragColor;
+layout(location = 0) out float FragColor;
+layout(location = 1) out float ViewDepth; // view-space z, for the blur
 
 uniform sampler2D depthTexture;
 uniform sampler2D noiseTexture; // 4x4 random rotations around the normal, repeated over the screen
@@ -28,6 +29,7 @@ void main() {
     ivec2 depthSize = textureSize(depthTexture, 0);
     ivec2 pixel = ivec2(gl_FragCoord.xy) * depthScale;
     float depth = texelFetch(depthTexture, clamp(pixel, ivec2(0), depthSize - 1), 0).r;
+    ViewDepth = viewZ(depth);
     if (depth >= 1.0) { // the sky
         FragColor = 1.0;
         return;

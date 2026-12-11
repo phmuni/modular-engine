@@ -26,9 +26,27 @@ const char *ssaoQualityName(SsaoQuality quality) {
   }
 }
 
-std::optional<SsaoQuality> ssaoQualityFromName(std::string_view name) {
+namespace {
+std::string lowerCase(std::string_view name) {
   std::string lower(name);
   std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return std::tolower(c); });
+  return lower;
+}
+} // namespace
+
+const char *aoMethodName(AoMethod method) { return method == AoMethod::Gtao ? "gtao" : "ssao"; }
+
+std::optional<AoMethod> aoMethodFromName(std::string_view name) {
+  const std::string lower = lowerCase(name);
+  if (lower == "ssao")
+    return AoMethod::Ssao;
+  if (lower == "gtao")
+    return AoMethod::Gtao;
+  return std::nullopt;
+}
+
+std::optional<SsaoQuality> ssaoQualityFromName(std::string_view name) {
+  const std::string lower = lowerCase(name);
   if (lower == "low")
     return SsaoQuality::Low;
   if (lower == "medium")
@@ -48,6 +66,7 @@ SsaoSettings SsaoSettings::clamped() const {
 namespace {
 constexpr const char *kFullscreenVertex = "../assets/shaders/fullscreen.vert";
 constexpr const char *kAoFragment = "../assets/shaders/ssao.frag";
+constexpr const char *kGtaoFragment = "../assets/shaders/gtao.frag";
 constexpr const char *kBlurFragment = "../assets/shaders/ssaoBlur.frag";
 constexpr const char *kDebugFragment = "../assets/shaders/ssaoDebug.frag";
 
@@ -119,6 +138,7 @@ void Ssao::ensureResources() {
     return;
   const std::string vertex = EngineConfig::resolvePath(kFullscreenVertex);
   m_aoShader.emplace(vertex, EngineConfig::resolvePath(kAoFragment));
+  m_gtaoShader.emplace(vertex, EngineConfig::resolvePath(kGtaoFragment));
   m_blurShader.emplace(vertex, EngineConfig::resolvePath(kBlurFragment));
   m_debugShader.emplace(vertex, EngineConfig::resolvePath(kDebugFragment));
   glGenVertexArrays(1, &m_vao);
@@ -164,9 +184,11 @@ void Ssao::releaseTargets() {
     glDeleteTextures(1, &m_depth);
   if (m_raw)
     glDeleteTextures(1, &m_raw);
+  if (m_rawDepth)
+    glDeleteTextures(1, &m_rawDepth);
   if (m_final)
     glDeleteTextures(1, &m_final);
-  m_depthFBO = m_rawFBO = m_finalFBO = m_depth = m_raw = m_final = 0;
+  m_depthFBO = m_rawFBO = m_finalFBO = m_depth = m_raw = m_rawDepth = m_final = 0;
   m_width = m_height = 0;
 }
 
@@ -194,10 +216,16 @@ void Ssao::resizeTargets(int width, int height, bool half) {
       glDeleteFramebuffers(1, &m_rawFBO);
     if (m_raw)
       glDeleteTextures(1, &m_raw);
+    if (m_rawDepth)
+      glDeleteTextures(1, &m_rawDepth);
     m_rawHalf = half;
-    m_raw = createTarget(GL_R8, GL_RED, GL_UNSIGNED_BYTE, half ? std::max(width / 2, 1) : width,
-                         half ? std::max(height / 2, 1) : height, GL_NEAREST);
+    const int rawWidth = half ? std::max(width / 2, 1) : width, rawHeight = half ? std::max(height / 2, 1) : height;
+    m_raw = createTarget(GL_R8, GL_RED, GL_UNSIGNED_BYTE, rawWidth, rawHeight, GL_NEAREST);
+    m_rawDepth = createTarget(GL_R32F, GL_RED, GL_FLOAT, rawWidth, rawHeight, GL_NEAREST);
     m_rawFBO = createColorFramebuffer(m_raw);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, m_rawDepth, 0);
+    const GLenum buffers[] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+    glDrawBuffers(2, buffers);
   }
 }
 
@@ -212,7 +240,7 @@ void Ssao::beginDepthPrepass(int width, int height) {
   glClear(GL_DEPTH_BUFFER_BIT);
 }
 
-void Ssao::compute(const glm::mat4 &projection, const SsaoSettings &requested) {
+void Ssao::compute(const glm::mat4 &projection, const SsaoSettings &requested, int frame) {
   if (!m_depth)
     return;
   const SsaoSettings settings = requested.clamped();
@@ -230,16 +258,25 @@ void Ssao::compute(const glm::mat4 &projection, const SsaoSettings &requested) {
 
   glBindFramebuffer(GL_FRAMEBUFFER, m_rawFBO);
   glViewport(0, 0, rawWidth, rawHeight);
-  m_aoShader->use();
-  m_aoShader->setTex("depthTexture", m_depth, 0);
-  m_aoShader->setTex("noiseTexture", m_noise, 1);
-  glUniform3fv(glGetUniformLocation(m_aoShader->getShaderID(), "kernel"), samples, &m_kernel[0].x);
-  m_aoShader->setInt("kernelSize", samples);
-  m_aoShader->setVec4("projInfo", projInfo);
-  m_aoShader->setMat4("projection", projection);
-  m_aoShader->setInt("depthScale", scale);
-  m_aoShader->setFloat("radius", settings.radius);
-  m_aoShader->setFloat("intensity", settings.intensity);
+  Shader &shader = settings.method == AoMethod::Gtao ? *m_gtaoShader : *m_aoShader;
+  shader.use();
+  shader.setTex("depthTexture", m_depth, 0);
+  shader.setVec4("projInfo", projInfo);
+  shader.setInt("depthScale", scale);
+  shader.setFloat("radius", settings.radius);
+  shader.setFloat("intensity", settings.intensity);
+  if (settings.method == AoMethod::Gtao) {
+    // About as many looks at the depth as SSAO takes at the same quality
+    const bool low = settings.quality == SsaoQuality::Low, high = settings.quality == SsaoQuality::High;
+    shader.setInt("slices", high ? 3 : 2); // with one, flat ground would darken too
+    shader.setInt("steps", low ? 3 : high ? 6 : 4);
+    shader.setInt("frame", frame);
+  } else {
+    shader.setTex("noiseTexture", m_noise, 1);
+    glUniform3fv(glGetUniformLocation(shader.getShaderID(), "kernel"), samples, &m_kernel[0].x);
+    shader.setInt("kernelSize", samples);
+    shader.setMat4("projection", projection);
+  }
   glDrawArrays(GL_TRIANGLES, 0, 3);
 
   glBindFramebuffer(GL_FRAMEBUFFER, m_finalFBO);
@@ -247,6 +284,7 @@ void Ssao::compute(const glm::mat4 &projection, const SsaoSettings &requested) {
   m_blurShader->use();
   m_blurShader->setTex("aoTexture", m_raw, 0);
   m_blurShader->setTex("depthTexture", m_depth, 1);
+  m_blurShader->setTex("viewDepthTexture", m_rawDepth, 2);
   m_blurShader->setVec4("projInfo", projInfo);
   m_blurShader->setInt("depthScale", scale);
   glDrawArrays(GL_TRIANGLES, 0, 3);
@@ -273,6 +311,7 @@ void Ssao::shutdown() {
     glDeleteVertexArrays(1, &m_vao);
   m_noise = m_vao = 0;
   m_aoShader.reset();
+  m_gtaoShader.reset();
   m_blurShader.reset();
   m_debugShader.reset();
 }

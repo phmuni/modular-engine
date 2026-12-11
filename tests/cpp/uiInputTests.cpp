@@ -1,6 +1,8 @@
 // The UI helpers on a test document (checked by reading the elements back), and input through SDL events pushed by the
 // test: text entry, Backspace, the mouse delta.
 
+#include <memory>
+#include "components/camera.h"
 #include "foundation/core/engine.h"
 #include "systems/inputSystem.h"
 #include "testing.h"
@@ -298,4 +300,35 @@ TEST_CASE(input_system_shortcut_lets_go_of_held_keys) {
     key(SDL_SCANCODE_W, false, SDL_KMOD_NONE);
   });
   steps.step(1, [&input]() { CHECK(!input.isKeyDown(SDL_SCANCODE_W)); });
+}
+
+// The free camera with the cursor locked: Shift makes it faster and Q takes it down, as while the right button flies it
+TEST_CASE(free_camera_shift_is_faster_and_q_goes_down) {
+  auto from = std::make_shared<glm::vec3>(0.0f);
+  auto walked = std::make_shared<float>(0.0f);
+  auto position = [&engine]() { return engine.get<Camera>(engine.find("TestCamera").id()).position; };
+  auto key = [&engine](const char *name, bool down) { CHECK(engine.input().simulateKey(name, down)); };
+  engine.setState(Toggle::FreeCamera, true);
+  engine.setState(Toggle::CursorLock, true);
+  engine.setState(Toggle::FreeCameraVertical, true);
+  steps.step(1, [key]() { key("W", true); });
+  steps.step(2, [from, position]() { *from = position(); });
+  steps.step(10, [from, walked, position, key]() {
+    *walked = glm::length(position() - *from);
+    CHECK(*walked > 0.01f);
+    key("Left Shift", true);
+  });
+  steps.step(2, [from, position]() { *from = position(); });
+  steps.step(10, [from, walked, position, key]() {
+    CHECK_NEAR(glm::length(position() - *from) / *walked, 4.0f, 0.1f);
+    CHECK_NEAR(position().y, from->y, 1e-4f); // and does not sink
+    key("W", false);
+    key("Left Shift", false);
+    key("Q", true);
+  });
+  steps.step(2, [from, position]() { *from = position(); });
+  steps.step(10, [from, position, key]() {
+    CHECK(position().y < from->y - 0.01f);
+    key("Q", false);
+  });
 }

@@ -12,6 +12,8 @@
 // Fog and ambient are part of this component rather than a component of their own so that "the sky" stays one thing
 // to add, find and save, and so that fog can take the sky's color; a scene file without them loads as before.
 
+#include <algorithm>
+#include <cmath>
 #include <glm/glm.hpp>
 #include <string>
 #include <utility>
@@ -34,6 +36,39 @@ struct Fog {
   float density = 0.02f;                   // Exponential: per world unit
 };
 
+// Fog that the lights show in (see rendering/volumetricFog.h): shafts of sunlight, cones around lamps. It is another
+// thing than Fog, which only fades what is far into a color and costs nothing; a scene may have both. Whether it is
+// drawn, and how finely, is the player's setting (Engine::setVolumetricFogQuality).
+struct VolumetricFog {
+  bool enabled = false;
+  glm::vec3 color{1.0f};    // how much of each color of the light it scatters
+  float density = 0.02f;    // per world unit: 0.02 hides most of what is 100 away
+  float height = 0.0f;      // in the world: up to here it is as dense as that...
+  float falloff = 0.1f;     // ...and above it thins out, this fast per unit; 0: the same everywhere
+  float anisotropy = 0.5f;  // how much brighter it is looking toward the light: 0 the same from everywhere, up to 0.95
+  float distance = 120.0f;  // how far from the camera it is drawn
+  float ambient = 1.0f;     // how much of the scene's ambient light it takes
+
+  // The same with every value within what can be drawn
+  VolumetricFog clamped() const;
+};
+
+inline VolumetricFog VolumetricFog::clamped() const {
+  const auto within = [](float value, float low, float high, float otherwise) {
+    return std::isfinite(value) ? std::clamp(value, low, high) : otherwise;
+  };
+  VolumetricFog result = *this;
+  for (int i = 0; i < 3; ++i)
+    result.color[i] = within(color[i], 0.0f, 100.0f, 1.0f);
+  result.density = within(density, 0.0f, 10.0f, 0.0f);
+  result.height = within(height, -1e6f, 1e6f, 0.0f);
+  result.falloff = within(falloff, 0.0f, 100.0f, 0.0f);
+  result.anisotropy = within(anisotropy, -0.95f, 0.95f, 0.0f);
+  result.distance = within(distance, 0.1f, 1e5f, 100.0f);
+  result.ambient = within(ambient, 0.0f, 100.0f, 1.0f);
+  return result;
+}
+
 struct Skybox {
   std::string path;       // image file (png, jpg, hdr...), relative to assets/ like other assets; empty: only the color
   float intensity = 1.0f; // brightness multiplier; above 1 the brightest stars reach the bloom
@@ -41,6 +76,7 @@ struct Skybox {
   glm::vec3 color{0.0f};  // the background color: black by default
 
   Fog fog;
+  VolumetricFog volumetricFog;
   // Light added to everything lit, from nowhere: color times intensity, shown on the surface's color. 0 (the default)
   // adds nothing. Lights have no ambient of their own; this and the sky's lighting are the scene's fill.
   glm::vec3 ambientColor{1.0f};

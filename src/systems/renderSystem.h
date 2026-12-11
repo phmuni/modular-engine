@@ -2,6 +2,7 @@
 // Render system for managing renderable entities and issuing draw calls.
 
 #include "components/model.h"
+#include "components/skybox.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
@@ -14,7 +15,9 @@
 #include "rendering/lightProbes.h"
 #include "rendering/lightmaps.h"
 #include "rendering/ssao.h"
+#include "rendering/taa.h"
 #include "rendering/terrainRenderer.h"
+#include "rendering/volumetricFog.h"
 #include <algorithm>
 #include <glm/glm.hpp>
 #include <optional>
@@ -43,6 +46,7 @@ struct SceneEnvironment {
   int environmentMode = 0;
   glm::vec3 environmentColor{0.0f}; // mode 1: the color; mode 2: the factor the maps are multiplied by
   float environmentRotation = 0.0f; // radians around +Y, the panorama's rotation
+  VolumetricFog air; // enabled: it is drawn this frame
 };
 
 // Resolved per-area environment overrides at a world point (blended smoothly across area bounds).
@@ -120,6 +124,24 @@ public:
   void setSsaoDebugView(bool enabled) { m_ssaoDebugView = enabled; }
   bool ssaoDebugView() const { return m_ssaoDebugView; }
   void shutdownSsao() { m_ssao.shutdown(); }
+  // Cut-out materials (leaves) are drawn depth first, then lit where they are seen: they overlap a lot, and what is
+  // hidden costs as much as what shows. Looks the same; off only to compare.
+  void setCutOutDepthFirst(bool enabled) { m_cutOutDepthFirst = enabled; }
+  // Temporal antialiasing (see taa.h), over whatever MSAA and FXAA do. Off by default.
+  void setTaaEnabled(bool enabled);
+  bool taaEnabled() const { return m_taaEnabled; }
+  // How much the picture is sharpened while it is on, 0 to 1
+  void setTaaSharpness(float amount);
+  float taaSharpness() const { return m_taaSharpness; }
+  // How many models moved by themselves in the last frame drawn with it
+  int taaMovingModels() const { return m_movingModels; }
+  // How finely the scene's volumetric fog is drawn, or not at all (see volumetricFog.h)
+  void setVolumetricFogQuality(VolumetricFogQuality quality);
+  VolumetricFogQuality volumetricFogQuality() const { return m_fogQuality; }
+  void shutdownTaaAndFog() {
+    m_taa.shutdown();
+    m_fog.shutdown();
+  }
   // Clustered lighting (see clusteredLights.h): the light buffers and what the last view put in them. The heat map
   // colors the scene by how many lights each pixel's cluster has (an editor aid).
   void setLightHeatMap(bool enabled) { m_lightHeatMap = enabled; }
@@ -166,12 +188,19 @@ public:
   // Models that were drawn as one in the last frame, and the kinds of model that have pictures
   int impostorCount() const { return static_cast<int>(m_impostorModels.size()); }
   int impostorAtlases() const { return m_impostors.atlasCount(); }
-  void setImpostorShaders(uint32_t draw, uint32_t capture) {
+  // `fade` draws the models that dissolve into their impostors: the lit shader that can leave pixels out
+  void setImpostorShaders(uint32_t draw, uint32_t capture, uint32_t fade) {
     m_impostorShader = draw;
+    m_fadeShader = fade;
     m_impostorCaptureShader = capture;
   }
   void shutdownImpostors() { m_impostors.shutdown(); }
   // Terrains (see terrainRenderer.h)
+  // The variant of a lit shader for scenes with no lightmaps, light probes or cubemaps (0: it could not be made)
+  void setUnbakedVariant(uint32_t shader, uint32_t variant) {
+    if (variant)
+      m_unbakedVariants[shader] = variant;
+  }
   void setTerrainShaders(uint32_t lit, uint32_t shadow) {
     m_terrainShader = lit;
     m_terrainShadowShader = shadow;
@@ -232,6 +261,7 @@ private:
     uint32_t indexCount;
     uint32_t materialHandle;
     uint32_t probes; // the cubemaps that light it (Cubemaps::select): draws with others cannot share a call
+    int fade; // of kFadeSteps, see ImpostorModel
     InstanceData instance; // with the instance's joints, if it is skinned
   };
 
@@ -240,6 +270,26 @@ private:
   SsaoSettings m_ssaoSettings;
   bool m_ssaoEnabled = true;
   bool m_ssaoDebugView = false;
+
+  Taa m_taa;
+  bool m_taaEnabled = false;
+  float m_taaSharpness = AntialiasingSettings().taaSharpness;
+  // Where each model was drawn in the last frame, kept while that antialiasing is on
+  struct DrawnModel {
+    glm::mat4 before{1.0f}, now{1.0f};
+    int frame = -1; // of Taa::frame
+    bool knownBefore = false;
+  };
+  std::unordered_map<Entity, DrawnModel> m_drawnModels;
+  std::vector<InstanceItem> m_movingItems; // this frame's models that moved, with the instance data motion.vert takes
+  std::unordered_map<Entity, int> m_beforeJointOffsets;
+  std::vector<glm::vec4> m_beforeJointTexels;
+  int m_movingModels = 0;
+  // Whether the model moved since the last frame; `motion` becomes what motion.vert takes of it
+  bool movedSinceLastFrame(Entity entity, const glm::mat4 &model, int jointOffset, InstanceData &motion);
+  void drawMotion(ResourceSystem &resourceSystem);
+  VolumetricFogRenderer m_fog;
+  VolumetricFogQuality m_fogQuality = VolumetricFogQuality::Medium;
 
   ClusteredLights m_clusters;
   bool m_lightHeatMap = false;
@@ -257,7 +307,9 @@ private:
                        const glm::vec4 *frustumPlanes);
 
   std::unordered_map<uint32_t, RenderBatch> m_renderBatches;
-  std::vector<InstanceItem> m_instanceItems;
+  std::vector<InstanceItem> m_instanceItems, m_fadingItems;
+  std::vector<std::pair<uint32_t, std::vector<InstanceItem>>> m_cutOutItems; // by shader
+  bool m_cutOutDepthFirst = true;
   std::vector<InstanceData> m_instanceData;
   bool m_batchesDirty = true;
   uint32_t m_seenShaderRevision = 0; // ResourceSystem::shaderRevision() when the batches were last built
@@ -266,6 +318,7 @@ private:
   float m_lodBias = 1.0f;
   int m_shadowTriangles = 0;
   TerrainRenderer m_terrains;
+  std::unordered_map<uint32_t, uint32_t> m_unbakedVariants;
   uint32_t m_terrainShader = 0, m_terrainShadowShader = 0;
   // In a shadow pass, whose own shader is put back
   void drawTerrainShadows(Shader &depthShader, const glm::mat4 &viewProjection, const glm::vec3 &eye,
@@ -279,17 +332,22 @@ private:
   }
   Impostors m_impostors;
   bool m_impostorsEnabled = true;
-  uint32_t m_impostorShader = 0, m_impostorCaptureShader = 0;
+  uint32_t m_impostorShader = 0, m_impostorCaptureShader = 0, m_fadeShader = 0;
   struct ImpostorModel {
     Entity entity;
     const Impostors::Atlas *atlas;
+    float distance; // from the camera
+    int fade;       // how much of it shows, the mesh showing in the rest: 1 to kFadeSteps (all of it)
   };
+  static constexpr int kFadeSteps = 16; // what is at the same step is drawn together
   std::vector<ImpostorModel> m_impostorModels; // this frame's
   std::vector<InstanceData> m_impostorInstances;
   // Which models the frame draws as impostors (Model::drawnAsImpostor), and the pictures of those that ask for them
   void updateImpostors(ComponentManager &componentManager, ResourceSystem &resourceSystem,
-                       TransformSystem &transformSystem, const glm::mat4 &view, const glm::mat4 &projection);
+                       TransformSystem &transformSystem, const glm::mat4 &view, const glm::mat4 &projection, float deltaTime);
+  // All of it, or how much (of kFadeSteps: 0 none)
   bool drawnAsImpostor(const struct Model &model) const;
+  int impostorFade(const struct Model &model) const;
   uint32_t m_shadowShaderHandle = 0;
   uint32_t m_tonemapShader = 0;
   uint32_t m_bloomDownsampleShader = 0;

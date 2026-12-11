@@ -97,6 +97,8 @@ public:
   void beginScene(const glm::vec3 &clearColor);
   // Lit passes done: tone maps into the display target, where particles draw next
   void resolveScene(Shader &tonemap, const PostProcess::Settings &settings);
+  // For the passes over the lit HDR scene, between the lit passes and resolveScene
+  PostProcess &postProcess() { return m_postProcess; }
   void finishScene(const PostProcess::Shaders &shaders, const PostProcess::Settings &settings);
   // Binds the display target the scene was tone mapped into (after resolveScene), at the render size
   void bindDisplayTarget() { m_postProcess.bindDisplay(); }

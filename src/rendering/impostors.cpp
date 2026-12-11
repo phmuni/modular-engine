@@ -270,6 +270,7 @@ void Impostors::capture(Atlas &atlas, Shader &shader, Renderer &renderer, Resour
     shader.setMat4("model", glm::mat4(1.0f));
     shader.setMat3("normalMatrix", glm::mat3(1.0f));
     shader.setInt("depthOnly", 0);
+    shader.setFloat("textureBias", 0.0f);
     shader.setInt("alphaToCoverage", 0);
     shader.setInt("gammaCorrect", 1); // only the emission's, which is stored as light
     shader.setFloat("captureEmission", atlas.emissionScale > 0.0f ? 1.0f / atlas.emissionScale : 0.0f);

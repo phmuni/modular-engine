@@ -243,7 +243,7 @@ In the black hole example and the model viewer the camera orbits on its own: `â†
 | `F1` | Wireframe |
 | `F2` | Debug UI (scene explorer, properties, settings), docked at the sides so the middle of the view stays free; it gives the cursor back, and the cursor lock returns when it closes |
 | `F3` | Shadows |
-| `F4` | Free camera up/down: with the free camera on, `Space` and `Shift` also move it vertically |
+| `F4` | Free camera up/down: with the free camera on, `Space` and `Q` also move it vertically |
 | `F5` | Performance overlay |
 | `F6` | VSync |
 | `F7` | Pause the simulation |
@@ -254,7 +254,7 @@ In the black hole example and the model viewer the camera orbits on its own: `â†
 | `Escape` | The pause menu, in games that enable it |
 | `Right Alt` / `Right Option` | Cursor lock |
 | Hold the right mouse button in the view | Editor camera, while editing (**Edit**): the mouse looks, `W` `A` `S` `D` fly (`E` or `Space` up, `Q` or `Ctrl` down, `Shift` faster, the wheel changes the speed). The game gets none of it, and `W` `E` `R` `T` keep their gizmo meaning off the button. With the free camera on (Settings) it works in any mode |
-| `W` `A` `S` `D`, `Space`, `Shift` + mouse | Free camera with the cursor locked (`Right Alt`), when it is on in Settings or while editing |
+| `W` `A` `S` `D`, `Space` up, `Q` down, `Shift` faster + mouse | Free camera with the cursor locked (`Right Alt`), when it is on in Settings or while editing |
 | `Tab` | Editor: hide or show every panel; the editor stays on (selecting, the gizmo, the camera). Settings > Interface has the UI scale (75 % to 200 %, automatic from the display by default, kept in `imgui.ini`) |
 | Left click in the scene | Editor: select the model under the cursor (empty space clears the selection; debug UI shown, cursor unlocked) |
 | `Ctrl` + `P` | Editor: freeze the game to edit the scene, Play from there, Stop to put the scene back (also the bar at the top) |
@@ -2176,7 +2176,7 @@ The table's top-level names are the variables a document may use (declare every 
 
 ### Ambient occlusion
 
-Screen-space ambient occlusion (SSAO) is **on by default**: it darkens the *ambient and indirect* light (the Skybox's
+Screen-space ambient occlusion is **on by default**: it darkens the *ambient and indirect* light (the Skybox's
 ambient and the sky's lighting) where geometry shuts a point in, so objects get contact shadows where they meet the
 floor and creases get dark. Direct lights, emission, unlit materials, transparent surfaces and particles are not
 affected, and with it off the image is exactly what it was.
@@ -2192,6 +2192,7 @@ prepass is single-sample and separate, SSAO does not depend on how the scene tar
 | `radius` | 0.5 | how far (world units, 0.05 to 10) geometry can shade a point |
 | `intensity` | 1 | the AO's power (0 to 4); 0 turns it off |
 | `quality` | `"medium"` | `"low"`, `"medium"` or `"high"`: 8, 16 or 32 samples |
+| `method` | `"ssao"` | `"ssao"` or `"gtao"`, below |
 | `halfResolution` | `true` | compute at half the render size (about 4x cheaper) |
 
 ```cpp
@@ -2207,13 +2208,54 @@ engine.setSsao(false)                        -- engine.ssao()
 engine.setSsaoSettings { radius = 1, quality = "high" }  -- only the fields given change; engine.ssaoSettings()
 ```
 
+There are two ways to compute it, for about the same time (with the same prepass, blur and settings). **SSAO** counts how
+many points around are behind something. **GTAO** (ground-truth AO, [`gtao.frag`](assets/shaders/gtao.frag)) looks along a
+few directions for how high the geometry rises on either side and integrates what is left of the sky between; it is
+closer to how light really gets into corners, with no dark halos around things.
+
 `radius` and `intensity` belong to the level: they are the `ssaoRadius` and `ssaoIntensity` of the scene's `Skybox`
 component, saved in the scene file (and edited in its inspector), and `setSsaoSettings` writes them there. Whether AO is
 on, and its quality, are the player's: `project.json` sets the game's defaults, `"graphics": { "ssao": true,
-"ssaoQuality": "medium" }` (both optional), and the pause menu's Options has an **Ambient occlusion** Off / Low /
-Medium / High selector, kept in the save data (`engine.ssao`, `engine.ssaoQuality`), which wins over the project's. In
+"ssaoQuality": "medium", "ssaoMethod": "gtao" }` (all optional), and the pause menu's Options has an **Ambient occlusion** Off / Low /
+Medium / High selector, kept in the save data (`engine.ssao`, `engine.ssaoQuality`, `engine.ssaoMethod`), which wins over the project's. In
 the editor, Settings > Interface has the same controls plus **Show AO only**, to tune the radius and intensity.
 Custom surface shaders keep texture units 10 to 14 for their texture parameters (5 per material); unit 15 holds the AO.
+
+### Volumetric fog
+
+Fog that the lights show in: shafts of sunlight, cones around lamps, with the shadows of both. It is another thing than
+the Skybox's **Fog**, which only fades what is far into a color and costs nothing; a scene may have both. It is **off
+until a scene turns it on**, in its Skybox (the editor's Skybox inspector, or the Environment's) or in code:
+
+```cpp
+VolumetricFog fog = engine.volumetricFog();
+fog.enabled = true;
+fog.density = 0.03f;
+engine.setVolumetricFog(fog);                // kept in the scene file
+```
+
+```lua
+engine.setVolumetricFog { density = 0.03 }   -- only the fields given change, and it is turned on; false turns it off
+```
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `density` | 0.02 | per world unit; the default hides most of what is 100 away |
+| `color` | white | how much of each color of the light it scatters |
+| `height`, `falloff` | 0, 0.1 | up to that height in the world it is that dense, and above it thins out, that fast per unit (0: not at all) |
+| `anisotropy` | 0.5 | how much brighter it is looking toward the light (0 to 0.95) |
+| `distance` | 120 | how far from the camera it is drawn |
+| `ambient` | 1 | how much of the scene's ambient and sky light it takes |
+
+How finely it is drawn, or not at all, is the player's: `engine.setVolumetricFogQuality` (`"off"`, `"low"`, `"medium"`,
+the default, or `"high"`), `"graphics": { "volumetricFog": "low" }` in `project.json`, the pause menu's Options, kept in the
+save data as `engine.volumetricFog`. For each pixel of a picture half the size the ray to what is seen there is walked
+in 16, 28 or 48 steps, each adding the light that reaches it; the picture is then blurred, keeping to edges, and blended
+over the scene ([`volumetricFog.cpp`](src/rendering/volumetricFog.cpp), and `VOLUMETRIC_FOG` in the lit shader). It costs
+3 to 6 ms a frame at 3024x1834 on an M5, so it is for scenes that are about it.
+
+Limits: baked lights do not show in it (their light is not there at run time); see-through surfaces are fogged as what is
+behind them is; areas cannot have their own; and reflections do not have it.
 
 ### Levels of detail
 
@@ -2383,11 +2425,11 @@ physics keeps its resolution. Combine it with FSR for a sharper upscale. It does
 
 ### Antialiasing and upscaling
 
-The 3D scene is antialiased with **MSAA** (2x by default), and two optional filters are off by default: **FXAA** and
-**FSR 1** (AMD FidelityFX Super Resolution) upscaling for a render scale below 1.
+The 3D scene is antialiased with **MSAA** (2x by default), and three options are off by default: **FXAA**,
+**TAA** (temporal antialiasing) and **FSR 1** (AMD FidelityFX Super Resolution) upscaling for a render scale below 1.
 
 ```json
-"graphics": { "msaa": 2, "fxaa": false, "fsr": false, "fsrSharpness": 0.2,
+"graphics": { "msaa": 2, "fxaa": false, "taa": false, "taaSharpness": 0.5, "fsr": false, "fsrSharpness": 0.2,
               "dynamicResolution": false, "targetFps": 60, "minRenderScale": 0.6 }
 ```
 
@@ -2397,13 +2439,15 @@ In `project.json` every field is optional (a C++ game calls `engine.configureGra
 ```cpp
 engine.setMsaa(4);          // 0 (off), 2, 4 or 8; other numbers snap down, the GPU's GL_MAX_SAMPLES caps it; engine.msaa()
 engine.setFxaa(true);       // engine.fxaa()
+engine.setTaa(true);        // engine.taa()
+engine.setTaaSharpness(0.5f); // engine.taaSharpness(): 0 (none) to 1
 engine.setFsr(true);        // engine.fsr(): upscales only while the render scale is below 1
 engine.setFsrSharpness(0.2f); // engine.fsrSharpness(): RCAS, 0 to 2 stops, 0 the sharpest
 ```
 
 The same names are in Lua (`engine.setMsaa(4)`, `engine.msaa()`, ...). The pause menu's Options has an AA selector (Off,
-MSAA 2x, 4x, 8x), an FXAA switch, an FSR switch and a sharpness slider (in effect when Render is below 100 %); the choices
-are kept in the save data (`engine.msaa`, `engine.fxaa`, `engine.fsr`, `engine.fsrSharpness`) and win over the project's
+MSAA 2x, 4x, 8x), an FXAA switch, a TAA switch, an FSR switch and a sharpness slider (in effect when Render is below 100 %); the choices
+are kept in the save data (`engine.msaa`, `engine.fxaa`, `engine.taa`, `engine.fsr`, `engine.fsrSharpness`) and win over the project's
 defaults. The editor's Settings > Interface has the same controls next to Render scale. `--deterministic` runs ignore the
 project's and the player's choices and use the defaults.
 
@@ -2415,6 +2459,14 @@ project's and the player's choices and use the defaults.
 - **Resolved depth.** `Renderer::sceneDepthTexture()` (and `sceneColorTexture()`) are single-sample, at the render size and
   valid after `resolveScene`: a `GL_DEPTH_COMPONENT24` texture with `GL_NEAREST` and no compare mode, from the depth blit.
   Passes that read depth use it, never the multisampled buffers.
+- **TAA** draws each frame shifted by a different part of a pixel and gathers the pictures over the frames, so it also
+  calms what shimmers (thin things, bright specks), at the cost of a little sharpness, which `taaSharpness` gives back
+  by sharpening the tone mapped picture (FSR's own sharpening takes its place when it upscales) and reading textures
+  half a mip level sharper. It works on the HDR scene, after
+  MSAA's resolve and before bloom and tone mapping ([`taa.h`](src/rendering/taa.h)). With MSAA off it costs about what
+  MSAA 2x does; with both on, the costs add up. What moves by itself (models, animated ones too) is followed; what a
+  custom shader's `vertex()` moves and see-through surfaces are not, so they soften a little more as they move.
+  Particles are drawn after it.
 - **FSR at a render scale of 1 or above does nothing** (there is nothing to reconstruct; above 1 the linear downsample is
   kept). EASU and RCAS are fragment-shader ports of `ffx_fsr1.h` (GLSL 330, no compute) in
   [`assets/shaders/fsrEasu.frag`](assets/shaders/fsrEasu.frag) and [`fsrRcas.frag`](assets/shaders/fsrRcas.frag), MIT
@@ -2424,6 +2476,8 @@ project's and the player's choices and use the defaults.
   materials (leaves, fences) and custom shaders that call `cutBelow(value, threshold)` in `surface()`, which discards where
   `value < threshold`, or with MSAA gives a one-pixel soft edge (the dissolve example uses it). A plain `discard` in a
   custom shader stays a hard edge. Blending materials and the transparent pass are not affected.
+- **Leaves.** Alpha-mask materials are drawn last of the opaque ones, their depth alone first, so that what is hidden
+  behind other leaves is not lit. Custom shaders are left out of this.
 - **Limits.** MSAA resolves in linear HDR, so a very bright edge (a lamp against a dark sky) is averaged before tone
   mapping and can look slightly harsher than in a post-tonemap resolve. Particles and the game UI are not multisampled
   (FXAA covers the particles).
@@ -2700,6 +2754,9 @@ under the key it has always had, so saves from before keep working.
 | `fsrSharpness` | number | 0 to 2, step 0.05 | `engine.fsrSharpness` |
 | `ssao` | bool | | `engine.ssao` |
 | `ssaoQuality` | choice | `"low"`, `"medium"`, `"high"` | `engine.ssaoQuality` |
+| `ssaoMethod` | choice | `"ssao"`, `"gtao"` | `engine.ssaoMethod` |
+| `volumetricFog` | choice | `"off"`, `"low"`, `"medium"`, `"high"` | `engine.volumetricFog` |
+| `taa` | bool | | `engine.taa` |
 | `lodBias` | number | 0 to 4, step 0.25 (0 is off) | `engine.lodBias` |
 | `occlusionCulling` | bool | | `engine.occlusionCulling` |
 | `fullscreen`, `vsync` | bool | | `engine.fullscreen`, `engine.vsync` |

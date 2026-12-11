@@ -625,6 +625,19 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
         engine.setFxaa(fxaa);
       if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Post filter on the tone mapped image; softens remaining jagged edges");
+      bool taa = engine.taa();
+      if (ImGui::Checkbox("TAA", &taa))
+        engine.setTaa(taa);
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Temporal antialiasing: smooths over several frames, so it also calms what shimmers, at the "
+                          "cost of a little sharpness. Works with or without MSAA.");
+      ImGui::BeginDisabled(!taa);
+      float taaSharpness = engine.taaSharpness();
+      if (ImGui::SliderFloat("TAA sharpness", &taaSharpness, 0.0f, 1.0f, "%.2f"))
+        engine.setTaaSharpness(taaSharpness);
+      ImGui::EndDisabled();
+      if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("How much what TAA softens is sharpened back. Not while FSR upscales: it has its own.");
       bool fsr = engine.fsr();
       if (ImGui::Checkbox("FSR upscaling", &fsr))
         engine.setFsr(fsr);
@@ -674,6 +687,13 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
         ssao.quality = static_cast<SsaoQuality>(quality);
         changed = true;
       }
+      int method = static_cast<int>(ssao.method);
+      if (ImGui::Combo("Method##ssao", &method, "SSAO\0GTAO\0")) {
+        ssao.method = static_cast<AoMethod>(method);
+        changed = true;
+      }
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("GTAO is closer to how light really gets into corners, with no dark halos around things");
       changed |= ImGui::Checkbox("Half resolution##ssao", &ssao.halfResolution);
       changed |= ImGui::DragFloat("Radius##ssao", &ssao.radius, 0.01f, SsaoSettings::kMinRadius,
                                   SsaoSettings::kMaxRadius, "%.2f");
@@ -681,6 +701,11 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
       if (changed)
         engine.setSsaoSettings(ssao);
     }
+    int fogQuality = static_cast<int>(engine.volumetricFogQuality());
+    if (ImGui::Combo("Volumetric fog", &fogQuality, "Off\0Low\0Medium\0High\0"))
+      engine.setVolumetricFogQuality(static_cast<VolumetricFogQuality>(fogQuality));
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("How finely fog that the lights show in is drawn, in scenes that have it (Skybox > Volumetric fog)");
   }
 
   // Views for finding problems: they change what is drawn, not the game
@@ -845,7 +870,7 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     ImGui::BeginDisabled(!state.isToggled(Toggle::FreeCamera));
     ImGui::Indent();
     toggleCheckbox("Up / down", Toggle::FreeCameraVertical,
-                   "The free camera also moves up and down: Space / Shift with the cursor locked, E / Q or Space /\n"
+                   "The free camera also moves up and down: Space / Q with the cursor locked, E / Q or Space /\n"
                    "Ctrl while right-dragging. Off: it moves on the ground plane, at its height. Key: F4");
     ImGui::Unindent();
     ImGui::EndDisabled();
@@ -4826,6 +4851,7 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
             ImGui::DragFloat("Density##fog", &sky.fog.density, 0.0005f, 0.0f, 1.0f, "%.4f");
           }
         }
+        drawVolumetricFog(sky.volumetricFog);
         ImGui::Text("Ambient occlusion");
         ImGui::DragFloat("Radius##ssao", &sky.ssaoRadius, 0.01f, SsaoSettings::kMinRadius, SsaoSettings::kMaxRadius,
                          "%.2f");

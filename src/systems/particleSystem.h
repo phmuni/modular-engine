@@ -20,6 +20,7 @@ public:
   int burst(Entity entity, int count);
   // Removes every particle of the entity's emitter at once
   void clear(Entity entity);
+  bool anyVisible(); // whether render has anything to draw
   void render(SystemManager &systemManager);
 
 private:

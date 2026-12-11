@@ -7,7 +7,7 @@
 // optional "window" the window: { "width": 1280, "height": 720, "fullscreen": false, "renderScale": 1.0 }, every field
 // optional (see Engine::configureWindow), and an optional "graphics": { "msaa": 2, "fxaa": false, "fsr": false,
 // "fsrSharpness": 0.2, "dynamicResolution": false, "targetFps": 60, "minRenderScale": 0.6, "ssao": true,
-// "ssaoQuality": "medium" } the antialiasing, upscaling, dynamic resolution (see Engine::configureGraphics) and ambient occlusion ("low", "medium" or "high"); what the player picked
+// "ssaoQuality": "medium", "ssaoMethod": "ssao" (or "gtao"), "taa": false, "taaSharpness": 0.5, "volumetricFog": "medium" } the antialiasing, upscaling, dynamic resolution (see Engine::configureGraphics) and ambient occlusion ("low", "medium" or "high"); what the player picked
 // (PlayerSettings, kept in the save data) wins. The scene loads first, then the game script runs (onStart, then onUpdate every frame),
 // and the entities' own scripts come with the scene. The editor (F2), Play and Stop work as in any game.
 
@@ -36,6 +36,8 @@ struct Project {
   // Ambient occlusion (the "graphics" object); other keys in it belong to other settings
   std::optional<bool> ssao;
   std::optional<SsaoQuality> ssaoQuality;
+  std::optional<AoMethod> aoMethod;
+  std::optional<VolumetricFogQuality> fogQuality;
 };
 
 std::string inAssets(const std::string &path) { return path.empty() ? path : "../assets/" + path; }
@@ -68,6 +70,8 @@ bool readProject(Project &project, std::string &error) {
       const nlohmann::json &graphics = json["graphics"];
       project.graphics.msaa = graphics.value("msaa", project.graphics.msaa);
       project.graphics.fxaa = graphics.value("fxaa", project.graphics.fxaa);
+      project.graphics.taa = graphics.value("taa", project.graphics.taa);
+      project.graphics.taaSharpness = graphics.value("taaSharpness", project.graphics.taaSharpness);
       project.graphics.fsr = graphics.value("fsr", project.graphics.fsr);
       project.graphics.fsrSharpness = graphics.value("fsrSharpness", project.graphics.fsrSharpness);
       DynamicResolutionSettings &dynamic = project.graphics.dynamicResolution;
@@ -80,6 +84,16 @@ bool readProject(Project &project, std::string &error) {
         project.ssaoQuality = ssaoQualityFromName(graphics["ssaoQuality"].get<std::string>());
         if (!project.ssaoQuality)
           LOG_W("[Runner] project.json: graphics.ssaoQuality is \"low\", \"medium\" or \"high\"");
+      }
+      if (graphics.contains("ssaoMethod") && graphics["ssaoMethod"].is_string()) {
+        project.aoMethod = aoMethodFromName(graphics["ssaoMethod"].get<std::string>());
+        if (!project.aoMethod)
+          LOG_W("[Runner] project.json: graphics.ssaoMethod is \"ssao\" or \"gtao\"");
+      }
+      if (graphics.contains("volumetricFog") && graphics["volumetricFog"].is_string()) {
+        project.fogQuality = volumetricFogQualityFromName(graphics["volumetricFog"].get<std::string>());
+        if (!project.fogQuality)
+          LOG_W("[Runner] project.json: graphics.volumetricFog is \"off\", \"low\", \"medium\" or \"high\"");
       }
     }
   } catch (const std::exception &exception) {
@@ -152,6 +166,13 @@ int main(int argc, char **argv) {
     settings.quality = *project.ssaoQuality;
     engine.setSsaoSettings(settings);
   }
+  if (project.aoMethod) {
+    SsaoSettings settings = engine.ssaoSettings();
+    settings.method = *project.aoMethod;
+    engine.setSsaoSettings(settings);
+  }
+  if (project.fogQuality)
+    engine.setVolumetricFogQuality(*project.fogQuality);
   LuaGame game(project);
   engine.run(game);
   return 0;

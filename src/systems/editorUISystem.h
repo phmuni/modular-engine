@@ -207,6 +207,8 @@ public:
   void recordFrame(float frameSeconds, float workSeconds);
 
 private:
+  // The fields of a Skybox's volumetric fog
+  static void drawVolumetricFog(struct VolumetricFog &fog);
   bool m_showStats = false;
 
   // Selection: a set with a primary. Everything that changes it goes through these, which keep selectedEntity the

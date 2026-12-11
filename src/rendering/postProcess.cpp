@@ -147,22 +147,43 @@ bool PostProcess::createMultisampleTargets(int samples) {
   return false;
 }
 
-// The multisampled scene averaged into the single-sample one: color and depth, for everything that comes after
-void PostProcess::resolveMultisample() {
-  if (!m_renderFBO)
+// The multisampled scene averaged into the single-sample one: color, and depth for what is drawn over it
+void PostProcess::resolveMultisample(bool depth) {
+  const bool color = !m_resolvedColor;
+  depth = depth && !m_resolvedDepth;
+  if (!m_renderFBO || (!color && !depth))
     return;
+  m_resolvedColor = true;
+  m_resolvedDepth = m_resolvedDepth || depth;
   const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
   glDisable(GL_SCISSOR_TEST);
   glBindFramebuffer(GL_READ_FRAMEBUFFER, m_renderFBO);
   glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_sceneFBO);
-  glBlitFramebuffer(0, 0, m_width, m_height, 0, 0, m_width, m_height, GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT,
+  glBlitFramebuffer(0, 0, m_width, m_height, 0, 0, m_width, m_height,
+                    (color ? GL_COLOR_BUFFER_BIT : 0) | (depth ? GL_DEPTH_BUFFER_BIT : 0),
                     GL_NEAREST);
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
   if (scissor)
     glEnable(GL_SCISSOR_TEST);
 }
 
+void PostProcess::resolveSamples(bool depth) { resolveMultisample(depth); }
+
+GLuint PostProcess::sceneColorFramebuffer() {
+  if (!m_sceneColorFBO) {
+    GLint previous = 0;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previous);
+    glGenFramebuffers(1, &m_sceneColorFBO);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_sceneColorFBO);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_sceneColor, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previous));
+  }
+  return m_sceneColorFBO;
+}
+
 void PostProcess::beginScene(const glm::vec3 &clearColor) {
+  m_shown = 0;
+  m_resolvedColor = m_resolvedDepth = false;
   glBindFramebuffer(GL_FRAMEBUFFER, sceneFramebuffer());
   glViewport(0, 0, m_width, m_height);
   glClearColor(clearColor.r, clearColor.g, clearColor.b, 1.0f);
@@ -201,13 +222,16 @@ void PostProcess::endFullscreenPasses(const SavedState &state) {
 }
 
 void PostProcess::resolveToDisplay(Shader &tonemap, const Settings &settings) {
-  resolveMultisample();
+  resolveMultisample(settings.drawnOver);
+  if (straightToScreen(settings))
+    return;
   const SavedState state = beginFullscreenPasses();
   glBindFramebuffer(GL_FRAMEBUFFER, m_displayFBO);
   glViewport(0, 0, m_width, m_height);
   tonemap.use();
-  tonemap.setTex("sceneTexture", m_sceneColor, 0);
-  tonemap.setInt("gammaCorrect", settings.gammaCorrect ? 1 : 0);
+  setTonemap(tonemap, settings);
+  tonemap.setTex("bloomTexture", sceneColorTexture(), 1);
+  tonemap.setInt("bloomEnabled", 0);
   drawFullscreen();
   endFullscreenPasses(state);
 }
@@ -245,6 +269,22 @@ void PostProcess::releaseScreenTargets() {
   releaseFilterTarget(m_sharpenTarget);
 }
 
+bool PostProcess::fsrUpscales(const Settings &settings) const {
+  return settings.fsr && (m_width < m_displayWidth || m_height < m_displayHeight);
+}
+
+// What the tone mapping, in use, is of and how
+void PostProcess::setTonemap(Shader &tonemap, const Settings &settings) {
+  tonemap.setTex("sceneTexture", sceneColorTexture(), 0);
+  tonemap.setInt("gammaCorrect", settings.gammaCorrect ? 1 : 0);
+  tonemap.setFloat("sharpening", fsrUpscales(settings) ? 0.0f : settings.sharpening);
+}
+
+// Whether the display target can be left out, the tone mapped scene going to the screen in the pass that adds the bloom
+bool PostProcess::straightToScreen(const Settings &settings) const {
+  return !settings.drawnOver && !settings.fxaa && m_width == m_displayWidth && m_height == m_displayHeight;
+}
+
 void PostProcess::finish(const Shaders &shaders, const Settings &settings) {
   Shader &downsample = *shaders.bloomDownsample;
   Shader &upsample = *shaders.bloomUpsample;
@@ -260,7 +300,7 @@ void PostProcess::finish(const Shaders &shaders, const Settings &settings) {
     downsample.use();
     downsample.setFloat("threshold", settings.bloomThreshold);
     downsample.setFloat("knee", settings.bloomThreshold * 0.25f);
-    GLuint source = m_sceneColor;
+    GLuint source = sceneColorTexture();
     glm::vec2 sourceTexel(1.0f / m_width, 1.0f / m_height);
     for (size_t i = 0; i < m_bloom.size(); ++i) {
       const BloomLevel &level = m_bloom[i];
@@ -291,6 +331,21 @@ void PostProcess::finish(const Shaders &shaders, const Settings &settings) {
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
   }
 
+  if (straightToScreen(settings) && shaders.tonemap) {
+    PROFILE_GPU("composite");
+    Shader &tonemap = *shaders.tonemap;
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(m_outputX, m_outputY, m_displayWidth, m_displayHeight);
+    tonemap.use();
+    setTonemap(tonemap, settings);
+    tonemap.setTex("bloomTexture", bloom ? m_bloom[0].texture : sceneColorTexture(), 1);
+    tonemap.setInt("bloomEnabled", bloom ? 1 : 0);
+    tonemap.setFloat("bloomStrength", settings.bloomStrength);
+    drawFullscreen();
+    endFullscreenPasses(state);
+    return;
+  }
+
   // The display image through the filters. FXAA first, at the render size, so the upscale gets a clean image.
   GLuint image = m_displayColor;
   if (settings.fxaa && shaders.fxaa) {
@@ -306,7 +361,7 @@ void PostProcess::finish(const Shaders &shaders, const Settings &settings) {
   }
   // FSR 1: EASU upscales render size -> screen size, RCAS sharpens. Only while the render size is below the screen's;
   // at 1 or above there is nothing to reconstruct, so the image goes straight on (above 1 it is a plain downsample).
-  const bool upscale = settings.fsr && shaders.easu && shaders.rcas && (m_width < m_displayWidth || m_height < m_displayHeight);
+  const bool upscale = fsrUpscales(settings) && shaders.easu && shaders.rcas;
   if (upscale) {
     PROFILE_GPU("fsr");
     ensureFilterTarget(m_upscaleTarget, m_displayWidth, m_displayHeight);
@@ -352,6 +407,9 @@ void PostProcess::release() {
     glDeleteRenderbuffers(1, &m_renderDepth);
   m_renderFBO = m_renderColor = m_renderDepth = 0;
   m_samples = 0;
+  if (m_sceneColorFBO)
+    glDeleteFramebuffers(1, &m_sceneColorFBO);
+  m_sceneColorFBO = m_shown = 0;
   if (m_sceneFBO)
     glDeleteFramebuffers(1, &m_sceneFBO);
   if (m_sceneColor)

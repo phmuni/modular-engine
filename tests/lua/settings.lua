@@ -17,9 +17,10 @@ test.run(function()
 
   -- The registry
   local names = settings.names()
-  test.eq(#names, 17)
+  test.eq(#names, 20)
   for _, name in ipairs({ "masterVolume", "musicVolume", "effectsVolume", "fullscreen", "vsync", "resolution",
-                          "renderScale", "msaa", "fxaa", "fsr", "fsrSharpness", "ssao", "ssaoQuality", "lodBias",
+                          "renderScale", "msaa", "fxaa", "fsr", "fsrSharpness", "ssao", "ssaoQuality", "ssaoMethod", "lodBias",
+                          "taa", "volumetricFog",
                           "occlusionCulling", "dynamicResolution", "targetFps" }) do
     test.ok(settings.has(name), name .. " is a setting")
   end
@@ -103,6 +104,17 @@ test.run(function()
   settings.set("ssaoQuality", "Low")
   test.eq(settings.get("ssaoQuality"), "low", "by its text")
   test.eq(settings.set("ssaoQuality", "ultra"), false, "not on the list")
+  test.eq(settings.choices("ssaoMethod"), { "SSAO", "GTAO" })
+  settings.set("ssaoMethod", "gtao")
+  test.eq(engine.ssaoSettings().method, "gtao")
+  test.eq(save.get("engine.ssaoMethod"), "gtao")
+  test.eq(settings.choices("volumetricFog"), { "Off", "Low", "Medium", "High" })
+  settings.set("volumetricFog", "off")
+  test.eq(engine.volumetricFogQuality(), "off")
+  test.eq(save.get("engine.volumetricFog"), "off")
+  settings.set("taa", true)
+  test.eq(engine.taa(), true)
+  test.eq(save.get("engine.taa"), true)
   settings.set("ssao", true)
   test.eq(settings.enabled("ssaoQuality"), true)
   settings.set("ssao", false)

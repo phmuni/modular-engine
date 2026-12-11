@@ -189,6 +189,10 @@ void LuaBindings::bindEngine() {
   api.set_function("msaa", [this]() { return engine.msaa(); });
   api.set_function("setFxaa", [this](bool enabled) { engine.setFxaa(enabled); });
   api.set_function("fxaa", [this]() { return engine.fxaa(); });
+  api.set_function("setTaa", [this](bool enabled) { engine.setTaa(enabled); });
+  api.set_function("taa", [this]() { return engine.taa(); });
+  api.set_function("setTaaSharpness", [this](float amount) { engine.setTaaSharpness(amount); });
+  api.set_function("taaSharpness", [this]() { return engine.taaSharpness(); });
   api.set_function("setFsr", [this](bool enabled) { engine.setFsr(enabled); });
   api.set_function("fsr", [this]() { return engine.fsr(); });
   api.set_function("setFsrSharpness", [this](float stops) { engine.setFsrSharpness(stops); });
@@ -252,6 +256,12 @@ void LuaBindings::bindEngine() {
         LOG_W("[Script] engine.setSsaoSettings: quality is \"low\", \"medium\" or \"high\", not \"%s\"",
               quality->c_str());
     }
+    if (const sol::optional<std::string> method = options["method"]) {
+      if (const auto parsed = aoMethodFromName(*method))
+        settings.method = *parsed;
+      else
+        LOG_W("[Script] engine.setSsaoSettings: method is \"ssao\" or \"gtao\", not \"%s\"", method->c_str());
+    }
     engine.setSsaoSettings(settings);
   });
   api.set_function("ssaoSettings", [this]() {
@@ -260,6 +270,7 @@ void LuaBindings::bindEngine() {
     result["radius"] = settings.radius;
     result["intensity"] = settings.intensity;
     result["quality"] = ssaoQualityName(settings.quality);
+    result["method"] = aoMethodName(settings.method);
     result["halfResolution"] = settings.halfResolution;
     return result;
   });
@@ -321,6 +332,49 @@ void LuaBindings::bindEngine() {
     result["density"] = fog.density;
     return result;
   });
+  // Fog that the lights show in: engine.setVolumetricFog({ density = 0.03 }) turns it on, with only the fields given
+  // changed; engine.setVolumetricFog(false) turns it off. engine.volumetricFog() reads it back.
+  api.set_function("setVolumetricFog", [this](sol::object settings) {
+    VolumetricFog fog = engine.volumetricFog();
+    if (settings.is<bool>()) {
+      fog.enabled = settings.as<bool>();
+    } else if (settings.is<sol::table>()) {
+      const sol::table o = settings.as<sol::table>();
+      fog.enabled = o.get_or("enabled", true);
+      fog.color = o.get_or("color", fog.color);
+      fog.density = o.get_or("density", fog.density);
+      fog.height = o.get_or("height", fog.height);
+      fog.falloff = o.get_or("falloff", fog.falloff);
+      fog.anisotropy = o.get_or("anisotropy", fog.anisotropy);
+      fog.distance = o.get_or("distance", fog.distance);
+      fog.ambient = o.get_or("ambient", fog.ambient);
+    } else {
+      throw std::runtime_error("engine.setVolumetricFog: a table of settings, or false");
+    }
+    engine.setVolumetricFog(fog);
+  });
+  api.set_function("volumetricFog", [this]() {
+    const VolumetricFog fog = engine.volumetricFog();
+    sol::table result = lua.create_table();
+    result["enabled"] = fog.enabled;
+    result["color"] = fog.color;
+    result["density"] = fog.density;
+    result["height"] = fog.height;
+    result["falloff"] = fog.falloff;
+    result["anisotropy"] = fog.anisotropy;
+    result["distance"] = fog.distance;
+    result["ambient"] = fog.ambient;
+    return result;
+  });
+  api.set_function("setVolumetricFogQuality", [this](const std::string &name) {
+    const auto quality = volumetricFogQualityFromName(name);
+    if (!quality)
+      throw std::runtime_error("engine.setVolumetricFogQuality: \"off\", \"low\", \"medium\" or \"high\", not \"" +
+                               name + "\"");
+    engine.setVolumetricFogQuality(*quality);
+  });
+  api.set_function("volumetricFogQuality",
+                   [this]() { return std::string(volumetricFogQualityName(engine.volumetricFogQuality())); });
   // Light added to everything lit (lights have no ambient of their own): engine.setAmbient(vec3(0.5, 0.6, 0.8), 0.3)
   // (intensity 1 without one; engine.setAmbient(vec3(1), 0) is off). engine.ambient() returns the color and intensity.
   api.set_function("setAmbient", [this](const glm::vec3 &color, sol::optional<float> intensity) {

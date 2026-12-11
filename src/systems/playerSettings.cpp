@@ -295,6 +295,7 @@ struct PlayerSettings::Impl {
     }
 
     addToggle("fxaa", "engine.fxaa", [this] { return engine.fxaa(); }, [this](bool on) { engine.setFxaa(on); });
+    addToggle("taa", "engine.taa", [this] { return engine.taa(); }, [this](bool on) { engine.setTaa(on); });
     addToggle("fsr", "engine.fsr", [this] { return engine.fsr(); }, [this](bool on) { engine.setFsr(on); });
 
     {
@@ -331,6 +332,45 @@ struct PlayerSettings::Impl {
         }
       };
       setting.enabled = [this] { return engine.ssao(); };
+      add(std::move(setting));
+    }
+
+    {
+      Setting setting;
+      setting.name = "ssaoMethod";
+      setting.kind = Kind::Choice;
+      setting.saveKey = "engine.ssaoMethod";
+      setting.choices = [] {
+        return std::vector<Choice>{{Value(std::string("ssao")), "SSAO"}, {Value(std::string("gtao")), "GTAO"}};
+      };
+      setting.read = [this] { return Value(std::string(aoMethodName(engine.ssaoSettings().method))); };
+      setting.apply = [this](const Value &value) {
+        if (const auto method = aoMethodFromName(asString(value))) {
+          SsaoSettings current = engine.ssaoSettings();
+          current.method = *method;
+          engine.setSsaoSettings(current);
+        }
+      };
+      setting.enabled = [this] { return engine.ssao(); };
+      add(std::move(setting));
+    }
+
+    {
+      Setting setting;
+      setting.name = "volumetricFog";
+      setting.kind = Kind::Choice;
+      setting.saveKey = "engine.volumetricFog";
+      setting.choices = [] {
+        return std::vector<Choice>{{Value(std::string("off")), "Off"},
+                                   {Value(std::string("low")), "Low"},
+                                   {Value(std::string("medium")), "Medium"},
+                                   {Value(std::string("high")), "High"}};
+      };
+      setting.read = [this] { return Value(std::string(volumetricFogQualityName(engine.volumetricFogQuality()))); };
+      setting.apply = [this](const Value &value) {
+        if (const auto quality = volumetricFogQualityFromName(asString(value)))
+          engine.setVolumetricFogQuality(*quality);
+      };
       add(std::move(setting));
     }
 

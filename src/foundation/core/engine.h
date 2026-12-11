@@ -15,6 +15,7 @@
 #include "components/cubemap.h"
 #include "components/skybox.h"
 #include "rendering/ssao.h"
+#include "rendering/volumetricFog.h"
 #include "components/transform.h"
 #include "foundation/core/app.h"
 #include "foundation/core/collisionLayers.h"
@@ -266,6 +267,12 @@ public:
   // start from fog(). With `matchSky` the fog takes the sky color, so distant things fade into the sky.
   void setFog(const Fog &fog);
   Fog fog();
+  // Fog that the lights show in, shadows and all (see VolumetricFog in components/skybox.h), kept in the same Skybox.
+  // Whether it is drawn, and how finely, is the player's: Medium by default.
+  void setVolumetricFog(const VolumetricFog &fog);
+  VolumetricFog volumetricFog();
+  void setVolumetricFogQuality(VolumetricFogQuality quality);
+  VolumetricFogQuality volumetricFogQuality();
   // Light added to everything lit, from nowhere: color times intensity (0 adds nothing). Lights have no ambient of
   // their own; this and the sky's image-based lighting (setEnvironmentIntensity) are the fill.
   void setAmbient(const glm::vec3 &color, float intensity);
@@ -976,6 +983,14 @@ public:
   // FXAA 3.11 on the tone mapped image, before the upscale and the final composite
   void setFxaa(bool enabled);
   bool fxaa();
+  // Temporal antialiasing (see rendering/taa.h): smooths over time, so it also calms what shimmers, which MSAA does not,
+  // at the cost of a little sharpness (see setTaaSharpness). Off by default; on top of whatever MSAA and FXAA do (with it, MSAA can be off).
+  void setTaa(bool enabled);
+  bool taa();
+  // How much the picture is sharpened while TAA is on, 0 (not at all) to 1; 0.5 by default. FSR, when it upscales,
+  // sharpens instead (setFsrSharpness).
+  void setTaaSharpness(float amount);
+  float taaSharpness();
   // AMD FSR 1 (EASU upscale, RCAS sharpening) in place of the linear stretch while the render scale is below 1; at 1
   // or above it does nothing
   void setFsr(bool enabled);
@@ -987,7 +1002,7 @@ public:
   // it). Call it before initialize() or later (in setup); what the player chose in the pause menu still comes after.
   // Ignored by deterministic runs, which keep the defaults.
   void configureGraphics(const AntialiasingSettings &config);
-  // Ambient occlusion (SSAO): contact shadows in the ambient light where objects meet and in creases (never in direct
+  // Ambient occlusion (SSAO or GTAO, SsaoSettings::method): contact shadows in the ambient light where objects meet and in creases (never in direct
   // lights or emission). On by default. setSsaoSettings clamps radius (0.05 to 10 world units) and intensity (0 to 4;
   // 0 is off); the scene's Skybox keeps radius and intensity (they come back from ssaoSettings), so a level carries
   // its own, and setSsaoSettings writes them into the scene's Skybox when there is one.

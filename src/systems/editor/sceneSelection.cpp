@@ -367,6 +367,7 @@ void EditorUISystem::renderEnvironmentSection(Engine &engine, SystemManager &sys
         ImGui::DragFloat("Fog start##env", &sky.fog.start, 0.5f, 0.0f, 10000.0f);
         ImGui::DragFloat("Fog finish##env", &sky.fog.finish, 0.5f, 0.0f, 10000.0f);
       }
+      drawVolumetricFog(sky.volumetricFog);
     }
   } else {
     ImGui::TextDisabled("No Skybox in this scene");
@@ -666,4 +667,28 @@ void EditorUISystem::renderWorldAreaSection(Engine &engine) {
   ImGui::Text("%s", baseName(area.scene).c_str());
   ImGui::TextDisabled("%s", area.scene.c_str());
   renderWorldAreaFields(engine, m_worldArea);
+}
+
+void EditorUISystem::drawVolumetricFog(VolumetricFog &fog) {
+  ImGui::PushID("volumetricFog");
+  ImGui::Checkbox("Volumetric fog", &fog.enabled);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Air that the lights show in: shafts of sunlight, cones around lamps. Whether it is drawn, and how "
+                      "finely, is the player's setting.");
+  if (fog.enabled) {
+    ImGui::ColorEdit3("Air color", &fog.color.x);
+    ImGui::DragFloat("Air density", &fog.density, 0.0005f, 0.0f, 1.0f, "%.4f");
+    ImGui::DragFloat("Up to height", &fog.height, 0.1f, -10000.0f, 10000.0f, "%.1f");
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Up to this height in the world it is as dense as that; above, it thins out");
+    ImGui::DragFloat("Thins out", &fog.falloff, 0.002f, 0.0f, 10.0f, "%.3f");
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("How fast, per unit of height; 0 is the same everywhere");
+    ImGui::SliderFloat("Toward the light", &fog.anisotropy, 0.0f, 0.95f, "%.2f");
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("How much brighter it is looking toward a light");
+    ImGui::DragFloat("Drawn up to", &fog.distance, 0.5f, 1.0f, 2000.0f, "%.0f");
+    ImGui::DragFloat("Ambient", &fog.ambient, 0.01f, 0.0f, 5.0f, "%.2f");
+  }
+  ImGui::PopID();
 }

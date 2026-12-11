@@ -140,6 +140,16 @@ void Engine::setMsaa(int samples) { renderer().setMsaa(samples); }
 int Engine::msaa() { return renderer().getMsaa(); }
 void Engine::setFxaa(bool enabled) { renderer().setFxaa(enabled); }
 bool Engine::fxaa() { return renderer().getFxaa(); }
+void Engine::setTaa(bool enabled) { m_systemManager.getSystem<RenderSystem>().setTaaEnabled(enabled); }
+bool Engine::taa() { return m_systemManager.getSystem<RenderSystem>().taaEnabled(); }
+void Engine::setTaaSharpness(float amount) { m_systemManager.getSystem<RenderSystem>().setTaaSharpness(amount); }
+float Engine::taaSharpness() { return m_systemManager.getSystem<RenderSystem>().taaSharpness(); }
+void Engine::setVolumetricFogQuality(VolumetricFogQuality quality) {
+  m_systemManager.getSystem<RenderSystem>().setVolumetricFogQuality(quality);
+}
+VolumetricFogQuality Engine::volumetricFogQuality() {
+  return m_systemManager.getSystem<RenderSystem>().volumetricFogQuality();
+}
 void Engine::setFsr(bool enabled) { renderer().setFsr(enabled); }
 bool Engine::fsr() { return renderer().getFsr(); }
 void Engine::setFsrSharpness(float stops) { renderer().setFsrSharpness(stops); }
@@ -150,6 +160,8 @@ void Engine::configureGraphics(const AntialiasingSettings &config) {
   if (m_initialized) {
     setMsaa(config.msaa);
     setFxaa(config.fxaa);
+    setTaa(config.taa);
+    setTaaSharpness(config.taaSharpness);
     setFsr(config.fsr);
     setFsrSharpness(config.fsrSharpness);
     setDynamicResolution(config.dynamicResolution);

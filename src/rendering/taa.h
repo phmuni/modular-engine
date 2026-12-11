@@ -1,0 +1,52 @@
+#pragma once
+// Temporal antialiasing: every frame the scene is drawn shifted by a different part of a pixel, and the pictures are
+// gathered over the frames, so each pixel ends up the average of many places in it. What smooths is time, so it also
+// calms what shimmers (thin things, bright specks, noisy shadows) that MSAA leaves alone.
+//
+// The picture gathered so far has to be moved to where things are now: by the camera's own motion, worked out from the
+// depth, and for what moved by itself (models, animated ones too) by a picture of how far each pixel moved, which only
+// those are drawn into (RenderSystem).
+//
+// It runs on the HDR scene, before bloom, tone mapping and the particles, which are drawn over it without a shift.
+
+#include "rendering/jointBuffer.h"
+#include "rendering/resources/shader.h"
+#include <glad/glad.h>
+#include <glm/glm.hpp>
+#include <optional>
+
+class Taa {
+public:
+  // The frame starts: what to draw the scene with (`projection` shifted by a part of a pixel). `camera` is whose view
+  // it is; another than the last frame's starts the picture again.
+  glm::mat4 begin(const glm::mat4 &view, const glm::mat4 &projection, int width, int height, int camera);
+  // Whether the last frame was drawn with this too, so that what moved since is known
+  bool hasHistory() const { return m_hasHistory; }
+  // Binds the target and the program of what moves; then draw each model that moved, instanced, with the attributes
+  // motion.vert takes
+  void beginMotion(GLuint sceneDepth);
+  // The joints of the last frame, for the models that move by them
+  JointBuffer &beforeJoints();
+  // Blends the frame into the picture; returns it (RGBA16F, the size given to begin)
+  GLuint resolve(GLuint sceneColor, GLuint sceneDepth, GLuint emptyVao);
+  // How many frames were drawn, for patterns that turn
+  int frame() const { return m_frame; }
+  // Off: forgets the picture and frees what it takes
+  void shutdown();
+
+private:
+  int m_width = 0, m_height = 0;
+  int m_frame = 0;
+  int m_camera = -1;
+  bool m_hasHistory = false;
+  GLuint m_color[2] = {}, m_colorFBO[2] = {}; // the picture so far, and the one being made
+  int m_latest = 0;
+  GLuint m_motion = 0, m_motionFBO = 0;
+  glm::vec2 m_shift{0.0f}; // in pixels
+  glm::mat4 m_viewProjection{1.0f}, m_drawnViewProjection{1.0f}, m_projection{1.0f}, m_beforeViewProjection{1.0f};
+  glm::mat4 m_nextBefore{1.0f};
+  std::optional<Shader> m_motionShader, m_resolveShader;
+  std::optional<JointBuffer> m_beforeJoints;
+
+  void releaseTargets();
+};

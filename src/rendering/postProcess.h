@@ -23,14 +23,17 @@ public:
     float bloomThreshold = 1.0f;
     bool gammaCorrect = true; // tone map and encode for display; off for the old, non-linear look
     bool fxaa = false;
+    bool drawnOver = true; // something (particles) draws over the tone mapped image, hidden behind the scene's depth
     bool fsr = false;           // EASU + RCAS instead of the linear stretch, when the render size is below the screen's
     float fsrSharpness = 0.2f;  // RCAS, in stops (0 sharpest)
+    float sharpening = 0.0f;    // of the tone mapped image, 0 to 1; not when FSR upscales, which sharpens by itself
   };
   // The fullscreen shaders finish() runs; the filters are only used when their setting is on
   struct Shaders {
     Shader *bloomDownsample = nullptr;
     Shader *bloomUpsample = nullptr;
     Shader *composite = nullptr;
+    Shader *tonemap = nullptr;
     Shader *fxaa = nullptr;
     Shader *easu = nullptr;
     Shader *rcas = nullptr;
@@ -54,15 +57,23 @@ public:
   // Binds the HDR target and clears it to `clearColor` (linear); the lit passes draw into it
   void beginScene(const glm::vec3 &clearColor);
   // Resolves MSAA (when on), then tone maps the HDR scene into the display target and binds it, depth included, for
-  // the passes that follow
+  // the passes that follow; with nothing to draw over it (Settings::drawnOver) finish does that instead, and the depth
+  // is not resolved
   void resolveToDisplay(Shader &tonemap, const Settings &settings);
+  // Only the first part of that: what passes over the HDR scene (fog, temporal antialiasing) call before it
+  void resolveSamples(bool depth);
+  // The HDR scene's color alone, resolved, to draw over it what reads its depth (sceneDepthTexture)
+  GLuint sceneColorFramebuffer();
+  // What to show in place of the HDR scene, of the same size and format, until the next beginScene
+  void replaceScene(GLuint color) { m_shown = color; }
+  GLuint emptyVao() const { return m_emptyVAO; }
   // The framebuffer the scene draws into (0 before resize): passes that bind their own targets come back to it
   // (the multisampled one while MSAA is on)
   GLuint sceneFramebuffer() const { return m_renderFBO ? m_renderFBO : m_sceneFBO; }
   // The single-sample, resolved HDR scene color (RGBA16F) and depth (DEPTH_COMPONENT24, GL_NEAREST, no compare mode),
-  // valid from resolveToDisplay() on, at the render size. Passes that sample the scene or its depth (SSAO...) read
+  // valid from resolveToDisplay() on (with MSAA the depth only under Settings::drawnOver), at the render size. Passes that sample the scene or its depth (SSAO...) read
   // these, never the multisampled buffers. 0 before resize().
-  GLuint sceneColorTexture() const { return m_sceneColor; }
+  GLuint sceneColorTexture() const { return m_shown ? m_shown : m_sceneColor; }
   GLuint sceneDepthTexture() const { return m_sceneDepth; }
   // Bloom of the HDR scene and the display image's filters (FXAA, FSR), composed onto the screen (framebuffer 0)
   void finish(const Shaders &shaders, const Settings &settings);
@@ -90,6 +101,9 @@ private:
   // Single-sample scene: the target itself without MSAA, the resolve target with it
   GLuint m_sceneFBO = 0;
   GLuint m_sceneColor = 0;
+  GLuint m_shown = 0; // see replaceScene
+  GLuint m_sceneColorFBO = 0; // with no depth; made when first asked for
+  bool m_resolvedColor = false, m_resolvedDepth = false; // this frame's samples were
   GLuint m_sceneDepth = 0; // a texture, so later passes can sample it
   // With MSAA: the multisampled buffers the lit passes draw into
   GLuint m_renderFBO = 0;
@@ -114,7 +128,10 @@ private:
   void ensureFilterTarget(FilterTarget &target, int width, int height);
   static void releaseFilterTarget(FilterTarget &target);
   bool createMultisampleTargets(int samples);
-  void resolveMultisample();
+  void resolveMultisample(bool depth);
+  bool fsrUpscales(const Settings &settings) const;
+  void setTonemap(Shader &tonemap, const Settings &settings);
+  bool straightToScreen(const Settings &settings) const;
   void drawFullscreen();
 
   // Fullscreen passes run without depth, culling or blending and filled even in wireframe mode

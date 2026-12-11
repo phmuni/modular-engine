@@ -7,6 +7,9 @@ layout(location = 2) out vec4 CaptureMaterial;  // roughness, metallic, occlusio
 layout(location = 3) out vec4 CaptureEmission;
 uniform vec4 captureDepth;
 uniform float captureEmission; // 1 over the brightest
+#elif defined(VOLUMETRIC_FOG)
+layout(location = 0) out vec4 FragColor; // the light the fog adds; alpha: how much of what is behind it is seen
+layout(location = 1) out float FogDepth; // how deep the pixel is, for the blur
 #else
 out vec4 FragColor;
 #endif
@@ -52,6 +55,14 @@ vec3 FragPos;
 vec3 Normal;
 const vec2 LightmapUv = vec2(0.0);
 uniform float LightmapCode; // -1
+#elif defined(VOLUMETRIC_FOG)
+// Not a surface: the air in front of one (see volumetricFog.h). FragPos is where in it
+in vec2 TexCoords;
+vec3 FragPos;
+vec3 Normal;
+const vec4 Tangent = vec4(0.0);
+const vec2 LightmapUv = vec2(0.0);
+const float LightmapCode = -1.0;
 #else
 in vec3 FragPos;
 in vec3 Normal;
@@ -97,7 +108,12 @@ layout(std140) uniform ClusterIndices7 { uvec4 clusterIndices7[CLUSTER_INDEX_BLO
 uniform int directionalCount;
 uniform vec2 clusterTileScale; // grid tiles per pixel
 uniform vec2 clusterZ;         // log2(view depth) * x + y is the depth slice
+#ifdef NO_BAKED
+// For a scene with no lightmaps, light probes or cubemaps: compiled without what reads them
+const int lightHeatMap = 0, probeCount = 0, lightVolumeCount = 0;
+#else
 uniform int lightHeatMap;      // debug: color the scene by how many lights its cluster has
+#endif
 
 // Sun shadow: cascades fitted to the view (EngineConfig::SHADOW_CASCADES layers), compared and filtered in hardware
 uniform sampler2DArrayShadow shadowMap;
@@ -123,7 +139,9 @@ uniform sampler2D iblBrdf; // split-sum scale and bias by (NdotV, roughness)
 // Reflection probes (reflectionProbes.h): up to 4 whose boxes overlap what is drawn, picked on the CPU per draw. Each
 // brings its box, its diffuse light as spherical harmonics and a layer of the cube map array (reflections, pre-filtered
 // like the sky's). Inside a box a probe replaces the sky, fading in over its blend distance from the box's edges.
+#ifndef NO_BAKED
 uniform int probeCount;
+#endif
 uniform vec3 probeCenter[4];
 uniform vec3 probeMin[4];
 uniform vec3 probeMax[4];
@@ -132,7 +150,9 @@ uniform vec3 probeSh[36];  // 9 per probe
 uniform samplerCubeArray probeCubes; // layers 0 and 1: the sky's irradiance (32 across, at mip level 2) and reflections, then the probes
 // Baked light probes (lightProbes.h): grids of points with the light reaching them, which take the place of the sky's
 // and the cubemaps' diffuse light inside their boxes. Up to 8 volumes, the smallest first.
+#ifndef NO_BAKED
 uniform int lightVolumeCount;
+#endif
 uniform vec4 lightVolumeMin[8];  // xyz the box's corner, w blend distance
 uniform vec4 lightVolumeMax[8];  // xyz the other corner, w intensity
 uniform vec4 lightVolumeGrid[8]; // xyz points along each axis, w the volume's first layer in the texture
@@ -170,6 +190,8 @@ uniform float fogStart;
 uniform float fogFinish;
 uniform float fogDensity;
 
+uniform float textureBias; // how much sharper a version of the textures to read (below 0), for TAA, which smooths them
+
 // Ambient occlusion (see ssao.h): darkens the ambient light only, never a direct light or emission. Off (useAmbientOcclusion
 // 0) for the transparent pass and when SSAO is off, which leaves the ambient exactly as it was.
 uniform sampler2D aoTexture;
@@ -178,6 +200,10 @@ uniform vec2 aoTexel; // 1 / the render size
 // The depth prepass (RenderSystem) runs this same program with only what decides coverage: the vertex shader's
 // position, then the mask and custom discards, and nothing else
 uniform int depthOnly;
+#ifdef ALPHA_MASK
+// A model dissolving into its impostor: the pixels whose noise is from x to y are drawn (0 to 1: all of them)
+uniform vec2 impostorFade = vec2(0.0, 1.0);
+#endif
 
 vec3 toLinear(vec3 c) { return gammaCorrect == 1 ? pow(c, vec3(2.2)) : c; }
 
@@ -223,6 +249,7 @@ vec4 lightmapDirection; // rgb the direction it comes from, a mask channel 1
 
 void readLightmap()
 {
+#ifndef NO_BAKED
     if (LightmapCode < 0.0)
         return;
     int code = int(LightmapCode + 0.5);
@@ -242,6 +269,7 @@ void readLightmap()
         light = min(light - 1 + int(info.y), 63);
         lightmapLight.rgb += textureLod(lightmaps, vec3(LightmapUv, at), 0.0).rgb * lightFlickers[light >> 2][light & 3];
     }
+#endif
 }
 
 // How much of a light the static scene hides from here, as it was baked (0 when that is not known)
@@ -637,6 +665,8 @@ void readImpostor(out vec4 color, out vec3 emitted)
     vec3 normalSum = vec3(0.0);
     float distanceSum = 0.0;
     for (int i = 0; i < 3; ++i) {
+        if (ImpostorWeights[i] <= 0.0)
+            continue;
         vec3 axis = ImpostorViews[i].xyz;
         vec2 cell = vec2(mod(ImpostorViews[i].w + 0.5, IMPOSTOR_VIEWS) - 0.5, floor((ImpostorViews[i].w + 0.5) / IMPOSTOR_VIEWS));
         cell.x = floor(cell.x + 0.5);
@@ -737,8 +767,8 @@ void readTerrain(inout vec3 normal, out vec3 color, out float roughness) {
     vec2 bumps = vec2(0.0);
     for (int i = 0; i < 4; ++i) {
         vec3 place = vec3(FragPos.xz * terrainTiles[i] * vec2(1.0, -1.0), float(i));
-        vec3 texel = texture(terrainColors, place).rgb;
-        vec2 bump = texture(terrainNormals, place).rg * 2.0 - 1.0;
+        vec3 texel = texture(terrainColors, place, textureBias).rgb;
+        vec2 bump = texture(terrainNormals, place, textureBias).rg * 2.0 - 1.0;
         color += weights[i] * texel * terrainLayers[i].rgb;
         bumps += weights[i] * bump;
         roughness += weights[i] * terrainLayers[i].a;
@@ -749,8 +779,136 @@ void readTerrain(inout vec3 normal, out vec3 color, out float roughness) {
 }
 #endif
 
+#ifdef VOLUMETRIC_FOG
+uniform sampler2D sceneDepth; // twice the size of this picture
+uniform vec4 projInfo;        // see ssao.frag
+uniform mat3 viewToWorld;
+uniform vec3 airColor;
+uniform vec3 airAmbient;  // the light from everywhere
+uniform vec4 airShape;    // density, the height it starts to thin above, how fast, how far it is drawn
+uniform float airForward; // how much of the light goes on the way it was going
+uniform int airSteps;
+uniform int airFrame;
+
+// How much light that comes from one direction is turned to another (Henyey-Greenstein; 1 for evenly to all)
+float turned(float cosine)
+{
+    float g = airForward;
+    return (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * cosine, 1e-4), 1.5);
+}
+
+float sunReaches(float depth)
+{
+    if (useShadows == 0) return 1.0;
+    for (int i = 0; i < cascadeCount; ++i) {
+        if (depth < cascadeSplits[i]) {
+            vec3 at = (cascadeMatrices[i] * vec4(FragPos, 1.0)).xyz * 0.5 + 0.5;
+            return at.z > 1.0 ? 1.0 : texture(shadowMap, vec4(at.xy, float(i), at.z - 0.0005));
+        }
+    }
+    return 1.0;
+}
+
+// What a directional light gives the air along the ray, where nothing is in its way
+vec3 sunLight(int i, vec3 ray)
+{
+    Light sun = makeLight(directionalData[i * 5], directionalData[i * 5 + 1], directionalData[i * 5 + 2],
+                          directionalData[i * 5 + 3], directionalData[i * 5 + 4]);
+    return toLinear(sun.color) * sun.intensity * 0.25 * turned(dot(ray, normalize(-sun.direction)));
+}
+
+// The light of the lamps that reaches FragPos and turns toward the camera, which looks along `ray`
+vec3 lampLight(vec3 ray, float depth)
+{
+    vec3 light = vec3(0.0);
+    ivec2 tile = min(ivec2(gl_FragCoord.xy * 2.0 * clusterTileScale), ivec2(CLUSTER_GRID_X - 1, CLUSTER_GRID_Y - 1));
+    int slice = clamp(int(floor(log2(max(depth, 1e-3)) * clusterZ.x + clusterZ.y)), 0, CLUSTER_GRID_Z - 1);
+    int cluster = (slice * CLUSTER_GRID_Y + tile.y) * CLUSTER_GRID_X + tile.x;
+    uint entry = clusterGrid[cluster >> 2][cluster & 3];
+    int listStart = int(entry >> 9u), count = int(entry & 511u);
+    for (int k = 0; k < count; ++k) {
+        uint word = indexWord(listStart + k);
+        int base = int((word >> uint(((listStart + k) & 3) * 8)) & 255u) * 5;
+        Light lamp = makeLight(lightData[base], lightData[base + 1], lightData[base + 2], lightData[base + 3],
+                               lightData[base + 4]);
+        vec3 toLight = lamp.position - FragPos;
+        float dist = length(toLight);
+        if (dist >= lamp.range)
+            continue;
+        vec3 direction = toLight / max(dist, 1e-4);
+        // As shadeLight does
+        float ratio = dist / lamp.range;
+        float window = 1.0 - ratio * ratio * ratio * ratio;
+        float core = dist * 25.0 / lamp.range;
+        float amount = window * window / (1.0 + core * core);
+        if (lamp.type == 2)
+            amount *= clamp((dot(direction, normalize(-lamp.direction)) - lamp.outerCutOff) /
+                                max(lamp.cutOff - lamp.outerCutOff, 1e-5), 0.0, 1.0);
+        if (amount <= 0.0)
+            continue;
+        if (lamp.shadowSlot >= 0 && dist < lamp.shadowFar)
+            amount *= texture(pointShadowMaps, vec4(-toLight, float(lamp.shadowSlot)),
+                              cubeFaceDepth(-toLight, lamp.shadowFar));
+        light += toLinear(lamp.color) * lamp.intensity * 0.25 * amount * turned(dot(ray, direction));
+    }
+    return light;
+}
+
 void main()
 {
+    ivec2 depthSize = textureSize(sceneDepth, 0);
+    ivec2 pixel = min(ivec2(gl_FragCoord.xy) * 2, depthSize - 1);
+    float stored = texelFetch(sceneDepth, pixel, 0).r;
+    float depth = projInfo.w / (stored * 2.0 - 1.0 + projInfo.z);
+    FogDepth = depth;
+
+    vec2 ndc = (vec2(pixel) + 0.5) / vec2(depthSize) * 2.0 - 1.0;
+    vec3 along = vec3(ndc * projInfo.xy, -1.0); // one unit of depth of the ray
+    float perDepth = length(along);
+    vec3 ray = viewToWorld * along / perDepth;
+    float end = stored >= 1.0 ? airShape.w : min(depth * perDepth, airShape.w);
+
+    // Where in its step each pixel looks: a 4x4 pattern, which the blur averages out
+    ivec2 cell = ivec2(gl_FragCoord.xy) & 3;
+    const float bayer[16] = float[](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+    float start = fract((bayer[cell.y * 4 + cell.x] + 0.5) / 16.0 + float(airFrame) * 0.61803399);
+
+    // The first directional light has shadows; the others reach everywhere, as the ambient does
+    vec3 everywhere = airAmbient, sun = directionalCount > 0 ? sunLight(0, ray) : vec3(0.0);
+    for (int i = 1; i < directionalCount; ++i)
+        everywhere += sunLight(i, ray);
+
+    vec3 light = vec3(0.0);
+    float left = 1.0, to = 0.0;
+    for (int i = 0; i < airSteps; ++i) {
+        // Short steps near the camera, longer ones away
+        float from = to, part = float(i + 1) / float(airSteps);
+        to = part * sqrt(part) * end;
+        float at = mix(from, to, start);
+        FragPos = viewPos + ray * at;
+        float density = airShape.x * exp(-airShape.z * max(FragPos.y - airShape.y, 0.0));
+        if (density < 1e-6)
+            continue;
+        // What is lit along the step and gets through the rest of it
+        float through = exp(-density * (to - from));
+        vec3 here = everywhere + lampLight(ray, at / perDepth);
+        if (directionalCount > 0)
+            here += sun * sunReaches(at / perDepth);
+        light += left * (1.0 - through) * airColor * here;
+        left *= through;
+        if (left < 0.005)
+            break;
+    }
+    FragColor = vec4(light, left);
+}
+#else
+void main()
+{
+#ifdef ALPHA_MASK
+    float fadeNoise = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+    if (fadeNoise < impostorFade.x || fadeNoise >= impostorFade.y)
+        discard;
+#endif
 #ifdef IMPOSTOR
     vec4 impostorColor;
     vec3 impostorEmission;
@@ -769,7 +927,7 @@ void main()
 
 #if !defined(IMPOSTOR) && !defined(TERRAIN)
     // Sampled unconditionally, like the other textures; without a normal map the result is not used
-    vec2 normalTexel = texture(material.normal, TexCoords).rg * 2.0 - 1.0;
+    vec2 normalTexel = texture(material.normal, TexCoords, textureBias).rg * 2.0 - 1.0;
     if (useNormalMap == 1 && dot(Tangent.xyz, Tangent.xyz) > 0.0) {
         // Tangent frame: the tangent made perpendicular to the interpolated normal, the bitangent from their cross
         vec3 tangent = normalize(Tangent.xyz - normal * dot(normal, Tangent.xyz));
@@ -794,11 +952,11 @@ void main()
     readTerrain(normal, diffuseSample.rgb, roughness);
 #else
     // Sampled unconditionally: texture lookups in a branch get unreliable derivatives at triangle edges
-    vec4 diffuseTexel = texture(material.diffuse, TexCoords);
-    vec3 metallicRoughnessTexel = texture(material.metallicRoughness, TexCoords).rgb;
+    vec4 diffuseTexel = texture(material.diffuse, TexCoords, textureBias);
+    vec3 metallicRoughnessTexel = texture(material.metallicRoughness, TexCoords, textureBias).rgb;
     float metallic = clamp(material.metallic * metallicRoughnessTexel.b, 0.0, 1.0);
     float roughness = clamp(material.roughness * metallicRoughnessTexel.g, 0.0, 1.0);
-    float materialOcclusion = 1.0 + material.occlusionStrength * (texture(material.occlusionMap, TexCoords).r - 1.0);
+    float materialOcclusion = 1.0 + material.occlusionStrength * (texture(material.occlusionMap, TexCoords, textureBias).r - 1.0);
     vec4 diffuseSample = useSolidDiffuseColor == 1 ? vec4(solidDiffuseColor, 1.0)
                                                    : diffuseTexel * vec4(baseColorFactor.rgb, 1.0);
     diffuseSample.a *= baseColorFactor.a;
@@ -831,9 +989,11 @@ void main()
         cutCoverage = min(cutCoverage, clamp((diffuseSample.a - alphaCutoff) / max(fwidth(diffuseSample.a), 1e-4) + 0.5, 0.0, 1.0));
     else if (diffuseSample.a < alphaCutoff)
         discard;
+    if (cutCoverage <= 0.0)
+        discard; // covers no sample: not worth lighting
 #endif
     if (depthOnly == 1) {
-        FragColor = vec4(0.0);
+        FragColor = vec4(0.0, 0.0, 0.0, cutCoverage); // of the samples, with alpha-to-coverage
         return;
     }
 #ifdef IMPOSTOR_CAPTURE
@@ -851,7 +1011,7 @@ void main()
 #elif defined(TERRAIN)
     vec3 emissionResult = vec3(0.0);
 #else
-    vec3 emissionTex = texture(material.emission, TexCoords).rgb;
+    vec3 emissionTex = texture(material.emission, TexCoords, textureBias).rgb;
     vec3 emissionResult = toLinear(material.emissionColor) * material.emissionStrength * toLinear(emissionTex);
 #endif
 #ifdef CUSTOM_SURFACE
@@ -926,3 +1086,4 @@ void main()
     FragColor = vec4(max(result, vec3(0.0)), alpha * opacity);
 #endif
 }
+#endif

@@ -346,3 +346,57 @@ TEST_CASE(impostor_choice_and_view_distance_are_saved_with_the_scene) {
     CHECK_NEAR(engine.camera().viewDistance(), 750.0f, 1e-3f);
   });
 }
+
+// Getting farther or nearer, a model dissolves into its impostor and back: both are drawn for a moment, in pixels of
+// their own, with no hole between them. A cut to another view switches at once.
+TEST_CASE(impostor_dissolves_into_the_model_and_back) {
+  auto ball = std::make_shared<GameEntity>();
+  const std::string dir = testing::tempDir("impostor_fade");
+  auto place = [&engine, ball](float pixels) {
+    engine.get<Transform>(ball->id()).position = glm::vec3(0, 0, -distanceForPixels(engine, *ball, pixels));
+  };
+  auto fade = [&engine, ball]() { return modelOf(engine, *ball).impostorFade; };
+  steps.step(0, [&engine, ball, place]() {
+    plainScene(engine);
+    *ball = engine.create("Ball", Desc(kSphere));
+    modelOf(engine, *ball).impostor = ImpostorMode::Yes;
+    place(50.0f); // the pictures are taken
+  });
+  steps.step(6, [fade, place]() {
+    CHECK_EQ(fade(), 1.0f); // something new: at once
+    place(200.0f);
+  });
+  steps.step(3, [fade, place]() {
+    CHECK_EQ(fade(), 0.0f);
+    place(84.0f);
+  });
+  steps.step(8, [&engine, ball, fade, dir]() {
+    CHECK(fade() > 0.2f && fade() < 0.8f);
+    CHECK(modelOf(engine, *ball).drawnAsImpostor);
+    CHECK_EQ(renderOf(engine).impostorCount(), 1);
+    CHECK(statsOf(engine).triangles > 100); // the mesh too
+    engine.captureScreenshot(dir + "/a.bmp", 0.0f, false);
+  });
+  steps.step(2, [dir]() {
+    const Image image = readImage(dir + "/a.bmp");
+    for (int y = image.height / 2 - 20; y < image.height / 2 + 20; ++y)
+      for (int x = image.width / 2 - 20; x < image.width / 2 + 20; ++x)
+        if (!image.inside(size_t(y) * image.width + x)) {
+          testing::context().fail("a hole in the middle of the ball");
+          return;
+        }
+  });
+  steps.step(30, [&engine, fade, place]() {
+    CHECK_EQ(fade(), 1.0f);
+    CHECK_EQ(statsOf(engine).triangles, 2);
+    place(105.0f);
+  });
+  steps.step(8, [&engine, ball, fade]() {
+    CHECK(fade() > 0.2f && fade() < 0.8f);
+    CHECK(!modelOf(engine, *ball).drawnAsImpostor);
+  });
+  steps.step(30, [&engine, fade]() {
+    CHECK_EQ(fade(), 0.0f);
+    CHECK_EQ(renderOf(engine).impostorCount(), 0);
+  });
+}

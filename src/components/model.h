@@ -47,6 +47,8 @@ struct Model {
   ImpostorMode impostor{ImpostorMode::Auto};
   // Whether it was, in the last frame. Set by the render system; not saved.
   bool drawnAsImpostor{false};
+  // How much of it is the impostor now: between 0 and 1 while one dissolves into the other
+  float impostorFade{0.0f};
   // Set each frame by the engine; not saved
   FarState farState{FarState::None};
   // The level it was drawn at in the last frame (0 is full detail). Set by the render system; not saved.

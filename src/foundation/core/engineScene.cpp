@@ -966,6 +966,13 @@ Fog Engine::fog() {
   return sky ? sky->fog : Fog();
 }
 
+void Engine::setVolumetricFog(const VolumetricFog &fog) { sceneSky().volumetricFog = fog; }
+
+VolumetricFog Engine::volumetricFog() {
+  const Skybox *sky = findSceneSky();
+  return sky ? sky->volumetricFog : VolumetricFog();
+}
+
 void Engine::setAmbient(const glm::vec3 &color, float intensity) {
   Skybox &sky = sceneSky();
   sky.ambientColor = color;

@@ -47,6 +47,12 @@ test.run(function()
   test.eq(engine.ssaoSettings().quality, "low", "any case")
   engine.setSsaoSettings { quality = "ultra" } -- not a quality: ignored
   test.eq(engine.ssaoSettings().quality, "low")
+  test.eq(engine.ssaoSettings().method, "ssao", "the default")
+  engine.setSsaoSettings { method = "GTAO" }
+  test.eq(engine.ssaoSettings().method, "gtao", "any case")
+  wait()
+  engine.setSsaoSettings { method = "hbao" } -- not one: ignored
+  test.eq(engine.ssaoSettings().method, "gtao")
   engine.setSsaoSettings { halfResolution = false }
   test.eq(engine.ssaoSettings().halfResolution, false)
   wait()

@@ -5,12 +5,14 @@
 
 void bindJointSampler(GLuint program) {
   const GLint location = glGetUniformLocation(program, "jointData");
-  if (location == -1)
+  const GLint before = glGetUniformLocation(program, "beforeJointData");
+  if (location == -1 && before == -1)
     return;
   GLint previous = 0;
   glGetIntegerv(GL_CURRENT_PROGRAM, &previous);
   glUseProgram(program);
-  glUniform1i(location, kJointBufferUnit);
+  glUniform1i(location, kJointBufferUnit); // -1 is ignored
+  glUniform1i(before, kBeforeJointBufferUnit);
   glUseProgram(static_cast<GLuint>(previous));
 }
 
@@ -44,7 +46,7 @@ void JointBuffer::appendJoint(std::vector<glm::vec4> &texels, const glm::mat4 &m
 void JointBuffer::bind(bool attach) const {
   GLint previous = GL_TEXTURE0;
   glGetIntegerv(GL_ACTIVE_TEXTURE, &previous);
-  glActiveTexture(GL_TEXTURE0 + kJointBufferUnit);
+  glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(m_unit));
   glBindTexture(GL_TEXTURE_BUFFER, m_texture);
   if (attach)
     glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, m_buffer);

@@ -247,6 +247,14 @@ void ParticleSystem::update(float deltaTime) {
   });
 }
 
+bool ParticleSystem::anyVisible() {
+  bool any = false;
+  m_componentManager.forEachComponent<ParticleEmitter>([&](Entity entity, ParticleEmitter &emitter) {
+    any = any || (!emitter.particles.empty() && !m_componentManager.has<Hidden>(entity));
+  });
+  return any;
+}
+
 void ParticleSystem::render(SystemManager &systemManager) {
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
   auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
@@ -295,6 +303,10 @@ void ParticleSystem::render(SystemManager &systemManager) {
   shader.setMat4("projection", projection);
   const SceneEnvironment &environment = systemManager.getSystem<RenderSystem>().getEnvironment();
   shader.setInt("fogMode", environment.fogMode);
+  const VolumetricFog &air = environment.air;
+  shader.setVec4("airShape", glm::vec4(air.enabled ? air.density : 0.0f, air.height, air.falloff, air.distance));
+  if (air.enabled)
+    shader.setVec3("viewPos", glm::vec3(glm::inverse(view)[3]));
   // Sizes are in pixels of the scene's target: at another render scale they grow with it, so a particle looks the same
   shader.setFloat("pointScale", renderer.getDrawScale());
   if (environment.fogMode != 0) {

@@ -122,6 +122,7 @@ void Engine::shutdown() {
   Profiler::global().shutdown(); // its GL queries, while the context is alive
   auto &renderSystem = m_systemManager.getSystem<RenderSystem>();
   renderSystem.shutdownSsao();
+  renderSystem.shutdownTaaAndFog();
   renderSystem.shutdownLights();
   renderSystem.shutdownIbl();
   renderSystem.shutdownOcclusion();
@@ -909,6 +910,8 @@ bool Engine::loadResources() {
   renderer.setRenderScale(m_windowConfig.renderScale); // before init: it makes the targets at that size
   renderer.setMsaa(m_graphicsConfig.msaa);              // ... and with that many samples
   renderer.setFxaa(m_graphicsConfig.fxaa);
+  setTaa(m_graphicsConfig.taa);
+  setTaaSharpness(m_graphicsConfig.taaSharpness);
   renderer.setFsr(m_graphicsConfig.fsr);
   renderer.setFsrSharpness(m_graphicsConfig.fsrSharpness);
   setDynamicResolution(m_graphicsConfig.dynamicResolution);
@@ -935,6 +938,12 @@ bool Engine::loadResources() {
   const uint32_t terrainShadow = resourceSystem.loadShader(
       EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX), EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_SHADOW),
       "#define TERRAIN\n");
+  // The same without baked light, which scenes that have none are drawn with
+  const std::pair<uint32_t, uint32_t> unbaked[] = {
+      {baseShader, litVariant("#define NO_BAKED\n")},
+      {maskShader, litVariant("#define NO_BAKED\n#define ALPHA_MASK\n")},
+      {impostor, litVariant("#define NO_BAKED\n#define IMPOSTOR\n#define ALPHA_MASK\n")},
+      {terrainShader, litVariant("#define NO_BAKED\n#define TERRAIN\n")}};
   auto fullscreen = [&](const char *fragment) {
     return resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_FULLSCREEN),
                                      EngineConfig::resolvePath(fragment));
@@ -964,8 +973,10 @@ bool Engine::loadResources() {
   m_systemManager.getSystem<RenderSystem>().setPostProcessShaders(tonemap, bloomDownsample, bloomUpsample, composite);
   m_systemManager.getSystem<RenderSystem>().setAntialiasingShaders(fxaa, fsrEasu, fsrRcas);
   m_systemManager.getSystem<RenderSystem>().setSkyboxShader(skybox);
-  m_systemManager.getSystem<RenderSystem>().setImpostorShaders(impostor, impostorCapture);
+  m_systemManager.getSystem<RenderSystem>().setImpostorShaders(impostor, impostorCapture, maskShader);
   m_systemManager.getSystem<RenderSystem>().setTerrainShaders(terrainShader, terrainShadow);
+  for (const auto &[shader, variant] : unbaked)
+    m_systemManager.getSystem<RenderSystem>().setUnbakedVariant(shader, variant);
   m_systemManager.getSystem<RenderSystem>().setEditorGridShader(editorGrid);
   m_systemManager.getSystem<RenderSystem>().setEntityManager(&m_entityManager);
 

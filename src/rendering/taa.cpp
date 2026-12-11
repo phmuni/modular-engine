@@ -1,0 +1,166 @@
+// Temporal antialiasing (see taa.h).
+
+#include "rendering/taa.h"
+#include "foundation/core/config.h"
+#include "foundation/core/logger.h"
+#include <algorithm>
+
+namespace {
+constexpr int kShifts = 8;
+constexpr float kStill = 10000.0f; // in the picture of what moved: nothing did
+
+// The Halton sequence: numbers from 0 to 1 that stay evenly spread however many are taken
+float halton(int index, int base) {
+  float result = 0.0f, share = 1.0f;
+  for (; index > 0; index /= base) {
+    share /= static_cast<float>(base);
+    result += share * static_cast<float>(index % base);
+  }
+  return result;
+}
+
+GLuint createTarget(GLenum format, GLenum components, GLenum filter, int width, int height, GLuint &framebuffer) {
+  GLuint texture = 0;
+  glGenTextures(1, &texture);
+  glBindTexture(GL_TEXTURE_2D, texture);
+  glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(format), width, height, 0, components, GL_FLOAT, nullptr);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, static_cast<GLint>(filter));
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, static_cast<GLint>(filter));
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  glGenFramebuffers(1, &framebuffer);
+  glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+  if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+    LOG_E("[Taa] A target is incomplete");
+  return texture;
+}
+} // namespace
+
+glm::mat4 Taa::begin(const glm::mat4 &view, const glm::mat4 &projection, int width, int height, int camera) {
+  width = std::max(width, 1);
+  height = std::max(height, 1);
+  if (!m_resolveShader) {
+    m_resolveShader.emplace(EngineConfig::resolvePath("../assets/shaders/fullscreen.vert"),
+                            EngineConfig::resolvePath("../assets/shaders/taa.frag"));
+    m_motionShader.emplace(EngineConfig::resolvePath("../assets/shaders/motion.vert"),
+                           EngineConfig::resolvePath("../assets/shaders/motion.frag"));
+  }
+  if (width != m_width || height != m_height) {
+    releaseTargets();
+    m_width = width;
+    m_height = height;
+    GLint previous = 0;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previous);
+    for (int i = 0; i < 2; ++i)
+      m_color[i] = createTarget(GL_RGBA16F, GL_RGBA, GL_LINEAR, width, height, m_colorFBO[i]);
+    m_motion = createTarget(GL_RG16F, GL_RG, GL_NEAREST, width, height, m_motionFBO);
+    glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previous));
+  }
+  if (camera != m_camera)
+    m_hasHistory = false;
+  m_camera = camera;
+  ++m_frame;
+
+  const int step = m_frame % kShifts + 1;
+  m_shift = glm::vec2(halton(step, 2), halton(step, 3)) - 0.5f;
+  glm::mat4 drawn = projection;
+  // A perspective divides by -z, so what this adds to x and y comes out as the same share of the picture at any depth
+  drawn[2][0] -= m_shift.x * 2.0f / static_cast<float>(width);
+  drawn[2][1] -= m_shift.y * 2.0f / static_cast<float>(height);
+  m_projection = drawn;
+  m_viewProjection = projection * view;
+  m_drawnViewProjection = drawn * view;
+  m_beforeViewProjection = m_nextBefore;
+  m_nextBefore = m_viewProjection;
+  return drawn;
+}
+
+void Taa::beginMotion(GLuint sceneDepth) {
+  glBindFramebuffer(GL_FRAMEBUFFER, m_motionFBO);
+  glViewport(0, 0, m_width, m_height);
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_BLEND);
+  const GLfloat still[4] = {kStill, kStill, 0.0f, 0.0f};
+  glClearBufferfv(GL_COLOR, 0, still);
+  m_motionShader->use();
+  m_motionShader->setTex("depthTexture", sceneDepth, 0);
+  m_motionShader->setVec4("projInfo", glm::vec4(1.0f / m_projection[0][0], 1.0f / m_projection[1][1],
+                                                m_projection[2][2], m_projection[3][2]));
+  m_motionShader->setMat4("drawnViewProjection", m_drawnViewProjection);
+  m_motionShader->setMat4("viewProjection", m_viewProjection);
+  m_motionShader->setMat4("beforeViewProjection", m_beforeViewProjection);
+}
+
+JointBuffer &Taa::beforeJoints() {
+  if (!m_beforeJoints) {
+    m_beforeJoints.emplace(kBeforeJointBufferUnit);
+    m_beforeJoints->init();
+  }
+  return *m_beforeJoints;
+}
+
+GLuint Taa::resolve(GLuint sceneColor, GLuint sceneDepth, GLuint emptyVao) {
+  const int target = 1 - m_latest;
+  GLint polygonMode[2] = {GL_FILL, GL_FILL};
+  glGetIntegerv(GL_POLYGON_MODE, polygonMode);
+  const GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST), cullFace = glIsEnabled(GL_CULL_FACE),
+                  blend = glIsEnabled(GL_BLEND);
+  glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_CULL_FACE);
+  glDisable(GL_BLEND);
+
+  glBindFramebuffer(GL_FRAMEBUFFER, m_colorFBO[target]);
+  glViewport(0, 0, m_width, m_height);
+  m_resolveShader->use();
+  m_resolveShader->setTex("sceneTexture", sceneColor, 0);
+  m_resolveShader->setTex("depthTexture", sceneDepth, 1);
+  m_resolveShader->setTex("motionTexture", m_motion, 2);
+  m_resolveShader->setTex("historyTexture", m_color[m_latest], 3);
+  m_resolveShader->setInt("hasHistory", m_hasHistory ? 1 : 0);
+  // In doubles: far from the world's origin the inverse loses too much of what is a difference between frames
+  m_resolveShader->setMat4(
+      "reproject", glm::mat4(glm::dmat4(m_beforeViewProjection) * glm::inverse(glm::dmat4(m_drawnViewProjection))));
+  m_resolveShader->setVec2("shift", m_shift);
+  glBindVertexArray(emptyVao);
+  glDrawArrays(GL_TRIANGLES, 0, 3);
+  glBindVertexArray(0);
+
+  glPolygonMode(GL_FRONT_AND_BACK, static_cast<GLenum>(polygonMode[0]));
+  if (depthTest)
+    glEnable(GL_DEPTH_TEST);
+  if (cullFace)
+    glEnable(GL_CULL_FACE);
+  if (blend)
+    glEnable(GL_BLEND);
+  m_latest = target;
+  m_hasHistory = true;
+  return m_color[target];
+}
+
+void Taa::releaseTargets() {
+  for (int i = 0; i < 2; ++i) {
+    if (m_colorFBO[i])
+      glDeleteFramebuffers(1, &m_colorFBO[i]);
+    if (m_color[i])
+      glDeleteTextures(1, &m_color[i]);
+    m_color[i] = m_colorFBO[i] = 0;
+  }
+  if (m_motionFBO)
+    glDeleteFramebuffers(1, &m_motionFBO);
+  if (m_motion)
+    glDeleteTextures(1, &m_motion);
+  m_motion = m_motionFBO = 0;
+  m_width = m_height = 0;
+  m_hasHistory = false;
+}
+
+void Taa::shutdown() {
+  releaseTargets();
+  if (m_beforeJoints)
+    m_beforeJoints->shutdown();
+  m_beforeJoints.reset();
+  m_motionShader.reset();
+  m_resolveShader.reset();
+}

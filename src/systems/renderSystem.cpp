@@ -15,6 +15,7 @@
 #include "systems/lightSystem.h"
 #include "systems/particleSystem.h"
 #include "systems/resourceSystem.h"
+#include "systems/timeSystem.h"
 #include "systems/transformSystem.h"
 #include "foundation/core/logger.h"
 #include <algorithm>
@@ -149,6 +150,8 @@ static_assert(EngineConfig::SHADOW_CASCADES >= 1 && EngineConfig::SHADOW_CASCADE
 constexpr int kPointShadowUnit = 5;
 // The ambient occlusion texture takes the last of the 16 units a fragment shader is guaranteed
 constexpr int kAmbientOcclusionUnit = 15;
+// With TAA, which smooths what is too fine for the pixels, the textures are read this much sharper (in mip levels)
+constexpr float kTaaTextureBias = -0.5f;
 // The material's occlusion map takes the unit after the point shadows (0 to 4: diffuse, metallic-roughness, emission,
 // normal, the sun's shadow map)
 constexpr int kOcclusionUnit = kPointShadowUnit + 1;
@@ -196,8 +199,8 @@ void RenderSystem::setShadowShaderHandle(uint32_t handle) { m_shadowShaderHandle
 
 template <typename SameRun, typename DrawRun> void RenderSystem::drawInstanceRuns(SameRun sameRun, DrawRun drawRun) {
   auto byKey = [](const InstanceItem &a, const InstanceItem &b) {
-    return std::tie(a.meshHandle, a.indexStart, a.indexCount, a.materialHandle, a.probes) <
-           std::tie(b.meshHandle, b.indexStart, b.indexCount, b.materialHandle, b.probes);
+    return std::tie(a.fade, a.meshHandle, a.indexStart, a.indexCount, a.materialHandle, a.probes) <
+           std::tie(b.fade, b.meshHandle, b.indexStart, b.indexCount, b.materialHandle, b.probes);
   };
   std::stable_sort(m_instanceItems.begin(), m_instanceItems.end(), byKey);
 
@@ -641,11 +644,19 @@ void RenderSystem::updateLods(ComponentManager &componentManager, ResourceSystem
   });
 }
 
-bool RenderSystem::drawnAsImpostor(const Model &model) const { return model.drawnAsImpostor && !m_capturing; }
+bool RenderSystem::drawnAsImpostor(const Model &model) const { return impostorFade(model) == kFadeSteps; }
+
+int RenderSystem::impostorFade(const Model &model) const {
+  if (m_capturing || model.impostorFade <= 0.0f)
+    return 0;
+  if (model.impostorFade >= 1.0f)
+    return kFadeSteps;
+  return std::clamp(static_cast<int>(model.impostorFade * kFadeSteps), 1, kFadeSteps - 1);
+}
 
 void RenderSystem::updateImpostors(ComponentManager &componentManager, ResourceSystem &resourceSystem,
                                    TransformSystem &transformSystem, const glm::mat4 &view,
-                                   const glm::mat4 &projection) {
+                                   const glm::mat4 &projection, float deltaTime) {
   m_impostors.beginFrame();
   m_impostorModels.clear();
   const bool orthographic = projection[3][3] == 1.0f;
@@ -656,13 +667,18 @@ void RenderSystem::updateImpostors(ComponentManager &componentManager, ResourceS
   const float limit = kImpostorPixels * m_lodBias;
   // Becomes one only when well under the limit, so one standing there does not change every frame
   constexpr float kEnterBelow = 0.9f;
+  // Becoming one or no longer, it dissolves in this long; at once when the size is far past the limit (a cut to
+  // another view, something new)
+  constexpr float kFadeSeconds = 0.35f, kCutBelow = 0.75f, kCutAbove = 1.25f;
   // A mesh this cheap is drawn as it is, and a camera this far below one sees what the pictures do not show
   constexpr int kMinMeshTriangles = 64;
   constexpr float kLowestView = -0.4f;
 
   componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
     const bool before = model.drawnAsImpostor;
+    const float fadeBefore = model.impostorFade;
     model.drawnAsImpostor = false;
+    model.impostorFade = 0.0f;
     if (!active || model.impostor == ImpostorMode::No || !model.lod || model.opacity < kSoftOpacityEnter)
       return;
     const Transform *transform = componentManager.tryGet<Transform>(entity);
@@ -679,7 +695,11 @@ void RenderSystem::updateImpostors(ComponentManager &componentManager, ResourceS
     const glm::vec3 center = glm::vec3(modelMatrix * glm::vec4(mesh.getBoundsCenter(), 1.0f));
     const float radius = mesh.getBoundsRadius() * maxScaleOf(modelMatrix);
     const float distance = glm::length(viewPos - center);
-    if (distance <= radius || 2.0f * radius * pixelsPerUnit / distance > limit * (before ? 1.0f : kEnterBelow))
+    if (distance <= radius)
+      return;
+    const float size = 2.0f * radius * pixelsPerUnit / distance;
+    const bool wanted = size <= limit * (before ? 1.0f : kEnterBelow);
+    if (!wanted && (fadeBefore <= 0.0f || size > limit * kCutAbove))
       return;
     if (std::abs(glm::determinant(glm::mat3(modelMatrix))) < 1e-12f)
       return;
@@ -689,12 +709,18 @@ void RenderSystem::updateImpostors(ComponentManager &componentManager, ResourceS
     const Impostors::Atlas *atlas = m_impostors.request(model, resourceSystem, triangles, always);
     if (!atlas)
       return;
-    model.drawnAsImpostor = true;
-    m_impostorModels.push_back({entity, atlas});
+    model.drawnAsImpostor = wanted;
+    const float step = deltaTime / kFadeSeconds;
+    model.impostorFade = !wanted                                ? std::max(fadeBefore - step, 0.0f)
+                         : fadeBefore <= 0.0f && size < limit * kCutBelow ? 1.0f
+                                                                : std::min(fadeBefore + step, 1.0f);
+    if (const int fade = impostorFade(model))
+      m_impostorModels.push_back({entity, atlas, distance, fade});
   });
-  // Drawn one atlas at a time
-  std::stable_sort(m_impostorModels.begin(), m_impostorModels.end(),
-                   [](const ImpostorModel &a, const ImpostorModel &b) { return a.atlas < b.atlas; });
+  // Drawn one atlas at a time, the near ones first, as they hide the ones behind
+  std::sort(m_impostorModels.begin(), m_impostorModels.end(), [](const ImpostorModel &a, const ImpostorModel &b) {
+    return std::tie(a.atlas, b.fade, a.distance, a.entity) < std::tie(b.atlas, a.fade, b.distance, b.entity);
+  });
 
   if (active) {
     PROFILE_GPU("impostor pictures");
@@ -913,6 +939,12 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     view = cameraSystem.getViewMatrix(camera);
     projection = cameraSystem.getProjectionMatrix(camera);
   }
+  // Drawn shifted by a part of a pixel, for the temporal antialiasing to gather
+  const bool taa = m_taaEnabled && !capture;
+  if (taa)
+    projection = m_taa.begin(view, projection, renderer.getRenderWidth(), renderer.getRenderHeight(), cameraEntity);
+  m_movingItems.clear();
+  m_movingModels = 0;
   // From the view matrix rather than Camera::position, which a relative camera offsets by its Transform
   glm::vec3 viewPos = glm::vec3(glm::inverse(view)[3]);
   Frustum frustum(projection * view);
@@ -926,7 +958,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   if (!capture) {
     PROFILE_SCOPE("lod");
     updateLods(componentManager, resourceSystem, transformSystem, view, projection);
-    updateImpostors(componentManager, resourceSystem, transformSystem, view, projection);
+    updateImpostors(componentManager, resourceSystem, transformSystem, view, projection,
+                    systemManager.getSystem<TimeSystem>().getUnscaledDeltaTime());
   }
   // Which models the opaque geometry hides from the camera (the shadow passes below draw them all)
   if (!capture) {
@@ -1010,6 +1043,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       m_environment.fogDensity = std::max(fog.density, 0.0f);
     }
     m_environment.ambient = toScene(skybox.ambientColor) * std::max(skybox.ambientIntensity, 0.0f);
+    m_environment.air = skybox.volumetricFog.clamped();
     ssao.radius = skybox.ssaoRadius;
     ssao.intensity = skybox.ssaoIntensity;
 
@@ -1023,6 +1057,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       iblColor = toScene(skybox.color);
     }
   });
+  if (capture || m_fogQuality == VolumetricFogQuality::Off || !(m_environment.air.density > 0.0f))
+    m_environment.air.enabled = false;
   // Blend per-area environment overrides smoothly over the active scene's base environment
   if (!capture) {
     auto toScene = [&](const glm::vec3 &color) { return gammaCorrect ? glm::pow(color, glm::vec3(2.2f)) : color; };
@@ -1111,21 +1147,15 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   const float renderWidth = static_cast<float>(renderer.getRenderWidth());
   const float renderHeight = static_cast<float>(renderer.getRenderHeight());
 
-  // The probes the program in use has set (kNone: none), so a run of draws with the same ones sets them once
-  uint32_t appliedProbes = Cubemaps::kNone;
-  auto configureShader = [&](Shader &shader, bool receiveAo = false) {
-    shader.setInt("depthOnly", 0);
-    shader.setInt("aoTexture", kAmbientOcclusionUnit);
-    shader.setInt("useAmbientOcclusion", receiveAo ? 1 : 0);
-    if (receiveAo) {
-      shader.setTex("aoTexture", m_ssao.texture(), kAmbientOcclusionUnit);
-      shader.setVec2("aoTexel", glm::vec2(1.0f / renderWidth, 1.0f / renderHeight));
-    }
-    shader.setMat4("view", view);
-    shader.setMat4("projection", projection);
-    shader.setVec3("viewPos", viewPos);
+  const bool unbaked = m_cubemaps.empty() && m_lightProbes.volumeCount() == 0 && m_lightmaps.empty() && !m_lightHeatMap;
+  auto litShader = [&](uint32_t handle) -> Shader & {
+    const auto variant = unbaked ? m_unbakedVariants.find(handle) : m_unbakedVariants.end();
+    return resourceSystem.getShader(variant != m_unbakedVariants.end() ? variant->second : handle);
+  };
+
+  // The sun's shadow, the lamps' and where each cluster's lights are
+  auto setLights = [&](const Shader &shader) {
     shader.setInt("useShadows", sunShadow.active ? 1 : 0);
-    shader.setInt("jointOffset", -1);
     shader.setInt("cascadeCount", EngineConfig::SHADOW_CASCADES);
     shader.setVec3("viewForward", glm::normalize(camera.front));
     for (int cascade = 0; cascade < EngineConfig::SHADOW_CASCADES; ++cascade) {
@@ -1135,8 +1165,28 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     }
     shader.setTex("shadowMap", renderer.getDepthMap(), 4, GL_TEXTURE_2D_ARRAY);
     shader.setTex("pointShadowMaps", renderer.getPointShadowMap(), kPointShadowUnit, GL_TEXTURE_CUBE_MAP_ARRAY);
-    shader.setFloat("pointShadowTexel", 2.0f / static_cast<float>(EngineConfig::POINT_SHADOW_SIZE));
     shader.setInt("gammaCorrect", gammaCorrect ? 1 : 0);
+    m_clusters.setUniforms(shader);
+  };
+
+  // The probes the program in use has set (kNone: none), so a run of draws with the same ones sets them once
+  uint32_t appliedProbes = Cubemaps::kNone;
+  auto configureShader = [&](Shader &shader, bool receiveAo = false) {
+    shader.setInt("depthOnly", 0);
+    shader.setFloat("textureBias", taa ? kTaaTextureBias : 0.0f);
+    shader.setVec2("impostorFade", glm::vec2(0.0f, 1.0f));
+    shader.setInt("aoTexture", kAmbientOcclusionUnit);
+    shader.setInt("useAmbientOcclusion", receiveAo ? 1 : 0);
+    if (receiveAo) {
+      shader.setTex("aoTexture", m_ssao.texture(), kAmbientOcclusionUnit);
+      shader.setVec2("aoTexel", glm::vec2(1.0f / renderWidth, 1.0f / renderHeight));
+    }
+    shader.setMat4("view", view);
+    shader.setMat4("projection", projection);
+    shader.setVec3("viewPos", viewPos);
+    setLights(shader);
+    shader.setInt("jointOffset", -1);
+    shader.setFloat("pointShadowTexel", 2.0f / static_cast<float>(EngineConfig::POINT_SHADOW_SIZE));
     shader.setInt("fogMode", m_environment.fogMode);
     if (m_environment.fogMode != 0) {
       shader.setVec3("fogColor", m_environment.fogColor);
@@ -1150,9 +1200,9 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     shader.setFloat("iblRotation", m_environment.environmentRotation);
     shader.setFloat("iblMaxLod", static_cast<float>(Ibl::kPrefilterLevels - 1));
     // The samplers always hold the right kinds of texture (black stand-ins when there is no environment or probe)
-    shader.setTex("lightVolumes", m_lightProbes.texture(), kLightVolumeUnit, GL_TEXTURE_3D);
+    shader.setTex("lightVolumes", m_lightProbes.texture(), kLightVolumeUnit, GL_TEXTURE_3D, false);
     m_lightProbes.apply(shader, viewPos);
-    shader.setTex("lightmaps", m_lightmaps.texture(), kLightmapUnit, GL_TEXTURE_2D_ARRAY);
+    shader.setTex("lightmaps", m_lightmaps.texture(), kLightmapUnit, GL_TEXTURE_2D_ARRAY, false);
     m_lightmaps.apply(shader);
     shader.setTex("probeCubes", m_cubemaps.texture(), kProbeUnit, GL_TEXTURE_CUBE_MAP_ARRAY);
     shader.setTex("iblBrdf", m_ibl.brdfLut(), kBrdfUnit, GL_TEXTURE_2D);
@@ -1161,7 +1211,6 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     appliedProbes = Cubemaps::kNone;
     shader.setFloat("time", m_shaderTime); // only custom surface shaders have it
 
-    m_clusters.setUniforms(shader);
     shader.setInt("numLights", sceneLightCount);
     shader.setInt("lightHeatMap", m_lightHeatMap && !capture ? 1 : 0);
   };
@@ -1286,7 +1335,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   auto drawTerrains = [&] {
     if (m_terrains.empty() || !m_terrainShader)
       return;
-    Shader &shader = resourceSystem.getShader(m_terrainShader);
+    Shader &shader = litShader(m_terrainShader);
     shader.use();
     if (depthPass)
       configureDepth(shader);
@@ -1309,7 +1358,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   auto drawImpostors = [&] {
     if (m_capturing || m_impostorModels.empty())
       return;
-    Shader &shader = resourceSystem.getShader(m_impostorShader);
+    Shader &shader = litShader(m_impostorShader);
     shader.use();
     if (depthPass)
       configureDepth(shader);
@@ -1331,11 +1380,13 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
 
     const Impostors::Atlas *atlas = nullptr;
     uint32_t probes = Cubemaps::kNone;
+    int fade = kFadeSteps;
     m_impostorInstances.clear();
     auto flush = [&] {
       if (m_impostorInstances.empty())
         return;
       applyProbes(shader, probes);
+      shader.setVec2("impostorFade", glm::vec2(0.0f, static_cast<float>(fade) / kFadeSteps));
       m_impostors.draw(*atlas, shader, renderer, m_impostorInstances);
       m_impostorInstances.clear();
     };
@@ -1354,8 +1405,9 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       if (isOccluded(each.entity))
         continue;
       const uint32_t selection = selectProbes(mesh, modelMatrix);
-      if (each.atlas != atlas || selection != probes)
+      if (each.atlas != atlas || selection != probes || each.fade != fade)
         flush();
+      fade = each.fade;
       atlas = each.atlas;
       probes = selection;
       m_impostorInstances.push_back({modelMatrix, calculateNormalMatrix(modelMatrix)});
@@ -1364,10 +1416,61 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     renderer.setFaceCulling(true);
   };
 
+  // The cut-out parts drawOpaque left for last: their depth alone, then lit only where that is the nearest
+  auto drawCutOuts = [&] {
+    auto sameRun = [](const InstanceItem &a, const InstanceItem &b) {
+      return a.meshHandle == b.meshHandle && a.indexStart == b.indexStart && a.indexCount == b.indexCount &&
+             a.materialHandle == b.materialHandle && a.probes == b.probes;
+    };
+    for (const bool lit : {false, true}) {
+      if (lit) {
+        glDepthFunc(GL_EQUAL);
+        glDepthMask(GL_FALSE);
+      } else {
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+      }
+      for (auto &[shaderHandle, items] : m_cutOutItems) {
+        if (items.empty())
+          continue;
+        Shader &shader = litShader(shaderHandle);
+        shader.use();
+        if (lit)
+          configureShader(shader, aoActive);
+        else
+          configureDepth(shader);
+        shader.setInt("useInstancing", 1);
+        m_instanceItems.swap(items);
+        drawInstanceRuns(sameRun, [&](const InstanceItem &first, int count) {
+          if (lit)
+            applyProbes(shader, first.probes);
+          bindMaterial(shader, resourceSystem.getMaterial(first.materialHandle), 1.0f);
+          if (lit) { // the depth there is already only of what is not cut out
+            shader.setFloat("alphaCutoff", -1.0f);
+            shader.setInt("alphaToCoverage", 0);
+            if (coverageOn) {
+              coverageOn = false;
+              renderer.setAlphaToCoverage(false);
+            }
+          }
+          renderer.drawIndexRangeInstanced(resourceSystem.getMesh(first.meshHandle), first.indexStart, first.indexCount,
+                                           count);
+        });
+        m_instanceItems.swap(items);
+      }
+      glDepthFunc(GL_LESS);
+      glDepthMask(GL_TRUE);
+      glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    }
+  };
+
   // The opaque parts, grouped by shader: once into the depth prepass, once lit
   auto drawOpaque = [&] {
+    m_fadingItems.clear();
+    for (auto &[shaderHandle, items] : m_cutOutItems)
+      items.clear();
+    const bool cutOutsLast = m_cutOutDepthFirst && !depthPass;
     for (auto &[shaderHandle, batch] : m_renderBatches) {
-      Shader &shader = resourceSystem.getShader(shaderHandle);
+      Shader &shader = litShader(shaderHandle);
       shader.use();
       if (depthPass)
         configureDepth(shader);
@@ -1396,6 +1499,16 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
         continue;
       }
 
+      // A custom shader cuts out what it wants, so its parts are drawn as the others
+      std::vector<InstanceItem> *cutOuts = nullptr;
+      if (cutOutsLast && !(resourceSystem.hasCustomShaders() && resourceSystem.customShaderForHandle(shaderHandle))) {
+        auto found = std::find_if(m_cutOutItems.begin(), m_cutOutItems.end(),
+                                  [&](const auto &each) { return each.first == batchShader; });
+        if (found == m_cutOutItems.end())
+          found = m_cutOutItems.insert(found, {batchShader, {}});
+        cutOuts = &found->second;
+      }
+
       // Opaque draws of the same mesh range with the same material go out as one instanced call; skinned models
       // too, each instance with where its pose starts in the joint buffer
       m_instanceItems.clear();
@@ -1417,10 +1530,18 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
 
         const InstanceData instance{modelMatrix, calculateNormalMatrix(modelMatrix), jointOffsetOf(entity),
                                     m_lightmaps.surfaceOf(entity)};
+        InstanceData motion;
+        const bool moved = taa && !depthPass && movedSinceLastFrame(entity, modelMatrix, instance.jointOffset, motion);
         const uint32_t probes = selectProbes(mesh, modelMatrix);
+        const int fade = impostorFade(*model);
         forEachDrawRange(mesh, *model, drawLevel(*model, mesh), !anyBlend, includeOpaque,
                          [&](uint32_t start, uint32_t count, uint32_t material) {
-                           m_instanceItems.push_back({model->meshHandle, start, count, material, probes, instance});
+                           const bool cutOut =
+                               cutOuts && resourceSystem.getMaterial(material).getAlphaMode() == AlphaMode::Mask;
+                           auto &items = fade > 0 ? m_fadingItems : cutOut ? *cutOuts : m_instanceItems;
+                           items.push_back({model->meshHandle, start, count, material, probes, fade, instance});
+                           if (moved)
+                             m_movingItems.push_back({model->meshHandle, start, count, 0, 0, 0, motion});
                          });
       }
 
@@ -1437,8 +1558,38 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
                                              first.indexCount, count);
           });
     }
-    drawImpostors();
+    // The models dissolving into their impostors or back
+    if (!m_fadingItems.empty()) {
+      m_instanceItems.swap(m_fadingItems);
+      Shader &shader = litShader(m_fadeShader);
+      shader.use();
+      if (depthPass)
+        configureDepth(shader);
+      else
+        configureShader(shader, aoActive);
+      shader.setInt("useInstancing", 1);
+      drawInstanceRuns(
+          [](const InstanceItem &a, const InstanceItem &b) {
+            return a.fade == b.fade && a.meshHandle == b.meshHandle && a.indexStart == b.indexStart &&
+                   a.indexCount == b.indexCount && a.materialHandle == b.materialHandle && a.probes == b.probes;
+          },
+          [&](const InstanceItem &first, int count) {
+            const Material &material = resourceSystem.getMaterial(first.materialHandle);
+            applyProbes(shader, first.probes);
+            bindMaterial(shader, material, 1.0f);
+            if (material.getAlphaMode() != AlphaMode::Mask) { // an opaque one's alpha says nothing
+              shader.setFloat("alphaCutoff", -1.0f);
+              shader.setInt("alphaToCoverage", 0);
+            }
+            shader.setVec2("impostorFade", glm::vec2(static_cast<float>(first.fade) / kFadeSteps, 1.0f));
+            renderer.drawIndexRangeInstanced(resourceSystem.getMesh(first.meshHandle), first.indexStart,
+                                             first.indexCount, count);
+          });
+    }
+    // Last: what is cut out costs most where it is drawn and then hidden
     drawTerrains();
+    drawCutOuts();
+    drawImpostors();
   };
 
   // Ambient occlusion: the opaque geometry's depth into the AO's own target, then the AO from it. The lit pass then
@@ -1458,7 +1609,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     }
     {
       PROFILE_GPU("ao");
-      m_ssao.compute(projection, ssao);
+      m_ssao.compute(projection, ssao, taa ? m_taa.frame() : 0);
     }
     aoActive = true;
   }
@@ -1516,7 +1667,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
 
     (renderer.*begin)();
     for (const auto &draw : draws) {
-      Shader &shader = resourceSystem.getShader(draw.shaderHandle);
+      Shader &shader = litShader(draw.shaderHandle);
       shader.use();
       configureShader(shader);
       const auto *model = componentManager.tryGet<Model>(draw.entity);
@@ -1637,6 +1788,48 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     }
   }
 
+  // Over the lit scene, reading how deep it is: the lit air, then this frame gathered with the ones before it
+  if (m_environment.air.enabled || taa)
+    renderer.postProcess().resolveSamples(true);
+  if (m_environment.air.enabled) {
+    PROFILE_GPU("volumetric fog");
+    VolumetricFogRenderer::View fogView;
+    fogView.view = view;
+    fogView.projection = projection;
+    fogView.position = viewPos;
+    fogView.depth = renderer.sceneDepthTexture();
+    fogView.width = renderer.getRenderWidth();
+    fogView.height = renderer.getRenderHeight();
+    fogView.sceneFramebuffer = renderer.postProcess().sceneColorFramebuffer();
+    fogView.emptyVao = renderer.postProcess().emptyVao();
+    fogView.ambient = m_environment.ambient;
+    if (m_environment.environmentMode == 1) {
+      fogView.ambient += m_environment.environmentColor;
+    } else if (m_environment.environmentMode == 2) {
+      glm::vec3 sky(0.0f);
+      for (int face = 0; face < 6; ++face)
+        sky += m_ibl.irradianceFaceAverage(face) / 6.0f;
+      fogView.ambient += sky * m_environment.environmentColor;
+    }
+    fogView.frame = taa ? m_taa.frame() : 0;
+    m_fog.draw(fogView, m_environment.air, m_fogQuality, setLights);
+  }
+  if (taa) {
+    PROFILE_GPU("taa");
+    m_taa.beginMotion(renderer.sceneDepthTexture());
+    if (!m_movingItems.empty())
+      drawMotion(resourceSystem);
+    renderer.postProcess().replaceScene(m_taa.resolve(renderer.sceneColorTexture(), renderer.sceneDepthTexture(),
+                                                      renderer.postProcess().emptyVao()));
+    glEnable(GL_DEPTH_TEST);
+    m_beforeJointTexels.swap(m_jointTexels);
+    m_beforeJointOffsets.swap(m_jointOffsets);
+    // Those that are gone, or have not been seen for long
+    if (m_drawnModels.size() > 1024 && m_taa.frame() % 256 == 0)
+      for (auto each = m_drawnModels.begin(); each != m_drawnModels.end();)
+        each = each->second.frame < m_taa.frame() - 1 ? m_drawnModels.erase(each) : std::next(each);
+  }
+
   // Lit geometry is done: tone mapped into the display target, where particles draw in display space
   PostProcess::Settings post;
   post.bloom = state.isToggled(Toggle::Bloom);
@@ -1644,7 +1837,9 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   post.bloomThreshold = EngineConfig::BLOOM_THRESHOLD;
   post.gammaCorrect = gammaCorrect;
   renderer.applyAntialiasing(post);
+  post.sharpening = taa ? m_taaSharpness : 0.0f;
   const bool showAo = aoActive && m_ssaoDebugView;
+  post.drawnOver = showAo || (systemManager.hasSystem<ParticleSystem>() && systemManager.getSystem<ParticleSystem>().anyVisible());
   if (showAo)
     post.bloom = false;
   {
@@ -1656,7 +1851,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     }
   }
 
-  if (!showAo && systemManager.hasSystem<ParticleSystem>()) {
+  if (!showAo && post.drawnOver) {
     PROFILE_GPU("particles");
     systemManager.getSystem<ParticleSystem>().render(systemManager);
   }
@@ -1665,6 +1860,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   PostProcess::Shaders shaders;
   shaders.bloomDownsample = &resourceSystem.getShader(m_bloomDownsampleShader);
   shaders.bloomUpsample = &resourceSystem.getShader(m_bloomUpsampleShader);
+  shaders.tonemap = &resourceSystem.getShader(m_tonemapShader);
   shaders.composite = &resourceSystem.getShader(m_compositeShader);
   shaders.fxaa = &resourceSystem.getShader(m_fxaaShader);
   shaders.easu = &resourceSystem.getShader(m_easuShader);
@@ -1718,6 +1914,73 @@ void RenderSystem::drawEditorGrid(ResourceSystem &resourceSystem, const glm::mat
   shader.setVec3("cameraPos", cameraPos);
   shader.setInt("gammaCorrect", gammaCorrect ? 1 : 0);
   m_renderer.drawEditorGrid();
+}
+
+void RenderSystem::setTaaSharpness(float amount) {
+  m_taaSharpness = std::isfinite(amount) ? std::clamp(amount, 0.0f, 1.0f) : AntialiasingSettings().taaSharpness;
+}
+
+void RenderSystem::setTaaEnabled(bool enabled) {
+  if (m_taaEnabled && !enabled) {
+    m_taa.shutdown();
+    m_drawnModels.clear();
+    m_beforeJointTexels.clear();
+    m_beforeJointOffsets.clear();
+  }
+  m_taaEnabled = enabled;
+}
+
+void RenderSystem::setVolumetricFogQuality(VolumetricFogQuality quality) {
+  if (quality == VolumetricFogQuality::Off)
+    m_fog.shutdown();
+  m_fogQuality = quality;
+}
+
+bool RenderSystem::movedSinceLastFrame(Entity entity, const glm::mat4 &model, int jointOffset, InstanceData &motion) {
+  DrawnModel &drawn = m_drawnModels[entity];
+  if (drawn.frame != m_taa.frame()) { // else another of its parts asked already
+    drawn.knownBefore = drawn.frame == m_taa.frame() - 1 && m_taa.hasHistory();
+    drawn.before = drawn.now;
+    drawn.now = model;
+    drawn.frame = m_taa.frame();
+  }
+  if (!drawn.knownBefore)
+    return false;
+  int beforeJoints = -1;
+  if (jointOffset >= 0)
+    if (const auto found = m_beforeJointOffsets.find(entity); found != m_beforeJointOffsets.end())
+      beforeJoints = found->second;
+  if (drawn.before == model && beforeJoints < 0)
+    return false;
+  motion.model = model;
+  motion.normal = glm::mat3(drawn.before); // motion.vert's own use of these
+  motion.lightmap = glm::vec4(glm::vec3(drawn.before[3]), static_cast<float>(beforeJoints));
+  motion.jointOffset = jointOffset;
+  ++m_movingModels;
+  return true;
+}
+
+// The models that moved since the last frame, into the picture of it that the temporal antialiasing reads
+void RenderSystem::drawMotion(ResourceSystem &resourceSystem) {
+  if (!m_beforeJointTexels.empty())
+    m_taa.beforeJoints().upload(m_beforeJointTexels);
+  else
+    m_taa.beforeJoints(); // a texture is on its unit all the same
+  GLint polygonMode[2] = {GL_FILL, GL_FILL};
+  glGetIntegerv(GL_POLYGON_MODE, polygonMode);
+  glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+  m_renderer.setFaceCulling(false);
+  m_instanceItems.swap(m_movingItems);
+  drawInstanceRuns(
+      [](const InstanceItem &a, const InstanceItem &b) {
+        return a.meshHandle == b.meshHandle && a.indexStart == b.indexStart && a.indexCount == b.indexCount;
+      },
+      [&](const InstanceItem &first, int count) {
+        m_renderer.drawIndexRangeInstanced(resourceSystem.getMesh(first.meshHandle), first.indexStart,
+                                           first.indexCount, count);
+      });
+  m_renderer.setFaceCulling(true);
+  glPolygonMode(GL_FRONT_AND_BACK, static_cast<GLenum>(polygonMode[0]));
 }
 
 int RenderSystem::jointOffsetOf(Entity entity) const {

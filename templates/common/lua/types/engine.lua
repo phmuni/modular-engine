@@ -1057,6 +1057,25 @@ function engine.setFxaa(enabled) end
 ---@return boolean
 function engine.fxaa() end
 
+---Turns temporal antialiasing on or off; off by default. It smooths over several frames, so it also calms what shimmers
+---(thin things, bright specks), which MSAA does not, at the cost of a little sharpness. Works with or without MSAA and
+---FXAA.
+---@param enabled boolean
+function engine.setTaa(enabled) end
+
+---Whether temporal antialiasing is on.
+---@return boolean
+function engine.taa() end
+
+---How much the picture is sharpened while TAA is on, 0 (not at all) to 1, clamped; 0.5 by default. When FSR upscales, it
+---sharpens instead.
+---@param amount number
+function engine.setTaaSharpness(amount) end
+
+---TAA's sharpness (0 to 1).
+---@return number
+function engine.taaSharpness() end
+
 ---AMD FidelityFX Super Resolution 1 (EASU upscale, RCAS sharpening) in place of the linear stretch while the render
 ---scale is below 1; at 1 or above it does nothing. Off by default.
 ---@param enabled boolean
@@ -1132,6 +1151,7 @@ function engine.ssao() end
 ---@field radius? number How far from a point geometry can shade it, in world units (0.05 to 10, default 0.5)
 ---@field intensity? number The AO's power (0 to 4, default 1; 0 turns it off)
 ---@field quality? "low"|"medium"|"high" Samples per pixel: 8, 16 or 32 (default "medium")
+---@field method? "ssao"|"gtao" How it is computed: GTAO is closer to how light really gets into corners, with no dark halos (default "ssao")
 ---@field halfResolution? boolean Computed at half the render size, about 4x cheaper (default true)
 
 ---Changes the ambient occlusion settings, clamped to their limits. The scene's Skybox keeps radius and intensity, so a
@@ -1153,7 +1173,7 @@ function engine.isFullscreen() end
 
 ---@alias engine.Toggle
 ---| "freeCamera"          # the player flies the camera (WASD + mouse) instead of the game; off by default
----| "freeCameraVertical"  # the free camera also moves up and down (Space / Shift); on by default
+---| "freeCameraVertical"  # the free camera also moves up and down (Space / Q); on by default
 ---| "cursorLock"          # the mouse is held by the window, for looking around
 ---| "wireframe"
 ---| "showUI"              # the editor (F2)
@@ -1207,6 +1227,35 @@ function engine.setFog(settings) end
 ---The fog's settings. `color` is the sky color while `matchSky` is true.
 ---@return FogOptions
 function engine.fog() end
+
+---Settings for engine.setVolumetricFog. Everything is optional.
+---@class VolumetricFogOptions
+---@field enabled? boolean Defaults to true when a table is given
+---@field color? vec3 How much of each color of the light it scatters. Defaults to white
+---@field density? number Per world unit: the default, 0.02, hides most of what is 100 away
+---@field height? number In the world: up to here it is as dense as that, and above it thins out. Defaults to 0
+---@field falloff? number How fast it thins out above that, per unit; 0 is the same everywhere. Defaults to 0.1
+---@field anisotropy? number How much brighter it is looking toward the light: 0 the same from everywhere, up to 0.95. Defaults to 0.5
+---@field distance? number How far from the camera it is drawn. Defaults to 120
+---@field ambient? number How much of the scene's ambient light it takes. Defaults to 1
+
+---Fog that the lights show in: shafts of sunlight, cones around lamps, with their shadows. Another thing than
+---engine.setFog, which only fades what is far into a color and costs nothing. Kept in the scene file with the sky. Only
+---the fields given change; `false` turns it off.
+---@param settings VolumetricFogOptions|false
+function engine.setVolumetricFog(settings) end
+
+---The volumetric fog's settings.
+---@return VolumetricFogOptions
+function engine.volumetricFog() end
+
+---How finely volumetric fog is drawn, in scenes that have it; "medium" by default. This is the player's, for speed.
+---@param quality "off"|"low"|"medium"|"high"
+function engine.setVolumetricFogQuality(quality) end
+
+---How finely volumetric fog is drawn.
+---@return "off"|"low"|"medium"|"high"
+function engine.volumetricFogQuality() end
 
 ---Light added to everything lit, from nowhere: color times intensity (an intensity of 0 adds nothing, which is how scenes
 ---start). Lights have no ambient of their own; this and the sky's lighting are the fill. Kept in the scene file with the sky.
@@ -2053,8 +2102,8 @@ function save.playTime() end
 -- settings -----------------------------------------------------------------------------------------------------------
 
 ---The player's options, each by name: masterVolume, musicVolume, effectsVolume (0 to 1), resolution (a choice of window
----sizes, "1920 x 1080"), renderScale (0.5 to 2), dynamicResolution, targetFps (a choice: 30, 60, 90, 120, 144; dynamic resolution's), msaa (a choice: 0, 2, 4, 8), fxaa, fsr, fsrSharpness (0 to 2), ssao,
----ssaoQuality (a choice: "low", "medium", "high"), lodBias (0 to 4; how soon far models take simplified meshes), occlusionCulling, fullscreen
+---sizes, "1920 x 1080"), renderScale (0.5 to 2), dynamicResolution, targetFps (a choice: 30, 60, 90, 120, 144; dynamic resolution's), msaa (a choice: 0, 2, 4, 8), fxaa, taa, fsr, fsrSharpness (0 to 2), ssao,
+---ssaoQuality (a choice: "low", "medium", "high"), ssaoMethod (a choice: "ssao", "gtao"), volumetricFog (a choice: "off", "low", "medium", "high"), lodBias (0 to 4; how soon far models take simplified meshes), occlusionCulling, fullscreen
 ---and vsync. Choices from the list are set by value or by
 ---their text (`settings.set("msaa", "MSAA 4x")`). What `set` applies is kept in the save data (the "engine.*" keys), and
 ---the next run starts with it: it wins over project.json's defaults. The pause menu's document is built on these.

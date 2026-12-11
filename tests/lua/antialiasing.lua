@@ -54,6 +54,14 @@ test.run(function()
   test.near(engine.fsrSharpness(), 2, 1e-6, "clamped from above")
   engine.setFsrSharpness(0.2)
 
+  -- TAA's, to 0 to 1
+  test.near(engine.taaSharpness(), 0.5, 1e-6)
+  engine.setTaaSharpness(0.25)
+  test.near(engine.taaSharpness(), 0.25, 1e-6)
+  engine.setTaaSharpness(3)
+  test.near(engine.taaSharpness(), 1, 1e-6, "clamped from above")
+  engine.setTaaSharpness(0.5)
+
   -- FSR on at half scale (upscales) and at full scale (does nothing); frames are drawn in both
   engine.setFsr(true)
   test.eq(engine.fsr(), true)

@@ -637,3 +637,60 @@ TEST_CASE(particles_gravity_lens_bends_them_away) {
   steps.step(0, [game, lens] { game->setPartVisible(lens, false); });
   look(engine, steps, path + "2.bmp", [](glm::vec3 color) { CHECK(color.r > 240.0f); });
 }
+
+// With nothing to draw over it the scene goes to the screen in one pass: the same picture as by way of the display
+// target, which particles draw into. Those that come later are still hidden by what is in front of them.
+TEST_CASE(particles_change_nothing_in_the_picture_around_them) {
+  auto emitter = std::make_shared<GameEntity>();
+  const std::string dir = testing::tempDir("particles_picture");
+  steps.step(0, [&engine, emitter]() {
+    engine.setWindowSize(641, 359);
+    Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
+    camera.lookAt(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -1.0f));
+    GameEntity ball = engine.create("Ball", Desc("models/sphere/sphere.obj").at(0, 0, -5));
+    ball.setColor(glm::vec3(0.2f, 0.4f, 0.8f));
+    ball.setEmission(glm::vec3(1.0f, 0.5f, 0.2f), 3.0f); // for the bloom
+    *emitter = engine.create("Emitter");
+    still(*emitter);
+  });
+  steps.step(4, [&engine, dir]() { engine.captureScreenshot(dir + "/alone.bmp", 0.0f, false); });
+  steps.step(2, [&engine, emitter]() {
+    CHECK(!particles(engine).anyVisible());
+    Particle particle;
+    particle.position = glm::vec3(0.0f, 0.0f, -20.0f); // behind the ball
+    particle.life = particle.maxLife = 1000.0f;
+    particle.size = 0.5f;
+    engine.get<ParticleEmitter>(emitter->id()).particles.push_back(particle);
+    CHECK(particles(engine).anyVisible());
+  });
+  steps.step(3, [&engine, dir]() {
+    CHECK_EQ(drawn(engine), 1);
+    engine.captureScreenshot(dir + "/particle.bmp", 0.0f, false);
+  });
+  steps.step(2, [dir]() {
+    SDL_Surface *images[2];
+    const char *names[] = {"/alone.bmp", "/particle.bmp"};
+    for (int i = 0; i < 2; ++i) {
+      SDL_Surface *loaded = SDL_LoadBMP((dir + names[i]).c_str());
+      images[i] = loaded ? SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_RGBA32) : nullptr;
+      SDL_DestroySurface(loaded);
+    }
+    CHECK(images[0] && images[1]);
+    if (images[0] && images[1]) {
+      CHECK_EQ(images[0]->w, images[1]->w);
+      CHECK_EQ(images[0]->h, images[1]->h);
+      int worst = 0, brightest = 0;
+      for (int y = 0; y < std::min(images[0]->h, images[1]->h); ++y)
+        for (int x = 0; x < std::min(images[0]->w, images[1]->w) * 4; ++x) {
+          const int a = static_cast<uint8_t *>(images[0]->pixels)[y * images[0]->pitch + x];
+          const int b = static_cast<uint8_t *>(images[1]->pixels)[y * images[1]->pitch + x];
+          worst = std::max(worst, std::abs(a - b));
+          brightest = std::max(brightest, x % 4 == 3 ? 0 : a);
+        }
+      CHECK(worst <= 2);
+      CHECK(brightest > 200);
+    }
+    SDL_DestroySurface(images[0]);
+    SDL_DestroySurface(images[1]);
+  });
+}

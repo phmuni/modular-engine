@@ -77,6 +77,9 @@
 				<button class="toggle" data-class-on="settings.fxaa" data-event-click="toggle('fxaa')">
 					FXAA <span class="state">{{ labels.fxaa }}</span>
 				</button>
+				<button class="toggle" data-class-on="settings.taa" data-event-click="toggle('taa')">
+					TAA <span class="state">{{ labels.taa }}</span>
+				</button>
 				<!-- FSR 1 upscaling and its sharpening, in effect when the scene renders below 100% -->
 				<button class="toggle" data-class-on="settings.fsr" data-event-click="toggle('fsr')">
 					FSR <span class="state">{{ labels.fsr }}</span>
@@ -95,6 +98,19 @@
 					<button class="step" data-event-click="step('ssaoQuality', -1)">&lt;</button>
 					<div class="choice">{{ labels.ssaoQuality }}</div>
 					<button class="step" data-event-click="step('ssaoQuality', 1)">&gt;</button>
+				</div>
+				<div class="row" data-class-disabled="!enabled.ssaoMethod">
+					<div class="name">Method</div>
+					<button class="step" data-event-click="step('ssaoMethod', -1)">&lt;</button>
+					<div class="choice">{{ labels.ssaoMethod }}</div>
+					<button class="step" data-event-click="step('ssaoMethod', 1)">&gt;</button>
+				</div>
+				<!-- Fog that the lights show in, where a scene has it -->
+				<div class="row">
+					<div class="name">Fog</div>
+					<button class="step" data-event-click="step('volumetricFog', -1)">&lt;</button>
+					<div class="choice">{{ labels.volumetricFog }}</div>
+					<button class="step" data-event-click="step('volumetricFog', 1)">&gt;</button>
 				</div>
 			</div>
 		</div>

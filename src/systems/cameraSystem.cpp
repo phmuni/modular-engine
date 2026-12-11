@@ -200,8 +200,16 @@ void CameraSystem::updateOrientation(Camera &cam) {
   cam.pitch = glm::clamp(cam.pitch, -89.9f, 89.9f);
 }
 
+namespace {
+constexpr float kFastFlight = 4.0f; // how much faster Shift flies the camera
+}
+
+bool CameraSystem::flyingFast() const {
+  return m_input.isRawKeyDown(SDL_SCANCODE_LSHIFT) || m_input.isRawKeyDown(SDL_SCANCODE_RSHIFT);
+}
+
 void CameraSystem::updatePositionFromInput(Camera &cam, float deltaTime, const StateSystem &state) {
-  float velocity = cam.moveSpeed * deltaTime;
+  float velocity = cam.moveSpeed * (flyingFast() ? kFastFlight : 1.0f) * deltaTime;
   float angleRad = glm::radians(-cam.yaw);
   float cosA = cos(angleRad);
   float sinA = sin(angleRad);
@@ -255,8 +263,7 @@ void CameraSystem::updateEditorFlight(Camera &cam, float deltaTime, const StateS
                    right * (down(SDL_SCANCODE_D) - down(SDL_SCANCODE_A)) + cam.worldUp * vertical;
   if (glm::dot(move, move) < 1e-6f)
     return;
-  const bool fast = m_input.isRawKeyDown(SDL_SCANCODE_LSHIFT) || m_input.isRawKeyDown(SDL_SCANCODE_RSHIFT);
-  cam.position += glm::normalize(move) * (cam.moveSpeed * m_flySpeedScale * (fast ? 4.0f : 1.0f) * deltaTime);
+  cam.position += glm::normalize(move) * (cam.moveSpeed * m_flySpeedScale * (flyingFast() ? kFastFlight : 1.0f) * deltaTime);
 }
 
 Entity CameraSystem::getActiveCamera() const { return m_activeCamera; }

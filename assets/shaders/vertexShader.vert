@@ -103,6 +103,9 @@ void main() {
     ImpostorViews[1] = impostorView(cell + (right ? vec2(1.0, 0.0) : vec2(0.0, 1.0)));
     ImpostorViews[2] = impostorView(cell + vec2(1.0));
     ImpostorWeights = vec3(1.0 - max(part.x, part.y), abs(part.x - part.y), min(part.x, part.y));
+    // A picture that hardly shows is left out, as reading one costs the same however little of it there is
+    ImpostorWeights = max(ImpostorWeights - 0.1, 0.0);
+    ImpostorWeights /= ImpostorWeights.x + ImpostorWeights.y + ImpostorWeights.z;
 
     vec3 side = vec3(direction.z, 0.0, -direction.x); // the same axes as the pictures'
     side = length(side) > 1e-4 ? normalize(side) : vec3(1.0, 0.0, 0.0);

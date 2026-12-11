@@ -22,6 +22,10 @@ uniform float fogStart;
 uniform float fogFinish;
 uniform float fogDensity;
 
+// The scene's volumetric fog, which is drawn before the particles: they fade out with it too
+uniform vec4 airShape; // density (0: none), the height it starts to thin above, how fast, how far it is drawn
+uniform vec3 viewPos;
+
 out vec4 ParticleColor;
 
 void main() {
@@ -65,6 +69,15 @@ void main() {
         float fog = fogMode == 1 ? clamp((dist - fogStart) / (fogFinish - fogStart), 0.0, 1.0)
                                  : 1.0 - exp(-dist * dist * fogDensity * fogDensity);
         fade = 1.0 - fog;
+    }
+    if (airShape.x > 0.0) {
+        vec3 path = aPos - viewPos;
+        float dist = length(path);
+        path *= min(dist, airShape.w) / max(dist, 1e-4);
+        float thickness = 0.0;
+        for (int i = 0; i < 8; ++i)
+            thickness += exp(-airShape.z * max(viewPos.y + path.y * (float(i) + 0.5) / 8.0 - airShape.y, 0.0));
+        fade *= exp(-airShape.x * length(path) * thickness / 8.0);
     }
     ParticleColor = vec4(aColor.rgb, aColor.a * min(magnification, 1.0) * fade);
     gl_Position = projection * eyePos;
