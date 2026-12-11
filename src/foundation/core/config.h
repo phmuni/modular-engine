@@ -174,6 +174,8 @@ constexpr int SHADOW_CASCADE_SIZE = 2048;
 constexpr float SHADOW_DISTANCE = 80.0f; // what Camera::shadowDistance is unless set
 // 0 splits the distance evenly, 1 logarithmically (much more detail up close)
 constexpr float SHADOW_CASCADE_SPLIT = 0.75f;
+// The last part of each slice that blends into the next one's map (fragmentShader.frag has it too)
+constexpr float SHADOW_CASCADE_BLEND = 0.2f;
 // How far toward the sun, beyond a cascade, objects still cast into it (tall things outside the view);
 // with a longer Camera::shadowDistance, that much more
 constexpr float SHADOW_CASTER_REACH = 60.0f;

@@ -14,7 +14,7 @@ constexpr char kMagic[8] = {'M', 'E', 'S', 'H', 'C', 'A', 'C', 'H'};
 // Bump when the layout below or what a loader produces changes, so old entries are parsed again
 // 5: levels of detail after the materials; 4: PBR materials (metallic, roughness, occlusion) instead of specular and
 // shininess
-constexpr uint32_t kVersion = 5;
+constexpr uint32_t kVersion = 6;
 // The cache is binary-identical only for this layout of Vertex
 constexpr uint32_t kVertexSize = sizeof(Vertex);
 

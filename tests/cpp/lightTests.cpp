@@ -404,3 +404,43 @@ TEST_CASE(light_area_sun_turns_the_shadow_too) {
     CHECK(brightness(shot.at(glm::vec3(-2.5f, 0.0f, 0.0f))) > lit * 0.9f);
   });
 }
+
+// The farthest shadows, drawn every other frame, are where they are drawn every frame
+TEST_CASE(light_far_sun_shadows_every_other_frame) {
+  const std::string dir = testing::tempDir("far_shadows");
+  auto triangles = std::make_shared<std::vector<int>>();
+  auto &render = engine.getSystemManager().getSystem<RenderSystem>();
+  steps.step(0, [&engine]() {
+    engine.setWindowSize(640, 360);
+    Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
+    camera.lookAt(glm::vec3(0.0f, 20.0f, 0.0f), glm::vec3(0.0f, 0.0f, -45.0f));
+    engine.entities()
+        .create("Sun")
+        .withTransform(glm::vec3(0.0f), glm::vec3(0.0f))
+        .withLight(Light::directional(glm::vec3(-0.6f, -1.0f, 0.0f)))
+        .build();
+    engine.create("Ground", Desc("models/box/box.obj").at(0, -0.5f, -50).size(200, 1, 200));
+    for (int i = 0; i < 5; ++i)
+      engine.create("Pillar", Desc("models/box/box.obj").at(-12.0f + 6.0f * i, 3, -38).size(2, 6, 2));
+  });
+  steps.step(4, [&engine, dir]() { engine.captureScreenshot(dir + "/each.bmp"); });
+  steps.step(2, [&render]() { render.setFarShadowsEveryOther(true); });
+  for (int i = 0; i < 4; ++i)
+    steps.step(1, [&render, triangles]() { triangles->push_back(render.getShadowTriangles()); });
+  steps.step(1, [&engine, dir]() { engine.captureScreenshot(dir + "/a.bmp"); });
+  steps.step(1, [&engine, dir]() { engine.captureScreenshot(dir + "/b.bmp"); });
+  steps.step(2, [&engine, dir, triangles]() {
+    CHECK((*triangles)[0] != (*triangles)[1]);
+    CHECK_EQ((*triangles)[0], (*triangles)[2]);
+    CHECK_EQ((*triangles)[1], (*triangles)[3]);
+    const Shot each = readShot(engine, dir + "/each.bmp");
+    for (const std::string name : {"/a.bmp", "/b.bmp"}) {
+      const Shot other = readShot(engine, dir + name);
+      CHECK_EQ(each.pixels.size(), other.pixels.size());
+      size_t different = 0;
+      for (size_t i = 0; i < std::min(each.pixels.size(), other.pixels.size()); ++i)
+        different += glm::distance(each.pixels[i], other.pixels[i]) > 4.0f ? 1 : 0;
+      CHECK_EQ(different, size_t(0));
+    }
+  });
+}

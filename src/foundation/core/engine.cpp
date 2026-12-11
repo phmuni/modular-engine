@@ -193,6 +193,7 @@ void Engine::setDeterministic() {
   Random::seed(1);
   m_systemManager.getSystem<TimeSystem>().setFixedStep(1.0f / 60.0f);
   m_systemManager.getSystem<PhysicsSystem>().setInterpolation(false); // a step a frame: the last step, not one late
+  m_systemManager.getSystem<RenderSystem>().setFarShadowsEveryOther(false);
   // Whole textures each frame: streaming would depend on when background reads finish
   m_systemManager.getSystem<ResourceSystem>().setTextureUploadBudget(SIZE_MAX);
 }
@@ -809,6 +810,7 @@ void Engine::registerSystems() {
   m_systemManager.insert<PhysicsSystem>(m_componentManager, m_systemManager.getSystem<ResourceSystem>(),
                                         m_systemManager.getSystem<TransformSystem>(), m_layers);
   m_systemManager.getSystem<PhysicsSystem>().setInterpolation(true);
+  m_systemManager.getSystem<RenderSystem>().setFarShadowsEveryOther(true);
   m_systemManager.insert<NavigationSystem>(m_systemManager.getSystem<PhysicsSystem>(), m_componentManager);
   m_systemManager.insert<AnimationSystem>(m_componentManager, m_systemManager.getSystem<ResourceSystem>());
   m_systemManager.getSystem<TransformSystem>().setAnimationSystems(m_systemManager.getSystem<ResourceSystem>(),
@@ -973,7 +975,7 @@ bool Engine::loadResources() {
   m_systemManager.getSystem<RenderSystem>().setPostProcessShaders(tonemap, bloomDownsample, bloomUpsample, composite);
   m_systemManager.getSystem<RenderSystem>().setAntialiasingShaders(fxaa, fsrEasu, fsrRcas);
   m_systemManager.getSystem<RenderSystem>().setSkyboxShader(skybox);
-  m_systemManager.getSystem<RenderSystem>().setImpostorShaders(impostor, impostorCapture, maskShader);
+  m_systemManager.getSystem<RenderSystem>().setImpostorShaders(impostor, impostorCapture);
   m_systemManager.getSystem<RenderSystem>().setTerrainShaders(terrainShader, terrainShadow);
   for (const auto &[shader, variant] : unbaked)
     m_systemManager.getSystem<RenderSystem>().setUnbakedVariant(shader, variant);

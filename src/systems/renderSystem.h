@@ -124,6 +124,8 @@ public:
   void setSsaoDebugView(bool enabled) { m_ssaoDebugView = enabled; }
   bool ssaoDebugView() const { return m_ssaoDebugView; }
   void shutdownSsao() { m_ssao.shutdown(); }
+  // The sun's farthest shadows are drawn every other frame. Off in deterministic runs.
+  void setFarShadowsEveryOther(bool enabled) { m_farCascadeEveryOther = enabled; }
   // Cut-out materials (leaves) are drawn depth first, then lit where they are seen: they overlap a lot, and what is
   // hidden costs as much as what shows. Looks the same; off only to compare.
   void setCutOutDepthFirst(bool enabled) { m_cutOutDepthFirst = enabled; }
@@ -188,10 +190,8 @@ public:
   // Models that were drawn as one in the last frame, and the kinds of model that have pictures
   int impostorCount() const { return static_cast<int>(m_impostorModels.size()); }
   int impostorAtlases() const { return m_impostors.atlasCount(); }
-  // `fade` draws the models that dissolve into their impostors: the lit shader that can leave pixels out
-  void setImpostorShaders(uint32_t draw, uint32_t capture, uint32_t fade) {
+  void setImpostorShaders(uint32_t draw, uint32_t capture) {
     m_impostorShader = draw;
-    m_fadeShader = fade;
     m_impostorCaptureShader = capture;
   }
   void shutdownImpostors() { m_impostors.shutdown(); }
@@ -261,7 +261,6 @@ private:
     uint32_t indexCount;
     uint32_t materialHandle;
     uint32_t probes; // the cubemaps that light it (Cubemaps::select): draws with others cannot share a call
-    int fade; // of kFadeSteps, see ImpostorModel
     InstanceData instance; // with the instance's joints, if it is skinned
   };
 
@@ -307,7 +306,7 @@ private:
                        const glm::vec4 *frustumPlanes);
 
   std::unordered_map<uint32_t, RenderBatch> m_renderBatches;
-  std::vector<InstanceItem> m_instanceItems, m_fadingItems;
+  std::vector<InstanceItem> m_instanceItems;
   std::vector<std::pair<uint32_t, std::vector<InstanceItem>>> m_cutOutItems; // by shader
   bool m_cutOutDepthFirst = true;
   std::vector<InstanceData> m_instanceData;
@@ -332,22 +331,25 @@ private:
   }
   Impostors m_impostors;
   bool m_impostorsEnabled = true;
-  uint32_t m_impostorShader = 0, m_impostorCaptureShader = 0, m_fadeShader = 0;
+  uint32_t m_impostorShader = 0, m_impostorCaptureShader = 0;
   struct ImpostorModel {
     Entity entity;
     const Impostors::Atlas *atlas;
     float distance; // from the camera
-    int fade;       // how much of it shows, the mesh showing in the rest: 1 to kFadeSteps (all of it)
+    int fade;       // see impostorFade
   };
-  static constexpr int kFadeSteps = 16; // what is at the same step is drawn together
+  static constexpr int kFadeSteps = 32; // what is at the same step is drawn together
   std::vector<ImpostorModel> m_impostorModels; // this frame's
   std::vector<InstanceData> m_impostorInstances;
   // Which models the frame draws as impostors (Model::drawnAsImpostor), and the pictures of those that ask for them
   void updateImpostors(ComponentManager &componentManager, ResourceSystem &resourceSystem,
                        TransformSystem &transformSystem, const glm::mat4 &view, const glm::mat4 &projection, float deltaTime);
-  // All of it, or how much (of kFadeSteps: 0 none)
-  bool drawnAsImpostor(const struct Model &model) const;
+  // How far a model is into being its impostor, of kFadeSteps. Neither is moved or left out at once, so nothing jumps:
+  // to kSolidFade the impostor fades in behind what is nearer of the mesh; from there it is solid, and the mesh fades
+  // out over it.
   int impostorFade(const struct Model &model) const;
+  static constexpr int kSolidFade = kFadeSteps / 2;
+  bool drawnAsImpostor(const struct Model &model) const { return impostorFade(model) >= kSolidFade; }
   uint32_t m_shadowShaderHandle = 0;
   uint32_t m_tonemapShader = 0;
   uint32_t m_bloomDownsampleShader = 0;
@@ -402,6 +404,15 @@ private:
     float splits[EngineConfig::SHADOW_CASCADES] = {};  // where each cascade ends, in distance along the view
     float texels[EngineConfig::SHADOW_CASCADES] = {};  // the world size of one shadow texel in each cascade
   };
+  // The farthest cascade as last drawn, for the frame after to use again
+  struct FarCascade {
+    bool valid = false;
+    glm::mat4 matrix{1.0f};
+    glm::vec3 center{0.0f}, lightDir{0.0f};
+    float radius = 0.0f, split = 0.0f;
+  };
+  FarCascade m_farCascade;
+  bool m_farCascadeEveryOther = true;
   // The first directional light's shadow, in cascades fitted to the camera's view out to its shadowDistance
   // The sun's direction turned toward the area's, by how much of the area's sun applies
   glm::vec3 areaSunDirection(const glm::vec3 &sceneDirection) const;

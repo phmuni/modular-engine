@@ -200,10 +200,6 @@ uniform vec2 aoTexel; // 1 / the render size
 // The depth prepass (RenderSystem) runs this same program with only what decides coverage: the vertex shader's
 // position, then the mask and custom discards, and nothing else
 uniform int depthOnly;
-#ifdef ALPHA_MASK
-// A model dissolving into its impostor: the pixels whose noise is from x to y are drawn (0 to 1: all of them)
-uniform vec2 impostorFade = vec2(0.0, 1.0);
-#endif
 
 vec3 toLinear(vec3 c) { return gammaCorrect == 1 ? pow(c, vec3(2.2)) : c; }
 
@@ -287,25 +283,13 @@ float bakedShadow(int mask)
 // How much the sun's real-time shadow has to say here: 1 near the camera, 0 past its distance or without one
 float sunShadowReach = 0.0;
 
-float calculateShadow(vec3 normal)
+const float SHADOW_CASCADE_BLEND = 0.2; // EngineConfig::SHADOW_CASCADE_BLEND
+
+float cascadeShadow(int cascade, vec3 normal)
 {
-    if (useShadows == 0) return 0.0;
-
-    // The cascade that covers this distance; beyond the last there is no sun shadow
-    float depth = dot(FragPos - viewPos, viewForward);
-    int cascade = -1;
-    for (int i = 0; i < cascadeCount; ++i) {
-        if (depth < cascadeSplits[i]) {
-            cascade = i;
-            break;
-        }
-    }
-    if (cascade < 0) return 0.0;
-
     // Normal offset of a couple of texels against acne; texels grow from cascade to cascade, so the offset does too
     vec3 offsetPos = FragPos + normal * cascadeTexels[cascade] * 1.5;
     vec3 projCoords = (cascadeMatrices[cascade] * vec4(offsetPos, 1.0)).xyz * 0.5 + 0.5;
-    sunShadowReach = 1.0;
     if (projCoords.z > 1.0) return 0.0;
 
     // 3x3 PCF: each tap is already a filtered 2x2 comparison. Taps outside the map read the border (lit).
@@ -317,11 +301,31 @@ float calculateShadow(vec3 normal)
             lit += texture(shadowMap, vec4(projCoords.xy + offset, float(cascade), projCoords.z - 0.0005));
         }
     }
-    float shadow = 1.0 - lit / 9.0;
+    return 1.0 - lit / 9.0;
+}
 
-    // Fades out over the last tenth of the shadow distance instead of ending in a line
-    float end = cascadeSplits[cascadeCount - 1];
-    sunShadowReach = 1.0 - smoothstep(end * 0.9, end, depth);
+float calculateShadow(vec3 normal)
+{
+    if (useShadows == 0) return 0.0;
+
+    // The cascade that covers this distance; beyond the last there is no sun shadow
+    float depth = dot(FragPos - viewPos, viewForward);
+    int cascade = 0;
+    while (cascade < cascadeCount && depth >= cascadeSplits[cascade])
+        ++cascade;
+    if (cascade >= cascadeCount) return 0.0;
+
+    sunShadowReach = 1.0;
+    float shadow = cascadeShadow(cascade, normal);
+    if (cascade + 1 < cascadeCount) {
+        // The end of each blends into the next one, which is blurrier, instead of changing in a line
+        float from = mix(cascadeSplits[cascade], cascade > 0 ? cascadeSplits[cascade - 1] : 0.0, SHADOW_CASCADE_BLEND);
+        float next = (depth - from) / (cascadeSplits[cascade] - from);
+        return next > 0.0 ? mix(shadow, cascadeShadow(cascade + 1, normal), next) : shadow;
+    }
+    // Fades out over the last part of the shadow distance instead of ending in a line
+    float end = cascadeSplits[cascade];
+    sunShadowReach = 1.0 - smoothstep(end * 0.6, end, depth);
     return shadow * sunShadowReach;
 }
 
@@ -904,11 +908,6 @@ void main()
 #else
 void main()
 {
-#ifdef ALPHA_MASK
-    float fadeNoise = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-    if (fadeNoise < impostorFade.x || fadeNoise >= impostorFade.y)
-        discard;
-#endif
 #ifdef IMPOSTOR
     vec4 impostorColor;
     vec3 impostorEmission;

@@ -347,9 +347,9 @@ TEST_CASE(impostor_choice_and_view_distance_are_saved_with_the_scene) {
   });
 }
 
-// Getting farther or nearer, a model dissolves into its impostor and back: both are drawn for a moment, in pixels of
-// their own, with no hole between them. A cut to another view switches at once.
-TEST_CASE(impostor_dissolves_into_the_model_and_back) {
+// Getting farther or nearer, its impostor fades in over the model and out again: both are drawn for a moment, with
+// no hole. A cut to another view switches at once.
+TEST_CASE(impostor_fades_over_the_model_and_back) {
   auto ball = std::make_shared<GameEntity>();
   const std::string dir = testing::tempDir("impostor_fade");
   auto place = [&engine, ball](float pixels) {
@@ -398,5 +398,35 @@ TEST_CASE(impostor_dissolves_into_the_model_and_back) {
   steps.step(30, [&engine, fade]() {
     CHECK_EQ(fade(), 0.0f);
     CHECK_EQ(renderOf(engine).impostorCount(), 0);
+  });
+}
+
+// Seen as its impostor or not, a model casts the same shadow: one that changed on the way would show
+TEST_CASE(impostor_casts_the_shadow_of_the_model) {
+  auto ball = std::make_shared<GameEntity>();
+  auto shadows = std::make_shared<int>(0);
+  steps.step(0, [&engine, ball]() {
+    plainScene(engine);
+    engine.setState(Toggle::Shadows, true);
+    engine.entities()
+        .create("ShadowSun")
+        .withTransform(glm::vec3(0.0f), glm::vec3(0.0f))
+        .withLight(Light::directional(glm::vec3(0.0f, -1.0f, -0.5f)))
+        .build();
+    *ball = engine.create("Ball", Desc(kSphere));
+    modelOf(engine, *ball).impostor = ImpostorMode::Yes;
+    engine.get<Transform>(ball->id()).position = glm::vec3(0, 0, -distanceForPixels(engine, *ball, 80.0f));
+  });
+  steps.step(60, [&engine, ball, shadows]() {
+    CHECK_EQ(modelOf(engine, *ball).impostorFade, 1.0f);
+    const Mesh &mesh = engine.getSystemManager().getSystem<ResourceSystem>().getMesh(modelOf(engine, *ball).meshHandle);
+    CHECK(modelOf(engine, *ball).lodLevel < mesh.lodCount() - 1); // or there would be nothing to tell apart
+    *shadows = renderOf(engine).getShadowTriangles();
+    CHECK(*shadows > 0);
+    modelOf(engine, *ball).impostor = ImpostorMode::No;
+  });
+  steps.step(6, [&engine, ball, shadows]() {
+    CHECK(!modelOf(engine, *ball).drawnAsImpostor);
+    CHECK_EQ(renderOf(engine).getShadowTriangles(), *shadows);
   });
 }

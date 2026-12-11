@@ -576,7 +576,12 @@ void Mesh::generateLods(MeshData &data) {
       input.assign(data.indices.begin() + from.start, data.indices.begin() + from.start + from.count);
       size_t kept = input.size();
       const float budget = kLodErrors[level - 1] * diagonal - partError[part];
-      if (from.count / 3 >= kLodMinPartTriangles && budget > 0.0f) {
+      // Cards with a picture cut out of them (leaves) have nothing to simplify: it would only take some away, which
+      // shows, in their shadow too
+      const int material = data.submeshes[part].materialIndex;
+      const bool cutOut = material >= 0 && static_cast<size_t>(material) < data.materials.size() &&
+                          data.materials[static_cast<size_t>(material)].alphaMode == AlphaMode::Mask;
+      if (from.count / 3 >= kLodMinPartTriangles && budget > 0.0f && !cutOut) {
         output.resize(input.size());
         // The part's border stays where it is, which keeps the parts that touch it from opening cracks between them;
         // the input is a small share of the vertices, and the error limit and result are in model units

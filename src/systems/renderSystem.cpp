@@ -34,6 +34,7 @@ struct TransparentDraw {
   uint32_t indexCount;
   uint32_t materialHandle;
   float distance;
+  float opacity;
   uint32_t shaderHandle;
 };
 
@@ -199,8 +200,8 @@ void RenderSystem::setShadowShaderHandle(uint32_t handle) { m_shadowShaderHandle
 
 template <typename SameRun, typename DrawRun> void RenderSystem::drawInstanceRuns(SameRun sameRun, DrawRun drawRun) {
   auto byKey = [](const InstanceItem &a, const InstanceItem &b) {
-    return std::tie(a.fade, a.meshHandle, a.indexStart, a.indexCount, a.materialHandle, a.probes) <
-           std::tie(b.fade, b.meshHandle, b.indexStart, b.indexCount, b.materialHandle, b.probes);
+    return std::tie(a.meshHandle, a.indexStart, a.indexCount, a.materialHandle, a.probes) <
+           std::tie(b.meshHandle, b.indexStart, b.indexCount, b.materialHandle, b.probes);
   };
   std::stable_sort(m_instanceItems.begin(), m_instanceItems.end(), byKey);
 
@@ -234,8 +235,8 @@ void RenderSystem::gatherShadowCasters(ComponentManager &componentManager, Resou
       return;
     const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
     const glm::mat4 modelMatrix = transformSystem.calculateModelMatrix(componentManager.get<Transform>(entity));
-    // An impostor's shadow is its mesh's, which needs no detail that far away
-    const int level = drawnAsImpostor(model) ? mesh.lodCount() - 1 : drawLevel(model, mesh);
+    // An impostor's shadow is its mesh's, as detailed as the mesh would be: one that changed as it becomes one shows
+    const int level = drawLevel(model, mesh);
     // Parts with a custom shader are drawn through its shadow variant, so its vertex() movement and its discards
     // show in the shadow. A part that says `#pragma noshadow` casts none (when all of a model's parts do, the whole
     // model); one whose variant did not compile casts the shadow of its original geometry. Models with hidden parts
@@ -422,8 +423,11 @@ RenderSystem::renderDirectionalShadow(ComponentManager &componentManager, Resour
       break;
     }
   }
-  if (!sun || m_shadowShaderHandle == 0)
+  if (!sun || m_shadowShaderHandle == 0) {
+    if (!m_capturing)
+      m_farCascade.valid = false;
     return shadow;
+  }
   if (!m_capturing && m_areaEnv.sunWeight > 0.0f)
     sunDirection = areaSunDirection(sunDirection); // the shadow falls where the lighting says it does
   shadow.active = true;
@@ -445,6 +449,7 @@ RenderSystem::renderDirectionalShadow(ComponentManager &componentManager, Resour
   depthShader.use();
 
   float sliceNear = nearPlane;
+  float mapNear = nearPlane; // the map also covers the end of the slice before, which blends into it
   for (int cascade = 0; cascade < cascades; ++cascade) {
     // Split between even and logarithmic spacing: logarithmic keeps the texel size proportional to distance
     const float t = static_cast<float>(cascade + 1) / cascades;
@@ -457,7 +462,7 @@ RenderSystem::renderDirectionalShadow(ComponentManager &componentManager, Resour
     glm::vec3 corners[8];
     glm::vec3 center(0.0f);
     for (int i = 0; i < 8; ++i) {
-      const float depth = (i & 4) ? sliceFar : sliceNear;
+      const float depth = (i & 4) ? sliceFar : mapNear;
       const glm::vec4 local((i & 1 ? 1.0f : -1.0f) * depth * tanX, (i & 2 ? 1.0f : -1.0f) * depth * tanY, -depth, 1.0f);
       corners[i] = glm::vec3(cameraToWorld * local);
       center += corners[i] / 8.0f;
@@ -466,6 +471,23 @@ RenderSystem::renderDirectionalShadow(ComponentManager &componentManager, Resour
     for (const glm::vec3 &corner : corners)
       radius = std::max(radius, glm::length(corner - center));
     radius = std::ceil(radius * 16.0f) / 16.0f;
+
+    // The last one, where little moves that can be told, is drawn every other frame while the view hardly moves
+    const bool last = cascade == cascades - 1;
+    if (last && !m_capturing) {
+      FarCascade &far = m_farCascade;
+      const bool same = far.valid && far.radius == radius && far.split == sliceFar && far.lightDir == lightDir &&
+                        glm::length(center - far.center) < radius * 0.02f;
+      if (m_farCascadeEveryOther && same) {
+        far.valid = false; // drawn again the next time
+        shadow.matrices[cascade] = far.matrix;
+        shadow.splits[cascade] = sliceFar;
+        shadow.texels[cascade] = 2.0f * radius / size;
+        continue;
+      }
+    }
+    if (last)
+      m_farCascade.valid = false; // of a capture, the map is not this view's
 
     // Looking along the light from just outside the sphere, pulled back further so casters up to
     // SHADOW_CASTER_REACH beyond it still land in the map
@@ -488,6 +510,9 @@ RenderSystem::renderDirectionalShadow(ComponentManager &componentManager, Resour
     m_renderer.beginShadowPass(cascade);
     drawShadowCasters(depthShader, shadow.matrices[cascade], resourceSystem);
     drawTerrainShadows(depthShader, shadow.matrices[cascade], m_shadowViewPos, componentManager, resourceSystem);
+    if (last && !m_capturing)
+      m_farCascade = {true, shadow.matrices[cascade], center, lightDir, radius, sliceFar};
+    mapNear = glm::mix(sliceFar, sliceNear, EngineConfig::SHADOW_CASCADE_BLEND);
     sliceNear = sliceFar;
   }
   m_renderer.endShadowPass();
@@ -644,8 +669,6 @@ void RenderSystem::updateLods(ComponentManager &componentManager, ResourceSystem
   });
 }
 
-bool RenderSystem::drawnAsImpostor(const Model &model) const { return impostorFade(model) == kFadeSteps; }
-
 int RenderSystem::impostorFade(const Model &model) const {
   if (m_capturing || model.impostorFade <= 0.0f)
     return 0;
@@ -667,11 +690,11 @@ void RenderSystem::updateImpostors(ComponentManager &componentManager, ResourceS
   const float limit = kImpostorPixels * m_lodBias;
   // Becomes one only when well under the limit, so one standing there does not change every frame
   constexpr float kEnterBelow = 0.9f;
-  // Becoming one or no longer, it dissolves in this long; at once when the size is far past the limit (a cut to
-  // another view, something new)
-  constexpr float kFadeSeconds = 0.35f, kCutBelow = 0.75f, kCutAbove = 1.25f;
+  // Becoming one or no longer takes this long (see impostorFade); at once when the size is far past the limit (a cut
+  // to another view, something new)
+  constexpr float kFadeSeconds = 0.5f, kCutBelow = 0.75f, kCutAbove = 1.25f;
   // A mesh this cheap is drawn as it is, and a camera this far below one sees what the pictures do not show
-  constexpr int kMinMeshTriangles = 64;
+  constexpr int kMinMeshTriangles = 128;
   constexpr float kLowestView = -0.4f;
 
   componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
@@ -1174,7 +1197,6 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   auto configureShader = [&](Shader &shader, bool receiveAo = false) {
     shader.setInt("depthOnly", 0);
     shader.setFloat("textureBias", taa ? kTaaTextureBias : 0.0f);
-    shader.setVec2("impostorFade", glm::vec2(0.0f, 1.0f));
     shader.setInt("aoTexture", kAmbientOcclusionUnit);
     shader.setInt("useAmbientOcclusion", receiveAo ? 1 : 0);
     if (receiveAo) {
@@ -1354,8 +1376,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     m_terrains.draw(shader, renderer, componentManager, {viewPos, frustum.planes, terrainDetail()}, false);
   };
 
-  // Far models, as pictures of themselves
-  auto drawImpostors = [&] {
+  // Far models, as pictures of themselves; or, with `fading`, those that still let their mesh through (impostorFade)
+  auto drawImpostors = [&](bool fading) {
     if (m_capturing || m_impostorModels.empty())
       return;
     Shader &shader = litShader(m_impostorShader);
@@ -1386,11 +1408,13 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       if (m_impostorInstances.empty())
         return;
       applyProbes(shader, probes);
-      shader.setVec2("impostorFade", glm::vec2(0.0f, static_cast<float>(fade) / kFadeSteps));
+      shader.setFloat("opacity", std::min(static_cast<float>(fade) / kSolidFade, 1.0f));
       m_impostors.draw(*atlas, shader, renderer, m_impostorInstances);
       m_impostorInstances.clear();
     };
     for (const ImpostorModel &each : m_impostorModels) {
+      if (fading != (each.fade < kSolidFade))
+        continue;
       const auto *transform = componentManager.tryGet<Transform>(each.entity);
       const auto *model = componentManager.tryGet<Model>(each.entity);
       if (!transform || !model)
@@ -1398,14 +1422,14 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       const Mesh &mesh = resourceSystem.getMesh(model->meshHandle);
       const glm::mat4 modelMatrix = transformSystem.calculateModelMatrix(*transform);
       if (!isMeshVisible(frustum, mesh, modelMatrix)) {
-        if (!depthPass)
+        if (!depthPass && !fading) // a fading one's mesh is counted instead
           ++m_culledCount;
         continue;
       }
       if (isOccluded(each.entity))
         continue;
       const uint32_t selection = selectProbes(mesh, modelMatrix);
-      if (each.atlas != atlas || selection != probes || each.fade != fade)
+      if (each.atlas != atlas || selection != probes || (fading && each.fade != fade))
         flush();
       fade = each.fade;
       atlas = each.atlas;
@@ -1465,7 +1489,6 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
 
   // The opaque parts, grouped by shader: once into the depth prepass, once lit
   auto drawOpaque = [&] {
-    m_fadingItems.clear();
     for (auto &[shaderHandle, items] : m_cutOutItems)
       items.clear();
     const bool cutOutsLast = m_cutOutDepthFirst && !depthPass;
@@ -1533,15 +1556,14 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
         InstanceData motion;
         const bool moved = taa && !depthPass && movedSinceLastFrame(entity, modelMatrix, instance.jointOffset, motion);
         const uint32_t probes = selectProbes(mesh, modelMatrix);
-        const int fade = impostorFade(*model);
         forEachDrawRange(mesh, *model, drawLevel(*model, mesh), !anyBlend, includeOpaque,
                          [&](uint32_t start, uint32_t count, uint32_t material) {
                            const bool cutOut =
                                cutOuts && resourceSystem.getMaterial(material).getAlphaMode() == AlphaMode::Mask;
-                           auto &items = fade > 0 ? m_fadingItems : cutOut ? *cutOuts : m_instanceItems;
-                           items.push_back({model->meshHandle, start, count, material, probes, fade, instance});
+                           auto &items = cutOut ? *cutOuts : m_instanceItems;
+                           items.push_back({model->meshHandle, start, count, material, probes, instance});
                            if (moved)
-                             m_movingItems.push_back({model->meshHandle, start, count, 0, 0, 0, motion});
+                             m_movingItems.push_back({model->meshHandle, start, count, 0, 0, motion});
                          });
       }
 
@@ -1558,38 +1580,10 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
                                              first.indexCount, count);
           });
     }
-    // The models dissolving into their impostors or back
-    if (!m_fadingItems.empty()) {
-      m_instanceItems.swap(m_fadingItems);
-      Shader &shader = litShader(m_fadeShader);
-      shader.use();
-      if (depthPass)
-        configureDepth(shader);
-      else
-        configureShader(shader, aoActive);
-      shader.setInt("useInstancing", 1);
-      drawInstanceRuns(
-          [](const InstanceItem &a, const InstanceItem &b) {
-            return a.fade == b.fade && a.meshHandle == b.meshHandle && a.indexStart == b.indexStart &&
-                   a.indexCount == b.indexCount && a.materialHandle == b.materialHandle && a.probes == b.probes;
-          },
-          [&](const InstanceItem &first, int count) {
-            const Material &material = resourceSystem.getMaterial(first.materialHandle);
-            applyProbes(shader, first.probes);
-            bindMaterial(shader, material, 1.0f);
-            if (material.getAlphaMode() != AlphaMode::Mask) { // an opaque one's alpha says nothing
-              shader.setFloat("alphaCutoff", -1.0f);
-              shader.setInt("alphaToCoverage", 0);
-            }
-            shader.setVec2("impostorFade", glm::vec2(static_cast<float>(first.fade) / kFadeSteps, 1.0f));
-            renderer.drawIndexRangeInstanced(resourceSystem.getMesh(first.meshHandle), first.indexStart,
-                                             first.indexCount, count);
-          });
-    }
     // Last: what is cut out costs most where it is drawn and then hidden
     drawTerrains();
     drawCutOuts();
-    drawImpostors();
+    drawImpostors(false);
   };
 
   // Ambient occlusion: the opaque geometry's depth into the AO's own target, then the AO from it. The lit pass then
@@ -1633,6 +1627,12 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     PROFILE_GPU("sky");
     drawSkybox(componentManager, resourceSystem, view, projection, gammaCorrect);
   }
+  if (std::any_of(m_impostorModels.begin(), m_impostorModels.end(),
+                  [](const ImpostorModel &each) { return each.fade < kSolidFade; })) {
+    renderer.beginTransparentPass();
+    drawImpostors(true);
+    renderer.endTransparentPass();
+  }
 
   PROFILE_GPU("transparent");
 
@@ -1640,20 +1640,23 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   std::vector<TransparentDraw> transparentDraws;
 
   componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
-    const bool transparentModel = model.opacity < kSoftOpacityEnter;
+    const int impostor = impostorFade(model);
+    const bool fading = impostor >= kSolidFade && impostor < kFadeSteps; // out, over its impostor
+    const bool transparentModel = fading || model.opacity < kSoftOpacityEnter;
     if (isHidden(componentManager, entity) || leftOut(model) || (!transparentModel && !anyBlend) || isOccluded(entity))
       return;
 
     const auto &transform = componentManager.get<Transform>(entity);
     const float distance = glm::length(camera.position - transform.position);
-    auto &draws = transparentModel && model.opacity >= kSoftOpacityExit ? softDraws : transparentDraws;
+    const float opacity = fading ? 2.0f * (1.0f - model.impostorFade) : model.opacity;
+    auto &draws = fading || (transparentModel && model.opacity >= kSoftOpacityExit) ? softDraws : transparentDraws;
 
     // Transparent models draw every part here; opaque models only their blending parts
     auto include = [&](uint32_t material) { return transparentModel || isBlend(material); };
     const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
     forEachDrawRange(mesh, model, drawLevel(model, mesh), transparentModel, include,
                      [&](uint32_t start, uint32_t count, uint32_t material) {
-                       draws.push_back({entity, start, count, material, distance,
+                       draws.push_back({entity, start, count, material, distance, opacity,
                                         resourceSystem.getMaterial(material).getShaderHandle()});
                      });
   });
@@ -1670,9 +1673,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       Shader &shader = litShader(draw.shaderHandle);
       shader.use();
       configureShader(shader);
-      const auto *model = componentManager.tryGet<Model>(draw.entity);
-      drawRange(shader, draw.entity, draw.indexStart, draw.indexCount, draw.materialHandle,
-                model ? model->opacity : 1.0f);
+      drawRange(shader, draw.entity, draw.indexStart, draw.indexCount, draw.materialHandle, draw.opacity);
     }
     (renderer.*end)();
   };
