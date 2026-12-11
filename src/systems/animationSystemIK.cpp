@@ -1,5 +1,6 @@
 // Inverse kinematics on the animated pose: foot IK, look-at and the pose a ragdoll hands over. They run in
-// AnimationSystem::update after the clips and layers, on the local pose, before the joint matrices are made.
+// AnimationSystem::pose after the clips and layers, on the local pose, before the joint matrices are made, by several
+// threads at once.
 
 #include "components/animator.h"
 #include "components/characterController.h"
@@ -7,7 +8,6 @@
 #include "components/parent.h"
 #include "components/transform.h"
 #include "foundation/core/logger.h"
-#include "foundation/core/profiler.h"
 #include "rendering/resources/skeletonPose.h"
 #include "systems/animationSystem.h"
 #include "systems/resourceSystem.h"
@@ -120,24 +120,17 @@ AnimationSystem::FootIKInfo AnimationSystem::footIKInfo(Entity entity) const {
   return it == m_footStates.end() ? FootIKInfo() : FootIKInfo{it->second.weight, it->second.pelvis};
 }
 
-void AnimationSystem::applyFootIK(Entity entity, const MeshAnimation &animation,
-                                  const std::shared_ptr<const AnimationGraph> &graph, int baseState,
-                                  const Animator &animator, float deltaTime, std::vector<NodePose> &pose) {
-  PROFILE_SCOPE("foot ik");
-  const FootRig &rig = footRigOf(graph, animation);
+void AnimationSystem::applyFootIK(const PoseJob &job, std::vector<NodePose> &pose, PoseScratch &scratch) const {
+  const float deltaTime = job.deltaTime;
+  const Entity entity = job.entity;
+  const FootRig &rig = *job.footRig;
   const Transform *transform = m_componentManager.tryGet<Transform>(entity);
-  if (!rig.valid || !transform || !m_groundProbe)
-    return;
-  const Skeleton &skeleton = animation.skeleton;
+  const Skeleton &skeleton = job.animation->skeleton;
 
-  // How much it applies: not in the air, in a state that turns it off, or while root motion moves the character (a
-  // dodge roll's feet are not on the ground to plant)
+  // How much it applies: not in the air, nor where the state says no
   const CharacterController *character = characterOf(m_componentManager, entity);
-  const bool stateAllows = baseState < 0 || graph->base.states[baseState].footIK;
-  const bool rootMoving = animator.rootMotion.enabled || animator.fadeFromRootMotion.enabled;
-  const bool wanted = stateAllows && !rootMoving && (!character || character->onGround);
-  FootState &state = m_footStates[entity];
-  state.seen = true;
+  const bool wanted = job.footAllowed && (!character || character->onGround);
+  FootState &state = *job.foot;
   constexpr float kFadeRate = 10.0f;
   if (deltaTime > 0.0f)
     state.weight += ((wanted ? 1.0f : 0.0f) - state.weight) * InverseKinematics::smoothingFactor(kFadeRate, deltaTime);
@@ -152,22 +145,13 @@ void AnimationSystem::applyFootIK(Entity entity, const MeshAnimation &animation,
   const glm::mat4 worldInverse = glm::inverse(world);
   const float scale = std::max(glm::length(glm::vec3(world[0])), 1e-4f);
   const glm::vec3 up = glm::normalize(glm::vec3(worldInverse * glm::vec4(0, 1, 0, 0))); // world up in the model's space
-  const float maxStep = graph->footIK.maxStep;
+  const float maxStep = job.footMaxStep;
   const float ankle = rig.ankle * scale;
   const float baseY = world[3].y;
 
-  computeGlobals(skeleton, pose, m_ikGlobals);
-  std::vector<glm::mat4> animated = m_ikGlobals; // before anything moves (a scratch of a few dozen matrices)
-
-  auto cast = [&](const glm::vec3 &x, float &height, glm::vec3 &normal) {
-    AnimationSystem::GroundHit hit;
-    const glm::vec3 origin(x.x, baseY + ankle + maxStep, x.z);
-    if (!m_groundProbe(origin, 2.0f * maxStep + ankle + 0.05f, entity, hit) || hit.normal.y < 0.5f)
-      return false;
-    height = hit.point.y;
-    normal = hit.normal;
-    return true;
-  };
+  std::vector<glm::mat4> &globals = scratch.globals, &animated = scratch.animated;
+  computeGlobals(skeleton, pose, globals);
+  animated = globals; // before anything moves
 
   // Where the ground is under the character and under each foot. The animation stands on the highest of them, the one
   // the capsule rests on (not above where it is itself: a capsule hovers a little over the floor); each foot's ground is
@@ -176,11 +160,17 @@ void AnimationSystem::applyFootIK(Entity entity, const MeshAnimation &animation,
   float groundHeight[3] = {0.0f, 0.0f, 0.0f};
   glm::vec3 groundNormal[3] = {glm::vec3(0, 1, 0), glm::vec3(0, 1, 0), glm::vec3(0, 1, 0)};
   bool groundFound[3] = {false, false, false}; // under the character, under each foot
-  groundFound[0] = cast(glm::vec3(world[3]), groundHeight[0], groundNormal[0]);
-  glm::vec3 footWorld[2];
-  for (size_t i = 0; i < legCount; ++i) {
-    footWorld[i] = glm::vec3(world * animated[rig.legs[i].foot][3]);
-    groundFound[i + 1] = cast(footWorld[i], groundHeight[i + 1], groundNormal[i + 1]);
+  glm::vec3 footWorld[2], origins[kGroundRays] = {glm::vec3(world[3])};
+  for (size_t i = 0; i < legCount; ++i)
+    origins[i + 1] = footWorld[i] = glm::vec3(world * animated[rig.legs[i].foot][3]);
+  for (glm::vec3 &origin : origins)
+    origin.y = baseY + ankle + maxStep;
+  GroundHit hits[kGroundRays];
+  m_groundProbe(origins, legCount + 1, 2.0f * maxStep + ankle + 0.05f, entity, hits);
+  for (size_t i = 0; i < legCount + 1; ++i) {
+    groundFound[i] = hits[i].found && hits[i].normal.y >= 0.5f;
+    groundHeight[i] = hits[i].point.y;
+    groundNormal[i] = hits[i].normal;
   }
   float reference = -1e30f;
   for (size_t i = 0; i < legCount + 1; ++i)
@@ -221,14 +211,14 @@ void AnimationSystem::applyFootIK(Entity entity, const MeshAnimation &animation,
 
   if (std::abs(pelvis) > 1e-4f) {
     const int parent = skeleton.nodes[rig.pelvis].parent;
-    const glm::mat3 parentBasis = parent >= 0 ? glm::mat3(m_ikGlobals[parent]) : glm::mat3(1.0f);
+    const glm::mat3 parentBasis = parent >= 0 ? glm::mat3(globals[parent]) : glm::mat3(1.0f);
     pose[rig.pelvis].translation += glm::inverse(parentBasis) * (up * (pelvis / scale));
-    computeGlobals(skeleton, pose, m_ikGlobals);
+    computeGlobals(skeleton, pose, globals);
   }
 
   for (size_t i = 0; i < legCount; ++i) {
     const FootRig::Leg &leg = rig.legs[i];
-    const glm::vec3 hip(m_ikGlobals[leg.hip][3]), knee(m_ikGlobals[leg.knee][3]), foot(m_ikGlobals[leg.foot][3]);
+    const glm::vec3 hip(globals[leg.hip][3]), knee(globals[leg.knee][3]), foot(globals[leg.foot][3]);
     const glm::vec3 animatedFoot(animated[leg.foot][3]);
     const glm::vec3 target = animatedFoot + up * (applied[i] / scale);
     const float tiltDegrees = 30.0f * planted[i] * state.weight;
@@ -239,10 +229,10 @@ void AnimationSystem::applyFootIK(Entity entity, const MeshAnimation &animation,
     const InverseKinematics::TwoBoneSolution solution =
         InverseKinematics::solveTwoBone(hip, knee, foot, target, glm::length(bend) > 1e-4f ? bend : glm::vec3(0, 0, 1));
 
-    const glm::quat hipWorld = worldRotationOf(m_ikGlobals, leg.hip);
-    const glm::quat kneeWorld = worldRotationOf(m_ikGlobals, leg.knee);
-    const glm::quat footWorldRotation = worldRotationOf(m_ikGlobals, leg.foot);
-    const glm::quat hipParent = worldRotationOf(m_ikGlobals, skeleton.nodes[leg.hip].parent);
+    const glm::quat hipWorld = worldRotationOf(globals, leg.hip);
+    const glm::quat kneeWorld = worldRotationOf(globals, leg.knee);
+    const glm::quat footWorldRotation = worldRotationOf(globals, leg.foot);
+    const glm::quat hipParent = worldRotationOf(globals, skeleton.nodes[leg.hip].parent);
     const glm::quat newHip = solution.root * hipWorld;
     const glm::quat newKnee = solution.mid * solution.root * kneeWorld;
     glm::quat newFoot = solution.mid * solution.root * footWorldRotation;
@@ -252,7 +242,7 @@ void AnimationSystem::applyFootIK(Entity entity, const MeshAnimation &animation,
     setWorldRotation(pose, leg.hip, newHip, hipParent);
     setWorldRotation(pose, leg.knee, newKnee, newHip);
     setWorldRotation(pose, leg.foot, newFoot, newKnee);
-    computeGlobals(skeleton, pose, m_ikGlobals);
+    computeGlobals(skeleton, pose, globals);
   }
 }
 
@@ -284,9 +274,7 @@ bool AnimationSystem::isLookingAt(Entity entity) const {
   return it != m_lookAts.end() && it->second.targeted;
 }
 
-void AnimationSystem::applyLookAt(Entity entity, LookAtState &state, const MeshAnimation &animation, float deltaTime,
-                                  std::vector<NodePose> &pose) {
-  PROFILE_SCOPE("look at");
+void AnimationSystem::prepareLookAt(LookAtState &state, const MeshAnimation &animation) {
   const Skeleton &skeleton = animation.skeleton;
   if (state.chainFor != &animation) {
     state.chain.clear();
@@ -314,8 +302,13 @@ void AnimationSystem::applyLookAt(Entity entity, LookAtState &state, const MeshA
       state.tipForward = glm::inverse(rotationOf(globals[state.chain.back()])) * glm::vec3(0, 0, 1);
     }
   }
+}
+
+void AnimationSystem::applyLookAt(Entity entity, LookAtState &state, const MeshAnimation &animation, float deltaTime,
+                                  std::vector<NodePose> &pose, PoseScratch &scratch) const {
   if (state.chain.empty())
     return;
+  const Skeleton &skeleton = animation.skeleton;
 
   const Transform *transform = m_componentManager.tryGet<Transform>(entity);
   if (!transform)
@@ -330,12 +323,13 @@ void AnimationSystem::applyLookAt(Entity entity, LookAtState &state, const MeshA
   point += state.options.offset;
   const glm::mat4 worldInverse = glm::inverse(TransformSystem::calculateModelMatrix(*transform));
 
-  computeGlobals(skeleton, pose, m_ikGlobals);
+  std::vector<glm::mat4> &globals = scratch.globals;
+  computeGlobals(skeleton, pose, globals);
   const int tip = state.chain.back();
   glm::quat desired(1.0f, 0.0f, 0.0f, 0.0f);
   if (state.targeted) {
-    const glm::vec3 toTarget = glm::vec3(worldInverse * glm::vec4(point, 1.0f)) - glm::vec3(m_ikGlobals[tip][3]);
-    const glm::vec3 forward = worldRotationOf(m_ikGlobals, tip) * state.tipForward;
+    const glm::vec3 toTarget = glm::vec3(worldInverse * glm::vec4(point, 1.0f)) - glm::vec3(globals[tip][3]);
+    const glm::vec3 forward = worldRotationOf(globals, tip) * state.tipForward;
     desired = InverseKinematics::lookAtTurn(forward, toTarget, state.options.weight, state.options.maxAngle);
   }
   if (deltaTime > 0.0f)
@@ -347,9 +341,9 @@ void AnimationSystem::applyLookAt(Entity entity, LookAtState &state, const MeshA
   const glm::quat part = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), state.applied, share);
   for (int node : state.chain) {
     const int parent = skeleton.nodes[node].parent;
-    const glm::quat world = part * worldRotationOf(m_ikGlobals, node);
-    setWorldRotation(pose, node, world, worldRotationOf(m_ikGlobals, parent));
-    computeGlobals(skeleton, pose, m_ikGlobals);
+    const glm::quat world = part * worldRotationOf(globals, node);
+    setWorldRotation(pose, node, world, worldRotationOf(globals, parent));
+    computeGlobals(skeleton, pose, globals);
   }
 }
 
@@ -366,24 +360,25 @@ void AnimationSystem::setPoseOverride(Entity entity, const std::vector<glm::mat4
 void AnimationSystem::clearPoseOverride(Entity entity) { m_overrides.erase(entity); }
 
 void AnimationSystem::applyPoseOverride(const PoseOverride &external, const MeshAnimation &animation,
-                                        std::vector<NodePose> &pose) {
+                                        std::vector<NodePose> &pose, PoseScratch &scratch) {
   const Skeleton &skeleton = animation.skeleton;
   const float weight = glm::clamp(external.weight, 0.0f, 1.0f);
   if (weight <= 0.0f || external.globals.size() != skeleton.nodes.size())
     return;
-  m_ikGlobals.resize(skeleton.nodes.size());
+  std::vector<glm::mat4> &globals = scratch.globals;
+  globals.resize(skeleton.nodes.size());
   // The nodes in order, so each one's parent is where it ended up: a flagged node takes the world pose it was given,
   // however its parent has turned, and the others hold their local pose and follow
   for (int node : skeleton.order) {
     const int parent = skeleton.nodes[node].parent;
-    const glm::mat4 parentGlobal = parent >= 0 ? m_ikGlobals[parent] : glm::mat4(1.0f);
+    const glm::mat4 parentGlobal = parent >= 0 ? globals[parent] : glm::mat4(1.0f);
     if (external.active[node]) {
       const glm::mat4 local = glm::inverse(parentGlobal) * external.globals[node];
       NodePose &own = pose[node];
       own.translation = glm::mix(own.translation, glm::vec3(local[3]), weight);
       own.rotation = glm::normalize(glm::slerp(own.rotation, rotationOf(local), weight));
     }
-    m_ikGlobals[node] = parentGlobal * localMatrix(pose[node]);
+    globals[node] = parentGlobal * localMatrix(pose[node]);
   }
 }
 

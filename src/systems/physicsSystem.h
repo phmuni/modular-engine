@@ -82,6 +82,11 @@ public:
   std::optional<RayHit> raycast(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance,
                                 const QueryOptions &options) const;
 
+  // `count` of the same, close together, along one direction, into `hits`: cheaper, and the threads of a worker pool may
+  // call it at once without waiting for each other. Only while nothing changes the bodies.
+  void raycastGroup(const glm::vec3 *origins, size_t count, const glm::vec3 &direction, float maxDistance,
+                    const QueryOptions &options, std::optional<RayHit> *hits) const;
+
   // The entities whose bodies overlap a sphere or a box (`rotation` in degrees, as a Transform's), each once; sensors
   // count. The options are the raycast's: layers, entities to ignore, and characters (left out by default).
   std::vector<Entity> overlapSphere(const glm::vec3 &center, float radius, const QueryOptions &options = {}) const;

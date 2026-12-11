@@ -28,6 +28,8 @@
 #include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Collision/TransformedShape.h>
+#include <Jolt/Core/StaticArray.h>
+#include <Jolt/Physics/Collision/BroadPhase/BroadPhaseQuery.h>
 #include <Jolt/Physics/Collision/ContactListener.h>
 #include <Jolt/Physics/Collision/GroupFilterTable.h>
 #include <Jolt/Physics/Collision/RayCast.h>
@@ -49,6 +51,7 @@
 #include <Jolt/RegisterTypes.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -1554,6 +1557,71 @@ std::optional<RayHit> PhysicsSystem::raycast(const glm::vec3 &origin, const glm:
   const JPH::RVec3 point = ray.GetPointOnRay(hit.mFraction);
   return RayHit{static_cast<Entity>(body.GetUserData()), hit.mFraction * maxDistance, toGlm(JPH::Vec3(point)),
                 toGlm(body.GetWorldSpaceSurfaceNormal(hit.mSubShapeID2, point))};
+}
+
+void PhysicsSystem::raycastGroup(const glm::vec3 *origins, size_t count, const glm::vec3 &direction, float maxDistance,
+                                 const QueryOptions &options, std::optional<RayHit> *hits) const {
+  std::fill(hits, hits + count, std::nullopt);
+  if (count == 0 || glm::length(direction) <= 0.0f || maxDistance <= 0.0f)
+    return;
+  const JPH::Vec3 along = toJolt(glm::normalize(direction) * maxDistance);
+
+  // What every thread would write to is what makes them wait: the locks (the broad phase's is taken once for the group,
+  // the bodies' are not needed) and the count of references to a shape, which is therefore not copied
+  JPH::AABox box;
+  for (size_t i = 0; i < count; ++i) {
+    box.Encapsulate(toJolt(origins[i]));
+    box.Encapsulate(toJolt(origins[i]) + along);
+  }
+  box.ExpandBy(JPH::Vec3::sReplicate(0.01f));
+  struct Near final : public JPH::CollideShapeBodyCollector {
+    JPH::StaticArray<JPH::BodyID, 32> bodies;
+    bool full = false;
+    void AddHit(const JPH::BodyID &body) override {
+      if (bodies.size() < bodies.capacity())
+        bodies.push_back(body);
+      else
+        full = true;
+    }
+  } near;
+  const LayerMaskFilter layerFilter(options.layerMask);
+  m_impl->system->GetBroadPhaseQuery().CollideAABox(box, near, {}, layerFilter);
+  if (near.full) { // a heap of bodies: one by one
+    for (size_t i = 0; i < count; ++i)
+      hits[i] = raycast(origins[i], direction, maxDistance, options);
+    return;
+  }
+
+  const std::function<bool(const JPH::Body &)> isCharacter = [this](const JPH::Body &body) {
+    return m_impl->isCharacter(body);
+  };
+  const QueryFilter filter(options, isCharacter);
+  const JPH::BodyLockInterface &bodies = m_impl->system->GetBodyLockInterfaceNoLock();
+  std::array<JPH::RayCastResult, 8> results;
+  for (size_t first = 0; first < count; first += results.size()) {
+    const size_t group = std::min(count - first, results.size());
+    std::array<const JPH::Body *, 8> found{};
+    results.fill(JPH::RayCastResult());
+    for (const JPH::BodyID id : near.bodies) {
+      const JPH::Body *body = bodies.TryGetBody(id);
+      if (!body || !body->IsInBroadPhase() || !filter.ShouldCollideLocked(*body))
+        continue;
+      const JPH::Mat44 toBody = body->GetInverseCenterOfMassTransform();
+      for (size_t i = 0; i < group; ++i) {
+        const JPH::RayCast ray{toBody * toJolt(origins[first + i]), toBody.Multiply3x3(along)};
+        if (body->GetShape()->CastRay(ray, JPH::SubShapeIDCreator(), results[i]))
+          found[i] = body;
+      }
+    }
+    for (size_t i = 0; i < group; ++i) {
+      if (!found[i])
+        continue;
+      const JPH::RayCastResult &hit = results[i];
+      const JPH::Vec3 point = toJolt(origins[first + i]) + along * hit.mFraction;
+      hits[first + i] = RayHit{static_cast<Entity>(found[i]->GetUserData()), hit.mFraction * maxDistance, toGlm(point),
+                               toGlm(found[i]->GetWorldSpaceSurfaceNormal(hit.mSubShapeID2, point))};
+    }
+  }
 }
 
 std::vector<Entity> PhysicsSystem::overlapSphere(const glm::vec3 &center, float radius,

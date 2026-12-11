@@ -10,6 +10,7 @@
 #include "components/transform.h"
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
+#include "foundation/core/profiler.h"
 #include "rendering/resources/skeletonPose.h"
 #include "systems/animationGraph.h"
 #include "systems/resourceSystem.h"
@@ -20,6 +21,9 @@
 #include <nlohmann/json.hpp>
 
 namespace {
+// How long the smallest characters keep a pose (poseInterval), in seconds
+constexpr float kFarInterval = 1.0f / 15.0f;
+
 // Where t falls between two keys: the earlier key and how far toward the next (0 to 1)
 void locate(const std::vector<float> &times, float t, size_t &key, float &blend, float &interval) {
   if (t <= times.front() || times.size() == 1) {
@@ -302,21 +306,24 @@ void movePresence(AnimationStateMachine::LayerState &layer, float deltaTime) {
 }
 } // namespace
 
+const std::vector<NodePose> &AnimationSystem::clipBase(const MeshAnimation &animation, const AnimationClip &clip) {
+  if (animation.clipBases.size() != animation.clips.size())
+    animation.clipBases.resize(animation.clips.size());
+  std::vector<NodePose> &base = animation.clipBases[static_cast<size_t>(&clip - animation.clips.data())];
+  if (base.size() != animation.skeleton.nodes.size()) {
+    base = animation.restPose.size() == animation.skeleton.nodes.size() ? animation.restPose
+                                                                        : SkeletonPose::rest(animation.skeleton);
+    layConstants(clip, base);
+  }
+  return base;
+}
+
 void AnimationSystem::sample(const MeshAnimation &animation, const AnimationClip &clip, float time,
                              std::vector<NodePose> &pose, const uint8_t *active) {
   // The clip's base (the rest pose with its constant channels) is copied over what is there, with no new buffer; the
   // channels that change are then written over it
-  const size_t index = static_cast<size_t>(&clip - animation.clips.data());
-  if (index < animation.clips.size()) {
-    if (animation.clipBases.size() != animation.clips.size())
-      animation.clipBases.resize(animation.clips.size());
-    std::vector<NodePose> &base = animation.clipBases[index];
-    if (base.size() != animation.skeleton.nodes.size()) {
-      base = animation.restPose.size() == animation.skeleton.nodes.size() ? animation.restPose
-                                                                          : SkeletonPose::rest(animation.skeleton);
-      layConstants(clip, base);
-    }
-    pose = base;
+  if (static_cast<size_t>(&clip - animation.clips.data()) < animation.clips.size()) {
+    pose = clipBase(animation, clip);
   } else {
     pose = SkeletonPose::rest(animation.skeleton);
     layConstants(clip, pose);
@@ -524,10 +531,9 @@ AnimationSystem::RootSample AnimationSystem::rootMoveOf(const MeshAnimation &ani
   return {glm::mix(a.position, b.position, mix), glm::mix(a.yaw, b.yaw, mix)};
 }
 
-void AnimationSystem::pinRoot(const MeshAnimation &animation, const AnimationClip &clip, const AnimationClip *blend,
-                              float weight, const RootMotion &motion, int node, std::vector<NodePose> &pose) {
-  if (node < 0 || node >= static_cast<int>(pose.size()))
-    return;
+AnimationSystem::RootPin AnimationSystem::pinOf(const MeshAnimation &animation, const AnimationClip &clip,
+                                                const AnimationClip *blend, float weight, const RootMotion &motion,
+                                                int node) {
   // The root stays where the clip starts (mixed like the blend), so the mesh keeps the place it was drawn at on the
   // character, and what the root moved after that went to the character
   RootSample start = rootSample(animation, clip, node, 0.0f);
@@ -536,11 +542,7 @@ void AnimationSystem::pinRoot(const MeshAnimation &animation, const AnimationCli
     const float mix = std::clamp(weight, 0.0f, 1.0f);
     start = {glm::mix(start.position, other.position, mix), glm::mix(start.yaw, other.yaw, mix)};
   }
-  pose[node].translation.x = start.position.x;
-  pose[node].translation.z = start.position.z;
-  if (motion.rotation)
-    pose[node].rotation = glm::angleAxis(-wrapPi(yawOf(pose[node].rotation) - start.yaw), glm::vec3(0, 1, 0)) *
-                          pose[node].rotation;
+  return {node, start, motion.rotation};
 }
 
 void AnimationSystem::update(float deltaTime) {
@@ -566,24 +568,30 @@ void AnimationSystem::update(float deltaTime) {
       m_running.push_back(std::move(running));
     }
 
-  // Joints of entities that are gone, or no longer animated, are dropped below, and so are the poses kept for fades
+  // Joints of entities that are gone, or no longer animated, are dropped below; so are the poses kept for fades
   // nobody used this frame
-  for (auto &[entity, joints] : m_joints)
-    joints.clear();
-  for (auto &[entity, globals] : m_nodeGlobals)
-    globals.clear();
+  ++m_updates;
   for (auto &[key, snapshot] : m_snapshots)
     snapshot.seen = false;
 
   for (auto &[entity, record] : m_rootMotion)
     record.touched = false;
 
-  std::vector<NodePose> pose;
+  m_poseJobs.clear();
+  m_layerPoses.clear();
   m_componentManager.forEachComponent<Animator>([&](Entity entity, Animator &animator) {
     const Model *model = m_componentManager.tryGet<Model>(entity);
     const MeshAnimation *animation = model ? m_resourceSystem.getMesh(model->meshHandle).getAnimation() : nullptr;
     if (!animation)
       return;
+    PoseJob job;
+    job.entity = entity;
+    job.animation = animation;
+    job.globals = &m_nodeGlobals[entity];
+    job.joints = &m_joints[entity];
+    job.deltaTime = deltaTime;
+    Posed &posed = m_posed[entity];
+    posed.update = m_updates;
 
     // The editor's preview of a clip at a time takes the place of everything else (see setPreviewPose)
     if (!m_previews.empty()) {
@@ -593,12 +601,9 @@ void AnimationSystem::update(float deltaTime) {
         shown.clip = preview->second.clip;
         shown.time = preview->second.time;
         shown.playing = false;
-        if (evaluate(entity, 0, shown, *animation, 0.0f, true, pose, nullptr, nullptr, nullptr))
-          SkeletonPose::jointMatrices(animation->skeleton, pose, m_nodeGlobals[entity], m_joints[entity]);
-        else {
-          m_joints[entity] = animation->restJointMatrices;
-          m_nodeGlobals[entity] = animation->restGlobals;
-        }
+        job.posed = advance(entity, 0, shown, *animation, 0.0f, true, job.base);
+        posed = {nullptr, 0.0f, 0.0f, m_updates}; // posed again after it
+        m_poseJobs.push_back(job);
         return;
       }
     }
@@ -634,44 +639,75 @@ void AnimationSystem::update(float deltaTime) {
       extract.toModel = rootNode.toModel;
     }
 
+    // Whether it is posed in this frame, or keeps the pose it has. Where it is in its turn differs by entity, so that
+    // the frames share the work.
+    const auto external = m_overrides.empty() ? m_overrides.end() : m_overrides.find(entity);
+    const float interval = external != m_overrides.end() || deltaTime <= 0.0f
+                               ? 0.0f
+                               : poseInterval(*model, m_componentManager.tryGet<Transform>(entity));
+    posed.waited += deltaTime;
+    posed.due -= deltaTime;
+    const bool kept = interval > 0.0f && posed.animation == animation && posed.due > 1e-4f;
+    if (!kept) {
+      const bool first = posed.animation != animation;
+      job.deltaTime = posed.waited;
+      posed.waited = 0.0f;
+      posed.due = interval <= 0.0f ? 0.0f
+                  : first          ? interval * static_cast<float>(entity % 8 + 1) / 8.0f
+                                   : std::max(posed.due + interval, 0.0f);
+      posed.animation = animation;
+    }
+
     // The base layer; a clip the model lacks leaves the rest pose, which layers still go over
-    const bool posed = evaluate(entity, 0, animator, *animation, deltaTime, true, pose,
-                                baseEvents.state ? &baseEvents : nullptr, nullptr, extract.node >= 0 ? &extract : nullptr);
+    job.posed = advance(entity, 0, animator, *animation, deltaTime, true, job.base,
+                        baseEvents.state ? &baseEvents : nullptr, extract.node >= 0 ? &extract : nullptr);
     if (extract.node >= 0 && deltaTime > 0.0f)
       handOverRootMotion(entity, extract);
     const bool postPass = !m_overrides.empty() || !m_lookAts.empty();
-    if (!posed) {
-      if (!hasLayers && !postPass) {
-        m_joints[entity] = animation->restJointMatrices;
-        m_nodeGlobals[entity] = animation->restGlobals;
-        return;
-      }
-      pose = SkeletonPose::rest(animation->skeleton);
+    if (!job.posed && !hasLayers && !postPass) {
+      if (!kept)
+        m_poseJobs.push_back(job); // the rest pose
+      return;
     }
-    if (hasLayers)
-      applyLayers(entity, *machine, layered, model->meshHandle, *animation, deltaTime, pose);
+    if (hasLayers) {
+      job.firstLayer = m_layerPoses.size();
+      advanceLayers(entity, *machine, layered, model->meshHandle, *animation, deltaTime);
+      job.layerCount = m_layerPoses.size() - job.firstLayer;
+    }
 
     // Inverse kinematics and poses from outside, over what the animation made (a ragdoll that has all of the pose
     // needs neither)
-    const auto external = m_overrides.empty() ? m_overrides.end() : m_overrides.find(entity);
-    const bool ragdolled = external != m_overrides.end() && external->second.weight >= 0.999f;
-    if (!ragdolled) {
-      if (layered && layered->footIK.enabled)
-        applyFootIK(entity, *animation, layered, baseState, animator, deltaTime, pose);
+    if (external != m_overrides.end())
+      job.external = &external->second;
+    if (!job.external || job.external->weight < 0.999f) {
+      if (layered && layered->footIK.enabled && m_groundProbe && m_componentManager.has<Transform>(entity)) {
+        const FootRig &rig = footRigOf(layered, *animation);
+        if (rig.valid) {
+          // Not in a state that turns it off, or while root motion moves the character (a dodge roll's feet are not on
+          // the ground to plant)
+          job.footRig = &rig;
+          job.foot = &m_footStates[entity];
+          job.foot->seen = true;
+          job.footAllowed = interval < kFarInterval && (baseState < 0 || layered->base.states[baseState].footIK) && !animator.rootMotion.enabled &&
+                            !animator.fadeFromRootMotion.enabled;
+          job.footMaxStep = layered->footIK.maxStep;
+        }
+      }
       if (!m_lookAts.empty()) {
         const auto look = m_lookAts.find(entity);
         if (look != m_lookAts.end()) {
-          applyLookAt(entity, look->second, *animation, deltaTime, pose);
-          if (!look->second.targeted && InverseKinematics::angleOf(look->second.applied) < 1e-3f)
-            m_lookAts.erase(look);
+          job.look = &look->second;
+          prepareLookAt(*job.look, *animation);
         }
       }
     }
-    if (external != m_overrides.end())
-      applyPoseOverride(external->second, *animation, pose);
-
-    SkeletonPose::jointMatrices(animation->skeleton, pose, m_nodeGlobals[entity], m_joints[entity]);
+    if (!kept)
+      m_poseJobs.push_back(job);
   });
+  runPoseJobs();
+  for (const PoseJob &job : m_poseJobs)
+    if (job.look && !job.look->targeted && InverseKinematics::angleOf(job.look->applied) < 1e-3f)
+      m_lookAts.erase(job.entity);
 
   // Root motion that nothing asked for this frame is over (a paused frame leaves it as it was)
   if (deltaTime > 0.0f)
@@ -692,17 +728,21 @@ void AnimationSystem::update(float deltaTime) {
     it = it->second.seen ? std::next(it) : m_footStates.erase(it);
   for (auto &[entity, footState] : m_footStates)
     footState.seen = false;
-  for (auto it = m_joints.begin(); it != m_joints.end();)
-    it = it->second.empty() ? m_joints.erase(it) : std::next(it);
-  for (auto it = m_nodeGlobals.begin(); it != m_nodeGlobals.end();)
-    it = it->second.empty() ? m_nodeGlobals.erase(it) : std::next(it);
+  for (auto it = m_posed.begin(); it != m_posed.end();) {
+    if (it->second.update == m_updates) {
+      ++it;
+      continue;
+    }
+    m_joints.erase(it->first);
+    m_nodeGlobals.erase(it->first);
+    it = m_posed.erase(it);
+  }
   for (auto it = m_snapshots.begin(); it != m_snapshots.end();)
     it = it->second.seen ? std::next(it) : m_snapshots.erase(it);
 }
 
-bool AnimationSystem::evaluate(Entity entity, int slot, Animator &a, const MeshAnimation &animation, float deltaTime,
-                               bool wanted, std::vector<NodePose> &pose, const EventSource *events,
-                               const uint8_t *active, RootExtract *root) {
+bool AnimationSystem::advance(Entity entity, int slot, Animator &a, const MeshAnimation &animation, float deltaTime,
+                              bool wanted, PlaybackPose &shown, const EventSource *events, RootExtract *root) {
   const AnimationClip *clip = findClip(animation, a.clip);
   if (!clip)
     return false;
@@ -728,9 +768,12 @@ bool AnimationSystem::evaluate(Entity entity, int slot, Animator &a, const MeshA
                  deltaTime * a.speed / length);
   }
   if (wanted) {
-    sampleClock(animation, *clip, blendClip, a.blendWeight, a.time, pose, m_scratch, active);
+    shown.clip = clip;
+    shown.blend = blendClip;
+    shown.weight = a.blendWeight;
+    shown.time = a.time;
     if (moving && a.rootMotion.enabled)
-      pinRoot(animation, *clip, blendClip, a.blendWeight, a.rootMotion, root->node, pose);
+      shown.pin = pinOf(animation, *clip, blendClip, a.blendWeight, a.rootMotion, root->node);
   }
   float mainWeight = 1.0f, fromWeight = 0.0f;
   RootSample fromMove;
@@ -747,8 +790,7 @@ bool AnimationSystem::evaluate(Entity entity, int slot, Animator &a, const MeshA
     auto kept = m_snapshots.find(key);
     if (a.fadeFromFrozen) {
       if (kept != m_snapshots.end() && !kept->second.frozen.empty()) {
-        if (wanted)
-          blendPoses(pose, kept->second.frozen, mix, active);
+        shown.frozen = &kept->second.frozen;
       } else {
         a.fadeElapsed = a.fadeDuration; // the pose is gone (the playback was not looked at): no fade to run
       }
@@ -765,13 +807,18 @@ bool AnimationSystem::evaluate(Entity entity, int slot, Animator &a, const MeshA
       a.fadeFromTime = stepClock(a.fadeFromTime, deltaTime, a.fadeFromSpeed, a.fadeFromLoop, *from, fromBlend,
                                  a.fadeFromBlendWeight, fromFinished);
       if (wanted) {
-        sampleClock(animation, *from, fromBlend, a.fadeFromBlendWeight, a.fadeFromTime, m_fadePose, m_scratch, active);
+        shown.from = from;
+        shown.fromBlend = fromBlend;
+        shown.fromWeight = a.fadeFromBlendWeight;
+        shown.fromTime = a.fadeFromTime;
         if (fromMoves)
-          pinRoot(animation, *from, fromBlend, a.fadeFromBlendWeight, a.fadeFromRootMotion, root->node, m_fadePose);
-        blendPoses(pose, m_fadePose, mix, active);
+          shown.fromPin = pinOf(animation, *from, fromBlend, a.fadeFromBlendWeight, a.fadeFromRootMotion, root->node);
       }
     }
+    shown.mix = mix;
     if (a.fadeElapsed >= a.fadeDuration) {
+      shown.from = nullptr; // nothing of it is left to see
+      shown.frozen = nullptr;
       a.fadeFrom.clear();
       a.fadeFromBlend.clear();
       a.fadeFromFrozen = false;
@@ -780,7 +827,7 @@ bool AnimationSystem::evaluate(Entity entity, int slot, Animator &a, const MeshA
     } else if (wanted) {
       // What is shown now is where an interrupting fade starts from
       Snapshot &snapshot = m_snapshots[key];
-      snapshot.last = pose;
+      shown.keep = &snapshot.last;
       snapshot.seen = true;
     } else if (auto still = m_snapshots.find(key); still != m_snapshots.end()) {
       still->second.seen = true;
@@ -799,7 +846,98 @@ bool AnimationSystem::evaluate(Entity entity, int slot, Animator &a, const MeshA
       root->weight += fromWeight;
     }
   }
+  // Made now, so that the threads that sample them only read
+  if (wanted)
+    for (const AnimationClip *each : {shown.clip, shown.blend, shown.from, shown.fromBlend})
+      if (each)
+        clipBase(animation, *each);
   return true;
+}
+
+namespace {
+void pinRoot(std::vector<NodePose> &pose, int node, const glm::vec3 &position, float yaw, bool rotation) {
+  if (node < 0 || node >= static_cast<int>(pose.size()))
+    return;
+  pose[node].translation.x = position.x;
+  pose[node].translation.z = position.z;
+  if (rotation)
+    pose[node].rotation =
+        glm::angleAxis(-wrapPi(yawOf(pose[node].rotation) - yaw), glm::vec3(0, 1, 0)) * pose[node].rotation;
+}
+} // namespace
+
+void AnimationSystem::posePlayback(const MeshAnimation &animation, const PlaybackPose &shown, const uint8_t *active,
+                                   std::vector<NodePose> &pose, PoseScratch &scratch) {
+  sampleClock(animation, *shown.clip, shown.blend, shown.weight, shown.time, pose, scratch.blend, active);
+  pinRoot(pose, shown.pin.node, shown.pin.start.position, shown.pin.start.yaw, shown.pin.rotation);
+  if (shown.frozen) {
+    blendPoses(pose, *shown.frozen, shown.mix, active);
+  } else if (shown.from) {
+    sampleClock(animation, *shown.from, shown.fromBlend, shown.fromWeight, shown.fromTime, scratch.fade, scratch.blend,
+                active);
+    pinRoot(scratch.fade, shown.fromPin.node, shown.fromPin.start.position, shown.fromPin.start.yaw,
+            shown.fromPin.rotation);
+    blendPoses(pose, scratch.fade, shown.mix, active);
+  }
+  if (shown.keep)
+    *shown.keep = pose; // what is shown now is where an interrupting fade starts from
+}
+
+float AnimationSystem::poseInterval(const Model &model, const Transform *transform) const {
+  if (!m_detailBySize || !model.lod || !transform || m_view.bias <= 0.0f || m_view.magnification <= 0.0f)
+    return 0.0f;
+  // How tall it is on the screen (1: all of it)
+  const Mesh &mesh = m_resourceSystem.getMesh(model.meshHandle);
+  const glm::vec3 scale = glm::abs(transform->scale);
+  const float radius = mesh.getBoundsRadius() * std::max({scale.x, scale.y, scale.z});
+  const float distance = glm::length(transform->position - m_view.position);
+  if (!(distance > radius))
+    return 0.0f;
+  const float size = radius / distance * m_view.magnification * m_view.bias;
+  if (size >= 0.12f)
+    return 0.0f;
+  return size >= 0.06f ? 1.0f / 30.0f : size >= 0.03f ? 1.0f / 20.0f : kFarInterval;
+}
+
+void AnimationSystem::runPoseJobs() {
+  PROFILE_SCOPE("poses");
+  m_posedCount = m_poseJobs.size();
+  // Fewer than this are done before the other threads have woken up
+  constexpr size_t kShareFrom = 16, kGrain = 4;
+  const bool share = m_parallel && m_poseJobs.size() >= kShareFrom;
+  if (share && !m_workers)
+    m_workers = std::make_unique<WorkerPool>();
+  m_poseScratch.resize(m_workers ? m_workers->size() : 1);
+  if (share)
+    m_workers->run(m_poseJobs.size(), kGrain,
+                   [&](size_t item, size_t worker) { pose(m_poseJobs[item], m_poseScratch[worker]); });
+  else
+    for (const PoseJob &job : m_poseJobs)
+      pose(job, m_poseScratch[0]);
+}
+
+// Called by several threads at once: no logging, no profiler scopes, nothing written that is not the job's own
+void AnimationSystem::pose(const PoseJob &job, PoseScratch &scratch) const {
+  const MeshAnimation &animation = *job.animation;
+  std::vector<NodePose> &pose = scratch.pose;
+  if (job.posed) {
+    posePlayback(animation, job.base, nullptr, pose, scratch);
+  } else if (!job.layerCount && !job.footRig && !job.look && !job.external) {
+    *job.joints = animation.restJointMatrices;
+    *job.globals = animation.restGlobals;
+    return;
+  } else {
+    pose = SkeletonPose::rest(animation.skeleton);
+  }
+  for (size_t i = 0; i < job.layerCount; ++i)
+    poseLayer(animation, m_layerPoses[job.firstLayer + i], pose, scratch);
+  if (job.footRig)
+    applyFootIK(job, pose, scratch);
+  if (job.look)
+    applyLookAt(job.entity, *job.look, animation, job.deltaTime, pose, scratch);
+  if (job.external)
+    applyPoseOverride(*job.external, animation, pose, scratch);
+  SkeletonPose::jointMatrices(animation.skeleton, pose, *job.globals, *job.joints);
 }
 
 const AnimationSystem::Mask *AnimationSystem::maskOf(const std::shared_ptr<const AnimationGraph> &graph,
@@ -850,9 +988,9 @@ const std::vector<NodePose> &AnimationSystem::firstFrame(const MeshAnimation &an
   return frame;
 }
 
-void AnimationSystem::applyLayers(Entity entity, AnimationStateMachine &machine,
-                                  const std::shared_ptr<const AnimationGraph> &graph, uint32_t meshHandle,
-                                  const MeshAnimation &animation, float deltaTime, std::vector<NodePose> &pose) {
+void AnimationSystem::advanceLayers(Entity entity, AnimationStateMachine &machine,
+                                    const std::shared_ptr<const AnimationGraph> &graph, uint32_t meshHandle,
+                                    const MeshAnimation &animation, float deltaTime) {
   for (size_t i = 0; i < graph->layers.size() && i < machine.layers.size(); ++i) {
     const AnimationGraph::Layer &layer = graph->layers[i];
     AnimationStateMachine::LayerState &state = machine.layers[i];
@@ -874,66 +1012,77 @@ void AnimationSystem::applyLayers(Entity entity, AnimationStateMachine &machine,
       if (at >= 0)
         events = {&layer.states[at], &layer.name, &state.clockMoved, !wanted};
     }
-    const Mask *mask = wanted ? maskOf(graph, i, meshHandle, animation) : nullptr;
-    const uint8_t *active = mask ? mask->active.data() : nullptr;
-    const bool played = evaluate(entity, slot, state.playback, animation, deltaTime, wanted, m_layerPose,
-                                 events.state ? &events : nullptr, active);
+    LayerPose shown;
+    const bool played = advance(entity, slot, state.playback, animation, deltaTime, wanted, shown.playback,
+                                events.state ? &events : nullptr);
     if (!played || !wanted)
       continue;
-    const size_t count = std::min(pose.size(), m_layerPose.size());
-
-    if (!layer.additive) {
-      for (size_t node = 0; node < count; ++node) {
-        if (active && !active[node])
-          continue;
-        const float w = state.effectiveWeight * (mask ? mask->weights[node] : 1.0f);
-        if (w <= 0.0f)
-          continue;
-        pose[node].translation = glm::mix(pose[node].translation, m_layerPose[node].translation, w);
-        pose[node].rotation = glm::slerp(pose[node].rotation, m_layerPose[node].rotation, w);
-        pose[node].scale = glm::mix(pose[node].scale, m_layerPose[node].scale, w);
+    shown.weight = state.effectiveWeight;
+    shown.mask = maskOf(graph, i, meshHandle, animation);
+    shown.additive = layer.additive;
+    if (layer.additive) {
+      // What the clip does beyond its reference pose is added to what is below. The reference is the first frame of the
+      // state's `reference` clip, or of the clip itself (of both clips of a blend, mixed like the blend).
+      const Animator &playback = state.playback;
+      const AnimationClip *first = state.reference.empty() ? nullptr : findClip(animation, state.reference);
+      if (!first) {
+        first = findClip(animation, playback.clip);
+        if (!playback.blendClip.empty())
+          if (const AnimationClip *second = findClip(animation, playback.blendClip))
+            shown.referenceTo = &firstFrame(animation, *second);
+        shown.referenceMix = std::clamp(playback.blendWeight, 0.0f, 1.0f);
       }
-      continue;
+      shown.reference = &firstFrame(animation, *first);
     }
+    m_layerPoses.push_back(shown);
+  }
+}
 
-    // Additive: what the clip does beyond its reference pose, added to what is below. The reference is the first frame
-    // of the state's `reference` clip, or of the clip itself (of both clips of a blend, mixed like the blend).
-    const Animator &playback = state.playback;
-    const AnimationClip *referenceClip = state.reference.empty() ? nullptr : findClip(animation, state.reference);
-    const AnimationClip *first = referenceClip, *second = nullptr;
-    float mixTo = 0.0f;
-    if (!referenceClip) {
-      first = findClip(animation, playback.clip);
-      if (!first)
-        continue;
-      second = playback.blendClip.empty() ? nullptr : findClip(animation, playback.blendClip);
-      mixTo = std::clamp(playback.blendWeight, 0.0f, 1.0f);
-    }
-    const std::vector<NodePose> &firstPose = firstFrame(animation, *first);
-    const std::vector<NodePose> *secondPose = second ? &firstFrame(animation, *second) : nullptr;
-    for (size_t node = 0; node < count && node < firstPose.size(); ++node) {
+void AnimationSystem::poseLayer(const MeshAnimation &animation, const LayerPose &layer, std::vector<NodePose> &pose,
+                                PoseScratch &scratch) {
+  const Mask *mask = layer.mask;
+  const uint8_t *active = mask ? mask->active.data() : nullptr;
+  const std::vector<NodePose> &over = scratch.layer;
+  posePlayback(animation, layer.playback, active, scratch.layer, scratch);
+  const size_t count = std::min(pose.size(), over.size());
+
+  if (!layer.additive) {
+    for (size_t node = 0; node < count; ++node) {
       if (active && !active[node])
         continue;
-      const float w = state.effectiveWeight * (mask ? mask->weights[node] : 1.0f);
+      const float w = layer.weight * (mask ? mask->weights[node] : 1.0f);
       if (w <= 0.0f)
         continue;
-      const NodePose &current = m_layerPose[node];
-      NodePose reference = firstPose[node];
-      if (secondPose && node < secondPose->size()) {
-        const NodePose &to = (*secondPose)[node];
-        reference.translation = glm::mix(reference.translation, to.translation, mixTo);
-        reference.rotation = glm::slerp(reference.rotation, to.rotation, mixTo);
-        reference.scale = glm::mix(reference.scale, to.scale, mixTo);
-      }
-      pose[node].translation += w * (current.translation - reference.translation);
-      // The change of rotation, in the node's own space, applied after what is below
-      const glm::quat change = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f),
-                                          glm::inverse(reference.rotation) * current.rotation, w);
-      pose[node].rotation = glm::normalize(pose[node].rotation * change);
-      for (int axis = 0; axis < 3; ++axis) {
-        const float ratio = reference.scale[axis] != 0.0f ? current.scale[axis] / reference.scale[axis] : 1.0f;
-        pose[node].scale[axis] *= 1.0f + w * (ratio - 1.0f);
-      }
+      pose[node].translation = glm::mix(pose[node].translation, over[node].translation, w);
+      pose[node].rotation = glm::slerp(pose[node].rotation, over[node].rotation, w);
+      pose[node].scale = glm::mix(pose[node].scale, over[node].scale, w);
+    }
+    return;
+  }
+
+  const std::vector<NodePose> &firstPose = *layer.reference;
+  for (size_t node = 0; node < count && node < firstPose.size(); ++node) {
+    if (active && !active[node])
+      continue;
+    const float w = layer.weight * (mask ? mask->weights[node] : 1.0f);
+    if (w <= 0.0f)
+      continue;
+    const NodePose &current = over[node];
+    NodePose reference = firstPose[node];
+    if (layer.referenceTo && node < layer.referenceTo->size()) {
+      const NodePose &to = (*layer.referenceTo)[node];
+      reference.translation = glm::mix(reference.translation, to.translation, layer.referenceMix);
+      reference.rotation = glm::slerp(reference.rotation, to.rotation, layer.referenceMix);
+      reference.scale = glm::mix(reference.scale, to.scale, layer.referenceMix);
+    }
+    pose[node].translation += w * (current.translation - reference.translation);
+    // The change of rotation, in the node's own space, applied after what is below
+    const glm::quat change =
+        glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), glm::inverse(reference.rotation) * current.rotation, w);
+    pose[node].rotation = glm::normalize(pose[node].rotation * change);
+    for (int axis = 0; axis < 3; ++axis) {
+      const float ratio = reference.scale[axis] != 0.0f ? current.scale[axis] / reference.scale[axis] : 1.0f;
+      pose[node].scale[axis] *= 1.0f + w * (ratio - 1.0f);
     }
   }
 }

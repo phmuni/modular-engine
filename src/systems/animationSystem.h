@@ -2,6 +2,7 @@
 // Skeletal animation: poses the skeleton of every animated model with an Animator from its clip (crossfading between
 // two while switching) and keeps the joint matrices the renderer skins with.
 
+#include "foundation/core/workerPool.h"
 #include "foundation/ecs/componentManager.h"
 #include "rendering/resources/skeletonPose.h"
 #include "foundation/ecs/systemManager.h"
@@ -26,6 +27,8 @@ struct AnimationClip;
 struct NodePose;
 struct SkeletonNode;
 struct Animator;
+struct Model;
+struct Transform;
 struct AnimationStateMachine;
 
 class AnimationSystem : public BaseSystem {
@@ -36,6 +39,26 @@ public:
   // Runs every AnimationStateMachine (parameters read, transitions fired), then advances every Animator by deltaTime
   // (0 while paused: it holds its pose, and the machines wait)
   void update(float deltaTime);
+
+  // Whether many characters are posed by several threads (the default) or by the calling one alone. The poses are the
+  // same; off only to compare.
+  void setParallel(bool enabled) { m_parallel = enabled; }
+
+  // Detail by size: a character small on the screen is posed 30, 20 or 15 times a second instead of every frame (its
+  // clocks, events and root motion go on as ever), and far enough its feet are not planted on the ground either. `view`
+  // is where the camera is and how it magnifies (a projection matrix's [1][1]); `bias` is the player's (above 1 keeps
+  // the detail farther away, 0 all of it), as for the models' levels of detail. A model with `lod` off, or held by a
+  // ragdoll, is posed every frame. Without a view, all are.
+  struct View {
+    glm::vec3 position{0.0f};
+    float magnification = 0.0f;
+    float bias = 1.0f;
+  };
+  void setView(const View &view) { m_view = view; }
+  // Off in deterministic runs
+  void setDetailBySize(bool enabled) { m_detailBySize = enabled; }
+  // How many characters the last update posed
+  size_t posedCount() const { return m_posedCount; }
 
   // A state machine's definition, read from the file once and again after it changes on disk; null for a file that is
   // missing or invalid (logged once, with the reason). The pointer stays good while the caller holds it.
@@ -102,12 +125,16 @@ public:
   glm::vec3 rootMotionDelta(Entity entity) const;
 
   // Foot IK (README, "Foot IK"): a graph with "footIK" plants the feet of its character on the ground below. The ground
-  // comes from `probe`, which the Engine points at the physics world: a ray from `origin` straight down for `distance`,
-  // not hitting `ignore` (the character itself), true with the point and surface normal it hit.
+  // comes from `probe`, which the Engine points at the physics world: `count` (at most kGroundRays) rays from `origins`
+  // straight down for `distance`, not hitting `ignore` (the character itself), each with the point and the surface
+  // normal it hit. It is called from several threads at once.
   struct GroundHit {
+    bool found = false;
     glm::vec3 point{0.0f}, normal{0.0f, 1.0f, 0.0f};
   };
-  using GroundProbe = std::function<bool(const glm::vec3 &origin, float distance, Entity ignore, GroundHit &hit)>;
+  static constexpr size_t kGroundRays = 3; // under the character and under each foot
+  using GroundProbe =
+      std::function<void(const glm::vec3 *origins, size_t count, float distance, Entity ignore, GroundHit *hits)>;
   void setGroundProbe(GroundProbe probe) { m_groundProbe = std::move(probe); }
   // What foot IK did to an entity's pose in the last update: how much it applies (0 to 1: faded out in the air and in
   // states that turn it off) and how far the pelvis was lowered (world units, 0 or less)
@@ -172,7 +199,7 @@ private:
     bool announced = false;  // its Begin was delivered
     bool closing = false;    // its End is queued
   };
-  // What evaluate needs to tell where a playback's clock crossed events: the state it plays, in which layer, whether
+  // What advance needs to tell where a playback's clock crossed events: the state it plays, in which layer, whether
   // the state's clock has moved before, and whether nothing is to be heard (a layer that shows nothing, a manual play)
   struct EventSource {
     const AnimationGraph::State *state = nullptr;
@@ -207,7 +234,7 @@ private:
   std::vector<Running> m_running; // scratch, ascending by entity
   void reloadChangedGraphs();
 
-  // What evaluate of the base layer gathers for root motion in a frame: the node, and the weighted horizontal movement
+  // What advance of the base layer gathers for root motion in a frame: the node, and the weighted horizontal movement
   // of the model (scale applied; yaw in radians) with the share of the pose that has root motion
   struct RootExtract {
     int node = -1;
@@ -217,14 +244,104 @@ private:
     glm::mat3 toModel{1.0f}; // from the root node's local space into the model's
   };
 
-  // Posing: one playback (the Animator's, or a layer's) advanced by deltaTime and its pose written to `pose` (not when
+  // Posing is in two steps. The first goes over the characters one by one, on the main thread: clocks, events, root
+  // motion, and everything shared between characters (the caches, the maps), leaving a PoseJob for each. The second
+  // works out the poses from those, by several threads at once: it only reads what is shared, and writes to what is
+  // the character's own.
+
+  struct RootSample {
+    glm::vec3 position{0.0f};
+    float yaw = 0.0f; // radians
+  };
+  // Holds the root where its clip starts, for a playback with root motion
+  struct RootPin {
+    int node = -1; // none
+    RootSample start;
+    bool rotation = false;
+  };
+  // What a playback shows in a frame: a clip, or two mixed by `weight`, over what it fades out of by `mix` (1: all of
+  // it): another playback, or a pose kept when a fade was interrupted
+  struct PlaybackPose {
+    const AnimationClip *clip = nullptr, *blend = nullptr;
+    float weight = 0.0f, time = 0.0f;
+    RootPin pin;
+    float mix = 1.0f;
+    const AnimationClip *from = nullptr, *fromBlend = nullptr;
+    float fromWeight = 0.0f, fromTime = 0.0f;
+    RootPin fromPin;
+    const std::vector<NodePose> *frozen = nullptr;
+    std::vector<NodePose> *keep = nullptr; // where the pose shown is kept, while a fade may be interrupted
+  };
+  // Advances one playback (the Animator's, or a layer's) by deltaTime, and tells what it shows in `shown` (not when
   // `wanted` is false: only the clocks move). False when its clip is not in the model.
   // `events`, when given, is where the clock's move is looked at for animation events.
-  bool evaluate(Entity entity, int slot, Animator &playback, const MeshAnimation &animation, float deltaTime,
-                bool wanted, std::vector<NodePose> &pose, const EventSource *events = nullptr,
-                const uint8_t *active = nullptr, RootExtract *root = nullptr);
-  void applyLayers(Entity entity, AnimationStateMachine &machine, const std::shared_ptr<const AnimationGraph> &graph,
-                   uint32_t meshHandle, const MeshAnimation &animation, float deltaTime, std::vector<NodePose> &pose);
+  bool advance(Entity entity, int slot, Animator &playback, const MeshAnimation &animation, float deltaTime, bool wanted,
+               PlaybackPose &shown, const EventSource *events = nullptr, RootExtract *root = nullptr);
+  void advanceLayers(Entity entity, AnimationStateMachine &machine, const std::shared_ptr<const AnimationGraph> &graph,
+                     uint32_t meshHandle, const MeshAnimation &animation, float deltaTime);
+
+  struct Mask;
+  struct LayerPose {
+    PlaybackPose playback;
+    float weight = 0.0f;
+    const Mask *mask = nullptr;
+    bool additive = false; // measured from `reference`, or from it and `referenceTo` mixed by `referenceMix`
+    const std::vector<NodePose> *reference = nullptr, *referenceTo = nullptr;
+    float referenceMix = 0.0f;
+  };
+  struct FootRig;
+  struct FootState;
+  struct LookAtState;
+  struct PoseOverride;
+  struct PoseJob {
+    Entity entity = -1;
+    const MeshAnimation *animation = nullptr;
+    bool posed = false; // false: the base plays nothing, and the rest pose is what the others go over
+    PlaybackPose base;
+    size_t firstLayer = 0, layerCount = 0; // in m_layerPoses
+    const FootRig *footRig = nullptr;      // null: no foot IK
+    FootState *foot = nullptr;
+    bool footAllowed = false;
+    float footMaxStep = 0.0f;
+    LookAtState *look = nullptr;
+    const PoseOverride *external = nullptr;
+    float deltaTime = 0.0f;                                       // since it was last posed
+    std::vector<glm::mat4> *globals = nullptr, *joints = nullptr; // where the result goes
+  };
+  // What one thread poses with
+  struct alignas(64) PoseScratch {
+    std::vector<NodePose> pose, blend, fade, layer;
+    std::vector<glm::mat4> globals, animated;
+  };
+  std::vector<PoseJob> m_poseJobs;     // this frame's
+  std::vector<LayerPose> m_layerPoses; // the jobs' layers
+  std::vector<PoseScratch> m_poseScratch;
+  std::unique_ptr<WorkerPool> m_workers; // made when there are first enough characters to share out
+  bool m_parallel = true;
+  void runPoseJobs();
+  void pose(const PoseJob &job, PoseScratch &scratch) const;
+
+  View m_view;
+  bool m_detailBySize = true;
+  size_t m_posedCount = 0;
+  uint64_t m_updates = 0;
+  // An animated character's pose in between the frames it is posed in
+  struct Posed {
+    const MeshAnimation *animation = nullptr; // what its joints are of
+    float waited = 0.0f;                      // seconds since it was posed
+    float due = 0.0f;                         // and until it is again
+    uint64_t update = 0;                      // the last one it was in
+  };
+  std::unordered_map<Entity, Posed> m_posed;
+  // How long a character may keep a pose, in seconds (0: posed every frame)
+  float poseInterval(const Model &model, const Transform *transform) const;
+  static void posePlayback(const MeshAnimation &animation, const PlaybackPose &shown, const uint8_t *active,
+                           std::vector<NodePose> &pose, PoseScratch &scratch);
+  static void poseLayer(const MeshAnimation &animation, const LayerPose &layer, std::vector<NodePose> &pose,
+                        PoseScratch &scratch);
+  // The clip's starting point for sampling (kept in the model): must be there before several threads sample the clip
+  static const std::vector<NodePose> &clipBase(const MeshAnimation &animation, const AnimationClip &clip);
+
   // A layer's mask for a model, worked out once per graph and model: the weight of each node of the skeleton, and a
   // flag per node that says whether it has any, so that the others are not posed
   struct Mask {
@@ -287,10 +404,6 @@ private:
   std::map<std::tuple<const AnimationClip *, int>, std::pair<int, int>> m_rootChannels;
   void handOverRootMotion(Entity entity, const RootExtract &extract);
   const RootNode &rootNodeOf(const MeshAnimation &animation, const std::string &name, uint32_t meshHandle);
-  struct RootSample {
-    glm::vec3 position{0.0f};
-    float yaw = 0.0f; // radians
-  };
   RootSample rootSample(const MeshAnimation &animation, const AnimationClip &clip, int node, float time);
   // How far the root node moved (position, yaw) while the clock of a clip, or of a blend of two (then the times are
   // phases), went from `from` to `to`: laps of a loop, a clip that stops at its ends and a clock going backward counted
@@ -298,8 +411,8 @@ private:
                       bool loop);
   RootSample rootMoveOf(const MeshAnimation &animation, const AnimationClip &clip, const AnimationClip *blend,
                         float weight, int node, float from, float to, bool loop);
-  void pinRoot(const MeshAnimation &animation, const AnimationClip &clip, const AnimationClip *blend, float weight,
-               const RootMotion &motion, int node, std::vector<NodePose> &pose);
+  RootPin pinOf(const MeshAnimation &animation, const AnimationClip &clip, const AnimationClip *blend, float weight,
+                const RootMotion &motion, int node);
 
   // ---- Inverse kinematics (animationSystemIK.cpp) ----
   struct FootRig {
@@ -326,8 +439,7 @@ private:
   };
   std::unordered_map<Entity, FootState> m_footStates;
   GroundProbe m_groundProbe;
-  void applyFootIK(Entity entity, const MeshAnimation &animation, const std::shared_ptr<const AnimationGraph> &graph,
-                   int baseState, const Animator &animator, float deltaTime, std::vector<NodePose> &pose);
+  void applyFootIK(const PoseJob &job, std::vector<NodePose> &pose, PoseScratch &scratch) const;
 
   struct LookAtState {
     LookAtOptions options;
@@ -340,8 +452,10 @@ private:
     glm::vec3 tipForward{0.0f, 0.0f, 1.0f};    // the last node's facing in its own space
   };
   std::unordered_map<Entity, LookAtState> m_lookAts;
+  // Finds the bones that turn, when that is not known yet
+  static void prepareLookAt(LookAtState &state, const MeshAnimation &animation);
   void applyLookAt(Entity entity, LookAtState &state, const MeshAnimation &animation, float deltaTime,
-                   std::vector<NodePose> &pose);
+                   std::vector<NodePose> &pose, PoseScratch &scratch) const;
 
   struct PoseOverride {
     std::vector<glm::mat4> globals;
@@ -349,12 +463,11 @@ private:
     float weight = 1.0f;
   };
   std::unordered_map<Entity, PoseOverride> m_overrides;
-  void applyPoseOverride(const PoseOverride &external, const MeshAnimation &animation, std::vector<NodePose> &pose);
-  std::vector<glm::mat4> m_ikGlobals; // scratch
+  static void applyPoseOverride(const PoseOverride &external, const MeshAnimation &animation,
+                                std::vector<NodePose> &pose, PoseScratch &scratch);
 
   std::unordered_map<Entity, std::vector<glm::mat4>> m_joints;
   std::unordered_map<Entity, std::vector<glm::mat4>> m_nodeGlobals;
-  std::vector<NodePose> m_scratch, m_fadePose, m_layerPose; // scratch
 
   struct PreviewPose {
     std::string clip;

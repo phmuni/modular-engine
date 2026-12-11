@@ -194,6 +194,7 @@ void Engine::setDeterministic() {
   m_systemManager.getSystem<TimeSystem>().setFixedStep(1.0f / 60.0f);
   m_systemManager.getSystem<PhysicsSystem>().setInterpolation(false); // a step a frame: the last step, not one late
   m_systemManager.getSystem<RenderSystem>().setFarShadowsEveryOther(false);
+  m_systemManager.getSystem<AnimationSystem>().setDetailBySize(false);
   // Whole textures each frame: streaming would depend on when background reads finish
   m_systemManager.getSystem<ResourceSystem>().setTextureUploadBudget(SIZE_MAX);
 }
@@ -440,6 +441,10 @@ void Engine::update(bool &isRunning, bool pollInput) {
   m_systemManager.getSystem<RagdollSystem>().pose();
   {
     PROFILE_SCOPE("animation");
+    AnimationSystem::View view;
+    if (const Camera *camera = getActiveCamera())
+      view = {camera->position, 1.0f / std::tan(glm::radians(camera->fov) * 0.5f), lodBias()};
+    animationSystem.setView(view);
     animationSystem.update(timeSystem.getDeltaTime());
   }
   // Entities attached to bones follow the pose the animation just produced
@@ -818,20 +823,20 @@ void Engine::registerSystems() {
   // Foot IK finds the ground with a ray through the physics world: not through the character itself, a trigger or a
   // ragdoll
   m_systemManager.getSystem<AnimationSystem>().setGroundProbe(
-      [this](const glm::vec3 &origin, float distance, Entity ignore, AnimationSystem::GroundHit &hit) {
+      [this](const glm::vec3 *origins, size_t count, float distance, Entity ignore, AnimationSystem::GroundHit *hits) {
         QueryOptions options;
         options.layerMask = CollisionLayers::kAllLayers & ~(1u << m_layers.resolve("ragdoll"));
         options.accept = [this, ignore](Entity entity) {
           const RigidBody *body = m_componentManager.tryGet<RigidBody>(entity);
           return entity != ignore && !(body && body->sensor);
         };
-        const std::optional<RayHit> found = m_systemManager.getSystem<PhysicsSystem>().raycast(
-            origin, glm::vec3(0.0f, -1.0f, 0.0f), distance, options);
-        if (!found)
-          return false;
-        hit.point = found->point;
-        hit.normal = found->normal;
-        return true;
+        std::optional<RayHit> found[AnimationSystem::kGroundRays];
+        count = std::min(count, AnimationSystem::kGroundRays);
+        m_systemManager.getSystem<PhysicsSystem>().raycastGroup(origins, count, glm::vec3(0.0f, -1.0f, 0.0f), distance,
+                                                                options, found);
+        for (size_t i = 0; i < count; ++i)
+          if (found[i])
+            hits[i] = {true, found[i]->point, found[i]->normal};
       });
   m_systemManager.insert<RagdollSystem>(m_componentManager, m_systemManager.getSystem<ResourceSystem>(),
                                         m_systemManager.getSystem<PhysicsSystem>(),

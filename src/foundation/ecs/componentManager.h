@@ -9,6 +9,7 @@
 #include "entityManager.h"
 #include "foundation/core/logger.h"
 #include "foundation/core/typeName.h"
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <new>
@@ -23,7 +24,7 @@ namespace ecs_detail {
 using ComponentTypeId = size_t;
 
 inline ComponentTypeId nextComponentTypeId() {
-  static ComponentTypeId next = 0;
+  static std::atomic<ComponentTypeId> next{0}; // a thread may be the first to ask for a type
   return next++;
 }
 
