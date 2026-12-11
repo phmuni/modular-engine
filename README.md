@@ -392,15 +392,15 @@ A game is its own project, in one of three kinds:
 | **C++** | `src/*.cpp`, against the engine as a library | CMake |
 | **C++ + Lua** | Both: C++ hands functions to the scripts | CMake for the C++; scripts reload when saved |
 
-The **launcher** creates, builds and plays them. Build the engine once, then open it:
+The **launcher** creates, builds and opens them. Build the engine once, then open it:
 
 ```bash
 cmake -B build && cmake --build build -j 8
 ./bin/launcher/launcher
 ```
 
-**New project** asks for a name, a folder, the kind and what to start from (the example game or an empty project); each project in the list then has **Edit** (opens it in the
-editor, with the game stopped), **Play** (starts the game, as an exported one does; for both, a C++ project builds what changed first), **Build**, **VS Code** and **Folder**. From a terminal, the same:
+**New project** asks for a name, a folder, the kind and what to start from (the example game or an empty project); each project in the list then has **Open** (the editor, with
+the game stopped until Play; a C++ project builds what changed first), **Build**, **VS Code** and **Folder**. From a terminal, the same:
 
 ```bash
 ./bin/launcher/launcher --create ~/Games/Asteroids lua     # or cpp, mixed
@@ -1401,7 +1401,7 @@ panel. A model with hidden parts is not an occluder for the occlusion culling.
 
 ### Play and Stop
 
-`bin/engine` and the launcher's **Edit** open with the game stopped (`--edit`): the app's `setup` has run and the scene
+`bin/engine` and the launcher's **Open** open with the game stopped (`--edit`): the app's `setup` has run and the scene
 is loaded, but no script started. A game run any other way, exported ones included, starts at once. While editing, the
 game's own menus and HUD are hidden.
 
@@ -1421,6 +1421,14 @@ dimmed in the Scene Explorer. `--save-scene` is a picture of what the game built
 The same from code: `engine.edit()`, `engine.play()`, `engine.stop()`, `engine.resume()` and `getPlayMode()`. Entity
 handles taken before Play are valid again after Stop; state an app keeps in its own members can be reset in
 `App::onPlayStopped`.
+
+### Scene files
+
+**File > Save** (`Ctrl` + `S`) saves everything that changed: the scene, its loaded areas and the Game layer. Right-click a
+scene in the Scene Explorer to **Rename** it (also Enter) or **Duplicate** it (a copy under another name, which opens); on
+an area, **Rename** or **Delete** (also the Delete key), which takes it out of the scene and unloads it, its file staying.
+A rename changes the file's name, and the scenes, worlds and `project.json` files that name it follow; scripts that have the
+old name are listed, not changed.
 
 ### Undo and redo
 

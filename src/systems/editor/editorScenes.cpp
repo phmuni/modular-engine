@@ -1,5 +1,5 @@
-// The editor's scene menu: File in the menu bar (New, Open, Recent, Save, Save As), its shortcuts, and the dialogs
-// that ask about unsaved changes and about the file name.
+// The editor's scene menu: File in the menu bar (New, Open, Recent, Save), its shortcuts, and the dialogs that
+// ask about unsaved changes and about file names (Save As for a new scene, Rename, Duplicate).
 
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
@@ -122,6 +122,9 @@ void EditorUISystem::performScene(Engine &engine, const SceneAction &action) {
     if (fileExists(action.path))
       rememberScene(action.path);
   } else if (action.kind == SceneAction::Kind::Unload) {
+    if (!m_deletingArea.empty() && SceneSerializer::sceneKey(m_deletingArea) == SceneSerializer::sceneKey(action.path))
+      removeArea(engine, m_deletingArea);
+    m_deletingArea.clear();
     engine.unloadScene(action.path);
   }
 }
@@ -163,6 +166,131 @@ bool EditorUISystem::saveSceneAs(Engine &engine, const std::string &name, std::s
   return true;
 }
 
+bool EditorUISystem::duplicateScene(Engine &engine, const std::string &name, std::string *error) {
+  auto fail = [&](const std::string &reason) {
+    if (error)
+      *error = reason;
+    return false;
+  };
+  if (engine.isTesting())
+    return fail(kTestingTip);
+  const std::string file = sceneFiles::fileName(name, error);
+  if (file.empty())
+    return false;
+  const std::string current = engine.getScenePath();
+  const std::string path = current.substr(0, current.size() - displayName(current).size()) + file;
+  if (std::error_code ignored; std::filesystem::exists(EngineConfig::resolveAsset(path), ignored))
+    return fail(file + " already exists");
+  // Beside the original, which may be in the examples' assets: the path alone would put it in assets/
+  const std::filesystem::path folder = std::filesystem::path(EngineConfig::resolveAsset(current)).parent_path();
+  if (!engine.saveScene(EngineConfig::relativePath((folder / file).string())))
+    return fail("Could not write " + file);
+  rememberScene(engine.getScenePath());
+  m_assets.refresh();
+  return true;
+}
+
+void EditorUISystem::renderNameDialog(Engine &engine) {
+  NameDialog &dialog = m_nameDialog;
+  if (dialog.path.empty())
+    return;
+  const char *title = dialog.duplicate ? "Duplicate Scene###sceneName" : "Rename###sceneName";
+  if (dialog.request) {
+    dialog.request = false;
+    if (engine.isTesting()) {
+      dialog = NameDialog();
+      return;
+    }
+    setName(m_sceneName, sizeof(m_sceneName), stemName(dialog.path) + (dialog.duplicate ? "_copy" : ""));
+    m_sceneNameError.clear();
+    ImGui::OpenPopup(title);
+  }
+  if (!ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    dialog = NameDialog();
+    return;
+  }
+  const auto close = [&] {
+    dialog = NameDialog();
+    ImGui::CloseCurrentPopup();
+  };
+  if (!dialog.scripts.empty()) { // renamed: what is left to do by hand
+    ImGui::TextUnformatted("Renamed. These scripts have the old name, and were not changed:");
+    for (const std::string &script : dialog.scripts)
+      ImGui::BulletText("%s", script.c_str());
+    if (ImGui::Button("OK") || ImGui::IsKeyPressed(ImGuiKey_Escape))
+      close();
+    ImGui::EndPopup();
+    return;
+  }
+  if (dialog.duplicate)
+    ImGui::TextDisabled("Saves a copy of the scene and opens it");
+  if (ImGui::IsWindowAppearing())
+    ImGui::SetKeyboardFocusHere();
+  const bool entered = ImGui::InputText("Name", m_sceneName, sizeof(m_sceneName),
+                                        ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+  std::string reason;
+  const bool valid = !sceneFiles::fileName(m_sceneName, &reason).empty();
+  const ImVec4 red(0.9f, 0.4f, 0.3f, 1.0f);
+  if (!valid && m_sceneName[0] != '\0')
+    ImGui::TextColored(red, "%s", reason.c_str());
+  if (!m_sceneNameError.empty())
+    ImGui::TextColored(red, "%s", m_sceneNameError.c_str());
+  ImGui::BeginDisabled(!valid);
+  const bool pressed = ImGui::Button(dialog.duplicate ? "Duplicate" : "Rename");
+  ImGui::EndDisabled();
+  ImGui::SameLine();
+  if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+    close();
+  } else if ((pressed || entered) && valid) {
+    m_sceneNameError.clear();
+    if (dialog.duplicate) {
+      if (duplicateScene(engine, m_sceneName, &m_sceneNameError))
+        close();
+    } else if (engine.renameScene(dialog.path, m_sceneName, &m_sceneNameError, &dialog.scripts)) {
+      m_assets.refresh();
+      // The recent list and the area's parent follow
+      const std::string before = normalized(dialog.path);
+      const std::string after = before.substr(0, before.size() - displayName(before).size()) +
+                                sceneFiles::fileName(m_sceneName);
+      std::replace(m_recentScenes.begin(), m_recentScenes.end(), before, after);
+      if (m_editingAreaParent == stemName(before))
+        m_editingAreaParent = stemName(after);
+      if (dialog.scripts.empty())
+        close();
+    }
+  }
+  ImGui::EndPopup();
+}
+
+void EditorUISystem::removeArea(Engine &engine, const std::string &scene) {
+  const EntityManager &entities = engine.getEntityManager();
+  const EntityManager::Scene *active = entities.findScene(entities.activeScene());
+  if (!active)
+    return;
+  SceneWorld edited = active->world;
+  const std::string key = SceneSerializer::sceneKey(scene);
+  edited.areas.erase(std::remove_if(edited.areas.begin(), edited.areas.end(),
+                                    [&](const SceneArea &area) { return SceneSerializer::sceneKey(area.scene) == key; }),
+                     edited.areas.end());
+  m_selectedSceneArea = -1;
+  setAreaPinned(engine, scene, false);
+  engine.setSceneWorld(active->path, edited);
+}
+
+void EditorUISystem::deleteArea(Engine &engine, const std::string &scene) {
+  if (engine.isTesting())
+    return;
+  const EntityManager &entities = engine.getEntityManager();
+  const EntityManager::Scene *open = entities.findScene(entities.findSceneByKey(SceneSerializer::sceneKey(scene)));
+  const std::string area = scene; // the caller's may be in the list this changes
+  if (!open) {
+    removeArea(engine, area);
+    return;
+  }
+  m_deletingArea = area;
+  requestScene(engine, SceneAction::Kind::Unload, open->path);
+}
+
 void EditorUISystem::handleSceneShortcuts(Engine &engine, SystemManager &systemManager) {
   // Like Ctrl+P: not while typing, and not while flying the camera (Ctrl is a key for going down there). Nor with a
   // dialog open: it has its own buttons.
@@ -178,8 +306,12 @@ void EditorUISystem::handleSceneShortcuts(Engine &engine, SystemManager &systemM
   } else if (ImGui::IsKeyPressed(ImGuiKey_S, false)) {
     if (!io.KeyShift)
       requestSave(engine);
-    else if (!engine.isTesting())
-      openSaveAs();
+    else if (!engine.isTesting()) {
+      if (engine.getScenePath().empty())
+        openSaveAs();
+      else
+        openDuplicateScene(engine.getScenePath());
+    }
   }
 }
 
@@ -218,11 +350,7 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
     if (ImGui::MenuItem("Save", "Ctrl+S", false, !testing))
       requestSave(engine);
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-      ImGui::SetTooltip("%s", testing ? kTestingTip : "Saves Game, Scene and loaded areas with unsaved changes");
-    if (ImGui::MenuItem("Save As...", "Ctrl+Shift+S", false, !testing))
-      openSaveAs();
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-      ImGui::SetTooltip("%s", testing ? kTestingTip : "Saves the active scene under another name");
+      ImGui::SetTooltip("%s", testing ? kTestingTip : "Saves everything that changed: the scene, its loaded areas and the Game layer");
     ImGui::Separator();
     if (ImGui::MenuItem("Exit"))
       engine.quit();
@@ -504,6 +632,7 @@ void EditorUISystem::renderSceneLoadDialog(Engine &engine) {
     return;
   if (engine.isTesting()) { // Play was pressed with the question open
     m_pendingScene = SceneAction();
+    m_deletingArea.clear();
     return;
   }
   constexpr const char *kTitle = "Unsaved changes";
@@ -535,6 +664,7 @@ void EditorUISystem::renderSceneLoadDialog(Engine &engine) {
     if (isUnload) {
       if (engine.saveOpenScene(action.path))
         performScene(engine, action);
+      m_deletingArea.clear(); // not saved: not deleted either
     } else if (activeUntitled) {
       saveDirtyScenes(engine); // the others; Save As names the active one, then goes on
       m_afterSaveAs = action;
@@ -560,6 +690,7 @@ void EditorUISystem::renderSceneLoadDialog(Engine &engine) {
   ImGui::SameLine();
   if (ImGui::Button("Cancel")) {
     m_pendingScene = SceneAction();
+    m_deletingArea.clear();
     ImGui::CloseCurrentPopup();
   }
   ImGui::EndPopup();

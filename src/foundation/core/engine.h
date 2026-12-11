@@ -594,6 +594,12 @@ public:
   // Saves every open scene that has a file; false if one failed or an untitled one (no file) has entities and was
   // skipped
   bool saveAllScenes();
+  // Gives a scene file (open or not, an area too) another name, in the same folder. What names it follows: the scenes
+  // and worlds under assets/ that list it as an area, and the project.json files. Scripts are left alone: those that have
+  // the old name are put in `scripts`. Clears the undo history. False, with the reason in `error`, when the name is not a
+  // plain file name or is taken, or while testing or loading. For the editor.
+  bool renameScene(std::string_view path, std::string_view name, std::string *error = nullptr,
+                   std::vector<std::string> *scripts = nullptr);
   // Replaces all entities (of every open scene) with the file's, which becomes the only open scene, then calls
   // App::onSceneLoaded. Its models are read on worker threads first, so the current scene keeps running until they
   // are ready; the switch happens at the end of that frame. Clears the undo history.

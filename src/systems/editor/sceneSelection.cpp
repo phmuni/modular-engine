@@ -306,9 +306,12 @@ void EditorUISystem::renderSceneSection(Engine &engine, SystemManager &systemMan
     }
   }
   ImGui::SameLine();
-  if (ImGui::Button("Save As...##sceneSection")) {
+  if (ImGui::Button(scene->path.empty() ? "Save As...##sceneSection" : "Duplicate...##sceneSection")) {
     entityManager.setActiveScene(scene->id);
-    openSaveAs();
+    if (scene->path.empty())
+      openSaveAs();
+    else
+      openDuplicateScene(scene->path);
   }
   ImGui::EndDisabled();
   ImGui::SameLine();
@@ -572,15 +575,15 @@ void EditorUISystem::renderSceneAreaSection(Engine &engine) {
     }
   }
 
-  bool removed = false;
   ImGui::Separator();
-  if (ImGui::Button("Remove from Scene##areaProp")) {
-    edited.areas.erase(edited.areas.begin() + m_selectedSceneArea);
-    m_selectedSceneArea = -1;
-    removed = true;
-  }
+  if (ImGui::Button("Rename##areaProp"))
+    openRenameScene(area.scene);
+  ImGui::SameLine();
+  if (ImGui::Button("Delete##areaProp"))
+    m_areaToDelete = area.scene;
+  ImGui::SetItemTooltip("Takes the area out of the scene; its file stays");
 
-  if (removed || edited != active->world)
+  if (edited != active->world)
     engine.setSceneWorld(active->path, edited);
 }
 

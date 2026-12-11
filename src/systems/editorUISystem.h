@@ -128,6 +128,14 @@ public:
   // Writes assets/scenes/<name>.json (see sceneFiles::fileName); false, with the reason in `error`, when the name is
   // not a plain file name or the write fails. The file is overwritten: the dialog asks before.
   bool saveSceneAs(Engine &engine, const std::string &name, std::string *error = nullptr);
+  // Saves the active scene under another name in its folder, and goes on with that copy; false if the name is taken
+  bool duplicateScene(Engine &engine, const std::string &name, std::string *error = nullptr);
+  // The dialog that asks for the new name of a scene (or an area), or of the copy of the active scene
+  void openRenameScene(const std::string &path) { m_nameDialog = {path, false, true, {}}; }
+  void openDuplicateScene(const std::string &path) { m_nameDialog = {path, true, true, {}}; }
+  bool isNamingScene() const { return !m_nameDialog.path.empty(); }
+  // Takes an area out of the active scene and unloads it (asking about unsaved changes first). Its file stays.
+  void deleteArea(Engine &engine, const std::string &scene);
   // The last scenes opened or saved, newest first (kept in imgui.ini)
   const std::vector<std::string> &recentScenes() const { return m_recentScenes; }
   void rememberScene(const std::string &path);
@@ -599,6 +607,19 @@ private:
   SceneAction m_pendingScene;          // asked for while the scene has unsaved changes: the dialog decides
   SceneAction m_afterSaveAs;           // what to do once Save As has written the file (it was "Save and ...")
   std::vector<std::string> m_recentScenes;
+  struct NameDialog {
+    std::string path; // "" while it is closed
+    bool duplicate = false;
+    bool request = false;             // to be opened
+    std::vector<std::string> scripts; // after a rename: those with the old name, shown until OK
+  };
+  NameDialog m_nameDialog;
+  char m_sceneName[128] = "";
+  std::string m_sceneNameError;
+  void renderNameDialog(Engine &engine);
+  std::string m_deletingArea;  // deleteArea: goes from the scene's list once its unload goes ahead
+  std::string m_areaToDelete;  // asked for while the list of areas is being drawn
+  void removeArea(Engine &engine, const std::string &scene);
   bool m_saveAsRequest = false;        // open the Save As dialog at the next frame
   char m_saveAsName[128] = "";
   std::string m_saveAsOverwrite;       // the name waiting for the overwrite confirmation

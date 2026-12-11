@@ -44,6 +44,7 @@
 #include "systems/streamingSystem.h"
 #include "systems/timeSystem.h"
 #include "systems/transformSystem.h"
+#include "systems/editor/sceneFiles.h"
 #include "systems/editorUISystem.h"
 #include "components/particleEmitter.h"
 #include "systems/windowSystem.h"
@@ -55,6 +56,8 @@
 #include <exception>
 #include <utility>
 #include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <limits>
 
 namespace {
@@ -233,6 +236,145 @@ bool Engine::saveOpenScene(std::string_view path) {
     return false;
   }
   return saveSceneTo(scene, m_entityManager.findScene(scene)->path);
+}
+
+bool Engine::renameScene(std::string_view path, std::string_view name, std::string *error,
+                         std::vector<std::string> *scripts) {
+  namespace fs = std::filesystem;
+  auto fail = [&](const std::string &reason) {
+    if (error)
+      *error = reason;
+    return false;
+  };
+  if (isTesting() || !m_pendingScenes.empty() || m_newScenePending)
+    return fail(isTesting() ? "Not while a test is running" : "A scene is still loading");
+  const std::string newName = sceneFiles::fileName(name, error);
+  if (newName.empty())
+    return false;
+  const std::string oldPath(path);
+  const std::string oldName = fs::path(oldPath).filename().string();
+  if (newName == oldName)
+    return true;
+  // The same spelling of the folder; a file that is there already is only this one under other capitals
+  const std::string newPath = oldPath.substr(0, oldPath.size() - oldName.size()) + newName;
+  const fs::path oldFile = EngineConfig::resolveAsset(oldPath);
+  const fs::path newFile = oldFile.parent_path() / newName;
+  std::error_code code;
+  if (oldPath.empty() || !fs::exists(oldFile, code))
+    return fail("The scene has no file yet: save it first");
+  for (const fs::path &taken : {newFile, fs::path(EngineConfig::resolveAsset(newPath))})
+    if (fs::exists(taken, code) && !fs::equivalent(taken, oldFile, code))
+      return fail(newName + " already exists");
+
+  // What names the file, read before it has another name
+  const std::string key = SceneSerializer::sceneKey(oldPath);
+  std::vector<std::pair<fs::path, std::string>> edited; // a file and its new text
+  std::vector<std::string> mentions;
+  const auto look = [&](const fs::path &file) {
+    const bool script = file.extension() == ".lua";
+    if (!script && file.extension() != ".json")
+      return;
+    std::ifstream in(file, std::ios::binary);
+    std::stringstream text;
+    text << in.rdbuf();
+    if (!in || text.str().find(oldName) == std::string::npos)
+      return;
+    if (script) {
+      mentions.push_back(EngineConfig::relativePath(file.string()));
+      return;
+    }
+    const bool project = file.filename() == "project.json"; // its paths may be relative to its own folder
+    std::string renamed = sceneFiles::withRenamedFile(text.str(), oldName, newName, [&](const std::string &named) {
+      std::error_code missing; // a path of nothing is not this file
+      return SceneSerializer::sceneKey(named) == key ||
+             (project && fs::equivalent(file.parent_path() / named, oldFile, missing));
+    });
+    if (renamed != text.str())
+      edited.emplace_back(file, std::move(renamed));
+  };
+  look(EngineConfig::resolvePath("../project.json"));
+  for (const std::string &folder : EngineConfig::resolveFolders(EngineConfig::ASSETS_PREFIX))
+    for (fs::recursive_directory_iterator it(folder, code), end;; it.increment(code)) {
+      if (code)
+        return fail("Could not read " + folder + ": " + code.message());
+      if (it == end)
+        break;
+      std::error_code ignored;
+      if (it->is_regular_file(ignored))
+        look(it->path());
+    }
+
+  // The areas of the open scenes, which may have edits of their own: those stay unsaved, the new name does not count
+  endCheckpoint();
+  refreshDirty();
+  const std::unordered_set<int> dirty(m_dirtyScenes.begin(), m_dirtyScenes.end());
+  std::vector<std::pair<int, SceneWorld>> worlds;
+  std::vector<std::string> pinned;
+  for (const EntityManager::Scene &scene : m_entityManager.scenes()) {
+    SceneWorld world = scene.world;
+    bool names = false;
+    for (SceneArea &area : world.areas) {
+      const bool pin = scene.id == m_entityManager.activeScene() && isStreamingAreaPinned(area.scene);
+      if (SceneSerializer::sceneKey(area.scene) == key) {
+        area.scene.replace(area.scene.size() - oldName.size(), oldName.size(), newName);
+        names = true;
+      }
+      if (pin)
+        pinned.push_back(area.scene);
+    }
+    if (names)
+      worlds.emplace_back(scene.id, std::move(world));
+  }
+
+  // The new texts go beside their files first, so nothing is changed unless all of them can be, and no file is ever
+  // left half written
+  const auto temporary = [](fs::path file) { return file += ".renaming"; };
+  const auto discard = [&] {
+    std::error_code ignored;
+    for (const auto &[file, text] : edited)
+      fs::remove(temporary(file), ignored);
+  };
+  for (const auto &[file, text] : edited) {
+    std::ofstream out(temporary(file), std::ios::binary | std::ios::trunc);
+    out << text;
+    out.close();
+    if (!out || !std::ofstream(file, std::ios::binary | std::ios::app)) {
+      discard();
+      return fail("Could not write " + file.filename().string() + ", which names " + oldName);
+    }
+  }
+  fs::rename(oldFile, newFile, code);
+  if (code) {
+    discard();
+    return fail("Could not rename " + oldName + ": " + code.message());
+  }
+  for (const auto &[file, text] : edited) {
+    fs::rename(temporary(file), file == oldFile ? newFile : file, code);
+    if (code)
+      LOG_E("[Engine] renameScene: could not replace %s, which still names %s: %s", file.string().c_str(),
+            oldName.c_str(), code.message().c_str());
+  }
+  discard(); // what could not be put in place
+
+  if (const int id = m_entityManager.findAnySceneByKey(key); id != -1)
+    m_entityManager.setScenePath(id, newPath, SceneSerializer::sceneKey(newPath));
+  clearHistory(); // its steps have the old name
+  for (auto &[id, world] : worlds) {
+    m_entityManager.setSceneWorld(id, std::move(world));
+    if (!dirty.count(id))
+      markSceneClean(id);
+    if (id == m_entityManager.activeScene()) {
+      applySceneWorld();
+      for (const std::string &scene : pinned)
+        pinStreamingArea(scene, true);
+    }
+  }
+  m_dirtyValid = false;
+  for (const std::string &script : mentions)
+    LOG_W("[Engine] %s still names %s, which is %s now", script.c_str(), oldName.c_str(), newName.c_str());
+  if (scripts)
+    *scripts = std::move(mentions);
+  return true;
 }
 
 bool Engine::saveAllScenes() {

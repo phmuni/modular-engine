@@ -49,4 +49,29 @@ void pushRecent(std::vector<std::string> &recent, const std::string &path, size_
     recent.resize(max);
 }
 
+std::string withRenamedFile(const std::string &json, const std::string &from, const std::string &to,
+                            const std::function<bool(const std::string &path)> &names) {
+  std::string result;
+  size_t copied = 0; // how much of the text is in `result`
+  for (size_t at = 0; at < json.size(); ++at) {
+    if (json[at] != '"')
+      continue;
+    const size_t begin = at + 1;
+    size_t end = begin;
+    while (end < json.size() && json[end] != '"')
+      end += json[end] == '\\' ? 2 : 1;
+    if (end >= json.size())
+      break;
+    const std::string path = json.substr(begin, end - begin);
+    const bool named = path.size() >= from.size() && path.compare(path.size() - from.size(), from.size(), from) == 0 &&
+                       (path.size() == from.size() || path[path.size() - from.size() - 1] == '/');
+    if (named && names(path)) {
+      result.append(json, copied, end - from.size() - copied).append(to);
+      copied = end;
+    }
+    at = end;
+  }
+  return result.append(json, copied, std::string::npos);
+}
+
 } // namespace sceneFiles

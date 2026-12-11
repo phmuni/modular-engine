@@ -1021,6 +1021,11 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   renderOpenSceneDialog(engine);
   renderOpenAreaPrompt(engine);
   renderSaveAsDialog(engine);
+  renderNameDialog(engine);
+  if (!m_areaToDelete.empty()) {
+    deleteArea(engine, m_areaToDelete);
+    m_areaToDelete.clear();
+  }
   updateTerrainBrush(engine, systemManager, componentManager);
   updateScatterBrush(engine, systemManager, componentManager); // with Paint on, the view's clicks are the brush's
   handleClickSelection(engine, systemManager, componentManager);
@@ -1079,8 +1084,26 @@ void EditorUISystem::handleEditShortcuts(Engine &engine, SystemManager &systemMa
     else if (ImGui::IsKeyPressed(ImGuiKey_V, false))
       pasteClipboard(engine, systemManager, componentManager);
   } else if (!io.KeyCtrl && !io.KeyShift) {
-    if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false))
-      deleteSelected(engine, systemManager, componentManager);
+    // A scene or an area, selected in the Scene Explorer
+    const EntityManager &entities = engine.getEntityManager();
+    const EntityManager::Scene *active = entities.findScene(entities.activeScene());
+    const bool areaSelected = active && m_selectedSceneArea >= 0 &&
+                              m_selectedSceneArea < static_cast<int>(active->world.areas.size());
+    const EntityManager::Scene *scene = m_selectedSceneId != -1 ? entities.findScene(m_selectedSceneId) : nullptr;
+    const std::string selectedFile = areaSelected ? active->world.areas[m_selectedSceneArea].scene
+                                     : scene      ? scene->path
+                                                  : std::string();
+    const bool popup = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+    if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false)) {
+      if (areaSelected && m_selection.empty()) {
+        if (m_explorerFocused && !popup)
+          m_areaToDelete = selectedFile;
+      } else {
+        deleteSelected(engine, systemManager, componentManager);
+      }
+    } else if ((ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) &&
+               m_explorerFocused && m_selection.empty() && !selectedFile.empty() && !engine.isTesting() && !popup)
+      openRenameScene(selectedFile);
     else if ((ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) &&
              m_explorerFocused && m_renamingEntity == -1 && selectedEntity != -1 && !engine.isTesting() &&
              !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
@@ -3439,6 +3462,10 @@ void EditorUISystem::renderHierarchy(Engine &engine, SystemManager &systemManage
           if (engine.saveOpenScene(activeScene->path))
             rememberScene(activeScene->path);
         }
+        if (ImGui::MenuItem("Rename", "Enter", false, !testing && !activeScene->path.empty()))
+          openRenameScene(activeScene->path);
+        if (ImGui::MenuItem("Duplicate...", nullptr, false, !testing && !activeScene->path.empty()))
+          openDuplicateScene(activeScene->path);
         const std::string prefix(EngineConfig::ASSETS_PREFIX);
         const bool inAssets = activeScene->path.compare(0, prefix.size(), prefix) == 0;
         if (ImGui::MenuItem("Show in Assets", nullptr, false, inAssets)) {
@@ -3510,13 +3537,12 @@ void EditorUISystem::renderHierarchy(Engine &engine, SystemManager &systemManage
                 requestScene(engine, SceneAction::Kind::Open, area.scene);
               }
               ImGui::Separator();
-              if (ImGui::MenuItem("Remove from Scene", nullptr, false, !testing)) {
-                SceneWorld edited = activeScene->world;
-                edited.areas.erase(edited.areas.begin() + static_cast<ptrdiff_t>(i));
-                if (m_selectedSceneArea == static_cast<int>(i))
-                  m_selectedSceneArea = -1;
-                engine.setSceneWorld(activeScene->path, edited);
-              }
+              if (ImGui::MenuItem("Rename", "Enter", false, !testing))
+                openRenameScene(area.scene);
+              if (ImGui::MenuItem("Delete", "Del", false, !testing))
+                m_areaToDelete = area.scene;
+              if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("Takes the area out of the scene; its file stays");
               ImGui::EndPopup();
             }
           };
@@ -3579,6 +3605,8 @@ void EditorUISystem::renderHierarchy(Engine &engine, SystemManager &systemManage
             ImGui::Separator();
             if (ImGui::MenuItem("Unload", nullptr, false, !testing))
               requestScene(engine, SceneAction::Kind::Unload, other.path);
+            if (ImGui::MenuItem("Rename", nullptr, false, !testing && !other.path.empty()))
+              openRenameScene(other.path);
             if (ImGui::MenuItem("Edit Alone", nullptr, false, !testing && !other.path.empty())) {
               m_editingAreaParent = sceneStem;
               requestScene(engine, SceneAction::Kind::Open, other.path);
