@@ -90,6 +90,7 @@ void LuaBindings::bindMath() {
   lua.new_usertype<ComponentRef<Transform>>("Transform", sol::no_constructor, "position", field(&Transform::position),
                                             "rotation", field(&Transform::rotation), "scale",
                                             field(&Transform::scale));
+  static constexpr const char *kFlickers[] = {"none", "torch", "pulse", "faulty", "script"}; // as LightFlicker
   lua.new_usertype<ComponentRef<Light>>("Light", sol::no_constructor, "color", field(&Light::color), "intensity",
                                         field(&Light::intensity), "range", field(&Light::range), "mode",
                                         sol::property(
@@ -105,7 +106,23 @@ void LuaBindings::bindMath() {
                                               light.get().mode = mode == "mixed"   ? LightMode::Mixed
                                                                  : mode == "baked" ? LightMode::Baked
                                                                                    : LightMode::Realtime;
-                                            }));
+                                            }),
+                                        "flicker",
+                                        sol::property(
+                                            [](const ComponentRef<Light> &light) {
+                                              return kFlickers[static_cast<size_t>(light.get().flicker)];
+                                            },
+                                            [](const ComponentRef<Light> &light, const std::string &flicker) {
+                                              for (size_t i = 0; i < std::size(kFlickers); ++i)
+                                                if (flicker == kFlickers[i]) {
+                                                  light.get().flicker = static_cast<LightFlicker>(i);
+                                                  return;
+                                                }
+                                              throw sol::error("light.flicker is \"none\", \"torch\", \"pulse\", "
+                                                               "\"faulty\" or \"script\"");
+                                            }),
+                                        "flickerSpeed", field(&Light::flickerSpeed), "flickerAmount",
+                                        field(&Light::flickerAmount), "dimmer", field(&Light::dimmer));
 
   // The ParticleEmitter of an entity (entity.particles). Colors are a vec3 and an alpha apart, like the other colors
   // in Lua, so setting `startColor` keeps the alpha the file gave it.

@@ -12,6 +12,12 @@ enum class LightType { Directional, Point, Spot };
 // Until it is baked, a light of either kind looks like a real-time one.
 enum class LightMode { Realtime, Mixed, Baked };
 
+// How the light's brightness changes by itself. Torch: a flame's trembling. Pulse: up and down, once a second. Faulty: on,
+// with fits of going off and on. Script: not by itself; the game changes it, through `dimmer`.
+// A bake keeps the light of a mixed or baked light with any of these but None apart, so that what it bounces (and all of
+// it, when baked) follows; a light with None keeps its bounce whatever its dimmer says.
+enum class LightFlicker { None, Torch, Pulse, Faulty, Script };
+
 // Like Unity's, Godot's and Unreal's lights, it is placed and aimed by its entity: `position` and `direction` are LOCAL,
 // relative to the entity's Transform, so turning the entity (or a parent it follows) turns the light. World direction =
 // R * direction and world position = Transform.position + R * position, with R the Transform's rotation
@@ -35,6 +41,10 @@ struct Light {
   // Directional lights ignore it; the first directional light always casts the sun shadow.
   bool castShadows = false;
   LightMode mode = LightMode::Realtime;
+  LightFlicker flicker = LightFlicker::None;
+  float flickerSpeed = 1.0f;
+  float flickerAmount = 0.4f; // how much of the light it takes away at most, from 0 to 1
+  float dimmer = 1.0f;        // times the intensity; 0 is off. For the game to change (the intensity is what is baked)
   float shadowRange = 25.0f; // world units; nothing beyond it casts or receives this light's shadow
 
   Light() = default;

@@ -10,7 +10,9 @@
 #include "components/lightProbeVolume.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/entityManager.h"
+#include "rendering/lightFlicker.h"
 #include "rendering/resources/shader.h"
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <glad/glad.h>
@@ -24,12 +26,23 @@ struct LightProbeData {
   glm::vec3 lo{0.0f}, hi{0.0f}; // the box when it was baked: where the points are
   uint64_t hash = 0;            // of what the bake depended on (Engine::isLightingStale)
   std::vector<Point> points;    // x fastest, then y, then z
+  // The light of those that flicker (Light::flicker), which `points` do not have: up to 4, those that light the volume
+  // most
+  struct Flicker {
+    BakedLightId light;
+    glm::vec3 color{0.0f};         // of all it gives here: one of brightness 1
+    std::vector<glm::vec4> values; // a point each: the coefficients of the brightness
+  };
+  static constexpr size_t kMaxFlickers = 4;
+  std::vector<Flicker> flickers;
 
   bool valid() const {
     return counts.x >= 2 && counts.y >= 2 && counts.z >= 2 && counts.x <= LightProbeVolume::kMaxPerAxis &&
            counts.y <= LightProbeVolume::kMaxPerAxis && counts.z <= LightProbeVolume::kMaxPerAxis &&
            counts.x * counts.y * counts.z <= LightProbeVolume::kMaxPoints &&
-           points.size() == static_cast<size_t>(counts.x) * counts.y * counts.z;
+           points.size() == static_cast<size_t>(counts.x) * counts.y * counts.z && flickers.size() <= kMaxFlickers &&
+           std::all_of(flickers.begin(), flickers.end(),
+                       [&](const Flicker &flicker) { return flicker.values.size() == points.size(); });
   }
   glm::vec3 pointPosition(int index) const {
     const glm::ivec3 at(index % counts.x, (index / counts.x) % counts.y, index / (counts.x * counts.y));
@@ -52,6 +65,8 @@ public:
   const LightProbeData *data(Entity entity) const;
   // Volumes with data that are not hidden
   int volumeCount() const { return static_cast<int>(m_active.size()); }
+  // How bright the lights that flicker are at a moment; one that is not there any more, or is elsewhere, is off
+  void updateFlickers(ComponentManager &componentManager, float time);
   // Always a 3D texture, so the sampler is never left with another kind
   GLuint texture();
   // The lit shader's volume uniforms, for a view
@@ -67,6 +82,7 @@ private:
     uint64_t revision = 0;
     float blend = 1.0f, intensity = 1.0f;
     int firstLayer = 0; // in the texture
+    float brightness[LightProbeData::kMaxFlickers] = {};
   };
   std::map<Entity, Slot> m_slots;
   std::vector<std::pair<Entity, uint64_t>> m_active; // what the texture holds: the volume and its data's revision

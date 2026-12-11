@@ -29,6 +29,7 @@ private:
   std::vector<GpuLight> m_directional;
   std::vector<GpuLight> m_clustered;
   const Lightmaps *m_lightmaps = nullptr;
+  float m_time = 0.0f;
   int m_candidates = 0; // point and spot lights that reach the view, before the cap
 
 public:
@@ -57,6 +58,8 @@ public:
   // The baked lighting in use (or null): the lights it holds whole do not shine, and the others learn where their
   // baked shadows are
   void setLightmaps(const Lightmaps *lightmaps) { m_lightmaps = lightmaps; }
+  // The moment, in seconds, that the lights' flickers are shown at
+  void setTime(float seconds) { m_time = seconds; }
   bool shines(const Light &light, const Transform *transform) const;
   // What collectLights chose
   const std::vector<PointShadowCaster> &pointShadows() const { return m_pointShadows; }

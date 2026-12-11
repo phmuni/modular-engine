@@ -4322,6 +4322,23 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
                             "Default (0, -1, 0): straight down.");
         ImGui::ColorEdit3("Color##lc", &light.color.x);
         ImGui::DragFloat("Intensity", &light.intensity, 0.1f, 0.0f, 50.0f);
+        int flicker = static_cast<int>(light.flicker);
+        if (ImGui::Combo("Flicker##light", &flicker, "None\0Torch\0Pulse\0Faulty\0Script\0"))
+          for (Entity each : m_selection)
+            if (Light *other = componentManager.tryGet<Light>(each))
+              other->flicker = static_cast<LightFlicker>(flicker);
+        if (ImGui::IsItemHovered())
+          ImGui::SetTooltip("How its brightness changes by itself.\nTorch: trembles like a flame.\nPulse: up and down.\n"
+                            "Faulty: fits of going off and on, like a bad lamp.\nScript: only when a script changes "
+                            "light.dimmer.\n\nOn a Mixed or Baked light, bake again after changing from or to None:\n"
+                            "the light it bounces then follows.");
+        if (light.flicker != LightFlicker::None && light.flicker != LightFlicker::Script) {
+          ImGui::DragFloat("Flicker speed", &light.flickerSpeed, 0.01f, 0.0f, 20.0f, "%.2f");
+          ImGui::DragFloat("Flicker amount", &light.flickerAmount, 0.01f, 0.0f, 1.0f, "%.2f");
+        }
+        ImGui::DragFloat("Dimmer", &light.dimmer, 0.01f, 0.0f, 10.0f, "%.2f");
+        if (ImGui::IsItemHovered())
+          ImGui::SetTooltip("Times the intensity: 0 is off. What scripts change to put a light out (light.dimmer).");
 
         if (light.type == LightType::Spot) {
           ImGui::DragFloat("Cutoff", &light.cutOff, 0.01f, 0.0f, glm::min(light.outerCutOff - 0.01f, 0.98f));

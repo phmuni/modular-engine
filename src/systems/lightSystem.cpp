@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include "components/light.h"
+#include "rendering/lightFlicker.h"
 #include "components/transform.h"
 #include "systems/transformSystem.h"
 #include "foundation/core/logger.h"
@@ -20,6 +21,7 @@ struct Candidate {
   float importance;
   int slot = -1;
   float mask = -1.0f; // Lightmaps::LightState
+  float brightness = 1.0f; // lightBrightness
 };
 
 float brightnessOf(const Light &light) {
@@ -27,10 +29,10 @@ float brightnessOf(const Light &light) {
 }
 
 GpuLight pack(const Light &light, const glm::vec3 &position, const glm::vec3 &direction, float range, int slot,
-              float mask) {
+              float mask, float brightness) {
   GpuLight gpu;
   gpu.data[0] = glm::vec4(position, range);
-  gpu.data[1] = glm::vec4(light.color, light.intensity);
+  gpu.data[1] = glm::vec4(light.color, light.intensity * brightness);
   gpu.data[2] = glm::vec4(direction, 0.0f);
   gpu.data[3] = glm::vec4(mask, 0.0f, 0.0f, static_cast<float>(light.type));
   gpu.data[4] = glm::vec4(light.cutOff, light.outerCutOff, light.shadowRange, static_cast<float>(slot));
@@ -108,13 +110,16 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
       if (baked.baked)
         continue; // its light is in the lightmaps and the light probes
     }
+    const float shown = lightBrightness(*light, static_cast<uint32_t>(entity), m_time);
+    if (shown <= 0.0f)
+      continue; // off
     if (light->type == LightType::Directional) {
       if (entityManager && entityManager->isAreaEntity(entity))
         continue; // only the active scene's Environment counts
       if (static_cast<int>(m_directional.size()) < EngineConfig::MAX_DIRECTIONAL_LIGHTS)
         m_directional.push_back(pack(*light, glm::vec3(0.0f),
                                      worldDirection(*light, componentManager.tryGet<Transform>(entity)), 0.0f, -1,
-                                     baked.mask));
+                                     baked.mask, shown));
       else if (!warnedDirectional) {
         warnedDirectional = true;
         LOG_W("[LightSystem] More than %d directional lights; the others are ignored",
@@ -131,7 +136,7 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
     if (!intersectsSphere(frustumPlanes, position, range))
       continue;
     const glm::vec3 toLight = position - viewPos;
-    candidates.push_back({entity, light, position, worldDirection(*light, transform), range, brightness / std::max(glm::dot(toLight, toLight), 1.0f), -1, baked.mask});
+    candidates.push_back({entity, light, position, worldDirection(*light, transform), range, brightness / std::max(glm::dot(toLight, toLight), 1.0f), -1, baked.mask, shown});
   }
   m_candidates = static_cast<int>(candidates.size());
 
@@ -205,5 +210,5 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
   m_clustered.reserve(candidates.size());
   for (const Candidate &candidate : candidates)
     m_clustered.push_back(pack(*candidate.light, candidate.position, candidate.direction, candidate.range, candidate.slot,
-                               candidate.mask));
+                               candidate.mask, candidate.brightness));
 }

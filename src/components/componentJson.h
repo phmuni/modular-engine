@@ -52,6 +52,8 @@ NLOHMANN_JSON_SERIALIZE_ENUM(LightType, {{LightType::Directional, "directional"}
                                          {LightType::Spot, "spot"}})
 
 NLOHMANN_JSON_SERIALIZE_ENUM(LightMode, {{LightMode::Realtime, "realtime"}, {LightMode::Mixed, "mixed"}, {LightMode::Baked, "baked"}})
+NLOHMANN_JSON_SERIALIZE_ENUM(LightFlicker, {{LightFlicker::None, "none"}, {LightFlicker::Torch, "torch"}, {LightFlicker::Pulse, "pulse"},
+                                            {LightFlicker::Faulty, "faulty"}, {LightFlicker::Script, "script"}})
 
 NLOHMANN_JSON_SERIALIZE_ENUM(EmissionShape, {{EmissionShape::Cone, "cone"},
                                              {EmissionShape::Sphere, "sphere"},
@@ -61,7 +63,7 @@ NLOHMANN_JSON_SERIALIZE_ENUM(EmissionShape, {{EmissionShape::Cone, "cone"},
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Transform, position, rotation, scale)
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Light, type, position, direction, color, intensity, range, cutOff,
-                                                outerCutOff, castShadows, shadowRange, mode)
+                                                outerCutOff, castShadows, shadowRange, mode, flicker, flickerSpeed, flickerAmount, dimmer)
 
 // front/up follow from yaw and pitch; aspectRatio from the window
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Camera, position, yaw, pitch, fov, moveSpeed, mouseSensitivity,

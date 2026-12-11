@@ -16,6 +16,7 @@
 #include <vector>
 
 struct LightBakeScene {
+  static constexpr int kMaxFlickers = 32;
   struct Material {
     glm::vec3 albedo{0.8f};   // linear
     glm::vec3 emission{0.0f}; // linear
@@ -36,6 +37,8 @@ struct LightBakeScene {
     float cutOff = 0.0f, outerCutOff = 0.0f; // cosines
     bool baked = false; // its direct light goes into the result too, not just what it bounces
     int channel = -1;   // 0-3: where its shadows go in the lightmaps' masks (-1: nowhere)
+    int flicker = -1;   // below kMaxFlickers: its light is kept apart from the rest, numbered so (Light::flicker)
+    int flickerSlot = 0; // 0-3: which of a texel's LightBakeFlickers it goes to; of those in one, the strongest there does
     int owner = -1;     // triangles of this owner do not block it: the lamp it is in
   };
   // The sky's light: one color from everywhere, or six cube faces (+X -X +Y -Y +Z -Z) of skySize squared, as a cube map
@@ -68,6 +71,18 @@ struct LightBakeTexel {
   glm::vec4 mask{1.0f};      // per channel, how much of the light's direct light arrives
 };
 
+// The light of the lights that flicker, on a texel (LightBakeTexel::light does not have it)
+struct LightBakeFlickers {
+  glm::vec3 light[4] = {};
+  uint8_t which[4] = {}; // LightBakeScene::Light::flicker + 1; 0: none
+};
+// The same on a grid's points: one of the lights
+struct LightBakeGridFlicker {
+  size_t light = 0; // in LightBakeScene::lights
+  glm::vec3 color{0.0f};
+  std::vector<glm::vec4> values; // LightProbeData::Flicker
+};
+
 struct LightBakeGrid {
   glm::ivec3 counts{2};
   glm::vec3 lo{0.0f}, hi{1.0f};
@@ -90,14 +105,19 @@ public:
   // Once wait() is through:
   // Every texel of a surface, row by row; those no triangle covers are filled from the ones around them
   const std::vector<LightBakeTexel> &texels(size_t surface) const { return m_texels[surface]; }
+  // As `texels`; empty when no light flickers
+  const std::vector<LightBakeFlickers> &flickers(size_t surface) const { return m_flickers[surface]; }
   int width(size_t surface) const; // of its rectangle: a row
   const std::vector<LightProbeData::Point> &points(size_t grid) const { return m_points[grid]; }
+  const std::vector<LightBakeGridFlicker> &gridFlickers(size_t grid) const { return m_gridFlickers[grid]; }
 
 private:
   struct Impl;
   std::unique_ptr<Impl> m_impl;
   std::vector<std::vector<LightBakeTexel>> m_texels;
+  std::vector<std::vector<LightBakeFlickers>> m_flickers;
   std::vector<std::vector<LightProbeData::Point>> m_points;
+  std::vector<std::vector<LightBakeGridFlicker>> m_gridFlickers;
   std::vector<std::thread> m_threads;
   std::atomic<size_t> m_next{0}, m_finished{0};
   std::atomic<int> m_running{0};

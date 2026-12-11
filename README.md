@@ -1796,7 +1796,7 @@ whole lights off the frame. Each light says how much of it is baked (Light secti
 | Mode | Direct light and shadows | Bounced light | For |
 |---|---|---|---|
 | **Realtime** (default) | real time | none | what moves, or goes on and off: a lantern in hand, an explosion |
-| **Mixed** | real time | baked | the sun, the torches: they may flicker, though what they bounce does not follow |
+| **Mixed** | real time | baked | the sun, the torches: they may flicker or go out |
 | **Baked** | baked | baked | the many small lights that never change: they cost nothing in the frame |
 
 What moves casts no shadow from a baked light, and baked lights give no highlights. Until a bake, a light of any mode
@@ -1819,6 +1819,19 @@ looks like a real-time one.
 
 A bake also remembers where the mixed lights' shadows fall on the lightmapped models, and uses it past the distance of the
 real-time shadows or when a light gets none (up to 4 mixed lights over the same spot).
+
+A light can **flicker** (Light section, or `light.flicker` in Lua): `torch` trembles like a flame, `pulse` goes up and
+down, `faulty` has fits of going off and on, and `script` leaves it to the game, through `light.dimmer` (0 is off, 1 as it
+is). Choose it before the bake: the bake keeps the light of those that flicker apart, so that what they bounce on the
+walls, and all of a Baked light's, follows them. To put out a torch, with its bounce:
+
+```lua
+self.light.dimmer = 0 -- not intensity, which the baked light does not follow
+```
+
+Up to 32 lights flicker in a bake. On a lightmap any 4 can overlap over the same spot, and a light probe volume has the 4
+that light it most; of the others what is baked stays steady. Each adds to the size of the files, and a light that is
+moved or destroyed takes its flickering part with it.
 
 It is never redone by itself: the Lightmap's and the volume's sections say "Stale" when a static model, a light, the sky
 or their own settings changed, and Clear Lighting goes back to all real time. A model that moved loses its lightmap

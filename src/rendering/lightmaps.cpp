@@ -5,6 +5,7 @@
 #include "foundation/core/logger.h"
 #include "systems/resourceSystem.h"
 #include "systems/transformSystem.h"
+#include "systems/lightSystem.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -13,7 +14,7 @@
 
 namespace {
 constexpr char kMagic[4] = {'M', 'E', 'L', 'M'};
-constexpr uint32_t kVersion = 1;
+constexpr uint32_t kVersion = 2;
 // Nothing in a real file is longer than this: a broken one does not get to ask for more
 
 struct Writer {
@@ -70,7 +71,8 @@ GLuint makeArray(int size, int layers) {
 } // namespace
 
 bool LightmapData::valid() const {
-  if (pageSize < 1 || pageSize > kMaxPageSize || pages < 1 || pages > kMaxPages || layersPerPage < 2 || layersPerPage > 3 ||
+  if (pageSize < 1 || pageSize > kMaxPageSize || pages < 1 || pages > kMaxPages || layersPerPage < 2 || layersPerPage > 7 || flickerLayers < 0 ||
+      flickerLayers > 4 || (layersPerPage - flickerLayers != 2 && layersPerPage - flickerLayers != 3) ||
       texels.size() != layerTexels() * static_cast<size_t>(pages) * layersPerPage)
     return false;
   for (const Surface &surface : surfaces)
@@ -78,7 +80,7 @@ bool LightmapData::valid() const {
         !std::isfinite(surface.offset.x) || !std::isfinite(surface.offset.y))
       return false;
   for (const BakedLight &light : lights)
-    if (light.channel < -1 || light.channel > 3)
+    if (light.channel < -1 || light.channel > 3 || light.flicker < -1 || light.flicker >= kMaxFlickers)
       return false;
   for (const MeshUvs &mesh : meshes) {
     if (!mesh.uvs || mesh.uvs->vertices.size() != mesh.uvs->uvs.size())
@@ -107,6 +109,7 @@ bool writeLightmapFile(const std::string &path, const LightmapData &data) {
   w.value(static_cast<int32_t>(data.pageSize));
   w.value(static_cast<int32_t>(data.pages));
   w.value(static_cast<int32_t>(data.layersPerPage));
+  w.value(static_cast<int32_t>(data.flickerLayers));
   w.value(static_cast<uint32_t>(data.meshes.size()));
   for (const LightmapData::MeshUvs &mesh : data.meshes) {
     w.array(std::vector<char>(mesh.path.begin(), mesh.path.end()));
@@ -132,6 +135,7 @@ bool writeLightmapFile(const std::string &path, const LightmapData &data) {
     w.value(light.direction);
     w.value(static_cast<int32_t>(light.baked ? 1 : 0));
     w.value(static_cast<int32_t>(light.channel));
+    w.value(static_cast<int32_t>(light.flicker));
   }
   w.array(data.texels);
   return static_cast<bool>(w.out);
@@ -152,17 +156,19 @@ bool readLightmapFile(const std::string &path, LightmapData &data, std::string &
     why = "not a lightmap file";
     return false;
   }
-  if (!r.value(version) || version != kVersion) {
+  if (!r.value(version) || (version != kVersion && version != 1)) { // 1: before the flickers
     why = "version " + std::to_string(version) + ", this engine reads " + std::to_string(kVersion);
     return false;
   }
   LightmapData loaded;
-  int32_t pageSize = 0, pages = 0, layers = 0;
+  int32_t pageSize = 0, pages = 0, layers = 0, flickerLayers = 0;
   uint32_t count = 0;
-  bool ok = r.value(loaded.hash) && r.value(pageSize) && r.value(pages) && r.value(layers) && r.value(count);
+  bool ok = r.value(loaded.hash) && r.value(pageSize) && r.value(pages) && r.value(layers) && (version == 1 || r.value(flickerLayers)) &&
+            r.value(count);
   loaded.pageSize = pageSize;
   loaded.pages = pages;
   loaded.layersPerPage = layers;
+  loaded.flickerLayers = flickerLayers;
   for (uint32_t i = 0; ok && i < count; ++i) {
     std::vector<char> name;
     auto uvs = std::make_shared<LightmapUvs>();
@@ -182,11 +188,13 @@ bool readLightmapFile(const std::string &path, LightmapData &data, std::string &
   ok = ok && r.value(count);
   for (uint32_t i = 0; ok && i < count; ++i) {
     LightmapData::BakedLight light;
-    int32_t type = 0, baked = 0, channel = -1;
-    ok = r.value(type) && r.value(light.position) && r.value(light.direction) && r.value(baked) && r.value(channel);
+    int32_t type = 0, baked = 0, channel = -1, flicker = -1;
+    ok = r.value(type) && r.value(light.position) && r.value(light.direction) && r.value(baked) && r.value(channel) &&
+         (version == 1 || r.value(flicker));
     light.type = static_cast<LightType>(type);
     light.baked = baked != 0;
     light.channel = channel;
+    light.flicker = flicker;
     loaded.lights.push_back(light);
   }
   ok = ok && r.array(loaded.texels);
@@ -335,11 +343,7 @@ Lightmaps::LightState Lightmaps::lightState(const Light &light, const glm::vec3 
     if (slot.firstLayer < 0)
       continue;
     for (const LightmapData::BakedLight &known : slot.data.lights) {
-      if (known.type != light.type || known.baked != (light.mode == LightMode::Baked))
-        continue;
-      if (light.type != LightType::Point && glm::length(glm::normalize(direction) - known.direction) > 2e-3f)
-        continue;
-      if (light.type != LightType::Directional && glm::length(position - known.position) > 5e-3f)
+      if (known.baked != (light.mode == LightMode::Baked) || !known.matches(light.type, position, direction))
         continue;
       state.baked = known.baked;
       if (known.channel >= 0)
@@ -348,6 +352,44 @@ Lightmaps::LightState Lightmaps::lightState(const Light &light, const glm::vec3 
     }
   }
   return state;
+}
+
+void Lightmaps::updateFlickers(ComponentManager &componentManager, float time) {
+  int used = 0;
+  for (const auto &[entity, revision] : m_active) {
+    Slot &slot = m_slots[entity];
+    int count = 0;
+    for (const LightmapData::BakedLight &light : slot.data.lights)
+      count = std::max(count, light.flicker + 1);
+    const bool fits = used + count < kMostFlickers;
+    slot.firstFlicker = fits ? used : kMostFlickers;
+    used += fits ? count : 0;
+    static bool warned = false;
+    if (!fits && !warned) {
+      warned = true;
+      LOG_W("[Lighting] More than %d lights flicker in the open lightmaps: those of entity %d's stay steady", kMostFlickers - 1, entity);
+    }
+  }
+  std::fill(std::begin(m_flickers), std::end(m_flickers), 0.0f);
+  m_flickers[kMostFlickers - 1] = 1.0f;
+  if (used == 0)
+    return;
+  componentManager.forEachComponent<Light>([&](Entity entity, Light &light) {
+    if (light.mode == LightMode::Realtime)
+      return;
+    const Transform *transform = componentManager.tryGet<Transform>(entity);
+    const glm::vec3 position = LightSystem::worldPosition(light, transform);
+    const glm::vec3 direction = LightSystem::worldDirection(light, transform);
+    for (const auto &[map, revision] : m_active) {
+      const Slot &slot = m_slots[map];
+      if (slot.firstFlicker >= kMostFlickers)
+        continue;
+      for (const LightmapData::BakedLight &known : slot.data.lights)
+        if (known.flicker >= 0 && (!known.baked || light.mode == LightMode::Baked) &&
+            known.matches(light.type, position, direction))
+          m_flickers[slot.firstFlicker + known.flicker] = lightBrightness(light, static_cast<uint32_t>(entity), time);
+    }
+  });
 }
 
 void Lightmaps::rebuild() {
@@ -405,8 +447,15 @@ void Lightmaps::apply(const Shader &shader) const {
   if (m_active.empty())
     return; // nothing is drawn with one
   glm::vec4 info[kMaxLightmaps];
-  for (size_t i = 0; i < m_active.size(); ++i)
-    info[i] = glm::vec4(m_slots.at(m_active[i].first).intensity, 0.0f, 0.0f, 0.0f);
+  for (size_t i = 0; i < m_active.size(); ++i) {
+    const Slot &slot = m_slots.at(m_active[i].first);
+    info[i] = glm::vec4(slot.intensity, slot.firstFlicker, slot.data.layersPerPage - slot.data.flickerLayers,
+                        slot.data.flickerLayers);
+  }
+  glm::vec4 flickers[kMostFlickers / 4];
+  for (int i = 0; i < kMostFlickers; ++i)
+    flickers[i / 4][i % 4] = m_flickers[i];
+  shader.setVec4Array("lightFlickers", flickers, kMostFlickers / 4);
   shader.setVec4Array("lightmapInfo", info, static_cast<int>(m_active.size()));
 }
 

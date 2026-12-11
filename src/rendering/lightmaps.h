@@ -7,6 +7,8 @@
 //   layer 0: the light reaching the surface (rgb), shadow mask channel 0 (a)
 //   layer 1: the direction it comes from (rgb, see LightBakeTexel::direction), channel 1 (a)
 //   layer 2: channels 2 and 3 (rg)
+// then, when there are lights that flicker (Light::flicker), up to 4 more, each with the light of one of them at each
+// texel (rgb; layer 0 has the rest) and which one (a, LightmapData::BakedLight::flicker + 1; 0 for none).
 //
 // A file knows its surfaces by model and place, and its lights by kind and place: what moved since the bake, or was
 // not there, is lit without it.
@@ -16,6 +18,7 @@
 #include "components/transform.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/entityManager.h"
+#include "rendering/lightFlicker.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/shader.h"
 #include <cstdint>
@@ -30,6 +33,7 @@ class ResourceSystem;
 
 struct LightmapData {
   static constexpr int kMaxPageSize = 2048;
+  static constexpr int kMaxFlickers = 32;
   static constexpr int kMaxPages = 8; // of 2048: 512 to 768 MB
   struct MeshUvs {
     std::string path; // relative, as scenes have it
@@ -42,14 +46,14 @@ struct LightmapData {
     glm::vec2 offset{0.0f}; // in the page, from 0 to 1
     float scale = 0.0f;
   };
-  struct BakedLight {
-    LightType type = LightType::Point;
-    glm::vec3 position{0.0f}, direction{0.0f};
+  struct BakedLight : BakedLightId {
     bool baked = false; // all of it is in the lightmap (else only its bounce, and its shadows)
     int channel = -1;   // of the shadow masks
+    int flicker = -1;   // its place among the lights that flicker, below kMaxFlickers; -1: it does not
   };
   uint64_t hash = 0; // of what the bake depended on (Engine::isLightingStale)
   int pageSize = 0, pages = 0, layersPerPage = 2;
+  int flickerLayers = 0; // of a page's, the last ones
   std::vector<MeshUvs> meshes;
   std::vector<Surface> surfaces;
   std::vector<BakedLight> lights;
@@ -87,6 +91,8 @@ public:
     float mask = -1.0f; // the lightmap with its shadows * 4 + their channel, -1: none
   };
   LightState lightState(const Light &light, const glm::vec3 &position, const glm::vec3 &direction) const;
+  // How bright the lights that flicker are at a moment; one that is not there any more, or is elsewhere, is off
+  void updateFlickers(ComponentManager &componentManager, float time);
   // Always a 2D texture array, so the sampler is never left with another kind
   GLuint texture();
   void apply(const Shader &shader) const;
@@ -104,6 +110,7 @@ private:
     uint64_t revision = 0;
     float intensity = 1.0f;
     int firstLayer = 0;
+    int firstFlicker = 0; // in m_flickers; kMostFlickers when they do not fit: they stay steady
     std::vector<uint8_t> meshRefused; // the mesh is not the one that was baked
     std::unordered_map<std::string, std::vector<uint32_t>> surfacesOf; // by mesh path
   };
@@ -120,6 +127,8 @@ private:
   uint64_t m_pass = 0;
   std::unordered_map<std::string, std::string> m_meshPaths; // as resources have it, to as scenes have it
   GLuint m_texture = 0, m_empty = 0;
+  static constexpr int kMostFlickers = 64; // of all the lightmaps in use; the last one is always 1, for those past it
+  float m_flickers[kMostFlickers] = {};
   int m_size = 1; // of the array's layers
   uint64_t m_nextRevision = 1;
 

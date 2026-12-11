@@ -739,6 +739,9 @@ void RenderSystem::renderPipeline(SystemManager &systemManager, ComponentManager
   m_cubemaps.update(componentManager);
   m_lightProbes.update(componentManager);
   m_lightmaps.update(componentManager, systemManager.getSystem<ResourceSystem>());
+  m_lightProbes.updateFlickers(componentManager, m_shaderTime);
+  m_lightmaps.updateFlickers(componentManager, m_shaderTime);
+  systemManager.getSystem<LightSystem>().setTime(m_shaderTime);
   systemManager.getSystem<LightSystem>().setLightmaps(m_lightmaps.empty() ? nullptr : &m_lightmaps);
   for (Entity entity : m_cubemaps.takePendingCaptures()) {
     PROFILE_GPU("probe capture");

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numeric>
 
 namespace {
 constexpr float kPi = 3.14159265f;
@@ -112,7 +113,11 @@ struct LightBaker::Impl {
   std::vector<std::vector<Place>> places;
   std::vector<std::vector<uint8_t>> valid;
   std::vector<std::vector<LightBakeTexel>> direct; // the baked lights' own, kept apart until the rest is smoothed
+  std::vector<std::vector<LightBakeFlickers>> directFlickers;       // the same, of those that flicker
   std::vector<std::vector<uint8_t>> pointValid;
+  int flickerCount = 0; // lights that flicker
+  // A grid's points: each with all its light, then with that of each light that flickers
+  std::vector<std::vector<LightProbeData::Point>> gridLight;
 
   void buildTree();
   void findPlaces(size_t surface);
@@ -122,12 +127,15 @@ struct LightBaker::Impl {
   // How much of a light arrives at a point, with no shadow, and where from
   glm::vec3 arriving(const LightBakeScene::Light &light, const glm::vec3 &position, glm::vec3 &toLight, float &distance) const;
   bool inShadow(const LightBakeScene::Light &light, const glm::vec3 &position, const glm::vec3 &normal, Random &random) const;
-  // The light along a ray; `inside` when the first thing it meets is the back of something
-  glm::vec3 radiance(glm::vec3 origin, glm::vec3 direction, Random &random, bool &inside) const;
-  void bakeTexel(size_t surface, size_t texel, LightBakeTexel &out, LightBakeTexel &directOut);
-  void finishSurface(size_t surface, std::vector<LightBakeTexel> &texels);
-  void bakePoint(size_t grid, size_t point, LightProbeData::Point &out);
-  void finishGrid(size_t grid, std::vector<LightProbeData::Point> &points);
+  // The light along a ray; `inside` when the first thing it meets is the back of something. `parts` gets how much of it
+  // is of each light that flickers (flickerCount of them).
+  glm::vec3 radiance(glm::vec3 origin, glm::vec3 direction, Random &random, bool &inside, glm::vec3 *parts) const;
+  void bakeTexel(size_t surface, size_t texel, LightBakeTexel &out, LightBakeTexel &directOut, LightBakeFlickers *flickers,
+                 LightBakeFlickers *directFlickersOut);
+  void finishSurface(size_t surface, std::vector<LightBakeTexel> &texels, std::vector<LightBakeFlickers> &flickers);
+  void bakePoint(size_t grid, size_t point, LightProbeData::Point *out);
+  void fillGrid(size_t grid);
+  void finishGrid(size_t grid, std::vector<LightProbeData::Point> &points, std::vector<LightBakeGridFlicker> &flickers);
 };
 
 void LightBaker::Impl::buildTree() {
@@ -407,8 +415,9 @@ bool LightBaker::Impl::inShadow(const LightBakeScene::Light &light, const glm::v
   return distance > 1e-4f && blocked(from, to / distance, distance * 0.999f, light.owner);
 }
 
-glm::vec3 LightBaker::Impl::radiance(glm::vec3 origin, glm::vec3 direction, Random &random, bool &inside) const {
+glm::vec3 LightBaker::Impl::radiance(glm::vec3 origin, glm::vec3 direction, Random &random, bool &inside, glm::vec3 *parts) const {
   inside = false;
+  std::fill(parts, parts + flickerCount, glm::vec3(0.0f));
   glm::vec3 light(0.0f), kept(1.0f);
   for (int bounce = 0; bounce < settings.bounces; ++bounce) {
     const Hit hit = trace(origin, direction, kFar);
@@ -451,6 +460,8 @@ glm::vec3 LightBaker::Impl::radiance(glm::vec3 origin, glm::vec3 direction, Rand
       if (facing <= 0.0f || luminance(arrives) < 1e-5f || inShadow(each, position, flat, random))
         continue;
       light += kept * arrives * facing;
+      if (each.flicker >= 0)
+        parts[each.flicker] += kept * arrives * facing;
     }
     origin = lifted(position, flat);
     direction = cosineDirection(normal, random.unit(), random.unit());
@@ -458,7 +469,11 @@ glm::vec3 LightBaker::Impl::radiance(glm::vec3 origin, glm::vec3 direction, Rand
       break;
   }
   const float bright = std::max(light.x, std::max(light.y, light.z));
-  return bright > kBrightest ? light * (kBrightest / bright) : light;
+  if (bright <= kBrightest)
+    return light;
+  for (int i = 0; i < flickerCount; ++i)
+    parts[i] *= kBrightest / bright;
+  return light * (kBrightest / bright);
 }
 
 void LightBaker::Impl::findPlaces(size_t index) {
@@ -523,13 +538,15 @@ void LightBaker::Impl::findPlaces(size_t index) {
   }
 }
 
-void LightBaker::Impl::bakeTexel(size_t index, size_t texel, LightBakeTexel &out, LightBakeTexel &directOut) {
+void LightBaker::Impl::bakeTexel(size_t index, size_t texel, LightBakeTexel &out, LightBakeTexel &directOut,
+                                 LightBakeFlickers *flickers, LightBakeFlickers *directFlickersOut) {
   const Place &place = places[index][texel];
   if (place.miss == kFar)
     return;
   Random random((static_cast<uint64_t>(index) << 32) ^ texel);
   const glm::vec3 from = lifted(place.position, place.normal);
   glm::vec3 total(0.0f), toward(0.0f);
+  glm::vec3 path[LightBakeScene::kMaxFlickers], bounced[LightBakeScene::kMaxFlickers] = {}, straight[LightBakeScene::kMaxFlickers] = {};
   float weight = 0.0f;
   int backs = 0, taken = 0;
   const int rows = std::max(static_cast<int>(std::sqrt(static_cast<float>(settings.samples))), 1);
@@ -539,12 +556,14 @@ void LightBaker::Impl::bakeTexel(size_t index, size_t texel, LightBakeTexel &out
     const float u = (cell % rows + random.unit()) / rows, v = (cell / rows + random.unit()) / rows;
     const glm::vec3 direction = cosineDirection(place.normal, u, v);
     bool inside;
-    const glm::vec3 light = radiance(from, direction, random, inside);
+    const glm::vec3 light = radiance(from, direction, random, inside, path);
     ++taken;
     backs += inside ? 1 : 0;
     if (taken == 32 && backs > 16)
       break;
     total += light;
+    for (int f = 0; f < flickerCount; ++f)
+      bounced[f] += path[f];
     toward += direction * luminance(light);
     weight += luminance(light);
   }
@@ -581,14 +600,50 @@ void LightBaker::Impl::bakeTexel(size_t index, size_t texel, LightBakeTexel &out
     if (light.baked && facing > 0.0f) {
       const glm::vec3 gives = arrives * (facing * share);
       directTotal += gives;
+      if (light.flicker >= 0)
+        straight[light.flicker] += gives;
       directToward += toLight * luminance(gives);
     }
   }
   directOut.light = directTotal;
   directOut.direction = directToward; // not divided yet: it is mixed with the bounced light's by luminance
+
+  // The lights that flicker: in each slot the strongest of its lights here, less the next one (so where one takes over
+  // from the other they are both nothing); what is left of them goes with the steady light
+  if (!flickers)
+    return;
+  float most[4] = {}, next[4] = {}, nearest[4] = {kFar, kFar, kFar, kFar};
+  int chosen[4] = {-1, -1, -1, -1};
+  for (const LightBakeScene::Light &light : scene.lights) {
+    if (light.flicker < 0)
+      continue;
+    const int slot = light.flickerSlot;
+    const float amount = luminance(bounced[light.flicker]) / static_cast<float>(taken) + luminance(straight[light.flicker]);
+    // Where none gives any, the nearest: what is blended there from the next texel is most likely its
+    const float distance = light.type == 0 ? 0.0f : glm::length(light.position - place.position) / std::max(light.range, 1e-3f);
+    if (amount > most[slot] || (most[slot] <= 0.0f && amount <= 0.0f && distance < nearest[slot])) {
+      next[slot] = most[slot];
+      most[slot] = amount;
+      nearest[slot] = distance;
+      chosen[slot] = light.flicker;
+    } else {
+      next[slot] = std::max(next[slot], amount);
+    }
+  }
+  for (int slot = 0; slot < 4; ++slot) {
+    if (chosen[slot] < 0)
+      continue;
+    const float share = most[slot] > 0.0f ? 1.0f - next[slot] / most[slot] : 0.0f;
+    flickers->which[slot] = directFlickersOut->which[slot] = static_cast<uint8_t>(chosen[slot] + 1);
+    flickers->light[slot] = bounced[chosen[slot]] * (share / static_cast<float>(taken));
+    directFlickersOut->light[slot] = straight[chosen[slot]] * share;
+    out.light = glm::max(out.light - flickers->light[slot], glm::vec3(0.0f));
+    directOut.light = glm::max(directOut.light - directFlickersOut->light[slot], glm::vec3(0.0f));
+  }
 }
 
-void LightBaker::Impl::finishSurface(size_t index, std::vector<LightBakeTexel> &texels) {
+void LightBaker::Impl::finishSurface(size_t index, std::vector<LightBakeTexel> &texels,
+                                     std::vector<LightBakeFlickers> &flickers) {
   const LightBakeSurface &surface = surfaces[index];
   const std::vector<Place> &place = places[index];
   std::vector<uint8_t> &ok = valid[index];
@@ -596,12 +651,13 @@ void LightBaker::Impl::finishSurface(size_t index, std::vector<LightBakeTexel> &
   auto at = [&](int x, int y) { return static_cast<size_t>(y) * width + x; };
   // The bounced light is smooth but noisy: each texel takes some of its neighbors' on the same stretch of surface
   std::vector<LightBakeTexel> smooth = texels;
+  std::vector<LightBakeFlickers> smoothFlickers = flickers;
   for (int y = 0; y < height; ++y)
     for (int x = 0; x < width; ++x) {
       const size_t i = at(x, y);
       if (!ok[i])
         continue;
-      glm::vec3 light(0.0f), direction(0.0f);
+      glm::vec3 light(0.0f), direction(0.0f), flicker[4] = {};
       float total = 0.0f;
       for (int dy = -2; dy <= 2; ++dy)
         for (int dx = -2; dx <= 2; ++dx) {
@@ -614,17 +670,28 @@ void LightBaker::Impl::finishSurface(size_t index, std::vector<LightBakeTexel> &
           const float w = std::exp(-0.25f * static_cast<float>(dx * dx + dy * dy));
           light += texels[j].light * w;
           direction += texels[j].direction * w;
+          for (int slot = 0; slot < 4 && !flickers.empty(); ++slot)
+            if (flickers[j].which[slot] == flickers[i].which[slot])
+              flicker[slot] += flickers[j].light[slot] * w;
           total += w;
         }
       smooth[i].light = light / total;
       smooth[i].direction = direction / total;
+      for (int slot = 0; slot < 4 && !flickers.empty(); ++slot)
+        smoothFlickers[i].light[slot] = flicker[slot] / total;
     }
   for (size_t i = 0; i < texels.size(); ++i) {
     if (!ok[i])
       continue;
     texels[i] = smooth[i];
     const LightBakeTexel &own = direct[index][i];
-    const float bounced = luminance(texels[i].light), straight = luminance(own.light);
+    float bounced = luminance(texels[i].light), straight = luminance(own.light);
+    for (int slot = 0; slot < 4 && !flickers.empty(); ++slot) {
+      const glm::vec3 &ownFlicker = directFlickers[index][i].light[slot];
+      bounced += luminance(smoothFlickers[i].light[slot]);
+      straight += luminance(ownFlicker);
+      flickers[i].light[slot] = smoothFlickers[i].light[slot] + ownFlicker;
+    }
     texels[i].light += own.light;
     if (bounced + straight > 1e-6f)
       texels[i].direction = (texels[i].direction * bounced + own.direction) / (bounced + straight);
@@ -649,6 +716,7 @@ void LightBaker::Impl::finishSurface(size_t index, std::vector<LightBakeTexel> &
           continue;
         LightBakeTexel sum;
         sum.mask = glm::vec4(0.0f);
+        LightBakeFlickers flicker;
         int found = 0;
         for (int dy = -1; dy <= 1; ++dy)
           for (int dx = -1; dx <= 1; ++dx) {
@@ -658,12 +726,24 @@ void LightBaker::Impl::finishSurface(size_t index, std::vector<LightBakeTexel> &
             sum.light += other.light;
             sum.direction += other.direction;
             sum.mask += other.mask;
+            for (int slot = 0; slot < 4 && !flickers.empty(); ++slot) { // the first one's, and what others have of it
+              const LightBakeFlickers &near = flickers[at(x + dx, y + dy)];
+              if (found == 0)
+                flicker.which[slot] = near.which[slot];
+              if (near.which[slot] == flicker.which[slot])
+                flicker.light[slot] += near.light[slot];
+            }
             ++found;
           }
         if (found == 0)
           continue;
         const float share = 1.0f / static_cast<float>(found);
         texels[i] = {sum.light * share, sum.direction * share, sum.mask * share};
+        if (!flickers.empty()) {
+          for (glm::vec3 &light : flicker.light)
+            light *= share;
+          flickers[i] = flicker;
+        }
         next[i] = 1;
       }
     ok = std::move(next);
@@ -673,7 +753,9 @@ void LightBaker::Impl::finishSurface(size_t index, std::vector<LightBakeTexel> &
       texels[i].light = mean;
 }
 
-void LightBaker::Impl::bakePoint(size_t index, size_t point, LightProbeData::Point &out) {
+void LightBaker::Impl::bakePoint(size_t index, size_t point, LightProbeData::Point *all) {
+  LightProbeData::Point &out = all[0];
+  glm::vec3 path[LightBakeScene::kMaxFlickers];
   const LightBakeGrid &grid = grids[index];
   const int i = static_cast<int>(point);
   const glm::ivec3 at(i % grid.counts.x, (i / grid.counts.x) % grid.counts.y, i / (grid.counts.x * grid.counts.y));
@@ -687,15 +769,21 @@ void LightBaker::Impl::bakePoint(size_t index, size_t point, LightProbeData::Poi
     const float u = (k % rows + random.unit()) / rows, v = (k / rows + random.unit()) / rows;
     const glm::vec3 direction = sphereDirection(u, v);
     bool inside;
-    const glm::vec3 light = radiance(position, direction, random, inside);
+    const glm::vec3 light = radiance(position, direction, random, inside, path);
     backs += inside ? 1 : 0;
-    out[0] += light;
-    out[1] += light * (2.0f * direction.y);
-    out[2] += light * (2.0f * direction.z);
-    out[3] += light * (2.0f * direction.x);
+    auto add = [&](LightProbeData::Point &to, const glm::vec3 &what) {
+      to[0] += what;
+      to[1] += what * (2.0f * direction.y);
+      to[2] += what * (2.0f * direction.z);
+      to[3] += what * (2.0f * direction.x);
+    };
+    add(out, light);
+    for (int f = 0; f < flickerCount; ++f)
+      add(all[1 + f], path[f]);
   }
-  for (glm::vec3 &coefficient : out)
-    coefficient /= static_cast<float>(rows * rows);
+  for (int f = 0; f <= flickerCount; ++f)
+    for (glm::vec3 &coefficient : all[f])
+      coefficient /= static_cast<float>(rows * rows);
   pointValid[index][point] = backs <= rows * rows * kInsideShare ? 1 : 0;
 
   for (const LightBakeScene::Light &light : scene.lights) {
@@ -710,15 +798,22 @@ void LightBaker::Impl::bakePoint(size_t index, size_t point, LightProbeData::Poi
     for (int k = 0; k < kShadowSamples; ++k)
       lit += inShadow(light, position, glm::vec3(0.0f), random) ? 0 : 1;
     arrives *= static_cast<float>(lit) / kShadowSamples;
-    out[0] += arrives * 0.25f; // a clamped cosine, in the same harmonics
-    out[1] += arrives * (0.5f * toLight.y);
-    out[2] += arrives * (0.5f * toLight.z);
-    out[3] += arrives * (0.5f * toLight.x);
+    auto add = [&](LightProbeData::Point &to) {
+      to[0] += arrives * 0.25f; // a clamped cosine, in the same harmonics
+      to[1] += arrives * (0.5f * toLight.y);
+      to[2] += arrives * (0.5f * toLight.z);
+      to[3] += arrives * (0.5f * toLight.x);
+    };
+    add(out);
+    if (light.flicker >= 0)
+      add(all[1 + light.flicker]);
   }
 }
 
 // Points inside something take the light of those around them
-void LightBaker::Impl::finishGrid(size_t index, std::vector<LightProbeData::Point> &points) {
+void LightBaker::Impl::fillGrid(size_t index) {
+  std::vector<LightProbeData::Point> &points = gridLight[index];
+  const size_t each = static_cast<size_t>(flickerCount) + 1; // Points of a point
   const glm::ivec3 counts = grids[index].counts;
   std::vector<uint8_t> &ok = pointValid[index];
   auto at = [&](int x, int y, int z) { return static_cast<size_t>(z) * counts.x * counts.y + static_cast<size_t>(y) * counts.x + x; };
@@ -730,7 +825,7 @@ void LightBaker::Impl::finishGrid(size_t index, std::vector<LightProbeData::Poin
         for (int x = 0; x < counts.x; ++x) {
           if (ok[at(x, y, z)])
             continue;
-          LightProbeData::Point sum{};
+          std::vector<LightProbeData::Point> sum(each, LightProbeData::Point{});
           int found = 0;
           for (int dz = -1; dz <= 1; ++dz)
             for (int dy = -1; dy <= 1; ++dy)
@@ -738,21 +833,56 @@ void LightBaker::Impl::finishGrid(size_t index, std::vector<LightProbeData::Poin
                 const int ox = x + dx, oy = y + dy, oz = z + dz;
                 if (ox < 0 || oy < 0 || oz < 0 || ox >= counts.x || oy >= counts.y || oz >= counts.z || !ok[at(ox, oy, oz)])
                   continue;
-                for (size_t k = 0; k < sum.size(); ++k)
-                  sum[k] += points[at(ox, oy, oz)][k];
+                for (size_t f = 0; f < each; ++f)
+                  for (size_t k = 0; k < sum[f].size(); ++k)
+                    sum[f][k] += points[at(ox, oy, oz) * each + f][k];
                 ++found;
               }
           if (found == 0)
             continue;
-          for (glm::vec3 &coefficient : sum)
-            coefficient /= static_cast<float>(found);
-          points[at(x, y, z)] = sum;
+          for (size_t f = 0; f < each; ++f) {
+            for (glm::vec3 &coefficient : sum[f])
+              coefficient /= static_cast<float>(found);
+            points[at(x, y, z) * each + f] = sum[f];
+          }
           next[at(x, y, z)] = 1;
           changed = true;
         }
     ok = std::move(next);
     if (!changed)
       return;
+  }
+}
+
+// The points with their steady light, and apart the light of the flickering lights that give the grid most
+void LightBaker::Impl::finishGrid(size_t index, std::vector<LightProbeData::Point> &points,
+                                  std::vector<LightBakeGridFlicker> &flickers) {
+  fillGrid(index);
+  const std::vector<LightProbeData::Point> &all = gridLight[index];
+  const size_t each = static_cast<size_t>(flickerCount) + 1;
+  for (size_t i = 0; i < points.size(); ++i)
+    points[i] = all[i * each];
+  std::vector<glm::vec3> gives(static_cast<size_t>(flickerCount), glm::vec3(0.0f));
+  for (size_t i = 0; i < points.size(); ++i)
+    for (size_t f = 0; f < gives.size(); ++f)
+      gives[f] += all[i * each + 1 + f][0];
+  std::vector<size_t> order(gives.size());
+  std::iota(order.begin(), order.end(), size_t(0));
+  std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return luminance(gives[a]) > luminance(gives[b]); });
+  for (size_t f : order) {
+    if (flickers.size() == LightProbeData::kMaxFlickers || luminance(gives[f]) <= 1e-6f)
+      break;
+    LightBakeGridFlicker flicker;
+    while (flicker.light + 1 < scene.lights.size() && scene.lights[flicker.light].flicker != static_cast<int>(f))
+      ++flicker.light;
+    flicker.color = gives[f] / luminance(gives[f]);
+    flicker.values.resize(points.size());
+    for (size_t i = 0; i < points.size(); ++i)
+      for (int k = 0; k < 4; ++k) {
+        flicker.values[i][k] = luminance(all[i * each + 1 + f][static_cast<size_t>(k)]);
+        points[i][static_cast<size_t>(k)] -= flicker.color * flicker.values[i][k];
+      }
+    flickers.push_back(std::move(flicker));
   }
 }
 
@@ -766,7 +896,14 @@ LightBaker::LightBaker(LightBakeScene scene, LightBakeSettings settings, std::ve
   impl.settings.bounces = std::clamp(settings.bounces, 1, 16);
   impl.surfaces = std::move(surfaces);
   impl.grids = std::move(grids);
+  for (LightBakeScene::Light &light : impl.scene.lights) {
+    light.flicker = std::min(light.flicker, LightBakeScene::kMaxFlickers - 1);
+    light.flickerSlot = std::clamp(light.flickerSlot, 0, 3);
+    impl.flickerCount = std::max(impl.flickerCount, light.flicker + 1);
+  }
   impl.buildTree();
+  impl.directFlickers.resize(impl.surfaces.size());
+  m_flickers.resize(impl.surfaces.size());
   impl.places.resize(impl.surfaces.size());
   impl.valid.resize(impl.surfaces.size());
   impl.direct.resize(impl.surfaces.size());
@@ -778,17 +915,24 @@ LightBaker::LightBaker(LightBakeScene scene, LightBakeSettings settings, std::ve
     impl.valid[i].assign(count, 0);
     impl.direct[i].resize(count);
     m_texels[i].resize(count);
+    if (impl.flickerCount > 0) {
+      impl.directFlickers[i].resize(count);
+      m_flickers[i].resize(count);
+    }
     for (int row = 0; row < surface.height; row += kRowsPerJob)
       impl.jobs.push_back({false, static_cast<uint32_t>(i), static_cast<uint32_t>(row),
                            static_cast<uint32_t>(std::min(row + kRowsPerJob, surface.height))});
   }
   impl.pointValid.resize(impl.grids.size());
   m_points.resize(impl.grids.size());
+  m_gridFlickers.resize(impl.grids.size());
+  impl.gridLight.resize(impl.grids.size());
   for (size_t i = 0; i < impl.grids.size(); ++i) {
     const glm::ivec3 counts = impl.grids[i].counts;
     const uint32_t count = static_cast<uint32_t>(counts.x * counts.y * counts.z);
     impl.pointValid[i].assign(count, 0);
     m_points[i].resize(count);
+    impl.gridLight[i].assign(static_cast<size_t>(count) * (impl.flickerCount + 1), LightProbeData::Point{});
     for (uint32_t first = 0; first < count; first += kPointsPerJob)
       impl.jobs.push_back({true, static_cast<uint32_t>(i), first, std::min(first + kPointsPerJob, count)});
   }
@@ -806,11 +950,13 @@ void LightBaker::work() {
     const Impl::Job &part = impl.jobs[job];
     if (part.grid) {
       for (uint32_t i = part.first; i < part.last && !m_stop; ++i)
-        impl.bakePoint(part.index, i, m_points[part.index][i]);
+        impl.bakePoint(part.index, i, &impl.gridLight[part.index][static_cast<size_t>(i) * (impl.flickerCount + 1)]);
     } else {
       const uint32_t width = static_cast<uint32_t>(impl.surfaces[part.index].width);
       for (uint32_t i = part.first * width; i < part.last * width && !m_stop; ++i)
-        impl.bakeTexel(part.index, i, m_texels[part.index][i], impl.direct[part.index][i]);
+        impl.bakeTexel(part.index, i, m_texels[part.index][i], impl.direct[part.index][i],
+                       impl.flickerCount > 0 ? &m_flickers[part.index][i] : nullptr,
+                       impl.flickerCount > 0 ? &impl.directFlickers[part.index][i] : nullptr);
     }
     ++m_finished;
   }
@@ -832,9 +978,9 @@ void LightBaker::wait() {
   if (m_stop)
     return;
   for (size_t i = 0; i < m_texels.size(); ++i)
-    m_impl->finishSurface(i, m_texels[i]);
+    m_impl->finishSurface(i, m_texels[i], m_flickers[i]);
   for (size_t i = 0; i < m_points.size(); ++i)
-    m_impl->finishGrid(i, m_points[i]);
+    m_impl->finishGrid(i, m_points[i], m_gridFlickers[i]);
 }
 
 LightBaker::~LightBaker() {

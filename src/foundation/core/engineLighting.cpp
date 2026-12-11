@@ -47,6 +47,7 @@ struct Engine::LightingBake {
   std::vector<Map> maps;
   std::vector<Rect> rects;
   std::unique_ptr<LightBaker> baker;
+  std::vector<BakedLightId> lights; // the baker's
   std::chrono::steady_clock::time_point start;
 };
 
@@ -203,6 +204,8 @@ uint64_t Engine::lightingSceneHash() {
     uint64_t one = kHashStart + 1;
     mix(one, static_cast<float>(light.type));
     mix(one, static_cast<float>(light.mode));
+    if (light.flicker != LightFlicker::None)
+      mix(one, 1.0f);
     mix(one, LightSystem::worldPosition(light, transform));
     mix(one, LightSystem::worldDirection(light, transform));
     mix(one, light.color);
@@ -478,6 +481,7 @@ bool Engine::startLightingBake() {
     float weight;
   };
   std::vector<Shadowed> shadowed;
+  std::vector<size_t> flickering; // in scene.lights
   std::vector<LightmapData::BakedLight> known;
   bool unbaked = false;
   const bool mapped = std::any_of(bake->maps.begin(), bake->maps.end(), [](const auto &map) { return map.data.pages > 0; });
@@ -500,7 +504,14 @@ bool Engine::startLightingBake() {
       out.owner = parent->entity;
     if (!out.baked && mapped && (light.castShadows || light.type == LightType::Directional))
       shadowed.push_back({scene.lights.size(), light.type == LightType::Directional ? 1e30f : light.intensity * light.range});
-    known.push_back({light.type, out.position, out.direction, out.baked, -1});
+    LightmapData::BakedLight record;
+    record.type = light.type;
+    record.position = out.position;
+    record.direction = out.direction;
+    record.baked = out.baked;
+    known.push_back(record);
+    if (light.flicker != LightFlicker::None)
+      flickering.push_back(scene.lights.size());
     scene.lights.push_back(out);
   });
   if (unbaked)
@@ -523,10 +534,40 @@ bool Engine::startLightingBake() {
     known[shadowed[i].light].channel = light.channel;
     channels = std::max(channels, light.channel + 1);
   }
+  // Those that flicker: the strongest choose first, each the slot where it is least in the way of the others
+  std::stable_sort(flickering.begin(), flickering.end(), [&](size_t a, size_t b) {
+    auto weight = [&](size_t i) {
+      const LightBakeScene::Light &light = scene.lights[i];
+      return light.type == 0 ? 1e30f : std::max(light.color.x, std::max(light.color.y, light.color.z)) * light.range;
+    };
+    return weight(a) > weight(b);
+  });
+  if (flickering.size() > static_cast<size_t>(LightBakeScene::kMaxFlickers)) {
+    LOG_W("[Lighting] More than %d baked or mixed lights flicker: the light the others bounce stays steady",
+          LightBakeScene::kMaxFlickers);
+    flickering.resize(static_cast<size_t>(LightBakeScene::kMaxFlickers));
+  }
+  int flickerLayers = 0;
+  for (size_t i = 0; i < flickering.size(); ++i) {
+    LightBakeScene::Light &light = scene.lights[flickering[i]];
+    float inTheWay[4] = {};
+    for (size_t j = 0; j < i; ++j) {
+      const LightBakeScene::Light &other = scene.lights[flickering[j]];
+      const float reach = std::max(other.range + light.range, 1e-3f);
+      const float overlap =
+          other.type == 0 || light.type == 0 ? 1.0f : std::max(1.0f - glm::length(other.position - light.position) / reach, 0.0f);
+      inTheWay[other.flickerSlot] += overlap * overlap;
+    }
+    light.flicker = known[flickering[i]].flicker = static_cast<int>(i);
+    light.flickerSlot = static_cast<int>(std::min_element(std::begin(inTheWay), std::end(inTheWay)) - std::begin(inTheWay));
+    flickerLayers = std::max(flickerLayers, light.flickerSlot + 1);
+  }
   for (LightingBake::Map &map : bake->maps) {
     map.data.lights = known;
-    map.data.layersPerPage = channels > 2 ? 3 : 2;
+    map.data.layersPerPage = (channels > 2 ? 3 : 2) + flickerLayers;
+    map.data.flickerLayers = flickerLayers;
   }
+  bake->lights.assign(known.begin(), known.end());
   bool moving = false;
   m_componentManager.forEachComponent<Model>([&](Entity entity, Model &) { moving = moving || !isStaticModel(entity); });
   if (bake->volumes.empty() && moving &&
@@ -586,7 +627,14 @@ int Engine::finishLightingBake() {
         }
         layer[3] = half(texel.mask[0]);
         layer[data.layerTexels() + 3] = half(texel.mask[1]);
-        if (data.layersPerPage > 2) {
+        for (int slot = 0; slot < data.flickerLayers; ++slot) {
+          const LightBakeFlickers &flickers = bake->baker->flickers(i)[t];
+          uint16_t *own = layer + data.layerTexels() * (data.layersPerPage - data.flickerLayers + slot);
+          for (int k = 0; k < 3; ++k)
+            own[k] = half(flickers.light[slot][k]);
+          own[3] = half(flickers.which[slot]);
+        }
+        if (data.layersPerPage - data.flickerLayers > 2) {
           layer[data.layerTexels() * 2] = half(texel.mask[2]);
           layer[data.layerTexels() * 2 + 1] = half(texel.mask[3]);
         }
@@ -608,6 +656,8 @@ int Engine::finishLightingBake() {
     LightingBake::Volume &volume = bake->volumes[i];
     LightProbeVolume &component = m_componentManager.get<LightProbeVolume>(volume.entity);
     volume.data.points = bake->baker->points(i);
+    for (const LightBakeGridFlicker &flicker : bake->baker->gridFlickers(i))
+      volume.data.flickers.push_back({bake->lights[flicker.light], flicker.color, flicker.values});
     points += static_cast<int>(volume.data.points.size());
     const std::string path = lightingFile(volume.entity, component.bakedPath, ".lightprobes");
     if (!writeLightProbeFile(EngineConfig::resolveAsset(path), volume.data)) {

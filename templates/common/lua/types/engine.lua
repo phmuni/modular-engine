@@ -163,6 +163,10 @@ function vec3.lerp(a, b, t) end
 ---@field intensity number
 ---@field range number How far a point or spot light reaches, in world units: it falls off like the inverse square of the distance and is exactly 0 at the range
 ---@field mode "realtime"|"mixed"|"baked" What engine.bakeLighting does with it: "mixed" bakes the light it bounces off static models (its direct light stays real time), "baked" all of it (the scene needs a Lightmap)
+---@field flicker "none"|"torch"|"pulse"|"faulty"|"script" How its brightness changes by itself; "script": the game changes it, through `dimmer`. What a mixed or baked light bounced follows, when it was baked with any of these but "none"
+---@field flickerSpeed number 1 is the normal speed
+---@field flickerAmount number How much of the light the flicker takes away at most, from 0 to 1
+---@field dimmer number Times the intensity: 0 is off, 1 (the default) as it is. Change this one, not `intensity`, to put out a light whose bounce is baked
 
 ---The particle emitter of an entity (`entity.particles`). Colors are an rgb vec3 with the alpha apart, so setting
 ---`startColor` keeps the alpha. Whatever you change applies to the particles emitted from then on.

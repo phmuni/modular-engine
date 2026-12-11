@@ -112,10 +112,12 @@ uniform vec4 lightVolumeMin[8];  // xyz the box's corner, w blend distance
 uniform vec4 lightVolumeMax[8];  // xyz the other corner, w intensity
 uniform vec4 lightVolumeGrid[8]; // xyz points along each axis, w the volume's first layer in the texture
 uniform vec3 lightVolumeTexel;   // 1 / the texture's size
+uniform vec4 lightVolumeFlickers[32]; // 4 per volume, of its lights that flicker: rgb color * brightness now, w 1 if there is one
 uniform sampler3D lightVolumes;
 // Lightmaps (lightmaps.h): the baked light of static surfaces
 uniform sampler2DArray lightmaps;
-uniform vec4 lightmapInfo[8]; // x intensity
+uniform vec4 lightmapInfo[8]; // x intensity, y its first in lightFlickers, z a page's first layer of flickering light, w how many
+uniform vec4 lightFlickers[16]; // 64 floats: how bright each light that flickers is now
 uniform int useShadows;
 uniform float opacity;
 uniform int useNormalMap;
@@ -203,6 +205,18 @@ void readLightmap()
     float layer = float(code - lightmapIndex * 4096);
     lightmapLight = textureLod(lightmaps, vec3(LightmapUv, layer), 0.0);
     lightmapDirection = textureLod(lightmaps, vec3(LightmapUv, layer + 1.0), 0.0);
+    vec4 info = lightmapInfo[lightmapIndex];
+    for (int k = 0; k < int(info.w); ++k) {
+        float at = layer + info.z + float(k);
+        // Which light it is cannot be blended between texels
+        ivec2 size = textureSize(lightmaps, 0).xy;
+        ivec2 texel = clamp(ivec2(LightmapUv * vec2(size)), ivec2(0), size - 1);
+        int light = int(clamp(texelFetch(lightmaps, ivec3(texel, int(at)), 0).a, 0.0, 64.0) + 0.5);
+        if (light <= 0)
+            continue;
+        light = min(light - 1 + int(info.y), 63);
+        lightmapLight.rgb += textureLod(lightmaps, vec3(LightmapUv, at), 0.0).rgb * lightFlickers[light >> 2][light & 3];
+    }
 }
 
 // How much of a light the static scene hides from here, as it was baked (0 when that is not known)
@@ -389,6 +403,13 @@ vec4 bakedLight(vec3 N)
         for (int channel = 0; channel < 3; ++channel) {
             float layer = at.z + lightVolumeGrid[i].w + float(channel) * lightVolumeGrid[i].z;
             light[channel] = harmonicLight(textureLod(lightVolumes, vec3(at.xy, layer) * lightVolumeTexel, 0.0), N);
+        }
+        for (int k = 0; k < 4; ++k) {
+            vec4 flicker = lightVolumeFlickers[i * 4 + k];
+            if (flicker.w < 0.5)
+                break;
+            float layer = at.z + lightVolumeGrid[i].w + float(3 + k) * lightVolumeGrid[i].z;
+            light += flicker.rgb * harmonicLight(textureLod(lightVolumes, vec3(at.xy, layer) * lightVolumeTexel, 0.0), N);
         }
         sum += light * lightVolumeMax[i].w * w;
         left -= w;

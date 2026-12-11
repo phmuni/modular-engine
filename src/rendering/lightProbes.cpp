@@ -3,23 +3,30 @@
 #include "components/transform.h"
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
+#include "systems/lightSystem.h"
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 
 namespace {
 constexpr char kMagic[4] = {'M', 'E', 'L', 'P'};
-constexpr uint32_t kVersion = 1;
+constexpr uint32_t kVersion = 2; // 1: before the flickers
 struct FileHeader {
   char magic[4];
   uint32_t version;
   int32_t counts[3];
   float lo[3], hi[3];
-  uint32_t unused;
+  uint32_t flickers; // 0 in version 1
   uint64_t hash;
 };
 static_assert(sizeof(FileHeader) == 56, "the file's layout");
+struct FlickerHeader {
+  int32_t type;
+  glm::vec3 position, direction, color;
+};
+static_assert(sizeof(FlickerHeader) == 40, "the file's layout");
 static_assert(sizeof(LightProbeData::Point) == 48, "the file's layout");
 
 GLuint makeTexture(const glm::ivec3 &size, const void *texels) {
@@ -54,9 +61,17 @@ bool writeLightProbeFile(const std::string &path, const LightProbeData &data) {
     header.hi[i] = data.hi[i];
   }
   header.hash = data.hash;
+  header.flickers = static_cast<uint32_t>(data.flickers.size());
   out.write(reinterpret_cast<const char *>(&header), sizeof(header));
   out.write(reinterpret_cast<const char *>(data.points.data()),
             static_cast<std::streamsize>(data.points.size() * sizeof(LightProbeData::Point)));
+  for (const LightProbeData::Flicker &flicker : data.flickers) {
+    const FlickerHeader own{static_cast<int32_t>(flicker.light.type), flicker.light.position, flicker.light.direction,
+                            flicker.color};
+    out.write(reinterpret_cast<const char *>(&own), sizeof(own));
+    out.write(reinterpret_cast<const char *>(flicker.values.data()),
+              static_cast<std::streamsize>(flicker.values.size() * sizeof(glm::vec4)));
+  }
   return static_cast<bool>(out);
 }
 
@@ -73,7 +88,7 @@ bool readLightProbeFile(const std::string &path, LightProbeData &data, std::stri
     why = "not a light probe file";
     return false;
   }
-  if (header.version != kVersion) {
+  if (header.version != kVersion && header.version != 1) {
     why = "version " + std::to_string(header.version) + ", this engine reads " + std::to_string(kVersion);
     return false;
   }
@@ -95,6 +110,30 @@ bool readLightProbeFile(const std::string &path, LightProbeData &data, std::stri
   loaded.points.resize(static_cast<size_t>(loaded.counts.x) * loaded.counts.y * loaded.counts.z);
   in.read(reinterpret_cast<char *>(loaded.points.data()),
           static_cast<std::streamsize>(loaded.points.size() * sizeof(LightProbeData::Point)));
+  if (header.version > 1 && header.flickers > LightProbeData::kMaxFlickers) {
+    why = "what it holds does not add up";
+    return false;
+  }
+  for (uint32_t i = 0; in && header.version > 1 && i < header.flickers; ++i) {
+    FlickerHeader own{};
+    in.read(reinterpret_cast<char *>(&own), sizeof(own));
+    LightProbeData::Flicker flicker;
+    flicker.light.type = static_cast<LightType>(own.type);
+    flicker.light.position = own.position;
+    flicker.light.direction = own.direction;
+    flicker.color = own.color;
+    flicker.values.resize(loaded.points.size());
+    in.read(reinterpret_cast<char *>(flicker.values.data()),
+            static_cast<std::streamsize>(flicker.values.size() * sizeof(glm::vec4)));
+    for (int c = 0; c < 3; ++c)
+      if (!std::isfinite(flicker.color[c]))
+        flicker.color[c] = 0.0f;
+    for (glm::vec4 &value : flicker.values)
+      for (int c = 0; c < 4; ++c)
+        if (!std::isfinite(value[c]))
+          value[c] = 0.0f;
+    loaded.flickers.push_back(std::move(flicker));
+  }
   if (!in) {
     why = "the file is cut short";
     return false;
@@ -181,13 +220,14 @@ void LightProbes::rebuild() {
   for (const auto &[entity, revision] : m_active) {
     Slot &slot = m_slots[entity];
     slot.firstLayer = -1;
-    if (m_size.z + slot.data.counts.z * 3 > deepest) {
+    const int layers = slot.data.counts.z * (3 + static_cast<int>(slot.data.flickers.size()));
+    if (m_size.z + layers > deepest) {
       LOG_W("[Lighting] Too many light probe volumes are open at once: entity %d's does nothing", entity);
       continue;
     }
     slot.firstLayer = m_size.z;
     m_size = glm::ivec3(std::max(m_size.x, slot.data.counts.x), std::max(m_size.y, slot.data.counts.y),
-                        m_size.z + slot.data.counts.z * 3);
+                        m_size.z + layers);
   }
   std::vector<glm::vec4> texels(static_cast<size_t>(m_size.x) * m_size.y * m_size.z, glm::vec4(0.0f));
   for (const auto &[entity, revision] : m_active) {
@@ -205,12 +245,40 @@ void LightProbes::rebuild() {
         texels[(layer * m_size.y + y) * m_size.x + x] =
             glm::vec4(point[0][channel], point[1][channel], point[2][channel], point[3][channel]);
       }
+      for (size_t k = 0; k < data.flickers.size(); ++k) {
+        const size_t layer = static_cast<size_t>(slot.firstLayer + (3 + static_cast<int>(k)) * data.counts.z + z);
+        texels[(layer * m_size.y + y) * m_size.x + x] = data.flickers[k].values[i];
+      }
     }
   }
   GLint previous = 0;
   glGetIntegerv(GL_TEXTURE_BINDING_3D, &previous);
   m_texture = makeTexture(m_size, texels.data());
   glBindTexture(GL_TEXTURE_3D, static_cast<GLuint>(previous));
+}
+
+void LightProbes::updateFlickers(ComponentManager &componentManager, float time) {
+  bool any = false;
+  for (const auto &[entity, revision] : m_active) {
+    Slot &slot = m_slots[entity];
+    std::fill(std::begin(slot.brightness), std::end(slot.brightness), 0.0f);
+    any = any || !slot.data.flickers.empty();
+  }
+  if (!any)
+    return;
+  componentManager.forEachComponent<Light>([&](Entity id, Light &light) {
+    if (light.mode == LightMode::Realtime)
+      return;
+    const Transform *transform = componentManager.tryGet<Transform>(id);
+    const glm::vec3 position = LightSystem::worldPosition(light, transform);
+    const glm::vec3 direction = LightSystem::worldDirection(light, transform);
+    for (const auto &[entity, revision] : m_active) {
+      Slot &slot = m_slots[entity];
+      for (size_t k = 0; k < slot.data.flickers.size(); ++k)
+        if (slot.data.flickers[k].light.matches(light.type, position, direction))
+          slot.brightness[k] = lightBrightness(light, static_cast<uint32_t>(id), time);
+    }
+  });
 }
 
 GLuint LightProbes::texture() {
@@ -260,6 +328,14 @@ void LightProbes::apply(const Shader &shader, const glm::vec3 &viewPos) const {
   shader.setVec4Array("lightVolumeMin", low, count);
   shader.setVec4Array("lightVolumeMax", high, count);
   shader.setVec4Array("lightVolumeGrid", grid, count);
+  constexpr int kEach = static_cast<int>(LightProbeData::kMaxFlickers);
+  glm::vec4 flickers[kMaxVolumes * kEach] = {};
+  for (int i = 0; i < count; ++i) {
+    const auto &own = slots[i]->data.flickers;
+    for (size_t k = 0; k < own.size(); ++k)
+      flickers[i * kEach + static_cast<int>(k)] = glm::vec4(own[k].color * slots[i]->brightness[k], 1.0f);
+  }
+  shader.setVec4Array("lightVolumeFlickers", flickers, count * kEach);
   shader.setVec3("lightVolumeTexel", 1.0f / glm::vec3(m_size));
 }
 

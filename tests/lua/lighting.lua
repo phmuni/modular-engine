@@ -19,6 +19,17 @@ test.run(function()
   test.eq(pcall(function() lamp.light.mode = "baked please" end), false, "an unknown mode is an error")
   test.eq(lamp.light.mode, "mixed")
 
+  test.eq(lamp.light.flicker, "none")
+  lamp.light.flicker = "torch"
+  test.eq(lamp.light.flicker, "torch")
+  test.eq(pcall(function() lamp.light.flicker = "disco" end), false, "an unknown flicker is an error")
+  test.eq(lamp.light.dimmer, 1)
+  lamp.light.dimmer = 0.5
+  test.eq(lamp.light.dimmer, 0.5)
+  lamp.light.flickerSpeed, lamp.light.flickerAmount = 2, 0.25
+  test.eq(lamp.light.flickerSpeed, 2)
+  test.eq(lamp.light.flickerAmount, 0.25)
+
   test.eq(engine.bakeLighting(), 0, "nothing to bake")
   test.eq(engine.clearLighting(), 0)
   test.eq(engine.isLightingStale(lamp), false)
