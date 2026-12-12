@@ -121,11 +121,21 @@ test.run(function()
   test.eq(settings.enabled("ssaoQuality"), false, "quality does not matter with ambient occlusion off")
   test.eq(save.get("engine.ssao"), false)
 
-  -- FSR's sharpness matters while FSR is on and the scene is drawn below full size
+  -- FSR's sharpness matters while FSR is on, TAA is off and the scene is drawn below full size
+  settings.set("taa", false)
   settings.set("fsr", false)
   settings.set("renderScale", 0.5)
   test.eq(settings.enabled("fsrSharpness"), false, "FSR is off")
   settings.set("fsr", true)
+  test.eq(settings.enabled("fsrSharpness"), true)
+  -- With TAA on, TAAU upscales in FSR's place: FSR and its sharpness are greyed out, the choice kept
+  test.eq(settings.enabled("fsr"), true)
+  settings.set("taa", true)
+  test.eq(settings.enabled("fsr"), false, "TAA is on")
+  test.eq(settings.enabled("fsrSharpness"), false, "TAA is on")
+  test.eq(settings.get("fsr"), true)
+  settings.set("taa", false)
+  test.eq(settings.enabled("fsr"), true)
   test.eq(settings.enabled("fsrSharpness"), true)
   settings.set("renderScale", 1)
   test.eq(settings.enabled("fsrSharpness"), false, "drawn at full size")

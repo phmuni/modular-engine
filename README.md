@@ -2601,14 +2601,23 @@ project's and the player's choices and use the defaults.
   Passes that read depth use it, never the multisampled buffers.
 - **TAA** draws each frame shifted by a different part of a pixel and gathers the pictures over the frames, so it also
   calms what shimmers (thin things, bright specks), at the cost of a little sharpness, which `taaSharpness` gives back
-  by sharpening the tone mapped picture (FSR's own sharpening takes its place when it upscales) and reading textures
-  half a mip level sharper. It works on the HDR scene, after
+  by sharpening the tone mapped picture and reading textures half a mip level sharper. It works on the HDR scene, after
   MSAA's resolve and before bloom and tone mapping ([`taa.h`](src/rendering/taa.h)). With MSAA off it costs about what
-  MSAA 2x does; with both on, the costs add up. What moves by itself (models, animated ones too) is followed; what a
-  custom shader's `vertex()` moves and see-through surfaces are not, so they soften a little more as they move.
-  Particles are drawn after it.
-- **FSR at a render scale of 1 or above does nothing** (there is nothing to reconstruct; above 1 the linear downsample is
-  kept). EASU and RCAS are fragment-shader ports of `ffx_fsr1.h` (GLSL 330, no compute) in
+  MSAA 2x does; with both on, the costs add up. What moves by itself — rigid models, animated ones, and custom shaders
+  with a `vertex()` function — is followed; see-through surfaces are not, so they soften a little more as they move.
+  TAA runs `vertex()` again in its motion pass, where only `time` and the material's parameters exist: a `vertex()`
+  that reads something only the lit shader has (such as `useInstancing`) logs a warning and its parts are followed as
+  if it did not move them.
+  Previous-frame depth rejection clears disoccluded background without ghosting, and the blend weight rises with pixel
+  velocity to keep fast motion crisp. Particles are drawn after it.
+- **TAAU (temporal upscaling)** turns on automatically whenever TAA is on and the render size is smaller than the
+  display size (render scale below 1, or dynamic resolution stepping down): instead of resolving at the low resolution
+  and stretching, TAA reconstructs directly at display resolution from jittered low-resolution frames, adjusting the
+  Halton jitter phase count and texture mip bias for the scale. Because history lives at display resolution, dynamic
+  resolution steps keep the accumulated picture without dropping history. When TAA is on, FSR 1's EASU/RCAS is skipped
+  and sharpening uses `taaSharpness`. Above scale 1, TAA stays at render resolution and downsamples linearly as before.
+- **FSR at a render scale of 1 or above (or while TAA is on) does nothing** (with TAA off and scale below 1 it upscales;
+  above 1 the linear downsample is kept). EASU and RCAS are fragment-shader ports of `ffx_fsr1.h` (GLSL 330, no compute) in
   [`assets/shaders/fsrEasu.frag`](assets/shaders/fsrEasu.frag) and [`fsrRcas.frag`](assets/shaders/fsrRcas.frag), MIT
   licensed, copyright (c) 2021 Advanced Micro Devices, Inc., with their license header kept in each file. The optional
   RCAS denoise is left out. FXAA is NVIDIA's FXAA 3.11 (quality preset 39), [`fxaa.frag`](assets/shaders/fxaa.frag).
@@ -2719,7 +2728,7 @@ document, which has one entry per player setting (see below):
 | --- | --- |
 | `settings.<name>` | The value of a setting: a number, a boolean, or a choice's value. A number also works as `data-value="settings.masterVolume"` on `<input type="range">` (with `min`, `max` and `step` of the setting) |
 | `labels.<name>` | Its text for the screen: `MSAA 4x`, `1920 x 1080`, `75%`, `On` |
-| `enabled.<name>` | Whether it matters now (`data-class-disabled="!enabled.fsrSharpness"`): FSR's sharpness needs FSR on and a Render scale below 100 %, the Window size is fixed in fullscreen, the AO quality needs AO on |
+| `enabled.<name>` | Whether it matters now (`data-class-disabled="!enabled.fsrSharpness"`): FSR needs TAA off, its sharpness also FSR on and a Render scale below 100 %, the Window size is fixed in fullscreen, the AO quality needs AO on |
 | `screen` | The screen shown: `main` when the menu opens. Use `data-if="screen == 'options'"` on a `div` for each screen |
 
 | Event | What it does |

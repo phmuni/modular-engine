@@ -164,6 +164,12 @@ public:
   float taaSharpness() const { return m_taaSharpness; }
   // How many models moved by themselves in the last frame drawn with it
   int taaMovingModels() const { return m_movingModels; }
+  // Whether TAAU (temporal upscaling to display resolution) was active in the last frame
+  bool taaUpscaling() const { return m_taaUpscaling; }
+  // Size of the TAA history buffer (display size while TAAU is active, render size otherwise)
+  glm::ivec2 taaHistorySize() const { return m_taa.historySize(); }
+  // How many times TAA dropped its accumulated history (display resize, camera change, or invalidation)
+  int taaHistoryResets() const { return m_taa.historyResets(); }
   // How finely the scene's volumetric fog is drawn, or not at all (see volumetricFog.h)
   void setVolumetricFogQuality(VolumetricFogQuality quality);
   VolumetricFogQuality volumetricFogQuality() const { return m_fogQuality; }
@@ -303,21 +309,25 @@ private:
 
   Taa m_taa;
   bool m_taaEnabled = false;
+  bool m_taaUpscaling = false;
   float m_taaSharpness = AntialiasingSettings().taaSharpness;
   // Where each model was drawn in the last frame, kept while that antialiasing is on
   struct DrawnModel {
     glm::mat4 before{1.0f}, now{1.0f};
     int frame = -1; // of Taa::frame
     bool knownBefore = false;
+    bool countedMoving = false;
   };
   std::unordered_map<Entity, DrawnModel> m_drawnModels;
   std::vector<InstanceItem> m_movingItems; // this frame's models that moved, with the instance data motion.vert takes
   std::unordered_map<Entity, int> m_beforeJointOffsets;
   std::vector<glm::vec4> m_beforeJointTexels;
+  float m_beforeShaderTime = 0.0f;
   int m_movingModels = 0;
   // Whether the model moved since the last frame; `motion` becomes what motion.vert takes of it
-  bool movedSinceLastFrame(Entity entity, const glm::mat4 &model, int jointOffset, InstanceData &motion);
-  void drawMotion(ResourceSystem &resourceSystem);
+  bool movedSinceLastFrame(Entity entity, const glm::mat4 &model, int jointOffset, InstanceData &motion,
+                           bool alwaysMoving = false);
+  void drawMotion(ResourceSystem &resourceSystem, GLuint sceneDepth);
   VolumetricFogRenderer m_fog;
   VolumetricFogQuality m_fogQuality = VolumetricFogQuality::Medium;
 
