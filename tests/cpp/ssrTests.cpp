@@ -401,8 +401,8 @@ TEST_CASE(ssr_with_the_other_options) {
   });
 }
 
-TEST_CASE(ssr_ignores_transparent_and_unlit) {
-  const std::string dir = testing::tempDir("ssr_excl");
+TEST_CASE(ssr_ignores_unlit) {
+  const std::string dir = testing::tempDir("ssr_unlit");
   steps.step(0, [&engine]() {
     engine.setWindowSize(640, 360);
     engine.setState(Toggle::Bloom, false);
@@ -413,20 +413,12 @@ TEST_CASE(ssr_ignores_transparent_and_unlit) {
     camera.lookAt(glm::vec3(0.0f, 2.2f, 5.5f), glm::vec3(0.0f, 0.2f, 0.0f));
     camera.fov = 55.0f;
 
-    // Left: transparent glossy plane; Right: unlit glossy plane
-    GameEntity trans = engine.create("TransparentFloor",
-                                     Desc("box").at(-2.2f, -0.25f, 0).size(4.0f, 0.5f, 12.0f).color(0.4f, 0.4f, 0.5f));
-    trans.setRoughness(0.05f);
-    trans.setMetallic(1.0f);
-    engine.get<Model>(trans.id()).opacity = 0.5f;
-
     GameEntity unlit = engine.create("UnlitFloor",
-                                     Desc("box").at(2.2f, -0.25f, 0).size(4.0f, 0.5f, 12.0f).color(0.25f, 0.25f, 0.3f));
+                                     Desc("box").at(0.0f, -0.25f, 0).size(12.0f, 0.5f, 12.0f).color(0.25f, 0.25f, 0.3f));
     unlit.setRoughness(0.05f);
     unlit.setMetallic(1.0f);
     unlit.setUnlit(true);
 
-    // Bright red emissive box above both
     GameEntity box = engine.create("RedBox", Desc("box").at(0, 1.2f, -1.0f).size(5.0f, 2.0f, 1.2f).color(1.0f, 0.05f, 0.05f));
     box.setEmission(glm::vec3(1.0f, 0.04f, 0.04f), 4.0f);
   });
@@ -438,6 +430,92 @@ TEST_CASE(ssr_ignores_transparent_and_unlit) {
     const Picture on = readPicture(dir + "/on.bmp");
     CHECK(maxChannelDiff(off, on) <= 2.0f);
   });
+}
+
+TEST_CASE(ssr_on_water_and_glass) {
+  const std::string dir = testing::tempDir("ssr_trans");
+  const std::string noSsrShader = dir + "/no_ssr_blend.glsl";
+  auto water = std::make_shared<GameEntity>();
+  steps.step(0, [&engine, water, noSsrShader]() {
+    engine.setWindowSize(640, 360);
+    engine.setState(Toggle::Bloom, false);
+    engine.setState(Toggle::Shadows, false);
+    engine.setSkyColor(glm::vec3(0.02f, 0.02f, 0.04f));
+
+    Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
+    camera.lookAt(glm::vec3(0.0f, 2.2f, 5.5f), glm::vec3(0.0f, 0.2f, 0.0f));
+    camera.fov = 55.0f;
+
+    // Dark rough floor beneath the transparent plane
+    GameEntity floor = engine.create("DarkFloor", Desc("box").at(0, -0.7f, 0).size(20, 0.4f, 20).color(0.04f, 0.04f, 0.05f));
+    floor.setRoughness(0.95f);
+
+    // Transparent glossy plane (alpha 0.5, roughness 0.05)
+    *water = engine.create("GlassPlane", Desc("box").at(0, -0.1f, 0).size(12, 0.2f, 12).color(0.9f, 0.9f, 0.95f));
+    water->setRoughness(0.05f);
+    water->setMetallic(1.0f);
+    engine.get<Model>(water->id()).opacity = 0.5f;
+
+    // Bright red emissive box standing at its far edge
+    GameEntity box = engine.create("RedBox", Desc("box").at(0, 1.0f, -1.0f).size(1.6f, 2.0f, 1.6f).color(1.0f, 0.05f, 0.05f));
+    box.setEmission(glm::vec3(1.0f, 0.04f, 0.04f), 4.0f);
+    box.setRoughness(0.9f);
+
+    writeFile(noSsrShader, R"(
+#pragma blend
+#pragma noscreenreflections
+void surface(inout Surface s) {
+    s.roughness = 0.05;
+    s.metallic = 1.0;
+    s.alpha = 0.5;
+}
+)");
+  });
+  steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/off.bmp"); });
+  steps.step(1, [&engine]() { engine.setSsr(true); });
+  steps.step(4, [&engine, dir]() { engine.captureScreenshot(dir + "/on.bmp"); });
+  steps.step(1, [water]() { water->setScreenReflections(false); });
+  steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/flag_off.bmp"); });
+  steps.step(1, [water, noSsrShader]() {
+    water->setScreenReflections(true);
+    water->setShader(noSsrShader);
+  });
+  steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/pragma_off.bmp"); });
+  steps.step(1, [dir]() {
+    const Picture off = readPicture(dir + "/off.bmp");
+    const Picture on = readPicture(dir + "/on.bmp");
+    const Picture flagOff = readPicture(dir + "/flag_off.bmp");
+    const Picture pragmaOff = readPicture(dir + "/pragma_off.bmp");
+    CHECK(floorReflectionRedness(off) < 15.0f);
+    CHECK(floorReflectionRedness(on) > 40.0f);
+    CHECK(maxChannelDiff(off, flagOff) <= 3.0f);
+    CHECK(floorReflectionRedness(pragmaOff) < 15.0f);
+  });
+}
+
+TEST_CASE(ssr_no_copy_without_need) {
+  auto plane = std::make_shared<GameEntity>();
+  auto countBefore = std::make_shared<uint64_t>(0);
+  steps.step(0, [&engine]() {
+    buildMirrorBoxScene(engine, 0.05f, 1.0f);
+    engine.setSsr(true);
+  });
+  // Opaque-only scene: zero opaque copies
+  steps.step(3, [&engine, plane, countBefore]() {
+    CHECK_EQ(renderOf(engine).opaqueCopyCount(), uint64_t(0));
+    // Add a transparent plane with screenReflections = false: still zero copies
+    *plane = engine.create("NoSsrGlass", Desc("box").at(0, 0.3f, 1.0f).size(4, 0.1f, 4).color(0.5f, 0.5f, 0.6f));
+    plane->setRoughness(0.05f);
+    plane->setScreenReflections(false);
+    engine.get<Model>(plane->id()).opacity = 0.5f;
+    *countBefore = renderOf(engine).opaqueCopyCount();
+  });
+  steps.step(3, [&engine, plane, countBefore]() {
+    CHECK_EQ(renderOf(engine).opaqueCopyCount(), *countBefore);
+    // Re-enable screenReflections on the transparent plane: copy now runs
+    plane->setScreenReflections(true);
+  });
+  steps.step(2, [&engine, countBefore]() { CHECK(renderOf(engine).opaqueCopyCount() > *countBefore); });
 }
 
 TEST_CASE(ssr_not_in_probe_captures) {

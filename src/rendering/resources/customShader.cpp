@@ -211,6 +211,7 @@ CustomShaderCode parseCustomShader(const std::string &text) {
 
   code.blend = hasPragma(bare, "blend");
   code.castsShadow = !hasPragma(bare, "noshadow");
+  code.screenReflections = !hasPragma(bare, "noscreenreflections");
 
   size_t surfaceBegin = 0, surfaceEnd = 0, vertexBegin = 0, vertexEnd = 0;
   code.hasSurface = findFunction(bare, "surface", surfaceBegin, surfaceEnd);

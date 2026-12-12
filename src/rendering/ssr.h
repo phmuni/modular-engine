@@ -36,6 +36,11 @@ public:
   // The upsampled SSR result at the render size (RGBA16F: rgb radiance, a confidence), or 0 while off/uninitialized.
   GLuint texture() const { return m_final; }
   bool hasResources() const { return m_final != 0 || m_raw != 0; }
+  // Copies the current HDR scene color (resolving MSAA if needed) into a single-sample RGBA16F texture at render size
+  // for transparent SSR and refraction. Allocated lazily on first call.
+  GLuint copyOpaqueColor(GLuint readFBO, int width, int height);
+  GLuint opaqueColorTexture() const { return m_opaqueCopy; }
+  void releaseOpaqueCopy();
   void shutdown();
 
 private:
@@ -52,6 +57,10 @@ private:
   GLuint m_rawFBO = 0;
   GLuint m_final = 0; // RGBA16F upsampled output at render size
   GLuint m_finalFBO = 0;
+  GLuint m_opaqueCopy = 0; // RGBA16F copy of the opaque + sky + decal HDR scene for transparent SSR/refraction
+  GLuint m_opaqueCopyFBO = 0;
+  int m_opaqueCopyWidth = 0;
+  int m_opaqueCopyHeight = 0;
   GLuint m_vao = 0;
 
   std::optional<Shader> m_traceShader;

@@ -586,6 +586,10 @@ void Engine::setUnlit(Entity entity, bool unlit, int submesh) {
   m_systemManager.getSystem<ResourceSystem>().setUnlit(entity, submesh, unlit);
 }
 
+void Engine::setScreenReflections(Entity entity, bool enabled, int submesh) {
+  m_systemManager.getSystem<ResourceSystem>().setScreenReflections(entity, submesh, enabled);
+}
+
 void Engine::setSolidColor(Entity entity, glm::vec3 color, int submesh) {
   m_systemManager.getSystem<ResourceSystem>().setSolidColor(entity, submesh, color);
 }
@@ -618,6 +622,12 @@ void Engine::setUnlit(Entity entity, bool unlit, std::string_view part) {
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
   if (int submesh = resources.findSubmesh(entity, part); submesh >= 0)
     resources.setUnlit(entity, submesh, unlit);
+}
+
+void Engine::setScreenReflections(Entity entity, bool enabled, std::string_view part) {
+  auto &resources = m_systemManager.getSystem<ResourceSystem>();
+  if (int submesh = resources.findSubmesh(entity, part); submesh >= 0)
+    resources.setScreenReflections(entity, submesh, enabled);
 }
 
 void Engine::setSolidColor(Entity entity, glm::vec3 color, std::string_view part) {

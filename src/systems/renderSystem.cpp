@@ -1790,25 +1790,70 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
                      });
   });
 
-  auto renderSorted = [&](std::vector<TransparentDraw> &draws, void (Renderer::*begin)(), void (Renderer::*end)()) {
+  auto wantsTransparentSsr = [&](uint32_t materialHandle) {
+    if (!ssrWanted)
+      return false;
+    const Material &mat = resourceSystem.getMaterial(materialHandle);
+    if (!mat.screenReflections() || mat.isUnlit())
+      return false;
+    if (resourceSystem.hasCustomShaders())
+      if (const CustomShader *custom = resourceSystem.customShaderForHandle(mat.getShaderHandle()))
+        if (!custom->code.screenReflections)
+          return false;
+    return true;
+  };
+
+  auto renderSorted = [&](std::vector<TransparentDraw> &draws, void (Renderer::*begin)(), void (Renderer::*end)(),
+                          GLuint opaqueCopy) {
     if (draws.empty())
       return;
 
     std::sort(draws.begin(), draws.end(),
               [](const TransparentDraw &a, const TransparentDraw &b) { return sortKey(a.distance) > sortKey(b.distance); });
 
+    const glm::vec4 ssrProjInfo(1.0f / projection[0][0], 1.0f / projection[1][1], projection[2][2], projection[3][2]);
     (renderer.*begin)();
     for (const auto &draw : draws) {
-      Shader &shader = litShader(draw.shaderHandle);
+      const bool useTssr = !capture && opaqueCopy != 0 && wantsTransparentSsr(draw.materialHandle);
+      const uint32_t handle = useTssr ? resourceSystem.transparentVariantOf(draw.shaderHandle) : draw.shaderHandle;
+      Shader &shader = litShader(handle);
       shader.use();
       configureShader(shader);
+      if (useTssr) {
+        shader.setTex("opaqueColorTexture", opaqueCopy, kSsrUnit, GL_TEXTURE_2D, false);
+        shader.setTex("opaqueDepthTexture", m_depthPrepass.depthTexture(), kAmbientOcclusionUnit, GL_TEXTURE_2D, false);
+        shader.setInt("useTransparentSsr", 1);
+        shader.setVec4("ssrProjInfo", ssrProjInfo);
+        shader.setVec2("ssrTexel", glm::vec2(1.0f / renderWidth, 1.0f / renderHeight));
+        shader.setFloat("ssrMaxDistance", ssr.maxDistance);
+        shader.setFloat("ssrThickness", ssr.thickness);
+        shader.setFloat("ssrMaxRoughness", ssr.maxRoughness);
+        shader.setFloat("ssrIntensity", ssr.intensity);
+        shader.setFloat("ssrNearPlane", EngineConfig::CAMERA_NEAR);
+        shader.setMat4("ssrView", view);
+        shader.setMat4("ssrProjection", projection);
+        shader.setMat3("ssrViewNormal", glm::mat3(view));
+      }
       drawRange(shader, draw.entity, draw.indexStart, draw.indexCount, draw.materialHandle, draw.opacity);
     }
     (renderer.*end)();
   };
 
-  renderSorted(softDraws, &Renderer::beginSoftTransparentPass, &Renderer::endSoftTransparentPass);
-  renderSorted(transparentDraws, &Renderer::beginTransparentPass, &Renderer::endTransparentPass);
+  GLuint opaqueCopy = 0;
+  if (!capture && m_depthPrepass.depthTexture() != 0) {
+    auto needsCopy = [&](const std::vector<TransparentDraw> &draws) {
+      return std::any_of(draws.begin(), draws.end(),
+                         [&](const TransparentDraw &d) { return wantsTransparentSsr(d.materialHandle); });
+    };
+    if (needsCopy(softDraws) || needsCopy(transparentDraws)) {
+      opaqueCopy = m_ssr.copyOpaqueColor(renderer.postProcess().sceneFramebuffer(), renderer.getRenderWidth(),
+                                         renderer.getRenderHeight());
+      ++m_opaqueCopyCount;
+    }
+  }
+
+  renderSorted(softDraws, &Renderer::beginSoftTransparentPass, &Renderer::endSoftTransparentPass, opaqueCopy);
+  renderSorted(transparentDraws, &Renderer::beginTransparentPass, &Renderer::endTransparentPass, opaqueCopy);
   renderer.setFaceCulling(true); // a double-sided material may have turned it off
   };
 

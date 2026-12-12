@@ -27,10 +27,11 @@ struct CustomShaderCode {
   std::string fragmentStage; // the file without vertex(): inserted into the fragment shader
   bool hasSurface = false;
   bool hasVertex = false;
-  bool blend = false; // `#pragma blend`: parts using it are drawn in the transparent pass
-  bool cutout = false;     // the fragment stage calls cutBelow(): its draws use alpha-to-coverage when MSAA is on
-  bool castsShadow = true; // false with `#pragma noshadow`: parts using it cast no shadow
-  std::string error;  // why the file cannot be used (empty when it can)
+  bool blend = false;             // `#pragma blend`: parts using it are drawn in the transparent pass
+  bool cutout = false;            // the fragment stage calls cutBelow(): its draws use alpha-to-coverage when MSAA is on
+  bool castsShadow = true;        // false with `#pragma noshadow`: parts using it cast no shadow
+  bool screenReflections = true;  // false with `#pragma noscreenreflections`: transparent parts skip SSR
+  std::string error;              // why the file cannot be used (empty when it can)
 };
 
 // The file's text is GLSL 330 with these additions, all optional but at least one of the two functions:
@@ -42,6 +43,7 @@ struct CustomShaderCode {
 //                                         // smooth edge with MSAA (alpha-to-coverage). Prefer it to `discard`.
 //   #pragma blend                         // draw with alpha blending (the transparent pass)
 //   #pragma noshadow                      // the part casts no shadow (otherwise vertex() and discard show in it)
+//   #pragma noscreenreflections           // transparent parts using it do not trace screen-space reflections
 // At most 6 sampler2D parameters per material: the texture units after the engine's own run out at 14 (15 is the
 // ambient occlusion's).
 // `time` (seconds) is provided by the engine; do not declare it.

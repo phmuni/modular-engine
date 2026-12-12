@@ -315,6 +315,16 @@ void GameEntity::setUnlit(bool unlit, const std::string &part) {
     m_engine->setUnlit(m_id, unlit, part);
 }
 
+void GameEntity::setScreenReflections(bool enabled, int submesh) {
+  if (m_engine && m_engine->has<Model>(m_id))
+    m_engine->setScreenReflections(m_id, enabled, submesh);
+}
+
+void GameEntity::setScreenReflections(bool enabled, const std::string &part) {
+  if (m_engine && m_engine->has<Model>(m_id))
+    m_engine->setScreenReflections(m_id, enabled, part);
+}
+
 void GameEntity::fitCollision(float fit, bool isStatic) {
   if (m_engine && m_engine->has<Model>(m_id))
     m_engine->fitCollisionToModel(m_id, fit, isStatic);

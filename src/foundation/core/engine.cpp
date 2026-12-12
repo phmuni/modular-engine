@@ -967,6 +967,7 @@ bool Engine::loadResources() {
   const uint32_t impostorCapture = litVariant("#define IMPOSTOR_CAPTURE\n#define ALPHA_MASK\n");
   const uint32_t terrainShader = litVariant("#define TERRAIN\n");
   const uint32_t decalShader = litVariant("#define DECAL\n");
+  const uint32_t transparentSsrShader = litVariant("#define TRANSPARENT_SSR\n");
   const uint32_t terrainShadow = resourceSystem.loadShader(
       EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX), EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_SHADOW),
       "#define TERRAIN\n");
@@ -976,7 +977,8 @@ bool Engine::loadResources() {
       {maskShader, litVariant("#define NO_BAKED\n#define ALPHA_MASK\n")},
       {impostor, litVariant("#define NO_BAKED\n#define IMPOSTOR\n#define ALPHA_MASK\n")},
       {terrainShader, litVariant("#define NO_BAKED\n#define TERRAIN\n")},
-      {decalShader, litVariant("#define NO_BAKED\n#define DECAL\n")}};
+      {decalShader, litVariant("#define NO_BAKED\n#define DECAL\n")},
+      {transparentSsrShader, litVariant("#define NO_BAKED\n#define TRANSPARENT_SSR\n")}};
   auto fullscreen = [&](const char *fragment) {
     return resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_FULLSCREEN),
                                      EngineConfig::resolvePath(fragment));
@@ -994,13 +996,15 @@ bool Engine::loadResources() {
                                                   EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_EDITOR_GRID));
   if (!baseShader || !shadowShader || !particleShader || !maskShader || !tonemap || !bloomDownsample ||
       !bloomUpsample || !composite || !fxaa || !fsrEasu || !fsrRcas || !skybox || !editorGrid || !impostor ||
-      !impostorCapture || !terrainShader || !terrainShadow || !decalShader) {
+      !impostorCapture || !terrainShader || !terrainShadow || !decalShader || !transparentSsrShader) {
     LOG_E("[Engine] Failed to load shaders.");
     return false;
   }
 
   m_baseShaderHandle = baseShader;
   resourceSystem.setMaskVariant(baseShader, maskShader);
+  resourceSystem.setTransparentVariant(baseShader, transparentSsrShader);
+  resourceSystem.setTransparentVariant(maskShader, transparentSsrShader);
   resourceSystem.getMaterial(0).setShaderHandle(baseShader);
   m_systemManager.getSystem<RenderSystem>().setShadowShaderHandle(shadowShader);
   m_systemManager.getSystem<RenderSystem>().setPostProcessShaders(tonemap, bloomDownsample, bloomUpsample, composite);

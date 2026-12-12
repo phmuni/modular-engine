@@ -35,8 +35,9 @@ struct CustomShader {
   std::filesystem::file_time_type modified;
   CustomShaderCode code;   // the version that last compiled
   bool ok = false;         // whether any version compiled; if not, materials draw with the standard shader
-  uint32_t handle = 0;     // the shader running it (0 while it does not compile)
-  uint32_t maskHandle = 0; // the alpha-masked variant, made when a cut-out material first needs it
+  uint32_t handle = 0;            // the shader running it (0 while it does not compile)
+  uint32_t maskHandle = 0;        // the alpha-masked variant, made when a cut-out material first needs it
+  uint32_t transparentHandle = 0; // the TRANSPARENT_SSR variant, made lazily when a transparent draw needs it
   // The depth-pass variant (shadow shaders with the file injected): vertex() moves what the shadow draws and
   // surface() may discard. 0 when the file says `#pragma noshadow` or the variant did not compile, in which case the
   // part casts a shadow from its original geometry (or none, for noshadow).
@@ -63,6 +64,7 @@ private:
   std::vector<uint32_t> m_pinnedMaterials;
   bool m_hasBlendMaterials = false;
   std::unordered_map<uint32_t, uint32_t> m_maskVariants;
+  std::unordered_map<uint32_t, uint32_t> m_transparentVariants;
 
   // Custom surface shaders by asset path, and by the shader handle that runs them (elements never move)
   std::unordered_map<std::string, CustomShader> m_customShaders;
@@ -115,6 +117,11 @@ public:
   static std::string canonicalShaderPath(std::string_view path);
   // Variant of `shaderHandle` used by alpha-masked (cut-out) materials; without one, masks render opaque
   void setMaskVariant(uint32_t shaderHandle, uint32_t maskShaderHandle) { m_maskVariants[shaderHandle] = maskShaderHandle; }
+  // Variant of `shaderHandle` used by transparent draws that trace SSR or refraction
+  void setTransparentVariant(uint32_t shaderHandle, uint32_t variantHandle) {
+    m_transparentVariants[shaderHandle] = variantHandle;
+  }
+  uint32_t transparentVariantOf(uint32_t shaderHandle);
   Shader &getShader(uint32_t handle);
 
   // Custom surface shaders
@@ -185,6 +192,7 @@ public:
   void setMetallic(Entity entity, int submesh, float metallic);
   void setRoughness(Entity entity, int submesh, float roughness);
   void setUnlit(Entity entity, int submesh, bool unlit);
+  void setScreenReflections(Entity entity, int submesh, bool enabled);
 
   // Solid color helpers
   GLuint getOrCreateSolidColorTexture(const glm::vec3 &color);

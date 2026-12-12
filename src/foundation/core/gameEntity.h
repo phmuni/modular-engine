@@ -157,6 +157,8 @@ public:
   // Unlit parts are shown at their color alone: no lights, shadows or reflections (the black hole's void)
   void setUnlit(bool unlit, int submesh = -1);
   void setUnlit(bool unlit, const std::string &part);
+  void setScreenReflections(bool enabled, int submesh = -1);
+  void setScreenReflections(bool enabled, const std::string &part);
 
   // Sets its Collision box (adding one if needed) to its model's bounds, as rotated and scaled now; `fit` scales the
   // box around its center (see Engine::fitCollisionToModel). Call it again after changing the rotation or scale a lot.

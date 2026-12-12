@@ -198,6 +198,24 @@ uniform float fogDensity;
 
 uniform float textureBias; // how much sharper a version of the textures to read (below 0), for TAA, which smooths them
 
+#ifdef TRANSPARENT_SSR
+// Transparent SSR / refraction: reuses units 14 and 15 (transparent draws never sample AO or opaque SSR).
+#ifndef NO_SSR
+uniform sampler2D opaqueColorTexture; // single-sample HDR copy of opaque + sky + decals
+uniform sampler2D opaqueDepthTexture; // opaque depth prepass
+uniform int useTransparentSsr;
+uniform vec4 ssrProjInfo;             // 1 / P[0][0], 1 / P[1][1], P[2][2], P[3][2]
+uniform vec2 ssrTexel;                // 1 / render size
+uniform float ssrMaxDistance;
+uniform float ssrThickness;
+uniform float ssrMaxRoughness;
+uniform float ssrIntensity;
+uniform float ssrNearPlane;
+uniform mat4 ssrView;
+uniform mat4 ssrProjection;
+uniform mat3 ssrViewNormal;
+#endif
+#else
 // Ambient occlusion (see ssao.h): darkens the ambient light only, never a direct light or emission. Off (useAmbientOcclusion
 // 0) for the transparent pass and when SSAO is off, which leaves the ambient exactly as it was.
 uniform sampler2D aoTexture;
@@ -209,6 +227,7 @@ uniform vec2 aoTexel; // 1 / the render size
 uniform sampler2D ssrTexture;
 uniform int useScreenReflections;
 uniform vec2 ssrTexel; // 1 / the render size
+#endif
 #endif
 // The depth prepass (RenderSystem) runs this same program with only what decides coverage: the vertex shader's
 // position, then the mask and custom discards, and nothing else (plus normal and roughness when SSR is on)
@@ -499,13 +518,127 @@ vec4 bakedLight(vec3 N)
     return vec4(sum, 1.0 - left);
 }
 
+#if defined(TRANSPARENT_SSR) && !defined(NO_SSR)
+float ssrViewZ(float depth) {
+    float denom = depth * 2.0 - 1.0 + ssrProjInfo.z;
+    if (abs(denom) < 1e-6)
+        denom = denom < 0.0 ? -1e-6 : 1e-6;
+    return -ssrProjInfo.w / denom;
+}
+
+// Inline screen-space reflection trace for transparent surfaces (water, glass) against this frame's opaque depth
+// and color copy, using Low quality's 16-step count plus 5 binary refinement steps.
+vec4 traceTransparentSsr(vec3 worldPos, vec3 worldN, float roughness) {
+    vec3 origin = (ssrView * vec4(worldPos, 1.0)).xyz;
+    vec3 N = ssrViewNormal * worldN;
+    float nLen = length(N);
+    N = nLen > 1e-6 ? (N / nLen) : vec3(0.0, 0.0, 1.0);
+    vec3 V = normalize(origin);
+    vec3 R = normalize(reflect(V, N));
+    float backFade = clamp(1.0 - max(R.z, 0.0) * 2.0, 0.0, 1.0);
+    if (backFade <= 0.0)
+        return vec4(0.0);
+
+    vec3 startView = origin + N * (0.02 + 0.002 * abs(origin.z));
+    float rayLength = ssrMaxDistance;
+    if (startView.z + R.z * rayLength > -ssrNearPlane && R.z > 1e-5)
+        rayLength = min(rayLength, max((-ssrNearPlane - startView.z) / R.z, 0.0));
+    if (rayLength <= 1e-3)
+        return vec4(0.0);
+
+    vec3 endView = startView + R * rayLength;
+    vec4 startClip = ssrProjection * vec4(startView, 1.0);
+    vec4 endClip = ssrProjection * vec4(endView, 1.0);
+    float k0 = 1.0 / max(startClip.w, 1e-5);
+    float k1 = 1.0 / max(endClip.w, 1e-5);
+    vec3 p0 = startClip.xyz * k0 * 0.5 + 0.5;
+    vec3 p1 = endClip.xyz * k1 * 0.5 + 0.5;
+
+    vec3 dp = p1 - p0;
+    float tScreenMax = 1.0;
+    if (abs(dp.x) > 1e-6)
+        tScreenMax = min(tScreenMax, ((dp.x > 0.0 ? 1.0 : 0.0) - p0.x) / dp.x);
+    if (abs(dp.y) > 1e-6)
+        tScreenMax = min(tScreenMax, ((dp.y > 0.0 ? 1.0 : 0.0) - p0.y) / dp.y);
+    tScreenMax = clamp(tScreenMax, 0.0, 1.0);
+    if (tScreenMax <= 1e-5)
+        return vec4(0.0);
+
+    const int kSteps = 16;
+    float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float dt = tScreenMax / float(kSteps);
+    float t = dt * (0.25 + 0.75 * jitter);
+    vec3 pStep = dp * dt;
+    vec3 p = p0 + dp * t;
+    float prevT = 0.0;
+    bool hit = false;
+    bool wasBehind = false;
+    float hitT = 0.0;
+
+    for (int i = 0; i < kSteps; ++i) {
+        if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0)
+            break;
+        float sampledDepth = textureLod(opaqueDepthTexture, p.xy, 0.0).r;
+        bool isBehind = sampledDepth < 1.0 && p.z > sampledDepth;
+        if (isBehind && !wasBehind) {
+            float lo = prevT;
+            float hi = t;
+            for (int b = 0; b < 5; ++b) {
+                float mid = 0.5 * (lo + hi);
+                vec3 mp = p0 + dp * mid;
+                float mDepth = textureLod(opaqueDepthTexture, mp.xy, 0.0).r;
+                if (mDepth < 1.0 && mp.z > mDepth)
+                    hi = mid;
+                else
+                    lo = mid;
+            }
+            vec3 fp = p0 + dp * hi;
+            float fDepth = textureLod(opaqueDepthTexture, fp.xy, 0.0).r;
+            float fDiff = ssrViewZ(fDepth) - ssrViewZ(fp.z);
+            if (fDepth < 1.0 && fDiff >= -0.02 && fDiff < ssrThickness) {
+                hit = true;
+                hitT = hi;
+                break;
+            }
+        }
+        wasBehind = isBehind;
+        prevT = t;
+        t += dt;
+        p += pStep;
+    }
+
+    if (!hit)
+        return vec4(0.0);
+
+    vec3 hitP = p0 + dp * hitT;
+    if (hitP.x < 0.0 || hitP.x > 1.0 || hitP.y < 0.0 || hitP.y > 1.0)
+        return vec4(0.0);
+    vec3 color = clamp(textureLod(opaqueColorTexture, hitP.xy, 0.0).rgb, vec3(0.0), vec3(64.0));
+    if (any(isnan(color)) || any(isinf(color)))
+        return vec4(0.0);
+
+    float hitK = max(mix(k0, k1, hitT), 1e-6);
+    vec3 hitView = mix(startView * k0, endView * k1, hitT) / hitK;
+    vec2 edge = min(hitP.xy, 1.0 - hitP.xy);
+    float edgeFade = smoothstep(0.0, 0.1, min(edge.x, edge.y));
+    float travel = length(hitView - startView);
+    float distFade = 1.0 - smoothstep(ssrMaxDistance * 0.75, ssrMaxDistance, travel);
+    float roughFade = 1.0 - smoothstep(ssrMaxRoughness * 0.6, ssrMaxRoughness, roughness);
+    float confidence = clamp(edgeFade * distFade * backFade * roughFade * ssrIntensity, 0.0, 1.0);
+    return vec4(color, confidence);
+}
+#endif
+
 // Image-based lighting: the diffuse light (irradiance as spherical harmonics) and the reflections (pre-filtered by
 // roughness, split-sum with the BRDF table) of the sky and of the reflection probes around, blended: a probe's weight
 // is how far inside its box the point is (0 at the edge, 1 from its blend distance in), and the sky fills what the
 // weights leave of 1. Where there is a lightmap or baked light probes those give the diffuse light instead. Occlusion darkens both: the specular one with a cheaper, weaker term (Lagarde).
 vec3 environmentLight(vec3 N, vec3 surfaceN, vec3 V, vec3 albedo, float metallic, float roughness, vec3 F0, float NdotV, float occlusion)
 {
-#if !defined(DECAL) && !defined(NO_SSR)
+#if defined(TRANSPARENT_SSR) && !defined(NO_SSR)
+    if (iblMode == 0 && probeCount == 0 && lightVolumeCount == 0 && lightmapIndex < 0 && useTransparentSsr == 0)
+        return vec3(0.0);
+#elif !defined(DECAL) && !defined(NO_SSR)
     if (iblMode == 0 && probeCount == 0 && lightVolumeCount == 0 && lightmapIndex < 0 && useScreenReflections == 0)
         return vec3(0.0);
 #else
@@ -583,7 +716,12 @@ vec3 environmentLight(vec3 N, vec3 surfaceN, vec3 V, vec3 albedo, float metallic
         irradiance = irradiance * (1.0 - baked.a) + baked.rgb;
     }
     vec3 diffuse = irradiance * albedo * (1.0 - metallic) * (vec3(1.0) - specularColor);
-#if !defined(DECAL) && !defined(NO_SSR)
+#if defined(TRANSPARENT_SSR) && !defined(NO_SSR)
+    if (useTransparentSsr == 1 && roughness < ssrMaxRoughness && ssrMaxRoughness > 1e-4 && ssrIntensity > 0.0) {
+        vec4 tSsr = traceTransparentSsr(FragPos, N, roughness);
+        reflected = mix(reflected, tSsr.rgb, tSsr.a);
+    }
+#elif !defined(DECAL) && !defined(NO_SSR)
     if (useScreenReflections == 1) {
         vec4 ssr = texture(ssrTexture, gl_FragCoord.xy * ssrTexel);
         reflected = mix(reflected, ssr.rgb, ssr.a);
@@ -1065,7 +1203,11 @@ void main()
                                material.emissionStrength * captureEmission, 1.0);
 #else
     // SSAO and the material's occlusion map darken the ambient light only
+#ifdef TRANSPARENT_SSR
+    float occlusion = materialOcclusion;
+#else
     float occlusion = (useAmbientOcclusion == 1 ? texture(aoTexture, gl_FragCoord.xy * aoTexel).r : 1.0) * materialOcclusion;
+#endif
     vec3 albedo = toLinear(diffuseSample.rgb);
 #ifdef IMPOSTOR
     vec3 emissionResult = impostorEmission * material.emissionStrength;

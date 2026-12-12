@@ -472,6 +472,25 @@ void ResourceSystem::setUnlit(Entity entity, int submesh, bool unlit) {
   }
 }
 
+void ResourceSystem::setScreenReflections(Entity entity, int submesh, bool enabled) {
+  auto *modelPtr = m_componentManager.tryGet<Model>(entity);
+  if (!modelPtr) {
+    return;
+  }
+
+  auto &model = *modelPtr;
+  auto apply = [&](uint32_t &handle) {
+    ensureOwnMaterial(handle);
+    getMaterial(handle).setScreenReflections(enabled);
+  };
+  if (submesh < 0) {
+    for (auto &h : model.materialHandles)
+      apply(h);
+  } else if (submesh < static_cast<int>(model.materialHandles.size())) {
+    apply(model.materialHandles[submesh]);
+  }
+}
+
 GLuint ResourceSystem::getOrCreateSolidColorTexture(const glm::vec3 &color) {
   auto clampToU8 = [](float v) -> unsigned int {
     return static_cast<unsigned int>(glm::clamp(v, 0.0f, 1.0f) * 255.0f);
@@ -526,7 +545,7 @@ std::filesystem::file_time_type modifiedTime(const std::string &path) {
   return error ? std::filesystem::file_time_type{} : time;
 }
 
-std::string defineLines(const CustomShaderCode &code, bool mask) {
+std::string defineLines(const CustomShaderCode &code, bool mask, bool transparentSsr = false) {
   std::string defines = "#define CUSTOM_SURFACE\n";
   if (code.hasSurface)
     defines += "#define CUSTOM_HAS_SURFACE\n";
@@ -534,6 +553,8 @@ std::string defineLines(const CustomShaderCode &code, bool mask) {
     defines += "#define CUSTOM_HAS_VERTEX\n";
   if (mask)
     defines += "#define ALPHA_MASK\n";
+  if (transparentSsr)
+    defines += "#define TRANSPARENT_SSR\n";
   // The lit shader has 13 textures of its own (including SSR) and a stage may use 16: with 4 custom textures it drops
   // the BRDF table (12 + 4 = 16); with more than 4 (warned once on load, extra parameters ignored) it also drops SSR
   // so the shader still links and renders without a GL error.
@@ -548,11 +569,12 @@ std::string defineLines(const CustomShaderCode &code, bool mask) {
 }
 
 // The standard lit shader with the file's code injected, or null (logged by Shader) when it does not compile
-std::unique_ptr<Shader> buildCustomShader(const CustomShader &custom, const CustomShaderCode &code, bool mask) {
+std::unique_ptr<Shader> buildCustomShader(const CustomShader &custom, const CustomShaderCode &code, bool mask,
+                                          bool transparentSsr = false) {
   ShaderInjection injection{custom.path, code.vertexStage, code.fragmentStage};
   auto shader = std::make_unique<Shader>(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX),
                                          EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT),
-                                         defineLines(code, mask), injection);
+                                         defineLines(code, mask, transparentSsr), injection);
   return shader->getShaderID() == 0 ? nullptr : std::move(shader);
 }
 
@@ -606,7 +628,10 @@ bool ResourceSystem::refreshCustomShader(CustomShader &custom) {
   std::unique_ptr<Shader> mask;
   if (normal && custom.maskHandle)
     mask = buildCustomShader(custom, code, true);
-  if (!normal || (custom.maskHandle && !mask)) {
+  std::unique_ptr<Shader> transparent;
+  if (normal && custom.transparentHandle)
+    transparent = buildCustomShader(custom, code, false, true);
+  if (!normal || (custom.maskHandle && !mask) || (custom.transparentHandle && !transparent)) {
     LOG_E("[Shader] %s did not compile%s", custom.path.c_str(),
           custom.ok ? "; the last working version keeps running" : "; its materials use the standard shader");
     return false;
@@ -641,6 +666,10 @@ bool ResourceSystem::refreshCustomShader(CustomShader &custom) {
     m_shaders[custom.maskHandle] = std::move(mask);
     m_customByHandle[custom.maskHandle] = &custom;
   }
+  if (transparent) {
+    m_shaders[custom.transparentHandle] = std::move(transparent);
+    m_customByHandle[custom.transparentHandle] = &custom;
+  }
   return true;
 }
 
@@ -669,6 +698,29 @@ uint32_t ResourceSystem::customMaskHandle(CustomShader &custom) {
     m_customByHandle[custom.maskHandle] = &custom;
   }
   return custom.maskHandle;
+}
+
+uint32_t ResourceSystem::transparentVariantOf(uint32_t shaderHandle) {
+  if (auto it = m_customByHandle.find(shaderHandle); it != m_customByHandle.end()) {
+    auto owned = m_customShaders.find(it->second->path);
+    if (owned == m_customShaders.end())
+      return shaderHandle;
+    CustomShader &custom = owned->second;
+    if (!custom.ok)
+      return shaderHandle;
+    if (!custom.transparentHandle) {
+      std::unique_ptr<Shader> variant = buildCustomShader(custom, custom.code, false, true);
+      if (!variant)
+        return shaderHandle;
+      custom.transparentHandle = m_nextShader++;
+      m_shaders[custom.transparentHandle] = std::move(variant);
+      m_customByHandle[custom.transparentHandle] = &custom;
+    }
+    return custom.transparentHandle;
+  }
+  if (auto it = m_transparentVariants.find(shaderHandle); it != m_transparentVariants.end())
+    return it->second;
+  return shaderHandle;
 }
 
 uint32_t ResourceSystem::standardHandleFor(const Material &material) {

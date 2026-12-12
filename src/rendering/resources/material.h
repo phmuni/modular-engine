@@ -56,6 +56,7 @@ public:
   float getAlphaCutoff() const { return m_alphaCutoff; }
   bool isDoubleSided() const { return m_doubleSided; }
   bool isUnlit() const { return m_unlit; }
+  bool screenReflections() const { return m_screenReflections; }
 
   void setDiffuseTexture(GLuint texture);
   void setMetallicRoughnessTexture(GLuint texture) { m_metallicRoughness = texture; }
@@ -76,6 +77,7 @@ public:
   void setAlphaCutoff(float cutoff) { m_alphaCutoff = cutoff; }
   void setDoubleSided(bool doubleSided) { m_doubleSided = doubleSided; }
   void setUnlit(bool unlit) { m_unlit = unlit; }
+  void setScreenReflections(bool enabled) { m_screenReflections = enabled; }
 
   // Custom surface shader (see customShader.h): the asset path of its file ("" for the standard shader; the shader
   // handle then runs it, or the standard shader when the file did not compile) and the values for its uniforms.
@@ -105,6 +107,7 @@ private:
   float m_alphaCutoff = 0.5f;
   bool m_doubleSided = false;
   bool m_unlit = false;
+  bool m_screenReflections = true;
   std::string m_shaderPath;
   bool m_shaderBlend = false;
   std::map<std::string, ShaderParam> m_shaderParams;

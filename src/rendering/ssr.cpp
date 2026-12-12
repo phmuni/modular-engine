@@ -208,8 +208,47 @@ void Ssr::drawDebug() {
   glBindVertexArray(0);
 }
 
+void Ssr::releaseOpaqueCopy() {
+  if (m_opaqueCopyFBO)
+    glDeleteFramebuffers(1, &m_opaqueCopyFBO);
+  if (m_opaqueCopy)
+    glDeleteTextures(1, &m_opaqueCopy);
+  m_opaqueCopyFBO = m_opaqueCopy = 0;
+  m_opaqueCopyWidth = m_opaqueCopyHeight = 0;
+}
+
+GLuint Ssr::copyOpaqueColor(GLuint readFBO, int width, int height) {
+  width = std::max(width, 1);
+  height = std::max(height, 1);
+  PROFILE_GPU("opaque copy");
+  GLint prevRead = 0, prevDraw = 0;
+  glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &prevRead);
+  glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &prevDraw);
+  const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+  glDisable(GL_SCISSOR_TEST);
+
+  if (width != m_opaqueCopyWidth || height != m_opaqueCopyHeight || !m_opaqueCopy) {
+    releaseOpaqueCopy();
+    m_opaqueCopyWidth = width;
+    m_opaqueCopyHeight = height;
+    m_opaqueCopy = createTarget(GL_RGBA16F, GL_RGBA, GL_FLOAT, width, height, GL_LINEAR);
+    m_opaqueCopyFBO = createColorFramebuffer(m_opaqueCopy);
+  }
+
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, readFBO);
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_opaqueCopyFBO);
+  glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(prevRead));
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(prevDraw));
+  if (scissor)
+    glEnable(GL_SCISSOR_TEST);
+  return m_opaqueCopy;
+}
+
 void Ssr::shutdown() {
   releaseTargets();
+  releaseOpaqueCopy();
   if (m_vao)
     glDeleteVertexArrays(1, &m_vao);
   m_vao = 0;

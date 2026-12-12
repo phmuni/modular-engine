@@ -139,6 +139,8 @@ public:
   bool ssrDebugView() const { return m_ssrDebugView; }
   GLuint ssrTexture() const { return m_ssr.texture(); }
   GLuint depthPrepassSurfaceTexture() const { return m_depthPrepass.surfaceTexture(); }
+  // Number of opaque color copies (blits) performed for transparent SSR or refraction (readable in tests)
+  uint64_t opaqueCopyCount() const { return m_opaqueCopyCount; }
   void shutdownSsr() {
     m_ssr.shutdown();
     m_depthPrepass.releaseSurface();
@@ -301,6 +303,7 @@ private:
   SsrSettings m_ssrSettings;
   bool m_ssrEnabled = false;
   bool m_ssrDebugView = false;
+  uint64_t m_opaqueCopyCount = 0;
 
   Taa m_taa;
   bool m_taaEnabled = false;

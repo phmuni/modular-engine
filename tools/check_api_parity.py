@@ -101,6 +101,7 @@ ENGINE_ALIASES = {
     "setMetallic": "Entity.setMetallic",
     "setRoughness": "Entity.setRoughness",
     "setUnlit": "Entity.setUnlit",
+    "setScreenReflections": "Entity.setScreenReflections",
     "setSolidColor": "Entity.setColor",
     "setPartVisible": "Entity.setVisible",
     "isPartVisible": "Entity.isVisible",
