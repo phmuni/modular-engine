@@ -1112,3 +1112,63 @@ TEST_CASE(scene_model_new_empty_area_in_memory_is_dirty_and_saved) {
     CHECK(!engine.isSceneDirty(areaFile));
   });
 }
+
+// Ctrl+D keeps each copy in its original's scene (a Game prop is not duplicated into the level file), and the
+// Explorer refuses to parent a Running entity to a scene entity or the other way round
+TEST_CASE(scene_model_duplicate_stays_in_the_originals_scene_and_running_is_not_parented_to_scenes) {
+  const std::string dir = testing::tempDir("scene_model_duplicate");
+  const std::string gameFile = writeFile(
+      dir, "game.json",
+      R"({"format":"modular-engine-scene","version":3,"entities":[
+        {"name":"GameProp","components":{"Transform":{"position":[1,0,0]}}},
+        {"name":"GameChild","components":{"Transform":{"position":[1,1,0]},"Parent":{"parent":0}}}
+      ]})");
+  const std::string areaFile = writeFile(
+      dir, "area.json",
+      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[
+        {"name":"AreaProp","components":{"Transform":{"position":[5,0,0]}}}
+      ]})");
+  const std::string mainFile = writeFile(
+      dir, "main.json",
+      "{\"format\":\"modular-engine-scene\",\"version\":3,\"areas\":["
+      "{\"scene\":\"" + areaFile + "\",\"load\":\"always\"}"
+      "],\"entities\":[{\"name\":\"LevelProp\",\"components\":{\"Transform\":{}}}]}");
+
+  CHECK(engine.loadGame(gameFile));
+  engine.loadScene(mainFile);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("AreaProp") != -1; },
+              "main and area to load", 200);
+  steps.step(1, [&engine, gameFile, areaFile] {
+    auto &editor = engine.getSystemManager().getSystem<EditorUISystem>();
+    EntityManager &entities = engine.getEntityManager();
+    const int gameId = entities.gameSceneId();
+    const int areaId = entities.findSceneByKey(SceneSerializer::sceneKey(areaFile));
+    CHECK(gameId != -1 && areaId != -1 && areaId != entities.activeScene());
+
+    editor.selectOnly(engine.findEntity("GameProp"));
+    editor.duplicateSelected(engine, engine.getSystemManager(), engine.getComponentManager());
+    const Entity gameCopy = engine.findEntity("GameProp (1)");
+    CHECK(gameCopy != -1);
+    CHECK_EQ(entities.sceneOf(gameCopy), gameId);
+    for (Entity child : engine.getSystemManager().getSystem<TransformSystem>().getDescendants(
+             engine.getComponentManager(), gameCopy))
+      CHECK_EQ(entities.sceneOf(child), gameId);
+
+    editor.selectOnly(engine.findEntity("AreaProp"));
+    editor.duplicateSelected(engine, engine.getSystemManager(), engine.getComponentManager());
+    const Entity areaCopy = engine.findEntity("AreaProp (1)");
+    CHECK(areaCopy != -1);
+    CHECK_EQ(entities.sceneOf(areaCopy), areaId);
+
+    // Running <-> scene parenting is refused; scene <-> scene and running <-> running are allowed
+    const Entity running = engine.create("Running", EntityDesc{}).id();
+    const Entity running2 = engine.create("Running2", EntityDesc{}).id();
+    CHECK_EQ(entities.sceneOf(running), -1);
+    const Entity level = engine.findEntity("LevelProp");
+    CHECK(!editor.reparentAllowed(engine, running, level));
+    CHECK(!editor.reparentAllowed(engine, level, running));
+    CHECK(editor.reparentAllowed(engine, gameCopy, level));
+    CHECK(editor.reparentAllowed(engine, running, running2));
+    CHECK(editor.reparentAllowed(engine, running, -1));
+  });
+}

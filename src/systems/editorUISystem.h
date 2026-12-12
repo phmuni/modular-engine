@@ -30,6 +30,7 @@ class SystemManager;
 class ComponentManager;
 class Engine;
 class SceneSystem;
+class SceneSerializer;
 class ResourceSystem;
 class RenderSystem;
 using Entity = int;
@@ -177,6 +178,10 @@ public:
   // Gives every selected light a mode (Light::mode)
   void setSelectedLightModes(ComponentManager &componentManager, LightMode mode);
   void selectOnly(Entity entity);
+  // Ctrl+D: copies of the selection, each in its original's scene (public for the tests)
+  void duplicateSelected(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  // Whether the Explorer may parent `child` to `parent` (-1: none); says why not in the status bar
+  bool reparentAllowed(Engine &engine, Entity child, Entity parent);
   // The scene selected in the Scene Explorer (its id; -1 none, sceneSelection.cpp). Selecting a scene clears the entity
   // selection and the reverse. The Properties panel then shows the scene's section, and the gizmo moves the scene.
   void selectScene(int sceneId);
@@ -554,7 +559,6 @@ private:
   // Ctrl+D duplicates the selected entity and its children, Ctrl+C / Ctrl+V copy and paste them through the system
   // clipboard, Delete (Backspace too) deletes them; each is one undo step
   void handleEditShortcuts(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
-  void duplicateSelected(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   void copySelected(SystemManager &systemManager, ComponentManager &componentManager);
   void pasteClipboard(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   void deleteSelected(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
@@ -567,6 +571,7 @@ private:
   // Hierarchy: the families (entities with a parent or children) as trees; drag an entity onto another to attach it,
   // onto the empty space below to detach it
   void renderHierarchy(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  std::vector<Entity> pasteIntoScene(Engine &engine, SceneSerializer &serializer, const std::string &text);
   void dragToParent(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager, Entity entity,
                     const std::string &label);
   // In the Properties panel: the entity's parent, and saving it with its children as a prefab

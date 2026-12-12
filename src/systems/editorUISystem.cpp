@@ -1258,6 +1258,16 @@ void EditorUISystem::toggleSelected(Entity entity) {
   m_selectionAnchor = entity;
 }
 
+// Pasted and duplicated entities are scene entities (saved), even when the editor opened over a running game
+std::vector<Entity> EditorUISystem::pasteIntoScene(Engine &engine, SceneSerializer &serializer, const std::string &text) {
+  EntityManager &entities = engine.getEntityManager();
+  const bool wasRuntime = entities.creatingRuntime();
+  entities.setCreatingRuntime(false);
+  std::vector<Entity> created = serializer.pasteFromJson(text);
+  entities.setCreatingRuntime(wasRuntime);
+  return created;
+}
+
 void EditorUISystem::pruneSelection(const EntityManager &entityManager) {
   m_selection.erase(std::remove_if(m_selection.begin(), m_selection.end(),
                                    [&](Entity entity) { return !entityManager.isAlive(entity); }),
@@ -1265,6 +1275,11 @@ void EditorUISystem::pruneSelection(const EntityManager &entityManager) {
   selectedEntity = m_selection.empty() ? -1 : m_selection.back();
   if (m_selectionAnchor != -1 && !entityManager.isAlive(m_selectionAnchor))
     m_selectionAnchor = -1;
+  // Other remembered entities: a rename left open on a row that is gone would block the Explorer's shortcuts
+  if (m_renamingEntity != -1 && !entityManager.isAlive(m_renamingEntity))
+    m_renamingEntity = -1;
+  if (m_overrideRoot != -1 && !entityManager.isAlive(m_overrideRoot))
+    m_overrideRoot = -1;
 }
 
 std::vector<Entity> EditorUISystem::selectionRoots(ComponentManager &componentManager) const {
@@ -1327,14 +1342,23 @@ void EditorUISystem::duplicateSelected(Engine &engine, SystemManager &systemMana
   std::vector<Entity> parents;
   for (Entity root : roots)
     parents.push_back(transformSystem.getParent(componentManager, root));
+  std::vector<int> scenes;
+  for (Entity root : roots)
+    scenes.push_back(engine.getEntityManager().sceneOf(root));
   engine.beginCheckpoint();
-  const std::vector<Entity> created = serializer.pasteFromJson(text);
+  const std::vector<Entity> created = pasteIntoScene(engine, serializer, text);
   // The copies of the roots are the created entities with no parent, in the order of the roots
   std::vector<Entity> copies;
   for (Entity entity : created)
     if (!componentManager.has<Parent>(entity))
       copies.push_back(entity);
+  EntityManager &entities = engine.getEntityManager();
   for (size_t i = 0; i < copies.size() && i < roots.size(); ++i) {
+    // A copy lives where its original does: a Game prop stays in the Game, an area's in the area (a copy of a running
+    // entity, which has no scene, goes to the active one)
+    entities.setSceneOf(copies[i], scenes[i]);
+    for (Entity descendant : transformSystem.getDescendants(componentManager, copies[i]))
+      entities.setSceneOf(descendant, scenes[i]);
     if (parents[i] != -1)
       transformSystem.setParent(componentManager, copies[i], parents[i]);
     if (Name *name = componentManager.tryGet<Name>(copies[i]))
@@ -1368,7 +1392,7 @@ void EditorUISystem::pasteClipboard(Engine &engine, SystemManager &systemManager
   if (text.find("modular-engine-scene") == std::string::npos)
     return;
   engine.beginCheckpoint();
-  const std::vector<Entity> created = systemManager.getSystem<SceneSerializer>().pasteFromJson(text);
+  const std::vector<Entity> created = pasteIntoScene(engine, systemManager.getSystem<SceneSerializer>(), text);
   if (created.empty()) {
     LOG_W("[Editor] The clipboard does not hold entities to paste");
   } else {
@@ -3493,6 +3517,28 @@ std::string displayName(ComponentManager &componentManager, Entity entity) {
 }
 } // namespace
 
+// Whether the Explorer may give `child` the parent `parent` (-1: none), with the reason in the status bar if not
+bool EditorUISystem::reparentAllowed(Engine &engine, Entity child, Entity parent) {
+  if (engine.isTesting()) {
+    setStatus("The scene is not edited while playing: Stop first", true);
+    return false;
+  }
+  if (const PrefabPart *part = engine.tryGet<PrefabPart>(child)) {
+    if (!engine.has<PrefabInstance>(child) || part->outer != -1) {
+      setStatus("A part of a prefab instance cannot be moved alone: move the instance root", true);
+      return false;
+    }
+  }
+  if (parent != -1) {
+    const EntityManager &entities = engine.getEntityManager();
+    if ((entities.sceneOf(child) == -1) != (entities.sceneOf(parent) == -1)) {
+      setStatus("Running entities and scene entities cannot be parented to each other", true);
+      return false;
+    }
+  }
+  return true;
+}
+
 void EditorUISystem::dragToParent(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
                                   Entity entity, const std::string &label) {
   // Drag an entity onto another to make it a child of it
@@ -3504,7 +3550,7 @@ void EditorUISystem::dragToParent(Engine &engine, SystemManager &systemManager, 
   if (ImGui::BeginDragDropTarget()) {
     if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload("ENTITY")) {
       const Entity dragged = *static_cast<const Entity *>(payload->Data);
-      if (dragged != entity)
+      if (dragged != entity && reparentAllowed(engine, dragged, entity))
         systemManager.getSystem<TransformSystem>().setParent(componentManager, dragged, entity);
     }
     // A script, sound, model or animator from the asset browser goes onto the entity
@@ -4057,8 +4103,11 @@ void EditorUISystem::renderHierarchy(Engine &engine, SystemManager &systemManage
   // Dropped on the empty space below: no parent any more
   ImGui::Dummy(ImVec2(ImGui::GetContentRegionAvail().x, std::max(ImGui::GetContentRegionAvail().y, 20.0f)));
   if (ImGui::BeginDragDropTarget()) {
-    if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload("ENTITY"))
-      transformSystem.setParent(componentManager, *static_cast<const Entity *>(payload->Data), -1);
+    if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload("ENTITY")) {
+      const Entity dragged = *static_cast<const Entity *>(payload->Data);
+      if (reparentAllowed(engine, dragged, -1))
+        transformSystem.setParent(componentManager, dragged, -1);
+    }
     ImGui::EndDragDropTarget();
   }
   if (ImGui::IsItemHovered() && ImGui::GetDragDropPayload())

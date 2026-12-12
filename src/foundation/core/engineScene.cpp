@@ -587,6 +587,8 @@ void Engine::applyPendingScene() {
     setAmbient(glm::vec3(1.0f), 0.2f); // the fill a Light's own ambient used to give
     m_entityManager.setCreatingRuntime(true);
     m_systemManager.getSystem<NavigationSystem>().clear();
+    clearDecals(); // as loading a scene does: nothing of the old place is drawn in the new one
+    m_systemManager.getSystem<RenderSystem>().invalidateTemporalHistory();
     clearHistory();
     const int gameId = m_entityManager.gameSceneId();
     for (auto it = m_savedHash.begin(); it != m_savedHash.end();)
