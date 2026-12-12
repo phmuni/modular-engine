@@ -283,6 +283,10 @@ void Cubemaps::shutdown() {
   if (m_empty)
     glDeleteTextures(1, &m_empty);
   m_array = m_empty = 0;
+  m_sky = m_skyB = nullptr;
+  m_skyReflections = m_skyBReflections = 0;
+  m_skyRevision = m_skyBRevision = -1;
+  m_uploadedSkyRevision = m_uploadedSkyBRevision = -1;
   m_slots.clear();
   m_active.clear();
   m_pending.clear();
@@ -330,15 +334,25 @@ void Cubemaps::setSky(const std::vector<uint16_t> *texels, GLuint prefiltered, i
   rebuildArray();
 }
 
-void Cubemaps::uploadSky() {
+void Cubemaps::setSkyB(const std::vector<uint16_t> *texels, GLuint prefiltered, int revision) {
+  const bool had = m_skyB != nullptr;
+  if ((texels != nullptr) == had && (!texels || revision == m_skyBRevision))
+    return;
+  m_skyB = texels;
+  m_skyBReflections = prefiltered;
+  m_skyBRevision = revision;
+  rebuildArray();
+}
+
+void Cubemaps::uploadSkySlot(int irrLayer, int refLayer, const std::vector<uint16_t> *texels, GLuint reflections) {
   glBindTexture(GL_TEXTURE_CUBE_MAP_ARRAY, m_array);
   GLint alignment = 4;
   glGetIntegerv(GL_UNPACK_ALIGNMENT, &alignment);
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
   const size_t faceHalves = static_cast<size_t>(Ibl::kIrradianceSize) * Ibl::kIrradianceSize * 3;
   for (int face = 0; face < 6; ++face)
-    glTexSubImage3D(GL_TEXTURE_CUBE_MAP_ARRAY, kSkyLevel, 0, 0, kSkyLayer * 6 + face, Ibl::kIrradianceSize,
-                    Ibl::kIrradianceSize, 1, GL_RGB, GL_HALF_FLOAT, m_sky->data() + face * faceHalves);
+    glTexSubImage3D(GL_TEXTURE_CUBE_MAP_ARRAY, kSkyLevel, 0, 0, irrLayer * 6 + face, Ibl::kIrradianceSize,
+                    Ibl::kIrradianceSize, 1, GL_RGB, GL_HALF_FLOAT, texels->data() + face * faceHalves);
   glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
   // Its reflections, copied from the cube they were made in
   GLint previousRead = 0;
@@ -349,22 +363,23 @@ void Cubemaps::uploadSky() {
   for (int level = 0; level < Ibl::kPrefilterLevels; ++level)
     for (int face = 0; face < 6; ++face) {
       glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_CUBE_MAP_POSITIVE_X + face,
-                             m_skyReflections, level);
-      glCopyTexSubImage3D(GL_TEXTURE_CUBE_MAP_ARRAY, level, 0, 0, kSkyReflectionLayer * 6 + face, 0, 0,
+                             reflections, level);
+      glCopyTexSubImage3D(GL_TEXTURE_CUBE_MAP_ARRAY, level, 0, 0, refLayer * 6 + face, 0, 0,
                           levelSize(level), levelSize(level));
     }
   glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(previousRead));
   glDeleteFramebuffers(1, &source);
-  m_uploadedSkyRevision = m_skyRevision;
 }
 
-// Layers 0 and 1 are the sky's lighting, layer kFirstProbeLayer + i the i-th probe
+// Layers 0/1 are sky slot A, layers 2/3 sky slot B, layer kFirstProbeLayer + i the i-th probe
 void Cubemaps::rebuildArray() {
   GLint previous = 0;
   glGetIntegerv(GL_TEXTURE_BINDING_CUBE_MAP_ARRAY, &previous);
-  const bool sky = m_sky != nullptr && m_sky->size() >= static_cast<size_t>(Ibl::kIrradianceSize) * Ibl::kIrradianceSize * 18;
+  const size_t minSkyHalves = static_cast<size_t>(Ibl::kIrradianceSize) * Ibl::kIrradianceSize * 18;
+  const bool skyA = m_sky != nullptr && m_sky->size() >= minSkyHalves;
+  const bool skyB = m_skyB != nullptr && m_skyB->size() >= minSkyHalves;
   const int cubes = static_cast<int>(m_active.size()) + kFirstProbeLayer;
-  const bool needed = sky || !m_active.empty();
+  const bool needed = skyA || skyB || !m_active.empty();
   // The same probes in the same layers: only the ones whose data changed go up again
   bool sameLayout = m_array != 0 && m_uploaded.size() == m_active.size();
   for (size_t i = 0; sameLayout && i < m_active.size(); ++i)
@@ -376,6 +391,7 @@ void Cubemaps::rebuildArray() {
     }
     m_uploaded.clear();
     m_uploadedSkyRevision = -1;
+    m_uploadedSkyBRevision = -1;
     ++m_uploads;
     glBindTexture(GL_TEXTURE_CUBE_MAP_ARRAY, static_cast<GLuint>(previous));
     return;
@@ -400,9 +416,16 @@ void Cubemaps::rebuildArray() {
     for (size_t i = 0; i < m_active.size(); ++i)
       m_uploaded[i].first = m_active[i].entity;
     m_uploadedSkyRevision = -1;
+    m_uploadedSkyBRevision = -1;
   }
-  if (sky && m_uploadedSkyRevision != m_skyRevision)
-    uploadSky();
+  if (skyA && m_uploadedSkyRevision != m_skyRevision) {
+    uploadSkySlot(kSkyLayer, kSkyReflectionLayer, m_sky, m_skyReflections);
+    m_uploadedSkyRevision = m_skyRevision;
+  }
+  if (skyB && m_uploadedSkyBRevision != m_skyBRevision) {
+    uploadSkySlot(kSkyBLayer, kSkyBReflectionLayer, m_skyB, m_skyBReflections);
+    m_uploadedSkyBRevision = m_skyBRevision;
+  }
   for (size_t i = 0; i < m_active.size(); ++i) {
     if (sameLayout && m_uploaded[i].second == m_active[i].revision)
       continue;

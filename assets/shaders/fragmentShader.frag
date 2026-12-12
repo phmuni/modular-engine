@@ -138,6 +138,10 @@ uniform float pointShadowTexel; // one texel of a cube face at distance 1 (2 / P
 uniform int iblMode;
 uniform vec3 iblColor;
 uniform float iblRotation; // radians around +Y: the panorama's rotation, applied to the lookup vectors
+uniform int iblModeB;      // second sky slot (layers 2/3 of probeCubes) when blending across areas
+uniform vec3 iblColorB;
+uniform float iblRotationB;
+uniform float skyBlend;    // 0 = only slot A, 1 = only slot B
 uniform float iblMaxLod;   // the pre-filtered maps' last mip level: roughness 1
 #ifndef ANALYTIC_BRDF
 uniform sampler2D iblBrdf; // split-sum scale and bias by (NdotV, roughness)
@@ -639,14 +643,15 @@ vec4 traceTransparentSsr(vec3 worldPos, vec3 worldN, float roughness) {
 vec3 environmentLight(vec3 N, vec3 surfaceN, vec3 V, vec3 albedo, float metallic, float roughness, vec3 F0, float NdotV, float occlusion, out vec3 outSpecular)
 {
     outSpecular = vec3(0.0);
+    bool noSky = (iblMode == 0 && (skyBlend <= 0.0 || iblModeB == 0));
 #if defined(TRANSPARENT_SSR) && !defined(NO_SSR)
-    if (iblMode == 0 && probeCount == 0 && lightVolumeCount == 0 && lightmapIndex < 0 && useTransparentSsr == 0)
+    if (noSky && probeCount == 0 && lightVolumeCount == 0 && lightmapIndex < 0 && useTransparentSsr == 0)
         return vec3(0.0);
 #elif !defined(DECAL) && !defined(NO_SSR)
-    if (iblMode == 0 && probeCount == 0 && lightVolumeCount == 0 && lightmapIndex < 0 && useScreenReflections == 0)
+    if (noSky && probeCount == 0 && lightVolumeCount == 0 && lightmapIndex < 0 && useScreenReflections == 0)
         return vec3(0.0);
 #else
-    if (iblMode == 0 && probeCount == 0 && lightVolumeCount == 0 && lightmapIndex < 0)
+    if (noSky && probeCount == 0 && lightVolumeCount == 0 && lightmapIndex < 0)
         return vec3(0.0);
 #endif
 #ifdef ANALYTIC_BRDF
@@ -674,15 +679,38 @@ vec3 environmentLight(vec3 N, vec3 surfaceN, vec3 V, vec3 albedo, float metallic
 
     vec3 irradiance = vec3(0.0);
     vec3 reflected = vec3(0.0);
-    if (iblMode != 0 && skyWeight > 0.0) {
-        vec3 skyIrradiance = iblColor;
-        vec3 skyReflected = iblColor;
-        if (iblMode == 2) {
-            float c = cos(iblRotation), s = sin(iblRotation);
-            vec3 rotatedN = vec3(c * N.x + s * N.z, N.y, -s * N.x + c * N.z);
-            vec3 rotatedR = vec3(c * R.x + s * R.z, R.y, -s * R.x + c * R.z);
-            skyIrradiance = textureLod(probeCubes, vec4(rotatedN, 0.0), 2.0).rgb * iblColor;
-            skyReflected = textureLod(probeCubes, vec4(rotatedR, 1.0), lod).rgb * iblColor;
+    if (!noSky && skyWeight > 0.0) {
+        vec3 skyIrrA = vec3(0.0);
+        vec3 skyRefA = vec3(0.0);
+        if (iblMode != 0) {
+            skyIrrA = iblColor;
+            skyRefA = iblColor;
+            if (iblMode == 2) {
+                float c = cos(iblRotation), s = sin(iblRotation);
+                vec3 rotatedN = vec3(c * N.x + s * N.z, N.y, -s * N.x + c * N.z);
+                vec3 rotatedR = vec3(c * R.x + s * R.z, R.y, -s * R.x + c * R.z);
+                skyIrrA = textureLod(probeCubes, vec4(rotatedN, 0.0), 2.0).rgb * iblColor;
+                skyRefA = textureLod(probeCubes, vec4(rotatedR, 1.0), lod).rgb * iblColor;
+            }
+        }
+        vec3 skyIrradiance = skyIrrA;
+        vec3 skyReflected = skyRefA;
+        if (skyBlend > 0.0) {
+            vec3 skyIrrB = vec3(0.0);
+            vec3 skyRefB = vec3(0.0);
+            if (iblModeB != 0) {
+                skyIrrB = iblColorB;
+                skyRefB = iblColorB;
+                if (iblModeB == 2) {
+                    float cB = cos(iblRotationB), sB = sin(iblRotationB);
+                    vec3 rotatedNB = vec3(cB * N.x + sB * N.z, N.y, -sB * N.x + cB * N.z);
+                    vec3 rotatedRB = vec3(cB * R.x + sB * R.z, R.y, -sB * R.x + cB * R.z);
+                    skyIrrB = textureLod(probeCubes, vec4(rotatedNB, 2.0), 2.0).rgb * iblColorB;
+                    skyRefB = textureLod(probeCubes, vec4(rotatedRB, 3.0), lod).rgb * iblColorB;
+                }
+            }
+            skyIrradiance = mix(skyIrrA, skyIrrB, skyBlend);
+            skyReflected = mix(skyRefA, skyRefB, skyBlend);
         }
         irradiance += skyIrradiance * skyWeight;
         reflected += skyReflected * skyWeight;

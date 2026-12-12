@@ -203,10 +203,8 @@ void Ibl::update(const std::string &imagePath, bool gammaCorrect) {
     release();
 }
 
-bool Ibl::generate(const std::string &imagePath, bool gammaCorrect) {
-  // The panorama, decoded here and now rather than streamed in: the maps need all of it at once. A .hdr file is read as
-  // floats, to keep its range; any other image stays 8-bit (smaller to decode and upload) and the shader turns it to
-  // linear light.
+Ibl::DecodedImage Ibl::decode(const std::string &imagePath, int maxSize) {
+  DecodedImage out;
   const auto decodeStart = Clock::now();
   stbi_set_flip_vertically_on_load_thread(1); // bottom row first, like the other textures
   const bool hdr = isHdrFile(imagePath);
@@ -224,43 +222,48 @@ bool Ibl::generate(const std::string &imagePath, bool gammaCorrect) {
     bytePixels = stbi_load(imagePath.c_str(), &width, &height, &channels, 3);
   }
   if (!floatPixels && !bytePixels) {
-    LOG_W("[Ibl] Cannot read the sky image %s: %s", imagePath.c_str(), stbi_failure_reason());
-    return false;
+    const char *reason = stbi_failure_reason();
+    out.error = reason ? reason : "unknown error";
+    return out;
   }
   // Larger than the GPU takes (an 8K .hdr is fine, a 32K one is not): halved on the CPU, or the upload fails and the
   // sky lights nothing. The maps are 512 wide at most, so the detail lost does not show.
-  std::vector<uint8_t> shrunk;
-  const int maxSize = TextureUploader::maxTextureSize();
-  if (width > maxSize || height > maxSize) {
+  if (maxSize > 0 && (width > maxSize || height > maxSize)) {
     const uint8_t *source = hdr ? reinterpret_cast<const uint8_t *>(floatPixels) : bytePixels;
     const int fullWidth = width, fullHeight = height;
-    shrunk = TextureProcessing::shrunkToFit(source, width, height, 3, hdr ? GL_FLOAT : GL_UNSIGNED_BYTE, maxSize);
+    out.pixels = TextureProcessing::shrunkToFit(source, width, height, 3, hdr ? GL_FLOAT : GL_UNSIGNED_BYTE, maxSize);
     stbi_image_free(hdr ? static_cast<void *>(floatPixels) : static_cast<void *>(bytePixels));
-    floatPixels = nullptr;
-    bytePixels = nullptr;
     LOG_W("[Ibl] The sky image %s is %dx%d, over the GPU's %d limit; used at %dx%d", imagePath.c_str(), fullWidth,
           fullHeight, maxSize, width, height);
+  } else {
+    const size_t bytes = static_cast<size_t>(width) * height * 3 * (hdr ? sizeof(float) : sizeof(uint8_t));
+    const uint8_t *src = hdr ? reinterpret_cast<const uint8_t *>(floatPixels) : bytePixels;
+    out.pixels.assign(src, src + bytes);
+    stbi_image_free(hdr ? static_cast<void *>(floatPixels) : static_cast<void *>(bytePixels));
   }
-  const void *pixels = !shrunk.empty() ? static_cast<const void *>(shrunk.data())
-                       : hdr          ? static_cast<const void *>(floatPixels)
-                                      : static_cast<const void *>(bytePixels);
-  m_decodeMs = millisecondsSince(decodeStart);
+  out.width = width;
+  out.height = height;
+  out.hdr = hdr;
+  out.decodeMs = millisecondsSince(decodeStart);
+  return out;
+}
 
+Ibl::Maps Ibl::buildMaps(const DecodedImage &image, bool gammaCorrect) {
+  Maps out;
+  if (!image.ok())
+    return out;
   const auto gpuStart = Clock::now();
   ensureResources();
   PassState state;
-  release();
 
   GLuint panorama = 0;
   glGenTextures(1, &panorama);
   glBindTexture(GL_TEXTURE_2D, panorama);
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-  if (hdr)
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB16F, width, height, 0, GL_RGB, GL_FLOAT, pixels);
+  if (image.hdr)
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB16F, image.width, image.height, 0, GL_RGB, GL_FLOAT, image.pixels.data());
   else
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, width, height, 0, GL_RGB, GL_UNSIGNED_BYTE, pixels);
-  stbi_image_free(hdr ? static_cast<void *>(floatPixels) : static_cast<void *>(bytePixels)); // null when shrunk
-  std::vector<uint8_t>().swap(shrunk);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, image.width, image.height, 0, GL_RGB, GL_UNSIGNED_BYTE, image.pixels.data());
   glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
   setLinearClamped(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT); // around, but not past the poles
@@ -270,50 +273,69 @@ bool Ibl::generate(const std::string &imagePath, bool gammaCorrect) {
   glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
 
   // 1. The environment: the panorama as a cube, with its mip chain (the blurs below sample those levels)
-  m_environment = makeCube(kEnvironmentSize, static_cast<int>(std::log2(kEnvironmentSize)) + 1);
+  GLuint environment = makeCube(kEnvironmentSize, static_cast<int>(std::log2(kEnvironmentSize)) + 1);
   m_equirectShader->use();
   m_equirectShader->setTex("panorama", panorama, 0, GL_TEXTURE_2D);
   // 0: already linear light (.hdr), 1: 8-bit used as written (gamma-correct lighting off), 2: 8-bit to linear light
-  m_equirectShader->setInt("sourceEncoding", hdr ? 0 : (gammaCorrect ? 2 : 1));
+  m_equirectShader->setInt("sourceEncoding", image.hdr ? 0 : (gammaCorrect ? 2 : 1));
   glBindVertexArray(m_vao);
-  drawFaces(m_environment, 0, kEnvironmentSize, *m_equirectShader);
-  glBindTexture(GL_TEXTURE_CUBE_MAP, m_environment);
+  drawFaces(environment, 0, kEnvironmentSize, *m_equirectShader);
+  glBindTexture(GL_TEXTURE_CUBE_MAP, environment);
   glGenerateMipmap(GL_TEXTURE_CUBE_MAP);
   glDeleteTextures(1, &panorama);
 
   // 2. Diffuse light, as spherical harmonics from a small mip level; 3. pre-filtered specular
   GLuint irradiance = makeCube(kIrradianceSize, 1);
   m_irradianceShader->use();
-  m_irradianceShader->setTex("environment", m_environment, 0, GL_TEXTURE_CUBE_MAP);
+  m_irradianceShader->setTex("environment", environment, 0, GL_TEXTURE_CUBE_MAP);
   m_irradianceShader->setFloat("environmentSize", static_cast<float>(kEnvironmentSize));
   drawFaces(irradiance, 0, kIrradianceSize, *m_irradianceShader);
   {
     const size_t faceHalves = static_cast<size_t>(kIrradianceSize) * kIrradianceSize * 3;
-    m_irradianceTexels.assign(faceHalves * 6, 0);
+    out.irradianceTexels.assign(faceHalves * 6, 0);
     GLint alignment = 4;
     glGetIntegerv(GL_PACK_ALIGNMENT, &alignment);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glBindTexture(GL_TEXTURE_CUBE_MAP, irradiance);
     for (int face = 0; face < 6; ++face)
       glGetTexImage(GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, 0, GL_RGB, GL_HALF_FLOAT,
-                    m_irradianceTexels.data() + face * faceHalves);
+                    out.irradianceTexels.data() + face * faceHalves);
     glPixelStorei(GL_PACK_ALIGNMENT, alignment);
   }
   glDeleteTextures(1, &irradiance);
-  m_prefiltered = prefilterCube(m_environment, kEnvironmentSize);
+  out.prefiltered = prefilterCube(environment, kEnvironmentSize);
 
   // The environment was only the source of the other two
-  glDeleteTextures(1, &m_environment);
-  m_environment = 0;
+  glDeleteTextures(1, &environment);
 
   glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
   glBindVertexArray(0);
 
   glFinish(); // so the time below is the passes', not just their submission
-  m_gpuMs = millisecondsSince(gpuStart);
+  out.gpuMs = millisecondsSince(gpuStart);
+  return out;
+}
+
+bool Ibl::generate(const std::string &imagePath, bool gammaCorrect) {
+  // The panorama, decoded here and now rather than streamed in: the maps need all of it at once. A .hdr file is read as
+  // floats, to keep its range; any other image stays 8-bit (smaller to decode and upload) and the shader turns it to
+  // linear light.
+  const DecodedImage decoded = decode(imagePath, TextureUploader::maxTextureSize());
+  if (!decoded.ok()) {
+    LOG_W("[Ibl] Cannot read the sky image %s: %s", imagePath.c_str(), decoded.error.c_str());
+    return false;
+  }
+  m_decodeMs = decoded.decodeMs;
+  Maps maps = buildMaps(decoded, gammaCorrect);
+  if (!maps.ok())
+    return false;
+  release();
+  m_irradianceTexels = std::move(maps.irradianceTexels);
+  m_prefiltered = maps.prefiltered;
+  m_gpuMs = maps.gpuMs;
   ++m_generations;
-  LOG_I("[Ibl] Sky lighting from %s: decoded %dx%d in %.1f ms, maps made in %.1f ms", imagePath.c_str(), width, height,
-        m_decodeMs, m_gpuMs);
+  LOG_I("[Ibl] Sky lighting from %s: decoded %dx%d in %.1f ms, maps made in %.1f ms", imagePath.c_str(), decoded.width,
+        decoded.height, m_decodeMs, m_gpuMs);
   return true;
 }
 

@@ -954,7 +954,196 @@ ResolvedAreaEnvironment evaluateAreaEnvironment(const SceneWorld &world, const g
   return out;
 }
 
+RenderSystem::~RenderSystem() {
+  for (auto &[path, entry] : m_areaSkyCache) {
+    if (entry.decodeFuture.valid())
+      entry.decodeFuture.wait();
+  }
+}
+
+void RenderSystem::shutdownIbl() {
+  shutdownAreaSkyCache();
+  m_ibl.shutdown();
+}
+
+void RenderSystem::shutdownAreaSkyCache() {
+  for (auto &[path, entry] : m_areaSkyCache) {
+    if (entry.decodeFuture.valid())
+      entry.decodeFuture.wait();
+    if (entry.prefiltered) {
+      glDeleteTextures(1, &entry.prefiltered);
+      entry.prefiltered = 0;
+    }
+  }
+  m_areaSkyCache.clear();
+  m_areaSkySceneId = -1;
+  m_areaSkyScenePaths.clear();
+  m_activeSlotAPath.clear();
+  m_activeSlotBPath.clear();
+  m_lastSkySlots = SkySlots{};
+  m_lastSkyFadeTime = -1.0f;
+}
+
+int RenderSystem::areaSkyCount(AreaSkyState state) const {
+  int count = 0;
+  for (const auto &[path, entry] : m_areaSkyCache) {
+    if (entry.state == state)
+      ++count;
+  }
+  return count;
+}
+
+AreaSkyState RenderSystem::areaSkyState(const std::string &path) const {
+  if (path.empty())
+    return AreaSkyState::None;
+  if (auto it = m_areaSkyCache.find(path); it != m_areaSkyCache.end())
+    return it->second.state;
+  const std::string resolved = EngineConfig::resolveAsset(path);
+  if (auto it = m_areaSkyCache.find(resolved); it != m_areaSkyCache.end())
+    return it->second.state;
+  return AreaSkyState::None;
+}
+
+bool RenderSystem::areaSkyReady(const std::string &path) const {
+  return areaSkyState(path) == AreaSkyState::Ready;
+}
+
+void RenderSystem::evictAreaSkyCache() {
+  while (m_areaSkyCache.size() > kMaxAreaSkyEntries) {
+    auto victim = m_areaSkyCache.end();
+    for (auto it = m_areaSkyCache.begin(); it != m_areaSkyCache.end(); ++it) {
+      if (it->second.state != AreaSkyState::Ready)
+        continue;
+      if (it->first == m_activeSlotAPath || it->first == m_activeSlotBPath)
+        continue;
+      if (victim == m_areaSkyCache.end() || it->second.lastUsedFrame < victim->second.lastUsedFrame)
+        victim = it;
+    }
+    if (victim == m_areaSkyCache.end())
+      break;
+    if (victim->second.prefiltered)
+      glDeleteTextures(1, &victim->second.prefiltered);
+    m_areaSkyCache.erase(victim);
+  }
+}
+
+void RenderSystem::updateAreaSkyCache(ResourceSystem &resourceSystem, bool gammaCorrect) {
+  ++m_areaSkyFrame;
+
+  // Advance 0.5 s appear fade for entries that became ready while the focus was in their blend zone
+  const auto nowWall = std::chrono::steady_clock::now();
+  float fadeDt = 0.0f;
+  if (m_lastSkyFadeTime >= 0.0f) {
+    const float shaderDt = m_shaderTime >= m_lastSkyFadeTime ? (m_shaderTime - m_lastSkyFadeTime) : 0.0f;
+    const float wallDt = std::chrono::duration<float>(nowWall - m_lastSkyFadeWall).count();
+    fadeDt = std::clamp(shaderDt > 0.0f ? shaderDt : wallDt, 0.0f, 0.1f);
+  }
+  m_lastSkyFadeTime = m_shaderTime;
+  m_lastSkyFadeWall = nowWall;
+  if (fadeDt > 0.0f) {
+    for (auto &[path, entry] : m_areaSkyCache) {
+      if (entry.state == AreaSkyState::Ready && entry.appear < 1.0f)
+        entry.appear = std::min(1.0f, entry.appear + fadeDt / 0.5f);
+    }
+  }
+
+  auto kickPath = [&](const std::string &relPath, int maxSize) {
+    if (relPath.empty())
+      return;
+    const std::string resolved = EngineConfig::resolveAsset(relPath);
+    if (m_areaSkyCache.find(resolved) != m_areaSkyCache.end())
+      return;
+    AreaSkyEntry entry;
+    entry.state = AreaSkyState::Decoding;
+    entry.lastUsedFrame = m_areaSkyFrame;
+    entry.decodeFuture = std::async(std::launch::async, Ibl::decode, resolved, maxSize);
+    entry.panoramaTexture = resourceSystem.loadTexture(resolved);
+    m_areaSkyCache.emplace(resolved, std::move(entry));
+  };
+
+  // Start background decoding for every area sky listed in the active scene
+  if (m_entityManager) {
+    const int activeScene = m_entityManager->activeScene();
+    if (activeScene != m_areaSkySceneId) {
+      for (auto it = m_areaSkyCache.begin(); it != m_areaSkyCache.end();) {
+        if (it->second.state == AreaSkyState::Failed)
+          it = m_areaSkyCache.erase(it);
+        else
+          ++it;
+      }
+      m_areaSkySceneId = activeScene;
+      m_areaSkyScenePaths.clear();
+    }
+    std::vector<std::string> currentPaths;
+    if (const EntityManager::Scene *scene = m_entityManager->findScene(activeScene)) {
+      for (const SceneArea &area : scene->world.areas) {
+        if (area.environment.enabled && area.environment.overrideSky && !area.environment.skyPath.empty())
+          currentPaths.push_back(area.environment.skyPath);
+      }
+    }
+    if (currentPaths != m_areaSkyScenePaths) {
+      m_areaSkyScenePaths = std::move(currentPaths);
+      const int maxSize = TextureUploader::maxTextureSize();
+      for (const std::string &relPath : m_areaSkyScenePaths)
+        kickPath(relPath, maxSize);
+    }
+  }
+  if (!m_areaEnv.skies.empty()) {
+    int maxSize = 0;
+    for (const SkyCandidate &cand : m_areaEnv.skies) {
+      const std::string resolved = EngineConfig::resolveAsset(cand.path);
+      if (m_areaSkyCache.find(resolved) == m_areaSkyCache.end()) {
+        if (maxSize == 0)
+          maxSize = TextureUploader::maxTextureSize();
+        kickPath(cand.path, maxSize);
+      }
+    }
+  }
+
+  // At most one GPU map build per frame, outside any render pass
+  for (auto &[path, entry] : m_areaSkyCache) {
+    if (entry.state != AreaSkyState::Decoding || !entry.decodeFuture.valid())
+      continue;
+    if (entry.decodeFuture.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+      continue;
+    Ibl::DecodedImage decoded = entry.decodeFuture.get();
+    if (!decoded.ok()) {
+      entry.state = AreaSkyState::Failed;
+      LOG_W("[Ibl] Cannot read the area sky image %s: %s", path.c_str(), decoded.error.c_str());
+      continue;
+    }
+    Ibl::Maps maps = m_ibl.buildMaps(decoded, gammaCorrect);
+    if (!maps.ok()) {
+      entry.state = AreaSkyState::Failed;
+      LOG_W("[Ibl] Cannot read the area sky image %s: failed to build maps", path.c_str());
+      break;
+    }
+    entry.irradianceTexels = std::move(maps.irradianceTexels);
+    entry.prefiltered = maps.prefiltered;
+    entry.revision = m_areaSkyNextRevision++;
+    entry.state = AreaSkyState::Ready;
+    entry.lastUsedFrame = m_areaSkyFrame;
+    ++m_areaSkyBuildCount;
+    m_lastAreaSkyDecodeMs = decoded.decodeMs;
+    m_lastAreaSkyGpuMs = maps.gpuMs;
+    bool inBlendZone = false;
+    for (const SkyCandidate &cand : m_areaEnv.skies) {
+      if (EngineConfig::resolveAsset(cand.path) == path) {
+        inBlendZone = true;
+        break;
+      }
+    }
+    entry.appear = inBlendZone ? 0.0f : 1.0f;
+    LOG_I("[Ibl] Area sky lighting from %s: decoded %dx%d in %.1f ms, maps made in %.1f ms", path.c_str(),
+          decoded.width, decoded.height, decoded.decodeMs, maps.gpuMs);
+    evictAreaSkyCache();
+    break;
+  }
+}
+
 void RenderSystem::renderPipeline(SystemManager &systemManager, ComponentManager &componentManager) {
+  updateAreaSkyCache(systemManager.getSystem<ResourceSystem>(),
+                     systemManager.getSystem<StateSystem>().isToggled(Toggle::GammaCorrect));
   // The probes of the open scenes: their baked files are read now, and those with none are captured before this frame
   // is drawn (the capture draws the scene itself, see drawPipeline)
   m_cubemaps.update(componentManager);
@@ -1240,19 +1429,113 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   // image that cannot be read leaves that). A black sky with no image adds nothing, and neither does an intensity of
   // 0, so those scenes light exactly as without it.
   m_ibl.update(iblImage, gammaCorrect);
-  m_cubemaps.setSky(m_ibl.hasMaps() ? &m_ibl.irradianceTexels() : nullptr, m_ibl.prefiltered(), m_ibl.generations());
+  int sceneMode = 0;
+  glm::vec3 sceneIblColor(0.0f);
+  float sceneIblRotation = 0.0f;
   if (iblStrength > 0.0f) {
     if (m_ibl.hasMaps()) {
-      m_environment.environmentMode = 2;
-      m_environment.environmentColor = glm::vec3(iblSkyIntensity * iblStrength);
-      m_environment.environmentRotation = iblRotation;
+      sceneMode = 2;
+      sceneIblColor = glm::vec3(iblSkyIntensity * iblStrength);
+      sceneIblRotation = iblRotation;
     } else if (iblColor.x > 0.0f || iblColor.y > 0.0f || iblColor.z > 0.0f) {
-      m_environment.environmentMode = 1;
-      m_environment.environmentColor = iblColor * iblStrength;
+      sceneMode = 1;
+      sceneIblColor = iblColor * iblStrength;
     }
   }
-  if (m_environment.environmentMode != 0 || !m_cubemaps.empty() || m_lightProbes.volumeCount() > 0 ||
-      !m_lightmaps.empty() || (ssrEnabled && !capture))
+
+  if (capture) {
+    m_cubemaps.setSky(m_ibl.hasMaps() ? &m_ibl.irradianceTexels() : nullptr, m_ibl.prefiltered(), m_ibl.generations());
+    m_cubemaps.setSkyB(nullptr, 0, -1);
+    m_environment.environmentMode = sceneMode;
+    m_environment.environmentColor = sceneIblColor;
+    m_environment.environmentRotation = sceneIblRotation;
+    m_environment.environmentModeB = 0;
+    m_environment.environmentColorB = glm::vec3(0.0f);
+    m_environment.environmentRotationB = 0.0f;
+    m_environment.skyBlend = 0.0f;
+  } else {
+    std::vector<SkyCandidate> readySkies;
+    std::unordered_map<int, const AreaSkyEntry *> readyEntries;
+    std::unordered_map<int, std::string> readyPaths;
+    for (const SkyCandidate &cand : m_areaEnv.skies) {
+      const std::string resolved = EngineConfig::resolveAsset(cand.path);
+      auto it = m_areaSkyCache.find(resolved);
+      if (it == m_areaSkyCache.end() || it->second.state != AreaSkyState::Ready)
+        continue;
+      it->second.lastUsedFrame = m_areaSkyFrame;
+      const float w = cand.weight * it->second.appear;
+      if (w <= 0.0f)
+        continue;
+      readySkies.push_back({cand.key, cand.priority, w, resolved, cand.intensity, cand.rotation});
+      readyEntries[cand.key] = &it->second;
+      readyPaths[cand.key] = resolved;
+    }
+    m_lastSkySlots = resolveSkySlots(readySkies, m_lastSkySlots);
+
+    const float areaEnvStrength = (skyFound || m_areaEnv.ambientWeight > 0.0f) ? iblStrength : 1.0f;
+    auto fillSlot = [&](int key, int &mode, glm::vec3 &color, float &rotation, const std::vector<uint16_t> *&irr,
+                        GLuint &pref, int &rev, std::string &activePath) {
+      mode = 0;
+      color = glm::vec3(0.0f);
+      rotation = 0.0f;
+      irr = nullptr;
+      pref = 0;
+      rev = -1;
+      activePath.clear();
+      if (key == -2)
+        return;
+      if (key == -1) {
+        mode = sceneMode;
+        color = sceneIblColor;
+        rotation = sceneIblRotation;
+        if (m_ibl.hasMaps()) {
+          irr = &m_ibl.irradianceTexels();
+          pref = m_ibl.prefiltered();
+          rev = m_ibl.generations();
+        }
+        return;
+      }
+      auto itEntry = readyEntries.find(key);
+      if (itEntry == readyEntries.end())
+        return;
+      const AreaSkyEntry *entry = itEntry->second;
+      const SkyCandidate *cand = nullptr;
+      for (const SkyCandidate &c : readySkies) {
+        if (c.key == key) {
+          cand = &c;
+          break;
+        }
+      }
+      if (!cand)
+        return;
+      if (areaEnvStrength > 0.0f && cand->intensity > 0.0f) {
+        mode = 2;
+        color = glm::vec3(cand->intensity * areaEnvStrength);
+        rotation = glm::radians(cand->rotation);
+        irr = &entry->irradianceTexels;
+        pref = entry->prefiltered;
+        rev = entry->revision;
+        activePath = readyPaths[key];
+      }
+    };
+
+    const std::vector<uint16_t> *irrA = nullptr, *irrB = nullptr;
+    GLuint prefA = 0, prefB = 0;
+    int revA = -1, revB = -1;
+    fillSlot(m_lastSkySlots.a, m_environment.environmentMode, m_environment.environmentColor,
+             m_environment.environmentRotation, irrA, prefA, revA, m_activeSlotAPath);
+    fillSlot(m_lastSkySlots.b, m_environment.environmentModeB, m_environment.environmentColorB,
+             m_environment.environmentRotationB, irrB, prefB, revB, m_activeSlotBPath);
+    m_environment.skyBlend = m_lastSkySlots.blend;
+
+    m_cubemaps.setSky(irrA, prefA, revA);
+    if (m_environment.skyBlend > 0.0f)
+      m_cubemaps.setSkyB(irrB, prefB, revB);
+    else
+      m_cubemaps.setSkyB(nullptr, 0, -1);
+  }
+  if (m_environment.environmentMode != 0 || (m_environment.skyBlend > 0.0f && m_environment.environmentModeB != 0) ||
+      !m_cubemaps.empty() || m_lightProbes.volumeCount() > 0 || !m_lightmaps.empty() || (ssrEnabled && !capture))
     m_ibl.ensureBrdf();
   if (gammaCorrect)
     skyColor = glm::pow(skyColor, glm::vec3(2.2f));
@@ -1335,6 +1618,10 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     shader.setInt("iblMode", m_environment.environmentMode);
     shader.setVec3("iblColor", m_environment.environmentColor);
     shader.setFloat("iblRotation", m_environment.environmentRotation);
+    shader.setInt("iblModeB", m_environment.environmentModeB);
+    shader.setVec3("iblColorB", m_environment.environmentColorB);
+    shader.setFloat("iblRotationB", m_environment.environmentRotationB);
+    shader.setFloat("skyBlend", m_environment.skyBlend);
     shader.setFloat("iblMaxLod", static_cast<float>(Ibl::kPrefilterLevels - 1));
     // The samplers always hold the right kinds of texture (black stand-ins when there is no environment or probe)
     shader.setTex("lightVolumes", m_lightProbes.texture(), kLightVolumeUnit, GL_TEXTURE_3D, false);

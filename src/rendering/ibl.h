@@ -32,6 +32,30 @@ public:
   static constexpr int kPrefilterLevels = 5;
   static constexpr int kBrdfSize = 256;
 
+  // Decoded equirectangular panorama pixels (CPU-only, safe to produce on a worker thread).
+  struct DecodedImage {
+    int width = 0;
+    int height = 0;
+    bool hdr = false;
+    std::vector<uint8_t> pixels; // RGB float (when hdr) or RGB uint8 (when !hdr)
+    double decodeMs = 0.0;
+    std::string error;
+    bool ok() const { return width > 0 && height > 0 && !pixels.empty(); }
+  };
+
+  // GPU-built IBL maps for one panorama. Caller owns `prefiltered` (glDeleteTextures).
+  struct Maps {
+    std::vector<uint16_t> irradianceTexels;
+    GLuint prefiltered = 0;
+    double gpuMs = 0.0;
+    bool ok() const { return prefiltered != 0 && !irradianceTexels.empty(); }
+  };
+
+  // Decodes an equirectangular image on the CPU (thread-safe, no GL calls). `maxSize` caps width/height.
+  static DecodedImage decode(const std::string &imagePath, int maxSize);
+  // Builds the irradiance texels and pre-filtered specular cube map from decoded pixels (needs GL context).
+  Maps buildMaps(const DecodedImage &image, bool gammaCorrect);
+
   // Makes the cube maps match the sky: `imagePath` is the panorama's file (empty: no image, the maps are freed), and
   // `gammaCorrect` how the scene is lit (it decides how an 8-bit image is read). Cheap when nothing changed.
   // Needs the GL context; call it outside a render pass (it restores the state it touches).

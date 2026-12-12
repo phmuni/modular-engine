@@ -69,17 +69,22 @@ public:
   // The cube map array to bind (a 1x1 black one stands in when no probe has data, so the sampler is never left with
   // another kind of texture)
   GLuint texture();
-  // The sky's lighting shares the array, to spare a texture unit: its irradiance cube (Ibl::irradianceTexels, or null
-  // for none) is layer 0, at mip level 2 (the 32 across the cube is), and its reflections (Ibl::prefiltered) layer 1.
-  // `revision` says when they changed. Probes follow from layer 2. Cheap when unchanged.
+  // The sky's lighting shares the array, to spare a texture unit: slot A's irradiance cube (Ibl::irradianceTexels, or
+  // null for none) is layer 0 at mip level 2 and its reflections layer 1; slot B uses layers 2 and 3. `revision` says
+  // when they changed. Probes follow from layer 4. Cheap when unchanged.
   void setSky(const std::vector<uint16_t> *irradiance, GLuint prefiltered, int revision);
-  // The layer and mip level of the sky's irradiance in the array (the lit shader reads them as constants)
+  void setSkyB(const std::vector<uint16_t> *irradiance, GLuint prefiltered, int revision);
+  // The layers and mip level of the two sky slots in the array (the lit shader reads them as constants)
   static constexpr int kSkyLayer = 0;
   static constexpr int kSkyReflectionLayer = 1;
-  static constexpr int kFirstProbeLayer = 2;
+  static constexpr int kSkyBLayer = 2;
+  static constexpr int kSkyBReflectionLayer = 3;
+  static constexpr int kFirstProbeLayer = 4;
   static constexpr int kSkyLevel = 2; // Ibl::kPrefilterSize >> 2 == Ibl::kIrradianceSize
   // Probes in the array: those with data that are not hidden
   int layerCount() const { return static_cast<int>(m_active.size()); }
+  // Total cube layers allocated in the GPU array (4 sky layers + active probes, or 0 when no array exists)
+  int totalLayerCount() const { return m_array ? static_cast<int>(m_active.size()) + kFirstProbeLayer : 0; }
   // How many probes were captured, and how many were read from files, since the start
   int captureCount() const { return m_captures; }
   int fileLoadCount() const { return m_fileLoads; }
@@ -129,7 +134,11 @@ private:
   const std::vector<uint16_t> *m_sky = nullptr;
   GLuint m_skyReflections = 0;
   int m_skyRevision = -1;
-  int m_uploadedSkyRevision = -1; // what layer 0 holds: -1 nothing
+  int m_uploadedSkyRevision = -1; // what layers 0/1 hold: -1 nothing
+  const std::vector<uint16_t> *m_skyB = nullptr;
+  GLuint m_skyBReflections = 0;
+  int m_skyBRevision = -1;
+  int m_uploadedSkyBRevision = -1; // what layers 2/3 hold: -1 nothing
   std::vector<std::pair<Entity, uint64_t>> m_uploaded; // what is in the array: entity and revision per layer
   GLuint m_empty = 0;
   int m_captures = 0;
@@ -139,5 +148,5 @@ private:
 
   void rebuildArray();
   void uploadLayer(int layer, const ProbeData &data);
-  void uploadSky();
+  void uploadSkySlot(int irrLayer, int refLayer, const std::vector<uint16_t> *texels, GLuint reflections);
 };

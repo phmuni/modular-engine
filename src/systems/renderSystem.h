@@ -22,6 +22,8 @@
 #include "rendering/terrainRenderer.h"
 #include "rendering/volumetricFog.h"
 #include <algorithm>
+#include <chrono>
+#include <future>
 #include <glm/glm.hpp>
 #include <optional>
 #include <string>
@@ -49,8 +51,14 @@ struct SceneEnvironment {
   int environmentMode = 0;
   glm::vec3 environmentColor{0.0f}; // mode 1: the color; mode 2: the factor the maps are multiplied by
   float environmentRotation = 0.0f; // radians around +Y, the panorama's rotation
+  int environmentModeB = 0;         // second sky slot when blending across areas (layers 2/3 of probeCubes)
+  glm::vec3 environmentColorB{0.0f};
+  float environmentRotationB = 0.0f;
+  float skyBlend = 0.0f;            // 0 = only slot A, 1 = only slot B
   VolumetricFog air; // enabled: it is drawn this frame
 };
+
+enum class AreaSkyState { None, Decoding, Ready, Failed };
 
 // One area's sky candidate for slot selection (key = index in world.areas, -1 = scene sky).
 struct SkyCandidate {
@@ -107,6 +115,7 @@ ResolvedAreaEnvironment evaluateAreaEnvironment(const SceneWorld &world, const g
 
 class RenderSystem : public BaseSystem {
 public:
+  ~RenderSystem() override;
   void renderPipeline(SystemManager &systemManager, ComponentManager &componentManager);
   Renderer &getRenderer();
   void setShadowShaderHandle(uint32_t handle);
@@ -206,8 +215,15 @@ public:
   bool lightHeatMap() const { return m_lightHeatMap; }
   const ClusteredLights::Stats &lightStats() const { return m_clusters.stats(); }
   void shutdownLights() { m_clusters.shutdown(); }
-  void shutdownIbl() { m_ibl.shutdown(); }
+  void shutdownIbl();
   const Ibl &ibl() const { return m_ibl; }
+  // Area sky cache state (for tests and editor status)
+  int areaSkyCount(AreaSkyState state) const;
+  bool areaSkyReady(const std::string &path) const;
+  AreaSkyState areaSkyState(const std::string &path) const;
+  int areaSkyBuildCount() const { return m_areaSkyBuildCount; }
+  double lastAreaSkyDecodeMs() const { return m_lastAreaSkyDecodeMs; }
+  double lastAreaSkyGpuMs() const { return m_lastAreaSkyGpuMs; }
   // Cubemaps (see cubemaps.h): their data, array and per-draw choice
   Cubemaps &cubemaps() { return m_cubemaps; }
   const Cubemaps &cubemaps() const { return m_cubemaps; }
@@ -550,4 +566,34 @@ private:
   // Sorts m_instanceItems into runs of identical keys and calls drawRun(firstItem, instanceCount) for each,
   // with the run's instances already uploaded.
   template <typename SameRun, typename DrawRun> void drawInstanceRuns(SameRun sameRun, DrawRun drawRun);
+
+  // Per-area sky IBL cache: decoded off the main thread, one GPU build per frame, LRU evicted past kMaxAreaSkyEntries.
+  struct AreaSkyEntry {
+    AreaSkyState state = AreaSkyState::Decoding;
+    std::future<Ibl::DecodedImage> decodeFuture;
+    std::vector<uint16_t> irradianceTexels;
+    GLuint prefiltered = 0;
+    uint32_t panoramaTexture = 0;
+    uint64_t lastUsedFrame = 0;
+    int revision = 0;
+    float appear = 0.0f; // fades 0->1 over 0.5 s when ready while focus is in its blend zone
+  };
+  static constexpr size_t kMaxAreaSkyEntries = 8;
+  std::unordered_map<std::string, AreaSkyEntry> m_areaSkyCache;
+  int m_areaSkySceneId = -1;
+  std::vector<std::string> m_areaSkyScenePaths;
+  uint64_t m_areaSkyFrame = 0;
+  int m_areaSkyNextRevision = 100000; // distinct from scene Ibl::generations()
+  int m_areaSkyBuildCount = 0;
+  double m_lastAreaSkyDecodeMs = 0.0;
+  double m_lastAreaSkyGpuMs = 0.0;
+  SkySlots m_lastSkySlots;
+  std::string m_activeSlotAPath;
+  std::string m_activeSlotBPath;
+  float m_lastSkyFadeTime = -1.0f;
+  std::chrono::steady_clock::time_point m_lastSkyFadeWall{};
+
+  void updateAreaSkyCache(ResourceSystem &resourceSystem, bool gammaCorrect);
+  void evictAreaSkyCache();
+  void shutdownAreaSkyCache();
 };
