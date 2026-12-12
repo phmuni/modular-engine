@@ -50,7 +50,10 @@ public:
             return json(*component);
           return std::nullopt;
         },
-        [this](Entity entity, const json &data) { m_componentManager.addInPlace<T>(entity) = data.get<T>(); },
+        [this](Entity entity, const json &data) {
+          T component = data.get<T>();
+          m_componentManager.addInPlace<T>(entity) = std::move(component);
+        },
         [this](Entity entity) { m_componentManager.removeComponent<T>(entity); });
   }
 

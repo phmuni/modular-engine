@@ -361,3 +361,163 @@ TEST_CASE(audio_occlusion_stays_out_of_range) {
     CHECK_EQ(audio(engine).occlusionRayCount(), uint64_t(0));
   });
 }
+
+TEST_CASE(audio_occlusion_one_shot_on_wall_surface_is_clear) {
+  placeCamera(engine, glm::vec3(0.0f, 1.5f, 0.0f));
+  // Wall front face is at z = -4.0 (center z = -4.25, depth = 0.5)
+  makeWall(engine, "SurfaceWall", glm::vec3(0.0f, 1.5f, -4.25f), glm::vec3(6.0f, 4.0f, 0.5f));
+  // Floor top face is at y = 0.0 (center y = -0.25, height = 0.5)
+  makeWall(engine, "SurfaceFloor", glm::vec3(0.0f, -0.25f, -4.0f), glm::vec3(10.0f, 0.5f, 10.0f));
+  physics(engine).syncBodies();
+
+  auto wallHitVoice = std::make_shared<uint32_t>(0);
+  auto floorStepVoice = std::make_shared<uint32_t>(0);
+  steps.step(1, [&engine, wallHitVoice, floorStepVoice]() {
+    *wallHitVoice = engine.playSoundAt(kLoopSound, glm::vec3(0.0f, 1.5f, -4.0f), 1.0f, 1.0f, true);
+    *floorStepVoice = engine.playSoundAt(kLoopSound, glm::vec3(0.0f, 0.0f, -3.0f), 1.0f, 1.0f, true);
+    CHECK(*wallHitVoice != 0);
+    CHECK(*floorStepVoice != 0);
+    CHECK_NEAR(audio(engine).voiceOcclusion(*wallHitVoice), 0.0f, 1e-5f);
+    CHECK_NEAR(audio(engine).voiceOcclusion(*floorStepVoice), 0.0f, 1e-5f);
+  });
+  steps.step(10, [&engine, wallHitVoice, floorStepVoice]() {
+    CHECK_NEAR(audio(engine).voiceOcclusion(*wallHitVoice), 0.0f, 1e-5f);
+    CHECK_NEAR(audio(engine).voiceOcclusion(*floorStepVoice), 0.0f, 1e-5f);
+  });
+}
+
+TEST_CASE(audio_occlusion_one_shot_occluded_before_start) {
+  placeCamera(engine, glm::vec3(0.0f, 1.5f, 0.0f));
+  makeWall(engine, "Wall", glm::vec3(0.0f, 1.5f, -4.0f), glm::vec3(6.0f, 4.0f, 0.5f));
+  physics(engine).syncBodies();
+
+  // Wait one frame so the listener is active, then fire a one-shot behind the wall and check immediately
+  steps.step(1, [&engine]() {
+    const uint32_t voice = engine.playSoundAt(kLoopSound, glm::vec3(0.0f, 1.5f, -8.0f), 1.0f, 1.0f, true);
+    CHECK(voice != 0);
+    CHECK_NEAR(audio(engine).voiceOcclusion(voice), 0.6f, 0.05f);
+    CHECK(audio(engine).voiceVolume(voice) < 0.7f);
+    CHECK(audio(engine).voiceCutoff(voice) < 3000.0f);
+  });
+}
+
+TEST_CASE(audio_occlusion_per_frame_budget_caps_measurements) {
+  placeCamera(engine, glm::vec3(0.0f, 1.5f, 0.0f));
+  for (int i = 0; i < 100; ++i)
+    makeSpatialSource(engine, "S" + std::to_string(i), glm::vec3(static_cast<float>(i % 10) - 4.5f, 1.5f, -3.0f - static_cast<float>(i / 10)));
+
+  auto prevRays = std::make_shared<uint64_t>(0);
+  // First frame: at most 16 measurements (each casts 1 ray in clear space)
+  steps.step(1, [&engine, prevRays]() {
+    const uint64_t rays = audio(engine).occlusionRayCount();
+    CHECK(rays > 0);
+    CHECK(rays <= 16);
+    *prevRays = rays;
+    // Move listener dramatically every frame to try to trigger movement re-measurements
+    placeCamera(engine, glm::vec3(5.0f, 1.5f, 0.0f));
+  });
+  for (int f = 0; f < 5; ++f) {
+    steps.step(1, [&engine, prevRays, f]() {
+      const uint64_t now = audio(engine).occlusionRayCount();
+      CHECK(now - *prevRays <= 16);
+      *prevRays = now;
+      placeCamera(engine, glm::vec3(f % 2 == 0 ? -5.0f : 5.0f, 1.5f, 0.0f));
+    });
+  }
+}
+
+TEST_CASE(audio_occlusion_resets_beyond_max_distance) {
+  placeCamera(engine, glm::vec3(0.0f, 1.5f, 0.0f));
+  makeWall(engine, "Wall", glm::vec3(0.0f, 1.5f, -4.0f), glm::vec3(6.0f, 4.0f, 0.5f));
+  physics(engine).syncBodies();
+  GameEntity source = makeSpatialSource(engine, "MovingSource", glm::vec3(0.0f, 1.5f, -8.0f), 1.0f, 15.0f);
+
+  steps.step(10, [&engine, source]() mutable {
+    CHECK_NEAR(audio(engine).entityOcclusion(source.id()), 0.6f, 0.05f);
+    CHECK(audio(engine).entityCutoff(source.id()) < 3000.0f);
+    source.setPosition(glm::vec3(0.0f, 1.5f, -30.0f));
+  });
+  steps.step(2, [&engine, source]() {
+    CHECK_NEAR(audio(engine).entityOcclusion(source.id()), 0.0f, 1e-5f);
+    CHECK_NEAR(audio(engine).entityCutoff(source.id()), 20000.0f, 1e-3f);
+  });
+}
+
+TEST_CASE(audio_occlusion_resets_when_active_camera_removed) {
+  placeCamera(engine, glm::vec3(0.0f, 1.5f, 0.0f));
+  makeWall(engine, "Wall", glm::vec3(0.0f, 1.5f, -4.0f), glm::vec3(6.0f, 4.0f, 0.5f));
+  physics(engine).syncBodies();
+  GameEntity source = makeSpatialSource(engine, "Muffled", glm::vec3(0.0f, 1.5f, -8.0f), 1.0f);
+
+  steps.step(10, [&engine, source]() {
+    CHECK_NEAR(audio(engine).entityOcclusion(source.id()), 0.6f, 0.05f);
+    CHECK(audio(engine).entityCutoff(source.id()) < 3000.0f);
+    engine.getSystemManager().getSystem<CameraSystem>().removeActiveCamera();
+  });
+  steps.step(2, [&engine, source]() {
+    CHECK_NEAR(audio(engine).entityOcclusion(source.id()), 0.0f, 1e-5f);
+    CHECK_NEAR(audio(engine).entityCutoff(source.id()), 20000.0f, 1e-3f);
+  });
+}
+
+TEST_CASE(audio_occlusion_nan_source_position_casts_no_rays) {
+  placeCamera(engine, glm::vec3(0.0f, 1.5f, 0.0f));
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  GameEntity source = makeSpatialSource(engine, "NaNSource", glm::vec3(nan, 1.5f, -8.0f), 1.0f);
+
+  steps.step(10, [&engine, source]() {
+    CHECK_NEAR(audio(engine).entityOcclusion(source.id()), 0.0f, 1e-5f);
+    CHECK_EQ(audio(engine).occlusionRayCount(), uint64_t(0));
+  });
+}
+
+TEST_CASE(audio_occlusion_thin_thick_and_same_body_two_walls) {
+  const std::string folder = testing::tempDir("audio_occ_walls");
+  const std::string twoWallsObj = folder + "/two_walls.obj";
+  {
+    // Two parallel quads facing +Z (at z = 0 and z = -2) in one mesh collider
+    std::ofstream out(twoWallsObj);
+    out << "v -3 -2 0\nv 3 -2 0\nv 3 2 0\nv -3 2 0\n"
+        << "f 1 2 3\nf 1 3 4\n"
+        << "v -3 -2 -2\nv 3 -2 -2\nv 3 2 -2\nv -3 2 -2\n"
+        << "f 5 6 7\nf 5 7 8\n";
+  }
+
+  placeCamera(engine, glm::vec3(0.0f, 1.5f, 0.0f));
+  // Thin wall (0.5 cm thick) in -X corridor
+  makeWall(engine, "ThinWall", glm::vec3(-20.0f, 1.5f, -4.0f), glm::vec3(4.0f, 4.0f, 0.005f));
+  // Thick wall (1.0 m thick) in +X corridor
+  makeWall(engine, "ThickWall", glm::vec3(20.0f, 1.5f, -4.0f), glm::vec3(4.0f, 4.0f, 1.0f));
+  // Single mesh body with two separate walls at z = -3 and z = -5 in center corridor
+  RigidBody meshRb;
+  meshRb.type = BodyType::Static;
+  meshRb.shape = BodyShape::Mesh;
+  engine.entities()
+      .create("TwoWallMesh")
+      .withModel(twoWallsObj, glm::vec3(0.0f, 1.5f, -3.0f))
+      .withComponent<RigidBody>(meshRb)
+      .build();
+  physics(engine).syncBodies();
+
+  GameEntity behindMesh = makeSpatialSource(engine, "BehindTwoMesh", glm::vec3(0.0f, 1.5f, -8.0f), 1.0f);
+  steps.step(10, [&engine, behindMesh]() {
+    // Two walls on the same mesh body give 2 walls (0.9)
+    CHECK_NEAR(audio(engine).entityOcclusion(behindMesh.id()), 0.9f, 0.05f);
+    // Move camera to the thin wall corridor
+    placeCamera(engine, glm::vec3(-20.0f, 1.5f, 0.0f));
+    makeSpatialSource(engine, "BehindThin", glm::vec3(-20.0f, 1.5f, -8.0f), 1.0f);
+  });
+  steps.step(10, [&engine]() {
+    GameEntity behindThin = engine.find("BehindThin");
+    CHECK(behindThin.valid());
+    CHECK_NEAR(audio(engine).entityOcclusion(behindThin.id()), 0.6f, 0.05f);
+    // Move camera to the thick wall corridor
+    placeCamera(engine, glm::vec3(20.0f, 1.5f, 0.0f));
+    makeSpatialSource(engine, "BehindThick", glm::vec3(20.0f, 1.5f, -8.0f), 1.0f);
+  });
+  steps.step(10, [&engine]() {
+    GameEntity behindThick = engine.find("BehindThick");
+    CHECK(behindThick.valid());
+    CHECK_NEAR(audio(engine).entityOcclusion(behindThick.id()), 0.6f, 0.05f);
+  });
+}

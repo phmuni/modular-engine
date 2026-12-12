@@ -55,6 +55,8 @@ struct AudioOcclusionDebugRay {
   std::vector<glm::vec3> hits; // world-space wall hit points (up to 2)
 };
 
+class PhysicsSystem;
+
 class AudioSystem : public BaseSystem {
 public:
   enum class Bus { Effects, Music };
@@ -145,6 +147,7 @@ private:
   struct Impl;
   std::unique_ptr<Impl> m_impl;
   ComponentManager &m_componentManager;
+  const PhysicsSystem *m_physics = nullptr;
   bool m_musicPausesWithGame = true;
   bool m_occlusionEnabled = true;
   uint32_t m_occlusionLayers = CollisionLayers::kAllLayers;
