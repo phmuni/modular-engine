@@ -637,16 +637,22 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
         engine.setTaaSharpness(taaSharpness);
       ImGui::EndDisabled();
       if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("How much what TAA softens is sharpened back. Not while FSR upscales: it has its own.");
+        ImGui::SetTooltip("How much what TAA softens is sharpened back. Also sharpens what TAAU upscales.");
+      // With TAA on, TAAU does the upscaling and FSR is skipped (see PostProcess), so its controls do nothing
+      ImGui::BeginDisabled(taa);
       bool fsr = engine.fsr();
-      if (ImGui::Checkbox("FSR upscaling", &fsr))
+      if (ImGui::Checkbox("FSR 1.0", &fsr))
         engine.setFsr(fsr);
-      if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("AMD FidelityFX Super Resolution 1: upscales the scene when Render scale is below 100%%");
+      ImGui::EndDisabled();
+      if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip(taa ? "Not used while TAA is on: TAAU upscales the scene instead"
+                              : "AMD FidelityFX Super Resolution 1.0: upscales the scene when Render scale is below 100%%");
+      ImGui::BeginDisabled(taa || !fsr);
       float sharpness = engine.fsrSharpness();
-      if (ImGui::SliderFloat("FSR sharpness", &sharpness, kMinFsrSharpness, kMaxFsrSharpness, "%.2f stops"))
+      if (ImGui::SliderFloat("FSR 1.0 sharpness", &sharpness, kMinFsrSharpness, kMaxFsrSharpness, "%.2f stops"))
         engine.setFsrSharpness(sharpness);
-      if (ImGui::IsItemHovered())
+      ImGui::EndDisabled();
+      if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ImGui::SetTooltip("RCAS sharpening: 0 is the sharpest, each stop halves it (AMD's default is 0.2)");
     }
     // Levels of detail (Model > Level of detail): how soon far models take their simplified versions

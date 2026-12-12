@@ -1078,10 +1078,10 @@ function engine.windowSize() end
 ---@return { width: integer, height: integer }[]
 function engine.resolutions() end
 
----The 3D scene is drawn at the framebuffer's pixels times this scale and stretched onto the window with linear
----Sets the 3D scene's render scale relative to the display size. Below 1 is faster (upscaled linearly, with FSR 1 when
----TAA is off, or reconstructed at display size by TAAU when TAA is on); above 1 supersamples. Clamped to 0.5 to 2;
----1 by default. The editor and the game UI keep drawing at the framebuffer's own size.
+---The 3D scene is drawn at the framebuffer's pixels times this scale. Below 1 is faster: the picture is stretched onto
+---the window linearly, by FSR 1 when it is on and TAA is off, or rebuilt at the window's size by TAAU when TAA is on.
+---Above 1 is sharper (supersampling). Clamped to 0.5 to 2; 1 by default. The editor and the game UI keep drawing at
+---the framebuffer's own size.
 ---@param scale number
 function engine.setRenderScale(scale) end
 

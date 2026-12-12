@@ -173,7 +173,8 @@ struct PlayerSettings::Impl {
     add(std::move(setting));
   }
 
-  void addToggle(const char *name, const char *key, std::function<bool()> read, std::function<void(bool)> apply) {
+  void addToggle(const char *name, const char *key, std::function<bool()> read, std::function<void(bool)> apply,
+                 std::function<bool()> enabled = {}) {
     Setting setting;
     setting.name = name;
     setting.kind = Kind::Bool;
@@ -181,6 +182,7 @@ struct PlayerSettings::Impl {
     setting.read = [read] { return Value(read()); };
     setting.apply = [apply](const Value &value) { apply(asBool(value)); };
     setting.format = onOff;
+    setting.enabled = std::move(enabled);
     add(std::move(setting));
   }
 
@@ -297,7 +299,9 @@ struct PlayerSettings::Impl {
     addToggle("fxaa", "engine.fxaa", [this] { return engine.fxaa(); }, [this](bool on) { engine.setFxaa(on); });
     addToggle("taa", "engine.taa", [this] { return engine.taa(); }, [this](bool on) { engine.setTaa(on); });
     addToggle("ssr", "engine.ssr", [this] { return engine.ssr(); }, [this](bool on) { engine.setSsr(on); });
-    addToggle("fsr", "engine.fsr", [this] { return engine.fsr(); }, [this](bool on) { engine.setFsr(on); });
+    // With TAA on, TAAU upscales and FSR is skipped: the choice is kept but does nothing until TAA is off
+    addToggle("fsr", "engine.fsr", [this] { return engine.fsr(); }, [this](bool on) { engine.setFsr(on); },
+              [this] { return !engine.taa(); });
 
     {
       Setting setting;
@@ -308,8 +312,11 @@ struct PlayerSettings::Impl {
       setting.read = [this] { return Value(static_cast<double>(engine.fsrSharpness())); };
       setting.apply = [this](const Value &value) { engine.setFsrSharpness(static_cast<float>(asNumber(value))); };
       setting.format = [](const Value &value) { return twoDecimals(asNumber(value)); };
-      // FSR sharpens the upscale: it matters while FSR is on and the scene is drawn below full size
-      setting.enabled = [this] { return engine.fsr() && (engine.renderScale() < 1.0f - 1e-4f || engine.dynamicResolution().enabled); };
+      // FSR sharpens the upscale: it matters while FSR is on, TAA is off and the scene is drawn below full size
+      setting.enabled = [this] {
+        return engine.fsr() && !engine.taa() &&
+               (engine.renderScale() < 1.0f - 1e-4f || engine.dynamicResolution().enabled);
+      };
       add(std::move(setting));
     }
 

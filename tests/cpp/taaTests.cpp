@@ -251,7 +251,7 @@ void vertex(inout VertexData v) {
 const char *kDarkPatternWallShader = R"(
 void surface(inout Surface s) {
     float c = mod(floor(s.uv.x * 64.0) + floor(s.uv.y * 64.0), 2.0);
-    s.albedo = mix(vec3(0.05), vec3(0.28), c);
+    s.albedo = mix(vec3(0.02), vec3(0.6), c);
 }
 )";
 } // namespace
@@ -376,21 +376,22 @@ TEST_CASE(taa_uncovered_background_has_no_ghost) {
     const Picture off = readPicture(dir + "/off.bmp");
     CHECK_EQ(on.width, off.width);
     CHECK_EQ(on.height, off.height);
-    // Check the central region where the ball was (away from its new position on the right):
-    // any pixel brighter than the wall's own brightest pixel in the TAA-off reference is a ghost of the ball
+    // The central region where the ball was (away from its new position on the right). Variance clipping keeps a
+    // ghost inside the fine pattern's own range, so no single pixel stands out; but it holds every pixel at the bright
+    // side of that range, which lifts the region's mean. The current sample alone (what depth rejection gives) only
+    // blurs the pattern a little, which leaves the mean where the TAA-off picture has it.
     const int x0 = on.width / 2 - 40, x1 = on.width / 2 + 40;
     const int y0 = on.height / 2 - 40, y1 = on.height / 2 + 40;
-    float maxWallLight = 0.0f;
-    for (int y = y0; y <= y1; ++y)
-      for (int x = x0; x <= x1; ++x)
-        maxWallLight = std::max(maxWallLight, lightOf(off.pixels[size_t(y) * off.width + x]));
-    int ghostPixels = 0;
+    double sumOn = 0.0, sumOff = 0.0;
     for (int y = y0; y <= y1; ++y)
       for (int x = x0; x <= x1; ++x) {
-        if (lightOf(on.pixels[size_t(y) * on.width + x]) > maxWallLight + 12.0f)
-          ++ghostPixels;
+        sumOn += lightOf(on.pixels[size_t(y) * on.width + x]);
+        sumOff += lightOf(off.pixels[size_t(y) * off.width + x]);
       }
-    CHECK_EQ(ghostPixels, 0);
+    const double count = double(x1 - x0 + 1) * double(y1 - y0 + 1);
+    const double lift = (sumOn - sumOff) / count;
+    std::printf("[taa_uncovered_background_has_no_ghost] mean light on %.2f, off %.2f\n", sumOn / count, sumOff / count);
+    CHECK(lift < 3.0);
     CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });
 }

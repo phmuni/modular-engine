@@ -923,7 +923,8 @@ uint32_t ResourceSystem::customMotionHandle(uint32_t shaderHandle) {
     std::unique_ptr<Shader> motion = buildCustomMotionShader(custom, custom.code);
     if (!motion) {
       custom.motionFailed = true;
-      LOG_E("[Shader] %s: its motion variant did not compile; parts using it fall back to rigid/skinned motion",
+      LOG_W("[Shader] %s: vertex() does not compile in TAA's motion pass (it uses something only the lit shader has); "
+            "its parts are followed as if vertex() did not move them",
             custom.path.c_str());
       return 0;
     }

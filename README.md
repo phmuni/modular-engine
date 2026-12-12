@@ -2605,6 +2605,9 @@ project's and the player's choices and use the defaults.
   MSAA's resolve and before bloom and tone mapping ([`taa.h`](src/rendering/taa.h)). With MSAA off it costs about what
   MSAA 2x does; with both on, the costs add up. What moves by itself — rigid models, animated ones, and custom shaders
   with a `vertex()` function — is followed; see-through surfaces are not, so they soften a little more as they move.
+  TAA runs `vertex()` again in its motion pass, where only `time` and the material's parameters exist: a `vertex()`
+  that reads something only the lit shader has (such as `useInstancing`) logs a warning and its parts are followed as
+  if it did not move them.
   Previous-frame depth rejection clears disoccluded background without ghosting, and the blend weight rises with pixel
   velocity to keep fast motion crisp. Particles are drawn after it.
 - **TAAU (temporal upscaling)** turns on automatically whenever TAA is on and the render size is smaller than the
@@ -2725,7 +2728,7 @@ document, which has one entry per player setting (see below):
 | --- | --- |
 | `settings.<name>` | The value of a setting: a number, a boolean, or a choice's value. A number also works as `data-value="settings.masterVolume"` on `<input type="range">` (with `min`, `max` and `step` of the setting) |
 | `labels.<name>` | Its text for the screen: `MSAA 4x`, `1920 x 1080`, `75%`, `On` |
-| `enabled.<name>` | Whether it matters now (`data-class-disabled="!enabled.fsrSharpness"`): FSR's sharpness needs FSR on and a Render scale below 100 %, the Window size is fixed in fullscreen, the AO quality needs AO on |
+| `enabled.<name>` | Whether it matters now (`data-class-disabled="!enabled.fsrSharpness"`): FSR needs TAA off, its sharpness also FSR on and a Render scale below 100 %, the Window size is fixed in fullscreen, the AO quality needs AO on |
 | `screen` | The screen shown: `main` when the menu opens. Use `data-if="screen == 'options'"` on a `div` for each screen |
 
 | Event | What it does |

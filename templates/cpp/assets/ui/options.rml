@@ -8,7 +8,7 @@
      pause menu, named after this file (options):
        settings.<name>   the value of an option (a slider can be data-value="settings.masterVolume")
        labels.<name>     its text: "MSAA 4x", "75%", "On"
-       enabled.<name>    whether it matters now (the FSR sharpness only while FSR is on)
+       enabled.<name>    whether it matters now (FSR only while TAA is off, its sharpness only while FSR is on)
      and the events set('name', value), step('name', 1) and toggle('name'). The options are listed in the README
      (settings.names() in Lua); what the player chooses is saved. This file is yours: remove what your game has no use
      for, and change pauseMenu.rcss for the style. -->
@@ -80,8 +80,8 @@
 				<button class="toggle" data-class-on="settings.taa" data-event-click="toggle('taa')">
 					TAA <span class="state">{{ labels.taa }}</span>
 				</button>
-				<!-- FSR 1 upscaling and its sharpening, in effect when the scene renders below 100% -->
-				<button class="toggle" data-class-on="settings.fsr" data-event-click="toggle('fsr')">
+				<!-- FSR 1 upscaling and its sharpening, in effect when the scene renders below 100% and TAA is off -->
+				<button class="toggle" data-class-on="settings.fsr" data-class-disabled="!enabled.fsr" data-event-click="toggle('fsr')">
 					FSR <span class="state">{{ labels.fsr }}</span>
 				</button>
 				<div class="row" data-class-disabled="!enabled.fsrSharpness">
