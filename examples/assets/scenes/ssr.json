@@ -1,0 +1,603 @@
+{
+  "format": "modular-engine-scene",
+  "version": 2,
+  "entities": [
+    {
+      "name": "Sky",
+      "components": {
+        "Skybox": {
+          "color": [0.02, 0.025, 0.04],
+          "ambientColor": [0.18, 0.2, 0.28],
+          "ambientIntensity": 0.08,
+          "environmentIntensity": 0.35,
+          "ssaoRadius": 0.6,
+          "ssaoIntensity": 1.0,
+          "ssr": {
+            "enabled": true,
+            "quality": "medium",
+            "maxDistance": 30.0,
+            "thickness": 0.3,
+            "maxRoughness": 0.5,
+            "intensity": 1.0,
+            "halfResolution": true
+          }
+        }
+      }
+    },
+    {
+      "name": "Camera",
+      "components": {
+        "Transform": {},
+        "Camera": {
+          "active": true,
+          "position": [0.0, 2.3, 9.5],
+          "pitch": -11.0,
+          "fov": 52.0
+        }
+      }
+    },
+    {
+      "name": "Wet Stone Floor",
+      "components": {
+        "Transform": {
+          "position": [0.0, -0.25, 0.0],
+          "scale": [16.0, 0.5, 24.0]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.16, 0.17, 0.19],
+              "roughness": 0.14,
+              "metallic": 0.08,
+              "textures": {
+                "normal": "../assets/textures/bumps_normal.png"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Polished Metal Strip",
+      "components": {
+        "Transform": {
+          "position": [0.0, 0.015, -0.5],
+          "scale": [2.2, 0.03, 21.0]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.72, 0.74, 0.78],
+              "roughness": 0.06,
+              "metallic": 0.95
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Back Wall",
+      "components": {
+        "Transform": {
+          "position": [0.0, 4.0, -11.5],
+          "scale": [16.0, 8.0, 0.6]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.14, 0.14, 0.16],
+              "roughness": 0.85,
+              "metallic": 0.0,
+              "textures": {
+                "normal": "../assets/textures/bumps_normal.png"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Left Wall",
+      "components": {
+        "Transform": {
+          "position": [-8.0, 4.0, 0.0],
+          "scale": [0.6, 8.0, 24.0]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.13, 0.13, 0.15],
+              "roughness": 0.85,
+              "metallic": 0.0,
+              "textures": {
+                "normal": "../assets/textures/bumps_normal.png"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Right Wall",
+      "components": {
+        "Transform": {
+          "position": [8.0, 4.0, 0.0],
+          "scale": [0.6, 8.0, 24.0]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.13, 0.13, 0.15],
+              "roughness": 0.85,
+              "metallic": 0.0,
+              "textures": {
+                "normal": "../assets/textures/bumps_normal.png"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Ceiling",
+      "components": {
+        "Transform": {
+          "position": [0.0, 8.0, 0.0],
+          "scale": [16.6, 0.5, 24.0]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.1, 0.1, 0.12],
+              "roughness": 0.9,
+              "metallic": 0.0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Pillar Front Left",
+      "components": {
+        "Transform": {
+          "position": [-3.6, 3.8, 3.0],
+          "scale": [0.95, 7.6, 0.95]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.24, 0.23, 0.22],
+              "roughness": 0.72,
+              "metallic": 0.05,
+              "textures": {
+                "normal": "../assets/textures/bumps_normal.png"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Pillar Front Right",
+      "components": {
+        "Transform": {
+          "position": [3.6, 3.8, 3.0],
+          "scale": [0.95, 7.6, 0.95]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.24, 0.23, 0.22],
+              "roughness": 0.72,
+              "metallic": 0.05,
+              "textures": {
+                "normal": "../assets/textures/bumps_normal.png"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Pillar Mid Left",
+      "components": {
+        "Transform": {
+          "position": [-3.6, 3.8, -2.5],
+          "scale": [0.95, 7.6, 0.95]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.24, 0.23, 0.22],
+              "roughness": 0.72,
+              "metallic": 0.05,
+              "textures": {
+                "normal": "../assets/textures/bumps_normal.png"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Pillar Mid Right",
+      "components": {
+        "Transform": {
+          "position": [3.6, 3.8, -2.5],
+          "scale": [0.95, 7.6, 0.95]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.24, 0.23, 0.22],
+              "roughness": 0.72,
+              "metallic": 0.05,
+              "textures": {
+                "normal": "../assets/textures/bumps_normal.png"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Pillar Far Left",
+      "components": {
+        "Transform": {
+          "position": [-3.6, 3.8, -8.0],
+          "scale": [0.95, 7.6, 0.95]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.24, 0.23, 0.22],
+              "roughness": 0.72,
+              "metallic": 0.05,
+              "textures": {
+                "normal": "../assets/textures/bumps_normal.png"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Pillar Far Right",
+      "components": {
+        "Transform": {
+          "position": [3.6, 3.8, -8.0],
+          "scale": [0.95, 7.6, 0.95]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.24, 0.23, 0.22],
+              "roughness": 0.72,
+              "metallic": 0.05,
+              "textures": {
+                "normal": "../assets/textures/bumps_normal.png"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Torch Front Left",
+      "components": {
+        "Transform": {
+          "position": [-2.95, 2.7, 3.0],
+          "scale": [0.28, 0.45, 0.28]
+        },
+        "Model": {
+          "path": "../assets/models/sphere/sphere.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [1.0, 0.55, 0.15],
+              "emission": { "color": [1.0, 0.48, 0.1], "strength": 6.5 },
+              "roughness": 0.9
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Torch Front Right",
+      "components": {
+        "Transform": {
+          "position": [2.95, 2.7, 3.0],
+          "scale": [0.28, 0.45, 0.28]
+        },
+        "Model": {
+          "path": "../assets/models/sphere/sphere.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [1.0, 0.55, 0.15],
+              "emission": { "color": [1.0, 0.48, 0.1], "strength": 6.5 },
+              "roughness": 0.9
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Torch Mid Left",
+      "components": {
+        "Transform": {
+          "position": [-2.95, 2.7, -2.5],
+          "scale": [0.28, 0.45, 0.28]
+        },
+        "Model": {
+          "path": "../assets/models/sphere/sphere.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [1.0, 0.55, 0.15],
+              "emission": { "color": [1.0, 0.48, 0.1], "strength": 6.5 },
+              "roughness": 0.9
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Torch Mid Right",
+      "components": {
+        "Transform": {
+          "position": [2.95, 2.7, -2.5],
+          "scale": [0.28, 0.45, 0.28]
+        },
+        "Model": {
+          "path": "../assets/models/sphere/sphere.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [1.0, 0.55, 0.15],
+              "emission": { "color": [1.0, 0.48, 0.1], "strength": 6.5 },
+              "roughness": 0.9
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Altar Brazier",
+      "components": {
+        "Transform": {
+          "position": [0.0, 1.8, -8.5],
+          "scale": [0.9, 1.8, 0.9]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.25, 0.55, 1.0],
+              "emission": { "color": [0.3, 0.65, 1.0], "strength": 4.5 },
+              "roughness": 0.2,
+              "metallic": 0.2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Torch Light Front Left",
+      "components": {
+        "Transform": {
+          "position": [-2.7, 2.8, 3.0]
+        },
+        "Light": {
+          "type": "point",
+          "color": [1.0, 0.55, 0.2],
+          "intensity": 5.5,
+          "range": 14.0,
+          "castShadows": true,
+          "shadowRange": 14.0
+        }
+      }
+    },
+    {
+      "name": "Torch Light Front Right",
+      "components": {
+        "Transform": {
+          "position": [2.7, 2.8, 3.0]
+        },
+        "Light": {
+          "type": "point",
+          "color": [1.0, 0.55, 0.2],
+          "intensity": 5.5,
+          "range": 14.0,
+          "castShadows": false
+        }
+      }
+    },
+    {
+      "name": "Torch Light Mid Left",
+      "components": {
+        "Transform": {
+          "position": [-2.7, 2.8, -2.5]
+        },
+        "Light": {
+          "type": "point",
+          "color": [1.0, 0.52, 0.18],
+          "intensity": 5.5,
+          "range": 14.0,
+          "castShadows": false
+        }
+      }
+    },
+    {
+      "name": "Torch Light Mid Right",
+      "components": {
+        "Transform": {
+          "position": [2.7, 2.8, -2.5]
+        },
+        "Light": {
+          "type": "point",
+          "color": [1.0, 0.52, 0.18],
+          "intensity": 5.5,
+          "range": 14.0,
+          "castShadows": true,
+          "shadowRange": 14.0
+        }
+      }
+    },
+    {
+      "name": "Altar Light",
+      "components": {
+        "Transform": {
+          "position": [0.0, 3.2, -8.0]
+        },
+        "Light": {
+          "type": "point",
+          "color": [0.35, 0.65, 1.0],
+          "intensity": 4.5,
+          "range": 16.0,
+          "castShadows": false
+        }
+      }
+    },
+    {
+      "name": "Water Pool Basin",
+      "components": {
+        "Transform": {
+          "position": [-2.6, -0.35, 1.0],
+          "scale": [3.0, 0.25, 3.6]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.1, 0.14, 0.16],
+              "roughness": 0.9
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Pool Bottom Relic",
+      "components": {
+        "Transform": {
+          "position": [-2.4, -0.02, 1.4],
+          "scale": [0.6, 0.18, 0.6]
+        },
+        "Model": {
+          "path": "../assets/models/sphere/sphere.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [1.0, 0.85, 0.25],
+              "emission": { "color": [1.0, 0.8, 0.2], "strength": 3.5 },
+              "roughness": 0.3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Pool Standing Post",
+      "components": {
+        "Transform": {
+          "position": [-2.8, 0.9, 0.2],
+          "scale": [0.42, 2.2, 0.42]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.35, 0.32, 0.3],
+              "roughness": 0.65
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Water Pool",
+      "components": {
+        "Transform": {
+          "position": [-2.6, 0.35, 1.0],
+          "scale": [2.8, 1.0, 3.4]
+        },
+        "Model": {
+          "path": "../assets/models/grid/grid.obj",
+          "parts": [
+            {
+              "part": 0,
+              "shader": "shaders/examples/water.glsl"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Glass Panel",
+      "components": {
+        "Transform": {
+          "position": [2.4, 1.25, 1.6],
+          "rotation": [0.0, -18.0, 0.0],
+          "scale": [2.0, 2.3, 0.08]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "shader": "shaders/examples/glass.glsl"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Orb Behind Glass",
+      "components": {
+        "Transform": {
+          "position": [2.6, 1.2, -0.3],
+          "scale": [0.55, 0.55, 0.55]
+        },
+        "Model": {
+          "path": "../assets/models/sphere/sphere.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [1.0, 0.2, 0.35],
+              "emission": { "color": [1.0, 0.2, 0.35], "strength": 5.0 },
+              "roughness": 0.2
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

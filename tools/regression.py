@@ -61,6 +61,7 @@ CASES = {
     "scene-streaming": ["scene", "../examples/assets/games/knight/scenes/streaming.json"],  # the hub with the first area streamed in (area A, 20 away)
     "scene-dungeon": ["scene", "../examples/assets/scenes/dungeon.json"],  # rooms and corridors of walls with ~400 props, most hidden (occlusion culling)
     "scene-many-lights":["scene", "../examples/assets/scenes/many_lights.json"],  # 180 colored point lights (clustered), 5 with shadows, metal and rough balls
+    "scene-ssr": ["scene", "../examples/assets/scenes/ssr.json"],  # dark wet stone hall with polished metal strip, pillars and emissive torches (SSR)
 }
 
 SCREENSHOT_SECONDS = 2.0     # 120 fixed frames

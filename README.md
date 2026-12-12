@@ -1745,11 +1745,12 @@ print(e:shader(), e:shaderParam("dissolve"))
 e:setShader(nil)                                              -- standard shader again
 ```
 
-The file is GLSL 330 with a few additions, all optional (but it needs at least one of the two functions). [`examples/assets/shaders/examples/`](examples/assets/shaders/examples/) has three: `water.glsl` (waves and a see-through tint), `hologram.glsl` (emission, alpha and scan lines) and `dissolve.glsl` (a noise threshold with a burning edge). [`examples/assets/scenes/custom_shaders.json`](examples/assets/scenes/custom_shaders.json) shows them.
+The file is GLSL 330 with a few additions, all optional (but it needs at least one of the two functions). [`examples/assets/shaders/examples/`](examples/assets/shaders/examples/) has four: `water.glsl` (waves, refraction and a see-through tint), `glass.glsl` (clear refractive pane), `hologram.glsl` (emission, alpha and scan lines) and `dissolve.glsl` (a noise threshold with a burning edge). [`examples/assets/scenes/custom_shaders.json`](examples/assets/scenes/custom_shaders.json) shows them.
 
 ```glsl
 #pragma blend                          // draw with alpha blending (the transparent pass)
 #pragma noshadow                       // the part casts no shadow (see below)
+#pragma noscreenreflections            // transparent parts skip screen-space reflections
 
 uniform vec3 tintColor = vec3(1.0);    // parameters: float, vec2, vec3, vec4 and sampler2D, one per line, with a default
 uniform float speed = 1.0;
@@ -1771,6 +1772,7 @@ void surface(inout Surface s) {        // after base color and textures, before 
 | `albedo` (vec3), `alpha` | the base color after the texture and tint, and its opacity (alpha only shows with `#pragma blend`, or as `discard` and alpha-masked materials) |
 | `emission` (vec3) | starts at zero and is added to the material's own emission; HDR values glow (and bloom) |
 | `metallic`, `roughness`, `occlusion` | the PBR values after the material's factors and textures (`metallic` 0 dielectric to 1 metal, `roughness` 0 mirror to 1 matte, `occlusion` 1 unoccluded; it darkens the ambient light only) |
+| `refraction` | 0 to 1 refraction strength for transparent (`#pragma blend`) surfaces (0: standard alpha blending; > 0 bends the opaque background by the surface normal and depth behind it while keeping reflections at full strength) |
 | `normal` | world space, after the normal map; changing it changes the lighting |
 | `uv`, `worldPos`, `viewDir` | read-only in practice: texture coordinates, world position, the direction to the camera |
 
@@ -1783,7 +1785,7 @@ Paths are relative to `assets/` like any asset path. Files shipped with the engi
 - **Caching.** One program is compiled per file and variant (normal, and alpha mask when a cut-out part uses it); every part using the file shares it, with its own parameter values, and parts are grouped by program for drawing.
 - **Editor.** Each part's Material section has a Shader field (type a path, or drop a `.glsl` from the asset browser), a Reset button, and a widget per parameter read from the `uniform` lines (a drag field per float or vector, a color picker for names with "color", a path field and drop target for textures). "Apply to All Submeshes" has one for the whole model. Changes are one undo step each. Scenes and prefabs save the shader and its values with the part, and a linked prefab instance's change of them counts as an override.
 - **Shadows.** Parts with a custom shader are drawn into the shadow maps (the sun's cascades and the point lights' cube maps) through a variant of the depth shaders with your file injected: `vertex()` moves the vertices as in the lit pass, so waves show in the shadow, and `surface()` runs only for its alpha, so a `discard` leaves a hole in it (a dissolve casts a dissolving shadow). A low `alpha` cuts the shadow below 0.5 too, except in files with `#pragma blend`, whose see-through surfaces keep their shadow. In the shadow pass the surface starts with a white albedo and an alpha of 1 (the material's textures are not read), `viewDir` points at the camera and `time` and your parameters are the same. `#pragma noshadow` takes the part out of the shadow maps, which suits water (the example has it); the other parts of a model still cast theirs, and parts without a custom shader cast exactly as before. A file that only the lit shader can compile (it uses something from it, such as `numLights`) keeps working, and its parts cast the shadow of their original geometry, with a warning in the log. A point light's cube map is drawn again every frame while such a part is in its range (the shader's clock moves).
-- **Limits.** Frustum culling uses the original mesh bounds, so a large `vertex()` offset can make a model vanish at the screen's edge. Parts with `#pragma blend` are sorted per entity like other transparent draws, not per triangle. Texture parameters use texture units 10 to 14 (5 per material; unit 15 holds the ambient occlusion, and unit 16 the skinning joints in the vertex stage); `int` and `bool` uniforms are not parameters (they keep the shader's own value).
+- **Limits.** Frustum culling uses the original mesh bounds, so a large `vertex()` offset can make a model vanish at the screen's edge. Parts with `#pragma blend` are sorted per entity like other transparent draws, not per triangle. Texture parameters use texture units 10 to 13 (4 per material; unit 14 holds SSR, unit 15 holds the ambient occlusion, and unit 16 the skinning joints in the vertex stage); `int` and `bool` uniforms are not parameters (they keep the shader's own value).
 
 ### Skybox
 
@@ -2279,7 +2281,82 @@ on, and its quality, are the player's: `project.json` sets the game's defaults, 
 "ssaoQuality": "medium", "ssaoMethod": "gtao" }` (all optional), and the pause menu's Options has an **Ambient occlusion** Off / Low /
 Medium / High selector, kept in the save data (`engine.ssao`, `engine.ssaoQuality`, `engine.ssaoMethod`), which wins over the project's. In
 the editor, Settings > Interface has the same controls plus **Show AO only**, to tune the radius and intensity.
-Custom surface shaders keep texture units 10 to 14 for their texture parameters (5 per material); unit 15 holds the AO.
+Custom surface shaders keep texture units 10 to 13 for their texture parameters (4 per material); unit 14 holds SSR and unit 15 holds the AO.
+
+### Screen-space reflections and refraction
+
+Screen-space reflections (SSR) are **off by default**: when turned on, glossy opaque surfaces (wet stone, polished
+metal, puddles) and transparent surfaces (water, glass) reflect what is currently on the screen — including moving
+characters, pillars, and torches — instead of only the sky and static baked reflection probes. Where a reflection ray
+misses or leaves the screen, the surface falls back smoothly to the probes and sky. With SSR off and no material using
+refraction, no extra pass or texture is allocated and the rendered image is identical.
+
+**Opaque surfaces.** When SSR is on, the shared depth prepass (`DepthPrepass`) attaches an `RGBA16F` surface buffer
+holding octahedral-encoded view-space normals, roughness, and a lit-surface mask. Before the lit passes run,
+[`ssr.frag`](assets/shaders/ssr.frag) marches each glossy pixel's reflection ray in screen space (perspective-correct
+linear depth, 5 binary refinement steps) and samples the previous frame's resolved HDR color (or TAA's gathered
+picture) reprojected by the camera's motion. [`ssrUpsample.frag`](assets/shaders/ssrUpsample.frag) then brings the
+result to the render size with a depth-aware upsample whose blur widens with roughness. In the lit shader
+(`environmentLight`), the SSR radiance replaces the probe reflection by its confidence, so Fresnel, the BRDF table,
+roughness, and specular occlusion all still apply.
+
+**Transparent surfaces (water and glass).** Because transparent surfaces are not in the opaque prepass, a frame that
+draws at least one transparent part needing SSR or refraction copies the HDR scene color (after opaque, sky, and
+decals, resolving MSAA) into a single-sample `RGBA16F` texture (`PROFILE_GPU("opaque copy")`). Transparent draws then
+use a dedicated `#define TRANSPARENT_SSR` shader variant that traces reflections inline (16 steps + 5 binary steps)
+against the opaque prepass depth and samples this frame's opaque copy directly. A material can opt out with
+`entity:setScreenReflections(false)` (`Material::screenReflections`, default `true`) or `#pragma noscreenreflections`
+in a custom shader; if no transparent part needs SSR or refraction, no opaque copy is made.
+
+**Refraction.** Refraction is a material property (`entity:setRefraction(strength)`, `0..1`, default `0`, or
+`s.refraction` in a custom `surface()` shader) and works whether SSR is on or off. When `refraction > 0`, the
+transparent fragment offsets its screen UV by its view-space normal scaled by `refraction` and the depth to the opaque
+surface behind it, falling back to no offset if the offset lands on an object in front of the surface. It composes the
+refracted background itself while keeping specular reflections at full strength (not faded by alpha). The example
+shaders [`water.glsl`](examples/assets/shaders/examples/water.glsl) and
+[`glass.glsl`](examples/assets/shaders/examples/glass.glsl) demonstrate both refraction and transparent SSR.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `quality` | `"medium"` | `"low"`, `"medium"` or `"high"`: 16, 32 or 64 ray steps (plus 5 refinement steps) |
+| `maxDistance` | 30 | world units a reflection ray travels (1 to 200) |
+| `thickness` | 0.3 | assumed thickness of depth-buffer surfaces in world units (0.01 to 5) |
+| `maxRoughness` | 0.5 | rougher surfaces get no SSR (full strength up to 0.6 of this, faded to 0 at it; 0 to 1) |
+| `intensity` | 1 | how much SSR replaces probes on a hit (0 to 1) |
+| `halfResolution` | `true` | trace at half the render size then upsample with a depth-aware filter |
+
+```cpp
+engine.setSsr(true);                          // engine.ssr()
+SsrSettings ssr = engine.ssrSettings();
+ssr.quality = SsrQuality::High;
+ssr.maxDistance = 40.0f;
+engine.setSsrSettings(ssr);                   // clamped to the limits above; NaN returns to default
+pane.setRefraction(0.2f);                     // 0..1 on transparent materials
+pane.setScreenReflections(false);             // opt a transparent part out of SSR
+```
+
+```lua
+engine.setSsr(true)                           -- engine.ssr()
+engine.setSsrSettings { quality = "high", maxDistance = 40 } -- only the fields given change; engine.ssrSettings()
+pane:setRefraction(0.2)
+pane:setScreenReflections(false)
+```
+
+The scene's `Skybox` component stores whether SSR is enabled and its settings so a level can carry its own (saved in
+the scene JSON under `Skybox.ssr`). The player setting `"ssr"` (`engine.ssr` in save data) lets an options menu toggle
+it. In the editor, Settings > Interface exposes **Screen-space reflections** and its parameters, the Material inspector
+exposes **Screen reflections** and **Refraction**, and Debug views has **Show SSR** to inspect the raw reflected
+radiance times confidence.
+
+With SSR off and no refracting transparent material, the extra cost is 0 ms.
+
+**Limits (out of scope):**
+- Transparent surfaces do not reflect or refract other transparent surfaces or particles.
+- No planar reflections, caustics, underwater fog, or chromatic dispersion; probes and the sky cover off-screen rays.
+- No hierarchical depth (Hi-Z) tracing, standalone temporal SSR accumulation, or per-object motion vectors for moving
+  reflectors (TAA smooths the interleaved-gradient-noise jitter when enabled; moving objects may lag one frame in
+  opaque reflections).
+- No dynamic reflection probes or ray tracing.
 
 ### Volumetric fog
 
