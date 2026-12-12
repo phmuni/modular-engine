@@ -25,6 +25,7 @@ examples/assets/models/*
 !examples/assets/models/alien/
 !examples/assets/models/tentacle/
 !examples/assets/models/knight/
+!examples/assets/models/banner/
 
 # Temporary files
 *.log
@@ -38,6 +39,7 @@ examples/assets/models/*
 !examples/assets/models/alien/*.glb
 !examples/assets/models/tentacle/*.glb
 !examples/assets/models/knight/*.glb
+!examples/assets/models/banner/*.glb
 
 # IDEs
 .vscode/

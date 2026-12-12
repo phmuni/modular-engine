@@ -1347,6 +1347,55 @@ C++: `GameEntity::lookAt(point | entity, LookAtOptions)`, `stopLookAt()`, `isLoo
   attack. About 2.5 microseconds per entity per frame while it is on. The enemy knight
   ([`enemy_knight.lua`](examples/assets/games/knight/scripts/enemy_knight.lua)) calls it while it sees the player and lets go when it does not.
 
+### Spring bones
+
+Secondary motion for capes, hair, ropes, tails and banners: a `SpringBones` component on an animated model simulates every
+skeleton node below each chain's `root` bone in world space after the animation (and after look-at and ragdoll overrides), so
+moving or turning the character makes the chain lag, hang with gravity, spring back toward the animated pose, and stay out of
+simple sphere and capsule colliders attached to bones of the same skeleton.
+
+In a scene or prefab (`"SpringBones"`):
+
+```json
+"SpringBones": {
+  "chains": [
+    { "root": "cape_1", "stiffness": 1.5, "drag": 0.3, "gravity": [0, -1, 0], "radius": 0.03 }
+  ],
+  "colliders": [
+    { "bone": "chest", "offset": [0, 0.1, 0], "tail": [0, 0.5, 0], "radius": 0.18 }
+  ],
+  "weight": 1.0
+}
+```
+
+From Lua (or `springBones = { ... }` in `engine.create`):
+
+```lua
+banner:setSpringBones({
+  chains = { { root = "banner_root", stiffness = 1.2, drag = 0.35, gravity = vec3(0, -1, 0), radius = 0.03 } },
+  colliders = { { bone = "chest", offset = vec3(0, 0.1, 0), tail = vec3(0, 0.5, 0), radius = 0.18 } },
+  weight = 1.0
+})
+banner:resetSpringBones()   -- snap back to the animated pose on the next update (no swing)
+banner:removeSpringBones()
+```
+
+C++: `SpringBones`, `SpringChain`, `SpringCollider` (`src/components/springBones.h`), `GameEntity::setSpringBones` /
+`removeSpringBones` / `resetSpringBones`, `Engine::setSpringBones` / `removeSpringBones` / `resetSpringBones`, and
+`EntityDesc::springBones`. Setting `SpringBones` adds an `Animator` automatically if the entity does not have one yet.
+
+- **Fixed steps & reset**: simulated in fixed `1/60 s` substeps (up to 4 per pose, keeping leftover time so behavior does not
+  depend on FPS). Chains snap back to the animated pose with zero velocity when the state is new, the component or model
+  changes, `deltaTime > 0.25 s`, the entity jumps more than 2 m between poses (a teleport), or `resetSpringBones()` is called.
+  While paused (`deltaTime == 0`), the last simulated rotations are held so the pose does not jump.
+- **Colliders & ragdoll**: a collider with `tail == offset` is a sphere; otherwise a capsule from `offset` to `tail` in that
+  bone's space (entity scale applies to the radius; bone scale does not). Bones owned by an active ragdoll override
+  (`weight >= 0.999`) are left to the ragdoll. Missing bone names log one warning per entity and name and are ignored.
+- **Editor**: add or edit chains and colliders in the **Spring Bones** inspector section, and enable **Settings > Debug views >
+  Show spring bones** to draw simulated chains and colliders. Demo scene: [`spring_bones.json`](examples/assets/scenes/spring_bones.json).
+- **Not included**: collision with the physics world (walls, floor) or other characters, wind, vertex cloth simulation, gizmo
+  editing of chains, or simulation while the editor is frozen.
+
 ### Bone sockets, weapon hitboxes and hidden parts
 
 **Sockets.** An entity can follow a bone of an animated model instead of the model's origin: a sword in a hand, a helmet on a

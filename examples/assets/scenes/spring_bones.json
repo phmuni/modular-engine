@@ -1,0 +1,223 @@
+{
+  "format": "modular-engine-scene",
+  "version": 2,
+  "entities": [
+    {
+      "name": "Camera",
+      "components": {
+        "Transform": {},
+        "Camera": {
+          "active": true,
+          "position": [0.0, 2.0, 5.5],
+          "pitch": -8.0,
+          "fov": 50.0,
+          "moveSpeed": 5.0
+        }
+      }
+    },
+    {
+      "name": "Sky",
+      "components": {
+        "Transform": {},
+        "Skybox": {
+          "color": [0.16, 0.22, 0.34],
+          "ambientColor": [0.25, 0.28, 0.34],
+          "ambientIntensity": 0.45
+        }
+      }
+    },
+    {
+      "name": "Sun",
+      "components": {
+        "Transform": {},
+        "Light": {
+          "type": "directional",
+          "direction": [-0.5, -1.0, -0.6],
+          "color": [1.0, 0.96, 0.9],
+          "intensity": 1.2,
+          "castShadows": true
+        }
+      }
+    },
+    {
+      "name": "Floor",
+      "components": {
+        "Transform": {
+          "position": [0.0, -0.1, 0.0],
+          "scale": [16.0, 0.2, 16.0]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.36, 0.38, 0.42]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Carrier",
+      "components": {
+        "Transform": {
+          "position": [0.0, 2.2, 0.0]
+        },
+        "Script": {
+          "path": "scripts/spring_carrier.lua"
+        }
+      }
+    },
+    {
+      "name": "Banner Stiff",
+      "components": {
+        "Transform": {
+          "position": [-1.2, 2.2, 0.0]
+        },
+        "Model": {
+          "path": "../assets/models/banner/banner.glb"
+        },
+        "Animator": {},
+        "SpringBones": {
+          "chains": [
+            {
+              "root": "banner_root",
+              "stiffness": 2.4,
+              "drag": 0.5,
+              "gravity": [0.0, -1.0, 0.0],
+              "radius": 0.03
+            }
+          ],
+          "colliders": [
+            {
+              "bone": "banner_root",
+              "offset": [0.0, -0.65, 0.22],
+              "tail": [0.0, -0.65, 0.22],
+              "radius": 0.22
+            }
+          ],
+          "weight": 1.0
+        },
+        "Parent": {
+          "parent": 4,
+          "local": {
+            "position": [-1.2, 0.0, 0.0]
+          }
+        }
+      }
+    },
+    {
+      "name": "Banner Medium",
+      "components": {
+        "Transform": {
+          "position": [0.0, 2.2, 0.0]
+        },
+        "Model": {
+          "path": "../assets/models/banner/banner.glb",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.18, 0.45, 0.72]
+            }
+          ]
+        },
+        "Animator": {},
+        "SpringBones": {
+          "chains": [
+            {
+              "root": "banner_root",
+              "stiffness": 1.0,
+              "drag": 0.35,
+              "gravity": [0.0, -1.0, 0.0],
+              "radius": 0.03
+            }
+          ],
+          "colliders": [
+            {
+              "bone": "banner_root",
+              "offset": [0.0, -0.65, 0.22],
+              "tail": [0.0, -0.65, 0.22],
+              "radius": 0.22
+            }
+          ],
+          "weight": 1.0
+        },
+        "Parent": {
+          "parent": 4,
+          "local": {
+            "position": [0.0, 0.0, 0.0]
+          }
+        }
+      }
+    },
+    {
+      "name": "Banner Loose",
+      "components": {
+        "Transform": {
+          "position": [1.2, 2.2, 0.0]
+        },
+        "Model": {
+          "path": "../assets/models/banner/banner.glb",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.8, 0.62, 0.18]
+            }
+          ]
+        },
+        "Animator": {},
+        "SpringBones": {
+          "chains": [
+            {
+              "root": "banner_root",
+              "stiffness": 0.25,
+              "drag": 0.2,
+              "gravity": [0.0, -1.0, 0.0],
+              "radius": 0.03
+            }
+          ],
+          "colliders": [
+            {
+              "bone": "banner_root",
+              "offset": [0.0, -0.65, 0.22],
+              "tail": [0.0, -0.65, 0.22],
+              "radius": 0.22
+            }
+          ],
+          "weight": 1.0
+        },
+        "Parent": {
+          "parent": 4,
+          "local": {
+            "position": [1.2, 0.0, 0.0]
+          }
+        }
+      }
+    },
+    {
+      "name": "Collider Sphere",
+      "components": {
+        "Transform": {
+          "position": [0.0, 1.55, 0.22],
+          "scale": [0.44, 0.44, 0.44]
+        },
+        "Model": {
+          "path": "../assets/models/sphere/sphere.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.75, 0.78, 0.82]
+            }
+          ]
+        },
+        "Parent": {
+          "parent": 4,
+          "local": {
+            "position": [0.0, -0.65, 0.22],
+            "scale": [0.44, 0.44, 0.44]
+          }
+        }
+      }
+    }
+  ]
+}
