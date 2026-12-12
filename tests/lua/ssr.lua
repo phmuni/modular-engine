@@ -1,10 +1,11 @@
--- ssr: screen-space reflections are off by default, settings clamp, player setting "ssr" toggles it, and wrong types
+-- ssr: player SSR permission is on by default, settings clamp, player setting "ssr" toggles it, and wrong types
 -- raise clear Lua errors naming the field.
 
 test.run(function()
   wait()
 
-  test.eq(engine.ssr(), false, "off by default")
+  test.eq(engine.ssr(), true, "player setting on by default")
+  test.eq(engine.ssrActive(), false, "off without a skybox: no scene asked for it, even with the player allowing it")
   local s = engine.ssrSettings()
   test.eq(s.quality, "medium", "default quality")
   test.near(s.maxDistance, 30.0, 1e-6, "default maxDistance")
@@ -13,8 +14,12 @@ test.run(function()
   test.near(s.intensity, 1.0, 1e-6, "default intensity")
   test.eq(s.halfResolution, true, "default halfResolution")
 
+  engine.setSsr(false)
+  test.eq(engine.ssr(), false)
+  test.eq(engine.ssrActive(), false)
   engine.setSsr(true)
   test.eq(engine.ssr(), true)
+  test.eq(engine.ssrActive(), false, "still off: the scene has no skybox asking for SSR")
   wait()
 
   -- Partial update leaves unspecified fields untouched

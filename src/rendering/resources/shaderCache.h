@@ -10,7 +10,7 @@
 namespace ShaderCache {
 
 constexpr uint32_t kMagic = 0x53484243u; // "SHBC"
-constexpr uint32_t kVersion = 1;
+constexpr uint32_t kVersion = 2;
 
 struct Entry {
   uint32_t binaryFormat = 0;
@@ -41,12 +41,16 @@ std::string makeKey(std::string_view vertexSource, std::string_view fragmentSour
 // Maps a cache key to <cacheRoot>/shaders/<fnv1a-hash>.bin.
 std::string entryPathForKey(const std::string &key);
 
-// Reads and validates a binary cache file (magic, version, format, length, payload).
-// Never logs an error; returns false on miss or corruption.
-bool readEntry(const std::string &path, Entry &out);
+// Reads and validates a binary cache file (magic, version, key hash, format, payload hash, length, payload).
+// Touches the file mtime on a valid hit; deletes the entry on corruption/mismatch and returns false.
+bool readEntry(const std::string &path, std::string_view expectedKey, Entry &out);
 
 // Atomically writes a binary cache file via a process+thread unique temp file and rename.
-bool writeEntry(const std::string &path, uint32_t binaryFormat, const std::vector<uint8_t> &binary);
+bool writeEntry(const std::string &path, std::string_view key, uint32_t binaryFormat,
+                const std::vector<uint8_t> &binary);
+
+// Deletes leftover *.tmp files, removes .bin entries older than maxAgeDays, and trims oldest .bin files above maxBytes.
+void pruneCache(const std::string &dir = {}, int maxAgeDays = 30, uint64_t maxBytes = 64ull * 1024ull * 1024ull);
 
 // Removes a cache entry from disk if present (ignores errors).
 void removeEntry(const std::string &path);

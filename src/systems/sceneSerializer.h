@@ -50,7 +50,10 @@ public:
             return json(*component);
           return std::nullopt;
         },
-        [this](Entity entity, const json &data) { m_componentManager.addInPlace<T>(entity) = data.get<T>(); },
+        [this](Entity entity, const json &data) {
+          T component = data.get<T>();
+          m_componentManager.addInPlace<T>(entity) = std::move(component);
+        },
         [this](Entity entity) { m_componentManager.removeComponent<T>(entity); });
   }
 
@@ -299,8 +302,8 @@ private:
   // entities as a file's "entities" list; `root` (a prefab's) is written without its parent, at the origin, and
   // without links to prefabs. `written` gets the entities that made it into the list, in order.
   json entitiesToJson(const std::vector<Entity> &entities, Entity root, std::vector<Entity> *written = nullptr) const;
-  bool writeFile(const std::string &path, json entities, bool withLayers = false,
-                 const SceneWorld &world = SceneWorld{}, const std::string &kind = {}) const;
+  bool writeFile(const std::string &path, json entities, const std::optional<json> &layersToWrite = std::nullopt,
+                 const SceneWorld &world = SceneWorld{}, const std::string &kind = {}, bool isGameLayer = false) const;
   std::optional<json> readFile(const std::string &path, bool log = true) const;
   // `keepIds`: the entries are a scene's, so each keeps its save id (SaveId), one it lacks made from its name; else
   // (copies, prefabs) the entities get none, and a new one when their scene is saved (assignSaveIds)

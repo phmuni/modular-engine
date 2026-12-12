@@ -357,6 +357,8 @@ void Engine::setRagdollSettings(Entity entity, const RagdollSettings &settings) 
 void Engine::removeRagdollSettings(Entity entity) { removeComponent<RagdollSettings>(entity); }
 
 void Engine::setSpringBones(Entity entity, const SpringBones &springs) {
+  if (!isAlive(entity))
+    return;
   SpringBones &target = has<SpringBones>(entity) ? get<SpringBones>(entity) : addComponent<SpringBones>(entity);
   target = springs;
   if (!has<Animator>(entity))

@@ -202,27 +202,16 @@ void Engine::setLodBias(float bias) { m_systemManager.getSystem<RenderSystem>().
 float Engine::lodBias() { return m_systemManager.getSystem<RenderSystem>().lodBias(); }
 void Engine::setSsaoDebugView(bool enabled) { m_systemManager.getSystem<RenderSystem>().setSsaoDebugView(enabled); }
 bool Engine::ssaoDebugView() { return m_systemManager.getSystem<RenderSystem>().ssaoDebugView(); }
-void Engine::setSsr(bool enabled) {
-  m_systemManager.getSystem<RenderSystem>().setSsrEnabled(enabled);
-  m_componentManager.forEachComponent<Skybox>([&](Entity entity, Skybox &skybox) {
-    if (has<Hidden>(entity))
-      return;
-    skybox.ssrEnabled = enabled;
-  });
-}
-bool Engine::ssr() {
+void Engine::setSsr(bool enabled) { m_systemManager.getSystem<RenderSystem>().setSsrEnabled(enabled); }
+bool Engine::ssr() { return m_systemManager.getSystem<RenderSystem>().ssrEnabled(); }
+bool Engine::ssrActive() {
+  const bool allowed = m_systemManager.getSystem<RenderSystem>().ssrEnabled();
   if (const Skybox *sky = findSceneSky())
-    return sky->ssrEnabled;
-  return m_systemManager.getSystem<RenderSystem>().ssrEnabled();
+    return allowed && sky->ssrEnabled;
+  return false; // a scene without a Skybox does not ask for SSR
 }
 void Engine::setSsrSettings(const SsrSettings &settings) {
-  const SsrSettings clamped = settings.clamped();
-  m_systemManager.getSystem<RenderSystem>().setSsrSettings(clamped);
-  m_componentManager.forEachComponent<Skybox>([&](Entity entity, Skybox &skybox) {
-    if (has<Hidden>(entity))
-      return;
-    skybox.ssr = clamped;
-  });
+  m_systemManager.getSystem<RenderSystem>().setSsrSettings(settings.clamped());
 }
 SsrSettings Engine::ssrSettings() {
   if (const Skybox *sky = findSceneSky())

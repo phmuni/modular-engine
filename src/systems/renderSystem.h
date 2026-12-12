@@ -130,7 +130,8 @@ public:
     m_ssao.shutdown();
     m_depthPrepass.shutdown();
   }
-  // Screen-space reflections (see ssr.h). Off by default.
+  // Screen-space reflections (see ssr.h). Player-permission flag is on by default; a scene's Skybox decides whether
+  // the scene wants SSR (off by default).
   void setSsrEnabled(bool enabled);
   bool ssrEnabled() const { return m_ssrEnabled; }
   void setSsrSettings(const SsrSettings &settings) { m_ssrSettings = settings.clamped(); }
@@ -138,6 +139,11 @@ public:
   void setSsrDebugView(bool enabled) { m_ssrDebugView = enabled; }
   bool ssrDebugView() const { return m_ssrDebugView; }
   GLuint ssrTexture() const { return m_ssr.texture(); }
+  bool ssrHasHistory() const { return m_ssr.hasHistory(); }
+  void invalidateTemporalHistory() {
+    m_ssr.invalidateHistory();
+    m_taa.invalidateHistory();
+  }
   GLuint depthPrepassSurfaceTexture() const { return m_depthPrepass.surfaceTexture(); }
   // Number of opaque color copies (blits) performed for transparent SSR or refraction (readable in tests)
   uint64_t opaqueCopyCount() const { return m_opaqueCopyCount; }
@@ -290,9 +296,10 @@ private:
   bool m_ssaoDebugView = false;
   Ssr m_ssr;
   SsrSettings m_ssrSettings;
-  bool m_ssrEnabled = false;
+  bool m_ssrEnabled = true;
   bool m_ssrDebugView = false;
   uint64_t m_opaqueCopyCount = 0;
+  uint64_t m_lastActiveCameraGen = 0;
 
   Taa m_taa;
   bool m_taaEnabled = false;

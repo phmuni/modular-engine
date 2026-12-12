@@ -33,6 +33,7 @@ public:
   void drawDebug();
   // Drops temporal history so the next frame produces confidence 0 (probe fallback) before rebuilding.
   void invalidateHistory() { m_hasHistory = false; }
+  bool hasHistory() const { return m_hasHistory; }
   // The upsampled SSR result at the render size (RGBA16F: rgb radiance, a confidence), or 0 while off/uninitialized.
   GLuint texture() const { return m_final; }
   bool hasResources() const { return m_final != 0 || m_raw != 0; }
@@ -48,6 +49,7 @@ private:
   int m_height = 0;
   bool m_rawHalf = true;
   bool m_hasHistory = false;
+  bool m_shadersFailed = false;
   int m_camera = -1;
   uint32_t m_sceneGeneration = 0;
   glm::mat4 m_prevViewProjection{1.0f};

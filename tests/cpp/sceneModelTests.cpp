@@ -2,16 +2,20 @@
 
 #include "components/camera.h"
 #include "components/light.h"
+#include "components/parent.h"
+#include "components/prefabInstance.h"
 #include "components/skybox.h"
 #include "components/transform.h"
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
 #include "systems/audioSystem.h"
+#include "systems/editorUISystem.h"
 #include "systems/lightSystem.h"
 #include "systems/renderSystem.h"
 #include "systems/sceneSerializer.h"
 #include "systems/streamingSystem.h"
 #include "systems/timeSystem.h"
+#include "systems/transformSystem.h"
 #include "testing.h"
 #include <algorithm>
 #include <filesystem>
@@ -806,4 +810,305 @@ TEST_CASE(scene_model_extra_assets_folder_is_listed_and_maps_back) {
 
   EngineConfig::extraAssetsDir() = saved;
   EngineConfig::assetsOverlay() = savedOverlay;
+}
+
+// D1: Saving Game layer and Scene writes only each file's own collision layers, never merged layers.
+TEST_CASE(scene_model_save_keeps_layers_per_file) {
+  const std::string dir = testing::tempDir("scene_model_layers_per_file");
+  const std::string gameFile = writeFile(
+      dir, "game.json",
+      R"({"format":"modular-engine-scene","version":3,"layers":{"custom":["game_only"]},"entities":[{"name":"Hero","components":{"Transform":{}}}]})");
+  const std::string sceneFile = writeFile(
+      dir, "level.json",
+      R"({"format":"modular-engine-scene","version":3,"layers":{"custom":["scene_only"]},"entities":[{"name":"Floor","components":{"Transform":{}}}]})");
+
+  CHECK(engine.loadGame(gameFile));
+  engine.loadScene(sceneFile);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "level to load", 200);
+  steps.step(1, [&engine, gameFile, sceneFile] {
+    CHECK(engine.saveOpenScene(gameFile));
+    CHECK(engine.saveOpenScene(sceneFile));
+
+    std::ifstream gi(gameFile), si(sceneFile);
+    const nlohmann::json gj = nlohmann::json::parse(gi);
+    const nlohmann::json sj = nlohmann::json::parse(si);
+    CHECK(gj.contains("layers"));
+    CHECK(sj.contains("layers"));
+    const auto gCustom = gj["layers"]["custom"].get<std::vector<std::string>>();
+    const auto sCustom = sj["layers"]["custom"].get<std::vector<std::string>>();
+    CHECK(std::find(gCustom.begin(), gCustom.end(), "game_only") != gCustom.end());
+    CHECK(std::find(gCustom.begin(), gCustom.end(), "scene_only") == gCustom.end());
+    CHECK(std::find(sCustom.begin(), sCustom.end(), "scene_only") != sCustom.end());
+    CHECK(std::find(sCustom.begin(), sCustom.end(), "game_only") == sCustom.end());
+  });
+}
+
+// D2: Streamed area load/unload preserves the undo stack, and undoing after unload does not crash.
+TEST_CASE(scene_model_streamed_load_unload_keeps_undo_stack) {
+  const std::string dir = testing::tempDir("scene_model_stream_undo");
+  const std::string areaFile = writeFile(
+      dir, "area.json",
+      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[{"name":"AreaProp","components":{"Transform":{"position":[100,0,0]}}}]})");
+  const std::string mainFile = writeFile(
+      dir, "main.json",
+      "{\"format\":\"modular-engine-scene\",\"version\":3,\"focus\":\"Walker\","
+      "\"loadDistance\":15,\"unloadDistance\":25,\"areas\":["
+      "{\"scene\":\"" + areaFile + "\",\"load\":\"distance\",\"bounds\":{\"min\":[95,-5,-5],\"max\":[105,5,5]}}"
+      "],\"entities\":["
+      "{\"name\":\"Walker\",\"components\":{\"Transform\":{\"position\":[100,0,0]}}},"
+      "{\"name\":\"MainProp\",\"components\":{\"Transform\":{\"position\":[0,0,0]}}},"
+      "{\"name\":\"Camera\",\"components\":{\"Transform\":{\"position\":[0,3,8]},\"Camera\":{\"active\":true,\"position\":[0,3,8]}}}"
+      "]}");
+
+  engine.loadScene(mainFile);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("AreaProp") != -1; },
+              "area to stream in", 200);
+  steps.step(1, [&engine] {
+    // Make an undoable edit while the area is loaded, then move focus far away so the area unloads
+    engine.beginCheckpoint();
+    engine.get<Transform>(engine.findEntity("MainProp")).position.x = 7.0f;
+    engine.endCheckpoint();
+    CHECK(engine.canUndo());
+    engine.get<Transform>(engine.findEntity("Walker")).position.x = -200.0f;
+  });
+  steps.until([&engine] { return engine.findEntity("AreaProp") == -1; }, "area to stream out", 240);
+  steps.step(1, [&engine] {
+    CHECK(engine.canUndo());
+    engine.undo();
+  });
+  steps.step(2, [&engine] {
+    const Entity prop = engine.findEntity("MainProp");
+    CHECK(prop != -1);
+    CHECK_NEAR(engine.get<Transform>(prop).position.x, 0.0f, 1e-4f);
+    CHECK_EQ(engine.findEntity("AreaProp"), -1);
+  });
+}
+
+// D3: Dragging an area bound for 30 frames under an open checkpoint gives 1 undo step and restores on undo.
+TEST_CASE(scene_model_area_bound_drag_is_one_undo_step) {
+  const std::string dir = testing::tempDir("scene_model_drag_undo");
+  const std::string areaFile = writeFile(
+      dir, "area.json",
+      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+  const std::string mainFile = writeFile(
+      dir, "main.json",
+      "{\"format\":\"modular-engine-scene\",\"version\":3,\"loadDistance\":15,\"unloadDistance\":25,\"areas\":["
+      "{\"scene\":\"" + areaFile + "\",\"load\":\"distance\",\"bounds\":{\"min\":[0,0,0],\"max\":[10,10,10]}}"
+      "],\"entities\":[]}");
+
+  engine.loadScene(mainFile);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "main to load", 200);
+  steps.step(1, [&engine, mainFile] {
+    const uint64_t seqBefore = engine.undoSequence();
+    engine.beginCheckpoint();
+    for (int f = 1; f <= 30; ++f) {
+      SceneWorld w = engine.sceneWorld(mainFile);
+      w.areas[0].min.x = static_cast<float>(f);
+      w.areas[0].max.x = 10.0f + static_cast<float>(f);
+      CHECK(engine.setSceneWorld(mainFile, w));
+    }
+    engine.endCheckpoint();
+    CHECK_EQ(engine.undoSequence(), seqBefore + 1);
+    CHECK_NEAR(engine.sceneWorld(mainFile).areas[0].min.x, 30.0f, 1e-4f);
+    engine.undo();
+  });
+  steps.step(2, [&engine, mainFile] {
+    CHECK_NEAR(engine.sceneWorld(mainFile).areas[0].min.x, 0.0f, 1e-4f);
+    CHECK_NEAR(engine.sceneWorld(mainFile).areas[0].max.x, 10.0f, 1e-4f);
+  });
+}
+
+// D4: Area with auto bounds: editing content, saving parent, and reloading saves the updated box.
+TEST_CASE(scene_model_auto_bounds_saved_with_parent) {
+  const std::string dir = testing::tempDir("scene_model_auto_bounds_save");
+  const std::string areaFile = writeFile(
+      dir, "area.json",
+      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[
+        {"name":"Box","components":{"Transform":{"position":[0,0,0]},"Model":{"path":"models/box/box.obj"}}}
+      ]})");
+  const std::string mainFile = writeFile(
+      dir, "main.json",
+      "{\"format\":\"modular-engine-scene\",\"version\":3,\"loadDistance\":40,\"unloadDistance\":60,\"areas\":["
+      "{\"scene\":\"" + areaFile + "\",\"load\":\"always\",\"bounds\":{\"min\":[-1,-1,-1],\"max\":[1,1,1]},\"autoBounds\":true,\"margin\":2}"
+      "],\"entities\":[]}");
+
+  engine.loadScene(mainFile);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("Box") != -1; }, "area to load", 200);
+  steps.step(1, [&engine, mainFile] {
+    engine.get<Transform>(engine.findEntity("Box")).position = glm::vec3(15.0f, 0.0f, 0.0f);
+    engine.getSystemManager().getSystem<EditorUISystem>().updateAutoBounds(engine);
+    CHECK(engine.saveOpenScene(mainFile));
+    engine.loadScene(mainFile);
+  });
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "parent to reload", 200);
+  steps.step(1, [&engine, mainFile] {
+    const SceneWorld reloaded = engine.sceneWorld(mainFile);
+    CHECK_EQ(reloaded.areas.size(), size_t{1});
+    if (!reloaded.areas.empty())
+      CHECK(reloaded.areas[0].min.x > 10.0f);
+  });
+}
+
+// D5: Move parent with two children Game -> scene -> area: each saved file holds only its own entities,
+// world transforms unchanged, undo restores sceneOf and parents, runtime entities never saved.
+TEST_CASE(scene_model_move_subtree_between_game_scene_and_area) {
+  const std::string dir = testing::tempDir("scene_model_move_subtree");
+  const std::string gameFile = writeFile(
+      dir, "game.json",
+      R"({"format":"modular-engine-scene","version":3,"entities":[
+        {"name":"Root","components":{"Transform":{"position":[2,1,0]}}},
+        {"name":"ChildA","components":{"Transform":{"position":[4,1,0]},"Parent":{"parent":0}}},
+        {"name":"ChildB","components":{"Transform":{"position":[2,3,0]},"Parent":{"parent":0}}}
+      ]})");
+  const std::string areaFile = writeFile(
+      dir, "area.json",
+      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+  const std::string mainFile = writeFile(
+      dir, "main.json",
+      "{\"format\":\"modular-engine-scene\",\"version\":3,\"areas\":["
+      "{\"scene\":\"" + areaFile + "\",\"load\":\"always\"}"
+      "],\"entities\":[]}");
+
+  CHECK(engine.loadGame(gameFile));
+  engine.loadScene(mainFile);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.getEntityManager().scenes().size() >= 2; },
+              "main and area to load", 200);
+  steps.step(1, [&engine, gameFile, mainFile, areaFile] {
+    const Entity root = engine.findEntity("Root");
+    const Entity childA = engine.findEntity("ChildA");
+    const Entity childB = engine.findEntity("ChildB");
+    CHECK(root != -1 && childA != -1 && childB != -1);
+    // Also attach a runtime entity to verify runtime entities are never saved
+    engine.create("RuntimeTag", EntityDesc{});
+
+    // Game -> main scene
+    CHECK(engine.moveToScene(root, mainFile));
+    const int mainId = engine.getEntityManager().findSceneByKey(SceneSerializer::sceneKey(mainFile));
+    CHECK_EQ(engine.getEntityManager().sceneOf(root), mainId);
+    CHECK_EQ(engine.getEntityManager().sceneOf(childA), mainId);
+    CHECK_EQ(engine.getEntityManager().sceneOf(childB), mainId);
+    CHECK_NEAR(engine.get<Transform>(root).position.x, 2.0f, 1e-4f);
+    CHECK_NEAR(engine.get<Transform>(childA).position.x, 4.0f, 1e-4f);
+    CHECK_NEAR(engine.get<Transform>(childB).position.y, 3.0f, 1e-4f);
+
+    // Main scene -> area
+    CHECK(engine.moveToScene(root, areaFile));
+    const int areaId = engine.getEntityManager().findSceneByKey(SceneSerializer::sceneKey(areaFile));
+    CHECK_EQ(engine.getEntityManager().sceneOf(root), areaId);
+    CHECK_EQ(engine.getEntityManager().sceneOf(childA), areaId);
+    CHECK_EQ(engine.getEntityManager().sceneOf(childB), areaId);
+
+    CHECK(engine.saveOpenScene(gameFile));
+    CHECK(engine.saveOpenScene(mainFile));
+    CHECK(engine.saveOpenScene(areaFile));
+
+    auto countEntities = [](const std::string &path) {
+      std::ifstream in(path);
+      return nlohmann::json::parse(in)["entities"].size();
+    };
+    CHECK_EQ(countEntities(gameFile), size_t{0});
+    CHECK_EQ(countEntities(mainFile), size_t{0});
+    CHECK_EQ(countEntities(areaFile), size_t{3});
+
+    // Undo restores sceneOf and parents back to main scene
+    engine.undo();
+  });
+  steps.step(2, [&engine, mainFile] {
+    const int mainId = engine.getEntityManager().findSceneByKey(SceneSerializer::sceneKey(mainFile));
+    const Entity root = engine.findEntity("Root");
+    const Entity childA = engine.findEntity("ChildA");
+    CHECK_EQ(engine.getEntityManager().sceneOf(root), mainId);
+    CHECK_EQ(engine.getEntityManager().sceneOf(childA), mainId);
+    CHECK_EQ(engine.getSystemManager().getSystem<TransformSystem>().getParent(engine.getComponentManager(), childA),
+             root);
+  });
+}
+
+// D5: Moving a prefab part alone is refused.
+TEST_CASE(scene_model_move_prefab_part_alone_is_refused) {
+  const std::string dir = testing::tempDir("scene_model_prefab_part");
+  const std::string prefabFile = writeFile(
+      dir, "prop.json",
+      R"({"format":"modular-engine-scene","version":3,"entities":[
+        {"name":"PrefabRoot","components":{"Transform":{}}},
+        {"name":"PrefabChild","components":{"Transform":{"position":[1,0,0]},"Parent":{"parent":0}}}
+      ]})");
+  const std::string areaFile = writeFile(
+      dir, "area.json",
+      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+  const std::string mainFile = writeFile(
+      dir, "main.json",
+      "{\"format\":\"modular-engine-scene\",\"version\":3,\"areas\":["
+      "{\"scene\":\"" + areaFile + "\",\"load\":\"always\"}"
+      "],\"entities\":[]}");
+
+  engine.loadScene(mainFile);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.getEntityManager().scenes().size() >= 2; },
+              "scenes to load", 200);
+  steps.step(1, [&engine, prefabFile, areaFile] {
+    engine.getEntityManager().setCreatingRuntime(false);
+    const Entity root = engine.instantiate(prefabFile);
+    engine.getEntityManager().setCreatingRuntime(true);
+    const Entity child = engine.findEntity("PrefabChild");
+    CHECK(root != -1 && child != -1);
+
+    auto &editor = engine.getSystemManager().getSystem<EditorUISystem>();
+    CHECK(!editor.moveEntityToScene(engine, child, areaFile));
+    CHECK(!editor.statusMessage().empty());
+    // The prefab instance root itself CAN be moved (with its child)
+    CHECK(editor.moveEntityToScene(engine, root, areaFile));
+    const int areaId = engine.getEntityManager().findSceneByKey(SceneSerializer::sceneKey(areaFile));
+    CHECK_EQ(engine.getEntityManager().sceneOf(root), areaId);
+    CHECK_EQ(engine.getEntityManager().sceneOf(child), areaId);
+  });
+}
+
+// D7/Save As: Save As on an area-kind scene preserves "kind": "area".
+TEST_CASE(scene_model_save_as_area_keeps_kind) {
+  const std::string dir = testing::tempDir("scene_model_save_as_area");
+  const std::string areaFile = writeFile(
+      dir, "area.json",
+      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[{"name":"P","components":{"Transform":{}}}]})");
+  const std::string copyFile = dir + "/area_copy.json";
+
+  engine.loadScene(areaFile);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "area to load", 200);
+  steps.step(1, [&engine, copyFile] {
+    CHECK(engine.saveScene(copyFile));
+    CHECK_EQ(SceneSerializer::readKind(copyFile), std::string("area"));
+  });
+}
+
+// D10: Saving game.json preserves unknown top-level keys (and keys loadGame ignores).
+TEST_CASE(scene_model_save_game_preserves_unknown_top_level_keys) {
+  const std::string dir = testing::tempDir("scene_model_game_keys");
+  const std::string gameFile = writeFile(
+      dir, "game.json",
+      R"({"format":"modular-engine-scene","version":3,"customMeta":{"build":42},"focus":"Hero","entities":[{"name":"Hero","components":{"Transform":{}}}]})");
+
+  CHECK(engine.loadGame(gameFile));
+  CHECK(engine.saveOpenScene(gameFile));
+  std::ifstream in(gameFile);
+  const nlohmann::json saved = nlohmann::json::parse(in);
+  CHECK(saved.contains("customMeta"));
+  CHECK_EQ(saved["customMeta"]["build"].get<int>(), 42);
+  CHECK(saved.contains("focus"));
+  CHECK_EQ(saved["focus"].get<std::string>(), std::string("Hero"));
+}
+
+// D7: a new area held only in memory (as the editor's "New area" makes it) counts as unsaved even while empty, so
+// saving the parent's dirty scenes writes its file too and the parent's "areas" entry never points at nothing
+TEST_CASE(scene_model_new_empty_area_in_memory_is_dirty_and_saved) {
+  const std::string dir = testing::tempDir("scene_model_new_empty_area");
+  const std::string areaFile = dir + "/area_1.json";
+  steps.step(1, [&engine, areaFile] {
+    EntityManager &entities = engine.getEntityManager();
+    const int area = entities.openScene(areaFile, SceneSerializer::sceneKey(areaFile));
+    entities.setSceneKind(area, "area");
+    CHECK(engine.isSceneDirty(areaFile));
+    CHECK(engine.saveOpenScene(areaFile));
+    CHECK(std::filesystem::exists(areaFile));
+    CHECK_EQ(SceneSerializer::readKind(areaFile), std::string("area"));
+    CHECK(!engine.isSceneDirty(areaFile));
+  });
 }

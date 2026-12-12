@@ -1058,10 +1058,14 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   glm::vec3 iblColor(0.0f);
   float iblStrength = 0.0f, iblSkyIntensity = 1.0f, iblRotation = 0.0f;
   SsaoSettings ssao = m_ssaoSettings; // the scene's Skybox, if it has one, sets radius and intensity below
-  bool ssrEnabled = m_ssrEnabled;
+  bool ssrEnabled = false; // only a scene whose Skybox asks for SSR gets it (and the player must allow it, below)
   SsrSettings ssr = m_ssrSettings;
   m_environment = SceneEnvironment();
   bool skyFound = false;
+  if (!capture && cameraSystem.activeCameraGeneration() != m_lastActiveCameraGen) {
+    m_lastActiveCameraGen = cameraSystem.activeCameraGeneration();
+    invalidateTemporalHistory();
+  }
   componentManager.forEachComponent<Skybox>([&](Entity entity, Skybox &skybox) {
     if (skyFound || componentManager.has<Hidden>(entity) || (m_entityManager && m_entityManager->isAreaEntity(entity)))
       return;
@@ -1081,7 +1085,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     m_environment.air = skybox.volumetricFog.clamped();
     ssao.radius = skybox.ssaoRadius;
     ssao.intensity = skybox.ssaoIntensity;
-    ssrEnabled = skybox.ssrEnabled;
+    ssrEnabled = m_ssrEnabled && skybox.ssrEnabled;
     ssr = skybox.ssr;
 
     // Image-based lighting (see below): what the sky gives the scene's lighting
@@ -1707,7 +1711,9 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
       if (refractionPrepassWanted || isHidden(componentManager, entity) || leftOut(model) || isOccluded(entity))
         return;
-      const bool transparentModel = model.opacity < kSoftOpacityEnter;
+      const int impostor = impostorFade(model);
+      const bool fading = impostor >= kSolidFade && impostor < kFadeSteps;
+      const bool transparentModel = fading || model.opacity < kSoftOpacityEnter;
       if (!transparentModel && !anyBlend)
         return;
       for (uint32_t mat : model.materialHandles) {
@@ -1724,7 +1730,9 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     if (m_depthPrepass.surfaceTexture() != 0)
       m_depthPrepass.releaseSurface();
   }
+  bool prepassRanThisFrame = false;
   if (aoWanted || ssrWanted || refractionPrepassWanted) {
+    prepassRanThisFrame = true;
     if (aoWanted) {
       PROFILE_GPU("ssao");
       {
@@ -1887,7 +1895,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   };
 
   GLuint opaqueCopy = 0;
-  if (!capture && m_depthPrepass.depthTexture() != 0) {
+  if (!capture && prepassRanThisFrame && m_depthPrepass.depthTexture() != 0) {
     auto needsCopy = [&](const std::vector<TransparentDraw> &draws) {
       return std::any_of(draws.begin(), draws.end(), [&](const TransparentDraw &d) {
         return wantsTransparentSsr(d.materialHandle) || wantsRefraction(d.materialHandle);

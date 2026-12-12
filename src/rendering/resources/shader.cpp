@@ -143,13 +143,14 @@ GLuint Shader::createShaderProgram(const char *vertexFile, const char *fragmentF
   }
 
   const bool useCache = ShaderCache::active();
+  std::string cacheKey;
   std::string cachePath;
   if (useCache) {
-    const std::string key = ShaderCache::makeKey(vertSource, fragSource, ShaderCache::glVendor(),
-                                                 ShaderCache::glRenderer(), ShaderCache::glVersion());
-    cachePath = ShaderCache::entryPathForKey(key);
+    cacheKey = ShaderCache::makeKey(vertSource, fragSource, ShaderCache::glVendor(), ShaderCache::glRenderer(),
+                                    ShaderCache::glVersion());
+    cachePath = ShaderCache::entryPathForKey(cacheKey);
     ShaderCache::Entry cached;
-    if (ShaderCache::readEntry(cachePath, cached)) {
+    if (ShaderCache::readEntry(cachePath, cacheKey, cached)) {
       GLuint program = glCreateProgram();
       glProgramBinary(program, static_cast<GLenum>(cached.binaryFormat), cached.binary.data(),
                       static_cast<GLsizei>(cached.binary.size()));
@@ -222,7 +223,7 @@ GLuint Shader::createShaderProgram(const char *vertexFile, const char *fragmentF
       glGetProgramBinary(program, binaryLength, &written, &binaryFormat, binary.data());
       if (written > 0) {
         binary.resize(static_cast<size_t>(written));
-        ShaderCache::writeEntry(cachePath, static_cast<uint32_t>(binaryFormat), binary);
+        ShaderCache::writeEntry(cachePath, cacheKey, static_cast<uint32_t>(binaryFormat), binary);
       }
     }
   }

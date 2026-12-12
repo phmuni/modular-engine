@@ -1261,14 +1261,18 @@ function engine.setSsaoSettings(options) end
 ---@return SsaoOptions
 function engine.ssaoSettings() end
 
----Turns screen-space reflections (SSR) on or off. Glossy opaque surfaces reflect what is on the screen instead of only
----the sky and baked reflection probes; off by default.
+---Sets the player permission flag for screen-space reflections (SSR); on by default. SSR runs only when the scene's
+---Skybox also enables it (a scene without a Skybox has no SSR). Never modifies the scene's Skybox.
 ---@param enabled boolean
 function engine.setSsr(enabled) end
 
----Whether screen-space reflections are on.
+---Whether the player setting permits screen-space reflections (default true).
 ---@return boolean
 function engine.ssr() end
+
+---Whether screen-space reflections are effectively active for the current scene (player flag AND scene Skybox).
+---@return boolean
+function engine.ssrActive() end
 
 ---Screen-space reflection settings. Every field is optional: only those given change.
 ---@class SsrOptions

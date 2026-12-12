@@ -2342,16 +2342,19 @@ pane:setRefraction(0.2)
 pane:setScreenReflections(false)
 ```
 
-The scene's `Skybox` component stores whether SSR is enabled and its settings so a level can carry its own (saved in
-the scene JSON under `Skybox.ssr`). The player setting `"ssr"` (`engine.ssr` in save data) lets an options menu toggle
-it. In the editor, Settings > Interface exposes **Screen-space reflections** and its parameters, the Material inspector
-exposes **Screen reflections** and **Refraction**, and Debug views has **Show SSR** to inspect the raw reflected
-radiance times confidence.
+The scene's `Skybox` component stores whether the scene wants SSR (`ssrEnabled`, off by default) and its settings (saved
+in the scene JSON under `Skybox.ssr`). The player setting `"ssr"` (`engine.ssr` in save data, on by default) only
+permits SSR: SSR is active when **the scene's Skybox wants it AND the player setting allows it** (a scene without a Skybox has
+no SSR). `engine.setSsr` changes only the player flag and never modifies the scene's Skybox;
+`engine.ssrActive()` returns the effective state. In the editor, Settings > Interface exposes **Screen-space
+reflections** and its parameters, the Material inspector exposes **Screen reflections** and **Refraction**, and Debug
+views has **Show SSR** to inspect the raw reflected radiance times confidence.
 
 With SSR off and no refracting transparent material, the extra cost is 0 ms.
 
 **Limits (out of scope):**
-- Transparent surfaces do not reflect or refract other transparent surfaces or particles.
+- Transparent refraction samples the opaque copy, so transparent surfaces behind a refracting one are not seen through
+  it; transparent surfaces also do not reflect or refract other transparent surfaces or particles.
 - No planar reflections, caustics, underwater fog, or chromatic dispersion; probes and the sky cover off-screen rays.
 - No hierarchical depth (Hi-Z) tracing, standalone temporal SSR accumulation, or per-object motion vectors for moving
   reflectors (TAA smooths the interleaved-gradient-noise jitter when enabled; moving objects may lag one frame in

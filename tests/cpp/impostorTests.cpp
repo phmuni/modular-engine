@@ -40,6 +40,7 @@ void look(Engine &engine, const glm::vec3 &from, const glm::vec3 &target) {
 void plainScene(Engine &engine) {
   engine.setWindowSize(640, 360);
   engine.setSsao(false);
+  engine.setSsr(false);
   engine.setState(Toggle::Shadows, false);
   look(engine, glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -1.0f));
 }

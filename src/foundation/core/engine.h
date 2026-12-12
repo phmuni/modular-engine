@@ -695,7 +695,7 @@ public:
   // untitled one). setSceneWorld is an undoable scene edit that marks the scene dirty and, when the scene is active,
   // applies at once. Editor only (the Scene section and the World window edit it); it is not bound to Lua.
   SceneWorld sceneWorld(std::string_view path) const;
-  bool setSceneWorld(std::string_view path, const SceneWorld &world);
+  bool setSceneWorld(std::string_view path, const SceneWorld &world, bool recordUndo = true);
   // Moves an entity somewhere else in the world (a bonfire warp, a door to another area, a respawn): its position (and
   // rotation, if given) and no velocity left. While a world streams, the game then holds until the areas around the
   // destination are loaded (the areas within their load distance of it, whatever the streaming focus is): the game clock
@@ -1047,10 +1047,12 @@ public:
   void setSsaoDebugView(bool enabled);
   bool ssaoDebugView();
   // Screen-space reflections (see rendering/ssr.h): glossy surfaces reflect what is on the screen instead of only the
-  // sky and baked probes. Off by default. The scene's Skybox keeps whether SSR is on and its settings so a level
-  // carries its own, and setSsr / setSsrSettings write them into the scene's Skybox when there is one.
+  // sky and baked probes. SSR runs only when the scene's Skybox enables it AND the player setting allows it (without a
+  // Skybox, the player setting alone decides). setSsr sets only the player setting (default on) and never modifies the
+  // scene's Skybox; ssrActive reports whether SSR is effectively on for the current scene.
   void setSsr(bool enabled);
   bool ssr();
+  bool ssrActive();
   void setSsrSettings(const SsrSettings &settings);
   SsrSettings ssrSettings();
   // Shows the SSR result alone (rgb times its confidence) over the view, for tuning in the editor (off by default)
@@ -1218,6 +1220,7 @@ private:
   };
   enum class HistoryRequest { Undo, Redo };
   std::unique_ptr<Checkpoint> m_openCheckpoint;
+  bool m_pendingApplySceneWorld = false;
   uint64_t m_undoSequence = 0; // the last number given to a step (see undoSequence)
   std::deque<SceneSnapshot> m_undoStack; // oldest first; each is the scene before an edit
   std::vector<SceneSnapshot> m_redoStack;

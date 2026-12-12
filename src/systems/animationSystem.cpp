@@ -583,8 +583,16 @@ void AnimationSystem::update(float deltaTime) {
   m_componentManager.forEachComponent<Animator>([&](Entity entity, Animator &animator) {
     const Model *model = m_componentManager.tryGet<Model>(entity);
     const MeshAnimation *animation = model ? m_resourceSystem.getMesh(model->meshHandle).getAnimation() : nullptr;
-    if (!animation)
+    if (!animation || animation->skeleton.nodes.empty()) {
+      if (anySprings && m_componentManager.has<SpringBones>(entity)) {
+        SpringState &state = m_springStates[entity];
+        state.seen = true;
+        if (state.warnedMissing.insert(model ? "#noskeleton" : "#nomodel").second)
+          LOG_W("[Animation] springBones: entity %d has %s", entity,
+                model ? "a model with no skeleton" : "no Model component");
+      }
       return;
+    }
     PoseJob job;
     job.entity = entity;
     job.animation = animation;
@@ -706,10 +714,10 @@ void AnimationSystem::update(float deltaTime) {
     if (springs) {
       SpringState &state = m_springStates[entity];
       state.seen = true;
-      prepareSpringBones(state, *springs, *animation);
+      prepareSpringBones(state, *springs, *animation, model->meshHandle);
       if (!state.chains.empty()) {
         job.springs = &state;
-        job.springWeight = std::clamp(springs->weight, 0.0f, 1.0f);
+        job.springWeight = std::isfinite(springs->weight) ? std::clamp(springs->weight, 0.0f, 1.0f) : 1.0f;
         if (const Transform *transform = m_componentManager.tryGet<Transform>(entity))
           job.world = TransformSystem::calculateModelMatrix(*transform);
       }

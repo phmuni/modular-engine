@@ -1071,7 +1071,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   updateBodyGrab(engine);
   if (panels)
     renderPropertiesPanel(engine, systemManager, componentManager); // always there, so its dock slot is not empty
-  if (m_selectedSceneArea >= 0 || m_worldArea >= 0) {
+  if (m_selectedSceneArea >= 0) {
     renderWorldAreaGizmo(engine, systemManager, componentManager); // the selected area takes the gizmo's place
   } else if (jointEditActive(engine, componentManager)) {
     drawSelectionBoxes(systemManager, componentManager);
@@ -1225,7 +1225,6 @@ bool EditorUISystem::isSelected(Entity entity) const {
 }
 
 void EditorUISystem::setSelection(std::vector<Entity> entities) {
-  m_worldArea = -1;
   m_selectedSceneArea = -1;
   m_environmentSelected = false;
   m_selectedSceneId = -1; // an entity (or none) takes the selection from the scene; a click on an entity takes the gizmo back from the selected streaming area
@@ -3713,8 +3712,8 @@ void EditorUISystem::renderHierarchy(Engine &engine, SystemManager &systemManage
       }
       if (ImGui::BeginDragDropTarget()) {
         if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload("ENTITY"))
-          if (!testing && !game->path.empty())
-            engine.moveToScene(*static_cast<const Entity *>(payload->Data), game->path);
+          if (!testing)
+            moveEntityToScene(engine, *static_cast<const Entity *>(payload->Data), game->path);
         ImGui::EndDragDropTarget();
       }
       if (gameOpen) {
@@ -3796,7 +3795,7 @@ void EditorUISystem::renderHierarchy(Engine &engine, SystemManager &systemManage
       if (ImGui::BeginDragDropTarget()) {
         if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload("ENTITY"))
           if (!testing)
-            engine.moveToScene(*static_cast<const Entity *>(payload->Data), activeScene->path);
+            moveEntityToScene(engine, *static_cast<const Entity *>(payload->Data), activeScene->path);
         const ImGuiPayload *asset = ImGui::GetDragDropPayload();
         if (asset && asset->IsDataType(AssetBrowser::kPayload) && asset->Data &&
             AssetBrowser::classify(static_cast<const char *>(asset->Data)) == AssetBrowser::Kind::Scene)
@@ -3876,8 +3875,8 @@ void EditorUISystem::renderHierarchy(Engine &engine, SystemManager &systemManage
             if (ImGui::BeginDragDropTarget()) {
               if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload("ENTITY"))
                 if (!testing)
-                  engine.moveToScene(*static_cast<const Entity *>(payload->Data),
-                                     entities.findScene(openId)->path);
+                  moveEntityToScene(engine, *static_cast<const Entity *>(payload->Data),
+                                    entities.findScene(openId)->path);
               ImGui::EndDragDropTarget();
             }
             if (areaOpen) {
@@ -4290,7 +4289,6 @@ void EditorUISystem::renderSceneExplorer(Engine &engine, SystemManager &systemMa
   const ImVec2 treeMin = ImGui::GetCursorScreenPos();
   ImGui::BeginChild("SceneTree", ImVec2(avail.x, avail.y - buttonHeight), true);
 
-  m_worldGroupDropHovered = false; // set again by the World group, if it is drawn and hovered
   renderHierarchy(engine, systemManager, componentManager);
 
   // Right-click on empty space in the hierarchy opens the quick creation menu
@@ -4508,8 +4506,6 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
       renderEnvironmentSection(engine, systemManager, componentManager);
     else if (m_selectedSceneArea >= 0)
       renderSceneAreaSection(engine);
-    else if (m_worldArea >= 0 && engine.isStreaming())
-      renderWorldAreaSection(engine);
     else if (sceneSelected(engine))
       renderSceneSection(engine, systemManager, componentManager);
     else
@@ -6401,4 +6397,67 @@ void EditorUISystem::renderAddEntityPopup(Engine &engine, SystemManager &systemM
     return;
   renderCreateEntityMenuItems(engine, systemManager, componentManager);
   ImGui::EndPopup();
+}
+
+void EditorUISystem::setStatus(const std::string &message, bool isError) {
+  m_statusMessage = message;
+  m_statusError = isError;
+  m_statusTimer = 6.0f;
+}
+
+bool EditorUISystem::moveEntityToScene(Engine &engine, Entity entity, const std::string &targetPath) {
+  if (targetPath.empty()) {
+    setStatus("Cannot move entity: target layer has no file path", true);
+    return false;
+  }
+  const EntityManager &entities = engine.getEntityManager();
+  if (!entities.isAlive(entity))
+    return false;
+  if (const PrefabPart *part = engine.tryGet<PrefabPart>(entity)) {
+    if (!engine.has<PrefabInstance>(entity) || part->outer != -1) {
+      setStatus("Cannot move a prefab part alone; move the prefab instance root instead", true);
+      return false;
+    }
+  }
+  const int targetId = entities.findAnySceneByKey(SceneSerializer::sceneKey(targetPath));
+  if (targetId == -1)
+    return false;
+  const EntityManager::Scene *targetScene = entities.findScene(targetId);
+  const int activeId = entities.activeScene();
+  const int sourceId = entities.sceneOf(entity);
+  const bool movingIntoArea =
+      targetScene && (targetScene->kind == "area" || (targetId != activeId && targetId != entities.gameSceneId()));
+
+  bool warnOnlyEnv = false;
+  if (movingIntoArea && sourceId == activeId) {
+    auto &transformSystem = engine.getSystemManager().getSystem<TransformSystem>();
+    std::unordered_set<Entity> moving;
+    moving.insert(entity);
+    for (Entity d : transformSystem.getDescendants(engine.getComponentManager(), entity))
+      moving.insert(d);
+
+    int totalSkies = 0, movedSkies = 0;
+    int totalSuns = 0, movedSuns = 0;
+    for (Entity e : entities.entitiesOf(activeId)) {
+      if (engine.has<Skybox>(e)) {
+        ++totalSkies;
+        if (moving.count(e))
+          ++movedSkies;
+      }
+      if (const Light *light = engine.tryGet<Light>(e); light && light->type == LightType::Directional) {
+        ++totalSuns;
+        if (moving.count(e))
+          ++movedSuns;
+      }
+    }
+    if ((totalSkies > 0 && movedSkies == totalSkies) || (totalSuns > 0 && movedSuns == totalSuns))
+      warnOnlyEnv = true;
+  }
+
+  if (!engine.moveToScene(entity, targetPath))
+    return false;
+  if (warnOnlyEnv)
+    setStatus("Moved the active scene's only Sun/Skybox into an area; Environment only comes from the active scene",
+              false);
+  return true;
 }

@@ -98,10 +98,12 @@ bool EditorUISystem::saveDirtyScenes(Engine &engine) {
   bool ok = true;
   for (const std::string &scene : engine.dirtyScenes()) {
     if (scene.empty()) {
+      setStatus("Could not save: an open scene or Game layer has no file path", true);
       ok = false; // no file yet: only Save As can name it
     } else if (engine.saveOpenScene(scene)) {
       rememberScene(scene);
     } else {
+      setStatus("Could not save " + displayName(scene), true);
       ok = false;
     }
   }
@@ -111,6 +113,8 @@ bool EditorUISystem::saveDirtyScenes(Engine &engine) {
 void EditorUISystem::performScene(Engine &engine, const SceneAction &action) {
   // Like the engine's undo history, which the scene change clears: asset edits of the old scene are not undone now
   m_assetHistory.clear();
+  m_cachedAreaParentKey.clear();
+  m_cachedAreaParentStem.clear();
   if (action.kind == SceneAction::Kind::New) {
     engine.newScene();
   } else if (action.kind == SceneAction::Kind::Open) {
@@ -132,17 +136,26 @@ void EditorUISystem::performScene(Engine &engine, const SceneAction &action) {
 void EditorUISystem::requestSave(Engine &engine) {
   if (engine.isTesting())
     return;
+  m_cachedAreaParentKey.clear();
+  m_cachedAreaParentStem.clear();
   const std::string active = engine.getScenePath();
   // The other scenes with changes first; the active one is always written
-  for (const std::string &scene : engine.dirtyScenes())
-    if (!scene.empty() && scene != active && engine.saveOpenScene(scene))
+  for (const std::string &scene : engine.dirtyScenes()) {
+    if (scene.empty() || scene == active)
+      continue;
+    if (engine.saveOpenScene(scene))
       rememberScene(scene);
+    else
+      setStatus("Could not save " + displayName(scene), true);
+  }
   if (active.empty()) {
     openSaveAs();
     return;
   }
   if (engine.saveOpenScene(active))
     rememberScene(active);
+  else
+    setStatus("Could not save " + displayName(active), true);
 }
 
 bool EditorUISystem::saveSceneAs(Engine &engine, const std::string &name, std::string *error) {
@@ -160,8 +173,11 @@ bool EditorUISystem::saveSceneAs(Engine &engine, const std::string &name, std::s
   if (!engine.saveScene(path)) {
     if (error)
       *error = "Could not write " + path;
+    setStatus("Could not write " + path, true);
     return false;
   }
+  m_cachedAreaParentKey.clear();
+  m_cachedAreaParentStem.clear();
   rememberScene(path);
   return true;
 }
@@ -441,14 +457,31 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
   if (activeScene && activeScene->kind == "area") {
     std::string parentStem = m_editingAreaParent;
     if (parentStem.empty()) {
-      const std::string parent = findParentSceneOfArea(activeScene->path);
-      if (!parent.empty())
-        parentStem = stemName(parent);
+      if (m_cachedAreaParentKey != activeScene->key) {
+        m_cachedAreaParentKey = activeScene->key;
+        const std::string parent = findParentSceneOfArea(activeScene->path);
+        m_cachedAreaParentStem = parent.empty() ? std::string() : stemName(parent);
+      }
+      parentStem = m_cachedAreaParentStem;
     }
     if (!parentStem.empty())
       name += " (" + parentStem + ")";
   } else {
     m_editingAreaParent.clear();
+    m_cachedAreaParentKey.clear();
+    m_cachedAreaParentStem.clear();
+  }
+  if (!m_statusMessage.empty()) {
+    m_statusTimer -= ImGui::GetIO().DeltaTime;
+    if (m_statusTimer <= 0.0f) {
+      m_statusMessage.clear();
+    } else {
+      ImGui::Separator();
+      const ImVec4 col = m_statusError ? ImVec4(1.0f, 0.45f, 0.45f, 1.0f) : ImVec4(1.0f, 0.85f, 0.4f, 1.0f);
+      ImGui::TextColored(col, "%s", m_statusMessage.c_str());
+      if (ImGui::IsItemClicked())
+        m_statusMessage.clear();
+    }
   }
   const std::string label = name + (dirty ? " *" : "");
   const ImGuiStyle &style = ImGui::GetStyle();
@@ -469,82 +502,6 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
     }
   }
   ImGui::EndMainMenuBar();
-}
-
-bool EditorUISystem::renderSceneHeader(Engine &engine, const EntityManager::Scene &scene, bool dirty) {
-  const bool testing = engine.isTesting();
-  const bool active = engine.getEntityManager().activeScene() == scene.id;
-  const std::string name = scene.path.empty() ? "untitled" : displayName(scene.path);
-  std::string streamed; // the state of a scene streaming manages
-  for (const StreamingArea &area : engine.streamingAreas())
-    if (SceneSerializer::sceneKey(area.scene) == scene.key)
-      streamed = std::string("  [streamed: ") + streamingStateName(area.state) + "]";
-  const std::string label =
-      name + (dirty ? " *" : "") + (active ? "  (active)" : "") + streamed + "##scene" + std::to_string(scene.id);
-  const ImVec4 accent(1.0f, 0.82f, 0.4f, 1.0f);
-  if (active)
-    ImGui::PushStyleColor(ImGuiCol_Text, accent);
-  const bool open = ImGui::TreeNodeEx(label.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_OpenOnArrow |
-                                                         ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_Framed |
-                                                         (m_selectedSceneId == scene.id ? ImGuiTreeNodeFlags_Selected : 0));
-  // An open scene can be dragged onto the World group to become one of its areas (the source is the header just drawn)
-  if (!scene.path.empty() && ImGui::BeginDragDropSource()) {
-    ImGui::SetDragDropPayload(kSceneRowPayload, scene.path.c_str(), scene.path.size() + 1);
-    ImGui::TextUnformatted(name.c_str());
-    ImGui::EndDragDropSource();
-  }
-  if (active)
-    ImGui::PopStyleColor();
-  if (ImGui::IsItemHovered()) {
-    ImGui::SetTooltip("%s%s\nDouble-click makes it the active scene (new entities go there). Right-click for more.\n"
-                      "Drop an entity here to move it (and what is below it) to this scene.",
-                      scene.path.empty() ? "No file yet" : scene.path.c_str(), dirty ? "  (unsaved changes)" : "");
-    if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-      engine.getEntityManager().setActiveScene(scene.id);
-  }
-
-  // A click on the header selects the scene (the entity selection goes): its section and gizmo are in the Properties panel.
-  // The open/close arrow only opens and closes it.
-  if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
-    selectScene(scene.id);
-
-  if (ImGui::BeginPopupContextItem("##sceneMenu")) {
-    if (renderAreaMenu(engine, scene.path))
-      ImGui::Separator();
-    if (ImGui::MenuItem("Set Active", nullptr, false, !active))
-      engine.getEntityManager().setActiveScene(scene.id);
-    if (scene.path.empty()) {
-      if (ImGui::MenuItem("Save As...", nullptr, false, !testing)) {
-        engine.getEntityManager().setActiveScene(scene.id); // Save As names the active scene
-        openSaveAs();
-      }
-    } else if (ImGui::MenuItem("Save", nullptr, false, !testing)) {
-      if (engine.saveOpenScene(scene.path))
-        rememberScene(scene.path);
-    }
-    const bool onlyOne = engine.getEntityManager().scenes().size() <= 1;
-    if (ImGui::MenuItem("Unload", nullptr, false, !testing && !onlyOne))
-      requestScene(engine, SceneAction::Kind::Unload, scene.path);
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-      ImGui::SetTooltip("%s", testing ? kTestingTip : onlyOne ? "The only open scene stays (Open Scene replaces it)"
-                                                               : "Removes the scene's entities from the editor");
-    const std::string prefix(EngineConfig::ASSETS_PREFIX);
-    const bool inAssets = scene.path.compare(0, prefix.size(), prefix) == 0;
-    if (ImGui::MenuItem("Show in Assets", nullptr, false, inAssets)) {
-      m_assets.reveal(scene.path.substr(prefix.size()));
-      m_assetsOpenRequest = true;
-    }
-    ImGui::EndPopup();
-  }
-
-  // An entity dropped on the header moves, with its children, into this scene
-  if (ImGui::BeginDragDropTarget()) {
-    if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload("ENTITY"))
-      if (!testing)
-        engine.moveToScene(*static_cast<const Entity *>(payload->Data), scene.path);
-    ImGui::EndDragDropTarget();
-  }
-  return open;
 }
 
 void EditorUISystem::acceptSceneDrop(Engine &engine, ImVec2 min, ImVec2 max) {

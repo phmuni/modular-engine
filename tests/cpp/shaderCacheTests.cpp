@@ -165,26 +165,26 @@ TEST_CASE(shader_variant_on_demand_after_load) {
 
 TEST_CASE(shader_variant_failure_falls_back) {
   auto &resources = engine.getSystemManager().getSystem<ResourceSystem>();
-  resources.setLitVariantExtraDefines(LitVariant::NoBakedDecal, "#error intentional test failure\n");
+  resources.setLitVariantExtraDefines(LitVariant::NoBakedTransparentSsr, "#error intentional test failure\n");
   const uint32_t baseHandle = resources.litVariant(LitVariant::Base, false);
 
   const int countBefore = resources.shaderCompileCount();
-  const uint32_t first = resources.litVariant(LitVariant::NoBakedDecal, false);
+  const uint32_t first = resources.litVariant(LitVariant::NoBakedTransparentSsr, false);
   CHECK_EQ(first, baseHandle);
-  CHECK(resources.hasLitVariantFailed(LitVariant::NoBakedDecal));
-  CHECK(!resources.isLitVariantCompiled(LitVariant::NoBakedDecal));
+  CHECK(resources.hasLitVariantFailed(LitVariant::NoBakedTransparentSsr));
+  CHECK(!resources.isLitVariantCompiled(LitVariant::NoBakedTransparentSsr));
   CHECK_EQ(resources.shaderCompileCount(), countBefore);
 
   // Subsequent requests do not retry compiling
   const double msAfterFirst = resources.shaderCompileMs();
-  const uint32_t second = resources.litVariant(LitVariant::NoBakedDecal, false);
+  const uint32_t second = resources.litVariant(LitVariant::NoBakedTransparentSsr, false);
   CHECK_EQ(second, baseHandle);
   CHECK_NEAR(resources.shaderCompileMs(), msAfterFirst, 1e-6);
 
   // Frame still draws cleanly with the fallback
   engine.create("Box", Desc("box").at(0, 0, 0));
   steps.step(2, [&engine]() {
-    CHECK_EQ(engine.getSystemManager().getSystem<ResourceSystem>().litVariant(LitVariant::NoBakedDecal, false),
+    CHECK_EQ(engine.getSystemManager().getSystem<ResourceSystem>().litVariant(LitVariant::NoBakedTransparentSsr, false),
              engine.getSystemManager().getSystem<ResourceSystem>().litVariant(LitVariant::Base, false));
   });
 }
@@ -221,22 +221,43 @@ TEST_CASE(shader_binary_cache_roundtrip) {
 TEST_CASE(shader_binary_cache_rejects_corrupt_file) {
   const std::string dir = testing::tempDir("shader_cache_corrupt");
   const std::string path = dir + "/entry.bin";
+  const std::string key = ShaderCache::makeKey("vert", "frag", "V", "R", "1.0");
+  const std::string otherKey = ShaderCache::makeKey("vert2", "frag", "V", "R", "1.0");
   const std::vector<uint8_t> payload = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88};
 
   // Valid roundtrip of the file reader/writer
-  CHECK(ShaderCache::writeEntry(path, 0x1234u, payload));
+  CHECK(ShaderCache::writeEntry(path, key, 0x1234u, payload));
   ShaderCache::Entry entry;
-  CHECK(ShaderCache::readEntry(path, entry));
+  CHECK(ShaderCache::readEntry(path, key, entry));
   CHECK_EQ(entry.binaryFormat, 0x1234u);
   CHECK_EQ(entry.binary.size(), payload.size());
   CHECK(entry.binary == payload);
+
+  // Key hash mismatch is rejected and deletes the entry
+  CHECK(!ShaderCache::readEntry(path, otherKey, entry));
+  CHECK(!std::filesystem::exists(path));
+
+  // Same-length corrupted payload (single flipped byte) is rejected and deleted
+  CHECK(ShaderCache::writeEntry(path, key, 0x1234u, payload));
+  {
+    std::fstream file(path, std::ios::in | std::ios::out | std::ios::binary);
+    CHECK(file.is_open());
+    file.seekg(-1, std::ios::end);
+    char last = 0;
+    file.read(&last, 1);
+    last ^= 0x01;
+    file.seekp(-1, std::ios::end);
+    file.write(&last, 1);
+  }
+  CHECK(!ShaderCache::readEntry(path, key, entry));
+  CHECK(!std::filesystem::exists(path));
 
   // 1) Truncated file
   {
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     out.write("SHBC", 4);
   }
-  CHECK(!ShaderCache::readEntry(path, entry));
+  CHECK(!ShaderCache::readEntry(path, key, entry));
 
   // 2) Wrong magic
   {
@@ -251,7 +272,7 @@ TEST_CASE(shader_binary_cache_rejects_corrupt_file) {
     out.write(reinterpret_cast<const char *>(&len), sizeof(len));
     out.write(reinterpret_cast<const char *>(payload.data()), static_cast<std::streamsize>(payload.size()));
   }
-  CHECK(!ShaderCache::readEntry(path, entry));
+  CHECK(!ShaderCache::readEntry(path, key, entry));
 
   // 3) Wrong version
   {
@@ -266,13 +287,77 @@ TEST_CASE(shader_binary_cache_rejects_corrupt_file) {
     out.write(reinterpret_cast<const char *>(&len), sizeof(len));
     out.write(reinterpret_cast<const char *>(payload.data()), static_cast<std::streamsize>(payload.size()));
   }
-  CHECK(!ShaderCache::readEntry(path, entry));
+  CHECK(!ShaderCache::readEntry(path, key, entry));
 
   // Rewriting restores a valid entry
-  CHECK(ShaderCache::writeEntry(path, 0x5678u, payload));
-  CHECK(ShaderCache::readEntry(path, entry));
+  CHECK(ShaderCache::writeEntry(path, key, 0x5678u, payload));
+  CHECK(ShaderCache::readEntry(path, key, entry));
   CHECK_EQ(entry.binaryFormat, 0x5678u);
   ShaderCache::removeEntry(path);
+}
+
+TEST_CASE(shader_binary_cache_pruning_removes_tmp_and_old) {
+  const std::string dir = testing::tempDir("shader_cache_prune");
+  const std::string tmpFile = dir + "/leftover.tmp";
+  const std::string busyTmp = dir + "/in_progress.tmp"; // another engine's write that has not been renamed yet
+  const std::string oldBin = dir + "/old.bin";
+  const std::string recentBin = dir + "/recent.bin";
+  const std::string newerBin = dir + "/newer.bin";
+
+  auto writeBytes = [](const std::string &p, size_t n) {
+    std::ofstream out(p, std::ios::binary | std::ios::trunc);
+    std::vector<char> buf(n, 'x');
+    out.write(buf.data(), static_cast<std::streamsize>(buf.size()));
+  };
+  writeBytes(tmpFile, 64);
+  writeBytes(busyTmp, 64);
+  writeBytes(oldBin, 100);
+  writeBytes(recentBin, 100);
+  writeBytes(newerBin, 100);
+
+  const auto now = std::filesystem::file_time_type::clock::now();
+  std::filesystem::last_write_time(tmpFile, now - std::chrono::hours(2));
+  std::filesystem::last_write_time(oldBin, now - std::chrono::hours(24 * 40));
+  std::filesystem::last_write_time(recentBin, now - std::chrono::hours(24 * 5));
+  std::filesystem::last_write_time(newerBin, now - std::chrono::hours(1));
+
+  ShaderCache::pruneCache(dir, 30, 1024 * 1024);
+  CHECK(!std::filesystem::exists(tmpFile));
+  CHECK(std::filesystem::exists(busyTmp));
+  CHECK(!std::filesystem::exists(oldBin));
+  CHECK(std::filesystem::exists(recentBin));
+  CHECK(std::filesystem::exists(newerBin));
+
+  // Size cap evicts oldest first (recentBin removed, newerBin kept)
+  ShaderCache::pruneCache(dir, 30, 150);
+  CHECK(!std::filesystem::exists(recentBin));
+  CHECK(std::filesystem::exists(newerBin));
+}
+
+TEST_CASE(shader_decal_variant_failure_skips_draw_without_crash) {
+  engine.setWindowSize(256, 160);
+  engine.setSsao(false);
+  engine.setState(Toggle::Shadows, false);
+  auto &resources = engine.getSystemManager().getSystem<ResourceSystem>();
+  resources.setLitVariantExtraDefines(LitVariant::Decal, "\n#error forced decal failure\n");
+  resources.setLitVariantExtraDefines(LitVariant::NoBakedDecal, "\n#error forced decal failure\n");
+
+  engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(10, 1, 10).color(0.7f, 0.7f, 0.7f));
+  Decal decal;
+  decal.size = glm::vec2(1.0f, 1.0f);
+  engine.entities().create("Mark").withTransform(glm::vec3(0.0f, 0.1f, 0.0f)).withComponent<Decal>(decal).build();
+
+  steps.step(3, [&engine]() {
+    auto &res = engine.getSystemManager().getSystem<ResourceSystem>();
+    CHECK(res.hasLitVariantFailed(LitVariant::NoBakedDecal));
+    CHECK_EQ(res.litVariant(LitVariant::NoBakedDecal, false), uint32_t(0));
+    // Clearing extra defines and hot-reloading resets failed so the variant compiles again
+    res.setLitVariantExtraDefines(LitVariant::Decal, "");
+    res.setLitVariantExtraDefines(LitVariant::NoBakedDecal, "");
+    res.reloadLitVariants();
+    CHECK(!res.hasLitVariantFailed(LitVariant::NoBakedDecal));
+    CHECK(res.litVariant(LitVariant::NoBakedDecal, false) != 0);
+  });
 }
 
 TEST_CASE(shader_binary_cache_key_changes_with_source) {

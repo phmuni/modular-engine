@@ -106,31 +106,40 @@ void EditorUISystem::selectSceneArea(int index) {
 bool EditorUISystem::createNewArea(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
   if (engine.isTesting())
     return false;
-  const EntityManager &entities = engine.getEntityManager();
+  EntityManager &entities = engine.getEntityManager();
   const EntityManager::Scene *active = entities.findScene(entities.activeScene());
   if (!active)
     return false;
-  const std::string stem = active->path.empty() ? std::string("untitled")
-                                                : std::filesystem::path(active->path).stem().string();
+  if (active->path.empty()) {
+    setStatus("Save the scene first before creating a new area", true);
+    openSaveAs();
+    return false;
+  }
+  const std::string stem = std::filesystem::path(active->path).stem().string();
   std::string relPath;
   for (int n = 1; n < 10000; ++n) {
     const std::string candidate = "scenes/" + stem + "/area_" + std::to_string(n) + ".json";
-    if (!std::filesystem::exists(EngineConfig::resolveAsset(candidate))) {
+    const std::string ckey = SceneSerializer::sceneKey(candidate);
+    const bool inAreas = std::any_of(active->world.areas.begin(), active->world.areas.end(),
+                                     [&](const SceneArea &a) { return SceneSerializer::sceneKey(a.scene) == ckey; });
+    if (!inAreas && entities.findSceneByKey(ckey) == -1 &&
+        !std::filesystem::exists(EngineConfig::resolveAsset(candidate))) {
       relPath = candidate;
       break;
     }
   }
   if (relPath.empty())
     return false;
-  const std::string resolved = EngineConfig::resolveAsset(relPath);
-  std::error_code ec;
-  std::filesystem::create_directories(std::filesystem::path(resolved).parent_path(), ec);
-  std::ofstream out(resolved);
-  if (!out)
+  // Keep the new area only in memory (marked dirty) until the parent scene is saved, avoiding orphan files on disk
+  const std::string key = SceneSerializer::sceneKey(relPath);
+  const int areaId = entities.openScene(relPath, key);
+  entities.setSceneKind(areaId, "area");
+  if (!addSceneArea(engine, systemManager, componentManager, relPath)) {
+    entities.closeScene(areaId);
     return false;
-  out << "{\n  \"format\": \"modular-engine-scene\",\n  \"version\": 3,\n  \"kind\": \"area\",\n  \"entities\": []\n}\n";
-  out.close();
-  return addSceneArea(engine, systemManager, componentManager, relPath);
+  }
+  setAreaPinned(engine, relPath, true);
+  return true;
 }
 
 bool EditorUISystem::addSceneArea(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
@@ -586,87 +595,6 @@ void EditorUISystem::renderSceneAreaSection(Engine &engine) {
 
   if (edited != active->world)
     engine.setSceneWorld(active->path, edited);
-}
-
-// The fields of a streaming area of the window's list: pin, state, own distances, auto bounds and margin, Fit to scene,
-// Select in World window and Remove from world. The Scene section and the Streaming area section both show them.
-void EditorUISystem::renderWorldAreaFields(Engine &engine, int index) {
-  const std::string key = SceneSerializer::sceneKey(m_worldEdit.areas[index].scene);
-  bool pinned = engine.isStreamingAreaPinned(m_worldEdit.areas[index].scene);
-  if (ImGui::Checkbox("Pinned (stays loaded)##sceneArea", &pinned))
-    setAreaPinned(engine, m_worldEdit.areas[index].scene, pinned);
-  const StreamingWorld before = m_worldEdit; // for the asset history, before this frame's edits
-  const bool dirtyBefore = m_worldDirty;
-  StreamingArea &area = m_worldEdit.areas[index];
-  const std::vector<StreamingArea> running = engine.streamingAreas();
-  const auto state = std::find_if(running.begin(), running.end(), [&](const StreamingArea &other) {
-    return SceneSerializer::sceneKey(other.scene) == key;
-  });
-  if (state != running.end()) {
-    ImGui::Text("State: %s", streamingStateName(state->state));
-    if (state->distance >= 0.0f) {
-      ImGui::SameLine();
-      ImGui::TextDisabled("%.1f away", state->distance);
-    }
-  } else {
-    ImGui::TextDisabled("Not in the running world yet (an unsaved change)");
-  }
-  bool edited = false, remove = false;
-  if (ImGui::Checkbox("Own distances##sceneArea", &area.ownDistances)) {
-    if (area.ownDistances) { // starts from what it had
-      area.loadDistance = std::max(area.loadDistance, 0.0f);
-      area.unloadDistance = std::max(area.unloadDistance, 0.0f);
-    } else {
-      area.loadDistance = m_worldEdit.loadDistance;
-      area.unloadDistance = m_worldEdit.unloadDistance;
-    }
-    edited = true;
-  }
-  if (area.ownDistances) {
-    edited |= ImGui::DragFloat("Load##sceneArea", &area.loadDistance, 0.1f, 0.0f, 100000.0f, "%.1f");
-    edited |= ImGui::DragFloat("Unload##sceneArea", &area.unloadDistance, 0.1f, 0.0f, 100000.0f, "%.1f");
-  } else {
-    ImGui::TextDisabled("Load %.1f, unload %.1f (top-level)", m_worldEdit.loadDistance, m_worldEdit.unloadDistance);
-  }
-  if (ImGui::Checkbox("Auto bounds (from the scene)##sceneArea", &area.autoBounds))
-    edited = true;
-  if (area.autoBounds)
-    edited |= ImGui::DragFloat("Margin##sceneArea", &area.margin, 0.1f, 0.0f, 1000.0f, "%.1f");
-  const auto fit = engine.sceneBounds(area.scene);
-  ImGui::BeginDisabled(!fit.has_value());
-  if (ImGui::Button("Fit to scene##sceneArea") && fit.has_value()) {
-    area.min = fit->first - glm::vec3(area.margin);
-    area.max = fit->second + glm::vec3(area.margin);
-    edited = true;
-  }
-  ImGui::EndDisabled();
-  ImGui::SameLine();
-  if (ImGui::Button("Select in World window##sceneArea")) {
-    m_showWorld = true;
-    m_worldArea = index;
-  }
-  ImGui::SameLine();
-  if (ImGui::Button("Remove from world##sceneArea"))
-    remove = true;
-  if (remove) { // the scene stays open as a plain scene when it is loaded
-    m_worldEdit.areas.erase(m_worldEdit.areas.begin() + index);
-    m_worldArea = -1;
-    edited = true;
-  }
-  if (edited)
-    journalWorldEdit(engine, before, dirtyBefore);
-}
-
-// The Streaming area section of the Properties panel: the area selected in the World window or in the Explorer
-void EditorUISystem::renderWorldAreaSection(Engine &engine) {
-  syncWorldEdit(engine);
-  if (m_worldArea < 0 || m_worldArea >= static_cast<int>(m_worldEdit.areas.size()))
-    return;
-  const StreamingArea &area = m_worldEdit.areas[m_worldArea];
-  ImGui::TextDisabled("Streaming area");
-  ImGui::Text("%s", baseName(area.scene).c_str());
-  ImGui::TextDisabled("%s", area.scene.c_str());
-  renderWorldAreaFields(engine, m_worldArea);
 }
 
 void EditorUISystem::drawVolumetricFog(VolumetricFog &fog) {
