@@ -136,6 +136,24 @@ SpringBones LuaBindings::springBones(const sol::table &table) {
     return obj.as<glm::vec3>();
   };
 
+  auto requireSequence = [](const sol::table &t, const char *where, const char *field) -> size_t {
+    size_t count = 0;
+    for (const auto &entry : t) {
+      ++count;
+      if (entry.first.get_type() != sol::type::number)
+        throw sol::error(std::string(where) + ": " + field + " must be a sequence table");
+      const double key = entry.first.as<double>();
+      if (key < 1.0 || key != std::floor(key))
+        throw sol::error(std::string(where) + ": " + field + " must be a sequence table");
+    }
+    for (size_t i = 1; i <= count; ++i) {
+      const sol::object v = t[i];
+      if (!v.valid() || v.get_type() == sol::type::lua_nil)
+        throw sol::error(std::string(where) + ": " + field + " must be a sequence table");
+    }
+    return count;
+  };
+
   result.weight = requireNumber(table, "weight", "setSpringBones", result.weight);
 
   const sol::object chainsObj = table["chains"];
@@ -143,10 +161,12 @@ SpringBones LuaBindings::springBones(const sol::table &table) {
     if (chainsObj.get_type() != sol::type::table)
       throw sol::error("setSpringBones: chains must be a table");
     const sol::table chainsTable = chainsObj.as<sol::table>();
-    for (const auto &entry : chainsTable) {
-      if (entry.second.get_type() != sol::type::table)
+    const size_t count = requireSequence(chainsTable, "setSpringBones", "chains");
+    for (size_t i = 1; i <= count; ++i) {
+      const sol::object entry = chainsTable[i];
+      if (entry.get_type() != sol::type::table)
         throw sol::error("setSpringBones: chains entry must be a table");
-      const sol::table ct = entry.second.as<sol::table>();
+      const sol::table ct = entry.as<sol::table>();
       SpringChain chain;
       chain.root = requireString(ct, "root", "setSpringBones.chains", chain.root);
       chain.stiffness = requireNumber(ct, "stiffness", "setSpringBones.chains", chain.stiffness);
@@ -163,10 +183,12 @@ SpringBones LuaBindings::springBones(const sol::table &table) {
     if (collidersObj.get_type() != sol::type::table)
       throw sol::error("setSpringBones: colliders must be a table");
     const sol::table collidersTable = collidersObj.as<sol::table>();
-    for (const auto &entry : collidersTable) {
-      if (entry.second.get_type() != sol::type::table)
+    const size_t count = requireSequence(collidersTable, "setSpringBones", "colliders");
+    for (size_t i = 1; i <= count; ++i) {
+      const sol::object entry = collidersTable[i];
+      if (entry.get_type() != sol::type::table)
         throw sol::error("setSpringBones: colliders entry must be a table");
-      const sol::table ct = entry.second.as<sol::table>();
+      const sol::table ct = entry.as<sol::table>();
       SpringCollider collider;
       collider.bone = requireString(ct, "bone", "setSpringBones.colliders", collider.bone);
       collider.offset = requireVec3(ct, "offset", "setSpringBones.colliders", collider.offset);

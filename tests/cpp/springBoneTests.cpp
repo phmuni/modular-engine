@@ -490,7 +490,14 @@ TEST_CASE(spring_bones_survive_save_and_load) {
           "name": "BadChains",
           "components": {
             "Transform": {},
-            "SpringBones": { "chains": 42 }
+            "SpringBones": { "chains": 3 }
+          }
+        },
+        {
+          "name": "BadWeight",
+          "components": {
+            "Transform": {},
+            "SpringBones": { "weight": "x" }
           }
         }
       ]
@@ -502,10 +509,13 @@ TEST_CASE(spring_bones_survive_save_and_load) {
   steps.step(1, [&engine]() {
     GameEntity bad1 = engine.find("BadStiffness");
     GameEntity bad2 = engine.find("BadChains");
+    GameEntity bad3 = engine.find("BadWeight");
     CHECK(bad1.valid());
     CHECK(bad2.valid());
+    CHECK(bad3.valid());
     CHECK(!engine.has<SpringBones>(bad1.id()));
     CHECK(!engine.has<SpringBones>(bad2.id()));
+    CHECK(!engine.has<SpringBones>(bad3.id()));
   });
 }
 
@@ -528,5 +538,183 @@ TEST_CASE(spring_bones_with_ragdoll) {
   steps.seconds(0.6f, [&engine, model]() {
     CHECK(model.isRagdoll());
     CHECK(allJointsFinite(engine, model.id()));
+  });
+}
+
+TEST_CASE(spring_bones_nan_collider_offset_stays_finite) {
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  GameEntity spring = engine.create("Spring", Desc(kTentacle).at(0, 4, 0));
+  spring.setRotation(glm::vec3(0, 0, 90));
+  SpringBones sb = tentacleSprings(0.2f, 0.4f, glm::vec3(0.0f, -1.0f, 0.0f));
+  SpringCollider col;
+  col.bone = "Joint0";
+  col.offset = glm::vec3(nan, 0.0f, 0.0f);
+  col.tail = glm::vec3(0.0f, nan, 0.0f);
+  col.radius = 0.3f;
+  sb.colliders.push_back(col);
+  spring.setSpringBones(sb);
+  steps.seconds(0.5f, [&engine, spring]() {
+    CHECK(allJointsFinite(engine, spring.id()));
+    checkTentacleLengths(engine, spring.id());
+  });
+}
+
+TEST_CASE(spring_bones_weight_blends_between_animated_and_simulated) {
+  GameEntity animated = engine.create("Animated", Desc(kTentacle).at(0, 4, 0));
+  GameEntity zero = engine.create("Zero", Desc(kTentacle).at(0, 4, 0));
+  GameEntity half = engine.create("Half", Desc(kTentacle).at(0, 4, 0));
+  GameEntity full = engine.create("Full", Desc(kTentacle).at(0, 4, 0));
+  for (GameEntity e : {animated, zero, half, full})
+    e.setRotation(glm::vec3(0, 0, 90));
+  engine.getComponentManager().addInPlace<Animator>(animated.id()).playing = false;
+
+  SpringBones sb0 = tentacleSprings(0.2f, 0.4f, glm::vec3(0.0f, -1.5f, 0.0f));
+  sb0.weight = 0.0f;
+  zero.setSpringBones(sb0);
+  engine.get<Animator>(zero.id()).playing = false;
+
+  SpringBones sbHalf = tentacleSprings(0.2f, 0.4f, glm::vec3(0.0f, -1.5f, 0.0f));
+  sbHalf.weight = 0.5f;
+  half.setSpringBones(sbHalf);
+  engine.get<Animator>(half.id()).playing = false;
+
+  SpringBones sbFull = tentacleSprings(0.2f, 0.4f, glm::vec3(0.0f, -1.5f, 0.0f));
+  sbFull.weight = 1.0f;
+  full.setSpringBones(sbFull);
+  engine.get<Animator>(full.id()).playing = false;
+
+  steps.seconds(0.8f, [&engine, animated, zero, half, full]() {
+    CHECK_NEAR(maxJointDiff(engine, animated.id(), zero.id()), 0.0f, 1e-5f);
+    const float animY = nodeWorldPos(engine, animated.id(), "Tip").y;
+    const float halfY = nodeWorldPos(engine, half.id(), "Tip").y;
+    const float fullY = nodeWorldPos(engine, full.id(), "Tip").y;
+    CHECK(fullY < animY - 0.1f);
+    CHECK(halfY < animY - 0.02f);
+    CHECK(halfY > fullY + 0.02f);
+  });
+}
+
+TEST_CASE(spring_bones_reset_on_large_dt) {
+  steps.step(1, [&engine]() {
+    auto &anim = animationSystem(engine);
+    anim.setDetailBySize(false);
+    GameEntity spring = engine.create("Spring", Desc(kTentacle).at(0, 4, 0));
+    GameEntity twin = engine.create("Twin", Desc(kTentacle).at(0, 4, 0));
+    spring.setRotation(glm::vec3(0, 0, 90));
+    twin.setRotation(glm::vec3(0, 0, 90));
+    engine.getComponentManager().addInPlace<Animator>(twin.id()).playing = false;
+    spring.setSpringBones(tentacleSprings(0.2f, 0.4f, glm::vec3(0.0f, -1.5f, 0.0f)));
+    engine.get<Animator>(spring.id()).playing = false;
+
+    for (int i = 0; i < 30; ++i)
+      anim.update(1.0f / 60.0f);
+    CHECK(glm::length(nodeWorldPos(engine, spring.id(), "Tip") - nodeWorldPos(engine, twin.id(), "Tip")) > 0.1f);
+
+    // dt > 0.25 resets to the animated pose
+    anim.update(0.3f);
+    CHECK_NEAR(glm::length(nodeWorldPos(engine, spring.id(), "Tip") - nodeWorldPos(engine, twin.id(), "Tip")), 0.0f,
+               1e-3f);
+  });
+}
+
+TEST_CASE(spring_bones_duplicate_root_first_chain_wins) {
+  GameEntity firstOnly = engine.create("FirstOnly", Desc(kTentacle).at(0, 4, 0));
+  GameEntity duplicate = engine.create("Duplicate", Desc(kTentacle).at(0, 4, 0));
+  firstOnly.setRotation(glm::vec3(0, 0, 90));
+  duplicate.setRotation(glm::vec3(0, 0, 90));
+
+  SpringBones sb1 = tentacleSprings(0.2f, 0.4f, glm::vec3(0.0f, -1.0f, 0.0f));
+  firstOnly.setSpringBones(sb1);
+
+  SpringBones sbDup = sb1;
+  SpringChain second;
+  second.root = "Joint0";
+  second.stiffness = 10.0f;
+  second.drag = 0.9f;
+  second.gravity = glm::vec3(0.0f, 5.0f, 0.0f);
+  sbDup.chains.push_back(second);
+  duplicate.setSpringBones(sbDup);
+
+  steps.seconds(0.6f, [&engine, firstOnly, duplicate]() {
+    CHECK(maxJointDiff(engine, firstOnly.id(), duplicate.id()) < 1e-4f);
+  });
+}
+
+TEST_CASE(spring_bones_are_pushed_out_of_capsule_colliders) {
+  const glm::vec3 capA(-0.6f, 2.25f, -0.5f);
+  const glm::vec3 capB(-0.6f, 2.25f, 0.5f);
+  const float colliderRadius = 0.6f;
+  const float chainRadius = 0.05f;
+  GameEntity spring = engine.create("Spring", Desc(kTentacle).at(0, 4, 0));
+  spring.setRotation(glm::vec3(0, 0, 90));
+  SpringBones sb = tentacleSprings(0.1f, 0.3f, glm::vec3(0.0f, -2.0f, 0.0f), chainRadius);
+  SpringCollider col;
+  col.bone = "Joint0";
+  col.offset = capA;
+  col.tail = capB;
+  col.radius = colliderRadius;
+  sb.colliders.push_back(col);
+  spring.setSpringBones(sb);
+  steps.seconds(1.2f, [&engine, spring, capA, capB, colliderRadius, chainRadius]() {
+    const glm::mat4 world = TransformSystem::calculateModelMatrix(engine.get<Transform>(spring.id()));
+    const Skeleton &skeleton = animationOf(engine, spring.id()).skeleton;
+    const int joint0 = findSkeletonNode(skeleton, "Joint0");
+    const glm::mat4 joint0World = world * (*animationSystem(engine).getNodeGlobals(spring.id()))[joint0];
+    const glm::vec3 a = glm::vec3(joint0World * glm::vec4(capA, 1.0f));
+    const glm::vec3 b = glm::vec3(joint0World * glm::vec4(capB, 1.0f));
+    const glm::vec3 tipPos = nodeWorldPos(engine, spring.id(), "Tip");
+    const glm::vec3 ab = b - a;
+    const float t = std::clamp(glm::dot(tipPos - a, ab) / glm::dot(ab, ab), 0.0f, 1.0f);
+    const glm::vec3 closest = a + ab * t;
+    CHECK(glm::length(tipPos - closest) >= colliderRadius + chainRadius - 1e-3f);
+  });
+}
+
+TEST_CASE(spring_bones_numeric_edit_does_not_reset_but_root_change_does) {
+  steps.step(1, [&engine]() {
+    auto &anim = animationSystem(engine);
+    anim.setDetailBySize(false);
+    GameEntity spring = engine.create("Spring", Desc(kTentacle).at(0, 4, 0));
+    GameEntity twin = engine.create("Twin", Desc(kTentacle).at(0, 4, 0));
+    spring.setRotation(glm::vec3(0, 0, 90));
+    twin.setRotation(glm::vec3(0, 0, 90));
+    engine.getComponentManager().addInPlace<Animator>(twin.id()).playing = false;
+    spring.setSpringBones(tentacleSprings(0.2f, 0.4f, glm::vec3(0.0f, -1.5f, 0.0f)));
+    engine.get<Animator>(spring.id()).playing = false;
+
+    for (int i = 0; i < 30; ++i)
+      anim.update(1.0f / 60.0f);
+    const float dropBefore = nodeWorldPos(engine, twin.id(), "Tip").y - nodeWorldPos(engine, spring.id(), "Tip").y;
+    CHECK(dropBefore > 0.1f);
+
+    // Changing stiffness alone must not reset the Verlet state
+    engine.get<SpringBones>(spring.id()).chains[0].stiffness = 0.25f;
+    anim.update(1.0f / 60.0f);
+    const float dropAfterNumeric =
+        nodeWorldPos(engine, twin.id(), "Tip").y - nodeWorldPos(engine, spring.id(), "Tip").y;
+    CHECK(dropAfterNumeric > 0.1f);
+
+    // Changing root resets the simulation back to the animated pose
+    engine.get<SpringBones>(spring.id()).chains[0].root = "Joint1";
+    anim.update(1.0f / 60.0f);
+    const float dropAfterRoot = nodeWorldPos(engine, twin.id(), "Tip").y - nodeWorldPos(engine, spring.id(), "Tip").y;
+    CHECK_NEAR(dropAfterRoot, 0.0f, 1e-3f);
+  });
+}
+
+TEST_CASE(spring_bones_mirrored_entity_hangs_with_gravity) {
+  GameEntity spring = engine.create("Mirrored", Desc(kTentacle).at(0, 4, 0));
+  GameEntity twin = engine.create("MirroredTwin", Desc(kTentacle).at(0, 4, 3));
+  spring.setRotation(glm::vec3(0, 0, 90));
+  twin.setRotation(glm::vec3(0, 0, 90));
+  spring.setScale(glm::vec3(-1.0f, 1.0f, 1.0f));
+  twin.setScale(glm::vec3(-1.0f, 1.0f, 1.0f));
+  engine.getComponentManager().addInPlace<Animator>(twin.id()).playing = false;
+  spring.setSpringBones(tentacleSprings(0.2f, 0.4f, glm::vec3(0.0f, -1.0f, 0.0f)));
+  engine.get<Animator>(spring.id()).playing = false;
+  steps.seconds(0.8f, [&engine, spring, twin]() {
+    CHECK(allJointsFinite(engine, spring.id()));
+    CHECK(nodeWorldPos(engine, spring.id(), "Tip").y < nodeWorldPos(engine, twin.id(), "Tip").y - 0.1f);
+    checkTentacleLengths(engine, spring.id());
   });
 }

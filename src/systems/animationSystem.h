@@ -502,6 +502,7 @@ private:
       glm::quat simulatedRotation{1.0f, 0.0f, 0.0f, 0.0f};
     };
     struct Chain {
+      size_t sourceIndex = 0;
       int root = -1;
       float stiffness = 1.0f;
       float drag = 0.4f;
@@ -511,12 +512,15 @@ private:
       std::vector<Node> nodes;    // descendants of root not under a deeper chain's root, parents first
     };
     struct Collider {
+      size_t sourceIndex = 0;
       int bone = -1;
       glm::vec3 offset{0.0f};
       glm::vec3 tail{0.0f};
       float radius = 0.1f;
     };
     const MeshAnimation *animation = nullptr;
+    uint32_t meshHandle = 0;
+    size_t nodeCount = 0;
     std::vector<SpringChain> cachedChains;
     std::vector<SpringCollider> cachedColliders;
     std::unordered_set<std::string> warnedMissing;
@@ -529,7 +533,8 @@ private:
     bool seen = false;
   };
   std::unordered_map<Entity, SpringState> m_springStates;
-  static void prepareSpringBones(SpringState &state, const SpringBones &component, const MeshAnimation &animation);
+  static void prepareSpringBones(SpringState &state, const SpringBones &component, const MeshAnimation &animation,
+                                 uint32_t meshHandle);
   void applySpringBones(const PoseJob &job, std::vector<NodePose> &pose, PoseScratch &scratch) const;
 
   std::unordered_map<Entity, std::vector<glm::mat4>> m_joints;
