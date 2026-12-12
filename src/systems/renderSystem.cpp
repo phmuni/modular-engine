@@ -1,4 +1,5 @@
 #include "systems/renderSystem.h"
+#include "systems/sceneSky.h"
 #include "foundation/core/sortKey.h"
 #include "foundation/core/profiler.h"
 #include "components/hidden.h"
@@ -893,11 +894,7 @@ void RenderSystem::renderPipeline(SystemManager &systemManager, ComponentManager
 }
 
 void RenderSystem::bakeSky(ComponentManager &componentManager, bool gammaCorrect, LightBakeScene &scene) {
-  const Skybox *sky = nullptr;
-  componentManager.forEachComponent<Skybox>([&](Entity entity, Skybox &skybox) {
-    if (!sky && !componentManager.has<Hidden>(entity) && !(m_entityManager && m_entityManager->isAreaEntity(entity)))
-      sky = &skybox;
-  });
+  const Skybox *sky = findSceneSky(componentManager, m_entityManager);
   const float strength = sky ? std::max(sky->environmentIntensity, 0.0f) : 0.0f;
   if (strength <= 0.0f)
     return;
@@ -1071,9 +1068,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     m_lastActiveCameraGen = cameraSystem.activeCameraGeneration();
     invalidateTemporalHistory();
   }
-  componentManager.forEachComponent<Skybox>([&](Entity entity, Skybox &skybox) {
-    if (skyFound || componentManager.has<Hidden>(entity) || (m_entityManager && m_entityManager->isAreaEntity(entity)))
-      return;
+  if (Skybox *sceneSky = findSceneSky(componentManager, m_entityManager)) {
+    Skybox &skybox = *sceneSky;
     skyFound = true;
     skyColor = skybox.color;
     // Fog color and ambient go through the same conversion as the sky, so a fog that matches the sky matches exactly
@@ -1102,7 +1098,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       iblRotation = glm::radians(skybox.rotation);
       iblColor = toScene(skybox.color);
     }
-  });
+  }
   if (capture || m_fogQuality == VolumetricFogQuality::Off || !(m_environment.air.density > 0.0f))
     m_environment.air.enabled = false;
   // Blend per-area environment overrides smoothly over the active scene's base environment
@@ -2131,13 +2127,8 @@ void RenderSystem::drawSkybox(ComponentManager &componentManager, ResourceSystem
                               const glm::mat4 &view, const glm::mat4 &projection, bool gammaCorrect) {
   if (!m_skyboxShader)
     return;
-  const Skybox *sky = nullptr;
-  componentManager.forEachComponent<Skybox>([&](Entity entity, Skybox &skybox) {
-    if (!sky && !skybox.path.empty() && !componentManager.has<Hidden>(entity) &&
-        !(m_entityManager && m_entityManager->isAreaEntity(entity)))
-      sky = &skybox;
-  });
-  if (!sky)
+  const Skybox *sky = findSceneSky(componentManager, m_entityManager);
+  if (!sky || sky->path.empty())
     return;
 
   // Loaded (and cached) once per path; the texture streams in like any other, smallest mip first

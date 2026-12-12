@@ -17,6 +17,7 @@
 #include "systems/cameraSystem.h"
 #include "systems/lightSystem.h"
 #include "systems/sceneSerializer.h"
+#include "systems/sceneSky.h"
 #include "systems/streamingSystem.h"
 #include "systems/transformSystem.h"
 #include <ImGuizmo.h>
@@ -348,12 +349,8 @@ void EditorUISystem::renderEnvironmentSection(Engine &engine, SystemManager &sys
   ImGui::TextDisabled("Environment");
   ImGui::Separator();
 
-  // Skybox (the active scene's first non-area Skybox)
-  Entity skyEntity = -1;
-  componentManager.forEachComponent<Skybox>([&](Entity entity, Skybox &) {
-    if (skyEntity == -1 && !entities.isAreaEntity(entity))
-      skyEntity = entity;
-  });
+  // Skybox (the one the place uses: see sceneSky.h)
+  const Entity skyEntity = findSceneSkyEntity(componentManager, &entities, true);
   if (skyEntity != -1) {
     Skybox &sky = componentManager.get<Skybox>(skyEntity);
     if (ImGui::CollapsingHeader("Sky & Ambient", ImGuiTreeNodeFlags_DefaultOpen)) {

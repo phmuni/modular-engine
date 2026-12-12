@@ -1,6 +1,7 @@
 // Engine: scenes, prefabs, the sky, fog and ambient light, play mode, undo and redo.
 
 #include "foundation/core/engine.h"
+#include "systems/sceneSky.h"
 
 #include "components/animationStateMachine.h"
 #include "components/collision.h"
@@ -973,13 +974,18 @@ Entity Engine::instantiate(std::string_view path, glm::vec3 position, glm::vec3 
 }
 
 Skybox &Engine::sceneSky() {
-  Skybox *sky = nullptr;
-  m_componentManager.forEachComponent<Skybox>([&](Entity entity, Skybox &skybox) {
-    if (!sky && !has<Hidden>(entity) && !m_entityManager.isAreaEntity(entity))
-      sky = &skybox;
-  });
-  if (sky)
-    return *sky;
+  // The setters change the place's own sky: when only the Game layer has one, the place gets one of its own (starting
+  // as a copy, so nothing changes on screen) rather than changing the Game layer's, which every later scene would keep
+  SceneSkyRank rank = SceneSkyRank::None;
+  const Entity found = findSceneSkyEntity(m_componentManager, &m_entityManager, false, &rank);
+  if (found != -1 && rank != SceneSkyRank::GameLayer)
+    return m_componentManager.get<Skybox>(found);
+  if (found != -1) {
+    const Skybox copy = m_componentManager.get<Skybox>(found);
+    const Entity entity = createEntity();
+    addComponent<Name>(entity, "Sky");
+    return addComponent<Skybox>(entity, copy);
+  }
   const Entity entity = createEntity();
   addComponent<Name>(entity, "Sky");
   Skybox &created = addComponent<Skybox>(entity);
@@ -988,12 +994,7 @@ Skybox &Engine::sceneSky() {
 }
 
 const Skybox *Engine::findSceneSky() {
-  const Skybox *sky = nullptr;
-  m_componentManager.forEachComponent<Skybox>([&](Entity entity, Skybox &skybox) {
-    if (!sky && !has<Hidden>(entity) && !m_entityManager.isAreaEntity(entity))
-      sky = &skybox;
-  });
-  return sky;
+  return ::findSceneSky(m_componentManager, &m_entityManager);
 }
 
 void Engine::setSkyColor(const glm::vec3 &color) { sceneSky().color = color; }

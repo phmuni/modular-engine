@@ -6,6 +6,11 @@ test.run(function()
   local ball = engine.create("Ball", { model = "sphere", position = vec3(0, 5, 0), body = "dynamic", shape = "sphere" })
   local crate = engine.create("Crate", { model = "box", position = vec3(4, 3, 0), body = "dynamic" })
   test.near(physics.gravity(), vec3(0, -9.81, 0), 0.01, "Earth's by default")
+  test.eq(physics.interpolation(), false, "off in deterministic runs")
+  physics.setInterpolation(true)
+  test.eq(physics.interpolation(), true)
+  physics.setInterpolation(false)
+  test.eq(physics.interpolation(), false)
 
   -- Falling: a drop of 0.5 s is 0.5 * g * t^2 = 1.2 m
   wait(0.5)

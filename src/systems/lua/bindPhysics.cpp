@@ -107,6 +107,8 @@ void LuaBindings::bindPhysics() {
   });
   physics.set_function("gravity", [this]() { return engine.physics().getGravity(); });
   physics.set_function("setGravity", [this](const glm::vec3 &gravity) { engine.physics().setGravity(gravity); });
+  physics.set_function("interpolation", [this]() { return engine.physics().interpolation(); });
+  physics.set_function("setInterpolation", [this](bool on) { engine.physics().setInterpolation(on); });
 
   // navigation
   // nav.build({ min = vec3, max = vec3, cellSize = 0.5, agentRadius = 0.35, agentHeight = 1.8, maxSlope = 45,

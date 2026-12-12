@@ -1432,7 +1432,13 @@ void PhysicsSystem::update(float deltaTime) {
       impl.contacts, impl.contactEnds);
 }
 
-void PhysicsSystem::setInterpolation(bool on) { m_impl->interpolation = on; }
+void PhysicsSystem::setInterpolation(bool on) {
+  if (m_impl->interpolation && !on)
+    m_impl->interpolate(1.0f); // show the last step now, not a pose between steps until the next one
+  m_impl->interpolation = on;
+}
+
+bool PhysicsSystem::interpolation() const { return m_impl->interpolation; }
 
 void PhysicsSystem::syncBodies() { m_impl->sync(kStep); }
 

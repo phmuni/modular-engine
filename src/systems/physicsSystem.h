@@ -45,8 +45,10 @@ public:
   // Syncs bodies with the components and advances the simulation by deltaTime (0, while paused: no step)
   void update(float deltaTime);
   // On, Transforms of dynamic bodies and characters show the simulation between its last two steps (up to one step
-  // late), so they move smoothly at any frame rate. Off by default: each frame shows the last step as it is.
+  // late), so they move smoothly at any frame rate. Off: each frame shows the last step as it is. The engine turns it on,
+  // except in --deterministic runs. Lua: physics.setInterpolation / physics.interpolation.
   void setInterpolation(bool on);
+  bool interpolation() const;
   // Creates the bodies of components added since the last update right now, so queries see them (for game code that
   // builds something from the physics world in its first frame, like the navigation map)
   void syncBodies();

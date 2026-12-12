@@ -397,6 +397,35 @@ TEST_CASE(physics_interpolation_moves_bodies_between_steps) {
   steps.step(0, [ball]() { CHECK(ball.position().x > 50.1f); });
 }
 
+// Turning interpolation off shows the last step at once, not the pose between steps it was showing
+TEST_CASE(physics_interpolation_off_shows_the_last_step_at_once) {
+  engine.getSystemManager().getSystem<TimeSystem>().setFixedStep(1.0f / 120.0f);
+  engine.physics().setGravity(glm::vec3(0.0f));
+  engine.physics().setInterpolation(true);
+  CHECK(engine.physics().interpolation());
+  GameEntity ball = engine.create("Ball", Desc("sphere").at(0, 5, 0).body(BodyType::Dynamic, BodyShape::Sphere, 1.0f));
+  steps.step(2, [&engine, ball]() mutable {
+    RigidBody &body = engine.get<RigidBody>(ball.id());
+    body.linearDamping = 0.0f;
+    ball.setVelocity(glm::vec3(6, 0, 0)); // 0.1 a step
+  });
+  auto between = std::make_shared<bool>(false);
+  for (int i = 0; i < 6; ++i)
+    steps.step(1, [&engine, ball, between]() {
+      if (*between)
+        return;
+      const float offStep = std::fmod(ball.position().x, 0.1f);
+      if (offStep < 0.03f || offStep > 0.07f)
+        return; // this frame shows a step: try the next one
+      *between = true;
+      const float shown = ball.position().x; // half way from the step before to the last one
+      engine.physics().setInterpolation(false);
+      CHECK(!engine.physics().interpolation());
+      CHECK_NEAR(ball.position().x, shown + 0.05f, 0.002f); // the last step, not the one before
+    });
+  steps.step(0, [between]() { CHECK(*between); });
+}
+
 TEST_CASE(physics_interpolation_moves_characters_between_steps) {
   engine.getSystemManager().getSystem<TimeSystem>().setFixedStep(1.0f / 120.0f);
   engine.physics().setInterpolation(true);

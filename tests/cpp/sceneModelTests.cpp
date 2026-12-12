@@ -554,6 +554,58 @@ TEST_CASE(scene_model_additive_scene_sky_counts_after_set_active_scene) {
   });
 }
 
+// The active scene's Skybox wins over the Game layer's, even though the Game layer loaded first; a scene without one
+// takes the Game layer's
+TEST_CASE(scene_model_active_scene_sky_wins_over_game_layer) {
+  const std::string dir = testing::tempDir("scene_model_game_sky");
+  const std::string gameFile = writeFile(
+      dir, "game.json",
+      R"({"format":"modular-engine-scene","version":3,"entities":[
+        {"name":"GameSky","components":{"Skybox":{"color":[0.9,0.1,0.1],"ambientIntensity":0.7}}}
+      ]})");
+  const std::string withSky = writeFile(
+      dir, "with_sky.json",
+      R"({"format":"modular-engine-scene","version":3,"entities":[
+        {"name":"SceneSky","components":{"Skybox":{"color":[0.1,0.2,0.9],"ambientIntensity":0.3}}}
+      ]})");
+  const std::string withoutSky = writeFile(
+      dir, "without_sky.json",
+      R"({"format":"modular-engine-scene","version":3,"entities":[
+        {"name":"Floor","components":{"Transform":{}}}
+      ]})");
+
+  CHECK(engine.loadGame(gameFile));
+  engine.loadScene(withSky);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("SceneSky") != -1; }, "scene", 300);
+  steps.step(1, [&engine, withoutSky] {
+    CHECK(engine.findEntity("GameSky") != -1);
+    CHECK(engine.findEntity("GameSky") < engine.findEntity("SceneSky")); // found first by a plain scan
+    CHECK_NEAR(engine.skyColor().b, 0.9f, 0.01f);
+    CHECK_NEAR(engine.ambientIntensity(), 0.3f, 0.01f);
+    engine.setSkyColor(glm::vec3(0.0f, 0.5f, 0.0f)); // changes the active scene's sky, not the Game layer's
+    CHECK_NEAR(engine.get<Skybox>(engine.findEntity("SceneSky")).color.g, 0.5f, 0.01f);
+    CHECK_NEAR(engine.get<Skybox>(engine.findEntity("GameSky")).color.r, 0.9f, 0.01f);
+    engine.loadScene(withoutSky);
+  });
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("Floor") != -1; }, "scene 2", 300);
+  steps.step(1, [&engine, withSky] {
+    CHECK_NEAR(engine.skyColor().r, 0.9f, 0.01f); // no sky of its own: the Game layer's
+    CHECK_NEAR(engine.ambientIntensity(), 0.7f, 0.01f);
+    // A setter gives the place a sky of its own, a copy of the Game layer's, and leaves the Game layer's alone
+    engine.setSkyColor(glm::vec3(0.0f, 0.6f, 0.0f));
+    CHECK_NEAR(engine.skyColor().g, 0.6f, 0.01f);
+    CHECK_NEAR(engine.ambientIntensity(), 0.7f, 0.01f); // copied, so nothing else changed
+    CHECK_NEAR(engine.get<Skybox>(engine.findEntity("GameSky")).color.r, 0.9f, 0.01f);
+    const Entity placeSky = engine.findEntity("Sky");
+    CHECK(placeSky != -1);
+    engine.setSkyColor(glm::vec3(0.0f, 0.7f, 0.0f)); // the same one again, no second sky
+    CHECK_EQ(engine.findEntity("Sky"), placeSky);
+    int skies = 0;
+    engine.getComponentManager().forEachComponent<Skybox>([&skies](Entity, Skybox &) { ++skies; });
+    CHECK_EQ(skies, 2);
+  });
+}
+
 // 16. AreaEnvironment round-trips through v3 JSON; areas without override omit "environment".
 TEST_CASE(scene_model_area_environment_round_trips) {
   const std::string dir = testing::tempDir("scene_model_area_env_rt");

@@ -1977,6 +1977,15 @@ function physics.gravity() end
 ---@param gravity vec3
 function physics.setGravity(gravity) end
 
+---Whether bodies and characters are shown between the last two physics steps (smooth at any frame rate, up to one step
+---late). On by default, off in --deterministic runs.
+---@return boolean
+function physics.interpolation() end
+
+---Turns the smoothing between physics steps on or off; off, each frame shows the last step as it is (and at once).
+---@param on boolean
+function physics.setInterpolation(on) end
+
 -- nav ----------------------------------------------------------------------------------------------------------------
 
 ---Options for nav.build. Everything is optional; without min and max the map covers the static bodies.

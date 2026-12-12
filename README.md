@@ -820,7 +820,8 @@ slopes and steps, jumps and pushes dynamic bodies.
 
 Physics runs in fixed steps. Between them, the Transforms of dynamic bodies and characters show the simulation between
 its last two steps, so they move smoothly at any frame rate, at most one step late (Jolt keeps the real pose: queries
-and contacts see it). `--deterministic` runs show the last step as it is.
+and contacts see it). `--deterministic` runs show the last step as it is. `physics.setInterpolation(false)` (C++:
+`engine.physics().setInterpolation(false)`) does that too, at once; `physics.interpolation()` reads it.
 
 ```cpp
 engine.entities().create("Floor").withModel("../assets/models/level.glb", {0, 0, 0})
@@ -2083,8 +2084,10 @@ A running game is made of three layers:
   whole game keeps, such as the player, the camera, the HUD and the managers. It is loaded once, before the first scene,
   and `loadScene` leaves it alone; `engine.unloadGame()` takes it away and `engine.gamePath()` says which file it is.
 - **Scene**: the place. `loadScene` replaces it, with its areas (see Streaming). Its **Environment** (the Skybox, with
-  the sky, fog and ambient light, and the sun) is the one used: an area's is not. With several scenes open
-  additively, the first Skybox found is used, not always the active scene's.
+  the sky, fog and ambient light, and the sun) is the one used, not that of an area or of another scene open
+  additively. Without a Skybox of its own, one the game created while running is used, else the Game layer's; the sky
+  setters (`setSkyColor`, `setFog`...) then give the scene a sky of its own, a copy of that one, and leave the Game
+  layer's alone.
 - **Running**: what the game creates while it runs (see Play and Stop). It is never saved, and it goes with a scene
   switch and with Stop.
 
