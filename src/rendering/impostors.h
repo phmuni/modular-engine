@@ -57,6 +57,7 @@ public:
   // worth one. `triangles` is what drawing its mesh would cost; `always` asks for an atlas however little that is.
   const Atlas *request(const Model &model, ResourceSystem &resources, int triangles, bool always);
   // Takes the pictures the frame's requests ask for, at most one model's. False when there were none to take.
+  bool hasWanted() const;
   bool captureWanted(Shader &shader, Renderer &renderer, ResourceSystem &resources);
 
   // Draws instances of one atlas with the IMPOSTOR shader, which is in use

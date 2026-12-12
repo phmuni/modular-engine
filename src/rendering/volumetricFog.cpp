@@ -65,17 +65,33 @@ void VolumetricFogRenderer::resize(int width, int height) {
   }
 }
 
+void VolumetricFogRenderer::ensureShaders(bool logOnDemand) {
+  if (m_marchShader)
+    return;
+  const std::string vertex = EngineConfig::resolvePath("../assets/shaders/fullscreen.vert");
+  // The lit shader, with another main(): it has the lights, their clusters and their shadows
+  m_marchShader.emplace(vertex, EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT),
+                        "#define VOLUMETRIC_FOG\n#define NO_BAKED\n");
+  m_blurShader.emplace(vertex, EngineConfig::resolvePath("../assets/shaders/volumetricFog.frag"));
+  if (logOnDemand && m_marchShader->getShaderID())
+    LOG_D("[Shaders] compiled on demand: #define VOLUMETRIC_FOG #define NO_BAKED");
+}
+
+void VolumetricFogRenderer::reloadShaders() {
+  if (!m_marchShader)
+    return;
+  const std::string vertex = EngineConfig::resolvePath("../assets/shaders/fullscreen.vert");
+  Shader rebuilt(vertex, EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT),
+                 "#define VOLUMETRIC_FOG\n#define NO_BAKED\n");
+  if (rebuilt.getShaderID())
+    m_marchShader = std::move(rebuilt);
+}
+
 void VolumetricFogRenderer::draw(const View &view, const VolumetricFog &fog, VolumetricFogQuality quality,
                                  const std::function<void(const Shader &)> &setLights) {
   if (quality == VolumetricFogQuality::Off || view.width <= 0 || view.height <= 0)
     return;
-  if (!m_marchShader) {
-    const std::string vertex = EngineConfig::resolvePath("../assets/shaders/fullscreen.vert");
-    // The lit shader, with another main(): it has the lights, their clusters and their shadows
-    m_marchShader.emplace(vertex, EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT),
-                          "#define VOLUMETRIC_FOG\n#define NO_BAKED\n");
-    m_blurShader.emplace(vertex, EngineConfig::resolvePath("../assets/shaders/volumetricFog.frag"));
-  }
+  ensureShaders(true);
   if (!m_marchShader->getShaderID() || !m_blurShader->getShaderID())
     return;
 

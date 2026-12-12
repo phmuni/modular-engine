@@ -365,8 +365,11 @@ void Engine::update(bool &isRunning, bool pollInput) {
       m_prefabPollTime = 0.0f;
       getSceneSerializer().refreshPrefabs();
       // Custom shader files edited while the editor is open: they compile again and the parts using them follow
-      if (m_systemManager.getSystem<ResourceSystem>().reloadChangedShaders())
-        m_systemManager.getSystem<RenderSystem>().markBatchesDirty();
+      if (m_systemManager.getSystem<ResourceSystem>().reloadChangedShaders()) {
+        auto &renderSystem = m_systemManager.getSystem<RenderSystem>();
+        renderSystem.reloadVolumetricFogShaders();
+        renderSystem.markBatchesDirty();
+      }
     }
   }
   // Custom shaders' `time` while the game is frozen in the editor, so a water surface still moves there; a running
@@ -968,26 +971,9 @@ bool Engine::loadResources() {
   uint32_t maskShader = resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX),
                                                   EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT),
                                                   "#define ALPHA_MASK\n");
-  auto litVariant = [&](std::string_view defines) {
-    return resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX),
-                                     EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT), defines);
-  };
-  const uint32_t impostor = litVariant("#define IMPOSTOR\n#define ALPHA_MASK\n");
-  const uint32_t impostorCapture = litVariant("#define IMPOSTOR_CAPTURE\n#define ALPHA_MASK\n");
-  const uint32_t terrainShader = litVariant("#define TERRAIN\n");
-  const uint32_t decalShader = litVariant("#define DECAL\n");
-  const uint32_t transparentSsrShader = litVariant("#define TRANSPARENT_SSR\n");
   const uint32_t terrainShadow = resourceSystem.loadShader(
       EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX), EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_SHADOW),
       "#define TERRAIN\n");
-  // The same without baked light, which scenes that have none are drawn with
-  const std::pair<uint32_t, uint32_t> unbaked[] = {
-      {baseShader, litVariant("#define NO_BAKED\n")},
-      {maskShader, litVariant("#define NO_BAKED\n#define ALPHA_MASK\n")},
-      {impostor, litVariant("#define NO_BAKED\n#define IMPOSTOR\n#define ALPHA_MASK\n")},
-      {terrainShader, litVariant("#define NO_BAKED\n#define TERRAIN\n")},
-      {decalShader, litVariant("#define NO_BAKED\n#define DECAL\n")},
-      {transparentSsrShader, litVariant("#define NO_BAKED\n#define TRANSPARENT_SSR\n")}};
   auto fullscreen = [&](const char *fragment) {
     return resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_FULLSCREEN),
                                      EngineConfig::resolvePath(fragment));
@@ -1004,28 +990,22 @@ bool Engine::loadResources() {
   uint32_t editorGrid = resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_EDITOR_GRID),
                                                   EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_EDITOR_GRID));
   if (!baseShader || !shadowShader || !particleShader || !maskShader || !tonemap || !bloomDownsample ||
-      !bloomUpsample || !composite || !fxaa || !fsrEasu || !fsrRcas || !skybox || !editorGrid || !impostor ||
-      !impostorCapture || !terrainShader || !terrainShadow || !decalShader || !transparentSsrShader) {
+      !bloomUpsample || !composite || !fxaa || !fsrEasu || !fsrRcas || !skybox || !editorGrid || !terrainShadow) {
     LOG_E("[Engine] Failed to load shaders.");
     return false;
   }
 
   m_baseShaderHandle = baseShader;
   resourceSystem.setMaskVariant(baseShader, maskShader);
-  resourceSystem.setTransparentVariant(baseShader, transparentSsrShader);
-  resourceSystem.setTransparentVariant(maskShader, transparentSsrShader);
+  resourceSystem.initLitVariants(baseShader, maskShader);
   resourceSystem.getMaterial(0).setShaderHandle(baseShader);
   m_systemManager.getSystem<RenderSystem>().setShadowShaderHandle(shadowShader);
   m_systemManager.getSystem<RenderSystem>().setPostProcessShaders(tonemap, bloomDownsample, bloomUpsample, composite);
   m_systemManager.getSystem<RenderSystem>().setAntialiasingShaders(fxaa, fsrEasu, fsrRcas);
   m_systemManager.getSystem<RenderSystem>().setSkyboxShader(skybox);
-  m_systemManager.getSystem<RenderSystem>().setImpostorShaders(impostor, impostorCapture);
-  m_systemManager.getSystem<RenderSystem>().setTerrainShaders(terrainShader, terrainShadow);
-  m_systemManager.getSystem<RenderSystem>().setDecalShader(decalShader);
+  m_systemManager.getSystem<RenderSystem>().setTerrainShadowShader(terrainShadow);
   m_systemManager.getSystem<RenderSystem>().decals().setPoses(
       [this](Entity entity) { return m_systemManager.getSystem<AnimationSystem>().getJointMatrices(entity); });
-  for (const auto &[shader, variant] : unbaked)
-    m_systemManager.getSystem<RenderSystem>().setUnbakedVariant(shader, variant);
   m_systemManager.getSystem<RenderSystem>().setEditorGridShader(editorGrid);
   m_systemManager.getSystem<RenderSystem>().setEntityManager(&m_entityManager);
 

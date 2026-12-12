@@ -172,6 +172,15 @@ const Impostors::Atlas *Impostors::request(const Model &model, ResourceSystem &r
   return atlas.ready() ? &atlas : nullptr;
 }
 
+bool Impostors::hasWanted() const {
+  if (TextureUploader::pendingCount() > 0)
+    return false;
+  for (const auto &[key, atlas] : m_atlases)
+    if (atlas.checkedFrame == m_frame && atlas.wanted && !atlas.ready())
+      return true;
+  return false;
+}
+
 bool Impostors::captureWanted(Shader &shader, Renderer &renderer, ResourceSystem &resources) {
   // Textures still on their way would be in the pictures as they are now: blurry
   if (TextureUploader::pendingCount() > 0)

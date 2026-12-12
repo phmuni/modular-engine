@@ -7,6 +7,7 @@
 #include "foundation/ecs/systemManager.h"
 #include "rendering/resources/customShader.h"
 #include "rendering/resources/mesh.h"
+#include <array>
 #include <filesystem>
 #include <future>
 #include <glm/glm.hpp>
@@ -21,6 +22,25 @@ struct MtlMaterialData;
 using GLuint = unsigned int;
 
 enum class TextureSlot { Diffuse = 0, Normal = 1, Emission = 2, MetallicRoughness = 3, Occlusion = 4 };
+
+// Built-in variants of the lit shader (vertexShader.vert + fragmentShader.frag). Base and AlphaMask compile at startup;
+// the rest compile lazily on first use or during scene load warm-up.
+enum class LitVariant : uint8_t {
+  Base = 0,
+  AlphaMask,
+  Impostor,
+  ImpostorCapture,
+  Terrain,
+  Decal,
+  TransparentSsr,
+  NoBakedBase,
+  NoBakedAlphaMask,
+  NoBakedImpostor,
+  NoBakedTerrain,
+  NoBakedDecal,
+  NoBakedTransparentSsr,
+  Count
+};
 
 struct ModelLoadResult {
   uint32_t meshHandle;
@@ -65,6 +85,19 @@ private:
   bool m_hasBlendMaterials = false;
   std::unordered_map<uint32_t, uint32_t> m_maskVariants;
   std::unordered_map<uint32_t, uint32_t> m_transparentVariants;
+
+  struct LitVariantEntry {
+    std::string defines;
+    uint32_t handle = 0;
+    bool failed = false;
+    LitVariant fallback = LitVariant::Base;
+  };
+  std::array<LitVariantEntry, static_cast<size_t>(LitVariant::Count)> m_litVariants{};
+  std::array<std::string, static_cast<size_t>(LitVariant::Count)> m_testLitVariantDefines{};
+  std::unordered_map<uint32_t, LitVariant> m_litHandleToVariant;
+  std::filesystem::file_time_type m_litVertexModified{};
+  std::filesystem::file_time_type m_litFragmentModified{};
+  bool m_litVariantsReady = false;
 
   // Custom surface shaders by asset path, and by the shader handle that runs them (elements never move)
   std::unordered_map<std::string, CustomShader> m_customShaders;
@@ -126,7 +159,16 @@ public:
   void setTransparentVariant(uint32_t shaderHandle, uint32_t variantHandle) {
     m_transparentVariants[shaderHandle] = variantHandle;
   }
-  uint32_t transparentVariantOf(uint32_t shaderHandle);
+  void initLitVariants(uint32_t baseHandle, uint32_t maskHandle);
+  uint32_t litVariant(LitVariant variant, bool logOnDemand = true);
+  bool isLitVariantCompiled(LitVariant variant) const;
+  bool hasLitVariantFailed(LitVariant variant) const;
+  uint32_t unbakedVariantOf(uint32_t shaderHandle, bool logOnDemand = true);
+  uint32_t transparentVariantOf(uint32_t shaderHandle, bool unbaked = false, bool logOnDemand = true);
+  // Test-only hook: appends extra defines to a lazy lit variant before its first compile (e.g. to force failure).
+  void setLitVariantExtraDefines(LitVariant variant, std::string defines);
+  // Rebuilds only the lit variants that have already been compiled (used by hot reload and tests).
+  bool reloadLitVariants();
   Shader &getShader(uint32_t handle);
   int shaderCompileCount() const;
   double shaderCompileMs() const;

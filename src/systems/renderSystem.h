@@ -211,18 +211,7 @@ public:
   // Models that were drawn as one in the last frame, and the kinds of model that have pictures
   int impostorCount() const { return static_cast<int>(m_impostorModels.size()); }
   int impostorAtlases() const { return m_impostors.atlasCount(); }
-  void setImpostorShaders(uint32_t draw, uint32_t capture) {
-    m_impostorShader = draw;
-    m_impostorCaptureShader = capture;
-  }
   void shutdownImpostors() { m_impostors.shutdown(); }
-  // Terrains (see terrainRenderer.h)
-  // The variant of a lit shader for scenes with no lightmaps, light probes or cubemaps (0: it could not be made)
-  void setUnbakedVariant(uint32_t shader, uint32_t variant) {
-    if (variant)
-      m_unbakedVariants[shader] = variant;
-  }
-  void setDecalShader(uint32_t shader) { m_decalShader = shader; }
   Decals &decals() { return m_decals; }
   // The game's time, and what the Decal components paint
   void setDecalContext(float time, Decals::Test isStatic, bool running) {
@@ -230,10 +219,10 @@ public:
     m_decalRunning = running;
     m_decalSurfaces = std::move(isStatic);
   }
-  void setTerrainShaders(uint32_t lit, uint32_t shadow) {
-    m_terrainShader = lit;
-    m_terrainShadowShader = shadow;
-  }
+  void setTerrainShadowShader(uint32_t shadow) { m_terrainShadowShader = shadow; }
+  // Pre-compiles the lazy lit variants (and volumetric fog shaders) the loaded scene needs before the first frame
+  void prepareSceneShaders(ComponentManager &componentManager, ResourceSystem &resourceSystem);
+  void reloadVolumetricFogShaders() { m_fog.reloadShaders(); }
   const TerrainRenderer &terrains() const { return m_terrains; }
   void shutdownTerrain() { m_terrains.shutdown(); }
   // Triangles the shadow passes (sun and points) sent in the last frame; Renderer's stats have the frame's whole count
@@ -352,8 +341,7 @@ private:
   float m_lodBias = 1.0f;
   int m_shadowTriangles = 0;
   TerrainRenderer m_terrains;
-  std::unordered_map<uint32_t, uint32_t> m_unbakedVariants;
-  uint32_t m_terrainShader = 0, m_terrainShadowShader = 0;
+  uint32_t m_terrainShadowShader = 0;
   // In a shadow pass, whose own shader is put back
   void drawTerrainShadows(Shader &depthShader, const glm::mat4 &viewProjection, const glm::vec3 &eye,
                           ComponentManager &componentManager, ResourceSystem &resourceSystem);
@@ -366,12 +354,10 @@ private:
   }
   Impostors m_impostors;
   Decals m_decals;
-  uint32_t m_decalShader = 0;
   float m_decalTime = 0.0f;
   bool m_decalRunning = false;
   Decals::Test m_decalSurfaces;
   bool m_impostorsEnabled = true;
-  uint32_t m_impostorShader = 0, m_impostorCaptureShader = 0;
   struct ImpostorModel {
     Entity entity;
     const Impostors::Atlas *atlas;

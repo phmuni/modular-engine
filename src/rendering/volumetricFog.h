@@ -37,6 +37,9 @@ public:
   // `fog` as VolumetricFog::clamped gives it
   void draw(const View &view, const VolumetricFog &fog, VolumetricFogQuality quality,
             const std::function<void(const Shader &)> &setLights);
+  void ensureShaders(bool logOnDemand = false);
+  void reloadShaders();
+  bool hasShaders() const { return m_marchShader.has_value(); }
   void shutdown();
 
 private:

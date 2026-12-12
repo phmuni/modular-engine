@@ -246,6 +246,149 @@ uint32_t ResourceSystem::loadShader(std::string_view vertexPath, std::string_vie
   return handle;
 }
 
+namespace {
+std::filesystem::file_time_type modifiedTime(const std::string &path);
+
+std::string formatDefinesForLog(std::string_view defines) {
+  std::string out;
+  out.reserve(defines.size());
+  for (char c : defines) {
+    if (c == '\n' || c == '\r') {
+      if (!out.empty() && out.back() != ' ')
+        out.push_back(' ');
+    } else {
+      out.push_back(c);
+    }
+  }
+  while (!out.empty() && out.back() == ' ')
+    out.pop_back();
+  return out;
+}
+
+constexpr size_t variantIndex(LitVariant v) { return static_cast<size_t>(v); }
+} // namespace
+
+void ResourceSystem::initLitVariants(uint32_t baseHandle, uint32_t maskHandle) {
+  m_litVariants = {};
+  m_litHandleToVariant.clear();
+  auto set = [&](LitVariant v, const char *defines, LitVariant fallback = LitVariant::Base, uint32_t handle = 0) {
+    auto &entry = m_litVariants[variantIndex(v)];
+    entry.defines = defines;
+    entry.handle = handle;
+    entry.failed = false;
+    entry.fallback = fallback;
+    if (handle != 0)
+      m_litHandleToVariant[handle] = v;
+  };
+  set(LitVariant::Base, "", LitVariant::Base, baseHandle);
+  set(LitVariant::AlphaMask, "#define ALPHA_MASK\n", LitVariant::Base, maskHandle);
+  set(LitVariant::Impostor, "#define IMPOSTOR\n#define ALPHA_MASK\n", LitVariant::AlphaMask);
+  set(LitVariant::ImpostorCapture, "#define IMPOSTOR_CAPTURE\n#define ALPHA_MASK\n", LitVariant::AlphaMask);
+  set(LitVariant::Terrain, "#define TERRAIN\n", LitVariant::Base);
+  set(LitVariant::Decal, "#define DECAL\n", LitVariant::Base);
+  set(LitVariant::TransparentSsr, "#define TRANSPARENT_SSR\n", LitVariant::Base);
+  set(LitVariant::NoBakedBase, "#define NO_BAKED\n", LitVariant::Base);
+  set(LitVariant::NoBakedAlphaMask, "#define NO_BAKED\n#define ALPHA_MASK\n", LitVariant::AlphaMask);
+  set(LitVariant::NoBakedImpostor, "#define NO_BAKED\n#define IMPOSTOR\n#define ALPHA_MASK\n", LitVariant::AlphaMask);
+  set(LitVariant::NoBakedTerrain, "#define NO_BAKED\n#define TERRAIN\n", LitVariant::Base);
+  set(LitVariant::NoBakedDecal, "#define NO_BAKED\n#define DECAL\n", LitVariant::Base);
+  set(LitVariant::NoBakedTransparentSsr, "#define NO_BAKED\n#define TRANSPARENT_SSR\n", LitVariant::Base);
+  m_litVertexModified = modifiedTime(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX));
+  m_litFragmentModified = modifiedTime(EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT));
+  m_litVariantsReady = true;
+}
+
+uint32_t ResourceSystem::litVariant(LitVariant variant, bool logOnDemand) {
+  if (!m_litVariantsReady || variant == LitVariant::Count)
+    return 0;
+  LitVariantEntry &entry = m_litVariants[variantIndex(variant)];
+  if (entry.handle != 0)
+    return entry.handle;
+  if (entry.failed)
+    return m_litVariants[variantIndex(entry.fallback)].handle;
+
+  const std::string &extra = m_testLitVariantDefines[variantIndex(variant)];
+  const std::string defines = extra.empty() ? entry.defines : (entry.defines + extra);
+  auto shader = std::make_unique<Shader>(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX),
+                                         EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT), defines);
+  if (shader->getShaderID() == 0) {
+    entry.failed = true;
+    const std::string label = formatDefinesForLog(entry.defines);
+    LOG_E("[Shaders] Failed to compile lit variant (%s); falling back to %s", label.c_str(),
+          entry.fallback == LitVariant::AlphaMask ? "ALPHA_MASK" : "base");
+    return m_litVariants[variantIndex(entry.fallback)].handle;
+  }
+
+  const uint32_t handle = m_nextShader++;
+  m_shaders[handle] = std::move(shader);
+  entry.handle = handle;
+  m_litHandleToVariant[handle] = variant;
+  if (logOnDemand) {
+    const std::string label = formatDefinesForLog(entry.defines);
+    LOG_D("[Shaders] compiled on demand: %s", label.c_str());
+  }
+  return handle;
+}
+
+bool ResourceSystem::isLitVariantCompiled(LitVariant variant) const {
+  if (!m_litVariantsReady || variant == LitVariant::Count)
+    return false;
+  return m_litVariants[variantIndex(variant)].handle != 0;
+}
+
+bool ResourceSystem::hasLitVariantFailed(LitVariant variant) const {
+  if (!m_litVariantsReady || variant == LitVariant::Count)
+    return false;
+  return m_litVariants[variantIndex(variant)].failed;
+}
+
+void ResourceSystem::setLitVariantExtraDefines(LitVariant variant, std::string defines) {
+  if (variant == LitVariant::Count)
+    return;
+  m_testLitVariantDefines[variantIndex(variant)] = std::move(defines);
+}
+
+uint32_t ResourceSystem::unbakedVariantOf(uint32_t shaderHandle, bool logOnDemand) {
+  if (!m_litVariantsReady)
+    return shaderHandle;
+  auto it = m_litHandleToVariant.find(shaderHandle);
+  if (it == m_litHandleToVariant.end())
+    return shaderHandle;
+  switch (it->second) {
+  case LitVariant::Base: return litVariant(LitVariant::NoBakedBase, logOnDemand);
+  case LitVariant::AlphaMask: return litVariant(LitVariant::NoBakedAlphaMask, logOnDemand);
+  case LitVariant::Impostor: return litVariant(LitVariant::NoBakedImpostor, logOnDemand);
+  case LitVariant::Terrain: return litVariant(LitVariant::NoBakedTerrain, logOnDemand);
+  case LitVariant::Decal: return litVariant(LitVariant::NoBakedDecal, logOnDemand);
+  case LitVariant::TransparentSsr: return litVariant(LitVariant::NoBakedTransparentSsr, logOnDemand);
+  default: return shaderHandle;
+  }
+}
+
+bool ResourceSystem::reloadLitVariants() {
+  if (!m_litVariantsReady)
+    return false;
+  bool changed = false;
+  const std::string vertexPath = EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX);
+  const std::string fragmentPath = EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT);
+  for (size_t i = 0; i < static_cast<size_t>(LitVariant::Count); ++i) {
+    LitVariantEntry &entry = m_litVariants[i];
+    if (entry.handle == 0)
+      continue;
+    const std::string &extra = m_testLitVariantDefines[i];
+    const std::string defines = extra.empty() ? entry.defines : (entry.defines + extra);
+    auto rebuilt = std::make_unique<Shader>(vertexPath, fragmentPath, defines);
+    if (rebuilt->getShaderID() == 0) {
+      LOG_E("[Shaders] Reload failed for lit variant (%s); keeping previous program",
+            formatDefinesForLog(entry.defines).c_str());
+      continue;
+    }
+    m_shaders[entry.handle] = std::move(rebuilt);
+    changed = true;
+  }
+  return changed;
+}
+
 Shader &ResourceSystem::getShader(uint32_t handle) {
   auto it = m_shaders.find(handle);
   assert(it != m_shaders.end() && "Invalid shader handle");
@@ -748,7 +891,7 @@ uint32_t ResourceSystem::customMaskHandle(CustomShader &custom) {
   return custom.maskHandle;
 }
 
-uint32_t ResourceSystem::transparentVariantOf(uint32_t shaderHandle) {
+uint32_t ResourceSystem::transparentVariantOf(uint32_t shaderHandle, bool unbaked, bool logOnDemand) {
   if (auto it = m_customByHandle.find(shaderHandle); it != m_customByHandle.end()) {
     auto owned = m_customShaders.find(it->second->path);
     if (owned == m_customShaders.end())
@@ -763,8 +906,23 @@ uint32_t ResourceSystem::transparentVariantOf(uint32_t shaderHandle) {
       custom.transparentHandle = m_nextShader++;
       m_shaders[custom.transparentHandle] = std::move(variant);
       m_customByHandle[custom.transparentHandle] = &custom;
+      if (logOnDemand)
+        LOG_D("[Shaders] compiled on demand: custom TRANSPARENT_SSR (%s)", custom.path.c_str());
     }
     return custom.transparentHandle;
+  }
+  if (m_litVariantsReady) {
+    if (auto it = m_litHandleToVariant.find(shaderHandle); it != m_litHandleToVariant.end()) {
+      switch (it->second) {
+      case LitVariant::Base:
+      case LitVariant::AlphaMask:
+        return litVariant(unbaked ? LitVariant::NoBakedTransparentSsr : LitVariant::TransparentSsr, logOnDemand);
+      case LitVariant::NoBakedBase:
+      case LitVariant::NoBakedAlphaMask:
+        return litVariant(LitVariant::NoBakedTransparentSsr, logOnDemand);
+      default: break;
+      }
+    }
   }
   if (auto it = m_transparentVariants.find(shaderHandle); it != m_transparentVariants.end())
     return it->second;
@@ -900,9 +1058,24 @@ std::optional<ShaderValue> ResourceSystem::getShaderParam(Entity entity, int sub
 
 bool ResourceSystem::reloadChangedShaders() {
   bool changed = false;
+  bool litFilesChanged = false;
+  if (m_litVariantsReady) {
+    const auto vTime = modifiedTime(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX));
+    const auto fTime = modifiedTime(EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT));
+    if ((vTime != std::filesystem::file_time_type{} && vTime != m_litVertexModified) ||
+        (fTime != std::filesystem::file_time_type{} && fTime != m_litFragmentModified)) {
+      m_litVertexModified = vTime;
+      m_litFragmentModified = fTime;
+      litFilesChanged = true;
+      if (reloadLitVariants()) {
+        LOG_I("[Shaders] Reloaded compiled lit shader variants");
+        changed = true;
+      }
+    }
+  }
   for (auto &[path, custom] : m_customShaders) {
     const auto time = modifiedTime(custom.diskPath);
-    if (time == custom.modified || time == std::filesystem::file_time_type{})
+    if (!litFilesChanged && (time == custom.modified || time == std::filesystem::file_time_type{}))
       continue;
     if (!refreshCustomShader(custom))
       continue;

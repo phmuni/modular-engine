@@ -94,7 +94,9 @@ bool Engine::loadGame(std::string_view path) {
   }
   if (!isTesting())
     clearHistory();
-  m_systemManager.getSystem<ResourceSystem>().logShaderCompileStats();
+  auto &resources = m_systemManager.getSystem<ResourceSystem>();
+  m_systemManager.getSystem<RenderSystem>().prepareSceneShaders(m_componentManager, resources);
+  resources.logShaderCompileStats();
   return true;
 }
 
@@ -692,6 +694,7 @@ void Engine::applyPendingScene() {
       syncSceneWorld();
       beginStartupHold();
     }
+    m_systemManager.getSystem<RenderSystem>().prepareSceneShaders(m_componentManager, resources);
     resources.logShaderCompileStats();
   }
 }

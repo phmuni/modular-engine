@@ -5,6 +5,10 @@
 #include "components/light.h"
 #include "components/model.h"
 #include "components/cubemap.h"
+#include "components/decal.h"
+#include "components/farModel.h"
+#include "components/lightProbeVolume.h"
+#include "components/lightmap.h"
 #include "components/terrain.h"
 #include "components/skybox.h"
 #include "rendering/lightBaker.h"
@@ -686,8 +690,7 @@ void RenderSystem::updateImpostors(ComponentManager &componentManager, ResourceS
   m_impostors.beginFrame();
   m_impostorModels.clear();
   const bool orthographic = projection[3][3] == 1.0f;
-  const bool active = m_impostorsEnabled && m_impostorShader && m_impostorCaptureShader && m_lodBias > 0.0f &&
-                      !orthographic;
+  const bool active = m_impostorsEnabled && m_lodBias > 0.0f && !orthographic;
   const float pixelsPerUnit = 0.5f * static_cast<float>(m_renderer.getRenderHeight()) * projection[1][1];
   const glm::vec3 viewPos = glm::vec3(glm::inverse(view)[3]);
   const float limit = kImpostorPixels * m_lodBias;
@@ -748,9 +751,11 @@ void RenderSystem::updateImpostors(ComponentManager &componentManager, ResourceS
     return std::tie(a.atlas, b.fade, a.distance, a.entity) < std::tie(b.atlas, a.fade, b.distance, b.entity);
   });
 
-  if (active) {
+  if (active && m_impostors.hasWanted()) {
     PROFILE_GPU("impostor pictures");
-    m_impostors.captureWanted(resourceSystem.getShader(m_impostorCaptureShader), m_renderer, resourceSystem);
+    const uint32_t captureHandle = resourceSystem.litVariant(LitVariant::ImpostorCapture);
+    if (captureHandle)
+      m_impostors.captureWanted(resourceSystem.getShader(captureHandle), m_renderer, resourceSystem);
   }
 }
 
@@ -1182,8 +1187,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
 
   const bool unbaked = m_cubemaps.empty() && m_lightProbes.volumeCount() == 0 && m_lightmaps.empty() && !m_lightHeatMap;
   auto litShader = [&](uint32_t handle) -> Shader & {
-    const auto variant = unbaked ? m_unbakedVariants.find(handle) : m_unbakedVariants.end();
-    return resourceSystem.getShader(variant != m_unbakedVariants.end() ? variant->second : handle);
+    return resourceSystem.getShader(unbaked ? resourceSystem.unbakedVariantOf(handle) : handle);
   };
 
   // The sun's shadow, the lamps' and where each cluster's lights are
@@ -1380,9 +1384,13 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   };
 
   auto drawTerrains = [&] {
-    if (m_terrains.empty() || !m_terrainShader)
+    if (m_terrains.empty())
       return;
-    Shader &shader = litShader(m_terrainShader);
+    const uint32_t terrainHandle =
+        resourceSystem.litVariant(unbaked ? LitVariant::NoBakedTerrain : LitVariant::Terrain);
+    if (!terrainHandle)
+      return;
+    Shader &shader = resourceSystem.getShader(terrainHandle);
     shader.use();
     if (depthPass)
       configureDepth(shader);
@@ -1402,10 +1410,13 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   };
 
   auto drawDecals = [&] {
-    if (m_capturing || m_decals.batches().empty() || !m_decalShader)
+    if (m_capturing || m_decals.batches().empty())
       return;
     const GLuint vao = m_decals.vertexArray();
-    Shader &shader = litShader(m_decalShader);
+    const uint32_t decalHandle = resourceSystem.litVariant(unbaked ? LitVariant::NoBakedDecal : LitVariant::Decal);
+    if (!decalHandle)
+      return;
+    Shader &shader = resourceSystem.getShader(decalHandle);
     shader.use();
     configureShader(shader, aoActive);
     shader.setInt("useInstancing", 0);
@@ -1465,7 +1476,11 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   auto drawImpostors = [&](bool fading) {
     if (m_capturing || m_impostorModels.empty())
       return;
-    Shader &shader = litShader(m_impostorShader);
+    const uint32_t impostorHandle =
+        resourceSystem.litVariant(unbaked ? LitVariant::NoBakedImpostor : LitVariant::Impostor);
+    if (!impostorHandle)
+      return;
+    Shader &shader = resourceSystem.getShader(impostorHandle);
     shader.use();
     if (depthPass)
       configureDepth(shader);
@@ -1844,8 +1859,10 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       const bool useTssr = !capture && opaqueCopy != 0 && wantsTransparentSsr(draw.materialHandle);
       const bool useRefr = !capture && opaqueCopy != 0 && wantsRefraction(draw.materialHandle);
       const bool useTransparentVariant = useTssr || useRefr;
-      const uint32_t handle = useTransparentVariant ? resourceSystem.transparentVariantOf(draw.shaderHandle) : draw.shaderHandle;
-      Shader &shader = litShader(handle);
+      const uint32_t handle = useTransparentVariant
+                                  ? resourceSystem.transparentVariantOf(draw.shaderHandle, unbaked)
+                                  : (unbaked ? resourceSystem.unbakedVariantOf(draw.shaderHandle) : draw.shaderHandle);
+      Shader &shader = resourceSystem.getShader(handle);
       shader.use();
       configureShader(shader);
       if (useTransparentVariant) {
@@ -2149,6 +2166,89 @@ void RenderSystem::setTaaEnabled(bool enabled) {
     m_beforeJointOffsets.clear();
   }
   m_taaEnabled = enabled;
+}
+
+void RenderSystem::prepareSceneShaders(ComponentManager &componentManager, ResourceSystem &resourceSystem) {
+  bool hasBaked = !m_cubemaps.empty() || m_lightProbes.volumeCount() > 0 || !m_lightmaps.empty() || m_lightHeatMap;
+  if (!hasBaked) {
+    componentManager.forEachComponent<Cubemap>([&](Entity, Cubemap &) { hasBaked = true; });
+  }
+  if (!hasBaked) {
+    componentManager.forEachComponent<LightProbeVolume>([&](Entity, LightProbeVolume &v) {
+      if (!v.bakedPath.empty())
+        hasBaked = true;
+    });
+  }
+  if (!hasBaked) {
+    componentManager.forEachComponent<Lightmap>([&](Entity, Lightmap &lm) {
+      if (!lm.bakedPath.empty())
+        hasBaked = true;
+    });
+  }
+  const bool unbaked = !hasBaked;
+
+  const uint32_t baseHandle = resourceSystem.litVariant(LitVariant::Base, false);
+  const uint32_t maskHandle = resourceSystem.litVariant(LitVariant::AlphaMask, false);
+  bool needNoBakedBase = false;
+  bool needNoBakedMask = false;
+  bool needImpostor = false;
+  std::vector<uint32_t> transparentShaders;
+
+  componentManager.forEachComponent<Model>([&](Entity, Model &model) {
+    if (model.impostor == ImpostorMode::Yes)
+      needImpostor = true;
+    for (uint32_t matHandle : model.materialHandles) {
+      const Material &mat = resourceSystem.getMaterial(matHandle);
+      const uint32_t sh = mat.getShaderHandle();
+      if (unbaked) {
+        if (sh == baseHandle)
+          needNoBakedBase = true;
+        else if (sh == maskHandle)
+          needNoBakedMask = true;
+      }
+      const bool transparent =
+          mat.getAlphaMode() == AlphaMode::Blend || mat.getBaseColorFactor().a < 1.0f || model.opacity < 1.0f;
+      if (transparent && (mat.screenReflections() || mat.getRefraction() > 0.0f)) {
+        if (std::find(transparentShaders.begin(), transparentShaders.end(), sh) == transparentShaders.end())
+          transparentShaders.push_back(sh);
+      }
+    }
+  });
+  componentManager.forEachComponent<FarModel>([&](Entity, FarModel &) { needImpostor = true; });
+
+  if (needNoBakedBase)
+    resourceSystem.litVariant(LitVariant::NoBakedBase, false);
+  if (needNoBakedMask)
+    resourceSystem.litVariant(LitVariant::NoBakedAlphaMask, false);
+
+  bool hasTerrain = false;
+  componentManager.forEachComponent<Terrain>([&](Entity, Terrain &) { hasTerrain = true; });
+  if (hasTerrain)
+    resourceSystem.litVariant(unbaked ? LitVariant::NoBakedTerrain : LitVariant::Terrain, false);
+
+  bool hasDecal = !m_decals.batches().empty();
+  if (!hasDecal)
+    componentManager.forEachComponent<Decal>([&](Entity, Decal &) { hasDecal = true; });
+  if (hasDecal)
+    resourceSystem.litVariant(unbaked ? LitVariant::NoBakedDecal : LitVariant::Decal, false);
+
+  if (needImpostor && m_impostorsEnabled) {
+    resourceSystem.litVariant(LitVariant::ImpostorCapture, false);
+    resourceSystem.litVariant(unbaked ? LitVariant::NoBakedImpostor : LitVariant::Impostor, false);
+  }
+
+  for (uint32_t sh : transparentShaders)
+    resourceSystem.transparentVariantOf(sh, unbaked, false);
+
+  if (m_fogQuality != VolumetricFogQuality::Off) {
+    bool hasVolumetricFog = false;
+    componentManager.forEachComponent<Skybox>([&](Entity, Skybox &sky) {
+      if (sky.volumetricFog.density > 0.0f)
+        hasVolumetricFog = true;
+    });
+    if (hasVolumetricFog)
+      m_fog.ensureShaders(false);
+  }
 }
 
 void RenderSystem::setVolumetricFogQuality(VolumetricFogQuality quality) {
