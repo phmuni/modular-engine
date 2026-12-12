@@ -230,6 +230,7 @@ local ParticleEmitter = {}
 ---@field audioVolume number Its AudioSource's volume, 1 is normal (0 without an AudioSource)
 ---@field audioPitch number Its AudioSource's pitch, 1 is as recorded
 ---@field audioLoop boolean Whether its AudioSource starts over when it ends
+---@field audioOcclusion boolean Whether walls muffle its spatial AudioSource (true by default)
 local Entity = {}
 
 ---Destroys the entity. While the game runs with a save slot in use (save.useSlot), destroying an entity of a scene
@@ -1993,13 +1994,17 @@ sound = {}
 ---@return integer handle For sound.stop, sound.setVolume and sound.isPlaying (0: nothing played)
 function sound.play(path, volume, pitch) end
 
+---@class SoundPlayAtOptions
+---@field occlusion? boolean Whether walls muffle this sound (defaults to true)
+
 ---Plays a sound from a position in the world.
 ---@param path string
 ---@param position vec3
 ---@param volume? number Defaults to 1
 ---@param pitch? number Defaults to 1 (the sound as recorded)
+---@param options? SoundPlayAtOptions
 ---@return integer handle As sound.play returns
-function sound.playAt(path, position, volume, pitch) end
+function sound.playAt(path, position, volume, pitch, options) end
 
 ---Stops a sound that is playing (nothing for one that ended).
 ---@param handle integer
@@ -2094,6 +2099,23 @@ function sound.setMusicPausesWithGame(enabled) end
 ---Whether music pauses together with the game (see setMusicPausesWithGame).
 ---@return boolean
 function sound.musicPausesWithGame() end
+
+---Enables or disables wall occlusion for spatial sounds globally (on by default). Off skips all occlusion raycasts.
+---@param enabled boolean
+function sound.setOcclusion(enabled) end
+
+---Whether global audio occlusion is enabled.
+---@return boolean
+function sound.occlusion() end
+
+---Sets which collision layers block spatial sounds (by default every layer). Only static and kinematic non-sensor
+---bodies on these layers muffle sound.
+---@param layers string[]
+function sound.setOcclusionLayers(layers) end
+
+---The collision layers currently used for audio occlusion.
+---@return string[]
+function sound.occlusionLayers() end
 
 -- save ---------------------------------------------------------------------------------------------------------------
 

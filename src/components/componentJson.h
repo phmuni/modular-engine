@@ -213,8 +213,8 @@ inline void roundFloats(nlohmann::json &value) {
   }
 }
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(AudioSource, path, volume, pitch, loop, spatial, playing, minDistance,
-                                                maxDistance, rolloff)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(AudioSource, path, volume, pitch, loop, spatial, playing, occlusion,
+                                                minDistance, maxDistance, rolloff)
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ParticleEmitter, emitRate, emissionShape, emitTangentially,
                                                 tangentVariance, particleLifetime, speed, speedVariance, size,

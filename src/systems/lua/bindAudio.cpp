@@ -49,8 +49,20 @@ void LuaBindings::bindAudio() {
     return engine.playSound(path, volume.value_or(1.0f), pitch.value_or(1.0f));
   });
   sound.set_function("playAt", [this](const std::string &path, const glm::vec3 &position, sol::optional<float> volume,
-                                      sol::optional<float> pitch) {
-    return engine.playSoundAt(path, position, volume.value_or(1.0f), pitch.value_or(1.0f));
+                                      sol::optional<float> pitch, sol::optional<sol::object> options) {
+    bool occlusion = true;
+    if (options && options->valid() && options->get_type() != sol::type::lua_nil) {
+      if (options->get_type() != sol::type::table)
+        throw std::runtime_error("sound.playAt: options must be a table");
+      const sol::table table = options->as<sol::table>();
+      const sol::object field = table["occlusion"];
+      if (field.valid() && field.get_type() != sol::type::lua_nil) {
+        if (field.get_type() != sol::type::boolean)
+          throw std::runtime_error("sound.playAt: occlusion must be a boolean");
+        occlusion = field.as<bool>();
+      }
+    }
+    return engine.playSoundAt(path, position, volume.value_or(1.0f), pitch.value_or(1.0f), occlusion);
   });
   sound.set_function("stop", [this](uint32_t handle) { engine.stopSound(handle); });
   sound.set_function("setVolume", [this](uint32_t handle, float volume) { engine.setSoundVolume(handle, volume); });
@@ -98,4 +110,31 @@ void LuaBindings::bindAudio() {
   });
   sound.set_function("setMusicPausesWithGame", [this](bool enabled) { engine.setMusicPausesWithGame(enabled); });
   sound.set_function("musicPausesWithGame", [this]() { return engine.musicPausesWithGame(); });
+  sound.set_function("setOcclusion", [this](bool enabled) { engine.setAudioOcclusion(enabled); });
+  sound.set_function("occlusion", [this]() { return engine.audioOcclusion(); });
+  sound.set_function("setOcclusionLayers", [this](const sol::object &value) {
+    if (!value.valid() || value.get_type() != sol::type::table)
+      throw std::runtime_error("sound.setOcclusionLayers: expected a list of layer names");
+    std::vector<std::string> layers;
+    for (const auto &entry : value.as<sol::table>()) {
+      if (entry.second.get_type() != sol::type::string)
+        throw std::runtime_error("sound.setOcclusionLayers: layer names must be strings");
+      layers.push_back(entry.second.as<std::string>());
+    }
+    std::vector<std::string> unknown;
+    const uint32_t mask = engine.layers().maskOf(layers, &unknown);
+    if (!unknown.empty())
+      throw std::runtime_error("sound.setOcclusionLayers: \"" + unknown.front() + "\" is not a collision layer");
+    engine.setAudioOcclusionLayers(mask);
+  });
+  sound.set_function("occlusionLayers", [this](sol::this_state state) {
+    sol::state_view view(state);
+    sol::table list = view.create_table();
+    const uint32_t mask = engine.audioOcclusionLayers();
+    const CollisionLayers &layers = engine.layers();
+    for (int i = 0; i < layers.count(); ++i)
+      if (((mask >> i) & 1u) != 0)
+        list.add(layers.name(i));
+    return list;
+  });
 }

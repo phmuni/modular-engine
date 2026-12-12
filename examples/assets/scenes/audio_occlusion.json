@@ -1,0 +1,271 @@
+{
+  "format": "modular-engine-scene",
+  "version": 2,
+  "entities": [
+    {
+      "name": "Camera",
+      "components": {
+        "Transform": {},
+        "Camera": {
+          "active": true,
+          "position": [3.5, 1.7, 4.5],
+          "yaw": -125.0,
+          "pitch": -5.0,
+          "fov": 60.0,
+          "moveSpeed": 5.0
+        }
+      }
+    },
+    {
+      "name": "Sky",
+      "components": {
+        "Transform": {},
+        "Skybox": {
+          "color": [0.1, 0.12, 0.16],
+          "ambientColor": [0.22, 0.24, 0.28],
+          "ambientIntensity": 0.45
+        }
+      }
+    },
+    {
+      "name": "Sun",
+      "components": {
+        "Transform": {},
+        "Light": {
+          "type": "directional",
+          "direction": [-0.35, -1.0, -0.4],
+          "color": [1.0, 0.95, 0.88],
+          "intensity": 0.9,
+          "castShadows": true
+        }
+      }
+    },
+    {
+      "name": "Floor",
+      "components": {
+        "Transform": {
+          "position": [0.0, -0.25, 0.0],
+          "scale": [16.0, 0.5, 16.0]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.34, 0.35, 0.38]
+            }
+          ]
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Outer Wall North",
+      "components": {
+        "Transform": {
+          "position": [0.0, 2.0, -8.0],
+          "scale": [16.0, 4.0, 0.5]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.42, 0.41, 0.39]
+            }
+          ]
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Outer Wall South",
+      "components": {
+        "Transform": {
+          "position": [0.0, 2.0, 8.0],
+          "scale": [16.0, 4.0, 0.5]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.42, 0.41, 0.39]
+            }
+          ]
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Outer Wall West",
+      "components": {
+        "Transform": {
+          "position": [-8.0, 2.0, 0.0],
+          "scale": [0.5, 4.0, 16.0]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.42, 0.41, 0.39]
+            }
+          ]
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Outer Wall East",
+      "components": {
+        "Transform": {
+          "position": [8.0, 2.0, 0.0],
+          "scale": [0.5, 4.0, 16.0]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.42, 0.41, 0.39]
+            }
+          ]
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Dividing Wall Left",
+      "components": {
+        "Transform": {
+          "position": [-4.75, 2.0, 0.0],
+          "scale": [6.5, 4.0, 0.5]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.52, 0.48, 0.42]
+            }
+          ]
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Dividing Wall Right",
+      "components": {
+        "Transform": {
+          "position": [4.75, 2.0, 0.0],
+          "scale": [6.5, 4.0, 0.5]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.52, 0.48, 0.42]
+            }
+          ]
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Doorway Lintel",
+      "components": {
+        "Transform": {
+          "position": [0.0, 3.4, 0.0],
+          "scale": [3.0, 1.2, 0.5]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.52, 0.48, 0.42]
+            }
+          ]
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Inner Partition",
+      "components": {
+        "Transform": {
+          "position": [-2.2, 1.8, -3.5],
+          "scale": [0.4, 3.6, 3.5]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.48, 0.44, 0.4]
+            }
+          ]
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Beacon Sound",
+      "components": {
+        "Transform": {
+          "position": [-4.5, 1.2, -4.5],
+          "scale": [0.7, 0.7, 0.7]
+        },
+        "Model": {
+          "path": "../assets/models/sphere/sphere.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [1.0, 0.55, 0.18],
+              "emissionColor": [1.0, 0.5, 0.15],
+              "emissionStrength": 2.0
+            }
+          ]
+        },
+        "Light": {
+          "type": "point",
+          "color": [1.0, 0.6, 0.25],
+          "intensity": 2.5,
+          "range": 10.0
+        },
+        "AudioSource": {
+          "path": "../assets/sounds/music.wav",
+          "volume": 0.9,
+          "pitch": 1.0,
+          "loop": true,
+          "spatial": true,
+          "playing": true,
+          "occlusion": true,
+          "minDistance": 3.0,
+          "maxDistance": 35.0,
+          "rolloff": 1.0
+        }
+      }
+    }
+  ]
+}

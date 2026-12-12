@@ -68,6 +68,9 @@ public:
   // Settings > Debug views > Show hitboxes: every Hitbox's capsule, and what a sweep covered, drawn over the game view
   bool showHitboxes() const { return m_showHitboxes; }
   void setShowHitboxes(bool shown) { m_showHitboxes = shown; }
+  // Settings > Debug views > Show audio occlusion: rays from the listener to spatial sounds and their wall hits
+  bool showAudioOcclusion() const { return m_showAudioOcclusion; }
+  void setShowAudioOcclusion(bool shown) { m_showAudioOcclusion = shown; }
   // Settings > Debug views > Show spring bones: simulated bone chains and their colliders
   bool showSpringBones() const { return m_showSpringBones; }
   void setShowSpringBones(bool shown) { m_showSpringBones = shown; }
@@ -426,6 +429,9 @@ private:
   void drawAgents(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   // Each Hitbox's capsule, and the volume its last sweep covered while a swing is active (Settings: Show hitboxes)
   void drawHitboxes(SystemManager &systemManager, ComponentManager &componentManager);
+  // Listener-to-sound rays and wall hit markers for spatial audio voices (Settings: Show audio occlusion)
+  void drawAudioOcclusion(SystemManager &systemManager, ComponentManager &componentManager);
+  bool m_showAudioOcclusion = false;
   // Each SpringBones' simulated chains and sphere/capsule colliders (Settings: Show spring bones)
   void drawSpringBones(SystemManager &systemManager, ComponentManager &componentManager);
   bool m_showSpringBones = false;
