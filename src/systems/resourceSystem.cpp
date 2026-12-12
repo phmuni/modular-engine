@@ -18,6 +18,7 @@
 #include <string_view>
 
 ResourceSystem::ResourceSystem(ComponentManager &cm) : m_componentManager(cm) {
+  Shader::resetCompileStats();
   m_materials[m_nextMaterial++] = std::make_unique<Material>();
 }
 
@@ -249,6 +250,34 @@ Shader &ResourceSystem::getShader(uint32_t handle) {
   auto it = m_shaders.find(handle);
   assert(it != m_shaders.end() && "Invalid shader handle");
   return *it->second;
+}
+
+void ResourceSystem::syncShaderCompileStats() const {
+  const Shader::CompileStats delta = Shader::takeCompileStats();
+  m_shaderCompileCount += delta.programs;
+  m_shaderCompileMs += delta.compileMs;
+  m_shaderFromCache += delta.fromCache;
+}
+
+int ResourceSystem::shaderCompileCount() const {
+  syncShaderCompileStats();
+  return m_shaderCompileCount;
+}
+
+double ResourceSystem::shaderCompileMs() const {
+  syncShaderCompileStats();
+  return m_shaderCompileMs;
+}
+
+int ResourceSystem::shaderFromCacheCount() const {
+  syncShaderCompileStats();
+  return m_shaderFromCache;
+}
+
+void ResourceSystem::logShaderCompileStats() const {
+  syncShaderCompileStats();
+  LOG_I("[Shaders] %d programs, %.1f ms compiling (%d from binary cache)", m_shaderCompileCount, m_shaderCompileMs,
+        m_shaderFromCache);
 }
 
 void ResourceSystem::ensureOwnMaterial(uint32_t &handle) {

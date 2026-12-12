@@ -3,12 +3,26 @@
 
 #include "rendering/resources/shader.h"
 #include "foundation/core/logger.h"
+#include "foundation/core/profiler.h"
 #include "rendering/clusteredLights.h"
 #include "rendering/jointBuffer.h"
+#include <SDL3/SDL_timer.h>
 #include <fstream>
 #include <glm/gtc/type_ptr.hpp>
 #include <sstream>
 #include <vector>
+
+namespace {
+Shader::CompileStats g_shaderCompileStats;
+} // namespace
+
+Shader::CompileStats Shader::takeCompileStats() {
+  CompileStats delta = g_shaderCompileStats;
+  g_shaderCompileStats = {};
+  return delta;
+}
+
+void Shader::resetCompileStats() { g_shaderCompileStats = {}; }
 
 Shader::Shader(std::string_view vertexFile, std::string_view fragmentFile, std::string_view defines) {
   m_shaderID = createShaderProgram(vertexFile.data(), fragmentFile.data(), defines);
@@ -101,6 +115,17 @@ GLuint Shader::compileShader(GLenum type, const char *filename, std::string_view
 
 GLuint Shader::createShaderProgram(const char *vertexFile, const char *fragmentFile, std::string_view defines,
                                    const ShaderInjection *injection) {
+  PROFILE_SCOPE("shader compile");
+  const uint64_t startNs = SDL_GetTicksNS();
+  auto recordTime = [&](bool linked, bool fromCache = false) {
+    g_shaderCompileStats.compileMs += static_cast<double>(SDL_GetTicksNS() - startNs) / 1e6;
+    if (linked) {
+      ++g_shaderCompileStats.programs;
+      if (fromCache)
+        ++g_shaderCompileStats.fromCache;
+    }
+  };
+
   const std::string noLabel;
   GLuint vert = compileShader(GL_VERTEX_SHADER, vertexFile, defines, injection ? &injection->vertexCode : nullptr,
                               injection ? injection->label : noLabel);
@@ -112,6 +137,7 @@ GLuint Shader::createShaderProgram(const char *vertexFile, const char *fragmentF
       glDeleteShader(vert);
     if (frag)
       glDeleteShader(frag);
+    recordTime(false);
     return 0;
   }
 
@@ -132,6 +158,7 @@ GLuint Shader::createShaderProgram(const char *vertexFile, const char *fragmentF
     glDeleteShader(vert);
     glDeleteShader(frag);
     glDeleteProgram(program);
+    recordTime(false);
     return 0;
   }
 
@@ -139,6 +166,7 @@ GLuint Shader::createShaderProgram(const char *vertexFile, const char *fragmentF
   glDeleteShader(frag);
   bindLightingBlocks(program); // the light buffers' binding points, for programs that declare them
   bindJointSampler(program);   // the joint buffer's unit, for the ones that skin
+  recordTime(true);
   return program;
 }
 

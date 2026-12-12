@@ -213,6 +213,15 @@ void Engine::runBenchmark(float seconds, bool profile) {
 void Engine::recordBenchmarkFrame() {
   auto &bench = *m_benchmark;
   uint64_t now = SDL_GetTicksNS();
+  if (bench.firstFrames.size() < 5) {
+    const double firstMs = bench.lastFrame == 0 ? static_cast<double>(now - m_frameStartNs) / 1e6
+                                                : static_cast<double>(now - bench.lastFrame) / 1e6;
+    bench.firstFrames.push_back(firstMs);
+    if (bench.firstFrames.size() == 5) {
+      LOG_I("[Benchmark] first 5 frames (ms): %.2f, %.2f, %.2f, %.2f, %.2f", bench.firstFrames[0],
+            bench.firstFrames[1], bench.firstFrames[2], bench.firstFrames[3], bench.firstFrames[4]);
+    }
+  }
   if (bench.lastFrame == 0) {
     bench.lastFrame = now;
     return;
@@ -1023,5 +1032,6 @@ bool Engine::loadResources() {
   auto &particleSystem = m_systemManager.getSystem<ParticleSystem>();
   particleSystem.setShaderHandle(particleShader);
 
+  resourceSystem.logShaderCompileStats();
   return true;
 }

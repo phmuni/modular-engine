@@ -76,6 +76,11 @@ private:
   uint32_t m_nextMaterial = 0;
   uint32_t m_nextShader = 1;
 
+  mutable int m_shaderCompileCount = 0;
+  mutable double m_shaderCompileMs = 0.0;
+  mutable int m_shaderFromCache = 0;
+  void syncShaderCompileStats() const;
+
   ComponentManager &m_componentManager;
 
   CustomShader &loadCustomShader(const std::string &path);
@@ -123,6 +128,10 @@ public:
   }
   uint32_t transparentVariantOf(uint32_t shaderHandle);
   Shader &getShader(uint32_t handle);
+  int shaderCompileCount() const;
+  double shaderCompileMs() const;
+  int shaderFromCacheCount() const;
+  void logShaderCompileStats() const;
 
   // Custom surface shaders
   // Gives the material (copied first if shared) the shader in the file `path` (relative to assets/; "" for the

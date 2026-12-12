@@ -1318,6 +1318,7 @@ private:
     double warmup = 1.0;
     double elapsed = 0.0;
     uint64_t lastFrame = 0;
+    std::vector<double> firstFrames;
     std::vector<double> frameMs;
     double triangles = 0.0; // summed over the frames measured
     double meshesDrawn = 0.0;

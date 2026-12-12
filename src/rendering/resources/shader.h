@@ -35,6 +35,14 @@ private:
   GLint getUniformLocation(std::string_view name) const;
 
 public:
+  struct CompileStats {
+    int programs = 0;
+    double compileMs = 0.0;
+    int fromCache = 0;
+  };
+  static CompileStats takeCompileStats();
+  static void resetCompileStats();
+
   Shader() = default;
   // `defines` (e.g. "#define ALPHA_MASK\n") is inserted after each file's #version line, to build shader variants
   Shader(std::string_view vertexFile, std::string_view fragmentFile, std::string_view defines = {});
