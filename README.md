@@ -50,6 +50,11 @@ Built on a robust **Entity-Component-System (ECS)** architecture with flexible r
 | **OpenGL Rendering**       | Modern graphics API integration with full shader support                       |
 | **Instanced Rendering**    | Models sharing mesh and material are drawn in one call, in the main and shadow passes |
 | **Levels of Detail**       | Meshes of 1000 triangles or more get up to three simplified versions when they load (meshoptimizer, kept in the mesh cache), and each model is drawn with the coarsest one whose error is under about a pixel on screen, in every pass; skinned models too. `engine.setLodBias`, `Model::lod`; see Levels of detail |
+| **Baked Lighting**         | A CPU path tracer bakes lightmaps (bounced light, direction, shadow masks) and light probe volumes from the static models; lights are Realtime, Mixed or Baked, and baked light follows flickering lights; see Baked lighting |
+| **Screen-space Effects**   | Ambient occlusion (SSAO or GTAO), reflections on opaque and transparent surfaces, refraction, volumetric fog |
+| **Antialiasing & Upscaling** | MSAA, FXAA, TAA with TAAU upscaling, FSR 1, dynamic resolution |
+| **Terrain & Open Worlds**  | Terrain with sculpt, paint and scatter brushes, impostors and far models for distant objects |
+| **Decals**                 | Pictures stuck on surfaces, animated models included, from the scene (`Decal`) or at run time (`engine.addDecal`) |
 | **Frustum Culling**        | Models outside the camera are skipped using their mesh's bounding sphere       |
 | **Occlusion Culling**      | Models completely hidden behind large opaque geometry (walls, floors, pillars) are skipped in the camera's passes via a conservative CPU depth buffer, without affecting shadows or probes; `engine.setOcclusionCulling`, `Model::occluder`, `Model::occludable`; see Occlusion culling |
 | **PBR Material System**    | Per-submesh metallic-roughness materials (Cook-Torrance GGX) with base color, metallic-roughness, occlusion, normal, and emission maps        |
@@ -69,11 +74,11 @@ Built on a robust **Entity-Component-System (ECS)** architecture with flexible r
 | **Input System**           | Keyboard, mouse and gamepads (SDL3), named actions and axes with bindings in code or a JSON file, gamepad rumble, text entry, mouse capture for mouse-look |
 | **Lighting System**        | Directional (up to 4), point, and spotlight types with intensity and cutoff controls, gamma-correct by default; clustered forward lighting handles up to 256 visible point/spot lights, each with a `range` (inverse-square-like falloff that is exactly 0 at the range); like Unity, Godot and Unreal a light is placed and aimed by its entity (its direction and offset are local, so a spot on a child entity turns with its parent) and has no ambient of its own |
 | **Transparency & Sorting** | Back-to-front sorting for transparent objects with opacity support             |
-| **Audio**                  | 3D positioned sounds following the camera, one-shots, streamed music and volume buses (miniaudio); effects pause with `F7` |
+| **Audio**                  | 3D positioned sounds following the camera, one-shots, streamed music with a priority stack and crossfades, volume buses, sounds muffled behind walls (miniaudio); effects pause with `F7` |
 | **Game UI**                | Menus and HUD as RmlUi documents (HTML/CSS-like RML/RCSS) with data binding, transitions and animations; `F9` opens its debugger |
 | **Pause Menu**             | A ready-made menu (Resume, Options, Quit) on `Escape`, a document of your project written on the generic `pause_menu` data model: `engine.ui().pauseMenu(true)`, or `ui.pauseMenu(true)` in Lua; the player's options are the `settings` service |
 | **Menus & Screens**        | Any RmlUi document as a menu (`ui.menu(path, options)` / `engine.ui().menu(path, options)`): a stack where only the top one takes input, options for pausing, the cursor and `Escape`, buttons that reach the game with `action('name')`; the pause menu is one of them. A loading screen for slow scene loads (`ui.loadingScreen()`). New projects ship a main menu, Options, game over and loading screens |
-| **Saved Data**             | A per-game key-value store for progress and settings in the user's preferences folder, written atomically: `engine.saveData()`, or `save.get` / `save.set` in Lua |
+| **Saved Data**             | A per-game key-value store for progress and settings in the user's preferences folder, written atomically: `engine.saveData()`, or `save.get` / `save.set` in Lua. Save slots with stable entity ids, destroyed entities that stay gone, respawn and autosave (`save.useSlot`); see Saved data |
 | **Lua Scripting**          | Entity and game scripts with hot reload, the engine's API, and C++ functions handed to them (Lua 5.4, sol2) |
 | **Project Launcher**       | Creates Lua, C++ or C++ + Lua projects, builds, plays and exports them, opens them in VS Code |
 | **Skeletal Animation**     | glTF skins and clips (linear, step, cubic spline), crossfades, rigid parts following their nodes, animated shadows; state machines (JSON: states, blends, parameters, transitions) |
@@ -82,6 +87,8 @@ Built on a robust **Entity-Component-System (ECS)** architecture with flexible r
 | **Play / Stop**            | Freeze the game, edit, Play from there and Stop back to the saved state, game components included (`Ctrl+P`) |
 | **Hierarchy & Prefabs**    | Parent/child entities (`setParent`, `withParent`) and prefabs (`savePrefab`, `instantiate`, nested prefabs), saved in scenes and edited in the editor |
 | **Bone sockets & hitboxes** | Entities that follow a bone of an animated model (`attachTo`, `socket` in `create`, a Bone picker in the editor), swept weapon capsules that hit each target once per swing (`setHitbox`, `sweep`, drawn by "Show hitboxes"), per-part visibility (`setVisible(false, part)`) |
+| **Spring Bones**           | Capes, hair and flags that swing (`SpringBones`, with sphere and capsule colliders) |
+| **Lock-on**                | The follow camera keeps a target in view, switching by mouse flick or stick (`camera.lockOn`) |
 | **Linked Prefabs**         | Instances remember their prefab file and follow it when it changes (in the editor or on disk), keeping what they changed themselves; Apply, Revert and Unpack in the Properties panel (undoing an Apply puts the prefab file back too) |
 | **Asset Browser**          | The editor's Assets panel lists `assets/` by kind with a search box: drag models and prefabs into the view, scripts and sounds onto entities, double-click to open |
 | **Multi-select**           | Ctrl/Cmd+click, Shift+click ranges and a box in the view select several entities; the gizmo, Properties, duplicate, copy, paste and delete work on all of them |
@@ -91,8 +98,8 @@ Built on a robust **Entity-Component-System (ECS)** architecture with flexible r
 | **Performance Overlay**    | `F5` shows FPS, frame time, work time before the buffer swap and the worst frame |
 | **Frame Profiler**         | CPU time per engine stage and GPU time per render pass, as a tree: the editor's Profiler panel (View menu), the F5 overlay, `engine.profile()` / `Engine::profile()` and `--benchmark --profile`; off unless one of them asks. See Profiling |
 | **VSync & Pause**          | `F6` toggles vsync; `F7` pauses the simulation while the camera keeps moving |
-| **Scenes**                 | Save the running scene to JSON and load or switch scenes at runtime (`Engine::saveScene`/`loadScene`, Settings panel) |
-| **Streaming**              | Areas (scene files with bounds, listed in a world file) load as the player nears them and unload as it leaves, in the background and with no loading screen (`engine.startStreaming`, `streaming.start` in Lua, `onAreaLoaded`/`onAreaUnloaded`); drawn by the editor's "Show streaming areas"; see Streaming |
+| **Scenes**                 | JSON scene files (format 3) in three layers: the Game layer (player, camera, HUD; survives scene switches), the Scene (the place, with its environment and areas) and what the game creates while running; additive scenes (`loadSceneAdditive`); see Scenes |
+| **Streaming**              | A scene's areas (scene files with bounds) load `always`, by `distance` from the player or by `script`, in the background with no loading screen (`streaming.load`, `onAreaLoaded`/`onAreaUnloaded`); each area can change the sky, ambient, fog, sun and music as the player walks in; see Streaming |
 | **Screenshots**            | `F12` (or `--screenshot`) saves the current frame as a BMP                     |
 | **UI Integration**         | ImGui-based editor (`F2`) with click-to-select in the scene, move/rotate/scale gizmos (ImGuizmo), material inspector, light tweaks, entity hierarchy and a settings panel |
 | **Behavior Tests**         | `tools/run_tests.py` runs Lua and C++ tests of the game API (entities, tags, timers, coroutines, tweens, camera, physics, navigation, saves, UI, input) in CI, headless under xvfb |
@@ -633,6 +640,25 @@ wins: the free camera (Settings, off by default) switches the rig off, like it d
 rig for that frame (the rig takes over again, from where it should be, when `lookAt` stops). A scene load replaces the
 camera entity: call `follow` again in `onSceneLoaded`, or keep the rig in the scene file.
 
+#### Lock-on
+
+While the camera follows an entity, `camera.lockOn()` keeps a target in view from behind it, looking toward it. Without
+an argument it picks, of the entities tagged `lockable` within 15 units and in sight, the one nearest the middle of the
+screen; `camera.lockOn(enemy)` takes that one. A quick mouse flick (with the cursor captured or the right button held)
+or the right stick pushed to a side switches targets (`camera.switchLockTarget(-1 / 1)` from code). The lock lets go
+when the target is destroyed, loses the tag, gets past 20 units, or stays out of sight for 2 seconds; the rig's `lockTag`,
+`lockRange`, `lockBreakRange`, `lockHeight` and `lockLostSight` change those.
+
+```lua
+if input.pressed("lock") then
+  if camera.isLocked() then camera.unlock() else camera.lockOn() end
+end
+function onLockChanged(self, target) end   -- the followed entity's script; the game script gets onLockChanged(target)
+```
+
+In C++: `engine.camera().lockOn()`, `unlock()`, `lockTarget()`, `isLocked()`, `switchLockTarget(direction)` and
+`Engine::onLockChanged`. The knight example locks with the middle button or Tab.
+
 ### Tags
 
 A `Tags` component holds a few labels per entity, for finding groups without a component of their own:
@@ -791,6 +817,10 @@ level geometry), dynamic (falls, collides, slides, bounces) or kinematic (follow
 meets). The shape is a box, sphere, capsule, convex hull or the exact triangle mesh, sized from the model unless a size
 is given, and scaled by the Transform. A `CharacterController` walks on all of it: it stays on the ground, climbs
 slopes and steps, jumps and pushes dynamic bodies.
+
+Physics runs in fixed steps. Between them, the Transforms of dynamic bodies and characters show the simulation between
+its last two steps, so they move smoothly at any frame rate, at most one step late (Jolt keeps the real pose: queries
+and contacts see it). `--deterministic` runs show the last step as it is.
 
 ```cpp
 engine.entities().create("Floor").withModel("../assets/models/level.glb", {0, 0, 0})
@@ -1476,9 +1506,17 @@ again; C++: `App::onPlayStopped` makes them again, like `onSceneLoaded` does aft
 scene file holds (a `loadScene` by the game too) and the ones the editor makes (add, duplicate, paste, drop). They are
 dimmed in the Scene Explorer. `--save-scene` is a picture of what the game built, so it keeps them.
 
-The same from code: `engine.edit()`, `engine.play()`, `engine.stop()`, `engine.resume()` and `getPlayMode()`. Entity
+The same from code: `engine.play()`, `engine.pause()`, `engine.resume()`, `engine.stop()`, `getPlayMode()`, `isFrozen()`
+(editing or paused) and `isTesting()` (a Play session, paused or not). **Pause** (`Ctrl` + `Shift` + `P`) freezes a Play
+session and keeps the point Stop goes back to; with the game running live (`F2` in the middle of it, no Play) the bar
+offers Pause, and says that changes are kept. Entity
 handles taken before Play are valid again after Stop; state an app keeps in its own members can be reset in
 `App::onPlayStopped`.
+
+**The editor's layout.** The editor's panels are docked around a **Game** window, where the game is drawn.
+`Tab` or `Shift` + `Space` maximizes it (hides the panels) and brings them back, and **Maximize on Play** hides them
+for Play and brings them back on Stop. While the game runs a click in the Game window is the game's (`Alt` + click
+selects); editing or paused, it selects. With the editor open, `getMousePosition`, `screenRay` and `pickModel` are relative to the Game window.
 
 ### Scene files
 
@@ -1787,6 +1825,18 @@ Paths are relative to `assets/` like any asset path. Files shipped with the engi
 - **Shadows.** Parts with a custom shader are drawn into the shadow maps (the sun's cascades and the point lights' cube maps) through a variant of the depth shaders with your file injected: `vertex()` moves the vertices as in the lit pass, so waves show in the shadow, and `surface()` runs only for its alpha, so a `discard` leaves a hole in it (a dissolve casts a dissolving shadow). A low `alpha` cuts the shadow below 0.5 too, except in files with `#pragma blend`, whose see-through surfaces keep their shadow. In the shadow pass the surface starts with a white albedo and an alpha of 1 (the material's textures are not read), `viewDir` points at the camera and `time` and your parameters are the same. `#pragma noshadow` takes the part out of the shadow maps, which suits water (the example has it); the other parts of a model still cast theirs, and parts without a custom shader cast exactly as before. A file that only the lit shader can compile (it uses something from it, such as `numLights`) keeps working, and its parts cast the shadow of their original geometry, with a warning in the log. A point light's cube map is drawn again every frame while such a part is in its range (the shader's clock moves).
 - **Limits.** Frustum culling uses the original mesh bounds, so a large `vertex()` offset can make a model vanish at the screen's edge. Parts with `#pragma blend` are sorted per entity like other transparent draws, not per triangle. Texture parameters use texture units 10 to 13 (4 per material; unit 14 holds SSR, unit 15 holds the ambient occlusion, and unit 16 the skinning joints in the vertex stage); `int` and `bool` uniforms are not parameters (they keep the shader's own value).
 
+### Shader variants and the shader cache
+
+The lit shader has variants (alpha mask, terrain, impostors, decals, volumetric fog, with and without baked light...). The base one and the alpha mask compile when the
+engine opens, and the others when a scene or the Game layer loads, for what it uses (`prepareSceneShaders`, also for
+additive scenes and streamed areas), or else on first use; a variant that fails to compile falls back to the base. The
+log says how many programs and how long (`[Shaders] n programs, ms`).
+
+Where the driver can save compiled programs (`GL_NUM_PROGRAM_BINARY_FORMATS` > 0: Windows and Linux; not macOS), they
+are kept in `bin/cache/shaders`, keyed by the shader's text and the driver, so the next start skips compiling. Entries
+not used for 30 days are removed, and the cache stays under 64 MB. `--no-shader-cache` and `--deterministic` runs do not
+use it.
+
 ### Skybox
 
 A `Skybox` component draws an equirectangular panorama (360 by 180 degrees, twice as wide as tall, the usual format of HDRI sites) behind everything. The first one in the scene is drawn, from any entity:
@@ -2005,7 +2055,7 @@ A scene file is JSON with one object per entity: its name and its components. Mi
 ```json
 {
   "format": "modular-engine-scene",
-  "version": 1,
+  "version": 3,
   "entities": [
     {
       "name": "Red Box",
@@ -2026,6 +2076,20 @@ engine.loadScene("../assets/scenes/level2.json");  // reads its models in the ba
 // Called after a load: handles to the old entities are gone, so look up what the game needs again
 void onSceneLoaded(Engine& engine, const std::string& path) override { /* ... */ }
 ```
+
+A running game is made of three layers:
+
+- **Game** (`game.json`, named by `project.json`'s `"game"`, or `engine.loadGame(path)` / `Engine::loadGame`): what the
+  whole game keeps, such as the player, the camera, the HUD and the managers. It is loaded once, before the first scene,
+  and `loadScene` leaves it alone; `engine.unloadGame()` takes it away and `engine.gamePath()` says which file it is.
+- **Scene**: the place. `loadScene` replaces it, with its areas (see Streaming). Its **Environment** (the Skybox, with
+  the sky, fog and ambient light, and the sun) is the one used: an area's is not. With several scenes open
+  additively, the first Skybox found is used, not always the active scene's.
+- **Running**: what the game creates while it runs (see Play and Stop). It is never saved, and it goes with a scene
+  switch and with Stop.
+
+Stop in the editor puts all three back as they were at Play. Format 1 and 2 files load (the old `"world"` key is
+converted into `areas`); saving writes version 3, keeping top-level keys the engine does not know.
 
 Saved: `Transform`, `Model` (the file plus per-part color, textures, emission, metallic and roughness changes), `Light`, `Camera` (and which one is active), `Collision`, `ParticleEmitter`, `GravityLens`, `AudioSource`, `Skybox`, `Hidden` and the links of prefab instances (see Hierarchy and prefabs). Runtime state such as live particles is not. Game components are saved once registered; plain data only needs `to_json`/`from_json`:
 
@@ -2057,100 +2121,131 @@ Components with handles or links to systems use `SceneSerializer::registerCompon
 ### Streaming
 
 A game made of areas next to each other (a castle, a forest, a cave) does not need them all in memory: with streaming,
-the areas near the player load while it plays, and the far ones unload, with no loading screen. Each area is a scene file,
-and a **world file** (`assets/worlds/<name>.json`) says where they are:
+the areas near the player load while it plays, and the far ones unload, with no loading screen. Each area is a scene
+file of its own, and the scene they belong to lists them in its `areas` (format version 3):
 
 ```json
 {
-  "loadDistance": 40, "unloadDistance": 60,
-  "always": ["scenes/hub.json"],
+  "format": "modular-engine-scene", "version": 3,
+  "focus": "Knight", "loadDistance": 30, "unloadDistance": 50,
   "areas": [
-    { "scene": "scenes/area_a.json", "bounds": { "min": [-15, -1, -60], "max": [15, 5, -20] } },
-    { "scene": "scenes/area_b.json", "bounds": { "min": [-15, -1, -100], "max": [15, 5, -60] },
-      "loadDistance": 50, "unloadDistance": 70 }
-  ]
+    { "scene": "games/knight/scenes/streaming/hub.json", "load": "always" },
+    { "scene": "games/knight/scenes/streaming/area_a.json", "load": "distance",
+      "bounds": { "min": [-15, -0.5, -60], "max": [15, 5, -20] } },
+    { "scene": "games/knight/scenes/streaming/area_b.json", "load": "distance", "autoBounds": true, "margin": 2,
+      "bounds": { "min": [-15, -0.5, -100], "max": [15, 5, -60] }, "loadDistance": 50, "unloadDistance": 70 },
+    { "scene": "games/knight/scenes/vault.json", "load": "script" }
+  ],
+  "entities": [ ... ]
 }
 ```
 
-`always` scenes load when streaming starts and are never streamed out (the hub, the player). An area's distances default
-to the top-level ones; `unloadDistance` must be greater than `loadDistance` (the file is refused, with the reason in the
-log, otherwise): the gap is the hysteresis that keeps an area from loading and unloading as the player stands at its
-edge. A scene file is listed once. Paths are like any scene's (relative to `assets/`).
+Each area has a **load mode**:
 
-**The scene owns its world.** A scene file names the world it streams with two optional keys: `"world"` (a world file,
-`worlds/demo.json`) and `"worldFocus"` (the name of the entity the distances are measured from; none, or a name no entity
-has, and the active camera is used, with a warning). When the scene becomes the **active** scene (opened with the game's
-first load, `loadScene`, the editor's Open, `setActiveScene`, or restored by Stop), its world starts; a scene without
-`"world"` ends the streaming the previous one started, as a scene switch leaves the loaded areas open as plain scenes.
-Starting the same world again (another scene of the same world becoming active) changes nothing: its areas and pins stay.
-Additive scenes (`loadSceneAdditive`) keep their `"world"` but it is ignored: only the active scene owns the world.
-In the editor, the Scene section of the Properties panel sets **World** and **Focus** for the selected scene (an undoable
-scene edit that marks it dirty and applies at once when it is active), and the World window's **New world...** fills the
-active scene's World field. The Explorer's group header says which scene names the running world
-(`World: demo (from streaming.json)`, or `(started by script)`).
+| `load` | Loads | Unloads |
+|---|---|---|
+| `always` | with the scene (the loading screen waits for it) | with the scene |
+| `distance` | when the focus comes within `loadDistance` of its `bounds` | past `unloadDistance` |
+| `script` | only on `streaming.load(area)` | on `streaming.unload(area)`, when the entity whose script loaded it goes, or with the scene |
 
-```json
-{"format": "modular-engine-scene", "version": 2, "world": "worlds/demo.json", "worldFocus": "Knight", "entities": [ ... ]}
-```
+Without `load`, an area with `bounds` is `distance` and one without is `always`; a `distance` area with no `bounds` is
+treated as `script`, with a warning. Distances default to the scene's top-level ones; `unloadDistance` must be greater
+than `loadDistance`: the gap keeps an area from loading and unloading as the player stands at its edge. `focus` names
+the entity the distances are measured from (none, or a name no entity has, and the active camera is used). Paths are
+like any scene's (relative to `assets/`).
 
-Precedence: a script's `streaming.start` / `streaming.stop` override the scene's world until the next active-scene
-change, which applies the new scene's world again. Use `streaming.start` for the special cases (a world chosen at run
-time, or one started from a menu); the scene's own world is the normal way.
+**The active scene owns the areas.** When a scene becomes the active one (the game's first load, `loadScene`, the
+editor's Open, `setActiveScene`, or restored by Stop), its areas start; the areas of the scene before go with it.
+Additive scenes (`loadSceneAdditive`) keep their `areas`, but only the active scene's are used.
 
 ```lua
-function onStart(self)
-  streaming.start("worlds/demo.json", engine.find("Knight"))   -- a special case: the scene's "world" is the normal way
-end
-
 function onAreaLoaded(scene) print(scene .. " is there") end    -- game script: the area's entities exist
 function onAreaUnloaded(scene) end
+
+streaming.load("games/knight/scenes/vault.json")   -- a script area; from an entity's script it is that entity's
+streaming.setFocus(engine.find("Knight"))          -- nil: back to the camera
+for _, area in ipairs(streaming.areas()) do        -- scene, load, state, distance, min, max, distances
+  print(area.scene, area.state)
+end
 ```
 
 ```cpp
-engine.startStreaming("worlds/demo.json", knight.id());        // false (and engine.streamingError()) for a bad world
+engine.loadArea("games/knight/scenes/vault.json");   // and unloadArea: script areas only (false and a warning otherwise)
+engine.setStreamingFocus(knight.id());
 engine.onAreaLoaded([](const std::string &scene) { /* ... */ });
 engine.onAreaUnloaded([](const std::string &scene) { /* ... */ });
-for (const StreamingArea &area : engine.streamingAreas())      // scene, state, distance, bounds, distances
+for (const StreamingArea &area : engine.streamingAreas())
   ...
-engine.stopStreaming();      // what is loaded stays open; stopStreaming(true) unloads the areas (not the always scenes)
 ```
 
-Each frame the distance from the focus to each area's box decides. An unloaded area within `loadDistance` starts loading,
-the nearest first and at most one start per frame; a loaded one past `unloadDistance` unloads (the farthest first, one a
-frame, not in a frame that started a load). States are `unloaded`, `loading`, `loaded` and `unloading` (`streaming.areas()`).
+Each frame the distance from the focus to each `distance` area's box decides. An unloaded area within `loadDistance`
+starts loading, the nearest first and at most one start per frame; a loaded one past `unloadDistance` unloads (the
+farthest first, one a frame, not in a frame that started a load). States are `unloaded`, `loading`, `loaded` and
+`unloading`.
 
-- **Never half an area.** An area loads like `engine.loadSceneAdditive`: its file is read and parsed, and its models read,
-  on worker threads; its entities are all made in one step at the end of a frame (and destroyed in one), so the game sees
-  an area complete or not at all. A streamed load is not counted by `engine.isLoadingScene()` and does not show the
-  loading screen, and `App::onSceneLoaded` is not called for it (`onAreaLoaded` is).
-- **Never unloaded:** the active scene, the scene the focus entity is in, and, with the editor open, a scene with
-  unsaved changes (warned of once in the log).
-- **Editing a world** (editor; the Scene Explorer is the primary place): its **World: <name>** group lists every area of the streaming world. An open area shows its scene with its entities; an unloaded one is greyed (click selects its box, double click or "Load & pin" loads and pins it: a pinned area stays loaded until "Unpin"). Drag an open scene header onto the group, or a scene file from Assets, to add an area. The Explorer's scene headers: click a scene header in the Scene Explorer to select it; its gizmo (W move, E turn around Y) moves all its root entities together, one undo step per drag, and the Properties panel shows its Scene section (Save, Save As, Unload) and, when it is an area of the running world, its streaming settings (own distances, auto bounds, margin, Remove from world). An area with **auto bounds** (`"autoBounds": true`, `"margin"` 2 by default; the default for new areas) keeps its box at the scene's content plus the margin while the scene is loaded, and the world file holds that box, so the game never needs the scene to be loaded. Moving a box by hand (the World window or its gizmo) turns auto bounds off; moving the box does not move the scene's content. The World window has **New world...** (a file in `assets/worlds` with default distances, started with the open scenes kept), **Save As...** (writes the world under a new name and switches to it) and **Add area** (a scene file, or an open scene, fitted to its bounds); a scene file dragged from the Assets panel onto its list is added too.
+- **Never half an area.** An area loads like `engine.loadSceneAdditive`: its file is read and parsed, and its models
+  read, on worker threads; its entities are all made in one step at the end of a frame (and destroyed in one), so the
+  game sees an area complete or not at all. A streamed load is not counted by `engine.isLoadingScene()` and does not
+  show the loading screen, and `App::onSceneLoaded` is not called for it (`onAreaLoaded` is). At the scene's start the
+  loading screen waits for the `always` areas and for the `distance` ones around the focus.
+- **Never unloaded by distance:** the active scene, the scene the focus entity is in, and, with the editor open, a scene
+  with unsaved changes (warned of once in the log).
+- **Sky and sun come from the active scene.** The Environment (Skybox and the sun) of an area is not used; to change
+  the light as the player walks in, give the area an `environment` (below).
 - **While the editor has the game frozen** (editing, paused) streaming starts nothing; what was asked for finishes.
-  Play, Pause and Stop work: Stop puts the scenes back as they were at Play and stops streaming (the game starts it again
-  in `onStart`).
-- **Navigation:** with a navigation map built (`nav.build` over the whole world, say), the tiles under an area's bounds
-  are made again after it loads or unloads, a few milliseconds a frame (a tile each frame at least). The map only covers
-  what `nav.build` was given, so build it over the world's extent.
+  Stop puts the scenes back as they were at Play.
+- **Navigation:** with a navigation map built (`nav.build` over the whole place), the tiles under an area's bounds are
+  made again after it loads or unloads, a few milliseconds a frame (a tile each frame at least). The map only covers what
+  `nav.build` was given, so build it over the areas' extent.
 - **Cost.** What a load takes on the main thread is making the entities (about 1 ms for 350 entities with models, bodies
-  and 45 lights, in a release build; their physics bodies are made by the frame's physics step) plus what the first frame
-  does to draw new models.
+  and 45 lights, in a release build; their physics bodies are made by the frame's physics step) plus what the first
+  frame does to draw new models.
 
-To fill in `bounds`, open the scene (`engine.loadSceneAdditive`, or the editor) and ask `engine.sceneBounds(path)`: it
-returns the box that holds the scene's models (`{ min = vec3, max = vec3 }`, nothing for a scene that is not open). Make
-the box a little larger than the models where the player should see the area appear later than it is walkable. In the
-editor, Settings > Rendering > **Show streaming areas** draws each box colored by state (grey unloaded, yellow loading,
-green loaded, orange unloading), the Scene Explorer marks the streamed scenes, and the performance overlay shows how many
-areas are loaded.
-The **World** window (View > World) edits the world being streamed: its top-level and per-area distances (own distances
-per area), each area's box (numbers, the viewport's move and resize handles on the selected area, W and R), Add area and
-Remove area, and Save, which writes the file back in the layout of `demo.json`. Each valid edit takes effect at once, without
-reloading a loaded scene (an area that stays keeps its state); a load distance not below its unload distance is refused and
-shown in red. "Open world" starts another world (not while edits are unsaved); unsaved edits are dropped when streaming stops or
-another world starts. Removing an area whose scene is open unloads it (unless it is the active scene, the focus's or has
-unsaved edits); one still loading is unloaded once it is open.
+**Bounds.** An area with `"autoBounds": true` (the default for areas made in the editor) keeps its box at the scene's
+content plus `margin` (2 by default) while the scene is loaded, and the file keeps that box, so the game never needs the
+scene loaded to know where it is. Moving the box by hand turns auto bounds off; moving the box does not move the
+content. From code, `engine.sceneBounds(path)` returns the box that holds an open scene's models (`{ min, max }`, nil
+for a scene that is not open). Settings > Rendering > **Show streaming areas** draws each box colored by state (grey
+unloaded, yellow loading, green loaded, orange unloading), and the performance overlay shows how many are loaded.
 
-### Editing joints, ragdolls and worlds in the editor
+**Area environment.** An area can change the sky color, ambient light, fog, sun and music while the focus (the
+camera, while editing or without one) is inside its box. The change blends in over the last `blendDistance` before the
+box's faces (smoothly, full inside), and where areas overlap the higher `priority` is mixed in last, over the others:
+
+```json
+{ "scene": "scenes/crypt.json", "load": "distance", "bounds": { "min": [0, -5, 0], "max": [20, 5, 30] },
+  "environment": {
+    "blendDistance": 4, "priority": 1,
+    "skyColor": [0.02, 0.02, 0.03],
+    "ambient": { "color": [0.4, 0.45, 0.6], "intensity": 0.15, "environmentIntensity": 0.3 },
+    "fog": { "enabled": true, "mode": "exponential", "color": [0.1, 0.1, 0.12], "density": 0.04 },
+    "sun": { "color": [1, 0.9, 0.8], "intensity": 0.2, "direction": [0.3, -1, 0.2] },
+    "music": { "path": "sounds/crypt.ogg", "volume": 0.8, "fade": 2 }
+  } }
+```
+
+Each group is optional, and what an area leaves out stays as the active scene has it. The music goes on the music stack
+(see Audio) and the one below comes back when the focus leaves. Not blended: the sky's picture (and its image-based
+light), and an area cannot add a sun with shadows to a scene that has none.
+
+**Editing.** The Scene Explorer shows the open scene with its **Environment** and its **Areas (n)**: a loaded area lists
+its entities, an unloaded one is greyed, with Load and Unload. Selecting a scene or an area shows its section in
+Properties (Save, Save As, Unload; the area's load mode, distances, auto bounds and margin, and environment), and its
+gizmo moves the scene's or the box's content (one undo step per drag). Right-click an area to Rename or Delete it (its
+file stays). Opening an area's file on its own asks whether to open its scene instead or **Edit Area Alone**. A new area
+stays in memory until its scene is saved.
+
+**Older files.** Format 2 scenes, with a `"world"` file (`assets/worlds/*.json`, with `always` and `areas`) and
+`"worldFocus"`, are converted on load; saving writes version 3. `streaming.start(world, focus)` /
+`engine.startStreaming` still read a world file and apply its areas to the scene until the next scene switch, and
+`streaming.stop(unloadAreas)` ends them.
+
+[`examples/assets/games/knight/scenes/streaming.json`](examples/assets/games/knight/scenes/streaming.json) is a small
+example: a hub with the knight of the Animation section, and four areas along a path (the `streaming/` folder next to
+it). Run `./bin/engine scene ../examples/assets/games/knight/scenes/streaming.json` and walk the knight down the path
+with WASD: the areas ahead appear and the ones behind go.
+
+### Editing joints and ragdolls in the editor
 
 - **Joints** (the Joint section): **Edit in viewport** replaces the entity's gizmo with handles on the joint: a move handle on
   the anchor (Anchor), on the other end of a distance joint (Target anchor), or, for a hinge or slider, a rotate handle that
@@ -2159,11 +2254,6 @@ unsaved edits); one still loading is unloaded once it is open.
 - **Ragdolls** (the Ragdoll section): Go limp / Get up in Play, the bones with their radius, length, mass, swing, twist or
   flex, total mass and feet, and Save / Revert to `assets/ragdolls/<model>.json`. Settings > Debug views > **Show ragdolls**
   draws the selected model's bones in its pose (the selected bone brighter), or the bodies of a limp one.
-
-
-[`examples/assets/games/knight/scenes/streaming.json`](examples/assets/games/knight/scenes/streaming.json) is a small example: a hub
-with the knight of the Animation section, and four areas along a path (the `streaming/` folder next to it). Run `./bin/engine scene ../examples/assets/games/knight/scenes/streaming.json` and walk the knight
-down the path with WASD: the areas ahead appear and the ones behind go.
 
 ### Game UI
 
@@ -2287,7 +2377,7 @@ Custom surface shaders keep texture units 10 to 13 for their texture parameters 
 
 Screen-space reflections (SSR) are **off by default**: when turned on, glossy opaque surfaces (wet stone, polished
 metal, puddles) and transparent surfaces (water, glass) reflect what is currently on the screen — including moving
-characters, pillars, and torches — instead of only the sky and static baked reflection probes. Where a reflection ray
+characters, pillars, and torches — instead of only the sky and the baked cubemaps. Where a reflection ray
 misses or leaves the screen, the surface falls back smoothly to the probes and sky. With SSR off and no material using
 refraction, no extra pass or texture is allocated and the rendered image is identical.
 
@@ -2482,6 +2572,29 @@ engine.createTerrain("Ground", glm::vec3(0.0f), 512.0f, 120.0f, 513);  // size, 
 engine.get<Terrain>(id).edit().importHeightmap(file);
 engine.camera().setShadowDistance(200);  // how far the sun's shadows go, 80 by default (Lua: camera.setShadowDistance)
 ```
+
+### Decals
+
+A decal is a picture stuck on the surfaces around a place: dirt, a crack, a poster, a bullet hole. It follows the shape
+of the terrain and the models inside its box, animated ones included (it bends with their bones, from the pose it was
+stuck on in), and is lit as they are. It goes along with what it is on.
+
+- **In the scene:** a `Decal` component (Add Entity > Effects > Decal, or Add Component). Its box is centered on the
+  entity, and it paints down the entity's own Y, so the Transform turns and stretches it; Align to surface places it.
+  Fields: `texture` and `normalMap` (transparent at the borders for a soft edge), `color`, `opacity`, `size`, `depth`,
+  `maxAngle` (70° by default), `blend` (`lit` covers the surface; `multiply` darkens it, keeping its look), `roughness`
+  and `metallic`.
+- **While the game runs:**
+
+```lua
+local id = engine.addDecal{ position = hit.point, normal = hit.normal, texture = "textures/blood.png",
+                            size = 0.6, blend = "multiply", life = 20, fade = 2 }   -- nil when there is no surface
+engine.removeDecal(id)       -- engine.clearDecals(), engine.decalCount()
+engine.setMaxDecals(512)     -- 256 by default, 1024 at most; the oldest goes first; 0 turns them off
+```
+
+`entity` limits one to that entity. Decals added at run time all go when the scene is replaced. In C++:
+`Engine::addDecal(DecalOptions)` and the same names.
 
 ### Occlusion culling
 
@@ -2679,6 +2792,35 @@ save.write()                                       -- now, not just when the gam
 Lua tables hold numbers, strings, booleans and other tables; anything else (functions, userdata) is refused with an
 error in the log. Whole numbers come back as integers (`12`, not `12.0`). The engine keeps its own settings (the pause
 player settings) under keys that start with `engine.`: avoid that prefix.
+
+#### Save slots
+
+A game with playthroughs (Continue, Load, New Game) keeps each in a **save slot**: a file `slot_<n>.json` next to
+`save.json`. A slot holds its own values, the scene entities the game destroyed, and the state the entities kept.
+Until a slot is picked nothing is recorded, and scenes load as their files have them.
+
+```lua
+save.useSlot(1)                              -- before loading the level
+save.setSlotValue("souls", 1200)             -- save.slotValue("souls", 0)
+self:setSavedState("opened", true)           -- in an entity's script; read back with self:savedState("opened", false)
+for _, info in ipairs(save.slots()) do       -- slot, scene, savedAt, playTime: for a Continue or Load menu
+  print(info.slot, info.scene, info.playTime)
+end
+save.respawn(); engine.loadScene(save.slotValue("bonfire", "scenes/level.json"))   -- a bonfire rest
+```
+
+- **Ids.** Each entity of a scene file has a stable `"id"` (`entity.saveId`): from the file, or else made from its name
+  and order. The editor writes one into every entity on the first Save of an older scene; copies get new ones.
+  Entities the game creates while it runs have none, and slots do not track them.
+- **Destroyed stays destroyed.** With a slot picked and the game running, `destroyEntity` records the entity, and scenes
+  loaded later come without it. An entity with **Respawn** (`"respawn": true`, `entity.respawns`) comes back after
+  `save.respawn()` and the next load, its state forgotten.
+- **Autosave** (on by default): the slot writes itself about a second after it changes and when the game quits.
+  `save.setAutosave(false)` leaves it to `save.write()` (bonfires, checkpoints); quitting then drops what was not saved.
+  An editor Play session never autosaves, and Stop puts the slot back as it was at Play.
+- `save.deleteSlot(n)`, `save.slot()`, `save.playTime()` (seconds played in the slot). In C++: `Engine::useSaveSlot`,
+  `writeSave`, `progress()` (`GameProgress`), `GameEntity::setSavedState`. The `save.get` / `save.set` values belong to
+  the whole game, not to slots.
 
 ### Menus
 
