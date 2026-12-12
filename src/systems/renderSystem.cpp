@@ -1058,7 +1058,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   glm::vec3 iblColor(0.0f);
   float iblStrength = 0.0f, iblSkyIntensity = 1.0f, iblRotation = 0.0f;
   SsaoSettings ssao = m_ssaoSettings; // the scene's Skybox, if it has one, sets radius and intensity below
-  bool ssrEnabled = m_ssrEnabled;
+  bool ssrEnabled = false; // only a scene whose Skybox asks for SSR gets it (and the player must allow it, below)
   SsrSettings ssr = m_ssrSettings;
   m_environment = SceneEnvironment();
   bool skyFound = false;

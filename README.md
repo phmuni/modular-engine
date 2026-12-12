@@ -2344,8 +2344,8 @@ pane:setScreenReflections(false)
 
 The scene's `Skybox` component stores whether the scene wants SSR (`ssrEnabled`, off by default) and its settings (saved
 in the scene JSON under `Skybox.ssr`). The player setting `"ssr"` (`engine.ssr` in save data, on by default) only
-permits SSR: SSR is active when **the scene's Skybox wants it AND the player setting allows it** (without a Skybox, the
-player setting alone decides). `engine.setSsr` changes only the player flag and never modifies the scene's Skybox;
+permits SSR: SSR is active when **the scene's Skybox wants it AND the player setting allows it** (a scene without a Skybox has
+no SSR). `engine.setSsr` changes only the player flag and never modifies the scene's Skybox;
 `engine.ssrActive()` returns the effective state. In the editor, Settings > Interface exposes **Screen-space
 reflections** and its parameters, the Material inspector exposes **Screen reflections** and **Refraction**, and Debug
 views has **Show SSR** to inspect the raw reflected radiance times confidence.

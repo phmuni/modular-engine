@@ -208,7 +208,7 @@ bool Engine::ssrActive() {
   const bool allowed = m_systemManager.getSystem<RenderSystem>().ssrEnabled();
   if (const Skybox *sky = findSceneSky())
     return allowed && sky->ssrEnabled;
-  return allowed;
+  return false; // a scene without a Skybox does not ask for SSR
 }
 void Engine::setSsrSettings(const SsrSettings &settings) {
   m_systemManager.getSystem<RenderSystem>().setSsrSettings(settings.clamped());

@@ -5,7 +5,7 @@ test.run(function()
   wait()
 
   test.eq(engine.ssr(), true, "player setting on by default")
-  test.eq(engine.ssrActive(), true, "active when no skybox and player allows")
+  test.eq(engine.ssrActive(), false, "off without a skybox: no scene asked for it, even with the player allowing it")
   local s = engine.ssrSettings()
   test.eq(s.quality, "medium", "default quality")
   test.near(s.maxDistance, 30.0, 1e-6, "default maxDistance")
@@ -19,7 +19,7 @@ test.run(function()
   test.eq(engine.ssrActive(), false)
   engine.setSsr(true)
   test.eq(engine.ssr(), true)
-  test.eq(engine.ssrActive(), true)
+  test.eq(engine.ssrActive(), false, "still off: the scene has no skybox asking for SSR")
   wait()
 
   -- Partial update leaves unspecified fields untouched

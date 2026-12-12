@@ -1262,7 +1262,7 @@ function engine.setSsaoSettings(options) end
 function engine.ssaoSettings() end
 
 ---Sets the player permission flag for screen-space reflections (SSR); on by default. SSR runs only when the scene's
----Skybox also enables it (without a Skybox, this flag alone decides). Never modifies the scene's Skybox.
+---Skybox also enables it (a scene without a Skybox has no SSR). Never modifies the scene's Skybox.
 ---@param enabled boolean
 function engine.setSsr(enabled) end
 

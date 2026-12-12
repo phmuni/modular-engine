@@ -5,6 +5,7 @@
 
 #include "components/camera.h"
 #include "components/cubemap.h"
+#include "components/hidden.h"
 #include "components/model.h"
 #include "components/skybox.h"
 #include "describe.h"
@@ -868,6 +869,19 @@ TEST_CASE(ssr_precedence_and_no_scene_dirty) {
     engine.setSsr(true);
     CHECK(engine.ssrActive());
   });
+}
+
+TEST_CASE(ssr_stays_off_in_a_scene_without_a_skybox) {
+  steps.step(0, [&engine]() {
+    std::vector<Entity> skies;
+    engine.getComponentManager().forEachComponent<Skybox>([&](Entity entity, Skybox &) { skies.push_back(entity); });
+    for (Entity sky : skies)
+      engine.getComponentManager().addInPlace<Hidden>(sky);
+    engine.setSsr(true); // the player allows it, but no scene asked for it
+    CHECK(engine.ssr());
+    CHECK(!engine.ssrActive());
+  });
+  steps.step(3, [&engine]() { CHECK(!renderOf(engine).ssrHasHistory()); });
 }
 
 TEST_CASE(ssr_history_invalidated_on_camera_teleport) {
