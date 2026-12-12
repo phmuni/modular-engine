@@ -28,8 +28,9 @@ private:
   mutable int m_instancingSupport = -1; // -1 unknown, 0 no, 1 yes
 
   std::string readShaderFile(const char *filename) const;
-  GLuint compileShader(GLenum type, const char *filename, std::string_view defines, const std::string *injected,
-                       const std::string &label);
+  std::string prepareSource(const char *filename, std::string_view defines, const std::string *injected) const;
+  GLuint compileShaderSource(GLenum type, const char *filename, const std::string &source, bool injected,
+                             const std::string &label);
   GLuint createShaderProgram(const char *vertexFile, const char *fragmentFile, std::string_view defines,
                              const ShaderInjection *injection = nullptr);
   GLint getUniformLocation(std::string_view name) const;

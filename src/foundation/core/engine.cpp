@@ -19,6 +19,7 @@
 #include "foundation/core/typeName.h"
 #include <cstdint>
 #include "rendering/resources/material.h"
+#include "rendering/resources/shaderCache.h"
 #include "rendering/resources/textureProcessing.h"
 #include "systems/animationGraph.h"
 #include "components/rigidBody.h"
@@ -199,6 +200,7 @@ void Engine::setDeterministic() {
   m_systemManager.getSystem<AnimationSystem>().setDetailBySize(false);
   // Whole textures each frame: streaming would depend on when background reads finish
   m_systemManager.getSystem<ResourceSystem>().setTextureUploadBudget(SIZE_MAX);
+  ShaderCache::setEnabled(false);
 }
 
 std::vector<ProfileEntry> Engine::profile() const { return Profiler::global().entries(); }
@@ -761,9 +763,13 @@ Engine::CommandLine Engine::parseCommandLine(int argc, char **argv) {
       result.play = true;
     } else if (arg == "--no-occlusion") {
       result.noOcclusion = true;
+    } else if (arg == "--no-shader-cache") {
+      result.noShaderCache = true;
+      ShaderCache::setEnabled(false);
     } else if (arg == "--deterministic") {
       result.deterministic = true;
       s_deterministicRun = true;
+      ShaderCache::setEnabled(false);
       WindowSystem::setHighDensity(false); // the same pixels on any screen: the window is created after this
       WindowSystem::setUnattended(true);   // nobody to bring the window to the front
       AudioSystem::setNullBackend(true);   // nobody to listen: skip the sound card
@@ -783,6 +789,7 @@ const char *Engine::commandLineHelp() {
          "  --profile-cpu                       Like --profile, with CPU times only (GPU timers cost time on macOS)\n"
          "  --save-scene <file.json> [seconds]  Save what the game built (after 0 s by default) and quit\n"
          "  --no-occlusion                      Turn occlusion culling off, to compare\n"
+         "  --no-shader-cache                   Disable the on-disk shader binary cache\n"
          "  --deterministic                     Fixed 1/60 s frames and seeded randomness, for repeatable runs\n"
          "  --edit                              Open in the editor, with the game stopped until Play\n"
          "  --play                              Start the game at once\n"
@@ -795,6 +802,8 @@ void Engine::applyCommandLine(const CommandLine &commandLine) {
     setDeterministic();
   if (commandLine.noOcclusion)
     setOcclusionCulling(false);
+  if (commandLine.noShaderCache)
+    ShaderCache::setEnabled(false);
   if (!commandLine.screenshotPath.empty())
     captureScreenshot(commandLine.screenshotPath, commandLine.screenshotDelay, true);
   if (!commandLine.saveScenePath.empty())
@@ -960,6 +969,7 @@ bool Engine::loadResources() {
   setDynamicResolution(m_graphicsConfig.dynamicResolution);
   renderer.init(windowSystem.getWindow());
   TextureProcessing::detectSupport();
+  ShaderCache::detectSupport();
 
   uint32_t baseShader = resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX),
                                                   EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT));

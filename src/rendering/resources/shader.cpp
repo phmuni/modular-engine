@@ -6,7 +6,9 @@
 #include "foundation/core/profiler.h"
 #include "rendering/clusteredLights.h"
 #include "rendering/jointBuffer.h"
+#include "rendering/resources/shaderCache.h"
 #include <SDL3/SDL_timer.h>
+#include <filesystem>
 #include <fstream>
 #include <glm/gtc/type_ptr.hpp>
 #include <sstream>
@@ -68,11 +70,10 @@ std::string Shader::readShaderFile(const char *filename) const {
   return buffer.str();
 }
 
-GLuint Shader::compileShader(GLenum type, const char *filename, std::string_view defines, const std::string *injected,
-                             const std::string &label) {
+std::string Shader::prepareSource(const char *filename, std::string_view defines, const std::string *injected) const {
   std::string source = readShaderFile(filename);
   if (source.empty())
-    return 0;
+    return {};
 
   // Every shader gets the lighting limits (the cluster grid, how many lights the driver's uniform blocks hold)
   static const std::string lightingDefines = lightingShaderDefines();
@@ -89,6 +90,13 @@ GLuint Shader::compileShader(GLenum type, const char *filename, std::string_view
     if (at != std::string::npos)
       source.replace(at, marker.size(), "#line 1 1\n" + *injected + "\n#line 1 0\n");
   }
+  return source;
+}
+
+GLuint Shader::compileShaderSource(GLenum type, const char *filename, const std::string &source, bool injected,
+                                   const std::string &label) {
+  if (source.empty())
+    return 0;
 
   const char *src = source.c_str();
   GLuint shader = glCreateShader(type);
@@ -127,10 +135,48 @@ GLuint Shader::createShaderProgram(const char *vertexFile, const char *fragmentF
   };
 
   const std::string noLabel;
-  GLuint vert = compileShader(GL_VERTEX_SHADER, vertexFile, defines, injection ? &injection->vertexCode : nullptr,
-                              injection ? injection->label : noLabel);
-  GLuint frag = compileShader(GL_FRAGMENT_SHADER, fragmentFile, defines, injection ? &injection->fragmentCode : nullptr,
-                              injection ? injection->label : noLabel);
+  const std::string vertSource = prepareSource(vertexFile, defines, injection ? &injection->vertexCode : nullptr);
+  const std::string fragSource = prepareSource(fragmentFile, defines, injection ? &injection->fragmentCode : nullptr);
+  if (vertSource.empty() || fragSource.empty()) {
+    recordTime(false);
+    return 0;
+  }
+
+  const bool useCache = ShaderCache::active();
+  std::string cachePath;
+  if (useCache) {
+    const std::string key = ShaderCache::makeKey(vertSource, fragSource, ShaderCache::glVendor(),
+                                                 ShaderCache::glRenderer(), ShaderCache::glVersion());
+    cachePath = ShaderCache::entryPathForKey(key);
+    ShaderCache::Entry cached;
+    if (ShaderCache::readEntry(cachePath, cached)) {
+      GLuint program = glCreateProgram();
+      glProgramBinary(program, static_cast<GLenum>(cached.binaryFormat), cached.binary.data(),
+                      static_cast<GLsizei>(cached.binary.size()));
+      GLint success = GL_FALSE;
+      glGetProgramiv(program, GL_LINK_STATUS, &success);
+      if (success == GL_TRUE) {
+        bindLightingBlocks(program);
+        bindJointSampler(program);
+        recordTime(true, true);
+        return program;
+      }
+      glDeleteProgram(program);
+      ShaderCache::removeEntry(cachePath);
+      LOG_D("[Shaders] Binary cache rejected for %s; recompiling from source", cachePath.c_str());
+    } else {
+      std::error_code ec;
+      if (std::filesystem::exists(cachePath, ec)) {
+        ShaderCache::removeEntry(cachePath);
+        LOG_D("[Shaders] Corrupt shader cache entry removed: %s", cachePath.c_str());
+      }
+    }
+  }
+
+  GLuint vert = compileShaderSource(GL_VERTEX_SHADER, vertexFile, vertSource, injection != nullptr,
+                                    injection ? injection->label : noLabel);
+  GLuint frag = compileShaderSource(GL_FRAGMENT_SHADER, fragmentFile, fragSource, injection != nullptr,
+                                    injection ? injection->label : noLabel);
 
   if (!vert || !frag) {
     if (vert)
@@ -144,6 +190,8 @@ GLuint Shader::createShaderProgram(const char *vertexFile, const char *fragmentF
   GLuint program = glCreateProgram();
   glAttachShader(program, vert);
   glAttachShader(program, frag);
+  if (useCache)
+    glProgramParameteri(program, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
   glLinkProgram(program);
 
   GLint success;
@@ -164,9 +212,23 @@ GLuint Shader::createShaderProgram(const char *vertexFile, const char *fragmentF
 
   glDeleteShader(vert);
   glDeleteShader(frag);
+  if (useCache && !cachePath.empty()) {
+    GLint binaryLength = 0;
+    glGetProgramiv(program, GL_PROGRAM_BINARY_LENGTH, &binaryLength);
+    if (binaryLength > 0) {
+      std::vector<uint8_t> binary(static_cast<size_t>(binaryLength));
+      GLsizei written = 0;
+      GLenum binaryFormat = 0;
+      glGetProgramBinary(program, binaryLength, &written, &binaryFormat, binary.data());
+      if (written > 0) {
+        binary.resize(static_cast<size_t>(written));
+        ShaderCache::writeEntry(cachePath, static_cast<uint32_t>(binaryFormat), binary);
+      }
+    }
+  }
   bindLightingBlocks(program); // the light buffers' binding points, for programs that declare them
   bindJointSampler(program);   // the joint buffer's unit, for the ones that skin
-  recordTime(true);
+  recordTime(true, false);
   return program;
 }
 

@@ -921,7 +921,8 @@ public:
     std::string saveScenePath;
     float saveSceneDelay = 0.0f;
     bool deterministic = false;
-    bool noOcclusion = false; // --no-occlusion: occlusion culling off, to compare
+    bool noOcclusion = false;   // --no-occlusion: occlusion culling off, to compare
+    bool noShaderCache = false; // --no-shader-cache: disable on-disk GL program binary cache
     std::string scriptPath; // --script, absolute
     bool edit = false;      // --edit
     bool play = false;      // --play
