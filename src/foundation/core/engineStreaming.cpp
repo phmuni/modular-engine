@@ -2,13 +2,16 @@
 
 #include "foundation/core/engine.h"
 
+#include "components/cameraRig.h"
 #include "components/model.h"
 #include "components/name.h"
 #include "components/parent.h"
 #include "components/transform.h"
 #include "foundation/core/logger.h"
 #include "rendering/resources/mesh.h"
+#include "systems/cameraSystem.h"
 #include "systems/physicsSystem.h"
+#include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
 #include "systems/scriptSystem.h"
 #include "systems/sceneSerializer.h"
@@ -249,6 +252,32 @@ bool Engine::teleport(Entity entity, const glm::vec3 &position, const TeleportOp
   physics().setLinearVelocity(entity, glm::vec3(0.0f)); // a fall or a run does not go on at the destination
   physics().setAngularVelocity(entity, glm::vec3(0.0f));
   physics().stopCharacter(entity);
+
+  // Teleporting the active camera, one of its parents, or its CameraRig target is a camera cut: drop temporal history
+  const Entity activeCam = m_systemManager.getSystem<CameraSystem>().getActiveCamera();
+  if (activeCam != -1) {
+    bool affectsCamera = (entity == activeCam);
+    if (!affectsCamera) {
+      for (Entity cur = activeCam; cur != -1;) {
+        const Parent *p = m_componentManager.tryGet<Parent>(cur);
+        cur = p ? p->entity : -1;
+        if (cur == entity) {
+          affectsCamera = true;
+          break;
+        }
+      }
+    }
+    if (!affectsCamera) {
+      if (const CameraRig *rig = m_componentManager.tryGet<CameraRig>(activeCam)) {
+        if (!rig->target.empty()) {
+          if (const Name *name = m_componentManager.tryGet<Name>(entity))
+            affectsCamera = (name->name == rig->target);
+        }
+      }
+    }
+    if (affectsCamera)
+      m_systemManager.getSystem<RenderSystem>().invalidateTemporalHistory();
+  }
   if (m_componentManager.has<Parent>(entity))
     LOG_W("[Teleport] Entity %d has a parent: the position is taken in its parent's space, and the areas held loaded "
           "are the ones around that point as if it were in the world's. Teleport the root (the character)", entity);

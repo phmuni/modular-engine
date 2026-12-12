@@ -63,11 +63,13 @@ public:
   Entity getActiveCamera() const;
   void removeActiveCamera();
   void setActiveCamera(Entity newCamera);
+  uint64_t activeCameraGeneration() const { return m_activeCameraGeneration; }
 
 private:
   ComponentManager &m_componentManager;
   InputSystem &m_input;
   Entity m_activeCamera;
+  uint64_t m_activeCameraGeneration = 0;
   bool m_manualPlacement = false;
   bool m_editing = false;
   bool m_editorShown = false;

@@ -67,12 +67,21 @@ struct PassState {
 } // namespace
 
 void Ssr::ensureResources() {
-  if (m_traceShader)
+  if (m_shadersFailed || (m_traceShader && m_upsampleShader && m_debugShader))
     return;
   const std::string vertex = EngineConfig::resolvePath(kFullscreenVertex);
   m_traceShader.emplace(vertex, EngineConfig::resolvePath(kTraceFragment));
   m_upsampleShader.emplace(vertex, EngineConfig::resolvePath(kUpsampleFragment));
   m_debugShader.emplace(vertex, EngineConfig::resolvePath(kDebugFragment));
+  if (m_traceShader->getShaderID() == 0 || m_upsampleShader->getShaderID() == 0 ||
+      m_debugShader->getShaderID() == 0) {
+    LOG_E("[Ssr] Failed to compile SSR shaders; SSR disabled");
+    m_traceShader.reset();
+    m_upsampleShader.reset();
+    m_debugShader.reset();
+    m_shadersFailed = true;
+    return;
+  }
   glGenVertexArrays(1, &m_vao);
 }
 
@@ -127,6 +136,8 @@ void Ssr::compute(const Inputs &inputs, const SsrSettings &requested) {
   if (!inputs.depthTexture || !inputs.surfaceTexture)
     return;
   ensureResources();
+  if (m_shadersFailed || !m_traceShader || !m_upsampleShader)
+    return;
   const SsrSettings settings = requested.clamped();
   const bool half = settings.halfResolution;
   const int width = std::max(inputs.width, 1);
@@ -253,6 +264,7 @@ void Ssr::shutdown() {
     glDeleteVertexArrays(1, &m_vao);
   m_vao = 0;
   m_hasHistory = false;
+  m_shadersFailed = false;
   m_camera = -1;
   m_sceneGeneration = 0;
   m_traceShader.reset();

@@ -127,6 +127,7 @@ bool Engine::setActiveScene(std::string_view path) {
   if (id == -1)
     return false;
   m_entityManager.setActiveScene(id);
+  m_systemManager.getSystem<RenderSystem>().invalidateTemporalHistory();
   return true;
 }
 
@@ -673,6 +674,7 @@ void Engine::applyPendingScene() {
       for (auto it = m_unmarkedScenes.begin(); it != m_unmarkedScenes.end();)
         it = (gameId != -1 && *it == gameId) ? std::next(it) : m_unmarkedScenes.erase(it);
       applySceneWorld(); // the scene's own areas, before its script hears of the scene (the script's start wins)
+      m_systemManager.getSystem<RenderSystem>().invalidateTemporalHistory();
     }
     clearHistory();
     if (request.streamed && !m_systemManager.getSystem<EditorUISystem>().m_renderUI) {
@@ -948,9 +950,7 @@ Skybox &Engine::sceneSky() {
   const Entity entity = createEntity();
   addComponent<Name>(entity, "Sky");
   Skybox &created = addComponent<Skybox>(entity);
-  const auto &render = m_systemManager.getSystem<RenderSystem>();
-  created.ssrEnabled = render.ssrEnabled();
-  created.ssr = render.ssrSettings();
+  created.ssr = m_systemManager.getSystem<RenderSystem>().ssrSettings();
   return created;
 }
 

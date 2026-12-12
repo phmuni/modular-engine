@@ -3,6 +3,8 @@
 #include "rendering/resources/shaderCache.h"
 #include "foundation/core/fileCache.h"
 #include "foundation/core/logger.h"
+#include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <glad/glad.h>
 
@@ -19,6 +21,18 @@ std::string safeGlString(GLenum name) {
   const GLubyte *str = glGetString(name);
   return str ? reinterpret_cast<const char *>(str) : std::string();
 }
+
+uint64_t hashBytes(const void *data, size_t size) {
+  const auto *bytes = static_cast<const uint8_t *>(data);
+  uint64_t hash = 1469598103934665603ull; // 64-bit FNV-1a
+  for (size_t i = 0; i < size; ++i) {
+    hash ^= bytes[i];
+    hash *= 1099511628211ull;
+  }
+  return hash;
+}
+
+uint64_t hashKey(std::string_view key) { return hashBytes(key.data(), key.size()); }
 } // namespace
 
 int detectSupport() {
@@ -31,6 +45,8 @@ int detectSupport() {
   g_renderer = safeGlString(GL_RENDERER);
   g_version = safeGlString(GL_VERSION);
   g_detected = true;
+  if (g_enabled)
+    pruneCache();
   LOG_D("[Shaders] GL_NUM_PROGRAM_BINARY_FORMATS = %d (cache %s)", g_binaryFormats,
         active() ? "active" : (g_binaryFormats == 0 ? "unsupported" : "disabled"));
   return g_binaryFormats;
@@ -71,41 +87,105 @@ std::string makeKey(std::string_view vertexSource, std::string_view fragmentSour
 
 std::string entryPathForKey(const std::string &key) { return FileCache::entryPath("shaders", key, ".bin"); }
 
-bool readEntry(const std::string &path, Entry &out) {
+bool readEntry(const std::string &path, std::string_view expectedKey, Entry &out) {
   out = {};
-  FileCache::Reader reader(path);
-  if (!reader)
-    return false;
-  uint32_t magic = 0;
-  uint32_t version = 0;
-  uint32_t format = 0;
-  std::vector<uint8_t> binary;
-  if (!reader.value(magic) || magic != kMagic)
-    return false;
-  if (!reader.value(version) || version != kVersion)
-    return false;
-  if (!reader.value(format))
-    return false;
-  if (!reader.array(binary) || binary.empty())
-    return false;
-  // Reject files with unexpected trailing bytes
-  uint8_t extra = 0;
-  if (reader.value(extra))
-    return false;
-  out.binaryFormat = format;
-  out.binary = std::move(binary);
+  {
+    FileCache::Reader reader(path);
+    if (!reader)
+      return false;
+    uint32_t magic = 0;
+    uint32_t version = 0;
+    uint64_t keyHash = 0;
+    uint32_t format = 0;
+    uint64_t payloadHash = 0;
+    std::vector<uint8_t> binary;
+    uint8_t extra = 0;
+    const bool ok = reader.value(magic) && magic == kMagic && reader.value(version) && version == kVersion &&
+                    reader.value(keyHash) && keyHash == hashKey(expectedKey) && reader.value(format) &&
+                    reader.value(payloadHash) && reader.array(binary) && !binary.empty() && !reader.value(extra) &&
+                    payloadHash == hashBytes(binary.data(), binary.size());
+    if (!ok) {
+      removeEntry(path);
+      return false;
+    }
+    out.binaryFormat = format;
+    out.binary = std::move(binary);
+  }
+  std::error_code ec;
+  std::filesystem::last_write_time(path, std::filesystem::file_time_type::clock::now(), ec);
   return true;
 }
 
-bool writeEntry(const std::string &path, uint32_t binaryFormat, const std::vector<uint8_t> &binary) {
+bool writeEntry(const std::string &path, std::string_view key, uint32_t binaryFormat,
+                const std::vector<uint8_t> &binary) {
   if (binary.empty())
     return false;
   FileCache::Writer writer(path);
   writer.value(kMagic);
   writer.value(kVersion);
+  writer.value(hashKey(key));
   writer.value(binaryFormat);
+  writer.value(hashBytes(binary.data(), binary.size()));
   writer.array(binary);
   return writer.commit();
+}
+
+void pruneCache(const std::string &dir, int maxAgeDays, uint64_t maxBytes) {
+  const std::filesystem::path folder = dir.empty() ? std::filesystem::path(FileCache::cacheRoot() + "shaders")
+                                                   : std::filesystem::path(dir);
+  std::error_code ec;
+  if (!std::filesystem::exists(folder, ec) || !std::filesystem::is_directory(folder, ec))
+    return;
+
+  struct KeptEntry {
+    std::filesystem::path path;
+    std::filesystem::file_time_type mtime;
+    uint64_t size = 0;
+  };
+  std::vector<KeptEntry> kept;
+  uint64_t totalBytes = 0;
+  const auto now = std::filesystem::file_time_type::clock::now();
+  const auto maxAge = std::chrono::hours(24 * std::max(maxAgeDays, 0));
+
+  for (const auto &entry : std::filesystem::directory_iterator(folder, ec)) {
+    if (ec)
+      break;
+    std::error_code fileEc;
+    if (!entry.is_regular_file(fileEc) || fileEc)
+      continue;
+    const std::filesystem::path path = entry.path();
+    const std::string ext = path.extension().string();
+    if (ext == ".tmp") {
+      std::filesystem::remove(path, fileEc);
+      continue;
+    }
+    if (ext != ".bin")
+      continue;
+    const auto mtime = entry.last_write_time(fileEc);
+    if (fileEc)
+      continue;
+    if (maxAgeDays >= 0 && now > mtime && (now - mtime) > maxAge) {
+      std::filesystem::remove(path, fileEc);
+      continue;
+    }
+    const uint64_t size = entry.file_size(fileEc);
+    if (fileEc)
+      continue;
+    totalBytes += size;
+    kept.push_back({path, mtime, size});
+  }
+
+  if (totalBytes > maxBytes) {
+    std::sort(kept.begin(), kept.end(), [](const KeptEntry &a, const KeptEntry &b) { return a.mtime < b.mtime; });
+    for (const KeptEntry &item : kept) {
+      if (totalBytes <= maxBytes)
+        break;
+      std::error_code rmEc;
+      std::filesystem::remove(item.path, rmEc);
+      if (!rmEc)
+        totalBytes = totalBytes > item.size ? totalBytes - item.size : 0;
+    }
+  }
 }
 
 void removeEntry(const std::string &path) {

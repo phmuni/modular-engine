@@ -146,6 +146,7 @@ TEST_CASE(far_model_baker_simplifies_and_paints) {
 TEST_CASE(far_model_takes_the_place_of_many) {
   engine.setWindowSize(640, 360);
   engine.setSsao(false);
+  engine.setSsr(false);
   engine.setImpostors(false);
   engine.setState(Toggle::Shadows, false);
   engine.entities().create("Sun").withTransform(glm::vec3(0.0f)).withLight(Light::directional(glm::vec3(-0.4f, -1.0f, -0.6f))).build();
@@ -216,6 +217,7 @@ TEST_CASE(far_model_takes_the_place_of_many) {
 // What stands for an area that is not loaded is seen from anywhere
 TEST_CASE(far_model_of_an_area_and_scene_files) {
   engine.setSsao(false);
+  engine.setSsr(false);
   const Village village = makeVillage(engine);
   look(engine, glm::vec3(0.0f, 5.0f, 20.0f), glm::vec3(0.0f));
   CHECK(engine.bakeFarModel(village.far));

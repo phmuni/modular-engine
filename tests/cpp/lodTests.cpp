@@ -130,6 +130,7 @@ void shootMask(testing::Steps &steps, Engine &engine, const std::string &path, c
 void plainScene(Engine &engine) {
   setUpCamera(engine);
   engine.setSsao(false);
+  engine.setSsr(false);
   engine.setState(Toggle::Shadows, false);
 }
 } // namespace
@@ -394,6 +395,7 @@ TEST_CASE(lod_the_suns_shadow_pass_uses_the_level_the_model_is_drawn_at) {
   steps.step(0, [&engine, sphere]() {
     setUpCamera(engine);
     engine.setSsao(false);
+  engine.setSsr(false);
     engine.entities()
         .create("Sun")
         .withTransform(glm::vec3(0.0f), glm::vec3(0.0f))

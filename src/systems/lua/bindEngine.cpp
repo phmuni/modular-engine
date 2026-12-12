@@ -327,6 +327,7 @@ void LuaBindings::bindEngine() {
     engine.setSsr(value.as<bool>());
   });
   api.set_function("ssr", [this]() { return engine.ssr(); });
+  api.set_function("ssrActive", [this]() { return engine.ssrActive(); });
   api.set_function("setSsrSettings", [this](const sol::table &options) {
     SsrSettings settings = engine.ssrSettings();
     auto readNumber = [&](const char *field, float &target) {

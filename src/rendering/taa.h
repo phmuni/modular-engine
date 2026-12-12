@@ -22,6 +22,7 @@ public:
   glm::mat4 begin(const glm::mat4 &view, const glm::mat4 &projection, int width, int height, int camera);
   // Whether the last frame was drawn with this too, so that what moved since is known
   bool hasHistory() const { return m_hasHistory; }
+  void invalidateHistory() { m_hasHistory = false; }
   // Binds the target and the program of what moves; then draw each model that moved, instanced, with the attributes
   // motion.vert takes
   void beginMotion(GLuint sceneDepth);

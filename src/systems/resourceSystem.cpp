@@ -282,16 +282,16 @@ void ResourceSystem::initLitVariants(uint32_t baseHandle, uint32_t maskHandle) {
   };
   set(LitVariant::Base, "", LitVariant::Base, baseHandle);
   set(LitVariant::AlphaMask, "#define ALPHA_MASK\n", LitVariant::Base, maskHandle);
-  set(LitVariant::Impostor, "#define IMPOSTOR\n#define ALPHA_MASK\n", LitVariant::AlphaMask);
-  set(LitVariant::ImpostorCapture, "#define IMPOSTOR_CAPTURE\n#define ALPHA_MASK\n", LitVariant::AlphaMask);
-  set(LitVariant::Terrain, "#define TERRAIN\n", LitVariant::Base);
-  set(LitVariant::Decal, "#define DECAL\n", LitVariant::Base);
+  set(LitVariant::Impostor, "#define IMPOSTOR\n#define ALPHA_MASK\n", LitVariant::Count);
+  set(LitVariant::ImpostorCapture, "#define IMPOSTOR_CAPTURE\n#define ALPHA_MASK\n", LitVariant::Count);
+  set(LitVariant::Terrain, "#define TERRAIN\n", LitVariant::Count);
+  set(LitVariant::Decal, "#define DECAL\n", LitVariant::Count);
   set(LitVariant::TransparentSsr, "#define TRANSPARENT_SSR\n", LitVariant::Base);
   set(LitVariant::NoBakedBase, "#define NO_BAKED\n", LitVariant::Base);
   set(LitVariant::NoBakedAlphaMask, "#define NO_BAKED\n#define ALPHA_MASK\n", LitVariant::AlphaMask);
-  set(LitVariant::NoBakedImpostor, "#define NO_BAKED\n#define IMPOSTOR\n#define ALPHA_MASK\n", LitVariant::AlphaMask);
-  set(LitVariant::NoBakedTerrain, "#define NO_BAKED\n#define TERRAIN\n", LitVariant::Base);
-  set(LitVariant::NoBakedDecal, "#define NO_BAKED\n#define DECAL\n", LitVariant::Base);
+  set(LitVariant::NoBakedImpostor, "#define NO_BAKED\n#define IMPOSTOR\n#define ALPHA_MASK\n", LitVariant::Count);
+  set(LitVariant::NoBakedTerrain, "#define NO_BAKED\n#define TERRAIN\n", LitVariant::Count);
+  set(LitVariant::NoBakedDecal, "#define NO_BAKED\n#define DECAL\n", LitVariant::Count);
   set(LitVariant::NoBakedTransparentSsr, "#define NO_BAKED\n#define TRANSPARENT_SSR\n", LitVariant::Base);
   m_litVertexModified = modifiedTime(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX));
   m_litFragmentModified = modifiedTime(EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT));
@@ -305,7 +305,7 @@ uint32_t ResourceSystem::litVariant(LitVariant variant, bool logOnDemand) {
   if (entry.handle != 0)
     return entry.handle;
   if (entry.failed)
-    return m_litVariants[variantIndex(entry.fallback)].handle;
+    return entry.fallback == LitVariant::Count ? 0 : m_litVariants[variantIndex(entry.fallback)].handle;
 
   const std::string &extra = m_testLitVariantDefines[variantIndex(variant)];
   const std::string defines = extra.empty() ? entry.defines : (entry.defines + extra);
@@ -314,6 +314,10 @@ uint32_t ResourceSystem::litVariant(LitVariant variant, bool logOnDemand) {
   if (shader->getShaderID() == 0) {
     entry.failed = true;
     const std::string label = formatDefinesForLog(entry.defines);
+    if (entry.fallback == LitVariant::Count) {
+      LOG_E("[Shaders] Failed to compile lit variant (%s); skipping affected draws", label.c_str());
+      return 0;
+    }
     LOG_E("[Shaders] Failed to compile lit variant (%s); falling back to %s", label.c_str(),
           entry.fallback == LitVariant::AlphaMask ? "ALPHA_MASK" : "base");
     return m_litVariants[variantIndex(entry.fallback)].handle;
@@ -373,6 +377,7 @@ bool ResourceSystem::reloadLitVariants() {
   const std::string fragmentPath = EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT);
   for (size_t i = 0; i < static_cast<size_t>(LitVariant::Count); ++i) {
     LitVariantEntry &entry = m_litVariants[i];
+    entry.failed = false;
     if (entry.handle == 0)
       continue;
     const std::string &extra = m_testLitVariantDefines[i];
@@ -812,9 +817,11 @@ bool ResourceSystem::refreshCustomShader(CustomShader &custom) {
   const int textureCount = static_cast<int>(std::count_if(
       code.params.begin(), code.params.end(),
       [](const ShaderParamDecl &param) { return param.type == ShaderParamType::Texture; }));
-  if (textureCount > 4)
-    LOG_W("[Shader] %s: declares %d texture parameters (maximum is 4); extra texture parameters are ignored",
-          custom.path.c_str(), textureCount);
+  if (textureCount > 4) {
+    LOG_E("[Shader] %s: declares %d texture parameters (maximum is 4); %s", custom.path.c_str(), textureCount,
+          custom.ok ? "the last working version keeps running" : "its materials use the standard shader");
+    return false;
+  }
   std::unique_ptr<Shader> normal = buildCustomShader(custom, code, false);
   std::unique_ptr<Shader> mask;
   if (normal && custom.maskHandle)

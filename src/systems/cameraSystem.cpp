@@ -266,8 +266,18 @@ void CameraSystem::updateEditorFlight(Camera &cam, float deltaTime, const StateS
 }
 
 Entity CameraSystem::getActiveCamera() const { return m_activeCamera; }
-void CameraSystem::removeActiveCamera() { m_activeCamera = -1; }
-void CameraSystem::setActiveCamera(Entity newCamera) { m_activeCamera = newCamera; }
+void CameraSystem::removeActiveCamera() {
+  if (m_activeCamera != -1) {
+    m_activeCamera = -1;
+    ++m_activeCameraGeneration;
+  }
+}
+void CameraSystem::setActiveCamera(Entity newCamera) {
+  if (m_activeCamera != newCamera) {
+    m_activeCamera = newCamera;
+    ++m_activeCameraGeneration;
+  }
+}
 
 // Lock-on ------------------------------------------------------------------------------------------------------------
 
