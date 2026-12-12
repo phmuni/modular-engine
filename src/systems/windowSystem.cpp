@@ -67,6 +67,7 @@ bool WindowSystem::initialize(float screenWidth, float screenHeight) {
   SDL_GL_SetSwapInterval(m_vsync ? 1 : 0);
   SDL_SetWindowRelativeMouseMode(m_window, true);
 
+  m_ready = true;
   return true;
 }
 

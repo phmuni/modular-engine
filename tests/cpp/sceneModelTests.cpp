@@ -1172,3 +1172,44 @@ TEST_CASE(scene_model_duplicate_stays_in_the_originals_scene_and_running_is_not_
     CHECK(editor.reparentAllowed(engine, running, -1));
   });
 }
+
+// An area whose unload was queued (the focus walked away) but that became the active scene before the unload was
+// applied stays loaded
+TEST_CASE(scene_model_streamed_unload_rechecks_protection_when_applied) {
+  const std::string dir = testing::tempDir("scene_model_stream_recheck");
+  const std::string areaFile = writeFile(
+      dir, "area.json",
+      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[{"name":"AreaProp","components":{"Transform":{"position":[100,0,0]}}}]})");
+  const std::string mainFile = writeFile(
+      dir, "main.json",
+      "{\"format\":\"modular-engine-scene\",\"version\":3,\"focus\":\"Walker\","
+      "\"loadDistance\":15,\"unloadDistance\":25,\"areas\":["
+      "{\"scene\":\"" + areaFile + "\",\"load\":\"distance\",\"bounds\":{\"min\":[95,-5,-5],\"max\":[105,5,5]}}"
+      "],\"entities\":["
+      "{\"name\":\"Walker\",\"components\":{\"Transform\":{\"position\":[100,0,0]}}},"
+      "{\"name\":\"Camera\",\"components\":{\"Transform\":{\"position\":[0,3,8]},\"Camera\":{\"active\":true,\"position\":[0,3,8]}}}"
+      "]}");
+
+  engine.loadScene(mainFile);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("AreaProp") != -1; },
+              "area to stream in", 200);
+  steps.step(1, [&engine] { engine.get<Transform>(engine.findEntity("Walker")).position.x = -200.0f; });
+  auto stateOf = [](Engine &engine) {
+    for (const StreamingArea &area : engine.getSystemManager().getSystem<StreamingSystem>().areas())
+      return area.state;
+    return StreamingState::Unloaded;
+  };
+  // The frame streaming asks for the unload, the area is made the active scene: the queued unload must not apply
+  steps.until([&engine, stateOf, areaFile] {
+    if (stateOf(engine) != StreamingState::Unloading)
+      return false;
+    CHECK(engine.setActiveScene(areaFile));
+    return true;
+  }, "the unload to be queued", 240);
+  // (The area, now active, gives streaming its own list of areas, which is empty: what counts is that it stays open)
+  steps.step(10, [&engine, areaFile] {
+    CHECK(engine.findEntity("AreaProp") != -1);
+    CHECK_EQ(engine.getEntityManager().activeScene(),
+             engine.getEntityManager().findSceneByKey(SceneSerializer::sceneKey(areaFile)));
+  });
+}

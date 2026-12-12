@@ -51,6 +51,7 @@
 #include "components/particleEmitter.h"
 #include "systems/windowSystem.h"
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <exception>
 #include <utility>
@@ -843,6 +844,13 @@ EntityManager &Engine::getEntityManager() { return m_entityManager; }
 
 void Engine::registerSystems() {
   m_systemManager.insert<WindowSystem>(m_screenWidth, m_screenHeight);
+  if (!m_systemManager.getSystem<WindowSystem>().ready()) {
+    // Every system after this one needs the window or its OpenGL context: stop here with the reason already logged,
+    // instead of crashing in the first of them
+    LOG_E("[Engine] Cannot start without a window and an OpenGL 4.1 context; exiting");
+    std::fflush(nullptr);
+    std::exit(1);
+  }
   m_systemManager.insert<StateSystem>();
   m_systemManager.insert<InputSystem>();
   m_systemManager.insert<TimeSystem>();
