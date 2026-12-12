@@ -315,7 +315,7 @@ TEST_CASE(spring_bones_same_at_every_rate) {
 }
 
 TEST_CASE(spring_bones_parallel_matches_serial) {
-  constexpr int kCount = 64;
+  static constexpr int kCount = 64; // static: MSVC will not use a local constexpr in a lambda without a capture
   auto entities = std::make_shared<std::vector<GameEntity>>();
   auto serialJoints = std::make_shared<std::vector<std::vector<glm::mat4>>>();
   entities->reserve(kCount);
