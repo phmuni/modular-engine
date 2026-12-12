@@ -1,0 +1,27 @@
+{
+  "format": "modular-engine-scene",
+  "version": 3,
+  "kind": "area",
+  "entities": [
+    {
+      "name": "Space Pillar",
+      "components": {
+        "Transform": {
+          "position": [-14.0, 2.5, -2.0],
+          "scale": [1.0, 5.0, 1.0]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.25, 0.35, 0.7],
+              "roughness": 0.35,
+              "metallic": 0.4
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

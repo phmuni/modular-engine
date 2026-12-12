@@ -16,6 +16,7 @@
 #include "foundation/core/engine.h"
 #include "systems/cameraSystem.h"
 #include "systems/lightSystem.h"
+#include "systems/renderSystem.h"
 #include "systems/sceneSerializer.h"
 #include "systems/sceneSky.h"
 #include "systems/streamingSystem.h"
@@ -523,6 +524,36 @@ void EditorUISystem::renderSceneAreaSection(Engine &engine) {
         ImGui::Unindent();
       }
 
+      ImGui::Checkbox("Sky image##areaEnv", &env.overrideSky);
+      if (env.overrideSky) {
+        ImGui::Indent();
+        char skyBuf[256];
+        std::snprintf(skyBuf, sizeof(skyBuf), "%s", env.skyPath.c_str());
+        if (ImGui::InputTextWithHint("Image##areaEnvSkyImg", "textures/sky.hdr (drop from Assets)", skyBuf,
+                                     sizeof(skyBuf)))
+          env.skyPath = skyBuf;
+        if (ImGui::BeginDragDropTarget()) {
+          const ImGuiPayload *asset = ImGui::GetDragDropPayload();
+          if (asset && asset->IsDataType(AssetBrowser::kPayload) && asset->Data &&
+              AssetBrowser::classify(static_cast<const char *>(asset->Data)) == AssetBrowser::Kind::Texture &&
+              ImGui::AcceptDragDropPayload(AssetBrowser::kPayload))
+            env.skyPath = static_cast<const char *>(asset->Data);
+          ImGui::EndDragDropTarget();
+        }
+        ImGui::DragFloat("Intensity##areaEnvSkyImg", &env.skyIntensity, 0.05f, 0.0f, 10.0f, "%.2f");
+        ImGui::SliderFloat("Rotation##areaEnvSkyImg", &env.skyRotation, -180.0f, 180.0f, "%.0f deg");
+        if (!env.skyPath.empty()) {
+          const AreaSkyState skyState = engine.getSystemManager().getSystem<RenderSystem>().areaSkyState(env.skyPath);
+          if (skyState == AreaSkyState::Ready)
+            ImGui::TextDisabled("Ready");
+          else if (skyState == AreaSkyState::Decoding)
+            ImGui::TextDisabled("Preparing...");
+          else if (skyState == AreaSkyState::Failed)
+            ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.35f, 1.0f), "Cannot read the image");
+        }
+        ImGui::Unindent();
+      }
+
       ImGui::Checkbox("Ambient / Sky lighting##areaEnv", &env.overrideAmbient);
       if (env.overrideAmbient) {
         ImGui::Indent();
@@ -556,6 +587,16 @@ void EditorUISystem::renderSceneAreaSection(Engine &engine) {
         ImGui::ColorEdit3("Color##areaEnvSun", &env.sunColor.x);
         ImGui::DragFloat("Intensity##areaEnvSun", &env.sunIntensity, 0.05f, 0.0f, 50.0f, "%.2f");
         ImGui::DragFloat3("Direction##areaEnvSun", &env.sunDirection.x, 0.02f, -1.0f, 1.0f, "%.2f");
+        bool sceneHasSun = false;
+        engine.getComponentManager().forEachComponent<Light>([&](Entity e, const Light &l) {
+          if (l.type == LightType::Directional && !engine.getEntityManager().isAreaEntity(e))
+            sceneHasSun = true;
+        });
+        ImGui::BeginDisabled(sceneHasSun);
+        ImGui::Checkbox("Casts shadows##areaEnvSun", &env.sunShadows);
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+          ImGui::SetTooltip("Only used when the scene has no sun of its own");
         ImGui::Unindent();
       }
 

@@ -2211,25 +2211,28 @@ content. From code, `engine.sceneBounds(path)` returns the box that holds an ope
 for a scene that is not open). Settings > Rendering > **Show streaming areas** draws each box colored by state (grey
 unloaded, yellow loading, green loaded, orange unloading), and the performance overlay shows how many are loaded.
 
-**Area environment.** An area can change the sky color, ambient light, fog, sun and music while the focus (the
-camera, while editing or without one) is inside its box. The change blends in over the last `blendDistance` before the
-box's faces (smoothly, full inside), and where areas overlap the higher `priority` is mixed in last, over the others:
+**Area environment.** An area can change the sky color, sky image (panorama and image-based lighting), ambient light,
+fog, sun (with optional shadows when the scene has no sun of its own) and music while the focus (the camera, while
+editing or without one) is inside its box. The change blends in over the last `blendDistance` before the box's faces
+(smoothly, full inside), and where areas overlap the higher `priority` is mixed in last, over the others:
 
 ```json
 { "scene": "scenes/crypt.json", "load": "distance", "bounds": { "min": [0, -5, 0], "max": [20, 5, 30] },
   "environment": {
     "blendDistance": 4, "priority": 1,
     "skyColor": [0.02, 0.02, 0.03],
+    "sky": { "path": "textures/skybox/crypt_sky.hdr", "intensity": 1.0, "rotation": 0.0 },
     "ambient": { "color": [0.4, 0.45, 0.6], "intensity": 0.15, "environmentIntensity": 0.3 },
     "fog": { "enabled": true, "mode": "exponential", "color": [0.1, 0.1, 0.12], "density": 0.04 },
-    "sun": { "color": [1, 0.9, 0.8], "intensity": 0.2, "direction": [0.3, -1, 0.2] },
+    "sun": { "color": [1, 0.9, 0.8], "intensity": 0.2, "direction": [0.3, -1, 0.2], "shadows": true },
     "music": { "path": "sounds/crypt.ogg", "volume": 0.8, "fade": 2 }
   } }
 ```
 
 Each group is optional, and what an area leaves out stays as the active scene has it. The music goes on the music stack
-(see Audio) and the one below comes back when the focus leaves. Not blended: the sky's picture (and its image-based
-light), and an area cannot add a sun with shadows to a scene that has none.
+(see Audio) and the one below comes back when the focus leaves. Limits: at most two skies at once (when three or more
+overlap, the two strongest are blended); light bakes (lightmaps and light probe volumes) still use only the scene's sky;
+volumetric fog is not changed by areas; SSR's fallback uses the blended sky automatically.
 
 **Editing.** The Scene Explorer shows the open scene with its **Environment** and its **Areas (n)**: a loaded area lists
 its entities, an unloaded one is greyed, with Load and Unload. Selecting a scene or an area shows its section in

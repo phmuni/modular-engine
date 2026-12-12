@@ -1,0 +1,27 @@
+{
+  "format": "modular-engine-scene",
+  "version": 3,
+  "kind": "area",
+  "entities": [
+    {
+      "name": "Red Pillar",
+      "components": {
+        "Transform": {
+          "position": [4.0, 2.5, -2.0],
+          "scale": [1.0, 5.0, 1.0]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.75, 0.3, 0.25],
+              "roughness": 0.6,
+              "metallic": 0.1
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

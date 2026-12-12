@@ -1,0 +1,174 @@
+{
+  "format": "modular-engine-scene",
+  "version": 3,
+  "areas": [
+    {
+      "scene": "scenes/area_sky_red.json",
+      "load": "always",
+      "bounds": {
+        "min": [-2.0, -2.0, -14.0],
+        "max": [18.0, 12.0, 14.0]
+      },
+      "environment": {
+        "blendDistance": 6.0,
+        "priority": 1,
+        "sky": {
+          "path": "textures/skybox/area_red.hdr",
+          "intensity": 1.0,
+          "rotation": 0.0
+        },
+        "sun": {
+          "color": [1.0, 0.85, 0.7],
+          "intensity": 2.4,
+          "direction": [-0.45, -1.0, -0.35]
+        }
+      }
+    },
+    {
+      "scene": "scenes/area_sky_space.json",
+      "load": "always",
+      "bounds": {
+        "min": [-24.0, -2.0, -14.0],
+        "max": [-4.0, 12.0, 14.0]
+      },
+      "environment": {
+        "blendDistance": 6.0,
+        "priority": 1,
+        "sky": {
+          "path": "textures/skybox/space.png",
+          "intensity": 1.0,
+          "rotation": 0.0
+        }
+      }
+    }
+  ],
+  "entities": [
+    {
+      "name": "Sky",
+      "components": {
+        "Skybox": {
+          "path": "textures/skybox/sky_day.hdr",
+          "color": [0.45, 0.65, 0.9],
+          "intensity": 1.0,
+          "rotation": 0.0,
+          "ambientColor": [0.2, 0.25, 0.3],
+          "ambientIntensity": 0.05,
+          "environmentIntensity": 1.0
+        }
+      }
+    },
+    {
+      "name": "Camera",
+      "components": {
+        "Transform": {},
+        "Camera": {
+          "active": true,
+          "position": [6.0, 3.0, 9.5],
+          "pitch": -10.0,
+          "yaw": -102.0,
+          "fov": 55.0
+        }
+      }
+    },
+    {
+      "name": "Ground",
+      "components": {
+        "Transform": {
+          "position": [-2.0, -0.25, 0.0],
+          "scale": [52.0, 0.5, 32.0]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.55, 0.55, 0.58],
+              "roughness": 0.8,
+              "metallic": 0.05
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Metal Sphere Center",
+      "components": {
+        "Transform": {
+          "position": [1.5, 1.5, 0.0],
+          "scale": [3.0, 3.0, 3.0]
+        },
+        "Model": {
+          "path": "../assets/models/sphere/sphere.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.92, 0.92, 0.94],
+              "roughness": 0.12,
+              "metallic": 1.0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Rough Sphere Center",
+      "components": {
+        "Transform": {
+          "position": [-2.5, 1.2, 0.5],
+          "scale": [2.4, 2.4, 2.4]
+        },
+        "Model": {
+          "path": "../assets/models/sphere/sphere.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.85, 0.85, 0.85],
+              "roughness": 0.85,
+              "metallic": 0.0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Metal Sphere Space",
+      "components": {
+        "Transform": {
+          "position": [-10.0, 1.5, 0.0],
+          "scale": [3.0, 3.0, 3.0]
+        },
+        "Model": {
+          "path": "../assets/models/sphere/sphere.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.92, 0.92, 0.94],
+              "roughness": 0.12,
+              "metallic": 1.0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Rough Sphere Red",
+      "components": {
+        "Transform": {
+          "position": [6.5, 1.2, -1.5],
+          "scale": [2.4, 2.4, 2.4]
+        },
+        "Model": {
+          "path": "../assets/models/sphere/sphere.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [0.85, 0.85, 0.85],
+              "roughness": 0.85,
+              "metallic": 0.0
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -816,6 +816,24 @@ TEST_CASE(scene_model_area_environment_edit_is_dirty_and_undoable) {
     CHECK(engine.isSceneDirty());
     world.areas[0].environment.fogDensity = 0.5f; // a field of it alone, too
     CHECK(engine.setSceneWorld(mainFile, world));
+    world.areas[0].environment.overrideSky = true;
+    world.areas[0].environment.skyPath = "textures/sky.hdr";
+    world.areas[0].environment.skyIntensity = 1.5f;
+    world.areas[0].environment.skyRotation = 30.0f;
+    world.areas[0].environment.overrideSun = true;
+    world.areas[0].environment.sunShadows = false;
+    CHECK(engine.setSceneWorld(mainFile, world));
+    engine.undo();
+  });
+  steps.step(2, [&engine, mainFile] {
+    const SceneWorld world = engine.sceneWorld(mainFile);
+    CHECK_EQ(world.areas.size(), size_t{1});
+    if (world.areas.empty())
+      return;
+    CHECK(!world.areas[0].environment.overrideSky);
+    CHECK(world.areas[0].environment.skyPath.empty());
+    CHECK(world.areas[0].environment.sunShadows);
+    CHECK_NEAR(world.areas[0].environment.fogDensity, 0.5f, 1e-6f);
     engine.undo();
   });
   steps.step(2, [&engine, mainFile] {
