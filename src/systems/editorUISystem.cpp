@@ -722,6 +722,9 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Each Hitbox's capsule (the selected one brighter); while a swing is sweeping, the volume the\n"
                         "blade covered since the last frame, in red; and the hurtboxes on characters' bones, in yellow");
+    ImGui::Checkbox("Show spring bones", &m_showSpringBones);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Each SpringBones component's simulated bone chains (magenta) and sphere/capsule colliders (violet)");
     ImGui::Checkbox("Show ragdolls", &m_showRagdolls);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Each ragdoll's capsules: the selected model's bones in its pose (the selected bone brighter), and\n"
@@ -988,6 +991,8 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     drawStreaming(engine, systemManager, componentManager);
   if (m_showHitboxes)
     drawHitboxes(systemManager, componentManager);
+  if (m_showSpringBones)
+    drawSpringBones(systemManager, componentManager);
   if (m_showRagdolls)
     drawRagdolls(systemManager, componentManager);
   if (engine.occlusionDebugView())
@@ -2390,6 +2395,86 @@ void EditorUISystem::drawHitboxes(SystemManager &systemManager, ComponentManager
       return;
     for (const RagdollSystem::HurtCapsule &hurt : capsules)
       capsule(hurt.a, hurt.b, hurt.radius, IM_COL32(255, 220, 60, 170), 1.0f);
+  });
+}
+
+// Each SpringBones component's simulated bone segments and colliders (Debug views > Show spring bones)
+void EditorUISystem::drawSpringBones(SystemManager &systemManager, ComponentManager &componentManager) {
+  auto &cameraSystem = systemManager.getSystem<CameraSystem>();
+  const Entity cameraEntity = cameraSystem.getActiveCamera();
+  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  if (!camera)
+    return;
+  const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);
+  auto project = [&](const glm::vec3 &point, ImVec2 &screen) {
+    const glm::vec4 clip = toClip * glm::vec4(point, 1.0f);
+    if (clip.w <= 0.01f)
+      return false;
+    screen = fromClip(clip);
+    return true;
+  };
+  ImDrawList *drawList = ImGui::GetBackgroundDrawList();
+  auto line = [&](const glm::vec3 &a, const glm::vec3 &b, unsigned color, float thickness) {
+    ImVec2 from, to;
+    if (project(a, from) && project(b, to))
+      drawList->AddLine(from, to, color, thickness);
+  };
+  auto capsule = [&](const glm::vec3 &start, const glm::vec3 &tip, float radius, unsigned color, float thickness) {
+    if (radius <= 1e-4f)
+      return;
+    glm::vec3 axis = tip - start;
+    const float length = glm::length(axis);
+    axis = length > 1e-6f ? axis / length : glm::vec3(0.0f, 1.0f, 0.0f);
+    const glm::vec3 helper = std::abs(axis.y) < 0.9f ? glm::vec3(0.0f, 1.0f, 0.0f) : glm::vec3(1.0f, 0.0f, 0.0f);
+    const glm::vec3 u = glm::normalize(glm::cross(axis, helper)), v = glm::cross(axis, u);
+    constexpr int kSegments = 16;
+    constexpr float kTau = 6.2831853f;
+    const auto around = [&](float angle) { return u * std::cos(angle) + v * std::sin(angle); };
+    const auto ring = [&](const glm::vec3 &center, float ringRadius) {
+      glm::vec3 last = center + around(0.0f) * ringRadius;
+      for (int i = 1; i <= kSegments; ++i) {
+        const glm::vec3 next = center + around(kTau * static_cast<float>(i) / kSegments) * ringRadius;
+        line(last, next, color, thickness);
+        last = next;
+      }
+    };
+    const int rings = std::clamp(static_cast<int>(length / std::max(radius, 1e-4f)), 0, 8) + 2;
+    for (int i = 0; i < rings; ++i)
+      ring(start + axis * (length * static_cast<float>(i) / static_cast<float>(rings - 1)), radius);
+    for (int k = 0; k < 8; ++k) {
+      const glm::vec3 side = around(kTau * static_cast<float>(k) / 8.0f) * radius;
+      line(start + side, tip + side, color, thickness);
+    }
+    for (const auto &[end, outward] : {std::pair{start, -axis}, std::pair{tip, axis}}) {
+      for (int k = 0; k < 4; ++k) {
+        const glm::vec3 side = around(kTau * static_cast<float>(k) / 8.0f);
+        glm::vec3 last = end + side * radius;
+        for (int i = 1; i <= kSegments / 2; ++i) {
+          const float angle = kTau * 0.5f * static_cast<float>(i) / (static_cast<float>(kSegments) * 0.5f);
+          const glm::vec3 next = end + (side * std::cos(angle) + outward * std::sin(angle)) * radius;
+          line(last, next, color, thickness);
+          last = next;
+        }
+      }
+    }
+  };
+
+  auto &animationSystem = systemManager.getSystem<AnimationSystem>();
+  std::vector<AnimationSystem::SpringDebugSegment> segments;
+  std::vector<AnimationSystem::SpringDebugCollider> colliders;
+  componentManager.forEachComponent<SpringBones>([&](Entity entity, SpringBones &) {
+    animationSystem.springBoneDebug(entity, segments, colliders);
+    const bool selected = isSelected(entity);
+    const unsigned boneColor = selected ? IM_COL32(255, 90, 230, 255) : IM_COL32(220, 70, 200, 190);
+    const unsigned colColor = selected ? IM_COL32(190, 130, 255, 220) : IM_COL32(160, 100, 230, 150);
+    for (const AnimationSystem::SpringDebugSegment &seg : segments) {
+      line(seg.head, seg.tail, boneColor, selected ? 2.5f : 1.5f);
+      ImVec2 tipScreen;
+      if (project(seg.tail, tipScreen))
+        drawList->AddCircleFilled(tipScreen, selected ? 3.5f : 2.5f, boneColor);
+    }
+    for (const AnimationSystem::SpringDebugCollider &col : colliders)
+      capsule(col.a, col.b, col.radius, colColor, selected ? 1.5f : 1.0f);
   });
 }
 
@@ -4705,6 +4790,87 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
   if (!earlyOut)
     drawRagdollSection(engine, selectedEntity);
 
+  // Spring Bones
+  if (!earlyOut && componentManager.has<SpringBones>(selectedEntity)) {
+    if (ImGui::CollapsingHeader("Spring Bones", ImGuiTreeNodeFlags_DefaultOpen)) {
+      if (ImGui::SmallButton("Remove##springBones")) {
+        engine.removeSpringBones(selectedEntity);
+        earlyOut = true;
+      }
+      if (!earlyOut) {
+        ImGui::Separator();
+        SpringBones &springs = componentManager.get<SpringBones>(selectedEntity);
+        const std::vector<std::string> bones = engine.getAnimationBones(selectedEntity);
+        ImGui::SliderFloat("Weight##springBones", &springs.weight, 0.0f, 1.0f, "%.2f");
+        if (ImGui::IsItemHovered())
+          ImGui::SetTooltip("Blend of the simulated pose over the animated one (0: off, 1: full)");
+
+        auto boneCombo = [&](const char *label, std::string &value) {
+          if (ImGui::BeginCombo(label, value.empty() ? "(none)" : value.c_str())) {
+            if (ImGui::Selectable("(none)", value.empty()))
+              value.clear();
+            for (const std::string &bone : bones) {
+              if (ImGui::Selectable(bone.c_str(), bone == value))
+                value = bone;
+            }
+            ImGui::EndCombo();
+          }
+        };
+
+        ImGui::Spacing();
+        ImGui::TextUnformatted("Chains");
+        int removeChain = -1;
+        for (size_t i = 0; i < springs.chains.size(); ++i) {
+          SpringChain &chain = springs.chains[i];
+          ImGui::PushID(static_cast<int>(i));
+          ImGui::Separator();
+          ImGui::Checkbox("##enabled", &chain.enabled);
+          ImGui::SameLine();
+          ImGui::SetNextItemWidth(150.0f);
+          boneCombo("Root##chainRoot", chain.root);
+          ImGui::SameLine();
+          if (ImGui::SmallButton("X##delChain"))
+            removeChain = static_cast<int>(i);
+          ImGui::DragFloat("Stiffness##chain", &chain.stiffness, 0.05f, 0.0f, 20.0f, "%.2f");
+          ImGui::SliderFloat("Drag##chain", &chain.drag, 0.0f, 1.0f, "%.2f");
+          ImGui::DragFloat3("Gravity##chain", &chain.gravity.x, 0.05f);
+          ImGui::DragFloat("Radius##chain", &chain.radius, 0.002f, 0.0f, 5.0f, "%.3f");
+          chain.radius = std::max(chain.radius, 0.0f);
+          ImGui::PopID();
+        }
+        if (removeChain >= 0)
+          springs.chains.erase(springs.chains.begin() + removeChain);
+        if (ImGui::SmallButton("+ Add chain##springBones"))
+          springs.chains.emplace_back();
+
+        ImGui::Spacing();
+        ImGui::TextUnformatted("Colliders");
+        int removeCollider = -1;
+        for (size_t i = 0; i < springs.colliders.size(); ++i) {
+          SpringCollider &col = springs.colliders[i];
+          ImGui::PushID(10000 + static_cast<int>(i));
+          ImGui::Separator();
+          ImGui::SetNextItemWidth(170.0f);
+          boneCombo("Bone##colBone", col.bone);
+          ImGui::SameLine();
+          if (ImGui::SmallButton("X##delCol"))
+            removeCollider = static_cast<int>(i);
+          ImGui::DragFloat3("Offset##col", &col.offset.x, 0.01f);
+          ImGui::DragFloat3("Tail##col", &col.tail.x, 0.01f);
+          ImGui::DragFloat("Radius##col", &col.radius, 0.005f, 0.0f, 10.0f, "%.3f");
+          col.radius = std::max(col.radius, 0.0f);
+          ImGui::PopID();
+        }
+        if (removeCollider >= 0)
+          springs.colliders.erase(springs.colliders.begin() + removeCollider);
+        if (ImGui::SmallButton("+ Add collider##springBones"))
+          springs.colliders.emplace_back();
+
+        ImGui::TextDisabled("Drawn by Settings > Debug views > Show spring bones");
+      }
+    }
+  }
+
   // Hitbox
   if (!earlyOut && componentManager.has<Hitbox>(selectedEntity)) {
     if (ImGui::CollapsingHeader("Hitbox", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -5211,6 +5377,11 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
         const Model *model = componentManager.tryGet<Model>(selectedEntity);
         if (model && systemManager.getSystem<ResourceSystem>().getMesh(model->meshHandle).getAnimation())
           compItem("Animator", [&] { componentManager.addInPlace<Animator>(selectedEntity); });
+      }
+      if (!componentManager.has<SpringBones>(selectedEntity)) {
+        const Model *model = componentManager.tryGet<Model>(selectedEntity);
+        if (model && systemManager.getSystem<ResourceSystem>().getMesh(model->meshHandle).getAnimation())
+          compItem("Spring Bones", [&] { engine.setSpringBones(selectedEntity, SpringBones()); });
       }
       if (!componentManager.has<AnimationStateMachine>(selectedEntity)) {
         const Model *model = componentManager.tryGet<Model>(selectedEntity);

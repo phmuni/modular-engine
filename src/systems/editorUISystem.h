@@ -68,6 +68,9 @@ public:
   // Settings > Debug views > Show hitboxes: every Hitbox's capsule, and what a sweep covered, drawn over the game view
   bool showHitboxes() const { return m_showHitboxes; }
   void setShowHitboxes(bool shown) { m_showHitboxes = shown; }
+  // Settings > Debug views > Show spring bones: simulated bone chains and their colliders
+  bool showSpringBones() const { return m_showSpringBones; }
+  void setShowSpringBones(bool shown) { m_showSpringBones = shown; }
   // Settings > Debug views > Show ragdolls: each ragdoll's capsules (the selected model's bones, the limp ones' bodies)
   bool showRagdolls() const { return m_showRagdolls; }
   void setShowRagdolls(bool shown) { m_showRagdolls = shown; }
@@ -416,6 +419,9 @@ private:
   void drawAgents(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   // Each Hitbox's capsule, and the volume its last sweep covered while a swing is active (Settings: Show hitboxes)
   void drawHitboxes(SystemManager &systemManager, ComponentManager &componentManager);
+  // Each SpringBones' simulated chains and sphere/capsule colliders (Settings: Show spring bones)
+  void drawSpringBones(SystemManager &systemManager, ComponentManager &componentManager);
+  bool m_showSpringBones = false;
   // The Ragdoll section of the Properties panel and the Show ragdolls debug view (editor/ragdollEditor.cpp)
   void drawRagdollSection(Engine &engine, Entity entity);
   void drawRagdolls(SystemManager &systemManager, ComponentManager &componentManager);
