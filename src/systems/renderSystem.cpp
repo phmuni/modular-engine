@@ -431,12 +431,15 @@ RenderSystem::renderDirectionalShadow(ComponentManager &componentManager, Resour
       break;
     }
   }
-  if (!sun || m_shadowShaderHandle == 0) {
+  const bool useAreaSun = !sun && !m_capturing && m_areaEnv.sunWeight > 0.0f && m_areaEnv.sunShadows;
+  if ((!sun && !useAreaSun) || m_shadowShaderHandle == 0) {
     if (!m_capturing)
       m_farCascade.valid = false;
     return shadow;
   }
-  if (!m_capturing && m_areaEnv.sunWeight > 0.0f)
+  if (useAreaSun)
+    sunDirection = areaSunDirection(m_areaEnv.sunDirection);
+  else if (!m_capturing && m_areaEnv.sunWeight > 0.0f)
     sunDirection = areaSunDirection(sunDirection); // the shadow falls where the lighting says it does
   shadow.active = true;
 
@@ -1340,7 +1343,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   }
   if (!capture)
     m_shadowTriangles = m_renderer.getStats().triangles - trianglesBeforeShadows;
-  const int sceneLightCount = static_cast<int>(lightSystem.getLights().size());
+  int effectiveLightCount = static_cast<int>(lightSystem.getLights().size());
   std::vector<GpuLight> dirLights = lightSystem.directionalLights();
   if (!capture && m_areaEnv.sunWeight > 0.0f) {
     const float w = m_areaEnv.sunWeight;
@@ -1358,6 +1361,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       sun.data[3] = glm::vec4(-1.0f, 0.0f, 0.0f, static_cast<float>(LightType::Directional));
       sun.data[4] = glm::vec4(0.0f, 0.0f, 0.0f, -1.0f);
       dirLights.push_back(sun);
+      ++effectiveLightCount;
     }
   }
   auto buildClusters = [&](int width, int height) {
@@ -1738,7 +1742,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     appliedProbes = Cubemaps::kNone;
     shader.setFloat("time", m_shaderTime); // only custom surface shaders have it
 
-    shader.setInt("numLights", sceneLightCount);
+    shader.setInt("numLights", effectiveLightCount);
     shader.setInt("lightHeatMap", m_lightHeatMap && !capture ? 1 : 0);
   };
 

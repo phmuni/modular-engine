@@ -138,14 +138,15 @@ TEST_CASE(area_sky_is_prepared_once_and_off_the_main_thread) {
 
   engine.loadScene(mainFile);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "main scene loaded", 300);
-  steps.step(0, [&engine] {
+  steps.step(0, [&engine, mainFile, areaFile] {
     engine.entities().create("Sky").withSkybox(kBlueSky, 1.0f).build();
     engine.camera().lookAt(glm::vec3(0.0f, 2.0f, 0.0f), glm::vec3(0.0f, 2.0f, -5.0f));
+    // Load the area first without a sky so area loading / shader compilation does not pollute the decode frame timing
+    SceneWorld world = makeSingleAreaWorld(areaFile, glm::vec3(-5.0f), glm::vec3(5.0f), 2.0f, std::string());
+    CHECK(engine.setSceneWorld(mainFile, world));
   });
-  // Warm up shaders before measuring the frame that starts decoding the area sky
-  steps.step(3, [&engine, mainFile, areaFile, frameStart] {
-    SceneWorld world =
-        makeSingleAreaWorld(areaFile, glm::vec3(-5.0f), glm::vec3(5.0f), 2.0f, kRedSky);
+  steps.step(4, [&engine, mainFile, areaFile, frameStart] {
+    SceneWorld world = makeSingleAreaWorld(areaFile, glm::vec3(-5.0f), glm::vec3(5.0f), 2.0f, kRedSky);
     CHECK(engine.setSceneWorld(mainFile, world));
     CHECK(!renderOf(engine).areaSkyReady(kRedSky));
     *frameStart = std::chrono::steady_clock::now();
@@ -371,4 +372,107 @@ TEST_CASE(area_sky_probe_inside_captures_the_area_sky) {
     CHECK(engine.setSceneWorld(mainFile, world));
   });
   steps.step(2, [&engine, probeIn] { CHECK(renderOf(engine).cubemaps().isStale(*probeIn)); });
+}
+
+TEST_CASE(area_sun_casts_shadows_in_a_scene_without_a_sun) {
+  const std::string dir = testing::tempDir("area_sun_shadows");
+  const std::string areaFile =
+      writeFile(dir, "area.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+  const std::string mainFile = writeFile(dir, "main.json", kMainSceneJson);
+  const std::string shotShadows = dir + "/shadows_on.bmp";
+  const std::string shotNoShadows = dir + "/shadows_off.bmp";
+
+  auto makeWorld = [areaFile](bool shadows) {
+    SceneWorld world;
+    SceneArea area;
+    area.scene = areaFile;
+    area.load = AreaLoadMode::Always;
+    area.hasBounds = true;
+    area.min = glm::vec3(-30.0f, -5.0f, -30.0f);
+    area.max = glm::vec3(30.0f, 20.0f, 30.0f);
+    area.environment.enabled = true;
+    area.environment.blendDistance = 2.0f;
+    area.environment.overrideSun = true;
+    area.environment.sunColor = glm::vec3(1.0f, 1.0f, 1.0f);
+    area.environment.sunIntensity = 3.0f;
+    area.environment.sunDirection = glm::vec3(0.0f, -1.0f, 0.0f);
+    area.environment.sunShadows = shadows;
+    world.areas.push_back(std::move(area));
+    return world;
+  };
+
+  engine.loadScene(mainFile);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "main scene loaded", 300);
+  steps.step(0, [&engine, mainFile, makeWorld] {
+    engine.setSkyColor(glm::vec3(0.0f));
+    engine.create("Floor", Desc("box").at(0.0f, 0.0f, -10.0f).size(40.0f, 0.5f, 40.0f));
+    // Roof covers the left half (x < 0) of the floor
+    engine.create("Roof", Desc("box").at(-10.0f, 6.0f, -10.0f).size(20.0f, 0.5f, 40.0f));
+    engine.camera().lookAt(glm::vec3(0.0f, 5.0f, 6.0f), glm::vec3(0.0f, 0.0f, -10.0f));
+    CHECK(engine.setSceneWorld(mainFile, makeWorld(true)));
+  });
+  steps.step(4, [&engine, shotShadows] { engine.captureScreenshot(shotShadows, 0.0f, false); });
+  steps.step(2, [&engine, mainFile, makeWorld, shotShadows] {
+    const Picture pic = readPicture(shotShadows);
+    const float open = pic.brightness(0.8f, 0.7f);
+    const float shaded = pic.brightness(0.2f, 0.7f);
+    CHECK(open > 30.0f);
+    CHECK(open > shaded * 2.0f);
+    CHECK(engine.setSceneWorld(mainFile, makeWorld(false)));
+  });
+  steps.step(4, [&engine, shotNoShadows] { engine.captureScreenshot(shotNoShadows, 0.0f, false); });
+  steps.step(2, [shotNoShadows] {
+    const Picture pic = readPicture(shotNoShadows);
+    const float open = pic.brightness(0.8f, 0.7f);
+    const float shaded = pic.brightness(0.2f, 0.7f);
+    CHECK(open > 30.0f);
+    CHECK(std::abs(open - shaded) < 15.0f);
+  });
+}
+
+TEST_CASE(area_sun_lights_a_scene_with_no_lights) {
+  const std::string dir = testing::tempDir("area_sun_no_lights");
+  const std::string areaFile =
+      writeFile(dir, "area.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+  const std::string mainFile = writeFile(dir, "main.json", kMainSceneJson);
+  const std::string shotLit = dir + "/lit.bmp";
+  const std::string shotAway = dir + "/away.bmp";
+
+  auto makeWorld = [areaFile](const glm::vec3 &minB, const glm::vec3 &maxB) {
+    SceneWorld world;
+    SceneArea area;
+    area.scene = areaFile;
+    area.load = AreaLoadMode::Always;
+    area.hasBounds = true;
+    area.min = minB;
+    area.max = maxB;
+    area.environment.enabled = true;
+    area.environment.blendDistance = 2.0f;
+    area.environment.overrideSun = true;
+    area.environment.sunColor = glm::vec3(1.0f, 1.0f, 1.0f);
+    area.environment.sunIntensity = 5.0f;
+    area.environment.sunDirection = glm::vec3(0.0f, -1.0f, 0.0f);
+    world.areas.push_back(std::move(area));
+    return world;
+  };
+
+  engine.loadScene(mainFile);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "main scene loaded", 300);
+  steps.step(0, [&engine, mainFile, makeWorld] {
+    engine.setSkyColor(glm::vec3(0.0f));
+    engine.create("Floor", Desc("box").at(0.0f, 0.0f, -10.0f).size(40.0f, 0.5f, 40.0f));
+    engine.camera().lookAt(glm::vec3(0.0f, 5.0f, 6.0f), glm::vec3(0.0f, 0.0f, -10.0f));
+    CHECK(engine.setSceneWorld(mainFile, makeWorld(glm::vec3(-30.0f, -5.0f, -30.0f), glm::vec3(30.0f, 20.0f, 30.0f))));
+  });
+  steps.step(4, [&engine, shotLit] { engine.captureScreenshot(shotLit, 0.0f, false); });
+  steps.step(2, [&engine, mainFile, makeWorld] {
+    CHECK(engine.setSceneWorld(mainFile,
+                               makeWorld(glm::vec3(100.0f, 0.0f, 100.0f), glm::vec3(110.0f, 10.0f, 110.0f))));
+  });
+  steps.step(4, [&engine, shotAway] { engine.captureScreenshot(shotAway, 0.0f, false); });
+  steps.step(2, [shotLit, shotAway] {
+    const Picture lit = readPicture(shotLit);
+    const Picture away = readPicture(shotAway);
+    CHECK(lit.brightness(0.5f, 0.7f) > away.brightness(0.5f, 0.7f) + 10.0f);
+  });
 }
