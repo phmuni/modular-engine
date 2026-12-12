@@ -4,9 +4,11 @@
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
 #include <algorithm>
+#include <cmath>
 
 namespace {
-constexpr int kShifts = 8;
+constexpr int kMinShifts = 8;
+constexpr int kMaxShifts = 64;
 constexpr float kStill = 10000.0f; // in the picture of what moved: nothing did
 
 // The Halton sequence: numbers from 0 to 1 that stay evenly spread however many are taken
@@ -56,41 +58,68 @@ GLuint createDepthTarget(int width, int height, GLuint &framebuffer) {
 }
 } // namespace
 
-glm::mat4 Taa::begin(const glm::mat4 &view, const glm::mat4 &projection, int width, int height, int camera) {
-  width = std::max(width, 1);
-  height = std::max(height, 1);
+glm::mat4 Taa::begin(const glm::mat4 &view, const glm::mat4 &projection, int renderWidth, int renderHeight,
+                     int displayWidth, int displayHeight, int camera) {
+  renderWidth = std::max(renderWidth, 1);
+  renderHeight = std::max(renderHeight, 1);
+  displayWidth = std::max(displayWidth, 1);
+  displayHeight = std::max(displayHeight, 1);
+  const bool upscaling = renderWidth < displayWidth || renderHeight < displayHeight;
+  const int historyWidth = upscaling ? displayWidth : renderWidth;
+  const int historyHeight = upscaling ? displayHeight : renderHeight;
+  m_upscaling = upscaling;
+
   if (!m_resolveShader) {
     m_resolveShader.emplace(EngineConfig::resolvePath("../assets/shaders/fullscreen.vert"),
                             EngineConfig::resolvePath("../assets/shaders/taa.frag"));
     m_motionShader.emplace(EngineConfig::resolvePath("../assets/shaders/motion.vert"),
                            EngineConfig::resolvePath("../assets/shaders/motion.frag"));
   }
-  if (width != m_width || height != m_height) {
-    releaseTargets();
-    m_width = width;
-    m_height = height;
+  const bool resizeHistory = historyWidth != m_historyWidth || historyHeight != m_historyHeight;
+  const bool resizeRender = renderWidth != m_renderWidth || renderHeight != m_renderHeight;
+  if (resizeHistory || resizeRender) {
     GLint previous = 0;
     glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previous);
-    for (int i = 0; i < 2; ++i)
-      m_color[i] = createTarget(GL_RGBA16F, GL_RGBA, GL_LINEAR, width, height, m_colorFBO[i]);
-    m_motion = createTarget(GL_RG16F, GL_RG, GL_NEAREST, width, height, m_motionFBO);
-    m_prevDepth = createDepthTarget(width, height, m_prevDepthFBO);
-    glGenFramebuffers(1, &m_depthReadFBO);
+    if (resizeHistory) {
+      if (m_hasHistory)
+        ++m_historyResets;
+      releaseHistoryTargets();
+      m_historyWidth = historyWidth;
+      m_historyHeight = historyHeight;
+      for (int i = 0; i < 2; ++i)
+        m_color[i] = createTarget(GL_RGBA16F, GL_RGBA, GL_LINEAR, historyWidth, historyHeight, m_colorFBO[i]);
+    }
+    if (resizeRender) {
+      releaseRenderTargets();
+      m_renderWidth = renderWidth;
+      m_renderHeight = renderHeight;
+      m_motion = createTarget(GL_RG16F, GL_RG, GL_NEAREST, renderWidth, renderHeight, m_motionFBO);
+      m_prevDepth = createDepthTarget(renderWidth, renderHeight, m_prevDepthFBO);
+      glGenFramebuffers(1, &m_depthReadFBO);
+    }
     glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previous));
   }
   if (camera != m_camera) {
+    if (m_hasHistory)
+      ++m_historyResets;
     m_hasHistory = false;
     m_hasPrevDepth = false;
   }
   m_camera = camera;
   ++m_frame;
 
-  const int step = m_frame % kShifts + 1;
+  const float scaleX = static_cast<float>(renderWidth) / static_cast<float>(historyWidth);
+  const float scaleY = static_cast<float>(renderHeight) / static_cast<float>(historyHeight);
+  const int phases = upscaling
+      ? std::clamp(static_cast<int>(std::ceil(static_cast<float>(kMinShifts) / (scaleX * scaleY))), kMinShifts,
+                   kMaxShifts)
+      : kMinShifts;
+  const int step = m_frame % phases + 1;
   m_shift = glm::vec2(halton(step, 2), halton(step, 3)) - 0.5f;
   glm::mat4 drawn = projection;
   // A perspective divides by -z, so what this adds to x and y comes out as the same share of the picture at any depth
-  drawn[2][0] -= m_shift.x * 2.0f / static_cast<float>(width);
-  drawn[2][1] -= m_shift.y * 2.0f / static_cast<float>(height);
+  drawn[2][0] -= m_shift.x * 2.0f / static_cast<float>(renderWidth);
+  drawn[2][1] -= m_shift.y * 2.0f / static_cast<float>(renderHeight);
   m_projection = drawn;
   m_beforeProjection = m_nextBeforeProjection;
   m_nextBeforeProjection = drawn;
@@ -103,7 +132,7 @@ glm::mat4 Taa::begin(const glm::mat4 &view, const glm::mat4 &projection, int wid
 
 void Taa::beginMotion(GLuint sceneDepth) {
   glBindFramebuffer(GL_FRAMEBUFFER, m_motionFBO);
-  glViewport(0, 0, m_width, m_height);
+  glViewport(0, 0, m_renderWidth, m_renderHeight);
   glDisable(GL_DEPTH_TEST);
   glDisable(GL_BLEND);
   const GLfloat still[4] = {kStill, kStill, 0.0f, 0.0f};
@@ -143,7 +172,7 @@ GLuint Taa::resolve(GLuint sceneColor, GLuint sceneDepth, GLuint emptyVao) {
   glDisable(GL_BLEND);
 
   glBindFramebuffer(GL_FRAMEBUFFER, m_colorFBO[target]);
-  glViewport(0, 0, m_width, m_height);
+  glViewport(0, 0, m_historyWidth, m_historyHeight);
   m_resolveShader->use();
   m_resolveShader->setTex("sceneTexture", sceneColor, 0);
   m_resolveShader->setTex("depthTexture", sceneDepth, 1);
@@ -172,7 +201,8 @@ GLuint Taa::resolve(GLuint sceneColor, GLuint sceneDepth, GLuint emptyVao) {
   glBindFramebuffer(GL_READ_FRAMEBUFFER, m_depthReadFBO);
   glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, sceneDepth, 0);
   glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_prevDepthFBO);
-  glBlitFramebuffer(0, 0, m_width, m_height, 0, 0, m_width, m_height, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+  glBlitFramebuffer(0, 0, m_renderWidth, m_renderHeight, 0, 0, m_renderWidth, m_renderHeight, GL_DEPTH_BUFFER_BIT,
+                    GL_NEAREST);
   glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
   glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
   glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
@@ -192,7 +222,7 @@ GLuint Taa::resolve(GLuint sceneColor, GLuint sceneDepth, GLuint emptyVao) {
   return m_color[target];
 }
 
-void Taa::releaseTargets() {
+void Taa::releaseHistoryTargets() {
   for (int i = 0; i < 2; ++i) {
     if (m_colorFBO[i])
       glDeleteFramebuffers(1, &m_colorFBO[i]);
@@ -200,6 +230,11 @@ void Taa::releaseTargets() {
       glDeleteTextures(1, &m_color[i]);
     m_color[i] = m_colorFBO[i] = 0;
   }
+  m_historyWidth = m_historyHeight = 0;
+  m_hasHistory = false;
+}
+
+void Taa::releaseRenderTargets() {
   if (m_motionFBO)
     glDeleteFramebuffers(1, &m_motionFBO);
   if (m_motion)
@@ -212,9 +247,14 @@ void Taa::releaseTargets() {
   if (m_prevDepth)
     glDeleteTextures(1, &m_prevDepth);
   m_prevDepth = m_prevDepthFBO = m_depthReadFBO = 0;
-  m_width = m_height = 0;
-  m_hasHistory = false;
+  m_renderWidth = m_renderHeight = 0;
   m_hasPrevDepth = false;
+}
+
+void Taa::releaseTargets() {
+  releaseHistoryTargets();
+  releaseRenderTargets();
+  m_upscaling = false;
 }
 
 void Taa::shutdown() {

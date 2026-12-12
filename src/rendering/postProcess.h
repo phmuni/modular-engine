@@ -64,8 +64,12 @@ public:
   void resolveSamples(bool depth);
   // The HDR scene's color alone, resolved, to draw over it what reads its depth (sceneDepthTexture)
   GLuint sceneColorFramebuffer();
-  // What to show in place of the HDR scene, of the same size and format, until the next beginScene
-  void replaceScene(GLuint color) { m_shown = color; }
+  // What to show in place of the HDR scene (RGBA16F), optionally at display size (TAAU), until the next beginScene
+  void replaceScene(GLuint color, int width = 0, int height = 0) {
+    m_shown = color;
+    m_shownWidth = width > 0 ? width : m_width;
+    m_shownHeight = height > 0 ? height : m_height;
+  }
   GLuint emptyVao() const { return m_emptyVAO; }
   // The framebuffer the scene draws into (0 before resize): passes that bind their own targets come back to it
   // (the multisampled one while MSAA is on)
@@ -79,10 +83,15 @@ public:
   uint32_t sceneColorGeneration() const { return m_sceneGeneration; }
   // Bloom of the HDR scene and the display image's filters (FXAA, FSR), composed onto the screen (framebuffer 0)
   void finish(const Shaders &shaders, const Settings &settings);
-  // Binds the display target (render size), where the tone mapped image is: for passes that draw over it
+  // Binds the display target (render size, or display size when TAAU replaced the scene), where the tone mapped image is
   void bindDisplay() {
-    glBindFramebuffer(GL_FRAMEBUFFER, m_displayFBO);
-    glViewport(0, 0, m_width, m_height);
+    if (m_usedUpscaledDisplay) {
+      glBindFramebuffer(GL_FRAMEBUFFER, m_upscaledDisplayFBO);
+      glViewport(0, 0, m_displayWidth, m_displayHeight);
+    } else {
+      glBindFramebuffer(GL_FRAMEBUFFER, m_displayFBO);
+      glViewport(0, 0, m_width, m_height);
+    }
   }
   void shutdown();
 
@@ -105,6 +114,7 @@ private:
   GLuint m_sceneFBO = 0;
   GLuint m_sceneColor = 0;
   GLuint m_shown = 0; // see replaceScene
+  int m_shownWidth = 0, m_shownHeight = 0;
   GLuint m_sceneColorFBO = 0; // with no depth; made when first asked for
   bool m_resolvedColor = false, m_resolvedDepth = false; // this frame's samples were
   GLuint m_sceneDepth = 0; // a texture, so later passes can sample it
@@ -114,7 +124,13 @@ private:
   GLuint m_renderDepth = 0;
   GLuint m_displayFBO = 0;
   GLuint m_displayColor = 0; // 8-bit, display values; shares m_sceneDepth
-  // Filters' targets, made when first needed: FXAA at the render size, EASU and RCAS at the screen's
+  // Display-sized target used lazily when TAAU replaced the scene and particles/FXAA/debug need a display target
+  GLuint m_upscaledDisplayFBO = 0;
+  GLuint m_upscaledDisplayColor = 0;
+  GLuint m_upscaledDisplayDepth = 0;
+  int m_upscaledDisplayWidth = 0, m_upscaledDisplayHeight = 0;
+  bool m_usedUpscaledDisplay = false;
+  // Filters' targets, made when first needed: FXAA at the scene size, EASU and RCAS at the screen's
   struct FilterTarget {
     GLuint fbo = 0;
     GLuint texture = 0;
@@ -124,10 +140,21 @@ private:
   FilterTarget m_fxaaTarget, m_upscaleTarget, m_sharpenTarget;
   GLuint m_bloomFBO = 0;
   std::vector<BloomLevel> m_bloom; // half size, quarter size...
+  int m_bloomWidth = 0, m_bloomHeight = 0;
   GLuint m_emptyVAO = 0;           // the fullscreen triangle has no vertex data, but core OpenGL needs a VAO
 
+  int sceneWidth() const { return m_shown ? m_shownWidth : m_width; }
+  int sceneHeight() const { return m_shown ? m_shownHeight : m_height; }
+  bool sceneIsDisplaySized() const {
+    return m_shown && m_shownWidth == m_displayWidth && m_shownHeight == m_displayHeight &&
+           (m_width != m_displayWidth || m_height != m_displayHeight);
+  }
   void release();
   void releaseScreenTargets();
+  void ensureBloomLevels(int width, int height);
+  void releaseBloomLevels();
+  void ensureUpscaledDisplayTarget();
+  void releaseUpscaledDisplayTarget();
   void ensureFilterTarget(FilterTarget &target, int width, int height);
   static void releaseFilterTarget(FilterTarget &target);
   bool createMultisampleTargets(int samples);

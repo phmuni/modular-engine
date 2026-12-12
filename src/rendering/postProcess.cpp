@@ -108,14 +108,9 @@ void PostProcess::resize(int width, int height, int displayWidth, int displayHei
   if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
     LOG_E("[PostProcess] The display target is incomplete");
 
-  // Bloom: a chain of half-size levels, 11/11/10-bit float (no alpha needed, half the memory of RGBA16F)
-  int levelWidth = m_width, levelHeight = m_height;
-  for (int i = 0; i < kBloomLevels && levelWidth > 2 && levelHeight > 2; ++i) {
-    levelWidth = std::max(levelWidth / 2, 1);
-    levelHeight = std::max(levelHeight / 2, 1);
-    m_bloom.push_back({createColorTarget(levelWidth, levelHeight, GL_R11F_G11F_B10F), levelWidth, levelHeight});
-  }
+  // Bloom FBO: levels are allocated for the active scene size (render size, or display size with TAAU)
   glGenFramebuffers(1, &m_bloomFBO);
+  ensureBloomLevels(m_width, m_height);
 
   if (!m_emptyVAO)
     glGenVertexArrays(1, &m_emptyVAO);
@@ -185,6 +180,8 @@ GLuint PostProcess::sceneColorFramebuffer() {
 
 void PostProcess::beginScene(const glm::vec3 &clearColor) {
   m_shown = 0;
+  m_shownWidth = m_shownHeight = 0;
+  m_usedUpscaledDisplay = false;
   m_resolvedColor = m_resolvedDepth = false;
   glBindFramebuffer(GL_FRAMEBUFFER, sceneFramebuffer());
   glViewport(0, 0, m_width, m_height);
@@ -228,8 +225,27 @@ void PostProcess::resolveToDisplay(Shader &tonemap, const Settings &settings) {
   if (straightToScreen(settings))
     return;
   const SavedState state = beginFullscreenPasses();
-  glBindFramebuffer(GL_FRAMEBUFFER, m_displayFBO);
-  glViewport(0, 0, m_width, m_height);
+  if (sceneIsDisplaySized()) {
+    ensureUpscaledDisplayTarget();
+    if (settings.drawnOver) {
+      const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+      if (scissor)
+        glDisable(GL_SCISSOR_TEST);
+      glBindFramebuffer(GL_READ_FRAMEBUFFER, m_sceneFBO);
+      glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_upscaledDisplayFBO);
+      glBlitFramebuffer(0, 0, m_width, m_height, 0, 0, m_displayWidth, m_displayHeight, GL_DEPTH_BUFFER_BIT,
+                        GL_NEAREST);
+      if (scissor)
+        glEnable(GL_SCISSOR_TEST);
+    }
+    m_usedUpscaledDisplay = true;
+    glBindFramebuffer(GL_FRAMEBUFFER, m_upscaledDisplayFBO);
+    glViewport(0, 0, m_displayWidth, m_displayHeight);
+  } else {
+    m_usedUpscaledDisplay = false;
+    glBindFramebuffer(GL_FRAMEBUFFER, m_displayFBO);
+    glViewport(0, 0, m_width, m_height);
+  }
   tonemap.use();
   setTonemap(tonemap, settings);
   tonemap.setTex("bloomTexture", sceneColorTexture(), 1);
@@ -269,10 +285,66 @@ void PostProcess::releaseFilterTarget(FilterTarget &target) {
 void PostProcess::releaseScreenTargets() {
   releaseFilterTarget(m_upscaleTarget);
   releaseFilterTarget(m_sharpenTarget);
+  releaseUpscaledDisplayTarget();
+}
+
+void PostProcess::ensureBloomLevels(int width, int height) {
+  if (width == m_bloomWidth && height == m_bloomHeight && !m_bloom.empty())
+    return;
+  releaseBloomLevels();
+  m_bloomWidth = width;
+  m_bloomHeight = height;
+  int levelWidth = width, levelHeight = height;
+  for (int i = 0; i < kBloomLevels && levelWidth > 2 && levelHeight > 2; ++i) {
+    levelWidth = std::max(levelWidth / 2, 1);
+    levelHeight = std::max(levelHeight / 2, 1);
+    m_bloom.push_back({createColorTarget(levelWidth, levelHeight, GL_R11F_G11F_B10F), levelWidth, levelHeight});
+  }
+}
+
+void PostProcess::releaseBloomLevels() {
+  for (BloomLevel &level : m_bloom)
+    glDeleteTextures(1, &level.texture);
+  m_bloom.clear();
+  m_bloomWidth = m_bloomHeight = 0;
+}
+
+void PostProcess::ensureUpscaledDisplayTarget() {
+  if (m_upscaledDisplayFBO && m_upscaledDisplayWidth == m_displayWidth && m_upscaledDisplayHeight == m_displayHeight)
+    return;
+  releaseUpscaledDisplayTarget();
+  m_upscaledDisplayWidth = m_displayWidth;
+  m_upscaledDisplayHeight = m_displayHeight;
+  glGenTextures(1, &m_upscaledDisplayColor);
+  glBindTexture(GL_TEXTURE_2D, m_upscaledDisplayColor);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, m_displayWidth, m_displayHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  m_upscaledDisplayDepth = createDepthTarget(m_displayWidth, m_displayHeight);
+  glGenFramebuffers(1, &m_upscaledDisplayFBO);
+  glBindFramebuffer(GL_FRAMEBUFFER, m_upscaledDisplayFBO);
+  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_upscaledDisplayColor, 0);
+  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, m_upscaledDisplayDepth, 0);
+  if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+    LOG_E("[PostProcess] The upscaled display target is incomplete");
+}
+
+void PostProcess::releaseUpscaledDisplayTarget() {
+  if (m_upscaledDisplayFBO)
+    glDeleteFramebuffers(1, &m_upscaledDisplayFBO);
+  if (m_upscaledDisplayColor)
+    glDeleteTextures(1, &m_upscaledDisplayColor);
+  if (m_upscaledDisplayDepth)
+    glDeleteTextures(1, &m_upscaledDisplayDepth);
+  m_upscaledDisplayFBO = m_upscaledDisplayColor = m_upscaledDisplayDepth = 0;
+  m_upscaledDisplayWidth = m_upscaledDisplayHeight = 0;
+  m_usedUpscaledDisplay = false;
 }
 
 bool PostProcess::fsrUpscales(const Settings &settings) const {
-  return settings.fsr && (m_width < m_displayWidth || m_height < m_displayHeight);
+  return settings.fsr && (sceneWidth() < m_displayWidth || sceneHeight() < m_displayHeight);
 }
 
 // What the tone mapping, in use, is of and how
@@ -284,7 +356,7 @@ void PostProcess::setTonemap(Shader &tonemap, const Settings &settings) {
 
 // Whether the display target can be left out, the tone mapped scene going to the screen in the pass that adds the bloom
 bool PostProcess::straightToScreen(const Settings &settings) const {
-  return !settings.drawnOver && !settings.fxaa && m_width == m_displayWidth && m_height == m_displayHeight;
+  return !settings.drawnOver && !settings.fxaa && sceneWidth() == m_displayWidth && sceneHeight() == m_displayHeight;
 }
 
 void PostProcess::finish(const Shaders &shaders, const Settings &settings) {
@@ -293,6 +365,10 @@ void PostProcess::finish(const Shaders &shaders, const Settings &settings) {
   Shader &composite = *shaders.composite;
   const SavedState state = beginFullscreenPasses();
 
+  const int srcWidth = sceneWidth();
+  const int srcHeight = sceneHeight();
+  if (settings.bloom)
+    ensureBloomLevels(srcWidth, srcHeight);
   const bool bloom = settings.bloom && !m_bloom.empty();
   if (bloom) {
     PROFILE_GPU("bloom");
@@ -303,7 +379,7 @@ void PostProcess::finish(const Shaders &shaders, const Settings &settings) {
     downsample.setFloat("threshold", settings.bloomThreshold);
     downsample.setFloat("knee", settings.bloomThreshold * 0.25f);
     GLuint source = sceneColorTexture();
-    glm::vec2 sourceTexel(1.0f / m_width, 1.0f / m_height);
+    glm::vec2 sourceTexel(1.0f / srcWidth, 1.0f / srcHeight);
     for (size_t i = 0; i < m_bloom.size(); ++i) {
       const BloomLevel &level = m_bloom[i];
       glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, level.texture, 0);
@@ -348,16 +424,18 @@ void PostProcess::finish(const Shaders &shaders, const Settings &settings) {
     return;
   }
 
-  // The display image through the filters. FXAA first, at the render size, so the upscale gets a clean image.
-  GLuint image = m_displayColor;
+  // The display image through the filters. FXAA first, at the display target's size, so the upscale gets a clean image.
+  GLuint image = m_usedUpscaledDisplay ? m_upscaledDisplayColor : m_displayColor;
+  const int imageWidth = m_usedUpscaledDisplay ? m_displayWidth : m_width;
+  const int imageHeight = m_usedUpscaledDisplay ? m_displayHeight : m_height;
   if (settings.fxaa && shaders.fxaa) {
     PROFILE_GPU("fxaa");
-    ensureFilterTarget(m_fxaaTarget, m_width, m_height);
+    ensureFilterTarget(m_fxaaTarget, imageWidth, imageHeight);
     glBindFramebuffer(GL_FRAMEBUFFER, m_fxaaTarget.fbo);
-    glViewport(0, 0, m_width, m_height);
+    glViewport(0, 0, imageWidth, imageHeight);
     shaders.fxaa->use();
     shaders.fxaa->setTex("sourceTexture", image, 0);
-    shaders.fxaa->setVec2("texel", glm::vec2(1.0f / m_width, 1.0f / m_height));
+    shaders.fxaa->setVec2("texel", glm::vec2(1.0f / imageWidth, 1.0f / imageHeight));
     drawFullscreen();
     image = m_fxaaTarget.texture;
   }
@@ -424,9 +502,8 @@ void PostProcess::release() {
     glDeleteTextures(1, &m_displayColor);
   if (m_bloomFBO)
     glDeleteFramebuffers(1, &m_bloomFBO);
-  for (BloomLevel &level : m_bloom)
-    glDeleteTextures(1, &level.texture);
-  m_bloom.clear();
+  releaseBloomLevels();
+  m_shownWidth = m_shownHeight = 0;
   m_sceneFBO = m_sceneColor = m_sceneDepth = m_displayFBO = m_displayColor = m_bloomFBO = 0;
   m_width = m_height = 0;
   m_displayWidth = m_displayHeight = 0;

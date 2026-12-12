@@ -974,8 +974,13 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   // Drawn shifted by a part of a pixel, for the temporal antialiasing to gather
   const glm::mat4 unjitteredProjection = projection;
   const bool taa = m_taaEnabled && !capture;
-  if (taa)
-    projection = m_taa.begin(view, projection, renderer.getRenderWidth(), renderer.getRenderHeight(), cameraEntity);
+  if (taa) {
+    projection = m_taa.begin(view, projection, renderer.getRenderWidth(), renderer.getRenderHeight(),
+                             renderer.getViewWidth(), renderer.getViewHeight(), cameraEntity);
+    m_taaUpscaling = m_taa.upscaling();
+  } else if (!capture) {
+    m_taaUpscaling = false;
+  }
   m_movingItems.clear();
   m_movingModels = 0;
   // From the view matrix rather than Camera::position, which a relative camera offsets by its Transform
@@ -1210,12 +1215,18 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     m_clusters.setUniforms(shader);
   };
 
+  const float taaTextureBias =
+      taa ? (kTaaTextureBias +
+             (m_taa.upscaling()
+                  ? std::log2(static_cast<float>(renderer.getRenderWidth()) / static_cast<float>(renderer.getViewWidth()))
+                  : 0.0f))
+          : 0.0f;
   // The probes the program in use has set (kNone: none), so a run of draws with the same ones sets them once
   uint32_t appliedProbes = Cubemaps::kNone;
   auto configureShader = [&](Shader &shader, bool receiveAo = false, bool receiveSsr = false) {
     shader.setInt("depthOnly", 0);
     shader.setInt("prepassWriteSurface", 0);
-    shader.setFloat("textureBias", taa ? kTaaTextureBias : 0.0f);
+    shader.setFloat("textureBias", taaTextureBias);
     shader.setInt("aoTexture", kAmbientOcclusionUnit);
     shader.setInt("useAmbientOcclusion", receiveAo ? 1 : 0);
     if (receiveAo) {
@@ -2058,7 +2069,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     if (!m_movingItems.empty())
       drawMotion(resourceSystem, renderer.sceneDepthTexture());
     renderer.postProcess().replaceScene(m_taa.resolve(renderer.sceneColorTexture(), renderer.sceneDepthTexture(),
-                                                      renderer.postProcess().emptyVao()));
+                                                      renderer.postProcess().emptyVao()),
+                                        m_taa.historyWidth(), m_taa.historyHeight());
     glEnable(GL_DEPTH_TEST);
     m_beforeJointTexels.swap(m_jointTexels);
     m_beforeJointOffsets.swap(m_jointOffsets);
@@ -2076,6 +2088,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   post.bloomThreshold = EngineConfig::BLOOM_THRESHOLD;
   post.gammaCorrect = gammaCorrect;
   renderer.applyAntialiasing(post);
+  if (taa)
+    post.fsr = false; // TAAU replaces FSR upscaling when TAA is on; sharpening uses m_taaSharpness
   post.sharpening = taa ? m_taaSharpness : 0.0f;
   const bool showAo = aoActive && m_ssaoDebugView;
   const bool showSsr = !showAo && ssrActive && m_ssrDebugView;

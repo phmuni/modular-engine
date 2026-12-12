@@ -164,6 +164,12 @@ public:
   float taaSharpness() const { return m_taaSharpness; }
   // How many models moved by themselves in the last frame drawn with it
   int taaMovingModels() const { return m_movingModels; }
+  // Whether TAAU (temporal upscaling to display resolution) was active in the last frame
+  bool taaUpscaling() const { return m_taaUpscaling; }
+  // Size of the TAA history buffer (display size while TAAU is active, render size otherwise)
+  glm::ivec2 taaHistorySize() const { return m_taa.historySize(); }
+  // How many times TAA dropped its accumulated history (display resize, camera change, or invalidation)
+  int taaHistoryResets() const { return m_taa.historyResets(); }
   // How finely the scene's volumetric fog is drawn, or not at all (see volumetricFog.h)
   void setVolumetricFogQuality(VolumetricFogQuality quality);
   VolumetricFogQuality volumetricFogQuality() const { return m_fogQuality; }
@@ -303,6 +309,7 @@ private:
 
   Taa m_taa;
   bool m_taaEnabled = false;
+  bool m_taaUpscaling = false;
   float m_taaSharpness = AntialiasingSettings().taaSharpness;
   // Where each model was drawn in the last frame, kept while that antialiasing is on
   struct DrawnModel {
