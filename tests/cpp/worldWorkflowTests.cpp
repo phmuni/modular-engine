@@ -116,20 +116,36 @@ TEST_CASE(scene_move_moves_the_roots_and_one_undo_restores) {
 
 TEST_CASE(world_auto_bounds_follow_the_scene_only_after_an_edit_in_the_editor) {
   auto sceneId = std::make_shared<int>(-1);
-  const std::string file = writeTestWorld("world_auto_follow", ", \"autoBounds\": true, \"margin\": 3");
   steps.step(0, [&engine]() {
     editorOf(engine);
+    const int parent = engine.getEntityManager().openScene("", "");
+    engine.getEntityManager().setActiveScene(parent);
     engine.loadSceneAdditive(kAreaA);
   });
   steps.until([&engine]() { return sceneOpen(engine, kAreaA); }, "area A to open", 120,
-              [&engine, sceneId, file]() {
+              [&engine, sceneId]() {
                 *sceneId = sceneIdOf(engine, kAreaA);
-                CHECK(engine.startStreaming(file));
+                SceneWorld world;
+                world.loadDistance = 15.0f;
+                world.unloadDistance = 25.0f;
+                SceneArea area;
+                area.scene = kAreaA;
+                area.load = AreaLoadMode::Distance;
+                area.hasBounds = true;
+                area.min = glm::vec3(0.0f);
+                area.max = glm::vec3(1.0f);
+                area.autoBounds = true;
+                area.margin = 3.0f;
+                world.areas.push_back(area);
+                const std::string parentFile = testing::tempDir("world_auto_follow") + "/parent.json";
+                CHECK(engine.saveScene(parentFile));
+                CHECK(engine.setSceneWorld(parentFile, world, /*recordUndo=*/false));
+                CHECK(engine.saveOpenScene(parentFile));
                 auto &editor = editorOf(engine);
-                // A scene loaded as it is: its stored box differs from the scene's, and nothing changes (no dirty world)
+                // A scene loaded as it is: its stored box differs from the scene's, and nothing changes (no dirty scene)
                 editor.updateAutoBounds(engine);
-                CHECK_NEAR(engine.streamingAreas()[0].min.x, 0.0f, 1e-5f);
-                CHECK(!editor.worldDirty());
+                CHECK_NEAR(engine.sceneWorld(parentFile).areas[0].min.x, 0.0f, 1e-5f);
+                CHECK(!engine.isSceneDirty(parentFile));
                 // An edit in the editor (a scene move, as the gizmo makes it) follows into the box
                 engine.beginCheckpoint();
                 editor.moveSceneRoots(engine, engine.getComponentManager(), *sceneId,
@@ -139,13 +155,14 @@ TEST_CASE(world_auto_bounds_follow_the_scene_only_after_an_edit_in_the_editor) {
   steps.step(0, [&engine]() {
     auto &editor = editorOf(engine);
     editor.updateAutoBounds(engine);
+    const std::string activePath = engine.getScenePath();
     const auto bounds = engine.sceneBounds(kAreaA);
     CHECK(bounds.has_value());
     if (bounds) {
-      CHECK_NEAR(engine.streamingAreas()[0].min.x, bounds->first.x - 3.0f, 1e-4f);
-      CHECK(engine.streamingAreas()[0].min.x > 9.0f); // followed the move of 10
+      CHECK_NEAR(engine.sceneWorld(activePath).areas[0].min.x, bounds->first.x - 3.0f, 1e-4f);
+      CHECK(engine.sceneWorld(activePath).areas[0].min.x > 9.0f); // followed the move of 10
     }
-    CHECK(editor.worldDirty()); // Save writes the box
+    CHECK(engine.isSceneDirty(activePath)); // Save writes the box
     engine.undo(); // the move undone: the scene is as it was loaded
   });
   steps.step(2, [&engine]() {
@@ -154,21 +171,35 @@ TEST_CASE(world_auto_bounds_follow_the_scene_only_after_an_edit_in_the_editor) {
     editor.updateAutoBounds(engine); // the scene just stopped being dirty: its box follows it back
     const auto bounds = engine.sceneBounds(kAreaA);
     if (bounds)
-      CHECK_NEAR(engine.streamingAreas()[0].min.x, bounds->first.x - 3.0f, 1e-4f); // back where it was before the move
+      CHECK_NEAR(engine.sceneWorld(engine.getScenePath()).areas[0].min.x, bounds->first.x - 3.0f, 1e-4f);
   });
 }
 
 TEST_CASE(world_auto_bounds_ignore_a_script_moving_the_scene_while_testing) {
   auto root = std::make_shared<Entity>(-1);
-  const std::string file = writeTestWorld("world_auto_play", ", \"autoBounds\": true, \"margin\": 3");
   steps.step(0, [&engine]() {
     editorOf(engine);
     engine.loadSceneAdditive(kAreaA);
   });
   steps.until([&engine]() { return sceneOpen(engine, kAreaA); }, "area A to open", 120,
-              [&engine, root, file]() {
+              [&engine, root]() {
                 const int sceneId = sceneIdOf(engine, kAreaA);
-                CHECK(engine.startStreaming(file));
+                SceneWorld world;
+                world.loadDistance = 15.0f;
+                world.unloadDistance = 25.0f;
+                SceneArea area;
+                area.scene = kAreaA;
+                area.load = AreaLoadMode::Distance;
+                area.hasBounds = true;
+                area.min = glm::vec3(0.0f);
+                area.max = glm::vec3(1.0f);
+                area.autoBounds = true;
+                area.margin = 3.0f;
+                world.areas.push_back(area);
+                const std::string parentFile = testing::tempDir("world_auto_play") + "/parent.json";
+                CHECK(engine.saveScene(parentFile));
+                CHECK(engine.setSceneWorld(parentFile, world, /*recordUndo=*/false));
+                CHECK(engine.saveOpenScene(parentFile));
                 for (Entity entity : engine.getEntityManager().entitiesOf(sceneId))
                   if (!engine.getComponentManager().has<Parent>(entity) && engine.tryGet<Transform>(entity)) {
                     *root = entity;
@@ -177,15 +208,8 @@ TEST_CASE(world_auto_bounds_ignore_a_script_moving_the_scene_while_testing) {
                 CHECK(*root != -1);
               });
   steps.step(0, [&engine]() { engine.play(); });
-  // Play forgets the streaming world (Engine resets it), so the world is started again while testing: the guard is what
-  // is checked here, with a world that would follow the scene if the editor let it
-  steps.step(2, [&engine, root, file]() {
+  steps.step(2, [&engine, root]() {
     CHECK(engine.isTesting());
-    if (!engine.isStreaming())
-      CHECK(engine.startStreaming(file));
-    CHECK(!engine.streamingAreas().empty());
-    if (engine.streamingAreas().empty())
-      return;
     Transform *transform = engine.tryGet<Transform>(*root);
     CHECK(transform != nullptr);
     if (!transform)
@@ -193,38 +217,51 @@ TEST_CASE(world_auto_bounds_ignore_a_script_moving_the_scene_while_testing) {
     transform->position.x += 10.0f; // what a script does while testing
     auto &editor = editorOf(engine);
     editor.updateAutoBounds(engine);
-    CHECK_NEAR(engine.streamingAreas()[0].min.x, 0.0f, 1e-5f);
-    CHECK(!editor.worldDirty());
+    CHECK_NEAR(engine.sceneWorld(engine.getScenePath()).areas[0].min.x, 0.0f, 1e-5f);
     engine.stop();
   });
   steps.step(2, [&engine]() {
     CHECK(!engine.isTesting());
     auto &editor = editorOf(engine);
     editor.updateAutoBounds(engine);
-    if (!engine.streamingAreas().empty()) // Stop forgets the world too
-      CHECK_NEAR(engine.streamingAreas()[0].min.x, 0.0f, 1e-5f);
-    CHECK(!editor.worldDirty()); // still clean after Stop
+    CHECK_NEAR(engine.sceneWorld(engine.getScenePath()).areas[0].min.x, 0.0f, 1e-5f);
+    CHECK(!engine.isSceneDirty(engine.getScenePath())); // still clean after Stop
   });
 }
 
 TEST_CASE(world_manual_bounds_do_not_follow_the_scene) {
   auto sceneId = std::make_shared<int>(-1);
-  const std::string file = writeTestWorld("world_manual_stay", "");
   steps.step(0, [&engine]() {
     editorOf(engine);
+    const int parent = engine.getEntityManager().openScene("", "");
+    engine.getEntityManager().setActiveScene(parent);
     engine.loadSceneAdditive(kAreaA);
   });
   steps.until([&engine]() { return sceneOpen(engine, kAreaA); }, "area A to open", 120,
-              [&engine, sceneId, file]() {
+              [&engine, sceneId]() {
                 *sceneId = sceneIdOf(engine, kAreaA);
-                CHECK(engine.startStreaming(file));
+                SceneWorld world;
+                world.loadDistance = 15.0f;
+                world.unloadDistance = 25.0f;
+                SceneArea area;
+                area.scene = kAreaA;
+                area.load = AreaLoadMode::Distance;
+                area.hasBounds = true;
+                area.min = glm::vec3(0.0f);
+                area.max = glm::vec3(1.0f);
+                area.autoBounds = false;
+                world.areas.push_back(area);
+                const std::string parentFile = testing::tempDir("world_manual_stay") + "/parent.json";
+                CHECK(engine.saveScene(parentFile));
+                CHECK(engine.setSceneWorld(parentFile, world, /*recordUndo=*/false));
+                CHECK(engine.saveOpenScene(parentFile));
                 auto &editor = editorOf(engine);
                 editor.moveSceneRoots(engine, engine.getComponentManager(), *sceneId,
                                       glm::translate(glm::mat4(1.0f), glm::vec3(10.0f, 0.0f, 0.0f)));
                 editor.updateAutoBounds(engine);
-                CHECK_NEAR(engine.streamingAreas()[0].min.x, 0.0f, 1e-5f);
-                CHECK_NEAR(engine.streamingAreas()[0].max.x, 1.0f, 1e-5f);
-                CHECK(!editor.worldDirty());
+                CHECK_NEAR(engine.sceneWorld(parentFile).areas[0].min.x, 0.0f, 1e-5f);
+                CHECK_NEAR(engine.sceneWorld(parentFile).areas[0].max.x, 1.0f, 1e-5f);
+                CHECK(!engine.isSceneDirty(parentFile));
               });
 }
 
@@ -255,51 +292,6 @@ TEST_CASE(world_file_keeps_auto_bounds_and_margin_and_old_files_load_manual) {
   });
 }
 
-TEST_CASE(world_new_world_creates_the_file_and_save_as_switches_to_it) {
-  steps.step(0, [&engine]() {
-    auto &editor = editorOf(engine);
-    const std::string dir = testing::tempDir("world_new");
-    const std::string first = dir + "/first.json", second = dir + "/second.json";
-    std::string error;
-    CHECK(editor.createWorld(engine, first, &error));
-    CHECK(std::filesystem::exists(first));
-    CHECK(engine.isStreaming());
-    CHECK(engine.streamingWorldPath() == first);
-    CHECK(engine.streamingAreas().empty());
-    CHECK(!editor.createWorld(engine, first, &error)); // an existing name is refused
-    CHECK(!error.empty());
-    CHECK(editor.saveWorldAs(engine, second, &error));
-    CHECK(std::filesystem::exists(second));
-    CHECK(engine.streamingWorldPath() == second);
-    StreamingWorld reread;
-    CHECK(readWorldFile(second, reread, error));
-    CHECK_NEAR(reread.loadDistance, 40.0f, 1e-5f);
-    CHECK_NEAR(reread.unloadDistance, 60.0f, 1e-5f);
-  });
-}
-
-TEST_CASE(world_add_area_from_an_open_scene_fits_it_and_is_not_added_twice) {
-  steps.step(0, [&engine]() {
-    editorOf(engine);
-    engine.loadSceneAdditive(kAssetScene);
-  });
-  steps.until([&engine]() { return sceneOpen(engine, kAssetScene); }, "asset scene to open", 120, [&engine]() {
-    auto &editor = editorOf(engine);
-    std::string error;
-    CHECK(editor.createWorld(engine, testing::tempDir("world_add_area") + "/empty.json", &error));
-    auto &systems = engine.getSystemManager();
-    CHECK(editor.addWorldArea(engine, systems, engine.getComponentManager(), kAssetScene, &error));
-    const auto areas = engine.streamingAreas();
-    CHECK_EQ(areas.size(), size_t(1));
-    const auto bounds = engine.sceneBounds(kAssetScene);
-    CHECK(bounds.has_value());
-    if (!areas.empty() && bounds)
-      CHECK_NEAR(areas[0].min.x, bounds->first.x - 2.0f, 1e-4f); // the scene's bounds plus the default margin
-    CHECK(!editor.addWorldArea(engine, systems, engine.getComponentManager(), kAssetScene, &error));
-    CHECK(!error.empty());
-  });
-}
-
 namespace {
 const char *kWorldFile = "../tests/fixtures/streaming/world.json";
 const char *kPinnedScene = "../tests/fixtures/streaming/area_a.json";
@@ -313,7 +305,7 @@ StreamingState stateNamed(Engine &engine, const char *name) {
 }
 } // namespace
 
-TEST_CASE(world_rows_list_every_area_and_a_pin_keeps_an_area_loaded_until_unpinned) {
+TEST_CASE(world_pin_keeps_an_area_loaded_until_unpinned) {
   auto focus = std::make_shared<Entity>(-1);
   steps.step(0, [&engine, focus]() {
     auto &editor = editorOf(engine);
@@ -322,39 +314,23 @@ TEST_CASE(world_rows_list_every_area_and_a_pin_keeps_an_area_loaded_until_unpinn
     engine.getEntityManager().setActiveScene(other);
     *focus = engine.create("Focus", Desc().at(-40, 0, 0)).id(); // 60 from area A's box: out of its unload distance
     CHECK(engine.startStreaming(kWorldFile, *focus));
-    const auto rows = editor.worldRows(engine);
-    CHECK_EQ(rows.size(), size_t(3));
-    for (const EditorUISystem::WorldRow &row : rows) {
-      CHECK(!row.open);
-      CHECK(row.state == StreamingState::Unloaded);
-      CHECK(!row.pinned);
+    const auto areas = engine.streamingAreas();
+    CHECK_EQ(areas.size(), size_t(3));
+    for (const StreamingArea &area : areas) {
+      CHECK(area.state == StreamingState::Unloaded);
+      CHECK(!engine.isStreamingAreaPinned(area.scene));
     }
-    editor.loadAndPinArea(engine, kPinnedScene); // the double click's path
+    editor.loadAndPinArea(engine, kPinnedScene);
   });
   steps.until([&engine]() { return stateNamed(engine, "area_a") == StreamingState::Loaded; }, "area A to load", 120,
               [&engine]() {
                 CHECK(engine.isStreamingAreaPinned(kPinnedScene));
-                const auto rows = editorOf(engine).worldRows(engine);
-                CHECK(rows[0].pinned);
-                CHECK(rows[0].open);
+                CHECK(sceneOpen(engine, kPinnedScene));
               });
   steps.step(60, [&engine]() { CHECK(stateNamed(engine, "area_a") == StreamingState::Loaded); }); // kept while pinned
   steps.step(0, [&engine]() { editorOf(engine).setAreaPinned(engine, kPinnedScene, false); });
   steps.until([&engine]() { return stateNamed(engine, "area_a") != StreamingState::Loaded; },
               "area A to unload once unpinned", 240);
-}
-
-TEST_CASE(world_selecting_an_area_clears_the_entity_and_scene_selection) {
-  steps.step(0, [&engine]() {
-    auto &editor = editorOf(engine);
-    CHECK(engine.startStreaming(kWorldFile));
-    editor.worldRows(engine);
-    const Entity probe = engine.create("Probe", Desc().at(0, 0, 0)).id();
-    editor.selectOnly(probe);
-    editor.selectWorldArea(1);
-    CHECK(editor.selection().empty());
-    CHECK_EQ(editor.selectedScene(), -1);
-  });
 }
 
 namespace {
@@ -448,32 +424,6 @@ TEST_CASE(scene_move_keeps_children_local_and_moves_bodies_but_not_cameras) {
               });
 }
 
-TEST_CASE(world_file_names_refuse_folders_windows_characters_and_empty_names) {
-  steps.step(0, []() {
-    std::string error;
-    CHECK(EditorUISystem::worldFileOf("ok", error) == std::string("worlds/ok.json"));
-    CHECK(error.empty());
-    CHECK(EditorUISystem::worldFileOf("ok.json", error) == std::string("worlds/ok.json"));
-    for (const char *bad : {"../x", "a/b", "a\\b", "", ".json", "a*b", "a?b", "a\"b", "a<b", "a>b", "a|b", "c:x"}) {
-      error.clear();
-      CHECK(EditorUISystem::worldFileOf(bad, error).empty());
-      CHECK(!error.empty());
-    }
-  });
-}
-
-TEST_CASE(world_add_area_refuses_a_scene_outside_assets) {
-  steps.step(0, [&engine]() {
-    auto &editor = editorOf(engine);
-    std::string error;
-    CHECK(editor.createWorld(engine, testing::tempDir("world_outside") + "/world.json", &error));
-    auto &systems = engine.getSystemManager();
-    CHECK(!editor.addWorldArea(engine, systems, engine.getComponentManager(), "/elsewhere/scene.json", &error));
-    CHECK(error.find("outside assets/") != std::string::npos);
-    CHECK(engine.streamingAreas().empty());
-  });
-}
-
 // Pins: a pin while the area is unloading cancels its unload and keeps it loaded
 TEST_CASE(world_pin_while_unloading_cancels_the_unload) {
   auto focus = std::make_shared<Entity>(-1);
@@ -543,19 +493,5 @@ TEST_CASE(world_starting_another_world_forgets_the_pins) {
     engine.pinStreamingArea(kAreaA, true);
     CHECK(engine.startStreaming(kWorldFile));
     CHECK(!engine.isStreamingAreaPinned(kAreaA));
-  });
-}
-
-// The selected area goes with the streaming: no world, no area selected
-TEST_CASE(world_stopping_streaming_clears_the_selected_area) {
-  steps.step(0, [&engine]() {
-    auto &editor = editorOf(engine);
-    CHECK(engine.startStreaming(kWorldFile));
-    editor.worldRows(engine);
-    editor.selectWorldArea(1);
-    CHECK_EQ(editor.selectedWorldArea(), 1);
-    engine.stopStreaming(false);
-    editor.worldRows(engine);
-    CHECK_EQ(editor.selectedWorldArea(), -1);
   });
 }

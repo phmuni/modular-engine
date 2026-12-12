@@ -180,43 +180,21 @@ public:
   // The scene selected in the Scene Explorer (its id; -1 none, sceneSelection.cpp). Selecting a scene clears the entity
   // selection and the reverse. The Properties panel then shows the scene's section, and the gizmo moves the scene.
   void selectScene(int sceneId);
-  // The World's areas as the Explorer lists them (file order, the window's copy; syncs it). An unloaded area's row is greyed.
-  struct WorldRow {
-    int index = -1;
-    std::string scene;
-    StreamingState state = StreamingState::Unloaded;
-    float distance = -1.0f;
-    bool open = false;
-    bool pinned = false;
-  };
-  std::vector<WorldRow> worldRows(Engine &engine);
-  // The drag payload of a scene header in the Scene Explorer (its path), dropped on the World group to add it as an area
-  static constexpr const char *kSceneRowPayload = "EXPLORER_SCENE";
-  // Selects a world area (the window's list, the Explorer's row): its box and gizmo show; the entity and scene selections go
-  void selectWorldArea(int index);
   // Loads an area's scene and pins it (streaming keeps it loaded until unpinned): the Explorer's double click and menu
   void loadAndPinArea(Engine &engine, const std::string &scene);
   void setAreaPinned(Engine &engine, const std::string &scene, bool pinned);
-  // The area menu (Load & pin, Unpin, Select box, Remove from world, Open World window); false when `scene` is no area
-  bool renderAreaMenu(Engine &engine, const std::string &scene);
-  void renderWorldRow(Engine &engine, const WorldRow &row);
   int selectedScene() const { return m_selectedSceneId; }
-  int selectedWorldArea() const { return m_worldArea; }
-  // The World file name the user typed, as "worlds/<name>.json"; error says why it is refused (no folders, no Windows
-  // invalid characters, no empty name)
-  static std::string worldFileOf(const std::string &typed, std::string &error);
   // Moves the scene's root entities by `change`, a rigid transform in the world (children follow through their parent).
   // What the scene gizmo applies each drag frame; one undo step per drag (the gizmo's checkpoint).
   void moveSceneRoots(Engine &engine, ComponentManager &componentManager, int sceneId, const glm::mat4 &change);
-  // World window (worldEditor.cpp): areas with autoBounds follow their scene (once a frame, not journaled); a new world,
-  // a Save As and adding a scene as an area. Refusals go to the window and to `error`. `path` is relative to assets/
-  // ("worlds/x.json") or absolute.
+  // Areas with autoBounds follow their scene (once a frame, no undo step of their own).
   void updateAutoBounds(Engine &engine);
-  bool worldDirty() const { return m_worldDirty; }
-  bool createWorld(Engine &engine, const std::string &path, std::string *error = nullptr);
-  bool saveWorldAs(Engine &engine, const std::string &path, std::string *error = nullptr);
-  bool addWorldArea(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
-                    const std::string &scene, std::string *error = nullptr);
+  // Moves an entity (and its subtree) to another open scene/layer with editor status messages (D5/D6).
+  bool moveEntityToScene(Engine &engine, Entity entity, const std::string &targetPath);
+  // Creates a new in-memory area under the active scene (written to disk when the parent scene is saved).
+  bool createNewArea(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  void setStatus(const std::string &message, bool isError = false);
+  const std::string &statusMessage() const { return m_statusMessage; }
 
   // Feeds the performance overlay: the whole frame, and the part spent in update + render before the buffer swap
   void recordFrame(float frameSeconds, float workSeconds);
@@ -442,12 +420,9 @@ private:
   std::string m_ragdollBone;              // the bone of the selected model's ragdoll being edited, by name ("" none)
   std::unordered_set<std::string> m_ragdollDirty; // ragdoll files (see ragdollKey) with edits not saved yet
   std::string m_ragdollError;             // why the last Save failed
-  // The World window (View > World; editor/worldEditor.cpp): the streaming world's areas and distances, and the
-  // gizmo on the selected area (its place in the viewport; the entity's gizmo is not drawn meanwhile)
-  void renderWorldWindow(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  // The selected scene area's box gizmo (editor/worldEditor.cpp)
   void renderWorldAreaGizmo(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
-  void applyWorldEdit(Engine &engine);
-  // Undo of the asset edits (ragdoll files, the World window; editor/assetHistory.h). Ctrl+Z and the Undo button undo
+  // Undo of the asset edits (ragdoll files, Animator window; editor/assetHistory.h). Ctrl+Z and the Undo button undo
   // whichever of them and the scene's is newer; Redo the same. Undoing an asset edit does not touch its file.
   AssetHistory m_assetHistory;
   void commitAssetEdit(Engine &engine);
@@ -482,7 +457,6 @@ private:
   JointHandle m_jointHandle = JointHandle::Anchor;
   bool jointEditActive(Engine &engine, ComponentManager &componentManager);
   void renderJointGizmo(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
-  bool m_showWorld = false;
   // The scatter brush (see scatter())
   Scatter m_scatter;
   bool m_bakeCubemapsNext = false; // Bake All: once the lighting is done
@@ -516,12 +490,7 @@ private:
   Entity scatterGroup(Engine &engine, ComponentManager &componentManager); // the active scene's, made when missing
   void scatterDab(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
                   const glm::vec3 &center, bool erase);
-  StreamingWorld m_worldEdit;      // the world as the window shows it (kept while edits wait for a save)
-  bool m_worldDirty = false;       // edited since the last save
-  std::string m_worldEditPath;     // the world file m_worldEdit was taken from (edits never go to another one)
   std::unordered_set<std::string> m_autoBoundsDirty; // area scenes dirty last frame (see updateAutoBounds)
-  std::string m_worldError;        // why the last edit or save was refused
-  int m_worldArea = -1;            // the area selected in the legacy World window (-1: none)
   int m_selectedSceneArea = -1;    // the area selected in the active scene's Explorer (-1: none)
   bool m_environmentSelected = false; // the Environment row selected in the Explorer
   int m_selectedSceneId = -1;      // the scene selected in the Scene Explorer (-1: none)
@@ -529,15 +498,15 @@ private:
   std::string m_openAreaPromptPath;   // area file opened directly: asks whether to open its parent scene
   std::string m_openAreaPromptParent; // the parent scene that lists m_openAreaPromptPath
   std::string m_editingAreaParent;    // cached parent scene stem when editing an area alone (for title bar)
-  bool m_worldGroupDropHovered = false; // kept for legacy drop handling
+  std::string m_cachedAreaParentKey;  // active scene key for which m_cachedAreaParentStem was computed
+  std::string m_cachedAreaParentStem; // cached parent stem from findParentSceneOfArea (cleared on save/open)
+  std::string m_statusMessage;        // transient status / error message shown in the main menu bar
+  bool m_statusError = false;
+  float m_statusTimer = 0.0f;
   glm::mat4 m_sceneGizmo{1.0f};    // the scene gizmo's matrix during a drag (ImGuizmo edits it in place)
-  char m_worldName[96] = {};       // the name typed in New world / Save As
-  void syncWorldEdit(Engine &engine); // the window's copy follows the running world while it has no unsaved edits
-  void journalWorldEdit(Engine &engine, const StreamingWorld &before, bool dirtyBefore);
   bool sceneSelected(Engine &engine); // the selected scene is still open (else the selection is dropped)
   void selectEnvironment();
   void selectSceneArea(int index);
-  bool createNewArea(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   bool addSceneArea(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
                     const std::string &scenePath);
   std::string findParentSceneOfArea(const std::string &areaPath) const;
@@ -545,8 +514,6 @@ private:
   void renderSceneSection(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   void renderEnvironmentSection(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   void renderSceneAreaSection(Engine &engine);
-  void renderWorldAreaSection(Engine &engine);
-  void renderWorldAreaFields(Engine &engine, int index);
   void renderOpenSceneDialog(Engine &engine);
   void renderOpenAreaPrompt(Engine &engine);
   bool m_showStreaming = false;
@@ -580,9 +547,6 @@ private:
   void renderSettingsPanel(Engine &engine, EntityManager &entityManager, SystemManager &systemManager,
                            ComponentManager &componentManager);
   void renderSceneExplorer(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
-  // The row of an open scene in the Scene Explorer (name, * when unsaved, marked when active) with its right-click
-  // menu and the drop of an entity onto it; true when it is open, and then the caller draws what is in it and pops
-  bool renderSceneHeader(Engine &engine, const EntityManager::Scene &scene, bool dirty);
   // Undo, Redo, Edit (freeze), Play and Stop, at the top of the screen
   void renderPlayToolbar(Engine &engine, SystemManager &systemManager);
   // Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y redo (Cmd on macOS, as for ImGui's Ctrl)

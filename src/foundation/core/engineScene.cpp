@@ -10,6 +10,7 @@
 #include "components/model.h"
 #include "components/name.h"
 #include "components/parent.h"
+#include "components/prefabInstance.h"
 #include "components/tags.h"
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
@@ -137,13 +138,27 @@ bool Engine::moveToScene(Entity entity, std::string_view path) {
     return false;
   if (m_entityManager.sceneOf(entity) == scene)
     return true;
+  // A part of a prefab instance cannot be moved alone; the instance root (outer == -1) can.
+  if (const PrefabPart *part = tryGet<PrefabPart>(entity)) {
+    if (!has<PrefabInstance>(entity) || part->outer != -1) {
+      LOG_W("[Scene] moveToScene: entity %d is part of a prefab instance; move the instance root instead", entity);
+      return false;
+    }
+  }
+  const bool ownCheckpoint = !m_openCheckpoint;
+  if (ownCheckpoint)
+    beginCheckpoint();
   auto &transformSystem = m_systemManager.getSystem<TransformSystem>();
-  if (transformSystem.getParent(m_componentManager, entity) != -1)
+  const Entity parent = transformSystem.getParent(m_componentManager, entity);
+  if (parent != -1 && m_entityManager.sceneOf(parent) != scene)
     transformSystem.setParent(m_componentManager, entity, -1);
   m_entityManager.setSceneOf(entity, scene);
   for (Entity descendant : transformSystem.getDescendants(m_componentManager, entity))
     if (m_entityManager.sceneOf(descendant) != -1)
       m_entityManager.setSceneOf(descendant, scene);
+  m_dirtyValid = false;
+  if (ownCheckpoint)
+    endCheckpoint();
   return true;
 }
 
@@ -633,7 +648,8 @@ void Engine::applyPendingScene() {
           cameraSystem.setActiveCamera(first);
       }
       m_systemManager.getSystem<EditorUISystem>().pruneSelection(m_entityManager);
-      clearHistory();
+      if (!request.streamed)
+        clearHistory();
       const double destroyMs = elapsed();
       updateNavigation();
       if (request.streamed)
@@ -676,7 +692,8 @@ void Engine::applyPendingScene() {
       applySceneWorld(); // the scene's own areas, before its script hears of the scene (the script's start wins)
       m_systemManager.getSystem<RenderSystem>().invalidateTemporalHistory();
     }
-    clearHistory();
+    if (!request.streamed)
+      clearHistory();
     if (request.streamed && !m_systemManager.getSystem<EditorUISystem>().m_renderUI) {
       m_unmarkedScenes.insert(id);
       m_dirtyValid = false;
@@ -716,6 +733,11 @@ Engine::SceneSnapshot Engine::captureScene() {
 void Engine::restoreScene(SceneSnapshot snapshot, bool dropRuntime, bool wholeScenes) {
   m_componentManager.restore(std::move(snapshot.components));
   m_entityManager.restore(snapshot.entities, wholeScenes);
+  if (!wholeScenes) {
+    for (Entity entity : snapshot.entities.entities())
+      if (!m_entityManager.isAlive(entity))
+        m_componentManager.removeAllComponents(entity);
+  }
   if (wholeScenes)
     m_layers = snapshot.layers;
   m_dirtyValid = false;
@@ -835,6 +857,8 @@ void Engine::beginCheckpoint() {
 void Engine::endCheckpoint() {
   if (!m_openCheckpoint)
     return;
+  const bool applyWorld = m_pendingApplySceneWorld;
+  m_pendingApplySceneWorld = false;
   std::unique_ptr<Checkpoint> checkpoint = std::move(m_openCheckpoint);
   checkpoint->snapshot.files = getSceneSerializer().endFileJournal();
   if (checkpoint->fingerprint != getSceneSerializer().fingerprint() || !checkpoint->snapshot.files.empty()) {
@@ -846,6 +870,8 @@ void Engine::endCheckpoint() {
     ++m_editRevision;
   }
   refreshPinnedMaterials();
+  if (applyWorld)
+    applySceneWorld();
 }
 
 void Engine::applyHistoryRequest() {
@@ -910,6 +936,7 @@ void Engine::applyHistoryRequest() {
 
 void Engine::clearHistory() {
   m_openCheckpoint.reset();
+  m_pendingApplySceneWorld = false;
   getSceneSerializer().endFileJournal();
   m_historyRequest.reset();
   m_undoStack.clear();

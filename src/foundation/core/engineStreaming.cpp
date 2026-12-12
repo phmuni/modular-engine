@@ -66,7 +66,7 @@ SceneWorld Engine::sceneWorld(std::string_view path) const {
   return scene ? scene->world : SceneWorld{};
 }
 
-bool Engine::setSceneWorld(std::string_view path, const SceneWorld &world) {
+bool Engine::setSceneWorld(std::string_view path, const SceneWorld &world, bool recordUndo) {
   if (isTesting())
     return false; // the scene is the game's while it is played
   const int id = m_entityManager.findSceneByKey(SceneSerializer::sceneKey(std::string(path)));
@@ -105,11 +105,29 @@ bool Engine::setSceneWorld(std::string_view path, const SceneWorld &world) {
   }
   if (scene->world == resolved)
     return true;
-  beginCheckpoint(); // one undo step, as an entity edit is
+  if (!recordUndo) {
+    m_entityManager.setSceneWorld(id, resolved);
+    m_dirtyValid = false;
+    if (id == m_entityManager.activeScene()) {
+      if (m_openCheckpoint)
+        m_pendingApplySceneWorld = true;
+      else
+        applySceneWorld();
+    }
+    return true;
+  }
+  const bool ownCheckpoint = !m_openCheckpoint;
+  if (ownCheckpoint)
+    beginCheckpoint(); // one undo step, as an entity edit is
   m_entityManager.setSceneWorld(id, resolved);
-  endCheckpoint();
-  if (id == m_entityManager.activeScene())
-    applySceneWorld();
+  m_dirtyValid = false;
+  if (ownCheckpoint) {
+    endCheckpoint();
+    if (id == m_entityManager.activeScene())
+      applySceneWorld();
+  } else if (id == m_entityManager.activeScene()) {
+    m_pendingApplySceneWorld = true;
+  }
   return true;
 }
 

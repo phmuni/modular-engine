@@ -70,8 +70,14 @@ void EntityManager::restore(const EntityManager &saved, bool wholeScenes) {
         scene.kind = saidBefore->kind;
       }
     m_activeScene = active;
-    for (auto it = m_sceneOf.begin(); it != m_sceneOf.end();) // a scene closed since: its entities belong to none
-      it = findScene(it->second) ? std::next(it) : m_sceneOf.erase(it);
+    for (auto it = m_sceneOf.begin(); it != m_sceneOf.end();) { // a scene closed since: drop its entities
+      if (findScene(it->second)) {
+        ++it;
+      } else {
+        m_activeEntities.erase(it->first);
+        it = m_sceneOf.erase(it);
+      }
+    }
   }
 }
 

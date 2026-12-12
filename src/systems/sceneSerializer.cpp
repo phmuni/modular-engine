@@ -837,59 +837,82 @@ nlohmann::json environmentJson(const AreaEnvironment &env) {
 
 } // namespace
 
-bool SceneSerializer::writeFile(const std::string &path, json entities, bool withLayers, const SceneWorld &world,
-                                const std::string &kind) const {
-  json scene = {{"format", kFormat}, {"version", kVersion}};
-  if (!kind.empty())
-    scene["kind"] = kind;
-  if (!world.areas.empty()) {
-    if (!world.focus.empty())
-      scene["focus"] = world.focus;
-    if (world.loadDistance >= 0.0f)
-      scene["loadDistance"] = world.loadDistance;
-    if (world.unloadDistance >= 0.0f)
-      scene["unloadDistance"] = world.unloadDistance;
-    json areas = json::array();
-    for (const SceneArea &area : world.areas) {
-      json entry = {{"scene", area.scene}, {"load", areaLoadModeName(area.load)}};
-      if (area.hasBounds || area.load == AreaLoadMode::Distance) {
-        entry["bounds"] = {{"min", json::array({area.min.x, area.min.y, area.min.z})},
-                           {"max", json::array({area.max.x, area.max.y, area.max.z})}};
-      }
-      if (area.autoBounds) {
-        entry["autoBounds"] = true;
-        entry["margin"] = area.margin;
-      }
-      const bool writeLoad =
-          (area.ownLoadDistance || (area.ownDistances && !area.ownUnloadDistance)) && area.loadDistance >= 0.0f;
-      const bool writeUnload =
-          (area.ownUnloadDistance || (area.ownDistances && !area.ownLoadDistance)) && area.unloadDistance >= 0.0f;
-      if (writeLoad)
-        entry["loadDistance"] = area.loadDistance;
-      if (writeUnload)
-        entry["unloadDistance"] = area.unloadDistance;
-      if (area.environment.enabled) {
-        entry["environment"] = environmentJson(area.environment);
-      }
-      areas.push_back(std::move(entry));
+bool SceneSerializer::writeFile(const std::string &path, json entities, const std::optional<json> &layersToWrite,
+                                const SceneWorld &world, const std::string &kind, bool isGameLayer) const {
+  json scene;
+  const std::string resolved = EngineConfig::resolveAsset(path);
+  // Preserve unknown top-level keys of the file being rewritten (and for game.json, keys loadGame ignores)
+  if (std::filesystem::exists(resolved)) {
+    std::ifstream existingFile(resolved);
+    if (existingFile) {
+      try {
+        json existing = json::parse(existingFile);
+        if (existing.is_object()) {
+          static const std::unordered_set<std::string> kSceneKeys = {
+              "format", "version", "kind", "focus", "loadDistance", "unloadDistance",
+              "areas", "world", "worldFocus", "layers", "entities"};
+          static const std::unordered_set<std::string> kGameKeys = {"format", "version", "layers", "entities"};
+          const auto &managed = isGameLayer ? kGameKeys : kSceneKeys;
+          for (auto it = existing.begin(); it != existing.end(); ++it)
+            if (!managed.count(it.key()))
+              scene[it.key()] = it.value();
+        }
+      } catch (const std::exception &) {}
     }
-    scene["areas"] = std::move(areas);
-  } else if (!world.world.empty()) {
-    // Migration of a v2 world file failed on load: preserve original "world"/"worldFocus" so nothing is lost on save
-    scene["world"] = world.world;
-    if (!world.focus.empty())
-      scene["worldFocus"] = world.focus;
-    LOG_W("[Scene] %s: keeping original \"world\" (%s) because the world file could not be read", path.c_str(),
-          world.world.c_str());
-  } else if (!world.focus.empty()) {
-    scene["focus"] = world.focus;
   }
-  if (withLayers && m_layers && !m_layers->isDefault())
-    scene["layers"] = m_layers->toJson();
+  scene["format"] = kFormat;
+  scene["version"] = kVersion;
+  if (!isGameLayer) {
+    if (!kind.empty())
+      scene["kind"] = kind;
+    if (!world.areas.empty()) {
+      if (!world.focus.empty())
+        scene["focus"] = world.focus;
+      if (world.loadDistance >= 0.0f)
+        scene["loadDistance"] = world.loadDistance;
+      if (world.unloadDistance >= 0.0f)
+        scene["unloadDistance"] = world.unloadDistance;
+      json areas = json::array();
+      for (const SceneArea &area : world.areas) {
+        json entry = {{"scene", area.scene}, {"load", areaLoadModeName(area.load)}};
+        if (area.hasBounds || area.load == AreaLoadMode::Distance) {
+          entry["bounds"] = {{"min", json::array({area.min.x, area.min.y, area.min.z})},
+                             {"max", json::array({area.max.x, area.max.y, area.max.z})}};
+        }
+        if (area.autoBounds) {
+          entry["autoBounds"] = true;
+          entry["margin"] = area.margin;
+        }
+        const bool writeLoad =
+            (area.ownLoadDistance || (area.ownDistances && !area.ownUnloadDistance)) && area.loadDistance >= 0.0f;
+        const bool writeUnload =
+            (area.ownUnloadDistance || (area.ownDistances && !area.ownLoadDistance)) && area.unloadDistance >= 0.0f;
+        if (writeLoad)
+          entry["loadDistance"] = area.loadDistance;
+        if (writeUnload)
+          entry["unloadDistance"] = area.unloadDistance;
+        if (area.environment.enabled) {
+          entry["environment"] = environmentJson(area.environment);
+        }
+        areas.push_back(std::move(entry));
+      }
+      scene["areas"] = std::move(areas);
+    } else if (!world.world.empty()) {
+      // Migration of a v2 world file failed on load: preserve original "world"/"worldFocus" so nothing is lost on save
+      scene["world"] = world.world;
+      if (!world.focus.empty())
+        scene["worldFocus"] = world.focus;
+      LOG_W("[Scene] %s: keeping original \"world\" (%s) because the world file could not be read", path.c_str(),
+            world.world.c_str());
+    } else if (!world.focus.empty()) {
+      scene["focus"] = world.focus;
+    }
+  }
+  if (layersToWrite && !layersToWrite->empty())
+    scene["layers"] = *layersToWrite;
   scene["entities"] = std::move(entities);
   roundFloats(scene);
 
-  std::string resolved = EngineConfig::resolveAsset(path);
   std::error_code error;
   std::filesystem::create_directories(std::filesystem::path(resolved).parent_path(), error);
   std::ofstream file(resolved);
@@ -927,9 +950,29 @@ bool SceneSerializer::save(const std::string &path, bool includeRuntime, int sce
   json list = entitiesToJson(entities, -1);
   m_writeOverrides = false;
   // The areas/focus/kind of the scene saved (of the active one when every scene goes into the file)
-  const EntityManager::Scene *owner = m_entityManager.findScene(scene != -1 ? scene : m_entityManager.activeScene());
-  return writeFile(path, std::move(list), true, owner ? owner->world : SceneWorld{},
-                   owner ? owner->kind : std::string{});
+  const int targetId = scene != -1 ? scene : m_entityManager.activeScene();
+  const EntityManager::Scene *owner = m_entityManager.findScene(targetId);
+  const bool isGameLayer = owner && owner->id == m_entityManager.gameSceneId();
+  std::optional<json> layersToWrite;
+  if (m_layers) {
+    if (m_gameLayers || !m_sceneLayers.empty()) {
+      const std::string targetKey = owner && !owner->key.empty() ? owner->key : sceneKey(path);
+      if (isGameLayer) {
+        if (m_gameLayers)
+          layersToWrite = m_gameLayers->second;
+      } else {
+        for (const auto &entry : m_sceneLayers)
+          if (entry.first == targetKey) {
+            layersToWrite = entry.second;
+            break;
+          }
+      }
+    } else if (!m_layers->isDefault()) {
+      layersToWrite = m_layers->toJson();
+    }
+  }
+  return writeFile(path, std::move(list), layersToWrite, owner ? owner->world : SceneWorld{},
+                   owner ? owner->kind : std::string{}, isGameLayer);
 }
 
 std::string SceneSerializer::fingerprint(int scene) const {

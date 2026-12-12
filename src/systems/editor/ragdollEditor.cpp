@@ -96,8 +96,6 @@ void EditorUISystem::commitAssetEdit(Engine &engine) {
     pushed = m_assetHistory.commitEdit(ragdolls.overridesOf(step.mesh, step.asset),
                                        m_ragdollDirty.count(ragdollKey(step.mesh, step.asset)) > 0, true,
                                        engine.undoSequence());
-  } else if (step.kind == "world") {
-    pushed = m_assetHistory.commitEdit(m_worldEdit, m_worldDirty, true, engine.undoSequence());
   } else if (step.kind == "animator" && m_animator.isOpen()) {
     pushed = m_assetHistory.commitEdit(m_animator.document(), m_animator.dirty(), true, engine.undoSequence());
   } else {
@@ -144,17 +142,6 @@ void EditorUISystem::applyAssetStep(Engine &engine, const AssetHistory::Step &st
       m_ragdollDirty.insert(key);
     else
       m_ragdollDirty.erase(key);
-  } else if (step.kind == "world") {
-    // The selected area is followed by its scene, not by its index: an undo that moves it keeps it selected where it went
-    const bool selected = m_worldArea >= 0 && m_worldArea < static_cast<int>(m_worldEdit.areas.size());
-    const std::string selectedKey = selected ? SceneSerializer::sceneKey(m_worldEdit.areas[m_worldArea].scene) : std::string();
-    m_worldEdit = std::any_cast<StreamingWorld>(undo ? step.before : step.after);
-    m_worldDirty = dirty;
-    m_worldArea = -1;
-    for (size_t i = 0; selected && i < m_worldEdit.areas.size(); ++i)
-      if (SceneSerializer::sceneKey(m_worldEdit.areas[i].scene) == selectedKey)
-        m_worldArea = static_cast<int>(i);
-    applyWorldEdit(engine);
   }
 }
 
