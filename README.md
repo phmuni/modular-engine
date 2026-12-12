@@ -2560,13 +2560,15 @@ engine.setDynamicResolution(true)                             -- or { targetFps 
 
 While it is on, the scene is drawn below the render scale when the GPU cannot keep up with `targetFps`, down to
 `minScale`, and goes back up when there is room. It follows the GPU's time alone: a game held back by its scripts or
-physics keeps its resolution. Combine it with FSR for a sharper upscale. It does not limit the frame rate. Changes come in
+physics keeps its resolution. Combine it with TAA (TAAU rebuilds the picture at the window's size and keeps its history
+across the steps) or, with TAA off, FSR for a sharper upscale. It does not limit the frame rate. Changes come in
 5 % steps. `--deterministic` runs always draw at the render scale.
 
 ### Antialiasing and upscaling
 
 The 3D scene is antialiased with **MSAA** (2x by default), and three options are off by default: **FXAA**,
 **TAA** (temporal antialiasing) and **FSR 1** (AMD FidelityFX Super Resolution) upscaling for a render scale below 1.
+With TAA on and a render scale below 1, TAA itself upscales (**TAAU**) and FSR is skipped.
 
 ```json
 "graphics": { "msaa": 2, "fxaa": false, "taa": false, "taaSharpness": 0.5, "fsr": false, "fsrSharpness": 0.2,
@@ -2581,21 +2583,25 @@ engine.setMsaa(4);          // 0 (off), 2, 4 or 8; other numbers snap down, the 
 engine.setFxaa(true);       // engine.fxaa()
 engine.setTaa(true);        // engine.taa()
 engine.setTaaSharpness(0.5f); // engine.taaSharpness(): 0 (none) to 1
-engine.setFsr(true);        // engine.fsr(): upscales only while the render scale is below 1
+engine.setFsr(true);        // engine.fsr(): upscales only while the render scale is below 1 and TAA is off
 engine.setFsrSharpness(0.2f); // engine.fsrSharpness(): RCAS, 0 to 2 stops, 0 the sharpest
 ```
 
 The same names are in Lua (`engine.setMsaa(4)`, `engine.msaa()`, ...). The pause menu's Options has an AA selector (Off,
-MSAA 2x, 4x, 8x), an FXAA switch, a TAA switch, an FSR switch and a sharpness slider (in effect when Render is below 100 %); the choices
+MSAA 2x, 4x, 8x), an FXAA switch, a TAA switch, an FSR switch (greyed out while TAA is on) and a sharpness slider (in effect
+when Render is below 100 % and TAA is off); the choices
 are kept in the save data (`engine.msaa`, `engine.fxaa`, `engine.taa`, `engine.fsr`, `engine.fsrSharpness`) and win over the project's
-defaults. The editor's Settings > Interface has the same controls next to Render scale. `--deterministic` runs ignore the
+defaults. The editor's Settings > Interface has the same controls next to Render scale (FSR is called FSR 1.0 there, and
+is greyed out while TAA is on). `--deterministic` runs ignore the
 project's and the player's choices and use the defaults.
 
 - **Pipeline.** The lit passes draw into a multisampled RGBA16F color and depth target. It is resolved with
   `glBlitFramebuffer` into the single-sample scene texture and depth texture before anything samples them (tone mapping,
-  bloom). Then: tone map -> particles (display space, not multisampled) -> FXAA -> FSR (EASU, then RCAS) -> composite with
-  the bloom -> screen. The bloom is added after the upscale, at screen size: it is soft light that sharpening should not
-  touch. FXAA runs before the upscale, at the render size, so EASU gets a clean image. Shadow maps stay single-sample.
+  bloom). Then: TAA, when on (on the HDR scene; with TAAU its output is already at screen size) -> tone map -> particles
+  (display space, not multisampled) -> FXAA -> FSR (EASU, then RCAS; not with TAA) -> composite with the bloom -> screen.
+  The bloom is added after the upscale, at screen size: it is soft light that sharpening should not touch. FXAA runs
+  before the upscale, at the render size (at screen size after TAAU), so EASU gets a clean image. Shadow maps stay
+  single-sample.
 - **Resolved depth.** `Renderer::sceneDepthTexture()` (and `sceneColorTexture()`) are single-sample, at the render size and
   valid after `resolveScene`: a `GL_DEPTH_COMPONENT24` texture with `GL_NEAREST` and no compare mode, from the depth blit.
   Passes that read depth use it, never the multisampled buffers.
@@ -2681,7 +2687,7 @@ projects get a copy, and the engine only knows how to open it, close it and bind
 are three levels of use.
 
 **1. As it ships.** Turn it on and `Escape` opens it: Resume, Options (Master, Music and Effects volume, Window size,
-Fullscreen, VSync, Render scale, AA, FXAA, FSR and its sharpness, Ambient occlusion and its quality, Back) and Quit.
+Fullscreen, VSync, Render scale, AA, FXAA, TAA, FSR and its sharpness, Ambient occlusion and its quality, Back) and Quit.
 Opening it pauses the game like `F7` does, frees the cursor and keeps keys, clicks and gamepad input away from the
 game until it closes (`Escape` again, or Resume; in Options it goes back first).
 
