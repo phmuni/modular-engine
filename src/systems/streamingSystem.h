@@ -130,6 +130,10 @@ public:
   // Once per frame by the engine, after the scene switches
   void update(bool frozen);
 
+  // Whether the area of this scene key must stay loaded right now (pinned, the active scene, the focus's scene, or
+  // unsaved in the editor). Checked again when a queued unload is applied: any of these can change in between.
+  bool keepsLoaded(const std::string &key);
+
 private:
   struct Area {
     StreamingArea info;

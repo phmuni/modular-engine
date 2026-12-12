@@ -696,6 +696,13 @@ bool StreamingSystem::isPinned(std::string_view scene) const {
   return m_pinned.count(SceneSerializer::sceneKey(std::string(scene))) > 0;
 }
 
+bool StreamingSystem::keepsLoaded(const std::string &key) {
+  for (const Area &area : m_areas)
+    if (area.key == key)
+      return isProtected(area);
+  return false;
+}
+
 bool StreamingSystem::isProtected(const Area &area) {
   const EntityManager &entities = m_engine.getEntityManager();
   const int id = entities.findSceneByKey(area.key);

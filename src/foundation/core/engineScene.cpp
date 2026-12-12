@@ -631,6 +631,12 @@ void Engine::applyPendingScene() {
         LOG_W("[Engine] unloadScene: %s is not open, or is the only scene", request.path.c_str());
         continue;
       }
+      // An area's unload was decided frames ago: if it has since become the active scene, the focus's, or unsaved,
+      // it stays (streaming sees it still open and counts it loaded again)
+      if (request.streamed && m_systemManager.getSystem<StreamingSystem>().keepsLoaded(key)) {
+        LOG_I("[Streaming] %s stays loaded: it is needed again", request.path.c_str());
+        continue;
+      }
       serializer.unloadScene(id);
       if (!isTesting()) { // a Stop brings the scene back, as clean as it was at Play
         m_savedHash.erase(id);

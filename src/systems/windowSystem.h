@@ -14,11 +14,15 @@ private:
   bool m_vsync = true;
   bool m_vsyncRefused = false;
   bool m_cursorVisible = true;
+  bool m_ready = false; // SDL, the window, the GL context and the GL functions all came up
   static inline bool s_highDensity = true;
   static inline bool s_sizeRequested = false;
   static inline bool s_unattended = false;
 
 public:
+  // False when there is no window to draw in (no display, no OpenGL 4.1): nothing else can start then
+  bool ready() const { return m_ready; }
+
   // Whether the next window gets a framebuffer at the display's full pixel density (sharp on Retina and Wayland, and
   // the window scaled up on displays with a content scale). Off for deterministic runs, so their pictures do not
   // depend on the screen they ran on. Before the window is created.

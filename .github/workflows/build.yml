@@ -84,6 +84,11 @@ jobs:
         # others, which can make ImGui drop the keys a test has just pressed (a test lost a key press with four at once)
         run: xvfb-run -a -s "-screen 0 1280x720x24" python3 tools/run_tests.py -j 2
 
+      # Without a display (here a video driver that does not exist) the engine stops with a message, not a crash
+      - name: Clean stop without a window
+        if: runner.os == 'Linux'
+        run: python3 tools/check_startup_failure.py
+
       # A runner has no GPU and Windows' own opengl32.dll is OpenGL 1.1. Mesa's opengl32.dll and libgallium_wgl.dll (its
       # software rasterizer, llvmpipe: OpenGL 4.5 core) in the folder of the program are loaded instead of the system's.
       # The MinGW build is the one that has them: the MSVC builds of this release carry only Vulkan and Direct3D parts.
