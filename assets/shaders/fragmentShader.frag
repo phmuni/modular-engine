@@ -1314,9 +1314,11 @@ void main()
         if (any(isnan(refracted)) || any(isinf(refracted)))
             refracted = vec3(0.0);
         // Keep specular reflections at full strength (un-faded by alpha) and compose the body over the refracted scene
+        // as the blend would have: the surface's own color is its alpha's share, so the background is not tinted again
+        // (tinting it by the albedo turned dark water opaque)
         vec3 body = max(outColor - envSpecular, vec3(0.0));
         float bodyAlpha = clamp(outAlpha, 0.0, 1.0);
-        outColor = body * bodyAlpha + refracted * albedo * (1.0 - bodyAlpha) + max(envSpecular, vec3(0.0));
+        outColor = body * bodyAlpha + refracted * (1.0 - bodyAlpha) + max(envSpecular, vec3(0.0));
         outAlpha = 1.0;
     }
 #endif
