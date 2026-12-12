@@ -512,6 +512,20 @@ void SceneSerializer::registerBuiltIns() {
   registerComponent<NavAgent>("NavAgent");
   registerComponent<Animator>("Animator");
   registerComponent<AnimationStateMachine>("AnimationStateMachine");
+  registerComponent(
+      "SpringBones",
+      [this](Entity entity) -> std::optional<json> {
+        if (const SpringBones *springs = m_componentManager.tryGet<SpringBones>(entity))
+          return json(*springs);
+        return std::nullopt;
+      },
+      [this](Entity entity, const json &data) {
+        SpringBones springs = data.get<SpringBones>();
+        m_componentManager.addInPlace<SpringBones>(entity) = std::move(springs);
+        if (!m_componentManager.has<Animator>(entity))
+          m_componentManager.addInPlace<Animator>(entity);
+      },
+      [this](Entity entity) { m_componentManager.removeComponent<SpringBones>(entity); });
   registerComponent<Script>("Script");
   registerComponent<Tags>("Tags");
 

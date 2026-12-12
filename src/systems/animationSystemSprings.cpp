@@ -1,0 +1,398 @@
+// Spring bones on the animated pose: secondary motion for capes, hair, ropes, tails and banners.
+// Uses the UniVRM 0.x Verlet model in world space, running in AnimationSystem::pose after look-at and pose overrides
+// and before the joint matrices are built, across worker threads.
+
+#include "components/transform.h"
+#include "foundation/core/logger.h"
+#include "rendering/resources/skeletonPose.h"
+#include "systems/animationSystem.h"
+#include "systems/skeletonRoles.h"
+#include "systems/transformSystem.h"
+
+#include <algorithm>
+#include <cmath>
+#include <glm/gtc/matrix_transform.hpp>
+
+namespace {
+constexpr float kFixedStep = 1.0f / 60.0f;
+constexpr int kMaxSubsteps = 4;
+constexpr float kResetDeltaTime = 0.25f;
+constexpr float kTeleportDistance2 = 4.0f; // 2 m squared
+
+glm::mat4 localMatrix(const NodePose &pose) {
+  const glm::quat &q = pose.rotation;
+  const float xx = q.x * q.x, yy = q.y * q.y, zz = q.z * q.z;
+  const float xz = q.x * q.z, xy = q.x * q.y, yz = q.y * q.z;
+  const float wx = q.w * q.x, wy = q.w * q.y, wz = q.w * q.z;
+  glm::mat4 m;
+  m[0] = glm::vec4(1.0f - 2.0f * (yy + zz), 2.0f * (xy + wz), 2.0f * (xz - wy), 0.0f) * pose.scale.x;
+  m[1] = glm::vec4(2.0f * (xy - wz), 1.0f - 2.0f * (xx + zz), 2.0f * (yz + wx), 0.0f) * pose.scale.y;
+  m[2] = glm::vec4(2.0f * (xz + wy), 2.0f * (yz - wx), 1.0f - 2.0f * (xx + yy), 0.0f) * pose.scale.z;
+  m[3] = glm::vec4(pose.translation, 1.0f);
+  return m;
+}
+
+void computeGlobals(const Skeleton &skeleton, const std::vector<NodePose> &pose, std::vector<glm::mat4> &globals) {
+  globals.resize(skeleton.nodes.size());
+  for (int node : skeleton.order) {
+    const glm::mat4 local = localMatrix(pose[node]);
+    const int parent = skeleton.nodes[node].parent;
+    globals[node] = parent >= 0 ? SkeletonPose::detail::affineProduct(globals[parent], local) : local;
+  }
+}
+
+// The rotation of a matrix, with whatever scale it has taken out
+glm::quat rotationOf(const glm::mat4 &matrix) {
+  glm::mat3 basis(matrix);
+  for (int c = 0; c < 3; ++c) {
+    const float length = glm::length(basis[c]);
+    if (length > 1e-8f)
+      basis[c] /= length;
+  }
+  return glm::normalize(glm::quat_cast(basis));
+}
+
+// Smallest rotation that carries unit vector `from` onto unit vector `to`
+glm::quat rotationBetween(const glm::vec3 &from, const glm::vec3 &to) {
+  const float d = glm::dot(from, to);
+  if (d >= 1.0f - 1e-6f)
+    return glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+  if (d <= -1.0f + 1e-6f) {
+    glm::vec3 axis = glm::cross(glm::vec3(1.0f, 0.0f, 0.0f), from);
+    if (glm::dot(axis, axis) < 1e-6f)
+      axis = glm::cross(glm::vec3(0.0f, 1.0f, 0.0f), from);
+    return glm::angleAxis(glm::pi<float>(), glm::normalize(axis));
+  }
+  const glm::vec3 c = glm::cross(from, to);
+  return glm::normalize(glm::quat(1.0f + d, c.x, c.y, c.z));
+}
+
+// Computes the bone's world-space head, unit direction and length from its animated world transform
+bool animatedTailOf(int child, const glm::mat4 &nodeWorld, const glm::mat4 &parentWorld,
+                    const std::vector<NodePose> &animPose, glm::vec3 &outHead, glm::vec3 &outDir, float &outLength) {
+  outHead = glm::vec3(nodeWorld[3]);
+  if (child >= 0) {
+    const glm::vec3 tail = glm::vec3(nodeWorld * glm::vec4(animPose[child].translation, 1.0f));
+    const glm::vec3 diff = tail - outHead;
+    outLength = glm::length(diff);
+    if (outLength > 1e-5f) {
+      outDir = diff / outLength;
+      return true;
+    }
+  }
+  const glm::vec3 parentPos = glm::vec3(parentWorld[3]);
+  const glm::vec3 diff = outHead - parentPos;
+  outLength = glm::length(diff);
+  if (outLength > 1e-5f) {
+    outDir = diff / outLength;
+    return true;
+  }
+  return false;
+}
+} // namespace
+
+void AnimationSystem::resetSpringBones(Entity entity) {
+  auto it = m_springStates.find(entity);
+  if (it != m_springStates.end())
+    it->second.needsReset = true;
+  auto posed = m_posed.find(entity);
+  if (posed != m_posed.end())
+    posed->second.due = 0.0f;
+}
+
+void AnimationSystem::prepareSpringBones(SpringState &state, const SpringBones &component,
+                                         const MeshAnimation &animation) {
+  if (state.animation == &animation && state.cachedChains == component.chains &&
+      state.cachedColliders == component.colliders)
+    return;
+
+  state.animation = &animation;
+  state.cachedChains = component.chains;
+  state.cachedColliders = component.colliders;
+  state.needsReset = true;
+  state.chains.clear();
+  state.colliders.clear();
+
+  const Skeleton &skeleton = animation.skeleton;
+  const size_t nodeCount = skeleton.nodes.size();
+
+  auto warnMissing = [&](const std::string &name) {
+    if (state.warnedMissing.insert(name).second)
+      LOG_W("[Animation] springBones: bone \"%s\" is not in the skeleton", name.c_str());
+  };
+
+  std::vector<uint8_t> isJoint(nodeCount, 0);
+  for (int jointNode : skeleton.jointNodes)
+    if (jointNode >= 0 && static_cast<size_t>(jointNode) < nodeCount)
+      isJoint[jointNode] = 1;
+
+  // Prefer the first child joint with a non-zero rest offset; fall back to any child node (e.g. a rigid Tip)
+  auto firstChildOf = [&](int node) -> int {
+    int fallback = -1;
+    for (size_t i = 0; i < nodeCount; ++i) {
+      if (skeleton.nodes[i].parent != node)
+        continue;
+      if (glm::length(skeleton.nodes[i].translation) <= 1e-5f)
+        continue;
+      if (isJoint[i])
+        return static_cast<int>(i);
+      if (fallback < 0)
+        fallback = static_cast<int>(i);
+    }
+    return fallback;
+  };
+
+  std::vector<uint8_t> mark(nodeCount, 0);
+  for (const SpringChain &chain : component.chains) {
+    if (!chain.enabled || chain.root.empty())
+      continue;
+    const int rootNode = findSkeletonNode(skeleton, chain.root);
+    if (rootNode < 0) {
+      warnMissing(chain.root);
+      continue;
+    }
+
+    std::fill(mark.begin(), mark.end(), 0);
+    mark[rootNode] = 2; // 2 = root (not simulated), 1 = simulated descendant
+    for (int node : skeleton.order) {
+      const int parent = skeleton.nodes[node].parent;
+      if (parent >= 0 && mark[parent] != 0)
+        mark[node] = 1;
+    }
+
+    SpringState::Chain resolved;
+    resolved.root = rootNode;
+    resolved.stiffness = std::isfinite(chain.stiffness) ? std::max(chain.stiffness, 0.0f) : 1.0f;
+    resolved.drag = std::isfinite(chain.drag) ? std::clamp(chain.drag, 0.0f, 1.0f) : 0.4f;
+    resolved.gravity =
+        (std::isfinite(chain.gravity.x) && std::isfinite(chain.gravity.y) && std::isfinite(chain.gravity.z))
+            ? chain.gravity
+            : glm::vec3(0.0f, -1.0f, 0.0f);
+    resolved.radius = std::isfinite(chain.radius) ? std::max(chain.radius, 0.0f) : 0.02f;
+
+    for (int node : skeleton.order) {
+      if (mark[node] != 1)
+        continue;
+      SpringState::Node entry;
+      entry.node = node;
+      entry.child = firstChildOf(node);
+      resolved.nodes.push_back(entry);
+    }
+    if (!resolved.nodes.empty())
+      state.chains.push_back(std::move(resolved));
+  }
+
+  for (const SpringCollider &col : component.colliders) {
+    if (col.bone.empty())
+      continue;
+    const int boneNode = findSkeletonNode(skeleton, col.bone);
+    if (boneNode < 0) {
+      warnMissing(col.bone);
+      continue;
+    }
+    SpringState::Collider resolved;
+    resolved.bone = boneNode;
+    resolved.offset = col.offset;
+    resolved.tail = col.tail;
+    resolved.radius = std::isfinite(col.radius) ? std::max(col.radius, 0.0f) : 0.1f;
+    state.colliders.push_back(resolved);
+  }
+}
+
+void AnimationSystem::applySpringBones(const PoseJob &job, std::vector<NodePose> &pose, PoseScratch &scratch) const {
+  const Skeleton &skeleton = job.animation->skeleton;
+  SpringState &state = *job.springs;
+  if (state.chains.empty())
+    return;
+
+  computeGlobals(skeleton, pose, scratch.globals);
+
+  const glm::mat4 &world = job.world;
+  const glm::vec3 entityPos(world[3]);
+  const float entityScale = std::max({glm::length(glm::vec3(world[0])), glm::length(glm::vec3(world[1])),
+                                      glm::length(glm::vec3(world[2])), 1e-4f});
+
+  const glm::vec3 moved = entityPos - state.lastEntityPos;
+  const bool teleported = state.initialized && glm::dot(moved, moved) > kTeleportDistance2;
+  const bool reset = !state.initialized || state.needsReset || job.deltaTime > kResetDeltaTime || teleported;
+
+  auto isRagdollOwned = [&](int node) -> bool {
+    return job.external && job.external->weight >= 0.999f && node >= 0 &&
+           static_cast<size_t>(node) < job.external->active.size() && job.external->active[node] != 0;
+  };
+
+  if (reset) {
+    state.lastEntityPos = entityPos;
+    state.accumulator = 0.0f;
+    state.initialized = true;
+    state.needsReset = false;
+    for (SpringState::Chain &chain : state.chains) {
+      for (SpringState::Node &node : chain.nodes) {
+        const int parent = skeleton.nodes[node.node].parent;
+        const glm::mat4 nodeWorld = SkeletonPose::detail::affineProduct(world, scratch.globals[node.node]);
+        const glm::mat4 parentWorld =
+            parent >= 0 ? SkeletonPose::detail::affineProduct(world, scratch.globals[parent]) : world;
+        glm::vec3 head, dir;
+        float length = 0.0f;
+        if (animatedTailOf(node.child, nodeWorld, parentWorld, pose, head, dir, length))
+          node.current = node.previous = head + dir * length;
+        else
+          node.current = node.previous = head;
+        node.simulatedRotation = pose[node.node].rotation;
+      }
+    }
+    return;
+  }
+
+  if (job.deltaTime > 0.0f) {
+    state.lastEntityPos = entityPos;
+    state.accumulator += job.deltaTime;
+    int substeps = static_cast<int>((state.accumulator + 1e-5f) / kFixedStep);
+    if (substeps > kMaxSubsteps) {
+      substeps = kMaxSubsteps;
+      state.accumulator = 0.0f;
+    } else {
+      state.accumulator = std::max(0.0f, state.accumulator - static_cast<float>(substeps) * kFixedStep);
+    }
+
+    if (substeps > 0) {
+      scratch.springColliders.clear();
+      scratch.springColliders.reserve(state.colliders.size());
+      for (const SpringState::Collider &col : state.colliders) {
+        const glm::mat4 boneWorld = SkeletonPose::detail::affineProduct(world, scratch.globals[col.bone]);
+        scratch.springColliders.push_back(
+            {glm::vec3(boneWorld * glm::vec4(col.offset, 1.0f)), glm::vec3(boneWorld * glm::vec4(col.tail, 1.0f)),
+             col.radius * entityScale});
+      }
+
+      // World-space transforms of simulated nodes (scratch.animated reused as worldSimGlobals)
+      std::vector<glm::mat4> &worldSim = scratch.animated;
+      worldSim.resize(skeleton.nodes.size());
+
+      for (int step = 0; step < substeps; ++step) {
+        for (SpringState::Chain &chain : state.chains) {
+          worldSim[chain.root] = SkeletonPose::detail::affineProduct(world, scratch.globals[chain.root]);
+          const float chainRadius = chain.radius * entityScale;
+
+          for (SpringState::Node &node : chain.nodes) {
+            const int parent = skeleton.nodes[node.node].parent;
+            const glm::mat4 &parentWorld = parent >= 0 ? worldSim[parent] : world;
+            const glm::mat4 animNodeWorld =
+                SkeletonPose::detail::affineProduct(parentWorld, localMatrix(pose[node.node]));
+
+            glm::vec3 head, animDir;
+            float boneLength = 0.0f;
+            const bool validBone = animatedTailOf(node.child, animNodeWorld, parentWorld, pose, head, animDir, boneLength);
+
+            if (!validBone || isRagdollOwned(node.node)) {
+              node.simulatedRotation = pose[node.node].rotation;
+              node.current = node.previous = validBone ? head + animDir * boneLength : head;
+              worldSim[node.node] = animNodeWorld;
+              continue;
+            }
+
+            glm::vec3 next = node.current + (node.current - node.previous) * (1.0f - chain.drag) +
+                             animDir * (chain.stiffness * kFixedStep) + chain.gravity * kFixedStep;
+            glm::vec3 toNext = next - head;
+            float len2 = glm::dot(toNext, toNext);
+            next = head + (len2 > 1e-10f ? toNext / std::sqrt(len2) : animDir) * boneLength;
+
+            for (const PoseScratch::WorldCollider &col : scratch.springColliders) {
+              const glm::vec3 ab = col.b - col.a;
+              const float abLen2 = glm::dot(ab, ab);
+              const float t = abLen2 > 1e-10f ? std::clamp(glm::dot(next - col.a, ab) / abLen2, 0.0f, 1.0f) : 0.0f;
+              const glm::vec3 closest = col.a + ab * t;
+              const glm::vec3 delta = next - closest;
+              const float dist2 = glm::dot(delta, delta);
+              const float minDist = col.radius + chainRadius;
+              if (dist2 < minDist * minDist) {
+                const glm::vec3 normal = dist2 > 1e-10f ? delta / std::sqrt(dist2) : animDir;
+                next = closest + normal * minDist;
+                toNext = next - head;
+                len2 = glm::dot(toNext, toNext);
+                next = head + (len2 > 1e-10f ? toNext / std::sqrt(len2) : animDir) * boneLength;
+              }
+            }
+
+            node.previous = node.current;
+            node.current = next;
+
+            const glm::vec3 simVec = node.current - head;
+            const float simLen2 = glm::dot(simVec, simVec);
+            const glm::vec3 simDir = simLen2 > 1e-10f ? simVec / std::sqrt(simLen2) : animDir;
+            const glm::quat deltaWorld = rotationBetween(animDir, simDir);
+            const glm::quat parentRot = rotationOf(parentWorld);
+            const glm::quat simLocal =
+                glm::normalize(glm::inverse(parentRot) * deltaWorld * parentRot * pose[node.node].rotation);
+
+            node.simulatedRotation = simLocal;
+            NodePose simPose = pose[node.node];
+            simPose.rotation = simLocal;
+            worldSim[node.node] = SkeletonPose::detail::affineProduct(parentWorld, localMatrix(simPose));
+          }
+        }
+      }
+    }
+  }
+
+  // Apply the simulated local rotations (also when deltaTime == 0, so pausing holds the pose)
+  if (job.springWeight > 0.0f) {
+    for (const SpringState::Chain &chain : state.chains) {
+      for (const SpringState::Node &node : chain.nodes) {
+        if (isRagdollOwned(node.node))
+          continue;
+        if (job.springWeight >= 0.999f)
+          pose[node.node].rotation = node.simulatedRotation;
+        else
+          pose[node.node].rotation = glm::slerp(pose[node.node].rotation, node.simulatedRotation, job.springWeight);
+      }
+    }
+  }
+}
+
+void AnimationSystem::springBoneDebug(Entity entity, std::vector<SpringDebugSegment> &segments,
+                                      std::vector<SpringDebugCollider> &colliders) const {
+  segments.clear();
+  colliders.clear();
+  const auto stateIt = m_springStates.find(entity);
+  if (stateIt == m_springStates.end())
+    return;
+  const SpringState &state = stateIt->second;
+  if (!state.animation)
+    return;
+  const std::vector<glm::mat4> *globals = getNodeGlobals(entity);
+  const Transform *transform = m_componentManager.tryGet<Transform>(entity);
+  if (!globals || !transform || globals->size() != state.animation->skeleton.nodes.size())
+    return;
+
+  const glm::mat4 world = TransformSystem::calculateModelMatrix(*transform);
+  const float entityScale = std::max({glm::length(glm::vec3(world[0])), glm::length(glm::vec3(world[1])),
+                                      glm::length(glm::vec3(world[2])), 1e-4f});
+
+  for (const SpringState::Chain &chain : state.chains) {
+    for (const SpringState::Node &node : chain.nodes) {
+      const glm::mat4 nodeWorld = SkeletonPose::detail::affineProduct(world, (*globals)[node.node]);
+      const glm::vec3 head(nodeWorld[3]);
+      glm::vec3 tail = node.current;
+      if (!state.initialized) {
+        if (node.child >= 0) {
+          const glm::mat4 childWorld = SkeletonPose::detail::affineProduct(world, (*globals)[node.child]);
+          tail = glm::vec3(childWorld[3]);
+        } else {
+          const int parent = state.animation->skeleton.nodes[node.node].parent;
+          const glm::vec3 parentPos =
+              parent >= 0 ? glm::vec3(SkeletonPose::detail::affineProduct(world, (*globals)[parent])[3])
+                          : glm::vec3(world[3]);
+          tail = head + (head - parentPos);
+        }
+      }
+      segments.push_back({head, tail});
+    }
+  }
+
+  for (const SpringState::Collider &col : state.colliders) {
+    const glm::mat4 boneWorld = SkeletonPose::detail::affineProduct(world, (*globals)[col.bone]);
+    colliders.push_back({glm::vec3(boneWorld * glm::vec4(col.offset, 1.0f)),
+                         glm::vec3(boneWorld * glm::vec4(col.tail, 1.0f)), col.radius * entityScale});
+  }
+}

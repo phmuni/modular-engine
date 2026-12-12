@@ -579,6 +579,7 @@ void AnimationSystem::update(float deltaTime) {
 
   m_poseJobs.clear();
   m_layerPoses.clear();
+  const bool anySprings = m_componentManager.firstEntityWithComponent<SpringBones>() >= 0;
   m_componentManager.forEachComponent<Animator>([&](Entity entity, Animator &animator) {
     const Model *model = m_componentManager.tryGet<Model>(entity);
     const MeshAnimation *animation = model ? m_resourceSystem.getMesh(model->meshHandle).getAnimation() : nullptr;
@@ -663,7 +664,8 @@ void AnimationSystem::update(float deltaTime) {
                         baseEvents.state ? &baseEvents : nullptr, extract.node >= 0 ? &extract : nullptr);
     if (extract.node >= 0 && deltaTime > 0.0f)
       handOverRootMotion(entity, extract);
-    const bool postPass = !m_overrides.empty() || !m_lookAts.empty();
+    const SpringBones *springs = anySprings ? m_componentManager.tryGet<SpringBones>(entity) : nullptr;
+    const bool postPass = !m_overrides.empty() || !m_lookAts.empty() || springs != nullptr;
     if (!job.posed && !hasLayers && !postPass) {
       if (!kept)
         m_poseJobs.push_back(job); // the rest pose
@@ -701,6 +703,17 @@ void AnimationSystem::update(float deltaTime) {
         }
       }
     }
+    if (springs) {
+      SpringState &state = m_springStates[entity];
+      state.seen = true;
+      prepareSpringBones(state, *springs, *animation);
+      if (!state.chains.empty()) {
+        job.springs = &state;
+        job.springWeight = std::clamp(springs->weight, 0.0f, 1.0f);
+        if (const Transform *transform = m_componentManager.tryGet<Transform>(entity))
+          job.world = TransformSystem::calculateModelMatrix(*transform);
+      }
+    }
     if (!kept)
       m_poseJobs.push_back(job);
   });
@@ -728,6 +741,12 @@ void AnimationSystem::update(float deltaTime) {
     it = it->second.seen ? std::next(it) : m_footStates.erase(it);
   for (auto &[entity, footState] : m_footStates)
     footState.seen = false;
+  if (!m_springStates.empty()) {
+    for (auto it = m_springStates.begin(); it != m_springStates.end();)
+      it = it->second.seen ? std::next(it) : m_springStates.erase(it);
+    for (auto &[entity, springState] : m_springStates)
+      springState.seen = false;
+  }
   for (auto it = m_posed.begin(); it != m_posed.end();) {
     if (it->second.update == m_updates) {
       ++it;
@@ -922,7 +941,7 @@ void AnimationSystem::pose(const PoseJob &job, PoseScratch &scratch) const {
   std::vector<NodePose> &pose = scratch.pose;
   if (job.posed) {
     posePlayback(animation, job.base, nullptr, pose, scratch);
-  } else if (!job.layerCount && !job.footRig && !job.look && !job.external) {
+  } else if (!job.layerCount && !job.footRig && !job.look && !job.external && !job.springs) {
     *job.joints = animation.restJointMatrices;
     *job.globals = animation.restGlobals;
     return;
@@ -937,6 +956,8 @@ void AnimationSystem::pose(const PoseJob &job, PoseScratch &scratch) const {
     applyLookAt(job.entity, *job.look, animation, job.deltaTime, pose, scratch);
   if (job.external)
     applyPoseOverride(*job.external, animation, pose, scratch);
+  if (job.springs)
+    applySpringBones(job, pose, scratch);
   SkeletonPose::jointMatrices(animation.skeleton, pose, *job.globals, *job.joints);
 }
 

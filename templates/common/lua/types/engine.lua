@@ -688,6 +688,38 @@ function Entity:setRagdollSettings(settings) end
 ---Removes the character's ragdoll settings.
 function Entity:removeRagdollSettings() end
 
+---A sphere (tail == offset) or capsule (offset to tail) collider attached to a bone of the same skeleton, in that bone's space.
+---@class SpringColliderOptions
+---@field bone? string Skeleton bone name to attach the collider to
+---@field offset? vec3 Start point in the bone's space (model units). Defaults to vec3(0, 0, 0)
+---@field tail? vec3 End point in the bone's space (model units); equal to offset for a sphere. Defaults to vec3(0, 0, 0)
+---@field radius? number Radius in model units (entity scale applies, bone scale does not). Defaults to 0.1
+
+---A spring bone chain: every skeleton node below `root` swings while `root` itself stays as animated.
+---@class SpringChainOptions
+---@field root? string Root bone name of the chain (its descendants are simulated)
+---@field stiffness? number How strongly each bone returns to its animated direction (0: rope). Defaults to 1
+---@field drag? number Velocity damping per step (0..1; 1: no swing). Defaults to 0.4
+---@field gravity? vec3 World gravity vector in world units/s^2. Defaults to vec3(0, -1, 0)
+---@field radius? number Bone thickness against colliders in model units. Defaults to 0.02
+---@field enabled? boolean Whether the chain is simulated. Defaults to true
+
+---Options for Entity:setSpringBones (and `springBones` in engine.create): secondary motion for capes, hair, ropes, tails and banners (README, "Spring bones").
+---@class SpringBonesOptions
+---@field chains? SpringChainOptions[] Chains of bones to simulate
+---@field colliders? SpringColliderOptions[] Sphere or capsule colliders shared by every chain
+---@field weight? number Blend of the simulated pose over the animated one (0..1). Defaults to 1
+
+---Adds or updates spring bones on an animated model (adding an Animator if needed so its rest pose is simulated).
+---@param settings SpringBonesOptions
+function Entity:setSpringBones(settings) end
+
+---Removes the entity's spring bones.
+function Entity:removeSpringBones() end
+
+---Snaps every spring bone chain back to the animated pose on the next update (no velocity, no swing).
+function Entity:resetSpringBones() end
+
 ---Cubemap (the "Cubemap" component, made in the editor): captures what is around the entity and writes it to
 ---the probe's file under assets/probes/, setting its bakedPath, so saving the scene keeps it. Returns false when the
 ---entity is not a probe, the capture failed or the file could not be written. Does nothing while the editor is testing.
@@ -753,6 +785,7 @@ function Entity:sound(path, volume, pitch) end
 ---@field collision? boolean Adds collision from its model
 ---@field hitbox? HitboxOptions|boolean Adds a swept weapon capsule hitbox (true fits it to the model)
 ---@field ragdoll? RagdollSettings|boolean Adds the ragdoll settings of a humanoid (true: the defaults)
+---@field springBones? SpringBonesOptions Adds spring bone chains and colliders to an animated model
 ---@field socket? SocketOptions Follows a bone of another entity's skeleton; `position`, `rotation` and `scale` are then relative to the bone
 ---@field script? string Script path relative to assets/ ("scripts/coin.lua")
 ---@field tags? string[] Tags to give it, e.g. {"enemy"}

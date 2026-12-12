@@ -18,6 +18,7 @@
 #include "systems/inverseKinematics.h"
 #include "systems/teleportOptions.h"
 #include "components/ragdoll.h"
+#include "components/springBones.h"
 #include "systems/ragdollOptions.h"
 #include <cstdint>
 #include <glm/glm.hpp>
@@ -305,6 +306,10 @@ public:
   // it a humanoid still goes limp, with the defaults.
   void setRagdollSettings(const RagdollSettings &settings);
   void removeRagdollSettings();
+  // Spring bones (components/springBones.h): secondary motion for capes, hair, ropes, tails and banners
+  void setSpringBones(const SpringBones &springs);
+  void removeSpringBones();
+  void resetSpringBones();
   // Its AudioSource (see components/audioSource.h): the sound attached to it, heard from where the entity is as it
   // moves. All of these do nothing without one (add it in the editor, or with the builder's withSound). playAudio
   // starts it over (or continues it after pauseAudio), stopAudio stops and rewinds it. Volume is 1 for normal,
@@ -360,6 +365,7 @@ struct EntityDesc {
   bool collision = false; // a Collision box that hugs the model (see Engine::fitCollisionToModel)
   std::optional<HitboxOptions> hitbox; // a swept weapon capsule (see GameEntity::setHitbox)
   std::optional<RagdollSettings> ragdoll; // ragdoll settings for a humanoid (see GameEntity::setRagdollSettings)
+  std::optional<SpringBones> springBones; // spring bone chains and colliders (see GameEntity::setSpringBones)
   std::optional<SocketDesc> socket;    // follows a bone; position, rotation and scale are relative to it
   // A walking character (see CharacterController): radius, height, maxSlope and stepHeight; the Transform is the
   // capsule's middle. A character is its own physics body, so it replaces `body` when both are given.

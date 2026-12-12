@@ -356,6 +356,17 @@ void Engine::setRagdollSettings(Entity entity, const RagdollSettings &settings) 
 
 void Engine::removeRagdollSettings(Entity entity) { removeComponent<RagdollSettings>(entity); }
 
+void Engine::setSpringBones(Entity entity, const SpringBones &springs) {
+  SpringBones &target = has<SpringBones>(entity) ? get<SpringBones>(entity) : addComponent<SpringBones>(entity);
+  target = springs;
+  if (!has<Animator>(entity))
+    addComponent<Animator>(entity);
+}
+
+void Engine::removeSpringBones(Entity entity) { removeComponent<SpringBones>(entity); }
+
+void Engine::resetSpringBones(Entity entity) { m_systemManager.getSystem<AnimationSystem>().resetSpringBones(entity); }
+
 Entity Engine::createCameraEntity(std::string_view name, glm::vec3 position, float yaw, float pitch, float fov,
                                   bool isActive) {
   return m_systemManager.getSystem<SceneSystem>().createCameraEntity(std::string(name), position, yaw, pitch, fov,
@@ -454,6 +465,7 @@ bool Engine::hasComponent(Entity entity, std::string_view component) {
   if (component == "Joint") return has<Joint>(entity);
   if (component == "Hitbox") return has<Hitbox>(entity);
   if (component == "Ragdoll") return has<RagdollSettings>(entity);
+  if (component == "SpringBones") return has<SpringBones>(entity);
   if (component == "Parent") return has<Parent>(entity);
   if (component == "NavAgent") return has<NavAgent>(entity);
   if (component == "Collision") return has<Collision>(entity);
@@ -530,6 +542,8 @@ GameEntity Engine::create(std::string_view name, const EntityDesc &desc) {
     created.setHitbox(*desc.hitbox);
   if (desc.ragdoll)
     created.setRagdollSettings(*desc.ragdoll);
+  if (desc.springBones)
+    created.setSpringBones(*desc.springBones);
   if (!desc.layer.empty())
     created.setLayer(desc.layer);
   for (const std::string &tag : desc.tags)

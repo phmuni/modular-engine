@@ -673,6 +673,21 @@ void GameEntity::removeRagdollSettings() {
     m_engine->removeRagdollSettings(m_id);
 }
 
+void GameEntity::setSpringBones(const SpringBones &springs) {
+  if (m_engine)
+    m_engine->setSpringBones(m_id, springs);
+}
+
+void GameEntity::removeSpringBones() {
+  if (m_engine)
+    m_engine->removeSpringBones(m_id);
+}
+
+void GameEntity::resetSpringBones() {
+  if (m_engine)
+    m_engine->resetSpringBones(m_id);
+}
+
 bool GameEntity::rootMotionActive() const { return m_engine && m_engine->rootMotionActive(m_id); }
 
 glm::vec3 GameEntity::rootMotionDelta() const {

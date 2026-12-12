@@ -2,6 +2,7 @@
 // Skeletal animation: poses the skeleton of every animated model with an Animator from its clip (crossfading between
 // two while switching) and keeps the joint matrices the renderer skins with.
 
+#include "components/springBones.h"
 #include "foundation/core/workerPool.h"
 #include "foundation/ecs/componentManager.h"
 #include "rendering/resources/skeletonPose.h"
@@ -19,6 +20,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 class ResourceSystem;
@@ -152,6 +154,21 @@ public:
   void clearLookAt(Entity entity);
   // Whether it is turning toward something (not while easing out after clearLookAt)
   bool isLookingAt(Entity entity) const;
+
+  // Spring bones (README, "Spring bones"): snaps every chain of the entity back to the animated pose on the next
+  // update (no velocity, no swing), e.g. after moving a character by hand.
+  void resetSpringBones(Entity entity);
+
+  // World-space bone segments and colliders of the entity's spring bones, for Debug views > Show spring bones
+  struct SpringDebugSegment {
+    glm::vec3 head{0.0f}, tail{0.0f};
+  };
+  struct SpringDebugCollider {
+    glm::vec3 a{0.0f}, b{0.0f};
+    float radius = 0.0f;
+  };
+  void springBoneDebug(Entity entity, std::vector<SpringDebugSegment> &segments,
+                       std::vector<SpringDebugCollider> &colliders) const;
 
   // A pose from outside (the ragdoll): the model-space transform of each node flagged in `active`, taken in place of the
   // animation's by `weight` (1: all of it, 0 or less: none), in nodes' skeleton order and not scaled. Kept until
@@ -293,6 +310,7 @@ private:
   struct FootState;
   struct LookAtState;
   struct PoseOverride;
+  struct SpringState;
   struct PoseJob {
     Entity entity = -1;
     const MeshAnimation *animation = nullptr;
@@ -305,13 +323,21 @@ private:
     float footMaxStep = 0.0f;
     LookAtState *look = nullptr;
     const PoseOverride *external = nullptr;
+    SpringState *springs = nullptr;
+    float springWeight = 0.0f;
+    glm::mat4 world{1.0f};
     float deltaTime = 0.0f;                                       // since it was last posed
     std::vector<glm::mat4> *globals = nullptr, *joints = nullptr; // where the result goes
   };
   // What one thread poses with
   struct alignas(64) PoseScratch {
+    struct WorldCollider {
+      glm::vec3 a{0.0f}, b{0.0f};
+      float radius = 0.0f;
+    };
     std::vector<NodePose> pose, blend, fade, layer;
     std::vector<glm::mat4> globals, animated;
+    std::vector<WorldCollider> springColliders;
   };
   std::vector<PoseJob> m_poseJobs;     // this frame's
   std::vector<LayerPose> m_layerPoses; // the jobs' layers
@@ -465,6 +491,45 @@ private:
   std::unordered_map<Entity, PoseOverride> m_overrides;
   static void applyPoseOverride(const PoseOverride &external, const MeshAnimation &animation,
                                 std::vector<NodePose> &pose, PoseScratch &scratch);
+
+  // ---- Spring bones (animationSystemSprings.cpp) ----
+  struct SpringState {
+    struct Node {
+      int node = -1;
+      int child = -1; // first child node in the skeleton, or -1 for a leaf
+      glm::vec3 current{0.0f};
+      glm::vec3 previous{0.0f};
+      glm::quat simulatedRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    };
+    struct Chain {
+      int root = -1;
+      float stiffness = 1.0f;
+      float drag = 0.4f;
+      glm::vec3 gravity{0.0f, -1.0f, 0.0f};
+      float radius = 0.02f;
+      std::vector<Node> nodes; // descendants of root, parents first
+    };
+    struct Collider {
+      int bone = -1;
+      glm::vec3 offset{0.0f};
+      glm::vec3 tail{0.0f};
+      float radius = 0.1f;
+    };
+    const MeshAnimation *animation = nullptr;
+    std::vector<SpringChain> cachedChains;
+    std::vector<SpringCollider> cachedColliders;
+    std::unordered_set<std::string> warnedMissing;
+    std::vector<Chain> chains;
+    std::vector<Collider> colliders;
+    glm::vec3 lastEntityPos{0.0f};
+    float accumulator = 0.0f;
+    bool initialized = false;
+    bool needsReset = false;
+    bool seen = false;
+  };
+  std::unordered_map<Entity, SpringState> m_springStates;
+  static void prepareSpringBones(SpringState &state, const SpringBones &component, const MeshAnimation &animation);
+  void applySpringBones(const PoseJob &job, std::vector<NodePose> &pose, PoseScratch &scratch) const;
 
   std::unordered_map<Entity, std::vector<glm::mat4>> m_joints;
   std::unordered_map<Entity, std::vector<glm::mat4>> m_nodeGlobals;

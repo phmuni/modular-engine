@@ -100,6 +100,84 @@ RagdollSettings LuaBindings::ragdollSettings(const sol::table &table) {
   return settings;
 }
 
+// entity:setSpringBones's and engine.create's `springBones` table as the component (components/springBones.h)
+SpringBones LuaBindings::springBones(const sol::table &table) {
+  SpringBones result;
+  auto requireNumber = [](const sol::table &t, const char *key, const char *where, float fallback) -> float {
+    const sol::object obj = t[key];
+    if (!obj.valid() || obj.get_type() == sol::type::lua_nil)
+      return fallback;
+    if (obj.get_type() != sol::type::number)
+      throw sol::error(std::string(where) + ": " + key + " must be a number");
+    return obj.as<float>();
+  };
+  auto requireString = [](const sol::table &t, const char *key, const char *where, const std::string &fallback) -> std::string {
+    const sol::object obj = t[key];
+    if (!obj.valid() || obj.get_type() == sol::type::lua_nil)
+      return fallback;
+    if (obj.get_type() != sol::type::string)
+      throw sol::error(std::string(where) + ": " + key + " must be a string");
+    return obj.as<std::string>();
+  };
+  auto requireBool = [](const sol::table &t, const char *key, const char *where, bool fallback) -> bool {
+    const sol::object obj = t[key];
+    if (!obj.valid() || obj.get_type() == sol::type::lua_nil)
+      return fallback;
+    if (obj.get_type() != sol::type::boolean)
+      throw sol::error(std::string(where) + ": " + key + " must be a boolean");
+    return obj.as<bool>();
+  };
+  auto requireVec3 = [](const sol::table &t, const char *key, const char *where, const glm::vec3 &fallback) -> glm::vec3 {
+    const sol::object obj = t[key];
+    if (!obj.valid() || obj.get_type() == sol::type::lua_nil)
+      return fallback;
+    if (!obj.is<glm::vec3>())
+      throw sol::error(std::string(where) + ": " + key + " must be a vec3");
+    return obj.as<glm::vec3>();
+  };
+
+  result.weight = requireNumber(table, "weight", "setSpringBones", result.weight);
+
+  const sol::object chainsObj = table["chains"];
+  if (chainsObj.valid() && chainsObj.get_type() != sol::type::lua_nil) {
+    if (chainsObj.get_type() != sol::type::table)
+      throw sol::error("setSpringBones: chains must be a table");
+    const sol::table chainsTable = chainsObj.as<sol::table>();
+    for (const auto &entry : chainsTable) {
+      if (entry.second.get_type() != sol::type::table)
+        throw sol::error("setSpringBones: chains entry must be a table");
+      const sol::table ct = entry.second.as<sol::table>();
+      SpringChain chain;
+      chain.root = requireString(ct, "root", "setSpringBones.chains", chain.root);
+      chain.stiffness = requireNumber(ct, "stiffness", "setSpringBones.chains", chain.stiffness);
+      chain.drag = requireNumber(ct, "drag", "setSpringBones.chains", chain.drag);
+      chain.gravity = requireVec3(ct, "gravity", "setSpringBones.chains", chain.gravity);
+      chain.radius = requireNumber(ct, "radius", "setSpringBones.chains", chain.radius);
+      chain.enabled = requireBool(ct, "enabled", "setSpringBones.chains", chain.enabled);
+      result.chains.push_back(std::move(chain));
+    }
+  }
+
+  const sol::object collidersObj = table["colliders"];
+  if (collidersObj.valid() && collidersObj.get_type() != sol::type::lua_nil) {
+    if (collidersObj.get_type() != sol::type::table)
+      throw sol::error("setSpringBones: colliders must be a table");
+    const sol::table collidersTable = collidersObj.as<sol::table>();
+    for (const auto &entry : collidersTable) {
+      if (entry.second.get_type() != sol::type::table)
+        throw sol::error("setSpringBones: colliders entry must be a table");
+      const sol::table ct = entry.second.as<sol::table>();
+      SpringCollider collider;
+      collider.bone = requireString(ct, "bone", "setSpringBones.colliders", collider.bone);
+      collider.offset = requireVec3(ct, "offset", "setSpringBones.colliders", collider.offset);
+      collider.tail = requireVec3(ct, "tail", "setSpringBones.colliders", collider.tail);
+      collider.radius = requireNumber(ct, "radius", "setSpringBones.colliders", collider.radius);
+      result.colliders.push_back(std::move(collider));
+    }
+  }
+  return result;
+}
+
 // engine.create's table as the description the C++ side takes (see EntityDesc for the fields)
 HitboxOptions LuaBindings::hitboxOptions(const sol::optional<sol::table> &table) {
   HitboxOptions options;
@@ -179,6 +257,12 @@ EntityDesc LuaBindings::entityDesc(const sol::optional<sol::table> &options) {
     desc.ragdoll = ragdollSettings(*rd);
   else if (o.get_or("ragdoll", false))
     desc.ragdoll = RagdollSettings();
+  const sol::object sb = o["springBones"];
+  if (sb.valid() && sb.get_type() != sol::type::lua_nil) {
+    if (sb.get_type() != sol::type::table)
+      throw sol::error("create: springBones must be a table");
+    desc.springBones = springBones(sb.as<sol::table>());
+  }
   desc.script = o.get_or<std::string>("script", "");
   desc.layer = o.get_or<std::string>("layer", "");
   // character = true for the defaults, or { radius, height, maxSlope, stepHeight } (every field optional)

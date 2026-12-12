@@ -506,6 +506,10 @@ void LuaBindings::bindEntity() {
       // setRagdollSettings{ asset, massScale, startLimp, blendBack } adds or updates the character's settings
       "setRagdollSettings", [this](GameEntity &e, sol::table settings) { e.setRagdollSettings(ragdollSettings(settings)); },
       "removeRagdollSettings", &GameEntity::removeRagdollSettings,
+      // setSpringBones{ chains, colliders, weight } adds or updates secondary motion chains on an animated model
+      "setSpringBones", [this](GameEntity &e, sol::table settings) { e.setSpringBones(springBones(settings)); },
+      "removeSpringBones", &GameEntity::removeSpringBones,
+      "resetSpringBones", &GameEntity::resetSpringBones,
       // The entity's AudioSource: audioPlaying is read-only, the others read and write
       "playAudio", &GameEntity::playAudio,
       "stopAudio", &GameEntity::stopAudio,

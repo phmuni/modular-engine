@@ -117,6 +117,7 @@ private:
   EntityDesc entityDesc(const sol::optional<sol::table> &options);
   HitboxOptions hitboxOptions(const sol::optional<sol::table> &options);
   RagdollSettings ragdollSettings(const sol::table &table);
+  SpringBones springBones(const sol::table &table);
   uint32_t layerMaskOf(const sol::table &names);
   QueryOptions queryOptions(const sol::optional<sol::table> &options);
   sol::table hitTable(const RayHit &hit);

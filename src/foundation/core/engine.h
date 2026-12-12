@@ -6,6 +6,7 @@
 #include "components/characterController.h"
 #include "components/hitbox.h"
 #include "components/ragdoll.h"
+#include "components/springBones.h"
 #include "components/parent.h"
 #include "components/rigidBody.h"
 #include "components/script.h"
@@ -427,6 +428,12 @@ public:
   // The ragdoll settings of an entity (components/ragdoll.h), added or updated, and removed
   void setRagdollSettings(Entity entity, const RagdollSettings &settings);
   void removeRagdollSettings(Entity entity);
+  // Spring bones (components/springBones.h, README "Spring bones"): adds or updates the component (adding an Animator
+  // if needed so its rest pose is simulated), removes it, or snaps every chain back to the animated pose on the next
+  // update.
+  void setSpringBones(Entity entity, const SpringBones &springs);
+  void removeSpringBones(Entity entity);
+  void resetSpringBones(Entity entity);
   // Bodies that started touching during the last update, one of them with component A and the other with B (each
   // pair once, A's first), e.g. forEachContact<Player, Coin>
   template <typename A, typename B, typename Fn> void forEachContact(Fn &&fn) {
