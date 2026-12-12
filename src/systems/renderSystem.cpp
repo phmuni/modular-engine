@@ -2195,8 +2195,14 @@ void RenderSystem::prepareSceneShaders(ComponentManager &componentManager, Resou
   std::vector<uint32_t> transparentShaders;
 
   componentManager.forEachComponent<Model>([&](Entity, Model &model) {
+    // The same models updateImpostors may turn into pictures when far: forced ones, and Auto ones with LOD on a static
+    // mesh of at least 128 triangles (kMinMeshTriangles there; the full mesh here, so this may compile one too many)
     if (model.impostor == ImpostorMode::Yes)
       needImpostor = true;
+    else if (!needImpostor && model.impostor == ImpostorMode::Auto && model.lod) {
+      const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
+      needImpostor = !mesh.isSkinned() && mesh.lodTriangles(0) >= 128;
+    }
     for (uint32_t matHandle : model.materialHandles) {
       const Material &mat = resourceSystem.getMaterial(matHandle);
       const uint32_t sh = mat.getShaderHandle();

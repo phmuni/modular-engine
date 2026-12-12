@@ -316,3 +316,66 @@ TEST_CASE(shader_hot_reload_only_rebuilds_compiled_variants) {
   CHECK(!resources.isLitVariantCompiled(LitVariant::Impostor));
   CHECK(!resources.isLitVariantCompiled(LitVariant::TransparentSsr));
 }
+
+// A model that can become an impostor when far (Auto, LOD on, a static mesh of at least 128 triangles) has the impostor
+// variants ready after load; one marked "impostor": false (and a small mesh) does not need them
+TEST_CASE(shader_impostor_variants_prepared_for_auto_models) {
+  const std::string farScene = writeTempScene("auto_impostor", R"({
+    "format": "modular-engine-scene", "version": 2,
+    "entities": [
+      {"name": "Cam", "components": {"Transform": {"position": [0, 1, 8]}, "Camera": {"active": true}}},
+      {"name": "Ball", "components": {"Transform": {"position": [0, 0, 0]}, "Model": {"path": "models/sphere/sphere.obj"}}}
+    ]
+  })");
+  const std::string offScene = writeTempScene("no_impostor", R"({
+    "format": "modular-engine-scene", "version": 2,
+    "entities": [
+      {"name": "Cam", "components": {"Transform": {"position": [0, 1, 8]}, "Camera": {"active": true}}},
+      {"name": "Ball", "components": {"Transform": {"position": [0, 0, 0]},
+                                      "Model": {"path": "models/sphere/sphere.obj", "impostor": false}}},
+      {"name": "Box", "components": {"Transform": {"position": [2, 0, 0]}, "Model": {"path": "models/box/box.obj"}}}
+    ]
+  })");
+  engine.loadScene(offScene);
+  steps.until([&engine]() { return !engine.isLoadingScene(); }, "scene without impostors to load", 300);
+  steps.step(1, [&engine, farScene]() {
+    const auto &resources = engine.getSystemManager().getSystem<ResourceSystem>();
+    CHECK(!resources.isLitVariantCompiled(LitVariant::ImpostorCapture));
+    CHECK(!resources.isLitVariantCompiled(LitVariant::NoBakedImpostor));
+    engine.loadScene(farScene);
+  });
+  steps.until([&engine]() { return !engine.isLoadingScene(); }, "scene with an Auto impostor model to load", 300);
+  steps.step(1, [&engine]() {
+    const auto &resources = engine.getSystemManager().getSystem<ResourceSystem>();
+    CHECK(resources.isLitVariantCompiled(LitVariant::ImpostorCapture));
+    CHECK(resources.isLitVariantCompiled(LitVariant::NoBakedImpostor));
+  });
+}
+
+// An additive scene (and so a streamed area, which loads the same way) prepares the variants it brings before its
+// first frame, not on demand while the game runs
+TEST_CASE(shader_variants_prepared_for_additive_scene) {
+  const std::string baseScene = writeTempScene(
+      "additive_base", R"({"format":"modular-engine-scene","version":2,"entities":[
+        {"name": "Cam", "components": {"Transform": {"position": [0, 4, 8]}, "Camera": {"active": true}}}]})");
+  const std::string extraScene = writeTempScene(
+      "additive_terrain", R"({"format":"modular-engine-scene","version":2,"entities":[
+        {"name": "Ground", "components": {"Transform": {"position": [0, 0, 0]},
+                                          "Terrain": {"size": 16.0, "height": 2.0, "resolution": 17}}}]})");
+  auto countAfterLoad = std::make_shared<int>(0);
+  engine.loadScene(baseScene);
+  steps.until([&engine]() { return !engine.isLoadingScene(); }, "base scene to load", 300);
+  steps.step(1, [&engine, extraScene]() {
+    CHECK(!engine.getSystemManager().getSystem<ResourceSystem>().isLitVariantCompiled(LitVariant::NoBakedTerrain));
+    engine.loadSceneAdditive(extraScene);
+  });
+  steps.until([&engine]() { return !engine.isLoadingScene(); }, "additive terrain scene to load", 300);
+  steps.step(1, [&engine, countAfterLoad]() {
+    const auto &resources = engine.getSystemManager().getSystem<ResourceSystem>();
+    CHECK(resources.isLitVariantCompiled(LitVariant::NoBakedTerrain));
+    *countAfterLoad = resources.shaderCompileCount();
+  });
+  steps.step(3, [&engine, countAfterLoad]() {
+    CHECK_EQ(engine.getSystemManager().getSystem<ResourceSystem>().shaderCompileCount(), *countAfterLoad);
+  });
+}
