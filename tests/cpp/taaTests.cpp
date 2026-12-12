@@ -8,8 +8,10 @@
 #include "foundation/core/engine.h"
 #include "picture.h"
 #include "systems/renderSystem.h"
+#include "systems/resourceSystem.h"
 #include "testing.h"
 #include <cmath>
+#include <fstream>
 #include <glad/glad.h>
 #include <memory>
 
@@ -219,5 +221,114 @@ TEST_CASE(taa_with_the_other_options) {
   steps.step(3, [&engine]() {
     CHECK(engine.taa());
     CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
+  });
+}
+
+namespace {
+void writeShaderFile(const std::string &path, const char *content) {
+  std::ofstream out(path);
+  out << content;
+}
+
+const char *kSlideVertexShader = R"(
+uniform float speed = 6.28318530718;
+uniform float amplitude = 2.0;
+void vertex(inout VertexData v) {
+    v.position.x += sin(time * speed) * amplitude;
+}
+)";
+
+// Compiles in the lit vertex shader (which declares `useInstancing`), fails in motion.vert
+const char *kLitOnlyVertexShader = R"(
+void vertex(inout VertexData v) {
+    v.position.x += float(useInstancing) * 0.001;
+}
+)";
+} // namespace
+
+TEST_CASE(taa_follows_what_vertex_moves) {
+  const std::string file = testing::tempDir("taa_vertex_moves") + "/slide.glsl";
+  writeShaderFile(file, kSlideVertexShader);
+  steps.step(0, [&engine, file]() {
+    engine.setWindowSize(640, 360);
+    engine.setMsaa(0);
+    engine.setSsao(false);
+    engine.setState(Toggle::Shadows, false);
+    engine.setState(Toggle::Bloom, false);
+    look(engine, glm::vec3(0.0f));
+    engine.setTaa(true);
+    GameEntity quad = engine.create("Quad", Desc("box").at(0, 0, -8).size(1.0f, 1.0f, 0.1f));
+    quad.setShader(file);
+  });
+  steps.step(5, [&engine]() {
+    CHECK_EQ(renderOf(engine).taaMovingModels(), 1);
+    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
+  });
+  steps.step(1, [&engine]() { CHECK_EQ(renderOf(engine).taaMovingModels(), 1); });
+  steps.step(1, [&engine]() { CHECK_EQ(renderOf(engine).taaMovingModels(), 1); });
+}
+
+TEST_CASE(taa_vertex_motion_leaves_no_trail) {
+  const std::string dir = testing::tempDir("taa_vertex_trail");
+  const std::string file = dir + "/slide.glsl";
+  writeShaderFile(file, kSlideVertexShader);
+  steps.step(0, [&engine, file]() {
+    engine.setWindowSize(640, 360);
+    engine.setMsaa(0);
+    engine.setSsao(false);
+    engine.setState(Toggle::Shadows, false);
+    engine.setState(Toggle::Bloom, false);
+    look(engine, glm::vec3(0.0f));
+    GameEntity quad = engine.create("Quad", Desc("box").at(0, 0, -8).size(1.0f, 1.0f, 0.1f));
+    quad.setShader(file);
+  });
+  // Capture at frame 20 with TAA off, then turn TAA on and capture 60 frames (one full 1s period) later
+  steps.step(20, [&engine, dir]() { engine.captureScreenshot(dir + "/off.bmp"); });
+  steps.step(1, [&engine]() { engine.setTaa(true); });
+  steps.step(59, [&engine, dir]() { engine.captureScreenshot(dir + "/on.bmp"); });
+  steps.step(2, [dir]() {
+    const Picture off = readPicture(dir + "/off.bmp"), on = readPicture(dir + "/on.bmp");
+    CHECK_EQ(litAway(on, off), 0);
+    CHECK_EQ(litAway(off, on), 0);
+    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
+  });
+}
+
+TEST_CASE(taa_vertex_motion_compile_failure_falls_back) {
+  const std::string dir = testing::tempDir("taa_vertex_fail");
+  const std::string file = dir + "/lit_only.glsl";
+  writeShaderFile(file, kLitOnlyVertexShader);
+  steps.step(0, [&engine, file]() {
+    engine.setWindowSize(640, 360);
+    engine.setMsaa(0);
+    engine.setSsao(false);
+    engine.setState(Toggle::Shadows, false);
+    engine.setState(Toggle::Bloom, false);
+    look(engine, glm::vec3(0.0f));
+    engine.setTaa(true);
+    GameEntity quad = engine.create("Quad", Desc("box").at(0, 0, -8).size(1.5f, 1.5f, 0.1f));
+    quad.setShader(file);
+  });
+  steps.step(4, [&engine, file]() {
+    auto &resources = engine.getSystemManager().getSystem<ResourceSystem>();
+    const CustomShader *custom = resources.findCustomShader(file);
+    CHECK(custom != nullptr);
+    CHECK(custom->ok);
+    CHECK(custom->motionFailed);
+    CHECK_EQ(custom->motionHandle, 0u);
+    Shader::resetCompileStats();
+  });
+  steps.step(4, [&engine, dir]() {
+    // Must not keep recompiling/logging on subsequent frames
+    CHECK_EQ(Shader::takeCompileStats().programs, 0);
+    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
+    engine.captureScreenshot(dir + "/fallback.bmp");
+  });
+  steps.step(2, [dir]() {
+    const Picture pic = readPicture(dir + "/fallback.bmp");
+    float brightest = 0.0f;
+    for (const glm::vec3 &p : pic.pixels)
+      brightest = std::max(brightest, lightOf(p));
+    CHECK(brightest > 40.0f); // the quad still renders
   });
 }

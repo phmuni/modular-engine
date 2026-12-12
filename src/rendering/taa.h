@@ -26,6 +26,10 @@ public:
   // Binds the target and the program of what moves; then draw each model that moved, instanced, with the attributes
   // motion.vert takes
   void beginMotion(GLuint sceneDepth);
+  // Switches back to the plain motion program after a custom vertex() motion draw
+  void useMotionShader() const { m_motionShader->use(); }
+  // Binds a custom vertex() motion program and sets the shared motion uniforms and frame times
+  void configureMotionShader(Shader &shader, GLuint sceneDepth, float nowTime, float beforeTime) const;
   // The joints of the last frame, for the models that move by them
   JointBuffer &beforeJoints();
   // Blends the frame into the picture; returns it (RGBA16F, the size given to begin)

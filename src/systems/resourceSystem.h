@@ -62,6 +62,11 @@ struct CustomShader {
   // surface() may discard. 0 when the file says `#pragma noshadow` or the variant did not compile, in which case the
   // part casts a shadow from its original geometry (or none, for noshadow).
   uint32_t shadowHandle = 0;
+  // The TAA motion-pass variant (motion.vert with vertex() injected), compiled lazily on first use. 0 when the file
+  // has no vertex(), not yet needed, or compilation failed (in which case motionFailed is true and the part falls back
+  // to rigid/skinned motion).
+  uint32_t motionHandle = 0;
+  bool motionFailed = false;
 };
 
 class ResourceSystem : public BaseSystem {
@@ -195,6 +200,9 @@ public:
     auto it = m_customByHandle.find(shaderHandle);
     return it == m_customByHandle.end() ? nullptr : it->second;
   }
+  // Returns the TAA motion shader handle for a custom vertex() shader, compiling it lazily on first use (0 on failure
+  // or when the shader has no vertex())
+  uint32_t customMotionHandle(uint32_t shaderHandle);
   bool hasCustomShaders() const { return !m_customByHandle.empty(); }
   // The shader file in use under this path (null when no material asked for it yet)
   const CustomShader *findCustomShader(std::string_view path) const;

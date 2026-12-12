@@ -1638,6 +1638,11 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
 
       // Opaque draws of the same mesh range with the same material go out as one instanced call; skinned models
       // too, each instance with where its pose starts in the joint buffer
+      const CustomShader *batchCustom =
+          resourceSystem.hasCustomShaders() ? resourceSystem.customShaderForHandle(shaderHandle) : nullptr;
+      const bool batchHasVertexMotion = batchCustom && batchCustom->code.hasVertex;
+      const uint32_t batchMotionShader =
+          taa && !depthPass && batchHasVertexMotion ? resourceSystem.customMotionHandle(shaderHandle) : 0;
       m_instanceItems.clear();
       for (Entity entity : batch) {
         auto *transform = componentManager.tryGet<Transform>(entity);
@@ -1658,7 +1663,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
         const InstanceData instance{modelMatrix, calculateNormalMatrix(modelMatrix), jointOffsetOf(entity),
                                     m_lightmaps.surfaceOf(entity)};
         InstanceData motion;
-        const bool moved = taa && !depthPass && movedSinceLastFrame(entity, modelMatrix, instance.jointOffset, motion);
+        const bool moved = taa && !depthPass &&
+                           movedSinceLastFrame(entity, modelMatrix, instance.jointOffset, motion, batchHasVertexMotion);
         const uint32_t probes = selectProbes(mesh, modelMatrix);
         forEachDrawRange(mesh, *model, drawLevel(*model, mesh), !anyBlend, includeOpaque,
                          [&](uint32_t start, uint32_t count, uint32_t material) {
@@ -1667,7 +1673,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
                            auto &items = cutOut ? *cutOuts : m_instanceItems;
                            items.push_back({model->meshHandle, start, count, material, probes, instance});
                            if (moved)
-                             m_movingItems.push_back({model->meshHandle, start, count, 0, 0, motion});
+                             m_movingItems.push_back({model->meshHandle, start, count,
+                                                      batchMotionShader ? material : 0u, batchMotionShader, motion});
                          });
       }
 
@@ -2049,12 +2056,13 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     PROFILE_GPU("taa");
     m_taa.beginMotion(renderer.sceneDepthTexture());
     if (!m_movingItems.empty())
-      drawMotion(resourceSystem);
+      drawMotion(resourceSystem, renderer.sceneDepthTexture());
     renderer.postProcess().replaceScene(m_taa.resolve(renderer.sceneColorTexture(), renderer.sceneDepthTexture(),
                                                       renderer.postProcess().emptyVao()));
     glEnable(GL_DEPTH_TEST);
     m_beforeJointTexels.swap(m_jointTexels);
     m_beforeJointOffsets.swap(m_jointOffsets);
+    m_beforeShaderTime = m_shaderTime;
     // Those that are gone, or have not been seen for long
     if (m_drawnModels.size() > 1024 && m_taa.frame() % 256 == 0)
       for (auto each = m_drawnModels.begin(); each != m_drawnModels.end();)
@@ -2271,13 +2279,15 @@ void RenderSystem::setVolumetricFogQuality(VolumetricFogQuality quality) {
   m_fogQuality = quality;
 }
 
-bool RenderSystem::movedSinceLastFrame(Entity entity, const glm::mat4 &model, int jointOffset, InstanceData &motion) {
+bool RenderSystem::movedSinceLastFrame(Entity entity, const glm::mat4 &model, int jointOffset, InstanceData &motion,
+                                       bool alwaysMoving) {
   DrawnModel &drawn = m_drawnModels[entity];
   if (drawn.frame != m_taa.frame()) { // else another of its parts asked already
     drawn.knownBefore = drawn.frame == m_taa.frame() - 1 && m_taa.hasHistory();
     drawn.before = drawn.now;
     drawn.now = model;
     drawn.frame = m_taa.frame();
+    drawn.countedMoving = false;
   }
   if (!drawn.knownBefore)
     return false;
@@ -2285,18 +2295,21 @@ bool RenderSystem::movedSinceLastFrame(Entity entity, const glm::mat4 &model, in
   if (jointOffset >= 0)
     if (const auto found = m_beforeJointOffsets.find(entity); found != m_beforeJointOffsets.end())
       beforeJoints = found->second;
-  if (drawn.before == model && beforeJoints < 0)
+  if (!alwaysMoving && drawn.before == model && beforeJoints < 0)
     return false;
   motion.model = model;
   motion.normal = glm::mat3(drawn.before); // motion.vert's own use of these
   motion.lightmap = glm::vec4(glm::vec3(drawn.before[3]), static_cast<float>(beforeJoints));
   motion.jointOffset = jointOffset;
-  ++m_movingModels;
+  if (!drawn.countedMoving) {
+    drawn.countedMoving = true;
+    ++m_movingModels;
+  }
   return true;
 }
 
 // The models that moved since the last frame, into the picture of it that the temporal antialiasing reads
-void RenderSystem::drawMotion(ResourceSystem &resourceSystem) {
+void RenderSystem::drawMotion(ResourceSystem &resourceSystem, GLuint sceneDepth) {
   if (!m_beforeJointTexels.empty())
     m_taa.beforeJoints().upload(m_beforeJointTexels);
   else
@@ -2305,12 +2318,28 @@ void RenderSystem::drawMotion(ResourceSystem &resourceSystem) {
   glGetIntegerv(GL_POLYGON_MODE, polygonMode);
   glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
   m_renderer.setFaceCulling(false);
+  const GLuint whiteTexture = resourceSystem.getMaterial(0).getEmission();
+  uint32_t boundMotionShader = 0; // 0: Taa's plain motion program, already bound by beginMotion
   m_instanceItems.swap(m_movingItems);
   drawInstanceRuns(
       [](const InstanceItem &a, const InstanceItem &b) {
-        return a.meshHandle == b.meshHandle && a.indexStart == b.indexStart && a.indexCount == b.indexCount;
+        return a.meshHandle == b.meshHandle && a.indexStart == b.indexStart && a.indexCount == b.indexCount &&
+               a.materialHandle == b.materialHandle && a.probes == b.probes;
       },
       [&](const InstanceItem &first, int count) {
+        if (first.probes != boundMotionShader) {
+          if (first.probes == 0)
+            m_taa.useMotionShader();
+          else
+            m_taa.configureMotionShader(resourceSystem.getShader(first.probes), sceneDepth, m_shaderTime,
+                                        m_beforeShaderTime);
+          boundMotionShader = first.probes;
+        }
+        if (first.probes != 0) {
+          const Material &material = resourceSystem.getMaterial(first.materialHandle);
+          if (const CustomShader *custom = resourceSystem.customShaderForHandle(material.getShaderHandle()))
+            applyShaderParams(resourceSystem.getShader(first.probes), material, *custom, whiteTexture);
+        }
         m_renderer.drawIndexRangeInstanced(resourceSystem.getMesh(first.meshHandle), first.indexStart,
                                            first.indexCount, count);
       });

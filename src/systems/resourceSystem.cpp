@@ -782,6 +782,15 @@ std::unique_ptr<Shader> buildCustomShadowShader(const CustomShader &custom, cons
                                          injection);
   return shader->getShaderID() == 0 ? nullptr : std::move(shader);
 }
+
+// The TAA motion shaders with vertex() injected (see CustomShader::motionHandle)
+std::unique_ptr<Shader> buildCustomMotionShader(const CustomShader &custom, const CustomShaderCode &code) {
+  ShaderInjection injection{custom.path, code.vertexStage, {}};
+  auto shader = std::make_unique<Shader>(EngineConfig::resolvePath("../assets/shaders/motion.vert"),
+                                         EngineConfig::resolvePath("../assets/shaders/motion.frag"),
+                                         "#define CUSTOM_HAS_VERTEX\n", injection);
+  return shader->getShaderID() == 0 ? nullptr : std::move(shader);
+}
 } // namespace
 
 std::string ResourceSystem::canonicalShaderPath(std::string_view path) {
@@ -853,6 +862,11 @@ bool ResourceSystem::refreshCustomShader(CustomShader &custom) {
     m_shaders.erase(custom.shadowHandle);
     custom.shadowHandle = 0;
   }
+  if (custom.motionHandle) {
+    m_shaders.erase(custom.motionHandle);
+    custom.motionHandle = 0;
+  }
+  custom.motionFailed = false;
   if (!custom.handle)
     custom.handle = m_nextShader++;
   m_shaders[custom.handle] = std::move(normal);
@@ -893,6 +907,30 @@ uint32_t ResourceSystem::customMaskHandle(CustomShader &custom) {
     m_customByHandle[custom.maskHandle] = &custom;
   }
   return custom.maskHandle;
+}
+
+uint32_t ResourceSystem::customMotionHandle(uint32_t shaderHandle) {
+  auto it = m_customByHandle.find(shaderHandle);
+  if (it == m_customByHandle.end())
+    return 0;
+  auto owned = m_customShaders.find(it->second->path);
+  if (owned == m_customShaders.end())
+    return 0;
+  CustomShader &custom = owned->second;
+  if (!custom.ok || !custom.code.hasVertex || custom.motionFailed)
+    return 0;
+  if (!custom.motionHandle) {
+    std::unique_ptr<Shader> motion = buildCustomMotionShader(custom, custom.code);
+    if (!motion) {
+      custom.motionFailed = true;
+      LOG_E("[Shader] %s: its motion variant did not compile; parts using it fall back to rigid/skinned motion",
+            custom.path.c_str());
+      return 0;
+    }
+    custom.motionHandle = m_nextShader++;
+    m_shaders[custom.motionHandle] = std::move(motion);
+  }
+  return custom.motionHandle;
 }
 
 uint32_t ResourceSystem::transparentVariantOf(uint32_t shaderHandle, bool unbaked, bool logOnDemand) {

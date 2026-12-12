@@ -83,13 +83,19 @@ void Taa::beginMotion(GLuint sceneDepth) {
   glDisable(GL_BLEND);
   const GLfloat still[4] = {kStill, kStill, 0.0f, 0.0f};
   glClearBufferfv(GL_COLOR, 0, still);
-  m_motionShader->use();
-  m_motionShader->setTex("depthTexture", sceneDepth, 0);
-  m_motionShader->setVec4("projInfo", glm::vec4(1.0f / m_projection[0][0], 1.0f / m_projection[1][1],
-                                                m_projection[2][2], m_projection[3][2]));
-  m_motionShader->setMat4("drawnViewProjection", m_drawnViewProjection);
-  m_motionShader->setMat4("viewProjection", m_viewProjection);
-  m_motionShader->setMat4("beforeViewProjection", m_beforeViewProjection);
+  configureMotionShader(*m_motionShader, sceneDepth, 0.0f, 0.0f);
+}
+
+void Taa::configureMotionShader(Shader &shader, GLuint sceneDepth, float nowTime, float beforeTime) const {
+  shader.use();
+  shader.setTex("depthTexture", sceneDepth, 0);
+  shader.setVec4("projInfo", glm::vec4(1.0f / m_projection[0][0], 1.0f / m_projection[1][1],
+                                       m_projection[2][2], m_projection[3][2]));
+  shader.setMat4("drawnViewProjection", m_drawnViewProjection);
+  shader.setMat4("viewProjection", m_viewProjection);
+  shader.setMat4("beforeViewProjection", m_beforeViewProjection);
+  shader.setFloat("nowTime", nowTime);
+  shader.setFloat("beforeTime", beforeTime);
 }
 
 JointBuffer &Taa::beforeJoints() {

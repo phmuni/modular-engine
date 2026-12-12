@@ -309,15 +309,18 @@ private:
     glm::mat4 before{1.0f}, now{1.0f};
     int frame = -1; // of Taa::frame
     bool knownBefore = false;
+    bool countedMoving = false;
   };
   std::unordered_map<Entity, DrawnModel> m_drawnModels;
   std::vector<InstanceItem> m_movingItems; // this frame's models that moved, with the instance data motion.vert takes
   std::unordered_map<Entity, int> m_beforeJointOffsets;
   std::vector<glm::vec4> m_beforeJointTexels;
+  float m_beforeShaderTime = 0.0f;
   int m_movingModels = 0;
   // Whether the model moved since the last frame; `motion` becomes what motion.vert takes of it
-  bool movedSinceLastFrame(Entity entity, const glm::mat4 &model, int jointOffset, InstanceData &motion);
-  void drawMotion(ResourceSystem &resourceSystem);
+  bool movedSinceLastFrame(Entity entity, const glm::mat4 &model, int jointOffset, InstanceData &motion,
+                           bool alwaysMoving = false);
+  void drawMotion(ResourceSystem &resourceSystem, GLuint sceneDepth);
   VolumetricFogRenderer m_fog;
   VolumetricFogQuality m_fogQuality = VolumetricFogQuality::Medium;
 
