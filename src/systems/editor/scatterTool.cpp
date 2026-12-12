@@ -110,6 +110,12 @@ void EditorUISystem::renderScatterTab(Engine &engine) {
     if (entities.sceneOf(group.id()) == entities.activeScene())
       count += engine.getChildren(group.id()).size();
   ImGui::TextDisabled("%zu instance(s) in the active scene", count);
+
+  ImGui::SeparatorText("Placing");
+  ImGui::Checkbox("Lean with the surface", &m_scatter.leanPlaced);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Models and prefabs dropped in the view or made from the Create menu tilt with the surface they\n"
+                      "land on, as Align to surface's Tilt does. Off: they stand upright on it. Characters always do.");
 }
 
 Entity EditorUISystem::scatterGroup(Engine &engine, ComponentManager &componentManager) {

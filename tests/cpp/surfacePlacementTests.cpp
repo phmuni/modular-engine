@@ -128,3 +128,16 @@ TEST_CASE(surface_placement_of_pictures) {
       CHECK_NEAR(std::abs(glm::dot(rotation, again)), 1.0f, 1e-4f);
     }
 }
+
+TEST_CASE(surface_placement_resting_rotation) {
+  const glm::vec3 slope = glm::normalize(glm::vec3(-1.0f, 1.0f, 0.0f));
+  const glm::quat yaw = glm::angleAxis(glm::radians(30.0f), kUp);
+  // Leaning: its up goes along the normal; on a level floor nothing changes, the heading it had included
+  CHECK_NEAR(restingRotation(slope, kNone, true) * kUp, slope, 1e-5f);
+  CHECK_NEAR(glm::abs(glm::dot(restingRotation(kUp, yaw, true), yaw)), 1.0f, 1e-5f);
+  // Standing: the rotation it had, on any surface
+  CHECK_NEAR(glm::abs(glm::dot(restingRotation(slope, yaw, false), yaw)), 1.0f, 1e-5f);
+  // A zero normal (a ray that started inside) leaves it as it is, and a normal that is not unit length counts as one
+  CHECK_NEAR(glm::abs(glm::dot(restingRotation(glm::vec3(0.0f), yaw, true), yaw)), 1.0f, 1e-5f);
+  CHECK_NEAR(restingRotation(slope * 3.0f, kNone, true) * kUp, slope, 1e-5f);
+}

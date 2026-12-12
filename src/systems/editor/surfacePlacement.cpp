@@ -79,4 +79,11 @@ float pictureHeading(const glm::quat &rotation) {
   return glm::degrees(2.0f * std::atan2(turn.y, turn.w));
 }
 
+glm::quat restingRotation(const glm::vec3 &normal, const glm::quat &rotation, bool lean) {
+  const float length = glm::length(normal);
+  if (!lean || length < 1e-6f)
+    return rotation;
+  return glm::rotation(glm::vec3(0.0f, 1.0f, 0.0f), normal / length) * rotation;
+}
+
 } // namespace surfacePlacement

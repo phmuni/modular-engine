@@ -79,6 +79,10 @@ public:
   // The gizmo bar's "Align to surface": dragging an object by its body, and the gizmo's center, slide it over surfaces
   // Where a new Decal goes: on the surface in the middle of the view, or some way ahead of the camera with none near
   static Transform newDecalPlace(Engine &engine);
+  // A new entity put on a surface through `point` facing `normal`, as Align to surface rests what it drags: tipped with
+  // the surface when the Scatter tab's "Lean with the surface" is on (a character never is), then out along the normal
+  // until its bounds (hierarchyBounds) touch the surface
+  void restOnSurface(Engine &engine, Entity entity, const glm::vec3 &point, const glm::vec3 &normal);
   void setAlignToSurface(bool enabled) { m_gizmoAlign = enabled; }
   // The gizmo bar's "Solid": moving, turning and resizing stop against other models
   void setGizmoSolid(bool enabled) { m_gizmoSolid = enabled; }
@@ -89,6 +93,9 @@ public:
     bool painting = false;
     std::vector<std::string> assets; // relative to assets/ ("models/rock.glb", "prefabs/tree.json"), picked at random
     scatterBrush::Settings settings;
+    // Models and prefabs dropped in the view or made from the Create menu lean with the surface they land on (off:
+    // they stand upright on it)
+    bool leanPlaced = true;
   };
   Scatter &scatter() { return m_scatter; }
   struct TerrainTool {
@@ -611,9 +618,9 @@ private:
   // A script or a sound dropped on an entity gives it (or replaces) its Script or AudioSource; false if the asset is
   // not one of those
   bool assignAssetToEntity(Engine &engine, ComponentManager &componentManager, Entity entity, const std::string &asset);
-  // A model or a prefab placed at `point` (on a surface: with its lowest point on it), selected
+  // A model or a prefab placed at `point`, selected. On a surface (its normal given) it rests there (restOnSurface).
   Entity placeAsset(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
-                    const std::string &asset, const glm::vec3 &point, bool onSurface);
+                    const std::string &asset, const glm::vec3 &point, const std::optional<glm::vec3> &surfaceNormal);
   void requestSceneLoad(Engine &engine, const std::string &asset);
   // --- The File menu and its dialogs (editor/editorScenes.cpp)
   SceneAction m_pendingScene;          // asked for while the scene has unsaved changes: the dialog decides

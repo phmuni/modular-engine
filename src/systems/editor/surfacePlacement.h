@@ -44,4 +44,9 @@ glm::vec3 snapInFrame(const glm::vec3 &point, const glm::vec3 &normal, const glm
 glm::quat pictureRotation(const glm::vec3 &normal, float heading);
 float pictureHeading(const glm::quat &rotation);
 
+// The rotation a new entity takes on a surface facing `normal`: the one it has (`rotation`, standing as it is) or, with
+// `lean`, that one tipped so its up (+Y) goes along the normal, as Align to surface's Tilt does. A zero normal (a ray
+// that started inside something) leaves it as it is.
+glm::quat restingRotation(const glm::vec3 &normal, const glm::quat &rotation, bool lean);
+
 } // namespace surfacePlacement

@@ -85,11 +85,17 @@ void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManag
     break;
   case Kind::Model:
   case Kind::Prefab: {
-    // In front of the camera, as Add Entity > Prefab does
+    // On the surface in the middle of the view, else in front of the camera, as Add Entity > Prefab does
     glm::vec3 position(0.0f);
-    if (const Camera *camera = engine.getActiveCamera())
+    std::optional<glm::vec3> normal;
+    if (const Camera *camera = engine.getActiveCamera()) {
       position = camera->position + glm::normalize(camera->front) * 5.0f;
-    placeAsset(engine, systemManager, componentManager, event.path, position, false);
+      if (const auto hit = engine.raycastModels(camera->position, glm::normalize(camera->front), 100.0f)) {
+        position = hit->point;
+        normal = hit->normal;
+      }
+    }
+    placeAsset(engine, systemManager, componentManager, event.path, position, normal);
     break;
   }
   default:
@@ -139,49 +145,23 @@ bool EditorUISystem::assignAssetToEntity(Engine &engine, ComponentManager &compo
 }
 
 Entity EditorUISystem::placeAsset(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
-                                  const std::string &asset, const glm::vec3 &point, bool onSurface) {
+                                  const std::string &asset, const glm::vec3 &point,
+                                  const std::optional<glm::vec3> &surfaceNormal) {
   if (engine.isTesting())
     return -1;
   auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
-  auto &transformSystem = systemManager.getSystem<TransformSystem>();
   // One undo step: the click that began the drag opened it already, or it opens here
   engine.beginCheckpoint();
   Entity placed = -1;
   if (AssetBrowser::classify(asset) == AssetBrowser::Kind::Prefab) {
     placed = engine.instantiate(asset, point);
-    if (placed != -1 && onSurface) {
-      // Its lowest model point rests on the surface
-      float lowest = std::numeric_limits<float>::max();
-      std::vector<Entity> family{placed};
-      for (Entity descendant : transformSystem.getDescendants(componentManager, placed))
-        family.push_back(descendant);
-      for (Entity entity : family) {
-        const Model *model = componentManager.tryGet<Model>(entity);
-        const Transform *transform = componentManager.tryGet<Transform>(entity);
-        if (!model || !transform)
-          continue;
-        const Mesh &mesh = resourceSystem.getMesh(model->meshHandle);
-        const glm::mat4 matrix = transformSystem.calculateModelMatrix(*transform);
-        for (int i = 0; i < 8; ++i) {
-          const glm::vec3 low = mesh.getBoundsMin(), high = mesh.getBoundsMax();
-          const glm::vec3 corner(i & 1 ? high.x : low.x, i & 2 ? high.y : low.y, i & 4 ? high.z : low.z);
-          lowest = std::min(lowest, glm::vec3(matrix * glm::vec4(corner, 1.0f)).y);
-        }
-      }
-      if (lowest != std::numeric_limits<float>::max())
-        if (Transform *transform = componentManager.tryGet<Transform>(placed))
-          transform->position.y += point.y - lowest;
-    }
   } else {
     const uint32_t shader = resourceSystem.getMaterial(0).getShaderHandle();
     placed = engine.entities().create(nameOfAsset(asset)).withModel(asset, point, glm::vec3(0.0f), glm::vec3(1.0f), shader).build();
-    if (onSurface) { // standing on it
-      const Model *model = componentManager.tryGet<Model>(placed);
-      if (model)
-        if (Transform *transform = componentManager.tryGet<Transform>(placed))
-          transform->position.y -= resourceSystem.getMesh(model->meshHandle).getBoundsMin().y * transform->scale.y;
-    }
   }
+  // Resting on the surface as Align to surface leaves what it drags: along its normal, leaning with it if asked
+  if (placed != -1 && surfaceNormal)
+    restOnSurface(engine, placed, point, *surfaceNormal);
   if (placed != -1) {
     selectOnly(placed);
     m_scrollToSelection = true;
@@ -208,23 +188,23 @@ void EditorUISystem::handleAssetDrop(Engine &engine, SystemManager &systemManage
     // The surface under the cursor; off any, the ground plane, or a few units into the view
     const auto hit = engine.pickModel(inView);
     glm::vec3 point(0.0f);
-    bool onSurface = false;
+    std::optional<glm::vec3> normal; // of the surface it lands on; none: it floats where the ray ends
     if (hit) {
       point = hit->point;
-      onSurface = true;
+      normal = hit->normal;
     } else if (const auto ray = engine.screenRay(inView)) {
       if (ray->direction.y < -1e-3f && -ray->origin.y / ray->direction.y < 200.0f) {
         point = ray->origin + ray->direction * (-ray->origin.y / ray->direction.y);
-        onSurface = true;
+        normal = glm::vec3(0.0f, 1.0f, 0.0f); // the ground plane
       } else {
         point = ray->origin + ray->direction * 8.0f;
       }
     }
-    const ImU32 color = onSurface ? IM_COL32(110, 230, 120, 230) : IM_COL32(255, 200, 60, 230);
+    const ImU32 color = normal ? IM_COL32(110, 230, 120, 230) : IM_COL32(255, 200, 60, 230);
     drawList->AddCircle(ImVec2(mouse.x, mouse.y), 9.0f, color, 0, 2.0f);
     drawList->AddCircleFilled(ImVec2(mouse.x, mouse.y), 2.5f, color);
     if (released)
-      placeAsset(engine, systemManager, componentManager, asset, point, onSurface);
+      placeAsset(engine, systemManager, componentManager, asset, point, normal);
   } else if (kind == Kind::Script || kind == Kind::Sound) {
     // The entity under the cursor, outlined
     const auto hit = engine.pickModel(inView);

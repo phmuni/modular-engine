@@ -395,6 +395,53 @@ TEST_CASE(docked_editor_body_drag_base_grab_stays_on_the_floor_input) {
   });
 }
 
+// Something new (dropped in the view, or made from the Create menu) rests on the surface it lands on as Align to surface
+// leaves what it drags: leaning with it, or upright with the Scatter tab's "Lean with the surface" off, and never
+// through it (on a wall too). A character stands upright whatever the toggle says.
+TEST_CASE(docked_editor_new_objects_rest_on_the_surface) {
+  pillarScene(engine);
+  EditorUISystem &editor = editorOf(engine);
+  const float s = std::sqrt(0.5f);
+  const glm::vec3 slope(-s, s, 0.0f), at(5.0f, 0.0f, 5.0f);
+  const auto upOf = [&engine](GameEntity entity) {
+    return glm::vec3(TransformSystem::calculateModelMatrix(engine.get<Transform>(entity.id()))[1]) / entity.scale().y;
+  };
+
+  // A box 1 x 2 x 1, leaning on a 45 degree slope: its up along the normal, its base on the surface
+  CHECK(editor.scatter().leanPlaced); // on by default
+  GameEntity leaning = engine.create("Leaning", Desc("box").size(1, 2, 1));
+  editor.restOnSurface(engine, leaning.id(), at, slope);
+  CHECK_NEAR(upOf(leaning), slope, 1e-3f);
+  CHECK_NEAR(leaning.position(), at + slope * 1.0f, 1e-3f);
+
+  // Upright on the same slope: its lowest corner touches it (the one 1.5 * sqrt(0.5) below its center along the normal)
+  editor.scatter().leanPlaced = false;
+  GameEntity upright = engine.create("Upright", Desc("box").size(1, 2, 1));
+  editor.restOnSurface(engine, upright.id(), at, slope);
+  CHECK_NEAR(upright.rotation(), glm::vec3(0.0f), 1e-3f);
+  CHECK_NEAR(upright.position(), at + slope * (1.5f * s), 1e-3f);
+
+  // Upright on a wall facing +Z: against it, not into it
+  GameEntity onWall = engine.create("OnWall", Desc("box").size(1, 2, 1));
+  editor.restOnSurface(engine, onWall.id(), glm::vec3(0.0f, 2.0f, -2.5f), glm::vec3(0.0f, 0.0f, 1.0f));
+  CHECK_NEAR(onWall.rotation(), glm::vec3(0.0f), 1e-3f);
+  CHECK_NEAR(onWall.position(), glm::vec3(0.0f, 2.0f, -2.0f), 1e-3f);
+
+  // A character, with leaning on: upright, its capsule on the floor
+  editor.scatter().leanPlaced = true;
+  GameEntity character = engine.create("Walker", Desc().character());
+  editor.restOnSurface(engine, character.id(), at, slope);
+  CHECK_NEAR(character.rotation(), glm::vec3(0.0f), 1e-3f);
+
+  // A model without one of its own: the box of its children is what rests (a child 1 below the root, 1 tall)
+  GameEntity root = engine.create("Root", Desc().at(0.0f, 0.0f, 0.0f));
+  GameEntity part = engine.create("Part", Desc("box").at(0.0f, -1.0f, 0.0f));
+  part.setParent(root);
+  editor.restOnSurface(engine, root.id(), at, glm::vec3(0.0f, 1.0f, 0.0f));
+  CHECK_NEAR(root.position(), at + glm::vec3(0.0f, 1.5f, 0.0f), 1e-3f);
+  CHECK_NEAR(root.rotation(), glm::vec3(0.0f), 1e-3f);
+}
+
 // A decal has no body: by the gizmo's center it goes over the floor and up the wall, upright there
 TEST_CASE(docked_editor_decal_drag_aligns_to_surfaces_input) {
   pillarScene(engine);

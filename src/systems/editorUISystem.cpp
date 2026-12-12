@@ -5955,6 +5955,13 @@ bool EditorUISystem::renderMaterialInspector(Engine &engine, Entity entity, Comp
 }
 
 namespace {
+// The surface in the middle of the view, where something new made from a menu goes
+std::optional<RayHit> viewCenterSurface(Engine &engine) {
+  if (const Camera *camera = engine.getActiveCamera())
+    return engine.raycastModels(camera->position, glm::normalize(camera->front), 100.0f);
+  return std::nullopt;
+}
+
 glm::vec3 spawnPositionFor(Engine &engine, Entity parent) {
   if (parent != -1)
     return glm::vec3(0.0f);
@@ -6062,6 +6069,9 @@ void EditorUISystem::pollPendingFileCreate(Engine &engine, SystemManager &system
                   .build();
     systemManager.getSystem<RenderSystem>().markBatchesDirty();
   }
+  if (created != -1 && req.parent == -1)
+    if (const auto surface = viewCenterSurface(engine))
+      restOnSurface(engine, created, surface->point, surface->normal);
   attachOrPlaceInScene(engine, systemManager, componentManager, created, req.parent, req.scenePath);
   engine.endCheckpoint();
   if (created != -1) {
@@ -6079,6 +6089,24 @@ Transform EditorUISystem::newDecalPlace(Engine &engine) {
       place.rotation = eulerOf(surfacePlacement::pictureRotation(hit->normal, 0.0f));
     }
   return place;
+}
+
+void EditorUISystem::restOnSurface(Engine &engine, Entity entity, const glm::vec3 &point, const glm::vec3 &normal) {
+  SystemManager &systemManager = engine.getSystemManager();
+  ComponentManager &componentManager = engine.getComponentManager();
+  Transform *transform = componentManager.tryGet<Transform>(entity);
+  if (!transform)
+    return;
+  const float length = glm::length(normal);
+  const glm::vec3 up = length > 1e-6f ? normal / length : glm::vec3(0.0f, 1.0f, 0.0f);
+  const bool lean = m_scatter.leanPlaced && !componentManager.has<CharacterController>(entity);
+  // The box first, while its children are still where the hierarchy last put them relative to it
+  glm::vec3 low, high;
+  const bool bounded = hierarchyBounds(systemManager, componentManager, entity, low, high);
+  const glm::quat rotation = surfacePlacement::restingRotation(up, rotationOf(*transform), lean);
+  const float height = bounded ? surfacePlacement::supportDistance(low, high, transform->scale, rotation, up) : 0.0f;
+  transform->rotation = eulerOf(rotation);
+  transform->position = point + up * height;
 }
 
 void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &systemManager,
@@ -6101,6 +6129,9 @@ void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &
     auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
     const uint32_t shader = resourceSystem.getMaterial(0).getShaderHandle();
     Entity e = engine.entities().create(name).withModel(modelPath, pos, glm::vec3(0.0f), glm::vec3(1.0f), shader).build();
+    if (parent == -1)
+      if (const auto surface = viewCenterSurface(engine))
+        restOnSurface(engine, e, surface->point, surface->normal);
     systemManager.getSystem<RenderSystem>().markBatchesDirty();
     finish(e);
   };
