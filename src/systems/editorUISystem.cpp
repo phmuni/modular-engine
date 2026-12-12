@@ -722,6 +722,10 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Each Hitbox's capsule (the selected one brighter); while a swing is sweeping, the volume the\n"
                         "blade covered since the last frame, in red; and the hurtboxes on characters' bones, in yellow");
+    ImGui::Checkbox("Show audio occlusion", &m_showAudioOcclusion);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("A line from the listener to each spatial sound within range (green clear, yellow to red\n"
+                        "occluded) and a dot at each wall hit");
     ImGui::Checkbox("Show spring bones", &m_showSpringBones);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Each SpringBones component's simulated bone chains (magenta) and sphere/capsule colliders (violet)");
@@ -991,6 +995,8 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     drawStreaming(engine, systemManager, componentManager);
   if (m_showHitboxes)
     drawHitboxes(systemManager, componentManager);
+  if (m_showAudioOcclusion)
+    drawAudioOcclusion(systemManager, componentManager);
   if (m_showSpringBones)
     drawSpringBones(systemManager, componentManager);
   if (m_showRagdolls)
@@ -2396,6 +2402,71 @@ void EditorUISystem::drawHitboxes(SystemManager &systemManager, ComponentManager
     for (const RagdollSystem::HurtCapsule &hurt : capsules)
       capsule(hurt.a, hurt.b, hurt.radius, IM_COL32(255, 220, 60, 170), 1.0f);
   });
+}
+
+// Listener-to-voice rays and wall hit dots for spatial sounds within range (Debug views > Show audio occlusion)
+void EditorUISystem::drawAudioOcclusion(SystemManager &systemManager, ComponentManager &componentManager) {
+  auto &cameraSystem = systemManager.getSystem<CameraSystem>();
+  const Entity cameraEntity = cameraSystem.getActiveCamera();
+  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  if (!camera)
+    return;
+  const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);
+  constexpr float kNearW = 0.05f;
+  auto project = [&](const glm::vec3 &point, ImVec2 &screen) {
+    const glm::vec4 clip = toClip * glm::vec4(point, 1.0f);
+    if (clip.w <= kNearW)
+      return false;
+    screen = fromClip(clip);
+    return true;
+  };
+  ImDrawList *drawList = ImGui::GetBackgroundDrawList();
+  auto drawSegment = [&](const glm::vec3 &a, const glm::vec3 &b, ImU32 color, float thickness) {
+    glm::vec4 ca = toClip * glm::vec4(a, 1.0f);
+    glm::vec4 cb = toClip * glm::vec4(b, 1.0f);
+    if (ca.w <= kNearW && cb.w <= kNearW)
+      return;
+    if (ca.w <= kNearW) {
+      const float t = (kNearW - ca.w) / (cb.w - ca.w);
+      ca = ca + (cb - ca) * t;
+    } else if (cb.w <= kNearW) {
+      const float t = (kNearW - cb.w) / (ca.w - cb.w);
+      cb = cb + (ca - cb) * t;
+    }
+    drawList->AddLine(fromClip(ca), fromClip(cb), color, thickness);
+  };
+  auto occlusionColor = [](float occlusion) -> ImU32 {
+    if (occlusion <= 0.01f)
+      return IM_COL32(70, 225, 90, 220);
+    const float t = std::clamp(occlusion / 0.9f, 0.0f, 1.0f);
+    int r = 0, g = 0, b = 0;
+    if (t < 0.5f) {
+      const float u = t * 2.0f;
+      r = static_cast<int>(70 + (245 - 70) * u);
+      g = static_cast<int>(225 + (215 - 225) * u);
+      b = static_cast<int>(90 + (50 - 90) * u);
+    } else {
+      const float u = (t - 0.5f) * 2.0f;
+      r = static_cast<int>(245 + (240 - 245) * u);
+      g = static_cast<int>(215 + (60 - 215) * u);
+      b = 50;
+    }
+    return IM_COL32(r, g, b, 220);
+  };
+
+  const auto &audioSystem = systemManager.getSystem<AudioSystem>();
+  for (const AudioOcclusionDebugRay &ray : audioSystem.occlusionDebugRays()) {
+    const ImU32 color = occlusionColor(ray.occlusion);
+    drawSegment(ray.listener, ray.source, color, 2.0f);
+    ImVec2 sourceScreen;
+    if (project(ray.source, sourceScreen))
+      drawList->AddCircleFilled(sourceScreen, 3.5f, color);
+    for (const glm::vec3 &hit : ray.hits) {
+      ImVec2 hitScreen;
+      if (project(hit, hitScreen))
+        drawList->AddCircleFilled(hitScreen, 5.0f, IM_COL32(255, 80, 60, 255));
+    }
+  }
 }
 
 // Each SpringBones component's simulated bone segments and colliders (Debug views > Show spring bones)
@@ -4722,6 +4793,14 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
         ImGui::Checkbox("Loop##audio", &src.loop);
         ImGui::SameLine();
         ImGui::Checkbox("Spatial##audio", &src.spatial);
+        ImGui::Checkbox("Occlusion##audio", &src.occlusion);
+        if (!engine.isFrozen() && src.spatial) {
+          const auto &audioSystem = systemManager.getSystem<AudioSystem>();
+          const float occ = audioSystem.entityOcclusion(selectedEntity);
+          const float cutoff = audioSystem.entityCutoff(selectedEntity);
+          ImGui::SameLine();
+          ImGui::TextDisabled("Current: %.2f (%.0f Hz)", occ, cutoff);
+        }
         ImGui::SliderFloat("Volume##audio", &src.volume, 0.0f, 2.0f, "%.2f");
         ImGui::SliderFloat("Pitch##audio", &src.pitch, 0.1f, 3.0f, "%.2f");
         if (src.spatial) {
