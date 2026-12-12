@@ -19,6 +19,7 @@
 #include <fstream>
 #include <glm/glm.hpp>
 #include <memory>
+#include <vector>
 
 namespace {
 const std::string kTentacle = "models/tentacle/tentacle.glb";
@@ -289,28 +290,66 @@ TEST_CASE(spring_bones_same_at_every_rate) {
   farTentacle.setRotation(glm::vec3(0, 0, 90));
   farTentacle.setSpringBones(tentacleSprings(0.4f, 0.35f, glm::vec3(0.0f, -1.0f, 0.0f)));
 
-  // Part B: 1 substep per frame (60 Hz) vs 4 substeps per frame (15 Hz) gives tip within 0.02 m after 1 s
-  GameEntity banner60 = engine.create("Banner60", Desc(kBanner).at(0, 3, 0));
-  banner60.setRotation(glm::vec3(0, 0, 25));
-  banner60.setSpringBones(bannerSprings(0.8f, 0.4f, glm::vec3(0.0f, -1.0f, 0.0f)));
-  auto tip60 = std::make_shared<glm::vec3>(0.0f);
-
-  steps.seconds(1.0f, [&engine, farTentacle, banner60, tip60]() {
+  steps.seconds(1.0f, [&engine, farTentacle]() {
     CHECK(allJointsFinite(engine, farTentacle.id()));
     checkTentacleLengths(engine, farTentacle.id());
-    *tip60 = nodeWorldPos(engine, banner60.id(), "banner_4");
+  });
 
-    // Now run a twin banner for 1.0 s in 15 calls of 4/60 s (4 substeps per pose)
-    animationSystem(engine).setDetailBySize(false);
-    GameEntity banner15 = engine.create("Banner15", Desc(kBanner).at(0, 3, 0));
-    banner15.setRotation(glm::vec3(0, 0, 25));
-    banner15.setSpringBones(bannerSprings(0.8f, 0.4f, glm::vec3(0.0f, -1.0f, 0.0f)));
+  // Part B: one banner released from a tilt and posed every 1/60 s (one step each), then the same release posed every
+  // 4/60 s (four steps each), compared at the same moments while it still swings, not after it has settled
+  steps.step(1, [&engine]() {
     auto &anim = animationSystem(engine);
-    anim.update(0.0f); // initialize state on frame 0
-    for (int i = 0; i < 15; ++i)
+    anim.setDetailBySize(false);
+    GameEntity banner = engine.create("Banner", Desc(kBanner).at(0, 3, 0));
+    banner.setRotation(glm::vec3(0, 0, 40));
+    banner.setSpringBones(bannerSprings(0.8f, 0.2f, glm::vec3(0.0f, -1.0f, 0.0f)));
+    anim.update(0.0f); // starts on the animated pose
+    const glm::vec3 start = nodeWorldPos(engine, banner.id(), "banner_4");
+    std::vector<glm::vec3> fast;
+    for (int i = 1; i <= 32; ++i) {
+      anim.update(1.0f / 60.0f);
+      if (i % 4 == 0)
+        fast.push_back(nodeWorldPos(engine, banner.id(), "banner_4"));
+    }
+    banner.resetSpringBones();
+    anim.update(0.0f); // back on the animated pose, at rest
+    CHECK_NEAR(glm::length(nodeWorldPos(engine, banner.id(), "banner_4") - start), 0.0f, 1e-4f);
+    float most = 0.0f, travelled = 0.0f;
+    for (size_t sample = 0; sample < fast.size(); ++sample) {
       anim.update(4.0f / 60.0f);
-    const glm::vec3 tip15 = nodeWorldPos(engine, banner15.id(), "banner_4");
-    CHECK(glm::length(*tip60 - tip15) < 0.02f);
+      most = std::max(most, glm::length(nodeWorldPos(engine, banner.id(), "banner_4") - fast[sample]));
+      travelled = std::max(travelled, glm::length(fast[sample] - start));
+    }
+    CHECK(travelled > 0.1f); // it really swung during the comparison
+    CHECK(most < 0.005f);
+  });
+}
+
+// A chain whose root lies inside another chain takes over its own branch: with the same settings as the outer chain
+// the banner swings exactly as with the outer chain alone (before, the branch was simulated twice and hung from the
+// animated root instead of the swinging one)
+TEST_CASE(spring_bones_nested_chain_simulated_once) {
+  GameEntity single = engine.create("Single", Desc(kBanner).at(0, 3, 0));
+  GameEntity innerFirst = engine.create("InnerFirst", Desc(kBanner).at(0, 3, 0));
+  GameEntity innerLast = engine.create("InnerLast", Desc(kBanner).at(0, 3, 0));
+  const SpringBones outerOnly = bannerSprings(0.6f, 0.3f, glm::vec3(0.5f, -1.0f, 0.0f));
+  single.setSpringBones(outerOnly);
+  SpringChain inner = outerOnly.chains[0];
+  inner.root = "banner_2";
+  SpringBones first = outerOnly, last = outerOnly;
+  first.chains.insert(first.chains.begin(), inner); // the outer one must still run first
+  last.chains.push_back(inner);
+  innerFirst.setSpringBones(first);
+  innerLast.setSpringBones(last);
+  for (int f = 0; f < 20; ++f)
+    steps.step(1, [single, innerFirst, innerLast]() {
+      for (GameEntity e : {single, innerFirst, innerLast})
+        e.setPosition(e.position() + glm::vec3(0.05f, 0.0f, 0.02f));
+    });
+  steps.step(1, [&engine, single, innerFirst, innerLast]() {
+    CHECK(allJointsFinite(engine, innerLast.id()));
+    CHECK(maxJointDiff(engine, single.id(), innerFirst.id()) < 1e-4f);
+    CHECK(maxJointDiff(engine, single.id(), innerLast.id()) < 1e-4f);
   });
 }
 

@@ -507,7 +507,8 @@ private:
       float drag = 0.4f;
       glm::vec3 gravity{0.0f, -1.0f, 0.0f};
       float radius = 0.02f;
-      std::vector<Node> nodes; // descendants of root, parents first
+      bool rootSimulated = false; // the root swings with another chain (an outer one, simulated before this one)
+      std::vector<Node> nodes;    // descendants of root not under a deeper chain's root, parents first
     };
     struct Collider {
       int bone = -1;

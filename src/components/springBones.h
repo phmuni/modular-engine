@@ -27,7 +27,7 @@ struct SpringChain {
   std::string root;
   float stiffness = 1.0f;          // how strongly each bone returns to its animated direction (0: none, a rope)
   float drag = 0.4f;               // 0..1: how much of the velocity is lost each step (1: no swing at all)
-  glm::vec3 gravity{0, -1, 0};     // world direction times strength, in world units per second squared, scaled as VRM
+  glm::vec3 gravity{0, -1, 0};     // world direction times strength, as VRM: added to each step's motion times the step
   float radius = 0.02f;            // the bones' own thickness against the colliders, in the model's units
   bool enabled = true;
 
@@ -41,5 +41,8 @@ struct SpringChain {
 struct SpringBones {
   std::vector<SpringChain> chains;
   std::vector<SpringCollider> colliders; // shared by every chain
-  float weight = 1.0f;                   // 0..1: blend of the simulated pose over the animated one
+  // 0..1: blend of the simulated pose over the animated one, joint by joint in local space like an animation layer
+  // (each bone turns that part of the way from its animated rotation toward its simulated one; the tip is not
+  // placed on the straight line between the two poses)
+  float weight = 1.0f;
 };

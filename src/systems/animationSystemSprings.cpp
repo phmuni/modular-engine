@@ -142,7 +142,13 @@ void AnimationSystem::prepareSpringBones(SpringState &state, const SpringBones &
     return fallback;
   };
 
-  std::vector<uint8_t> mark(nodeCount, 0);
+  // A node swings with the chain of the nearest root above it, so a chain whose root lies inside another chain takes
+  // over its own branch (with its own settings) and nothing is simulated twice. Chains go parents first: an inner one
+  // hangs from where the outer one has just moved its root.
+  std::vector<int> orderIndex(nodeCount, 0);
+  for (size_t i = 0; i < skeleton.order.size(); ++i)
+    orderIndex[skeleton.order[i]] = static_cast<int>(i);
+  std::vector<SpringState::Chain> resolvedChains;
   for (const SpringChain &chain : component.chains) {
     if (!chain.enabled || chain.root.empty())
       continue;
@@ -151,15 +157,6 @@ void AnimationSystem::prepareSpringBones(SpringState &state, const SpringBones &
       warnMissing(chain.root);
       continue;
     }
-
-    std::fill(mark.begin(), mark.end(), 0);
-    mark[rootNode] = 2; // 2 = root (not simulated), 1 = simulated descendant
-    for (int node : skeleton.order) {
-      const int parent = skeleton.nodes[node].parent;
-      if (parent >= 0 && mark[parent] != 0)
-        mark[node] = 1;
-    }
-
     SpringState::Chain resolved;
     resolved.root = rootNode;
     resolved.stiffness = std::isfinite(chain.stiffness) ? std::max(chain.stiffness, 0.0f) : 1.0f;
@@ -169,17 +166,41 @@ void AnimationSystem::prepareSpringBones(SpringState &state, const SpringBones &
             ? chain.gravity
             : glm::vec3(0.0f, -1.0f, 0.0f);
     resolved.radius = std::isfinite(chain.radius) ? std::max(chain.radius, 0.0f) : 0.02f;
+    resolvedChains.push_back(std::move(resolved));
+  }
+  std::stable_sort(resolvedChains.begin(), resolvedChains.end(),
+                   [&](const SpringState::Chain &a, const SpringState::Chain &b) {
+                     return orderIndex[a.root] < orderIndex[b.root];
+                   });
 
-    for (int node : skeleton.order) {
-      if (mark[node] != 1)
-        continue;
+  std::vector<int> chainAtRoot(nodeCount, -1);
+  for (size_t i = 0; i < resolvedChains.size(); ++i) {
+    int &at = chainAtRoot[resolvedChains[i].root];
+    if (at < 0)
+      at = static_cast<int>(i);
+    else if (state.warnedMissing.insert("#twice:" + skeleton.nodes[resolvedChains[i].root].name).second)
+      LOG_W("[Animation] springBones: two chains hang from \"%s\"; the first one is used",
+            skeleton.nodes[resolvedChains[i].root].name.c_str());
+  }
+  std::vector<int> owner(nodeCount, -1);
+  for (int node : skeleton.order) {
+    const int parent = skeleton.nodes[node].parent;
+    if (parent < 0)
+      continue;
+    owner[node] = chainAtRoot[parent] >= 0 ? chainAtRoot[parent] : owner[parent];
+    if (owner[node] >= 0) {
       SpringState::Node entry;
       entry.node = node;
       entry.child = firstChildOf(node);
-      resolved.nodes.push_back(entry);
+      resolvedChains[owner[node]].nodes.push_back(entry);
     }
-    if (!resolved.nodes.empty())
-      state.chains.push_back(std::move(resolved));
+  }
+  for (size_t i = 0; i < resolvedChains.size(); ++i) {
+    SpringState::Chain &chain = resolvedChains[i];
+    if (chainAtRoot[chain.root] != static_cast<int>(i) || chain.nodes.empty())
+      continue;
+    chain.rootSimulated = owner[chain.root] >= 0;
+    state.chains.push_back(std::move(chain));
   }
 
   for (const SpringCollider &col : component.colliders) {
@@ -271,7 +292,9 @@ void AnimationSystem::applySpringBones(const PoseJob &job, std::vector<NodePose>
 
       for (int step = 0; step < substeps; ++step) {
         for (SpringState::Chain &chain : state.chains) {
-          worldSim[chain.root] = SkeletonPose::detail::affineProduct(world, scratch.globals[chain.root]);
+          // An inner chain's root was just placed by the outer chain this step; any other root hangs as animated
+          if (!chain.rootSimulated)
+            worldSim[chain.root] = SkeletonPose::detail::affineProduct(world, scratch.globals[chain.root]);
           const float chainRadius = chain.radius * entityScale;
 
           for (SpringState::Node &node : chain.nodes) {
