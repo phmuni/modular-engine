@@ -181,6 +181,7 @@ uniform int alphaMode;        // 0 opaque, 1 mask, 2 blend
 uniform float alphaCutoff;
 uniform int doubleSided;
 uniform int unlit; // KHR_materials_unlit: base color only, no lights or shadows
+uniform float materialRefraction; // 0..1 refraction strength for transparent materials
 
 // Colors (textures, solid colors, light colors) are authored in sRGB. With gammaCorrect, lighting is computed on
 // linear values, which keeps midtones and light falloff from looking too dark. The output is HDR: the composite pass
@@ -204,6 +205,7 @@ uniform float textureBias; // how much sharper a version of the textures to read
 uniform sampler2D opaqueColorTexture; // single-sample HDR copy of opaque + sky + decals
 uniform sampler2D opaqueDepthTexture; // opaque depth prepass
 uniform int useTransparentSsr;
+uniform int useRefraction;
 uniform vec4 ssrProjInfo;             // 1 / P[0][0], 1 / P[1][1], P[2][2], P[3][2]
 uniform vec2 ssrTexel;                // 1 / render size
 uniform float ssrMaxDistance;
@@ -272,6 +274,7 @@ struct Surface {
     float metallic;  // 0 dielectric, 1 metal (the material's value and map)
     float roughness; // 0 mirror, 1 matte
     float occlusion; // 1 unoccluded; darkens the ambient light only
+    float refraction; // 0..1 refraction strength for transparent surfaces (0: standard alpha blending)
     vec3 normal;     // world space, after the normal map
     vec2 uv;
     vec3 worldPos;
@@ -633,8 +636,9 @@ vec4 traceTransparentSsr(vec3 worldPos, vec3 worldN, float roughness) {
 // roughness, split-sum with the BRDF table) of the sky and of the reflection probes around, blended: a probe's weight
 // is how far inside its box the point is (0 at the edge, 1 from its blend distance in), and the sky fills what the
 // weights leave of 1. Where there is a lightmap or baked light probes those give the diffuse light instead. Occlusion darkens both: the specular one with a cheaper, weaker term (Lagarde).
-vec3 environmentLight(vec3 N, vec3 surfaceN, vec3 V, vec3 albedo, float metallic, float roughness, vec3 F0, float NdotV, float occlusion)
+vec3 environmentLight(vec3 N, vec3 surfaceN, vec3 V, vec3 albedo, float metallic, float roughness, vec3 F0, float NdotV, float occlusion, out vec3 outSpecular)
 {
+    outSpecular = vec3(0.0);
 #if defined(TRANSPARENT_SSR) && !defined(NO_SSR)
     if (iblMode == 0 && probeCount == 0 && lightVolumeCount == 0 && lightmapIndex < 0 && useTransparentSsr == 0)
         return vec3(0.0);
@@ -728,7 +732,8 @@ vec3 environmentLight(vec3 N, vec3 surfaceN, vec3 V, vec3 albedo, float metallic
     }
 #endif
     float specularOcclusion = clamp(pow(NdotV + occlusion, exp2(-16.0 * roughness - 1.0)) - 1.0 + occlusion, 0.0, 1.0);
-    return diffuse * occlusion + reflected * specularColor * specularOcclusion;
+    outSpecular = reflected * specularColor * specularOcclusion;
+    return diffuse * occlusion + outSpecular;
 }
 
 // The 4 bytes (a uint) of the index list that hold entry `e`; the block is picked by constant-indexed branches
@@ -1148,6 +1153,7 @@ void main()
         return;
     }
 #endif
+    float refraction = clamp(materialRefraction, 0.0, 1.0);
 #ifdef CUSTOM_SURFACE
     Surface surf;
     surf.albedo = diffuseSample.rgb;
@@ -1156,6 +1162,7 @@ void main()
     surf.metallic = metallic;
     surf.roughness = roughness;
     surf.occlusion = materialOcclusion;
+    surf.refraction = refraction;
     surf.normal = normal;
     surf.uv = TexCoords;
     surf.worldPos = FragPos;
@@ -1168,6 +1175,7 @@ void main()
     metallic = clamp(surf.metallic, 0.0, 1.0);
     roughness = clamp(surf.roughness, 0.0, 1.0);
     materialOcclusion = clamp(surf.occlusion, 0.0, 1.0);
+    refraction = clamp(surf.refraction, 0.0, 1.0);
 #endif
 #ifdef ALPHA_MASK
     // Only in the mask variant: any discard in a shader turns off hidden surface removal on tile-based GPUs,
@@ -1265,8 +1273,9 @@ void main()
         }
     }
 
+    vec3 envSpecular = vec3(0.0);
     if (unlit != 1)
-        result += environmentLight(normal, surfaceNormal, viewDir, albedo, metallic, roughness, F0, NdotV, occlusion);
+        result += environmentLight(normal, surfaceNormal, viewDir, albedo, metallic, roughness, F0, NdotV, occlusion, envSpecular);
 
     if (lightHeatMap == 1) {
         // Lights per pixel: blue (1) through green and yellow to red (16 or more); gray where there is none
@@ -1286,7 +1295,32 @@ void main()
     float alpha = alphaMode == 1 ? 1.0 : diffuseSample.a;
     if (alphaToCoverage == 1)
         alpha = cutCoverage; // the draw is opaque: this alpha only sets the coverage of the samples
-    FragColor = vec4(max(result, vec3(0.0)), alpha * opacity);
+    float outAlpha = alpha * opacity;
+    vec3 outColor = max(result, vec3(0.0));
+#if defined(TRANSPARENT_SSR) && !defined(NO_SSR)
+    if (useRefraction == 1 && refraction > 0.0) {
+        vec2 screenUv = gl_FragCoord.xy * ssrTexel;
+        float bgDepth = textureLod(opaqueDepthTexture, screenUv, 0.0).r;
+        float fragZ = ssrViewZ(gl_FragCoord.z);
+        float depthBehind = bgDepth < 1.0 ? max(fragZ - ssrViewZ(bgDepth), 0.0) : 4.0;
+        float depthFactor = clamp(depthBehind * 0.25, 0.08, 1.0);
+        vec3 viewN = ssrViewNormal * normal;
+        vec2 refrUv = clamp(screenUv + viewN.xy * (refraction * 0.12 * depthFactor), vec2(0.001), vec2(0.999));
+        // Fall back to un-offset UV if the offset lands on an object in front of this transparent surface
+        float offsetDepth = textureLod(opaqueDepthTexture, refrUv, 0.0).r;
+        if (offsetDepth < gl_FragCoord.z)
+            refrUv = screenUv;
+        vec3 refracted = clamp(textureLod(opaqueColorTexture, refrUv, 0.0).rgb, vec3(0.0), vec3(64.0));
+        if (any(isnan(refracted)) || any(isinf(refracted)))
+            refracted = vec3(0.0);
+        // Keep specular reflections at full strength (un-faded by alpha) and compose the body over the refracted scene
+        vec3 body = max(outColor - envSpecular, vec3(0.0));
+        float bodyAlpha = clamp(outAlpha, 0.0, 1.0);
+        outColor = body * bodyAlpha + refracted * albedo * (1.0 - bodyAlpha) + max(envSpecular, vec3(0.0));
+        outAlpha = 1.0;
+    }
+#endif
+    FragColor = vec4(outColor, outAlpha);
     PrepassSurface = vec4(0.0);
 #endif
     }

@@ -399,6 +399,12 @@ function Entity:setUnlit(unlit, part) end
 ---@param part? integer|string Submesh index or part name; omit for every part
 function Entity:setScreenReflections(enabled, part) end
 
+---Sets the refraction strength (0 to 1, default 0) on a transparent part; bends what is behind it using the opaque
+---color and depth copy.
+---@param refraction number
+---@param part? integer|string Submesh index or part name; omit for every part
+function Entity:setRefraction(refraction, part) end
+
 ---Sizes its Collision box (made if it has none) to its model, as rotated and scaled now. Call it again after changing the
 ---rotation or scale a lot: the box itself does not rotate.
 ---@param fit? number Scales the box around its center: below 1 for forgiving hitboxes, above 1 for generous ones. Defaults to 1

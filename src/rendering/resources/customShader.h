@@ -31,6 +31,7 @@ struct CustomShaderCode {
   bool cutout = false;            // the fragment stage calls cutBelow(): its draws use alpha-to-coverage when MSAA is on
   bool castsShadow = true;        // false with `#pragma noshadow`: parts using it cast no shadow
   bool screenReflections = true;  // false with `#pragma noscreenreflections`: transparent parts skip SSR
+  bool usesRefraction = false;    // true when surface() references `refraction`: needs the opaque copy even with SSR off
   std::string error;              // why the file cannot be used (empty when it can)
 };
 

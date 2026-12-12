@@ -518,6 +518,168 @@ TEST_CASE(ssr_no_copy_without_need) {
   steps.step(2, [&engine, countBefore]() { CHECK(renderOf(engine).opaqueCopyCount() > *countBefore); });
 }
 
+TEST_CASE(refraction_bends_what_is_behind) {
+  const std::string dir = testing::tempDir("ssr_refract");
+  auto pane = std::make_shared<GameEntity>();
+  steps.step(0, [&engine, pane]() {
+    engine.setWindowSize(640, 360);
+    engine.setState(Toggle::Bloom, false);
+    engine.setState(Toggle::Shadows, false);
+    engine.setSkyColor(glm::vec3(0.02f, 0.02f, 0.03f));
+
+    Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
+    camera.lookAt(glm::vec3(0.0f, 3.0f, 5.5f), glm::vec3(0.0f, 0.0f, 0.0f));
+    camera.fov = 50.0f;
+
+    // Alternating white and dark horizontal stripes on the floor at y = -1.5
+    for (int i = -6; i <= 6; ++i) {
+      const bool bright = (i & 1) == 0;
+      const float c = bright ? 1.0f : 0.02f;
+      GameEntity stripe = engine.create("Stripe" + std::to_string(i),
+                                        Desc("box").at(0.0f, -1.5f, static_cast<float>(i) * 0.55f).size(12.0f, 0.1f, 0.52f).color(c, c, c));
+      if (bright)
+        stripe.setEmission(glm::vec3(1.0f), 1.5f);
+      stripe.setRoughness(0.95f);
+    }
+
+    // Bright green object IN FRONT of the transparent pane (should never leak into the pane's refracted interior)
+    GameEntity blocker = engine.create("FrontGreen", Desc("box").at(1.2f, 1.4f, 3.4f).size(0.7f, 0.7f, 0.3f).color(0.0f, 1.0f, 0.0f));
+    blocker.setEmission(glm::vec3(0.0f, 1.0f, 0.0f), 4.0f);
+
+    // Transparent horizontal plane at y = 0.0 (depthBehind = 1.5)
+    *pane = engine.create("RefractPane", Desc("box").at(0.0f, 0.0f, 0.0f).size(8.0f, 0.05f, 8.0f).color(1.0f, 1.0f, 1.0f));
+    pane->setRoughness(0.9f);
+    engine.get<Model>(pane->id()).opacity = 0.05f;
+  });
+
+  // 1) refraction = 0 (SSR off): baseline standard blending, zero opaque copies
+  steps.step(3, [&engine, dir]() {
+    CHECK_EQ(renderOf(engine).opaqueCopyCount(), uint64_t(0));
+    engine.captureScreenshot(dir + "/zero.bmp");
+  });
+  // 2) refraction = 0.6 at shallow depth (y = -1.2 -> depthBehind ~ 0.3)
+  steps.step(1, [pane]() {
+    pane->setPosition(glm::vec3(0.0f, -1.2f, 0.0f));
+    pane->setRefraction(0.6f);
+  });
+  steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/shallow.bmp"); });
+  // 3) refraction = 0.6 at deeper depth (y = 0.4 -> depthBehind ~ 1.9)
+  steps.step(1, [pane]() { pane->setPosition(glm::vec3(0.0f, 0.4f, 0.0f)); });
+  steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/deep.bmp"); });
+  // 4) back to refraction = 0 at y = 0.0: matches baseline
+  steps.step(1, [pane]() {
+    pane->setPosition(glm::vec3(0.0f, 0.0f, 0.0f));
+    pane->setRefraction(0.0f);
+  });
+  steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/zero_again.bmp"); });
+
+  steps.step(1, [dir]() {
+    const Picture zero = readPicture(dir + "/zero.bmp");
+    const Picture shallow = readPicture(dir + "/shallow.bmp");
+    const Picture deep = readPicture(dir + "/deep.bmp");
+    const Picture zeroAgain = readPicture(dir + "/zero_again.bmp");
+    CHECK(identicalPictures(zero, zeroAgain));
+
+    // Measure average pixel difference from baseline in the central pane region (away from the green blocker)
+    auto meanDiff = [](const Picture &a, const Picture &b) {
+      float sum = 0.0f;
+      int n = 0;
+      for (float y = 0.45f; y <= 0.75f; y += 0.02f)
+        for (float x = 0.30f; x <= 0.50f; x += 0.02f) {
+          const glm::vec3 d = glm::abs(a.at(x, y) - b.at(x, y));
+          sum += (d.r + d.g + d.b) / 3.0f;
+          ++n;
+        }
+      return sum / static_cast<float>(std::max(n, 1));
+    };
+    const float diffShallow = meanDiff(zero, shallow);
+    const float diffDeep = meanDiff(zero, deep);
+    CHECK(diffDeep > 12.0f);
+    CHECK(diffDeep > diffShallow);
+
+    // Ensure the foreground green box did not leak into the pane pixels beside it
+    int greenLeak = 0;
+    for (float y = 0.35f; y <= 0.75f; y += 0.02f) {
+      const glm::vec3 p = deep.at(0.45f, y);
+      if (p.g > p.r + 40.0f && p.g > p.b + 40.0f)
+        ++greenLeak;
+    }
+    CHECK_EQ(greenLeak, 0);
+  });
+}
+
+TEST_CASE(refraction_keeps_the_reflection) {
+  const std::string dir = testing::tempDir("ssr_refract_refl");
+  auto floor = std::make_shared<GameEntity>();
+  steps.step(0, [&engine, floor]() {
+    engine.setWindowSize(640, 360);
+    engine.setState(Toggle::Bloom, false);
+    engine.setState(Toggle::Shadows, false);
+    engine.setSkyColor(glm::vec3(0.02f, 0.02f, 0.04f));
+    engine.setSsr(true);
+
+    Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
+    camera.lookAt(glm::vec3(0.0f, 2.2f, 5.5f), glm::vec3(0.0f, 0.2f, 0.0f));
+    camera.fov = 55.0f;
+
+    // Dark opaque base beneath
+    GameEntity base = engine.create("Base", Desc("box").at(0, -1.0f, 0).size(20, 0.4f, 20).color(0.02f, 0.02f, 0.03f));
+    base.setRoughness(0.95f);
+
+    // Mirror plane: first opaque, then transparent with alpha 0.2 + refraction 0.2
+    *floor = engine.create("Mirror", Desc("box").at(0, -0.1f, 0).size(12, 0.2f, 12).color(0.95f, 0.95f, 0.95f));
+    floor->setRoughness(0.05f);
+    floor->setMetallic(1.0f);
+
+    GameEntity box = engine.create("RedBox", Desc("box").at(0, 1.0f, -1.0f).size(1.6f, 2.0f, 1.6f).color(1.0f, 0.05f, 0.05f));
+    box.setEmission(glm::vec3(1.0f, 0.04f, 0.04f), 4.0f);
+    box.setRoughness(0.9f);
+  });
+  steps.step(4, [&engine, dir]() { engine.captureScreenshot(dir + "/opaque.bmp"); });
+  steps.step(1, [&engine, floor]() {
+    engine.get<Model>(floor->id()).opacity = 0.2f;
+    floor->setRefraction(0.2f);
+  });
+  steps.step(4, [&engine, dir]() { engine.captureScreenshot(dir + "/refractive.bmp"); });
+  steps.step(1, [dir]() {
+    const Picture opaque = readPicture(dir + "/opaque.bmp");
+    const Picture refractive = readPicture(dir + "/refractive.bmp");
+    const float opaqueRed = floorReflectionRedness(opaque);
+    const float refrRed = floorReflectionRedness(refractive);
+    CHECK(opaqueRed > 60.0f);
+    // Reflection on the refracting transparent plane must stay strong (not faded down to 0.2x by alpha)
+    CHECK(refrRed > opaqueRed * 0.75f);
+  });
+}
+
+TEST_CASE(water_and_glass_examples_compile) {
+  steps.step(0, [&engine]() {
+    engine.setWindowSize(640, 360);
+    engine.setState(Toggle::Bloom, false);
+    engine.setSkyColor(glm::vec3(0.05f, 0.08f, 0.14f));
+    Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
+    camera.lookAt(glm::vec3(0.0f, 2.5f, 6.0f), glm::vec3(0.0f, 0.0f, 0.0f));
+
+    GameEntity water = engine.create("Water", Desc("box").at(-1.8f, 0.0f, 0.0f).size(3.0f, 0.1f, 3.0f));
+    water.setShader("../examples/assets/shaders/examples/water.glsl");
+    GameEntity glass = engine.create("Glass", Desc("box").at(1.8f, 0.6f, 0.0f).size(2.0f, 2.0f, 0.1f));
+    glass.setShader("../examples/assets/shaders/examples/glass.glsl");
+
+    const CustomShader *w = resourcesOf(engine).findCustomShader("../examples/assets/shaders/examples/water.glsl");
+    const CustomShader *g = resourcesOf(engine).findCustomShader("../examples/assets/shaders/examples/glass.glsl");
+    CHECK(w && w->ok && w->code.usesRefraction);
+    CHECK(g && g->ok && g->code.usesRefraction);
+    while (glGetError() != GL_NO_ERROR) {}
+  });
+  // Draw with SSR off
+  steps.step(3, [&engine]() {
+    CHECK_EQ(glGetError(), GLenum(GL_NO_ERROR));
+    engine.setSsr(true);
+  });
+  // Draw with SSR on
+  steps.step(3, []() { CHECK_EQ(glGetError(), GLenum(GL_NO_ERROR)); });
+}
+
 TEST_CASE(ssr_not_in_probe_captures) {
   auto probe = std::make_shared<Entity>(-1);
   auto offData = std::make_shared<ProbeData>();

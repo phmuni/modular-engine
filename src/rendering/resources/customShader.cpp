@@ -225,6 +225,13 @@ CustomShaderCode parseCustomShader(const std::string &text) {
   code.vertexStage = code.hasSurface ? eraseKeepingLines(text, surfaceBegin, surfaceEnd) : text;
   code.fragmentStage = code.hasVertex ? eraseKeepingLines(text, vertexBegin, vertexEnd) : text;
   code.cutout = !code.blend && findCall(withoutComments(code.fragmentStage), "cutBelow") != std::string::npos;
+  const std::string fragBare = withoutComments(code.fragmentStage);
+  for (size_t pos = fragBare.find("refraction"); pos != std::string::npos; pos = fragBare.find("refraction", pos + 1)) {
+    if (wordAt(fragBare, pos, "refraction")) {
+      code.usesRefraction = true;
+      break;
+    }
+  }
   return code;
 }
 

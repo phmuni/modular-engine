@@ -193,6 +193,7 @@ public:
   void setRoughness(Entity entity, int submesh, float roughness);
   void setUnlit(Entity entity, int submesh, bool unlit);
   void setScreenReflections(Entity entity, int submesh, bool enabled);
+  void setRefraction(Entity entity, int submesh, float refraction);
 
   // Solid color helpers
   GLuint getOrCreateSolidColorTexture(const glm::vec3 &color);

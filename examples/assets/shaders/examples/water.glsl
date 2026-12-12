@@ -29,7 +29,8 @@ void surface(inout Surface s) {
     float facing = max(dot(normalize(s.normal), s.viewDir), 0.0);
     float edge = pow(1.0 - facing, 3.0);
     s.albedo = mix(deepColor, shallowColor, edge);
-    s.emission = shallowColor * edge * 0.35;
-    s.alpha = mix(waterAlpha, 1.0, edge);
-    s.roughness = 0.1;                 // smooth: sharp highlights
+    s.emission = shallowColor * edge * 0.25;
+    s.alpha = mix(waterAlpha * 0.45, 0.9, edge);
+    s.roughness = 0.08;                // smooth: sharp highlights and reflections
+    s.refraction = 0.3;                // bends what is beneath the surface
 }

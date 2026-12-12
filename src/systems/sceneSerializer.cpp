@@ -652,6 +652,8 @@ std::optional<SceneSerializer::json> SceneSerializer::saveModel(Entity entity) c
         part["unlit"] = now.isUnlit();
       if (!now.screenReflections() || !before.screenReflections())
         part["screenReflections"] = now.screenReflections();
+      if (now.getRefraction() > 0.0f || before.getRefraction() > 0.0f)
+        part["refraction"] = now.getRefraction();
       if (!now.getShaderPath().empty()) {
         part["shader"] = now.getShaderPath();
         json params = json::object();
@@ -719,6 +721,8 @@ void SceneSerializer::loadModel(Entity entity, const json &data) {
       resources.setUnlit(entity, index, part["unlit"].get<bool>());
     if (part.contains("screenReflections") && part["screenReflections"].is_boolean())
       resources.setScreenReflections(entity, index, part["screenReflections"].get<bool>());
+    if (part.contains("refraction") && part["refraction"].is_number())
+      resources.setRefraction(entity, index, part["refraction"].get<float>());
     // Scenes saved before PBR have the Blinn-Phong exponent; "roughness" wins when both are there
     else if (part.contains("shininess"))
       resources.setRoughness(entity, index, std::sqrt(2.0f / (std::max(part["shininess"].get<float>(), 0.0f) + 2.0f)));

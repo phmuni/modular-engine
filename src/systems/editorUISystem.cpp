@@ -6045,6 +6045,12 @@ bool EditorUISystem::renderMaterialInspector(Engine &engine, Entity entity, Comp
       bool unlit = matPtr && matPtr->isUnlit();
       if (ImGui::Checkbox("Unlit", &unlit))
         resourceSystem.setUnlit(entity, static_cast<int>(i), unlit);
+      bool screenRefl = !matPtr || matPtr->screenReflections();
+      if (ImGui::Checkbox("Screen reflections", &screenRefl))
+        resourceSystem.setScreenReflections(entity, static_cast<int>(i), screenRefl);
+      float refraction = matPtr ? matPtr->getRefraction() : 0.0f;
+      if (ImGui::SliderFloat("Refraction", &refraction, 0.0f, 1.0f))
+        resourceSystem.setRefraction(entity, static_cast<int>(i), refraction);
 
       ImGui::Separator();
       ImGui::Text("Manual Emission");

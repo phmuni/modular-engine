@@ -7,10 +7,12 @@
 #include <filesystem>
 #include <glad/glad.h>
 #include <glm/glm.hpp>
+#include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstdint>
 #include <map>
 #include <string>
-#include <cstdint>
 
 // A value a material gives a custom shader's uniform; a texture value also holds the loaded texture
 struct ShaderParam {
@@ -57,6 +59,7 @@ public:
   bool isDoubleSided() const { return m_doubleSided; }
   bool isUnlit() const { return m_unlit; }
   bool screenReflections() const { return m_screenReflections; }
+  float getRefraction() const { return m_refraction; }
 
   void setDiffuseTexture(GLuint texture);
   void setMetallicRoughnessTexture(GLuint texture) { m_metallicRoughness = texture; }
@@ -78,6 +81,7 @@ public:
   void setDoubleSided(bool doubleSided) { m_doubleSided = doubleSided; }
   void setUnlit(bool unlit) { m_unlit = unlit; }
   void setScreenReflections(bool enabled) { m_screenReflections = enabled; }
+  void setRefraction(float refraction) { m_refraction = std::isfinite(refraction) ? std::clamp(refraction, 0.0f, 1.0f) : 0.0f; }
 
   // Custom surface shader (see customShader.h): the asset path of its file ("" for the standard shader; the shader
   // handle then runs it, or the standard shader when the file did not compile) and the values for its uniforms.
@@ -108,6 +112,7 @@ private:
   bool m_doubleSided = false;
   bool m_unlit = false;
   bool m_screenReflections = true;
+  float m_refraction = 0.0f;
   std::string m_shaderPath;
   bool m_shaderBlend = false;
   std::map<std::string, ShaderParam> m_shaderParams;

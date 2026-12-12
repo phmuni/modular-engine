@@ -491,6 +491,25 @@ void ResourceSystem::setScreenReflections(Entity entity, int submesh, bool enabl
   }
 }
 
+void ResourceSystem::setRefraction(Entity entity, int submesh, float refraction) {
+  auto *modelPtr = m_componentManager.tryGet<Model>(entity);
+  if (!modelPtr) {
+    return;
+  }
+
+  auto &model = *modelPtr;
+  auto apply = [&](uint32_t &handle) {
+    ensureOwnMaterial(handle);
+    getMaterial(handle).setRefraction(refraction);
+  };
+  if (submesh < 0) {
+    for (auto &h : model.materialHandles)
+      apply(h);
+  } else if (submesh < static_cast<int>(model.materialHandles.size())) {
+    apply(model.materialHandles[submesh]);
+  }
+}
+
 GLuint ResourceSystem::getOrCreateSolidColorTexture(const glm::vec3 &color) {
   auto clampToU8 = [](float v) -> unsigned int {
     return static_cast<unsigned int>(glm::clamp(v, 0.0f, 1.0f) * 255.0f);

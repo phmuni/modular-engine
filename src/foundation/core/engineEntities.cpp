@@ -590,6 +590,10 @@ void Engine::setScreenReflections(Entity entity, bool enabled, int submesh) {
   m_systemManager.getSystem<ResourceSystem>().setScreenReflections(entity, submesh, enabled);
 }
 
+void Engine::setRefraction(Entity entity, float refraction, int submesh) {
+  m_systemManager.getSystem<ResourceSystem>().setRefraction(entity, submesh, refraction);
+}
+
 void Engine::setSolidColor(Entity entity, glm::vec3 color, int submesh) {
   m_systemManager.getSystem<ResourceSystem>().setSolidColor(entity, submesh, color);
 }
@@ -628,6 +632,12 @@ void Engine::setScreenReflections(Entity entity, bool enabled, std::string_view 
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
   if (int submesh = resources.findSubmesh(entity, part); submesh >= 0)
     resources.setScreenReflections(entity, submesh, enabled);
+}
+
+void Engine::setRefraction(Entity entity, float refraction, std::string_view part) {
+  auto &resources = m_systemManager.getSystem<ResourceSystem>();
+  if (int submesh = resources.findSubmesh(entity, part); submesh >= 0)
+    resources.setRefraction(entity, submesh, refraction);
 }
 
 void Engine::setSolidColor(Entity entity, glm::vec3 color, std::string_view part) {

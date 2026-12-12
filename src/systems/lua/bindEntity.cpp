@@ -319,6 +319,12 @@ void LuaBindings::bindEntity() {
         else
           e.setScreenReflections(enabled, part && part->is<int>() ? part->as<int>() : -1);
       },
+      "setRefraction", [](GameEntity &e, float refraction, sol::optional<sol::object> part) {
+        if (part && part->is<std::string>())
+          e.setRefraction(refraction, part->as<std::string>());
+        else
+          e.setRefraction(refraction, part && part->is<int>() ? part->as<int>() : -1);
+      },
 
       // Collision boxes: fitCollision(fit, isStatic) sizes its box to its model; isTouching(other) tests it against another's
       "fitCollision", [](GameEntity &e, sol::optional<float> fit, sol::optional<bool> isStatic) {

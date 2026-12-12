@@ -1278,6 +1278,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     shader.setFloat("alphaCutoff", material.getAlphaCutoff());
     shader.setInt("doubleSided", material.isDoubleSided() ? 1 : 0);
     shader.setInt("unlit", material.isUnlit() ? 1 : 0);
+    shader.setFloat("materialRefraction", material.getRefraction());
     bool cutout = material.getAlphaMode() == AlphaMode::Mask;
     if (resourceSystem.hasCustomShaders())
       if (const CustomShader *custom = resourceSystem.customShaderForHandle(material.getShaderHandle())) {
@@ -1670,19 +1671,45 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     drawImpostors(false);
   };
 
-  // Depth prepass (shared by SSAO and SSR), followed by AO and SSR before the lit passes. With SSR off, no surface
-  // attachment or SSR texture is allocated and the prepass is identical to before.
+  // Depth prepass (shared by SSAO, SSR, and transparent refraction), followed by AO and SSR before the lit passes.
+  // With SSR off and no refracting transparent material, no surface attachment or extra pass is allocated.
   ssao = ssao.clamped();
   ssr = ssr.clamped();
   const bool aoWanted = m_ssaoEnabled && ssao.intensity > 0.0f && !capture;
   const bool ssrWanted = ssrEnabled && ssr.intensity > 0.0f && !capture;
+  auto wantsRefraction = [&](uint32_t materialHandle) {
+    const Material &mat = resourceSystem.getMaterial(materialHandle);
+    if (mat.getRefraction() > 0.0f)
+      return true;
+    if (resourceSystem.hasCustomShaders())
+      if (const CustomShader *custom = resourceSystem.customShaderForHandle(mat.getShaderHandle()))
+        if (custom->code.usesRefraction)
+          return true;
+    return false;
+  };
+  bool refractionPrepassWanted = false;
+  if (!capture && !aoWanted && !ssrWanted) {
+    componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
+      if (refractionPrepassWanted || isHidden(componentManager, entity) || leftOut(model) || isOccluded(entity))
+        return;
+      const bool transparentModel = model.opacity < kSoftOpacityEnter;
+      if (!transparentModel && !anyBlend)
+        return;
+      for (uint32_t mat : model.materialHandles) {
+        if ((transparentModel || isBlend(mat)) && wantsRefraction(mat)) {
+          refractionPrepassWanted = true;
+          return;
+        }
+      }
+    });
+  }
   if (!ssrWanted && !capture) {
     if (m_ssr.hasResources())
       m_ssr.shutdown();
     if (m_depthPrepass.surfaceTexture() != 0)
       m_depthPrepass.releaseSurface();
   }
-  if (aoWanted || ssrWanted) {
+  if (aoWanted || ssrWanted || refractionPrepassWanted) {
     if (aoWanted) {
       PROFILE_GPU("ssao");
       {
@@ -1705,9 +1732,9 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       }
     } else {
       PROFILE_GPU("depth prepass");
-      m_depthPrepass.begin(renderer.getRenderWidth(), renderer.getRenderHeight(), true);
+      m_depthPrepass.begin(renderer.getRenderWidth(), renderer.getRenderHeight(), ssrWanted);
       depthPass = true;
-      prepassWithSurface = true;
+      prepassWithSurface = ssrWanted;
       opaquePass = false;
       drawOpaque();
       opaquePass = true;
@@ -1815,14 +1842,17 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     (renderer.*begin)();
     for (const auto &draw : draws) {
       const bool useTssr = !capture && opaqueCopy != 0 && wantsTransparentSsr(draw.materialHandle);
-      const uint32_t handle = useTssr ? resourceSystem.transparentVariantOf(draw.shaderHandle) : draw.shaderHandle;
+      const bool useRefr = !capture && opaqueCopy != 0 && wantsRefraction(draw.materialHandle);
+      const bool useTransparentVariant = useTssr || useRefr;
+      const uint32_t handle = useTransparentVariant ? resourceSystem.transparentVariantOf(draw.shaderHandle) : draw.shaderHandle;
       Shader &shader = litShader(handle);
       shader.use();
       configureShader(shader);
-      if (useTssr) {
+      if (useTransparentVariant) {
         shader.setTex("opaqueColorTexture", opaqueCopy, kSsrUnit, GL_TEXTURE_2D, false);
         shader.setTex("opaqueDepthTexture", m_depthPrepass.depthTexture(), kAmbientOcclusionUnit, GL_TEXTURE_2D, false);
-        shader.setInt("useTransparentSsr", 1);
+        shader.setInt("useTransparentSsr", useTssr ? 1 : 0);
+        shader.setInt("useRefraction", useRefr ? 1 : 0);
         shader.setVec4("ssrProjInfo", ssrProjInfo);
         shader.setVec2("ssrTexel", glm::vec2(1.0f / renderWidth, 1.0f / renderHeight));
         shader.setFloat("ssrMaxDistance", ssr.maxDistance);
@@ -1842,8 +1872,9 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   GLuint opaqueCopy = 0;
   if (!capture && m_depthPrepass.depthTexture() != 0) {
     auto needsCopy = [&](const std::vector<TransparentDraw> &draws) {
-      return std::any_of(draws.begin(), draws.end(),
-                         [&](const TransparentDraw &d) { return wantsTransparentSsr(d.materialHandle); });
+      return std::any_of(draws.begin(), draws.end(), [&](const TransparentDraw &d) {
+        return wantsTransparentSsr(d.materialHandle) || wantsRefraction(d.materialHandle);
+      });
     };
     if (needsCopy(softDraws) || needsCopy(transparentDraws)) {
       opaqueCopy = m_ssr.copyOpaqueColor(renderer.postProcess().sceneFramebuffer(), renderer.getRenderWidth(),

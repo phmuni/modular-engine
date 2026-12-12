@@ -102,6 +102,7 @@ ENGINE_ALIASES = {
     "setRoughness": "Entity.setRoughness",
     "setUnlit": "Entity.setUnlit",
     "setScreenReflections": "Entity.setScreenReflections",
+    "setRefraction": "Entity.setRefraction",
     "setSolidColor": "Entity.setColor",
     "setPartVisible": "Entity.setVisible",
     "isPartVisible": "Entity.isVisible",
