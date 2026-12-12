@@ -453,8 +453,21 @@ private:
   uint32_t m_skyboxShader = 0;
   std::string m_skyboxPath; // what m_skyboxTexture shows
   GLuint m_skyboxTexture = 0;
-  void drawSkybox(ComponentManager &componentManager, ResourceSystem &resourceSystem, const glm::mat4 &view,
-                  const glm::mat4 &projection, bool gammaCorrect);
+  struct DrawSkyState {
+    int modeA = 0; // 0 = clearColor, 1 = panorama texture
+    int modeB = 0;
+    GLuint texA = 0;
+    GLuint texB = 0;
+    float intensityA = 1.0f;
+    float intensityB = 1.0f;
+    float rotationA = 0.0f; // radians
+    float rotationB = 0.0f;
+    glm::vec3 clearColor{0.0f}; // already in scene space (linear when gammaCorrect)
+    float blend = 0.0f;
+  };
+  DrawSkyState m_drawSky;
+  void drawSkybox(ResourceSystem &resourceSystem, const glm::mat4 &view, const glm::mat4 &projection,
+                  bool gammaCorrect);
   uint32_t m_editorGridShader = 0;
   bool m_editorGridEnabled = false;
   ResolvedAreaEnvironment m_areaEnv;
@@ -473,6 +486,9 @@ private:
   struct ProbeCapture {
     glm::vec3 position{0.0f};
     int resolution = 128;
+    std::string areaSkyPath; // non-empty when the probe is inside (weight 1) an area with a sky
+    float areaSkyIntensity = 1.0f;
+    float areaSkyRotation = 0.0f; // degrees
     ProbeData result;
     bool ok = false;
   };

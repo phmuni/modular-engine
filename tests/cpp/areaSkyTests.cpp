@@ -1,9 +1,11 @@
 // Per-area sky IBL cache, two-slot sky blending, panorama blending, and probe captures inside area skies.
 
+#include "components/cubemap.h"
 #include "components/skybox.h"
 #include "describe.h"
 #include "foundation/core/engine.h"
 #include "picture.h"
+#include "rendering/cubemaps.h"
 #include "systems/renderSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
@@ -239,4 +241,134 @@ TEST_CASE(area_sky_none_costs_nothing) {
     }
     CHECK(maxDiff <= 1.0f);
   });
+}
+
+namespace {
+float halfToFloat(uint16_t h) {
+  const int exponent = (h >> 10) & 0x1F;
+  const float sign = (h & 0x8000) ? -1.0f : 1.0f;
+  const float mantissa = static_cast<float>(h & 0x3FF);
+  if (exponent == 0)
+    return sign * std::ldexp(mantissa, -24);
+  if (exponent == 31)
+    return sign * 65504.0f;
+  return sign * std::ldexp(1.0f + mantissa / 1024.0f, exponent - 15);
+}
+
+glm::vec3 probeLevel0Average(const ProbeData &data) {
+  const size_t level0Texels = static_cast<size_t>(Ibl::kPrefilterSize) * Ibl::kPrefilterSize * 6;
+  glm::vec3 sum(0.0f);
+  for (size_t i = 0; i < level0Texels; ++i) {
+    sum.x += halfToFloat(data.texels[i * 3 + 0]);
+    sum.y += halfToFloat(data.texels[i * 3 + 1]);
+    sum.z += halfToFloat(data.texels[i * 3 + 2]);
+  }
+  return sum / static_cast<float>(level0Texels);
+}
+} // namespace
+
+TEST_CASE(area_sky_panorama_blends_behind_the_scene) {
+  const std::string dir = testing::tempDir("area_sky_panorama");
+  const std::string areaFile =
+      writeFile(dir, "area.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+  const std::string mainFile = writeFile(dir, "main.json", kMainSceneJson);
+  const std::string shotIn = dir + "/pano_in.bmp";
+  const std::string shotOut = dir + "/pano_out.bmp";
+  const std::string shotColorIn = dir + "/color_in.bmp";
+  const std::string shotColorOut = dir + "/color_out.bmp";
+
+  engine.loadScene(mainFile);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "main scene loaded", 300);
+  steps.step(0, [&engine, mainFile, areaFile] {
+    engine.entities().create("Sky").withSkybox(kBlueSky, 1.0f).build();
+    // Look up at the open sky (upper hemisphere of the panorama)
+    engine.camera().lookAt(glm::vec3(0.0f, 2.0f, 0.0f), glm::vec3(0.0f, 10.0f, -10.0f));
+    SceneWorld world = makeSingleAreaWorld(areaFile, glm::vec3(-5.0f), glm::vec3(5.0f), 4.0f, kRedSky);
+    CHECK(engine.setSceneWorld(mainFile, world));
+  });
+  steps.until([&engine] { return renderOf(engine).areaSkyReady(kRedSky); }, "area sky ready", 300);
+  steps.step(40, [&engine, shotIn] { engine.captureScreenshot(shotIn, 0.0f, false); });
+  steps.step(2, [&engine, shotIn] {
+    const glm::vec3 inside = centerOf(shotIn);
+    CHECK(inside.x > inside.z * 2.0f);
+    engine.camera().lookAt(glm::vec3(20.0f, 2.0f, 0.0f), glm::vec3(20.0f, 10.0f, -10.0f));
+  });
+  steps.step(3, [&engine, shotOut] { engine.captureScreenshot(shotOut, 0.0f, false); });
+  steps.step(2, [&engine, shotOut] {
+    const glm::vec3 outside = centerOf(shotOut);
+    CHECK(outside.z > outside.x * 1.3f);
+
+    // Scene with color-only sky (no image, bright green) and area with red image
+    Skybox &sky = engine.get<Skybox>(engine.find("Sky").id());
+    sky.path.clear();
+    sky.color = glm::vec3(0.1f, 0.8f, 0.1f);
+    engine.camera().lookAt(glm::vec3(0.0f, 2.0f, 0.0f), glm::vec3(0.0f, 10.0f, -10.0f));
+  });
+  steps.step(3, [&engine, shotColorIn] { engine.captureScreenshot(shotColorIn, 0.0f, false); });
+  steps.step(2, [&engine, shotColorIn] {
+    const glm::vec3 inside = centerOf(shotColorIn);
+    CHECK(inside.x > inside.y * 1.5f);
+    engine.camera().lookAt(glm::vec3(20.0f, 2.0f, 0.0f), glm::vec3(20.0f, 10.0f, -10.0f));
+  });
+  steps.step(3, [&engine, shotColorOut] { engine.captureScreenshot(shotColorOut, 0.0f, false); });
+  steps.step(2, [shotColorOut] {
+    const glm::vec3 outside = centerOf(shotColorOut);
+    CHECK(outside.y > outside.x * 2.0f);
+  });
+}
+
+TEST_CASE(area_sky_probe_inside_captures_the_area_sky) {
+  const std::string dir = testing::tempDir("area_sky_probe");
+  const std::string areaFile =
+      writeFile(dir, "area.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+  const std::string mainFile = writeFile(dir, "main.json", kMainSceneJson);
+  const std::string bakedPath = dir + "/probe_in.probe";
+
+  auto probeIn = std::make_shared<Entity>(-1);
+  auto probeOut = std::make_shared<Entity>(-1);
+
+  engine.loadScene(mainFile);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "main scene loaded", 300);
+  steps.step(0, [&engine, mainFile, areaFile, probeIn, probeOut] {
+    engine.entities().create("Sky").withSkybox(kBlueSky, 1.0f).build();
+    SceneWorld world = makeSingleAreaWorld(areaFile, glm::vec3(-5.0f), glm::vec3(5.0f), 4.0f, kRedSky);
+    CHECK(engine.setSceneWorld(mainFile, world));
+
+    Cubemap c;
+    c.resolution = 64;
+    c.size = glm::vec3(6.0f);
+    *probeIn =
+        engine.entities().create("ProbeIn").withTransform(glm::vec3(0.0f, 2.0f, 0.0f)).withComponent<Cubemap>(c).build();
+    *probeOut = engine.entities()
+                    .create("ProbeOut")
+                    .withTransform(glm::vec3(20.0f, 2.0f, 0.0f))
+                    .withComponent<Cubemap>(c)
+                    .build();
+  });
+  steps.until(
+      [&engine, probeIn, probeOut] {
+        const Cubemaps &cm = renderOf(engine).cubemaps();
+        return cm.data(*probeIn) != nullptr && cm.data(*probeOut) != nullptr;
+      },
+      "both probes captured", 300);
+  steps.step(1, [&engine, probeIn, probeOut, bakedPath, mainFile, areaFile] {
+    const ProbeData *inData = renderOf(engine).cubemaps().data(*probeIn);
+    const ProbeData *outData = renderOf(engine).cubemaps().data(*probeOut);
+    CHECK(inData != nullptr && outData != nullptr);
+    const glm::vec3 avgIn = probeLevel0Average(*inData);
+    const glm::vec3 avgOut = probeLevel0Average(*outData);
+    CHECK(avgIn.x > avgIn.z);
+    CHECK(avgOut.z > avgOut.x);
+
+    // Save baked file for ProbeIn and attach it; not stale yet
+    CHECK(writeProbeFile(bakedPath, *inData));
+    engine.get<Cubemap>(*probeIn).bakedPath = bakedPath;
+  });
+  steps.step(2, [&engine, probeIn, mainFile, areaFile] {
+    CHECK(!renderOf(engine).cubemaps().isStale(*probeIn));
+    // Change the area's sky path: ProbeIn's baked file must now be reported stale
+    SceneWorld world = makeSingleAreaWorld(areaFile, glm::vec3(-5.0f), glm::vec3(5.0f), 4.0f, kBlueSky);
+    CHECK(engine.setSceneWorld(mainFile, world));
+  });
+  steps.step(2, [&engine, probeIn] { CHECK(renderOf(engine).cubemaps().isStale(*probeIn)); });
 }

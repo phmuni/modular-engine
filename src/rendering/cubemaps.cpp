@@ -54,12 +54,14 @@ size_t ProbeData::texelCount() {
   return texels;
 }
 
-uint64_t probeHash(const glm::vec3 &position, const Cubemap &probe) {
+uint64_t probeHash(const glm::vec3 &position, const Cubemap &probe, const std::string &skyPath) {
   uint64_t hash = 1469598103934665603ull;
   const float values[6] = {position.x, position.y, position.z, probe.size.x, probe.size.y, probe.size.z};
   hash = hashBytes(values, sizeof(values), hash);
   const int resolution = Cubemap::clampResolution(probe.resolution);
   hash = hashBytes(&resolution, sizeof(resolution), hash);
+  if (!skyPath.empty())
+    hash = hashBytes(skyPath.data(), skyPath.size(), hash);
   return hash;
 }
 
@@ -148,7 +150,8 @@ std::vector<uint16_t> Cubemaps::readCube(GLuint cube) {
   return texels;
 }
 
-void Cubemaps::update(ComponentManager &componentManager) {
+void Cubemaps::update(ComponentManager &componentManager,
+                      const std::function<std::string(const glm::vec3 &)> &areaSkyAt) {
   // Probes in the scene now; a slot whose probe is gone is dropped below
   bool changed = false;
   std::vector<Entity> seen;
@@ -174,7 +177,8 @@ void Cubemaps::update(ComponentManager &componentManager) {
     slot.blend = std::max(probe.blendDistance, 0.0f);
     slot.intensity = std::max(probe.intensity, 0.0f);
     slot.boxProjection = probe.boxProjection;
-    slot.currentHash = probeHash(transform->position, probe);
+    const std::string areaSkyPath = areaSkyAt ? areaSkyAt(transform->position) : std::string();
+    slot.currentHash = probeHash(transform->position, probe, areaSkyPath);
 
     // Its data: from the baked file when it names one that reads, else a capture is wanted. A path already tried and
     // failed (or a capture already asked for) is not tried again until bakedPath changes.
@@ -250,6 +254,14 @@ std::vector<Entity> Cubemaps::takePendingCaptures() {
                                }),
                 pending.end());
   return pending;
+}
+
+void Cubemaps::requeueCapture(Entity entity) {
+  auto slot = m_slots.find(entity);
+  if (slot == m_slots.end() || slot->second.hasData)
+    return;
+  slot->second.queued = true;
+  m_pending.push_back(entity);
 }
 
 void Cubemaps::setData(Entity entity, ProbeData data, const std::string &source, bool captured) {

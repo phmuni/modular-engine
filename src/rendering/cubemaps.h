@@ -20,6 +20,7 @@
 #include "rendering/ibl.h"
 #include "rendering/resources/shader.h"
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -36,9 +37,10 @@ struct ProbeData {
   static size_t texelCount();
 };
 
-// What a bake depends on: the probe's position, box and resolution (not its blend, intensity or box projection, which
-// apply when drawing)
-uint64_t probeHash(const glm::vec3 &position, const Cubemap &probe);
+// What a bake depends on: the probe's position, box, resolution, and (when inside an area with a sky) the area sky
+// path (not its blend, intensity or box projection, which apply when drawing). Existing probes outside area skies
+// pass an empty `skyPath` and keep the exact same hash.
+uint64_t probeHash(const glm::vec3 &position, const Cubemap &probe, const std::string &skyPath = {});
 
 enum class ProbeFileResult { Ok, Missing, Invalid };
 bool writeProbeFile(const std::string &path, const ProbeData &data);
@@ -53,10 +55,13 @@ public:
   // Makes the probes follow the scene's Cubemap components: new ones read their baked file (or are queued for a
   // capture, see takePendingCaptures), gone ones are forgotten, and the cube map array is made again when the set that
   // has data changed. Needs the GL context. Cheap when nothing changed.
-  void update(ComponentManager &componentManager);
+  void update(ComponentManager &componentManager,
+              const std::function<std::string(const glm::vec3 &)> &areaSkyAt = {});
   // The probes with no data yet (no file, or an unreadable one); each is handed over once (RenderSystem captures them
   // and calls setData)
   std::vector<Entity> takePendingCaptures();
+  // Returns a probe to the capture queue (e.g. while waiting for its area's sky to finish preparing)
+  void requeueCapture(Entity entity);
   // A capture's result (or a re-baked file's): `source` is the baked path it stands for (empty: none)
   void setData(Entity entity, ProbeData data, const std::string &source, bool captured);
   // The data of a probe (null if it has none yet)

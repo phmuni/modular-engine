@@ -1141,12 +1141,39 @@ void RenderSystem::updateAreaSkyCache(ResourceSystem &resourceSystem, bool gamma
   }
 }
 
+namespace {
+struct AreaSkyAtPoint {
+  std::string path;
+  float intensity = 1.0f;
+  float rotation = 0.0f;
+};
+
+// Returns the highest-priority area sky containing `point` at full weight (inside its box), or nullopt.
+std::optional<AreaSkyAtPoint> findAreaSkyAt(const EntityManager *entityManager, const glm::vec3 &point) {
+  if (!entityManager)
+    return std::nullopt;
+  const EntityManager::Scene *scene = entityManager->findScene(entityManager->activeScene());
+  if (!scene || scene->world.areas.empty())
+    return std::nullopt;
+  const ResolvedAreaEnvironment env = evaluateAreaEnvironment(scene->world, point);
+  for (auto it = env.skies.rbegin(); it != env.skies.rend(); ++it) {
+    if (it->weight >= 1.0f - 1e-6f && !it->path.empty())
+      return AreaSkyAtPoint{it->path, it->intensity, it->rotation};
+  }
+  return std::nullopt;
+}
+} // namespace
+
 void RenderSystem::renderPipeline(SystemManager &systemManager, ComponentManager &componentManager) {
   updateAreaSkyCache(systemManager.getSystem<ResourceSystem>(),
                      systemManager.getSystem<StateSystem>().isToggled(Toggle::GammaCorrect));
+  auto areaSkyPathAt = [this](const glm::vec3 &pos) -> std::string {
+    const auto info = findAreaSkyAt(m_entityManager, pos);
+    return info ? info->path : std::string();
+  };
   // The probes of the open scenes: their baked files are read now, and those with none are captured before this frame
   // is drawn (the capture draws the scene itself, see drawPipeline)
-  m_cubemaps.update(componentManager);
+  m_cubemaps.update(componentManager, areaSkyPathAt);
   m_lightProbes.update(componentManager);
   m_lightmaps.update(componentManager, systemManager.getSystem<ResourceSystem>());
   m_decals.update(componentManager, systemManager.getSystem<ResourceSystem>(), m_decalTime, m_decalSurfaces, m_decalRunning);
@@ -1155,13 +1182,23 @@ void RenderSystem::renderPipeline(SystemManager &systemManager, ComponentManager
   systemManager.getSystem<LightSystem>().setTime(m_shaderTime);
   systemManager.getSystem<LightSystem>().setLightmaps(m_lightmaps.empty() ? nullptr : &m_lightmaps);
   for (Entity entity : m_cubemaps.takePendingCaptures()) {
+    // A probe inside an area with a sky waits until that area sky is Ready (do not capture with the wrong sky)
+    if (const Transform *t = componentManager.tryGet<Transform>(entity)) {
+      if (const auto areaSky = findAreaSkyAt(m_entityManager, t->position)) {
+        const AreaSkyState st = areaSkyState(areaSky->path);
+        if (st == AreaSkyState::None || st == AreaSkyState::Decoding) {
+          m_cubemaps.requeueCapture(entity);
+          continue;
+        }
+      }
+    }
     PROFILE_GPU("probe capture");
     if (std::optional<ProbeData> data = captureProbe(systemManager, componentManager, entity)) {
       const Cubemap *probe = componentManager.tryGet<Cubemap>(entity);
       m_cubemaps.setData(entity, std::move(*data), probe ? probe->bakedPath : std::string(), true);
     }
   }
-  m_cubemaps.update(componentManager); // the array, with what was captured
+  m_cubemaps.update(componentManager, areaSkyPathAt); // the array, with what was captured
   drawPipeline(systemManager, componentManager, nullptr);
 }
 
@@ -1198,7 +1235,12 @@ std::optional<ProbeData> RenderSystem::captureProbe(SystemManager &systemManager
   ProbeCapture capture;
   capture.position = transform->position;
   capture.resolution = Cubemap::clampResolution(probe->resolution);
-  capture.result.hash = probeHash(transform->position, *probe);
+  if (const auto areaSky = findAreaSkyAt(m_entityManager, transform->position)) {
+    capture.areaSkyPath = areaSky->path;
+    capture.areaSkyIntensity = areaSky->intensity;
+    capture.areaSkyRotation = areaSky->rotation;
+  }
+  capture.result.hash = probeHash(transform->position, *probe, capture.areaSkyPath);
   capture.result.resolution = capture.resolution;
   m_capturing = true;
   drawPipeline(systemManager, componentManager, &capture);
@@ -1429,6 +1471,19 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   // image that cannot be read leaves that). A black sky with no image adds nothing, and neither does an intensity of
   // 0, so those scenes light exactly as without it.
   m_ibl.update(iblImage, gammaCorrect);
+  const Skybox *sceneSkyComp = findSceneSky(componentManager, m_entityManager);
+  const std::string sceneSkyPath = sceneSkyComp ? sceneSkyComp->path : std::string();
+  const float sceneSkyIntensity = sceneSkyComp ? sceneSkyComp->intensity : 1.0f;
+  const float sceneSkyRotation = sceneSkyComp ? glm::radians(sceneSkyComp->rotation) : 0.0f;
+  if (!sceneSkyPath.empty() && sceneSkyPath != m_skyboxPath) {
+    m_skyboxPath = sceneSkyPath;
+    m_skyboxTexture = resourceSystem.loadTexture(EngineConfig::resolveAsset(sceneSkyPath));
+    glBindTexture(GL_TEXTURE_2D, m_skyboxTexture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  } else if (sceneSkyPath.empty()) {
+    m_skyboxPath.clear();
+    m_skyboxTexture = 0;
+  }
   int sceneMode = 0;
   glm::vec3 sceneIblColor(0.0f);
   float sceneIblRotation = 0.0f;
@@ -1443,16 +1498,43 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     }
   }
 
+  m_drawSky = DrawSkyState{};
   if (capture) {
-    m_cubemaps.setSky(m_ibl.hasMaps() ? &m_ibl.irradianceTexels() : nullptr, m_ibl.prefiltered(), m_ibl.generations());
-    m_cubemaps.setSkyB(nullptr, 0, -1);
-    m_environment.environmentMode = sceneMode;
-    m_environment.environmentColor = sceneIblColor;
-    m_environment.environmentRotation = sceneIblRotation;
+    const AreaSkyEntry *capEntry = nullptr;
+    if (!capture->areaSkyPath.empty()) {
+      const std::string resolved = EngineConfig::resolveAsset(capture->areaSkyPath);
+      auto it = m_areaSkyCache.find(resolved);
+      if (it != m_areaSkyCache.end() && it->second.state == AreaSkyState::Ready)
+        capEntry = &it->second;
+    }
+    if (capEntry) {
+      const float capEnvStrength = skyFound ? iblStrength : 1.0f;
+      m_cubemaps.setSky(&capEntry->irradianceTexels, capEntry->prefiltered, capEntry->revision);
+      m_cubemaps.setSkyB(nullptr, 0, -1);
+      m_environment.environmentMode = (capEnvStrength > 0.0f && capture->areaSkyIntensity > 0.0f) ? 2 : 0;
+      m_environment.environmentColor = glm::vec3(capture->areaSkyIntensity * capEnvStrength);
+      m_environment.environmentRotation = glm::radians(capture->areaSkyRotation);
+      m_drawSky.modeA = capEntry->panoramaTexture != 0 ? 1 : 0;
+      m_drawSky.texA = capEntry->panoramaTexture;
+      m_drawSky.intensityA = capture->areaSkyIntensity;
+      m_drawSky.rotationA = glm::radians(capture->areaSkyRotation);
+    } else {
+      m_cubemaps.setSky(m_ibl.hasMaps() ? &m_ibl.irradianceTexels() : nullptr, m_ibl.prefiltered(),
+                        m_ibl.generations());
+      m_cubemaps.setSkyB(nullptr, 0, -1);
+      m_environment.environmentMode = sceneMode;
+      m_environment.environmentColor = sceneIblColor;
+      m_environment.environmentRotation = sceneIblRotation;
+      m_drawSky.modeA = (!sceneSkyPath.empty() && m_skyboxTexture != 0) ? 1 : 0;
+      m_drawSky.texA = m_skyboxTexture;
+      m_drawSky.intensityA = sceneSkyIntensity;
+      m_drawSky.rotationA = sceneSkyRotation;
+    }
     m_environment.environmentModeB = 0;
     m_environment.environmentColorB = glm::vec3(0.0f);
     m_environment.environmentRotationB = 0.0f;
     m_environment.skyBlend = 0.0f;
+    m_drawSky.blend = 0.0f;
   } else {
     std::vector<SkyCandidate> readySkies;
     std::unordered_map<int, const AreaSkyEntry *> readyEntries;
@@ -1474,7 +1556,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
 
     const float areaEnvStrength = (skyFound || m_areaEnv.ambientWeight > 0.0f) ? iblStrength : 1.0f;
     auto fillSlot = [&](int key, int &mode, glm::vec3 &color, float &rotation, const std::vector<uint16_t> *&irr,
-                        GLuint &pref, int &rev, std::string &activePath) {
+                        GLuint &pref, int &rev, std::string &activePath, int &drawMode, GLuint &drawTex,
+                        float &drawIntensity, float &drawRotation) {
       mode = 0;
       color = glm::vec3(0.0f);
       rotation = 0.0f;
@@ -1482,6 +1565,10 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       pref = 0;
       rev = -1;
       activePath.clear();
+      drawMode = 0;
+      drawTex = 0;
+      drawIntensity = 1.0f;
+      drawRotation = 0.0f;
       if (key == -2)
         return;
       if (key == -1) {
@@ -1492,6 +1579,12 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
           irr = &m_ibl.irradianceTexels();
           pref = m_ibl.prefiltered();
           rev = m_ibl.generations();
+        }
+        if (!sceneSkyPath.empty() && m_skyboxTexture != 0) {
+          drawMode = 1;
+          drawTex = m_skyboxTexture;
+          drawIntensity = sceneSkyIntensity;
+          drawRotation = sceneSkyRotation;
         }
         return;
       }
@@ -1517,16 +1610,25 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
         rev = entry->revision;
         activePath = readyPaths[key];
       }
+      if (entry->panoramaTexture != 0) {
+        drawMode = 1;
+        drawTex = entry->panoramaTexture;
+        drawIntensity = cand->intensity;
+        drawRotation = glm::radians(cand->rotation);
+      }
     };
 
     const std::vector<uint16_t> *irrA = nullptr, *irrB = nullptr;
     GLuint prefA = 0, prefB = 0;
     int revA = -1, revB = -1;
     fillSlot(m_lastSkySlots.a, m_environment.environmentMode, m_environment.environmentColor,
-             m_environment.environmentRotation, irrA, prefA, revA, m_activeSlotAPath);
+             m_environment.environmentRotation, irrA, prefA, revA, m_activeSlotAPath, m_drawSky.modeA, m_drawSky.texA,
+             m_drawSky.intensityA, m_drawSky.rotationA);
     fillSlot(m_lastSkySlots.b, m_environment.environmentModeB, m_environment.environmentColorB,
-             m_environment.environmentRotationB, irrB, prefB, revB, m_activeSlotBPath);
+             m_environment.environmentRotationB, irrB, prefB, revB, m_activeSlotBPath, m_drawSky.modeB, m_drawSky.texB,
+             m_drawSky.intensityB, m_drawSky.rotationB);
     m_environment.skyBlend = m_lastSkySlots.blend;
+    m_drawSky.blend = m_lastSkySlots.blend;
 
     m_cubemaps.setSky(irrA, prefA, revA);
     if (m_environment.skyBlend > 0.0f)
@@ -1539,6 +1641,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     m_ibl.ensureBrdf();
   if (gammaCorrect)
     skyColor = glm::pow(skyColor, glm::vec3(2.2f));
+  m_drawSky.clearColor = skyColor;
 
   // Main pass - grouped by shader
   // A part given another shader (or a shader that was fixed) belongs to another batch
@@ -2184,7 +2287,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   // The sky fills what the opaque geometry left empty; transparent surfaces then blend over it
   {
     PROFILE_GPU("sky");
-    drawSkybox(componentManager, resourceSystem, view, projection, gammaCorrect);
+    drawSkybox(resourceSystem, view, projection, gammaCorrect);
   }
   {
     PROFILE_GPU("decals");
@@ -2493,20 +2596,22 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   renderer.finishScene(shaders, post);
 }
 
-void RenderSystem::drawSkybox(ComponentManager &componentManager, ResourceSystem &resourceSystem,
-                              const glm::mat4 &view, const glm::mat4 &projection, bool gammaCorrect) {
+void RenderSystem::drawSkybox(ResourceSystem &resourceSystem, const glm::mat4 &view, const glm::mat4 &projection,
+                              bool gammaCorrect) {
   if (!m_skyboxShader)
     return;
-  const Skybox *sky = findSceneSky(componentManager, m_entityManager);
-  if (!sky || sky->path.empty())
+  const bool hasA = m_drawSky.modeA == 1 && m_drawSky.texA != 0;
+  const bool hasB = m_drawSky.blend > 0.0f && m_drawSky.modeB == 1 && m_drawSky.texB != 0;
+  if (!hasA && !hasB)
     return;
 
-  // Loaded (and cached) once per path; the texture streams in like any other, smallest mip first
-  if (sky->path != m_skyboxPath) {
-    m_skyboxPath = sky->path;
-    m_skyboxTexture = resourceSystem.loadTexture(EngineConfig::resolveAsset(sky->path));
-    // Wrapping around horizontally is right for a panorama, but not past the poles
-    glBindTexture(GL_TEXTURE_2D, m_skyboxTexture);
+  // Wrapping around horizontally is right for a panorama, but not past the poles
+  if (hasA) {
+    glBindTexture(GL_TEXTURE_2D, m_drawSky.texA);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  }
+  if (hasB) {
+    glBindTexture(GL_TEXTURE_2D, m_drawSky.texB);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   }
 
@@ -2514,9 +2619,18 @@ void RenderSystem::drawSkybox(ComponentManager &componentManager, ResourceSystem
   shader.use();
   const glm::mat4 rotationOnly = glm::mat4(glm::mat3(view));
   shader.setMat4("inverseViewProjection", glm::inverse(projection * rotationOnly));
-  shader.setTex("skyTexture", m_skyboxTexture, 0);
-  shader.setFloat("intensity", sky->intensity);
-  shader.setFloat("rotation", glm::radians(sky->rotation));
+  const GLuint fallbackTex = hasA ? m_drawSky.texA : m_drawSky.texB;
+  shader.setTex("skyTexture", hasA ? m_drawSky.texA : fallbackTex, 0);
+  shader.setTex("skyTextureB", hasB ? m_drawSky.texB : fallbackTex, 1);
+  shader.setInt("modeA", hasA ? 1 : 0);
+  shader.setInt("modeB", hasB ? 1 : 0);
+  shader.setFloat("intensity", m_drawSky.intensityA);
+  shader.setFloat("rotation", m_drawSky.rotationA);
+  shader.setFloat("intensityB", m_drawSky.intensityB);
+  shader.setFloat("rotationB", m_drawSky.rotationB);
+  shader.setVec3("clearColorA", m_drawSky.clearColor);
+  shader.setVec3("clearColorB", m_drawSky.clearColor);
+  shader.setFloat("skyBlend", m_drawSky.blend);
   shader.setInt("gammaCorrect", gammaCorrect ? 1 : 0);
   m_renderer.drawSkybox();
 }
