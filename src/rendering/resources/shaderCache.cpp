@@ -89,6 +89,7 @@ std::string entryPathForKey(const std::string &key) { return FileCache::entryPat
 
 bool readEntry(const std::string &path, std::string_view expectedKey, Entry &out) {
   out = {};
+  bool bad = false;
   {
     FileCache::Reader reader(path);
     if (!reader)
@@ -104,12 +105,16 @@ bool readEntry(const std::string &path, std::string_view expectedKey, Entry &out
                     reader.value(keyHash) && keyHash == hashKey(expectedKey) && reader.value(format) &&
                     reader.value(payloadHash) && reader.array(binary) && !binary.empty() && !reader.value(extra) &&
                     payloadHash == hashBytes(binary.data(), binary.size());
-    if (!ok) {
-      removeEntry(path);
-      return false;
+    if (ok) {
+      out.binaryFormat = format;
+      out.binary = std::move(binary);
     }
-    out.binaryFormat = format;
-    out.binary = std::move(binary);
+    bad = !ok;
+  }
+  // Removed once the reader has closed it: Windows does not delete a file that is still open
+  if (bad) {
+    removeEntry(path);
+    return false;
   }
   std::error_code ec;
   std::filesystem::last_write_time(path, std::filesystem::file_time_type::clock::now(), ec);
