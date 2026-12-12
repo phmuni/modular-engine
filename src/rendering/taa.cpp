@@ -35,6 +35,25 @@ GLuint createTarget(GLenum format, GLenum components, GLenum filter, int width, 
     LOG_E("[Taa] A target is incomplete");
   return texture;
 }
+
+GLuint createDepthTarget(int width, int height, GLuint &framebuffer) {
+  GLuint texture = 0;
+  glGenTextures(1, &texture);
+  glBindTexture(GL_TEXTURE_2D, texture);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, width, height, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  glGenFramebuffers(1, &framebuffer);
+  glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, texture, 0);
+  glDrawBuffer(GL_NONE);
+  glReadBuffer(GL_NONE);
+  if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+    LOG_E("[Taa] The previous-depth target is incomplete");
+  return texture;
+}
 } // namespace
 
 glm::mat4 Taa::begin(const glm::mat4 &view, const glm::mat4 &projection, int width, int height, int camera) {
@@ -55,10 +74,14 @@ glm::mat4 Taa::begin(const glm::mat4 &view, const glm::mat4 &projection, int wid
     for (int i = 0; i < 2; ++i)
       m_color[i] = createTarget(GL_RGBA16F, GL_RGBA, GL_LINEAR, width, height, m_colorFBO[i]);
     m_motion = createTarget(GL_RG16F, GL_RG, GL_NEAREST, width, height, m_motionFBO);
+    m_prevDepth = createDepthTarget(width, height, m_prevDepthFBO);
+    glGenFramebuffers(1, &m_depthReadFBO);
     glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previous));
   }
-  if (camera != m_camera)
+  if (camera != m_camera) {
     m_hasHistory = false;
+    m_hasPrevDepth = false;
+  }
   m_camera = camera;
   ++m_frame;
 
@@ -69,6 +92,8 @@ glm::mat4 Taa::begin(const glm::mat4 &view, const glm::mat4 &projection, int wid
   drawn[2][0] -= m_shift.x * 2.0f / static_cast<float>(width);
   drawn[2][1] -= m_shift.y * 2.0f / static_cast<float>(height);
   m_projection = drawn;
+  m_beforeProjection = m_nextBeforeProjection;
+  m_nextBeforeProjection = drawn;
   m_viewProjection = projection * view;
   m_drawnViewProjection = drawn * view;
   m_beforeViewProjection = m_nextBefore;
@@ -124,7 +149,14 @@ GLuint Taa::resolve(GLuint sceneColor, GLuint sceneDepth, GLuint emptyVao) {
   m_resolveShader->setTex("depthTexture", sceneDepth, 1);
   m_resolveShader->setTex("motionTexture", m_motion, 2);
   m_resolveShader->setTex("historyTexture", m_color[m_latest], 3);
+  m_resolveShader->setTex("prevDepthTexture", m_prevDepth, 4);
   m_resolveShader->setInt("hasHistory", m_hasHistory ? 1 : 0);
+  m_resolveShader->setInt("hasPrevDepth", m_hasPrevDepth ? 1 : 0);
+  m_resolveShader->setVec4("projInfo", glm::vec4(1.0f / m_projection[0][0], 1.0f / m_projection[1][1],
+                                                 m_projection[2][2], m_projection[3][2]));
+  m_resolveShader->setVec4("beforeProjInfo",
+                           glm::vec4(1.0f / m_beforeProjection[0][0], 1.0f / m_beforeProjection[1][1],
+                                     m_beforeProjection[2][2], m_beforeProjection[3][2]));
   // In doubles: far from the world's origin the inverse loses too much of what is a difference between frames
   m_resolveShader->setMat4(
       "reproject", glm::mat4(glm::dmat4(m_beforeViewProjection) * glm::inverse(glm::dmat4(m_drawnViewProjection))));
@@ -132,6 +164,20 @@ GLuint Taa::resolve(GLuint sceneColor, GLuint sceneDepth, GLuint emptyVao) {
   glBindVertexArray(emptyVao);
   glDrawArrays(GL_TRIANGLES, 0, 3);
   glBindVertexArray(0);
+
+  // Copy this frame's depth for next frame's disocclusion check (direct 24-bit depth blit, no extra shader pass)
+  const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+  if (scissor)
+    glDisable(GL_SCISSOR_TEST);
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, m_depthReadFBO);
+  glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, sceneDepth, 0);
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_prevDepthFBO);
+  glBlitFramebuffer(0, 0, m_width, m_height, 0, 0, m_width, m_height, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+  glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+  if (scissor)
+    glEnable(GL_SCISSOR_TEST);
 
   glPolygonMode(GL_FRONT_AND_BACK, static_cast<GLenum>(polygonMode[0]));
   if (depthTest)
@@ -142,6 +188,7 @@ GLuint Taa::resolve(GLuint sceneColor, GLuint sceneDepth, GLuint emptyVao) {
     glEnable(GL_BLEND);
   m_latest = target;
   m_hasHistory = true;
+  m_hasPrevDepth = true;
   return m_color[target];
 }
 
@@ -158,8 +205,16 @@ void Taa::releaseTargets() {
   if (m_motion)
     glDeleteTextures(1, &m_motion);
   m_motion = m_motionFBO = 0;
+  if (m_prevDepthFBO)
+    glDeleteFramebuffers(1, &m_prevDepthFBO);
+  if (m_depthReadFBO)
+    glDeleteFramebuffers(1, &m_depthReadFBO);
+  if (m_prevDepth)
+    glDeleteTextures(1, &m_prevDepth);
+  m_prevDepth = m_prevDepthFBO = m_depthReadFBO = 0;
   m_width = m_height = 0;
   m_hasHistory = false;
+  m_hasPrevDepth = false;
 }
 
 void Taa::shutdown() {

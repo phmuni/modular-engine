@@ -244,6 +244,14 @@ void vertex(inout VertexData v) {
     v.position.x += float(useInstancing) * 0.001;
 }
 )";
+
+// High-frequency dark pattern on a wall so neighborhood variance clipping alone admits a ghost when uncovered
+const char *kDarkPatternWallShader = R"(
+void surface(inout Surface s) {
+    float c = mod(floor(s.uv.x * 64.0) + floor(s.uv.y * 64.0), 2.0);
+    s.albedo = mix(vec3(0.05), vec3(0.28), c);
+}
+)";
 } // namespace
 
 TEST_CASE(taa_follows_what_vertex_moves) {
@@ -330,5 +338,57 @@ TEST_CASE(taa_vertex_motion_compile_failure_falls_back) {
     for (const glm::vec3 &p : pic.pixels)
       brightest = std::max(brightest, lightOf(p));
     CHECK(brightest > 40.0f); // the quad still renders
+  });
+}
+
+TEST_CASE(taa_uncovered_background_has_no_ghost) {
+  const std::string dir = testing::tempDir("taa_disocclusion");
+  const std::string wallShader = dir + "/wall.glsl";
+  writeShaderFile(wallShader, kDarkPatternWallShader);
+  auto ball = std::make_shared<GameEntity>();
+  steps.step(0, [&engine, ball, wallShader]() {
+    engine.setWindowSize(640, 360);
+    engine.setMsaa(0);
+    engine.setSsao(false);
+    engine.setState(Toggle::Shadows, false);
+    engine.setState(Toggle::Bloom, false);
+    engine.setAmbient(glm::vec3(1.0f), 1.0f);
+    look(engine, glm::vec3(0.0f));
+    GameEntity wall = engine.create("Wall", Desc("box").at(0, 0, -12).size(24.0f, 14.0f, 0.2f));
+    wall.setShader(wallShader);
+    CHECK(engine.getSystemManager().getSystem<ResourceSystem>().findCustomShader(wallShader)->ok);
+    *ball = engine.create("Ball", Desc("models/sphere/sphere.obj").at(0, 0, -5).color(1.0f, 1.0f, 1.0f));
+    engine.setTaa(true);
+  });
+  // Warm up TAA with the bright ball in front of the center of the dark wall
+  steps.step(16, [&engine, ball]() {
+    // Move the ball away quickly (~1/3+ of the screen) and stop
+    engine.get<Transform>(ball->id()).position = glm::vec3(4.5f, 0.0f, -5.0f);
+  });
+  // Capture two frames after it stopped (with TAA on), then capture TAA-off reference at the same resting state
+  steps.step(2, [&engine, dir]() { engine.captureScreenshot(dir + "/on.bmp"); });
+  steps.step(1, [&engine]() { engine.setTaa(false); });
+  steps.step(2, [&engine, dir]() { engine.captureScreenshot(dir + "/off.bmp"); });
+  steps.step(2, [dir]() {
+    const Picture on = readPicture(dir + "/on.bmp");
+    const Picture off = readPicture(dir + "/off.bmp");
+    CHECK_EQ(on.width, off.width);
+    CHECK_EQ(on.height, off.height);
+    // Check the central region where the ball was (away from its new position on the right):
+    // any pixel brighter than the wall's own brightest pixel in the TAA-off reference is a ghost of the ball
+    const int x0 = on.width / 2 - 40, x1 = on.width / 2 + 40;
+    const int y0 = on.height / 2 - 40, y1 = on.height / 2 + 40;
+    float maxWallLight = 0.0f;
+    for (int y = y0; y <= y1; ++y)
+      for (int x = x0; x <= x1; ++x)
+        maxWallLight = std::max(maxWallLight, lightOf(off.pixels[size_t(y) * off.width + x]));
+    int ghostPixels = 0;
+    for (int y = y0; y <= y1; ++y)
+      for (int x = x0; x <= x1; ++x) {
+        if (lightOf(on.pixels[size_t(y) * on.width + x]) > maxWallLight + 12.0f)
+          ++ghostPixels;
+      }
+    CHECK_EQ(ghostPixels, 0);
+    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });
 }

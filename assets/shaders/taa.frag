@@ -7,11 +7,22 @@ out vec4 FragColor;
 
 uniform sampler2D sceneTexture;
 uniform sampler2D depthTexture;
-uniform sampler2D motionTexture;  // what moved on its own (motion.frag); past 100 where nothing did
-uniform sampler2D historyTexture; // the picture so far
+uniform sampler2D motionTexture;    // what moved on its own (motion.frag); past 100 where nothing did
+uniform sampler2D historyTexture;   // the picture so far
+uniform sampler2D prevDepthTexture; // last frame's scene depth, for disocclusion checks
 uniform int hasHistory;
+uniform int hasPrevDepth;
+uniform vec4 projInfo;
+uniform vec4 beforeProjInfo;
 uniform mat4 reproject; // from this frame's picture (its shift included) to the last one's
 uniform vec2 shift;     // this frame's, in pixels
+
+float linearDepth(float depth, vec4 info) {
+    float denom = depth * 2.0 - 1.0 + info.z;
+    if (abs(denom) < 1e-6)
+        denom = denom < 0.0 ? -1e-6 : 1e-6;
+    return info.w / denom; // positive distance along the view axis
+}
 
 // Colors squeezed below 1 and apart into brightness and tint: a bright speck does not outweigh what is around it
 vec3 pack(vec3 c) {
@@ -72,7 +83,8 @@ void main() {
 
     // How it moved: the nearest thing around decides, so that an edge moves with what it is the edge of
     ivec2 nearest = pixel;
-    float depth = texelFetch(depthTexture, pixel, 0).r;
+    float centerDepth = texelFetch(depthTexture, pixel, 0).r;
+    float depth = centerDepth;
     for (int i = 0; i < 4; ++i) {
         ivec2 at = clamp(pixel + ivec2((i & 1) * 2 - 1, (i & 2) - 1), ivec2(0), size - 1);
         float other = texelFetch(depthTexture, at, 0).r;
@@ -82,7 +94,8 @@ void main() {
         }
     }
     vec2 motion = texelFetch(motionTexture, nearest, 0).rg;
-    if (abs(motion.x) > 100.0) { // only the camera's
+    bool cameraOnly = abs(motion.x) > 100.0;
+    if (cameraOnly) { // only the camera's
         vec2 uv = (vec2(nearest) + 0.5) / vec2(size);
         vec4 before = reproject * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
         motion = (uv - shift / vec2(size)) - (before.xy / before.w * 0.5 + 0.5);
@@ -91,6 +104,47 @@ void main() {
     if (any(lessThan(from, vec2(0.0))) || any(greaterThan(from, vec2(1.0)))) { // it was out of the picture
         FragColor = vec4(unpack(current), 1.0);
         return;
+    }
+
+    // Disocclusion check: compare this pixel's expected previous linear depth against the 2x2 range in prevDepthTexture
+    bool disoccluded = false;
+    if (hasPrevDepth == 1) {
+        ivec2 prevSize = textureSize(prevDepthTexture, 0);
+        vec2 prevPos = from * vec2(prevSize) - 0.5;
+        ivec2 p0 = clamp(ivec2(floor(prevPos)), ivec2(0), prevSize - 1);
+        ivec2 p1 = min(p0 + ivec2(1), prevSize - 1);
+        float d00 = texelFetch(prevDepthTexture, p0, 0).r;
+        float d10 = texelFetch(prevDepthTexture, ivec2(p1.x, p0.y), 0).r;
+        float d01 = texelFetch(prevDepthTexture, ivec2(p0.x, p1.y), 0).r;
+        float d11 = texelFetch(prevDepthTexture, p1, 0).r;
+        const float kSky = 0.99999;
+        if (centerDepth >= kSky) {
+            float maxD = max(max(d00, d10), max(d01, d11));
+            disoccluded = maxD < kSky;
+        } else {
+            float minD = min(min(d00, d10), min(d01, d11));
+            if (minD >= kSky) {
+                disoccluded = true;
+            } else {
+                float expectedZ;
+                if (cameraOnly) {
+                    vec2 centerUv = (vec2(pixel) + 0.5) / vec2(size);
+                    vec4 beforeCenter = reproject * vec4(centerUv * 2.0 - 1.0, centerDepth * 2.0 - 1.0, 1.0);
+                    float expectedPrevDepth = (beforeCenter.z / beforeCenter.w) * 0.5 + 0.5;
+                    expectedZ = linearDepth(expectedPrevDepth, beforeProjInfo);
+                } else {
+                    expectedZ = linearDepth(centerDepth, projInfo);
+                }
+                float z00 = d00 < kSky ? linearDepth(d00, beforeProjInfo) : 1e9;
+                float z10 = d10 < kSky ? linearDepth(d10, beforeProjInfo) : 1e9;
+                float z01 = d01 < kSky ? linearDepth(d01, beforeProjInfo) : 1e9;
+                float z11 = d11 < kSky ? linearDepth(d11, beforeProjInfo) : 1e9;
+                float zMin = min(min(z00, z10), min(z01, z11));
+                float zMax = max(max(z00, z10), max(z01, z11));
+                float tol = 0.02 * expectedZ + 0.05;
+                disoccluded = expectedZ < zMin - tol || expectedZ > zMax + tol;
+            }
+        }
     }
 
     // The picture so far, no further from what is here than what is around here: what is no longer there goes away
@@ -104,5 +158,7 @@ void main() {
     float farthest = max(abs(off.x), max(abs(off.y), abs(off.z)));
     if (farthest > 1.0)
         history = mean + (history - mean) / farthest;
-    FragColor = vec4(unpack(mix(history, current, 0.1)), 1.0);
+    float motionPixels = length(motion * vec2(textureSize(historyTexture, 0)));
+    float alpha = disoccluded ? 1.0 : mix(0.1, 0.25, clamp(motionPixels / 8.0, 0.0, 1.0));
+    FragColor = vec4(unpack(mix(history, current, alpha)), 1.0);
 }
