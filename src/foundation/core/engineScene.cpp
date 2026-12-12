@@ -136,8 +136,6 @@ bool Engine::moveToScene(Entity entity, std::string_view path) {
   const int scene = m_entityManager.findAnySceneByKey(SceneSerializer::sceneKey(std::string(path)));
   if (scene == -1 || !m_entityManager.isAlive(entity) || m_entityManager.sceneOf(entity) == -1)
     return false;
-  if (m_entityManager.sceneOf(entity) == scene)
-    return true;
   // A part of a prefab instance cannot be moved alone; the instance root (outer == -1) can.
   if (const PrefabPart *part = tryGet<PrefabPart>(entity)) {
     if (!has<PrefabInstance>(entity) || part->outer != -1) {

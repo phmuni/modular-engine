@@ -299,6 +299,7 @@ TEST_CASE(shader_binary_cache_rejects_corrupt_file) {
 TEST_CASE(shader_binary_cache_pruning_removes_tmp_and_old) {
   const std::string dir = testing::tempDir("shader_cache_prune");
   const std::string tmpFile = dir + "/leftover.tmp";
+  const std::string busyTmp = dir + "/in_progress.tmp"; // another engine's write that has not been renamed yet
   const std::string oldBin = dir + "/old.bin";
   const std::string recentBin = dir + "/recent.bin";
   const std::string newerBin = dir + "/newer.bin";
@@ -309,17 +310,20 @@ TEST_CASE(shader_binary_cache_pruning_removes_tmp_and_old) {
     out.write(buf.data(), static_cast<std::streamsize>(buf.size()));
   };
   writeBytes(tmpFile, 64);
+  writeBytes(busyTmp, 64);
   writeBytes(oldBin, 100);
   writeBytes(recentBin, 100);
   writeBytes(newerBin, 100);
 
   const auto now = std::filesystem::file_time_type::clock::now();
+  std::filesystem::last_write_time(tmpFile, now - std::chrono::hours(2));
   std::filesystem::last_write_time(oldBin, now - std::chrono::hours(24 * 40));
   std::filesystem::last_write_time(recentBin, now - std::chrono::hours(24 * 5));
   std::filesystem::last_write_time(newerBin, now - std::chrono::hours(1));
 
   ShaderCache::pruneCache(dir, 30, 1024 * 1024);
   CHECK(!std::filesystem::exists(tmpFile));
+  CHECK(std::filesystem::exists(busyTmp));
   CHECK(!std::filesystem::exists(oldBin));
   CHECK(std::filesystem::exists(recentBin));
   CHECK(std::filesystem::exists(newerBin));

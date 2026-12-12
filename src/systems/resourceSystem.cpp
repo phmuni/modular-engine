@@ -752,15 +752,12 @@ std::string defineLines(const CustomShaderCode &code, bool mask, bool transparen
   if (transparentSsr)
     defines += "#define TRANSPARENT_SSR\n";
   // The lit shader has 13 textures of its own (including SSR) and a stage may use 16: with 4 custom textures it drops
-  // the BRDF table (12 + 4 = 16); with more than 4 (warned once on load, extra parameters ignored) it also drops SSR
-  // so the shader still links and renders without a GL error.
+  // the BRDF table (12 + 4 = 16). More than 4 is refused on load (refreshCustomShader), so it never gets here.
   const int textureCount = static_cast<int>(std::count_if(
       code.params.begin(), code.params.end(),
       [](const ShaderParamDecl &param) { return param.type == ShaderParamType::Texture; }));
   if (textureCount >= 4)
     defines += "#define ANALYTIC_BRDF\n";
-  if (textureCount > 4)
-    defines += "#define NO_SSR\n";
   return defines;
 }
 

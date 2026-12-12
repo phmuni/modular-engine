@@ -426,6 +426,31 @@ TEST_CASE(audio_occlusion_per_frame_budget_caps_measurements) {
   }
 }
 
+// Many nearby voices re-checked on every listener move must not starve far voices of their measurements
+TEST_CASE(audio_occlusion_budget_reaches_every_voice) {
+  placeCamera(engine, glm::vec3(0.0f, 1.5f, 0.0f));
+  makeWall(engine, "FarWall", glm::vec3(0.0f, 1.5f, -10.0f), glm::vec3(40.0f, 4.0f, 0.5f));
+  physics(engine).syncBodies();
+  for (int i = 0; i < 40; ++i) {
+    const float angle = static_cast<float>(i) * 0.157f;
+    makeSpatialSource(engine, "Near" + std::to_string(i),
+                      glm::vec3(std::cos(angle) * 1.5f, 1.5f, std::sin(angle) * 1.5f));
+  }
+  auto far = std::make_shared<std::vector<Entity>>();
+  for (int i = 0; i < 24; ++i)
+    far->push_back(
+        makeSpatialSource(engine, "Far" + std::to_string(i), glm::vec3(static_cast<float>(i) - 11.5f, 1.5f, -20.0f))
+            .id());
+
+  // The listener jumps 1 m every frame, so every near voice asks for a movement re-check as often as allowed
+  for (int f = 0; f < 30; ++f)
+    steps.step(1, [&engine, f]() { placeCamera(engine, glm::vec3(f % 2 == 0 ? 1.0f : 0.0f, 1.5f, 0.0f)); });
+  steps.step(1, [&engine, far]() {
+    for (Entity e : *far)
+      CHECK(audio(engine).entityOcclusion(e) > 0.1f);
+  });
+}
+
 TEST_CASE(audio_occlusion_resets_beyond_max_distance) {
   placeCamera(engine, glm::vec3(0.0f, 1.5f, 0.0f));
   makeWall(engine, "Wall", glm::vec3(0.0f, 1.5f, -4.0f), glm::vec3(6.0f, 4.0f, 0.5f));

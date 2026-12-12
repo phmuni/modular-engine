@@ -155,15 +155,17 @@ void pruneCache(const std::string &dir, int maxAgeDays, uint64_t maxBytes) {
       continue;
     const std::filesystem::path path = entry.path();
     const std::string ext = path.extension().string();
-    if (ext == ".tmp") {
-      std::filesystem::remove(path, fileEc);
-      continue;
-    }
-    if (ext != ".bin")
+    if (ext != ".bin" && ext != ".tmp")
       continue;
     const auto mtime = entry.last_write_time(fileEc);
     if (fileEc)
       continue;
+    if (ext == ".tmp") {
+      // Left by a crash between write and rename; a younger one may be another running engine's write in progress
+      if (now > mtime && (now - mtime) > std::chrono::hours(1))
+        std::filesystem::remove(path, fileEc);
+      continue;
+    }
     if (maxAgeDays >= 0 && now > mtime && (now - mtime) > maxAge) {
       std::filesystem::remove(path, fileEc);
       continue;

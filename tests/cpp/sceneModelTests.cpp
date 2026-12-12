@@ -1095,3 +1095,20 @@ TEST_CASE(scene_model_save_game_preserves_unknown_top_level_keys) {
   CHECK(saved.contains("focus"));
   CHECK_EQ(saved["focus"].get<std::string>(), std::string("Hero"));
 }
+
+// D7: a new area held only in memory (as the editor's "New area" makes it) counts as unsaved even while empty, so
+// saving the parent's dirty scenes writes its file too and the parent's "areas" entry never points at nothing
+TEST_CASE(scene_model_new_empty_area_in_memory_is_dirty_and_saved) {
+  const std::string dir = testing::tempDir("scene_model_new_empty_area");
+  const std::string areaFile = dir + "/area_1.json";
+  steps.step(1, [&engine, areaFile] {
+    EntityManager &entities = engine.getEntityManager();
+    const int area = entities.openScene(areaFile, SceneSerializer::sceneKey(areaFile));
+    entities.setSceneKind(area, "area");
+    CHECK(engine.isSceneDirty(areaFile));
+    CHECK(engine.saveOpenScene(areaFile));
+    CHECK(std::filesystem::exists(areaFile));
+    CHECK_EQ(SceneSerializer::readKind(areaFile), std::string("area"));
+    CHECK(!engine.isSceneDirty(areaFile));
+  });
+}

@@ -14,6 +14,7 @@
 #include "systems/physicsSystem.h"
 #include "systems/timeSystem.h"
 #include <algorithm>
+#include <limits>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -158,6 +159,9 @@ struct AudioSystem::Impl {
   };
 
   struct PendingOcclusion {
+    // Who goes first when more voices want a measurement than the frame's budget: never measured, then the most
+    // overdue 10 Hz checks (a skipped voice keeps growing more overdue, so none waits forever), then movement re-checks
+    float priority = 0.0f;
     float distance = 0.0f;
     uint32_t id = 0;
     Voice *voice = nullptr;
@@ -747,26 +751,31 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
 
       voice.moveCooldown = std::max(0.0f, voice.moveCooldown - dt);
       bool shouldMeasure = !voice.occlusionMeasured;
+      float priority = std::numeric_limits<float>::max();
       if (!shouldMeasure) {
         voice.occlusionTimer -= dt;
         if (voice.occlusionTimer <= 0.0f) {
           shouldMeasure = true;
+          priority = -voice.occlusionTimer; // seconds overdue
         } else if (voice.moveCooldown <= 0.0f && voice.lastMeasuredDistance > 1e-4f) {
           const float halfDist = voice.lastMeasuredDistance * 0.5f;
           if (glm::length(impl.listenerPosition - voice.lastMeasuredListener) > halfDist ||
               glm::length(voice.position - voice.lastMeasuredSource) > halfDist) {
             shouldMeasure = true;
+            priority = -1.0f; // after every overdue check
           }
         }
       }
       if (shouldMeasure)
-        impl.pendingOcclusion.push_back({distance, id, &voice});
+        impl.pendingOcclusion.push_back({priority, distance, id, &voice});
     }
 
     if (impl.pendingOcclusion.size() > kMaxOcclusionMeasurementsPerFrame) {
       std::nth_element(impl.pendingOcclusion.begin(),
                        impl.pendingOcclusion.begin() + kMaxOcclusionMeasurementsPerFrame, impl.pendingOcclusion.end(),
                        [](const Impl::PendingOcclusion &a, const Impl::PendingOcclusion &b) {
+                         if (a.priority != b.priority)
+                           return a.priority > b.priority;
                          return a.distance < b.distance;
                        });
       impl.pendingOcclusion.resize(kMaxOcclusionMeasurementsPerFrame);
