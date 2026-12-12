@@ -288,6 +288,8 @@ ENGINE_C_PLUS_PLUS_ONLY = {
     "isStaticModel": "baked lighting, worked out in the editor",
     "setSsaoDebugView": "editor tuning aid (Settings > Interface); games do not show the raw AO",
     "ssaoDebugView": "editor tuning aid (Settings > Interface); games do not show the raw AO",
+    "setSsrDebugView": "editor tuning aid (Settings > Debug views); games do not show the raw SSR",
+    "ssrDebugView": "editor tuning aid (Settings > Debug views); games do not show the raw SSR",
     "setOcclusionDebugView": "editor aid (Settings > Debug views); games do not show the occlusion buffer",
     "occlusionDebugView": "editor aid (Settings > Debug views); games do not show the occlusion buffer",
     "setLightHeatMap": "editor tuning aid (Settings > Interface); games do not show the lights per pixel",

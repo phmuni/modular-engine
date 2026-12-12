@@ -18,6 +18,7 @@
 #include "rendering/decals.h"
 #include "components/skybox.h"
 #include "rendering/ssao.h"
+#include "rendering/ssrSettings.h"
 #include "rendering/volumetricFog.h"
 #include "components/transform.h"
 #include "foundation/core/app.h"
@@ -1044,6 +1045,16 @@ public:
   // Shows the AO alone instead of the image, for tuning in the editor (off by default)
   void setSsaoDebugView(bool enabled);
   bool ssaoDebugView();
+  // Screen-space reflections (see rendering/ssr.h): glossy surfaces reflect what is on the screen instead of only the
+  // sky and baked probes. Off by default. The scene's Skybox keeps whether SSR is on and its settings so a level
+  // carries its own, and setSsr / setSsrSettings write them into the scene's Skybox when there is one.
+  void setSsr(bool enabled);
+  bool ssr();
+  void setSsrSettings(const SsrSettings &settings);
+  SsrSettings ssrSettings();
+  // Shows the SSR result alone (rgb times its confidence) over the view, for tuning in the editor (off by default)
+  void setSsrDebugView(bool enabled);
+  bool ssrDebugView();
   // Levels of detail: models far enough that a simplified version of their mesh differs from the original by under
   // about a pixel are drawn with it (Mesh::lodCount, Model::lod). The bias scales that pixel: 1 by default, above 1
   // takes coarser versions sooner (faster, less exact), below 1 later, 0 turns them off. Clamped to 0..8.

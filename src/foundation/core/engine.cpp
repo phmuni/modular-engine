@@ -122,6 +122,7 @@ void Engine::shutdown() {
   m_gpuFrameTimer.shutdown();
   Profiler::global().shutdown(); // its GL queries, while the context is alive
   auto &renderSystem = m_systemManager.getSystem<RenderSystem>();
+  renderSystem.shutdownSsr();
   renderSystem.shutdownSsao();
   renderSystem.shutdownTaaAndFog();
   renderSystem.shutdownLights();

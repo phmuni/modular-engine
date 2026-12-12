@@ -534,10 +534,16 @@ std::string defineLines(const CustomShaderCode &code, bool mask) {
     defines += "#define CUSTOM_HAS_VERTEX\n";
   if (mask)
     defines += "#define ALPHA_MASK\n";
-  // The lit shader has 12 textures of its own and a stage may use 16: one that brings 5 does without the BRDF table
-  if (std::count_if(code.params.begin(), code.params.end(),
-                    [](const ShaderParamDecl &param) { return param.type == ShaderParamType::Texture; }) > 4)
+  // The lit shader has 13 textures of its own (including SSR) and a stage may use 16: with 4 custom textures it drops
+  // the BRDF table (12 + 4 = 16); with more than 4 (warned once on load, extra parameters ignored) it also drops SSR
+  // so the shader still links and renders without a GL error.
+  const int textureCount = static_cast<int>(std::count_if(
+      code.params.begin(), code.params.end(),
+      [](const ShaderParamDecl &param) { return param.type == ShaderParamType::Texture; }));
+  if (textureCount >= 4)
     defines += "#define ANALYTIC_BRDF\n";
+  if (textureCount > 4)
+    defines += "#define NO_SSR\n";
   return defines;
 }
 
@@ -590,6 +596,12 @@ bool ResourceSystem::refreshCustomShader(CustomShader &custom) {
     LOG_E("[Shader] %s: %s", custom.path.c_str(), code.error.c_str());
     return false;
   }
+  const int textureCount = static_cast<int>(std::count_if(
+      code.params.begin(), code.params.end(),
+      [](const ShaderParamDecl &param) { return param.type == ShaderParamType::Texture; }));
+  if (textureCount > 4)
+    LOG_W("[Shader] %s: declares %d texture parameters (maximum is 4); extra texture parameters are ignored",
+          custom.path.c_str(), textureCount);
   std::unique_ptr<Shader> normal = buildCustomShader(custom, code, false);
   std::unique_ptr<Shader> mask;
   if (normal && custom.maskHandle)

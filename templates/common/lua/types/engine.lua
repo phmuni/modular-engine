@@ -1250,6 +1250,32 @@ function engine.setSsaoSettings(options) end
 ---@return SsaoOptions
 function engine.ssaoSettings() end
 
+---Turns screen-space reflections (SSR) on or off. Glossy opaque surfaces reflect what is on the screen instead of only
+---the sky and baked reflection probes; off by default.
+---@param enabled boolean
+function engine.setSsr(enabled) end
+
+---Whether screen-space reflections are on.
+---@return boolean
+function engine.ssr() end
+
+---Screen-space reflection settings. Every field is optional: only those given change.
+---@class SsrOptions
+---@field quality? "low"|"medium"|"high" Ray march steps: 16, 32 or 64 plus 5 refinement steps (default "medium")
+---@field maxDistance? number World units a reflection ray travels (1 to 200, default 30)
+---@field thickness? number How thick depth buffer surfaces are treated as, in world units (0.01 to 5, default 0.3)
+---@field maxRoughness? number Rougher surfaces receive no SSR; faded from 0.6 of this down to 0 at it (0 to 1, default 0.5)
+---@field intensity? number How much SSR replaces the probes where a hit is found (0 to 1, default 1)
+---@field halfResolution? boolean Traced at half the render size then upsampled with a depth-aware filter (default true)
+
+---Changes the screen-space reflection settings, clamped to their limits. Saved in the scene's Skybox when there is one.
+---@param options SsrOptions
+function engine.setSsrSettings(options) end
+
+---The screen-space reflection settings, all fields.
+---@return SsrOptions
+function engine.ssrSettings() end
+
 ---Borderless fullscreen at the desktop's size; the window comes back at its old size when it is turned off.
 ---@param enabled boolean
 function engine.setFullscreen(enabled) end

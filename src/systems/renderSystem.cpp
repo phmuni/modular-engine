@@ -150,7 +150,9 @@ static_assert(EngineConfig::SHADOW_CASCADES >= 1 && EngineConfig::SHADOW_CASCADE
 // Texture units 0-3 hold material textures and 4 the directional shadow map; the point shadows' cube map array
 // (one cube per slot) follows
 constexpr int kPointShadowUnit = 5;
-// The ambient occlusion texture takes the last of the 16 units a fragment shader is guaranteed
+// The ambient occlusion texture takes unit 15 and screen-space reflections take unit 14 (the last two of the 16 units
+// a fragment shader is guaranteed on OpenGL 4.1)
+constexpr int kSsrUnit = 14;
 constexpr int kAmbientOcclusionUnit = 15;
 // With TAA, which smooths what is too fine for the pixels, the textures are read this much sharper (in mip levels)
 constexpr float kTaaTextureBias = -0.5f;
@@ -161,11 +163,11 @@ constexpr int kOcclusionUnit = kPointShadowUnit + 1;
 constexpr int kLightVolumeUnit = kOcclusionUnit + 1; // the baked light probes (the sky's reflections share the cubemaps')
 constexpr int kProbeUnit = kLightVolumeUnit + 1;
 constexpr int kBrdfUnit = kProbeUnit + 1;
-// Custom shaders' texture parameters take the units after those, up to the AO's
+// Custom shaders' texture parameters take the units after those, up to SSR's (units 10..13: 4 textures)
 constexpr int kFirstCustomTextureUnit = kBrdfUnit + 1;
 // The lightmaps, after the joint buffer's: a unit past 15 is as good as any, as long as no shader uses more than 16
 constexpr int kLightmapUnit = 17;
-constexpr int kMaxCustomTextures = kAmbientOcclusionUnit - kFirstCustomTextureUnit;
+constexpr int kMaxCustomTextures = kSsrUnit - kFirstCustomTextureUnit;
 
 // The values a material gives its custom shader's uniforms; the ones it did not set get the file's defaults, since
 // the program keeps whatever the last material put there
@@ -965,6 +967,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     projection = cameraSystem.getProjectionMatrix(camera);
   }
   // Drawn shifted by a part of a pixel, for the temporal antialiasing to gather
+  const glm::mat4 unjitteredProjection = projection;
   const bool taa = m_taaEnabled && !capture;
   if (taa)
     projection = m_taa.begin(view, projection, renderer.getRenderWidth(), renderer.getRenderHeight(), cameraEntity);
@@ -1050,6 +1053,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   glm::vec3 iblColor(0.0f);
   float iblStrength = 0.0f, iblSkyIntensity = 1.0f, iblRotation = 0.0f;
   SsaoSettings ssao = m_ssaoSettings; // the scene's Skybox, if it has one, sets radius and intensity below
+  bool ssrEnabled = m_ssrEnabled;
+  SsrSettings ssr = m_ssrSettings;
   m_environment = SceneEnvironment();
   bool skyFound = false;
   componentManager.forEachComponent<Skybox>([&](Entity entity, Skybox &skybox) {
@@ -1071,6 +1076,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     m_environment.air = skybox.volumetricFog.clamped();
     ssao.radius = skybox.ssaoRadius;
     ssao.intensity = skybox.ssaoIntensity;
+    ssrEnabled = skybox.ssrEnabled;
+    ssr = skybox.ssr;
 
     // Image-based lighting (see below): what the sky gives the scene's lighting
     iblStrength = std::max(skybox.environmentIntensity, 0.0f);
@@ -1152,7 +1159,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     }
   }
   if (m_environment.environmentMode != 0 || !m_cubemaps.empty() || m_lightProbes.volumeCount() > 0 ||
-      !m_lightmaps.empty())
+      !m_lightmaps.empty() || (ssrEnabled && !capture))
     m_ibl.ensureBrdf();
   if (gammaCorrect)
     skyColor = glm::pow(skyColor, glm::vec3(2.2f));
@@ -1167,8 +1174,9 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     rebuildRenderBatches(componentManager, resourceSystem);
   }
 
-  // Whether this frame's lit passes get ambient occlusion (the prepass and AO are made just before them)
+  // Whether this frame's lit passes get ambient occlusion or screen-space reflections (computed just before them)
   bool aoActive = false;
+  bool ssrActive = false;
   const float renderWidth = static_cast<float>(renderer.getRenderWidth());
   const float renderHeight = static_cast<float>(renderer.getRenderHeight());
 
@@ -1196,14 +1204,21 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
 
   // The probes the program in use has set (kNone: none), so a run of draws with the same ones sets them once
   uint32_t appliedProbes = Cubemaps::kNone;
-  auto configureShader = [&](Shader &shader, bool receiveAo = false) {
+  auto configureShader = [&](Shader &shader, bool receiveAo = false, bool receiveSsr = false) {
     shader.setInt("depthOnly", 0);
+    shader.setInt("prepassWriteSurface", 0);
     shader.setFloat("textureBias", taa ? kTaaTextureBias : 0.0f);
     shader.setInt("aoTexture", kAmbientOcclusionUnit);
     shader.setInt("useAmbientOcclusion", receiveAo ? 1 : 0);
     if (receiveAo) {
       shader.setTex("aoTexture", m_ssao.texture(), kAmbientOcclusionUnit);
       shader.setVec2("aoTexel", glm::vec2(1.0f / renderWidth, 1.0f / renderHeight));
+    }
+    shader.setInt("ssrTexture", kSsrUnit);
+    shader.setInt("useScreenReflections", receiveSsr ? 1 : 0);
+    if (receiveSsr) {
+      shader.setTex("ssrTexture", m_ssr.texture(), kSsrUnit, GL_TEXTURE_2D, false);
+      shader.setVec2("ssrTexel", glm::vec2(1.0f / renderWidth, 1.0f / renderHeight));
     }
     shader.setMat4("view", view);
     shader.setMat4("projection", projection);
@@ -1229,7 +1244,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     shader.setTex("lightmaps", m_lightmaps.texture(), kLightmapUnit, GL_TEXTURE_2D_ARRAY, false);
     m_lightmaps.apply(shader);
     shader.setTex("probeCubes", m_cubemaps.texture(), kProbeUnit, GL_TEXTURE_CUBE_MAP_ARRAY);
-    shader.setTex("iblBrdf", m_ibl.brdfLut(), kBrdfUnit, GL_TEXTURE_2D);
+    shader.setTex("iblBrdf", m_ibl.brdfLut(), kBrdfUnit, GL_TEXTURE_2D, false);
     // No probe until a draw says which light it (applyProbes)
     shader.setInt("probeCount", 0);
     appliedProbes = Cubemaps::kNone;
@@ -1286,19 +1301,26 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   };
 
   // The depth prepass draws the opaque parts with the same programs, stopping after what decides coverage
-  // (depthOnly), so displacement from vertex(), skinning, instancing, alpha mask and discards match the lit pass
+  // (depthOnly), so displacement from vertex(), skinning, instancing, alpha mask and discards match the lit pass.
+  // When SSR is on, it also binds materials and writes view-space normals and roughness to attachment 1.
   bool depthPass = false;
+  bool prepassWithSurface = false;
+  const glm::mat3 prepassViewNormal = glm::mat3(view);
   // The lit pass's whole setup, then depthOnly: the programs' samplers (2D, the shadow array, the point-light cubes)
   // must be on their own units even when nothing is sampled, or a draw before the first lit pass of a program finds
   // them all on unit 0 with different types, which the driver refuses (GL_INVALID_OPERATION)
   auto configureDepth = [&](Shader &shader) {
     configureShader(shader);
     shader.setInt("depthOnly", 1);
+    shader.setInt("prepassWriteSurface", prepassWithSurface ? 1 : 0);
+    if (prepassWithSurface)
+      shader.setMat3("prepassViewNormal", prepassViewNormal);
     shader.setFloat("time", m_shaderTime);
   };
-  // Only parts that can discard need their material in the prepass; the others just their face culling
+  // Without SSR, only parts that can discard need their material in the prepass; with SSR, every opaque part binds its
+  // material so normal maps, roughness maps and unlit flags match the lit pass.
   auto bindMaterial = [&](Shader &shader, const Material &material, float opacity) {
-    if (depthPass && material.getAlphaMode() != AlphaMode::Mask &&
+    if (depthPass && !prepassWithSurface && material.getAlphaMode() != AlphaMode::Mask &&
         !(resourceSystem.hasCustomShaders() && resourceSystem.customShaderForHandle(material.getShaderHandle()))) {
       renderer.setFaceCulling(!material.isDoubleSided());
       return;
@@ -1364,7 +1386,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     if (depthPass)
       configureDepth(shader);
     else
-      configureShader(shader, aoActive);
+      configureShader(shader, aoActive, ssrActive);
     shader.setFloat("opacity", 1.0f);
     shader.setInt("alphaMode", 0);
     shader.setInt("alphaToCoverage", 0);
@@ -1447,7 +1469,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     if (depthPass)
       configureDepth(shader);
     else
-      configureShader(shader, aoActive);
+      configureShader(shader, aoActive, !fading && ssrActive);
     shader.setFloat("LightmapCode", -1.0f);
     shader.setFloat("opacity", 1.0f);
     shader.setInt("alphaMode", static_cast<int>(AlphaMode::Mask));
@@ -1521,7 +1543,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
         Shader &shader = litShader(shaderHandle);
         shader.use();
         if (lit)
-          configureShader(shader, aoActive);
+          configureShader(shader, aoActive, ssrActive);
         else
           configureDepth(shader);
         shader.setInt("useInstancing", 1);
@@ -1560,7 +1582,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       if (depthPass)
         configureDepth(shader);
       else
-        configureShader(shader, aoActive);
+        configureShader(shader, aoActive, ssrActive);
 
       // Parts drawn by this batch: same shader, not blending. A single-part entity is only in its shader's batch,
       // so it needs no check unless some material blends.
@@ -1648,26 +1670,67 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     drawImpostors(false);
   };
 
-  // Ambient occlusion: the opaque geometry's depth into the AO's own target, then the AO from it. The lit pass then
-  // reads the AO for its ambient light. Skipped (and the lit pass unchanged) when off.
+  // Depth prepass (shared by SSAO and SSR), followed by AO and SSR before the lit passes. With SSR off, no surface
+  // attachment or SSR texture is allocated and the prepass is identical to before.
   ssao = ssao.clamped();
-  if (m_ssaoEnabled && ssao.intensity > 0.0f && !capture) {
-    PROFILE_GPU("ssao");
-    {
+  ssr = ssr.clamped();
+  const bool aoWanted = m_ssaoEnabled && ssao.intensity > 0.0f && !capture;
+  const bool ssrWanted = ssrEnabled && ssr.intensity > 0.0f && !capture;
+  if (!ssrWanted && !capture) {
+    if (m_ssr.hasResources())
+      m_ssr.shutdown();
+    if (m_depthPrepass.surfaceTexture() != 0)
+      m_depthPrepass.releaseSurface();
+  }
+  if (aoWanted || ssrWanted) {
+    if (aoWanted) {
+      PROFILE_GPU("ssao");
+      {
+        PROFILE_GPU("depth prepass");
+        m_depthPrepass.begin(renderer.getRenderWidth(), renderer.getRenderHeight(), ssrWanted);
+        depthPass = true;
+        prepassWithSurface = ssrWanted;
+        // The prepass's depth is single-sample: cut-out edges are cut hard there, not smoothed by alpha-to-coverage
+        opaquePass = false;
+        drawOpaque();
+        opaquePass = true;
+        prepassWithSurface = false;
+        depthPass = false;
+      }
+      {
+        PROFILE_GPU("ao");
+        m_ssao.compute(m_depthPrepass.depthTexture(), renderer.getRenderWidth(), renderer.getRenderHeight(), projection,
+                       ssao, taa ? m_taa.frame() : 0);
+        aoActive = true;
+      }
+    } else {
       PROFILE_GPU("depth prepass");
-      m_ssao.beginDepthPrepass(renderer.getRenderWidth(), renderer.getRenderHeight());
+      m_depthPrepass.begin(renderer.getRenderWidth(), renderer.getRenderHeight(), true);
       depthPass = true;
-      // The prepass's depth is single-sample: cut-out edges are cut hard there, not smoothed by alpha-to-coverage
+      prepassWithSurface = true;
       opaquePass = false;
       drawOpaque();
       opaquePass = true;
+      prepassWithSurface = false;
       depthPass = false;
     }
-    {
-      PROFILE_GPU("ao");
-      m_ssao.compute(projection, ssao, taa ? m_taa.frame() : 0);
+    if (ssrWanted) {
+      Ssr::Inputs inputs;
+      inputs.depthTexture = m_depthPrepass.depthTexture();
+      inputs.surfaceTexture = m_depthPrepass.surfaceTexture();
+      inputs.prevColorTexture = renderer.sceneColorTexture();
+      inputs.sceneGeneration = renderer.postProcess().sceneColorGeneration();
+      inputs.width = renderer.getRenderWidth();
+      inputs.height = renderer.getRenderHeight();
+      inputs.camera = cameraEntity;
+      inputs.frame = taa ? m_taa.frame() : 0;
+      inputs.nearPlane = EngineConfig::CAMERA_NEAR;
+      inputs.view = view;
+      inputs.projection = projection;
+      inputs.unjitteredProjection = unjitteredProjection;
+      m_ssr.compute(inputs, ssr);
+      ssrActive = m_ssr.texture() != 0;
     }
-    aoActive = true;
   }
 
   // The lit passes: opaque, the sky, then transparent surfaces blended over it. Into the HDR scene target, or for a
@@ -1906,8 +1969,10 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   renderer.applyAntialiasing(post);
   post.sharpening = taa ? m_taaSharpness : 0.0f;
   const bool showAo = aoActive && m_ssaoDebugView;
-  post.drawnOver = showAo || (systemManager.hasSystem<ParticleSystem>() && systemManager.getSystem<ParticleSystem>().anyVisible());
-  if (showAo)
+  const bool showSsr = !showAo && ssrActive && m_ssrDebugView;
+  const bool showDebug = showAo || showSsr;
+  post.drawnOver = showDebug || (systemManager.hasSystem<ParticleSystem>() && systemManager.getSystem<ParticleSystem>().anyVisible());
+  if (showDebug)
     post.bloom = false;
   {
     PROFILE_GPU("resolve");
@@ -1915,10 +1980,13 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     if (showAo) {
       renderer.bindDisplayTarget();
       m_ssao.drawDebug();
+    } else if (showSsr) {
+      renderer.bindDisplayTarget();
+      m_ssr.drawDebug();
     }
   }
 
-  if (!showAo && post.drawnOver) {
+  if (!showDebug && post.drawnOver) {
     PROFILE_GPU("particles");
     systemManager.getSystem<ParticleSystem>().render(systemManager);
   }
@@ -1987,9 +2055,19 @@ void RenderSystem::setTaaSharpness(float amount) {
   m_taaSharpness = std::isfinite(amount) ? std::clamp(amount, 0.0f, 1.0f) : AntialiasingSettings().taaSharpness;
 }
 
+void RenderSystem::setSsrEnabled(bool enabled) {
+  if (m_ssrEnabled && !enabled) {
+    m_ssr.shutdown();
+    m_depthPrepass.releaseSurface();
+  }
+  m_ssrEnabled = enabled;
+}
+
 void RenderSystem::setTaaEnabled(bool enabled) {
   if (m_taaEnabled && !enabled) {
     m_taa.shutdown();
+    m_renderer.postProcess().replaceScene(0);
+    m_ssr.invalidateHistory();
     m_drawnModels.clear();
     m_beforeJointTexels.clear();
     m_beforeJointOffsets.clear();

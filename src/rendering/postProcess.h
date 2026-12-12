@@ -75,6 +75,8 @@ public:
   // these, never the multisampled buffers. 0 before resize().
   GLuint sceneColorTexture() const { return m_shown ? m_shown : m_sceneColor; }
   GLuint sceneDepthTexture() const { return m_sceneDepth; }
+  // Incremented whenever the scene color target is recreated (resize, MSAA change), so temporal passes drop history
+  uint32_t sceneColorGeneration() const { return m_sceneGeneration; }
   // Bloom of the HDR scene and the display image's filters (FXAA, FSR), composed onto the screen (framebuffer 0)
   void finish(const Shaders &shaders, const Settings &settings);
   // Binds the display target (render size), where the tone mapped image is: for passes that draw over it
@@ -98,6 +100,7 @@ private:
   int m_outputX = 0; // where the final pass draws on the screen, from its lower-left corner
   int m_outputY = 0;
   int m_samples = 0;
+  uint32_t m_sceneGeneration = 0;
   // Single-sample scene: the target itself without MSAA, the resolve target with it
   GLuint m_sceneFBO = 0;
   GLuint m_sceneColor = 0;

@@ -321,6 +321,54 @@ void LuaBindings::bindEngine() {
     result["halfResolution"] = settings.halfResolution;
     return result;
   });
+  api.set_function("setSsr", [this](const sol::object &value) {
+    if (value.get_type() != sol::type::boolean)
+      throw std::runtime_error("engine.setSsr: enabled must be a boolean");
+    engine.setSsr(value.as<bool>());
+  });
+  api.set_function("ssr", [this]() { return engine.ssr(); });
+  api.set_function("setSsrSettings", [this](const sol::table &options) {
+    SsrSettings settings = engine.ssrSettings();
+    auto readNumber = [&](const char *field, float &target) {
+      const sol::object value = options[field];
+      if (!value.valid() || value == sol::lua_nil)
+        return;
+      if (value.get_type() != sol::type::number)
+        throw std::runtime_error(std::string("engine.setSsrSettings: ") + field + " must be a number");
+      target = static_cast<float>(value.as<double>());
+    };
+    readNumber("maxDistance", settings.maxDistance);
+    readNumber("thickness", settings.thickness);
+    readNumber("maxRoughness", settings.maxRoughness);
+    readNumber("intensity", settings.intensity);
+    if (const sol::object value = options["halfResolution"]; value.valid() && value != sol::lua_nil) {
+      if (value.get_type() != sol::type::boolean)
+        throw std::runtime_error("engine.setSsrSettings: halfResolution must be a boolean");
+      settings.halfResolution = value.as<bool>();
+    }
+    if (const sol::object value = options["quality"]; value.valid() && value != sol::lua_nil) {
+      if (value.get_type() != sol::type::string)
+        throw std::runtime_error("engine.setSsrSettings: quality must be a string (\"low\", \"medium\" or \"high\")");
+      const std::string name = value.as<std::string>();
+      const auto parsed = ssrQualityFromName(name);
+      if (!parsed)
+        throw std::runtime_error("engine.setSsrSettings: quality must be \"low\", \"medium\" or \"high\", not \"" +
+                                 name + "\"");
+      settings.quality = *parsed;
+    }
+    engine.setSsrSettings(settings);
+  });
+  api.set_function("ssrSettings", [this]() {
+    const SsrSettings settings = engine.ssrSettings();
+    sol::table result = lua.create_table();
+    result["quality"] = ssrQualityName(settings.quality);
+    result["maxDistance"] = settings.maxDistance;
+    result["thickness"] = settings.thickness;
+    result["maxRoughness"] = settings.maxRoughness;
+    result["intensity"] = settings.intensity;
+    result["halfResolution"] = settings.halfResolution;
+    return result;
+  });
   // The engine's switches by name (see TOGGLE_NAMES): engine.setToggle("freeCamera", true)
   const auto toggleNamed = [](const std::string &name) {
     if (const auto toggle = toggleFromName(name))

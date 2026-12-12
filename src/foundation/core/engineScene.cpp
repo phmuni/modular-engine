@@ -942,7 +942,11 @@ Skybox &Engine::sceneSky() {
     return *sky;
   const Entity entity = createEntity();
   addComponent<Name>(entity, "Sky");
-  return addComponent<Skybox>(entity);
+  Skybox &created = addComponent<Skybox>(entity);
+  const auto &render = m_systemManager.getSystem<RenderSystem>();
+  created.ssrEnabled = render.ssrEnabled();
+  created.ssr = render.ssrSettings();
+  return created;
 }
 
 const Skybox *Engine::findSceneSky() {

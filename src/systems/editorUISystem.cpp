@@ -701,6 +701,31 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
       if (changed)
         engine.setSsaoSettings(ssao);
     }
+    bool ssrOn = engine.ssr();
+    if (ImGui::Checkbox("Screen-space reflections", &ssrOn))
+      engine.setSsr(ssrOn);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Reflects what is on the screen in glossy opaque surfaces (wet floors, polished metal) instead "
+                        "of only the sky and baked probes.");
+    if (ssrOn) {
+      SsrSettings ssr = engine.ssrSettings();
+      bool changed = false;
+      int quality = static_cast<int>(ssr.quality);
+      if (ImGui::Combo("Quality##ssr", &quality, "Low\0Medium\0High\0")) {
+        ssr.quality = static_cast<SsrQuality>(quality);
+        changed = true;
+      }
+      changed |= ImGui::Checkbox("Half resolution##ssr", &ssr.halfResolution);
+      changed |= ImGui::DragFloat("Max distance##ssr", &ssr.maxDistance, 0.5f, SsrSettings::kMinMaxDistance,
+                                  SsrSettings::kMaxMaxDistance, "%.1f");
+      changed |= ImGui::DragFloat("Thickness##ssr", &ssr.thickness, 0.01f, SsrSettings::kMinThickness,
+                                  SsrSettings::kMaxThickness, "%.2f");
+      changed |= ImGui::DragFloat("Max roughness##ssr", &ssr.maxRoughness, 0.01f, SsrSettings::kMinMaxRoughness,
+                                  SsrSettings::kMaxMaxRoughness, "%.2f");
+      changed |= ImGui::DragFloat("Intensity##ssr", &ssr.intensity, 0.01f, 0.0f, SsrSettings::kMaxIntensity, "%.2f");
+      if (changed)
+        engine.setSsrSettings(ssr);
+    }
     int fogQuality = static_cast<int>(engine.volumetricFogQuality());
     if (ImGui::Combo("Volumetric fog", &fogQuality, "Off\0Low\0Medium\0High\0"))
       engine.setVolumetricFogQuality(static_cast<VolumetricFogQuality>(fogQuality));
@@ -741,6 +766,13 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
       bool debugView = engine.ssaoDebugView();
       if (ImGui::Checkbox("Show AO only##ssao", &debugView))
         engine.setSsaoDebugView(debugView);
+    }
+    if (engine.ssr()) {
+      bool ssrDebug = engine.ssrDebugView();
+      if (ImGui::Checkbox("Show SSR##ssr", &ssrDebug))
+        engine.setSsrDebugView(ssrDebug);
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Shows the screen-space reflection result alone (reflected color times confidence)");
     }
     {
       bool heatMap = engine.lightHeatMap();

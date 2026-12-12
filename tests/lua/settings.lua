@@ -17,10 +17,10 @@ test.run(function()
 
   -- The registry
   local names = settings.names()
-  test.eq(#names, 20)
+  test.eq(#names, 21)
   for _, name in ipairs({ "masterVolume", "musicVolume", "effectsVolume", "fullscreen", "vsync", "resolution",
                           "renderScale", "msaa", "fxaa", "fsr", "fsrSharpness", "ssao", "ssaoQuality", "ssaoMethod", "lodBias",
-                          "taa", "volumetricFog",
+                          "taa", "ssr", "volumetricFog",
                           "occlusionCulling", "dynamicResolution", "targetFps" }) do
     test.ok(settings.has(name), name .. " is a setting")
   end

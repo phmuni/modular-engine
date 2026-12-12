@@ -296,6 +296,7 @@ struct PlayerSettings::Impl {
 
     addToggle("fxaa", "engine.fxaa", [this] { return engine.fxaa(); }, [this](bool on) { engine.setFxaa(on); });
     addToggle("taa", "engine.taa", [this] { return engine.taa(); }, [this](bool on) { engine.setTaa(on); });
+    addToggle("ssr", "engine.ssr", [this] { return engine.ssr(); }, [this](bool on) { engine.setSsr(on); });
     addToggle("fsr", "engine.fsr", [this] { return engine.fsr(); }, [this](bool on) { engine.setFsr(on); });
 
     {

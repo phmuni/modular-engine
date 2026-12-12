@@ -13,9 +13,11 @@
 #include "rendering/renderer.h"
 #include "rendering/ibl.h"
 #include "rendering/cubemaps.h"
+#include "rendering/depthPrepass.h"
 #include "rendering/lightProbes.h"
 #include "rendering/lightmaps.h"
 #include "rendering/ssao.h"
+#include "rendering/ssr.h"
 #include "rendering/taa.h"
 #include "rendering/terrainRenderer.h"
 #include "rendering/volumetricFog.h"
@@ -124,7 +126,23 @@ public:
   // Shows the AO alone instead of the image (an editor tuning aid)
   void setSsaoDebugView(bool enabled) { m_ssaoDebugView = enabled; }
   bool ssaoDebugView() const { return m_ssaoDebugView; }
-  void shutdownSsao() { m_ssao.shutdown(); }
+  void shutdownSsao() {
+    m_ssao.shutdown();
+    m_depthPrepass.shutdown();
+  }
+  // Screen-space reflections (see ssr.h). Off by default.
+  void setSsrEnabled(bool enabled);
+  bool ssrEnabled() const { return m_ssrEnabled; }
+  void setSsrSettings(const SsrSettings &settings) { m_ssrSettings = settings.clamped(); }
+  const SsrSettings &ssrSettings() const { return m_ssrSettings; }
+  void setSsrDebugView(bool enabled) { m_ssrDebugView = enabled; }
+  bool ssrDebugView() const { return m_ssrDebugView; }
+  GLuint ssrTexture() const { return m_ssr.texture(); }
+  GLuint depthPrepassSurfaceTexture() const { return m_depthPrepass.surfaceTexture(); }
+  void shutdownSsr() {
+    m_ssr.shutdown();
+    m_depthPrepass.releaseSurface();
+  }
   // The sun's farthest shadows are drawn every other frame. Off in deterministic runs.
   void setFarShadowsEveryOther(bool enabled) { m_farCascadeEveryOther = enabled; }
   // Cut-out materials (leaves) are drawn depth first, then lit where they are seen: they overlap a lot, and what is
@@ -273,11 +291,16 @@ private:
     InstanceData instance; // with the instance's joints, if it is skinned
   };
 
-  // Ambient occlusion state: the depth prepass and AO textures, and what drives them
+  // Shared depth prepass target, ambient occlusion, and screen-space reflections
+  DepthPrepass m_depthPrepass;
   Ssao m_ssao;
   SsaoSettings m_ssaoSettings;
   bool m_ssaoEnabled = true;
   bool m_ssaoDebugView = false;
+  Ssr m_ssr;
+  SsrSettings m_ssrSettings;
+  bool m_ssrEnabled = false;
+  bool m_ssrDebugView = false;
 
   Taa m_taa;
   bool m_taaEnabled = false;

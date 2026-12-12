@@ -119,10 +119,12 @@ void PostProcess::resize(int width, int height, int displayWidth, int displayHei
 
   if (!m_emptyVAO)
     glGenVertexArrays(1, &m_emptyVAO);
+  ++m_sceneGeneration;
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
 bool PostProcess::createMultisampleTargets(int samples) {
+  ++m_sceneGeneration;
   glGenRenderbuffers(1, &m_renderColor);
   glBindRenderbuffer(GL_RENDERBUFFER, m_renderColor);
   glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_RGBA16F, m_width, m_height);

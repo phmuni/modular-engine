@@ -30,6 +30,7 @@
 #include "components/rigidBody.h"
 #include "components/script.h"
 #include "components/transform.h"
+#include "foundation/core/logger.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -91,8 +92,89 @@ NLOHMANN_JSON_SERIALIZE_ENUM(FogMode, {{FogMode::Linear, "linear"}, {FogMode::Ex
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Fog, enabled, mode, matchSky, color, start, finish, density)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(VolumetricFog, enabled, color, density, height, falloff, anisotropy,
                                                 distance, ambient)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Skybox, path, intensity, rotation, color, fog, volumetricFog, ambientColor,
-                                                ambientIntensity, environmentIntensity, ssaoRadius, ssaoIntensity)
+inline void to_json(nlohmann::json &j, const Skybox &sky) {
+  const SsrSettings ssr = sky.ssr.clamped();
+  j = nlohmann::json{
+      {"path", sky.path},
+      {"intensity", sky.intensity},
+      {"rotation", sky.rotation},
+      {"color", sky.color},
+      {"fog", sky.fog},
+      {"volumetricFog", sky.volumetricFog},
+      {"ambientColor", sky.ambientColor},
+      {"ambientIntensity", sky.ambientIntensity},
+      {"environmentIntensity", sky.environmentIntensity},
+      {"ssaoRadius", sky.ssaoRadius},
+      {"ssaoIntensity", sky.ssaoIntensity},
+      {"ssr",
+       {{"enabled", sky.ssrEnabled},
+        {"quality", ssrQualityName(ssr.quality)},
+        {"maxDistance", ssr.maxDistance},
+        {"thickness", ssr.thickness},
+        {"maxRoughness", ssr.maxRoughness},
+        {"intensity", ssr.intensity},
+        {"halfResolution", ssr.halfResolution}}},
+  };
+}
+inline void from_json(const nlohmann::json &j, Skybox &sky) {
+  const Skybox defaults;
+  sky = defaults;
+  if (!j.is_object())
+    return;
+  sky.path = j.value("path", defaults.path);
+  sky.intensity = j.value("intensity", defaults.intensity);
+  sky.rotation = j.value("rotation", defaults.rotation);
+  sky.color = j.value("color", defaults.color);
+  sky.fog = j.value("fog", defaults.fog);
+  sky.volumetricFog = j.value("volumetricFog", defaults.volumetricFog);
+  sky.ambientColor = j.value("ambientColor", defaults.ambientColor);
+  sky.ambientIntensity = j.value("ambientIntensity", defaults.ambientIntensity);
+  sky.environmentIntensity = j.value("environmentIntensity", defaults.environmentIntensity);
+  sky.ssaoRadius = j.value("ssaoRadius", defaults.ssaoRadius);
+  sky.ssaoIntensity = j.value("ssaoIntensity", defaults.ssaoIntensity);
+  if (const auto it = j.find("ssr"); it != j.end()) {
+    if (!it->is_object()) {
+      LOG_W("[Scene] Skybox.ssr must be an object; ignoring");
+      return;
+    }
+    const auto &s = *it;
+    if (const auto v = s.find("enabled"); v != s.end()) {
+      if (v->is_boolean())
+        sky.ssrEnabled = v->get<bool>();
+      else
+        LOG_W("[Scene] Skybox.ssr.enabled must be a boolean; ignoring");
+    }
+    if (const auto v = s.find("quality"); v != s.end()) {
+      if (v->is_string()) {
+        if (const auto parsed = ssrQualityFromName(v->get<std::string>()))
+          sky.ssr.quality = *parsed;
+        else
+          LOG_W("[Scene] Skybox.ssr.quality must be \"low\", \"medium\" or \"high\"; ignoring");
+      } else {
+        LOG_W("[Scene] Skybox.ssr.quality must be a string; ignoring");
+      }
+    }
+    auto readFloat = [&](const char *field, float &target) {
+      if (const auto v = s.find(field); v != s.end()) {
+        if (v->is_number())
+          target = v->get<float>();
+        else
+          LOG_W("[Scene] Skybox.ssr.%s must be a number; ignoring", field);
+      }
+    };
+    readFloat("maxDistance", sky.ssr.maxDistance);
+    readFloat("thickness", sky.ssr.thickness);
+    readFloat("maxRoughness", sky.ssr.maxRoughness);
+    readFloat("intensity", sky.ssr.intensity);
+    if (const auto v = s.find("halfResolution"); v != s.end()) {
+      if (v->is_boolean())
+        sky.ssr.halfResolution = v->get<bool>();
+      else
+        LOG_W("[Scene] Skybox.ssr.halfResolution must be a boolean; ignoring");
+    }
+    sky.ssr = sky.ssr.clamped();
+  }
+}
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Cubemap, size, blendDistance, intensity, boxProjection,
                                                 resolution, bakedPath)

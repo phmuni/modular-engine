@@ -12,6 +12,7 @@
 // Fog and ambient are part of this component rather than a component of their own so that "the sky" stays one thing
 // to add, find and save, and so that fog can take the sky's color; a scene file without them loads as before.
 
+#include "rendering/ssrSettings.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/glm.hpp>
@@ -89,6 +90,9 @@ struct Skybox {
   // it. Whether it is on at all is the player's and quality setting (Engine::setSsao), not the scene's.
   float ssaoRadius = 0.5f;
   float ssaoIntensity = 1.0f;
+  // Screen-space reflections of this scene (see rendering/ssr.h). Off by default.
+  bool ssrEnabled = false;
+  SsrSettings ssr;
 
   Skybox() = default;
   Skybox(std::string imagePath, float brightness = 1.0f, float rotationDegrees = 0.0f)

@@ -174,39 +174,27 @@ void Ssao::buildKernel(int samples) {
 }
 
 void Ssao::releaseTargets() {
-  if (m_depthFBO)
-    glDeleteFramebuffers(1, &m_depthFBO);
   if (m_rawFBO)
     glDeleteFramebuffers(1, &m_rawFBO);
   if (m_finalFBO)
     glDeleteFramebuffers(1, &m_finalFBO);
-  if (m_depth)
-    glDeleteTextures(1, &m_depth);
   if (m_raw)
     glDeleteTextures(1, &m_raw);
   if (m_rawDepth)
     glDeleteTextures(1, &m_rawDepth);
   if (m_final)
     glDeleteTextures(1, &m_final);
-  m_depthFBO = m_rawFBO = m_finalFBO = m_depth = m_raw = m_rawDepth = m_final = 0;
+  m_rawFBO = m_finalFBO = m_raw = m_rawDepth = m_final = 0;
   m_width = m_height = 0;
 }
 
 void Ssao::resizeTargets(int width, int height, bool half) {
   width = std::max(width, 1);
   height = std::max(height, 1);
-  if (width != m_width || height != m_height || !m_depth) {
+  if (width != m_width || height != m_height || !m_final) {
     releaseTargets();
     m_width = width;
     m_height = height;
-    m_depth = createTarget(GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_FLOAT, width, height, GL_NEAREST);
-    glGenFramebuffers(1, &m_depthFBO);
-    glBindFramebuffer(GL_FRAMEBUFFER, m_depthFBO);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, m_depth, 0);
-    glDrawBuffer(GL_NONE);
-    glReadBuffer(GL_NONE);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-      LOG_E("[Ssao] The depth target is incomplete");
     m_final = createTarget(GL_R8, GL_RED, GL_UNSIGNED_BYTE, width, height, GL_NEAREST);
     m_finalFBO = createColorFramebuffer(m_final);
     m_raw = 0; // made below
@@ -229,23 +217,15 @@ void Ssao::resizeTargets(int width, int height, bool half) {
   }
 }
 
-void Ssao::beginDepthPrepass(int width, int height) {
-  ensureResources();
-  resizeTargets(width, height, m_rawHalf);
-  glBindFramebuffer(GL_FRAMEBUFFER, m_depthFBO);
-  glViewport(0, 0, m_width, m_height);
-  glEnable(GL_DEPTH_TEST);
-  glDepthMask(GL_TRUE);
-  glDepthFunc(GL_LESS);
-  glClear(GL_DEPTH_BUFFER_BIT);
-}
-
-void Ssao::compute(const glm::mat4 &projection, const SsaoSettings &requested, int frame) {
-  if (!m_depth)
+void Ssao::compute(GLuint depthTexture, int width, int height, const glm::mat4 &projection,
+                   const SsaoSettings &requested, int frame) {
+  if (!depthTexture)
     return;
+  ensureResources();
   const SsaoSettings settings = requested.clamped();
   const bool half = settings.halfResolution;
-  resizeTargets(m_width, m_height, half);
+  PassState state;
+  resizeTargets(width, height, half);
   const int scale = half ? 2 : 1;
   const int rawWidth = half ? std::max(m_width / 2, 1) : m_width;
   const int rawHeight = half ? std::max(m_height / 2, 1) : m_height;
@@ -253,14 +233,13 @@ void Ssao::compute(const glm::mat4 &projection, const SsaoSettings &requested, i
   buildKernel(samples);
   const glm::vec4 projInfo(1.0f / projection[0][0], 1.0f / projection[1][1], projection[2][2], projection[3][2]);
 
-  PassState state;
   glBindVertexArray(m_vao);
 
   glBindFramebuffer(GL_FRAMEBUFFER, m_rawFBO);
   glViewport(0, 0, rawWidth, rawHeight);
   Shader &shader = settings.method == AoMethod::Gtao ? *m_gtaoShader : *m_aoShader;
   shader.use();
-  shader.setTex("depthTexture", m_depth, 0);
+  shader.setTex("depthTexture", depthTexture, 0);
   shader.setVec4("projInfo", projInfo);
   shader.setInt("depthScale", scale);
   shader.setFloat("radius", settings.radius);
@@ -283,7 +262,7 @@ void Ssao::compute(const glm::mat4 &projection, const SsaoSettings &requested, i
   glViewport(0, 0, m_width, m_height);
   m_blurShader->use();
   m_blurShader->setTex("aoTexture", m_raw, 0);
-  m_blurShader->setTex("depthTexture", m_depth, 1);
+  m_blurShader->setTex("depthTexture", depthTexture, 1);
   m_blurShader->setTex("viewDepthTexture", m_rawDepth, 2);
   m_blurShader->setVec4("projInfo", projInfo);
   m_blurShader->setInt("depthScale", scale);

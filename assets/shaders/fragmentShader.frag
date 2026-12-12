@@ -11,7 +11,8 @@ uniform float captureEmission; // 1 over the brightest
 layout(location = 0) out vec4 FragColor; // the light the fog adds; alpha: how much of what is behind it is seen
 layout(location = 1) out float FogDepth; // how deep the pixel is, for the blur
 #else
-out vec4 FragColor;
+layout(location = 0) out vec4 FragColor;
+layout(location = 1) out vec4 PrepassSurface; // depth prepass with SSR: RG oct view normal, B roughness, A 1 if lit
 #endif
 
 // PBR metallic-roughness (glTF): the base color is `diffuse`, times baseColorFactor below
@@ -202,9 +203,26 @@ uniform float textureBias; // how much sharper a version of the textures to read
 uniform sampler2D aoTexture;
 uniform int useAmbientOcclusion;
 uniform vec2 aoTexel; // 1 / the render size
+// Screen-space reflections (see ssr.h): blends reflected screen radiance into environmentLight's specular reflection.
+// Off (useScreenReflections 0) for transparent draws, decals, probe captures and when SSR is off.
+#if !defined(DECAL) && !defined(NO_SSR)
+uniform sampler2D ssrTexture;
+uniform int useScreenReflections;
+uniform vec2 ssrTexel; // 1 / the render size
+#endif
 // The depth prepass (RenderSystem) runs this same program with only what decides coverage: the vertex shader's
-// position, then the mask and custom discards, and nothing else
+// position, then the mask and custom discards, and nothing else (plus normal and roughness when SSR is on)
 uniform int depthOnly;
+uniform int prepassWriteSurface;
+uniform mat3 prepassViewNormal;
+
+vec2 encodeOctNormal(vec3 n) {
+    float l1 = abs(n.x) + abs(n.y) + abs(n.z);
+    vec2 p = n.xy / max(l1, 1e-6);
+    if (n.z < 0.0)
+        p = (1.0 - abs(p.yx)) * vec2(p.x >= 0.0 ? 1.0 : -1.0, p.y >= 0.0 ? 1.0 : -1.0);
+    return p;
+}
 
 vec3 toLinear(vec3 c) { return gammaCorrect == 1 ? pow(c, vec3(2.2)) : c; }
 
@@ -487,8 +505,13 @@ vec4 bakedLight(vec3 N)
 // weights leave of 1. Where there is a lightmap or baked light probes those give the diffuse light instead. Occlusion darkens both: the specular one with a cheaper, weaker term (Lagarde).
 vec3 environmentLight(vec3 N, vec3 surfaceN, vec3 V, vec3 albedo, float metallic, float roughness, vec3 F0, float NdotV, float occlusion)
 {
+#if !defined(DECAL) && !defined(NO_SSR)
+    if (iblMode == 0 && probeCount == 0 && lightVolumeCount == 0 && lightmapIndex < 0 && useScreenReflections == 0)
+        return vec3(0.0);
+#else
     if (iblMode == 0 && probeCount == 0 && lightVolumeCount == 0 && lightmapIndex < 0)
         return vec3(0.0);
+#endif
 #ifdef ANALYTIC_BRDF
     vec2 brdf = environmentBrdf(roughness, NdotV);
 #else
@@ -560,6 +583,12 @@ vec3 environmentLight(vec3 N, vec3 surfaceN, vec3 V, vec3 albedo, float metallic
         irradiance = irradiance * (1.0 - baked.a) + baked.rgb;
     }
     vec3 diffuse = irradiance * albedo * (1.0 - metallic) * (vec3(1.0) - specularColor);
+#if !defined(DECAL) && !defined(NO_SSR)
+    if (useScreenReflections == 1) {
+        vec4 ssr = texture(ssrTexture, gl_FragCoord.xy * ssrTexel);
+        reflected = mix(reflected, ssr.rgb, ssr.a);
+    }
+#endif
     float specularOcclusion = clamp(pow(NdotV + occlusion, exp2(-16.0 * roughness - 1.0)) - 1.0 + occlusion, 0.0, 1.0);
     return diffuse * occlusion + reflected * specularColor * specularOcclusion;
 }
@@ -1015,9 +1044,19 @@ void main()
 #ifndef DECAL
     if (depthOnly == 1) {
         FragColor = vec4(0.0, 0.0, 0.0, cutCoverage); // of the samples, with alpha-to-coverage
-        return;
-    }
+#ifndef IMPOSTOR_CAPTURE
+        vec4 prepassOut = vec4(0.0);
+        if (prepassWriteSurface == 1) {
+            vec3 viewN = prepassViewNormal * normal;
+            float len = length(viewN);
+            viewN = len > 1e-6 ? (viewN / len) : vec3(0.0, 0.0, 1.0);
+            prepassOut = vec4(encodeOctNormal(viewN), roughness, unlit == 1 ? 0.0 : 1.0);
+        }
+        PrepassSurface = prepassOut;
 #endif
+    } else
+#endif
+    {
 #ifdef IMPOSTOR_CAPTURE
     FragColor = vec4(diffuseSample.rgb, 1.0);
     CaptureSurface = vec4(normal * 0.5 + 0.5, dot(captureDepth, vec4(FragPos, 1.0)));
@@ -1106,6 +1145,8 @@ void main()
     if (alphaToCoverage == 1)
         alpha = cutCoverage; // the draw is opaque: this alpha only sets the coverage of the samples
     FragColor = vec4(max(result, vec3(0.0)), alpha * opacity);
+    PrepassSurface = vec4(0.0);
 #endif
+    }
 }
 #endif
