@@ -811,6 +811,9 @@ nlohmann::json environmentJson(const AreaEnvironment &env) {
   json e = {{"blendDistance", env.blendDistance}, {"priority", env.priority}};
   if (env.overrideSkyColor)
     e["skyColor"] = json::array({env.skyColor.x, env.skyColor.y, env.skyColor.z});
+  if (env.overrideSky && !env.skyPath.empty()) {
+    e["sky"] = {{"path", env.skyPath}, {"intensity", env.skyIntensity}, {"rotation", env.skyRotation}};
+  }
   if (env.overrideAmbient) {
     e["ambient"] = {{"color", json::array({env.ambientColor.x, env.ambientColor.y, env.ambientColor.z})},
                     {"intensity", env.ambientIntensity},
@@ -825,9 +828,12 @@ nlohmann::json environmentJson(const AreaEnvironment &env) {
                 {"density", env.fogDensity}};
   }
   if (env.overrideSun) {
-    e["sun"] = {{"color", json::array({env.sunColor.x, env.sunColor.y, env.sunColor.z})},
-                {"intensity", env.sunIntensity},
-                {"direction", json::array({env.sunDirection.x, env.sunDirection.y, env.sunDirection.z})}};
+    json s = {{"color", json::array({env.sunColor.x, env.sunColor.y, env.sunColor.z})},
+              {"intensity", env.sunIntensity},
+              {"direction", json::array({env.sunDirection.x, env.sunDirection.y, env.sunDirection.z})}};
+    if (!env.sunShadows)
+      s["shadows"] = false;
+    e["sun"] = std::move(s);
   }
   if (env.overrideMusic && !env.music.empty()) {
     e["music"] = {{"path", env.music}, {"volume", env.musicVolume}, {"fade", env.musicFade}};
@@ -1391,6 +1397,31 @@ static SceneWorld worldOf(const SceneSerializer::json &scene) {
           env.priority = e["priority"].get<int>();
         if (readBoundsVec3(e, "skyColor", env.skyColor))
           env.overrideSkyColor = true;
+        if (const auto sky = e.find("sky"); sky != e.end()) {
+          if (!sky->is_object()) {
+            LOG_W("[Scene] area %s: environment.sky must be an object", area.scene.c_str());
+          } else {
+            const auto pathIt = sky->find("path");
+            if (pathIt == sky->end() || !pathIt->is_string() || pathIt->get<std::string>().empty()) {
+              LOG_W("[Scene] area %s: environment.sky has no path", area.scene.c_str());
+            } else {
+              env.overrideSky = true;
+              env.skyPath = pathIt->get<std::string>();
+              if (const auto it = sky->find("intensity"); it != sky->end()) {
+                if (it->is_number())
+                  env.skyIntensity = std::max(0.0f, it->get<float>());
+                else
+                  LOG_W("[Scene] area %s: environment.sky.intensity must be a number", area.scene.c_str());
+              }
+              if (const auto it = sky->find("rotation"); it != sky->end()) {
+                if (it->is_number())
+                  env.skyRotation = it->get<float>();
+                else
+                  LOG_W("[Scene] area %s: environment.sky.rotation must be a number", area.scene.c_str());
+              }
+            }
+          }
+        }
         if (const auto amb = e.find("ambient"); amb != e.end() && amb->is_object()) {
           env.overrideAmbient = true;
           readBoundsVec3(*amb, "color", env.ambientColor);
@@ -1419,6 +1450,12 @@ static SceneWorld worldOf(const SceneSerializer::json &scene) {
           if (sun->contains("intensity") && (*sun)["intensity"].is_number())
             env.sunIntensity = (*sun)["intensity"].get<float>();
           readBoundsVec3(*sun, "direction", env.sunDirection);
+          if (const auto it = sun->find("shadows"); it != sun->end()) {
+            if (it->is_boolean())
+              env.sunShadows = it->get<bool>();
+            else
+              LOG_W("[Scene] area %s: environment.sun.shadows must be a boolean", area.scene.c_str());
+          }
         }
         if (const auto mus = e.find("music"); mus != e.end() && mus->is_object()) {
           if (mus->contains("path") && (*mus)["path"].is_string()) {

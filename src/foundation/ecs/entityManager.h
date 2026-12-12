@@ -27,6 +27,11 @@ struct AreaEnvironment {
   bool overrideSkyColor = false;
   glm::vec3 skyColor{0.0f};
 
+  bool overrideSky = false;
+  std::string skyPath; // relative to assets/, e.g. "textures/snow_sky.hdr"
+  float skyIntensity = 1.0f;
+  float skyRotation = 0.0f; // degrees around +Y
+
   bool overrideAmbient = false;
   glm::vec3 ambientColor{1.0f};
   float ambientIntensity = 0.0f;
@@ -44,6 +49,7 @@ struct AreaEnvironment {
   glm::vec3 sunColor{1.0f};
   float sunIntensity = 1.0f;
   glm::vec3 sunDirection{-0.3f, -1.0f, -0.3f};
+  bool sunShadows = true; // used when the scene has no directional light of its own
 
   bool overrideMusic = false;
   std::string music; // relative to assets/, e.g. "sounds/dungeon.ogg"
@@ -52,12 +58,14 @@ struct AreaEnvironment {
 
   bool operator==(const AreaEnvironment &o) const {
     return enabled == o.enabled && blendDistance == o.blendDistance && priority == o.priority &&
-           overrideSkyColor == o.overrideSkyColor && skyColor == o.skyColor && overrideAmbient == o.overrideAmbient &&
-           ambientColor == o.ambientColor && ambientIntensity == o.ambientIntensity &&
-           environmentIntensity == o.environmentIntensity && overrideFog == o.overrideFog &&
-           fogEnabled == o.fogEnabled && fogMode == o.fogMode && fogColor == o.fogColor && fogStart == o.fogStart &&
-           fogFinish == o.fogFinish && fogDensity == o.fogDensity && overrideSun == o.overrideSun &&
-           sunColor == o.sunColor && sunIntensity == o.sunIntensity && sunDirection == o.sunDirection &&
+           overrideSkyColor == o.overrideSkyColor && skyColor == o.skyColor && overrideSky == o.overrideSky &&
+           skyPath == o.skyPath && skyIntensity == o.skyIntensity && skyRotation == o.skyRotation &&
+           overrideAmbient == o.overrideAmbient && ambientColor == o.ambientColor &&
+           ambientIntensity == o.ambientIntensity && environmentIntensity == o.environmentIntensity &&
+           overrideFog == o.overrideFog && fogEnabled == o.fogEnabled && fogMode == o.fogMode &&
+           fogColor == o.fogColor && fogStart == o.fogStart && fogFinish == o.fogFinish &&
+           fogDensity == o.fogDensity && overrideSun == o.overrideSun && sunColor == o.sunColor &&
+           sunIntensity == o.sunIntensity && sunDirection == o.sunDirection && sunShadows == o.sunShadows &&
            overrideMusic == o.overrideMusic && music == o.music && musicVolume == o.musicVolume &&
            musicFade == o.musicFade;
   }

@@ -1265,3 +1265,150 @@ TEST_CASE(scene_model_streamed_unload_rechecks_protection_when_applied) {
              engine.getEntityManager().findSceneByKey(SceneSerializer::sceneKey(areaFile)));
   });
 }
+
+TEST_CASE(scene_model_area_sky_round_trips) {
+  const std::string dir = testing::tempDir("scene_model_area_sky_rt");
+  const std::string areaA =
+      writeFile(dir, "area_a.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+  const std::string areaB =
+      writeFile(dir, "area_b.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+  const std::string areaBad =
+      writeFile(dir, "area_bad.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+  const std::string mainFile =
+      writeFile(dir, "main.json", R"({"format":"modular-engine-scene","version":3,"entities":[]})");
+
+  auto expectedA = std::make_shared<AreaEnvironment>();
+  expectedA->enabled = true;
+  expectedA->overrideSky = true;
+  expectedA->skyPath = "textures/snow_sky.hdr";
+  expectedA->skyIntensity = 1.75f;
+  expectedA->skyRotation = 45.0f;
+  expectedA->overrideSun = true;
+  expectedA->sunColor = glm::vec3(1.0f, 0.9f, 0.7f);
+  expectedA->sunIntensity = 2.0f;
+  expectedA->sunDirection = glm::vec3(0.0f, -1.0f, 0.0f);
+  expectedA->sunShadows = false;
+
+  auto expectedB = std::make_shared<AreaEnvironment>();
+  expectedB->enabled = true;
+  expectedB->overrideSun = true;
+  expectedB->sunShadows = true; // default: "shadows" key must be omitted
+
+  engine.loadScene(mainFile);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "main scene loaded", 300);
+  steps.step(0, [&engine, mainFile, areaA, areaB, expectedA, expectedB] {
+    SceneWorld world;
+    SceneArea a;
+    a.scene = areaA;
+    a.load = AreaLoadMode::Always;
+    a.hasBounds = true;
+    a.min = glm::vec3(-5.0f);
+    a.max = glm::vec3(5.0f);
+    a.environment = *expectedA;
+
+    SceneArea b;
+    b.scene = areaB;
+    b.load = AreaLoadMode::Always;
+    b.hasBounds = true;
+    b.min = glm::vec3(10.0f);
+    b.max = glm::vec3(20.0f);
+    b.environment = *expectedB;
+
+    world.areas = {a, b};
+    CHECK(engine.setSceneWorld(mainFile, world));
+    CHECK(engine.saveOpenScene(mainFile));
+
+    std::ifstream in(mainFile);
+    nlohmann::json saved;
+    in >> saved;
+    CHECK(saved["areas"].size() == 2);
+    const auto &envA = saved["areas"][0]["environment"];
+    CHECK(envA.contains("sky"));
+    CHECK(envA["sky"]["path"] == "textures/snow_sky.hdr");
+    CHECK_NEAR(envA["sky"]["intensity"].get<float>(), 1.75f, 1e-4f);
+    CHECK_NEAR(envA["sky"]["rotation"].get<float>(), 45.0f, 1e-4f);
+    CHECK(envA["sun"].contains("shadows"));
+    CHECK(envA["sun"]["shadows"] == false);
+
+    const auto &envB = saved["areas"][1]["environment"];
+    CHECK(!envB.contains("sky"));
+    CHECK(!envB["sun"].contains("shadows"));
+
+    engine.loadScene(mainFile);
+  });
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "main scene reloaded", 300);
+  steps.step(0, [&engine, expectedA, expectedB, dir, areaBad] {
+    const EntityManager::Scene *reloaded = engine.getEntityManager().findScene(engine.getEntityManager().activeScene());
+    CHECK(reloaded != nullptr);
+    CHECK(reloaded->world.areas.size() == 2);
+    CHECK(reloaded->world.areas[0].environment == *expectedA);
+    CHECK(reloaded->world.areas[1].environment == *expectedB);
+
+    // Sky without a path is ignored with a warning
+    const std::string badFile = writeFile(
+        dir, "bad.json",
+        "{\"format\":\"modular-engine-scene\",\"version\":3,\"areas\":["
+        "{\"scene\":\"" + areaBad +
+            "\",\"load\":\"always\",\"environment\":{\"sky\":{\"intensity\":2.0}}}"
+            "],\"entities\":[]}");
+    engine.loadScene(badFile);
+  });
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "bad sky scene loaded", 300);
+  steps.step(0, [&engine] {
+    const EntityManager::Scene *reloaded = engine.getEntityManager().findScene(engine.getEntityManager().activeScene());
+    CHECK(reloaded != nullptr);
+    CHECK(reloaded->world.areas.size() == 1);
+    CHECK(!reloaded->world.areas[0].environment.overrideSky);
+    CHECK(reloaded->world.areas[0].environment.skyPath.empty());
+  });
+}
+
+TEST_CASE(area_sky_slots_resolve_by_weight_and_priority) {
+  (void)engine;
+  steps.step(0, [] {
+    // No area -> scene alone
+    const SkySlots none = resolveSkySlots({}, {});
+    CHECK_EQ(none.a, -1);
+    CHECK_EQ(none.b, -2);
+    CHECK_NEAR(none.blend, 0.0f, 1e-5f);
+
+    // Inside one area (w = 1) -> that area alone
+    const SkySlots inside = resolveSkySlots({{0, 0, 1.0f}}, none);
+    CHECK_EQ(inside.a, 0);
+    CHECK_EQ(inside.b, -2);
+    CHECK_NEAR(inside.blend, 0.0f, 1e-5f);
+
+    // Half way (w = 0.5) -> scene and area, blend 0.5 (scene first on tie)
+    const SkySlots half = resolveSkySlots({{0, 0, 0.5f}}, none);
+    CHECK_EQ(half.a, -1);
+    CHECK_EQ(half.b, 0);
+    CHECK_NEAR(half.blend, 0.5f, 1e-5f);
+
+    // Two areas next to each other: area 0 at w = 1 drops scene, area 1 (higher priority) at w = 0.75 takes larger share
+    const SkySlots twoOverlap = resolveSkySlots({{0, 0, 1.0f}, {1, 1, 0.75f}}, none);
+    CHECK_EQ(twoOverlap.a, 1);
+    CHECK_EQ(twoOverlap.b, 0);
+    CHECK_NEAR(twoOverlap.blend, 0.25f, 1e-5f);
+
+    // Both at w = 1 -> higher priority wins alone
+    const SkySlots twoFull = resolveSkySlots({{0, 0, 1.0f}, {1, 1, 1.0f}}, none);
+    CHECK_EQ(twoFull.a, 1);
+    CHECK_EQ(twoFull.b, -2);
+    CHECK_NEAR(twoFull.blend, 0.0f, 1e-5f);
+
+    // Three areas -> the two largest survive (c0 = 0.2*0.6 = 0.12, c1 = 0.5*0.6 = 0.30, c2 = 0.40, scene = 0.18)
+    // Wait: scene starts 1; after a0(w=0.5): scene=0.5, a0=0.5;
+    // after a1(w=0.5): scene=0.25, a0=0.25, a1=0.5;
+    // after a2(w=0.4): scene=0.15, a0=0.15, a1=0.30, a2=0.40 -> top two are a2 (0.40) and a1 (0.30)
+    const SkySlots three = resolveSkySlots({{0, 0, 0.5f}, {1, 1, 0.5f}, {2, 2, 0.4f}}, none);
+    CHECK_EQ(three.a, 2);
+    CHECK_EQ(three.b, 1);
+    CHECK_NEAR(three.blend, 0.30f / 0.70f, 1e-5f);
+
+    // Stability: same two sources in swapped dominance keep their slots, swapping blend instead
+    const SkySlots stable = resolveSkySlots({{0, 0, 0.75f}}, half); // half had a = -1, b = 0
+    CHECK_EQ(stable.a, -1);
+    CHECK_EQ(stable.b, 0);
+    CHECK_NEAR(stable.blend, 0.75f, 1e-5f);
+  });
+}

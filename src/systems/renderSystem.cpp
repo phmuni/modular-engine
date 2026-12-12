@@ -778,14 +778,93 @@ void RenderSystem::rebuildRenderBatches(ComponentManager &componentManager, Reso
   m_batchesDirty = false;
 }
 
+SkySlots resolveSkySlots(const std::vector<SkyCandidate> &areas, const SkySlots &previous) {
+  struct Entry {
+    int key;
+    int order; // -1 for scene, 0..N-1 for input order
+    float coeff;
+  };
+  std::vector<Entry> coeffs;
+  coeffs.push_back({-1, -1, 1.0f});
+
+  struct Indexed {
+    const SkyCandidate *candidate;
+    int order;
+  };
+  std::vector<Indexed> sorted;
+  sorted.reserve(areas.size());
+  for (int i = 0; i < static_cast<int>(areas.size()); ++i) {
+    if (areas[i].weight > 0.0f)
+      sorted.push_back({&areas[i], i});
+  }
+  std::stable_sort(sorted.begin(), sorted.end(), [](const Indexed &a, const Indexed &b) {
+    return a.candidate->priority < b.candidate->priority;
+  });
+
+  for (const Indexed &item : sorted) {
+    const float w = std::clamp(item.candidate->weight, 0.0f, 1.0f);
+    if (w <= 0.0f)
+      continue;
+    for (Entry &e : coeffs)
+      e.coeff *= (1.0f - w);
+    auto it =
+        std::find_if(coeffs.begin(), coeffs.end(), [&](const Entry &e) { return e.key == item.candidate->key; });
+    if (it != coeffs.end())
+      it->coeff += w;
+    else
+      coeffs.push_back({item.candidate->key, item.order, w});
+  }
+
+  std::vector<Entry> positive;
+  for (const Entry &e : coeffs) {
+    if (e.coeff > 1e-6f)
+      positive.push_back(e);
+  }
+  std::sort(positive.begin(), positive.end(), [](const Entry &a, const Entry &b) {
+    if (a.coeff != b.coeff)
+      return a.coeff > b.coeff;
+    if (a.key == -1)
+      return true;
+    if (b.key == -1)
+      return false;
+    return a.order < b.order;
+  });
+
+  SkySlots out;
+  if (positive.empty())
+    return out;
+  if (positive.size() == 1) {
+    out.a = positive[0].key;
+    out.b = -2;
+    out.blend = 0.0f;
+    return out;
+  }
+
+  const Entry &first = positive[0];
+  const Entry &second = positive[1];
+  const float sum = first.coeff + second.coeff;
+  if (previous.a == second.key && previous.b == first.key) {
+    out.a = previous.a;
+    out.b = previous.b;
+    out.blend = sum > 0.0f ? first.coeff / sum : 0.0f;
+  } else {
+    out.a = first.key;
+    out.b = second.key;
+    out.blend = sum > 0.0f ? second.coeff / sum : 0.0f;
+  }
+  return out;
+}
+
 ResolvedAreaEnvironment evaluateAreaEnvironment(const SceneWorld &world, const glm::vec3 &point) {
   ResolvedAreaEnvironment out;
   struct Candidate {
     const SceneArea *area;
+    int index;
     float weight;
   };
   std::vector<Candidate> active;
-  for (const SceneArea &area : world.areas) {
+  for (int i = 0; i < static_cast<int>(world.areas.size()); ++i) {
+    const SceneArea &area = world.areas[i];
     if (!area.environment.enabled || !area.hasBounds)
       continue;
     const glm::vec3 clamped = glm::clamp(point, area.min, area.max);
@@ -798,7 +877,7 @@ ResolvedAreaEnvironment evaluateAreaEnvironment(const SceneWorld &world, const g
       weight = t * t * (3.0f - 2.0f * t); // smoothstep
     }
     if (weight > 0.0f)
-      active.push_back({&area, weight});
+      active.push_back({&area, i, weight});
   }
   if (active.empty())
     return out;
@@ -813,6 +892,9 @@ ResolvedAreaEnvironment evaluateAreaEnvironment(const SceneWorld &world, const g
     if (env.overrideSkyColor) {
       out.skyColor = out.skyColorWeight > 0.0f ? glm::mix(out.skyColor, env.skyColor, w) : env.skyColor;
       out.skyColorWeight = std::max(out.skyColorWeight, w);
+    }
+    if (env.overrideSky && !env.skyPath.empty()) {
+      out.skies.push_back({c.index, env.priority, w, env.skyPath, env.skyIntensity, env.skyRotation});
     }
     if (env.overrideAmbient) {
       if (out.ambientWeight > 0.0f) {
@@ -860,6 +942,7 @@ ResolvedAreaEnvironment evaluateAreaEnvironment(const SceneWorld &world, const g
         out.sunDirection = dir;
       }
       out.sunWeight = std::max(out.sunWeight, w);
+      out.sunShadows = env.sunShadows;
     }
     if (env.overrideMusic && !env.music.empty() && w >= 0.5f) {
       out.music = env.music;

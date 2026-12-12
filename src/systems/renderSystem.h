@@ -52,10 +52,32 @@ struct SceneEnvironment {
   VolumetricFog air; // enabled: it is drawn this frame
 };
 
+// One area's sky candidate for slot selection (key = index in world.areas, -1 = scene sky).
+struct SkyCandidate {
+  int key = -1;
+  int priority = 0;
+  float weight = 0.0f;
+  std::string path;
+  float intensity = 1.0f;
+  float rotation = 0.0f;
+};
+
+// The at-most-two sky sources blended this frame: slot A, slot B (-2 = none), and blend in 0..1 (0 = A, 1 = B).
+struct SkySlots {
+  int a = -1;
+  int b = -2;
+  float blend = 0.0f;
+};
+
+// Chooses up to two sky sources from active areas and the scene sky, keeping slots stable across frames.
+SkySlots resolveSkySlots(const std::vector<SkyCandidate> &areas, const SkySlots &previous);
+
 // Resolved per-area environment overrides at a world point (blended smoothly across area bounds).
 struct ResolvedAreaEnvironment {
   float skyColorWeight = 0.0f;
   glm::vec3 skyColor{0.0f};
+
+  std::vector<SkyCandidate> skies;
 
   float ambientWeight = 0.0f;
   glm::vec3 ambientColor{1.0f};
@@ -74,6 +96,7 @@ struct ResolvedAreaEnvironment {
   glm::vec3 sunColor{1.0f};
   float sunIntensity = 1.0f;
   glm::vec3 sunDirection{-0.3f, -1.0f, -0.3f};
+  bool sunShadows = true;
 
   std::string music;
   int musicPriority = 0;
