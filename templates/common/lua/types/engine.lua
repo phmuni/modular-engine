@@ -1079,8 +1079,9 @@ function engine.windowSize() end
 function engine.resolutions() end
 
 ---The 3D scene is drawn at the framebuffer's pixels times this scale and stretched onto the window with linear
----filtering: below 1 is faster, above 1 sharper (supersampling). Clamped to 0.5 to 2; 1 by default. The editor and the
----game UI keep drawing at the framebuffer's own size.
+---Sets the 3D scene's render scale relative to the display size. Below 1 is faster (upscaled linearly, with FSR 1 when
+---TAA is off, or reconstructed at display size by TAAU when TAA is on); above 1 supersamples. Clamped to 0.5 to 2;
+---1 by default. The editor and the game UI keep drawing at the framebuffer's own size.
 ---@param scale number
 function engine.setRenderScale(scale) end
 
@@ -1156,8 +1157,9 @@ function engine.setFxaa(enabled) end
 function engine.fxaa() end
 
 ---Turns temporal antialiasing on or off; off by default. It smooths over several frames, so it also calms what shimmers
----(thin things, bright specks), which MSAA does not, at the cost of a little sharpness. Works with or without MSAA and
----FXAA.
+---(thin things, bright specks), which MSAA does not, at the cost of a little sharpness. When the render scale (or
+---dynamic resolution) is below 1, TAA automatically upscales to display resolution (TAAU) in place of FSR 1 and keeps
+---its history across scale changes. Works with or without MSAA and FXAA.
 ---@param enabled boolean
 function engine.setTaa(enabled) end
 
@@ -1165,8 +1167,7 @@ function engine.setTaa(enabled) end
 ---@return boolean
 function engine.taa() end
 
----How much the picture is sharpened while TAA is on, 0 (not at all) to 1, clamped; 0.5 by default. When FSR upscales, it
----sharpens instead.
+---How much the picture is sharpened while TAA (or TAAU) is on, 0 (not at all) to 1, clamped; 0.5 by default.
 ---@param amount number
 function engine.setTaaSharpness(amount) end
 
@@ -1175,7 +1176,8 @@ function engine.setTaaSharpness(amount) end
 function engine.taaSharpness() end
 
 ---AMD FidelityFX Super Resolution 1 (EASU upscale, RCAS sharpening) in place of the linear stretch while the render
----scale is below 1; at 1 or above it does nothing. Off by default.
+---scale is below 1 and TAA is off; at 1 or above, or whenever TAA is on (which uses TAAU instead), it does nothing.
+---Off by default.
 ---@param enabled boolean
 function engine.setFsr(enabled) end
 
