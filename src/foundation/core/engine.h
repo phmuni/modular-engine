@@ -577,7 +577,8 @@ public:
   // simply not found by these.
   uint32_t playSound(std::string_view path, float volume = 1.0f, float pitch = 1.0f);
   // Fire-and-forget effect placed in the world, panned and faded relative to the camera
-  uint32_t playSoundAt(std::string_view path, glm::vec3 position, float volume = 1.0f, float pitch = 1.0f);
+  uint32_t playSoundAt(std::string_view path, glm::vec3 position, float volume = 1.0f, float pitch = 1.0f,
+                       bool occlusion = true);
   void stopSound(uint32_t sound);
   void setSoundVolume(uint32_t sound, float volume);
   bool isSoundPlaying(uint32_t sound);
@@ -598,10 +599,16 @@ public:
   void setMusicVolume(float volume, uint32_t music = 0);
   // False once music that does not loop has ended
   bool isMusicPlaying(uint32_t music = 0);
-  // Whether music pauses (where it is) with the game's pause menu and resumes with it. On by default; off lets music
-  // play through the pause menu. (The editor's freeze pauses music either way.)
+  // Whether music pauses (where it is) with the game's own pause menu and resumes with it. On by default; off lets
+  // music play through the pause menu. (The editor's freeze pauses music either way.)
   void setMusicPausesWithGame(bool enabled);
   bool musicPausesWithGame() const;
+  // Whether walls muffle spatial sounds (on by default). Off casts no occlusion rays.
+  void setAudioOcclusion(bool enabled);
+  bool audioOcclusion() const;
+  // Collision layers (bitmask, see CollisionLayers::maskOf) whose static and kinematic bodies muffle spatial sounds
+  void setAudioOcclusionLayers(uint32_t mask);
+  uint32_t audioOcclusionLayers() const;
 
   // Scenes (JSON). Saving writes every entity of the scene (not the ones the game created, see isRuntime) with
   // components that have a serializer; see SceneSerializer.

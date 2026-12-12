@@ -649,8 +649,8 @@ uint32_t Engine::playSound(std::string_view path, float volume, float pitch) {
   return m_systemManager.getSystem<AudioSystem>().playOneShot(std::string(path), std::nullopt, volume, pitch);
 }
 
-uint32_t Engine::playSoundAt(std::string_view path, glm::vec3 position, float volume, float pitch) {
-  return m_systemManager.getSystem<AudioSystem>().playOneShot(std::string(path), position, volume, pitch);
+uint32_t Engine::playSoundAt(std::string_view path, glm::vec3 position, float volume, float pitch, bool occlusion) {
+  return m_systemManager.getSystem<AudioSystem>().playOneShot(std::string(path), position, volume, pitch, occlusion);
 }
 
 void Engine::stopSound(uint32_t sound) { m_systemManager.getSystem<AudioSystem>().stopVoice(sound); }
@@ -686,6 +686,16 @@ void Engine::setMusicPausesWithGame(bool enabled) {
 }
 
 bool Engine::musicPausesWithGame() const { return m_systemManager.getSystem<AudioSystem>().musicPausesWithGame(); }
+
+void Engine::setAudioOcclusion(bool enabled) { m_systemManager.getSystem<AudioSystem>().setOcclusion(enabled); }
+
+bool Engine::audioOcclusion() const { return m_systemManager.getSystem<AudioSystem>().occlusion(); }
+
+void Engine::setAudioOcclusionLayers(uint32_t mask) {
+  m_systemManager.getSystem<AudioSystem>().setOcclusionLayers(mask);
+}
+
+uint32_t Engine::audioOcclusionLayers() const { return m_systemManager.getSystem<AudioSystem>().occlusionLayers(); }
 
 bool Engine::isMusicPlaying(uint32_t music) { return m_systemManager.getSystem<AudioSystem>().isMusicPlaying(music); }
 

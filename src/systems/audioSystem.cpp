@@ -4,13 +4,20 @@
 
 #include "components/audioSource.h"
 #include "components/camera.h"
+#include "components/parent.h"
+#include "components/rigidBody.h"
 #include "components/transform.h"
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
+#include "foundation/core/profiler.h"
 #include "systems/cameraSystem.h"
+#include "systems/physicsSystem.h"
+#include "systems/timeSystem.h"
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <climits>
+#include <cmath>
 #include <filesystem>
 #include <miniaudio.h>
 #include <unordered_map>
@@ -23,6 +30,28 @@ constexpr ma_uint32 kMusicFlags = MA_SOUND_FLAG_STREAM | MA_SOUND_FLAG_ASYNC | M
 // A sound cut dead (stopped, paused, jumping back to its start) or whose volume steps is heard as a click: those take
 // this long instead. A sound's own start is not faded, which would take the punch out of a shot or a hit.
 constexpr ma_uint64 kDeclickMs = 10;
+
+// Audio occlusion parameters: up to 2 walls counted, 10 Hz staggered raycasts, 0.15 s smoothing time constant,
+// logarithmic low-pass cutoff from 20 kHz (clear) down to 600 Hz (two or more walls).
+constexpr float kOcclusionOneWall = 0.6f;
+constexpr float kOcclusionTwoWalls = 0.9f;
+constexpr float kOcclusionVolumeScale = 0.6f;
+constexpr float kOcclusionInterval = 0.1f;
+constexpr float kOcclusionTimeConstant = 0.15f;
+constexpr float kOcclusionFilterThreshold = 0.01f;
+constexpr float kOcclusionRayStep = 0.01f;
+constexpr float kMaxCutoffHz = 20000.0f;
+constexpr float kMinCutoffHz = 600.0f;
+constexpr float kCutoffReinitRatio = 0.05f;
+constexpr ma_uint32 kLpfOrder = 2;
+constexpr int kStaggerBuckets = 6;
+
+float cutoffForOcclusion(float occlusion) {
+  if (occlusion <= 0.0f)
+    return kMaxCutoffHz;
+  const float t = std::clamp(occlusion / kOcclusionTwoWalls, 0.0f, 1.0f);
+  return kMaxCutoffHz * std::pow(kMinCutoffHz / kMaxCutoffHz, t);
+}
 
 // Both work on groups too (a group is a sound)
 void stopFading(ma_sound *sound) { ma_sound_stop_with_fade_in_milliseconds(sound, kDeclickMs); }
@@ -41,11 +70,34 @@ void startAgain(ma_sound *sound, bool fresh) {
 struct AudioSystem::Impl {
   struct Voice {
     std::unique_ptr<ma_sound> sound;
-    Entity owner = -1;      // -1 for one-shots, which are freed when they end
-    std::string sourcePath; // AudioSource::path as written, to notice when it changes
+    std::unique_ptr<ma_lpf_node> lpf; // created lazily the first time occlusion rises above kOcclusionFilterThreshold
+    Entity owner = -1;                // -1 for one-shots, which are freed when they end
+    std::string sourcePath;           // AudioSource::path as written, to notice when it changes
     bool wantPlaying = false;
     bool fresh = true; // at its beginning: it starts without a fade
     uint64_t seenFrame = 0;
+
+    float baseVolume = 1.0f;
+    bool spatial = false;
+    bool occlusionEnabled = true;
+    glm::vec3 position{0.0f};
+    float maxDistance = 100.0f;
+
+    float targetOcclusion = 0.0f;
+    float occlusion = 0.0f;
+    float appliedCutoff = kMaxCutoffHz;
+    bool occlusionMeasured = false;
+    float occlusionTimer = 0.0f;
+    glm::vec3 lastMeasuredListener{0.0f};
+    glm::vec3 lastMeasuredSource{0.0f};
+    float lastMeasuredDistance = 0.0f;
+    std::array<glm::vec3, 2> lastHits{};
+    int lastHitCount = 0;
+  };
+
+  struct EndingVoice {
+    std::unique_ptr<ma_sound> sound;
+    std::unique_ptr<ma_lpf_node> lpf; // kept alive while sound fades out, freed right after sound
   };
 
   ma_context context{}; // only for the null backend: the engine makes its own otherwise
@@ -58,8 +110,11 @@ struct AudioSystem::Impl {
   std::unordered_map<uint32_t, Voice> voices;
   uint32_t nextVoice = 1;
   uint64_t frame = 0;
+  glm::vec3 listenerPosition{0.0f};
+  bool hasListener = false;
+  uint64_t occlusionRayCount = 0;
 
-  std::vector<std::unique_ptr<ma_sound>> ending; // cut by the game, in their last milliseconds (see kDeclickMs)
+  std::vector<EndingVoice> ending; // cut by the game, in their last milliseconds (see kDeclickMs)
 
   // One decoded copy per effect, kept so replays share it instead of decoding the file again
   std::unordered_map<std::string, std::unique_ptr<ma_sound>> decoded;
@@ -97,17 +152,21 @@ struct AudioSystem::Impl {
         ma_context_uninit(&context);
       return;
     }
-    // Sounds before their groups, groups before the engine
-    for (auto &[id, voice] : voices)
+    // Sounds before their filter nodes and groups, groups before the engine
+    for (auto &[id, voice] : voices) {
       destroySound(voice.sound);
+      destroyLpf(voice.lpf);
+    }
     for (auto &[path, sound] : decoded)
       destroySound(sound);
     for (Track &track : stack)
       destroySound(track.sound);
     for (Track &track : leaving)
       destroySound(track.sound);
-    for (auto &sound : ending)
-      destroySound(sound);
+    for (EndingVoice &item : ending) {
+      destroySound(item.sound);
+      destroyLpf(item.lpf);
+    }
     ma_sound_group_uninit(&effects);
     ma_sound_group_uninit(&music);
     ma_engine_uninit(&engine);
@@ -119,6 +178,13 @@ struct AudioSystem::Impl {
     if (sound) {
       ma_sound_uninit(sound.get());
       sound.reset();
+    }
+  }
+
+  static void destroyLpf(std::unique_ptr<ma_lpf_node> &lpf) {
+    if (lpf) {
+      ma_lpf_node_uninit(lpf.get(), nullptr);
+      lpf.reset();
     }
   }
 
@@ -141,16 +207,120 @@ struct AudioSystem::Impl {
     resumed.reset();
   }
 
-  // Lets go of a sound without a click: it fades out and is freed by a later update
-  void endSound(std::unique_ptr<ma_sound> &sound) {
-    if (!sound)
+  // Lets go of a sound (and its optional low-pass node) without a click: it fades out and is freed by a later update
+  void endVoice(std::unique_ptr<ma_sound> &sound, std::unique_ptr<ma_lpf_node> &lpf) {
+    if (!sound) {
+      destroyLpf(lpf);
       return;
+    }
     if (!ma_sound_is_playing(sound.get()) || ma_sound_at_end(sound.get())) {
       destroySound(sound); // silent already
+      destroyLpf(lpf);
       return;
     }
     stopFading(sound.get());
-    ending.push_back(std::move(sound));
+    ending.push_back({std::move(sound), std::move(lpf)});
+  }
+
+  void endSound(std::unique_ptr<ma_sound> &sound) {
+    std::unique_ptr<ma_lpf_node> none;
+    endVoice(sound, none);
+  }
+
+  void applyVoiceOcclusion(Voice &voice) {
+    ma_sound *sound = voice.sound.get();
+    if (!sound)
+      return;
+    const float effectiveVolume = voice.baseVolume * (1.0f - voice.occlusion * kOcclusionVolumeScale);
+    ma_sound_set_volume(sound, effectiveVolume);
+
+    const float cutoff = cutoffForOcclusion(voice.occlusion);
+    const ma_uint32 sampleRate = ma_engine_get_sample_rate(&engine);
+    const double clampedCutoff = std::min<double>(cutoff, static_cast<double>(sampleRate) * 0.49);
+
+    if (!voice.lpf && voice.occlusion > kOcclusionFilterThreshold) {
+      const ma_uint32 channels = ma_node_get_output_channels(sound, 0);
+      auto lpf = std::make_unique<ma_lpf_node>();
+      const ma_lpf_node_config config = ma_lpf_node_config_init(channels, sampleRate, clampedCutoff, kLpfOrder);
+      if (ma_lpf_node_init(ma_engine_get_node_graph(&engine), &config, nullptr, lpf.get()) == MA_SUCCESS) {
+        ma_node_attach_output_bus(lpf.get(), 0, &effects, 0);
+        ma_node_attach_output_bus(sound, 0, lpf.get(), 0);
+        voice.lpf = std::move(lpf);
+        voice.appliedCutoff = cutoff;
+      }
+    } else if (voice.lpf) {
+      const bool changedEnough = std::abs(cutoff - voice.appliedCutoff) > voice.appliedCutoff * kCutoffReinitRatio;
+      const bool snappedClear = voice.occlusion <= 0.0f && voice.appliedCutoff < kMaxCutoffHz;
+      if (changedEnough || snappedClear) {
+        const ma_uint32 channels = ma_node_get_output_channels(sound, 0);
+        const ma_lpf_config config = ma_lpf_config_init(ma_format_f32, channels, sampleRate, clampedCutoff, kLpfOrder);
+        if (ma_lpf_node_reinit(&config, voice.lpf.get()) == MA_SUCCESS)
+          voice.appliedCutoff = cutoff;
+      }
+    }
+  }
+
+  // Casts up to 2 wall-counting rays from the listener toward the voice. Static and kinematic non-sensor RigidBodies on
+  // `layerMask` block it; characters, dynamic bodies, sensors, bodies the listener starts inside, and the source entity
+  // (plus its descendants) are ignored.
+  float measureOcclusion(const PhysicsSystem &physics, ComponentManager &cm, uint32_t layerMask, Voice &voice) {
+    voice.lastHitCount = 0;
+    const glm::vec3 toSound = voice.position - listenerPosition;
+    const float totalDistance = glm::length(toSound);
+    if (totalDistance <= 1e-4f)
+      return 0.0f;
+    const glm::vec3 dir = toSound / totalDistance;
+
+    QueryOptions options;
+    options.layerMask = layerMask;
+    options.characters = false;
+    const Entity owner = voice.owner;
+    options.accept = [&cm, owner](Entity candidate) {
+      const RigidBody *rb = cm.tryGet<RigidBody>(candidate);
+      if (!rb || rb->type == BodyType::Dynamic || rb->sensor)
+        return false;
+      if (owner != -1) {
+        for (Entity cur = candidate; cur != -1;) {
+          if (cur == owner)
+            return false;
+          const Parent *parent = cm.tryGet<Parent>(cur);
+          cur = parent ? parent->entity : -1;
+        }
+      }
+      return true;
+    };
+
+    int walls = 0;
+    float traveled = 0.0f;
+    Entity lastWall = -1;
+    // Cap retries so overlapping bodies at the origin can never loop forever
+    for (int attempt = 0; attempt < 8 && walls < 2 && traveled < totalDistance; ++attempt) {
+      const float remaining = totalDistance - traveled;
+      if (remaining <= 1e-4f)
+        break;
+      const glm::vec3 origin = listenerPosition + dir * traveled;
+      ++occlusionRayCount;
+      const std::optional<RayHit> hit = physics.raycast(origin, dir, remaining, options);
+      if (!hit)
+        break;
+      // A body the ray starts inside of (at the listener, or re-hitting the same solid wall right after stepping 1 cm
+      // past its front face) does not count: ignore it and continue from the same spot
+      if (hit->distance <= 1e-4f && (walls == 0 || hit->entity == lastWall)) {
+        options.ignore.push_back(hit->entity);
+        continue;
+      }
+      voice.lastHits[static_cast<size_t>(walls)] = hit->point;
+      ++walls;
+      voice.lastHitCount = walls;
+      lastWall = hit->entity;
+      traveled += hit->distance + kOcclusionRayStep;
+    }
+
+    if (walls >= 2)
+      return kOcclusionTwoWalls;
+    if (walls == 1)
+      return kOcclusionOneWall;
+    return 0.0f;
   }
 
   // Checked up front: an asynchronous load would otherwise fail silently later
@@ -314,10 +484,11 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
 
   // Sounds that were cut and have faded out
   impl.ending.erase(std::remove_if(impl.ending.begin(), impl.ending.end(),
-                                   [](std::unique_ptr<ma_sound> &sound) {
-                                     if (ma_sound_is_playing(sound.get()) && !ma_sound_at_end(sound.get()))
+                                   [](Impl::EndingVoice &item) {
+                                     if (ma_sound_is_playing(item.sound.get()) && !ma_sound_at_end(item.sound.get()))
                                        return false;
-                                     Impl::destroySound(sound);
+                                     Impl::destroySound(item.sound);
+                                     Impl::destroyLpf(item.lpf);
                                      return true;
                                    }),
                     impl.ending.end());
@@ -361,10 +532,14 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
     if (camera->isRelative)
       if (auto *transform = m_componentManager.tryGet<Transform>(cameraEntity))
         position += transform->position;
+    impl.listenerPosition = position;
+    impl.hasListener = true;
     ma_engine_listener_set_position(&impl.engine, 0, position.x, position.y, position.z);
     ma_engine_listener_set_direction(&impl.engine, 0, camera->front.x, camera->front.y, camera->front.z);
     const glm::vec3 up = camera->viewUp(); // never along the direction, which would leave left and right undefined
     ma_engine_listener_set_world_up(&impl.engine, 0, up.x, up.y, up.z);
+  } else {
+    impl.hasListener = false;
   }
 
   // Sources
@@ -377,7 +552,7 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
     // the sound, if it goes on, gets a new one
     if (it != impl.voices.end() && source.rewind && it->second.wantPlaying &&
         !ma_sound_at_end(it->second.sound.get())) {
-      impl.endSound(it->second.sound);
+      impl.endVoice(it->second.sound, it->second.lpf);
       impl.voices.erase(it);
       it = impl.voices.end();
     }
@@ -393,7 +568,11 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
         return;
       }
       uint32_t id = impl.nextVoice++;
-      it = impl.voices.emplace(id, Impl::Voice{std::move(sound), entity, source.path}).first;
+      Impl::Voice created;
+      created.sound = std::move(sound);
+      created.owner = entity;
+      created.sourcePath = source.path;
+      it = impl.voices.emplace(id, std::move(created)).first;
       source.voice = id;
     }
 
@@ -401,14 +580,19 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
     voice.seenFrame = impl.frame;
     ma_sound *sound = voice.sound.get();
 
-    ma_sound_set_volume(sound, source.volume);
+    voice.baseVolume = source.volume > 0.0f ? source.volume : 0.0f;
+    ma_sound_set_volume(sound, voice.baseVolume * (1.0f - voice.occlusion * kOcclusionVolumeScale));
     ma_sound_set_pitch(sound, std::max(source.pitch, 0.01f));
     ma_sound_set_looping(sound, source.loop);
 
     auto *transform = m_componentManager.tryGet<Transform>(entity);
     bool spatial = source.spatial && transform;
+    voice.spatial = spatial;
+    voice.occlusionEnabled = source.occlusion;
+    voice.maxDistance = source.maxDistance;
     ma_sound_set_spatialization_enabled(sound, spatial);
     if (spatial) {
+      voice.position = transform->position;
       ma_sound_set_position(sound, transform->position.x, transform->position.y, transform->position.z);
       ma_sound_set_min_distance(sound, source.minDistance);
       ma_sound_set_max_distance(sound, source.maxDistance);
@@ -447,10 +631,84 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
     Impl::Voice &voice = it->second;
     bool done = voice.owner == -1 ? ma_sound_at_end(voice.sound.get()) : voice.seenFrame != impl.frame;
     if (done) {
-      impl.endSound(voice.sound);
+      impl.endVoice(voice.sound, voice.lpf);
       it = impl.voices.erase(it);
     } else {
       ++it;
+    }
+  }
+
+  // Occlusion for playing spatial voices: held unchanged while effects are paused, and skipped entirely when off
+  if (!impl.paused && m_occlusionEnabled && impl.hasListener && !impl.voices.empty()) {
+    const float dt = std::min(systemManager.getSystem<TimeSystem>().getUnscaledDeltaTime(), 0.25f);
+    const auto &physics = systemManager.getSystem<PhysicsSystem>();
+    const float smoothAlpha = dt > 0.0f ? (1.0f - std::exp(-dt / kOcclusionTimeConstant)) : 0.0f;
+    PROFILE_SCOPE("audio occlusion");
+    for (auto &[id, voice] : impl.voices) {
+      if (!voice.spatial || !voice.occlusionEnabled || !voice.wantPlaying) {
+        if (voice.occlusion > 0.0f || voice.targetOcclusion > 0.0f || voice.lastHitCount > 0) {
+          voice.targetOcclusion = 0.0f;
+          voice.occlusion = 0.0f;
+          voice.lastHitCount = 0;
+          voice.occlusionMeasured = false;
+          impl.applyVoiceOcclusion(voice);
+        }
+        continue;
+      }
+
+      const float distance = glm::length(voice.position - impl.listenerPosition);
+      if (distance > voice.maxDistance) {
+        voice.lastHitCount = 0;
+        continue;
+      }
+
+      bool shouldMeasure = !voice.occlusionMeasured;
+      if (!shouldMeasure) {
+        voice.occlusionTimer -= dt;
+        if (voice.occlusionTimer <= 0.0f) {
+          shouldMeasure = true;
+        } else if (voice.lastMeasuredDistance > 1e-4f) {
+          const float halfDist = voice.lastMeasuredDistance * 0.5f;
+          if (glm::length(impl.listenerPosition - voice.lastMeasuredListener) > halfDist ||
+              glm::length(voice.position - voice.lastMeasuredSource) > halfDist) {
+            shouldMeasure = true;
+          }
+        }
+      }
+
+      if (shouldMeasure) {
+        const bool firstMeasure = !voice.occlusionMeasured;
+        voice.targetOcclusion = impl.measureOcclusion(physics, m_componentManager, m_occlusionLayers, voice);
+        voice.lastMeasuredListener = impl.listenerPosition;
+        voice.lastMeasuredSource = voice.position;
+        voice.lastMeasuredDistance = distance;
+        voice.occlusionMeasured = true;
+        // Stagger subsequent 10 Hz checks by voice id so frames share the raycast work
+        voice.occlusionTimer =
+            firstMeasure ? kOcclusionInterval * static_cast<float>((id % kStaggerBuckets) + 1) / kStaggerBuckets
+                         : kOcclusionInterval;
+        if (firstMeasure)
+          voice.occlusion = voice.targetOcclusion;
+      }
+
+      if (voice.occlusion != voice.targetOcclusion && smoothAlpha > 0.0f) {
+        voice.occlusion += (voice.targetOcclusion - voice.occlusion) * smoothAlpha;
+        if (voice.targetOcclusion <= 0.0f && voice.occlusion < 1e-4f)
+          voice.occlusion = 0.0f;
+      }
+
+      if (voice.occlusion > 0.0f || voice.lpf)
+        impl.applyVoiceOcclusion(voice);
+    }
+  } else if (!m_occlusionEnabled) {
+    for (auto &[id, voice] : impl.voices) {
+      if (voice.occlusion > 0.0f || voice.targetOcclusion > 0.0f || voice.lastHitCount > 0) {
+        voice.targetOcclusion = 0.0f;
+        voice.occlusion = 0.0f;
+        voice.lastHitCount = 0;
+        voice.occlusionMeasured = false;
+        impl.applyVoiceOcclusion(voice);
+      }
     }
   }
 }
@@ -461,17 +719,18 @@ void AudioSystem::preload(const std::string &path) {
 }
 
 uint32_t AudioSystem::playOneShot(const std::string &path, std::optional<glm::vec3> position, float volume,
-                                  float pitch) {
+                                  float pitch, bool occlusion) {
   auto &impl = *m_impl;
   auto sound = impl.ready ? impl.createEffect(EngineConfig::resolveAsset(path)) : nullptr;
   if (!sound)
     return 0;
 
-  ma_sound_set_volume(sound.get(), volume);
+  const float cleanVolume = volume > 0.0f ? volume : 0.0f;
+  const AudioSource defaults;
+  ma_sound_set_volume(sound.get(), cleanVolume);
   ma_sound_set_pitch(sound.get(), std::max(pitch, 0.01f));
   ma_sound_set_spatialization_enabled(sound.get(), position.has_value());
   if (position) {
-    const AudioSource defaults;
     ma_sound_set_position(sound.get(), position->x, position->y, position->z);
     ma_sound_set_min_distance(sound.get(), defaults.minDistance);
     ma_sound_set_max_distance(sound.get(), defaults.maxDistance);
@@ -480,7 +739,18 @@ uint32_t AudioSystem::playOneShot(const std::string &path, std::optional<glm::ve
   ma_sound_start(sound.get());
 
   const uint32_t id = impl.nextVoice++;
-  impl.voices.emplace(id, Impl::Voice{std::move(sound), -1, {}, true, false, impl.frame});
+  Impl::Voice voice;
+  voice.sound = std::move(sound);
+  voice.owner = -1;
+  voice.wantPlaying = true;
+  voice.fresh = false;
+  voice.seenFrame = impl.frame;
+  voice.baseVolume = cleanVolume;
+  voice.spatial = position.has_value();
+  voice.occlusionEnabled = occlusion;
+  voice.position = position.value_or(glm::vec3(0.0f));
+  voice.maxDistance = defaults.maxDistance;
+  impl.voices.emplace(id, std::move(voice));
   return id;
 }
 
@@ -488,14 +758,17 @@ void AudioSystem::stopVoice(uint32_t voice) {
   auto it = m_impl->voices.find(voice);
   if (it == m_impl->voices.end() || it->second.owner != -1) // a source's voice belongs to its component
     return;
-  m_impl->endSound(it->second.sound);
+  m_impl->endVoice(it->second.sound, it->second.lpf);
   m_impl->voices.erase(it);
 }
 
 void AudioSystem::setVoiceVolume(uint32_t voice, float volume) {
   auto it = m_impl->voices.find(voice);
-  if (it != m_impl->voices.end() && it->second.owner == -1)
-    ma_sound_set_volume(it->second.sound.get(), (volume > 0.0f ? volume : 0.0f));
+  if (it != m_impl->voices.end() && it->second.owner == -1) {
+    it->second.baseVolume = volume > 0.0f ? volume : 0.0f;
+    ma_sound_set_volume(it->second.sound.get(),
+                        it->second.baseVolume * (1.0f - it->second.occlusion * kOcclusionVolumeScale));
+  }
 }
 
 bool AudioSystem::isVoicePlaying(uint32_t voice) const {
@@ -617,6 +890,21 @@ std::vector<MusicState> AudioSystem::musicStack() const {
   return states;
 }
 
+void AudioSystem::setOcclusion(bool enabled) {
+  m_occlusionEnabled = enabled;
+  if (!enabled && m_impl->ready) {
+    for (auto &[id, voice] : m_impl->voices) {
+      if (voice.occlusion > 0.0f || voice.targetOcclusion > 0.0f || voice.lastHitCount > 0) {
+        voice.targetOcclusion = 0.0f;
+        voice.occlusion = 0.0f;
+        voice.lastHitCount = 0;
+        voice.occlusionMeasured = false;
+        m_impl->applyVoiceOcclusion(voice);
+      }
+    }
+  }
+}
+
 bool AudioSystem::isBusRunning(Bus bus) const {
   return m_impl->ready && ma_sound_group_is_playing(bus == Bus::Music ? &m_impl->music : &m_impl->effects);
 }
@@ -636,6 +924,66 @@ uint64_t AudioSystem::musicCursor(uint32_t music) const {
   if (const Impl::Track *track = m_impl->findTrack(music))
     ma_sound_get_cursor_in_pcm_frames(track->sound.get(), &cursor);
   return cursor;
+}
+
+float AudioSystem::voiceOcclusion(uint32_t voice) const {
+  auto it = m_impl->voices.find(voice);
+  return it != m_impl->voices.end() ? it->second.occlusion : 0.0f;
+}
+
+float AudioSystem::voiceCutoff(uint32_t voice) const {
+  auto it = m_impl->voices.find(voice);
+  if (it == m_impl->voices.end() || !it->second.lpf)
+    return kMaxCutoffHz;
+  return cutoffForOcclusion(it->second.occlusion);
+}
+
+float AudioSystem::voiceVolume(uint32_t voice) const {
+  auto it = m_impl->voices.find(voice);
+  return it != m_impl->voices.end() && it->second.sound ? ma_sound_get_volume(it->second.sound.get()) : 0.0f;
+}
+
+float AudioSystem::entityOcclusion(Entity entity) const {
+  const AudioSource *source = m_componentManager.tryGet<AudioSource>(entity);
+  return source && source->voice != 0 ? voiceOcclusion(source->voice) : 0.0f;
+}
+
+float AudioSystem::entityCutoff(Entity entity) const {
+  const AudioSource *source = m_componentManager.tryGet<AudioSource>(entity);
+  return source && source->voice != 0 ? voiceCutoff(source->voice) : kMaxCutoffHz;
+}
+
+uint64_t AudioSystem::occlusionRayCount() const { return m_impl->occlusionRayCount; }
+
+size_t AudioSystem::activeFilterCount() const {
+  size_t count = 0;
+  for (const auto &[id, voice] : m_impl->voices)
+    if (voice.lpf)
+      ++count;
+  for (const Impl::EndingVoice &item : m_impl->ending)
+    if (item.lpf)
+      ++count;
+  return count;
+}
+
+std::vector<AudioOcclusionDebugRay> AudioSystem::occlusionDebugRays() const {
+  std::vector<AudioOcclusionDebugRay> rays;
+  if (!m_impl->hasListener)
+    return rays;
+  for (const auto &[id, voice] : m_impl->voices) {
+    if (!voice.spatial || !voice.wantPlaying)
+      continue;
+    if (glm::length(voice.position - m_impl->listenerPosition) > voice.maxDistance)
+      continue;
+    AudioOcclusionDebugRay ray;
+    ray.listener = m_impl->listenerPosition;
+    ray.source = voice.position;
+    ray.occlusion = voice.occlusion;
+    for (int i = 0; i < voice.lastHitCount; ++i)
+      ray.hits.push_back(voice.lastHits[static_cast<size_t>(i)]);
+    rays.push_back(std::move(ray));
+  }
+  return rays;
 }
 
 void AudioSystem::setMasterVolume(float volume) {

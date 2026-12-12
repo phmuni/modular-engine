@@ -13,6 +13,7 @@
 // default), and a track that was held resumes from where it paused. No layered stems, no bar-synced transitions or
 // stingers: just which single track plays now.
 
+#include "foundation/core/collisionLayers.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/systemManager.h"
 #include <glm/glm.hpp>
@@ -46,6 +47,14 @@ struct MusicState {
   float volume = 1.0f;
 };
 
+// One spatial voice's occlusion state, for the editor's "Show audio occlusion" debug view
+struct AudioOcclusionDebugRay {
+  glm::vec3 listener{0.0f};
+  glm::vec3 source{0.0f};
+  float occlusion = 0.0f;
+  std::vector<glm::vec3> hits; // world-space wall hit points (up to 2)
+};
+
 class AudioSystem : public BaseSystem {
 public:
   enum class Bus { Effects, Music };
@@ -69,7 +78,8 @@ public:
   void preload(const std::string &path);
   // Fire-and-forget effect; with a position it is placed in the world, without one it plays as is. Returns a handle
   // for stopVoice and friends (0 when nothing plays); handles are never reused, so one that ended is just not found.
-  uint32_t playOneShot(const std::string &path, std::optional<glm::vec3> position, float volume, float pitch);
+  uint32_t playOneShot(const std::string &path, std::optional<glm::vec3> position, float volume, float pitch,
+                       bool occlusion = true);
   void stopVoice(uint32_t voice);
   void setVoiceVolume(uint32_t voice, float volume);
   bool isVoicePlaying(uint32_t voice) const;
@@ -101,11 +111,27 @@ public:
   void setMusicPausesWithGame(bool enabled) { m_musicPausesWithGame = enabled; }
   bool musicPausesWithGame() const { return m_musicPausesWithGame; }
 
-  // Read-only state, for tests: whether a bus pulls audio from its sounds (false while paused), and where a sound is in
-  // its file, in PCM frames (0 for a handle that is not found; voice 0 or music 0 means the music playing now)
+  // Global audio occlusion: when on, walls on the occlusion layers muffle spatial sounds (volume and low-pass filter).
+  // Off skips all occlusion raycasts and leaves spatial sounds unmuffled.
+  void setOcclusion(bool enabled);
+  bool occlusion() const { return m_occlusionEnabled; }
+  void setOcclusionLayers(uint32_t mask) { m_occlusionLayers = mask; }
+  uint32_t occlusionLayers() const { return m_occlusionLayers; }
+
+  // Read-only state, for tests and the editor: whether a bus pulls audio from its sounds (false while paused), where a
+  // sound is in its file (PCM frames; voice 0 or music 0 means the music playing now), and a voice's current occlusion
+  // (0 to 1), low-pass cutoff (Hz, 20000 when unfiltered) and applied volume.
   bool isBusRunning(Bus bus) const;
   uint64_t voiceCursor(uint32_t voice) const;
   uint64_t musicCursor(uint32_t music = 0) const;
+  float voiceOcclusion(uint32_t voice) const;
+  float voiceCutoff(uint32_t voice) const;
+  float voiceVolume(uint32_t voice) const;
+  float entityOcclusion(Entity entity) const;
+  float entityCutoff(Entity entity) const;
+  uint64_t occlusionRayCount() const;
+  size_t activeFilterCount() const;
+  std::vector<AudioOcclusionDebugRay> occlusionDebugRays() const;
 
   void setMasterVolume(float volume);
   float getMasterVolume() const;
@@ -120,4 +146,6 @@ private:
   std::unique_ptr<Impl> m_impl;
   ComponentManager &m_componentManager;
   bool m_musicPausesWithGame = true;
+  bool m_occlusionEnabled = true;
+  uint32_t m_occlusionLayers = CollisionLayers::kAllLayers;
 };
