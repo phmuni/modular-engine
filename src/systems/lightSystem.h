@@ -27,6 +27,7 @@ private:
   std::vector<PointShadowCaster> m_pointShadows;
   Entity m_slotOwners[EngineConfig::MAX_POINT_SHADOWS]; // the light each shadow slot was given to, -1 for none
   std::vector<GpuLight> m_directional;
+  bool sunShines(ComponentManager &componentManager, const EntityManager *entityManager, Entity entity) const;
   std::vector<GpuLight> m_clustered;
   const Lightmaps *m_lightmaps = nullptr;
   float m_time = 0.0f;
@@ -46,7 +47,7 @@ public:
   const std::vector<Entity> &getLights() const;
 
   // Chooses what one view uses, for the lit passes (clusteredLights.h) and the shadow passes:
-  //  - directional lights: the first EngineConfig::MAX_DIRECTIONAL_LIGHTS, in creation order
+  //  - directional lights: the first EngineConfig::MAX_DIRECTIONAL_LIGHTS, in creation order, with shadowSun() first
   //  - point and spot lights: those whose sphere of influence (lightRange) reaches the view's frustum (`frustumPlanes`,
   //    6 planes with inside >= 0; null for a view from everywhere, like a probe's capture); when there are more than
   //    lightingLimits().maxLights, the most important: brightness / distance to the camera squared (distance at least 1)
@@ -61,6 +62,13 @@ public:
   // The moment, in seconds, that the lights' flickers are shown at
   void setTime(float seconds) { m_time = seconds; }
   bool shines(const Light &light, const Transform *transform) const;
+  // The directional light that casts the sun shadow: of the directional lights that shine (not baked whole, not put
+  // out; areas' and other additive scenes' never count) and have castShadows, the active scene's first, else the
+  // first of one the running game made, else the Game layer's first. -1 when none has castShadows: no sun shadow.
+  // collectLights puts it first among directionalLights(), the one the shaders shadow.
+  Entity shadowSun(ComponentManager &componentManager, const EntityManager *entityManager) const;
+  // Whether any directional light shines on the place (one of shadowSun's, castShadows or not)
+  bool anySun(ComponentManager &componentManager, const EntityManager *entityManager) const;
   // What collectLights chose
   const std::vector<PointShadowCaster> &pointShadows() const { return m_pointShadows; }
   const std::vector<GpuLight> &directionalLights() const { return m_directional; }

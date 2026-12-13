@@ -67,8 +67,20 @@ NLOHMANN_JSON_SERIALIZE_ENUM(EmissionShape, {{EmissionShape::Cone, "cone"},
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Transform, position, rotation, scale)
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Light, type, position, direction, color, intensity, range, cutOff,
-                                                outerCutOff, castShadows, shadowRange, mode, flicker, flickerSpeed, flickerAmount, dimmer)
+#define MODULAR_ENGINE_LIGHT_FIELDS                                                                                   \
+  type, position, direction, color, intensity, range, cutOff, outerCutOff, castShadows, shadowRange, mode, flicker,     \
+      flickerSpeed, flickerAmount, dimmer
+inline void to_json(nlohmann::json &nlohmann_json_j, const Light &nlohmann_json_t) {
+  NLOHMANN_JSON_EXPAND(NLOHMANN_JSON_PASTE(NLOHMANN_JSON_TO, MODULAR_ENGINE_LIGHT_FIELDS))
+}
+// As the WITH_DEFAULT macro, and a directional light without "castShadows" casts the sun shadow, as one made in code does
+inline void from_json(const nlohmann::json &nlohmann_json_j, Light &nlohmann_json_t) {
+  const Light nlohmann_json_default_obj{};
+  NLOHMANN_JSON_EXPAND(NLOHMANN_JSON_PASTE(NLOHMANN_JSON_FROM_WITH_DEFAULT, MODULAR_ENGINE_LIGHT_FIELDS))
+  if (nlohmann_json_t.type == LightType::Directional && !nlohmann_json_j.contains("castShadows"))
+    nlohmann_json_t.castShadows = true;
+}
+#undef MODULAR_ENGINE_LIGHT_FIELDS
 
 // front/up follow from yaw and pitch; aspectRatio from the window
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Camera, position, yaw, pitch, fov, viewDistance, shadowDistance, moveSpeed,

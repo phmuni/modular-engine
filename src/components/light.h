@@ -38,7 +38,8 @@ struct Light {
   float outerCutOff = glm::cos(glm::radians(17.5f));
 
   // Point and spot lights: render a cube shadow map (up to EngineConfig::MAX_POINT_SHADOWS lights at once).
-  // Directional lights ignore it; the first directional light always casts the sun shadow.
+  // Directional lights: one casts the sun shadow, the first with this on (LightSystem::shadowSun); none, no sun shadow.
+  // Off by default, but on for a directional light made by Light::directional or read from a file without the key.
   bool castShadows = false;
   LightMode mode = LightMode::Realtime;
   LightFlicker flicker = LightFlicker::None;
@@ -58,6 +59,7 @@ struct Light {
     light.direction = direction;
     light.color = color;
     light.intensity = intensity;
+    light.castShadows = true;
     return light;
   }
   static Light point(glm::vec3 color = glm::vec3(1.0f), float intensity = 1.0f) {

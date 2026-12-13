@@ -316,7 +316,7 @@ TEST_CASE(light_legacy_scene_is_converted_exactly) {
     CHECK(!scene.is_discarded());
     if (scene.is_discarded())
       return;
-    CHECK_EQ(scene.value("version", 0), 3);
+    CHECK_EQ(scene.value("version", 0), 4); // the current format
     int lights = 0;
     for (const auto &entity : scene["entities"]) {
       if (!entity["components"].contains("Light"))
@@ -442,5 +442,147 @@ TEST_CASE(light_far_sun_shadows_every_other_frame) {
         different += glm::distance(each.pixels[i], other.pixels[i]) > 4.0f ? 1 : 0;
       CHECK_EQ(different, size_t(0));
     }
+  });
+}
+
+// One directional light casts the sun shadow: the first with castShadows (on for a new sun); it goes first to the
+// shaders. With none on, or the one on put out, there is no sun shadow.
+TEST_CASE(light_shadow_sun_is_the_first_with_cast_shadows) {
+  const auto suns = std::make_shared<std::vector<Entity>>();
+  steps.step(0, [&engine, suns]() {
+    suns->push_back(engine.entities().create("SunA").withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.0f))).build());
+    suns->push_back(engine.entities().create("SunB").withLight(Light::directional(glm::vec3(1.0f, 0.0f, 0.0f))).build());
+  });
+  steps.step(2, [&engine, suns]() {
+    CHECK(engine.get<Light>((*suns)[0]).castShadows); // Light::directional casts it
+    CHECK_EQ(lightsOf(engine).shadowSun(engine.getComponentManager(), &engine.getEntityManager()), (*suns)[0]);
+    engine.get<Light>((*suns)[0]).castShadows = false;
+  });
+  steps.step(2, [&engine, suns]() {
+    CHECK_EQ(lightsOf(engine).shadowSun(engine.getComponentManager(), &engine.getEntityManager()), (*suns)[1]);
+    const auto &directional = lightsOf(engine).directionalLights();
+    CHECK_EQ(int(directional.size()), 2);
+    if (!directional.empty())
+      CHECK(testing::isNear(directionOf(directional[0]), glm::vec3(1.0f, 0.0f, 0.0f), 1e-5f)); // SunB first
+    engine.get<Light>((*suns)[1]).dimmer = 0.0f; // put out: no sun casts the shadow now
+  });
+  steps.step(2, [&engine, suns]() {
+    CHECK_EQ(lightsOf(engine).shadowSun(engine.getComponentManager(), &engine.getEntityManager()), Entity(-1));
+    const auto &directional = lightsOf(engine).directionalLights();
+    CHECK_EQ(int(directional.size()), 1); // SunA still lights, without a shadow
+    if (!directional.empty())
+      CHECK(testing::isNear(directionOf(directional[0]), glm::vec3(0.0f, -1.0f, 0.0f), 1e-5f));
+  });
+}
+
+// A sun without castShadows lights and casts no shadow
+TEST_CASE(light_sun_without_cast_shadows_casts_none) {
+  const std::string dir = testing::tempDir("light_sun_no_shadow");
+  steps.step(0, [&engine]() {
+    makeFloor(engine);
+    engine.create("Pillar", Desc("box").at(0, 2.0f, 0).size(1, 4, 3).color(0.8f, 0.8f, 0.8f));
+    Light sun = Light::directional(glm::vec3(0.0f, -1.0f, 0.0f));
+    sun.castShadows = false;
+    engine.entities().create("Sun").withTransform(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, 45.0f)).withLight(sun).build();
+    aimCamera(engine, glm::vec3(0.0f, 40.0f, 20.0f), glm::vec3(0.0f, 0.0f, 0.0f));
+  });
+  steps.step(4, [&engine, dir]() { engine.captureScreenshot(dir + "/sun.bmp", 0.0f, false); });
+  steps.step(2, [&engine, dir]() {
+    const Shot shot = readShot(engine, dir + "/sun.bmp");
+    CHECK(!shot.pixels.empty());
+    if (shot.pixels.empty())
+      return;
+    const float lit = brightness(shot.at(glm::vec3(-4.0f, 0.0f, 0.0f)));
+    CHECK(lit > 100.0f);
+    CHECK(brightness(shot.at(glm::vec3(2.5f, 0.0f, 0.0f))) > lit * 0.9f); // where the shadow would fall: lit
+  });
+}
+
+// Two suns from opposite sides, the second one casting the shadow: only its shadow shows, and the first one still lights
+// where that shadow falls (before, every directional light took the first one's shadow)
+TEST_CASE(light_only_the_shadow_sun_casts_a_shadow) {
+  const std::string dir = testing::tempDir("light_two_suns");
+  steps.step(0, [&engine]() {
+    makeFloor(engine);
+    engine.create("Pillar", Desc("box").at(0, 2.0f, 0).size(1, 4, 3).color(0.8f, 0.8f, 0.8f));
+    // SunA travels to +X (its shadow would fall to +X), SunB to -X and casts the shadow (to -X)
+    const Entity a = engine.entities().create("SunA").withTransform(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, 45.0f))
+        .withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.0f), glm::vec3(1.0f), 0.5f)).build();
+    engine.get<Light>(a).castShadows = false;
+    const Entity b = engine.entities().create("SunB").withTransform(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -45.0f))
+                         .withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.0f), glm::vec3(1.0f), 0.5f)).build();
+    engine.get<Light>(b).castShadows = true;
+    aimCamera(engine, glm::vec3(0.0f, 40.0f, 20.0f), glm::vec3(0.0f, 0.0f, 0.0f));
+  });
+  steps.step(4, [&engine, dir]() { engine.captureScreenshot(dir + "/suns.bmp", 0.0f, false); });
+  steps.step(2, [&engine, dir]() {
+    const Shot shot = readShot(engine, dir + "/suns.bmp");
+    CHECK(!shot.pixels.empty());
+    if (shot.pixels.empty())
+      return;
+    const float both = brightness(shot.at(glm::vec3(0.0f, 0.0f, 5.0f))); // beside the pillar: both suns
+    const float notA = brightness(shot.at(glm::vec3(2.5f, 0.0f, 0.0f)));  // where SunA's shadow would be
+    const float underB = brightness(shot.at(glm::vec3(-2.5f, 0.0f, 0.0f))); // in SunB's shadow: SunA alone
+    CHECK(both > 60.0f);
+    CHECK(notA > both * 0.85f);
+    CHECK(underB < both * 0.8f);
+    CHECK(underB > both * 0.2f);
+  });
+}
+
+// The shadowed sun is first even past the cap on directional lights: the fifth sun, casting shadows, is index 0
+TEST_CASE(light_shadow_sun_is_kept_past_the_directional_cap) {
+  const auto last = std::make_shared<Entity>(-1);
+  steps.step(0, [&engine, last]() {
+    for (int i = 0; i < EngineConfig::MAX_DIRECTIONAL_LIGHTS; ++i) {
+      Light plain = Light::directional(glm::vec3(0.0f, -1.0f, 0.0f));
+      plain.castShadows = false;
+      engine.entities().create("Sun" + std::to_string(i)).withLight(plain).build();
+    }
+    Light shadowed = Light::directional(glm::vec3(1.0f, 0.0f, 0.0f));
+    shadowed.castShadows = true;
+    *last = engine.entities().create("Shadowed").withLight(shadowed).build();
+  });
+  steps.step(2, [&engine, last]() {
+    CHECK_EQ(lightsOf(engine).shadowSun(engine.getComponentManager(), &engine.getEntityManager()), *last);
+    const auto &directional = lightsOf(engine).directionalLights();
+    CHECK_EQ(int(directional.size()), EngineConfig::MAX_DIRECTIONAL_LIGHTS);
+    if (!directional.empty())
+      CHECK(testing::isNear(directionOf(directional[0]), glm::vec3(1.0f, 0.0f, 0.0f), 1e-5f));
+  });
+}
+
+// Scene format 4: an older file's first sun keeps the sun shadow and the others lose it (they wrote false, which did
+// nothing); a file of format 4 keeps what it says; a sun without the key casts it
+TEST_CASE(light_old_scene_files_keep_their_sun_shadow) {
+  const std::string dir = testing::tempDir("light_sun_format");
+  const auto write = [&dir](const char *name, const std::string &text) {
+    std::ofstream(dir + "/" + name) << text;
+    return dir + "/" + name;
+  };
+  const std::string sun = R"({"type":"directional","direction":[0,-1,0],"castShadows":false})";
+  const std::string old = write("old.json", R"({"format":"modular-engine-scene","version":3,"entities":[
+    {"name":"Lamp","components":{"Transform":{},"Light":{"type":"point","castShadows":false}}},
+    {"name":"Dark","components":{"Transform":{},"Light":{"type":"directional","intensity":0,"castShadows":false}}},
+    {"name":"First","components":{"Transform":{},"Light":)" + sun + R"(}},
+    {"name":"Second","components":{"Transform":{},"Light":)" + sun + R"(}}]})");
+  const std::string current = write("current.json", R"({"format":"modular-engine-scene","version":4,"entities":[
+    {"name":"Off","components":{"Transform":{},"Light":)" + sun + R"(}},
+    {"name":"NoKey","components":{"Transform":{},"Light":{"type":"directional"}}}]})");
+  engine.loadScene(old);
+  waitForScene(steps, engine);
+  steps.step(1, [&engine, current]() {
+    CHECK(engine.get<Light>(entityNamed(engine, "First")).castShadows);
+    CHECK(!engine.get<Light>(entityNamed(engine, "Second")).castShadows);
+    CHECK(!engine.get<Light>(entityNamed(engine, "Lamp")).castShadows); // only suns change
+    CHECK(!engine.get<Light>(entityNamed(engine, "Dark")).castShadows);  // put out, it did not cast it
+    engine.loadScene(current);
+  });
+  waitForScene(steps, engine);
+  steps.step(1, [&engine]() {
+    CHECK(!engine.get<Light>(entityNamed(engine, "Off")).castShadows);
+    CHECK(engine.get<Light>(entityNamed(engine, "NoKey")).castShadows);
+    CHECK_EQ(lightsOf(engine).shadowSun(engine.getComponentManager(), &engine.getEntityManager()),
+             entityNamed(engine, "NoKey"));
   });
 }

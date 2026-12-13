@@ -420,18 +420,14 @@ RenderSystem::renderDirectionalShadow(ComponentManager &componentManager, Resour
   DirectionalShadow shadow;
   const Light *sun = nullptr;
   glm::vec3 sunDirection(0.0f, -1.0f, 0.0f); // in the world: the light's direction turned by its entity
-  for (Entity lightEntity : lightSystem.getLights()) {
-    const Light &light = componentManager.get<Light>(lightEntity);
-    if (light.type == LightType::Directional &&
-        lightSystem.shines(light, componentManager.tryGet<Transform>(lightEntity))) {
-      if (m_entityManager && m_entityManager->isAreaEntity(lightEntity))
-        continue;
-      sun = &light;
-      sunDirection = LightSystem::worldDirection(light, componentManager.tryGet<Transform>(lightEntity));
-      break;
-    }
+  if (const Entity sunEntity = lightSystem.shadowSun(componentManager, m_entityManager); sunEntity != -1) {
+    sun = &componentManager.get<Light>(sunEntity);
+    sunDirection = LightSystem::worldDirection(*sun, componentManager.tryGet<Transform>(sunEntity));
   }
-  const bool useAreaSun = !sun && !m_capturing && m_areaEnv.sunWeight > 0.0f && m_areaEnv.sunShadows;
+  // An area's sun casts the shadow only where the place has no sun at all: with suns none of which casts it, the area
+  // turns the first one and there is no sun shadow, as the place asked
+  const bool useAreaSun = !sun && !m_capturing && m_areaEnv.sunWeight > 0.0f && m_areaEnv.sunShadows &&
+                          !lightSystem.anySun(componentManager, m_entityManager);
   if ((!sun && !useAreaSun) || m_shadowShaderHandle == 0) {
     if (!m_capturing)
       m_farCascade.valid = false;

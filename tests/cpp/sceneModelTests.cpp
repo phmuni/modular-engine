@@ -162,7 +162,7 @@ TEST_CASE(scene_model_v2_world_migrates_and_saves_as_v3) {
     CHECK(engine.saveScene(saved));
     std::ifstream in(saved);
     const nlohmann::json json = nlohmann::json::parse(in);
-    CHECK_EQ(json.value("version", 0), 3);
+    CHECK_EQ(json.value("version", 0), 4); // the current format
     CHECK(!json.contains("world"));
     CHECK(!json.contains("worldFocus"));
     CHECK_EQ(json.value("focus", std::string()), std::string("Walker"));
@@ -1428,5 +1428,38 @@ TEST_CASE(area_sky_slots_resolve_by_weight_and_priority) {
     CHECK_EQ(stable.a, -1);
     CHECK_EQ(stable.b, 0);
     CHECK_NEAR(stable.blend, 0.75f, 1e-5f);
+  });
+}
+
+// The sun shadow, like the sky, is the place's: the active scene's sun wins over the Game layer's, which casts it where
+// the scene has none
+TEST_CASE(scene_model_active_scene_sun_casts_the_shadow_over_game_layer) {
+  const std::string dir = testing::tempDir("scene_model_game_sun");
+  const std::string gameFile = writeFile(
+      dir, "game.json",
+      R"({"format":"modular-engine-scene","version":4,"entities":[
+        {"name":"GameSun","components":{"Transform":{},"Light":{"type":"directional","castShadows":true}}}
+      ]})");
+  const std::string withSun = writeFile(
+      dir, "with_sun.json",
+      R"({"format":"modular-engine-scene","version":4,"entities":[
+        {"name":"SceneSun","components":{"Transform":{},"Light":{"type":"directional","castShadows":true}}}
+      ]})");
+  const std::string withoutSun = writeFile(
+      dir, "without_sun.json",
+      R"({"format":"modular-engine-scene","version":4,"entities":[{"name":"Floor","components":{"Transform":{}}}]})");
+  CHECK(engine.loadGame(gameFile));
+  engine.loadScene(withSun);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("SceneSun") != -1; }, "scene", 300);
+  steps.step(1, [&engine, withoutSun] {
+    auto &lights = engine.getSystemManager().getSystem<LightSystem>();
+    CHECK(engine.findEntity("GameSun") < engine.findEntity("SceneSun")); // first by a plain scan
+    CHECK_EQ(lights.shadowSun(engine.getComponentManager(), &engine.getEntityManager()), engine.findEntity("SceneSun"));
+    engine.loadScene(withoutSun);
+  });
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("Floor") != -1; }, "scene 2", 300);
+  steps.step(1, [&engine] {
+    auto &lights = engine.getSystemManager().getSystem<LightSystem>();
+    CHECK_EQ(lights.shadowSun(engine.getComponentManager(), &engine.getEntityManager()), engine.findEntity("GameSun"));
   });
 }

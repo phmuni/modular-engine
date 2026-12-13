@@ -1,6 +1,8 @@
 // The editor's scene list: the filter's terms (name, t:, tag:) on their own, and the panel drawn on a scene with a
 // family, a single-entity prefab instance and a few hundred plain entities, with and without a search.
 
+#include "components/light.h"
+#include "components/model.h"
 #include "components/prefabInstance.h"
 #include "describe.h"
 #include "foundation/core/engine.h"
@@ -9,6 +11,7 @@
 #include "systems/sceneSerializer.h"
 #include "systems/stateSystem.h"
 #include "testing.h"
+#include <algorithm>
 #include <cstdlib>
 
 namespace {
@@ -74,4 +77,32 @@ TEST_CASE(scene_list_draws) {
   steps.step(3, [&editor]() { editor.setSceneFilter("nothing matches this"); });
   steps.step(3, [&editor]() { editor.setSceneFilter(""); });
   steps.step(3, [&engine]() { engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false); });
+}
+
+// The Explorer's Environment group: the active scene's roots that are only a sky or a sun
+TEST_CASE(scene_list_environment_group_holds_bare_skies_and_suns) {
+  engine.setSkyColor(glm::vec3(0.4f, 0.6f, 0.9f)); // makes "Sky"
+  const Entity sky = engine.findEntity("Sky");
+  const Entity sun = engine.entities().create("Sun").withTransform(glm::vec3(0.0f)).withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.0f))).build();
+  GameEntity ball = engine.create("SunBall", Desc("sphere"));
+  engine.getComponentManager().addInPlace<Light>(ball.id(), Light::directional(glm::vec3(0.0f, -1.0f, 0.0f)));
+  GameEntity holder = engine.create("Holder", Desc("box"));
+  const Entity heldSun =
+      engine.entities().create("HeldSun").withTransform(glm::vec3(0.0f)).withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.0f))).build();
+  CHECK(engine.entity(heldSun).setParent(holder));
+  engine.entities().create("Lamp").withLight(Light::point()).build();
+
+  std::vector<Entity> group = EditorUISystem::environmentGroup(engine);
+  CHECK(sky != -1);
+  CHECK_EQ(int(group.size()), 2);
+  CHECK(std::find(group.begin(), group.end(), sky) != group.end());
+  CHECK(std::find(group.begin(), group.end(), sun) != group.end());
+
+  // A sun that gets a child leaves the group; the ball's sun joins it once its model is gone
+  const Entity child = engine.entities().create("Flare").withTransform(glm::vec3(0.0f)).build();
+  CHECK(engine.entity(child).setParent(engine.entity(sun)));
+  engine.removeComponent<Model>(ball.id());
+  group = EditorUISystem::environmentGroup(engine);
+  CHECK(std::find(group.begin(), group.end(), sun) == group.end());
+  CHECK(std::find(group.begin(), group.end(), ball.id()) != group.end());
 }

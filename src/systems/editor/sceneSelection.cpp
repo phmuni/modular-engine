@@ -395,15 +395,24 @@ void EditorUISystem::renderEnvironmentSection(Engine &engine, SystemManager &sys
       suns.push_back(entity);
   }
   if (ImGui::CollapsingHeader("Sun / Directional Lights", ImGuiTreeNodeFlags_DefaultOpen)) {
+    const Entity shadowSun = systemManager.getSystem<LightSystem>().shadowSun(componentManager, &entities);
     for (Entity sun : suns) {
       Light &light = componentManager.get<Light>(sun);
       const Name *name = componentManager.tryGet<Name>(sun);
-      const std::string label = (name && !name->name.empty() ? name->name : "Sun") + "##envSun" + std::to_string(sun);
+      const std::string label = (name && !name->name.empty() ? name->name : "Sun") +
+                                (sun == shadowSun ? "  (shadows)" : "") + "##envSun" + std::to_string(sun);
       ImGui::PushID(sun);
       if (ImGui::TreeNodeEx(label.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
         ImGui::ColorEdit3("Color", &light.color.x);
         ImGui::DragFloat("Intensity", &light.intensity, 0.05f, 0.0f, 50.0f);
         ImGui::DragFloat3("Direction", &light.direction.x, 0.02f, -1.0f, 1.0f);
+        ImGui::Checkbox("Cast shadows", &light.castShadows);
+        if (ImGui::IsItemHovered())
+          ImGui::SetTooltip("One sun casts the shadow: the first with this on. With none on, there is no sun shadow.");
+        if (light.castShadows && shadowSun != -1 && shadowSun != sun) {
+          ImGui::SameLine();
+          ImGui::TextDisabled("(one sun at a time)");
+        }
         ImGui::TreePop();
       }
       ImGui::PopID();

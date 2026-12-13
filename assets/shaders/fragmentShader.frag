@@ -818,7 +818,7 @@ Light makeLight(vec4 v0, vec4 v1, vec4 v2, vec4 v3, vec4 v4)
 
 // What one light adds to a surface: its PBR direct light, shadowed, attenuated (point and spot lights:
 // window / (1 + (d / (range / 25))^2) with the window (1 - (d / range)^4)^2 that is exactly 0 at the range, see
-// lightAttenuation in clusteredLights.h) and cut by the spot cone. `sunShadow` is the shadow of the first directional light's cascades.
+// lightAttenuation in clusteredLights.h) and cut by the spot cone. `sunShadow` is the shadow of the first directional light's cascades (negative for the other directional lights).
 vec3 shadeLight(Light light, vec3 normal, vec3 surfaceNormal, vec3 viewDir, vec3 albedo, float metallic, float roughness,
                 vec3 F0, float NdotV, float a2, float occlusion, float sunShadow)
 {
@@ -858,7 +858,9 @@ vec3 shadeLight(Light light, vec3 normal, vec3 surfaceNormal, vec3 viewDir, vec3
         spotFactor = clamp((theta - light.outerCutOff) / epsilon, 0.0, 1.0);
     }
 
-    float shadowFactor = (light.type == 0) ? max(sunShadow, bakedShadow(light.mask) * (1.0 - sunShadowReach))
+    // A negative sunShadow: a directional light without the sun shadow (not the first), only its baked one
+    float shadowFactor = (light.type == 0) ? (sunShadow < 0.0 ? bakedShadow(light.mask)
+                                                              : max(sunShadow, bakedShadow(light.mask) * (1.0 - sunShadowReach)))
                                             : calculatePointShadow(light, surfaceNormal);
 
     return ((1.0 - shadowFactor) * direct) * (attenuation * spotFactor);
@@ -1285,7 +1287,7 @@ void main()
             Light light = makeLight(directionalData[i * 5], directionalData[i * 5 + 1], directionalData[i * 5 + 2],
                                     directionalData[i * 5 + 3], directionalData[i * 5 + 4]);
             result += shadeLight(light, normal, surfaceNormal, viewDir, albedo, metallic, roughness, F0, NdotV, a2,
-                                 occlusion, shadow);
+                                 occlusion, i == 0 ? shadow : -1.0); // the first one is the shadowed sun
         }
         // Point and spot lights: the ones of this pixel's cluster (screen tile, depth slice from 1 / gl_FragCoord.w)
         ivec2 tile = min(ivec2(gl_FragCoord.xy * clusterTileScale), ivec2(CLUSTER_GRID_X - 1, CLUSTER_GRID_Y - 1));

@@ -49,6 +49,7 @@
 #include "systems/cameraSystem.h"
 #include "systems/inputSystem.h"
 #include "systems/lightSystem.h"
+#include "systems/sceneSky.h"
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
 #include "systems/sceneSystem.h"
@@ -3578,6 +3579,30 @@ void EditorUISystem::dragToParent(Engine &engine, SystemManager &systemManager, 
   (void)label;
 }
 
+std::vector<Entity> EditorUISystem::environmentGroup(Engine &engine, const std::function<bool(Entity)> &hasChildren) {
+  ComponentManager &components = engine.getComponentManager();
+  const EntityManager &entities = engine.getEntityManager();
+  auto &transforms = engine.getSystemManager().getSystem<TransformSystem>();
+  std::vector<Entity> group;
+  auto consider = [&](Entity entity) {
+    if (std::find(group.begin(), group.end(), entity) != group.end() || !entities.isAlive(entity) ||
+        entities.sceneOf(entity) != entities.activeScene() || components.has<Model>(entity))
+      return;
+    const Entity parent = transforms.getParent(components, entity);
+    if ((parent != -1 && entities.isAlive(parent)) ||
+        (hasChildren ? hasChildren(entity) : !transforms.getChildren(components, entity).empty()))
+      return;
+    group.push_back(entity);
+  };
+  components.forEachComponent<Skybox>([&](Entity entity, Skybox &) { consider(entity); });
+  components.forEachComponent<Light>([&](Entity entity, Light &light) {
+    if (light.type == LightType::Directional)
+      consider(entity);
+  });
+  std::sort(group.begin(), group.end());
+  return group;
+}
+
 void EditorUISystem::setSceneFilter(const std::string &text) {
   std::snprintf(m_sceneFilter, sizeof(m_sceneFilter), "%s", text.c_str());
 }
@@ -3607,7 +3632,15 @@ void EditorUISystem::renderHierarchy(Engine &engine, SystemManager &systemManage
   Entity rangeTarget = -1;
 
   // The tag in front of the name: what the entity is, as the old per-type lists said
+  auto isSun = [&](Entity entity) {
+    const Light *light = componentManager.tryGet<Light>(entity);
+    return light && light->type == LightType::Directional;
+  };
   auto iconOf = [&](Entity entity) -> const char * {
+    if (isSun(entity))
+      return "[Sun] "; // before [M]: a sun with a model is still found as the sun
+    if (componentManager.has<Skybox>(entity))
+      return "[Sky] ";
     if (componentManager.has<Model>(entity))
       return "[M] ";
     if (componentManager.has<Light>(entity))
@@ -3626,6 +3659,22 @@ void EditorUISystem::renderHierarchy(Engine &engine, SystemManager &systemManage
     return serializer.enclosingInstance(entity) != -1
                ? "[P " + std::filesystem::path(instance->path).stem().string() + "] "
                : "[P] ";
+  };
+
+  // After the name: which sun casts the sun shadow, and a second sky of the active scene, which does nothing
+  const EntityManager &entityList = engine.getEntityManager();
+  const Entity shadowSun = systemManager.getSystem<LightSystem>().shadowSun(componentManager, &entityList);
+  const Entity usedSky = findSceneSkyEntity(componentManager, &entityList, true);
+  auto markOf = [&](Entity entity) -> const char * {
+    if (entity == shadowSun)
+      return "  (shadows)";
+    if (const Light *light = componentManager.tryGet<Light>(entity); light && light->type == LightType::Directional &&
+                                                                        light->castShadows && shadowSun != -1 &&
+                                                                        !entityList.isAreaEntity(entity))
+      return "  (shadow unused)"; // one sun casts the shadow at a time
+    if (componentManager.has<Skybox>(entity) && entity != usedSky && entityList.sceneOf(entity) == entityList.activeScene())
+      return "  (ignored)";
+    return "";
   };
 
   const bool scroll = m_scrollToSelection;
@@ -3663,7 +3712,7 @@ void EditorUISystem::renderHierarchy(Engine &engine, SystemManager &systemManage
       // Linked prefab instances: blue, the root marked
       const bool linked = serializer.instanceRoot(entity) != -1;
       const std::string label = std::string(iconOf(entity)) + prefabMark(entity) + displayName(componentManager, entity) +
-                                "##tree" + std::to_string(entity);
+                                markOf(entity) + "##tree" + std::to_string(entity);
       visible.push_back(entity);
       if (openPath.count(entity))
         ImGui::SetNextItemOpen(true);
@@ -3858,13 +3907,35 @@ void EditorUISystem::renderHierarchy(Engine &engine, SystemManager &systemManage
       }
 
       if (sceneOpen) {
-        // Fixed Environment row
-        if (ImGui::Selectable("  Environment##sceneEnv", m_environmentSelected))
+        // Environment: a group the list makes, not an entity. It holds the active scene's roots that are only a sky or
+        // a sun (no Model, no children); a sun with a model, or one under another entity, stays where it is, marked
+        // [Sun]. Clicking the row opens the Environment panel, which edits the sky and every sun either way.
+        const std::vector<Entity> environment =
+            environmentGroup(engine, [&](Entity entity) { return children.count(entity) > 0; });
+        ImGuiTreeNodeFlags envFlags =
+            ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth;
+        if (environment.empty())
+          envFlags |= ImGuiTreeNodeFlags_Leaf;
+        if (m_environmentSelected)
+          envFlags |= ImGuiTreeNodeFlags_Selected;
+        if (scroll && selectedEntity != -1 &&
+            std::find(environment.begin(), environment.end(), selectedEntity) != environment.end())
+          ImGui::SetNextItemOpen(true);
+        const bool envOpen = ImGui::TreeNodeEx("Environment##sceneEnv", envFlags);
+        if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen())
           selectEnvironment();
+        if (ImGui::IsItemHovered())
+          ImGui::SetTooltip("The scene's sky and suns. Click to edit them together.");
+        if (envOpen) {
+          for (Entity member : environment)
+            node(member, 1);
+          ImGui::TreePop();
+        }
 
         // Embedded entities of the active scene
         for (Entity root : roots)
-          if (entities.sceneOf(root) == activeScene->id)
+          if (entities.sceneOf(root) == activeScene->id &&
+              std::find(environment.begin(), environment.end(), root) == environment.end())
             node(root, 0);
 
         // Listed Areas of the active scene
@@ -4746,6 +4817,8 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
         const char *types[] = {"Directional", "Point", "Spot"};
         int type = static_cast<int>(light.type);
         if (ImGui::Combo("Type##light", &type, types, IM_ARRAYSIZE(types))) {
+          if (light.type != LightType::Directional && type == static_cast<int>(LightType::Directional))
+            light.castShadows = true; // a light made a sun casts the sun shadow, as a new sun does
           light.type = static_cast<LightType>(type);
         }
         const char *modes[] = {"Realtime", "Mixed", "Baked"};
@@ -4798,6 +4871,20 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
         if (light.type == LightType::Spot) {
           ImGui::DragFloat("Cutoff", &light.cutOff, 0.01f, 0.0f, glm::min(light.outerCutOff - 0.01f, 0.98f));
           ImGui::DragFloat("Outer Cutoff", &light.outerCutOff, 0.01f, light.cutOff + 0.01f, 0.98f);
+        }
+        if (light.type == LightType::Directional) {
+          ImGui::Checkbox("Cast shadows##light", &light.castShadows);
+          if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("The sun shadow. One sun casts it: the active scene's first with this on (then the Game "
+                              "layer's).\nWith none on, there is no sun shadow. The others light without it (a baked "
+                              "shadow still shows).");
+          const Entity shadowed =
+              systemManager.getSystem<LightSystem>().shadowSun(componentManager, &engine.getEntityManager());
+          if (light.castShadows && shadowed != -1 && shadowed != selectedEntity) {
+            ImGui::SameLine();
+            ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "(one sun at a time: \"%s\" casts it)",
+                               displayName(componentManager, shadowed).c_str());
+          }
         }
         if (light.type == LightType::Point || light.type == LightType::Spot) {
           ImGui::Checkbox("Cast shadows##light", &light.castShadows);
@@ -5246,6 +5333,14 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
       }
       if (!earlyOut) {
         ImGui::Separator();
+        // A scene has one sky: a second one in the active scene does nothing (sceneSky.h)
+        if (engine.getEntityManager().sceneOf(selectedEntity) == engine.getEntityManager().activeScene()) {
+          const Entity used = findSceneSkyEntity(componentManager, &engine.getEntityManager(), true);
+          if (used != -1 && used != selectedEntity)
+            ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f),
+                               "Ignored: \"%s\" is this scene's sky.\nA scene has one Skybox; remove this one.",
+                               displayName(componentManager, used).c_str());
+        }
         auto &sky = componentManager.get<Skybox>(selectedEntity);
         // Applied on Enter or Load, like the audio path
         static char skyPath[256] = "";

@@ -34,7 +34,9 @@ constexpr const char *kFormat = "modular-engine-scene";
 // 2: a Light's position and direction are local to its entity, it has a `range` (not constant, linear and quadratic) and
 // no `ambient` (a directional light's ambient went into the Skybox's ambient)
 // 3: scenes embed their streaming areas (`areas`, `focus`, `loadDistance`, `unloadDistance`) and optional `kind` ("area")
-constexpr int kVersion = 3;
+// 4: a directional light's `castShadows` counts (before, the first directional light cast the sun shadow whatever it
+// said, and files wrote false): the first one of an older file gets it on
+constexpr int kVersion = 4;
 
 constexpr std::pair<TextureSlot, const char *> kTextureSlots[] = {{TextureSlot::Diffuse, "diffuse"},
                                                                   {TextureSlot::Normal, "normal"},
@@ -283,6 +285,34 @@ void migrateLights(nlohmann::json &scene, const std::string &path) {
     droppedNote = ", ambient of " + std::to_string(dropped) + " point/spot light(s) dropped: " + droppedNames;
   LOG_I("[Scene] %s: converted %d light(s) from scene format 1 (%s%s)", path.c_str(), lights, ambientNote.c_str(),
         droppedNote.c_str());
+}
+
+// Scene format 3 -> 4: the first directional light of the file that shines casts the sun shadow, as it did, and the
+// others do not. Per file: a sun inside a prefab instance is its prefab file's, so a scene with suns in both can find
+// the shadow on another sun than before (then tick Cast shadows on the one meant).
+void migrateSunShadows(nlohmann::json &scene) {
+  nlohmann::json &entities = scene["entities"];
+  bool first = true;
+  for (nlohmann::json &entity : entities) {
+    if (!entity.is_object() || !entity.contains("components") || !entity["components"].is_object())
+      continue;
+    nlohmann::json &components = entity["components"];
+    const auto light = components.find("Light");
+    if (light == components.end() || !light->is_object())
+      continue;
+    const auto type = light->find("type");
+    if (type == light->end() || !type->is_string() || type->get<std::string>() != "directional")
+      continue;
+    // One put out did not cast it: the shadow went to the next that shone
+    const auto number = [&](const char *key) {
+      const auto found = light->find(key);
+      return found != light->end() && found->is_number() ? found->get<double>() : 1.0;
+    };
+    const bool shining = number("intensity") > 0.0 && number("dimmer") > 0.0;
+    (*light)["castShadows"] = first && shining;
+    if (shining)
+      first = false;
+  }
 }
 
 // Files from before the Cubemap component had its name call it ReflectionProbe: in an entity's components, and in the
@@ -1070,9 +1100,11 @@ std::string SceneSerializer::copyToJson(const std::vector<Entity> &roots) const 
 }
 
 std::vector<Entity> SceneSerializer::pasteFromJson(const std::string &text) {
-  const json scene = json::parse(text, nullptr, false);
+  json scene = json::parse(text, nullptr, false);
   if (scene.is_discarded() || !isSceneFile(scene, kFormat))
     return {};
+  if (sceneVersion(scene) < 4) // copied by an older build
+    migrateSunShadows(scene);
   std::vector<Entity> created = createEntities(scene["entities"], false); // copies are other entities: new ids
   m_loadedOverrides.clear(); // a pasted instance is as it was copied, not brought up to date with its file
   return created;
@@ -1110,8 +1142,11 @@ std::optional<SceneSerializer::json> SceneSerializer::readFile(const std::string
         LOG_E("[Scene] %s could not be brought up to date: %s", resolved.c_str(), error.what());
       return std::nullopt;
     }
-    scene["version"] = kVersion;
   }
+  if (version < 4)
+    migrateSunShadows(scene);
+  if (version < kVersion)
+    scene["version"] = kVersion;
   renameCubemaps(scene["entities"]);
   return scene;
 }

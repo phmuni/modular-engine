@@ -88,6 +88,43 @@ bool LightSystem::shines(const Light &light, const Transform *transform) const {
   return !m_lightmaps || !m_lightmaps->lightState(light, worldPosition(light, transform), worldDirection(light, transform)).baked;
 }
 
+bool LightSystem::sunShines(ComponentManager &componentManager, const EntityManager *entityManager, Entity entity) const {
+  const Light *light = componentManager.tryGet<Light>(entity);
+  if (!light || light->type != LightType::Directional || light->intensity <= 0.0f || light->dimmer <= 0.0f)
+    return false;
+  if (entityManager && entityManager->isAreaEntity(entity))
+    return false;
+  return shines(*light, componentManager.tryGet<Transform>(entity));
+}
+
+Entity LightSystem::shadowSun(ComponentManager &componentManager, const EntityManager *entityManager) const {
+  // The place's own sun wins, as its sky does (sceneSky.h): the active scene's, then one the running game made, then
+  // the Game layer's; within each, the first
+  Entity best = -1;
+  int bestRank = 3;
+  for (Entity entity : m_lights) {
+    if (!sunShines(componentManager, entityManager, entity) || !componentManager.get<Light>(entity).castShadows)
+      continue;
+    int rank = 0;
+    if (entityManager) {
+      const int scene = entityManager->sceneOf(entity);
+      rank = scene == entityManager->activeScene() ? 0 : scene == -1 ? 1 : 2;
+    }
+    if (rank < bestRank) {
+      best = entity;
+      bestRank = rank;
+    }
+  }
+  return best;
+}
+
+bool LightSystem::anySun(ComponentManager &componentManager, const EntityManager *entityManager) const {
+  for (Entity entity : m_lights)
+    if (sunShines(componentManager, entityManager, entity))
+      return true;
+  return false;
+}
+
 void LightSystem::collectLights(ComponentManager &componentManager, bool shadowsEnabled, int maxCasters,
                                 const glm::vec3 &viewPos, const glm::vec4 *frustumPlanes,
                                 const EntityManager *entityManager) {
@@ -97,6 +134,18 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
   maxCasters = std::min(maxCasters, static_cast<int>(EngineConfig::MAX_POINT_SHADOWS));
 
   static bool warnedDirectional = false, warnedLights = false, warnedShadows = false; // once per run, not every frame
+  // The shadowed sun goes first, the one the shaders give the sun shadow to; it keeps its place while a flicker puts it
+  // out for a moment (shining 0), so the shadow never moves to another light
+  const Entity sun = shadowSun(componentManager, entityManager);
+  if (sun != -1) {
+    const Light &light = componentManager.get<Light>(sun);
+    const Transform *place = componentManager.tryGet<Transform>(sun);
+    const float mask = m_lightmaps && light.mode != LightMode::Realtime
+                           ? m_lightmaps->lightState(light, worldPosition(light, place), worldDirection(light, place)).mask
+                           : -1.0f;
+    m_directional.push_back(pack(light, glm::vec3(0.0f), worldDirection(light, place), 0.0f, -1, mask,
+                                 std::max(lightBrightness(light, static_cast<uint32_t>(sun), m_time), 0.0f)));
+  }
   std::vector<Candidate> candidates;
   candidates.reserve(m_lights.size());
   for (Entity entity : m_lights) {
@@ -111,6 +160,8 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
         continue; // its light is in the lightmaps and the light probes
     }
     const float shown = lightBrightness(*light, static_cast<uint32_t>(entity), m_time);
+    if (light->type == LightType::Directional && entity == sun)
+      continue; // already first
     if (shown <= 0.0f)
       continue; // off
     if (light->type == LightType::Directional) {
