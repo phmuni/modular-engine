@@ -21,6 +21,7 @@
 #include <glad/glad.h>
 #include <optional>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -37,10 +38,17 @@ public:
     int width = 0;
     int height = 0;
     bool hdr = false;
-    std::vector<uint8_t> pixels; // RGB float (when hdr) or RGB uint8 (when !hdr)
+    // RGB float (when hdr) or RGB uint8 (when !hdr): the decoder's own buffer, kept as it is (no copy), or `shrunk`
+    // when the image was over the GPU's size limit
+    struct FreeDecoded {
+      void operator()(void *pixels) const;
+    };
+    std::unique_ptr<void, FreeDecoded> decoded;
+    std::vector<uint8_t> shrunk;
     double decodeMs = 0.0;
     std::string error;
-    bool ok() const { return width > 0 && height > 0 && !pixels.empty(); }
+    const void *pixels() const { return decoded ? decoded.get() : static_cast<const void *>(shrunk.data()); }
+    bool ok() const { return width > 0 && height > 0 && (decoded || !shrunk.empty()); }
   };
 
   // GPU-built IBL maps for one panorama. Caller owns `prefiltered` (glDeleteTextures).

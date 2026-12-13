@@ -203,6 +203,8 @@ void Ibl::update(const std::string &imagePath, bool gammaCorrect) {
     release();
 }
 
+void Ibl::DecodedImage::FreeDecoded::operator()(void *pixels) const { stbi_image_free(pixels); }
+
 Ibl::DecodedImage Ibl::decode(const std::string &imagePath, int maxSize) {
   DecodedImage out;
   const auto decodeStart = Clock::now();
@@ -231,15 +233,12 @@ Ibl::DecodedImage Ibl::decode(const std::string &imagePath, int maxSize) {
   if (maxSize > 0 && (width > maxSize || height > maxSize)) {
     const uint8_t *source = hdr ? reinterpret_cast<const uint8_t *>(floatPixels) : bytePixels;
     const int fullWidth = width, fullHeight = height;
-    out.pixels = TextureProcessing::shrunkToFit(source, width, height, 3, hdr ? GL_FLOAT : GL_UNSIGNED_BYTE, maxSize);
+    out.shrunk = TextureProcessing::shrunkToFit(source, width, height, 3, hdr ? GL_FLOAT : GL_UNSIGNED_BYTE, maxSize);
     stbi_image_free(hdr ? static_cast<void *>(floatPixels) : static_cast<void *>(bytePixels));
     LOG_W("[Ibl] The sky image %s is %dx%d, over the GPU's %d limit; used at %dx%d", imagePath.c_str(), fullWidth,
           fullHeight, maxSize, width, height);
   } else {
-    const size_t bytes = static_cast<size_t>(width) * height * 3 * (hdr ? sizeof(float) : sizeof(uint8_t));
-    const uint8_t *src = hdr ? reinterpret_cast<const uint8_t *>(floatPixels) : bytePixels;
-    out.pixels.assign(src, src + bytes);
-    stbi_image_free(hdr ? static_cast<void *>(floatPixels) : static_cast<void *>(bytePixels));
+    out.decoded.reset(hdr ? static_cast<void *>(floatPixels) : static_cast<void *>(bytePixels));
   }
   out.width = width;
   out.height = height;
@@ -261,9 +260,9 @@ Ibl::Maps Ibl::buildMaps(const DecodedImage &image, bool gammaCorrect) {
   glBindTexture(GL_TEXTURE_2D, panorama);
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
   if (image.hdr)
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB16F, image.width, image.height, 0, GL_RGB, GL_FLOAT, image.pixels.data());
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB16F, image.width, image.height, 0, GL_RGB, GL_FLOAT, image.pixels());
   else
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, image.width, image.height, 0, GL_RGB, GL_UNSIGNED_BYTE, image.pixels.data());
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, image.width, image.height, 0, GL_RGB, GL_UNSIGNED_BYTE, image.pixels());
   glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
   setLinearClamped(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT); // around, but not past the poles
