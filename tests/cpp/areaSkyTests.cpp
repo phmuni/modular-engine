@@ -526,3 +526,27 @@ TEST_CASE(area_sun_fades_in_over_the_no_lights_ambient) {
     CHECK_NEAR(edge.brightness(0.5f, 0.7f), away.brightness(0.5f, 0.7f), 3.0f);
   });
 }
+
+// A scene opened inside an area with a sky starts with that sky: one ready right after the load skips the appear fade
+TEST_CASE(area_sky_shows_at_once_when_ready_with_the_scene_load) {
+  const std::string dir = testing::tempDir("area_sky_at_load");
+  const std::string areaFile =
+      writeFile(dir, "area.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+  const std::string mainFile = writeFile(
+      dir, "main.json",
+      std::string(R"({"format":"modular-engine-scene","version":3,"areas":[{"scene":")") + areaFile +
+          R"(","load":"always","bounds":{"min":[-50,-5,-50],"max":[50,20,50]},"environment":{"blendDistance":10,)" +
+          R"("sky":{"path":")" + kRedSky + R"("}}}],"entities":[)" +
+          R"({"name":"Sky","components":{"Skybox":{"path":")" + kBlueSky + R"("}}},)" +
+          R"({"name":"Camera","components":{"Transform":{"position":[0,2,7]},"Camera":{"active":true,"position":[0,2,7]}}}]})");
+  const std::string shot = dir + "/start.bmp";
+
+  engine.loadScene(mainFile);
+  steps.until([&engine] { return !engine.isLoadingScene() && renderOf(engine).areaSkyReady(kRedSky); },
+              "scene loaded and area sky ready", 300);
+  steps.step(2, [&engine, shot] { engine.captureScreenshot(shot, 0.0f, false); });
+  steps.step(2, [shot] {
+    const glm::vec3 sky = centerOf(shot);
+    CHECK(sky.x > sky.z * 2.0f); // the area's red sky, not the scene's blue fading out
+  });
+}

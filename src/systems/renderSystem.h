@@ -597,6 +597,10 @@ private:
   static constexpr size_t kMaxAreaSkyEntries = 8;
   std::unordered_map<std::string, AreaSkyEntry> m_areaSkyCache;
   int m_areaSkySceneId = -1;
+  // When the active scene last changed: a sky ready soon after (kAreaSkyLoadWindow) is part of the load and shows at
+  // once, without the appear fade, so a scene opened inside an area starts with that area's sky
+  std::chrono::steady_clock::time_point m_areaSkySceneChangedAt{};
+  static constexpr float kAreaSkyLoadWindow = 0.5f;
   std::vector<std::string> m_areaSkyScenePaths;
   uint64_t m_areaSkyFrame = 0;
   int m_areaSkyNextRevision = 100000; // distinct from scene Ibl::generations()
