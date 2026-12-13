@@ -1344,6 +1344,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   if (!capture)
     m_shadowTriangles = m_renderer.getStats().triangles - trianglesBeforeShadows;
   int effectiveLightCount = static_cast<int>(lightSystem.getLights().size());
+  // A scene with no lights is lit by a plain ambient; a sun an area adds to it fades that ambient out by its weight
+  float noLightBlend = 0.0f;
   std::vector<GpuLight> dirLights = lightSystem.directionalLights();
   if (!capture && m_areaEnv.sunWeight > 0.0f) {
     const float w = m_areaEnv.sunWeight;
@@ -1361,6 +1363,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       sun.data[3] = glm::vec4(-1.0f, 0.0f, 0.0f, static_cast<float>(LightType::Directional));
       sun.data[4] = glm::vec4(0.0f, 0.0f, 0.0f, -1.0f);
       dirLights.push_back(sun);
+      if (effectiveLightCount == 0)
+        noLightBlend = 1.0f - w;
       ++effectiveLightCount;
     }
   }
@@ -1743,6 +1747,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     shader.setFloat("time", m_shaderTime); // only custom surface shaders have it
 
     shader.setInt("numLights", effectiveLightCount);
+    shader.setFloat("noLightBlend", noLightBlend);
     shader.setInt("lightHeatMap", m_lightHeatMap && !capture ? 1 : 0);
   };
 

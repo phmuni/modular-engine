@@ -476,3 +476,53 @@ TEST_CASE(area_sun_lights_a_scene_with_no_lights) {
     CHECK(lit.brightness(0.5f, 0.7f) > away.brightness(0.5f, 0.7f) + 10.0f);
   });
 }
+
+// In a scene with no lights, the plain ambient fades out as the area's sun fades in: at the outer edge of the blend
+// zone (weight near 0) the picture is the one without the area, not a jump to the lit path.
+TEST_CASE(area_sun_fades_in_over_the_no_lights_ambient) {
+  const std::string dir = testing::tempDir("area_sun_no_lights_edge");
+  const std::string areaFile =
+      writeFile(dir, "area.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+  const std::string mainFile = writeFile(dir, "main.json", kMainSceneJson);
+  const std::string shotEdge = dir + "/edge.bmp";
+  const std::string shotAway = dir + "/away.bmp";
+
+  auto makeWorld = [areaFile](const glm::vec3 &minB, const glm::vec3 &maxB) {
+    SceneWorld world;
+    SceneArea area;
+    area.scene = areaFile;
+    area.load = AreaLoadMode::Always;
+    area.hasBounds = true;
+    area.min = minB;
+    area.max = maxB;
+    area.environment.enabled = true;
+    area.environment.blendDistance = 2.0f;
+    area.environment.overrideSun = true;
+    area.environment.sunColor = glm::vec3(1.0f, 1.0f, 1.0f);
+    area.environment.sunIntensity = 5.0f;
+    area.environment.sunDirection = glm::vec3(0.0f, -1.0f, 0.0f);
+    world.areas.push_back(std::move(area));
+    return world;
+  };
+
+  engine.loadScene(mainFile);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "main scene loaded", 300);
+  steps.step(0, [&engine, mainFile, makeWorld] {
+    engine.setSkyColor(glm::vec3(0.0f));
+    engine.create("Floor", Desc("box").at(0.0f, 0.0f, -10.0f).size(40.0f, 0.5f, 40.0f));
+    engine.camera().lookAt(glm::vec3(0.0f, 5.0f, 6.0f), glm::vec3(0.0f, 0.0f, -10.0f));
+    // The camera (the blend point) is 1.95 m from the box: inside the 2 m blend zone, at a weight near 0
+    CHECK(engine.setSceneWorld(mainFile, makeWorld(glm::vec3(-60.0f, -5.0f, -30.0f), glm::vec3(-1.95f, 20.0f, 30.0f))));
+  });
+  steps.step(4, [&engine, shotEdge] { engine.captureScreenshot(shotEdge, 0.0f, false); });
+  steps.step(2, [&engine, mainFile, makeWorld] {
+    CHECK(engine.setSceneWorld(mainFile,
+                               makeWorld(glm::vec3(100.0f, 0.0f, 100.0f), glm::vec3(110.0f, 10.0f, 110.0f))));
+  });
+  steps.step(4, [&engine, shotAway] { engine.captureScreenshot(shotAway, 0.0f, false); });
+  steps.step(2, [shotEdge, shotAway] {
+    const Picture edge = readPicture(shotEdge);
+    const Picture away = readPicture(shotAway);
+    CHECK_NEAR(edge.brightness(0.5f, 0.7f), away.brightness(0.5f, 0.7f), 3.0f);
+  });
+}

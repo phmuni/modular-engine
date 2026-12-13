@@ -81,6 +81,9 @@ uniform int decalMultiply;
 uniform vec3 viewPos;
 uniform Material material;
 uniform int numLights; // lights in the scene (0: the scene is lit by a plain ambient)
+// How much of that plain ambient is left when the only light is the sun an area adds (1 - its weight), so walking into
+// or out of the area fades between the two instead of switching
+uniform float noLightBlend;
 
 // Lights, in uniform blocks (see clusteredLights.h; the sizes are defines). Directional lights are always applied; point
 // and spot lights come from the pixel's cluster: the grid has per cluster (offset into the index list << 9) | count, and
@@ -1275,6 +1278,7 @@ void main()
     } else if (numLights == 0) {
         result += ambientLight(vec3(0.7), albedo, metallic, roughness, F0, NdotV, occlusion);
     } else {
+        vec3 unlitStart = result;
         result += ambientLight(sceneAmbient, albedo, metallic, roughness, F0, NdotV, occlusion);
         // Directional lights: always applied
         for (int i = 0; i < directionalCount; ++i) {
@@ -1299,6 +1303,9 @@ void main()
             result += shadeLight(light, normal, surfaceNormal, viewDir, albedo, metallic, roughness, F0, NdotV, a2,
                                  occlusion, shadow);
         }
+        if (noLightBlend > 0.0)
+            result = mix(result, unlitStart + ambientLight(vec3(0.7), albedo, metallic, roughness, F0, NdotV, occlusion),
+                         noLightBlend);
     }
 
     vec3 envSpecular = vec3(0.0);
