@@ -192,6 +192,9 @@ public:
   // Moves the scene's root entities by `change`, a rigid transform in the world (children follow through their parent).
   // What the scene gizmo applies each drag frame; one undo step per drag (the gizmo's checkpoint).
   void moveSceneRoots(Engine &engine, ComponentManager &componentManager, int sceneId, const glm::mat4 &change);
+  // Moves the active scene's area `index` by `step`: its box and, when its scene is open, that scene's roots with it
+  // (what the area's move gizmo does each drag frame; Alt+drag moves the box alone). Returns whether the content moved.
+  bool moveAreaWithContent(Engine &engine, ComponentManager &componentManager, int index, const glm::vec3 &step);
   // Areas with autoBounds follow their scene (once a frame, no undo step of their own).
   void updateAutoBounds(Engine &engine);
   // Moves an entity (and its subtree) to another open scene/layer with editor status messages (D5/D6).

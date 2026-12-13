@@ -495,3 +495,59 @@ TEST_CASE(world_starting_another_world_forgets_the_pins) {
     CHECK(!engine.isStreamingAreaPinned(kAreaA));
   });
 }
+
+// The area's move gizmo carries the area: its box and its scene's roots by the same step, both in one undo step
+TEST_CASE(area_move_carries_its_content_and_one_undo_restores_both) {
+  auto root = std::make_shared<Entity>(-1);
+  auto start = std::make_shared<float>(0.0f);
+  auto parentFile = std::make_shared<std::string>();
+  steps.step(0, [&engine]() {
+    editorOf(engine);
+    const int parent = engine.getEntityManager().openScene("", "");
+    engine.getEntityManager().setActiveScene(parent);
+    engine.loadSceneAdditive(kAreaA);
+  });
+  steps.until([&engine]() { return sceneOpen(engine, kAreaA); }, "area A to open", 120,
+              [&engine, root, start, parentFile]() {
+                const int sceneId = sceneIdOf(engine, kAreaA);
+                for (Entity entity : engine.getEntityManager().entitiesOf(sceneId))
+                  if (!engine.getComponentManager().has<Parent>(entity) && engine.tryGet<Transform>(entity)) {
+                    *root = entity;
+                    break;
+                  }
+                CHECK(*root != -1);
+                if (*root == -1)
+                  return;
+                *start = engine.tryGet<Transform>(*root)->position.x;
+                SceneWorld world;
+                SceneArea area;
+                area.scene = kAreaA;
+                area.load = AreaLoadMode::Always;
+                area.hasBounds = true;
+                area.min = glm::vec3(0.0f);
+                area.max = glm::vec3(1.0f);
+                world.areas.push_back(area);
+                *parentFile = testing::tempDir("area_move_content") + "/parent.json";
+                CHECK(engine.saveScene(*parentFile));
+                CHECK(engine.setSceneWorld(*parentFile, world, /*recordUndo=*/false));
+                CHECK(engine.saveOpenScene(*parentFile));
+                // Two drag frames of one drag (the gizmo's checkpoint)
+                auto &editor = editorOf(engine);
+                engine.beginCheckpoint();
+                CHECK(editor.moveAreaWithContent(engine, engine.getComponentManager(), 0, glm::vec3(4.0f, 0.0f, 0.0f)));
+                CHECK(editor.moveAreaWithContent(engine, engine.getComponentManager(), 0, glm::vec3(6.0f, 0.0f, 0.0f)));
+                engine.endCheckpoint();
+                CHECK_NEAR(engine.tryGet<Transform>(*root)->position.x, *start + 10.0f, 1e-4f);
+                CHECK_NEAR(engine.sceneWorld(*parentFile).areas[0].min.x, 10.0f, 1e-4f);
+                CHECK_NEAR(engine.sceneWorld(*parentFile).areas[0].max.x, 11.0f, 1e-4f);
+                CHECK(engine.isSceneDirty(*parentFile));
+                CHECK(engine.isSceneDirty(kAreaA));
+              });
+  steps.step(0, [&engine]() { engine.undo(); });
+  steps.step(2, [&engine, root, start, parentFile]() {
+    CHECK_NEAR(engine.tryGet<Transform>(*root)->position.x, *start, 1e-4f);
+    CHECK_NEAR(engine.sceneWorld(*parentFile).areas[0].min.x, 0.0f, 1e-4f);
+    CHECK(!engine.isSceneDirty(*parentFile));
+    CHECK(!engine.isSceneDirty(kAreaA));
+  });
+}

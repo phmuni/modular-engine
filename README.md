@@ -2237,7 +2237,8 @@ volumetric fog is not changed by areas; SSR's fallback uses the blended sky auto
 **Editing.** The Scene Explorer shows the open scene with its **Environment** and its **Areas (n)**: a loaded area lists
 its entities, an unloaded one is greyed, with Load and Unload. Selecting a scene or an area shows its section in
 Properties (Save, Save As, Unload; the area's load mode, distances, auto bounds and margin, and environment), and its
-gizmo moves the scene's or the box's content (one undo step per drag). Right-click an area to Rename or Delete it (its
+gizmo moves it: a scene's roots, or an area with its content (its box and its loaded scene together, both files
+marked to save; Alt+drag moves the box alone, R resizes it; an unloaded area moves its box only). One undo step per drag. Right-click an area to Rename or Delete it (its
 file stays). Opening an area's file on its own asks whether to open its scene instead or **Edit Area Alone**. A new area
 stays in memory until its scene is saved.
 

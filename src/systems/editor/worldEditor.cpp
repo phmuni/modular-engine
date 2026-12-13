@@ -5,6 +5,7 @@
 #include "components/camera.h"
 #include "foundation/core/engine.h"
 #include "systems/cameraSystem.h"
+#include "systems/sceneSerializer.h"
 #include <ImGuizmo.h>
 #include <imgui/imgui_internal.h>
 #include <glm/gtc/matrix_transform.hpp>
@@ -89,13 +90,17 @@ void EditorUISystem::renderWorldAreaGizmo(Engine &engine, SystemManager &systemM
         continue;
       drawList->AddLine(fromClip(corners[a]), fromClip(corners[b]), IM_COL32(255, 230, 80, 255), 2.0f);
     }
-  // Its label: a trigger box, which moving does not move the scene's content
+  // Its label: what the move does (the area and its content, or the box alone with Alt or while the area is not open)
+  ImGuiIO &io = ImGui::GetIO();
+  const bool contentOpen =
+      entities.findSceneByKey(SceneSerializer::sceneKey(sa.scene)) != -1;
   const glm::vec4 centreClip = toClip * glm::vec4((low + high) * 0.5f, 1.0f);
   if (centreClip.w > 0.01f)
     drawList->AddText(ImVec2(fromClip(centreClip).x + 6.0f, fromClip(centreClip).y - 6.0f), IM_COL32(255, 230, 80, 255),
-                      "Area bounds: moving it does not move the area's content");
+                      !contentOpen ? "Area (not loaded): moving it moves the box only"
+                      : io.KeyAlt  ? "Area box alone: the content stays"
+                                   : "Area: moves with its content (Alt: the box alone, R: resize the box)");
 
-  ImGuiIO &io = ImGui::GetIO();
   if (!io.WantTextInput && !ImGuizmo::IsUsing()) {
     if (ImGui::IsKeyPressed(ImGuiKey_W, false))
       m_gizmoOperation = GizmoOperation::Move;
@@ -126,6 +131,11 @@ void EditorUISystem::renderWorldAreaGizmo(Engine &engine, SystemManager &systemM
                          glm::value_ptr(matrix), nullptr, snapping ? snap : nullptr);
     if (matrix != before) {
       const glm::vec3 step = glm::vec3(matrix[3]) - centre;
+      // The area with its content, unless Alt asks for the box alone (or the content is not open to move)
+      if (!io.KeyAlt && contentOpen) {
+        moveAreaWithContent(engine, componentManager, m_selectedSceneArea, step);
+        return;
+      }
       newLow = low + step;
       newHigh = high + step;
       moved = true;
@@ -151,6 +161,28 @@ void EditorUISystem::renderWorldAreaGizmo(Engine &engine, SystemManager &systemM
     edited.areas[m_selectedSceneArea].autoBounds = false;
     engine.setSceneWorld(activeScene->path, edited);
   }
+}
+
+bool EditorUISystem::moveAreaWithContent(Engine &engine, ComponentManager &componentManager, int index,
+                                         const glm::vec3 &step) {
+  if (engine.isTesting())
+    return false; // the scene is the game's while it is played
+  const EntityManager &entities = engine.getEntityManager();
+  const EntityManager::Scene *activeScene = entities.findScene(entities.activeScene());
+  if (!activeScene || index < 0 || index >= static_cast<int>(activeScene->world.areas.size()))
+    return false;
+  const SceneArea &area = activeScene->world.areas[index];
+  const int contentId = entities.findSceneByKey(SceneSerializer::sceneKey(area.scene));
+  // The content first: an area with autoBounds then has its box follow it, as for any edit of its scene
+  if (contentId != -1)
+    moveSceneRoots(engine, componentManager, contentId, glm::translate(glm::mat4(1.0f), step));
+  if (area.hasBounds) {
+    SceneWorld edited = activeScene->world;
+    edited.areas[index].min += step;
+    edited.areas[index].max += step;
+    engine.setSceneWorld(activeScene->path, edited);
+  }
+  return contentId != -1;
 }
 
 void EditorUISystem::loadAndPinArea(Engine &engine, const std::string &scene) {
