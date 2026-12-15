@@ -3,10 +3,12 @@
 #include "components/cubemap.h"
 #include "components/skybox.h"
 #include "describe.h"
+#include "foundation/core/config.h"
 #include "foundation/core/engine.h"
 #include "picture.h"
 #include "rendering/cubemaps.h"
 #include "systems/renderSystem.h"
+#include "systems/stateSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -16,6 +18,7 @@
 #include <fstream>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace {
 const char *const kBlueSky = "../tests/fixtures/sky/sky_blue.hdr";
@@ -548,5 +551,111 @@ TEST_CASE(area_sky_shows_at_once_when_ready_with_the_scene_load) {
   steps.step(2, [shot] {
     const glm::vec3 sky = centerOf(shot);
     CHECK(sky.x > sky.z * 2.0f); // the area's red sky, not the scene's blue fading out
+  });
+}
+
+namespace {
+// A world of `count` area skies, each a copy of the red sky (so each is its own cache entry). With `overlap` every
+// area covers the origin, where the tests put the camera; without it they sit far from it, one after another.
+SceneWorld manyAreaSkies(const std::string &dir, int count, bool overlap, std::vector<std::string> &skies) {
+  SceneWorld world;
+  const std::string red = EngineConfig::resolveAsset(kRedSky);
+  for (int i = 0; i < count; ++i) {
+    const std::string sky = dir + "/sky_" + std::to_string(i) + ".hdr";
+    std::filesystem::copy_file(red, sky, std::filesystem::copy_options::overwrite_existing);
+    skies.push_back(sky);
+    SceneArea area;
+    area.scene = writeFile(dir, "area_" + std::to_string(i) + ".json",
+                           R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+    area.load = AreaLoadMode::Always;
+    area.hasBounds = true;
+    const glm::vec3 center = overlap ? glm::vec3(0.0f) : glm::vec3(1000.0f + 100.0f * i, 0.0f, 0.0f);
+    area.min = center - glm::vec3(10.0f);
+    area.max = center + glm::vec3(10.0f);
+    area.environment.enabled = true;
+    area.environment.blendDistance = 2.0f;
+    area.environment.priority = i;
+    area.environment.overrideSky = true;
+    area.environment.skyPath = sky;
+    world.areas.push_back(std::move(area));
+  }
+  return world;
+}
+
+int readySkies(Engine &engine, const std::vector<std::string> &skies) {
+  int ready = 0;
+  for (const std::string &sky : skies)
+    ready += renderOf(engine).areaSkyReady(sky) ? 1 : 0;
+  return ready;
+}
+} // namespace
+
+TEST_CASE(area_sky_rebuilds_its_lighting_when_gamma_changes) {
+  const std::string dir = testing::tempDir("area_sky_gamma");
+  const std::string areaFile =
+      writeFile(dir, "area.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+  const std::string mainFile = writeFile(dir, "main.json", kMainSceneJson);
+
+  engine.loadScene(mainFile);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "main scene loaded", 300);
+  steps.step(0, [&engine, mainFile, areaFile] {
+    engine.camera().lookAt(glm::vec3(0.0f, 2.0f, 0.0f), glm::vec3(0.0f, 2.0f, -5.0f));
+    SceneWorld world = makeSingleAreaWorld(areaFile, glm::vec3(-5.0f), glm::vec3(5.0f), 2.0f, kRedSky);
+    CHECK(engine.setSceneWorld(mainFile, world));
+  });
+  steps.until([&engine] { return renderOf(engine).areaSkyReady(kRedSky); }, "area sky ready", 300);
+  steps.step(2, [&engine] {
+    CHECK_EQ(renderOf(engine).areaSkyBuildCount(), 1);
+    const bool gamma = engine.getSystemManager().getSystem<StateSystem>().isToggled(Toggle::GammaCorrect);
+    engine.setState(Toggle::GammaCorrect, !gamma);
+  });
+  // The old maps stay in use while the new ones are made: the sky never drops out
+  steps.until(
+      [&engine] {
+        CHECK(renderOf(engine).areaSkyReady(kRedSky));
+        return renderOf(engine).areaSkyBuildCount() == 2;
+      },
+      "area sky rebuilt", 300);
+  steps.step(20, [&engine] {
+    CHECK(renderOf(engine).areaSkyReady(kRedSky));
+    CHECK_EQ(renderOf(engine).areaSkyBuildCount(), 2); // once, not every frame
+  });
+}
+
+TEST_CASE(area_sky_decodes_at_most_two_images_at_once) {
+  const std::string dir = testing::tempDir("area_sky_decode_cap");
+  const std::string mainFile = writeFile(dir, "main.json", kMainSceneJson);
+  auto skies = std::make_shared<std::vector<std::string>>();
+
+  engine.loadScene(mainFile);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "main scene loaded", 300);
+  steps.step(0, [&engine, mainFile, dir, skies] {
+    CHECK(engine.setSceneWorld(mainFile, manyAreaSkies(dir, 6, false, *skies)));
+  });
+  steps.until([&engine, skies] { return readySkies(engine, *skies) == 6; }, "every area sky ready", 600);
+  steps.step(1, [&engine] {
+    CHECK(renderOf(engine).areaSkyPeakDecodes() >= 1);
+    CHECK(renderOf(engine).areaSkyPeakDecodes() <= 2);
+    CHECK_EQ(renderOf(engine).areaSkyDecodesInFlight(), 0);
+    CHECK_EQ(renderOf(engine).areaSkyBuildCount(), 6);
+  });
+}
+
+TEST_CASE(area_sky_near_the_focus_is_never_evicted) {
+  const std::string dir = testing::tempDir("area_sky_in_use");
+  const std::string mainFile = writeFile(dir, "main.json", kMainSceneJson);
+  auto skies = std::make_shared<std::vector<std::string>>();
+
+  engine.loadScene(mainFile);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "main scene loaded", 300);
+  steps.step(0, [&engine, mainFile, dir, skies] {
+    engine.camera().lookAt(glm::vec3(0.0f, 2.0f, 0.0f), glm::vec3(0.0f, 2.0f, -5.0f));
+    // More skies around the camera than the cache keeps (8)
+    CHECK(engine.setSceneWorld(mainFile, manyAreaSkies(dir, 10, true, *skies)));
+  });
+  steps.until([&engine, skies] { return readySkies(engine, *skies) == 10; }, "every area sky ready", 600);
+  steps.step(30, [&engine, skies] {
+    CHECK_EQ(readySkies(engine, *skies), 10);
+    CHECK_EQ(renderOf(engine).areaSkyBuildCount(), 10); // none evicted and built again
   });
 }

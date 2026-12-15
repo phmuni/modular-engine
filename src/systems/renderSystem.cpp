@@ -25,6 +25,7 @@
 #include "systems/transformSystem.h"
 #include "foundation/core/logger.h"
 #include <algorithm>
+#include <unordered_set>
 #include <chrono>
 #include <glm/ext/matrix_clip_space.hpp>
 #include <glm/ext/matrix_transform.hpp>
@@ -975,6 +976,9 @@ void RenderSystem::shutdownAreaSkyCache() {
     }
   }
   m_areaSkyCache.clear();
+  if (!m_retiredAreaSkyTextures.empty())
+    glDeleteTextures(static_cast<GLsizei>(m_retiredAreaSkyTextures.size()), m_retiredAreaSkyTextures.data());
+  m_retiredAreaSkyTextures.clear();
   m_areaSkySceneId = -1;
   m_areaSkyScenePaths.clear();
   m_activeSlotAPath.clear();
@@ -989,6 +993,14 @@ int RenderSystem::areaSkyCount(AreaSkyState state) const {
     if (entry.state == state)
       ++count;
   }
+  return count;
+}
+
+int RenderSystem::areaSkyDecodesInFlight() const {
+  int count = 0;
+  for (const auto &[path, entry] : m_areaSkyCache)
+    if (entry.decodeFuture.valid())
+      ++count;
   return count;
 }
 
@@ -1008,26 +1020,38 @@ bool RenderSystem::areaSkyReady(const std::string &path) const {
 }
 
 void RenderSystem::evictAreaSkyCache() {
+  if (m_areaSkyCache.size() <= kMaxAreaSkyEntries)
+    return;
+  // Every sky the focus is near is kept, not only the two in the slots: evicting one would decode and build it again
+  // the next frame, over and over. The cache then holds more than kMaxAreaSkyEntries until the focus moves on.
+  std::unordered_set<std::string> inUse{m_activeSlotAPath, m_activeSlotBPath};
+  for (const SkyCandidate &cand : m_areaEnv.skies)
+    inUse.insert(EngineConfig::resolveAsset(cand.path));
   while (m_areaSkyCache.size() > kMaxAreaSkyEntries) {
     auto victim = m_areaSkyCache.end();
     for (auto it = m_areaSkyCache.begin(); it != m_areaSkyCache.end(); ++it) {
-      if (it->second.state != AreaSkyState::Ready)
+      if (it->second.state != AreaSkyState::Ready || it->second.decodeFuture.valid())
         continue;
-      if (it->first == m_activeSlotAPath || it->first == m_activeSlotBPath)
+      if (inUse.count(it->first))
         continue;
       if (victim == m_areaSkyCache.end() || it->second.lastUsedFrame < victim->second.lastUsedFrame)
         victim = it;
     }
     if (victim == m_areaSkyCache.end())
       break;
+    // Deleted next frame: the cube map array may still name it until setSky runs later in this frame
     if (victim->second.prefiltered)
-      glDeleteTextures(1, &victim->second.prefiltered);
+      m_retiredAreaSkyTextures.push_back(victim->second.prefiltered);
     m_areaSkyCache.erase(victim);
   }
 }
 
 void RenderSystem::updateAreaSkyCache(ResourceSystem &resourceSystem, bool gammaCorrect) {
   ++m_areaSkyFrame;
+  if (!m_retiredAreaSkyTextures.empty()) {
+    glDeleteTextures(static_cast<GLsizei>(m_retiredAreaSkyTextures.size()), m_retiredAreaSkyTextures.data());
+    m_retiredAreaSkyTextures.clear();
+  }
 
   // Advance 0.5 s appear fade for entries that became ready while the focus was in their blend zone
   const auto nowWall = std::chrono::steady_clock::now();
@@ -1046,7 +1070,8 @@ void RenderSystem::updateAreaSkyCache(ResourceSystem &resourceSystem, bool gamma
     }
   }
 
-  auto kickPath = [&](const std::string &relPath, int maxSize) {
+  // Queues the decode; it starts below when fewer than kMaxAreaSkyDecodes run
+  auto kickPath = [&](const std::string &relPath) {
     if (relPath.empty())
       return;
     const std::string resolved = EngineConfig::resolveAsset(relPath);
@@ -1055,7 +1080,6 @@ void RenderSystem::updateAreaSkyCache(ResourceSystem &resourceSystem, bool gamma
     AreaSkyEntry entry;
     entry.state = AreaSkyState::Decoding;
     entry.lastUsedFrame = m_areaSkyFrame;
-    entry.decodeFuture = std::async(std::launch::async, Ibl::decode, resolved, maxSize);
     entry.panoramaTexture = resourceSystem.loadTexture(resolved);
     m_areaSkyCache.emplace(resolved, std::move(entry));
   };
@@ -1083,49 +1107,85 @@ void RenderSystem::updateAreaSkyCache(ResourceSystem &resourceSystem, bool gamma
     }
     if (currentPaths != m_areaSkyScenePaths) {
       m_areaSkyScenePaths = std::move(currentPaths);
-      const int maxSize = TextureUploader::maxTextureSize();
       for (const std::string &relPath : m_areaSkyScenePaths)
-        kickPath(relPath, maxSize);
+        kickPath(relPath);
     }
   }
-  if (!m_areaEnv.skies.empty()) {
-    int maxSize = 0;
-    for (const SkyCandidate &cand : m_areaEnv.skies) {
-      const std::string resolved = EngineConfig::resolveAsset(cand.path);
-      if (m_areaSkyCache.find(resolved) == m_areaSkyCache.end()) {
-        if (maxSize == 0)
-          maxSize = TextureUploader::maxTextureSize();
-        kickPath(cand.path, maxSize);
-      }
+  for (const SkyCandidate &cand : m_areaEnv.skies)
+    kickPath(cand.path);
+
+  // Maps built with the other gamma setting are rebuilt (the scene sky is too, see Ibl::update); they stay in use
+  // until the new ones are made, so the sky does not drop out meanwhile
+  std::vector<std::string> waiting; // queued paths, those the focus is near first
+  for (const SkyCandidate &cand : m_areaEnv.skies) {
+    const std::string resolved = EngineConfig::resolveAsset(cand.path);
+    auto it = m_areaSkyCache.find(resolved);
+    if (it != m_areaSkyCache.end() && std::find(waiting.begin(), waiting.end(), resolved) == waiting.end() &&
+        !it->second.decodeFuture.valid() &&
+        (it->second.state == AreaSkyState::Decoding ||
+         (it->second.state == AreaSkyState::Ready && it->second.gamma != gammaCorrect)))
+      waiting.push_back(resolved);
+  }
+  // Then first loads before rebuilds of skies far from the focus
+  for (const bool rebuilds : {false, true})
+    for (const auto &[path, entry] : m_areaSkyCache)
+      if (!entry.decodeFuture.valid() &&
+          (rebuilds ? entry.state == AreaSkyState::Ready && entry.gamma != gammaCorrect
+                    : entry.state == AreaSkyState::Decoding) &&
+          std::find(waiting.begin(), waiting.end(), path) == waiting.end())
+        waiting.push_back(path);
+  int running = areaSkyDecodesInFlight();
+  if (!waiting.empty() && running < kMaxAreaSkyDecodes) {
+    const int maxSize = TextureUploader::maxTextureSize();
+    for (const std::string &path : waiting) {
+      if (running >= kMaxAreaSkyDecodes)
+        break;
+      m_areaSkyCache.find(path)->second.decodeFuture = std::async(std::launch::async, Ibl::decode, path, maxSize);
+      ++running;
     }
+    m_areaSkyPeakDecodes = std::max(m_areaSkyPeakDecodes, running);
   }
 
   // At most one GPU map build per frame, outside any render pass
   for (auto &[path, entry] : m_areaSkyCache) {
-    if (entry.state != AreaSkyState::Decoding || !entry.decodeFuture.valid())
+    if ((entry.state != AreaSkyState::Decoding && entry.state != AreaSkyState::Ready) || !entry.decodeFuture.valid())
       continue;
     if (entry.decodeFuture.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
       continue;
+    const bool rebuild = entry.state == AreaSkyState::Ready;
     Ibl::DecodedImage decoded = entry.decodeFuture.get();
     if (!decoded.ok()) {
-      entry.state = AreaSkyState::Failed;
       LOG_W("[Ibl] Cannot read the area sky image %s: %s", path.c_str(), decoded.error.c_str());
+      if (rebuild)
+        entry.gamma = gammaCorrect; // keeps the maps it has; not tried again until the setting changes
+      else
+        entry.state = AreaSkyState::Failed;
       continue;
     }
     Ibl::Maps maps = m_ibl.buildMaps(decoded, gammaCorrect);
     if (!maps.ok()) {
-      entry.state = AreaSkyState::Failed;
       LOG_W("[Ibl] Cannot read the area sky image %s: failed to build maps", path.c_str());
+      if (rebuild)
+        entry.gamma = gammaCorrect;
+      else
+        entry.state = AreaSkyState::Failed;
       break;
     }
+    if (entry.prefiltered)
+      m_retiredAreaSkyTextures.push_back(entry.prefiltered);
     entry.irradianceTexels = std::move(maps.irradianceTexels);
     entry.prefiltered = maps.prefiltered;
+    entry.gamma = gammaCorrect;
     entry.revision = m_areaSkyNextRevision++;
     entry.state = AreaSkyState::Ready;
     entry.lastUsedFrame = m_areaSkyFrame;
     ++m_areaSkyBuildCount;
     m_lastAreaSkyDecodeMs = decoded.decodeMs;
     m_lastAreaSkyGpuMs = maps.gpuMs;
+    if (rebuild) {
+      LOG_I("[Ibl] Area sky lighting from %s rebuilt for the gamma setting in %.1f ms", path.c_str(), maps.gpuMs);
+      break;
+    }
     bool inBlendZone = false;
     for (const SkyCandidate &cand : m_areaEnv.skies) {
       if (EngineConfig::resolveAsset(cand.path) == path) {

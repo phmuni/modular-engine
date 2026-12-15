@@ -222,6 +222,9 @@ public:
   bool areaSkyReady(const std::string &path) const;
   AreaSkyState areaSkyState(const std::string &path) const;
   int areaSkyBuildCount() const { return m_areaSkyBuildCount; }
+  int areaSkyDecodesInFlight() const;
+  // The most area sky decodes that ran at once
+  int areaSkyPeakDecodes() const { return m_areaSkyPeakDecodes; }
   double lastAreaSkyDecodeMs() const { return m_lastAreaSkyDecodeMs; }
   double lastAreaSkyGpuMs() const { return m_lastAreaSkyGpuMs; }
   // Cubemaps (see cubemaps.h): their data, array and per-draw choice
@@ -584,9 +587,12 @@ private:
   template <typename SameRun, typename DrawRun> void drawInstanceRuns(SameRun sameRun, DrawRun drawRun);
 
   // Per-area sky IBL cache: decoded off the main thread, one GPU build per frame, LRU evicted past kMaxAreaSkyEntries.
+  // A Decoding entry without a future waits for a free decode (at most kMaxAreaSkyDecodes run at once, each image
+  // ~100 MB at 4K); a Ready entry with a future is being rebuilt (gamma changed) and keeps its maps until then.
   struct AreaSkyEntry {
     AreaSkyState state = AreaSkyState::Decoding;
     std::future<Ibl::DecodedImage> decodeFuture;
+    bool gamma = false; // the gamma setting its maps were built with
     std::vector<uint16_t> irradianceTexels;
     GLuint prefiltered = 0;
     uint32_t panoramaTexture = 0;
@@ -595,6 +601,10 @@ private:
     float appear = 0.0f; // fades 0->1 over 0.5 s when ready while focus is in its blend zone
   };
   static constexpr size_t kMaxAreaSkyEntries = 8;
+  static constexpr int kMaxAreaSkyDecodes = 2;
+  int m_areaSkyPeakDecodes = 0;
+  // Maps replaced by a rebuild, deleted the next frame, once the cube map array no longer names them
+  std::vector<GLuint> m_retiredAreaSkyTextures;
   std::unordered_map<std::string, AreaSkyEntry> m_areaSkyCache;
   int m_areaSkySceneId = -1;
   // When the active scene last changed: a sky ready soon after (kAreaSkyLoadWindow) is part of the load and shows at
