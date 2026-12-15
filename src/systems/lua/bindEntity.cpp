@@ -344,6 +344,18 @@ void LuaBindings::bindEntity() {
       },
       "resetHitbox", &GameEntity::resetHitbox,
 
+      // Material files; the optional last argument is a part, as for setColor: none means every part
+      "setMaterial", [](GameEntity &e, sol::optional<std::string> path, sol::optional<sol::object> part) {
+        if (part && part->is<std::string>())
+          return e.setMaterial(path.value_or(""), part->as<std::string>());
+        return e.setMaterial(path.value_or(""), part && part->is<int>() ? part->as<int>() : -1);
+      },
+      "material", [](GameEntity &e, sol::optional<sol::object> part) {
+        if (part && part->is<std::string>())
+          return e.material(part->as<std::string>());
+        return e.material(part && part->is<int>() ? part->as<int>() : 0);
+      },
+
       // Custom surface shaders; the optional last argument is a part, as for setColor: none means every part
       "setShader", [](GameEntity &e, sol::optional<std::string> path, sol::optional<sol::object> part) {
         if (part && part->is<std::string>())

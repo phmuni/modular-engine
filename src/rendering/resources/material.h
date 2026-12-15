@@ -86,6 +86,11 @@ public:
   // Custom surface shader (see customShader.h): the asset path of its file ("" for the standard shader; the shader
   // handle then runs it, or the standard shader when the file did not compile) and the values for its uniforms.
   // Set through ResourceSystem::setMaterialShader and setMaterialShaderParam, which keep the handle in step.
+  // The material file (assets/materials/*.mat.json) this material is, or was copied from when one entity changed it
+  // (see ResourceSystem::loadMaterialFile); "" for a material from a model file. Copies keep it.
+  const std::string &getSourceFile() const { return m_sourceFile; }
+  void setSourceFile(std::string path) { m_sourceFile = std::move(path); }
+
   const std::string &getShaderPath() const { return m_shaderPath; }
   void setShaderPath(std::string path) { m_shaderPath = std::move(path); }
   void setShaderBlend(bool blend) { m_shaderBlend = blend; }
@@ -114,6 +119,7 @@ private:
   bool m_screenReflections = true;
   float m_refraction = 0.0f;
   std::string m_shaderPath;
+  std::string m_sourceFile;
   bool m_shaderBlend = false;
   std::map<std::string, ShaderParam> m_shaderParams;
 };

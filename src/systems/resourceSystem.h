@@ -12,6 +12,8 @@
 #include <future>
 #include <glm/glm.hpp>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -86,6 +88,9 @@ private:
 
   // How many model slots use each material, recounted every frame by collectUnusedMaterials()
   std::unordered_map<uint32_t, uint32_t> m_materialUses;
+  // Material files by canonical path, and the ones that could not be read (warned once)
+  std::unordered_map<std::string, uint32_t> m_materialFiles;
+  std::unordered_set<std::string> m_failedMaterialFiles;
   std::vector<uint32_t> m_pinnedMaterials;
   bool m_hasBlendMaterials = false;
   std::unordered_map<uint32_t, uint32_t> m_maskVariants;
@@ -204,6 +209,8 @@ public:
   // or when the shader has no vertex())
   uint32_t customMotionHandle(uint32_t shaderHandle);
   bool hasCustomShaders() const { return !m_customByHandle.empty(); }
+  // Points the material at the shader its path and alpha mode call for, after either changed in place
+  void refreshMaterialShader(uint32_t handle) { useShaderOf(getMaterial(handle)); }
   // The shader file in use under this path (null when no material asked for it yet)
   const CustomShader *findCustomShader(std::string_view path) const;
   // Compiles again the files that changed on disk since they were read (a fixed typo shows at once; an edit that does
@@ -211,6 +218,22 @@ public:
   bool reloadChangedShaders();
   // Counts every change of which shader a material draws with, so the renderer groups its draws again
   uint32_t shaderRevision() const { return m_shaderRevision; }
+
+  // Material files (assets/materials/*.mat.json, see materialFile.h): read once and shared by every part that uses
+  // them, so a change to the file's material shows on all of them; a part changed on its own gets a copy first
+  // (ensureOwnMaterial), which remembers the file (Material::getSourceFile). Paths are relative to assets/.
+  // The shared material of the file, or nothing (with one warning) when it cannot be read
+  std::optional<uint32_t> loadMaterialFile(std::string_view path);
+  // The file a shared material handle was read from, "" for any other material (copies included)
+  std::string materialFilePath(uint32_t handle) const;
+  // Writes the material as a material file; false (with a warning) when the file cannot be written
+  bool saveMaterialFile(uint32_t handle, std::string_view path);
+  // Gives a part (submesh -1: every part) the file's shared material; "" gives it back the model file's own material.
+  // Returns false, changing nothing, when the file cannot be read or the part does not exist.
+  bool setMaterial(Entity entity, int submesh, std::string_view path);
+  // The material file a part uses or was copied from ("" for the model file's own material, or no such part)
+  std::string getMaterialFile(Entity entity, int submesh);
+  static std::string canonicalMaterialPath(std::string_view path) { return canonicalShaderPath(path); }
 
   // Material
   uint32_t createMaterial(uint32_t shaderHandle);

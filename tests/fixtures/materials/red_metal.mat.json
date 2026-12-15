@@ -1,0 +1,7 @@
+{
+  "format": "modular-engine-material",
+  "version": 1,
+  "color": [1, 0, 0],
+  "metallic": 0.75,
+  "roughness": 0.25
+}

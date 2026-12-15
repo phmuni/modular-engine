@@ -377,6 +377,34 @@ void GameEntity::resetHitbox() {
     m_engine->resetHitbox(m_id);
 }
 
+bool GameEntity::setMaterial(const std::string &path, int submesh) {
+  if (!m_engine || !m_engine->has<Model>(m_id))
+    return false;
+  if (!m_engine->getSystemManager().getSystem<ResourceSystem>().setMaterial(m_id, submesh, path))
+    return false;
+  m_engine->getSystemManager().getSystem<RenderSystem>().markBatchesDirty();
+  return true;
+}
+
+bool GameEntity::setMaterial(const std::string &path, const std::string &part) {
+  if (!m_engine || !m_engine->has<Model>(m_id))
+    return false;
+  const int submesh = m_engine->getSystemManager().getSystem<ResourceSystem>().findSubmesh(m_id, part);
+  return submesh >= 0 && setMaterial(path, submesh);
+}
+
+std::string GameEntity::material(int submesh) const {
+  return m_engine ? m_engine->getSystemManager().getSystem<ResourceSystem>().getMaterialFile(m_id, submesh)
+                  : std::string();
+}
+
+std::string GameEntity::material(const std::string &part) const {
+  if (!m_engine || !m_engine->has<Model>(m_id))
+    return std::string();
+  const int submesh = m_engine->getSystemManager().getSystem<ResourceSystem>().findSubmesh(m_id, part);
+  return submesh >= 0 ? material(submesh) : std::string();
+}
+
 void GameEntity::setShader(const std::string &path, int submesh) {
   if (!m_engine || !m_engine->has<Model>(m_id))
     return;

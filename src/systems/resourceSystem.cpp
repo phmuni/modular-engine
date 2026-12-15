@@ -12,6 +12,7 @@
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/shader.h"
 #include "rendering/resources/textureUploader.h"
+#include "systems/materialFile.h"
 #include <SDL3/SDL_timer.h>
 #include <fstream>
 #include <sstream>
@@ -446,6 +447,103 @@ void ResourceSystem::ensureOwnMaterial(uint32_t &handle) {
   handle = newHandle;
 }
 
+std::optional<uint32_t> ResourceSystem::loadMaterialFile(std::string_view path) {
+  const std::string canonical = canonicalMaterialPath(path);
+  if (canonical.empty())
+    return std::nullopt;
+  if (auto it = m_materialFiles.find(canonical); it != m_materialFiles.end())
+    return it->second;
+  if (m_failedMaterialFiles.count(canonical))
+    return std::nullopt;
+
+  std::ifstream in(EngineConfig::resolveAsset(canonical));
+  nlohmann::json data = in ? nlohmann::json::parse(in, nullptr, false) : nlohmann::json();
+  if (!in || data.is_discarded() || !data.is_object()) {
+    LOG_W("[Material] Cannot read the material file %s%s", canonical.c_str(),
+          in ? " (not a JSON object)" : "");
+    m_failedMaterialFiles.insert(canonical);
+    return std::nullopt;
+  }
+  const uint32_t handle = createMaterial(getMaterial(0).getShaderHandle());
+  MaterialFile::apply(*this, handle, data, canonical);
+  Material &material = getMaterial(handle);
+  material.setSourceFile(canonical);
+  m_hasBlendMaterials = m_hasBlendMaterials || material.getAlphaMode() == AlphaMode::Blend;
+  m_materialFiles[canonical] = handle;
+  ++m_materialUses[handle]; // the file's own use: a part that changes it gets a copy
+  return handle;
+}
+
+std::string ResourceSystem::materialFilePath(uint32_t handle) const {
+  for (const auto &[path, cached] : m_materialFiles)
+    if (cached == handle)
+      return path;
+  return {};
+}
+
+bool ResourceSystem::saveMaterialFile(uint32_t handle, std::string_view path) {
+  const std::string canonical = canonicalMaterialPath(path);
+  if (canonical.empty()) {
+    LOG_W("[Material] Cannot write a material file without a path");
+    return false;
+  }
+  const std::string resolved = EngineConfig::resolveAsset(canonical);
+  const nlohmann::json data = MaterialFile::toJson(*this, getMaterial(handle), canonical);
+  std::error_code ignored;
+  std::filesystem::create_directories(std::filesystem::path(resolved).parent_path(), ignored);
+  std::ofstream out(resolved);
+  if (!out || !(out << data.dump(2) << '\n')) {
+    LOG_W("[Material] Cannot write the material file %s", resolved.c_str());
+    return false;
+  }
+  m_failedMaterialFiles.erase(canonical);
+  // The file's shared material takes the saved values, so every part using the file shows them at once, as a load
+  // would; the parts with copies of their own keep them
+  if (auto cached = m_materialFiles.find(canonical); cached != m_materialFiles.end() && cached->second != handle) {
+    Material &shared = getMaterial(cached->second);
+    shared = getMaterial(handle);
+    shared.setSourceFile(canonical);
+    m_hasBlendMaterials = m_hasBlendMaterials || shared.getAlphaMode() == AlphaMode::Blend;
+    ++m_shaderRevision; // its shader may have changed: the renderer groups its draws again
+  }
+  return true;
+}
+
+bool ResourceSystem::setMaterial(Entity entity, int submesh, std::string_view path) {
+  auto *model = m_componentManager.tryGet<Model>(entity);
+  if (!model)
+    return false;
+  if (submesh >= static_cast<int>(model->materialHandles.size())) {
+    LOG_W("[Material] Entity %d has no part %d", entity, submesh);
+    return false;
+  }
+  std::optional<uint32_t> shared;
+  if (!path.empty() && !(shared = loadMaterialFile(path)))
+    return false;
+  const std::vector<uint32_t> *original = getModelMaterials(model->meshHandle, getMaterial(0).getShaderHandle());
+  for (size_t i = 0; i < model->materialHandles.size(); ++i) {
+    if (submesh >= 0 && static_cast<int>(i) != submesh)
+      continue;
+    uint32_t &handle = model->materialHandles[i];
+    const uint32_t next = shared ? *shared : original && i < original->size() ? (*original)[i] : 0;
+    if (handle == next)
+      continue;
+    if (auto uses = m_materialUses.find(handle); uses != m_materialUses.end() && uses->second > 0)
+      --uses->second;
+    ++m_materialUses[next];
+    handle = next;
+  }
+  m_hasBlendMaterials = m_hasBlendMaterials || (shared && getMaterial(*shared).getAlphaMode() == AlphaMode::Blend);
+  return true;
+}
+
+std::string ResourceSystem::getMaterialFile(Entity entity, int submesh) {
+  const auto *model = m_componentManager.tryGet<Model>(entity);
+  if (!model || submesh < 0 || submesh >= static_cast<int>(model->materialHandles.size()))
+    return {};
+  return getMaterial(model->materialHandles[submesh]).getSourceFile();
+}
+
 void ResourceSystem::collectUnusedMaterials() {
   m_materialUses.clear();
   for (const auto &[key, handles] : m_modelMaterials)
@@ -456,6 +554,8 @@ void ResourceSystem::collectUnusedMaterials() {
       ++m_materialUses[handle];
   });
   for (uint32_t handle : m_pinnedMaterials)
+    ++m_materialUses[handle];
+  for (const auto &[path, handle] : m_materialFiles)
     ++m_materialUses[handle];
 
   // Handle 0 is the default material and always stays

@@ -177,6 +177,17 @@ public:
   std::vector<SweepHit> sweep(bool active = true);
   void resetHitbox();
 
+  // Material files (assets/materials/*.mat.json, see systems/materialFile.h): a shader with its values, the color, the
+  // textures and the PBR values, shared by every part that uses the file. setMaterial gives the part (every part
+  // without one) the file's shared material; changing that part afterwards (setColor, setShader...) gives this entity a
+  // copy of it, leaving the others as they are. "" gives back the model file's own material. A file that cannot be read
+  // is a warning and changes nothing; returns whether the material was set.
+  bool setMaterial(const std::string &path, int submesh = -1);
+  bool setMaterial(const std::string &path, const std::string &part);
+  // The material file a part uses, or was copied from ("" for the model file's own material)
+  std::string material(int submesh = 0) const;
+  std::string material(const std::string &part) const;
+
   // Custom surface shaders (see rendering/resources/customShader.h and the README): a GLSL file in assets/ with a
   // surface() and/or vertex() function that the engine adds to its lit shader, so lights, shadows and fog still apply.
   // `submesh` is the model's part, counting from 0 as the editor lists them; -1 means every part; a `part` is an OBJ

@@ -452,6 +452,19 @@ function Entity:sweep(active) end
 ---Clears the current swing's hit list and previous blade pose so the next sweep starts fresh.
 function Entity:resetHitbox() end
 
+---Gives a part the shared material of a material file (assets/materials/*.mat.json: a shader with its values, the
+---color, the textures and the PBR values). Every part using the file shows a change to it; changing this part
+---afterwards (setColor, setShader...) gives this entity its own copy. A file that cannot be read is a warning.
+---@param path? string Relative to assets/ ("materials/brick.mat.json"); nil or "" gives back the model file's own material
+---@param part? integer|string Only this part of the model: a submesh number (from 0, as the editor lists them) or the name of an OBJ object/group or glTF node; every part without it
+---@return boolean set Whether the material was set
+function Entity:setMaterial(path, part) end
+
+---The material file a part uses or was copied from ("" for the model file's own material).
+---@param part? integer|string A submesh number (from 0, as the editor lists them) or the name of an OBJ object/group or glTF node; the first part by default
+---@return string
+function Entity:material(part) end
+
 ---Draws a part (or all of them) of its model with a custom surface shader: a .glsl file with a
 ---`void surface(inout Surface s)` and/or `void vertex(inout VertexData v)` function that the engine adds to its lit
 ---shader, so lights, shadows and fog still apply (see "Custom surface shaders" in the README; examples in

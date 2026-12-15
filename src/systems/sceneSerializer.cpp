@@ -15,6 +15,7 @@
 #include "components/componentJson.h"
 #include "systems/cameraSystem.h"
 #include "systems/lightSystem.h"
+#include "systems/materialFile.h"
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
 #include "systems/sceneSystem.h"
@@ -114,39 +115,21 @@ std::string compactNumberArrays(const std::string &text) {
   return result;
 }
 
-// A custom shader value as JSON: a number, an array of 2 to 4 numbers, or a texture's path
-nlohmann::json shaderValueToJson(const ShaderValue &value) {
-  using json = nlohmann::json;
-  if (const float *number = std::get_if<float>(&value))
-    return *number;
-  if (const glm::vec2 *v = std::get_if<glm::vec2>(&value))
-    return json::array({v->x, v->y});
-  if (const glm::vec3 *v = std::get_if<glm::vec3>(&value))
-    return json::array({v->x, v->y, v->z});
-  if (const glm::vec4 *v = std::get_if<glm::vec4>(&value))
-    return json::array({v->x, v->y, v->z, v->w});
-  return std::get<std::string>(value);
-}
+using MaterialFile::shaderValueFromJson;
+using MaterialFile::shaderValueToJson;
 
-std::optional<ShaderValue> shaderValueFromJson(const nlohmann::json &data) {
-  if (data.is_number())
-    return data.get<float>();
-  if (data.is_string())
-    return data.get<std::string>();
-  if (data.is_array() && data.size() >= 2 && data.size() <= 4) {
-    float v[4] = {0, 0, 0, 0};
-    for (size_t i = 0; i < data.size(); ++i) {
-      if (!data[i].is_number())
-        return std::nullopt;
-      v[i] = data[i].get<float>();
-    }
-    if (data.size() == 2)
-      return glm::vec2(v[0], v[1]);
-    if (data.size() == 3)
-      return glm::vec3(v[0], v[1], v[2]);
-    return glm::vec4(v[0], v[1], v[2], v[3]);
+// Whether two materials give their custom shader the same values
+bool sameShaderParams(const Material &a, const Material &b) {
+  const auto &pa = a.getShaderParams();
+  const auto &pb = b.getShaderParams();
+  if (pa.size() != pb.size())
+    return false;
+  for (const auto &[name, param] : pa) {
+    auto it = pb.find(name);
+    if (it == pb.end() || !(it->second.value == param.value))
+      return false;
   }
-  return std::nullopt;
+  return true;
 }
 
 GLuint textureIn(const Material &material, TextureSlot slot) {
@@ -648,17 +631,26 @@ std::optional<SceneSerializer::json> SceneSerializer::saveModel(Entity entity) c
   json parts = json::array();
   for (size_t i = 0; i < model->materialHandles.size(); ++i) {
     const uint32_t originalHandle = original && i < original->size() ? (*original)[i] : 0;
-    const bool materialChanged = model->materialHandles[i] != originalHandle;
+    // A part on a material file is written as the file, plus what this entity changed on its copy of it
+    const std::string &file = resources.getMaterial(model->materialHandles[i]).getSourceFile();
+    const bool fileChanged = file != resources.getMaterial(originalHandle).getSourceFile();
+    uint32_t baseHandle = originalHandle;
+    if (fileChanged && !file.empty())
+      if (std::optional<uint32_t> shared = resources.loadMaterialFile(file))
+        baseHandle = *shared;
+    const bool materialChanged = model->materialHandles[i] != baseHandle;
     const bool visible = model->isPartVisible(i);
-    if (!materialChanged && visible)
+    if (!materialChanged && !fileChanged && visible)
       continue;
 
     json part;
     if (!visible)
       part["visible"] = false;
+    if (fileChanged)
+      part["material"] = file;
     if (materialChanged) {
       const Material &now = resources.getMaterial(model->materialHandles[i]);
-      const Material &before = resources.getMaterial(originalHandle);
+      const Material &before = resources.getMaterial(baseHandle);
 
       for (const auto &[slot, name] : kTextureSlots) {
         GLuint texture = textureIn(now, slot);
@@ -684,7 +676,7 @@ std::optional<SceneSerializer::json> SceneSerializer::saveModel(Entity entity) c
         part["screenReflections"] = now.screenReflections();
       if (now.getRefraction() > 0.0f || before.getRefraction() > 0.0f)
         part["refraction"] = now.getRefraction();
-      if (!now.getShaderPath().empty()) {
+      if (now.getShaderPath() != before.getShaderPath() || !sameShaderParams(now, before)) {
         part["shader"] = now.getShaderPath();
         json params = json::object();
         for (const auto &[paramName, param] : now.getShaderParams())
@@ -734,6 +726,13 @@ void SceneSerializer::loadModel(Entity entity, const json &data) {
     }
     if (part.contains("visible") && part["visible"].is_boolean())
       loadedModel.setPartVisible(static_cast<size_t>(index), part["visible"].get<bool>());
+    // The material file first: the settings below change this entity's copy of it
+    if (part.contains("material")) {
+      if (part["material"].is_string())
+        resources.setMaterial(entity, index, part["material"].get<std::string>());
+      else
+        LOG_W("[SceneSerializer] %s part %d: \"material\" should be a material file's path", data.at("path").get<std::string>().c_str(), index);
+    }
     if (part.contains("color"))
       resources.setSolidColor(entity, index, part["color"].get<glm::vec3>());
     if (part.contains("textures"))
