@@ -301,6 +301,9 @@ void Engine::update(bool &isRunning, bool pollInput) {
       inputSystem.update(&isRunning, m_systemManager);
     else
       inputSystem.clearFrameState();
+    // Closing the window with unsaved changes in the editor asks first
+    if (!isRunning && m_quitGuard && !m_deterministic && m_quitGuard())
+      isRunning = true;
   }
 
   // Play, Stop and freezing, from the editor's last frame

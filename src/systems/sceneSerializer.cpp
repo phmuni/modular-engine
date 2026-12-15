@@ -662,6 +662,12 @@ std::optional<SceneSerializer::json> SceneSerializer::saveModel(Entity entity) c
         else if (!texturePath.empty())
           part["textures"][name] = EngineConfig::relativePath(texturePath);
       }
+      // The tint of a diffuse texture (a solid color has none: its "color" is the whole color)
+      const std::string diffusePath = now.hasDiffuseTexture() ? resources.getTexturePath(now.getDiffuse()) : std::string();
+      if (diffusePath.rfind("solid_", 0) != 0 && now.getBaseColorFactor() != before.getBaseColorFactor()) {
+        const glm::vec4 tint = now.getBaseColorFactor();
+        part["tint"] = json::array({tint.r, tint.g, tint.b, tint.a});
+      }
       if (now.getEmissionColor() != before.getEmissionColor() ||
           now.getEmissionStrength() != before.getEmissionStrength())
         part["emission"] = {{"color", now.getEmissionColor()}, {"strength", now.getEmissionStrength()}};
@@ -739,6 +745,17 @@ void SceneSerializer::loadModel(Entity entity, const json &data) {
       for (const auto &[slot, name] : kTextureSlots)
         if (part["textures"].contains(name))
           resources.setTexture(entity, index, slot, part["textures"][name].get<std::string>());
+    if (part.contains("tint") && part["tint"].is_array() && part["tint"].size() == 4) {
+      glm::vec4 tint(1.0f);
+      bool numbers = true;
+      for (int c = 0; c < 4; ++c) {
+        numbers = numbers && part["tint"][c].is_number();
+        if (numbers)
+          tint[c] = part["tint"][c].get<float>();
+      }
+      if (numbers)
+        resources.setTint(entity, index, tint);
+    }
     if (part.contains("emission"))
       resources.setEmission(entity, index, part["emission"].value("color", glm::vec3(0.0f)),
                             part["emission"].value("strength", 0.0f));

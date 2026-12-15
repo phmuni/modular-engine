@@ -37,6 +37,11 @@ Material::Material() {
   m_diffuseColor = glm::vec3(0.8f);
 }
 
+bool Material::isDefaultTexture(GLuint texture) {
+  const DefaultTextures &defaults = defaultTextures();
+  return texture == defaults.diffuse || texture == defaults.white || texture == defaults.emission;
+}
+
 GLuint Material::getDiffuse() const { return m_diffuse; }
 GLuint Material::getNormal() const { return m_normal; }
 GLuint Material::getEmission() const { return m_emission; }

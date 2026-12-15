@@ -137,6 +137,10 @@ public:
     std::string path; // relative to the executable, as scene lists write it
   };
   void requestScene(Engine &engine, SceneAction::Kind kind, const std::string &path = std::string());
+  // The engine's quit guard: with something unsaved (and Quit not chosen yet) opens the "Quit without saving?" question
+  // and returns true, so the window stays open
+  bool askBeforeQuit(Engine &engine);
+  bool quitPromptOpen() const { return m_quitPrompt; }
   // Save writes every scene with unsaved changes to its file, and the active one always; an active scene without a
   // file opens Save As
   void requestSave(Engine &engine);
@@ -432,6 +436,15 @@ private:
   bool m_showRagdolls = false;
   std::string m_ragdollBone;              // the bone of the selected model's ragdoll being edited, by name ("" none)
   std::unordered_set<std::string> m_ragdollDirty; // ragdoll files (see ragdollKey) with edits not saved yet
+  std::unordered_set<std::string> m_materialDirty; // material files edited in the inspector and not saved yet
+  // Closing the window with unsaved changes: the question is open, or was answered with Quit
+  bool m_quitGuardSet = false;
+  bool m_quitPrompt = false;
+  bool m_quitConfirmed = false;
+  // What closing now would lose: every scene, material file, ragdoll file and animator with changes not saved
+  std::vector<std::string> unsavedChanges(Engine &engine) const;
+  void renderQuitDialog(Engine &engine);
+  std::vector<std::string> m_shaderChoices;        // the .glsl files, listed when the Shader list opens
   std::string m_ragdollError;             // why the last Save failed
   // The selected scene area's box gizmo (editor/worldEditor.cpp)
   void renderWorldAreaGizmo(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);

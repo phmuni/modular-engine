@@ -7,6 +7,8 @@
 #include "systems/cameraSystem.h"
 #include "systems/editor/sceneFiles.h"
 #include "systems/editorUISystem.h"
+#include "systems/resourceSystem.h"
+#include "systems/stateSystem.h"
 #include "systems/sceneSerializer.h"
 #include <algorithm>
 #include <cstring>
@@ -648,6 +650,86 @@ void EditorUISystem::renderSceneLoadDialog(Engine &engine) {
   if (ImGui::Button("Cancel")) {
     m_pendingScene = SceneAction();
     m_deletingArea.clear();
+    ImGui::CloseCurrentPopup();
+  }
+  ImGui::EndPopup();
+}
+
+std::vector<std::string> EditorUISystem::unsavedChanges(Engine &engine) const {
+  std::vector<std::string> items;
+  for (const std::string &scene : engine.dirtyScenes())
+    items.push_back("Scene " + (scene.empty() ? std::string("(no file yet)") : displayName(scene)));
+  for (const std::string &file : m_materialDirty)
+    items.push_back("Material " + file);
+  for (const std::string &key : m_ragdollDirty) {
+    const std::string asset = key.substr(key.find('|') + 1);
+    items.push_back("Ragdoll " + (asset.empty() ? std::string("of a model") : asset));
+  }
+  if (m_animator.isOpen() && m_animator.dirty())
+    items.push_back("Animator " + m_animator.file());
+  std::sort(items.begin() + static_cast<long>(engine.dirtyScenes().size()), items.end());
+  return items;
+}
+
+bool EditorUISystem::askBeforeQuit(Engine &engine) {
+  if (m_quitConfirmed || unsavedChanges(engine).empty())
+    return false;
+  m_quitPrompt = true;
+  engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true); // the panels, to ask
+  m_panelsHidden = false;
+  return true;
+}
+
+// Closing the window with something unsaved: the engine keeps running (setQuitGuard) and this asks first
+void EditorUISystem::renderQuitDialog(Engine &engine) {
+  constexpr const char *kTitle = "Quit without saving?";
+  if (!m_quitPrompt)
+    return;
+  if (!ImGui::IsPopupOpen(kTitle))
+    ImGui::OpenPopup(kTitle);
+  if (!ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    return;
+  const std::vector<std::string> items = unsavedChanges(engine);
+  ImGui::TextUnformatted("These have changes that are not saved:");
+  for (const std::string &item : items)
+    ImGui::BulletText("%s", item.c_str());
+  // The ragdoll and animator files are saved from their own panels, which know what to write
+  const bool onlyScenesAndMaterials = std::none_of(items.begin(), items.end(), [](const std::string &item) {
+    return item.rfind("Ragdoll ", 0) == 0 || item.rfind("Animator ", 0) == 0;
+  });
+  const bool untitled = engine.isSceneDirty("") && engine.getScenePath().empty();
+  auto quit = [&]() {
+    m_quitPrompt = false;
+    m_quitConfirmed = true;
+    ImGui::CloseCurrentPopup();
+    engine.quit();
+  };
+  ImGui::BeginDisabled(!onlyScenesAndMaterials || untitled);
+  if (ImGui::Button("Save and quit")) {
+    bool saved = saveDirtyScenes(engine);
+    auto &resources = engine.getSystemManager().getSystem<ResourceSystem>();
+    for (const std::string &file : std::vector<std::string>(m_materialDirty.begin(), m_materialDirty.end())) {
+      const std::optional<uint32_t> handle = resources.loadMaterialFile(file);
+      if (handle && resources.saveMaterialFile(*handle, file))
+        m_materialDirty.erase(file);
+      else
+        saved = false;
+    }
+    if (saved)
+      quit();
+    else
+      setStatus("Could not save everything: nothing was closed", true);
+  }
+  ImGui::EndDisabled();
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && (!onlyScenesAndMaterials || untitled))
+    ImGui::SetTooltip(untitled ? "The scene has no file yet: Cancel and use Save As"
+                               : "Save the ragdoll and animator files from their panels, or quit without saving");
+  ImGui::SameLine();
+  if (ImGui::Button("Quit without saving"))
+    quit();
+  ImGui::SameLine();
+  if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+    m_quitPrompt = false;
     ImGui::CloseCurrentPopup();
   }
   ImGui::EndPopup();

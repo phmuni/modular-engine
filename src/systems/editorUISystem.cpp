@@ -998,6 +998,11 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     ImGui::PopStyleColor();
   }
 
+  // Closing the window asks first when something is not saved; the panels are brought back to ask
+  if (!m_quitGuardSet) {
+    m_quitGuardSet = true;
+    engine.setQuitGuard([this, &engine]() { return askBeforeQuit(engine); });
+  }
   const bool panels = m_renderUI && !m_panelsHidden;
   if (m_showStats)
     renderStatsOverlay(engine, systemManager);
@@ -1094,6 +1099,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   renderViewportHint(systemManager);
   handleAssetDrop(engine, systemManager, componentManager);
   renderSceneLoadDialog(engine);
+  renderQuitDialog(engine);
   renderOpenSceneDialog(engine);
   renderOpenAreaPrompt(engine);
   renderSaveAsDialog(engine);
@@ -5861,61 +5867,24 @@ bool EditorUISystem::renderMaterialInspector(Engine &engine, Entity entity, Comp
   const char *labels[5] = {"Diffuse", "Normal", "Emission", "Metal/Rough", "Occlusion"};
   const TextureSlot slots[5] = {TextureSlot::Diffuse, TextureSlot::Normal, TextureSlot::Emission,
                                 TextureSlot::MetallicRoughness, TextureSlot::Occlusion};
-  // The texture a part has in a slot, as an asset path (empty: none, or a solid color)
-  const auto texturePath = [&](size_t part, int slot) -> std::string {
-    if (part >= model.materialHandles.size() || model.materialHandles[part] == 0)
-      return {};
-    const Material &material = resourceSystem.getMaterial(model.materialHandles[part]);
-    const GLuint texture = slot == 0 ? material.getDiffuse()
+  // The texture a material has in a slot (0: none; a solid color is no texture here, it is the Color)
+  const auto textureOf = [&](const Material &material, int slot) -> GLuint {
+    const GLuint texture = slot == 0   ? (material.hasDiffuseTexture() ? material.getDiffuse() : 0)
                            : slot == 1 ? material.getNormal()
                            : slot == 2 ? material.getEmission()
                            : slot == 3 ? material.getMetallicRoughness()
                                        : material.getOcclusion();
-    const std::string path = texture ? resourceSystem.getTexturePath(texture) : std::string();
-    if (path.empty() || path.rfind("solid_", 0) == 0)
-      return {};
-    std::string relative = EngineConfig::relativePath(path);
-    if (relative.rfind(EngineConfig::ASSETS_PREFIX, 0) == 0)
-      relative.erase(0, EngineConfig::ASSETS_PREFIX.size());
-    return relative;
+    if (!texture || Material::isDefaultTexture(texture))
+      return GLuint(0);
+    return resourceSystem.getTexturePath(texture).rfind("solid_", 0) == 0 ? 0 : texture;
   };
-  // The text fields show the texture each part has; what is typed stays until the texture changes (another entity
-  // selected, Set, X, undo), when they show the new one. The "all" fields show a texture all the parts share.
-  static char globalPaths[5][256] = {};
-  static std::array<std::string, 5> globalShown{};
-  static std::array<std::string, 5> globalTried{}; // the last path applied from an "all" field, not tried again
-  static std::vector<std::array<char[256], 5>> paths;
-  static std::vector<std::array<std::string, 5>> shown;
-  static Entity textureEntity = -1;
-  if (textureEntity != entity || paths.size() != model.materialHandles.size()) {
-    textureEntity = entity;
-    paths.assign(model.materialHandles.size(), {});
-    shown.assign(model.materialHandles.size(), {});
-    for (auto &all : globalShown)
-      all = "\x01"; // matches no path, so every field is filled below
-    for (auto &tried : globalTried)
-      tried.clear();
-    for (auto &part : shown)
-      part.fill("\x01");
-  }
-  const auto show = [](char *field, std::string &seen, const std::string &now) {
-    if (seen == now)
-      return false;
-    seen = now;
-    std::snprintf(field, 256, "%s", now.c_str());
-    return true;
+  // A texture as an asset path ("" when it has no file: embedded in the model)
+  const auto assetPathOf = [&](GLuint texture) -> std::string {
+    std::string path = texture ? EngineConfig::relativePath(resourceSystem.getTexturePath(texture)) : std::string();
+    if (path.rfind(EngineConfig::ASSETS_PREFIX, 0) == 0)
+      path.erase(0, EngineConfig::ASSETS_PREFIX.size());
+    return path;
   };
-  for (size_t i = 0; i < paths.size(); ++i)
-    for (int t = 0; t < 5; ++t)
-      show(paths[i][t], shown[i][t], texturePath(i, t));
-  for (int t = 0; t < 5; ++t) {
-    std::string shared = texturePath(0, t);
-    for (size_t i = 1; i < model.materialHandles.size() && !shared.empty(); ++i)
-      if (texturePath(i, t) != shared)
-        shared.clear();
-    if (show(globalPaths[t], globalShown[t], shared))
-      globalTried[t].clear(); // the texture changed: any path may be applied again
-  }
 
   ImGui::Text("%zu parts", submeshes.size());
 
@@ -5986,231 +5955,328 @@ bool EditorUISystem::renderMaterialInspector(Engine &engine, Entity entity, Comp
     }
   }
 
-  // Global texture apply
-  if (ImGui::TreeNode("Apply to All Submeshes")) {
-    if (ImGui::DragFloat("Opacity", &model.opacity, 0.01f, 0.0f, 1.0f, "%.2f")) {
-      renderSystem.markBatchesDirty();
+  if (ImGui::DragFloat("Opacity", &model.opacity, 0.01f, 0.0f, 1.0f, "%.2f"))
+    renderSystem.markBatchesDirty();
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("The whole model's opacity, for this entity only");
+
+  GameEntity gameEntity(engine, entity);
+  // A material file dropped on a Material field (or typed in it) gives the part, or every part, the file's shared
+  // material; X gives back the model file's own. A scene edit.
+  const auto materialField = [&](const char *id, const std::string &current, int part) {
+    ImGui::PushID(id);
+    std::string typed;
+    ImGui::SetNextItemWidth(ui(200.0f));
+    const bool entered = pathField("##material", current, typed);
+    const std::optional<std::string> dropped = acceptAssetDrop(AssetBrowser::Kind::Material);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("A material file (.mat.json): drop one from the asset browser, or type its path.\n"
+                        "Every part using a file shares its material: changing it changes them all.");
+    ImGui::SameLine();
+    const bool clear = !current.empty() && ImGui::Button("X");
+    if (clear && ImGui::IsItemHovered())
+      ImGui::SetTooltip("Back to the model file's own material");
+    if (dropped || (entered && typed != current) || clear) {
+      engine.beginCheckpoint();
+      gameEntity.setMaterial(clear ? std::string() : dropped ? *dropped : typed, part);
     }
-
-    for (int t = 0; t < 5; t++) {
-      ImGui::Text("%s", labels[t]);
-      ImGui::SetNextItemWidth(140.0f);
-      ImGui::InputText((std::string("##global_") + labels[t]).c_str(), globalPaths[t], 256);
-      const bool editing = ImGui::IsItemActive();
-      pickFileButton((std::string("pick_g_") + labels[t]).c_str(), globalPaths[t], 256, window);
-      ImGui::SameLine();
-
-      // Applied when the field has a new path and is not being typed in (after picking a file, or leaving the field)
-      const std::string typedPath(globalPaths[t]);
-      if (!editing && !typedPath.empty() && typedPath != globalShown[t] && typedPath != globalTried[t]) {
-        engine.beginCheckpoint();
-        resourceSystem.setTexture(entity, -1, slots[t], typedPath);
-        globalTried[t] = typedPath;
-      }
-
-      if (ImGui::Button((std::string("X##g_") + labels[t]).c_str())) {
-        engine.beginCheckpoint();
-        resourceSystem.removeTexture(entity, -1, slots[t]);
-      }
-    }
-
-    ImGui::Separator();
-    ImGui::Text("Shader (All Submeshes)");
-    {
-      ImGui::PushID("shader_all");
-      const std::string current = model.materialHandles.empty() ? std::string()
-                                                                  : resourceSystem.getShader(entity, 0);
-      std::string typed;
-      std::optional<std::string> dropped;
-      ImGui::SetNextItemWidth(ui(180.0f));
-      const bool entered = pathField("##path", current, typed);
-      dropped = acceptAssetDrop(AssetBrowser::Kind::Shader);
-      if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("A .glsl custom surface shader, e.g. shaders/examples/water.glsl; drop one from the asset browser");
-      ImGui::SameLine();
-      const bool reset = ImGui::Button("Reset");
-      if (dropped || entered || reset) {
-        engine.beginCheckpoint();
-        resourceSystem.setShader(entity, -1, reset ? std::string() : (dropped ? *dropped : typed));
-        renderSystem.markBatchesDirty();
-      }
-      ImGui::PopID();
-    }
-
-    ImGui::Separator();
-    ImGui::Text("Emission (All Submeshes)");
-    static glm::vec3 globalEmCol{0.0f};
-    static float globalEmStr = 0.0f;
-    ImGui::ColorEdit3("Emission Color##global", &globalEmCol.x);
-    ImGui::DragFloat("Emission Strength##global", &globalEmStr, 0.1f, 0.0f, 50.0f);
-    if (ImGui::Button("Apply Emission##global", ImVec2(-1, 0))) {
-      resourceSystem.setEmission(entity, -1, globalEmCol, globalEmStr);
-    }
-
-    ImGui::Separator();
-    ImGui::Text("Solid Color (All Submeshes)");
-    static glm::vec3 globalFallbackColor{1.0f, 1.0f, 1.0f};
-    ImGui::ColorEdit3("##global_fallback_color", &globalFallbackColor.x);
-    if (ImGui::Button("Apply Solid Color to All##global", ImVec2(-1, 0))) {
-      resourceSystem.setSolidColor(entity, -1, globalFallbackColor);
-    }
-
-    ImGui::TreePop();
+    ImGui::PopID();
+  };
+  if (model.materialHandles.size() > 1) {
+    std::string shared = resourceSystem.getMaterialFile(entity, 0);
+    for (size_t i = 1; i < model.materialHandles.size() && !shared.empty(); ++i)
+      if (resourceSystem.getMaterialFile(entity, static_cast<int>(i)) != shared)
+        shared.clear();
+    ImGui::TextUnformatted("Material of every part");
+    materialField("all", shared, -1);
   }
 
-  // Per-submesh
+  // One change to part i. On a material file's shared material it goes to the file's material, which every part using
+  // the file shows: an asset edit (one undo step per drag, "*" until Save). Otherwise it goes to this entity's part, a
+  // scene edit (a part sharing the model's material gets a copy of its own first).
+  const auto editPart = [&](size_t i, const std::function<void()> &change) {
+    const std::string file = resourceSystem.materialFilePath(model.materialHandles[i]);
+    if (file.empty()) {
+      change();
+      renderSystem.markBatchesDirty();
+      return;
+    }
+    // A step still open for something else (another file, another kind of asset) is closed first, so this edit does
+    // not land in it
+    if (m_assetHistory.editing() &&
+        (m_assetHistory.pending().kind != "material" || m_assetHistory.pending().asset != file)) {
+      if (m_assetHistory.pending().kind == "material") {
+        const std::string other = m_assetHistory.pending().asset;
+        if (m_assetHistory.commitEdit(resourceSystem.materialFileJson(other), m_materialDirty.count(other) > 0, true,
+                                      engine.undoSequence()))
+          engine.clearRedo();
+      } else {
+        m_assetHistory.cancelEdit();
+      }
+    }
+    if (!m_assetHistory.editing()) {
+      AssetHistory::Step step;
+      step.kind = "material";
+      step.asset = file;
+      step.before = resourceSystem.materialFileJson(file);
+      step.dirtyBefore = m_materialDirty.count(file) > 0;
+      m_assetHistory.beginEdit(std::move(step));
+    }
+    change();                                                              // onto a copy for this entity...
+    resourceSystem.setMaterialFileValues(file, model.materialHandles[i]); // ...which the file's material takes
+    resourceSystem.setMaterial(entity, static_cast<int>(i), file);         // and the part shares it again
+    m_materialDirty.insert(file);
+    renderSystem.markBatchesDirty();
+  };
+
   for (size_t i = 0; i < model.materialHandles.size(); ++i) {
     ImGui::PushID(static_cast<int>(i));
+    const int part = static_cast<int>(i);
     const std::string &partName = i < submeshes.size() ? submeshes[i].name : std::string();
-    // A part with a custom shader starts open, so its parameters are in sight
-    const bool hasShader = model.materialHandles[i] != 0 && !resourceSystem.getMaterial(model.materialHandles[i]).getShaderPath().empty();
-    if (ImGui::TreeNodeEx((std::to_string(i) + ": " + (partName.empty() ? "part" : partName) +
-                           (model.isPartVisible(i) ? "" : " (hidden)")).c_str(),
-                          hasShader ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None)) {
-      bool partVisible = model.isPartVisible(i);
-      if (ImGui::Checkbox("Visible", &partVisible)) {
-        engine.beginCheckpoint();
-        engine.setPartVisible(entity, partVisible, static_cast<int>(i));
+    const std::string file = resourceSystem.materialFilePath(model.materialHandles[i]);
+    const std::string source = resourceSystem.getMaterial(model.materialHandles[i]).getSourceFile();
+    const bool dirty = !file.empty() && m_materialDirty.count(file) > 0;
+    std::string title = std::to_string(i) + ": " + (partName.empty() ? "part" : partName);
+    if (!source.empty())
+      title += "  [" + std::filesystem::path(source).filename().string() + (file.empty() ? ", own copy" : "") +
+               (dirty ? "*" : "") + "]";
+    if (!model.isPartVisible(i))
+      title += " (hidden)";
+    const bool hasShader = !resourceSystem.getMaterial(model.materialHandles[i]).getShaderPath().empty();
+    // A lone part, or one with a custom shader, starts open
+    const bool open = ImGui::TreeNodeEx((title + "###part").c_str(),
+                                        hasShader || model.materialHandles.size() == 1 ? ImGuiTreeNodeFlags_DefaultOpen
+                                                                                       : ImGuiTreeNodeFlags_None);
+    if (!open) {
+      ImGui::PopID();
+      continue;
+    }
+    bool partVisible = model.isPartVisible(i);
+    if (ImGui::Checkbox("Visible", &partVisible)) {
+      engine.beginCheckpoint();
+      engine.setPartVisible(entity, partVisible, part);
+    }
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Draws this part (and its shadow) or not; saved with the scene");
+
+    // Which material it is: a file's shared one, this entity's copy of one, or the model file's own
+    ImGui::SeparatorText("Material");
+    materialField("part", source, part);
+    if (!file.empty()) {
+      ImGui::TextDisabled("Shared by %d part(s): changes here change them all%s", resourceSystem.materialFileUsers(file),
+                          dirty ? " (not saved)" : "");
+      if (ImGui::Button("Save##material")) {
+        if (resourceSystem.saveMaterialFile(model.materialHandles[i], file))
+          m_materialDirty.erase(file);
       }
       if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Draws this part (and its shadow) or not; saved with the scene");
-      uint32_t &handle = model.materialHandles[i];
-      Material *matPtr = (handle != 0) ? &resourceSystem.getMaterial(handle) : nullptr;
-      ImGui::Text("Material Handle: %u", handle);
-
-      for (int t = 0; t < 5; t++) {
-        ImGui::Text("%s", labels[t]);
-        ImGui::SetNextItemWidth(140.0f);
-        ImGui::InputText((std::string("##sub") + std::to_string(i) + "_" + labels[t]).c_str(), paths[i][t], 256);
-        pickFileButton((std::string("pick_s") + std::to_string(i) + "_" + labels[t]).c_str(), paths[i][t], 256, window);
+        ImGui::SetTooltip("Writes %s", file.c_str());
+      if (dirty) {
         ImGui::SameLine();
-        if (ImGui::Button((std::string("Set##") + labels[t]).c_str())) {
-          engine.beginCheckpoint();
-          resourceSystem.setTexture(entity, static_cast<int>(i), slots[t], paths[i][t]);
+        if (ImGui::Button("Revert##material")) {
+          // One undo step: Ctrl+Z brings the changes back
+          AssetHistory::Step step;
+          step.kind = "material";
+          step.asset = file;
+          step.before = resourceSystem.materialFileJson(file);
+          step.dirtyBefore = true;
+          if (resourceSystem.reloadMaterialFile(file)) {
+            step.after = resourceSystem.materialFileJson(file);
+            step.dirtyAfter = false;
+            m_assetHistory.push(std::move(step), engine.undoSequence());
+            engine.clearRedo();
+            m_materialDirty.erase(file);
+            renderSystem.markBatchesDirty();
+          }
         }
-        ImGui::SameLine();
-        if (ImGui::Button((std::string("X##") + labels[t]).c_str())) {
-          engine.beginCheckpoint();
-          resourceSystem.removeTexture(entity, static_cast<int>(i), slots[t]);
-        }
-      }
-
-      ImGui::Separator();
-      ImGui::Text("Shader");
-      {
-        const std::string current = matPtr ? matPtr->getShaderPath() : std::string();
-        std::string typed;
-        ImGui::SetNextItemWidth(ui(180.0f));
-        const bool entered = pathField("##shaderPath", current, typed);
-        const std::optional<std::string> dropped = acceptAssetDrop(AssetBrowser::Kind::Shader);
         if (ImGui::IsItemHovered())
-          ImGui::SetTooltip("A .glsl custom surface shader, e.g. shaders/examples/water.glsl; drop one from the asset browser");
-        ImGui::SameLine();
-        const bool reset = ImGui::Button("Reset##shader");
-        if (dropped || entered || reset) {
-          engine.beginCheckpoint();
-          resourceSystem.setShader(entity, static_cast<int>(i), reset ? std::string() : (dropped ? *dropped : typed));
-          renderSystem.markBatchesDirty();
-          matPtr = handle != 0 ? &resourceSystem.getMaterial(handle) : nullptr;
-        }
+          ImGui::SetTooltip("Reads the file again, dropping the changes not saved");
+      }
+      ImGui::SameLine();
+      if (ImGui::Button("Make unique")) {
+        engine.beginCheckpoint();
+        resourceSystem.ensureOwnMaterial(model.materialHandles[i]);
+        renderSystem.markBatchesDirty();
+      }
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Gives this entity a copy of the material, to change it here alone (saved in the scene)");
+    } else if (!source.empty()) {
+      ImGui::TextDisabled("This entity's own copy of the file (its changes are saved in the scene)");
+      if (ImGui::Button("Use the file again")) {
+        engine.beginCheckpoint();
+        gameEntity.setMaterial(source, part);
+      }
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Shares the file's material again, dropping this entity's changes");
+    } else {
+      ImGui::TextDisabled("The model file's own material (changes are this entity's, saved in the scene)");
+    }
 
-        // The shader's own uniforms, found by reading its file
-        if (matPtr && !matPtr->getShaderPath().empty()) {
-          const CustomShader *custom = resourceSystem.findCustomShader(matPtr->getShaderPath());
-          if (!custom || !custom->ok) {
-            ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "Does not compile (see the log): drawn with the standard shader");
-          } else {
-            for (const ShaderParamDecl &decl : custom->code.params) {
-              ImGui::PushID(decl.name.c_str());
-              const ShaderValue now = resourceSystem.getShaderParam(entity, static_cast<int>(i), decl.name)
-                                          .value_or(shaderParamDefault(decl));
-              const char *label = decl.name.c_str();
-              bool changed = false;
-              ShaderValue edited = now;
-              switch (decl.type) {
-              case ShaderParamType::Float: {
-                float v = shaderValueAsVec4(now).x;
-                changed = ImGui::DragFloat(label, &v, 0.01f);
-                edited = v;
-                break;
-              }
-              case ShaderParamType::Vec2: {
-                glm::vec2 v(shaderValueAsVec4(now));
-                changed = ImGui::DragFloat2(label, &v.x, 0.01f);
-                edited = v;
-                break;
-              }
-              case ShaderParamType::Vec3: {
-                glm::vec3 v(shaderValueAsVec4(now));
-                changed = nameHasColor(decl.name) ? ImGui::ColorEdit3(label, &v.x, ImGuiColorEditFlags_Float)
-                                                  : ImGui::DragFloat3(label, &v.x, 0.01f);
-                edited = v;
-                break;
-              }
-              case ShaderParamType::Vec4: {
-                glm::vec4 v = shaderValueAsVec4(now);
-                changed = nameHasColor(decl.name) ? ImGui::ColorEdit4(label, &v.x, ImGuiColorEditFlags_Float)
-                                                  : ImGui::DragFloat4(label, &v.x, 0.01f);
-                edited = v;
-                break;
-              }
-              case ShaderParamType::Texture: {
-                std::string typedTexture;
-                const std::string *shown = std::get_if<std::string>(&now);
-                ImGui::SetNextItemWidth(ui(180.0f));
-                changed = pathField("##texture", shown ? *shown : std::string(), typedTexture);
-                const std::optional<std::string> droppedTexture = acceptAssetDrop(AssetBrowser::Kind::Texture);
-                ImGui::SameLine();
-                const bool clear = ImGui::Button("X");
-                ImGui::SameLine();
-                ImGui::TextUnformatted(label);
-                if (droppedTexture || clear)
-                  typedTexture = clear ? std::string() : *droppedTexture;
-                changed = changed || droppedTexture || clear;
-                edited = typedTexture;
-                break;
-              }
-              }
-              if (changed) {
-                engine.beginCheckpoint();
-                resourceSystem.setShaderParam(entity, static_cast<int>(i), decl.name, edited);
-              }
-              ImGui::PopID();
+    // The values below are read once: an edit may give the part another material
+    const Material values = resourceSystem.getMaterial(model.materialHandles[i]);
+
+    // The shader: the standard one, or a custom surface shader file (listed when the list opens)
+    ImGui::SeparatorText("Shader");
+    {
+      const std::string current = values.getShaderPath();
+      std::optional<std::string> chosen;
+      ImGui::SetNextItemWidth(ui(220.0f));
+      if (ImGui::BeginCombo("##shader", current.empty() ? "Standard" : current.c_str())) {
+        if (ImGui::IsWindowAppearing())
+          m_shaderChoices = AssetBrowser::listFiles(AssetBrowser::Kind::Shader);
+        if (ImGui::Selectable("Standard", current.empty()))
+          chosen = std::string();
+        for (const std::string &path : m_shaderChoices)
+          if (ImGui::Selectable(path.c_str(), path == current))
+            chosen = path;
+        ImGui::EndCombo();
+      }
+      if (const std::optional<std::string> dropped = acceptAssetDrop(AssetBrowser::Kind::Shader))
+        chosen = dropped;
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Standard: the engine's lit shader. A .glsl file adds its surface() and/or vertex() to it\n"
+                          "(see shaders/examples); drop one from the asset browser or pick it here.");
+      if (chosen && *chosen != current)
+        editPart(i, [&]() { resourceSystem.setShader(entity, part, *chosen); });
+
+      // The shader's own uniforms, found by reading its file
+      if (!current.empty()) {
+        const CustomShader *custom = resourceSystem.findCustomShader(current);
+        if (!custom || !custom->ok) {
+          ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "Does not compile (see the log): drawn with the standard shader");
+        } else {
+          for (const ShaderParamDecl &decl : custom->code.params) {
+            ImGui::PushID(decl.name.c_str());
+            const ShaderValue now = resourceSystem.getShaderParam(entity, part, decl.name).value_or(shaderParamDefault(decl));
+            const char *label = decl.name.c_str();
+            bool changed = false;
+            ShaderValue edited = now;
+            switch (decl.type) {
+            case ShaderParamType::Float: {
+              float v = shaderValueAsVec4(now).x;
+              changed = ImGui::DragFloat(label, &v, 0.01f);
+              edited = v;
+              break;
             }
+            case ShaderParamType::Vec2: {
+              glm::vec2 v(shaderValueAsVec4(now));
+              changed = ImGui::DragFloat2(label, &v.x, 0.01f);
+              edited = v;
+              break;
+            }
+            case ShaderParamType::Vec3: {
+              glm::vec3 v(shaderValueAsVec4(now));
+              changed = nameHasColor(decl.name) ? ImGui::ColorEdit3(label, &v.x, ImGuiColorEditFlags_Float)
+                                                : ImGui::DragFloat3(label, &v.x, 0.01f);
+              edited = v;
+              break;
+            }
+            case ShaderParamType::Vec4: {
+              glm::vec4 v = shaderValueAsVec4(now);
+              changed = nameHasColor(decl.name) ? ImGui::ColorEdit4(label, &v.x, ImGuiColorEditFlags_Float)
+                                                : ImGui::DragFloat4(label, &v.x, 0.01f);
+              edited = v;
+              break;
+            }
+            case ShaderParamType::Texture: {
+              std::string typedTexture;
+              const std::string *shown = std::get_if<std::string>(&now);
+              ImGui::SetNextItemWidth(ui(180.0f));
+              changed = pathField("##texture", shown ? *shown : std::string(), typedTexture);
+              const std::optional<std::string> droppedTexture = acceptAssetDrop(AssetBrowser::Kind::Texture);
+              ImGui::SameLine();
+              const bool clear = ImGui::Button("X");
+              ImGui::SameLine();
+              ImGui::TextUnformatted(label);
+              if (droppedTexture || clear)
+                typedTexture = clear ? std::string() : *droppedTexture;
+              changed = changed || droppedTexture || clear;
+              edited = typedTexture;
+              break;
+            }
+            }
+            if (changed)
+              editPart(i, [&]() { resourceSystem.setShaderParam(entity, part, decl.name, edited); });
+            ImGui::PopID();
           }
         }
       }
-
-      ImGui::Separator();
-      float metallic = matPtr ? matPtr->getMetallic() : 0.0f;
-      if (ImGui::SliderFloat("Metallic", &metallic, 0.0f, 1.0f))
-        resourceSystem.setMetallic(entity, static_cast<int>(i), metallic);
-      float roughness = matPtr ? matPtr->getRoughness() : 0.5f;
-      if (ImGui::SliderFloat("Roughness", &roughness, 0.0f, 1.0f))
-        resourceSystem.setRoughness(entity, static_cast<int>(i), roughness);
-      bool unlit = matPtr && matPtr->isUnlit();
-      if (ImGui::Checkbox("Unlit", &unlit))
-        resourceSystem.setUnlit(entity, static_cast<int>(i), unlit);
-      bool screenRefl = !matPtr || matPtr->screenReflections();
-      if (ImGui::Checkbox("Screen reflections", &screenRefl))
-        resourceSystem.setScreenReflections(entity, static_cast<int>(i), screenRefl);
-      float refraction = matPtr ? matPtr->getRefraction() : 0.0f;
-      if (ImGui::SliderFloat("Refraction", &refraction, 0.0f, 1.0f))
-        resourceSystem.setRefraction(entity, static_cast<int>(i), refraction);
-
-      ImGui::Separator();
-      ImGui::Text("Manual Emission");
-      glm::vec3 emCol = matPtr ? matPtr->getEmissionColor() : glm::vec3(0.0f);
-      if (ImGui::ColorEdit3("Emission Color", &emCol.x)) {
-        resourceSystem.setEmission(entity, i, emCol, matPtr ? matPtr->getEmissionStrength() : 0.0f);
-      }
-      float emStr = matPtr ? matPtr->getEmissionStrength() : 0.0f;
-      if (ImGui::DragFloat("Emission Strength", &emStr, 0.1f, 0.0f, 50.0f)) {
-        resourceSystem.setEmission(entity, i, matPtr ? matPtr->getEmissionColor() : glm::vec3(0.0f), emStr);
-      }
-
-      ImGui::TreePop();
     }
+
+    // The textures: a picture of each, a texture dropped from the asset browser (or picked) on it to set it, X to clear
+    ImGui::SeparatorText("Textures");
+    for (int t = 0; t < 5; ++t) {
+      ImGui::PushID(t);
+      const GLuint texture = textureOf(values, t);
+      const float side = ui(36.0f);
+      if (texture)
+        ImGui::Image(static_cast<ImTextureID>(texture), ImVec2(side, side));
+      else
+        ImGui::Button("##none", ImVec2(side, side));
+      std::optional<std::string> chosen = acceptAssetDrop(AssetBrowser::Kind::Texture);
+      if (texture && ImGui::IsItemHovered()) {
+        ImGui::BeginTooltip();
+        ImGui::Image(static_cast<ImTextureID>(texture), ImVec2(ui(192.0f), ui(192.0f)));
+        ImGui::EndTooltip();
+      }
+      ImGui::SameLine();
+      ImGui::BeginGroup();
+      ImGui::TextUnformatted(labels[t]);
+      const std::string path = assetPathOf(texture);
+      ImGui::TextDisabled("%s", !texture ? "none: drop a texture here" : path.empty() ? "(inside the model file)" : path.c_str());
+      ImGui::EndGroup();
+      if (const std::optional<std::string> dropped = acceptAssetDrop(AssetBrowser::Kind::Texture))
+        chosen = dropped;
+      char picked[512] = "";
+      pickFileButton((std::string("pick_") + std::to_string(i) + "_" + labels[t]).c_str(), picked, sizeof(picked), window);
+      if (picked[0])
+        chosen = std::string(picked);
+      if (texture) {
+        ImGui::SameLine();
+        if (ImGui::Button("X"))
+          editPart(i, [&]() { resourceSystem.removeTexture(entity, part, slots[t]); });
+      }
+      if (chosen)
+        editPart(i, [&]() { resourceSystem.setTexture(entity, part, slots[t], *chosen); });
+      ImGui::PopID();
+    }
+
+    ImGui::SeparatorText("Surface");
+    // A texture's tint, or the color itself without one
+    if (textureOf(values, 0)) {
+      glm::vec4 tint = values.getBaseColorFactor();
+      if (ImGui::ColorEdit4("Tint", &tint.x))
+        editPart(i, [&]() { resourceSystem.setTint(entity, part, tint); });
+    } else {
+      glm::vec3 color = values.getDiffuseColor();
+      if (ImGui::ColorEdit3("Color", &color.x))
+        editPart(i, [&]() { resourceSystem.setSolidColor(entity, part, color); });
+    }
+    float metallic = values.getMetallic();
+    if (ImGui::SliderFloat("Metallic", &metallic, 0.0f, 1.0f))
+      editPart(i, [&]() { resourceSystem.setMetallic(entity, part, metallic); });
+    float roughness = values.getRoughness();
+    if (ImGui::SliderFloat("Roughness", &roughness, 0.0f, 1.0f))
+      editPart(i, [&]() { resourceSystem.setRoughness(entity, part, roughness); });
+    glm::vec3 emissionColor = values.getEmissionColor();
+    float emissionStrength = values.getEmissionStrength();
+    if (ImGui::ColorEdit3("Emission", &emissionColor.x))
+      editPart(i, [&]() { resourceSystem.setEmission(entity, part, emissionColor, emissionStrength); });
+    if (ImGui::DragFloat("Emission strength", &emissionStrength, 0.1f, 0.0f, 50.0f))
+      editPart(i, [&]() { resourceSystem.setEmission(entity, part, emissionColor, emissionStrength); });
+    bool unlit = values.isUnlit();
+    if (ImGui::Checkbox("Unlit", &unlit))
+      editPart(i, [&]() { resourceSystem.setUnlit(entity, part, unlit); });
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Its own color, with no lights, shadows or sky light");
+    bool screenReflections = values.screenReflections();
+    if (ImGui::Checkbox("Screen reflections", &screenReflections))
+      editPart(i, [&]() { resourceSystem.setScreenReflections(entity, part, screenReflections); });
+    float refraction = values.getRefraction();
+    if (ImGui::SliderFloat("Refraction", &refraction, 0.0f, 1.0f))
+      editPart(i, [&]() { resourceSystem.setRefraction(entity, part, refraction); });
+
+    ImGui::TreePop();
     ImGui::PopID();
   }
 

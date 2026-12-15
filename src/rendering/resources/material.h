@@ -35,6 +35,9 @@ public:
   static DecodedImage decodeTexture(const std::filesystem::path &path, TextureKind kind = TextureKind::Color);
   static GLuint uploadTexture(DecodedImage image);
   static bool hasAlphaTexture(const std::filesystem::path &path);
+  // The textures a material has before one is set (gray diffuse, white metallic-roughness and occlusion, black
+  // emission): they stand for "no texture"
+  static bool isDefaultTexture(GLuint texture);
 
   GLuint getDiffuse() const;
   GLuint getNormal() const;

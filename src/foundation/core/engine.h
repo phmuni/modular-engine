@@ -839,6 +839,9 @@ public:
 
   // Closes the game at the end of this frame
   void quit() { m_quitRequested = true; }
+  // Asked when the window is closed (its close button, Cmd+Q, Alt+F4): true keeps the game running, so the editor can
+  // ask about unsaved changes first. Never asked by quit() or in a deterministic run.
+  void setQuitGuard(std::function<bool()> guard) { m_quitGuard = std::move(guard); }
 
   // Saved data: progress and settings that stay between runs (see SaveData). The name picks the folder they are kept
   // in, so call setGameName once at start-up ("Game" until then; the Lua runner uses project.json's name). Called in
@@ -1148,6 +1151,7 @@ private:
   App *m_app = nullptr;
   bool m_shutdown = false;
   bool m_deterministic = false;
+  std::function<bool()> m_quitGuard;
   // --deterministic was on the command line: known before the window exists, which setDeterministic comes too late for
   static inline bool s_deterministicRun = false;
   bool m_initialized = false;

@@ -12,7 +12,7 @@
 
 class AssetBrowser {
 public:
-  enum class Kind { Folder, Model, Prefab, Scene, Sound, Script, Shader, Texture, UI, Animator, Other };
+  enum class Kind { Folder, Model, Prefab, Scene, Sound, Script, Shader, Material, Texture, UI, Animator, Other };
 
   // What the user did that the editor has to carry out
   struct Event {
@@ -28,6 +28,9 @@ public:
   // extension decide
   static Kind classify(const std::string &relativePath);
   static const char *kindName(Kind kind);
+  // Every file of a kind in the asset folders (the game's and the examples'), relative to the assets folder, sorted;
+  // a full walk of the folders, so call it when asked (a list opening), not every frame
+  static std::vector<std::string> listFiles(Kind kind);
   // The assets folder on disk, as the engine's asset path rule resolves it
   static std::string rootPath();
   // A file:// URL for a path (a native path is not a URL: C:\x\y on Windows)

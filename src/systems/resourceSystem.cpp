@@ -453,8 +453,14 @@ std::optional<uint32_t> ResourceSystem::loadMaterialFile(std::string_view path) 
     return std::nullopt;
   if (auto it = m_materialFiles.find(canonical); it != m_materialFiles.end())
     return it->second;
-  if (m_failedMaterialFiles.count(canonical))
-    return std::nullopt;
+  // A file that could not be read is tried again once it is there (created or fixed after the first try); one still
+  // missing stays quiet
+  if (m_failedMaterialFiles.count(canonical)) {
+    std::error_code ignored;
+    if (!std::filesystem::exists(EngineConfig::resolveAsset(canonical), ignored))
+      return std::nullopt;
+    m_failedMaterialFiles.erase(canonical);
+  }
 
   std::ifstream in(EngineConfig::resolveAsset(canonical));
   nlohmann::json data = in ? nlohmann::json::parse(in, nullptr, false) : nlohmann::json();
@@ -499,14 +505,75 @@ bool ResourceSystem::saveMaterialFile(uint32_t handle, std::string_view path) {
   m_failedMaterialFiles.erase(canonical);
   // The file's shared material takes the saved values, so every part using the file shows them at once, as a load
   // would; the parts with copies of their own keep them
-  if (auto cached = m_materialFiles.find(canonical); cached != m_materialFiles.end() && cached->second != handle) {
-    Material &shared = getMaterial(cached->second);
-    shared = getMaterial(handle);
-    shared.setSourceFile(canonical);
-    m_hasBlendMaterials = m_hasBlendMaterials || shared.getAlphaMode() == AlphaMode::Blend;
-    ++m_shaderRevision; // its shader may have changed: the renderer groups its draws again
-  }
+  setMaterialFileValues(canonical, handle);
   return true;
+}
+
+bool ResourceSystem::setMaterialFileValues(std::string_view path, uint32_t from) {
+  auto cached = m_materialFiles.find(canonicalMaterialPath(path));
+  if (cached == m_materialFiles.end())
+    return false;
+  if (cached->second == from)
+    return true;
+  Material &shared = getMaterial(cached->second);
+  shared = getMaterial(from);
+  shared.setSourceFile(cached->first);
+  m_hasBlendMaterials = m_hasBlendMaterials || shared.getAlphaMode() == AlphaMode::Blend;
+  ++m_shaderRevision; // its shader may have changed: the renderer groups its draws again
+  return true;
+}
+
+nlohmann::json ResourceSystem::materialFileJson(std::string_view path) {
+  auto cached = m_materialFiles.find(canonicalMaterialPath(path));
+  if (cached == m_materialFiles.end())
+    return nullptr;
+  return MaterialFile::toJson(*this, getMaterial(cached->second), cached->first);
+}
+
+bool ResourceSystem::setMaterialFileJson(std::string_view path, const nlohmann::json &data) {
+  const std::string canonical = canonicalMaterialPath(path);
+  if (m_materialFiles.find(canonical) == m_materialFiles.end())
+    return false;
+  // Read into a material of its own (freed by collectUnusedMaterials), then copied over the shared one
+  const uint32_t scratch = createMaterial(getMaterial(0).getShaderHandle());
+  MaterialFile::apply(*this, scratch, data, canonical);
+  return setMaterialFileValues(canonical, scratch);
+}
+
+bool ResourceSystem::reloadMaterialFile(std::string_view path) {
+  const std::string canonical = canonicalMaterialPath(path);
+  std::ifstream in(EngineConfig::resolveAsset(canonical));
+  nlohmann::json data = in ? nlohmann::json::parse(in, nullptr, false) : nlohmann::json();
+  if (!in || data.is_discarded() || !data.is_object()) {
+    LOG_W("[Material] Cannot read the material file %s", canonical.c_str());
+    return false;
+  }
+  return setMaterialFileJson(canonical, data);
+}
+
+int ResourceSystem::materialFileUsers(std::string_view path) {
+  auto cached = m_materialFiles.find(canonicalMaterialPath(path));
+  if (cached == m_materialFiles.end())
+    return 0;
+  int users = 0;
+  m_componentManager.forEachComponent<Model>([&](Entity, Model &model) {
+    for (uint32_t handle : model.materialHandles)
+      users += handle == cached->second ? 1 : 0;
+  });
+  return users;
+}
+
+void ResourceSystem::setTint(Entity entity, int submesh, const glm::vec4 &tint) {
+  auto *model = m_componentManager.tryGet<Model>(entity);
+  if (!model)
+    return;
+  for (size_t i = 0; i < model->materialHandles.size(); ++i) {
+    if (submesh >= 0 && static_cast<int>(i) != submesh)
+      continue;
+    ensureOwnMaterial(model->materialHandles[i]);
+    getMaterial(model->materialHandles[i]).setBaseColorFactor(tint);
+    m_hasBlendMaterials = m_hasBlendMaterials || tint.a < 1.0f;
+  }
 }
 
 bool ResourceSystem::setMaterial(Entity entity, int submesh, std::string_view path) {

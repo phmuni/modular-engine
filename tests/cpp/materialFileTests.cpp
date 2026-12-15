@@ -322,3 +322,70 @@ TEST_CASE(material_file_prefab_instances) {
     CHECK_EQ(changed, 1);
   });
 }
+
+TEST_CASE(material_file_edits_in_memory_until_saved) {
+  const std::string dir = testing::tempDir("material_memory");
+  const std::string file = dir + "/wood.mat.json";
+  writeFile(file, R"({"color":[0.6,0.4,0.2],"roughness":0.7})");
+  GameEntity a = engine.create("A", Desc("box"));
+  GameEntity b = engine.create("B", Desc("box").at(3, 0, 0));
+  GameEntity own = engine.create("Own", Desc("box").at(6, 0, 0));
+  auto &resources = resourcesOf(engine);
+  CHECK_EQ(resources.materialFileUsers(file), 0);
+  CHECK(a.setMaterial(file));
+  CHECK(b.setMaterial(file));
+  CHECK(own.setMaterial(file));
+  own.setMetallic(1.0f);
+  CHECK_EQ(resources.materialFileUsers(file), 2); // the copy is not a user
+  CHECK(resources.materialFileJson("materials/not_loaded.mat.json").is_null());
+
+  // The inspector's edit: the shared material changes in memory, every user follows, the file stays as it was
+  nlohmann::json edited = resources.materialFileJson(file);
+  CHECK_NEAR(edited["roughness"].get<float>(), 0.7f, 1e-6f);
+  edited["roughness"] = 0.2f;
+  CHECK(resources.setMaterialFileJson(file, edited));
+  CHECK_NEAR(materialOf(engine, a).getRoughness(), 0.2f, 1e-6f);
+  CHECK_NEAR(materialOf(engine, b).getRoughness(), 0.2f, 1e-6f);
+  CHECK_NEAR(materialOf(engine, own).getRoughness(), 0.7f, 1e-6f);
+  CHECK_NEAR(materialOf(engine, a).getDiffuseColor(), glm::vec3(0.6f, 0.4f, 0.2f), 1e-6f);
+  {
+    std::ifstream in(file);
+    CHECK_NEAR(nlohmann::json::parse(in)["roughness"].get<float>(), 0.7f, 1e-6f);
+  }
+
+  // Revert reads the file again
+  CHECK(resources.reloadMaterialFile(file));
+  CHECK_NEAR(materialOf(engine, a).getRoughness(), 0.7f, 1e-6f);
+  CHECK_EQ(handleOf(engine, a), handleOf(engine, b));
+  steps.step(2, [&engine, a]() { CHECK_NEAR(materialOf(engine, a).getRoughness(), 0.7f, 1e-6f); });
+}
+
+TEST_CASE(material_tint_scene_round_trip) {
+  const std::string dir = testing::tempDir("material_tint");
+  const std::string scene = dir + "/scene.json";
+  const std::string file = dir + "/tinted.mat.json";
+  writeFile(file, std::string(R"({"textures":{"diffuse":")") + kOrm + R"("}})");
+  GameEntity a = engine.create("A", Desc("box"));
+  CHECK(a.setMaterial(file));
+  resourcesOf(engine).setTint(a.id(), 0, glm::vec4(1.0f, 0.5f, 0.25f, 0.75f));
+  CHECK(testing::saveWholeScene(engine, scene));
+  a.destroy();
+  engine.loadScene(scene);
+  steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene to load", 300);
+  steps.step(1, [&engine]() {
+    GameEntity a = engine.find("A");
+    CHECK(a.valid());
+    CHECK_NEAR(glm::vec3(materialOf(engine, a).getBaseColorFactor()), glm::vec3(1.0f, 0.5f, 0.25f), 1e-6f);
+    CHECK_NEAR(materialOf(engine, a).getBaseColorFactor().a, 0.75f, 1e-6f);
+    CHECK(materialOf(engine, a).hasDiffuseTexture());
+  });
+}
+
+TEST_CASE(material_file_created_after_a_failed_try_loads) {
+  const std::string file = testing::tempDir("material_late") + "/late.mat.json";
+  GameEntity a = engine.create("A", Desc("box"));
+  CHECK(!a.setMaterial(file)); // not there yet
+  writeFile(file, R"({"roughness":0.35})");
+  CHECK(a.setMaterial(file));
+  CHECK_NEAR(materialOf(engine, a).getRoughness(), 0.35f, 1e-6f);
+}

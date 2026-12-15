@@ -27,6 +27,12 @@ GLuint textureIn(const Material &material, TextureSlot slot) {
   return 0;
 }
 
+// The texture in a slot, 0 for none (the material's default stands for none)
+GLuint ownTextureIn(const Material &material, TextureSlot slot) {
+  const GLuint texture = textureIn(material, slot);
+  return Material::isDefaultTexture(texture) ? 0 : texture;
+}
+
 TextureKind kindOf(TextureSlot slot) {
   if (slot == TextureSlot::Normal)
     return TextureKind::Normal;
@@ -248,7 +254,7 @@ json toJson(ResourceSystem &resources, const Material &material, const std::stri
 
   json textures = json::object();
   for (const auto &[slot, name] : kSlots) {
-    const GLuint texture = textureIn(material, slot);
+    const GLuint texture = ownTextureIn(material, slot);
     if (texture == 0 || (slot == TextureSlot::Diffuse && !textured))
       continue;
     const std::string path = resources.getTexturePath(texture);

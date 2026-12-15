@@ -1822,9 +1822,31 @@ Paths are relative to `assets/` like any asset path. Files shipped with the engi
 - **Errors never crash the game.** A file that does not compile (or has neither function) is logged with its name and the part draws with the standard shader; the compiler's "1:N" line numbers are lines of your file. The part keeps the file name and its values, so fixing the file brings the effect back.
 - **Reloading.** With the editor open, a file edited on disk is compiled again within half a second and the parts follow; if the edit has an error, the last working version keeps running.
 - **Caching.** One program is compiled per file and variant (normal, and alpha mask when a cut-out part uses it); every part using the file shares it, with its own parameter values, and parts are grouped by program for drawing.
-- **Editor.** Each part's Material section has a Shader field (type a path, or drop a `.glsl` from the asset browser), a Reset button, and a widget per parameter read from the `uniform` lines (a drag field per float or vector, a color picker for names with "color", a path field and drop target for textures). "Apply to All Submeshes" has one for the whole model. Changes are one undo step each. Scenes and prefabs save the shader and its values with the part, and a linked prefab instance's change of them counts as an override.
+- **Editor.** Each part's Material section has a Shader list (Standard and every `.glsl` of the project; a `.glsl` dropped from the asset browser works too) and a widget per parameter read from the `uniform` lines (a drag field per float or vector, a color picker for names with "color", a path field and drop target for textures). On a part using a material file the shader and its values belong to the file (see "Material files"). Changes are one undo step each. Scenes and prefabs save the shader and its values with the part, and a linked prefab instance's change of them counts as an override.
 - **Shadows.** Parts with a custom shader are drawn into the shadow maps (the sun's cascades and the point lights' cube maps) through a variant of the depth shaders with your file injected: `vertex()` moves the vertices as in the lit pass, so waves show in the shadow, and `surface()` runs only for its alpha, so a `discard` leaves a hole in it (a dissolve casts a dissolving shadow). A low `alpha` cuts the shadow below 0.5 too, except in files with `#pragma blend`, whose see-through surfaces keep their shadow. In the shadow pass the surface starts with a white albedo and an alpha of 1 (the material's textures are not read), `viewDir` points at the camera and `time` and your parameters are the same. `#pragma noshadow` takes the part out of the shadow maps, which suits water (the example has it); the other parts of a model still cast theirs, and parts without a custom shader cast exactly as before. A file that only the lit shader can compile (it uses something from it, such as `numLights`) keeps working, and its parts cast the shadow of their original geometry, with a warning in the log. A point light's cube map is drawn again every frame while such a part is in its range (the shader's clock moves).
 - **Limits.** Frustum culling uses the original mesh bounds, so a large `vertex()` offset can make a model vanish at the screen's edge. Parts with `#pragma blend` are sorted per entity like other transparent draws, not per triangle. Texture parameters use texture units 10 to 13 (4 per material; unit 14 holds SSR, unit 15 holds the ambient occlusion, and unit 16 the skinning joints in the vertex stage); `int` and `bool` uniforms are not parameters (they keep the shader's own value).
+
+### Material files
+
+A material file (`assets/materials/*.mat.json`) holds a shader with its values, the color, the five textures and the PBR values, and is shared by every model part that uses it, like a material asset in other engines:
+
+```json
+{
+  "format": "modular-engine-material", "version": 1,
+  "shader": "shaders/examples/water.glsl", "shaderParams": {"waveHeight": 0.4},
+  "color": [1, 1, 1, 1],
+  "textures": {"diffuse": "textures/brick_albedo.png", "normal": "textures/brick_normal.png",
+               "metallicRoughness": "textures/brick_mr.png", "occlusion": "textures/brick_ao.png"},
+  "metallic": 0, "roughness": 0.8, "emission": {"color": [0, 0, 0], "strength": 0},
+  "alpha": "opaque", "doubleSided": false
+}
+```
+
+Every key is optional. `color` tints the diffuse texture, or is the color itself without one; `alpha` is `opaque`, `mask` (with `alphaCutoff`) or `blend`; `unlit`, `screenReflections` and `refraction` are as on a part. A value of the wrong type is a warning and keeps its default.
+
+- **Sharing.** `entity:setMaterial("materials/brick.mat.json", part)` (C++ `GameEntity::setMaterial`; no part: every part) gives the part the file's material, and `""` gives back the model file's own. Changing that part afterwards from a script (`setColor`, `setShader`...) gives the entity a copy of its own, which still remembers the file (`entity:material(part)`).
+- **Scenes.** A part stores `"material"` and only what that entity changed on top of the file, so editing the file changes every scene using it.
+- **Editor.** Drop a material file from the asset browser (filter "Materials") on a part's Material field. On a shared part, the values below it edit the file's material: every part using the file follows at once, the part shows `*` until **Save** writes the file, **Revert** reads it again, and Ctrl+Z undoes either. **Make unique** gives the entity its own copy (saved in the scene); **Use the file again** drops it.
 
 ### Shader variants and the shader cache
 

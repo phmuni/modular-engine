@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <future>
 #include <glm/glm.hpp>
+#include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -233,6 +234,17 @@ public:
   bool setMaterial(Entity entity, int submesh, std::string_view path);
   // The material file a part uses or was copied from ("" for the model file's own material, or no such part)
   std::string getMaterialFile(Entity entity, int submesh);
+  // Editing a file's shared material in memory (the editor's inspector and its undo): the file is written only by
+  // saveMaterialFile. False when the file is not loaded.
+  // The shared material as the file would hold it (null when not loaded)
+  nlohmann::json materialFileJson(std::string_view path);
+  bool setMaterialFileJson(std::string_view path, const nlohmann::json &data);
+  // Copies the values of another material (one entity's copy, as edited) into the shared material
+  bool setMaterialFileValues(std::string_view path, uint32_t from);
+  // Reads the file again, dropping what was changed in memory
+  bool reloadMaterialFile(std::string_view path);
+  // How many model parts use the file's shared material (copies of it not counted)
+  int materialFileUsers(std::string_view path);
   static std::string canonicalMaterialPath(std::string_view path) { return canonicalShaderPath(path); }
 
   // Material
@@ -276,6 +288,9 @@ public:
   void setUnlit(Entity entity, int submesh, bool unlit);
   void setScreenReflections(Entity entity, int submesh, bool enabled);
   void setRefraction(Entity entity, int submesh, float refraction);
+  // The color a diffuse texture is multiplied by (glTF baseColorFactor; alpha multiplies its alpha). A part without a
+  // texture takes its color from setSolidColor instead.
+  void setTint(Entity entity, int submesh, const glm::vec4 &tint);
 
   // Solid color helpers
   GLuint getOrCreateSolidColorTexture(const glm::vec3 &color);

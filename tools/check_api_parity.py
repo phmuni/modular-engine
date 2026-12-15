@@ -183,6 +183,7 @@ ENGINE_C_PLUS_PLUS_ONLY = {
     "newestUndoSequence": "editor only: the number of the scene's newest undo step",
     "newestRedoSequence": "editor only: the number of the scene's next redo step",
     "clearRedo": "editor only: an asset edit drops the scene's redo, as a new edit does",
+    "setQuitGuard": "editor only: closing the window asks about unsaved changes first",
     # The editor's World window: it edits the running world's file (editor only)
     "streamingWorld": "editor only: the World window reads the running world",
     "streamingWorldPath": "editor only: the World window saves the world it is streaming",

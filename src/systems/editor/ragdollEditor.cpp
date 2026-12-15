@@ -12,6 +12,8 @@
 #include "systems/animationSystem.h"
 #include "systems/cameraSystem.h"
 #include "systems/ragdollSystem.h"
+#include "systems/renderSystem.h"
+#include "systems/resourceSystem.h"
 #include "systems/sceneSerializer.h"
 #include "systems/transformSystem.h"
 #include <ImGuizmo.h>
@@ -96,6 +98,10 @@ void EditorUISystem::commitAssetEdit(Engine &engine) {
     pushed = m_assetHistory.commitEdit(ragdolls.overridesOf(step.mesh, step.asset),
                                        m_ragdollDirty.count(ragdollKey(step.mesh, step.asset)) > 0, true,
                                        engine.undoSequence());
+  } else if (step.kind == "material") {
+    auto &resources = engine.getSystemManager().getSystem<ResourceSystem>();
+    pushed = m_assetHistory.commitEdit(resources.materialFileJson(step.asset), m_materialDirty.count(step.asset) > 0,
+                                       true, engine.undoSequence());
   } else if (step.kind == "animator" && m_animator.isOpen()) {
     pushed = m_assetHistory.commitEdit(m_animator.document(), m_animator.dirty(), true, engine.undoSequence());
   } else {
@@ -132,6 +138,17 @@ void EditorUISystem::applyAssetStep(Engine &engine, const AssetHistory::Step &st
     m_animator.restore(std::any_cast<nlohmann::ordered_json>(undo ? step.before : step.after));
     m_animatorView.event = -1; // its index may name another event in the restored list
     m_animatorView.eventDrag = AnimatorView::EventDrag::None;
+    return;
+  }
+  if (step.kind == "material") {
+    // A material file's shared material, as it was in memory; every part using the file follows
+    engine.getSystemManager().getSystem<ResourceSystem>().setMaterialFileJson(
+        step.asset, std::any_cast<nlohmann::json>(undo ? step.before : step.after));
+    engine.getSystemManager().getSystem<RenderSystem>().markBatchesDirty();
+    if (dirty)
+      m_materialDirty.insert(step.asset);
+    else
+      m_materialDirty.erase(step.asset);
     return;
   }
   if (step.kind == "ragdoll") {

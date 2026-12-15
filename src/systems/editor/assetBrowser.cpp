@@ -33,6 +33,7 @@ ImVec4 colorOf(AssetBrowser::Kind kind) {
   case AssetBrowser::Kind::Sound: return ImVec4(0.95f, 0.6f, 0.9f, 1.0f);
   case AssetBrowser::Kind::Script: return ImVec4(0.6f, 0.95f, 0.8f, 1.0f);
   case AssetBrowser::Kind::Shader: return ImVec4(0.8f, 0.7f, 1.0f, 1.0f);
+  case AssetBrowser::Kind::Material: return ImVec4(1.0f, 0.55f, 0.55f, 1.0f);
   case AssetBrowser::Kind::Texture: return ImVec4(1.0f, 0.7f, 0.5f, 1.0f);
   case AssetBrowser::Kind::UI: return ImVec4(0.85f, 0.85f, 0.6f, 1.0f);
   case AssetBrowser::Kind::Animator: return ImVec4(0.95f, 0.75f, 0.55f, 1.0f);
@@ -47,6 +48,9 @@ AssetBrowser::Kind AssetBrowser::classify(const std::string &relativePath) {
   if (extension == ".obj" || extension == ".glb" || extension == ".gltf")
     return Kind::Model;
   if (extension == ".json") {
+    const std::string name = lower(fs::path(relativePath).filename().generic_string());
+    if (name.size() > 9 && name.compare(name.size() - 9, 9, ".mat.json") == 0)
+      return Kind::Material;
     const std::string top = relativePath.substr(0, relativePath.find('/'));
     if (top == "prefabs")
       return Kind::Prefab;
@@ -79,6 +83,7 @@ const char *AssetBrowser::kindName(Kind kind) {
   case Kind::Sound: return "Sound";
   case Kind::Script: return "Script";
   case Kind::Shader: return "Shader";
+  case Kind::Material: return "Material";
   case Kind::Texture: return "Texture";
   case Kind::UI: return "UI";
   case Kind::Animator: return "Animator";
@@ -121,6 +126,33 @@ void AssetBrowser::revealInFileManager(const std::string &absolutePath) {
     folder = folder.parent_path();
   if (!SDL_OpenURL(fileUrl(folder.generic_string()).c_str()))
     LOG_W("[Assets] Could not show %s: %s", folder.generic_string().c_str(), SDL_GetError());
+}
+
+std::vector<std::string> AssetBrowser::listFiles(Kind kind) {
+  std::vector<std::string> files;
+  std::unordered_set<std::string> known;
+  for (const std::string &folder : EngineConfig::resolveFolders(EngineConfig::ASSETS_PREFIX)) {
+    const fs::path root = fs::path(folder).lexically_normal();
+    std::error_code error;
+    size_t visited = 0;
+    for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, error), end;
+         !error && it != end && ++visited < kMaxEntries; it.increment(error)) {
+      const std::string name = it->path().filename().generic_string();
+      std::error_code entryError;
+      if (name.empty() || name[0] == '.') {
+        if (it->is_directory(entryError))
+          it.disable_recursion_pending();
+        continue;
+      }
+      if (it->is_directory(entryError))
+        continue;
+      std::string path = it->path().lexically_relative(root).generic_string();
+      if (classify(path) == kind && known.insert(path).second)
+        files.push_back(std::move(path));
+    }
+  }
+  std::sort(files.begin(), files.end());
+  return files;
 }
 
 void AssetBrowser::scan() {
@@ -223,6 +255,7 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
                                          {"Sounds", static_cast<int>(Kind::Sound)},
                                          {"Scripts", static_cast<int>(Kind::Script)},
                                          {"Shaders", static_cast<int>(Kind::Shader)},
+                                         {"Materials", static_cast<int>(Kind::Material)},
                                          {"Textures", static_cast<int>(Kind::Texture)},
                                          {"UI", static_cast<int>(Kind::UI)},
                                          {"Animators", static_cast<int>(Kind::Animator)}};
@@ -328,6 +361,8 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
         case Kind::Script: ImGui::TextDisabled("Drop on an entity to give it this script"); break;
         case Kind::Sound: ImGui::TextDisabled("Drop on an entity to give it this sound"); break;
         case Kind::Shader: ImGui::TextDisabled("Drop on a part's Shader field (Material section)"); break;
+        case Kind::Material: ImGui::TextDisabled("Drop on a part's Material field (Material section)"); break;
+        case Kind::Texture: ImGui::TextDisabled("Drop on a texture slot of a part (Material section)"); break;
         case Kind::Scene: ImGui::TextDisabled("Drop in the view to load it"); break;
         default: ImGui::TextDisabled("Nothing to do with it in the scene"); break;
         }
