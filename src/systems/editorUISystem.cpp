@@ -6274,7 +6274,7 @@ bool EditorUISystem::renderMaterialInspector(Engine &engine, Entity entity, Comp
           if (const GLuint tex = textureOf(values, s)) {
             const std::string p = resourceSystem.getTexturePath(tex);
             if (!p.empty() && p.rfind("solid_", 0) != 0)
-              existingTex = PathUtils::normalizeSeparators(p);
+              existingTex = PathUtils::normalizeSeparators(EngineConfig::resolveAsset(p));
           }
         }
         bool filled = false;
@@ -6332,7 +6332,26 @@ bool EditorUISystem::renderMaterialInspector(Engine &engine, Entity entity, Comp
         if (t == 1 && !resourceSystem.getTexturePath(texture).empty()) {
           ImGui::SameLine();
           if (ImGui::Button("Flip green")) {
-            const std::string flipped = flipNormalGreen(resourceSystem.getTexturePath(texture), "_flipped", false);
+            // Toggles: a "<name>_flipped" goes back to "<name>" when that file is beside it; otherwise "<name>_flipped"
+            // is written (or reused while newer than its source, so a texture already loaded from it is not stale)
+            const std::filesystem::path source(EngineConfig::resolveAsset(resourceSystem.getTexturePath(texture)));
+            const std::string stem = source.stem().string();
+            const std::string kFlippedSuffix = "_flipped";
+            std::string flipped;
+            std::error_code ec;
+            if (stem.size() > kFlippedSuffix.size() &&
+                stem.compare(stem.size() - kFlippedSuffix.size(), kFlippedSuffix.size(), kFlippedSuffix) == 0) {
+              const std::string baseStem = stem.substr(0, stem.size() - kFlippedSuffix.size());
+              for (const char *ext : {".png", ".jpg", ".jpeg", ".tga", ".bmp"}) {
+                const std::filesystem::path original = source.parent_path() / (baseStem + ext);
+                if (std::filesystem::exists(original, ec)) {
+                  flipped = PathUtils::normalizeSeparators(original.string());
+                  break;
+                }
+              }
+            }
+            if (flipped.empty())
+              flipped = flipNormalGreen(PathUtils::normalizeSeparators(source.string()), kFlippedSuffix, true);
             if (!flipped.empty()) {
               editPart(i, [&]() { resourceSystem.setTexture(entity, part, TextureSlot::Normal, flipped); });
               setStatus("Flipped normal green channel");

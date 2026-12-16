@@ -228,6 +228,29 @@ TEST_CASE(model_import_matches_by_name_when_the_index_moved) {
   CHECK_NEAR(materialOf(engine, entity, 1).getRoughness(), 0.17f, 1e-6f);
 }
 
+TEST_CASE(extract_after_a_reorder_does_not_link_a_material_twice) {
+  const std::string obj = twoPartObj("extract_reorder_again");
+  const fs::path dir = fs::path(obj).parent_path();
+  // "blue" is linked by name at the index it had before the model was re-exported
+  const std::string customMat = PathUtils::normalizeSeparators((dir / "custom_blue.mat.json").string());
+  writeFile(customMat, R"({"format":"modular-engine-material","version":1,"roughness":0.17})");
+  writeFile(obj + ".import.json",
+            std::string(R"({"format":"modular-engine-model-import","version":1,"materials":[)") +
+                R"({"index":0,"name":"blue","file":")" + customMat + R"("}]})");
+
+  extractModel(resourcesOf(engine), obj);
+  const auto entries = readModelImport(obj);
+  int blue = 0, red = 0;
+  for (const auto &entry : entries) {
+    blue += entry.name == "blue" ? 1 : 0;
+    red += entry.name == "red" ? 1 : 0;
+  }
+  CHECK_EQ(blue, 1);
+  CHECK_EQ(red, 1);
+  GameEntity entity = engine.create("Reordered again", Desc(obj));
+  CHECK_NEAR(materialOf(engine, entity, 1).getRoughness(), 0.17f, 1e-6f);
+}
+
 TEST_CASE(extract_obj_with_external_texture) {
   // Copy a small existing PNG next to the OBJ so map_Kd resolves
   const std::string dir = testing::tempDir("extract_obj_tex");

@@ -187,6 +187,32 @@ TEST_CASE(texture_set_flips_directx_normals) {
   stbi_image_free(px);
 }
 
+TEST_CASE(texture_set_scan_skips_only_its_own_helper_files) {
+  // A user's OpenGL normal map named "_gl" (no source beside it) is a real input
+  const std::string dir = testing::tempDir("texture_set_user_gl");
+  writeSolidPng(dir + "/wood_albedo.png", 2, 2, 200, 150, 100);
+  writeSolidPng(dir + "/wood_normal_gl.png", 2, 2, 128, 128, 255);
+  auto sets = scanTextureSetsInFolder(dir);
+  CHECK_EQ(sets.size(), size_t(1));
+  CHECK_EQ(fs::path(sets[0].normal).filename().string(), std::string("wood_normal_gl.png"));
+
+  // The files written by preparing a set (flipped normal, packed roughness/metallic) are not read back as inputs
+  const std::string dir2 = testing::tempDir("texture_set_helpers");
+  writeSolidPng(dir2 + "/brick_albedo.png", 2, 2, 200, 150, 100);
+  writeSolidPng(dir2 + "/brick_nor_dx.png", 2, 2, 128, 60, 255);
+  writeSolidPng(dir2 + "/brick_roughness.png", 2, 2, 120, 120, 120);
+  sets = scanTextureSetsInFolder(dir2);
+  CHECK_EQ(sets.size(), size_t(1));
+  const PreparedTextureSet prep = prepareTextureSet(sets[0]);
+  CHECK(prep.flippedDirectXNormal);
+  CHECK(prep.packedMetallicRoughness);
+  sets = scanTextureSetsInFolder(dir2);
+  CHECK_EQ(sets.size(), size_t(1));
+  CHECK_EQ(fs::path(sets[0].normal).filename().string(), std::string("brick_nor_dx.png"));
+  CHECK(sets[0].normalIsDirectX);
+  CHECK_EQ(fs::path(sets[0].roughness).filename().string(), std::string("brick_roughness.png"));
+}
+
 TEST_CASE(texture_set_fills_a_material_file) {
   const std::string dir = testing::tempDir("texture_set_fill_mat");
   const std::string albedo = dir + "/slate_albedo.png";

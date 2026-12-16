@@ -178,7 +178,8 @@ ExtractResult extractModel(ResourceSystem &resources, const std::string &modelPa
   }
 
   const uint32_t defaultShader = resources.getMaterial(0).getShaderHandle();
-  const ModelLoadResult loaded = resources.loadModel(modelPath, defaultShader);
+  // The resolved path is the key scenes load models by, so an instance already in the scene shares this mesh
+  const ModelLoadResult loaded = resources.loadModel(EngineConfig::resolveAsset(modelPath), defaultShader);
   const Mesh &mesh = resources.getMesh(loaded.meshHandle);
   const auto &mtlMats = mesh.getMtlMaterials();
   const std::string baseDir(mesh.getBaseDir());
@@ -342,7 +343,12 @@ ExtractResult extractModel(ResourceSystem &resources, const std::string &modelPa
     // Add missing entry to the link file (keep existing entries intact)
     const int idx = static_cast<int>(mi);
     const bool alreadyLinked = std::any_of(importEntries.begin(), importEntries.end(), [&](const ModelImportEntry &e) {
-      return e.index == idx && e.name == mtl.name;
+      // A material already linked by name (the model re-exported with its materials reordered) is not linked twice
+      if (e.index == idx && e.name == mtl.name)
+        return true;
+      if (mtl.name.empty() || e.name != mtl.name)
+        return false;
+      return std::count_if(mtlMats.begin(), mtlMats.end(), [&](const auto &m) { return m.name == mtl.name; }) == 1;
     });
     if (!alreadyLinked)
       importEntries.push_back({idx, mtl.name, matRelPath});

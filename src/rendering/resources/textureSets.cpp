@@ -139,7 +139,7 @@ bool writePngAtomic(const std::string &diskPath, int width, int height, int chan
 unsigned char sampleBilinearChannel0(const unsigned char *pixels, int srcW, int srcH, int comp, int dstX, int dstY,
                                      int dstW, int dstH) {
   if (srcW == dstW && srcH == dstH)
-    return pixels[(dstY * srcW + dstX) * comp];
+    return pixels[(static_cast<size_t>(dstY) * srcW + dstX) * comp];
   const float u = (static_cast<float>(dstX) + 0.5f) * static_cast<float>(srcW) / static_cast<float>(dstW) - 0.5f;
   const float v = (static_cast<float>(dstY) + 0.5f) * static_cast<float>(srcH) / static_cast<float>(dstH) - 0.5f;
   const int x0 = std::clamp(static_cast<int>(std::floor(u)), 0, srcW - 1);
@@ -149,10 +149,10 @@ unsigned char sampleBilinearChannel0(const unsigned char *pixels, int srcW, int 
   const float fx = std::clamp(u - static_cast<float>(x0), 0.0f, 1.0f);
   const float fy = std::clamp(v - static_cast<float>(y0), 0.0f, 1.0f);
 
-  const float c00 = static_cast<float>(pixels[(y0 * srcW + x0) * comp]);
-  const float c10 = static_cast<float>(pixels[(y0 * srcW + x1) * comp]);
-  const float c01 = static_cast<float>(pixels[(y1 * srcW + x0) * comp]);
-  const float c11 = static_cast<float>(pixels[(y1 * srcW + x1) * comp]);
+  const float c00 = static_cast<float>(pixels[(static_cast<size_t>(y0) * srcW + x0) * comp]);
+  const float c10 = static_cast<float>(pixels[(static_cast<size_t>(y0) * srcW + x1) * comp]);
+  const float c01 = static_cast<float>(pixels[(static_cast<size_t>(y1) * srcW + x0) * comp]);
+  const float c11 = static_cast<float>(pixels[(static_cast<size_t>(y1) * srcW + x1) * comp]);
   const float top = c00 + (c10 - c00) * fx;
   const float bot = c01 + (c11 - c01) * fx;
   const float val = top + (bot - top) * fy;
@@ -176,13 +176,30 @@ bool isNewerOrEqual(const std::string &outputPath, const std::vector<std::string
   return true;
 }
 
-bool isGeneratedHelperFile(const fs::path &p) {
+// A file this code wrote next to its sources: `<source>_gl` / `<source>_flipped` (flipped normals) when the source
+// image is beside it, and `<set>_mr` (packed roughness/metallic) when another file of that set is. A user's own
+// `Wood_Normal_GL.png` with no `Wood_Normal` beside it is a real OpenGL normal map and is kept.
+bool isGeneratedHelperFile(const fs::path &p, const std::unordered_set<std::string> &folderStems) {
   const std::string stem = lowerStr(p.stem().string());
-  auto endsWith = [&](const char *suffix) {
+  auto baseOf = [&](const char *suffix) -> std::string {
     const size_t n = std::strlen(suffix);
-    return stem.size() > n && stem.compare(stem.size() - n, n, suffix) == 0;
+    if (stem.size() > n && stem.compare(stem.size() - n, n, suffix) == 0)
+      return stem.substr(0, stem.size() - n);
+    return {};
   };
-  return endsWith("_mr") || endsWith("_flipped") || endsWith("_gl");
+  for (const char *suffix : {"_gl", "_flipped"}) {
+    const std::string base = baseOf(suffix);
+    if (!base.empty() && folderStems.count(base))
+      return true;
+  }
+  const std::string base = baseOf("_mr");
+  if (base.empty())
+    return false;
+  const std::string prefix = base + "_";
+  for (const std::string &other : folderStems)
+    if (other != stem && other.compare(0, prefix.size(), prefix) == 0)
+      return true;
+  return false;
 }
 } // namespace
 
@@ -309,15 +326,21 @@ std::vector<TextureSet> scanTextureSetsInFolder(const std::string &folderDisk) {
   std::error_code ec;
   if (!fs::is_directory(folderDisk, ec))
     return {};
+  std::vector<fs::path> images;
+  std::unordered_set<std::string> stems;
   for (const auto &entry : fs::directory_iterator(folderDisk, ec)) {
     if (!entry.is_regular_file(ec))
       continue;
     const std::string ext = lowerStr(entry.path().extension().string());
     if (!isImageExtension(ext))
       continue;
-    if (isGeneratedHelperFile(entry.path()))
+    images.push_back(entry.path());
+    stems.insert(lowerStr(entry.path().stem().string()));
+  }
+  for (const fs::path &image : images) {
+    if (isGeneratedHelperFile(image, stems))
       continue;
-    files.push_back(PathUtils::normalizeSeparators(entry.path().string()));
+    files.push_back(PathUtils::normalizeSeparators(image.string()));
   }
   return matchTextureSet(files);
 }
