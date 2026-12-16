@@ -194,6 +194,7 @@ void Mesh::upload(MeshData &data) {
   m_boundsMax = data.boundsMax;
   m_collisionVertices = std::move(data.collisionVertices);
   m_collisionIndices = std::move(data.collisionIndices);
+  m_collisionSubmeshes = std::move(data.collisionSubmeshes);
 
   m_drawOrder.resize(m_submeshes.size());
   for (uint32_t i = 0; i < m_drawOrder.size(); ++i)
@@ -672,12 +673,32 @@ void Mesh::buildCollisionGeometry(MeshData &data, const std::vector<glm::vec3> &
     remap[i] = it->second;
   }
   data.collisionIndices.clear();
+  data.collisionSubmeshes.clear();
   const size_t indexCount = baseIndexCount(data); // the simplified levels are not geometry to hit
   data.collisionIndices.reserve(indexCount);
+  data.collisionSubmeshes.reserve(indexCount / 3);
+  // Map each triangle's index position to its submesh (submeshes may not be in indexStart order)
+  struct SubRange {
+    uint32_t start;
+    uint32_t end;
+    int submesh;
+  };
+  std::vector<SubRange> ranges;
+  ranges.reserve(data.submeshes.size());
+  for (size_t s = 0; s < data.submeshes.size(); ++s)
+    ranges.push_back({data.submeshes[s].indexStart, data.submeshes[s].indexStart + data.submeshes[s].indexCount,
+                      static_cast<int>(s)});
+  std::sort(ranges.begin(), ranges.end(), [](const SubRange &x, const SubRange &y) { return x.start < y.start; });
+  size_t r = 0;
   for (size_t i = 0; i + 2 < indexCount; i += 3) {
+    while (r < ranges.size() && i >= ranges[r].end)
+      ++r;
+    const int submesh = (r < ranges.size() && i >= ranges[r].start) ? ranges[r].submesh : -1;
     const uint32_t a = remap[data.indices[i]], b = remap[data.indices[i + 1]], c = remap[data.indices[i + 2]];
-    if (a != b && b != c && a != c) // degenerate triangles have no surface to hit
+    if (a != b && b != c && a != c) { // degenerate triangles have no surface to hit
       data.collisionIndices.insert(data.collisionIndices.end(), {a, b, c});
+      data.collisionSubmeshes.push_back(submesh);
+    }
   }
 }
 
@@ -695,6 +716,7 @@ void Mesh::resetMesh() {
   m_lods.clear();
   m_collisionVertices.clear();
   m_collisionIndices.clear();
+  m_collisionSubmeshes.clear();
   m_submeshes.clear();
   m_mtlMaterials.clear();
   m_drawOrder.clear();

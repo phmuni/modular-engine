@@ -17,6 +17,7 @@
 #include "foundation/core/logger.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
+#include "systems/materialFile.h"
 #include "systems/modelQueries.h"
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
@@ -72,6 +73,17 @@ void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManag
     m_scrollToSelection = true;
     if (roots.empty())
       LOG_I("[Editor] No instance of %s in the scene", event.path.c_str());
+    return;
+  }
+  if (event.type == AssetBrowser::Event::Type::CreateMaterial) {
+    const std::string created = MaterialFile::createMaterialFile(event.path, "New Material");
+    if (!created.empty()) {
+      m_assets.refresh();
+      m_assets.reveal(created);
+      setStatus("Created " + created);
+    } else {
+      setStatus("Could not create material file", true);
+    }
     return;
   }
   if (event.type != AssetBrowser::Event::Type::Open)
@@ -169,6 +181,17 @@ Entity EditorUISystem::placeAsset(Engine &engine, SystemManager &systemManager, 
   return placed;
 }
 
+bool EditorUISystem::applyMaterialDrop(Engine &engine, Entity entity, int submesh, const std::string &path,
+                                       bool allParts) {
+  if (entity == -1 || !engine.has<Model>(entity))
+    return false;
+  const int part = allParts ? -1 : submesh;
+  if (!allParts && part < 0)
+    return false;
+  engine.beginCheckpoint();
+  return GameEntity(engine, entity).setMaterial(path, part);
+}
+
 void EditorUISystem::handleAssetDrop(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
   using Kind = AssetBrowser::Kind;
   const ImGuiPayload *payload = ImGui::GetDragDropPayload();
@@ -215,6 +238,20 @@ void EditorUISystem::handleAssetDrop(Engine &engine, SystemManager &systemManage
         if (assignAssetToEntity(engine, componentManager, hit->entity, asset))
           selectOnly(hit->entity);
       }
+    }
+  } else if (kind == Kind::Material) {
+    const auto hit = engine.pickModel(inView);
+    const bool onModel = hit && componentManager.has<Model>(hit->entity);
+    if (onModel) {
+      drawBox(systemManager, componentManager, hit->entity, IM_COL32(255, 140, 140, 240), 2.0f);
+      if (released) {
+        if (!engine.isTesting() && applyMaterialDrop(engine, hit->entity, hit->submesh, asset, io.KeyShift))
+          selectOnly(hit->entity);
+      } else {
+        setStatus("Drop on a part to give it this material (Shift: every part)");
+      }
+    } else if (released) {
+      setStatus("Drop it on a model");
     }
   } else if (kind == Kind::Scene && released) {
     requestSceneLoad(engine, asset);

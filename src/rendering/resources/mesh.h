@@ -220,6 +220,7 @@ struct MeshData {
   // Welded positions and triangles for queries, built by parse (on the loading thread); Mesh keeps them
   std::vector<glm::vec3> collisionVertices;
   std::vector<uint32_t> collisionIndices;
+  std::vector<int> collisionSubmeshes; // submesh index of each triangle in collisionIndices (-1 if none)
   bool loaded = false;
   bool fromCache = false; // read from the mesh cache instead of parsing the file
 };
@@ -258,6 +259,7 @@ private:
   // repeats positions for each normal and UV), three indices per triangle
   std::vector<glm::vec3> m_collisionVertices;
   std::vector<uint32_t> m_collisionIndices;
+  std::vector<int> m_collisionSubmeshes;
   // Skinned or animated meshes: joint indices and weights (vertex attributes 11 and 12), and the skeleton and clips
   GLuint m_skinVBO = 0;
   std::shared_ptr<const MeshAnimation> m_animation;
@@ -318,7 +320,8 @@ public:
         m_baseDir(std::move(other.m_baseDir)),
         m_boundsCenter(other.m_boundsCenter), m_boundsRadius(other.m_boundsRadius), m_boundsMin(other.m_boundsMin),
         m_boundsMax(other.m_boundsMax), m_collisionVertices(std::move(other.m_collisionVertices)),
-        m_collisionIndices(std::move(other.m_collisionIndices)), m_skinVBO(std::exchange(other.m_skinVBO, 0)),
+        m_collisionIndices(std::move(other.m_collisionIndices)),
+        m_collisionSubmeshes(std::move(other.m_collisionSubmeshes)), m_skinVBO(std::exchange(other.m_skinVBO, 0)),
         m_animation(std::move(other.m_animation)),
         m_drawOrder(std::move(other.m_drawOrder)), m_indexCount(other.m_indexCount),
         m_lightmapVBO(std::exchange(other.m_lightmapVBO, 0)), m_lightmapUvs(std::move(other.m_lightmapUvs)),
@@ -342,6 +345,7 @@ public:
       m_boundsMax = other.m_boundsMax;
       m_collisionVertices = std::move(other.m_collisionVertices);
       m_collisionIndices = std::move(other.m_collisionIndices);
+      m_collisionSubmeshes = std::move(other.m_collisionSubmeshes);
       if (m_skinVBO)
         glDeleteBuffers(1, &m_skinVBO);
       m_skinVBO = std::exchange(other.m_skinVBO, 0);
@@ -385,6 +389,7 @@ public:
   // Model-space triangles for queries (see ModelQueries): positions, and three indices per triangle
   const std::vector<glm::vec3> &getCollisionVertices() const { return m_collisionVertices; }
   const std::vector<uint32_t> &getCollisionIndices() const { return m_collisionIndices; }
+  const std::vector<int> &getCollisionSubmeshes() const { return m_collisionSubmeshes; }
   // Skinned or animated: drawn with its joints' matrices (see AnimationSystem); null for static meshes
   const MeshAnimation *getAnimation() const { return m_animation.get(); }
   bool isSkinned() const { return m_animation != nullptr; }

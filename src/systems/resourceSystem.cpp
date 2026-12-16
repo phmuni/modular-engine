@@ -495,13 +495,8 @@ bool ResourceSystem::saveMaterialFile(uint32_t handle, std::string_view path) {
   }
   const std::string resolved = EngineConfig::resolveAsset(canonical);
   const nlohmann::json data = MaterialFile::toJson(*this, getMaterial(handle), canonical);
-  std::error_code ignored;
-  std::filesystem::create_directories(std::filesystem::path(resolved).parent_path(), ignored);
-  std::ofstream out(resolved);
-  if (!out || !(out << data.dump(2) << '\n')) {
-    LOG_W("[Material] Cannot write the material file %s", resolved.c_str());
+  if (!MaterialFile::writeJsonFile(resolved, data))
     return false;
-  }
   m_failedMaterialFiles.erase(canonical);
   // The file's shared material takes the saved values, so every part using the file shows them at once, as a load
   // would; the parts with copies of their own keep them

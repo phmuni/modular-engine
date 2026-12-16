@@ -25,6 +25,7 @@ struct RayHit {
   glm::vec3 point;
   glm::vec3 normal{0.0f}; // of the surface hit, facing the ray (zero when the ray starts inside)
   std::string part;       // a weapon sweep that hit a hurtbox: its bone (RagdollSettings::hurtboxes); else empty
+  int submesh = -1;       // model raycast / pickModel: the part index hit (-1 for physics or terrain)
 };
 
 // What a ray or an overlap query skips and takes: the layers it looks at, entities it leaves out, and (for physics

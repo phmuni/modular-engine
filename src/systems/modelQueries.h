@@ -20,6 +20,7 @@ struct ModelHit {
   float distance;   // along the ray, from its origin
   glm::vec3 point;  // world space
   glm::vec3 normal; // world space, unit length, facing the ray
+  int submesh = -1; // part index hit on a Model (-1 for Terrain or none)
 };
 
 struct SweepResult {

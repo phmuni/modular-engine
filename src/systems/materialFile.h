@@ -41,4 +41,26 @@ void apply(ResourceSystem &resources, uint32_t handle, const nlohmann::json &dat
 // warning naming `source`.
 nlohmann::json toJson(ResourceSystem &resources, const Material &material, const std::string &source);
 
+// Defaults of a fresh material file (gray color, roughness 0.5, metallic 0, opaque).
+nlohmann::json defaultJson();
+
+// Makes a file stem safe: letters, digits, '_', '-', space; anything else becomes '_'. Falls back to "Material".
+std::string safeName(const std::string &name);
+
+// Returns a free "<folderDisk>/<safeName>[ N]<suffix>" path on disk (suffix defaults to ".mat.json").
+std::string uniquePath(const std::string &folderDisk, const std::string &name,
+                       const std::string &suffix = ".mat.json");
+
+// Path relative to assets/ (drops leading "../assets/"). Outside every asset folder: keeps relative paths, warns and
+// keeps normalized absolute paths.
+std::string assetRelativePath(const std::string &path, const std::string &source = {});
+
+// Atomic write (temp file + rename) of JSON with 2-space indent.
+bool writeJsonFile(const std::string &diskPath, const nlohmann::json &data);
+
+// Writes a new default material file into `folder` (asset-relative folder like "" or "materials", or an absolute
+// directory path) with a safe, non-colliding name. Returns the asset-relative path (or disk path if outside assets/),
+// or empty string on failure.
+std::string createMaterialFile(const std::string &folder, const std::string &name = "New Material");
+
 } // namespace MaterialFile

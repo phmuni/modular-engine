@@ -137,8 +137,11 @@ std::optional<RayHit> Engine::raycastModels(const glm::vec3 &origin, const glm::
                                             const std::function<bool(Entity)> &accept) {
   const ModelQueries queries(m_componentManager, m_systemManager.getSystem<ResourceSystem>(),
                              m_systemManager.getSystem<TransformSystem>());
-  if (auto hit = queries.raycast(origin, direction, maxDistance, accept))
-    return RayHit{hit->entity, hit->distance, hit->point, hit->normal};
+  if (auto hit = queries.raycast(origin, direction, maxDistance, accept)) {
+    RayHit result{hit->entity, hit->distance, hit->point, hit->normal};
+    result.submesh = hit->submesh;
+    return result;
+  }
   return std::nullopt;
 }
 

@@ -4,6 +4,9 @@
 #include "foundation/core/logger.h"
 #include "rendering/resources/material.h"
 #include "systems/resourceSystem.h"
+#include <cctype>
+#include <filesystem>
+#include <fstream>
 #include <glm/glm.hpp>
 
 namespace MaterialFile {
@@ -262,7 +265,7 @@ json toJson(ResourceSystem &resources, const Material &material, const std::stri
       LOG_W("[Material] %s: the %s texture has no file (embedded in the model?); it is left out", source.c_str(), name);
       continue;
     }
-    textures[name] = EngineConfig::relativePath(path);
+    textures[name] = assetRelativePath(path, source);
   }
   if (!textures.empty())
     data["textures"] = std::move(textures);
@@ -286,6 +289,111 @@ json toJson(ResourceSystem &resources, const Material &material, const std::stri
   if (material.getRefraction() > 0.0f)
     data["refraction"] = material.getRefraction();
   return data;
+}
+
+json defaultJson() {
+  json data;
+  data["format"] = kFormat;
+  data["version"] = kVersion;
+  data["color"] = json::array({0.8f, 0.8f, 0.8f, 1.0f});
+  data["metallic"] = 0.0f;
+  data["roughness"] = 0.5f;
+  data["alpha"] = "opaque";
+  return data;
+}
+
+std::string safeName(const std::string &name) {
+  std::string out;
+  out.reserve(name.size());
+  for (unsigned char c : name) {
+    if (std::isalnum(c) || c == '_' || c == '-' || c == ' ')
+      out.push_back(static_cast<char>(c));
+    else
+      out.push_back('_');
+  }
+  while (!out.empty() && out.front() == ' ')
+    out.erase(out.begin());
+  while (!out.empty() && out.back() == ' ')
+    out.pop_back();
+  return out.empty() ? std::string("Material") : out;
+}
+
+std::string uniquePath(const std::string &folderDisk, const std::string &name, const std::string &suffix) {
+  namespace fs = std::filesystem;
+  const std::string base = safeName(name);
+  const fs::path dir(folderDisk);
+  std::error_code ec;
+  fs::path candidate = dir / (base + suffix);
+  if (!fs::exists(candidate, ec))
+    return PathUtils::normalizeSeparators(candidate.string());
+  for (int n = 2; n < 100000; ++n) {
+    candidate = dir / (base + " " + std::to_string(n) + suffix);
+    if (!fs::exists(candidate, ec))
+      return PathUtils::normalizeSeparators(candidate.string());
+  }
+  return PathUtils::normalizeSeparators(candidate.string());
+}
+
+std::string assetRelativePath(const std::string &path, const std::string &source) {
+  if (path.empty())
+    return {};
+  const std::string rel = EngineConfig::relativePath(path);
+  if (rel.compare(0, EngineConfig::ASSETS_PREFIX.size(), EngineConfig::ASSETS_PREFIX) == 0)
+    return rel.substr(EngineConfig::ASSETS_PREFIX.size());
+  // Outside the project (escaping past the parent of bin/, or on another drive): warn and write the absolute path
+  if (std::filesystem::path(rel).is_absolute() || rel.compare(0, 6, "../../") == 0) {
+    if (!source.empty())
+      LOG_W("[Material] %s: %s is outside the asset folders; writing its absolute path", source.c_str(), path.c_str());
+    return PathUtils::normalizeSeparators(std::filesystem::path(path).lexically_normal().string());
+  }
+  return rel;
+}
+
+bool writeJsonFile(const std::string &diskPath, const json &data) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const fs::path target(diskPath);
+  if (target.has_parent_path())
+    fs::create_directories(target.parent_path(), ec);
+  const std::string tmp = diskPath + ".tmp";
+  {
+    std::ofstream out(tmp, std::ios::binary);
+    if (!out || !(out << data.dump(2) << '\n')) {
+      LOG_W("[Material] Cannot write %s", diskPath.c_str());
+      fs::remove(tmp, ec);
+      return false;
+    }
+    out.flush();
+    if (!out) {
+      LOG_W("[Material] Cannot flush %s", diskPath.c_str());
+      fs::remove(tmp, ec);
+      return false;
+    }
+  }
+  fs::rename(tmp, target, ec);
+  if (ec) {
+    LOG_W("[Material] Cannot rename %s to %s: %s", tmp.c_str(), diskPath.c_str(), ec.message().c_str());
+    fs::remove(tmp, ec);
+    return false;
+  }
+  return true;
+}
+
+std::string createMaterialFile(const std::string &folder, const std::string &name) {
+  namespace fs = std::filesystem;
+  const bool isAbs = !folder.empty() && fs::path(folder).is_absolute();
+  const std::string folderDisk =
+      isAbs ? folder : EngineConfig::resolveAsset(folder);
+  const std::string diskPath = uniquePath(folderDisk, name, ".mat.json");
+  if (!writeJsonFile(diskPath, defaultJson()))
+    return {};
+  if (isAbs)
+    return diskPath;
+  const std::string filename = fs::path(diskPath).filename().generic_string();
+  std::string relFolder = PathUtils::normalizeSeparators(folder);
+  while (!relFolder.empty() && relFolder.back() == '/')
+    relFolder.pop_back();
+  return relFolder.empty() ? filename : (relFolder + "/" + filename);
 }
 
 } // namespace MaterialFile

@@ -212,6 +212,12 @@ public:
   bool createNewArea(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   void setStatus(const std::string &message, bool isError = false);
   const std::string &statusMessage() const { return m_statusMessage; }
+  // Applies a material file dropped on a model in the view (allParts = Shift held: every part)
+  static bool applyMaterialDrop(Engine &engine, Entity entity, int submesh, const std::string &path, bool allParts);
+  // Writes a part's current material to a new file under `folder` (default "materials") and assigns that file to the
+  // part (scene edit with checkpoint). Returns the written path (asset-relative when under assets/), or "" on failure.
+  static std::string savePartAsMaterialFile(Engine &engine, Entity entity, int part, const std::string &name,
+                                            const std::string &folder = "materials");
 
   // Feeds the performance overlay: the whole frame, and the part spent in update + render before the buffer swap
   void recordFrame(float frameSeconds, float workSeconds);
@@ -632,6 +638,15 @@ private:
   char m_sceneName[128] = "";
   std::string m_sceneNameError;
   void renderNameDialog(Engine &engine);
+  struct SaveMaterialDialog {
+    bool request = false;
+    Entity entity = -1;
+    int part = -1;
+    bool hasEmbeddedTextures = false;
+    char name[128] = "";
+    std::string error;
+  } m_saveMaterialDialog;
+  void renderSaveMaterialDialog(Engine &engine);
   std::string m_deletingArea;  // deleteArea: goes from the scene's list once its unload goes ahead
   std::string m_areaToDelete;  // asked for while the list of areas is being drawn
   void removeArea(Engine &engine, const std::string &scene);

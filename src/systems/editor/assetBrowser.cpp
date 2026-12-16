@@ -361,7 +361,7 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
         case Kind::Script: ImGui::TextDisabled("Drop on an entity to give it this script"); break;
         case Kind::Sound: ImGui::TextDisabled("Drop on an entity to give it this sound"); break;
         case Kind::Shader: ImGui::TextDisabled("Drop on a part's Shader field (Material section)"); break;
-        case Kind::Material: ImGui::TextDisabled("Drop on a part's Material field (Material section)"); break;
+        case Kind::Material: ImGui::TextDisabled("Drop on a model in the view, or on a part's Material field"); break;
         case Kind::Texture: ImGui::TextDisabled("Drop on a texture slot of a part (Material section)"); break;
         case Kind::Scene: ImGui::TextDisabled("Drop in the view to load it"); break;
         default: ImGui::TextDisabled("Nothing to do with it in the scene"); break;
@@ -387,6 +387,14 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
         }
         if (entry.kind == Kind::Prefab && ImGui::MenuItem("Select instances"))
           event = {Event::Type::SelectInstances, entry.path, entry.kind};
+        if (entry.kind == Kind::Folder) {
+          ImGui::Separator();
+          if (ImGui::BeginMenu("Create")) {
+            if (ImGui::MenuItem("Material"))
+              event = {Event::Type::CreateMaterial, entry.path, Kind::Material};
+            ImGui::EndMenu();
+          }
+        }
         ImGui::Separator();
         if (ImGui::MenuItem("Reveal in file manager"))
           revealInFileManager(EngineConfig::resolveAsset(entry.path));
@@ -409,6 +417,15 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
       ImGui::TextDisabled("No assets in %s", rootPath().c_str());
     else
       ImGui::TextDisabled("Nothing here");
+  }
+  if (!searching && ImGui::BeginPopupContextWindow("##assetEmptyMenu",
+                                                   ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
+    if (ImGui::BeginMenu("Create")) {
+      if (ImGui::MenuItem("Material"))
+        event = {Event::Type::CreateMaterial, m_folder, Kind::Material};
+      ImGui::EndMenu();
+    }
+    ImGui::EndPopup();
   }
   ImGui::EndTable();
   return event;

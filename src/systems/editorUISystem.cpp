@@ -38,6 +38,7 @@
 #include "systems/editor/sceneFiles.h"
 #include "systems/editor/sceneFilter.h"
 #include "systems/editor/surfacePlacement.h"
+#include "systems/materialFile.h"
 #include "systems/modelQueries.h"
 #include "systems/navigationSystem.h"
 #include "systems/scriptSystem.h"
@@ -1104,6 +1105,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   renderOpenAreaPrompt(engine);
   renderSaveAsDialog(engine);
   renderNameDialog(engine);
+  renderSaveMaterialDialog(engine);
   if (!m_areaToDelete.empty()) {
     deleteArea(engine, m_areaToDelete);
     m_areaToDelete.clear();
@@ -6108,8 +6110,46 @@ bool EditorUISystem::renderMaterialInspector(Engine &engine, Entity entity, Comp
       }
       if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Shares the file's material again, dropping this entity's changes");
+      ImGui::SameLine();
+      if (ImGui::Button("Save as material file...")) {
+        m_saveMaterialDialog.request = true;
+        m_saveMaterialDialog.entity = entity;
+        m_saveMaterialDialog.part = part;
+        m_saveMaterialDialog.error.clear();
+        const Material &cur = resourceSystem.getMaterial(model.materialHandles[i]);
+        m_saveMaterialDialog.hasEmbeddedTextures = false;
+        for (int t = 0; t < 5; ++t) {
+          const GLuint tex = textureOf(cur, t);
+          if (tex && assetPathOf(tex).empty())
+            m_saveMaterialDialog.hasEmbeddedTextures = true;
+        }
+        std::string suggested = std::filesystem::path(source).stem().string();
+        if (suggested.size() > 4 && suggested.compare(suggested.size() - 4, 4, ".mat") == 0)
+          suggested.erase(suggested.size() - 4);
+        std::strncpy(m_saveMaterialDialog.name, suggested.c_str(), sizeof(m_saveMaterialDialog.name) - 1);
+        m_saveMaterialDialog.name[sizeof(m_saveMaterialDialog.name) - 1] = '\0';
+      }
     } else {
       ImGui::TextDisabled("The model file's own material (changes are this entity's, saved in the scene)");
+      if (ImGui::Button("Save as material file...")) {
+        m_saveMaterialDialog.request = true;
+        m_saveMaterialDialog.entity = entity;
+        m_saveMaterialDialog.part = part;
+        m_saveMaterialDialog.error.clear();
+        const Material &cur = resourceSystem.getMaterial(model.materialHandles[i]);
+        m_saveMaterialDialog.hasEmbeddedTextures = false;
+        for (int t = 0; t < 5; ++t) {
+          const GLuint tex = textureOf(cur, t);
+          if (tex && assetPathOf(tex).empty())
+            m_saveMaterialDialog.hasEmbeddedTextures = true;
+        }
+        std::string suggested = !partName.empty() ? partName : std::string("Material");
+        if (suggested == "Material")
+          if (const Name *n = componentManager.tryGet<Name>(entity); n && !n->name.empty())
+            suggested = n->name;
+        std::strncpy(m_saveMaterialDialog.name, suggested.c_str(), sizeof(m_saveMaterialDialog.name) - 1);
+        m_saveMaterialDialog.name[sizeof(m_saveMaterialDialog.name) - 1] = '\0';
+      }
     }
 
     // The values below are read once: an edit may give the part another material
@@ -6281,6 +6321,77 @@ bool EditorUISystem::renderMaterialInspector(Engine &engine, Entity entity, Comp
   }
 
   return false;
+}
+
+std::string EditorUISystem::savePartAsMaterialFile(Engine &engine, Entity entity, int part, const std::string &name,
+                                                   const std::string &folder) {
+  const Model *model = engine.tryGet<Model>(entity);
+  if (!model || part < 0 || static_cast<size_t>(part) >= model->materialHandles.size())
+    return {};
+  auto &resourceSystem = engine.getSystemManager().getSystem<ResourceSystem>();
+  const uint32_t handle = model->materialHandles[static_cast<size_t>(part)];
+  const bool isAbs = !folder.empty() && std::filesystem::path(folder).is_absolute();
+  const std::string folderDisk = isAbs ? folder : EngineConfig::resolveAsset(folder);
+  const std::string diskPath = MaterialFile::uniquePath(folderDisk, name, ".mat.json");
+  std::string savePath;
+  if (isAbs) {
+    savePath = diskPath;
+  } else {
+    std::string relFolder = PathUtils::normalizeSeparators(folder);
+    while (!relFolder.empty() && relFolder.back() == '/')
+      relFolder.pop_back();
+    const std::string filename = std::filesystem::path(diskPath).filename().generic_string();
+    savePath = relFolder.empty() ? filename : (relFolder + "/" + filename);
+  }
+  if (!resourceSystem.saveMaterialFile(handle, savePath))
+    return {};
+  engine.beginCheckpoint();
+  if (!GameEntity(engine, entity).setMaterial(savePath, part))
+    return {};
+  return savePath;
+}
+
+void EditorUISystem::renderSaveMaterialDialog(Engine &engine) {
+  constexpr const char *kTitle = "Save as material file";
+  if (m_saveMaterialDialog.request) {
+    m_saveMaterialDialog.request = false;
+    if (!engine.isTesting())
+      ImGui::OpenPopup(kTitle);
+  }
+  if (!ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    return;
+
+  ImGui::TextDisabled("Saved in assets/materials/");
+  if (m_saveMaterialDialog.hasEmbeddedTextures)
+    ImGui::TextColored(ImVec4(1.0f, 0.78f, 0.3f, 1.0f),
+                       "Some textures are inside the model file: use Extract on the model first");
+  if (ImGui::IsWindowAppearing())
+    ImGui::SetKeyboardFocusHere();
+  const bool entered = ImGui::InputText("Name", m_saveMaterialDialog.name, sizeof(m_saveMaterialDialog.name),
+                                        ImGuiInputTextFlags_EnterReturnsTrue);
+  if (!m_saveMaterialDialog.error.empty())
+    ImGui::TextColored(ImVec4(0.9f, 0.4f, 0.3f, 1.0f), "%s", m_saveMaterialDialog.error.c_str());
+
+  const bool empty = m_saveMaterialDialog.name[0] == '\0';
+  ImGui::BeginDisabled(empty);
+  const bool save = ImGui::Button("Save");
+  ImGui::EndDisabled();
+  if ((save || entered) && !empty) {
+    const std::string written =
+        savePartAsMaterialFile(engine, m_saveMaterialDialog.entity, m_saveMaterialDialog.part, m_saveMaterialDialog.name);
+    if (!written.empty()) {
+      m_assets.refresh();
+      m_assets.reveal(written);
+      setStatus("Saved " + written);
+      ImGui::CloseCurrentPopup();
+    } else {
+      m_saveMaterialDialog.error = "Could not write the material file";
+    }
+  }
+  ImGui::SameLine();
+  if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape))
+    ImGui::CloseCurrentPopup();
+  ImGui::EndPopup();
 }
 
 namespace {

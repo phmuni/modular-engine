@@ -136,6 +136,7 @@ std::optional<ModelHit> ModelQueries::raycast(const glm::vec3 &origin, const glm
 
     const auto &vertices = mesh.getCollisionVertices();
     const auto &indices = mesh.getCollisionIndices();
+    const auto &submeshes = mesh.getCollisionSubmeshes();
     for (size_t i = 0; i + 2 < indices.size(); i += 3) {
       const glm::vec3 &a = vertices[indices[i]], &b = vertices[indices[i + 1]], &c = vertices[indices[i + 2]];
       float t = 0.0f;
@@ -143,7 +144,8 @@ std::optional<ModelHit> ModelQueries::raycast(const glm::vec3 &origin, const glm
         bestT = t;
         bestLocalNormal = glm::cross(b - a, c - a);
         bestModel = toWorld;
-        best = ModelHit{entity, t, glm::vec3(0.0f), glm::vec3(0.0f)};
+        const int hitSubmesh = (i / 3 < submeshes.size()) ? submeshes[i / 3] : -1;
+        best = ModelHit{entity, t, glm::vec3(0.0f), glm::vec3(0.0f), hitSubmesh};
       }
     }
   });
