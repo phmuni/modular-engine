@@ -1106,6 +1106,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   renderSaveAsDialog(engine);
   renderNameDialog(engine);
   renderSaveMaterialDialog(engine);
+  renderTextureSetPicker(engine);
   if (!m_areaToDelete.empty()) {
     deleteArea(engine, m_areaToDelete);
     m_areaToDelete.clear();
@@ -6245,6 +6246,59 @@ bool EditorUISystem::renderMaterialInspector(Engine &engine, Entity entity, Comp
 
     // The textures: a picture of each, a texture dropped from the asset browser (or picked) on it to set it, X to clear
     ImGui::SeparatorText("Textures");
+    {
+      const std::string fillId = "fill_folder_" + std::to_string(i);
+      std::string pickedFolder;
+      {
+        PickedFile &picked = pickedFile();
+        std::lock_guard<std::mutex> lock(picked.mutex);
+        if (picked.age >= 0 && picked.id == fillId) {
+          pickedFolder = picked.path;
+          picked.age = -1;
+        }
+      }
+      if (!pickedFolder.empty()) {
+        const std::vector<TextureSet> sets = scanTextureSetsInFolder(pickedFolder);
+        if (sets.empty()) {
+          setStatus("No texture set found in that folder", true);
+        } else if (sets.size() == 1) {
+          applyTextureSetToPart(engine, entity, part, sets[0]);
+        } else {
+          m_textureSetPicker = {true, entity, part, sets};
+        }
+      }
+      if (ImGui::SmallButton("Fill from folder")) {
+        // If the part already has a texture with a file path, try its folder and set first
+        std::string existingTex;
+        for (int s = 0; s < 5 && existingTex.empty(); ++s) {
+          if (const GLuint tex = textureOf(values, s)) {
+            const std::string p = resourceSystem.getTexturePath(tex);
+            if (!p.empty() && p.rfind("solid_", 0) != 0)
+              existingTex = PathUtils::normalizeSeparators(p);
+          }
+        }
+        bool filled = false;
+        if (!existingTex.empty()) {
+          const std::string folder =
+              PathUtils::normalizeSeparators(std::filesystem::path(existingTex).parent_path().string());
+          const std::vector<TextureSet> sets = scanTextureSetsInFolder(folder);
+          const TextureFileMatch m = classifyTextureFile(existingTex);
+          for (const TextureSet &s : sets) {
+            if (s.diffuse == existingTex || s.normal == existingTex || s.roughness == existingTex ||
+                s.metallic == existingTex || s.occlusion == existingTex || s.orm == existingTex ||
+                s.emission == existingTex || (m.slot != TextureSetSlot::None && s.name == m.setName)) {
+              applyTextureSetToPart(engine, entity, part, s);
+              filled = true;
+              break;
+            }
+          }
+        }
+        if (!filled)
+          SDL_ShowOpenFolderDialog(fileDialogCallback, new std::string(fillId), window, nullptr, false);
+      }
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Fills every texture slot from matching file names in the texture's folder (or a folder you pick)");
+    }
     for (int t = 0; t < 5; ++t) {
       ImGui::PushID(t);
       const GLuint texture = textureOf(values, t);
@@ -6275,6 +6329,20 @@ bool EditorUISystem::renderMaterialInspector(Engine &engine, Entity entity, Comp
         ImGui::SameLine();
         if (ImGui::Button("X"))
           editPart(i, [&]() { resourceSystem.removeTexture(entity, part, slots[t]); });
+        if (t == 1 && !resourceSystem.getTexturePath(texture).empty()) {
+          ImGui::SameLine();
+          if (ImGui::Button("Flip green")) {
+            const std::string flipped = flipNormalGreen(resourceSystem.getTexturePath(texture), "_flipped", false);
+            if (!flipped.empty()) {
+              editPart(i, [&]() { resourceSystem.setTexture(entity, part, TextureSlot::Normal, flipped); });
+              setStatus("Flipped normal green channel");
+            } else {
+              setStatus("Could not flip normal map", true);
+            }
+          }
+          if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Inverts the green channel (DirectX <-> OpenGL) into <name>_flipped.png");
+        }
       }
       if (chosen)
         editPart(i, [&]() { resourceSystem.setTexture(entity, part, slots[t], *chosen); });
@@ -6389,6 +6457,67 @@ void EditorUISystem::renderSaveMaterialDialog(Engine &engine) {
     }
   }
   ImGui::SameLine();
+  if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape))
+    ImGui::CloseCurrentPopup();
+  ImGui::EndPopup();
+}
+
+void EditorUISystem::applyTextureSetToPart(Engine &engine, Entity entity, int part, const TextureSet &set) {
+  auto *model = engine.tryGet<Model>(entity);
+  if (!model || part < 0 || static_cast<size_t>(part) >= model->materialHandles.size())
+    return;
+  auto &resourceSystem = engine.getSystemManager().getSystem<ResourceSystem>();
+  auto &renderSystem = engine.getSystemManager().getSystem<RenderSystem>();
+  const PreparedTextureSet prep = prepareTextureSet(set);
+  const std::string file = resourceSystem.materialFilePath(model->materialHandles[static_cast<size_t>(part)]);
+
+  if (file.empty()) {
+    engine.beginCheckpoint();
+    applyPreparedTextureSet(resourceSystem, entity, part, prep);
+  } else {
+    // One undo step in AssetHistory for the whole fill
+    AssetHistory::Step step;
+    step.kind = "material";
+    step.asset = file;
+    step.before = resourceSystem.materialFileJson(file);
+    step.dirtyBefore = m_materialDirty.count(file) > 0;
+    applyPreparedTextureSet(resourceSystem, entity, part, prep);
+    resourceSystem.setMaterialFileValues(file, model->materialHandles[static_cast<size_t>(part)]);
+    resourceSystem.setMaterial(entity, part, file);
+    m_materialDirty.insert(file);
+    step.after = resourceSystem.materialFileJson(file);
+    step.dirtyAfter = true;
+    m_assetHistory.push(std::move(step), engine.undoSequence());
+    engine.clearRedo();
+  }
+  renderSystem.markBatchesDirty();
+
+  std::string status = "Filled textures from set \"" + (prep.setName.empty() ? std::string("default") : prep.setName) + "\"";
+  if (prep.flippedDirectXNormal)
+    status += " (flipped DirectX normal)";
+  if (prep.packedMetallicRoughness)
+    status += " (packed _mr.png)";
+  setStatus(status);
+}
+
+void EditorUISystem::renderTextureSetPicker(Engine &engine) {
+  constexpr const char *kTitle = "Choose texture set";
+  if (m_textureSetPicker.request) {
+    m_textureSetPicker.request = false;
+    if (!engine.isTesting())
+      ImGui::OpenPopup(kTitle);
+  }
+  if (!ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    return;
+
+  ImGui::TextDisabled("Several texture sets were found in that folder:");
+  for (const TextureSet &s : m_textureSetPicker.sets) {
+    const std::string label = s.name.empty() ? std::string("(unnamed)") : s.name;
+    if (ImGui::Selectable(label.c_str())) {
+      applyTextureSetToPart(engine, m_textureSetPicker.entity, m_textureSetPicker.part, s);
+      ImGui::CloseCurrentPopup();
+    }
+  }
   if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape))
     ImGui::CloseCurrentPopup();
   ImGui::EndPopup();

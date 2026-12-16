@@ -18,6 +18,7 @@
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/modelExtract.h"
+#include "rendering/resources/textureSets.h"
 #include "systems/materialFile.h"
 #include "systems/modelQueries.h"
 #include "systems/renderSystem.h"
@@ -101,6 +102,19 @@ void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManag
                   std::to_string(res.materialsKept) + " kept), " + std::to_string(res.texturesWritten) +
                   " texture(s) (" + std::to_string(res.texturesKept) + " kept)",
               !res.warnings.empty());
+    return;
+  }
+  if (event.type == AssetBrowser::Event::Type::CreateMaterialFromTextureSet) {
+    auto &resources = systemManager.getSystem<ResourceSystem>();
+    std::string status;
+    const std::string created = createMaterialFromTextureSet(resources, event.path, &status);
+    if (!created.empty()) {
+      m_assets.refresh();
+      m_assets.reveal(created);
+      setStatus(status);
+    } else {
+      setStatus(status.empty() ? "Could not create material from texture set" : status, true);
+    }
     return;
   }
   if (event.type != AssetBrowser::Event::Type::Open)

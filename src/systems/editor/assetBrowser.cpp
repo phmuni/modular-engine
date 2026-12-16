@@ -389,6 +389,8 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
           event = {Event::Type::SelectInstances, entry.path, entry.kind};
         if (entry.kind == Kind::Model && ImGui::MenuItem("Extract materials and textures"))
           event = {Event::Type::Extract, entry.path, entry.kind};
+        if (entry.kind == Kind::Texture && ImGui::MenuItem("Create material from texture set"))
+          event = {Event::Type::CreateMaterialFromTextureSet, entry.path, entry.kind};
         if (entry.kind == Kind::Folder) {
           ImGui::Separator();
           if (ImGui::BeginMenu("Create")) {

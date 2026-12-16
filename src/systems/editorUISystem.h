@@ -5,6 +5,7 @@
 #include "foundation/core/profiler.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
+#include "rendering/resources/textureSets.h"
 #include "rendering/viewRect.h"
 #include "systems/editor/assetBrowser.h"
 #include "systems/editor/scatterBrush.h"
@@ -647,6 +648,14 @@ private:
     std::string error;
   } m_saveMaterialDialog;
   void renderSaveMaterialDialog(Engine &engine);
+  struct TextureSetPicker {
+    bool request = false;
+    Entity entity = -1;
+    int part = -1;
+    std::vector<TextureSet> sets;
+  } m_textureSetPicker;
+  void applyTextureSetToPart(Engine &engine, Entity entity, int part, const TextureSet &set);
+  void renderTextureSetPicker(Engine &engine);
   std::string m_deletingArea;  // deleteArea: goes from the scene's list once its unload goes ahead
   std::string m_areaToDelete;  // asked for while the list of areas is being drawn
   void removeArea(Engine &engine, const std::string &scene);
