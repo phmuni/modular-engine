@@ -10,6 +10,7 @@
 #include "rendering/resources/customShader.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
+#include "rendering/resources/modelExtract.h"
 #include "rendering/resources/shader.h"
 #include "rendering/resources/textureUploader.h"
 #include "systems/materialFile.h"
@@ -117,6 +118,9 @@ ModelLoadResult ResourceSystem::loadModel(std::string_view path, uint32_t shader
     return result;
   };
   // Parts with the same source material share one handle, so they can be drawn together
+  const std::string resolvedModelPath =
+      PathUtils::normalizeSeparators(EngineConfig::resolveAsset(getMeshPath(result.meshHandle)));
+  const std::unordered_map<int, std::string> linkedMaterials = resolveModelImport(resolvedModelPath, mtlMats);
   std::unordered_map<int, uint32_t> handleForSourceMaterial;
   for (const auto &sub : submeshes) {
     if (sub.materialIndex < 0 || sub.materialIndex >= static_cast<int>(mtlMats.size())) {
@@ -126,6 +130,15 @@ ModelLoadResult ResourceSystem::loadModel(std::string_view path, uint32_t shader
     if (auto existing = handleForSourceMaterial.find(sub.materialIndex); existing != handleForSourceMaterial.end()) {
       result.materialHandles.push_back(existing->second);
       continue;
+    }
+    if (auto linked = linkedMaterials.find(sub.materialIndex); linked != linkedMaterials.end()) {
+      if (const std::optional<uint32_t> fileHandle = loadMaterialFile(linked->second)) {
+        handleForSourceMaterial[sub.materialIndex] = *fileHandle;
+        result.materialHandles.push_back(*fileHandle);
+        continue;
+      }
+      LOG_W("[Material] %s: could not load linked material %s; using the model's own material",
+            resolvedModelPath.c_str(), linked->second.c_str());
     }
     const auto &mtl = mtlMats[sub.materialIndex];
     uint32_t matHandle = createMaterial(shaderHandle);
@@ -604,6 +617,71 @@ std::string ResourceSystem::getMaterialFile(Entity entity, int submesh) {
   if (!model || submesh < 0 || submesh >= static_cast<int>(model->materialHandles.size()))
     return {};
   return getMaterial(model->materialHandles[submesh]).getSourceFile();
+}
+
+void ResourceSystem::applyModelImport(const std::string &modelPath) {
+  const std::filesystem::path targetNorm =
+      std::filesystem::path(EngineConfig::resolveAsset(modelPath)).lexically_normal();
+  const std::string resolved = PathUtils::normalizeSeparators(targetNorm.string());
+
+  std::vector<uint32_t> matchedMeshes;
+  for (const auto &[cachedPath, handle] : m_meshCache) {
+    if (std::filesystem::path(EngineConfig::resolveAsset(cachedPath)).lexically_normal() == targetNorm)
+      matchedMeshes.push_back(handle);
+  }
+  if (matchedMeshes.empty())
+    return;
+
+  for (uint32_t meshHandle : matchedMeshes) {
+    const Mesh &mesh = getMesh(meshHandle);
+    const auto &mtlMats = mesh.getMtlMaterials();
+    const auto &submeshes = mesh.getSubmeshes();
+    const std::unordered_map<int, std::string> imports = resolveModelImport(resolved, mtlMats);
+    if (imports.empty())
+      continue;
+
+    std::unordered_map<int, uint32_t> linkedHandle;
+    for (const auto &[mi, file] : imports) {
+      if (const std::optional<uint32_t> h = loadMaterialFile(file))
+        linkedHandle[mi] = *h;
+    }
+    if (linkedHandle.empty())
+      continue;
+
+    for (auto &[cacheKey, oldOriginals] : m_modelMaterials) {
+      if ((cacheKey >> 32) != meshHandle)
+        continue;
+      std::vector<uint32_t> newOriginals = oldOriginals;
+      for (size_t i = 0; i < submeshes.size() && i < newOriginals.size(); ++i) {
+        if (auto it = linkedHandle.find(submeshes[i].materialIndex); it != linkedHandle.end())
+          newOriginals[i] = it->second;
+      }
+      // Switch every loaded instance whose part still holds the old original (keep per-entity copies intact)
+      m_componentManager.forEachComponent<Model>([&](Entity, Model &model) {
+        if (model.meshHandle != meshHandle)
+          return;
+        const size_t n = std::min(model.materialHandles.size(), oldOriginals.size());
+        for (size_t i = 0; i < n; ++i) {
+          if (model.materialHandles[i] == oldOriginals[i] && newOriginals[i] != oldOriginals[i]) {
+            if (auto uses = m_materialUses.find(oldOriginals[i]); uses != m_materialUses.end() && uses->second > 0)
+              --uses->second;
+            ++m_materialUses[newOriginals[i]];
+            model.materialHandles[i] = newOriginals[i];
+          }
+        }
+      });
+      for (size_t i = 0; i < oldOriginals.size(); ++i) {
+        if (newOriginals[i] == oldOriginals[i])
+          continue;
+        if (auto uses = m_materialUses.find(oldOriginals[i]); uses != m_materialUses.end() && uses->second > 0)
+          --uses->second;
+        ++m_materialUses[newOriginals[i]];
+        m_hasBlendMaterials = m_hasBlendMaterials || getMaterial(newOriginals[i]).getAlphaMode() == AlphaMode::Blend;
+      }
+      oldOriginals = std::move(newOriginals);
+    }
+  }
+  ++m_shaderRevision;
 }
 
 void ResourceSystem::collectUnusedMaterials() {

@@ -17,6 +17,7 @@
 #include "foundation/core/logger.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
+#include "rendering/resources/modelExtract.h"
 #include "systems/materialFile.h"
 #include "systems/modelQueries.h"
 #include "systems/renderSystem.h"
@@ -84,6 +85,22 @@ void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManag
     } else {
       setStatus("Could not create material file", true);
     }
+    return;
+  }
+  if (event.type == AssetBrowser::Event::Type::Extract) {
+    if (event.path.empty() || std::filesystem::path(event.path).is_absolute()) {
+      setStatus("Extract only works on models inside the assets folder", true);
+      return;
+    }
+    auto &resources = systemManager.getSystem<ResourceSystem>();
+    const ExtractResult res = extractModel(resources, event.path);
+    resources.applyModelImport(event.path);
+    systemManager.getSystem<RenderSystem>().markBatchesDirty();
+    m_assets.refresh();
+    setStatus("Extracted " + std::to_string(res.materialsWritten) + " material(s) (" +
+                  std::to_string(res.materialsKept) + " kept), " + std::to_string(res.texturesWritten) +
+                  " texture(s) (" + std::to_string(res.texturesKept) + " kept)",
+              !res.warnings.empty());
     return;
   }
   if (event.type != AssetBrowser::Event::Type::Open)

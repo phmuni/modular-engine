@@ -245,6 +245,9 @@ public:
   bool reloadMaterialFile(std::string_view path);
   // How many model parts use the file's shared material (copies of it not counted)
   int materialFileUsers(std::string_view path);
+  // Applies `<model>.import.json` to every cached model-material list and every loaded instance of `modelPath` whose
+  // parts still hold the model's old originals; per-entity copies stay untouched.
+  void applyModelImport(const std::string &modelPath);
   static std::string canonicalMaterialPath(std::string_view path) { return canonicalShaderPath(path); }
 
   // Material

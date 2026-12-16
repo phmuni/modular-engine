@@ -387,6 +387,8 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
         }
         if (entry.kind == Kind::Prefab && ImGui::MenuItem("Select instances"))
           event = {Event::Type::SelectInstances, entry.path, entry.kind};
+        if (entry.kind == Kind::Model && ImGui::MenuItem("Extract materials and textures"))
+          event = {Event::Type::Extract, entry.path, entry.kind};
         if (entry.kind == Kind::Folder) {
           ImGui::Separator();
           if (ImGui::BeginMenu("Create")) {

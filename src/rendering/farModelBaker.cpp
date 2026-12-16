@@ -12,7 +12,6 @@
 #include <xatlas.h>
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
-#define STB_IMAGE_WRITE_STATIC
 #define STBI_WRITE_NO_STDIO
 #ifdef _MSC_VER
 #pragma warning(push, 0)
