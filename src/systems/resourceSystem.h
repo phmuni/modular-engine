@@ -253,6 +253,8 @@ public:
   // Material
   uint32_t createMaterial(uint32_t shaderHandle);
   Material &getMaterial(uint32_t handle);
+  // The material a part of an entity's model draws with, or null (no model, part out of range)
+  const Material *partMaterial(Entity entity, int submesh);
 
   size_t getMaterialCount() const { return m_materials.size(); }
   // Whether any live material blends; lets the renderer skip per-part alpha checks when none does

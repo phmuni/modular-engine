@@ -561,6 +561,14 @@ PreparedTextureSet prepareTextureSet(const TextureSet &set) {
 }
 
 void applyPreparedTextureSet(ResourceSystem &resources, Entity entity, int submesh, const PreparedTextureSet &prepared) {
+  // Roughness and metallic values set for a metallic-roughness map being cleared (1 and 1 when it was packed or an ORM)
+  // go back to a plain material's 0.5 and 0, or a part would turn fully metallic; values set by hand on a part that
+  // had no such map are kept
+  bool resetFactors = false;
+  if (prepared.metallicRoughness.empty()) {
+    const Material *current = resources.partMaterial(entity, submesh);
+    resetFactors = current && !Material::isDefaultTexture(current->getMetallicRoughness());
+  }
   const std::pair<TextureSlot, const std::string *> slots[] = {
       {TextureSlot::Diffuse, &prepared.diffuse},
       {TextureSlot::Normal, &prepared.normal},
@@ -575,8 +583,12 @@ void applyPreparedTextureSet(ResourceSystem &resources, Entity entity, int subme
   }
   if (prepared.roughnessFactor)
     resources.setRoughness(entity, submesh, *prepared.roughnessFactor);
+  else if (resetFactors)
+    resources.setRoughness(entity, submesh, 0.5f);
   if (prepared.metallicFactor)
     resources.setMetallic(entity, submesh, *prepared.metallicFactor);
+  else if (resetFactors)
+    resources.setMetallic(entity, submesh, 0.0f);
 }
 
 std::string createMaterialFromTextureSet(ResourceSystem &resources, const std::string &texturePath,

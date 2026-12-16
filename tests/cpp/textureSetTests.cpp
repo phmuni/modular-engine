@@ -290,3 +290,36 @@ TEST_CASE(texture_from_outside_the_project_is_copied_into_assets) {
   std::error_code ec;
   fs::remove_all(folder, ec);
 }
+
+TEST_CASE(texture_set_fill_resets_factors_of_a_cleared_metallic_map) {
+  const std::string dir = testing::tempDir("texture_set_reset_factors");
+  writeSolidPng(dir + "/iron_albedo.png", 2, 2, 150, 150, 150);
+  writeSolidPng(dir + "/iron_metallic.png", 2, 2, 255, 255, 255);
+  writeSolidPng(dir + "/iron_roughness.png", 2, 2, 60, 60, 60);
+  writeSolidPng(dir + "/cloth_albedo.png", 2, 2, 200, 30, 30);
+  GameEntity metal = engine.create("Metal", Desc("box"));
+  GameEntity tuned = engine.create("Tuned", Desc("box"));
+  const auto sets = scanTextureSetsInFolder(dir);
+  auto setNamed = [&](const char *name) {
+    for (const TextureSet &set : sets)
+      if (set.name == name)
+        return set;
+    CHECK(false);
+    return TextureSet{};
+  };
+
+  // Iron packs a metallic map with factors 1; cloth after it clears the map and its factors
+  applyPreparedTextureSet(resourcesOf(engine), metal.id(), 0, prepareTextureSet(setNamed("iron")));
+  CHECK_NEAR(materialOf(engine, metal).getMetallic(), 1.0f, 1e-6f);
+  applyPreparedTextureSet(resourcesOf(engine), metal.id(), 0, prepareTextureSet(setNamed("cloth")));
+  CHECK(Material::isDefaultTexture(materialOf(engine, metal).getMetallicRoughness()));
+  CHECK_NEAR(materialOf(engine, metal).getMetallic(), 0.0f, 1e-6f);
+  CHECK_NEAR(materialOf(engine, metal).getRoughness(), 0.5f, 1e-6f);
+
+  // A part without a metallic map keeps the values set by hand
+  resourcesOf(engine).setMetallic(tuned.id(), 0, 0.3f);
+  resourcesOf(engine).setRoughness(tuned.id(), 0, 0.8f);
+  applyPreparedTextureSet(resourcesOf(engine), tuned.id(), 0, prepareTextureSet(setNamed("cloth")));
+  CHECK_NEAR(materialOf(engine, tuned).getMetallic(), 0.3f, 1e-6f);
+  CHECK_NEAR(materialOf(engine, tuned).getRoughness(), 0.8f, 1e-6f);
+}

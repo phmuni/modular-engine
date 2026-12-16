@@ -827,6 +827,13 @@ void ResourceSystem::setTexture(Entity entity, int submesh, TextureSlot slot, st
   }
 }
 
+const Material *ResourceSystem::partMaterial(Entity entity, int submesh) {
+  const auto *model = m_componentManager.tryGet<Model>(entity);
+  if (!model || submesh < 0 || submesh >= static_cast<int>(model->materialHandles.size()))
+    return nullptr;
+  return &getMaterial(model->materialHandles[static_cast<size_t>(submesh)]);
+}
+
 void ResourceSystem::removeTexture(Entity entity, int submesh, TextureSlot slot) {
   auto *modelPtr = m_componentManager.tryGet<Model>(entity);
   if (!modelPtr) {
