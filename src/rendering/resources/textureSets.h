@@ -83,7 +83,21 @@ std::string flipNormalGreen(const std::string &sourcePath, const std::string &su
 // present, flips DirectX normals into `<stem>_gl.png`, and sets factors per D13/D14.
 PreparedTextureSet prepareTextureSet(const TextureSet &set);
 
-// Applies a prepared texture set to an entity's part (textures + roughness/metallic factors).
+// The largest side (in pixels) of an image this code packs or flips; a bigger one is refused with a warning, since two
+// 16k maps would take about 1 GB while being combined.
+constexpr int kMaxProcessedImageSide = 8192;
+
+// A texture outside the project's asset folders is copied into `assets/textures/<subfolder>/` (an identical file
+// already there is reused, a different one with the same name gets a free name), so scenes and material files never
+// keep a path from this machine. A path already inside the asset folders is returned unchanged. Returns the disk path
+// to use, or the original path when the copy fails (with a warning).
+std::string copyTextureIntoAssets(const std::string &path, const std::string &subfolder = {});
+
+// copyTextureIntoAssets for every file of a set, into `textures/<set name>/`. Returns the set with its paths updated.
+TextureSet copyTextureSetIntoAssets(const TextureSet &set);
+
+// Applies a prepared texture set to an entity's part (textures + roughness/metallic factors). A slot the set has no
+// texture for is cleared, so the part shows exactly the set.
 void applyPreparedTextureSet(ResourceSystem &resources, Entity entity, int submesh, const PreparedTextureSet &prepared);
 
 // Creates a new `<folder>/<set>.mat.json` material file from the texture set containing `texturePath` (asset-relative

@@ -648,9 +648,11 @@ void ResourceSystem::applyModelImport(const std::string &modelPath) {
     if (linkedHandle.empty())
       continue;
 
-    for (auto &[cacheKey, oldOriginals] : m_modelMaterials) {
-      if ((cacheKey >> 32) != meshHandle)
+    for (auto &entry : m_modelMaterials) {
+      if ((entry.first >> 32) != meshHandle)
         continue;
+      // A plain reference: a lambda cannot capture a structured binding in C++17
+      std::vector<uint32_t> &oldOriginals = entry.second;
       std::vector<uint32_t> newOriginals = oldOriginals;
       for (size_t i = 0; i < submeshes.size() && i < newOriginals.size(); ++i) {
         if (auto it = linkedHandle.find(submeshes[i].materialIndex); it != linkedHandle.end())

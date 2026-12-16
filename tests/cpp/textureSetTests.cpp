@@ -3,9 +3,11 @@
 
 #include "components/model.h"
 #include "describe.h"
+#include "foundation/core/config.h"
 #include "foundation/core/engine.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/textureSets.h"
+#include "systems/materialFile.h"
 #include "systems/resourceSystem.h"
 #include "testing.h"
 #include <filesystem>
@@ -243,4 +245,48 @@ TEST_CASE(texture_set_fills_a_material_file) {
   CHECK(!Material::isDefaultTexture(m.getOcclusion()));
   CHECK_NEAR(m.getRoughness(), 1.0f, 1e-6f);
   CHECK_NEAR(m.getMetallic(), 1.0f, 1e-6f);
+}
+
+TEST_CASE(texture_set_fill_clears_the_slots_the_set_has_not) {
+  const std::string dir = testing::tempDir("texture_set_clear_slots");
+  writeSolidPng(dir + "/old_normal.png", 2, 2, 128, 128, 255);
+  writeSolidPng(dir + "/stone_albedo.png", 2, 2, 90, 90, 90);
+  GameEntity entity = engine.create("Filled", Desc("box"));
+  resourcesOf(engine).setTexture(entity.id(), 0, TextureSlot::Normal, dir + "/old_normal.png");
+  const GLuint defaultNormal = resourcesOf(engine).getMaterial(0).getNormal();
+  CHECK(materialOf(engine, entity).getNormal() != defaultNormal);
+
+  const auto sets = scanTextureSetsInFolder(dir);
+  const TextureSet *stone = nullptr;
+  for (const TextureSet &set : sets)
+    if (set.name == "stone")
+      stone = &set;
+  CHECK(stone != nullptr);
+  applyPreparedTextureSet(resourcesOf(engine), entity.id(), 0, prepareTextureSet(*stone));
+  CHECK(materialOf(engine, entity).getNormal() == defaultNormal);
+  CHECK(materialOf(engine, entity).hasDiffuseTexture());
+}
+
+TEST_CASE(texture_from_outside_the_project_is_copied_into_assets) {
+  const std::string dir = testing::tempDir("texture_outside");
+  const std::string outside = dir + "/bark_albedo.png";
+  writeSolidPng(outside, 2, 2, 120, 80, 40);
+  const std::string sub = "test_copy_" + fs::path(dir).filename().string();
+  const fs::path folder = EngineConfig::resolveAsset("textures/" + MaterialFile::safeName(sub));
+
+  const std::string copied = copyTextureIntoAssets(outside, sub);
+  CHECK(copied != outside);
+  CHECK(fs::exists(copied));
+  CHECK(!fs::path(MaterialFile::assetRelativePath(copied)).is_absolute());
+  // The same file again reuses the copy; a different one with the same name gets a free name
+  CHECK_EQ(copyTextureIntoAssets(outside, sub), copied);
+  writeSolidPng(outside, 2, 2, 10, 200, 10);
+  const std::string second = copyTextureIntoAssets(outside, sub);
+  CHECK(second != copied);
+  CHECK(fs::exists(second));
+  CHECK_EQ(copyTextureIntoAssets(outside, sub), second); // the numbered copy is reused, not copied again
+  // A path already inside the asset folders is used where it is
+  CHECK_EQ(copyTextureIntoAssets(copied, sub), copied);
+  std::error_code ec;
+  fs::remove_all(folder, ec);
 }

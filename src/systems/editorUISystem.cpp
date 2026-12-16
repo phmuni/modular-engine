@@ -6297,7 +6297,8 @@ bool EditorUISystem::renderMaterialInspector(Engine &engine, Entity entity, Comp
           SDL_ShowOpenFolderDialog(fileDialogCallback, new std::string(fillId), window, nullptr, false);
       }
       if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Fills every texture slot from matching file names in the texture's folder (or a folder you pick)");
+        ImGui::SetTooltip("Fills every texture slot from matching file names in the texture's folder (or a folder you pick);\n"
+                          "a slot the set has no file for is cleared, and files from outside the project are copied in");
     }
     for (int t = 0; t < 5; ++t) {
       ImGui::PushID(t);
@@ -6324,7 +6325,7 @@ bool EditorUISystem::renderMaterialInspector(Engine &engine, Entity entity, Comp
       char picked[512] = "";
       pickFileButton((std::string("pick_") + std::to_string(i) + "_" + labels[t]).c_str(), picked, sizeof(picked), window);
       if (picked[0])
-        chosen = std::string(picked);
+        chosen = copyTextureIntoAssets(std::string(picked));
       if (texture) {
         ImGui::SameLine();
         if (ImGui::Button("X"))
@@ -6487,7 +6488,8 @@ void EditorUISystem::applyTextureSetToPart(Engine &engine, Entity entity, int pa
     return;
   auto &resourceSystem = engine.getSystemManager().getSystem<ResourceSystem>();
   auto &renderSystem = engine.getSystemManager().getSystem<RenderSystem>();
-  const PreparedTextureSet prep = prepareTextureSet(set);
+  // Files from outside the project are copied in first, so the scene and the material file keep project paths
+  const PreparedTextureSet prep = prepareTextureSet(copyTextureSetIntoAssets(set));
   const std::string file = resourceSystem.materialFilePath(model->materialHandles[static_cast<size_t>(part)]);
 
   if (file.empty()) {
@@ -6516,6 +6518,11 @@ void EditorUISystem::applyTextureSetToPart(Engine &engine, Entity entity, int pa
     status += " (flipped DirectX normal)";
   if (prep.packedMetallicRoughness)
     status += " (packed _mr.png)";
+  if (!prep.warnings.empty()) {
+    status += ": " + prep.warnings.front();
+    if (prep.warnings.size() > 1)
+      status += " (+" + std::to_string(prep.warnings.size() - 1) + " more in the log)";
+  }
   setStatus(status);
 }
 

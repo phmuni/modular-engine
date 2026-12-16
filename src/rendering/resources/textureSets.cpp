@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -171,6 +172,36 @@ bool isNewerOrEqual(const std::string &outputPath, const std::vector<std::string
       continue;
     const auto srcTime = fs::last_write_time(src, ec);
     if (ec || outTime < srcTime)
+      return false;
+  }
+  return true;
+}
+
+// Whether an image is small enough to load whole for packing or flipping (see kMaxProcessedImageSide)
+bool withinSizeCap(const std::string &path) {
+  int w = 0, h = 0, comp = 0;
+  if (!stbi_info(path.c_str(), &w, &h, &comp))
+    return true; // unreadable: the load reports it
+  if (w > kMaxProcessedImageSide || h > kMaxProcessedImageSide) {
+    LOG_W("[TextureSet] %s is %dx%d, larger than %d on a side; it is not packed or flipped", path.c_str(), w, h,
+          kMaxProcessedImageSide);
+    return false;
+  }
+  return true;
+}
+
+bool sameFileContents(const fs::path &a, const fs::path &b) {
+  std::error_code ec;
+  if (fs::file_size(a, ec) != fs::file_size(b, ec) || ec)
+    return false;
+  std::ifstream ia(a, std::ios::binary), ib(b, std::ios::binary);
+  if (!ia || !ib)
+    return false;
+  std::vector<char> ba(1 << 16), bb(1 << 16);
+  while (ia && ib) {
+    ia.read(ba.data(), static_cast<std::streamsize>(ba.size()));
+    ib.read(bb.data(), static_cast<std::streamsize>(bb.size()));
+    if (ia.gcount() != ib.gcount() || std::memcmp(ba.data(), bb.data(), static_cast<size_t>(ia.gcount())) != 0)
       return false;
   }
   return true;
@@ -357,6 +388,8 @@ std::string packMetallicRoughness(const std::string &roughnessPath, bool isGloss
       *reused = true;
     return outputPath;
   }
+  if ((!roughnessPath.empty() && !withinSizeCap(roughnessPath)) || (!metallicPath.empty() && !withinSizeCap(metallicPath)))
+    return {};
 
   stbi_set_flip_vertically_on_load_thread(0);
   int rw = 0, rh = 0, rComp = 0;
@@ -433,6 +466,8 @@ std::string flipNormalGreen(const std::string &sourcePath, const std::string &su
       *reused = true;
     return outPath;
   }
+  if (!withinSizeCap(sourcePath))
+    return {};
 
   stbi_set_flip_vertically_on_load_thread(0);
   int w = 0, h = 0, comp = 0;
@@ -483,7 +518,9 @@ PreparedTextureSet prepareTextureSet(const TextureSet &set) {
         out.normal = flipped;
         out.flippedDirectXNormal = true;
       } else {
-        out.warnings.push_back("Could not flip DirectX normal map: " + set.normal);
+        // Used as it is: a normal map with its green inverted beats none, and the warning says so
+        out.normal = set.normal;
+        out.warnings.push_back("Could not flip DirectX normal map (used unflipped): " + set.normal);
       }
     } else {
       out.normal = set.normal;
@@ -524,16 +561,18 @@ PreparedTextureSet prepareTextureSet(const TextureSet &set) {
 }
 
 void applyPreparedTextureSet(ResourceSystem &resources, Entity entity, int submesh, const PreparedTextureSet &prepared) {
-  if (!prepared.diffuse.empty())
-    resources.setTexture(entity, submesh, TextureSlot::Diffuse, prepared.diffuse);
-  if (!prepared.normal.empty())
-    resources.setTexture(entity, submesh, TextureSlot::Normal, prepared.normal);
-  if (!prepared.emission.empty())
-    resources.setTexture(entity, submesh, TextureSlot::Emission, prepared.emission);
-  if (!prepared.metallicRoughness.empty())
-    resources.setTexture(entity, submesh, TextureSlot::MetallicRoughness, prepared.metallicRoughness);
-  if (!prepared.occlusion.empty())
-    resources.setTexture(entity, submesh, TextureSlot::Occlusion, prepared.occlusion);
+  const std::pair<TextureSlot, const std::string *> slots[] = {
+      {TextureSlot::Diffuse, &prepared.diffuse},
+      {TextureSlot::Normal, &prepared.normal},
+      {TextureSlot::Emission, &prepared.emission},
+      {TextureSlot::MetallicRoughness, &prepared.metallicRoughness},
+      {TextureSlot::Occlusion, &prepared.occlusion}};
+  for (const auto &[slot, path] : slots) {
+    if (!path->empty())
+      resources.setTexture(entity, submesh, slot, *path);
+    else
+      resources.removeTexture(entity, submesh, slot);
+  }
   if (prepared.roughnessFactor)
     resources.setRoughness(entity, submesh, *prepared.roughnessFactor);
   if (prepared.metallicFactor)
@@ -608,4 +647,54 @@ std::string createMaterialFromTextureSet(ResourceSystem &resources, const std::s
       *statusOut += " (flipped DirectX normal)";
   }
   return savePath;
+}
+
+std::string copyTextureIntoAssets(const std::string &path, const std::string &subfolder) {
+  if (path.empty() || !fs::path(MaterialFile::assetRelativePath(path)).is_absolute())
+    return path;
+  const fs::path source(path);
+  std::error_code ec;
+  if (!fs::is_regular_file(source, ec))
+    return path;
+  std::string relFolder = "textures";
+  if (!subfolder.empty())
+    relFolder += "/" + MaterialFile::safeName(subfolder);
+  const fs::path folder(EngineConfig::resolveAsset(relFolder));
+  fs::create_directories(folder, ec);
+  const std::string ext = source.extension().string();
+  // An identical copy under the name or a numbered one ("<stem> 2") made by an earlier import is reused
+  const std::string stem = MaterialFile::safeName(source.stem().string());
+  fs::path target = folder / (stem + ext);
+  for (int n = 2; fs::exists(target, ec); ++n) {
+    if (sameFileContents(source, target))
+      return PathUtils::normalizeSeparators(target.string());
+    target = folder / (stem + " " + std::to_string(n) + ext);
+  }
+  const fs::path tmp = target.string() + ".tmp";
+  fs::copy_file(source, tmp, fs::copy_options::overwrite_existing, ec);
+  if (!ec)
+    fs::rename(tmp, target, ec);
+  if (ec) {
+    fs::remove(tmp, ec);
+    LOG_W("[TextureSet] Cannot copy %s into %s; it is used from where it is", path.c_str(), folder.string().c_str());
+    return path;
+  }
+  LOG_I("[TextureSet] Copied %s into the project as %s", path.c_str(), target.string().c_str());
+  return PathUtils::normalizeSeparators(target.string());
+}
+
+TextureSet copyTextureSetIntoAssets(const TextureSet &set) {
+  TextureSet out = set;
+  const std::string sub =
+      !set.name.empty() ? set.name : fs::path(set.folder).filename().string();
+  for (std::string *path : {&out.diffuse, &out.normal, &out.roughness, &out.metallic, &out.occlusion, &out.orm,
+                            &out.emission})
+    *path = copyTextureIntoAssets(*path, sub);
+  for (const std::string *path : {&out.diffuse, &out.normal, &out.roughness, &out.metallic, &out.occlusion, &out.orm,
+                                  &out.emission})
+    if (!path->empty()) {
+      out.folder = PathUtils::normalizeSeparators(fs::path(*path).parent_path().string());
+      break;
+    }
+  return out;
 }
