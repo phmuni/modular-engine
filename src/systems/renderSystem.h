@@ -607,9 +607,10 @@ private:
   std::vector<GLuint> m_retiredAreaSkyTextures;
   std::unordered_map<std::string, AreaSkyEntry> m_areaSkyCache;
   int m_areaSkySceneId = -1;
-  // When the active scene last changed: a sky ready soon after (kAreaSkyLoadWindow) is part of the load and shows at
-  // once, without the appear fade, so a scene opened inside an area starts with that area's sky
-  std::chrono::steady_clock::time_point m_areaSkySceneChangedAt{};
+  // Time shown since the active scene changed, on the appear fade's clock (game time, at most 0.1 s a frame, so the
+  // stalls of a load count little): a sky ready within kAreaSkyLoadWindow of it is part of the load and shows at once,
+  // without the appear fade, so a scene opened inside an area starts with that area's sky
+  float m_areaSkySceneShownTime = 0.0f;
   static constexpr float kAreaSkyLoadWindow = 0.5f;
   std::vector<std::string> m_areaSkyScenePaths;
   uint64_t m_areaSkyFrame = 0;

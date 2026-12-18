@@ -212,7 +212,7 @@ TEST_CASE(model_import_matches_by_name_when_the_index_moved) {
 
   // Write a material file and a link file where index 0 names "blue" (which is actually index 1) and index 1 names
   // "missing" (no match)
-  const std::string customMat = (dir / "custom_blue.mat.json").string();
+  const std::string customMat = PathUtils::normalizeSeparators((dir / "custom_blue.mat.json").string());
   writeFile(customMat, R"({"format":"modular-engine-material","version":1,"roughness":0.17})");
   writeFile(obj + ".import.json",
             std::string(R"({"format":"modular-engine-model-import","version":1,"materials":[)") +

@@ -1063,6 +1063,7 @@ void RenderSystem::updateAreaSkyCache(ResourceSystem &resourceSystem, bool gamma
   }
   m_lastSkyFadeTime = m_shaderTime;
   m_lastSkyFadeWall = nowWall;
+  m_areaSkySceneShownTime += fadeDt;
   if (fadeDt > 0.0f) {
     for (auto &[path, entry] : m_areaSkyCache) {
       if (entry.state == AreaSkyState::Ready && entry.appear < 1.0f)
@@ -1095,7 +1096,7 @@ void RenderSystem::updateAreaSkyCache(ResourceSystem &resourceSystem, bool gamma
           ++it;
       }
       m_areaSkySceneId = activeScene;
-      m_areaSkySceneChangedAt = nowWall;
+      m_areaSkySceneShownTime = 0.0f;
       m_areaSkyScenePaths.clear();
     }
     std::vector<std::string> currentPaths;
@@ -1193,9 +1194,7 @@ void RenderSystem::updateAreaSkyCache(ResourceSystem &resourceSystem, bool gamma
         break;
       }
     }
-    const bool partOfLoad =
-        std::chrono::duration<float>(std::chrono::steady_clock::now() - m_areaSkySceneChangedAt).count() <
-        kAreaSkyLoadWindow;
+    const bool partOfLoad = m_areaSkySceneShownTime < kAreaSkyLoadWindow;
     entry.appear = inBlendZone && !partOfLoad ? 0.0f : 1.0f;
     LOG_I("[Ibl] Area sky lighting from %s: decoded %dx%d in %.1f ms, maps made in %.1f ms", path.c_str(),
           decoded.width, decoded.height, decoded.decodeMs, maps.gpuMs);
