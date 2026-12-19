@@ -51,6 +51,9 @@ onUpdate = nil
 onContact = nil
 ---@type fun(self: Entity, other: Entity)
 onContactEnd = nil
+---The entity's joint broke (past its breakForce or breakTorque): what it held then, in N and N*m
+---@type fun(self: Entity, force: number, torque: number)
+onJointBroken = nil
 ---@type fun(self: Entity, other: Entity)
 onOverlap = nil
 ---@type fun(self: Entity)
@@ -533,6 +536,10 @@ function Entity:removeJoint() end
 ---@return boolean
 function Entity:hasJoint() end
 
+---Whether its joint broke (past its breakForce or breakTorque). setJoint builds it again, even with the same values; setJointMotorSpeed and setJointMotorTarget leave it broken.
+---@return boolean
+function Entity:isJointBroken() end
+
 ---The hinge's current angle in degrees from the pose it was built in (-180 to 180, turning right-handed about its axis); 0 without a built hinge.
 ---@return number
 function Entity:jointAngle() end
@@ -822,7 +829,7 @@ function Entity:sound(path, volume, pitch) end
 ---Options for Entity:setJoint. Everything is optional; a key left out keeps its default. Angles are degrees, relative to the pose the
 ---joint was built in; a body that stalls a motor (a pillar in the way) stops it instead of being passed through.
 ---@class JointOptions
----@field type? "hinge"|"fixed"|"distance"|"slider" hinge: turns about `axis` (a door, a wheel); slider: moves along `axis` (a drawer, an elevator); fixed: welded in the current pose; distance: keeps two points apart. Defaults to "hinge"; another string is an error
+---@field type? "hinge"|"fixed"|"distance"|"slider"|"configurable" hinge: turns about `axis` (a door, a wheel); slider: moves along `axis` (a drawer, an elevator); fixed: welded in the current pose; distance: keeps two points apart; configurable: each of the six degrees of freedom locked, limited or free (a ball joint by default). Defaults to "hinge"; another string is an error
 ---@field target? string The Name of the entity it is joined to, which needs a physics body too. Empty (the default): the world. Nothing is built, with one warning, until it exists
 ---@field anchor? vec3 The pivot (or the attach point of a distance joint) in the entity's own space, scaled by its scale. Defaults to its origin
 ---@field targetAnchor? vec3 Distance only: the other end, in the target's own space (a world point when there is no target)
@@ -839,6 +846,15 @@ function Entity:sound(path, volume, pitch) end
 ---@field springFrequency? number Hz. A position motor's stiffness (a door that swings back shut: motor "position", motorTarget 0, a low value like 2); for a distance joint it softens the limits into a rope or bungee. 0 (the default): a stiff 10 Hz motor, hard distance limits
 ---@field springDamping? number 0 (keeps oscillating) to 1 (settles without overshoot). Defaults to 1
 ---@field collideConnected? boolean Whether the two joined bodies collide with each other. Defaults to false
+---@field secondaryAxis? vec3 Configurable: the frame's Y direction in the entity's own space (made perpendicular to `axis`, which is X). Defaults to vec3(1, 0, 0)
+---@field linear? string[] Configurable: "locked", "limited" or "free" for moving along X, Y and Z of the frame. Defaults to {"locked", "locked", "locked"}
+---@field angular? string[] Configurable: "locked", "limited" or "free" for turning about X (twist), Y and Z (swing). Defaults to {"free", "free", "free"}
+---@field linearMin? vec3 Configurable: the limits of a "limited" position axis, in units (at most 0). Defaults to vec3(-1, -1, -1)
+---@field linearMax? vec3 Configurable: at least 0. Defaults to vec3(1, 1, 1)
+---@field angularMin? vec3 Configurable: the limits of a "limited" rotation axis, in degrees (-180 to 0). Defaults to vec3(-45, -45, -45)
+---@field angularMax? vec3 Configurable: 0 to 180. Defaults to vec3(45, 45, 45)
+---@field breakForce? number Any joint: past this force (N) in one physics step it breaks and the script hears onJointBroken. 0 (the default): never
+---@field breakTorque? number Any joint: the same for torque (N*m). 0 (the default): never
 
 ---Options for a NavAgent in engine.create. Everything is optional.
 ---@class AgentOptions

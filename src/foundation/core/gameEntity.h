@@ -233,9 +233,13 @@ public:
   // from the pose it was built in, 0 without a built joint of that type. The motor calls switch the component's motor
   // (and so show in the editor): setJointMotorSpeed keeps a speed up (deg/s, units/s), setJointMotorTarget goes to a
   // pose (degrees, units) and holds it, stopJointMotor lets it move freely. They warn when there is no joint.
+  // isJointBroken: it came apart past its breakForce or breakTorque (the script heard onJointBroken). setJoint builds
+  // it again, even with the same values: to steer a motor every frame use setJointMotorSpeed/Target, which leave a
+  // broken joint broken.
   void setJoint(const Joint &joint);
   void removeJoint();
   bool hasJoint() const;
+  bool isJointBroken() const;
   float jointAngle() const;
   float jointPosition() const;
   void setJointMotorSpeed(float speed);

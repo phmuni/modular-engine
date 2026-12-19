@@ -506,8 +506,10 @@ void GameEntity::forceAt(const glm::vec3 &force, const glm::vec3 &worldPoint) {
 }
 
 void GameEntity::setJoint(const Joint &joint) {
-  if (m_engine)
-    m_engine->getComponentManager().addInPlace<Joint>(m_id) = joint;
+  if (!m_engine)
+    return;
+  m_engine->getComponentManager().addInPlace<Joint>(m_id) = joint;
+  m_engine->physics().forgetJointBreak(m_id); // a broken one is built again, even with the same values
 }
 
 void GameEntity::removeJoint() {
@@ -516,6 +518,8 @@ void GameEntity::removeJoint() {
 }
 
 bool GameEntity::hasJoint() const { return m_engine && m_engine->tryGet<Joint>(m_id) != nullptr; }
+
+bool GameEntity::isJointBroken() const { return m_engine && m_engine->physics().isJointBroken(m_id); }
 
 float GameEntity::jointAngle() const { return m_engine ? m_engine->physics().getJointAngle(m_id) : 0.0f; }
 

@@ -36,6 +36,13 @@ struct PhysicsContactEnd {
   Entity b;
 };
 
+// A joint that broke (Joint::breakForce / breakTorque): what it held in the step it broke, in N and N*m
+struct PhysicsJointBreak {
+  Entity entity;
+  float force;
+  float torque;
+};
+
 class PhysicsSystem : public BaseSystem {
 public:
   PhysicsSystem(ComponentManager &componentManager, ResourceSystem &resourceSystem,
@@ -170,6 +177,12 @@ public:
   // a hinge's current angle in degrees from the pose it was built in (-180 to 180) and a slider's current position in
   // units from it. 0 without a built joint of that type.
   bool isJointBuilt(Entity entity) const;
+  // Whether the entity's joint broke (it stays apart until the Joint changes or is set again)
+  bool isJointBroken(Entity entity) const;
+  // The joints that broke during the last update
+  const std::vector<PhysicsJointBreak> &getJointBreaks() const;
+  // Lets a broken joint be built again as it is (GameEntity::setJoint with the same values)
+  void forgetJointBreak(Entity entity);
   float getJointAngle(Entity entity) const;
   float getJointPosition(Entity entity) const;
 

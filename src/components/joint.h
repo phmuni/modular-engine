@@ -16,11 +16,22 @@
 //   Fixed    welds the two bodies in the pose they have when it is built.
 //   Distance keeps `anchor` (on this entity) and `targetAnchor` (on the target) between minDistance and maxDistance
 //            apart: a rod (both equal), a rope (min 0) or, with the spring, a bungee.
+//   Configurable  six degrees of freedom, each locked, limited or free (Unity's ConfigurableJoint): a ball joint, a
+//            shoulder with a cone of play, a cart that slides on a plane. In the joint's frame at `anchor`: X along
+//            `axis`, Y along `secondaryAxis` (made perpendicular to it), Z their cross. Its rotation about X is a twist,
+//            about Y and Z a swing. No motor; the spring softens the position limits.
+//
+// Any joint can break: past breakForce (N) or breakTorque (N*m) its constraint goes away for good, the bodies come
+// apart and the entity's script hears onJointBroken(self, force, torque). Setting the joint again (or a change to it)
+// builds it again.
 
 #include <glm/glm.hpp>
 #include <string>
 
-enum class JointType { Hinge, Fixed, Distance, Slider };
+enum class JointType { Hinge, Fixed, Distance, Slider, Configurable };
+
+// What one axis of a Configurable joint does: no movement along it, movement between its min and max, or any
+enum class JointAxis { Locked, Limited, Free };
 
 // What drives a hinge or slider: nothing (it moves freely), a speed to keep up, or a pose to go to
 enum class JointMotor { Off, Velocity, Position };
@@ -75,6 +86,21 @@ struct Joint {
   // overlap at the joint, and a door and its frame would fight there.
   bool collideConnected = false;
 
+  // Configurable: the frame's Y direction (in this entity's own space; made perpendicular to `axis`), and what moving
+  // along and turning about X, Y and Z do. Position limits are units from the anchor; rotation limits degrees, from
+  // -180 to 180 (a swing's Y and Z limits together make a pyramid around X). Default: a ball joint, the position
+  // locked and the rotation free.
+  glm::vec3 secondaryAxis{1.0f, 0.0f, 0.0f};
+  JointAxis linearX = JointAxis::Locked, linearY = JointAxis::Locked, linearZ = JointAxis::Locked;
+  JointAxis angularX = JointAxis::Free, angularY = JointAxis::Free, angularZ = JointAxis::Free;
+  glm::vec3 linearMin{-1.0f}, linearMax{1.0f};
+  glm::vec3 angularMin{-45.0f}, angularMax{45.0f};
+
+  // Breaking: past this force (N) or torque (N*m) held in one physics step, the joint breaks. 0: it never does. Read
+  // every step, so changing them does not build the joint again.
+  float breakForce = 0.0f;
+  float breakTorque = 0.0f;
+
   // Equal in everything that needs the constraint built again. What a motor and the spring do is applied to the live
   // constraint instead (motor, motorSpeed, motorTarget, maxMotorForce, springFrequency, springDamping), so a script
   // can steer a motor every frame.
@@ -82,7 +108,12 @@ struct Joint {
     return a.type == b.type && a.target == b.target && a.anchor == b.anchor && a.targetAnchor == b.targetAnchor &&
            a.axis == b.axis && a.limits == b.limits && a.min == b.min && a.max == b.max &&
            a.minDistance == b.minDistance && a.maxDistance == b.maxDistance &&
-           a.collideConnected == b.collideConnected;
+           a.collideConnected == b.collideConnected && a.secondaryAxis == b.secondaryAxis && a.linearX == b.linearX &&
+           a.linearY == b.linearY && a.linearZ == b.linearZ && a.angularX == b.angularX && a.angularY == b.angularY &&
+           a.angularZ == b.angularZ && a.linearMin == b.linearMin && a.linearMax == b.linearMax &&
+           a.angularMin == b.angularMin && a.angularMax == b.angularMax &&
+           (a.type != JointType::Configurable || a.springFrequency == b.springFrequency) &&
+           (a.type != JointType::Configurable || a.springDamping == b.springDamping);
   }
   friend bool operator!=(const Joint &a, const Joint &b) { return !(a == b); }
   // Whether the live fields are the same too

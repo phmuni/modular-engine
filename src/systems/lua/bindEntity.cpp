@@ -63,9 +63,38 @@ Joint luaToJoint(const sol::table &table) {
       joint.type = JointType::Distance;
     else if (*type == "slider")
       joint.type = JointType::Slider;
+    else if (*type == "configurable")
+      joint.type = JointType::Configurable;
     else
-      throw sol::error("setJoint: type is \"hinge\", \"fixed\", \"distance\" or \"slider\", not \"" + *type + "\"");
+      throw sol::error("setJoint: type is \"hinge\", \"fixed\", \"distance\", \"slider\" or \"configurable\", not \"" +
+                       *type + "\"");
   }
+  // Configurable: {"locked", "limited", "free"} for X, Y and Z
+  auto axes = [&table](const char *key, JointAxis &x, JointAxis &y, JointAxis &z) {
+    sol::optional<sol::table> list = table[key];
+    if (!list)
+      return;
+    JointAxis *fields[3] = {&x, &y, &z};
+    for (int i = 0; i < 3; ++i) {
+      const sol::object entry = (*list)[i + 1];
+      if (entry.get_type() == sol::type::lua_nil)
+        continue; // fewer than three: the rest keep their defaults
+      if (entry.get_type() != sol::type::string)
+        throw sol::error(std::string("setJoint: ") + key + " holds \"locked\", \"limited\" or \"free\" for X, Y and Z");
+      sol::optional<std::string> mode = entry.as<std::string>();
+      if (*mode == "locked")
+        *fields[i] = JointAxis::Locked;
+      else if (*mode == "limited")
+        *fields[i] = JointAxis::Limited;
+      else if (*mode == "free")
+        *fields[i] = JointAxis::Free;
+      else
+        throw sol::error(std::string("setJoint: ") + key + " modes are \"locked\", \"limited\" or \"free\", not \"" +
+                         *mode + "\"");
+    }
+  };
+  axes("linear", joint.linearX, joint.linearY, joint.linearZ);
+  axes("angular", joint.angularX, joint.angularY, joint.angularZ);
   if (sol::optional<std::string> motor = table["motor"]) {
     if (*motor == "off")
       joint.motor = JointMotor::Off;
@@ -91,6 +120,13 @@ Joint luaToJoint(const sol::table &table) {
   get("springFrequency", joint.springFrequency);
   get("springDamping", joint.springDamping);
   get("collideConnected", joint.collideConnected);
+  get("secondaryAxis", joint.secondaryAxis);
+  get("linearMin", joint.linearMin);
+  get("linearMax", joint.linearMax);
+  get("angularMin", joint.angularMin);
+  get("angularMax", joint.angularMax);
+  get("breakForce", joint.breakForce);
+  get("breakTorque", joint.breakTorque);
   return joint;
 }
 
@@ -395,6 +431,7 @@ void LuaBindings::bindEntity() {
       "setJoint", [](GameEntity &e, const sol::table &options) { e.setJoint(luaToJoint(options)); },
       "removeJoint", &GameEntity::removeJoint,
       "hasJoint", &GameEntity::hasJoint,
+      "isJointBroken", &GameEntity::isJointBroken,
       "jointAngle", &GameEntity::jointAngle,
       "jointPosition", &GameEntity::jointPosition,
       "setJointMotorSpeed", &GameEntity::setJointMotorSpeed,

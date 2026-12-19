@@ -44,6 +44,7 @@
 #include <Jolt/Physics/Constraints/DistanceConstraint.h>
 #include <Jolt/Physics/Constraints/FixedConstraint.h>
 #include <Jolt/Physics/Constraints/HingeConstraint.h>
+#include <Jolt/Physics/Constraints/SixDOFConstraint.h>
 #include <Jolt/Physics/Constraints/SliderConstraint.h>
 #include <Jolt/Physics/Constraints/SwingTwistConstraint.h>
 #include <Jolt/Physics/PhysicsSettings.h>
@@ -564,7 +565,9 @@ struct PhysicsSystem::Impl {
     std::string resolvedName;
     uint64_t nextLookup = 0; // jointTicks at which a name that was not found is looked up again
     bool warned = false;     // the reason it is not built was logged
+    bool broken = false;     // past its break force or torque: not built again until the Joint changes (`built`)
   };
+  std::vector<PhysicsJointBreak> jointBreaks; // during the last update
   std::unordered_map<Entity, JointRecord> joints;
   uint64_t jointTicks = 0; // syncs so far, for the lookup retry
 
@@ -1121,6 +1124,8 @@ struct PhysicsSystem::Impl {
       break;
     }
     case JointType::Fixed:
+    case JointType::Configurable: // no motor
+      driven = false;
       break;
     }
     setSleepAllowed(owner, !driven);
@@ -1202,8 +1207,47 @@ struct PhysicsSystem::Impl {
     case JointType::Fixed: {
       auto *fixed = new JPH::FixedConstraintSettings();
       fixed->mSpace = JPH::EConstraintSpace::WorldSpace;
-      fixed->mAutoDetectPoint = true; // the pose they are in now
+      // Welded at the anchor in the pose they are in now: what it holds (breakTorque) is measured about that point
+      fixed->mAutoDetectPoint = false;
+      fixed->mPoint1 = fixed->mPoint2 = pivotJolt;
+      fixed->mAxisX1 = fixed->mAxisX2 = JPH::Vec3::sAxisX();
+      fixed->mAxisY1 = fixed->mAxisY2 = JPH::Vec3::sAxisY();
       settings = fixed;
+      break;
+    }
+    case JointType::Configurable: {
+      auto *six = new JPH::SixDOFConstraintSettings();
+      six->mSpace = JPH::EConstraintSpace::WorldSpace;
+      six->mPosition1 = six->mPosition2 = pivotJolt;
+      glm::vec3 second = mine.rotation * joint.secondaryAxis;
+      second -= axis * glm::dot(second, axis);
+      const JPH::Vec3 secondJolt = glm::length(second) > 1e-6f ? toJolt(glm::normalize(second)) : normalJolt;
+      six->mAxisX1 = six->mAxisX2 = axisJolt;
+      six->mAxisY1 = six->mAxisY2 = secondJolt;
+      six->mSwingType = JPH::ESwingType::Pyramid; // limits that need not be the same on both sides
+      using Axis = JPH::SixDOFConstraintSettings::EAxis;
+      const JointAxis modes[6] = {joint.linearX, joint.linearY, joint.linearZ,
+                                  joint.angularX, joint.angularY, joint.angularZ};
+      for (int i = 0; i < 6; ++i) {
+        const auto which = static_cast<Axis>(i);
+        if (modes[i] == JointAxis::Free) {
+          six->MakeFreeAxis(which);
+        } else if (modes[i] == JointAxis::Locked) {
+          six->MakeFixedAxis(which);
+        } else if (i < 3) {
+          const float low = std::min(joint.linearMin[i], 0.0f), high = std::max(joint.linearMax[i], 0.0f);
+          six->SetLimitedAxis(which, low, std::max(high, low + 1e-4f));
+        } else {
+          const float low = glm::radians(std::clamp(joint.angularMin[i - 3], -180.0f, 0.0f));
+          const float high = glm::radians(std::clamp(joint.angularMax[i - 3], 0.0f, 180.0f));
+          six->SetLimitedAxis(which, low, std::max(high, low + 1e-4f));
+        }
+      }
+      if (joint.springFrequency > 0.0f)
+        for (int i = 0; i < 3; ++i)
+          six->mLimitsSpringSettings[i] = JPH::SpringSettings(JPH::ESpringMode::FrequencyAndDamping,
+                                                              joint.springFrequency, std::max(joint.springDamping, 0.0f));
+      settings = six;
       break;
     }
     case JointType::Distance: {
@@ -1251,6 +1295,63 @@ struct PhysicsSystem::Impl {
     applyJointMotor(owner, record, joint, true);
   }
 
+  // What a joint held during the last step: the force and torque its constraint applied (Jolt's lambdas are impulses)
+  static void jointLoad(JointType type, JPH::TwoBodyConstraint &constraint, float step, float &force, float &torque) {
+    switch (type) {
+    case JointType::Hinge: {
+      auto &c = static_cast<JPH::HingeConstraint &>(constraint);
+      force = c.GetTotalLambdaPosition().Length();
+      const JPH::Vector<2> r = c.GetTotalLambdaRotation();
+      torque = std::sqrt(r[0] * r[0] + r[1] * r[1]) + std::fabs(c.GetTotalLambdaRotationLimits());
+      break;
+    }
+    case JointType::Slider: {
+      auto &c = static_cast<JPH::SliderConstraint &>(constraint);
+      const JPH::Vector<2> p = c.GetTotalLambdaPosition();
+      force = std::sqrt(p[0] * p[0] + p[1] * p[1]) + std::fabs(c.GetTotalLambdaPositionLimits());
+      torque = c.GetTotalLambdaRotation().Length();
+      break;
+    }
+    case JointType::Fixed: {
+      auto &c = static_cast<JPH::FixedConstraint &>(constraint);
+      force = c.GetTotalLambdaPosition().Length();
+      torque = c.GetTotalLambdaRotation().Length();
+      break;
+    }
+    case JointType::Distance:
+      force = std::fabs(static_cast<JPH::DistanceConstraint &>(constraint).GetTotalLambdaPosition());
+      torque = 0.0f;
+      break;
+    case JointType::Configurable: {
+      auto &c = static_cast<JPH::SixDOFConstraint &>(constraint);
+      force = c.GetTotalLambdaPosition().Length();
+      torque = c.GetTotalLambdaRotation().Length();
+      break;
+    }
+    }
+    force /= step;
+    torque /= step;
+  }
+
+  // After a step: the joints past their break force or torque come apart
+  void breakJoints(float step) {
+    for (auto &[owner, record] : joints) {
+      if (!record.constraint)
+        continue;
+      const Joint *joint = componentManager.tryGet<Joint>(owner);
+      if (!joint || (joint->breakForce <= 0.0f && joint->breakTorque <= 0.0f))
+        continue;
+      float force = 0.0f, torque = 0.0f;
+      jointLoad(record.built.type, *record.constraint, step, force, torque);
+      if ((joint->breakForce > 0.0f && force > joint->breakForce) ||
+          (joint->breakTorque > 0.0f && torque > joint->breakTorque)) {
+        releaseJoint(owner, record);
+        record.broken = true;
+        jointBreaks.push_back({owner, force, torque});
+      }
+    }
+  }
+
   void syncJoints() {
     ++jointTicks;
     for (auto it = joints.begin(); it != joints.end();) {
@@ -1265,6 +1366,11 @@ struct PhysicsSystem::Impl {
       if (!componentManager.has<Transform>(owner))
         return;
       JointRecord &record = joints[owner];
+      if (record.broken) {
+        if (record.built == joint)
+          return; // stays apart
+        record.broken = false; // changed: built again
+      }
       if (record.constraint) {
         // Built again for what it was built from, or when its target was renamed (the name is what it follows)
         const Name *targetName = record.connected != -1 ? componentManager.tryGet<Name>(record.connected) : nullptr;
@@ -1395,6 +1501,7 @@ void PhysicsSystem::update(float deltaTime) {
   Impl &impl = *m_impl;
   impl.contacts.clear();
   impl.contactEnds.clear();
+  impl.jointBreaks.clear();
   if (!(deltaTime > 0.0f)) { // NaN too: it would stay in the accumulator and stop physics for good
     impl.frameForces.clear(); // they last no time
     impl.sync(kStep); // paused: bodies still follow edits, nothing simulates
@@ -1421,6 +1528,7 @@ void PhysicsSystem::update(float deltaTime) {
     impl.updateCharacters(kStep);
     impl.applyForces(steps);
     impl.system->Update(kStep, 1, impl.tempAllocator.get(), impl.jobSystem.get());
+    impl.breakJoints(kStep);
     impl.writeBack();
   }
   if (stepped)
@@ -1449,6 +1557,7 @@ void PhysicsSystem::reset() {
   m_impl->stepForces.clear();
   m_impl->contacts.clear();
   m_impl->contactEnds.clear();
+  m_impl->jointBreaks.clear();
   m_impl->contactCollector.clear();
 }
 
@@ -2118,6 +2227,19 @@ bool PhysicsSystem::ragdollSane(int id, float maxDistance) const {
     return false;
   }
   return true;
+}
+
+bool PhysicsSystem::isJointBroken(Entity entity) const {
+  const auto it = m_impl->joints.find(entity);
+  return it != m_impl->joints.end() && it->second.broken;
+}
+
+const std::vector<PhysicsJointBreak> &PhysicsSystem::getJointBreaks() const { return m_impl->jointBreaks; }
+
+void PhysicsSystem::forgetJointBreak(Entity entity) {
+  const auto it = m_impl->joints.find(entity);
+  if (it != m_impl->joints.end())
+    it->second.broken = false;
 }
 
 bool PhysicsSystem::isJointBuilt(Entity entity) const {

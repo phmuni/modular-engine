@@ -2115,6 +2115,15 @@ void EditorUISystem::drawJointGizmo(SystemManager &systemManager, ComponentManag
   if (hasOther)
     line(anchor, other, IM_COL32(255, 160, 40, 200), 1.5f);
 
+  if (joint->type == JointType::Configurable) {
+    // The frame: X (the twist axis) cyan, Y magenta, as the physics makes Y perpendicular to X
+    glm::vec3 second = rotation * joint->secondaryAxis;
+    second -= axis * glm::dot(second, axis);
+    line(anchor, anchor + axis * 0.8f, IM_COL32(80, 220, 255, 230), 2.0f);
+    if (glm::length(second) > 1e-6f)
+      line(anchor, anchor + glm::normalize(second) * 0.6f, IM_COL32(235, 90, 235, 230), 2.0f);
+    return;
+  }
   if (joint->type != JointType::Hinge && joint->type != JointType::Slider)
     return;
   const float length = 0.8f;
@@ -2148,11 +2157,12 @@ void EditorUISystem::drawJointGizmo(SystemManager &systemManager, ComponentManag
 void EditorUISystem::drawJoint(Engine &engine, Entity entity, Joint &joint) {
   auto &componentManager = engine.getComponentManager();
   int type = static_cast<int>(joint.type);
-  ImGui::Combo("Type##joint", &type, "Hinge\0Fixed\0Distance\0Slider\0");
+  ImGui::Combo("Type##joint", &type, "Hinge\0Fixed\0Distance\0Slider\0Configurable\0");
   joint.type = static_cast<JointType>(type);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Hinge: turns about an axis (door, wheel). Slider: moves along an axis (drawer, elevator).\n"
-                      "Fixed: welded in the current pose. Distance: keeps two points apart (rod, rope, bungee).");
+                      "Fixed: welded in the current pose. Distance: keeps two points apart (rod, rope, bungee).\n"
+                      "Configurable: each of the six degrees of freedom locked, limited or free (a ball joint, a shoulder).");
 
   // The target: the world, or an entity with a body, picked by name
   const std::string shown = joint.target.empty() ? "World" : joint.target;
@@ -2259,13 +2269,84 @@ void EditorUISystem::drawJoint(Engine &engine, Entity entity, Joint &joint) {
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("0 keeps oscillating, 1 settles without overshoot");
   }
+  if (joint.type == JointType::Configurable) {
+    ImGui::DragFloat3("Axis (X)##joint", &joint.axis.x, 0.01f, -1.0f, 1.0f, "%.2f");
+    ImGui::DragFloat3("Secondary axis (Y)##joint", &joint.secondaryAxis.x, 0.01f, -1.0f, 1.0f, "%.2f");
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("The joint's frame, in this entity's own space: X along Axis, Y along this (made perpendicular),\n"
+                        "Z their cross. Turning about X is a twist, about Y and Z a swing.");
+    const char *const modes = "Locked\0Limited\0Free\0";
+    const char *const names[3] = {"X", "Y", "Z"};
+    JointAxis *linear[3] = {&joint.linearX, &joint.linearY, &joint.linearZ};
+    JointAxis *angular[3] = {&joint.angularX, &joint.angularY, &joint.angularZ};
+    ImGui::SeparatorText("Position");
+    for (int i = 0; i < 3; ++i) {
+      ImGui::PushID(i);
+      int mode = static_cast<int>(*linear[i]);
+      ImGui::SetNextItemWidth(ui(90.0f));
+      ImGui::Combo((std::string("Move ") + names[i] + "##joint").c_str(), &mode, modes);
+      *linear[i] = static_cast<JointAxis>(mode);
+      if (*linear[i] == JointAxis::Limited) {
+        ImGui::SameLine();
+        float range[2] = {joint.linearMin[i], joint.linearMax[i]};
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::DragFloat2("##linearRange", range, 0.02f, -1000.0f, 1000.0f, "%.2f")) {
+          joint.linearMin[i] = std::min(range[0], 0.0f);
+          joint.linearMax[i] = std::max(range[1], 0.0f);
+        }
+      }
+      ImGui::PopID();
+    }
+    ImGui::SeparatorText("Rotation");
+    for (int i = 0; i < 3; ++i) {
+      ImGui::PushID(i + 3);
+      int mode = static_cast<int>(*angular[i]);
+      ImGui::SetNextItemWidth(ui(90.0f));
+      ImGui::Combo((std::string(i == 0 ? "Twist " : "Swing ") + names[i] + "##joint").c_str(), &mode, modes);
+      *angular[i] = static_cast<JointAxis>(mode);
+      if (*angular[i] == JointAxis::Limited) {
+        ImGui::SameLine();
+        float range[2] = {joint.angularMin[i], joint.angularMax[i]};
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::DragFloat2("##angularRange", range, 1.0f, -180.0f, 180.0f, "%.0f deg")) {
+          joint.angularMin[i] = std::clamp(range[0], -180.0f, 0.0f);
+          joint.angularMax[i] = std::clamp(range[1], 0.0f, 180.0f);
+        }
+      }
+      ImGui::PopID();
+    }
+    ImGui::DragFloat("Spring frequency##joint", &joint.springFrequency, 0.05f, 0.0f, 30.0f,
+                     joint.springFrequency > 0.0f ? "%.2f Hz" : "hard");
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("0: hard position limits. Above 0 they are a spring (rotation limits stay hard).");
+    if (joint.springFrequency > 0.0f)
+      ImGui::DragFloat("Spring damping##joint", &joint.springDamping, 0.01f, 0.0f, 2.0f, "%.2f");
+  }
   ImGui::Checkbox("Collide connected##joint", &joint.collideConnected);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Whether the two joined bodies collide with each other (off: a door and its frame ignore each other)");
+  ImGui::DragFloat("Break force##joint", &joint.breakForce, 50.0f, 0.0f, 1.0e9f,
+                   joint.breakForce > 0.0f ? "%.0f N" : "never");
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Past this force in one physics step the joint breaks for good (the script hears onJointBroken).\n"
+                      "0: never. A body of 1 kg resting on a joint pulls about 10 N; a hard hit pulls far more for a step.");
+  ImGui::DragFloat("Break torque##joint", &joint.breakTorque, 50.0f, 0.0f, 1.0e9f,
+                   joint.breakTorque > 0.0f ? "%.0f N*m" : "never");
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Past this force or torque in one physics step the joint breaks for good (the script hears\n"
+                      "onJointBroken). 0: never. A body of 1 kg resting on a joint pulls about 10 N.");
 
   ImGui::Separator();
   if (!componentManager.has<RigidBody>(entity)) {
     ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f), "Needs a Rigid Body on this entity");
+  } else if (engine.physics().isJointBroken(entity)) {
+    ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.3f, 1.0f), "Broken");
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Rebuild##joint"))
+      engine.physics().forgetJointBreak(entity);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Joins the bodies again where they are now (so does a change to the joint's type, target,\n"
+                        "anchor, axes or limits, or setJoint from a script)");
   } else if (engine.physics().isJointBuilt(entity)) {
     if (joint.type == JointType::Hinge)
       ImGui::TextDisabled("Angle: %.1f deg", engine.physics().getJointAngle(entity));

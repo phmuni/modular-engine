@@ -424,3 +424,157 @@ TEST_CASE(joint_editor_panel_draws) {
     engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false);
   });
 }
+
+// Breaking: a joint past its break force or torque comes apart, is listed once, says it is broken and is not built
+// again until the Joint changes or is set again
+TEST_CASE(joint_breaks_past_its_force_or_torque) {
+  // 10 kg hanging from the world: about 98 N
+  GameEntity strong = engine.create("Strong", Desc("box").at(0, 5, 0).size(1).body(BodyType::Dynamic, BodyShape::Box, 10.0f));
+  GameEntity weak = engine.create("Weak", Desc("box").at(5, 5, 0).size(1).body(BodyType::Dynamic, BodyShape::Box, 10.0f));
+  Joint fixed;
+  fixed.type = JointType::Fixed;
+  fixed.breakForce = 300.0f;
+  strong.setJoint(fixed);
+  fixed.breakForce = 40.0f;
+  weak.setJoint(fixed);
+  // A lever: 10 kg held 2 units out by a fixed joint, about 196 N*m; the torque limit is under that
+  GameEntity lever = engine.create("Lever", Desc("box").at(10, 5, 0).size(4, 0.2f, 0.2f).body(BodyType::Dynamic, BodyShape::Box, 10.0f));
+  Joint held;
+  held.type = JointType::Fixed;
+  held.anchor = glm::vec3(-0.5f, 0, 0);
+  held.breakTorque = 150.0f;
+  lever.setJoint(held);
+
+  auto breaks = std::make_shared<int>(0);
+  for (int i = 0; i < 20; ++i)
+    steps.step(1, [&engine, breaks, weak, lever]() {
+      for (const PhysicsJointBreak &broken : engine.physics().getJointBreaks()) {
+        ++*breaks;
+        if (broken.entity == weak.id())
+          CHECK(broken.force > 40.0f);
+        if (broken.entity == lever.id())
+          CHECK(broken.torque > 150.0f);
+      }
+    });
+  steps.seconds(0.5f, [&engine, strong, weak, lever, breaks]() mutable {
+    CHECK_EQ(*breaks, 2); // the weak one and the lever, each once
+    CHECK(!engine.physics().isJointBroken(strong.id()));
+    CHECK(engine.physics().isJointBuilt(strong.id()));
+    CHECK_NEAR(strong.position().y, 5.0f, 0.01f);
+    CHECK(weak.isJointBroken());
+    CHECK(!engine.physics().isJointBuilt(weak.id()));
+    CHECK(weak.position().y < 4.0f); // fell
+    CHECK(lever.isJointBroken());
+  });
+  // Changing the joint builds it again; so does setting it again as it was
+  steps.step(0, [&engine, weak, lever]() mutable {
+    engine.tryGet<Joint>(weak.id())->breakForce = 0.0f; // not part of what builds it: it stays broken
+  });
+  steps.step(3, [&engine, weak, lever]() mutable {
+    CHECK(weak.isJointBroken());
+    engine.tryGet<Joint>(weak.id())->anchor = glm::vec3(0, 0.5f, 0); // a change that builds it
+    Joint again = *engine.tryGet<Joint>(lever.id());
+    again.breakTorque = 0.0f;
+    lever.setJoint(again);
+  });
+  steps.step(3, [&engine, weak, lever]() mutable {
+    CHECK(!weak.isJointBroken());
+    CHECK(engine.physics().isJointBuilt(weak.id()));
+    CHECK(!lever.isJointBroken());
+    CHECK(engine.physics().isJointBuilt(lever.id()));
+  });
+  steps.seconds(0.5f, [weak, lever]() mutable {
+    CHECK(weak.velocity().y > -0.5f && weak.velocity().y < 0.5f); // held again (it swings a little on the new anchor)
+    CHECK(!lever.isJointBroken());
+  });
+}
+
+// Configurable: a ball joint (the default) swings about its pivot, a locked one holds like a fixed joint, a limited
+// position axis stops at its limit and a limited swing at its angle
+TEST_CASE(joint_configurable_axes) {
+  // A bar 2 long hanging from its top, pushed sideways
+  GameEntity ball = engine.create("Ball", Desc("box").at(0, 5, 0).size(0.2f, 2, 0.2f).body(BodyType::Dynamic, BodyShape::Box, 5.0f));
+  Joint socket;
+  socket.type = JointType::Configurable;
+  socket.anchor = glm::vec3(0, 0.5f, 0);
+  ball.setJoint(socket);
+  // The same, every axis locked
+  GameEntity locked = engine.create("Locked", Desc("box").at(5, 5, 0).size(0.2f, 2, 0.2f).body(BodyType::Dynamic, BodyShape::Box, 5.0f));
+  Joint weld = socket;
+  weld.angularX = weld.angularY = weld.angularZ = JointAxis::Locked;
+  locked.setJoint(weld);
+  // A box free to drop 1 along the frame's X (the joint's axis, pointing up here), nothing else
+  GameEntity drop = engine.create("Drop", Desc("box").at(10, 5, 0).size(0.5f).body(BodyType::Dynamic, BodyShape::Box, 5.0f));
+  Joint rail;
+  rail.type = JointType::Configurable;
+  rail.axis = glm::vec3(0, 1, 0);
+  rail.linearX = JointAxis::Limited;
+  rail.linearMin = glm::vec3(-1.0f, 0, 0);
+  rail.linearMax = glm::vec3(0.0f);
+  rail.angularX = rail.angularY = rail.angularZ = JointAxis::Locked;
+  drop.setJoint(rail);
+  // A bar whose swing is held within 20 degrees (the frame's X along the bar, so Y and Z are the swings)
+  GameEntity cone = engine.create("Cone", Desc("box").at(15, 5, 0).size(0.2f, 2, 0.2f).body(BodyType::Dynamic, BodyShape::Box, 5.0f));
+  Joint shoulder = socket;
+  shoulder.axis = glm::vec3(0, 1, 0);
+  shoulder.angularY = shoulder.angularZ = JointAxis::Limited;
+  shoulder.angularMin = glm::vec3(-20.0f);
+  shoulder.angularMax = glm::vec3(20.0f);
+  cone.setJoint(shoulder);
+
+  steps.step(1, [ball, locked, cone]() mutable {
+    for (GameEntity *bar : {&ball, &locked})
+      bar->setVelocity(glm::vec3(4, 0, 3));
+    cone.setVelocity(glm::vec3(4, 0, 0)); // one swing axis: the pyramid's corners reach further, past 20 on both
+  });
+  auto widest = std::make_shared<float>(0.0f), coneWidest = std::make_shared<float>(0.0f);
+  for (int i = 0; i < 60; ++i)
+    steps.step(1, [=]() mutable {
+      const glm::vec3 down = glm::normalize(ball.position() - glm::vec3(0, 6, 0));
+      *widest = std::max(*widest, glm::degrees(std::acos(glm::clamp(-down.y, -1.0f, 1.0f))));
+      CHECK_NEAR(glm::length(ball.position() - glm::vec3(0, 6, 0)), 1.0f, 0.03f);
+      const glm::vec3 coneDown = glm::normalize(cone.position() - glm::vec3(15, 6, 0));
+      *coneWidest = std::max(*coneWidest, glm::degrees(std::acos(glm::clamp(-coneDown.y, -1.0f, 1.0f))));
+    });
+  steps.step(0, [=]() mutable {
+    CHECK(*widest > 25.0f);     // the ball joint let it swing out
+    CHECK(*coneWidest < 23.0f); // the cone held it within its 20 degrees (a little over, as limits are soft in a step)
+    CHECK(*coneWidest > 10.0f);
+    CHECK_NEAR(locked.position(), glm::vec3(5, 5, 0), 0.02f);
+    CHECK_NEAR(drop.position(), glm::vec3(10, 4, 0), 0.03f); // stopped 1 down
+  });
+}
+
+TEST_CASE(joint_configurable_scene_round_trip) {
+  Joint joint;
+  joint.type = JointType::Configurable;
+  joint.secondaryAxis = glm::vec3(0, 0, 1);
+  joint.linearX = JointAxis::Free;
+  joint.linearY = JointAxis::Limited;
+  joint.angularZ = JointAxis::Locked;
+  joint.linearMin = glm::vec3(-1, -2, -3);
+  joint.linearMax = glm::vec3(1, 2, 3);
+  joint.angularMin = glm::vec3(-10, -20, -30);
+  joint.angularMax = glm::vec3(10, 20, 30);
+  joint.breakForce = 500.0f;
+  joint.breakTorque = 250.0f;
+  GameEntity part = engine.create("Part", Desc("box").at(0, 3, 0).size(1).body(BodyType::Dynamic));
+  part.setJoint(joint);
+  steps.step(1, [&engine]() {
+    const std::string path = testing::tempDir("joint_configurable_json") + "/joint.json";
+    CHECK(testing::saveWholeScene(engine, path));
+    engine.loadScene(path);
+  });
+  steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene to load", 300);
+  steps.step(2, [&engine, joint]() {
+    const GameEntity part = engine.find("Part");
+    const Joint *loaded = part.valid() ? engine.tryGet<Joint>(part.id()) : nullptr;
+    CHECK(loaded != nullptr);
+    if (!loaded)
+      return;
+    CHECK(*loaded == joint);
+    CHECK_EQ(loaded->linearY, JointAxis::Limited);
+    CHECK_NEAR(loaded->breakForce, 500.0f, 1e-3f);
+    CHECK_NEAR(loaded->breakTorque, 250.0f, 1e-3f);
+  });
+}
