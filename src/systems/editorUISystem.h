@@ -94,6 +94,7 @@ public:
   // until its bounds (hierarchyBounds) touch the surface
   void restOnSurface(Engine &engine, Entity entity, const glm::vec3 &point, const glm::vec3 &normal);
   void setAlignToSurface(bool enabled) { m_gizmoAlign = enabled; }
+  bool alignsToSurface() const { return m_gizmoAlign; }
   // The gizmo bar's "Solid": moving, turning and resizing stop against other models
   void setGizmoSolid(bool enabled) { m_gizmoSolid = enabled; }
   // The Scatter tab of the Terrain window (editor/scatterTool.cpp): a brush that spreads models and prefabs (trees, rocks)
@@ -348,7 +349,9 @@ private:
   glm::quat m_dragStartRotation{1.0f, 0.0f, 0.0f, 0.0f};
   glm::vec3 m_dragStartAngles{0.0f};
   glm::quat m_dragRotation{1.0f, 0.0f, 0.0f, 0.0f}; // the rotate gizmo's unsnapped rotation during the drag
-  bool m_gizmoAlign = false;
+  // On by default: dragging an object by its body rests it on what is under the cursor (off, it moves on the screen
+  // plane through the grabbed spot, and a drag down and towards the camera would take it through the floor)
+  bool m_gizmoAlign = true;
   bool m_gizmoAlignTilt = true; // Align to surface: tilt the entity to the slope (else it keeps its rotation)
   float m_alignHeading = 0.0f;  // degrees around +Y, from when the drag started; R adds 90 in Tilt mode
   // The rotation the entity keeps without Tilt: from when the drag started, turned by R and T

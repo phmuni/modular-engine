@@ -71,6 +71,13 @@ def create(name, kind, empty, work_dir, env):
     done = run(command, env=env, timeout=600)  # a Lua project may build the runner first
     if done.returncode != 0:
         raise RuntimeError("launcher --create failed:\n" + tail(done.stdout + done.stderr))
+    # The project's name replaces the template's placeholder everywhere, the menus' titles too
+    for root, _, files in os.walk(os.path.join(folder, "assets")):
+        for file in files:
+            if file.endswith((".rml", ".rcss", ".json", ".lua")):
+                with open(os.path.join(root, file), encoding="utf-8", errors="replace") as text:
+                    if "MyGame" in text.read():
+                        raise RuntimeError(f"launcher --create left the placeholder MyGame in {file}")
     return folder
 
 

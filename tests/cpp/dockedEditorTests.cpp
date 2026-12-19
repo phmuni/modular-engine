@@ -23,6 +23,7 @@
 #include <chrono>
 #include <cstdio>
 #include <memory>
+#include <optional>
 #include <random>
 
 using namespace testing::ui;
@@ -345,7 +346,7 @@ glm::vec2 screenOf(Engine &engine, const glm::vec3 &world) {
 struct Pillar {
   GameEntity pillar;
 };
-Pillar pillarScene(Engine &engine, bool align = true) {
+Pillar pillarScene(Engine &engine, std::optional<bool> align = true) { // nullopt: the editor's default
   engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(20, 1, 20));
   engine.create("Wall", Desc("box").at(0, 2.5f, -3).size(20, 5, 1));
   Pillar scene{engine.create("Pillar", Desc("box").at(0, 1.5f, 1).size(1, 3, 1))};
@@ -355,7 +356,8 @@ Pillar pillarScene(Engine &engine, bool align = true) {
       ->lookAt(glm::vec3(0, 7, 7), glm::vec3(0, 0, -1));
   showEditor(engine, true);
   engine.time().setPaused(true);
-  editorOf(engine).setAlignToSurface(align);
+  if (align)
+    editorOf(engine).setAlignToSurface(*align);
   return scene;
 }
 
@@ -547,6 +549,20 @@ TEST_CASE(docked_editor_body_drag_without_align_moves_on_the_screen_plane_input)
     CHECK_NEAR(scene.pillar.position(), glm::vec3(0, 1.5f, 1) + up, 0.1f);
     CHECK(scene.pillar.position().y > 2.0f); // lifted, as the gizmo's center would
     CHECK_NEAR(scene.pillar.rotation(), glm::vec3(0.0f), 1e-3f);
+  });
+}
+
+// By default (Align to surface on) a body drag down the screen, towards the camera, keeps the model on the floor: on the
+// screen's plane (Align off) the same drag would take it through the floor
+TEST_CASE(docked_editor_body_drag_keeps_to_the_floor_by_default_input) {
+  Pillar scene = pillarScene(engine, std::nullopt);
+  CHECK(editorOf(engine).alignsToSurface());
+  dragFrom(engine, steps, glm::vec3(0, 0.3f, 1.5f), glm::vec3(0, 0.3f, 4.0f));
+  steps.step(3, [&engine, scene]() {
+    CHECK_EQ(editorOf(engine).selectedEntity, scene.pillar.id());
+    const glm::vec3 at = scene.pillar.position();
+    CHECK_NEAR(at.y, 1.5f, 0.05f); // standing on the floor, not sunk into it
+    CHECK(at.z > 2.5f);            // it came towards the camera
   });
 }
 

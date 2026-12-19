@@ -448,7 +448,7 @@ struct ProjectFiles {
   }
 
   void fillPlaceholders(const fs::path &folder, const std::string &name) const {
-    const std::vector<std::string> textFiles = {".txt", ".cpp", ".h", ".md", ".json", ".lua"};
+    const std::vector<std::string> textFiles = {".txt", ".cpp", ".h", ".md", ".json", ".lua", ".rml", ".rcss"};
     for (const auto &entry : fs::recursive_directory_iterator(folder)) {
       if (!entry.is_regular_file() ||
           std::find(textFiles.begin(), textFiles.end(), entry.path().extension().string()) == textFiles.end())
