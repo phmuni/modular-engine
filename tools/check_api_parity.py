@@ -194,6 +194,7 @@ ENGINE_C_PLUS_PLUS_ONLY = {
     "startFarModelBake": "editor: the same in the background",
     "isBakingFarModel": "editor: the button waits for it",
     "isFarModelStale": "editor: tells when to bake again",
+    "farModelStandsFor": "editor: shows what a bake would take",
     "createTerrain": "the editor makes ground (its heights are sculpted or imported there); Lua scenes load it",
     # Internal: run on scene switches, play/stop and undo/redo, not API
     "applySceneWorld": "internal: starts or stops the active scene's world, called by the engine itself",

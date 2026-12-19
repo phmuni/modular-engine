@@ -1007,6 +1007,8 @@ public:
   bool isBakingFarModel() const;
   // Whether what it stands for changed since
   bool isFarModelStale(Entity entity);
+  // What it stands for now: the models a bake would take, in entity order (none while its area is not loaded)
+  std::vector<Entity> farModelStandsFor(Entity entity);
   // Gives every light of the open scenes a mode; how many changed
   int setAllLightModes(LightMode mode);
   // Antialiasing and upscaling (graphicsSettings.h). Defaults: MSAA 2x on, FXAA off, FSR off.

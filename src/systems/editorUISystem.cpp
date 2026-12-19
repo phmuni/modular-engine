@@ -1097,6 +1097,11 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   } else if (m_selectedSceneId != -1) {
     renderSceneGizmo(engine, systemManager, componentManager); // the selected scene: moves its roots
   }
+  // The models of the Far Model whose count the Properties panel has under the mouse this frame
+  for (Entity part : m_farModelHighlight)
+    if (engine.isAlive(part) && componentManager.has<Transform>(part))
+      drawBox(systemManager, componentManager, part, IM_COL32(90, 210, 255, 200), 1.2f);
+  m_farModelHighlight.clear();
   renderViewportHint(systemManager);
   handleAssetDrop(engine, systemManager, componentManager);
   renderSceneLoadDialog(engine);
@@ -1444,6 +1449,13 @@ void EditorUISystem::entityContextMenu(Engine &engine, SystemManager &systemMana
     renderCreateEntityMenuItems(engine, systemManager, componentManager, entity);
     ImGui::EndMenu();
   }
+  if (ImGui::MenuItem("Create Far Model for This Group", nullptr, false,
+                      !testing && farModelGroupAllowed(engine, entity) &&
+                          !systemManager.getSystem<TransformSystem>().getChildren(componentManager, entity).empty()))
+    createFarModel(engine, systemManager, entity, std::string());
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+    ImGui::SetTooltip("A Far Model inside this entity, standing for the models under it\n"
+                      "(needs children; not in a Far Model or an entity the running game made)");
   if (ImGui::MenuItem("Focus", "F", false, engine.isFrozen()))
     focusEntity(engine, systemManager, componentManager, entity);
   if (ImGui::MenuItem("Rename", "Enter", false, !testing))
@@ -1942,6 +1954,31 @@ void EditorUISystem::drawFarModel(Engine &engine, Entity entity, FarModel &far) 
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("The streaming area whose models it stands for, seen also while that is not loaded.\n"
                         "None: the models under this entity's parent, or of all its scene if it has none.");
+  }
+  // What it stands for, and the setups that are seldom what is meant
+  const std::vector<Entity> parts = engine.farModelStandsFor(entity);
+  const bool inGroup = engine.has<Parent>(entity);
+  if (!far.area.empty() && parts.empty())
+    ImGui::TextDisabled("Stands for the models of %s (not loaded now)", far.area.c_str());
+  else {
+    ImGui::Text("Stands for %zu model%s", parts.size(), parts.size() == 1 ? "" : "s");
+    if (ImGui::IsItemHovered()) {
+      m_farModelHighlight = parts;
+      ImGui::SetTooltip("Outlined in the Game view");
+    }
+  }
+  if (far.area.empty() && !inGroup) {
+    const EntityManager &entities = engine.getEntityManager();
+    const EntityManager::Scene *scene = entities.findScene(entities.sceneOf(entity));
+    if (scene && scene->kind == "area")
+      ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.3f, 1.0f),
+                         "In an area scene it unloads with the area, so it is never\n"
+                         "seen in its place. Put it in the main scene and pick this\n"
+                         "area under Area.");
+    else
+      ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f),
+                         "Outside any group: stands for all the static models of\n"
+                         "the scene. Drag it into a group, or pick an Area.");
   }
   ImGui::Separator();
   if (far.bakedPath.empty())
@@ -6704,6 +6741,37 @@ void EditorUISystem::restOnSurface(Engine &engine, Entity entity, const glm::vec
   transform->position = point + up * height;
 }
 
+bool EditorUISystem::farModelGroupAllowed(Engine &engine, Entity group) const {
+  // A Far Model is a scene entity (it is baked and saved): never under one the running game made, nor in another
+  return engine.isAlive(group) && !engine.has<FarModel>(group) && engine.getEntityManager().sceneOf(group) != -1;
+}
+
+Entity EditorUISystem::farModelGroupForSelection(Engine &engine, SystemManager &systemManager) const {
+  if (m_selection.size() != 1 || !engine.isAlive(m_selection[0]))
+    return -1;
+  const Entity picked = m_selection[0];
+  ComponentManager &components = engine.getComponentManager();
+  Entity group = -1;
+  if (!components.has<FarModel>(picked) &&
+      !systemManager.getSystem<TransformSystem>().getChildren(components, picked).empty())
+    group = picked;
+  else if (const Parent *parent = components.tryGet<Parent>(picked))
+    group = parent->entity;
+  return group != -1 && farModelGroupAllowed(engine, group) ? group : -1;
+}
+
+// A new Far Model in `group` (it joins the group's scene), or at the root of `scenePath` (empty: the active scene);
+// one undo step, and selected
+void EditorUISystem::createFarModel(Engine &engine, SystemManager &systemManager, Entity group,
+                                    const std::string &scenePath) {
+  engine.beginCheckpoint();
+  const Entity e = engine.entities().create("Far Model").withTransform(glm::vec3(0.0f)).withComponent<FarModel>().build();
+  attachOrPlaceInScene(engine, systemManager, engine.getComponentManager(), e, group, scenePath);
+  engine.endCheckpoint();
+  selectOnly(e);
+  m_scrollToSelection = true;
+}
+
 void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &systemManager,
                                                  ComponentManager &componentManager, Entity parent,
                                                  const std::string &scenePath) {
@@ -6771,13 +6839,13 @@ void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &
     if (ImGui::MenuItem("Grid / Floor"))
       createPrimitive("Grid", "../assets/models/grid/grid.obj");
     if (ImGui::MenuItem("Far Model")) {
-      engine.beginCheckpoint();
-      const Entity e = engine.entities().create("Far Model").withTransform(glm::vec3(0.0f)).withComponent<FarModel>().build();
-      finish(e);
+      const Entity group = parent != -1 || !scenePath.empty() ? parent : farModelGroupForSelection(engine, systemManager);
+      createFarModel(engine, systemManager, group, scenePath);
     }
     if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("One simple model drawn instead of many that are far away. In a group, it stands for the models\n"
-                        "of the group; outside any, for all of the scene. Properties > Bake Far Model makes it.");
+      ImGui::SetTooltip("One simple model drawn instead of many that are far away. It stands for the models of its\n"
+                        "group: made with an entity selected, it goes into that entity's group. Outside any group it\n"
+                        "stands for all of the scene. Properties > Bake Far Model makes it.");
     if (ImGui::MenuItem("Terrain")) {
       engine.beginCheckpoint();
       // As wide as what is seen of it, so it is level with the world rather than wherever the view is

@@ -152,6 +152,12 @@ uint64_t Engine::farModelHash(Entity entity, const std::vector<Entity> &parts) {
   return hash & ((1ull << 52) - 1);
 }
 
+std::vector<Entity> Engine::farModelStandsFor(Entity entity) {
+  if (!isAlive(entity) || !has<FarModel>(entity))
+    return {};
+  return farModelParts(entity);
+}
+
 bool Engine::isFarModelStale(Entity entity) {
   if (!isAlive(entity) || !has<FarModel>(entity) || !has<Transform>(entity))
     return false;

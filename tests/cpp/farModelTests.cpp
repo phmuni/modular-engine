@@ -83,6 +83,33 @@ Village makeVillage(Engine &engine) {
 }
 } // namespace
 
+// What it stands for: the static models of its group, not the moving, hidden or animated ones, nor those outside it;
+// outside any group, the static models of all its scene
+TEST_CASE(far_model_stands_for_its_group_or_its_scene) {
+  const Village village = makeVillage(engine);
+  std::vector<Entity> expected = village.models;
+  std::sort(expected.begin(), expected.end());
+  const Entity moving = engine.entities().create("Cart").withModel("models/box/box.obj", glm::vec3(2, 0, 2))
+                            .withParent(village.group).build();
+  engine.get<Model>(moving).staticMode = StaticMode::No;
+  const Entity hidden = engine.entities().create("Shed").withModel("models/box/box.obj", glm::vec3(3, 0, 3))
+                            .withParent(village.group).build();
+  engine.get<Model>(hidden).staticMode = StaticMode::Yes;
+  engine.getComponentManager().addInPlace<Hidden>(hidden);
+  const Entity outside = engine.entities().create("Tower").withModel("models/box/box.obj", glm::vec3(30, 0, 0)).build();
+  engine.get<Model>(outside).staticMode = StaticMode::Yes;
+  CHECK(engine.farModelStandsFor(village.far) == expected);
+
+  const Entity loose = engine.entities().create("Loose").withTransform(glm::vec3(0.0f)).withComponent<FarModel>().build();
+  const std::vector<Entity> all = engine.farModelStandsFor(loose);
+  CHECK(std::find(all.begin(), all.end(), outside) != all.end());
+  for (Entity model : village.models)
+    CHECK(std::find(all.begin(), all.end(), model) != all.end());
+  CHECK(std::find(all.begin(), all.end(), moving) == all.end());
+  CHECK(std::find(all.begin(), all.end(), hidden) == all.end());
+  CHECK(engine.farModelStandsFor(village.models[0]).empty()); // not a far model
+}
+
 TEST_CASE(far_model_baker_simplifies_and_paints) {
   FarModelSource source;
   source.textureSize = 256;

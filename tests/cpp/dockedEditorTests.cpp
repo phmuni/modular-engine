@@ -809,6 +809,34 @@ TEST_CASE(docked_editor_terrain_brush_raises_the_ground_input) {
 }
 
 // The Far Model section shows, baked or not
+// A Far Model made from the Create menu goes into the group of the selection: into a selected entity with children,
+// beside a selected one without; with nothing selected, or a group the running game made, nowhere
+TEST_CASE(docked_editor_far_model_goes_into_the_selected_group) {
+  engine.getEntityManager().setCreatingRuntime(false); // scene entities, as the editor makes them
+  const Entity village = engine.entities().create("Village").withTransform(glm::vec3(0.0f)).build();
+  const Entity house = engine.entities().create("House").withModel("models/box/box.obj", glm::vec3(0.0f))
+                           .withParent(village).build();
+  const Entity tower = engine.entities().create("Tower").withModel("models/box/box.obj", glm::vec3(9, 0, 0)).build();
+  engine.getEntityManager().setCreatingRuntime(true);
+  const Entity camp = engine.entities().create("Camp").withTransform(glm::vec3(20, 0, 0)).build();
+  engine.entities().create("Tent").withModel("models/box/box.obj", glm::vec3(20, 0, 0)).withParent(camp).build();
+  showEditor(engine, true);
+  steps.step(2, [&engine, village, house, tower, camp]() {
+    EditorUISystem &editor = editorOf(engine);
+    SystemManager &systems = engine.getSystemManager();
+    editor.selectOnly(village);
+    CHECK_EQ(editor.farModelGroupForSelection(engine, systems), village);
+    editor.selectOnly(house);
+    CHECK_EQ(editor.farModelGroupForSelection(engine, systems), village);
+    editor.selectOnly(tower);
+    CHECK_EQ(editor.farModelGroupForSelection(engine, systems), Entity(-1));
+    editor.selectOnly(camp);
+    CHECK_EQ(editor.farModelGroupForSelection(engine, systems), Entity(-1));
+    editor.selectOnly(-1);
+    CHECK_EQ(editor.farModelGroupForSelection(engine, systems), Entity(-1));
+  });
+}
+
 TEST_CASE(docked_editor_far_model_section_shows) {
   const GameEntity box = engine.create("Box", Desc("box").at(0, 0, 0));
   engine.get<Model>(box.id()).staticMode = StaticMode::Yes;

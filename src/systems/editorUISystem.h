@@ -47,6 +47,10 @@ public:
   bool m_renderUI = false;
 
   const std::vector<Entity> &selection() const { return m_selection; }
+  // The group a Far Model made from the Create menu goes into: the selected entity when it has children, else the one
+  // it hangs from (-1: none, or not one entity selected)
+  Entity farModelGroupForSelection(Engine &engine, SystemManager &systemManager) const;
+  bool farModelGroupAllowed(Engine &engine, Entity group) const;
   // The scene list's search text ("wheel", "t:Light", "tag:enemy"); empty shows the whole tree
   void setSceneFilter(const std::string &text);
   bool isSelected(Entity entity) const;
@@ -408,6 +412,8 @@ private:
   void drawCubemap(Engine &engine, Entity entity, struct Cubemap &probe);
   void drawLightProbeVolume(Engine &engine, Entity entity, struct LightProbeVolume &volume);
   void drawFarModel(Engine &engine, Entity entity, struct FarModel &far);
+  void createFarModel(Engine &engine, SystemManager &systemManager, Entity group, const std::string &scenePath);
+  std::vector<Entity> m_farModelHighlight; // models outlined this frame (the Far Model section's count is hovered)
   void drawLightmap(Engine &engine, Entity entity, struct Lightmap &lightmap);
   // The end of both sections: whether it is baked, and the button
   void drawBakedStatus(Engine &engine, Entity entity, const std::string &bakedPath);
