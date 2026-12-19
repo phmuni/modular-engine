@@ -28,6 +28,9 @@
 class Ibl {
 public:
   static constexpr int kEnvironmentSize = 512;
+  // The widest a .hdr sky is decoded for the maps (as many texels around as the environment cube has); larger ones are
+  // averaged down as they are read, so an 8K one never takes ~400 MB of floats
+  static constexpr int kMaxDecodedWidth = kEnvironmentSize * 4;
   static constexpr int kIrradianceSize = 32; // the sky's diffuse cube, and the mip a probe's spherical harmonics are read from
   static constexpr int kPrefilterSize = 128;
   static constexpr int kPrefilterLevels = 5;

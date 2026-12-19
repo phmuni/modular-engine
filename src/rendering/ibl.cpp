@@ -1,5 +1,7 @@
 // Image-based lighting: the environment, its diffuse spherical harmonics and the pre-filtered cube map and the BRDF table (see ibl.h).
 
+#include "rendering/hdrReader.h"
+#include <cstring>
 #include "rendering/ibl.h"
 
 #include "foundation/core/config.h"
@@ -214,6 +216,22 @@ Ibl::DecodedImage Ibl::decode(const std::string &imagePath, int maxSize) {
   float *floatPixels = nullptr;
   unsigned char *bytePixels = nullptr;
   if (hdr) {
+    // Read and shrunk a row at a time: the maps have no use for more than kMaxDecodedWidth
+    HdrReader::Image image;
+    if (HdrReader::read(imagePath, kMaxDecodedWidth, maxSize, image)) {
+      for (float &value : image.rgb) // a half float holds up to 65504; NaN would spread in the blurs
+        value = std::isfinite(value) ? std::clamp(value, 0.0f, 60000.0f) : 0.0f;
+      out.shrunk.resize(image.rgb.size() * sizeof(float));
+      std::memcpy(out.shrunk.data(), image.rgb.data(), out.shrunk.size());
+      if (image.factor > 1)
+        LOG_I("[Ibl] The sky image %s is %dx%d; its lighting is made from it at %dx%d", imagePath.c_str(),
+              image.sourceWidth, image.sourceHeight, image.width, image.height);
+      out.width = image.width;
+      out.height = image.height;
+      out.hdr = true;
+      out.decodeMs = millisecondsSince(decodeStart);
+      return out;
+    }
     floatPixels = stbi_loadf(imagePath.c_str(), &width, &height, &channels, 3);
     if (floatPixels) {
       const size_t count = static_cast<size_t>(width) * height * 3;
