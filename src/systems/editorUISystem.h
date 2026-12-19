@@ -5,6 +5,7 @@
 #include "foundation/core/profiler.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
+#include "rendering/materialPreview.h"
 #include "rendering/resources/textureSets.h"
 #include "rendering/viewRect.h"
 #include "systems/editor/assetBrowser.h"
@@ -413,7 +414,11 @@ private:
   void drawLightProbeVolume(Engine &engine, Entity entity, struct LightProbeVolume &volume);
   void drawFarModel(Engine &engine, Entity entity, struct FarModel &far);
   void createFarModel(Engine &engine, SystemManager &systemManager, Entity group, const std::string &scenePath);
-  std::vector<Entity> m_farModelHighlight; // models outlined this frame (the Far Model section's count is hovered)
+  std::vector<Entity> m_farModelHighlight;
+  std::unique_ptr<MaterialPreview> m_materialPreview; // made the first time a preview is shown
+  // A material's preview image (`side` across, flipped the right way); hovering it shows it larger. Nothing while the
+  // first one is drawn.
+  void materialPreviewImage(uint32_t materialHandle, float side); // models outlined this frame (the Far Model section's count is hovered)
   void drawLightmap(Engine &engine, Entity entity, struct Lightmap &lightmap);
   // The end of both sections: whether it is baked, and the button
   void drawBakedStatus(Engine &engine, Entity entity, const std::string &bakedPath);

@@ -7,6 +7,7 @@
 // while the panel is open, spaced out by how long the last listing took, so a big project is not scanned often.
 // Nothing is read while the panel is not drawn.
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -42,6 +43,8 @@ public:
   // Draws the contents of the panel inside the window the caller began. `appFocused`: the window has the keyboard
   // focus (a rising edge lists the folder again).
   Event draw(bool appFocused);
+  // Draws a material file's icon (`side` across) at the start of its row; empty: no icons
+  std::function<void(const std::string &relativePath, float side)> materialIcon;
   // Goes to the file's folder and selects it, with no search or kind filter in the way
   void reveal(const std::string &relativePath);
   void refresh() { m_dirty = true; }

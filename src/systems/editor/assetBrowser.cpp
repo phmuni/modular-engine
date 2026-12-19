@@ -332,6 +332,10 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
       ImGui::PushID(m_rows[row]);
       ImGui::TableNextRow();
       ImGui::TableNextColumn();
+      if (entry.kind == Kind::Material && materialIcon) {
+        materialIcon(entry.path, ImGui::GetTextLineHeight());
+        ImGui::SameLine(0.0f, 4.0f);
+      }
       ImGui::PushStyleColor(ImGuiCol_Text, colorOf(entry.kind));
       const bool selected = entry.path == m_selected;
       if (ImGui::Selectable(entry.name.c_str(), selected,

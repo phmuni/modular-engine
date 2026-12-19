@@ -52,7 +52,22 @@ void EditorUISystem::renderAssetPanel(Engine &engine, SystemManager &systemManag
   const bool open = ImGui::Begin("Assets");
   if (open) {
     const bool focused = (SDL_GetWindowFlags(m_window) & SDL_WINDOW_INPUT_FOCUS) != 0;
+    // Material files in view get a preview; one not loaded yet is read when its row shows, one a frame
+    auto &resources = systemManager.getSystem<ResourceSystem>();
+    bool loadedOne = false;
+    m_assets.materialIcon = [&](const std::string &path, float side) {
+      std::optional<uint32_t> handle = resources.loadedMaterialFile(path);
+      if (!handle && !loadedOne && !resources.materialFileFailed(path)) {
+        loadedOne = true;
+        handle = resources.loadMaterialFile(path);
+      }
+      if (handle)
+        materialPreviewImage(*handle, side);
+      else
+        ImGui::Dummy(ImVec2(side, side));
+    };
     const AssetBrowser::Event event = m_assets.draw(focused);
+    m_assets.materialIcon = nullptr;
     if (event.type != AssetBrowser::Event::Type::None)
       handleAssetEvent(engine, systemManager, componentManager, event);
   }

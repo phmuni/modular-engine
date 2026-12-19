@@ -225,6 +225,9 @@ public:
   // (ensureOwnMaterial), which remembers the file (Material::getSourceFile). Paths are relative to assets/.
   // The shared material of the file, or nothing (with one warning) when it cannot be read
   std::optional<uint32_t> loadMaterialFile(std::string_view path);
+  // The file's shared material if it is loaded already (reads nothing), and whether reading it failed
+  std::optional<uint32_t> loadedMaterialFile(std::string_view path) const;
+  bool materialFileFailed(std::string_view path) const;
   // The file a shared material handle was read from, "" for any other material (copies included)
   std::string materialFilePath(uint32_t handle) const;
   // Writes the material as a material file; false (with a warning) when the file cannot be written
@@ -253,6 +256,8 @@ public:
   // Material
   uint32_t createMaterial(uint32_t shaderHandle);
   Material &getMaterial(uint32_t handle);
+  // Whether the handle still names a material (unused ones are let go, see collectUnusedMaterials)
+  bool hasMaterial(uint32_t handle) const { return m_materials.count(handle) > 0; }
   // The material a part of an entity's model draws with, or null (no model, part out of range)
   const Material *partMaterial(Entity entity, int submesh);
 

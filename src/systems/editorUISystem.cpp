@@ -968,6 +968,9 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
 
 void EditorUISystem::render(Engine &engine, EntityManager &entityManager, SystemManager &systemManager,
                             ComponentManager &componentManager) {
+  // The material previews the panels asked for last frame, drawn before the panels show them
+  if (m_materialPreview)
+    m_materialPreview->update(systemManager.getSystem<ResourceSystem>());
   // What the game destroyed (a script's destroyEntity, an area streamed out) leaves the selection, so no panel adds a
   // component to, or drags, an entity that is gone
   const bool selectionDead =
@@ -1924,6 +1927,24 @@ void EditorUISystem::drawBakedStatus(Engine &engine, Entity entity, const std::s
     ImGui::SetTooltip("%s", testing ? "Stop the game to bake"
                                     : "Bakes every lightmap and light probe volume of the open scenes; save the scenes to keep it");
   ImGui::PopID();
+}
+
+void EditorUISystem::materialPreviewImage(uint32_t materialHandle, float side) {
+  if (!m_materialPreview)
+    m_materialPreview = std::make_unique<MaterialPreview>();
+  const GLuint texture = m_materialPreview->request(materialHandle);
+  if (!texture) {
+    ImGui::Dummy(ImVec2(side, side));
+    return;
+  }
+  // Drawn by GL bottom row first
+  ImGui::Image(static_cast<ImTextureID>(texture), ImVec2(side, side), ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
+  if (ImGui::IsItemHovered() && side < ui(128.0f)) {
+    ImGui::BeginTooltip();
+    ImGui::Image(static_cast<ImTextureID>(texture), ImVec2(ui(160.0f), ui(160.0f)), ImVec2(0.0f, 1.0f),
+                 ImVec2(1.0f, 0.0f));
+    ImGui::EndTooltip();
+  }
 }
 
 // The Far Model section of the Properties panel
@@ -6101,7 +6122,11 @@ bool EditorUISystem::renderMaterialInspector(Engine &engine, Entity entity, Comp
 
     // Which material it is: a file's shared one, this entity's copy of one, or the model file's own
     ImGui::SeparatorText("Material");
+    materialPreviewImage(model.materialHandles[i], ui(64.0f));
+    ImGui::SameLine();
+    ImGui::BeginGroup();
     materialField("part", source, part);
+    ImGui::EndGroup();
     if (!file.empty()) {
       ImGui::TextDisabled("Shared by %d part(s): changes here change them all%s", resourceSystem.materialFileUsers(file),
                           dirty ? " (not saved)" : "");

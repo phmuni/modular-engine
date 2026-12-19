@@ -460,6 +460,15 @@ void ResourceSystem::ensureOwnMaterial(uint32_t &handle) {
   handle = newHandle;
 }
 
+std::optional<uint32_t> ResourceSystem::loadedMaterialFile(std::string_view path) const {
+  const auto it = m_materialFiles.find(canonicalMaterialPath(path));
+  return it != m_materialFiles.end() ? std::optional<uint32_t>(it->second) : std::nullopt;
+}
+
+bool ResourceSystem::materialFileFailed(std::string_view path) const {
+  return m_failedMaterialFiles.count(canonicalMaterialPath(path)) > 0;
+}
+
 std::optional<uint32_t> ResourceSystem::loadMaterialFile(std::string_view path) {
   const std::string canonical = canonicalMaterialPath(path);
   if (canonical.empty())
