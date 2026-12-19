@@ -13,6 +13,8 @@
 #include "foundation/core/logger.h"
 #include "rendering/resources/material.h"
 #include "components/componentJson.h"
+#include "systems/animationGraph.h"
+#include "systems/animationSystem.h"
 #include "systems/cameraSystem.h"
 #include "systems/lightSystem.h"
 #include "systems/materialFile.h"
@@ -1028,13 +1030,52 @@ bool SceneSerializer::save(const std::string &path, bool includeRuntime, int sce
                    owner ? owner->kind : std::string{}, isGameLayer);
 }
 
+// What the engine fills in by itself, out of entries as entitiesToJson writes them: a state machine plays its own
+// Animator and gives its parameters their initial values when it starts (when the model has loaded, a few frames after
+// the scene), the character sets the parameters read from it, and what follows a bone takes the bone's pose
+void SceneSerializer::withoutDerivedState(json &list) const {
+  if (!list.is_array())
+    return;
+  for (json &entry : list) {
+    if (!entry.is_object() || !entry.contains("components") || !entry["components"].is_object())
+      continue;
+    json &components = entry["components"];
+    if (components.contains("Parent") && components["Parent"].is_object()) {
+      const json &parent = components["Parent"];
+      if (parent.contains("bone") && parent["bone"].is_string() && !parent["bone"].get<std::string>().empty())
+        components.erase("Transform");
+    }
+    if (!components.contains("AnimationStateMachine") || !components["AnimationStateMachine"].is_object())
+      continue;
+    json &machine = components["AnimationStateMachine"];
+    // Only a machine that runs drives the Animator: without a usable file, the Animator is the scene's own
+    const std::shared_ptr<const AnimationGraph> graph =
+        m_systemManager.getSystem<AnimationSystem>().graph(machine.value("path", std::string()));
+    if (!graph)
+      continue;
+    components.erase("Animator");
+    if (!machine.contains("params") || !machine["params"].is_object())
+      continue;
+    json &params = machine["params"]; // floats both here and in the graph: an exact comparison holds
+    for (auto it = params.begin(); it != params.end();) {
+      const auto declared = graph->params.find(it.key());
+      const bool derived = declared != graph->params.end() &&
+                           (declared->second.source != AnimationGraph::Source::None ||
+                            (it.value().is_number() && it.value().get<float>() == declared->second.initial));
+      it = derived ? params.erase(it) : std::next(it);
+    }
+  }
+}
+
 std::string SceneSerializer::fingerprint(int scene) const {
   std::vector<Entity> entities;
   for (Entity entity : m_entityManager.entities())
     if (scene == -1 || m_entityManager.sceneOf(entity) == scene)
       entities.push_back(entity);
   std::sort(entities.begin(), entities.end());
-  std::string text = entitiesToJson(entities, -1).dump();
+  json list = entitiesToJson(entities, -1);
+  withoutDerivedState(list);
+  std::string text = list.dump();
   if (scene == -1) { // moving an entity to another scene is a change, though what each holds may not differ
     for (Entity entity : entities)
       text += ',' + std::to_string(m_entityManager.sceneOf(entity));

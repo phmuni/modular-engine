@@ -1,0 +1,16 @@
+{
+  "format": "modular-engine-scene",
+  "version": 4,
+  "entities": [
+    {
+      "name": "Hero",
+      "id": "derived-hero",
+      "components": {
+        "Transform": { "position": [0, 0, 0] },
+        "Model": { "path": "../assets/models/knight/knight.glb" },
+        "AnimationStateMachine": { "path": "animators/missing.json", "params": {} },
+        "Animator": { "clip": "Idle", "time": 0.0, "speed": 1.0, "loop": true, "playing": false }
+      }
+    }
+  ]
+}

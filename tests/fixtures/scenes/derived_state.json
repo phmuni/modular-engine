@@ -1,0 +1,23 @@
+{
+  "format": "modular-engine-scene",
+  "version": 4,
+  "entities": [
+    {
+      "name": "Hero",
+      "id": "derived-hero",
+      "components": {
+        "Transform": { "position": [0, 0, 0] },
+        "Model": { "path": "../assets/models/knight/knight.glb" },
+        "AnimationStateMachine": { "path": "games/knight/animators/knight.json", "params": {} }
+      }
+    },
+    {
+      "name": "Sword",
+      "id": "derived-sword",
+      "components": {
+        "Transform": {},
+        "Parent": { "parent": 0, "bone": "handslot.r", "local": {} }
+      }
+    }
+  ]
+}

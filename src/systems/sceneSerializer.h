@@ -106,6 +106,9 @@ public:
 
   // The scene as compact JSON text (what save() writes, entity numbers aside), to tell whether two moments differ.
   // Of everything and who belongs to which scene, or with `scene` of that scene's entities alone (what its file holds).
+  // Without what the engine works out by itself as the scene runs (or merely opens in the editor), which no edit made:
+  // the Animator a state machine drives, the machine's parameters at their initial values or read from the character,
+  // and the Transform of what follows a bone.
   std::string fingerprint(int scene = -1) const;
 
   // Prefabs: an entity and its descendants in a file of the same format, the root at the origin
@@ -302,6 +305,7 @@ private:
   // entities as a file's "entities" list; `root` (a prefab's) is written without its parent, at the origin, and
   // without links to prefabs. `written` gets the entities that made it into the list, in order.
   json entitiesToJson(const std::vector<Entity> &entities, Entity root, std::vector<Entity> *written = nullptr) const;
+  void withoutDerivedState(json &list) const; // see fingerprint
   bool writeFile(const std::string &path, json entities, const std::optional<json> &layersToWrite = std::nullopt,
                  const SceneWorld &world = SceneWorld{}, const std::string &kind = {}, bool isGameLayer = false) const;
   std::optional<json> readFile(const std::string &path, bool log = true) const;

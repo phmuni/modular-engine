@@ -188,14 +188,15 @@ void CameraSystem::updateFrontVector(Camera &cam) { cam.updateFront(); }
 void CameraSystem::updateOrientation(Camera &cam) {
   float xoffset = m_input.getMouseXOffset() * cam.mouseSensitivity / cam.smoothFactor;
   float yoffset = m_input.getMouseYOffset() * cam.mouseSensitivity / cam.smoothFactor;
-
-  cam.yaw += xoffset;
+  // A still mouse leaves the yaw as it is: -30 written back as 330 is the same view, but a change to the scene
+  if (xoffset != 0.0f) {
+    cam.yaw += xoffset;
+    if (cam.yaw >= 360.0f)
+      cam.yaw -= 360.0f;
+    else if (cam.yaw < 0.0f)
+      cam.yaw += 360.0f;
+  }
   cam.pitch -= yoffset;
-
-  if (cam.yaw >= 360.0f)
-    cam.yaw -= 360.0f;
-  else if (cam.yaw < 0.0f)
-    cam.yaw += 360.0f;
 
   cam.pitch = glm::clamp(cam.pitch, -89.9f, 89.9f);
 }
