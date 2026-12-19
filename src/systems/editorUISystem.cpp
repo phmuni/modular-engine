@@ -1119,6 +1119,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   renderSaveAsDialog(engine);
   renderNameDialog(engine);
   renderSaveMaterialDialog(engine);
+  renderSavePrefabDialog(engine);
   renderTextureSetPicker(engine);
   if (!m_areaToDelete.empty()) {
     deleteArea(engine, m_areaToDelete);
@@ -1468,6 +1469,8 @@ void EditorUISystem::entityContextMenu(Engine &engine, SystemManager &systemMana
     focusEntity(engine, systemManager, componentManager, entity);
   if (ImGui::MenuItem("Rename", "Enter", false, !testing))
     beginRename(componentManager, entity);
+  if (ImGui::MenuItem("Save as Prefab...", nullptr, false, !testing))
+    openSavePrefab(engine, entity);
   ImGui::Separator();
   if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, !testing))
     duplicateSelected(engine, systemManager, componentManager);
@@ -4464,29 +4467,15 @@ void EditorUISystem::renderParentAndPrefab(Engine &engine, SystemManager &system
   }
 
   // Prefab: this entity and its children, to instantiate as often as needed
-  static char prefabPath[256] = "";
-  static Entity prefabPathEntity = -1;
-  if (prefabPathEntity != selectedEntity) {
-    prefabPathEntity = selectedEntity;
-    std::string name = displayName(componentManager, selectedEntity);
-    std::replace(name.begin(), name.end(), ' ', '_');
-    std::snprintf(prefabPath, sizeof(prefabPath), "../assets/prefabs/%s.json", name.c_str());
-  }
-  ImGui::SetNextItemWidth(200.0f);
-  ImGui::InputText("##prefabPath", prefabPath, sizeof(prefabPath));
-  ImGui::SameLine();
-  if (ImGui::Button("Save as prefab")) {
-    auto &serializer = systemManager.getSystem<SceneSerializer>();
-    const std::string file = EngineConfig::resolvePath(prefabPath);
-    const Entity owner = serializer.instanceRoot(selectedEntity);
-    if (owner != -1 && (owner != selectedEntity || serializer.enclosingInstance(selectedEntity) != -1))
-      serializer.savePrefab(selectedEntity, file); // a part of another instance: written, not linked
-    else
-      serializer.applyInstance(selectedEntity, file); // written, and this entity becomes an instance of it
-  }
-  if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("Saves this entity and its children and links it to the file: editing the prefab updates\n"
-                      "every instance. Add Entity > Prefab and the Assets panel place linked copies of it");
+  ImGui::BeginDisabled(engine.isTesting()); // a link made while playing would go with Stop, the file would stay
+  if (ImGui::Button("Save as Prefab..."))
+    openSavePrefab(engine, selectedEntity);
+  ImGui::EndDisabled();
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && engine.isTesting())
+    ImGui::SetTooltip("Works while editing: stop the game first");
+  else if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Saves this entity and its children in assets/prefabs and links it to the file: editing the\n"
+                      "prefab updates every instance. Add Entity > Prefab and the Assets panel place linked copies of it");
 }
 
 void EditorUISystem::renderPlayToolbar(Engine &engine, SystemManager &systemManager) {
@@ -5107,7 +5096,7 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
 
   // Model / Material
   if (!earlyOut && componentManager.has<Model>(selectedEntity)) {
-    earlyOut = renderMaterialInspector(engine, selectedEntity, componentManager, resourceSystem, renderSystem, window);
+    earlyOut = renderModelInspector(engine, selectedEntity, componentManager, resourceSystem, renderSystem, window);
   }
 
   // Particle
@@ -6089,10 +6078,11 @@ bool nameHasColor(const std::string &name) {
 }
 } // namespace
 
-bool EditorUISystem::renderMaterialInspector(Engine &engine, Entity entity, ComponentManager &componentManager,
-                                             ResourceSystem &resourceSystem, RenderSystem &renderSystem,
-                                             SDL_Window *window) {
-  if (!ImGui::CollapsingHeader("Material", ImGuiTreeNodeFlags_DefaultOpen))
+bool EditorUISystem::renderModelInspector(Engine &engine, Entity entity, ComponentManager &componentManager,
+                                          ResourceSystem &resourceSystem, RenderSystem &renderSystem,
+                                          SDL_Window *window) {
+  // The Model component: its parts, how it is drawn and culled, and each part's material
+  if (!ImGui::CollapsingHeader("Model", ImGuiTreeNodeFlags_DefaultOpen))
     return false;
 
   if (ImGui::SmallButton("Remove##model")) {

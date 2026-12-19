@@ -2,6 +2,7 @@
 // Properties section of linked prefab instances. Part of EditorUISystem, kept apart from editorUISystem.cpp.
 
 #include "systems/editorUISystem.h"
+#include "systems/editor/sceneFiles.h"
 
 #include "components/audioSource.h"
 #include "components/camera.h"
@@ -27,6 +28,7 @@
 #include "systems/transformSystem.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <imgui/imgui.h>
 #include <limits>
@@ -410,4 +412,111 @@ void EditorUISystem::renderPrefabLink(Engine &engine, SystemManager &systemManag
   }
   ImGui::EndDisabled();
   (void)engine;
+}
+
+bool EditorUISystem::savePrefabAs(Engine &engine, Entity entity, const std::string &file) {
+  auto &serializer = engine.getSceneSerializer();
+  const std::string path = EngineConfig::resolvePath(std::string(kPrefabFolder) + file);
+  std::error_code error;
+  std::filesystem::create_directories(std::filesystem::path(path).parent_path(), error);
+  const Entity owner = serializer.instanceRoot(entity);
+  bool saved;
+  if (owner != -1 && (owner != entity || serializer.enclosingInstance(entity) != -1))
+    saved = serializer.savePrefab(entity, path); // a part of another instance: written, not linked
+  else
+    saved = serializer.applyInstance(entity, path); // written, and this entity becomes an instance of it
+  if (saved)
+    m_assets.refresh();
+  return saved;
+}
+
+void EditorUISystem::openSavePrefab(Engine &engine, Entity entity) {
+  SavePrefabDialog &dialog = m_savePrefabDialog;
+  dialog = SavePrefabDialog();
+  dialog.request = true;
+  dialog.entity = entity;
+  dialog.testing = engine.isTesting();
+  const Name *name = engine.getComponentManager().tryGet<Name>(entity);
+  std::string suggested = name && !name->name.empty() ? name->name : "Prefab";
+  std::replace(suggested.begin(), suggested.end(), ' ', '_');
+  std::snprintf(dialog.name, sizeof(dialog.name), "%s", suggested.c_str());
+}
+
+void EditorUISystem::renderSavePrefabDialog(Engine &engine) {
+  constexpr const char *kTitle = "Save as Prefab";
+  constexpr const char *kFolder = kPrefabFolder;
+  SavePrefabDialog &dialog = m_savePrefabDialog;
+  if (dialog.request) {
+    dialog.request = false;
+    ImGui::OpenPopup(kTitle);
+  }
+  if (!ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    return;
+  // Gone meanwhile (undone), or the game started or stopped, which changes what the id names
+  if (!engine.getEntityManager().isAlive(dialog.entity) || engine.isTesting() != dialog.testing) {
+    dialog = SavePrefabDialog();
+    ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+    return;
+  }
+
+  auto save = [&](const std::string &file) {
+    if (!savePrefabAs(engine, dialog.entity, file)) {
+      dialog.error = "Could not write " + file;
+      return;
+    }
+    setStatus("Saved prefabs/" + file, false);
+    dialog = SavePrefabDialog();
+    ImGui::CloseCurrentPopup();
+  };
+
+  if (!dialog.overwrite.empty()) {
+    ImGui::Text("prefabs/%s already exists. Replace it?", dialog.overwrite.c_str());
+    ImGui::TextDisabled("Its instances in every scene will follow the new content");
+    if (ImGui::Button("Replace")) {
+      const std::string file = dialog.overwrite;
+      dialog.overwrite.clear();
+      save(file);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Back") || ImGui::IsKeyPressed(ImGuiKey_Escape))
+      dialog.overwrite.clear();
+    ImGui::EndPopup();
+    return;
+  }
+
+  auto &serializer = engine.getSceneSerializer();
+  const Entity owner = serializer.instanceRoot(dialog.entity);
+  if (owner != -1 && (owner != dialog.entity || serializer.enclosingInstance(dialog.entity) != -1))
+    ImGui::TextDisabled("This entity and its children, saved in assets/prefabs (a part of another prefab: not linked)");
+  else
+    ImGui::TextDisabled("This entity and its children, saved in assets/prefabs and linked to the file");
+  if (ImGui::IsWindowAppearing())
+    ImGui::SetKeyboardFocusHere();
+  const bool entered = ImGui::InputText("Name", dialog.name, sizeof(dialog.name), ImGuiInputTextFlags_EnterReturnsTrue);
+  std::string reason;
+  const std::string file = sceneFiles::fileName(dialog.name, &reason);
+  const ImVec4 red(0.9f, 0.4f, 0.3f, 1.0f);
+  if (file.empty() && dialog.name[0] != '\0')
+    ImGui::TextColored(red, "%s", reason.c_str());
+  if (!dialog.error.empty())
+    ImGui::TextColored(red, "%s", dialog.error.c_str());
+
+  ImGui::BeginDisabled(file.empty());
+  const bool pressed = ImGui::Button("Save");
+  ImGui::EndDisabled();
+  if ((pressed || entered) && !file.empty()) {
+    dialog.error.clear();
+    std::error_code error;
+    if (std::filesystem::exists(EngineConfig::resolvePath(std::string(kFolder) + file), error))
+      dialog.overwrite = file; // asked about first
+    else
+      save(file);
+  }
+  ImGui::SameLine();
+  if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+    dialog = SavePrefabDialog();
+    ImGui::CloseCurrentPopup();
+  }
+  ImGui::EndPopup();
 }

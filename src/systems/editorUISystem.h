@@ -94,6 +94,13 @@ public:
   // until its bounds (hierarchyBounds) touch the surface
   void restOnSurface(Engine &engine, Entity entity, const glm::vec3 &point, const glm::vec3 &normal);
   void setAlignToSurface(bool enabled) { m_gizmoAlign = enabled; }
+  // Save as Prefab: the dialog (opened for `entity`, its name suggested from the entity's) and what its Save does,
+  // writing `file` (a plain name, as sceneFiles::fileName gives) in assets/prefabs and linking the entity to it, unless
+  // it is a part of another instance (then only written). False if it could not be written
+  static constexpr const char *kPrefabFolder = "../assets/prefabs/";
+  void openSavePrefab(Engine &engine, Entity entity);
+  bool savePrefabAs(Engine &engine, Entity entity, const std::string &file);
+  std::string savePrefabName() const { return m_savePrefabDialog.name; }
   bool alignsToSurface() const { return m_gizmoAlign; }
   // The gizmo bar's "Solid": moving, turning and resizing stop against other models
   void setGizmoSolid(bool enabled) { m_gizmoSolid = enabled; }
@@ -665,6 +672,17 @@ private:
     std::string error;
   } m_saveMaterialDialog;
   void renderSaveMaterialDialog(Engine &engine);
+  // Save as Prefab (the inspector's button and the Explorer's menu): the entity and its children into
+  // assets/prefabs/<name>.json, under a name asked for, with a question before an existing file is replaced
+  struct SavePrefabDialog {
+    bool request = false;
+    Entity entity = -1;
+    char name[128] = "";
+    std::string overwrite; // the file asked about, "" while not asking
+    std::string error;
+    bool testing = false; // engine.isTesting() when opened: Play or Stop meanwhile closes it
+  } m_savePrefabDialog;
+  void renderSavePrefabDialog(Engine &engine);
   struct TextureSetPicker {
     bool request = false;
     Entity entity = -1;
@@ -700,8 +718,8 @@ private:
   bool renderCameraInspector(Entity entity, SystemManager &systemManager, ComponentManager &componentManager,
                              ResourceSystem &resourceSystem, SDL_Window *window);
   bool renderParticleInspector(Entity entity, ComponentManager &componentManager);
-  bool renderMaterialInspector(Engine &engine, Entity entity, ComponentManager &componentManager,
-                               ResourceSystem &resourceSystem, RenderSystem &renderSystem, SDL_Window *window);
+  bool renderModelInspector(Engine &engine, Entity entity, ComponentManager &componentManager,
+                            ResourceSystem &resourceSystem, RenderSystem &renderSystem, SDL_Window *window);
   // Inline rename in Scene Explorer (Enter or right-click > Rename)
   Entity m_renamingEntity = -1;
   bool m_renameFocus = false;
