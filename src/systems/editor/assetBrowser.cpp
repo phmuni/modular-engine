@@ -51,13 +51,20 @@ AssetBrowser::Kind AssetBrowser::classify(const std::string &relativePath) {
     const std::string name = lower(fs::path(relativePath).filename().generic_string());
     if (name.size() > 9 && name.compare(name.size() - 9, 9, ".mat.json") == 0)
       return Kind::Material;
-    const std::string top = relativePath.substr(0, relativePath.find('/'));
-    if (top == "prefabs")
-      return Kind::Prefab;
-    if (top == "scenes")
-      return Kind::Scene;
-    if (top == "animators")
-      return Kind::Animator;
+    // The folder it is in says what it is, the nearest of them winning: "scenes/a.json", and a game's own
+    // "games/knight/scenes/streaming/area_a.json" or "games/aliens/prefabs/alien.json" as well
+    const fs::path folder = fs::path(relativePath).parent_path();
+    std::vector<std::string> parts;
+    for (const fs::path &part : folder)
+      parts.push_back(part.generic_string());
+    for (auto part = parts.rbegin(); part != parts.rend(); ++part) {
+      if (*part == "prefabs")
+        return Kind::Prefab;
+      if (*part == "scenes")
+        return Kind::Scene;
+      if (*part == "animators")
+        return Kind::Animator;
+    }
     return Kind::Other;
   }
   if (extension == ".wav" || extension == ".mp3" || extension == ".ogg" || extension == ".flac")
@@ -199,26 +206,49 @@ void AssetBrowser::rebuildRows() {
   m_rows.clear();
   const std::string needle = lower(m_search);
   const bool searching = !needle.empty();
+  const bool filtering = m_filter >= 0;
   for (size_t i = 0; i < m_entries.size(); ++i) {
     const Entry &entry = m_entries[i];
     const bool kindShown = m_filter < 0 || static_cast<int>(entry.kind) == m_filter;
     if (searching) {
       if (entry.kind != Kind::Folder && kindShown && lower(entry.path).find(needle) != std::string::npos)
         m_rows.push_back(static_cast<int>(i));
-    } else if (entry.folder == m_folder && (entry.kind == Kind::Folder || kindShown)) {
-      m_rows.push_back(static_cast<int>(i)); // folders stay under a filter, to get around
+    } else if (filtering) {
+      // A kind alone: every file of it in this folder and the ones below (the Folder column tells where)
+      const bool below = m_folder.empty() || entry.folder == m_folder ||
+                         entry.folder.compare(0, m_folder.size() + 1, m_folder + "/") == 0;
+      if (entry.kind != Kind::Folder && kindShown && below)
+        m_rows.push_back(static_cast<int>(i));
+    } else if (entry.folder == m_folder) {
+      m_rows.push_back(static_cast<int>(i));
     }
   }
+  const bool flat = searching || filtering;
   std::sort(m_rows.begin(), m_rows.end(), [&](int a, int b) {
     const Entry &x = m_entries[a], &y = m_entries[b];
     if ((x.kind == Kind::Folder) != (y.kind == Kind::Folder))
       return x.kind == Kind::Folder;
-    return lower(searching ? x.path : x.name) < lower(searching ? y.path : y.name);
+    return lower(flat ? x.path : x.name) < lower(flat ? y.path : y.name);
   });
   m_rowsFolder = m_folder;
   m_rowsSearch = m_search;
   m_rowsFilter = m_filter;
   m_rowsGeneration = m_generation;
+}
+
+std::vector<std::string> AssetBrowser::shownRows(const std::string &folder, int filter, const std::string &search) {
+  if (m_dirty || !m_scanned) {
+    scan();
+    m_dirty = false;
+  }
+  m_folder = folder;
+  m_filter = filter;
+  std::snprintf(m_search, sizeof(m_search), "%s", search.c_str());
+  rebuildRows();
+  std::vector<std::string> paths;
+  for (int row : m_rows)
+    paths.push_back(m_entries[row].path);
+  return paths;
 }
 
 void AssetBrowser::reveal(const std::string &relativePath) {
@@ -273,6 +303,10 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
   ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
   ImGui::InputTextWithHint("##assetSearch", "Search", m_search, sizeof(m_search));
   ImGui::SameLine();
+  // The rows for this frame's folder, filter and search, before their counts are shown
+  if (m_rowsGeneration != m_generation || m_rowsFolder != m_folder || m_rowsSearch != m_search ||
+      m_rowsFilter != m_filter)
+    rebuildRows();
   const bool searching = m_search[0] != '\0';
   if (searching) {
     ImGui::TextDisabled("%zu result(s) in all folders", m_rows.size());
@@ -296,6 +330,10 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
         m_folder = walked;
       ImGui::PopID();
       begin = end + 1;
+    }
+    if (m_filter >= 0) {
+      ImGui::SameLine();
+      ImGui::TextDisabled("%zu here and in the folders below", m_rows.size());
     }
   }
 

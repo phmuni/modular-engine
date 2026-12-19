@@ -324,13 +324,19 @@ void EditorUISystem::handleSceneShortcuts(Engine &engine, SystemManager &systemM
   } else if (ImGui::IsKeyPressed(ImGuiKey_S, false)) {
     if (!io.KeyShift)
       requestSave(engine);
-    else if (!engine.isTesting()) {
-      if (engine.getScenePath().empty())
-        openSaveAs();
-      else
-        openDuplicateScene(engine.getScenePath());
-    }
+    else
+      requestSaveAs(engine);
   }
+}
+
+// Save As: names a scene with no file yet, or saves a copy of a saved one under another name (and opens it)
+void EditorUISystem::requestSaveAs(Engine &engine) {
+  if (engine.isTesting())
+    return;
+  if (engine.getScenePath().empty())
+    openSaveAs();
+  else
+    openDuplicateScene(engine.getScenePath());
 }
 
 void EditorUISystem::renderMainMenuBar(Engine &engine) {
@@ -369,6 +375,11 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
       requestSave(engine);
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
       ImGui::SetTooltip("%s", testing ? kTestingTip : "Saves everything that changed: the scene, its loaded areas and the Game layer");
+    if (ImGui::MenuItem("Save As...", "Ctrl+Shift+S", false, !testing))
+      requestSaveAs(engine);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+      ImGui::SetTooltip("%s", testing ? kTestingTip
+                                      : "The active scene under another name: a copy of it, which is then the one open");
     ImGui::Separator();
     if (ImGui::MenuItem("Exit"))
       engine.quit();
@@ -528,16 +539,24 @@ void EditorUISystem::renderOpenSceneDialog(Engine &engine) {
   }
   if (!ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
     return;
-  const std::string current = normalized(engine.getScenePath());
-  const auto all = engine.getSceneSerializer().listScenes(EngineConfig::SCENES_DIR);
-  ImGui::TextDisabled("Scenes in %s (area files hidden)", EngineConfig::SCENES_DIR);
-  ImGui::BeginChild("##openSceneList", ImVec2(ImGui::GetFontSize() * 24.0f, ImGui::GetFontSize() * 12.0f), true);
+  // Every scene of the assets, in any "scenes" folder (a game's own too, as games/knight/scenes), as the Assets panel
+  // sorts them; areas open through their scene, so they are left out
+  const std::string current = SceneSerializer::sceneKey(engine.getScenePath());
+  if (ImGui::IsWindowAppearing()) { // read once as it opens: each file is looked into for its kind
+    m_openSceneFiles.clear();
+    for (const std::string &file : AssetBrowser::listFiles(AssetBrowser::Kind::Scene)) {
+      const std::string kind = SceneSerializer::readKind(std::string(EngineConfig::ASSETS_PREFIX) + file);
+      if (kind != "area" && kind != "game")
+        m_openSceneFiles.push_back(file);
+    }
+  }
+  ImGui::TextDisabled("Scenes in the assets (area files hidden)");
+  ImGui::BeginChild("##openSceneList", ImVec2(ImGui::GetFontSize() * 28.0f, ImGui::GetFontSize() * 14.0f), true);
   bool any = false;
-  for (const std::string &scene : all) {
-    if (SceneSerializer::readKind(scene) == "area")
-      continue;
+  for (const std::string &file : m_openSceneFiles) {
+    const std::string scene = std::string(EngineConfig::ASSETS_PREFIX) + file;
     any = true;
-    if (ImGui::Selectable(displayName(scene).c_str(), scene == current)) {
+    if (ImGui::Selectable(file.c_str(), SceneSerializer::sceneKey(scene) == current)) {
       ImGui::CloseCurrentPopup();
       requestScene(engine, SceneAction::Kind::Open, scene);
     }

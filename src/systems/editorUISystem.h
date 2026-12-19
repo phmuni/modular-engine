@@ -152,6 +152,7 @@ public:
   // file opens Save As
   void requestSave(Engine &engine);
   void openSaveAs() { m_saveAsRequest = true; }
+  void requestSaveAs(Engine &engine); // File > Save As and Ctrl+Shift+S
   // Writes assets/scenes/<name>.json (see sceneFiles::fileName); false, with the reason in `error`, when the name is
   // not a plain file name or the write fails. The file is overwritten: the dialog asks before.
   bool saveSceneAs(Engine &engine, const std::string &name, std::string *error = nullptr);
@@ -676,6 +677,7 @@ private:
   std::string m_areaToDelete;  // asked for while the list of areas is being drawn
   void removeArea(Engine &engine, const std::string &scene);
   bool m_saveAsRequest = false;        // open the Save As dialog at the next frame
+  std::vector<std::string> m_openSceneFiles; // the Open Scene dialog's list, read as it opens
   char m_saveAsName[128] = "";
   std::string m_saveAsOverwrite;       // the name waiting for the overwrite confirmation
   std::string m_saveAsError;
