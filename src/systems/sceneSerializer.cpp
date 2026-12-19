@@ -460,6 +460,7 @@ void SceneSerializer::registerBuiltIns() {
   registerComponent<ParticleEmitter>("ParticleEmitter");
   registerComponent<GravityLens>("GravityLens");
   registerComponent<AudioSource>("AudioSource");
+  registerComponent<ReverbZone>("ReverbZone");
   registerComponent<Skybox>("Skybox");
   registerComponent<Cubemap>("Cubemap");
   registerComponent<LightProbeVolume>("LightProbeVolume");

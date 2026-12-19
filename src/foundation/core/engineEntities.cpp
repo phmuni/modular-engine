@@ -2,6 +2,7 @@
 
 #include "foundation/core/engine.h"
 
+#include "components/reverbZone.h"
 #include "components/animationStateMachine.h"
 #include "components/collision.h"
 #include "components/farModel.h"
@@ -457,6 +458,7 @@ bool Engine::hasComponent(Entity entity, std::string_view component) {
   if (component == "Script") return has<Script>(entity);
   if (component == "Transform") return has<Transform>(entity);
   if (component == "AudioSource") return has<AudioSource>(entity);
+  if (component == "ReverbZone") return has<ReverbZone>(entity);
   if (component == "Skybox") return has<Skybox>(entity);
   if (component == "Cubemap") return has<Cubemap>(entity);
   if (component == "LightProbeVolume") return has<LightProbeVolume>(entity);

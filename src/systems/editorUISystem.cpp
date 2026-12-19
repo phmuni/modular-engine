@@ -10,6 +10,7 @@
 #include "components/animationStateMachine.h"
 #include "components/animator.h"
 #include "components/audioSource.h"
+#include "components/reverbZone.h"
 #include "components/cameraRig.h"
 #include "components/collision.h"
 #include "components/hidden.h"
@@ -758,7 +759,7 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     ImGui::Checkbox("Show audio occlusion", &m_showAudioOcclusion);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("A line from the listener to each spatial sound within range (green clear, yellow to red\n"
-                        "occluded) and a dot at each wall hit");
+                        "occluded), a dot at each wall hit, and every reverb zone's sphere");
     ImGui::Checkbox("Show spring bones", &m_showSpringBones);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Each SpringBones component's simulated bone chains (magenta) and sphere/capsule colliders (violet)");
@@ -1043,8 +1044,12 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     drawStreaming(engine, systemManager, componentManager);
   if (m_showHitboxes)
     drawHitboxes(systemManager, componentManager);
-  if (m_showAudioOcclusion)
+  if (m_showAudioOcclusion) {
     drawAudioOcclusion(systemManager, componentManager);
+    drawReverbZones(systemManager, componentManager, -1);
+  } else if (selectedEntity != -1 && componentManager.has<ReverbZone>(selectedEntity)) {
+    drawReverbZones(systemManager, componentManager, selectedEntity);
+  }
   if (m_showSpringBones)
     drawSpringBones(systemManager, componentManager);
   if (m_showRagdolls)
@@ -2611,6 +2616,57 @@ void EditorUISystem::drawHitboxes(SystemManager &systemManager, ComponentManager
       return;
     for (const RagdollSystem::HurtCapsule &hurt : capsules)
       capsule(hurt.a, hurt.b, hurt.radius, IM_COL32(255, 220, 60, 170), 1.0f);
+  });
+}
+
+// Three rings per zone at its radius (bright) and where its blend starts (dim). The position is the Transform's, as
+// the audio system reads it.
+void EditorUISystem::drawReverbZones(SystemManager &systemManager, ComponentManager &componentManager, Entity only) {
+  auto &cameraSystem = systemManager.getSystem<CameraSystem>();
+  const Entity cameraEntity = cameraSystem.getActiveCamera();
+  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  if (!camera)
+    return;
+  const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);
+  constexpr float kNearW = 0.05f;
+  ImDrawList *drawList = ImGui::GetBackgroundDrawList();
+  auto drawSegment = [&](const glm::vec3 &a, const glm::vec3 &b, ImU32 color) {
+    glm::vec4 ca = toClip * glm::vec4(a, 1.0f);
+    glm::vec4 cb = toClip * glm::vec4(b, 1.0f);
+    if (ca.w <= kNearW && cb.w <= kNearW)
+      return;
+    if (ca.w <= kNearW)
+      ca = ca + (cb - ca) * ((kNearW - ca.w) / (cb.w - ca.w));
+    else if (cb.w <= kNearW)
+      cb = cb + (ca - cb) * ((kNearW - cb.w) / (ca.w - cb.w));
+    drawList->AddLine(fromClip(ca), fromClip(cb), color, 1.5f);
+  };
+  auto drawSphere = [&](const glm::vec3 &center, float radius, ImU32 color) {
+    constexpr int kSegments = 48;
+    for (int axis = 0; axis < 3; ++axis) {
+      glm::vec3 previous{};
+      for (int i = 0; i <= kSegments; ++i) {
+        const float angle = glm::two_pi<float>() * static_cast<float>(i) / kSegments;
+        const float u = std::cos(angle) * radius, v = std::sin(angle) * radius;
+        const glm::vec3 point = center + (axis == 0 ? glm::vec3(u, v, 0.0f)
+                                          : axis == 1 ? glm::vec3(u, 0.0f, v)
+                                                      : glm::vec3(0.0f, u, v));
+        if (i > 0)
+          drawSegment(previous, point, color);
+        previous = point;
+      }
+    }
+  };
+  componentManager.forEachComponent<ReverbZone>([&](Entity entity, ReverbZone &zone) {
+    if (only != -1 && entity != only)
+      return;
+    const Transform *transform = componentManager.tryGet<Transform>(entity);
+    if (!transform || !(zone.radius > 0.0f))
+      return;
+    drawSphere(transform->position, zone.radius, IM_COL32(120, 170, 255, 200));
+    const float inner = zone.radius - std::max(zone.blendDistance, 0.0f);
+    if (inner > 0.0f)
+      drawSphere(transform->position, inner, IM_COL32(120, 170, 255, 90));
   });
 }
 
@@ -5130,6 +5186,48 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
     }
   }
 
+  // Reverb zone
+  if (!earlyOut && componentManager.has<ReverbZone>(selectedEntity)) {
+    if (ImGui::CollapsingHeader("Reverb Zone", ImGuiTreeNodeFlags_DefaultOpen)) {
+      if (ImGui::SmallButton("Remove##reverb")) {
+        componentManager.removeComponent<ReverbZone>(selectedEntity);
+        earlyOut = true;
+      }
+      if (!earlyOut) {
+        ImGui::Separator();
+        auto &zone = componentManager.get<ReverbZone>(selectedEntity);
+        static const char *const kPresets[] = {"small", "room", "bathroom", "hall", "cave"};
+        ImGui::SetNextItemWidth(140.0f);
+        if (ImGui::BeginCombo("Preset##reverb", "Apply...")) {
+          for (const char *preset : kPresets)
+            if (ImGui::Selectable(preset))
+              zone.applyPreset(preset);
+          ImGui::EndCombo();
+        }
+        if (ImGui::IsItemHovered())
+          ImGui::SetTooltip("Sets the room size, damping, wet and width; radius and priority stay");
+        ImGui::DragFloat("Radius##reverb", &zone.radius, 0.1f, 0.0f, 1000.0f, "%.1f m");
+        ImGui::DragFloat("Blend##reverb", &zone.blendDistance, 0.1f, 0.0f, 1000.0f, "%.1f m");
+        if (ImGui::IsItemHovered())
+          ImGui::SetTooltip("The reverb fades in over this distance inside the edge");
+        ImGui::DragInt("Priority##reverb", &zone.priority, 0.1f);
+        if (ImGui::IsItemHovered())
+          ImGui::SetTooltip("Where zones overlap, the higher priority is laid over the lower (a room inside a cave)");
+        ImGui::SliderFloat("Room size##reverb", &zone.roomSize, 0.0f, 1.0f, "%.2f");
+        ImGui::SliderFloat("Damping##reverb", &zone.damping, 0.0f, 1.0f, "%.2f");
+        if (ImGui::IsItemHovered())
+          ImGui::SetTooltip("How fast the high frequencies die out: soft rooms high, stone and tile low");
+        ImGui::SliderFloat("Wet##reverb", &zone.wet, 0.0f, 1.0f, "%.2f");
+        ImGui::SliderFloat("Width##reverb", &zone.width, 0.0f, 1.0f, "%.2f");
+        if (!engine.isFrozen()) {
+          const AudioSystem::Reverb now = engine.audioReverb();
+          ImGui::TextDisabled("Heard now: wet %.2f, room %.2f", now.wet, now.roomSize);
+        }
+        ImGui::TextDisabled("Sound effects only; music stays dry");
+      }
+    }
+  }
+
   // Rigid body
   if (!earlyOut && componentManager.has<RigidBody>(selectedEntity)) {
     if (ImGui::CollapsingHeader("Rigid Body", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -5778,6 +5876,8 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
           src.playing = false;
         });
       }
+      if (!componentManager.has<ReverbZone>(selectedEntity))
+        compItem("Reverb Zone", [&] { componentManager.addInPlace<ReverbZone>(selectedEntity); });
       if (!componentManager.has<Animator>(selectedEntity)) {
         const Model *model = componentManager.tryGet<Model>(selectedEntity);
         if (model && systemManager.getSystem<ResourceSystem>().getMesh(model->meshHandle).getAnimation())

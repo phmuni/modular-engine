@@ -444,6 +444,8 @@ private:
   void drawHitboxes(SystemManager &systemManager, ComponentManager &componentManager);
   // Listener-to-sound rays and wall hit markers for spatial audio voices (Settings: Show audio occlusion)
   void drawAudioOcclusion(SystemManager &systemManager, ComponentManager &componentManager);
+  // Every ReverbZone's sphere, or only the one on `only` (the selection) when it is not -1
+  void drawReverbZones(SystemManager &systemManager, ComponentManager &componentManager, Entity only);
   bool m_showAudioOcclusion = false;
   // Each SpringBones' simulated chains and sphere/capsule colliders (Settings: Show spring bones)
   void drawSpringBones(SystemManager &systemManager, ComponentManager &componentManager);

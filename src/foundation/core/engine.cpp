@@ -716,6 +716,8 @@ void Engine::setAudioOcclusionLayers(uint32_t mask) {
 
 uint32_t Engine::audioOcclusionLayers() const { return m_systemManager.getSystem<AudioSystem>().occlusionLayers(); }
 
+AudioSystem::Reverb Engine::audioReverb() const { return m_systemManager.getSystem<AudioSystem>().reverb(); }
+
 bool Engine::isMusicPlaying(uint32_t music) { return m_systemManager.getSystem<AudioSystem>().isMusicPlaying(music); }
 
 Rml::Context *Engine::getUIContext() { return m_systemManager.getSystem<GameUISystem>().getContext(); }

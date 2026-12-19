@@ -610,6 +610,8 @@ public:
   // Collision layers (bitmask, see CollisionLayers::maskOf) whose static and kinematic bodies muffle spatial sounds
   void setAudioOcclusionLayers(uint32_t mask);
   uint32_t audioOcclusionLayers() const;
+  // The reverb the sound effects go through now: the ReverbZones around the listener, mixed and smoothed (wet 0: none)
+  AudioSystem::Reverb audioReverb() const;
 
   // Scenes (JSON). Saving writes every entity of the scene (not the ones the game created, see isRuntime) with
   // components that have a serializer; see SceneSerializer.

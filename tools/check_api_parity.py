@@ -133,6 +133,7 @@ ENGINE_ALIASES = {
     "audioOcclusion": "sound.occlusion",
     "setAudioOcclusionLayers": "sound.setOcclusionLayers",
     "audioOcclusionLayers": "sound.occlusionLayers",
+    "audioReverb": "sound.reverb",
     "getScenePath": "scenePath",
     "getActiveScene": "activeScene",
     "getGamePath": "gamePath",

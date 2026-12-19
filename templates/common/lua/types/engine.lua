@@ -289,7 +289,7 @@ function Entity:burst(count) end
 function Entity:clearParticles() end
 
 ---Whether it has an engine component: "Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator",
----"Script", "Transform", "AudioSource", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Hitbox", "Parent" or "Hidden", or a game component
+---"Script", "Transform", "AudioSource", "ReverbZone", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Hitbox", "Parent" or "Hidden", or a game component
 ---registered in C++ (by the name it was registered with).
 ---@param component string
 ---@return boolean
@@ -531,6 +531,24 @@ function Entity:setJoint(options) end
 
 ---Takes its joint off; the body moves freely again.
 function Entity:removeJoint() end
+
+---@class ReverbZoneOptions
+---@field preset? "small"|"room"|"bathroom"|"hall"|"cave" Sets roomSize, damping, wet and width first; the other keys override it
+---@field radius? number Meters around the entity's position (default 10)
+---@field blendDistance? number The reverb fades in over this distance inside the edge (default 4)
+---@field priority? integer Where zones overlap, the higher one is laid over the lower (default 0)
+---@field roomSize? number 0..1, how long the tail lasts (default 0.6)
+---@field damping? number 0..1, how fast the highs die out (default 0.5)
+---@field wet? number 0..1, how loud the reverb is (default 0.3)
+---@field width? number 0..1, stereo spread of the tail (default 1)
+
+---Makes sound effects echo while the listener (the camera) is inside a sphere around this entity, replacing the zone it
+---has. Without options, the default zone. Music is not reverberated.
+---@param options? ReverbZoneOptions
+function Entity:setReverbZone(options) end
+
+---Takes its reverb zone off.
+function Entity:removeReverbZone() end
 
 ---Whether it has a joint (built or still waiting for its target).
 ---@return boolean
@@ -2197,6 +2215,10 @@ function sound.setOcclusionLayers(layers) end
 ---The collision layers currently used for audio occlusion.
 ---@return string[]
 function sound.occlusionLayers() end
+
+---The reverb sound effects go through now: the reverb zones around the listener, mixed and smoothed (wet 0 = none).
+---@return {wet: number, roomSize: number, damping: number, width: number}
+function sound.reverb() end
 
 -- save ---------------------------------------------------------------------------------------------------------------
 

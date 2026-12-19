@@ -5,11 +5,13 @@
 #include "components/audioSource.h"
 #include "components/camera.h"
 #include "components/parent.h"
+#include "components/reverbZone.h"
 #include "components/rigidBody.h"
 #include "components/transform.h"
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
 #include "foundation/core/profiler.h"
+#include "systems/audioReverb.h"
 #include "systems/cameraSystem.h"
 #include "systems/physicsSystem.h"
 #include "systems/timeSystem.h"
@@ -110,6 +112,34 @@ float cutoffForOcclusion(float occlusion) {
   return kMaxCutoffHz * std::pow(kMinCutoffHz / kMaxCutoffHz, t);
 }
 
+// The effects bus goes through this on its way out: the ReverbZones' reverb (audioReverb.h). The main thread hands it
+// the mix through atomics (a torn read between two of them lasts one block, and the next brings it right); the audio
+// thread applies it before processing.
+struct ReverbNode {
+  ma_node_base base{};
+  ZoneReverb reverb;
+  std::atomic<uint32_t> version{0};
+  std::atomic<float> wet{0.0f}, roomSize{0.5f}, damping{0.5f}, width{1.0f};
+  uint32_t applied = 0; // audio thread only
+};
+
+void reverbProcess(ma_node *pNode, const float **ppFramesIn, ma_uint32 *pFrameCountIn, float **ppFramesOut,
+                   ma_uint32 *pFrameCountOut) {
+  auto *node = reinterpret_cast<ReverbNode *>(pNode);
+  (void)pFrameCountIn;
+  const uint32_t version = node->version.load(std::memory_order_acquire);
+  if (version != node->applied) {
+    node->applied = version;
+    node->reverb.set({node->wet.load(std::memory_order_relaxed), node->roomSize.load(std::memory_order_relaxed),
+                      node->damping.load(std::memory_order_relaxed), node->width.load(std::memory_order_relaxed)});
+  }
+  node->reverb.process(ppFramesIn[0], ppFramesOut[0], *pFrameCountOut);
+}
+
+// Processed even with nothing playing into it (silence then), so the echo rings out after the last sound ends instead of
+// freezing and coming back with the next one
+ma_node_vtable g_reverbVtable = {reverbProcess, nullptr, 1, 1, MA_NODE_FLAG_CONTINUOUS_PROCESSING};
+
 // Both work on groups too (a group is a sound)
 void stopFading(ma_sound *sound) { ma_sound_stop_with_fade_in_milliseconds(sound, kDeclickMs); }
 
@@ -180,6 +210,8 @@ struct AudioSystem::Impl {
   uint64_t frame = 0;
   glm::vec3 listenerPosition{0.0f};
   bool hasListener = false;
+  std::unique_ptr<ReverbNode> reverb; // null when the device's format has no reverb (see ZoneReverb::init)
+  ReverbMix reverbMix;                // as heard now, smoothed toward where the listener is
   uint64_t occlusionRayCount = 0;
 
   std::vector<EndingVoice> ending; // cut by the game, in their last milliseconds (see kDeclickMs)
@@ -237,6 +269,8 @@ struct AudioSystem::Impl {
     }
     ma_sound_group_uninit(&effects);
     ma_sound_group_uninit(&music);
+    if (reverb)
+      ma_node_uninit(&reverb->base, nullptr);
     ma_engine_uninit(&engine);
     if (hasContext)
       ma_context_uninit(&context);
@@ -556,6 +590,24 @@ AudioSystem::AudioSystem(ComponentManager &cm) : m_impl(std::make_unique<Impl>()
   }
   ma_sound_group_init(&m_impl->engine, 0, nullptr, &m_impl->effects);
   ma_sound_group_init(&m_impl->engine, 0, nullptr, &m_impl->music);
+  // Effects -> reverb -> out (music goes straight out)
+  {
+    const ma_uint32 channels = ma_engine_get_channels(&m_impl->engine);
+    auto reverb = std::make_unique<ReverbNode>();
+    ma_node_config nodeConfig = ma_node_config_init();
+    nodeConfig.vtable = &g_reverbVtable;
+    nodeConfig.pInputChannels = &channels;
+    nodeConfig.pOutputChannels = &channels;
+    if (reverb->reverb.init(ma_engine_get_sample_rate(&m_impl->engine), channels) &&
+        ma_node_init(ma_engine_get_node_graph(&m_impl->engine), &nodeConfig, nullptr, &reverb->base) == MA_SUCCESS) {
+      ma_node_attach_output_bus(&reverb->base, 0, ma_engine_get_endpoint(&m_impl->engine), 0);
+      ma_node_attach_output_bus(&m_impl->effects, 0, &reverb->base, 0);
+      m_impl->reverb = std::move(reverb);
+    } else {
+      LOG_W("[AudioSystem] No reverb zones: the reverb could not start (it takes 1 or 2 channels; the device has %u)",
+            channels);
+    }
+  }
   m_impl->ready = true;
   LOG_I("[AudioSystem] Audio device ready: %u Hz, %u channels", ma_engine_get_sample_rate(&m_impl->engine),
         ma_engine_get_channels(&m_impl->engine));
@@ -564,6 +616,11 @@ AudioSystem::AudioSystem(ComponentManager &cm) : m_impl(std::make_unique<Impl>()
 AudioSystem::~AudioSystem() = default;
 
 bool AudioSystem::isAvailable() const { return m_impl->ready; }
+
+AudioSystem::Reverb AudioSystem::reverb() const {
+  const ReverbMix &mix = m_impl->reverbMix;
+  return {mix.wet, mix.roomSize, mix.damping, mix.width};
+}
 
 void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorFrozen, float timeScale) {
   auto &impl = *m_impl;
@@ -629,6 +686,27 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
     ma_engine_listener_set_world_up(&impl.engine, 0, up.x, up.y, up.z);
   } else {
     impl.hasListener = false;
+  }
+
+  // Reverb zones around the listener
+  if (impl.reverb) {
+    ReverbMix target;
+    if (impl.hasListener && isFiniteVec3(impl.listenerPosition)) {
+      std::vector<PlacedReverbZone> zones;
+      m_componentManager.forEachComponent<ReverbZone>([&](Entity entity, ReverbZone &zone) {
+        if (const auto *transform = m_componentManager.tryGet<Transform>(entity))
+          if (isFiniteVec3(transform->position))
+            zones.push_back({zone, transform->position});
+      });
+      target = reverbAt(zones, impl.listenerPosition);
+    }
+    impl.reverbMix = smoothReverb(impl.reverbMix, target, seconds);
+    ReverbNode &node = *impl.reverb;
+    node.wet.store(impl.reverbMix.wet, std::memory_order_relaxed);
+    node.roomSize.store(impl.reverbMix.roomSize, std::memory_order_relaxed);
+    node.damping.store(impl.reverbMix.damping, std::memory_order_relaxed);
+    node.width.store(impl.reverbMix.width, std::memory_order_relaxed);
+    node.version.fetch_add(1, std::memory_order_release);
   }
 
   // Sources

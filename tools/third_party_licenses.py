@@ -50,7 +50,10 @@ PACKAGES = [
      "Castano) and Fast-BVH (Copyright (c) 2012 Brandon Pelfrey), both under the same MIT License."),
     ("Lua", "MIT License", "lua", [("lua.h", r"^\* Copyright \(C\) 1994", r"^\* SOFTWARE OR THE USE")], ""),
     ("sol2", "MIT License", "sol2", ["LICENSE.txt"], ""),
-    ("miniaudio", "MIT No Attribution", "miniaudio", ["LICENSE"], "Either of the two licenses it offers."),
+    ("miniaudio", "MIT No Attribution", "miniaudio", ["LICENSE"],
+     "Either of the two licenses it offers. Includes verblib from its extras (Copyright (c) 2022 Philip Bennefall, "
+     "under the same MIT No Attribution License or public domain), based on Freeverb by Jezar at Dreampoint (public "
+     "domain)."),
     ("Dear ImGui", "MIT License", "external/imgui",
      ["external/imgui/LICENSE.txt", ("external/imgui/imgui_impl_opengl3_loader.h", r"This file was generated", r"OTHER DEALINGS")],
      "Includes modified stb_rect_pack, stb_textedit and stb_truetype (see stb below) and imgl3w (public domain)."),

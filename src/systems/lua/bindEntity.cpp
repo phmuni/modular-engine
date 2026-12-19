@@ -130,6 +130,31 @@ Joint luaToJoint(const sol::table &table) {
   return joint;
 }
 
+// Entity:setReverbZone: a preset by name, then the values given over it
+ReverbZone luaToReverbZone(const sol::table &table) {
+  ReverbZone zone;
+  if (sol::optional<std::string> preset = table["preset"])
+    if (!zone.applyPreset(*preset))
+      throw sol::error("setReverbZone: preset is \"small\", \"room\", \"bathroom\", \"hall\" or \"cave\", not \"" +
+                       *preset + "\"");
+  auto get = [&table](const char *key, auto &field) {
+    using T = std::decay_t<decltype(field)>;
+    if (sol::optional<T> value = table[key])
+      field = *value;
+  };
+  get("radius", zone.radius);
+  get("blendDistance", zone.blendDistance);
+  get("priority", zone.priority);
+  get("roomSize", zone.roomSize);
+  get("damping", zone.damping);
+  get("wet", zone.wet);
+  get("width", zone.width);
+  for (float value : {zone.radius, zone.blendDistance, zone.roomSize, zone.damping, zone.wet, zone.width})
+    if (!std::isfinite(value))
+      throw sol::error("setReverbZone: values must be finite numbers");
+  return zone;
+}
+
 // Custom shader values (Entity:setShaderParam / shaderParam): a number, a vec3, a table of 2 to 4 numbers (vec2, vec3
 // or vec4), or a texture's path
 ShaderValue luaToShaderValue(const sol::object &value) {
@@ -429,6 +454,10 @@ void LuaBindings::bindEntity() {
 
       // Joints (see components/joint.h)
       "setJoint", [](GameEntity &e, const sol::table &options) { e.setJoint(luaToJoint(options)); },
+      "setReverbZone", [](GameEntity &e, sol::optional<sol::table> options) {
+        e.setReverbZone(options ? luaToReverbZone(*options) : ReverbZone());
+      },
+      "removeReverbZone", &GameEntity::removeReverbZone,
       "removeJoint", &GameEntity::removeJoint,
       "hasJoint", &GameEntity::hasJoint,
       "isJointBroken", &GameEntity::isJointBroken,

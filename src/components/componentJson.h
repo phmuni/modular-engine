@@ -7,6 +7,7 @@
 #include "components/animationStateMachine.h"
 #include "components/animator.h"
 #include "components/audioSource.h"
+#include "components/reverbZone.h"
 #include "components/camera.h"
 #include "components/cameraRig.h"
 #include "components/collision.h"
@@ -315,6 +316,8 @@ inline void roundFloats(nlohmann::json &value) {
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(AudioSource, path, volume, pitch, loop, spatial, playing, occlusion,
                                                 minDistance, maxDistance, rolloff)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ReverbZone, radius, blendDistance, priority, roomSize, damping, wet,
+                                                width)
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ParticleEmitter, emitRate, emissionShape, emitTangentially,
                                                 tangentVariance, particleLifetime, speed, speedVariance, size,

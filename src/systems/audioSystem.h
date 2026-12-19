@@ -120,6 +120,15 @@ public:
   void setOcclusionLayers(uint32_t mask) { m_occlusionLayers = mask; }
   uint32_t occlusionLayers() const { return m_occlusionLayers; }
 
+  // The reverb the sound effects go through now (ReverbZones around the listener, smoothed): wet 0 is none
+  struct Reverb {
+    float wet = 0.0f;
+    float roomSize = 0.5f;
+    float damping = 0.5f;
+    float width = 1.0f;
+  };
+  Reverb reverb() const;
+
   // Read-only state, for tests and the editor: whether a bus pulls audio from its sounds (false while paused), where a
   // sound is in its file (PCM frames; voice 0 or music 0 means the music playing now), and a voice's current occlusion
   // (0 to 1), low-pass cutoff (Hz, 20000 when unfiltered) and applied volume.

@@ -127,6 +127,16 @@ void LuaBindings::bindAudio() {
       throw std::runtime_error("sound.setOcclusionLayers: \"" + unknown.front() + "\" is not a collision layer");
     engine.setAudioOcclusionLayers(mask);
   });
+  sound.set_function("reverb", [this](sol::this_state state) {
+    sol::state_view view(state);
+    const AudioSystem::Reverb reverb = engine.audioReverb();
+    sol::table mix = view.create_table();
+    mix["wet"] = reverb.wet;
+    mix["roomSize"] = reverb.roomSize;
+    mix["damping"] = reverb.damping;
+    mix["width"] = reverb.width;
+    return mix;
+  });
   sound.set_function("occlusionLayers", [this](sol::this_state state) {
     sol::state_view view(state);
     sol::table list = view.create_table();

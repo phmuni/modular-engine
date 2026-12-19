@@ -10,6 +10,7 @@
 #include "components/characterController.h"
 #include "components/hitbox.h"
 #include "components/joint.h"
+#include "components/reverbZone.h"
 #include "components/navAgent.h"
 #include "components/parent.h"
 #include "components/rigidBody.h"
@@ -237,6 +238,10 @@ public:
   // it again, even with the same values: to steer a motor every frame use setJointMotorSpeed/Target, which leave a
   // broken joint broken.
   void setJoint(const Joint &joint);
+  // ReverbZone (components/reverbZone.h): sound effects echo while the listener is near; setReverbZone adds or
+  // replaces it
+  void setReverbZone(const ReverbZone &zone);
+  void removeReverbZone();
   void removeJoint();
   bool hasJoint() const;
   bool isJointBroken() const;

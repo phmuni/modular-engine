@@ -2,6 +2,7 @@
 
 #include "foundation/core/gameEntity.h"
 
+#include "components/reverbZone.h"
 #include "components/characterController.h"
 #include "components/collision.h"
 #include "components/audioSource.h"
@@ -510,6 +511,16 @@ void GameEntity::setJoint(const Joint &joint) {
     return;
   m_engine->getComponentManager().addInPlace<Joint>(m_id) = joint;
   m_engine->physics().forgetJointBreak(m_id); // a broken one is built again, even with the same values
+}
+
+void GameEntity::setReverbZone(const ReverbZone &zone) {
+  if (m_engine)
+    m_engine->getComponentManager().addInPlace<ReverbZone>(m_id) = zone;
+}
+
+void GameEntity::removeReverbZone() {
+  if (m_engine)
+    m_engine->removeComponent<ReverbZone>(m_id);
 }
 
 void GameEntity::removeJoint() {
