@@ -1113,6 +1113,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   m_farModelHighlight.clear();
   renderViewportHint(systemManager);
   handleAssetDrop(engine, systemManager, componentManager);
+  handleDroppedFiles(engine, systemManager, componentManager);
   renderSceneLoadDialog(engine);
   renderQuitDialog(engine);
   renderOpenSceneDialog(engine);

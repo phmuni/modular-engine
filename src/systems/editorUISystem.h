@@ -642,6 +642,10 @@ private:
   // An asset being dragged over the view: shows where it would go, and on release places it or hands it to the
   // entity under the cursor
   void handleAssetDrop(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  // Files and folders dropped on the window from the system's file manager: brought into the folder the Assets panel
+  // shows (systems/editor/assetImport.h), shown there; a model or prefab dropped over the Game view is also placed
+  // where it landed, as one dragged from the Assets panel is
+  void handleDroppedFiles(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   // A script or a sound dropped on an entity gives it (or replaces) its Script or AudioSource; false if the asset is
   // not one of those
   bool assignAssetToEntity(Engine &engine, ComponentManager &componentManager, Entity entity, const std::string &asset);

@@ -3,6 +3,8 @@
 
 #include "systems/editorUISystem.h"
 #include "systems/editor/sceneFiles.h"
+#include "systems/editor/assetImport.h"
+#include "systems/inputSystem.h"
 
 #include "components/audioSource.h"
 #include "components/camera.h"
@@ -43,6 +45,24 @@ std::string assetRelative(const std::string &path) {
 }
 
 std::string nameOfAsset(const std::string &asset) { return std::filesystem::path(asset).stem().string(); }
+
+// Where something put down at `inView` (from the Game view's corner) lands: the surface under it, else the ground
+// plane, else a few units into the view. `normal` is the surface's, none when it floats where the ray ends.
+glm::vec3 landingPoint(Engine &engine, const glm::vec2 &inView, std::optional<glm::vec3> &normal) {
+  normal.reset();
+  if (const auto hit = engine.pickModel(inView)) {
+    normal = hit->normal;
+    return hit->point;
+  }
+  if (const auto ray = engine.screenRay(inView)) {
+    if (ray->direction.y < -1e-3f && -ray->origin.y / ray->direction.y < 200.0f) {
+      normal = glm::vec3(0.0f, 1.0f, 0.0f); // the ground plane
+      return ray->origin + ray->direction * (-ray->origin.y / ray->direction.y);
+    }
+    return ray->origin + ray->direction * 8.0f;
+  }
+  return glm::vec3(0.0f);
+}
 } // namespace
 
 void EditorUISystem::renderAssetPanel(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
@@ -257,20 +277,8 @@ void EditorUISystem::handleAssetDrop(Engine &engine, SystemManager &systemManage
 
   if (kind == Kind::Model || kind == Kind::Prefab) {
     // The surface under the cursor; off any, the ground plane, or a few units into the view
-    const auto hit = engine.pickModel(inView);
-    glm::vec3 point(0.0f);
-    std::optional<glm::vec3> normal; // of the surface it lands on; none: it floats where the ray ends
-    if (hit) {
-      point = hit->point;
-      normal = hit->normal;
-    } else if (const auto ray = engine.screenRay(inView)) {
-      if (ray->direction.y < -1e-3f && -ray->origin.y / ray->direction.y < 200.0f) {
-        point = ray->origin + ray->direction * (-ray->origin.y / ray->direction.y);
-        normal = glm::vec3(0.0f, 1.0f, 0.0f); // the ground plane
-      } else {
-        point = ray->origin + ray->direction * 8.0f;
-      }
-    }
+    std::optional<glm::vec3> normal;
+    const glm::vec3 point = landingPoint(engine, inView, normal);
     const ImU32 color = normal ? IM_COL32(110, 230, 120, 230) : IM_COL32(255, 200, 60, 230);
     drawList->AddCircle(ImVec2(mouse.x, mouse.y), 9.0f, color, 0, 2.0f);
     drawList->AddCircleFilled(ImVec2(mouse.x, mouse.y), 2.5f, color);
@@ -519,4 +527,55 @@ void EditorUISystem::renderSavePrefabDialog(Engine &engine) {
     ImGui::CloseCurrentPopup();
   }
   ImGui::EndPopup();
+}
+
+void EditorUISystem::handleDroppedFiles(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
+  using Kind = AssetBrowser::Kind;
+  const std::vector<InputSystem::DroppedFile> dropped = systemManager.getSystem<InputSystem>().takeDroppedFiles();
+  if (dropped.empty())
+    return;
+  std::vector<std::string> paths;
+  for (const InputSystem::DroppedFile &file : dropped)
+    paths.push_back(file.path);
+  const std::string folder = m_assets.currentFolder();
+  const AssetImport result = importIntoAssets(paths, AssetBrowser::rootPath(), folder);
+  for (const std::string &warning : result.warnings)
+    LOG_W("[Editor] %s", warning.c_str());
+
+  // Shown in the Assets panel, which comes to the front
+  m_assets.refresh();
+  std::string first;
+  int brought = 0;
+  for (const std::string &path : result.imported)
+    if (!path.empty()) {
+      ++brought;
+      if (first.empty())
+        first = path;
+    }
+  if (!first.empty())
+    m_assets.reveal(first);
+  m_assetsOpenRequest = true;
+  const std::string where = folder.empty() ? std::string("assets/") : "assets/" + folder + "/";
+  if (brought == 0)
+    setStatus("Nothing could be brought in (see the log)", true);
+  else
+    setStatus("Brought " + std::to_string(brought) + (brought == 1 ? " item" : " items") + " into " + where + " (" +
+                  std::to_string(result.filesCopied) + " files copied)" +
+                  (result.warnings.empty() ? "" : "; " + std::to_string(result.warnings.size()) + " warnings in the log"),
+              !result.warnings.empty());
+
+  // A model or prefab let go over the Game view goes into the scene there, as one dragged from the Assets panel does
+  for (size_t i = 0; i < dropped.size() && i < result.imported.size(); ++i) {
+    const std::string &asset = result.imported[i];
+    const Kind kind = asset.empty() ? Kind::Other : AssetBrowser::classify(asset);
+    const glm::vec2 inView = dropped[i].at - glm::vec2(m_viewRect.x, m_viewRect.y);
+    // As a drag from the Assets panel: placeAsset itself refuses while the editor's Play runs
+    const bool overView = inView.x >= 0.0f && inView.y >= 0.0f && inView.x < m_viewRect.z &&
+                          inView.y < m_viewRect.w;
+    if (!overView || (kind != Kind::Model && kind != Kind::Prefab))
+      continue;
+    std::optional<glm::vec3> normal;
+    const glm::vec3 point = landingPoint(engine, inView, normal);
+    placeAsset(engine, systemManager, componentManager, asset, point, normal);
+  }
 }

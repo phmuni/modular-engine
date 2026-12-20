@@ -8,6 +8,7 @@
 #include <future>
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -299,6 +300,48 @@ DecodedImage decodeImage(const tg3_model &model, const tg3_image &image) {
   return decoded;
 }
 
+// A .gltf's buffers in files beside it ("model.bin"): tinygltf asks for them by the model's folder joined to the uri,
+// which is decoded here ("%20") and must stay inside that folder. The path is UTF-8, as every path in the engine.
+struct ExternalFiles {
+  std::string baseDir; // with a trailing '/', as given to the parser
+  std::filesystem::path folder;
+};
+
+int32_t readExternalFile(uint8_t **outData, uint64_t *outSize, const char *path, uint32_t pathLength, void *userData) {
+  const auto &files = *static_cast<const ExternalFiles *>(userData);
+  std::string full(path, pathLength);
+  if (full.compare(0, files.baseDir.size(), files.baseDir) != 0)
+    return 0;
+  const std::string uri = gltfImages::decodeUri(std::string_view(full).substr(files.baseDir.size()));
+  const std::filesystem::path relative = std::filesystem::u8path(uri);
+  if (uri.find('\0') != std::string::npos || relative.empty() || relative.has_root_name() ||
+      relative.has_root_directory()) {
+    LOG_W("[Mesh] A buffer's uri is not a file beside the model: %s", uri.c_str());
+    return 0;
+  }
+  for (const std::filesystem::path &part : relative.lexically_normal())
+    if (part == "..") {
+      LOG_W("[Mesh] A buffer's uri leaves the model's folder: %s", uri.c_str());
+      return 0;
+    }
+  std::ifstream in(files.folder / relative, std::ios::binary | std::ios::ate);
+  if (!in)
+    return 0;
+  const std::streamsize size = in.tellg();
+  if (size < 0)
+    return 0;
+  in.seekg(0);
+  auto *data = static_cast<uint8_t *>(std::malloc(size > 0 ? static_cast<size_t>(size) : 1));
+  if (!data || (size > 0 && !in.read(reinterpret_cast<char *>(data), size))) {
+    std::free(data);
+    return 0;
+  }
+  *outData = data;
+  *outSize = static_cast<uint64_t>(size);
+  return 1;
+}
+
+void freeExternalFile(uint8_t *data, uint64_t, void *) { std::free(data); }
 } // namespace
 
 bool Mesh::parseGLB(std::string filename, MeshData &data) {
@@ -348,6 +391,10 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
   tinygltf3::ErrorStack errors;
   tg3_parse_options options;
   tg3_parse_options_init(&options);
+  ExternalFiles externalFiles{data.baseDir, std::filesystem::u8path(data.baseDir)};
+  options.fs.read_file = readExternalFile;
+  options.fs.free_file = freeExternalFile;
+  options.fs.user_data = &externalFiles;
 
   tg3_error_code parseResult = tg3_parse_auto(model.get(), errors.get(), fileData.data(), static_cast<uint64_t>(fileData.size()),
                                               data.baseDir.c_str(), static_cast<uint32_t>(data.baseDir.size()), &options);

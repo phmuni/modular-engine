@@ -48,6 +48,8 @@ public:
   // Goes to the file's folder and selects it, with no search or kind filter in the way
   void reveal(const std::string &relativePath);
   void refresh() { m_dirty = true; }
+  // The folder being looked at, relative to the assets folder ("" for the top): where files dropped on the window go
+  const std::string &currentFolder() const { return m_folder; }
   // The paths the panel lists in `folder` with a Kind shown alone (`filter`, -1 for all) and a search, as it would draw
   // them (for tests)
   std::vector<std::string> shownRows(const std::string &folder, int filter, const std::string &search = "");

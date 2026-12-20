@@ -94,6 +94,8 @@ void InputSystem::update(bool *running, SystemManager &systemManager) {
   const auto &state = systemManager.getSystem<StateSystem>();
 
   clearFrameState();
+  // A drop counts in the frame it lands (the editor takes it then); simulated ones join the frame after they were made
+  m_dropped = std::exchange(m_simulatedDrops, {});
   if (!m_editorFlyAllowed)
     m_editorFlying = false; // the editor lost the camera (Play, F2) with the button still down
 
@@ -267,6 +269,11 @@ void InputSystem::update(bool *running, SystemManager &systemManager) {
         it->second.axes[axis] = std::clamp(static_cast<float>(event.gaxis.value) / 32767.0f, -1.0f, 1.0f);
       break;
     }
+
+    case SDL_EVENT_DROP_FILE:
+      if (event.drop.data)
+        m_dropped.push_back({event.drop.data, glm::vec2(event.drop.x, event.drop.y)});
+      break;
 
     // In pixels: the window's size in units is not the framebuffer's on a high density display
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:

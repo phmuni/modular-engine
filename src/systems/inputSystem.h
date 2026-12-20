@@ -12,6 +12,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 enum class Action { MoveForward, MoveBackward, MoveLeft, MoveRight, MoveUp, MoveDown };
@@ -87,6 +88,16 @@ public:
   bool simulateKey(const std::string &keyName, bool down);
   void simulateMouseButton(MouseButton button, bool down);
   void simulateMouseMove(float x, float y);
+
+  // Files and folders dropped on the window from the system's file manager (Finder, Explorer), with where they landed
+  // in window units; the editor takes them in the frame they land (and brings them into the project), and without it
+  // they are gone the next. simulateDrop adds one to the next frame as a drop would, for tests.
+  struct DroppedFile {
+    std::string path;
+    glm::vec2 at{0.0f};
+  };
+  std::vector<DroppedFile> takeDroppedFiles() { return std::exchange(m_dropped, {}); }
+  void simulateDrop(const std::string &path, glm::vec2 at) { m_simulatedDrops.push_back({path, at}); }
 
   // Mouse, for the game: clicks the game UI or the editor handled are left out
   bool isMouseButtonDown(MouseButton button) const;
@@ -193,6 +204,8 @@ private:
   bool m_mouseReleased[kMouseButtons]{false};
   glm::vec2 m_mousePosition{0.0f};
   glm::vec2 m_simulatedMouse{0.0f}; // where the last simulated movement put the cursor
+  std::vector<DroppedFile> m_dropped;
+  std::vector<DroppedFile> m_simulatedDrops;
   bool m_simulatedMouseMoved = false; // a simulated movement happened: simulated presses land there
   glm::vec2 m_viewOrigin{0.0f};
   bool m_mouseOverView = false;
