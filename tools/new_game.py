@@ -17,6 +17,7 @@ first if needed.
 
 import argparse
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -70,6 +71,18 @@ def copy_project_files(kind, folder, empty):
         copy_template(base, folder)
         if kind == "mixed":
             copy_template("mixed", folder)  # over the C++ one: its main.cpp, scripts and prefab
+
+
+def assign_mcp_port(folder):
+    """The project's own port for the editor's MCP server, in the AI assistants' settings (see the launcher)."""
+    port = str(random.randrange(21000, 30000))
+    for name in (".mcp.json", os.path.join(".vscode", "mcp.json"), os.path.join(".cursor", "mcp.json")):
+        path = os.path.join(folder, name)
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as file:
+                text = file.read()
+            with open(path, "w", encoding="utf-8") as file:
+                file.write(text.replace("127.0.0.1:47621", "127.0.0.1:" + port))
 
 
 def fill_placeholders(folder, name):
@@ -135,6 +148,8 @@ def create(folder, name, kind, empty=False):
         copy_project_files(kind, folder, empty)
         copy_template("common/lua", folder)  # the editor's Lua settings and API definitions
         copy_template("common/all", folder)  # how AI assistants reach the open editor (its MCP server)
+        assign_mcp_port(folder)
+    assign_mcp_port(folder)
         fill_placeholders(folder, name)
         install_runner(folder, name)
         return [f"./bin/{name}"]
@@ -142,6 +157,7 @@ def create(folder, name, kind, empty=False):
     if kind == "mixed":
         copy_template("common/lua", folder)  # the editor's Lua settings and API definitions
     copy_template("common/all", folder)  # how AI assistants reach the open editor (its MCP server)
+    assign_mcp_port(folder)
     fill_placeholders(folder, name)
     return ["cmake -B build && cmake --build build -j 8", f"./bin/{name}"]
 

@@ -7,8 +7,10 @@
 #include "foundation/core/logger.h"
 #include "systems/mcp/localHttpServer.h"
 #include "systems/mcp/mcpProtocol.h"
+#include "systems/mcp/mcpService.h"
 #include "testing.h"
 #include <cstdio>
+#include <fstream>
 #include <future>
 #include <memory>
 #include <nlohmann/json.hpp>
@@ -112,6 +114,19 @@ TEST_CASE(mcp_protocol_answers_initialize_tools_and_notifications) {
   CHECK(page.size() == 2 && page[0].text == "mcp page line 0" && page[1].text == "mcp page line 1");
   auto newest = Logger::recent(0, Logger::Level::Debug, 2);
   CHECK(newest.size() == 2 && newest[1].text == "mcp page line 4");
+
+  // The project's port comes from its .mcp.json, the file Claude Code reads; anything else means none
+  const std::string folder = testing::tempDir("mcp_port");
+  auto write = [&](const std::string &text) {
+    std::ofstream(folder + "/.mcp.json") << text;
+    return McpService::projectPort(folder + "/.mcp.json");
+  };
+  CHECK_EQ(write(R"({"mcpServers": {"modular-engine": {"type": "http", "url": "http://127.0.0.1:23456/mcp"}}})"), 23456);
+  CHECK_EQ(write(R"({"mcpServers": {"other": {"url": "http://127.0.0.1:23456/mcp"}}})"), 0);
+  CHECK_EQ(write(R"({"mcpServers": {"modular-engine": {"url": "http://127.0.0.1:99999/mcp"}}})"), 0);
+  CHECK_EQ(write(R"({"mcpServers": {"modular-engine": {"url": 5}}})"), 0);
+  CHECK_EQ(write("not json"), 0);
+  CHECK_EQ(McpService::projectPort(folder + "/missing.json"), 0);
 
   CHECK_EQ(base64Encode("Man"), std::string("TWFu"));
   CHECK_EQ(base64Encode("Ma"), std::string("TWE="));

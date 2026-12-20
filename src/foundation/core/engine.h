@@ -933,7 +933,7 @@ public:
     bool edit = false;      // --edit
     bool play = false;      // --play
     bool noMcp = false;     // --no-mcp
-    int mcpPort = 0;        // --mcp-port (0: the default, 47621)
+    int mcpPort = 0;        // --mcp-port (0: the project's port, see startMcp)
     // Nobody is there to press Play: a screenshot, a benchmark, a scripted or deterministic run...
     bool unattended() const {
       return deterministic || benchmarkSeconds > 0.0f || !screenshotPath.empty() || !saveScenePath.empty() ||
@@ -951,8 +951,8 @@ public:
 
   // The editor's MCP server (systems/mcp/mcpService.h), which lets AI assistants (Claude Code, Cursor...) see and edit
   // this engine: http://127.0.0.1:<port>/mcp. applyCommandLine starts it in development builds, except in unattended
-  // runs (--deterministic, --screenshot...) and with --no-mcp, on port 47621 (or the next free one after it, when another
-  // engine has it). `port` 0: any free port.
+  // runs (--deterministic, --screenshot...) and with --no-mcp, on --mcp-port, else the port the project's .mcp.json
+  // names (the launcher picks one per project), else 47621 or the next free one. `port` 0: any free port.
   bool startMcp(int port);
   void stopMcp();
   int mcpPort() const; // 0 when not listening

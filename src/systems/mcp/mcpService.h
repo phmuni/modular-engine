@@ -23,11 +23,16 @@ public:
   static constexpr int kPortsTried = 10; // the default port and the next ones, when taken (another engine open)
   static constexpr int kWaitSeconds = 60;
 
+  // The project's own port: the one its .mcp.json (beside bin/, what Claude Code reads; the launcher picks it per
+  // project so two editors open at once never answer for each other's project) gives the "modular-engine" server. 0:
+  // no such file or entry (the engine's own repository, older projects): kDefaultPort, or the next free one.
+  static int projectPort(const std::string &mcpJsonPath);
+
   explicit McpService(Engine &engine);
   ~McpService();
 
-  // `port` 0: any free port. Otherwise that one or, if taken, one of the next kPortsTried - 1.
-  bool start(int port);
+  // `port` 0: any free port. Otherwise that one, or, with `tryNext`, one of the next kPortsTried - 1 when it is taken.
+  bool start(int port, bool tryNext = true);
   void stop();
   bool running() const { return m_server.running(); }
   int port() const { return m_server.port(); }

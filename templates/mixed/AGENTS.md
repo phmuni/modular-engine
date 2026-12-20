@@ -79,9 +79,9 @@ downloads the engine's dependencies and takes minutes; later builds only rebuild
 ## The open editor: MCP tools
 
 While the user has the game open in the editor (any development run: not an exported game, not `--deterministic`), the
-engine serves MCP tools at `http://127.0.0.1:47621/mcp` (the next free port when another engine has it: the log says
-`[MCP] Listening on ...`). This project's `.mcp.json` (Claude Code), `.vscode/mcp.json` (VS Code) and `.cursor/mcp.json`
-(Cursor) point there. With them you can work on the live game instead of only its files:
+engine serves MCP tools at `http://127.0.0.1:<port>/mcp`, on this project's own port: the one in its `.mcp.json`
+(Claude Code), `.vscode/mcp.json` (VS Code) and `.cursor/mcp.json` (Cursor), so they reach this project's editor and no
+other. The log says `[MCP] Listening on ...`. With them you can work on the live game instead of only its files:
 
 - `get_state` (play mode, open scenes and whether they are unsaved, the selection), `list_entities`, `get_entity`.
 - `set_components`, `create_entity`, `delete_entity`, `select`: edits the user sees at once, each one undo step in

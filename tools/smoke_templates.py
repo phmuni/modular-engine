@@ -28,6 +28,7 @@ binaries must be built. Standard library only.
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -88,14 +89,20 @@ def create(name, kind, empty, work_dir, env):
     expected = {"lua": "**Lua 5.4**", "cpp": "**C++**", "mixed": "**C++ and Lua 5.4**"}[kind]
     if "MyGame" in instructions or name not in instructions or expected not in instructions:
         raise RuntimeError(f"AGENTS.md in {folder} is not the {kind} one named {name}")
-    # And the settings that point Claude Code, VS Code and Cursor at the open editor's MCP server
+    # And the settings that point Claude Code, VS Code and Cursor at the open editor's MCP server, all on the port the
+    # launcher picked for this project
+    ports = set()
     for config in (".mcp.json", os.path.join(".vscode", "mcp.json"), os.path.join(".cursor", "mcp.json")):
         path = os.path.join(folder, config)
         if not os.path.exists(path):
             raise RuntimeError(f"launcher --create made no {config} in {folder}")
         with open(path, encoding="utf-8") as text:
-            if "127.0.0.1:47621/mcp" not in text.read():
-                raise RuntimeError(f"{config} in {folder} does not point at the editor's MCP server")
+            found = re.findall(r"http://127\.0\.0\.1:(\d+)/mcp", text.read())
+        if not found:
+            raise RuntimeError(f"{config} in {folder} does not point at the editor's MCP server")
+        ports.update(found)
+    if len(ports) != 1 or not 21000 <= int(next(iter(ports))) < 30000:
+        raise RuntimeError(f"the MCP settings in {folder} do not share one project port: {sorted(ports)}")
     return folder
 
 

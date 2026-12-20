@@ -23,6 +23,7 @@
 #include <fstream>
 #include <functional>
 #include <mutex>
+#include <random>
 #include <regex>
 #include <sstream>
 #include <string>
@@ -346,6 +347,7 @@ struct ProjectFiles {
     if (project.type != ProjectType::Cpp)
       copyTemplate("common/lua", project.path);
     copyTemplate("common/all", project.path); // how AI assistants reach the open editor (its MCP server)
+    assignMcpPort(project.path);
     fillPlaceholders(project.path, project.name);
     if (project.type == ProjectType::Lua)
       installRunner(project);
@@ -379,6 +381,7 @@ struct ProjectFiles {
     copyTemplate("lua", project.path, {".gitignore", "AGENTS.md", "CLAUDE.md"});
     copyTemplate("common/lua", project.path);
     copyTemplate("common/all", project.path); // how AI assistants reach the open editor (its MCP server)
+    assignMcpPort(project.path);
     fillPlaceholdersIn(project.path / "AGENTS.md", project.name); // only there: the game's own files are kept as they are
 
     if (example == ExampleGame::Aliens) {
@@ -468,6 +471,26 @@ struct ProjectFiles {
       replaceAll(text, "@ENGINE_DIR@", hasSources() ? engineDir.generic_string() : "");
       if (text != original)
         std::ofstream(entry.path(), std::ios::binary) << text;
+    }
+  }
+
+  // The project's own port for the editor's MCP server, written into the AI assistants' settings (templates/common/all),
+  // which the engine reads back (McpService::projectPort): two editors open at once never answer for each other's
+  // project. Below the ranges systems hand out for outgoing connections (32768 and up).
+  static void assignMcpPort(const fs::path &folder) {
+    std::random_device device;
+    const std::string port = std::to_string(21000 + static_cast<int>(device() % 9000));
+    for (const char *name : {".mcp.json", ".vscode/mcp.json", ".cursor/mcp.json"}) {
+      const fs::path file = folder / name;
+      std::ifstream in(file, std::ios::binary);
+      if (!in)
+        continue;
+      std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+      in.close();
+      const std::string from = "127.0.0.1:47621";
+      for (size_t at = text.find(from); at != std::string::npos; at = text.find(from, at))
+        text.replace(at, from.size(), "127.0.0.1:" + port);
+      std::ofstream(file, std::ios::binary) << text;
     }
   }
 

@@ -16,6 +16,8 @@
 #include "systems/timeSystem.h"
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <sol/sol.hpp>
 #include <stb_image/stb_image_write.h>
 
@@ -244,20 +246,45 @@ McpService::McpService(Engine &engine) : m_engine(engine) {
 
 McpService::~McpService() { stop(); }
 
-bool McpService::start(int port) {
+int McpService::projectPort(const std::string &mcpJsonPath) {
+  std::ifstream file(std::filesystem::u8path(mcpJsonPath));
+  if (!file)
+    return 0;
+  const json config = json::parse(file, nullptr, false);
+  if (!config.is_object() || !config.contains("mcpServers") || !config["mcpServers"].is_object() ||
+      !config["mcpServers"].contains("modular-engine") || !config["mcpServers"]["modular-engine"].is_object())
+    return 0;
+  const json &server = config["mcpServers"]["modular-engine"];
+  if (!server.contains("url") || !server["url"].is_string())
+    return 0;
+  // http://127.0.0.1:<port>/mcp
+  const std::string url = server["url"];
+  const size_t host = url.find("://");
+  const size_t colon = url.find(':', host == std::string::npos ? 0 : host + 3);
+  if (host == std::string::npos || colon == std::string::npos)
+    return 0;
+  const int port = std::atoi(url.c_str() + colon + 1);
+  return port > 0 && port <= 65535 ? port : 0;
+}
+
+bool McpService::start(int port, bool tryNext) {
   {
     std::lock_guard<std::mutex> lock(m_mutex);
     m_stopping = false;
   }
   auto handler = [this](const LocalHttpServer::Request &request) { return m_protocol->handleHttp(request); };
-  const int tries = port == 0 ? 1 : kPortsTried;
+  const int tries = port == 0 || !tryNext ? 1 : kPortsTried;
   for (int i = 0; i < tries && port + i <= 65535; ++i)
     if (m_server.start(port == 0 ? 0 : port + i, handler)) {
       LOG_I("[MCP] Listening on http://127.0.0.1:%d%s", m_server.port(), McpProtocol::kPath);
       return true;
     }
-  LOG_W("[MCP] Could not listen on ports %d-%d (taken); AI assistants cannot reach this editor", port,
-        port + tries - 1);
+  if (tries == 1)
+    LOG_W("[MCP] Could not listen on port %d (taken: is this project open twice?); AI assistants cannot reach this "
+          "editor", port);
+  else
+    LOG_W("[MCP] Could not listen on ports %d-%d (taken); AI assistants cannot reach this editor", port,
+          port + tries - 1);
   return false;
 }
 
@@ -364,7 +391,7 @@ json McpService::getState() {
                 {"frameMs", m_engine.getSystemManager().getSystem<TimeSystem>().getUnscaledDeltaTime() * 1000.0f},
                 {"canUndo", m_engine.canUndo()},
                 {"mcpPort", port()},
-                {"projectAssets", EngineConfig::resolveAsset("")}};
+                {"project", std::filesystem::u8path(EngineConfig::resolvePath("..")).lexically_normal().u8string()}};
   if (const auto *game = entities.gameScene())
     state["gameLayer"] = game->path;
   return ok(state);

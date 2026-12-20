@@ -841,8 +841,19 @@ void Engine::applyCommandLine(const CommandLine &commandLine) {
   if (!commandLine.scriptPath.empty())
     scripts().runSideScript(commandLine.scriptPath);
   // Nobody is at the editor in an unattended run, and two of them at once would take each other's port
-  if (DeveloperTools::enabled() && !commandLine.noMcp && !commandLine.unattended() && !m_deterministic)
-    startMcp(commandLine.mcpPort > 0 ? commandLine.mcpPort : McpService::kDefaultPort);
+  if (DeveloperTools::enabled() && !commandLine.noMcp && !commandLine.unattended() && !m_deterministic) {
+    // --mcp-port, else the port the project's .mcp.json names (picked per project by the launcher), else the default
+    // or the next free one
+    const int projectPort = McpService::projectPort(EngineConfig::resolvePath("../.mcp.json"));
+    if (!m_mcp)
+      m_mcp = std::make_unique<McpService>(*this);
+    if (commandLine.mcpPort > 0)
+      m_mcp->start(commandLine.mcpPort, false);
+    else if (projectPort > 0)
+      m_mcp->start(projectPort, false);
+    else
+      m_mcp->start(McpService::kDefaultPort);
+  }
 }
 
 bool Engine::startMcp(int port) {
