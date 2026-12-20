@@ -57,8 +57,9 @@ examples/assets/models/*
 /build-*/
 /dist/
 
-# Local context for Claude Code (not shared)
+# Local context for Claude Code (not shared); the templates' own are what new projects get
 CLAUDE.md
+!templates/**/CLAUDE.md
 
 # Left behind if the scene menu tests crash
 /assets/scenes/zz_menu_test_*
