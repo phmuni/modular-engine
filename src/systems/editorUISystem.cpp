@@ -36,6 +36,7 @@
 #include "foundation/core/logger.h"
 #include "systems/animationGraph.h"
 #include "systems/animationSystem.h"
+#include "systems/editor/jointHandles.h"
 #include "systems/editor/sceneFiles.h"
 #include "systems/editor/sceneFilter.h"
 #include "systems/editor/surfacePlacement.h"
@@ -2089,8 +2090,7 @@ void EditorUISystem::drawJointGizmo(SystemManager &systemManager, ComponentManag
       drawList->AddLine(fromClip(a), fromClip(b), color, thickness);
   };
   const glm::mat4 model = transformSystem.calculateModelMatrix(*transform);
-  const glm::vec3 scale = glm::max(glm::abs(transform->scale), glm::vec3(1e-4f));
-  const glm::mat3 rotation(glm::vec3(model[0]) / scale.x, glm::vec3(model[1]) / scale.y, glm::vec3(model[2]) / scale.z);
+  const glm::mat3 rotation = jointRotation(model); // what the physics turns the axes by (a parent's scale left out too)
   const glm::vec3 anchor = glm::vec3(model * glm::vec4(joint->anchor, 1.0f));
   glm::vec3 axis = rotation * joint->axis;
   axis = glm::length(axis) > 1e-6f ? glm::normalize(axis) : glm::vec3(0, 1, 0);
@@ -2200,10 +2200,12 @@ void EditorUISystem::drawJoint(Engine &engine, Entity entity, Joint &joint) {
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
     ImGui::SetTooltip(engine.isTesting() ? "Works while editing: stop the game first"
                                          : "Replaces the entity's gizmo with handles on the joint: a move handle on the\n"
-                                           "anchor (or the target anchor, see the picker below) and, for a hinge or slider,\n"
-                                           "a rotate handle that sets the axis. Each drag is one undo step.");
+                                           "anchor (or the target anchor, see the picker below) and a rotate handle that\n"
+                                           "sets a hinge's or slider's axis, or turns a configurable joint's frame.\n"
+                                           "Each drag is one undo step.");
   if (m_jointEdit && !engine.isTesting()) {
-    const bool moves = joint.type == JointType::Hinge || joint.type == JointType::Slider;
+    const bool configurable = joint.type == JointType::Configurable;
+    const bool moves = joint.type == JointType::Hinge || joint.type == JointType::Slider || configurable;
     if ((m_jointHandle == JointHandle::TargetAnchor && joint.type != JointType::Distance) ||
         (m_jointHandle == JointHandle::Axis && !moves))
       m_jointHandle = JointHandle::Anchor;
@@ -2215,12 +2217,13 @@ void EditorUISystem::drawJoint(Engine &engine, Entity entity, Joint &joint) {
     }
     if (moves) {
       ImGui::SameLine();
-      ImGui::RadioButton("Axis##jointHandle", &handle, 2);
+      ImGui::RadioButton(configurable ? "Frame##jointHandle" : "Axis##jointHandle", &handle, 2);
     }
     m_jointHandle = static_cast<JointHandle>(handle);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Which handle the viewport shows: Anchor (move the pivot), Target anchor (the other end of a\n"
-                        "distance joint, or the world point when the target is World), Axis (rotate the hinge or slider)");
+                        "distance joint, or the world point when the target is World), Axis (rotate the hinge or slider)\n"
+                        "or Frame (turn a configurable joint's X, cyan, and Y, magenta, together)");
   }
   if (joint.type == JointType::Distance) {
     ImGui::DragFloat3("Target anchor##joint", &joint.targetAnchor.x, 0.02f, -1000.0f, 1000.0f, "%.2f");
