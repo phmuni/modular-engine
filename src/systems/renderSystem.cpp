@@ -173,6 +173,8 @@ constexpr int kBrdfUnit = kProbeUnit + 1;
 constexpr int kFirstCustomTextureUnit = kBrdfUnit + 1;
 // The lightmaps, after the joint buffer's: a unit past 15 is as good as any, as long as no shader uses more than 16
 constexpr int kLightmapUnit = 17;
+// A material's height map, after the joint buffers (16 and 18); bound only for materials that have one
+constexpr int kHeightUnit = 19;
 constexpr int kMaxCustomTextures = kSsrUnit - kFirstCustomTextureUnit;
 
 // The values a material gives its custom shader's uniforms; the ones it did not set get the file's defaults, since
@@ -1821,6 +1823,13 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     shader.setTex("material.normal", material.getNormal(), 3);
     shader.setInt("useNormalMap", material.getNormal() != 0 ? 1 : 0);
     shader.setTex("material.emission", material.getEmission(), 2);
+    // Without a height map the sampler keeps whatever the unit holds: heightScale 0 never reads it
+    if (material.getHeight() != 0 && material.getHeightScale() > 0.0f) {
+      shader.setTex("heightMap", material.getHeight(), kHeightUnit, GL_TEXTURE_2D, false);
+      shader.setFloat("heightScale", material.getHeightScale());
+    } else {
+      shader.setFloat("heightScale", 0.0f);
+    }
     shader.setFloat("material.metallic", material.getMetallic());
     shader.setFloat("material.roughness", material.getRoughness());
     shader.setFloat("material.occlusionStrength", material.getOcclusionStrength());
@@ -1872,6 +1881,10 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     shader.setInt("prepassWriteSurface", prepassWithSurface ? 1 : 0);
     if (prepassWithSurface)
       shader.setMat3("prepassViewNormal", prepassViewNormal);
+    // Depth alone skips most materials (bindMaterial): no height map left over from the last lit draw may step through
+    // every one of them for nothing
+    if (!prepassWithSurface)
+      shader.setFloat("heightScale", 0.0f);
     shader.setFloat("time", m_shaderTime);
   };
   // Without SSR, only parts that can discard need their material in the prepass; with SSR, every opaque part binds its

@@ -738,6 +738,9 @@ void ResourceSystem::setMaterialTexture(uint32_t &handle, TextureSlot slot,
   case TextureSlot::Occlusion:
     mat.setOcclusionTexture(tex);
     break;
+  case TextureSlot::Height:
+    mat.setHeightTexture(tex);
+    break;
   case TextureSlot::Emission:
     mat.setEmissionTexture(tex);
     if (mat.getEmissionStrength() == 0.0f) {
@@ -767,6 +770,9 @@ void ResourceSystem::removeMaterialTexture(uint32_t &handle, TextureSlot slot) {
     break;
   case TextureSlot::Occlusion:
     mat.setOcclusionTexture(def.getOcclusion());
+    break;
+  case TextureSlot::Height:
+    mat.setHeightTexture(0);
     break;
   case TextureSlot::Emission:
     mat.setEmissionTexture(def.getEmission());
@@ -823,7 +829,8 @@ void ResourceSystem::setTexture(Entity entity, int submesh, TextureSlot slot, st
   }
 
   auto &model = *modelPtr;
-  const bool isData = slot == TextureSlot::MetallicRoughness || slot == TextureSlot::Occlusion;
+  const bool isData =
+      slot == TextureSlot::MetallicRoughness || slot == TextureSlot::Occlusion || slot == TextureSlot::Height;
   GLuint tex = loadTexture(EngineConfig::resolveAsset(path),
                            slot == TextureSlot::Normal ? TextureKind::Normal
                            : isData                    ? TextureKind::Data
@@ -923,6 +930,22 @@ void ResourceSystem::setScreenReflections(Entity entity, int submesh, bool enabl
       apply(h);
   } else if (submesh < static_cast<int>(model.materialHandles.size())) {
     apply(model.materialHandles[submesh]);
+  }
+}
+
+void ResourceSystem::setHeightScale(Entity entity, int submesh, float scale) {
+  auto *model = m_componentManager.tryGet<Model>(entity);
+  if (!model)
+    return;
+  auto apply = [&](uint32_t &handle) {
+    ensureOwnMaterial(handle);
+    getMaterial(handle).setHeightScale(scale);
+  };
+  if (submesh < 0) {
+    for (auto &h : model->materialHandles)
+      apply(h);
+  } else if (submesh < static_cast<int>(model->materialHandles.size())) {
+    apply(model->materialHandles[submesh]);
   }
 }
 

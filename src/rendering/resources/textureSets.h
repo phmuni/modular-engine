@@ -19,6 +19,7 @@ enum class TextureSetSlot {
   Occlusion,
   Orm,
   Emission,
+  Height,
   Ignored
 };
 
@@ -41,7 +42,8 @@ struct TextureSet {
   std::string occlusion;
   std::string orm;
   std::string emission;
-  std::vector<std::string> ignored;    // ignored files (height, disp, bump, opacity, ...)
+  std::string height; // height, displacement, disp or bump: white high
+  std::vector<std::string> ignored;    // ignored files (opacity, mask, specular, ...)
   std::vector<std::string> duplicates; // extra files that lost to an earlier sorted name for the same slot
 };
 
@@ -52,6 +54,7 @@ struct PreparedTextureSet {
   std::string emission;
   std::string metallicRoughness;
   std::string occlusion;
+  std::string height;
   std::optional<float> roughnessFactor;
   std::optional<float> metallicFactor;
   bool flippedDirectXNormal = false;

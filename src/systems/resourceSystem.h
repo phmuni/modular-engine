@@ -24,7 +24,7 @@ class Shader;
 struct MtlMaterialData;
 using GLuint = unsigned int;
 
-enum class TextureSlot { Diffuse = 0, Normal = 1, Emission = 2, MetallicRoughness = 3, Occlusion = 4 };
+enum class TextureSlot { Diffuse = 0, Normal = 1, Emission = 2, MetallicRoughness = 3, Occlusion = 4, Height = 5 };
 
 // Built-in variants of the lit shader (vertexShader.vert + fragmentShader.frag). Base and AlphaMask compile at startup;
 // the rest compile lazily on first use or during scene load warm-up.
@@ -298,6 +298,8 @@ public:
   void setUnlit(Entity entity, int submesh, bool unlit);
   void setScreenReflections(Entity entity, int submesh, bool enabled);
   void setRefraction(Entity entity, int submesh, float refraction);
+  // How deep a height map makes the surface look (texture coordinates; clamped to 0..Material::kMaxHeightScale)
+  void setHeightScale(Entity entity, int submesh, float scale);
   // The color a diffuse texture is multiplied by (glTF baseColorFactor; alpha multiplies its alpha). A part without a
   // texture takes its color from setSolidColor instead.
   void setTint(Entity entity, int submesh, const glm::vec4 &tint);

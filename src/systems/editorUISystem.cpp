@@ -6096,16 +6096,19 @@ bool EditorUISystem::renderModelInspector(Engine &engine, Entity entity, Compone
   const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
   const auto &submeshes = mesh.getSubmeshes();
 
-  const char *labels[5] = {"Diffuse", "Normal", "Emission", "Metal/Rough", "Occlusion"};
-  const TextureSlot slots[5] = {TextureSlot::Diffuse, TextureSlot::Normal, TextureSlot::Emission,
-                                TextureSlot::MetallicRoughness, TextureSlot::Occlusion};
+  constexpr int kSlotCount = 6;
+  const char *labels[kSlotCount] = {"Diffuse", "Normal", "Emission", "Metal/Rough", "Occlusion", "Height"};
+  const TextureSlot slots[kSlotCount] = {TextureSlot::Diffuse,           TextureSlot::Normal,
+                                         TextureSlot::Emission,          TextureSlot::MetallicRoughness,
+                                         TextureSlot::Occlusion,         TextureSlot::Height};
   // The texture a material has in a slot (0: none; a solid color is no texture here, it is the Color)
   const auto textureOf = [&](const Material &material, int slot) -> GLuint {
     const GLuint texture = slot == 0   ? (material.hasDiffuseTexture() ? material.getDiffuse() : 0)
                            : slot == 1 ? material.getNormal()
                            : slot == 2 ? material.getEmission()
                            : slot == 3 ? material.getMetallicRoughness()
-                                       : material.getOcclusion();
+                           : slot == 4 ? material.getOcclusion()
+                                       : material.getHeight();
     if (!texture || Material::isDefaultTexture(texture))
       return GLuint(0);
     return resourceSystem.getTexturePath(texture).rfind("solid_", 0) == 0 ? 0 : texture;
@@ -6352,7 +6355,7 @@ bool EditorUISystem::renderModelInspector(Engine &engine, Entity entity, Compone
         m_saveMaterialDialog.error.clear();
         const Material &cur = resourceSystem.getMaterial(model.materialHandles[i]);
         m_saveMaterialDialog.hasEmbeddedTextures = false;
-        for (int t = 0; t < 5; ++t) {
+        for (int t = 0; t < kSlotCount; ++t) {
           const GLuint tex = textureOf(cur, t);
           if (tex && assetPathOf(tex).empty())
             m_saveMaterialDialog.hasEmbeddedTextures = true;
@@ -6372,7 +6375,7 @@ bool EditorUISystem::renderModelInspector(Engine &engine, Entity entity, Compone
         m_saveMaterialDialog.error.clear();
         const Material &cur = resourceSystem.getMaterial(model.materialHandles[i]);
         m_saveMaterialDialog.hasEmbeddedTextures = false;
-        for (int t = 0; t < 5; ++t) {
+        for (int t = 0; t < kSlotCount; ++t) {
           const GLuint tex = textureOf(cur, t);
           if (tex && assetPathOf(tex).empty())
             m_saveMaterialDialog.hasEmbeddedTextures = true;
@@ -6503,7 +6506,7 @@ bool EditorUISystem::renderModelInspector(Engine &engine, Entity entity, Compone
       if (ImGui::SmallButton("Fill from folder")) {
         // If the part already has a texture with a file path, try its folder and set first
         std::string existingTex;
-        for (int s = 0; s < 5 && existingTex.empty(); ++s) {
+        for (int s = 0; s < kSlotCount && existingTex.empty(); ++s) {
           if (const GLuint tex = textureOf(values, s)) {
             const std::string p = resourceSystem.getTexturePath(tex);
             if (!p.empty() && p.rfind("solid_", 0) != 0)
@@ -6519,7 +6522,7 @@ bool EditorUISystem::renderModelInspector(Engine &engine, Entity entity, Compone
           for (const TextureSet &s : sets) {
             if (s.diffuse == existingTex || s.normal == existingTex || s.roughness == existingTex ||
                 s.metallic == existingTex || s.occlusion == existingTex || s.orm == existingTex ||
-                s.emission == existingTex || (m.slot != TextureSetSlot::None && s.name == m.setName)) {
+                s.emission == existingTex || s.height == existingTex || (m.slot != TextureSetSlot::None && s.name == m.setName)) {
               applyTextureSetToPart(engine, entity, part, s);
               filled = true;
               break;
@@ -6533,7 +6536,7 @@ bool EditorUISystem::renderModelInspector(Engine &engine, Entity entity, Compone
         ImGui::SetTooltip("Fills every texture slot from matching file names in the texture's folder (or a folder you pick);\n"
                           "a slot the set has no file for is cleared, and files from outside the project are copied in");
     }
-    for (int t = 0; t < 5; ++t) {
+    for (int t = 0; t < kSlotCount; ++t) {
       ImGui::PushID(t);
       const GLuint texture = textureOf(values, t);
       const float side = ui(36.0f);
@@ -6636,6 +6639,14 @@ bool EditorUISystem::renderModelInspector(Engine &engine, Entity entity, Compone
     float refraction = values.getRefraction();
     if (ImGui::SliderFloat("Refraction", &refraction, 0.0f, 1.0f))
       editPart(i, [&]() { resourceSystem.setRefraction(entity, part, refraction); });
+    if (textureOf(values, 5)) {
+      float heightScale = values.getHeightScale();
+      if (ImGui::SliderFloat("Height scale", &heightScale, 0.0f, Material::kMaxHeightScale, "%.3f"))
+        editPart(i, [&]() { resourceSystem.setHeightScale(entity, part, heightScale); });
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("How deep the height map makes the surface look, in texture coordinates (0 turns it off).\n"
+                          "Standard shader only: not with a custom shader or an alpha cutout");
+    }
 
     ImGui::TreePop();
     ImGui::PopID();

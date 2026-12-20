@@ -377,7 +377,7 @@ function Entity:setVisible(visible, part) end
 function Entity:isVisible(part) end
 
 ---Puts an image on its model (a part of the material).
----@param slot "diffuse"|"normal"|"emission"|"metallicRoughness"|"occlusion" "metallicRoughness" is a glTF-style map (G = roughness, B = metallic; they multiply setRoughness / setMetallic); "occlusion" reads R (an ORM map can be both)
+---@param slot "diffuse"|"normal"|"emission"|"metallicRoughness"|"occlusion"|"height" "metallicRoughness" is a glTF-style map (G = roughness, B = metallic; they multiply setRoughness / setMetallic); "occlusion" reads R (an ORM map can be both); "height" reads R (white high, black setHeightScale below) and gives the surface depth with the standard shader
 ---@param path string Relative to assets/ ("textures/brick.png")
 ---@param part? integer|string Only this part of the model: a submesh number (from 0, as the editor lists them) or the name of an OBJ object/group or glTF node; every part without it
 function Entity:setTexture(slot, path, part) end
@@ -407,6 +407,12 @@ function Entity:setScreenReflections(enabled, part) end
 ---@param refraction number
 ---@param part? integer|string Submesh index or part name; omit for every part
 function Entity:setRefraction(refraction, part) end
+
+---Sets how deep a "height" texture makes the surface look, in texture coordinates (0 to 0.2, default 0.02; 0 turns it
+---off). Standard shader only: not on parts with a custom shader or an alpha cutout.
+---@param scale number
+---@param part? integer|string Submesh index or part name; omit for every part
+function Entity:setHeightScale(scale, part) end
 
 ---Sizes its Collision box (made if it has none) to its model, as rotated and scaled now. Call it again after changing the
 ---rotation or scale a lot: the box itself does not rotate.

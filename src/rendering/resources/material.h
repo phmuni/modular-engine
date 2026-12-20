@@ -1,5 +1,6 @@
 #pragma once
-// PBR metallic-roughness material: base color (diffuse), metallic-roughness, occlusion, normal and emission textures.
+// PBR metallic-roughness material: base color (diffuse), metallic-roughness, occlusion, normal, emission and height
+// textures.
 
 #include "rendering/resources/alphaMode.h"
 #include "rendering/resources/customShader.h"
@@ -44,6 +45,12 @@ public:
   GLuint getEmission() const;
   GLuint getMetallicRoughness() const { return m_metallicRoughness; }
   GLuint getOcclusion() const { return m_occlusion; }
+  // Height map (0 for none): white is the surface, black heightScale below it, in texture coordinates; the standard
+  // shader steps through it so the surface shows depth (parallax occlusion mapping)
+  GLuint getHeight() const { return m_height; }
+  float getHeightScale() const { return m_heightScale; }
+  static constexpr float kDefaultHeightScale = 0.02f;
+  static constexpr float kMaxHeightScale = 0.2f;
   // Multiply the metallic-roughness texture's B and G (glTF); a plain material has no texture, so they are the values
   float getMetallic() const { return m_metallic; }
   float getRoughness() const { return m_roughness; }
@@ -67,6 +74,10 @@ public:
   void setDiffuseTexture(GLuint texture);
   void setMetallicRoughnessTexture(GLuint texture) { m_metallicRoughness = texture; }
   void setOcclusionTexture(GLuint texture) { m_occlusion = texture; }
+  void setHeightTexture(GLuint texture) { m_height = texture; }
+  void setHeightScale(float scale) {
+    m_heightScale = std::isfinite(scale) ? std::clamp(scale, 0.0f, kMaxHeightScale) : kDefaultHeightScale;
+  }
   void setNormalTexture(GLuint texture);
   void setEmissionTexture(GLuint texture);
 
@@ -106,6 +117,8 @@ private:
   GLuint m_occlusion = 0;         // R = ambient occlusion (glTF; an ORM texture can be both)
   GLuint m_normal = 0;
   GLuint m_emission = 0;
+  GLuint m_height = 0;
+  float m_heightScale = kDefaultHeightScale;
   float m_metallic = 0.0f;
   float m_roughness = 0.5f;
   float m_occlusionStrength = 1.0f;

@@ -273,6 +273,7 @@ static TextureSlot textureSlotNamed(const std::string &slot) {
          : slot == "emission"          ? TextureSlot::Emission
          : slot == "metallicRoughness" ? TextureSlot::MetallicRoughness
          : slot == "occlusion"         ? TextureSlot::Occlusion
+         : slot == "height"            ? TextureSlot::Height
                                        : TextureSlot::Diffuse;
 }
 
@@ -324,6 +325,16 @@ void GameEntity::setScreenReflections(bool enabled, int submesh) {
 void GameEntity::setScreenReflections(bool enabled, const std::string &part) {
   if (m_engine && m_engine->has<Model>(m_id))
     m_engine->setScreenReflections(m_id, enabled, part);
+}
+
+void GameEntity::setHeightScale(float scale, int submesh) {
+  if (m_engine && m_engine->has<Model>(m_id))
+    m_engine->setHeightScale(m_id, scale, submesh);
+}
+
+void GameEntity::setHeightScale(float scale, const std::string &part) {
+  if (m_engine && m_engine->has<Model>(m_id))
+    m_engine->setHeightScale(m_id, scale, part);
 }
 
 void GameEntity::setRefraction(float refraction, int submesh) {

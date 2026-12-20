@@ -147,7 +147,8 @@ public:
   bool isVisible() const;
   bool isVisible(int submesh) const;
   bool isVisible(const std::string &part) const;
-  // slot: "diffuse", "normal", "emission", "metallicRoughness" (G roughness, B metallic) or "occlusion" (R); path relative to assets/ like every asset path
+  // slot: "diffuse", "normal", "emission", "metallicRoughness" (G roughness, B metallic), "occlusion" (R) or "height"
+  // (R: white high); path relative to assets/ like every asset path
   void setTexture(const std::string &slot, const std::string &path, int submesh = -1);
   void setTexture(const std::string &slot, const std::string &path, const std::string &part);
   // PBR material values, 0 to 1 (they multiply the metallicRoughness texture, when there is one)
@@ -162,6 +163,9 @@ public:
   void setScreenReflections(bool enabled, const std::string &part);
   void setRefraction(float refraction, int submesh = -1);
   void setRefraction(float refraction, const std::string &part);
+  // How deep the height map makes the surface look, in texture coordinates (0 to 0.2, default 0.02; 0 turns it off)
+  void setHeightScale(float scale, int submesh = -1);
+  void setHeightScale(float scale, const std::string &part);
 
   // Sets its Collision box (adding one if needed) to its model's bounds, as rotated and scaled now; `fit` scales the
   // box around its center (see Engine::fitCollisionToModel). Call it again after changing the rotation or scale a lot.

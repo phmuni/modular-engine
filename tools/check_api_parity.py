@@ -103,6 +103,7 @@ ENGINE_ALIASES = {
     "setUnlit": "Entity.setUnlit",
     "setScreenReflections": "Entity.setScreenReflections",
     "setRefraction": "Entity.setRefraction",
+    "setHeightScale": "Entity.setHeightScale",
     "setSolidColor": "Entity.setColor",
     "setPartVisible": "Entity.setVisible",
     "isPartVisible": "Entity.isVisible",

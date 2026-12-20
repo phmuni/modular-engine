@@ -179,6 +179,16 @@ uniform vec4 lightFlickers[16]; // 64 floats: how bright each light that flicker
 uniform int useShadows;
 uniform float opacity;
 uniform int useNormalMap;
+
+// Height map (parallax occlusion mapping): the material's surface seen with depth, white high and black heightScale
+// (in texture coordinates) below it. Only the standard shader of plain opaque and blended surfaces: custom shaders,
+// cutouts, decals, terrain and impostors leave it out (a custom shader's textures would pass the 16 a stage may use;
+// a cutout would no longer match its depth prepass)
+#if !defined(CUSTOM_SURFACE) && !defined(ALPHA_MASK) && !defined(DECAL) && !defined(TERRAIN) && !defined(IMPOSTOR) && !defined(IMPOSTOR_CAPTURE) && !defined(VOLUMETRIC_FOG)
+#define PARALLAX
+uniform sampler2D heightMap;
+uniform float heightScale; // 0: no height map
+#endif
 uniform int useSolidDiffuseColor;
 uniform vec3 solidDiffuseColor;
 
@@ -1116,8 +1126,55 @@ void main()
     FragColor = vec4(light, left);
 }
 #else
+#ifdef PARALLAX
+// Steps down the view ray through the height field until it goes under it, then places the hit between the last two
+// steps. The frame comes from the screen derivatives of the position and the texture coordinates, so it follows the
+// texture's own directions whatever tangents the mesh has (or none). More steps when looking along the surface.
+vec2 parallaxUv(vec2 uv, vec3 normal, vec3 toEye) {
+    vec2 uvX = dFdx(uv), uvY = dFdy(uv);
+    vec3 posX = dFdx(FragPos), posY = dFdy(FragPos);
+    vec3 acrossY = cross(posY, normal), acrossX = cross(normal, posX);
+    vec3 alongU = acrossY * uvX.x + acrossX * uvY.x;
+    vec3 alongV = acrossY * uvX.y + acrossX * uvY.y;
+    float longest = max(dot(alongU, alongU), dot(alongV, alongV));
+    if (longest <= 0.0)
+        return uv;
+    // Flipped when the picture is (a capture drawn upside down turns the screen's axes around the normal)
+    float turned = dot(posX, acrossY) < 0.0 ? -1.0 : 1.0;
+    alongU *= turned * inversesqrt(longest);
+    alongV *= turned * inversesqrt(longest);
+    vec3 eye = normalize(toEye);
+    vec3 eyeTs = vec3(dot(eye, alongU), dot(eye, alongV), dot(eye, normal));
+    if (eyeTs.z <= 0.0)
+        return uv;
+    float steps = floor(mix(32.0, 8.0, eyeTs.z));
+    float layer = 1.0 / steps;
+    // Past this grazing angle the shift stops growing: the surface would smear across the screen
+    vec2 shift = eyeTs.xy / max(eyeTs.z, 0.2) * heightScale * layer;
+    vec2 at = uv;
+    float depth = 0.0;
+    float below = 1.0 - textureGrad(heightMap, at, uvX, uvY).r;
+    for (int i = 0; i < 32 && depth < below; ++i) {
+        at -= shift;
+        depth += layer;
+        below = 1.0 - textureGrad(heightMap, at, uvX, uvY).r;
+    }
+    // Between the step that went under and the one before it, where the ray crosses the height field
+    vec2 before = at + shift;
+    float under = below - depth;
+    float over = (1.0 - textureGrad(heightMap, before, uvX, uvY).r) - (depth - layer);
+    float weight = under - over != 0.0 ? under / (under - over) : 0.0;
+    return mix(at, before, clamp(weight, 0.0, 1.0));
+}
+#endif
+
 void main()
 {
+#ifndef IMPOSTOR
+    // The texture coordinates the material is read at: moved by the height map, when there is one (an impostor has
+    // none: it reads its pictures)
+    vec2 uv = TexCoords;
+#endif
 #ifdef IMPOSTOR
     vec4 impostorColor;
     vec3 impostorEmission;
@@ -1133,10 +1190,14 @@ void main()
         normal = -normal;
     // Shadow lookups offset along the surface itself: the normal map's bumps would make them miss
     vec3 surfaceNormal = normal;
+#ifdef PARALLAX
+    if (heightScale > 0.0)
+        uv = parallaxUv(TexCoords, normal, viewPos - FragPos);
+#endif
 
 #if !defined(IMPOSTOR) && !defined(TERRAIN)
     // Sampled unconditionally, like the other textures; without a normal map the result is not used
-    vec2 normalTexel = texture(material.normal, TexCoords, textureBias).rg * 2.0 - 1.0;
+    vec2 normalTexel = texture(material.normal, uv, textureBias).rg * 2.0 - 1.0;
     if (useNormalMap == 1 && dot(Tangent.xyz, Tangent.xyz) > 0.0) {
         // Tangent frame: the tangent made perpendicular to the interpolated normal, the bitangent from their cross
         vec3 tangent = normalize(Tangent.xyz - normal * dot(normal, Tangent.xyz));
@@ -1161,11 +1222,11 @@ void main()
     readTerrain(normal, diffuseSample.rgb, roughness);
 #else
     // Sampled unconditionally: texture lookups in a branch get unreliable derivatives at triangle edges
-    vec4 diffuseTexel = texture(material.diffuse, TexCoords, textureBias);
-    vec3 metallicRoughnessTexel = texture(material.metallicRoughness, TexCoords, textureBias).rgb;
+    vec4 diffuseTexel = texture(material.diffuse, uv, textureBias);
+    vec3 metallicRoughnessTexel = texture(material.metallicRoughness, uv, textureBias).rgb;
     float metallic = clamp(material.metallic * metallicRoughnessTexel.b, 0.0, 1.0);
     float roughness = clamp(material.roughness * metallicRoughnessTexel.g, 0.0, 1.0);
-    float materialOcclusion = 1.0 + material.occlusionStrength * (texture(material.occlusionMap, TexCoords, textureBias).r - 1.0);
+    float materialOcclusion = 1.0 + material.occlusionStrength * (texture(material.occlusionMap, uv, textureBias).r - 1.0);
     vec4 diffuseSample = useSolidDiffuseColor == 1 ? vec4(solidDiffuseColor, 1.0)
                                                    : diffuseTexel * vec4(baseColorFactor.rgb, 1.0);
     diffuseSample.a *= baseColorFactor.a;
@@ -1197,7 +1258,7 @@ void main()
     surf.occlusion = materialOcclusion;
     surf.refraction = refraction;
     surf.normal = normal;
-    surf.uv = TexCoords;
+    surf.uv = uv;
     surf.worldPos = FragPos;
     surf.viewDir = viewDir;
 #ifdef CUSTOM_HAS_SURFACE
@@ -1255,7 +1316,7 @@ void main()
 #elif defined(TERRAIN)
     vec3 emissionResult = vec3(0.0);
 #else
-    vec3 emissionTex = texture(material.emission, TexCoords, textureBias).rgb;
+    vec3 emissionTex = texture(material.emission, uv, textureBias).rgb;
     vec3 emissionResult = toLinear(material.emissionColor) * material.emissionStrength * toLinear(emissionTex);
 #endif
 #ifdef CUSTOM_SURFACE

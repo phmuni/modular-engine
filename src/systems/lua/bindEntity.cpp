@@ -380,6 +380,12 @@ void LuaBindings::bindEntity() {
         else
           e.setScreenReflections(enabled, part && part->is<int>() ? part->as<int>() : -1);
       },
+      "setHeightScale", [](GameEntity &e, float scale, sol::optional<sol::object> part) {
+        if (part && part->is<std::string>())
+          e.setHeightScale(scale, part->as<std::string>());
+        else
+          e.setHeightScale(scale, part && part->is<int>() ? part->as<int>() : -1);
+      },
       "setRefraction", [](GameEntity &e, float refraction, sol::optional<sol::object> part) {
         if (part && part->is<std::string>())
           e.setRefraction(refraction, part->as<std::string>());

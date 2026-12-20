@@ -17,7 +17,8 @@ constexpr std::pair<TextureSlot, const char *> kSlots[] = {{TextureSlot::Diffuse
                                                            {TextureSlot::Normal, "normal"},
                                                            {TextureSlot::Emission, "emission"},
                                                            {TextureSlot::MetallicRoughness, "metallicRoughness"},
-                                                           {TextureSlot::Occlusion, "occlusion"}};
+                                                           {TextureSlot::Occlusion, "occlusion"},
+                                                           {TextureSlot::Height, "height"}};
 
 GLuint textureIn(const Material &material, TextureSlot slot) {
   switch (slot) {
@@ -26,6 +27,7 @@ GLuint textureIn(const Material &material, TextureSlot slot) {
   case TextureSlot::Emission: return material.getEmission();
   case TextureSlot::MetallicRoughness: return material.getMetallicRoughness();
   case TextureSlot::Occlusion: return material.getOcclusion();
+  case TextureSlot::Height: return material.getHeight();
   }
   return 0;
 }
@@ -39,7 +41,7 @@ GLuint ownTextureIn(const Material &material, TextureSlot slot) {
 TextureKind kindOf(TextureSlot slot) {
   if (slot == TextureSlot::Normal)
     return TextureKind::Normal;
-  if (slot == TextureSlot::MetallicRoughness || slot == TextureSlot::Occlusion)
+  if (slot == TextureSlot::MetallicRoughness || slot == TextureSlot::Occlusion || slot == TextureSlot::Height)
     return TextureKind::Data;
   return TextureKind::Color;
 }
@@ -204,6 +206,8 @@ void apply(ResourceSystem &resources, uint32_t handle, const json &data, const s
     material.setScreenReflections(*v);
   if (const auto v = number(data, "refraction", source))
     material.setRefraction(*v);
+  if (const auto v = number(data, "heightScale", source))
+    material.setHeightScale(*v);
 
   // The shader last: it picks its variant from the alpha mode, and its values need it set
   std::string shader;
@@ -288,6 +292,8 @@ json toJson(ResourceSystem &resources, const Material &material, const std::stri
     data["screenReflections"] = false;
   if (material.getRefraction() > 0.0f)
     data["refraction"] = material.getRefraction();
+  if (material.getHeight() != 0 || material.getHeightScale() != Material::kDefaultHeightScale)
+    data["heightScale"] = material.getHeightScale();
   return data;
 }
 

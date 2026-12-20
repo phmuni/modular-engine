@@ -81,8 +81,9 @@ TextureSetSlot matchSingleToken(const std::string &t) {
     return TextureSetSlot::Orm;
   if (t == "emissive" || t == "emission" || t == "emit" || t == "glow")
     return TextureSetSlot::Emission;
-  if (t == "height" || t == "displacement" || t == "disp" || t == "bump" || t == "opacity" || t == "alpha" ||
-      t == "mask" || t == "specular" || t == "spec")
+  if (t == "height" || t == "displacement" || t == "disp" || t == "bump")
+    return TextureSetSlot::Height;
+  if (t == "opacity" || t == "alpha" || t == "mask" || t == "specular" || t == "spec")
     return TextureSetSlot::Ignored;
   return TextureSetSlot::None;
 }
@@ -337,6 +338,7 @@ std::vector<TextureSet> matchTextureSet(const std::vector<std::string> &paths) {
     case TextureSetSlot::Occlusion: assign(set.occlusion); break;
     case TextureSetSlot::Orm: assign(set.orm); break;
     case TextureSetSlot::Emission: assign(set.emission); break;
+    case TextureSetSlot::Height: assign(set.height); break;
     case TextureSetSlot::Ignored: set.ignored.push_back(path); break;
     case TextureSetSlot::None: break;
     }
@@ -346,7 +348,7 @@ std::vector<TextureSet> matchTextureSet(const std::vector<std::string> &paths) {
   for (auto &[name, set] : sets) {
     // Only emit sets that have at least one usable slot
     if (!set.diffuse.empty() || !set.normal.empty() || !set.roughness.empty() || !set.metallic.empty() ||
-        !set.occlusion.empty() || !set.orm.empty() || !set.emission.empty())
+        !set.occlusion.empty() || !set.orm.empty() || !set.emission.empty() || !set.height.empty())
       result.push_back(std::move(set));
   }
   return result;
@@ -504,6 +506,7 @@ PreparedTextureSet prepareTextureSet(const TextureSet &set) {
   out.setName = set.name;
   out.diffuse = set.diffuse;
   out.emission = set.emission;
+  out.height = set.height;
 
   for (const std::string &ig : set.ignored)
     out.warnings.push_back("Ignored unsupported map: " + fs::path(ig).filename().string());
@@ -574,7 +577,8 @@ void applyPreparedTextureSet(ResourceSystem &resources, Entity entity, int subme
       {TextureSlot::Normal, &prepared.normal},
       {TextureSlot::Emission, &prepared.emission},
       {TextureSlot::MetallicRoughness, &prepared.metallicRoughness},
-      {TextureSlot::Occlusion, &prepared.occlusion}};
+      {TextureSlot::Occlusion, &prepared.occlusion},
+      {TextureSlot::Height, &prepared.height}};
   for (const auto &[slot, path] : slots) {
     if (!path->empty())
       resources.setTexture(entity, submesh, slot, *path);
@@ -604,7 +608,7 @@ std::string createMaterialFromTextureSet(ResourceSystem &resources, const std::s
   const TextureSet *chosen = nullptr;
   for (const TextureSet &s : sets) {
     if (s.diffuse == resolved || s.normal == resolved || s.roughness == resolved || s.metallic == resolved ||
-        s.occlusion == resolved || s.orm == resolved || s.emission == resolved) {
+        s.occlusion == resolved || s.orm == resolved || s.emission == resolved || s.height == resolved) {
       chosen = &s;
       break;
     }
@@ -642,6 +646,7 @@ std::string createMaterialFromTextureSet(ResourceSystem &resources, const std::s
   loadSlot(TextureSlot::Emission, prep.emission, TextureKind::Color);
   loadSlot(TextureSlot::MetallicRoughness, prep.metallicRoughness, TextureKind::Data);
   loadSlot(TextureSlot::Occlusion, prep.occlusion, TextureKind::Data);
+  loadSlot(TextureSlot::Height, prep.height, TextureKind::Data);
   Material &mat = resources.getMaterial(handle);
   if (prep.roughnessFactor)
     mat.setRoughness(*prep.roughnessFactor);
@@ -700,10 +705,10 @@ TextureSet copyTextureSetIntoAssets(const TextureSet &set) {
   const std::string sub =
       !set.name.empty() ? set.name : fs::path(set.folder).filename().string();
   for (std::string *path : {&out.diffuse, &out.normal, &out.roughness, &out.metallic, &out.occlusion, &out.orm,
-                            &out.emission})
+                            &out.emission, &out.height})
     *path = copyTextureIntoAssets(*path, sub);
   for (const std::string *path : {&out.diffuse, &out.normal, &out.roughness, &out.metallic, &out.occlusion, &out.orm,
-                                  &out.emission})
+                                  &out.emission, &out.height})
     if (!path->empty()) {
       out.folder = PathUtils::normalizeSeparators(fs::path(*path).parent_path().string());
       break;

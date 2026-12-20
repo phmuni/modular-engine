@@ -62,14 +62,14 @@ TEST_CASE(texture_set_names) {
       {"brick_wall_rough_2k.png", TextureSetSlot::Roughness, "brick_wall"},
       {"brick_wall_arm_2k.png", TextureSetSlot::Orm, "brick_wall"},
       {"brick_wall_ao_2k.png", TextureSetSlot::Occlusion, "brick_wall"},
-      {"brick_wall_disp_2k.png", TextureSetSlot::Ignored, "brick_wall"},
+      {"brick_wall_disp_2k.png", TextureSetSlot::Height, "brick_wall"},
       // ambientCG
       {"Bricks076C_1K-PNG_Color.png", TextureSetSlot::Diffuse, "bricks076c"},
       {"Bricks076C_1K-PNG_NormalGL.png", TextureSetSlot::NormalGL, "bricks076c"},
       {"Bricks076C_1K-PNG_NormalDX.png", TextureSetSlot::NormalDX, "bricks076c"},
       {"Bricks076C_1K-PNG_Roughness.png", TextureSetSlot::Roughness, "bricks076c"},
       {"Bricks076C_1K-PNG_AmbientOcclusion.png", TextureSetSlot::Occlusion, "bricks076c"},
-      {"Bricks076C_1K-PNG_Displacement.png", TextureSetSlot::Ignored, "bricks076c"},
+      {"Bricks076C_1K-PNG_Displacement.png", TextureSetSlot::Height, "bricks076c"},
       {"Bricks076C_1K-PNG_Metalness.png", TextureSetSlot::Metallic, "bricks076c"},
       // Substance
       {"Knight_BaseColor.png", TextureSetSlot::Diffuse, "knight"},
@@ -77,7 +77,8 @@ TEST_CASE(texture_set_names) {
       {"Knight_Roughness.png", TextureSetSlot::Roughness, "knight"},
       {"Knight_Metallic.png", TextureSetSlot::Metallic, "knight"},
       {"Knight_OcclusionRoughnessMetallic.png", TextureSetSlot::Orm, "knight"},
-      {"Knight_Height.png", TextureSetSlot::Ignored, "knight"},
+      {"Knight_Height.png", TextureSetSlot::Height, "knight"},
+      {"Knight_Opacity.png", TextureSetSlot::Ignored, "knight"},
       {"Knight_Emissive.png", TextureSetSlot::Emission, "knight"},
       // Blender-ish
       {"rock_albedo.png", TextureSetSlot::Diffuse, "rock"},
@@ -101,8 +102,8 @@ TEST_CASE(texture_set_names) {
   CHECK_EQ(sets[0].name, std::string("stone"));
   CHECK_EQ(sets[0].diffuse, std::string("/dir/stone_color.png"));
   CHECK_EQ(sets[0].normal, std::string("/dir/stone_normal.png"));
-  CHECK_EQ(sets[0].ignored.size(), size_t(1));
-  CHECK_EQ(sets[0].ignored[0], std::string("/dir/stone_bump.png"));
+  CHECK_EQ(sets[0].height, std::string("/dir/stone_bump.png")); // a bump map is a height map
+  CHECK(sets[0].ignored.empty());
 
   CHECK_EQ(sets[1].name, std::string("wood"));
   CHECK_EQ(sets[1].diffuse, std::string("/dir/wood_albedo.png")); // "wood_albedo" < "wood_diffuse"

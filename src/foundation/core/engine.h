@@ -1101,6 +1101,7 @@ public:
   void setUnlit(Entity entity, bool unlit, int submesh = -1);
   void setScreenReflections(Entity entity, bool enabled, int submesh = -1);
   void setRefraction(Entity entity, float refraction, int submesh = -1);
+  void setHeightScale(Entity entity, float scale, int submesh = -1);
   void setSolidColor(Entity entity, glm::vec3 color, int submesh = -1);
   void setPartVisible(Entity entity, bool visible, int submesh = -1);
   bool isPartVisible(Entity entity, int submesh = -1);
@@ -1113,6 +1114,7 @@ public:
   void setUnlit(Entity entity, bool unlit, std::string_view part);
   void setScreenReflections(Entity entity, bool enabled, std::string_view part);
   void setRefraction(Entity entity, float refraction, std::string_view part);
+  void setHeightScale(Entity entity, float scale, std::string_view part);
   void setSolidColor(Entity entity, glm::vec3 color, std::string_view part);
   void setPartVisible(Entity entity, bool visible, std::string_view part);
   bool isPartVisible(Entity entity, std::string_view part);

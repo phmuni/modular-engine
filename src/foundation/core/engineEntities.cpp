@@ -594,6 +594,16 @@ void Engine::setScreenReflections(Entity entity, bool enabled, int submesh) {
   m_systemManager.getSystem<ResourceSystem>().setScreenReflections(entity, submesh, enabled);
 }
 
+void Engine::setHeightScale(Entity entity, float scale, int submesh) {
+  m_systemManager.getSystem<ResourceSystem>().setHeightScale(entity, submesh, scale);
+}
+
+void Engine::setHeightScale(Entity entity, float scale, std::string_view part) {
+  auto &resources = m_systemManager.getSystem<ResourceSystem>();
+  if (int submesh = resources.findSubmesh(entity, part); submesh >= 0)
+    resources.setHeightScale(entity, submesh, scale);
+}
+
 void Engine::setRefraction(Entity entity, float refraction, int submesh) {
   m_systemManager.getSystem<ResourceSystem>().setRefraction(entity, submesh, refraction);
 }

@@ -45,7 +45,8 @@ constexpr std::pair<TextureSlot, const char *> kTextureSlots[] = {{TextureSlot::
                                                                   {TextureSlot::Normal, "normal"},
                                                                   {TextureSlot::Emission, "emission"},
                                                                   {TextureSlot::MetallicRoughness, "metallicRoughness"},
-                                                                  {TextureSlot::Occlusion, "occlusion"}};
+                                                                  {TextureSlot::Occlusion, "occlusion"},
+                                                                  {TextureSlot::Height, "height"}};
 
 // Vectors on one line: "position": [0.0, 1.5, -2.0] instead of five. A scan rather than std::regex, whose libstdc++
 // version recurses once per element and overflowed the stack on a long array; text inside JSON strings is left alone.
@@ -146,6 +147,8 @@ GLuint textureIn(const Material &material, TextureSlot slot) {
     return material.getMetallicRoughness();
   case TextureSlot::Occlusion:
     return material.getOcclusion();
+  case TextureSlot::Height:
+    return material.getHeight();
   }
   return 0;
 }
@@ -685,6 +688,8 @@ std::optional<SceneSerializer::json> SceneSerializer::saveModel(Entity entity) c
         part["screenReflections"] = now.screenReflections();
       if (now.getRefraction() > 0.0f || before.getRefraction() > 0.0f)
         part["refraction"] = now.getRefraction();
+      if (now.getHeightScale() != before.getHeightScale())
+        part["heightScale"] = now.getHeightScale();
       if (now.getShaderPath() != before.getShaderPath() || !sameShaderParams(now, before)) {
         part["shader"] = now.getShaderPath();
         json params = json::object();
@@ -770,6 +775,8 @@ void SceneSerializer::loadModel(Entity entity, const json &data) {
       resources.setUnlit(entity, index, part["unlit"].get<bool>());
     if (part.contains("screenReflections") && part["screenReflections"].is_boolean())
       resources.setScreenReflections(entity, index, part["screenReflections"].get<bool>());
+    if (part.contains("heightScale") && part["heightScale"].is_number())
+      resources.setHeightScale(entity, index, part["heightScale"].get<float>());
     if (part.contains("refraction") && part["refraction"].is_number())
       resources.setRefraction(entity, index, part["refraction"].get<float>());
     // Scenes saved before PBR have the Blinn-Phong exponent; "roughness" wins when both are there

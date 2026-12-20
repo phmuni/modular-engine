@@ -1,5 +1,5 @@
 #pragma once
-// Material files (assets/materials/*.mat.json): a shader with its values, the base color, the five textures and the
+// Material files (assets/materials/*.mat.json): a shader with its values, the base color, the six textures and the
 // PBR values, shared by every model part that names the file (see ResourceSystem::loadMaterialFile).
 //
 // {
@@ -7,11 +7,12 @@
 //   "shader": "shaders/examples/water.glsl",          // omitted: the standard shader
 //   "shaderParams": {"waveHeight": 0.4},
 //   "color": [1, 1, 1, 1],          // tints the diffuse texture; without one it is the color itself (alpha optional)
-//   "textures": {"diffuse": "...", "normal": "...", "emission": "...", "metallicRoughness": "...", "occlusion": "..."},
+//   "textures": {"diffuse": "...", "normal": "...", "emission": "...", "metallicRoughness": "...", "occlusion": "...",
+//                "height": "..."},     // height: white high, black heightScale below (standard shader only)
 //   "metallic": 0, "roughness": 0.5, "occlusionStrength": 1,
 //   "emission": {"color": [0, 0, 0], "strength": 0},
 //   "alpha": "opaque" | "mask" | "blend", "alphaCutoff": 0.5,
-//   "doubleSided": false, "unlit": false, "screenReflections": true, "refraction": 0
+//   "doubleSided": false, "unlit": false, "screenReflections": true, "refraction": 0, "heightScale": 0.02
 // }
 // Texture paths are relative to assets/, like a scene's.
 
