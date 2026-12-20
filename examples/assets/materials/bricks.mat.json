@@ -1,0 +1,13 @@
+{
+  "format": "modular-engine-material",
+  "version": 1,
+  "color": [1, 1, 1, 1],
+  "textures": {
+    "diffuse": "textures/bricks/bricks_color.png",
+    "normal": "textures/bricks/bricks_normal.png",
+    "height": "textures/bricks/bricks_height.png"
+  },
+  "metallic": 0,
+  "roughness": 0.85,
+  "heightScale": 0.03
+}

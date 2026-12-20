@@ -61,7 +61,8 @@ CASES = {
     "scene-streaming": ["scene", "../examples/assets/games/knight/scenes/streaming.json"],  # the hub with the first area streamed in (area A, 20 away)
     "scene-dungeon": ["scene", "../examples/assets/scenes/dungeon.json"],  # rooms and corridors of walls with ~400 props, most hidden (occlusion culling)
     "scene-many-lights":["scene", "../examples/assets/scenes/many_lights.json"],  # 180 colored point lights (clustered), 5 with shadows, metal and rough balls
-    "scene-ssr": ["scene", "../examples/assets/scenes/ssr.json"],  # dark wet stone hall with polished metal strip, pillars and emissive torches (SSR)
+    "scene-ssr": ["scene", "../examples/assets/scenes/ssr.json"],
+    "scene-parallax": ["scene", "../examples/assets/scenes/parallax.json"],  # brick floor and walls with a height map; the right wall flat (heightScale 0) to compare  # dark wet stone hall with polished metal strip, pillars and emissive torches (SSR)
     "scene-area-sky": ["scene", "../examples/assets/scenes/area_sky.json"],  # two adjacent areas with different skies and an area-added sun with shadows
     "scene-taa": ["scene", "../examples/assets/games/knight/scenes/character.json", "--script", "../tools/smoke/taa_on.lua"],  # the knight with TAA at native resolution
     "scene-taau": ["scene", "../examples/assets/games/knight/scenes/character.json", "--script", "../tools/smoke/taau_on.lua"],  # the knight with TAAU at render scale 0.67

@@ -1,0 +1,189 @@
+{
+  "format": "modular-engine-scene",
+  "version": 4,
+  "entities": [
+    {
+      "name": "Camera",
+      "components": {
+        "Transform": {},
+        "Camera": {
+          "active": true,
+          "position": [
+            0,
+            1.5,
+            3.6
+          ],
+          "pitch": -14,
+          "yaw": 0,
+          "fov": 60
+        }
+      }
+    },
+    {
+      "name": "Sky",
+      "components": {
+        "Skybox": {
+          "color": [
+            0.55,
+            0.65,
+            0.8
+          ],
+          "ambientColor": [
+            0.75,
+            0.8,
+            0.9
+          ],
+          "ambientIntensity": 0.25
+        }
+      }
+    },
+    {
+      "name": "Sun",
+      "components": {
+        "Transform": {},
+        "Light": {
+          "type": "directional",
+          "direction": [
+            0.55,
+            -0.6,
+            -0.55
+          ],
+          "color": [
+            1,
+            0.95,
+            0.85
+          ],
+          "intensity": 1.6,
+          "castShadows": true
+        }
+      }
+    },
+    {
+      "name": "Lamp",
+      "components": {
+        "Transform": {
+          "position": [
+            -1.2,
+            2.6,
+            0.5
+          ]
+        },
+        "Light": {
+          "type": "point",
+          "color": [
+            1,
+            0.75,
+            0.45
+          ],
+          "intensity": 2.5,
+          "range": 9
+        }
+      }
+    },
+    {
+      "name": "Floor (height map)",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            -90,
+            0,
+            0
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/panel/panel.obj",
+          "parts": [
+            {
+              "part": 0,
+              "material": "../assets/materials/bricks.mat.json"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Back wall (height map)",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            2,
+            -2
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/panel/panel.obj",
+          "parts": [
+            {
+              "part": 0,
+              "material": "../assets/materials/bricks.mat.json"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Left wall (height map)",
+      "components": {
+        "Transform": {
+          "position": [
+            -2,
+            2,
+            0
+          ],
+          "rotation": [
+            0,
+            90,
+            0
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/panel/panel.obj",
+          "parts": [
+            {
+              "part": 0,
+              "material": "../assets/materials/bricks.mat.json"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Right wall (flat: heightScale 0)",
+      "components": {
+        "Transform": {
+          "position": [
+            2,
+            2,
+            0
+          ],
+          "rotation": [
+            0,
+            -90,
+            0
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/panel/panel.obj",
+          "parts": [
+            {
+              "part": 0,
+              "material": "../assets/materials/bricks.mat.json",
+              "heightScale": 0.0
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

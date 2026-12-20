@@ -26,6 +26,7 @@ examples/assets/models/*
 !examples/assets/models/tentacle/
 !examples/assets/models/knight/
 !examples/assets/models/banner/
+!examples/assets/models/panel/
 
 # Temporary files
 *.log
@@ -36,6 +37,7 @@ examples/assets/models/*
 !examples/assets/models/spaceship/*.obj
 !examples/assets/models/tree/*.obj
 !examples/assets/models/house/*.obj
+!examples/assets/models/panel/*.obj
 !examples/assets/models/alien/*.glb
 !examples/assets/models/tentacle/*.glb
 !examples/assets/models/knight/*.glb
