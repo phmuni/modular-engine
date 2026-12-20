@@ -52,7 +52,22 @@ def find_tests(binary):
     return tests
 
 
+# The display may not be up yet when the first tests start (xvfb on the Linux runners: "x11 not available"). The engine
+# then stops at once with this line before running anything: run that test once more after a pause, never a real failure.
+NO_DISPLAY_MARKER = "[Window System] Failed to initialize SDL"
+
+
 def run_test(binary, test, timeout_seconds=TIMEOUT_SECONDS):
+    name, passed, seconds, output = run_test_once(binary, test, timeout_seconds)
+    if not passed and NO_DISPLAY_MARKER in output:
+        time.sleep(2)
+        name, passed, retry_seconds, retry_output = run_test_once(binary, test, timeout_seconds)
+        seconds += retry_seconds
+        output = output + "\n(no display at the first try: ran again)\n" + retry_output
+    return name, passed, seconds, output
+
+
+def run_test_once(binary, test, timeout_seconds):
     name, argument = test
     start = time.time()
     try:
