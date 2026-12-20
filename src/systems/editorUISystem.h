@@ -22,6 +22,7 @@
 #include <random>
 #include <string>
 #include "systems/editor/assetHistory.h"
+#include "systems/editor/shaderGraphView.h"
 #include "systems/editor/animatorDocument.h"
 #include <unordered_set>
 #include <vector>
@@ -193,6 +194,16 @@ public:
   void keepSettingsInMemory();
   const AnimatorDocument &animatorDocument() const { return m_animator; }
   bool animatorOwnsKeys() const { return m_animatorKeys; }
+  // The Shader Graph window (editor/shaderGraphWindow.cpp): opens a .shadergraph.json in it (asking first about unsaved
+  // edits of the one shown). Edits run live in the scene (ResourceSystem::previewCustomShader) until the window closes.
+  void openShaderGraph(Engine &engine, const std::string &asset);
+  void closeShaderGraph(Engine &engine); // drops unsaved edits: the scene goes back to the file
+  bool saveShaderGraph(Engine &engine);
+  bool shaderGraphShown() const { return m_showShaderGraph; }
+  ShaderGraphView &shaderGraphView() { return m_shaderGraph; }
+  // A new graph file in `folder` (relative to the assets), "New Shader Graph.shadergraph.json" or a free name like it;
+  // its asset path, or "" when it could not be written
+  static std::string createShaderGraphFile(const std::string &folder);
   void setSelection(std::vector<Entity> entities);
   // Gives every selected light a mode (Light::mode)
   void setSelectedLightModes(ComponentManager &componentManager, LightMode mode);
@@ -490,6 +501,16 @@ private:
   void renderAnimatorWindow(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   void requestAnimatorClose();
   void syncAnimatorGraph(Engine &engine); // the running machines take each valid edit (the file's name is the key)
+  void renderShaderGraphWindow(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  void renderShaderGraphCanvas(Engine &engine);
+  void renderShaderGraphSidebar(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  void renderShaderGraphDialogs(Engine &engine);
+  void sendShaderGraphPreview(Engine &engine, bool now);
+  bool loadShaderGraph(Engine &engine, const std::string &asset);
+  bool m_showShaderGraph = false;
+  bool m_shaderGraphKeys = false;  // the canvas has the keyboard (Delete): the editor's own shortcuts leave it alone
+  bool m_shaderGraphFocus = false; // bring the window to the front on its next draw
+  ShaderGraphView m_shaderGraph;
   bool m_showAnimator = false;
   AnimatorDocument m_animator;
   AnimatorView m_animatorView;

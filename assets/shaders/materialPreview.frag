@@ -1,7 +1,7 @@
 #version 410 core
 // The editor's material preview (materialPreview.h): the material's textures and values read as fragmentShader.frag
 // reads them, lit by a fixed studio (two lights and a soft gradient around), so a preview looks the same in any scene.
-// A custom shader's surface() is not run: its material's own values show.
+// A custom shader's surface() and vertex() run in the CUSTOM_SURFACE variant (MaterialPreview compiles one per file).
 in vec3 FragPos;
 in vec3 Normal;
 in vec2 TexCoords;
@@ -29,6 +29,29 @@ uniform int blend;         // transparent: its alpha goes out, over the panel be
 uniform vec3 viewPos;
 
 const float PI = 3.14159265;
+
+#ifdef CUSTOM_SURFACE
+// What fragmentShader.frag gives a custom shader's surface() (cutBelow is a plain cut here)
+void cutBelow(float value, float threshold) {
+    if (value < threshold)
+        discard;
+}
+uniform float time;
+struct Surface {
+    vec3 albedo;
+    float alpha;
+    vec3 emission;
+    float metallic;
+    float roughness;
+    float occlusion;
+    float refraction;
+    vec3 normal;
+    vec2 uv;
+    vec3 worldPos;
+    vec3 viewDir;
+};
+//@CUSTOM_SURFACE_CODE
+#endif
 
 vec3 toLinear(vec3 c) { return pow(max(c, vec3(0.0)), vec3(2.2)); }
 
@@ -101,6 +124,27 @@ void main() {
         N = normalize(mat3(tangent, bitangent, N) * mapped);
     }
     vec3 V = normalize(viewPos - FragPos);
+#ifdef CUSTOM_HAS_SURFACE
+    Surface surf;
+    surf.albedo = base.rgb;
+    surf.alpha = base.a;
+    surf.emission = vec3(0.0);
+    surf.metallic = metallic;
+    surf.roughness = roughness;
+    surf.occlusion = occlusion;
+    surf.refraction = 0.0;
+    surf.normal = N;
+    surf.uv = TexCoords;
+    surf.worldPos = FragPos;
+    surf.viewDir = V;
+    surface(surf);
+    base = vec4(surf.albedo, surf.alpha);
+    N = normalize(surf.normal);
+    metallic = clamp(surf.metallic, 0.0, 1.0);
+    roughness = clamp(surf.roughness, 0.04, 1.0);
+    occlusion = clamp(surf.occlusion, 0.0, 1.0);
+    emission += toLinear(surf.emission);
+#endif
     vec3 albedo = toLinear(base.rgb);
 
     vec3 color;

@@ -17,7 +17,7 @@ public:
 
   // What the user did that the editor has to carry out
   struct Event {
-    enum class Type { None, Open, SelectInstances, CreateMaterial, Extract, CreateMaterialFromTextureSet } type =
+    enum class Type { None, Open, SelectInstances, CreateMaterial, CreateShaderGraph, Extract, CreateMaterialFromTextureSet } type =
         Type::None;
     std::string path; // relative to the assets folder, e.g. "prefabs/coin.json"
     Kind kind = Kind::Other;

@@ -459,6 +459,14 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
     }
     if (ImGui::MenuItem("Animator", nullptr, m_showAnimator))
       toggleAnimator();
+    if (ImGui::MenuItem("Shader Graph", nullptr, m_showShaderGraph)) {
+      if (!m_showShaderGraph)
+        m_showShaderGraph = m_shaderGraphFocus = true;
+      else if (m_shaderGraph.dirty())
+        m_shaderGraph.ask = ShaderGraphView::Ask::Close;
+      else
+        closeShaderGraph(engine);
+    }
     ImGui::EndMenu();
   }
 
@@ -686,6 +694,8 @@ std::vector<std::string> EditorUISystem::unsavedChanges(Engine &engine) const {
   }
   if (m_animator.isOpen() && m_animator.dirty())
     items.push_back("Animator " + m_animator.file());
+  if (m_shaderGraph.dirty())
+    items.push_back("Shader graph " + m_shaderGraph.asset);
   std::sort(items.begin() + static_cast<long>(engine.dirtyScenes().size()), items.end());
   return items;
 }
@@ -714,7 +724,7 @@ void EditorUISystem::renderQuitDialog(Engine &engine) {
     ImGui::BulletText("%s", item.c_str());
   // The ragdoll and animator files are saved from their own panels, which know what to write
   const bool onlyScenesAndMaterials = std::none_of(items.begin(), items.end(), [](const std::string &item) {
-    return item.rfind("Ragdoll ", 0) == 0 || item.rfind("Animator ", 0) == 0;
+    return item.rfind("Ragdoll ", 0) == 0 || item.rfind("Animator ", 0) == 0 || item.rfind("Shader graph ", 0) == 0;
   });
   const bool untitled = engine.isSceneDirty("") && engine.getScenePath().empty();
   auto quit = [&]() {
@@ -742,7 +752,7 @@ void EditorUISystem::renderQuitDialog(Engine &engine) {
   ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && (!onlyScenesAndMaterials || untitled))
     ImGui::SetTooltip(untitled ? "The scene has no file yet: Cancel and use Save As"
-                               : "Save the ragdoll and animator files from their panels, or quit without saving");
+                               : "Save the ragdoll, animator and shader graph files from their panels, or quit without saving");
   ImGui::SameLine();
   if (ImGui::Button("Quit without saving"))
     quit();

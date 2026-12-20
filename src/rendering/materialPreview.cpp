@@ -17,6 +17,9 @@ namespace {
 constexpr const char *kVertex = "../assets/shaders/materialPreview.vert";
 constexpr const char *kFragment = "../assets/shaders/materialPreview.frag";
 constexpr int kRings = 48, kSectors = 96;
+constexpr int kFirstCustomUnit = 5; // after the material's five
+constexpr int kMaxCustomTextures = 4;
+constexpr int kUnits = kFirstCustomUnit + kMaxCustomTextures; // the units a preview binds (put back afterwards)
 
 void mix(uint64_t &hash, const void *data, size_t size) {
   const auto *bytes = static_cast<const unsigned char *>(data);
@@ -49,10 +52,40 @@ MaterialPreview::~MaterialPreview() {
     glDeleteTextures(1, &m_white);
 }
 
-GLuint MaterialPreview::request(uint32_t materialHandle) {
+GLuint MaterialPreview::request(uint32_t materialHandle, bool live) {
   Entry &entry = m_entries[materialHandle];
   entry.wantedFrame = m_frame;
+  if (live)
+    entry.liveFrame = m_frame;
   return entry.texture;
+}
+
+Shader *MaterialPreview::customVariant(ResourceSystem &resources, const std::string &path) {
+  const CustomShader *custom = resources.findCustomShader(path);
+  if (!custom || !custom->ok)
+    return nullptr;
+  std::string source = custom->code.vertexStage;
+  source += '\0';
+  source += custom->code.fragmentStage;
+  if (auto found = m_custom.find(path); found != m_custom.end() && found->second.source == source)
+    return found->second.shader.get(); // made from this source already (null: it did not compile here)
+  CustomVariant &variant = m_custom[path];
+  variant.source = std::move(source);
+  std::string defines = "#define CUSTOM_SURFACE\n";
+  if (custom->code.hasSurface)
+    defines += "#define CUSTOM_HAS_SURFACE\n";
+  if (custom->code.hasVertex)
+    defines += "#define CUSTOM_HAS_VERTEX\n";
+  ShaderInjection injection{path + " (material preview)", custom->code.vertexStage, custom->code.fragmentStage};
+  variant.shader = std::make_unique<Shader>(EngineConfig::resolvePath(kVertex), EngineConfig::resolvePath(kFragment),
+                                            defines, injection);
+  if (variant.shader->getShaderID() == 0) {
+    LOG_W("[MaterialPreview] %s does not compile in the preview (it may use something only the lit shader has): its "
+          "material's own values show",
+          path.c_str());
+    variant.shader.reset();
+  }
+  return variant.shader.get();
 }
 
 uint64_t MaterialPreview::materialHash(ResourceSystem &resources, uint32_t materialHandle) {
@@ -72,6 +105,20 @@ uint64_t MaterialPreview::materialHash(ResourceSystem &resources, uint32_t mater
   mixValue(hash, material.getAlphaMode());
   mixValue(hash, material.getAlphaCutoff());
   mixValue(hash, material.isUnlit());
+  // A custom shader: its code (a graph edited live) and the values the material gives it
+  if (!material.getShaderPath().empty()) {
+    mix(hash, material.getShaderPath().data(), material.getShaderPath().size());
+    if (const CustomShader *custom = resources.findCustomShader(material.getShaderPath()); custom && custom->ok) {
+      mix(hash, custom->code.vertexStage.data(), custom->code.vertexStage.size());
+      mix(hash, custom->code.fragmentStage.data(), custom->code.fragmentStage.size());
+    }
+    for (const auto &[name, param] : material.getShaderParams()) {
+      mix(hash, name.data(), name.size());
+      const glm::vec4 value = shaderValueAsVec4(param.value);
+      mixValue(hash, value);
+      mixValue(hash, param.texture);
+    }
+  }
   return hash;
 }
 
@@ -169,7 +216,7 @@ void MaterialPreview::update(ResourceSystem &resources, int budget) {
     if (entry.wantedFrame + 1 < m_frame)
       continue;
     const uint64_t hash = materialHash(resources, handle);
-    if (!entry.texture || hash != entry.hash)
+    if (!entry.texture || hash != entry.hash || entry.liveFrame + 1 >= m_frame)
       stale.emplace_back(handle, hash);
   }
   if (stale.empty() || !ensureResources())
@@ -205,8 +252,8 @@ void MaterialPreview::update(ResourceSystem &resources, int budget) {
   GLint depthFunc = GL_LESS, cullFace = GL_BACK;
   glGetIntegerv(GL_DEPTH_FUNC, &depthFunc);
   glGetIntegerv(GL_CULL_FACE_MODE, &cullFace);
-  GLint bound[5];
-  for (int unit = 0; unit < 5; ++unit) {
+  GLint bound[kUnits];
+  for (int unit = 0; unit < kUnits; ++unit) {
     glActiveTexture(GL_TEXTURE0 + unit);
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound[unit]);
   }
@@ -217,7 +264,7 @@ void MaterialPreview::update(ResourceSystem &resources, int budget) {
       entry.hash = stale[i].second;
   }
 
-  for (int unit = 0; unit < 5; ++unit) {
+  for (int unit = 0; unit < kUnits; ++unit) {
     glActiveTexture(GL_TEXTURE0 + unit);
     glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(bound[unit]));
   }
@@ -293,7 +340,10 @@ bool MaterialPreview::draw(ResourceSystem &resources, uint32_t materialHandle, E
   const glm::vec3 eye(0.0f, 0.35f, 3.1f);
   const glm::mat4 view = glm::lookAt(eye, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
   const glm::mat4 projection = glm::perspective(glm::radians(40.0f), 1.0f, 0.1f, 10.0f);
-  Shader &shader = *m_shader;
+  // A custom shader's variant when it compiles here, else the plain preview (the material's own values)
+  const CustomShader *custom = material.getShaderPath().empty() ? nullptr : resources.findCustomShader(material.getShaderPath());
+  Shader *variant = custom ? customVariant(resources, material.getShaderPath()) : nullptr;
+  Shader &shader = variant ? *variant : *m_shader;
   shader.use();
   shader.setMat4("viewProjection", projection * view);
   shader.setVec3("viewPos", eye);
@@ -315,6 +365,25 @@ bool MaterialPreview::draw(ResourceSystem &resources, uint32_t materialHandle, E
   shader.setInt("unlit", material.isUnlit() ? 1 : 0);
   shader.setFloat("alphaCutoff", material.getAlphaMode() == AlphaMode::Mask ? material.getAlphaCutoff() : -1.0f);
   shader.setInt("blend", blending ? 1 : 0);
+  if (variant) {
+    shader.setFloat("time", static_cast<float>(SDL_GetTicksNS() % 3600000000000ull) * 1e-9f);
+    int unit = kFirstCustomUnit;
+    for (const ShaderParamDecl &decl : custom->code.params) {
+      const auto found = material.getShaderParams().find(decl.name);
+      const ShaderParam *param = found == material.getShaderParams().end() ? nullptr : &found->second;
+      const glm::vec4 value = param ? shaderValueAsVec4(param->value) : decl.defaultValue;
+      switch (decl.type) {
+      case ShaderParamType::Float: shader.setFloat(decl.name, value.x); break;
+      case ShaderParamType::Vec2: shader.setVec2(decl.name, glm::vec2(value)); break;
+      case ShaderParamType::Vec3: shader.setVec3(decl.name, glm::vec3(value)); break;
+      case ShaderParamType::Vec4: shader.setVec4(decl.name, value); break;
+      case ShaderParamType::Texture:
+        if (unit < kUnits)
+          shader.setTex(decl.name, param && param->texture ? param->texture : m_white, unit++, GL_TEXTURE_2D, false);
+        break;
+      }
+    }
+  }
   glBindVertexArray(m_vao);
   glDrawElements(GL_TRIANGLES, m_indexCount, GL_UNSIGNED_INT, nullptr);
 

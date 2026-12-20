@@ -291,6 +291,7 @@ void EditorUISystem::buildDefaultLayout(ImGuiID dockSpace, float width, float he
   ImGui::DockBuilderDockWindow("Assets", bottom);
   ImGui::DockBuilderDockWindow("Profiler", bottom); // a tab beside Assets, until it is opened
   ImGui::DockBuilderDockWindow("Animator", bottom); // likewise
+  ImGui::DockBuilderDockWindow("Shader Graph", bottom);
   ImGui::DockBuilderDockWindow(kGamePanel, center);
   ImGui::DockBuilderFinish(dockSpace);
 }
@@ -1088,6 +1089,10 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     }
   } else
     m_animatorKeys = false;
+  if (panels && (m_showShaderGraph || m_shaderGraph.ask != ShaderGraphView::Ask::None))
+    renderShaderGraphWindow(engine, systemManager, componentManager);
+  else
+    m_shaderGraphKeys = false;
   renderPlayToolbar(engine, systemManager);
   m_gizmoShown = false;
   updateBodyGrab(engine);
@@ -1175,8 +1180,8 @@ void EditorUISystem::handleEditShortcuts(Engine &engine, SystemManager &systemMa
   }
   if (io.WantTextInput || io.KeyAlt || systemManager.getSystem<CameraSystem>().isNavigating())
     return;
-  if (m_animatorKeys)
-    return; // the Animator canvas takes Delete and Ctrl+C/V/D for its own selection (renderAnimatorWindow)
+  if (m_animatorKeys || m_shaderGraphKeys)
+    return; // the Animator and Shader Graph canvases take Delete (and Ctrl+C/V/D) for their own selection
   if (io.KeyCtrl && !io.KeyShift) {
     if (ImGui::IsKeyPressed(ImGuiKey_D, false))
       duplicateSelected(engine, systemManager, componentManager);
@@ -6416,7 +6421,13 @@ bool EditorUISystem::renderModelInspector(Engine &engine, Entity entity, Compone
         chosen = dropped;
       if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Standard: the engine's lit shader. A .glsl file adds its surface() and/or vertex() to it\n"
-                          "(see shaders/examples); drop one from the asset browser or pick it here.");
+                          "(see shaders/examples), a .shadergraph.json does it with nodes; drop one from the asset\n"
+                          "browser or pick it here.");
+      if (isShaderGraphPath(current)) {
+        ImGui::SameLine();
+        if (ImGui::Button("Edit graph"))
+          openShaderGraph(engine, current);
+      }
       if (chosen && *chosen != current)
         editPart(i, [&]() { resourceSystem.setShader(entity, part, *chosen); });
 

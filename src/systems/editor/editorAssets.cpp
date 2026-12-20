@@ -125,6 +125,18 @@ void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManag
     }
     return;
   }
+  if (event.type == AssetBrowser::Event::Type::CreateShaderGraph) {
+    const std::string created = createShaderGraphFile(event.path);
+    if (!created.empty()) {
+      m_assets.refresh();
+      m_assets.reveal(created);
+      openShaderGraph(engine, created);
+      setStatus("Created " + created);
+    } else {
+      setStatus("Could not create a shader graph file", true);
+    }
+    return;
+  }
   if (event.type == AssetBrowser::Event::Type::Extract) {
     if (event.path.empty() || std::filesystem::path(event.path).is_absolute()) {
       setStatus("Extract only works on models inside the assets folder", true);
@@ -162,6 +174,12 @@ void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManag
     break;
   case Kind::Animator:
     openAnimator(event.path, -1);
+    break;
+  case Kind::Shader:
+    if (isShaderGraphPath(event.path))
+      openShaderGraph(engine, event.path);
+    else
+      openInEditor(EngineConfig::resolveAsset(event.path));
     break;
   case Kind::Model:
   case Kind::Prefab: {

@@ -104,6 +104,8 @@ void EditorUISystem::commitAssetEdit(Engine &engine) {
                                        true, engine.undoSequence());
   } else if (step.kind == "animator" && m_animator.isOpen()) {
     pushed = m_assetHistory.commitEdit(m_animator.document(), m_animator.dirty(), true, engine.undoSequence());
+  } else if (step.kind == "shadergraph" && m_shaderGraph.isOpen() && m_shaderGraph.asset == step.asset) {
+    pushed = m_assetHistory.commitEdit(m_shaderGraph.json(), m_shaderGraph.dirty(), true, engine.undoSequence());
   } else {
     m_assetHistory.cancelEdit();
   }
@@ -133,6 +135,18 @@ void EditorUISystem::undoOrRedo(Engine &engine, bool redo) {
 // Puts an asset step's state back in memory (the files are not touched: Save writes them)
 void EditorUISystem::applyAssetStep(Engine &engine, const AssetHistory::Step &step, bool undo) {
   const bool dirty = undo ? step.dirtyBefore : step.dirtyAfter;
+  if (step.kind == "shadergraph") {
+    // The Shader Graph window's graph, as it was (it compiles and runs again on the window's next draw)
+    if (m_shaderGraph.isOpen() && m_shaderGraph.asset == step.asset) {
+      std::string error;
+      shaderGraphFromJson(std::any_cast<std::string>(undo ? step.before : step.after), m_shaderGraph.graph, error);
+      if (!m_shaderGraph.graph.find(m_shaderGraph.selected))
+        m_shaderGraph.selected = 0;
+      m_shaderGraph.dragPort = -1;
+      m_shaderGraph.movingNode = false;
+    }
+    return;
+  }
   if (step.kind == "animator") {
     // The Animator window's document: the whole file as it was (the running machines follow in syncAnimatorGraph)
     m_animator.restore(std::any_cast<nlohmann::ordered_json>(undo ? step.before : step.after));

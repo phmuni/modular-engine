@@ -70,6 +70,10 @@ struct CustomShader {
   // to rigid/skinned motion).
   uint32_t motionHandle = 0;
   bool motionFailed = false;
+  // Text the editor gives while a shader graph is edited (previewCustomShader): used instead of the file, which is
+  // then not watched, until the preview ends
+  std::optional<std::string> preview;
+  std::string lastError; // why the last refresh failed (empty when it compiled)
 };
 
 class ResourceSystem : public BaseSystem {
@@ -217,6 +221,12 @@ public:
   // Compiles again the files that changed on disk since they were read (a fixed typo shows at once; an edit that does
   // not compile is logged and the last good version keeps running). Returns whether any shader changed.
   bool reloadChangedShaders();
+  // The editor's live preview of a shader graph: `text` (surface shader text) runs for every material using `path`
+  // instead of what the file says, until endShaderPreview. Returns whether it compiled; when it does not, the last
+  // version that did keeps running and lastError says why.
+  bool previewCustomShader(const std::string &path, const std::string &text);
+  // Back to the file (after Save it is the same text; after closing without saving, the saved version)
+  void endShaderPreview(const std::string &path);
   // Counts every change of which shader a material draws with, so the renderer groups its draws again
   uint32_t shaderRevision() const { return m_shaderRevision; }
 

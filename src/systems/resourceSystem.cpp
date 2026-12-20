@@ -8,6 +8,7 @@
 #include "foundation/core/logger.h"
 #include "foundation/ecs/componentManager.h"
 #include "rendering/resources/customShader.h"
+#include "rendering/resources/shaderGraph.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/modelExtract.h"
@@ -1088,27 +1089,43 @@ const CustomShader *ResourceSystem::findCustomShader(std::string_view path) cons
 
 bool ResourceSystem::refreshCustomShader(CustomShader &custom) {
   custom.modified = modifiedTime(custom.diskPath);
-  std::ifstream file(custom.diskPath);
-  if (!file.is_open()) {
-    LOG_E("[Shader] %s: cannot open %s", custom.path.c_str(), custom.diskPath.c_str());
+  const auto failed = [&custom](const std::string &why) {
+    custom.lastError = why;
+    LOG_E("[Shader] %s: %s", custom.path.c_str(), why.c_str());
     return false;
+  };
+  std::string source;
+  if (custom.preview) {
+    source = *custom.preview;
+  } else {
+    std::ifstream file(custom.diskPath);
+    if (!file.is_open())
+      return failed("cannot open " + custom.diskPath);
+    std::ostringstream text;
+    text << file.rdbuf();
+    source = text.str();
+    // A shader graph: its nodes make the surface shader text
+    if (isShaderGraphPath(custom.path)) {
+      ShaderGraph graph;
+      std::string error;
+      if (!shaderGraphFromJson(source, graph, error))
+        return failed("not a shader graph (" + error + ")");
+      const ShaderGraphCompile compiled = compileShaderGraph(graph, custom.path);
+      if (!compiled.error.empty())
+        return failed(compiled.error);
+      source = compiled.code;
+    }
   }
-  std::ostringstream text;
-  text << file.rdbuf();
 
-  CustomShaderCode code = parseCustomShader(text.str());
-  if (!code.error.empty()) {
-    LOG_E("[Shader] %s: %s", custom.path.c_str(), code.error.c_str());
-    return false;
-  }
+  CustomShaderCode code = parseCustomShader(source);
+  if (!code.error.empty())
+    return failed(code.error);
   const int textureCount = static_cast<int>(std::count_if(
       code.params.begin(), code.params.end(),
       [](const ShaderParamDecl &param) { return param.type == ShaderParamType::Texture; }));
-  if (textureCount > 4) {
-    LOG_E("[Shader] %s: declares %d texture parameters (maximum is 4); %s", custom.path.c_str(), textureCount,
-          custom.ok ? "the last working version keeps running" : "its materials use the standard shader");
-    return false;
-  }
+  if (textureCount > 4)
+    return failed("declares " + std::to_string(textureCount) + " texture parameters (maximum is 4); " +
+                  (custom.ok ? "the last working version keeps running" : "its materials use the standard shader"));
   std::unique_ptr<Shader> normal = buildCustomShader(custom, code, false);
   std::unique_ptr<Shader> mask;
   if (normal && custom.maskHandle)
@@ -1116,11 +1133,9 @@ bool ResourceSystem::refreshCustomShader(CustomShader &custom) {
   std::unique_ptr<Shader> transparent;
   if (normal && custom.transparentHandle)
     transparent = buildCustomShader(custom, code, false, true);
-  if (!normal || (custom.maskHandle && !mask) || (custom.transparentHandle && !transparent)) {
-    LOG_E("[Shader] %s did not compile%s", custom.path.c_str(),
-          custom.ok ? "; the last working version keeps running" : "; its materials use the standard shader");
-    return false;
-  }
+  if (!normal || (custom.maskHandle && !mask) || (custom.transparentHandle && !transparent))
+    return failed(std::string("did not compile (see the log)") +
+                  (custom.ok ? "; the last working version keeps running" : "; its materials use the standard shader"));
 
   // The shadow variant is separate: if it does not compile, the shader still draws and its parts cast the shadow of
   // their original geometry, as before it existed
@@ -1135,6 +1150,7 @@ bool ResourceSystem::refreshCustomShader(CustomShader &custom) {
 
   custom.code = std::move(code);
   custom.ok = true;
+  custom.lastError.clear();
   if (shadow) {
     if (!custom.shadowHandle)
       custom.shadowHandle = m_nextShader++;
@@ -1398,6 +1414,8 @@ bool ResourceSystem::reloadChangedShaders() {
     }
   }
   for (auto &[path, custom] : m_customShaders) {
+    if (custom.preview && !litFilesChanged)
+      continue; // the editor's text runs, not the file
     const auto time = modifiedTime(custom.diskPath);
     if (!litFilesChanged && (time == custom.modified || time == std::filesystem::file_time_type{}))
       continue;
@@ -1410,4 +1428,37 @@ bool ResourceSystem::reloadChangedShaders() {
     changed = true;
   }
   return changed;
+}
+
+bool ResourceSystem::previewCustomShader(const std::string &path, const std::string &text) {
+  const std::string key = canonicalShaderPath(path);
+  auto [it, added] = m_customShaders.try_emplace(key);
+  CustomShader &custom = it->second;
+  if (added) {
+    custom.path = key;
+    custom.diskPath = EngineConfig::resolveAsset(key);
+  }
+  custom.preview = text;
+  if (!refreshCustomShader(custom))
+    return false;
+  for (auto &[handle, material] : m_materials)
+    if (material->getShaderPath() == key)
+      useShaderOf(*material);
+  ++m_shaderRevision;
+  return true;
+}
+
+void ResourceSystem::endShaderPreview(const std::string &path) {
+  auto it = m_customShaders.find(canonicalShaderPath(path));
+  if (it == m_customShaders.end() || !it->second.preview)
+    return;
+  it->second.preview.reset();
+  // The file again; if it does not compile, its materials use the standard shader, as when such a file is first
+  // loaded (not the preview's text, which nothing on disk says any more)
+  if (!refreshCustomShader(it->second))
+    it->second.ok = false;
+  for (auto &[handle, material] : m_materials)
+    if (material->getShaderPath() == it->first)
+      useShaderOf(*material);
+  ++m_shaderRevision;
 }

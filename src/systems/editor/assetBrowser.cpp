@@ -4,6 +4,7 @@
 
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
+#include "rendering/resources/shaderGraph.h"
 #include <SDL3/SDL_clipboard.h>
 #include <SDL3/SDL_misc.h>
 #include <algorithm>
@@ -49,6 +50,8 @@ AssetBrowser::Kind AssetBrowser::classify(const std::string &relativePath) {
     return Kind::Model;
   if (extension == ".json") {
     const std::string name = lower(fs::path(relativePath).filename().generic_string());
+    if (name.size() > 17 && name.compare(name.size() - 17, 17, ".shadergraph.json") == 0)
+      return Kind::Shader;
     if (name.size() > 9 && name.compare(name.size() - 9, 9, ".mat.json") == 0)
       return Kind::Material;
     // The folder it is in says what it is, the nearest of them winning: "scenes/a.json", and a game's own
@@ -402,7 +405,10 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
         case Kind::Prefab: ImGui::TextDisabled("Drop in the view to place it"); break;
         case Kind::Script: ImGui::TextDisabled("Drop on an entity to give it this script"); break;
         case Kind::Sound: ImGui::TextDisabled("Drop on an entity to give it this sound"); break;
-        case Kind::Shader: ImGui::TextDisabled("Drop on a part's Shader field (Material section)"); break;
+        case Kind::Shader:
+          ImGui::TextDisabled(isShaderGraphPath(entry.path) ? "Double-click to edit; drop on a part's Shader field"
+                                                             : "Drop on a part's Shader field (Material section)");
+          break;
         case Kind::Material: ImGui::TextDisabled("Drop on a model in the view, or on a part's Material field"); break;
         case Kind::Texture: ImGui::TextDisabled("Drop on a texture slot of a part (Material section)"); break;
         case Kind::Scene: ImGui::TextDisabled("Drop in the view to load it"); break;
@@ -438,6 +444,8 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
           if (ImGui::BeginMenu("Create")) {
             if (ImGui::MenuItem("Material"))
               event = {Event::Type::CreateMaterial, entry.path, Kind::Material};
+            if (ImGui::MenuItem("Shader Graph"))
+              event = {Event::Type::CreateShaderGraph, entry.path, Kind::Shader};
             ImGui::EndMenu();
           }
         }
@@ -469,6 +477,8 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
     if (ImGui::BeginMenu("Create")) {
       if (ImGui::MenuItem("Material"))
         event = {Event::Type::CreateMaterial, m_folder, Kind::Material};
+      if (ImGui::MenuItem("Shader Graph"))
+        event = {Event::Type::CreateShaderGraph, m_folder, Kind::Shader};
       ImGui::EndMenu();
     }
     ImGui::EndPopup();

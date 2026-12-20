@@ -12,10 +12,33 @@ out vec3 Normal;
 out vec2 TexCoords;
 out vec4 Tangent;
 
+#ifdef CUSTOM_SURFACE
+// A custom shader's vertex() (as in vertexShader.vert); the sphere is at the origin, so its space is the world's
+uniform float time;
+struct VertexData {
+    vec3 position;
+    vec3 normal;
+    vec2 uv;
+    vec3 localPosition;
+};
+//@CUSTOM_SURFACE_CODE
+#endif
+
 void main() {
     FragPos = aPos;
     Normal = aNormal;
     TexCoords = aTexCoords;
     Tangent = aTangent;
-    gl_Position = viewProjection * vec4(aPos, 1.0);
+#ifdef CUSTOM_HAS_VERTEX
+    VertexData vertexData;
+    vertexData.position = aPos;
+    vertexData.normal = aNormal;
+    vertexData.uv = aTexCoords;
+    vertexData.localPosition = aPos;
+    vertex(vertexData);
+    FragPos = vertexData.position;
+    Normal = normalize(vertexData.normal);
+    TexCoords = vertexData.uv;
+#endif
+    gl_Position = viewProjection * vec4(FragPos, 1.0);
 }
