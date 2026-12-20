@@ -46,6 +46,23 @@ compiled: `bin/` holds the engine's runner, which plays this folder. Read this f
 - In the game, `F2` opens the editor (select, move, edit components, save scenes and prefabs). Prefer telling the user to
   adjust visual placement there when exact positions matter.
 
+## The open editor: MCP tools
+
+While the user has the game open in the editor (any development run: not an exported game, not `--deterministic`), the
+engine serves MCP tools at `http://127.0.0.1:47621/mcp` (the next free port when another engine has it: the log says
+`[MCP] Listening on ...`). This project's `.mcp.json` (Claude Code), `.vscode/mcp.json` (VS Code) and `.cursor/mcp.json`
+(Cursor) point there. With them you can work on the live game instead of only its files:
+
+- `get_state` (play mode, open scenes and whether they are unsaved, the selection), `list_entities`, `get_entity`.
+- `set_components`, `create_entity`, `delete_entity`, `select`: edits the user sees at once, each one undo step in
+  the editor. They are not on disk until `scene` with `action: "save"`; ask the user before saving their scenes.
+- `run_lua`: runs Lua in the game's state with the whole API (`types/engine.lua`); returns values and what it printed.
+- `play_control` (play, stop, pause, resume), `screenshot` (the game view or the whole window), `get_log`.
+
+What a test (Play) changes is thrown away by Stop. The editor does not reread a scene file you edited on disk until it
+is opened again (`scene` with `action: "open"`): edit an open scene through the tools, or ask the user first. When no
+engine is open, the tools are not there: use the files and the command line below.
+
 ## Checking a change: run the game yourself
 
 The runner takes these options (from the project folder):

@@ -1,0 +1,8 @@
+{
+  "servers": {
+    "modular-engine": {
+      "type": "http",
+      "url": "http://127.0.0.1:47621/mcp"
+    }
+  }
+}

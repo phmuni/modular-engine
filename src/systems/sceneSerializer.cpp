@@ -348,6 +348,76 @@ void SceneSerializer::registerComponent(const std::string &key, SaveFn save, Loa
     m_serializers.push_back(Serializer{key, std::move(save), std::move(load), std::move(remove)});
 }
 
+std::vector<std::string> SceneSerializer::componentKeys() const {
+  std::vector<std::string> keys;
+  for (const Serializer &serializer : m_serializers)
+    keys.push_back(serializer.key);
+  return keys;
+}
+
+SceneSerializer::json SceneSerializer::entityComponents(Entity entity, const std::string &only) const {
+  json components = json::object();
+  if (!m_entityManager.isAlive(entity))
+    return components;
+  for (const Serializer &serializer : m_serializers) {
+    if ((!only.empty() && serializer.key != only) || !serializer.save)
+      continue;
+    try {
+      if (std::optional<json> value = serializer.save(entity))
+        components[serializer.key] = std::move(*value);
+    } catch (const std::exception &error) {
+      components[serializer.key] = {{"error", error.what()}};
+    }
+  }
+  if (only.empty() || only == "Parent")
+    if (const Parent *parent = m_componentManager.tryGet<Parent>(entity))
+      components["Parent"] = {{"entity", parent->entity}, {"bone", parent->bone}};
+  return components;
+}
+
+bool SceneSerializer::patchComponents(Entity entity, const json &patch, std::string &error) {
+  if (!m_entityManager.isAlive(entity)) {
+    error = "no entity " + std::to_string(entity);
+    return false;
+  }
+  if (!patch.is_object()) {
+    error = "components must be an object of component keys";
+    return false;
+  }
+  for (const auto &item : patch.items()) {
+    auto serializer = std::find_if(m_serializers.begin(), m_serializers.end(),
+                                   [&](const Serializer &candidate) { return candidate.key == item.key(); });
+    if (serializer == m_serializers.end()) {
+      error = "unknown component \"" + item.key() + "\"" +
+              (item.key() == "Parent" ? " (reparent with entity:setParent in run_lua)" : "");
+      return false;
+    }
+    if (item.value().is_null()) {
+      if (!serializer->remove) {
+        error = item.key() + " cannot be removed";
+        return false;
+      }
+      serializer->remove(entity);
+      continue;
+    }
+    if (!item.value().is_object()) {
+      error = item.key() + " must be an object (or null to remove it)";
+      return false;
+    }
+    json value = serializer->save ? serializer->save(entity).value_or(json::object()) : json::object();
+    if (!value.is_object())
+      value = json::object();
+    value.merge_patch(item.value());
+    try {
+      serializer->load(entity, value);
+    } catch (const std::exception &failure) {
+      error = item.key() + ": " + failure.what();
+      return false;
+    }
+  }
+  return true;
+}
+
 namespace {
 nlohmann::json fieldToJson(FieldKind kind, void *field) {
   switch (kind) {

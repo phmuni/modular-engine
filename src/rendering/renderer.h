@@ -9,7 +9,9 @@
 #include <SDL3/SDL.h>
 #include <glad/glad.h>
 #include <glm/glm.hpp>
+#include <cstdint>
 #include <string>
+#include <vector>
 
 class Mesh;
 struct Submesh;
@@ -156,6 +158,8 @@ public:
 
   // Saves the current back buffer as a BMP; call before endFrame()
   bool saveScreenshot(const std::string &path) const;
+  // The window's pixels as they are now (RGBA, opaque, rows from the top): what saveScreenshot writes
+  std::vector<uint8_t> readScreen(int &width, int &height) const;
 
   void setWireframe(bool enabled);
   // Back-face culling, on by default; double-sided materials turn it off while they draw

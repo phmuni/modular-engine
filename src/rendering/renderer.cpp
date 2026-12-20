@@ -322,9 +322,9 @@ GLuint Renderer::getPointShadowMap() const {
 
 GLuint Renderer::getDepthMap() const { return m_depthMap; }
 
-bool Renderer::saveScreenshot(const std::string &path) const {
-  const int width = m_screenWidth;
-  const int height = m_screenHeight;
+std::vector<uint8_t> Renderer::readScreen(int &width, int &height) const {
+  width = m_screenWidth;
+  height = m_screenHeight;
   const int stride = width * 4;
   std::vector<uint8_t> pixels(static_cast<size_t>(stride) * height);
 
@@ -341,6 +341,13 @@ bool Renderer::saveScreenshot(const std::string &path) const {
   for (int y = 0; y < height; ++y)
     std::copy_n(pixels.begin() + static_cast<size_t>(height - 1 - y) * stride, stride,
                 flipped.begin() + static_cast<size_t>(y) * stride);
+  return flipped;
+}
+
+bool Renderer::saveScreenshot(const std::string &path) const {
+  int width = 0, height = 0;
+  std::vector<uint8_t> flipped = readScreen(width, height);
+  const int stride = width * 4;
 
   SDL_Surface *surface = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_RGBA32, flipped.data(), stride);
   if (!surface) {

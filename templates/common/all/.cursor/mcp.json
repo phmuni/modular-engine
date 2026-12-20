@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "modular-engine": {
+      "url": "http://127.0.0.1:47621/mcp"
+    }
+  }
+}

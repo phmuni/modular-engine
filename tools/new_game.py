@@ -134,12 +134,14 @@ def create(folder, name, kind, empty=False):
             sys.exit("Could not build the Lua runner; build the engine first (cmake -B build && cmake --build build)")
         copy_project_files(kind, folder, empty)
         copy_template("common/lua", folder)  # the editor's Lua settings and API definitions
+        copy_template("common/all", folder)  # how AI assistants reach the open editor (its MCP server)
         fill_placeholders(folder, name)
         install_runner(folder, name)
         return [f"./bin/{name}"]
     copy_project_files(kind, folder, empty)
     if kind == "mixed":
         copy_template("common/lua", folder)  # the editor's Lua settings and API definitions
+    copy_template("common/all", folder)  # how AI assistants reach the open editor (its MCP server)
     fill_placeholders(folder, name)
     return ["cmake -B build && cmake --build build -j 8", f"./bin/{name}"]
 

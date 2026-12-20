@@ -32,6 +32,7 @@
 #include "systems/gameUISystem.h"
 #include "systems/inputSystem.h"
 #include "systems/lightSystem.h"
+#include "systems/mcp/mcpService.h"
 #include "systems/modelQueries.h"
 #include "systems/navigationSystem.h"
 #include "systems/particleSystem.h"
@@ -111,6 +112,7 @@ void Engine::shutdown() {
   if (m_shutdown)
     return;
   m_shutdown = true;
+  stopMcp(); // before what its tools use goes away
 
   rememberWindow(); // before the save data is written
   m_systemManager.getSystem<SaveData>().writeIfChanged();
@@ -304,6 +306,12 @@ void Engine::update(bool &isRunning, bool pollInput) {
     // Closing the window with unsaved changes in the editor asks first
     if (!isRunning && m_quitGuard && !m_deterministic && m_quitGuard())
       isRunning = true;
+  }
+
+  // What AI assistants asked for over MCP: before Play/Stop are applied, so a play_control takes effect this frame
+  if (m_mcp) {
+    PROFILE_SCOPE("mcp");
+    m_mcp->pump();
   }
 
   // Play, Stop and freezing, from the editor's last frame
@@ -622,6 +630,8 @@ void Engine::render() {
     float workSeconds = static_cast<float>(static_cast<double>(SDL_GetTicksNS() - m_frameStartNs) / 1e9);
     editorUI.recordFrame(m_systemManager.getSystem<TimeSystem>().getUnscaledDeltaTime(), workSeconds);
 
+    if (m_mcp)
+      m_mcp->afterDraw();
     if (m_screenshot && m_screenshot->delay <= 0.0f) {
       renderer.saveScreenshot(m_screenshot->path);
       m_quitRequested = m_screenshot->quitAfter;
@@ -772,6 +782,10 @@ Engine::CommandLine Engine::parseCommandLine(int argc, char **argv) {
     } else if (arg == "--no-shader-cache") {
       result.noShaderCache = true;
       ShaderCache::setEnabled(false);
+    } else if (arg == "--no-mcp") {
+      result.noMcp = true;
+    } else if (arg == "--mcp-port" && i + 1 < argc) {
+      result.mcpPort = std::atoi(argv[++i]);
     } else if (arg == "--deterministic") {
       result.deterministic = true;
       s_deterministicRun = true;
@@ -799,7 +813,9 @@ const char *Engine::commandLineHelp() {
          "  --deterministic                     Fixed 1/60 s frames and seeded randomness, for repeatable runs\n"
          "  --edit                              Open in the editor, with the game stopped until Play\n"
          "  --play                              Start the game at once\n"
-         "  --script <file.lua>                 Run a Lua script beside the game (onStart, onUpdate, engine.run)\n";
+         "  --script <file.lua>                 Run a Lua script beside the game (onStart, onUpdate, engine.run)\n"
+         "  --no-mcp                            Do not start the MCP server AI assistants use to reach the editor\n"
+         "  --mcp-port <port>                   Listen for them there (47621 or the next free port by default)\n";
 }
 
 void Engine::applyCommandLine(const CommandLine &commandLine) {
@@ -824,7 +840,25 @@ void Engine::applyCommandLine(const CommandLine &commandLine) {
   }
   if (!commandLine.scriptPath.empty())
     scripts().runSideScript(commandLine.scriptPath);
+  // Nobody is at the editor in an unattended run, and two of them at once would take each other's port
+  if (DeveloperTools::enabled() && !commandLine.noMcp && !commandLine.unattended() && !m_deterministic)
+    startMcp(commandLine.mcpPort > 0 ? commandLine.mcpPort : McpService::kDefaultPort);
 }
+
+bool Engine::startMcp(int port) {
+  if (!m_mcp)
+    m_mcp = std::make_unique<McpService>(*this);
+  if (m_mcp->running())
+    return true;
+  return m_mcp->start(port);
+}
+
+void Engine::stopMcp() {
+  if (m_mcp)
+    m_mcp->stop();
+}
+
+int Engine::mcpPort() const { return m_mcp && m_mcp->running() ? m_mcp->port() : 0; }
 
 void Engine::enablePauseMenu(bool enabled) { pauseMenu().setEnabled(enabled); }
 PauseMenu &Engine::pauseMenu() { return m_systemManager.getSystem<MenuSystem>().pauseMenu(); }

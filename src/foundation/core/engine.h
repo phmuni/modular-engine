@@ -84,6 +84,7 @@ class ScriptSystem;
 struct SceneRead;
 
 class Renderer;
+class McpService;
 
 class Engine {
 public:
@@ -931,6 +932,8 @@ public:
     std::string scriptPath; // --script, absolute
     bool edit = false;      // --edit
     bool play = false;      // --play
+    bool noMcp = false;     // --no-mcp
+    int mcpPort = 0;        // --mcp-port (0: the default, 47621)
     // Nobody is there to press Play: a screenshot, a benchmark, a scripted or deterministic run...
     bool unattended() const {
       return deterministic || benchmarkSeconds > 0.0f || !screenshotPath.empty() || !saveScenePath.empty() ||
@@ -945,6 +948,14 @@ public:
   static bool developerTools();
   static const char *commandLineHelp();
   void applyCommandLine(const CommandLine &commandLine);
+
+  // The editor's MCP server (systems/mcp/mcpService.h), which lets AI assistants (Claude Code, Cursor...) see and edit
+  // this engine: http://127.0.0.1:<port>/mcp. applyCommandLine starts it in development builds, except in unattended
+  // runs (--deterministic, --screenshot...) and with --no-mcp, on port 47621 (or the next free one after it, when another
+  // engine has it). `port` 0: any free port.
+  bool startMcp(int port);
+  void stopMcp();
+  int mcpPort() const; // 0 when not listening
 
   void setWindowTitle(std::string_view title);
 
@@ -1230,6 +1241,7 @@ private:
   };
   enum class HistoryRequest { Undo, Redo };
   std::unique_ptr<Checkpoint> m_openCheckpoint;
+  std::unique_ptr<McpService> m_mcp;
   bool m_pendingApplySceneWorld = false;
   uint64_t m_undoSequence = 0; // the last number given to a step (see undoSequence)
   std::deque<SceneSnapshot> m_undoStack; // oldest first; each is the scene before an edit

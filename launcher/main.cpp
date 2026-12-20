@@ -318,7 +318,8 @@ struct ProjectFiles {
 
   // The template's files into the project (a C++ + Lua project is the C++ template with the mixed one over it),
   // named after the game, and for a Lua project the runner in bin/. Projects with Lua also get the editor's Lua
-  // settings and API definitions (templates/common/lua). Throws on failure.
+  // settings and API definitions (templates/common/lua), and every project the AI assistants' settings that reach the
+  // open editor (templates/common/all). Throws on failure.
   //
   // An empty project is the same with the example game left out: from the example template only what
   // templates/empty/keep.txt lists is taken (the input bindings, the pause menu, CMake's file), and then
@@ -344,6 +345,7 @@ struct ProjectFiles {
     }
     if (project.type != ProjectType::Cpp)
       copyTemplate("common/lua", project.path);
+    copyTemplate("common/all", project.path); // how AI assistants reach the open editor (its MCP server)
     fillPlaceholders(project.path, project.name);
     if (project.type == ProjectType::Lua)
       installRunner(project);
@@ -376,6 +378,7 @@ struct ProjectFiles {
     fs::create_directories(project.path / "assets");
     copyTemplate("lua", project.path, {".gitignore", "AGENTS.md", "CLAUDE.md"});
     copyTemplate("common/lua", project.path);
+    copyTemplate("common/all", project.path); // how AI assistants reach the open editor (its MCP server)
     fillPlaceholdersIn(project.path / "AGENTS.md", project.name); // only there: the game's own files are kept as they are
 
     if (example == ExampleGame::Aliens) {

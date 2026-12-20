@@ -198,6 +198,17 @@ public:
   // The same for a scene file already read (see read)
   static std::vector<std::string> modelPaths(const json &scene);
 
+  // For tools (the editor's MCP server): the component keys scenes use, and changing one entity's components in place.
+  // `patch` maps a key to an object merged over the component's current value (a JSON merge patch: fields left out
+  // keep their value; on an entity without that component, over the component's defaults) or to null, which removes
+  // it. "Parent" is not one (reparent with GameEntity::setParent). False, with the reason in `error`, for an unknown
+  // key, a value of the wrong type or a component that cannot be removed; the keys before the failing one stay applied.
+  std::vector<std::string> componentKeys() const;
+  // One entity's components as a scene writes them (by key; "Parent" as {"entity", "bone"} with the live id); `only`:
+  // just that key (an empty object when the entity lacks it)
+  json entityComponents(Entity entity, const std::string &only = {}) const;
+  bool patchComponents(Entity entity, const json &patch, std::string &error);
+
   // The .json files in a folder, sorted, as paths relative to the executable's folder
   std::vector<std::string> listScenes(const std::string &directory) const;
 

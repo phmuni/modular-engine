@@ -1,6 +1,8 @@
 #include "foundation/core/logger.h"
 
+#include <algorithm>
 #include <chrono>
+#include <deque>
 #include <cstring>
 #include <iostream>
 #include <mutex>
@@ -10,6 +12,8 @@
 namespace {
 std::mutex g_logMutex;
 Logger::Level g_level = Logger::Level::Debug;
+std::deque<Logger::Line> g_recent; // under g_logMutex
+uint64_t g_sequence = 0;
 } // namespace
 
 void Logger::setLevel(Level lvl) { g_level = lvl; }
@@ -54,6 +58,14 @@ void Logger::vlog(Level lvl, const char *file, int line, const char *fmt, va_lis
 
   std::clog << outstr << std::endl;
 
+  Line kept;
+  kept.sequence = ++g_sequence;
+  kept.level = lvl;
+  kept.text = msgbuf;
+  g_recent.push_back(std::move(kept));
+  if (g_recent.size() > kRecentLines)
+    g_recent.pop_front();
+
   if (lvl == Level::Fatal) {
     std::abort();
   }
@@ -64,4 +76,24 @@ void Logger::log(Level lvl, const char *file, int line, const char *fmt, ...) {
   va_start(ap, fmt);
   Logger::vlog(lvl, file, line, fmt, ap);
   va_end(ap);
+}
+
+std::vector<Logger::Line> Logger::recent(uint64_t after, Level minLevel, size_t limit) {
+  std::lock_guard<std::mutex> lk(g_logMutex);
+  std::vector<Line> lines;
+  for (const Line &line : g_recent)
+    if (line.sequence > after && line.level >= minLevel)
+      lines.push_back(line);
+  if (lines.size() > limit) {
+    if (after == 0) // the newest
+      lines.erase(lines.begin(), lines.end() - static_cast<std::ptrdiff_t>(limit));
+    else // the next ones after `after`, so a reader that pages through them misses none
+      lines.resize(limit);
+  }
+  return lines;
+}
+
+uint64_t Logger::lastSequence() {
+  std::lock_guard<std::mutex> lk(g_logMutex);
+  return g_sequence;
 }

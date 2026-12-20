@@ -47,6 +47,7 @@ examples/assets/models/*
 .vscode/
 # ...except the one Lua projects are created with
 !/templates/common/lua/.vscode/
+!/templates/common/all/.vscode/
 
 # macOS
 .DS_Store

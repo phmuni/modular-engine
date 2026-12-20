@@ -88,6 +88,14 @@ def create(name, kind, empty, work_dir, env):
     expected = {"lua": "**Lua 5.4**", "cpp": "**C++**", "mixed": "**C++ and Lua 5.4**"}[kind]
     if "MyGame" in instructions or name not in instructions or expected not in instructions:
         raise RuntimeError(f"AGENTS.md in {folder} is not the {kind} one named {name}")
+    # And the settings that point Claude Code, VS Code and Cursor at the open editor's MCP server
+    for config in (".mcp.json", os.path.join(".vscode", "mcp.json"), os.path.join(".cursor", "mcp.json")):
+        path = os.path.join(folder, config)
+        if not os.path.exists(path):
+            raise RuntimeError(f"launcher --create made no {config} in {folder}")
+        with open(path, encoding="utf-8") as text:
+            if "127.0.0.1:47621/mcp" not in text.read():
+                raise RuntimeError(f"{config} in {folder} does not point at the editor's MCP server")
     return folder
 
 
