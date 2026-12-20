@@ -333,8 +333,10 @@ struct ProjectFiles {
     if (empty) {
       copyTemplate(base, project.path, readKeepList());
       copyTemplate("empty/" + base, project.path);
-      if (project.type == ProjectType::Mixed)
+      if (project.type == ProjectType::Mixed) {
         copyTemplate("empty/mixed", project.path);
+        copyTemplate("mixed", project.path, {"AGENTS.md"}); // the instructions for AI assistants of C++ + Lua
+      }
     } else {
       copyTemplate(base, project.path);
       if (project.type == ProjectType::Mixed)
@@ -372,8 +374,9 @@ struct ProjectFiles {
 
   void createExampleFromAssets(const Project &project, ExampleGame example) const {
     fs::create_directories(project.path / "assets");
-    copyTemplate("lua", project.path, {".gitignore"});
+    copyTemplate("lua", project.path, {".gitignore", "AGENTS.md", "CLAUDE.md"});
     copyTemplate("common/lua", project.path);
+    fillPlaceholdersIn(project.path / "AGENTS.md", project.name); // only there: the game's own files are kept as they are
 
     if (example == ExampleGame::Aliens) {
       copyAssetEntry("games/aliens", "games/aliens", project.path);
@@ -463,6 +466,16 @@ struct ProjectFiles {
       if (text != original)
         std::ofstream(entry.path(), std::ios::binary) << text;
     }
+  }
+
+  void fillPlaceholdersIn(const fs::path &file, const std::string &name) const {
+    std::ifstream in(file, std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    in.close();
+    const std::string original = text;
+    replaceAll(text, "MyGame", name);
+    if (text != original)
+      std::ofstream(file, std::ios::binary) << text;
   }
 
   static void replaceAll(std::string &text, const std::string &from, const std::string &to) {

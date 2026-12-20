@@ -3,6 +3,8 @@
 # templates/empty/<lua|cpp|mixed> go over them. Lines starting with # are comments.
 # New files in the example templates (more screens, prefabs...) stay out of empty projects unless listed here.
 .gitignore
+AGENTS.md
+CLAUDE.md
 CMakeLists.txt
 assets/input.json
 assets/ui/pauseMenu.rml

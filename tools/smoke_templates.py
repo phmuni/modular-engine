@@ -78,6 +78,16 @@ def create(name, kind, empty, work_dir, env):
                 with open(os.path.join(root, file), encoding="utf-8", errors="replace") as text:
                     if "MyGame" in text.read():
                         raise RuntimeError(f"launcher --create left the placeholder MyGame in {file}")
+    # The instructions for AI assistants: AGENTS.md for the project's kind (C++ + Lua has its own), named after the game,
+    # and CLAUDE.md importing it
+    agents = os.path.join(folder, "AGENTS.md")
+    if not os.path.exists(agents) or not os.path.exists(os.path.join(folder, "CLAUDE.md")):
+        raise RuntimeError(f"launcher --create made no AGENTS.md / CLAUDE.md in {folder}")
+    with open(agents, encoding="utf-8") as text:
+        instructions = text.read()
+    expected = {"lua": "**Lua 5.4**", "cpp": "**C++**", "mixed": "**C++ and Lua 5.4**"}[kind]
+    if "MyGame" in instructions or name not in instructions or expected not in instructions:
+        raise RuntimeError(f"AGENTS.md in {folder} is not the {kind} one named {name}")
     return folder
 
 
