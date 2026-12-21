@@ -1237,9 +1237,18 @@ void RenderSystem::renderPipeline(SystemManager &systemManager, ComponentManager
   };
   // The probes of the open scenes: their baked files are read now, and those with none are captured before this frame
   // is drawn (the capture draws the scene itself, see drawPipeline)
-  m_cubemaps.update(componentManager, areaSkyPathAt);
-  m_lightProbes.update(componentManager);
-  m_lightmaps.update(componentManager, systemManager.getSystem<ResourceSystem>());
+  {
+    PROFILE_SCOPE("cubemaps");
+    m_cubemaps.update(componentManager, areaSkyPathAt);
+  }
+  {
+    PROFILE_SCOPE("light probes");
+    m_lightProbes.update(componentManager);
+  }
+  {
+    PROFILE_SCOPE("lightmaps");
+    m_lightmaps.update(componentManager, systemManager.getSystem<ResourceSystem>());
+  }
   m_decals.update(componentManager, systemManager.getSystem<ResourceSystem>(), m_decalTime, m_decalSurfaces, m_decalRunning);
   m_lightProbes.updateFlickers(componentManager, m_shaderTime);
   m_lightmaps.updateFlickers(componentManager, m_shaderTime);

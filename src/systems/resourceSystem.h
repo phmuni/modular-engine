@@ -8,9 +8,11 @@
 #include "rendering/resources/customShader.h"
 #include "rendering/resources/mesh.h"
 #include <array>
+#include <atomic>
 #include <filesystem>
 #include <future>
 #include <glm/glm.hpp>
+#include <memory>
 #include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <unordered_map>
@@ -86,6 +88,18 @@ private:
   std::unordered_map<std::string, uint32_t> m_meshCache;
   // Meshes being read on worker threads (preloadModel), by normalized path
   std::unordered_map<std::string, std::future<MeshData>> m_pendingMeshes;
+  // Textures being read on worker threads (preloadTextures), by normalized path, until loadTexture takes them
+  struct PendingTexture {
+    TextureKind kind;
+    std::future<DecodedImage> image;
+  };
+  std::unordered_map<std::string, PendingTexture> m_pendingTextures;
+  // The threads that read them, which stop at the next texture once `cancelled`
+  struct TextureReader {
+    std::shared_ptr<std::atomic<bool>> cancelled;
+    std::future<void> done;
+  };
+  std::vector<TextureReader> m_textureReaders;
 
   // Materials loaded with each (mesh, shader); entities created from the same file share them until one of them
   // changes its copy. Kept alive by the cache.
@@ -152,6 +166,25 @@ public:
   void preloadModel(std::string_view path);
   // Whether a preloadModel read of this path is still going on
   bool isModelPending(std::string_view path) const;
+  // Starts reading texture files on a few worker threads; a later loadTexture of the same path and kind only uploads
+  // it, or waits for the read to finish. Those loaded, or being read, are skipped.
+  struct TextureRequest {
+    std::string path; // resolved (EngineConfig::resolveAsset)
+    TextureKind kind;
+  };
+  void preloadTextures(const std::vector<TextureRequest> &textures);
+  // How the texture of a material slot is read
+  static TextureKind textureKindOf(TextureSlot slot) {
+    if (slot == TextureSlot::Normal)
+      return TextureKind::Normal;
+    const bool data = slot == TextureSlot::MetallicRoughness || slot == TextureSlot::Occlusion || slot == TextureSlot::Height;
+    return data ? TextureKind::Data : TextureKind::Color;
+  }
+  // Whether a preloadTextures read of this path is still going on
+  bool isTexturePending(std::string_view path) const;
+  // Lets go of the textures read ahead that nothing loaded (a scene that was dropped, or did not use them after all)
+  void dropPreloadedTextures();
+  size_t preloadedTextureCount() const { return m_pendingTextures.size(); }
   // Uploads background reads that finished and sends waiting texture data; call once per frame
   void update();
   // Texture bytes sent to the GPU per frame (EngineConfig::TEXTURE_UPLOAD_BUDGET by default)

@@ -18,6 +18,7 @@
 #include "systems/cameraSystem.h"
 #include "systems/lightSystem.h"
 #include "systems/materialFile.h"
+#include "systems/physicsSystem.h"
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
 #include "systems/sceneSystem.h"
@@ -1835,26 +1836,62 @@ std::vector<Entity> SceneSerializer::instantiate(const std::string &path) {
   return created;
 }
 
-std::vector<std::string> SceneSerializer::modelPaths(const std::string &path) const {
-  std::ifstream file(EngineConfig::resolveAsset(path));
-  return modelPaths(json::parse(file, nullptr, false));
-}
-
-std::vector<std::string> SceneSerializer::modelPaths(const json &scene) {
-  std::vector<std::string> paths;
+SceneSerializer::Needs SceneSerializer::needsOf(const json &scene) {
+  Needs needs;
   if (scene.is_discarded() || !scene.is_object() || !scene.contains("entities") || !scene["entities"].is_array())
-    return paths;
+    return needs;
+  std::unordered_map<std::string, size_t> models;
+  std::unordered_set<std::string> textures, materials;
+  const auto readPart = [&](const json &part) {
+    if (!part.is_object())
+      return;
+    if (const auto material = part.find("material"); material != part.end() && material->is_string()) {
+      const std::string path = material->get<std::string>();
+      if (materials.insert(path).second) {
+        std::ifstream file(EngineConfig::resolveAsset(ResourceSystem::canonicalMaterialPath(path)));
+        if (file)
+          needs.materials.emplace_back(path, MaterialFile::texturesOf(json::parse(file, nullptr, false)));
+      }
+    }
+    if (const auto own = part.find("textures"); own != part.end() && own->is_object())
+      for (const auto &[slot, name] : kTextureSlots) {
+        const auto path = own->find(name);
+        if (path == own->end() || !path->is_string() || path->get_ref<const std::string &>().empty())
+          continue;
+        std::string resolved = EngineConfig::resolveAsset(path->get<std::string>());
+        if (textures.insert(resolved).second)
+          needs.textures.emplace_back(std::move(resolved), ResourceSystem::textureKindOf(slot));
+      }
+  };
   for (const json &entry : scene["entities"]) {
-    const json *model = entry.contains("components") && entry["components"].contains("Model")
-                            ? &entry["components"]["Model"]
-                            : nullptr;
-    if (model && model->contains("path") && (*model)["path"].is_string()) {
-      std::string resolved = EngineConfig::resolveAsset((*model)["path"].get<std::string>());
-      if (std::find(paths.begin(), paths.end(), resolved) == paths.end())
-        paths.push_back(std::move(resolved));
+    if (!entry.is_object() || !entry.contains("components") || !entry["components"].is_object())
+      continue;
+    const json &components = entry["components"];
+    if (const auto lightmap = components.find("Lightmap"); lightmap != components.end() && lightmap->is_object())
+      if (const auto file = lightmap->find("bakedPath"); file != lightmap->end() && file->is_string())
+        needs.lightmaps.push_back(file->get<std::string>());
+    const auto model = components.find("Model");
+    if (model == components.end() || !model->is_object() || !model->contains("path") || !(*model)["path"].is_string())
+      continue;
+    std::string resolved = EngineConfig::resolveAsset((*model)["path"].get<std::string>());
+    const auto [known, fresh] = models.try_emplace(resolved, needs.models.size());
+    if (fresh)
+      needs.models.push_back(std::move(resolved));
+    if (const auto parts = model->find("parts"); parts != model->end() && parts->is_array())
+      for (const json &part : *parts)
+        readPart(part);
+    const auto body = components.find("RigidBody");
+    if (body == components.end() || !components.contains("Transform"))
+      continue;
+    try {
+      const RigidBody settings = body->get<RigidBody>();
+      const BodyShape shape = PhysicsSystem::shapeFor(settings.shape, settings.type);
+      if (shape == BodyShape::ConvexHull || shape == BodyShape::Mesh)
+        needs.shapes.push_back({known->second, shape, components["Transform"].get<Transform>().scale});
+    } catch (const json::exception &) { // a value of the wrong type: loading the scene says so
     }
   }
-  return paths;
+  return needs;
 }
 
 void SceneSerializer::clear(bool includeGame) {

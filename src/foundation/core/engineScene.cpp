@@ -428,8 +428,10 @@ ReflectedComponent &Engine::addReflectedComponent(ReflectedComponent component) 
 
 // What a worker thread does for a scene that is asked for: read the file, parse and check it
 struct SceneRead {
-  std::future<std::optional<SceneSerializer::json>> future;
   std::optional<SceneSerializer::json> scene;
+  SceneSerializer::Needs needs; // written by the worker, read once the future is ready
+  // Last, so it goes first: its destructor waits for the worker, which writes `needs`
+  std::future<std::optional<SceneSerializer::json>> future;
 };
 
 void Engine::queueScene(PendingScene request) {
@@ -437,8 +439,18 @@ void Engine::queueScene(PendingScene request) {
     // The file is read on a worker (the parse of a big scene is milliseconds); the models start reading as soon as it
     // says which they are (preparePendingScenes)
     request.read = std::make_shared<SceneRead>();
-    request.read->future = std::async(std::launch::async, [serializer = &getSceneSerializer(), path = request.path] {
-      return serializer->read(path);
+    request.read->future = std::async(std::launch::async, [serializer = &getSceneSerializer(), path = request.path,
+                                                           needs = &request.read->needs] {
+      auto scene = serializer->read(path);
+      if (scene) {
+        try {
+          *needs = SceneSerializer::needsOf(*scene);
+        } catch (const std::exception &error) { // it loads all the same, only not read ahead
+          *needs = {};
+          LOG_W("[Scene] %s: cannot tell what to read ahead (%s)", path.c_str(), error.what());
+        }
+      }
+      return scene;
     });
   } else {
     request.prepared = true;
@@ -449,22 +461,56 @@ void Engine::queueScene(PendingScene request) {
 }
 
 // Takes the files the workers finished reading (all of them in a deterministic run, which waits) and starts reading
-// their models, so every pending scene's models load at once, not one scene after the other
+// their models and textures, so every pending scene's load at once, not one scene after the other
 void Engine::preparePendingScenes() {
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
   for (PendingScene &request : m_pendingScenes) {
-    if (request.prepared)
+    if (request.prepared) {
+      if (!m_deterministic && !request.shapesAsked)
+        prepareShapes(request);
       continue;
+    }
     if (!m_deterministic && request.read->future.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
       continue;
     request.read->scene = request.read->future.get();
     request.prepared = true;
     if (!request.read->scene)
       continue; // the file could not be read: the log says why, and the request is dropped at its turn
-    request.models = SceneSerializer::modelPaths(*request.read->scene);
+    const SceneSerializer::Needs &needs = request.read->needs;
+    request.models = needs.models;
     for (const std::string &model : request.models)
       resources.preloadModel(model); // returns at once for models already loaded or being read
+    std::vector<ResourceSystem::TextureRequest> textures;
+    for (const auto &[material, files] : needs.materials)
+      if (!resources.loadedMaterialFile(material)) // a loaded one may have been edited: its textures are what it has now
+        for (const auto &[path, kind] : files)
+          textures.push_back({path, kind});
+    for (const auto &[path, kind] : needs.textures)
+      textures.push_back({path, kind});
+    resources.preloadTextures(textures);
+    for (const ResourceSystem::TextureRequest &texture : textures)
+      request.textures.push_back(texture.path);
+    request.lightmaps = needs.lightmaps;
+    for (const std::string &lightmap : request.lightmaps)
+      m_systemManager.getSystem<RenderSystem>().lightmaps().preload(lightmap);
   }
+}
+
+void Engine::prepareShapes(PendingScene &request) {
+  if (request.kind == PendingScene::Kind::Unload || !request.read || !request.read->scene) {
+    request.shapesAsked = true;
+    return;
+  }
+  auto &resources = m_systemManager.getSystem<ResourceSystem>();
+  if (!m_deterministic)
+    for (const std::string &model : request.models)
+      if (resources.isModelPending(model))
+        return;
+  request.shapesAsked = true;
+  std::vector<PhysicsSystem::ShapeRequest> shapes;
+  for (const SceneSerializer::Needs::Shape &shape : request.read->needs.shapes)
+    shapes.push_back({resources.loadMesh(request.models[shape.model]), shape.shape, shape.scale});
+  request.shapes = m_systemManager.getSystem<PhysicsSystem>().prepareShapes(shapes);
 }
 
 void Engine::loadScene(std::string_view path) {
@@ -557,6 +603,16 @@ float Engine::sceneLoadProgress() {
       if (!resources.isModelPending(model))
         ++ready;
     }
+    for (const std::string &texture : scene.textures) {
+      ++total;
+      if (!resources.isTexturePending(texture))
+        ++ready;
+    }
+    for (const std::string &lightmap : scene.lightmaps) {
+      ++total;
+      if (!m_systemManager.getSystem<RenderSystem>().lightmaps().isPreloading(lightmap))
+        ++ready;
+    }
   }
   if (total == 0)
     return 0.0f; // nothing to wait for: the switch is this frame's
@@ -605,13 +661,33 @@ void Engine::applyPendingScene() {
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
   auto &serializer = m_systemManager.getSystem<SceneSerializer>();
   preparePendingScenes();
+  auto &lightmaps = m_systemManager.getSystem<RenderSystem>().lightmaps();
+  if (!m_deterministic) // behind a loading screen as fast as they come, during play a little per frame
+    lightmaps.pumpPreloads(isLoadingScene() || isHoldingForAreas() ? SIZE_MAX : EngineConfig::TEXTURE_UPLOAD_BUDGET);
   size_t turns = m_pendingScenes.size();
   while (turns-- > 0 && !m_pendingScenes.empty()) {
     if (!m_pendingScenes.front().prepared)
       return;
-    for (const std::string &model : m_pendingScenes.front().models)
-      if (!m_deterministic && resources.isModelPending(model))
+    PendingScene &front = m_pendingScenes.front();
+    if (!m_deterministic) {
+      for (const std::string &model : front.models)
+        if (resources.isModelPending(model))
+          return;
+      for (const std::string &texture : front.textures)
+        if (resources.isTexturePending(texture))
+          return;
+      for (const std::string &lightmap : front.lightmaps)
+        if (lightmaps.isPreloading(lightmap))
+          return;
+    }
+    if (!front.shapesAsked)
+      prepareShapes(front);
+    if (front.shapes) {
+      if (!m_deterministic && !front.shapes->ready())
         return;
+      m_systemManager.getSystem<PhysicsSystem>().adoptShapes(*front.shapes);
+      front.shapes.reset();
+    }
     PendingScene request = std::move(m_pendingScenes.front());
     m_pendingScenes.pop_front();
     const std::string key = SceneSerializer::sceneKey(request.path);
@@ -722,6 +798,10 @@ void Engine::applyPendingScene() {
     }
     m_systemManager.getSystem<RenderSystem>().prepareSceneShaders(m_componentManager, resources);
     resources.logShaderCompileStats();
+  }
+  if (m_pendingScenes.empty()) { // read for a scene that a newer one replaced, or that did not use them
+    resources.dropPreloadedTextures();
+    lightmaps.dropPreloads(); // (the Lightmaps of this frame's scenes take theirs when it is drawn)
   }
 }
 

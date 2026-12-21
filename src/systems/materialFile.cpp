@@ -38,14 +38,6 @@ GLuint ownTextureIn(const Material &material, TextureSlot slot) {
   return Material::isDefaultTexture(texture) ? 0 : texture;
 }
 
-TextureKind kindOf(TextureSlot slot) {
-  if (slot == TextureSlot::Normal)
-    return TextureKind::Normal;
-  if (slot == TextureSlot::MetallicRoughness || slot == TextureSlot::Occlusion || slot == TextureSlot::Height)
-    return TextureKind::Data;
-  return TextureKind::Color;
-}
-
 void warn(const std::string &source, const char *key, const char *expected) {
   LOG_W("[Material] %s: \"%s\" should be %s; it is skipped", source.c_str(), key, expected);
 }
@@ -127,6 +119,18 @@ std::optional<ShaderValue> shaderValueFromJson(const json &data) {
   return std::nullopt;
 }
 
+std::vector<std::pair<std::string, TextureKind>> texturesOf(const json &data) {
+  std::vector<std::pair<std::string, TextureKind>> textures;
+  if (!data.is_object() || !data.contains("textures") || !data["textures"].is_object())
+    return textures;
+  for (const auto &[slot, name] : kSlots) {
+    const auto path = data["textures"].find(name);
+    if (path != data["textures"].end() && path->is_string() && !path->get_ref<const std::string &>().empty())
+      textures.emplace_back(EngineConfig::resolveAsset(path->get<std::string>()), ResourceSystem::textureKindOf(slot));
+  }
+  return textures;
+}
+
 void apply(ResourceSystem &resources, uint32_t handle, const json &data, const std::string &source) {
   if (!data.is_object()) {
     LOG_W("[Material] %s is not a JSON object; the material keeps its defaults", source.c_str());
@@ -149,7 +153,7 @@ void apply(ResourceSystem &resources, uint32_t handle, const json &data, const s
           warn(source, name, "a texture path");
           continue;
         }
-        const GLuint texture = resources.loadTexture(EngineConfig::resolveAsset(path.get<std::string>()), kindOf(slot));
+        const GLuint texture = resources.loadTexture(EngineConfig::resolveAsset(path.get<std::string>()), ResourceSystem::textureKindOf(slot));
         if (texture == 0) {
           LOG_W("[Material] %s: cannot use the %s texture %s", source.c_str(), name, path.get<std::string>().c_str());
           continue;

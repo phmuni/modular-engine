@@ -16,6 +16,7 @@
 #include "rendering/resources/textureUploader.h"
 #include "systems/materialFile.h"
 #include <SDL3/SDL_timer.h>
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <string_view>
@@ -25,7 +26,57 @@ ResourceSystem::ResourceSystem(ComponentManager &cm) : m_componentManager(cm) {
   m_materials[m_nextMaterial++] = std::make_unique<Material>();
 }
 
-ResourceSystem::~ResourceSystem() = default;
+ResourceSystem::~ResourceSystem() { dropPreloadedTextures(); }
+
+void ResourceSystem::preloadTextures(const std::vector<TextureRequest> &textures) {
+  struct Job {
+    TextureRequest request;
+    std::promise<DecodedImage> image;
+  };
+  auto jobs = std::make_shared<std::vector<Job>>();
+  for (const TextureRequest &texture : textures) {
+    std::string normalized = PathUtils::normalizeSeparators(texture.path);
+    if (m_textures.count(normalized) || m_pendingTextures.count(normalized))
+      continue;
+    Job &job = jobs->emplace_back();
+    job.request = {normalized, texture.kind};
+    m_pendingTextures.emplace(std::move(normalized), PendingTexture{texture.kind, job.image.get_future()});
+  }
+  if (jobs->empty())
+    return;
+  // A few threads take them one by one, in order: a thread each would have every file of an area in memory, and
+  // compressing (a texture's first time), all at once
+  constexpr size_t kReaders = 4;
+  auto next = std::make_shared<std::atomic<size_t>>(0);
+  auto cancelled = std::make_shared<std::atomic<bool>>(false);
+  for (size_t i = 0; i < std::min(kReaders, jobs->size()); ++i)
+    m_textureReaders.push_back({cancelled, std::async(std::launch::async, [jobs, next, cancelled] {
+                                  for (size_t each = (*next)++; each < jobs->size(); each = (*next)++) {
+                                    Job &job = (*jobs)[each];
+                                    if (*cancelled) // nobody waits for it any more
+                                      return;
+                                    try {
+                                      job.image.set_value(Material::decodeTexture(job.request.path, job.request.kind));
+                                    } catch (...) {
+                                      job.image.set_exception(std::current_exception());
+                                    }
+                                  }
+                                })});
+}
+
+bool ResourceSystem::isTexturePending(std::string_view path) const {
+  const auto pending = m_pendingTextures.find(PathUtils::normalizeSeparators(std::string(path)));
+  return pending != m_pendingTextures.end() &&
+         pending->second.image.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
+}
+
+void ResourceSystem::dropPreloadedTextures() {
+  if (m_pendingTextures.empty())
+    return;
+  m_pendingTextures.clear(); // (a promise's future does not wait when it goes)
+  for (TextureReader &reader : m_textureReaders)
+    *reader.cancelled = true;
+}
 
 void ResourceSystem::preloadModel(std::string_view path) {
   std::string normalized = PathUtils::normalizeSeparators(std::string(path));
@@ -40,6 +91,12 @@ bool ResourceSystem::isModelPending(std::string_view path) const {
 
 void ResourceSystem::update() {
   TextureUploader::pump(m_textureUploadBudget);
+  m_textureReaders.erase(std::remove_if(m_textureReaders.begin(), m_textureReaders.end(),
+                                        [](const TextureReader &reader) {
+                                          return reader.done.wait_for(std::chrono::seconds(0)) ==
+                                                 std::future_status::ready;
+                                        }),
+                         m_textureReaders.end());
   for (auto it = m_pendingMeshes.begin(); it != m_pendingMeshes.end();) {
     if (it->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
       ++it;
@@ -231,7 +288,16 @@ GLuint ResourceSystem::loadTexture(std::string_view path, TextureKind kind) {
   auto it = m_textures.find(normalized);
   if (it != m_textures.end())
     return it->second;
-  GLuint tex = Material::loadTexture(normalized, kind);
+  GLuint tex = 0;
+  if (auto pending = m_pendingTextures.find(normalized); pending != m_pendingTextures.end() && pending->second.kind == kind) {
+    DecodedImage image = pending->second.image.get(); // waits only if the read has not finished yet
+    m_pendingTextures.erase(pending);
+    tex = Material::uploadTexture(std::move(image));
+  } else {
+    if (pending != m_pendingTextures.end())
+      m_pendingTextures.erase(pending); // read as another kind (compressed for something else): no use here
+    tex = Material::loadTexture(normalized, kind);
+  }
   if (tex != 0)
     m_textures[std::move(normalized)] = tex;
   return tex;
@@ -830,12 +896,7 @@ void ResourceSystem::setTexture(Entity entity, int submesh, TextureSlot slot, st
   }
 
   auto &model = *modelPtr;
-  const bool isData =
-      slot == TextureSlot::MetallicRoughness || slot == TextureSlot::Occlusion || slot == TextureSlot::Height;
-  GLuint tex = loadTexture(EngineConfig::resolveAsset(path),
-                           slot == TextureSlot::Normal ? TextureKind::Normal
-                           : isData                    ? TextureKind::Data
-                                                       : TextureKind::Color);
+  GLuint tex = loadTexture(EngineConfig::resolveAsset(path), textureKindOf(slot));
   if (submesh < 0) {
     for (auto &h : model.materialHandles)
       setMaterialTexture(h, slot, tex);

@@ -5,10 +5,12 @@
 // its own, and games register theirs (registerComponent<T>) to save their components too. Components without a
 // serializer are left out of the file, and keys in a file that nothing registered are skipped with a warning.
 
+#include "components/rigidBody.h"
 #include "foundation/core/collisionLayers.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
+#include "rendering/resources/decodedImage.h"
 #include "systems/prefabFileEdit.h"
 #include <memory>
 #include <filesystem>
@@ -193,10 +195,24 @@ public:
   // A random id in the format scenes use (8 hex digits)
   static std::string newSaveId();
 
-  // The model files a scene file uses (resolved paths), to read them ahead of loading it; empty if it cannot be read
-  std::vector<std::string> modelPaths(const std::string &path) const;
-  // The same for a scene file already read (see read)
-  static std::vector<std::string> modelPaths(const json &scene);
+  // What a scene file already read (see read) needs, to get it ready ahead of loading it. Reads the material files it
+  // names, not the rest; runs on any thread.
+  struct Needs {
+    std::vector<std::string> models; // resolved paths
+    using Textures = std::vector<std::pair<std::string, TextureKind>>; // resolved paths, as they are to be read
+    Textures textures;                                                 // set by the scene itself
+    std::vector<std::pair<std::string, Textures>> materials;           // material files (as named) and their textures
+    // The bodies shaped after their model. The scale is the one written, which a parent may change a little: then the
+    // shape prepared is of no use, and the body builds its own
+    struct Shape {
+      size_t model; // in `models`
+      BodyShape shape;
+      glm::vec3 scale;
+    };
+    std::vector<Shape> shapes;
+    std::vector<std::string> lightmaps; // as Lightmap::bakedPath
+  };
+  static Needs needsOf(const json &scene);
 
   // For tools (the editor's MCP server): the component keys scenes use, and changing one entity's components in place.
   // `patch` maps a key to an object merged over the component's current value (a JSON merge patch: fields left out

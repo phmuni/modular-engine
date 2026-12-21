@@ -1302,10 +1302,13 @@ private:
     enum class Kind { Replace, Additive, Unload };
     Kind kind = Kind::Replace;
     std::string path;
-    std::vector<std::string> models;
-    // The file, read and parsed on a worker thread: the models are known (and being read) once it is `prepared`
+    std::vector<std::string> models, textures, lightmaps; // being read in the background
+    // The file, read and parsed on a worker thread: what it needs is known (and being read) once it is `prepared`
     std::shared_ptr<SceneRead> read;
     bool prepared = false;
+    // Whether the collision shapes of its bodies were asked for, which takes its models, and the work on them
+    bool shapesAsked = false;
+    std::shared_ptr<PhysicsSystem::PreparedShapes> shapes;
     // Asked for by streaming: no loading screen, and the navigation map is updated under the bounds only
     bool streamed = false;
     // Loaded as an area of the active scene (always, distance, or script): never fires App::onSceneLoaded
@@ -1319,6 +1322,8 @@ private:
   // Loads an `always` area non-streamed (loading screen waits) without registering it as a dynamic `script` area
   void queueAlwaysArea(const std::string &path);
   void preparePendingScenes();
+  // Starts building the collision shapes of a scene whose models are loaded
+  void prepareShapes(PendingScene &request);
   bool willBeOpen(const std::string &key) const;
   bool m_newScenePending = false;
   std::deque<ReflectedComponent> m_reflectedComponents; // a deque: the builder and the serializer keep references

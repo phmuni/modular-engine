@@ -22,6 +22,7 @@
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/shader.h"
 #include <cstdint>
+#include <future>
 #include <glad/glad.h>
 #include <map>
 #include <memory>
@@ -75,6 +76,16 @@ public:
   // Follows the scene's Lightmap components and static models: reads new files, forgets gone ones, finds each
   // model's surface, giving its mesh the coordinates it needs. Needs the GL context.
   void update(ComponentManager &componentManager, ResourceSystem &resources);
+  // Gets a file ready ahead of its Lightmap, whose first update() then costs next to nothing: read on a worker thread,
+  // then sent to the GPU by pumpPreloads, a few megabytes at a time (the file of a big area has a hundred). An update
+  // that needs it sooner does what is left at once.
+  void preload(const std::string &path); // as Lightmap::bakedPath
+  bool isPreloading(const std::string &path) const;
+  void pumpPreloads(size_t budgetBytes); // once per frame; needs the GL context
+  // Those no Lightmap takes by the next update() are let go
+  void dropPreloads();
+  size_t preloadCount() const { return m_ahead.size(); }
+  int layerCount() const { return static_cast<int>(m_layerUsed.size()); } // the array's, in use or not
   // Replaces a Lightmap's data (a bake's result); `source` is the bakedPath it stands for
   void setData(Entity entity, LightmapData data, const std::string &source);
   const LightmapData *data(Entity entity) const;
@@ -109,7 +120,8 @@ private:
     std::string sourcePath, triedPath;
     uint64_t revision = 0;
     float intensity = 1.0f;
-    int firstLayer = 0;
+    int firstLayer = -1; // in the array; -1: it is not there
+    bool noRoom = false; // the array could not take it
     int firstFlicker = 0; // in m_flickers; kMostFlickers when they do not fit: they stay steady
     std::vector<uint8_t> meshRefused; // the mesh is not the one that was baked
     std::unordered_map<std::string, std::vector<uint32_t>> surfacesOf; // by mesh path
@@ -121,6 +133,26 @@ private:
     uint64_t pass = 0; // the last update that saw it
     glm::vec4 place{0.0f, 0.0f, 0.0f, -1.0f};
   };
+  // A file getting ready (preload)
+  struct FileRead {
+    LightmapData data;
+    bool ok = false;
+    std::string why;
+  };
+  struct Ahead {
+    std::future<FileRead> read; // no longer valid once taken into `file`
+    FileRead file;
+    int firstLayer = -1;
+    bool noRoom = false;
+    size_t sentRows = 0; // of all its layers
+    bool dropped = false;
+    bool ready() const { return !read.valid() && (!file.ok || noRoom || sentRows == rowsOf(file.data)); }
+  };
+  static size_t rowsOf(const LightmapData &data) {
+    return static_cast<size_t>(data.pages) * data.layersPerPage * data.pageSize;
+  }
+  static FileRead readFile(const std::string &path);
+  std::unordered_map<std::string, Ahead> m_ahead; // by bakedPath
   std::map<Entity, Slot> m_slots;
   std::vector<std::pair<Entity, uint64_t>> m_active; // what the texture holds: the lightmap and its data's revision
   std::unordered_map<Entity, Found> m_surfaces;
@@ -130,8 +162,15 @@ private:
   static constexpr int kMostFlickers = 64; // of all the lightmaps in use; the last one is always 1, for those past it
   float m_flickers[kMostFlickers] = {};
   int m_size = 1; // of the array's layers
+  // The array keeps its layers when a lightmap goes, for the next one; it goes when none is left
+  std::vector<char> m_layerUsed;
   uint64_t m_nextRevision = 1;
 
-  void rebuild();
+  // Finds (making the array bigger if it has to) and marks layers for a lightmap; -1: there is no room
+  int takeLayers(const LightmapData &data);
+  void freeLayers(int first, const LightmapData &data);
+  bool growArray(int size, int layers);
+  // Sends rows of a lightmap to its layers, from row `from` on, up to about `budgetBytes`; how many it has sent in all
+  size_t sendRows(const LightmapData &data, int firstLayer, size_t from, size_t budgetBytes);
   glm::vec4 find(const Transform &transform, const std::string &path, Mesh &mesh);
 };

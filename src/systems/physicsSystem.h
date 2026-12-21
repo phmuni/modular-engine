@@ -9,11 +9,13 @@
 // and built again when the Joint changes or either body is rebuilt or moved by game code or the editor.
 // Which bodies and characters collide follows CollisionLayers. Jolt itself stays inside physicsSystem.cpp.
 
+#include "components/rigidBody.h"
 #include "foundation/core/collisionLayers.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/systemManager.h"
 #include "systems/collisionSystem.h"
 #include <functional>
+#include <future>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <memory>
@@ -59,6 +61,36 @@ public:
   // Creates the bodies of components added since the last update right now, so queries see them (for game code that
   // builds something from the physics world in its first frame, like the navigation map)
   void syncBodies();
+  // The shapes made from a model's triangles (ConvexHull, Mesh) take the longest to build of all a body needs: up to a
+  // millisecond each. prepareShapes builds them on worker threads for bodies that are about to exist, and
+  // adoptShapes hands them over, so creating those bodies only looks them up. What was not prepared is built when its
+  // body is, as ever; bodies with the same model, shape and scale share one.
+  // The shape a body really gets: Jolt simulates convex shapes only, so a mesh cannot fall
+  static BodyShape shapeFor(BodyShape shape, BodyType type) {
+    return shape == BodyShape::Mesh && type == BodyType::Dynamic ? BodyShape::ConvexHull : shape;
+  }
+  struct ShapeRequest {
+    uint32_t mesh; // of ResourceSystem
+    BodyShape shape;
+    glm::vec3 scale; // the entity's, in the world
+  };
+  class PreparedShapes {
+  public:
+    ~PreparedShapes(); // stops the work that is not done
+    bool ready() const;
+
+  private:
+    friend class PhysicsSystem;
+    PreparedShapes();
+    struct Work;
+    std::shared_ptr<Work> m_work;
+    std::vector<std::future<void>> m_threads;
+  };
+  // Null when there is nothing to build
+  std::unique_ptr<PreparedShapes> prepareShapes(const std::vector<ShapeRequest> &requests);
+  void adoptShapes(PreparedShapes &prepared); // waits for the work if it is not done
+  size_t shapeBuildCount() const;             // shapes built when their body was, not found ready
+  size_t sharedShapeCount() const;            // model shapes kept now
   // Removes every body and character; they are created again from the components on the next update. For when the
   // entities were replaced wholesale (the editor's Stop).
   void reset();

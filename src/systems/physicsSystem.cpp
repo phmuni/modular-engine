@@ -53,10 +53,14 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <functional>
+#include <thread>
+#include <unordered_set>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <mutex>
@@ -368,6 +372,77 @@ void initializeJolt() {
   (void)done;
 }
 } // namespace
+
+// ---- Shapes made from a model's triangles ----
+
+namespace {
+// What such a shape is built from. The scale is part of it: hulls are built at their size rather than scaled after
+struct ShapeKey {
+  uint64_t collision; // Mesh::collisionId
+  BodyShape shape;    // ConvexHull or Mesh
+  glm::vec3 scale;
+  bool operator==(const ShapeKey &other) const {
+    return collision == other.collision && shape == other.shape && scale == other.scale;
+  }
+};
+struct ShapeKeyHash {
+  size_t operator()(const ShapeKey &key) const {
+    size_t hash = std::hash<uint64_t>()(key.collision * 2 + (key.shape == BodyShape::Mesh ? 1 : 0));
+    for (int i = 0; i < 3; ++i)
+      hash = hash * 1099511628211ull ^ std::hash<float>()(key.scale[i]);
+    return hash;
+  }
+};
+
+// Runs on any thread
+JPH::ShapeSettings::ShapeResult buildModelShape(BodyShape shape, const std::vector<glm::vec3> &positions,
+                                                const std::vector<uint32_t> &indices, const glm::vec3 &scale) {
+  if (shape == BodyShape::ConvexHull) {
+    JPH::Array<JPH::Vec3> points;
+    points.reserve(positions.size());
+    for (const glm::vec3 &vertex : positions)
+      points.push_back(toJolt(vertex * scale));
+    return JPH::ConvexHullShapeSettings(points).Create();
+  }
+  JPH::VertexList vertices;
+  vertices.reserve(positions.size());
+  for (const glm::vec3 &vertex : positions)
+    vertices.push_back(JPH::Float3(vertex.x * scale.x, vertex.y * scale.y, vertex.z * scale.z));
+  JPH::IndexedTriangleList triangles;
+  triangles.reserve(indices.size() / 3);
+  // A mirroring scale (an odd number of negative axes) turns the triangles inside out: the winding is kept
+  // counter-clockwise seen from outside, which collision does not need but the navigation mesh does
+  const bool mirrored = scale.x * scale.y * scale.z < 0.0f;
+  for (size_t i = 0; i + 2 < indices.size(); i += 3)
+    triangles.push_back(mirrored ? JPH::IndexedTriangle(indices[i], indices[i + 2], indices[i + 1])
+                                 : JPH::IndexedTriangle(indices[i], indices[i + 1], indices[i + 2]));
+  return JPH::MeshShapeSettings(vertices, triangles).Create();
+}
+} // namespace
+
+struct PhysicsSystem::PreparedShapes::Work {
+  // A copy: the mesh is the main thread's, which may drop it meanwhile
+  struct Geometry {
+    std::vector<glm::vec3> vertices;
+    std::vector<uint32_t> indices;
+  };
+  struct Item {
+    ShapeKey key;
+    std::shared_ptr<const Geometry> geometry;
+    JPH::ShapeRefC shape; // null: it could not be built (the body says so when it is)
+  };
+  std::vector<Item> items;
+  std::atomic<size_t> next{0};
+  std::atomic<bool> cancelled{false};
+};
+
+PhysicsSystem::PreparedShapes::PreparedShapes() : m_work(std::make_shared<Work>()) {}
+PhysicsSystem::PreparedShapes::~PreparedShapes() { m_work->cancelled = true; } // (the futures wait for the threads)
+bool PhysicsSystem::PreparedShapes::ready() const {
+  return std::all_of(m_threads.begin(), m_threads.end(), [](const std::future<void> &thread) {
+    return !thread.valid() || thread.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+  });
+}
 
 struct PhysicsSystem::Impl {
   ComponentManager &componentManager;
@@ -697,6 +772,28 @@ struct PhysicsSystem::Impl {
     pending.clear();
   }
 
+  // The shapes made from a model's triangles, by what they were built from: bodies share them, and those built ahead
+  // (adoptShapes) wait here for theirs. One that no body has had for a while is let go.
+  struct ModelShape {
+    JPH::ShapeRefC shape;
+    uint64_t lastUse = 0; // in syncs
+  };
+  std::unordered_map<ShapeKey, ModelShape, ShapeKeyHash> modelShapes;
+  uint64_t syncs = 0;
+  size_t shapesBuilt = 0;
+
+  void dropUnusedShapes() {
+    constexpr uint64_t kEvery = 60, kKept = 120;
+    ++syncs;
+    if (syncs % kEvery != 0)
+      return;
+    for (auto it = modelShapes.begin(); it != modelShapes.end();) {
+      if (it->second.shape->GetRefCount() > 1)
+        it->second.lastUse = syncs;
+      it = syncs - it->second.lastUse > kKept ? modelShapes.erase(it) : std::next(it);
+    }
+  }
+
   // The body's shape in world units: the component's size (or the model's bounds) times the entity's scale
   JPH::ShapeRefC buildShape(Entity entity, const RigidBody &body, const glm::vec3 &scale) {
     const Model *model = componentManager.tryGet<Model>(entity);
@@ -713,8 +810,15 @@ struct PhysicsSystem::Impl {
             shape == BodyShape::Mesh ? "Mesh" : "ConvexHull");
       shape = BodyShape::Box;
     }
-    if (shape == BodyShape::Mesh && body.type == BodyType::Dynamic)
-      shape = BodyShape::ConvexHull; // Jolt simulates convex shapes only; a mesh cannot fall
+    shape = shapeFor(shape, body.type);
+    ShapeKey key{0, shape, scale};
+    if (shape == BodyShape::ConvexHull || shape == BodyShape::Mesh) {
+      key.collision = mesh->collisionId();
+      if (const auto known = modelShapes.find(key); known != modelShapes.end()) {
+        known->second.lastUse = syncs;
+        return known->second.shape;
+      }
+    }
 
     JPH::ShapeSettings::ShapeResult result;
     bool centered = true; // the shapes made from the model's vertices are already where the model is
@@ -735,28 +839,13 @@ struct PhysicsSystem::Impl {
       centered = false;
       break;
     }
-    case BodyShape::ConvexHull: {
-      JPH::Array<JPH::Vec3> points;
-      for (const glm::vec3 &vertex : mesh->getCollisionVertices())
-        points.push_back(toJolt(vertex * scale));
-      result = JPH::ConvexHullShapeSettings(points).Create();
+    case BodyShape::ConvexHull:
+    case BodyShape::Mesh:
+      ++shapesBuilt;
+      result = buildModelShape(shape, mesh->getCollisionVertices(), mesh->getCollisionIndices(), scale);
+      if (!result.HasError() && key.collision != 0)
+        modelShapes[key] = {result.Get(), syncs};
       break;
-    }
-    case BodyShape::Mesh: {
-      JPH::VertexList vertices;
-      for (const glm::vec3 &vertex : mesh->getCollisionVertices())
-        vertices.push_back(JPH::Float3(vertex.x * scale.x, vertex.y * scale.y, vertex.z * scale.z));
-      JPH::IndexedTriangleList triangles;
-      const auto &indices = mesh->getCollisionIndices();
-      // A mirroring scale (an odd number of negative axes) turns the triangles inside out: the winding is kept
-      // counter-clockwise seen from outside, which collision does not need but the navigation mesh does
-      const bool mirrored = scale.x * scale.y * scale.z < 0.0f;
-      for (size_t i = 0; i + 2 < indices.size(); i += 3)
-        triangles.push_back(mirrored ? JPH::IndexedTriangle(indices[i], indices[i + 2], indices[i + 1])
-                                     : JPH::IndexedTriangle(indices[i], indices[i + 1], indices[i + 2]));
-      result = JPH::MeshShapeSettings(vertices, triangles).Create();
-      break;
-    }
     }
     if (result.HasError()) {
       LOG_W("[Physics] Entity %d: could not build its shape (%s); using a box", entity, result.GetError().c_str());
@@ -869,6 +958,7 @@ struct PhysicsSystem::Impl {
   }
 
   void sync(float stepTime) {
+    dropUnusedShapes();
     JPH::BodyInterface &bodyInterface = system->GetBodyInterface();
     // Layers renamed, removed or reconfigured since the last sync: numbers are looked up again below
     const bool layersChanged = layersVersion != layers.version();
@@ -1911,6 +2001,56 @@ bool PhysicsSystem::isCapsuleBlocked(const glm::vec3 &base, float height, float 
                                                      filter);
   return collector.HadHit();
 }
+
+std::unique_ptr<PhysicsSystem::PreparedShapes> PhysicsSystem::prepareShapes(const std::vector<ShapeRequest> &requests) {
+  std::unique_ptr<PreparedShapes> prepared(new PreparedShapes());
+  PreparedShapes::Work &work = *prepared->m_work;
+  std::unordered_map<uint64_t, std::shared_ptr<const PreparedShapes::Work::Geometry>> geometries;
+  std::unordered_set<ShapeKey, ShapeKeyHash> asked;
+  for (const ShapeRequest &request : requests) {
+    if (request.shape != BodyShape::ConvexHull && request.shape != BodyShape::Mesh)
+      continue;
+    const Mesh &mesh = m_impl->resourceSystem.getMesh(request.mesh);
+    const ShapeKey key{mesh.collisionId(), request.shape, request.scale};
+    if (key.collision == 0 || mesh.getCollisionVertices().empty() || !asked.insert(key).second)
+      continue;
+    if (const auto known = m_impl->modelShapes.find(key); known != m_impl->modelShapes.end()) {
+      known->second.lastUse = m_impl->syncs; // wanted again: it stays
+      continue;
+    }
+    auto &geometry = geometries[key.collision];
+    if (!geometry)
+      geometry = std::make_shared<const PreparedShapes::Work::Geometry>(
+          PreparedShapes::Work::Geometry{mesh.getCollisionVertices(), mesh.getCollisionIndices()});
+    work.items.push_back({key, geometry, nullptr});
+  }
+  if (work.items.empty())
+    return nullptr;
+  const size_t threads = std::min<size_t>(std::clamp(std::thread::hardware_concurrency() / 2, 1u, 4u), work.items.size());
+  for (size_t i = 0; i < threads; ++i)
+    prepared->m_threads.push_back(std::async(std::launch::async, [work = prepared->m_work] {
+      for (size_t each = work->next++; each < work->items.size() && !work->cancelled; each = work->next++) {
+        PreparedShapes::Work::Item &item = work->items[each];
+        const auto result = buildModelShape(item.key.shape, item.geometry->vertices, item.geometry->indices, item.key.scale);
+        if (!result.HasError())
+          item.shape = result.Get();
+      }
+    }));
+  return prepared;
+}
+
+void PhysicsSystem::adoptShapes(PreparedShapes &prepared) {
+  for (std::future<void> &thread : prepared.m_threads)
+    if (thread.valid())
+      thread.get();
+  for (PreparedShapes::Work::Item &item : prepared.m_work->items)
+    if (item.shape)
+      m_impl->modelShapes.try_emplace(item.key, Impl::ModelShape{std::move(item.shape), m_impl->syncs});
+  prepared.m_work->items.clear();
+}
+
+size_t PhysicsSystem::shapeBuildCount() const { return m_impl->shapesBuilt; }
+size_t PhysicsSystem::sharedShapeCount() const { return m_impl->modelShapes.size(); }
 
 void PhysicsSystem::collectTriangles(const glm::vec3 &min, const glm::vec3 &max, std::vector<glm::vec3> &vertices,
                                      std::vector<int> &indices) const {

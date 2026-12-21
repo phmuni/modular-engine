@@ -195,6 +195,8 @@ void Mesh::upload(MeshData &data) {
   m_collisionVertices = std::move(data.collisionVertices);
   m_collisionIndices = std::move(data.collisionIndices);
   m_collisionSubmeshes = std::move(data.collisionSubmeshes);
+  static uint64_t lastCollisionId = 0; // (uploads are on the main thread only)
+  m_collisionId = ++lastCollisionId;
 
   m_drawOrder.resize(m_submeshes.size());
   for (uint32_t i = 0; i < m_drawOrder.size(); ++i)
@@ -721,6 +723,7 @@ void Mesh::resetMesh() {
   m_collisionVertices.clear();
   m_collisionIndices.clear();
   m_collisionSubmeshes.clear();
+  m_collisionId = 0;
   m_submeshes.clear();
   m_mtlMaterials.clear();
   m_drawOrder.clear();

@@ -260,6 +260,7 @@ private:
   std::vector<glm::vec3> m_collisionVertices;
   std::vector<uint32_t> m_collisionIndices;
   std::vector<int> m_collisionSubmeshes;
+  uint64_t m_collisionId = 0; // see collisionId
   // Skinned or animated meshes: joint indices and weights (vertex attributes 11 and 12), and the skeleton and clips
   GLuint m_skinVBO = 0;
   std::shared_ptr<const MeshAnimation> m_animation;
@@ -321,7 +322,8 @@ public:
         m_boundsCenter(other.m_boundsCenter), m_boundsRadius(other.m_boundsRadius), m_boundsMin(other.m_boundsMin),
         m_boundsMax(other.m_boundsMax), m_collisionVertices(std::move(other.m_collisionVertices)),
         m_collisionIndices(std::move(other.m_collisionIndices)),
-        m_collisionSubmeshes(std::move(other.m_collisionSubmeshes)), m_skinVBO(std::exchange(other.m_skinVBO, 0)),
+        m_collisionSubmeshes(std::move(other.m_collisionSubmeshes)),
+        m_collisionId(std::exchange(other.m_collisionId, 0)), m_skinVBO(std::exchange(other.m_skinVBO, 0)),
         m_animation(std::move(other.m_animation)),
         m_drawOrder(std::move(other.m_drawOrder)), m_indexCount(other.m_indexCount),
         m_lightmapVBO(std::exchange(other.m_lightmapVBO, 0)), m_lightmapUvs(std::move(other.m_lightmapUvs)),
@@ -346,6 +348,7 @@ public:
       m_collisionVertices = std::move(other.m_collisionVertices);
       m_collisionIndices = std::move(other.m_collisionIndices);
       m_collisionSubmeshes = std::move(other.m_collisionSubmeshes);
+      m_collisionId = std::exchange(other.m_collisionId, 0);
       if (m_skinVBO)
         glDeleteBuffers(1, &m_skinVBO);
       m_skinVBO = std::exchange(other.m_skinVBO, 0);
@@ -390,6 +393,8 @@ public:
   const std::vector<glm::vec3> &getCollisionVertices() const { return m_collisionVertices; }
   const std::vector<uint32_t> &getCollisionIndices() const { return m_collisionIndices; }
   const std::vector<int> &getCollisionSubmeshes() const { return m_collisionSubmeshes; }
+  // Names these collision triangles: no other upload, of this mesh or another, ever has the same (0: none)
+  uint64_t collisionId() const { return m_collisionId; }
   // Skinned or animated: drawn with its joints' matrices (see AnimationSystem); null for static meshes
   const MeshAnimation *getAnimation() const { return m_animation.get(); }
   bool isSkinned() const { return m_animation != nullptr; }

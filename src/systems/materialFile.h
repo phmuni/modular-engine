@@ -17,10 +17,13 @@
 // Texture paths are relative to assets/, like a scene's.
 
 #include "rendering/resources/customShader.h"
+#include "rendering/resources/decodedImage.h"
 #include <nlohmann/json.hpp>
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 class Material;
 class ResourceSystem;
@@ -37,6 +40,9 @@ std::optional<ShaderValue> shaderValueFromJson(const nlohmann::json &data);
 // Fills the material `handle` (a fresh one, used by nothing yet) from a file's JSON. A key of the wrong type is a
 // warning naming `source`, and that value keeps its default.
 void apply(ResourceSystem &resources, uint32_t handle, const nlohmann::json &data, const std::string &source);
+
+// The texture files apply() will load, resolved, in its order and with the kind each is read as
+std::vector<std::pair<std::string, TextureKind>> texturesOf(const nlohmann::json &data);
 
 // The material as a file's JSON. A texture without a file (embedded in a .glb) cannot be named and is left out with a
 // warning naming `source`.
