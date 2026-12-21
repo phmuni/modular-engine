@@ -2364,10 +2364,12 @@ ambient and the sky's lighting) where geometry shuts a point in, so objects get 
 floor and creases get dark. Direct lights, emission, unlit materials, transparent surfaces and particles are not
 affected, and with it off the image is exactly what it was.
 
-Each frame the opaque geometry is drawn once into a depth texture of its own at the render size (a prepass with the
+Each frame the opaque geometry is drawn once into a depth texture of its own (a prepass with the
 lit shaders cut short, so `vertex()` displacement, skinning, instancing, alpha mask and custom-shader `discard` all match
 what is lit). The AO is computed from it with a hemisphere kernel (normals rebuilt from the depth, a 4x4 rotation noise,
-a range check), at half the render size by default, and a depth-aware blur brings it to the render size. Because the
+a range check) and blurred without crossing edges; the lit shader brings it to the render size, comparing depths. By
+default all of it, the depth texture included, is at half the render size (the depth is whole while screen-space
+reflections or refraction read it too): on a tile-based GPU, passes of the full size cost the most. Because the
 prepass is single-sample and separate, SSAO does not depend on how the scene target is antialiased.
 
 | Setting | Default | Meaning |
@@ -2376,7 +2378,7 @@ prepass is single-sample and separate, SSAO does not depend on how the scene tar
 | `intensity` | 1 | the AO's power (0 to 4); 0 turns it off |
 | `quality` | `"medium"` | `"low"`, `"medium"` or `"high"`: 8, 16 or 32 samples |
 | `method` | `"ssao"` | `"ssao"` or `"gtao"`, below |
-| `halfResolution` | `true` | compute at half the render size (about 4x cheaper) |
+| `halfResolution` | `true` | compute at half the render size (about 1.4 ms instead of 4 at 3024x1834 on an M5) |
 
 ```cpp
 engine.setSsao(false);                       // engine.ssao()

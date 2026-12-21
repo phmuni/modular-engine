@@ -288,7 +288,10 @@ TEST_CASE(ssr_reflects_what_is_on_the_screen) {
 
 TEST_CASE(ssr_leaves_rough_surfaces_alone) {
   const std::string dir = testing::tempDir("ssr_rough");
-  steps.step(0, [&engine]() { buildMirrorBoxScene(engine, 0.9f, 1.0f); });
+  steps.step(0, [&engine]() {
+    buildMirrorBoxScene(engine, 0.9f, 1.0f);
+    engine.setSsao(false); // with SSR it is found from a depth of another size, which is not what this looks at
+  });
   steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/off.bmp"); });
   steps.step(1, [&engine]() { setSceneSsr(engine, true); });
   steps.step(4, [&engine, dir]() { engine.captureScreenshot(dir + "/on.bmp"); });

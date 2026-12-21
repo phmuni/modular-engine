@@ -1,5 +1,6 @@
 #pragma once
-// Depth prepass target: a single-sample depth texture at the render size shared by SSAO and SSR.
+// Depth prepass target: a single-sample depth texture shared by SSAO, SSR and refraction, at the render size, or at the
+// AO's (see ssao.h) when only that reads it.
 //
 // When SSR is off, only the depth texture is allocated (no color attachment), keeping the prepass identical to before.
 // When SSR is on, a second attachment (RGBA16F at GL_COLOR_ATTACHMENT1) is added for view-space normals (octahedral-

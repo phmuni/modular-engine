@@ -5,8 +5,10 @@
 //
 // The scene's opaque geometry is drawn into a shared single-sample depth prepass target (DepthPrepass, see
 // RenderSystem), so the AO needs nothing from the scene target and works whatever that target's sample count is.
-// The AO is then computed from that depth (normals rebuilt from it) at half or full resolution, and a depth-aware
-// blur brings it to the render size, where the lit shader reads it.
+// The AO is then computed from that depth (normals rebuilt from it) at half or full resolution, and blurred at that
+// size by a depth-aware blur. The lit shader, which knows its own depth, brings it to the render size as it reads it.
+// At half resolution no pass is of the full size, the depth prepass included (unless something else needs it whole):
+// on a tile-based GPU a full-size pass costs a good part of a millisecond whatever it draws.
 //
 // There are two ways to compute it (AoMethod): SSAO, which counts how many points around are behind something, and GTAO,
 // which measures how high the geometry around rises. Everything else is the same for both.
@@ -35,7 +37,7 @@ struct SsaoSettings {
   float intensity = 1.0f; // the AO's power: 0 turns it off, 1 is the plain occlusion, more is darker
   SsaoQuality quality = SsaoQuality::Medium;
   AoMethod method = AoMethod::Ssao;
-  bool halfResolution = true; // computed at half the render size (then blurred up to it): about 4x cheaper
+  bool halfResolution = true; // found, and its depth drawn, at half the render size: far cheaper
 
   static constexpr float kMinRadius = 0.05f;
   static constexpr float kMaxRadius = 10.0f;
@@ -46,23 +48,25 @@ struct SsaoSettings {
 
 class Ssao {
 public:
-  // The AO from the depth that was drawn into DepthPrepass (width x height), by the camera whose projection this is.
+  // The size the AO is computed at for a render size: what the depth prepass may be drawn at, when it is only for it
+  static glm::ivec2 sizeFor(int renderWidth, int renderHeight, const SsaoSettings &settings);
+  // The AO for a width x height render, from the depth drawn into DepthPrepass (at that size, or at sizeFor's) by the
+  // camera whose projection this is.
   // `frame` turns GTAO's pattern, for an image gathered over several frames (TAA); 0 keeps it still
-  void compute(GLuint depthTexture, int width, int height, const glm::mat4 &projection, const SsaoSettings &settings,
-               int frame = 0);
+  void compute(GLuint depthTexture, int depthWidth, int width, int height, const glm::mat4 &projection,
+               const SsaoSettings &settings, int frame = 0);
   // Shows the AO alone (white where nothing occludes) in the bound target
   void drawDebug();
-  // The AO at the render size, 1 for unoccluded: a single-channel texture (0 before the first compute)
+  // The AO (1 for unoccluded) in red and the distance along the view it was found at in green, at sizeFor's size
+  // (0 before the first compute)
   GLuint texture() const { return m_final; }
   void shutdown();
 
 private:
   int m_width = 0;
   int m_height = 0;
-  GLuint m_raw = 0; // the AO before the blur, at half or full size
-  GLuint m_rawDepth = 0; // the view-space depth at each of its pixels
+  GLuint m_raw = 0; // before the blur
   GLuint m_rawFBO = 0;
-  bool m_rawHalf = true;
   GLuint m_final = 0;
   GLuint m_finalFBO = 0;
   GLuint m_noise = 0;
@@ -72,7 +76,7 @@ private:
   glm::vec3 m_kernel[32];
 
   void ensureResources();
-  void resizeTargets(int width, int height, bool half);
+  void resizeTargets(int width, int height);
   void releaseTargets();
   void buildKernel(int samples);
 };

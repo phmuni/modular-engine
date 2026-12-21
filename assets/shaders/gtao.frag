@@ -5,20 +5,19 @@
 // the real thing than counting samples: no dark halos, and creases darken evenly.
 
 in vec2 TexCoords;
-layout(location = 0) out float FragColor;
-layout(location = 1) out float ViewDepth; // view-space z, for the blur
+out vec2 Occlusion; // see ssao.frag
 
 uniform sampler2D depthTexture;
 uniform vec4 projInfo;  // see ssao.frag
 uniform int depthScale; // this pass may be smaller than the depth texture, by this factor
 uniform float radius;
 uniform float intensity;
+uniform float maxReach; // how far it looks, in pixels of the depth, whatever the radius: near the camera it would be all of it
 uniform int slices; // directions looked along
 uniform int steps;  // looks to each side of each
 uniform int frame;  // turns the pattern each frame while the image is gathered over several (TAA)
 
 const float PI = 3.14159265;
-const float MAX_PIXELS = 256.0; // how far on the screen it looks, whatever the radius: near the camera it would be all of it
 
 float viewZ(float depth) { return -projInfo.w / (depth * 2.0 - 1.0 + projInfo.z); }
 
@@ -50,8 +49,7 @@ void main() {
     ivec2 depthSize = textureSize(depthTexture, 0);
     ivec2 pixel = min(ivec2(gl_FragCoord.xy) * depthScale, depthSize - 1);
     float depth = texelFetch(depthTexture, pixel, 0).r;
-    ViewDepth = viewZ(depth);
-    FragColor = 1.0;
+    Occlusion = vec2(1.0, -viewZ(depth));
     if (depth >= 1.0) // the sky
         return;
 
@@ -74,7 +72,7 @@ void main() {
     float reach = radius / (projInfo.y * -position.z) * 0.5 * float(depthSize.y);
     if (reach < 1.5)
         return;
-    reach = min(reach, MAX_PIXELS);
+    reach = min(reach, maxReach);
     // Off the surface a little, as the depth is coarse
     position += normal * (0.002 * -position.z);
 
@@ -116,5 +114,5 @@ void main() {
         float h0 = -acos(clamp(horizon1, -1.0, 1.0)), h1 = acos(clamp(horizon0, -1.0, 1.0));
         visible += flatLength * (arc(h0, n, cosN, sinN) + arc(h1, n, cosN, sinN));
     }
-    FragColor = pow(clamp(visible / float(slices), 0.0, 1.0), intensity);
+    Occlusion.x = pow(clamp(visible / float(slices), 0.0, 1.0), intensity);
 }

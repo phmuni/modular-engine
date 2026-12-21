@@ -2284,21 +2284,21 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     return false;
   };
   bool refractionPrepassWanted = false;
-  if (!capture && !aoWanted && !ssrWanted) {
+  if (!capture && !ssrWanted) {
     componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
-      if (refractionPrepassWanted || isHidden(componentManager, entity) || leftOut(model) || isOccluded(entity))
+      if (refractionPrepassWanted)
         return;
+      // What rules out nearly every model comes first: this runs over all of them each frame
       const int impostor = impostorFade(model);
       const bool fading = impostor >= kSolidFade && impostor < kFadeSteps;
       const bool transparentModel = fading || model.opacity < kSoftOpacityEnter;
       if (!transparentModel && !anyBlend)
         return;
-      for (uint32_t mat : model.materialHandles) {
-        if ((transparentModel || isBlend(mat)) && wantsRefraction(mat)) {
-          refractionPrepassWanted = true;
-          return;
-        }
-      }
+      const bool refracts = std::any_of(model.materialHandles.begin(), model.materialHandles.end(), [&](uint32_t mat) {
+        return (transparentModel || isBlend(mat)) && wantsRefraction(mat);
+      });
+      if (refracts && !isHidden(componentManager, entity) && !leftOut(model) && !isOccluded(entity))
+        refractionPrepassWanted = true;
     });
   }
   if (!ssrWanted && !capture) {
@@ -2314,7 +2314,11 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       PROFILE_GPU("ssao");
       {
         PROFILE_GPU("depth prepass");
-        m_depthPrepass.begin(renderer.getRenderWidth(), renderer.getRenderHeight(), ssrWanted);
+        // Only as large as the AO, unless reflections or refraction read it too
+        const glm::ivec2 renderSize(renderer.getRenderWidth(), renderer.getRenderHeight());
+        const glm::ivec2 size =
+            ssrWanted || refractionPrepassWanted ? renderSize : Ssao::sizeFor(renderSize.x, renderSize.y, ssao);
+        m_depthPrepass.begin(size.x, size.y, ssrWanted);
         depthPass = true;
         prepassWithSurface = ssrWanted;
         // The prepass's depth is single-sample: cut-out edges are cut hard there, not smoothed by alpha-to-coverage
@@ -2326,8 +2330,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       }
       {
         PROFILE_GPU("ao");
-        m_ssao.compute(m_depthPrepass.depthTexture(), renderer.getRenderWidth(), renderer.getRenderHeight(), projection,
-                       ssao, taa ? m_taa.frame() : 0);
+        m_ssao.compute(m_depthPrepass.depthTexture(), m_depthPrepass.width(), renderer.getRenderWidth(),
+                       renderer.getRenderHeight(), projection, ssao, taa ? m_taa.frame() : 0);
         aoActive = true;
       }
     } else {

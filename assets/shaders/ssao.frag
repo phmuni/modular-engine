@@ -3,15 +3,13 @@
 // by the normal rebuilt from the depth, counts how many of them are behind a nearer surface (see ssao.h).
 
 in vec2 TexCoords;
-layout(location = 0) out float FragColor;
-layout(location = 1) out float ViewDepth; // view-space z, for the blur
+out vec2 Occlusion; // the AO and how far along the view the point is, for the blur and the lit shader
 
 uniform sampler2D depthTexture;
 uniform sampler2D noiseTexture; // 4x4 random rotations around the normal, repeated over the screen
 uniform vec3 kernel[32];        // samples in the +Z hemisphere, denser near the center
 uniform int kernelSize;
 uniform vec4 projInfo;          // 1 / projection[0][0], 1 / projection[1][1], projection[2][2], projection[3][2]
-uniform mat4 projection;
 uniform int depthScale;         // this pass may be smaller than the depth texture, by this factor
 uniform float radius;
 uniform float intensity;
@@ -29,11 +27,9 @@ void main() {
     ivec2 depthSize = textureSize(depthTexture, 0);
     ivec2 pixel = ivec2(gl_FragCoord.xy) * depthScale;
     float depth = texelFetch(depthTexture, clamp(pixel, ivec2(0), depthSize - 1), 0).r;
-    ViewDepth = viewZ(depth);
-    if (depth >= 1.0) { // the sky
-        FragColor = 1.0;
+    Occlusion = vec2(1.0, -viewZ(depth));
+    if (depth >= 1.0) // the sky
         return;
-    }
 
     vec3 position = viewPosAt(pixel, depthSize);
     // The normal from the neighbors on the nearer side of each axis, so it holds at silhouette edges
@@ -58,10 +54,9 @@ void main() {
     float occlusion = 0.0;
     for (int i = 0; i < kernelSize; ++i) {
         vec3 sampleView = position + basis * kernel[i] * radius;
-        vec4 clip = projection * vec4(sampleView, 1.0);
-        if (clip.w <= 0.0)
+        if (sampleView.z >= 0.0)
             continue;
-        vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
+        vec2 uv = sampleView.xy / (projInfo.xy * -sampleView.z) * 0.5 + 0.5;
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
             continue;
         float sampledZ =
@@ -70,5 +65,5 @@ void main() {
         float range = smoothstep(0.0, 1.0, radius / abs(position.z - sampledZ));
         occlusion += (sampledZ >= sampleView.z + bias ? 1.0 : 0.0) * range;
     }
-    FragColor = pow(clamp(1.0 - occlusion / float(kernelSize), 0.0, 1.0), intensity);
+    Occlusion.x = pow(clamp(1.0 - occlusion / float(kernelSize), 0.0, 1.0), intensity);
 }

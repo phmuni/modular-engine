@@ -237,9 +237,27 @@ uniform mat3 ssrViewNormal;
 #else
 // Ambient occlusion (see ssao.h): darkens the ambient light only, never a direct light or emission. Off (useAmbientOcclusion
 // 0) for the transparent pass and when SSAO is off, which leaves the ambient exactly as it was.
-uniform sampler2D aoTexture;
+uniform sampler2D aoTexture; // the AO and the depth it was found at, at the render size or at half of it
 uniform int useAmbientOcclusion;
 uniform vec2 aoTexel; // 1 / the render size
+
+// The AO here: of the four around the pixel, those at its own depth, so that it does not cross edges
+float ambientOcclusion()
+{
+    if (useAmbientOcclusion != 1)
+        return 1.0;
+    vec2 size = vec2(textureSize(aoTexture, 0));
+    vec2 at = gl_FragCoord.xy * aoTexel * size - 0.5;
+    vec2 corner = floor(at + 1e-3); // at the render size it is a pixel, not a bit less
+    vec2 part = clamp(at - corner, 0.0, 1.0);
+    vec4 found = textureGather(aoTexture, (corner + 1.0) / size, 0);
+    vec4 depths = textureGather(aoTexture, (corner + 1.0) / size, 1);
+    float depth = 1.0 / gl_FragCoord.w;
+    vec4 difference = (depths - depth) / (0.03 * depth + 0.03);
+    vec4 weights = vec4(1.0 - part.x, part.x, part.x, 1.0 - part.x) * vec4(part.y, part.y, 1.0 - part.y, 1.0 - part.y) *
+                       exp(-difference * difference) + 1e-4;
+    return dot(found, weights) / dot(weights, vec4(1.0));
+}
 // Screen-space reflections (see ssr.h): blends reflected screen radiance into environmentLight's specular reflection.
 // Off (useScreenReflections 0) for transparent draws, decals, probe captures and when SSR is off.
 #if !defined(DECAL) && !defined(NO_SSR)
@@ -471,18 +489,15 @@ vec3 ambientLight(vec3 ambientColor, vec3 albedo, float metallic, float roughnes
     return (diffuse + specular) * occlusion;
 }
 
-// The polynomials of the spherical harmonics' basis (sphericalHarmonics.h) of a unit direction
-void shBasis(vec3 n, out float b[9])
+// The diffuse light a cubemap gives a surface facing n: its spherical harmonics (sphericalHarmonics.h), summed
+vec3 probeIrradiance(int probe, vec3 n)
 {
-    b[0] = 1.0;
-    b[1] = n.y;
-    b[2] = n.z;
-    b[3] = n.x;
-    b[4] = n.x * n.y;
-    b[5] = n.y * n.z;
-    b[6] = 3.0 * n.z * n.z - 1.0;
-    b[7] = n.x * n.z;
-    b[8] = n.x * n.x - n.y * n.y;
+    int at = probe * 9;
+    vec3 sum = probeSh[at] + probeSh[at + 1] * n.y + probeSh[at + 2] * n.z + probeSh[at + 3] * n.x +
+               probeSh[at + 4] * (n.x * n.y) + probeSh[at + 5] * (n.y * n.z) +
+               probeSh[at + 6] * (3.0 * n.z * n.z - 1.0) + probeSh[at + 7] * (n.x * n.z) +
+               probeSh[at + 8] * (n.x * n.x - n.y * n.y);
+    return max(sum, vec3(0.0));
 }
 
 // The light a surface facing N gets, from order 1 spherical harmonics (x the average, yzw its slope along y, z and x).
@@ -678,7 +693,7 @@ vec3 environmentLight(vec3 N, vec3 surfaceN, vec3 V, vec3 albedo, float metallic
     R = normalize(mix(N, R, (1.0 - roughness) * (sqrt(1.0 - roughness) + roughness)));
     float lod = roughness * iblMaxLod;
 
-    float weights[4];
+    vec4 weights = vec4(0.0);
     float total = 0.0;
     for (int i = 0; i < probeCount; ++i) {
         vec3 inside = min(FragPos - probeMin[i], probeMax[i] - FragPos);
@@ -702,7 +717,8 @@ vec3 environmentLight(vec3 N, vec3 surfaceN, vec3 V, vec3 albedo, float metallic
                 float c = cos(iblRotation), s = sin(iblRotation);
                 vec3 rotatedN = vec3(c * N.x + s * N.z, N.y, -s * N.x + c * N.z);
                 vec3 rotatedR = vec3(c * R.x + s * R.z, R.y, -s * R.x + c * R.z);
-                skyIrrA = textureLod(probeCubes, vec4(rotatedN, 0.0), 2.0).rgb * iblColor;
+                if (lightmapIndex < 0) // the lightmap has the sky's diffuse light
+                    skyIrrA = textureLod(probeCubes, vec4(rotatedN, 0.0), 2.0).rgb * iblColor;
                 skyRefA = textureLod(probeCubes, vec4(rotatedR, 1.0), lod).rgb * iblColor;
             }
         }
@@ -718,7 +734,8 @@ vec3 environmentLight(vec3 N, vec3 surfaceN, vec3 V, vec3 albedo, float metallic
                     float cB = cos(iblRotationB), sB = sin(iblRotationB);
                     vec3 rotatedNB = vec3(cB * N.x + sB * N.z, N.y, -sB * N.x + cB * N.z);
                     vec3 rotatedRB = vec3(cB * R.x + sB * R.z, R.y, -sB * R.x + cB * R.z);
-                    skyIrrB = textureLod(probeCubes, vec4(rotatedNB, 2.0), 2.0).rgb * iblColorB;
+                    if (lightmapIndex < 0)
+                        skyIrrB = textureLod(probeCubes, vec4(rotatedNB, 2.0), 2.0).rgb * iblColorB;
                     skyRefB = textureLod(probeCubes, vec4(rotatedRB, 3.0), lod).rgb * iblColorB;
                 }
             }
@@ -729,16 +746,12 @@ vec3 environmentLight(vec3 N, vec3 surfaceN, vec3 V, vec3 albedo, float metallic
         reflected += skyReflected * skyWeight;
     }
     if (probeCount > 0) {
-        float basis[9];
-        shBasis(N, basis);
         for (int i = 0; i < probeCount; ++i) {
             float w = weights[i] * scale * probeInfo[i].y;
             if (w <= 0.0)
                 continue;
-            vec3 sh = vec3(0.0);
-            for (int k = 0; k < 9; ++k)
-                sh += probeSh[i * 9 + k] * basis[k];
-            irradiance += max(sh, vec3(0.0)) * w;
+            if (lightmapIndex < 0)
+                irradiance += probeIrradiance(i, N) * w;
             vec3 dir = R;
             if (probeInfo[i].w > 0.5) {
                 // Where the reflection ray leaves the box, seen from the probe's center: a wall appears where it is
@@ -828,9 +841,10 @@ Light makeLight(vec4 v0, vec4 v1, vec4 v2, vec4 v3, vec4 v4)
 
 // What one light adds to a surface: its PBR direct light, shadowed, attenuated (point and spot lights:
 // window / (1 + (d / (range / 25))^2) with the window (1 - (d / range)^4)^2 that is exactly 0 at the range, see
-// lightAttenuation in clusteredLights.h) and cut by the spot cone. `sunShadow` is the shadow of the first directional light's cascades (negative for the other directional lights).
+// lightAttenuation in clusteredLights.h) and cut by the spot cone. `shadowedSun`: the directional
+// light the sun's cascades are of. Shadows, the costly part, are only looked up for a light that reaches the surface.
 vec3 shadeLight(Light light, vec3 normal, vec3 surfaceNormal, vec3 viewDir, vec3 albedo, float metallic, float roughness,
-                vec3 F0, float NdotV, float a2, float occlusion, float sunShadow)
+                vec3 F0, float NdotV, float a2, float occlusion, bool shadowedSun)
 {
     float attenuation = 1.0;
     vec3 lightDir;
@@ -854,6 +868,8 @@ vec3 shadeLight(Light light, vec3 normal, vec3 surfaceNormal, vec3 viewDir, vec3
     // albedo * color * intensity * NdotL, the brightness the Blinn-Phong shading had, so scenes keep their exposure
     vec3 radiance = light.color * light.intensity * PI;
     float NdotL = max(dot(normal, lightDir), 0.0);
+    if (NdotL <= 0.0)
+        return vec3(0.0); // faces away: no shadow to look up either
     vec3 halfDir = normalize(lightDir + viewDir);
     float NdotH = max(dot(normal, halfDir), 0.0);
     vec3 F = fresnelSchlick(max(dot(halfDir, viewDir), 0.0), F0);
@@ -868,10 +884,17 @@ vec3 shadeLight(Light light, vec3 normal, vec3 surfaceNormal, vec3 viewDir, vec3
         spotFactor = clamp((theta - light.outerCutOff) / epsilon, 0.0, 1.0);
     }
 
-    // A negative sunShadow: a directional light without the sun shadow (not the first), only its baked one
-    float shadowFactor = (light.type == 0) ? (sunShadow < 0.0 ? bakedShadow(light.mask)
-                                                              : max(sunShadow, bakedShadow(light.mask) * (1.0 - sunShadowReach)))
-                                            : calculatePointShadow(light, surfaceNormal);
+    float shadowFactor;
+    if (light.type != 0) {
+        if (spotFactor <= 0.0)
+            return vec3(0.0);
+        shadowFactor = calculatePointShadow(light, surfaceNormal);
+    } else if (shadowedSun) {
+        float shadow = calculateShadow(surfaceNormal); // sets sunShadowReach
+        shadowFactor = max(shadow, bakedShadow(light.mask) * (1.0 - sunShadowReach));
+    } else {
+        shadowFactor = bakedShadow(light.mask); // another directional light has only what was baked
+    }
 
     return ((1.0 - shadowFactor) * direct) * (attenuation * spotFactor);
 }
@@ -1308,7 +1331,7 @@ void main()
 #ifdef TRANSPARENT_SSR
     float occlusion = materialOcclusion;
 #else
-    float occlusion = (useAmbientOcclusion == 1 ? texture(aoTexture, gl_FragCoord.xy * aoTexel).r : 1.0) * materialOcclusion;
+    float occlusion = ambientOcclusion() * materialOcclusion;
 #endif
     vec3 albedo = toLinear(diffuseSample.rgb);
 #ifdef IMPOSTOR
@@ -1324,7 +1347,6 @@ void main()
 #endif
 
     readLightmap();
-    float shadow = calculateShadow(surfaceNormal);
 
     vec3 result = emissionResult;
 
@@ -1348,7 +1370,7 @@ void main()
             Light light = makeLight(directionalData[i * 5], directionalData[i * 5 + 1], directionalData[i * 5 + 2],
                                     directionalData[i * 5 + 3], directionalData[i * 5 + 4]);
             result += shadeLight(light, normal, surfaceNormal, viewDir, albedo, metallic, roughness, F0, NdotV, a2,
-                                 occlusion, i == 0 ? shadow : -1.0); // the first one is the shadowed sun
+                                 occlusion, i == 0); // the first one is the shadowed sun
         }
         // Point and spot lights: the ones of this pixel's cluster (screen tile, depth slice from 1 / gl_FragCoord.w)
         ivec2 tile = min(ivec2(gl_FragCoord.xy * clusterTileScale), ivec2(CLUSTER_GRID_X - 1, CLUSTER_GRID_Y - 1));
@@ -1364,7 +1386,7 @@ void main()
             Light light = makeLight(lightData[base], lightData[base + 1], lightData[base + 2], lightData[base + 3],
                                     lightData[base + 4]);
             result += shadeLight(light, normal, surfaceNormal, viewDir, albedo, metallic, roughness, F0, NdotV, a2,
-                                 occlusion, shadow);
+                                 occlusion, false);
         }
         if (noLightBlend > 0.0)
             result = mix(result, unlitStart + ambientLight(vec3(0.7), albedo, metallic, roughness, F0, NdotV, occlusion),

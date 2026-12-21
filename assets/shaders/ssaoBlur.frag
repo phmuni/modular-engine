@@ -1,51 +1,31 @@
 #version 410 core
-// Blurs the AO and brings it to the render size in one pass: 16 taps around the pixel (the noise pattern's 4x4 period,
-// so the pattern averages out), each weighted by how close its depth is to the pixel's, so occlusion does not bleed
-// across edges.
+// Blurs the AO at its own size: 16 taps around the pixel (the noise pattern's 4x4 period, so the pattern averages out),
+// each weighted by how close its depth is to the pixel's, so occlusion does not bleed across edges. The lit shader
+// brings it to the render size (ambientOcclusion in fragmentShader.frag).
 
 in vec2 TexCoords;
-out float FragColor;
+out vec2 Occlusion; // as ssao.frag's
 
-uniform sampler2D aoTexture;    // the raw AO, depthScale times smaller than the output
-uniform sampler2D viewDepthTexture; // the view-space z of each texel of aoTexture
-uniform sampler2D depthTexture; // the depth prepass, at the output's size
-uniform vec4 projInfo;          // see ssao.frag
-uniform int depthScale;
+uniform sampler2D aoTexture; // the raw AO and its depth
 
-const ivec2 kGathered[4] = ivec2[](ivec2(0, 1), ivec2(1, 1), ivec2(1, 0), ivec2(0, 0)); // textureGather's order
-
-float viewZ(float depth) { return -projInfo.w / (depth * 2.0 - 1.0 + projInfo.z); }
+const vec4 kGatheredX = vec4(0.0, 1.0, 1.0, 0.0), kGatheredY = vec4(1.0, 1.0, 0.0, 0.0); // textureGather's order
 
 void main() {
-    ivec2 depthSize = textureSize(depthTexture, 0);
-    ivec2 aoSize = textureSize(aoTexture, 0);
     ivec2 pixel = ivec2(gl_FragCoord.xy);
-    float depth = texelFetch(depthTexture, pixel, 0).r;
-    if (depth >= 1.0) {
-        FragColor = 1.0;
-        return;
-    }
-    float z = viewZ(depth);
-    float tolerance = 0.03 * abs(z) + 0.03;
+    float depth = texelFetch(aoTexture, pixel, 0).g;
+    float tolerance = 0.03 * depth + 0.03;
+    vec2 texel = 1.0 / vec2(textureSize(aoTexture, 0));
 
-    ivec2 base = pixel / depthScale;
     float sum = 0.0, weights = 0.0;
-    for (int n = 0; n < 4; ++n) { // four taps to a read
-        ivec2 corner = base + ivec2(n & 1, n >> 1) * 2 - 1;
-        vec2 at = vec2(corner + 1) / vec2(aoSize);
-        vec4 occlusion = textureGather(aoTexture, at), tapZ = textureGather(viewDepthTexture, at);
-        for (int k = 0; k < 4; ++k) {
-            ivec2 tap = corner + kGathered[k];
-            if (tap.x < 0 || tap.y < 0 || tap.x >= aoSize.x || tap.y >= aoSize.y)
-                continue;
-            ivec2 tapPixel = min(tap * depthScale, depthSize - 1);
-            vec2 distance = abs(vec2(pixel - tapPixel)) / float(depthScale);
-            float spatial = (1.0 - 0.2 * distance.x) * (1.0 - 0.2 * distance.y);
-            float depthDifference = (tapZ[k] - z) / tolerance;
-            float weight = spatial * exp(-depthDifference * depthDifference) + 1e-4;
-            sum += occlusion[k] * weight;
-            weights += weight;
-        }
+    for (int n = 0; n < 4; ++n) { // four taps to a read; past the screen's edge the last pixels repeat
+        vec2 corner = vec2(ivec2(n & 1, n >> 1) * 2 - 1);
+        vec2 at = (vec2(pixel) + corner + 1.0) * texel;
+        vec4 occlusion = textureGather(aoTexture, at, 0), tapDepth = textureGather(aoTexture, at, 1);
+        vec4 spatial = (1.0 - 0.2 * abs(corner.x + kGatheredX)) * (1.0 - 0.2 * abs(corner.y + kGatheredY));
+        vec4 difference = (tapDepth - depth) / tolerance;
+        vec4 weight = spatial * exp(-difference * difference) + 1e-4;
+        sum += dot(occlusion, weight);
+        weights += dot(weight, vec4(1.0));
     }
-    FragColor = sum / weights;
+    Occlusion = vec2(sum / weights, depth);
 }

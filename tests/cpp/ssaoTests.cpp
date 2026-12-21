@@ -6,6 +6,7 @@
 #include "describe.h"
 #include "foundation/core/engine.h"
 #include "picture.h"
+#include "systems/renderSystem.h"
 #include "testing.h"
 #include <algorithm>
 #include <filesystem>
@@ -120,5 +121,77 @@ TEST_CASE(ssao_and_gtao_darken_corners_only) {
       CHECK_NEAR(picture.brightness(0.5f, 0.95f), off.brightness(0.5f, 0.95f), 4.0f);
       CHECK_NEAR(picture.brightness(0.1f, 0.9f), off.brightness(0.1f, 0.9f), 4.0f);
     }
+  });
+}
+
+// The depth it is found from is drawn at its own size, and whole only when something else reads it: the picture is about
+// the same either way, and in front of a wall a box keeps the wall's occlusion off itself (no halo along its edges)
+TEST_CASE(ssao_from_a_depth_of_its_own_size) {
+  const std::string dir = testing::tempDir("ssao_size");
+  steps.step(0, [&engine]() {
+    engine.setWindowSize(641, 361); // odd, so that half of it is not exact
+    engine.setState(Toggle::Bloom, false);
+    engine.setMsaa(0);
+    Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
+    camera.lookAt(glm::vec3(0.0f, 2.0f, 6.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    camera.fov = 60.0f;
+    engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(40, 1, 40));
+    engine.create("Wall", Desc("box").at(0, 2, -3.5f).size(40, 8, 1));
+    engine.create("Box", Desc("box").at(0, 1, 1).size(1, 2, 1));
+  });
+  auto render = [&engine]() -> RenderSystem & { return engine.getSystemManager().getSystem<RenderSystem>(); };
+  auto renderWidth = [&engine]() { return engine.renderResolution().x; };
+  steps.step(3, [&engine, render, renderWidth, dir]() {
+    CHECK_EQ(render().depthPrepassWidth(), renderWidth() / 2);
+    engine.captureScreenshot(dir + "/half.bmp");
+  });
+  steps.step(1, [&engine]() {
+    // Hidden by the wall, but refraction reads the whole depth
+    GameEntity glass = engine.create("Glass", Desc("box").at(0, 1.0f, -20.0f).size(1, 1, 1));
+    engine.get<Model>(glass.id()).opacity = 0.5f;
+    engine.get<Model>(glass.id()).occludable = false;
+    glass.setRefraction(0.25f);
+  });
+  steps.step(3, [&engine, render, renderWidth, dir]() {
+    CHECK_EQ(render().depthPrepassWidth(), renderWidth());
+    engine.captureScreenshot(dir + "/whole.bmp");
+  });
+  steps.step(1, [&engine]() {
+    engine.find("Glass").destroy();
+    engine.setWindowSize(480, 270);
+  });
+  steps.step(3, [&engine, render, renderWidth]() {
+    CHECK_EQ(render().depthPrepassWidth(), renderWidth() / 2);
+    CHECK_EQ(glGetError(), GLenum(GL_NO_ERROR));
+    engine.setWindowSize(641, 361);
+    SsaoSettings settings;
+    settings.halfResolution = false;
+    engine.setSsaoSettings(settings);
+  });
+  steps.step(3, [&engine, render, renderWidth, dir]() {
+    CHECK_EQ(render().depthPrepassWidth(), renderWidth());
+    engine.captureScreenshot(dir + "/full.bmp");
+  });
+  steps.step(1, [&engine]() { engine.setSsao(false); });
+  steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/off.bmp"); });
+  steps.step(1, [dir]() {
+    const Picture half = readPicture(dir + "/half.bmp"), whole = readPicture(dir + "/whole.bmp");
+    const Picture full = readPicture(dir + "/full.bmp"), off = readPicture(dir + "/off.bmp");
+    auto compare = [](const Picture &a, const Picture &b) { // the average and the largest difference
+      glm::vec2 result(0.0f);
+      for (size_t i = 0; i < a.pixels.size(); ++i) {
+        const glm::vec3 apart = glm::abs(a.pixels[i] - b.pixels[i]);
+        const float most = std::max({apart.x, apart.y, apart.z});
+        result += glm::vec2(most / static_cast<float>(a.pixels.size()), 0.0f);
+        result.y = std::max(result.y, most);
+      }
+      return result;
+    };
+    const glm::vec2 any = compare(half, off), one = compare(half, whole), two = compare(half, full);
+    CHECK(any.y > 20.0f);
+    CHECK(one.x < 0.5f);
+    CHECK(one.y < 20.0f);
+    CHECK(two.x < 1.0f);
+    CHECK(two.y < 30.0f);
   });
 }

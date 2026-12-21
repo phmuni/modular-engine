@@ -177,6 +177,7 @@ public:
     m_taa.invalidateHistory();
   }
   GLuint depthPrepassSurfaceTexture() const { return m_depthPrepass.surfaceTexture(); }
+  int depthPrepassWidth() const { return m_depthPrepass.width(); }
   // Number of opaque color copies (blits) performed for transparent SSR or refraction (readable in tests)
   uint64_t opaqueCopyCount() const { return m_opaqueCopyCount; }
   void shutdownSsr() {
