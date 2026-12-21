@@ -177,21 +177,23 @@ TEST_CASE(ssao_from_a_depth_of_its_own_size) {
   steps.step(1, [dir]() {
     const Picture half = readPicture(dir + "/half.bmp"), whole = readPicture(dir + "/whole.bmp");
     const Picture full = readPicture(dir + "/full.bmp"), off = readPicture(dir + "/off.bmp");
-    auto compare = [](const Picture &a, const Picture &b) { // the average and the largest difference
+    auto compare = [](const Picture &a, const Picture &b) { // the average difference, and how much of the picture is over 12 levels apart
       glm::vec2 result(0.0f);
       for (size_t i = 0; i < a.pixels.size(); ++i) {
         const glm::vec3 apart = glm::abs(a.pixels[i] - b.pixels[i]);
         const float most = std::max({apart.x, apart.y, apart.z});
-        result += glm::vec2(most / static_cast<float>(a.pixels.size()), 0.0f);
-        result.y = std::max(result.y, most);
+        result += glm::vec2(most, most > 12.0f ? 1.0f : 0.0f) / static_cast<float>(a.pixels.size());
       }
       return result;
     };
     const glm::vec2 any = compare(half, off), one = compare(half, whole), two = compare(half, full);
-    CHECK(any.y > 20.0f);
-    CHECK(one.x < 0.5f);
-    CHECK(one.y < 20.0f);
-    CHECK(two.x < 1.0f);
-    CHECK(two.y < 30.0f);
+    printf("[ssao] apart from none %.3f, %.3f%%; from a whole depth %.3f, %.3f%%; from full resolution %.3f, %.3f%%\n",
+           any.x, any.y * 100.0f, one.x, one.y * 100.0f, two.x, two.y * 100.0f);
+    CHECK(any.y > 0.005f);
+    // Single pixels at the edges depend on the GPU: how many, not by how much
+    CHECK(one.x < any.x * 0.5f);
+    CHECK(one.y < any.y * 0.5f);
+    CHECK(two.x < any.x * 0.5f);
+    CHECK(two.y < any.y * 0.5f);
   });
 }

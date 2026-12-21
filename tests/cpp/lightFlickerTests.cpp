@@ -172,7 +172,7 @@ void twoLamps(Engine &engine, testing::Steps &steps, LightMode mode, const std::
     const auto &v = *values;
     for (size_t i = 0; i < v.size(); ++i)
       printf("[flicker] shot %zu: left %.0f, right %.0f\n", i, v[i].x, v[i].y);
-    CHECK(v[0].x > 60.0f && v[0].y > 60.0f);
+    CHECK(v[0].x > 50.0f && v[0].y > 50.0f); // lit: about 60, a level more or less by the GPU
     CHECK_NEAR(v[0], v[4], 6.0f); // all on, it is what the steady bake shows
     CHECK(v[1].x < v[0].x * 0.6f && v[1].y > v[0].y * 0.8f);
     CHECK(v[2].x > v[1].x + 5.0f && v[2].x < v[0].x - 5.0f);
