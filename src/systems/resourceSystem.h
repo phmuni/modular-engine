@@ -10,6 +10,7 @@
 #include <array>
 #include <atomic>
 #include <filesystem>
+#include <functional>
 #include <future>
 #include <glm/glm.hpp>
 #include <memory>
@@ -111,6 +112,16 @@ private:
   std::unordered_map<std::string, uint32_t> m_materialFiles;
   std::unordered_set<std::string> m_failedMaterialFiles;
   std::vector<uint32_t> m_pinnedMaterials;
+  // See noteSceneAssets: what the open scenes used, by scene, and what those that closed did and is not freed yet
+  struct SceneAssets {
+    std::unordered_set<uint32_t> meshes;
+    std::unordered_set<std::string> materialFiles, textures; // as m_materialFiles and m_textures have them
+  };
+  std::unordered_map<int, SceneAssets> m_sceneAssets;
+  SceneAssets m_releasable;
+  bool m_releaseWanted = false;
+  std::unordered_set<std::string> m_keptModels;         // by normalized path
+  std::unordered_set<std::string> m_editedMaterialFiles; // changed in memory: the file may not say the same
   bool m_hasBlendMaterials = false;
   std::unordered_map<uint32_t, uint32_t> m_maskVariants;
   std::unordered_map<uint32_t, uint32_t> m_transparentVariants;
@@ -316,6 +327,25 @@ public:
   // Materials kept alive (and counted as used, so changing one copies it first) while something outside the scene
   // refers to them: the editor's Play snapshot
   void setPinnedMaterials(std::vector<uint32_t> handles) { m_pinnedMaterials = std::move(handles); }
+
+  // ---- Letting go of what closed scenes used ----
+  // What a scene's models and decals use is noted while it is open; once it has closed, releaseUnused frees what of it
+  // nothing uses any more, from memory and from the GPU: meshes, material files and textures. It is read again if it is
+  // needed again. Kept: what no scene used (a game's own: it may be made again at any moment), models asked for with
+  // keepModel, animated models (the animation system refers to their skeletons), and material files edited in memory.
+  void noteSceneAssets(int scene, const std::function<bool(Entity)> &inScene);
+  void sceneClosed(int scene);
+  void keepModel(std::string_view path);
+  // Whether a scene closed since the last releaseUnused
+  bool releaseWanted() const { return m_releaseWanted; }
+  // `alsoUsed` calls its argument with each texture something outside the materials draws with. How many it freed. The
+  // caller sees that no saved copy of the scene (Play's, the undo history's) needs them.
+  struct Released {
+    size_t meshes = 0, textures = 0;
+  };
+  Released releaseUnused(const std::function<void(const std::function<void(GLuint)> &)> &alsoUsed);
+  bool hasMesh(uint32_t handle) const { return m_meshes.count(handle) > 0; }
+  size_t getMeshCount() const { return m_meshes.size(); }
 
   // Material helpers
   void setMaterialMetallic(uint32_t &handle, float metallic);

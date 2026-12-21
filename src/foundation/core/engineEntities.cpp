@@ -377,7 +377,10 @@ Entity Engine::createCameraEntity(std::string_view name, glm::vec3 position, flo
 }
 
 void Engine::preloadModel(std::string_view modelPath) {
-  m_systemManager.getSystem<ResourceSystem>().preloadModel(EngineConfig::resolveAsset(std::string(modelPath)));
+  auto &resources = m_systemManager.getSystem<ResourceSystem>();
+  const std::string path = EngineConfig::resolveAsset(std::string(modelPath));
+  resources.keepModel(path); // the game wants it at hand, whatever scenes come and go
+  resources.preloadModel(path);
 }
 
 Entity Engine::createModelEntity(std::string_view name, std::string_view modelPath, glm::vec3 position,

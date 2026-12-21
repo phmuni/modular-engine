@@ -103,6 +103,19 @@ public:
   // on. A component's paints whatever is in its box; while the game is `running`, what moves (not `isStatic`) keeps
   // the decal it had and is not painted as it goes by.
   void update(ComponentManager &components, ResourceSystem &resources, float now, const Test &isStatic, bool running);
+  // Calls visit(texture) with every texture a decal has
+  template <typename Visit> void forEachTexture(Visit visit) const {
+    const auto each = [&](GLuint texture, GLuint normalMap) {
+      if (texture != 0)
+        visit(texture);
+      if (normalMap != 0)
+        visit(normalMap);
+    };
+    for (const Item &item : m_added)
+      each(item.texture, item.normalMap);
+    for (const auto &[entity, item] : m_placed)
+      each(item.texture, item.normalMap);
+  }
   const std::vector<Batch> &batches() const { return m_batches; }
   const std::vector<DecalVertex> &vertices() const { return m_vertices; } // the batches' triangles, in order
   // The triangles, for the GPU: sent when they changed

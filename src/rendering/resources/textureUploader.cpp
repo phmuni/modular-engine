@@ -224,6 +224,11 @@ void pump(size_t budgetBytes) {
   }
 }
 
+void cancel(GLuint texture) {
+  g_jobs.erase(std::remove_if(g_jobs.begin(), g_jobs.end(), [texture](const Job &job) { return job.texture == texture; }),
+               g_jobs.end());
+}
+
 size_t pendingCount() { return g_jobs.size(); }
 
 } // namespace TextureUploader

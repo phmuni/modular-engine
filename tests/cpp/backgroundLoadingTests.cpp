@@ -14,6 +14,7 @@
 #include "systems/resourceSystem.h"
 #include "systems/sceneSerializer.h"
 #include "testing.h"
+#include <array>
 #include <chrono>
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -312,5 +313,179 @@ TEST_CASE(scene_replaced_while_it_is_read_leaves_nothing_behind) {
     CHECK_EQ(engine.findEntity("Floor"), -1);
     CHECK(engine.findEntity("Other") != -1);
     nothingLeft();
+  });
+}
+
+namespace {
+// A model file of its own (a triangle), so a test can tell when it is let go
+std::string triangle(const std::string &path) {
+  return writeFile(path, "v 0 0 0\nv 1 0 0\nv 0 1 0\nvn 0 0 1\nvt 0 0\nf 1/1/1 2/1/1 3/1/1\n");
+}
+Json model(const char *name, const std::string &path, const std::string &material) {
+  return {{"name", name},
+          {"components",
+           {{"Transform", {{"position", {0, 0, 0}}}}, {"Model", {{"path", path}, {"parts", part("material", material)}}}}}};
+}
+struct ClosedSceneFiles {
+  std::string dir, hub, area, shared, own, ownMaterial, sharedTexture, ownTexture, ownDecal;
+};
+// A hub and an area: the area has a model, a material, a texture and a decal's texture of its own, and shares the rest
+ClosedSceneFiles closedSceneFiles(const std::string &name) {
+  ClosedSceneFiles f;
+  f.dir = testing::tempDir(name);
+  f.shared = triangle(f.dir + "/shared.obj");
+  f.own = triangle(f.dir + "/own.obj");
+  f.sharedTexture = f.dir + "/shared.png";
+  f.ownTexture = f.dir + "/own.png";
+  f.ownDecal = f.dir + "/decal.png";
+  for (const std::string &file : {f.sharedTexture, f.ownTexture, f.ownDecal})
+    std::filesystem::copy_file(EngineConfig::resolveAsset(kOrm), file, std::filesystem::copy_options::overwrite_existing);
+  const auto material = [&f](const char *file, const Json &textures) {
+    return writeFile(f.dir + file, Json({{"format", "modular-engine-material"}, {"textures", textures}}).dump());
+  };
+  const std::string sharedMaterial = material("/shared.mat.json", {{"diffuse", f.sharedTexture}});
+  f.ownMaterial = material("/own.mat.json", {{"diffuse", f.ownTexture}, {"occlusion", f.sharedTexture}});
+  f.hub = writeScene(f.dir + "/hub.json", Json::array({model("Hub", f.shared, sharedMaterial)}));
+  const Json decal = {{"name", "Decal"},
+                      {"components", {{"Transform", {{"position", {0, 0, 0}}}}, {"Decal", {{"texture", f.ownDecal}}}}}};
+  f.area = writeScene(f.dir + "/area.json",
+                      Json::array({model("Own", f.own, f.ownMaterial), model("Shared", f.shared, sharedMaterial), decal}));
+  return f;
+}
+bool textureLoaded(Engine &engine, const std::string &path) { // (0: getTexturePath looks it up by texture)
+  for (GLuint texture = 1; texture < 5000; ++texture)
+    if (resourcesOf(engine).getTexturePath(texture) == path)
+      return glIsTexture(texture) == GL_TRUE;
+  return false;
+}
+} // namespace
+
+TEST_CASE(closed_scene_leaves_no_models_or_textures_behind) {
+  const ClosedSceneFiles f = closedSceneFiles("closed_scene");
+  auto counts = std::make_shared<std::array<size_t, 3>>();
+  const auto now = [&engine] {
+    ResourceSystem &resources = resourcesOf(engine);
+    return std::array<size_t, 3>{resources.getMeshCount(), resources.getMaterialCount(), resources.getTextureCount()};
+  };
+  steps.step(0, [&engine, f] { engine.loadScene(f.hub); });
+  steps.step(4, [&engine, f, counts, now] {
+    CHECK(textureLoaded(engine, f.sharedTexture));
+    *counts = now();
+    engine.loadSceneAdditive(f.area);
+  });
+  for (int round = 0; round < 2; ++round) {
+    steps.step(4, [&engine, f, counts, now] {
+      CHECK(engine.findEntity("Own") != -1);
+      CHECK_EQ(now()[0], (*counts)[0] + 1);
+      CHECK(textureLoaded(engine, f.ownTexture));
+      CHECK(textureLoaded(engine, f.ownDecal));
+      if (engine.findEntity("Own") != -1) // drawn with it, not with a texture that is gone
+        CHECK_EQ(resourcesOf(engine).getTexturePath(resourcesOf(engine).partMaterial(engine.findEntity("Own"), 0)->getDiffuse()),
+                 f.ownTexture);
+      engine.unloadScene(f.area);
+    });
+    steps.step(4, [&engine, f] { // the decal's goes when the next scene does: it was still up as its area went
+      CHECK(!textureLoaded(engine, f.ownTexture));
+      CHECK(textureLoaded(engine, f.sharedTexture)); // the hub's
+      CHECK(!resourcesOf(engine).loadedMaterialFile(f.ownMaterial).has_value());
+      engine.loadSceneAdditive(f.area); // comes back whole
+    });
+  }
+  steps.step(4, [&engine, f] { engine.loadScene(f.hub); }); // the whole place replaced
+  steps.step(4, [&engine, f, counts, now] {
+    CHECK_EQ(now()[0], (*counts)[0]);
+    CHECK_EQ(now()[1], (*counts)[1]);
+    CHECK(!textureLoaded(engine, f.ownTexture));
+    CHECK(textureLoaded(engine, f.sharedTexture));
+    engine.newScene();
+  });
+  steps.step(4, [&engine, f] {
+    CHECK(!textureLoaded(engine, f.sharedTexture));
+    CHECK(!textureLoaded(engine, f.ownDecal));
+  });
+}
+
+TEST_CASE(closed_scene_keeps_what_the_game_uses_or_may_bring_back) {
+  const ClosedSceneFiles f = closedSceneFiles("closed_scene_kept");
+  auto before = std::make_shared<size_t>(0);
+  auto thrown = std::make_shared<Entity>(-1);
+  steps.step(0, [&engine, f] { engine.loadScene(f.hub); });
+  steps.step(4, [&engine, f, before] {
+    *before = resourcesOf(engine).getMeshCount();
+    engine.loadSceneAdditive(f.area);
+  });
+  steps.step(4, [&engine, f, thrown] {
+    *thrown = engine.create("Thrown", Desc(f.own)).id(); // the game's own, of the area's model
+    engine.unloadScene(f.area);
+  });
+  steps.step(4, [&engine, f, before, thrown] {
+    CHECK_EQ(resourcesOf(engine).getMeshCount(), *before + 1);
+    engine.destroyEntity(*thrown);
+    engine.loadSceneAdditive(f.area);
+  });
+  steps.step(4, [&engine, f] { engine.unloadScene(f.area); });
+  steps.step(4, [&engine, f, before] {
+    CHECK_EQ(resourcesOf(engine).getMeshCount(), *before); // nobody has it now
+    engine.preloadModel(f.own);                            // the game wants it at hand
+    engine.loadSceneAdditive(f.area);
+  });
+  steps.step(4, [&engine, f] {
+    // Changed in memory: the file does not say the same
+    CHECK(resourcesOf(engine).setMaterialFileJson(f.ownMaterial, {{"roughness", 0.25}}));
+    engine.unloadScene(f.area);
+  });
+  steps.step(4, [&engine, f, before] {
+    CHECK_EQ(resourcesOf(engine).getMeshCount(), *before + 1);
+    CHECK(resourcesOf(engine).loadedMaterialFile(f.ownMaterial).has_value());
+  });
+}
+
+// Stop brings entities back as they were, handles and all
+TEST_CASE(closed_scene_waits_for_the_copy_that_stop_brings_back) {
+  const ClosedSceneFiles f = closedSceneFiles("closed_scene_stop");
+  steps.step(0, [&engine, f] { engine.loadScene(f.hub); });
+  steps.step(4, [&engine, f] { engine.loadSceneAdditive(f.area); });
+  steps.step(4, [&engine] { engine.play(); });
+  steps.step(2, [&engine, f] {
+    CHECK(engine.isTesting());
+    engine.unloadScene(f.area);
+  });
+  steps.step(4, [&engine, f] {
+    CHECK_EQ(engine.findEntity("Own"), -1);
+    CHECK(textureLoaded(engine, f.ownTexture));
+    engine.stop();
+  });
+  steps.step(4, [&engine, f] {
+    const Entity own = engine.findEntity("Own");
+    CHECK(own != -1);
+    if (own != -1) {
+      CHECK(resourcesOf(engine).hasMesh(engine.get<Model>(own).meshHandle));
+      CHECK(textureLoaded(engine, f.ownTexture));
+    }
+    engine.unloadScene(f.area);
+  });
+  steps.step(4, [&engine, f] { CHECK(!textureLoaded(engine, f.ownTexture)); }); // nothing brings it back any more
+}
+
+// An image that is a closed scene's texture and the sky at once
+TEST_CASE(closed_scene_leaves_the_sky_its_texture) {
+  const ClosedSceneFiles f = closedSceneFiles("closed_scene_sky");
+  const std::string hub = writeScene(
+      f.dir + "/sky_hub.json",
+      Json::array({{{"name", "Sky"}, {"components", {{"Transform", Json::object()}, {"Skybox", {{"path", f.ownTexture}}}}}}}));
+  steps.step(0, [&engine, hub] { engine.loadScene(hub); });
+  steps.step(4, [&engine] { engine.createCameraEntity("Camera", glm::vec3(0, 1, 5), 0.0f, 0.0f, 60.0f, true); }); // it is drawn
+  steps.step(3, [&engine, f] {
+    CHECK(textureLoaded(engine, f.ownTexture)); // by the sky
+    engine.loadSceneAdditive(f.area);
+  });
+  steps.step(4, [&engine, f] {
+    CHECK(textureLoaded(engine, f.ownTexture));
+    engine.unloadScene(f.area);
+  });
+  steps.step(4, [&engine, f] {
+    CHECK_EQ(engine.findEntity("Own"), -1);
+    CHECK(!textureLoaded(engine, f.sharedTexture)); // it did let go of the rest
+    CHECK(textureLoaded(engine, f.ownTexture));
   });
 }

@@ -541,6 +541,7 @@ void Engine::update(bool &isRunning, bool pollInput) {
 
   // After the app had its chance to destroy entities this frame
   m_systemManager.getSystem<ResourceSystem>().collectUnusedMaterials();
+  releaseClosedScenes();
   {
     PROFILE_SCOPE("audio");
     m_systemManager.getSystem<AudioSystem>().update(m_systemManager, state.isToggled(Toggle::Paused), isFrozen(),

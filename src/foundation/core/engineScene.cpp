@@ -623,6 +623,36 @@ void Engine::saveSceneAfter(std::string path, float delaySeconds, bool quitAfter
   m_sceneSave = ScreenshotRequest{std::move(path), delaySeconds, quitAfter};
 }
 
+void Engine::noteSceneAssets(int scene) {
+  m_systemManager.getSystem<ResourceSystem>().noteSceneAssets(
+      scene, [this, scene](Entity entity) { return m_entityManager.sceneOf(entity) == scene; });
+}
+
+std::vector<int> Engine::noteOpenScenes() {
+  std::vector<int> ids;
+  for (const EntityManager::Scene &scene : m_entityManager.scenes())
+    if (scene.id != m_entityManager.gameSceneId())
+      ids.push_back(scene.id);
+  for (int id : ids)
+    noteSceneAssets(id);
+  return ids;
+}
+
+void Engine::releaseClosedScenes() {
+  auto &resources = m_systemManager.getSystem<ResourceSystem>();
+  // Not while a scene is on its way (it may have found these loaded), the editor is open (it shows assets), or a copy of
+  // the scene that can come back refers to them: the wish stays for later
+  if (!resources.releaseWanted() || !m_pendingScenes.empty() || m_newScenePending || m_playSnapshot || m_openCheckpoint ||
+      !m_undoStack.empty() || !m_redoStack.empty() || m_systemManager.getSystem<EditorUISystem>().m_renderUI)
+    return;
+  auto &renderSystem = m_systemManager.getSystem<RenderSystem>();
+  const ResourceSystem::Released released = resources.releaseUnused(
+      [&renderSystem](const std::function<void(GLuint)> &use) { renderSystem.forEachHeldTexture(use); });
+  renderSystem.forgetReleasedImpostors(resources);
+  if (released.meshes + released.textures > 0)
+    LOG_I("[Resources] Let go of %zu models and %zu textures no scene uses", released.meshes, released.textures);
+}
+
 void Engine::applyPendingScene() {
   if (m_newScenePending) {
     m_newScenePending = false;
@@ -632,8 +662,11 @@ void Engine::applyPendingScene() {
     m_teleportEntity = -1; // a teleport waiting was into the scenes that are gone: no callback
     m_holdingStartup = false;
     m_entityManager.setCreatingRuntime(false); // a scene's own entities, so Save writes them
+    const std::vector<int> closing = noteOpenScenes();
     m_systemManager.getSystem<SceneSerializer>().clear(false); // keep Game layer
     m_entityManager.closeAllScenes();
+    for (int scene : closing)
+      m_systemManager.getSystem<ResourceSystem>().sceneClosed(scene);
     m_systemManager.getSystem<EditorUISystem>().pruneSelection(m_entityManager);
     // Looks down at the origin from a bit above and behind; the light shines from above, a little slanted
     // (the first of them opens the untitled scene)
@@ -714,7 +747,9 @@ void Engine::applyPendingScene() {
         LOG_I("[Streaming] %s stays loaded: it is needed again", request.path.c_str());
         continue;
       }
+      noteSceneAssets(id);
       serializer.unloadScene(id);
+      resources.sceneClosed(id);
       if (!isTesting()) { // a Stop brings the scene back, as clean as it was at Play
         m_savedHash.erase(id);
         m_unmarkedScenes.erase(id);
@@ -748,12 +783,17 @@ void Engine::applyPendingScene() {
     std::optional<SceneSerializer::json> file = std::move(request.read->scene);
     request.read.reset();
     m_entityManager.setCreatingRuntime(false);
+    const std::vector<int> closing = additive ? std::vector<int>{} : noteOpenScenes();
     const bool loaded = additive ? serializer.loadAdditive(request.path, std::move(file))
                                  : serializer.load(request.path, std::move(file));
     m_entityManager.setCreatingRuntime(true);
     if (!loaded)
       continue;
+    for (int scene : closing)
+      resources.sceneClosed(scene);
     const int id = m_entityManager.findSceneByKey(key);
+    if (id != -1)
+      noteSceneAssets(id); // now too: what it has may be gone (an enemy that died) by the time it closes
     if (id != -1)
       applySavedProgress(id); // what the save slot says the game destroyed stays gone
     const double createMs = elapsed();

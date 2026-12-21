@@ -1329,6 +1329,11 @@ private:
   std::deque<ReflectedComponent> m_reflectedComponents; // a deque: the builder and the serializer keep references
   ReflectedComponent &addReflectedComponent(ReflectedComponent component);
   void applyPendingScene();
+  // Notes what each open scene uses (the game layer apart), or one, for when it closes (ResourceSystem::sceneClosed)
+  void noteSceneAssets(int scene);
+  std::vector<int> noteOpenScenes(); // their ids
+  // Frees what the scenes that closed used and nothing does now, when nothing could bring it back or is about to need it
+  void releaseClosedScenes();
   // Destroys the open scene's entities the save slot says the game destroyed (-1: every open scene); only while the
   // game runs, never in the editor's Editing
   void applySavedProgress(int scene = -1);

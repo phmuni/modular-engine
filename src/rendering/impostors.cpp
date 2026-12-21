@@ -128,6 +128,17 @@ void Impostors::beginFrame() {
   }
 }
 
+void Impostors::forgetReleased(const ResourceSystem &resources) {
+  for (auto it = m_atlases.begin(); it != m_atlases.end();) {
+    if (resources.hasMesh(it->second.mesh)) {
+      ++it;
+      continue;
+    }
+    release(it->second);
+    it = m_atlases.erase(it);
+  }
+}
+
 // Whether its materials can be drawn this way, and whether they are still the ones in the pictures
 void Impostors::check(Atlas &atlas, ResourceSystem &resources) {
   const Mesh &mesh = resources.getMesh(atlas.mesh);

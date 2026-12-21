@@ -64,6 +64,8 @@ public:
   void draw(const Atlas &atlas, Shader &shader, Renderer &renderer, const std::vector<InstanceData> &instances);
 
   int atlasCount() const;
+  // Lets go of the pictures of meshes that are gone
+  void forgetReleased(const ResourceSystem &resources);
   void clear();
   void shutdown();
 

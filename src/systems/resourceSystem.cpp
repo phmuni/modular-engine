@@ -3,6 +3,7 @@
 // counting.
 
 #include "systems/resourceSystem.h"
+#include "components/decal.h"
 #include "components/model.h"
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
@@ -599,6 +600,7 @@ bool ResourceSystem::setMaterialFileValues(std::string_view path, uint32_t from)
     return false;
   if (cached->second == from)
     return true;
+  m_editedMaterialFiles.insert(cached->first);
   Material &shared = getMaterial(cached->second);
   shared = getMaterial(from);
   shared.setSourceFile(cached->first);
@@ -786,6 +788,164 @@ void ResourceSystem::collectUnusedMaterials() {
       ++it;
     }
   }
+}
+
+void ResourceSystem::keepModel(std::string_view path) {
+  m_keptModels.insert(PathUtils::normalizeSeparators(std::string(path)));
+}
+
+void ResourceSystem::noteSceneAssets(int scene, const std::function<bool(Entity)> &inScene) {
+  SceneAssets &assets = m_sceneAssets[scene];
+  std::unordered_set<uint32_t> materials;
+  m_componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
+    if (!inScene(entity))
+      return;
+    assets.meshes.insert(model.meshHandle);
+    materials.insert(model.materialHandles.begin(), model.materialHandles.end());
+  });
+  std::unordered_map<GLuint, const std::string *> paths;
+  for (const auto &[path, texture] : m_textures)
+    paths.emplace(texture, &path);
+  for (uint32_t handle : materials) {
+    const auto material = m_materials.find(handle);
+    if (material == m_materials.end())
+      continue;
+    if (!material->second->getSourceFile().empty())
+      assets.materialFiles.insert(material->second->getSourceFile());
+    material->second->forEachTexture([&](GLuint texture) {
+      if (const auto path = paths.find(texture); path != paths.end())
+        assets.textures.insert(*path->second);
+    });
+  }
+  m_componentManager.forEachComponent<Decal>([&](Entity entity, Decal &decal) {
+    if (inScene(entity))
+      for (const std::string &path : {decal.texture, decal.normalMap})
+        if (!path.empty())
+          assets.textures.insert(PathUtils::normalizeSeparators(EngineConfig::resolveAsset(path)));
+  });
+}
+
+void ResourceSystem::sceneClosed(int scene) {
+  const auto closed = m_sceneAssets.find(scene);
+  if (closed == m_sceneAssets.end())
+    return;
+  m_releasable.meshes.merge(closed->second.meshes);
+  m_releasable.materialFiles.merge(closed->second.materialFiles);
+  m_releasable.textures.merge(closed->second.textures);
+  m_sceneAssets.erase(closed);
+  m_releaseWanted = true;
+}
+
+ResourceSystem::Released
+ResourceSystem::releaseUnused(const std::function<void(const std::function<void(GLuint)> &)> &alsoUsed) {
+  m_releaseWanted = false;
+  Released released;
+  std::unordered_map<GLuint, const std::string *> paths;
+  for (const auto &[path, texture] : m_textures)
+    paths.emplace(texture, &path);
+  // The textures of what goes, those of the closed scenes, and those inside the model files that go
+  std::unordered_set<GLuint> embedded;
+  const auto consider = [&](const Material &material) {
+    material.forEachTexture([&](GLuint texture) {
+      if (const auto path = paths.find(texture); path != paths.end())
+        m_releasable.textures.insert(*path->second);
+    });
+  };
+  const auto embeddedIn = [](const Mesh &mesh, auto visit) {
+    for (const MtlMaterialData &material : mesh.getMtlMaterials())
+      for (GLuint texture : {material.diffuseTextureId, material.normalTextureId, material.emissionTextureId,
+                             material.metallicRoughnessTextureId, material.occlusionTextureId})
+        if (texture != 0)
+          visit(texture);
+  };
+
+  std::unordered_set<uint32_t> usedMeshes, usedMaterials(m_pinnedMaterials.begin(), m_pinnedMaterials.end());
+  m_componentManager.forEachComponent<Model>([&](Entity, Model &model) {
+    usedMeshes.insert(model.meshHandle);
+    usedMaterials.insert(model.materialHandles.begin(), model.materialHandles.end());
+  });
+  // What is still in use stays on the list, for the next time a scene closes
+  for (auto it = m_releasable.meshes.begin(); it != m_releasable.meshes.end();) {
+    const uint32_t handle = *it;
+    const auto mesh = m_meshes.find(handle);
+    if (mesh == m_meshes.end()) {
+      it = m_releasable.meshes.erase(it);
+      continue;
+    }
+    const auto cached = std::find_if(m_meshCache.begin(), m_meshCache.end(),
+                                     [handle](const auto &each) { return each.second == handle; });
+    if (usedMeshes.count(handle) > 0 || mesh->second->getAnimation() || cached == m_meshCache.end() ||
+        m_keptModels.count(cached->first) > 0) {
+      ++it;
+      continue;
+    }
+    for (auto originals = m_modelMaterials.begin(); originals != m_modelMaterials.end();) {
+      if (originals->first >> 32 != handle) {
+        ++originals;
+        continue;
+      }
+      for (uint32_t original : originals->second) {
+        const Material &material = getMaterial(original);
+        consider(material);
+        if (!material.getSourceFile().empty())
+          m_releasable.materialFiles.insert(material.getSourceFile());
+      }
+      originals = m_modelMaterials.erase(originals);
+    }
+    embeddedIn(*mesh->second, [&](GLuint texture) { embedded.insert(texture); });
+    m_meshCache.erase(cached);
+    m_meshes.erase(mesh);
+    it = m_releasable.meshes.erase(it);
+    ++released.meshes;
+  }
+
+  for (const auto &[key, originals] : m_modelMaterials)
+    usedMaterials.insert(originals.begin(), originals.end());
+  for (auto it = m_releasable.materialFiles.begin(); it != m_releasable.materialFiles.end();) {
+    const auto file = m_materialFiles.find(*it);
+    if (file != m_materialFiles.end()) {
+      if (usedMaterials.count(file->second) > 0 || m_editedMaterialFiles.count(*it) > 0) {
+        ++it;
+        continue;
+      }
+      consider(getMaterial(file->second));
+      m_materialFiles.erase(file);
+    }
+    it = m_releasable.materialFiles.erase(it);
+  }
+  collectUnusedMaterials();
+
+  std::unordered_set<GLuint> used;
+  const auto use = [&used](GLuint texture) { used.insert(texture); };
+  for (const auto &[handle, material] : m_materials)
+    material->forEachTexture(use);
+  for (const auto &[handle, mesh] : m_meshes)
+    embeddedIn(*mesh, use);
+  alsoUsed(use);
+  const auto destroy = [&released](GLuint texture) {
+    TextureUploader::cancel(texture);
+    glDeleteTextures(1, &texture);
+    ++released.textures;
+  };
+  for (auto it = m_releasable.textures.begin(); it != m_releasable.textures.end();) {
+    const auto texture = m_textures.find(*it);
+    if (texture != m_textures.end()) {
+      if (used.count(texture->second) > 0) {
+        ++it;
+        continue;
+      }
+      // (the colors made for materials are a texel each, and shared by whoever asks for them next)
+      if (it->rfind("solid_", 0) != 0) {
+        destroy(texture->second);
+        m_textures.erase(texture);
+      }
+    }
+    it = m_releasable.textures.erase(it);
+  }
+  for (GLuint texture : embedded)
+    if (used.count(texture) == 0)
+      destroy(texture);
+  return released;
 }
 
 void ResourceSystem::setMaterialTexture(uint32_t &handle, TextureSlot slot,

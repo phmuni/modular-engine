@@ -14,6 +14,8 @@ namespace TextureUploader {
 GLuint upload(DecodedImage image);
 // Sends up to `budgetBytes` of the waiting textures; call once per frame
 void pump(size_t budgetBytes);
+// Stops sending a texture that is about to be deleted
+void cancel(GLuint texture);
 // Textures still being sent
 size_t pendingCount();
 // The largest side the GPU takes (GL_MAX_TEXTURE_SIZE); larger images are uploaded at a smaller mip level

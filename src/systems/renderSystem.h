@@ -265,6 +265,16 @@ public:
   // Models that were drawn as one in the last frame, and the kinds of model that have pictures
   int impostorCount() const { return static_cast<int>(m_impostorModels.size()); }
   int impostorAtlases() const { return m_impostors.atlasCount(); }
+  // Calls visit(texture) with every texture of ResourceSystem held outside the materials: the skies' and the decals'
+  template <typename Visit> void forEachHeldTexture(Visit visit) const {
+    if (m_skyboxTexture != 0)
+      visit(m_skyboxTexture);
+    for (const auto &[path, sky] : m_areaSkyCache)
+      if (sky.panoramaTexture != 0)
+        visit(sky.panoramaTexture);
+    m_decals.forEachTexture(visit);
+  }
+  void forgetReleasedImpostors(const ResourceSystem &resources) { m_impostors.forgetReleased(resources); }
   void shutdownImpostors() { m_impostors.shutdown(); }
   Decals &decals() { return m_decals; }
   // The game's time, and what the Decal components paint

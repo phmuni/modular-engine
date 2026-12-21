@@ -71,6 +71,16 @@ public:
   bool screenReflections() const { return m_screenReflections; }
   float getRefraction() const { return m_refraction; }
 
+  // Calls visit(texture) with every texture it draws with, defaults included
+  template <typename Visit> void forEachTexture(Visit visit) const {
+    for (GLuint texture : {m_diffuse, m_metallicRoughness, m_occlusion, m_normal, m_emission, m_height})
+      if (texture != 0)
+        visit(texture);
+    for (const auto &[name, param] : m_shaderParams)
+      if (param.texture != 0)
+        visit(param.texture);
+  }
+
   void setDiffuseTexture(GLuint texture);
   void setMetallicRoughnessTexture(GLuint texture) { m_metallicRoughness = texture; }
   void setOcclusionTexture(GLuint texture) { m_occlusion = texture; }
