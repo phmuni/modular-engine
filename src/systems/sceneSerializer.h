@@ -286,6 +286,8 @@ private:
   void noteFileBefore(const std::string &resolvedPath) const;
   // The overrides read from a scene file, by entity, until load() has brought the instances up to date
   std::vector<std::pair<Entity, json>> m_loadedOverrides;
+  int m_creatingEntities = 0; // createEntities is running
+  std::unordered_map<std::string, std::string> m_resolvedModels; // model path in the file -> on disk, while it runs
 
   // Files whose parts are out of date (an inner file changed): filled again when next asked for
   mutable std::unordered_set<std::string> m_stale;

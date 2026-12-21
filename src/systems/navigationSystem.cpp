@@ -18,6 +18,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <future>
 #include <glm/gtc/type_ptr.hpp>
 #include <limits>
 #include <memory>
@@ -101,7 +102,15 @@ struct NavigationSystem::Impl {
 
   const dtNavMesh &view() const { return *mesh; } // the read-only side: its getTile is the public one
 
+  // Drops the tiles being made: they are of a map, or of a level, that is going
+  void dropMaking() {
+    if (making.valid())
+      making.wait();
+    making = {};
+  }
+
   void release() {
+    dropMaking();
     // The crowd holds the map: it goes first, and its agents start over on the next one
     dtFreeCrowd(crowd);
     crowd = nullptr;
@@ -181,11 +190,38 @@ struct NavigationSystem::Impl {
 
   enum class TileResult { Empty, Built, Failed };
 
-  // Makes the tile (tx, tz) from the triangles there are now and puts it in the mesh in place of the one it has
-  TileResult buildTile(int tx, int tz) {
-    if (const dtTileRef old = mesh->getTileRefAt(tx, tz, 0))
-      mesh->removeTile(old, nullptr, nullptr);
+  // What a tile is made from, taken on the main thread...
+  struct TileInput {
+    int tx = 0, tz = 0;
+    glm::vec3 low{0.0f}, high{0.0f};
+    std::vector<glm::vec3> vertices;
+    std::vector<int> indices;
+    int maxPolygons = 0;
+  };
+  // ...and what comes of it: Detour's data for the tile (null unless Built), freed here unless the mesh takes it
+  struct TileData {
+    struct Free {
+      void operator()(unsigned char *data) const { dtFree(data); }
+    };
+    int tx = 0, tz = 0;
+    TileResult result = TileResult::Empty;
+    std::unique_ptr<unsigned char, Free> data;
+    int size = 0;
+    float tooTall = 0.0f;         // how tall, when that is why it failed
+    bool tooManyPolygons = false; // the other reason worth telling
+  };
 
+  // The tiles being made on another thread; empty when none are
+  std::future<std::vector<TileData>> making;
+
+  // Makes the tile (tx, tz) from the triangles there are now and puts it in the mesh in place of the one it has
+  TileResult buildTile(int tx, int tz) { return installTile(makeTile(*this, collectTile(tx, tz))); }
+
+  TileInput collectTile(int tx, int tz) const {
+    TileInput input;
+    input.tx = tx;
+    input.tz = tz;
+    input.maxPolygons = 1 << (22 - tileBitsOf());
     const float border = static_cast<float>(borderSize) * voxel;
     glm::vec3 low(origin.x + static_cast<float>(tx) * tileWorld, boundsMin.y, origin.z + static_cast<float>(tz) * tileWorld);
     glm::vec3 high(low.x + tileWorld, boundsMax.y, low.z + tileWorld);
@@ -193,10 +229,63 @@ struct NavigationSystem::Impl {
     low.z -= border;
     high.x += border;
     high.z += border;
+    physics.collectTriangles(low, high, input.vertices, input.indices);
+    input.low = low;
+    input.high = high;
+    return input;
+  }
 
-    std::vector<glm::vec3> vertices;
-    std::vector<int> indices;
-    physics.collectTriangles(low, high, vertices, indices);
+  // Puts a tile in the mesh in place of the one that was there. Main thread, like everything that reads the mesh.
+  TileResult installTile(TileData tile) {
+    if (const dtTileRef old = mesh->getTileRefAt(tile.tx, tile.tz, 0))
+      mesh->removeTile(old, nullptr, nullptr);
+    if (tile.tooTall > 0.0f && !warnedHeight) {
+      LOG_W("[Navigation] A tile is %.0f units tall, more than %d voxels: leaving it out; use a lower top or a bigger "
+            "cell size",
+            tile.tooTall, kMaxVoxelHeight);
+      warnedHeight = true;
+    }
+    if (tile.tooManyPolygons)
+      LOG_W("[Navigation] Tile (%d, %d) holds too many polygons: leaving it out; use a bigger cell size", tile.tx,
+            tile.tz);
+    if (tile.result != TileResult::Built)
+      return tile.result;
+    if (dtStatusFailed(mesh->addTile(tile.data.get(), tile.size, DT_TILE_FREE_DATA, 0, nullptr)))
+      return TileResult::Failed;
+    tile.data.release(); // the mesh's now
+    return TileResult::Built;
+  }
+
+  // The numbers a tile is made with, copied for the thread that makes it
+  struct TileSettings {
+    NavigationSettings settings;
+    glm::vec3 origin, boundsMin, boundsMax;
+    float voxel, voxelHeight, tileWorld;
+    int walkableHeight, walkableClimb, walkableRadius, borderSize;
+    TileSettings(const Impl &impl)
+        : settings(impl.settings), origin(impl.origin), boundsMin(impl.boundsMin), boundsMax(impl.boundsMax),
+          voxel(impl.voxel), voxelHeight(impl.voxelHeight), tileWorld(impl.tileWorld),
+          walkableHeight(impl.walkableHeight), walkableClimb(impl.walkableClimb), walkableRadius(impl.walkableRadius),
+          borderSize(impl.borderSize) {}
+  };
+
+  // The work itself (0.5 to 20 ms): touches nothing but its arguments, so any thread can do it
+  static TileData makeTile(const TileSettings &with, TileInput input) {
+    TileData tile;
+    tile.tx = input.tx;
+    tile.tz = input.tz;
+    tile.result = makeTile(with, input, tile);
+    return tile;
+  }
+
+  static TileResult makeTile(const TileSettings &with, TileInput &input, TileData &out) {
+    const int tx = input.tx, tz = input.tz;
+    glm::vec3 low = input.low, high = input.high;
+    std::vector<glm::vec3> &vertices = input.vertices;
+    const std::vector<int> &indices = input.indices;
+    const auto &[settings, origin, boundsMin, boundsMax, voxel, voxelHeight, tileWorld, walkableHeight, walkableClimb,
+                 walkableRadius, borderSize] = with;
+    const float border = static_cast<float>(borderSize) * voxel;
     if (indices.empty())
       return TileResult::Empty;
 
@@ -211,11 +300,7 @@ struct NavigationSystem::Impl {
     if (high.y < low.y)
       return TileResult::Empty;
     if ((high.y - low.y) / voxelHeight > static_cast<float>(kMaxVoxelHeight)) {
-      if (!warnedHeight)
-        LOG_W("[Navigation] A tile is %.0f units tall, more than %d voxels: leaving it out; use a lower top or a bigger "
-              "cell size",
-              high.y - low.y, kMaxVoxelHeight);
-      warnedHeight = true;
+      out.tooTall = high.y - low.y;
       return TileResult::Failed;
     }
 
@@ -286,8 +371,8 @@ struct NavigationSystem::Impl {
       return TileResult::Failed;
     if (polyMesh->npolys == 0)
       return TileResult::Empty;
-    if (polyMesh->nverts >= 0xffff || polyMesh->npolys > (1 << (22 - tileBitsOf()))) {
-      LOG_W("[Navigation] Tile (%d, %d) holds too many polygons: leaving it out; use a bigger cell size", tx, tz);
+    if (polyMesh->nverts >= 0xffff || polyMesh->npolys > input.maxPolygons) {
+      out.tooManyPolygons = true;
       return TileResult::Failed;
     }
     for (int i = 0; i < polyMesh->npolys; ++i) {
@@ -331,10 +416,8 @@ struct NavigationSystem::Impl {
     int dataSize = 0;
     if (!dtCreateNavMeshData(&params, &data, &dataSize))
       return TileResult::Failed;
-    if (dtStatusFailed(mesh->addTile(data, dataSize, DT_TILE_FREE_DATA, 0, nullptr))) {
-      dtFree(data);
-      return TileResult::Failed;
-    }
+    out.data.reset(data);
+    out.size = dataSize;
     return TileResult::Built;
   }
 
@@ -483,6 +566,7 @@ bool NavigationSystem::build(const glm::vec3 &min, const glm::vec3 &max, const N
   m_built = false;
   m_dirty = false;
   m_pendingTiles.clear();
+  m_makingTiles = 0;
   m_lastPath.clear();
   m_impl->release();
   m_settings = settings;
@@ -581,6 +665,7 @@ bool NavigationSystem::rebuild(const glm::vec3 &min, const glm::vec3 &max) {
   const std::vector<std::pair<int, int>> tiles = tilesTouching(min, max);
   if (tiles.empty())
     return false;
+  finishTiles(true); // they are of before the change: in first, so the ones made now stay
   m_physics.syncBodies();
   for (const auto &[tx, tz] : tiles)
     m_impl->buildTile(tx, tz);
@@ -597,30 +682,50 @@ bool NavigationSystem::queueRebuild(const glm::vec3 &min, const glm::vec3 &max) 
   return !tiles.empty();
 }
 
-void NavigationSystem::update(float tileBudgetMs) {
+// Puts the tiles made on the other thread in the map, waiting for them or only if they are done
+void NavigationSystem::finishTiles(bool wait) {
+  auto &making = m_impl->making;
+  if (!making.valid() || (!wait && making.wait_for(std::chrono::seconds(0)) != std::future_status::ready))
+    return;
+  for (Impl::TileData &tile : making.get())
+    m_impl->installTile(std::move(tile));
+  m_makingTiles = 0;
+}
+
+void NavigationSystem::update(bool inBackground) {
   if (m_dirty && m_built) {
     build(m_min, m_max, m_settings); // all of it: the tiles waiting are made by this
     return;
   }
-  if (m_pendingTiles.empty() || !m_built)
+  if (pendingTiles() == 0 || !m_built)
     return;
-  // At least one tile a frame, then as many as fit in the budget. The islands are judged over the whole map, once the
-  // last tile is in.
-  m_physics.syncBodies();
-  const auto started = std::chrono::steady_clock::now();
-  size_t done = 0;
-  while (done < m_pendingTiles.size()) {
-    m_impl->buildTile(m_pendingTiles[done].first, m_pendingTiles[done].second);
-    ++done;
-    const float spent = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - started).count();
-    if (spent >= tileBudgetMs)
-      break;
+  // The islands are judged over the whole map, once the last tile is in
+  finishTiles(!inBackground);
+  if (m_impl->making.valid())
+    return;
+  if (!m_pendingTiles.empty())
+    m_physics.syncBodies();
+  if (inBackground && !m_pendingTiles.empty()) {
+    // A few at a time: few enough that what moves in the level meanwhile is seen by most of them
+    constexpr size_t kTogether = 8;
+    m_makingTiles = std::min(m_pendingTiles.size(), kTogether);
+    std::vector<Impl::TileInput> inputs;
+    for (size_t i = 0; i < m_makingTiles; ++i)
+      inputs.push_back(m_impl->collectTile(m_pendingTiles[i].first, m_pendingTiles[i].second));
+    m_pendingTiles.erase(m_pendingTiles.begin(), m_pendingTiles.begin() + static_cast<std::ptrdiff_t>(m_makingTiles));
+    m_impl->making = std::async(std::launch::async, [with = Impl::TileSettings(*m_impl), inputs = std::move(inputs)]() mutable {
+      std::vector<Impl::TileData> tiles;
+      for (Impl::TileInput &input : inputs)
+        tiles.push_back(Impl::makeTile(with, std::move(input)));
+      return tiles;
+    });
+    return;
   }
-  m_pendingTiles.erase(m_pendingTiles.begin(), m_pendingTiles.begin() + static_cast<std::ptrdiff_t>(done));
-  if (m_pendingTiles.empty()) {
-    m_impl->markIslands();
-    m_lastPath.clear();
-  }
+  for (const auto &[tx, tz] : m_pendingTiles)
+    m_impl->buildTile(tx, tz);
+  m_pendingTiles.clear();
+  m_impl->markIslands();
+  m_lastPath.clear();
 }
 
 void NavigationSystem::clear() {
@@ -629,6 +734,7 @@ void NavigationSystem::clear() {
   m_built = false;
   m_dirty = false;
   m_pendingTiles.clear();
+  m_makingTiles = 0;
   m_lastPath.clear();
   m_impl->release();
 }

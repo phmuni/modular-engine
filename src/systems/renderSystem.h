@@ -26,6 +26,7 @@
 #include <future>
 #include <glm/glm.hpp>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
 
@@ -266,6 +267,15 @@ public:
   // Models that were drawn as one in the last frame, and the kinds of model that have pictures
   int impostorCount() const { return static_cast<int>(m_impostorModels.size()); }
   int impostorAtlases() const { return m_impostors.atlasCount(); }
+  // Whether what appears during play (a streamed area's cubemaps and light probes, a model's impostor pictures) is
+  // made ready over several frames instead of in the one that finds it; `waitFrame`: this frame has enough to do, the
+  // baked light starts in the next
+  void setSpreadWork(bool bakedLight, bool impostors, bool waitFrame) {
+    m_bakedLightWaits = waitFrame;
+    m_cubemaps.setSpread(bakedLight);
+    m_lightProbes.setSpread(bakedLight);
+    m_impostors.setSpread(impostors);
+  }
   uint64_t impostorWarmUps() const { return m_impostorWarmUps; } // for tests
   // Calls visit(texture) with every texture of ResourceSystem held outside the materials: the skies' and the decals'
   template <typename Visit> void forEachHeldTexture(Visit visit) const {
@@ -433,7 +443,7 @@ private:
   // milliseconds the first time a game runs. The impostors' first draw comes in the middle of play, when something gets
   // far, so what they need is drawn once with the scene's first frame instead, where nothing of it shows.
   bool m_impostorsExpected = false; // the scene has models that may become one (prepareSceneShaders)
-  int m_impostorsWarmedFor = -1;    // the settings that decides what is compiled, when it was last done
+  std::set<int> m_impostorsWarmedFor; // the settings it was done with: they decide what is compiled
   uint64_t m_impostorWarmUps = 0;
   struct ImpostorModel {
     Entity entity;
@@ -467,6 +477,7 @@ private:
   SceneEnvironment m_environment;
   Ibl m_ibl;
   Cubemaps m_cubemaps;
+  bool m_bakedLightWaits = false; // see setSpreadWork
   LightProbes m_lightProbes;
   Lightmaps m_lightmaps;
   bool m_capturing = false; // a probe's capture is being drawn

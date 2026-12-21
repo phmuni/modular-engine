@@ -784,7 +784,14 @@ std::optional<SceneSerializer::json> SceneSerializer::saveModel(Entity entity) c
 void SceneSerializer::loadModel(Entity entity, const json &data) {
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
   const uint32_t shader = resources.getMaterial(0).getShaderHandle();
-  ModelLoadResult loaded = resources.loadModel(EngineConfig::resolveAsset(data.at("path").get<std::string>()), shader);
+  // Finding a file asks the disk: once per model file of a scene, not once per entity
+  const std::string path = data.at("path").get<std::string>();
+  std::string &resolved = m_resolvedModels[path];
+  if (resolved.empty())
+    resolved = EngineConfig::resolveAsset(path);
+  ModelLoadResult loaded = resources.loadModel(resolved, shader);
+  if (!m_creatingEntities)
+    m_resolvedModels.clear(); // a component set by itself: the file may be another one the next time
   m_componentManager.addInPlace<Model>(entity, loaded.meshHandle, std::move(loaded.materialHandles),
                                        data.value("opacity", 1.0f));
   Model &loadedModel = m_componentManager.get<Model>(entity);
@@ -1334,6 +1341,15 @@ size_t SceneSerializer::assignSaveIds(int scene) {
 std::vector<Entity> SceneSerializer::createEntities(const json &entries, bool keepIds) {
   std::vector<Entity> created;
   m_loadedOverrides.clear();
+  // Where model files are is remembered for as long as this runs (it can run inside itself)
+  struct Creating {
+    SceneSerializer &serializer;
+    explicit Creating(SceneSerializer &s) : serializer(s) { ++serializer.m_creatingEntities; }
+    ~Creating() {
+      if (--serializer.m_creatingEntities == 0)
+        serializer.m_resolvedModels.clear();
+    }
+  } creating(*this);
   std::unordered_set<std::string> takenIds; // of this file: ids are unique within a scene
   std::unordered_map<std::string, int> nameCount;
   if (keepIds)
@@ -1348,6 +1364,10 @@ std::vector<Entity> SceneSerializer::createEntities(const json &entries, bool ke
     Transform local;
   };
   std::vector<Link> links;
+  std::unordered_map<std::string_view, size_t> places; // of the serializers, by key
+  for (size_t i = 0; i < m_serializers.size(); ++i)
+    places.emplace(m_serializers[i].key, i);
+  std::vector<std::pair<size_t, const json *>> present;
 
   for (const json &entry : entries) {
     Entity entity = m_entityManager.createEntity();
@@ -1382,11 +1402,20 @@ std::vector<Entity> SceneSerializer::createEntities(const json &entries, bool ke
     static const json kNoComponents = json::object();
     const json &components =
         entry.contains("components") && entry["components"].is_object() ? entry["components"] : kNoComponents;
-    for (const Serializer &serializer : m_serializers) {
-      if (!components.contains(serializer.key))
-        continue;
+    // What this entity has, in the serializers' order (looking for each of them in every entity is slower)
+    present.clear();
+    for (const auto &item : components.items()) {
+      const std::string &key = item.key();
+      if (const auto known = places.find(key); known != places.end())
+        present.emplace_back(known->second, &item.value());
+      else if (key != "Parent" && m_warnedKeys.insert(key).second)
+        LOG_W("[Scene] No serializer for component \"%s\"; it is skipped", key.c_str());
+    }
+    std::sort(present.begin(), present.end());
+    for (const auto &[place, data] : present) {
+      const Serializer &serializer = m_serializers[place];
       try {
-        serializer.load(entity, components[serializer.key]);
+        serializer.load(entity, *data);
       } catch (const std::exception &error) {
         LOG_W("[Scene] Could not load %s of entity %d: %s", serializer.key.c_str(), entity, error.what());
       }
@@ -1400,13 +1429,6 @@ std::vector<Entity> SceneSerializer::createEntities(const json &entries, bool ke
       } catch (const std::exception &error) {
         LOG_W("[Scene] Could not load Parent of entity %d: %s", entity, error.what());
       }
-    }
-    for (const auto &item : components.items()) {
-      const std::string &key = item.key();
-      bool known = key == "Parent" || std::any_of(m_serializers.begin(), m_serializers.end(),
-                                                  [&](const Serializer &serializer) { return serializer.key == key; });
-      if (!known && m_warnedKeys.insert(key).second)
-        LOG_W("[Scene] No serializer for component \"%s\"; it is skipped", key.c_str());
     }
   }
 

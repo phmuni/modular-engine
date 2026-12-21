@@ -458,7 +458,7 @@ void Engine::update(bool &isRunning, bool pollInput) {
   {
     PROFILE_SCOPE("navigation");
     // A deterministic run builds what is queued at once, so its frames do not depend on how fast the machine is
-    m_systemManager.getSystem<NavigationSystem>().update(m_deterministic ? std::numeric_limits<float>::max() : 2.0f);
+    m_systemManager.getSystem<NavigationSystem>().update(!m_deterministic);
   }
   {
     PROFILE_SCOPE("transforms");
@@ -605,6 +605,11 @@ void Engine::render() {
     renderSystem.setDecalContext(m_time.elapsed(), [this](Entity entity) { return isStaticModel(entity); },
                                   m_playMode != PlayMode::Editing);
 
+    // A scene that replaced the others is shown whole; an area that comes during play may take a few frames more, the
+    // baked light of what it brought starting in the one after
+    const bool spread = !m_deterministic && m_lastLoadStreamed && !isHoldingForAreas();
+    renderSystem.setSpreadWork(spread, !m_deterministic, spread && m_sceneCame);
+    m_sceneCame = false;
     renderSystem.renderPipeline(m_systemManager, m_componentManager);
 
     {

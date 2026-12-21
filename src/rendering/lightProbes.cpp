@@ -5,6 +5,7 @@
 #include "foundation/core/logger.h"
 #include "systems/lightSystem.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -149,6 +150,7 @@ bool readLightProbeFile(const std::string &path, LightProbeData &data, std::stri
 
 void LightProbes::update(ComponentManager &componentManager) {
   std::vector<Entity> seen;
+  m_reading = 0;
   componentManager.forEachComponent<LightProbeVolume>([&](Entity entity, LightProbeVolume &volume) {
     if (!componentManager.has<Transform>(entity))
       return;
@@ -162,22 +164,34 @@ void LightProbes::update(ComponentManager &componentManager) {
     if (volume.bakedPath.empty()) { // cleared
       slot.hasData = false;
       slot.triedPath.clear();
+      slot.reading = {};
       return;
     }
-    if (slot.triedPath == volume.bakedPath)
+    if (slot.triedPath != volume.bakedPath) {
+      slot.triedPath = volume.bakedPath;
+      slot.hasData = false;
+      slot.reading = std::async(m_spread ? std::launch::async : std::launch::deferred,
+                                [path = EngineConfig::resolveAsset(volume.bakedPath)] {
+                                  FileRead read;
+                                  bool missing = false;
+                                  read.ok = readLightProbeFile(path, read.data, read.why, missing);
+                                  return read;
+                                });
+    }
+    if (!slot.reading.valid())
       return;
-    slot.triedPath = volume.bakedPath;
-    slot.hasData = false;
-    std::string why;
-    bool missing = false;
-    LightProbeData loaded;
-    if (readLightProbeFile(EngineConfig::resolveAsset(volume.bakedPath), loaded, why, missing)) {
-      slot.data = std::move(loaded);
+    if (m_spread && slot.reading.wait_for(std::chrono::seconds(0)) == std::future_status::timeout) {
+      ++m_reading;
+      return;
+    }
+    FileRead read = slot.reading.get();
+    if (read.ok) {
+      slot.data = std::move(read.data);
       slot.hasData = true;
       slot.sourcePath = volume.bakedPath;
       slot.revision = m_nextRevision++;
     } else {
-      LOG_W("[Lighting] Cannot use the baked lighting %s (%s)", volume.bakedPath.c_str(), why.c_str());
+      LOG_W("[Lighting] Cannot use the baked lighting %s (%s)", volume.bakedPath.c_str(), read.why.c_str());
     }
   });
   for (auto it = m_slots.begin(); it != m_slots.end();)
@@ -199,6 +213,7 @@ void LightProbes::setData(Entity entity, LightProbeData data, const std::string 
   Slot &slot = m_slots[entity];
   slot.data = std::move(data);
   slot.hasData = true;
+  slot.reading = {};
   slot.sourcePath = slot.triedPath = source;
   slot.revision = m_nextRevision++;
 }

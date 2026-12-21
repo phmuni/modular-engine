@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <future>
 #include <glad/glad.h>
 #include <map>
 #include <string>
@@ -60,6 +61,11 @@ public:
 
   // Follows the scene's LightProbeVolume components: reads new files, forgets gone ones. Needs the GL context.
   void update(ComponentManager &componentManager);
+  // Whether a new volume's file is read on another thread, the volume lighting nothing until it is in (as
+  // Cubemaps::setSpread)
+  void setSpread(bool spread) { m_spread = spread; }
+  // Volumes whose file is being read
+  int waitingCount() const { return m_reading; }
   // Replaces a volume's data (a bake's result); `source` is the bakedPath it stands for
   void setData(Entity entity, LightProbeData data, const std::string &source);
   const LightProbeData *data(Entity entity) const;
@@ -74,11 +80,17 @@ public:
   void shutdown();
 
 private:
+  struct FileRead {
+    LightProbeData data;
+    std::string why;
+    bool ok = false;
+  };
   struct Slot {
     LightProbeData data;
     bool hasData = false;
     bool hidden = false;
     std::string sourcePath, triedPath;
+    std::future<FileRead> reading; // of triedPath
     uint64_t revision = 0;
     float blend = 1.0f, intensity = 1.0f;
     int firstLayer = 0; // in the texture
@@ -90,6 +102,8 @@ private:
   GLuint m_empty = 0;
   glm::ivec3 m_size{1};
   uint64_t m_nextRevision = 1;
+  bool m_spread = false;
+  int m_reading = 0;
 
   void rebuild();
 };

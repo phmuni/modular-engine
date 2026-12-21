@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <glad/glad.h>
 #include <glm/glm.hpp>
+#include <memory>
 #include <unordered_map>
 #include <vector>
 
@@ -56,6 +57,9 @@ public:
   // The atlas to draw `model` with this frame, or null when there is none (yet): not a kind that can have one, or not
   // worth one. `triangles` is what drawing its mesh would cost; `always` asks for an atlas however little that is.
   const Atlas *request(const Model &model, ResourceSystem &resources, int triangles, bool always);
+  // Whether captureWanted takes a model's pictures over several frames (the model is drawn as itself until they are
+  // done) or, as at first, all at once
+  void setSpread(bool spread) { m_spread = spread; }
   // Takes the pictures the frame's requests ask for, at most one model's. False when there were none to take.
   bool hasWanted() const;
   bool captureWanted(Shader &shader, Renderer &renderer, ResourceSystem &resources);
@@ -78,12 +82,32 @@ public:
   static glm::vec2 viewCell(const glm::vec3 &direction);
 
 private:
+  static constexpr int kRowsPerStep = 2; // of the kViews rows of pictures, when spread over frames
+
+  // Pictures being taken (see captureStep)
+  struct Capture {
+    static constexpr int kTargets = 4;
+    uint64_t key = 0; // of its atlas in m_atlases
+    uint64_t materialHash = 0, meshRevision = 0;
+    int level = 0;   // of detail the model is drawn at
+    int nextRow = 0; // of pictures left to draw
+    GLuint drawn[kTargets] = {}, frame = 0, depth = 0;
+    GLuint color = 0, surface = 0, emission = 0; // the atlas's when it is over
+    GLsync drawnAll = nullptr;                   // when the GPU is done with all of it
+  };
+
+  std::unique_ptr<Capture> m_capture;
+  bool m_spread = false;
   uint64_t m_frame = 0;
   std::unordered_map<uint64_t, Atlas> m_atlases;
   GLuint m_vao = 0, m_black = 0;
 
   void check(Atlas &atlas, ResourceSystem &resources);
   void capture(Atlas &atlas, Shader &shader, Renderer &renderer, ResourceSystem &resources);
+  static Capture startCapture(uint64_t key, Atlas &atlas, ResourceSystem &resources);
+  static bool captureStep(Atlas &atlas, Capture &capture, Shader &shader, Renderer &renderer, ResourceSystem &resources,
+                          bool now);
+  static void endCapture(Capture &capture);
   void makeRoom();
   static void release(Atlas &atlas);
 };

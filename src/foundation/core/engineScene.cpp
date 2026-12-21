@@ -656,6 +656,7 @@ void Engine::releaseClosedScenes() {
 void Engine::applyPendingScene() {
   if (m_newScenePending) {
     m_newScenePending = false;
+    m_lastLoadStreamed = false;
     m_pendingScenes.clear(); // the newer request wins
     m_systemManager.getSystem<StreamingSystem>().reset();
     m_systemManager.getSystem<ScriptSystem>().clearAreaOwnership();
@@ -695,8 +696,13 @@ void Engine::applyPendingScene() {
   auto &serializer = m_systemManager.getSystem<SceneSerializer>();
   preparePendingScenes();
   auto &lightmaps = m_systemManager.getSystem<RenderSystem>().lightmaps();
-  if (!m_deterministic) // behind a loading screen as fast as they come, during play a little per frame
-    lightmaps.pumpPreloads(isLoadingScene() || isHoldingForAreas() ? SIZE_MAX : EngineConfig::TEXTURE_UPLOAD_BUDGET);
+  if (!m_deterministic) { // behind a loading screen as fast as they come, during play a little per frame
+    if (m_pendingScenes.empty())
+      lightmaps.dropPreloads(); // the scene they were for is not coming any more
+    const bool hurry = isLoadingScene() || isHoldingForAreas();
+    if (lightmaps.pumpPreloads(hurry ? SIZE_MAX : EngineConfig::TEXTURE_UPLOAD_BUDGET) && !hurry)
+      return; // that was this frame's work: an area comes in one of its own
+  }
   size_t turns = m_pendingScenes.size();
   while (turns-- > 0 && !m_pendingScenes.empty()) {
     if (!m_pendingScenes.front().prepared)
@@ -789,6 +795,8 @@ void Engine::applyPendingScene() {
     m_entityManager.setCreatingRuntime(true);
     if (!loaded)
       continue;
+    m_lastLoadStreamed = request.streamed && !isHoldingForAreas();
+    m_sceneCame = true;
     for (int scene : closing)
       resources.sceneClosed(scene);
     const int id = m_entityManager.findSceneByKey(key);
@@ -858,6 +866,7 @@ Engine::SceneSnapshot Engine::captureScene() {
 }
 
 void Engine::restoreScene(SceneSnapshot snapshot, bool dropRuntime, bool wholeScenes) {
+  m_lastLoadStreamed = false; // shown whole, as a scene that was loaded
   m_componentManager.restore(std::move(snapshot.components));
   m_entityManager.restore(snapshot.entities, wholeScenes);
   if (!wholeScenes) {

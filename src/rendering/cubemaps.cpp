@@ -128,6 +128,14 @@ ProbeFileResult readProbeFile(const std::string &path, ProbeData &data, std::str
   return ProbeFileResult::Ok;
 }
 
+Cubemaps::FileRead Cubemaps::readFile(const std::string &path) {
+  const auto start = std::chrono::steady_clock::now();
+  FileRead read;
+  read.result = readProbeFile(path, read.data, read.why);
+  read.ms = millisecondsSince(start);
+  return read;
+}
+
 std::vector<uint16_t> Cubemaps::readCube(GLuint cube) {
   std::vector<uint16_t> texels;
   texels.reserve(ProbeData::texelCount());
@@ -153,7 +161,7 @@ std::vector<uint16_t> Cubemaps::readCube(GLuint cube) {
 void Cubemaps::update(ComponentManager &componentManager,
                       const std::function<std::string(const glm::vec3 &)> &areaSkyAt) {
   // Probes in the scene now; a slot whose probe is gone is dropped below
-  bool changed = false;
+  m_reading = 0;
   std::vector<Entity> seen;
   componentManager.forEachComponent<Cubemap>([&](Entity entity, Cubemap &probe) {
     const Transform *transform = componentManager.tryGet<Transform>(entity);
@@ -161,15 +169,10 @@ void Cubemaps::update(ComponentManager &componentManager,
       return;
     seen.push_back(entity);
     auto found = m_slots.find(entity);
-    if (found == m_slots.end()) {
+    if (found == m_slots.end())
       found = m_slots.emplace(entity, Slot()).first;
-      changed = true;
-    }
     Slot &slot = found->second;
-    const bool active = !componentManager.has<Hidden>(entity);
-    if (slot.active != active)
-      changed = true;
-    slot.active = active;
+    slot.active = !componentManager.has<Hidden>(entity);
     slot.center = transform->position;
     slot.hi = probe.size * 0.5f;
     slot.lo = slot.center - slot.hi;
@@ -184,21 +187,31 @@ void Cubemaps::update(ComponentManager &componentManager,
     // failed (or a capture already asked for) is not tried again until bakedPath changes.
     if (slot.hasData && slot.sourcePath == probe.bakedPath)
       return;
+    if (slot.reading && slot.reading->path != probe.bakedPath)
+      slot.reading.reset(); // another file by now, or none
     if (!probe.bakedPath.empty() && slot.triedPath != probe.bakedPath) {
-      const auto start = std::chrono::steady_clock::now();
-      ProbeData loaded;
-      std::string why;
-      const std::string file = EngineConfig::resolveAsset(probe.bakedPath);
-      const ProbeFileResult result = readProbeFile(file, loaded, why);
+      if (!slot.reading) {
+        slot.reading = std::make_shared<Reading>();
+        slot.reading->path = probe.bakedPath;
+        slot.reading->file = std::async(m_spread ? std::launch::async : std::launch::deferred, readFile,
+                                        EngineConfig::resolveAsset(probe.bakedPath));
+      }
+      if (m_spread && slot.reading->file.wait_for(std::chrono::seconds(0)) == std::future_status::timeout) {
+        ++m_reading;
+        return;
+      }
+      FileRead read = slot.reading->file.get();
+      slot.reading.reset();
+      const ProbeFileResult result = read.result;
+      const std::string &why = read.why;
       if (result == ProbeFileResult::Ok) {
-        m_loadMs = millisecondsSince(start);
-        slot.data = std::move(loaded);
+        m_loadMs = read.ms;
+        slot.data = std::move(read.data);
         slot.hasData = true;
         slot.sourcePath = probe.bakedPath;
         slot.triedPath = probe.bakedPath;
         ++slot.revision;
         ++m_fileLoads;
-        changed = true;
         LOG_I("[Probes] Read %s in %.2f ms", probe.bakedPath.c_str(), m_loadMs);
         return;
       }
@@ -223,24 +236,12 @@ void Cubemaps::update(ComponentManager &componentManager,
   for (auto it = m_slots.begin(); it != m_slots.end();) {
     if (std::find(seen.begin(), seen.end(), it->first) == seen.end()) {
       it = m_slots.erase(it);
-      changed = true;
     } else {
       ++it;
     }
   }
 
-  // The array holds the probes that have data and are shown, in entity order
-  std::vector<Active> active;
-  for (const auto &[entity, slot] : m_slots)
-    if (slot.hasData && slot.active)
-      active.push_back({entity, slot.revision, &slot,
-                        (slot.hi.x - slot.lo.x) * (slot.hi.y - slot.lo.y) * (slot.hi.z - slot.lo.z)});
-  bool sameSet = active.size() == m_active.size();
-  for (size_t i = 0; sameSet && i < active.size(); ++i)
-    sameSet = active[i].entity == m_active[i].entity && active[i].revision == m_active[i].revision;
-  m_active = std::move(active);
-  if (!sameSet || changed)
-    rebuildArray();
+  updateArray();
 }
 
 std::vector<Entity> Cubemaps::takePendingCaptures() {
@@ -272,6 +273,7 @@ void Cubemaps::setData(Entity entity, ProbeData data, const std::string &source,
   slot.data = std::move(data);
   slot.hasData = true;
   slot.queued = false;
+  slot.reading.reset();
   slot.sourcePath = source;
   slot.triedPath = source;
   ++slot.revision;
@@ -294,7 +296,9 @@ void Cubemaps::shutdown() {
     glDeleteTextures(1, &m_array);
   if (m_empty)
     glDeleteTextures(1, &m_empty);
-  m_array = m_empty = 0;
+  if (m_nextArray)
+    glDeleteTextures(1, &m_nextArray);
+  m_array = m_nextArray = m_empty = 0;
   m_sky = m_skyB = nullptr;
   m_skyReflections = m_skyBReflections = 0;
   m_skyRevision = m_skyBRevision = -1;
@@ -302,7 +306,8 @@ void Cubemaps::shutdown() {
   m_slots.clear();
   m_active.clear();
   m_pending.clear();
-  m_uploaded.clear();
+  m_layers.clear();
+  m_nextLayers.clear();
 }
 
 GLuint Cubemaps::texture() {
@@ -318,8 +323,8 @@ GLuint Cubemaps::texture() {
   return m_empty;
 }
 
-void Cubemaps::uploadLayer(int layer, const ProbeData &data) {
-  glBindTexture(GL_TEXTURE_CUBE_MAP_ARRAY, m_array);
+void Cubemaps::uploadLayer(GLuint array, int layer, const ProbeData &data) {
+  glBindTexture(GL_TEXTURE_CUBE_MAP_ARRAY, array);
   GLint alignment = 4;
   glGetIntegerv(GL_UNPACK_ALIGNMENT, &alignment);
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
@@ -343,7 +348,7 @@ void Cubemaps::setSky(const std::vector<uint16_t> *texels, GLuint prefiltered, i
   m_sky = texels;
   m_skyReflections = prefiltered;
   m_skyRevision = revision;
-  rebuildArray();
+  updateArray();
 }
 
 void Cubemaps::setSkyB(const std::vector<uint16_t> *texels, GLuint prefiltered, int revision) {
@@ -353,7 +358,7 @@ void Cubemaps::setSkyB(const std::vector<uint16_t> *texels, GLuint prefiltered, 
   m_skyB = texels;
   m_skyBReflections = prefiltered;
   m_skyBRevision = revision;
-  rebuildArray();
+  updateArray();
 }
 
 void Cubemaps::uploadSkySlot(int irrLayer, int refLayer, const std::vector<uint16_t> *texels, GLuint reflections) {
@@ -383,69 +388,155 @@ void Cubemaps::uploadSkySlot(int irrLayer, int refLayer, const std::vector<uint1
   glDeleteFramebuffers(1, &source);
 }
 
-// Layers 0/1 are sky slot A, layers 2/3 sky slot B, layer kFirstProbeLayer + i the i-th probe
-void Cubemaps::rebuildArray() {
-  GLint previous = 0;
-  glGetIntegerv(GL_TEXTURE_BINDING_CUBE_MAP_ARRAY, &previous);
-  const size_t minSkyHalves = static_cast<size_t>(Ibl::kIrradianceSize) * Ibl::kIrradianceSize * 18;
-  const bool skyA = m_sky != nullptr && m_sky->size() >= minSkyHalves;
-  const bool skyB = m_skyB != nullptr && m_skyB->size() >= minSkyHalves;
-  const int cubes = static_cast<int>(m_active.size()) + kFirstProbeLayer;
-  const bool needed = skyA || skyB || !m_active.empty();
-  // The same probes in the same layers: only the ones whose data changed go up again
-  bool sameLayout = m_array != 0 && m_uploaded.size() == m_active.size();
-  for (size_t i = 0; sameLayout && i < m_active.size(); ++i)
-    sameLayout = m_uploaded[i].first == m_active[i].entity;
-  if (!needed) {
-    if (m_array) {
-      glDeleteTextures(1, &m_array);
-      m_array = 0;
-    }
-    m_uploaded.clear();
-    m_uploadedSkyRevision = -1;
-    m_uploadedSkyBRevision = -1;
-    ++m_uploads;
-    glBindTexture(GL_TEXTURE_CUBE_MAP_ARRAY, static_cast<GLuint>(previous));
-    return;
+std::vector<Cubemaps::Layer>::iterator Cubemaps::findLayer(std::vector<Layer> &layers, Entity entity) {
+  return std::find_if(layers.begin(), layers.end(), [&](const Layer &layer) { return layer.entity == entity; });
+}
+
+GLuint Cubemaps::makeArray(int cubes) {
+  GLuint array = 0;
+  glGenTextures(1, &array);
+  glBindTexture(GL_TEXTURE_CUBE_MAP_ARRAY, array);
+  for (int level = 0; level < Ibl::kPrefilterLevels; ++level) {
+    const int size = levelSize(level);
+    glTexImage3D(GL_TEXTURE_CUBE_MAP_ARRAY, level, GL_RGBA16F, size, size, cubes * 6, 0, GL_RGBA, GL_FLOAT, nullptr);
   }
-  if (!sameLayout) {
-    if (m_array)
-      glDeleteTextures(1, &m_array);
-    glGenTextures(1, &m_array);
-    glBindTexture(GL_TEXTURE_CUBE_MAP_ARRAY, m_array);
-    for (int level = 0; level < Ibl::kPrefilterLevels; ++level) {
-      const int size = levelSize(level);
-      glTexImage3D(GL_TEXTURE_CUBE_MAP_ARRAY, level, GL_RGBA16F, size, size, cubes * 6, 0, GL_RGBA, GL_FLOAT, nullptr);
-    }
-    glTexParameteri(GL_TEXTURE_CUBE_MAP_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_CUBE_MAP_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_CUBE_MAP_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_CUBE_MAP_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_CUBE_MAP_ARRAY, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_CUBE_MAP_ARRAY, GL_TEXTURE_BASE_LEVEL, 0);
-    glTexParameteri(GL_TEXTURE_CUBE_MAP_ARRAY, GL_TEXTURE_MAX_LEVEL, Ibl::kPrefilterLevels - 1);
-    m_uploaded.assign(m_active.size(), {Entity(-1), 0});
-    for (size_t i = 0; i < m_active.size(); ++i)
-      m_uploaded[i].first = m_active[i].entity;
-    m_uploadedSkyRevision = -1;
-    m_uploadedSkyBRevision = -1;
-  }
-  if (skyA && m_uploadedSkyRevision != m_skyRevision) {
+  glTexParameteri(GL_TEXTURE_CUBE_MAP_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+  glTexParameteri(GL_TEXTURE_CUBE_MAP_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_CUBE_MAP_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_CUBE_MAP_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_CUBE_MAP_ARRAY, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_CUBE_MAP_ARRAY, GL_TEXTURE_BASE_LEVEL, 0);
+  glTexParameteri(GL_TEXTURE_CUBE_MAP_ARRAY, GL_TEXTURE_MAX_LEVEL, Ibl::kPrefilterLevels - 1);
+  return array;
+}
+
+bool Cubemaps::usable(const std::vector<uint16_t> *sky) {
+  return sky && sky->size() >= static_cast<size_t>(Ibl::kIrradianceSize) * Ibl::kIrradianceSize * 18;
+}
+
+void Cubemaps::uploadSkies() {
+  if (usable(m_sky) && m_uploadedSkyRevision != m_skyRevision) {
     uploadSkySlot(kSkyLayer, kSkyReflectionLayer, m_sky, m_skyReflections);
     m_uploadedSkyRevision = m_skyRevision;
   }
-  if (skyB && m_uploadedSkyBRevision != m_skyBRevision) {
+  if (usable(m_skyB) && m_uploadedSkyBRevision != m_skyBRevision) {
     uploadSkySlot(kSkyBLayer, kSkyBReflectionLayer, m_skyB, m_skyBReflections);
     m_uploadedSkyBRevision = m_skyBRevision;
   }
-  for (size_t i = 0; i < m_active.size(); ++i) {
-    if (sameLayout && m_uploaded[i].second == m_active[i].revision)
+}
+
+// Layers 0/1 are sky slot A, layers 2/3 sky slot B, layer kFirstProbeLayer + i is m_layers[i]
+void Cubemaps::updateArray() {
+  // How many probes need a cube, the ones still being read included, and whether every cube is as it should be
+  size_t count = 0;
+  bool settled = !m_nextArray && (!usable(m_sky) || m_uploadedSkyRevision == m_skyRevision) &&
+                 (!usable(m_skyB) || m_uploadedSkyBRevision == m_skyBRevision);
+  for (const auto &[entity, slot] : m_slots) {
+    if (!slot.active || (!slot.hasData && !slot.reading))
       continue;
-    uploadLayer(static_cast<int>(i) + kFirstProbeLayer, m_active[i].slot->data);
-    m_uploaded[i].second = m_active[i].revision;
+    ++count;
+    if (slot.hasData) {
+      const auto at = findLayer(m_layers, entity);
+      settled = settled && at != m_layers.end() && at->revision == slot.revision;
+    }
   }
-  glBindTexture(GL_TEXTURE_CUBE_MAP_ARRAY, static_cast<GLuint>(previous));
-  ++m_uploads;
+  const bool needed = count > 0 || usable(m_sky) || usable(m_skyB);
+  settled = settled && needed == (m_array != 0) && (m_spread ? m_layers.size() >= count : m_layers.size() == count);
+  if (!settled)
+    changeArray(count, needed);
+  updateActive();
+}
+
+void Cubemaps::changeArray(size_t count, bool needed) {
+  GLint previous = 0;
+  glGetIntegerv(GL_TEXTURE_BINDING_CUBE_MAP_ARRAY, &previous);
+  const auto wanted = [&](Entity entity) {
+    const auto slot = m_slots.find(entity);
+    return slot != m_slots.end() && slot->second.hasData && slot->second.active;
+  };
+  for (std::vector<Layer> *layers : {&m_layers, &m_nextLayers})
+    for (Layer &layer : *layers)
+      if (layer.entity != -1 && !wanted(layer.entity))
+        layer = Layer();
+
+  // Puts the probes `layers` lacks in its free cubes; true when that leaves none behind
+  bool uploaded = false;
+  const auto fill = [&](GLuint array, std::vector<Layer> &layers) {
+    for (const auto &[entity, slot] : m_slots) {
+      if (!slot.hasData || !slot.active)
+        continue;
+      auto at = findLayer(layers, entity);
+      if (at != layers.end() && at->revision == slot.revision)
+        continue;
+      if (m_spread && uploaded)
+        return false;
+      if (at == layers.end())
+        at = std::find_if(layers.begin(), layers.end(), [](const Layer &layer) { return layer.entity == -1; });
+      if (at == layers.end())
+        return false;
+      uploadLayer(array, static_cast<int>(at - layers.begin()) + kFirstProbeLayer, slot.data);
+      *at = {entity, slot.revision};
+      uploaded = true;
+      ++m_uploads;
+    }
+    return true;
+  };
+  const auto replaceArray = [&](GLuint array, std::vector<Layer> layers) {
+    if (m_array)
+      glDeleteTextures(1, &m_array);
+    m_array = array;
+    m_layers = std::move(layers);
+    m_uploadedSkyRevision = m_uploadedSkyBRevision = -1;
+  };
+
+  // More came meanwhile, or some went, or there is no more time to take
+  if (m_nextArray && (!m_spread || m_nextLayers.size() < count || m_layers.size() >= count)) {
+    glDeleteTextures(1, &m_nextArray);
+    m_nextArray = 0;
+    m_nextLayers.clear();
+  }
+  if (!needed) {
+    replaceArray(0, {});
+  } else if (!m_array || m_layers.size() < count) {
+    if (!m_spread || !m_array) {
+      replaceArray(makeArray(static_cast<int>(count) + kFirstProbeLayer), std::vector<Layer>(count));
+    } else if (!m_nextArray) {
+      m_nextArray = makeArray(static_cast<int>(count) + kFirstProbeLayer);
+      m_nextLayers.assign(count, Layer());
+      uploaded = true; // making it is this update's share
+    }
+  } else if (!m_spread && m_layers.size() > count) {
+    replaceArray(makeArray(static_cast<int>(count) + kFirstProbeLayer), std::vector<Layer>(count)); // no room kept
+  }
+  if (m_nextArray) {
+    if (fill(m_nextArray, m_nextLayers)) {
+      replaceArray(m_nextArray, std::move(m_nextLayers));
+      m_nextArray = 0;
+      m_nextLayers.clear();
+    }
+  } else if (m_array) {
+    fill(m_array, m_layers);
+  }
+  if (m_array)
+    uploadSkies();
+  // (the array that was bound may be the one that is gone)
+  glBindTexture(GL_TEXTURE_CUBE_MAP_ARRAY, glIsTexture(static_cast<GLuint>(previous)) ? static_cast<GLuint>(previous) : 0);
+}
+
+void Cubemaps::updateActive() {
+  m_active.clear();
+  m_missing = 0;
+  for (const auto &[entity, slot] : m_slots) {
+    if (!slot.hasData || !slot.active)
+      continue;
+    const auto at = findLayer(m_layers, entity);
+    if (at == m_layers.end()) {
+      ++m_missing;
+      continue;
+    }
+    m_active.push_back({entity, static_cast<int>(at - m_layers.begin()), &slot,
+                        (slot.hi.x - slot.lo.x) * (slot.hi.y - slot.lo.y) * (slot.hi.z - slot.lo.z)});
+  }
 }
 
 uint32_t Cubemaps::select(const glm::vec3 &center, float radius) const {
@@ -494,7 +585,7 @@ void Cubemaps::apply(const Shader &shader, uint32_t selection) const {
     centers[count] = slot.center;
     lows[count] = slot.lo;
     highs[count] = slot.hi;
-    info[count] = glm::vec4(slot.blend, slot.intensity, static_cast<float>(index + kFirstProbeLayer), slot.boxProjection ? 1.0f : 0.0f);
+    info[count] = glm::vec4(slot.blend, slot.intensity, static_cast<float>(m_active[index].layer + kFirstProbeLayer), slot.boxProjection ? 1.0f : 0.0f);
     for (int c = 0; c < 9; ++c)
       harmonics[count * 9 + c] = slot.data.sh[c];
     ++count;

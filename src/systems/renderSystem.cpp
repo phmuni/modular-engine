@@ -1255,11 +1255,11 @@ void RenderSystem::renderPipeline(SystemManager &systemManager, ComponentManager
   };
   // The probes of the open scenes: their baked files are read now, and those with none are captured before this frame
   // is drawn (the capture draws the scene itself, see drawPipeline)
-  {
+  if (!m_bakedLightWaits) {
     PROFILE_SCOPE("cubemaps");
     m_cubemaps.update(componentManager, areaSkyPathAt);
   }
-  {
+  if (!m_bakedLightWaits) {
     PROFILE_SCOPE("light probes");
     m_lightProbes.update(componentManager);
   }
@@ -1272,6 +1272,7 @@ void RenderSystem::renderPipeline(SystemManager &systemManager, ComponentManager
   m_lightmaps.updateFlickers(componentManager, m_shaderTime);
   systemManager.getSystem<LightSystem>().setTime(m_shaderTime);
   systemManager.getSystem<LightSystem>().setLightmaps(m_lightmaps.empty() ? nullptr : &m_lightmaps);
+  bool captured = false;
   for (Entity entity : m_cubemaps.takePendingCaptures()) {
     // A probe inside an area with a sky waits until that area sky is Ready (do not capture with the wrong sky)
     if (const Transform *t = componentManager.tryGet<Transform>(entity)) {
@@ -1287,9 +1288,11 @@ void RenderSystem::renderPipeline(SystemManager &systemManager, ComponentManager
     if (std::optional<ProbeData> data = captureProbe(systemManager, componentManager, entity)) {
       const Cubemap *probe = componentManager.tryGet<Cubemap>(entity);
       m_cubemaps.setData(entity, std::move(*data), probe ? probe->bakedPath : std::string(), true);
+      captured = true;
     }
   }
-  m_cubemaps.update(componentManager, areaSkyPathAt); // the array, with what was captured
+  if (captured)
+    m_cubemaps.update(componentManager, areaSkyPathAt); // the array, with what was captured
   drawPipeline(systemManager, componentManager, nullptr);
 }
 
@@ -2072,7 +2075,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   std::vector<TransparentDraw> warmMeshes;
   const int warmFor = renderer.getMsaa() * 8 + (unbaked ? 4 : 0) + (m_ssaoEnabled ? 2 : 0) + (ssrEnabled ? 1 : 0);
   if (m_impostorsExpected && m_impostorsEnabled && m_lodBias > 0.0f && projection[3][3] != 1.0f && !capture &&
-      warmFor != m_impostorsWarmedFor) {
+      !m_impostorsWarmedFor.count(warmFor)) {
     const uint32_t captureHandle = resourceSystem.litVariant(LitVariant::ImpostorCapture);
     warmImpostors.beginFrame();
     componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
@@ -2092,7 +2095,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
                        });
     });
     if (warmAtlas) {
-      m_impostorsWarmedFor = warmFor;
+      m_impostorsWarmedFor.insert(warmFor);
       ++m_impostorWarmUps;
     } else {
       m_impostorsExpected = false; // none can have pictures after all: not looked for again until more is loaded

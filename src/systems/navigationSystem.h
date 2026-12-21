@@ -76,15 +76,16 @@ public:
   // Builds again, now, only the tiles the box between `min` and `max` touches, for a door opened or a wall that fell;
   // the rest of the map stays as it is. False when there is no map or the box is outside its bounds.
   bool rebuild(const glm::vec3 &min, const glm::vec3 &max);
-  // Like rebuild, but the tiles are made by update(), a few milliseconds of them each frame (at least one), so a big
-  // area changing does not stall a frame (a tile is about half a millisecond, a streamed area is dozens of them). The
-  // ground is as it was in the tiles that wait, and the polygons the islands rule drops are judged again when the last
-  // is in. False when there is no map or the box is outside it.
+  // Like rebuild, but the tiles are made by update() on another thread, a few at a time, so a big area changing does not
+  // stall a frame (a tile takes from half a millisecond to 20, a streamed area is dozens of them). The ground is as it
+  // was in the tiles that wait, and the polygons the islands rule drops are judged again when the last is in. False
+  // when there is no map or the box is outside it.
   bool queueRebuild(const glm::vec3 &min, const glm::vec3 &max);
-  // How many tiles queueRebuild left to make
-  size_t pendingTiles() const { return m_pendingTiles.size(); }
-  // Builds the map again if marked dirty, and the tiles queueRebuild asked for within `tileBudgetMs`
-  void update(float tileBudgetMs = 2.0f);
+  // How many tiles queueRebuild left to make, the ones being made included
+  size_t pendingTiles() const { return m_pendingTiles.size() + m_makingTiles; }
+  // Builds the map again if marked dirty, and the tiles queueRebuild asked for: on another thread, over the next frames,
+  // or all of them now
+  void update(bool inBackground = true);
 
   // Forgets the map, for a scene that replaces the level
   void clear();
@@ -163,8 +164,10 @@ private:
   float m_buildMs = 0.0f;
   std::vector<glm::vec3> m_lastPath;
   std::vector<std::pair<int, int>> m_pendingTiles;
+  size_t m_makingTiles = 0; // on the other thread now
   float m_agentMs = 0.0f;
   float m_agentTime = 0.0f; // game seconds the agents were updated for, to age the sight checks
   std::vector<std::pair<SightView, float>> m_sights; // with the time each was made at
+  void finishTiles(bool wait);
   std::vector<std::pair<int, int>> tilesTouching(const glm::vec3 &min, const glm::vec3 &max) const;
 };

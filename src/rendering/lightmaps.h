@@ -81,7 +81,7 @@ public:
   // that needs it sooner does what is left at once.
   void preload(const std::string &path); // as Lightmap::bakedPath
   bool isPreloading(const std::string &path) const;
-  void pumpPreloads(size_t budgetBytes); // once per frame; needs the GL context
+  bool pumpPreloads(size_t budgetBytes); // once per frame; needs the GL context. Whether it had something to do
   // Those no Lightmap takes by the next update() are let go
   void dropPreloads();
   size_t preloadCount() const { return m_ahead.size(); }

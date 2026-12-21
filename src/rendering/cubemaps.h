@@ -7,8 +7,8 @@
 // (sphericalHarmonics.h). It comes from the probe's baked file, or when there is none from a capture made when the
 // scene loads (RenderSystem does those: the capture draws the scene). All probes' reflections live in one
 // GL_TEXTURE_CUBE_MAP_ARRAY, a cube per probe, so the lit shader needs one texture unit for any number of them; it is
-// made again when probes come and go (a scene loads or unloads, one is added or deleted) from the data kept on the CPU
-// (about 0.8 MB each). Probes are static: nothing here runs per frame but a walk over the probe components.
+// made again when it is too small (a scene loads) from the data kept on the CPU (about 0.8 MB each); probes that go
+// leave their cube for others. Probes are static: nothing here runs per frame but a walk over the probe components.
 //
 // The baked file is a small binary: a magic and version, the capture's resolution, a hash of what the bake depended
 // on (position, size, resolution: when it differs from the probe's now the file is "stale"), the 9 SH coefficients, and
@@ -21,7 +21,9 @@
 #include "rendering/resources/shader.h"
 #include <cstdint>
 #include <functional>
+#include <future>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -68,6 +70,11 @@ public:
   const ProbeData *data(Entity entity) const;
   // Whether its data is of another position, box or resolution than the probe has now
   bool isStale(Entity entity) const;
+  // Whether what comes new is spread over frames: baked files are read on another thread, and one probe goes to the GPU
+  // per update, a probe lighting nothing until it is there. Off (as at first): all in the update that finds it.
+  void setSpread(bool spread) { m_spread = spread; }
+  // Probes whose file is being read or whose data is not on the GPU yet (0 when not spread)
+  int waitingCount() const { return m_reading + m_missing; }
   // Forget everything (the GL objects too)
   void shutdown();
 
@@ -86,16 +93,16 @@ public:
   static constexpr int kSkyBReflectionLayer = 3;
   static constexpr int kFirstProbeLayer = 4;
   static constexpr int kSkyLevel = 2; // Ibl::kPrefilterSize >> 2 == Ibl::kIrradianceSize
-  // Probes in the array: those with data that are not hidden
+  // Probes in the array that light things: those with data that are not hidden
   int layerCount() const { return static_cast<int>(m_active.size()); }
-  // Total cube layers allocated in the GPU array (4 sky layers + active probes, or 0 when no array exists)
-  int totalLayerCount() const { return m_array ? static_cast<int>(m_active.size()) + kFirstProbeLayer : 0; }
+  // Total cube layers allocated in the GPU array (4 sky layers + room for probes, or 0 when no array exists)
+  int totalLayerCount() const { return m_array ? static_cast<int>(m_layers.size()) + kFirstProbeLayer : 0; }
   // How many probes were captured, and how many were read from files, since the start
   int captureCount() const { return m_captures; }
   int fileLoadCount() const { return m_fileLoads; }
   // How long the last file read took (ms)
   double lastLoadMs() const { return m_loadMs; }
-  // How many times the array was made again
+  // How many times a probe's cube went to the GPU
   int uploadCount() const { return m_uploads; }
   bool empty() const { return m_active.empty(); }
 
@@ -110,6 +117,16 @@ public:
   static std::vector<uint16_t> readCube(GLuint cube);
 
 private:
+  struct FileRead {
+    ProbeData data;
+    ProbeFileResult result = ProbeFileResult::Missing;
+    std::string why;
+    double ms = 0.0;
+  };
+  struct Reading {
+    std::string path; // as bakedPath had it
+    std::future<FileRead> file;
+  };
   struct Slot {
     ProbeData data;
     bool hasData = false;
@@ -117,6 +134,7 @@ private:
     bool queued = false;      // handed to the capture queue
     std::string sourcePath;   // the baked path the data stands for (what bakedPath said when it was read or captured)
     std::string triedPath;    // a path that was read and failed: not tried again until bakedPath changes
+    std::shared_ptr<Reading> reading; // its file, on another thread
     uint64_t revision = 0;    // changes when the data does
     uint64_t currentHash = 0; // probeHash of the probe now
     // The component's values, copied each update
@@ -124,15 +142,20 @@ private:
     float blend = 0.0f, intensity = 1.0f;
     bool boxProjection = true;
   };
-  // One entry per probe in the array, in layer order
+  // One entry per probe that lights things, by entity
   struct Active {
     Entity entity;
-    uint64_t revision;
+    int layer; // its cube in the array, after the sky's
     const Slot *slot;
     float volume;
   };
+  // A cube of the array for probes: whose it is and which data it holds (entity -1: free)
+  struct Layer {
+    Entity entity = -1;
+    uint64_t revision = 0;
+  };
 
-  std::map<Entity, Slot> m_slots; // by entity (ascending: the array's layer order)
+  std::map<Entity, Slot> m_slots; // by entity
   std::vector<Active> m_active;
   std::vector<Entity> m_pending;
   GLuint m_array = 0;
@@ -144,14 +167,27 @@ private:
   GLuint m_skyBReflections = 0;
   int m_skyBRevision = -1;
   int m_uploadedSkyBRevision = -1; // what layers 2/3 hold: -1 nothing
-  std::vector<std::pair<Entity, uint64_t>> m_uploaded; // what is in the array: entity and revision per layer
+  std::vector<Layer> m_layers; // the array's cubes after the sky's
+  // A bigger array on its way, one probe per update, while m_array goes on being drawn with (spread only)
+  GLuint m_nextArray = 0;
+  std::vector<Layer> m_nextLayers;
+  bool m_spread = false;
+  int m_reading = 0, m_missing = 0; // see waitingCount
   GLuint m_empty = 0;
   int m_captures = 0;
   int m_fileLoads = 0;
   int m_uploads = 0;
   double m_loadMs = 0.0;
 
-  void rebuildArray();
-  void uploadLayer(int layer, const ProbeData &data);
+  static FileRead readFile(const std::string &path);
+  // Brings the array to what the slots and the skies are now, and m_active to what of it can be drawn with
+  void updateArray();
+  void changeArray(size_t count, bool needed);
+  void updateActive();
+  static std::vector<Layer>::iterator findLayer(std::vector<Layer> &layers, Entity entity);
+  static bool usable(const std::vector<uint16_t> *sky); // big enough to be an irradiance cube
+  void uploadSkies();
+  static GLuint makeArray(int cubes);
+  static void uploadLayer(GLuint array, int layer, const ProbeData &data);
   void uploadSkySlot(int irrLayer, int refLayer, const std::vector<uint16_t> *texels, GLuint reflections);
 };

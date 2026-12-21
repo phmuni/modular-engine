@@ -541,7 +541,7 @@ bool Lightmaps::isPreloading(const std::string &path) const {
   return ahead != m_ahead.end() && !ahead->second.ready();
 }
 
-void Lightmaps::pumpPreloads(size_t budgetBytes) {
+bool Lightmaps::pumpPreloads(size_t budgetBytes) {
   for (auto &[path, ahead] : m_ahead) {
     if (ahead.read.valid()) {
       if (ahead.read.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
@@ -553,11 +553,12 @@ void Lightmaps::pumpPreloads(size_t budgetBytes) {
     if (ahead.firstLayer < 0) { // making room is this frame's work
       ahead.firstLayer = takeLayers(ahead.file.data);
       ahead.noRoom = ahead.firstLayer < 0; // (tried again, and said, when its Lightmap comes)
-      return;
+      return true;
     }
     ahead.sentRows = sendRows(ahead.file.data, ahead.firstLayer, ahead.sentRows, budgetBytes);
-    return; // one at a time
+    return true; // one at a time
   }
+  return false;
 }
 
 void Lightmaps::dropPreloads() {

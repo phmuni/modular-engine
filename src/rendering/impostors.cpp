@@ -11,6 +11,7 @@
 #include <cstring>
 #include <glm/ext/matrix_clip_space.hpp>
 #include <glm/ext/matrix_transform.hpp>
+#include <utility>
 
 namespace {
 constexpr float kMinRoughness = 0.3f;
@@ -71,20 +72,31 @@ GLuint makeTexture(int size, int lastLevel) {
   return texture;
 }
 
-// The mean of a drawn texture over what the model covers (its colors are times their coverage, which is the alpha of
-// the same place in a texture with `coverage` there): its smallest mip level
-glm::vec4 averageOf(GLuint texture, int size) {
+// The mean of a drawn texture over what the model covers (its colors are times their coverage, which is their alpha)
+// comes from a mip level with a few hundred texels: eight bits of the 1x1 one would not hold a small model's average
+constexpr int kMeanSide = 32;
+
+int meanLevel(int size) {
+  int level = 0;
+  while ((size >> level) > kMeanSide)
+    ++level;
+  return level;
+}
+
+void makeMeanLevel(GLuint texture) {
   glBindTexture(GL_TEXTURE_2D, texture);
-  int last = 0;
-  while ((size >> last) > 1)
-    ++last;
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, last);
   glGenerateMipmap(GL_TEXTURE_2D);
+}
+
+// Waits for the GPU if it has not made that level yet
+glm::vec4 readMean(GLuint texture, int size) {
+  std::vector<glm::vec4> texels(static_cast<size_t>(kMeanSide) * kMeanSide, glm::vec4(0.0f));
+  GLint previous = 0;
+  glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
+  glBindTexture(GL_TEXTURE_2D, texture);
+  glGetTexImage(GL_TEXTURE_2D, meanLevel(size), GL_RGBA, GL_FLOAT, texels.data());
+  glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
   glm::vec4 mean(0.0f);
-  // From a level with a few hundred texels: eight bits of the 1x1 one would not hold a small model's average
-  const int level = std::max(last - 5, 0), side = size >> level;
-  std::vector<glm::vec4> texels(static_cast<size_t>(side) * side);
-  glGetTexImage(GL_TEXTURE_2D, level, GL_RGBA, GL_FLOAT, texels.data());
   for (const glm::vec4 &texel : texels)
     mean += texel;
   return mean.a > 0.0f ? mean / mean.a : glm::vec4(0.0f);
@@ -184,6 +196,8 @@ const Impostors::Atlas *Impostors::request(const Model &model, ResourceSystem &r
 }
 
 bool Impostors::hasWanted() const {
+  if (m_capture)
+    return true;
   if (TextureUploader::pendingCount() > 0)
     return false;
   for (const auto &[key, atlas] : m_atlases)
@@ -193,6 +207,20 @@ bool Impostors::hasWanted() const {
 }
 
 bool Impostors::captureWanted(Shader &shader, Renderer &renderer, ResourceSystem &resources) {
+  if (m_capture) {
+    // What it is of may have gone or changed since: it starts over if it is still wanted
+    const auto found = m_atlases.find(m_capture->key);
+    if (found == m_atlases.end() || found->second.ready() || !found->second.eligible ||
+        !resources.hasMesh(found->second.mesh) || found->second.materialHash != m_capture->materialHash ||
+        resources.getMesh(found->second.mesh).revision() != m_capture->meshRevision) {
+      endCapture(*m_capture);
+      m_capture.reset();
+      return false;
+    }
+    if (captureStep(found->second, *m_capture, shader, renderer, resources, false))
+      m_capture.reset();
+    return true;
+  }
   // Textures still on their way would be in the pictures as they are now: blurry
   if (TextureUploader::pendingCount() > 0)
     return false;
@@ -202,7 +230,12 @@ bool Impostors::captureWanted(Shader &shader, Renderer &renderer, ResourceSystem
     makeRoom();
     if (atlasCount() >= kMaxAtlases)
       return false;
-    capture(atlas, shader, renderer, resources);
+    if (m_spread) {
+      m_capture = std::make_unique<Capture>(startCapture(key, atlas, resources));
+      captureStep(atlas, *m_capture, shader, renderer, resources, false); // (its first is never its last)
+    } else {
+      capture(atlas, shader, renderer, resources);
+    }
     return true;
   }
   return false;
@@ -235,7 +268,17 @@ void Impostors::makeRoom() {
 }
 
 void Impostors::capture(Atlas &atlas, Shader &shader, Renderer &renderer, ResourceSystem &resources) {
+  Capture capture = startCapture(0, atlas, resources);
+  while (!captureStep(atlas, capture, shader, renderer, resources, true)) {
+  }
+}
+
+Impostors::Capture Impostors::startCapture(uint64_t key, Atlas &atlas, ResourceSystem &resources) {
+  Capture capture;
+  capture.key = key;
   const Mesh &mesh = resources.getMesh(atlas.mesh);
+  capture.materialHash = atlas.materialHash;
+  capture.meshRevision = mesh.revision();
   atlas.center = (mesh.getBoundsMin() + mesh.getBoundsMax()) * 0.5f;
   const glm::vec3 half = (mesh.getBoundsMax() - mesh.getBoundsMin()) * 0.5f;
   const float longest = std::max({half.x, half.y, half.z, 1e-4f});
@@ -251,6 +294,43 @@ void Impostors::capture(Atlas &atlas, Shader &shader, Renderer &renderer, Resour
   int level = mesh.lodCount() - 1;
   while (level > 0 && mesh.lodError(level) > longest / static_cast<float>(kCell * kSupersample))
     --level;
+  capture.level = level;
+  return capture;
+}
+
+void Impostors::endCapture(Capture &capture) {
+  glDeleteFramebuffers(1, &capture.frame);
+  glDeleteRenderbuffers(1, &capture.depth);
+  glDeleteTextures(Capture::kTargets, capture.drawn);
+  glDeleteTextures(1, &capture.color);
+  glDeleteTextures(1, &capture.surface);
+  glDeleteTextures(1, &capture.emission);
+  if (capture.drawnAll)
+    glDeleteSync(capture.drawnAll);
+  capture = Capture();
+}
+
+// The pictures row by row, then their smaller copies, then what the GPU worked out of them: a step a frame, so that no
+// frame draws them all nor waits for the GPU. `now`: every picture in one step, and waiting. True when it is over.
+bool Impostors::captureStep(Atlas &atlas, Capture &capture, Shader &shader, Renderer &renderer,
+                            ResourceSystem &resources, bool now) {
+  constexpr int size = kAtlasSize * kSupersample, targets = Capture::kTargets;
+  if (capture.drawnAll) { // everything is drawn: the averages are what is left
+    const GLenum state = now ? GL_ALREADY_SIGNALED : glClientWaitSync(capture.drawnAll, 0, 0);
+    if (state == GL_TIMEOUT_EXPIRED)
+      return false;
+    const glm::vec4 properties = readMean(capture.drawn[2], size);
+    // Averaged normals glint where the model's own facets do not
+    atlas.roughness = std::max(properties.r, kMinRoughness);
+    atlas.metallic = properties.g;
+    atlas.occlusion = properties.b;
+    atlas.color = std::exchange(capture.color, 0);
+    atlas.surface = std::exchange(capture.surface, 0);
+    atlas.emission = std::exchange(capture.emission, 0);
+    endCapture(capture);
+    return true;
+  }
+  const Mesh &mesh = resources.getMesh(atlas.mesh);
 
   GLint framebuffer = 0, viewport[4], polygonMode[2], activeTexture = 0, texture2D = 0;
   GLfloat clearColor[4];
@@ -265,26 +345,27 @@ void Impostors::capture(Atlas &atlas, Shader &shader, Renderer &renderer, Resour
   glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture2D);
 
   // Drawn large: color, surface, the averaged properties, emission
-  constexpr int size = kAtlasSize * kSupersample, targets = 4;
-  GLuint drawn[targets], frame = 0, depth = 0, resolve = 0;
-  for (GLuint &texture : drawn)
-    texture = makeTexture(size, 0);
-  glGenRenderbuffers(1, &depth);
-  glBindRenderbuffer(GL_RENDERBUFFER, depth);
-  glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, size, size);
-  glGenFramebuffers(1, &frame);
-  glGenFramebuffers(1, &resolve);
-  glBindFramebuffer(GL_FRAMEBUFFER, frame);
-  GLenum buffers[targets];
-  for (int i = 0; i < targets; ++i) {
-    buffers[i] = GL_COLOR_ATTACHMENT0 + i;
-    glFramebufferTexture2D(GL_FRAMEBUFFER, buffers[i], GL_TEXTURE_2D, drawn[i], 0);
+  const bool first = capture.frame == 0;
+  if (first) {
+    for (int i = 0; i < targets; ++i) // (the properties' with room for the level they are read from)
+      capture.drawn[i] = makeTexture(size, i == 2 ? meanLevel(size) : 0);
+    glGenRenderbuffers(1, &capture.depth);
+    glBindRenderbuffer(GL_RENDERBUFFER, capture.depth);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, size, size);
+    glGenFramebuffers(1, &capture.frame);
+    glBindFramebuffer(GL_FRAMEBUFFER, capture.frame);
+    GLenum buffers[targets];
+    for (int i = 0; i < targets; ++i) {
+      buffers[i] = GL_COLOR_ATTACHMENT0 + i;
+      glFramebufferTexture2D(GL_FRAMEBUFFER, buffers[i], GL_TEXTURE_2D, capture.drawn[i], 0);
+    }
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, capture.depth);
+    glDrawBuffers(targets, buffers);
   }
-  glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth);
-  glDrawBuffers(targets, buffers);
+  glBindFramebuffer(GL_FRAMEBUFFER, capture.frame);
   const bool complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
 
-  if (complete) {
+  if (complete && capture.nextRow < kViews) {
     glDisable(GL_BLEND);
     glDisable(GL_SCISSOR_TEST);
     glEnable(GL_DEPTH_TEST);
@@ -294,8 +375,10 @@ void Impostors::capture(Atlas &atlas, Shader &shader, Renderer &renderer, Resour
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     renderer.setAlphaToCoverage(false);
     glViewport(0, 0, size, size);
-    glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    if (first) {
+      glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+      glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    }
 
     shader.use();
     shader.setInt("useInstancing", 0);
@@ -308,8 +391,9 @@ void Impostors::capture(Atlas &atlas, Shader &shader, Renderer &renderer, Resour
     shader.setInt("gammaCorrect", 1); // only the emission's, which is stored as light
     shader.setFloat("captureEmission", atlas.emissionScale > 0.0f ? 1.0f / atlas.emissionScale : 0.0f);
 
+    const int rowsEnd = now ? kViews : std::min(capture.nextRow + kRowsPerStep, kViews);
     for (uint32_t part : mesh.getDrawOrder()) {
-      const IndexRange range = mesh.partRange(part, level);
+      const IndexRange range = mesh.partRange(part, capture.level);
       if (range.count == 0)
         continue;
       const Material &material = resources.getMaterial(part < atlas.materials.size() ? atlas.materials[part] : 0);
@@ -332,7 +416,7 @@ void Impostors::capture(Atlas &atlas, Shader &shader, Renderer &renderer, Resour
       shader.setInt("doubleSided", material.isDoubleSided() ? 1 : 0);
       renderer.setFaceCulling(!material.isDoubleSided());
 
-      for (int y = 0; y < kViews; ++y)
+      for (int y = capture.nextRow; y < rowsEnd; ++y)
         for (int x = 0; x < kViews; ++x) {
           const glm::vec3 direction = viewDirection(glm::vec2(x, y));
           glm::vec3 right, up;
@@ -353,10 +437,15 @@ void Impostors::capture(Atlas &atlas, Shader &shader, Renderer &renderer, Resour
         }
     }
 
+    capture.nextRow = rowsEnd;
+  } else if (complete) {
     // Averaged down into the textures that stay
+    glDisable(GL_SCISSOR_TEST);
+    GLuint resolve = 0;
+    glGenFramebuffers(1, &resolve);
     auto keep = [&](int target) {
       const GLuint texture = makeTexture(kAtlasSize, kMaxLevel);
-      glBindFramebuffer(GL_READ_FRAMEBUFFER, frame);
+      glBindFramebuffer(GL_READ_FRAMEBUFFER, capture.frame);
       glReadBuffer(GL_COLOR_ATTACHMENT0 + target);
       glBindFramebuffer(GL_DRAW_FRAMEBUFFER, resolve);
       glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
@@ -366,24 +455,18 @@ void Impostors::capture(Atlas &atlas, Shader &shader, Renderer &renderer, Resour
       return texture;
     };
     glActiveTexture(GL_TEXTURE0);
-    atlas.color = keep(0);
-    atlas.surface = keep(1);
+    capture.color = keep(0);
+    capture.surface = keep(1);
     if (atlas.emissionScale > 0.0f)
-      atlas.emission = keep(3);
-    const glm::vec4 properties = averageOf(drawn[2], size);
-    // Averaged normals glint where the model's own facets do not
-    atlas.roughness = std::max(properties.r, kMinRoughness);
-    atlas.metallic = properties.g;
-    atlas.occlusion = properties.b;
+      capture.emission = keep(3);
+    glDeleteFramebuffers(1, &resolve);
+    makeMeanLevel(capture.drawn[2]);
+    capture.drawnAll = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
   } else {
     LOG_W("[Impostors] Cannot draw into a %d x %d target", size, size);
     atlas.eligible = false;
   }
 
-  glDeleteFramebuffers(1, &frame);
-  glDeleteFramebuffers(1, &resolve);
-  glDeleteRenderbuffers(1, &depth);
-  glDeleteTextures(targets, drawn);
   glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(framebuffer));
   glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
   glPolygonMode(GL_FRONT_AND_BACK, polygonMode[0]);
@@ -398,6 +481,9 @@ void Impostors::capture(Atlas &atlas, Shader &shader, Renderer &renderer, Resour
   glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(texture2D));
   glActiveTexture(static_cast<GLenum>(activeTexture));
   renderer.setFaceCulling(true);
+  if (!complete)
+    endCapture(capture);
+  return !complete;
 }
 
 void Impostors::draw(const Atlas &atlas, Shader &shader, Renderer &renderer,
@@ -425,6 +511,9 @@ int Impostors::atlasCount() const {
 }
 
 void Impostors::clear() {
+  if (m_capture)
+    endCapture(*m_capture);
+  m_capture.reset();
   for (auto &[key, atlas] : m_atlases)
     release(atlas);
   m_atlases.clear();
