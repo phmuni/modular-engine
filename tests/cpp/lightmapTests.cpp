@@ -340,6 +340,54 @@ TEST_CASE(mesh_lightmap_coordinates) {
   steps.step(3, []() { CHECK_EQ(int(glGetError()), int(GL_NO_ERROR)); });
 }
 
+// On a coarse lightmap the sides of a box stay apart: closer than two texels, the filtering brings one's light to another
+TEST_CASE(mesh_lightmap_coordinates_keep_apart_on_a_coarse_lightmap) {
+  steps.step(0, [&engine]() {
+    auto &resources = engine.getSystemManager().getSystem<ResourceSystem>();
+    GameEntity entity = engine.create("box", Desc("box"));
+    Mesh &mesh = resources.getMesh(engine.get<Model>(entity.id()).meshHandle);
+    const float texelsPerUnit = 8.0f; // about 25 texels across
+    const auto uvs = mesh.makeLightmapUvs(texelsPerUnit);
+    CHECK(uvs != nullptr && mesh.applyLightmapUvs(uvs));
+    if (!uvs)
+      return;
+    const MeshGeometry geometry = mesh.readGeometry();
+    std::vector<glm::vec3> normals; // of each side, with the rectangle it takes
+    std::vector<glm::vec4> rects;
+    double area = 0.0, uvArea = 0.0;
+    for (size_t t = 0; t + 2 < geometry.indices.size(); t += 3) {
+      const uint32_t *index = &geometry.indices[t];
+      const glm::vec3 a = geometry.vertices[index[0]].position;
+      const glm::vec3 across = glm::cross(geometry.vertices[index[1]].position - a, geometry.vertices[index[2]].position - a);
+      const glm::vec2 u = uvs->uvs[index[1]] - uvs->uvs[index[0]], v = uvs->uvs[index[2]] - uvs->uvs[index[0]];
+      area += 0.5 * glm::length(across);
+      uvArea += 0.5 * std::abs(u.x * v.y - u.y * v.x);
+      const glm::vec3 normal = glm::normalize(across);
+      size_t side = 0;
+      while (side < normals.size() && glm::dot(normals[side], normal) < 0.99f)
+        ++side;
+      if (side == normals.size()) {
+        normals.push_back(normal);
+        rects.emplace_back(1.0f, 1.0f, 0.0f, 0.0f);
+      }
+      for (int corner = 0; corner < 3; ++corner) {
+        const glm::vec2 uv = uvs->uvs[index[corner]];
+        rects[side] = {std::min(rects[side].x, uv.x), std::min(rects[side].y, uv.y), std::max(rects[side].z, uv.x),
+                       std::max(rects[side].w, uv.y)};
+      }
+    }
+    CHECK_EQ(rects.size(), size_t(6));
+    const float size = static_cast<float>(std::sqrt(area / uvArea)) * texelsPerUnit; // the lightmap's, in texels
+    float closest = 1e9f;
+    for (size_t i = 0; i < rects.size(); ++i)
+      for (size_t j = 0; j < i; ++j)
+        closest = std::min(closest, size * std::max(std::max(rects[i].x - rects[j].z, rects[j].x - rects[i].z),
+                                                    std::max(rects[i].y - rects[j].w, rects[j].y - rects[i].w)));
+    printf("[lightmap uvs] %.1f texels across, the sides %.2f apart\n", size, closest);
+    CHECK(closest > 1.5f);
+  });
+}
+
 TEST_CASE(lightmap_files_scenes_and_staleness) {
   const std::string dir = testing::tempDir("lightmap_files");
   const std::string file = dir + "/room.lightmap", scene = dir + "/scene.json";

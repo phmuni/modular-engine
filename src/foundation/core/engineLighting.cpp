@@ -353,6 +353,22 @@ bool Engine::startLightingBake() {
   std::vector<Piece> pieces;
   std::unordered_map<uint32_t, MeshGeometry> geometries;
   std::vector<std::unordered_map<uint32_t, uint32_t>> meshesOf(bake->maps.size()); // by handle: in LightmapData::meshes
+  // How coarse the lightmap is at worst on each mesh, in texels along a unit of its own: its coordinates are made for that
+  std::unordered_map<uint32_t, float> coarsest;
+  m_componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
+    const Transform *transform = m_componentManager.tryGet<Transform>(entity);
+    const auto map = mapOf.find(m_entityManager.sceneOf(entity));
+    if (!transform || map == mapOf.end() || model.lightmapScale <= 0.0f || has<Hidden>(entity) || !isStaticModel(entity))
+      return;
+    const float density = std::clamp(m_componentManager.get<Lightmap>(bake->maps[map->second].entity).texelsPerUnit, 0.05f, 256.0f);
+    const float scale = std::cbrt(std::abs(transform->scale.x * transform->scale.y * transform->scale.z));
+    const float texels = density * std::min(model.lightmapScale, 64.0f) * scale;
+    if (!(texels > 0.0f))
+      return;
+    const auto [found, added] = coarsest.try_emplace(model.meshHandle, texels);
+    if (!added)
+      found->second = std::min(found->second, texels);
+  });
   bool anyStatic = false;
   m_componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
     const Transform *transform = m_componentManager.tryGet<Transform>(entity);
@@ -366,7 +382,7 @@ bool Engine::startLightingBake() {
     const std::string path = EngineConfig::relativePath(resources.getMeshPath(model.meshHandle));
     bool mapped = map != mapOf.end() && model.lightmapScale > 0.0f && !path.empty();
     if (mapped && !mesh.lightmapUvs()) {
-      const std::shared_ptr<const LightmapUvs> uvs = mesh.makeLightmapUvs();
+      const std::shared_ptr<const LightmapUvs> uvs = mesh.makeLightmapUvs(coarsest[model.meshHandle]);
       mapped = uvs && mesh.applyLightmapUvs(uvs);
       geometries.erase(model.meshHandle);
       if (!mapped)

@@ -286,7 +286,7 @@ uint64_t Mesh::lightmapHash(size_t vertexCount, const std::vector<uint32_t> &ind
   return hash;
 }
 
-std::shared_ptr<const LightmapUvs> Mesh::makeLightmapUvs() const {
+std::shared_ptr<const LightmapUvs> Mesh::makeLightmapUvs(float texelsPerUnit) const {
   if (m_lightmapUvs)
     return m_lightmapUvs;
   const MeshGeometry geometry = readGeometry();
@@ -319,9 +319,13 @@ std::shared_ptr<const LightmapUvs> Mesh::makeLightmapUvs() const {
   xatlas::ChartOptions charts;
   charts.normalSeamWeight = 1001.0f; // a hard edge is a cut: light does not bleed around a corner
   xatlas::PackOptions packing;
-  // As if for a 256-texel lightmap: the pieces are 4 texels apart there, so still 1 apart in a 64-texel one
-  packing.padding = 4;
-  packing.texelsPerUnit = static_cast<float>(std::sqrt(0.6 * 256.0 * 256.0 / area));
+  // As if for a lightmap this many texels across, the pieces 2 apart there: one for the filtering of each. Never for
+  // more than 128 (in a finer one they are only farther apart), nor so few that the margins would be most of it.
+  double across = 128.0;
+  if (texelsPerUnit > 0.0f)
+    across = std::clamp(texelsPerUnit * std::sqrt(area / 0.6), 16.0, 128.0);
+  packing.padding = 2;
+  packing.texelsPerUnit = static_cast<float>(across * std::sqrt(0.6 / area));
   packing.bruteForce = geometry.indices.size() < 3000;
   xatlas::Generate(atlas.get(), charts, packing);
   if (atlas->meshCount != 1 || atlas->width == 0 || atlas->height == 0 ||

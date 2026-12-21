@@ -399,8 +399,10 @@ public:
   // A skinned mesh's joints and weights, a vertex each, as they are on the GPU (empty when it is not skinned)
   std::vector<VertexSkin> readSkin() const;
   // Makes lightmap coordinates for the mesh (null when it cannot: no triangles); the ones it already has, if it has.
-  // Takes a while for a large mesh.
-  std::shared_ptr<const LightmapUvs> makeLightmapUvs() const;
+  // Takes a while for a large mesh. `texelsPerUnit` is how fine the coarsest lightmap that will use them is, in the mesh's
+  // own units: the pieces are kept two texels apart there, so the light on one side of a thin wall does not show on the
+  // other. 0: fine enough not to matter.
+  std::shared_ptr<const LightmapUvs> makeLightmapUvs(float texelsPerUnit = 0.0f) const;
   // Gives the mesh these, once: false when they are for another mesh, or it has others. Its parts and their triangles
   // stay where they are; its levels of detail are made again.
   bool applyLightmapUvs(const std::shared_ptr<const LightmapUvs> &uvs);
