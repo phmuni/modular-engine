@@ -59,6 +59,8 @@ public:
   // Takes the pictures the frame's requests ask for, at most one model's. False when there were none to take.
   bool hasWanted() const;
   bool captureWanted(Shader &shader, Renderer &renderer, ResourceSystem &resources);
+  // Takes the pictures of `model` at once, its textures as they are now. Null when it is not a kind that can have them.
+  const Atlas *captureNow(const Model &model, Shader &shader, Renderer &renderer, ResourceSystem &resources);
 
   // Draws instances of one atlas with the IMPOSTOR shader, which is in use
   void draw(const Atlas &atlas, Shader &shader, Renderer &renderer, const std::vector<InstanceData> &instances);

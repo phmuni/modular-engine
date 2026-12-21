@@ -266,6 +266,7 @@ public:
   // Models that were drawn as one in the last frame, and the kinds of model that have pictures
   int impostorCount() const { return static_cast<int>(m_impostorModels.size()); }
   int impostorAtlases() const { return m_impostors.atlasCount(); }
+  uint64_t impostorWarmUps() const { return m_impostorWarmUps; } // for tests
   // Calls visit(texture) with every texture of ResourceSystem held outside the materials: the skies' and the decals'
   template <typename Visit> void forEachHeldTexture(Visit visit) const {
     if (m_skyboxTexture != 0)
@@ -428,6 +429,12 @@ private:
   bool m_decalRunning = false;
   Decals::Test m_decalSurfaces;
   bool m_impostorsEnabled = true;
+  // Drivers finish compiling a shader when it is first drawn with the frame's targets and blending, which takes tens of
+  // milliseconds the first time a game runs. The impostors' first draw comes in the middle of play, when something gets
+  // far, so what they need is drawn once with the scene's first frame instead, where nothing of it shows.
+  bool m_impostorsExpected = false; // the scene has models that may become one (prepareSceneShaders)
+  int m_impostorsWarmedFor = -1;    // the settings that decides what is compiled, when it was last done
+  uint64_t m_impostorWarmUps = 0;
   struct ImpostorModel {
     Entity entity;
     const Impostors::Atlas *atlas;

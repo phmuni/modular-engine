@@ -45,6 +45,24 @@ struct TransparentDraw {
   uint32_t shaderHandle;
 };
 
+// While it lives, draws reach the driver but no pixel
+struct NothingDrawn {
+  GLboolean enabled = glIsEnabled(GL_SCISSOR_TEST);
+  GLint box[4] = {};
+  NothingDrawn() {
+    glGetIntegerv(GL_SCISSOR_BOX, box);
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(0, 0, 0, 0);
+  }
+  ~NothingDrawn() {
+    glScissor(box[0], box[1], box[2], box[3]);
+    if (!enabled)
+      glDisable(GL_SCISSOR_TEST);
+  }
+  NothingDrawn(const NothingDrawn &) = delete;
+  NothingDrawn &operator=(const NothingDrawn &) = delete;
+};
+
 // Calls fn(indexStart, indexCount, materialHandle) for each run of parts that are contiguous in the index buffer and
 // currently use the same material, among the parts whose material handle passes `include`. Parts sharing a material
 // are laid out together, so this is usually one draw per material; a part given a material of its own just becomes
@@ -1925,7 +1943,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
 
   // Per-draw path: shaders without instancing support and transparent models
   auto drawRange = [&](Shader &shader, Entity entity, uint32_t indexStart, uint32_t indexCount,
-                       uint32_t materialHandle, float opacity) {
+                       uint32_t materialHandle, float opacity, bool unseenToo = false) {
     const auto *transform = componentManager.tryGet<Transform>(entity);
     const auto *model = componentManager.tryGet<Model>(entity);
     if (!transform || !model)
@@ -1933,12 +1951,12 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
 
     const Mesh &mesh = resourceSystem.getMesh(model->meshHandle);
     glm::mat4 modelMatrix = transformSystem.calculateModelMatrix(*transform);
-    if (!isMeshVisible(frustum, mesh, modelMatrix)) {
+    if (!unseenToo && !isMeshVisible(frustum, mesh, modelMatrix)) {
       if (!depthPass)
         ++m_culledCount;
       return;
     }
-    if (isOccluded(entity))
+    if (!unseenToo && isOccluded(entity))
       return;
 
     applyProbes(shader, selectProbes(mesh, modelMatrix));
@@ -2046,9 +2064,44 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     renderer.setFaceCulling(true);
   };
 
+  // See m_impostorsExpected: the pictures of one of the scene's models, and a part of one for each shader they use
+  struct Pictures : Impostors { // for this frame only
+    ~Pictures() { shutdown(); }
+  } warmImpostors;
+  const Impostors::Atlas *warmAtlas = nullptr;
+  std::vector<TransparentDraw> warmMeshes;
+  const int warmFor = renderer.getMsaa() * 8 + (unbaked ? 4 : 0) + (m_ssaoEnabled ? 2 : 0) + (ssrEnabled ? 1 : 0);
+  if (m_impostorsExpected && m_impostorsEnabled && m_lodBias > 0.0f && projection[3][3] != 1.0f && !capture &&
+      warmFor != m_impostorsWarmedFor) {
+    const uint32_t captureHandle = resourceSystem.litVariant(LitVariant::ImpostorCapture);
+    warmImpostors.beginFrame();
+    componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
+      const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
+      if (!captureHandle || model.impostor == ImpostorMode::No || !model.lod || mesh.isSkinned() ||
+          !componentManager.tryGet<Transform>(entity))
+        return;
+      if (!warmAtlas)
+        warmAtlas = warmImpostors.captureNow(model, resourceSystem.getShader(captureHandle), renderer, resourceSystem);
+      forEachDrawRange(mesh, model, 0, true, [](uint32_t) { return true; },
+                       [&](uint32_t start, uint32_t, uint32_t material) {
+                         const uint32_t standard = resourceSystem.getMaterial(material).getShaderHandle();
+                         const uint32_t handle = unbaked ? resourceSystem.unbakedVariantOf(standard) : standard;
+                         if (std::none_of(warmMeshes.begin(), warmMeshes.end(),
+                                          [&](const TransparentDraw &each) { return each.shaderHandle == handle; }))
+                           warmMeshes.push_back({entity, start, 3, material, 0.0f, 0.5f, handle});
+                       });
+    });
+    if (warmAtlas) {
+      m_impostorsWarmedFor = warmFor;
+      ++m_impostorWarmUps;
+    } else {
+      m_impostorsExpected = false; // none can have pictures after all: not looked for again until more is loaded
+    }
+  }
+
   // Far models, as pictures of themselves; or, with `fading`, those that still let their mesh through (impostorFade)
   auto drawImpostors = [&](bool fading) {
-    if (m_capturing || m_impostorModels.empty())
+    if (m_capturing || (m_impostorModels.empty() && !warmAtlas))
       return;
     const uint32_t impostorHandle =
         resourceSystem.litVariant(unbaked ? LitVariant::NoBakedImpostor : LitVariant::Impostor);
@@ -2111,6 +2164,13 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       m_impostorInstances.push_back({modelMatrix, calculateNormalMatrix(modelMatrix)});
     }
     flush();
+    if (warmAtlas) {
+      const NothingDrawn unseen;
+      applyProbes(shader, Cubemaps::kNone);
+      m_impostorInstances.assign(1, {glm::mat4(1.0f), glm::mat3(1.0f)});
+      m_impostors.draw(*warmAtlas, shader, renderer, m_impostorInstances);
+      m_impostorInstances.clear();
+    }
     renderer.setFaceCulling(true);
   };
 
@@ -2387,7 +2447,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     PROFILE_GPU("decals");
     drawDecals();
   }
-  if (std::any_of(m_impostorModels.begin(), m_impostorModels.end(),
+  if (warmAtlas || std::any_of(m_impostorModels.begin(), m_impostorModels.end(),
                   [](const ImpostorModel &each) { return each.fade < kSolidFade; })) {
     renderer.beginTransparentPass();
     drawImpostors(true);
@@ -2490,6 +2550,18 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   }
 
   renderSorted(softDraws, &Renderer::beginSoftTransparentPass, &Renderer::endSoftTransparentPass, opaqueCopy);
+  if (warmAtlas) { // the meshes that fade out over their impostors
+    const NothingDrawn unseen;
+    renderer.beginSoftTransparentPass();
+    for (const TransparentDraw &draw : warmMeshes) {
+      Shader &shader = resourceSystem.getShader(draw.shaderHandle);
+      shader.use();
+      configureShader(shader);
+      drawRange(shader, draw.entity, draw.indexStart, draw.indexCount, draw.materialHandle, draw.opacity, true);
+    }
+    renderer.endSoftTransparentPass();
+    renderer.setFaceCulling(true);
+  }
   renderSorted(transparentDraws, &Renderer::beginTransparentPass, &Renderer::endTransparentPass, opaqueCopy);
   renderer.setFaceCulling(true); // a double-sided material may have turned it off
   };
@@ -2837,6 +2909,7 @@ void RenderSystem::prepareSceneShaders(ComponentManager &componentManager, Resou
   if (hasDecal)
     resourceSystem.litVariant(unbaked ? LitVariant::NoBakedDecal : LitVariant::Decal, false);
 
+  m_impostorsExpected = needImpostor;
   if (needImpostor && m_impostorsEnabled) {
     resourceSystem.litVariant(LitVariant::ImpostorCapture, false);
     resourceSystem.litVariant(unbaked ? LitVariant::NoBakedImpostor : LitVariant::Impostor, false);

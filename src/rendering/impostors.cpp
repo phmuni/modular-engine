@@ -208,6 +208,19 @@ bool Impostors::captureWanted(Shader &shader, Renderer &renderer, ResourceSystem
   return false;
 }
 
+const Impostors::Atlas *Impostors::captureNow(const Model &model, Shader &shader, Renderer &renderer,
+                                              ResourceSystem &resources) {
+  if (const Atlas *ready = request(model, resources, 0, true))
+    return ready;
+  for (auto &[key, atlas] : m_atlases)
+    if (atlas.checkedFrame == m_frame && atlas.wanted && !atlas.ready() && atlas.mesh == model.meshHandle &&
+        atlas.materials == model.materialHandles) {
+      capture(atlas, shader, renderer, resources);
+      return atlas.ready() ? &atlas : nullptr;
+    }
+  return nullptr;
+}
+
 // Below the limit by letting go of the atlas unused for the longest, if it is not in use now
 void Impostors::makeRoom() {
   while (atlasCount() >= kMaxAtlases) {
