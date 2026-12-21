@@ -583,13 +583,15 @@ json McpService::runLua(const json &arguments) {
   json result;
   bool failed = false;
   if (!chunk.valid()) {
-    result["error"] = sol::error(chunk).what();
+    const sol::error error = chunk; // (a cast is ambiguous to MSVC)
+    result["error"] = error.what();
     failed = true;
   } else {
     sol::protected_function function = chunk;
     sol::protected_function_result outcome = function();
     if (!outcome.valid()) {
-      result["error"] = sol::error(outcome).what();
+      const sol::error error = outcome;
+      result["error"] = error.what();
       failed = true;
     } else {
       json values = json::array();
