@@ -68,3 +68,6 @@ CLAUDE.md
 
 # Written by ImGui when the engine runs from the repository root (tests)
 /imgui.ini
+
+# The scale test level, made by tools/scale_level/generate.py
+/examples/assets/games/scale_test/
