@@ -240,6 +240,20 @@ file(GLOB LUA_SOURCES "${lua_SOURCE_DIR}/*.c")
 list(FILTER LUA_SOURCES EXCLUDE REGEX "/(lua|onelua|ltests|luac)\\.c$")
 add_library(lua_static STATIC ${LUA_SOURCES})
 target_include_directories(lua_static SYSTEM PUBLIC "${lua_SOURCE_DIR}")
+# Lua as C raises an error with longjmp, over the C++ frames of the binding that got a wrong argument. With clang-cl that
+# ended the game (0xC0000409) instead of reaching the script's pcall, so there Lua is built as C++ and throws exceptions.
+# Not everywhere: an exception is far slower, and every coroutine's yield is one (0.1 us became 14 us on an M-series Mac).
+if(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+  set(LUA_AS_CXX_DEFAULT ON)
+else()
+  set(LUA_AS_CXX_DEFAULT OFF)
+endif()
+option(MODULAR_ENGINE_LUA_AS_CXX "Build Lua as C++, so that its errors are exceptions instead of longjmp" ${LUA_AS_CXX_DEFAULT})
+if(MODULAR_ENGINE_LUA_AS_CXX)
+  set_source_files_properties(${LUA_SOURCES} PROPERTIES LANGUAGE CXX)
+  # Public: sol2 has to include Lua's headers without extern "C"
+  target_compile_definitions(lua_static PUBLIC SOL_USING_CXX_LUA=1)
+endif()
 if(UNIX)
   target_compile_definitions(lua_static PRIVATE LUA_USE_POSIX)
 endif()
