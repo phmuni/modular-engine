@@ -600,6 +600,7 @@ void SceneSerializer::registerBuiltIns() {
   registerComponent<Joint>("Joint");
   registerComponent<CharacterController>("CharacterController");
   registerComponent<NavAgent>("NavAgent");
+  registerComponent<NavLink>("NavLink");
   registerComponent<Animator>("Animator");
   registerComponent<AnimationStateMachine>("AnimationStateMachine");
   registerComponent(

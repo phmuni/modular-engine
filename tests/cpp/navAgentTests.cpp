@@ -301,7 +301,7 @@ TEST_CASE(nav_agent_scenes_keep_its_settings) {
         found = true;
         const auto &json = saved["components"]["NavAgent"];
         CHECK_EQ(json["avoidance"].get<std::string>(), std::string("high"));
-        CHECK_EQ(json.size(), size_t(9)); // the settings only
+        CHECK_EQ(json.size(), size_t(10)); // the settings only
       }
     CHECK(found);
     agent.destroy();

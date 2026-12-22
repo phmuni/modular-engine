@@ -610,6 +610,22 @@ void GameEntity::setAgentSpeed(float speed) {
     LOG_W("[Entity] %s has no NavAgent to set the speed of", describe().c_str());
 }
 
+void GameEntity::setNavLink(const NavLink &link) {
+  if (m_engine)
+    m_engine->getComponentManager().addInPlace<NavLink>(m_id) = link;
+}
+
+void GameEntity::removeNavLink() {
+  if (m_engine)
+    m_engine->removeComponent<NavLink>(m_id);
+}
+
+GameEntity GameEntity::navLink() const {
+  return m_engine ? m_engine->entity(m_engine->navigation().agentLink(m_id)) : GameEntity();
+}
+
+bool GameEntity::finishNavLink() { return m_engine && m_engine->navigation().finishLink(m_id); }
+
 bool GameEntity::canSee(const GameEntity &target, const SightOptions &options) const {
   return m_engine && target.m_engine && m_engine->canSee(m_id, target.m_id, options);
 }

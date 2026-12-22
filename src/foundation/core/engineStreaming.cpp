@@ -270,6 +270,7 @@ bool Engine::teleport(Entity entity, const glm::vec3 &position, const TeleportOp
   physics().setLinearVelocity(entity, glm::vec3(0.0f)); // a fall or a run does not go on at the destination
   physics().setAngularVelocity(entity, glm::vec3(0.0f));
   physics().stopCharacter(entity);
+  navigation().finishLink(entity); // not over a NavLink any more, one its script takes it over included
 
   // Teleporting the active camera, one of its parents, or its CameraRig target is a camera cut: drop temporal history
   const Entity activeCam = m_systemManager.getSystem<CameraSystem>().getActiveCamera();

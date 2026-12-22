@@ -31,8 +31,13 @@
 // the crowd's agents where their bodies are, steps the crowd, and hands each body the velocity it came to (a
 // character's `move`, or the Transform for an entity with no character). The crowd only decides where to go: bodies
 // still fall, climb and bump, and the crowd follows them, so an agent never drifts away from its body.
+//
+// Links: entities with a NavLink join two places the ground does not (see navLink.h). They are part of the tile their
+// near end is in; one added, moved, changed or gone has that tile made again. An agent that comes to one leaves the
+// crowd while it is taken across, and is put back in it where it lands.
 
 #include "components/navAgent.h"
+#include "components/navLink.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/systemManager.h"
 #include <cstdint>
@@ -40,6 +45,7 @@
 #include <glm/glm.hpp>
 #include <memory>
 #include <optional>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -125,6 +131,21 @@ public:
   AgentState agentState(Entity entity) const;
   // The velocity the crowd gave the agent last frame, on the ground (y is 0); 0 for an entity that is no agent
   glm::vec3 agentVelocity(Entity entity) const;
+  // Whether the map has the entity's NavLink with both ends on walkable ground
+  bool isLinkConnected(Entity link) const;
+  // The NavLink the agent is crossing (from its "start" to its "end"), -1 for none
+  Entity agentLink(Entity entity) const;
+  // Ends the crossing where the agent is now: how a script that crosses a `manual` link says it is over (an automatic one
+  // is cut short). False when it is not crossing one.
+  bool finishLink(Entity entity);
+  // Agents that began or ended a crossing since the last call, in order
+  struct LinkEvent {
+    Entity agent, link;
+    bool started;
+  };
+  std::vector<LinkEvent> takeLinkEvents() { return std::exchange(m_linkEvents, {}); }
+  // Lets go of every agent crossing a link, with no event, for entities put back as they were before (Stop, undo)
+  void cancelLinks();
   // Agents in the crowd now, and how long the last updateAgents took
   size_t agentCount() const;
   float getAgentMilliseconds() const { return m_agentMs; }
@@ -168,6 +189,24 @@ private:
   float m_agentMs = 0.0f;
   float m_agentTime = 0.0f; // game seconds the agents were updated for, to age the sight checks
   std::vector<std::pair<SightView, float>> m_sights; // with the time each was made at
+  // The NavLinks as the map's tiles have them, in world space
+  struct PlacedLink {
+    glm::vec3 from, to;
+    float radius;
+    bool bidirectional;
+    // The ends given to Detour: those, or the ground near them (see settleLinks)
+    glm::vec3 mapFrom, mapTo;
+  };
+  std::unordered_map<Entity, PlacedLink> m_links;
+  std::vector<LinkEvent> m_linkEvents;
+  // Takes the links there are now, and queues the tiles of those that changed
+  void syncLinks();
+  // With the tiles in: Detour looks for the ground at a link's end only in the tile the end is in, so one beside a tile's
+  // border may miss ground that is well within its radius. Such links get their ends moved onto it, and their tiles are
+  // queued. True when any was.
+  bool settleLinks();
+  void queueTileAt(const glm::vec3 &point);
+  void crossLink(Entity entity, float deltaTime);
   void finishTiles(bool wait);
   std::vector<std::pair<int, int>> tilesTouching(const glm::vec3 &min, const glm::vec3 &max) const;
 };

@@ -1038,8 +1038,12 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   beginEditTracking(engine);
   if (panels)
     renderSettingsPanel(engine, entityManager, systemManager, componentManager);
-  if (m_showNavigation)
+  if (m_showNavigation) {
     drawNavigation(engine, systemManager, componentManager);
+    drawNavLinks(engine, systemManager, componentManager, -1);
+  } else if (selectedEntity != -1 && componentManager.has<NavLink>(selectedEntity)) {
+    drawNavLinks(engine, systemManager, componentManager, selectedEntity);
+  }
   if (m_showAgents)
     drawAgents(engine, systemManager, componentManager);
   if (m_showStreaming)
@@ -1103,6 +1107,9 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   } else if (jointEditActive(engine, componentManager)) {
     drawSelectionBoxes(systemManager, componentManager);
     renderJointGizmo(engine, systemManager, componentManager);
+  } else if (navLinkEditActive(engine, componentManager)) {
+    drawSelectionBoxes(systemManager, componentManager);
+    renderNavLinkGizmo(systemManager, componentManager);
   } else if (m_terrainActive) {
     m_resizeHovered = false; // the brush's turn: a gizmo would be in its way
   } else if (selectedEntity != -1) {
@@ -1272,6 +1279,7 @@ void EditorUISystem::setSelection(std::vector<Entity> entities) {
   const Entity previous = selectedEntity;
   selectedEntity = m_selection.empty() ? -1 : m_selection.back();
   if (selectedEntity != previous) {
+    m_navLinkEdit = false;
     m_jointEdit = false; // the joint handles are for the entity they were turned on for, not the next one with a Joint
     // A face being resized belongs to the entity that was selected: let go, or the edit's undo step never closes
     m_resize.axis = -1;
@@ -5535,6 +5543,9 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
     }
   }
 
+  if (!earlyOut && componentManager.has<NavLink>(selectedEntity))
+    earlyOut = renderNavLinkSection(engine, componentManager);
+
   // Navigation agent
   if (!earlyOut && componentManager.has<NavAgent>(selectedEntity)) {
     if (ImGui::CollapsingHeader("Nav Agent", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -5557,6 +5568,9 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
         ImGui::Checkbox("Face movement##navagent", &agent.faceMovement);
         if (agent.faceMovement)
           ImGui::DragFloat("Turn speed##navagent", &agent.turnSpeed, 1.0f, 1.0f, 2000.0f, "%.0f deg/s");
+        ImGui::Checkbox("Use links##navagent", &agent.useLinks);
+        if (ImGui::IsItemHovered())
+          ImGui::SetTooltip("Goes over Nav Links: jumps, ladders");
         const AgentState state = engine.navigation().agentState(selectedEntity);
         ImGui::Text("State: %s", state == AgentState::Moving        ? "moving"
                                  : state == AgentState::Arrived     ? "arrived"
@@ -5857,6 +5871,13 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
       }
       if (!componentManager.has<NavAgent>(selectedEntity)) {
         compItem("Nav Agent", [&] { componentManager.addInPlace<NavAgent>(selectedEntity); });
+      }
+      if (!componentManager.has<NavLink>(selectedEntity)) {
+        compItem("Nav Link", [&] {
+          if (!componentManager.has<Transform>(selectedEntity))
+            componentManager.addInPlace<Transform>(selectedEntity);
+          componentManager.addInPlace<NavLink>(selectedEntity);
+        });
       }
       if (!componentManager.has<Script>(selectedEntity)) {
         compItem("Script", [&] {

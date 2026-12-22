@@ -444,6 +444,7 @@ void Engine::update(bool &isRunning, bool pollInput) {
   {
     PROFILE_SCOPE("agents");
     m_systemManager.getSystem<NavigationSystem>().updateAgents(simDt);
+    tellNavLinks();
   }
   // What the animation's root bones moved last frame goes in as the characters' move, over what scripts and agents set
   m_systemManager.getSystem<AnimationSystem>().applyRootMotion(simDt);

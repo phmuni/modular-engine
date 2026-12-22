@@ -258,6 +258,7 @@ ENGINE_C_PLUS_PLUS_ONLY = {
     "forEachContactEnd": "template over C++ component types; the onContactEnd callback",
     "onAnimationStateChanged": "C++ listener; Lua scripts define onStateChanged(self, old, new, layer)",
     "onAnimationEvent": "C++ listener; Lua scripts define onAnimationEvent(self, name, phase, layer)",
+    "onNavLink": "C++ listener; Lua scripts define onNavLink(self, link, phase)",
     "onAreaLoaded": "C++ listener; Lua scripts define onAreaLoaded(scene) in the game script",
     "onTeleported": "C++ listener; Lua scripts define onTeleported(entity) (the entity's own script: onTeleported(self))",
     "onLockChanged": "C++ listener; Lua scripts define onLockChanged(target) (the followed entity's: onLockChanged(self, target))",

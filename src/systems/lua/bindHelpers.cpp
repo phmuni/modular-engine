@@ -298,7 +298,7 @@ EntityDesc LuaBindings::entityDesc(const sol::optional<sol::table> &options) {
     desc.character = CharacterController();
   }
   // agent = true for the defaults, or { radius, height, maxSpeed, maxAcceleration, stoppingDistance, avoidance,
-  // separation, faceMovement, turnSpeed } (every field optional)
+  // separation, faceMovement, turnSpeed, useLinks } (every field optional)
   if (const sol::optional<sol::table> agent = o["agent"]) {
     NavAgent settings;
     settings.radius = agent->get_or("radius", settings.radius);
@@ -309,6 +309,7 @@ EntityDesc LuaBindings::entityDesc(const sol::optional<sol::table> &options) {
     settings.separation = agent->get_or("separation", settings.separation);
     settings.faceMovement = agent->get_or("faceMovement", settings.faceMovement);
     settings.turnSpeed = agent->get_or("turnSpeed", settings.turnSpeed);
+    settings.useLinks = agent->get_or("useLinks", settings.useLinks);
     if (const sol::optional<std::string> avoidance = (*agent)["avoidance"]) {
       if (*avoidance == "off")
         settings.avoidance = AgentAvoidance::Off;

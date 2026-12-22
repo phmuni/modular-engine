@@ -75,6 +75,8 @@ public:
   // Tells the entity's script (onAnimationEvent(self, name, phase, layer), phase "fire", "begin" or "end") of an
   // animation event of its state machine
   void animationEvent(Entity entity, const AnimationEvent &event);
+  // The entity, a NavAgent, starts or ends its way over a NavLink: onNavLink(self, link, "start" or "end") on its script
+  void navLink(Entity entity, Entity link, bool started);
 
   // An entity is being destroyed: what its script opened (documents, menus, music, timers, tweens, click handlers)
   // goes with it. SceneSystem calls it for every entity it destroys; update() also catches any that were removed

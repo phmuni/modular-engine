@@ -169,6 +169,9 @@ public:
   // Used while a ragdoll has the character.
   void setCharacterEnabled(Entity entity, bool enabled);
   bool isCharacterEnabled(Entity entity) const;
+  // A character that is carried goes where its Transform is put and nowhere else: no gravity, no `move`, nothing stops
+  // it. Its body stays in the world (blows and rays that found it still do). Used while an agent crosses a NavLink.
+  void setCharacterCarried(Entity entity, bool carried);
 
   // ---- Ragdolls ----
   // Bodies that are not components: a jointed set of capsules for one entity (the character that falls limp), made and

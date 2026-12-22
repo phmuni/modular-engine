@@ -1,6 +1,7 @@
 // The editor's docked layout: with it open the game is drawn into the Game panel (its rectangle is the game view for
 // picking, the camera's aspect, the render size and the mouse position), closed or maximized it fills the window.
 
+#include "components/navLink.h"
 #include "components/decal.h"
 #include "components/farModel.h"
 #include "components/light.h"
@@ -509,6 +510,45 @@ TEST_CASE(docked_editor_body_drag_is_one_undo_step_input) {
   steps.step(2, [&engine]() {
     GameEntity pillar = engine.find("Pillar");
     CHECK_NEAR(pillar.position(), glm::vec3(0, 1.5f, 1), 1e-3f); // the whole drag undone at once
+  });
+}
+
+// "Edit in viewport" of a Nav Link: each end has a handle, the other end stays in its place in the world, and a drag is
+// one undo step
+TEST_CASE(docked_editor_nav_link_ends_are_dragged_input) {
+  pillarScene(engine);
+  GameEntity entity = engine.create("Link", Desc().at(-3, 0, 1));
+  entity.setRotation(glm::vec3(0, 90, 0));
+  NavLink link;
+  link.to = glm::vec3(0, 0, 5); // turned: at (2, 0, 1) in the world
+  entity.setNavLink(link);
+  const auto farEnd = [&engine]() {
+    const Entity at = engine.findEntity("Link");
+    return glm::vec3(TransformSystem::calculateModelMatrix(engine.get<Transform>(at)) *
+                     glm::vec4(engine.get<NavLink>(at).to, 1.0f));
+  };
+  CHECK_NEAR(farEnd(), glm::vec3(2, 0, 1), 1e-3f);
+  steps.step(2, [&engine, entity]() {
+    editorOf(engine).setSelection({entity.id()});
+    editorOf(engine).editNavLink(true, true);
+  });
+  dragFrom(engine, steps, glm::vec3(2, 0, 1), glm::vec3(3, 0.5f, 2));
+  steps.step(3, [&engine, entity, farEnd]() {
+    CHECK_EQ(editorOf(engine).selectedEntity, entity.id());
+    CHECK_NEAR(entity.position(), glm::vec3(-3, 0, 1), 1e-3f);
+    CHECK(glm::distance(farEnd(), glm::vec3(2, 0, 1)) > 0.5f);
+    CHECK(glm::distance(screenOf(engine, farEnd()), screenOf(engine, glm::vec3(3, 0.5f, 2))) < 4.0f); // under the cursor
+    engine.undo();
+  });
+  steps.step(2, [&engine, farEnd]() {
+    CHECK_NEAR(farEnd(), glm::vec3(2, 0, 1), 1e-3f);
+    editorOf(engine).setSelection({engine.findEntity("Link")});
+    editorOf(engine).editNavLink(true, false);
+  });
+  dragFrom(engine, steps, glm::vec3(-3, 0, 1), glm::vec3(-2, 0.5f, 2));
+  steps.step(3, [&engine, farEnd]() {
+    CHECK(glm::distance(engine.find("Link").position(), glm::vec3(-3, 0, 1)) > 0.5f);
+    CHECK_NEAR(farEnd(), glm::vec3(2, 0, 1), 1e-2f);
   });
 }
 

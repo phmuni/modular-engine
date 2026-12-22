@@ -11,6 +11,7 @@
 #include "components/hitbox.h"
 #include "components/joint.h"
 #include "components/reverbZone.h"
+#include "components/navLink.h"
 #include "components/navAgent.h"
 #include "components/parent.h"
 #include "components/rigidBody.h"
@@ -96,7 +97,7 @@ public:
   // Whether it has a Script component
   bool hasScript() const;
   // Whether it has the component: an engine one ("Model", "RigidBody", "CharacterController", "Light", "Camera",
-  // "Animator", "AnimationStateMachine", "Script", "Transform", "AudioSource", "Skybox", "Collision", "ParticleEmitter", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent", "Hitbox", "Parent") or a game
+  // "Animator", "AnimationStateMachine", "Script", "Transform", "AudioSource", "Skybox", "Collision", "ParticleEmitter", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent", "NavLink", "Hitbox", "Parent") or a game
   // component registered with Engine::registerComponent, by its name
   bool has(const std::string &component) const;
 
@@ -266,6 +267,13 @@ public:
   std::string agentState() const;
   glm::vec3 agentVelocity() const;
   void setAgentSpeed(float speed);
+  // NavLink (components/navLink.h): agents jump, climb or walk from this entity to `to` where the ground does not lead.
+  // setNavLink adds or replaces it. On an agent, navLink is the link's entity while it crosses one (none: valid() is
+  // false), and finishNavLink ends the crossing where the agent is: a script does when it is over a `manual` link.
+  void setNavLink(const NavLink &link);
+  void removeNavLink();
+  GameEntity navLink() const;
+  bool finishNavLink();
 
   // Sight: whether the target is within `range` and inside the field of view around where this entity faces (its
   // yaw), and nothing blocks the line from its eye to the target's position: a physics raycast that ignores both

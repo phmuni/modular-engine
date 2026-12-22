@@ -65,6 +65,11 @@ onStateChanged = nil
 ---entity that has the machine hears it, like onStateChanged.
 ---@type fun(self: Entity, name: string, phase: string, layer: string)
 onAnimationEvent = nil
+---The entity, a NavAgent, came to a NavLink and leaves the ground (`phase` "start"), or is over it ("end"): play the
+---animation here. `link` is the link's entity, nil if it is gone. Over a `manual` link the script sets self.position
+---from "start" on (neither gravity nor `move` moves it), and calls self:finishNavLink() when it is there.
+---@type fun(self: Entity, link: Entity?, phase: "start"|"end")
+onNavLink = nil
 
 ---Game script only: a menu (ui.menu, the pause menu too, named "pause") opened.
 ---@type fun(menu: string)
@@ -608,6 +613,33 @@ function Entity:agentVelocity() end
 ---@param speed number
 function Entity:setAgentSpeed(speed) end
 
+---@class NavLinkOptions
+---@field type? "jump"|"climb"|"walk" An arc, or a straight line at half the agent's speed or at its speed (default "jump")
+---@field to? vec3 The far end, in the entity's own space (default 3 units ahead). The near end is the entity's position
+---@field bidirectional? boolean Off: only from the entity to `to` (default true)
+---@field radius? number How far from each end the walkable ground may be (default 0.6)
+---@field jumpHeight? number Of a jump: how far above the higher end the arc goes (default 0.5)
+---@field duration? number Seconds the crossing takes; 0 (the default) works it out from the distance and the agent's speed
+---@field manual? boolean The agent's script moves it across, see onNavLink (default false)
+---@field enabled? boolean Off: no path goes over it (default true)
+
+---Makes this entity a link of the navigation map, replacing the one it has: agents (and nav.path) go from it to `to`
+---where the ground does not lead, a ledge, a gap or a ladder. The part of the map it is in is made again.
+---@param options NavLinkOptions
+function Entity:setNavLink(options) end
+
+---Takes its link off.
+function Entity:removeNavLink() end
+
+---The link this NavAgent is crossing now (from onNavLink's "start" to its "end"), or nil.
+---@return Entity?
+function Entity:navLink() end
+
+---Ends this NavAgent's crossing of a link where it is now: how a script says it is over a `manual` one. False when it
+---is not crossing any.
+---@return boolean
+function Entity:finishNavLink() end
+
 ---Whether it sees the target: the target is within `range` of its eye, inside its field of view on the ground (centered on where
 ---it faces, see Entity.forward), and a physics raycast from its eye to the target's position hits nothing (walls, floors and
 ---crates block it; both entities' own bodies and sensors do not). Meant for scripts of enemies, once a few times a second.
@@ -891,6 +923,7 @@ function Entity:sound(path, volume, pitch) end
 ---@field separation? number How hard other agents next to it push it away, 0 for none. Defaults to 1
 ---@field faceMovement? boolean Turns toward where it goes. Defaults to true
 ---@field turnSpeed? number Degrees per second. Defaults to 360
+---@field useLinks? boolean Goes over NavLinks (Entity.setNavLink). Defaults to true
 
 ---Options for a character in engine.create. Everything is optional.
 ---@class CharacterOptions

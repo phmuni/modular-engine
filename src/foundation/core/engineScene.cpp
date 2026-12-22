@@ -904,6 +904,7 @@ void Engine::restoreScene(SceneSnapshot snapshot, bool dropRuntime, bool wholeSc
   m_systemManager.getSystem<RenderSystem>().resetCaches();
   m_systemManager.getSystem<PhysicsSystem>().reset();
   // The walls may be back or gone: the navigation map is built again (with its last settings) on the next update
+  m_systemManager.getSystem<NavigationSystem>().cancelLinks();
   m_systemManager.getSystem<NavigationSystem>().markDirty();
   auto &editor = m_systemManager.getSystem<EditorUISystem>();
   editor.pruneSelection(m_entityManager);

@@ -588,6 +588,16 @@ void ScriptSystem::animationStateChanged(Entity entity, const std::string &from,
                                          const std::string &layer) {
   m_impl->animationStateChanged(entity, from, to, layer);
 }
+void ScriptSystem::navLink(Entity entity, Entity link, bool started) {
+  Impl &impl = *m_impl;
+  const auto it = impl.instances.find(entity);
+  if (it == impl.instances.end() || !it->second.started || !impl.engine.isAlive(entity))
+    return;
+  std::optional<GameEntity> over; // nil when it is gone
+  if (impl.engine.isAlive(link))
+    over = impl.engine.entity(link);
+  impl.call(it->second, "onNavLink", impl.engine.entity(entity), over, started ? "start" : "end");
+}
 void ScriptSystem::animationEvent(Entity entity, const AnimationEvent &event) { m_impl->animationEvent(entity, event); }
 size_t ScriptSystem::getInstanceCount() const { return m_impl->instances.size(); }
 size_t ScriptSystem::getOwnerCount() const { return m_impl->owned.ownerCount(); }

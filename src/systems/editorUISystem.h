@@ -205,6 +205,11 @@ public:
   // its asset path, or "" when it could not be written
   static std::string createShaderGraphFile(const std::string &folder);
   void setSelection(std::vector<Entity> entities);
+  // The handles of the selected entity's Nav Link in place of its gizmo ("Edit in viewport"), on its far end or its start
+  void editNavLink(bool on, bool farEnd = true) {
+    m_navLinkEdit = on;
+    m_navLinkFarEnd = farEnd;
+  }
   // Gives every selected light a mode (Light::mode)
   void setSelectedLightModes(ComponentManager &componentManager, LightMode mode);
   void selectOnly(Entity entity);
@@ -535,6 +540,14 @@ private:
   JointHandle m_jointHandle = JointHandle::Anchor;
   bool jointEditActive(Engine &engine, ComponentManager &componentManager);
   void renderJointGizmo(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  // The same for a Nav Link's ends (editor/navLinkEditor.cpp)
+  bool m_navLinkEdit = false;
+  bool m_navLinkFarEnd = true;
+  bool navLinkEditActive(Engine &engine, ComponentManager &componentManager);
+  void renderNavLinkGizmo(SystemManager &systemManager, ComponentManager &componentManager);
+  // Every NavLink, or only the one on `only` (the selection) when it is not -1
+  void drawNavLinks(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager, Entity only);
+  bool renderNavLinkSection(Engine &engine, ComponentManager &componentManager); // true when it removed the component
   // The scatter brush (see scatter())
   Scatter m_scatter;
   bool m_bakeCubemapsNext = false; // Bake All: once the lighting is done

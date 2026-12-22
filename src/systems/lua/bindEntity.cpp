@@ -155,6 +155,36 @@ ReverbZone luaToReverbZone(const sol::table &table) {
   return zone;
 }
 
+NavLink luaToNavLink(const sol::table &table) {
+  NavLink link;
+  if (const sol::optional<std::string> type = table["type"]) {
+    if (*type == "jump")
+      link.type = NavLinkType::Jump;
+    else if (*type == "climb")
+      link.type = NavLinkType::Climb;
+    else if (*type == "walk")
+      link.type = NavLinkType::Walk;
+    else
+      throw sol::error("setNavLink: type is \"jump\", \"climb\" or \"walk\", not \"" + *type + "\"");
+  }
+  const auto get = [&table](const char *key, auto &field) {
+    using T = std::decay_t<decltype(field)>;
+    if (const sol::optional<T> value = table[key])
+      field = *value;
+  };
+  get("to", link.to);
+  get("bidirectional", link.bidirectional);
+  get("radius", link.radius);
+  get("jumpHeight", link.jumpHeight);
+  get("duration", link.duration);
+  get("manual", link.manual);
+  get("enabled", link.enabled);
+  for (float value : {link.to.x, link.to.y, link.to.z, link.radius, link.jumpHeight, link.duration})
+    if (!std::isfinite(value))
+      throw sol::error("setNavLink: values must be finite numbers");
+  return link;
+}
+
 // Custom shader values (Entity:setShaderParam / shaderParam): a number, a vec3, a table of 2 to 4 numbers (vec2, vec3
 // or vec4), or a texture's path
 ShaderValue luaToShaderValue(const sol::object &value) {
@@ -479,6 +509,13 @@ void LuaBindings::bindEntity() {
       "agentState", &GameEntity::agentState,
       "agentVelocity", &GameEntity::agentVelocity,
       "setAgentSpeed", &GameEntity::setAgentSpeed,
+      "setNavLink", [](GameEntity &e, const sol::table &options) { e.setNavLink(luaToNavLink(options)); },
+      "removeNavLink", &GameEntity::removeNavLink,
+      "navLink", [](const GameEntity &e) {
+        const GameEntity link = e.navLink();
+        return link.valid() ? std::optional<GameEntity>(link) : std::nullopt;
+      },
+      "finishNavLink", &GameEntity::finishNavLink,
       "canSee",
       [](const GameEntity &e, const GameEntity &target, sol::optional<sol::table> options) {
         SightOptions sight;

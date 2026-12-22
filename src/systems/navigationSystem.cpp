@@ -6,6 +6,7 @@
 #include "components/transform.h"
 #include "foundation/core/logger.h"
 #include "systems/physicsSystem.h"
+#include "systems/transformSystem.h"
 
 #include <DetourCrowd.h>
 #include <DetourCommon.h>
@@ -36,6 +37,10 @@ constexpr float kSnapDistance = 1.0f; // how far findPath moves an end point tha
 constexpr int kMaxPathPolys = 4096;
 constexpr int kMaxStraightPoints = 8192;
 constexpr unsigned short kFlagWalk = 1; // a polygon without it is left out of every query (a dropped island)
+constexpr unsigned short kFlagLink = 2; // a NavLink, on top of kFlagWalk
+constexpr unsigned char kFilterNoLinks = 1; // the crowd's filter for agents that do not use them (0: those that do)
+constexpr float kLinkMoved = 0.05f;         // a link moved less than this is where it was
+constexpr float kLinkApproach = 1.0f;       // seconds an agent may take to get to the very end of a link it is beside
 constexpr float kStraightTolerance = 0.06f; // points of a path within this of the line between their neighbors go
 constexpr int kMaxAgents = 256;
 constexpr float kMaxAgentRadius = 1.0f;       // sizes the crowd's search grid: a bigger agent still works, a bit slower
@@ -76,6 +81,16 @@ struct NavigationSystem::Impl {
   int walkableHeight = 0, walkableClimb = 0, walkableRadius = 0, borderSize = 0;
   bool warnedHeight = false;
 
+  // An agent on its way over a link: first to the link's end (not started), then across
+  struct Crossing {
+    Entity link = -1;
+    NavLink settings;
+    glm::vec3 from{0.0f}, to{0.0f};
+    glm::vec3 last{0.0f}; // where the feet were put last
+    bool started = false;
+    float time = 0.0f, seconds = 0.0f;
+  };
+
   // What the crowd and the game's component know of one agent. The crowd's slot is -1 until the agent is on the map.
   struct AgentRecord {
     int slot = -1;
@@ -87,6 +102,7 @@ struct NavigationSystem::Impl {
     glm::vec3 velocity{0.0f};
     bool driving = false; // it wrote the character's `move` and has not zeroed it since
     AgentState state = AgentState::Idle;
+    std::optional<Crossing> crossing; // out of the crowd meanwhile (slot is -1)
   };
 
   ComponentManager &components;
@@ -185,6 +201,7 @@ struct NavigationSystem::Impl {
     avoidance.adaptiveRings = 3;
     avoidance.adaptiveDepth = 3;
     crowd->setObstacleAvoidanceParams(static_cast<int>(AgentAvoidance::High), &avoidance);
+    crowd->getEditableFilter(kFilterNoLinks)->setExcludeFlags(kFlagLink);
     return true;
   }
 
@@ -197,6 +214,10 @@ struct NavigationSystem::Impl {
     std::vector<glm::vec3> vertices;
     std::vector<int> indices;
     int maxPolygons = 0;
+    // The links whose near end is in the tile, as Detour takes them
+    std::vector<float> linkEnds, linkRadii;
+    std::vector<unsigned char> linkDirections;
+    std::vector<unsigned int> linkEntities;
   };
   // ...and what comes of it: Detour's data for the tile (null unless Built), freed here unless the mesh takes it
   struct TileData {
@@ -215,9 +236,19 @@ struct NavigationSystem::Impl {
   std::future<std::vector<TileData>> making;
 
   // Makes the tile (tx, tz) from the triangles there are now and puts it in the mesh in place of the one it has
-  TileResult buildTile(int tx, int tz) { return installTile(makeTile(*this, collectTile(tx, tz))); }
+  using Links = std::unordered_map<Entity, PlacedLink>;
+  TileResult buildTile(int tx, int tz, const Links &links) {
+    return installTile(makeTile(*this, collectTile(tx, tz, links)));
+  }
 
-  TileInput collectTile(int tx, int tz) const {
+  std::pair<int, int> tileOf(const glm::vec3 &point) const {
+    const auto along = [this](float value, float start) {
+      return static_cast<int>(glm::clamp(std::floor((value - start) / tileWorld), -1.0e6f, 1.0e6f));
+    };
+    return {along(point.x, origin.x), along(point.z, origin.z)};
+  }
+
+  TileInput collectTile(int tx, int tz, const Links &links) const {
     TileInput input;
     input.tx = tx;
     input.tz = tz;
@@ -232,6 +263,15 @@ struct NavigationSystem::Impl {
     physics.collectTriangles(low, high, input.vertices, input.indices);
     input.low = low;
     input.high = high;
+    for (const auto &[entity, link] : links) {
+      if (tileOf(link.mapFrom) != std::make_pair(tx, tz))
+        continue;
+      input.linkEnds.insert(input.linkEnds.end(), {link.mapFrom.x, link.mapFrom.y, link.mapFrom.z, link.mapTo.x,
+                                                      link.mapTo.y, link.mapTo.z});
+      input.linkRadii.push_back(link.radius);
+      input.linkDirections.push_back(link.bidirectional ? DT_OFFMESH_CON_BIDIR : 0);
+      input.linkEntities.push_back(static_cast<unsigned int>(entity));
+    }
     return input;
   }
 
@@ -371,7 +411,8 @@ struct NavigationSystem::Impl {
       return TileResult::Failed;
     if (polyMesh->npolys == 0)
       return TileResult::Empty;
-    if (polyMesh->nverts >= 0xffff || polyMesh->npolys > input.maxPolygons) {
+    if (polyMesh->nverts >= 0xffff ||
+        polyMesh->npolys + static_cast<int>(input.linkEntities.size()) > input.maxPolygons) {
       out.tooManyPolygons = true;
       return TileResult::Failed;
     }
@@ -411,6 +452,15 @@ struct NavigationSystem::Impl {
     params.cs = config.cs;
     params.ch = config.ch;
     params.buildBvTree = true;
+    const std::vector<unsigned short> linkFlags(input.linkEntities.size(), kFlagWalk | kFlagLink);
+    const std::vector<unsigned char> linkAreas(input.linkEntities.size(), 0);
+    params.offMeshConCount = static_cast<int>(input.linkEntities.size());
+    params.offMeshConVerts = input.linkEnds.data();
+    params.offMeshConRad = input.linkRadii.data();
+    params.offMeshConDir = input.linkDirections.data();
+    params.offMeshConFlags = linkFlags.data();
+    params.offMeshConAreas = linkAreas.data();
+    params.offMeshConUserID = input.linkEntities.data();
 
     unsigned char *data = nullptr;
     int dataSize = 0;
@@ -436,7 +486,16 @@ struct NavigationSystem::Impl {
     return count;
   }
 
-  // Takes the polygons of every island (polygons joined by their links, across tiles too) of less than `minRegionArea`
+  // Whether an off-mesh connection has ground at both ends
+  static bool joined(const dtMeshTile &tile, const dtPoly &link) {
+    bool ends[2] = {false, false};
+    for (unsigned int at = link.firstLink; at != DT_NULL_LINK; at = tile.links[at].next)
+      if (tile.links[at].edge < 2)
+        ends[tile.links[at].edge] = true;
+    return ends[0] && ends[1];
+  }
+
+  // Takes the polygons of every island (polygons joined by their links, across tiles and over NavLinks too) of less than `minRegionArea`
   // square units out of the queries: the top of a tall box has no step up to it
   void markIslands() {
     const int maxTiles = mesh->getMaxTiles();
@@ -491,9 +550,44 @@ struct NavigationSystem::Impl {
       for (int p = 0; p < tile->header->polyCount; ++p) {
         const size_t id = offset[static_cast<size_t>(i)] + static_cast<size_t>(p);
         const bool keep = total[find(id)] >= static_cast<double>(settings.minRegionArea);
-        mesh->setPolyFlags(base | static_cast<dtPolyRef>(p), keep ? kFlagWalk : 0);
+        const bool link = tile->polys[p].getType() == DT_POLYTYPE_OFFMESH_CONNECTION;
+        const bool leads = !link || joined(*tile, tile->polys[p]); // else agents would go and wait at its end
+        mesh->setPolyFlags(base | static_cast<dtPolyRef>(p),
+                           static_cast<unsigned short>(!keep || !leads ? 0 : link ? kFlagWalk | kFlagLink : kFlagWalk));
       }
     }
+  }
+
+  // The crowd just took the agent over a link (this update): which one, and from which end to which
+  void enterLink(AgentRecord &record, const dtCrowdAgent &agent) const {
+    // The link is the corner its way was cut at; the corners are those of this update, though it says it has none
+    const auto *flags = std::find_if(agent.cornerFlags, agent.cornerFlags + DT_CROWDAGENT_MAX_CORNERS,
+                                     [](unsigned char flag) { return (flag & DT_STRAIGHTPATH_OFFMESH_CONNECTION) != 0; });
+    if (flags == agent.cornerFlags + DT_CROWDAGENT_MAX_CORNERS)
+      return;
+    const dtPolyRef ref = agent.cornerPolys[flags - agent.cornerFlags];
+    const dtOffMeshConnection *connection = mesh->getOffMeshConnectionByRef(ref);
+    const dtMeshTile *tile = nullptr;
+    const dtPoly *poly = nullptr;
+    if (!connection || dtStatusFailed(mesh->getTileAndPolyByRef(ref, &tile, &poly)))
+      return;
+    const Entity entity = static_cast<Entity>(connection->userId);
+    const NavLink *link = components.tryGet<NavLink>(entity);
+    if (!link)
+      return;
+    const glm::vec3 ends[2] = {glm::make_vec3(&tile->verts[poly->verts[0] * 3]),
+                               glm::make_vec3(&tile->verts[poly->verts[1] * 3])};
+    const glm::vec3 landing = glm::make_vec3(agent.corridor.getPos()); // the crowd's path is past the link already
+    const int to = glm::distance(landing, ends[1]) <= glm::distance(landing, ends[0]) ? 1 : 0;
+    Crossing crossing;
+    crossing.link = entity;
+    crossing.settings = *link;
+    crossing.from = ends[1 - to];
+    // It lands a little past the very end: Detour does not see a link that starts within a millimeter of the agent, so
+    // one sent back from there would walk off the edge
+    const glm::vec3 way(ends[to].x - ends[1 - to].x, 0.0f, ends[to].z - ends[1 - to].z);
+    crossing.to = ends[to] + (glm::length(way) > 0.01f ? glm::normalize(way) : glm::vec3(1.0f, 0.0f, 0.0f)) * 0.02f;
+    record.crossing = crossing;
   }
 
   struct Located {
@@ -601,10 +695,13 @@ bool NavigationSystem::build(const glm::vec3 &min, const glm::vec3 &max, const N
     return false;
   }
   m_impl->warnedHeight = false;
+  m_links.clear();
+  syncLinks();
+  m_pendingTiles.clear(); // all of them are made now
   size_t withGeometry = 0;
   for (int tz = 0; tz < m_impl->tilesZ; ++tz)
     for (int tx = 0; tx < m_impl->tilesX; ++tx)
-      if (m_impl->buildTile(tx, tz) != Impl::TileResult::Empty)
+      if (m_impl->buildTile(tx, tz, m_links) != Impl::TileResult::Empty)
         ++withGeometry;
   if (m_impl->polygonCount() == 0) {
     LOG_W("[Navigation] Not building: nothing to walk on in the bounds (%s)",
@@ -613,8 +710,13 @@ bool NavigationSystem::build(const glm::vec3 &min, const glm::vec3 &max, const N
     return false;
   }
   m_impl->markIslands();
-
   m_built = true;
+  if (settleLinks()) {
+    for (const auto &[tx, tz] : m_pendingTiles)
+      m_impl->buildTile(tx, tz, m_links);
+    m_pendingTiles.clear();
+    m_impl->markIslands();
+  }
   m_buildMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - started).count();
   return true;
 }
@@ -665,11 +767,13 @@ bool NavigationSystem::rebuild(const glm::vec3 &min, const glm::vec3 &max) {
   const std::vector<std::pair<int, int>> tiles = tilesTouching(min, max);
   if (tiles.empty())
     return false;
+  syncLinks();
   finishTiles(true); // they are of before the change: in first, so the ones made now stay
   m_physics.syncBodies();
   for (const auto &[tx, tz] : tiles)
-    m_impl->buildTile(tx, tz);
+    m_impl->buildTile(tx, tz, m_links);
   m_impl->markIslands();
+  settleLinks(); // (update makes their tiles)
   m_lastPath.clear();
   return true;
 }
@@ -697,6 +801,8 @@ void NavigationSystem::update(bool inBackground) {
     build(m_min, m_max, m_settings); // all of it: the tiles waiting are made by this
     return;
   }
+  if (m_built)
+    syncLinks();
   if (pendingTiles() == 0 || !m_built)
     return;
   // The islands are judged over the whole map, once the last tile is in
@@ -711,7 +817,7 @@ void NavigationSystem::update(bool inBackground) {
     m_makingTiles = std::min(m_pendingTiles.size(), kTogether);
     std::vector<Impl::TileInput> inputs;
     for (size_t i = 0; i < m_makingTiles; ++i)
-      inputs.push_back(m_impl->collectTile(m_pendingTiles[i].first, m_pendingTiles[i].second));
+      inputs.push_back(m_impl->collectTile(m_pendingTiles[i].first, m_pendingTiles[i].second, m_links));
     m_pendingTiles.erase(m_pendingTiles.begin(), m_pendingTiles.begin() + static_cast<std::ptrdiff_t>(m_makingTiles));
     m_impl->making = std::async(std::launch::async, [with = Impl::TileSettings(*m_impl), inputs = std::move(inputs)]() mutable {
       std::vector<Impl::TileData> tiles;
@@ -722,14 +828,22 @@ void NavigationSystem::update(bool inBackground) {
     return;
   }
   for (const auto &[tx, tz] : m_pendingTiles)
-    m_impl->buildTile(tx, tz);
+    m_impl->buildTile(tx, tz, m_links);
   m_pendingTiles.clear();
   m_impl->markIslands();
+  if (settleLinks() && !inBackground) { // in the background they are the next frames' work
+    for (const auto &[tx, tz] : m_pendingTiles)
+      m_impl->buildTile(tx, tz, m_links);
+    m_pendingTiles.clear();
+    m_impl->markIslands();
+  }
   m_lastPath.clear();
 }
 
 void NavigationSystem::clear() {
+  cancelLinks();
   m_impl->agents.clear(); // for a scene that replaces the level: its agents are other entities
+  m_links.clear();
   m_sights.clear();
   m_built = false;
   m_dirty = false;
@@ -791,9 +905,15 @@ std::vector<glm::vec3> NavigationSystem::findPath(const glm::vec3 &from, const g
                      points[static_cast<size_t>(i) * 3 + 2]);
   };
   path.push_back(pointAt(0));
+  std::vector<size_t> linkEnds; // points that stay whatever the simplification below makes of the way around them
   for (int i = 1; i < count; ++i) {
     const glm::vec3 from = path.back(), to = pointAt(i);
     const dtPolyRef inside = refs[static_cast<size_t>(i - 1)];
+    if (flags[static_cast<size_t>(i - 1)] & DT_STRAIGHTPATH_OFFMESH_CONNECTION) {
+      linkEnds.insert(linkEnds.end(), {path.size() - 1, path.size()});
+      path.push_back(to);
+      continue;
+    }
     const int samples = static_cast<int>(std::floor(glm::distance(glm::vec2(from.x, from.z), glm::vec2(to.x, to.z)) / impl.voxel));
     for (int s = 1; s < samples && inside; ++s) {
       glm::vec3 sample = glm::mix(from, to, static_cast<float>(s) / static_cast<float>(samples));
@@ -809,7 +929,14 @@ std::vector<glm::vec3> NavigationSystem::findPath(const glm::vec3 &from, const g
   // Douglas-Peucker in 3D: what lies on the line between the points kept (flat or on a plane slope) is not needed
   std::vector<uint8_t> keep(path.size(), 0);
   keep.front() = keep.back() = 1;
-  std::vector<std::pair<size_t, size_t>> ranges{{0, path.size() - 1}};
+  linkEnds.push_back(path.size() - 1);
+  std::vector<std::pair<size_t, size_t>> ranges;
+  size_t begin = 0;
+  for (const size_t end : linkEnds) {
+    keep[end] = 1;
+    ranges.push_back({begin, end});
+    begin = end;
+  }
   while (!ranges.empty()) {
     const auto [first, last] = ranges.back();
     ranges.pop_back();
@@ -852,7 +979,7 @@ void NavigationSystem::forEachPolygon(const glm::vec3 &center, float radius,
       continue;
     for (int p = 0; p < header.polyCount; ++p) {
       const dtPoly &poly = tile->polys[p];
-      if (!(poly.flags & kFlagWalk))
+      if (!(poly.flags & kFlagWalk) || poly.getType() == DT_POLYTYPE_OFFMESH_CONNECTION)
         continue;
       float lowX = 1e30f, highX = -1e30f, lowZ = 1e30f, highZ = -1e30f;
       for (int v = 0; v < poly.vertCount; ++v) {
@@ -889,7 +1016,7 @@ dtCrowdAgentParams crowdParams(const NavAgent &agent) {
   if (agent.separation > 0.0f)
     params.updateFlags |= DT_CROWD_SEPARATION;
   params.obstacleAvoidanceType = static_cast<unsigned char>(agent.avoidance);
-  params.queryFilterType = 0;
+  params.queryFilterType = agent.useLinks ? 0 : kFilterNoLinks;
   return params;
 }
 
@@ -898,7 +1025,216 @@ glm::vec3 toGlm(const float *v) { return glm::vec3(v[0], v[1], v[2]); }
 float horizontalDistance(const glm::vec3 &a, const glm::vec3 &b) {
   return glm::distance(glm::vec2(a.x, a.z), glm::vec2(b.x, b.z));
 }
+
+// How far the Transform is above the body's feet: a character's is the capsule's middle
+glm::vec3 aboveFeet(const CharacterController *character, const Transform &transform) {
+  return glm::vec3(0.0f, character ? characterCapsule(*character, transform.scale).height * 0.5f : 0.0f, 0.0f);
+}
+
+void faceAlong(const NavAgent &settings, Transform &transform, const glm::vec3 &velocity, float deltaTime) {
+  if (!settings.faceMovement || glm::length(glm::vec2(velocity.x, velocity.z)) <= 0.15f || deltaTime <= 0.0f)
+    return;
+  // A heading of 0 looks down -Z
+  const float wanted = glm::degrees(std::atan2(-velocity.x, -velocity.z));
+  const float difference = std::fmod(wanted - transform.rotation.y + 540.0f, 360.0f) - 180.0f;
+  const float step = settings.turnSpeed * deltaTime;
+  transform.rotation.y += glm::clamp(difference, -step, step);
+}
 } // namespace
+
+// ---- Links ----
+
+void NavigationSystem::queueTileAt(const glm::vec3 &point) {
+  const std::pair<int, int> tile = m_impl->tileOf(point);
+  if (tile.first >= 0 && tile.second >= 0 && tile.first < m_impl->tilesX && tile.second < m_impl->tilesZ &&
+      std::find(m_pendingTiles.begin(), m_pendingTiles.end(), tile) == m_pendingTiles.end())
+    m_pendingTiles.push_back(tile);
+}
+
+bool NavigationSystem::settleLinks() {
+  bool moved = false;
+  for (auto &[entity, link] : m_links) {
+    if (isLinkConnected(entity))
+      continue;
+    const auto groundAt = [&, reach = link.radius](const glm::vec3 &end) -> std::optional<glm::vec3> {
+      Impl::Located ground;
+      if (!m_impl->locate(end, reach, false, ground))
+        return std::nullopt;
+      // A little into it: right on the border, the point would be in either tile
+      const glm::vec3 way(ground.point.x - end.x, 0.0f, ground.point.z - end.z);
+      return glm::length(way) > 1e-4f ? ground.point + glm::normalize(way) * 0.02f : ground.point;
+    };
+    const std::optional<glm::vec3> from = groundAt(link.from), to = groundAt(link.to);
+    if (!from || !to || (glm::distance(*from, link.mapFrom) < 0.005f && glm::distance(*to, link.mapTo) < 0.005f))
+      continue; // no ground, or it did not help
+    queueTileAt(link.mapFrom);
+    link.mapFrom = *from;
+    link.mapTo = *to;
+    queueTileAt(link.mapFrom);
+    moved = true;
+  }
+  return moved;
+}
+
+void NavigationSystem::syncLinks() {
+  Impl &impl = *m_impl;
+  for (auto it = m_links.begin(); it != m_links.end();) {
+    const NavLink *link = impl.components.tryGet<NavLink>(it->first);
+    if (link && link->enabled && impl.components.has<Transform>(it->first)) {
+      ++it;
+      continue;
+    }
+    queueTileAt(it->second.mapFrom);
+    it = m_links.erase(it);
+  }
+  impl.components.forEachComponent<NavLink>([&](Entity entity, NavLink &link) {
+    const Transform *transform = impl.components.tryGet<Transform>(entity);
+    if (!link.enabled || !transform)
+      return;
+    const glm::vec3 to(TransformSystem::calculateModelMatrix(*transform) * glm::vec4(link.to, 1.0f));
+    const PlacedLink placed{transform->position, to, std::max(link.radius, 0.05f), link.bidirectional,
+                            transform->position, to};
+    if (!std::isfinite(glm::dot(placed.from, placed.from) + glm::dot(to, to) + placed.radius))
+      return;
+    const auto had = m_links.find(entity);
+    if (had != m_links.end()) {
+      const PlacedLink &old = had->second;
+      if (glm::distance(old.from, placed.from) <= kLinkMoved && glm::distance(old.to, to) <= kLinkMoved &&
+          old.radius == placed.radius && old.bidirectional == placed.bidirectional)
+        return;
+      queueTileAt(old.mapFrom);
+    }
+    m_links[entity] = placed;
+    queueTileAt(placed.from);
+    const auto nearTile = impl.tileOf(placed.from), farTile = impl.tileOf(to);
+    if (std::abs(nearTile.first - farTile.first) > 1 || std::abs(nearTile.second - farTile.second) > 1)
+      LOG_W("[Navigation] The NavLink of entity %d is too long (%.1f units): its ends must be in the same tile of the map "
+            "or in two side by side (tiles are %.1f units)",
+            entity, glm::distance(placed.from, to), impl.tileWorld);
+  });
+}
+
+bool NavigationSystem::isLinkConnected(Entity link) const {
+  const auto placed = m_links.find(link);
+  if (!m_built || placed == m_links.end())
+    return false;
+  const auto [tx, tz] = m_impl->tileOf(placed->second.mapFrom);
+  const dtMeshTile *tile = m_impl->view().getTileAt(tx, tz, 0);
+  if (!tile || !tile->header)
+    return false;
+  for (int i = 0; i < tile->header->offMeshConCount; ++i) {
+    const dtOffMeshConnection &connection = tile->offMeshCons[i];
+    if (connection.userId != static_cast<unsigned int>(link))
+      continue;
+    return Impl::joined(*tile, tile->polys[connection.poly]);
+  }
+  return false;
+}
+
+Entity NavigationSystem::agentLink(Entity entity) const {
+  const auto it = m_impl->agents.find(entity);
+  return it != m_impl->agents.end() && it->second.crossing && it->second.crossing->started ? it->second.crossing->link : -1;
+}
+
+bool NavigationSystem::finishLink(Entity entity) {
+  if (agentLink(entity) == -1)
+    return false;
+  std::optional<Impl::Crossing> &crossing = m_impl->agents.at(entity).crossing;
+  m_physics.setCharacterCarried(entity, false);
+  m_linkEvents.push_back({entity, crossing->link, false});
+  crossing.reset();
+  return true;
+}
+
+void NavigationSystem::cancelLinks() {
+  for (auto &[entity, record] : m_impl->agents) {
+    if (record.crossing)
+      m_physics.setCharacterCarried(entity, false);
+    record.crossing.reset();
+  }
+  m_linkEvents.clear();
+}
+
+// One frame of an agent's way over a link: to its end, then across
+void NavigationSystem::crossLink(Entity entity, float deltaTime) {
+  Impl::AgentRecord &record = m_impl->agents.at(entity);
+  Impl::Crossing &crossing = *record.crossing;
+  const NavAgent &settings = m_impl->components.get<NavAgent>(entity);
+  Transform &transform = m_impl->components.get<Transform>(entity);
+  CharacterController *character = m_impl->components.tryGet<CharacterController>(entity);
+  const glm::vec3 up = aboveFeet(character, transform);
+  const glm::vec3 feet = transform.position - up;
+  const auto standStill = [&] {
+    if (character && record.driving)
+      character->move = glm::vec3(0.0f);
+    record.driving = false;
+    record.velocity = glm::vec3(0.0f);
+  };
+  if (character && !m_physics.isCharacterEnabled(entity)) { // it fell limp: the ragdoll has it
+    standStill();
+    if (!finishLink(entity))
+      record.crossing.reset();
+    return;
+  }
+
+  crossing.time += deltaTime;
+  if (!crossing.started) {
+    if (!record.active) { // told to stop before it left the ground
+      standStill();
+      record.crossing.reset();
+      return;
+    }
+    const float speed = std::max(settings.maxSpeed, 0.1f);
+    glm::vec3 way = crossing.from - feet;
+    way.y = 0.0f;
+    const float left = glm::length(way);
+    const bool there = left <= std::max(speed * deltaTime, 0.05f);
+    // Something is in its way, or it was moved: the crowd has it again and plans anew, back here if this is the way.
+    // (It gets here within the crowd's trigger distance, 2.25 radii.)
+    if (!there && (crossing.time >= kLinkApproach || left > settings.radius * 2.25f + kAgentTeleport)) {
+      standStill();
+      record.crossing.reset();
+      return;
+    }
+    if (!there) {
+      record.velocity = way / left * speed;
+      if (character) {
+        character->move = record.velocity;
+        record.driving = true;
+      } else {
+        transform.position += record.velocity * deltaTime;
+      }
+      faceAlong(settings, transform, record.velocity, deltaTime);
+      return;
+    }
+    standStill();
+    crossing.started = true;
+    crossing.from = crossing.last = feet;
+    crossing.time = 0.0f;
+    crossing.seconds = navLinkSeconds(crossing.settings, feet, crossing.to, settings.maxSpeed);
+    m_physics.setCharacterCarried(entity, true); // a manual one too: the script places it, nothing pulls it down
+    m_linkEvents.push_back({entity, crossing.link, true});
+    return;
+  }
+  if (crossing.settings.manual) {
+    record.velocity = (feet - crossing.last) / deltaTime;
+    record.velocity.y = 0.0f;
+    crossing.last = feet;
+    return;
+  }
+  if (glm::distance(feet, crossing.last) > kAgentTeleport) { // put somewhere else by the game
+    finishLink(entity);
+    return;
+  }
+  const float part = std::min(crossing.time / crossing.seconds, 1.0f);
+  crossing.last = navLinkPoint(crossing.settings, crossing.from, crossing.to, part);
+  transform.position = crossing.last + up;
+  record.velocity = (crossing.to - crossing.from) / crossing.seconds;
+  record.velocity.y = 0.0f;
+  faceAlong(settings, transform, record.velocity, deltaTime);
+  if (part >= 1.0f)
+    finishLink(entity);
+}
 
 void NavigationSystem::updateAgents(float deltaTime) {
   Impl &impl = *m_impl;
@@ -914,6 +1250,7 @@ void NavigationSystem::updateAgents(float deltaTime) {
     }
     if (impl.crowd && it->second.slot >= 0)
       impl.crowd->removeAgent(it->second.slot);
+    finishLink(it->first);
     if (CharacterController *character = components.tryGet<CharacterController>(it->first);
         character && it->second.driving)
       character->move = glm::vec3(0.0f);
@@ -923,25 +1260,25 @@ void NavigationSystem::updateAgents(float deltaTime) {
     if (components.has<Transform>(entity))
       impl.agents.try_emplace(entity);
   });
+  // Those on a link go on whatever becomes of the map
+  if (deltaTime > 0.0f)
+    for (auto &[entity, record] : impl.agents)
+      if (record.crossing)
+        crossLink(entity, deltaTime);
   if (!m_built || !impl.crowd) {
     m_agentMs = 0.0f;
     return;
   }
 
   dtCrowd &crowd = *impl.crowd;
-  // The body's feet: a character's Transform is the capsule's middle
-  const auto feetOf = [&](Entity entity, const Transform &transform) {
-    const CharacterController *character = components.tryGet<CharacterController>(entity);
-    return character ? transform.position - glm::vec3(0.0f, characterCapsule(*character, transform.scale).height * 0.5f, 0.0f)
-                     : transform.position;
-  };
-
   // Where the bodies are now (after last frame's physics) is where the agents are: the crowd's own step only decides
   // the velocity
   for (auto &[entity, record] : impl.agents) {
     const NavAgent &settings = components.get<NavAgent>(entity);
     const Transform &transform = components.get<Transform>(entity);
-    const glm::vec3 feet = feetOf(entity, transform);
+    if (record.crossing)
+      continue;
+    const glm::vec3 feet = transform.position - aboveFeet(components.tryGet<CharacterController>(entity), transform);
     if (record.slot >= 0) {
       dtCrowdAgent *agent = crowd.getEditableAgent(record.slot);
       if (glm::distance(toGlm(agent->npos), feet) > kAgentTeleport) {
@@ -953,7 +1290,7 @@ void NavigationSystem::updateAgents(float deltaTime) {
           crowd.updateAgentParameters(record.slot, &params);
           record.applied = settings;
         }
-        agent->corridor.movePosition(glm::value_ptr(feet), impl.query, crowd.getFilter(0));
+        agent->corridor.movePosition(glm::value_ptr(feet), impl.query, crowd.getFilter(agent->params.queryFilterType));
         dtVcopy(agent->npos, agent->corridor.getPos());
         // What the body really did (a wall stops it) is the velocity the crowd goes on from
         if (const CharacterController *character = components.tryGet<CharacterController>(entity))
@@ -991,6 +1328,12 @@ void NavigationSystem::updateAgents(float deltaTime) {
     Transform &transform = components.get<Transform>(entity);
     CharacterController *character = components.tryGet<CharacterController>(entity);
     const dtCrowdAgent *agent = crowd.getAgent(record.slot);
+    if (agent->state == DT_CROWDAGENT_STATE_OFFMESH) { // came to a link: the crowd has it no more until it is across
+      impl.enterLink(record, *agent);
+      crowd.removeAgent(record.slot);
+      record.slot = -1;
+      continue;
+    }
     record.velocity = glm::vec3(agent->vel[0], 0.0f, agent->vel[2]);
 
     if (record.active && deltaTime > 0.0f) {
@@ -1025,14 +1368,7 @@ void NavigationSystem::updateAgents(float deltaTime) {
       } else {
         transform.position = toGlm(agent->npos); // the Transform is at the feet
       }
-      const float speed = glm::length(record.velocity);
-      if (settings.faceMovement && speed > 0.15f && deltaTime > 0.0f) {
-        // A heading of 0 looks down -Z
-        const float wanted = glm::degrees(std::atan2(-record.velocity.x, -record.velocity.z));
-        const float difference = std::fmod(wanted - transform.rotation.y + 540.0f, 360.0f) - 180.0f;
-        const float step = settings.turnSpeed * deltaTime;
-        transform.rotation.y += glm::clamp(difference, -step, step);
-      }
+      faceAlong(settings, transform, record.velocity, deltaTime);
     } else if (character && record.driving) {
       character->move = glm::vec3(0.0f);
       record.driving = false;
@@ -1078,6 +1414,8 @@ void NavigationSystem::stopAgent(Entity entity) {
   record.hasTarget = record.active = record.unreachable = false;
   record.velocity = glm::vec3(0.0f);
   record.state = AgentState::Idle;
+  if (record.crossing && !record.crossing->started)
+    record.crossing.reset(); // (one off the ground lands first)
 }
 
 AgentState NavigationSystem::agentState(Entity entity) const {

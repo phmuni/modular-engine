@@ -25,11 +25,13 @@ struct NavAgent {
   // Turns toward where it goes (yaw only, `turnSpeed` degrees per second); off leaves the rotation to the game
   bool faceMovement = true;
   float turnSpeed = 360.0f;
+  // Goes over NavLinks (see navLink.h); off for one that cannot jump or climb
+  bool useLinks = true;
 
   bool operator==(const NavAgent &o) const {
     return radius == o.radius && height == o.height && maxSpeed == o.maxSpeed && maxAcceleration == o.maxAcceleration &&
            stoppingDistance == o.stoppingDistance && avoidance == o.avoidance && separation == o.separation &&
-           faceMovement == o.faceMovement && turnSpeed == o.turnSpeed;
+           faceMovement == o.faceMovement && turnSpeed == o.turnSpeed && useLinks == o.useLinks;
   }
 };
 

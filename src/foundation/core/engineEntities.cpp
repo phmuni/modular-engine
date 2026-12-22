@@ -303,6 +303,27 @@ void Engine::onAnimationEvent(std::function<void(const GameEntity &, const Anima
   m_animationEventListeners.push_back(std::move(listener));
 }
 
+void Engine::onNavLink(std::function<void(const GameEntity &, const GameEntity &, bool)> listener) {
+  m_navLinkListeners.push_back(std::move(listener));
+}
+
+void Engine::tellNavLinks() {
+  // A listener may end a crossing on the spot: its event comes in the round after, a few at most
+  for (int round = 0; round < 8; ++round) {
+    const std::vector<NavigationSystem::LinkEvent> events = navigation().takeLinkEvents();
+    if (events.empty())
+      return;
+    for (const NavigationSystem::LinkEvent &event : events) {
+      const auto listeners = m_navLinkListeners;
+      for (const auto &listener : listeners)
+        if (isAlive(event.agent))
+          listener(entity(event.agent), entity(event.link), event.started);
+      if (isAlive(event.agent))
+        m_systemManager.getSystem<ScriptSystem>().navLink(event.agent, event.link, event.started);
+    }
+  }
+}
+
 bool Engine::inAnimationWindow(Entity entity, std::string_view name) {
   return m_systemManager.getSystem<AnimationSystem>().inWindow(entity, name);
 }
@@ -475,6 +496,7 @@ bool Engine::hasComponent(Entity entity, std::string_view component) {
   if (component == "SpringBones") return has<SpringBones>(entity);
   if (component == "Parent") return has<Parent>(entity);
   if (component == "NavAgent") return has<NavAgent>(entity);
+  if (component == "NavLink") return has<NavLink>(entity);
   if (component == "Collision") return has<Collision>(entity);
   if (component == "ParticleEmitter") return has<ParticleEmitter>(entity);
   if (component == "Hidden") return has<Hidden>(entity);

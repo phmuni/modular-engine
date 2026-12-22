@@ -13,6 +13,7 @@
 #include "components/light.h"
 #include "components/joint.h"
 #include "components/navAgent.h"
+#include "components/navLink.h"
 #include "components/cubemap.h"
 #include "components/decal.h"
 #include "rendering/decals.h"
@@ -405,6 +406,9 @@ public:
   // changes, in the order they happened for each machine; a listener may change anything, the entities it was told of
   // are checked to be alive before each one. Lua scripts get onAnimationEvent(self, name, phase, layer).
   void onAnimationEvent(std::function<void(const GameEntity &, const AnimationEvent &)> listener);
+  // Calls `listener` when an agent starts (true) or ends (false) its way over a NavLink: the agent and the link's entity
+  // (which may be gone by the end). Lua scripts get onNavLink(self, link, "start" or "end").
+  void onNavLink(std::function<void(const GameEntity &agent, const GameEntity &link, bool started)> listener);
   // Whether a window of that name is open on the entity, in any layer: true from the Begin event until the End one (a
   // listener told of the Begin sees true, one told of the End sees false)
   bool inAnimationWindow(Entity entity, std::string_view name);
@@ -1295,6 +1299,8 @@ private:
   std::vector<std::function<void(const GameEntity &, const std::string &, const std::string &, const std::string &)>>
       m_animationListeners;
   std::vector<std::function<void(const GameEntity &, const AnimationEvent &)>> m_animationEventListeners;
+  std::vector<std::function<void(const GameEntity &, const GameEntity &, bool)>> m_navLinkListeners;
+  void tellNavLinks(); // the listeners and the scripts of the agents
   float m_previewTime = 0.0f; // seconds in the editor with the game frozen, what custom shaders' `time` shows there
   void applyHistoryRequest();
   void clearHistory();

@@ -85,7 +85,7 @@ Built on a robust **Entity-Component-System (ECS)** architecture with flexible r
 | **Skeletal Animation**     | glTF skins and clips (linear, step, cubic spline), crossfades, rigid parts following their nodes, animated shadows; state machines (JSON: states, blends, parameters, transitions) |
 | **Physics**                | Jolt: static, dynamic and kinematic bodies (box, sphere, capsule, convex hull, mesh), a character controller that rides moving platforms, impulses, raycasts and contact events, collision layers with a matrix, interpolation between steps |
 | **Joints**                 | Hinge, slider, fixed, distance and configurable (six degrees of freedom) joints with motors, limits, springs and break forces (`setJoint`, `onJointBroken`), edited with handles in the view; see Joints |
-| **Navigation**             | A tiled navigation mesh (Recast and Detour) built from the physics world: bridges, floors above floors, stairs, ramps and ceilings, paths around obstacles (`engine.navigation().findPath`, `nav.path` in Lua), tiles rebuilt on demand (`rebuild`, `nav.rebuild`), drawn by the editor's "Show navigation" |
+| **Navigation**             | A tiled navigation mesh (Recast and Detour) built from the physics world: bridges, floors above floors, stairs, ramps and ceilings, paths around obstacles (`engine.navigation().findPath`, `nav.path` in Lua), tiles rebuilt on demand (`rebuild`, `nav.rebuild`), links to jump, climb or drop over (`setNavLink`), drawn by the editor's "Show navigation" |
 | **Play / Stop**            | Freeze the game, edit, Play from there and Stop back to the saved state, game components included (`Ctrl+P`) |
 | **Hierarchy & Prefabs**    | Parent/child entities (`setParent`, `withParent`) and prefabs (`savePrefab`, `instantiate`, nested prefabs), saved in scenes and edited in the editor |
 | **Bone sockets & hitboxes** | Entities that follow a bone of an animated model (`attachTo`, `socket` in `create`, a Bone picker in the editor), swept weapon capsules that hit each target once per swing (`setHitbox`, `sweep`, drawn by "Show hitboxes"), per-part visibility (`setVisible(false, part)`) |
@@ -1037,6 +1037,42 @@ in [`examples/assets/games/knight/ui/hud.rml`](examples/assets/games/knight/ui/h
 (right mouse button) nor during the dodge's `invulnerable` window (Q), flinches with the `hit` layer, goes limp (a [ragdoll](#ragdoll), pushed away from the enemy) at
 zero and gets up at the start with the pose blending back. The enemies turn their heads toward the player while they see him ([look-at](#look-at)), and every knight's feet stand on the steps and the ramp ([foot IK](#foot-ik)). Settings > Debug views > "Show agents" draws each agent's next path corners, target,
 velocity and state, and the vision cone of what called `canSee` lately (green when it saw its target).
+
+### Navigation links
+
+A `NavLink` joins two places the ground does not: a gap to jump, a ledge to drop from, a ladder. One end is its entity's
+position, the other is `to`, in the entity's own space. Paths go over it when that is the shorter way, and an agent that
+comes to it walks to its end, is taken across by the engine (through anything in the way, without gravity) and goes on.
+
+```lua
+local gap = engine.create("Gap", { position = vec3(-2, 0, 0) })
+gap:setNavLink({ type = "jump", to = vec3(4, 0, 0), jumpHeight = 0.5 })                     -- an arc
+ledge:setNavLink({ type = "jump", to = vec3(0, -3, -2), bidirectional = false })            -- only down
+ladder:setNavLink({ type = "climb", to = vec3(1.2, 3, 0), duration = 2 })                   -- a straight line
+
+-- on the agent's script: play the animation
+function onNavLink(self, link, phase)   -- "start" as it leaves the ground, "end" as it is over
+  self.model:play(phase == "start" and "Jump" or "Run")
+end
+```
+
+- **Ends:** each needs walkable ground within `radius` (0.6) of it and about a step up or down. The map stays an agent's
+  radius away from edges, so put them a little inside. The far end must be in the same tile of the map as the near one or
+  in one beside it: up to 12.8 units always is, at the default cell size. A longer link is warned about and ignored.
+- **Types:** `jump` goes over an arc that clears the higher end by `jumpHeight`, in the time a thrown body takes; `climb`
+  is a straight line at half the agent's `maxSpeed`; `walk` one at its speed. `duration` sets the seconds instead.
+- **`manual`:** the engine stops at the link, calls `"start"`, and the agent's script sets its position (neither gravity nor `move`
+  moves it) until it calls `self:finishNavLink()`. `entity:teleport` ends the crossing too.
+- **Changing it:** a link added, moved, changed, disabled (`enabled`) or removed has its tile of the map made again in the
+  background. A link that moves every frame (on an elevator) would do so all the time: switch `enabled` at the stops.
+- **`nav.path`** goes over links too, both ends among its points: a script that walks a path itself has to cross them itself.
+- **On the way:** `agent:navLink()` is the link being crossed, or nil. `stopMoving` in the air lets it land first. An agent
+  with `useLinks = false` never takes any (a troll too big to jump). Several agents may cross at once.
+- **Editor:** Add component > Nav Link, with a handle for each end ("Edit in viewport"); "Show navigation" draws every link,
+  red when an end has no ground.
+
+C++: `GameEntity::setNavLink(NavLink)`, `removeNavLink`, `navLink`, `finishNavLink`, `Engine::onNavLink`.
+[`examples/assets/scenes/nav_links.json`](examples/assets/scenes/nav_links.json) has a gap, a ladder and a drop.
 
 ### Ragdoll
 

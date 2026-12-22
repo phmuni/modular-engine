@@ -245,6 +245,34 @@ endif()
 # privately, so no game sees them
 file(GLOB RECAST_SOURCES "${recastnavigation_SOURCE_DIR}/Recast/Source/*.cpp"
      "${recastnavigation_SOURCE_DIR}/Detour/Source/*.cpp" "${recastnavigation_SOURCE_DIR}/DetourCrowd/Source/*.cpp")
+# A copy of DetourCrowd.cpp with two edits, for the engine's NavLinks. The crowd moves an agent over an off-mesh connection
+# by itself; the engine does it instead, taking the agent out of the crowd as soon as it is on one:
+# - the crowd's own crossing never ends, so its state is there to be seen even over a ladder with no length on the ground
+#   (the crossing would last no time, begin and end in one update);
+# - an agent added starts with no crossing: the one of the last agent in its place would move it.
+set(DETOUR_CROWD_ORIGINAL "${recastnavigation_SOURCE_DIR}/DetourCrowd/Source/DetourCrowd.cpp")
+set(DETOUR_CROWD_PATCHED "${CMAKE_BINARY_DIR}/recast/DetourCrowd.cpp")
+file(READ "${DETOUR_CROWD_ORIGINAL}" DETOUR_CROWD_TEXT)
+set(DETOUR_CROWD_TIME "anim->tmax = (dtVdist2D(anim->startPos, anim->endPos) / ag->params.maxSpeed) * 0.5f")
+set(DETOUR_CROWD_ADD "ag->targetState = DT_CROWDAGENT_TARGET_NONE;\n\t\n\tag->active = true")
+string(FIND "${DETOUR_CROWD_TEXT}" "${DETOUR_CROWD_TIME}" DETOUR_CROWD_TIME_AT)
+string(FIND "${DETOUR_CROWD_TEXT}" "${DETOUR_CROWD_ADD}" DETOUR_CROWD_ADD_AT)
+if(DETOUR_CROWD_TIME_AT EQUAL -1 OR DETOUR_CROWD_ADD_AT EQUAL -1)
+  message(FATAL_ERROR "DetourCrowd.cpp is not the version the engine's patch (CMakeLists.txt) was written for; look at "
+                      "dtCrowd::addAgent and the off-mesh part of dtCrowd::update and update the two edits")
+endif()
+string(REPLACE "${DETOUR_CROWD_TIME}" "anim->tmax = FLT_MAX" DETOUR_CROWD_TEXT "${DETOUR_CROWD_TEXT}")
+string(REPLACE "${DETOUR_CROWD_ADD}" "${DETOUR_CROWD_ADD};\n\tm_agentAnims[idx].active = false" DETOUR_CROWD_TEXT
+       "${DETOUR_CROWD_TEXT}")
+set(DETOUR_CROWD_OLD "")
+if(EXISTS "${DETOUR_CROWD_PATCHED}")
+  file(READ "${DETOUR_CROWD_PATCHED}" DETOUR_CROWD_OLD)
+endif()
+if(NOT DETOUR_CROWD_OLD STREQUAL DETOUR_CROWD_TEXT) # not rewritten when unchanged, as above
+  file(WRITE "${DETOUR_CROWD_PATCHED}" "${DETOUR_CROWD_TEXT}")
+endif()
+list(REMOVE_ITEM RECAST_SOURCES "${DETOUR_CROWD_ORIGINAL}")
+list(APPEND RECAST_SOURCES "${DETOUR_CROWD_PATCHED}")
 add_library(recast_static STATIC ${RECAST_SOURCES})
 target_include_directories(recast_static SYSTEM PUBLIC "${recastnavigation_SOURCE_DIR}/Recast/Include"
                            "${recastnavigation_SOURCE_DIR}/Detour/Include"

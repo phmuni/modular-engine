@@ -18,6 +18,7 @@
 #include "components/joint.h"
 #include "components/light.h"
 #include "components/navAgent.h"
+#include "components/navLink.h"
 #include "components/particleEmitter.h"
 #include "components/cubemap.h"
 #include "components/decal.h"
@@ -298,7 +299,11 @@ NLOHMANN_JSON_SERIALIZE_ENUM(AgentAvoidance, {{AgentAvoidance::Off, "off"},
                                               {AgentAvoidance::Medium, "medium"},
                                               {AgentAvoidance::High, "high"}})
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(NavAgent, radius, height, maxSpeed, maxAcceleration, stoppingDistance,
-                                                avoidance, separation, faceMovement, turnSpeed)
+                                                avoidance, separation, faceMovement, turnSpeed, useLinks)
+NLOHMANN_JSON_SERIALIZE_ENUM(NavLinkType,
+                             {{NavLinkType::Jump, "jump"}, {NavLinkType::Climb, "climb"}, {NavLinkType::Walk, "walk"}})
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(NavLink, type, to, bidirectional, radius, jumpHeight, duration, manual,
+                                                enabled)
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GravityLens, schwarzschildRadius, maxMagnification)
 

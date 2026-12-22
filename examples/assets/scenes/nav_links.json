@@ -1,0 +1,245 @@
+{
+  "format": "modular-engine-scene",
+  "version": 4,
+  "entities": [
+    {
+      "name": "Camera",
+      "components": {
+        "Transform": {},
+        "Camera": {
+          "active": true,
+          "position": [
+            0.0,
+            9.0,
+            15.0
+          ],
+          "pitch": -30.0,
+          "fov": 50.0,
+          "moveSpeed": 6.0
+        }
+      }
+    },
+    {
+      "name": "Sun",
+      "components": {
+        "Transform": {},
+        "Light": {
+          "type": "directional",
+          "direction": [
+            -0.45,
+            -1.0,
+            -0.35
+          ],
+          "color": [
+            1.0,
+            0.96,
+            0.88
+          ],
+          "intensity": 1.0,
+          "castShadows": true
+        }
+      }
+    },
+    {
+      "name": "West Ground",
+      "components": {
+        "Transform": {
+          "position": [
+            -6.5,
+            -0.25,
+            0
+          ],
+          "scale": [
+            7,
+            0.5,
+            10
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.36,
+                0.38,
+                0.42
+              ]
+            }
+          ]
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "East Ground",
+      "components": {
+        "Transform": {
+          "position": [
+            4.0,
+            -0.25,
+            0
+          ],
+          "scale": [
+            8,
+            0.5,
+            10
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.36,
+                0.38,
+                0.42
+              ]
+            }
+          ]
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Tower",
+      "components": {
+        "Transform": {
+          "position": [
+            6.5,
+            1.5,
+            0
+          ],
+          "scale": [
+            3,
+            3,
+            10
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.62,
+                0.55,
+                0.45
+              ]
+            }
+          ]
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Gap",
+      "components": {
+        "Transform": {
+          "position": [
+            -3.5,
+            0,
+            2
+          ]
+        },
+        "NavLink": {
+          "type": "jump",
+          "to": [
+            4,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Ladder",
+      "components": {
+        "Transform": {
+          "position": [
+            4.4,
+            0,
+            -3
+          ]
+        },
+        "NavLink": {
+          "type": "climb",
+          "to": [
+            1.2,
+            3,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Drop",
+      "components": {
+        "Transform": {
+          "position": [
+            5.6,
+            3,
+            0.5
+          ]
+        },
+        "NavLink": {
+          "type": "jump",
+          "to": [
+            -1.8,
+            -3,
+            0
+          ],
+          "bidirectional": false,
+          "jumpHeight": 0.3
+        }
+      }
+    },
+    {
+      "name": "Runner",
+      "components": {
+        "Transform": {
+          "position": [
+            -8,
+            0.9,
+            0
+          ],
+          "scale": [
+            0.7,
+            1.8,
+            0.7
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.85,
+                0.35,
+                0.2
+              ]
+            }
+          ]
+        },
+        "CharacterController": {
+          "radius": 0.5,
+          "height": 1.0
+        },
+        "NavAgent": {
+          "maxSpeed": 4.0
+        },
+        "Script": {
+          "path": "scripts/link_runner.lua"
+        }
+      }
+    }
+  ]
+}
