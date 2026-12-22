@@ -95,6 +95,12 @@ glm::vec3 GameCamera::up() const {
   return active ? glm::normalize(active->up) : glm::vec3(0.0f, 1.0f, 0.0f);
 }
 
+void GameCamera::shake(float degrees, float seconds, float frequency) {
+  m_engine.getSystemManager().getSystem<CameraSystem>().shake(degrees, seconds, frequency);
+}
+
+void GameCamera::stopShake() { m_engine.getSystemManager().getSystem<CameraSystem>().stopShakes(); }
+
 float GameCamera::fov() const {
   const Camera *active = m_engine.getActiveCamera();
   return active ? active->fov : 90.0f;

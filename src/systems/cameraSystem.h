@@ -37,6 +37,14 @@ public:
   // Scroll while flying changes this: a multiplier on the camera's move speed
   float getFlySpeedScale() const { return m_flySpeedScale; }
 
+  // Shakes the view of the active camera: turned up to `degrees` (all of them together, kMostShake at most) and dying
+  // away over `seconds`. Only what is seen turns, by the view matrix: the Camera component, where it is and what follows
+  // it are not touched. `frequency` is about how many times a second it changes direction.
+  void shake(float degrees, float seconds, float frequency);
+  void stopShakes();
+  void updateShakes(float seconds); // real ones: see Engine::update
+  static constexpr float kMostShake = 15.0f; // degrees
+
   glm::mat4 getViewMatrix(const Camera &cam) const;
   glm::mat4 getProjectionMatrix(const Camera &cam) const;
   // The aspect ratio of the picture the game is drawn in when it is not the whole window (the editor's Game panel):
@@ -77,6 +85,12 @@ private:
   bool m_navigating = false;
   float m_flySpeedScale = 1.0f;
   float m_viewAspect = 0.0f;
+  struct Shake {
+    float degrees, seconds, frequency;
+    float time = 0.0f;
+  };
+  std::vector<Shake> m_shakes;
+  glm::vec3 m_shake{0.0f}; // the view's turn now, in radians: up and down, sideways, roll
   std::vector<std::pair<Entity, Entity>> m_lockChanges;
 
   CameraRig *activeRig() const;

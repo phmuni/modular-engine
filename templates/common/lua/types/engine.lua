@@ -1720,6 +1720,17 @@ function camera.setShadowDistance(distance) end
 ---Sets the vertical field of view in degrees (between 1 and 179).
 ---@param degrees number
 function camera.setFov(degrees) end
+---Shakes what is seen: up to `degrees` (1 is a blow, 3 an explosion), dying away over `seconds` of real time (a hit stop does
+---not hold it still, the pause does). Shakes add up, to 15 degrees at most. The camera itself does not move:
+---camera.position(), camera.forward() and what follows it stay as they are.
+---@param degrees number
+---@param seconds? number Defaults to 0.3
+---@param frequency? number About how many times a second it changes direction. Defaults to 12
+function camera.shake(degrees, seconds, frequency) end
+
+---Ends every shake at once.
+function camera.stopShake() end
+
 
 -- time ---------------------------------------------------------------------------------------------------------------
 

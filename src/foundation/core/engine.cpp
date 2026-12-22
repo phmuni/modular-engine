@@ -522,6 +522,11 @@ void Engine::update(bool &isRunning, bool pollInput) {
     // scripts are always told (ScriptSystem sorts out what is gone: the game script still hears the lock ended)
     for (const auto &[follower, target] : cameraSystem.takeLockChanges()) {
       if (isAlive(follower)) {
+    // In real time: a slow motion or a hit stop does not hold a shake still, a pause does
+    if (m_playMode == PlayMode::Editing)
+      cameraSystem.stopShakes();
+    else if (!timeSystem.isPaused())
+      cameraSystem.updateShakes(timeSystem.getUnscaledDeltaTime());
         const Entity alive = target != -1 && isAlive(target) ? target : -1;
         const auto listeners = m_lockListeners;
         for (const auto &listener : listeners)

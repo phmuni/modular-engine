@@ -12,6 +12,7 @@
 #include "systems/windowSystem.h"
 #include <glm/ext/matrix_clip_space.hpp>
 #include <glm/ext/matrix_transform.hpp>
+#include <glm/gtc/constants.hpp>
 #include <algorithm>
 #include <cmath>
 
@@ -184,14 +185,58 @@ void CameraSystem::updateRigs(float deltaTime, SystemManager &systemManager) {
   }
 }
 
+void CameraSystem::shake(float degrees, float seconds, float frequency) {
+  if (!(degrees > 0.0f) || !(seconds > 0.0f) || !std::isfinite(degrees) || !std::isfinite(seconds) || !std::isfinite(frequency))
+    return;
+  if (m_shakes.size() >= 32) // a script that shakes every frame: the oldest is nearly over
+    m_shakes.erase(m_shakes.begin());
+  m_shakes.push_back({degrees, seconds, std::max(frequency, 0.1f)});
+}
+
+void CameraSystem::stopShakes() {
+  m_shakes.clear();
+  m_shake = glm::vec3(0.0f);
+}
+
+void CameraSystem::updateShakes(float seconds) {
+  m_shake = glm::vec3(0.0f);
+  if (m_shakes.empty())
+    return;
+  for (Shake &shake : m_shakes) {
+    shake.time += seconds;
+    const float left = 1.0f - shake.time / shake.seconds;
+    if (left <= 0.0f)
+      continue;
+    // Three waves out of step with each other, so it neither repeats nor needs a random number (runs stay the same)
+    const float phase = shake.time * shake.frequency * glm::pi<float>();
+    const glm::vec3 waves(std::cos(phase) * 0.7f + std::sin(phase * 1.7f) * 0.3f, std::sin(phase * 0.9f + 1.0f), std::sin(phase * 1.2f));
+    m_shake += waves * glm::vec3(1.0f, 0.8f, 0.5f) * (shake.degrees * left * left);
+  }
+  m_shakes.erase(std::remove_if(m_shakes.begin(), m_shakes.end(), [](const Shake &s) { return s.time >= s.seconds; }),
+                 m_shakes.end());
+  if (const float size = glm::length(m_shake); size > kMostShake)
+    m_shake *= kMostShake / size;
+  m_shake = glm::radians(m_shake);
+}
+
+namespace {
+glm::mat4 shaken(const glm::mat4 &view, const glm::vec3 &turn) {
+  if (turn == glm::vec3(0.0f))
+    return view;
+  glm::mat4 rotation = glm::rotate(glm::mat4(1.0f), turn.x, glm::vec3(1.0f, 0.0f, 0.0f));
+  rotation = glm::rotate(rotation, turn.y, glm::vec3(0.0f, 1.0f, 0.0f));
+  return glm::rotate(rotation, turn.z, glm::vec3(0.0f, 0.0f, 1.0f)) * view;
+}
+} // namespace
+
 glm::mat4 CameraSystem::getViewMatrix(const Camera &cam) const {
   if (m_componentManager.has<Transform>(getActiveCamera()) && cam.isRelative) {
     auto &transform = m_componentManager.get<Transform>(getActiveCamera());
     auto finalPosition = transform.position + cam.position;
-    return glm::lookAt(finalPosition, finalPosition + cam.front, cam.viewUp());
+    return shaken(glm::lookAt(finalPosition, finalPosition + cam.front, cam.viewUp()), m_shake);
   }
 
-  return glm::lookAt(cam.position, cam.position + cam.front, cam.viewUp());
+  return shaken(glm::lookAt(cam.position, cam.position + cam.front, cam.viewUp()), m_shake);
 }
 
 glm::mat4 CameraSystem::getProjectionMatrix(const Camera &cam) const {

@@ -71,6 +71,11 @@ void LuaBindings::bindGame() {
   camera.set_function("isLocked", &GameCamera::isLocked, &engine.camera());
   camera.set_function("switchLockTarget", &GameCamera::switchLockTarget, &engine.camera());
   camera.set_function("isFollowing", &GameCamera::isFollowing, &engine.camera());
+  // camera.shake(1.5, 0.3): up to that many degrees, dying away over the seconds
+  camera.set_function("shake", [this](float degrees, sol::optional<float> seconds, sol::optional<float> frequency) {
+    engine.camera().shake(degrees, seconds.value_or(0.3f), frequency.value_or(12.0f));
+  });
+  camera.set_function("stopShake", &GameCamera::stopShake, &engine.camera());
   // The field of view in degrees
   camera.set_function("fov", &GameCamera::fov, &engine.camera());
   camera.set_function("setFov", &GameCamera::setFov, &engine.camera());
