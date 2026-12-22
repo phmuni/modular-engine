@@ -8,6 +8,7 @@
 #include "systems/scriptSystem.h"
 
 #include "systems/lua/luaBindings.h"
+#include "systems/lua/luaModules.h"
 
 #include "components/animator.h"
 #include "components/camera.h"
@@ -48,18 +49,8 @@
 #include <vector>
 
 namespace {
-// "scripts/coin.lua" for ".../assets/scripts/coin.lua"
-std::string displayName(const std::string &path) {
-  const size_t assets = path.rfind("/assets/");
-  return assets == std::string::npos ? path : path.substr(assets + 8);
-}
-
-std::filesystem::file_time_type modifiedTime(const std::string &path) {
-  std::error_code error;
-  const auto time = std::filesystem::last_write_time(path, error);
-  return error ? std::filesystem::file_time_type{} : time;
-}
-
+using LuaFiles::displayName;
+using LuaFiles::modifiedTime;
 } // namespace
 
 struct ScriptSystem::Impl : LuaHost {
@@ -114,38 +105,21 @@ struct ScriptSystem::Impl : LuaHost {
 
   ScriptOwnership owned;
   LuaBindings bindings;
+  LuaModules modules{lua, [this](const std::string &path, const std::string &message) { report(path, message); },
+                     [this](const std::string &path) {
+                       if (lastErrorPath == path)
+                         lastError.clear();
+                     }};
 
   explicit Impl(Engine &e) : engine(e), owned(e), bindings(e, lua, *this) {
     lua.open_libraries(sol::lib::base, sol::lib::math, sol::lib::string, sol::lib::table, sol::lib::os,
                        sol::lib::io, sol::lib::coroutine, sol::lib::utf8, sol::lib::package);
-    // require("enemies") finds assets/scripts/enemies.lua
+    // require("enemies") finds assets/scripts/enemies.lua, and any module by its path in assets/ (see LuaModules)
     const std::string scripts = EngineConfig::resolvePath("../assets/scripts");
     lua["package"]["path"] = scripts + "/?.lua;" + scripts + "/?/init.lua";
-    addAssetSearcher();
+    modules.addSearcher();
     gameTable = lua.create_named_table("game");
     bindings.bindAll();
-  }
-
-  // require("games/duel/scripts/combat/stamina") finds a module by its path in assets/, as every other call finds its
-  // file (resolveAsset: the game's assets/, the examples', a shipped game's), so a game in a folder of its own can be
-  // split into modules. Tried after package.path; "a.b" is "a/b", as in Lua.
-  void addAssetSearcher() {
-    sol::table searchers = lua["package"]["searchers"];
-    searchers.add([this](const std::string &name) -> std::tuple<sol::object, sol::object> {
-      std::string file = name;
-      std::replace(file.begin(), file.end(), '.', '/');
-      const std::string path = EngineConfig::resolveAsset(file + ".lua");
-      std::ifstream stream(path, std::ios::binary);
-      if (!stream)
-        return {sol::make_object(lua, "no file '" + path + "'"), sol::lua_nil};
-      const std::string source((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
-      sol::load_result chunk = lua.load(source, "@" + displayName(path));
-      if (!chunk.valid()) {
-        const sol::error error = chunk;
-        throw std::runtime_error(error.what());
-      }
-      return {sol::make_object(lua, chunk.get<sol::protected_function>()), sol::make_object(lua, path)};
-    });
   }
 
   // --- Errors ---------------------------------------------------------------------------------------------------
@@ -284,6 +258,7 @@ struct ScriptSystem::Impl : LuaHost {
 
   // Scripts whose file changed are loaded again: their functions are replaced, entities keep their fields
   void reloadChanged() {
+    modules.reloadChanged(); // first: a script loaded again may use what is new in one
     auto reload = [&](Instance &instance, const sol::object &self) {
       if (modifiedTime(instance.path) == instance.loadedTime)
         return;

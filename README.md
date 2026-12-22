@@ -540,7 +540,11 @@ What scripts can use:
 | `save` | `set(key, value)` (a number, string, boolean, or a table of those, nested), `get(key, default)`, `has(key)`, `remove(key)`, `write()` |
 
 `require("name")` loads `assets/scripts/name.lua`, or else the module at that path in `assets/`
-(`require("games/duel/scripts/combat/stamina")`); a module is loaded once and is not reloaded when its file changes. `print` writes to the engine's log. C++ hands its own functions
+(`require("games/duel/scripts/combat/stamina")`); a module is loaded once, and when its
+file changes while the game runs it is brought up to date in place: the table everyone already holds gets the new functions
+and values, objects made with it get the new methods, a field the new file does not have stays (state the game made
+while it ran), and what the file sets and the module's own `local` variables start over. A function copied out of the module before
+(`local spend = Stamina.spend`) stays the old one. A file with an error is reported and changes nothing. `print` writes to the engine's log. C++ hands its own functions
 to scripts with sol2:
 
 ```cpp
