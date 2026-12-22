@@ -8,9 +8,11 @@
 
 #include <cstdint>
 #include <glad/glad.h>
+#include <functional>
 #include <glm/glm.hpp>
+#include <map>
 #include <memory>
-#include <unordered_map>
+#include <tuple>
 #include <vector>
 
 class Renderer;
@@ -84,10 +86,14 @@ public:
 private:
   static constexpr int kRowsPerStep = 2; // of the kViews rows of pictures, when spread over frames
 
+  // What an atlas is of: a mesh and its materials, compared whole. A hash of them would let two kinds share an atlas, whose
+  // materials may be gone while the other's model is drawn.
+  using Kind = std::tuple<uint32_t, std::vector<uint32_t>>;
+
   // Pictures being taken (see captureStep)
   struct Capture {
     static constexpr int kTargets = 4;
-    uint64_t key = 0; // of its atlas in m_atlases
+    Kind key; // of its atlas in m_atlases
     uint64_t materialHash = 0, meshRevision = 0;
     int level = 0;   // of detail the model is drawn at
     int nextRow = 0; // of pictures left to draw
@@ -99,12 +105,12 @@ private:
   std::unique_ptr<Capture> m_capture;
   bool m_spread = false;
   uint64_t m_frame = 0;
-  std::unordered_map<uint64_t, Atlas> m_atlases;
+  std::map<Kind, Atlas, std::less<>> m_atlases;
   GLuint m_vao = 0, m_black = 0;
 
   void check(Atlas &atlas, ResourceSystem &resources);
   void capture(Atlas &atlas, Shader &shader, Renderer &renderer, ResourceSystem &resources);
-  static Capture startCapture(uint64_t key, Atlas &atlas, ResourceSystem &resources);
+  static Capture startCapture(const Kind &key, Atlas &atlas, ResourceSystem &resources);
   static bool captureStep(Atlas &atlas, Capture &capture, Shader &shader, Renderer &renderer, ResourceSystem &resources,
                           bool now);
   static void endCapture(Capture &capture);

@@ -10,6 +10,7 @@
 #include "foundation/core/engine.h"
 #include "picture.h"
 #include "rendering/impostors.h"
+#include "rendering/resources/material.h"
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
 #include "testing.h"
@@ -298,6 +299,48 @@ TEST_CASE(impostor_follows_a_change_of_material) {
     const Image image = readImage(dir + "/a.bmp");
     const glm::vec3 color = image.pixels[size_t(image.height / 2) * image.width + image.width / 2];
     CHECK(color.y > color.x + 60.0f);
+  });
+}
+
+// The kinds were once told apart by this hash of the mesh and the materials, which two of them could share: the second got
+// no pictures, and crashed the engine when the first one's materials were gone (an area streamed out). Each has its own.
+TEST_CASE(impostor_kinds_that_hash_the_same_are_told_apart) {
+  auto ball = std::make_shared<GameEntity>(), can = std::make_shared<GameEntity>();
+  steps.step(0, [&engine, ball, can]() {
+    plainScene(engine);
+    addSun(engine, glm::vec3(0, -0.3f, -1));
+    *ball = engine.create("Ball", Desc(kSphere).at(0, 0, -20));
+    *can = engine.create("Can", Desc("models/cylinder/cylinder.obj").at(0, 0, -20));
+    const auto oldKey = [](uint64_t mesh, uint64_t material) {
+      const uint64_t key = mesh + 1;
+      return key ^ (material + 0x9e3779b97f4a7c15ull + (key << 6) + (key >> 2));
+    };
+    ResourceSystem &resources = engine.getSystemManager().getSystem<ResourceSystem>();
+    std::vector<uint32_t> made;
+    for (int i = 0; i < 1000; ++i) {
+      made.push_back(resources.createMaterial(resources.getMaterial(0).getShaderHandle()));
+      resources.getMaterial(made.back()) = resources.getMaterial(0);
+    }
+    bool found = false;
+    for (size_t i = 0; i < made.size() && !found; ++i)
+      for (size_t j = 0; j < made.size() && !found; ++j)
+        if (oldKey(modelOf(engine, *ball).meshHandle, made[i]) == oldKey(modelOf(engine, *can).meshHandle, made[j])) {
+          modelOf(engine, *ball).materialHandles.assign(modelOf(engine, *ball).materialHandles.size(), made[i]);
+          modelOf(engine, *can).materialHandles.assign(modelOf(engine, *can).materialHandles.size(), made[j]);
+          found = true;
+        }
+    CHECK(found);
+    CHECK_EQ(modelOf(engine, *ball).materialHandles.size(), size_t(1));
+    CHECK_EQ(modelOf(engine, *can).materialHandles.size(), size_t(1));
+    const float far = distanceForPixels(engine, *ball, 40.0f);
+    for (const auto &[entity, x] : {std::pair(*ball, -4.0f), std::pair(*can, 4.0f)}) {
+      modelOf(engine, entity).impostor = ImpostorMode::Yes;
+      engine.get<Transform>(entity.id()).position = glm::vec3(x, 0, -far);
+    }
+  });
+  steps.step(8, [&engine, ball, can]() {
+    CHECK(modelOf(engine, *ball).drawnAsImpostor);
+    CHECK(modelOf(engine, *can).drawnAsImpostor);
   });
 }
 

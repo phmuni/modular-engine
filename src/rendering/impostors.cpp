@@ -173,10 +173,10 @@ void Impostors::check(Atlas &atlas, ResourceSystem &resources) {
 }
 
 const Impostors::Atlas *Impostors::request(const Model &model, ResourceSystem &resources, int triangles, bool always) {
-  uint64_t key = model.meshHandle + 1ull;
-  for (uint32_t handle : model.materialHandles)
-    hashIn(key, static_cast<uint64_t>(handle));
-  Atlas &atlas = m_atlases[key];
+  auto found = m_atlases.find(std::tie(model.meshHandle, model.materialHandles)); // (a tie: no copy per model drawn)
+  if (found == m_atlases.end())
+    found = m_atlases.emplace(Kind(model.meshHandle, model.materialHandles), Atlas()).first;
+  Atlas &atlas = found->second;
   if (atlas.checkedFrame != m_frame) {
     if (atlas.checkedFrame == 0) {
       atlas.mesh = model.meshHandle;
@@ -187,7 +187,7 @@ const Impostors::Atlas *Impostors::request(const Model &model, ResourceSystem &r
     atlas.wanted = false;
     check(atlas, resources);
   }
-  if (!atlas.eligible || atlas.mesh != model.meshHandle || atlas.materials != model.materialHandles)
+  if (!atlas.eligible)
     return nullptr;
   atlas.usedFrame = m_frame;
   atlas.wantedTriangles = std::min(atlas.wantedTriangles + triangles, kMinTriangles);
@@ -268,12 +268,12 @@ void Impostors::makeRoom() {
 }
 
 void Impostors::capture(Atlas &atlas, Shader &shader, Renderer &renderer, ResourceSystem &resources) {
-  Capture capture = startCapture(0, atlas, resources);
+  Capture capture = startCapture(Kind(), atlas, resources);
   while (!captureStep(atlas, capture, shader, renderer, resources, true)) {
   }
 }
 
-Impostors::Capture Impostors::startCapture(uint64_t key, Atlas &atlas, ResourceSystem &resources) {
+Impostors::Capture Impostors::startCapture(const Kind &key, Atlas &atlas, ResourceSystem &resources) {
   Capture capture;
   capture.key = key;
   const Mesh &mesh = resources.getMesh(atlas.mesh);
