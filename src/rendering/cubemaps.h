@@ -170,6 +170,9 @@ private:
   std::vector<Layer> m_layers; // the array's cubes after the sky's
   // A bigger array on its way, one probe per update, while m_array goes on being drawn with (spread only)
   GLuint m_nextArray = 0;
+  // The sky revisions m_nextArray's sky layers hold, put there when it was made: written into it once it has probe
+  // copies queued, they would wait for those
+  int m_nextSkyRevision = -1, m_nextSkyBRevision = -1;
   std::vector<Layer> m_nextLayers;
   bool m_spread = false;
   int m_reading = 0, m_missing = 0; // see waitingCount
@@ -186,8 +189,8 @@ private:
   void updateActive();
   static std::vector<Layer>::iterator findLayer(std::vector<Layer> &layers, Entity entity);
   static bool usable(const std::vector<uint16_t> *sky); // big enough to be an irradiance cube
-  void uploadSkies();
+  void uploadSkies(GLuint array, int &skyRevision, int &skyBRevision);
   static GLuint makeArray(int cubes);
   static void uploadLayer(GLuint array, int layer, const ProbeData &data);
-  void uploadSkySlot(int irrLayer, int refLayer, const std::vector<uint16_t> *texels, GLuint reflections);
+  void uploadSkySlot(GLuint array, int irrLayer, int refLayer, const std::vector<uint16_t> *texels, GLuint reflections);
 };

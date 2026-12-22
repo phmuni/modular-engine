@@ -426,6 +426,9 @@ ReflectedComponent &Engine::addReflectedComponent(ReflectedComponent component) 
   return stored;
 }
 
+// How long a frame during play may take opening the material files of an area on its way. The requests behind it wait
+constexpr double MATERIAL_FILES_BUDGET_MS = 1.0;
+
 // What a worker thread does for a scene that is asked for: read the file, parse and check it
 struct SceneRead {
   std::optional<SceneSerializer::json> scene;
@@ -478,6 +481,8 @@ void Engine::preparePendingScenes() {
       continue; // the file could not be read: the log says why, and the request is dropped at its turn
     const SceneSerializer::Needs &needs = request.read->needs;
     request.models = needs.models;
+    for (const auto &[material, files] : needs.materials)
+      request.materials.push_back(material);
     for (const std::string &model : request.models)
       resources.preloadModel(model); // returns at once for models already loaded or being read
     std::vector<ResourceSystem::TextureRequest> textures;
@@ -719,6 +724,10 @@ void Engine::applyPendingScene() {
         if (lightmaps.isPreloading(lightmap))
           return;
     }
+    // A few material files per frame, so the frame that creates the entities does not also make their textures
+    if (front.streamed && !m_deterministic && !isLoadingScene() && !isHoldingForAreas() &&
+        resources.openMaterialFilesAhead(front.materials, front.materialsOpened, MATERIAL_FILES_BUDGET_MS))
+      return;
     if (!front.shapesAsked)
       prepareShapes(front);
     if (front.shapes) {

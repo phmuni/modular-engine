@@ -570,6 +570,23 @@ std::optional<uint32_t> ResourceSystem::loadMaterialFile(std::string_view path) 
   return handle;
 }
 
+bool ResourceSystem::openMaterialFilesAhead(const std::vector<std::string> &paths, size_t &next, double budgetMs) {
+  const uint64_t started = SDL_GetTicksNS();
+  bool opened = false;
+  while (next < paths.size()) {
+    if (opened && static_cast<double>(SDL_GetTicksNS() - started) / 1e6 >= budgetMs)
+      break;
+    const std::string &path = paths[next++];
+    if (loadedMaterialFile(path) || !loadMaterialFile(path))
+      continue;
+    // No scene has it yet, so no scene that closes would give it back
+    m_releasable.materialFiles.insert(canonicalMaterialPath(path));
+    m_releaseWanted = true;
+    opened = true;
+  }
+  return opened;
+}
+
 std::string ResourceSystem::materialFilePath(uint32_t handle) const {
   for (const auto &[path, cached] : m_materialFiles)
     if (cached == handle)

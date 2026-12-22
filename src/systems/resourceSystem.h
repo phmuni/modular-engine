@@ -279,6 +279,10 @@ public:
   // (ensureOwnMaterial), which remembers the file (Material::getSourceFile). Paths are relative to assets/.
   // The shared material of the file, or nothing (with one warning) when it cannot be read
   std::optional<uint32_t> loadMaterialFile(std::string_view path);
+  // Opens the files of a scene still on its way that are not loaded yet, from `next` on, until `budgetMs` have gone by
+  // (one at least). True while it opened any, false once there was nothing left to open. A file nobody uses in the end
+  // (the scene was cancelled) is let go like those of a closed scene, see releaseUnused.
+  bool openMaterialFilesAhead(const std::vector<std::string> &paths, size_t &next, double budgetMs);
   // The file's shared material if it is loaded already (reads nothing), and whether reading it failed
   std::optional<uint32_t> loadedMaterialFile(std::string_view path) const;
   bool materialFileFailed(std::string_view path) const;

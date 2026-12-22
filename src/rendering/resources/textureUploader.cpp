@@ -4,6 +4,7 @@
 #include "rendering/resources/textureUploader.h"
 
 #include "foundation/core/logger.h"
+#include "rendering/resources/pixelUpload.h"
 #include "rendering/resources/textureProcessing.h"
 
 #include <algorithm>
@@ -58,11 +59,16 @@ size_t sendRows(Job &job, size_t budget) {
   const int rows = std::min(bands * bandRows, level.height - job.row);
   const uint8_t *data = level.data.data() + static_cast<size_t>(job.row / bandRows) * perBand;
 
+  // Through the upload buffer: the texture may be drawn already (a blurrier level), and a direct copy into it would
+  // wait for the GPU (see pixelUpload.h)
+  const size_t bytes = static_cast<size_t>(bands) * perBand;
+  const void *pixels = PixelUpload::stage(data, bytes);
   if (job.compressed)
     glCompressedTexSubImage2D(GL_TEXTURE_2D, job.level, 0, job.row, level.width, rows, job.format,
-                              static_cast<GLsizei>(bands * perBand), data);
+                              static_cast<GLsizei>(bytes), pixels);
   else
-    glTexSubImage2D(GL_TEXTURE_2D, job.level, 0, job.row, level.width, rows, job.format, job.type, data);
+    glTexSubImage2D(GL_TEXTURE_2D, job.level, 0, job.row, level.width, rows, job.format, job.type, pixels);
+  PixelUpload::done();
   job.row += rows;
   return static_cast<size_t>(bands) * perBand;
 }

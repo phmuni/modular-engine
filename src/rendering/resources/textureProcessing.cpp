@@ -200,6 +200,20 @@ GLenum compressedFormatFor(const DecodedImage &image) {
   return image.channels == 4 ? GL_COMPRESSED_RGBA_S3TC_DXT5_EXT : GL_COMPRESSED_RGB_S3TC_DXT1_EXT;
 }
 
+// RGB to RGBA with an opaque alpha. GPUs keep RGB8 textures as RGBA8 anyway, but a driver handed RGB rows widens
+// them itself on the main thread while they are sent (Apple's: about 6 ms for 4 MB), so it is done here instead
+std::vector<uint8_t> widenToRgba(const std::vector<uint8_t> &rgb) {
+  const size_t pixels = rgb.size() / 3;
+  std::vector<uint8_t> rgba(pixels * 4);
+  for (size_t i = 0; i < pixels; ++i) {
+    rgba[i * 4 + 0] = rgb[i * 3 + 0];
+    rgba[i * 4 + 1] = rgb[i * 3 + 1];
+    rgba[i * 4 + 2] = rgb[i * 3 + 2];
+    rgba[i * 4 + 3] = 255;
+  }
+  return rgba;
+}
+
 std::string cacheKey(const std::string &key, TextureKind kind) {
   return kind == TextureKind::Normal ? key + "#normal" : kind == TextureKind::Data ? key + "#data" : key;
 }
@@ -222,8 +236,15 @@ void prepare(DecodedImage &image) {
   }
 
   const GLenum format = compressedFormatFor(image);
-  if (!format)
+  if (!format) {
+    if (image.channels == 3) { // left uncompressed (data textures, or no S3TC): sent as RGBA
+      image.pixels = widenToRgba(image.pixels);
+      for (auto &mip : image.mipmaps)
+        mip = widenToRgba(mip);
+      image.channels = 4;
+    }
     return;
+  }
 
   image.compressedFormat = format;
   width = image.width;

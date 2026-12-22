@@ -1311,6 +1311,10 @@ private:
     // Whether the collision shapes of its bodies were asked for, which takes its models, and the work on them
     bool shapesAsked = false;
     std::shared_ptr<PhysicsSystem::PreparedShapes> shapes;
+    // A streamed area during play opens its material files over the frames before its entities come (each makes its
+    // textures on the GPU): the files, and how many of them were looked at so far
+    std::vector<std::string> materials;
+    size_t materialsOpened = 0;
     // Asked for by streaming: no loading screen, and the navigation map is updated under the bounds only
     bool streamed = false;
     // Loaded as an area of the active scene (always, distance, or script): never fires App::onSceneLoaded

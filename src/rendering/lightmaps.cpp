@@ -3,6 +3,7 @@
 #include "components/model.h"
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
+#include "rendering/resources/pixelUpload.h"
 #include "systems/resourceSystem.h"
 #include "systems/transformSystem.h"
 #include "systems/lightSystem.h"
@@ -508,9 +509,11 @@ size_t Lightmaps::sendRows(const LightmapData &data, int firstLayer, size_t from
   size_t left = std::max<size_t>(budgetBytes / (rowValues * sizeof(uint16_t)), 1);
   for (const size_t total = rowsOf(data); from < total && left > 0;) {
     const size_t row = from % side, rows = std::min(left, side - row);
+    // Through the upload buffer: the array is drawn with every frame, and a direct copy into it waits for the GPU
+    const void *pixels = PixelUpload::stage(data.texels.data() + from * rowValues, rows * rowValues * sizeof(uint16_t));
     glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, static_cast<GLint>(row), firstLayer + static_cast<GLint>(from / side),
-                    data.pageSize, static_cast<GLsizei>(rows), 1, GL_RGBA, GL_HALF_FLOAT,
-                    data.texels.data() + from * rowValues);
+                    data.pageSize, static_cast<GLsizei>(rows), 1, GL_RGBA, GL_HALF_FLOAT, pixels);
+    PixelUpload::done();
     from += rows;
     left -= rows;
   }

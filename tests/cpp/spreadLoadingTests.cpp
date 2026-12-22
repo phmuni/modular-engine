@@ -9,6 +9,7 @@
 #include "describe.h"
 #include "foundation/core/engine.h"
 #include "rendering/cubemaps.h"
+#include "rendering/ibl.h"
 #include "rendering/impostors.h"
 #include "rendering/lightProbes.h"
 #include "rendering/resources/material.h"
@@ -183,6 +184,69 @@ TEST_CASE(spread_cubemaps_come_one_at_a_time_and_keep_their_cubes) {
   CHECK(cubes() == std::vector<uint16_t>({kHalfOne + 1, kHalfOne + 4, kHalfOne + 5, kHalfOne + 6, kHalfOne + 9}));
   CHECK_EQ(glGetError(), GLenum(GL_NO_ERROR));
   maps.shutdown();
+}
+
+TEST_CASE(spread_cubemaps_keep_the_sky_when_the_array_grows) {
+  // The sky's layers are written into a bigger array when it is made, before probes are queued for it
+  const std::string dir = testing::tempDir("spread_cubemap_sky");
+  Cubemaps maps;
+  maps.setSpread(true);
+  ComponentManager &components = engine.getComponentManager();
+  constexpr uint16_t kIrradiance = kHalfOne + 40, kReflection = kHalfOne + 80;
+  const std::vector<uint16_t> irradiance(static_cast<size_t>(Ibl::kIrradianceSize) * Ibl::kIrradianceSize * 18,
+                                         kIrradiance);
+  GLuint reflections = 0;
+  glGenTextures(1, &reflections);
+  glBindTexture(GL_TEXTURE_CUBE_MAP, reflections);
+  for (int level = 0; level < Ibl::kPrefilterLevels; ++level) {
+    const int side = Ibl::kPrefilterSize >> level;
+    const std::vector<uint16_t> face(static_cast<size_t>(side) * side * 4, kReflection);
+    for (int f = 0; f < 6; ++f)
+      glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + f, level, GL_RGBA16F, side, side, 0, GL_RGBA, GL_HALF_FLOAT,
+                   face.data());
+  }
+  glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAX_LEVEL, Ibl::kPrefilterLevels - 1);
+  maps.setSky(&irradiance, reflections, 1);
+  const auto add = [&](int number) {
+    const Entity entity = engine.entities()
+                              .create("Cubemap")
+                              .withTransform(glm::vec3(20.0f * static_cast<float>(number), 0, 0), glm::vec3(0))
+                              .withComponent<Cubemap>()
+                              .build();
+    engine.get<Cubemap>(entity).bakedPath = cubemapFile(dir + "/" + std::to_string(number) + ".probe",
+                                                        static_cast<uint16_t>(kHalfOne + number));
+  };
+  // The first texel of a layer's first face at a level
+  const auto texelOf = [&](int layer, int level) {
+    glBindTexture(GL_TEXTURE_CUBE_MAP_ARRAY, maps.texture());
+    GLint side = 0, layers = 0;
+    glGetTexLevelParameteriv(GL_TEXTURE_CUBE_MAP_ARRAY, level, GL_TEXTURE_WIDTH, &side);
+    glGetTexLevelParameteriv(GL_TEXTURE_CUBE_MAP_ARRAY, level, GL_TEXTURE_DEPTH, &layers);
+    std::vector<uint16_t> texels(static_cast<size_t>(side) * side * layers * 4);
+    glGetTexImage(GL_TEXTURE_CUBE_MAP_ARRAY, level, GL_RGBA, GL_HALF_FLOAT, texels.data());
+    return texels[static_cast<size_t>(side) * side * layer * 6 * 4];
+  };
+  const auto settle = [&] {
+    return waitFor([&] {
+      maps.update(components);
+      return maps.waitingCount() == 0;
+    });
+  };
+  add(1);
+  CHECK(settle());
+  CHECK_EQ(texelOf(Cubemaps::kSkyLayer, Cubemaps::kSkyLevel), kIrradiance);
+  CHECK_EQ(texelOf(Cubemaps::kSkyReflectionLayer, 0), kReflection);
+  const int before = maps.totalLayerCount();
+  add(2);
+  add(3);
+  CHECK(settle());
+  CHECK(maps.totalLayerCount() > before); // a bigger array took over
+  CHECK_EQ(texelOf(Cubemaps::kSkyLayer, Cubemaps::kSkyLevel), kIrradiance);
+  CHECK_EQ(texelOf(Cubemaps::kSkyReflectionLayer, 0), kReflection);
+  CHECK(cubesOf(maps) == std::vector<uint16_t>({kHalfOne + 1, kHalfOne + 2, kHalfOne + 3}));
+  CHECK_EQ(glGetError(), GLenum(GL_NO_ERROR));
+  maps.shutdown();
+  glDeleteTextures(1, &reflections);
 }
 
 TEST_CASE(spread_light_probes_are_read_on_another_thread) {

@@ -405,6 +405,58 @@ TEST_CASE(closed_scene_leaves_no_models_or_textures_behind) {
   });
 }
 
+TEST_CASE(material_files_opened_ahead_go_when_their_scene_never_comes) {
+  const ClosedSceneFiles f = closedSceneFiles("materials_ahead");
+  const std::string sharedMaterial = f.dir + "/shared.mat.json";
+  const auto loaded = [&engine](const std::string &path) {
+    return resourcesOf(engine).loadedMaterialFile(path).has_value();
+  };
+  const std::vector<std::string> files = {f.dir + "/missing.mat.json", f.ownMaterial, sharedMaterial};
+  steps.step(0, [&engine, f] { engine.loadScene(f.hub); });
+  steps.step(4, [&engine, f, loaded, files, sharedMaterial] {
+    ResourceSystem &resources = resourcesOf(engine);
+    const uint32_t shared = resources.loadedMaterialFile(sharedMaterial).value_or(0);
+    size_t next = 0;
+    CHECK(resources.openMaterialFilesAhead(files, next, 0.0)); // past the one that cannot be read
+    CHECK_EQ(next, size_t(2));
+    CHECK(loaded(f.ownMaterial));
+    CHECK(!resources.openMaterialFilesAhead(files, next, 0.0)); // the hub's is open already
+    CHECK_EQ(next, size_t(3));
+    CHECK_EQ(resources.loadedMaterialFile(sharedMaterial).value_or(0), shared);
+    next = 0; // another area that names them finds them open
+    CHECK(!resources.openMaterialFilesAhead(files, next, 0.0));
+  });
+  steps.step(4, [&engine, f, loaded, sharedMaterial] { // the area never came
+    CHECK(!loaded(f.ownMaterial));
+    CHECK(!textureLoaded(engine, f.ownTexture));
+    CHECK(loaded(sharedMaterial));
+    CHECK(textureLoaded(engine, f.sharedTexture));
+    size_t next = 0;
+    CHECK(resourcesOf(engine).openMaterialFilesAhead({f.ownMaterial}, next, 0.0));
+    engine.loadSceneAdditive(f.area); // this time it does
+  });
+  steps.step(4, [&engine, f, loaded] {
+    CHECK(loaded(f.ownMaterial));
+    CHECK(textureLoaded(engine, f.ownTexture));
+    engine.unloadScene(f.area);
+  });
+  steps.step(4, [f, loaded] { CHECK(!loaded(f.ownMaterial)); });
+}
+
+TEST_CASE(material_files_opened_ahead_come_over_several_frames) {
+  const std::string dir = testing::tempDir("materials_budget");
+  std::vector<std::string> files;
+  for (int i = 0; i < 3; ++i)
+    files.push_back(writeFile(dir + "/" + std::to_string(i) + ".mat.json", "{\"roughness\": 0.5}"));
+  ResourceSystem &resources = resourcesOf(engine);
+  size_t next = 0;
+  for (size_t frame = 1; frame <= files.size(); ++frame) { // no time at all: one each
+    CHECK(resources.openMaterialFilesAhead(files, next, 0.0));
+    CHECK_EQ(next, frame);
+  }
+  CHECK(!resources.openMaterialFilesAhead(files, next, 0.0));
+}
+
 TEST_CASE(closed_scene_keeps_what_the_game_uses_or_may_bring_back) {
   const ClosedSceneFiles f = closedSceneFiles("closed_scene_kept");
   auto before = std::make_shared<size_t>(0);
