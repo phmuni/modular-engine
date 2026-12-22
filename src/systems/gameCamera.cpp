@@ -40,8 +40,19 @@ void GameCamera::follow(const GameEntity &target, const CameraRig &options) {
   rig.resolvedName = rig.target;
   rig.primed = false;
   rig.orbitYaw = rig.orbitPitch = 0.0f;
-  m_engine.getComponentManager().addInPlace<CameraRig>(camera) = rig;
   m_followRequest = rig; // for the next scene load
+  // The same target again, with other options: an orbiting camera keeps where the player turned it, and glides there
+  const CameraRig *before = m_engine.getComponentManager().tryGet<CameraRig>(camera);
+  if (before && before->orbit && rig.orbit && before->targetEntity == rig.targetEntity) {
+    rig.primed = before->primed;
+    rig.yaw = before->yaw;
+    rig.orbitYaw = before->orbitYaw;
+    rig.orbitPitch = before->orbitPitch;
+    rig.focus = before->focus;
+    rig.position = before->position;
+    rig.reach = before->reach;
+  }
+  m_engine.getComponentManager().addInPlace<CameraRig>(camera) = rig;
 }
 
 void GameCamera::applyRememberedFollow() {

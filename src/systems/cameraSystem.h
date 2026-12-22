@@ -86,6 +86,8 @@ private:
   bool inSight(const CameraRig &rig, Entity target, SystemManager &systemManager) const;
   void setLock(CameraRig &rig, Entity target, bool byTag);
   void updateLock(CameraRig &rig, float deltaTime, SystemManager &systemManager);
+  // How much of the way from `from` to `to` a camera goes before a wall, 1 for all of it
+  float clearShare(const CameraRig &rig, const glm::vec3 &from, const glm::vec3 &to, SystemManager &systemManager) const;
 
   // Finds the entity a rig follows by its name; false when there is none (yet)
   bool resolveRigTarget(CameraRig &rig, float deltaTime);

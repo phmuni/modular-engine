@@ -1633,6 +1633,7 @@ function camera.up() end
 ---@field positionSmoothing? number Same, for the position only (wins over smoothing)
 ---@field rotationSmoothing? number Same, for the target's facing and the point looked at (wins over smoothing)
 ---@field followRotation? boolean The offset turns with the target, staying behind it. Defaults to true; false keeps the offset in world axes
+---@field avoidWalls? boolean Comes closer when a wall (a static or kinematic body, or terrain) is between the target and the camera, and goes back smoothly when it is clear. Defaults to false
 ---@field orbit? boolean Turns around the target with the mouse (while the cursor is captured, or the right button is held) and the gamepad's right stick
 ---@field orbitSensitivity? number Degrees per pixel of mouse movement. Defaults to 0.15
 ---@field orbitSpeed? number Degrees per second at full stick. Defaults to 120
@@ -1643,7 +1644,8 @@ function camera.up() end
 ---@field lockLostSight? number Seconds out of sight (behind a wall) before the lock lets go. Defaults to 2
 
 ---Makes the active camera trail an entity, from behind, after physics and scripts have moved it (so it does not
----jitter). Replaces the camera's follow settings. It stands aside while the free camera in Settings is on, and
+---jitter). Replaces the camera's follow settings and lets a lock-on go; for the target it already follows, an orbiting
+---camera keeps its direction. It stands aside while the free camera in Settings is on, and
 ---camera.lookAt in the same frame wins. It survives engine.loadScene: the request (target name and options) is put on the
 ---new scene's camera, found by name, unless that camera has a CameraRig of its own in the scene file, which wins (the
 ---request stays for later scenes). camera.stopFollow forgets it.

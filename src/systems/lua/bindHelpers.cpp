@@ -454,6 +454,7 @@ CameraRig LuaBindings::cameraRigOptions(const sol::optional<sol::table> &options
   rig.positionSmoothing = o.get_or("positionSmoothing", smoothing);
   rig.rotationSmoothing = o.get_or("rotationSmoothing", smoothing);
   rig.followRotation = o.get_or("followRotation", rig.followRotation);
+  rig.avoidWalls = o.get_or("avoidWalls", rig.avoidWalls);
   rig.orbit = o.get_or("orbit", rig.orbit);
   rig.orbitSensitivity = o.get_or("orbitSensitivity", rig.orbitSensitivity);
   rig.orbitSpeed = o.get_or("orbitSpeed", rig.orbitSpeed);

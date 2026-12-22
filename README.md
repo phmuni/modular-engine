@@ -642,7 +642,8 @@ Lua has one thing C++ cannot copy, coroutines: `wait` suspends a function that w
 
 A `CameraRig` component on the active camera's entity makes the camera trail another entity, found by its name. The
 offset is in the target's frame (x to its right, y up, z behind it), `lookAhead` looks in front of it, the smoothing
-times (seconds to catch up, 0 for rigid) calm position and turning, and `orbit` turns around the target with the mouse
+times (seconds to catch up, 0 for rigid) calm position and turning, `avoidWalls` (off by default) brings the camera closer when
+a wall, a static or kinematic body or terrain, is between it and the target, and `orbit` turns around the target with the mouse
 (while it is captured, or with the right button) and the gamepad's right stick. The rig is saved in scene files and
 edited in the Properties panel, or set up from code (the same fields; it adds a rig to the active camera):
 

@@ -4989,6 +4989,9 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
         ImGui::DragFloat("Position smoothing##rig", &rig.positionSmoothing, 0.01f, 0.0f, 5.0f, "%.2f s");
         ImGui::DragFloat("Rotation smoothing##rig", &rig.rotationSmoothing, 0.01f, 0.0f, 5.0f, "%.2f s");
         ImGui::Checkbox("Turns with the target##rig", &rig.followRotation);
+        ImGui::Checkbox("Avoid walls##rig", &rig.avoidWalls);
+        if (ImGui::IsItemHovered())
+          ImGui::SetTooltip("Comes closer when a wall is between it and the target");
         ImGui::Checkbox("Orbit (mouse, right stick)##rig", &rig.orbit);
         if (rig.orbit) {
           ImGui::DragFloat("Mouse sensitivity##rig", &rig.orbitSensitivity, 0.005f, 0.01f, 2.0f, "%.3f");

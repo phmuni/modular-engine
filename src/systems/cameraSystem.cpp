@@ -5,6 +5,7 @@
 #include "foundation/core/config.h"
 #include "components/name.h"
 #include "components/parent.h"
+#include "components/rigidBody.h"
 #include "components/tags.h"
 #include "systems/physicsSystem.h"
 #include "components/transform.h"
@@ -53,6 +54,14 @@ void CameraSystem::setEditorNavigation(bool editing, bool editorShown) {
 bool CameraSystem::canNavigate(const StateSystem &state) const {
   return (m_editing && m_editorShown) || state.isToggled(Toggle::FreeCamera);
 }
+
+namespace {
+// CameraRig::avoidWalls
+constexpr float kWallPivot = 0.6f;    // the wall is looked for from this far above the target's position
+constexpr float kWallMargin = 0.25f;  // kept from a wall
+constexpr float kWallNearest = 0.4f;  // it never comes closer to the target than this
+constexpr float kWallRelease = 0.25f; // seconds to go back once it is clear
+} // namespace
 
 bool CameraSystem::resolveRigTarget(CameraRig &rig, float deltaTime) {
   if (rig.targetEntity != -1 && rig.resolvedName == rig.target && m_componentManager.has<Transform>(rig.targetEntity))
@@ -157,14 +166,21 @@ void CameraSystem::updateRigs(float deltaTime, SystemManager &systemManager) {
 
   rig->position = rig->primed ? glm::mix(rig->position, wantedPosition, blend(rig->positionSmoothing)) : wantedPosition;
   rig->focus = rig->primed ? glm::mix(rig->focus, wantedFocus, blend(rig->rotationSmoothing)) : wantedFocus;
+  glm::vec3 place = rig->position;
+  if (rig->avoidWalls) {
+    const glm::vec3 from = target.position + glm::vec3(0.0f, kWallPivot, 0.0f);
+    const float clear = clearShare(*rig, from, rig->position, systemManager);
+    rig->reach = rig->primed && clear > rig->reach ? glm::mix(rig->reach, clear, blend(kWallRelease)) : clear;
+    place = glm::mix(from, rig->position, rig->reach);
+  }
   rig->primed = true;
 
-  if (glm::distance(rig->position, rig->focus) > 1e-4f) { // a camera on its target has no direction
+  if (glm::distance(place, rig->focus) > 1e-4f) { // a camera on its target has no direction
     glm::vec3 offset(0.0f); // a camera relative to its own Transform keeps the place it is given relative to that
     if (cam->isRelative)
       if (const Transform *own = m_componentManager.tryGet<Transform>(entity))
         offset = own->position;
-    cam->lookAt(rig->position - offset, rig->focus - offset);
+    cam->lookAt(place - offset, rig->focus - offset);
   }
 }
 
@@ -322,6 +338,24 @@ bool CameraSystem::inSight(const CameraRig &rig, Entity target, SystemManager &s
     return root != ownRoot && root != targetRoot;
   };
   return !systemManager.getSystem<PhysicsSystem>().raycast(eye, line / distance, distance, other);
+}
+
+float CameraSystem::clearShare(const CameraRig &rig, const glm::vec3 &from, const glm::vec3 &to,
+                               SystemManager &systemManager) const {
+  const float distance = glm::distance(from, to);
+  if (distance <= kWallNearest || !systemManager.hasSystem<PhysicsSystem>())
+    return 1.0f;
+  const Entity ownRoot = rootOf(m_componentManager, rig.targetEntity);
+  QueryOptions options;
+  options.accept = [&](Entity entity) {
+    const RigidBody *body = m_componentManager.tryGet<RigidBody>(entity); // (terrain has none)
+    return (!body || (body->type != BodyType::Dynamic && !body->sensor)) && rootOf(m_componentManager, entity) != ownRoot;
+  };
+  // A sphere and not a ray: the camera sees as much as its near plane is wide, also along a wall
+  const PhysicsSystem &physics = systemManager.getSystem<PhysicsSystem>();
+  options.layerMask = physics.withoutRagdolls(); // (they say they are their character, which has no RigidBody)
+  const std::vector<RayHit> hits = physics.sweepCapsule(from, from, to, to, kWallMargin, options);
+  return hits.empty() ? 1.0f : std::max(hits.front().distance, kWallNearest) / distance;
 }
 
 Entity CameraSystem::findLockTarget(const CameraRig &rig, int direction, SystemManager &systemManager) const {

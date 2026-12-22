@@ -91,6 +91,7 @@ public:
   void adoptShapes(PreparedShapes &prepared); // waits for the work if it is not done
   size_t shapeBuildCount() const;             // shapes built when their body was, not found ready
   size_t sharedShapeCount() const;            // model shapes kept now
+  uint32_t withoutRagdolls() const;           // a QueryOptions::layerMask of every layer but the ragdolls'
   // Removes every body and character; they are created again from the components on the next update. For when the
   // entities were replaced wholesale (the editor's Stop).
   void reset();

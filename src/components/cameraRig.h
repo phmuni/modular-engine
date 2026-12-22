@@ -20,6 +20,10 @@ struct CameraRig {
   float rotationSmoothing = 0.0f; // the same for the target's facing and the point looked at
   bool followRotation = true;     // the offset turns with the target (behind it); off: the offset is in world axes
 
+  // Comes closer when a wall (a static or kinematic body, or terrain) is between the target and where it should be, at
+  // once, and goes back smoothly when it is clear. Characters and loose things do not move it.
+  bool avoidWalls = false;
+
   // Orbit: turn around the target with the mouse (while the cursor is captured, or the right button is held) and
   // the gamepad's right stick, on top of the target's own facing
   bool orbit = false;
@@ -44,7 +48,8 @@ struct CameraRig {
   float retryTimer = 0.0f;  // between searches for a target that is not there
   float yaw = 0.0f;         // the facing the camera follows (degrees), smoothed
   glm::vec3 focus{0.0f};    // the point looked at, smoothed
-  glm::vec3 position{0.0f}; // where the camera is, smoothed
+  glm::vec3 position{0.0f}; // where the camera is, smoothed (before avoidWalls)
+  float reach = 1.0f;       // avoidWalls: how much of the way from the target to `position` it goes
   float orbitYaw = 0.0f;
   float orbitPitch = 0.0f;
   Entity lockEntity = -1;    // the lock-on target, -1 for none

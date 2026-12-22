@@ -1872,6 +1872,10 @@ glm::quat alignUpTo(const glm::vec3 &axis) {
 }
 } // namespace
 
+uint32_t PhysicsSystem::withoutRagdolls() const {
+  return CollisionLayers::kAllLayers & ~(1u << m_impl->layers.resolve("ragdoll"));
+}
+
 std::vector<RayHit> PhysicsSystem::sweepCapsule(const glm::vec3 &fromStart, const glm::vec3 &fromTip,
                                                 const glm::vec3 &toStart, const glm::vec3 &toTip, float radius,
                                                 const QueryOptions &options) const {
