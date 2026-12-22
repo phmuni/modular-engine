@@ -171,7 +171,8 @@ public:
   bool isCharacterEnabled(Entity entity) const;
   // A character that is carried goes where its Transform is put and nowhere else: no gravity, no `move`, nothing stops
   // it. Its body stays in the world (blows and rays that found it still do). Used while an agent crosses a NavLink.
-  void setCharacterCarried(Entity entity, bool carried);
+  // With `walking`, the velocity it is carried at, it is told as on the ground and moving so; else as in the air, still.
+  void setCharacterCarried(Entity entity, bool carried, const std::optional<glm::vec3> &walking = std::nullopt);
 
   // ---- Ragdolls ----
   // Bodies that are not components: a jointed set of capsules for one entity (the character that falls limp), made and

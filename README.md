@@ -1060,7 +1060,8 @@ end
   radius away from edges, so put them a little inside. The far end must be in the same tile of the map as the near one or
   in one beside it: up to 12.8 units always is, at the default cell size. A longer link is warned about and ignored.
 - **Types:** `jump` goes over an arc that clears the higher end by `jumpHeight`, in the time a thrown body takes; `climb`
-  is a straight line at half the agent's `maxSpeed`; `walk` one at its speed. `duration` sets the seconds instead.
+  is a straight line at half the agent's `maxSpeed`; `walk` one at its speed, on its feet: `onGround` stays true and
+  `velocity` is the walk's, so the walking animation goes on (over the others it is off the ground). `duration` sets the seconds instead.
 - **`manual`:** the engine stops at the link, calls `"start"`, and the agent's script sets its position (neither gravity nor `move`
   moves it) until it calls `self:finishNavLink()`. `entity:teleport` ends the crossing too.
 - **Changing it:** a link added, moved, changed, disabled (`enabled`) or removed has its tile of the map made again in the

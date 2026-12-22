@@ -210,6 +210,33 @@ TEST_CASE(nav_link_climbs_and_drops_between_heights) {
               });
 }
 
+TEST_CASE(nav_link_walk_keeps_the_character_on_its_feet) {
+  twoFloors(engine);
+  NavLink walk;
+  walk.type = NavLinkType::Walk;
+  linkAcross(engine, 0.0f, walk);
+  GameEntity agent = walker(engine, -5);
+  const auto seen = watch(engine);
+  steps.step(3, [&engine, agent]() mutable {
+    CHECK(buildMap(engine));
+    CHECK(agent.moveTo(glm::vec3(8, 0, 0)));
+  });
+  steps.until([seen] { return seen->events.size() == 1; }, "it is on the link", 300);
+  auto frames = std::make_shared<int>(0);
+  steps.until(
+      [&engine, agent, seen, frames] {
+        if (seen->events.size() == 2)
+          return true;
+        const CharacterController *character = engine.tryGet<CharacterController>(agent.id());
+        if (++*frames > 1) { // (the first is where it starts from)
+          CHECK(character->onGround);
+          CHECK_NEAR(character->velocity.x, 3.5f, 0.2f);
+        }
+        return false;
+      },
+      "it is over", 300, [frames] { CHECK(*frames > 30); });
+}
+
 TEST_CASE(nav_link_manual_is_the_scripts_until_it_says_so) {
   twoFloors(engine);
   NavLink manual;

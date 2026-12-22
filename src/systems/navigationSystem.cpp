@@ -1177,6 +1177,12 @@ void NavigationSystem::crossLink(Entity entity, float deltaTime) {
     return;
   }
 
+  // Over a Walk link it is still on its feet: its animation goes on as on the ground
+  const auto carry = [&](const glm::vec3 &velocity) {
+    m_physics.setCharacterCarried(
+        entity, true, crossing.settings.type == NavLinkType::Walk ? std::optional<glm::vec3>(velocity) : std::nullopt);
+  };
+
   crossing.time += deltaTime;
   if (!crossing.started) {
     if (!record.active) { // told to stop before it left the ground
@@ -1212,12 +1218,13 @@ void NavigationSystem::crossLink(Entity entity, float deltaTime) {
     crossing.from = crossing.last = feet;
     crossing.time = 0.0f;
     crossing.seconds = navLinkSeconds(crossing.settings, feet, crossing.to, settings.maxSpeed);
-    m_physics.setCharacterCarried(entity, true); // a manual one too: the script places it, nothing pulls it down
+    carry(glm::vec3(0.0f)); // a manual one too: the script places it, nothing pulls it down
     m_linkEvents.push_back({entity, crossing.link, true});
     return;
   }
   if (crossing.settings.manual) {
     record.velocity = (feet - crossing.last) / deltaTime;
+    carry(record.velocity);
     record.velocity.y = 0.0f;
     crossing.last = feet;
     return;
@@ -1230,6 +1237,7 @@ void NavigationSystem::crossLink(Entity entity, float deltaTime) {
   crossing.last = navLinkPoint(crossing.settings, crossing.from, crossing.to, part);
   transform.position = crossing.last + up;
   record.velocity = (crossing.to - crossing.from) / crossing.seconds;
+  carry(record.velocity);
   record.velocity.y = 0.0f;
   faceAlong(settings, transform, record.velocity, deltaTime);
   if (part >= 1.0f)

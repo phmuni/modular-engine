@@ -659,7 +659,7 @@ struct PhysicsSystem::Impl {
   std::unordered_map<Entity, CharacterRecord> characters;
   bool interpolation = false;
   std::unordered_set<Entity> disabledCharacters; // controllers that are off (see setCharacterEnabled)
-  std::unordered_set<Entity> carriedCharacters;  // (see setCharacterCarried)
+  std::unordered_map<Entity, std::optional<glm::vec3>> carriedCharacters; // (see setCharacterCarried)
 
   struct RagdollRecord {
     Entity owner = -1;
@@ -989,7 +989,7 @@ struct PhysicsSystem::Impl {
     for (auto it = disabledCharacters.begin(); it != disabledCharacters.end();) // a gone entity's number may be reused
       it = componentManager.has<CharacterController>(*it) ? std::next(it) : disabledCharacters.erase(it);
     for (auto it = carriedCharacters.begin(); it != carriedCharacters.end();)
-      it = componentManager.has<CharacterController>(*it) ? std::next(it) : carriedCharacters.erase(it);
+      it = componentManager.has<CharacterController>(it->first) ? std::next(it) : carriedCharacters.erase(it);
 
     componentManager.forEachComponent<RigidBody>([&](Entity entity, RigidBody &body) {
       const Transform *transform = componentManager.tryGet<Transform>(entity);
@@ -1546,9 +1546,12 @@ struct PhysicsSystem::Impl {
       Transform &transform = componentManager.get<Transform>(entity);
       CharacterController &controller = componentManager.get<CharacterController>(entity);
       transform.position = toGlm(JPH::Vec3(record.character->GetPosition()));
-      controller.onGround = carriedCharacters.count(entity) == 0 &&
-                            record.character->GetGroundState() == JPH::CharacterVirtual::EGroundState::OnGround;
+      controller.onGround = record.character->GetGroundState() == JPH::CharacterVirtual::EGroundState::OnGround;
       controller.velocity = toGlm(record.character->GetLinearVelocity());
+      if (const auto carried = carriedCharacters.find(entity); carried != carriedCharacters.end()) {
+        controller.onGround = carried->second.has_value();
+        controller.velocity = carried->second.value_or(glm::vec3(0.0f));
+      }
       record.motion.advance({transform.position, {}});
       record.written = transform;
     }
@@ -2133,9 +2136,9 @@ void PhysicsSystem::setCharacterEnabled(Entity entity, bool enabled) {
   }
 }
 
-void PhysicsSystem::setCharacterCarried(Entity entity, bool carried) {
+void PhysicsSystem::setCharacterCarried(Entity entity, bool carried, const std::optional<glm::vec3> &walking) {
   if (carried)
-    m_impl->carriedCharacters.insert(entity);
+    m_impl->carriedCharacters[entity] = walking;
   else
     m_impl->carriedCharacters.erase(entity);
 }
