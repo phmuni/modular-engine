@@ -25,7 +25,7 @@ using json = nlohmann::json;
 
 namespace {
 const char *kInstructions =
-    "This server is the modular-engine editor that is open on this machine, with the user's project loaded. Use it to "
+    "This server is the Keep editor that is open on this machine, with the user's project loaded. Use it to "
     "see and change the live engine: get_state first; list_entities / get_entity to read the scene; set_components, "
     "create_entity, delete_entity to edit it (each edit is one undo step in the editor, and marks the scene unsaved "
     "until scene{action:'save'}); run_lua to call any of the game's Lua API (types/engine.lua in a Lua project) and "
@@ -240,7 +240,7 @@ void appendBytes(void *context, void *data, int size) {
 
 McpService::McpService(Engine &engine) : m_engine(engine) {
   m_protocol = std::make_unique<McpProtocol>(
-      "modular-engine", "1.0", kInstructions, tools(),
+      "keep", "1.0", kInstructions, tools(),
       [this](const std::string &tool, const json &arguments) { return call(tool, arguments); });
 }
 
@@ -251,10 +251,13 @@ int McpService::projectPort(const std::string &mcpJsonPath) {
   if (!file)
     return 0;
   const json config = json::parse(file, nullptr, false);
-  if (!config.is_object() || !config.contains("mcpServers") || !config["mcpServers"].is_object() ||
-      !config["mcpServers"].contains("modular-engine") || !config["mcpServers"]["modular-engine"].is_object())
+  if (!config.is_object() || !config.contains("mcpServers") || !config["mcpServers"].is_object())
     return 0;
-  const json &server = config["mcpServers"]["modular-engine"];
+  const json &servers = config["mcpServers"];
+  const char *name = servers.contains("keep") ? "keep" : "modular-engine"; // a project from before the engine was Keep
+  if (!servers.contains(name) || !servers[name].is_object())
+    return 0;
+  const json &server = servers[name];
   if (!server.contains("url") || !server["url"].is_string())
     return 0;
   // http://127.0.0.1:<port>/mcp

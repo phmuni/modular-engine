@@ -74,7 +74,7 @@ struct Converter {
   fs::path folder; // the file's
   std::string stem;
   FbxConversion &result;
-  json root = {{"asset", {{"version", "2.0"}, {"generator", "modular-engine fbx"}}}};
+  json root = {{"asset", {{"version", "2.0"}, {"generator", "Keep fbx"}}}};
   std::vector<uint8_t> bytes;
   std::unordered_map<const ufbx_node *, int> nodes;
   std::unordered_map<std::string, int> images; // by what they are: a texture two materials use is written once

@@ -1,5 +1,5 @@
 {
-  "format": "modular-engine-scene",
+  "format": "keep-scene",
   "version": 2,
   "entities": [
     { "name": "Chest", "id": "chest001", "components": { "Transform": { "position": [1, 0, 0] } } },

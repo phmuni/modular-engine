@@ -2,6 +2,7 @@
 // Window system implementation for managing the SDL window, OpenGL context, and handling window-related events
 
 #include "systems/windowSystem.h"
+#include "systems/editor/keepStyle.h"
 #include "foundation/core/logger.h"
 #include <algorithm>
 
@@ -29,11 +30,12 @@ bool WindowSystem::initialize(float screenWidth, float screenHeight) {
   SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN;
   if (s_highDensity)
     flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
-  m_window = SDL_CreateWindow("Engine", static_cast<int>(screenWidth), static_cast<int>(screenHeight), flags);
+  m_window = SDL_CreateWindow("Keep", static_cast<int>(screenWidth), static_cast<int>(screenHeight), flags);
   if (!m_window) {
     LOG_E("[Window System] Failed to create the window: %s", SDL_GetError());
     return false;
   }
+  KeepStyle::setWindowIcon(m_window);
 
   // Where window units are pixels on a scaled display (Windows at 150 %), the default size would be a small window
   // there: grow it by the scale, but keep it inside the screen. Not when the game asked for a size of its own.

@@ -82,6 +82,6 @@
       }
     }
   ],
-  "format": "modular-engine-scene",
+  "format": "keep-scene",
   "version": 2
 }

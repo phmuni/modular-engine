@@ -561,12 +561,12 @@ TEST_CASE(light_old_scene_files_keep_their_sun_shadow) {
     return dir + "/" + name;
   };
   const std::string sun = R"({"type":"directional","direction":[0,-1,0],"castShadows":false})";
-  const std::string old = write("old.json", R"({"format":"modular-engine-scene","version":3,"entities":[
+  const std::string old = write("old.json", R"({"format":"keep-scene","version":3,"entities":[
     {"name":"Lamp","components":{"Transform":{},"Light":{"type":"point","castShadows":false}}},
     {"name":"Dark","components":{"Transform":{},"Light":{"type":"directional","intensity":0,"castShadows":false}}},
     {"name":"First","components":{"Transform":{},"Light":)" + sun + R"(}},
     {"name":"Second","components":{"Transform":{},"Light":)" + sun + R"(}}]})");
-  const std::string current = write("current.json", R"({"format":"modular-engine-scene","version":4,"entities":[
+  const std::string current = write("current.json", R"({"format":"keep-scene","version":4,"entities":[
     {"name":"Off","components":{"Transform":{},"Light":)" + sun + R"(}},
     {"name":"NoKey","components":{"Transform":{},"Light":{"type":"directional"}}}]})");
   engine.loadScene(old);

@@ -2,28 +2,28 @@
    file only adds what is particular to them. */
 
 .card.hero { width: 420dp; padding: 34dp 40dp 30dp; }
-.title.big { font-size: 52dp; letter-spacing: 8dp; margin-bottom: 8dp; }
+.title.big { font-size: 54dp; margin-bottom: 8dp; }
 .subtitle {
 	margin-bottom: 26dp;
 	font-size: 14dp;
 	letter-spacing: 1dp;
-	color: #8fb4c8;
+	color: #a7aab0;
 }
 
 /* The score on the game over screen */
 .score {
 	margin-bottom: 6dp;
 	font-size: 64dp;
+	font-family: Keep Round;
 	font-weight: bold;
-	color: #ffc840;
-	font-effect: glow(0dp 8dp 0dp 0dp #ffc84099);
+	color: #f2f2f4;
 }
 .unit {
 	margin-left: 12dp;
 	font-size: 16dp;
 	letter-spacing: 3dp;
 	text-transform: uppercase;
-	color: #8fb4c8;
+	color: #a7aab0;
 }
 .best {
 	margin: 4dp 0 22dp;
@@ -31,7 +31,7 @@
 	font-weight: bold;
 	letter-spacing: 3dp;
 	text-transform: uppercase;
-	color: #8fb4c8;
+	color: #a7aab0;
 }
 .best span { color: #ffffff; }
 /* At the bottom of a card (the main menu), under the buttons */
@@ -40,7 +40,7 @@
 /* --- Loading ------------------------------------------------------------------------------------------------- */
 
 /* Covers the game: the scene behind it is about to be replaced */
-body.opaque { background-color: #02040c; }
+body.opaque { background-color: #1b1c1f; }
 
 .bar {
 	height: 8dp;
@@ -51,8 +51,7 @@ body.opaque { background-color: #02040c; }
 .fill {
 	height: 8dp;
 	border-radius: 4dp;
-	decorator: horizontal-gradient(#3ee8ff #8f7bff);
-	box-shadow: #3ee8ff88 0 0 10dp 0;
+	background-color: #e8e8ea;
 }
 
 /* Goes on by itself, whatever the progress is */

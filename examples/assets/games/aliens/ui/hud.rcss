@@ -5,7 +5,7 @@ span { display: inline; }
 body {
 	width: 100%;
 	height: 100%;
-	font-family: LatoLatin;
+	font-family: Inter;
 	font-size: 16dp;
 	color: #e8f6ff;
 	/* The HUD never takes clicks */

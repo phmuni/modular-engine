@@ -327,7 +327,7 @@ TEST_CASE(audio_occlusion_survives_a_scene_file) {
 
     std::ofstream out(badScene);
     out << R"({
-      "format": "modular-engine-scene",
+      "format": "keep-scene",
       "version": 2,
       "entities": [
         {

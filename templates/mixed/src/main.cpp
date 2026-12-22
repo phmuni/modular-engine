@@ -1,4 +1,4 @@
-// MyGame: a starting point for a game on modular-engine in C++ and Lua. Walk with W A S D (or a gamepad's left
+// MyGame: a starting point for a game on Keep in C++ and Lua. Walk with W A S D (or a gamepad's left
 // stick), jump with Space (or its bottom button), push the crates around and pick up the gold coins.
 //
 // C++ does the player (below); Lua does the rules: the main menu and the game over screen (assets/ui), the coins,

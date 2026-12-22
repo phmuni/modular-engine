@@ -73,7 +73,7 @@ def main():
     ]
 
     gltf = {
-        "asset": {"version": "2.0", "generator": "modular-engine tools/generateRootMotionTestModel.py"},
+        "asset": {"version": "2.0", "generator": "Keep tools/generateRootMotionTestModel.py"},
         "scene": 0,
         "scenes": [{"nodes": [0, 1]}],
         "nodes": nodes,

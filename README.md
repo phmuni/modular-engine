@@ -1,8 +1,13 @@
 <div align="center">
 
-# Modular Engine
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/keep-logo-dark.svg">
+    <img src="docs/images/keep-logo-light.svg" alt="Keep" width="360">
+  </picture>
+</h1>
 
-**A modular 3D graphics engine built with modern C++**
+**A complete 3D engine, built in C++.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![C++](https://img.shields.io/badge/C%2B%2B-Modern-00599C?logo=c%2B%2B)](https://isocpp.org/)
@@ -171,8 +176,8 @@ The engine is built on the **Entity-Component-System (ECS)** pattern, which sepa
 **Clone the repository:**
 
 ```bash
-git clone https://github.com/phmuni/modular-engine.git
-cd modular-engine
+git clone https://github.com/phmuni/keep.git
+cd keep
 ```
 
 Bundled dependencies (ImGui, glad, stb_image, Tiny_Obj, tinygltf) live in `external/`. SDL3, GLM, nlohmann/json, miniaudio, RmlUi and FreeType are fetched automatically by CPM at configure time (internet required on first build).
@@ -184,7 +189,7 @@ Bundled dependencies (ImGui, glad, stb_image, Tiny_Obj, tinygltf) live in `exter
 ## Project Structure
 
 ```
-modular-engine/
+keep/
 ├── src/                        # Source and header files
 │   ├── components/             # ECS component definitions and their JSON form for scene files
 │   ├── foundation/             # Core engine, ECS, config and file caches
@@ -305,7 +310,7 @@ References and baselines describe this machine's GPU, speed and build type, so t
 `tests/` holds tests of the game API itself (entity handles, `engine.create`, prefabs, tags, timers, `wait`, tweens, the camera rig, physics, navigation, saved data, UI helpers, text and mouse input). Each one is a start of `bin/engine_tests`, which opens a window, runs the test on fixed 1/60 s frames (`--deterministic`) and exits non-zero when a check fails or the test hangs. Lua tests are scripts in `tests/lua`; C++ tests are `TEST_CASE`s in `tests/cpp` that drive `Engine` through the same facades.
 
 ```bash
-cmake -B build -DMODULAR_ENGINE_BUILD_TESTS=ON && cmake --build build --target engine_tests
+cmake -B build -DKEEP_BUILD_TESTS=ON && cmake --build build --target engine_tests
 python3 tools/run_tests.py                 # all of them, in parallel (the CPU count, at most 8): exit code 1 if any fails, failures print their output
 python3 tools/run_tests.py tags camera     # only tests whose name contains one of these words
 python3 tools/run_tests.py -j 1 -v         # one at a time, with the output of passing tests too
@@ -428,8 +433,8 @@ editor. It is made from the example template's files listed in [`templates/empty
 with `templates/empty/<lua|cpp|mixed>` over them, so the example's other files never end up in it.
 
 A Lua project is `project.json` (its name, start scene, game script and input file, and optionally its collision `layers` and `window`), `assets/`, and `bin/` with the
-runner named after the game. A C++ project's `CMakeLists.txt` points at this checkout (`MODULAR_ENGINE_DIR`; left
-empty, the engine is downloaded from GitHub) and builds `src/*.cpp` with `modular_engine_add_game(...)`. Either way
+runner named after the game. A C++ project's `CMakeLists.txt` points at this checkout (`KEEP_DIR`; left
+empty, the engine is downloaded from GitHub) and builds `src/*.cpp` with `keep_add_game(...)`. Either way
 `bin/` holds `bin/engine-assets` (the engine's shaders, fonts and basic models) and SDL's library, asset paths are
 written relative to `assets/` (`"prefabs/coin.json"`, in C++ and Lua alike; the older `"../assets/..."`, relative to the
 executable, works too), and the folder is the whole game, runnable from anywhere. Every game
@@ -447,20 +452,20 @@ your Debug `build/` and `bin/` are left alone. A Lua project gets the engine's p
 An exported game is the one players get: it has no editor (F2), no debug keys but `F5` (stats) and `F12` (a
 screenshot), no script error banner (errors still go to the log) and takes no engine options on its command line
 (`--script`, `--benchmark`, `--edit`...: they are all left to the game). A C++ game is built with
-`-DMODULAR_ENGINE_DEVELOPER_TOOLS=OFF`; a Lua game runs on `runner-player`, which has them off whatever its
+`-DKEEP_DEVELOPER_TOOLS=OFF`; a Lua game runs on `runner-player`, which has them off whatever its
 `project.json` says (the development runner reads `"developerTools": false` there, which Export writes too). Games can do the
 same with their own cheats: `engine.developerTools()` (C++ `Engine::developerTools()`) is false there. On Windows the
 program opens no console window. On macOS the result is `<Name>.app` (the program and SDL in
 `Contents/MacOS`, `assets/` and `project.json` in `Contents`, `engine-assets` in `Contents/Resources`, which is where
 SDL says an app's files are); elsewhere a `<Name>/` folder with `bin/` and `assets/`.
 The texture and mesh caches normally go in `bin/cache`; inside an `.app` they go to
-`~/Library/Application Support/modular-engine/<Name>/cache` instead. The app is signed ad hoc, enough to run on this
+`~/Library/Application Support/Keep/<Name>/cache` instead. The app is signed ad hoc, enough to run on this
 Mac; to give it to others it needs your own Apple signing and notarization.
 
 **Without a compiler**: `python3 tools/package_engine.py` builds the launcher and runner in Release and gathers
-`dist/modular-engine-<platform>/` (`bin/launcher`, `bin/runner`, `templates`, this README and the LICENSE). Whoever gets
+`dist/keep-<platform>/` (`bin/launcher`, `bin/runner`, `templates`, this README and the LICENSE). Whoever gets
 that folder creates, plays and exports Lua projects with its launcher, with no toolchain and no sources. A C++ project
-made from it has an empty `MODULAR_ENGINE_DIR`, so it downloads the engine from GitHub when built.
+made from it has an empty `KEEP_DIR`, so it downloads the engine from GitHub when built.
 
 C++ builds need CMake and a compiler. The launcher looks for `cmake` on the `PATH`, then in the usual places (Homebrew,
 CMake.app, `C:\Program Files\CMake`), so it also works when opened from the Finder, which does not pass the shell's
@@ -2015,7 +2020,7 @@ A material file (`assets/materials/*.mat.json`) holds a shader with its values, 
 
 ```json
 {
-  "format": "modular-engine-material", "version": 1,
+  "format": "keep-material", "version": 1,
   "shader": "shaders/examples/water.glsl", "shaderParams": {"waveHeight": 0.4},
   "color": [1, 1, 1, 1],
   "textures": {"diffuse": "textures/brick_albedo.png", "normal": "textures/brick_normal.png",
@@ -2306,7 +2311,7 @@ A scene file is JSON with one object per entity: its name and its components. Mi
 
 ```json
 {
-  "format": "modular-engine-scene",
+  "format": "keep-scene",
   "version": 3,
   "entities": [
     {
@@ -2380,7 +2385,7 @@ file of its own, and the scene they belong to lists them in its `areas` (format 
 
 ```json
 {
-  "format": "modular-engine-scene", "version": 3,
+  "format": "keep-scene", "version": 3,
   "focus": "Knight", "loadDistance": 30, "unloadDistance": 50,
   "areas": [
     { "scene": "games/knight/scenes/streaming/hub.json", "load": "always" },
@@ -2560,7 +2565,7 @@ void update(Engine& engine, float dt) override {
 </rml>
 ```
 
-RCSS has no default style sheet, so give `div` a `display: block`. Lato is loaded as `font-family: LatoLatin`; `engine.loadUIFont` adds others. Clicks and key presses the UI uses don't reach the game, and `pointer-events: none` lets clicks pass through HUD areas. `F9` opens RmlUi's debugger to inspect elements and see style errors. The UI layer is drawn without MSAA and composited as it is: RmlUi's own multisampled layer, resolved with a blit, cost 0.6 ms a frame on macOS even for a four-pixel document (the edges of rounded boxes are the only visible difference), so `CMakeLists.txt` patches two lines of RmlUi's GL3 renderer at configure time. Lua can change a document's elements by id (`ui.text`, `ui.class`, `ui.style`), or bind it to a data model of its own (next section). The Space Aliens HUD ([`examples/assets/games/aliens/ui/hud.rml`](examples/assets/games/aliens/ui/hud.rml), driven by `game.lua`) is a complete example of the second, with its menus beside it.
+RCSS has no default style sheet, so give `div` a `display: block`. `font-family: Inter` and, for titles, `Keep Round` (bold) are loaded, and `LatoLatin` for older documents; `engine.loadUIFont` adds others. Clicks and key presses the UI uses don't reach the game, and `pointer-events: none` lets clicks pass through HUD areas. `F9` opens RmlUi's debugger to inspect elements and see style errors. The UI layer is drawn without MSAA and composited as it is: RmlUi's own multisampled layer, resolved with a blit, cost 0.6 ms a frame on macOS even for a four-pixel document (the edges of rounded boxes are the only visible difference), so `CMakeLists.txt` patches two lines of RmlUi's GL3 renderer at configure time. Lua can change a document's elements by id (`ui.text`, `ui.class`, `ui.style`), or bind it to a data model of its own (next section). The Space Aliens HUD ([`examples/assets/games/aliens/ui/hud.rml`](examples/assets/games/aliens/ui/hud.rml), driven by `game.lua`) is a complete example of the second, with its menus beside it.
 
 #### Data models in Lua
 
@@ -3024,7 +3029,7 @@ project's and the player's choices and use the defaults.
 
 A small key-value store keeps a game's progress (level reached, best score, unlocked items) and settings between runs.
 It is a JSON file, `save.json`, in the user's preferences folder for the game (on macOS
-`~/Library/Application Support/modular-engine/<game>/`; SDL picks the folder on each system). Name the game once at
+`~/Library/Application Support/Keep/<game>/`; SDL picks the folder on each system). Name the game once at
 start-up (`setGameName`; the Lua runner uses `project.json`'s `name`), because the folder follows the name. Changes are
 kept in memory and written when the game quits and on `write()`; the file is replaced atomically (a temp file, then a
 rename), so a crash cannot leave half of it. Runs with `--deterministic` keep the data in memory and never touch the
@@ -3398,7 +3403,7 @@ Contributions are welcome! Please follow these steps:
    ```
 5. **Open** a Pull Request
 
-Check the [Issues](https://github.com/phmuni/modular-engine/issues) and [Projects](https://github.com/phmuni/modular-engine/projects) pages for open tasks and planned features.
+Check the [Issues](https://github.com/phmuni/keep/issues) and [Projects](https://github.com/phmuni/keep/projects) pages for open tasks and planned features.
 
 ---
 
@@ -3423,6 +3428,6 @@ license text is in each file's header. `assets/shaders/fxaa.frag` follows Timoth
 
 <div align="center">
 
-Made by [phmuni](https://github.com/phmuni) · [Report a bug](https://github.com/phmuni/modular-engine/issues) · [Request a feature](https://github.com/phmuni/modular-engine/issues)
+Made by [phmuni](https://github.com/phmuni) · [Report a bug](https://github.com/phmuni/keep/issues) · [Request a feature](https://github.com/phmuni/keep/issues)
 
 </div>

@@ -1,6 +1,6 @@
 # MyGame: instructions for AI coding assistants
 
-A game on modular-engine (C++17 engine: OpenGL, Jolt physics, RmlUi screens), written in **C++** against the engine's
+A game on Keep (C++17 engine: OpenGL, Jolt physics, RmlUi screens), written in **C++** against the engine's
 library. Read this file before changing the project.
 
 ## Where things are
@@ -8,7 +8,7 @@ library. Read this file before changing the project.
 - `src/*.cpp`: the game. Every `.cpp` in `src/` is built (`CMakeLists.txt` globs them). `src/main.cpp` has the `App`
   subclass: `setup(engine)` once, `update(engine, deltaTime)` every frame, and `main`, which reads the engine's command
   line options (`Engine::parseCommandLine` / `applyCommandLine`).
-- The engine: the checkout named by `MODULAR_ENGINE_DIR` in `CMakeLists.txt` (or downloaded from GitHub when it is
+- The engine: the checkout named by `KEEP_DIR` in `CMakeLists.txt` (or downloaded from GitHub when it is
   empty). Its headers are **the API reference**; read them instead of guessing:
   - `src/foundation/core/engine.h`: `Engine` (create, find, spawn, scenes, physics queries, screenshots...)
   - `src/foundation/core/gameEntity.h`: `GameEntity`, the entity handle (`position`, `move`, `setColor`, `destroy`...),
@@ -19,7 +19,7 @@ library. Read this file before changing the project.
   Do not edit the engine from this project.
 - `assets/`: the game's files. All paths in code and data are **relative to `assets/`**: `"prefabs/coin.json"`,
   `"ui/hud.rml"`.
-  - `assets/scenes/*.json`: levels (`"format": "modular-engine-scene"`): entities, each with a name and components.
+  - `assets/scenes/*.json`: levels (`"format": "keep-scene"`): entities, each with a name and components.
   - `assets/prefabs/*.json`: entities saved to a file, copied in with `engine.spawn("prefabs/x.json", position)`. A
     game component registered in `main` keeps its fields in them.
   - `assets/ui/*.rml` + `*.rcss`: screens and HUD (RmlUi: HTML-like markup and CSS).

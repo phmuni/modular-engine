@@ -1,4 +1,4 @@
-// MyGame: an empty project on modular-engine. The level (assets/scenes/level.json) has a camera, a light, a sky and a
+// MyGame: an empty project on Keep. The level (assets/scenes/level.json) has a camera, a light, a sky and a
 // floor; press F2 while it runs for the editor (click to select, W/E/R/T for the gizmos, Settings to save the scene).
 // The functions below are the game's lifecycle: fill them in.
 

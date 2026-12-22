@@ -72,6 +72,8 @@ PACKAGES = [
     ("AMD FidelityFX Super Resolution 1.0", "MIT License", None, [("assets/shaders/fsrEasu.frag", r"Copyright", r"^// SOFTWARE\.$")],
      "The shaders fsrEasu.frag and fsrRcas.frag are ports of it."),
     ("Lato fonts", "SIL Open Font License 1.1", None, ["assets/ui/fonts/LICENSE.txt"], ""),
+    ("Inter font", "SIL Open Font License 1.1", None, ["assets/ui/fonts/Inter-LICENSE.txt"], "Inter-Regular.ttf, version 4.1."),
+    ("Keep Round font", "SIL Open Font License 1.1", None, ["assets/ui/fonts/KeepRound-LICENSE.txt"], "KeepRound-Bold.ttf, the engine's own."),
 ]
 ALSO_COVERED = {"external/stb_dxt"}  # under another entry of the list
 
@@ -116,9 +118,9 @@ def write(deps):
     versions = cpm_versions()
     rule = "=" * 100
     out = ["Third-party licenses", "",
-           "This software is made with modular-engine and contains the works below, under these licenses. Keep this file",
+           "This software is made with Keep and contains the works below, under these licenses. Keep this file",
            "with every copy of the software. Written by tools/third_party_licenses.py.", "", rule,
-           "modular-engine - MIT License", rule, "", quote(ROOT, "LICENSE"), ""]
+           "Keep - MIT License", rule, "", quote(ROOT, "LICENSE"), ""]
     for title, license_name, covers, specs, note in PACKAGES:
         version = versions.get(covers)
         base = deps / f"{covers.lower()}-src" if version else ROOT

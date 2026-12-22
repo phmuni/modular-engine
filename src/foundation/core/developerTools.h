@@ -3,7 +3,7 @@
 // the engine's command line options (--script, --benchmark, --edit...). On while a game is made; off in a game exported
 // for players (the launcher's Export), where only F5 (stats) and F12 (a screenshot) are left.
 //
-// Off from the start in a build with MODULAR_ENGINE_DEVELOPER_TOOLS=OFF (CMake), as an exported C++ game is; the Lua
+// Off from the start in a build with KEEP_DEVELOPER_TOOLS=OFF (CMake), as an exported C++ game is; the Lua
 // runner turns them off when project.json says "developerTools": false. Set before the command line is read
 // (Engine::parseCommandLine).
 

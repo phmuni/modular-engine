@@ -198,14 +198,18 @@ def main():
                 file.write(saved)
         elif listed and os.path.exists(listed):
             os.remove(listed)
+            # The list of the engine's old name, if it was copied for this run, is copied again by the next launcher
+            adopted = os.path.join(os.path.dirname(listed), ".adopted")
+            if os.path.exists(adopted):
+                os.remove(adopted)
 
 
 def launcher_list():
-    """The launcher's project list (SDL_GetPrefPath("modular-engine", "launcher")) on macOS and Windows."""
+    """The launcher's project list (SDL_GetPrefPath("Keep", "launcher")) on macOS and Windows."""
     if sys.platform == "darwin":
-        return os.path.expanduser("~/Library/Application Support/modular-engine/launcher/projects.json")
+        return os.path.expanduser("~/Library/Application Support/Keep/launcher/projects.json")
     if os.name == "nt" and os.environ.get("APPDATA"):
-        return os.path.join(os.environ["APPDATA"], "modular-engine", "launcher", "projects.json")
+        return os.path.join(os.environ["APPDATA"], "Keep", "launcher", "projects.json")
     return None
 
 

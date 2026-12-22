@@ -156,7 +156,7 @@ def main():
         nodes.append(node)
 
     gltf = {
-        "asset": {"version": "2.0", "generator": "modular-engine tools/generateSpringTestModel.py"},
+        "asset": {"version": "2.0", "generator": "Keep tools/generateSpringTestModel.py"},
         "scene": 0,
         "scenes": [{"nodes": [0, 1]}],
         "nodes": nodes,

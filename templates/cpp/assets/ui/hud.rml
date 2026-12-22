@@ -2,13 +2,13 @@
 <head>
   <title>HUD</title>
   <style>
-    body { font-family: LatoLatin; width: 100%; height: 100%; pointer-events: none; }
+    body { font-family: Inter; width: 100%; height: 100%; pointer-events: none; }
     #panel {
       display: block; position: absolute; top: 20px; left: 20px; padding: 10px 18px;
-      background-color: rgba(0, 0, 0, 140); border-radius: 8px; color: #ffffff; font-size: 22px;
+      background-color: rgba(35, 36, 39, 220); border-radius: 8px; color: #a7aab0; font-size: 22px;
     }
-    #score, #best, #time { color: #ffc840; font-weight: bold; }
-    #best-label, #time-label { margin-left: 14px; color: #c8d4e0; }
+    #score, #best, #time { font-family: Keep Round; font-weight: bold; color: #f2f2f4; }
+    #best-label, #time-label { margin-left: 14px; color: #a7aab0; }
   </style>
 </head>
 <body>

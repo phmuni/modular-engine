@@ -1,6 +1,6 @@
 # MyGame
 
-An empty game on [modular-engine](https://github.com/phmuni/modular-engine), written in Lua: nothing to compile.
+An empty game on [Keep](https://github.com/phmuni/keep), written in Lua: nothing to compile.
 
 ```bash
 ./bin/MyGame

@@ -8,6 +8,7 @@
 #include "components/parent.h"
 #include "components/prefabInstance.h"
 #include "components/saveId.h"
+#include "foundation/core/engineName.h"
 #include "foundation/core/componentRegistry.h"
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
@@ -34,7 +35,7 @@
 #include <cstring>
 
 namespace {
-constexpr const char *kFormat = "modular-engine-scene";
+constexpr const char *kFormat = "keep-scene";
 // 2: a Light's position and direction are local to its entity, it has a `range` (not constant, linear and quadratic) and
 // no `ambient` (a directional light's ambient went into the Skybox's ambient)
 // 3: scenes embed their streaming areas (`areas`, `focus`, `loadDistance`, `unloadDistance`) and optional `kind` ("area")
@@ -155,12 +156,12 @@ GLuint textureIn(const Material &material, TextureSlot slot) {
 }
 
 // Whether `scene` is a scene file of this engine (its format, its entities), without throwing on wrong types
-static bool isSceneFile(const nlohmann::json &scene, const std::string &format) {
+static bool isSceneFile(const nlohmann::json &scene) {
   if (!scene.is_object())
     return false;
   const auto found = scene.find("format");
   const auto entities = scene.find("entities");
-  return found != scene.end() && found->is_string() && found->get<std::string>() == format &&
+  return found != scene.end() && found->is_string() && EngineName::isFormat(found->get<std::string>(), "scene") &&
          entities != scene.end() && entities->is_array();
 }
 
@@ -1246,7 +1247,7 @@ std::string SceneSerializer::copyToJson(const std::vector<Entity> &roots) const 
 
 std::vector<Entity> SceneSerializer::pasteFromJson(const std::string &text) {
   json scene = json::parse(text, nullptr, false);
-  if (scene.is_discarded() || !isSceneFile(scene, kFormat))
+  if (scene.is_discarded() || !isSceneFile(scene))
     return {};
   if (sceneVersion(scene) < 4) // copied by an older build
     migrateSunShadows(scene);
@@ -1271,7 +1272,7 @@ std::optional<SceneSerializer::json> SceneSerializer::readFile(const std::string
       LOG_E("[Scene] %s is not valid JSON: %s", resolved.c_str(), error.what());
     return std::nullopt;
   }
-  if (!isSceneFile(scene, kFormat)) {
+  if (!isSceneFile(scene)) {
     if (log)
       LOG_E("[Scene] %s is not a scene file", resolved.c_str());
     return std::nullopt;

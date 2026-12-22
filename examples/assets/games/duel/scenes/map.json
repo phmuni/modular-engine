@@ -1,5 +1,5 @@
 {
- "format": "modular-engine-scene",
+ "format": "keep-scene",
  "version": 4,
  "focus": "Knight",
  "loadDistance": 30,

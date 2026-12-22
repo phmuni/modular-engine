@@ -1,5 +1,5 @@
 -- An argument of the wrong type is an error the script can catch, whatever kind of binding gets it, and the game goes on.
--- With clang-cl it used to end the game (see MODULAR_ENGINE_LUA_AS_CXX in CMakeLists.txt).
+-- With clang-cl it used to end the game (see KEEP_LUA_AS_CXX in CMakeLists.txt).
 
 test.run(function()
   local box = engine.create("Box", { model = "box" })

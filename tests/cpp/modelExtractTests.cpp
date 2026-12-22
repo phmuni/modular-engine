@@ -184,7 +184,7 @@ TEST_CASE(extract_again_keeps_edited_files) {
   const auto entries = readModelImport(glb);
   CHECK(!entries.empty());
   const std::string editedPath = entries[0].file;
-  const std::string customContent = "{\"format\":\"modular-engine-material\",\"version\":1,\"roughness\":0.99}\n";
+  const std::string customContent = "{\"format\":\"keep-material\",\"version\":1,\"roughness\":0.99}\n";
   writeFile(editedPath, customContent);
 
   std::string deletedTex;
@@ -215,9 +215,9 @@ TEST_CASE(model_import_matches_by_name_when_the_index_moved) {
   // Write a material file and a link file where index 0 names "blue" (which is actually index 1) and index 1 names
   // "missing" (no match)
   const std::string customMat = PathUtils::normalizeSeparators((dir / "custom_blue.mat.json").string());
-  writeFile(customMat, R"({"format":"modular-engine-material","version":1,"roughness":0.17})");
+  writeFile(customMat, R"({"format":"keep-material","version":1,"roughness":0.17})");
   writeFile(obj + ".import.json",
-            std::string(R"({"format":"modular-engine-model-import","version":1,"materials":[)") +
+            std::string(R"({"format":"keep-model-import","version":1,"materials":[)") +
                 R"({"index":0,"name":"blue","file":")" + customMat + R"("},)" +
                 R"({"index":1,"name":"missing","file":")" + customMat + R"("}]})");
 
@@ -235,9 +235,9 @@ TEST_CASE(extract_after_a_reorder_does_not_link_a_material_twice) {
   const fs::path dir = fs::path(obj).parent_path();
   // "blue" is linked by name at the index it had before the model was re-exported
   const std::string customMat = PathUtils::normalizeSeparators((dir / "custom_blue.mat.json").string());
-  writeFile(customMat, R"({"format":"modular-engine-material","version":1,"roughness":0.17})");
+  writeFile(customMat, R"({"format":"keep-material","version":1,"roughness":0.17})");
   writeFile(obj + ".import.json",
-            std::string(R"({"format":"modular-engine-model-import","version":1,"materials":[)") +
+            std::string(R"({"format":"keep-model-import","version":1,"materials":[)") +
                 R"({"index":0,"name":"blue","file":")" + customMat + R"("}]})");
 
   extractModel(resourcesOf(engine), obj);

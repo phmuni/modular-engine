@@ -76,7 +76,7 @@ std::string tempDir(const std::string &name) {
   // Random, so tests running at the same time (or a crashed run's leftovers) never share a folder
   const std::filesystem::path path =
       std::filesystem::temp_directory_path(error) /
-      ("modular-engine-test-" + name + "-" + std::to_string(std::random_device{}()) + "-" +
+      ("keep-test-" + name + "-" + std::to_string(std::random_device{}()) + "-" +
        std::to_string(++counter));
   std::filesystem::create_directories(path, error);
   folders.paths.push_back(path);

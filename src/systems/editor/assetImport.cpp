@@ -230,7 +230,7 @@ struct Importer {
   // The .glb of an .fbx, in `dir`: made aside, then put there as any file is (the same one again copies nothing)
   fs::path bringFbx(const fs::path &source, const fs::path &dir) {
     std::error_code ec;
-    const fs::path aside = fs::temp_directory_path(ec) / "modular-engine-fbx" /
+    const fs::path aside = fs::temp_directory_path(ec) / "keep-fbx" /
                            std::to_string(std::hash<std::string>()(toUtf8(fs::absolute(source, ec)) + toUtf8(root)));
     fs::create_directories(aside, ec);
     const fs::path made = aside / fromUtf8(source.stem().u8string() + ".glb");

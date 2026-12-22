@@ -80,13 +80,13 @@ SceneWorld makeSingleAreaWorld(const std::string &areaFile, const glm::vec3 &min
   return world;
 }
 const char *const kMainSceneJson =
-    R"({"format":"modular-engine-scene","version":3,"entities":[{"name":"Camera","components":{"Transform":{"position":[0,2,7]},"Camera":{"active":true,"position":[0,2,7]}}}]})";
+    R"({"format":"keep-scene","version":3,"entities":[{"name":"Camera","components":{"Transform":{"position":[0,2,7]},"Camera":{"active":true,"position":[0,2,7]}}}]})";
 } // namespace
 
 TEST_CASE(area_sky_lights_a_metal_ball_inside_the_area) {
   const std::string dir = testing::tempDir("area_sky_metal_ball");
   const std::string areaFile =
-      writeFile(dir, "area.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+      writeFile(dir, "area.json", R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
   const std::string mainFile = writeFile(dir, "main.json", kMainSceneJson);
   const std::string shotIn = dir + "/in.bmp";
   const std::string shotOut = dir + "/out.bmp";
@@ -133,7 +133,7 @@ TEST_CASE(area_sky_lights_a_metal_ball_inside_the_area) {
 TEST_CASE(area_sky_is_prepared_once_and_off_the_main_thread) {
   const std::string dir = testing::tempDir("area_sky_once");
   const std::string areaFile =
-      writeFile(dir, "area.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+      writeFile(dir, "area.json", R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
   const std::string mainFile = writeFile(dir, "main.json", kMainSceneJson);
 
   auto frameStart = std::make_shared<std::chrono::steady_clock::time_point>();
@@ -177,7 +177,7 @@ TEST_CASE(area_sky_is_prepared_once_and_off_the_main_thread) {
 TEST_CASE(area_sky_missing_image_keeps_the_scene_sky) {
   const std::string dir = testing::tempDir("area_sky_missing");
   const std::string areaFile =
-      writeFile(dir, "area.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+      writeFile(dir, "area.json", R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
   const std::string mainFile = writeFile(dir, "main.json", kMainSceneJson);
   const std::string missingPath = "textures/this_area_sky_does_not_exist.hdr";
   const std::string shot = dir + "/missing.bmp";
@@ -205,7 +205,7 @@ TEST_CASE(area_sky_missing_image_keeps_the_scene_sky) {
 TEST_CASE(area_sky_none_costs_nothing) {
   const std::string dir = testing::tempDir("area_sky_none");
   const std::string areaFile =
-      writeFile(dir, "area.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+      writeFile(dir, "area.json", R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
   const std::string mainFile = writeFile(dir, "main.json", kMainSceneJson);
   const std::string shotPlain = dir + "/plain.bmp";
   const std::string shotArea = dir + "/area.bmp";
@@ -274,7 +274,7 @@ glm::vec3 probeLevel0Average(const ProbeData &data) {
 TEST_CASE(area_sky_panorama_blends_behind_the_scene) {
   const std::string dir = testing::tempDir("area_sky_panorama");
   const std::string areaFile =
-      writeFile(dir, "area.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+      writeFile(dir, "area.json", R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
   const std::string mainFile = writeFile(dir, "main.json", kMainSceneJson);
   const std::string shotIn = dir + "/pano_in.bmp";
   const std::string shotOut = dir + "/pano_out.bmp";
@@ -324,7 +324,7 @@ TEST_CASE(area_sky_panorama_blends_behind_the_scene) {
 TEST_CASE(area_sky_probe_inside_captures_the_area_sky) {
   const std::string dir = testing::tempDir("area_sky_probe");
   const std::string areaFile =
-      writeFile(dir, "area.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+      writeFile(dir, "area.json", R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
   const std::string mainFile = writeFile(dir, "main.json", kMainSceneJson);
   const std::string bakedPath = dir + "/probe_in.probe";
 
@@ -380,7 +380,7 @@ TEST_CASE(area_sky_probe_inside_captures_the_area_sky) {
 TEST_CASE(area_sun_casts_shadows_in_a_scene_without_a_sun) {
   const std::string dir = testing::tempDir("area_sun_shadows");
   const std::string areaFile =
-      writeFile(dir, "area.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+      writeFile(dir, "area.json", R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
   const std::string mainFile = writeFile(dir, "main.json", kMainSceneJson);
   const std::string shotShadows = dir + "/shadows_on.bmp";
   const std::string shotNoShadows = dir + "/shadows_off.bmp";
@@ -436,7 +436,7 @@ TEST_CASE(area_sun_casts_shadows_in_a_scene_without_a_sun) {
 TEST_CASE(area_sun_lights_a_scene_with_no_lights) {
   const std::string dir = testing::tempDir("area_sun_no_lights");
   const std::string areaFile =
-      writeFile(dir, "area.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+      writeFile(dir, "area.json", R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
   const std::string mainFile = writeFile(dir, "main.json", kMainSceneJson);
   const std::string shotLit = dir + "/lit.bmp";
   const std::string shotAway = dir + "/away.bmp";
@@ -485,7 +485,7 @@ TEST_CASE(area_sun_lights_a_scene_with_no_lights) {
 TEST_CASE(area_sun_fades_in_over_the_no_lights_ambient) {
   const std::string dir = testing::tempDir("area_sun_no_lights_edge");
   const std::string areaFile =
-      writeFile(dir, "area.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+      writeFile(dir, "area.json", R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
   const std::string mainFile = writeFile(dir, "main.json", kMainSceneJson);
   const std::string shotEdge = dir + "/edge.bmp";
   const std::string shotAway = dir + "/away.bmp";
@@ -534,10 +534,10 @@ TEST_CASE(area_sun_fades_in_over_the_no_lights_ambient) {
 TEST_CASE(area_sky_shows_at_once_when_ready_with_the_scene_load) {
   const std::string dir = testing::tempDir("area_sky_at_load");
   const std::string areaFile =
-      writeFile(dir, "area.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+      writeFile(dir, "area.json", R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
   const std::string mainFile = writeFile(
       dir, "main.json",
-      std::string(R"({"format":"modular-engine-scene","version":3,"areas":[{"scene":")") + areaFile +
+      std::string(R"({"format":"keep-scene","version":3,"areas":[{"scene":")") + areaFile +
           R"(","load":"always","bounds":{"min":[-50,-5,-50],"max":[50,20,50]},"environment":{"blendDistance":10,)" +
           R"("sky":{"path":")" + kRedSky + R"("}}}],"entities":[)" +
           R"({"name":"Sky","components":{"Skybox":{"path":")" + kBlueSky + R"("}}},)" +
@@ -566,7 +566,7 @@ SceneWorld manyAreaSkies(const std::string &dir, int count, bool overlap, std::v
     skies.push_back(sky);
     SceneArea area;
     area.scene = writeFile(dir, "area_" + std::to_string(i) + ".json",
-                           R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+                           R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
     area.load = AreaLoadMode::Always;
     area.hasBounds = true;
     const glm::vec3 center = overlap ? glm::vec3(0.0f) : glm::vec3(1000.0f + 100.0f * i, 0.0f, 0.0f);
@@ -593,7 +593,7 @@ int readySkies(Engine &engine, const std::vector<std::string> &skies) {
 TEST_CASE(area_sky_rebuilds_its_lighting_when_gamma_changes) {
   const std::string dir = testing::tempDir("area_sky_gamma");
   const std::string areaFile =
-      writeFile(dir, "area.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+      writeFile(dir, "area.json", R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
   const std::string mainFile = writeFile(dir, "main.json", kMainSceneJson);
 
   engine.loadScene(mainFile);

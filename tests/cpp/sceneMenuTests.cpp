@@ -172,12 +172,12 @@ namespace {
 struct Project {
   std::string dir;
   explicit Project(const char *name) : dir(testing::tempDir(name)) {
-    write("scenes/zzlevel.json", R"({"format": "modular-engine-scene", "version": 3,
+    write("scenes/zzlevel.json", R"({"format": "keep-scene", "version": 3,
   "areas": [{"scene": "scenes/zzlevel/one.json", "load": "script"}, {"scene": "scenes/zzlevel/two.json", "load": "script"}],
   "entities": [{"name": "Thing", "components": {"Transform": {"position": [0, 0, 0]}}}]})");
     for (const char *area : {"one", "two"})
       write(std::string("scenes/zzlevel/") + area + ".json",
-            R"({"format": "modular-engine-scene", "version": 3, "kind": "area",
+            R"({"format": "keep-scene", "version": 3, "kind": "area",
   "entities": [{"name": "Thing)" + std::string(area) + R"(", "components": {"Transform": {"position": [0, 0, 0]}}}]})");
     write("games/mine/project.json", R"({"name": "Mine",   "scene": "../../scenes/zzlevel.json"})");
     write("games/a_stale/project.json", R"({"scene": "nowhere/zzlevel.json"})"); // of nothing: left alone

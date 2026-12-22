@@ -2,7 +2,7 @@
 """Runs the behavior tests of the game API: every Lua script in tests/lua and every C++ test case in tests/cpp.
 
 Each test is one start of bin/engine_tests (it opens a window and an OpenGL 4.1 context, and plays the test for a
-fixed number of 1/60 s frames), so it needs the build with -DMODULAR_ENGINE_BUILD_TESTS=ON and a display. On a machine
+fixed number of 1/60 s frames), so it needs the build with -DKEEP_BUILD_TESTS=ON and a display. On a machine
 with no GPU or screen (CI):
 
     xvfb-run -a -s "-screen 0 1280x720x24" python3 tools/run_tests.py
@@ -102,7 +102,7 @@ def main():
             stream.reconfigure(errors="replace")
 
     if not os.path.exists(args.binary):
-        sys.exit("%s is not built: configure with -DMODULAR_ENGINE_BUILD_TESTS=ON and build target engine_tests" %
+        sys.exit("%s is not built: configure with -DKEEP_BUILD_TESTS=ON and build target engine_tests" %
                  args.binary)
     tests = find_tests(args.binary)
     if args.filters:

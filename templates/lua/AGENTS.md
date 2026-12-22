@@ -1,6 +1,6 @@
 # MyGame: instructions for AI coding assistants
 
-A game on modular-engine (C++ engine: OpenGL, Jolt physics, RmlUi screens), written in **Lua 5.4**. Nothing is
+A game on Keep (C++ engine: OpenGL, Jolt physics, RmlUi screens), written in **Lua 5.4**. Nothing is
 compiled: `bin/` holds the engine's runner, which plays this folder. Read this file before changing the project.
 
 ## Where things are
@@ -11,7 +11,7 @@ compiled: `bin/` holds the engine's runner, which plays this folder. Read this f
   `"prefabs/coin.json"`.
 - `assets/scripts/*.lua`: behavior. The game script runs for the whole game; an entity's script (its `Script`
   component) runs for that entity.
-- `assets/scenes/*.json`: levels (`"format": "modular-engine-scene"`): entities, each with a name and components.
+- `assets/scenes/*.json`: levels (`"format": "keep-scene"`): entities, each with a name and components.
 - `assets/prefabs/*.json`: entities saved to a file, copied in with `engine.spawn("prefabs/x.json", position)`.
 - `assets/ui/*.rml` + `*.rcss`: screens and HUD (RmlUi: HTML-like markup and CSS).
 - `assets/input.json`: actions and axes ("jump", "moveX") mapped to keys, mouse and gamepad.

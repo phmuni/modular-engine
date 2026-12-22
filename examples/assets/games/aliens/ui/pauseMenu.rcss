@@ -8,7 +8,7 @@ body {
 	display: flex;
 	justify-content: center;
 	align-items: center;
-	font-family: LatoLatin;
+	font-family: Inter;
 	font-size: 16dp;
 	color: #e8f6ff;
 	/* Dims the game and takes every click while the menu is open */

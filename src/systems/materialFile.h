@@ -3,7 +3,7 @@
 // PBR values, shared by every model part that names the file (see ResourceSystem::loadMaterialFile).
 //
 // {
-//   "format": "modular-engine-material", "version": 1,
+//   "format": "keep-material", "version": 1,
 //   "shader": "shaders/examples/water.glsl",          // omitted: the standard shader
 //   "shaderParams": {"waveHeight": 0.4},
 //   "color": [1, 1, 1, 1],          // tints the diffuse texture; without one it is the color itself (alpha optional)
@@ -30,7 +30,7 @@ class ResourceSystem;
 
 namespace MaterialFile {
 
-inline constexpr const char *kFormat = "modular-engine-material";
+inline constexpr const char *kFormat = "keep-material";
 inline constexpr int kVersion = 1;
 
 // A custom shader value as JSON: a number, an array of 2 to 4 numbers, or a texture's path

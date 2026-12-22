@@ -90,7 +90,7 @@ GameUISystem::GameUISystem(SDL_Window *window) : m_impl(std::make_unique<Impl>()
     hook->SetProperty("pointer-events", "none");
 
   for (const char *font : EngineConfig::UI_FONTS)
-    loadFont(font);
+    loadFont(font, font == EngineConfig::UI_FONTS[0]);
 }
 
 GameUISystem::~GameUISystem() { shutdown(); }

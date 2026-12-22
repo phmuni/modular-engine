@@ -476,7 +476,7 @@ TEST_CASE(spring_bones_survive_save_and_load) {
 
     std::ofstream out(badScene);
     out << R"({
-      "format": "modular-engine-scene",
+      "format": "keep-scene",
       "version": 2,
       "entities": [
         {

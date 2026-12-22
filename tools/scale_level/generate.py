@@ -264,7 +264,7 @@ def make_materials(size):
             seed += 100
             base = f"{GAME}/textures/{full}"
             with open(os.path.join(OUT, "materials", full + ".mat.json"), "w") as f:
-                json.dump({"format": "modular-engine-material", "version": 1, "color": [1, 1, 1, 1],
+                json.dump({"format": "keep-material", "version": 1, "color": [1, 1, 1, 1],
                            "textures": {"diffuse": base + "_color.jpg", "normal": base + "_normal.jpg",
                                         "metallicRoughness": base + "_orm.jpg", "occlusion": base + "_orm.jpg"},
                            "metallic": 1, "roughness": 1}, f, indent=2)
@@ -370,7 +370,7 @@ class Area:
 
 def write_scene(name, data):
     with open(os.path.join(OUT, "scenes", name + ".json"), "w") as f:
-        json.dump({"format": "modular-engine-scene", "version": 4, **data}, f, indent=1)
+        json.dump({"format": "keep-scene", "version": 4, **data}, f, indent=1)
 
 
 TORCH, CANDLE = [1.0, 0.62, 0.30], [1.0, 0.80, 0.55]

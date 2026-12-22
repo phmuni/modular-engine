@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Creates a game project on modular-engine.
+"""Creates a game project on Keep.
 
     python3 tools/new_game.py ~/Games/Asteroids --type lua     # scripts only: runs right away, nothing to compile
     python3 tools/new_game.py ~/Games/Asteroids --type cpp     # C++ built with CMake
@@ -10,7 +10,7 @@
 The name is the folder's unless --name gives one. Each type starts as the same small game (walk, jump, push crates,
 collect coins) written its way, or with --empty as an empty project: a camera, a light, a sky and a floor, the game
 code stubbed (templates/empty has what differs from the example; its keep.txt lists the example's files it keeps). C++ projects build against this engine checkout (its path goes into their
-CMakeLists.txt as MODULAR_ENGINE_DIR; empty in the prebuilt package, which has no sources, so the engine is
+CMakeLists.txt as KEEP_DIR; empty in the prebuilt package, which has no sources, so the engine is
 downloaded); Lua projects get a copy of the engine's prebuilt runner (bin/runner), built
 first if needed.
 """
@@ -163,7 +163,7 @@ def create(folder, name, kind, empty=False):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Create a game project on modular-engine.")
+    parser = argparse.ArgumentParser(description="Create a game project on Keep.")
     parser.add_argument("folder", help="where to create it (must not exist yet, or be empty)")
     parser.add_argument("--type", choices=list(TYPES), help="lua, cpp or mixed (asked when left out)")
     parser.add_argument("--name", help="the game's name: its executable, window title and C++ class "

@@ -2,6 +2,7 @@
 
 #include "systems/gameProgress.h"
 
+#include "foundation/core/engineName.h"
 #include "foundation/core/logger.h"
 #include "systems/saveData.h"
 #include <algorithm>
@@ -13,7 +14,7 @@
 #include <thread>
 
 namespace {
-constexpr const char *kFormat = "modular-engine-save";
+constexpr const char *kFormat = "keep-save";
 constexpr int kVersion = 1;
 
 nlohmann::json emptySlot() {
@@ -90,7 +91,7 @@ struct GameProgress::Impl {
     try {
       nlohmann::json parsed = nlohmann::json::parse(stream);
       if (!parsed.is_object() || !parsed.contains("format") || !parsed["format"].is_string() ||
-          parsed["format"].get<std::string>() != kFormat)
+          !EngineName::isFormat(parsed["format"].get<std::string>(), "save"))
         throw std::runtime_error("not a save slot");
       normalize(parsed);
       return parsed;
@@ -182,7 +183,7 @@ std::vector<SaveSlotInfo> GameProgress::slots() const {
     const nlohmann::json slot = nlohmann::json::parse(stream, nullptr, false);
     const auto format = slot.is_object() ? slot.find("format") : slot.end();
     if (slot.is_discarded() || !slot.is_object() || format == slot.end() || !format->is_string() ||
-        format->get<std::string>() != kFormat)
+        !EngineName::isFormat(format->get<std::string>(), "save"))
       continue;
     result.push_back(describe(number, slot));
   }

@@ -1,4 +1,4 @@
-// MyGame: a starting point for a game on modular-engine. A main menu, then thirty seconds to walk with W A S D (or a
+// MyGame: a starting point for a game on Keep. A main menu, then thirty seconds to walk with W A S D (or a
 // gamepad's left stick), jump with Space (or its bottom button), push the crates around and pick up the gold coins; a
 // game over screen ends the round. The screens are documents in assets/ui, shown with engine.ui().menu().
 //

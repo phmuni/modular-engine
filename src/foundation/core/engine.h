@@ -835,7 +835,7 @@ public:
   Rml::Context *getUIContext();
   // Loads an RML document (relative to bin/ like models) and shows it unless `show` is false
   Rml::ElementDocument *loadUIDocument(std::string_view path, bool show = true);
-  // Lato (font-family: LatoLatin) is loaded by default; fonts are used by the family name inside the file
+  // Inter, Keep Round (bold) and LatoLatin are loaded by default; fonts are used by the family name inside the file
   bool loadUIFont(std::string_view path, bool fallback = false);
 
   // The pause menu (see systems/pauseMenu.h): a document of the project's (ui/pauseMenu.rml) that Escape opens once it

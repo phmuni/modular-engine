@@ -32,7 +32,7 @@ std::string writeTempScene(const std::string &name, const std::string &jsonText)
 
 TEST_CASE(shader_variants_not_compiled_until_needed) {
   const std::string emptyScene = writeTempScene(
-      "empty", R"({"format":"modular-engine-scene","version":2,"entities":[]})");
+      "empty", R"({"format":"keep-scene","version":2,"entities":[]})");
   engine.loadScene(emptyScene);
   steps.until([&engine]() { return !engine.isLoadingScene(); }, "empty scene to load", 300);
   steps.step(2, [&engine]() {
@@ -56,7 +56,7 @@ TEST_CASE(shader_variants_not_compiled_until_needed) {
 
 TEST_CASE(shader_variants_compiled_with_scene) {
   const std::string scenePath = writeTempScene("terrain_and_decal", R"({
-    "format": "modular-engine-scene",
+    "format": "keep-scene",
     "version": 2,
     "entities": [
       {
@@ -406,14 +406,14 @@ TEST_CASE(shader_hot_reload_only_rebuilds_compiled_variants) {
 // variants ready after load; one marked "impostor": false (and a small mesh) does not need them
 TEST_CASE(shader_impostor_variants_prepared_for_auto_models) {
   const std::string farScene = writeTempScene("auto_impostor", R"({
-    "format": "modular-engine-scene", "version": 2,
+    "format": "keep-scene", "version": 2,
     "entities": [
       {"name": "Cam", "components": {"Transform": {"position": [0, 1, 8]}, "Camera": {"active": true}}},
       {"name": "Ball", "components": {"Transform": {"position": [0, 0, 0]}, "Model": {"path": "models/sphere/sphere.obj"}}}
     ]
   })");
   const std::string offScene = writeTempScene("no_impostor", R"({
-    "format": "modular-engine-scene", "version": 2,
+    "format": "keep-scene", "version": 2,
     "entities": [
       {"name": "Cam", "components": {"Transform": {"position": [0, 1, 8]}, "Camera": {"active": true}}},
       {"name": "Ball", "components": {"Transform": {"position": [0, 0, 0]},
@@ -441,10 +441,10 @@ TEST_CASE(shader_impostor_variants_prepared_for_auto_models) {
 // first frame, not on demand while the game runs
 TEST_CASE(shader_variants_prepared_for_additive_scene) {
   const std::string baseScene = writeTempScene(
-      "additive_base", R"({"format":"modular-engine-scene","version":2,"entities":[
+      "additive_base", R"({"format":"keep-scene","version":2,"entities":[
         {"name": "Cam", "components": {"Transform": {"position": [0, 4, 8]}, "Camera": {"active": true}}}]})");
   const std::string extraScene = writeTempScene(
-      "additive_terrain", R"({"format":"modular-engine-scene","version":2,"entities":[
+      "additive_terrain", R"({"format":"keep-scene","version":2,"entities":[
         {"name": "Ground", "components": {"Transform": {"position": [0, 0, 0]},
                                           "Terrain": {"size": 16.0, "height": 2.0, "resolution": 17}}}]})");
   auto countAfterLoad = std::make_shared<int>(0);

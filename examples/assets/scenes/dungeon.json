@@ -1,5 +1,5 @@
 {
-  "format": "modular-engine-scene",
+  "format": "keep-scene",
   "version": 2,
   "entities": [
     {"name":"Camera","components":{"Transform":{},"Camera":{"active":true,"position":[21.0,1.7,10.0],"yaw":90.0,"pitch":-2.0,"fov":75.0,"moveSpeed":6.0}}},

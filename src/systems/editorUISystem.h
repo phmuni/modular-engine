@@ -129,6 +129,8 @@ public:
   void showTerrainWindow(TerrainTab tab);
   TerrainTab terrainTab() const { return m_terrainTab; }
   // The gizmo bar's Resize tool (T): a handle on each face of the selection
+  // The size of the editor's interface (1: 100%), as the UI scale slider sets it; 0 follows the display
+  void setUiScale(float scale) { m_uiScaleUser = scale; }
   void setResizeTool() { m_gizmoOperation = GizmoOperation::Resize; }
   // The Game panel is the window ImGui has focused
   bool gameFocused() const { return m_gameFocused; }

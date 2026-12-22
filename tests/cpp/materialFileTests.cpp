@@ -102,7 +102,7 @@ TEST_CASE(material_file_is_shared_until_an_entity_changes_its_part) {
 TEST_CASE(material_file_values_and_writing_one_back) {
   const std::string dir = testing::tempDir("material_values");
   const std::string file = dir + "/glass.mat.json";
-  writeFile(file, std::string(R"({"format":"modular-engine-material","version":1,)") +
+  writeFile(file, std::string(R"({"format":"keep-material","version":1,)") +
                       R"("shader":")" + kDissolve + R"(","shaderParams":{"dissolve":0.4,"edgeColor":[0,1,0]},)" +
                       R"("color":[0.5,0.5,1,0.8],"textures":{"diffuse":")" + kOrm + R"(","occlusion":")" + kOrm +
                       R"("},"metallic":0.1,"roughness":0.6,"occlusionStrength":0.5,)" +

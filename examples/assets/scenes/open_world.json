@@ -1,4 +1,4 @@
-{"format":"modular-engine-scene","version":2,"entities":[
+{"format":"keep-scene","version":2,"entities":[
 {"name": "Sky", "components": {"Skybox": {"color": [0.5, 0.67, 0.88], "ambientColor": [0.6, 0.68, 0.8], "ambientIntensity": 0.3}}},
 {"name": "Sun", "components": {"Transform": {}, "Light": {"type": "directional", "direction": [-0.6, -0.6, -0.45], "color": [1, 0.94, 0.82], "intensity": 2.6}}},
 {"name": "Camera", "components": {"Transform": {}, "Camera": {"active": true, "fov": 60, "position": [20, 28.507415392002784, 300], "yaw": 0, "pitch": -6, "viewDistance": 1400, "shadowDistance": 260}}},

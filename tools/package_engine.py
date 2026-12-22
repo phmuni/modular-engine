@@ -5,7 +5,7 @@
     python3 tools/package_engine.py --cmake-arg=-DCPM_SDL_SOURCE=/path/to/sdl   # extra arguments for the configure step
 
 Builds the launcher and the Lua runner in Release (in build-release/, so the development build and bin/ stay as they
-are) and gathers dist/modular-engine-<platform>/:
+are) and gathers dist/keep-<platform>/:
 
     bin/launcher/   the launcher and SDL's library
     bin/runner/     the Lua runner, SDL's library and engine-assets (copied into each Lua project)
@@ -62,10 +62,10 @@ def main():
 
     build = Path(args.build_dir).resolve()
     run(["cmake", "-S", str(ENGINE_DIR), "-B", str(build), "-DCMAKE_BUILD_TYPE=Release",
-         "-DMODULAR_ENGINE_BUILD_EXAMPLES=OFF", f"-DMODULAR_ENGINE_BIN_DIR={build / 'bin'}", *args.cmake_arg])
+         "-DKEEP_BUILD_EXAMPLES=OFF", f"-DKEEP_BIN_DIR={build / 'bin'}", *args.cmake_arg])
     run(["cmake", "--build", str(build), "--config", "Release", "--target", "launcher", "runner", "runner-player", "-j", BUILD_JOBS])
 
-    package = ENGINE_DIR / "dist" / f"modular-engine-{platform_name()}"
+    package = ENGINE_DIR / "dist" / f"keep-{platform_name()}"
     shutil.rmtree(package, ignore_errors=True)
     for program in ("launcher", "runner", "runner-player"):
         shutil.copytree(build / "bin" / program, package / "bin" / program, symlinks=True, ignore=RUN_LEFTOVERS)

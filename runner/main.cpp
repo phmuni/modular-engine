@@ -11,7 +11,7 @@
 // (PlayerSettings, kept in the save data) wins. The scene loads first, then the game script runs (onStart, then onUpdate every frame),
 // and the entities' own scripts come with the scene. The editor (F2), Play and Stop work as in any game, unless
 // "developerTools": false, which the launcher's Export writes: then there is no editor, no debug keys but F5 and F12,
-// and no command line options (see developerTools.h). Built as bin/runner-player (MODULAR_ENGINE_PLAYER_RUNNER), the
+// and no command line options (see developerTools.h). Built as bin/runner-player (KEEP_PLAYER_RUNNER), the
 // runner the launcher's Export ships, they are off whatever project.json says: a player cannot turn them back on.
 
 #include "foundation/core/config.h"
@@ -155,7 +155,7 @@ int main(int argc, char **argv) {
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Cannot start the game", error.c_str(), nullptr);
     return 1;
   }
-#ifdef MODULAR_ENGINE_PLAYER_RUNNER
+#ifdef KEEP_PLAYER_RUNNER
   project.developerTools = false;
 #endif
   Engine::setDeveloperTools(project.developerTools); // before the command line, which it may leave to the game

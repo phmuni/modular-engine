@@ -39,7 +39,7 @@ TEST_CASE(material_inspector_draws) {
 
 TEST_CASE(editor_asks_before_quitting_with_unsaved_changes) {
   const std::string scene = testing::tempDir("quit_prompt") + "/scene.json";
-  std::ofstream(scene) << R"({"format":"modular-engine-scene","version":4,"entities":[)"
+  std::ofstream(scene) << R"({"format":"keep-scene","version":4,"entities":[)"
                           R"({"name":"Child","components":{"Transform":{"position":[0,0,0]}}},)"
                           R"({"name":"Parent","components":{"Transform":{"position":[2,0,0]}}}]})";
   auto &editor = engine.getSystemManager().getSystem<EditorUISystem>();

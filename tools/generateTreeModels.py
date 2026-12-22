@@ -375,7 +375,7 @@ def write(name, parts, materials, pictures):
                            "TEXCOORD_0": accessor(shape.uvs, "VEC2", 5126, "f", 34962)},
             "indices": accessor(shape.indices, "SCALAR", 5123, "H", 34963), "material": order.index(material)})
     document = {
-        "asset": {"version": "2.0", "generator": "modular-engine tools/generateTreeModels.py"},
+        "asset": {"version": "2.0", "generator": "Keep tools/generateTreeModels.py"},
         "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"name": name, "mesh": 0}],
         "meshes": [{"name": name, "primitives": primitives}], "materials": materials,
         "textures": [{"source": i} for i in range(len(pictures))],

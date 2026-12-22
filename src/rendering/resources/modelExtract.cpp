@@ -23,7 +23,7 @@ namespace fs = std::filesystem;
 using json = nlohmann::json;
 
 namespace {
-constexpr const char *kImportFormat = "modular-engine-model-import";
+constexpr const char *kImportFormat = "keep-model-import";
 constexpr int kImportVersion = 1;
 
 std::string lowerStr(std::string s) {

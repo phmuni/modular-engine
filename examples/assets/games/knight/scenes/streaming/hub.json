@@ -1,5 +1,5 @@
 {
-  "format": "modular-engine-scene",
+  "format": "keep-scene",
   "version": 3,
   "kind": "area",
   "entities": [

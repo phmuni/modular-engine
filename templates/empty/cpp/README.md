@@ -1,6 +1,6 @@
 # MyGame
 
-An empty game on [modular-engine](https://github.com/phmuni/modular-engine), written in C++.
+An empty game on [Keep](https://github.com/phmuni/keep), written in C++.
 
 ```bash
 cmake -B build && cmake --build build -j 8   # Release; add -DCMAKE_BUILD_TYPE=Debug to debug

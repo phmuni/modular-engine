@@ -1,4 +1,4 @@
-// MyGame: an empty project on modular-engine in C++ and Lua. The level (assets/scenes/level.json) has a camera, a
+// MyGame: an empty project on Keep in C++ and Lua. The level (assets/scenes/level.json) has a camera, a
 // light, a sky and a floor; press F2 while it runs for the editor. The game script is assets/scripts/game.lua (it
 // reloads when saved, no rebuild); this file is the C++ side. Both use the same API.
 

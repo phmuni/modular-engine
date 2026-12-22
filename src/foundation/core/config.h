@@ -44,7 +44,7 @@ inline const std::string &getBasePath() {
 
 // Asset paths are written relative to the executable's folder ("../assets/..."): a game's bin/ sits next to its
 // assets/. The engine's own files (shaders, fonts, basic models) go into bin/engine-assets when a game is built
-// (modular_engine_add_game), and a "../assets/..." path the game's assets/ folder does not have is looked up there.
+// (keep_add_game), and a "../assets/..." path the game's assets/ folder does not have is looked up there.
 constexpr std::string_view ASSETS_PREFIX = "../assets/";
 constexpr std::string_view ENGINE_ASSETS_FOLDER = "engine-assets/";
 
@@ -243,8 +243,10 @@ constexpr bool COMPRESS_TEXTURES = true;
 // Bytes of texture data sent to the GPU per frame; larger textures finish over the following frames
 constexpr size_t TEXTURE_UPLOAD_BUDGET = 4 * 1024 * 1024;
 
-// Game UI fonts loaded at start-up, available to every document as font-family: LatoLatin
-inline const char *const UI_FONTS[] = {"../assets/ui/fonts/LatoLatin-Regular.ttf",
+// Game UI fonts loaded at start-up, available to every document as font-family: Inter, Keep Round (bold, for titles) and
+// LatoLatin (what documents used before). Inter has what the others lack.
+inline const char *const UI_FONTS[] = {"../assets/ui/fonts/Inter-Regular.ttf", "../assets/ui/fonts/KeepRound-Bold.ttf",
+                                       "../assets/ui/fonts/LatoLatin-Regular.ttf",
                                        "../assets/ui/fonts/LatoLatin-Bold.ttf"};
 
 // Scene files listed by the editor and the scene browser example

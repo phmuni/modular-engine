@@ -4,6 +4,7 @@
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
 #include "foundation/core/logger.h"
+#include "systems/editor/keepStyle.h"
 #include "systems/cameraSystem.h"
 #include "systems/editor/sceneFiles.h"
 #include "systems/editorUISystem.h"
@@ -349,6 +350,7 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
       ImGui::SetTooltip("%s", kTestingTip);
   };
 
+  KeepStyle::mark(ImGui::GetTextLineHeight());
   if (ImGui::BeginMenu("File")) {
     if (ImGui::MenuItem("New Scene", "Ctrl+N", false, !testing))
       requestScene(engine, SceneAction::Kind::New);

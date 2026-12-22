@@ -203,7 +203,7 @@ TEST_CASE(ssr_scene_values_round_trip) {
 
     // Write a scene with wrong field types in Skybox.ssr: must warn and keep defaults without crashing
     writeFile(badFile, R"({
-      "format": "modular-engine-scene",
+      "format": "keep-scene",
       "version": 2,
       "entities": [
         {

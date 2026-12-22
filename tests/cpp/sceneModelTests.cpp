@@ -41,22 +41,22 @@ TEST_CASE(scene_model_game_layer_survives_load_scene_and_stop_restores_it) {
   const std::string dir = testing::tempDir("scene_model_game");
   const std::string gameFile = writeFile(
       dir, "game.json",
-      R"({"format":"modular-engine-scene","version":3,"entities":[
+      R"({"format":"keep-scene","version":3,"entities":[
         {"name":"Hero","components":{"Transform":{"position":[1,2,3]}}},
         {"name":"GameCam","components":{"Transform":{"position":[0,3,8]},"Camera":{"active":true,"position":[0,3,8]}}}
       ]})");
   const std::string areaFile = writeFile(
       dir, "area.json",
-      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[
+      R"({"format":"keep-scene","version":3,"kind":"area","entities":[
         {"name":"AreaProp","components":{"Transform":{"position":[5,0,0]}}}
       ]})");
   const std::string sceneA = writeFile(
       dir, "scene_a.json",
-      "{\"format\":\"modular-engine-scene\",\"version\":3,\"areas\":[{\"scene\":\"" + areaFile +
+      "{\"format\":\"keep-scene\",\"version\":3,\"areas\":[{\"scene\":\"" + areaFile +
           "\",\"load\":\"always\"}],\"entities\":[{\"name\":\"AFloor\",\"components\":{\"Transform\":{\"position\":[0,0,0]}}}]}");
   const std::string sceneB = writeFile(
       dir, "scene_b.json",
-      R"({"format":"modular-engine-scene","version":3,"entities":[{"name":"BFloor","components":{"Transform":{"position":[0,0,0]}}}]})");
+      R"({"format":"keep-scene","version":3,"entities":[{"name":"BFloor","components":{"Transform":{"position":[0,0,0]}}}]})");
 
   CHECK(engine.loadGame(gameFile));
   CHECK_EQ(engine.getGamePath(), gameFile);
@@ -101,16 +101,16 @@ TEST_CASE(scene_model_area_load_modes_always_distance_script) {
   const std::string dir = testing::tempDir("scene_model_modes");
   const std::string alwaysFile = writeFile(
       dir, "always.json",
-      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[{"name":"AlwaysMark","components":{"Transform":{"position":[0,0,0]}}}]})");
+      R"({"format":"keep-scene","version":3,"kind":"area","entities":[{"name":"AlwaysMark","components":{"Transform":{"position":[0,0,0]}}}]})");
   const std::string distFile = writeFile(
       dir, "dist.json",
-      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[{"name":"DistMark","components":{"Transform":{"position":[25,0,0]}}}]})");
+      R"({"format":"keep-scene","version":3,"kind":"area","entities":[{"name":"DistMark","components":{"Transform":{"position":[25,0,0]}}}]})");
   const std::string scriptFile = writeFile(
       dir, "script.json",
-      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[{"name":"ScriptMark","components":{"Transform":{"position":[0,0,0]}}}]})");
+      R"({"format":"keep-scene","version":3,"kind":"area","entities":[{"name":"ScriptMark","components":{"Transform":{"position":[0,0,0]}}}]})");
   const std::string sceneFile = writeFile(
       dir, "main.json",
-      "{\"format\":\"modular-engine-scene\",\"version\":3,\"focus\":\"Walker\","
+      "{\"format\":\"keep-scene\",\"version\":3,\"focus\":\"Walker\","
       "\"loadDistance\":20,\"unloadDistance\":40,\"areas\":["
       "{\"scene\":\"" + alwaysFile + "\",\"load\":\"always\"},"
       "{\"scene\":\"" + distFile + "\",\"load\":\"distance\",\"bounds\":{\"min\":[20,-2,-10],\"max\":[40,10,10]}},"
@@ -148,7 +148,7 @@ TEST_CASE(scene_model_v2_world_migrates_and_saves_as_v3) {
   const std::string dir = testing::tempDir("scene_model_migrate");
   const std::string v2 = writeFile(
       dir, "old.json",
-      "{\"format\":\"modular-engine-scene\",\"version\":2,\"world\":\"" + fixture("world.json") +
+      "{\"format\":\"keep-scene\",\"version\":2,\"world\":\"" + fixture("world.json") +
           "\",\"worldFocus\":\"Walker\",\"entities\":["
           "{\"name\":\"Camera\",\"components\":{\"Transform\":{\"position\":[-50,0,0]},\"Camera\":{\"active\":true,\"position\":[-50,0,0]}}},"
           "{\"name\":\"Walker\",\"components\":{\"Transform\":{\"position\":[-50,0,0]}}}"
@@ -175,13 +175,13 @@ TEST_CASE(scene_model_area_skybox_and_sun_ignored) {
   const std::string dir = testing::tempDir("scene_model_env");
   const std::string areaFile = writeFile(
       dir, "area_env.json",
-      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[
+      R"({"format":"keep-scene","version":3,"kind":"area","entities":[
         {"name":"AreaSky","components":{"Skybox":{"color":[1.0,0.0,0.0],"ambientColor":[1.0,0.0,0.0],"ambientIntensity":0.9}}},
         {"name":"AreaSun","components":{"Light":{"type":"directional","direction":[0,-1,0],"color":[1,0,0],"intensity":5.0}}}
       ]})");
   const std::string sceneFile = writeFile(
       dir, "scene_env.json",
-      "{\"format\":\"modular-engine-scene\",\"version\":3,\"areas\":[{\"scene\":\"" + areaFile +
+      "{\"format\":\"keep-scene\",\"version\":3,\"areas\":[{\"scene\":\"" + areaFile +
           "\",\"load\":\"always\"}],\"entities\":["
           "{\"name\":\"SceneSky\",\"components\":{\"Skybox\":{\"color\":[0.1,0.2,0.8],"
           "\"ambientColor\":[0.2,0.3,0.4],\"ambientIntensity\":0.25}}},"
@@ -210,7 +210,7 @@ TEST_CASE(scene_model_startup_waits_for_focus_area) {
   const std::string dir = testing::tempDir("scene_model_startup");
   const std::string floorArea = writeFile(
       dir, "floor.json",
-      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[
+      R"({"format":"keep-scene","version":3,"kind":"area","entities":[
         {"name":"Floor","components":{
           "Transform":{"position":[0,-1,0],"scale":[20,1,20]},
           "Model":{"path":"models/box/box.obj"},
@@ -219,7 +219,7 @@ TEST_CASE(scene_model_startup_waits_for_focus_area) {
       ]})");
   const std::string gameFile = writeFile(
       dir, "game.json",
-      R"({"format":"modular-engine-scene","version":3,"entities":[
+      R"({"format":"keep-scene","version":3,"entities":[
         {"name":"Player","components":{
           "Transform":{"position":[0,1.5,0]},
           "Model":{"path":"models/box/box.obj"},
@@ -229,7 +229,7 @@ TEST_CASE(scene_model_startup_waits_for_focus_area) {
       ]})");
   const std::string sceneFile = writeFile(
       dir, "level.json",
-      "{\"format\":\"modular-engine-scene\",\"version\":3,\"focus\":\"Player\","
+      "{\"format\":\"keep-scene\",\"version\":3,\"focus\":\"Player\","
       "\"loadDistance\":20,\"unloadDistance\":40,\"areas\":["
       "{\"scene\":\"" + floorArea + "\",\"load\":\"distance\",\"bounds\":{\"min\":[-10,-2,-10],\"max\":[10,5,10]}}"
       "],\"entities\":[]}");
@@ -269,10 +269,10 @@ TEST_CASE(scene_model_without_game_layer_behaves_normally) {
   const std::string dir = testing::tempDir("scene_model_no_game");
   const std::string sceneA = writeFile(
       dir, "a.json",
-      R"({"format":"modular-engine-scene","version":3,"entities":[{"name":"OnlyA","components":{"Transform":{"position":[0,0,0]}}}]})");
+      R"({"format":"keep-scene","version":3,"entities":[{"name":"OnlyA","components":{"Transform":{"position":[0,0,0]}}}]})");
   const std::string sceneB = writeFile(
       dir, "b.json",
-      R"({"format":"modular-engine-scene","version":3,"entities":[{"name":"OnlyB","components":{"Transform":{"position":[0,0,0]}}}]})");
+      R"({"format":"keep-scene","version":3,"entities":[{"name":"OnlyB","components":{"Transform":{"position":[0,0,0]}}}]})");
   CHECK(engine.getGamePath().empty());
   engine.loadScene(sceneA);
   steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("OnlyA") != -1; }, "scene A", 300);
@@ -289,13 +289,13 @@ TEST_CASE(scene_model_always_areas_do_not_fire_on_scene_loaded) {
   const std::string dir = testing::tempDir("scene_model_always_cb");
   const std::string area1 = writeFile(
       dir, "a1.json",
-      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[{"name":"A1","components":{"Transform":{}}}]})");
+      R"({"format":"keep-scene","version":3,"kind":"area","entities":[{"name":"A1","components":{"Transform":{}}}]})");
   const std::string area2 = writeFile(
       dir, "a2.json",
-      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[{"name":"A2","components":{"Transform":{}}}]})");
+      R"({"format":"keep-scene","version":3,"kind":"area","entities":[{"name":"A2","components":{"Transform":{}}}]})");
   const std::string scene = writeFile(
       dir, "main.json",
-      "{\"format\":\"modular-engine-scene\",\"version\":3,\"areas\":["
+      "{\"format\":\"keep-scene\",\"version\":3,\"areas\":["
       "{\"scene\":\"" + area1 + "\",\"load\":\"always\"},"
       "{\"scene\":\"" + area2 + "\",\"load\":\"always\"}"
       "],\"entities\":[]}");
@@ -320,7 +320,7 @@ TEST_CASE(scene_model_startup_hold_ends_on_failed_area) {
   const std::string badArea = writeFile(dir, "broken.json", "{ not valid json !!!");
   const std::string scene = writeFile(
       dir, "main.json",
-      "{\"format\":\"modular-engine-scene\",\"version\":3,\"focus\":\"Walker\","
+      "{\"format\":\"keep-scene\",\"version\":3,\"focus\":\"Walker\","
       "\"loadDistance\":20,\"unloadDistance\":40,\"areas\":["
       "{\"scene\":\"" + badArea + "\",\"load\":\"distance\",\"bounds\":{\"min\":[-10,-2,-10],\"max\":[10,5,10]}}"
       "],\"entities\":["
@@ -342,7 +342,7 @@ TEST_CASE(scene_model_startup_hold_follows_late_spawned_focus) {
   const std::string dir = testing::tempDir("scene_model_late_focus_hold");
   const std::string floorArea = writeFile(
       dir, "floor.json",
-      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[
+      R"({"format":"keep-scene","version":3,"kind":"area","entities":[
         {"name":"LateFloor","components":{
           "Transform":{"position":[100,-1,0],"scale":[20,1,20]},
           "Model":{"path":"models/box/box.obj"},
@@ -351,7 +351,7 @@ TEST_CASE(scene_model_startup_hold_follows_late_spawned_focus) {
       ]})");
   const std::string scene = writeFile(
       dir, "main.json",
-      "{\"format\":\"modular-engine-scene\",\"version\":3,\"focus\":\"LateHero\","
+      "{\"format\":\"keep-scene\",\"version\":3,\"focus\":\"LateHero\","
       "\"loadDistance\":20,\"unloadDistance\":40,\"areas\":["
       "{\"scene\":\"" + floorArea + "\",\"load\":\"distance\",\"bounds\":{\"min\":[90,-2,-10],\"max\":[110,5,10]}}"
       "],\"entities\":["
@@ -382,10 +382,10 @@ TEST_CASE(scene_model_area_single_own_distance_round_trips) {
   const std::string dir = testing::tempDir("scene_model_own_dist");
   const std::string areaFile = writeFile(
       dir, "a.json",
-      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[{"name":"OwnDistMark","components":{"Transform":{}}}]})");
+      R"({"format":"keep-scene","version":3,"kind":"area","entities":[{"name":"OwnDistMark","components":{"Transform":{}}}]})");
   const std::string sceneFile = writeFile(
       dir, "main.json",
-      "{\"format\":\"modular-engine-scene\",\"version\":3,\"focus\":\"Walker\","
+      "{\"format\":\"keep-scene\",\"version\":3,\"focus\":\"Walker\","
       "\"loadDistance\":10,\"unloadDistance\":40,\"areas\":["
       "{\"scene\":\"" + areaFile + "\",\"load\":\"distance\",\"bounds\":{\"min\":[20,-2,-10],\"max\":[40,5,10]},\"loadDistance\":15}"
       "],\"entities\":["
@@ -415,10 +415,10 @@ TEST_CASE(scene_model_write_scene_excludes_game_layer) {
   const std::string dir = testing::tempDir("scene_model_write_scene");
   const std::string gameFile = writeFile(
       dir, "game.json",
-      R"({"format":"modular-engine-scene","version":3,"entities":[{"name":"GameHero","components":{"Transform":{}}}]})");
+      R"({"format":"keep-scene","version":3,"entities":[{"name":"GameHero","components":{"Transform":{}}}]})");
   const std::string sceneFile = writeFile(
       dir, "level.json",
-      R"({"format":"modular-engine-scene","version":3,"entities":[{"name":"LevelProp","components":{"Transform":{}}}]})");
+      R"({"format":"keep-scene","version":3,"entities":[{"name":"LevelProp","components":{"Transform":{}}}]})");
   const std::string dumpedFile = dir + "/dumped.json";
 
   CHECK(engine.loadGame(gameFile));
@@ -443,10 +443,10 @@ TEST_CASE(scene_model_distance_without_bounds_becomes_script) {
   const std::string dir = testing::tempDir("scene_model_d6");
   const std::string areaFile = writeFile(
       dir, "nobounds.json",
-      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[{"name":"NoBoundsMark","components":{"Transform":{}}}]})");
+      R"({"format":"keep-scene","version":3,"kind":"area","entities":[{"name":"NoBoundsMark","components":{"Transform":{}}}]})");
   const std::string sceneFile = writeFile(
       dir, "main.json",
-      "{\"format\":\"modular-engine-scene\",\"version\":3,\"loadDistance\":20,\"unloadDistance\":40,\"areas\":["
+      "{\"format\":\"keep-scene\",\"version\":3,\"loadDistance\":20,\"unloadDistance\":40,\"areas\":["
       "{\"scene\":\"" + areaFile + "\",\"load\":\"distance\"}"
       "],\"entities\":[]}");
 
@@ -467,7 +467,7 @@ TEST_CASE(scene_model_v2_missing_world_preserved_on_save) {
   const std::string dir = testing::tempDir("scene_model_v2_broken");
   const std::string v2 = writeFile(
       dir, "broken_v2.json",
-      R"({"format":"modular-engine-scene","version":2,"world":"worlds/does_not_exist.json","worldFocus":"Knight","entities":[]})");
+      R"({"format":"keep-scene","version":2,"world":"worlds/does_not_exist.json","worldFocus":"Knight","entities":[]})");
   const std::string saved = dir + "/resaved.json";
 
   engine.loadScene(v2);
@@ -487,13 +487,13 @@ TEST_CASE(scene_model_stop_restores_destroyed_game_entity_and_load_game_during_p
   const std::string dir = testing::tempDir("scene_model_stop_game");
   const std::string game1 = writeFile(
       dir, "game1.json",
-      R"({"format":"modular-engine-scene","version":3,"layers":{"names":["layerA"]},"entities":[{"name":"Hero1","components":{"Transform":{}}}]})");
+      R"({"format":"keep-scene","version":3,"layers":{"names":["layerA"]},"entities":[{"name":"Hero1","components":{"Transform":{}}}]})");
   const std::string game2 = writeFile(
       dir, "game2.json",
-      R"({"format":"modular-engine-scene","version":3,"layers":{"names":["layerB"]},"entities":[{"name":"Hero2","components":{"Transform":{}}}]})");
+      R"({"format":"keep-scene","version":3,"layers":{"names":["layerB"]},"entities":[{"name":"Hero2","components":{"Transform":{}}}]})");
   const std::string sceneFile = writeFile(
       dir, "level.json",
-      R"({"format":"modular-engine-scene","version":3,"entities":[{"name":"Floor","components":{"Transform":{}}}]})");
+      R"({"format":"keep-scene","version":3,"entities":[{"name":"Floor","components":{"Transform":{}}}]})");
 
   CHECK(engine.loadGame(game1));
   engine.loadScene(sceneFile);
@@ -530,12 +530,12 @@ TEST_CASE(scene_model_additive_scene_sky_counts_after_set_active_scene) {
   const std::string dir = testing::tempDir("scene_model_d5_sky");
   const std::string sceneA = writeFile(
       dir, "a.json",
-      R"({"format":"modular-engine-scene","version":3,"entities":[
+      R"({"format":"keep-scene","version":3,"entities":[
         {"name":"SkyA","components":{"Skybox":{"color":[0.1,0.2,0.9]}}}
       ]})");
   const std::string sceneB = writeFile(
       dir, "b.json",
-      R"({"format":"modular-engine-scene","version":3,"entities":[
+      R"({"format":"keep-scene","version":3,"entities":[
         {"name":"SkyB","components":{"Skybox":{"color":[0.9,0.2,0.1]}}}
       ]})");
 
@@ -560,17 +560,17 @@ TEST_CASE(scene_model_active_scene_sky_wins_over_game_layer) {
   const std::string dir = testing::tempDir("scene_model_game_sky");
   const std::string gameFile = writeFile(
       dir, "game.json",
-      R"({"format":"modular-engine-scene","version":3,"entities":[
+      R"({"format":"keep-scene","version":3,"entities":[
         {"name":"GameSky","components":{"Skybox":{"color":[0.9,0.1,0.1],"ambientIntensity":0.7}}}
       ]})");
   const std::string withSky = writeFile(
       dir, "with_sky.json",
-      R"({"format":"modular-engine-scene","version":3,"entities":[
+      R"({"format":"keep-scene","version":3,"entities":[
         {"name":"SceneSky","components":{"Skybox":{"color":[0.1,0.2,0.9],"ambientIntensity":0.3}}}
       ]})");
   const std::string withoutSky = writeFile(
       dir, "without_sky.json",
-      R"({"format":"modular-engine-scene","version":3,"entities":[
+      R"({"format":"keep-scene","version":3,"entities":[
         {"name":"Floor","components":{"Transform":{}}}
       ]})");
 
@@ -610,11 +610,11 @@ TEST_CASE(scene_model_active_scene_sky_wins_over_game_layer) {
 TEST_CASE(scene_model_area_environment_round_trips) {
   const std::string dir = testing::tempDir("scene_model_area_env_rt");
   const std::string areaA =
-      writeFile(dir, "area_a.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+      writeFile(dir, "area_a.json", R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
   const std::string areaB =
-      writeFile(dir, "area_b.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+      writeFile(dir, "area_b.json", R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
   const std::string mainFile =
-      writeFile(dir, "main.json", R"({"format":"modular-engine-scene","version":3,"entities":[]})");
+      writeFile(dir, "main.json", R"({"format":"keep-scene","version":3,"entities":[]})");
 
   auto expectedEnv = std::make_shared<AreaEnvironment>();
   expectedEnv->enabled = true;
@@ -745,10 +745,10 @@ TEST_CASE(scene_model_area_environment_blends_by_distance_and_priority) {
 TEST_CASE(scene_model_area_environment_renders_and_switches_music) {
   const std::string dir = testing::tempDir("scene_model_area_env_render");
   const std::string areaFile =
-      writeFile(dir, "red_zone.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+      writeFile(dir, "red_zone.json", R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
   const std::string mainFile = writeFile(
       dir, "main.json",
-      R"({"format":"modular-engine-scene","version":3,"entities":[
+      R"({"format":"keep-scene","version":3,"entities":[
         {"name":"Cam","components":{"Transform":{"position":[0,2,25]},"Camera":{"position":[0,2,25],"yaw":0,"pitch":0,"fov":60,"active":true}}},
         {"name":"Sky","components":{"Skybox":{"color":[0.0,0.0,0.0]}}}
       ]})");
@@ -797,10 +797,10 @@ TEST_CASE(scene_model_area_environment_renders_and_switches_music) {
 TEST_CASE(scene_model_area_environment_edit_is_dirty_and_undoable) {
   const std::string dir = testing::tempDir("scene_model_area_env_dirty");
   const std::string areaFile =
-      writeFile(dir, "area.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+      writeFile(dir, "area.json", R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
   const std::string mainFile = writeFile(
       dir, "main.json",
-      "{\"format\":\"modular-engine-scene\",\"version\":3,\"areas\":[{\"scene\":\"" + areaFile +
+      "{\"format\":\"keep-scene\",\"version\":3,\"areas\":[{\"scene\":\"" + areaFile +
           "\",\"load\":\"script\",\"bounds\":{\"min\":[-5,-5,-5],\"max\":[5,5,5]}}],\"entities\":[]}");
   engine.loadScene(mainFile);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "scene loaded", 300);
@@ -887,10 +887,10 @@ TEST_CASE(scene_model_save_keeps_layers_per_file) {
   const std::string dir = testing::tempDir("scene_model_layers_per_file");
   const std::string gameFile = writeFile(
       dir, "game.json",
-      R"({"format":"modular-engine-scene","version":3,"layers":{"custom":["game_only"]},"entities":[{"name":"Hero","components":{"Transform":{}}}]})");
+      R"({"format":"keep-scene","version":3,"layers":{"custom":["game_only"]},"entities":[{"name":"Hero","components":{"Transform":{}}}]})");
   const std::string sceneFile = writeFile(
       dir, "level.json",
-      R"({"format":"modular-engine-scene","version":3,"layers":{"custom":["scene_only"]},"entities":[{"name":"Floor","components":{"Transform":{}}}]})");
+      R"({"format":"keep-scene","version":3,"layers":{"custom":["scene_only"]},"entities":[{"name":"Floor","components":{"Transform":{}}}]})");
 
   CHECK(engine.loadGame(gameFile));
   engine.loadScene(sceneFile);
@@ -918,10 +918,10 @@ TEST_CASE(scene_model_streamed_load_unload_keeps_undo_stack) {
   const std::string dir = testing::tempDir("scene_model_stream_undo");
   const std::string areaFile = writeFile(
       dir, "area.json",
-      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[{"name":"AreaProp","components":{"Transform":{"position":[100,0,0]}}}]})");
+      R"({"format":"keep-scene","version":3,"kind":"area","entities":[{"name":"AreaProp","components":{"Transform":{"position":[100,0,0]}}}]})");
   const std::string mainFile = writeFile(
       dir, "main.json",
-      "{\"format\":\"modular-engine-scene\",\"version\":3,\"focus\":\"Walker\","
+      "{\"format\":\"keep-scene\",\"version\":3,\"focus\":\"Walker\","
       "\"loadDistance\":15,\"unloadDistance\":25,\"areas\":["
       "{\"scene\":\"" + areaFile + "\",\"load\":\"distance\",\"bounds\":{\"min\":[95,-5,-5],\"max\":[105,5,5]}}"
       "],\"entities\":["
@@ -959,10 +959,10 @@ TEST_CASE(scene_model_area_bound_drag_is_one_undo_step) {
   const std::string dir = testing::tempDir("scene_model_drag_undo");
   const std::string areaFile = writeFile(
       dir, "area.json",
-      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+      R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
   const std::string mainFile = writeFile(
       dir, "main.json",
-      "{\"format\":\"modular-engine-scene\",\"version\":3,\"loadDistance\":15,\"unloadDistance\":25,\"areas\":["
+      "{\"format\":\"keep-scene\",\"version\":3,\"loadDistance\":15,\"unloadDistance\":25,\"areas\":["
       "{\"scene\":\"" + areaFile + "\",\"load\":\"distance\",\"bounds\":{\"min\":[0,0,0],\"max\":[10,10,10]}}"
       "],\"entities\":[]}");
 
@@ -993,12 +993,12 @@ TEST_CASE(scene_model_auto_bounds_saved_with_parent) {
   const std::string dir = testing::tempDir("scene_model_auto_bounds_save");
   const std::string areaFile = writeFile(
       dir, "area.json",
-      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[
+      R"({"format":"keep-scene","version":3,"kind":"area","entities":[
         {"name":"Box","components":{"Transform":{"position":[0,0,0]},"Model":{"path":"models/box/box.obj"}}}
       ]})");
   const std::string mainFile = writeFile(
       dir, "main.json",
-      "{\"format\":\"modular-engine-scene\",\"version\":3,\"loadDistance\":40,\"unloadDistance\":60,\"areas\":["
+      "{\"format\":\"keep-scene\",\"version\":3,\"loadDistance\":40,\"unloadDistance\":60,\"areas\":["
       "{\"scene\":\"" + areaFile + "\",\"load\":\"always\",\"bounds\":{\"min\":[-1,-1,-1],\"max\":[1,1,1]},\"autoBounds\":true,\"margin\":2}"
       "],\"entities\":[]}");
 
@@ -1025,17 +1025,17 @@ TEST_CASE(scene_model_move_subtree_between_game_scene_and_area) {
   const std::string dir = testing::tempDir("scene_model_move_subtree");
   const std::string gameFile = writeFile(
       dir, "game.json",
-      R"({"format":"modular-engine-scene","version":3,"entities":[
+      R"({"format":"keep-scene","version":3,"entities":[
         {"name":"Root","components":{"Transform":{"position":[2,1,0]}}},
         {"name":"ChildA","components":{"Transform":{"position":[4,1,0]},"Parent":{"parent":0}}},
         {"name":"ChildB","components":{"Transform":{"position":[2,3,0]},"Parent":{"parent":0}}}
       ]})");
   const std::string areaFile = writeFile(
       dir, "area.json",
-      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+      R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
   const std::string mainFile = writeFile(
       dir, "main.json",
-      "{\"format\":\"modular-engine-scene\",\"version\":3,\"areas\":["
+      "{\"format\":\"keep-scene\",\"version\":3,\"areas\":["
       "{\"scene\":\"" + areaFile + "\",\"load\":\"always\"}"
       "],\"entities\":[]}");
 
@@ -1099,16 +1099,16 @@ TEST_CASE(scene_model_move_prefab_part_alone_is_refused) {
   const std::string dir = testing::tempDir("scene_model_prefab_part");
   const std::string prefabFile = writeFile(
       dir, "prop.json",
-      R"({"format":"modular-engine-scene","version":3,"entities":[
+      R"({"format":"keep-scene","version":3,"entities":[
         {"name":"PrefabRoot","components":{"Transform":{}}},
         {"name":"PrefabChild","components":{"Transform":{"position":[1,0,0]},"Parent":{"parent":0}}}
       ]})");
   const std::string areaFile = writeFile(
       dir, "area.json",
-      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+      R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
   const std::string mainFile = writeFile(
       dir, "main.json",
-      "{\"format\":\"modular-engine-scene\",\"version\":3,\"areas\":["
+      "{\"format\":\"keep-scene\",\"version\":3,\"areas\":["
       "{\"scene\":\"" + areaFile + "\",\"load\":\"always\"}"
       "],\"entities\":[]}");
 
@@ -1138,7 +1138,7 @@ TEST_CASE(scene_model_save_as_area_keeps_kind) {
   const std::string dir = testing::tempDir("scene_model_save_as_area");
   const std::string areaFile = writeFile(
       dir, "area.json",
-      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[{"name":"P","components":{"Transform":{}}}]})");
+      R"({"format":"keep-scene","version":3,"kind":"area","entities":[{"name":"P","components":{"Transform":{}}}]})");
   const std::string copyFile = dir + "/area_copy.json";
 
   engine.loadScene(areaFile);
@@ -1154,7 +1154,7 @@ TEST_CASE(scene_model_save_game_preserves_unknown_top_level_keys) {
   const std::string dir = testing::tempDir("scene_model_game_keys");
   const std::string gameFile = writeFile(
       dir, "game.json",
-      R"({"format":"modular-engine-scene","version":3,"customMeta":{"build":42},"focus":"Hero","entities":[{"name":"Hero","components":{"Transform":{}}}]})");
+      R"({"format":"keep-scene","version":3,"customMeta":{"build":42},"focus":"Hero","entities":[{"name":"Hero","components":{"Transform":{}}}]})");
 
   CHECK(engine.loadGame(gameFile));
   CHECK(engine.saveOpenScene(gameFile));
@@ -1189,18 +1189,18 @@ TEST_CASE(scene_model_duplicate_stays_in_the_originals_scene_and_running_is_not_
   const std::string dir = testing::tempDir("scene_model_duplicate");
   const std::string gameFile = writeFile(
       dir, "game.json",
-      R"({"format":"modular-engine-scene","version":3,"entities":[
+      R"({"format":"keep-scene","version":3,"entities":[
         {"name":"GameProp","components":{"Transform":{"position":[1,0,0]}}},
         {"name":"GameChild","components":{"Transform":{"position":[1,1,0]},"Parent":{"parent":0}}}
       ]})");
   const std::string areaFile = writeFile(
       dir, "area.json",
-      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[
+      R"({"format":"keep-scene","version":3,"kind":"area","entities":[
         {"name":"AreaProp","components":{"Transform":{"position":[5,0,0]}}}
       ]})");
   const std::string mainFile = writeFile(
       dir, "main.json",
-      "{\"format\":\"modular-engine-scene\",\"version\":3,\"areas\":["
+      "{\"format\":\"keep-scene\",\"version\":3,\"areas\":["
       "{\"scene\":\"" + areaFile + "\",\"load\":\"always\"}"
       "],\"entities\":[{\"name\":\"LevelProp\",\"components\":{\"Transform\":{}}}]}");
 
@@ -1249,10 +1249,10 @@ TEST_CASE(scene_model_streamed_unload_rechecks_protection_when_applied) {
   const std::string dir = testing::tempDir("scene_model_stream_recheck");
   const std::string areaFile = writeFile(
       dir, "area.json",
-      R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[{"name":"AreaProp","components":{"Transform":{"position":[100,0,0]}}}]})");
+      R"({"format":"keep-scene","version":3,"kind":"area","entities":[{"name":"AreaProp","components":{"Transform":{"position":[100,0,0]}}}]})");
   const std::string mainFile = writeFile(
       dir, "main.json",
-      "{\"format\":\"modular-engine-scene\",\"version\":3,\"focus\":\"Walker\","
+      "{\"format\":\"keep-scene\",\"version\":3,\"focus\":\"Walker\","
       "\"loadDistance\":15,\"unloadDistance\":25,\"areas\":["
       "{\"scene\":\"" + areaFile + "\",\"load\":\"distance\",\"bounds\":{\"min\":[95,-5,-5],\"max\":[105,5,5]}}"
       "],\"entities\":["
@@ -1287,13 +1287,13 @@ TEST_CASE(scene_model_streamed_unload_rechecks_protection_when_applied) {
 TEST_CASE(scene_model_area_sky_round_trips) {
   const std::string dir = testing::tempDir("scene_model_area_sky_rt");
   const std::string areaA =
-      writeFile(dir, "area_a.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+      writeFile(dir, "area_a.json", R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
   const std::string areaB =
-      writeFile(dir, "area_b.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+      writeFile(dir, "area_b.json", R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
   const std::string areaBad =
-      writeFile(dir, "area_bad.json", R"({"format":"modular-engine-scene","version":3,"kind":"area","entities":[]})");
+      writeFile(dir, "area_bad.json", R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
   const std::string mainFile =
-      writeFile(dir, "main.json", R"({"format":"modular-engine-scene","version":3,"entities":[]})");
+      writeFile(dir, "main.json", R"({"format":"keep-scene","version":3,"entities":[]})");
 
   auto expectedA = std::make_shared<AreaEnvironment>();
   expectedA->enabled = true;
@@ -1365,7 +1365,7 @@ TEST_CASE(scene_model_area_sky_round_trips) {
     // Sky without a path is ignored with a warning
     const std::string badFile = writeFile(
         dir, "bad.json",
-        "{\"format\":\"modular-engine-scene\",\"version\":3,\"areas\":["
+        "{\"format\":\"keep-scene\",\"version\":3,\"areas\":["
         "{\"scene\":\"" + areaBad +
             "\",\"load\":\"always\",\"environment\":{\"sky\":{\"intensity\":2.0}}}"
             "],\"entities\":[]}");
@@ -1437,17 +1437,17 @@ TEST_CASE(scene_model_active_scene_sun_casts_the_shadow_over_game_layer) {
   const std::string dir = testing::tempDir("scene_model_game_sun");
   const std::string gameFile = writeFile(
       dir, "game.json",
-      R"({"format":"modular-engine-scene","version":4,"entities":[
+      R"({"format":"keep-scene","version":4,"entities":[
         {"name":"GameSun","components":{"Transform":{},"Light":{"type":"directional","castShadows":true}}}
       ]})");
   const std::string withSun = writeFile(
       dir, "with_sun.json",
-      R"({"format":"modular-engine-scene","version":4,"entities":[
+      R"({"format":"keep-scene","version":4,"entities":[
         {"name":"SceneSun","components":{"Transform":{},"Light":{"type":"directional","castShadows":true}}}
       ]})");
   const std::string withoutSun = writeFile(
       dir, "without_sun.json",
-      R"({"format":"modular-engine-scene","version":4,"entities":[{"name":"Floor","components":{"Transform":{}}}]})");
+      R"({"format":"keep-scene","version":4,"entities":[{"name":"Floor","components":{"Transform":{}}}]})");
   CHECK(engine.loadGame(gameFile));
   engine.loadScene(withSun);
   steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("SceneSun") != -1; }, "scene", 300);

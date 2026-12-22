@@ -24,7 +24,7 @@ public:
   static constexpr int kWaitSeconds = 60;
 
   // The project's own port: the one its .mcp.json (beside bin/, what Claude Code reads; the launcher picks it per
-  // project so two editors open at once never answer for each other's project) gives the "modular-engine" server. 0:
+  // project so two editors open at once never answer for each other's project) gives the "keep" server. 0:
   // no such file or entry (the engine's own repository, older projects): kDefaultPort, or the next free one.
   static int projectPort(const std::string &mcpJsonPath);
 

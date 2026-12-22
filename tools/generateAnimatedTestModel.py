@@ -189,7 +189,7 @@ def main():
         {"sampler": 1, "target": {"node": 2, "path": "rotation"}}]})
 
     gltf = {
-        "asset": {"version": "2.0", "generator": "modular-engine tools/generateAnimatedTestModel.py"},
+        "asset": {"version": "2.0", "generator": "Keep tools/generateAnimatedTestModel.py"},
         "scene": 0,
         "scenes": [{"nodes": [0, 1]}],
         "nodes": nodes,

@@ -1,7 +1,7 @@
 #include "foundation/core/developerTools.h"
 
 namespace {
-#ifdef MODULAR_ENGINE_NO_DEVELOPER_TOOLS
+#ifdef KEEP_NO_DEVELOPER_TOOLS
 bool s_enabled = false;
 #else
 bool s_enabled = true;

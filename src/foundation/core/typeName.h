@@ -7,14 +7,14 @@
 // no cxxabi.h, and Microsoft's compiler gives readable names anyway
 #if defined(__has_include)
 #if __has_include(<cxxabi.h>)
-#define MODULAR_ENGINE_HAS_CXXABI 1
+#define KEEP_HAS_CXXABI 1
 #include <cstdlib>
 #include <cxxabi.h>
 #endif
 #endif
 
 inline std::string typeName(const std::type_info &type) {
-#ifdef MODULAR_ENGINE_HAS_CXXABI
+#ifdef KEEP_HAS_CXXABI
   int status = 0;
   char *demangled = abi::__cxa_demangle(type.name(), nullptr, nullptr, &status);
   if (status == 0 && demangled) {

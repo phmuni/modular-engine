@@ -35,6 +35,7 @@
 #include "components/transform.h"
 #include "foundation/core/engine.h"
 #include "rendering/resources/modelExtract.h"
+#include "systems/editor/keepStyle.h"
 #include "systems/editor/sharedClips.h"
 #include "foundation/core/logger.h"
 #include "systems/animationGraph.h"
@@ -117,14 +118,14 @@ void openInEditor(const std::string &path) {
 namespace {
 // The style before any scaling: each scale starts from it, so scales do not compound
 ImGuiStyle g_baseStyle;
-constexpr float kBaseFontSize = 13.0f; // ImGui's built-in font
+constexpr float kBaseFontSize = 15.0f;
 } // namespace
 
 EditorUISystem::EditorUISystem(SDL_Window *window, SDL_GLContext glContext) : m_window(window) {
   IMGUI_CHECKVERSION();
   ImGui::CreateContext();
   ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable; // the panels dock around the Game view
-  ImGui::StyleColorsDark();
+  KeepStyle::apply();
   g_baseStyle = ImGui::GetStyle();
 
   ImGui_ImplSDL3_InitForOpenGL(window, glContext);
@@ -156,9 +157,7 @@ void EditorUISystem::applyUiScale() {
 
   ImGuiIO &io = ImGui::GetIO();
   io.Fonts->Clear();
-  ImFontConfig font;
-  font.SizePixels = kBaseFontSize * m_uiScale * density;
-  io.Fonts->AddFontDefault(&font);
+  KeepStyle::addFonts(kBaseFontSize * m_uiScale * density);
   io.FontGlobalScale = 1.0f / density;
   ImGui_ImplOpenGL3_DestroyFontsTexture(); // NewFrame builds it again
   ImGuiStyle &style = ImGui::GetStyle();
@@ -1437,7 +1436,7 @@ void EditorUISystem::pasteClipboard(Engine &engine, SystemManager &systemManager
   const std::string text = clipboard;
   SDL_free(clipboard);
   // Anything else on the clipboard is not for the editor
-  if (text.find("modular-engine-scene") == std::string::npos)
+  if (text.find("keep-scene") == std::string::npos && text.find("modular-engine-scene") == std::string::npos)
     return;
   engine.beginCheckpoint();
   const std::vector<Entity> created = pasteIntoScene(engine, systemManager.getSystem<SceneSerializer>(), text);
@@ -4552,7 +4551,7 @@ void EditorUISystem::renderPlayToolbar(Engine &engine, SystemManager &systemMana
   const bool gridHighlight = editing && m_showEditorGrid;
   ImGui::BeginDisabled(!editing);
   if (gridHighlight)
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.24f, 0.44f, 0.72f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
   if (ImGui::Button("Grid"))
     m_showEditorGrid = !m_showEditorGrid;
   if (gridHighlight)
@@ -4563,7 +4562,7 @@ void EditorUISystem::renderPlayToolbar(Engine &engine, SystemManager &systemMana
   ImGui::SameLine();
   ImGui::TextDisabled("|");
   ImGui::SameLine();
-  const ImVec4 green(0.25f, 0.65f, 0.3f, 1.0f), red(0.75f, 0.2f, 0.2f, 1.0f), blue(0.25f, 0.45f, 0.8f, 1.0f);
+  const ImVec4 green(0.25f, 0.65f, 0.3f, 1.0f), red(0.75f, 0.2f, 0.2f, 1.0f), stone(0.36f, 0.39f, 0.44f, 1.0f);
   auto coloredButton = [this](const char *label, const ImVec4 &color) {
     ImGui::PushStyleColor(ImGuiCol_Button, color);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(color.x + 0.1f, color.y + 0.1f, color.z + 0.1f, 1.0f));
@@ -4572,7 +4571,7 @@ void EditorUISystem::renderPlayToolbar(Engine &engine, SystemManager &systemMana
     return pressed;
   };
   if (mode == Engine::PlayMode::Running) {
-    if (coloredButton("Pause", blue))
+    if (coloredButton("Pause", stone))
       engine.pause();
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Freezes the game to edit the scene (Ctrl+P or Ctrl+Shift+P). Changes made here are kept:\n"
@@ -4585,9 +4584,9 @@ void EditorUISystem::renderPlayToolbar(Engine &engine, SystemManager &systemMana
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Runs the game from the scene as it is now (Ctrl+P); Stop puts everything back");
     ImGui::SameLine();
-    ImGui::TextColored(ImVec4(0.55f, 0.75f, 1.0f, 1.0f), "Editing");
+    ImGui::TextDisabled("Editing");
   } else if (mode == Engine::PlayMode::Testing) {
-    if (coloredButton("Pause", blue))
+    if (coloredButton("Pause", stone))
       engine.pause();
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Freezes the test; the camera and the editor keep working (Ctrl+Shift+P)");

@@ -511,7 +511,7 @@ namespace {
 // A scene file with an active camera at x = -50 and an entity named Walker at x = 10 (no world unless `worldKeys`
 // says so: the scene-level keys, written as they are)
 std::string walkerScene(const std::string &worldKeys) {
-  return "{\"format\": \"modular-engine-scene\", \"version\": 2, " + worldKeys +
+  return "{\"format\": \"keep-scene\", \"version\": 2, " + worldKeys +
          "\"entities\": [{\"name\": \"Camera\", \"components\": {\"Transform\": {\"position\": [-50, 0, 0]}, "
          "\"Camera\": {\"active\": true, \"position\": [-50, 0, 0]}}}, "
          "{\"name\": \"Walker\", \"components\": {\"Transform\": {\"position\": [10, 0, 0]}}}]}";

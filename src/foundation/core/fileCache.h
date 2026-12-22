@@ -1,6 +1,7 @@
 #pragma once
 // Helpers for caches that store processed assets in bin/cache (see cacheRoot): entry names, source-file stamps and binary I/O.
 
+#include "foundation/core/engineName.h"
 #include "foundation/core/config.h"
 #include <algorithm>
 #include <cstdint>
@@ -19,7 +20,7 @@ namespace FileCache {
 // The cache folder: bin/cache next to the executable, except inside a macOS app bundle (where SDL's base path is the
 // bundle's Contents/Resources), which should not be written to (it may be read-only, and writing breaks its
 // signature): there it is the user's preferences folder for the game
-// (~/Library/Application Support/modular-engine/<App name>/cache)
+// (~/Library/Application Support/Keep/<App name>/cache)
 inline const std::string &cacheRoot() {
   static const std::string root = [] {
     const std::string &base = EngineConfig::getBasePath();
@@ -28,11 +29,9 @@ inline const std::string &cacheRoot() {
       const size_t slash = base.rfind('/', bundle);
       const size_t nameStart = slash == std::string::npos ? 0 : slash + 1;
       const std::string appName = base.substr(nameStart, bundle - nameStart);
-      if (char *preferences = SDL_GetPrefPath("modular-engine", appName.c_str())) {
-        std::string path = std::string(preferences) + "cache/";
-        SDL_free(preferences);
-        return path;
-      }
+      const std::string preferences = EngineName::preferencesFolder(appName);
+      if (!preferences.empty())
+        return preferences + "cache/";
     }
     return EngineConfig::resolvePath("cache/");
   }();

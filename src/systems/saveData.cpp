@@ -2,6 +2,7 @@
 
 #include "systems/saveData.h"
 
+#include "foundation/core/engineName.h"
 #include "foundation/core/logger.h"
 #include <SDL3/SDL.h>
 #include <filesystem>
@@ -20,11 +21,9 @@ struct SaveData::Impl {
 
   const std::string &filePath() {
     if (path.empty()) {
-      // SDL creates the folder; the pointer is SDL's to free
-      char *folder = SDL_GetPrefPath("modular-engine", gameName.c_str());
-      if (folder) {
+      const std::string folder = EngineName::preferencesFolder(gameName);
+      if (!folder.empty()) {
         path = (std::filesystem::path(folder) / "save.json").generic_string(); // "/" on every platform
-        SDL_free(folder);
       } else {
         LOG_W("[Save] No preferences folder for %s: %s", gameName.c_str(), SDL_GetError());
       }

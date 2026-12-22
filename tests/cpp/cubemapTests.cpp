@@ -319,7 +319,7 @@ TEST_CASE(cubemap_scene_files_and_old_scenes) {
   const std::string file = testing::tempDir("probe_json") + "/probe.json";
   {
     std::ofstream out(file);
-    out << R"({"format":"modular-engine-scene","version":1,"entities":[
+    out << R"({"format":"keep-scene","version":1,"entities":[
       {"name":"P","components":{"Transform":{"position":[1,2,3]},"Cubemap":{"size":[4,5,6],"intensity":0.5}}},
       {"name":"Q","components":{"Transform":{},"Cubemap":{}}}]})";
   }
@@ -352,12 +352,12 @@ TEST_CASE(cubemap_files_with_the_old_component_name_load) {
   const std::string dir = testing::tempDir("probe_old_name");
   {
     std::ofstream out(dir + "/room.json");
-    out << R"({"format":"modular-engine-scene","version":3,"entities":[
+    out << R"({"format":"keep-scene","version":3,"entities":[
       {"name":"Room","components":{"Transform":{},"ReflectionProbe":{"size":[4,5,6],"intensity":0.5}}}]})";
   }
   {
     std::ofstream out(dir + "/scene.json");
-    out << R"({"format":"modular-engine-scene","version":3,"entities":[
+    out << R"({"format":"keep-scene","version":3,"entities":[
       {"name":"P","components":{"Transform":{},"ReflectionProbe":{"size":[1,2,3],"resolution":64}}},
       {"name":"Placed","components":{"Transform":{},"PrefabInstance":{"path":")"
         << dir << R"(/room.json","overrides":[

@@ -50,7 +50,7 @@ Json thing(const char *name, const Json &position, const Json &scale, const char
 }
 
 std::string writeScene(const std::string &path, const Json &entities) {
-  return writeFile(path, Json({{"format", "modular-engine-scene"}, {"version", 4}, {"entities", entities}}).dump());
+  return writeFile(path, Json({{"format", "keep-scene"}, {"version", 4}, {"entities", entities}}).dump());
 }
 
 // A lightmap of nothing, whose texels say which layer of which file they are
@@ -128,7 +128,7 @@ TEST_CASE(textures_read_ahead_are_what_loading_them_gives) {
 TEST_CASE(scene_needs_are_found_in_its_file) {
   const std::string dir = testing::tempDir("scene_needs");
   const std::string material = writeFile(
-      dir + "/a.mat.json", Json({{"format", "modular-engine-material"},
+      dir + "/a.mat.json", Json({{"format", "keep-material"},
                                  {"textures", {{"diffuse", "one.png"}, {"normal", "two.png"}, {"height", 3}}}}).dump());
   Json a = thing("A", {0, 0, 0}, {1, 2, 1}, "mesh"), b = thing("B", {0, 0, 0}, {1, 1, 1}, "mesh", "dynamic");
   a["components"]["Model"]["parts"] = part("material", material);
@@ -341,7 +341,7 @@ ClosedSceneFiles closedSceneFiles(const std::string &name) {
   for (const std::string &file : {f.sharedTexture, f.ownTexture, f.ownDecal})
     std::filesystem::copy_file(EngineConfig::resolveAsset(kOrm), file, std::filesystem::copy_options::overwrite_existing);
   const auto material = [&f](const char *file, const Json &textures) {
-    return writeFile(f.dir + file, Json({{"format", "modular-engine-material"}, {"textures", textures}}).dump());
+    return writeFile(f.dir + file, Json({{"format", "keep-material"}, {"textures", textures}}).dump());
   };
   const std::string sharedMaterial = material("/shared.mat.json", {{"diffuse", f.sharedTexture}});
   f.ownMaterial = material("/own.mat.json", {{"diffuse", f.ownTexture}, {"occlusion", f.sharedTexture}});

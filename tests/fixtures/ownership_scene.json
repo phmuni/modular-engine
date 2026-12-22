@@ -1,5 +1,5 @@
 {
-  "format": "modular-engine-scene",
+  "format": "keep-scene",
   "version": 1,
   "entities": [
     { "name": "Owner Camera", "components": { "Transform": {}, "Camera": { "active": true } } },

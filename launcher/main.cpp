@@ -6,6 +6,8 @@
 // which has the templates and the Lua runner but no sources) is two folders up. The project list is kept in the
 // user's preferences folder.
 
+#include "foundation/core/engineName.h"
+#include "systems/editor/keepStyle.h"
 #include <SDL3/SDL.h>
 #include <glad/glad.h>
 #include <imgui/imgui.h>
@@ -159,7 +161,7 @@ std::string readProjectName(const fs::path &folder) {
   if (std::ifstream file{folder / "CMakeLists.txt"}) {
     const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
     std::smatch match;
-    if (std::regex_search(text, match, std::regex("modular_engine_add_game\\(\\s*([A-Za-z_][A-Za-z0-9_]*)")))
+    if (std::regex_search(text, match, std::regex("(?:keep|modular_engine)_add_game\\(\\s*([A-Za-z_][A-Za-z0-9_]*)")))
       return match[1];
   }
   return name;
@@ -546,8 +548,8 @@ struct Exporter {
                  : std::vector<std::string>{};
     const fs::path build = releaseDir(project);
     return {toolchain.command("-S " + quoted(project.path) + " -B " + quoted(build) +
-                              " -DCMAKE_BUILD_TYPE=Release -DMODULAR_ENGINE_DEVELOPER_TOOLS=OFF" +
-                              " -DMODULAR_ENGINE_GAME_OUTPUT_DIR=" + quoted(build / "bin")),
+                              " -DCMAKE_BUILD_TYPE=Release -DKEEP_DEVELOPER_TOOLS=OFF" +
+                              " -DKEEP_GAME_OUTPUT_DIR=" + quoted(build / "bin")),
             toolchain.command("--build " + quoted(build) + " --config Release" + parallelJobs())};
   }
 
@@ -617,6 +619,12 @@ struct Exporter {
       writeProjectForPlayers(project.path / "project.json", root / "project.json");
 #ifdef __APPLE__
     writeInfoPlist(project, root / "Info.plist");
+    // The game's own icon (assets/brand/icon.icns), or the engine's
+    for (const fs::path &icon : {root / "assets/brand/icon.icns", baseFolder / "engine-assets/brand/icon.icns"})
+      if (fs::exists(icon)) {
+        fs::copy_file(icon, baseFolder / "icon.icns", fs::copy_options::overwrite_existing);
+        break;
+      }
     // The programs are signed ad hoc by the linker; signing the bundle too lets macOS treat it as one app. Optional.
     std::system(("codesign --force --deep --sign - " + quoted(result) + " > /dev/null 2>&1").c_str());
 #endif
@@ -700,9 +708,10 @@ struct Exporter {
                            "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
                            "<plist version=\"1.0\">\n<dict>\n"
                            "  <key>CFBundleExecutable</key><string>" << project.name << "</string>\n"
-                           "  <key>CFBundleIdentifier</key><string>com.modular-engine." << project.name << "</string>\n"
+                           "  <key>CFBundleIdentifier</key><string>com.keep." << project.name << "</string>\n"
                            "  <key>CFBundleName</key><string>" << project.name << "</string>\n"
                            "  <key>CFBundlePackageType</key><string>APPL</string>\n"
+                           "  <key>CFBundleIconFile</key><string>icon</string>\n"
                            "  <key>NSHighResolutionCapable</key><true/>\n"
                            "</dict>\n</plist>\n";
   }
@@ -710,8 +719,8 @@ struct Exporter {
 
 // The project list the window shows, outside of it (--create adds to it too)
 fs::path listFile() {
-  const char *preferences = SDL_GetPrefPath("modular-engine", "launcher");
-  return fs::path(preferences ? preferences : ".") / "projects.json";
+  const std::string preferences = EngineName::preferencesFolder("launcher");
+  return fs::path(preferences.empty() ? "." : preferences) / "projects.json";
 }
 
 bool validName(const std::string &name) { return std::regex_match(name, std::regex("[A-Za-z_][A-Za-z0-9_]*")); }
@@ -737,8 +746,11 @@ public:
     ImGui::Begin("Launcher", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus);
 
-    ImGui::TextUnformatted("Modular Engine");
+    const float logoTop = ImGui::GetCursorPosY();
+    const float logoFoot = KeepStyle::logo(ImGui::GetTextLineHeight() * 2.4f);
     ImGui::SameLine();
+    // On the letters' baseline
+    ImGui::SetCursorPosY(logoTop + logoFoot - ImGui::GetFont()->Ascent * ImGui::GetIO().FontGlobalScale);
     ImGui::TextDisabled("  %s", m_engineDir.string().c_str());
     ImGui::Spacing();
     if (ImGui::Button("New project", ImVec2(140, 0)))
@@ -1365,7 +1377,7 @@ int main(int argc, char **argv) {
 #ifdef __APPLE__
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
 #endif
-  SDL_Window *window = SDL_CreateWindow("Modular Engine - Projects", 1100, 680,
+  SDL_Window *window = SDL_CreateWindow("Keep - Projects", 1100, 680,
                                         SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
   SDL_GLContext context = window ? SDL_GL_CreateContext(window) : nullptr;
   if (!context || !gladLoadGLLoader(reinterpret_cast<GLADloadproc>(SDL_GL_GetProcAddress))) {
@@ -1377,9 +1389,11 @@ int main(int argc, char **argv) {
   IMGUI_CHECKVERSION();
   ImGui::CreateContext();
   ImGui::GetIO().IniFilename = nullptr;
-  ImGui::StyleColorsDark();
-  ImGui::GetStyle().FrameRounding = 4.0f;
-  ImGui::GetIO().FontGlobalScale = 1.25f; // ImGui's built-in font is small for a window of its own
+  KeepStyle::apply();
+  const float density = std::max(SDL_GetWindowPixelDensity(window), 1.0f);
+  KeepStyle::addFonts(16.0f * density);
+  ImGui::GetIO().FontGlobalScale = 1.0f / density;
+  KeepStyle::setWindowIcon(window);
   ImGui_ImplSDL3_InitForOpenGL(window, context);
   ImGui_ImplOpenGL3_Init("#version 410");
 
@@ -1402,7 +1416,7 @@ int main(int argc, char **argv) {
       int width = 0, height = 0;
       SDL_GetWindowSizeInPixels(window, &width, &height);
       glViewport(0, 0, width, height);
-      glClearColor(0.1f, 0.1f, 0.12f, 1.0f);
+      glClearColor(0.137f, 0.141f, 0.153f, 1.0f); // the theme's background
       glClear(GL_COLOR_BUFFER_BIT);
       ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
       if (!screenshot.empty() && ++frames == 10) {

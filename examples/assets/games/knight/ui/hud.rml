@@ -2,7 +2,7 @@
 <head>
   <title>Knight HUD</title>
   <style>
-    body { font-family: LatoLatin; width: 100%; height: 100%; pointer-events: none; }
+    body { font-family: Inter; width: 100%; height: 100%; pointer-events: none; }
     #health {
       display: block; position: absolute; left: 24px; bottom: 24px; width: 280px; height: 16px; padding: 3px;
       background-color: rgba(0, 0, 0, 170); border-radius: 5px;

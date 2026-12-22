@@ -355,6 +355,8 @@ Pillar pillarScene(Engine &engine, std::optional<bool> align = true) { // nullop
   // of the view and a drag across it hardly moves the cursor
   engine.tryGet<Camera>(engine.getSystemManager().getSystem<CameraSystem>().getActiveCamera())
       ->lookAt(glm::vec3(0, 7, 7), glm::vec3(0, 0, -1));
+  // Smaller panels leave the view more of the little test window: pixels too coarse make a drag miss its spot
+  editorOf(engine).setUiScale(0.75f);
   showEditor(engine, true);
   engine.time().setPaused(true);
   if (align)

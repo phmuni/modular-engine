@@ -105,7 +105,7 @@ TEST_CASE(scene_file_with_a_format_of_the_wrong_type_is_refused) {
 }
 
 TEST_CASE(scene_file_with_entries_of_the_wrong_type_loads_what_it_can) {
-  const std::string path = writeScene("entries.json", R"({"format": "modular-engine-scene", "version": "two",
+  const std::string path = writeScene("entries.json", R"({"format": "keep-scene", "version": "two",
     "entities": [5, {"name": 7, "respawn": "yes", "components": 3},
                  {"name": "Ok", "components": {"Transform": {"position": [1, 2, 3]}}}]})");
   engine.loadScene(path);
@@ -120,7 +120,7 @@ TEST_CASE(scene_file_with_entries_of_the_wrong_type_loads_what_it_can) {
 
 // A part number the model does not have (a box has one part): skipped, not a hidden-parts list billions long
 TEST_CASE(scene_model_part_past_the_model_is_skipped) {
-  const std::string path = writeScene("parts.json", R"({"format": "modular-engine-scene", "version": 2,
+  const std::string path = writeScene("parts.json", R"({"format": "keep-scene", "version": 2,
     "entities": [{"name": "Box", "components": {"Model": {"path": "../assets/models/box/box.obj", "parts": [
       {"part": 2000000000, "visible": false}, {"part": -3, "visible": false},
       {"part": 0, "visible": false}]}}}]})");
@@ -161,7 +161,7 @@ TEST_CASE(component_for_no_entity_is_refused_and_self_replacement_keeps_values) 
 TEST_CASE(save_slot_with_values_of_the_wrong_type_is_listed_without_them) {
   const std::string folder = testing::tempDir("robust_slots");
   engine.saveData().setFolder(folder);
-  std::ofstream(folder + "/slot_4.json") << R"({"format": "modular-engine-save", "scene": 1, "savedAt": "x", "playTime": []})";
+  std::ofstream(folder + "/slot_4.json") << R"({"format": "keep-save", "scene": 1, "savedAt": "x", "playTime": []})";
   std::ofstream(folder + "/slot_5.json") << R"({"format": 3})"; // not a slot: skipped
   const std::vector<SaveSlotInfo> slots = engine.progress().slots();
   CHECK_EQ(slots.size(), size_t(1));

@@ -1,6 +1,6 @@
 # MyGame
 
-A game on [modular-engine](https://github.com/phmuni/modular-engine), in C++ and Lua.
+A game on [Keep](https://github.com/phmuni/keep), in C++ and Lua.
 
 ```bash
 cmake -B build && cmake --build build -j 8   # Release; add -DCMAKE_BUILD_TYPE=Debug to debug

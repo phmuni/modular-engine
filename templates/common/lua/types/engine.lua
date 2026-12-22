@@ -1,5 +1,5 @@
 ---@meta
--- The Lua API modular-engine gives scripts (autocomplete and type hints for the Lua extension, sumneko.lua).
+-- The Lua API Keep gives scripts (autocomplete and type hints for the Lua extension, sumneko.lua).
 -- Written from the bindings in src/systems/lua; tools/check_lua_api.py fails when a binding is missing here.
 
 -- Script callbacks ---------------------------------------------------------------------------------------------------
@@ -2533,7 +2533,7 @@ function ui.removeModel(name) end
 ---@return any
 function ui.snapshot(value) end
 
----Loads a font file; documents use it by the family name inside the file (Lato is there already).
+---Loads a font file; documents use it by the family name inside the file (Inter, Keep Round and LatoLatin are there already).
 ---@param path string Relative to assets/
 ---@param fallback? boolean Also supplies glyphs the other fonts lack (symbols, other scripts). Defaults to false
 ---@return boolean ok False if the file could not be read

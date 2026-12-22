@@ -1,25 +1,38 @@
 cmake_minimum_required(VERSION 3.14)
-project(modular-engine C CXX)
+project(Keep C CXX)
+
+# The engine was called modular-engine first: options given under its old names still count, for the C++ games made then
+# (they also call modular_engine_add_game, kept below). An old name in the cache is dropped once read, so it only counts
+# when it is given; the first time it may be left from a build before the rename, and a new name given wins over it.
+foreach(name BUILD_EXAMPLES BUILD_TOOLS BUILD_TESTS DEVELOPER_TOOLS BIN_DIR LUA_AS_CXX GAME_OUTPUT_DIR)
+  if(DEFINED MODULAR_ENGINE_${name})
+    if(KEEP_OLD_NAMES_READ OR NOT DEFINED KEEP_${name})
+      set(KEEP_${name} "${MODULAR_ENGINE_${name}}" CACHE STRING "" FORCE)
+    endif()
+    unset(MODULAR_ENGINE_${name} CACHE)
+  endif()
+endforeach()
+set(KEEP_OLD_NAMES_READ ON CACHE INTERNAL "The old names left in the cache were read")
 
 # Built on its own, this also builds the examples (bin/engine). A game includes it with add_subdirectory (or
-# FetchContent) and gets the modular_engine library and modular_engine_add_game(); see templates/game.
+# FetchContent) and gets the keep library and keep_add_game(); see templates/game.
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-  set(MODULAR_ENGINE_TOP_LEVEL ON)
+  set(KEEP_TOP_LEVEL ON)
 else()
-  set(MODULAR_ENGINE_TOP_LEVEL OFF)
+  set(KEEP_TOP_LEVEL OFF)
 endif()
-option(MODULAR_ENGINE_BUILD_EXAMPLES "Build the example apps (bin/engine)" ${MODULAR_ENGINE_TOP_LEVEL})
-option(MODULAR_ENGINE_BUILD_TOOLS "Build the Lua runner (bin/runner) and the project launcher (bin/launcher)"
-       ${MODULAR_ENGINE_TOP_LEVEL})
+option(KEEP_BUILD_EXAMPLES "Build the example apps (bin/engine)" ${KEEP_TOP_LEVEL})
+option(KEEP_BUILD_TOOLS "Build the Lua runner (bin/runner) and the project launcher (bin/launcher)"
+       ${KEEP_TOP_LEVEL})
 # Off in a game built for players (the launcher's Export): no editor, debug keys or command line options (developerTools.h)
-option(MODULAR_ENGINE_DEVELOPER_TOOLS "Keep the editor (F2), the debug keys and the command line options in games" ON)
-option(MODULAR_ENGINE_BUILD_TESTS "Build bin/engine_tests, the behavior tests of the game API (see tests/ and tools/run_tests.py)" OFF)
+option(KEEP_DEVELOPER_TOOLS "Keep the editor (F2), the debug keys and the command line options in games" ON)
+option(KEEP_BUILD_TESTS "Build bin/engine_tests, the behavior tests of the game API (see tests/ and tools/run_tests.py)" OFF)
 set(ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 # Where this checkout's own programs (bin/engine, bin/runner, bin/launcher) are built; tools/package_engine.py points it
 # elsewhere so packaging does not disturb the development build
-set(MODULAR_ENGINE_BIN_DIR "${ENGINE_DIR}/bin" CACHE PATH "Where the engine's own programs are built")
-# Also for modular_engine_add_game, which runs in the scope of the game that calls it
-set(MODULAR_ENGINE_ROOT "${ENGINE_DIR}" CACHE INTERNAL "modular-engine checkout")
+set(KEEP_BIN_DIR "${ENGINE_DIR}/bin" CACHE PATH "Where the engine's own programs are built")
+# Also for keep_add_game, which runs in the scope of the game that calls it
+set(KEEP_ROOT "${ENGINE_DIR}" CACHE INTERNAL "Keep checkout")
 
 set(CMAKE_WARN_DEPRECATED OFF CACHE BOOL "" FORCE)
 set(CMAKE_CXX_STANDARD 17)
@@ -27,7 +40,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # --- Build Type ---
 # Release by default; pass -DCMAKE_BUILD_TYPE=Debug for debugging
-if(MODULAR_ENGINE_TOP_LEVEL AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+if(KEEP_TOP_LEVEL AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Choose the type of build." FORCE)
   set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS "Debug" "Release" "MinSizeRel" "RelWithDebInfo")
 endif()
@@ -248,8 +261,8 @@ if(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
 else()
   set(LUA_AS_CXX_DEFAULT OFF)
 endif()
-option(MODULAR_ENGINE_LUA_AS_CXX "Build Lua as C++, so that its errors are exceptions instead of longjmp" ${LUA_AS_CXX_DEFAULT})
-if(MODULAR_ENGINE_LUA_AS_CXX)
+option(KEEP_LUA_AS_CXX "Build Lua as C++, so that its errors are exceptions instead of longjmp" ${LUA_AS_CXX_DEFAULT})
+if(KEEP_LUA_AS_CXX)
   set_source_files_properties(${LUA_SOURCES} PROPERTIES LANGUAGE CXX)
   # Public: sol2 has to include Lua's headers without extern "C"
   target_compile_definitions(lua_static PUBLIC SOL_USING_CXX_LUA=1)
@@ -336,24 +349,24 @@ else()
 endif()
 
 # --- Engine library ---
-add_library(modular_engine STATIC ${SOURCE_FILES} ${GLAD_SOURCE} ${IMGUI_SOURCE} ${MINIAUDIO_SOURCE}
+add_library(keep STATIC ${SOURCE_FILES} ${GLAD_SOURCE} ${IMGUI_SOURCE} ${MINIAUDIO_SOURCE}
             ${RMLUI_BACKEND_SOURCE} ${IMGUIZMO_SOURCE})
 
 # Games include the engine's headers (src/) and its third-party ones as their own
-target_include_directories(modular_engine PUBLIC
+target_include_directories(keep PUBLIC
   ${ENGINE_DIR}/src
   ${EXTERNAL_DIR}
 )
-target_include_directories(modular_engine SYSTEM PUBLIC ${miniaudio_SOURCE_DIR} ${RmlUi_SOURCE_DIR}/Backends
+target_include_directories(keep SYSTEM PUBLIC ${miniaudio_SOURCE_DIR} ${RmlUi_SOURCE_DIR}/Backends
                            ${sol2_SOURCE_DIR}/include
                            ${ImGuizmo_SOURCE_DIR}/src ${EXTERNAL_DIR}/imgui)
-target_compile_definitions(modular_engine PRIVATE RMLUI_SDL_VERSION_MAJOR=3 "RMLUI_GL3_CUSTOM_LOADER=<glad/glad.h>")
+target_compile_definitions(keep PRIVATE RMLUI_SDL_VERSION_MAJOR=3 "RMLUI_GL3_CUSTOM_LOADER=<glad/glad.h>")
 # sol2's checks on what scripts pass in; public, since every file including sol2 must agree on them
-target_compile_definitions(modular_engine PUBLIC SOL_ALL_SAFETIES_ON=1)
-if(NOT MODULAR_ENGINE_DEVELOPER_TOOLS)
-  target_compile_definitions(modular_engine PRIVATE MODULAR_ENGINE_NO_DEVELOPER_TOOLS)
+target_compile_definitions(keep PUBLIC SOL_ALL_SAFETIES_ON=1)
+if(NOT KEEP_DEVELOPER_TOOLS)
+  target_compile_definitions(keep PRIVATE KEEP_NO_DEVELOPER_TOOLS)
 endif()
-target_link_libraries(modular_engine PUBLIC
+target_link_libraries(keep PUBLIC
     SDL3::SDL3
     glm::glm
     nlohmann_json::nlohmann_json
@@ -362,46 +375,55 @@ target_link_libraries(modular_engine PUBLIC
     lua_static
 )
 # Not PUBLIC: no engine header includes Recast or Detour, so games need neither the headers nor the flags
-target_link_libraries(modular_engine PRIVATE recast_static meshoptimizer_static xatlas_static ufbx_static)
+target_link_libraries(keep PRIVATE recast_static meshoptimizer_static xatlas_static ufbx_static)
 if(MSVC)
-  target_compile_definitions(modular_engine PUBLIC _CRT_SECURE_NO_WARNINGS)
+  target_compile_definitions(keep PUBLIC _CRT_SECURE_NO_WARNINGS)
   # sol2's templates make object files with more sections than MSVC allows by default
-  target_compile_options(modular_engine PUBLIC /bigobj)
+  target_compile_options(keep PUBLIC /bigobj)
 endif()
 
 # --- OpenGL per platform ---
 if(WIN32)
-    target_link_libraries(modular_engine PUBLIC opengl32)
-    target_link_libraries(modular_engine PUBLIC ws2_32) # the editor's MCP server (systems/mcp)
+    target_link_libraries(keep PUBLIC opengl32)
+    target_link_libraries(keep PUBLIC ws2_32) # the editor's MCP server (systems/mcp)
 elseif(UNIX AND NOT APPLE)
     find_package(OpenGL REQUIRED)
     find_package(Threads REQUIRED)
     # miniaudio needs threads and libm, and loads the audio backends (ALSA, PulseAudio...) at runtime
-    target_link_libraries(modular_engine PUBLIC OpenGL::GL Threads::Threads m ${CMAKE_DL_LIBS})
+    target_link_libraries(keep PUBLIC OpenGL::GL Threads::Threads m ${CMAKE_DL_LIBS})
 elseif(APPLE)
     find_library(OPENGL_LIBRARY OpenGL REQUIRED)
-    target_link_libraries(modular_engine PUBLIC ${OPENGL_LIBRARY})
+    target_link_libraries(keep PUBLIC ${OPENGL_LIBRARY})
+endif()
+
+# --- Icon ---
+if(WIN32)
+  configure_file("${ENGINE_DIR}/cmake/icon.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/icon.rc" @ONLY)
+  set(KEEP_ICON_RC "${CMAKE_CURRENT_BINARY_DIR}/icon.rc" CACHE INTERNAL "The icon of the programs")
 endif()
 
 # --- Games ---
-# modular_engine_add_game(<target> OUTPUT_DIR <dir> SOURCES <files...> [ENGINE_ASSETS_IN_PLACE])
+# keep_add_game(<target> OUTPUT_DIR <dir> SOURCES <files...> [ENGINE_ASSETS_IN_PLACE])
 #
 # An executable linked with the engine, built into OUTPUT_DIR (the game's bin/ folder, next to its assets/ folder).
 # Next to it go SDL's shared library and bin/engine-assets: the shaders, fonts, pause menu and basic models the
 # engine itself loads, which it looks for there when the game's own assets/ folder does not have them. A game folder
 # is then complete: copy bin/ and assets/ to ship it. ENGINE_ASSETS_IN_PLACE skips that copy, for the engine's own
 # examples.
-# MODULAR_ENGINE_GAME_OUTPUT_DIR (a cache variable, for a game built on its own) replaces OUTPUT_DIR: the launcher's
+# KEEP_GAME_OUTPUT_DIR (a cache variable, for a game built on its own) replaces OUTPUT_DIR: the launcher's
 # Export builds a Release into its own folder this way, so the game's bin/ keeps the build it was playing.
-function(modular_engine_add_game target)
+function(keep_add_game target)
   cmake_parse_arguments(GAME "ENGINE_ASSETS_IN_PLACE" "OUTPUT_DIR" "SOURCES" ${ARGN})
-  if(MODULAR_ENGINE_GAME_OUTPUT_DIR)
-    set(GAME_OUTPUT_DIR "${MODULAR_ENGINE_GAME_OUTPUT_DIR}")
+  if(KEEP_GAME_OUTPUT_DIR)
+    set(GAME_OUTPUT_DIR "${KEEP_GAME_OUTPUT_DIR}")
   elseif(NOT GAME_OUTPUT_DIR)
     set(GAME_OUTPUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/bin")
   endif()
   add_executable(${target} ${GAME_SOURCES})
-  target_link_libraries(${target} PRIVATE modular_engine)
+  if(WIN32)
+    target_sources(${target} PRIVATE "${KEEP_ICON_RC}") # the icon of the .exe
+  endif()
+  target_link_libraries(${target} PRIVATE keep)
   # SDL's library is looked for next to the executable too, so a game folder works wherever it is copied
   if(APPLE)
     set_target_properties(${target} PROPERTIES BUILD_RPATH "@executable_path" INSTALL_RPATH "@executable_path")
@@ -419,44 +441,49 @@ function(modular_engine_add_game target)
   if(NOT GAME_ENGINE_ASSETS_IN_PLACE)
     set(engine_assets "$<TARGET_FILE_DIR:${target}>/engine-assets")
     # copyAssetFolder.cmake instead of "cmake -E copy_directory": it leaves out the .DS_Store files macOS scatters
-    foreach(folder shaders ui/fonts ui/engine models/box models/sphere models/cylinder models/grid)
+    foreach(folder brand shaders ui/fonts ui/engine models/box models/sphere models/cylinder models/grid)
       add_custom_command(TARGET ${target} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} "-DFROM=${MODULAR_ENGINE_ROOT}/assets/${folder}" "-DTO=${engine_assets}/${folder}"
-                -P "${MODULAR_ENGINE_ROOT}/cmake/copyAssetFolder.cmake")
+        COMMAND ${CMAKE_COMMAND} "-DFROM=${KEEP_ROOT}/assets/${folder}" "-DTO=${engine_assets}/${folder}"
+                -P "${KEEP_ROOT}/cmake/copyAssetFolder.cmake")
     endforeach()
     # The notices of the libraries a game is built with, to ship with it
     add_custom_command(TARGET ${target} POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${MODULAR_ENGINE_ROOT}/THIRD_PARTY_LICENSES.txt" "${engine_assets}")
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${KEEP_ROOT}/THIRD_PARTY_LICENSES.txt" "${engine_assets}")
   endif()
   add_custom_command(TARGET ${target} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E echo "Build completed! Executable: $<TARGET_FILE:${target}>")
 endfunction()
 
+# The old names, for the games made before the engine was called Keep
+add_library(modular_engine ALIAS keep)
+function(modular_engine_add_game)
+  keep_add_game(${ARGN})
+endfunction()
+
 # --- Examples ---
-if(MODULAR_ENGINE_BUILD_EXAMPLES)
-  modular_engine_add_game(engine OUTPUT_DIR "${MODULAR_ENGINE_BIN_DIR}" SOURCES "${ENGINE_DIR}/examples/main.cpp"
+if(KEEP_BUILD_EXAMPLES)
+  keep_add_game(engine OUTPUT_DIR "${KEEP_BIN_DIR}" SOURCES "${ENGINE_DIR}/examples/main.cpp"
                           ENGINE_ASSETS_IN_PLACE)
 endif()
 
 # --- Tools ---
 # bin/runner: the prebuilt player of Lua projects, copied (with its engine-assets and SDL) into each Lua project's bin/
-if(MODULAR_ENGINE_BUILD_TOOLS)
-  modular_engine_add_game(runner OUTPUT_DIR "${MODULAR_ENGINE_BIN_DIR}/runner" SOURCES "${ENGINE_DIR}/runner/main.cpp")
+if(KEEP_BUILD_TOOLS)
+  keep_add_game(runner OUTPUT_DIR "${KEEP_BIN_DIR}/runner" SOURCES "${ENGINE_DIR}/runner/main.cpp")
   # bin/runner-player: the same, for players: the launcher's Export ships it. Its developer's tools (developerTools.h)
   # are always off, whatever project.json says
-  modular_engine_add_game(runner-player OUTPUT_DIR "${MODULAR_ENGINE_BIN_DIR}/runner-player"
+  keep_add_game(runner-player OUTPUT_DIR "${KEEP_BIN_DIR}/runner-player"
                           SOURCES "${ENGINE_DIR}/runner/main.cpp")
-  target_compile_definitions(runner-player PRIVATE MODULAR_ENGINE_PLAYER_RUNNER)
-  # bin/launcher: creates, builds and plays projects; finds the templates two folders up (no engine assets needed)
-  modular_engine_add_game(launcher OUTPUT_DIR "${MODULAR_ENGINE_BIN_DIR}/launcher" SOURCES "${ENGINE_DIR}/launcher/main.cpp"
-                          ENGINE_ASSETS_IN_PLACE)
+  target_compile_definitions(runner-player PRIVATE KEEP_PLAYER_RUNNER)
+  # bin/launcher: creates, builds and plays projects; finds the templates two folders up
+  keep_add_game(launcher OUTPUT_DIR "${KEEP_BIN_DIR}/launcher" SOURCES "${ENGINE_DIR}/launcher/main.cpp")
 endif()
 
 # --- Tests ---
 # bin/engine_tests: runs one C++ test (tests/cpp) or Lua test script (tests/lua) per start, deterministically; it needs a
 # window with OpenGL 4.1 (on a machine with no GPU: xvfb and Mesa, see the README). tools/run_tests.py runs them all.
-if(MODULAR_ENGINE_BUILD_TESTS)
+if(KEEP_BUILD_TESTS)
   file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "${ENGINE_DIR}/tests/cpp/*.cpp")
-  modular_engine_add_game(engine_tests OUTPUT_DIR "${MODULAR_ENGINE_BIN_DIR}" SOURCES ${TEST_SOURCES}
+  keep_add_game(engine_tests OUTPUT_DIR "${KEEP_BIN_DIR}" SOURCES ${TEST_SOURCES}
                           ENGINE_ASSETS_IN_PLACE)
 endif()

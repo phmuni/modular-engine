@@ -1,5 +1,6 @@
 #include "systems/materialFile.h"
 
+#include "foundation/core/engineName.h"
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
 #include "rendering/resources/material.h"
@@ -136,7 +137,8 @@ void apply(ResourceSystem &resources, uint32_t handle, const json &data, const s
     LOG_W("[Material] %s is not a JSON object; the material keeps its defaults", source.c_str());
     return;
   }
-  if (data.contains("format") && data["format"] != kFormat)
+  if (data.contains("format") &&
+      !(data["format"].is_string() && EngineName::isFormat(data["format"].get<std::string>(), "material")))
     LOG_W("[Material] %s: \"format\" is not \"%s\"; reading it anyway", source.c_str(), kFormat);
 
   // The handle is new and used by nothing, so the helpers below change it in place (no copy-on-write)
