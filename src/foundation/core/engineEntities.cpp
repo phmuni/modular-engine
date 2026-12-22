@@ -222,7 +222,7 @@ std::vector<std::string> Engine::getAnimationClips(Entity entity) {
   return names;
 }
 
-bool Engine::addAnimationClips(Entity entity, const std::string &file) {
+bool Engine::addAnimationClips(Entity entity, const std::string &file, const ClipSharing::Options &options) {
   const Model *model = tryGet<Model>(entity);
   MeshAnimation *animation =
       model ? m_systemManager.getSystem<ResourceSystem>().getMesh(model->meshHandle).editAnimation() : nullptr;
@@ -230,7 +230,7 @@ bool Engine::addAnimationClips(Entity entity, const std::string &file) {
     LOG_W("[Engine] addAnimationClips: entity %d has no animated model", entity);
     return false;
   }
-  const bool added = ClipSharing::addFrom(*animation, file);
+  const bool added = ClipSharing::addFrom(*animation, file, options);
   m_systemManager.getSystem<AnimationSystem>().clipsChanged();
   return added;
 }

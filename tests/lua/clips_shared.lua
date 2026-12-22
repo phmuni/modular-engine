@@ -10,4 +10,9 @@ test.run(function()
   test.eq(#walker:clips(), own)
   local box = engine.create("Box", { model = "box" })
   test.eq(box:addClips("../tests/fixtures/models/rootwalker.glb"), false, "nothing to animate")
+  -- Options: a name for the only clip, which bone is which
+  local pack = "../tests/fixtures/models/rootwalker.glb"
+  test.eq(walker:addClips(pack, { bones = { Root = "Root", Hips = false } }), true)
+  test.ok(not pcall(function() walker:addClips(pack, { bones = "Root" }) end))
+  test.ok(not pcall(function() walker:addClips(pack, { bones = { Root = 3 } }) end))
 end)

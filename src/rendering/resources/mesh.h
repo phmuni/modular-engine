@@ -2,6 +2,7 @@
 // Mesh class for loading OBJ/GLB files and managing vertex/index buffers.
 
 #include "rendering/resources/alphaMode.h"
+#include "rendering/resources/clipSharing.h"
 #include "rendering/resources/decodedImage.h"
 #include <glad/glad.h>
 #include <glm/glm.hpp>
@@ -185,7 +186,7 @@ struct MeshAnimation {
   mutable std::vector<std::vector<NodePose>> firstFrames;
   // Each clip's starting point for sampling: the rest pose with the clip's constant channels laid over it. The same.
   mutable std::vector<std::vector<NodePose>> clipBases;
-  std::vector<std::string> sharedFrom; // the files whose clips were added to its own (ClipSharing)
+  std::vector<ClipSharing::Source> sharedFrom; // the files whose clips were added to its own
   int findClip(std::string_view name) const {
     for (size_t i = 0; i < clips.size(); ++i)
       if (clips[i].name == name)

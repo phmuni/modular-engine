@@ -84,8 +84,8 @@ MeshData Mesh::parse(std::string filename) {
   }
 
   if (data.animation) // `<model>.import.json` may name files whose clips it plays too
-    for (const std::string &file : readModelAnimations(normalized))
-      ClipSharing::addFrom(*data.animation, file);
+    for (const ModelAnimation &shared : readModelAnimations(normalized))
+      ClipSharing::addFrom(*data.animation, shared.file, shared.options);
 
   // Where the vertices are at rest: an animated model's sit in their joints' spaces until skinned
   std::vector<glm::vec3> rest(data.vertices.size());

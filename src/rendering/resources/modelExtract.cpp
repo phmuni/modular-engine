@@ -125,17 +125,42 @@ json readImportFile(const std::string &modelDiskPath) {
 }
 } // namespace
 
-std::vector<std::string> readModelAnimations(const std::string &modelDiskPath) {
-  std::vector<std::string> files;
+namespace {
+std::string animationFile(const json &entry) {
+  if (entry.is_string())
+    return entry.get<std::string>();
+  return entry.is_object() && entry.contains("file") && entry["file"].is_string() ? entry["file"].get<std::string>()
+                                                                                    : std::string();
+}
+} // namespace
+
+std::vector<ModelAnimation> readModelAnimations(const std::string &modelDiskPath) {
+  std::vector<ModelAnimation> files;
   const json data = readImportFile(modelDiskPath);
-  if (data.is_object() && data.contains("animations"))
-    for (const json &file : data["animations"])
-      if (file.is_string() && !file.get<std::string>().empty())
-        files.push_back(file.get<std::string>());
+  if (!data.is_object() || !data.contains("animations"))
+    return files;
+  for (const json &entry : data["animations"]) {
+    ModelAnimation animation;
+    animation.file = animationFile(entry);
+    if (animation.file.empty()) {
+      LOG_W("[Resources] %s.import.json: an animation names no file; ignored", modelDiskPath.c_str());
+      continue;
+    }
+    if (entry.is_object()) {
+      if (entry.contains("name") && entry["name"].is_string())
+        animation.options.name = entry["name"].get<std::string>();
+      if (entry.contains("bones") && entry["bones"].is_object())
+        for (const auto &[source, target] : entry["bones"].items())
+          if (target.is_string() || target.is_null())
+            animation.options.bones[source] = target.is_string() ? target.get<std::string>() : std::string();
+    }
+    files.push_back(std::move(animation));
+  }
   return files;
 }
 
-bool setModelAnimation(const std::string &modelDiskPath, const std::string &file, bool used) {
+bool setModelAnimation(const std::string &modelDiskPath, const std::string &file, bool used,
+                       const ClipSharing::Options &options) {
   json data = readImportFile(modelDiskPath);
   std::error_code ec;
   if (!data.is_object()) {
@@ -143,13 +168,27 @@ bool setModelAnimation(const std::string &modelDiskPath, const std::string &file
       return false; // someone's file, that does not read: not ours to write over
     data = json::object();
   }
+  json entry = file; // as short as it can be
+  if (!options.name.empty() || !options.bones.empty()) {
+    entry = {{"file", file}};
+    if (!options.name.empty())
+      entry["name"] = options.name;
+    for (const auto &[source, target] : options.bones)
+      entry["bones"][source] = target.empty() ? json(nullptr) : json(target);
+  }
   json files = json::array();
+  bool there = false;
   if (data.contains("animations"))
-    for (const json &existing : data["animations"])
-      if (existing != json(file))
+    for (const json &existing : data["animations"]) {
+      if (animationFile(existing) != file) {
         files.push_back(existing);
-  if (used)
-    files.push_back(file);
+      } else if (used && !there) {
+        files.push_back(entry);
+        there = true;
+      }
+    }
+  if (used && !there)
+    files.push_back(entry);
   data["format"] = kImportFormat;
   data["version"] = kImportVersion;
   data["animations"] = std::move(files);

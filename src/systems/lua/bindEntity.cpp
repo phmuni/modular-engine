@@ -573,7 +573,25 @@ void LuaBindings::bindEntity() {
                loop.value_or(true));
       },
       "clips", [](GameEntity &e) { return sol::as_table(e.clips()); },
-      "addClips", &GameEntity::addClips,
+      "addClips",
+      [](GameEntity &e, const std::string &file, sol::optional<sol::table> options) {
+        ClipSharing::Options given;
+        if (options) {
+          given.name = options->get_or("name", std::string());
+          const sol::object bones = (*options)["bones"];
+          if (bones.is<sol::table>()) {
+            for (const auto &[source, target] : bones.as<sol::table>()) {
+              const bool none = target.is<bool>() && !target.as<bool>();
+              if (!source.is<std::string>() || !(none || target.is<std::string>()))
+                throw sol::error("addClips: bones is { [\"its bone\"] = \"this model's bone\", ... } (false: none)");
+              given.bones[source.as<std::string>()] = none ? "" : target.as<std::string>();
+            }
+          } else if (bones != sol::lua_nil) {
+            throw sol::error("addClips: bones is a table");
+          }
+        }
+        return e.addClips(file, given);
+      },
       // Animation state machines (see the README): the JSON file, parameters (a number or a boolean), triggers and
       // the state it is in
       // Cubemaps: bake to the file, capture again in memory, whether it is out of date

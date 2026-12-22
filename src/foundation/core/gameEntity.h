@@ -16,6 +16,7 @@
 #include "components/parent.h"
 #include "components/rigidBody.h"
 #include "foundation/ecs/entityManager.h"
+#include "rendering/resources/clipSharing.h"
 #include "rendering/resources/customShader.h"
 #include "systems/inverseKinematics.h"
 #include "systems/teleportOptions.h"
@@ -306,8 +307,8 @@ public:
   void play(const std::string &clip, float fadeSeconds = kDefaultFade, bool loop = true,
             const RootMotion &rootMotion = RootMotion());
   std::vector<std::string> clips() const;
-  // The clips of another file with the same bones, for its model (see Engine::addAnimationClips)
-  bool addClips(const std::string &file);
+  // The clips of another file, for its model (see Engine::addAnimationClips)
+  bool addClips(const std::string &file, const ClipSharing::Options &options = {});
   // Animation state machine: its definition file (relative to assets/; see the README), parameters, triggers and
   // state. setAnimator("") removes it. A manual play() takes the Animator over until the machine's next state change.
   void setAnimator(const std::string &path);

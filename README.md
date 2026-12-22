@@ -1181,23 +1181,33 @@ drawn in its rest pose and logged once). Morph targets are not supported.
 
 #### Clips shared between models
 
-A model can play the clips of another file whose skeleton has the same bone names, so a family of characters needs one pack
-of animations instead of a copy in each. Name the files in `<model>.import.json`, beside the model, and they are read with
-it, in the background (dropping a model on the Animator section of the Properties panel writes this):
+A model can play the clips of another file, so a family of characters needs one pack of animations instead of a copy in
+each, and a humanoid can use clips made for another. Name the files in `<model>.import.json`, beside the model, and they are
+read with it, in the background (dropping a model on the Animator section of the Properties panel writes this):
 
 ```json
-{ "animations": ["models/packs/melee.glb"] }
+{ "animations": [
+  "models/packs/melee.glb",
+  { "file": "models/packs/run.glb", "name": "Run", "bones": { "Bone.012": "upperarm.l", "Spine1": null } } ] }
 ```
 
-or add them while the game loads, with `hero:addClips("models/packs/melee.glb")` (C++: `hero.addClips(...)`). Every entity of
-the model has them from then on, and they are like its own: state machines, blends, layers, events, root motion and IK.
+or add them while the game loads, with `hero:addClips("models/packs/melee.glb", { name = "Run", bones = { Spine1 = false } })`
+(C++: `hero.addClips(file, options)`; the options are optional). Every entity of the model has them from then on, and they
+are like its own: state machines, blends, layers, events, root motion and IK. They are converted once, when they are read.
 
-- Bones are matched by name; case, separators (`upperarm.l`, `UpperArm_L`) and a prefix (`mixamorig:Hips`) make no
-  difference. Rigs that call their bones by different names are not matched.
-- Turns are carried over as turns from the rest pose, so the bones' axes may differ, but both models must rest in the same
-  posture and face the same way. Movements of the hips and root scale with the skeleton; each bone keeps its own length.
-- A clip with a name the model already has is not added. Bones that only one of the two has are left alone, and the log
-  says how many matched.
+- **Bones** are matched by name; case, separators (`upperarm.l`, `UpperArm_L`) and what the rig puts before each
+  (`mixamorig:Hips`, `Character1_Hips`) make no difference. What the names leave is matched by its part in the body, for the
+  usual names of KayKit, Mixamo, Maya's HumanIK, 3ds Max's Biped and Unreal: hips, back, neck, head, shoulders, arms, hands,
+  legs, feet. `bones` says which is which for the rest (its bone, then this model's; `null` leaves one out). The Animator
+  section lists what was found for each file, and changes it.
+- **One rig** (the names are enough, both rest in the same posture): keys are carried over as turns from the rest pose, so
+  the bones' axes may differ. Movements of the hips and root scale with the skeleton; each bone keeps its own length.
+- **Different rigs**: poses are carried over, 30 or more a second. Arms and legs point where the source's do even if one
+  model rests in a T and the other in an A; the turns of a bone the model does not have (a third spine) reach those after it;
+  models facing other ways are turned to agree; the hips move in proportion to their height over the feet. Hands and feet are
+  not placed exactly: with arms of another length, a two-handed grip may drift.
+- A clip with a name the model already has is not added. `name` names the clip of a file that has only one; without it, one
+  called what the exporter calls them all (`mixamo.com`, `Take 001`) takes the file's name.
 
 ### Animation state machines
 

@@ -702,12 +702,17 @@ function Entity:play(clip, fade, loop) end
 ---@return string[]
 function Entity:clips() end
 
----Gives its model the animation clips of another glTF file whose skeleton has the same bone names (a pack of animations);
----every entity of the model has them from then on. A clip whose name the model already has is not added. Reads the file
----at once: call it while loading, or name the file in `<model>.import.json` (`{ "animations": ["models/pack.glb"] }`).
+---@class AddClipsOptions
+---@field name? string Names the clip of a file that has only one
+---@field bones? table<string, string|false> Which of this model's bones each of the file's is, where names do not say (false: none)
+
+---Gives its model the animation clips of another glTF file (a pack of animations): one of the same rig, or of another
+---humanoid. Every entity of the model has them from then on. A clip whose name the model already has is not added. Reads
+---the file at once: call it while loading, or name it in `<model>.import.json` (`{ "animations": ["models/pack.glb"] }`).
 ---@param file string Relative to assets/
+---@param options? AddClipsOptions
 ---@return boolean added False when the model is not animated, or the file has no clip for its bones
-function Entity:addClips(file) end
+function Entity:addClips(file, options) end
 
 ---Gives it the animation state machine in a JSON file (relative to assets/, e.g. "animators/tentacle.json"; the format
 ---is in the README) and starts it in its default state. States play clips, parameters and transitions between states

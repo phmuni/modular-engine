@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <map>
 
 namespace {
 struct Parsed {
@@ -43,7 +44,7 @@ Parsed parse(std::string name) {
       lower.resize(lower.size() - std::string(head).size());
     }
   }
-  for (const char *head : {"l_", "l.", "r_", "r."})
+  for (const char *head : {"l_", "l.", "l ", "r_", "r.", "r "})
     if (parsed.side < 0 && startsWith(lower, head)) {
       parsed.side = head[0] == 'l' ? 0 : 1;
       lower.erase(0, 2);
@@ -75,6 +76,20 @@ bool descendsFrom(const Skeleton &skeleton, int node, int ancestor) {
 }
 } // namespace
 
+std::string rigPrefix(const Skeleton &skeleton) {
+  std::map<std::string, int> counts;
+  int named = 0;
+  for (const SkeletonNode &node : skeleton.nodes) {
+    named += !node.name.empty();
+    if (const size_t cut = node.name.find_first_of("_ "); cut != std::string::npos && cut > 1 && cut + 1 < node.name.size())
+      ++counts[node.name.substr(0, cut + 1)];
+  }
+  for (const auto &[prefix, count] : counts)
+    if (count >= 5 && count * 5 >= named * 3) // of three in five: a side ("left_") is of fewer than half
+      return prefix;
+  return {};
+}
+
 int findSkeletonNode(const Skeleton &skeleton, const std::string &name) {
   for (size_t i = 0; i < skeleton.nodes.size(); ++i)
     if (skeleton.nodes[i].name == name)
@@ -89,8 +104,10 @@ HumanoidRig detectHumanoid(const Skeleton &skeleton) {
     return current < 0 || depthOf(skeleton, candidate) < depthOf(skeleton, current);
   };
   int lowSpine = -1, highSpine = -1, namedChest = -1;
+  const std::string prefix = rigPrefix(skeleton);
   for (int i : skeleton.order) {
-    const Parsed p = parse(skeleton.nodes[i].name);
+    const std::string &name = skeleton.nodes[i].name;
+    const Parsed p = parse(!prefix.empty() && startsWith(name, prefix.c_str()) ? name.substr(prefix.size()) : name);
     const std::string &c = p.core;
     if (c.empty() || isHelper(c))
       continue;
@@ -120,7 +137,7 @@ HumanoidRig detectHumanoid(const Skeleton &skeleton) {
         setLimb(leg.knee);
       else if (c == "foot")
         setLimb(leg.foot);
-      else if (c == "toes" || c == "toe" || c == "toebase")
+      else if (c == "toes" || c == "toe" || c == "toebase" || c == "toe0" || c == "ball")
         setLimb(leg.toes);
       else if (c == "upperarm" || c == "arm")
         setLimb(arm.upper);
@@ -128,6 +145,10 @@ HumanoidRig detectHumanoid(const Skeleton &skeleton) {
         setLimb(arm.lower);
       else if (c == "hand")
         setLimb(arm.hand);
+      else if (c == "wrist")
+        setLimb(arm.wrist);
+      else if (c == "shoulder" || c == "clavicle" || c == "collar" || c == "collarbone")
+        setLimb(arm.shoulder);
     }
   }
   rig.spine = lowSpine;

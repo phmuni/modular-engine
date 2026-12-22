@@ -17,6 +17,7 @@
 #include "components/cubemap.h"
 #include "components/decal.h"
 #include "rendering/decals.h"
+#include "rendering/resources/clipSharing.h"
 #include "components/skybox.h"
 #include "rendering/ssao.h"
 #include "rendering/ssrSettings.h"
@@ -377,11 +378,12 @@ public:
   // The clips of the entity's model, in file order (empty for a model without animations), and the names of the bones
   // in its skeleton (or in the first animated model below it)
   std::vector<std::string> getAnimationClips(Entity entity);
-  // Gives the entity's model the clips of another glTF file with the same bones (rendering/resources/clipSharing.h): all
-  // the entities of that model have them from then on. The file is read here, so call it while loading; a model's
-  // `<model>.import.json` ("animations": [files]) does the same whenever the model is loaded, in the background. False when
-  // the model is not animated, or the file has no clip for it.
-  bool addAnimationClips(Entity entity, const std::string &file);
+  // Gives the entity's model the clips of another glTF file, of the same rig or of another humanoid
+  // (rendering/resources/clipSharing.h): all the entities of that model have them from then on. The options name the clip
+  // of a file with one, and say which bone is which where the names do not. The file is read here, so call it while
+  // loading; a model's `<model>.import.json` ("animations": [files]) does the same whenever the model is loaded, in the
+  // background. False when the model is not animated, or the file has no clip for it.
+  bool addAnimationClips(Entity entity, const std::string &file, const ClipSharing::Options &options = {});
   std::vector<std::string> getAnimationBones(Entity entity);
 
   // Animation state machines (see components/animationStateMachine.h and the README): setAnimator gives the entity the

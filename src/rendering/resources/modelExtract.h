@@ -2,6 +2,7 @@
 // Extracting a model's materials and embedded textures into standalone files, plus reading the `<model>.import.json`
 // link file that binds a model's source materials to those material files.
 
+#include "rendering/resources/clipSharing.h"
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -31,12 +32,17 @@ ExtractResult extractModel(ResourceSystem &resources, const std::string &modelPa
 // Reads `<modelDiskPath>.import.json` if present. Returns an empty list if absent or invalid.
 std::vector<ModelImportEntry> readModelImport(const std::string &modelDiskPath);
 
-// The files whose animation clips the model plays besides its own: the import file's "animations" (paths relative to
-// assets/), see ClipSharing
-std::vector<std::string> readModelAnimations(const std::string &modelDiskPath);
-// Adds one to the import file, or takes it out, keeping all else in it (the file is made if needed). False when it cannot
-// be written.
-bool setModelAnimation(const std::string &modelDiskPath, const std::string &file, bool used);
+// A file whose animation clips the model plays besides its own (ClipSharing): an entry of the import file's "animations",
+// a path relative to assets/ or {"file": path, "name": clip, "bones": {source: target, or null for none}}
+struct ModelAnimation {
+  std::string file;
+  ClipSharing::Options options;
+};
+std::vector<ModelAnimation> readModelAnimations(const std::string &modelDiskPath);
+// Adds one to the import file, or takes it out, keeping all else in it (the file is made if needed). One that is there
+// stays in its place, with these options. False when it cannot be written.
+bool setModelAnimation(const std::string &modelDiskPath, const std::string &file, bool used,
+                       const ClipSharing::Options &options = {});
 
 // Matches entries from `<modelDiskPath>.import.json` against a model's source materials (index+name first, else name
 // alone; unmatched entries log one warning and are skipped). Returns sourceMaterialIndex -> material file path.
