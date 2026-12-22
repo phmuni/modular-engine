@@ -36,6 +36,7 @@
 #include "systems/modelQueries.h"
 #include "systems/navigationSystem.h"
 #include "systems/particleSystem.h"
+#include "systems/trailSystem.h"
 #include "systems/loadingScreen.h"
 #include "systems/menu.h"
 #include "systems/pauseMenu.h"
@@ -513,20 +514,24 @@ void Engine::update(bool &isRunning, bool pollInput) {
     }
   }
   }
+  {
+    PROFILE_SCOPE("trails");
+    m_systemManager.getSystem<TrailSystem>().update(timeSystem.getDeltaTime());
+  }
   // The camera rig last of the movement: it trails where the target ended up this frame
   {
     PROFILE_SCOPE("camera rigs");
     cameraSystem.updateRigs(timeSystem.getDeltaTime(), m_systemManager);
-    // Lock-on changes of the frame (the game's own calls, and the rig letting go or switching), told once it moved
-    // C++ listeners: a follower gone by now has nothing to be told, a target gone is told as no target (-1). The
-    // scripts are always told (ScriptSystem sorts out what is gone: the game script still hears the lock ended)
-    for (const auto &[follower, target] : cameraSystem.takeLockChanges()) {
-      if (isAlive(follower)) {
     // In real time: a slow motion or a hit stop does not hold a shake still, a pause does
     if (m_playMode == PlayMode::Editing)
       cameraSystem.stopShakes();
     else if (!timeSystem.isPaused())
       cameraSystem.updateShakes(timeSystem.getUnscaledDeltaTime());
+    // Lock-on changes of the frame (the game's own calls, and the rig letting go or switching), told once it moved
+    // C++ listeners: a follower gone by now has nothing to be told, a target gone is told as no target (-1). The
+    // scripts are always told (ScriptSystem sorts out what is gone: the game script still hears the lock ended)
+    for (const auto &[follower, target] : cameraSystem.takeLockChanges()) {
+      if (isAlive(follower)) {
         const Entity alive = target != -1 && isAlive(target) ? target : -1;
         const auto listeners = m_lockListeners;
         for (const auto &listener : listeners)
@@ -926,6 +931,7 @@ void Engine::registerSystems() {
   m_systemManager.insert<SceneSerializer>(m_entityManager, m_componentManager, m_systemManager);
   m_systemManager.getSystem<SceneSerializer>().setCollisionLayers(m_layers);
   m_systemManager.insert<ParticleSystem>(m_componentManager);
+  m_systemManager.insert<TrailSystem>(m_componentManager);
   m_systemManager.insert<CollisionSystem>(m_layers);
   m_systemManager.insert<PhysicsSystem>(m_componentManager, m_systemManager.getSystem<ResourceSystem>(),
                                         m_systemManager.getSystem<TransformSystem>(), m_layers);
@@ -1048,6 +1054,8 @@ bool Engine::loadResources() {
   uint32_t particleShader =
       resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_PARTICLE),
                                 EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_PARTICLE));
+  const uint32_t trailShader = resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_TRAIL),
+                                                         EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_TRAIL));
   uint32_t maskShader = resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX),
                                                   EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT),
                                                   "#define ALPHA_MASK\n");
@@ -1070,7 +1078,8 @@ bool Engine::loadResources() {
   uint32_t editorGrid = resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_EDITOR_GRID),
                                                   EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_EDITOR_GRID));
   if (!baseShader || !shadowShader || !particleShader || !maskShader || !tonemap || !bloomDownsample ||
-      !bloomUpsample || !composite || !fxaa || !fsrEasu || !fsrRcas || !skybox || !editorGrid || !terrainShadow) {
+      !bloomUpsample || !composite || !fxaa || !fsrEasu || !fsrRcas || !skybox || !editorGrid || !terrainShadow ||
+      !trailShader) {
     LOG_E("[Engine] Failed to load shaders.");
     return false;
   }
@@ -1091,6 +1100,7 @@ bool Engine::loadResources() {
 
   auto &particleSystem = m_systemManager.getSystem<ParticleSystem>();
   particleSystem.setShaderHandle(particleShader);
+  m_systemManager.getSystem<TrailSystem>().setShaderHandle(trailShader);
 
   resourceSystem.logShaderCompileStats();
   return true;

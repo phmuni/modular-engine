@@ -97,6 +97,7 @@ Built on a robust **Entity-Component-System (ECS)** architecture with flexible r
 | **Multi-select**           | Ctrl/Cmd+click, Shift+click ranges and a box in the view select several entities; the gizmo, Properties, duplicate, copy, paste and delete work on all of them |
 | **Collisions**             | Axis-aligned boxes (`withCollision`, or fitted to the model with `withModelCollision`), queried by component pair (`forEachCollision<Bullet, Enemy>`) and by ray (`raycast<Enemy>`) |
 | **Particle System**        | Advanced emitter with cone/sphere/box/ring shapes, attraction, and recycling   |
+| **Trails**                 | A `Trail` component leaves a fading ribbon behind an edge that moves: a blade, a projectile, a dash |
 | **Gravitational Lensing**  | `GravityLens` component bends particles behind it into primary and secondary images |
 | **Performance Overlay**    | `F5` shows FPS, frame time, work time before the buffer swap and the worst frame |
 | **Frame Profiler**         | CPU time per engine stage and GPU time per render pass, as a tree: the editor's Profiler panel (View menu), the F5 overlay, `engine.profile()` / `Engine::profile()` and `--benchmark --profile`; off unless one of them asks. See Profiling |
@@ -561,6 +562,18 @@ local boom = engine.spawn("prefabs/explosion.json", position)   -- its emitter i
 boom.particles.startColor = vec3(1, 0.2, 0.1)
 boom.particles.endColor = vec3(0.3, 0.05, 0.03)
 boom:burst(35)
+```
+
+#### Trails and camera shake
+
+A `Trail` is a ribbon behind an edge that moves. `entity:addTrail()` adds one (with a hitbox, along the blade), and `entity.trail` is it (nil without one): `active`, `start` and `tip` (the edge, in the entity's own space), `lifetime`, `startColor`/`startAlpha`, `endColor`/`endAlpha`, `additive`. It is also in the editor's Add component menu and saved with the scene. A teleport leaves no ribbon across the map.
+
+```lua
+local ribbon = sword:addTrail()
+ribbon.active = false                       -- later, only while the swing can hurt: ribbon.active = true
+ribbon.startColor, ribbon.startAlpha = vec3(0.7, 0.85, 1), 0.4
+camera.shake(1)                             -- a blow; 3 is an explosion
+camera.shake(0.6, 1.2)                      -- degrees, seconds: a long rumble
 ```
 
 #### Camera roll, sound pitch and simulated input
@@ -2286,7 +2299,7 @@ A running game is made of three layers:
 Stop in the editor puts all three back as they were at Play. Format 1 and 2 files load (the old `"world"` key is
 converted into `areas`); saving writes version 4, keeping top-level keys the engine does not know.
 
-Saved: `Transform`, `Model` (the file plus per-part color, textures, emission, metallic and roughness changes), `Light`, `Camera` (and which one is active), `Collision`, `ParticleEmitter`, `GravityLens`, `AudioSource`, `Skybox`, `Hidden` and the links of prefab instances (see Hierarchy and prefabs). Runtime state such as live particles is not. Game components are saved once registered; plain data only needs `to_json`/`from_json`:
+Saved: `Transform`, `Model` (the file plus per-part color, textures, emission, metallic and roughness changes), `Light`, `Camera` (and which one is active), `Collision`, `ParticleEmitter`, `Trail`, `GravityLens`, `AudioSource`, `Skybox`, `Hidden` and the links of prefab instances (see Hierarchy and prefabs). Runtime state such as live particles is not. Game components are saved once registered; plain data only needs `to_json`/`from_json`:
 
 ```cpp
 #include "systems/sceneSerializer.h"
@@ -2921,7 +2934,7 @@ project's and the player's choices and use the defaults.
 
 - **Pipeline.** The lit passes draw into a multisampled RGBA16F color and depth target. It is resolved with
   `glBlitFramebuffer` into the single-sample scene texture and depth texture before anything samples them (tone mapping,
-  bloom). Then: TAA, when on (on the HDR scene; with TAAU its output is already at screen size) -> tone map -> particles
+  bloom). Then: TAA, when on (on the HDR scene; with TAAU its output is already at screen size) -> tone map -> particles and trails
   (display space, not multisampled) -> FXAA -> FSR (EASU, then RCAS; not with TAA) -> composite with the bloom -> screen.
   The bloom is added after the upscale, at screen size: it is soft light that sharpening should not touch. FXAA runs
   before the upscale, at the render size (at screen size after TAAU), so EASU gets a clean image. Shadow maps stay

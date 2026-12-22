@@ -524,6 +524,17 @@ void Renderer::drawParticles(int count, int images) {
   glBindVertexArray(0);
 }
 
+void Renderer::drawRibbons(int vertices) {
+  m_stats.drawCalls += 1;
+  const GLboolean culling = glIsEnabled(GL_CULL_FACE);
+  glDisable(GL_CULL_FACE);
+  glBindVertexArray(m_particleVAO);
+  glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices));
+  glBindVertexArray(0);
+  if (culling)
+    glEnable(GL_CULL_FACE);
+}
+
 void Renderer::endParticlePass() {
   glDepthMask(GL_TRUE);
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);

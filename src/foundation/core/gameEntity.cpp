@@ -2,6 +2,8 @@
 
 #include "foundation/core/gameEntity.h"
 
+#include "components/trail.h"
+#include "components/hitbox.h"
 #include "components/reverbZone.h"
 #include "components/characterController.h"
 #include "components/collision.h"
@@ -114,6 +116,26 @@ void GameEntity::burst(int count) {
 void GameEntity::clearParticles() {
   if (valid())
     m_engine->getSystemManager().getSystem<ParticleSystem>().clear(m_id);
+}
+
+Trail *GameEntity::trail() const { return m_engine ? m_engine->tryGet<Trail>(m_id) : nullptr; }
+
+Trail *GameEntity::addTrail() {
+  if (!valid())
+    return nullptr;
+  if (Trail *existing = trail())
+    return existing;
+  Trail &added = m_engine->getComponentManager().addInPlace<Trail>(m_id);
+  if (const Hitbox *hitbox = m_engine->tryGet<Hitbox>(m_id)) {
+    added.start = hitbox->start;
+    added.tip = hitbox->tip;
+  }
+  return &added;
+}
+
+void GameEntity::removeTrail() {
+  if (m_engine)
+    m_engine->removeComponent<Trail>(m_id);
 }
 
 bool GameEntity::hasScript() const { return has("Script"); }

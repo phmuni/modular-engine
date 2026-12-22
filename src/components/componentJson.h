@@ -20,6 +20,7 @@
 #include "components/navAgent.h"
 #include "components/navLink.h"
 #include "components/particleEmitter.h"
+#include "components/trail.h"
 #include "components/cubemap.h"
 #include "components/decal.h"
 #include "components/lightProbeVolume.h"
@@ -333,3 +334,4 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ParticleEmitter, emitRate, emiss
                                                 attractMode, attractPointRelative, attractPoint, attractStrength,
                                                 tangentStrength, resetRadius, enableRecycling, distBasedColor,
                                                 colorRadius, friction)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Trail, start, tip, lifetime, startColor, endColor, additive, active)

@@ -4,6 +4,7 @@
 #include <sol/sol.hpp> // SOL_ALL_SAFETIES_ON comes from the build, the same for every file that includes sol2
 
 #include "systems/lua/luaBindings.h"
+#include "components/trail.h"
 
 #include "components/animator.h"
 #include "components/camera.h"
@@ -247,6 +248,13 @@ sol::object particlesHandle(sol::state &lua, const GameEntity &entity) {
   return sol::make_object(
       lua, ComponentRef<ParticleEmitter>{entity, [](const GameEntity &g) { return g.particles(); }, "ParticleEmitter"});
 }
+
+// The same for its Trail
+sol::object trailHandle(sol::state &lua, const GameEntity &entity) {
+  if (!entity.trail())
+    return sol::object(sol::lua_nil);
+  return sol::make_object(lua, ComponentRef<Trail>{entity, [](const GameEntity &g) { return g.trail(); }, "Trail"});
+}
 } // namespace
 
 void LuaBindings::bindEntity() {
@@ -302,6 +310,10 @@ void LuaBindings::bindEntity() {
       "removeParticles", &GameEntity::removeParticles,
       "burst", &GameEntity::burst,
       "clearParticles", &GameEntity::clearParticles,
+      // The Trail (nil without one): entity.trail.active = true
+      "trail", sol::readonly_property([this](GameEntity &e) { return trailHandle(lua, e); }),
+      "addTrail", [this](GameEntity &e) { return e.addTrail() ? trailHandle(lua, e) : sol::object(sol::lua_nil); },
+      "removeTrail", &GameEntity::removeTrail,
       // The entity itself when it has a Script component, else nil
       "script", sol::readonly_property([this](GameEntity &e) -> sol::object {
         return e.hasScript() ? sol::make_object(lua, e) : sol::lua_nil;

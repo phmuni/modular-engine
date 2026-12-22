@@ -207,6 +207,20 @@ function vec3.lerp(a, b, t) end
 ---@field count integer (read-only) particles alive now
 local ParticleEmitter = {}
 
+---A ribbon left behind by an edge that moves: a sword's swing, a projectile, a dash.
+---@class Trail
+---@field active boolean Whether it leaves a ribbon (false: what there is fades)
+---@field start vec3 One end of the edge, in the entity's own space
+---@field tip vec3 The other end, where the ribbon is strongest
+---@field lifetime number Seconds until a piece of it is gone. Defaults to 0.2
+---@field startColor vec3 Color at the edge (rgb)
+---@field startAlpha number
+---@field endColor vec3 Color where it ends (rgb)
+---@field endAlpha number
+---@field additive boolean Additive blending (glowing, the default) instead of alpha
+---@field count integer (read-only) points it has now
+local Trail = {}
+
 -- Entity (`self`, `other`, and what engine.find and friends return) --------------------------------------------------
 
 ---An entity. Any other key is the entity's own Lua field (`self.speed = 5`, `other.health`), kept when the script
@@ -226,6 +240,7 @@ local ParticleEmitter = {}
 ---@field forward vec3 (read-only) -Z turned by the entity's yaw (rotation.y), on the ground (y is 0)
 ---@field right vec3 (read-only) The way to its right, on the ground
 ---@field light Light|nil (read-only) a handle like `transform`: an error once the entity or its Light is gone
+---@field trail Trail|nil (read-only) its trail (see Entity:addTrail), a handle like `transform`
 ---@field particles ParticleEmitter|nil (read-only) its particle emitter (see Entity:addParticles), a handle like `transform`: an error once the entity or its emitter is gone ("the entity's ParticleEmitter is gone")
 ---@field script Entity|nil (read-only) the entity itself when it has a Script component, else nil
 ---@field visible boolean (read-only) false after setVisible(false)
@@ -293,8 +308,16 @@ function Entity:burst(count) end
 ---Removes every live particle (an active emitter goes on emitting).
 function Entity:clearParticles() end
 
+---Adds a trail, a ribbon behind an edge that moves (the one it has, unchanged), and returns it. With a hitbox its edge is
+---the hitbox's: the blade.
+---@return Trail
+function Entity:addTrail() end
+
+---Takes its trail off, ribbon and all.
+function Entity:removeTrail() end
+
 ---Whether it has an engine component: "Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator",
----"Script", "Transform", "AudioSource", "ReverbZone", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Hitbox", "Parent" or "Hidden", or a game component
+---"Script", "Transform", "AudioSource", "ReverbZone", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Trail", "Hitbox", "Parent" or "Hidden", or a game component
 ---registered in C++ (by the name it was registered with).
 ---@param component string
 ---@return boolean
@@ -1697,6 +1720,17 @@ function camera.position() end
 ---@return vec3
 function camera.forward() end
 
+---Shakes what is seen: up to `degrees` (1 is a blow, 3 an explosion), dying away over `seconds` of real time (a hit stop does
+---not hold it still, the pause does). Shakes add up, to 15 degrees at most. The camera itself does not move:
+---camera.position(), camera.forward() and what follows it stay as they are.
+---@param degrees number
+---@param seconds? number Defaults to 0.3
+---@param frequency? number About how many times a second it changes direction. Defaults to 12
+function camera.shake(degrees, seconds, frequency) end
+
+---Ends every shake at once.
+function camera.stopShake() end
+
 ---The vertical field of view in degrees.
 ---@return number
 function camera.fov() end
@@ -1720,17 +1754,6 @@ function camera.setShadowDistance(distance) end
 ---Sets the vertical field of view in degrees (between 1 and 179).
 ---@param degrees number
 function camera.setFov(degrees) end
----Shakes what is seen: up to `degrees` (1 is a blow, 3 an explosion), dying away over `seconds` of real time (a hit stop does
----not hold it still, the pause does). Shakes add up, to 15 degrees at most. The camera itself does not move:
----camera.position(), camera.forward() and what follows it stay as they are.
----@param degrees number
----@param seconds? number Defaults to 0.3
----@param frequency? number About how many times a second it changes direction. Defaults to 12
-function camera.shake(degrees, seconds, frequency) end
-
----Ends every shake at once.
-function camera.stopShake() end
-
 
 -- time ---------------------------------------------------------------------------------------------------------------
 

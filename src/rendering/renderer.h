@@ -151,6 +151,7 @@ public:
   void uploadParticles(const ParticleVertex *data, int count);
   // `images` > 1 draws each particle that many times (gl_InstanceID picks the image, e.g. for lensing)
   void drawParticles(int count, int images = 1);
+  void drawRibbons(int vertices); // the vertices uploaded, as triangles seen from both sides (TrailSystem)
   void endParticlePass();
 
   // The sun's cascades, a GL_TEXTURE_2D_ARRAY of EngineConfig::SHADOW_CASCADES layers

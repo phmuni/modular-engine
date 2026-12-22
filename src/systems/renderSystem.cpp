@@ -20,6 +20,7 @@
 #include "systems/cameraSystem.h"
 #include "systems/lightSystem.h"
 #include "systems/particleSystem.h"
+#include "systems/trailSystem.h"
 #include "systems/resourceSystem.h"
 #include "systems/timeSystem.h"
 #include "systems/transformSystem.h"
@@ -2732,7 +2733,9 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   const bool showAo = aoActive && m_ssaoDebugView;
   const bool showSsr = !showAo && ssrActive && m_ssrDebugView;
   const bool showDebug = showAo || showSsr;
-  post.drawnOver = showDebug || (systemManager.hasSystem<ParticleSystem>() && systemManager.getSystem<ParticleSystem>().anyVisible());
+  const bool particles = systemManager.hasSystem<ParticleSystem>() && systemManager.getSystem<ParticleSystem>().anyVisible();
+  const bool trails = systemManager.hasSystem<TrailSystem>() && systemManager.getSystem<TrailSystem>().anyVisible();
+  post.drawnOver = showDebug || particles || trails;
   if (showDebug)
     post.bloom = false;
   {
@@ -2749,7 +2752,10 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
 
   if (!showDebug && post.drawnOver) {
     PROFILE_GPU("particles");
-    systemManager.getSystem<ParticleSystem>().render(systemManager);
+    if (particles)
+      systemManager.getSystem<ParticleSystem>().render(systemManager);
+    if (trails)
+      systemManager.getSystem<TrailSystem>().render(systemManager);
   }
 
   // Bloom of the HDR scene added onto the screen

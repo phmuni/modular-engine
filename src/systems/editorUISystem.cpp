@@ -2,6 +2,7 @@
 // UI that games build with RmlUi (GameUISystem).
 
 #include "systems/editorUISystem.h"
+#include "components/trail.h"
 #include "components/farModel.h"
 #include "components/terrain.h"
 #include "components/ragdoll.h"
@@ -5124,6 +5125,36 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
     earlyOut = renderParticleInspector(selectedEntity, componentManager);
   }
 
+  // Trail
+  if (!earlyOut && componentManager.has<Trail>(selectedEntity)) {
+    if (ImGui::CollapsingHeader("Trail", ImGuiTreeNodeFlags_DefaultOpen)) {
+      if (ImGui::SmallButton("Remove##trail")) {
+        componentManager.removeComponent<Trail>(selectedEntity);
+        earlyOut = true;
+      }
+      if (!earlyOut) {
+        ImGui::Separator();
+        Trail &trail = componentManager.get<Trail>(selectedEntity);
+        ImGui::Checkbox("Active##trail", &trail.active);
+        ImGui::SameLine();
+        ImGui::Checkbox("Additive##trail", &trail.additive);
+        ImGui::DragFloat3("Start##trail", &trail.start.x, 0.005f);
+        if (ImGui::IsItemHovered())
+          ImGui::SetTooltip("One end of the edge that leaves the ribbon, in this entity's own space");
+        ImGui::DragFloat3("Tip##trail", &trail.tip.x, 0.005f);
+        if (const Hitbox *hitbox = componentManager.tryGet<Hitbox>(selectedEntity))
+          if (ImGui::Button("From the hitbox##trail")) {
+            trail.start = hitbox->start;
+            trail.tip = hitbox->tip;
+          }
+        ImGui::DragFloat("Lifetime##trail", &trail.lifetime, 0.01f, 0.01f, 10.0f, "%.2f s");
+        ImGui::ColorEdit4("At the edge##trail", &trail.startColor.x);
+        ImGui::ColorEdit4("At the end##trail", &trail.endColor.x);
+        ImGui::TextDisabled("Seen while the game runs");
+      }
+    }
+  }
+
   // Collision
   if (!earlyOut && componentManager.has<Collision>(selectedEntity)) {
     bool open = ImGui::CollapsingHeader("Collision (AABB)", ImGuiTreeNodeFlags_DefaultOpen);
@@ -5819,6 +5850,9 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
       }
       if (!componentManager.has<ParticleEmitter>(selectedEntity)) {
         compItem("Particle Emitter", [&] { componentManager.addInPlace<ParticleEmitter>(selectedEntity); });
+      }
+      if (!componentManager.has<Trail>(selectedEntity)) {
+        compItem("Trail", [&] { engine.entity(selectedEntity).addTrail(); });
       }
       if (!componentManager.has<Cubemap>(selectedEntity)) {
         compItem("Cubemap", [&] {

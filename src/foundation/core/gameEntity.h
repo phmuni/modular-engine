@@ -34,6 +34,7 @@ class Engine;
 struct Transform;
 struct Light;
 struct ParticleEmitter;
+struct Trail;
 
 // What GameEntity::canSee looks for
 struct SightOptions {
@@ -94,10 +95,16 @@ public:
   void burst(int count);
   // Removes every live particle (an emitter that is active goes on emitting)
   void clearParticles();
+  // Its Trail (components/trail.h: a ribbon behind an edge that moves), or null; as particles()
+  Trail *trail() const;
+  // Adds a Trail (the one it has already, unchanged) and returns it; null for an entity that is gone. With a Hitbox its
+  // edge is the hitbox's: the blade.
+  Trail *addTrail();
+  void removeTrail();
   // Whether it has a Script component
   bool hasScript() const;
   // Whether it has the component: an engine one ("Model", "RigidBody", "CharacterController", "Light", "Camera",
-  // "Animator", "AnimationStateMachine", "Script", "Transform", "AudioSource", "Skybox", "Collision", "ParticleEmitter", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent", "NavLink", "Hitbox", "Parent") or a game
+  // "Animator", "AnimationStateMachine", "Script", "Transform", "AudioSource", "Skybox", "Collision", "ParticleEmitter", "Trail", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent", "NavLink", "Hitbox", "Parent") or a game
   // component registered with Engine::registerComponent, by its name
   bool has(const std::string &component) const;
 

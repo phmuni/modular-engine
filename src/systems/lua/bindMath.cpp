@@ -11,6 +11,7 @@
 #include "components/hidden.h"
 #include "components/light.h"
 #include "components/particleEmitter.h"
+#include "components/trail.h"
 #include "components/model.h"
 #include "components/name.h"
 #include "components/rigidBody.h"
@@ -170,4 +171,23 @@ void LuaBindings::bindMath() {
               throw sol::error("particles.shape is \"cone\", \"sphere\", \"box\" or \"ring\", not \"" + name + "\"");
           }),
       "count", sol::readonly_property([](const Emitter &e) { return static_cast<int>(e.get().particles.size()); }));
+
+  // The Trail of an entity (entity.trail), its colors like the emitter's
+  using Ribbon = ComponentRef<Trail>;
+  const auto trailRgb = [](glm::vec4 Trail::*member) {
+    return sol::property([member](const Ribbon &t) { return glm::vec3(t.get().*member); },
+                         [member](const Ribbon &t, const glm::vec3 &color) {
+                           t.get().*member = glm::vec4(color, (t.get().*member).a);
+                         });
+  };
+  const auto trailAlpha = [](glm::vec4 Trail::*member) {
+    return sol::property([member](const Ribbon &t) { return (t.get().*member).a; },
+                         [member](const Ribbon &t, float a) { (t.get().*member).a = a; });
+  };
+  lua.new_usertype<Ribbon>(
+      "Trail", sol::no_constructor, "active", field(&Trail::active), "start", field(&Trail::start), "tip",
+      field(&Trail::tip), "lifetime", field(&Trail::lifetime), "startColor", trailRgb(&Trail::startColor), "startAlpha",
+      trailAlpha(&Trail::startColor), "endColor", trailRgb(&Trail::endColor), "endAlpha", trailAlpha(&Trail::endColor),
+      "additive", field(&Trail::additive), "count",
+      sol::readonly_property([](const Ribbon &t) { return static_cast<int>(t.get().points.size()); }));
 }

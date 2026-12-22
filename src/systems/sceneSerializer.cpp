@@ -534,6 +534,7 @@ void SceneSerializer::registerBuiltIns() {
   registerComponent<Hitbox>("Hitbox");
   registerComponent<RagdollSettings>("Ragdoll");
   registerComponent<ParticleEmitter>("ParticleEmitter");
+  registerComponent<Trail>("Trail");
   registerComponent<GravityLens>("GravityLens");
   registerComponent<AudioSource>("AudioSource");
   registerComponent<ReverbZone>("ReverbZone");

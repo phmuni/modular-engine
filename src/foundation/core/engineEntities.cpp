@@ -51,6 +51,7 @@
 #include "systems/transformSystem.h"
 #include "systems/editorUISystem.h"
 #include "components/particleEmitter.h"
+#include "components/trail.h"
 #include "systems/windowSystem.h"
 #include <algorithm>
 #include <cstdlib>
@@ -499,6 +500,7 @@ bool Engine::hasComponent(Entity entity, std::string_view component) {
   if (component == "NavLink") return has<NavLink>(entity);
   if (component == "Collision") return has<Collision>(entity);
   if (component == "ParticleEmitter") return has<ParticleEmitter>(entity);
+  if (component == "Trail") return has<Trail>(entity);
   if (component == "Hidden") return has<Hidden>(entity);
   if (component == "CameraRig") return has<CameraRig>(entity);
   if (component == "Tags") return has<Tags>(entity);
