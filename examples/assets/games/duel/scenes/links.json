@@ -1,0 +1,7315 @@
+{
+ "format": "modular-engine-scene",
+ "version": 4,
+ "kind": "area",
+ "entities": [
+  {
+   "name": "links floor 1",
+   "components": {
+    "Transform": {
+     "position": [
+      61.0,
+      0,
+      -3.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      0.75,
+      1,
+      0.75
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/floor.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_ground.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links floor 2",
+   "components": {
+    "Transform": {
+     "position": [
+      61.0,
+      0,
+      3.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      0.75,
+      1,
+      0.75
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/floor.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_ground.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 3",
+   "components": {
+    "Transform": {
+     "position": [
+      64.4,
+      -0.25,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 4",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -7.75,
+      52.4
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 5",
+   "components": {
+    "Transform": {
+     "position": [
+      65.2,
+      -0.5,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 6",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -7.5,
+      53.2
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 7",
+   "components": {
+    "Transform": {
+     "position": [
+      66.0,
+      -0.75,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 8",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -7.25,
+      54.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 9",
+   "components": {
+    "Transform": {
+     "position": [
+      66.8,
+      -1.0,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 10",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -7.0,
+      54.8
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 11",
+   "components": {
+    "Transform": {
+     "position": [
+      67.6,
+      -1.25,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 12",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -6.75,
+      55.6
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 13",
+   "components": {
+    "Transform": {
+     "position": [
+      68.4,
+      -1.5,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 14",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -6.5,
+      56.4
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 15",
+   "components": {
+    "Transform": {
+     "position": [
+      69.2,
+      -1.75,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 16",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -6.25,
+      57.2
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 17",
+   "components": {
+    "Transform": {
+     "position": [
+      70.0,
+      -2.0,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 18",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -6.0,
+      58.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 19",
+   "components": {
+    "Transform": {
+     "position": [
+      70.8,
+      -2.25,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 20",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -5.75,
+      58.8
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 21",
+   "components": {
+    "Transform": {
+     "position": [
+      71.6,
+      -2.5,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 22",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -5.5,
+      59.6
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 23",
+   "components": {
+    "Transform": {
+     "position": [
+      72.4,
+      -2.75,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 24",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -5.25,
+      60.4
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 25",
+   "components": {
+    "Transform": {
+     "position": [
+      73.2,
+      -3.0,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 26",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -5.0,
+      61.2
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 27",
+   "components": {
+    "Transform": {
+     "position": [
+      74.0,
+      -3.25,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 28",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -4.75,
+      62.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 29",
+   "components": {
+    "Transform": {
+     "position": [
+      74.8,
+      -3.5,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 30",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -4.5,
+      62.8
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 31",
+   "components": {
+    "Transform": {
+     "position": [
+      75.6,
+      -3.75,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 32",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -4.25,
+      63.6
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 33",
+   "components": {
+    "Transform": {
+     "position": [
+      76.4,
+      -4.0,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 34",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -4.0,
+      64.4
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 35",
+   "components": {
+    "Transform": {
+     "position": [
+      77.2,
+      -4.25,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 36",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -3.75,
+      65.2
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 37",
+   "components": {
+    "Transform": {
+     "position": [
+      78.0,
+      -4.5,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 38",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -3.5,
+      66.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 39",
+   "components": {
+    "Transform": {
+     "position": [
+      78.8,
+      -4.75,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 40",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -3.25,
+      66.8
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 41",
+   "components": {
+    "Transform": {
+     "position": [
+      79.6,
+      -5.0,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 42",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -3.0,
+      67.6
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 43",
+   "components": {
+    "Transform": {
+     "position": [
+      80.4,
+      -5.25,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 44",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -2.75,
+      68.4
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 45",
+   "components": {
+    "Transform": {
+     "position": [
+      81.2,
+      -5.5,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 46",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -2.5,
+      69.2
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 47",
+   "components": {
+    "Transform": {
+     "position": [
+      82.0,
+      -5.75,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 48",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -2.25,
+      70.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 49",
+   "components": {
+    "Transform": {
+     "position": [
+      82.8,
+      -6.0,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 50",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -2.0,
+      70.8
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 51",
+   "components": {
+    "Transform": {
+     "position": [
+      83.6,
+      -6.25,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 52",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -1.75,
+      71.6
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 53",
+   "components": {
+    "Transform": {
+     "position": [
+      84.4,
+      -6.5,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 54",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -1.5,
+      72.4
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 55",
+   "components": {
+    "Transform": {
+     "position": [
+      85.2,
+      -6.75,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 56",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -1.25,
+      73.2
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 57",
+   "components": {
+    "Transform": {
+     "position": [
+      86.0,
+      -7.0,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 58",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -1.0,
+      74.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 59",
+   "components": {
+    "Transform": {
+     "position": [
+      86.8,
+      -7.25,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 60",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -0.75,
+      74.8
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 61",
+   "components": {
+    "Transform": {
+     "position": [
+      87.6,
+      -7.5,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 62",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -0.5,
+      75.6
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 63",
+   "components": {
+    "Transform": {
+     "position": [
+      88.4,
+      -7.75,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 64",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      -0.25,
+      76.4
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 65",
+   "components": {
+    "Transform": {
+     "position": [
+      89.2,
+      -8.0,
+      0
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links step 66",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      0.0,
+      77.2
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/step.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links floor 67",
+   "components": {
+    "Transform": {
+     "position": [
+      81.0,
+      -8,
+      0.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      0.75,
+      1,
+      1.0
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/floor.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links floor 68",
+   "components": {
+    "Transform": {
+     "position": [
+      87.0,
+      -8,
+      0.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      0.75,
+      1,
+      1.0
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/floor.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links floor 69",
+   "components": {
+    "Transform": {
+     "position": [
+      140.0,
+      -8.02,
+      48.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1.0,
+      1,
+      1.0
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/floor.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links floor 70",
+   "components": {
+    "Transform": {
+     "position": [
+      140.0,
+      0,
+      79.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1.0,
+      1,
+      0.25
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/floor.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 71",
+   "components": {
+    "Transform": {
+     "position": [
+      62.0,
+      -8,
+      -4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 72",
+   "components": {
+    "Transform": {
+     "position": [
+      62.0,
+      -4,
+      -4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 73",
+   "components": {
+    "Transform": {
+     "position": [
+      62.0,
+      0,
+      -4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 74",
+   "components": {
+    "Transform": {
+     "position": [
+      66.0,
+      -8,
+      -4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 75",
+   "components": {
+    "Transform": {
+     "position": [
+      66.0,
+      -4,
+      -4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 76",
+   "components": {
+    "Transform": {
+     "position": [
+      66.0,
+      0,
+      -4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 77",
+   "components": {
+    "Transform": {
+     "position": [
+      70.0,
+      -8,
+      -4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 78",
+   "components": {
+    "Transform": {
+     "position": [
+      70.0,
+      -4,
+      -4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 79",
+   "components": {
+    "Transform": {
+     "position": [
+      70.0,
+      0,
+      -4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 80",
+   "components": {
+    "Transform": {
+     "position": [
+      74.0,
+      -8,
+      -4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 81",
+   "components": {
+    "Transform": {
+     "position": [
+      74.0,
+      -4,
+      -4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 82",
+   "components": {
+    "Transform": {
+     "position": [
+      74.0,
+      0,
+      -4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 83",
+   "components": {
+    "Transform": {
+     "position": [
+      78.0,
+      -8,
+      -4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 84",
+   "components": {
+    "Transform": {
+     "position": [
+      78.0,
+      -4,
+      -4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 85",
+   "components": {
+    "Transform": {
+     "position": [
+      78.0,
+      0,
+      -4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 86",
+   "components": {
+    "Transform": {
+     "position": [
+      82.0,
+      -8,
+      -4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 87",
+   "components": {
+    "Transform": {
+     "position": [
+      82.0,
+      -4,
+      -4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 88",
+   "components": {
+    "Transform": {
+     "position": [
+      82.0,
+      0,
+      -4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 89",
+   "components": {
+    "Transform": {
+     "position": [
+      86.0,
+      -8,
+      -4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 90",
+   "components": {
+    "Transform": {
+     "position": [
+      86.0,
+      -4,
+      -4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 91",
+   "components": {
+    "Transform": {
+     "position": [
+      86.0,
+      0,
+      -4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 92",
+   "components": {
+    "Transform": {
+     "position": [
+      62.0,
+      -8,
+      4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 93",
+   "components": {
+    "Transform": {
+     "position": [
+      62.0,
+      -4,
+      4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 94",
+   "components": {
+    "Transform": {
+     "position": [
+      62.0,
+      0,
+      4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 95",
+   "components": {
+    "Transform": {
+     "position": [
+      66.0,
+      -8,
+      4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 96",
+   "components": {
+    "Transform": {
+     "position": [
+      66.0,
+      -4,
+      4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 97",
+   "components": {
+    "Transform": {
+     "position": [
+      66.0,
+      0,
+      4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 98",
+   "components": {
+    "Transform": {
+     "position": [
+      70.0,
+      -8,
+      4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 99",
+   "components": {
+    "Transform": {
+     "position": [
+      70.0,
+      -4,
+      4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 100",
+   "components": {
+    "Transform": {
+     "position": [
+      70.0,
+      0,
+      4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 101",
+   "components": {
+    "Transform": {
+     "position": [
+      74.0,
+      -8,
+      4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 102",
+   "components": {
+    "Transform": {
+     "position": [
+      74.0,
+      -4,
+      4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 103",
+   "components": {
+    "Transform": {
+     "position": [
+      74.0,
+      0,
+      4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 104",
+   "components": {
+    "Transform": {
+     "position": [
+      78.0,
+      -8,
+      4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 105",
+   "components": {
+    "Transform": {
+     "position": [
+      78.0,
+      -4,
+      4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 106",
+   "components": {
+    "Transform": {
+     "position": [
+      78.0,
+      0,
+      4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 107",
+   "components": {
+    "Transform": {
+     "position": [
+      82.0,
+      -8,
+      4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 108",
+   "components": {
+    "Transform": {
+     "position": [
+      82.0,
+      -4,
+      4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 109",
+   "components": {
+    "Transform": {
+     "position": [
+      82.0,
+      0,
+      4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 110",
+   "components": {
+    "Transform": {
+     "position": [
+      86.0,
+      -8,
+      4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 111",
+   "components": {
+    "Transform": {
+     "position": [
+      86.0,
+      -4,
+      4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 112",
+   "components": {
+    "Transform": {
+     "position": [
+      86.0,
+      0,
+      4.0
+     ],
+     "rotation": [
+      0,
+      -0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 113",
+   "components": {
+    "Transform": {
+     "position": [
+      136.0,
+      -8,
+      52.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 114",
+   "components": {
+    "Transform": {
+     "position": [
+      136.0,
+      -4,
+      52.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 115",
+   "components": {
+    "Transform": {
+     "position": [
+      136.0,
+      0,
+      52.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 116",
+   "components": {
+    "Transform": {
+     "position": [
+      136.0,
+      -8,
+      56.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 117",
+   "components": {
+    "Transform": {
+     "position": [
+      136.0,
+      -4,
+      56.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 118",
+   "components": {
+    "Transform": {
+     "position": [
+      136.0,
+      0,
+      56.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 119",
+   "components": {
+    "Transform": {
+     "position": [
+      136.0,
+      -8,
+      60.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 120",
+   "components": {
+    "Transform": {
+     "position": [
+      136.0,
+      -4,
+      60.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 121",
+   "components": {
+    "Transform": {
+     "position": [
+      136.0,
+      0,
+      60.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 122",
+   "components": {
+    "Transform": {
+     "position": [
+      136.0,
+      -8,
+      64.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 123",
+   "components": {
+    "Transform": {
+     "position": [
+      136.0,
+      -4,
+      64.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 124",
+   "components": {
+    "Transform": {
+     "position": [
+      136.0,
+      0,
+      64.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 125",
+   "components": {
+    "Transform": {
+     "position": [
+      136.0,
+      -8,
+      68.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 126",
+   "components": {
+    "Transform": {
+     "position": [
+      136.0,
+      -4,
+      68.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 127",
+   "components": {
+    "Transform": {
+     "position": [
+      136.0,
+      0,
+      68.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 128",
+   "components": {
+    "Transform": {
+     "position": [
+      136.0,
+      -8,
+      72.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 129",
+   "components": {
+    "Transform": {
+     "position": [
+      136.0,
+      -4,
+      72.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 130",
+   "components": {
+    "Transform": {
+     "position": [
+      136.0,
+      0,
+      72.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 131",
+   "components": {
+    "Transform": {
+     "position": [
+      136.0,
+      -8,
+      76.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 132",
+   "components": {
+    "Transform": {
+     "position": [
+      136.0,
+      -4,
+      76.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 133",
+   "components": {
+    "Transform": {
+     "position": [
+      136.0,
+      0,
+      76.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 134",
+   "components": {
+    "Transform": {
+     "position": [
+      144.0,
+      -8,
+      52.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 135",
+   "components": {
+    "Transform": {
+     "position": [
+      144.0,
+      -4,
+      52.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 136",
+   "components": {
+    "Transform": {
+     "position": [
+      144.0,
+      0,
+      52.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 137",
+   "components": {
+    "Transform": {
+     "position": [
+      144.0,
+      -8,
+      56.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 138",
+   "components": {
+    "Transform": {
+     "position": [
+      144.0,
+      -4,
+      56.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 139",
+   "components": {
+    "Transform": {
+     "position": [
+      144.0,
+      0,
+      56.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 140",
+   "components": {
+    "Transform": {
+     "position": [
+      144.0,
+      -8,
+      60.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 141",
+   "components": {
+    "Transform": {
+     "position": [
+      144.0,
+      -4,
+      60.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 142",
+   "components": {
+    "Transform": {
+     "position": [
+      144.0,
+      0,
+      60.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 143",
+   "components": {
+    "Transform": {
+     "position": [
+      144.0,
+      -8,
+      64.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 144",
+   "components": {
+    "Transform": {
+     "position": [
+      144.0,
+      -4,
+      64.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 145",
+   "components": {
+    "Transform": {
+     "position": [
+      144.0,
+      0,
+      64.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 146",
+   "components": {
+    "Transform": {
+     "position": [
+      144.0,
+      -8,
+      68.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 147",
+   "components": {
+    "Transform": {
+     "position": [
+      144.0,
+      -4,
+      68.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 148",
+   "components": {
+    "Transform": {
+     "position": [
+      144.0,
+      0,
+      68.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 149",
+   "components": {
+    "Transform": {
+     "position": [
+      144.0,
+      -8,
+      72.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 150",
+   "components": {
+    "Transform": {
+     "position": [
+      144.0,
+      -4,
+      72.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_0 151",
+   "components": {
+    "Transform": {
+     "position": [
+      144.0,
+      0,
+      72.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_2 152",
+   "components": {
+    "Transform": {
+     "position": [
+      144.0,
+      -8,
+      76.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 153",
+   "components": {
+    "Transform": {
+     "position": [
+      144.0,
+      -4,
+      76.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links wall_1 154",
+   "components": {
+    "Transform": {
+     "position": [
+      144.0,
+      0,
+      76.0
+     ],
+     "rotation": [
+      0,
+      -90.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links floor 155",
+   "components": {
+    "Transform": {
+     "position": [
+      29.7,
+      0,
+      100.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      0.925,
+      1,
+      1.0
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/floor.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links floor 156",
+   "components": {
+    "Transform": {
+     "position": [
+      37.1,
+      0,
+      100.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      0.925,
+      1,
+      1.0
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/floor.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links floor 157",
+   "components": {
+    "Transform": {
+     "position": [
+      44.5,
+      0,
+      100.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      0.925,
+      1,
+      1.0
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/floor.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links floor 158",
+   "components": {
+    "Transform": {
+     "position": [
+      51.9,
+      0,
+      100.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      0.925,
+      1,
+      1.0
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/floor.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links floor 159",
+   "components": {
+    "Transform": {
+     "position": [
+      59.3,
+      0,
+      100.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      0.925,
+      1,
+      1.0
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/floor.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links floor 160",
+   "components": {
+    "Transform": {
+     "position": [
+      66.7,
+      0,
+      100.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      0.925,
+      1,
+      1.0
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/floor.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links floor 161",
+   "components": {
+    "Transform": {
+     "position": [
+      74.1,
+      0,
+      100.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      0.925,
+      1,
+      1.0
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/floor.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links floor 162",
+   "components": {
+    "Transform": {
+     "position": [
+      81.5,
+      0,
+      100.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      0.925,
+      1,
+      1.0
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/floor.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links floor 163",
+   "components": {
+    "Transform": {
+     "position": [
+      88.9,
+      0,
+      100.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      0.925,
+      1,
+      1.0
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/floor.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links floor 164",
+   "components": {
+    "Transform": {
+     "position": [
+      96.3,
+      0,
+      100.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      0.925,
+      1,
+      1.0
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/floor.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links floor 165",
+   "components": {
+    "Transform": {
+     "position": [
+      30.0,
+      0,
+      63.6
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1.0,
+      1,
+      0.9
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/floor.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links floor 166",
+   "components": {
+    "Transform": {
+     "position": [
+      30.0,
+      0,
+      70.8
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1.0,
+      1,
+      0.9
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/floor.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links floor 167",
+   "components": {
+    "Transform": {
+     "position": [
+      30.0,
+      0,
+      78.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1.0,
+      1,
+      0.9
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/floor.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links floor 168",
+   "components": {
+    "Transform": {
+     "position": [
+      30.0,
+      0,
+      85.2
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1.0,
+      1,
+      0.9
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/floor.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links floor 169",
+   "components": {
+    "Transform": {
+     "position": [
+      30.0,
+      0,
+      92.4
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1.0,
+      1,
+      0.9
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/floor.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_stone.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 170",
+   "components": {
+    "Transform": {
+     "position": [
+      28,
+      0,
+      103.7
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 171",
+   "components": {
+    "Transform": {
+     "position": [
+      32,
+      0,
+      103.7
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 172",
+   "components": {
+    "Transform": {
+     "position": [
+      36,
+      0,
+      96.3
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 173",
+   "components": {
+    "Transform": {
+     "position": [
+      36,
+      0,
+      103.7
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 174",
+   "components": {
+    "Transform": {
+     "position": [
+      40,
+      0,
+      96.3
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 175",
+   "components": {
+    "Transform": {
+     "position": [
+      40,
+      0,
+      103.7
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 176",
+   "components": {
+    "Transform": {
+     "position": [
+      44,
+      0,
+      96.3
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 177",
+   "components": {
+    "Transform": {
+     "position": [
+      44,
+      0,
+      103.7
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 178",
+   "components": {
+    "Transform": {
+     "position": [
+      48,
+      0,
+      96.3
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 179",
+   "components": {
+    "Transform": {
+     "position": [
+      48,
+      0,
+      103.7
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 180",
+   "components": {
+    "Transform": {
+     "position": [
+      52,
+      0,
+      96.3
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 181",
+   "components": {
+    "Transform": {
+     "position": [
+      52,
+      0,
+      103.7
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 182",
+   "components": {
+    "Transform": {
+     "position": [
+      56,
+      0,
+      96.3
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 183",
+   "components": {
+    "Transform": {
+     "position": [
+      56,
+      0,
+      103.7
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 184",
+   "components": {
+    "Transform": {
+     "position": [
+      60,
+      0,
+      96.3
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 185",
+   "components": {
+    "Transform": {
+     "position": [
+      60,
+      0,
+      103.7
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 186",
+   "components": {
+    "Transform": {
+     "position": [
+      64,
+      0,
+      96.3
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 187",
+   "components": {
+    "Transform": {
+     "position": [
+      64,
+      0,
+      103.7
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 188",
+   "components": {
+    "Transform": {
+     "position": [
+      68,
+      0,
+      96.3
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 189",
+   "components": {
+    "Transform": {
+     "position": [
+      68,
+      0,
+      103.7
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 190",
+   "components": {
+    "Transform": {
+     "position": [
+      72,
+      0,
+      96.3
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 191",
+   "components": {
+    "Transform": {
+     "position": [
+      72,
+      0,
+      103.7
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 192",
+   "components": {
+    "Transform": {
+     "position": [
+      76,
+      0,
+      96.3
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 193",
+   "components": {
+    "Transform": {
+     "position": [
+      76,
+      0,
+      103.7
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 194",
+   "components": {
+    "Transform": {
+     "position": [
+      80,
+      0,
+      96.3
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 195",
+   "components": {
+    "Transform": {
+     "position": [
+      80,
+      0,
+      103.7
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 196",
+   "components": {
+    "Transform": {
+     "position": [
+      84,
+      0,
+      96.3
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 197",
+   "components": {
+    "Transform": {
+     "position": [
+      84,
+      0,
+      103.7
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 198",
+   "components": {
+    "Transform": {
+     "position": [
+      88,
+      0,
+      96.3
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 199",
+   "components": {
+    "Transform": {
+     "position": [
+      88,
+      0,
+      103.7
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 200",
+   "components": {
+    "Transform": {
+     "position": [
+      92,
+      0,
+      96.3
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 201",
+   "components": {
+    "Transform": {
+     "position": [
+      92,
+      0,
+      103.7
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 202",
+   "components": {
+    "Transform": {
+     "position": [
+      96,
+      0,
+      96.3
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "links battlement 203",
+   "components": {
+    "Transform": {
+     "position": [
+      96,
+      0,
+      103.7
+     ],
+     "rotation": [
+      0,
+      0.0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/battlement.obj",
+     "lightmapScale": 1.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/burg_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  }
+ ]
+}

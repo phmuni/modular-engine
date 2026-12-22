@@ -1,0 +1,18 @@
+{
+  "format": "modular-engine-material",
+  "version": 1,
+  "color": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "textures": {
+    "diffuse": "games/duel/textures/burg_ground_color.jpg",
+    "normal": "games/duel/textures/burg_ground_normal.jpg",
+    "metallicRoughness": "games/duel/textures/burg_ground_orm.jpg",
+    "occlusion": "games/duel/textures/burg_ground_orm.jpg"
+  },
+  "metallic": 1,
+  "roughness": 1
+}

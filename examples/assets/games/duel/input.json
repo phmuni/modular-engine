@@ -1,0 +1,14 @@
+{
+  "actions": {
+    "attack": ["mouse:left", "gamepad:rightshoulder"],
+    "heavy": ["F", "gamepad:righttrigger"],
+    "block": ["mouse:right", "gamepad:leftshoulder"],
+    "dodge": ["Space", "gamepad:east"],
+    "sprint": ["Left Shift", "gamepad:south"],
+    "lock": ["mouse:middle", "Tab", "gamepad:rightstick"]
+  },
+  "axes": {
+    "moveX": ["A/D", "gamepad:leftx"],
+    "moveY": ["S/W", "gamepad:-lefty"]
+  }
+}

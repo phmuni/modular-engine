@@ -121,8 +121,31 @@ struct ScriptSystem::Impl : LuaHost {
     // require("enemies") finds assets/scripts/enemies.lua
     const std::string scripts = EngineConfig::resolvePath("../assets/scripts");
     lua["package"]["path"] = scripts + "/?.lua;" + scripts + "/?/init.lua";
+    addAssetSearcher();
     gameTable = lua.create_named_table("game");
     bindings.bindAll();
+  }
+
+  // require("games/duel/scripts/combat/stamina") finds a module by its path in assets/, as every other call finds its
+  // file (resolveAsset: the game's assets/, the examples', a shipped game's), so a game in a folder of its own can be
+  // split into modules. Tried after package.path; "a.b" is "a/b", as in Lua.
+  void addAssetSearcher() {
+    sol::table searchers = lua["package"]["searchers"];
+    searchers.add([this](const std::string &name) -> std::tuple<sol::object, sol::object> {
+      std::string file = name;
+      std::replace(file.begin(), file.end(), '.', '/');
+      const std::string path = EngineConfig::resolveAsset(file + ".lua");
+      std::ifstream stream(path, std::ios::binary);
+      if (!stream)
+        return {sol::make_object(lua, "no file '" + path + "'"), sol::lua_nil};
+      const std::string source((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+      sol::load_result chunk = lua.load(source, "@" + displayName(path));
+      if (!chunk.valid()) {
+        const sol::error error = chunk;
+        throw std::runtime_error(error.what());
+      }
+      return {sol::make_object(lua, chunk.get<sol::protected_function>()), sol::make_object(lua, path)};
+    });
   }
 
   // --- Errors ---------------------------------------------------------------------------------------------------

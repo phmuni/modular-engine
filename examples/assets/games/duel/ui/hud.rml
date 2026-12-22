@@ -1,0 +1,31 @@
+<rml>
+<head>
+  <title>Duel HUD</title>
+  <style>
+    body { font-family: LatoLatin; width: 100%; height: 100%; pointer-events: none; color: #e8dcc8; }
+    div { display: block; }
+    .bar { position: absolute; left: 28dp; height: 12dp; padding: 2dp; background-color: rgba(0, 0, 0, 170); border-radius: 3dp; }
+    .fill { height: 100%; border-radius: 2dp; }
+    #health { top: 28dp; width: 300dp; }
+    #health .fill { background-color: #a82a24; }
+    #stamina { top: 50dp; width: 240dp; }
+    #stamina .fill { background-color: #5c8f3a; }
+    #stamina.tired { background-color: rgba(120, 30, 20, 190); }
+    #foe { position: absolute; bottom: 64dp; left: 25%; width: 50%; }
+    #foe-name { font-size: 18dp; padding-bottom: 6dp; }
+    #foe-bar { height: 10dp; padding: 2dp; background-color: rgba(0, 0, 0, 170); border-radius: 3dp; }
+    #foe-bar .fill { background-color: #a82a24; }
+    #dead { position: absolute; top: 40%; width: 100%; text-align: center; font-size: 72dp; font-weight: bold; color: #a01818; }
+  </style>
+</head>
+<!-- Shows the data model "duel", made by scripts/player.lua before it loads this -->
+<body data-model="duel">
+  <div id="health" class="bar"><div class="fill" data-style-width="health"></div></div>
+  <div id="stamina" class="bar" data-class-tired="tired"><div class="fill" data-style-width="stamina"></div></div>
+  <div id="foe" data-if="foe">
+    <div id="foe-name">{{ foeName }}</div>
+    <div id="foe-bar"><div class="fill" data-style-width="foeHealth"></div></div>
+  </div>
+  <div id="dead" data-if="dead">YOU DIED</div>
+</body>
+</rml>

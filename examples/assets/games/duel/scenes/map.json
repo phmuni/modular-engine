@@ -1,0 +1,108 @@
+{
+ "format": "modular-engine-scene",
+ "version": 4,
+ "focus": "Knight",
+ "loadDistance": 30,
+ "unloadDistance": 50,
+ "areas": [
+  {
+   "scene": "games/duel/scenes/links.json",
+   "load": "always"
+  },
+  {
+   "scene": "games/duel/scenes/burg.json",
+   "load": "distance",
+   "bounds": {
+    "min": [
+     -60,
+     -1,
+     -60
+    ],
+    "max": [
+     60,
+     10,
+     60
+    ]
+   }
+  },
+  {
+   "scene": "games/duel/scenes/catacombs.json",
+   "load": "distance",
+   "bounds": {
+    "min": [
+     90,
+     -9,
+     -50
+    ],
+    "max": [
+     190,
+     -3,
+     50
+    ]
+   }
+  },
+  {
+   "scene": "games/duel/scenes/cathedral.json",
+   "load": "distance",
+   "bounds": {
+    "min": [
+     100,
+     -1,
+     80
+    ],
+    "max": [
+     180,
+     17,
+     180
+    ]
+   }
+  }
+ ],
+ "entities": [
+  {
+   "name": "Sun",
+   "components": {
+    "Transform": {},
+    "Light": {
+     "type": "directional",
+     "direction": [
+      -0.55,
+      -1.0,
+      0.35
+     ],
+     "color": [
+      1.0,
+      0.93,
+      0.8
+     ],
+     "intensity": 2.2,
+     "castShadows": true,
+     "mode": "mixed"
+    }
+   }
+  },
+  {
+   "name": "Sky",
+   "components": {
+    "Skybox": {
+     "path": "../assets/textures/skybox/sky_day.hdr",
+     "ambientColor": [
+      0.8,
+      0.85,
+      1.0
+     ],
+     "ambientIntensity": 0.02
+    }
+   }
+  },
+  {
+   "name": "Level",
+   "components": {
+    "Transform": {},
+    "Script": {
+     "path": "games/duel/scripts/level.lua"
+    }
+   }
+  }
+ ]
+}

@@ -71,3 +71,6 @@ CLAUDE.md
 
 # The scale test level, made by tools/scale_level/generate.py
 /examples/assets/games/scale_test/
+
+# The duel's baked lightmaps (100 MB each): without them the level plays, without its baked light
+/examples/assets/games/duel/lighting/*.lightmap

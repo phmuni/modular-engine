@@ -1,0 +1,18 @@
+{
+  "format": "modular-engine-material",
+  "version": 1,
+  "color": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "textures": {
+    "diffuse": "games/duel/textures/cathedral_wall_a_color.jpg",
+    "normal": "games/duel/textures/cathedral_wall_a_normal.jpg",
+    "metallicRoughness": "games/duel/textures/cathedral_wall_a_orm.jpg",
+    "occlusion": "games/duel/textures/cathedral_wall_a_orm.jpg"
+  },
+  "metallic": 1,
+  "roughness": 1
+}

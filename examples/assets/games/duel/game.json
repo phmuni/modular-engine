@@ -1,0 +1,128 @@
+{
+ "format": "modular-engine-scene",
+ "version": 3,
+ "entities": [
+  {
+   "name": "Camera",
+   "components": {
+    "Transform": {},
+    "Camera": {
+     "active": true,
+     "position": [
+      0,
+      2.5,
+      54.5
+     ],
+     "yaw": 0.0,
+     "pitch": -8.0,
+     "fov": 55.0,
+     "moveSpeed": 4.0,
+     "viewDistance": 300.0,
+     "shadowDistance": 80.0
+    }
+   }
+  },
+  {
+   "name": "Knight",
+   "components": {
+    "Ragdoll": {
+     "hurtboxes": true
+    },
+    "Transform": {
+     "position": [
+      0,
+      0.95,
+      50
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ]
+    },
+    "CharacterController": {
+     "radius": 0.35,
+     "height": 1.8
+    },
+    "Tags": [
+     "player"
+    ],
+    "Script": {
+     "path": "games/duel/scripts/player.lua"
+    }
+   }
+  },
+  {
+   "name": "Knight Model",
+   "components": {
+    "Transform": {
+     "position": [
+      0,
+      0.05,
+      0
+     ],
+     "rotation": [
+      0,
+      180,
+      0
+     ],
+     "scale": [
+      0.8,
+      0.8,
+      0.8
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/knight/knight.glb"
+    },
+    "Parent": {
+     "parent": 1,
+     "local": {
+      "position": [
+       0,
+       -0.9,
+       0
+      ],
+      "rotation": [
+       0,
+       180,
+       0
+      ],
+      "scale": [
+       0.8,
+       0.8,
+       0.8
+      ]
+     }
+    },
+    "AnimationStateMachine": {
+     "path": "games/duel/animators/duelist.json"
+    }
+   }
+  },
+  {
+   "name": "Knight Sword",
+   "components": {
+    "Transform": {},
+    "Hitbox": {
+     "start": [
+      0,
+      0.43,
+      0
+     ],
+     "tip": [
+      0,
+      1.4,
+      0
+     ],
+     "radius": 0.3
+    },
+    "Parent": {
+     "parent": 2,
+     "bone": "handslot.r",
+     "local": {}
+    }
+   }
+  }
+ ]
+}

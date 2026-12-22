@@ -539,7 +539,8 @@ What scripts can use:
 | `settings` | The player's options: `get(name)`, `set(name, value)`, `step(name, dir)`, `choices(name)`, `label(name)`, `enabled(name)`, `kind(name)`, `range(name)`, `names()`, `reset(name)`; see Player settings |
 | `save` | `set(key, value)` (a number, string, boolean, or a table of those, nested), `get(key, default)`, `has(key)`, `remove(key)`, `write()` |
 
-`require("name")` loads `assets/scripts/name.lua`, and `print` writes to the engine's log. C++ hands its own functions
+`require("name")` loads `assets/scripts/name.lua`, or else the module at that path in `assets/`
+(`require("games/duel/scripts/combat/stamina")`); a module is loaded once and is not reloaded when its file changes. `print` writes to the engine's log. C++ hands its own functions
 to scripts with sol2:
 
 ```cpp
@@ -1296,6 +1297,25 @@ WASD runs, Shift walks, the mouse turns the camera, Space jumps, the left mouse 
 one blocks, Q dodges (by root motion, below), H plays a hit, K lies down). A training dummy stands a few steps ahead: the sword only hurts
 during the `damage` window of each swing (animation events, below), the dummy flinches once per swing whose blade passes through it,
 falls after three hits and gets up a few seconds later.
+
+### The duel: combat out of modules
+
+[`examples/assets/games/duel`](examples/assets/games/duel) is a small game of its own: the knight against a guard, with
+stamina, poise and moves that commit. `./bin/engine scene ../examples/assets/games/duel/scenes/arena.json` is the practice
+arena, `scenes/map.json` the level with its three streamed areas (one guard of the burg duels; the others are still the
+knight example's). WASD walks, Shift runs, the left mouse button attacks (F, or Shift with it, the heavy one), the right one
+blocks, Space dodges, Tab or the middle button locks on; a gamepad works too ([`input.json`](examples/assets/games/duel/input.json)).
+
+The rules are Lua modules in [`scripts/combat/`](examples/assets/games/duel/scripts/combat), each of which knows as little as it can:
+
+| Module | What it is |
+|---|---|
+| `stamina.lua`, `poise.lua`, `input_buffer.lua` | A value with its rules; no engine calls, no knowledge of who has it |
+| `fighter.lua` | What a blow does to health, stamina, poise and shield. The parts are given to it, and all but the health are optional |
+| `moves.lua` | The moves as data: cost, damage, reach, lunge |
+| `performer.lua` | Plays a move on the animation state machine and knows when it is over |
+| `duelist.lua` | The body the player and the guard share; `player.lua` and `guard.lua` only decide what to do |
+| `feedback.lua` | Hit stop, sparks, sounds |
 
 ### Animation events
 

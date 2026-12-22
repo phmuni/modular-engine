@@ -1,0 +1,33 @@
+-- The moves, as data: what each costs, does and looks like. Tuning the duel is mostly this file and the windows of
+-- animators/duelist.json.
+--
+--   id       the value of the machine's `action` parameter that enters `state` (the transitions of duelist.json)
+--   cost     stamina
+--   blow     what it does to whom it hits: damage, poise, and the stamina of a shield that stops it
+--   lunge    units per second forward while the `lunge` window is open
+--   cancels  another move may follow in its `cancel` window
+--   reach    how far from its target a guard starts it
+--   stop     seconds the world holds still when it lands: the weight of the blow
+
+return {
+  -- The player's
+  light1 = { id = 1, state = "light1", cost = 18, lunge = 2.2, cancels = true, stop = 0.05,
+             blow = { damage = 18, poise = 14, stamina = 20 } },
+  light2 = { id = 2, state = "light2", cost = 18, lunge = 2.6, cancels = true, stop = 0.06,
+             blow = { damage = 20, poise = 16, stamina = 22 } },
+  heavy = { id = 3, state = "heavy", cost = 34, lunge = 3.6, cancels = true, stop = 0.11,
+            blow = { damage = 40, poise = 34, stamina = 45 } },
+  dodge = { id = 4, state = "dodge", cost = 22 },
+
+  -- What happens to whoever is hit
+  stagger = { id = 5, state = "stagger" },
+  guardBroken = { id = 6, state = "guardBroken" },
+
+  -- The guard's: the same clips with other timings, so each has to be read
+  chop = { id = 7, state = "chop", cost = 20, lunge = 2.4, cancels = true, reach = 1.7, stop = 0.06,
+           blow = { damage = 22, poise = 20, stamina = 26 } },
+  slash = { id = 8, state = "slash", cost = 18, lunge = 2.4, cancels = true, reach = 1.7, stop = 0.06,
+            blow = { damage = 18, poise = 16, stamina = 22 } },
+  smash = { id = 9, state = "smash", cost = 38, lunge = 4.5, reach = 2.3, stop = 0.12,
+            blow = { damage = 38, poise = 40, stamina = 60 } },
+}

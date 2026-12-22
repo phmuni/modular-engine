@@ -1,0 +1,5 @@
+{
+  "name": "Duel",
+  "game": "game.json",
+  "scene": "scenes/map.json"
+}
