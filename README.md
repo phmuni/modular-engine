@@ -488,7 +488,8 @@ ship an `AGENTS.md` (and a `CLAUDE.md` that includes it) explaining the project 
 An entity's `Script` component names a Lua file (`scripts/coin.lua`, relative to `assets/`) that gives it its behavior.
 A game script (`scripts().runGameScript(...)`, or `project.json`'s `script`) runs for the whole game; the shared `game`
 table is seen by every script. Saved scripts reload while the game runs, keeping each entity's state, and errors show
-on screen with their file and line without stopping the game.
+on screen with their file and line without stopping the game. A value of the wrong type is such an error, also where it
+could have been left out: `camera.shake(1, "long")`, or `mass = "heavy"` in the options of `engine.create`.
 
 ```lua
 -- scripts/coin.lua

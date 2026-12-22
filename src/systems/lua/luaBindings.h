@@ -6,14 +6,17 @@
 // The rule for the bindings: a binding only converts types (Lua table <-> struct, nil <-> optional or empty handle,
 // Lua function <-> std::function, entity <-> GameEntity) and calls the C++ game API (GameEntity, GameUI, GameCamera,
 // GameTime, Engine and the systems). Behavior lives in C++, where C++ games reach it too, so the two languages cannot
-// drift apart. tools/check_api_parity.py checks that every public method of the facade classes is bound here, and
-// tools/check_lua_api.py that every binding is described for the editor in templates/common/lua/types/engine.lua.
+// drift apart. An optional argument is an Optional<T>, and an option table is read with optionalField and fieldOr (luaOptional.h):
+// a value of the wrong type is an error. tools/check_api_parity.py checks that every public method of the facade classes
+// is bound here, and tools/check_lua_api.py that every binding is described for the editor in
+// templates/common/lua/types/engine.lua.
 
 #include "components/cameraRig.h"
 #include "foundation/core/engine.h"
 #include "foundation/core/gameEntity.h"
 #include "systems/collisionSystem.h"
 #include "systems/gameTween.h"
+#include "systems/lua/luaOptional.h"
 #include "systems/playerSettings.h"
 #include "systems/scriptOwnership.h"
 #include <functional>

@@ -45,7 +45,7 @@
 void LuaBindings::bindGame() {
   // camera: the active one
   sol::table camera = lua.create_named_table("camera");
-  camera.set_function("lookAt", [this](const glm::vec3 &from, const glm::vec3 &target, sol::optional<glm::vec3> up) {
+  camera.set_function("lookAt", [this](const glm::vec3 &from, const glm::vec3 &target, Optional<glm::vec3> up) {
     engine.camera().lookAt(from, target, up ? std::optional<glm::vec3>(*up) : std::nullopt);
   });
   camera.set_function("up", &GameCamera::up, &engine.camera());
@@ -53,13 +53,13 @@ void LuaBindings::bindGame() {
   camera.set_function("forward", &GameCamera::forward, &engine.camera());
   // camera.follow(player, { offset = vec3(0, 4, 7), lookAhead = 2, smoothing = 0.15, orbit = true }): trails the
   // entity from behind (offset: x right, y up, z behind it), after physics and scripts; see GameCamera::follow
-  camera.set_function("follow", [this](sol::optional<GameEntity> target, sol::optional<sol::table> options) {
+  camera.set_function("follow", [this](Optional<GameEntity> target, Optional<sol::table> options) {
     if (target)
       engine.camera().follow(*target, cameraRigOptions(options));
   });
   camera.set_function("stopFollow", &GameCamera::stopFollow, &engine.camera());
   // Lock-on: camera.lockOn() picks a target, camera.lockOn(enemy) takes that one; nil when there is none
-  camera.set_function("lockOn", [this](sol::optional<GameEntity> target) -> sol::object {
+  camera.set_function("lockOn", [this](Optional<GameEntity> target) -> sol::object {
     const GameEntity locked = target ? engine.camera().lockOn(*target) : engine.camera().lockOn();
     return locked.valid() ? entityObject(locked) : sol::object(sol::lua_nil);
   });
@@ -72,7 +72,7 @@ void LuaBindings::bindGame() {
   camera.set_function("switchLockTarget", &GameCamera::switchLockTarget, &engine.camera());
   camera.set_function("isFollowing", &GameCamera::isFollowing, &engine.camera());
   // camera.shake(1.5, 0.3): up to that many degrees, dying away over the seconds
-  camera.set_function("shake", [this](float degrees, sol::optional<float> seconds, sol::optional<float> frequency) {
+  camera.set_function("shake", [this](float degrees, Optional<float> seconds, Optional<float> frequency) {
     engine.camera().shake(degrees, seconds.value_or(0.3f), frequency.value_or(12.0f));
   });
   camera.set_function("stopShake", &GameCamera::stopShake, &engine.camera());
@@ -105,9 +105,9 @@ void LuaBindings::bindGame() {
   // (a number), or a plain number, on game time
   // tween.to(self, "position", vec3(0, 5, 0), 0.5, "easeOutQuad", function() ... end), tween.value(0, 1, 2, "linear", fn)
   sol::table tween = lua.create_named_table("tween");
-  tween.set_function("to", [this](sol::optional<GameEntity> entity, const std::string &property, sol::object value,
-                                  float seconds, sol::optional<std::string> ease,
-                                  sol::optional<sol::protected_function> onComplete) {
+  tween.set_function("to", [this](Optional<GameEntity> entity, const std::string &property, sol::object value,
+                                  float seconds, Optional<std::string> ease,
+                                  Optional<sol::protected_function> onComplete) {
     glm::vec3 target(0.0f);
     if (value.is<glm::vec3>())
       target = value.as<glm::vec3>();
@@ -120,8 +120,8 @@ void LuaBindings::bindGame() {
     return engine.tween().to(*entity, tweenProperty(property), target, seconds, easeNamed(ease.value_or("linear")),
                              onComplete ? callback(*onComplete, "tween.to") : std::function<void()>());
   });
-  tween.set_function("value", [this](float from, float to, float seconds, sol::optional<std::string> ease,
-                                     sol::protected_function onValue, sol::optional<sol::protected_function> onComplete) {
+  tween.set_function("value", [this](float from, float to, float seconds, Optional<std::string> ease,
+                                     sol::protected_function onValue, Optional<sol::protected_function> onComplete) {
     return ownership().tweenValue(
         from, to, seconds, easeNamed(ease.value_or("linear")),
         // kept through the main thread as callback() does, and run as the entity script that made it

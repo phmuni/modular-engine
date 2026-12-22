@@ -85,18 +85,18 @@ std::function<void()> LuaBindings::callback(sol::protected_function handler, std
 
 // A vec3 field of a table, or nothing when it is absent or not a vec3
 std::optional<glm::vec3> LuaBindings::vectorField(const sol::table &table, const char *key) {
-  const sol::optional<glm::vec3> value = table[key];
+  const sol::optional<glm::vec3> value = optionalField<glm::vec3>(table, key);
   return value ? std::optional<glm::vec3>(*value) : std::nullopt;
 }
 
 // entity:setRagdollSettings's and engine.create's `ragdoll` table as the component (components/ragdoll.h)
 RagdollSettings LuaBindings::ragdollSettings(const sol::table &table) {
   RagdollSettings settings;
-  settings.asset = table.get_or<std::string>("asset", settings.asset);
-  settings.massScale = table.get_or("massScale", settings.massScale);
-  settings.startLimp = table.get_or("startLimp", settings.startLimp);
-  settings.blendBack = table.get_or("blendBack", settings.blendBack);
-  settings.hurtboxes = table.get_or("hurtboxes", settings.hurtboxes);
+  settings.asset = fieldOr<std::string>(table, "asset", settings.asset);
+  settings.massScale = fieldOr(table, "massScale", settings.massScale);
+  settings.startLimp = fieldOr(table, "startLimp", settings.startLimp);
+  settings.blendBack = fieldOr(table, "blendBack", settings.blendBack);
+  settings.hurtboxes = fieldOr(table, "hurtboxes", settings.hurtboxes);
   return settings;
 }
 
@@ -208,16 +208,14 @@ HitboxOptions LuaBindings::hitboxOptions(const sol::optional<sol::table> &table)
   const sol::table &o = *table;
   options.start = vectorField(o, "start");
   options.tip = vectorField(o, "tip");
-  if (const sol::optional<float> radius = o["radius"])
+  if (const sol::optional<float> radius = optionalField<float>(o, "radius"))
     options.radius = *radius;
-  options.characters = o.get_or("characters", options.characters);
-  if (const sol::optional<sol::table> layers = o["layers"])
-    for (const auto &entry : *layers)
-      if (entry.second.get_type() == sol::type::string) {
-        const std::string name = entry.second.as<std::string>();
-        requireLayer("setHitbox", name);
-        options.layers.push_back(name);
-      }
+  options.characters = fieldOr(o, "characters", options.characters);
+  if (const sol::optional<sol::table> layers = optionalField<sol::table>(o, "layers"))
+    for (const std::string &name : stringList(*layers, "layers")) {
+      requireLayer("setHitbox", name);
+      options.layers.push_back(name);
+    }
   const sol::object ignore = o["ignore"];
   if (ignore.is<GameEntity>())
     options.ignore = ignore.as<GameEntity>().id();
@@ -232,52 +230,52 @@ EntityDesc LuaBindings::entityDesc(const sol::optional<sol::table> &options) {
     return desc;
   const sol::table &o = *options;
   auto vectorOr = [&](const char *key, const glm::vec3 &fallback) {
-    const sol::optional<glm::vec3> value = o[key];
+    const sol::optional<glm::vec3> value = optionalField<glm::vec3>(o, key);
     return value ? *value : fallback;
   };
-  desc.model = o.get_or<std::string>("model", "");
+  desc.model = fieldOr<std::string>(o, "model", "");
   desc.position = vectorOr("position", desc.position);
   desc.rotation = vectorOr("rotation", desc.rotation);
   desc.scale = vectorOr("scale", desc.scale);
   desc.color = vectorField(o, "color");
   desc.emission = vectorField(o, "emission");
-  desc.glow = o.get_or("glow", desc.glow);
-  if (const sol::optional<std::string> body = o["body"])
+  desc.glow = fieldOr(o, "glow", desc.glow);
+  if (const sol::optional<std::string> body = optionalField<std::string>(o, "body"))
     desc.body = *body == "static"      ? BodyType::Static
                 : *body == "kinematic" ? BodyType::Kinematic
                                        : BodyType::Dynamic;
-  const std::string shape = o.get_or<std::string>("shape", "box");
+  const std::string shape = fieldOr<std::string>(o, "shape", "box");
   desc.shape = shape == "sphere"       ? BodyShape::Sphere
                : shape == "capsule"    ? BodyShape::Capsule
                : shape == "convexHull" ? BodyShape::ConvexHull
                : shape == "mesh"       ? BodyShape::Mesh
                                        : BodyShape::Box;
-  desc.mass = o.get_or("mass", desc.mass);
-  desc.collision = o.get_or("collision", false);
+  desc.mass = fieldOr(o, "mass", desc.mass);
+  desc.collision = fieldOr(o, "collision", false);
   // socket = { target = entity, bone = "hand.r", offset = vec3, rotation = vec3, scale = vec3 }: the offset, rotation and
   // scale are the entity's place relative to the bone (the same as position, rotation and scale)
-  if (const sol::optional<sol::table> socket = o["socket"]) {
+  if (const sol::optional<sol::table> socket = optionalField<sol::table>(o, "socket")) {
     const sol::object target = (*socket)["target"];
     if (!target.is<GameEntity>())
       throw std::runtime_error("create: socket.target is an entity");
-    const sol::optional<std::string> bone = (*socket)["bone"];
+    const sol::optional<std::string> bone = optionalField<std::string>(*socket, "bone");
     if (!bone || bone->empty())
       throw std::runtime_error("create: socket.bone is the name of a bone");
     desc.socket = SocketDesc{target.as<GameEntity>().id(), *bone};
-    if (const sol::optional<glm::vec3> offset = (*socket)["offset"])
+    if (const sol::optional<glm::vec3> offset = optionalField<glm::vec3>(*socket, "offset"))
       desc.position = *offset;
-    if (const sol::optional<glm::vec3> rotation = (*socket)["rotation"])
+    if (const sol::optional<glm::vec3> rotation = optionalField<glm::vec3>(*socket, "rotation"))
       desc.rotation = *rotation;
-    if (const sol::optional<glm::vec3> scale = (*socket)["scale"])
+    if (const sol::optional<glm::vec3> scale = optionalField<glm::vec3>(*socket, "scale"))
       desc.scale = *scale;
   }
   if (const sol::optional<sol::table> hb = o["hitbox"])
     desc.hitbox = hitboxOptions(hb);
-  else if (o.get_or("hitbox", false))
+  else if (fieldOr(o, "hitbox", false))
     desc.hitbox = HitboxOptions();
   if (const sol::optional<sol::table> rd = o["ragdoll"])
     desc.ragdoll = ragdollSettings(*rd);
-  else if (o.get_or("ragdoll", false))
+  else if (fieldOr(o, "ragdoll", false))
     desc.ragdoll = RagdollSettings();
   const sol::object sb = o["springBones"];
   if (sb.valid() && sb.get_type() != sol::type::lua_nil) {
@@ -285,32 +283,32 @@ EntityDesc LuaBindings::entityDesc(const sol::optional<sol::table> &options) {
       throw sol::error("create: springBones must be a table");
     desc.springBones = springBones(sb.as<sol::table>());
   }
-  desc.script = o.get_or<std::string>("script", "");
-  desc.layer = o.get_or<std::string>("layer", "");
+  desc.script = fieldOr<std::string>(o, "script", "");
+  desc.layer = fieldOr<std::string>(o, "layer", "");
   // character = true for the defaults, or { radius, height, maxSlope, stepHeight } (every field optional)
   if (const sol::optional<sol::table> character = o["character"]) {
     desc.character = CharacterController();
-    desc.character->radius = character->get_or("radius", desc.character->radius);
-    desc.character->height = character->get_or("height", desc.character->height);
-    desc.character->maxSlope = character->get_or("maxSlope", desc.character->maxSlope);
-    desc.character->stepHeight = character->get_or("stepHeight", desc.character->stepHeight);
-  } else if (o.get_or("character", false)) {
+    desc.character->radius = fieldOr(*character, "radius", desc.character->radius);
+    desc.character->height = fieldOr(*character, "height", desc.character->height);
+    desc.character->maxSlope = fieldOr(*character, "maxSlope", desc.character->maxSlope);
+    desc.character->stepHeight = fieldOr(*character, "stepHeight", desc.character->stepHeight);
+  } else if (fieldOr(o, "character", false)) {
     desc.character = CharacterController();
   }
   // agent = true for the defaults, or { radius, height, maxSpeed, maxAcceleration, stoppingDistance, avoidance,
   // separation, faceMovement, turnSpeed, useLinks } (every field optional)
   if (const sol::optional<sol::table> agent = o["agent"]) {
     NavAgent settings;
-    settings.radius = agent->get_or("radius", settings.radius);
-    settings.height = agent->get_or("height", settings.height);
-    settings.maxSpeed = agent->get_or("maxSpeed", settings.maxSpeed);
-    settings.maxAcceleration = agent->get_or("maxAcceleration", settings.maxAcceleration);
-    settings.stoppingDistance = agent->get_or("stoppingDistance", settings.stoppingDistance);
-    settings.separation = agent->get_or("separation", settings.separation);
-    settings.faceMovement = agent->get_or("faceMovement", settings.faceMovement);
-    settings.turnSpeed = agent->get_or("turnSpeed", settings.turnSpeed);
-    settings.useLinks = agent->get_or("useLinks", settings.useLinks);
-    if (const sol::optional<std::string> avoidance = (*agent)["avoidance"]) {
+    settings.radius = fieldOr(*agent, "radius", settings.radius);
+    settings.height = fieldOr(*agent, "height", settings.height);
+    settings.maxSpeed = fieldOr(*agent, "maxSpeed", settings.maxSpeed);
+    settings.maxAcceleration = fieldOr(*agent, "maxAcceleration", settings.maxAcceleration);
+    settings.stoppingDistance = fieldOr(*agent, "stoppingDistance", settings.stoppingDistance);
+    settings.separation = fieldOr(*agent, "separation", settings.separation);
+    settings.faceMovement = fieldOr(*agent, "faceMovement", settings.faceMovement);
+    settings.turnSpeed = fieldOr(*agent, "turnSpeed", settings.turnSpeed);
+    settings.useLinks = fieldOr(*agent, "useLinks", settings.useLinks);
+    if (const sol::optional<std::string> avoidance = optionalField<std::string>(*agent, "avoidance")) {
       if (*avoidance == "off")
         settings.avoidance = AgentAvoidance::Off;
       else if (*avoidance == "low")
@@ -324,26 +322,19 @@ EntityDesc LuaBindings::entityDesc(const sol::optional<sol::table> &options) {
                          *avoidance + "\"");
     }
     desc.agent = settings;
-  } else if (o.get_or("agent", false)) {
+  } else if (fieldOr(o, "agent", false)) {
     desc.agent = NavAgent();
   }
-  if (const sol::optional<sol::table> components = o["components"])
-    for (const auto &entry : *components)
-      if (entry.second.get_type() == sol::type::string)
-        desc.components.push_back(entry.second.as<std::string>());
-  if (const sol::optional<sol::table> tags = o["tags"])
-    for (const auto &entry : *tags)
-      if (entry.second.get_type() == sol::type::string)
-        desc.tags.push_back(entry.second.as<std::string>());
+  if (const sol::optional<sol::table> components = optionalField<sol::table>(o, "components"))
+    desc.components = stringList(*components, "components");
+  if (const sol::optional<sol::table> tags = optionalField<sol::table>(o, "tags"))
+    desc.tags = stringList(*tags, "tags");
   return desc;
 }
 
 // Layer names in a Lua list as the mask raycasts take; a name that is no layer is an error, not a silent miss
 uint32_t LuaBindings::layerMaskOf(const sol::table &names) {
-  std::vector<std::string> layers;
-  for (const auto &entry : names)
-    if (entry.second.get_type() == sol::type::string)
-      layers.push_back(entry.second.as<std::string>());
+  const std::vector<std::string> layers = stringList(names, "layers");
   std::vector<std::string> unknown;
   const uint32_t mask = engine.layers().maskOf(layers, &unknown);
   if (!unknown.empty())
@@ -356,9 +347,9 @@ QueryOptions LuaBindings::queryOptions(const sol::optional<sol::table> &table) {
   QueryOptions options;
   if (!table)
     return options;
-  if (const sol::optional<sol::table> layers = (*table)["layers"])
+  if (const sol::optional<sol::table> layers = optionalField<sol::table>(*table, "layers"))
     options.layerMask = layerMaskOf(*layers);
-  options.characters = table->get_or("characters", options.characters);
+  options.characters = fieldOr(*table, "characters", options.characters);
   const sol::object ignore = (*table)["ignore"];
   if (ignore.is<GameEntity>()) {
     options.ignore.push_back(ignore.as<GameEntity>().id());
@@ -449,20 +440,20 @@ CameraRig LuaBindings::cameraRigOptions(const sol::optional<sol::table> &options
     return rig;
   const sol::table &o = *options;
   rig.offset = vectorField(o, "offset").value_or(rig.offset);
-  rig.lookAhead = o.get_or("lookAhead", rig.lookAhead);
-  const float smoothing = o.get_or("smoothing", 0.0f); // both at once; the specific ones win
-  rig.positionSmoothing = o.get_or("positionSmoothing", smoothing);
-  rig.rotationSmoothing = o.get_or("rotationSmoothing", smoothing);
-  rig.followRotation = o.get_or("followRotation", rig.followRotation);
-  rig.avoidWalls = o.get_or("avoidWalls", rig.avoidWalls);
-  rig.orbit = o.get_or("orbit", rig.orbit);
-  rig.orbitSensitivity = o.get_or("orbitSensitivity", rig.orbitSensitivity);
-  rig.orbitSpeed = o.get_or("orbitSpeed", rig.orbitSpeed);
-  rig.lockTag = o.get_or("lockTag", rig.lockTag);
-  rig.lockRange = o.get_or("lockRange", rig.lockRange);
-  rig.lockBreakRange = o.get_or("lockBreakRange", rig.lockBreakRange);
-  rig.lockHeight = o.get_or("lockHeight", rig.lockHeight);
-  rig.lockLostSight = o.get_or("lockLostSight", rig.lockLostSight);
+  rig.lookAhead = fieldOr(o, "lookAhead", rig.lookAhead);
+  const float smoothing = fieldOr(o, "smoothing", 0.0f); // both at once; the specific ones win
+  rig.positionSmoothing = fieldOr(o, "positionSmoothing", smoothing);
+  rig.rotationSmoothing = fieldOr(o, "rotationSmoothing", smoothing);
+  rig.followRotation = fieldOr(o, "followRotation", rig.followRotation);
+  rig.avoidWalls = fieldOr(o, "avoidWalls", rig.avoidWalls);
+  rig.orbit = fieldOr(o, "orbit", rig.orbit);
+  rig.orbitSensitivity = fieldOr(o, "orbitSensitivity", rig.orbitSensitivity);
+  rig.orbitSpeed = fieldOr(o, "orbitSpeed", rig.orbitSpeed);
+  rig.lockTag = fieldOr(o, "lockTag", rig.lockTag);
+  rig.lockRange = fieldOr(o, "lockRange", rig.lockRange);
+  rig.lockBreakRange = fieldOr(o, "lockBreakRange", rig.lockBreakRange);
+  rig.lockHeight = fieldOr(o, "lockHeight", rig.lockHeight);
+  rig.lockLostSight = fieldOr(o, "lockLostSight", rig.lockLostSight);
   return rig;
 }
 

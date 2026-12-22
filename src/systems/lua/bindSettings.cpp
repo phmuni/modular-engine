@@ -115,7 +115,7 @@ void LuaBindings::bindSettings() {
     }
     return engine.settings().set(name, *converted);
   });
-  settings.set_function("step", [this](const std::string &name, sol::optional<int> direction) {
+  settings.set_function("step", [this](const std::string &name, Optional<int> direction) {
     return knownSetting("settings.step", name) && engine.settings().step(name, direction.value_or(1));
   });
   settings.set_function("choices", [this](const std::string &name) {
@@ -140,7 +140,7 @@ void LuaBindings::bindSettings() {
     return std::make_tuple(range.min, range.max, range.step);
   });
   // settings.reset("msaa") for one, settings.reset() for all of them
-  settings.set_function("reset", [this](sol::optional<std::string> name) {
+  settings.set_function("reset", [this](Optional<std::string> name) {
     if (!name)
       engine.settings().resetAll();
     else if (knownSetting("settings.reset", *name))

@@ -57,7 +57,7 @@ void LuaBindings::bindEngine() {
 
   // wait(seconds) suspends the coroutine it is called in (see engine.run) for that much game time; wait() until the
   // next frame
-  lua.set_function("wait", sol::yielding([](sol::optional<float> seconds, sol::this_state state) {
+  lua.set_function("wait", sol::yielding([](Optional<float> seconds, sol::this_state state) {
     if (!lua_isyieldable(state.L))
       throw std::runtime_error("wait() only works inside a coroutine: engine.run(function() ... end) or "
                                "self:run(function() ... end)");
@@ -77,8 +77,8 @@ void LuaBindings::bindEngine() {
   api.set_function("findTagged", [this](const std::string &tag) { return sol::as_table(engine.findTagged(tag)); });
   api.set_function("findWithComponent",
                    [this](const std::string &component) { return sol::as_table(engine.findWithComponent(component)); });
-  api.set_function("spawn", [this](const std::string &prefab, sol::optional<glm::vec3> position,
-                                   sol::optional<glm::vec3> rotation) {
+  api.set_function("spawn", [this](const std::string &prefab, Optional<glm::vec3> position,
+                                   Optional<glm::vec3> rotation) {
     return entityObject(engine.spawn(prefab, position.value_or(glm::vec3(0.0f)), rotation.value_or(glm::vec3(0.0f))));
   });
   // engine.create("Coin", { model = "models/coin.glb", position = vec3(0, 1, 0), scale = vec3(0.5),
@@ -86,10 +86,10 @@ void LuaBindings::bindEngine() {
   // engine.create(name, { model = "box" | "sphere" | "cylinder" | path, position, rotation, scale, color, emission, glow,
   //                       body = "static" | "dynamic" | "kinematic", shape, mass, collision = true, script,
   //                       tags = {"enemy"}, character = { radius = 0.4, height = 1.8 }, components = {"Player"} })
-  api.set_function("create", [this](const std::string &name, sol::optional<sol::table> options) {
+  api.set_function("create", [this](const std::string &name, Optional<sol::table> options) {
     return entityObject(engine.create(name, entityDesc(options)));
   });
-  api.set_function("destroy", [](sol::optional<GameEntity> e) {
+  api.set_function("destroy", [](Optional<GameEntity> e) {
     if (e)
       e->destroy();
   });
@@ -113,7 +113,7 @@ void LuaBindings::bindEngine() {
   // Reads a model on a worker thread so creating it later does not stall a frame
   api.set_function("preload", [this](const std::string &path) { engine.preloadModel(path); });
   // engine.screenshot("shot.bmp", 0, false) saves a BMP of the next frame (after `delay` seconds; quitAfter closes the game)
-  api.set_function("screenshot", [this](const std::string &path, sol::optional<float> delay, sol::optional<bool> quitAfter) {
+  api.set_function("screenshot", [this](const std::string &path, Optional<float> delay, Optional<bool> quitAfter) {
     engine.captureScreenshot(path, delay.value_or(0.0f), quitAfter.value_or(false));
   });
   // engine.addDecal{ position = hit.point, normal = hit.normal, texture = "textures/hole.png", size = 0.2 }: the decal's
@@ -125,25 +125,25 @@ void LuaBindings::bindEngine() {
     DecalOptions options;
     options.position = *position;
     options.normal = vectorField(o, "normal").value_or(options.normal);
-    options.texture = o.get_or<std::string>("texture", "");
-    options.normalMap = o.get_or<std::string>("normalMap", "");
+    options.texture = fieldOr<std::string>(o, "texture", "");
+    options.normalMap = fieldOr<std::string>(o, "normalMap", "");
     options.color = vectorField(o, "color").value_or(options.color);
-    options.opacity = o.get_or("opacity", options.opacity);
-    options.size = glm::vec2(o.get_or("size", 1.0f));
-    if (const sol::optional<float> width = o["width"])
+    options.opacity = fieldOr(o, "opacity", options.opacity);
+    options.size = glm::vec2(fieldOr(o, "size", 1.0f));
+    if (const sol::optional<float> width = optionalField<float>(o, "width"))
       options.size.x = *width;
-    if (const sol::optional<float> height = o["height"])
+    if (const sol::optional<float> height = optionalField<float>(o, "height"))
       options.size.y = *height;
-    if (const sol::optional<float> depth = o["depth"])
+    if (const sol::optional<float> depth = optionalField<float>(o, "depth"))
       options.reach = *depth;
-    if (const sol::optional<float> rotation = o["rotation"])
+    if (const sol::optional<float> rotation = optionalField<float>(o, "rotation"))
       options.turn = *rotation;
-    options.maxAngle = o.get_or("maxAngle", options.maxAngle);
-    options.roughness = o.get_or("roughness", options.roughness);
-    options.metallic = o.get_or("metallic", options.metallic);
-    options.life = o.get_or("life", options.life);
-    options.fade = o.get_or("fade", options.fade);
-    const std::string blend = o.get_or<std::string>("blend", "lit");
+    options.maxAngle = fieldOr(o, "maxAngle", options.maxAngle);
+    options.roughness = fieldOr(o, "roughness", options.roughness);
+    options.metallic = fieldOr(o, "metallic", options.metallic);
+    options.life = fieldOr(o, "life", options.life);
+    options.fade = fieldOr(o, "fade", options.fade);
+    const std::string blend = fieldOr<std::string>(o, "blend", "lit");
     if (blend != "lit" && blend != "multiply")
       throw std::runtime_error("addDecal: blend is \"lit\" or \"multiply\"");
     options.blend = blend == "multiply" ? DecalBlend::Multiply : DecalBlend::Lit;
@@ -214,9 +214,9 @@ void LuaBindings::bindEngine() {
       settings.enabled = options.as<bool>();
     } else if (options.is<sol::table>()) {
       const sol::table o = options.as<sol::table>();
-      settings.enabled = o.get_or("enabled", settings.enabled);
-      settings.targetFps = o.get_or("targetFps", settings.targetFps);
-      settings.minScale = o.get_or("minScale", settings.minScale);
+      settings.enabled = fieldOr(o, "enabled", settings.enabled);
+      settings.targetFps = fieldOr(o, "targetFps", settings.targetFps);
+      settings.minScale = fieldOr(o, "minScale", settings.minScale);
     } else {
       throw std::runtime_error("engine.setDynamicResolution takes true, false or a table");
     }
@@ -268,7 +268,7 @@ void LuaBindings::bindEngine() {
   api.set_function("setOcclusionCulling", [this](bool enabled) { engine.setOcclusionCulling(enabled); });
   api.set_function("occlusionCulling", [this]() { return engine.occlusionCulling(); });
   // The frame profiler (see Engine::setProfiling): engine.setProfiling(true), engine.profiling(), engine.profile()
-  api.set_function("setProfiling", [this](bool enabled, sol::optional<bool> gpu) {
+  api.set_function("setProfiling", [this](bool enabled, Optional<bool> gpu) {
     engine.setProfiling(enabled, gpu.value_or(true));
   });
   api.set_function("profiling", [this]() { return engine.isProfiling(); });
@@ -293,17 +293,17 @@ void LuaBindings::bindEngine() {
   api.set_function("ssao", [this]() { return engine.ssao(); });
   api.set_function("setSsaoSettings", [this](const sol::table &options) {
     SsaoSettings settings = engine.ssaoSettings();
-    settings.radius = options.get_or("radius", settings.radius);
-    settings.intensity = options.get_or("intensity", settings.intensity);
-    settings.halfResolution = options.get_or("halfResolution", settings.halfResolution);
-    if (const sol::optional<std::string> quality = options["quality"]) {
+    settings.radius = fieldOr(options, "radius", settings.radius);
+    settings.intensity = fieldOr(options, "intensity", settings.intensity);
+    settings.halfResolution = fieldOr(options, "halfResolution", settings.halfResolution);
+    if (const sol::optional<std::string> quality = optionalField<std::string>(options, "quality")) {
       if (const auto parsed = ssaoQualityFromName(*quality))
         settings.quality = *parsed;
       else
         LOG_W("[Script] engine.setSsaoSettings: quality is \"low\", \"medium\" or \"high\", not \"%s\"",
               quality->c_str());
     }
-    if (const sol::optional<std::string> method = options["method"]) {
+    if (const sol::optional<std::string> method = optionalField<std::string>(options, "method")) {
       if (const auto parsed = aoMethodFromName(*method))
         settings.method = *parsed;
       else
@@ -397,20 +397,20 @@ void LuaBindings::bindEngine() {
       fog.enabled = settings.as<bool>();
     } else if (settings.is<sol::table>()) {
       const sol::table o = settings.as<sol::table>();
-      fog.enabled = o.get_or("enabled", true);
-      if (const sol::optional<glm::vec3> color = o["color"]) {
+      fog.enabled = fieldOr(o, "enabled", true);
+      if (const sol::optional<glm::vec3> color = optionalField<glm::vec3>(o, "color")) {
         fog.color = *color;
         fog.matchSky = false;
       }
-      fog.matchSky = o.get_or("matchSky", fog.matchSky);
-      if (const sol::optional<std::string> mode = o["mode"]) {
+      fog.matchSky = fieldOr(o, "matchSky", fog.matchSky);
+      if (const sol::optional<std::string> mode = optionalField<std::string>(o, "mode")) {
         if (*mode != "linear" && *mode != "exponential")
           throw std::runtime_error("engine.setFog: mode is \"linear\" or \"exponential\"");
         fog.mode = *mode == "exponential" ? FogMode::Exponential : FogMode::Linear;
       }
-      fog.start = o.get_or("start", fog.start);
-      fog.finish = o.get_or("finish", fog.finish);
-      fog.density = o.get_or("density", fog.density);
+      fog.start = fieldOr(o, "start", fog.start);
+      fog.finish = fieldOr(o, "finish", fog.finish);
+      fog.density = fieldOr(o, "density", fog.density);
     } else {
       throw std::runtime_error("engine.setFog: a table of settings, or false");
     }
@@ -436,14 +436,14 @@ void LuaBindings::bindEngine() {
       fog.enabled = settings.as<bool>();
     } else if (settings.is<sol::table>()) {
       const sol::table o = settings.as<sol::table>();
-      fog.enabled = o.get_or("enabled", true);
-      fog.color = o.get_or("color", fog.color);
-      fog.density = o.get_or("density", fog.density);
-      fog.height = o.get_or("height", fog.height);
-      fog.falloff = o.get_or("falloff", fog.falloff);
-      fog.anisotropy = o.get_or("anisotropy", fog.anisotropy);
-      fog.distance = o.get_or("distance", fog.distance);
-      fog.ambient = o.get_or("ambient", fog.ambient);
+      fog.enabled = fieldOr(o, "enabled", true);
+      fog.color = fieldOr(o, "color", fog.color);
+      fog.density = fieldOr(o, "density", fog.density);
+      fog.height = fieldOr(o, "height", fog.height);
+      fog.falloff = fieldOr(o, "falloff", fog.falloff);
+      fog.anisotropy = fieldOr(o, "anisotropy", fog.anisotropy);
+      fog.distance = fieldOr(o, "distance", fog.distance);
+      fog.ambient = fieldOr(o, "ambient", fog.ambient);
     } else {
       throw std::runtime_error("engine.setVolumetricFog: a table of settings, or false");
     }
@@ -473,7 +473,7 @@ void LuaBindings::bindEngine() {
                    [this]() { return std::string(volumetricFogQualityName(engine.volumetricFogQuality())); });
   // Light added to everything lit (lights have no ambient of their own): engine.setAmbient(vec3(0.5, 0.6, 0.8), 0.3)
   // (intensity 1 without one; engine.setAmbient(vec3(1), 0) is off). engine.ambient() returns the color and intensity.
-  api.set_function("setAmbient", [this](const glm::vec3 &color, sol::optional<float> intensity) {
+  api.set_function("setAmbient", [this](const glm::vec3 &color, Optional<float> intensity) {
     engine.setAmbient(color, intensity.value_or(1.0f));
   });
   api.set_function("ambient", [this]() { return std::make_tuple(engine.ambientColor(), engine.ambientIntensity()); });
@@ -503,12 +503,12 @@ void LuaBindings::bindEngine() {
   // Streaming of scenes by distance (see streamingSystem.h). The game script gets onAreaLoaded(scene) and
   // onAreaUnloaded(scene) from C++.
   sol::table streaming = lua.create_named_table("streaming");
-  streaming.set_function("start", [this](const std::string &world, sol::optional<GameEntity> focus) {
+  streaming.set_function("start", [this](const std::string &world, Optional<GameEntity> focus) {
     return engine.startStreaming(world, focus && focus->valid() ? focus->id() : -1);
   });
-  streaming.set_function("stop", [this](sol::optional<bool> unloadAreas) { engine.stopStreaming(unloadAreas.value_or(false)); });
+  streaming.set_function("stop", [this](Optional<bool> unloadAreas) { engine.stopStreaming(unloadAreas.value_or(false)); });
   streaming.set_function("isActive", [this]() { return engine.isStreaming(); });
-  streaming.set_function("setFocus", [this](sol::optional<GameEntity> focus) {
+  streaming.set_function("setFocus", [this](Optional<GameEntity> focus) {
     engine.setStreamingFocus(focus && focus->valid() ? focus->id() : -1);
   });
   streaming.set_function("load", [this](const std::string &area) { return ownership().loadArea(area); });

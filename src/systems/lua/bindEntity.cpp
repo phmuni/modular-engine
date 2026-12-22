@@ -52,10 +52,10 @@ Joint luaToJoint(const sol::table &table) {
   Joint joint;
   auto get = [&table](const char *key, auto &field) {
     using T = std::decay_t<decltype(field)>;
-    if (sol::optional<T> value = table[key])
+    if (sol::optional<T> value = optionalField<T>(table, key))
       field = *value;
   };
-  if (sol::optional<std::string> type = table["type"]) {
+  if (sol::optional<std::string> type = optionalField<std::string>(table, "type")) {
     if (*type == "hinge")
       joint.type = JointType::Hinge;
     else if (*type == "fixed")
@@ -72,7 +72,7 @@ Joint luaToJoint(const sol::table &table) {
   }
   // Configurable: {"locked", "limited", "free"} for X, Y and Z
   auto axes = [&table](const char *key, JointAxis &x, JointAxis &y, JointAxis &z) {
-    sol::optional<sol::table> list = table[key];
+    sol::optional<sol::table> list = optionalField<sol::table>(table, key);
     if (!list)
       return;
     JointAxis *fields[3] = {&x, &y, &z};
@@ -96,7 +96,7 @@ Joint luaToJoint(const sol::table &table) {
   };
   axes("linear", joint.linearX, joint.linearY, joint.linearZ);
   axes("angular", joint.angularX, joint.angularY, joint.angularZ);
-  if (sol::optional<std::string> motor = table["motor"]) {
+  if (sol::optional<std::string> motor = optionalField<std::string>(table, "motor")) {
     if (*motor == "off")
       joint.motor = JointMotor::Off;
     else if (*motor == "velocity")
@@ -134,13 +134,13 @@ Joint luaToJoint(const sol::table &table) {
 // Entity:setReverbZone: a preset by name, then the values given over it
 ReverbZone luaToReverbZone(const sol::table &table) {
   ReverbZone zone;
-  if (sol::optional<std::string> preset = table["preset"])
+  if (sol::optional<std::string> preset = optionalField<std::string>(table, "preset"))
     if (!zone.applyPreset(*preset))
       throw sol::error("setReverbZone: preset is \"small\", \"room\", \"bathroom\", \"hall\" or \"cave\", not \"" +
                        *preset + "\"");
   auto get = [&table](const char *key, auto &field) {
     using T = std::decay_t<decltype(field)>;
-    if (sol::optional<T> value = table[key])
+    if (sol::optional<T> value = optionalField<T>(table, key))
       field = *value;
   };
   get("radius", zone.radius);
@@ -158,7 +158,7 @@ ReverbZone luaToReverbZone(const sol::table &table) {
 
 NavLink luaToNavLink(const sol::table &table) {
   NavLink link;
-  if (const sol::optional<std::string> type = table["type"]) {
+  if (const sol::optional<std::string> type = optionalField<std::string>(table, "type")) {
     if (*type == "jump")
       link.type = NavLinkType::Jump;
     else if (*type == "climb")
@@ -170,7 +170,7 @@ NavLink luaToNavLink(const sol::table &table) {
   }
   const auto get = [&table](const char *key, auto &field) {
     using T = std::decay_t<decltype(field)>;
-    if (const sol::optional<T> value = table[key])
+    if (const sol::optional<T> value = optionalField<T>(table, key))
       field = *value;
   };
   get("to", link.to);
@@ -184,6 +184,18 @@ NavLink luaToNavLink(const sol::table &table) {
     if (!std::isfinite(value))
       throw sol::error("setNavLink: values must be finite numbers");
   return link;
+}
+
+// Calls `call` with the part of the model a script named, by its name or its number; with `none` when it named none
+template <typename Call> auto onPart(const Optional<sol::object> &part, int none, Call &&call) {
+  if (!part)
+    return call(none);
+  if (part->is<std::string>())
+    return call(part->as<std::string>());
+  int number = 0;
+  if (!wholeNumber(*part, number))
+    throw sol::error("a part is its name or its number (from 0)");
+  return call(number);
 }
 
 // Custom shader values (Entity:setShaderParam / shaderParam): a number, a vec3, a table of 2 to 4 numbers (vec2, vec3
@@ -322,14 +334,14 @@ void LuaBindings::bindEntity() {
       "destroy", &GameEntity::destroy,
       "has", &GameEntity::has,
       "parent", [this](GameEntity &e) { return entityObject(e.parent()); },
-      "setParent", [](GameEntity &e, sol::optional<GameEntity> parent) {
+      "setParent", [](GameEntity &e, Optional<GameEntity> parent) {
         return e.setParent(parent.value_or(GameEntity()));
       },
       "children", [](GameEntity &e) { return sol::as_table(e.children()); },
       // Bone sockets: attachTo(model, "hand.r", { offset = vec3, rotation = vec3, scale = vec3, keepWorld = false });
       // attachTo(nil) or detach() lets go, keeping its current place in the world
       "attachTo",
-      [](GameEntity &e, const sol::object &target, sol::optional<std::string> bone, sol::optional<sol::table> options) {
+      [](GameEntity &e, const sol::object &target, Optional<std::string> bone, Optional<sol::table> options) {
         if (target == sol::lua_nil) {
           e.detach();
           return true;
@@ -338,11 +350,11 @@ void LuaBindings::bindEntity() {
           throw sol::error("attachTo: the target is an entity (or nil to detach)");
         AttachOptions attach;
         if (options) {
-          attach.offset = options->get_or("offset", attach.offset);
-          attach.rotation = options->get_or("rotation", attach.rotation);
-          if (const sol::optional<glm::vec3> scale = (*options)["scale"])
+          attach.offset = fieldOr(*options, "offset", attach.offset);
+          attach.rotation = fieldOr(*options, "rotation", attach.rotation);
+          if (const sol::optional<glm::vec3> scale = optionalField<glm::vec3>(*options, "scale"))
             attach.scale = *scale;
-          attach.keepWorld = options->get_or("keepWorld", attach.keepWorld);
+          attach.keepWorld = fieldOr(*options, "keepWorld", attach.keepWorld);
         }
         return e.attachTo(target.as<GameEntity>(), bone.value_or(""), attach);
       },
@@ -364,130 +376,82 @@ void LuaBindings::bindEntity() {
       // Looks
       // The optional last argument limits the look to one part of the model: a submesh number (from 0) or the
       // name of an OBJ object/group or glTF node; without it every part changes
-      "setColor", [](GameEntity &e, const glm::vec3 &color, sol::optional<sol::object> part) {
-        if (part && part->is<std::string>())
-          e.setColor(color, part->as<std::string>());
-        else
-          e.setColor(color, part && part->is<int>() ? part->as<int>() : -1);
+      "setColor", [](GameEntity &e, const glm::vec3 &color, Optional<sol::object> part) {
+        onPart(part, -1, [&](const auto &p) { return e.setColor(color, p); });
       },
       "color", &GameEntity::color,
-      "setEmission", [](GameEntity &e, const glm::vec3 &color, sol::optional<float> strength,
-                        sol::optional<sol::object> part) {
-        if (part && part->is<std::string>())
-          e.setEmission(color, strength.value_or(1.0f), part->as<std::string>());
-        else
-          e.setEmission(color, strength.value_or(1.0f), part && part->is<int>() ? part->as<int>() : -1);
+      "setEmission", [](GameEntity &e, const glm::vec3 &color, Optional<float> strength,
+                        Optional<sol::object> part) {
+        onPart(part, -1, [&](const auto &p) { return e.setEmission(color, strength.value_or(1.0f), p); });
       },
-      "setVisible", [](GameEntity &e, bool visible, sol::optional<sol::object> part) {
-        if (part && part->is<std::string>())
-          e.setVisible(visible, part->as<std::string>());
-        else
-          e.setVisible(visible, part && part->is<int>() ? part->as<int>() : -1);
+      "setVisible", [](GameEntity &e, bool visible, Optional<sol::object> part) {
+        onPart(part, -1, [&](const auto &p) { return e.setVisible(visible, p); });
       },
-      "isVisible", [](GameEntity &e, sol::optional<sol::object> part) {
-        if (!part || *part == sol::lua_nil)
-          return e.isVisible();
-        if (part->is<std::string>())
-          return e.isVisible(part->as<std::string>());
-        return e.isVisible(part->is<int>() ? part->as<int>() : -1);
+      "isVisible", [](GameEntity &e, Optional<sol::object> part) {
+        return part ? onPart(part, -1, [&](const auto &p) { return e.isVisible(p); }) : e.isVisible();
       },
       "visible", sol::readonly_property([](const GameEntity &e) { return e.isVisible(); }),
-      "setTexture", [](GameEntity &e, const std::string &slot, const std::string &path, sol::optional<sol::object> part) {
-        if (part && part->is<std::string>())
-          e.setTexture(slot, path, part->as<std::string>());
-        else
-          e.setTexture(slot, path, part && part->is<int>() ? part->as<int>() : -1);
+      "setTexture", [](GameEntity &e, const std::string &slot, const std::string &path, Optional<sol::object> part) {
+        onPart(part, -1, [&](const auto &p) { return e.setTexture(slot, path, p); });
       },
-      "setMetallic", [](GameEntity &e, float metallic, sol::optional<sol::object> part) {
-        if (part && part->is<std::string>())
-          e.setMetallic(metallic, part->as<std::string>());
-        else
-          e.setMetallic(metallic, part && part->is<int>() ? part->as<int>() : -1);
+      "setMetallic", [](GameEntity &e, float metallic, Optional<sol::object> part) {
+        onPart(part, -1, [&](const auto &p) { return e.setMetallic(metallic, p); });
       },
-      "setRoughness", [](GameEntity &e, float roughness, sol::optional<sol::object> part) {
-        if (part && part->is<std::string>())
-          e.setRoughness(roughness, part->as<std::string>());
-        else
-          e.setRoughness(roughness, part && part->is<int>() ? part->as<int>() : -1);
+      "setRoughness", [](GameEntity &e, float roughness, Optional<sol::object> part) {
+        onPart(part, -1, [&](const auto &p) { return e.setRoughness(roughness, p); });
       },
-      "setUnlit", [](GameEntity &e, bool unlit, sol::optional<sol::object> part) {
-        if (part && part->is<std::string>())
-          e.setUnlit(unlit, part->as<std::string>());
-        else
-          e.setUnlit(unlit, part && part->is<int>() ? part->as<int>() : -1);
+      "setUnlit", [](GameEntity &e, bool unlit, Optional<sol::object> part) {
+        onPart(part, -1, [&](const auto &p) { return e.setUnlit(unlit, p); });
       },
-      "setScreenReflections", [](GameEntity &e, bool enabled, sol::optional<sol::object> part) {
-        if (part && part->is<std::string>())
-          e.setScreenReflections(enabled, part->as<std::string>());
-        else
-          e.setScreenReflections(enabled, part && part->is<int>() ? part->as<int>() : -1);
+      "setScreenReflections", [](GameEntity &e, bool enabled, Optional<sol::object> part) {
+        onPart(part, -1, [&](const auto &p) { return e.setScreenReflections(enabled, p); });
       },
-      "setHeightScale", [](GameEntity &e, float scale, sol::optional<sol::object> part) {
-        if (part && part->is<std::string>())
-          e.setHeightScale(scale, part->as<std::string>());
-        else
-          e.setHeightScale(scale, part && part->is<int>() ? part->as<int>() : -1);
+      "setHeightScale", [](GameEntity &e, float scale, Optional<sol::object> part) {
+        onPart(part, -1, [&](const auto &p) { return e.setHeightScale(scale, p); });
       },
-      "setRefraction", [](GameEntity &e, float refraction, sol::optional<sol::object> part) {
-        if (part && part->is<std::string>())
-          e.setRefraction(refraction, part->as<std::string>());
-        else
-          e.setRefraction(refraction, part && part->is<int>() ? part->as<int>() : -1);
+      "setRefraction", [](GameEntity &e, float refraction, Optional<sol::object> part) {
+        onPart(part, -1, [&](const auto &p) { return e.setRefraction(refraction, p); });
       },
 
       // Collision boxes: fitCollision(fit, isStatic) sizes its box to its model; isTouching(other) tests it against another's
-      "fitCollision", [](GameEntity &e, sol::optional<float> fit, sol::optional<bool> isStatic) {
+      "fitCollision", [](GameEntity &e, Optional<float> fit, Optional<bool> isStatic) {
         e.fitCollision(fit.value_or(1.0f), isStatic.value_or(false));
       },
-      "isTouching", [](GameEntity &e, sol::optional<GameEntity> other) { return other && e.isTouching(*other); },
+      "isTouching", [](GameEntity &e, Optional<GameEntity> other) { return other && e.isTouching(*other); },
 
       // Weapon hitboxes: setHitbox({ start, tip, radius, characters, layers, ignore }) configures a swept capsule
       // (fitted to the model when omitted); sweep(active) sweeps it while active and returns each newly hit target once
       // per swing
-      "setHitbox", [this](GameEntity &e, sol::optional<sol::table> options) { e.setHitbox(hitboxOptions(options)); },
+      "setHitbox", [this](GameEntity &e, Optional<sol::table> options) { e.setHitbox(hitboxOptions(options)); },
       "removeHitbox", &GameEntity::removeHitbox,
       "hasHitbox", &GameEntity::hasHitbox,
       "fitHitbox", &GameEntity::fitHitbox,
-      "sweep", [this](GameEntity &e, sol::optional<bool> active) {
+      "sweep", [this](GameEntity &e, Optional<bool> active) {
         return hitList(engine.sweepHitbox(e.id(), active.value_or(true)));
       },
       "resetHitbox", &GameEntity::resetHitbox,
 
       // Material files; the optional last argument is a part, as for setColor: none means every part
-      "setMaterial", [](GameEntity &e, sol::optional<std::string> path, sol::optional<sol::object> part) {
-        if (part && part->is<std::string>())
-          return e.setMaterial(path.value_or(""), part->as<std::string>());
-        return e.setMaterial(path.value_or(""), part && part->is<int>() ? part->as<int>() : -1);
+      "setMaterial", [](GameEntity &e, Optional<std::string> path, Optional<sol::object> part) {
+        return onPart(part, -1, [&](const auto &p) { return e.setMaterial(path.value_or(""), p); });
       },
-      "material", [](GameEntity &e, sol::optional<sol::object> part) {
-        if (part && part->is<std::string>())
-          return e.material(part->as<std::string>());
-        return e.material(part && part->is<int>() ? part->as<int>() : 0);
+      "material", [](GameEntity &e, Optional<sol::object> part) {
+        return onPart(part, 0, [&](const auto &p) { return e.material(p); });
       },
 
       // Custom surface shaders; the optional last argument is a part, as for setColor: none means every part
-      "setShader", [](GameEntity &e, sol::optional<std::string> path, sol::optional<sol::object> part) {
-        if (part && part->is<std::string>())
-          e.setShader(path.value_or(""), part->as<std::string>());
-        else
-          e.setShader(path.value_or(""), part && part->is<int>() ? part->as<int>() : -1);
+      "setShader", [](GameEntity &e, Optional<std::string> path, Optional<sol::object> part) {
+        onPart(part, -1, [&](const auto &p) { return e.setShader(path.value_or(""), p); });
       },
-      "shader", [](GameEntity &e, sol::optional<sol::object> part) {
-        if (part && part->is<std::string>())
-          return e.shader(part->as<std::string>());
-        return e.shader(part && part->is<int>() ? part->as<int>() : 0);
+      "shader", [](GameEntity &e, Optional<sol::object> part) {
+        return onPart(part, 0, [&](const auto &p) { return e.shader(p); });
       },
       "setShaderParam", [](GameEntity &e, const std::string &name, const sol::object &value,
-                           sol::optional<sol::object> part) {
-        if (part && part->is<std::string>())
-          e.setShaderParam(name, luaToShaderValue(value), part->as<std::string>());
-        else
-          e.setShaderParam(name, luaToShaderValue(value), part && part->is<int>() ? part->as<int>() : -1);
+                           Optional<sol::object> part) {
+        onPart(part, -1, [&](const auto &p) { return e.setShaderParam(name, luaToShaderValue(value), p); });
       },
-      "shaderParam", [](sol::this_state state, GameEntity &e, const std::string &name, sol::optional<sol::object> part) {
-        if (part && part->is<std::string>())
-          return shaderValueToLua(sol::state_view(state), e.shaderParam(name, part->as<std::string>()));
-        return shaderValueToLua(sol::state_view(state), e.shaderParam(name, part && part->is<int>() ? part->as<int>() : 0));
+      "shaderParam", [](sol::this_state state, GameEntity &e, const std::string &name, Optional<sol::object> part) {
+        return onPart(part, 0, [&](const auto &p) { return shaderValueToLua(sol::state_view(state), e.shaderParam(name, p)); });
       },
 
       // Physics bodies
@@ -502,7 +466,7 @@ void LuaBindings::bindEntity() {
 
       // Joints (see components/joint.h)
       "setJoint", [](GameEntity &e, const sol::table &options) { e.setJoint(luaToJoint(options)); },
-      "setReverbZone", [](GameEntity &e, sol::optional<sol::table> options) {
+      "setReverbZone", [](GameEntity &e, Optional<sol::table> options) {
         e.setReverbZone(options ? luaToReverbZone(*options) : ReverbZone());
       },
       "removeReverbZone", &GameEntity::removeReverbZone,
@@ -529,12 +493,12 @@ void LuaBindings::bindEntity() {
       },
       "finishNavLink", &GameEntity::finishNavLink,
       "canSee",
-      [](const GameEntity &e, const GameEntity &target, sol::optional<sol::table> options) {
+      [](const GameEntity &e, const GameEntity &target, Optional<sol::table> options) {
         SightOptions sight;
         if (options) {
-          sight.range = options->get_or("range", sight.range);
-          sight.angle = options->get_or("angle", sight.angle);
-          sight.eyeHeight = options->get_or("eyeHeight", sight.eyeHeight);
+          sight.range = fieldOr(*options, "range", sight.range);
+          sight.angle = fieldOr(*options, "angle", sight.angle);
+          sight.eyeHeight = fieldOr(*options, "eyeHeight", sight.eyeHeight);
         }
         return e.canSee(target, sight);
       },
@@ -551,7 +515,7 @@ void LuaBindings::bindEntity() {
       // Animation and sound
       // play(clip, fade, loop) or play(clip, { fade = 0.2, loop = true, rootMotion = true }); rootMotion is true or
       // { scale = 1, rotation = false }
-      "play", [](GameEntity &e, const std::string &clip, sol::optional<sol::object> second, sol::optional<bool> loop) {
+      "play", [](GameEntity &e, const std::string &clip, Optional<sol::object> second, Optional<bool> loop) {
         if (second && second->is<sol::table>()) {
           const sol::table options = second->as<sol::table>();
           RootMotion motion;
@@ -561,23 +525,25 @@ void LuaBindings::bindEntity() {
           } else if (given.is<sol::table>()) {
             const sol::table spec = given.as<sol::table>();
             motion.enabled = true;
-            motion.scale = spec.get_or("scale", 1.0f);
-            motion.rotation = spec.get_or("rotation", false);
+            motion.scale = fieldOr(spec, "scale", 1.0f);
+            motion.rotation = fieldOr(spec, "rotation", false);
           } else if (given != sol::lua_nil) {
             throw sol::error("play: rootMotion is true, false or { scale = 1, rotation = false }");
           }
-          e.play(clip, options.get_or("fade", GameEntity::kDefaultFade), options.get_or("loop", true), motion);
+          e.play(clip, fieldOr(options, "fade", GameEntity::kDefaultFade), fieldOr(options, "loop", true), motion);
           return;
         }
-        e.play(clip, second && second->is<float>() ? second->as<float>() : GameEntity::kDefaultFade,
+        if (second && !second->is<float>())
+          throw sol::error("play: after the clip comes the fade, a number, or a table of options");
+        e.play(clip, second ? second->as<float>() : GameEntity::kDefaultFade,
                loop.value_or(true));
       },
       "clips", [](GameEntity &e) { return sol::as_table(e.clips()); },
       "addClips",
-      [](GameEntity &e, const std::string &file, sol::optional<sol::table> options) {
+      [](GameEntity &e, const std::string &file, Optional<sol::table> options) {
         ClipSharing::Options given;
         if (options) {
-          given.name = options->get_or("name", std::string());
+          given.name = fieldOr(*options, "name", std::string());
           const sol::object bones = (*options)["bones"];
           if (bones.is<sol::table>()) {
             for (const auto &[source, target] : bones.as<sol::table>()) {
@@ -617,17 +583,15 @@ void LuaBindings::bindEntity() {
       // lookAt(target, { weight, maxAngle, speed, bones = { "chest", "head" }, offset }): target is a vec3, an entity, or
       // nil to let go
       "lookAt",
-      [](GameEntity &e, const sol::object &target, sol::optional<sol::table> options) {
+      [](GameEntity &e, const sol::object &target, Optional<sol::table> options) {
         LookAtOptions look;
         if (options) {
-          look.weight = options->get_or("weight", look.weight);
-          look.maxAngle = options->get_or("maxAngle", look.maxAngle);
-          look.speed = options->get_or("speed", look.speed);
-          look.offset = options->get_or("offset", look.offset);
-          const sol::object bones = (*options)["bones"];
-          if (bones.is<sol::table>())
-            for (const auto &item : bones.as<sol::table>())
-              look.bones.push_back(item.second.as<std::string>());
+          look.weight = fieldOr(*options, "weight", look.weight);
+          look.maxAngle = fieldOr(*options, "maxAngle", look.maxAngle);
+          look.speed = fieldOr(*options, "speed", look.speed);
+          look.offset = fieldOr(*options, "offset", look.offset);
+          if (const sol::optional<sol::table> bones = optionalField<sol::table>(*options, "bones"))
+            look.bones = stringList(*bones, "bones");
         }
         if (target == sol::lua_nil)
           e.stopLookAt();
@@ -641,15 +605,14 @@ void LuaBindings::bindEntity() {
       "isLookingAt", &GameEntity::isLookingAt,
       // ragdoll(true, { impulse = vec3, at = vec3 }) goes limp; ragdoll(false, { blendBack = 0.5 }) gets up again
       "ragdoll",
-      [](GameEntity &e, bool on, sol::optional<sol::table> options) {
+      [](GameEntity &e, bool on, Optional<sol::table> options) {
         RagdollOptions ragdoll;
         if (options) {
-          ragdoll.impulse = options->get_or("impulse", ragdoll.impulse);
-          if (const sol::optional<float> blendBack = (*options)["blendBack"])
+          ragdoll.impulse = fieldOr(*options, "impulse", ragdoll.impulse);
+          if (const sol::optional<float> blendBack = optionalField<float>(*options, "blendBack"))
             ragdoll.blendBack = *blendBack;
-          const sol::object at = (*options)["at"];
-          if (at.is<glm::vec3>())
-            ragdoll.at = at.as<glm::vec3>();
+          if (const sol::optional<glm::vec3> at = optionalField<glm::vec3>(*options, "at"))
+            ragdoll.at = *at;
         }
         return e.ragdoll(on, ragdoll);
       },
@@ -657,13 +620,12 @@ void LuaBindings::bindEntity() {
       // teleport(position, { rotation = vec3, wait = false }): moved, and with a streaming world the game holds until
       // the areas there are loaded (onTeleported(self) in its script when it is over)
       "teleport",
-      [](GameEntity &e, const glm::vec3 &position, sol::optional<sol::table> options) {
+      [](GameEntity &e, const glm::vec3 &position, Optional<sol::table> options) {
         TeleportOptions teleport;
         if (options) {
-          const sol::object rotation = (*options)["rotation"];
-          if (rotation.is<glm::vec3>())
-            teleport.rotation = rotation.as<glm::vec3>();
-          teleport.waitForAreas = options->get_or("wait", true);
+          if (const sol::optional<glm::vec3> rotation = optionalField<glm::vec3>(*options, "rotation"))
+            teleport.rotation = *rotation;
+          teleport.waitForAreas = fieldOr(*options, "wait", true);
         }
         return e.teleport(position, teleport);
       },
@@ -683,7 +645,7 @@ void LuaBindings::bindEntity() {
       "audioPitch", sol::property(&GameEntity::audioPitch, &GameEntity::setAudioPitch),
       "audioLoop", sol::property(&GameEntity::audioLoop, &GameEntity::setAudioLoop),
       "audioOcclusion", sol::property(&GameEntity::audioOcclusion, &GameEntity::setAudioOcclusion),
-      "sound", [](GameEntity &e, const std::string &path, sol::optional<float> volume, sol::optional<float> pitch) {
+      "sound", [](GameEntity &e, const std::string &path, Optional<float> volume, Optional<float> pitch) {
         return e.sound(path, volume.value_or(1.0f), pitch.value_or(1.0f));
       });
 }

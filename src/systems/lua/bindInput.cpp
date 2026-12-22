@@ -57,13 +57,13 @@ void LuaBindings::bindInput() {
     return std::make_tuple(position.x, position.y);
   });
   // Buttons: 1 left (the default), 2 middle, 3 right
-  input.set_function("click", [this](sol::optional<int> button) {
+  input.set_function("click", [this](Optional<int> button) {
     return engine.input().wasMouseButtonPressed(static_cast<MouseButton>(button.value_or(1)));
   });
-  input.set_function("mouseReleased", [this](sol::optional<int> button) {
+  input.set_function("mouseReleased", [this](Optional<int> button) {
     return engine.input().wasMouseButtonReleased(static_cast<MouseButton>(button.value_or(1)));
   });
-  input.set_function("mouseDown", [this](sol::optional<int> button) {
+  input.set_function("mouseDown", [this](Optional<int> button) {
     return engine.input().isMouseButtonDown(static_cast<MouseButton>(button.value_or(1)));
   });
   input.set_function("wheel", [this]() { return engine.input().getMouseWheel(); });
@@ -80,7 +80,7 @@ void LuaBindings::bindInput() {
   input.set_function("isCursorVisible", [this]() { return engine.isCursorVisible(); });
   // Text entry: input.startText("", 12) takes the typed characters (and Backspace) into input.text() instead of the
   // game's keys, until input.stopText(); input.typed() is only this frame's characters
-  input.set_function("startText", [this](sol::optional<std::string> initial, sol::optional<size_t> maxLength) {
+  input.set_function("startText", [this](Optional<std::string> initial, Optional<size_t> maxLength) {
     engine.input().startTextInput(initial.value_or(""), maxLength.value_or(0));
   });
   input.set_function("stopText", [this]() { engine.input().stopTextInput(); });
@@ -89,17 +89,17 @@ void LuaBindings::bindInput() {
   input.set_function("setText", [this](const std::string &text) { engine.input().setText(text); });
   input.set_function("typed", [this]() { return engine.input().getTypedText(); });
   // Gamepad rumble: low (big motor) and high (small motor) strengths 0 to 1, for some seconds; true if a gamepad took it
-  input.set_function("rumble", [this](float low, float high, sol::optional<float> seconds) {
+  input.set_function("rumble", [this](float low, float high, Optional<float> seconds) {
     return engine.input().rumble(low, high, seconds.value_or(0.2f));
   });
   input.set_function("stopRumble", [this]() { engine.input().stopRumble(); });
   // Simulated input, for tests, demos and automation (see InputSystem::simulateKey): pushed as SDL events, read by the
   // next frame like real ones. Keys by SDL's names, buttons as for input.click, the position in window pixels.
-  input.set_function("simulateKey", [this](const std::string &name, sol::optional<bool> down) {
+  input.set_function("simulateKey", [this](const std::string &name, Optional<bool> down) {
     if (!engine.input().simulateKey(name, down.value_or(true)))
       report("input.simulateKey", "input.simulateKey: SDL has no key named \"" + name + "\"");
   });
-  input.set_function("simulateMouseButton", [this](sol::optional<int> button, sol::optional<bool> down) {
+  input.set_function("simulateMouseButton", [this](Optional<int> button, Optional<bool> down) {
     engine.input().simulateMouseButton(static_cast<MouseButton>(button.value_or(1)), down.value_or(true));
   });
   input.set_function("simulateMouseMove", [this](float x, float y) { engine.input().simulateMouseMove(x, y); });

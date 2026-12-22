@@ -181,7 +181,7 @@ void LuaBindings::bindUi() {
   ui.set_function("unload", [this](const std::string &path) { return ownership().unloadDocument(path); });
   // ui.loadFont("fonts/Pixel.ttf"): documents use it by the family name inside the file; with fallback = true it
   // also supplies glyphs the other fonts lack
-  ui.set_function("loadFont", [this](const std::string &path, sol::optional<bool> fallback) {
+  ui.set_function("loadFont", [this](const std::string &path, Optional<bool> fallback) {
     return engine.ui().loadFont(path, fallback.value_or(false));
   });
   // Data binding (see systems/uiModel.h and the README): local hud = ui.model("hud", { score = 0, lives = 3,
@@ -275,7 +275,7 @@ void LuaBindings::bindUi() {
   // The Menu a script holds: what ui.menu and ui.pauseMenu return
   lua.new_usertype<Menu>(
       "Menu", sol::no_constructor, "open",
-      [](Menu &menu, sol::optional<std::string> screen) { menu.open(screen.value_or("")); }, "close", &Menu::close,
+      [](Menu &menu, Optional<std::string> screen) { menu.open(screen.value_or("")); }, "close", &Menu::close,
       "isOpen", &Menu::isOpen, "show", &Menu::show, "name", [](Menu &menu) { return menu.name(); });
   // The pause menu: ui.pauseMenu() returns its Menu (ui.pauseMenu():open("options")) and changes nothing. Escape opens it
   // once enabled (see systems/pauseMenu.h): ui.pauseMenu(true) or a table of options, which return the Menu as well. The
@@ -286,27 +286,29 @@ void LuaBindings::bindUi() {
     if (arg->is<sol::table>()) {
       const sol::table table = arg->as<sol::table>();
       PauseMenuOptions options;
-      options.enabled = table.get_or("enabled", options.enabled);
-      options.document = table.get_or("document", options.document);
-      options.pause = table.get_or("pause", options.pause);
-      options.freeCursor = table.get_or("freeCursor", options.freeCursor);
-      options.blockInput = table.get_or("blockInput", options.blockInput);
-      options.escape = table.get_or("escape", options.escape);
+      options.enabled = fieldOr(table, "enabled", options.enabled);
+      options.document = fieldOr(table, "document", options.document);
+      options.pause = fieldOr(table, "pause", options.pause);
+      options.freeCursor = fieldOr(table, "freeCursor", options.freeCursor);
+      options.blockInput = fieldOr(table, "blockInput", options.blockInput);
+      options.escape = fieldOr(table, "escape", options.escape);
       return engine.ui().pauseMenu(options);
     }
+    if (arg->valid() && !arg->is<bool>())
+      throw sol::error("ui.pauseMenu: true, false or a table of options");
     return engine.ui().pauseMenu(arg->is<bool>() ? arg->as<bool>() : true);
   });
   // Menus (see systems/menu.h): ui.menu("ui/mainMenu.rml", { pause = true, escape = "none" }) makes the menu for that
   // document, opens it and returns it; the game script's onMenuOpened(menu), onMenuClosed(menu) and
   // onMenuAction(menu, name) are called from C++. `escape` is "none", "back", "close" or "quit" (true is "close",
   // false is "none").
-  ui.set_function("menu", [this](const std::string &path, sol::optional<sol::table> table) -> Menu & {
+  ui.set_function("menu", [this](const std::string &path, Optional<sol::table> table) -> Menu & {
     MenuOptions options;
     if (table) {
-      options.name = table->get_or("name", options.name);
-      options.pause = table->get_or("pause", options.pause);
-      options.freeCursor = table->get_or("freeCursor", options.freeCursor);
-      options.blockInput = table->get_or("blockInput", options.blockInput);
+      options.name = fieldOr(*table, "name", options.name);
+      options.pause = fieldOr(*table, "pause", options.pause);
+      options.freeCursor = fieldOr(*table, "freeCursor", options.freeCursor);
+      options.blockInput = fieldOr(*table, "blockInput", options.blockInput);
       const sol::object escape = table->get<sol::object>("escape");
       if (escape.is<bool>())
         options.escape = escape.as<bool>() ? MenuEscape::Close : MenuEscape::None;
@@ -322,7 +324,8 @@ void LuaBindings::bindUi() {
           options.escape = MenuEscape::Quit;
         else
           report("ui.menu", "ui.menu: escape is \"none\", \"back\", \"close\" or \"quit\", not \"" + mode + "\"");
-      }
+      } else if (escape.valid())
+        throw sol::error("ui.menu: escape must be a string, true or false");
     }
     return ownership().openMenu(path, options);
   });
@@ -333,10 +336,12 @@ void LuaBindings::bindUi() {
     if (arg && arg->is<sol::table>()) {
       const sol::table table = arg->as<sol::table>();
       LoadingScreenOptions options;
-      options.document = table.get_or("document", options.document);
-      options.delay = table.get_or("delay", options.delay);
-      options.minimumTime = table.get_or("minimumTime", options.minimumTime);
+      options.document = fieldOr(table, "document", options.document);
+      options.delay = fieldOr(table, "delay", options.delay);
+      options.minimumTime = fieldOr(table, "minimumTime", options.minimumTime);
       engine.ui().loadingScreen(options);
+    } else if (arg && arg->valid() && !arg->is<bool>()) {
+      throw sol::error("ui.loadingScreen: true, false or a table of options");
     } else {
       engine.ui().loadingScreen(!arg || !arg->is<bool>() || arg->as<bool>());
     }

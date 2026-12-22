@@ -50,7 +50,7 @@ void LuaBindings::bindPhysics() {
   // is an error), the entity or list of entities in `ignore` are skipped, and character controllers are hit only with
   // `characters` (the hit's entity is the character's).
   physics.set_function("raycast", [this](const glm::vec3 &origin, const glm::vec3 &direction,
-                                         sol::optional<float> distance, sol::optional<sol::table> options) -> sol::object {
+                                         Optional<float> distance, Optional<sol::table> options) -> sol::object {
     const auto hit = engine.physics().raycast(origin, direction, distance.value_or(1000.0f), queryOptions(options));
     if (!hit)
       return sol::lua_nil;
@@ -59,7 +59,7 @@ void LuaBindings::bindPhysics() {
   // physics.raycastBoxes(origin, direction, distance, { layers = {...}, ignore = ... }): the same for the Collision
   // boxes (the ones engine.create makes with collision = true, and isTouching tests), which are not physics bodies
   physics.set_function("raycastBoxes", [this](const glm::vec3 &origin, const glm::vec3 &direction,
-                                              sol::optional<float> distance, sol::optional<sol::table> options) -> sol::object {
+                                              Optional<float> distance, Optional<sol::table> options) -> sol::object {
     const auto hit = engine.raycast(origin, direction, distance.value_or(1000.0f), queryOptions(options));
     return hit ? sol::object(hitTable(*hit)) : sol::object(sol::lua_nil);
   });
@@ -67,23 +67,23 @@ void LuaBindings::bindPhysics() {
   // entities whose physics bodies overlap the shape, as a list; the options are the raycast's (layers, ignore,
   // characters), rotation is in degrees like an entity's
   physics.set_function("overlapSphere", [this](const glm::vec3 &center, float radius,
-                                               sol::optional<sol::table> options) {
+                                               Optional<sol::table> options) {
     return entityList(engine.physics().overlapSphere(center, radius, queryOptions(options)));
   });
   physics.set_function("overlapBox", [this](const glm::vec3 &center, const glm::vec3 &halfExtents,
-                                            sol::optional<glm::vec3> rotation, sol::optional<sol::table> options) {
+                                            Optional<glm::vec3> rotation, Optional<sol::table> options) {
     return entityList(engine.physics().overlapBox(center, halfExtents, rotation.value_or(glm::vec3(0.0f)),
                                                   queryOptions(options)));
   });
   physics.set_function("sweepCapsule", [this](const glm::vec3 &fromStart, const glm::vec3 &fromTip,
                                               const glm::vec3 &toStart, const glm::vec3 &toTip, float radius,
-                                              sol::optional<sol::table> options) {
+                                              Optional<sol::table> options) {
     return hitList(engine.physics().sweepCapsule(fromStart, fromTip, toStart, toTip, radius, queryOptions(options)));
   });
   // physics.raycastModels(origin, direction, distance): the nearest triangle of a visible model, with the surface
   // normal there (physics.raycast stops at the body's shape); distance is unlimited without one
   physics.set_function("raycastModels", [this](const glm::vec3 &origin, const glm::vec3 &direction,
-                                               sol::optional<float> distance) -> sol::object {
+                                               Optional<float> distance) -> sol::object {
     const auto hit = engine.raycastModels(origin, direction, distance.value_or(std::numeric_limits<float>::max()));
     return hit ? sol::object(hitTable(*hit)) : sol::object(sol::lua_nil);
   });
@@ -115,17 +115,17 @@ void LuaBindings::bindPhysics() {
   //             stepHeight = 0.35, minRegionArea = 8 }): every field is optional; without min and max the map covers
   //             the static bodies
   sol::table nav = lua.create_named_table("nav");
-  nav.set_function("build", [this](sol::optional<sol::table> options) {
+  nav.set_function("build", [this](Optional<sol::table> options) {
     NavigationSettings settings;
     std::optional<glm::vec3> min, max;
     if (options) {
       const sol::table &o = *options;
-      settings.cellSize = o.get_or("cellSize", settings.cellSize);
-      settings.agentRadius = o.get_or("agentRadius", settings.agentRadius);
-      settings.agentHeight = o.get_or("agentHeight", settings.agentHeight);
-      settings.maxSlope = o.get_or("maxSlope", settings.maxSlope);
-      settings.stepHeight = o.get_or("stepHeight", settings.stepHeight);
-      settings.minRegionArea = o.get_or("minRegionArea", settings.minRegionArea);
+      settings.cellSize = fieldOr(o, "cellSize", settings.cellSize);
+      settings.agentRadius = fieldOr(o, "agentRadius", settings.agentRadius);
+      settings.agentHeight = fieldOr(o, "agentHeight", settings.agentHeight);
+      settings.maxSlope = fieldOr(o, "maxSlope", settings.maxSlope);
+      settings.stepHeight = fieldOr(o, "stepHeight", settings.stepHeight);
+      settings.minRegionArea = fieldOr(o, "minRegionArea", settings.minRegionArea);
       min = vectorField(o, "min");
       max = vectorField(o, "max");
     }
@@ -144,7 +144,7 @@ void LuaBindings::bindPhysics() {
     return engine.navigation().rebuild(min, max);
   });
   // The nearest walkable ground within maxDistance (1 by default) of the point, or nil
-  nav.set_function("nearest", [this](const glm::vec3 &point, sol::optional<float> maxDistance) -> sol::object {
+  nav.set_function("nearest", [this](const glm::vec3 &point, Optional<float> maxDistance) -> sol::object {
     const std::optional<glm::vec3> found = engine.navigation().getNearestWalkable(point, maxDistance.value_or(1.0f));
     if (!found)
       return sol::lua_nil;
