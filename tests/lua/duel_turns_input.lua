@@ -49,7 +49,7 @@ test.run(function()
   a.staminaRegen, b.staminaRegen = 1000, 1000
   a.duelist.fighter.stamina.regen, b.duelist.fighter.stamina.regen = 1000, 1000
   local last = {}
-  for _ = 1, 480 do
+  for _ = 1, 600 do
     wait()
     for name, guard in pairs({ a = a, b = b }) do
       if attacking(guard) and not last[name] then
@@ -64,6 +64,12 @@ test.run(function()
 
   -- The floor ends at z = 20: resting next to the edge, it does not back off it
   dismiss(b)
+  for _ = 1, 150 do -- its last swing over
+    if not a.duelist.performer:busy() then
+      break
+    end
+    wait()
+  end
   player.position = vec3(0, 0.95, 23)
   a.position, a.state, a.lastSeen = vec3(0, 0.95, 21.2), "rest", a.clock
   a.duelist.fighter.stamina.regen = 0
