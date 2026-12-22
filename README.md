@@ -57,7 +57,8 @@ Built on a robust **Entity-Component-System (ECS)** architecture with flexible r
 | **Decals**                 | Pictures stuck on surfaces, animated models included, from the scene (`Decal`) or at run time (`engine.addDecal`) |
 | **Frustum Culling**        | Models outside the camera are skipped using their mesh's bounding sphere       |
 | **Occlusion Culling**      | Models completely hidden behind large opaque geometry (walls, floors, pillars) are skipped in the camera's passes via a conservative CPU depth buffer, without affecting shadows or probes; `engine.setOcclusionCulling`, `Model::occluder`, `Model::occludable`; see Occlusion culling |
-| **PBR Material System**    | Per-submesh metallic-roughness materials (Cook-Torrance GGX) with base color, metallic-roughness, occlusion, normal, and emission maps        |
+| **PBR Material System**    | Per-submesh metallic-roughness materials (Cook-Torrance GGX) with base color, metallic-roughness, occlusion, normal, emission and height maps (parallax occlusion mapping); shared material files (`.mat.json`) with thumbnails, Make unique, Extract from glTF and texture sets matched by file name; see Material files |
+| **Shader Graph**           | A node editor for surface shaders (`.shadergraph.json`): about 45 nodes, edits shown live in the scene, Export GLSL; see Shader graph |
 | **Solid Color Fallback**   | Centralized solid color texture generation and caching for simple rendering    |
 | **Resource Caching**       | Automatic texture caching with handle-based resource management                |
 | **Shadow Mapping**         | Cascaded sun shadows that follow the camera (3 cascades out to 80 units) and cube-map shadows for up to 8 point/spot lights at a time (`Light::castShadows`; each frame the most important visible ones get them), re-rendered only when something within the light's range moves; hardware-filtered PCF |
@@ -82,7 +83,8 @@ Built on a robust **Entity-Component-System (ECS)** architecture with flexible r
 | **Lua Scripting**          | Entity and game scripts with hot reload, the engine's API, and C++ functions handed to them (Lua 5.4, sol2) |
 | **Project Launcher**       | Creates Lua, C++ or C++ + Lua projects, builds, plays and exports them, opens them in VS Code |
 | **Skeletal Animation**     | glTF skins and clips (linear, step, cubic spline), crossfades, rigid parts following their nodes, animated shadows; state machines (JSON: states, blends, parameters, transitions) |
-| **Physics**                | Jolt: static, dynamic and kinematic bodies (box, sphere, capsule, convex hull, mesh), a character controller, impulses, raycasts and contact events, collision layers with a matrix |
+| **Physics**                | Jolt: static, dynamic and kinematic bodies (box, sphere, capsule, convex hull, mesh), a character controller that rides moving platforms, impulses, raycasts and contact events, collision layers with a matrix, interpolation between steps |
+| **Joints**                 | Hinge, slider, fixed, distance and configurable (six degrees of freedom) joints with motors, limits, springs and break forces (`setJoint`, `onJointBroken`), edited with handles in the view; see Joints |
 | **Navigation**             | A tiled navigation mesh (Recast and Detour) built from the physics world: bridges, floors above floors, stairs, ramps and ceilings, paths around obstacles (`engine.navigation().findPath`, `nav.path` in Lua), tiles rebuilt on demand (`rebuild`, `nav.rebuild`), drawn by the editor's "Show navigation" |
 | **Play / Stop**            | Freeze the game, edit, Play from there and Stop back to the saved state, game components included (`Ctrl+P`) |
 | **Hierarchy & Prefabs**    | Parent/child entities (`setParent`, `withParent`) and prefabs (`savePrefab`, `instantiate`, nested prefabs), saved in scenes and edited in the editor |
@@ -90,7 +92,8 @@ Built on a robust **Entity-Component-System (ECS)** architecture with flexible r
 | **Spring Bones**           | Capes, hair and flags that swing (`SpringBones`, with sphere and capsule colliders) |
 | **Lock-on**                | The follow camera keeps a target in view, switching by mouse flick or stick (`camera.lockOn`) |
 | **Linked Prefabs**         | Instances remember their prefab file and follow it when it changes (in the editor or on disk), keeping what they changed themselves; Apply, Revert and Unpack in the Properties panel (undoing an Apply puts the prefab file back too) |
-| **Asset Browser**          | The editor's Assets panel lists `assets/` by kind with a search box: drag models and prefabs into the view, scripts and sounds onto entities, double-click to open |
+| **Asset Browser**          | The editor's Assets panel lists `assets/` by kind with a search box: drag models and prefabs into the view, scripts and sounds onto entities, double-click to open; files and folders dropped from the Finder or Explorer are copied into the project |
+| **AI Assistants (MCP)**    | Development builds serve an MCP server on 127.0.0.1 so a coding assistant can read and edit the open scene, run Lua, play and stop and take screenshots; new projects ship its configuration and an `AGENTS.md`; see AI assistants and MCP |
 | **Multi-select**           | Ctrl/Cmd+click, Shift+click ranges and a box in the view select several entities; the gizmo, Properties, duplicate, copy, paste and delete work on all of them |
 | **Collisions**             | Axis-aligned boxes (`withCollision`, or fitted to the model with `withModelCollision`), queried by component pair (`forEachCollision<Bullet, Enemy>`) and by ray (`raycast<Enemy>`) |
 | **Particle System**        | Advanced emitter with cone/sphere/box/ring shapes, attraction, and recycling   |
@@ -98,8 +101,8 @@ Built on a robust **Entity-Component-System (ECS)** architecture with flexible r
 | **Performance Overlay**    | `F5` shows FPS, frame time, work time before the buffer swap and the worst frame |
 | **Frame Profiler**         | CPU time per engine stage and GPU time per render pass, as a tree: the editor's Profiler panel (View menu), the F5 overlay, `engine.profile()` / `Engine::profile()` and `--benchmark --profile`; off unless one of them asks. See Profiling |
 | **VSync & Pause**          | `F6` toggles vsync; `F7` pauses the simulation while the camera keeps moving |
-| **Scenes**                 | JSON scene files (format 3) in three layers: the Game layer (player, camera, HUD; survives scene switches), the Scene (the place, with its environment and areas) and what the game creates while running; additive scenes (`loadSceneAdditive`); see Scenes |
-| **Streaming**              | A scene's areas (scene files with bounds) load `always`, by `distance` from the player or by `script`, in the background with no loading screen (`streaming.load`, `onAreaLoaded`/`onAreaUnloaded`); each area can change the sky, ambient, fog, sun and music as the player walks in; see Streaming |
+| **Scenes**                 | JSON scene files (format 4) in three layers: the Game layer (player, camera, HUD; survives scene switches), the Scene (the place, with its environment and areas) and what the game creates while running; additive scenes (`loadSceneAdditive`); see Scenes |
+| **Streaming**              | A scene's areas (scene files with bounds) load `always`, by `distance` from the player or by `script`, in the background with no loading screen (`streaming.load`, `onAreaLoaded`/`onAreaUnloaded`); each area can change the sky, ambient, fog, sun and music as the player walks in; what an area brings is spread over several frames; `teleport` waits for the areas at its destination (a bonfire warp); see Streaming |
 | **Screenshots**            | `F12` (or `--screenshot`) saves the current frame as a BMP                     |
 | **UI Integration**         | ImGui-based editor (`F2`) with click-to-select in the scene, move/rotate/scale gizmos (ImGuizmo), material inspector, light tweaks, entity hierarchy and a settings panel |
 | **Behavior Tests**         | `tools/run_tests.py` runs Lua and C++ tests of the game API (entities, tags, timers, coroutines, tweens, camera, physics, navigation, saves, UI, input) in CI, headless under xvfb |
@@ -463,6 +466,21 @@ CMake.app, `C:\Program Files\CMake`), so it also works when opened from the Find
 `PATH`. If something is missing, it says what to install (macOS: `xcode-select --install` and `brew install cmake`;
 Windows: Visual Studio Build Tools with C++ and CMake; Linux: compiler, git and cmake from the package manager). Lua
 projects need none of it.
+
+### AI assistants and MCP
+
+Development builds (not exported games) serve an [MCP](https://modelcontextprotocol.io) server on 127.0.0.1 only, so a
+coding assistant (Claude Code, Cursor, VS Code) can work with the running editor. Its tools: `get_state`,
+`list_entities`, `get_entity`, `set_components` (a JSON merge patch; `null` removes a component), `create_entity`,
+`delete_entity`, `select`, `run_lua`, `play_control` (play, pause, stop), `scene` (open, open additive, save, undo,
+redo), `get_log` and `screenshot` (the Game view or the window). Tools run at the start of a frame; edits made while
+frozen are one undo step each.
+
+Each new project gets a port of its own (21000 to 29999), written to `.mcp.json`, `.vscode/mcp.json` and
+`.cursor/mcp.json`; without that file the engine uses 47621 or one of the next nine. `--no-mcp` turns it off,
+`--mcp-port` picks the port, and test runs (`--deterministic`, `--screenshot`...) never start it. New projects also
+ship an `AGENTS.md` (and a `CLAUDE.md` that includes it) explaining the project and how to check a change with
+`--deterministic --script ... --screenshot`.
 
 ### Lua scripts
 
@@ -858,6 +876,34 @@ The simulation steps at a fixed 60 Hz, writes dynamic bodies' and characters' Tr
 by game code or the editor's gizmo as teleports; changing a `RigidBody` (or the entity's scale) rebuilds its body. Both
 components are saved in scenes and edited in the Properties panel, the simulation stands still while editing, and
 Stop rebuilds the bodies. [`examples/assets/scenes/physics.json`](examples/assets/scenes/physics.json) is a small example.
+
+#### Joints
+
+A `Joint` joins an entity's physics body to another entity's body or to the world (a Jolt constraint). Put it on the
+dynamic body that should move. Angles and positions are measured from the pose the joint was built in, and moving a body
+from code or the editor builds the joint again there.
+
+| Type | For |
+|---|---|
+| `hinge` | turns about `axis`: a door, a wheel, a drawbridge; limits, a velocity or position motor, a spring that swings it back |
+| `slider` | moves along `axis`: a drawer, an elevator, a portcullis; the same limits and motors |
+| `fixed` | welded at the anchor |
+| `distance` | keeps two points between `minDistance` and `maxDistance`: a rod, a rope, a bungee (`springFrequency`) |
+| `configurable` | each of the six degrees of freedom `locked`, `limited` or `free` (a ball joint by default); no motor |
+
+```lua
+self:setJoint({ type = "hinge", target = "DoorFrame", anchor = vec3(-0.5, 0, 0), axis = vec3(0, 1, 0),
+                limits = true, min = -110, max = 0, motor = "position", motorTarget = 0, springFrequency = 2 })
+self:setJoint({ type = "fixed", target = "Wall", breakForce = 4000 })   -- breaks one step past 4000 N
+function onJointBroken(self, force, torque) sound.playAt("sounds/crack.wav", self.position) end
+print(self:jointAngle(), self:isJointBroken())
+```
+
+A motor pushes at most `maxMotorForce` (100000 by default), so a blocked motor stalls instead of passing through what is in
+its way. `breakForce` and `breakTorque` (0: never) break any joint; `onJointBroken` is called on the owner's script only,
+and `setJoint` builds it again. The rest: `removeJoint`, `hasJoint`, `jointPosition`, `setJointMotorSpeed`,
+`setJointMotorTarget`, `stopJointMotor`, and `collideConnected`. [`examples/assets/scenes/joints.json`](examples/assets/scenes/joints.json)
+has examples of each kind.
 
 #### Collision layers
 
@@ -1664,6 +1710,7 @@ by how long a listing takes); nothing is read while it is closed or the editor i
 | Drag a scene into the view, or double-click it | It loads; with unsaved edits it asks first (Save and load, Load without saving, Cancel) |
 | Double-click a model or a prefab | It is placed in front of the camera |
 | Double-click a script | It opens in the system's editor for `.lua` files |
+| Drop files or folders from the Finder or Explorer onto the window | They are copied into the folder open in Assets (a `.gltf` or `.obj` into a folder of its own with its buffers, `.mtl` and textures); the same file is not copied twice, another with the same name becomes "<name> 2", and a model or prefab dropped on the Game view is also placed there |
 | Right-click | Reveal in file manager, Copy relative path (`prefabs/coin.json`, as games write it), and **Select instances** for a prefab |
 
 **Multi-select.** `Ctrl` (`Cmd` on macOS) + click toggles an entity in the Scene Explorer or the view, `Shift` + click
@@ -1673,6 +1720,9 @@ rotation and scale edits there are made on all of them as changes. The gizmo (mo
 and the rest follow as one body around it; only roots move, so a parent and its selected child move once (Resize and
 Solid act on one entity). Duplicate, copy, paste and delete (`Ctrl` + `D`, `C`, `V`, `Delete`) work on the whole selection
 as one undo step, and every selected entity gets its outline (the primary's brighter).
+
+**Unsaved work.** Closing the window with a scene, material, ragdoll, Animator or shader graph not saved asks first
+("Quit without saving?").
 
 ### Collisions
 
@@ -1842,13 +1892,47 @@ A material file (`assets/materials/*.mat.json`) holds a shader with its values, 
 }
 ```
 
-Every key is optional. `color` tints the diffuse texture, or is the color itself without one; `alpha` is `opaque`, `mask` (with `alphaCutoff`) or `blend`; `unlit`, `screenReflections` and `refraction` are as on a part. A value of the wrong type is a warning and keeps its default.
+`textures` also takes `height`, with `heightScale` (see Height maps). Every key is optional. `color` tints the diffuse texture, or is the color itself without one; `alpha` is `opaque`, `mask` (with `alphaCutoff`) or `blend`; `unlit`, `screenReflections` and `refraction` are as on a part. A value of the wrong type is a warning and keeps its default.
 
 - **Sharing.** `entity:setMaterial("materials/brick.mat.json", part)` (C++ `GameEntity::setMaterial`; no part: every part) gives the part the file's material, and `""` gives back the model file's own. Changing that part afterwards from a script (`setColor`, `setShader`...) gives the entity a copy of its own, which still remembers the file (`entity:material(part)`).
 - **Scenes.** A part stores `"material"` and only what that entity changed on top of the file, so editing the file changes every scene using it.
 - **Editor.** Right-click a folder or empty space in the asset browser and choose **Create > Material** to make a new `.mat.json` with default values. Drop a material file onto a model in the Game view to give it to the part under the cursor (hold Shift for every part), or drop it on a part's Material field in the inspector. On a part not using a file, **Save as material file...** writes its values to `assets/materials/` and switches the part to it. On a shared part, the values below it edit the file's material: every part using the file follows at once, the part shows `*` until **Save** writes the file, **Revert** reads it again, and Ctrl+Z undoes either. **Make unique** gives the entity its own copy (saved in the scene); **Use the file again** drops it.
+- **Thumbnails.** The inspector and the asset browser show each material as a lit sphere (studio light, not the scene's), custom shaders included.
 - **Extract.** Right-click a model in the asset browser and choose **Extract materials and textures** to write its embedded glTF textures to `<model>_textures/`, its materials to `<model>_materials/*.mat.json`, and a `<model>.<ext>.import.json` link file next to the model (external textures stay where they are). Every loaded and future instance of the model switches to those shared material files; parts with per-entity overrides keep their own copy. Re-running Extract never overwrites existing texture or material files and keeps existing link entries, writing only what is missing. On load, link entries match by index and name, falling back to name alone if the model was re-exported with reordered materials.
 - **Texture sets by name.** In the inspector's Textures section, **Fill from folder** fills every slot from matching files in the existing texture's folder (or a folder you pick; one undo step). In the asset browser, right-clicking a texture and choosing **Create material from texture set** writes `<set>.mat.json` in that folder. File names are matched by their last keyword (ignoring resolution tokens like `2k`/`4k` and format tokens): `albedo`/`basecolor`/`diffuse`/`diff`/`color`/`col` (diffuse), `normal`/`normalgl`/`nrm`/`nor`/`norm` (OpenGL normal), `normaldx`/`nor_dx` (DirectX normal, auto-flipped to `<stem>_gl.png`), `roughness`/`rough`/`rgh` and `gloss`/`glossiness` (inverted), `metallic`/`metalness`/`metal`/`met`, `ao`/`occlusion`/`ambientocclusion`, `orm`/`arm`/`occlusionroughnessmetallic` (used for both metallic-roughness and occlusion with factors 1), and `emissive`/`emission`/`emit`/`glow`. Separate roughness and/or metallic maps are packed into `<set>_mr.png` (R=255, G=roughness, B=metallic, reused when newer, bilinearly resampled to the larger size). The Normal row also has a **Flip green** button (`<stem>_flipped.png`) for normal maps whose names did not indicate DirectX vs OpenGL.
+
+### Height maps (parallax)
+
+A height map in the material's `height` slot makes the standard shader trace the surface's relief (parallax occlusion
+mapping, 8 to 32 steps by the viewing angle): white is the surface, black is `heightScale` below it, in texture
+coordinates (default 0.02, at most 0.2). Bricks, cobblestones and carved panels get depth without more triangles.
+
+```lua
+e:setTexture("height", "textures/bricks_height.png")
+e:setHeightScale(0.04)
+```
+
+In a material file, `"height"` goes in `textures` and `"heightScale"` next to them; the inspector has the slot and the
+scale, and texture sets match `height`, `displacement`, `disp` and `bump`. A material without a height map costs nothing.
+Limits: custom shaders, alpha masks, decals, terrain, impostors and far models stay flat, and shadows and silhouettes
+are those of the flat surface. [`examples/assets/scenes/parallax.json`](examples/assets/scenes/parallax.json) compares two
+walls with and without it.
+
+### Shader graph
+
+A `.shadergraph.json` is a surface shader made of nodes, compiled to the same text as a `.glsl` custom shader, so a part
+or a material file uses it the same way (`setShader("shaders/glow.shadergraph.json")`). The outputs are Base Color,
+Alpha, Emission, Metallic, Roughness, Occlusion, Normal, Refraction, Alpha Clip and Vertex Offset; an output with nothing
+connected keeps the material's value. About 45 nodes: inputs (UV, time, world position, view direction...), math, vectors,
+UV operations, Fresnel and noise. Parameter and Texture nodes become the shader's parameters (at most 4 textures), edited
+per part or material like any other.
+
+In the asset browser, **Create > Shader Graph** makes one and a double-click opens it in the Shader Graph window; a part's
+inspector has **Edit graph**. Edits show in the scene as you make them, and Save, Revert, Ctrl+Z and **Export GLSL**
+(the generated text as a `.glsl` file) are in the window. A graph with an error still saves, and the parts draw with
+the standard shader until it compiles. Renaming a Parameter drops the values materials saved for it.
+[`examples/assets/shaders/examples/glow_wave.shadergraph.json`](examples/assets/shaders/examples/glow_wave.shadergraph.json)
+is an example.
 
 ### Shader variants and the shader cache
 
@@ -2069,7 +2153,17 @@ local fight = sound.pushMusic("sounds/boss.ogg", { priority = 10, fade = 2 }) --
 sound.popMusic(fight)                                                         -- the exploring track resumes where it was
 ```
 
-**Sound behind walls (audio occlusion).** Spatial sounds (`AudioSource` with `spatial = true` and positioned one-shots from `playSoundAt` / `sound.playAt`) within `maxDistance` of the listener are muffled when static or kinematic physics bodies lie between the listener and the source. Music and non-spatial sounds are never occluded, and characters, dynamic bodies, sensors, bodies the listener starts inside, and the source entity (and its children) never block sound. Rays run from the listener to each voice at about 10 Hz (staggered across frames, immediately when a voice starts, and again if either moves more than half the distance between them), counting up to 2 walls: 0 walls = 0, 1 wall = 0.6, 2 or more walls = 0.9. Applied occlusion smooths toward the target with a 0.15 s time constant, multiplying volume by `1 - occlusion * 0.6` and routing the voice through a lazy 2nd-order low-pass filter whose cutoff drops logarithmically from 20 kHz (clear) to 600 Hz (0.9). Turn it off per source (`AudioSource::occlusion`, `entity.audioOcclusion`), per one-shot (`playSoundAt(..., false)`, `sound.playAt(path, pos, vol, pitch, { occlusion = false })`), or globally (`Engine::setAudioOcclusion(false)` / `sound.setOcclusion(false)`, which casts no rays), and choose which collision layers block sound with `Engine::setAudioOcclusionLayers(mask)` / `sound.setOcclusionLayers({ "default", "static" })` (`sound.occlusionLayers()` reads them back). The editor has an `Occlusion` checkbox (plus the live occlusion and cutoff while running) in the `AudioSource` inspector, and **Settings > Debug views > Show audio occlusion** draws the rays and wall hits; see [`examples/assets/scenes/audio_occlusion.json`](examples/assets/scenes/audio_occlusion.json). Limits: this is line-of-sight occlusion only — no zone reverb, echoes, diffraction around doorways, per-material transmission, or changes to distance fade.
+**Sound behind walls (audio occlusion).** Spatial sounds (`AudioSource` with `spatial = true` and positioned one-shots from `playSoundAt` / `sound.playAt`) within `maxDistance` of the listener are muffled when static or kinematic physics bodies lie between the listener and the source. Music and non-spatial sounds are never occluded, and characters, dynamic bodies, sensors, bodies the listener starts inside, and the source entity (and its children) never block sound. Rays run from the listener to each voice at about 10 Hz (staggered across frames, immediately when a voice starts, and again if either moves more than half the distance between them), counting up to 2 walls: 0 walls = 0, 1 wall = 0.6, 2 or more walls = 0.9. Applied occlusion smooths toward the target with a 0.15 s time constant, multiplying volume by `1 - occlusion * 0.6` and routing the voice through a lazy 2nd-order low-pass filter whose cutoff drops logarithmically from 20 kHz (clear) to 600 Hz (0.9). Turn it off per source (`AudioSource::occlusion`, `entity.audioOcclusion`), per one-shot (`playSoundAt(..., false)`, `sound.playAt(path, pos, vol, pitch, { occlusion = false })`), or globally (`Engine::setAudioOcclusion(false)` / `sound.setOcclusion(false)`, which casts no rays), and choose which collision layers block sound with `Engine::setAudioOcclusionLayers(mask)` / `sound.setOcclusionLayers({ "default", "static" })` (`sound.occlusionLayers()` reads them back). The editor has an `Occlusion` checkbox (plus the live occlusion and cutoff while running) in the `AudioSource` inspector, and **Settings > Debug views > Show audio occlusion** draws the rays and wall hits; see [`examples/assets/scenes/audio_occlusion.json`](examples/assets/scenes/audio_occlusion.json). Limits: this is line-of-sight occlusion only — no echoes, diffraction around doorways, per-material transmission, or changes to distance fade.
+
+**Reverb zones.** A `ReverbZone` component makes sound effects echo while the listener (the camera) is inside a sphere around its entity (`radius`, at the entity's position; local, like an `AudioSource`): presets `small`, `room`, `bathroom`, `hall` and `cave`, or `roomSize`, `damping`, `wet` and `width` of their own. It fades in over `blendDistance` inside the edge, overlapping zones are laid over each other by `priority`, and the mix is smoothed over about a quarter of a second of real time. Effects go through one Freeverb on the effects bus; music stays dry.
+
+```lua
+self:setReverbZone({ preset = "cave", radius = 25, blendDistance = 6 })
+print(sound.reverb().wet)   -- what the listener hears now
+self:removeReverbZone()
+```
+
+The editor has a ReverbZone section and draws the spheres with **Show audio occlusion**. A device with more than two channels plays without reverb.
 
 `AudioSource` also sets pitch, whether it is spatial, and how it fades with distance (`minDistance`, `maxDistance`, `rolloff`). Effects (sources and one-shots) pause with `F7` and follow the time scale; music keeps playing. The Settings panel has master, effects and music volumes, and the Properties panel edits an entity's `AudioSource`. Without an audio device the engine runs silently. See [`src/systems/audioSystem.h`](src/systems/audioSystem.h).
 
@@ -2116,7 +2210,7 @@ A running game is made of three layers:
   switch and with Stop.
 
 Stop in the editor puts all three back as they were at Play. Format 1 and 2 files load (the old `"world"` key is
-converted into `areas`); saving writes version 3, keeping top-level keys the engine does not know.
+converted into `areas`); saving writes version 4, keeping top-level keys the engine does not know.
 
 Saved: `Transform`, `Model` (the file plus per-part color, textures, emission, metallic and roughness changes), `Light`, `Camera` (and which one is active), `Collision`, `ParticleEmitter`, `GravityLens`, `AudioSource`, `Skybox`, `Hidden` and the links of prefab instances (see Hierarchy and prefabs). Runtime state such as live particles is not. Game components are saved once registered; plain data only needs `to_json`/`from_json`:
 
@@ -2266,8 +2360,18 @@ marked to save; Alt+drag moves the box alone, R resizes it; an unloaded area mov
 file stays). Opening an area's file on its own asks whether to open its scene instead or **Edit Area Alone**. A new area
 stays in memory until its scene is saved.
 
+**Loading without a hitch.** What a streamed area brings is spread over the next frames: its navigation tiles are built on
+another thread, its cubemaps go in one per frame, its light probes are read in the background and its impostor images are
+drawn a few rows per frame. Its entities are still created in one frame (about 4 ms for 1000 to 1400 of them).
+`--deterministic` runs and scenes that replace the current one do everything at once.
+
+**Teleport.** `entity:teleport(position, { rotation, wait })` (C++ `engine.teleport`) moves an entity somewhere else in the
+world (a bonfire warp, a door, a respawn) with no speed left from a fall. While a world streams, the game holds until the
+areas around the destination are loaded: the clock stops, the loading screen shows when it takes longer than its delay,
+and `onTeleported` is called when it is over (`engine.isTeleporting()` until then). A scene switch or Stop cancels it.
+
 **Older files.** Format 2 scenes, with a `"world"` file (`assets/worlds/*.json`, with `always` and `areas`) and
-`"worldFocus"`, are converted on load; saving writes version 3. `streaming.start(world, focus)` /
+`"worldFocus"`, are converted on load; saving writes version 4. `streaming.start(world, focus)` /
 `engine.startStreaming` still read a world file and apply its areas to the scene until the next scene switch, and
 `streaming.stop(unloadAreas)` ends them.
 
@@ -2280,7 +2384,7 @@ with WASD: the areas ahead appear and the ones behind go.
 
 - **Joints** (the Joint section): **Edit in viewport** replaces the entity's gizmo with handles on the joint: a move handle on
   the anchor (Anchor), on the other end of a distance joint (Target anchor), or, for a hinge or slider, a rotate handle that
-  sets the axis (Axis). Values are the joint's own (scale and rotation of the entity included), and each drag is one undo step.
+  sets the axis (Axis); a configurable joint has a Frame handle that turns its X and Y axes together. Values are the joint's own (scale and rotation of the entity included), and each drag is one undo step.
   Not while playing.
 - **Ragdolls** (the Ragdoll section): Go limp / Get up in Play, the bones with their radius, length, mass, swing, twist or
   flex, total mass and feet, and Save / Revert to `assets/ragdolls/<model>.json`. Settings > Debug views > **Show ragdolls**
