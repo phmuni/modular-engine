@@ -33091,21 +33091,31 @@
      "height": 1.8
     },
     "NavAgent": {
-     "maxSpeed": 2.4,
+     "maxSpeed": 3.0,
      "stoppingDistance": 0.4
     },
     "Tags": [
      "enemy"
     ],
     "Script": {
-     "path": "games/knight/scripts/enemy_knight.lua",
+     "path": "games/duel/scripts/guard.lua",
      "properties": {
       "patrol": "Choir guard 0 point 0, Choir guard 0 point 1, Choir guard 0 point 2",
       "tint": [
        0.55,
        0.85,
        0.5
-      ]
+      ],
+      "title": "Choir Sentinel",
+      "health": 170,
+      "stamina": 120,
+      "poise": 60,
+      "patience": 2.2,
+      "guardChance": 0.85,
+      "reactChance": 0.6,
+      "comboChance": 0.3,
+      "circleSpeed": 1.0,
+      "openers": "chop, smash, smash"
      }
     }
    }
@@ -33154,7 +33164,7 @@
      }
     },
     "AnimationStateMachine": {
-     "path": "games/knight/animators/knight.json"
+     "path": "games/duel/animators/duelist.json"
     }
    }
   },
@@ -33236,21 +33246,31 @@
      "height": 1.8
     },
     "NavAgent": {
-     "maxSpeed": 2.4,
+     "maxSpeed": 3.0,
      "stoppingDistance": 0.4
     },
     "Tags": [
      "enemy"
     ],
     "Script": {
-     "path": "games/knight/scripts/enemy_knight.lua",
+     "path": "games/duel/scripts/guard.lua",
      "properties": {
       "patrol": "Choir guard 1 point 0, Choir guard 1 point 1, Choir guard 1 point 2",
       "tint": [
        1,
        0.45,
        0.4
-      ]
+      ],
+      "title": "Choir Sentinel",
+      "health": 170,
+      "stamina": 120,
+      "poise": 60,
+      "patience": 2.2,
+      "guardChance": 0.85,
+      "reactChance": 0.6,
+      "comboChance": 0.3,
+      "circleSpeed": 1.0,
+      "openers": "chop, smash, smash"
      }
     }
    }
@@ -33299,7 +33319,7 @@
      }
     },
     "AnimationStateMachine": {
-     "path": "games/knight/animators/knight.json"
+     "path": "games/duel/animators/duelist.json"
     }
    }
   },
@@ -33381,21 +33401,31 @@
      "height": 1.8
     },
     "NavAgent": {
-     "maxSpeed": 2.4,
+     "maxSpeed": 3.0,
      "stoppingDistance": 0.4
     },
     "Tags": [
      "enemy"
     ],
     "Script": {
-     "path": "games/knight/scripts/enemy_knight.lua",
+     "path": "games/duel/scripts/guard.lua",
      "properties": {
       "patrol": "Choir guard 2 point 0, Choir guard 2 point 1, Choir guard 2 point 2",
       "tint": [
        0.5,
        0.65,
        1
-      ]
+      ],
+      "title": "Choir Sentinel",
+      "health": 170,
+      "stamina": 120,
+      "poise": 60,
+      "patience": 2.2,
+      "guardChance": 0.85,
+      "reactChance": 0.6,
+      "comboChance": 0.3,
+      "circleSpeed": 1.0,
+      "openers": "chop, smash, smash"
      }
     }
    }
@@ -33444,7 +33474,7 @@
      }
     },
     "AnimationStateMachine": {
-     "path": "games/knight/animators/knight.json"
+     "path": "games/duel/animators/duelist.json"
     }
    }
   },
@@ -33526,21 +33556,31 @@
      "height": 1.8
     },
     "NavAgent": {
-     "maxSpeed": 2.4,
+     "maxSpeed": 3.0,
      "stoppingDistance": 0.4
     },
     "Tags": [
      "enemy"
     ],
     "Script": {
-     "path": "games/knight/scripts/enemy_knight.lua",
+     "path": "games/duel/scripts/guard.lua",
      "properties": {
       "patrol": "Choir guard 3 point 0, Choir guard 3 point 1, Choir guard 3 point 2",
       "tint": [
        0.55,
        0.85,
        0.5
-      ]
+      ],
+      "title": "Choir Sentinel",
+      "health": 170,
+      "stamina": 120,
+      "poise": 60,
+      "patience": 2.2,
+      "guardChance": 0.85,
+      "reactChance": 0.6,
+      "comboChance": 0.3,
+      "circleSpeed": 1.0,
+      "openers": "chop, smash, smash"
      }
     }
    }
@@ -33589,7 +33629,7 @@
      }
     },
     "AnimationStateMachine": {
-     "path": "games/knight/animators/knight.json"
+     "path": "games/duel/animators/duelist.json"
     }
    }
   },
@@ -33671,21 +33711,31 @@
      "height": 1.8
     },
     "NavAgent": {
-     "maxSpeed": 2.4,
+     "maxSpeed": 3.0,
      "stoppingDistance": 0.4
     },
     "Tags": [
      "enemy"
     ],
     "Script": {
-     "path": "games/knight/scripts/enemy_knight.lua",
+     "path": "games/duel/scripts/guard.lua",
      "properties": {
       "patrol": "Choir guard 4 point 0, Choir guard 4 point 1, Choir guard 4 point 2",
       "tint": [
        1,
        0.45,
        0.4
-      ]
+      ],
+      "title": "Choir Sentinel",
+      "health": 170,
+      "stamina": 120,
+      "poise": 60,
+      "patience": 2.2,
+      "guardChance": 0.85,
+      "reactChance": 0.6,
+      "comboChance": 0.3,
+      "circleSpeed": 1.0,
+      "openers": "chop, smash, smash"
      }
     }
    }
@@ -33734,7 +33784,7 @@
      }
     },
     "AnimationStateMachine": {
-     "path": "games/knight/animators/knight.json"
+     "path": "games/duel/animators/duelist.json"
     }
    }
   },

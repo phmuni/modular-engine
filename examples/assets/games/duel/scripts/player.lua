@@ -9,6 +9,7 @@ local Poise = require("games/duel/scripts/combat/poise")
 local Fighter = require("games/duel/scripts/combat/fighter")
 local Duelist = require("games/duel/scripts/combat/duelist")
 local InputBuffer = require("games/duel/scripts/combat/input_buffer")
+local Turns = require("games/duel/scripts/combat/turns")
 local Feedback = require("games/duel/scripts/combat/feedback")
 local Ground = require("games/duel/scripts/combat/ground")
 
@@ -28,6 +29,7 @@ properties = {
   aimSpeed = 300,       -- the same at the start of a swing
   bufferTime = 0.3,     -- seconds a command waits for the move before it to let go
   respawnTime = 4,
+  attackers = 1,        -- how many guards may attack it at once (the others circle)
 }
 
 local HUD = "games/duel/ui/hud.rml"
@@ -50,6 +52,20 @@ local function updateHud(self)
     self.hud.foeHealth = percent(foe.duelist.fighter:healthFraction())
   else
     self.hud.foe = false
+  end
+end
+
+-- A small light over the foe it is locked on: in a group, the one the bar is of
+local function updateMarker(self)
+  if not self.marker or not self.marker.valid then
+    self.marker = engine.create("Lock Marker", { model = "sphere", scale = vec3(0.1), color = vec3(1, 0.85, 0.4),
+                                                emission = vec3(1, 0.8, 0.3), glow = 3 })
+  end
+  local foe = camera.lockTarget()
+  self.marker:setVisible(foe ~= nil)
+  if foe then
+    local model = foe:children()[1]
+    self.marker.position = foe.position + vec3(0, 1.55 * (model and model.scale.y or 0.8), 0) -- over a boss's head too
   end
 end
 
@@ -89,6 +105,7 @@ function onStart(self)
       end
     end,
   })
+  self.body.turns = Turns.new({ slots = self.attackers })
   self.dead = false
   -- The knight example's enemies strike through this field
   self.takeDamage = function(entity, amount, attacker)
@@ -157,6 +174,7 @@ function onUpdate(self, dt)
     body:update(dt, {})
     self:move(vec3(0))
     updateHud(self)
+    updateMarker(self)
     return
   end
 
@@ -198,4 +216,5 @@ function onUpdate(self, dt)
     comeBack(self)
   end
   updateHud(self)
+  updateMarker(self)
 end

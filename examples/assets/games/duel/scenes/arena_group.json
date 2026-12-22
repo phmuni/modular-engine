@@ -1,0 +1,436 @@
+{
+ "format": "modular-engine-scene",
+ "version": 4,
+ "entities": [
+  {
+   "name": "Sun",
+   "components": {
+    "Transform": {},
+    "Light": {
+     "type": "directional",
+     "direction": [
+      -0.55,
+      -1.0,
+      0.35
+     ],
+     "color": [
+      1.0,
+      0.93,
+      0.8
+     ],
+     "intensity": 2.2,
+     "castShadows": true
+    }
+   }
+  },
+  {
+   "name": "Sky",
+   "components": {
+    "Skybox": {
+     "path": "../assets/textures/skybox/sky_day.hdr",
+     "ambientColor": [
+      0.8,
+      0.85,
+      1.0
+     ],
+     "ambientIntensity": 0.6
+    }
+   }
+  },
+  {
+   "name": "Arena",
+   "components": {
+    "Transform": {},
+    "Script": {
+     "path": "games/duel/scripts/arena.lua"
+    }
+   }
+  },
+  {
+   "name": "Floor",
+   "components": {
+    "Transform": {
+     "position": [
+      0,
+      -0.5,
+      40
+     ],
+     "scale": [
+      40,
+      1,
+      40
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/box/box.obj"
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "Guard 1",
+   "components": {
+    "Ragdoll": {
+     "hurtboxes": true
+    },
+    "Transform": {
+     "position": [
+      -3,
+      0.95,
+      40
+     ],
+     "rotation": [
+      0,
+      180,
+      0
+     ]
+    },
+    "CharacterController": {
+     "radius": 0.35,
+     "height": 1.8
+    },
+    "NavAgent": {
+     "maxSpeed": 3.0,
+     "stoppingDistance": 0.4
+    },
+    "Tags": [
+     "enemy"
+    ],
+    "Script": {
+     "path": "games/duel/scripts/guard.lua",
+     "properties": {
+      "title": "Burg Guard",
+      "tint": [
+       0.55,
+       0.85,
+       0.5
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "Guard 1 Model",
+   "components": {
+    "Transform": {
+     "position": [
+      -3,
+      0.05,
+      40
+     ],
+     "rotation": [
+      0,
+      180,
+      0
+     ],
+     "scale": [
+      0.8,
+      0.8,
+      0.8
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/knight/knight.glb"
+    },
+    "Parent": {
+     "parent": 4,
+     "local": {
+      "position": [
+       0,
+       -0.9,
+       0
+      ],
+      "rotation": [
+       0,
+       180,
+       0
+      ],
+      "scale": [
+       0.8,
+       0.8,
+       0.8
+      ]
+     }
+    },
+    "AnimationStateMachine": {
+     "path": "games/duel/animators/duelist.json"
+    }
+   }
+  },
+  {
+   "name": "Guard 1 Sword",
+   "components": {
+    "Transform": {},
+    "Hitbox": {
+     "start": [
+      0,
+      0.43,
+      0
+     ],
+     "tip": [
+      0,
+      1.4,
+      0
+     ],
+     "radius": 0.3
+    },
+    "Parent": {
+     "parent": 5,
+     "bone": "handslot.r",
+     "local": {}
+    }
+   }
+  },
+  {
+   "name": "Guard 2",
+   "components": {
+    "Ragdoll": {
+     "hurtboxes": true
+    },
+    "Transform": {
+     "position": [
+      0,
+      0.95,
+      40
+     ],
+     "rotation": [
+      0,
+      180,
+      0
+     ]
+    },
+    "CharacterController": {
+     "radius": 0.35,
+     "height": 1.8
+    },
+    "NavAgent": {
+     "maxSpeed": 3.4,
+     "stoppingDistance": 0.4
+    },
+    "Tags": [
+     "enemy"
+    ],
+    "Script": {
+     "path": "games/duel/scripts/guard.lua",
+     "properties": {
+      "title": "Crypt Stalker",
+      "health": 95,
+      "stamina": 110,
+      "poise": 24,
+      "patience": 0.9,
+      "guardChance": 0.2,
+      "reactChance": 0.15,
+      "comboChance": 0.8,
+      "circleSpeed": 1.7,
+      "closeSpeed": 3.2,
+      "chaseSpeed": 3.4,
+      "openers": "slash, slash, chop",
+      "tint": [
+       1,
+       0.45,
+       0.4
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "Guard 2 Model",
+   "components": {
+    "Transform": {
+     "position": [
+      0,
+      0.05,
+      40
+     ],
+     "rotation": [
+      0,
+      180,
+      0
+     ],
+     "scale": [
+      0.8,
+      0.8,
+      0.8
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/knight/knight.glb"
+    },
+    "Parent": {
+     "parent": 7,
+     "local": {
+      "position": [
+       0,
+       -0.9,
+       0
+      ],
+      "rotation": [
+       0,
+       180,
+       0
+      ],
+      "scale": [
+       0.8,
+       0.8,
+       0.8
+      ]
+     }
+    },
+    "AnimationStateMachine": {
+     "path": "games/duel/animators/duelist.json"
+    }
+   }
+  },
+  {
+   "name": "Guard 2 Sword",
+   "components": {
+    "Transform": {},
+    "Hitbox": {
+     "start": [
+      0,
+      0.43,
+      0
+     ],
+     "tip": [
+      0,
+      1.4,
+      0
+     ],
+     "radius": 0.3
+    },
+    "Parent": {
+     "parent": 8,
+     "bone": "handslot.r",
+     "local": {}
+    }
+   }
+  },
+  {
+   "name": "Guard 3",
+   "components": {
+    "Ragdoll": {
+     "hurtboxes": true
+    },
+    "Transform": {
+     "position": [
+      3,
+      0.95,
+      40
+     ],
+     "rotation": [
+      0,
+      180,
+      0
+     ]
+    },
+    "CharacterController": {
+     "radius": 0.35,
+     "height": 1.8
+    },
+    "NavAgent": {
+     "maxSpeed": 3.0,
+     "stoppingDistance": 0.4
+    },
+    "Tags": [
+     "enemy"
+    ],
+    "Script": {
+     "path": "games/duel/scripts/guard.lua",
+     "properties": {
+      "title": "Choir Sentinel",
+      "health": 170,
+      "stamina": 120,
+      "poise": 60,
+      "patience": 2.2,
+      "guardChance": 0.85,
+      "reactChance": 0.6,
+      "comboChance": 0.3,
+      "circleSpeed": 1.0,
+      "openers": "chop, smash, smash",
+      "tint": [
+       0.5,
+       0.65,
+       1
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "Guard 3 Model",
+   "components": {
+    "Transform": {
+     "position": [
+      3,
+      0.05,
+      40
+     ],
+     "rotation": [
+      0,
+      180,
+      0
+     ],
+     "scale": [
+      0.8,
+      0.8,
+      0.8
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/knight/knight.glb"
+    },
+    "Parent": {
+     "parent": 10,
+     "local": {
+      "position": [
+       0,
+       -0.9,
+       0
+      ],
+      "rotation": [
+       0,
+       180,
+       0
+      ],
+      "scale": [
+       0.8,
+       0.8,
+       0.8
+      ]
+     }
+    },
+    "AnimationStateMachine": {
+     "path": "games/duel/animators/duelist.json"
+    }
+   }
+  },
+  {
+   "name": "Guard 3 Sword",
+   "components": {
+    "Transform": {},
+    "Hitbox": {
+     "start": [
+      0,
+      0.43,
+      0
+     ],
+     "tip": [
+      0,
+      1.4,
+      0
+     ],
+     "radius": 0.3
+    },
+    "Parent": {
+     "parent": 11,
+     "bone": "handslot.r",
+     "local": {}
+    }
+   }
+  }
+ ]
+}

@@ -4,7 +4,8 @@
 -- patrol  walks between its points until it sees the player, or is hit
 -- chase   goes to it over the navigation map
 -- duel    circles at a distance for a moment, shield up or down, facing the player...
--- close   ...then steps in with a swing in mind, and strikes when it is in reach
+-- close   ...then, when it is its turn (combat/turns.lua: in a group they do not all come at once), steps in with a swing
+--         in mind, and strikes when it is in reach
 -- rest    out of breath: backs away until it has some again
 -- down    dead, until the player comes back
 
@@ -34,6 +35,8 @@ properties = {
   guardChance = 0.6,     -- of circling with the shield up
   reactChance = 0.45,    -- of raising it against a swing it sees coming
   comboChance = 0.5,     -- of a second swing after the first
+  openers = "chop, slash, smash", -- the moves it starts with, one at random; a name twice is twice as likely
+  room = 1.7,            -- how far it keeps from the others while it circles
   turnSpeed = 420,
   aimSpeed = 200,        -- the same while a swing starts: slow enough to be sidestepped
   tint = vec3(1, 1, 1),
@@ -41,7 +44,7 @@ properties = {
 
 local THINK = 0.15
 local REPATH = 0.3
-local OPENERS = { "chop", "slash", "smash" }
+local WAIT_BACK = 0.8 -- how much farther out it circles while it is not its turn
 local FOLLOW_UP = { chop = "slash", slash = "chop" }
 
 local function setState(self, state)
@@ -52,7 +55,13 @@ end
 local function beginDuel(self)
   setState(self, "duel")
   self:stopMoving()
+  self.waitingTurn = false
   self.circleFor = self.patience * (0.35 + 0.65 * math.random())
+  -- Longer than its turn lasts untaken: asking again before that would keep it, and the others would never get theirs
+  local turns = self.player and self.player.valid and self.player.duelist and self.player.duelist.turns
+  if turns then
+    self.circleFor = math.max(self.circleFor, turns.lapse + 0.1)
+  end
   self.circleSide = math.random() < 0.5 and -1 or 1
   self.shieldUp = math.random() < self.guardChance
 end
@@ -99,6 +108,12 @@ function onStart(self)
   self.body.onPlayerReturned = function() comeBack(self) end
   self:addTag("lockable")
   setState(self, "patrol")
+  self.apart, self.waitingTurn = vec3(0), false
+  self.moves = {}
+  for name in string.gmatch(self.openers, "[%w_]+") do
+    assert(Moves[name] and Moves[name].reach, "guard: no such opener: " .. name)
+    table.insert(self.moves, name)
+  end
   self.points = {}
   for name in string.gmatch(self.patrol, "[^,]+") do
     local point = engine.find((name:gsub("^%s+", ""):gsub("%s+$", "")))
@@ -110,6 +125,44 @@ function onStart(self)
     self.model:setColor(self.tint, "Knight_Cape")
     self.model:setColor(self.tint, "Knight_Body")
   end
+end
+
+-- Whether it may attack now; asked again all along the attack, which keeps the turn
+local function takeTurn(self, player)
+  local turns = player.duelist and player.duelist.turns
+  return not turns or turns:take(self.body, time.elapsed())
+end
+
+-- Away from the other guards near it, and the other way round when it would circle off the walkable ground
+local function lookAround(self)
+  self.apart = vec3(0)
+  for _, other in ipairs(engine.findTagged("enemy")) do
+    if other ~= self and other.state ~= "down" then
+      local way, distance = Ground.way(other.position, self.position, self.right)
+      if distance < self.room then
+        self.apart = self.apart + way * (1 - distance / self.room)
+      end
+    end
+  end
+  if self.state == "duel" and self.pace:length() > 0.1 then
+    local feet = self.position - vec3(0, 0.9, 0)
+    if nav.walkable(feet) and not nav.walkable(feet + self.pace:normalized() * 0.6) then
+      self.circleSide = -self.circleSide
+    end
+  end
+end
+
+-- A velocity that does not leave the walkable ground: without its part away from the player, or none at all
+local function onGround(self, velocity, way)
+  local feet = self.position - vec3(0, 0.9, 0)
+  local function safe(v)
+    return v:length() < 0.05 or nav.walkable(feet + v:normalized() * 0.5)
+  end
+  if safe(velocity) or not nav.walkable(feet) then -- (already off it, or no map: nothing to go by)
+    return velocity
+  end
+  local sideways = velocity - way * math.min(0, velocity:dot(way))
+  return safe(sideways) and sideways or vec3(0)
 end
 
 local function look(self, player)
@@ -165,8 +218,11 @@ function states.duel(self, dt, player, way, distance)
   if self.body.fighter.stamina:fraction() < 0.25 then
     setState(self, "rest")
   elseif open or self.stateTime >= self.circleFor then
-    self.plan = open and "smash" or OPENERS[math.random(#OPENERS)]
-    setState(self, "close")
+    self.waitingTurn = not takeTurn(self, player)
+    if not self.waitingTurn then
+      self.plan = open and "smash" or self.moves[math.random(#self.moves)]
+      setState(self, "close")
+    end
   end
   -- A swing it sees coming: once per swing, it raises the shield or it does not
   local swing = theirs and theirs.performer.move
@@ -178,10 +234,17 @@ function states.duel(self, dt, player, way, distance)
   end
   -- Around the player, keeping the distance
   local around = vec3(-way.z, 0, way.x) * self.circleSide
-  return (around + way * math.max(-1, math.min(1, distance - self.duelDistance))) * self.circleSpeed, self.shieldUp
+  local keep = self.duelDistance + (self.waitingTurn and WAIT_BACK or 0)
+  local velocity = around + way * math.max(-1, math.min(1, distance - keep)) + self.apart * 1.5
+  return velocity * self.circleSpeed, self.shieldUp
 end
 
 function states.close(self, dt, player, way, distance)
+  if not takeTurn(self, player) then -- it was staggered on its way in, and another has the turn now
+    beginDuel(self)
+    self.waitingTurn = true
+    return
+  end
   if distance <= Moves[self.plan].reach then
     if self.body:perform(self.plan) then
       self.combo = math.random() < self.comboChance
@@ -221,6 +284,7 @@ function onUpdate(self, dt)
   if self.think <= 0 then
     self.think = THINK
     look(self, player)
+    lookAround(self)
   end
   if self.state ~= "patrol" and (not player or player.dead or self.clock - self.lastSeen > self.loseTime) then
     self:stopMoving()
@@ -242,6 +306,9 @@ function onUpdate(self, dt)
     self:stopMoving()
     self.stateTime = 0
     self.pace = carried
+    if player and body.performer.move.blow then
+      takeTurn(self, player)
+    end
     self:move(carried)
     -- The second swing of a combo, as soon as the first lets go
     local follow = FOLLOW_UP[body.performer.name]
@@ -256,6 +323,9 @@ function onUpdate(self, dt)
   local velocity, shield = states[self.state](self, dt, player, way, distance)
   body:raiseGuard(shield or false)
   if velocity then
+    if self.state ~= "close" then
+      velocity = onGround(self, velocity, way)
+    end
     self.pace = velocity
     self:move(velocity)
     Ground.turn(self, way, self.turnSpeed * dt)

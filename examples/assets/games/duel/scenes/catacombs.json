@@ -31337,21 +31337,33 @@
      "height": 1.8
     },
     "NavAgent": {
-     "maxSpeed": 2.4,
+     "maxSpeed": 3.4,
      "stoppingDistance": 0.4
     },
     "Tags": [
      "enemy"
     ],
     "Script": {
-     "path": "games/knight/scripts/enemy_knight.lua",
+     "path": "games/duel/scripts/guard.lua",
      "properties": {
       "patrol": "Crypt guard 0 point 0, Crypt guard 0 point 1, Crypt guard 0 point 2",
       "tint": [
        0.55,
        0.85,
        0.5
-      ]
+      ],
+      "title": "Crypt Stalker",
+      "health": 95,
+      "stamina": 110,
+      "poise": 24,
+      "patience": 0.9,
+      "guardChance": 0.2,
+      "reactChance": 0.15,
+      "comboChance": 0.8,
+      "circleSpeed": 1.7,
+      "closeSpeed": 3.2,
+      "chaseSpeed": 3.4,
+      "openers": "slash, slash, chop"
      }
     }
    }
@@ -31400,7 +31412,7 @@
      }
     },
     "AnimationStateMachine": {
-     "path": "games/knight/animators/knight.json"
+     "path": "games/duel/animators/duelist.json"
     }
    }
   },
@@ -31482,21 +31494,33 @@
      "height": 1.8
     },
     "NavAgent": {
-     "maxSpeed": 2.4,
+     "maxSpeed": 3.4,
      "stoppingDistance": 0.4
     },
     "Tags": [
      "enemy"
     ],
     "Script": {
-     "path": "games/knight/scripts/enemy_knight.lua",
+     "path": "games/duel/scripts/guard.lua",
      "properties": {
       "patrol": "Crypt guard 1 point 0, Crypt guard 1 point 1, Crypt guard 1 point 2",
       "tint": [
        1,
        0.45,
        0.4
-      ]
+      ],
+      "title": "Crypt Stalker",
+      "health": 95,
+      "stamina": 110,
+      "poise": 24,
+      "patience": 0.9,
+      "guardChance": 0.2,
+      "reactChance": 0.15,
+      "comboChance": 0.8,
+      "circleSpeed": 1.7,
+      "closeSpeed": 3.2,
+      "chaseSpeed": 3.4,
+      "openers": "slash, slash, chop"
      }
     }
    }
@@ -31545,7 +31569,7 @@
      }
     },
     "AnimationStateMachine": {
-     "path": "games/knight/animators/knight.json"
+     "path": "games/duel/animators/duelist.json"
     }
    }
   },
@@ -31627,21 +31651,33 @@
      "height": 1.8
     },
     "NavAgent": {
-     "maxSpeed": 2.4,
+     "maxSpeed": 3.4,
      "stoppingDistance": 0.4
     },
     "Tags": [
      "enemy"
     ],
     "Script": {
-     "path": "games/knight/scripts/enemy_knight.lua",
+     "path": "games/duel/scripts/guard.lua",
      "properties": {
       "patrol": "Crypt guard 2 point 0, Crypt guard 2 point 1, Crypt guard 2 point 2",
       "tint": [
        0.5,
        0.65,
        1
-      ]
+      ],
+      "title": "Crypt Stalker",
+      "health": 95,
+      "stamina": 110,
+      "poise": 24,
+      "patience": 0.9,
+      "guardChance": 0.2,
+      "reactChance": 0.15,
+      "comboChance": 0.8,
+      "circleSpeed": 1.7,
+      "closeSpeed": 3.2,
+      "chaseSpeed": 3.4,
+      "openers": "slash, slash, chop"
      }
     }
    }
@@ -31690,7 +31726,7 @@
      }
     },
     "AnimationStateMachine": {
-     "path": "games/knight/animators/knight.json"
+     "path": "games/duel/animators/duelist.json"
     }
    }
   },
@@ -31772,21 +31808,33 @@
      "height": 1.8
     },
     "NavAgent": {
-     "maxSpeed": 2.4,
+     "maxSpeed": 3.4,
      "stoppingDistance": 0.4
     },
     "Tags": [
      "enemy"
     ],
     "Script": {
-     "path": "games/knight/scripts/enemy_knight.lua",
+     "path": "games/duel/scripts/guard.lua",
      "properties": {
       "patrol": "Crypt guard 3 point 0, Crypt guard 3 point 1, Crypt guard 3 point 2",
       "tint": [
        0.55,
        0.85,
        0.5
-      ]
+      ],
+      "title": "Crypt Stalker",
+      "health": 95,
+      "stamina": 110,
+      "poise": 24,
+      "patience": 0.9,
+      "guardChance": 0.2,
+      "reactChance": 0.15,
+      "comboChance": 0.8,
+      "circleSpeed": 1.7,
+      "closeSpeed": 3.2,
+      "chaseSpeed": 3.4,
+      "openers": "slash, slash, chop"
      }
     }
    }
@@ -31835,7 +31883,7 @@
      }
     },
     "AnimationStateMachine": {
-     "path": "games/knight/animators/knight.json"
+     "path": "games/duel/animators/duelist.json"
     }
    }
   },
@@ -31917,21 +31965,33 @@
      "height": 1.8
     },
     "NavAgent": {
-     "maxSpeed": 2.4,
+     "maxSpeed": 3.4,
      "stoppingDistance": 0.4
     },
     "Tags": [
      "enemy"
     ],
     "Script": {
-     "path": "games/knight/scripts/enemy_knight.lua",
+     "path": "games/duel/scripts/guard.lua",
      "properties": {
       "patrol": "Crypt guard 4 point 0, Crypt guard 4 point 1, Crypt guard 4 point 2",
       "tint": [
        1,
        0.45,
        0.4
-      ]
+      ],
+      "title": "Crypt Stalker",
+      "health": 95,
+      "stamina": 110,
+      "poise": 24,
+      "patience": 0.9,
+      "guardChance": 0.2,
+      "reactChance": 0.15,
+      "comboChance": 0.8,
+      "circleSpeed": 1.7,
+      "closeSpeed": 3.2,
+      "chaseSpeed": 3.4,
+      "openers": "slash, slash, chop"
      }
     }
    }
@@ -31980,7 +32040,7 @@
      }
     },
     "AnimationStateMachine": {
-     "path": "games/knight/animators/knight.json"
+     "path": "games/duel/animators/duelist.json"
     }
    }
   },
@@ -32062,21 +32122,33 @@
      "height": 1.8
     },
     "NavAgent": {
-     "maxSpeed": 2.4,
+     "maxSpeed": 3.4,
      "stoppingDistance": 0.4
     },
     "Tags": [
      "enemy"
     ],
     "Script": {
-     "path": "games/knight/scripts/enemy_knight.lua",
+     "path": "games/duel/scripts/guard.lua",
      "properties": {
       "patrol": "Crypt guard 5 point 0, Crypt guard 5 point 1, Crypt guard 5 point 2",
       "tint": [
        0.5,
        0.65,
        1
-      ]
+      ],
+      "title": "Crypt Stalker",
+      "health": 95,
+      "stamina": 110,
+      "poise": 24,
+      "patience": 0.9,
+      "guardChance": 0.2,
+      "reactChance": 0.15,
+      "comboChance": 0.8,
+      "circleSpeed": 1.7,
+      "closeSpeed": 3.2,
+      "chaseSpeed": 3.4,
+      "openers": "slash, slash, chop"
      }
     }
    }
@@ -32125,7 +32197,7 @@
      }
     },
     "AnimationStateMachine": {
-     "path": "games/knight/animators/knight.json"
+     "path": "games/duel/animators/duelist.json"
     }
    }
   },
@@ -32207,21 +32279,33 @@
      "height": 1.8
     },
     "NavAgent": {
-     "maxSpeed": 2.4,
+     "maxSpeed": 3.4,
      "stoppingDistance": 0.4
     },
     "Tags": [
      "enemy"
     ],
     "Script": {
-     "path": "games/knight/scripts/enemy_knight.lua",
+     "path": "games/duel/scripts/guard.lua",
      "properties": {
       "patrol": "Crypt guard 6 point 0, Crypt guard 6 point 1, Crypt guard 6 point 2",
       "tint": [
        0.55,
        0.85,
        0.5
-      ]
+      ],
+      "title": "Crypt Stalker",
+      "health": 95,
+      "stamina": 110,
+      "poise": 24,
+      "patience": 0.9,
+      "guardChance": 0.2,
+      "reactChance": 0.15,
+      "comboChance": 0.8,
+      "circleSpeed": 1.7,
+      "closeSpeed": 3.2,
+      "chaseSpeed": 3.4,
+      "openers": "slash, slash, chop"
      }
     }
    }
@@ -32270,7 +32354,7 @@
      }
     },
     "AnimationStateMachine": {
-     "path": "games/knight/animators/knight.json"
+     "path": "games/duel/animators/duelist.json"
     }
    }
   },

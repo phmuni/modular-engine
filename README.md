@@ -1302,8 +1302,8 @@ falls after three hits and gets up a few seconds later.
 
 [`examples/assets/games/duel`](examples/assets/games/duel) is a small game of its own: the knight against a guard, with
 stamina, poise and moves that commit. `./bin/engine scene ../examples/assets/games/duel/scenes/arena.json` is the practice
-arena, `scenes/map.json` the level with its three streamed areas (one guard of the burg duels; the others are still the
-knight example's). WASD walks, Shift runs, the left mouse button attacks (F, or Shift with it, the heavy one), the right one
+arena (`arena_group.json` has three guards, one of each kind), `scenes/map.json` the level with its three streamed areas,
+whose guards differ only by their script's properties (the boss is still the knight example's enemy). WASD walks, Shift runs, the left mouse button attacks (F, or Shift with it, the heavy one), the right one
 blocks, Space dodges, Tab or the middle button locks on; a gamepad works too ([`input.json`](examples/assets/games/duel/input.json)).
 
 The rules are Lua modules in [`scripts/combat/`](examples/assets/games/duel/scripts/combat), each of which knows as little as it can:
@@ -1312,6 +1312,7 @@ The rules are Lua modules in [`scripts/combat/`](examples/assets/games/duel/scri
 |---|---|
 | `stamina.lua`, `poise.lua`, `input_buffer.lua` | A value with its rules; no engine calls, no knowledge of who has it |
 | `fighter.lua` | What a blow does to health, stamina, poise and shield. The parts are given to it, and all but the health are optional |
+| `turns.lua` | Who may attack someone now: a group comes in one at a time, in the order it asked |
 | `moves.lua` | The moves as data: cost, damage, reach, lunge |
 | `performer.lua` | Plays a move on the animation state machine and knows when it is over |
 | `duelist.lua` | The body the player and the guard share; `player.lua` and `guard.lua` only decide what to do |

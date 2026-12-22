@@ -49577,7 +49577,8 @@
        0.55,
        0.85,
        0.5
-      ]
+      ],
+      "title": "Burg Guard"
      }
     }
    }
@@ -49708,21 +49709,22 @@
      "height": 1.8
     },
     "NavAgent": {
-     "maxSpeed": 2.4,
+     "maxSpeed": 3.0,
      "stoppingDistance": 0.4
     },
     "Tags": [
      "enemy"
     ],
     "Script": {
-     "path": "games/knight/scripts/enemy_knight.lua",
+     "path": "games/duel/scripts/guard.lua",
      "properties": {
       "patrol": "Burg guard 1 point 0, Burg guard 1 point 1, Burg guard 1 point 2",
       "tint": [
        1,
        0.45,
        0.4
-      ]
+      ],
+      "title": "Burg Guard"
      }
     }
    }
@@ -49771,7 +49773,7 @@
      }
     },
     "AnimationStateMachine": {
-     "path": "games/knight/animators/knight.json"
+     "path": "games/duel/animators/duelist.json"
     }
    }
   },
@@ -49853,21 +49855,22 @@
      "height": 1.8
     },
     "NavAgent": {
-     "maxSpeed": 2.4,
+     "maxSpeed": 3.0,
      "stoppingDistance": 0.4
     },
     "Tags": [
      "enemy"
     ],
     "Script": {
-     "path": "games/knight/scripts/enemy_knight.lua",
+     "path": "games/duel/scripts/guard.lua",
      "properties": {
       "patrol": "Burg guard 2 point 0, Burg guard 2 point 1, Burg guard 2 point 2",
       "tint": [
        0.5,
        0.65,
        1
-      ]
+      ],
+      "title": "Burg Guard"
      }
     }
    }
@@ -49916,7 +49919,7 @@
      }
     },
     "AnimationStateMachine": {
-     "path": "games/knight/animators/knight.json"
+     "path": "games/duel/animators/duelist.json"
     }
    }
   },
@@ -49998,21 +50001,22 @@
      "height": 1.8
     },
     "NavAgent": {
-     "maxSpeed": 2.4,
+     "maxSpeed": 3.0,
      "stoppingDistance": 0.4
     },
     "Tags": [
      "enemy"
     ],
     "Script": {
-     "path": "games/knight/scripts/enemy_knight.lua",
+     "path": "games/duel/scripts/guard.lua",
      "properties": {
       "patrol": "Burg guard 3 point 0, Burg guard 3 point 1, Burg guard 3 point 2",
       "tint": [
        0.55,
        0.85,
        0.5
-      ]
+      ],
+      "title": "Burg Guard"
      }
     }
    }
@@ -50061,7 +50065,7 @@
      }
     },
     "AnimationStateMachine": {
-     "path": "games/knight/animators/knight.json"
+     "path": "games/duel/animators/duelist.json"
     }
    }
   },
@@ -50143,21 +50147,22 @@
      "height": 1.8
     },
     "NavAgent": {
-     "maxSpeed": 2.4,
+     "maxSpeed": 3.0,
      "stoppingDistance": 0.4
     },
     "Tags": [
      "enemy"
     ],
     "Script": {
-     "path": "games/knight/scripts/enemy_knight.lua",
+     "path": "games/duel/scripts/guard.lua",
      "properties": {
       "patrol": "Burg guard 4 point 0, Burg guard 4 point 1, Burg guard 4 point 2",
       "tint": [
        1,
        0.45,
        0.4
-      ]
+      ],
+      "title": "Burg Guard"
      }
     }
    }
@@ -50206,7 +50211,7 @@
      }
     },
     "AnimationStateMachine": {
-     "path": "games/knight/animators/knight.json"
+     "path": "games/duel/animators/duelist.json"
     }
    }
   },
@@ -50288,21 +50293,22 @@
      "height": 1.8
     },
     "NavAgent": {
-     "maxSpeed": 2.4,
+     "maxSpeed": 3.0,
      "stoppingDistance": 0.4
     },
     "Tags": [
      "enemy"
     ],
     "Script": {
-     "path": "games/knight/scripts/enemy_knight.lua",
+     "path": "games/duel/scripts/guard.lua",
      "properties": {
       "patrol": "Burg guard 5 point 0, Burg guard 5 point 1, Burg guard 5 point 2",
       "tint": [
        0.5,
        0.65,
        1
-      ]
+      ],
+      "title": "Burg Guard"
      }
     }
    }
@@ -50351,7 +50357,7 @@
      }
     },
     "AnimationStateMachine": {
-     "path": "games/knight/animators/knight.json"
+     "path": "games/duel/animators/duelist.json"
     }
    }
   },
@@ -50433,21 +50439,22 @@
      "height": 1.8
     },
     "NavAgent": {
-     "maxSpeed": 2.4,
+     "maxSpeed": 3.0,
      "stoppingDistance": 0.4
     },
     "Tags": [
      "enemy"
     ],
     "Script": {
-     "path": "games/knight/scripts/enemy_knight.lua",
+     "path": "games/duel/scripts/guard.lua",
      "properties": {
       "patrol": "Burg guard 6 point 0, Burg guard 6 point 1, Burg guard 6 point 2",
       "tint": [
        0.55,
        0.85,
        0.5
-      ]
+      ],
+      "title": "Burg Guard"
      }
     }
    }
@@ -50496,7 +50503,7 @@
      }
     },
     "AnimationStateMachine": {
-     "path": "games/knight/animators/knight.json"
+     "path": "games/duel/animators/duelist.json"
     }
    }
   },
@@ -50578,21 +50585,22 @@
      "height": 1.8
     },
     "NavAgent": {
-     "maxSpeed": 2.4,
+     "maxSpeed": 3.0,
      "stoppingDistance": 0.4
     },
     "Tags": [
      "enemy"
     ],
     "Script": {
-     "path": "games/knight/scripts/enemy_knight.lua",
+     "path": "games/duel/scripts/guard.lua",
      "properties": {
       "patrol": "Burg guard 7 point 0, Burg guard 7 point 1, Burg guard 7 point 2",
       "tint": [
        1,
        0.45,
        0.4
-      ]
+      ],
+      "title": "Burg Guard"
      }
     }
    }
@@ -50641,7 +50649,7 @@
      }
     },
     "AnimationStateMachine": {
-     "path": "games/knight/animators/knight.json"
+     "path": "games/duel/animators/duelist.json"
     }
    }
   },
