@@ -18,4 +18,8 @@ ClipSharing::Options withBone(ClipSharing::Options options, const std::string &b
 bool shareClips(Engine &engine, Entity entity, const std::string &modelPath, const std::string &file,
                 const ClipSharing::Options *options = nullptr);
 
+// Takes the file's clips out of the model, and the file out of its import file. False when the import file cannot be
+// written (the clips are then back when the model is loaded again).
+bool unshareClips(Engine &engine, Entity entity, const std::string &modelPath, const std::string &file);
+
 void drawSharedClips(Engine &engine, Entity entity, const std::string &modelPath, const MeshAnimation &animation);

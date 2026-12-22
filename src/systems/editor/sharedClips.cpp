@@ -41,10 +41,23 @@ bool shareClips(Engine &engine, Entity entity, const std::string &modelPath, con
   return true;
 }
 
+bool unshareClips(Engine &engine, Entity entity, const std::string &modelPath, const std::string &file) {
+  engine.removeAnimationClips(entity, file);
+  // The import file may spell the same path another way
+  bool written = true;
+  const std::string path = EngineConfig::resolveAsset(file);
+  for (const ModelAnimation &noted : readModelAnimations(modelPath))
+    if (EngineConfig::resolveAsset(noted.file) == path)
+      written = setModelAnimation(modelPath, noted.file, false) && written;
+  if (!written)
+    LOG_W("[Editor] could not write %s.import.json", modelPath.c_str());
+  return written;
+}
+
 void drawSharedClips(Engine &engine, Entity entity, const std::string &modelPath, const MeshAnimation &animation) {
   using ClipSharing::Match;
   // Applied after the drawing: it changes what is being drawn
-  std::string changed;
+  std::string changed, removed;
   ClipSharing::Options options;
   for (const ClipSharing::Source &shared : animation.sharedFrom) {
     ImGui::PushID(shared.path.c_str());
@@ -56,7 +69,16 @@ void drawSharedClips(Engine &engine, Entity entity, const std::string &modelPath
                                         static_cast<int>(shared.clips.size()), found, static_cast<int>(shared.bones.size()));
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Open to see which bone of this model each of the file's is, and to correct them");
+    if (ImGui::BeginPopupContextItem("##sharedMenu")) {
+      if (ImGui::MenuItem("Remove its clips"))
+        removed = shared.file;
+      ImGui::EndPopup();
+    }
     if (open) {
+      if (ImGui::SmallButton("Remove its clips"))
+        removed = shared.file;
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Takes these clips out of the model, and the file out of its .import.json (the file itself stays)");
       if (ImGui::BeginTable("bones", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollY,
                             ImVec2(0.0f, ImGui::GetTextLineHeightWithSpacing() * 12.0f))) {
         ImGui::TableSetupScrollFreeze(0, 1);
@@ -107,6 +129,8 @@ void drawSharedClips(Engine &engine, Entity entity, const std::string &modelPath
     }
     ImGui::PopID();
   }
-  if (!changed.empty())
+  if (!removed.empty())
+    unshareClips(engine, entity, modelPath, removed);
+  else if (!changed.empty())
     shareClips(engine, entity, modelPath, changed, &options);
 }

@@ -384,6 +384,9 @@ public:
   // loading; a model's `<model>.import.json` ("animations": [files]) does the same whenever the model is loaded, in the
   // background. False when the model is not animated, or the file has no clip for it.
   bool addAnimationClips(Entity entity, const std::string &file, const ClipSharing::Options &options = {});
+  // Takes them out again, from every entity of the model (one playing such a clip stops where it cannot find it). False
+  // when the file gave it none.
+  bool removeAnimationClips(Entity entity, const std::string &file);
   std::vector<std::string> getAnimationBones(Entity entity);
 
   // Animation state machines (see components/animationStateMachine.h and the README): setAnimator gives the entity the

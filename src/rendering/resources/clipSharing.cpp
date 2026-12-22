@@ -637,3 +637,27 @@ bool ClipSharing::addFrom(MeshAnimation &target, const std::string &file, const 
     LOG_W("[Animation] most bones the clips of %s move are not in this model: they will look wrong", path.c_str());
   return true;
 }
+
+bool ClipSharing::removeFrom(MeshAnimation &target, const std::string &file) {
+  const std::string path = EngineConfig::resolveAsset(file);
+  const auto known = std::find_if(target.sharedFrom.begin(), target.sharedFrom.end(),
+                                  [&](const Source &shared) { return shared.path == path; });
+  if (known == target.sharedFrom.end())
+    return false;
+  const std::vector<std::string> &gone = known->clips;
+  target.clips.erase(std::remove_if(target.clips.begin(), target.clips.end(),
+                                    [&](const AnimationClip &clip) {
+                                      return std::find(gone.begin(), gone.end(), clip.name) != gone.end();
+                                    }),
+                     target.clips.end());
+  target.sharedFrom.erase(known);
+  target.firstFrames.clear(); // worked out from the clips there were
+  target.clipBases.clear();
+  for (Source &left : target.sharedFrom)
+    if (const std::shared_ptr<MeshAnimation> source = Mesh::parseAnimation(left.path)) {
+      const Result result = share(target, *source, left.options, std::filesystem::u8path(left.path).stem().u8string(), left.clips);
+      if (result.matched)
+        left.clips = result.clips;
+    }
+  return true;
+}

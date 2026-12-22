@@ -180,6 +180,7 @@ C_PLUS_PLUS_ONLY = {
 # Engine methods that stay C++ only: method -> why. Anything else public on Engine must be bound (or aliased above).
 ENGINE_C_PLUS_PLUS_ONLY = {
     # The editor's asset history: it orders Ctrl+Z between the scene's steps and its own (editor only)
+    "removeAnimationClips": "editor only: the Animator section takes back a shared file (a game just does not play its clips)",
     "pinStreamingArea": "editor only: the Explorer pins the world areas it loads for editing",
     "isStreamingAreaPinned": "editor only: the Explorer shows which world areas are pinned",
     "undoSequence": "editor only: the asset history numbers its steps against the scene's",

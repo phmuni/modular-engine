@@ -448,6 +448,53 @@ TEST_CASE(retarget_shared_from_the_editor_is_noted_beside_the_model) {
   CHECK(kept.size() == 1 && kept[0].options.bones == options.bones);
 }
 
+TEST_CASE(retarget_shared_file_is_taken_out_again) {
+  const std::string folder = testing::tempDir("retarget_remove");
+  const std::string model = folder + "/hero.glb", pack = folder + "/pack.glb", other = folder + "/other.glb";
+  const std::string walker = "../tests/fixtures/models/rootwalker.glb";
+  std::filesystem::copy_file(EngineConfig::resolveAsset(walker), model);
+  std::filesystem::copy_file(EngineConfig::resolveAsset(walker), other);
+  std::filesystem::copy_file(EngineConfig::resolveAsset(kKnight), pack);
+  std::ofstream(model + ".import.json") << R"({ "materials": [], "animations": [")" << other << R"("] })";
+  GameEntity hero = engine.create("Hero", Desc(model));
+  const std::vector<std::string> own = hero.clips();
+  CHECK(!own.empty());
+  CHECK(shareClips(engine, hero.id(), model, pack));
+  CHECK(hero.clips().size() > own.size());
+  hero.play("Running_A", 0.0f);
+  steps.step(5, [=, &engine]() mutable {
+    CHECK(unshareClips(engine, hero.id(), model, pack));
+    CHECK(hero.clips() == own); // while it plays: the entity goes on without it
+    const std::vector<ModelAnimation> left = readModelAnimations(model);
+    CHECK(left.size() == 1 && left[0].file == other); // the others stay
+    CHECK(!engine.removeAnimationClips(hero.id(), pack)); // gone already
+  });
+  steps.step(30, [=]() mutable { hero.play(own.front()); });
+  steps.step(5, [=, &engine]() mutable { // and it can come back
+    CHECK(shareClips(engine, hero.id(), model, pack));
+    CHECK(hero.clips().size() > own.size());
+  });
+}
+
+TEST_CASE(retarget_file_taken_out_leaves_its_names_to_the_others) {
+  const std::string folder = testing::tempDir("retarget_names_left");
+  const std::string first = folder + "/first.glb", second = folder + "/second.glb";
+  std::filesystem::copy_file(EngineConfig::resolveAsset(kKnight), first);
+  std::filesystem::copy_file(EngineConfig::resolveAsset(kKnight), second);
+  const std::shared_ptr<MeshAnimation> model = knight();
+  const size_t count = model->clips.size();
+  model->clips.clear();
+  CHECK(ClipSharing::addFrom(*model, first));
+  CHECK(ClipSharing::addFrom(*model, second)); // every name of its is taken
+  CHECK_EQ(model->clips.size(), count);
+  CHECK(ClipSharing::removeFrom(*model, first));
+  CHECK_EQ(model->clips.size(), count); // the second's
+  CHECK_EQ(model->sharedFrom.size(), size_t(1));
+  CHECK_EQ(model->sharedFrom[0].clips.size(), count);
+  CHECK(ClipSharing::removeFrom(*model, second));
+  CHECK(model->clips.empty());
+}
+
 // The editor's table goes by exact names, whatever a hand wrote; a bone chosen for one is no other's
 TEST_CASE(retarget_map_is_known_by_exact_names) {
   const auto original = knight();

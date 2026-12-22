@@ -235,6 +235,16 @@ bool Engine::addAnimationClips(Entity entity, const std::string &file, const Cli
   return added;
 }
 
+bool Engine::removeAnimationClips(Entity entity, const std::string &file) {
+  const Model *model = tryGet<Model>(entity);
+  MeshAnimation *animation =
+      model ? m_systemManager.getSystem<ResourceSystem>().getMesh(model->meshHandle).editAnimation() : nullptr;
+  if (!animation || !ClipSharing::removeFrom(*animation, file))
+    return false;
+  m_systemManager.getSystem<AnimationSystem>().clipsChanged();
+  return true;
+}
+
 std::vector<std::string> Engine::getAnimationBones(Entity entity) {
   std::vector<std::string> names;
   Entity modelEntity = has<Model>(entity) ? entity : -1;

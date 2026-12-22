@@ -75,4 +75,8 @@ Result add(MeshAnimation &target, const MeshAnimation &source, const Options &op
 // all of them "mixamo.com") is called after the file when it is the only one. False, with a warning, when the file
 // cannot be read, has no clips, or shares no bone with the model.
 bool addFrom(MeshAnimation &target, const std::string &file, const Options &options = {});
+
+// Takes out the clips a file gave. False when it gave none. The other files are read again: a clip of theirs that was not
+// added, its name being taken by one of these, now is.
+bool removeFrom(MeshAnimation &target, const std::string &file);
 } // namespace ClipSharing

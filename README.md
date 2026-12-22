@@ -1200,7 +1200,7 @@ are like its own: state machines, blends, layers, events, root motion and IK. Th
   (`mixamorig:Hips`, `Character1_Hips`) make no difference. What the names leave is matched by its part in the body, for the
   usual names of KayKit, Mixamo, Maya's HumanIK, 3ds Max's Biped and Unreal: hips, back, neck, head, shoulders, arms, hands,
   legs, feet. `bones` says which is which for the rest (its bone, then this model's; `null` leaves one out). The Animator
-  section lists what was found for each file, and changes it.
+  section lists what was found for each file, and changes it; **Remove its clips** there takes a file out again.
 - **One rig** (the names are enough, both rest in the same posture): keys are carried over as turns from the rest pose, so
   the bones' axes may differ. Movements of the hips and root scale with the skeleton; each bone keeps its own length.
 - **Different rigs**: poses are carried over, 30 or more a second. Arms and legs point where the source's do even if one
