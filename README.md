@@ -7,6 +7,8 @@
   </picture>
 </h1>
 
+### Build worlds that stand.
+
 **A complete 3D engine, built in C++.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -14,7 +16,8 @@
 [![CMake](https://img.shields.io/badge/CMake-3.14%2B-064F8C?logo=cmake)](https://cmake.org/)
 [![OpenGL](https://img.shields.io/badge/OpenGL-Rendering-5586A4?logo=opengl)](https://www.opengl.org/)
 
-Built on a robust **Entity-Component-System (ECS)** architecture with flexible rendering capabilities using OpenGL and SDL3.
+Shape your world in the editor, bring it to life in Lua or C++, and export a game of your own.<br/>
+Rendering, physics, animation, audio, navigation and UI come in the box. Open source, under the MIT License.
 
 [Features](#features) · [Architecture](#architecture) · [Installation](#installation) · [Usage](#usage) · [Contributing](#contributing)
 
@@ -50,9 +53,9 @@ Built on a robust **Entity-Component-System (ECS)** architecture with flexible r
 | Category                   | Description                                                                    |
 | -------------------------- | ------------------------------------------------------------------------------ |
 | **ECS Architecture**       | Sparse-set component pools: O(1) lookups, packed iteration, stable component addresses |
-| **App Base Class**         | Simple `App` interface with `setup()` and `update()` for clean game logic      |
-| **Generic Components**     | Any plain struct works as a component — no base class required                 |
-| **OpenGL Rendering**       | Modern graphics API integration with full shader support                       |
+| **App Base Class**         | A game is one class with `setup()` and `update()` |
+| **Generic Components**     | Any plain struct works as a component, with no base class |
+| **OpenGL Rendering**       | A forward renderer on OpenGL 4.1, on macOS, Windows and Linux, with your own GLSL shaders where you want them |
 | **Instanced Rendering**    | Models sharing mesh and material are drawn in one call, in the main and shadow passes |
 | **Levels of Detail**       | Meshes of 1000 triangles or more get up to three simplified versions when they load (meshoptimizer, kept in the mesh cache), and each model is drawn with the coarsest one whose error is under about a pixel on screen, in every pass; skinned models too. `engine.setLodBias`, `Model::lod`; see Levels of detail |
 | **Baked Lighting**         | A CPU path tracer bakes lightmaps (bounced light, direction, shadow masks) and light probe volumes from the static models; lights are Realtime, Mixed or Baked, and baked light follows flickering lights; see Baked lighting |
@@ -64,8 +67,8 @@ Built on a robust **Entity-Component-System (ECS)** architecture with flexible r
 | **Occlusion Culling**      | Models completely hidden behind large opaque geometry (walls, floors, pillars) are skipped in the camera's passes via a conservative CPU depth buffer, without affecting shadows or probes; `engine.setOcclusionCulling`, `Model::occluder`, `Model::occludable`; see Occlusion culling |
 | **PBR Material System**    | Per-submesh metallic-roughness materials (Cook-Torrance GGX) with base color, metallic-roughness, occlusion, normal, emission and height maps (parallax occlusion mapping); shared material files (`.mat.json`) with thumbnails, Make unique, Extract from glTF and texture sets matched by file name; see Material files |
 | **Shader Graph**           | A node editor for surface shaders (`.shadergraph.json`): about 45 nodes, edits shown live in the scene, Export GLSL; see Shader graph |
-| **Solid Color Fallback**   | Centralized solid color texture generation and caching for simple rendering    |
-| **Resource Caching**       | Automatic texture caching with handle-based resource management                |
+| **Solid Color Fallback**   | A model without a texture is drawn in a plain color, so a prototype needs no art |
+| **Resource Caching**       | Each texture is loaded once and shared through handles |
 | **Shadow Mapping**         | Cascaded sun shadows that follow the camera (3 cascades out to 80 units) and cube-map shadows for up to 8 point/spot lights at a time (`Light::castShadows`; each frame the most important visible ones get them), re-rendered only when something within the light's range moves; hardware-filtered PCF |
 | **Asset Loading**          | OBJ (Tiny_Obj) and glTF/GLB (tinygltf) with named parts, shared materials, background loading (`preloadModel`) and a binary mesh cache (`bin/cache/meshes`) |
 | **Texture Streaming**      | Textures converted once to GPU-compressed BC1/BC3 (BC5 for normal maps) with mipmaps, cached in `bin/cache/textures`, and uploaded over several frames, smallest mip first |
@@ -73,13 +76,13 @@ Built on a robust **Entity-Component-System (ECS)** architecture with flexible r
 | **Skybox**                 | Equirectangular panorama (png/jpg/hdr) behind the scene: `withSkybox(path, intensity, rotation)`, plus the scene's fog and ambient light; saved in scene files, editable in the Properties panel |
 | **HDR & Bloom**            | Lighting rendered in HDR, highlights rolled off instead of clipped, and bloom around emission and strong highlights (`F10`) |
 | **glTF Materials**         | Base color tint, alpha modes (opaque, mask, blend), double-sided and unlit (`KHR_materials_unlit`) materials |
-| **Camera System**          | Flexible camera control with quaternion-based rotations                        |
+| **Camera System**          | Perspective camera with quaternion rotations, driven from code, Lua or the editor |
 | **Camera Follow**          | A `CameraRig` component (or `camera.follow(entity, options)`) trails an entity from behind, with offset, look-ahead, smoothing and optional mouse / right-stick orbit; moved after physics so it does not jitter |
 | **Tags**                   | Labels on entities (`addTag`, `engine.findTagged`), saved in scenes and prefabs and edited in the Properties panel |
 | **Tweens & Coroutines**    | Animate position, rotation, scale or color (or a number) with easing curves in C++ and Lua; Lua also has `wait` inside coroutines (`engine.run`, `self:run`), all on game time |
 | **Input System**           | Keyboard, mouse and gamepads (SDL3), named actions and axes with bindings in code or a JSON file, gamepad rumble, text entry, mouse capture for mouse-look |
 | **Lighting System**        | Directional (up to 4), point, and spotlight types with intensity and cutoff controls, gamma-correct by default; clustered forward lighting handles up to 256 visible point/spot lights, each with a `range` (inverse-square-like falloff that is exactly 0 at the range); like Unity, Godot and Unreal a light is placed and aimed by its entity (its direction and offset are local, so a spot on a child entity turns with its parent) and has no ambient of its own |
-| **Transparency & Sorting** | Back-to-front sorting for transparent objects with opacity support             |
+| **Transparency & Sorting** | Transparent objects are drawn back to front, each with its own opacity |
 | **Audio**                  | 3D positioned sounds following the camera, one-shots, streamed music with a priority stack and crossfades, volume buses, sounds muffled behind walls, reverb zones (miniaudio); effects pause with `F7` |
 | **Game UI**                | Menus and HUD as RmlUi documents (HTML/CSS-like RML/RCSS) with data binding, transitions and animations; `F9` opens its debugger |
 | **Pause Menu**             | A ready-made menu (Resume, Options, Quit) on `Escape`, a document of your project written on the generic `pause_menu` data model: `engine.ui().pauseMenu(true)`, or `ui.pauseMenu(true)` in Lua; the player's options are the `settings` service |
@@ -114,7 +117,7 @@ Built on a robust **Entity-Component-System (ECS)** architecture with flexible r
 | **Behavior Tests**         | `tools/run_tests.py` runs Lua and C++ tests of the game API (entities, tags, timers, coroutines, tweens, camera, physics, navigation, saves, UI, input) in CI, headless under xvfb |
 | **Regression Tests**       | `tools/regression.py` compares screenshots and frame times of every example and scene with references, on repeatable `--deterministic` runs |
 | **Settings Panel**         | Every toggle with its key (`F1`–`F10`), time scale, camera FOV/speed, audio volumes, screenshots and render stats (draw calls, culled meshes, particles) |
-| **Scene Management**       | Entity lifecycle management and component composition                          |
+| **Scene Management**       | Entities are created, composed from components and destroyed through one API, in C++ and Lua |
 
 ---
 
@@ -122,7 +125,7 @@ Built on a robust **Entity-Component-System (ECS)** architecture with flexible r
 
 ## Architecture
 
-The engine is built on the **Entity-Component-System (ECS)** pattern, which separates data (components) from logic (systems) for maximum flexibility and performance.
+Keep is an **Entity-Component-System (ECS)** engine: components hold the data, systems hold the logic, and an entity is whatever components you give it.
 
 ```
 ┌────────────────────────────────────────────────────────┐
@@ -163,8 +166,8 @@ The engine is built on the **Entity-Component-System (ECS)** pattern, which sepa
 ## Prerequisites
 
 - **CMake** 3.14+
-- **C++ compiler** with modern standard support (C++17 or later recommended)
-- **OpenGL** compatible graphics driver
+- **C++17 compiler**
+- **OpenGL 4.1** graphics driver
 - **Git**
 
 ---
