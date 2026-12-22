@@ -21,6 +21,7 @@
 #include "foundation/core/random.h"
 #include "foundation/core/typeName.h"
 #include <cstdint>
+#include "rendering/resources/clipSharing.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/textureProcessing.h"
 #include "systems/animationGraph.h"
@@ -219,6 +220,19 @@ std::vector<std::string> Engine::getAnimationClips(Entity entity) {
     for (const AnimationClip &clip : animation->clips)
       names.push_back(clip.name);
   return names;
+}
+
+bool Engine::addAnimationClips(Entity entity, const std::string &file) {
+  const Model *model = tryGet<Model>(entity);
+  MeshAnimation *animation =
+      model ? m_systemManager.getSystem<ResourceSystem>().getMesh(model->meshHandle).editAnimation() : nullptr;
+  if (!animation) {
+    LOG_W("[Engine] addAnimationClips: entity %d has no animated model", entity);
+    return false;
+  }
+  const bool added = ClipSharing::addFrom(*animation, file);
+  m_systemManager.getSystem<AnimationSystem>().clipsChanged();
+  return added;
 }
 
 std::vector<std::string> Engine::getAnimationBones(Entity entity) {

@@ -64,6 +64,7 @@ ENGINE_ALIASES = {
     "instantiate": "spawn",  # spawn is the same call for the game API, returning a handle
     "playAnimation": "Entity.play",
     "getAnimationClips": "Entity.clips",
+    "addAnimationClips": "Entity.addClips",
     "getAnimationBones": "Entity.bones",
     "setAnimator": "Entity.setAnimator",
     "setAnimationParam": "Entity.setParam",

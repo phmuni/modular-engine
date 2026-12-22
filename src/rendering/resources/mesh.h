@@ -185,6 +185,7 @@ struct MeshAnimation {
   mutable std::vector<std::vector<NodePose>> firstFrames;
   // Each clip's starting point for sampling: the rest pose with the clip's constant channels laid over it. The same.
   mutable std::vector<std::vector<NodePose>> clipBases;
+  std::vector<std::string> sharedFrom; // the files whose clips were added to its own (ClipSharing)
   int findClip(std::string_view name) const {
     for (size_t i = 0; i < clips.size(); ++i)
       if (clips[i].name == name)
@@ -263,7 +264,7 @@ private:
   uint64_t m_collisionId = 0; // see collisionId
   // Skinned or animated meshes: joint indices and weights (vertex attributes 11 and 12), and the skeleton and clips
   GLuint m_skinVBO = 0;
-  std::shared_ptr<const MeshAnimation> m_animation;
+  std::shared_ptr<MeshAnimation> m_animation;
   static void buildCollisionGeometry(MeshData &data, const std::vector<glm::vec3> &positions);
   // How many indices the original (level 0) triangles take: the simplified levels come after them
   static uint32_t baseIndexCount(const MeshData &data);
@@ -307,6 +308,8 @@ public:
 
   // Reads the file and decodes its textures (embedded and external) without touching OpenGL; safe on any thread
   static MeshData parse(std::string filename);
+  // Only the skeleton and the clips of a glTF file (no meshes, no images); null when it cannot be read. Any thread.
+  static std::shared_ptr<MeshAnimation> parseAnimation(std::string filename);
   // Creates the GL buffers and textures; main thread only. Leaves data.externalImages for the texture cache.
   void upload(MeshData &data);
   ~Mesh();
@@ -397,6 +400,8 @@ public:
   uint64_t collisionId() const { return m_collisionId; }
   // Skinned or animated: drawn with its joints' matrices (see AnimationSystem); null for static meshes
   const MeshAnimation *getAnimation() const { return m_animation.get(); }
+  // To add clips to it (ClipSharing), on the main thread and not while posing; AnimationSystem::clipsChanged after it
+  MeshAnimation *editAnimation() { return m_animation.get(); }
   bool isSkinned() const { return m_animation != nullptr; }
 
   // Lightmaps (static meshes). The triangles as they are on the GPU now; main thread only.

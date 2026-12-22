@@ -1,6 +1,8 @@
 // Mesh class core: buffer management and loader dispatch by file extension.
 
 #include "rendering/resources/mesh.h"
+#include "rendering/resources/clipSharing.h"
+#include "rendering/resources/modelExtract.h"
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
 #include "rendering/resources/material.h"
@@ -70,7 +72,7 @@ MeshData Mesh::parse(std::string filename) {
     loaded = parseOBJ(normalized, data);
     if (!loaded) {
       data = MeshData{};
-      loaded = parseGLB(std::move(normalized), data);
+      loaded = parseGLB(normalized, data);
     }
     if (loaded)
       generateLods(data);
@@ -80,6 +82,10 @@ MeshData Mesh::parse(std::string filename) {
     LOG_E("[Mesh] Failed to load: %s", originalFilename.c_str());
     return MeshData{};
   }
+
+  if (data.animation) // `<model>.import.json` may name files whose clips it plays too
+    for (const std::string &file : readModelAnimations(normalized))
+      ClipSharing::addFrom(*data.animation, file);
 
   // Where the vertices are at rest: an animated model's sit in their joints' spaces until skinned
   std::vector<glm::vec3> rest(data.vertices.size());

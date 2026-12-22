@@ -712,6 +712,8 @@ std::vector<std::string> GameEntity::clips() const {
   return m_engine ? m_engine->getAnimationClips(m_id) : std::vector<std::string>();
 }
 
+bool GameEntity::addClips(const std::string &file) { return m_engine && m_engine->addAnimationClips(m_id, file); }
+
 bool GameEntity::bakeCubemap() { return m_engine && m_engine->bakeCubemap(m_id); }
 
 bool GameEntity::refreshCubemap() { return m_engine && m_engine->refreshCubemap(m_id); }

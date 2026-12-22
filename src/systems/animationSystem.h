@@ -72,6 +72,12 @@ public:
   void forgetGraph(const std::string &path) { m_graphs.erase(path); }
   // Gives the running machines of this file the value of a parameter the window renamed in it, so it survives the rename
   void renameParameter(const std::string &path, const std::string &from, const std::string &to);
+  // A model got more clips (Engine::addAnimationClips): what was worked out from its clips, and where they are, is
+  // forgotten
+  void clipsChanged() {
+    m_rootChannels.clear();
+    m_rootNodes.clear();
+  }
   // The length in seconds of a clip of the entity's model (0 when it has none): the Animator window's progress bar
   float clipDuration(Entity entity, const std::string &clip) const;
   // Puts the entity's state machine in its default state if it has not started (the Animator is added if needed)

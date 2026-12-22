@@ -342,11 +342,10 @@ int32_t readExternalFile(uint8_t **outData, uint64_t *outSize, const char *path,
 }
 
 void freeExternalFile(uint8_t *data, uint64_t, void *) { std::free(data); }
-} // namespace
 
-bool Mesh::parseGLB(std::string filename, MeshData &data) {
-
-  std::string normalized = PathUtils::normalizeSeparators(std::move(filename));
+// Reads and parses the file. `normalized` (its path) is completed with the extension when it has none; `fileData` must outlive `model`.
+bool openGltf(std::string &normalized, std::string &baseDir, std::vector<uint8_t> &fileData, tinygltf3::Model &model) {
+  normalized = PathUtils::normalizeSeparators(std::move(normalized));
   if (!PathUtils::hasExtension(normalized) || !std::filesystem::exists(normalized)) {
     std::string base = std::string(PathUtils::stripExtension(normalized));
     std::string withGlb = base + ".glb";
@@ -365,7 +364,7 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
 
   std::filesystem::path filePath(normalized);
   std::filesystem::path basePath = filePath.parent_path();
-  data.baseDir = basePath.empty() ? std::string("./") : PathUtils::normalizeSeparators(basePath.string()) + "/";
+  baseDir = basePath.empty() ? std::string("./") : PathUtils::normalizeSeparators(basePath.string()) + "/";
 
   std::ifstream file(normalized, std::ios::binary);
   if (!file) {
@@ -381,23 +380,22 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
   }
   file.seekg(0, std::ios::beg);
 
-  std::vector<uint8_t> fileData(static_cast<size_t>(fileSize));
+  fileData.resize(static_cast<size_t>(fileSize));
   if (!file.read(reinterpret_cast<char *>(fileData.data()), fileSize)) {
     LOG_E("[Mesh] Failed to read GLB: %s", normalized.c_str());
     return false;
   }
 
-  tinygltf3::Model model;
   tinygltf3::ErrorStack errors;
   tg3_parse_options options;
   tg3_parse_options_init(&options);
-  ExternalFiles externalFiles{data.baseDir, std::filesystem::u8path(data.baseDir)};
+  ExternalFiles externalFiles{baseDir, std::filesystem::u8path(baseDir)};
   options.fs.read_file = readExternalFile;
   options.fs.free_file = freeExternalFile;
   options.fs.user_data = &externalFiles;
 
   tg3_error_code parseResult = tg3_parse_auto(model.get(), errors.get(), fileData.data(), static_cast<uint64_t>(fileData.size()),
-                                              data.baseDir.c_str(), static_cast<uint32_t>(data.baseDir.size()), &options);
+                                              baseDir.c_str(), static_cast<uint32_t>(baseDir.size()), &options);
   if (parseResult != TG3_OK) {
     for (uint32_t i = 0; i < errors.count(); ++i) {
       const tg3_error_entry *entry = errors.entry(i);
@@ -433,6 +431,141 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
       LOG_W("[Mesh] %s uses the glTF extension %s, which is ignored", normalized.c_str(),
             toStdString(gltf->extensions_used[i]).c_str());
   }
+  return true;
+}
+
+// The node tree as a skeleton, with the skins' joints and the clips. `skinJointOffset`: where each skin's joints begin.
+std::shared_ptr<MeshAnimation> readAnimation(const tg3_model *gltf, std::vector<int> &skinJointOffset) {
+  skinJointOffset.assign(gltf->skins_count, 0);
+  auto animation = std::make_shared<MeshAnimation>();
+  Skeleton &skeleton = animation->skeleton;
+  skeleton.nodes.resize(gltf->nodes_count);
+  for (uint32_t i = 0; i < gltf->nodes_count; ++i) {
+    const tg3_node &node = gltf->nodes[i];
+    const NodePose pose = nodePose(node);
+    skeleton.nodes[i].name = toStdString(node.name);
+    skeleton.nodes[i].translation = pose.translation;
+    skeleton.nodes[i].rotation = pose.rotation;
+    skeleton.nodes[i].scale = pose.scale;
+  }
+  for (uint32_t i = 0; i < gltf->nodes_count; ++i) {
+    const tg3_node &node = gltf->nodes[i];
+    for (uint32_t c = 0; c < node.children_count; ++c) {
+      const int32_t child = node.children ? node.children[c] : -1;
+      if (child >= 0 && child < static_cast<int32_t>(gltf->nodes_count))
+        skeleton.nodes[child].parent = static_cast<int>(i);
+    }
+  }
+  // Parents before children: breadth first from the roots
+  for (uint32_t i = 0; i < gltf->nodes_count; ++i)
+    if (skeleton.nodes[i].parent < 0)
+      skeleton.order.push_back(static_cast<int>(i));
+  std::vector<std::vector<int>> childrenOf(gltf->nodes_count); // in node order, as the scan before this listed them
+  for (uint32_t i = 0; i < gltf->nodes_count; ++i)
+    if (skeleton.nodes[i].parent >= 0)
+      childrenOf[skeleton.nodes[i].parent].push_back(static_cast<int>(i));
+  for (size_t k = 0; k < skeleton.order.size() && skeleton.order.size() <= gltf->nodes_count; ++k)
+    for (int child : childrenOf[skeleton.order[k]])
+      skeleton.order.push_back(child);
+
+  // A skin needs nodes for its joints; without any, no mesh is reached either
+  for (uint32_t s = 0; s < gltf->skins_count && gltf->nodes_count > 0; ++s) {
+    const tg3_skin &skin = gltf->skins[s];
+    skinJointOffset[s] = static_cast<int>(skeleton.jointNodes.size());
+    const tg3_accessor *inverseBinds = skin.inverse_bind_matrices >= 0 &&
+                                               skin.inverse_bind_matrices < static_cast<int32_t>(gltf->accessors_count)
+                                           ? &gltf->accessors[skin.inverse_bind_matrices]
+                                           : nullptr;
+    const AccessorView binds = makeAccessorView(*gltf, inverseBinds);
+    for (uint32_t j = 0; j < skin.joints_count; ++j) {
+      const int32_t jointNode = skin.joints ? skin.joints[j] : 0;
+      if (jointNode < 0 || jointNode >= static_cast<int32_t>(gltf->nodes_count))
+        LOG_W("[Mesh] GLB skin %u joint %u names node %d, which does not exist", s, j, jointNode);
+      skeleton.jointNodes.push_back(jointNode >= 0 && jointNode < static_cast<int32_t>(gltf->nodes_count) ? jointNode
+                                                                                                         : 0);
+      glm::mat4 inverseBind(1.0f);
+      if (binds.valid() && j < binds.count && binds.componentType == TG3_COMPONENT_TYPE_FLOAT) {
+        const uint8_t *element = binds.base + j * binds.stride;
+        for (int k = 0; k < 16; ++k)
+          inverseBind[k / 4][k % 4] = readPod<float>(element + k * sizeof(float));
+      }
+      skeleton.inverseBind.push_back(inverseBind);
+    }
+  }
+
+  animation->skinJointCount = skeleton.jointNodes.size(); // rigid pieces get their joints after these
+
+  // Clips: channels of translation, rotation and scale (morph weights are not supported)
+  for (uint32_t a = 0; a < gltf->animations_count; ++a) {
+    const tg3_animation &source = gltf->animations[a];
+    AnimationClip clip;
+    clip.name = toStdString(source.name);
+    if (clip.name.empty())
+      clip.name = "animation " + std::to_string(a);
+    for (uint32_t c = 0; c < source.channels_count; ++c) {
+      const tg3_animation_channel &channelSource = source.channels[c];
+      const std::string path = toStdString(channelSource.target.path);
+      if (channelSource.sampler < 0 || channelSource.sampler >= static_cast<int32_t>(source.samplers_count) ||
+          channelSource.target.node < 0 || channelSource.target.node >= static_cast<int32_t>(gltf->nodes_count) ||
+          (path != "translation" && path != "rotation" && path != "scale"))
+        continue;
+      const tg3_animation_sampler &sampler = source.samplers[channelSource.sampler];
+      if (sampler.input < 0 || sampler.output < 0 || sampler.input >= static_cast<int32_t>(gltf->accessors_count) ||
+          sampler.output >= static_cast<int32_t>(gltf->accessors_count))
+        continue;
+      AnimationChannel channel;
+      channel.node = channelSource.target.node;
+      channel.path = path == "translation" ? AnimationChannel::Path::Translation
+                     : path == "rotation"  ? AnimationChannel::Path::Rotation
+                                           : AnimationChannel::Path::Scale;
+      const std::string interpolation = toStdString(sampler.interpolation);
+      channel.interpolation = interpolation == "STEP"          ? AnimationChannel::Interpolation::Step
+                              : interpolation == "CUBICSPLINE" ? AnimationChannel::Interpolation::CubicSpline
+                                                               : AnimationChannel::Interpolation::Linear;
+      const AccessorView times = makeAccessorView(*gltf, &gltf->accessors[sampler.input]);
+      const AccessorView values = makeAccessorView(*gltf, &gltf->accessors[sampler.output]);
+      std::vector<float> keyTimes;
+      keyTimes.reserve(times.count);
+      for (size_t k = 0; k < times.count; ++k)
+        keyTimes.push_back(times.read<1>(k).x);
+      for (size_t k = 0; k < values.count; ++k)
+        channel.values.push_back(values.read<4>(k));
+      const size_t perKey = channel.interpolation == AnimationChannel::Interpolation::CubicSpline ? 3 : 1;
+      if (keyTimes.empty() || channel.values.size() < keyTimes.size() * perKey)
+        continue;
+      clip.addChannel(std::move(channel), std::move(keyTimes));
+    }
+    animation->clips.push_back(std::move(clip));
+  }
+  return animation;
+}
+
+void restPose(MeshAnimation &animation) {
+  animation.restPose = SkeletonPose::rest(animation.skeleton);
+  SkeletonPose::jointMatrices(animation.skeleton, animation.restPose, animation.restGlobals, animation.restJointMatrices);
+}
+} // namespace
+
+std::shared_ptr<MeshAnimation> Mesh::parseAnimation(std::string filename) {
+  std::string baseDir;
+  std::vector<uint8_t> fileData;
+  tinygltf3::Model model;
+  if (!openGltf(filename, baseDir, fileData, model))
+    return nullptr;
+  std::vector<int> skinJointOffset;
+  std::shared_ptr<MeshAnimation> animation = readAnimation(model.get(), skinJointOffset);
+  restPose(*animation);
+  return animation;
+}
+
+bool Mesh::parseGLB(std::string filename, MeshData &data) {
+  std::string normalized = std::move(filename);
+  std::vector<uint8_t> fileData;
+  tinygltf3::Model model;
+  if (!openGltf(normalized, data.baseDir, fileData, model))
+    return false;
+  const tg3_model *gltf = model.get();
+
   // Images used as normal maps are processed as normals (BC5); metallic-roughness and occlusion images hold values,
   // not colors (Data: never compressed); the rest are colors
   std::vector<TextureKind> imageKinds(gltf->images_count, TextureKind::Color);
@@ -515,111 +648,9 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
   // Animated models (skins or animations): the node tree becomes a skeleton, and vertices stay in the space of the
   // joints that move them instead of being placed once
   const bool animated = gltf->skins_count > 0 || gltf->animations_count > 0;
-  std::shared_ptr<MeshAnimation> animation;
   std::vector<int> rigidJoint(gltf->nodes_count, -1); // the joint a node's unskinned parts follow
-  std::vector<int> skinJointOffset(gltf->skins_count, 0);
-  if (animated) {
-    animation = std::make_shared<MeshAnimation>();
-    Skeleton &skeleton = animation->skeleton;
-    skeleton.nodes.resize(gltf->nodes_count);
-    for (uint32_t i = 0; i < gltf->nodes_count; ++i) {
-      const tg3_node &node = gltf->nodes[i];
-      const NodePose pose = nodePose(node);
-      skeleton.nodes[i].name = toStdString(node.name);
-      skeleton.nodes[i].translation = pose.translation;
-      skeleton.nodes[i].rotation = pose.rotation;
-      skeleton.nodes[i].scale = pose.scale;
-    }
-    for (uint32_t i = 0; i < gltf->nodes_count; ++i) {
-      const tg3_node &node = gltf->nodes[i];
-      for (uint32_t c = 0; c < node.children_count; ++c) {
-        const int32_t child = node.children ? node.children[c] : -1;
-        if (child >= 0 && child < static_cast<int32_t>(gltf->nodes_count))
-          skeleton.nodes[child].parent = static_cast<int>(i);
-      }
-    }
-    // Parents before children: breadth first from the roots
-    for (uint32_t i = 0; i < gltf->nodes_count; ++i)
-      if (skeleton.nodes[i].parent < 0)
-        skeleton.order.push_back(static_cast<int>(i));
-    std::vector<std::vector<int>> childrenOf(gltf->nodes_count); // in node order, as the scan before this listed them
-    for (uint32_t i = 0; i < gltf->nodes_count; ++i)
-      if (skeleton.nodes[i].parent >= 0)
-        childrenOf[skeleton.nodes[i].parent].push_back(static_cast<int>(i));
-    for (size_t k = 0; k < skeleton.order.size() && skeleton.order.size() <= gltf->nodes_count; ++k)
-      for (int child : childrenOf[skeleton.order[k]])
-        skeleton.order.push_back(child);
-
-    // A skin needs nodes for its joints; without any, no mesh is reached either
-    for (uint32_t s = 0; s < gltf->skins_count && gltf->nodes_count > 0; ++s) {
-      const tg3_skin &skin = gltf->skins[s];
-      skinJointOffset[s] = static_cast<int>(skeleton.jointNodes.size());
-      const tg3_accessor *inverseBinds = skin.inverse_bind_matrices >= 0 &&
-                                                 skin.inverse_bind_matrices < static_cast<int32_t>(gltf->accessors_count)
-                                             ? &gltf->accessors[skin.inverse_bind_matrices]
-                                             : nullptr;
-      const AccessorView binds = makeAccessorView(*gltf, inverseBinds);
-      for (uint32_t j = 0; j < skin.joints_count; ++j) {
-        const int32_t jointNode = skin.joints ? skin.joints[j] : 0;
-        if (jointNode < 0 || jointNode >= static_cast<int32_t>(gltf->nodes_count))
-          LOG_W("[Mesh] GLB skin %u joint %u names node %d, which does not exist", s, j, jointNode);
-        skeleton.jointNodes.push_back(jointNode >= 0 && jointNode < static_cast<int32_t>(gltf->nodes_count) ? jointNode
-                                                                                                           : 0);
-        glm::mat4 inverseBind(1.0f);
-        if (binds.valid() && j < binds.count && binds.componentType == TG3_COMPONENT_TYPE_FLOAT) {
-          const uint8_t *element = binds.base + j * binds.stride;
-          for (int k = 0; k < 16; ++k)
-            inverseBind[k / 4][k % 4] = readPod<float>(element + k * sizeof(float));
-        }
-        skeleton.inverseBind.push_back(inverseBind);
-      }
-    }
-
-    animation->skinJointCount = skeleton.jointNodes.size(); // rigid pieces get their joints after these
-
-    // Clips: channels of translation, rotation and scale (morph weights are not supported)
-    for (uint32_t a = 0; a < gltf->animations_count; ++a) {
-      const tg3_animation &source = gltf->animations[a];
-      AnimationClip clip;
-      clip.name = toStdString(source.name);
-      if (clip.name.empty())
-        clip.name = "animation " + std::to_string(a);
-      for (uint32_t c = 0; c < source.channels_count; ++c) {
-        const tg3_animation_channel &channelSource = source.channels[c];
-        const std::string path = toStdString(channelSource.target.path);
-        if (channelSource.sampler < 0 || channelSource.sampler >= static_cast<int32_t>(source.samplers_count) ||
-            channelSource.target.node < 0 || channelSource.target.node >= static_cast<int32_t>(gltf->nodes_count) ||
-            (path != "translation" && path != "rotation" && path != "scale"))
-          continue;
-        const tg3_animation_sampler &sampler = source.samplers[channelSource.sampler];
-        if (sampler.input < 0 || sampler.output < 0 || sampler.input >= static_cast<int32_t>(gltf->accessors_count) ||
-            sampler.output >= static_cast<int32_t>(gltf->accessors_count))
-          continue;
-        AnimationChannel channel;
-        channel.node = channelSource.target.node;
-        channel.path = path == "translation" ? AnimationChannel::Path::Translation
-                       : path == "rotation"  ? AnimationChannel::Path::Rotation
-                                             : AnimationChannel::Path::Scale;
-        const std::string interpolation = toStdString(sampler.interpolation);
-        channel.interpolation = interpolation == "STEP"          ? AnimationChannel::Interpolation::Step
-                                : interpolation == "CUBICSPLINE" ? AnimationChannel::Interpolation::CubicSpline
-                                                                 : AnimationChannel::Interpolation::Linear;
-        const AccessorView times = makeAccessorView(*gltf, &gltf->accessors[sampler.input]);
-        const AccessorView values = makeAccessorView(*gltf, &gltf->accessors[sampler.output]);
-        std::vector<float> keyTimes;
-        keyTimes.reserve(times.count);
-        for (size_t k = 0; k < times.count; ++k)
-          keyTimes.push_back(times.read<1>(k).x);
-        for (size_t k = 0; k < values.count; ++k)
-          channel.values.push_back(values.read<4>(k));
-        const size_t perKey = channel.interpolation == AnimationChannel::Interpolation::CubicSpline ? 3 : 1;
-        if (keyTimes.empty() || channel.values.size() < keyTimes.size() * perKey)
-          continue;
-        clip.addChannel(std::move(channel), std::move(keyTimes));
-      }
-      animation->clips.push_back(std::move(clip));
-    }
-  }
+  std::vector<int> skinJointOffset;
+  const std::shared_ptr<MeshAnimation> animation = animated ? readAnimation(gltf, skinJointOffset) : nullptr;
   // An unskinned mesh node of an animated model becomes a joint of its own
   auto jointForNode = [&](int32_t nodeIndex) {
     if (rigidJoint[nodeIndex] < 0) {
@@ -870,10 +901,8 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
 
   if (animation) {
     // The rest pose, for bounds, picking and entities without an Animator
-    animation->restPose = SkeletonPose::rest(animation->skeleton);
-    SkeletonPose::jointMatrices(animation->skeleton, animation->restPose, animation->restGlobals,
-                                animation->restJointMatrices);
-    data.animation = std::move(animation);
+    restPose(*animation);
+    data.animation = animation;
   }
 
   if (vertices.empty() || indices.empty()) {

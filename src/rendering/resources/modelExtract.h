@@ -31,6 +31,13 @@ ExtractResult extractModel(ResourceSystem &resources, const std::string &modelPa
 // Reads `<modelDiskPath>.import.json` if present. Returns an empty list if absent or invalid.
 std::vector<ModelImportEntry> readModelImport(const std::string &modelDiskPath);
 
+// The files whose animation clips the model plays besides its own: the import file's "animations" (paths relative to
+// assets/), see ClipSharing
+std::vector<std::string> readModelAnimations(const std::string &modelDiskPath);
+// Adds one to the import file, or takes it out, keeping all else in it (the file is made if needed). False when it cannot
+// be written.
+bool setModelAnimation(const std::string &modelDiskPath, const std::string &file, bool used);
+
 // Matches entries from `<modelDiskPath>.import.json` against a model's source materials (index+name first, else name
 // alone; unmatched entries log one warning and are skipped). Returns sourceMaterialIndex -> material file path.
 std::unordered_map<int, std::string> resolveModelImport(const std::string &modelDiskPath,

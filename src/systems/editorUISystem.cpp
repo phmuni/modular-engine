@@ -34,6 +34,7 @@
 #include "components/tags.h"
 #include "components/transform.h"
 #include "foundation/core/engine.h"
+#include "rendering/resources/modelExtract.h"
 #include "foundation/core/logger.h"
 #include "systems/animationGraph.h"
 #include "systems/animationSystem.h"
@@ -5536,6 +5537,27 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
           ImGui::Checkbox("Playing##anim", &animator.playing);
           ImGui::SameLine();
           ImGui::Checkbox("Loop##anim", &animator.loop);
+        }
+        // Clips of another file with the same bones, noted in the model's import file
+        if (animation) {
+          const std::string modelPath(systemManager.getSystem<ResourceSystem>().getMeshPath(model->meshHandle));
+          for (const std::string &file : animation->sharedFrom)
+            ImGui::TextDisabled("+ %s", file.substr(file.rfind('/') + 1).c_str());
+          ImGui::Button("Drop a model here to share its clips##anim", ImVec2(-1.0f, 0.0f));
+          if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Every entity of this model gets the clips of a model with the same bone names.\n"
+                              "Saved in %s.import.json", modelPath.substr(modelPath.rfind('/') + 1).c_str());
+          if (ImGui::BeginDragDropTarget()) {
+            const ImGuiPayload *asset = ImGui::GetDragDropPayload();
+            if (asset && asset->IsDataType(AssetBrowser::kPayload) && asset->Data &&
+                AssetBrowser::classify(static_cast<const char *>(asset->Data)) == AssetBrowser::Kind::Model)
+              if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload(AssetBrowser::kPayload)) {
+                const std::string file = static_cast<const char *>(payload->Data);
+                if (engine.addAnimationClips(selectedEntity, file) && !setModelAnimation(modelPath, file, true))
+                  LOG_W("[Editor] could not write %s.import.json", modelPath.c_str());
+              }
+            ImGui::EndDragDropTarget();
+          }
         }
       }
     }

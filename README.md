@@ -1179,6 +1179,26 @@ texels per joint), so any number of joints per model is animated, limited only b
 `GL_MAX_TEXTURE_BUFFER_SIZE` holds for all the models of a frame (at least 21845 joints; a model that does not fit is
 drawn in its rest pose and logged once). Morph targets are not supported.
 
+#### Clips shared between models
+
+A model can play the clips of another file whose skeleton has the same bone names, so a family of characters needs one pack
+of animations instead of a copy in each. Name the files in `<model>.import.json`, beside the model, and they are read with
+it, in the background (dropping a model on the Animator section of the Properties panel writes this):
+
+```json
+{ "animations": ["models/packs/melee.glb"] }
+```
+
+or add them while the game loads, with `hero:addClips("models/packs/melee.glb")` (C++: `hero.addClips(...)`). Every entity of
+the model has them from then on, and they are like its own: state machines, blends, layers, events, root motion and IK.
+
+- Bones are matched by name; case, separators (`upperarm.l`, `UpperArm_L`) and a prefix (`mixamorig:Hips`) make no
+  difference. Rigs that call their bones by different names are not matched.
+- Turns are carried over as turns from the rest pose, so the bones' axes may differ, but both models must rest in the same
+  posture and face the same way. Movements of the hips and root scale with the skeleton; each bone keeps its own length.
+- A clip with a name the model already has is not added. Bones that only one of the two has are left alone, and the log
+  says how many matched.
+
 ### Animation state machines
 
 An `AnimationStateMachine` component drives an entity's `Animator` from a JSON file: states that play a clip (or a blend

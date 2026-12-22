@@ -104,22 +104,63 @@ bool parseGltfFile(const std::string &diskPath, tinygltf3::Model &outModel) {
 }
 } // namespace
 
-std::vector<ModelImportEntry> readModelImport(const std::string &modelDiskPath) {
-  std::vector<ModelImportEntry> entries;
-  if (modelDiskPath.empty())
-    return entries;
+namespace {
+// The import file's contents; null when there is none or it is not one (which is logged)
+json readImportFile(const std::string &modelDiskPath) {
   const std::string importPath = modelDiskPath + ".import.json";
   std::error_code ec;
-  if (!fs::exists(importPath, ec))
-    return entries;
+  if (modelDiskPath.empty() || !fs::exists(importPath, ec))
+    return nullptr;
   std::ifstream in(importPath);
   if (!in)
-    return entries;
-  const json data = json::parse(in, nullptr, false);
-  if (data.is_discarded() || !data.is_object() || !data.contains("materials") || !data["materials"].is_array()) {
-    LOG_W("[Material] %s is not a valid model import file; ignored", importPath.c_str());
-    return entries;
+    return nullptr;
+  json data = json::parse(in, nullptr, false);
+  const auto listOrNothing = [&](const char *key) { return !data.contains(key) || data[key].is_array(); };
+  if (data.is_discarded() || !data.is_object() || !listOrNothing("materials") || !listOrNothing("animations") ||
+      (!data.contains("materials") && !data.contains("animations"))) {
+    LOG_W("[Resources] %s is not a valid model import file; ignored", importPath.c_str());
+    return nullptr;
   }
+  return data;
+}
+} // namespace
+
+std::vector<std::string> readModelAnimations(const std::string &modelDiskPath) {
+  std::vector<std::string> files;
+  const json data = readImportFile(modelDiskPath);
+  if (data.is_object() && data.contains("animations"))
+    for (const json &file : data["animations"])
+      if (file.is_string() && !file.get<std::string>().empty())
+        files.push_back(file.get<std::string>());
+  return files;
+}
+
+bool setModelAnimation(const std::string &modelDiskPath, const std::string &file, bool used) {
+  json data = readImportFile(modelDiskPath);
+  std::error_code ec;
+  if (!data.is_object()) {
+    if (fs::exists(modelDiskPath + ".import.json", ec))
+      return false; // someone's file, that does not read: not ours to write over
+    data = json::object();
+  }
+  json files = json::array();
+  if (data.contains("animations"))
+    for (const json &existing : data["animations"])
+      if (existing != json(file))
+        files.push_back(existing);
+  if (used)
+    files.push_back(file);
+  data["format"] = kImportFormat;
+  data["version"] = kImportVersion;
+  data["animations"] = std::move(files);
+  return MaterialFile::writeJsonFile(modelDiskPath + ".import.json", data);
+}
+
+std::vector<ModelImportEntry> readModelImport(const std::string &modelDiskPath) {
+  std::vector<ModelImportEntry> entries;
+  const json data = readImportFile(modelDiskPath);
+  if (!data.is_object() || !data.contains("materials"))
+    return entries;
   for (const json &item : data["materials"]) {
     if (!item.is_object() || !item.contains("file") || !item["file"].is_string())
       continue;
@@ -355,7 +396,9 @@ ExtractResult extractModel(ResourceSystem &resources, const std::string &modelPa
   }
 
   // Write the link file `<model>.import.json`
-  json importJson;
+  json importJson = readImportFile(modelDiskPath); // what else it holds stays
+  if (!importJson.is_object())
+    importJson = json::object();
   importJson["format"] = kImportFormat;
   importJson["version"] = kImportVersion;
   json matArray = json::array();

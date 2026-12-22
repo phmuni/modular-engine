@@ -573,6 +573,7 @@ void LuaBindings::bindEntity() {
                loop.value_or(true));
       },
       "clips", [](GameEntity &e) { return sol::as_table(e.clips()); },
+      "addClips", &GameEntity::addClips,
       // Animation state machines (see the README): the JSON file, parameters (a number or a boolean), triggers and
       // the state it is in
       // Cubemaps: bake to the file, capture again in memory, whether it is out of date

@@ -306,6 +306,8 @@ public:
   void play(const std::string &clip, float fadeSeconds = kDefaultFade, bool loop = true,
             const RootMotion &rootMotion = RootMotion());
   std::vector<std::string> clips() const;
+  // The clips of another file with the same bones, for its model (see Engine::addAnimationClips)
+  bool addClips(const std::string &file);
   // Animation state machine: its definition file (relative to assets/; see the README), parameters, triggers and
   // state. setAnimator("") removes it. A manual play() takes the Animator over until the machine's next state change.
   void setAnimator(const std::string &path);

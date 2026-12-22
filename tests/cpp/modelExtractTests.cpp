@@ -174,9 +174,11 @@ TEST_CASE(extract_again_keeps_edited_files) {
   const std::string glb = copyPineGlb("extract_again");
   const fs::path dir = fs::path(glb).parent_path();
 
+  CHECK(setModelAnimation(glb, "models/pack.glb", true));
   const ExtractResult first = extractModel(resourcesOf(engine), glb);
   CHECK_EQ(first.materialsWritten, 2);
   CHECK_EQ(first.texturesWritten, 2);
+  CHECK_EQ(readModelAnimations(glb).size(), size_t(1)); // what else the import file holds stays
 
   // Hand-edit the first material file and delete one extracted texture
   const auto entries = readModelImport(glb);
