@@ -48,6 +48,8 @@ PACKAGES = [
     ("xatlas", "MIT License", "xatlas", ["LICENSE"],
      "Includes code of thekla_atlas (Copyright (c) 2013 Thekla, Inc; Copyright NVIDIA Corporation 2006 -- Ignacio "
      "Castano) and Fast-BVH (Copyright (c) 2012 Brandon Pelfrey), both under the same MIT License."),
+    ("ufbx", "MIT License", "ufbx", [("LICENSE", r"^ALTERNATIVE A - MIT", r"^SOFTWARE\.$")],
+     "Used under the MIT License, one of the two it offers."),
     ("Lua", "MIT License", "lua", [("lua.h", r"^\* Copyright \(C\) 1994", r"^\* SOFTWARE OR THE USE")], ""),
     ("sol2", "MIT License", "sol2", ["LICENSE.txt"], ""),
     ("miniaudio", "MIT No Attribution", "miniaudio", ["LICENSE"],

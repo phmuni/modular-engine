@@ -6,10 +6,13 @@
 //   a .gltf         into a folder named after it, with the buffers and images its "uri"s name (kept where they are
 //                   relative to it, so the links still hold)
 //   an .obj         into a folder named after it, with its .mtl files and the textures they name
+//   an .fbx         turned into a .glb called like it, with its textures inside (fbxToGlb.h); the .fbx stays outside. One
+//                   in a dropped folder is turned into a .glb where it would have been.
 //   anything else   the file alone
 //
 // A file the same as one already there (same name, same bytes) is not copied again; one with the name of another is
-// copied as "<name> 2" (3, ...). Something already inside the assets folder is not copied: it is used where it is.
+// copied as "<name> 2" (3, ...). Something already inside the assets folder is not copied: it is used where it is
+// (an .fbx gets its .glb beside it).
 
 #include <string>
 #include <vector>

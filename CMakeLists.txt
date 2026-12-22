@@ -137,6 +137,13 @@ CPMAddPackage(
   GIT_TAG v1.3
   DOWNLOAD_ONLY YES
 )
+# FBX files, turned into .glb as the editor brings them in (compiled below from its one source)
+CPMAddPackage(
+  NAME ufbx
+  GITHUB_REPOSITORY ufbx/ufbx
+  GIT_TAG v0.25.0
+  DOWNLOAD_ONLY YES
+)
 # Texture coordinates for lightmaps (compiled below from its one source)
 CPMAddPackage(
   NAME xatlas
@@ -296,6 +303,15 @@ else()
   target_compile_options(meshoptimizer_static PRIVATE -w "$<$<CONFIG:Debug>:-O2>")
 endif()
 
+# --- ufbx ---
+add_library(ufbx_static STATIC "${ufbx_SOURCE_DIR}/ufbx.c")
+target_include_directories(ufbx_static SYSTEM PUBLIC "${ufbx_SOURCE_DIR}")
+if(MSVC)
+  target_compile_options(ufbx_static PRIVATE /w)
+else()
+  target_compile_options(ufbx_static PRIVATE -w "$<$<CONFIG:Debug>:-O2>") # large files are read as fast in Debug
+endif()
+
 # --- xatlas ---
 add_library(xatlas_static STATIC "${xatlas_SOURCE_DIR}/source/xatlas/xatlas.cpp")
 target_include_directories(xatlas_static SYSTEM PUBLIC "${xatlas_SOURCE_DIR}/source/xatlas")
@@ -332,7 +348,7 @@ target_link_libraries(modular_engine PUBLIC
     lua_static
 )
 # Not PUBLIC: no engine header includes Recast or Detour, so games need neither the headers nor the flags
-target_link_libraries(modular_engine PRIVATE recast_static meshoptimizer_static xatlas_static)
+target_link_libraries(modular_engine PRIVATE recast_static meshoptimizer_static xatlas_static ufbx_static)
 if(MSVC)
   target_compile_definitions(modular_engine PUBLIC _CRT_SECURE_NO_WARNINGS)
   # sol2's templates make object files with more sections than MSVC allows by default

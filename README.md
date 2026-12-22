@@ -1827,7 +1827,7 @@ by how long a listing takes); nothing is read while it is closed or the editor i
 | Drag a scene into the view, or double-click it | It loads; with unsaved edits it asks first (Save and load, Load without saving, Cancel) |
 | Double-click a model or a prefab | It is placed in front of the camera |
 | Double-click a script | It opens in the system's editor for `.lua` files |
-| Drop files or folders from the Finder or Explorer onto the window | They are copied into the folder open in Assets (a `.gltf` or `.obj` into a folder of its own with its buffers, `.mtl` and textures); the same file is not copied twice, another with the same name becomes "<name> 2", and a model or prefab dropped on the Game view is also placed there |
+| Drop files or folders from the Finder or Explorer onto the window | They are copied into the folder open in Assets (a `.gltf` or `.obj` into a folder of its own with its buffers, `.mtl` and textures; an `.fbx` as a `.glb` made from it: see FBX files below); the same file is not copied twice, another with the same name becomes "<name> 2", and a model or prefab dropped on the Game view is also placed there |
 | Right-click | Reveal in file manager, Copy relative path (`prefabs/coin.json`, as games write it), and **Select instances** for a prefab |
 
 **Multi-select.** `Ctrl` (`Cmd` on macOS) + click toggles an entity in the Scene Explorer or the view, `Shift` + click
@@ -1840,6 +1840,21 @@ as one undo step, and every selected entity gets its outline (the primary's brig
 
 **Unsaved work.** Closing the window with a scene, material, ragdoll, Animator or shader graph not saved asks first
 ("Quit without saving?").
+
+#### FBX files
+
+The engine reads glTF and OBJ. An `.fbx` dropped on the editor's window is turned into a `.glb` in the folder open in Assets,
+once; the `.fbx` stays where it was (keep it: the way back does not exist). One inside a dropped folder becomes a `.glb` there.
+
+- **Comes over**: meshes, normals and texture coordinates, skeletons and skins (the four strongest bones of each vertex),
+  every animation, and materials with their textures, which go inside the `.glb`. Textures that are not in the file are
+  looked for beside it, in `textures/` and in `<name>.fbm/`; a missing one is a warning in the log.
+- **Units and axes** are made the engine's (metres, y up). A skeleton rests as its skin was modelled, not in the pose the file
+  was saved in, and a scale left on it (Blender's 100) is taken out, so what a bone holds keeps its size.
+- **Is left out**: blend shapes, lights, cameras, constraints and IK controls (their result is in the animation). Materials
+  of before PBR are an approximation: check their roughness.
+- An animation alone (Mixamo's "without skin") is a `.glb` with no mesh: give it to a character by dropping it on the
+  Animator section (see Clips shared between models).
 
 ### Collisions
 

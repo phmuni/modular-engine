@@ -1,4 +1,5 @@
 #include "systems/editor/assetImport.h"
+#include "systems/editor/fbxToGlb.h"
 
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -226,15 +227,46 @@ struct Importer {
     }
   }
 
+  // The .glb of an .fbx, in `dir`: made aside, then put there as any file is (the same one again copies nothing)
+  fs::path bringFbx(const fs::path &source, const fs::path &dir) {
+    std::error_code ec;
+    const fs::path aside = fs::temp_directory_path(ec) / "modular-engine-fbx" /
+                           std::to_string(std::hash<std::string>()(toUtf8(fs::absolute(source, ec)) + toUtf8(root)));
+    fs::create_directories(aside, ec);
+    const fs::path made = aside / fromUtf8(source.stem().u8string() + ".glb");
+    const FbxConversion conversion = fbxToGlb(source, made);
+    for (const std::string &warning : conversion.warnings)
+      warn(warning);
+    fs::path target;
+    if (!conversion.error.empty()) {
+      warn("Cannot turn " + toUtf8(source) + " into a .glb: " + conversion.error);
+    } else {
+      bool same = false;
+      target = freeName(dir, made, same);
+      if (!same && !copyFile(made, target))
+        target.clear();
+    }
+    fs::remove(made, ec);
+    fs::remove(aside, ec);
+    return target;
+  }
+
   std::string bring(const fs::path &source, const fs::path &dir) {
     std::error_code ec;
     if (!fs::exists(source, ec)) {
       warn("Not found: " + toUtf8(source));
       return {};
     }
+    const bool fbx = lower(source.extension().u8string()) == ".fbx" && !fs::is_directory(source, ec);
     // Already in the project: used where it is
-    if (isInside(source, root))
+    if (isInside(source, root)) {
+      if (fbx) {
+        const fs::path made = bringFbx(source, source.parent_path());
+        return made.empty() ? std::string()
+                            : toUtf8(fs::weakly_canonical(made, ec).lexically_relative(fs::weakly_canonical(root, ec)));
+      }
       return toUtf8(fs::weakly_canonical(source, ec).lexically_relative(fs::weakly_canonical(root, ec)));
+    }
 
     if (fs::is_directory(source, ec)) {
       // A folder holding the project (the project itself, a parent of it) would be copied into itself
@@ -249,11 +281,24 @@ struct Importer {
       const fs::path target = freeName(dir, source, same);
       const size_t warningsBefore = result.warnings.size();
       fs::create_directories(target, ec);
-      for (const fs::path &file : *files)
-        copyFile(file, target / file.lexically_relative(source));
+      // What is made from an .fbx goes in last: the folder's own files keep their names
+      for (const bool fbxTurn : {false, true})
+        for (const fs::path &file : *files) {
+          const fs::path place = target / file.lexically_relative(source);
+          if ((lower(file.extension().u8string()) == ".fbx") != fbxTurn)
+            continue;
+          if (fbxTurn)
+            bringFbx(file, place.parent_path());
+          else
+            copyFile(file, place);
+        }
       if (result.warnings.size() > warningsBefore && result.filesCopied == 0)
         return {};
       return relative(target);
+    }
+    if (fbx) {
+      const fs::path made = bringFbx(source, dir);
+      return made.empty() ? std::string() : relative(made);
     }
     const std::string ext = lower(source.extension().u8string());
     if (ext == ".gltf" || ext == ".obj") {
