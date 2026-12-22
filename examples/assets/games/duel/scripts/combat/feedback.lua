@@ -1,30 +1,50 @@
--- What a blow feels like: a short stop of the world, a kick of the camera's field of view, sparks and a sound. Nothing
+-- What a blow feels like: a short stop of the world, a shake of the view and of the gamepad, sparks and a sound. Nothing
 -- here changes who wins. One script (the player's) calls `update` every frame.
 
 local Feedback = {}
 
 local SOUNDS = "games/duel/sounds/"
-local STOPPED = 0.05  -- the speed of time during the stop
-local KICK = 2.5      -- degrees the view narrows by
-local KICK_TIME = 0.18
+local STOPPED = 0.05    -- the speed of time during the stop
+local SHAKE = 9         -- degrees the view shakes by, for a second of stop
+local BLOCKED = 0.5     -- the share of it when a shield takes the blow
+local FELT = 1.6        -- and when it is the player who is hit
 
-local stop, kick, sparks, ring = 0, 0, nil, nil
-local scale, fov -- what the stop and the kick change, as they found it; nil while there is none
+-- What is going on now. In the module's table, so that it survives an edit of this file while the game runs:
+-- `stop` (seconds left), `scale` (the speed of time the stop found, nil without one), `sparks` and `ring` (emitters)
+local function now()
+  Feedback.state = Feedback.state or { stop = 0 }
+  return Feedback.state
+end
 
 function Feedback.reset()
+  local state = now()
   -- One cut short (the player went away in the middle of it)
-  if scale then
-    time.setScale(scale)
+  if state.scale then
+    time.setScale(state.scale)
   end
-  stop, kick, scale, fov = 0, 0, nil, nil
+  state.stop, state.scale = 0, nil
+  camera.stopShake()
 end
 
 function Feedback.stop(seconds)
-  scale = scale or time.scale()
-  fov = fov or camera.fov()
-  stop = math.max(stop, seconds)
-  kick = KICK_TIME
-  time.setScale(scale * STOPPED)
+  local state = now()
+  state.scale = state.scale or time.scale()
+  state.stop = math.max(state.stop, seconds)
+  time.setScale(state.scale * STOPPED)
+end
+
+-- The view and the gamepad: `degrees` as in camera.shake (1 is a heavy blow)
+function Feedback.shake(degrees, seconds)
+  camera.shake(degrees, seconds)
+  local strength = math.min(1, degrees * 0.6)
+  input.rumble(strength, strength * 0.6, seconds * 0.6)
+end
+
+-- A blow that landed: `weight` is its move's `stop`, `outcome` what became of it, `onPlayer` whether the player took it
+function Feedback.land(weight, outcome, onPlayer)
+  Feedback.stop(weight)
+  local degrees = weight * SHAKE * (outcome == "blocked" and BLOCKED or 1) * (onPlayer and FELT or 1)
+  Feedback.shake(degrees, 0.15 + weight)
 end
 
 function Feedback.sound(name, position, volume)
@@ -32,8 +52,10 @@ function Feedback.sound(name, position, volume)
 end
 
 function Feedback.sparks(position, color, count)
+  local sparks = now().sparks
   if not sparks or not sparks.valid then
     sparks = engine.create("Duel Sparks", { position = position })
+    now().sparks = sparks
     sparks:addParticles()
     local emitter = sparks.particles
     emitter.active = false
@@ -50,8 +72,10 @@ end
 
 -- Dust thrown out along the ground, up to about `radius`
 function Feedback.ring(position, radius)
+  local ring = now().ring
   if not ring or not ring.valid then
     ring = engine.create("Duel Ring", { position = position })
+    now().ring = ring
     ring:addParticles()
     local emitter = ring.particles
     emitter.active = false
@@ -69,19 +93,12 @@ end
 
 -- `dt` is the game's, slowed by the stop itself: the time that really passed is counted
 function Feedback.update(dt)
-  local real = dt / math.max(time.scale(), 0.001)
-  if stop > 0 then
-    stop = stop - real
-    if stop <= 0 then
-      time.setScale(scale)
-      scale = nil
-    end
-  end
-  if kick > 0 then
-    kick = math.max(0, kick - real)
-    camera.setFov(fov - KICK * kick / KICK_TIME)
-    if kick == 0 then
-      fov = nil
+  local state = now()
+  if state.stop > 0 then
+    state.stop = state.stop - dt / math.max(time.scale(), 0.001)
+    if state.stop <= 0 then
+      time.setScale(state.scale)
+      state.scale = nil
     end
   end
 end

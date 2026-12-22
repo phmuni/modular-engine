@@ -13,6 +13,15 @@ local Moves = require("games/duel/scripts/combat/moves")
 local Duelist = {}
 Duelist.__index = Duelist
 
+-- The ribbon its blade leaves while it can hurt (see `swing`)
+local function trail(sword)
+  local ribbon = sword:addTrail()
+  ribbon.active = false
+  ribbon.lifetime = 0.16
+  ribbon.startColor, ribbon.startAlpha = vec3(0.75, 0.85, 1), 0.35
+  ribbon.endColor, ribbon.endAlpha = vec3(0.4, 0.55, 1), 0
+end
+
 -- options: fighter (combat/fighter.lua), foes (the tag of whom its sword hurts), onReceive(outcome, attacker), staggerMove
 -- (what it plays when its poise breaks, "stagger" without it)
 function Duelist.new(entity, options)
@@ -26,6 +35,7 @@ function Duelist.new(entity, options)
   for _, part in ipairs(self.model:children()) do
     if part:hasHitbox() then
       self.sword = part
+      trail(part)
     end
   end
   self.performer = Performer.new(self.model, Moves)
@@ -116,12 +126,13 @@ end
 local function swing(self)
   local move = self.performer.move
   local open = move ~= nil and move.blow ~= nil and self.performer:inWindow("damage")
+  self.sword.trail.active = open
   for _, hit in ipairs(self.sword:sweep(open)) do
     local target = hit.entity
     if target and target.duelist and target:hasTag(self.foes) then
       local outcome = target.duelist:receive(move.blow, self.entity)
       if outcome ~= "dodged" and outcome ~= "dead" then
-        Feedback.stop(move.stop or 0.05)
+        Feedback.land(move.stop or 0.05, outcome, target:hasTag("player"))
         self.lastFoe = target
       end
     end
@@ -135,8 +146,12 @@ function Duelist:update(dt, options)
   performer:update(dt)
   -- Nothing comes back in the middle of a move
   self.fighter:update(dt, performer:busy() and 0 or options.staminaRate or 1)
-  if self.sword and not self.fighter:dead() then
-    swing(self)
+  if self.sword then
+    if self.fighter:dead() then
+      self.sword.trail.active = false
+    else
+      swing(self)
+    end
   end
   if not performer:busy() then
     return nil

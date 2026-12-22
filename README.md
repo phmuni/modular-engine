@@ -1336,7 +1336,7 @@ The rules are Lua modules in [`scripts/combat/`](examples/assets/games/duel/scri
 | `moves.lua` | The moves as data: cost, damage, reach, lunge |
 | `performer.lua` | Plays a move on the animation state machine and knows when it is over |
 | `duelist.lua` | The body they all share; `player.lua`, `guard.lua` and `boss.lua` only decide what to do |
-| `feedback.lua` | Hit stop, sparks, dust, sounds |
+| `feedback.lua` | Hit stop, camera and gamepad shake, sparks, dust, sounds |
 
 What outlives a fight is in `scripts/world/checkpoint.lua`: where the player comes back to, and what a rest brings back. The
 last bonfire used is kept in save slot 1, also when its area is not loaded. A dead guard writes `dead` in its saved state, so

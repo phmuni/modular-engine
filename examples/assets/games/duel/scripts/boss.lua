@@ -170,6 +170,7 @@ local function rage(self)
   self.body.untouchable = true
   self.body.performer:start("bossRoar", true)
   Feedback.sound("roar", self.position)
+  Feedback.shake(0.8, 1.2)
 end
 
 -- Walks up to the player, or around it once near
