@@ -33118,7 +33118,8 @@
       "openers": "chop, smash, smash"
      }
     }
-   }
+   },
+   "respawn": true
   },
   {
    "name": "Choir guard 0 Model",
@@ -33273,7 +33274,8 @@
       "openers": "chop, smash, smash"
      }
     }
-   }
+   },
+   "respawn": true
   },
   {
    "name": "Choir guard 1 Model",
@@ -33428,7 +33430,8 @@
       "openers": "chop, smash, smash"
      }
     }
-   }
+   },
+   "respawn": true
   },
   {
    "name": "Choir guard 2 Model",
@@ -33583,7 +33586,8 @@
       "openers": "chop, smash, smash"
      }
     }
-   }
+   },
+   "respawn": true
   },
   {
    "name": "Choir guard 3 Model",
@@ -33738,7 +33742,8 @@
       "openers": "chop, smash, smash"
      }
     }
-   }
+   },
+   "respawn": true
   },
   {
    "name": "Choir guard 4 Model",

@@ -2,7 +2,8 @@
 -- combat/duelist.lua (the body), fighter.lua (what a blow does), stamina.lua, poise.lua, moves.lua (the numbers).
 --
 -- WASD walks, Shift runs, the left button attacks (again for the second swing), Shift with it is the heavy attack, the
--- right button holds the shield, Space dodges, the middle button or Tab locks on. A gamepad works too.
+-- right button holds the shield, Space dodges, the middle button or Tab locks on, E lights a bonfire and rests at it. A
+-- gamepad works too.
 
 local Stamina = require("games/duel/scripts/combat/stamina")
 local Poise = require("games/duel/scripts/combat/poise")
@@ -12,6 +13,7 @@ local InputBuffer = require("games/duel/scripts/combat/input_buffer")
 local Turns = require("games/duel/scripts/combat/turns")
 local Feedback = require("games/duel/scripts/combat/feedback")
 local Ground = require("games/duel/scripts/combat/ground")
+local Checkpoint = require("games/duel/scripts/world/checkpoint")
 
 properties = {
   health = 100,
@@ -33,6 +35,9 @@ properties = {
 }
 
 local HUD = "games/duel/ui/hud.rml"
+local BONFIRE_REACH = 1.9
+local FADE = 0.4         -- seconds the screen takes to go dark at a rest, and to come back
+local MESSAGE_TIME = 2.5
 
 local function percent(fraction)
   return string.format("%.1f%%", 100 * math.max(0, math.min(1, fraction)))
@@ -71,17 +76,80 @@ end
 
 local function comeBack(self)
   self.body:revive()
-  self:teleport(self.start, { rotation = self.startRotation })
+  Checkpoint.restWorld()
+  local place, rotation = Checkpoint.get()
+  self:teleport(place or self.start, { rotation = rotation or self.startRotation })
   self.pace = vec3(0)
   self.buffer:clear()
-  for _, enemy in ipairs(engine.findTagged("enemy")) do
-    if enemy.duelist and enemy.duelist.onPlayerReturned then
-      enemy.duelist.onPlayerReturned()
+end
+
+-- The bonfire within reach, or nil
+local function bonfireNear(self)
+  for _, bonfire in ipairs(engine.findTagged("bonfire")) do
+    if bonfire.use and self:distanceTo(bonfire) < BONFIRE_REACH then
+      return bonfire
     end
   end
 end
 
+-- Behind a dark screen, everything is as after a night's sleep
+local function rest(self)
+  self.resting = true
+  self.body.untouchable = true
+  camera.unlock()
+  self:run(function()
+    wait(FADE)
+    self.body:revive()
+    self.pace = vec3(0)
+    self.buffer:clear()
+    Checkpoint.restWorld()
+    wait(0.3)
+    self.resting = false
+    self.body.untouchable = false
+  end)
+end
+
+local function useBonfire(self)
+  local near = self.onGround and not self.body.performer:busy() and bonfireNear(self)
+  self.hud.prompt = near and (near.lit and "E   Rest" or "E   Light the bonfire") or ""
+  if near and input.pressed("use") then
+    if near:use(self) == "rest" then
+      rest(self)
+    else
+      self.hud.message = "BONFIRE LIT"
+      self.messageLeft = MESSAGE_TIME
+    end
+  end
+end
+
+-- What goes on whatever the player does: the dark screen and the message
+local function updateScreen(self, dt)
+  self.dark = math.max(0, math.min(1, self.dark + (self.resting and dt or -dt) / FADE))
+  self.hud.dark = string.format("%.2f", self.dark)
+  if self.messageLeft > 0 then
+    self.messageLeft = self.messageLeft - dt
+    if self.messageLeft <= 0 then
+      self.hud.message = ""
+    end
+  end
+end
+
+-- A scene is entered where the player last rested in it, if it did
+local function enterScene(self)
+  local scene = engine.scenePath()
+  if scene == "" or scene == self.scene or engine.isLoadingScene() then
+    return
+  end
+  self.scene = scene
+  local place, rotation = Checkpoint.get()
+  if place then
+    self:teleport(place, { rotation = rotation })
+  end
+end
+
 function onStart(self)
+  Checkpoint.open()
+  self.resting, self.dark, self.messageLeft, self.scene = false, 0, 0, nil
   self.start, self.startRotation = self.position, self.rotation
   self.pace = vec3(0)
   self.buffer = InputBuffer.new(self.bufferTime)
@@ -115,7 +183,8 @@ function onStart(self)
   input.bindings("games/duel/input.json")
   Feedback.reset()
   self.hud = ui.model("duel", { health = "100%", stamina = "100%", tired = false, dead = false, foe = false, foeName = "",
-                                foeHealth = "100%" })
+                                foeHealth = "100%",
+                                prompt = "", message = "", dark = "0" })
   ui.load(HUD)
   engine.setToggle("freeCamera", false)
   camera.follow(self, { offset = vec3(0.7, 2.3, 4.4), smoothing = 0.1, followRotation = false, orbit = true })
@@ -168,9 +237,14 @@ end
 
 function onUpdate(self, dt)
   Feedback.update(dt)
+  enterScene(self)
+  updateScreen(self, dt)
   local body = self.body
   local stamina = body.fighter.stamina
-  if body.fighter:dead() then
+  if body.fighter:dead() or self.resting then
+    self.hud.prompt = ""
+    body:raiseGuard(false)
+    body:walk(vec3(0), false)
     body:update(dt, {})
     self:move(vec3(0))
     updateHud(self)
@@ -184,6 +258,7 @@ function onUpdate(self, dt)
   local foe = camera.lockTarget()
   local toFoe = foe and Ground.way(self.position, foe.position)
   act(self, direction)
+  useBonfire(self)
 
   local busy = body.performer:busy()
   local guard = not busy and self.onGround and input.down("block")

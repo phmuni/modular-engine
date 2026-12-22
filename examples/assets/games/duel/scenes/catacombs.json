@@ -31366,7 +31366,8 @@
       "openers": "slash, slash, chop"
      }
     }
-   }
+   },
+   "respawn": true
   },
   {
    "name": "Crypt guard 0 Model",
@@ -31523,7 +31524,8 @@
       "openers": "slash, slash, chop"
      }
     }
-   }
+   },
+   "respawn": true
   },
   {
    "name": "Crypt guard 1 Model",
@@ -31680,7 +31682,8 @@
       "openers": "slash, slash, chop"
      }
     }
-   }
+   },
+   "respawn": true
   },
   {
    "name": "Crypt guard 2 Model",
@@ -31837,7 +31840,8 @@
       "openers": "slash, slash, chop"
      }
     }
-   }
+   },
+   "respawn": true
   },
   {
    "name": "Crypt guard 3 Model",
@@ -31994,7 +31998,8 @@
       "openers": "slash, slash, chop"
      }
     }
-   }
+   },
+   "respawn": true
   },
   {
    "name": "Crypt guard 4 Model",
@@ -32151,7 +32156,8 @@
       "openers": "slash, slash, chop"
      }
     }
-   }
+   },
+   "respawn": true
   },
   {
    "name": "Crypt guard 5 Model",
@@ -32308,7 +32314,8 @@
       "openers": "slash, slash, chop"
      }
     }
-   }
+   },
+   "respawn": true
   },
   {
    "name": "Crypt guard 6 Model",

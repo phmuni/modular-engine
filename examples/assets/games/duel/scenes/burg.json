@@ -49581,7 +49581,8 @@
       "title": "Burg Guard"
      }
     }
-   }
+   },
+   "respawn": true
   },
   {
    "name": "Burg guard 0 Model",
@@ -49727,7 +49728,8 @@
       "title": "Burg Guard"
      }
     }
-   }
+   },
+   "respawn": true
   },
   {
    "name": "Burg guard 1 Model",
@@ -49873,7 +49875,8 @@
       "title": "Burg Guard"
      }
     }
-   }
+   },
+   "respawn": true
   },
   {
    "name": "Burg guard 2 Model",
@@ -50019,7 +50022,8 @@
       "title": "Burg Guard"
      }
     }
-   }
+   },
+   "respawn": true
   },
   {
    "name": "Burg guard 3 Model",
@@ -50165,7 +50169,8 @@
       "title": "Burg Guard"
      }
     }
-   }
+   },
+   "respawn": true
   },
   {
    "name": "Burg guard 4 Model",
@@ -50311,7 +50316,8 @@
       "title": "Burg Guard"
      }
     }
-   }
+   },
+   "respawn": true
   },
   {
    "name": "Burg guard 5 Model",
@@ -50457,7 +50463,8 @@
       "title": "Burg Guard"
      }
     }
-   }
+   },
+   "respawn": true
   },
   {
    "name": "Burg guard 6 Model",
@@ -50603,7 +50610,8 @@
       "title": "Burg Guard"
      }
     }
-   }
+   },
+   "respawn": true
   },
   {
    "name": "Burg guard 7 Model",

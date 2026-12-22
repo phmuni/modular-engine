@@ -5,6 +5,7 @@
     "block": ["mouse:right", "gamepad:leftshoulder"],
     "dodge": ["Space", "gamepad:east"],
     "sprint": ["Left Shift", "gamepad:south"],
+    "use": ["E", "gamepad:west"],
     "lock": ["mouse:middle", "Tab", "gamepad:rightstick"]
   },
   "axes": {

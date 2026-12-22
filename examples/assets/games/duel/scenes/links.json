@@ -7310,6 +7310,612 @@
      "shape": "box"
     }
    }
+  },
+  {
+   "name": "Burg Bonfire",
+   "components": {
+    "Transform": {
+     "position": [
+      -3,
+      0,
+      51.5
+     ]
+    },
+    "Tags": [
+     "bonfire"
+    ],
+    "Light": {
+     "type": "point",
+     "color": [
+      1,
+      0.55,
+      0.22
+     ],
+     "intensity": 30,
+     "range": 11,
+     "castShadows": true,
+     "shadowRange": 11,
+     "flicker": "torch"
+    },
+    "Script": {
+     "path": "games/duel/scripts/bonfire.lua"
+    }
+   }
+  },
+  {
+   "name": "Burg Bonfire Ash",
+   "components": {
+    "Transform": {
+     "position": [
+      -3,
+      0.02,
+      51.5
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      0.55,
+      0.1,
+      0.55
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/sphere/sphere.obj",
+     "parts": [
+      {
+       "part": 0,
+       "color": [
+        0.12,
+        0.11,
+        0.1
+       ],
+       "metallic": 0,
+       "roughness": 0.9
+      }
+     ]
+    },
+    "Parent": {
+     "parent": 203,
+     "local": {
+      "position": [
+       0,
+       0.02,
+       0
+      ],
+      "rotation": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       0.55,
+       0.1,
+       0.55
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "Burg Bonfire Blade",
+   "components": {
+    "Transform": {
+     "position": [
+      -3,
+      0.62,
+      51.5
+     ],
+     "rotation": [
+      0,
+      20,
+      6
+     ],
+     "scale": [
+      0.07,
+      1.1,
+      0.02
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/box/box.obj",
+     "parts": [
+      {
+       "part": 0,
+       "color": [
+        0.45,
+        0.42,
+        0.4
+       ],
+       "metallic": 1,
+       "roughness": 0.45
+      }
+     ]
+    },
+    "Parent": {
+     "parent": 203,
+     "local": {
+      "position": [
+       0,
+       0.62,
+       0
+      ],
+      "rotation": [
+       0,
+       20,
+       6
+      ],
+      "scale": [
+       0.07,
+       1.1,
+       0.02
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "Burg Bonfire Hilt",
+   "components": {
+    "Transform": {
+     "position": [
+      -3.05,
+      1.1,
+      51.5
+     ],
+     "rotation": [
+      0,
+      20,
+      6
+     ],
+     "scale": [
+      0.34,
+      0.05,
+      0.05
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/box/box.obj",
+     "parts": [
+      {
+       "part": 0,
+       "color": [
+        0.3,
+        0.25,
+        0.2
+       ],
+       "metallic": 1,
+       "roughness": 0.5
+      }
+     ]
+    },
+    "Parent": {
+     "parent": 203,
+     "local": {
+      "position": [
+       -0.05,
+       1.1,
+       0
+      ],
+      "rotation": [
+       0,
+       20,
+       6
+      ],
+      "scale": [
+       0.34,
+       0.05,
+       0.05
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "Crypt Bonfire",
+   "components": {
+    "Transform": {
+     "position": [
+      138.2,
+      -8,
+      46.6
+     ]
+    },
+    "Tags": [
+     "bonfire"
+    ],
+    "Light": {
+     "type": "point",
+     "color": [
+      1,
+      0.55,
+      0.22
+     ],
+     "intensity": 30,
+     "range": 11,
+     "castShadows": true,
+     "shadowRange": 11,
+     "flicker": "torch"
+    },
+    "Script": {
+     "path": "games/duel/scripts/bonfire.lua"
+    }
+   }
+  },
+  {
+   "name": "Crypt Bonfire Ash",
+   "components": {
+    "Transform": {
+     "position": [
+      138.2,
+      -7.98,
+      46.6
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      0.55,
+      0.1,
+      0.55
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/sphere/sphere.obj",
+     "parts": [
+      {
+       "part": 0,
+       "color": [
+        0.12,
+        0.11,
+        0.1
+       ],
+       "metallic": 0,
+       "roughness": 0.9
+      }
+     ]
+    },
+    "Parent": {
+     "parent": 207,
+     "local": {
+      "position": [
+       0,
+       0.02,
+       0
+      ],
+      "rotation": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       0.55,
+       0.1,
+       0.55
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "Crypt Bonfire Blade",
+   "components": {
+    "Transform": {
+     "position": [
+      138.2,
+      -7.38,
+      46.6
+     ],
+     "rotation": [
+      0,
+      20,
+      6
+     ],
+     "scale": [
+      0.07,
+      1.1,
+      0.02
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/box/box.obj",
+     "parts": [
+      {
+       "part": 0,
+       "color": [
+        0.45,
+        0.42,
+        0.4
+       ],
+       "metallic": 1,
+       "roughness": 0.45
+      }
+     ]
+    },
+    "Parent": {
+     "parent": 207,
+     "local": {
+      "position": [
+       0,
+       0.62,
+       0
+      ],
+      "rotation": [
+       0,
+       20,
+       6
+      ],
+      "scale": [
+       0.07,
+       1.1,
+       0.02
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "Crypt Bonfire Hilt",
+   "components": {
+    "Transform": {
+     "position": [
+      138.14999999999998,
+      -6.9,
+      46.6
+     ],
+     "rotation": [
+      0,
+      20,
+      6
+     ],
+     "scale": [
+      0.34,
+      0.05,
+      0.05
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/box/box.obj",
+     "parts": [
+      {
+       "part": 0,
+       "color": [
+        0.3,
+        0.25,
+        0.2
+       ],
+       "metallic": 1,
+       "roughness": 0.5
+      }
+     ]
+    },
+    "Parent": {
+     "parent": 207,
+     "local": {
+      "position": [
+       -0.05,
+       1.1,
+       0
+      ],
+      "rotation": [
+       0,
+       20,
+       6
+      ],
+      "scale": [
+       0.34,
+       0.05,
+       0.05
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "Bridge Bonfire",
+   "components": {
+    "Transform": {
+     "position": [
+      95,
+      0,
+      102
+     ]
+    },
+    "Tags": [
+     "bonfire"
+    ],
+    "Light": {
+     "type": "point",
+     "color": [
+      1,
+      0.55,
+      0.22
+     ],
+     "intensity": 30,
+     "range": 11,
+     "castShadows": true,
+     "shadowRange": 11,
+     "flicker": "torch"
+    },
+    "Script": {
+     "path": "games/duel/scripts/bonfire.lua"
+    }
+   }
+  },
+  {
+   "name": "Bridge Bonfire Ash",
+   "components": {
+    "Transform": {
+     "position": [
+      95,
+      0.02,
+      102
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      0.55,
+      0.1,
+      0.55
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/sphere/sphere.obj",
+     "parts": [
+      {
+       "part": 0,
+       "color": [
+        0.12,
+        0.11,
+        0.1
+       ],
+       "metallic": 0,
+       "roughness": 0.9
+      }
+     ]
+    },
+    "Parent": {
+     "parent": 211,
+     "local": {
+      "position": [
+       0,
+       0.02,
+       0
+      ],
+      "rotation": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       0.55,
+       0.1,
+       0.55
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "Bridge Bonfire Blade",
+   "components": {
+    "Transform": {
+     "position": [
+      95,
+      0.62,
+      102
+     ],
+     "rotation": [
+      0,
+      20,
+      6
+     ],
+     "scale": [
+      0.07,
+      1.1,
+      0.02
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/box/box.obj",
+     "parts": [
+      {
+       "part": 0,
+       "color": [
+        0.45,
+        0.42,
+        0.4
+       ],
+       "metallic": 1,
+       "roughness": 0.45
+      }
+     ]
+    },
+    "Parent": {
+     "parent": 211,
+     "local": {
+      "position": [
+       0,
+       0.62,
+       0
+      ],
+      "rotation": [
+       0,
+       20,
+       6
+      ],
+      "scale": [
+       0.07,
+       1.1,
+       0.02
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "Bridge Bonfire Hilt",
+   "components": {
+    "Transform": {
+     "position": [
+      94.95,
+      1.1,
+      102
+     ],
+     "rotation": [
+      0,
+      20,
+      6
+     ],
+     "scale": [
+      0.34,
+      0.05,
+      0.05
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/box/box.obj",
+     "parts": [
+      {
+       "part": 0,
+       "color": [
+        0.3,
+        0.25,
+        0.2
+       ],
+       "metallic": 1,
+       "roughness": 0.5
+      }
+     ]
+    },
+    "Parent": {
+     "parent": 211,
+     "local": {
+      "position": [
+       -0.05,
+       1.1,
+       0
+      ],
+      "rotation": [
+       0,
+       20,
+       6
+      ],
+      "scale": [
+       0.34,
+       0.05,
+       0.05
+      ]
+     }
+    }
+   }
   }
  ]
 }

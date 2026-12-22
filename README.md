@@ -1304,7 +1304,7 @@ falls after three hits and gets up a few seconds later.
 stamina, poise and moves that commit. `./bin/engine scene ../examples/assets/games/duel/scenes/arena.json` is the practice
 arena (`arena_group.json` has three guards, one of each kind), `scenes/map.json` the level with its three streamed areas,
 whose guards differ only by their script's properties (the boss is still the knight example's enemy). WASD walks, Shift runs, the left mouse button attacks (F, or Shift with it, the heavy one), the right one
-blocks, Space dodges, Tab or the middle button locks on; a gamepad works too ([`input.json`](examples/assets/games/duel/input.json)).
+blocks, Space dodges, Tab or the middle button locks on, E lights a bonfire and rests at it; a gamepad works too ([`input.json`](examples/assets/games/duel/input.json)).
 
 The rules are Lua modules in [`scripts/combat/`](examples/assets/games/duel/scripts/combat), each of which knows as little as it can:
 
@@ -1317,6 +1317,11 @@ The rules are Lua modules in [`scripts/combat/`](examples/assets/games/duel/scri
 | `performer.lua` | Plays a move on the animation state machine and knows when it is over |
 | `duelist.lua` | The body the player and the guard share; `player.lua` and `guard.lua` only decide what to do |
 | `feedback.lua` | Hit stop, sparks, sounds |
+
+What outlives a fight is in `scripts/world/checkpoint.lua`: where the player comes back to, and what a rest brings back. The
+last bonfire used is kept in save slot 1, also when its area is not loaded. A dead guard writes `dead` in its saved state, so
+it is still lying there after its area is streamed out and in; the guards have `"respawn": true` in the scene, and
+`save.respawn()`, called when the player rests or dies, forgets it for all of them, loaded or not.
 
 ### Animation events
 

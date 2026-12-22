@@ -62,7 +62,19 @@
      ]
     },
     "Model": {
-     "path": "../assets/models/box/box.obj"
+     "path": "../assets/models/box/box.obj",
+     "parts": [
+      {
+       "part": 0,
+       "color": [
+        0.3,
+        0.28,
+        0.25
+       ],
+       "metallic": 0,
+       "roughness": 0.9
+      }
+     ]
     },
     "RigidBody": {
      "type": "static",
@@ -110,7 +122,8 @@
       ]
      }
     }
-   }
+   },
+   "respawn": true
   },
   {
    "name": "Guard 1 Model",
@@ -235,7 +248,8 @@
       ]
      }
     }
-   }
+   },
+   "respawn": true
   },
   {
    "name": "Guard 2 Model",
@@ -358,7 +372,8 @@
       ]
      }
     }
-   }
+   },
+   "respawn": true
   },
   {
    "name": "Guard 3 Model",
@@ -429,6 +444,208 @@
      "parent": 11,
      "bone": "handslot.r",
      "local": {}
+    }
+   }
+  },
+  {
+   "name": "Bonfire",
+   "components": {
+    "Transform": {
+     "position": [
+      -6,
+      0,
+      54
+     ]
+    },
+    "Tags": [
+     "bonfire"
+    ],
+    "Light": {
+     "type": "point",
+     "color": [
+      1,
+      0.55,
+      0.22
+     ],
+     "intensity": 30,
+     "range": 11,
+     "castShadows": true,
+     "shadowRange": 11,
+     "flicker": "torch"
+    },
+    "Script": {
+     "path": "games/duel/scripts/bonfire.lua"
+    }
+   }
+  },
+  {
+   "name": "Bonfire Ash",
+   "components": {
+    "Transform": {
+     "position": [
+      -6,
+      0.02,
+      54
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      0.55,
+      0.1,
+      0.55
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/sphere/sphere.obj",
+     "parts": [
+      {
+       "part": 0,
+       "color": [
+        0.12,
+        0.11,
+        0.1
+       ],
+       "metallic": 0,
+       "roughness": 0.9
+      }
+     ]
+    },
+    "Parent": {
+     "parent": 13,
+     "local": {
+      "position": [
+       0,
+       0.02,
+       0
+      ],
+      "rotation": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       0.55,
+       0.1,
+       0.55
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "Bonfire Blade",
+   "components": {
+    "Transform": {
+     "position": [
+      -6,
+      0.62,
+      54
+     ],
+     "rotation": [
+      0,
+      20,
+      6
+     ],
+     "scale": [
+      0.07,
+      1.1,
+      0.02
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/box/box.obj",
+     "parts": [
+      {
+       "part": 0,
+       "color": [
+        0.45,
+        0.42,
+        0.4
+       ],
+       "metallic": 1,
+       "roughness": 0.45
+      }
+     ]
+    },
+    "Parent": {
+     "parent": 13,
+     "local": {
+      "position": [
+       0,
+       0.62,
+       0
+      ],
+      "rotation": [
+       0,
+       20,
+       6
+      ],
+      "scale": [
+       0.07,
+       1.1,
+       0.02
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "Bonfire Hilt",
+   "components": {
+    "Transform": {
+     "position": [
+      -6.05,
+      1.1,
+      54
+     ],
+     "rotation": [
+      0,
+      20,
+      6
+     ],
+     "scale": [
+      0.34,
+      0.05,
+      0.05
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/box/box.obj",
+     "parts": [
+      {
+       "part": 0,
+       "color": [
+        0.3,
+        0.25,
+        0.2
+       ],
+       "metallic": 1,
+       "roughness": 0.5
+      }
+     ]
+    },
+    "Parent": {
+     "parent": 13,
+     "local": {
+      "position": [
+       -0.05,
+       1.1,
+       0
+      ],
+      "rotation": [
+       0,
+       20,
+       6
+      ],
+      "scale": [
+       0.34,
+       0.05,
+       0.05
+      ]
+     }
     }
    }
   }

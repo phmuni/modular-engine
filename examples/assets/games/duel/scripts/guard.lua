@@ -7,7 +7,8 @@
 -- close   ...then, when it is its turn (combat/turns.lua: in a group they do not all come at once), steps in with a swing
 --         in mind, and strikes when it is in reach
 -- rest    out of breath: backs away until it has some again
--- down    dead, until the player comes back
+-- down    dead, until the player rests or comes back from the dead (world/checkpoint.lua). The save slot knows, so it still
+--         lies where it fell when its area is streamed in again, or the game is started again
 
 local Stamina = require("games/duel/scripts/combat/stamina")
 local Poise = require("games/duel/scripts/combat/poise")
@@ -15,6 +16,7 @@ local Fighter = require("games/duel/scripts/combat/fighter")
 local Duelist = require("games/duel/scripts/combat/duelist")
 local Moves = require("games/duel/scripts/combat/moves")
 local Ground = require("games/duel/scripts/combat/ground")
+local Checkpoint = require("games/duel/scripts/world/checkpoint")
 
 properties = {
   title = "Burg Guard",
@@ -66,8 +68,22 @@ local function beginDuel(self)
   self.shieldUp = math.random() < self.guardChance
 end
 
+-- Dead since before it was loaded: a body on the ground, once the ground and the pose are there
+local function lieDead(self, place)
+  self.position, self.rotation = vec3(place.x, place.y, place.z), vec3(0, place.yaw, 0)
+  self.body.fighter.health = 0
+  self:removeTag("lockable")
+  self.model:setVisible(false)
+  self.fallIn = 0.1
+  setState(self, "down")
+end
+
 local function comeBack(self)
+  self:setSavedState("dead", nil)
+  self.fallIn = nil
+  self.model:setVisible(true)
   self.body:revive()
+  self:stopMoving() -- a chase it was in, or it would walk back to where that was going
   self:teleport(self.start, { rotation = self.startRotation })
   if not self:hasTag("lockable") then
     self:addTag("lockable")
@@ -78,6 +94,7 @@ local function comeBack(self)
 end
 
 function onStart(self)
+  Checkpoint.open()
   self.start, self.startRotation = self.position, self.rotation
   self.pace = vec3(0)
   self.clock, self.lastSeen = 0, -1000
@@ -95,6 +112,8 @@ function onStart(self)
       self.lastSeen = self.clock -- it knows where that came from
       if outcome == "killed" then
         setState(self, "down")
+        local place = self.position
+        self:setSavedState("dead", { x = place.x, y = place.y, z = place.z, yaw = self.rotation.y })
         self:stopMoving()
         self.model:lookAt(nil)
         self:removeTag("lockable")
@@ -124,6 +143,10 @@ function onStart(self)
   if self.tint ~= vec3(1, 1, 1) then
     self.model:setColor(self.tint, "Knight_Cape")
     self.model:setColor(self.tint, "Knight_Body")
+  end
+  local dead = self:savedState("dead")
+  if dead then
+    lieDead(self, dead)
   end
 end
 
@@ -272,6 +295,14 @@ function onUpdate(self, dt)
   self.stateTime = self.stateTime + dt
   local body = self.body
   if self.state == "down" then
+    if self.fallIn then
+      self.fallIn = self.fallIn - dt
+      if self.fallIn <= 0 then
+        self.fallIn = nil
+        self.model:setVisible(true)
+        self.model:ragdoll(true)
+      end
+    end
     body:update(dt, {})
     self:move(vec3(0))
     return

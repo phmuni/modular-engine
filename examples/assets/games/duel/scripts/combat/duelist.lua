@@ -1,6 +1,8 @@
 -- The body the player and the guards share: a capsule with a model under it, a sword on its hand, a Fighter for the
 -- rules and a Performer for the moves. The scripts on top (player.lua, guard.lua) only decide what to do.
 --
+-- `untouchable` makes every blow miss, while it is set (a rest at a bonfire).
+--
 -- An entity's `duelist` field is how another one's sword reaches it.
 
 local Performer = require("games/duel/scripts/combat/performer")
@@ -88,7 +90,7 @@ end
 function Duelist:receive(blow, attacker)
   local facing = attacker and self.entity.forward:dot(Ground.way(self.entity.position, attacker.position)) or -1
   local outcome = self.fighter:receive(blow, {
-    invulnerable = self.performer:inWindow("invulnerable"),
+    invulnerable = self.untouchable or self.performer:inWindow("invulnerable"),
     guarding = self:guarding(),
     exposed = self.performer:doing("guardBroken"),
     facing = facing,
