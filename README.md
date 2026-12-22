@@ -1303,9 +1303,9 @@ falls after three hits and gets up a few seconds later.
 
 [`examples/assets/games/duel`](examples/assets/games/duel) is a small game of its own: the knight against a guard, with
 stamina, poise and moves that commit. `./bin/engine scene ../examples/assets/games/duel/scenes/arena.json` is the practice
-arena (`arena_group.json` has three guards, one of each kind), `scenes/map.json` the level with its three streamed areas,
-whose guards differ only by their script's properties (the boss is still the knight example's enemy). WASD walks, Shift runs, the left mouse button attacks (F, or Shift with it, the heavy one), the right one
-blocks, Space dodges, Tab or the middle button locks on, E lights a bonfire and rests at it; a gamepad works too ([`input.json`](examples/assets/games/duel/input.json)).
+arena (`arena_group.json` has three guards, one of each kind, `arena_boss.json` the boss), `scenes/map.json` the level with its
+three streamed areas, whose guards differ only by their script's properties, and the boss in the cathedral's chapel. WASD walks, Shift runs, the left mouse button attacks (F, or Shift with it, the heavy one), the right one
+blocks, Space dodges, Tab or the middle button locks on, E lights a bonfire, rests at it and walks through a boss's fog; a gamepad works too ([`input.json`](examples/assets/games/duel/input.json)).
 
 The rules are Lua modules in [`scripts/combat/`](examples/assets/games/duel/scripts/combat), each of which knows as little as it can:
 
@@ -1314,15 +1314,21 @@ The rules are Lua modules in [`scripts/combat/`](examples/assets/games/duel/scri
 | `stamina.lua`, `poise.lua`, `input_buffer.lua` | A value with its rules; no engine calls, no knowledge of who has it |
 | `fighter.lua` | What a blow does to health, stamina, poise and shield. The parts are given to it, and all but the health are optional |
 | `turns.lua` | Who may attack someone now: a group comes in one at a time, in the order it asked |
+| `patterns.lua` | What a boss does next: chains of moves as data, chosen by distance, phase, weight and cooldown |
+| `wave.lua` | A blow through the ground, to everyone around |
 | `moves.lua` | The moves as data: cost, damage, reach, lunge |
 | `performer.lua` | Plays a move on the animation state machine and knows when it is over |
-| `duelist.lua` | The body the player and the guard share; `player.lua` and `guard.lua` only decide what to do |
-| `feedback.lua` | Hit stop, sparks, sounds |
+| `duelist.lua` | The body they all share; `player.lua`, `guard.lua` and `boss.lua` only decide what to do |
+| `feedback.lua` | Hit stop, sparks, dust, sounds |
 
 What outlives a fight is in `scripts/world/checkpoint.lua`: where the player comes back to, and what a rest brings back. The
 last bonfire used is kept in save slot 1, also when its area is not loaded. A dead guard writes `dead` in its saved state, so
 it is still lying there after its area is streamed out and in; the guards have `"respawn": true` in the scene, and
-`save.respawn()`, called when the player rests or dies, forgets it for all of them, loaded or not.
+`save.respawn()`, called when the player rests or dies, forgets it for all of them, loaded or not. The boss has no `"respawn"`: beaten, it is gone from the slot for good.
+
+What the player can use with E is any entity tagged `usable` with a `prompt` and a `use` function: a bonfire
+(`bonfire.lua`), or the fog in a boss's doorway (`world/fog_gate.lua`), which wakes the boss, closes behind the player and lifts
+when the boss is dead.
 
 ### Animation events
 

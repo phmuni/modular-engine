@@ -33852,6 +33852,11 @@
       140,
       1.85,
       168
+     ],
+     "rotation": [
+      0,
+      0,
+      0
      ]
     },
     "CharacterController": {
@@ -33863,23 +33868,11 @@
      "stoppingDistance": 0.4
     },
     "Tags": [
-     "enemy"
+     "enemy",
+     "boss"
     ],
     "Script": {
-     "path": "games/knight/scripts/enemy_knight.lua",
-     "properties": {
-      "patrol": "Boss point 0, Boss point 1",
-      "tint": [
-       0.25,
-       0.2,
-       0.3
-      ],
-      "hitsToDie": 40,
-      "attackRange": 2.6,
-      "sightRange": 30,
-      "chaseSpeed": 3.0,
-      "attackDamage": 40
-     }
+     "path": "games/duel/scripts/boss.lua"
     }
    }
   },
@@ -33927,7 +33920,7 @@
      }
     },
     "AnimationStateMachine": {
-     "path": "games/knight/animators/knight.json"
+     "path": "games/duel/animators/duelist.json"
     }
    }
   },
@@ -34027,6 +34020,1965 @@
      ],
      "blendDistance": 1.0,
      "bakedPath": "games/duel/probes/cathedral_cubemap_1.probe"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_1 1",
+   "components": {
+    "Transform": {
+     "position": [
+      120,
+      0,
+      148
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_2 2",
+   "components": {
+    "Transform": {
+     "position": [
+      120,
+      4,
+      148
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_0 3",
+   "components": {
+    "Transform": {
+     "position": [
+      124,
+      0,
+      148
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_1 4",
+   "components": {
+    "Transform": {
+     "position": [
+      124,
+      4,
+      148
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_2 5",
+   "components": {
+    "Transform": {
+     "position": [
+      128,
+      0,
+      148
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_0 6",
+   "components": {
+    "Transform": {
+     "position": [
+      128,
+      4,
+      148
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_1 7",
+   "components": {
+    "Transform": {
+     "position": [
+      132,
+      0,
+      148
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_2 8",
+   "components": {
+    "Transform": {
+     "position": [
+      132,
+      4,
+      148
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_0 9",
+   "components": {
+    "Transform": {
+     "position": [
+      136,
+      0,
+      148
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_1 10",
+   "components": {
+    "Transform": {
+     "position": [
+      136,
+      4,
+      148
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel arch 11",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      0,
+      148
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/arch.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "mesh"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_0 12",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      4,
+      148
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_1 13",
+   "components": {
+    "Transform": {
+     "position": [
+      144,
+      0,
+      148
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_2 14",
+   "components": {
+    "Transform": {
+     "position": [
+      144,
+      4,
+      148
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_0 15",
+   "components": {
+    "Transform": {
+     "position": [
+      148,
+      0,
+      148
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_1 16",
+   "components": {
+    "Transform": {
+     "position": [
+      148,
+      4,
+      148
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_2 17",
+   "components": {
+    "Transform": {
+     "position": [
+      152,
+      0,
+      148
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_0 18",
+   "components": {
+    "Transform": {
+     "position": [
+      152,
+      4,
+      148
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_1 19",
+   "components": {
+    "Transform": {
+     "position": [
+      156,
+      0,
+      148
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_2 20",
+   "components": {
+    "Transform": {
+     "position": [
+      156,
+      4,
+      148
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_0 21",
+   "components": {
+    "Transform": {
+     "position": [
+      160,
+      0,
+      148
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_1 22",
+   "components": {
+    "Transform": {
+     "position": [
+      160,
+      4,
+      148
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_2 23",
+   "components": {
+    "Transform": {
+     "position": [
+      118,
+      0,
+      150
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_0 24",
+   "components": {
+    "Transform": {
+     "position": [
+      118,
+      4,
+      150
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_1 25",
+   "components": {
+    "Transform": {
+     "position": [
+      118,
+      0,
+      154
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_2 26",
+   "components": {
+    "Transform": {
+     "position": [
+      118,
+      4,
+      154
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_0 27",
+   "components": {
+    "Transform": {
+     "position": [
+      118,
+      0,
+      158
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_1 28",
+   "components": {
+    "Transform": {
+     "position": [
+      118,
+      4,
+      158
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_2 29",
+   "components": {
+    "Transform": {
+     "position": [
+      118,
+      0,
+      162
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_0 30",
+   "components": {
+    "Transform": {
+     "position": [
+      118,
+      4,
+      162
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_1 31",
+   "components": {
+    "Transform": {
+     "position": [
+      118,
+      0,
+      166
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_2 32",
+   "components": {
+    "Transform": {
+     "position": [
+      118,
+      4,
+      166
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_0 33",
+   "components": {
+    "Transform": {
+     "position": [
+      118,
+      0,
+      170
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_1 34",
+   "components": {
+    "Transform": {
+     "position": [
+      118,
+      4,
+      170
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_2 35",
+   "components": {
+    "Transform": {
+     "position": [
+      118,
+      0,
+      174
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_0 36",
+   "components": {
+    "Transform": {
+     "position": [
+      118,
+      4,
+      174
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_1 37",
+   "components": {
+    "Transform": {
+     "position": [
+      118,
+      0,
+      178
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_2 38",
+   "components": {
+    "Transform": {
+     "position": [
+      118,
+      4,
+      178
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_0 39",
+   "components": {
+    "Transform": {
+     "position": [
+      162,
+      0,
+      150
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_1 40",
+   "components": {
+    "Transform": {
+     "position": [
+      162,
+      4,
+      150
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_2 41",
+   "components": {
+    "Transform": {
+     "position": [
+      162,
+      0,
+      154
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_0 42",
+   "components": {
+    "Transform": {
+     "position": [
+      162,
+      4,
+      154
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_1 43",
+   "components": {
+    "Transform": {
+     "position": [
+      162,
+      0,
+      158
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_2 44",
+   "components": {
+    "Transform": {
+     "position": [
+      162,
+      4,
+      158
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_0 45",
+   "components": {
+    "Transform": {
+     "position": [
+      162,
+      0,
+      162
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_1 46",
+   "components": {
+    "Transform": {
+     "position": [
+      162,
+      4,
+      162
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_2 47",
+   "components": {
+    "Transform": {
+     "position": [
+      162,
+      0,
+      166
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_0 48",
+   "components": {
+    "Transform": {
+     "position": [
+      162,
+      4,
+      166
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_1 49",
+   "components": {
+    "Transform": {
+     "position": [
+      162,
+      0,
+      170
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_2 50",
+   "components": {
+    "Transform": {
+     "position": [
+      162,
+      4,
+      170
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_0 51",
+   "components": {
+    "Transform": {
+     "position": [
+      162,
+      0,
+      174
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_1 52",
+   "components": {
+    "Transform": {
+     "position": [
+      162,
+      4,
+      174
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_1.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_c.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_2 53",
+   "components": {
+    "Transform": {
+     "position": [
+      162,
+      0,
+      178
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_2.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_b.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "cathedral chapel wall_0 54",
+   "components": {
+    "Transform": {
+     "position": [
+      162,
+      4,
+      178
+     ],
+     "rotation": [
+      0,
+      90,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "Model": {
+     "path": "../assets/games/duel/models/wall_0.obj",
+     "lightmapScale": 0.0,
+     "parts": [
+      {
+       "part": 0,
+       "material": "games/duel/materials/cathedral_wall_a.mat.json"
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "Cathedral Fog Gate",
+   "components": {
+    "Transform": {
+     "position": [
+      140,
+      0,
+      148
+     ]
+    },
+    "Script": {
+     "path": "games/duel/scripts/world/fog_gate.lua"
     }
    }
   }

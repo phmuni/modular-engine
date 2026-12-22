@@ -30,4 +30,17 @@ return {
             blow = { damage = 18, poise = 16, stamina = 22 } },
   smash = { id = 9, state = "smash", cost = 38, lunge = 4.5, reach = 2.3, stop = 0.12,
             blow = { damage = 38, poise = 40, stamina = 60 } },
+
+  -- The boss's (boss.lua): the clips again, slow for its size. `reach` is how far a chain follows with it, and `wave` what
+  -- its `impact` window sends through the ground (combat/wave.lua)
+  bossSweep = { id = 10, state = "bossSweep", lunge = 2.5, cancels = true, reach = 4, stop = 0.08,
+                blow = { damage = 20, poise = 28, stamina = 30 } },
+  bossChop = { id = 11, state = "bossChop", lunge = 3, cancels = true, reach = 4, stop = 0.1,
+               blow = { damage = 24, poise = 34, stamina = 36 } },
+  bossLunge = { id = 12, state = "bossLunge", lunge = 11, reach = 8, stop = 0.12,
+                blow = { damage = 28, poise = 50, stamina = 45 } },
+  bossSlam = { id = 13, state = "bossSlam", lunge = 2, reach = 5, stop = 0.12,
+               blow = { damage = 30, poise = 60, stamina = 60 },
+               wave = { radius = 4.2, blow = { damage = 16, poise = 40, stamina = 40 } } },
+  bossRoar = { id = 14, state = "bossRoar" },
 }

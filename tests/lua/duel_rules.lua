@@ -7,6 +7,7 @@ local Poise = require(COMBAT .. "poise")
 local InputBuffer = require(COMBAT .. "input_buffer")
 local Fighter = require(COMBAT .. "fighter")
 local Turns = require(COMBAT .. "turns")
+local Patterns = require(COMBAT .. "patterns")
 
 local function stamina()
   local s = Stamina.new({ max = 100, regen = 50, delay = 0.5, emptyDelay = 1 })
@@ -125,7 +126,29 @@ local function turns()
   test.ok(two:take("a", 0) and two:take("b", 0) and not two:take("c", 0))
 end
 
+local function patterns()
+  local near = { near = 0, far = 3, weight = 3 }
+  local far = { near = 4, far = 8, cooldown = 5 }
+  local late = { near = 0, far = 3, phase = 2, weight = 1 }
+  local roll = 0
+  local p = Patterns.new({ near, far, late }, function() return roll end)
+  test.eq(p:pick(3.5, 1, 0), nil, "none fits")
+  roll = 0.99
+  test.eq(p:pick(2, 1, 0), near, "the other is of the second phase")
+  test.eq(p:pick(6, 1, 0), far)
+  test.eq(p:pick(6, 1, 4.9), nil, "on cooldown")
+  test.eq(p:pick(6, 1, 5), far)
+  -- Weights: 3 to 1, and a quarter for the one used last
+  roll = 0.7
+  test.eq(p:pick(2, 2, 6), near)
+  roll = 0.5
+  test.eq(p:pick(2, 2, 6), late, "0.75 to 1 after itself")
+  p:reset()
+  test.eq(p:pick(6, 1, 6), far, "a reset forgets the cooldown")
+end
+
 test.run(function()
+  patterns()
   turns()
   stamina()
   poise()

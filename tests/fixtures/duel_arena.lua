@@ -46,12 +46,12 @@ function Arena.state(entity)
   return entity.duelist.model.animationState
 end
 
--- Loads it; the player and the guard
-function Arena.load()
+-- Loads it; the player and the guard (or the boss, from arena_boss.json)
+function Arena.load(scene, foe)
   engine.loadGame("games/duel/game.json")
-  engine.loadScene("games/duel/scenes/arena.json")
+  engine.loadScene("games/duel/scenes/" .. (scene or "arena") .. ".json")
   Arena.waitFor(function()
-    player, guard = engine.find("Knight"), engine.find("Guard")
+    player, guard = engine.find("Knight"), engine.find(foe or "Guard")
     return not engine.isLoadingScene() and player and guard and player.duelist and guard.duelist
   end, 10, "the arena")
   return player, guard

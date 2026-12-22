@@ -1,9 +1,8 @@
--- The duel's guard and the enemies the map still has from the knight example: the guard rests when out of breath, gives
--- up, dies for good and comes back with the player
+-- The duel's guard: it rests when out of breath, gives up, dies for good and comes back with the player
 
 -- Started from the repository or from bin/
 local Arena = assert(loadfile("tests/fixtures/duel_arena.lua") or loadfile("../tests/fixtures/duel_arena.lua"))()
-local waitFor, click, faceOff = Arena.waitFor, Arena.click, Arena.faceOff
+local waitFor, faceOff = Arena.waitFor, Arena.faceOff
 
 test.run(function()
   local player, guard = Arena.load()
@@ -22,28 +21,6 @@ test.run(function()
   wait(0.5)
   test.near(foe.fighter.stamina.value - before, 0.5 * guard.staminaRegen, 1.5, "the full rate")
   waitFor(function() return guard.state == "duel" end, 4, "the guard to come back")
-
-  -- An enemy of the knight example (the rest of the map's): its blows go through the same rules, and the sword finds it
-  faceOff(1.3)
-  test.eq(player:takeDamage(20, guard), "hit")
-  test.eq(me.fighter.health, 80)
-  input.simulateMouseButton(3, true)
-  wait(0.4)
-  test.eq(player:takeDamage(20, guard), "blocked")
-  test.near(stamina.value, 76, 1)
-  input.simulateMouseButton(3, false)
-  wait(0.3)
-  local struck = 0
-  guard.duelist = nil
-  guard.takeHit = function(_, attacker)
-    struck = struck + (attacker == player and 1 or 100)
-    return true
-  end
-  click(1)
-  waitFor(function() return struck > 0 end, 1.5, "the old enemy to be hit")
-  waitFor(function() return not me.performer:busy() end, 2, "the swing to end")
-  test.eq(struck, 1, "once")
-  guard.duelist, guard.takeHit = foe, nil
 
   -- It loses sight of the player for long enough, and goes back to its patrol
   faceOff(3)

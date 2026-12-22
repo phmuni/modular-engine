@@ -2,8 +2,8 @@
 -- combat/duelist.lua (the body), fighter.lua (what a blow does), stamina.lua, poise.lua, moves.lua (the numbers).
 --
 -- WASD walks, Shift runs, the left button attacks (again for the second swing), Shift with it is the heavy attack, the
--- right button holds the shield, Space dodges, the middle button or Tab locks on, E lights a bonfire and rests at it. A
--- gamepad works too.
+-- right button holds the shield, Space dodges, the middle button or Tab locks on, E lights a bonfire, rests at it and walks
+-- through a boss's fog. A gamepad works too.
 
 local Stamina = require("games/duel/scripts/combat/stamina")
 local Poise = require("games/duel/scripts/combat/poise")
@@ -35,12 +35,19 @@ properties = {
 }
 
 local HUD = "games/duel/ui/hud.rml"
-local BONFIRE_REACH = 1.9
+local REACH = 1.9        -- of what it can use, unless that says another
 local FADE = 0.4         -- seconds the screen takes to go dark at a rest, and to come back
 local MESSAGE_TIME = 2.5
 
 local function percent(fraction)
   return string.format("%.1f%%", 100 * math.max(0, math.min(1, fraction)))
+end
+
+-- The camera behind it; from a boss it stays farther back, and the lock reaches across its hall
+local function follow(self, far)
+  self.farView = far
+  camera.follow(self, { offset = far and vec3(0.9, 3.2, 6.8) or vec3(0.7, 2.3, 4.4), smoothing = 0.1, followRotation = false,
+                        avoidWalls = true, orbit = true, lockRange = far and 30 or 15, lockBreakRange = far and 40 or 20 })
 end
 
 local function updateHud(self)
@@ -49,8 +56,17 @@ local function updateHud(self)
   self.hud.stamina = percent(fighter.stamina:fraction())
   self.hud.tired = not fighter.stamina:canAct()
   self.hud.dead = fighter:dead()
-  -- The foe it is locked on, or else the last one its sword found
-  local foe = camera.lockTarget() or self.body.lastFoe
+  -- The boss it is fighting, or the foe it is locked on, or else the last one its sword found
+  local boss = self.bossFight
+  boss = boss and boss.valid and boss.fighting and boss
+  self.hud.boss = boss and true or false
+  if self.hud.boss ~= self.farView then
+    follow(self, self.hud.boss)
+    if boss then
+      camera.lockOn(boss)
+    end
+  end
+  local foe = boss or camera.lockTarget() or self.body.lastFoe
   if foe and foe.valid and foe.duelist and not foe.duelist.fighter:dead() then
     self.hud.foe = true
     self.hud.foeName = foe.duelist.title or foe.name
@@ -83,13 +99,46 @@ local function comeBack(self)
   self.buffer:clear()
 end
 
--- The bonfire within reach, or nil
-local function bonfireNear(self)
-  for _, bonfire in ipairs(engine.findTagged("bonfire")) do
-    if bonfire.use and self:distanceTo(bonfire) < BONFIRE_REACH then
-      return bonfire
+-- What is within reach that can be used (a bonfire, a fog gate), and what the screen says of it; or nil
+local function usableNear(self)
+  for _, thing in ipairs(engine.findTagged("usable")) do
+    if self:distanceTo(thing) < (thing.reach or REACH) then
+      local prompt = thing:prompt(self)
+      if prompt then
+        return thing, prompt
+      end
     end
   end
+end
+
+local function announce(self, message)
+  self.hud.message = message
+  self.messageLeft = MESSAGE_TIME
+end
+
+-- Walks to a place whatever is in between, and nothing hurts it on the way; then `arrived`
+local function walkThrough(self, to, arrived)
+  self.crossing = { to = to, arrived = arrived }
+  self.body.untouchable = true
+  self.buffer:clear()
+end
+
+local function cross(self, dt)
+  local way, distance = Ground.way(self.position, self.crossing.to, self.forward)
+  local step = self.walkSpeed * dt
+  Ground.turn(self, way, self.turnSpeed * dt)
+  self.body:raiseGuard(false)
+  self.body:update(dt, {})
+  self.body:walk(way * self.walkSpeed, false)
+  self:move(vec3(0))
+  if distance > step then
+    self.position = self.position + way * step
+    return
+  end
+  local arrived = self.crossing.arrived
+  self.position, self.crossing, self.pace = self.crossing.to, nil, vec3(0)
+  self.body.untouchable = false
+  arrived()
 end
 
 -- Behind a dark screen, everything is as after a night's sleep
@@ -109,15 +158,18 @@ local function rest(self)
   end)
 end
 
-local function useBonfire(self)
-  local near = self.onGround and not self.body.performer:busy() and bonfireNear(self)
-  self.hud.prompt = near and (near.lit and "E   Rest" or "E   Light the bonfire") or ""
+local function useThings(self)
+  local near, prompt
+  if self.onGround and not self.body.performer:busy() then
+    near, prompt = usableNear(self)
+  end
+  self.hud.prompt = prompt or ""
   if near and input.pressed("use") then
-    if near:use(self) == "rest" then
+    local outcome = near:use(self)
+    if outcome == "rest" then
       rest(self)
-    else
-      self.hud.message = "BONFIRE LIT"
-      self.messageLeft = MESSAGE_TIME
+    elseif outcome == "lit" then
+      announce(self, "BONFIRE LIT")
     end
   end
 end
@@ -163,7 +215,7 @@ function onStart(self)
     }),
     onReceive = function(outcome)
       if outcome == "killed" then
-        self.dead = true -- the field the knight example's enemies read
+        self.dead = true
         camera.unlock()
         self:run(function()
           wait(self.respawnTime)
@@ -175,19 +227,16 @@ function onStart(self)
   })
   self.body.turns = Turns.new({ slots = self.attackers })
   self.dead = false
-  -- The knight example's enemies strike through this field
-  self.takeDamage = function(entity, amount, attacker)
-    return entity.body:receive({ damage = amount, poise = amount * 0.8, stamina = amount * 1.2 }, attacker)
-  end
+  self.announce, self.walkThrough = announce, walkThrough
 
   input.bindings("games/duel/input.json")
   Feedback.reset()
-  self.hud = ui.model("duel", { health = "100%", stamina = "100%", tired = false, dead = false, foe = false, foeName = "",
+  self.hud = ui.model("duel", { health = "100%", stamina = "100%", tired = false, dead = false, foe = false, foeName = "", boss = false,
                                 foeHealth = "100%",
                                 prompt = "", message = "", dark = "0" })
   ui.load(HUD)
   engine.setToggle("freeCamera", false)
-  camera.follow(self, { offset = vec3(0.7, 2.3, 4.4), smoothing = 0.1, followRotation = false, orbit = true })
+  follow(self, false)
 end
 
 -- The way the controls point, seen from the camera: a direction on the ground no longer than 1
@@ -252,13 +301,21 @@ function onUpdate(self, dt)
     return
   end
 
+  if self.crossing then
+    self.hud.prompt = ""
+    cross(self, dt)
+    updateHud(self)
+    updateMarker(self)
+    return
+  end
+
   self.buffer:update(dt)
   readActions(self)
   local direction = wantedDirection()
   local foe = camera.lockTarget()
   local toFoe = foe and Ground.way(self.position, foe.position)
   act(self, direction)
-  useBonfire(self)
+  useThings(self)
 
   local busy = body.performer:busy()
   local guard = not busy and self.onGround and input.down("block")

@@ -8,7 +8,7 @@ local STOPPED = 0.05  -- the speed of time during the stop
 local KICK = 2.5      -- degrees the view narrows by
 local KICK_TIME = 0.18
 
-local stop, kick, sparks = 0, 0, nil
+local stop, kick, sparks, ring = 0, 0, nil, nil
 local scale, fov -- what the stop and the kick change, as they found it; nil while there is none
 
 function Feedback.reset()
@@ -46,6 +46,25 @@ function Feedback.sparks(position, color, count)
   sparks.particles.startColor = color
   sparks.particles.endColor = color * 0.4
   sparks:burst(count)
+end
+
+-- Dust thrown out along the ground, up to about `radius`
+function Feedback.ring(position, radius)
+  if not ring or not ring.valid then
+    ring = engine.create("Duel Ring", { position = position })
+    ring:addParticles()
+    local emitter = ring.particles
+    emitter.active = false
+    emitter.shape, emitter.innerRadius, emitter.outerRadius, emitter.thickness = "ring", 0.2, 0.5, 0.05
+    emitter.lifetime, emitter.speedVariance, emitter.gravity = 0.55, 0.5, vec3(0, 0.4, 0)
+    emitter.size, emitter.sizeDecay = 0.35, 2.2
+    emitter.startColor, emitter.endColor = vec3(1, 0.62, 0.3), vec3(0.45, 0.35, 0.3)
+    emitter.startAlpha, emitter.endAlpha, emitter.additive = 0.6, 0, false
+    emitter.maxParticles = 300
+  end
+  ring.position = position + vec3(0, 0.15, 0)
+  ring.particles.speed = radius / 0.55
+  ring:burst(140)
 end
 
 -- `dt` is the game's, slowed by the stop itself: the time that really passed is counted

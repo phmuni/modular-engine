@@ -1,0 +1,482 @@
+{
+ "format": "modular-engine-scene",
+ "version": 4,
+ "entities": [
+  {
+   "name": "Sun",
+   "components": {
+    "Transform": {},
+    "Light": {
+     "type": "directional",
+     "direction": [
+      -0.55,
+      -1.0,
+      0.35
+     ],
+     "color": [
+      1.0,
+      0.93,
+      0.8
+     ],
+     "intensity": 2.2,
+     "castShadows": true
+    }
+   }
+  },
+  {
+   "name": "Sky",
+   "components": {
+    "Skybox": {
+     "path": "../assets/textures/skybox/sky_day.hdr",
+     "ambientColor": [
+      0.8,
+      0.85,
+      1.0
+     ],
+     "ambientIntensity": 0.6
+    }
+   }
+  },
+  {
+   "name": "Arena",
+   "components": {
+    "Transform": {},
+    "Script": {
+     "path": "games/duel/scripts/arena.lua"
+    }
+   }
+  },
+  {
+   "name": "Floor",
+   "components": {
+    "Transform": {
+     "position": [
+      0,
+      -0.5,
+      40
+     ],
+     "scale": [
+      40,
+      1,
+      40
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/box/box.obj",
+     "parts": [
+      {
+       "part": 0,
+       "color": [
+        0.3,
+        0.28,
+        0.25
+       ],
+       "metallic": 0,
+       "roughness": 0.9
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "Boss",
+   "components": {
+    "Ragdoll": {
+     "hurtboxes": true
+    },
+    "Transform": {
+     "position": [
+      0,
+      1.85,
+      32
+     ],
+     "rotation": [
+      0,
+      180,
+      0
+     ]
+    },
+    "CharacterController": {
+     "radius": 0.7,
+     "height": 3.6
+    },
+    "NavAgent": {
+     "maxSpeed": 3.0,
+     "stoppingDistance": 0.4
+    },
+    "Tags": [
+     "enemy",
+     "boss"
+    ],
+    "Script": {
+     "path": "games/duel/scripts/boss.lua"
+    }
+   }
+  },
+  {
+   "name": "Boss Model",
+   "components": {
+    "Transform": {
+     "position": [
+      0,
+      0.05,
+      32
+     ],
+     "rotation": [
+      0,
+      180,
+      0
+     ],
+     "scale": [
+      1.6,
+      1.6,
+      1.6
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/knight/knight.glb"
+    },
+    "Parent": {
+     "parent": 4,
+     "local": {
+      "position": [
+       0,
+       -1.8,
+       0
+      ],
+      "rotation": [
+       0,
+       180,
+       0
+      ],
+      "scale": [
+       1.6,
+       1.6,
+       1.6
+      ]
+     }
+    },
+    "AnimationStateMachine": {
+     "path": "games/duel/animators/duelist.json"
+    }
+   }
+  },
+  {
+   "name": "Boss Sword",
+   "components": {
+    "Transform": {},
+    "Hitbox": {
+     "start": [
+      0,
+      0.43,
+      0
+     ],
+     "tip": [
+      0,
+      1.4,
+      0
+     ],
+     "radius": 0.3
+    },
+    "Parent": {
+     "parent": 5,
+     "bone": "handslot.r",
+     "local": {}
+    }
+   }
+  },
+  {
+   "name": "Bonfire",
+   "components": {
+    "Transform": {
+     "position": [
+      -6,
+      0,
+      52
+     ]
+    },
+    "Tags": [
+     "bonfire"
+    ],
+    "Light": {
+     "type": "point",
+     "color": [
+      1,
+      0.55,
+      0.22
+     ],
+     "intensity": 30,
+     "range": 11,
+     "castShadows": true,
+     "shadowRange": 11,
+     "flicker": "torch"
+    },
+    "Script": {
+     "path": "games/duel/scripts/bonfire.lua"
+    }
+   }
+  },
+  {
+   "name": "Bonfire Ash",
+   "components": {
+    "Transform": {
+     "position": [
+      -6,
+      0.02,
+      52
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      0.55,
+      0.1,
+      0.55
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/sphere/sphere.obj",
+     "parts": [
+      {
+       "part": 0,
+       "color": [
+        0.12,
+        0.11,
+        0.1
+       ],
+       "metallic": 0,
+       "roughness": 0.9
+      }
+     ]
+    },
+    "Parent": {
+     "parent": 7,
+     "local": {
+      "position": [
+       0,
+       0.02,
+       0
+      ],
+      "rotation": [
+       0,
+       0,
+       0
+      ],
+      "scale": [
+       0.55,
+       0.1,
+       0.55
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "Bonfire Blade",
+   "components": {
+    "Transform": {
+     "position": [
+      -6,
+      0.62,
+      52
+     ],
+     "rotation": [
+      0,
+      20,
+      6
+     ],
+     "scale": [
+      0.07,
+      1.1,
+      0.02
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/box/box.obj",
+     "parts": [
+      {
+       "part": 0,
+       "color": [
+        0.45,
+        0.42,
+        0.4
+       ],
+       "metallic": 1,
+       "roughness": 0.45
+      }
+     ]
+    },
+    "Parent": {
+     "parent": 7,
+     "local": {
+      "position": [
+       0,
+       0.62,
+       0
+      ],
+      "rotation": [
+       0,
+       20,
+       6
+      ],
+      "scale": [
+       0.07,
+       1.1,
+       0.02
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "Bonfire Hilt",
+   "components": {
+    "Transform": {
+     "position": [
+      -6.05,
+      1.1,
+      52
+     ],
+     "rotation": [
+      0,
+      20,
+      6
+     ],
+     "scale": [
+      0.34,
+      0.05,
+      0.05
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/box/box.obj",
+     "parts": [
+      {
+       "part": 0,
+       "color": [
+        0.3,
+        0.25,
+        0.2
+       ],
+       "metallic": 1,
+       "roughness": 0.5
+      }
+     ]
+    },
+    "Parent": {
+     "parent": 7,
+     "local": {
+      "position": [
+       -0.05,
+       1.1,
+       0
+      ],
+      "rotation": [
+       0,
+       20,
+       6
+      ],
+      "scale": [
+       0.34,
+       0.05,
+       0.05
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "Wall 0",
+   "components": {
+    "Transform": {
+     "position": [
+      -10.9,
+      2.5,
+      45
+     ],
+     "scale": [
+      18.2,
+      5,
+      0.6
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/box/box.obj",
+     "parts": [
+      {
+       "part": 0,
+       "color": [
+        0.34,
+        0.32,
+        0.3
+       ],
+       "metallic": 0,
+       "roughness": 0.9
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "Wall 1",
+   "components": {
+    "Transform": {
+     "position": [
+      10.9,
+      2.5,
+      45
+     ],
+     "scale": [
+      18.2,
+      5,
+      0.6
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/box/box.obj",
+     "parts": [
+      {
+       "part": 0,
+       "color": [
+        0.34,
+        0.32,
+        0.3
+       ],
+       "metallic": 0,
+       "roughness": 0.9
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "Fog Gate",
+   "components": {
+    "Transform": {
+     "position": [
+      0,
+      0,
+      45
+     ]
+    },
+    "Script": {
+     "path": "games/duel/scripts/world/fog_gate.lua"
+    }
+   }
+  }
+ ]
+}

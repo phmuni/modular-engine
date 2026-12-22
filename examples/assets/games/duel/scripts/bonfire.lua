@@ -1,4 +1,4 @@
--- A bonfire: lit once (kept in the save slot), rested at from then on. The player (player.lua) finds it by its tag and
+-- A bonfire: lit once (kept in the save slot), rested at from then on. The player (player.lua) finds it by the tag "usable" and
 -- calls `use`; this script has the flame, and the resting is world/checkpoint.lua's.
 --
 -- The entity has a Light and is tagged "bonfire"; its children (the ash and the sword) are only looks.
@@ -29,7 +29,11 @@ function onStart(self)
   if self:savedState("lit") then
     burn(self)
   end
-  -- What using it does: "lit" the first time, then "rest" (the caller fades the screen and rests the world)
+  -- What the player finds within reach (player.lua). What using it does: "lit" the first time, then "rest" (the caller fades the screen and rests the world)
+  self:addTag("usable")
+  self.prompt = function(entity)
+    return entity.lit and "E   Rest" or "E   Light the bonfire"
+  end
   self.use = function(entity, player)
     Checkpoint.set(player)
     if entity.lit then

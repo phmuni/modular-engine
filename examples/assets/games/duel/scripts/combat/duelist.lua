@@ -1,7 +1,7 @@
 -- The body the player and the guards share: a capsule with a model under it, a sword on its hand, a Fighter for the
 -- rules and a Performer for the moves. The scripts on top (player.lua, guard.lua) only decide what to do.
 --
--- `untouchable` makes every blow miss, while it is set (a rest at a bonfire).
+-- `untouchable` makes every blow miss, while it is set (a rest at a bonfire, a boss's roar).
 --
 -- An entity's `duelist` field is how another one's sword reaches it.
 
@@ -13,13 +13,15 @@ local Moves = require("games/duel/scripts/combat/moves")
 local Duelist = {}
 Duelist.__index = Duelist
 
--- options: fighter (combat/fighter.lua), foes (the tag of whom its sword hurts), onReceive(outcome, attacker)
+-- options: fighter (combat/fighter.lua), foes (the tag of whom its sword hurts), onReceive(outcome, attacker), staggerMove
+-- (what it plays when its poise breaks, "stagger" without it)
 function Duelist.new(entity, options)
   local self = setmetatable({}, Duelist)
   self.entity = entity
   self.fighter = options.fighter
   self.foes = options.foes
   self.onReceive = options.onReceive
+  self.staggerMove = options.staggerMove or "stagger"
   self.model = entity:children()[1]
   for _, part in ipairs(self.model:children()) do
     if part:hasHitbox() then
@@ -75,7 +77,7 @@ local function react(self, outcome, blow, attacker)
   if outcome == "guardBroken" then
     self.performer:start("guardBroken", true)
   elseif outcome == "staggered" then
-    self.performer:start("stagger", true)
+    self.performer:start(self.staggerMove, true)
   elseif outcome == "killed" then
     self.performer:stop()
     self.model:setParam("block", false)
@@ -116,14 +118,9 @@ local function swing(self)
   local open = move ~= nil and move.blow ~= nil and self.performer:inWindow("damage")
   for _, hit in ipairs(self.sword:sweep(open)) do
     local target = hit.entity
-    if target and target:hasTag(self.foes) then
-      local outcome
-      if target.duelist then
-        outcome = target.duelist:receive(move.blow, self.entity)
-      elseif target.takeHit then -- the knight example's enemies, which the rest of the map still has
-        outcome = target:takeHit(self.entity, hit.bone) and "hit" or "dead"
-      end
-      if outcome and outcome ~= "dodged" and outcome ~= "dead" then
+    if target and target.duelist and target:hasTag(self.foes) then
+      local outcome = target.duelist:receive(move.blow, self.entity)
+      if outcome ~= "dodged" and outcome ~= "dead" then
         Feedback.stop(move.stop or 0.05)
         self.lastFoe = target
       end
