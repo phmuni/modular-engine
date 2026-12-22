@@ -58,7 +58,7 @@ endif()
 include("${ENGINE_DIR}/cmake/CPM.cmake")
 
 CPMAddPackage("gh:libsdl-org/SDL#release-3.2.14")
-CPMAddPackage("gh:g-truc/glm#1.0.1")
+CPMAddPackage("gh:g-truc/glm#1.0.3")
 CPMAddPackage(
   NAME nlohmann_json
   GITHUB_REPOSITORY nlohmann/json

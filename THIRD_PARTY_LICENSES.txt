@@ -113,7 +113,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ====================================================================================================
-GLM 1.0.1 - MIT License
+GLM 1.0.3 - MIT License
 ====================================================================================================
 
 Used under the MIT License, one of the two it offers.
