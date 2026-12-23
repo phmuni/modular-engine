@@ -189,6 +189,17 @@ TEST_CASE(add_component_menu_adds_each_component_as_one_undo_step) {
         return entity;
       },
       {{"Camera Rig"}, {"Joint"}});
+  // Where the entity is stays as it was
+  auto placed = std::make_shared<Entity>(-1);
+  steps.step(0, [&engine, placed] {
+    *placed = engine.createEntity();
+    engine.getComponentManager().addInPlace<Transform>(*placed).position = glm::vec3(1.0f, 2.0f, 3.0f);
+  });
+  pick(steps, engine, placed, "Decal");
+  steps.step(0, [&engine, placed] {
+    CHECK(engine.getComponentManager().has<Decal>(*placed));
+    CHECK(engine.getComponentManager().get<Transform>(*placed).position == glm::vec3(1.0f, 2.0f, 3.0f));
+  });
   addsEach([&engine] { return engine.create("Animated", Desc("models/tentacle/tentacle.glb")).id(); },
            {{"Animator"}, {"Spring Bones", "Animator"}, {"Animation State Machine"}});
   showEditor(steps, engine, false);
@@ -223,7 +234,15 @@ TEST_CASE(add_component_menu_offers_only_what_the_entity_can_take) {
         return entity;
       },
       {"Character Controller"});
-  offersNone([&engine] { return engine.create("Box", Desc("box")).id(); }, {"Terrain", "Animator"});
+  offersNone([&engine] { return engine.create("Box", Desc("box")).id(); },
+             {"Terrain", "Animator", "Spring Bones", "Animation State Machine"});
+  offersNone(
+      [&engine] {
+        const Entity entity = engine.createEntity();
+        engine.getComponentManager().addInPlace<CharacterController>(entity);
+        return entity;
+      },
+      {"Rigid Body"});
   showEditor(steps, engine, false);
 }
 
@@ -233,7 +252,7 @@ TEST_CASE(add_component_menu_search_and_enter) {
   auto before = std::make_shared<Labels>();
   showEditor(steps, engine, true);
   steps.step(0, [&engine, entity, before] {
-    *entity = engine.createEntity();
+    *entity = engine.create("Box", Desc("box")).id(); // with a model, "Model..." and its file dialog are not offered
     *before = componentsOf(engine, *entity);
   });
   const auto search = [&](const char *text) {
