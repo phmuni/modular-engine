@@ -4,17 +4,9 @@
 #include "foundation/developerTools.h"
 #include "foundation/profiler.h"
 
-#include "components/animationStateMachine.h"
 #include "components/camera.h"
-#include "components/cameraRig.h"
-#include "components/collision.h"
-#include "components/hidden.h"
-#include "components/model.h"
-#include "components/name.h"
-#include "components/parent.h"
 #include "components/particleEmitter.h"
 #include "components/rigidBody.h"
-#include "components/tags.h"
 #include "editor/editorUISystem.h"
 #include "engine/gameProgress.h"
 #include "engine/loadingScreen.h"
@@ -113,7 +105,7 @@ void Engine::shutdown() {
   if (m_shutdown)
     return;
   m_shutdown = true;
-  stopMcp(); // before what its tools use goes away
+  m_editing.stopMcp(); // before what its tools use goes away
 
   rememberWindow(); // before the save data is written
   m_systemManager.getSystem<SaveData>().writeIfChanged();
@@ -282,9 +274,10 @@ void Engine::updateInput(bool &isRunning, bool pollInput) {
   auto &cameraSystem = m_systemManager.getSystem<CameraSystem>();
   {
     const auto &toggles = m_systemManager.getSystem<StateSystem>();
-    cameraSystem.setEditorNavigation(isFrozen(), toggles.isToggled(Toggle::ShowUI));
+    cameraSystem.setEditorNavigation(m_editing.isFrozen(), toggles.isToggled(Toggle::ShowUI));
     inputSystem.setEditorFlyAllowed(cameraSystem.canNavigate(toggles));
-    inputSystem.setGameUIAllowed(m_playMode != PlayMode::Editing); // not drawn then, see render()
+    inputSystem.setGameUIAllowed(m_editing.m_playMode !=
+                                 EngineEditing::PlayMode::Editing); // not drawn then, see render()
   }
   {
     PROFILE_SCOPE("input");
@@ -293,7 +286,7 @@ void Engine::updateInput(bool &isRunning, bool pollInput) {
     else
       inputSystem.clearFrameState();
     // Closing the window with unsaved changes in the editor asks first
-    if (!isRunning && m_quitGuard && !m_deterministic && m_quitGuard())
+    if (!isRunning && m_editing.m_quitGuard && !m_deterministic && m_editing.m_quitGuard())
       isRunning = true;
   }
 }
@@ -304,9 +297,9 @@ void Engine::updateMenus() {
   auto &menus = m_systemManager.getSystem<MenuSystem>();
   {
     PROFILE_SCOPE("menus");
-    menus.update(inputSystem.wasEscapePressed() && m_playMode != PlayMode::Editing);
+    menus.update(inputSystem.wasEscapePressed() && m_editing.m_playMode != EngineEditing::PlayMode::Editing);
   }
-  inputSystem.setGameInputBlocked(menus.blocksInput() && m_playMode != PlayMode::Editing);
+  inputSystem.setGameInputBlocked(menus.blocksInput() && m_editing.m_playMode != EngineEditing::PlayMode::Editing);
 
   auto &state = m_systemManager.getSystem<StateSystem>();
   // A cursor the game hid comes back where it has to be clicked
@@ -319,7 +312,7 @@ void Engine::updateClock() {
   auto &cameraSystem = m_systemManager.getSystem<CameraSystem>();
   auto &state = m_systemManager.getSystem<StateSystem>();
   auto &timeSystem = m_systemManager.getSystem<TimeSystem>();
-  timeSystem.setPaused(state.isToggled(Toggle::Paused) || isFrozen() ||
+  timeSystem.setPaused(state.isToggled(Toggle::Paused) || m_editing.isFrozen() ||
                        isHoldingForAreas()); // teleport or startup hold
   timeSystem.update();
 
@@ -343,7 +336,7 @@ void Engine::updateEditor() {
 
   // Prefab files edited while the editor is open: their linked instances follow. A stat per prefab in use, a few
   // times a second, and never in a game without the editor up.
-  if (editorUI.m_renderUI && !isTesting()) {
+  if (editorUI.m_renderUI && !m_editing.isTesting()) {
     m_prefabPollTime += timeSystem.getUnscaledDeltaTime();
     if (m_prefabPollTime >= kPrefabPollSeconds) {
       m_prefabPollTime = 0.0f;
@@ -358,7 +351,7 @@ void Engine::updateEditor() {
   }
   // Custom shaders' `time` while the game is frozen in the editor, so a water surface still moves there; a running
   // game uses its own clock (and so is repeatable under --deterministic)
-  if (m_playMode == PlayMode::Editing)
+  if (m_editing.m_playMode == EngineEditing::PlayMode::Editing)
     m_previewTime += timeSystem.getUnscaledDeltaTime();
 }
 
@@ -366,7 +359,7 @@ void Engine::updateEditor() {
 void Engine::updateGame() {
   auto &timeSystem = m_systemManager.getSystem<TimeSystem>();
   auto &state = m_systemManager.getSystem<StateSystem>();
-  if (!isFrozen()) {
+  if (!m_editing.isFrozen()) {
     PROFILE_SCOPE("timers");
     m_time.tick(timeSystem.getDeltaTime()); // the game clock and timers, before the app
     m_tween.tick(timeSystem.getDeltaTime());
@@ -374,12 +367,12 @@ void Engine::updateGame() {
     if (!state.isToggled(Toggle::Paused))
       m_systemManager.getSystem<GameProgress>().addPlayTime(timeSystem.getUnscaledDeltaTime());
   }
-  if (m_app && !isFrozen()) {
+  if (m_app && !m_editing.isFrozen()) {
     PROFILE_SCOPE("app");
     m_app->update(*this, timeSystem.getDeltaTime());
   }
   // Lua scripts, after the app (frozen while editing, like it)
-  if (!isFrozen()) {
+  if (!m_editing.isFrozen()) {
     PROFILE_SCOPE("scripts");
     m_systemManager.getSystem<ScriptSystem>().update(timeSystem.getDeltaTime());
   }
@@ -393,13 +386,13 @@ void Engine::updateScenes() {
   m_streaming
       .syncSceneWorld(); // a scene made active without the engine's calls starts its world (or ends the one it had)
   // Areas near the focus load and far ones unload (what it asks for is made at the end of a coming frame)
-  m_systemManager.getSystem<StreamingSystem>().update(isFrozen());
+  m_systemManager.getSystem<StreamingSystem>().update(m_editing.isFrozen());
   updateTeleport();    // a teleport waiting for its areas ends when they are in
   updateStartupHold(); // startup/Play waiting for the focus's areas ends when they are in
   // The loading screen follows what that left pending (a scene load, or a teleport/startup hold's areas)
   const bool loadingScene = isLoadingScene();
   m_systemManager.getSystem<LoadingScreen>().update(timeSystem.getUnscaledDeltaTime(),
-                                                    loadingScene || (isHoldingForAreas() && !isFrozen()),
+                                                    loadingScene || (isHoldingForAreas() && !m_editing.isFrozen()),
                                                     loadingScene ? sceneLoadProgress() : teleportProgress());
 }
 
@@ -418,7 +411,7 @@ void Engine::updateBodies() {
   m_systemManager.getSystem<AnimationSystem>().applyRootMotion(simDt);
   m_systemManager.getSystem<RagdollSystem>().update(simDt);
   // Characters that start limp (RagdollSettings::startLimp) go limp as the game runs, not while the editor is open
-  if (!isFrozen())
+  if (!m_editing.isFrozen())
     m_systemManager.getSystem<RagdollSystem>().startLimp();
   {
     PROFILE_SCOPE("physics");
@@ -496,7 +489,7 @@ void Engine::updateCameraRigs() {
   PROFILE_SCOPE("camera rigs");
   cameraSystem.updateRigs(timeSystem.getDeltaTime(), m_systemManager);
   // In real time: a slow motion or a hit stop does not hold a shake still, a pause does
-  if (m_playMode == PlayMode::Editing)
+  if (m_editing.m_playMode == EngineEditing::PlayMode::Editing)
     cameraSystem.stopShakes();
   else if (!timeSystem.isPaused())
     cameraSystem.updateShakes(timeSystem.getUnscaledDeltaTime());
@@ -539,16 +532,16 @@ void Engine::update(bool &isRunning, bool pollInput) {
   updateInput(isRunning, pollInput);
 
   // What AI assistants asked for over MCP: before Play/Stop are applied, so a play_control takes effect this frame
-  if (m_mcp) {
+  if (m_editing.m_mcp) {
     PROFILE_SCOPE("mcp");
-    m_mcp->pump();
+    m_editing.m_mcp->pump();
   }
 
   // Play, Stop and freezing, from the editor's last frame
   {
     PROFILE_SCOPE("play mode");
-    applyPlayModeRequest();
-    applyHistoryRequest();
+    m_editing.applyPlayModeRequest();
+    m_editing.applyHistoryRequest();
   }
 
   updateMenus();
@@ -595,8 +588,8 @@ void Engine::update(bool &isRunning, bool pollInput) {
   releaseClosedScenes();
   {
     PROFILE_SCOPE("audio");
-    m_systemManager.getSystem<AudioSystem>().update(m_systemManager, state.isToggled(Toggle::Paused), isFrozen(),
-                                                    timeSystem.getTimeScale());
+    m_systemManager.getSystem<AudioSystem>().update(m_systemManager, state.isToggled(Toggle::Paused),
+                                                    m_editing.isFrozen(), timeSystem.getTimeScale());
   }
   {
     PROFILE_SCOPE("game ui update");
@@ -648,11 +641,14 @@ void Engine::render() {
                                                                  : glm::vec2(0.0f),
                                                      editorUI.gameHasMouse(), editorUI.gameFocused());
 
-    renderSystem.setShaderTime(m_playMode == PlayMode::Editing ? m_previewTime : m_time.elapsed());
-    renderSystem.setEditorGridEnabled(m_playMode == PlayMode::Editing && editorUI.editorGridShown());
+    renderSystem.setShaderTime(m_editing.m_playMode == EngineEditing::PlayMode::Editing ? m_previewTime
+                                                                                        : m_time.elapsed());
+    renderSystem.setEditorGridEnabled(m_editing.m_playMode == EngineEditing::PlayMode::Editing &&
+                                      editorUI.editorGridShown());
     updateAreaEnvironment();
     renderSystem.setDecalContext(
-        m_time.elapsed(), [this](Entity entity) { return isStaticModel(entity); }, m_playMode != PlayMode::Editing);
+        m_time.elapsed(), [this](Entity entity) { return m_editing.isStaticModel(entity); },
+        m_editing.m_playMode != EngineEditing::PlayMode::Editing);
 
     // A scene that replaced the others is shown whole; an area that comes during play may take a few frames more, the
     // baked light of what it brought starting in the one after
@@ -665,7 +661,7 @@ void Engine::render() {
       // Game UI over the scene, debug panels over the game UI
       PROFILE_GPU("game ui");
       // Not while the editor edits: a main menu would cover the scene
-      if (m_playMode != PlayMode::Editing)
+      if (m_editing.m_playMode != EngineEditing::PlayMode::Editing)
         m_systemManager.getSystem<GameUISystem>().render();
     }
 
@@ -685,8 +681,8 @@ void Engine::render() {
     float workSeconds = static_cast<float>(static_cast<double>(SDL_GetTicksNS() - m_frameStartNs) / 1e9);
     editorUI.recordFrame(m_systemManager.getSystem<TimeSystem>().getUnscaledDeltaTime(), workSeconds);
 
-    if (m_mcp)
-      m_mcp->afterDraw();
+    if (m_editing.m_mcp)
+      m_editing.m_mcp->afterDraw();
     if (m_screenshot && m_screenshot->delay <= 0.0f) {
       renderer.saveScreenshot(m_screenshot->path);
       m_quitRequested = m_screenshot->quitAfter;
@@ -819,7 +815,7 @@ void Engine::applyCommandLine(const CommandLine &commandLine) {
     runBenchmark(commandLine.benchmarkSeconds, commandLine.profile);
   // The app's setup still runs, so what it makes is there to edit; its update and the scripts wait for Play
   if (commandLine.edit && !commandLine.play) {
-    m_playMode = PlayMode::Editing;
+    m_editing.m_playMode = EngineEditing::PlayMode::Editing;
     setToggle(Toggle::ShowUI, true);
   }
   if (!commandLine.scriptPath.empty())
@@ -829,31 +825,16 @@ void Engine::applyCommandLine(const CommandLine &commandLine) {
     // --mcp-port, else the port the project's .mcp.json names (picked per project by the launcher), else the default
     // or the next free one
     const int projectPort = McpService::projectPort(EngineConfig::resolvePath("../.mcp.json"));
-    if (!m_mcp)
-      m_mcp = std::make_unique<McpService>(*this);
+    if (!m_editing.m_mcp)
+      m_editing.m_mcp = std::make_unique<McpService>(*this);
     if (commandLine.mcpPort > 0)
-      m_mcp->start(commandLine.mcpPort, false);
+      m_editing.m_mcp->start(commandLine.mcpPort, false);
     else if (projectPort > 0)
-      m_mcp->start(projectPort, false);
+      m_editing.m_mcp->start(projectPort, false);
     else
-      m_mcp->start(McpService::kDefaultPort);
+      m_editing.m_mcp->start(McpService::kDefaultPort);
   }
 }
-
-bool Engine::startMcp(int port) {
-  if (!m_mcp)
-    m_mcp = std::make_unique<McpService>(*this);
-  if (m_mcp->running())
-    return true;
-  return m_mcp->start(port);
-}
-
-void Engine::stopMcp() {
-  if (m_mcp)
-    m_mcp->stop();
-}
-
-int Engine::mcpPort() const { return m_mcp && m_mcp->running() ? m_mcp->port() : 0; }
 
 PlayerSettings &Engine::settings() { return m_systemManager.getSystem<PlayerSettings>(); }
 
@@ -953,7 +934,7 @@ void Engine::updateAreaEnvironment() {
 
   glm::vec3 point(0.0f);
   bool hasPoint = false;
-  if (m_playMode != PlayMode::Editing) {
+  if (m_editing.m_playMode != EngineEditing::PlayMode::Editing) {
     auto &streaming = m_systemManager.getSystem<StreamingSystem>();
     if (streaming.isActive())
       hasPoint = streaming.focusPosition(point);
@@ -969,7 +950,8 @@ void Engine::updateAreaEnvironment() {
       hasPoint ? evaluateAreaEnvironment(active->world, point) : ResolvedAreaEnvironment{};
   renderSystem.setAreaEnvironment(env);
 
-  if (m_playMode == PlayMode::Running || m_playMode == PlayMode::Testing) {
+  if (m_editing.m_playMode == EngineEditing::PlayMode::Running ||
+      m_editing.m_playMode == EngineEditing::PlayMode::Testing) {
     if (env.music != m_areaMusicPath) {
       if (m_areaMusicHandle != 0) {
         audioSystem.popMusic(m_areaMusicHandle, m_areaMusicFade);
@@ -985,7 +967,7 @@ void Engine::updateAreaEnvironment() {
         m_areaMusicHandle = audioSystem.pushMusic(EngineConfig::resolveAsset(env.music), opts);
       }
     }
-  } else if (m_playMode == PlayMode::Editing && m_areaMusicHandle != 0) {
+  } else if (m_editing.m_playMode == EngineEditing::PlayMode::Editing && m_areaMusicHandle != 0) {
     audioSystem.popMusic(m_areaMusicHandle, 0.2f);
     m_areaMusicHandle = 0;
     m_areaMusicPath.clear();

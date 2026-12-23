@@ -51,12 +51,12 @@ TEST_CASE(script_ownership_many_cycles_leave_nothing) {
 // Stop replaces the entities wholesale (no destroy of each): what their scripts opened goes all the same
 TEST_CASE(script_ownership_is_released_by_stop) {
   Engine *game = &engine;
-  steps.step(1, [game] { game->play(); });
+  steps.step(1, [game] { game->editing().play(); });
   steps.step(2, [game] { create(*game); });
   steps.step(3, [game] {
     CHECK_EQ(game->scripts().getOwnerCount(), static_cast<size_t>(1));
     CHECK(game->ui().isLoaded(kDocument));
-    game->stop();
+    game->editing().stop();
   });
   steps.step(4, [game] {
     CHECK_EQ(game->scripts().getOwnerCount(), static_cast<size_t>(0));

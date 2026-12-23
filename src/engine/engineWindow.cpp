@@ -2,47 +2,21 @@
 
 #include "engine/engine.h"
 
-#include "components/animationStateMachine.h"
-#include "components/camera.h"
-#include "components/cameraRig.h"
-#include "components/collision.h"
-#include "components/hidden.h"
-#include "components/model.h"
-#include "components/name.h"
-#include "components/parent.h"
-#include "components/particleEmitter.h"
-#include "components/tags.h"
-#include "editor/editorUISystem.h"
 #include "engine/loadingScreen.h"
 #include "engine/menu.h"
 #include "engine/pauseMenu.h"
 #include "engine/playerSettings.h"
 #include "foundation/config.h"
-#include "foundation/logger.h"
-#include "foundation/random.h"
-#include "foundation/typeName.h"
-#include "rendering/resources/material.h"
-#include "rendering/resources/textureProcessing.h"
-#include "scripting/scriptSystem.h"
-#include "systems/animation/animationGraph.h"
 #include "systems/animation/animationSystem.h"
-#include "systems/app/cameraSystem.h"
 #include "systems/app/inputSystem.h"
-#include "systems/app/timeSystem.h"
 #include "systems/app/windowSystem.h"
-#include "systems/audio/audioSystem.h"
-#include "systems/physics/collisionSystem.h"
 #include "systems/physics/modelQueries.h"
-#include "systems/render/lightSystem.h"
 #include "systems/render/particleSystem.h"
 #include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/navigationSystem.h"
 #include "systems/scene/saveData.h"
 #include "systems/scene/sceneSerializer.h"
-#include "systems/scene/sceneSystem.h"
-#include "systems/scene/transformSystem.h"
-#include "systems/ui/gameUISystem.h"
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
@@ -115,16 +89,6 @@ int Engine::addDecal(const DecalOptions &options) {
 bool Engine::removeDecal(int id) { return m_systemManager.getSystem<RenderSystem>().decals().remove(id); }
 void Engine::clearDecals() { m_systemManager.getSystem<RenderSystem>().decals().clear(); }
 int Engine::decalCount() { return m_systemManager.getSystem<RenderSystem>().decals().count(); }
-void Engine::setSsaoDebugView(bool enabled) { m_systemManager.getSystem<RenderSystem>().setSsaoDebugView(enabled); }
-bool Engine::ssaoDebugView() { return m_systemManager.getSystem<RenderSystem>().ssaoDebugView(); }
-void Engine::setSsrDebugView(bool enabled) { m_systemManager.getSystem<RenderSystem>().setSsrDebugView(enabled); }
-bool Engine::ssrDebugView() { return m_systemManager.getSystem<RenderSystem>().ssrDebugView(); }
-void Engine::setOcclusionDebugView(bool enabled) {
-  m_systemManager.getSystem<RenderSystem>().setOcclusionDebugView(enabled);
-}
-bool Engine::occlusionDebugView() { return m_systemManager.getSystem<RenderSystem>().occlusionDebugView(); }
-void Engine::setLightHeatMap(bool enabled) { m_systemManager.getSystem<RenderSystem>().setLightHeatMap(enabled); }
-bool Engine::lightHeatMap() { return m_systemManager.getSystem<RenderSystem>().lightHeatMap(); }
 void Engine::setFullscreen(bool enabled) { m_systemManager.getSystem<WindowSystem>().setFullscreen(enabled); }
 bool Engine::isFullscreen() { return m_systemManager.getSystem<WindowSystem>().isFullscreen(); }
 

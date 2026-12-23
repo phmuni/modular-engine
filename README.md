@@ -1747,7 +1747,7 @@ engine.entities().create("Light").withParent(car)          // positions given he
     .withTransform({0, 1.2f, -2.0f}).withLight(Light::spot({0, -0.3f, -1}, glm::vec3(1), 8.0f)).build();
 
 engine.entity(child).setParent(parent);        // keeps the child where it is; -1 detaches it
-engine.setLocalTransform(child, local); // place it relative to the parent
+engine.editing().setLocalTransform(child, local); // place it relative to the parent
 engine.entity(child).parent(); engine.entity(parent).children();
 ```
 
@@ -1755,7 +1755,7 @@ A prefab is an entity and its children saved to a file (the scene format, with t
 the scene as often as needed:
 
 ```cpp
-engine.savePrefab(car, "../assets/prefabs/car.json");
+engine.editing().savePrefab(car, "../assets/prefabs/car.json");
 GameEntity another = engine.spawn("../assets/prefabs/car.json", {5, 0, 0}, {0, 90, 0}); // position, rotation
 ```
 
@@ -2346,7 +2346,7 @@ A scene file is JSON with one object per entity: its name and its components. Mi
 ```
 
 ```cpp
-engine.saveScene("../assets/scenes/level1.json");  // now
+engine.editing().saveScene("../assets/scenes/level1.json");  // now
 engine.loadScene("../assets/scenes/level2.json");  // reads its models in the background, then replaces every entity
 
 // Called after a load: handles to the old entities are gone, so look up what the game needs again
@@ -2862,7 +2862,7 @@ only the position of its entity counts. It gets no lightmap (light probes light 
 ```cpp
 engine.terrainHeight(x, z);   // the ground's height there, if there is any (Lua: engine.terrainHeight(x, z), or nil)
 engine.terrainLayer(x, z);    // 1 to 4, the layer painted the most there, for footsteps; 0 for none (Lua: nil)
-engine.createTerrain("Ground", glm::vec3(0.0f), 512.0f, 120.0f, 513);  // size, lowest to highest, samples per side
+engine.editing().createTerrain("Ground", glm::vec3(0.0f), 512.0f, 120.0f, 513);  // size, lowest to highest, samples per side
 engine.get<Terrain>(id).edit().importHeightmap(file);
 engine.camera().setShadowDistance(200);  // how far the sun's shadows go, 80 by default (Lua: camera.setShadowDistance)
 ```

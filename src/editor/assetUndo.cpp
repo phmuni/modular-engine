@@ -25,41 +25,41 @@ void EditorUISystem::commitAssetEdit(Engine &engine) {
     auto &ragdolls = engine.getSystemManager().getSystem<RagdollSystem>();
     pushed = m_assetHistory.commitEdit(ragdolls.overridesOf(step.mesh, step.asset),
                                        m_ragdollDirty.count(ragdollKey(step.mesh, step.asset)) > 0, true,
-                                       engine.undoSequence());
+                                       engine.editing().undoSequence());
   } else if (step.kind == "material") {
     auto &resources = engine.getSystemManager().getSystem<ResourceSystem>();
     pushed = m_assetHistory.commitEdit(resources.materialFileJson(step.asset), m_materials.dirty(step.asset), true,
-                                       engine.undoSequence());
+                                       engine.editing().undoSequence());
   } else if (step.kind == "animator" && m_animator.document().isOpen()) {
     pushed = m_assetHistory.commitEdit(m_animator.document().document(), m_animator.document().dirty(), true,
-                                       engine.undoSequence());
+                                       engine.editing().undoSequence());
   } else if (step.kind == "shadergraph" && m_shaderGraph.showing(step.asset)) {
     pushed = m_assetHistory.commitEdit(m_shaderGraph.view().json(), m_shaderGraph.view().dirty(), true,
-                                       engine.undoSequence());
+                                       engine.editing().undoSequence());
   } else {
     m_assetHistory.cancelEdit();
   }
   if (pushed)
-    engine.clearRedo();
+    engine.editing().clearRedo();
 }
 
 // Ctrl+Z / Ctrl+Y and the Undo / Redo buttons: the newest of the asset edits and the scene's edits goes first
 void EditorUISystem::undoOrRedo(Engine &engine, bool redo) {
-  if (engine.isTesting())
+  if (engine.editing().isTesting())
     return; // like the scene's undo: the snapshot taken at Play brings the scene back on Stop
-  m_assetHistory.sync(engine.undoSequence());
+  m_assetHistory.sync(engine.editing().undoSequence());
   const AssetHistory::Apply apply = [this, &engine](const AssetHistory::Step &step, bool undo) {
     applyAssetStep(engine, step, undo);
   };
   if (redo) {
-    if (m_assetHistory.nextRedo(engine.newestRedoSequence()) == AssetHistory::Next::Asset)
+    if (m_assetHistory.nextRedo(engine.editing().newestRedoSequence()) == AssetHistory::Next::Asset)
       m_assetHistory.redo(apply);
     else
-      engine.redo();
-  } else if (m_assetHistory.nextUndo(engine.newestUndoSequence()) == AssetHistory::Next::Asset) {
+      engine.editing().redo();
+  } else if (m_assetHistory.nextUndo(engine.editing().newestUndoSequence()) == AssetHistory::Next::Asset) {
     m_assetHistory.undo(apply);
   } else {
-    engine.undo();
+    engine.editing().undo();
   }
 }
 

@@ -57,7 +57,7 @@ TEST_CASE(ragdoll_settings_round_trip_through_a_scene_and_a_prefab) {
   box.setRagdollSettings(settings);
   const Entity id = box.id();
   CHECK(testing::saveWholeScene(engine, folder + "/scene.json"));
-  CHECK(engine.savePrefab(id, folder + "/corpse.json"));
+  CHECK(engine.editing().savePrefab(id, folder + "/corpse.json"));
 
   engine.loadScene(folder + "/scene.json");
   CHECK(engine.isLoadingScene());

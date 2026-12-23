@@ -69,6 +69,7 @@ public:
 
 private:
   friend class Engine;
+  friend class EngineEditing;
   friend class ScriptOwnership;
 
   // Stops every plain-number tween made with that owner, without their completion callbacks

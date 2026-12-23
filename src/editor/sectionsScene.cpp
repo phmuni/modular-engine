@@ -217,7 +217,7 @@ void ComponentSections::draw(AudioSource &src, Engine &engine, Entity entity, SD
   ImGui::SameLine();
   ImGui::Checkbox("Spatial##audio", &src.spatial);
   ImGui::Checkbox("Occlusion##audio", &src.occlusion);
-  if (!engine.isFrozen() && src.spatial) {
+  if (!engine.editing().isFrozen() && src.spatial) {
     const auto &audioSystem = engine.getSystemManager().getSystem<AudioSystem>();
     const float occ = audioSystem.entityOcclusion(entity);
     const float cutoff = audioSystem.entityCutoff(entity);
@@ -257,7 +257,7 @@ void ComponentSections::draw(ReverbZone &zone, Engine &engine) {
     ImGui::SetTooltip("How fast the high frequencies die out: soft rooms high, stone and tile low");
   ImGui::SliderFloat("Wet##reverb", &zone.wet, 0.0f, 1.0f, "%.2f");
   ImGui::SliderFloat("Width##reverb", &zone.width, 0.0f, 1.0f, "%.2f");
-  if (!engine.isFrozen()) {
+  if (!engine.editing().isFrozen()) {
     const AudioSystem::Reverb now = engine.sound().reverb();
     ImGui::TextDisabled("Heard now: wet %.2f, room %.2f", now.wet, now.roomSize);
   }

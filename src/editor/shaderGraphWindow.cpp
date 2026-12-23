@@ -189,7 +189,7 @@ void ShaderGraphWindow::open(Engine &engine, const std::string &asset) {
     m_focus = true;
     return;
   }
-  if (m_view.dirty() && !engine.isTesting()) {
+  if (m_view.dirty() && !engine.editing().isTesting()) {
     m_view.ask = ShaderGraphView::Ask::Open;
     m_view.next = asset;
     m_shown = true;
@@ -330,7 +330,7 @@ void ShaderGraphWindow::draw(Engine &engine, SystemManager &systemManager, Compo
   bool open = true;
   const bool visible = ImGui::Begin(kTitle, &open);
   if (!open) {
-    if (view.dirty() && !engine.isTesting())
+    if (view.dirty() && !engine.editing().isTesting())
       view.ask = ShaderGraphView::Ask::Close;
     else
       close(engine);

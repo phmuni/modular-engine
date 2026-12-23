@@ -43,7 +43,7 @@ bool shareClips(Engine &engine, Entity entity, const std::string &modelPath, con
 }
 
 bool unshareClips(Engine &engine, Entity entity, const std::string &modelPath, const std::string &file) {
-  engine.removeAnimationClips(entity, file);
+  engine.editing().removeAnimationClips(entity, file);
   // The import file may spell the same path another way
   bool written = true;
   const std::string path = EngineConfig::resolveAsset(file);

@@ -303,28 +303,28 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
       ImGui::SetTooltip("The box of each area of the world being streamed (streaming.start), by state: grey unloaded, "
                         "yellow loading, green loaded, orange unloading");
     if (engine.graphics().ssao()) {
-      bool debugView = engine.ssaoDebugView();
+      bool debugView = engine.editing().ssaoDebugView();
       if (ImGui::Checkbox("Show AO only##ssao", &debugView))
-        engine.setSsaoDebugView(debugView);
+        engine.editing().setSsaoDebugView(debugView);
     }
     if (engine.graphics().ssr()) {
-      bool ssrDebug = engine.ssrDebugView();
+      bool ssrDebug = engine.editing().ssrDebugView();
       if (ImGui::Checkbox("Show SSR##ssr", &ssrDebug))
-        engine.setSsrDebugView(ssrDebug);
+        engine.editing().setSsrDebugView(ssrDebug);
       if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Shows the screen-space reflection result alone (reflected color times confidence)");
     }
     {
-      bool heatMap = engine.lightHeatMap();
+      bool heatMap = engine.editing().lightHeatMap();
       if (ImGui::Checkbox("Light heat map", &heatMap))
-        engine.setLightHeatMap(heatMap);
+        engine.editing().setLightHeatMap(heatMap);
       if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Colors the scene by how many lights reach each pixel (blue: 1, red: 16 or more)");
     }
     {
-      bool occlusionView = engine.occlusionDebugView();
+      bool occlusionView = engine.editing().occlusionDebugView();
       if (ImGui::Checkbox("Show occlusion buffer", &occlusionView))
-        engine.setOcclusionDebugView(occlusionView);
+        engine.editing().setOcclusionDebugView(occlusionView);
       if (ImGui::IsItemHovered())
         ImGui::SetTooltip("The depth image the occlusion culling tests against, in the Game view's corner: brighter is "
                           "nearer, blue is where no occluder covers");
@@ -438,7 +438,7 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
                    "Fly the camera yourself in any mode, instead of the game or its CameraRig: hold the right mouse\n"
                    "button in the view and use W A S D, or lock the cursor. Off by default; a game drives its camera.\n"
                    "While frozen (editing or paused), the right button flies the camera without this.");
-    if (engine.isFrozen())
+    if (engine.editing().isFrozen())
       ImGui::TextDisabled("  Frozen: right-drag in the view to fly");
     else if (!state.isToggled(Toggle::FreeCamera))
       ImGui::TextDisabled("  The game drives the camera");

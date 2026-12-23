@@ -264,7 +264,7 @@ TEST_CASE(spring_bones_hold_while_paused) {
   steps.step(1, [&engine, spring, prevTip, stepBefore, pausedJoints, pausedTip]() {
     *pausedTip = nodeWorldPos(engine, spring.id(), "Tip");
     *stepBefore = glm::length(*pausedTip - *prevTip);
-    engine.pause();
+    engine.editing().pause();
     *pausedJoints = *animationSystem(engine).getJointMatrices(spring.id());
     for (int i = 0; i < 5; ++i) {
       animationSystem(engine).update(0.0f);
@@ -274,7 +274,7 @@ TEST_CASE(spring_bones_hold_while_paused) {
         for (int c = 0; c < 4; ++c)
           CHECK_NEAR(glm::length(now[j][c] - (*pausedJoints)[j][c]), 0.0f, 1e-6f);
     }
-    engine.resume();
+    engine.editing().resume();
   });
   steps.step(1, [&engine, spring, pausedTip, stepBefore]() {
     const float stepAfter = glm::length(nodeWorldPos(engine, spring.id(), "Tip") - *pausedTip);

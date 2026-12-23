@@ -172,7 +172,7 @@ public:
   size_t refreshPrefabs();
   // Undo of prefab files. While a journal is on, applyInstance and savePrefab note what each file held before they
   // wrote it; endFileJournal returns those files (first content before, content at the end after) and switches it
-  // off. Engine::beginCheckpoint/endCheckpoint use it, so an undo step also covers the prefab files it wrote.
+  // off. EngineEditing::beginCheckpoint/endCheckpoint use it, so an undo step also covers the prefab files it wrote.
   void beginFileJournal();
   std::vector<PrefabFileEdit> endFileJournal();
   // Puts a prefab file back as the journal saw it (nothing: deletes it) and makes the cache match, without touching
@@ -190,7 +190,7 @@ public:
   void clear(bool includeGame = false);
 
   // Save ids (components/saveId.h): gives a new one to each entity of the scene without one, or sharing one with
-  // another entity of the scene; returns how many it gave. Engine::saveScene calls it before writing the file.
+  // another entity of the scene; returns how many it gave. EngineEditing::saveScene calls it before writing the file.
   size_t assignSaveIds(int scene);
   // A random id in the format scenes use (8 hex digits)
   static std::string newSaveId();

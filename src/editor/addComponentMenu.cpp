@@ -46,7 +46,7 @@ void EditorUISystem::renderAddComponentMenu(Engine &engine, SystemManager &syste
                                             ComponentManager &componentManager, SDL_Window *window) {
   static char compFilter[64] = "";
   static bool focusCompFilter = false;
-  ImGui::BeginDisabled(engine.isTesting());
+  ImGui::BeginDisabled(engine.editing().isTesting());
   if (ImGui::Button("+ Add Component", ImVec2(-1, 0))) {
     compFilter[0] = '\0';
     focusCompFilter = true;
@@ -87,9 +87,9 @@ void EditorUISystem::renderAddComponentMenu(Engine &engine, SystemManager &syste
         return;
       anyShown = true;
       if (ImGui::MenuItem(label) || (enterPressed && !picked)) {
-        engine.beginCheckpoint();
+        engine.editing().beginCheckpoint();
         addFn();
-        engine.endCheckpoint();
+        engine.editing().endCheckpoint();
         picked = true;
         ImGui::CloseCurrentPopup();
       }
@@ -218,7 +218,7 @@ void EditorUISystem::renderAddComponentMenu(Engine &engine, SystemManager &syste
     if (!componentManager.has<Transform>(selectedEntity)) {
       compItem("Transform", [&] { componentManager.addInPlace<Transform>(selectedEntity); });
     }
-    for (const ReflectedComponent &reflected : engine.getReflectedComponents()) {
+    for (const ReflectedComponent &reflected : engine.editing().reflectedComponents()) {
       if (reflected.add && !reflected.get(componentManager, selectedEntity))
         compItem(reflected.name.c_str(), [&] { reflected.add(componentManager, selectedEntity); });
     }

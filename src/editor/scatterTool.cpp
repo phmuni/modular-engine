@@ -53,7 +53,7 @@ void ScatterTool::drawTab(Engine &engine) {
     ImGui::SetTooltip(
         "While on, a drag in the view adds instances and Shift+drag removes them (clicks do not select).\n"
         "Each stroke is one undo step.");
-  if (engine.isTesting())
+  if (engine.editing().isTesting())
     ImGui::TextDisabled("Stop the game to paint");
 
   ImGui::SeparatorText("Assets");
@@ -128,7 +128,7 @@ Entity ScatterTool::group(Engine &engine, ComponentManager &componentManager) {
 
 void ScatterTool::update(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
                          const EditorView &view, bool shown) {
-  m_active = shown && m_options.painting && view.toolsHaveClicks && !engine.isTesting() &&
+  m_active = shown && m_options.painting && view.toolsHaveClicks && !engine.editing().isTesting() &&
              !systemManager.getSystem<StateSystem>().isToggled(Toggle::CursorLock);
   if (!m_active) {
     m_stroke = false;
@@ -163,8 +163,8 @@ void ScatterTool::update(Engine &engine, SystemManager &systemManager, Component
 
   if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !m_stroke && !view.mouseOnGizmo) {
     m_stroke = true;
-    engine.endCheckpoint(); // the scene before the stroke is the undo step's start; endEditTracking closes it
-    engine.beginCheckpoint();
+    engine.editing().endCheckpoint(); // the scene before the stroke is the undo step's start; endEditTracking closes it
+    engine.editing().beginCheckpoint();
     dab(engine, systemManager, componentManager, hit->point, erase);
     m_lastDab = hit->point;
   } else if (m_stroke && glm::distance(hit->point, m_lastDab) > std::max(m_options.settings.radius * 0.35f, 0.1f)) {

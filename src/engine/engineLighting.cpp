@@ -180,7 +180,7 @@ uint64_t Engine::lightingSceneHash() {
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
   m_componentManager.forEachComponent<Model>([&](Entity id, Model &model) {
     const Transform *transform = m_componentManager.tryGet<Transform>(id);
-    if (!transform || has<Hidden>(id) || !isStaticModel(id))
+    if (!transform || has<Hidden>(id) || !m_editing.isStaticModel(id))
       return;
     uint64_t one = kHashStart;
     mix(one, transform->position);
@@ -412,7 +412,7 @@ void Engine::LightingBakeSetup::findCoarsest() {
     const Transform *transform = engine.m_componentManager.tryGet<Transform>(entity);
     const auto map = mapOf.find(engine.m_entityManager.sceneOf(entity));
     if (!transform || map == mapOf.end() || model.lightmapScale <= 0.0f || engine.has<Hidden>(entity) ||
-        !engine.isStaticModel(entity))
+        !engine.editing().isStaticModel(entity))
       return;
     const float scale = std::cbrt(std::abs(transform->scale.x * transform->scale.y * transform->scale.z));
     const float texels = texelsPerUnit(map->second) * std::min(model.lightmapScale, 64.0f) * scale;
@@ -431,7 +431,7 @@ void Engine::LightingBakeSetup::addModels() {
 
 void Engine::LightingBakeSetup::addModel(Entity entity, Model &model) {
   const Transform *transform = engine.m_componentManager.tryGet<Transform>(entity);
-  if (!transform || engine.has<Hidden>(entity) || model.opacity < 0.99f || !engine.isStaticModel(entity))
+  if (!transform || engine.has<Hidden>(entity) || model.opacity < 0.99f || !engine.editing().isStaticModel(entity))
     return;
   Mesh &mesh = resources.getMesh(model.meshHandle);
   if (!mesh.isLoaded() || mesh.isSkinned())
@@ -737,22 +737,22 @@ void Engine::LightingBakeSetup::finishMaps() {
   bake.lights.assign(known.begin(), known.end());
   bool moving = false;
   engine.m_componentManager.forEachComponent<Model>(
-      [&](Entity entity, Model &) { moving = moving || !engine.isStaticModel(entity); });
+      [&](Entity entity, Model &) { moving = moving || !engine.editing().isStaticModel(entity); });
   if (bake.volumes.empty() && moving &&
       std::any_of(known.begin(), known.end(), [](const LightmapData::BakedLight &light) { return light.baked; }))
     LOG_W("[Lighting] There is no Light Probe Volume: what is not static gets nothing from the baked lights");
 }
 
-bool Engine::startLightingBake() {
-  if (m_lightingBake)
+bool EngineEditing::startLightingBake() {
+  if (m_engine.m_lightingBake)
     return true;
   if (isTesting()) {
     LOG_W("[Lighting] Not baking while the game is testing in the editor: stop it first");
     return false;
   }
-  auto bake = std::make_shared<LightingBake>();
+  auto bake = std::make_shared<Engine::LightingBake>();
   bake->start = std::chrono::steady_clock::now();
-  LightingBakeSetup setup(*this, *bake);
+  Engine::LightingBakeSetup setup(m_engine, *bake);
   if (!setup.findTargets())
     return false;
   TextureUploader::pump(static_cast<size_t>(-1)); // the textures whole, for their colors
@@ -766,7 +766,7 @@ bool Engine::startLightingBake() {
   setup.chooseFlickerSlots();
   setup.finishMaps();
   bake->baker = setup.makeBaker();
-  m_lightingBake = std::move(bake);
+  m_engine.m_lightingBake = std::move(bake);
   return true;
 }
 
@@ -775,15 +775,15 @@ int Engine::finishLightingBake() {
   m_lightingBake.reset();
   bake->baker->wait();
   auto &renderSystem = m_systemManager.getSystem<RenderSystem>();
-  const bool undoable = m_playMode == PlayMode::Editing && !hasOpenCheckpoint();
+  const bool undoable = m_editing.m_playMode == EngineEditing::PlayMode::Editing && !m_editing.hasOpenCheckpoint();
   if (undoable)
-    beginCheckpoint();
+    m_editing.beginCheckpoint();
   int written = 0, points = 0, texels = 0;
   auto keep = [&](std::string &bakedPath, const std::string &path) {
     ++written;
     if (bakedPath != path) {
       bakedPath = path;
-      m_dirtyValid = false;
+      m_editing.contentsChanged();
     }
   };
   // The lightmaps first: the volumes hold the light of the lights they take off the frame, so without them it would
@@ -794,7 +794,7 @@ int Engine::finishLightingBake() {
     LightmapData &data = map.data;
     if (data.pages == 0) { // nothing to show: an older bake's would stand for lights this one left out
       std::string &bakedPath = m_componentManager.get<Lightmap>(map.entity).bakedPath;
-      m_dirtyValid = m_dirtyValid && bakedPath.empty();
+      m_editing.m_dirtyValid = m_editing.m_dirtyValid && bakedPath.empty();
       bakedPath.clear();
       continue;
     }
@@ -861,52 +861,55 @@ int Engine::finishLightingBake() {
   renderSystem.lightProbes().update(m_componentManager);
   renderSystem.lightmaps().update(m_componentManager, m_systemManager.getSystem<ResourceSystem>());
   if (undoable)
-    endCheckpoint();
+    m_editing.endCheckpoint();
   LOG_I("[Lighting] Baked %d texels and %d light probes in %.1f s", texels, points,
         std::chrono::duration<double>(std::chrono::steady_clock::now() - bake->start).count());
   return written;
 }
 
 int Engine::bakeLighting() {
-  cancelLightingBake();
-  return startLightingBake() ? finishLightingBake() : 0;
+  m_editing.cancelLightingBake();
+  return m_editing.startLightingBake() ? finishLightingBake() : 0;
 }
 
-void Engine::cancelLightingBake() { m_lightingBake.reset(); }
+void EngineEditing::cancelLightingBake() { m_engine.m_lightingBake.reset(); }
 
-float Engine::lightingBakeProgress() const { return m_lightingBake ? m_lightingBake->baker->progress() : -1.0f; }
+float EngineEditing::lightingBakeProgress() const {
+  return m_engine.m_lightingBake ? m_engine.m_lightingBake->baker->progress() : -1.0f;
+}
 
 void Engine::updateLightingBake() {
   if (!m_lightingBake)
     return;
-  bool gone = isTesting();
+  bool gone = m_editing.isTesting();
   for (const LightingBake::Volume &volume : m_lightingBake->volumes)
     gone = gone || !m_entityManager.isAlive(volume.entity) || !has<LightProbeVolume>(volume.entity);
   for (const LightingBake::Map &map : m_lightingBake->maps)
     gone = gone || !m_entityManager.isAlive(map.entity) || !has<Lightmap>(map.entity);
   if (gone) {
-    LOG_W("[Lighting] The bake was stopped: %s", isTesting() ? "the game started" : "what it was for is gone");
-    cancelLightingBake();
+    LOG_W("[Lighting] The bake was stopped: %s",
+          m_editing.isTesting() ? "the game started" : "what it was for is gone");
+    m_editing.cancelLightingBake();
   } else if (m_lightingBake->baker->done()) {
     finishLightingBake();
   }
 }
 
 int Engine::clearLighting() {
-  if (isTesting()) {
+  if (m_editing.isTesting()) {
     LOG_W("[Lighting] Not while the game is testing in the editor: stop it first");
     return 0;
   }
-  cancelLightingBake();
-  const bool undoable = m_playMode == PlayMode::Editing && !hasOpenCheckpoint();
+  m_editing.cancelLightingBake();
+  const bool undoable = m_editing.m_playMode == EngineEditing::PlayMode::Editing && !m_editing.hasOpenCheckpoint();
   if (undoable)
-    beginCheckpoint();
+    m_editing.beginCheckpoint();
   int cleared = 0;
   auto clear = [&](std::string &bakedPath) {
     if (bakedPath.empty())
       return;
     bakedPath.clear(); // the file stays, for undo
-    m_dirtyValid = false;
+    m_editing.contentsChanged();
     ++cleared;
   };
   m_componentManager.forEachComponent<LightProbeVolume>(
@@ -916,7 +919,7 @@ int Engine::clearLighting() {
   renderSystem.lightProbes().update(m_componentManager);
   renderSystem.lightmaps().update(m_componentManager, m_systemManager.getSystem<ResourceSystem>());
   if (undoable)
-    endCheckpoint();
+    m_editing.endCheckpoint();
   return cleared;
 }
 
@@ -938,39 +941,40 @@ bool Engine::isLightingStale(Entity entity) {
   return false;
 }
 
-bool Engine::isStaticModel(Entity entity) {
-  const Model *model = m_componentManager.tryGet<Model>(entity);
+bool EngineEditing::isStaticModel(Entity entity) {
+  const Model *model = m_engine.m_componentManager.tryGet<Model>(entity);
   if (!model || model->staticMode != StaticMode::Auto)
     return model && model->staticMode == StaticMode::Yes;
-  if (m_entityManager.isRuntime(entity))
+  if (m_engine.m_entityManager.isRuntime(entity))
     return false;
   // Anything that can move it, on it or on what it hangs from
   for (int depth = 0; entity != -1 && depth < 1000; ++depth) {
-    const RigidBody *body = m_componentManager.tryGet<RigidBody>(entity);
-    if ((body && body->type != BodyType::Static) || m_componentManager.has<Animator>(entity) ||
-        m_componentManager.has<AnimationStateMachine>(entity) || m_componentManager.has<CharacterController>(entity) ||
-        m_componentManager.has<Script>(entity) || m_componentManager.has<Joint>(entity) ||
-        m_componentManager.has<NavAgent>(entity))
+    const RigidBody *body = m_engine.m_componentManager.tryGet<RigidBody>(entity);
+    if ((body && body->type != BodyType::Static) || m_engine.m_componentManager.has<Animator>(entity) ||
+        m_engine.m_componentManager.has<AnimationStateMachine>(entity) ||
+        m_engine.m_componentManager.has<CharacterController>(entity) ||
+        m_engine.m_componentManager.has<Script>(entity) || m_engine.m_componentManager.has<Joint>(entity) ||
+        m_engine.m_componentManager.has<NavAgent>(entity))
       return false;
-    const Parent *parent = m_componentManager.tryGet<Parent>(entity);
+    const Parent *parent = m_engine.m_componentManager.tryGet<Parent>(entity);
     entity = parent ? parent->entity : Entity(-1);
   }
   return true;
 }
 
-int Engine::setAllLightModes(LightMode mode) {
+int EngineEditing::setAllLightModes(LightMode mode) {
   std::vector<Entity> others;
-  m_componentManager.forEachComponent<Light>([&](Entity entity, Light &light) {
+  m_engine.m_componentManager.forEachComponent<Light>([&](Entity entity, Light &light) {
     if (light.mode != mode)
       others.push_back(entity);
   });
   if (others.empty())
     return 0;
-  const bool undoable = m_playMode == PlayMode::Editing && !hasOpenCheckpoint();
+  const bool undoable = m_playMode == EngineEditing::PlayMode::Editing && !hasOpenCheckpoint();
   if (undoable)
     beginCheckpoint();
   for (Entity entity : others)
-    m_componentManager.get<Light>(entity).mode = mode;
+    m_engine.m_componentManager.get<Light>(entity).mode = mode;
   m_dirtyValid = false;
   if (undoable)
     endCheckpoint();

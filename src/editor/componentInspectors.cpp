@@ -53,8 +53,8 @@ void EditorUISystem::drawDecal(Engine &engine, Decal &decal) {
     char picked[512] = "";
     pickFileButton((std::string("decal_") + label).c_str(), picked, sizeof(picked), m_window);
     if (picked[0]) {
-      engine.endCheckpoint();
-      engine.beginCheckpoint();
+      engine.editing().endCheckpoint();
+      engine.editing().beginCheckpoint();
       path = EngineConfig::relativePath(picked);
     }
     ImGui::SameLine();
@@ -82,7 +82,7 @@ void EditorUISystem::drawDecal(Engine &engine, Decal &decal) {
 
 // The Cubemap section of the Properties panel
 void EditorUISystem::drawCubemap(Engine &engine, Entity entity, Cubemap &probe) {
-  const bool testing = engine.isTesting();
+  const bool testing = engine.editing().isTesting();
   ImGui::DragFloat3("Size##probe", &probe.size.x, 0.1f, 0.1f, 1000.0f, "%.1f");
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip(
@@ -156,10 +156,10 @@ void EditorUISystem::drawBakedStatus(Engine &engine, Entity entity, const std::s
     ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.3f, 1.0f), "Stale: something static or a light changed");
   else
     ImGui::TextColored(ImVec4(0.5f, 0.9f, 0.5f, 1.0f), "Baked");
-  const bool testing = engine.isTesting();
-  ImGui::BeginDisabled(testing || engine.lightingBakeProgress() >= 0.0f);
+  const bool testing = engine.editing().isTesting();
+  ImGui::BeginDisabled(testing || engine.editing().lightingBakeProgress() >= 0.0f);
   if (ImGui::Button("Bake Lighting"))
-    engine.startLightingBake();
+    engine.editing().startLightingBake();
   ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
     ImGui::SetTooltip(
@@ -220,7 +220,7 @@ void EditorUISystem::drawFarModel(Engine &engine, Entity entity, FarModel &far) 
                         "None: the models under this entity's parent, or of all its scene if it has none.");
   }
   // What it stands for, and the setups that are seldom what is meant
-  const std::vector<Entity> parts = engine.farModelStandsFor(entity);
+  const std::vector<Entity> parts = engine.editing().farModelStandsFor(entity);
   const bool inGroup = engine.has<Parent>(entity);
   if (!far.area.empty() && parts.empty())
     ImGui::TextDisabled("Stands for the models of %s (not loaded now)", far.area.c_str());
@@ -245,13 +245,13 @@ void EditorUISystem::drawFarModel(Engine &engine, Entity entity, FarModel &far) 
   ImGui::Separator();
   if (far.bakedPath.empty())
     ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f), "Not baked: does nothing yet");
-  else if (engine.isFarModelStale(entity))
+  else if (engine.editing().isFarModelStale(entity))
     ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.3f, 1.0f), "Stale: the models changed");
   else
     ImGui::TextColored(ImVec4(0.5f, 0.9f, 0.5f, 1.0f), "Baked%s", far.shown ? " (shown now)" : "");
-  ImGui::BeginDisabled(engine.isTesting() || engine.isBakingFarModel());
-  if (ImGui::Button(engine.isBakingFarModel() ? "Baking...###bakefar" : "Bake Far Model###bakefar"))
-    engine.startFarModelBake(entity);
+  ImGui::BeginDisabled(engine.editing().isTesting() || engine.editing().isBakingFarModel());
+  if (ImGui::Button(engine.editing().isBakingFarModel() ? "Baking...###bakefar" : "Bake Far Model###bakefar"))
+    engine.editing().startFarModelBake(entity);
   ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
     ImGui::SetTooltip("Makes one simple model out of all of them; again when they change. Save the scene to keep it.");
@@ -305,17 +305,17 @@ void EditorUISystem::drawJoint(Engine &engine, Entity entity, Joint &joint) {
     ImGui::SetTooltip("The pivot (or attach point), in this entity's own space: a unit box has its faces at +-0.5.\n"
                       "Scaled with the entity.");
   // Edit in viewport: handles over the scene replace the entity's gizmo (editor/jointEditor.cpp); not while playing
-  ImGui::BeginDisabled(engine.isTesting());
+  ImGui::BeginDisabled(engine.editing().isTesting());
   ImGui::Checkbox("Edit in viewport##joint", &m_jointEdit);
   ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-    ImGui::SetTooltip(engine.isTesting()
+    ImGui::SetTooltip(engine.editing().isTesting()
                           ? "Works while editing: stop the game first"
                           : "Replaces the entity's gizmo with handles on the joint: a move handle on the\n"
                             "anchor (or the target anchor, see the picker below) and a rotate handle that\n"
                             "sets a hinge's or slider's axis, or turns a configurable joint's frame.\n"
                             "Each drag is one undo step.");
-  if (m_jointEdit && !engine.isTesting()) {
+  if (m_jointEdit && !engine.editing().isTesting()) {
     const bool configurable = joint.type == JointType::Configurable;
     const bool moves = joint.type == JointType::Hinge || joint.type == JointType::Slider || configurable;
     if ((m_jointHandle == JointHandle::TargetAnchor && joint.type != JointType::Distance) ||

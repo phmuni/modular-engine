@@ -239,7 +239,7 @@ TEST_CASE(terrain_brush_raises_smooths_flattens_and_paints) {
 TEST_CASE(terrain_scene_and_copies) {
   const std::string scene = tempFile("terrain_scene.json"), file = tempFile("terrain_scene.terrain");
   std::filesystem::remove(file);
-  const Entity entity = engine.createTerrain("Ground", glm::vec3(0.0f), 100.0f, 50.0f, 65);
+  const Entity entity = engine.editing().createTerrain("Ground", glm::vec3(0.0f), 100.0f, 50.0f, 65);
   ground(engine, entity).path = file;
   ground(engine, entity).layers[2].color = glm::vec3(0.1f, 0.2f, 0.3f);
   addHill(ground(engine, entity), 20.0f);
@@ -285,27 +285,27 @@ TEST_CASE(terrain_scene_and_copies) {
 // A stroke of the brush is undone, redone, and saved after it was undone
 TEST_CASE(terrain_undo) {
   const std::string scene = tempFile("terrain_undo.json"), file = tempFile("terrain_undo.terrain");
-  const Entity entity = engine.createTerrain("Ground", glm::vec3(0.0f));
+  const Entity entity = engine.editing().createTerrain("Ground", glm::vec3(0.0f));
   ground(engine, entity).path = file;
   CHECK(testing::saveWholeScene(engine, scene));
-  engine.beginCheckpoint();
+  engine.editing().beginCheckpoint();
   terrainBrush::Dab dab;
   dab.tool = terrainBrush::Tool::Raise;
   dab.center = glm::vec2(128.0f);
   dab.amount = 5000.0f;
   terrainBrush::apply(ground(engine, entity).edit(), dab);
-  engine.endCheckpoint();
-  CHECK(engine.canUndo());
+  engine.editing().endCheckpoint();
+  CHECK(engine.editing().canUndo());
   CHECK(testing::saveWholeScene(engine, scene));
   const float raised = *engine.terrainHeight(0.0f, 0.0f);
   CHECK(raised > 5.0f);
-  engine.undo();
+  engine.editing().undo();
   steps.step(6, [&engine, scene, file] {
     CHECK_NEAR(engine.terrainHeight(0.0f, 0.0f).value_or(99.0f), 0.0f, 0.01f);
     CHECK(testing::saveWholeScene(engine, scene));
     const auto read = TerrainData::read(file);
     CHECK(read && read->heights[read->at(128, 128)] == TerrainData::kFlat);
-    engine.redo();
+    engine.editing().redo();
   });
   steps.step(6, [&engine, raised, scene, file] {
     CHECK_NEAR(engine.terrainHeight(0.0f, 0.0f).value_or(99.0f), raised, 0.01f);
@@ -316,12 +316,12 @@ TEST_CASE(terrain_undo) {
 
 // What was sculpted and never saved comes back with an undo of deleting it, and by pasting it; odd sizes are put right
 TEST_CASE(terrain_unsaved_survives_delete_and_paste) {
-  const Entity entity = engine.createTerrain("Ground", glm::vec3(0.0f));
+  const Entity entity = engine.editing().createTerrain("Ground", glm::vec3(0.0f));
   addHill(ground(engine, entity), 20.0f);
   auto text = std::make_shared<std::string>(engine.getSceneSerializer().copyToJson(entity));
-  engine.beginCheckpoint();
+  engine.editing().beginCheckpoint();
   engine.entity(entity).destroy();
-  engine.endCheckpoint();
+  engine.editing().endCheckpoint();
   steps.step(2, [&engine, text] {
     CHECK(!engine.find("Ground").valid());
     const auto pasted = engine.getSceneSerializer().pasteFromJson(*text);
@@ -329,7 +329,7 @@ TEST_CASE(terrain_unsaved_survives_delete_and_paste) {
     for (Entity each : pasted)
       engine.entity(each).destroy();
   });
-  steps.step(2, [&engine] { engine.undo(); });
+  steps.step(2, [&engine] { engine.editing().undo(); });
   steps.step(2, [&engine, text] {
     CHECK_NEAR(engine.terrainHeight(0.0f, 0.0f).value_or(0.0f), 20.0f, 0.01f);
     engine.entity(engine.find("Ground").id()).destroy();
@@ -352,7 +352,7 @@ TEST_CASE(terrain_unsaved_survives_delete_and_paste) {
 
 // Solid: a ball rests on the hill's foot, then on the ground it is given instead; rays and navigation find it
 TEST_CASE(terrain_physics) {
-  const Entity entity = engine.createTerrain("Ground", glm::vec3(0.0f, 2.0f, 0.0f), 64.0f, 40.0f, 65);
+  const Entity entity = engine.editing().createTerrain("Ground", glm::vec3(0.0f, 2.0f, 0.0f), 64.0f, 40.0f, 65);
   const Entity ball = engine.entities()
                           .create("Ball")
                           .withModel("models/sphere/sphere.obj", glm::vec3(20.0f, 6.0f, 5.0f))
@@ -389,7 +389,7 @@ TEST_CASE(terrain_physics) {
 TEST_CASE(terrain_is_drawn) {
   engine.setWindowSize(640, 360);
   engine.graphics().setSsao(false);
-  const Entity entity = engine.createTerrain("Ground", glm::vec3(0.0f), 200.0f, 80.0f, 129);
+  const Entity entity = engine.editing().createTerrain("Ground", glm::vec3(0.0f), 200.0f, 80.0f, 129);
   Terrain &terrain = ground(engine, entity);
   terrain.layers[0].color = glm::vec3(0.2f, 0.7f, 0.2f);
   terrain.layers[1].color = glm::vec3(0.8f, 0.1f, 0.1f);
@@ -432,7 +432,7 @@ TEST_CASE(terrain_is_drawn) {
 TEST_CASE(terrain_detail_goes_with_the_distance) {
   engine.graphics().setSsao(false);
   engine.setToggle(Toggle::Shadows, false);
-  const Entity entity = engine.createTerrain("Ground", glm::vec3(0.0f), 1024.0f, 80.0f, 1025);
+  const Entity entity = engine.editing().createTerrain("Ground", glm::vec3(0.0f), 1024.0f, 80.0f, 1025);
   addHill(ground(engine, entity), 30.0f);
   auto near = std::make_shared<int>(0);
   look(engine, glm::vec3(0.0f, 40.0f, 0.0f), glm::vec3(100.0f, 0.0f, 0.0f));

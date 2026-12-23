@@ -52,7 +52,7 @@ void TestHost::update(Engine &engine, float) {
 
 void TestHost::onSceneLoaded(Engine &, const std::string &path) { testing::appSceneLoadedLog().push_back(path); }
 
-void TestHost::onPlayStopped(Engine &engine) { engine.resume(); }
+void TestHost::onPlayStopped(Engine &engine) { engine.editing().resume(); }
 
 namespace {
 class CppTest final : public TestHost {

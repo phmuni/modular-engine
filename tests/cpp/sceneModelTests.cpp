@@ -79,13 +79,13 @@ TEST_CASE(scene_model_game_layer_survives_load_scene_and_stop_restores_it) {
     CHECK_EQ(engine.find("AreaProp").id(), -1);
     CHECK_EQ(engine.find("RuntimeBullet").id(), -1);
     // Editor Play -> move Hero -> Stop restores Hero to [1,2,3]
-    engine.play();
+    engine.editing().play();
   });
   steps.step(2, [&engine] {
     Entity hero = engine.find("Hero").id();
     CHECK(hero != -1);
     engine.get<Transform>(hero).position = glm::vec3(99.0f, 0.0f, 0.0f);
-    engine.stop();
+    engine.editing().stop();
   });
   steps.step(2, [&engine] {
     Entity hero = engine.find("Hero").id();
@@ -161,7 +161,7 @@ TEST_CASE(scene_model_v2_world_migrates_and_saves_as_v3) {
   steps.step(0, [&engine, saved] {
     CHECK(engine.streaming().isActive());
     CHECK_EQ(engine.streaming().areas().size(), size_t(3));
-    CHECK(engine.saveScene(saved));
+    CHECK(engine.editing().saveScene(saved));
     std::ifstream in(saved);
     const nlohmann::json json = nlohmann::json::parse(in);
     CHECK_EQ(json.value("version", 0), 4); // the current format
@@ -410,7 +410,7 @@ TEST_CASE(scene_model_area_single_own_distance_round_trips) {
     CHECK_EQ(areas.size(), size_t(1));
     CHECK_NEAR(areas[0].loadDistance, 15.0f, 0.01f);
     CHECK_NEAR(areas[0].unloadDistance, 40.0f, 0.01f);
-    CHECK(engine.saveScene(savedFile));
+    CHECK(engine.editing().saveScene(savedFile));
     std::ifstream in(savedFile);
     const nlohmann::json json = nlohmann::json::parse(in);
     CHECK(json["areas"][0].contains("loadDistance"));
@@ -439,7 +439,7 @@ TEST_CASE(scene_model_write_scene_excludes_game_layer) {
     CHECK(content.find("LevelProp") != std::string::npos);
     CHECK(content.find("GameHero") == std::string::npos);
     // Saving game.json directly still writes GameHero
-    CHECK(engine.saveOpenScene(gameFile));
+    CHECK(engine.editing().saveOpenScene(gameFile));
     std::ifstream gin(gameFile);
     const std::string gcontent((std::istreambuf_iterator<char>(gin)), std::istreambuf_iterator<char>());
     CHECK(gcontent.find("GameHero") != std::string::npos);
@@ -484,7 +484,7 @@ TEST_CASE(scene_model_v2_missing_world_preserved_on_save) {
   steps.until([&engine] { return !engine.isLoadingScene(); }, "v2 scene to load", 300);
   steps.step(0, [&engine, saved] {
     CHECK(!engine.streaming().isActive());
-    CHECK(engine.saveScene(saved));
+    CHECK(engine.editing().saveScene(saved));
     std::ifstream in(saved);
     const nlohmann::json json = nlohmann::json::parse(in);
     CHECK_EQ(json.value("world", std::string()), std::string("worlds/does_not_exist.json"));
@@ -513,8 +513,8 @@ TEST_CASE(scene_model_stop_restores_destroyed_game_entity_and_load_game_during_p
     CHECK_EQ(engine.gameLayerPath(), game1);
     CHECK(engine.find("Hero1").id() != -1);
     CHECK(engine.layers().indexOf("layerA") != -1);
-    CHECK(!engine.isSceneDirty(game1));
-    engine.play();
+    CHECK(!engine.editing().isSceneDirty(game1));
+    engine.editing().play();
   });
   steps.step(2, [&engine, game2] {
     // Destroy Hero1, then swap Game layer to game2 during Play
@@ -523,7 +523,7 @@ TEST_CASE(scene_model_stop_restores_destroyed_game_entity_and_load_game_during_p
     CHECK(engine.loadGameLayer(game2));
     CHECK(engine.find("Hero2").id() != -1);
     CHECK(engine.layers().indexOf("layerB") != -1);
-    engine.stop();
+    engine.editing().stop();
   });
   steps.step(2, [&engine, game1] {
     // Stop restores game1, Hero1, layerA (not layerB), and clean dirty state
@@ -532,7 +532,7 @@ TEST_CASE(scene_model_stop_restores_destroyed_game_entity_and_load_game_during_p
     CHECK_EQ(engine.find("Hero2").id(), -1);
     CHECK(engine.layers().indexOf("layerA") != -1);
     CHECK_EQ(engine.layers().indexOf("layerB"), -1);
-    CHECK(!engine.isSceneDirty(game1));
+    CHECK(!engine.editing().isSceneDirty(game1));
   });
 }
 
@@ -664,8 +664,8 @@ TEST_CASE(scene_model_area_environment_round_trips) {
     b.load = AreaLoadMode::Always;
 
     world.areas = {a, b};
-    CHECK(engine.setSceneWorld(mainFile, world));
-    CHECK(engine.saveOpenScene(mainFile));
+    CHECK(engine.editing().setSceneWorld(mainFile, world));
+    CHECK(engine.editing().saveOpenScene(mainFile));
 
     // Verify raw JSON omits "environment" on area B
     std::ifstream in(mainFile);
@@ -775,7 +775,7 @@ TEST_CASE(scene_model_area_environment_renders_and_switches_music) {
     area.environment.music = "sounds/music.wav";
     area.environment.musicFade = 0.0f;
     world.areas = {area};
-    CHECK(engine.setSceneWorld(mainFile, world));
+    CHECK(engine.editing().setSceneWorld(mainFile, world));
   });
   steps.step(2, [&engine] {
     const auto &env = engine.getSystemManager().getSystem<RenderSystem>().areaEnvironment();
@@ -809,28 +809,28 @@ TEST_CASE(scene_model_area_environment_edit_is_dirty_and_undoable) {
   engine.loadScene(mainFile);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "scene loaded", 300);
   steps.step(2, [&engine, mainFile] {
-    CHECK(!engine.isSceneDirty());
-    SceneWorld world = engine.sceneWorld(mainFile);
+    CHECK(!engine.editing().isSceneDirty());
+    SceneWorld world = engine.editing().sceneWorld(mainFile);
     CHECK_EQ(world.areas.size(), size_t{1});
     if (world.areas.empty())
       return;
     world.areas[0].environment.enabled = true;
     world.areas[0].environment.overrideFog = true;
-    CHECK(engine.setSceneWorld(mainFile, world));
-    CHECK(engine.isSceneDirty());
+    CHECK(engine.editing().setSceneWorld(mainFile, world));
+    CHECK(engine.editing().isSceneDirty());
     world.areas[0].environment.fogDensity = 0.5f; // a field of it alone, too
-    CHECK(engine.setSceneWorld(mainFile, world));
+    CHECK(engine.editing().setSceneWorld(mainFile, world));
     world.areas[0].environment.overrideSky = true;
     world.areas[0].environment.skyPath = "textures/sky.hdr";
     world.areas[0].environment.skyIntensity = 1.5f;
     world.areas[0].environment.skyRotation = 30.0f;
     world.areas[0].environment.overrideSun = true;
     world.areas[0].environment.sunShadows = false;
-    CHECK(engine.setSceneWorld(mainFile, world));
-    engine.undo();
+    CHECK(engine.editing().setSceneWorld(mainFile, world));
+    engine.editing().undo();
   });
   steps.step(2, [&engine, mainFile] {
-    const SceneWorld world = engine.sceneWorld(mainFile);
+    const SceneWorld world = engine.editing().sceneWorld(mainFile);
     CHECK_EQ(world.areas.size(), size_t{1});
     if (world.areas.empty())
       return;
@@ -838,23 +838,23 @@ TEST_CASE(scene_model_area_environment_edit_is_dirty_and_undoable) {
     CHECK(world.areas[0].environment.skyPath.empty());
     CHECK(world.areas[0].environment.sunShadows);
     CHECK_NEAR(world.areas[0].environment.fogDensity, 0.5f, 1e-6f);
-    engine.undo();
+    engine.editing().undo();
   });
   steps.step(2, [&engine, mainFile] {
-    const SceneWorld world = engine.sceneWorld(mainFile);
+    const SceneWorld world = engine.editing().sceneWorld(mainFile);
     CHECK_EQ(world.areas.size(), size_t{1});
     if (world.areas.empty())
       return;
     CHECK(world.areas[0].environment.enabled);
     CHECK_NEAR(world.areas[0].environment.fogDensity, 0.02f, 1e-6f);
-    engine.undo();
+    engine.editing().undo();
   });
   steps.step(2, [&engine, mainFile] {
-    const SceneWorld world = engine.sceneWorld(mainFile);
+    const SceneWorld world = engine.editing().sceneWorld(mainFile);
     CHECK_EQ(world.areas.size(), size_t{1});
     if (!world.areas.empty())
       CHECK(!world.areas[0].environment.enabled);
-    CHECK(!engine.isSceneDirty());
+    CHECK(!engine.editing().isSceneDirty());
   });
 }
 
@@ -900,8 +900,8 @@ TEST_CASE(scene_model_save_keeps_layers_per_file) {
   engine.loadScene(sceneFile);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "level to load", 200);
   steps.step(1, [&engine, gameFile, sceneFile] {
-    CHECK(engine.saveOpenScene(gameFile));
-    CHECK(engine.saveOpenScene(sceneFile));
+    CHECK(engine.editing().saveOpenScene(gameFile));
+    CHECK(engine.editing().saveOpenScene(sceneFile));
 
     std::ifstream gi(gameFile), si(sceneFile);
     const nlohmann::json gj = nlohmann::json::parse(gi);
@@ -941,16 +941,16 @@ TEST_CASE(scene_model_streamed_load_unload_keeps_undo_stack) {
               200);
   steps.step(1, [&engine] {
     // Make an undoable edit while the area is loaded, then move focus far away so the area unloads
-    engine.beginCheckpoint();
+    engine.editing().beginCheckpoint();
     engine.get<Transform>(engine.find("MainProp").id()).position.x = 7.0f;
-    engine.endCheckpoint();
-    CHECK(engine.canUndo());
+    engine.editing().endCheckpoint();
+    CHECK(engine.editing().canUndo());
     engine.get<Transform>(engine.find("Walker").id()).position.x = -200.0f;
   });
   steps.until([&engine] { return engine.find("AreaProp").id() == -1; }, "area to stream out", 240);
   steps.step(1, [&engine] {
-    CHECK(engine.canUndo());
-    engine.undo();
+    CHECK(engine.editing().canUndo());
+    engine.editing().undo();
   });
   steps.step(2, [&engine] {
     const Entity prop = engine.find("MainProp").id();
@@ -976,22 +976,22 @@ TEST_CASE(scene_model_area_bound_drag_is_one_undo_step) {
   engine.loadScene(mainFile);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "main to load", 200);
   steps.step(1, [&engine, mainFile] {
-    const uint64_t seqBefore = engine.undoSequence();
-    engine.beginCheckpoint();
+    const uint64_t seqBefore = engine.editing().undoSequence();
+    engine.editing().beginCheckpoint();
     for (int f = 1; f <= 30; ++f) {
-      SceneWorld w = engine.sceneWorld(mainFile);
+      SceneWorld w = engine.editing().sceneWorld(mainFile);
       w.areas[0].min.x = static_cast<float>(f);
       w.areas[0].max.x = 10.0f + static_cast<float>(f);
-      CHECK(engine.setSceneWorld(mainFile, w));
+      CHECK(engine.editing().setSceneWorld(mainFile, w));
     }
-    engine.endCheckpoint();
-    CHECK_EQ(engine.undoSequence(), seqBefore + 1);
-    CHECK_NEAR(engine.sceneWorld(mainFile).areas[0].min.x, 30.0f, 1e-4f);
-    engine.undo();
+    engine.editing().endCheckpoint();
+    CHECK_EQ(engine.editing().undoSequence(), seqBefore + 1);
+    CHECK_NEAR(engine.editing().sceneWorld(mainFile).areas[0].min.x, 30.0f, 1e-4f);
+    engine.editing().undo();
   });
   steps.step(2, [&engine, mainFile] {
-    CHECK_NEAR(engine.sceneWorld(mainFile).areas[0].min.x, 0.0f, 1e-4f);
-    CHECK_NEAR(engine.sceneWorld(mainFile).areas[0].max.x, 10.0f, 1e-4f);
+    CHECK_NEAR(engine.editing().sceneWorld(mainFile).areas[0].min.x, 0.0f, 1e-4f);
+    CHECK_NEAR(engine.editing().sceneWorld(mainFile).areas[0].max.x, 10.0f, 1e-4f);
   });
 }
 
@@ -1015,12 +1015,12 @@ TEST_CASE(scene_model_auto_bounds_saved_with_parent) {
   steps.step(1, [&engine, mainFile] {
     engine.get<Transform>(engine.find("Box").id()).position = glm::vec3(15.0f, 0.0f, 0.0f);
     engine.getSystemManager().getSystem<EditorUISystem>().updateAutoBounds(engine);
-    CHECK(engine.saveOpenScene(mainFile));
+    CHECK(engine.editing().saveOpenScene(mainFile));
     engine.loadScene(mainFile);
   });
   steps.until([&engine] { return !engine.isLoadingScene(); }, "parent to reload", 200);
   steps.step(1, [&engine, mainFile] {
-    const SceneWorld reloaded = engine.sceneWorld(mainFile);
+    const SceneWorld reloaded = engine.editing().sceneWorld(mainFile);
     CHECK_EQ(reloaded.areas.size(), size_t{1});
     if (!reloaded.areas.empty())
       CHECK(reloaded.areas[0].min.x > 10.0f);
@@ -1059,7 +1059,7 @@ TEST_CASE(scene_model_move_subtree_between_game_scene_and_area) {
     engine.create("RuntimeTag", EntityDesc{});
 
     // Game -> main scene
-    CHECK(engine.moveToScene(root, mainFile));
+    CHECK(engine.editing().moveToScene(root, mainFile));
     const int mainId = engine.getEntityManager().findSceneByKey(SceneSerializer::sceneKey(mainFile));
     CHECK_EQ(engine.getEntityManager().sceneOf(root), mainId);
     CHECK_EQ(engine.getEntityManager().sceneOf(childA), mainId);
@@ -1069,15 +1069,15 @@ TEST_CASE(scene_model_move_subtree_between_game_scene_and_area) {
     CHECK_NEAR(engine.get<Transform>(childB).position.y, 3.0f, 1e-4f);
 
     // Main scene -> area
-    CHECK(engine.moveToScene(root, areaFile));
+    CHECK(engine.editing().moveToScene(root, areaFile));
     const int areaId = engine.getEntityManager().findSceneByKey(SceneSerializer::sceneKey(areaFile));
     CHECK_EQ(engine.getEntityManager().sceneOf(root), areaId);
     CHECK_EQ(engine.getEntityManager().sceneOf(childA), areaId);
     CHECK_EQ(engine.getEntityManager().sceneOf(childB), areaId);
 
-    CHECK(engine.saveOpenScene(gameFile));
-    CHECK(engine.saveOpenScene(mainFile));
-    CHECK(engine.saveOpenScene(areaFile));
+    CHECK(engine.editing().saveOpenScene(gameFile));
+    CHECK(engine.editing().saveOpenScene(mainFile));
+    CHECK(engine.editing().saveOpenScene(areaFile));
 
     auto countEntities = [](const std::string &path) {
       std::ifstream in(path);
@@ -1088,7 +1088,7 @@ TEST_CASE(scene_model_move_subtree_between_game_scene_and_area) {
     CHECK_EQ(countEntities(areaFile), size_t{3});
 
     // Undo restores sceneOf and parents back to main scene
-    engine.undo();
+    engine.editing().undo();
   });
   steps.step(2, [&engine, mainFile] {
     const int mainId = engine.getEntityManager().findSceneByKey(SceneSerializer::sceneKey(mainFile));
@@ -1150,7 +1150,7 @@ TEST_CASE(scene_model_save_as_area_keeps_kind) {
   engine.loadScene(areaFile);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "area to load", 200);
   steps.step(1, [&engine, copyFile] {
-    CHECK(engine.saveScene(copyFile));
+    CHECK(engine.editing().saveScene(copyFile));
     CHECK_EQ(SceneSerializer::readKind(copyFile), std::string("area"));
   });
 }
@@ -1163,7 +1163,7 @@ TEST_CASE(scene_model_save_game_preserves_unknown_top_level_keys) {
       R"({"format":"keep-scene","version":3,"customMeta":{"build":42},"focus":"Hero","entities":[{"name":"Hero","components":{"Transform":{}}}]})");
 
   CHECK(engine.loadGameLayer(gameFile));
-  CHECK(engine.saveOpenScene(gameFile));
+  CHECK(engine.editing().saveOpenScene(gameFile));
   std::ifstream in(gameFile);
   const nlohmann::json saved = nlohmann::json::parse(in);
   CHECK(saved.contains("customMeta"));
@@ -1181,11 +1181,11 @@ TEST_CASE(scene_model_new_empty_area_in_memory_is_dirty_and_saved) {
     EntityManager &entities = engine.getEntityManager();
     const int area = entities.openScene(areaFile, SceneSerializer::sceneKey(areaFile));
     entities.setSceneKind(area, "area");
-    CHECK(engine.isSceneDirty(areaFile));
-    CHECK(engine.saveOpenScene(areaFile));
+    CHECK(engine.editing().isSceneDirty(areaFile));
+    CHECK(engine.editing().saveOpenScene(areaFile));
     CHECK(std::filesystem::exists(areaFile));
     CHECK_EQ(SceneSerializer::readKind(areaFile), std::string("area"));
-    CHECK(!engine.isSceneDirty(areaFile));
+    CHECK(!engine.editing().isSceneDirty(areaFile));
   });
 }
 
@@ -1342,8 +1342,8 @@ TEST_CASE(scene_model_area_sky_round_trips) {
     b.environment = *expectedB;
 
     world.areas = {a, b};
-    CHECK(engine.setSceneWorld(mainFile, world));
-    CHECK(engine.saveOpenScene(mainFile));
+    CHECK(engine.editing().setSceneWorld(mainFile, world));
+    CHECK(engine.editing().saveOpenScene(mainFile));
 
     std::ifstream in(mainFile);
     nlohmann::json saved;

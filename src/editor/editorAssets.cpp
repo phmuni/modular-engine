@@ -191,7 +191,7 @@ void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManag
 
 bool EditorUISystem::assignAssetToEntity(Engine &engine, ComponentManager &componentManager, Entity entity,
                                          const std::string &asset) {
-  if (engine.isTesting())
+  if (engine.editing().isTesting())
     return false;
   switch (AssetBrowser::classify(asset)) {
   case AssetBrowser::Kind::Script:
@@ -231,11 +231,11 @@ bool EditorUISystem::assignAssetToEntity(Engine &engine, ComponentManager &compo
 
 Entity EditorUISystem::placeAsset(Engine &engine, SystemManager &systemManager, const std::string &asset,
                                   const glm::vec3 &point, const std::optional<glm::vec3> &surfaceNormal) {
-  if (engine.isTesting())
+  if (engine.editing().isTesting())
     return -1;
   auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
   // One undo step: the click that began the drag opened it already, or it opens here
-  engine.beginCheckpoint();
+  engine.editing().beginCheckpoint();
   Entity placed = -1;
   if (AssetBrowser::classify(asset) == AssetBrowser::Kind::Prefab) {
     placed = engine.spawn(asset, point).id();
@@ -263,7 +263,7 @@ bool EditorUISystem::applyMaterialDrop(Engine &engine, Entity entity, int submes
   const int part = allParts ? -1 : submesh;
   if (!allParts && part < 0)
     return false;
-  engine.beginCheckpoint();
+  engine.editing().beginCheckpoint();
   return GameEntity(engine, entity).setMaterial(path, part);
 }
 
@@ -297,7 +297,7 @@ void EditorUISystem::handleAssetDrop(Engine &engine, SystemManager &systemManage
     if (hit) {
       drawBox(systemManager, componentManager, hit->entity, IM_COL32(90, 200, 255, 240), 2.0f);
       if (released) {
-        engine.beginCheckpoint();
+        engine.editing().beginCheckpoint();
         if (assignAssetToEntity(engine, componentManager, hit->entity, asset))
           selectOnly(hit->entity);
       }
@@ -308,7 +308,7 @@ void EditorUISystem::handleAssetDrop(Engine &engine, SystemManager &systemManage
     if (onModel) {
       drawBox(systemManager, componentManager, hit->entity, IM_COL32(255, 140, 140, 240), 2.0f);
       if (released) {
-        if (!engine.isTesting() && applyMaterialDrop(engine, hit->entity, hit->submesh, asset, io.KeyShift))
+        if (!engine.editing().isTesting() && applyMaterialDrop(engine, hit->entity, hit->submesh, asset, io.KeyShift))
           selectOnly(hit->entity);
       } else {
         setStatus("Drop on a part to give it this material (Shift: every part)");

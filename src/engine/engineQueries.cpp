@@ -1,18 +1,9 @@
 // Engine: raycasts, picking and collision queries.
 
 #include "engine/engine.h"
-#include "foundation/sortKey.h"
 
-#include "components/animationStateMachine.h"
 #include "components/camera.h"
-#include "components/cameraRig.h"
-#include "components/collision.h"
 #include "components/hidden.h"
-#include "components/model.h"
-#include "components/name.h"
-#include "components/parent.h"
-#include "components/particleEmitter.h"
-#include "components/tags.h"
 #include "components/terrain.h"
 #include "components/transform.h"
 #include "editor/editorUISystem.h"
@@ -20,33 +11,14 @@
 #include "engine/menu.h"
 #include "engine/pauseMenu.h"
 #include "engine/playerSettings.h"
-#include "foundation/config.h"
-#include "foundation/logger.h"
-#include "foundation/random.h"
-#include "foundation/typeName.h"
-#include "rendering/resources/material.h"
-#include "rendering/resources/textureProcessing.h"
-#include "scripting/scriptSystem.h"
-#include "systems/animation/animationGraph.h"
 #include "systems/animation/animationSystem.h"
 #include "systems/app/cameraSystem.h"
-#include "systems/app/inputSystem.h"
-#include "systems/app/timeSystem.h"
 #include "systems/app/windowSystem.h"
-#include "systems/audio/audioSystem.h"
 #include "systems/physics/collisionSystem.h"
 #include "systems/physics/modelQueries.h"
-#include "systems/physics/ragdollSystem.h"
-#include "systems/render/lightSystem.h"
-#include "systems/render/particleSystem.h"
-#include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
-#include "systems/scene/navigationSystem.h"
 #include "systems/scene/saveData.h"
-#include "systems/scene/sceneSerializer.h"
-#include "systems/scene/sceneSystem.h"
 #include "systems/scene/transformSystem.h"
-#include "systems/ui/gameUISystem.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -135,18 +107,6 @@ int Engine::terrainLayer(float x, float z) {
     }
   });
   return layer;
-}
-
-Entity Engine::createTerrain(std::string_view name, const glm::vec3 &position, float size, float height, int samples) {
-  const Entity entity = entities().create(std::string(name)).withTransform(position).withComponent<Terrain>().build();
-  if (entity == -1)
-    return -1;
-  Terrain &ground = get<Terrain>(entity);
-  ground.size = std::clamp(size, 1.0f, 16384.0f);
-  ground.height = std::clamp(height, 0.1f, 4096.0f);
-  ground.data = std::make_shared<TerrainData>(samples);
-  ground.path = getSceneSerializer().freeTerrainPath(); // written when the scene is saved
-  return entity;
 }
 
 std::optional<RayHit> Engine::pickModel(glm::vec2 windowPosition) {

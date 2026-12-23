@@ -102,7 +102,7 @@ TEST_CASE(area_sky_lights_a_metal_ball_inside_the_area) {
     engine.camera().lookAt(glm::vec3(0.0f, 2.0f, 7.0f), glm::vec3(0.0f, 2.0f, 0.0f));
     SceneWorld world =
         makeSingleAreaWorld(areaFile, glm::vec3(-5.0f, -5.0f, -5.0f), glm::vec3(5.0f, 10.0f, 10.0f), 10.0f, kRedSky);
-    CHECK(engine.setSceneWorld(mainFile, world));
+    CHECK(engine.editing().setSceneWorld(mainFile, world));
   });
   steps.until([&engine] { return renderOf(engine).areaSkyReady(kRedSky); }, "area sky ready", 300);
   // Wait for the 0.5 s appear fade (30+ frames at 1/60 s)
@@ -146,11 +146,11 @@ TEST_CASE(area_sky_is_prepared_once_and_off_the_main_thread) {
     engine.camera().lookAt(glm::vec3(0.0f, 2.0f, 0.0f), glm::vec3(0.0f, 2.0f, -5.0f));
     // Load the area first without a sky so area loading / shader compilation does not pollute the decode frame timing
     SceneWorld world = makeSingleAreaWorld(areaFile, glm::vec3(-5.0f), glm::vec3(5.0f), 2.0f, std::string());
-    CHECK(engine.setSceneWorld(mainFile, world));
+    CHECK(engine.editing().setSceneWorld(mainFile, world));
   });
   steps.step(4, [&engine, mainFile, areaFile, frameStart] {
     SceneWorld world = makeSingleAreaWorld(areaFile, glm::vec3(-5.0f), glm::vec3(5.0f), 2.0f, kRedSky);
-    CHECK(engine.setSceneWorld(mainFile, world));
+    CHECK(engine.editing().setSceneWorld(mainFile, world));
     CHECK(!renderOf(engine).areaSkyReady(kRedSky));
     *frameStart = std::chrono::steady_clock::now();
   });
@@ -190,7 +190,7 @@ TEST_CASE(area_sky_missing_image_keeps_the_scene_sky) {
     engine.camera().lookAt(glm::vec3(0.0f, 2.0f, 7.0f), glm::vec3(0.0f, 2.0f, 0.0f));
     SceneWorld world =
         makeSingleAreaWorld(areaFile, glm::vec3(-5.0f, -5.0f, -5.0f), glm::vec3(5.0f, 10.0f, 10.0f), 4.0f, missingPath);
-    CHECK(engine.setSceneWorld(mainFile, world));
+    CHECK(engine.editing().setSceneWorld(mainFile, world));
   });
   steps.until([&engine, missingPath] { return renderOf(engine).areaSkyState(missingPath) == AreaSkyState::Failed; },
               "missing area sky failed", 300);
@@ -226,7 +226,7 @@ TEST_CASE(area_sky_none_costs_nothing) {
                                            4.0f, std::string());
     world.areas[0].environment.overrideSkyColor = true;
     world.areas[0].environment.skyColor = glm::vec3(0.2f, 0.3f, 0.4f);
-    CHECK(engine.setSceneWorld(mainFile, world));
+    CHECK(engine.editing().setSceneWorld(mainFile, world));
   });
   steps.step(3, [&engine, shotArea] {
     CHECK_EQ(renderOf(engine).cubemaps().totalLayerCount(), 4);
@@ -288,7 +288,7 @@ TEST_CASE(area_sky_panorama_blends_behind_the_scene) {
     // Look up at the open sky (upper hemisphere of the panorama)
     engine.camera().lookAt(glm::vec3(0.0f, 2.0f, 0.0f), glm::vec3(0.0f, 10.0f, -10.0f));
     SceneWorld world = makeSingleAreaWorld(areaFile, glm::vec3(-5.0f), glm::vec3(5.0f), 4.0f, kRedSky);
-    CHECK(engine.setSceneWorld(mainFile, world));
+    CHECK(engine.editing().setSceneWorld(mainFile, world));
   });
   steps.until([&engine] { return renderOf(engine).areaSkyReady(kRedSky); }, "area sky ready", 300);
   steps.step(40, [&engine, shotIn] { engine.captureScreenshot(shotIn, 0.0f, false); });
@@ -336,7 +336,7 @@ TEST_CASE(area_sky_probe_inside_captures_the_area_sky) {
   steps.step(0, [&engine, mainFile, areaFile, probeIn, probeOut] {
     engine.entities().create("Sky").withSkybox(kBlueSky, 1.0f).build();
     SceneWorld world = makeSingleAreaWorld(areaFile, glm::vec3(-5.0f), glm::vec3(5.0f), 4.0f, kRedSky);
-    CHECK(engine.setSceneWorld(mainFile, world));
+    CHECK(engine.editing().setSceneWorld(mainFile, world));
 
     Cubemap c;
     c.resolution = 64;
@@ -375,7 +375,7 @@ TEST_CASE(area_sky_probe_inside_captures_the_area_sky) {
     CHECK(!renderOf(engine).cubemaps().isStale(*probeIn));
     // Change the area's sky path: ProbeIn's baked file must now be reported stale
     SceneWorld world = makeSingleAreaWorld(areaFile, glm::vec3(-5.0f), glm::vec3(5.0f), 4.0f, kBlueSky);
-    CHECK(engine.setSceneWorld(mainFile, world));
+    CHECK(engine.editing().setSceneWorld(mainFile, world));
   });
   steps.step(2, [&engine, probeIn] { CHECK(renderOf(engine).cubemaps().isStale(*probeIn)); });
 }
@@ -415,7 +415,7 @@ TEST_CASE(area_sun_casts_shadows_in_a_scene_without_a_sun) {
     // Roof covers the left half (x < 0) of the floor
     engine.create("Roof", Desc("box").at(-10.0f, 6.0f, -10.0f).size(20.0f, 0.5f, 40.0f));
     engine.camera().lookAt(glm::vec3(0.0f, 5.0f, 6.0f), glm::vec3(0.0f, 0.0f, -10.0f));
-    CHECK(engine.setSceneWorld(mainFile, makeWorld(true)));
+    CHECK(engine.editing().setSceneWorld(mainFile, makeWorld(true)));
   });
   steps.step(4, [&engine, shotShadows] { engine.captureScreenshot(shotShadows, 0.0f, false); });
   steps.step(2, [&engine, mainFile, makeWorld, shotShadows] {
@@ -424,7 +424,7 @@ TEST_CASE(area_sun_casts_shadows_in_a_scene_without_a_sun) {
     const float shaded = pic.brightness(0.2f, 0.7f);
     CHECK(open > 30.0f);
     CHECK(open > shaded * 2.0f);
-    CHECK(engine.setSceneWorld(mainFile, makeWorld(false)));
+    CHECK(engine.editing().setSceneWorld(mainFile, makeWorld(false)));
   });
   steps.step(4, [&engine, shotNoShadows] { engine.captureScreenshot(shotNoShadows, 0.0f, false); });
   steps.step(2, [shotNoShadows] {
@@ -468,11 +468,13 @@ TEST_CASE(area_sun_lights_a_scene_with_no_lights) {
     engine.graphics().setSkyColor(glm::vec3(0.0f));
     engine.create("Floor", Desc("box").at(0.0f, 0.0f, -10.0f).size(40.0f, 0.5f, 40.0f));
     engine.camera().lookAt(glm::vec3(0.0f, 5.0f, 6.0f), glm::vec3(0.0f, 0.0f, -10.0f));
-    CHECK(engine.setSceneWorld(mainFile, makeWorld(glm::vec3(-30.0f, -5.0f, -30.0f), glm::vec3(30.0f, 20.0f, 30.0f))));
+    CHECK(engine.editing().setSceneWorld(mainFile,
+                                         makeWorld(glm::vec3(-30.0f, -5.0f, -30.0f), glm::vec3(30.0f, 20.0f, 30.0f))));
   });
   steps.step(4, [&engine, shotLit] { engine.captureScreenshot(shotLit, 0.0f, false); });
   steps.step(2, [&engine, mainFile, makeWorld] {
-    CHECK(engine.setSceneWorld(mainFile, makeWorld(glm::vec3(100.0f, 0.0f, 100.0f), glm::vec3(110.0f, 10.0f, 110.0f))));
+    CHECK(engine.editing().setSceneWorld(mainFile,
+                                         makeWorld(glm::vec3(100.0f, 0.0f, 100.0f), glm::vec3(110.0f, 10.0f, 110.0f))));
   });
   steps.step(4, [&engine, shotAway] { engine.captureScreenshot(shotAway, 0.0f, false); });
   steps.step(2, [shotLit, shotAway] {
@@ -517,11 +519,13 @@ TEST_CASE(area_sun_fades_in_over_the_no_lights_ambient) {
     engine.create("Floor", Desc("box").at(0.0f, 0.0f, -10.0f).size(40.0f, 0.5f, 40.0f));
     engine.camera().lookAt(glm::vec3(0.0f, 5.0f, 6.0f), glm::vec3(0.0f, 0.0f, -10.0f));
     // The camera (the blend point) is 1.95 m from the box: inside the 2 m blend zone, at a weight near 0
-    CHECK(engine.setSceneWorld(mainFile, makeWorld(glm::vec3(-60.0f, -5.0f, -30.0f), glm::vec3(-1.95f, 20.0f, 30.0f))));
+    CHECK(engine.editing().setSceneWorld(mainFile,
+                                         makeWorld(glm::vec3(-60.0f, -5.0f, -30.0f), glm::vec3(-1.95f, 20.0f, 30.0f))));
   });
   steps.step(4, [&engine, shotEdge] { engine.captureScreenshot(shotEdge, 0.0f, false); });
   steps.step(2, [&engine, mainFile, makeWorld] {
-    CHECK(engine.setSceneWorld(mainFile, makeWorld(glm::vec3(100.0f, 0.0f, 100.0f), glm::vec3(110.0f, 10.0f, 110.0f))));
+    CHECK(engine.editing().setSceneWorld(mainFile,
+                                         makeWorld(glm::vec3(100.0f, 0.0f, 100.0f), glm::vec3(110.0f, 10.0f, 110.0f))));
   });
   steps.step(4, [&engine, shotAway] { engine.captureScreenshot(shotAway, 0.0f, false); });
   steps.step(2, [shotEdge, shotAway] {
@@ -602,7 +606,7 @@ TEST_CASE(area_sky_rebuilds_its_lighting_when_gamma_changes) {
   steps.step(0, [&engine, mainFile, areaFile] {
     engine.camera().lookAt(glm::vec3(0.0f, 2.0f, 0.0f), glm::vec3(0.0f, 2.0f, -5.0f));
     SceneWorld world = makeSingleAreaWorld(areaFile, glm::vec3(-5.0f), glm::vec3(5.0f), 2.0f, kRedSky);
-    CHECK(engine.setSceneWorld(mainFile, world));
+    CHECK(engine.editing().setSceneWorld(mainFile, world));
   });
   steps.until([&engine] { return renderOf(engine).areaSkyReady(kRedSky); }, "area sky ready", 300);
   steps.step(2, [&engine] {
@@ -631,7 +635,7 @@ TEST_CASE(area_sky_decodes_at_most_two_images_at_once) {
   engine.loadScene(mainFile);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "main scene loaded", 300);
   steps.step(0, [&engine, mainFile, dir, skies] {
-    CHECK(engine.setSceneWorld(mainFile, manyAreaSkies(dir, 6, false, *skies)));
+    CHECK(engine.editing().setSceneWorld(mainFile, manyAreaSkies(dir, 6, false, *skies)));
   });
   steps.until([&engine, skies] { return readySkies(engine, *skies) == 6; }, "every area sky ready", 600);
   steps.step(1, [&engine] {
@@ -652,7 +656,7 @@ TEST_CASE(area_sky_near_the_focus_is_never_evicted) {
   steps.step(0, [&engine, mainFile, dir, skies] {
     engine.camera().lookAt(glm::vec3(0.0f, 2.0f, 0.0f), glm::vec3(0.0f, 2.0f, -5.0f));
     // More skies around the camera than the cache keeps (8)
-    CHECK(engine.setSceneWorld(mainFile, manyAreaSkies(dir, 10, true, *skies)));
+    CHECK(engine.editing().setSceneWorld(mainFile, manyAreaSkies(dir, 10, true, *skies)));
   });
   steps.until([&engine, skies] { return readySkies(engine, *skies) == 10; }, "every area sky ready", 600);
   steps.step(30, [&engine, skies] {

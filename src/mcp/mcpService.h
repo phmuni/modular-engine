@@ -1,7 +1,7 @@
 #pragma once
 // The editor's MCP server: lets an AI assistant look at and change the running engine (entities, components, Lua,
 // screenshots, Play/Stop, scenes, the log) at http://127.0.0.1:<port>/mcp. Started by the engine in development builds
-// (Engine::startMcp; never in a game exported for players, nor in --deterministic runs, nor with --no-mcp).
+// (EngineEditing::startMcp; never in a game exported for players, nor in --deterministic runs, nor with --no-mcp).
 // Requests arrive on the server's thread and wait there; their tools run on the engine's thread, in pump() at the start
 // of a frame (a screenshot finishes in afterDraw(), once the frame is drawn).
 

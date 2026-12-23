@@ -105,15 +105,15 @@ std::vector<McpProtocol::Tool> tools() {
   };
 }
 
-const char *playModeName(Engine::PlayMode mode) {
+const char *playModeName(EngineEditing::PlayMode mode) {
   switch (mode) {
-  case Engine::PlayMode::Editing:
+  case EngineEditing::PlayMode::Editing:
     return "Editing";
-  case Engine::PlayMode::Testing:
+  case EngineEditing::PlayMode::Testing:
     return "Testing";
-  case Engine::PlayMode::Paused:
+  case EngineEditing::PlayMode::Paused:
     return "Paused";
-  case Engine::PlayMode::Running:
+  case EngineEditing::PlayMode::Running:
     return "Running";
   }
   return "?";
@@ -208,13 +208,14 @@ struct EditStep {
   Engine &engine;
   bool recording;
   explicit EditStep(Engine &engine)
-      : engine(engine), recording(engine.isFrozen() && !engine.isTesting() && !engine.hasOpenCheckpoint()) {
+      : engine(engine), recording(engine.editing().isFrozen() && !engine.editing().isTesting() &&
+                                  !engine.editing().hasOpenCheckpoint()) {
     if (recording)
-      engine.beginCheckpoint();
+      engine.editing().beginCheckpoint();
   }
   ~EditStep() {
     if (recording)
-      engine.endCheckpoint();
+      engine.editing().endCheckpoint();
   }
   EditStep(const EditStep &) = delete;
   EditStep &operator=(const EditStep &) = delete;
@@ -387,20 +388,20 @@ json McpService::run(const std::string &tool, const json &arguments, std::shared
 json McpService::getState() {
   EntityManager &entities = m_engine.getEntityManager();
   auto &editor = m_engine.getSystemManager().getSystem<EditorUISystem>();
-  const std::vector<std::string> dirty = m_engine.dirtyScenes();
+  const std::vector<std::string> dirty = m_engine.editing().dirtyScenes();
   json scenes = json::array();
   for (const auto &scene : entities.scenes())
     scenes.push_back({{"path", scene.path},
                       {"active", scene.id == entities.activeScene()},
                       {"unsaved", std::find(dirty.begin(), dirty.end(), scene.path) != dirty.end()},
                       {"entities", entities.entitiesOf(scene.id).size()}});
-  json state = {{"playMode", playModeName(m_engine.getPlayMode())},
+  json state = {{"playMode", playModeName(m_engine.editing().playMode())},
                 {"scenes", scenes},
                 {"selection", editor.selection()},
                 {"entities", entities.count()},
                 {"editorOpen", m_engine.isToggled(Toggle::ShowUI)},
                 {"frameMs", m_engine.getSystemManager().getSystem<TimeSystem>().getUnscaledDeltaTime() * 1000.0f},
-                {"canUndo", m_engine.canUndo()},
+                {"canUndo", m_engine.editing().canUndo()},
                 {"mcpPort", port()},
                 {"project", std::filesystem::u8path(EngineConfig::resolvePath("..")).lexically_normal().u8string()}};
   if (const auto *game = entities.gameScene())
@@ -527,7 +528,7 @@ json McpService::createEntity(const json &arguments) {
   EditStep step(m_engine);
   // Made while editing, it belongs to the scene (saved with it); while the game runs, to the game, like what scripts
   // create
-  CreatingRuntime creating(m_engine.getEntityManager(), !m_engine.isFrozen());
+  CreatingRuntime creating(m_engine.getEntityManager(), !m_engine.editing().isFrozen());
   Entity created = -1;
   std::string error;
   if (!prefab.empty()) {
@@ -624,21 +625,21 @@ json McpService::runLua(const json &arguments) {
 
 json McpService::playControl(const json &arguments) {
   const std::string action = arguments.value("action", std::string());
-  const Engine::PlayMode mode = m_engine.getPlayMode();
+  const EngineEditing::PlayMode mode = m_engine.editing().playMode();
   if (action == "play") {
-    if (mode != Engine::PlayMode::Editing)
+    if (mode != EngineEditing::PlayMode::Editing)
       return fail(std::string("already playing (") + playModeName(mode) + ")");
-    m_engine.play();
+    m_engine.editing().play();
   } else if (action == "stop") {
-    if (mode == Engine::PlayMode::Editing)
+    if (mode == EngineEditing::PlayMode::Editing)
       return fail("not playing");
-    m_engine.stop();
+    m_engine.editing().stop();
   } else if (action == "pause") {
-    m_engine.pause();
+    m_engine.editing().pause();
   } else if (action == "resume") {
-    if (!m_engine.isFrozen())
+    if (!m_engine.editing().isFrozen())
       return fail("not paused");
-    m_engine.resume();
+    m_engine.editing().resume();
   } else {
     return fail("action must be play, stop, pause or resume");
   }
@@ -651,9 +652,9 @@ json McpService::scene(const json &arguments) {
   if (action == "open" || action == "open_additive") {
     if (path.empty())
       return fail("path is required");
-    if (m_engine.isTesting())
+    if (m_engine.editing().isTesting())
       return fail("stop the test first (play_control stop)");
-    if (!m_engine.dirtyScenes().empty() && action == "open")
+    if (!m_engine.editing().dirtyScenes().empty() && action == "open")
       return fail("the open scenes have unsaved changes: save them first (scene action save) or ask the user");
     if (action == "open")
       m_engine.loadScene(path);
@@ -662,15 +663,15 @@ json McpService::scene(const json &arguments) {
     return ok({{"requested", action}, {"path", path}, {"note", "loads over the next frames; get_state shows it"}});
   }
   if (action == "save") {
-    if (m_engine.isTesting())
+    if (m_engine.editing().isTesting())
       return fail("stop the test first: what a test changes is not saved");
-    const bool saved = m_engine.saveAllScenes();
+    const bool saved = m_engine.editing().saveAllScenes();
     return saved ? ok({{"saved", m_engine.loadedScenes()}}) : fail("not every scene was saved (see get_log)");
   }
   if (action == "undo" || action == "redo") {
-    if (action == "undo" ? !m_engine.canUndo() : !m_engine.canRedo())
+    if (action == "undo" ? !m_engine.editing().canUndo() : !m_engine.editing().canRedo())
       return fail("nothing to " + action);
-    action == "undo" ? m_engine.undo() : m_engine.redo();
+    action == "undo" ? m_engine.editing().undo() : m_engine.editing().redo();
     return ok({{"requested", action}});
   }
   return fail("action must be open, open_additive, save, undo or redo");
@@ -750,5 +751,5 @@ json McpService::screenshot(const json &arguments) {
     return fail("could not encode the PNG");
   return McpProtocol::imageResult(png, std::string(target == "game" ? "Game view" : "Window") + ", " +
                                            std::to_string(outW) + "x" + std::to_string(outH) + ", play mode " +
-                                           playModeName(m_engine.getPlayMode()));
+                                           playModeName(m_engine.editing().playMode()));
 }

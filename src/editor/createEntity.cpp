@@ -95,7 +95,7 @@ void attachOrPlaceInScene(Engine &engine, SystemManager &systemManager, Componen
     transformSystem.setParent(componentManager, entity, parent);
     transformSystem.setLocalTransform(componentManager, entity, Transform{});
   } else if (!scenePath.empty()) {
-    engine.moveToScene(entity, scenePath);
+    engine.editing().moveToScene(entity, scenePath);
   }
 }
 } // namespace
@@ -118,13 +118,13 @@ void EditorUISystem::pollPendingFileCreate(Engine &engine, SystemManager &system
 
   const PendingFileCreate req = m_pendingFileCreate;
   m_pendingFileCreate = {};
-  if (engine.isTesting())
+  if (engine.editing().isTesting())
     return;
 
   const std::string assetPath = normalizePickedAssetPath(path);
   if (req.kind == PendingFileCreate::Kind::AttachModel) {
     if (req.parent != -1 && engine.getEntityManager().isAlive(req.parent)) {
-      engine.beginCheckpoint();
+      engine.editing().beginCheckpoint();
       if (!componentManager.has<Transform>(req.parent))
         componentManager.addInPlace<Transform>(req.parent);
       auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
@@ -138,13 +138,13 @@ void EditorUISystem::pollPendingFileCreate(Engine &engine, SystemManager &system
                                            1.0f);
       }
       systemManager.getSystem<RenderSystem>().markBatchesDirty();
-      engine.endCheckpoint();
+      engine.editing().endCheckpoint();
     }
     return;
   }
 
   const glm::vec3 pos = spawnPositionFor(engine, req.parent);
-  engine.beginCheckpoint();
+  engine.editing().beginCheckpoint();
   Entity created = -1;
   if (req.kind == PendingFileCreate::Kind::Prefab) {
     created = engine.spawn(assetPath, pos).id();
@@ -162,7 +162,7 @@ void EditorUISystem::pollPendingFileCreate(Engine &engine, SystemManager &system
     if (const auto surface = viewCenterSurface(engine))
       restOnSurface(engine, created, surface->point, surface->normal);
   attachOrPlaceInScene(engine, systemManager, componentManager, created, req.parent, req.scenePath);
-  engine.endCheckpoint();
+  engine.editing().endCheckpoint();
   if (created != -1) {
     selectOnly(created);
     m_scrollToSelection = true;
@@ -221,11 +221,11 @@ Entity EditorUISystem::farModelGroupForSelection(Engine &engine, SystemManager &
 // one undo step, and selected
 void EditorUISystem::createFarModel(Engine &engine, SystemManager &systemManager, Entity group,
                                     const std::string &scenePath) {
-  engine.beginCheckpoint();
+  engine.editing().beginCheckpoint();
   const Entity e =
       engine.entities().create("Far Model").withTransform(glm::vec3(0.0f)).withComponent<FarModel>().build();
   attachOrPlaceInScene(engine, systemManager, engine.getComponentManager(), e, group, scenePath);
-  engine.endCheckpoint();
+  engine.editing().endCheckpoint();
   selectOnly(e);
   m_scrollToSelection = true;
 }
@@ -238,7 +238,7 @@ void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &
 
   auto finish = [&](Entity e) {
     attachOrPlaceInScene(engine, systemManager, componentManager, e, parent, scenePath);
-    engine.endCheckpoint();
+    engine.editing().endCheckpoint();
     if (e != -1) {
       selectOnly(e);
       m_scrollToSelection = true;
@@ -246,7 +246,7 @@ void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &
   };
 
   auto createPrimitive = [&](const char *name, const char *modelPath) {
-    engine.beginCheckpoint();
+    engine.editing().beginCheckpoint();
     auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
     const uint32_t shader = resourceSystem.getMaterial(0).getShaderHandle();
     Entity e =
@@ -259,27 +259,27 @@ void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &
   };
 
   auto createLight = [&](const char *name, const Light &light) {
-    engine.beginCheckpoint();
+    engine.editing().beginCheckpoint();
     Entity e = engine.entities().create(name).withTransform(pos).withComponent<Light>(light).build();
     systemManager.getSystem<LightSystem>().createLight(e);
     finish(e);
   };
 
   if (ImGui::MenuItem("Empty")) {
-    engine.beginCheckpoint();
+    engine.editing().beginCheckpoint();
     Entity e = engine.entities().create("Empty").withTransform(pos).build();
     finish(e);
   }
 
   if (ImGui::MenuItem("Character")) {
-    engine.beginCheckpoint();
+    engine.editing().beginCheckpoint();
     Entity root = engine.entities().create("Character").withTransform(pos).withComponent<CharacterController>().build();
     attachOrPlaceInScene(engine, systemManager, componentManager, root, parent, scenePath);
     Entity visual = engine.entities().create("Model").withTransform(glm::vec3(0.0f)).build();
     auto &transformSystem = systemManager.getSystem<TransformSystem>();
     transformSystem.setParent(componentManager, visual, root);
     transformSystem.setLocalTransform(componentManager, visual, Transform{});
-    engine.endCheckpoint();
+    engine.editing().endCheckpoint();
     selectOnly(root);
     m_scrollToSelection = true;
   }
@@ -307,9 +307,9 @@ void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &
                         "group: made with an entity selected, it goes into that entity's group. Outside any group it\n"
                         "stands for all of the scene. Properties > Bake Far Model makes it.");
     if (ImGui::MenuItem("Terrain")) {
-      engine.beginCheckpoint();
+      engine.editing().beginCheckpoint();
       // As wide as what is seen of it, so it is level with the world rather than wherever the view is
-      const Entity e = engine.createTerrain("Terrain", glm::vec3(std::round(pos.x), 0.0f, std::round(pos.z)));
+      const Entity e = engine.editing().createTerrain("Terrain", glm::vec3(std::round(pos.x), 0.0f, std::round(pos.z)));
       auto &cameraSystem = systemManager.getSystem<CameraSystem>();
       if (const Entity eye = cameraSystem.getActiveCamera(); e != -1 && eye != -1)
         if (Camera *camera = componentManager.tryGet<Camera>(eye)) {
@@ -341,7 +341,7 @@ void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &
   }
 
   if (ImGui::MenuItem("Camera")) {
-    engine.beginCheckpoint();
+    engine.editing().beginCheckpoint();
     Entity e = engine.entities().create("Camera").withTransform(pos).withComponent<Camera>().build();
     auto &cam = componentManager.get<Camera>(e);
     cam.position = pos;
@@ -350,13 +350,13 @@ void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &
 
   if (ImGui::BeginMenu("Effects")) {
     if (ImGui::MenuItem("Particle Emitter")) {
-      engine.beginCheckpoint();
+      engine.editing().beginCheckpoint();
       Entity e =
           engine.entities().create("Particle Emitter").withTransform(pos).withComponent<ParticleEmitter>().build();
       finish(e);
     }
     if (ImGui::MenuItem("Decal")) {
-      engine.beginCheckpoint();
+      engine.editing().beginCheckpoint();
       const Transform place = parent == -1 ? newDecalPlace(engine) : Transform(pos, glm::vec3(0.0f), glm::vec3(1.0f));
       Entity e = engine.entities()
                      .create("Decal")
@@ -368,25 +368,25 @@ void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("A picture on the ground and the models below it: dirt, cracks, posters");
     if (ImGui::MenuItem("Cubemap")) {
-      engine.beginCheckpoint();
+      engine.editing().beginCheckpoint();
       Entity e = engine.entities().create("Cubemap").withTransform(pos).withComponent<Cubemap>().build();
       finish(e);
     }
     if (ImGui::MenuItem("Lightmap")) {
-      engine.beginCheckpoint();
+      engine.editing().beginCheckpoint();
       Entity e = engine.entities().create("Lightmap").withComponent<Lightmap>().build();
       finish(e);
     }
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Bakes the scene's light into textures for its static models. One per scene.");
     if (ImGui::MenuItem("Light Probe Volume")) {
-      engine.beginCheckpoint();
+      engine.editing().beginCheckpoint();
       Entity e =
           engine.entities().create("Light Probe Volume").withTransform(pos).withComponent<LightProbeVolume>().build();
       finish(e);
     }
     if (ImGui::MenuItem("Cubemap + Light Probes")) {
-      engine.beginCheckpoint();
+      engine.editing().beginCheckpoint();
       Entity e = engine.entities()
                      .create("Room Lighting")
                      .withTransform(pos)

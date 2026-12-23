@@ -1,7 +1,8 @@
 #pragma once
 // A simple stand-in for a group of models seen from far away (a village, a castle): one mesh with few triangles and
-// one texture, so one draw instead of hundreds. Engine::bakeFarModel makes it, as the entity's own Model; it is drawn
-// instead of what it stands for when the camera is far, and also while the streaming area those are in is not loaded.
+// one texture, so one draw instead of hundreds. EngineEditing::bakeFarModel makes it, as the entity's own Model; it is
+// drawn instead of what it stands for when the camera is far, and also while the streaming area those are in is not
+// loaded.
 
 #include <cstdint>
 #include <string>

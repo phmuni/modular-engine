@@ -267,7 +267,7 @@ TEST_CASE(decal_on_an_animated_model_keeps_its_pose_when_cut_again) {
 }
 
 TEST_CASE(decals_go_on_terrain) {
-  const Entity ground = engine.createTerrain("Ground", glm::vec3(5, 2, 5), 64.0f, 40.0f, 129);
+  const Entity ground = engine.editing().createTerrain("Ground", glm::vec3(5, 2, 5), 64.0f, 40.0f, 129);
   CHECK(engine.addDecal(at(glm::vec3(8, 2, 8), glm::vec3(0, 1, 0), 3.0f)) != 0);
   CHECK_EQ(engine.addDecal(at(glm::vec3(80, 2, 8))), 0); // past its side
   CHECK_EQ(engine.addDecal(at(glm::vec3(8, 9, 8))), 0);  // above it
@@ -281,7 +281,7 @@ TEST_CASE(decals_go_on_terrain) {
 }
 
 TEST_CASE(decals_bad_values_and_materials_that_change) {
-  engine.createTerrain("Ground", glm::vec3(0.0f), 512.0f, 40.0f, 1025);
+  engine.editing().createTerrain("Ground", glm::vec3(0.0f), 512.0f, 40.0f, 1025);
   engine.create("Box", Desc("box").at(0, 20, 0).color(1, 1, 1));
   const float nan = std::nanf("");
   DecalOptions odd = at(glm::vec3(0, 20.5f, 0));
@@ -506,12 +506,12 @@ TEST_CASE(decals_go_on_stop) {
   floorScene(engine);
   sceneBox(engine, "Stain", Desc().at(2, 0, 0));
   engine.getComponentManager().addInPlace<Decal>(engine.find("Stain").id());
-  engine.play();
+  engine.editing().play();
   steps.step(2, [&engine] {
     CHECK(engine.addDecal(at(glm::vec3(0.0f))) != 0);
     CHECK_EQ(engine.decalCount(), 1);
   });
-  steps.step(2, [&engine] { engine.stop(); });
+  steps.step(2, [&engine] { engine.editing().stop(); });
   steps.step(4, [&engine] {
     CHECK_EQ(engine.decalCount(), 0);
     CHECK_EQ(decalsOf(engine).batches().size(), size_t(1)); // the scene's own stays

@@ -20,87 +20,6 @@
 #include "systems/scene/transformSystem.h"
 #include <limits>
 
-StreamingWorld Engine::streamingWorld() const { return m_systemManager.getSystem<StreamingSystem>().world(); }
-
-const std::string &Engine::streamingWorldPath() const {
-  return m_systemManager.getSystem<StreamingSystem>().worldPath();
-}
-
-bool Engine::setStreamingWorld(const StreamingWorld &world, std::string *error) {
-  return m_systemManager.getSystem<StreamingSystem>().setWorld(world, error);
-}
-
-SceneWorld Engine::sceneWorld(std::string_view path) const {
-  const int id = m_entityManager.findSceneByKey(SceneSerializer::sceneKey(std::string(path)));
-  const EntityManager::Scene *scene = m_entityManager.findScene(id);
-  return scene ? scene->world : SceneWorld{};
-}
-
-bool Engine::setSceneWorld(std::string_view path, const SceneWorld &world, bool recordUndo) {
-  if (isTesting())
-    return false; // the scene is the game's while it is played
-  const int id = m_entityManager.findSceneByKey(SceneSerializer::sceneKey(std::string(path)));
-  const EntityManager::Scene *scene = m_entityManager.findScene(id);
-  if (!scene)
-    return false;
-  SceneWorld resolved = world;
-  if (resolved.areas.empty() && !resolved.world.empty()) {
-    StreamingWorld legacy;
-    std::string err;
-    if (readWorldFile(resolved.world, legacy, err)) {
-      resolved.loadDistance = legacy.loadDistance;
-      resolved.unloadDistance = legacy.unloadDistance;
-      for (const std::string &s : legacy.always) {
-        SceneArea area;
-        area.scene = s;
-        area.load = AreaLoadMode::Always;
-        area.hasBounds = false;
-        resolved.areas.push_back(std::move(area));
-      }
-      for (const StreamingArea &sa : legacy.areas) {
-        SceneArea area;
-        area.scene = sa.scene;
-        area.load = AreaLoadMode::Distance;
-        area.hasBounds = true;
-        area.min = sa.min;
-        area.max = sa.max;
-        area.ownDistances = sa.ownDistances;
-        area.loadDistance = sa.loadDistance;
-        area.unloadDistance = sa.unloadDistance;
-        area.autoBounds = sa.autoBounds;
-        area.margin = sa.margin;
-        resolved.areas.push_back(std::move(area));
-      }
-    }
-  }
-  if (scene->world == resolved)
-    return true;
-  if (!recordUndo) {
-    m_entityManager.setSceneWorld(id, resolved);
-    m_dirtyValid = false;
-    if (id == m_entityManager.activeScene()) {
-      if (m_openCheckpoint)
-        m_pendingApplySceneWorld = true;
-      else
-        m_streaming.applySceneWorld();
-    }
-    return true;
-  }
-  const bool ownCheckpoint = !m_openCheckpoint;
-  if (ownCheckpoint)
-    beginCheckpoint(); // one undo step, as an entity edit is
-  m_entityManager.setSceneWorld(id, resolved);
-  m_dirtyValid = false;
-  if (ownCheckpoint) {
-    endCheckpoint();
-    if (id == m_entityManager.activeScene())
-      m_streaming.applySceneWorld();
-  } else if (id == m_entityManager.activeScene()) {
-    m_pendingApplySceneWorld = true;
-  }
-  return true;
-}
-
 std::optional<std::pair<glm::vec3, glm::vec3>> Engine::sceneBounds(std::string_view path) {
   const int scene = m_entityManager.findSceneByKey(SceneSerializer::sceneKey(std::string(path)));
   if (scene == -1)
@@ -130,14 +49,6 @@ std::optional<std::pair<glm::vec3, glm::vec3>> Engine::sceneBounds(std::string_v
   if (!any)
     return std::nullopt;
   return std::make_pair(low, high);
-}
-
-void Engine::pinStreamingArea(std::string_view scene, bool pinned) {
-  m_systemManager.getSystem<StreamingSystem>().pin(scene, pinned);
-}
-
-bool Engine::isStreamingAreaPinned(std::string_view scene) const {
-  return m_systemManager.getSystem<StreamingSystem>().isPinned(scene);
 }
 
 // --- Teleport
@@ -196,7 +107,7 @@ bool Engine::teleport(Entity entity, const glm::vec3 &position, const TeleportOp
   // The new teleport is set up before anything is told, so a listener that teleports again starts from it
   auto &streaming = m_systemManager.getSystem<StreamingSystem>();
   const Entity replaced = m_teleportEntity != entity ? m_teleportEntity : -1; // the same entity again: one callback
-  const bool wait = options.waitForAreas && streaming.isActive() && !isFrozen();
+  const bool wait = options.waitForAreas && streaming.isActive() && !m_editing.isFrozen();
   m_teleportEntity = wait ? entity : -1;
   if (wait) {
     m_holdingStartup = false; // teleport takes over the hold
@@ -245,7 +156,7 @@ void Engine::finishTeleport(Entity entity) {
 
 void Engine::beginStartupHold() {
   m_holdingStartup = false;
-  if (isFrozen())
+  if (m_editing.isFrozen())
     return;
   auto &streaming = m_systemManager.getSystem<StreamingSystem>();
   if (!streaming.isActive())

@@ -2,23 +2,11 @@
 
 #include "engine/engine.h"
 
-#include "components/animationStateMachine.h"
-#include "components/camera.h"
-#include "components/cameraRig.h"
 #include "components/collision.h"
-#include "components/farModel.h"
-#include "components/hidden.h"
-#include "components/joint.h"
-#include "components/model.h"
 #include "components/name.h"
 #include "components/navAgent.h"
 #include "components/parent.h"
-#include "components/particleEmitter.h"
-#include "components/reverbZone.h"
-#include "components/saveId.h"
 #include "components/tags.h"
-#include "components/terrain.h"
-#include "components/trail.h"
 #include "editor/editorUISystem.h"
 #include "engine/gameProgress.h"
 #include "engine/loadingScreen.h"
@@ -27,32 +15,22 @@
 #include "engine/playerSettings.h"
 #include "foundation/config.h"
 #include "foundation/logger.h"
-#include "foundation/random.h"
 #include "foundation/typeName.h"
 #include "rendering/resources/clipSharing.h"
 #include "rendering/resources/material.h"
-#include "rendering/resources/textureProcessing.h"
 #include "scripting/scriptSystem.h"
-#include "systems/animation/animationGraph.h"
 #include "systems/animation/animationSystem.h"
-#include "systems/app/cameraSystem.h"
-#include "systems/app/inputSystem.h"
 #include "systems/app/timeSystem.h"
-#include "systems/app/windowSystem.h"
-#include "systems/audio/audioSystem.h"
-#include "systems/physics/collisionSystem.h"
 #include "systems/physics/modelQueries.h"
 #include "systems/physics/ragdollSystem.h"
 #include "systems/render/lightSystem.h"
 #include "systems/render/particleSystem.h"
-#include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/navigationSystem.h"
 #include "systems/scene/saveData.h"
 #include "systems/scene/sceneSerializer.h"
 #include "systems/scene/sceneSystem.h"
 #include "systems/scene/transformSystem.h"
-#include "systems/ui/gameUISystem.h"
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
@@ -136,7 +114,7 @@ Entity Engine::EntityBuilder::build() {
         options.scale = local.scale;
         m_engine.entity(*m_entity).attachTo(m_engine.entity(m_parent), m_bone, options);
       } else if (m_engine.entity(*m_entity).setParent(m_engine.entity(m_parent))) {
-        m_engine.setLocalTransform(*m_entity, local);
+        m_engine.editing().setLocalTransform(*m_entity, local);
       }
     }
     m_parent = -1;
@@ -163,16 +141,6 @@ void Engine::throwMissingComponent(Entity entity, const std::type_info &type) co
     message = "entity " + std::to_string(entity) + " has no " + typeName(type) + " component";
   LOG_E("[Engine] get: %s", message.c_str());
   throw std::runtime_error(message);
-}
-
-bool Engine::removeAnimationClips(Entity entity, const std::string &file) {
-  const Model *model = tryGet<Model>(entity);
-  MeshAnimation *animation =
-      model ? m_systemManager.getSystem<ResourceSystem>().getMesh(model->meshHandle).editAnimation() : nullptr;
-  if (!animation || !ClipSharing::removeFrom(*animation, file))
-    return false;
-  m_systemManager.getSystem<AnimationSystem>().clipsChanged();
-  return true;
 }
 
 void Engine::onAnimationStateChanged(
@@ -224,10 +192,6 @@ Entity Engine::createModelEntity(std::string_view name, std::string_view modelPa
   return m_systemManager.getSystem<SceneSystem>().createModelEntity(std::string(name),
                                                                     EngineConfig::resolveAsset(std::string(modelPath)),
                                                                     effectiveShader, position, rotation, scale);
-}
-
-void Engine::setLocalTransform(Entity entity, const Transform &local) {
-  m_systemManager.getSystem<TransformSystem>().setLocalTransform(m_componentManager, entity, local);
 }
 
 GameEntity Engine::entity(Entity entity) { return GameEntity(*this, entity); }

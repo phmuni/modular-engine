@@ -20,7 +20,7 @@ constexpr float kBoundsEpsilon = 1e-4f; // auto bounds this close to the scene's
 // Writes into the active scene's SceneWorld without creating an undo step of its own (derived value), marking the
 // parent scene dirty only when the box actually changes.
 void EditorUISystem::updateAutoBounds(Engine &engine) {
-  if (engine.isTesting())
+  if (engine.editing().isTesting())
     return;
   const EntityManager &entities = engine.getEntityManager();
   const EntityManager::Scene *active = entities.findScene(entities.activeScene());
@@ -32,7 +32,7 @@ void EditorUISystem::updateAutoBounds(Engine &engine) {
   // its box follows it either way, so undoing a scene move brings the box back too
   std::unordered_set<std::string> dirtyNow;
   for (SceneArea &area : edited.areas) {
-    const bool dirty = engine.isSceneDirty(area.scene);
+    const bool dirty = engine.editing().isSceneDirty(area.scene);
     if (dirty)
       dirtyNow.insert(area.scene);
     if (!area.autoBounds || !(dirty || m_autoBoundsDirty.count(area.scene)))
@@ -52,7 +52,7 @@ void EditorUISystem::updateAutoBounds(Engine &engine) {
   m_autoBoundsDirty = std::move(dirtyNow);
   if (!changed)
     return;
-  engine.setSceneWorld(active->path, edited, /*recordUndo=*/false);
+  engine.editing().setSceneWorld(active->path, edited, /*recordUndo=*/false);
 }
 
 // The selected area's box, and its handles: a move gizmo on the centre (W) and a resize on the box's faces (R, which
@@ -153,13 +153,13 @@ void EditorUISystem::renderWorldAreaGizmo(Engine &engine, SystemManager &systemM
     edited.areas[m_selectedSceneArea].min = newLow;
     edited.areas[m_selectedSceneArea].max = newHigh;
     edited.areas[m_selectedSceneArea].autoBounds = false;
-    engine.setSceneWorld(activeScene->path, edited);
+    engine.editing().setSceneWorld(activeScene->path, edited);
   }
 }
 
 bool EditorUISystem::moveAreaWithContent(Engine &engine, ComponentManager &componentManager, int index,
                                          const glm::vec3 &step) {
-  if (engine.isTesting())
+  if (engine.editing().isTesting())
     return false; // the scene is the game's while it is played
   const EntityManager &entities = engine.getEntityManager();
   const EntityManager::Scene *activeScene = entities.findScene(entities.activeScene());
@@ -174,16 +174,16 @@ bool EditorUISystem::moveAreaWithContent(Engine &engine, ComponentManager &compo
     SceneWorld edited = activeScene->world;
     edited.areas[index].min += step;
     edited.areas[index].max += step;
-    engine.setSceneWorld(activeScene->path, edited);
+    engine.editing().setSceneWorld(activeScene->path, edited);
   }
   return contentId != -1;
 }
 
 void EditorUISystem::loadAndPinArea(Engine &engine, const std::string &scene) {
-  engine.pinStreamingArea(scene, true);
+  engine.editing().pinStreamingArea(scene, true);
   engine.streaming().load(scene);
 }
 
 void EditorUISystem::setAreaPinned(Engine &engine, const std::string &scene, bool pinned) {
-  engine.pinStreamingArea(scene, pinned);
+  engine.editing().pinStreamingArea(scene, pinned);
 }

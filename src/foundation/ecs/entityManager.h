@@ -94,8 +94,8 @@ struct SceneArea {
   bool operator!=(const SceneArea &other) const { return !(*this == other); }
 };
 
-// A scene's streaming areas and focus (Engine::sceneWorld). In format version 3, areas live directly in the scene file;
-// `world` is kept only for legacy v2 scenes whose world file was not yet folded in or failed to read.
+// A scene's streaming areas and focus (EngineEditing::sceneWorld). In format version 3, areas live directly in the
+// scene file; `world` is kept only for legacy v2 scenes whose world file was not yet folded in or failed to read.
 struct SceneWorld {
   std::string world; // legacy v2 world file path (empty for v3 scenes)
   std::string focus;

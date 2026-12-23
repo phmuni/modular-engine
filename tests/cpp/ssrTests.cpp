@@ -122,7 +122,7 @@ void setSceneSsr(Engine &engine, bool enabled) {
 
 TEST_CASE(ssr_defaults_and_clamping) {
   CHECK(engine.graphics().ssr());
-  CHECK(!engine.ssrDebugView());
+  CHECK(!engine.editing().ssrDebugView());
 
   const SsrSettings defaults = engine.graphics().ssrSettings();
   CHECK(defaults.quality == SsrQuality::Medium);
@@ -866,12 +866,12 @@ TEST_CASE(ssr_precedence_and_no_scene_dirty) {
   engine.loadScene(file);
   steps.until([&engine]() { return !engine.isLoadingScene(); }, "scene loaded", 300);
   steps.step(1, [&engine]() {
-    CHECK(!engine.isSceneDirty());
+    CHECK(!engine.editing().isSceneDirty());
     // Skybox ssrEnabled=false + player on -> off
     engine.graphics().setSsr(true);
     CHECK(engine.graphics().ssr());
     CHECK(!engine.graphics().ssrActive());
-    CHECK(!engine.isSceneDirty());
+    CHECK(!engine.editing().isSceneDirty());
 
     // Skybox on + player off -> off
     setSceneSsr(engine, true);

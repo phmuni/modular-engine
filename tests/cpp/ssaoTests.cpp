@@ -18,7 +18,7 @@ TEST_CASE(ssao_defaults_and_clamping) {
   CHECK_NEAR(settings.intensity, 1.0f, 1e-6f);
   CHECK(settings.quality == SsaoQuality::Medium);
   CHECK(settings.halfResolution);
-  CHECK(!engine.ssaoDebugView());
+  CHECK(!engine.editing().ssaoDebugView());
 
   settings.radius = 99.0f;
   settings.intensity = -3.0f;

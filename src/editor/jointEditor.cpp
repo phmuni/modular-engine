@@ -35,8 +35,8 @@ Entity jointTargetOf(ComponentManager &componentManager, const Joint &joint) {
 } // namespace
 
 bool EditorUISystem::jointEditActive(Engine &engine, ComponentManager &componentManager) {
-  return m_jointEdit && selectedEntity != -1 && !engine.isTesting() && componentManager.has<Joint>(selectedEntity) &&
-         componentManager.has<Transform>(selectedEntity);
+  return m_jointEdit && selectedEntity != -1 && !engine.editing().isTesting() &&
+         componentManager.has<Joint>(selectedEntity) && componentManager.has<Transform>(selectedEntity);
 }
 
 void EditorUISystem::renderJointGizmo(Engine &engine, SystemManager &systemManager,

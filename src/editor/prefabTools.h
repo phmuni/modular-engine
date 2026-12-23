@@ -36,7 +36,7 @@ private:
     char name[128] = "";
     std::string overwrite; // the file asked about, "" while not asking
     std::string error;
-    bool testing = false; // engine.isTesting() when opened: Play or Stop meanwhile closes it
+    bool testing = false; // engine.editing().isTesting() when opened: Play or Stop meanwhile closes it
   } m_save;
 
   Entity m_overrideRoot = -1; // the instance m_overrides lists

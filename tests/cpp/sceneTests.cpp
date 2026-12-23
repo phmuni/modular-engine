@@ -158,8 +158,8 @@ TEST_CASE(prefab_save_and_spawn) {
   engine.get<Counter>(root.id()).count = 3;
   GameEntity barrel = engine.create("Barrel", Desc("cylinder").at(30, 1, 0).size(0.2f));
   CHECK(barrel.setParent(root));
-  CHECK(engine.savePrefab(root.id(), file));
-  CHECK(!engine.savePrefab(-1, file)); // nothing to save
+  CHECK(engine.editing().savePrefab(root.id(), file));
+  CHECK(!engine.editing().savePrefab(-1, file)); // nothing to save
 
   GameEntity a = engine.spawn(file, glm::vec3(5, 0, 0));
   GameEntity b = engine.spawn(file, glm::vec3(-5, 0, 2), glm::vec3(0, 90, 0));

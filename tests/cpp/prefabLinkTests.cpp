@@ -174,14 +174,14 @@ TEST_CASE(prefab_apply_is_undone_with_the_file) {
     CHECK_NEAR(fileOpacity(state->file), 1.0f, 1e-5f);
 
     // One edit: change a, then Apply it (what the editor's Apply button does inside its undo step)
-    engine.beginCheckpoint();
+    engine.editing().beginCheckpoint();
     engine.get<Model>(state->a).opacity = 0.3f;
     CHECK(serializer.applyInstance(state->a));
-    engine.endCheckpoint();
+    engine.editing().endCheckpoint();
     CHECK_NEAR(fileOpacity(state->file), 0.3f, 1e-5f);
     CHECK_NEAR(engine.get<Model>(state->b).opacity, 0.3f, 1e-5f); // the other instance followed
-    CHECK(engine.canUndo());
-    engine.undo();
+    CHECK(engine.editing().canUndo());
+    engine.editing().undo();
   });
   steps.step(2, [&engine, state]() {
     // The file is as it was, and so is the other instance and the one that was edited
@@ -190,8 +190,8 @@ TEST_CASE(prefab_apply_is_undone_with_the_file) {
     CHECK_NEAR(engine.get<Model>(state->b).opacity, 1.0f, 1e-5f);
     // Nothing is left to refresh: the cache matches the file
     CHECK_EQ(engine.getSceneSerializer().refreshPrefabs(), size_t(0));
-    CHECK(engine.canRedo());
-    engine.redo();
+    CHECK(engine.editing().canRedo());
+    engine.editing().redo();
   });
   steps.step(2, [&engine, state]() {
     CHECK_NEAR(fileOpacity(state->file), 0.3f, 1e-5f);

@@ -81,7 +81,7 @@ void PrefabTools::drawInstance(SystemManager &systemManager, ComponentManager &c
   }
 
   // Each is one edit (a click on the panel opened the undo step); Apply's step also holds the prefab file (see
-  // Engine::beginCheckpoint)
+  // EngineEditing::beginCheckpoint)
   const std::string applyLabel = outerInstance ? "Apply to " + stemOf(instance->path) : std::string("Apply");
   if (ImGui::SmallButton(applyLabel.c_str())) {
     serializer.applyInstance(root);
@@ -150,7 +150,7 @@ void PrefabTools::askSave(Engine &engine, Entity entity) {
   dialog = SaveDialog();
   dialog.request = true;
   dialog.entity = entity;
-  dialog.testing = engine.isTesting();
+  dialog.testing = engine.editing().isTesting();
   const Name *name = engine.getComponentManager().tryGet<Name>(entity);
   std::string suggested = name && !name->name.empty() ? name->name : "Prefab";
   std::replace(suggested.begin(), suggested.end(), ' ', '_');
@@ -172,7 +172,7 @@ void PrefabTools::drawSaveDialog(Engine &engine) {
   if (!ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
     return;
   // Gone meanwhile (undone), or the game started or stopped, which changes what the id names
-  if (!engine.getEntityManager().isAlive(dialog.entity) || engine.isTesting() != dialog.testing) {
+  if (!engine.getEntityManager().isAlive(dialog.entity) || engine.editing().isTesting() != dialog.testing) {
     dialog = SaveDialog();
     ImGui::CloseCurrentPopup();
     ImGui::EndPopup();

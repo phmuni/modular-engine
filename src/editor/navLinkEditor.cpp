@@ -17,7 +17,7 @@
 #include <imgui/imgui_internal.h>
 
 bool EditorUISystem::navLinkEditActive(Engine &engine, ComponentManager &componentManager) {
-  return m_navLinkEdit && selectedEntity != -1 && !engine.isTesting() &&
+  return m_navLinkEdit && selectedEntity != -1 && !engine.editing().isTesting() &&
          componentManager.has<NavLink>(selectedEntity) && componentManager.has<Transform>(selectedEntity);
 }
 
@@ -126,14 +126,14 @@ bool EditorUISystem::renderNavLinkSection(Engine &engine, ComponentManager &comp
   ImGui::DragFloat3("To##navlink", &link.to.x, 0.02f, -100.0f, 100.0f, "%.2f");
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("The far end, in this entity's own space. The near end is the entity's position.");
-  ImGui::BeginDisabled(engine.isTesting());
+  ImGui::BeginDisabled(engine.editing().isTesting());
   ImGui::Checkbox("Edit in viewport##navlink", &m_navLinkEdit);
   ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-    ImGui::SetTooltip(engine.isTesting()
+    ImGui::SetTooltip(engine.editing().isTesting()
                           ? "Works while editing: stop the game first"
                           : "Replaces the entity's gizmo with a move handle on one end; the other end stays.");
-  if (m_navLinkEdit && !engine.isTesting()) {
+  if (m_navLinkEdit && !engine.editing().isTesting()) {
     int end = m_navLinkFarEnd ? 1 : 0;
     ImGui::RadioButton("Start##navlinkend", &end, 0);
     ImGui::SameLine();

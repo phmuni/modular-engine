@@ -40,24 +40,24 @@ TEST_CASE(runtime_entities_play_stop_save) {
     CHECK(game->findAll("Spawned")[0].isRuntime());
     CHECK(!game->find("SceneThing").isRuntime());
     // Path 2: saving leaves out what the game built (the editor's Save Scene)
-    CHECK(game->saveScene(folder + "/scene.json"));
+    CHECK(game->editing().saveScene(folder + "/scene.json"));
     const std::string text = readFile(folder + "/scene.json");
     CHECK(text.find("SceneThing") != std::string::npos);
     CHECK(text.find("Spawned") == std::string::npos);
-    game->play();
+    game->editing().play();
   });
   steps.step(2, [=] {
     CHECK_EQ(countNamed(*game, "Spawned"), 2); // Play keeps the game going as it is
-    CHECK(game->getPlayMode() == Engine::PlayMode::Testing);
-    game->stop(); // the test host resumes at once (TestHost::onPlayStopped)
+    CHECK(game->editing().playMode() == EngineEditing::PlayMode::Testing);
+    game->editing().stop(); // the test host resumes at once (TestHost::onPlayStopped)
   });
   // Path 1: Stop discards what the game made, and the game starts over (its onStart ran again): two again, not four
   steps.step(3, [=] {
-    CHECK(game->getPlayMode() == Engine::PlayMode::Running);
+    CHECK(game->editing().playMode() == EngineEditing::PlayMode::Running);
     CHECK_EQ(countNamed(*game, "Spawned"), 2);
     CHECK_EQ(countNamed(*game, "SceneThing"), 1);
     CHECK(game->findAll("Spawned")[0].isRuntime());
-    CHECK(game->saveScene(folder + "/again.json"));
+    CHECK(game->editing().saveScene(folder + "/again.json"));
     CHECK(readFile(folder + "/again.json").find("Spawned") == std::string::npos);
   });
 }
@@ -81,7 +81,7 @@ struct PausedProbe {
   bool stopInstead = false;
   float elapsedAtPause = 0.0f;
   std::atomic<bool> done{false};
-  Engine::PlayMode mode = Engine::PlayMode::Running;
+  EngineEditing::PlayMode mode = EngineEditing::PlayMode::Running;
   bool undoable = true;
   bool clockMoved = true;
 };
@@ -89,14 +89,14 @@ struct PausedProbe {
 Uint32 SDLCALL pausedProbe(void *data, SDL_TimerID, Uint32) {
   auto *probe = static_cast<PausedProbe *>(data);
   Engine &game = *probe->game;
-  probe->mode = game.getPlayMode();
-  probe->undoable = game.canUndo() || game.canRedo();
+  probe->mode = game.editing().playMode();
+  probe->undoable = game.editing().canUndo() || game.editing().canRedo();
   probe->clockMoved = game.time().elapsed() != probe->elapsedAtPause;
   game.find("Keeper").setPosition(glm::vec3(9.0f, 0.0f, 0.0f)); // an edit made while paused
   if (probe->stopInstead)
-    game.stop();
+    game.editing().stop();
   else
-    game.resume();
+    game.editing().resume();
   probe->done = true;
   return 0;
 }
@@ -112,48 +112,48 @@ TEST_CASE(play_pause_resume_stop) {
   probe->game = game;
 
   steps.step(2, [=] {
-    CHECK(game->getPlayMode() == Engine::PlayMode::Running);
-    CHECK(!game->isFrozen());
-    game->pause(); // a live game: freezes, nothing saved (and so no step runs: the probe goes back)
+    CHECK(game->editing().playMode() == EngineEditing::PlayMode::Running);
+    CHECK(!game->editing().isFrozen());
+    game->editing().pause(); // a live game: freezes, nothing saved (and so no step runs: the probe goes back)
     probe->stopInstead = false;
     probe->elapsedAtPause = game->time().elapsed();
     SDL_AddTimer(300, pausedProbe, probe.get());
   });
   steps.step(2, [=] {
     CHECK(probe->done);
-    CHECK(probe->mode == Engine::PlayMode::Editing);
-    CHECK(game->getPlayMode() == Engine::PlayMode::Running);
+    CHECK(probe->mode == EngineEditing::PlayMode::Editing);
+    CHECK(game->editing().playMode() == EngineEditing::PlayMode::Running);
     probe->done = false;
     game->find("Keeper").setPosition(glm::vec3(1.0f, 0.0f, 0.0f));
-    game->play();
+    game->editing().play();
   });
   steps.step(2, [=] {
-    CHECK(game->getPlayMode() == Engine::PlayMode::Testing);
-    CHECK(game->isTesting() && !game->isFrozen());
+    CHECK(game->editing().playMode() == EngineEditing::PlayMode::Testing);
+    CHECK(game->editing().isTesting() && !game->editing().isFrozen());
     game->createCameraEntity("Made", glm::vec3(0.0f));
     game->find("Keeper").setPosition(glm::vec3(5.0f, 0.0f, 0.0f));
-    game->pause();
+    game->editing().pause();
     probe->elapsedAtPause = game->time().elapsed();
     SDL_AddTimer(300, pausedProbe, probe.get());
   });
   // Resumed by the probe: the test goes on with the edit made while paused, and the snapshot is still there
   steps.step(2, [=] {
     CHECK(probe->done);
-    CHECK(probe->mode == Engine::PlayMode::Paused);
+    CHECK(probe->mode == EngineEditing::PlayMode::Paused);
     CHECK(!probe->undoable);
     CHECK(!probe->clockMoved);
-    CHECK(game->getPlayMode() == Engine::PlayMode::Testing);
+    CHECK(game->editing().playMode() == EngineEditing::PlayMode::Testing);
     CHECK(game->time().elapsed() > probe->elapsedAtPause);
     CHECK_EQ(countNamed(*game, "Made"), 1);
     CHECK_NEAR(game->find("Keeper").position().x, 9.0f, 1e-4f);
     probe->done = false;
     probe->stopInstead = true; // Stop from Paused
-    game->pause();
+    game->editing().pause();
     SDL_AddTimer(300, pausedProbe, probe.get());
   });
   steps.step(2, [=] {
     CHECK(probe->done);
-    CHECK(game->getPlayMode() == Engine::PlayMode::Running); // the test host resumes at once after Stop
+    CHECK(game->editing().playMode() == EngineEditing::PlayMode::Running); // the test host resumes at once after Stop
     CHECK_EQ(countNamed(*game, "Made"), 0);
     CHECK_NEAR(game->find("Keeper").position().x, 1.0f, 1e-4f);
   });
@@ -166,16 +166,16 @@ STARTUP(runtime_edit_option_opens_stopped) {
   const Engine::CommandLine commandLine = Engine::parseCommandLine(2, const_cast<char **>(arguments));
   CHECK(commandLine.edit && !commandLine.play && !commandLine.unattended());
   engine.applyCommandLine(commandLine);
-  CHECK(engine.getPlayMode() == Engine::PlayMode::Editing);
-  engine.play();
+  CHECK(engine.editing().playMode() == EngineEditing::PlayMode::Editing);
+  engine.editing().play();
 }
 TEST_CASE(runtime_edit_option_opens_stopped) {
   Engine *game = &engine;
-  CHECK(game->getPlayMode() == Engine::PlayMode::Editing); // setup: the game has not started
+  CHECK(game->editing().playMode() == EngineEditing::PlayMode::Editing); // setup: the game has not started
   CHECK(game->scripts().runGameScript(EngineConfig::resolvePath("../tests/fixtures/runtime_game.lua")));
   CHECK_EQ(countNamed(*game, "Spawned"), 0);
   steps.step(2, [=] {
-    CHECK(game->getPlayMode() == Engine::PlayMode::Testing);
+    CHECK(game->editing().playMode() == EngineEditing::PlayMode::Testing);
     CHECK(game->isToggled(Toggle::ShowUI));
     CHECK_EQ(countNamed(*game, "Spawned"), 2);
   });
@@ -184,7 +184,7 @@ TEST_CASE(runtime_edit_option_opens_stopped) {
 TEST_CASE(runtime_play_option_beats_edit) {
   const char *arguments[] = {"engine", "--edit", "--play"};
   engine.applyCommandLine(Engine::parseCommandLine(3, const_cast<char **>(arguments)));
-  CHECK(engine.getPlayMode() == Engine::PlayMode::Running);
+  CHECK(engine.editing().playMode() == EngineEditing::PlayMode::Running);
   const char *unattended[] = {"engine", "--benchmark"};
   CHECK(Engine::parseCommandLine(2, const_cast<char **>(unattended)).unattended());
 }

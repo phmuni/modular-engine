@@ -234,7 +234,7 @@ TEST_CASE(save_ids_are_written_with_the_scene) {
       CHECK(engine.entity(pasted[0]).saveId().empty());
       CHECK(engine.entity(pasted[0]).respawns()); // keeps being one that respawns
     }
-    CHECK(engine.saveScene(path));
+    CHECK(engine.editing().saveScene(path));
     CHECK_EQ(made.saveId().size(), size_t(8));
 
     std::ifstream stream(path);
@@ -247,7 +247,7 @@ TEST_CASE(save_ids_are_written_with_the_scene) {
     CHECK_EQ(ids.size(), file["entities"].size()); // all different
     CHECK(ids.count("chest001") == 1);
     CHECK(ids.count(second) == 1); // the id given at load is the one written
-    CHECK(!engine.isSceneDirty());
+    CHECK(!engine.editing().isSceneDirty());
   });
 }
 
@@ -259,18 +259,18 @@ TEST_CASE(save_slot_applies_at_play_and_stop_forgets_what_was_not_written) {
     engine.save().slots().markDestroyed(sceneName(), "door0001", false);
     CHECK(engine.save().write());
     CHECK_EQ(countNamed(engine, "Door"), 1);
-    engine.play(); // Play: what the slot says was destroyed leaves the scene
+    engine.editing().play(); // Play: what the slot says was destroyed leaves the scene
   });
   steps.step(2, [&engine] {
-    CHECK(engine.isTesting());
+    CHECK(engine.editing().isTesting());
     CHECK_EQ(countNamed(engine, "Door"), 0);
     CHECK_EQ(countNamed(engine, "Key"), 0); // with its child
     engine.entity(withId(engine, "goblin01")).destroy();
     CHECK(engine.save().slots().isDestroyed(sceneName(), "goblin01"));
-    engine.stop(); // the test host resumes at once
+    engine.editing().stop(); // the test host resumes at once
   });
   steps.step(3, [&engine] {
-    CHECK(!engine.isTesting());
+    CHECK(!engine.editing().isTesting());
     // The scene as it was at Play, and the slot as it was last written
     CHECK_EQ(countNamed(engine, "Door"), 1);
     CHECK_EQ(countNamed(engine, "Goblin"), 3);
@@ -283,11 +283,11 @@ TEST_CASE(save_slot_switched_during_play_is_put_back_at_stop) {
   load(engine, steps);
   steps.step(1, [&engine] {
     CHECK(engine.save().useSlot(1));
-    engine.play();
+    engine.editing().play();
   });
   steps.step(2, [&engine] {
     CHECK(engine.save().useSlot(5));
-    engine.stop();
+    engine.editing().stop();
   });
   steps.step(3, [&engine] { CHECK_EQ(engine.save().slots().slot(), 1); });
 }

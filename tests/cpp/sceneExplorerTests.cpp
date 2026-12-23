@@ -92,7 +92,7 @@ TEST_CASE(scene_explorer_draws_every_kind_of_row_in_its_place) {
 
   auto tree = [&engine](const char *name) { return "###tree" + std::to_string(engine.find(name).id()); };
   auto scene = [&engine, level] {
-    return std::string("Scene: level") + (engine.isSceneDirty(level) ? "  *" : "") + "###scene" +
+    return std::string("Scene: level") + (engine.editing().isSceneDirty(level) ? "  *" : "") + "###scene" +
            std::to_string(sceneId(engine, level));
   };
   const std::string loadedRow = "Area: loaded   always   [loaded]###area0";
@@ -123,7 +123,7 @@ TEST_CASE(scene_explorer_draws_every_kind_of_row_in_its_place) {
     editor.duplicateSelected(engine, engine.getSystemManager(), engine.getComponentManager());
   });
   steps.step(3, [&engine, scene, tree, level] {
-    CHECK(engine.isSceneDirty(level)); // its row now says so, and what was closed in it stays closed
+    CHECK(engine.editing().isSceneDirty(level)); // its row now says so, and what was closed in it stays closed
     CHECK_EQ(opened(kList, {scene(), "Table" + tree("Table")}), 1);
     CHECK_EQ(opened(kList, {scene(), "Environment##sceneEnv"}), 0);
   });

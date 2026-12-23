@@ -50,6 +50,7 @@ public:
 
 private:
   friend class Engine;
+  friend class EngineEditing;
 
   StreamingSystem &system() const;
 

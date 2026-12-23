@@ -1,8 +1,8 @@
 #pragma once
 // Undo for the editor's asset edits (the ragdoll overrides of a model's file, and the World window's streaming world),
-// interleaved with the scene's undo (Engine::undo). The scene's steps are numbered by the engine
-// (Engine::newestUndoSequence); an asset step remembers the engine's counter when it was taken, so the newest of the
-// two undoes first and redo follows the same order. Asset edits do not touch the files: undo restores the state in
+// interleaved with the scene's undo (EngineEditing::undo). The scene's steps are numbered by the engine
+// (EngineEditing::newestUndoSequence); an asset step remembers the engine's counter when it was taken, so the newest of
+// the two undoes first and redo follows the same order. Asset edits do not touch the files: undo restores the state in
 // memory (and the dirty flag), Save writes it. Nothing here knows ImGui or the engine: the editor applies the steps
 // through a callback, so tests can drive it on its own.
 
@@ -29,7 +29,8 @@ public:
   using Apply = std::function<void(const Step &step, bool undo)>;
   enum class Next { Scene, Asset };
 
-  // Records an edit already made. `engineCounter` is Engine::undoSequence() at that moment. Clears the asset redo.
+  // Records an edit already made. `engineCounter` is EngineEditing::undoSequence() at that moment. Clears the asset
+  // redo.
   void push(Step step, uint64_t engineCounter);
 
   // A widget drag is one step: beginEdit keeps the state before its first change, commitEdit (when the drag ends)

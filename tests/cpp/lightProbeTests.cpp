@@ -285,37 +285,37 @@ TEST_CASE(lighting_bake_over_frames_and_cancel) {
   const std::string dir = testing::tempDir("light_probes_frames");
   const std::string file = dir + "/room.lightprobes";
   steps.step(0, [&engine]() {
-    CHECK(!engine.startLightingBake()); // no volume
-    CHECK_NEAR(engine.lightingBakeProgress(), -1.0f, 1e-6f);
+    CHECK(!engine.editing().startLightingBake()); // no volume
+    CHECK_NEAR(engine.editing().lightingBakeProgress(), -1.0f, 1e-6f);
   });
   steps.step(0, [&engine, file]() {
     makeRoom(engine);
     engine.create("Moving", Desc("box").at(0, 2, 0));
     makeVolume(engine, file, 1.0f); // thousands of points
-    CHECK(engine.startLightingBake());
-    CHECK(engine.startLightingBake()); // already
+    CHECK(engine.editing().startLightingBake());
+    CHECK(engine.editing().startLightingBake()); // already
   });
   // In the same frame: how far it gets in some is up to the machine
   steps.step(0, [&engine, file]() {
-    CHECK(engine.lightingBakeProgress() >= 0.0f);
+    CHECK(engine.editing().lightingBakeProgress() >= 0.0f);
     CHECK(!engine.has<Hidden>(engine.find("Moving").id()));
-    engine.cancelLightingBake();
-    CHECK_NEAR(engine.lightingBakeProgress(), -1.0f, 1e-6f);
+    engine.editing().cancelLightingBake();
+    CHECK_NEAR(engine.editing().lightingBakeProgress(), -1.0f, 1e-6f);
     CHECK(!std::filesystem::exists(file));
     engine.get<LightProbeVolume>(engine.find("Volume").id()).spacing = 8.0f;
-    CHECK(engine.startLightingBake());
+    CHECK(engine.editing().startLightingBake());
   });
-  steps.until([&engine]() { return engine.lightingBakeProgress() < 0.0f; }, "the bake to end", 600);
+  steps.until([&engine]() { return engine.editing().lightingBakeProgress() < 0.0f; }, "the bake to end", 600);
   steps.step(1, [&engine, file]() {
     CHECK(std::filesystem::exists(file));
     CHECK_EQ(probesOf(engine).volumeCount(), 1);
     engine.get<LightProbeVolume>(engine.find("Volume").id()).spacing = 1.0f;
-    CHECK(engine.startLightingBake());
+    CHECK(engine.editing().startLightingBake());
   });
   // The volume goes away while it is being baked
   steps.step(0, [&engine]() { engine.entity(engine.find("Volume").id()).destroy(); });
   steps.step(2, [&engine]() {
-    CHECK_NEAR(engine.lightingBakeProgress(), -1.0f, 1e-6f);
+    CHECK_NEAR(engine.editing().lightingBakeProgress(), -1.0f, 1e-6f);
     CHECK_EQ(probesOf(engine).volumeCount(), 0);
     CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });
@@ -339,11 +339,12 @@ TEST_CASE(static_models_found_by_themselves) {
   steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene to load", 300);
   steps.step(0, [&engine]() {
     for (const char *name : {"Plain", "Fixed", "Lift"})
-      CHECK(engine.isStaticModel(engine.find(name).id()));
+      CHECK(engine.editing().isStaticModel(engine.find(name).id()));
     for (const char *name : {"Falls", "Hero", "Sword", "Door"}) // the sword moves with its parent
-      CHECK(!engine.isStaticModel(engine.find(name).id()));
-    CHECK(!engine.isStaticModel(engine.create("Bullet", Desc("box")).id())); // the game's own, made as it runs
-    CHECK(!engine.isStaticModel(-1));
+      CHECK(!engine.editing().isStaticModel(engine.find(name).id()));
+    CHECK(
+        !engine.editing().isStaticModel(engine.create("Bullet", Desc("box")).id())); // the game's own, made as it runs
+    CHECK(!engine.editing().isStaticModel(-1));
   });
 }
 
@@ -406,14 +407,14 @@ TEST_CASE(light_modes_of_all_and_of_the_selected) {
     editor.setSelection({lamps[0], box, lamps[2]});
     editor.setSelectedLightModes(engine.getComponentManager(), LightMode::Baked);
     CHECK(mode(0) == LightMode::Baked && mode(1) == LightMode::Realtime && mode(2) == LightMode::Baked);
-    CHECK_EQ(engine.setAllLightModes(LightMode::Baked), 1);
+    CHECK_EQ(engine.editing().setAllLightModes(LightMode::Baked), 1);
     CHECK(mode(1) == LightMode::Baked);
-    CHECK_EQ(engine.setAllLightModes(LightMode::Baked), 0);
-    engine.beginCheckpoint();
-    CHECK_EQ(engine.setAllLightModes(LightMode::Mixed), 3);
+    CHECK_EQ(engine.editing().setAllLightModes(LightMode::Baked), 0);
+    engine.editing().beginCheckpoint();
+    CHECK_EQ(engine.editing().setAllLightModes(LightMode::Mixed), 3);
     CHECK(mode(0) == LightMode::Mixed && mode(1) == LightMode::Mixed && mode(2) == LightMode::Mixed);
-    engine.endCheckpoint();
-    engine.undo();
+    engine.editing().endCheckpoint();
+    engine.editing().undo();
   });
   steps.step(2, [&engine]() {
     for (const char *name : {"A", "B", "C"})

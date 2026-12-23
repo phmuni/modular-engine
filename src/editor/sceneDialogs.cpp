@@ -78,7 +78,7 @@ void SceneDialogs::remember(const std::string &path) {
 }
 
 void SceneDialogs::request(Engine &engine, Action::Kind kind, const std::string &path) {
-  if (engine.isTesting())
+  if (engine.editing().isTesting())
     return;
   if (kind == Action::Kind::Open && !path.empty() && m_editingAreaParent.empty() &&
       SceneSerializer::readKind(path) == "area") {
@@ -92,8 +92,8 @@ void SceneDialogs::request(Engine &engine, Action::Kind kind, const std::string 
   const Action action{kind, path};
   // Adding loses nothing; replacing loses every scene's changes, unloading the one scene's
   const bool unsaved = kind == Action::Kind::Add      ? false
-                       : kind == Action::Kind::Unload ? engine.isSceneDirty(path)
-                                                      : engine.isSceneDirty();
+                       : kind == Action::Kind::Unload ? engine.editing().isSceneDirty(path)
+                                                      : engine.editing().isSceneDirty();
   if (unsaved)
     m_pending = action; // asked about first
   else
@@ -101,7 +101,7 @@ void SceneDialogs::request(Engine &engine, Action::Kind kind, const std::string 
 }
 
 bool SceneDialogs::saveOne(Engine &engine, const std::string &scene) {
-  if (engine.saveOpenScene(scene)) {
+  if (engine.editing().saveOpenScene(scene)) {
     remember(scene);
     return true;
   }
@@ -111,7 +111,7 @@ bool SceneDialogs::saveOne(Engine &engine, const std::string &scene) {
 
 bool SceneDialogs::saveDirty(Engine &engine) {
   bool ok = true;
-  for (const std::string &scene : engine.dirtyScenes()) {
+  for (const std::string &scene : engine.editing().dirtyScenes()) {
     if (scene.empty()) {
       m_editor.setStatus("Could not save: an open scene or Game layer has no file path", true);
       ok = false; // no file yet: only Save As can name it
@@ -127,7 +127,7 @@ void SceneDialogs::perform(Engine &engine, const Action &action) {
   m_history.clear();
   forgetParent();
   if (action.kind == Action::Kind::New) {
-    engine.newScene();
+    engine.editing().newScene();
   } else if (action.kind == Action::Kind::Open) {
     engine.loadScene(action.path);
     if (sceneFiles::exists(action.path))
@@ -145,12 +145,12 @@ void SceneDialogs::perform(Engine &engine, const Action &action) {
 }
 
 void SceneDialogs::save(Engine &engine) {
-  if (engine.isTesting())
+  if (engine.editing().isTesting())
     return;
   forgetParent();
   const std::string active = engine.activeScene();
   // The other scenes with changes first; the active one is always written
-  for (const std::string &scene : engine.dirtyScenes()) {
+  for (const std::string &scene : engine.editing().dirtyScenes()) {
     if (scene.empty() || scene == active)
       continue;
     saveOne(engine, scene);
@@ -163,7 +163,7 @@ void SceneDialogs::save(Engine &engine) {
 }
 
 bool SceneDialogs::saveAs(Engine &engine, const std::string &name, std::string *error) {
-  if (engine.isTesting()) {
+  if (engine.editing().isTesting()) {
     if (error)
       *error = kTestingTip;
     return false;
@@ -174,7 +174,7 @@ bool SceneDialogs::saveAs(Engine &engine, const std::string &name, std::string *
   const std::string path = std::string(EngineConfig::SCENES_DIR) + "/" + file;
   std::error_code ignored;
   std::filesystem::create_directories(EngineConfig::resolvePath(EngineConfig::SCENES_DIR), ignored);
-  if (!engine.saveScene(path)) {
+  if (!engine.editing().saveScene(path)) {
     if (error)
       *error = "Could not write " + path;
     m_editor.setStatus("Could not write " + path, true);
@@ -191,7 +191,7 @@ bool SceneDialogs::duplicate(Engine &engine, const std::string &name, std::strin
       *error = reason;
     return false;
   };
-  if (engine.isTesting())
+  if (engine.editing().isTesting())
     return fail(kTestingTip);
   const std::string file = sceneFiles::fileName(name, error);
   if (file.empty())
@@ -202,7 +202,7 @@ bool SceneDialogs::duplicate(Engine &engine, const std::string &name, std::strin
     return fail(file + " already exists");
   // Beside the original, which may be in the examples' assets: the path alone would put it in assets/
   const std::filesystem::path folder = std::filesystem::path(EngineConfig::resolveAsset(current)).parent_path();
-  if (!engine.saveScene(EngineConfig::relativePath((folder / file).string())))
+  if (!engine.editing().saveScene(EngineConfig::relativePath((folder / file).string())))
     return fail("Could not write " + file);
   remember(engine.activeScene());
   m_assets.refresh();
@@ -216,7 +216,7 @@ void SceneDialogs::drawName(Engine &engine) {
   const char *title = dialog.duplicate ? "Duplicate Scene###sceneName" : "Rename###sceneName";
   if (dialog.request) {
     dialog.request = false;
-    if (engine.isTesting()) {
+    if (engine.editing().isTesting()) {
       dialog = NameDialog();
       return;
     }
@@ -265,7 +265,7 @@ void SceneDialogs::drawName(Engine &engine) {
     if (dialog.duplicate) {
       if (duplicate(engine, dialog.name, &dialog.error))
         close();
-    } else if (engine.renameScene(dialog.path, dialog.name, &dialog.error, &dialog.scripts)) {
+    } else if (engine.editing().renameScene(dialog.path, dialog.name, &dialog.error, &dialog.scripts)) {
       m_assets.refresh();
       // The recent list and the area's parent follow
       const std::string before = sceneFiles::normalized(dialog.path);
@@ -294,11 +294,11 @@ void SceneDialogs::removeArea(Engine &engine, const std::string &scene) {
       edited.areas.end());
   m_editor.deselectArea();
   m_editor.setAreaPinned(engine, scene, false);
-  engine.setSceneWorld(active->path, edited);
+  engine.editing().setSceneWorld(active->path, edited);
 }
 
 void SceneDialogs::deleteArea(Engine &engine, const std::string &scene) {
-  if (engine.isTesting())
+  if (engine.editing().isTesting())
     return;
   const EntityManager &entities = engine.getEntityManager();
   const EntityManager::Scene *open = entities.findScene(entities.findSceneByKey(SceneSerializer::sceneKey(scene)));
@@ -312,7 +312,7 @@ void SceneDialogs::deleteArea(Engine &engine, const std::string &scene) {
 }
 
 void SceneDialogs::askSaveAsOrCopy(Engine &engine) {
-  if (engine.isTesting())
+  if (engine.editing().isTesting())
     return;
   if (engine.activeScene().empty())
     askSaveAs();
@@ -340,7 +340,7 @@ void SceneDialogs::drawOpen(Engine &engine) {
   constexpr const char *kTitle = "Open Scene";
   if (m_openRequest) {
     m_openRequest = false;
-    if (!engine.isTesting())
+    if (!engine.editing().isTesting())
       ImGui::OpenPopup(kTitle);
   }
   if (!ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
@@ -414,7 +414,7 @@ void SceneDialogs::drawOpenArea(Engine &engine) {
 void SceneDialogs::drawUnsavedQuestion(Engine &engine) {
   if (!pending())
     return;
-  if (engine.isTesting()) { // Play was pressed with the question open
+  if (engine.editing().isTesting()) { // Play was pressed with the question open
     m_pending = Action();
     m_deletingArea.clear();
     return;
@@ -438,7 +438,7 @@ void SceneDialogs::drawUnsavedQuestion(Engine &engine) {
   else
     ImGui::TextDisabled("Open %s anyway?", m_pending.path.c_str());
   // The active scene with no file yet is named by Save As; an unload of one has no file to save to
-  const bool activeUntitled = !isUnload && engine.activeScene().empty() && engine.isSceneDirty("");
+  const bool activeUntitled = !isUnload && engine.activeScene().empty() && engine.editing().isSceneDirty("");
   const char *saveLabel = isNew ? "Save and start new" : isUnload ? "Save and unload" : "Save and open";
   ImGui::BeginDisabled(isUnload && m_pending.path.empty());
   if (ImGui::Button(saveLabel)) {
@@ -446,7 +446,7 @@ void SceneDialogs::drawUnsavedQuestion(Engine &engine) {
     m_pending = Action();
     ImGui::CloseCurrentPopup();
     if (isUnload) {
-      if (engine.saveOpenScene(action.path))
+      if (engine.editing().saveOpenScene(action.path))
         perform(engine, action);
       m_deletingArea.clear(); // not saved: not deleted either
     } else if (activeUntitled) {
@@ -506,7 +506,7 @@ void SceneDialogs::drawQuit(Engine &engine) {
   const bool onlyScenesAndMaterials = std::none_of(items.begin(), items.end(), [](const std::string &item) {
     return item.rfind("Ragdoll ", 0) == 0 || item.rfind("Animator ", 0) == 0 || item.rfind("Shader graph ", 0) == 0;
   });
-  const bool untitled = engine.isSceneDirty("") && engine.activeScene().empty();
+  const bool untitled = engine.editing().isSceneDirty("") && engine.activeScene().empty();
   auto quit = [&]() {
     m_quitPrompt = false;
     m_quitConfirmed = true;
@@ -542,7 +542,7 @@ void SceneDialogs::drawSaveAs(Engine &engine) {
   constexpr const char *kTitle = "Save Scene As";
   if (m_saveAs.request) {
     m_saveAs.request = false;
-    if (!engine.isTesting()) {
+    if (!engine.editing().isTesting()) {
       // Starts from the current name, so Save As on a saved scene makes a copy under another one
       const std::string stem =
           engine.activeScene().empty() ? std::string() : std::filesystem::path(engine.activeScene()).stem().string();

@@ -509,7 +509,7 @@ TEST_CASE(docked_editor_body_drag_is_one_undo_step_input) {
   dragFrom(engine, steps, glm::vec3(0, 0.3f, 1.5f), glm::vec3(0, 0.3f, -1));
   steps.step(3, [&engine, scene]() {
     CHECK(scene.pillar.position().z < 0.0f);
-    engine.undo();
+    engine.editing().undo();
   });
   steps.step(2, [&engine]() {
     GameEntity pillar = engine.find("Pillar");
@@ -543,7 +543,7 @@ TEST_CASE(docked_editor_nav_link_ends_are_dragged_input) {
     CHECK(glm::distance(farEnd(), glm::vec3(2, 0, 1)) > 0.5f);
     CHECK(glm::distance(screenOf(engine, farEnd()), screenOf(engine, glm::vec3(3, 0.5f, 2))) <
           4.0f); // under the cursor
-    engine.undo();
+    engine.editing().undo();
   });
   steps.step(2, [&engine, farEnd]() {
     CHECK_NEAR(farEnd(), glm::vec3(2, 0, 1), 1e-3f);
@@ -787,7 +787,7 @@ TEST_CASE(docked_editor_scatter_paints_on_the_floor_input) {
       }
     }
     CHECK_EQ(editorOf(engine).selectedEntity, -1); // the clicks painted, they did not select the floor
-    engine.undo();
+    engine.editing().undo();
   });
   steps.step(2, [&engine]() {
     CHECK(scattered(engine).empty()); // the stroke is one undo step
@@ -834,7 +834,7 @@ TEST_CASE(docked_editor_scatter_off_clicks_select_again_input) {
 // The terrain brush: a drag in the view raises the ground under it as one undo step, and neither selects nor moves
 // anything
 TEST_CASE(docked_editor_terrain_brush_raises_the_ground_input) {
-  const Entity ground = engine.createTerrain("Ground", glm::vec3(0.0f), 64.0f, 40.0f, 129);
+  const Entity ground = engine.editing().createTerrain("Ground", glm::vec3(0.0f), 64.0f, 40.0f, 129);
   engine.tryGet<Camera>(engine.getSystemManager().getSystem<CameraSystem>().getActiveCamera())
       ->lookAt(glm::vec3(0, 7, 7), glm::vec3(0, 0, -1));
   showEditor(engine, true);
@@ -856,11 +856,11 @@ TEST_CASE(docked_editor_terrain_brush_raises_the_ground_input) {
     CHECK_NEAR(engine.get<Transform>(ground).position, glm::vec3(0.0f), 1e-6f);
     CHECK_EQ(editorOf(engine).selectedEntity, ground);
     CHECK(!engine.get<Terrain>(ground).data->busy);
-    engine.undo();
+    engine.editing().undo();
   });
   steps.step(2, [&engine]() {
     CHECK_NEAR(*engine.terrainHeight(0.0f, 0.0f), 0.0f, 1e-3f);
-    engine.redo();
+    engine.editing().redo();
   });
   steps.step(2, [&engine, ground, raised]() {
     CHECK_NEAR(*engine.terrainHeight(0.0f, 0.0f), *raised, 1e-3f);
@@ -909,10 +909,10 @@ TEST_CASE(docked_editor_far_model_section_shows) {
   engine.get<FarModel>(far).bakedPath = testing::tempDir("far_panel") + "/far_1_0000.glb";
   showEditor(engine, true);
   steps.step(3, [&engine, far]() { editorOf(engine).selectOnly(far); });
-  steps.step(3, [&engine, far]() { CHECK(engine.startFarModelBake(far)); });
-  steps.until([&engine]() { return !engine.isBakingFarModel(); }, "the bake", 600,
+  steps.step(3, [&engine, far]() { CHECK(engine.editing().startFarModelBake(far)); });
+  steps.until([&engine]() { return !engine.editing().isBakingFarModel(); }, "the bake", 600,
               [&engine, far]() { CHECK(engine.has<Model>(far)); });
-  steps.step(3, [&engine, far]() { CHECK(!engine.isFarModelStale(far)); });
+  steps.step(3, [&engine, far]() { CHECK(!engine.editing().isFarModelStale(far)); });
 }
 
 // The knight's root dragged by the gizmo (Alt held, as while the game plays) while the game runs, Solid on then off.
@@ -925,7 +925,7 @@ TEST_CASE(docked_editor_gizmo_on_the_playing_knight_stays_quick_input) {
               300);
   steps.step(2, [&engine]() {
     showEditor(engine, true);
-    engine.play();
+    engine.editing().play();
   });
   struct State {
     std::chrono::steady_clock::time_point last{};
@@ -947,7 +947,7 @@ TEST_CASE(docked_editor_gizmo_on_the_playing_knight_stays_quick_input) {
     state->farthest = std::max(state->farthest, glm::distance(engine.find("Knight").position(), state->start));
   };
   steps.step(10, [&engine, state]() {
-    CHECK(engine.isTesting());
+    CHECK(engine.editing().isTesting());
     state->start = engine.find("Knight").position();
     // Selected once: an Alt press that misses the gizmo picks what is under it (the floor, a wall), as by hand
     editorOf(engine).selectOnly(engine.find("Knight").id());
@@ -1004,7 +1004,7 @@ TEST_CASE(docked_editor_gizmo_on_the_playing_knight_stays_quick_input) {
 
 // Going to another tab of the Terrain window puts the brush down, and the tab asked for is the one shown
 TEST_CASE(docked_editor_terrain_window_tabs) {
-  engine.createTerrain("Ground", glm::vec3(0.0f), 64.0f, 40.0f, 129);
+  engine.editing().createTerrain("Ground", glm::vec3(0.0f), 64.0f, 40.0f, 129);
   showEditor(engine, true);
   auto &editor = editorOf(engine);
   steps.step(3, [&editor]() { // as from the menu, with the panels already there

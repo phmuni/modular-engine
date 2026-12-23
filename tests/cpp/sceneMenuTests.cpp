@@ -43,9 +43,9 @@ GameEntity sceneBox(Engine &engine) {
 
 // One edit the history sees, so the scene is dirty
 void makeDirty(Engine &engine, GameEntity &entity) {
-  engine.beginCheckpoint();
+  engine.editing().beginCheckpoint();
   entity.setPosition(glm::vec3(3.0f, 0.0f, 0.0f));
-  engine.endCheckpoint();
+  engine.editing().endCheckpoint();
 }
 } // namespace
 
@@ -86,19 +86,19 @@ TEST_CASE(scene_save_as_writes_under_assets_scenes) {
   auto box = std::make_shared<GameEntity>(sceneBox(engine));
   auto &editor = editorOf(engine);
   makeDirty(engine, *box);
-  CHECK(engine.isSceneDirty());
+  CHECK(engine.editing().isSceneDirty());
 
   // Names that would leave assets/scenes write nothing and change nothing
   std::string error;
   CHECK(!editor.saveSceneAs(engine, "../" + scene->name, &error));
   CHECK(!error.empty());
   CHECK(!std::filesystem::exists(scene->path()));
-  CHECK(engine.isSceneDirty());
+  CHECK(engine.editing().isSceneDirty());
   CHECK(editor.recentScenes().empty());
 
   CHECK(editor.saveSceneAs(engine, scene->name, &error));
   CHECK(std::filesystem::exists(scene->path()));
-  CHECK(!engine.isSceneDirty()); // saved
+  CHECK(!engine.editing().isSceneDirty()); // saved
   CHECK_EQ(EngineConfig::relativePath(EngineConfig::resolvePath(engine.activeScene())),
            std::string(EngineConfig::SCENES_DIR) + "/" + scene->name + ".json");
   CHECK_EQ(editor.recentScenes().size(), size_t(1));
@@ -122,10 +122,10 @@ TEST_CASE(scene_new_scene_has_a_camera_and_no_file) {
   // Unsaved changes: New asks first, and nothing happens until it is answered
   editor.requestScene(engine, EditorUISystem::SceneAction::Kind::New);
   CHECK(editor.hasPendingSceneAction());
-  engine.newScene(); // as the dialog's "Start new without saving" does
+  engine.editing().newScene(); // as the dialog's "Start new without saving" does
   steps.step(2, [&engine, scene, box]() {
     CHECK(engine.activeScene().empty());
-    CHECK(!engine.isSceneDirty());
+    CHECK(!engine.editing().isSceneDirty());
     CHECK(!engine.isLoadingScene());
     CHECK(engine.activeCamera() != nullptr);
     CHECK(!engine.entity(box->id()).valid());
@@ -210,57 +210,57 @@ TEST_CASE(scene_rename_is_followed) {
   steps.step(5, [&engine]() { engine.loadSceneAdditive("scenes/zzlevel/one.json"); });
   steps.step(5, [&engine, project]() {
     CHECK_EQ(engine.loadedScenes().size(), size_t(2));
-    CHECK(!engine.isSceneDirty());
+    CHECK(!engine.editing().isSceneDirty());
     std::string error;
     std::vector<std::string> scripts;
     // Refused, with nothing changed: not a plain name, one that is taken, a file that is not there
-    CHECK(!engine.renameScene("scenes/zzlevel/one.json", "two", &error));
+    CHECK(!engine.editing().renameScene("scenes/zzlevel/one.json", "two", &error));
     CHECK(contains(error, "already exists"));
-    CHECK(!engine.renameScene("scenes/zzlevel/one.json", "../one", &error));
-    CHECK(!engine.renameScene("scenes/zznone.json", "some", &error));
+    CHECK(!engine.editing().renameScene("scenes/zzlevel/one.json", "../one", &error));
+    CHECK(!engine.editing().renameScene("scenes/zznone.json", "some", &error));
     CHECK(project->has("scenes/zzlevel/one.json"));
     // Nor when a file that names it cannot be written
     namespace fs = std::filesystem;
     const fs::path level = project->dir + "/scenes/zzlevel.json";
     fs::permissions(level, fs::perms::owner_read, fs::perm_options::replace);
-    CHECK(!engine.renameScene("scenes/zzlevel/one.json", "uno", &error));
+    CHECK(!engine.editing().renameScene("scenes/zzlevel/one.json", "uno", &error));
     fs::permissions(level, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace);
     CHECK(project->has("scenes/zzlevel/one.json") && !project->has("scenes/zzlevel/uno.json"));
     CHECK(!project->has("scenes/zzlevel.json.renaming"));
     CHECK(contains(project->read("scenes/zzlevel.json"), "zzlevel/one.json"));
 
     // An area that is open: its scene lists it under the new name, on disk and here, with nothing left to save
-    CHECK(engine.renameScene("scenes/zzlevel/one.json", "uno", &error, &scripts));
+    CHECK(engine.editing().renameScene("scenes/zzlevel/one.json", "uno", &error, &scripts));
     CHECK(scripts.empty());
     CHECK(project->has("scenes/zzlevel/uno.json") && !project->has("scenes/zzlevel/one.json"));
     CHECK(contains(project->read("scenes/zzlevel.json"), "scenes/zzlevel/uno.json"));
     const EntityManager &entities = engine.getEntityManager();
     CHECK_EQ(entities.findScene(entities.activeScene())->world.areas[0].scene, std::string("scenes/zzlevel/uno.json"));
     CHECK(entities.findSceneByKey(SceneSerializer::sceneKey("scenes/zzlevel/uno.json")) != -1);
-    CHECK(!engine.isSceneDirty());
+    CHECK(!engine.editing().isSceneDirty());
     // One that is not open
-    CHECK(engine.renameScene("scenes/zzlevel/two.json", "dos", &error));
+    CHECK(engine.editing().renameScene("scenes/zzlevel/two.json", "dos", &error));
     CHECK(contains(project->read("scenes/zzlevel.json"), "scenes/zzlevel/dos.json"));
 
     // The scene: the project file follows, the script is only named
-    CHECK(engine.renameScene("scenes/zzlevel.json", "zzworld", &error, &scripts));
+    CHECK(engine.editing().renameScene("scenes/zzlevel.json", "zzworld", &error, &scripts));
     CHECK_EQ(scripts.size(), size_t(1));
     CHECK(contains(project->read("scripts/go.lua"), "zzlevel.json"));
     CHECK_EQ(project->read("games/mine/project.json"),
              std::string(R"({"name": "Mine",   "scene": "../../scenes/zzworld.json"})"));
     CHECK_EQ(engine.activeScene(), std::string("scenes/zzworld.json"));
     CHECK(engine.find("Thing").valid() && engine.find("Thingone").valid());
-    CHECK(!engine.isSceneDirty());
+    CHECK(!engine.editing().isSceneDirty());
 
     // Saving goes to the new file, and what is not saved stays so
     engine.getEntityManager().setCreatingRuntime(false);
     GameEntity box = engine.create("Box", Desc("box"));
     engine.getEntityManager().setCreatingRuntime(true);
     makeDirty(engine, box);
-    CHECK(engine.renameScene("scenes/zzworld.json", "ZZWorld", &error)); // only the capitals
-    CHECK(engine.isSceneDirty("scenes/ZZWorld.json"));
+    CHECK(engine.editing().renameScene("scenes/zzworld.json", "ZZWorld", &error)); // only the capitals
+    CHECK(engine.editing().isSceneDirty("scenes/ZZWorld.json"));
     editorOf(engine).requestSave(engine);
-    CHECK(!engine.isSceneDirty());
+    CHECK(!engine.editing().isSceneDirty());
     CHECK(contains(project->read("scenes/ZZWorld.json"), "Box"));
     CHECK(!project->has("scenes/zzlevel.json"));
   });
@@ -293,7 +293,7 @@ TEST_CASE(scene_delete_area_unloads_it) {
     CHECK_EQ(engine.loadedScenes().size(), size_t(1)); // not left open as a plain scene
     CHECK(!engine.find("Thingone").valid() && engine.find("Thing").valid());
     CHECK(project->has("scenes/zzlevel/one.json") && project->has("scenes/zzlevel/two.json"));
-    CHECK(engine.isSceneDirty());
+    CHECK(engine.editing().isSceneDirty());
   });
 }
 

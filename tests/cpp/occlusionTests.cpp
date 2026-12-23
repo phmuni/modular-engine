@@ -422,14 +422,14 @@ TEST_CASE(occlusion_picture_is_the_same_on_and_off_in_the_dungeon) {
   steps.step(2, [&engine, dir, shotOn]() {
     *shotOn = readImage(dir + "/on.bmp");
     // Exercising the debug view makes a texture of the buffer's size and cleans up when turned off
-    engine.setOcclusionDebugView(true);
-    CHECK(engine.occlusionDebugView());
+    engine.editing().setOcclusionDebugView(true);
+    CHECK(engine.editing().occlusionDebugView());
   });
 
   steps.step(2, [&engine]() {
     CHECK(renderOf(engine).occlusionDebugTexture() != 0);
     CHECK_EQ(renderOf(engine).occlusionDebugSize().x, OcclusionBuffer::kLongSide);
-    engine.setOcclusionDebugView(false);
+    engine.editing().setOcclusionDebugView(false);
     engine.graphics().setOcclusionCulling(false);
   });
 

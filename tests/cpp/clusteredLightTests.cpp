@@ -173,11 +173,11 @@ TEST_CASE(clustered_lights_pixels_and_range) {
   });
   steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/lit.bmp", 0.0f, false); });
   steps.step(2, [&engine, dir, shot]() { *shot = readShot(engine, dir + "/lit.bmp"); });
-  steps.step(0, [&engine]() { engine.setLightHeatMap(true); });
+  steps.step(0, [&engine]() { engine.editing().setLightHeatMap(true); });
   steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/heat.bmp", 0.0f, false); });
   steps.step(2, [&engine, dir, heatShot]() {
     *heatShot = readShot(engine, dir + "/heat.bmp");
-    engine.setLightHeatMap(false);
+    engine.editing().setLightHeatMap(false);
   });
   steps.step(0, [&engine, shot, heatShot]() {
     CHECK(shot->width > 0 && !shot->pixels.empty());

@@ -5,7 +5,6 @@
 #include "components/hidden.h"
 #include "components/model.h"
 #include "engine/engine.h"
-#include "foundation/logger.h"
 #include "rendering/resources/material.h"
 #include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"

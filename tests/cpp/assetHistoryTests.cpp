@@ -1,5 +1,5 @@
 // The editor's asset history (editor/assetHistory.h): undo and redo of asset edits without ImGui, a drag as one
-// step, and the order it shares with the scene's steps (Engine::newestUndoSequence and newestRedoSequence).
+// step, and the order it shares with the scene's steps (EngineEditing::newestUndoSequence and newestRedoSequence).
 
 #include "describe.h"
 #include "editor/assetHistory.h"
@@ -129,24 +129,24 @@ TEST_CASE(asset_history_three_edits_undo_newest_first) {
 
 TEST_CASE(engine_undo_sequence_numbers_follow_the_scene_steps) {
   // Each scene step gets the next number; undo and redo keep it (the editor orders asset steps by these)
-  CHECK_EQ(engine.newestUndoSequence(), uint64_t(0));
-  engine.beginCheckpoint();
+  CHECK_EQ(engine.editing().newestUndoSequence(), uint64_t(0));
+  engine.editing().beginCheckpoint();
   engine.create("First", Desc("box"));
-  engine.endCheckpoint();
-  const uint64_t first = engine.newestUndoSequence();
+  engine.editing().endCheckpoint();
+  const uint64_t first = engine.editing().newestUndoSequence();
   CHECK(first > 0);
-  engine.beginCheckpoint();
+  engine.editing().beginCheckpoint();
   engine.create("Second", Desc("box"));
-  engine.endCheckpoint();
-  const uint64_t second = engine.newestUndoSequence();
+  engine.editing().endCheckpoint();
+  const uint64_t second = engine.editing().newestUndoSequence();
   CHECK(second > first);
-  CHECK_EQ(engine.undoSequence(), second);
-  steps.step(1, [&engine]() { engine.undo(); });
+  CHECK_EQ(engine.editing().undoSequence(), second);
+  steps.step(1, [&engine]() { engine.editing().undo(); });
   steps.step(1, [&engine, first, second]() {
-    CHECK_EQ(engine.newestUndoSequence(), first);
-    CHECK_EQ(engine.newestRedoSequence(), second);
-    CHECK_EQ(engine.undoSequence(), second); // the counter never goes back
+    CHECK_EQ(engine.editing().newestUndoSequence(), first);
+    CHECK_EQ(engine.editing().newestRedoSequence(), second);
+    CHECK_EQ(engine.editing().undoSequence(), second); // the counter never goes back
   });
-  steps.step(1, [&engine]() { engine.redo(); });
-  steps.step(1, [&engine, second]() { CHECK_EQ(engine.newestUndoSequence(), second); });
+  steps.step(1, [&engine]() { engine.editing().redo(); });
+  steps.step(1, [&engine, second]() { CHECK_EQ(engine.editing().newestUndoSequence(), second); });
 }

@@ -215,19 +215,19 @@ TEST_CASE(streaming_keeps_a_scene_with_unsaved_changes_while_the_editor_is_open)
   steps.step(0, [&engine] { engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true); });
   steps.step(3, [&engine, focus] {
     // An edit the editor makes: the scene has a `*`
-    engine.beginCheckpoint();
+    engine.editing().beginCheckpoint();
     engine.get<Transform>(engine.find("A Wall").id()).position.y += 1.0f;
-    engine.endCheckpoint();
-    CHECK(engine.isSceneDirty(fixture("area_a.json")));
+    engine.editing().endCheckpoint();
+    CHECK(engine.editing().isSceneDirty(fixture("area_a.json")));
     moveTo(engine, *focus, -30.0f);
   });
   steps.step(30, [&engine] {
     CHECK(isLoaded(engine, "area_a")); // not thrown away
-    CHECK(engine.canUndo());
-    engine.undo();
+    CHECK(engine.editing().canUndo());
+    engine.editing().undo();
   });
   steps.step(3, [&engine, focus] {
-    CHECK(!engine.isSceneDirty(fixture("area_a.json")));
+    CHECK(!engine.editing().isSceneDirty(fixture("area_a.json")));
     moveTo(engine, *focus, -30.0f); // the undo put the focus back where it was, too
   });
   steps.until([&engine] { return isUnloaded(engine, "area_a"); }, "area A to unload once saved or undone", 120);
@@ -242,13 +242,13 @@ struct FreezeProbe {
 
 Uint32 SDLCALL moveFocusAndResume(void *data, SDL_TimerID, Uint32) {
   auto *probe = static_cast<FreezeProbe *>(data);
-  if (!probe->game->isFrozen())
+  if (!probe->game->editing().isFrozen())
     return 10;                               // the pause takes effect at the next frame
   moveTo(*probe->game, probe->focus, 10.0f); // in range of A, with the game frozen
   SDL_AddTimer(
       300,
       [](void *game, SDL_TimerID, Uint32) -> Uint32 {
-        static_cast<Engine *>(game)->resume();
+        static_cast<Engine *>(game)->editing().resume();
         return 0;
       },
       probe->game);
@@ -263,13 +263,13 @@ TEST_CASE(streaming_does_nothing_while_the_game_is_frozen_in_the_editor) {
     CHECK(engine.streaming().start(fixture("world.json"), *focus));
     probe->game = &engine;
     probe->focus = *focus;
-    engine.pause();
+    engine.editing().pause();
     SDL_AddTimer(10, moveFocusAndResume, probe.get());
   });
   // The first step after the freeze is in the first frame that runs again, before streaming looks at distances: the
   // focus has been in range of A for some 20 frozen frames
   steps.step(1, [&engine] {
-    CHECK(!engine.isFrozen());
+    CHECK(!engine.editing().isFrozen());
     CHECK(isUnloaded(engine, "area_a"));
     CHECK_EQ(engine.find("A Floor").id(), -1);
   });
@@ -383,9 +383,9 @@ TEST_CASE(streaming_survives_play_and_stop) {
   openHub(engine, steps, focus);
   steps.step(0, [&engine] { engine.loadSceneAdditive(fixture("area_a.json")); }); // open in the editor before Play
   steps.until([&engine] { return !engine.isLoadingScene(); }, "area A", 120);
-  steps.step(0, [&engine] { engine.play(); });
+  steps.step(0, [&engine] { engine.editing().play(); });
   steps.step(2, [&engine, focus] {
-    CHECK(engine.isTesting());
+    CHECK(engine.editing().isTesting());
     // The game starts streaming and walks to B: A (open at Play) goes, B comes
     CHECK(engine.streaming().start(fixture("world.json"), *focus));
     moveTo(engine, *focus, 60.0f);
@@ -394,17 +394,17 @@ TEST_CASE(streaming_survives_play_and_stop) {
   steps.step(0, [&engine] {
     CHECK_EQ(engine.find("A Floor").id(), -1);
     CHECK(engine.find("B Floor").id() != -1);
-    engine.stop();
+    engine.editing().stop();
   });
   steps.step(4, [&engine] {
     // As at Play: A is back, B is gone, and nothing is streaming any more (the game starts it again itself)
-    CHECK(!engine.isTesting());
+    CHECK(!engine.editing().isTesting());
     CHECK(!engine.streaming().isActive());
     CHECK(engine.find("A Floor").id() != -1);
     CHECK_EQ(engine.find("B Floor").id(), -1);
     CHECK(open(engine, fixture("area_a.json")));
     CHECK(!open(engine, fixture("area_b.json")));
-    CHECK(!engine.isSceneDirty()); // coming back is not an edit
+    CHECK(!engine.editing().isSceneDirty()); // coming back is not an edit
     CHECK(!engine.isLoadingScene());
   });
 }
@@ -531,10 +531,10 @@ TEST_CASE(scene_world_starts_when_its_scene_becomes_active_with_the_focus_entity
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene to load", 300);
   steps.step(0, [&engine, scene] {
     CHECK(engine.streaming().isActive());
-    CHECK_EQ(engine.streamingWorldPath(), fixture("world.json"));
+    CHECK_EQ(engine.editing().streamingWorldPath(), fixture("world.json"));
     CHECK_NEAR(engine.streaming().areas()[0].distance, 10.0f, 0.01f);
-    CHECK_EQ(engine.sceneWorld(scene).focus, std::string("Walker"));
-    CHECK_EQ(engine.sceneWorld(scene).areas.size(), size_t(3));
+    CHECK_EQ(engine.editing().sceneWorld(scene).focus, std::string("Walker"));
+    CHECK_EQ(engine.editing().sceneWorld(scene).areas.size(), size_t(3));
   });
 }
 
@@ -560,14 +560,14 @@ TEST_CASE(scene_world_is_not_restarted_when_the_active_scene_changes_to_the_same
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the first scene to load", 300);
   steps.step(0, [&engine, second] {
     CHECK(engine.streaming().isActive());
-    engine.pinStreamingArea(fixture("area_a.json"), true);
+    engine.editing().pinStreamingArea(fixture("area_a.json"), true);
     engine.loadSceneAdditive(second);
   });
   steps.until([&engine, second] { return open(engine, second); }, "the second scene to open", 300);
   steps.step(0, [&engine, second] { CHECK(engine.setActiveScene(second)); });
   steps.step(2, [&engine] {
     CHECK(engine.streaming().isActive());
-    CHECK(engine.isStreamingAreaPinned(fixture("area_a.json")));
+    CHECK(engine.editing().isStreamingAreaPinned(fixture("area_a.json")));
   });
 }
 
@@ -583,7 +583,7 @@ TEST_CASE(scene_world_of_an_additive_scene_is_ignored) {
   steps.until([&engine, added] { return open(engine, added); }, "the additive scene to open", 300);
   steps.step(2, [&engine, added] {
     CHECK(!engine.streaming().isActive());
-    CHECK(engine.sceneWorld(added).world == fixture("world.json")); // kept, for when it is the active one
+    CHECK(engine.editing().sceneWorld(added).world == fixture("world.json")); // kept, for when it is the active one
   });
 }
 
@@ -662,20 +662,20 @@ TEST_CASE(scene_world_round_trips_through_save_and_load) {
   engine.loadScene(plain);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene to load", 300);
   steps.step(0, [&engine, plain, saved] {
-    CHECK(engine.setSceneWorld(plain, SceneWorld{fixture("world.json"), "Walker"}));
-    CHECK(engine.saveScene(saved));
+    CHECK(engine.editing().setSceneWorld(plain, SceneWorld{fixture("world.json"), "Walker"}));
+    CHECK(engine.editing().saveScene(saved));
   });
   steps.step(2, [&engine, saved] { engine.loadScene(saved); });
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the saved scene to load", 300);
   steps.step(0, [&engine, saved, none] {
-    CHECK_EQ(engine.sceneWorld(saved).focus, std::string("Walker"));
-    CHECK_EQ(engine.sceneWorld(saved).areas.size(), size_t(3));
+    CHECK_EQ(engine.editing().sceneWorld(saved).focus, std::string("Walker"));
+    CHECK_EQ(engine.editing().sceneWorld(saved).areas.size(), size_t(3));
     CHECK(engine.streaming().isActive());
     engine.loadScene(none);
   });
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene without a world to load", 300);
   steps.step(0, [&engine, none] {
-    CHECK(engine.sceneWorld(none).world.empty());
+    CHECK(engine.editing().sceneWorld(none).world.empty());
     CHECK(!engine.streaming().isActive());
   });
 }
@@ -690,20 +690,20 @@ TEST_CASE(scene_world_edit_is_undoable_and_starts_and_stops_the_world) {
   steps.step(0, [&engine, plain] {
     CHECK(!engine.streaming().isActive());
     // Nobody is 70 from the box: no area loads (a streamed load would clear the undo steps)
-    CHECK(engine.setSceneWorld(plain, SceneWorld{fixture("world.json"), "Nobody"}));
+    CHECK(engine.editing().setSceneWorld(plain, SceneWorld{fixture("world.json"), "Nobody"}));
     CHECK(engine.streaming().isActive());
-    CHECK(engine.isSceneDirty(plain));
-    CHECK(engine.canUndo());
+    CHECK(engine.editing().isSceneDirty(plain));
+    CHECK(engine.editing().canUndo());
   });
-  steps.step(2, [&engine] { engine.undo(); });
+  steps.step(2, [&engine] { engine.editing().undo(); });
   steps.step(2, [&engine, plain] {
     CHECK(!engine.streaming().isActive());
-    CHECK(engine.sceneWorld(plain).world.empty());
-    engine.redo();
+    CHECK(engine.editing().sceneWorld(plain).world.empty());
+    engine.editing().redo();
   });
   steps.step(2, [&engine, plain] {
     CHECK(engine.streaming().isActive());
-    CHECK(engine.sceneWorld(plain).focus == "Nobody");
+    CHECK(engine.editing().sceneWorld(plain).focus == "Nobody");
   });
 }
 

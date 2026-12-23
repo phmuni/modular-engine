@@ -104,17 +104,17 @@ TEST_CASE(far_model_stands_for_its_group_or_its_scene) {
   engine.getComponentManager().addInPlace<Hidden>(hidden);
   const Entity outside = engine.entities().create("Tower").withModel("models/box/box.obj", glm::vec3(30, 0, 0)).build();
   engine.get<Model>(outside).staticMode = StaticMode::Yes;
-  CHECK(engine.farModelStandsFor(village.far) == expected);
+  CHECK(engine.editing().farModelStandsFor(village.far) == expected);
 
   const Entity loose =
       engine.entities().create("Loose").withTransform(glm::vec3(0.0f)).withComponent<FarModel>().build();
-  const std::vector<Entity> all = engine.farModelStandsFor(loose);
+  const std::vector<Entity> all = engine.editing().farModelStandsFor(loose);
   CHECK(std::find(all.begin(), all.end(), outside) != all.end());
   for (Entity model : village.models)
     CHECK(std::find(all.begin(), all.end(), model) != all.end());
   CHECK(std::find(all.begin(), all.end(), moving) == all.end());
   CHECK(std::find(all.begin(), all.end(), hidden) == all.end());
-  CHECK(engine.farModelStandsFor(village.models[0]).empty()); // not a far model
+  CHECK(engine.editing().farModelStandsFor(village.models[0]).empty()); // not a far model
 }
 
 TEST_CASE(far_model_baker_simplifies_and_paints) {
@@ -197,11 +197,11 @@ TEST_CASE(far_model_takes_the_place_of_many) {
   steps.step(4, [&engine, dir] { engine.captureScreenshot(dir + "/real.bmp", 0.0f, false); });
   steps.step(2, [&engine, village] {
     CHECK(!engine.has<Model>(village.far));
-    CHECK(engine.bakeFarModel(village.far));
+    CHECK(engine.editing().bakeFarModel(village.far));
     CHECK(engine.has<Model>(village.far));
     CHECK(std::filesystem::exists(engine.get<FarModel>(village.far).bakedPath));
-    CHECK(!engine.isFarModelStale(village.far));
-    CHECK(!engine.bakeFarModel(village.models[0])); // not one
+    CHECK(!engine.editing().isFarModelStale(village.far));
+    CHECK(!engine.editing().bakeFarModel(village.models[0])); // not one
   });
   steps.step(3, [&engine, village, dir] {
     CHECK(engine.get<FarModel>(village.far).shown);
@@ -239,7 +239,7 @@ TEST_CASE(far_model_takes_the_place_of_many) {
     CHECK(engine.get<Model>(village.models[0]).farState == FarState::None);
     CHECK_EQ(statsOf(engine).meshesDrawn, 6);
     engine.get<Transform>(village.models[0]).position.x += 1.0f;
-    CHECK(engine.isFarModelStale(village.far));
+    CHECK(engine.editing().isFarModelStale(village.far));
     look(engine, glm::vec3(0.0f, 10.0f, 80.0f), glm::vec3(0.0f));
     engine.getComponentManager().addInPlace<Hidden>(village.far);
   });
@@ -261,7 +261,7 @@ TEST_CASE(far_model_of_an_area_and_scene_files) {
   engine.graphics().setSsr(false);
   const Village village = makeVillage(engine);
   look(engine, glm::vec3(0.0f, 5.0f, 20.0f), glm::vec3(0.0f));
-  CHECK(engine.bakeFarModel(village.far));
+  CHECK(engine.editing().bakeFarModel(village.far));
   const std::string scene = testing::tempDir("far_scene") + "/scene.json";
   steps.step(3, [&engine, village, scene] {
     CHECK(engine.get<Model>(village.far).farState == FarState::StandInAway);
@@ -271,8 +271,8 @@ TEST_CASE(far_model_of_an_area_and_scene_files) {
   steps.step(3, [&engine, village, scene] {
     CHECK(engine.get<FarModel>(village.far).shown);
     CHECK(engine.get<Model>(village.models[0]).farState == FarState::None);
-    CHECK(!engine.isFarModelStale(village.far)); // no telling
-    CHECK(!engine.bakeFarModel(village.far));
+    CHECK(!engine.editing().isFarModelStale(village.far)); // no telling
+    CHECK(!engine.editing().bakeFarModel(village.far));
     engine.get<FarModel>(village.far).area.clear();
     CHECK(testing::saveWholeScene(engine, scene));
     engine.loadScene(scene);
@@ -284,7 +284,7 @@ TEST_CASE(far_model_of_an_area_and_scene_files) {
                 if (far.valid()) {
                   CHECK(engine.has<Model>(far.id()));
                   CHECK_EQ(engine.get<FarModel>(far.id()).distance, 123.0f);
-                  CHECK(!engine.isFarModelStale(far.id()));
+                  CHECK(!engine.editing().isFarModelStale(far.id()));
                 }
               });
 }

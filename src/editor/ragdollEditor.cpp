@@ -102,10 +102,10 @@ void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
 
   // The component's fields are scene edits: a click or a drag is one undo step (the checkpoint opens on the press)
   auto sceneEdit = [&engine]() {
-    if (ImGui::IsItemActivated() && !engine.hasOpenCheckpoint())
-      engine.beginCheckpoint();
-    if (ImGui::IsItemDeactivated() && engine.hasOpenCheckpoint())
-      engine.endCheckpoint();
+    if (ImGui::IsItemActivated() && !engine.editing().hasOpenCheckpoint())
+      engine.editing().beginCheckpoint();
+    if (ImGui::IsItemDeactivated() && engine.editing().hasOpenCheckpoint())
+      engine.editing().endCheckpoint();
   };
   // One ragdoll per character. Its settings show with their defaults whether or not the entity stores them: the
   // first change stores them (the RagdollSettings component, in the same undo step), Reset drops them again.
@@ -152,9 +152,9 @@ void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
                       "the character's capsule, and the hit says which bone (hit.bone): damage by body part");
   if (settings) {
     if (ImGui::SmallButton("Reset##ragdollSettings")) {
-      engine.beginCheckpoint();
+      engine.editing().beginCheckpoint();
       engine.entity(owner).removeRagdollSettings();
-      engine.endCheckpoint();
+      engine.editing().endCheckpoint();
       return;
     }
     if (ImGui::IsItemHovered())
@@ -163,7 +163,7 @@ void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
 
   // Go limp / Get up: play only, the bodies are made in the physics world of a running game. Get up blends back with
   // the character's get-up blend above.
-  const bool playing = !engine.isFrozen();
+  const bool playing = !engine.editing().isFrozen();
   const bool limp = engine.entity(entity).isRagdoll();
   ImGui::BeginDisabled(!playing);
   if (limp) {

@@ -26,7 +26,7 @@ using namespace EditorShared;
 
 // Whether the Explorer may give `child` the parent `parent` (-1: none), with the reason in the status bar if not
 bool EditorUISystem::reparentAllowed(Engine &engine, Entity child, Entity parent) {
-  if (engine.isTesting()) {
+  if (engine.editing().isTesting()) {
     setStatus("The scene is not edited while playing: Stop first", true);
     return false;
   }
@@ -68,9 +68,9 @@ void EditorUISystem::dragToParent(Engine &engine, SystemManager &systemManager, 
       if ((kind == AssetBrowser::Kind::Script || kind == AssetBrowser::Kind::Sound ||
            kind == AssetBrowser::Kind::Model || kind == AssetBrowser::Kind::Animator) &&
           ImGui::AcceptDragDropPayload(AssetBrowser::kPayload)) {
-        engine.beginCheckpoint();
+        engine.editing().beginCheckpoint();
         assignAssetToEntity(engine, componentManager, entity, path);
-        engine.endCheckpoint();
+        engine.editing().endCheckpoint();
         selectOnly(entity);
       }
     }
@@ -172,16 +172,17 @@ void EditorUISystem::renderParentAndPrefab(Engine &engine, SystemManager &system
       if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Its place relative to the bone, in the bone's own axes");
       if (edited)
-        engine.setLocalTransform(selectedEntity, local);
+        engine.editing().setLocalTransform(selectedEntity, local);
     }
   }
 
   // Prefab: this entity and its children, to instantiate as often as needed
-  ImGui::BeginDisabled(engine.isTesting()); // a link made while playing would go with Stop, the file would stay
+  ImGui::BeginDisabled(
+      engine.editing().isTesting()); // a link made while playing would go with Stop, the file would stay
   if (ImGui::Button("Save as Prefab..."))
     openSavePrefab(engine, selectedEntity);
   ImGui::EndDisabled();
-  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && engine.isTesting())
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && engine.editing().isTesting())
     ImGui::SetTooltip("Works while editing: stop the game first");
   else if (ImGui::IsItemHovered())
     ImGui::SetTooltip(
@@ -205,7 +206,7 @@ void EditorUISystem::renderSceneExplorer(Engine &engine, SystemManager &systemMa
   renderHierarchy(engine, systemManager, componentManager);
 
   // Right-click on empty space in the hierarchy opens the quick creation menu
-  if (!engine.isTesting() &&
+  if (!engine.editing().isTesting() &&
       ImGui::BeginPopupContextWindow("ExplorerEmptyContext",
                                      ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
     renderCreateEntityMenuItems(engine, systemManager, componentManager);
@@ -216,7 +217,7 @@ void EditorUISystem::renderSceneExplorer(Engine &engine, SystemManager &systemMa
   // A scene dragged from the Assets panel onto the list is added next to the open ones
   acceptSceneDrop(engine, treeMin, ImVec2(treeMin.x + avail.x, treeMin.y + avail.y - buttonHeight));
 
-  ImGui::BeginDisabled(engine.isTesting());
+  ImGui::BeginDisabled(engine.editing().isTesting());
   if (ImGui::Button("+ Add Entity", ImVec2(-1, 0))) {
     ImGui::OpenPopup("AddEntityPopup");
   }
@@ -275,7 +276,7 @@ bool EditorUISystem::moveEntityToScene(Engine &engine, Entity entity, const std:
       warnOnlyEnv = true;
   }
 
-  if (!engine.moveToScene(entity, targetPath))
+  if (!engine.editing().moveToScene(entity, targetPath))
     return false;
   if (warnOnlyEnv)
     setStatus("Moved the active scene's only Sun/Skybox into an area; Environment only comes from the active scene",

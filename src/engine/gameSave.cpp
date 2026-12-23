@@ -50,7 +50,8 @@ std::string GameSave::sceneNameOf(Entity entity) const {
 
 void GameSave::updateAutosave() {
   // The save slot writes itself shortly after it changes (Dark Souls style); a test session in the editor does not
-  if (!m_autosave || m_engine.isFrozen() || m_engine.isTesting() || slots().slot() < 1 || !slots().isDirty()) {
+  if (!m_autosave || m_engine.editing().isFrozen() || m_engine.editing().isTesting() || slots().slot() < 1 ||
+      !slots().isDirty()) {
     m_autosaveWait = 0.0f;
     return;
   }
@@ -64,6 +65,6 @@ void GameSave::updateAutosave() {
 void GameSave::writeOnQuit() {
   // Not what an editor test session did (Stop would have thrown that away). With autosave, always (the time played
   // changes without marking the slot changed); without it, quitting is not saving: the game saves at its bonfires
-  if (!m_engine.isTesting() && m_autosave && slots().slot() >= 1)
+  if (!m_engine.editing().isTesting() && m_autosave && slots().slot() >= 1)
     slots().write(sceneName());
 }

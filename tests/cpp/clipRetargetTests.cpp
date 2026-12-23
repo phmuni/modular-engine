@@ -494,8 +494,8 @@ TEST_CASE(retarget_shared_file_is_taken_out_again) {
     CHECK(unshareClips(engine, hero.id(), model, pack));
     CHECK(hero.clips() == own); // while it plays: the entity goes on without it
     const std::vector<ModelAnimation> left = readModelAnimations(model);
-    CHECK(left.size() == 1 && left[0].file == other);     // the others stay
-    CHECK(!engine.removeAnimationClips(hero.id(), pack)); // gone already
+    CHECK(left.size() == 1 && left[0].file == other);               // the others stay
+    CHECK(!engine.editing().removeAnimationClips(hero.id(), pack)); // gone already
   });
   steps.step(30, [=]() mutable { hero.play(own.front()); });
   steps.step(5, [=, &engine]() mutable { // and it can come back

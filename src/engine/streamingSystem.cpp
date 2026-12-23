@@ -440,8 +440,8 @@ bool StreamingSystem::isProtected(const Area &area) {
     return true;
   // Unsaved edits of the editor are not thrown away. Only while it is open and the game is not a test: what a running
   // game does to its scenes is not an edit (and Stop puts it all back).
-  if (m_engine.getSystemManager().getSystem<EditorUISystem>().m_renderUI && !m_engine.isTesting() &&
-      m_engine.isSceneDirty(area.info.scene)) {
+  if (m_engine.getSystemManager().getSystem<EditorUISystem>().m_renderUI && !m_engine.editing().isTesting() &&
+      m_engine.editing().isSceneDirty(area.info.scene)) {
     if (m_warned.insert(area.key).second)
       LOG_W("[Streaming] %s stays loaded: it has unsaved changes (save the scene to let it stream out)",
             area.info.scene.c_str());

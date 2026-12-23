@@ -56,7 +56,7 @@ bool Engine::captureCubemap(Entity entity, bool write) {
   if (!m_entityManager.isAlive(entity) || !m_componentManager.has<Cubemap>(entity) ||
       !m_componentManager.has<Transform>(entity))
     return false;
-  if (write && isTesting()) {
+  if (write && m_editing.isTesting()) {
     LOG_W("[Probes] Not baking while the game is testing in the editor: stop it first");
     return false;
   }
@@ -81,7 +81,7 @@ bool Engine::captureCubemap(Entity entity, bool write) {
     if (probe.bakedPath != path) {
       // The path is part of the scene (and of its undo history, like any edit of it)
       probe.bakedPath = path;
-      m_dirtyValid = false;
+      m_editing.contentsChanged();
     }
     source = path;
   }
@@ -91,12 +91,12 @@ bool Engine::captureCubemap(Entity entity, bool write) {
 }
 
 bool Engine::bakeCubemap(Entity entity) {
-  const bool undoable = m_playMode == PlayMode::Editing && !hasOpenCheckpoint();
+  const bool undoable = m_editing.m_playMode == EngineEditing::PlayMode::Editing && !m_editing.hasOpenCheckpoint();
   if (undoable)
-    beginCheckpoint();
+    m_editing.beginCheckpoint();
   const bool baked = captureCubemap(entity, true);
   if (undoable)
-    endCheckpoint();
+    m_editing.endCheckpoint();
   return baked;
 }
 
@@ -104,15 +104,15 @@ int Engine::bakeCubemaps() {
   std::vector<Entity> all;
   m_componentManager.forEachComponent<Cubemap>([&](Entity entity, Cubemap &) { all.push_back(entity); });
   std::sort(all.begin(), all.end());
-  const bool undoable = m_playMode == PlayMode::Editing && !hasOpenCheckpoint();
+  const bool undoable = m_editing.m_playMode == EngineEditing::PlayMode::Editing && !m_editing.hasOpenCheckpoint();
   if (undoable)
-    beginCheckpoint();
+    m_editing.beginCheckpoint();
   int baked = 0;
   for (Entity entity : all)
     if (captureCubemap(entity, true))
       ++baked;
   if (undoable)
-    endCheckpoint();
+    m_editing.endCheckpoint();
   LOG_I("[Probes] Baked %d of %d cubemaps", baked, static_cast<int>(all.size()));
   return baked;
 }

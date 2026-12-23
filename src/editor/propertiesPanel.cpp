@@ -239,7 +239,7 @@ bool EditorUISystem::renderComponentSections(Engine &engine, SystemManager &syst
     return true;
 
   // The game's own components, registered with Engine::registerComponent
-  for (const ReflectedComponent &reflected : engine.getReflectedComponents()) {
+  for (const ReflectedComponent &reflected : engine.editing().reflectedComponents()) {
     void *component = reflected.get(components, entity);
     if (!component)
       continue;

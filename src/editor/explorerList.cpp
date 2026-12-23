@@ -55,8 +55,8 @@ struct EditorUISystem::ExplorerList {
                ComponentManager &componentManager)
       : editor(owner), engine(ownerEngine), systems(systemManager), components(componentManager),
         transforms(systemManager.getSystem<TransformSystem>()), serializer(systemManager.getSystem<SceneSerializer>()),
-        entities(ownerEngine.getEntityManager()), testing(ownerEngine.isTesting()), scroll(owner.m_scrollToSelection),
-        all(entities.entities().begin(), entities.entities().end()),
+        entities(ownerEngine.getEntityManager()), testing(ownerEngine.editing().isTesting()),
+        scroll(owner.m_scrollToSelection), all(entities.entities().begin(), entities.entities().end()),
         shadowSun(systemManager.getSystem<LightSystem>().shadowSun(componentManager, &entities)),
         usedSky(findSceneSkyEntity(componentManager, &entities, true)) {
     std::sort(all.begin(), all.end());
@@ -279,12 +279,12 @@ void EditorUISystem::ExplorerList::drawRename(Entity entity) {
   if (submitted || (!cancelled && ImGui::IsItemDeactivatedAfterEdit())) {
     const std::string newName(editor.m_renameBuf);
     if (!newName.empty()) {
-      engine.beginCheckpoint();
+      engine.editing().beginCheckpoint();
       if (Name *name = components.tryGet<Name>(entity))
         name->name = newName;
       else
         components.addInPlace<Name>(entity, newName);
-      engine.endCheckpoint();
+      engine.editing().endCheckpoint();
     }
     editor.m_renamingEntity = -1;
   } else if (cancelled || ImGui::IsItemDeactivated()) {
@@ -306,7 +306,8 @@ bool EditorUISystem::ExplorerList::drawRootsOf(int sceneId) {
 void EditorUISystem::ExplorerList::drawGameLayer(const Scene &game) {
   const std::string file =
       game.path.empty() ? std::string("game.json") : std::filesystem::path(game.path).filename().string();
-  const std::string label = "Game  (" + file + ")" + (engine.isSceneDirty(game.path) ? "  *" : "") + "###gameLayer";
+  const std::string label =
+      "Game  (" + file + ")" + (engine.editing().isSceneDirty(game.path) ? "  *" : "") + "###gameLayer";
   ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.65f, 0.88f, 1.0f, 1.0f));
   const bool open = ImGui::TreeNodeEx(label.c_str(), kOpenRow | ImGuiTreeNodeFlags_Framed);
   ImGui::PopStyleColor();
@@ -315,7 +316,7 @@ void EditorUISystem::ExplorerList::drawGameLayer(const Scene &game) {
     addEntityMenu(editable, game.path);
     ImGui::Separator();
     if (ImGui::MenuItem("Save", nullptr, false, editable))
-      engine.saveOpenScene(game.path);
+      engine.editing().saveOpenScene(game.path);
     showInAssetsItem(game.path);
     ImGui::EndPopup();
   }
@@ -332,7 +333,7 @@ void EditorUISystem::ExplorerList::drawGameLayer(const Scene &game) {
 }
 
 void EditorUISystem::ExplorerList::drawScene(const Scene &scene) {
-  const std::string label = "Scene: " + stemOf(scene.path) + (engine.isSceneDirty(scene.path) ? "  *" : "") +
+  const std::string label = "Scene: " + stemOf(scene.path) + (engine.editing().isSceneDirty(scene.path) ? "  *" : "") +
                             "###scene" + std::to_string(scene.id);
   ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.82f, 0.4f, 1.0f));
   const bool open =
@@ -381,7 +382,7 @@ void EditorUISystem::ExplorerList::sceneMenu(const Scene &scene) {
     if (ImGui::MenuItem("Save As...", nullptr, false, !testing))
       editor.m_scenes.askSaveAs();
   } else if (ImGui::MenuItem("Save", nullptr, false, !testing)) {
-    if (engine.saveOpenScene(scene.path))
+    if (engine.editing().saveOpenScene(scene.path))
       editor.m_scenes.remember(scene.path);
   }
   if (ImGui::MenuItem("Rename", "Enter", false, inFile))
@@ -456,8 +457,8 @@ void EditorUISystem::ExplorerList::drawArea(const Scene &scene, int index) {
   const SceneArea &area = scene.world.areas[index];
   const int openId = entities.findSceneByKey(SceneSerializer::sceneKey(area.scene));
   const bool loaded = openId != -1;
-  const bool pinned = engine.isStreamingAreaPinned(area.scene);
-  const bool dirty = loaded && engine.isSceneDirty(area.scene);
+  const bool pinned = engine.editing().isStreamingAreaPinned(area.scene);
+  const bool dirty = loaded && engine.editing().isSceneDirty(area.scene);
   const bool selected = editor.m_selectedSceneArea == index;
   const std::string label = "Area: " + std::filesystem::path(area.scene).stem().string() + "   " +
                             areaLoadModeName(area.load) + (loaded ? "   [loaded]" : "   [unloaded]") +
@@ -521,7 +522,7 @@ void EditorUISystem::ExplorerList::areaMenu(const Scene &scene, int index, bool 
 void EditorUISystem::ExplorerList::drawScriptScene(const Scene &active, const Scene &other) {
   const std::string id = std::to_string(other.id);
   const std::string label = "Area: " + stemOf(other.path) + "   script   [loaded]" +
-                            (engine.isSceneDirty(other.path) ? " *" : "") + "###dynArea" + id;
+                            (engine.editing().isSceneDirty(other.path) ? " *" : "") + "###dynArea" + id;
   const bool open =
       ImGui::TreeNodeEx(label.c_str(), kRow | (editor.m_selectedSceneId == other.id ? ImGuiTreeNodeFlags_Selected : 0));
   if (rowClicked())
@@ -540,7 +541,7 @@ void EditorUISystem::ExplorerList::drawScriptScene(const Scene &active, const Sc
   }
   if (ImGui::BeginDragDropTarget()) {
     if (const std::optional<Entity> dropped = droppedEntity())
-      engine.moveToScene(*dropped, other.path);
+      engine.editing().moveToScene(*dropped, other.path);
     ImGui::EndDragDropTarget();
   }
   if (open) {
@@ -626,7 +627,7 @@ std::vector<Entity> EditorUISystem::ExplorerList::matches(const sceneFilter::Que
   std::unordered_map<std::string, std::string> componentNames; // lowercase -> the name GameEntity::has knows
   for (const std::string &name : sceneFilter::builtInComponentNames())
     componentNames[sceneFilter::lower(name)] = name;
-  for (const auto &reflected : engine.getReflectedComponents())
+  for (const auto &reflected : engine.editing().reflectedComponents())
     componentNames[sceneFilter::lower(reflected.name)] = reflected.name;
 
   std::vector<Entity> found;

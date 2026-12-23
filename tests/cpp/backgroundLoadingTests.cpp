@@ -304,7 +304,7 @@ TEST_CASE(scene_replaced_while_it_is_read_leaves_nothing_behind) {
   steps.step(0, [&engine, prepare, scene] {
     prepare();
     engine.loadScene(scene);
-    engine.newScene();
+    engine.editing().newScene();
   });
   steps.step(4, [&engine, nothingLeft, prepare, scene, other] {
     CHECK_EQ(engine.find("Floor").id(), -1);
@@ -405,7 +405,7 @@ TEST_CASE(closed_scene_leaves_no_models_or_textures_behind) {
     CHECK_EQ(now()[1], (*counts)[1]);
     CHECK(!textureLoaded(engine, f.ownTexture));
     CHECK(textureLoaded(engine, f.sharedTexture));
-    engine.newScene();
+    engine.editing().newScene();
   });
   steps.step(4, [&engine, f] {
     CHECK(!textureLoaded(engine, f.sharedTexture));
@@ -505,15 +505,15 @@ TEST_CASE(closed_scene_waits_for_the_copy_that_stop_brings_back) {
   const ClosedSceneFiles f = closedSceneFiles("closed_scene_stop");
   steps.step(0, [&engine, f] { engine.loadScene(f.hub); });
   steps.step(4, [&engine, f] { engine.loadSceneAdditive(f.area); });
-  steps.step(4, [&engine] { engine.play(); });
+  steps.step(4, [&engine] { engine.editing().play(); });
   steps.step(2, [&engine, f] {
-    CHECK(engine.isTesting());
+    CHECK(engine.editing().isTesting());
     engine.unloadScene(f.area);
   });
   steps.step(4, [&engine, f] {
     CHECK_EQ(engine.find("Own").id(), -1);
     CHECK(textureLoaded(engine, f.ownTexture));
-    engine.stop();
+    engine.editing().stop();
   });
   steps.step(4, [&engine, f] {
     const Entity own = engine.find("Own").id();

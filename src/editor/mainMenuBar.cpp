@@ -22,7 +22,7 @@ void EditorUISystem::handleSceneShortcuts(Engine &engine, SystemManager &systemM
   if (ImGui::IsKeyPressed(ImGuiKey_N, false) && !io.KeyShift) {
     m_scenes.request(engine, SceneAction::Kind::New);
   } else if (ImGui::IsKeyPressed(ImGuiKey_O, false) && !io.KeyShift) {
-    if (!engine.isTesting())
+    if (!engine.editing().isTesting())
       m_scenes.askOpen();
   } else if (ImGui::IsKeyPressed(ImGuiKey_S, false)) {
     if (!io.KeyShift)
@@ -35,7 +35,7 @@ void EditorUISystem::handleSceneShortcuts(Engine &engine, SystemManager &systemM
 void EditorUISystem::renderMainMenuBar(Engine &engine) {
   if (!ImGui::BeginMainMenuBar())
     return;
-  const bool testing = engine.isTesting();
+  const bool testing = engine.editing().isTesting();
   const std::string current = sceneFiles::normalized(engine.activeScene());
   auto tip = [&] {
     if (testing && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
@@ -84,16 +84,16 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
   }
 
   if (ImGui::BeginMenu("Lighting")) {
-    const bool baking = engine.lightingBakeProgress() >= 0.0f;
+    const bool baking = engine.editing().lightingBakeProgress() >= 0.0f;
     if (ImGui::MenuItem("Bake All", nullptr, false, !testing && !baking)) {
-      m_bakeCubemapsNext = engine.startLightingBake(); // the cubemaps see the baked light: they come after
+      m_bakeCubemapsNext = engine.editing().startLightingBake(); // the cubemaps see the baked light: they come after
       if (!m_bakeCubemapsNext)
         engine.bakeCubemaps();
     }
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
       ImGui::SetTooltip("%s", testing ? SceneDialogs::kTestingTip : "Bakes the lighting, then the cubemaps");
     if (ImGui::MenuItem("Bake Lighting", nullptr, false, !testing && !baking))
-      engine.startLightingBake();
+      engine.editing().startLightingBake();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
       ImGui::SetTooltip("%s", testing ? SceneDialogs::kTestingTip
                                       : "Works out the light of the mixed and baked lights and the sky for the open\n"
@@ -105,11 +105,11 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
                                       : "Forgets the baked lighting: everything is real time again");
     if (ImGui::BeginMenu("Set All Lights to", !testing && !baking)) {
       if (ImGui::MenuItem("Realtime"))
-        engine.setAllLightModes(LightMode::Realtime);
+        engine.editing().setAllLightModes(LightMode::Realtime);
       if (ImGui::MenuItem("Mixed"))
-        engine.setAllLightModes(LightMode::Mixed);
+        engine.editing().setAllLightModes(LightMode::Mixed);
       if (ImGui::MenuItem("Baked"))
-        engine.setAllLightModes(LightMode::Baked);
+        engine.editing().setAllLightModes(LightMode::Baked);
       ImGui::EndMenu();
     }
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
@@ -126,7 +126,7 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
   }
 
   // The bake's progress, over everything until it ends
-  const float bakeProgress = engine.lightingBakeProgress();
+  const float bakeProgress = engine.editing().lightingBakeProgress();
   if (bakeProgress >= 0.0f) {
     const ImGuiViewport *viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
@@ -135,7 +135,7 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
                          ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking)) {
       ImGui::ProgressBar(bakeProgress, ImVec2(320.0f, 0.0f));
       if (ImGui::Button("Cancel")) {
-        engine.cancelLightingBake();
+        engine.editing().cancelLightingBake();
         m_bakeCubemapsNext = false;
       }
     }
@@ -160,7 +160,7 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
   }
 
   // Title at the right: `lordran *` or `area_b (lordran)` when editing an area alone
-  const bool dirty = engine.isSceneDirty();
+  const bool dirty = engine.editing().isSceneDirty();
   const EntityManager &entities = engine.getEntityManager();
   const EntityManager::Scene *activeScene = entities.findScene(entities.activeScene());
   std::string name = engine.activeScene().empty() ? "untitled" : sceneFiles::stem(engine.activeScene());
@@ -174,7 +174,7 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
                                 ImGui::GetWindowWidth() - width - style.WindowPadding.x * 2.0f));
   ImGui::TextUnformatted(label.c_str());
   if (ImGui::IsItemHovered()) {
-    const std::vector<std::string> dirtyList = engine.dirtyScenes();
+    const std::vector<std::string> dirtyList = engine.editing().dirtyScenes();
     if (!dirtyList.empty()) {
       ImGui::BeginTooltip();
       ImGui::TextDisabled("Unsaved changes:");
@@ -203,7 +203,7 @@ void EditorUISystem::acceptSceneDrop(Engine &engine, ImVec2 min, ImVec2 max) {
 
 std::vector<std::string> EditorUISystem::unsavedChanges(Engine &engine) const {
   std::vector<std::string> items;
-  for (const std::string &scene : engine.dirtyScenes())
+  for (const std::string &scene : engine.editing().dirtyScenes())
     items.push_back("Scene " + (scene.empty() ? std::string("(no file yet)") : sceneFiles::displayName(scene)));
   for (const std::string &file : m_materials.dirtyFiles())
     items.push_back("Material " + file);
@@ -215,6 +215,6 @@ std::vector<std::string> EditorUISystem::unsavedChanges(Engine &engine) const {
     items.push_back("Animator " + m_animator.document().file());
   if (m_shaderGraph.view().dirty())
     items.push_back("Shader graph " + m_shaderGraph.view().asset);
-  std::sort(items.begin() + static_cast<long>(engine.dirtyScenes().size()), items.end());
+  std::sort(items.begin() + static_cast<long>(engine.editing().dirtyScenes().size()), items.end());
   return items;
 }

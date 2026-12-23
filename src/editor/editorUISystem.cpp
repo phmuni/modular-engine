@@ -375,14 +375,14 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   // Closing the window asks first when something is not saved; the panels are brought back to ask
   if (!m_quitGuardSet) {
     m_quitGuardSet = true;
-    engine.setQuitGuard([this, &engine]() { return askBeforeQuit(engine); });
+    engine.editing().setQuitGuard([this, &engine]() { return askBeforeQuit(engine); });
   }
   const bool panels = m_renderUI && !m_panelsHidden;
   if (m_showStats)
     renderStatsOverlay(engine, systemManager);
 
   if (!m_renderUI) {
-    engine.endCheckpoint(); // hiding the panels (F2) mid-edit ends the edit
+    engine.editing().endCheckpoint(); // hiding the panels (F2) mid-edit ends the edit
     m_terrain.endStroke();
     return;
   }
@@ -394,8 +394,8 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   if (quiet && ((ImGui::IsKeyPressed(ImGuiKey_Tab, false) && !io.KeyShift) ||
                 (ImGui::IsKeyPressed(ImGuiKey_Space, false) && io.KeyShift)))
     toggleMaximized();
-  followPlayMode(engine.isTesting());
-  const bool playing = !engine.isFrozen() && !engine.time().isPaused();
+  followPlayMode(engine.editing().isTesting());
+  const bool playing = !engine.editing().isFrozen() && !engine.time().isPaused();
   m_altPicking = playing && io.KeyAlt;
   m_viewForEditor = !playing || io.KeyAlt;
 
@@ -428,7 +428,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     drawSpringBones(systemManager, componentManager);
   if (m_showRagdolls)
     drawRagdolls(systemManager, componentManager);
-  if (engine.occlusionDebugView())
+  if (engine.editing().occlusionDebugView())
     drawOcclusionBuffer(systemManager);
   if (panels)
     renderSceneExplorer(engine, systemManager, componentManager);
@@ -531,35 +531,35 @@ void EditorUISystem::beginEditTracking(Engine &engine) {
     return;
   // A click while an edit is still open (a text field keeps it open until something else is clicked) closes it first,
   // so what the click does is a step of its own
-  engine.endCheckpoint();
-  engine.beginCheckpoint();
+  engine.editing().endCheckpoint();
+  engine.editing().beginCheckpoint();
 }
 
 void EditorUISystem::endEditTracking(Engine &engine) {
   const bool busy = ImGui::IsMouseDown(ImGuiMouseButton_Left) || ImGui::IsAnyItemActive() || ImGuizmo::IsUsing();
   if (busy || m_gizmo.resizing())
     return;
-  engine.endCheckpoint();
+  engine.editing().endCheckpoint();
 }
 
 void EditorUISystem::renderPlayToolbar(Engine &engine, SystemManager &systemManager) {
   const ImGuiIO &io = ImGui::GetIO();
-  const Engine::PlayMode mode = engine.getPlayMode();
+  const EngineEditing::PlayMode mode = engine.editing().playMode();
 
   // Ctrl+P: Play from Editing, Stop while testing, and pause a running game. Ctrl+Shift+P: Pause and Resume a test.
   if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_P, false) && !io.WantTextInput &&
       !systemManager.getSystem<CameraSystem>().isNavigating()) {
     if (io.KeyShift) {
-      if (mode == Engine::PlayMode::Testing || mode == Engine::PlayMode::Running)
-        engine.pause();
-      else if (mode == Engine::PlayMode::Paused)
-        engine.resume();
-    } else if (mode == Engine::PlayMode::Editing)
-      engine.play();
-    else if (mode == Engine::PlayMode::Testing || mode == Engine::PlayMode::Paused)
-      engine.stop();
+      if (mode == EngineEditing::PlayMode::Testing || mode == EngineEditing::PlayMode::Running)
+        engine.editing().pause();
+      else if (mode == EngineEditing::PlayMode::Paused)
+        engine.editing().resume();
+    } else if (mode == EngineEditing::PlayMode::Editing)
+      engine.editing().play();
+    else if (mode == EngineEditing::PlayMode::Testing || mode == EngineEditing::PlayMode::Paused)
+      engine.editing().stop();
     else
-      engine.pause();
+      engine.editing().pause();
   }
 
   // A small bar at the top right of the view
@@ -577,12 +577,12 @@ void EditorUISystem::renderPlayToolbar(Engine &engine, SystemManager &systemMana
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
       ImGui::SetTooltip("%s", tooltip);
   };
-  const bool assetUndo = !engine.isTesting() && m_assetHistory.undoCount() > 0;
-  const bool assetRedo = !engine.isTesting() && m_assetHistory.redoCount() > 0;
-  historyButton("Undo", engine.canUndo() || assetUndo, "Undoes the last edit (Ctrl+Z); not available while testing",
-                [&] { undoOrRedo(engine, false); });
+  const bool assetUndo = !engine.editing().isTesting() && m_assetHistory.undoCount() > 0;
+  const bool assetRedo = !engine.editing().isTesting() && m_assetHistory.redoCount() > 0;
+  historyButton("Undo", engine.editing().canUndo() || assetUndo,
+                "Undoes the last edit (Ctrl+Z); not available while testing", [&] { undoOrRedo(engine, false); });
   ImGui::SameLine();
-  historyButton("Redo", engine.canRedo() || assetRedo, "Does the undone edit again (Ctrl+Shift+Z or Ctrl+Y)",
+  historyButton("Redo", engine.editing().canRedo() || assetRedo, "Does the undone edit again (Ctrl+Shift+Z or Ctrl+Y)",
                 [&] { undoOrRedo(engine, true); });
   ImGui::SameLine();
   if (ImGui::Button(m_panelsHidden ? "Restore" : "Maximize"))
@@ -592,7 +592,7 @@ void EditorUISystem::renderPlayToolbar(Engine &engine, SystemManager &systemMana
                       "(Shift+Space or Tab)",
                       m_panelsHidden ? "Shows" : "Hides");
   ImGui::SameLine();
-  const bool editing = mode == Engine::PlayMode::Editing;
+  const bool editing = mode == EngineEditing::PlayMode::Editing;
   const bool gridHighlight = editing && m_showEditorGrid;
   ImGui::BeginDisabled(!editing);
   if (gridHighlight)
@@ -615,41 +615,41 @@ void EditorUISystem::renderPlayToolbar(Engine &engine, SystemManager &systemMana
     ImGui::PopStyleColor(2);
     return pressed;
   };
-  if (mode == Engine::PlayMode::Running) {
+  if (mode == EngineEditing::PlayMode::Running) {
     if (coloredButton("Pause", stone))
-      engine.pause();
+      engine.editing().pause();
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Freezes the game to edit the scene (Ctrl+P or Ctrl+Shift+P). Changes made here are kept:\n"
                         "there is no way back. Pause, then Play, tests the game with a way back (Stop)");
     ImGui::SameLine();
     ImGui::TextDisabled("Live: changes are kept");
-  } else if (mode == Engine::PlayMode::Editing) {
+  } else if (mode == EngineEditing::PlayMode::Editing) {
     if (coloredButton("Play", green))
-      engine.play();
+      engine.editing().play();
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Runs the game from the scene as it is now (Ctrl+P); Stop puts everything back");
     ImGui::SameLine();
     ImGui::TextDisabled("Editing");
-  } else if (mode == Engine::PlayMode::Testing) {
+  } else if (mode == EngineEditing::PlayMode::Testing) {
     if (coloredButton("Pause", stone))
-      engine.pause();
+      engine.editing().pause();
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Freezes the test; the camera and the editor keep working (Ctrl+Shift+P)");
     ImGui::SameLine();
     if (coloredButton("Stop", red))
-      engine.stop();
+      engine.editing().stop();
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Puts every entity back as it was at Play (Ctrl+P)");
     ImGui::SameLine();
     ImGui::TextColored(ImVec4(0.45f, 0.9f, 0.5f, 1.0f), "Playing");
   } else {
     if (coloredButton("Resume", green))
-      engine.resume();
+      engine.editing().resume();
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Continues the test (Ctrl+Shift+P), edits made while paused included");
     ImGui::SameLine();
     if (coloredButton("Stop", red))
-      engine.stop();
+      engine.editing().stop();
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Ends the test and puts every entity back as it was at Play, edits made while paused\n"
                         "included (Ctrl+P)");

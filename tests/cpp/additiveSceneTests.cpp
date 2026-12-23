@@ -82,9 +82,9 @@ void openBoth(Engine &engine, testing::Steps &steps, const Files &files) {
 
 // An edit the history sees
 void reparent(Engine &engine, const char *child, const char *parent) {
-  engine.beginCheckpoint();
+  engine.editing().beginCheckpoint();
   CHECK(engine.find(child).setParent(engine.find(parent)));
-  engine.endCheckpoint();
+  engine.editing().endCheckpoint();
 }
 } // namespace
 
@@ -95,7 +95,7 @@ TEST_CASE(additive_scenes_load_and_membership) {
   steps.step(0, [&engine, files] {
     CHECK_EQ(engine.loadedScenes().size(), size_t(1));
     CHECK_EQ(engine.activeScene(), files.a);
-    CHECK(!engine.isSceneDirty());
+    CHECK(!engine.editing().isSceneDirty());
     engine.loadSceneAdditive(files.b);
     engine.loadSceneAdditive(files.b); // asked twice while waiting: once
     CHECK(engine.isLoadingScene());
@@ -114,7 +114,7 @@ TEST_CASE(additive_scenes_load_and_membership) {
     CHECK_EQ(sceneOfName(engine, "A Child"), a);
     CHECK_EQ(sceneOfName(engine, "B Box"), b);
     CHECK_EQ(sceneOfName(engine, "B Wall"), b);
-    CHECK(!engine.isSceneDirty());
+    CHECK(!engine.editing().isSceneDirty());
     // Both cameras are marked active in their files; the first scene's keeps the view
     CHECK_EQ(activeCameraEntity(engine), engine.find("A Camera").id());
     // The second file's collision layers are in effect
@@ -158,16 +158,16 @@ TEST_CASE(additive_scenes_save_each_file_with_its_own) {
   openBoth(engine, steps, files);
   steps.step(0, [&engine, files] {
     // Moving by parenting: A Box under B's wall goes to B, B Box under A's parent goes to A (and so do their children)
-    CHECK(!engine.isSceneDirty());
+    CHECK(!engine.editing().isSceneDirty());
     reparent(engine, "A Box", "B Wall");
-    CHECK(engine.isSceneDirty());
-    CHECK_EQ(engine.dirtyScenes().size(), size_t(2)); // both files changed
+    CHECK(engine.editing().isSceneDirty());
+    CHECK_EQ(engine.editing().dirtyScenes().size(), size_t(2)); // both files changed
     reparent(engine, "B Box", "A Parent");
     CHECK_EQ(sceneOfName(engine, "A Box"), sceneId(engine, files.b));
     CHECK_EQ(sceneOfName(engine, "B Box"), sceneId(engine, files.a));
-    CHECK(engine.saveAllScenes());
-    CHECK(!engine.isSceneDirty());
-    CHECK(engine.dirtyScenes().empty());
+    CHECK(engine.editing().saveAllScenes());
+    CHECK(!engine.editing().isSceneDirty());
+    CHECK(engine.editing().dirtyScenes().empty());
     const std::string a = readFile(files.a), b = readFile(files.b);
     CHECK(has(a, "A Camera") && has(a, "A Parent") && has(a, "A Child") && has(a, "B Box"));
     CHECK(!has(a, "A Box") && !has(a, "B Wall") && !has(a, "B Camera"));
@@ -175,24 +175,24 @@ TEST_CASE(additive_scenes_save_each_file_with_its_own) {
     CHECK(!has(b, "B Box") && !has(b, "A Parent") && !has(b, "A Camera"));
 
     // Only the scene that changed is dirty, and saving it alone cleans it
-    engine.beginCheckpoint();
+    engine.editing().beginCheckpoint();
     engine.find("B Wall").setPosition(glm::vec3(9, 9, 9));
-    engine.endCheckpoint();
-    CHECK(engine.isSceneDirty());
-    CHECK(engine.isSceneDirty(files.b));
-    CHECK(!engine.isSceneDirty(files.a));
-    CHECK_EQ(engine.dirtyScenes().size(), size_t(1));
-    CHECK(engine.saveOpenScene(files.b));
-    CHECK(!engine.isSceneDirty());
+    engine.editing().endCheckpoint();
+    CHECK(engine.editing().isSceneDirty());
+    CHECK(engine.editing().isSceneDirty(files.b));
+    CHECK(!engine.editing().isSceneDirty(files.a));
+    CHECK_EQ(engine.editing().dirtyScenes().size(), size_t(1));
+    CHECK(engine.editing().saveOpenScene(files.b));
+    CHECK(!engine.editing().isSceneDirty());
 
     // Save As on the active scene is that scene's; another open scene's file is refused
-    CHECK(!engine.saveScene(files.b));
-    CHECK(engine.saveScene(files.c));
+    CHECK(!engine.editing().saveScene(files.b));
+    CHECK(engine.editing().saveScene(files.c));
     CHECK_EQ(engine.activeScene(), files.c);
     const std::vector<std::string> open = engine.loadedScenes();
     CHECK_EQ(open[0], files.c);
     CHECK(has(readFile(files.c), "A Parent") && !has(readFile(files.c), "B Wall"));
-    CHECK(!engine.isSceneDirty());
+    CHECK(!engine.editing().isSceneDirty());
   });
 }
 
@@ -253,7 +253,7 @@ TEST_CASE(additive_scenes_load_scene_replaces_everything) {
     CHECK_EQ(engine.find("A Box").id(), -1);
     CHECK(engine.find("B Box").id() != -1);
     CHECK_EQ(engine.getEntityManager().entities().size(), size_t(3));
-    CHECK(!engine.isSceneDirty());
+    CHECK(!engine.editing().isSceneDirty());
     // loadScene then loadSceneAdditive in one frame: in that order
     engine.loadScene(files.a);
     engine.loadSceneAdditive(files.b);
@@ -264,12 +264,12 @@ TEST_CASE(additive_scenes_load_scene_replaces_everything) {
     CHECK_EQ(open.size(), size_t(2));
     CHECK(open.size() == 2 && open[0] == files.a && open[1] == files.b);
     // A new scene replaces them all too
-    engine.newScene();
+    engine.editing().newScene();
   });
   steps.step(2, [&engine] {
     CHECK_EQ(engine.loadedScenes().size(), size_t(1));
     CHECK_EQ(engine.activeScene(), std::string());
-    CHECK(!engine.isSceneDirty());
+    CHECK(!engine.editing().isSceneDirty());
     CHECK_EQ(engine.find("A Box").id(), -1);
   });
 }
@@ -279,10 +279,10 @@ TEST_CASE(additive_scenes_play_stop_and_undo) {
   openBoth(engine, steps, files);
   steps.step(0, [&engine, files] {
     CHECK(engine.setActiveScene(files.b));
-    engine.play();
+    engine.editing().play();
   });
   steps.step(2, [&engine, files] {
-    CHECK(engine.getPlayMode() == Engine::PlayMode::Testing);
+    CHECK(engine.editing().playMode() == EngineEditing::PlayMode::Testing);
     // While testing: scenes change, entities move between them, the active one changes
     CHECK(engine.setActiveScene(files.a));
     CHECK(engine.find("B Box").setParent(engine.find("A Parent")));
@@ -294,10 +294,10 @@ TEST_CASE(additive_scenes_play_stop_and_undo) {
   steps.step(0, [&engine, files] {
     CHECK_EQ(engine.loadedScenes().size(), size_t(3));
     CHECK(engine.find("C Box").id() != -1);
-    engine.stop(); // the test host resumes at once
+    engine.editing().stop(); // the test host resumes at once
   });
   steps.step(3, [&engine, files] {
-    CHECK(engine.getPlayMode() == Engine::PlayMode::Running);
+    CHECK(engine.editing().playMode() == EngineEditing::PlayMode::Running);
     // Everything as at Play: the two scenes, the active one, who belongs to which
     CHECK_EQ(engine.loadedScenes().size(), size_t(2));
     CHECK_EQ(engine.activeScene(), files.b);
@@ -305,24 +305,24 @@ TEST_CASE(additive_scenes_play_stop_and_undo) {
     CHECK_EQ(sceneOfName(engine, "A Box"), sceneId(engine, files.a));
     CHECK_EQ(sceneOfName(engine, "B Box"), sceneId(engine, files.b));
     CHECK_EQ(sceneOfName(engine, "A Child"), sceneId(engine, files.a));
-    CHECK(!engine.isSceneDirty());
+    CHECK(!engine.editing().isSceneDirty());
 
     // Undo and redo keep membership
     reparent(engine, "A Box", "B Wall");
     CHECK_EQ(sceneOfName(engine, "A Box"), sceneId(engine, files.b));
     CHECK(engine.setActiveScene(files.a)); // not an edit: undo leaves it
-    engine.undo();
+    engine.editing().undo();
   });
   steps.step(2, [&engine, files] {
     CHECK_EQ(sceneOfName(engine, "A Box"), sceneId(engine, files.a));
     CHECK_EQ(engine.activeScene(), files.a);
     CHECK_EQ(engine.loadedScenes().size(), size_t(2));
-    CHECK(!engine.isSceneDirty()); // back to what is saved
-    engine.redo();
+    CHECK(!engine.editing().isSceneDirty()); // back to what is saved
+    engine.editing().redo();
   });
   steps.step(2, [&engine, files] {
     CHECK_EQ(sceneOfName(engine, "A Box"), sceneId(engine, files.b));
-    CHECK(engine.isSceneDirty(files.a) && engine.isSceneDirty(files.b));
+    CHECK(engine.editing().isSceneDirty(files.a) && engine.editing().isSceneDirty(files.b));
     CHECK_EQ(engine.activeScene(), files.a);
   });
 }
@@ -349,18 +349,18 @@ TEST_CASE(additive_scenes_editor_commands) {
 
   // Save writes every scene with changes, not only the active one
   steps.step(0, [&engine, &editor, files] {
-    engine.beginCheckpoint();
+    engine.editing().beginCheckpoint();
     engine.find("A Box").setPosition(glm::vec3(7, 0, 0));
     engine.find("B Wall").setPosition(glm::vec3(8, 0, 0));
-    engine.endCheckpoint();
-    CHECK_EQ(engine.dirtyScenes().size(), size_t(2));
+    engine.editing().endCheckpoint();
+    CHECK_EQ(engine.editing().dirtyScenes().size(), size_t(2));
     editor.requestSave(engine);
-    CHECK(!engine.isSceneDirty());
+    CHECK(!engine.editing().isSceneDirty());
     CHECK(readFile(files.b).find("8.0") != std::string::npos || readFile(files.b).find("8,") != std::string::npos);
     // Unloading a scene with unsaved changes asks first; a clean one just goes
-    engine.beginCheckpoint();
+    engine.editing().beginCheckpoint();
     engine.find("B Wall").setPosition(glm::vec3(9, 0, 0));
-    engine.endCheckpoint();
+    engine.editing().endCheckpoint();
     editor.requestScene(engine, EditorUISystem::SceneAction::Kind::Unload, files.b);
     CHECK(editor.hasPendingSceneAction());
     CHECK_EQ(engine.loadedScenes().size(), size_t(2));
@@ -377,14 +377,14 @@ TEST_CASE(additive_scenes_editor_commands) {
   steps.until([&engine] { return !engine.isLoadingScene(); }, "B to load again", 300);
   steps.step(1, [&engine, files] {
     CHECK_EQ(engine.loadedScenes().size(), size_t(2));
-    CHECK(!engine.isSceneDirty());
+    CHECK(!engine.editing().isSceneDirty());
     // Dragging an entity onto another scene's header
-    CHECK(engine.moveToScene(engine.find("A Child").id(), files.b));
+    CHECK(engine.editing().moveToScene(engine.find("A Child").id(), files.b));
     CHECK_EQ(sceneOfName(engine, "A Child"), sceneId(engine, files.b));
     CHECK(!engine.getComponentManager().has<Parent>(engine.find("A Child").id())); // detached from A Parent
-    CHECK(engine.moveToScene(engine.find("A Parent").id(), files.b));
-    CHECK(!engine.moveToScene(engine.find("A Parent").id(), "nowhere.json"));
-    CHECK(!engine.moveToScene(engine.find("Game made").id(), files.b)); // the game's own belong to no scene
+    CHECK(engine.editing().moveToScene(engine.find("A Parent").id(), files.b));
+    CHECK(!engine.editing().moveToScene(engine.find("A Parent").id(), "nowhere.json"));
+    CHECK(!engine.editing().moveToScene(engine.find("Game made").id(), files.b)); // the game's own belong to no scene
   });
   steps.step(3, [&engine] { engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false); });
 }

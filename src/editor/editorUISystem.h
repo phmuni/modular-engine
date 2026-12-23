@@ -459,7 +459,8 @@ private:
   // The right-click menu of the entity just drawn (hierarchy and section lists)
   void entityContextMenu(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
                          Entity entity);
-  // Opens an undo step when a click lands on the editor and closes it when the edit is over (Engine::beginCheckpoint)
+  // Opens an undo step when a click lands on the editor and closes it when the edit is over
+  // (EngineEditing::beginCheckpoint)
   void beginEditTracking(Engine &engine);
   void endEditTracking(Engine &engine);
   // Hierarchy: the families (entities with a parent or children) as trees; drag an entity onto another to attach it,

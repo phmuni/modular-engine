@@ -37,6 +37,7 @@ public:
 
 private:
   friend class Engine;
+  friend class EngineEditing;
   friend class ScriptOwnership;
 
   // Cancels every timer made with that owner

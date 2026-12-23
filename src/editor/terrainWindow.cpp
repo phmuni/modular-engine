@@ -137,7 +137,7 @@ void TerrainWindow::drawGroundTab(Engine &engine, Terrain &terrain, Tab tab, SDL
   ImGui::SliderFloat("Radius##terrain", &m_tool.radius, 0.5f, std::max(terrain.size * 0.25f, 1.0f), "%.1f",
                      ImGuiSliderFlags_Logarithmic);
   ImGui::SliderFloat("Strength##terrain", &m_tool.strength, 0.02f, 1.0f, "%.2f");
-  if (engine.isTesting())
+  if (engine.editing().isTesting())
     ImGui::TextDisabled("Stop the game to use the brush");
   if (!paint)
     return;
@@ -175,8 +175,8 @@ void TerrainWindow::drawGroundTab(Engine &engine, Terrain &terrain, Tab tab, SDL
         EditorUISystem::pickFileButton((std::string("terrain_") + label + std::to_string(i)).c_str(), picked,
                                        sizeof(picked), window);
         if (picked[0]) {
-          engine.endCheckpoint();
-          engine.beginCheckpoint();
+          engine.editing().endCheckpoint();
+          engine.editing().beginCheckpoint();
           path = EngineConfig::relativePath(picked);
         }
         ImGui::SameLine();
@@ -214,7 +214,7 @@ void TerrainWindow::drawSection(Engine &engine, Terrain &terrain, SDL_Window *wi
     for (int quads : {64, 128, 256, 512, 1024})
       if (ImGui::Selectable(std::to_string(quads).c_str(), terrain.data->samples == quads + 1) &&
           terrain.data->samples != quads + 1) {
-        engine.beginCheckpoint();
+        engine.editing().beginCheckpoint();
         terrain.edit().resample(quads + 1);
       }
     ImGui::EndCombo();
@@ -228,8 +228,8 @@ void TerrainWindow::drawSection(Engine &engine, Terrain &terrain, SDL_Window *wi
   static const SDL_DialogFileFilter filters[] = {{"Heightmaps", "png;r16;raw;jpg;tga"}};
   EditorUISystem::pickFileButton("terrain_heightmap", picked, sizeof(picked), window, filters, 1);
   if (picked[0]) {
-    engine.endCheckpoint();
-    engine.beginCheckpoint();
+    engine.editing().endCheckpoint();
+    engine.editing().beginCheckpoint();
     terrain.edit().importHeightmap(picked);
   }
 }
@@ -259,7 +259,7 @@ void TerrainWindow::updateGroundBrush(Engine &engine, SystemManager &systemManag
   if (!ground)
     m_tool.tool = Brush::None; // so one made later is not changed by a click meant for something else
   m_active = ground && transform && !componentManager.has<Hidden>(target) && m_tool.tool != Brush::None && m_visible &&
-             view.toolsHaveClicks && !engine.isTesting() && !m_scatter.options().painting &&
+             view.toolsHaveClicks && !engine.editing().isTesting() && !m_scatter.options().painting &&
              !systemManager.getSystem<StateSystem>().isToggled(Toggle::CursorLock);
   if (!m_active) {
     endStroke();
@@ -296,8 +296,9 @@ void TerrainWindow::updateGroundBrush(Engine &engine, SystemManager &systemManag
 
   const float unitsPerHeight = 65535.0f / std::max(ground->height, 0.01f);
   if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !view.mouseOnGizmo) {
-    engine.endCheckpoint(); // the ground before the stroke is the undo step's start; endEditTracking closes it
-    engine.beginCheckpoint();
+    engine.editing()
+        .endCheckpoint(); // the ground before the stroke is the undo step's start; endEditTracking closes it
+    engine.editing().beginCheckpoint();
     m_stroke = true;
     m_strokeOn = target;
     m_flattenTo = (hit->point.y - transform->position.y) * unitsPerHeight + TerrainData::kFlat;

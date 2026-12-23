@@ -30,7 +30,6 @@
 #include "engine/engine.h"
 #include "engine/gameProgress.h"
 #include "foundation/logger.h"
-#include "rendering/resources/material.h"
 #include "systems/render/particleSystem.h"
 #include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
@@ -296,7 +295,7 @@ void GameEntity::destroy() {
   // The game destroying a scene m_id is progress the save slot in use keeps (an enemy killed, an item taken): scenes
   // loaded later come without it. Its children go with it, and are recorded too. No slot chosen: nothing is kept.
   GameProgress &progress = system<GameProgress>();
-  if (!m_engine->isFrozen() && progress.slot() >= 1) {
+  if (!m_engine->editing().isFrozen() && progress.slot() >= 1) {
     std::vector<Entity> gone = system<TransformSystem>().getDescendants(m_engine->getComponentManager(), m_id);
     gone.push_back(m_id);
     for (Entity each : gone)

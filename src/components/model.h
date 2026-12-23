@@ -11,7 +11,7 @@ enum class OccluderMode {
   Never,  // never, however large
 };
 
-// Auto: static when nothing can be seen to move it (Engine::isStaticModel)
+// Auto: static when nothing can be seen to move it (EngineEditing::isStaticModel)
 enum class StaticMode { Auto, Yes, No };
 
 // Whether a far model is drawn as an impostor, a picture on one quad (see Impostors). Auto: when it has triangles

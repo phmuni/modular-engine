@@ -145,11 +145,11 @@ TEST_CASE(add_component_menu_adds_each_component_as_one_undo_step) {
       };
       steps.step(0, [&engine, entity, after, item] {
         checkComponents(engine, *entity, after(), "adding " + item.label);
-        engine.undo();
+        engine.editing().undo();
       });
       steps.step(3, [&engine, entity, before, item] {
         checkComponents(engine, *entity, *before, "undoing " + item.label);
-        engine.redo();
+        engine.editing().redo();
       });
       steps.step(3, [&engine, entity, after, item] {
         checkComponents(engine, *entity, after(), "redoing " + item.label);

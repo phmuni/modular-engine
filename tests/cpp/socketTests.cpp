@@ -380,13 +380,13 @@ TEST_CASE(socket_play_and_stop_restore_it) {
   }
   engine.loadScene(file);
   steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene to load", 300);
-  steps.step(3, [&engine]() { engine.play(); });
+  steps.step(3, [&engine]() { engine.editing().play(); });
   steps.step(5, [&engine]() {
     // While testing the game lets go of the sword
     engine.find("Ball").detach();
     CHECK_EQ(engine.find("Ball").attachedBone(), std::string(""));
   });
-  steps.step(2, [&engine]() { engine.stop(); });
+  steps.step(2, [&engine]() { engine.editing().stop(); });
   steps.step(5, [&engine]() {
     GameEntity ball = engine.find("Ball");
     CHECK(ball.valid());

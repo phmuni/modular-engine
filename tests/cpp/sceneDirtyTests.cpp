@@ -12,9 +12,9 @@ const char *kScene = "../tests/fixtures/scenes/derived_state.json";
 
 // An edit as the editor makes one: between checkpoints, which tell the dirty state to look again
 template <typename F> void edit(Engine &engine, F change) {
-  engine.beginCheckpoint();
+  engine.editing().beginCheckpoint();
   change();
-  engine.endCheckpoint();
+  engine.editing().endCheckpoint();
 }
 } // namespace
 
@@ -25,8 +25,9 @@ TEST_CASE(scene_dirty_ignores_what_the_engine_derives) {
   steps.until([&engine] { return engine.tryGet<Animator>(engine.find("Hero").id()) != nullptr; },
               "the state machine to start", 600);
   steps.step(10, [&engine] {
-    CHECK(!engine.isSceneDirty()); // the Animator, the parameters at their initial values, the sword on the hand bone
-    CHECK(engine.dirtyScenes().empty());
+    CHECK(!engine.editing()
+               .isSceneDirty()); // the Animator, the parameters at their initial values, the sword on the hand bone
+    CHECK(engine.editing().dirtyScenes().empty());
   });
 }
 
@@ -36,13 +37,13 @@ TEST_CASE(scene_dirty_still_sees_edits_of_derived_components) {
   steps.until([&engine] { return engine.tryGet<Animator>(engine.find("Hero").id()) != nullptr; },
               "the state machine to start", 600);
   steps.step(2, [&engine] {
-    CHECK(!engine.isSceneDirty());
+    CHECK(!engine.editing().isSceneDirty());
     edit(engine, [&engine] { engine.find("Hero").setParam("block", true); }); // away from its initial value
-    CHECK(engine.isSceneDirty());
+    CHECK(engine.editing().isSceneDirty());
     edit(engine, [&engine] { engine.find("Hero").setParam("block", false); }); // back where the file has it
-    CHECK(!engine.isSceneDirty());
+    CHECK(!engine.editing().isSceneDirty());
     edit(engine, [&engine] { engine.find("Hero").setPosition(glm::vec3(1.0f, 0.0f, 0.0f)); }); // an ordinary edit
-    CHECK(engine.isSceneDirty());
+    CHECK(engine.editing().isSceneDirty());
   });
 }
 
@@ -91,15 +92,15 @@ TEST_CASE(scene_dirty_sees_a_bone_child_moved) {
   steps.until([&engine] { return engine.tryGet<Animator>(engine.find("Hero").id()) != nullptr; },
               "the state machine to start", 600);
   steps.step(2, [&engine] {
-    CHECK(!engine.isSceneDirty());
-    engine.beginCheckpoint();
+    CHECK(!engine.editing().isSceneDirty());
+    engine.editing().beginCheckpoint();
     GameEntity sword = engine.find("Sword");
     sword.setPosition(sword.position() + glm::vec3(0.0f, 0.5f, 0.0f));
   });
   steps.step(1, [&engine] {
-    engine.endCheckpoint();
-    CHECK(engine.isSceneDirty());
-    CHECK(engine.canUndo()); // a step of its own
+    engine.editing().endCheckpoint();
+    CHECK(engine.editing().isSceneDirty());
+    CHECK(engine.editing().canUndo()); // a step of its own
   });
 }
 
@@ -108,9 +109,9 @@ TEST_CASE(scene_dirty_sees_the_animator_of_a_machine_without_a_file) {
   engine.loadScene("../tests/fixtures/scenes/derived_state_no_machine_file.json");
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene to load", 300);
   steps.step(5, [&engine] {
-    CHECK(!engine.isSceneDirty());
+    CHECK(!engine.editing().isSceneDirty());
     const Entity hero = engine.find("Hero").id();
     edit(engine, [&engine, hero] { engine.get<Animator>(hero).speed = 2.0f; });
-    CHECK(engine.isSceneDirty());
+    CHECK(engine.editing().isSceneDirty());
   });
 }

@@ -75,10 +75,11 @@ void EditorUISystem::handleEditShortcuts(Engine &engine, SystemManager &systemMa
         deleteSelected(engine, systemManager, componentManager);
       }
     } else if ((ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) &&
-               m_explorerFocused && m_selection.empty() && !selectedFile.empty() && !engine.isTesting() && !popup)
+               m_explorerFocused && m_selection.empty() && !selectedFile.empty() && !engine.editing().isTesting() &&
+               !popup)
       openRenameScene(selectedFile);
     else if ((ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) &&
-             m_explorerFocused && m_renamingEntity == -1 && selectedEntity != -1 && !engine.isTesting() &&
+             m_explorerFocused && m_renamingEntity == -1 && selectedEntity != -1 && !engine.editing().isTesting() &&
              !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
       beginRename(componentManager, selectedEntity);
     else if (ImGui::IsKeyPressed(ImGuiKey_F, false) && selectedEntity != -1)
@@ -96,7 +97,7 @@ void EditorUISystem::beginRename(ComponentManager &componentManager, Entity enti
 
 void EditorUISystem::focusEntity(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
                                  Entity entity) {
-  if (!engine.isFrozen()) // while the game runs, the camera is the game's
+  if (!engine.editing().isFrozen()) // while the game runs, the camera is the game's
     return;
   Camera *cam = engine.activeCamera();
   if (!cam || entity == -1 || !engine.getEntityManager().isAlive(entity))
@@ -235,7 +236,7 @@ void EditorUISystem::clickInList(Entity entity, const std::vector<Entity> &order
 // The scene is not edited while testing: the snapshot taken at Play brings it back on Stop, and no undo step is kept
 void EditorUISystem::duplicateSelected(Engine &engine, SystemManager &systemManager,
                                        ComponentManager &componentManager) {
-  if (engine.isTesting())
+  if (engine.editing().isTesting())
     return;
   const std::vector<Entity> roots = selectionRoots(componentManager);
   if (roots.empty())
@@ -251,7 +252,7 @@ void EditorUISystem::duplicateSelected(Engine &engine, SystemManager &systemMana
   std::vector<int> scenes;
   for (Entity root : roots)
     scenes.push_back(engine.getEntityManager().sceneOf(root));
-  engine.beginCheckpoint();
+  engine.editing().beginCheckpoint();
   const std::vector<Entity> created = pasteIntoScene(engine, serializer, text);
   // The copies of the roots are the created entities with no parent, in the order of the roots
   std::vector<Entity> copies;
@@ -274,7 +275,7 @@ void EditorUISystem::duplicateSelected(Engine &engine, SystemManager &systemMana
     setSelection(copies);
     m_scrollToSelection = true;
   }
-  engine.endCheckpoint();
+  engine.editing().endCheckpoint();
 }
 
 void EditorUISystem::copySelected(SystemManager &systemManager, ComponentManager &componentManager) {
@@ -287,7 +288,7 @@ void EditorUISystem::copySelected(SystemManager &systemManager, ComponentManager
 }
 
 void EditorUISystem::pasteClipboard(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
-  if (engine.isTesting() || !SDL_HasClipboardText())
+  if (engine.editing().isTesting() || !SDL_HasClipboardText())
     return;
   char *clipboard = SDL_GetClipboardText();
   if (!clipboard)
@@ -297,7 +298,7 @@ void EditorUISystem::pasteClipboard(Engine &engine, SystemManager &systemManager
   // Anything else on the clipboard is not for the editor
   if (text.find("keep-scene") == std::string::npos)
     return;
-  engine.beginCheckpoint();
+  engine.editing().beginCheckpoint();
   const std::vector<Entity> created = pasteIntoScene(engine, systemManager.getSystem<SceneSerializer>(), text);
   if (created.empty()) {
     LOG_W("[Editor] The clipboard does not hold entities to paste");
@@ -309,18 +310,18 @@ void EditorUISystem::pasteClipboard(Engine &engine, SystemManager &systemManager
     setSelection(pasted);
     m_scrollToSelection = true;
   }
-  engine.endCheckpoint();
+  engine.editing().endCheckpoint();
 }
 
 void EditorUISystem::deleteSelected(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
-  if (m_selection.empty() || engine.isTesting())
+  if (m_selection.empty() || engine.editing().isTesting())
     return;
   const std::vector<Entity> roots = selectionRoots(componentManager); // their descendants go with them
-  engine.beginCheckpoint();
+  engine.editing().beginCheckpoint();
   for (Entity root : roots)
     systemManager.getSystem<SceneSystem>().destroyEntity(root);
   selectOnly(-1);
-  engine.endCheckpoint();
+  engine.editing().endCheckpoint();
 }
 
 void EditorUISystem::entityContextMenu(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
@@ -329,7 +330,7 @@ void EditorUISystem::entityContextMenu(Engine &engine, SystemManager &systemMana
     return;
   if (!isSelected(entity)) // right-clicking one of several keeps them all
     selectOnly(entity);
-  const bool testing = engine.isTesting();
+  const bool testing = engine.editing().isTesting();
   if (ImGui::BeginMenu("Add Child", !testing)) {
     renderCreateEntityMenuItems(engine, systemManager, componentManager, entity);
     ImGui::EndMenu();
@@ -341,7 +342,7 @@ void EditorUISystem::entityContextMenu(Engine &engine, SystemManager &systemMana
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
     ImGui::SetTooltip("A Far Model inside this entity, standing for the models under it\n"
                       "(needs children; not in a Far Model or an entity the running game made)");
-  if (ImGui::MenuItem("Focus", "F", false, engine.isFrozen()))
+  if (ImGui::MenuItem("Focus", "F", false, engine.editing().isFrozen()))
     focusEntity(engine, systemManager, componentManager, entity);
   if (ImGui::MenuItem("Rename", "Enter", false, !testing))
     beginRename(componentManager, entity);

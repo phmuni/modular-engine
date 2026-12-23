@@ -211,8 +211,8 @@ TEST_CASE(mcp_http_takes_only_local_posts) {
 }
 
 TEST_CASE(mcp_tools_edit_the_live_engine) {
-  CHECK(engine.startMcp(0));
-  const int port = engine.mcpPort();
+  CHECK(engine.editing().startMcp(0));
+  const int port = engine.editing().mcpPort();
   CHECK(port > 0);
 
   // The calls block until the engine runs them on a frame: made one after another on another thread, checked here at
@@ -319,7 +319,7 @@ TEST_CASE(mcp_tools_edit_the_live_engine) {
                 CHECK(isError(r[18]));
                 CHECK(isError(r[19]));
                 CHECK(!isError(r[20]));
-                CHECK(!engine.hasOpenCheckpoint());
+                CHECK(!engine.editing().hasOpenCheckpoint());
                 CHECK(!isError(r[21]));
                 json lit = payload(r[22]);
                 CHECK(lit["components"].is_object() && !lit["components"].contains("Light"));
@@ -334,7 +334,7 @@ TEST_CASE(mcp_tools_edit_the_live_engine) {
   // The undo asked for over MCP took the entity made while editing away
   steps.step(3, [&engine] {
     CHECK_EQ(engine.find("Undoable").id(), Entity(-1));
-    engine.stopMcp();
-    CHECK_EQ(engine.mcpPort(), 0);
+    engine.editing().stopMcp();
+    CHECK_EQ(engine.editing().mcpPort(), 0);
   });
 }

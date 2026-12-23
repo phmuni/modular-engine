@@ -145,7 +145,7 @@ private:
 
   // The playhead: the running state's time (when the clip's length is known and the game runs), else the ruler's
   void readPlayhead() {
-    running = machine && live.state == view.name && duration > 0.0f && !engine.isFrozen();
+    running = machine && live.state == view.name && duration > 0.0f && !engine.editing().isFrozen();
     playAt = view.scrub;
     if (running)
       playAt =
@@ -326,7 +326,7 @@ private:
   // The preview character at the playhead, while the game is frozen (editing or paused) and the ruler was used for
   // this state; a blend shows its first clip at that point of the cycle
   void pose() {
-    if (view.posing && (view.posingOwner != owner || !engine.isFrozen() || empty || view.preview < 0))
+    if (view.posing && (view.posingOwner != owner || !engine.editing().isFrozen() || empty || view.preview < 0))
       view.posing = false;
     if (view.posing) {
       const std::string clip = clipOf(state);

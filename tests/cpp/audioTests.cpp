@@ -81,7 +81,7 @@ Uint32 SDLCALL readSecondAndResume(void *data, SDL_TimerID, Uint32);
 // over 350 ms): wait for the freeze itself, then let the sound stand (or play) 200 ms more
 Uint32 SDLCALL readFirst(void *data, SDL_TimerID, Uint32) {
   auto *probe = static_cast<FrozenProbe *>(data);
-  if (!probe->game->isFrozen() && ++probe->waits < 300)
+  if (!probe->game->editing().isFrozen() && ++probe->waits < 300)
     return 10; // again in 10 ms, up to 3 s
   if (!probe->settled) {
     probe->settled = true; // frozen at the start of a frame; the audio stops later in that frame
@@ -97,10 +97,10 @@ Uint32 SDLCALL readSecondAndResume(void *data, SDL_TimerID, Uint32) {
   auto *probe = static_cast<FrozenProbe *>(data);
   Engine &game = *probe->game;
   probe->second = cursor(game, probe->watch);
-  probe->frozen = game.isFrozen();
+  probe->frozen = game.editing().isFrozen();
   probe->effectsRunning = audio(game).isBusRunning(AudioSystem::Bus::Effects);
   probe->musicRunning = audio(game).isBusRunning(AudioSystem::Bus::Music);
-  game.resume();
+  game.editing().resume();
   probe->stage = 2;
   return 0;
 }
@@ -112,13 +112,13 @@ void checkFrozen(Engine &engine, testing::Steps &steps, std::shared_ptr<FrozenPr
   probe->game = game;
   steps.until([=] { return cursor(*game, probe->watch) > 0; }, "the sound plays", kFrames);
   steps.step(0, [=] {
-    game->pause();
+    game->editing().pause();
     SDL_AddTimer(50, readFirst, probe.get()); // and that one schedules the second reading
   });
   steps.until([=] { return probe->stage == 2; }, "the probe resumed the game", kFrames);
   steps.step(0, [=] {
     CHECK(probe->frozen);
-    CHECK(!game->isFrozen());
+    CHECK(!game->editing().isFrozen());
     CHECK(probe->first > 0);
     if (stands) {
       CHECK_EQ(probe->second, probe->first);
@@ -152,11 +152,11 @@ TEST_CASE(audio_effects_pause_with_toggle) {
 }
 
 TEST_CASE(audio_effects_pause_with_editor_pause) {
-  engine.play(); // a test under way, then Pause freezes it (PlayMode::Paused)
+  engine.editing().play(); // a test under way, then Pause freezes it (PlayMode::Paused)
   auto probe = std::make_shared<FrozenProbe>();
   Engine *game = &engine;
   steps.step(2, [game, probe] {
-    CHECK(game->getPlayMode() == Engine::PlayMode::Testing);
+    CHECK(game->editing().playMode() == EngineEditing::PlayMode::Testing);
     probe->watch.handle = game->sound().play(kSound);
     CHECK(probe->watch.handle != 0);
   });
@@ -195,7 +195,7 @@ TEST_CASE(audio_music_pauses_with_editor_freeze_option_off) {
 
 TEST_CASE(audio_music_pauses_with_editor_pause_option_off) {
   engine.sound().setMusicPausesWithGame(false);
-  engine.play();
+  engine.editing().play();
   auto probe = std::make_shared<FrozenProbe>();
   probe->watch.music = true;
   Engine *game = &engine;
@@ -217,7 +217,7 @@ TEST_CASE(audio_music_pauses_with_toggle) {
 
 TEST_CASE(audio_music_pauses_with_editor_pause) {
   engine.sound().setMusicPausesWithGame(true);
-  engine.play();
+  engine.editing().play();
   auto probe = std::make_shared<FrozenProbe>();
   probe->watch.music = true;
   Engine *game = &engine;

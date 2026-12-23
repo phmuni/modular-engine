@@ -38,7 +38,7 @@ std::string MaterialFiles::savePart(Engine &engine, Entity entity, int part, con
   }
   if (!resourceSystem.saveMaterialFile(handle, savePath))
     return {};
-  engine.beginCheckpoint();
+  engine.editing().beginCheckpoint();
   if (!GameEntity(engine, entity).setMaterial(savePath, part))
     return {};
   return savePath;
@@ -48,7 +48,7 @@ void MaterialFiles::drawSaveDialog(Engine &engine) {
   constexpr const char *kTitle = "Save as material file";
   if (m_save.request) {
     m_save.request = false;
-    if (!engine.isTesting())
+    if (!engine.editing().isTesting())
       ImGui::OpenPopup(kTitle);
   }
   if (!ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
@@ -105,7 +105,7 @@ void MaterialFiles::applyTextureSet(Engine &engine, Entity entity, int part, con
   const std::string file = resourceSystem.materialFilePath(model->materialHandles[static_cast<size_t>(part)]);
 
   if (file.empty()) {
-    engine.beginCheckpoint();
+    engine.editing().beginCheckpoint();
     applyPreparedTextureSet(resourceSystem, entity, part, prep);
   } else {
     // One undo step in AssetHistory for the whole fill
@@ -116,8 +116,8 @@ void MaterialFiles::applyTextureSet(Engine &engine, Entity entity, int part, con
     m_dirty.insert(file);
     edit.after = resourceSystem.materialFileJson(file);
     edit.dirtyAfter = true;
-    m_history.push(std::move(edit), engine.undoSequence());
-    engine.clearRedo();
+    m_history.push(std::move(edit), engine.editing().undoSequence());
+    engine.editing().clearRedo();
   }
   renderSystem.markBatchesDirty();
 
@@ -139,7 +139,7 @@ void MaterialFiles::drawTextureSetPicker(Engine &engine) {
   constexpr const char *kTitle = "Choose texture set";
   if (m_picker.request) {
     m_picker.request = false;
-    if (!engine.isTesting())
+    if (!engine.editing().isTesting())
       ImGui::OpenPopup(kTitle);
   }
   if (!ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize))

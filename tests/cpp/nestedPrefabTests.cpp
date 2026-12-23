@@ -317,9 +317,9 @@ TEST_CASE(nested_prefab_apply_to_inner_and_outer_with_undo) {
     engine.get<Model>(named(engine, state->a, "Handle")).opacity = 0.3f;
 
     // Apply on the nested root writes the door file only
-    engine.beginCheckpoint();
+    engine.editing().beginCheckpoint();
     CHECK(serializer.applyInstance(doorA));
-    engine.endCheckpoint();
+    engine.editing().endCheckpoint();
     CHECK_EQ(readText(state->files.house), state->houseBefore);
     CHECK(readText(state->files.door) != state->doorBefore);
     const json door = readJson(state->files.door);
@@ -328,8 +328,8 @@ TEST_CASE(nested_prefab_apply_to_inner_and_outer_with_undo) {
     CHECK_EQ(serializer.enclosingInstance(doorA), state->a);                     // still part of the house instance
     CHECK_NEAR(opacity(engine, named(engine, state->b, "Handle")), 0.3f, 1e-5f); // the other house follows
     CHECK_NEAR(opacity(engine, named(engine, state->b, "Door")), 0.5f, 1e-5f);   // its own house override holds
-    CHECK(engine.canUndo());
-    engine.undo();
+    CHECK(engine.editing().canUndo());
+    engine.editing().undo();
   });
   steps.step(2, [&engine, state]() {
     // The door file and everything that followed it are back
@@ -338,23 +338,23 @@ TEST_CASE(nested_prefab_apply_to_inner_and_outer_with_undo) {
     CHECK_NEAR(opacity(engine, named(engine, state->b, "Handle")), 1.0f, 1e-5f);
     CHECK_NEAR(opacity(engine, named(engine, state->a, "Handle")), 0.3f, 1e-5f); // the scene's own change is back too
     CHECK_EQ(engine.getSceneSerializer().refreshPrefabs(), size_t(0));
-    CHECK(engine.canRedo());
-    engine.redo();
+    CHECK(engine.editing().canRedo());
+    engine.editing().redo();
   });
   steps.step(2, [&engine, state]() {
     CHECK(readText(state->files.door) != state->doorBefore);
     CHECK_NEAR(opacity(engine, named(engine, state->b, "Handle")), 0.3f, 1e-5f);
     CHECK_EQ(engine.getSceneSerializer().refreshPrefabs(), size_t(0));
-    engine.undo();
+    engine.editing().undo();
   });
   steps.step(2, [&engine, state]() {
     // Apply on the outer root writes the house file: the door's differences become the house's override of it
     auto &serializer = engine.getSceneSerializer();
     CHECK_EQ(readText(state->files.door), state->doorBefore);
     CHECK_NEAR(opacity(engine, named(engine, state->a, "Handle")), 0.3f, 1e-5f);
-    engine.beginCheckpoint();
+    engine.editing().beginCheckpoint();
     CHECK(serializer.applyInstance(state->a));
-    engine.endCheckpoint();
+    engine.editing().endCheckpoint();
     CHECK_EQ(readText(state->files.door), state->doorBefore); // the door file is not touched
     const json house = readJson(state->files.house);
     CHECK_EQ(house["entities"].size(), size_t(3));
@@ -362,14 +362,14 @@ TEST_CASE(nested_prefab_apply_to_inner_and_outer_with_undo) {
     CHECK_NEAR(opacity(engine, named(engine, state->b, "Door")), 0.2f, 1e-5f); // the other house follows
     CHECK_NEAR(opacity(engine, named(engine, state->b, "Handle")), 0.3f, 1e-5f);
     CHECK(serializer.instanceOverrides(state->a).empty());
-    engine.undo();
+    engine.editing().undo();
   });
   steps.step(2, [&engine, state]() {
     CHECK_EQ(readText(state->files.house), state->houseBefore);
     CHECK_NEAR(opacity(engine, named(engine, state->b, "Door")), 0.5f, 1e-5f);
     CHECK_NEAR(opacity(engine, named(engine, state->b, "Handle")), 1.0f, 1e-5f);
     CHECK_EQ(engine.getSceneSerializer().refreshPrefabs(), size_t(0));
-    engine.redo();
+    engine.editing().redo();
   });
   steps.step(2, [&engine, state]() {
     CHECK(readText(state->files.house) != state->houseBefore);

@@ -105,12 +105,12 @@ TEST_CASE(scene_move_moves_the_roots_and_one_undo_restores) {
   // One drag is one undo step: a second move inside a checkpoint, then undo, brings back the first move's place
   steps.step(0, [&engine, sceneId]() {
     auto &editor = editorOf(engine);
-    engine.beginCheckpoint();
+    engine.editing().beginCheckpoint();
     editor.moveSceneRoots(engine, engine.getComponentManager(), *sceneId,
                           glm::translate(glm::mat4(1.0f), glm::vec3(5.0f, 0.0f, 0.0f)));
-    engine.endCheckpoint();
+    engine.editing().endCheckpoint();
   });
-  steps.step(2, [&engine]() { engine.undo(); });
+  steps.step(2, [&engine]() { engine.editing().undo(); });
   steps.step(
       2, [&engine, root, start]() { CHECK_NEAR(engine.tryGet<Transform>(*root)->position.x, *start + 10.0f, 1e-4f); });
 }
@@ -139,20 +139,20 @@ TEST_CASE(world_auto_bounds_follow_the_scene_only_after_an_edit_in_the_editor) {
                 area.margin = 3.0f;
                 world.areas.push_back(area);
                 const std::string parentFile = testing::tempDir("world_auto_follow") + "/parent.json";
-                CHECK(engine.saveScene(parentFile));
-                CHECK(engine.setSceneWorld(parentFile, world, /*recordUndo=*/false));
-                CHECK(engine.saveOpenScene(parentFile));
+                CHECK(engine.editing().saveScene(parentFile));
+                CHECK(engine.editing().setSceneWorld(parentFile, world, /*recordUndo=*/false));
+                CHECK(engine.editing().saveOpenScene(parentFile));
                 auto &editor = editorOf(engine);
                 // A scene loaded as it is: its stored box differs from the scene's, and nothing changes (no dirty
                 // scene)
                 editor.updateAutoBounds(engine);
-                CHECK_NEAR(engine.sceneWorld(parentFile).areas[0].min.x, 0.0f, 1e-5f);
-                CHECK(!engine.isSceneDirty(parentFile));
+                CHECK_NEAR(engine.editing().sceneWorld(parentFile).areas[0].min.x, 0.0f, 1e-5f);
+                CHECK(!engine.editing().isSceneDirty(parentFile));
                 // An edit in the editor (a scene move, as the gizmo makes it) follows into the box
-                engine.beginCheckpoint();
+                engine.editing().beginCheckpoint();
                 editor.moveSceneRoots(engine, engine.getComponentManager(), *sceneId,
                                       glm::translate(glm::mat4(1.0f), glm::vec3(10.0f, 0.0f, 0.0f)));
-                engine.endCheckpoint();
+                engine.editing().endCheckpoint();
               });
   steps.step(0, [&engine]() {
     auto &editor = editorOf(engine);
@@ -161,19 +161,19 @@ TEST_CASE(world_auto_bounds_follow_the_scene_only_after_an_edit_in_the_editor) {
     const auto bounds = engine.sceneBounds(kAreaA);
     CHECK(bounds.has_value());
     if (bounds) {
-      CHECK_NEAR(engine.sceneWorld(activePath).areas[0].min.x, bounds->first.x - 3.0f, 1e-4f);
-      CHECK(engine.sceneWorld(activePath).areas[0].min.x > 9.0f); // followed the move of 10
+      CHECK_NEAR(engine.editing().sceneWorld(activePath).areas[0].min.x, bounds->first.x - 3.0f, 1e-4f);
+      CHECK(engine.editing().sceneWorld(activePath).areas[0].min.x > 9.0f); // followed the move of 10
     }
-    CHECK(engine.isSceneDirty(activePath)); // Save writes the box
-    engine.undo();                          // the move undone: the scene is as it was loaded
+    CHECK(engine.editing().isSceneDirty(activePath)); // Save writes the box
+    engine.editing().undo();                          // the move undone: the scene is as it was loaded
   });
   steps.step(2, [&engine]() {
     auto &editor = editorOf(engine);
-    CHECK(!engine.isSceneDirty(kAreaA));
+    CHECK(!engine.editing().isSceneDirty(kAreaA));
     editor.updateAutoBounds(engine); // the scene just stopped being dirty: its box follows it back
     const auto bounds = engine.sceneBounds(kAreaA);
     if (bounds)
-      CHECK_NEAR(engine.sceneWorld(engine.activeScene()).areas[0].min.x, bounds->first.x - 3.0f, 1e-4f);
+      CHECK_NEAR(engine.editing().sceneWorld(engine.activeScene()).areas[0].min.x, bounds->first.x - 3.0f, 1e-4f);
   });
 }
 
@@ -199,9 +199,9 @@ TEST_CASE(world_auto_bounds_ignore_a_script_moving_the_scene_while_testing) {
                 area.margin = 3.0f;
                 world.areas.push_back(area);
                 const std::string parentFile = testing::tempDir("world_auto_play") + "/parent.json";
-                CHECK(engine.saveScene(parentFile));
-                CHECK(engine.setSceneWorld(parentFile, world, /*recordUndo=*/false));
-                CHECK(engine.saveOpenScene(parentFile));
+                CHECK(engine.editing().saveScene(parentFile));
+                CHECK(engine.editing().setSceneWorld(parentFile, world, /*recordUndo=*/false));
+                CHECK(engine.editing().saveOpenScene(parentFile));
                 for (Entity entity : engine.getEntityManager().entitiesOf(sceneId))
                   if (!engine.getComponentManager().has<Parent>(entity) && engine.tryGet<Transform>(entity)) {
                     *root = entity;
@@ -209,9 +209,9 @@ TEST_CASE(world_auto_bounds_ignore_a_script_moving_the_scene_while_testing) {
                   }
                 CHECK(*root != -1);
               });
-  steps.step(0, [&engine]() { engine.play(); });
+  steps.step(0, [&engine]() { engine.editing().play(); });
   steps.step(2, [&engine, root]() {
-    CHECK(engine.isTesting());
+    CHECK(engine.editing().isTesting());
     Transform *transform = engine.tryGet<Transform>(*root);
     CHECK(transform != nullptr);
     if (!transform)
@@ -219,15 +219,15 @@ TEST_CASE(world_auto_bounds_ignore_a_script_moving_the_scene_while_testing) {
     transform->position.x += 10.0f; // what a script does while testing
     auto &editor = editorOf(engine);
     editor.updateAutoBounds(engine);
-    CHECK_NEAR(engine.sceneWorld(engine.activeScene()).areas[0].min.x, 0.0f, 1e-5f);
-    engine.stop();
+    CHECK_NEAR(engine.editing().sceneWorld(engine.activeScene()).areas[0].min.x, 0.0f, 1e-5f);
+    engine.editing().stop();
   });
   steps.step(2, [&engine]() {
-    CHECK(!engine.isTesting());
+    CHECK(!engine.editing().isTesting());
     auto &editor = editorOf(engine);
     editor.updateAutoBounds(engine);
-    CHECK_NEAR(engine.sceneWorld(engine.activeScene()).areas[0].min.x, 0.0f, 1e-5f);
-    CHECK(!engine.isSceneDirty(engine.activeScene())); // still clean after Stop
+    CHECK_NEAR(engine.editing().sceneWorld(engine.activeScene()).areas[0].min.x, 0.0f, 1e-5f);
+    CHECK(!engine.editing().isSceneDirty(engine.activeScene())); // still clean after Stop
   });
 }
 
@@ -254,16 +254,16 @@ TEST_CASE(world_manual_bounds_do_not_follow_the_scene) {
                 area.autoBounds = false;
                 world.areas.push_back(area);
                 const std::string parentFile = testing::tempDir("world_manual_stay") + "/parent.json";
-                CHECK(engine.saveScene(parentFile));
-                CHECK(engine.setSceneWorld(parentFile, world, /*recordUndo=*/false));
-                CHECK(engine.saveOpenScene(parentFile));
+                CHECK(engine.editing().saveScene(parentFile));
+                CHECK(engine.editing().setSceneWorld(parentFile, world, /*recordUndo=*/false));
+                CHECK(engine.editing().saveOpenScene(parentFile));
                 auto &editor = editorOf(engine);
                 editor.moveSceneRoots(engine, engine.getComponentManager(), *sceneId,
                                       glm::translate(glm::mat4(1.0f), glm::vec3(10.0f, 0.0f, 0.0f)));
                 editor.updateAutoBounds(engine);
-                CHECK_NEAR(engine.sceneWorld(parentFile).areas[0].min.x, 0.0f, 1e-5f);
-                CHECK_NEAR(engine.sceneWorld(parentFile).areas[0].max.x, 1.0f, 1e-5f);
-                CHECK(!engine.isSceneDirty(parentFile));
+                CHECK_NEAR(engine.editing().sceneWorld(parentFile).areas[0].min.x, 0.0f, 1e-5f);
+                CHECK_NEAR(engine.editing().sceneWorld(parentFile).areas[0].max.x, 1.0f, 1e-5f);
+                CHECK(!engine.editing().isSceneDirty(parentFile));
               });
 }
 
@@ -320,13 +320,13 @@ TEST_CASE(world_pin_keeps_an_area_loaded_until_unpinned) {
     CHECK_EQ(areas.size(), size_t(3));
     for (const StreamingArea &area : areas) {
       CHECK(area.state == StreamingState::Unloaded);
-      CHECK(!engine.isStreamingAreaPinned(area.scene));
+      CHECK(!engine.editing().isStreamingAreaPinned(area.scene));
     }
     editor.loadAndPinArea(engine, kPinnedScene);
   });
   steps.until([&engine]() { return stateNamed(engine, "area_a") == StreamingState::Loaded; }, "area A to load", 120,
               [&engine]() {
-                CHECK(engine.isStreamingAreaPinned(kPinnedScene));
+                CHECK(engine.editing().isStreamingAreaPinned(kPinnedScene));
                 CHECK(sceneOpen(engine, kPinnedScene));
               });
   steps.step(60, [&engine]() { CHECK(stateNamed(engine, "area_a") == StreamingState::Loaded); }); // kept while pinned
@@ -479,17 +479,17 @@ TEST_CASE(world_removed_pinned_area_is_not_pinned_when_added_back) {
   steps.step(0, [&engine]() {
     const std::string file = writeTestWorld("world_pin_prune", "");
     CHECK(engine.streaming().start(file));
-    engine.pinStreamingArea(kAreaA, true);
-    CHECK(engine.isStreamingAreaPinned(kAreaA));
-    StreamingWorld world = engine.streamingWorld();
+    engine.editing().pinStreamingArea(kAreaA, true);
+    CHECK(engine.editing().isStreamingAreaPinned(kAreaA));
+    StreamingWorld world = engine.editing().streamingWorld();
     const std::vector<StreamingArea> saved = world.areas;
     world.areas.clear();
     std::string error;
-    CHECK(engine.setStreamingWorld(world, &error));
-    CHECK(!engine.isStreamingAreaPinned(kAreaA));
+    CHECK(engine.editing().setStreamingWorld(world, &error));
+    CHECK(!engine.editing().isStreamingAreaPinned(kAreaA));
     world.areas = saved;
-    CHECK(engine.setStreamingWorld(world, &error));
-    CHECK(!engine.isStreamingAreaPinned(kAreaA));
+    CHECK(engine.editing().setStreamingWorld(world, &error));
+    CHECK(!engine.editing().isStreamingAreaPinned(kAreaA));
   });
 }
 
@@ -498,9 +498,9 @@ TEST_CASE(world_starting_another_world_forgets_the_pins) {
   steps.step(0, [&engine]() {
     const std::string file = writeTestWorld("world_pin_other", "");
     CHECK(engine.streaming().start(file));
-    engine.pinStreamingArea(kAreaA, true);
+    engine.editing().pinStreamingArea(kAreaA, true);
     CHECK(engine.streaming().start(kWorldFile));
-    CHECK(!engine.isStreamingAreaPinned(kAreaA));
+    CHECK(!engine.editing().isStreamingAreaPinned(kAreaA));
   });
 }
 
@@ -536,26 +536,26 @@ TEST_CASE(area_move_carries_its_content_and_one_undo_restores_both) {
                 area.max = glm::vec3(1.0f);
                 world.areas.push_back(area);
                 *parentFile = testing::tempDir("area_move_content") + "/parent.json";
-                CHECK(engine.saveScene(*parentFile));
-                CHECK(engine.setSceneWorld(*parentFile, world, /*recordUndo=*/false));
-                CHECK(engine.saveOpenScene(*parentFile));
+                CHECK(engine.editing().saveScene(*parentFile));
+                CHECK(engine.editing().setSceneWorld(*parentFile, world, /*recordUndo=*/false));
+                CHECK(engine.editing().saveOpenScene(*parentFile));
                 // Two drag frames of one drag (the gizmo's checkpoint)
                 auto &editor = editorOf(engine);
-                engine.beginCheckpoint();
+                engine.editing().beginCheckpoint();
                 CHECK(editor.moveAreaWithContent(engine, engine.getComponentManager(), 0, glm::vec3(4.0f, 0.0f, 0.0f)));
                 CHECK(editor.moveAreaWithContent(engine, engine.getComponentManager(), 0, glm::vec3(6.0f, 0.0f, 0.0f)));
-                engine.endCheckpoint();
+                engine.editing().endCheckpoint();
                 CHECK_NEAR(engine.tryGet<Transform>(*root)->position.x, *start + 10.0f, 1e-4f);
-                CHECK_NEAR(engine.sceneWorld(*parentFile).areas[0].min.x, 10.0f, 1e-4f);
-                CHECK_NEAR(engine.sceneWorld(*parentFile).areas[0].max.x, 11.0f, 1e-4f);
-                CHECK(engine.isSceneDirty(*parentFile));
-                CHECK(engine.isSceneDirty(kAreaA));
+                CHECK_NEAR(engine.editing().sceneWorld(*parentFile).areas[0].min.x, 10.0f, 1e-4f);
+                CHECK_NEAR(engine.editing().sceneWorld(*parentFile).areas[0].max.x, 11.0f, 1e-4f);
+                CHECK(engine.editing().isSceneDirty(*parentFile));
+                CHECK(engine.editing().isSceneDirty(kAreaA));
               });
-  steps.step(0, [&engine]() { engine.undo(); });
+  steps.step(0, [&engine]() { engine.editing().undo(); });
   steps.step(2, [&engine, root, start, parentFile]() {
     CHECK_NEAR(engine.tryGet<Transform>(*root)->position.x, *start, 1e-4f);
-    CHECK_NEAR(engine.sceneWorld(*parentFile).areas[0].min.x, 0.0f, 1e-4f);
-    CHECK(!engine.isSceneDirty(*parentFile));
-    CHECK(!engine.isSceneDirty(kAreaA));
+    CHECK_NEAR(engine.editing().sceneWorld(*parentFile).areas[0].min.x, 0.0f, 1e-4f);
+    CHECK(!engine.editing().isSceneDirty(*parentFile));
+    CHECK(!engine.editing().isSceneDirty(kAreaA));
   });
 }

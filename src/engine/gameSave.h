@@ -41,7 +41,8 @@ public:
   bool write();
 
 private:
-  friend class Engine;     // autosaves each frame and when the game quits
+  friend class Engine; // autosaves each frame and when the game quits
+  friend class EngineEditing;
   friend class GameEntity; // GameEntity::setSavedState and savedState
 
   // The name scenes have in save slots: the active scene's file, relative to the executable's folder ("" for none)

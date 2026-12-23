@@ -49,10 +49,10 @@ TEST_CASE(editor_asks_before_quitting_with_unsaved_changes) {
   steps.step(0, [&engine, &editor] {
     CHECK(!editor.askBeforeQuit(engine)); // nothing to lose: closes at once
     CHECK(!editor.quitPromptOpen());
-    engine.beginCheckpoint();
+    engine.editing().beginCheckpoint();
     CHECK(engine.find("Child").setParent(engine.find("Parent")));
-    engine.endCheckpoint();
-    CHECK(engine.isSceneDirty());
+    engine.editing().endCheckpoint();
+    CHECK(engine.editing().isSceneDirty());
     CHECK(editor.askBeforeQuit(engine)); // stays open and asks
     CHECK(editor.quitPromptOpen());
   });
@@ -61,7 +61,7 @@ TEST_CASE(editor_asks_before_quitting_with_unsaved_changes) {
       engine.captureScreenshot(path, 0.0f, false);
   });
   steps.step(3, [&engine, &editor] {
-    CHECK(engine.saveAllScenes());
+    CHECK(engine.editing().saveAllScenes());
     CHECK(!editor.askBeforeQuit(engine));
     engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false);
   });

@@ -105,13 +105,13 @@ TEST_CASE(joint_handle_drag_of_the_anchor_is_one_undo_step) {
   });
   steps.step(2, [&engine, door]() {
     // One drag: the anchor moves over several frames' gizmo changes and ends at the release, as one step
-    engine.beginCheckpoint();
+    engine.editing().beginCheckpoint();
     engine.getComponentManager().get<Joint>(door->id()).anchor = glm::vec3(0.5f, 0.0f, 0.0f);
     engine.getComponentManager().get<Joint>(door->id()).anchor = glm::vec3(0.5f, 0.25f, 0.0f);
-    engine.endCheckpoint();
+    engine.editing().endCheckpoint();
     CHECK_NEAR(engine.getComponentManager().get<Joint>(door->id()).anchor.y, 0.25f, 1e-5f);
   });
-  steps.step(2, [&engine]() { engine.undo(); });
+  steps.step(2, [&engine]() { engine.editing().undo(); });
   steps.step(4, [&engine, door]() {
     const glm::vec3 anchor = engine.getComponentManager().get<Joint>(door->id()).anchor;
     CHECK_NEAR(anchor.x, 0.0f, 1e-5f);

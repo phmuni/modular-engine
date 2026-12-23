@@ -81,7 +81,7 @@ void renderWorldChoice(Engine &engine, ComponentManager &componentManager, const
       edited.unloadDistance = std::max(unloadD, loadD + 0.1f);
   }
   if (edited != scene.world)
-    engine.setSceneWorld(scene.path, edited);
+    engine.editing().setSceneWorld(scene.path, edited);
 }
 } // namespace
 
@@ -98,7 +98,7 @@ void EditorUISystem::selectSceneArea(int index) {
 }
 
 bool EditorUISystem::createNewArea(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
-  if (engine.isTesting())
+  if (engine.editing().isTesting())
     return false;
   EntityManager &entities = engine.getEntityManager();
   const EntityManager::Scene *active = entities.findScene(entities.activeScene());
@@ -138,7 +138,7 @@ bool EditorUISystem::createNewArea(Engine &engine, SystemManager &systemManager,
 
 bool EditorUISystem::addSceneArea(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
                                   const std::string &scenePath) {
-  if (engine.isTesting())
+  if (engine.editing().isTesting())
     return false;
   const EntityManager &entities = engine.getEntityManager();
   const EntityManager::Scene *active = entities.findScene(entities.activeScene());
@@ -177,7 +177,7 @@ bool EditorUISystem::addSceneArea(Engine &engine, SystemManager &systemManager, 
     area.max = centre + glm::vec3(5.0f);
   }
   edited.areas.push_back(area);
-  if (!engine.setSceneWorld(active->path, edited))
+  if (!engine.editing().setSceneWorld(active->path, edited))
     return false;
   selectSceneArea(static_cast<int>(edited.areas.size()) - 1);
   return true;
@@ -219,7 +219,7 @@ void EditorUISystem::moveSceneRoots(Engine &engine, ComponentManager &componentM
 // it in place), and what changed this frame is applied to the roots; a drag is one undo step (beginEditTracking).
 void EditorUISystem::renderSceneGizmo(Engine &engine, SystemManager &systemManager,
                                       ComponentManager &componentManager) {
-  if (!sceneSelected(engine) || engine.isTesting() || !m_viewForEditor)
+  if (!sceneSelected(engine) || engine.editing().isTesting() || !m_viewForEditor)
     return;
   const EntityManager::Scene *scene = sceneWithId(engine, m_selectedSceneId);
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
@@ -278,11 +278,11 @@ void EditorUISystem::renderSceneSection(Engine &engine, SystemManager &systemMan
   if (!scene)
     return;
   auto &entityManager = engine.getEntityManager();
-  const bool testing = engine.isTesting();
+  const bool testing = engine.editing().isTesting();
   const bool active = entityManager.activeScene() == scene->id;
   const std::string name = scene->path.empty() ? std::string("untitled") : baseName(scene->path);
   ImGui::TextDisabled("Scene");
-  ImGui::Text("%s%s", name.c_str(), engine.isSceneDirty(scene->path) ? " *" : "");
+  ImGui::Text("%s%s", name.c_str(), engine.editing().isSceneDirty(scene->path) ? " *" : "");
   if (!scene->path.empty())
     ImGui::TextDisabled("%s", scene->path.c_str());
   ImGui::Text("%zu entities%s", entityManager.entitiesOf(scene->id).size(),
@@ -301,7 +301,7 @@ void EditorUISystem::renderSceneSection(Engine &engine, SystemManager &systemMan
     if (scene->path.empty()) {
       entityManager.setActiveScene(scene->id); // Save As names the active scene
       m_scenes.askSaveAs();
-    } else if (engine.saveOpenScene(scene->path)) {
+    } else if (engine.editing().saveOpenScene(scene->path)) {
       m_scenes.remember(scene->path);
     }
   }
@@ -336,7 +336,7 @@ void EditorUISystem::renderSceneSection(Engine &engine, SystemManager &systemMan
 void EditorUISystem::renderEnvironmentSection(Engine &engine, SystemManager &systemManager,
                                               ComponentManager &componentManager) {
   const EntityManager &entities = engine.getEntityManager();
-  const bool testing = engine.isTesting();
+  const bool testing = engine.editing().isTesting();
   ImGui::TextDisabled("Environment");
   ImGui::Separator();
 
@@ -461,7 +461,7 @@ void EditorUISystem::renderSceneAreaSection(Engine &engine) {
   }
 
   if (area.load == AreaLoadMode::Distance) {
-    bool pinned = engine.isStreamingAreaPinned(area.scene);
+    bool pinned = engine.editing().isStreamingAreaPinned(area.scene);
     if (ImGui::Checkbox("Pinned (stays loaded)##areaProp", &pinned))
       setAreaPinned(engine, area.scene, pinned);
 
@@ -635,7 +635,7 @@ void EditorUISystem::renderSceneAreaSection(Engine &engine) {
   ImGui::SetItemTooltip("Takes the area out of the scene; its file stays");
 
   if (edited != active->world)
-    engine.setSceneWorld(active->path, edited);
+    engine.editing().setSceneWorld(active->path, edited);
 }
 
 void EditorUISystem::drawVolumetricFog(VolumetricFog &fog) {

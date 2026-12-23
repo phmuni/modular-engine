@@ -5,14 +5,12 @@
 #include "components/farModel.h"
 #include "components/hidden.h"
 #include "components/model.h"
-#include "components/name.h"
 #include "components/parent.h"
 #include "components/transform.h"
 #include "engine/engine.h"
 #include "rendering/farModelBaker.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
-#include "systems/app/cameraSystem.h"
 #include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/sceneSerializer.h"
@@ -98,7 +96,7 @@ std::vector<Entity> Engine::farModelParts(Entity entity) {
   const auto &resources = m_systemManager.getSystem<ResourceSystem>();
   m_componentManager.forEachComponent<Model>([&](Entity each, Model &model) {
     if (has<FarModel>(each) || has<Hidden>(each) || !has<Transform>(each) || model.opacity < 0.99f ||
-        (group == -1 && m_entityManager.sceneOf(each) != scene) || !isStaticModel(each) ||
+        (group == -1 && m_entityManager.sceneOf(each) != scene) || !m_editing.isStaticModel(each) ||
         const_cast<ResourceSystem &>(resources).getMesh(model.meshHandle).isSkinned())
       return;
     if (group != -1) {
@@ -155,37 +153,37 @@ uint64_t Engine::farModelHash(Entity entity, const std::vector<Entity> &parts) {
   return hash & ((1ull << 52) - 1);
 }
 
-std::vector<Entity> Engine::farModelStandsFor(Entity entity) {
-  if (!m_entityManager.isAlive(entity) || !has<FarModel>(entity))
+std::vector<Entity> EngineEditing::farModelStandsFor(Entity entity) {
+  if (!m_engine.m_entityManager.isAlive(entity) || !m_engine.has<FarModel>(entity))
     return {};
-  return farModelParts(entity);
+  return m_engine.farModelParts(entity);
 }
 
-bool Engine::isFarModelStale(Entity entity) {
-  if (!m_entityManager.isAlive(entity) || !has<FarModel>(entity) || !has<Transform>(entity))
+bool EngineEditing::isFarModelStale(Entity entity) {
+  if (!m_engine.m_entityManager.isAlive(entity) || !m_engine.has<FarModel>(entity) || !m_engine.has<Transform>(entity))
     return false;
-  if (!farModelOf(entity).loaded)
+  if (!m_engine.farModelOf(entity).loaded)
     return false; // not loaded: no telling
-  return get<FarModel>(entity).bakedHash != farModelHash(entity, farModelParts(entity));
+  return m_engine.get<FarModel>(entity).bakedHash != m_engine.farModelHash(entity, m_engine.farModelParts(entity));
 }
 
-bool Engine::startFarModelBake(Entity entity) {
-  if (m_farModelBake)
+bool EngineEditing::startFarModelBake(Entity entity) {
+  if (m_engine.m_farModelBake)
     return false;
   if (isTesting()) {
     LOG_W("[FarModel] Not while the game is testing in the editor: stop it first");
     return false;
   }
-  if (!m_entityManager.isAlive(entity) || !has<FarModel>(entity) || !has<Transform>(entity))
+  if (!m_engine.m_entityManager.isAlive(entity) || !m_engine.has<FarModel>(entity) || !m_engine.has<Transform>(entity))
     return false;
-  const std::vector<Entity> parts = farModelParts(entity);
+  const std::vector<Entity> parts = m_engine.farModelParts(entity);
   if (parts.empty()) {
     LOG_W("[FarModel] Entity %d has no static model to stand for%s", entity,
-          get<FarModel>(entity).area.empty() ? "" : ": load its area first");
+          m_engine.get<FarModel>(entity).area.empty() ? "" : ": load its area first");
     return false;
   }
-  auto &resources = m_systemManager.getSystem<ResourceSystem>();
-  const FarModel &far = get<FarModel>(entity);
+  auto &resources = m_engine.m_systemManager.getSystem<ResourceSystem>();
+  const FarModel &far = m_engine.get<FarModel>(entity);
   FarModelSource source;
   source.detail = far.detail;
   source.textureSize = far.textureSize;
@@ -228,11 +226,11 @@ bool Engine::startFarModelBake(Entity entity) {
     return found->second;
   };
 
-  auto bake = std::make_shared<FarModelBake>();
-  const glm::mat4 toLocal = glm::inverse(TransformSystem::calculateModelMatrix(get<Transform>(entity)));
+  auto bake = std::make_shared<Engine::FarModelBake>();
+  const glm::mat4 toLocal = glm::inverse(TransformSystem::calculateModelMatrix(m_engine.get<Transform>(entity)));
   std::map<std::tuple<uint32_t, std::vector<uint32_t>, std::vector<uint8_t>>, size_t> kinds;
   for (Entity part : parts) {
-    const Model &model = get<Model>(part);
+    const Model &model = m_engine.get<Model>(part);
     const Mesh &mesh = resources.getMesh(model.meshHandle);
     if (!mesh.isLoaded() || model.materialHandles.empty())
       continue;
@@ -261,11 +259,12 @@ bool Engine::startFarModelBake(Entity entity) {
       source.kinds.push_back(std::move(kind));
     }
     bake->trianglesBefore += source.kinds[found->second].indices.size() / 3;
-    source.instances.push_back({found->second, toLocal * TransformSystem::calculateModelMatrix(get<Transform>(part))});
+    source.instances.push_back(
+        {found->second, toLocal * TransformSystem::calculateModelMatrix(m_engine.get<Transform>(part))});
   }
 
   bake->entity = entity;
-  bake->hash = farModelHash(entity, parts);
+  bake->hash = m_engine.farModelHash(entity, parts);
   bake->models = static_cast<int>(parts.size());
   bake->start = std::chrono::steady_clock::now();
   // A name of its own for each, since the one before may still be drawn, or come back with an undo
@@ -275,7 +274,7 @@ bool Engine::startFarModelBake(Entity entity) {
   for (int number = 1; stem.empty(); ++number) {
     const std::string candidate = "models/far/far_" + std::to_string(number);
     bool taken = false;
-    m_componentManager.forEachComponent<FarModel>(
+    m_engine.m_componentManager.forEachComponent<FarModel>(
         [&](Entity, FarModel &other) { taken = taken || other.bakedPath.rfind(candidate + "_", 0) == 0; });
     std::error_code error;
     for (const auto &file : std::filesystem::directory_iterator(EngineConfig::resolveAsset("models/far"), error))
@@ -295,21 +294,22 @@ bool Engine::startFarModelBake(Entity entity) {
   bake->done =
       std::async(std::launch::async, [source = std::move(source), file = EngineConfig::resolveAsset(bake->path)] {
         const FarModelResult result = makeFarModel(source);
-        return FarModelBake::Done{writeFarModel(file, result), result.indices.size() / 3};
+        return Engine::FarModelBake::Done{writeFarModel(file, result), result.indices.size() / 3};
       });
-  m_farModelBake = std::move(bake);
+  m_engine.m_farModelBake = std::move(bake);
   return true;
 }
 
-bool Engine::isBakingFarModel() const { return m_farModelBake != nullptr; }
+bool EngineEditing::isBakingFarModel() const { return m_engine.m_farModelBake != nullptr; }
 
 bool Engine::finishFarModelBake() {
   const std::shared_ptr<FarModelBake> bake = std::move(m_farModelBake);
   m_farModelBake.reset();
   const FarModelBake::Done done = bake->done.get();
   const Entity entity = bake->entity;
-  if (isTesting() || !m_entityManager.isAlive(entity) || !has<FarModel>(entity) || !has<Transform>(entity)) {
-    LOG_W("[FarModel] The bake was stopped: %s", isTesting() ? "the game started" : "what it was for is gone");
+  if (m_editing.isTesting() || !m_entityManager.isAlive(entity) || !has<FarModel>(entity) || !has<Transform>(entity)) {
+    LOG_W("[FarModel] The bake was stopped: %s",
+          m_editing.isTesting() ? "the game started" : "what it was for is gone");
     std::error_code error;
     std::filesystem::remove(EngineConfig::resolveAsset(bake->path), error);
     return false;
@@ -319,9 +319,9 @@ bool Engine::finishFarModelBake() {
     return false;
   }
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
-  const bool undoable = m_playMode == PlayMode::Editing && !hasOpenCheckpoint();
+  const bool undoable = m_editing.m_playMode == EngineEditing::PlayMode::Editing && !m_editing.hasOpenCheckpoint();
   if (undoable)
-    beginCheckpoint();
+    m_editing.beginCheckpoint();
   FarModel &far = get<FarModel>(entity);
   const std::string before = far.bakedPath;
   far.bakedPath = bake->path;
@@ -335,9 +335,9 @@ bool Engine::finishFarModelBake() {
     m_componentManager.removeComponent<Model>(entity);
   m_componentManager.addInPlace<Model>(entity) = std::move(model);
   m_systemManager.getSystem<RenderSystem>().markBatchesDirty();
-  m_dirtyValid = false;
+  m_editing.contentsChanged();
   if (undoable)
-    endCheckpoint();
+    m_editing.endCheckpoint();
 
   // The files of other times; those of now may come back with an undo
   const std::filesystem::path made(EngineConfig::resolveAsset(bake->path));
@@ -361,10 +361,10 @@ bool Engine::finishFarModelBake() {
   return true;
 }
 
-bool Engine::bakeFarModel(Entity entity) {
-  if (m_farModelBake)
-    finishFarModelBake();
-  return startFarModelBake(entity) && finishFarModelBake();
+bool EngineEditing::bakeFarModel(Entity entity) {
+  if (m_engine.m_farModelBake)
+    m_engine.finishFarModelBake();
+  return startFarModelBake(entity) && m_engine.finishFarModelBake();
 }
 
 void Engine::updateFarModels() {

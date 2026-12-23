@@ -306,7 +306,7 @@ void EditorUISystem::ModelInspector::drawCulling() {
 }
 
 void EditorUISystem::ModelInspector::drawStatic() {
-  const bool isStatic = engine.isStaticModel(entity);
+  const bool isStatic = engine.editing().isStaticModel(entity);
   modeCombo("Static", isStatic ? "Auto (static)" : "Auto (moves)", &Model::staticMode,
             "Whether baked lighting sees it: light bounces off it, and it blocks light.\n"
             "Auto: yes, unless it has a script, an animation, a moving body... or hangs from something\n"
@@ -368,7 +368,7 @@ void EditorUISystem::ModelInspector::drawPart(int part) {
 
   bool visible = model.isPartVisible(part);
   if (ImGui::Checkbox("Visible", &visible)) {
-    engine.beginCheckpoint();
+    engine.editing().beginCheckpoint();
     engine.entity(entity).setVisible(visible, part);
   }
   if (ImGui::IsItemHovered())
@@ -398,7 +398,7 @@ void EditorUISystem::ModelInspector::drawMaterial(int part) {
   } else if (!source.empty()) {
     ImGui::TextDisabled("This entity's own copy of the file (its changes are saved in the scene)");
     if (ImGui::Button("Use the file again")) {
-      engine.beginCheckpoint();
+      engine.editing().beginCheckpoint();
       GameEntity(engine, entity).setMaterial(source, part);
     }
     if (ImGui::IsItemHovered())
@@ -437,7 +437,7 @@ void EditorUISystem::ModelInspector::drawMaterialFile(int part, const std::strin
   }
   ImGui::SameLine();
   if (ImGui::Button("Make unique")) {
-    engine.beginCheckpoint();
+    engine.editing().beginCheckpoint();
     resources.ensureOwnMaterial(model.materialHandles[part]);
     renderer.markBatchesDirty();
   }
@@ -453,8 +453,8 @@ void EditorUISystem::ModelInspector::revertMaterialFile(const std::string &file)
     return;
   step.after = resources.materialFileJson(file);
   step.dirtyAfter = false;
-  editor.m_assetHistory.push(std::move(step), engine.undoSequence());
-  engine.clearRedo();
+  editor.m_assetHistory.push(std::move(step), engine.editing().undoSequence());
+  engine.editing().clearRedo();
   editor.m_materials.setDirty(file, false);
   renderer.markBatchesDirty();
 }
@@ -476,7 +476,7 @@ void EditorUISystem::ModelInspector::materialField(const char *id, const std::st
   if (clear && ImGui::IsItemHovered())
     ImGui::SetTooltip("Back to the model file's own material");
   if (dropped || (entered && typed != current) || clear) {
-    engine.beginCheckpoint();
+    engine.editing().beginCheckpoint();
     GameEntity(engine, entity).setMaterial(clear ? std::string() : dropped ? *dropped : typed, part);
   }
   ImGui::PopID();
@@ -718,8 +718,8 @@ void EditorUISystem::ModelInspector::closeOtherStep(const std::string &file) {
   }
   const std::string other = history.pending().asset;
   if (history.commitEdit(resources.materialFileJson(other), editor.m_materials.dirty(other), true,
-                         engine.undoSequence()))
-    engine.clearRedo();
+                         engine.editing().undoSequence()))
+    engine.editing().clearRedo();
 }
 
 std::string EditorUISystem::ModelInspector::partName(int part) const {

@@ -2,20 +2,9 @@
 
 #include "engine/engine.h"
 
-#include "components/animationStateMachine.h"
 #include "components/camera.h"
-#include "components/cameraRig.h"
-#include "components/collision.h"
-#include "components/hidden.h"
-#include "components/model.h"
-#include "components/name.h"
-#include "components/parent.h"
-#include "components/particleEmitter.h"
-#include "components/prefabInstance.h"
 #include "components/saveId.h"
-#include "components/tags.h"
 #include "editor/editorUISystem.h"
-#include "editor/sceneFiles.h"
 #include "engine/gameProgress.h"
 #include "engine/loadingScreen.h"
 #include "engine/menu.h"
@@ -24,9 +13,6 @@
 #include "engine/streamingSystem.h"
 #include "foundation/config.h"
 #include "foundation/logger.h"
-#include "foundation/random.h"
-#include "foundation/typeName.h"
-#include "rendering/resources/material.h"
 #include "rendering/resources/textureProcessing.h"
 #include "scripting/scriptSystem.h"
 #include "systems/animation/animationGraph.h"
@@ -36,7 +22,6 @@
 #include "systems/app/timeSystem.h"
 #include "systems/app/windowSystem.h"
 #include "systems/audio/audioSystem.h"
-#include "systems/physics/collisionSystem.h"
 #include "systems/physics/modelQueries.h"
 #include "systems/render/lightSystem.h"
 #include "systems/render/particleSystem.h"
@@ -46,7 +31,6 @@
 #include "systems/scene/saveData.h"
 #include "systems/scene/sceneSerializer.h"
 #include "systems/scene/sceneSystem.h"
-#include "systems/scene/transformSystem.h"
 #include "systems/ui/gameUISystem.h"
 #include <SDL3/SDL_timer.h>
 #include <algorithm>
@@ -90,11 +74,11 @@ bool Engine::loadGameLayer(std::string_view path) {
   const int gameId = m_entityManager.gameSceneId();
   if (gameId != -1) {
     applySavedProgress(gameId);
-    if (!isTesting())
-      markSceneClean(gameId);
+    if (!m_editing.isTesting())
+      m_editing.markSceneClean(gameId);
   }
-  if (!isTesting())
-    clearHistory();
+  if (!m_editing.isTesting())
+    m_editing.clearHistory();
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
   m_systemManager.getSystem<RenderSystem>().prepareSceneShaders(m_componentManager, resources);
   resources.logShaderCompileStats();
@@ -105,15 +89,15 @@ void Engine::unloadGameLayer() {
   const int gameId = m_entityManager.gameSceneId();
   if (gameId == -1)
     return;
-  if (!isTesting()) {
-    m_savedHash.erase(gameId);
-    m_unmarkedScenes.erase(gameId);
+  if (!m_editing.isTesting()) {
+    m_editing.m_savedHash.erase(gameId);
+    m_editing.m_unmarkedScenes.erase(gameId);
   }
   m_systemManager.getSystem<SceneSerializer>().unloadGameLayer();
-  m_dirtyValid = false;
+  m_editing.contentsChanged();
   m_systemManager.getSystem<EditorUISystem>().pruneSelection(m_entityManager);
-  if (!isTesting())
-    clearHistory();
+  if (!m_editing.isTesting())
+    m_editing.clearHistory();
 }
 
 std::vector<std::string> Engine::loadedScenes() const {
@@ -132,287 +116,10 @@ bool Engine::setActiveScene(std::string_view path) {
   return true;
 }
 
-bool Engine::moveToScene(Entity entity, std::string_view path) {
-  const int scene = m_entityManager.findAnySceneByKey(SceneSerializer::sceneKey(std::string(path)));
-  if (scene == -1 || !m_entityManager.isAlive(entity) || m_entityManager.sceneOf(entity) == -1)
-    return false;
-  // A part of a prefab instance cannot be moved alone; the instance root (outer == -1) can.
-  if (const PrefabPart *part = tryGet<PrefabPart>(entity)) {
-    if (!has<PrefabInstance>(entity) || part->outer != -1) {
-      LOG_W("[Scene] moveToScene: entity %d is part of a prefab instance; move the instance root instead", entity);
-      return false;
-    }
-  }
-  const bool ownCheckpoint = !m_openCheckpoint;
-  if (ownCheckpoint)
-    beginCheckpoint();
-  auto &transformSystem = m_systemManager.getSystem<TransformSystem>();
-  const Entity parent = transformSystem.getParent(m_componentManager, entity);
-  if (parent != -1 && m_entityManager.sceneOf(parent) != scene)
-    transformSystem.setParent(m_componentManager, entity, -1);
-  m_entityManager.setSceneOf(entity, scene);
-  for (Entity descendant : transformSystem.getDescendants(m_componentManager, entity))
-    if (m_entityManager.sceneOf(descendant) != -1)
-      m_entityManager.setSceneOf(descendant, scene);
-  m_dirtyValid = false;
-  if (ownCheckpoint)
-    endCheckpoint();
-  return true;
-}
-
 bool Engine::isLoadingScene() const {
   return std::any_of(m_pendingScenes.begin(), m_pendingScenes.end(), [](const PendingScene &scene) {
     return scene.kind != PendingScene::Kind::Unload && !scene.streamed;
   });
-}
-
-void Engine::markSceneClean(int scene) {
-  m_unmarkedScenes.erase(scene);
-  m_savedHash[scene] = std::hash<std::string>{}(getSceneSerializer().fingerprint(scene));
-  m_dirtyValid = false;
-}
-
-// What a running game did to a scene streaming loaded is not an edit: the scene counts as clean as it is when the
-// editor first looks (it asks for the dirty state as it opens, and an edit begins with a checkpoint, which calls this)
-void Engine::markUnmarkedScenes() const {
-  const SceneSerializer &serializer = m_systemManager.getSystem<SceneSerializer>();
-  for (int scene : m_unmarkedScenes)
-    m_savedHash[scene] = std::hash<std::string>{}(serializer.fingerprint(scene));
-  m_unmarkedScenes.clear();
-}
-
-void Engine::refreshDirty() const {
-  if (m_dirtyValid && m_dirtyRevision == m_editRevision)
-    return;
-  m_dirtyScenes.clear();
-  const SceneSerializer &serializer = m_systemManager.getSystem<SceneSerializer>();
-  markUnmarkedScenes();
-  static const size_t kEmpty = std::hash<std::string>{}("[]"); // a scene nothing was made in
-  auto checkScene = [&](const EntityManager::Scene &scene) {
-    const auto saved = m_savedHash.find(scene.id);
-    if (std::hash<std::string>{}(serializer.fingerprint(scene.id)) !=
-        (saved == m_savedHash.end() ? kEmpty : saved->second))
-      m_dirtyScenes.insert(scene.id);
-  };
-  if (const EntityManager::Scene *game = m_entityManager.gameScene())
-    checkScene(*game);
-  for (const EntityManager::Scene &scene : m_entityManager.scenes())
-    checkScene(scene);
-  m_dirtyValid = true;
-  m_dirtyRevision = m_editRevision;
-}
-
-bool Engine::isSceneDirty() const {
-  refreshDirty();
-  return !m_dirtyScenes.empty();
-}
-
-bool Engine::isSceneDirty(std::string_view path) const {
-  refreshDirty();
-  const int id = m_entityManager.findAnySceneByKey(SceneSerializer::sceneKey(std::string(path)));
-  return id != -1 && m_dirtyScenes.count(id) > 0;
-}
-
-std::vector<std::string> Engine::dirtyScenes() const {
-  refreshDirty();
-  std::vector<std::string> paths;
-  if (const EntityManager::Scene *game = m_entityManager.gameScene())
-    if (m_dirtyScenes.count(game->id))
-      paths.push_back(game->path);
-  for (const EntityManager::Scene &scene : m_entityManager.scenes())
-    if (m_dirtyScenes.count(scene.id))
-      paths.push_back(scene.path);
-  return paths;
-}
-
-bool Engine::saveSceneTo(int scene, std::string_view path) {
-  const std::string key = SceneSerializer::sceneKey(std::string(path));
-  const int other = m_entityManager.findAnySceneByKey(key);
-  if (other != -1 && other != scene) {
-    LOG_E("[Engine] Not saving to %s: it is another open scene's file", std::string(path).c_str());
-    return false;
-  }
-  // Entities made in the editor since the last save get their save ids, so the file names each of them
-  m_systemManager.getSystem<SceneSerializer>().assignSaveIds(scene);
-  if (!m_systemManager.getSystem<SceneSerializer>().save(std::string(path), false, scene))
-    return false;
-  m_entityManager.setScenePath(scene, std::string(path), key);
-  markSceneClean(scene);
-  return true;
-}
-
-bool Engine::saveScene(std::string_view path) {
-  int scene = m_entityManager.activeScene();
-  if (scene == -1)
-    scene = m_entityManager.openScene("", "");
-  return saveSceneTo(scene, path);
-}
-
-bool Engine::saveOpenScene(std::string_view path) {
-  const int scene = m_entityManager.findAnySceneByKey(SceneSerializer::sceneKey(std::string(path)));
-  if (scene == -1) {
-    LOG_W("[Engine] saveOpenScene: %s is not open", std::string(path).c_str());
-    return false;
-  }
-  return saveSceneTo(scene, m_entityManager.findScene(scene)->path);
-}
-
-bool Engine::renameScene(std::string_view path, std::string_view name, std::string *error,
-                         std::vector<std::string> *scripts) {
-  namespace fs = std::filesystem;
-  auto fail = [&](const std::string &reason) {
-    if (error)
-      *error = reason;
-    return false;
-  };
-  if (isTesting() || !m_pendingScenes.empty() || m_newScenePending)
-    return fail(isTesting() ? "Not while a test is running" : "A scene is still loading");
-  const std::string newName = sceneFiles::fileName(name, error);
-  if (newName.empty())
-    return false;
-  const std::string oldPath(path);
-  const std::string oldName = fs::path(oldPath).filename().string();
-  if (newName == oldName)
-    return true;
-  // The same spelling of the folder; a file that is there already is only this one under other capitals
-  const std::string newPath = oldPath.substr(0, oldPath.size() - oldName.size()) + newName;
-  const fs::path oldFile = EngineConfig::resolveAsset(oldPath);
-  const fs::path newFile = oldFile.parent_path() / newName;
-  std::error_code code;
-  if (oldPath.empty() || !fs::exists(oldFile, code))
-    return fail("The scene has no file yet: save it first");
-  for (const fs::path &taken : {newFile, fs::path(EngineConfig::resolveAsset(newPath))})
-    if (fs::exists(taken, code) && !fs::equivalent(taken, oldFile, code))
-      return fail(newName + " already exists");
-
-  // What names the file, read before it has another name
-  const std::string key = SceneSerializer::sceneKey(oldPath);
-  std::vector<std::pair<fs::path, std::string>> edited; // a file and its new text
-  std::vector<std::string> mentions;
-  const auto look = [&](const fs::path &file) {
-    const bool script = file.extension() == ".lua";
-    if (!script && file.extension() != ".json")
-      return;
-    std::ifstream in(file, std::ios::binary);
-    std::stringstream text;
-    text << in.rdbuf();
-    if (!in || text.str().find(oldName) == std::string::npos)
-      return;
-    if (script) {
-      mentions.push_back(EngineConfig::relativePath(file.string()));
-      return;
-    }
-    const bool project = file.filename() == "project.json"; // its paths may be relative to its own folder
-    std::string renamed = sceneFiles::withRenamedFile(text.str(), oldName, newName, [&](const std::string &named) {
-      std::error_code missing; // a path of nothing is not this file
-      return SceneSerializer::sceneKey(named) == key ||
-             (project && fs::equivalent(file.parent_path() / named, oldFile, missing));
-    });
-    if (renamed != text.str())
-      edited.emplace_back(file, std::move(renamed));
-  };
-  look(EngineConfig::resolvePath("../project.json"));
-  for (const std::string &folder : EngineConfig::resolveFolders(EngineConfig::ASSETS_PREFIX))
-    for (fs::recursive_directory_iterator it(folder, code), end;; it.increment(code)) {
-      if (code)
-        return fail("Could not read " + folder + ": " + code.message());
-      if (it == end)
-        break;
-      std::error_code ignored;
-      if (it->is_regular_file(ignored))
-        look(it->path());
-    }
-
-  // The areas of the open scenes, which may have edits of their own: those stay unsaved, the new name does not count
-  endCheckpoint();
-  refreshDirty();
-  const std::unordered_set<int> dirty(m_dirtyScenes.begin(), m_dirtyScenes.end());
-  std::vector<std::pair<int, SceneWorld>> worlds;
-  std::vector<std::string> pinned;
-  for (const EntityManager::Scene &scene : m_entityManager.scenes()) {
-    SceneWorld world = scene.world;
-    bool names = false;
-    for (SceneArea &area : world.areas) {
-      const bool pin = scene.id == m_entityManager.activeScene() && isStreamingAreaPinned(area.scene);
-      if (SceneSerializer::sceneKey(area.scene) == key) {
-        area.scene.replace(area.scene.size() - oldName.size(), oldName.size(), newName);
-        names = true;
-      }
-      if (pin)
-        pinned.push_back(area.scene);
-    }
-    if (names)
-      worlds.emplace_back(scene.id, std::move(world));
-  }
-
-  // The new texts go beside their files first, so nothing is changed unless all of them can be, and no file is ever
-  // left half written
-  const auto temporary = [](fs::path file) { return file += ".renaming"; };
-  const auto discard = [&] {
-    std::error_code ignored;
-    for (const auto &[file, text] : edited)
-      fs::remove(temporary(file), ignored);
-  };
-  for (const auto &[file, text] : edited) {
-    std::ofstream out(temporary(file), std::ios::binary | std::ios::trunc);
-    out << text;
-    out.close();
-    if (!out || !std::ofstream(file, std::ios::binary | std::ios::app)) {
-      discard();
-      return fail("Could not write " + file.filename().string() + ", which names " + oldName);
-    }
-  }
-  fs::rename(oldFile, newFile, code);
-  if (code) {
-    discard();
-    return fail("Could not rename " + oldName + ": " + code.message());
-  }
-  for (const auto &[file, text] : edited) {
-    fs::rename(temporary(file), file == oldFile ? newFile : file, code);
-    if (code)
-      LOG_E("[Engine] renameScene: could not replace %s, which still names %s: %s", file.string().c_str(),
-            oldName.c_str(), code.message().c_str());
-  }
-  discard(); // what could not be put in place
-
-  if (const int id = m_entityManager.findAnySceneByKey(key); id != -1)
-    m_entityManager.setScenePath(id, newPath, SceneSerializer::sceneKey(newPath));
-  clearHistory(); // its steps have the old name
-  for (auto &[id, world] : worlds) {
-    m_entityManager.setSceneWorld(id, std::move(world));
-    if (!dirty.count(id))
-      markSceneClean(id);
-    if (id == m_entityManager.activeScene()) {
-      m_streaming.applySceneWorld();
-      for (const std::string &scene : pinned)
-        pinStreamingArea(scene, true);
-    }
-  }
-  m_dirtyValid = false;
-  for (const std::string &script : mentions)
-    LOG_W("[Engine] %s still names %s, which is %s now", script.c_str(), oldName.c_str(), newName.c_str());
-  if (scripts)
-    *scripts = std::move(mentions);
-  return true;
-}
-
-bool Engine::saveAllScenes() {
-  bool ok = true;
-  if (const EntityManager::Scene *game = m_entityManager.gameScene())
-    if (!game->path.empty())
-      ok = saveSceneTo(game->id, game->path) && ok;
-  const std::vector<EntityManager::Scene> scenes = m_entityManager.scenes();
-  for (const EntityManager::Scene &scene : scenes) {
-    if (scene.path.empty()) {
-      if (!m_entityManager.entitiesOf(scene.id).empty()) {
-        LOG_W("[Engine] saveAllScenes: a scene with no file yet was skipped (saveScene names it)");
-        ok = false;
-      }
-      continue;
-    }
-    ok = saveSceneTo(scene.id, scene.path) && ok;
-  }
-  return ok;
 }
 
 bool Engine::writeScene(std::string_view path, bool includeRuntime) {
@@ -649,8 +356,8 @@ void Engine::releaseClosedScenes() {
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
   // Not while a scene is on its way (it may have found these loaded), the editor is open (it shows assets), or a copy
   // of the scene that can come back refers to them: the wish stays for later
-  if (!resources.releaseWanted() || !m_pendingScenes.empty() || m_newScenePending || m_playSnapshot ||
-      m_openCheckpoint || !m_undoStack.empty() || !m_redoStack.empty() ||
+  if (!resources.releaseWanted() || !m_pendingScenes.empty() || m_newScenePending || m_editing.m_playSnapshot ||
+      m_editing.m_openCheckpoint || !m_editing.m_undoStack.empty() || !m_editing.m_redoStack.empty() ||
       m_systemManager.getSystem<EditorUISystem>().m_renderUI)
     return;
   auto &renderSystem = m_systemManager.getSystem<RenderSystem>();
@@ -659,15 +366,6 @@ void Engine::releaseClosedScenes() {
   renderSystem.forgetReleasedImpostors(resources);
   if (released.meshes + released.textures > 0)
     LOG_I("[Resources] Let go of %zu models and %zu textures no scene uses", released.meshes, released.textures);
-}
-
-// What the scenes looked like when saved, for all but the game layer: they are gone
-void Engine::forgetSavedScenes() {
-  const int gameId = m_entityManager.gameSceneId();
-  for (auto it = m_savedHash.begin(); it != m_savedHash.end();)
-    it = (gameId != -1 && it->first == gameId) ? std::next(it) : m_savedHash.erase(it);
-  for (auto it = m_unmarkedScenes.begin(); it != m_unmarkedScenes.end();)
-    it = (gameId != -1 && *it == gameId) ? std::next(it) : m_unmarkedScenes.erase(it);
 }
 
 // The untitled scene of newScene
@@ -697,9 +395,9 @@ void Engine::openNewScene() {
   m_systemManager.getSystem<NavigationSystem>().clear();
   clearDecals(); // as loading a scene does: nothing of the old place is drawn in the new one
   m_systemManager.getSystem<RenderSystem>().invalidateTemporalHistory();
-  clearHistory();
-  forgetSavedScenes();
-  markSceneClean(m_entityManager.activeScene());
+  m_editing.clearHistory();
+  m_editing.forgetSavedScenes();
+  m_editing.markSceneClean(m_entityManager.activeScene());
 }
 
 // Whether what the request needs is read and made, so its turn takes little of the frame
@@ -762,11 +460,11 @@ void Engine::unloadPending(const PendingScene &request) {
   noteSceneAssets(id);
   m_systemManager.getSystem<SceneSerializer>().unloadScene(id);
   resources.sceneClosed(id);
-  if (!isTesting()) { // a Stop brings the scene back, as clean as it was at Play
-    m_savedHash.erase(id);
-    m_unmarkedScenes.erase(id);
+  if (!m_editing.isTesting()) { // a Stop brings the scene back, as clean as it was at Play
+    m_editing.m_savedHash.erase(id);
+    m_editing.m_unmarkedScenes.erase(id);
   }
-  m_dirtyValid = false;
+  m_editing.contentsChanged();
   auto &cameraSystem = m_systemManager.getSystem<CameraSystem>();
   if (cameraSystem.getActiveCamera() == -1) { // it was in the scene that went: the first camera left takes over
     Entity first = -1;
@@ -779,7 +477,7 @@ void Engine::unloadPending(const PendingScene &request) {
   }
   m_systemManager.getSystem<EditorUISystem>().pruneSelection(m_entityManager);
   if (!request.streamed)
-    clearHistory();
+    m_editing.clearHistory();
   const double destroyMs = elapsed();
   updateNavigation(request);
   if (request.streamed)
@@ -827,18 +525,18 @@ void Engine::openPending(PendingScene request) {
     m_systemManager.getSystem<NavigationSystem>().clear(); // the map was of the old level
     clearDecals();
     m_camera.applyRememberedFollow();
-    forgetSavedScenes();
+    m_editing.forgetSavedScenes();
     m_streaming
         .applySceneWorld(); // the scene's own areas, before its script hears of the scene (the script's start wins)
     m_systemManager.getSystem<RenderSystem>().invalidateTemporalHistory();
   }
   if (!request.streamed)
-    clearHistory();
+    m_editing.clearHistory();
   if (request.streamed && !m_systemManager.getSystem<EditorUISystem>().m_renderUI) {
-    m_unmarkedScenes.insert(id);
-    m_dirtyValid = false;
+    m_editing.m_unmarkedScenes.insert(id);
+    m_editing.contentsChanged();
   } else {
-    markSceneClean(id);
+    m_editing.markSceneClean(id);
   }
   if (request.streamed)
     LOG_I("[Streaming] %s loaded: %.2f ms (entities and bodies %.2f ms, navigation and bookkeeping %.2f ms)",
@@ -893,242 +591,8 @@ void Engine::applyPendingScene() {
   }
 }
 
-Engine::SceneSnapshot Engine::captureScene() {
-  SceneSnapshot snapshot;
-  snapshot.components = m_componentManager.snapshot();
-  snapshot.entities = m_entityManager;
-  snapshot.layers = m_layers;
-  snapshot.activeCamera = m_systemManager.getSystem<CameraSystem>().getActiveCamera();
-  m_componentManager.forEachComponent<Model>([&](Entity, Model &model) {
-    snapshot.materials.insert(snapshot.materials.end(), model.materialHandles.begin(), model.materialHandles.end());
-  });
-  return snapshot;
-}
-
-void Engine::restoreScene(SceneSnapshot snapshot, bool dropRuntime, bool wholeScenes) {
-  m_lastLoadStreamed = false; // shown whole, as a scene that was loaded
-  m_componentManager.restore(std::move(snapshot.components));
-  m_entityManager.restore(snapshot.entities, wholeScenes);
-  if (!wholeScenes) {
-    for (Entity entity : snapshot.entities.entities())
-      if (!m_entityManager.isAlive(entity))
-        m_componentManager.removeAllComponents(entity);
-  }
-  if (wholeScenes)
-    m_layers = snapshot.layers;
-  m_dirtyValid = false;
-  if (dropRuntime) {
-    // What the game had made before Play was in the snapshot (the editor was opened over a running game); it goes
-    // now, and the game makes it again when it starts over
-    const std::vector<Entity> runtime(m_entityManager.runtimeEntities().begin(),
-                                      m_entityManager.runtimeEntities().end());
-    for (Entity entity : runtime) {
-      m_componentManager.removeAllComponents(entity);
-      m_entityManager.destroyEntity(entity);
-    }
-  }
-  auto &cameraSystem = m_systemManager.getSystem<CameraSystem>();
-  if (snapshot.activeCamera != -1 && m_entityManager.isAlive(snapshot.activeCamera))
-    cameraSystem.setActiveCamera(snapshot.activeCamera);
-  else
-    cameraSystem.removeActiveCamera();
-  m_systemManager.getSystem<LightSystem>().rebuild(m_componentManager);
-  m_systemManager.getSystem<RenderSystem>().resetCaches();
-  m_systemManager.getSystem<PhysicsSystem>().reset();
-  // The walls may be back or gone: the navigation map is built again (with its last settings) on the next update
-  m_systemManager.getSystem<NavigationSystem>().cancelLinks();
-  m_systemManager.getSystem<NavigationSystem>().markDirty();
-  auto &editor = m_systemManager.getSystem<EditorUISystem>();
-  editor.pruneSelection(m_entityManager);
-}
-
-void Engine::refreshPinnedMaterials() {
-  std::vector<uint32_t> handles;
-  auto add = [&](const SceneSnapshot &snapshot) {
-    handles.insert(handles.end(), snapshot.materials.begin(), snapshot.materials.end());
-  };
-  if (m_playSnapshot)
-    add(*m_playSnapshot);
-  if (m_openCheckpoint)
-    add(m_openCheckpoint->snapshot);
-  for (const SceneSnapshot &snapshot : m_undoStack)
-    add(snapshot);
-  for (const SceneSnapshot &snapshot : m_redoStack)
-    add(snapshot);
-  auto &resourceSystem = m_systemManager.getSystem<ResourceSystem>();
-  resourceSystem.setPinnedMaterials(std::move(handles));
-  resourceSystem.collectUnusedMaterials();
-}
-
-void Engine::applyPlayModeRequest() {
-  if (!m_requestedPlayMode)
-    return;
-  const PlayMode requested = *m_requestedPlayMode;
-  m_requestedPlayMode.reset();
-
-  if (requested == PlayMode::Testing && !isTesting()) {
-    // Play: everything as it is now, to come back to. An edit still open is not recorded: the history is not used
-    // while testing, and Stop brings back the scene as it is now.
-    m_openCheckpoint.reset();
-    m_historyRequest.reset();
-    m_playSnapshot = std::make_unique<SceneSnapshot>(captureScene());
-    m_playSlot = m_systemManager.getSystem<GameProgress>().slot();
-    // Its materials stay alive, and count as used: a game changing one during play changes a copy
-    refreshPinnedMaterials();
-    m_playMode = PlayMode::Testing;
-    applySavedProgress(); // the game starts with what the save slot says it destroyed gone (back at Stop)
-    beginStartupHold();   // wait for focus's areas if not loaded yet so the player does not fall
-    LOG_I("[Engine] Play: %zu entities saved", m_entityManager.count());
-    return;
-  }
-
-  if (isTesting() && m_playSnapshot) {
-    // Pause and resume keep the snapshot; Paused only freezes the test
-    if (requested == PlayMode::Paused) {
-      m_playMode = PlayMode::Paused;
-      return;
-    }
-    if (requested == PlayMode::Running || requested == PlayMode::Testing) {
-      m_playMode = PlayMode::Testing;
-      return;
-    }
-    // Stop: every entity and component back as they were at Play
-    SceneSnapshot snapshot = std::move(*m_playSnapshot);
-    m_playSnapshot.reset();
-    restoreScene(std::move(snapshot), true, true);
-    // What the session asked for is moot: the scenes are the ones from Play, and the game starts streaming again itself
-    m_pendingScenes.clear();
-    m_systemManager.getSystem<StreamingSystem>().reset();
-    m_teleportEntity = -1; // a teleport of the session is moot too
-    m_holdingStartup = false;
-    m_streaming.applySceneWorld(); // the world of the scene restored, as it was when the scene became active
-    m_systemManager.getSystem<ScriptSystem>().reset();
-    m_systemManager.getSystem<MenuSystem>().closeAll();
-    m_systemManager.getSystem<LoadingScreen>().stop();
-    m_time.clear();
-    m_tween.clear();
-    clearDecals();
-    // The slot in use at Play, as last written: what the session did and did not write is forgotten
-    m_systemManager.getSystem<GameProgress>().reopen(m_playSlot);
-    refreshPinnedMaterials();
-    LOG_I("[Engine] Stop: %zu entities restored", m_entityManager.count());
-    m_playMode = PlayMode::Editing;
-    if (m_app)
-      m_app->onPlayStopped(*this);
-    return;
-  }
-
-  // Freezing and unfreezing without a snapshot (Editing <-> Running): pausing a live game is Editing
-  if (!isTesting() && requested != PlayMode::Testing)
-    m_playMode = requested == PlayMode::Paused ? PlayMode::Editing : requested;
-}
-
-void Engine::beginCheckpoint() {
-  if (isTesting() || m_openCheckpoint)
-    return;
-  markUnmarkedScenes();
-  m_openCheckpoint = std::make_unique<Checkpoint>(Checkpoint{captureScene(), getSceneSerializer().fingerprint()});
-  getSceneSerializer().beginFileJournal(); // prefab files the edit writes belong to the step
-  refreshPinnedMaterials();
-}
-
-void Engine::endCheckpoint() {
-  if (!m_openCheckpoint)
-    return;
-  const bool applyWorld = m_pendingApplySceneWorld;
-  m_pendingApplySceneWorld = false;
-  std::unique_ptr<Checkpoint> checkpoint = std::move(m_openCheckpoint);
-  checkpoint->snapshot.files = getSceneSerializer().endFileJournal();
-  if (checkpoint->fingerprint != getSceneSerializer().fingerprint() || !checkpoint->snapshot.files.empty()) {
-    m_redoStack.clear();
-    checkpoint->snapshot.sequence = ++m_undoSequence;
-    m_undoStack.push_back(std::move(checkpoint->snapshot));
-    if (m_undoStack.size() > kMaxUndoSteps)
-      m_undoStack.pop_front();
-    ++m_editRevision;
-  }
-  refreshPinnedMaterials();
-  if (applyWorld)
-    m_streaming.applySceneWorld();
-}
-
-void Engine::applyHistoryRequest() {
-  if (!m_historyRequest)
-    return;
-  const bool undoing = *m_historyRequest == HistoryRequest::Undo;
-  m_historyRequest.reset();
-  // The active scene's world before the step: only a change of it (an undone or redone world edit) starts or stops
-  // streaming
-  const EntityManager::Scene *activeBefore = m_entityManager.findScene(m_entityManager.activeScene());
-  const SceneWorld worldBefore = activeBefore ? activeBefore->world : SceneWorld{};
-  // Not in the middle of an edit (a drag would lose its footing), and not while testing
-  if (m_openCheckpoint || (undoing ? !canUndo() : !canRedo()))
-    return;
-
-  SceneSnapshot target;
-  if (undoing) {
-    target = std::move(m_undoStack.back());
-    m_undoStack.pop_back();
-    SceneSnapshot other = captureScene(); // what is about to be replaced is the step the other way
-    other.files = target.files;
-    other.sequence = target.sequence;
-    m_redoStack.push_back(std::move(other));
-  } else {
-    target = std::move(m_redoStack.back());
-    m_redoStack.pop_back();
-    SceneSnapshot other = captureScene();
-    other.files = target.files;
-    other.sequence = target.sequence;
-    m_undoStack.push_back(std::move(other));
-    if (m_undoStack.size() > kMaxUndoSteps)
-      m_undoStack.pop_front();
-  }
-
-  // The viewport camera stays where it is (flying around is not an edit), unless it is the camera being edited
-  auto &cameraSystem = m_systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  std::optional<Camera> view;
-  if (cameraEntity != -1 && cameraEntity != m_systemManager.getSystem<EditorUISystem>().selectedEntity)
-    if (const Camera *camera = m_componentManager.tryGet<Camera>(cameraEntity))
-      view = *camera;
-
-  // The prefab files go back first, so the cache is right when the restored instances are next compared with it
-  for (const PrefabFileEdit &edit : target.files)
-    getSceneSerializer().restorePrefabFile(edit.path, undoing ? edit.before : edit.after);
-  restoreScene(std::move(target));
-  const EntityManager::Scene *activeAfter = m_entityManager.findScene(m_entityManager.activeScene());
-  if ((activeAfter ? activeAfter->world : SceneWorld{}) != worldBefore)
-    m_streaming.applySceneWorld();
-  ++m_editRevision;
-  // Scripts are left alone: their Lua state stays, and ScriptSystem follows the restored Script components
-  if (view && cameraSystem.getActiveCamera() == cameraEntity)
-    if (Camera *camera = m_componentManager.tryGet<Camera>(cameraEntity)) {
-      camera->position = view->position;
-      camera->yaw = view->yaw;
-      camera->pitch = view->pitch;
-      camera->front = view->front;
-      camera->up = view->up;
-    }
-  refreshPinnedMaterials();
-  LOG_I("[Engine] %s: %zu entities", undoing ? "Undo" : "Redo", m_entityManager.count());
-}
-
-void Engine::clearHistory() {
-  m_openCheckpoint.reset();
-  m_pendingApplySceneWorld = false;
-  getSceneSerializer().endFileJournal();
-  m_historyRequest.reset();
-  m_undoStack.clear();
-  m_redoStack.clear();
-  refreshPinnedMaterials();
-}
-
-bool Engine::savePrefab(Entity root, std::string_view path) {
-  return getSceneSerializer().savePrefab(root, EngineConfig::resolveAsset(std::string(path)));
-}
-
 void Engine::applySavedProgress(int sceneId) {
-  if (m_playMode == PlayMode::Editing)
+  if (m_editing.m_playMode == EngineEditing::PlayMode::Editing)
     return; // the editor edits the scene as its file has it
   const GameProgress &progress = m_systemManager.getSystem<GameProgress>();
   auto &sceneSystem = m_systemManager.getSystem<SceneSystem>();
