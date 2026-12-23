@@ -118,7 +118,7 @@ void EditorUISystem::drawTransform(ComponentManager &componentManager) {
   // No Remove, as in Unity: the render, physics, camera and children all read an entity's Transform
   auto &t = componentManager.get<Transform>(selectedEntity);
   if (!componentManager.has<Camera>(selectedEntity))
-    renderGizmoControls();
+    m_gizmo.drawControls();
   const Transform editedFrom = t;
   const bool movedField = ImGui::DragFloat3("Position##t", &t.position.x, 0.1f);
   const bool turnedField = ImGui::DragFloat3("Rotation##t", &t.rotation.x, 0.1f);

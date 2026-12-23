@@ -15,6 +15,7 @@
 #include "editor/shaderGraphWindow.h"
 #include "editor/statusMessage.h"
 #include "editor/terrainWindow.h"
+#include "editor/transformGizmo.h"
 #include "engine/streamingSystem.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
@@ -59,6 +60,8 @@ public:
   // The scene list's search text ("wheel", "t:Light", "tag:enemy"); empty shows the whole tree
   void setSceneFilter(const std::string &text);
   bool isSelected(Entity entity) const;
+  // The selected entities that have no selected ancestor: what moves, duplicates and deletes (the rest follow them)
+  std::vector<Entity> selectionRoots(ComponentManager &componentManager) const;
   // Drops the entities that no longer exist (after undo, Stop or loading a scene)
   void pruneSelection(const EntityManager &entityManager);
 
@@ -97,7 +100,7 @@ public:
   // the surface when the Scatter tab's "Lean with the surface" is on (a character never is), then out along the normal
   // until its bounds (hierarchyBounds) touch the surface
   void restOnSurface(Engine &engine, Entity entity, const glm::vec3 &point, const glm::vec3 &normal);
-  void setAlignToSurface(bool enabled) { m_gizmoAlign = enabled; }
+  void setAlignToSurface(bool enabled) { m_gizmo.setAlign(enabled); }
   // Save as Prefab (editor/prefabTools.h)
   static constexpr const char *kPrefabFolder = PrefabTools::kFolder;
   void openSavePrefab(Engine &engine, Entity entity) { m_prefabs.askSave(engine, entity); }
@@ -113,9 +116,9 @@ public:
     m_assets.reveal(path);
     m_assetsOpenRequest = true;
   }
-  bool alignsToSurface() const { return m_gizmoAlign; }
+  bool alignsToSurface() const { return m_gizmo.align(); }
   // The gizmo bar's "Solid": moving, turning and resizing stop against other models
-  void setGizmoSolid(bool enabled) { m_gizmoSolid = enabled; }
+  void setGizmoSolid(bool enabled) { m_gizmo.setSolid(enabled); }
   // The Terrain window (View > Terrain; editor/terrainWindow.h) and the brushes of its tabs
   using TerrainTab = TerrainWindow::Tab;
   using Scatter = ScatterTool::Options;
@@ -126,7 +129,7 @@ public:
   // The gizmo bar's Resize tool (T): a handle on each face of the selection
   // The size of the editor's interface (1: 100%), as the UI scale slider sets it; 0 follows the display
   void setUiScale(float scale) { m_uiScaleUser = scale; }
-  void setResizeTool() { m_gizmoOperation = GizmoOperation::Resize; }
+  void setResizeTool() { m_gizmo.setOperation(TransformGizmo::Operation::Resize); }
   // The Game panel is the window ImGui has focused
   bool gameFocused() const { return m_gameFocused; }
   // Maximized: the panels are hidden and the game view fills the window, the editor staying on (toolbar, gizmo,
@@ -257,8 +260,6 @@ private:
   std::vector<Entity> m_selection;
   Entity m_selectionAnchor = -1; // where a Shift+click range starts: the entity last clicked without Shift
   void toggleSelected(Entity entity);
-  // The selected entities that have no selected ancestor: what moves, duplicates and deletes (the rest follow them)
-  std::vector<Entity> selectionRoots(ComponentManager &componentManager) const;
   // A click on a row of a list shown in `order`: Ctrl/Cmd toggles, Shift selects from the anchor, plain selects it
   // alone (or, with `toggleOff`, clears it when it already is the only one)
   void clickInList(Entity entity, const std::vector<Entity> &order, bool toggleOff);
@@ -312,10 +313,7 @@ private:
   // The mouse measured from the view's corner, as Engine::screenRay and pickModel take it (window units)
   glm::vec2 viewMouse() const { return EditorView{m_viewRect}.mouse(); }
   // A point in ImGui's window units to the view's normalized device coordinates (y up), and the reverse
-  glm::vec2 toNdc(const ImVec2 &point) const {
-    return glm::vec2((point.x - m_viewRect.x) / m_viewRect.z * 2.0f - 1.0f,
-                     1.0f - (point.y - m_viewRect.y) / m_viewRect.w * 2.0f);
-  }
+  glm::vec2 toNdc(const ImVec2 &point) const { return EditorView{m_viewRect}.toNdc(point); }
   ImVec2 fromClip(const glm::vec4 &clip) const { return EditorView{m_viewRect}.fromClip(clip); }
   // The panels have the mouse: over one, or dragging in one (the view, an ImGui window too, does not count)
   bool mouseOnPanels() const;
@@ -324,100 +322,13 @@ private:
   // The hint over the view about flying the camera
   void renderViewportHint(SystemManager &systemManager);
 
-  // Gizmo on the primary selection: move (W), rotate (E) or scale (R), in world or local axes, optionally snapped.
-  // It acts on one entity (m_gizmoEntity: the primary, or its topmost selected ancestor); what it does to that
-  // entity's transform is then done to the rest of the selection around it, so they move, turn and scale together.
-  enum class GizmoOperation { Move, Rotate, Scale, Resize };
-  GizmoOperation m_gizmoOperation = GizmoOperation::Move;
-  Entity m_gizmoEntity = -1;
-  bool m_gizmoLocal = false;
-  bool m_gizmoSnap = false;
-  // Solid: the gizmo does not push the entity into other models (it stops against them and slides along them)
-  bool m_gizmoSolid = false;
-  // The box of an entity and everything below it, in its own frame before its scale: its model, its descendants'
-  // models and (withCapsule) its CharacterController's capsule. False when there is none of those.
-  bool hierarchyBounds(SystemManager &systemManager, ComponentManager &componentManager, Entity root,
-                       glm::vec3 &boundsMin, glm::vec3 &boundsMax, bool withCapsule = true) const;
-  // Where the entity goes when scaled to newScale with one point of its own frame (before scale) kept in place
-  glm::vec3 oneSidedScalePosition(SystemManager &systemManager, const Transform &transform, const glm::vec3 &newScale,
-                                  const glm::vec3 &fixedPoint) const;
-
-  // Resize (T): a handle on each face of the model; dragging one moves that face alone, the opposite one stays
-  struct ResizeDrag {
-    int axis = -1;                   // the entity's own axis of the face being dragged, -1 when none
-    float side = 1.0f;               // +1: the face at the high end of that axis, -1: the low end
-    Transform start;                 // the transform when the drag began
-    glm::vec3 faceStart;             // the face's center then, world space
-    glm::vec3 direction;             // the face's outward normal, world space
-    float applied = 0.0f;            // how far the face has moved so far (world units, outward)
-    glm::vec3 low{0.0f}, high{0.0f}; // the box resized (its models, hierarchyBounds) when the drag began
-  } m_resize;
-  bool m_resizeHovered = false; // the cursor is on a handle this frame (a click there drags, not selects)
-  void renderResizeHandles(SystemManager &systemManager, ComponentManager &componentManager, Transform &transform,
-                           const glm::mat4 &view, const glm::mat4 &projection);
-  // The transform with the dragged face moved `offset` outward from where it started
-  Transform resizedTransform(SystemManager &systemManager, float offset) const;
-  // Align to surface: the move gizmo drags the entity over surfaces under the cursor, tilted to their slope
-  // The entity's rotation and angles when the gizmo drag started: snapped rotations are measured from it
-  glm::quat m_dragStartRotation{1.0f, 0.0f, 0.0f, 0.0f};
-  glm::vec3 m_dragStartAngles{0.0f};
-  glm::quat m_dragRotation{1.0f, 0.0f, 0.0f, 0.0f}; // the rotate gizmo's unsnapped rotation during the drag
-  // On by default: dragging an object by its body rests it on what is under the cursor (off, it moves on the screen
-  // plane through the grabbed spot, and a drag down and towards the camera would take it through the floor)
-  bool m_gizmoAlign = true;
-  bool m_gizmoAlignTilt = true; // Align to surface: tilt the entity to the slope (else it keeps its rotation)
-  float m_alignHeading = 0.0f;  // degrees around +Y, from when the drag started; R adds 90 in Tilt mode
-  // The rotation the entity keeps without Tilt: from when the drag started, turned by R and T
-  glm::quat m_alignRotation{1.0f, 0.0f, 0.0f, 0.0f};
-  bool m_alignTurned = false; // R or T changed m_alignRotation during this drag
-  // The surface the cursor points at, and whether the gizmo's center is held on the cursor over it (decided when the
-  // cursor comes onto it: true when the held center is over it then; else the entity follows the spot pointed at)
-  Entity m_alignSurface = -1;
-  bool m_alignHeld = false;
-  // Places the selected entity on the surface under the cursor; false if there is none. With `snapped`, its place on
-  // the surface goes to the grid of the model under it (0.5 units along the surface) and its heading to 15 degrees.
-  // The rotate gizmo's result with Snap on, as angles: on the 15 degree steps when the turn changed one angle, else
-  // the turn itself in 15 degree steps from where the drag started
-  glm::vec3 snappedRotation(const glm::quat &dragged) const;
-  // `grab`: the point of the entity held under the cursor, an offset from its origin in its own frame (zero: the
-  // origin)
-  bool alignToSurface(SystemManager &systemManager, ComponentManager &componentManager, Transform &transform,
-                      bool snapped, const glm::vec3 &grab = glm::vec3(0.0f));
-  // Dragging by the body (Move, whatever the Align toggle says): pressing on a model and dragging it keeps the grabbed
-  // point under the cursor (not the entity's center, which for a tall one is far from the floor it should rest on)
-  struct BodyGrab {
-    bool pending = false;   // pressed on a model; a drag past a few pixels starts the grab
-    bool active = false;    // dragging
-    bool fresh = false;     // the first frame of the drag: the grab point is taken from the entity as it is
-    Entity collapseTo = -1; // released without a drag, the selection becomes this one (a click on a selected one)
-    glm::vec2 start{0.0f};  // where the press was (window units)
-    glm::vec3 point{0.0f};  // the spot pressed, world space; then the grabbed point as last placed
-    glm::vec3 local{0.0f};  // the grab: the pressed spot from the entity's origin, in its own frame
-  } m_bodyGrab;
+  TransformGizmo m_gizmo{*this};
   struct ClickPick {
     Entity root = -1;     // the top of the hierarchy of the model clicked
     Entity selected = -1; // the deepest of the model and its parents that is selected (-1: none)
     Entity next = -1;     // one level under `selected` towards the model (the model when it is selected); else root
   };
   ClickPick clickPick(Engine &engine, Entity hit) const;
-  // Starts, ends and cancels the body grab from the mouse; begins the undo step of a drag
-  void updateBodyGrab(Engine &engine);
-  // Without a surface under the cursor: the grabbed point follows the cursor on the plane facing the camera
-  // The grabbed spot onto the cursor's ray, on the plane through it facing the camera, or with `level` the horizontal
-  // one (it stays put when the ray does not meet that in front); `snapped` puts it on the Snap grid
-  // `point` is the grabbed spot now (world), `local` the same in the entity's own frame
-  void moveGrabFreely(SystemManager &systemManager, ComponentManager &componentManager, Transform &transform,
-                      const glm::vec3 &point, const glm::vec3 &local, bool level = false, bool snapped = false);
-  // Applies a gizmo change to the transform: as is, or kept out of other models when m_gizmoSolid is on
-  // Returns false when Solid refused a rotation or scale
-  bool applyGizmoChange(SystemManager &systemManager, ComponentManager &componentManager, Transform &transform,
-                        const Transform &wanted, bool translating);
-  void renderGizmo(SystemManager &systemManager, ComponentManager &componentManager);
-  void renderGizmoOn(SystemManager &systemManager, ComponentManager &componentManager);
-  // Carries the change that took `before` to `after` (the gizmo entity's transform) over to the other selected roots
-  void followGizmo(SystemManager &systemManager, ComponentManager &componentManager, const Transform &before,
-                   const Transform &after);
-  bool m_gizmoShown = false; // drawn this frame, so ImGuizmo::IsOver means something
 
   // Clicking a model in the scene selects it, clicking empty space clears the selection (debug UI shown, cursor
   // unlocked, not over a panel or the gizmo). The selected model's box is outlined.
@@ -505,7 +416,7 @@ private:
   bool renderNavLinkSection(Engine &engine, ComponentManager &componentManager); // true when it removed the component
   bool m_bakeCubemapsNext = false;                                               // Bake All: once the lighting is done
   TerrainWindow m_terrain;
-  EditorView toolView() const;                       // the view as the brushes take it, once the gizmos are drawn
+  EditorView toolView() const;                       // the view as this frame's gizmos and brushes take it
   std::unordered_set<std::string> m_autoBoundsDirty; // area scenes dirty last frame (see updateAutoBounds)
   int m_selectedSceneArea = -1;                      // the area selected in the active scene's Explorer (-1: none)
   bool m_environmentSelected = false;                // the Environment row selected in the Explorer

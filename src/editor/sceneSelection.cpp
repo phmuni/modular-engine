@@ -32,7 +32,6 @@
 #include <imgui/imgui_internal.h>
 
 namespace {
-constexpr const char *kGamePanel = "Game"; // the docked view ImGuizmo may take the mouse from (see renderGizmoOn)
 
 // TransformSystem rotates by Y, then X, then Z, as in editorUISystem.cpp
 glm::quat rotationOf(const Transform &transform) {
@@ -231,12 +230,12 @@ void EditorUISystem::renderSceneGizmo(Engine &engine, SystemManager &systemManag
   ImGuiIO &io = ImGui::GetIO();
   if (!io.WantTextInput && !ImGuizmo::IsUsing() && !cameraSystem.isNavigating()) {
     if (ImGui::IsKeyPressed(ImGuiKey_W, false))
-      m_gizmoOperation = GizmoOperation::Move;
+      m_gizmo.setOperation(TransformGizmo::Operation::Move);
     if (ImGui::IsKeyPressed(ImGuiKey_E, false))
-      m_gizmoOperation = GizmoOperation::Rotate;
+      m_gizmo.setOperation(TransformGizmo::Operation::Rotate);
   }
   // The scene has no scale or resize: those modes give it the move gizmo
-  const bool move = m_gizmoOperation != GizmoOperation::Rotate;
+  const bool move = m_gizmo.operation() != TransformGizmo::Operation::Rotate;
   const glm::mat4 view = cameraSystem.getViewMatrix(*camera);
   const glm::mat4 projection = cameraSystem.getProjectionMatrix(*camera);
 
@@ -260,13 +259,8 @@ void EditorUISystem::renderSceneGizmo(Engine &engine, SystemManager &systemManag
     m_sceneGizmo = glm::translate(glm::mat4(1.0f), pivot);
   const glm::mat4 before = m_sceneGizmo;
 
-  ImGuizmo::SetOrthographic(false);
-  ImGuizmo::SetDrawlist(ImGui::GetBackgroundDrawList());
-  ImGuizmo::SetAlternativeWindow(ImGui::FindWindowByName(kGamePanel));
-  ImGuizmo::SetRect(m_viewRect.x, m_viewRect.y, m_viewRect.z, m_viewRect.w);
-  ImGuizmo::Enable(m_viewForEditor);
-  m_gizmoShown = true; // a click on it is the gizmo's, and opens the drag's undo step (beginEditTracking)
-  const bool snapping = m_gizmoSnap || io.KeyCtrl;
+  m_gizmo.begin(toolView()); // a click on it is the gizmo's, and opens the drag's undo step (beginEditTracking)
+  const bool snapping = m_gizmo.snapping();
   const float moveSnap[3] = {0.5f, 0.5f, 0.5f}, turnSnap[3] = {15.0f, 15.0f, 15.0f};
   ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(projection),
                        move ? ImGuizmo::TRANSLATE : ImGuizmo::ROTATE_Y, ImGuizmo::WORLD, glm::value_ptr(m_sceneGizmo),

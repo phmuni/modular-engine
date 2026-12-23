@@ -1,16 +1,16 @@
-// The gizmo that moves, turns, scales and resizes the selection, with Snap, Solid and Align to surface.
-
-#include "editor/editorUISystem.h"
+#include "editor/transformGizmo.h"
 
 #include "components/camera.h"
-#include "components/characterController.h"
 #include "components/decal.h"
 #include "components/hidden.h"
 #include "components/model.h"
 #include "components/parent.h"
 #include "components/transform.h"
 #include "editor/editorShared.h"
+#include "editor/editorUISystem.h"
+#include "editor/hierarchyBounds.h"
 #include "editor/surfacePlacement.h"
+#include "engine/engine.h"
 #include "foundation/ecs/componentManager.h"
 #include "rendering/resources/mesh.h"
 #include "systems/app/cameraSystem.h"
@@ -34,34 +34,34 @@
 
 using namespace EditorShared;
 
-void EditorUISystem::renderGizmoControls() {
-  auto option = [&](const char *label, GizmoOperation operation) {
-    if (ImGui::RadioButton(label, m_gizmoOperation == operation))
-      m_gizmoOperation = operation;
+void TransformGizmo::drawControls() {
+  auto option = [&](const char *label, Operation operation) {
+    if (ImGui::RadioButton(label, m_operation == operation))
+      m_operation = operation;
   };
-  option("Move##gizmo", GizmoOperation::Move);
+  option("Move##gizmo", Operation::Move);
   ImGui::SameLine();
-  option("Rotate##gizmo", GizmoOperation::Rotate);
+  option("Rotate##gizmo", Operation::Rotate);
   ImGui::SameLine();
-  option("Scale##gizmo", GizmoOperation::Scale);
+  option("Scale##gizmo", Operation::Scale);
   ImGui::SameLine();
-  option("Resize##gizmo", GizmoOperation::Resize);
+  option("Resize##gizmo", Operation::Resize);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("A handle on each face: dragging one moves that face alone, the opposite face stays put");
   ImGui::SameLine();
   ImGui::TextDisabled("[WERT]");
-  ImGui::Checkbox("Local axes##gizmo", &m_gizmoLocal);
+  ImGui::Checkbox("Local axes##gizmo", &m_local);
   ImGui::SameLine();
-  ImGui::Checkbox("Snap##gizmo", &m_gizmoSnap);
+  ImGui::Checkbox("Snap##gizmo", &m_snap);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("0.5 units, 15 degrees, 0.1 scale; holding Ctrl snaps too");
   ImGui::SameLine();
-  ImGui::Checkbox("Solid##gizmo", &m_gizmoSolid);
+  ImGui::Checkbox("Solid##gizmo", &m_solid);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Moving stops where it touches another model (by their triangles) and slides along it;\n"
                       "a rotation or scale that would cut into one is not applied. It can still leave or slide\n"
                       "along a model it already cuts into, but not sink deeper.");
-  ImGui::Checkbox("Align to surface##gizmo", &m_gizmoAlign);
+  ImGui::Checkbox("Align to surface##gizmo", &m_align);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip(
         "Dragging the object itself (by the spot you grab, with Move) slides it over the surfaces, the\n"
@@ -77,8 +77,8 @@ void EditorUISystem::renderGizmoControls() {
         "degrees towards the camera's side.");
   ImGui::SameLine();
   // Only means something with Align on: greyed out (its choice kept) while Align is off
-  ImGui::BeginDisabled(!m_gizmoAlign);
-  ImGui::Checkbox("Tilt to surface##gizmo", &m_gizmoAlignTilt);
+  ImGui::BeginDisabled(!m_align);
+  ImGui::Checkbox("Tilt to surface##gizmo", &m_alignTilt);
   ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
     ImGui::SetTooltip(
@@ -94,39 +94,99 @@ constexpr float kSnapStep = 0.5f, kSnapAngle = 15.0f; // the Snap option: units 
 float headingAround(const glm::quat &rotation) { return glm::degrees(2.0f * std::atan2(rotation.y, rotation.w)); }
 } // namespace
 
-void EditorUISystem::renderGizmo(SystemManager &systemManager, ComponentManager &componentManager) {
+bool TransformGizmo::snapping() const { return m_snap || ImGui::GetIO().KeyCtrl; }
+
+// Drawn over the game view, behind the editor's windows
+void TransformGizmo::place(const EditorView &view) {
+  ImGuizmo::SetOrthographic(false);
+  ImGuizmo::SetDrawlist(ImGui::GetBackgroundDrawList());
+  // It takes the mouse only over its draw list's window or this one: the Game panel is what lies under the cursor
+  ImGuizmo::SetAlternativeWindow(ImGui::FindWindowByName(kGamePanel));
+  ImGuizmo::SetRect(view.rect.x, view.rect.y, view.rect.z, view.rect.w);
+  m_shown = true;
+}
+
+void TransformGizmo::begin(const EditorView &view) {
+  place(view);
+  ImGuizmo::Enable(view.forEditor);
+}
+
+bool TransformGizmo::hovered() const { return (m_shown && ImGuizmo::IsOver()) || m_resizeHovered; }
+
+bool TransformGizmo::takesPress() const {
+  return (m_shown && (ImGuizmo::IsOver() || ImGuizmo::IsUsing())) || m_resizeHovered || resizing();
+}
+
+void TransformGizmo::letGo() {
+  m_resize.axis = -1;
+  m_resizeHovered = false;
+}
+
+void TransformGizmo::letGoOfAll() {
+  m_bodyGrab = {};
+  letGo();
+}
+
+void TransformGizmo::pressBody(const glm::vec3 &point, Entity collapseTo) {
+  const ImVec2 mouse = ImGui::GetIO().MousePos;
+  m_bodyGrab = {true, false, false, collapseTo, glm::vec2(mouse.x, mouse.y), point, glm::vec3(0.0f)};
+}
+
+// Dragging by the body (Move): a press on a model followed by a drag of a few pixels grabs the model at the spot
+// pressed and moves it like the gizmo's center does (alignToSurface), the grabbed spot under the cursor. Without the
+// drag it is the plain click it was (the press already selected). One undo step for the drag.
+void TransformGizmo::updateBodyGrab(Engine &engine, bool forEditor) {
+  if (!m_bodyGrab.pending)
+    return;
+  const ImGuiIO &io = ImGui::GetIO();
+  const bool allowed = forEditor && m_operation == Operation::Move;
+  if (!allowed || !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+    if (allowed && !m_bodyGrab.active && m_bodyGrab.collapseTo != -1 && engine.isAlive(m_bodyGrab.collapseTo))
+      m_editor.selectOnly(m_bodyGrab.collapseTo);
+    m_bodyGrab = {};
+    return;
+  }
+  if (!m_bodyGrab.active && glm::distance(glm::vec2(io.MousePos.x, io.MousePos.y), m_bodyGrab.start) > 6.0f) {
+    m_bodyGrab.active = m_bodyGrab.fresh = true;
+    m_bodyGrab.collapseTo = -1;
+    engine.endCheckpoint(); // the scene as it is before the drag is the undo step's start
+    engine.beginCheckpoint();
+  }
+}
+
+void TransformGizmo::draw(SystemManager &systemManager, ComponentManager &componentManager, const EditorView &view) {
+  m_view = view;
   // The gizmo sits on the primary; when an ancestor of it is selected too, on the topmost such ancestor, which
   // carries the primary along
-  m_gizmoEntity = selectedEntity;
-  Entity at = selectedEntity;
+  m_entity = m_editor.selectedEntity;
+  Entity at = m_editor.selectedEntity;
   for (int guard = 0; guard < 256; ++guard) {
     const Parent *parent = componentManager.tryGet<Parent>(at);
     if (!parent)
       break;
     at = parent->entity;
-    if (isSelected(at))
-      m_gizmoEntity = at;
+    if (m_editor.isSelected(at))
+      m_entity = at;
   }
-  const Transform *transform = componentManager.tryGet<Transform>(m_gizmoEntity);
+  const Transform *transform = componentManager.tryGet<Transform>(m_entity);
   const Transform before = transform ? *transform : Transform();
-  renderGizmoOn(systemManager, componentManager);
+  drawOn(systemManager, componentManager);
   // What it did to that entity is done to the others, except resizing a face: that is for one entity
-  transform = componentManager.tryGet<Transform>(m_gizmoEntity);
-  if (m_selection.size() > 1 && transform && *transform != before && m_gizmoOperation != GizmoOperation::Resize)
-    followGizmo(systemManager, componentManager, before, *transform);
+  transform = componentManager.tryGet<Transform>(m_entity);
+  if (m_editor.selection().size() > 1 && transform && *transform != before && m_operation != Operation::Resize)
+    follow(componentManager, before, *transform);
 }
 
 // The roots of the selection other than the gizmo's entity move, turn and scale as it did, around its place: the
 // whole selection acts as one body with the pivot at the primary's (the gizmo)
-void EditorUISystem::followGizmo(SystemManager &systemManager, ComponentManager &componentManager,
-                                 const Transform &before, const Transform &after) {
+void TransformGizmo::follow(ComponentManager &componentManager, const Transform &before, const Transform &after) {
   const glm::quat turnBefore = rotationOf(before);
   const bool turned = after.rotation != before.rotation, scaled = after.scale != before.scale;
   const glm::quat turn = turned ? rotationOf(after) * glm::inverse(turnBefore) : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
   const glm::vec3 ratio = after.scale / glm::max(before.scale, glm::vec3(1e-6f));
-  for (Entity entity : selectionRoots(componentManager)) {
+  for (Entity entity : m_editor.selectionRoots(componentManager)) {
     Transform *transform = componentManager.tryGet<Transform>(entity);
-    if (entity == m_gizmoEntity || !transform || componentManager.has<Camera>(entity))
+    if (entity == m_entity || !transform || componentManager.has<Camera>(entity))
       continue;
     glm::vec3 offset = transform->position - before.position;
     if (scaled) // along the gizmo entity's own axes, where scaling happens
@@ -139,13 +199,12 @@ void EditorUISystem::followGizmo(SystemManager &systemManager, ComponentManager 
       transform->scale *= ratio;
     transform->position = after.position + offset;
   }
-  (void)systemManager;
 }
 
-void EditorUISystem::renderGizmoOn(SystemManager &systemManager, ComponentManager &componentManager) {
+void TransformGizmo::drawOn(SystemManager &systemManager, ComponentManager &componentManager) {
   // Cameras place themselves from their Camera component, not the Transform the gizmo would move
-  auto *transform = componentManager.tryGet<Transform>(m_gizmoEntity);
-  if (!transform || componentManager.has<Camera>(m_gizmoEntity))
+  auto *transform = componentManager.tryGet<Transform>(m_entity);
+  if (!transform || componentManager.has<Camera>(m_entity))
     return;
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
   const Entity cameraEntity = cameraSystem.getActiveCamera();
@@ -158,20 +217,20 @@ void EditorUISystem::renderGizmoOn(SystemManager &systemManager, ComponentManage
   if (!io.WantTextInput && !ImGuizmo::IsUsing() && m_resize.axis < 0 &&
       !systemManager.getSystem<CameraSystem>().isNavigating()) {
     if (ImGui::IsKeyPressed(ImGuiKey_W, false))
-      m_gizmoOperation = GizmoOperation::Move;
+      m_operation = Operation::Move;
     if (ImGui::IsKeyPressed(ImGuiKey_E, false))
-      m_gizmoOperation = GizmoOperation::Rotate;
+      m_operation = Operation::Rotate;
     if (ImGui::IsKeyPressed(ImGuiKey_R, false))
-      m_gizmoOperation = GizmoOperation::Scale;
+      m_operation = Operation::Scale;
     if (ImGui::IsKeyPressed(ImGuiKey_T, false))
-      m_gizmoOperation = GizmoOperation::Resize;
+      m_operation = Operation::Resize;
   }
 
   const glm::mat4 view = cameraSystem.getViewMatrix(*camera);
   const glm::mat4 projection = cameraSystem.getProjectionMatrix(*camera);
-  if (m_gizmoOperation == GizmoOperation::Resize) {
-    if (m_viewForEditor) {
-      renderResizeHandles(systemManager, componentManager, *transform, view, projection);
+  if (m_operation == Operation::Resize) {
+    if (m_view.forEditor) {
+      drawResizeHandles(systemManager, componentManager, *transform, view, projection);
     } else { // nothing grabbed while the game has the clicks
       m_resizeHovered = false;
       m_resize.axis = -1;
@@ -182,32 +241,25 @@ void EditorUISystem::renderGizmoOn(SystemManager &systemManager, ComponentManage
   m_resizeHovered = false;
   glm::mat4 model = systemManager.getSystem<TransformSystem>().calculateModelMatrix(*transform);
 
-  const ImGuizmo::OPERATION operation = m_gizmoOperation == GizmoOperation::Move     ? ImGuizmo::TRANSLATE
-                                        : m_gizmoOperation == GizmoOperation::Rotate ? ImGuizmo::ROTATE
-                                                                                     : ImGuizmo::SCALE;
+  const ImGuizmo::OPERATION operation = m_operation == Operation::Move     ? ImGuizmo::TRANSLATE
+                                        : m_operation == Operation::Rotate ? ImGuizmo::ROTATE
+                                                                           : ImGuizmo::SCALE;
   // Scaling is always along the entity's own axes; so is rotating while aligning to surfaces, where its up axis is
   // the surface's normal and the ring around it turns the heading
-  const ImGuizmo::MODE mode =
-      m_gizmoLocal || operation == ImGuizmo::SCALE || (operation == ImGuizmo::ROTATE && m_gizmoAlign) ? ImGuizmo::LOCAL
-                                                                                                      : ImGuizmo::WORLD;
+  const ImGuizmo::MODE mode = m_local || operation == ImGuizmo::SCALE || (operation == ImGuizmo::ROTATE && m_align)
+                                  ? ImGuizmo::LOCAL
+                                  : ImGuizmo::WORLD;
   const float snapStep = operation == ImGuizmo::TRANSLATE ? kSnapStep
                          : operation == ImGuizmo::ROTATE  ? kSnapAngle
                                                           : 0.1f;
   const float snap[3] = {snapStep, snapStep, snapStep};
 
-  // Drawn over the game view, behind the editor's windows
-  ImGuizmo::SetOrthographic(false);
-  ImGuizmo::SetDrawlist(ImGui::GetBackgroundDrawList());
-  // It takes the mouse only over its draw list's window or this one: the Game panel is what lies under the cursor
-  ImGuizmo::SetAlternativeWindow(ImGui::FindWindowByName(kGamePanel));
-  ImGuizmo::SetRect(m_viewRect.x, m_viewRect.y, m_viewRect.z, m_viewRect.w);
-  m_gizmoShown = true;
+  place(m_view);
   // The heading kept while aligning to surfaces is the one the entity had when the drag started
   const bool bodyGrab = m_bodyGrab.active && operation == ImGuizmo::TRANSLATE;
   if (!ImGuizmo::IsUsing() && (!bodyGrab || m_bodyGrab.fresh)) {
-    m_alignHeading = componentManager.has<Decal>(m_gizmoEntity)
-                         ? surfacePlacement::pictureHeading(rotationOf(*transform))
-                         : headingAround(rotationOf(*transform));
+    m_alignHeading = componentManager.has<Decal>(m_entity) ? surfacePlacement::pictureHeading(rotationOf(*transform))
+                                                           : headingAround(rotationOf(*transform));
     m_alignSurface = -1;
     m_alignRotation = rotationOf(*transform);
     m_alignTurned = false;
@@ -221,11 +273,11 @@ void EditorUISystem::renderGizmoOn(SystemManager &systemManager, ComponentManage
   if (operation == ImGuizmo::ROTATE)
     model = glm::translate(glm::mat4(1.0f), transform->position) * glm::mat4_cast(m_dragRotation) *
             glm::scale(glm::mat4(1.0f), transform->scale);
-  const bool snapping = m_gizmoSnap || io.KeyCtrl;
+  const bool snapping = this->snapping();
   if (ImGuizmo::IsUsing())
     cameraSystem.editorTookCamera();
   // Rotations are snapped here, not by the gizmo (which only steps from where the drag started): see below
-  ImGuizmo::Enable(m_viewForEditor); // shown while the game plays, but its clicks are the game's (Alt: the gizmo's)
+  ImGuizmo::Enable(m_view.forEditor); // shown while the game plays, but its clicks are the game's (Alt: the gizmo's)
   const bool gizmoMoved =
       ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(projection), operation, mode, glm::value_ptr(model),
                            nullptr, snapping && operation != ImGuizmo::ROTATE ? snap : nullptr);
@@ -244,17 +296,17 @@ void EditorUISystem::renderGizmoOn(SystemManager &systemManager, ComponentManage
     cameraSystem.editorTookCamera();
     // Align on: it rests on the surfaces under the cursor. Off: it moves like the gizmo's center does, the grabbed spot
     // on the plane through it facing the camera, keeping its rotation, stopped by other models when Solid is on
-    if (!m_gizmoAlign) {
+    if (!m_align) {
       Transform wanted = *transform;
-      moveGrabFreely(systemManager, componentManager, wanted, m_bodyGrab.point, m_bodyGrab.local, false, snapping);
-      applyGizmoChange(systemManager, componentManager, *transform, wanted, true);
+      moveGrabFreely(systemManager, componentManager, wanted, m_bodyGrab.point, m_bodyGrab.local, snapping);
+      apply(systemManager, componentManager, *transform, wanted, true);
     } else if (!alignToSurface(systemManager, componentManager, *transform, snapping, m_bodyGrab.local)) {
       moveGrabFreely(systemManager, componentManager, *transform, m_bodyGrab.point, m_bodyGrab.local);
     }
     m_bodyGrab.point = transform->position + rotationOf(*transform) * m_bodyGrab.local;
     return;
   }
-  if (operation == ImGuizmo::TRANSLATE && m_gizmoAlign && ImGuizmo::IsUsing() &&
+  if (operation == ImGuizmo::TRANSLATE && m_align && ImGuizmo::IsUsing() &&
       ImGuizmo::GetActiveHandleType() == ImGuizmo::MT_MOVE_SCREEN &&
       alignToSurface(systemManager, componentManager, *transform, snapping))
     return;
@@ -298,27 +350,10 @@ void EditorUISystem::renderGizmoOn(SystemManager &systemManager, ComponentManage
         wanted.scale[axis] = std::max(onto(wanted.scale[axis], snapStep), snapStep);
     }
   }
-  applyGizmoChange(systemManager, componentManager, *transform, wanted, operation == ImGuizmo::TRANSLATE);
+  apply(systemManager, componentManager, *transform, wanted, operation == ImGuizmo::TRANSLATE);
 }
 
 namespace {
-// Whether `entity` is `root` or below it
-bool descendsFrom(ComponentManager &componentManager, TransformSystem &transformSystem, Entity entity, Entity root) {
-  for (int guard = 0; guard < 256 && entity != -1; ++guard) {
-    if (entity == root)
-      return true;
-    entity = transformSystem.getParent(componentManager, entity);
-  }
-  return false;
-}
-
-// Whether a model is part of what `root` is, for the gizmo: the root's own, or a shown one below it (a hidden proxy
-// is neither boxed nor collided)
-bool isHierarchyPart(ComponentManager &componentManager, TransformSystem &transformSystem, Entity entity, Entity root) {
-  return componentManager.has<Transform>(entity) && descendsFrom(componentManager, transformSystem, entity, root) &&
-         (entity == root || !componentManager.has<Hidden>(entity));
-}
-
 // The world box of a model as placed (its bounds, rotated and scaled, boxed again along the world axes)
 struct WorldBox {
   glm::vec3 min, max;
@@ -343,10 +378,10 @@ bool boxesOverlap(const WorldBox &a, const WorldBox &b) {
 WorldBox merged(const WorldBox &a, const WorldBox &b) { return {glm::min(a.min, b.min), glm::max(a.max, b.max)}; }
 } // namespace
 
-bool EditorUISystem::applyGizmoChange(SystemManager &systemManager, ComponentManager &componentManager,
-                                      Transform &transform, const Transform &wanted, bool translating) {
+bool TransformGizmo::apply(SystemManager &systemManager, ComponentManager &componentManager, Transform &transform,
+                           const Transform &wanted, bool translating) {
   // Flattened to nothing on an axis, there is no frame to carry the parts by
-  if (!m_gizmoSolid || glm::any(glm::lessThan(glm::abs(transform.scale), glm::vec3(1e-6f)))) {
+  if (!m_solid || glm::any(glm::lessThan(glm::abs(transform.scale), glm::vec3(1e-6f)))) {
     transform = wanted;
     return true;
   }
@@ -357,7 +392,7 @@ bool EditorUISystem::applyGizmoChange(SystemManager &systemManager, ComponentMan
   // What moves: its model and the models below it (a character selected by its root), carried along as it moves
   std::vector<Entity> parts;
   componentManager.forEachComponent<Model>([&](Entity entity, Model &) {
-    if (isHierarchyPart(componentManager, transformSystem, entity, m_gizmoEntity))
+    if (isHierarchyPart(componentManager, transformSystem, entity, m_entity))
       parts.push_back(entity);
   });
   if (parts.empty()) {
@@ -368,7 +403,7 @@ bool EditorUISystem::applyGizmoChange(SystemManager &systemManager, ComponentMan
   const glm::mat4 fromStart = glm::inverse(transformSystem.calculateModelMatrix(transform));
   // A part's pose with the entity at `pose`
   const auto partPose = [&](Entity part, const Transform &pose) {
-    if (part == m_gizmoEntity)
+    if (part == m_entity)
       return pose;
     return TransformSystem::decompose(transformSystem.calculateModelMatrix(pose) * fromStart *
                                       transformSystem.calculateModelMatrix(componentManager.get<Transform>(part)));
@@ -473,8 +508,10 @@ bool EditorUISystem::applyGizmoChange(SystemManager &systemManager, ComponentMan
   return true;
 }
 
-glm::vec3 EditorUISystem::oneSidedScalePosition(SystemManager &systemManager, const Transform &transform,
-                                                const glm::vec3 &newScale, const glm::vec3 &fixedPoint) const {
+namespace {
+// Where the entity goes when scaled to newScale with one point of its own frame (before scale) kept in place
+glm::vec3 oneSidedScalePosition(SystemManager &systemManager, const Transform &transform, const glm::vec3 &newScale,
+                                const glm::vec3 &fixedPoint) {
   // The entity's own axes (unit length): its rotation alone
   Transform rotationOnly = transform;
   rotationOnly.position = glm::vec3(0.0f);
@@ -486,8 +523,9 @@ glm::vec3 EditorUISystem::oneSidedScalePosition(SystemManager &systemManager, co
     position += axes[axis] * ((transform.scale[axis] - newScale[axis]) * fixedPoint[axis]);
   return position;
 }
+} // namespace
 
-Transform EditorUISystem::resizedTransform(SystemManager &systemManager, float offset) const {
+Transform TransformGizmo::resizedTransform(SystemManager &systemManager, float offset) const {
   Transform result = m_resize.start;
   const int axis = m_resize.axis;
   const float localSize = m_resize.high[axis] - m_resize.low[axis];
@@ -507,15 +545,14 @@ Transform EditorUISystem::resizedTransform(SystemManager &systemManager, float o
   return result;
 }
 
-void EditorUISystem::renderResizeHandles(SystemManager &systemManager, ComponentManager &componentManager,
-                                         Transform &transform, const glm::mat4 &view, const glm::mat4 &projection) {
+void TransformGizmo::drawResizeHandles(SystemManager &systemManager, ComponentManager &componentManager,
+                                       Transform &transform, const glm::mat4 &view, const glm::mat4 &projection) {
   ImGuiIO &io = ImGui::GetIO();
   // The faces of what scales with it: its model and those below it (a character selected by its root), not the
   // capsule, which keeps its size. Kept from the start while a face is dragged.
   glm::vec3 low = m_resize.low, high = m_resize.high;
-  const bool boxed =
-      m_resize.axis >= 0 || hierarchyBounds(systemManager, componentManager, m_gizmoEntity, low, high, false);
-  if (!boxed || m_viewRect.z <= 0.0f || m_viewRect.w <= 0.0f) {
+  const bool boxed = m_resize.axis >= 0 || hierarchyBounds(systemManager, componentManager, m_entity, low, high, false);
+  if (!boxed || m_view.rect.z <= 0.0f || m_view.rect.w <= 0.0f) {
     m_resize.axis = -1;
     m_resizeHovered = false;
     return;
@@ -533,7 +570,7 @@ void EditorUISystem::renderResizeHandles(SystemManager &systemManager, Component
     const glm::vec4 clip = toClip * glm::vec4(world, 1.0f);
     if (clip.w <= 0.01f)
       return false;
-    screen = fromClip(clip);
+    screen = m_view.fromClip(clip);
     return true;
   };
 
@@ -556,7 +593,7 @@ void EditorUISystem::renderResizeHandles(SystemManager &systemManager, Component
       if (!toScreen(handle.world, handle.screen))
         continue;
       const float distance = std::hypot(io.MousePos.x - handle.screen.x, io.MousePos.y - handle.screen.y);
-      if (distance < hoveredDistance && !mouseOnPanels()) {
+      if (distance < hoveredDistance && !m_view.mouseOnPanels) {
         hoveredDistance = distance;
         hovered = static_cast<int>(handles.size());
       }
@@ -582,7 +619,7 @@ void EditorUISystem::renderResizeHandles(SystemManager &systemManager, Component
     if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
       m_resize.axis = -1;
     } else {
-      const glm::vec2 ndc = toNdc(io.MousePos);
+      const glm::vec2 ndc = m_view.toNdc(io.MousePos);
       const glm::mat4 inverse = glm::inverse(toClip);
       glm::vec4 nearPoint = inverse * glm::vec4(ndc, -1.0f, 1.0f), farPoint = inverse * glm::vec4(ndc, 1.0f, 1.0f);
       nearPoint /= nearPoint.w;
@@ -595,11 +632,11 @@ void EditorUISystem::renderResizeHandles(SystemManager &systemManager, Component
       const float denominator = 1.0f - b * b;
       if (denominator > 1e-4f) { // not looking straight along the line
         float offset = (b * e - d) / denominator;
-        if (m_gizmoSnap || io.KeyCtrl)
+        if (snapping())
           offset = std::round(offset / 0.5f) * 0.5f;
         Transform wanted = resizedTransform(systemManager, offset);
         Transform result = transform;
-        if (applyGizmoChange(systemManager, componentManager, result, wanted, false)) {
+        if (apply(systemManager, componentManager, result, wanted, false)) {
           m_resize.applied = offset;
         } else {
           // Solid refused it: grow as far as it fits between where it is and where the cursor wants it
@@ -607,8 +644,7 @@ void EditorUISystem::renderResizeHandles(SystemManager &systemManager, Component
           for (int step = 0; step < 12; ++step) {
             const float middle = (fits + blocked) * 0.5f;
             Transform candidate = transform;
-            if (applyGizmoChange(systemManager, componentManager, candidate, resizedTransform(systemManager, middle),
-                                 false))
+            if (apply(systemManager, componentManager, candidate, resizedTransform(systemManager, middle), false))
               fits = middle;
             else
               blocked = middle;
@@ -639,7 +675,7 @@ void EditorUISystem::renderResizeHandles(SystemManager &systemManager, Component
   }
 }
 
-glm::vec3 EditorUISystem::snappedRotation(const glm::quat &dragged) const {
+glm::vec3 TransformGizmo::snappedRotation(const glm::quat &dragged) const {
   // A turn that changed one angle only (about the world's up: the heading, whatever the entity's tilt; or one axis of
   // an entity that is not tilted otherwise) puts that angle on the 15 degree steps: a crate at 7 degrees goes to 0 or
   // 15, not 22. Wrapped, so 179 to -179 is a change of 2.
@@ -672,66 +708,19 @@ glm::vec3 EditorUISystem::snappedRotation(const glm::quat &dragged) const {
   return eulerOf(glm::angleAxis(stepped, axis) * m_dragStartRotation);
 }
 
-// The box of what an entity is, in its own frame before its scale: its model, the models of everything below it (a
-// character's mesh, its sword) and a CharacterController's capsule, which is what stands on the ground. False when
-// there is none of those.
-bool EditorUISystem::hierarchyBounds(SystemManager &systemManager, ComponentManager &componentManager, Entity root,
-                                     glm::vec3 &boundsMin, glm::vec3 &boundsMax, bool withCapsule) const {
-  const Transform *rootTransform = componentManager.tryGet<Transform>(root);
-  if (!rootTransform)
-    return false;
-  auto &transformSystem = systemManager.getSystem<TransformSystem>();
-  auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
-  const glm::mat4 toLocal = glm::inverse(transformSystem.calculateModelMatrix(*rootTransform));
-  boundsMin = glm::vec3(std::numeric_limits<float>::max());
-  boundsMax = glm::vec3(-std::numeric_limits<float>::max());
-  bool any = false;
-  const auto add = [&](const glm::vec3 &point) {
-    boundsMin = glm::min(boundsMin, point);
-    boundsMax = glm::max(boundsMax, point);
-    any = true;
-  };
-  componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
-    const Transform *transform = componentManager.tryGet<Transform>(entity);
-    if (!isHierarchyPart(componentManager, transformSystem, entity, root))
-      return;
-    const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
-    const glm::vec3 low = mesh.getBoundsMin(), high = mesh.getBoundsMax();
-    if (entity == root) { // its own: exactly the mesh's box
-      add(low);
-      add(high);
-      return;
-    }
-    const glm::mat4 toRoot = toLocal * transformSystem.calculateModelMatrix(*transform);
-    for (int corner = 0; corner < 8; ++corner)
-      add(glm::vec3(toRoot * glm::vec4(corner & 1 ? high.x : low.x, corner & 2 ? high.y : low.y,
-                                       corner & 4 ? high.z : low.z, 1.0f)));
-  });
-  if (const CharacterController *controller =
-          withCapsule ? componentManager.tryGet<CharacterController>(root) : nullptr) {
-    // Upright, around the origin, as big as the scale makes it (characterCapsule)
-    const CharacterCapsule capsule = characterCapsule(*controller, rootTransform->scale);
-    const glm::vec3 half(capsule.radius, capsule.height * 0.5f, capsule.radius);
-    const glm::vec3 scale = glm::max(glm::abs(rootTransform->scale), glm::vec3(1e-4f));
-    add(-half / scale);
-    add(half / scale);
-  }
-  return any;
-}
-
-bool EditorUISystem::alignToSurface(SystemManager &systemManager, ComponentManager &componentManager,
+bool TransformGizmo::alignToSurface(SystemManager &systemManager, ComponentManager &componentManager,
                                     Transform &transform, bool snapped, const glm::vec3 &grab) {
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
   const Entity cameraEntity = cameraSystem.getActiveCamera();
   const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
   const ImGuiIO &io = ImGui::GetIO();
   glm::vec3 boundsMin, boundsMax; // the whole of it: a character selected by its root rests on its feet
-  if (!camera || m_viewRect.z <= 0.0f || m_viewRect.w <= 0.0f)
+  if (!camera || m_view.rect.z <= 0.0f || m_view.rect.w <= 0.0f)
     return false;
   // Without a model (a light, an empty, a sound) its origin goes on the surface, and it keeps its rotation; a picture
   // (Decal) lies on it
-  const bool picture = componentManager.has<Decal>(m_gizmoEntity);
-  const bool point = picture || !hierarchyBounds(systemManager, componentManager, m_gizmoEntity, boundsMin, boundsMax);
+  const bool picture = componentManager.has<Decal>(m_entity);
+  const bool point = picture || !hierarchyBounds(systemManager, componentManager, m_entity, boundsMin, boundsMax);
   if (point)
     boundsMin = boundsMax = glm::vec3(0.0f);
 
@@ -740,7 +729,7 @@ bool EditorUISystem::alignToSurface(SystemManager &systemManager, ComponentManag
   const glm::vec2 mouse(io.MousePos.x, io.MousePos.y);
 
   // The cursor's ray
-  const glm::vec2 ndc = toNdc(io.MousePos);
+  const glm::vec2 ndc = m_view.toNdc(io.MousePos);
   const glm::mat4 inverse = glm::inverse(viewProjection);
   glm::vec4 nearPoint = inverse * glm::vec4(ndc, -1.0f, 1.0f), farPoint = inverse * glm::vec4(ndc, 1.0f, 1.0f);
   nearPoint /= nearPoint.w;
@@ -753,7 +742,7 @@ bool EditorUISystem::alignToSurface(SystemManager &systemManager, ComponentManag
   auto &transformSystem = systemManager.getSystem<TransformSystem>();
   const auto other = [&](Entity entity) {
     for (int guard = 0; guard < 256 && entity != -1; ++guard) {
-      if (entity == m_gizmoEntity || isSelected(entity))
+      if (entity == m_entity || m_editor.isSelected(entity))
         return false;
       entity = transformSystem.getParent(componentManager, entity);
     }
@@ -769,13 +758,13 @@ bool EditorUISystem::alignToSurface(SystemManager &systemManager, ComponentManag
   // normal; T, without Tilt, tips it 90 degrees around the surface axis nearest the camera's right.
   if (!io.WantTextInput) {
     if (ImGui::IsKeyPressed(ImGuiKey_R, false)) {
-      if (m_gizmoAlignTilt)
+      if (m_alignTilt)
         m_alignHeading += 90.0f;
       else
         m_alignRotation = glm::angleAxis(glm::radians(90.0f), normal) * m_alignRotation;
       m_alignTurned = true;
     }
-    if (!m_gizmoAlignTilt && ImGui::IsKeyPressed(ImGuiKey_T, false)) {
+    if (!m_alignTilt && ImGui::IsKeyPressed(ImGuiKey_T, false)) {
       const glm::vec3 right(glm::inverse(cameraSystem.getViewMatrix(*camera))[0]);
       const glm::vec3 axis = right - normal * glm::dot(right, normal);
       if (glm::length(axis) > 1e-4f) {
@@ -788,7 +777,7 @@ bool EditorUISystem::alignToSurface(SystemManager &systemManager, ComponentManag
   // Tilt: its up (+Y) along the surface's normal, keeping the heading it had when the drag started (to 15 degrees
   // when snapping: the rotation around the normal). Otherwise the rotation it has, which only R and T change.
   glm::quat rotation = m_alignRotation;
-  if (m_gizmoAlignTilt) {
+  if (m_alignTilt) {
     const glm::vec3 up(0.0f, 1.0f, 0.0f);
     const float headingDegrees = snapped ? std::round(m_alignHeading / kSnapAngle) * kSnapAngle : m_alignHeading;
     rotation = picture ? surfacePlacement::pictureRotation(normal, headingDegrees)
@@ -821,7 +810,7 @@ bool EditorUISystem::alignToSurface(SystemManager &systemManager, ComponentManag
   }
   const glm::vec3 overHit = hit->point + normal * height - (grabbed - grabbedAlong); // the grabbed spot over the hit
   glm::vec3 position = canHold && m_alignHeld ? surfacePlacement::slideToSupport(center, overHit, onSurface) : overHit;
-  if ((m_gizmoAlignTilt && (picture || !point)) || m_alignTurned)
+  if ((m_alignTilt && (picture || !point)) || m_alignTurned)
     transform.rotation = eulerOf(rotation);
 
   // When snapping, the spot under its origin goes to the grid of the model it rests on, and the origin follows
@@ -844,30 +833,28 @@ bool EditorUISystem::alignToSurface(SystemManager &systemManager, ComponentManag
 
 // No surface under the cursor: the grabbed spot goes where the cursor's ray meets the plane facing the camera through
 // where the spot was
-void EditorUISystem::moveGrabFreely(SystemManager &systemManager, ComponentManager &componentManager,
-                                    Transform &transform, const glm::vec3 &point, const glm::vec3 &local, bool level,
+void TransformGizmo::moveGrabFreely(SystemManager &systemManager, ComponentManager &componentManager,
+                                    Transform &transform, const glm::vec3 &point, const glm::vec3 &local,
                                     bool snapped) {
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
   const Entity cameraEntity = cameraSystem.getActiveCamera();
   const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
-  if (!camera || m_viewRect.z <= 0.0f || m_viewRect.w <= 0.0f)
+  if (!camera || m_view.rect.z <= 0.0f || m_view.rect.w <= 0.0f)
     return;
   const glm::mat4 cameraToWorld = glm::inverse(cameraSystem.getViewMatrix(*camera));
   const glm::vec3 forward = -glm::normalize(glm::vec3(cameraToWorld[2]));
   const glm::mat4 inverse =
       glm::inverse(cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera));
-  const glm::vec2 ndc = toNdc(ImGui::GetIO().MousePos);
+  const glm::vec2 ndc = m_view.toNdc(ImGui::GetIO().MousePos);
   glm::vec4 nearPoint = inverse * glm::vec4(ndc, -1.0f, 1.0f), farPoint = inverse * glm::vec4(ndc, 1.0f, 1.0f);
   nearPoint /= nearPoint.w;
   farPoint /= farPoint.w;
   const glm::vec3 origin(nearPoint), direction = glm::normalize(glm::vec3(farPoint - nearPoint));
-  // The plane's normal: up for a level move, which never changes the height: past that plane's horizon (the ray never
-  // meets it in front) or absurdly far along it, the entity just stays where it was
-  const glm::vec3 normal = level ? glm::vec3(0.0f, 1.0f, 0.0f) : forward;
-  const float facing = glm::dot(direction, normal);
+  // Absurdly far along the ray, the entity just stays where it was
+  const float facing = glm::dot(direction, forward);
   if (std::abs(facing) < 1e-4f)
     return;
-  const float along = glm::dot(point - origin, normal) / facing;
+  const float along = glm::dot(point - origin, forward) / facing;
   constexpr float kFarthest = 500.0f;
   if (along <= 0.0f || along > kFarthest)
     return;

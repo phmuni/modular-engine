@@ -2,6 +2,7 @@
 // duplicate, delete and rename.
 
 #include "editor/editorUISystem.h"
+#include "editor/hierarchyBounds.h"
 
 #include "components/camera.h"
 #include "components/decal.h"
@@ -143,8 +144,7 @@ void EditorUISystem::setSelection(std::vector<Entity> entities) {
     m_navLinkEdit = false;
     m_jointEdit = false; // the joint handles are for the entity they were turned on for, not the next one with a Joint
     // A face being resized belongs to the entity that was selected: let go, or the edit's undo step never closes
-    m_resize.axis = -1;
-    m_resizeHovered = false;
+    m_gizmo.letGo();
   }
 }
 
@@ -375,10 +375,8 @@ void EditorUISystem::handleClickSelection(Engine &engine, SystemManager &systemM
   if (!ImGui::IsMouseClicked(ImGuiMouseButton_Left) || mouseOnPanels() ||
       systemManager.getSystem<StateSystem>().isToggled(Toggle::CursorLock))
     return;
-  if (m_gizmoShown && (ImGuizmo::IsOver() || ImGuizmo::IsUsing()))
-    return; // the click grabs the gizmo
-  if (m_resizeHovered || m_resize.axis >= 0)
-    return; // the click grabs a resize handle
+  if (m_gizmo.takesPress())
+    return; // the click grabs the gizmo or a resize handle
   if (const Rml::Context *gameUI = engine.getUIContext(); gameUI && gameUI->IsMouseInteracting())
     return; // a button of the game's UI (a pause menu over the scene) is not a pick of what is behind it
   const glm::vec2 mouse(io.MousePos.x, io.MousePos.y);
@@ -405,10 +403,10 @@ void EditorUISystem::handleClickSelection(Engine &engine, SystemManager &systemM
     // As in Unity: the first click picks the whole object (the root of the hierarchy of the model hit, e.g. the
     // character and not its mesh); a click on an object already selected goes one level down, towards the model hit.
     // The step down happens when the button is up without a drag, so a press on a selected object still drags it.
-    // With Move, a press on a model may be the start of a drag by its body (see updateBodyGrab). Pressing
+    // With Move, a press on a model may be the start of a drag by its body (see TransformGizmo::pressBody). Pressing
     // one of several selected models keeps the selection until the button is up without a drag, so the drag moves all.
     const ClickPick pick = clickPick(engine, hit->entity);
-    const bool grabbing = m_gizmoOperation == GizmoOperation::Move;
+    const bool grabbing = m_gizmo.operation() == TransformGizmo::Operation::Move;
     Entity collapseTo = -1;
     if (io.KeyCtrl)
       toggleSelected(pick.selected != -1 ? pick.next : pick.root); // Ctrl/Cmd adds or removes
@@ -422,7 +420,7 @@ void EditorUISystem::handleClickSelection(Engine &engine, SystemManager &systemM
     const Entity target = isSelected(pick.next) ? pick.next : pick.selected != -1 ? pick.selected : pick.root;
     m_scrollToSelection = isSelected(target);
     if (grabbing && isSelected(target))
-      m_bodyGrab = {true, false, false, collapseTo, mouse, hit->point, glm::vec3(0.0f)};
+      m_gizmo.pressBody(hit->point, collapseTo);
   } else {
     // Empty space: clears (unless adding), and may start a box
     if (!io.KeyCtrl)
@@ -447,28 +445,6 @@ EditorUISystem::ClickPick EditorUISystem::clickPick(Engine &engine, Entity hit) 
       break;
     }
   return pick;
-}
-
-// Dragging by the body (Move): a press on a model followed by a drag of a few pixels grabs the model at the spot
-// pressed and moves it like the gizmo's center does (alignToSurface), the grabbed spot under the cursor. Without the
-// drag it is the plain click it was (the press already selected). One undo step for the drag.
-void EditorUISystem::updateBodyGrab(Engine &engine) {
-  if (!m_bodyGrab.pending)
-    return;
-  const ImGuiIO &io = ImGui::GetIO();
-  const bool allowed = m_viewForEditor && m_gizmoOperation == GizmoOperation::Move;
-  if (!allowed || !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-    if (allowed && !m_bodyGrab.active && m_bodyGrab.collapseTo != -1 && engine.isAlive(m_bodyGrab.collapseTo))
-      selectOnly(m_bodyGrab.collapseTo);
-    m_bodyGrab = {};
-    return;
-  }
-  if (!m_bodyGrab.active && glm::distance(glm::vec2(io.MousePos.x, io.MousePos.y), m_bodyGrab.start) > 6.0f) {
-    m_bodyGrab.active = m_bodyGrab.fresh = true;
-    m_bodyGrab.collapseTo = -1;
-    engine.endCheckpoint(); // the scene as it is before the drag is the undo step's start
-    engine.beginCheckpoint();
-  }
 }
 
 // A drag that began on empty space draws a box and, when released, selects the models whose center is inside it

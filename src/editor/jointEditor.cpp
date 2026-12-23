@@ -20,7 +20,6 @@
 #include <imgui/imgui_internal.h>
 
 namespace {
-constexpr const char *kGamePanel = "Game"; // the docked view ImGuizmo may take the mouse from (see renderGizmoOn)
 
 // The entity a joint is joined to: the lowest one with that name that has a transform, -1 for the world
 Entity jointTargetOf(ComponentManager &componentManager, const Joint &joint) {
@@ -86,20 +85,14 @@ void EditorUISystem::renderJointGizmo(Engine &engine, SystemManager &systemManag
 
   const glm::mat4 view = cameraSystem.getViewMatrix(*camera);
   const glm::mat4 projection = cameraSystem.getProjectionMatrix(*camera);
-  ImGuiIO &io = ImGui::GetIO();
-  ImGuizmo::SetOrthographic(false);
-  ImGuizmo::SetDrawlist(ImGui::GetBackgroundDrawList());
-  ImGuizmo::SetAlternativeWindow(ImGui::FindWindowByName(kGamePanel));
-  ImGuizmo::SetRect(m_viewRect.x, m_viewRect.y, m_viewRect.z, m_viewRect.w);
-  ImGuizmo::Enable(m_viewForEditor);
-  m_gizmoShown = true;
+  m_gizmo.begin(toolView());
   const glm::mat4 before = matrix;
   const ImGuizmo::OPERATION operation = handle == JointHandle::Axis ? ImGuizmo::ROTATE : ImGuizmo::TRANSLATE;
   const float snap[3] = {0.1f, 0.1f, 0.1f};
   // A frame turns about its own axes (the rings line up with X, Y and Z of the joint); the rest in world axes
   const ImGuizmo::MODE mode = handle == JointHandle::Axis && configurable ? ImGuizmo::LOCAL : ImGuizmo::WORLD;
   ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(projection), operation, mode, glm::value_ptr(matrix),
-                       nullptr, (m_gizmoSnap || io.KeyCtrl) && operation == ImGuizmo::TRANSLATE ? snap : nullptr);
+                       nullptr, m_gizmo.snapping() && operation == ImGuizmo::TRANSLATE ? snap : nullptr);
   if (matrix == before)
     return;
 

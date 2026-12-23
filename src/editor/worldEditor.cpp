@@ -13,8 +13,7 @@
 #include <unordered_set>
 
 namespace {
-constexpr const char *kGamePanel = "Game"; // the docked view ImGuizmo may take the mouse from (see renderGizmoOn)
-constexpr float kBoundsEpsilon = 1e-4f;    // auto bounds this close to the scene's are left alone (no edit each frame)
+constexpr float kBoundsEpsilon = 1e-4f; // auto bounds this close to the scene's are left alone (no edit each frame)
 } // namespace
 
 // Once a frame: an area with autoBounds gets its scene's content bounds plus the margin while the scene is loaded.
@@ -103,30 +102,25 @@ void EditorUISystem::renderWorldAreaGizmo(Engine &engine, SystemManager &systemM
 
   if (!io.WantTextInput && !ImGuizmo::IsUsing()) {
     if (ImGui::IsKeyPressed(ImGuiKey_W, false))
-      m_gizmoOperation = GizmoOperation::Move;
+      m_gizmo.setOperation(TransformGizmo::Operation::Move);
     if (ImGui::IsKeyPressed(ImGuiKey_R, false))
-      m_gizmoOperation = GizmoOperation::Scale;
+      m_gizmo.setOperation(TransformGizmo::Operation::Scale);
   }
   // Only the two operations the box has: the others (rotate, resize handles) do nothing to it
-  if (m_gizmoOperation != GizmoOperation::Move && m_gizmoOperation != GizmoOperation::Scale)
+  if (m_gizmo.operation() != TransformGizmo::Operation::Move && m_gizmo.operation() != TransformGizmo::Operation::Scale)
     return;
   if (!m_viewForEditor)
     return;
 
-  ImGuizmo::SetOrthographic(false);
-  ImGuizmo::SetDrawlist(ImGui::GetBackgroundDrawList());
-  ImGuizmo::SetAlternativeWindow(ImGui::FindWindowByName(kGamePanel));
-  ImGuizmo::SetRect(m_viewRect.x, m_viewRect.y, m_viewRect.z, m_viewRect.w);
-  ImGuizmo::Enable(m_viewForEditor);
-  m_gizmoShown = true;
-  const bool snapping = m_gizmoSnap || io.KeyCtrl;
+  m_gizmo.begin(toolView());
+  const bool snapping = m_gizmo.snapping();
   const float snap[3] = {0.5f, 0.5f, 0.5f};
   const glm::vec3 centre = (low + high) * 0.5f;
   glm::mat4 matrix = glm::translate(glm::mat4(1.0f), centre);
   const glm::mat4 before = matrix;
   glm::vec3 newLow = low, newHigh = high;
   bool moved = false;
-  if (m_gizmoOperation == GizmoOperation::Move) {
+  if (m_gizmo.operation() == TransformGizmo::Operation::Move) {
     ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(projection), ImGuizmo::TRANSLATE, ImGuizmo::WORLD,
                          glm::value_ptr(matrix), nullptr, snapping ? snap : nullptr);
     if (matrix != before) {

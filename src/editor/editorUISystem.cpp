@@ -301,10 +301,10 @@ void EditorUISystem::beginDockSpace(Engine &engine) {
 EditorView EditorUISystem::toolView() const {
   EditorView view;
   view.rect = m_viewRect;
+  view.forEditor = m_viewForEditor;
   view.toolsHaveClicks = m_viewForEditor && !m_altPicking;
   view.mouseOnPanels = mouseOnPanels();
-  view.mouseOnGizmo =
-      (m_gizmoShown && (ImGuizmo::IsOver() || ImGuizmo::IsUsing())) || m_resizeHovered || m_resize.axis >= 0;
+  view.mouseOnGizmo = m_gizmo.takesPress();
   return view;
 }
 
@@ -350,9 +350,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
                                          [&](Entity entity) { return !entityManager.isAlive(entity); });
   if (selectionDead) {
     pruneSelection(entityManager);
-    m_bodyGrab = {};
-    m_resize.axis = -1;
-    m_resizeHovered = false;
+    m_gizmo.letGoOfAll();
   }
   // Script errors show on screen, editor open or not, until the script loads and runs cleanly again; not to players
   // (they are in the log)
@@ -452,8 +450,8 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   else
     m_shaderGraph.releaseKeys();
   renderPlayToolbar(engine, systemManager);
-  m_gizmoShown = false;
-  updateBodyGrab(engine);
+  m_gizmo.newFrame();
+  m_gizmo.updateBodyGrab(engine, m_viewForEditor);
   if (panels)
     renderPropertiesPanel(engine, systemManager, componentManager); // always there, so its dock slot is not empty
   if (m_selectedSceneArea >= 0) {
@@ -465,10 +463,10 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     drawSelectionBoxes(systemManager, componentManager);
     renderNavLinkGizmo(systemManager, componentManager);
   } else if (m_terrain.sculpting()) {
-    m_resizeHovered = false; // the brush's turn: a gizmo would be in its way
+    m_gizmo.hideHandles(); // the brush's turn: a gizmo would be in its way
   } else if (selectedEntity != -1) {
     drawSelectionBoxes(systemManager, componentManager);
-    renderGizmo(systemManager, componentManager);
+    m_gizmo.draw(systemManager, componentManager, toolView());
   } else if (m_selectedSceneId != -1) {
     renderSceneGizmo(engine, systemManager, componentManager); // the selected scene: moves its roots
   }
@@ -528,7 +526,7 @@ void EditorUISystem::handleHistoryShortcuts(Engine &engine, SystemManager &syste
 // (a slider moves on the very click), and the copy is kept as an undo step only if the scene differs when the edit
 // ends. A click on empty space (selecting) starts nothing.
 void EditorUISystem::beginEditTracking(Engine &engine) {
-  const bool onEditor = mouseOnPanels() || (m_gizmoShown && ImGuizmo::IsOver()) || m_resizeHovered;
+  const bool onEditor = mouseOnPanels() || m_gizmo.hovered();
   if (!ImGui::IsMouseClicked(ImGuiMouseButton_Left) || !onEditor)
     return;
   // A click while an edit is still open (a text field keeps it open until something else is clicked) closes it first,
@@ -539,7 +537,7 @@ void EditorUISystem::beginEditTracking(Engine &engine) {
 
 void EditorUISystem::endEditTracking(Engine &engine) {
   const bool busy = ImGui::IsMouseDown(ImGuiMouseButton_Left) || ImGui::IsAnyItemActive() || ImGuizmo::IsUsing();
-  if (busy || m_resize.axis >= 0)
+  if (busy || m_gizmo.resizing())
     return;
   engine.endCheckpoint();
 }

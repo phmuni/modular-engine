@@ -34,16 +34,11 @@ void EditorUISystem::renderNavLinkGizmo(SystemManager &systemManager, ComponentM
 
   const glm::mat4 view = cameraSystem.getViewMatrix(*camera);
   const glm::mat4 projection = cameraSystem.getProjectionMatrix(*camera);
-  ImGuizmo::SetOrthographic(false);
-  ImGuizmo::SetDrawlist(ImGui::GetBackgroundDrawList());
-  ImGuizmo::SetAlternativeWindow(ImGui::FindWindowByName("Game"));
-  ImGuizmo::SetRect(m_viewRect.x, m_viewRect.y, m_viewRect.z, m_viewRect.w);
-  ImGuizmo::Enable(m_viewForEditor);
-  m_gizmoShown = true;
+  m_gizmo.begin(toolView());
   const glm::mat4 before = matrix;
   const float snap[3] = {0.1f, 0.1f, 0.1f};
   ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(projection), ImGuizmo::TRANSLATE, ImGuizmo::WORLD,
-                       glm::value_ptr(matrix), nullptr, m_gizmoSnap || ImGui::GetIO().KeyCtrl ? snap : nullptr);
+                       glm::value_ptr(matrix), nullptr, m_gizmo.snapping() ? snap : nullptr);
   if (matrix == before)
     return;
   // The end that is not dragged stays where it is in the world

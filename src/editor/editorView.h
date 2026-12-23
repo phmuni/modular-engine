@@ -7,7 +7,8 @@
 
 struct EditorView {
   glm::vec4 rect{0.0f};         // its corner and size, in ImGui's window units
-  bool toolsHaveClicks = false; // the view's clicks and drags are the editor's tools', not the game's nor a pick's
+  bool forEditor = false;       // the view's clicks and drags are the editor's, not the game's
+  bool toolsHaveClicks = false; // the view's clicks and drags are the brushes' too: nor a pick's while playing (Alt)
   bool mouseOnPanels = false;   // a panel has the mouse
   bool mouseOnGizmo = false;    // a press would grab the gizmo or a resize handle
 
@@ -21,7 +22,10 @@ struct EditorView {
     const glm::vec2 at = mouse();
     return !mouseOnPanels && at.x >= 0.0f && at.y >= 0.0f && at.x < rect.z && at.y < rect.w;
   }
-  // A clip space point in ImGui's window units
+  // A point in ImGui's window units to the view's normalized device coordinates (y up), and the reverse from clip space
+  glm::vec2 toNdc(const ImVec2 &point) const {
+    return glm::vec2((point.x - rect.x) / rect.z * 2.0f - 1.0f, 1.0f - (point.y - rect.y) / rect.w * 2.0f);
+  }
   ImVec2 fromClip(const glm::vec4 &clip) const {
     return ImVec2(rect.x + (clip.x / clip.w * 0.5f + 0.5f) * rect.z, rect.y + (0.5f - clip.y / clip.w * 0.5f) * rect.w);
   }

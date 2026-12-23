@@ -1,6 +1,7 @@
 // New entities from the Create menu, the picked files and the Assets panel, and where they are put.
 
 #include "editor/editorUISystem.h"
+#include "editor/hierarchyBounds.h"
 
 #include "components/camera.h"
 #include "components/characterController.h"
