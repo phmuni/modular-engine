@@ -34,15 +34,18 @@ public:
   int every(float seconds, std::function<void()> action, Entity owner = -1);
   // A timer that has already run (or never existed) is not an error
   void cancel(int timer);
-  // Cancels every timer made with that owner
-  void cancelOwned(Entity owner);
-
-  // Cancels every timer and restarts the clock, for a new play session
-  void clear();
-  // Once per frame from the engine, with the frame's game time
-  void tick(float deltaTime);
 
 private:
+  friend class Engine;
+  friend class ScriptOwnership;
+
+  // Cancels every timer made with that owner
+  void cancelOwned(Entity owner);
+  // Cancels every timer and restarts the clock, for a new play session
+  void clear();
+  // Once per frame, with the frame's game time
+  void tick(float deltaTime);
+
   struct Timer {
     int id;
     float remaining;

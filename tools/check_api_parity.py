@@ -123,20 +123,10 @@ ENGINE_ALIASES = {
 
 # Not bound on purpose: (class, method) -> why
 C_PLUS_PLUS_ONLY = {
-    ("GameTime", "tick"): "the engine calls it once per frame",
-    ("GameTime", "clear"): "the engine calls it when a play session ends",
-    ("GameTween", "tick"): "the engine calls it once per frame",
-    ("GameTween", "clear"): "the engine calls it when a play session ends",
     ("GameUI", "isLoaded"): "ScriptOwnership asks before ui.load, to tell a document the game already had from a new one",
-    ("GameUI", "update"): "the engine calls it once a frame, to finish removing models removed inside their own event handlers",
-    ("GameUI", "dropClicks"): "the script system calls it when an entity goes (see scripting/scriptOwnership.h)",
-    ("GameTime", "cancelOwned"): "the script system calls it when an entity goes (see scripting/scriptOwnership.h)",
-    ("GameTween", "cancelOwned"): "the script system calls it when an entity goes (see scripting/scriptOwnership.h)",
     ("GameUI", "onMenuOpened"): "C++ callback; Lua scripts define onMenuOpened(menu) in the game script",
     ("GameUI", "onMenuClosed"): "C++ callback; Lua scripts define onMenuClosed(menu) in the game script",
     ("GameUI", "onMenuAction"): "C++ callback; Lua scripts define onMenuAction(menu, name) in the game script",
-    ("PlayerSettings", "captureDefaults"): "the engine calls it once at start-up (Engine::run)",
-    ("PlayerSettings", "applySaved"): "the engine calls it at start-up and when the game names itself",
     ("GameGraphics", "configure"): "the Lua runner applies project.json's graphics; scripts use setMsaa, setFxaa, setFsr and setFsrSharpness",
     ("GameStreaming", "onAreaLoaded"): "C++ listener; Lua scripts define onAreaLoaded(scene) in the game script",
     ("GameStreaming", "onAreaUnloaded"): "C++ listener; Lua scripts define onAreaUnloaded(scene) in the game script",

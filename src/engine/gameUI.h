@@ -36,8 +36,6 @@ public:
   // Removes a model: the documents bound to it keep what they show but stop updating (close them first). Whatever
   // still holds the UiModel finds it empty of effect; false if there is no such model.
   bool removeModel(const std::string &name);
-  // Once a frame (the engine): finishes the removals of models that were removed inside their own event handlers
-  void update();
 
   // Loads an RML document (path relative to assets/) and shows it. A document is loaded once: loading it again just
   // shows the same one, so a game script that runs again (after Stop) does not stack copies. False if it failed.
@@ -68,8 +66,6 @@ public:
   // `owner` is the entity whose script added the handler (-1: the game's): dropClicks removes its handlers when that
   // entity goes away (see ScriptSystem).
   bool onClick(const std::string &id, std::function<void()> handler, int owner = -1);
-  // Removes every click handler added with that owner
-  void dropClicks(int owner);
   // Clicks the first element that is shown and matches an RCSS selector ("button.quit", "#play",
   // "[data-event-click*=options]"), as if the player had: its data-event-click runs. For driving a game's menus from a
   // script (smoke tests); false if nothing shown matches.
@@ -105,6 +101,14 @@ public:
   void loadingScreen(bool enabled = true);
 
 private:
+  friend class Engine;
+  friend class ScriptOwnership;
+
+  // Once a frame: finishes the removals of models that were removed inside their own event handlers
+  void update();
+  // Removes every click handler added with that owner
+  void dropClicks(int owner);
+
   struct Impl;
   std::unique_ptr<Impl> m_impl;
 };

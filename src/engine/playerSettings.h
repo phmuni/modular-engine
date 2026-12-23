@@ -70,12 +70,14 @@ public:
   void reset(const std::string &name);
   void resetAll();
 
-  // For the engine: remembers the current values as the defaults (once), and applies what the save data holds. The
-  // window's size is not applied here: Engine::startWindow restores it with the window's place.
+private:
+  friend class Engine;
+
+  // Remembers the current values as the defaults (once), and applies what the save data holds. The window's size is
+  // not applied here: Engine::startWindow restores it with the window's place.
   void captureDefaults();
   void applySaved();
 
-private:
   struct Impl;
   std::unique_ptr<Impl> m_impl;
 };

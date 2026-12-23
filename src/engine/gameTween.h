@@ -66,15 +66,18 @@ public:
             std::function<void()> onComplete = nullptr, Entity owner = -1);
   // Stops it where it is, without calling onComplete; one that has finished (or never existed) is not an error
   void cancel(int tween);
-  // Stops every plain-number tween made with that owner, without their completion callbacks
-  void cancelOwned(Entity owner);
-
-  // Cancels every tween, for a new play session
-  void clear();
-  // Once per frame from the engine, with the frame's game time
-  void tick(float deltaTime);
 
 private:
+  friend class Engine;
+  friend class ScriptOwnership;
+
+  // Stops every plain-number tween made with that owner, without their completion callbacks
+  void cancelOwned(Entity owner);
+  // Cancels every tween, for a new play session
+  void clear();
+  // Once per frame, with the frame's game time
+  void tick(float deltaTime);
+
   struct Item {
     int id;
     float elapsed;
