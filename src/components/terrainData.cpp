@@ -1,4 +1,4 @@
-#include "rendering/terrainData.h"
+#include "components/terrainData.h"
 #include "components/terrain.h"
 #include "foundation/logger.h"
 #include <algorithm>

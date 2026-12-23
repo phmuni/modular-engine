@@ -6,7 +6,7 @@
 // other components of the same type are added (iterating a pool while adding to it is safe). Removing during
 // iteration of the same pool skips the element swapped into the removed slot, so defer removals until after the loop.
 
-#include "entityManager.h"
+#include "foundation/ecs/entityManager.h"
 #include "foundation/logger.h"
 #include "foundation/typeName.h"
 #include <atomic>

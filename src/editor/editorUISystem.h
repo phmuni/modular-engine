@@ -9,13 +9,13 @@
 #include "editor/scatterBrush.h"
 #include "editor/shaderGraphView.h"
 #include "editor/terrainBrush.h"
+#include "engine/streamingSystem.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
 #include "foundation/profiler.h"
 #include "rendering/materialPreview.h"
 #include "rendering/resources/textureSets.h"
 #include "rendering/viewRect.h"
-#include "systems/scene/streamingSystem.h"
 #include <SDL3/SDL.h>
 #include <functional>
 #include <glm/glm.hpp>

@@ -1,7 +1,7 @@
 // Core engine class managing the main loop, system registration, and resource loading.
 
 #include "engine/engine.h"
-#include "engine/developerTools.h"
+#include "foundation/developerTools.h"
 #include "foundation/profiler.h"
 
 #include "components/animationStateMachine.h"

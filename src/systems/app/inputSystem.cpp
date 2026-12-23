@@ -2,8 +2,8 @@
 // Input system implementation for handling keyboard and mouse input, including action mapping and toggle states.
 
 #include "systems/app/inputSystem.h"
-#include "engine/developerTools.h"
 #include "foundation/config.h"
+#include "foundation/developerTools.h"
 #include "imgui/imgui.h"
 #include "imgui/imgui_impl_sdl3.h"
 #include "imgui/imgui_internal.h"

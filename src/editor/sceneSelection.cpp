@@ -13,13 +13,13 @@
 #include "components/skybox.h"
 #include "components/transform.h"
 #include "engine/engine.h"
+#include "engine/streamingSystem.h"
 #include "foundation/config.h"
 #include "systems/app/cameraSystem.h"
 #include "systems/render/lightSystem.h"
 #include "systems/render/renderSystem.h"
 #include "systems/render/sceneSky.h"
 #include "systems/scene/sceneSerializer.h"
-#include "systems/scene/streamingSystem.h"
 #include "systems/scene/transformSystem.h"
 #include <ImGuizmo.h>
 #include <algorithm>

@@ -12,7 +12,7 @@
 // Fog and ambient are part of this component rather than a component of their own so that "the sky" stays one thing
 // to add, find and save, and so that fog can take the sky's color; a scene file without them loads as before.
 
-#include "rendering/ssrSettings.h"
+#include "components/ssrSettings.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/glm.hpp>

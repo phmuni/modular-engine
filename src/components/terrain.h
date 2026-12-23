@@ -3,7 +3,7 @@
 // (it is never turned or scaled). Drawn by TerrainRenderer, solid through PhysicsSystem; the editor sculpts and paints
 // it (Properties > Terrain).
 
-#include "rendering/terrainData.h"
+#include "components/terrainData.h"
 #include <array>
 #include <glm/glm.hpp>
 #include <memory>

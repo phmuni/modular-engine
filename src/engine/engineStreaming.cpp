@@ -1,4 +1,4 @@
-// Engine: streaming of scenes by distance (see systems/scene/streamingSystem.h) and the bounds of a scene.
+// Engine: streaming of scenes by distance (see engine/streamingSystem.h) and the bounds of a scene.
 
 #include "engine/engine.h"
 
@@ -7,6 +7,7 @@
 #include "components/name.h"
 #include "components/parent.h"
 #include "components/transform.h"
+#include "engine/streamingSystem.h"
 #include "foundation/logger.h"
 #include "rendering/resources/mesh.h"
 #include "scripting/scriptSystem.h"
@@ -16,7 +17,6 @@
 #include "systems/render/resourceSystem.h"
 #include "systems/render/trailSystem.h"
 #include "systems/scene/sceneSerializer.h"
-#include "systems/scene/streamingSystem.h"
 #include "systems/scene/transformSystem.h"
 #include <limits>
 

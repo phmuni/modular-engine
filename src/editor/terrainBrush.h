@@ -2,7 +2,7 @@
 // What the editor's terrain brush (Properties > Terrain) does to the ground, apart from the editor: pure functions of
 // the data, so they are tested without a window.
 
-#include "rendering/terrainData.h"
+#include "components/terrainData.h"
 
 namespace terrainBrush {
 

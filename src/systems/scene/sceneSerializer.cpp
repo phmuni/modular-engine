@@ -9,8 +9,8 @@
 #include "components/parent.h"
 #include "components/prefabInstance.h"
 #include "components/saveId.h"
-#include "engine/componentRegistry.h"
 #include "foundation/config.h"
+#include "foundation/ecs/componentRegistry.h"
 #include "foundation/engineName.h"
 #include "foundation/logger.h"
 #include "rendering/resources/material.h"
@@ -23,8 +23,8 @@
 #include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/sceneSystem.h"
-#include "systems/scene/streamingSystem.h"
 #include "systems/scene/transformSystem.h"
+#include "systems/scene/worldFile.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>

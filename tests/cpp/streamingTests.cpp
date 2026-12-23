@@ -6,11 +6,11 @@
 #include "describe.h"
 #include "editor/editorUISystem.h"
 #include "engine/engine.h"
+#include "engine/streamingSystem.h"
 #include "foundation/config.h"
 #include "systems/app/stateSystem.h"
 #include "systems/scene/navigationSystem.h"
 #include "systems/scene/sceneSerializer.h"
-#include "systems/scene/streamingSystem.h"
 #include "testing.h"
 #include <SDL3/SDL_timer.h>
 #include <fstream>

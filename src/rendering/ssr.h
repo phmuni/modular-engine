@@ -3,8 +3,8 @@
 // and reads the reflected radiance from the previous frame's resolved HDR color (reprojected by the camera's motion).
 // Runs after the depth prepass and before the lit passes, so the lit shader can blend SSR into environmentLight().
 
+#include "components/ssrSettings.h"
 #include "rendering/resources/shader.h"
-#include "rendering/ssrSettings.h"
 #include <cstdint>
 #include <glad/glad.h>
 #include <glm/glm.hpp>
