@@ -3,8 +3,8 @@
 	<title>Pause menu</title>
 	<link type="text/rcss" href="pauseMenu.rcss"/>
 </head>
-<!-- The pause menu (Escape while playing), set up by game.lua with ui.pauseMenu{ document = ... }. See the README,
-     under Menus, for its data model (pause_menu) and events; action('menu') reaches the game script's
+<!-- The pause menu (Escape while playing), set up by game.lua with ui.pauseMenu{ document = ... }. See docs/ui.md,
+     "Menus", for its data model (pause_menu) and events; action('menu') reaches the game script's
      onMenuAction("pause", "menu"). -->
 <body data-model="pause_menu">
 	<div class="card" data-if="screen == 'main'">

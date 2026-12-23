@@ -500,7 +500,7 @@ endif()
 
 # --- Tests ---
 # bin/engine_tests: runs one C++ test (tests/cpp) or Lua test script (tests/lua) per start, deterministically; it needs a
-# window with OpenGL 4.1 (on a machine with no GPU: xvfb and Mesa, see the README). tools/run_tests.py runs them all.
+# window with OpenGL 4.1 (on a machine with no GPU: xvfb and Mesa, see docs/development.md). tools/run_tests.py runs them all.
 if(KEEP_BUILD_TESTS)
   file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "${ENGINE_DIR}/tests/cpp/*.cpp")
   keep_add_game(engine_tests OUTPUT_DIR "${KEEP_BIN_DIR}" SOURCES ${TEST_SOURCES}

@@ -4,9 +4,9 @@
 
 #include <string>
 
-// What a playback does with the horizontal movement of its clip's root bone (see the README, "Root motion"): `enabled`
-// takes it out of the pose and gives it to the character instead, times `scale`; `rotation` does the same with the
-// root's turn about the vertical axis. Set by a state machine's states (`"rootMotion"`) or by a manual play.
+// What a playback does with the horizontal movement of its clip's root bone (see docs/animation.md, "Root motion"):
+// `enabled` takes it out of the pose and gives it to the character instead, times `scale`; `rotation` does the same
+// with the root's turn about the vertical axis. Set by a state machine's states (`"rootMotion"`) or by a manual play.
 struct RootMotion {
   bool enabled = false;
   float scale = 1.0f;

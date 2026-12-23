@@ -36,7 +36,7 @@ One unit is a meter, y is up, and angles are in degrees. An entity faces -Z when
 - `engine.loadScene` replaces the level, and the models load first while the current scene keeps running.
 - `engine.loadSceneAdditive` opens one more beside it.
 - **The Game layer** (`assets/game.json`) stays through all of that.
-- For a world too big to hold at once, [streaming](../README.md#streaming) loads areas by distance.
+- For a world too big to hold at once, [streaming](scenes.md#streaming) loads areas by distance.
 
 ## Scripts
 
@@ -49,7 +49,7 @@ gets it as `self`.
   script until you save it again; one in a timer or a coroutine is only reported.
 
 In C++ the same roles are your `App` class and your components.
-[One API for C++ and Lua](../README.md#one-api-for-c-and-lua) puts the two side by side.
+[One API for C++ and Lua](cpp.md#one-api-for-c-and-lua) puts the two side by side.
 
 ## Physics bodies and collision boxes
 
@@ -63,14 +63,14 @@ They are two different things, with their own rays and callbacks:
 | Lua callback | `onContact`, `onContactEnd` | `onOverlap` |
 | Ray | `physics.raycast` | `physics.raycastBoxes` |
 
-[Collision layers](../README.md#collision-layers) say which bodies hit which.
+[Collision layers](physics.md#collision-layers) say which bodies hit which.
 
 ## What is saved
 
 - **Scenes** are what you save in the editor. What the game creates while it runs is not saved in them.
 - **`save.set` and `save.get`** keep values for the whole game: a record, an option.
 - **Slots** (`save.useSlot`) are one playthrough each: their own values, and which entities are gone.
-  See [Saved data](../README.md#saved-data).
+  See [Saved data](saving.md).
 
 ## Checking a change without playing
 

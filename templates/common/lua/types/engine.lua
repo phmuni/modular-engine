@@ -60,7 +60,7 @@ onOverlap = nil
 onReload = nil
 ---@type fun(self: Entity, old: string, new: string, layer: string)
 onStateChanged = nil
----An animation event of the entity's state machine (see the README, "Animation events"): `phase` is "fire" for a moment
+---An animation event of the entity's state machine (see docs/animation.md, "Animation events"): `phase` is "fire" for a moment
 ---of a clip, "begin" and "end" for a window of it; `layer` is "base" for the top-level states. Only the script of the
 ---entity that has the machine hears it, like onStateChanged.
 ---@type fun(self: Entity, name: string, phase: string, layer: string)
@@ -504,7 +504,7 @@ function Entity:material(part) end
 
 ---Draws a part (or all of them) of its model with a custom surface shader: a .glsl file with a
 ---`void surface(inout Surface s)` and/or `void vertex(inout VertexData v)` function that the engine adds to its lit
----shader, so lights, shadows and fog still apply (see "Custom surface shaders" in the README; examples in
+---shader, so lights, shadows and fog still apply (see docs/materials.md of the engine, "Custom surface shaders"; examples in
 ---shaders/examples/). Only this entity changes, not others made from the same model. A file that does not compile is
 ---logged with its name and the model keeps the standard shader.
 ---@param path? string Relative to assets/ ("shaders/examples/water.glsl"); nil or "" is back to the standard shader
@@ -611,7 +611,7 @@ function Entity:setJointMotorTarget(target) end
 ---Switches its joint's motor off: the hinge or slider moves freely (apart from limits).
 function Entity:stopJointMotor() end
 
----Sends a NavAgent (a component of the scene, see "Enemies and navigation agents" in the README) to the walkable ground nearest to
+---Sends a NavAgent (a component of the scene, see docs/navigation.md of the engine, "Enemies and navigation agents") to the walkable ground nearest to
 ---the point, within a unit: it plans its way over the navigation map (nav.build) and walks it, around walls and the other
 ---agents, with its character controller when it has one. Call it again to change the target (every few tenths of a second
 ---is fine for a chase). False, and the agent stays as it was, when there is no map or no ground near the point, or the entity
@@ -692,7 +692,7 @@ function Entity:jump(speed) end
 
 ---Plays an animation clip. The second argument is the fade in seconds, or a table of options:
 ---`{ fade = 0.2, loop = true, rootMotion = true }`. `rootMotion` (true, or `{ scale = 1, rotation = false }`) makes the
----clip's root bone move the character instead of the mesh: see the README, "Root motion".
+---clip's root bone move the character instead of the mesh: see docs/animation.md, "Root motion".
 ---@param clip string
 ---@param fade? number|table Seconds to blend from the current clip (defaults to 0.2), or `{ fade, loop, rootMotion }`
 ---@param loop? boolean Defaults to true
@@ -715,7 +715,7 @@ function Entity:clips() end
 function Entity:addClips(file, options) end
 
 ---Gives it the animation state machine in a JSON file (relative to assets/, e.g. "animators/tentacle.json"; the format
----is in the README) and starts it in its default state. States play clips, parameters and transitions between states
+---is in docs/animation.md of the engine) and starts it in its default state. States play clips, parameters and transitions between states
 ---cross-fade. A missing or invalid file is logged and the machine does nothing; "" removes the machine. Calling
 ---Entity:play on an entity with a machine takes over until the machine changes state.
 ---@param path string
@@ -723,7 +723,7 @@ function Entity:setAnimator(path) end
 
 ---The state one of its animation state machine's layers is in. "base" or "" is the top-level states, the same as
 ---`entity.animationState`; "" for a name the file has no layer of, and without a machine. Animation layers play their own
----states on top of the base, on the bones their mask lets through (see the README, "Animation layers").
+---states on top of the base, on the bones their mask lets through (see docs/animation.md, "Animation layers").
 ---@param layer string
 ---@return string
 function Entity:animationLayerState(layer) end
@@ -796,7 +796,7 @@ function Entity:isRagdoll() end
 ---@return boolean ok false when the entity is gone
 function Entity:teleport(position, options) end
 
----Options for Entity:setRagdollSettings (and `ragdoll` in engine.create): the character's ragdoll settings (README, "Ragdoll").
+---Options for Entity:setRagdollSettings (and `ragdoll` in engine.create): the character's ragdoll settings (docs/characters.md, "Ragdoll").
 ---@class RagdollSettings
 ---@field asset? string A ragdoll file under assets/ (e.g. "ragdolls/boss.json") instead of the model's own, so characters sharing a model can differ. Defaults to the model's own
 ---@field massScale? number Multiplies the mass of every body. Defaults to 1
@@ -827,7 +827,7 @@ function Entity:removeRagdollSettings() end
 ---@field radius? number Bone thickness against colliders in model units. Defaults to 0.02
 ---@field enabled? boolean Whether the chain is simulated. Defaults to true
 
----Options for Entity:setSpringBones (and `springBones` in engine.create): secondary motion for capes, hair, ropes, tails and banners (README, "Spring bones").
+---Options for Entity:setSpringBones (and `springBones` in engine.create): secondary motion for capes, hair, ropes, tails and banners (docs/characters.md, "Spring bones").
 ---@class SpringBonesOptions
 ---@field chains? SpringChainOptions[] Chains of bones to simulate
 ---@field colliders? SpringColliderOptions[] Sphere or capsule colliders shared by every chain

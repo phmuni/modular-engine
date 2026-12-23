@@ -6,7 +6,8 @@
 // By default everything comes from the skeleton: the bones are found by name (skeletonRoles.h), a bone's capsule runs
 // from its joint to the next bone's, its thickness is a share of the model's height by the bone's role, its mass a
 // share of 70 kg, and its joint is a swing-twist (shoulders, hips, spine, head) or a hinge (elbows, knees) with limits
-// a human has. assets/ragdolls/<name>.json, <name> being the model file's name, changes any of it: see the README.
+// a human has. assets/ragdolls/<name>.json, <name> being the model file's name, changes any of it: see
+// docs/characters.md.
 
 #include "rendering/resources/mesh.h"
 #include <glm/glm.hpp>

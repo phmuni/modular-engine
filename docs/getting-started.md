@@ -63,6 +63,6 @@ which stays loaded when the scene changes.
 ./bin/launcher/launcher --export ~/Games/Dodge ~/Desktop
 ```
 
-The result has no editor, sources or debug keys ([details](../README.md#creating-a-game)).
+The result has no editor, sources or debug keys ([details](projects.md#creating-a-game)).
 
 Next: a first game, [in Lua](first-game-lua.md) or [in C++](first-game-cpp.md).

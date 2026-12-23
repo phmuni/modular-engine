@@ -33,8 +33,8 @@ cmake -B build && cmake --build build -j 8   # Release; add -DCMAKE_BUILD_TYPE=D
   and a button with `action('play')` calls the function given to `engine.ui().onMenuAction(...)` (`onMenuAction` in
   `MyGame`). Opening a menu pauses the game under it; `open('ui/options.rml')` in a document shows another one over it
   (the Options screen is shared by the main menu and the pause menu). `engine.ui().loadingScreen()` turns on
-  `loading.rml`, which shows when a `engine.loadScene` takes more than a moment (the README of the engine, under Menu
-  documents and screens, has the options and the data models).
+  `loading.rml`, which shows when a `engine.loadScene` takes more than a moment (`docs/ui.md` of the engine, under
+  Menu documents and screens, has the options and the data models).
 - `Escape` opens the pause menu while playing (`engine.ui().pauseMenu(true)` in `setup`): Resume, Options and Quit. It
   is the file `assets/ui/pauseMenu.rml` (with `pauseMenu.rcss`), yours to edit; a button with `action('name')` calls
   `engine.ui().onMenuAction(...)` too, with the menu `"pause"`, and `engine.settings()` has the player's options.

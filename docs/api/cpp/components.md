@@ -6,7 +6,7 @@ The values of each component. Scene and prefab files use the same names (`"Rigid
 
 ## AnimationStateMachine
 
-Drives an entity's Animator from a state machine: states that play a clip (or a blend of clips by a parameter), parameters the game sets, and transitions between states that cross-fade. The machine itself is a JSON file (see systems/animation/animationGraph.h and the README); this component holds which file, the parameter values and where the machine is. The AnimationSystem runs it each frame, before it poses the skeleton.
+Drives an entity's Animator from a state machine: states that play a clip (or a blend of clips by a parameter), parameters the game sets, and transitions between states that cross-fade. The machine itself is a JSON file (see systems/animation/animationGraph.h and docs/animation.md); this component holds which file, the parameter values and where the machine is. The AnimationSystem runs it each frame, before it poses the skeleton.
 
 ```cpp
 std::string path; // the definition, relative to assets/ ("animators/character.json")
@@ -20,7 +20,7 @@ std::string state;
 float stateTime = 0.0f;
 bool manual = false;
 // Runtime, not saved: whether the state's clock has moved since it was entered. Its first move counts the clip's very
-// start as crossed, so an animation event at 0 fires; see AnimationSystem and the README, "Animation events".
+// start as crossed, so an animation event at 0 fires; see AnimationSystem and docs/animation.md, "Animation events".
 bool clockMoved = false;
 // Runtime, not saved: where each of the file's layers is, in the file's order (matched to the file by name)
 struct LayerState {
@@ -44,7 +44,7 @@ std::vector<LayerState> layers;
 
 ## RootMotion
 
-What a playback does with the horizontal movement of its clip's root bone (see the README, "Root motion"): `enabled` takes it out of the pose and gives it to the character instead, times `scale`; `rotation` does the same with the root's turn about the vertical axis. Set by a state machine's states (`"rootMotion"`) or by a manual play.
+What a playback does with the horizontal movement of its clip's root bone (see docs/animation.md, "Root motion"): `enabled` takes it out of the pose and gives it to the character instead, times `scale`; `rotation` does the same with the root's turn about the vertical axis. Set by a state machine's states (`"rootMotion"`) or by a manual play.
 
 ```cpp
 bool enabled = false;
@@ -711,7 +711,7 @@ std::vector<Particle> particles;
 
 ## RagdollSettings
 
-Per-instance ragdoll settings (README, "Ragdoll"): which ragdoll file the character uses, how heavy its bodies are, whether it goes limp as soon as the game runs and how long a get-up blend takes by default. The shape and joints of the bodies come from the model's ragdoll file (assets/ragdolls); this component only changes what differs between two characters that share a model.
+Per-instance ragdoll settings (docs/characters.md, "Ragdoll"): which ragdoll file the character uses, how heavy its bodies are, whether it goes limp as soon as the game runs and how long a get-up blend takes by default. The shape and joints of the bodies come from the model's ragdoll file (assets/ragdolls); this component only changes what differs between two characters that share a model.
 
 It sits on the character (the entity with the CharacterController) or on its model; the one nearer to the model wins. Without it a humanoid still goes limp from script, with the defaults.
 
@@ -904,7 +904,7 @@ bool enabled = true;
 
 ## SpringBones
 
-Spring bones (README, "Spring bones"): secondary motion for capes, hair, ropes, tails and banners. Each chain hangs from a root bone and simulates all skeleton nodes below it in world space after the animation, pushed out of the component's own sphere and capsule colliders.
+Spring bones (docs/characters.md, "Spring bones"): secondary motion for capes, hair, ropes, tails and banners. Each chain hangs from a root bone and simulates all skeleton nodes below it in world space after the animation, pushed out of the component's own sphere and capsule colliders.
 
 ```cpp
 std::vector<SpringChain> chains;

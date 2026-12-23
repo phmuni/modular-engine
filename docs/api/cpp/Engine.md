@@ -240,7 +240,7 @@ void onAnimationStateChanged(
 
 ### `onAnimationEvent`
 
-Calls `listener` for the animation events of every state machine (see the README, "Animation events"): the entity and the event, whose phase is Fire for a moment of a clip, and Begin and End for a window of it (the machine always ends what it began, also when the state is left or the machine goes away). They come after the frame's state changes, in the order they happened for each machine; a listener may change anything, the entities it was told of are checked to be alive before each one. Lua scripts get onAnimationEvent(self, name, phase, layer).
+Calls `listener` for the animation events of every state machine (see docs/animation.md, "Animation events"): the entity and the event, whose phase is Fire for a moment of a clip, and Begin and End for a window of it (the machine always ends what it began, also when the state is left or the machine goes away). They come after the frame's state changes, in the order they happened for each machine; a listener may change anything, the entities it was told of are checked to be alive before each one. Lua scripts get onAnimationEvent(self, name, phase, layer).
 
 ```cpp
 void onAnimationEvent(std::function<void(const GameEntity &, const AnimationEvent &)> listener);

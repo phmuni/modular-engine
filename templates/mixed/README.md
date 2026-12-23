@@ -26,7 +26,7 @@ cmake -B build && cmake --build build -j 8   # Release; add -DCMAKE_BUILD_TYPE=D
   again, Main menu) ends it. `game.lua` has the flow (`ui.menu`, `onMenuAction`), and the screens are documents in
   `assets/ui` with a `.rcss` for their style: `mainMenu.rml`, `gameOver.rml`, `options.rml` and `loading.rml`, yours
   to edit. The loading screen (`ui.loadingScreen()`) shows when an `engine.loadScene` takes more than a moment; the
-  engine's README, under Menu documents and screens, has the options.
+  engine's `docs/ui.md`, under Menu documents and screens, has the options.
 - `Escape` opens the pause menu while playing (`ui.pauseMenu(true)` in `game.lua`; its document is
   `assets/ui/pauseMenu.rml`, yours to edit, and a button's `action('name')` calls `onMenuAction("pause", name)` in
   `game.lua`). `game.lua` keeps the best score between runs with `save.set` / `save.get` and shows it on the HUD

@@ -121,9 +121,9 @@ public:
   void crossfade(Entity entity, Animator &animator, const MeshAnimation *animation, const std::string &clip,
                  float fadeSeconds, bool loop, int layer = 0, const RootMotion &rootMotion = RootMotion());
 
-  // Root motion (README, "Root motion"). The base layer's clips whose state asks for it (or a manual play) take the
-  // root bone's horizontal movement out of the pose; update works out how far that moved the model this frame, and
-  // this hands it to the character (the CharacterController up the parents from the machine's entity, else the
+  // Root motion (docs/animation.md, "Root motion"). The base layer's clips whose state asks for it (or a manual play)
+  // take the root bone's horizontal movement out of the pose; update works out how far that moved the model this frame,
+  // and this hands it to the character (the CharacterController up the parents from the machine's entity, else the
   // entity itself) in the physics step that follows: as `move`, so collisions, slopes and steps still count. Call it
   // after whatever else sets `move` (scripts, agents) and right before PhysicsSystem::update; while root motion is
   // active it owns the horizontal movement, and what others set is overwritten. Does nothing for deltaTime <= 0.
@@ -133,10 +133,10 @@ public:
   // What root motion moved the entity by in the last step, in world space (zero when it is not active)
   glm::vec3 rootMotionDelta(Entity entity) const;
 
-  // Foot IK (README, "Foot IK"): a graph with "footIK" plants the feet of its character on the ground below. The ground
-  // comes from `probe`, which the Engine points at the physics world: `count` (at most kGroundRays) rays from `origins`
-  // straight down for `distance`, not hitting `ignore` (the character itself), each with the point and the surface
-  // normal it hit. It is called from several threads at once.
+  // Foot IK (docs/characters.md, "Foot IK"): a graph with "footIK" plants the feet of its character on the ground
+  // below. The ground comes from `probe`, which the Engine points at the physics world: `count` (at most kGroundRays)
+  // rays from `origins` straight down for `distance`, not hitting `ignore` (the character itself), each with the point
+  // and the surface normal it hit. It is called from several threads at once.
   struct GroundHit {
     bool found = false;
     glm::vec3 point{0.0f}, normal{0.0f, 1.0f, 0.0f};
@@ -153,17 +153,17 @@ public:
   };
   FootIKInfo footIKInfo(Entity entity) const;
 
-  // Look-at (README, "Look-at"): the bones of the entity's skeleton turn toward a world point, or toward an entity (its
-  // position, followed), after the animation. Smoothed in and out; `clearLookAt` lets it go. `entity` is the animated
-  // model. A skeleton with none of the bones asked for ignores it.
+  // Look-at (docs/characters.md, "Look-at"): the bones of the entity's skeleton turn toward a world point, or toward an
+  // entity (its position, followed), after the animation. Smoothed in and out; `clearLookAt` lets it go. `entity` is
+  // the animated model. A skeleton with none of the bones asked for ignores it.
   void lookAtPoint(Entity entity, const glm::vec3 &point, const LookAtOptions &options);
   void lookAtEntity(Entity entity, Entity target, const LookAtOptions &options);
   void clearLookAt(Entity entity);
   // Whether it is turning toward something (not while easing out after clearLookAt)
   bool isLookingAt(Entity entity) const;
 
-  // Spring bones (README, "Spring bones"): snaps every chain of the entity back to the animated pose on the next
-  // update (no velocity, no swing), e.g. after moving a character by hand.
+  // Spring bones (docs/characters.md, "Spring bones"): snaps every chain of the entity back to the animated pose on the
+  // next update (no velocity, no swing), e.g. after moving a character by hand.
   void resetSpringBones(Entity entity);
 
   // World-space bone segments and colliders of the entity's spring bones, for Debug views > Show spring bones

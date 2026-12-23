@@ -40,8 +40,8 @@ downloads the engine's dependencies and takes minutes; later builds only rebuild
 
 ## How the code works
 
-- The same API exists in Lua (the entity handle in C++ is the `Entity` Lua scripts get), so the engine's README examples
-  in Lua translate one to one.
+- The same API exists in Lua (the entity handle in C++ is the `Entity` Lua scripts get), so the Lua examples in the
+  engine's `docs/` translate one to one.
 - No `wait` in C++: sequence with `engine.time().after(seconds, fn)` and tweens' completion callbacks.
 - Vectors are `glm::vec3`; angles are degrees; y is up; one unit is a meter.
 - Errors and warnings go to the log (stdout), prefixed `ERR` and `WRN`.
@@ -97,5 +97,5 @@ A window opens for each run (the engine needs a display).
 
 ## More
 
-The engine's README (in its repository) explains each system in depth: scenes and streaming areas, the editor, physics,
+The engine's `docs/` folder (in its repository) explains each system in depth: scenes and streaming areas, the editor, physics,
 animation, UI menus and data models, saves, materials and shaders. This project's `README.md` describes what it holds.

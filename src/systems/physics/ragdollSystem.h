@@ -1,9 +1,9 @@
 #pragma once
-// Ragdolls (README, "Ragdoll"): a character that goes limp and falls by physics. Turning one on makes a jointed capsule
-// per bone (ragdollDescription.h, PhysicsSystem::createRagdoll) at the pose the character has now, moving as it moves;
-// the CharacterController steps out of the physics world, the animation stops posing the bones that have a body, and
-// each frame the skeleton follows the bodies. Turning it off blends the pose back to the animation, with the character
-// standing where the hips ended. Nothing of it is saved: it is a runtime state.
+// Ragdolls (docs/characters.md, "Ragdoll"): a character that goes limp and falls by physics. Turning one on makes a
+// jointed capsule per bone (ragdollDescription.h, PhysicsSystem::createRagdoll) at the pose the character has now,
+// moving as it moves; the CharacterController steps out of the physics world, the animation stops posing the bones that
+// have a body, and each frame the skeleton follows the bodies. Turning it off blends the pose back to the animation,
+// with the character standing where the hips ended. Nothing of it is saved: it is a runtime state.
 
 #include "components/ragdoll.h"
 #include "foundation/ecs/componentManager.h"

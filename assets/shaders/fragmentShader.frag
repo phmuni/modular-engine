@@ -298,7 +298,7 @@ void cutBelow(float value, float threshold) {
         discard;
 }
 
-// A custom surface shader (see README, "Custom surface shaders"): its code goes in at the marker, and surface() is
+// A custom surface shader (see docs/materials.md, "Custom surface shaders"): its code goes in at the marker, and surface() is
 // called once the base color and textures are known, before lighting. Colors are authored values, like the
 // material's own: the engine converts them for lighting afterwards.
 uniform float time; // seconds of game time

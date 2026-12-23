@@ -20,7 +20,7 @@ public:
   bool load(std::string_view scene);
   bool unload(std::string_view scene);
 
-  // Streaming of scenes by distance (see streamingSystem.h and the README): a world file lists areas (scene files
+  // Streaming of scenes by distance (see streamingSystem.h and docs/scenes.md): a world file lists areas (scene files
   // with a bounding box), and while it is on, the areas near the focus are loaded (as additive scenes, in the
   // background, with no loading screen) and the far ones unloaded. `worldPath` is relative to assets/ like a scene
   // path (worlds/demo.json). The focus is an entity, or the active camera when -1. False, with the reason in

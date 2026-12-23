@@ -91,5 +91,5 @@ If `lua-language-server` is installed, `lua-language-server --check .` reports t
 
 ## More
 
-The engine's README (in its repository) explains each system in depth: scenes and streaming areas, the editor, physics,
+The engine's `docs/` folder (in its repository) explains each system in depth: scenes and streaming areas, the editor, physics,
 animation, UI menus and data models, saves, materials and shaders. This project's `README.md` describes what it holds.

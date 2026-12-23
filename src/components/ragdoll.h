@@ -1,8 +1,8 @@
 #pragma once
-// Per-instance ragdoll settings (README, "Ragdoll"): which ragdoll file the character uses, how heavy its bodies are,
-// whether it goes limp as soon as the game runs and how long a get-up blend takes by default. The shape and joints of
-// the bodies come from the model's ragdoll file (assets/ragdolls); this component only changes what differs between two
-// characters that share a model.
+// Per-instance ragdoll settings (docs/characters.md, "Ragdoll"): which ragdoll file the character uses, how heavy its
+// bodies are, whether it goes limp as soon as the game runs and how long a get-up blend takes by default. The shape and
+// joints of the bodies come from the model's ragdoll file (assets/ragdolls); this component only changes what differs
+// between two characters that share a model.
 //
 // It sits on the character (the entity with the CharacterController) or on its model; the one nearer to the model wins.
 // Without it a humanoid still goes limp from script, with the defaults.

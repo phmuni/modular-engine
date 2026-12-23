@@ -1,7 +1,8 @@
 #pragma once
 // What an animation state machine tells the game while a clip plays: a moment of it passing (a footstep, a swoosh) or a
 // window of it opening and closing (the part of a swing that hurts). A state declares them in the machine's file (see
-// the README, "Animation events"); Engine::onAnimationEvent and the entity script's onAnimationEvent hear of them.
+// docs/animation.md, "Animation events"); Engine::onAnimationEvent and the entity script's onAnimationEvent hear of
+// them.
 
 #include <string>
 

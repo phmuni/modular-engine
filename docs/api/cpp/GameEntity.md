@@ -326,7 +326,7 @@ std::string material(const std::string &part) const;
 
 ### `setShader`
 
-Custom surface shaders (see rendering/resources/customShader.h and the README): a GLSL file in assets/ with a surface() and/or vertex() function that the engine adds to its lit shader, so lights, shadows and fog still apply. `submesh` is the model's part, counting from 0 as the editor lists them; -1 means every part; a `part` is an OBJ object/group or glTF node, by name, as for setColor. Only this entity's parts change, not others made from the same model file. setShader("") returns to the standard shader. A file that does not compile is logged with its name and the part draws with the standard shader.
+Custom surface shaders (see rendering/resources/customShader.h and docs/materials.md): a GLSL file in assets/ with a surface() and/or vertex() function that the engine adds to its lit shader, so lights, shadows and fog still apply. `submesh` is the model's part, counting from 0 as the editor lists them; -1 means every part; a `part` is an OBJ object/group or glTF node, by name, as for setColor. Only this entity's parts change, not others made from the same model file. setShader("") returns to the standard shader. A file that does not compile is logged with its name and the part draws with the standard shader.
 
 ```cpp
 void setShader(const std::string &path, int submesh = -1);
@@ -486,7 +486,7 @@ bool onGround() const;
 
 ### `play`, `clips`
 
-Animation clip of its model, blended in over `fadeSeconds`; the clips there are With `rootMotion` the clip's root bone moves the character, not the mesh (see the README, "Root motion")
+Animation clip of its model, blended in over `fadeSeconds`; the clips there are With `rootMotion` the clip's root bone moves the character, not the mesh (see docs/animation.md, "Root motion")
 
 ```cpp
 void play(const std::string &clip, float fadeSeconds = kDefaultFade, bool loop = true,
@@ -504,7 +504,7 @@ bool addClips(const std::string &file, const ClipSharing::Options &options = {})
 
 ### `setAnimator`, `setParam`
 
-Animation state machine: its definition file (relative to assets/; see the README), parameters, triggers and state. setAnimator("") removes it. A manual play() takes the Animator over until the machine's next state change.
+Animation state machine: its definition file (relative to assets/; see docs/animation.md), parameters, triggers and state. setAnimator("") removes it. A manual play() takes the Animator over until the machine's next state change.
 
 ```cpp
 void setAnimator(const std::string &path);
@@ -558,7 +558,7 @@ glm::vec3 rootMotionDelta() const;
 
 ### `lookAt`, `stopLookAt`, `isLookingAt`
 
-Its skeleton (this entity's model, or the first one below it) turns toward a world point or toward another entity after the animation: the chest and head by default, or the bones named in `options.bones`; see LookAtOptions and the README, "Look-at". stopLookAt eases it out.
+Its skeleton (this entity's model, or the first one below it) turns toward a world point or toward another entity after the animation: the chest and head by default, or the bones named in `options.bones`; see LookAtOptions and docs/characters.md, "Look-at". stopLookAt eases it out.
 
 ```cpp
 void lookAt(const glm::vec3 &target, const LookAtOptions &options = LookAtOptions());
@@ -569,7 +569,7 @@ bool isLookingAt() const;
 
 ### `ragdoll`, `isRagdoll`
 
-Makes the character go limp and fall by physics (on), with a push `options.impulse` at `options.at`; or gets it up again (off), blending from the ragdoll's pose to the animation over `options.blendBack` seconds with the character standing where the hips ended (see the README, "Ragdoll"). False when there is no skinned humanoid model to do it to.
+Makes the character go limp and fall by physics (on), with a push `options.impulse` at `options.at`; or gets it up again (off), blending from the ragdoll's pose to the animation over `options.blendBack` seconds with the character standing where the hips ended (see docs/characters.md, "Ragdoll"). False when there is no skinned humanoid model to do it to.
 
 ```cpp
 bool ragdoll(bool on, const RagdollOptions &options = RagdollOptions());

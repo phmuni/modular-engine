@@ -1,5 +1,5 @@
 #pragma once
-// Spring bones (README, "Spring bones"): secondary motion for capes, hair, ropes, tails and banners.
+// Spring bones (docs/characters.md, "Spring bones"): secondary motion for capes, hair, ropes, tails and banners.
 // Each chain hangs from a root bone and simulates all skeleton nodes below it in world space after the animation,
 // pushed out of the component's own sphere and capsule colliders.
 

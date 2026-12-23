@@ -563,7 +563,7 @@ void LuaBindings::bindEntity() {
         }
         return e.addClips(file, given);
       },
-      // Animation state machines (see the README): the JSON file, parameters (a number or a boolean), triggers and
+      // Animation state machines (see docs/animation.md): the JSON file, parameters (a number or a boolean), triggers and
       // the state it is in
       // Cubemaps: bake to the file, capture again in memory, whether it is out of date
       "bakeCubemap", &GameEntity::bakeCubemap,

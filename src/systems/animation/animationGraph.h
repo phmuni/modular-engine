@@ -1,6 +1,7 @@
 #pragma once
-// The definition of an animation state machine, read from a JSON file (see the README, "Animation state machines"):
-// what the AnimationStateMachine component's `path` names. A graph is only data; the AnimationSystem runs it.
+// The definition of an animation state machine, read from a JSON file (see docs/animation.md, "Animation state
+// machines"): what the AnimationStateMachine component's `path` names. A graph is only data; the AnimationSystem runs
+// it.
 
 #include "components/animator.h"
 #include <map>
@@ -79,7 +80,8 @@ struct AnimationGraph {
     bool additive = false;
   };
 
-  // Foot IK (the README, "Foot IK"): planted feet on uneven ground. Off unless the graph asks for it with "footIK".
+  // Foot IK (docs/characters.md, "Foot IK"): planted feet on uneven ground. Off unless the graph asks for it with
+  // "footIK".
   struct FootIK {
     struct Leg {
       std::string hip, knee, foot; // node names: the thigh, the shin and the foot

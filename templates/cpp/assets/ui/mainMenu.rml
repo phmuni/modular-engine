@@ -5,8 +5,8 @@
 	<link type="text/rcss" href="screens.rcss"/>
 </head>
 <!-- The main menu, shown by the game with ui.menu("ui/mainMenu.rml") (game.lua, or main.cpp in C++). It is a menu like
-     the pause menu: the same data model (named after this file, mainMenu) and the same events (see the README, under
-     Menus). action('play') reaches the game's onMenuAction(menu, name); open('ui/options.rml') shows the Options
+     the pause menu: the same data model (named after this file, mainMenu) and the same events (see docs/ui.md of the engine,
+     "Menus"). action('play') reaches the game's onMenuAction(menu, name); open('ui/options.rml') shows the Options
      screen over this one (Back or Escape returns); quit() ends the game. This file is yours: change the texts, the
      buttons and screens.rcss (the style, with pauseMenu.rcss) as you like. -->
 <body data-model="mainMenu">

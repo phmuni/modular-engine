@@ -1,7 +1,7 @@
 #pragma once
 // Custom surface shaders: a small GLSL file with a `surface` and/or `vertex` function that the engine injects into its
-// standard lit shader (see parseCustomShader for the file format, and the README for what the functions receive).
-// This header is the part without OpenGL: reading the file, and the values a material gives its uniforms.
+// standard lit shader (see parseCustomShader for the file format, and docs/materials.md for what the functions
+// receive). This header is the part without OpenGL: reading the file, and the values a material gives its uniforms.
 
 #include <glm/glm.hpp>
 #include <string>

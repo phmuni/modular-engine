@@ -91,11 +91,11 @@ public:
   void pinStreamingArea(std::string_view scene, bool pinned);
   bool isStreamingAreaPinned(std::string_view scene) const;
 
-  // The world a scene file says it streams (see the README, Streaming): when the scene becomes the active one, the
-  // world starts with the focus entity named there (the active camera when none is named or none has that name). Only
-  // the active scene's world streams; no world stops the streaming it started. A scene is named by its file ("" is the
-  // untitled one). setSceneWorld is an undoable scene edit that marks the scene dirty and, when the scene is active,
-  // applies at once. Editor only (the Scene section and the World window edit it); it is not bound to Lua.
+  // The world a scene file says it streams (see docs/scenes.md, "Streaming"): when the scene becomes the active one,
+  // the world starts with the focus entity named there (the active camera when none is named or none has that name).
+  // Only the active scene's world streams; no world stops the streaming it started. A scene is named by its file ("" is
+  // the untitled one). setSceneWorld is an undoable scene edit that marks the scene dirty and, when the scene is
+  // active, applies at once. Editor only (the Scene section and the World window edit it); it is not bound to Lua.
   SceneWorld sceneWorld(std::string_view path) const;
   bool setSceneWorld(std::string_view path, const SceneWorld &world, bool recordUndo = true);
 

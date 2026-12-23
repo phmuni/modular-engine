@@ -17,7 +17,7 @@ bool unload(std::string_view scene);
 
 ### `start`
 
-Streaming of scenes by distance (see streamingSystem.h and the README): a world file lists areas (scene files with a bounding box), and while it is on, the areas near the focus are loaded (as additive scenes, in the background, with no loading screen) and the far ones unloaded. `worldPath` is relative to assets/ like a scene path (worlds/demo.json). The focus is an entity, or the active camera when -1. False, with the reason in error() and in the log, when the file is not a valid world (the world that was streaming goes on). App::onSceneLoaded is not called for a streamed area (onAreaLoaded is its callback).
+Streaming of scenes by distance (see streamingSystem.h and docs/scenes.md): a world file lists areas (scene files with a bounding box), and while it is on, the areas near the focus are loaded (as additive scenes, in the background, with no loading screen) and the far ones unloaded. `worldPath` is relative to assets/ like a scene path (worlds/demo.json). The focus is an entity, or the active camera when -1. False, with the reason in error() and in the log, when the file is not a valid world (the world that was streaming goes on). App::onSceneLoaded is not called for a streamed area (onAreaLoaded is its callback).
 
 ```cpp
 bool start(std::string_view worldPath, Entity focus = -1);

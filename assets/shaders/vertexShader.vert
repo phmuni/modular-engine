@@ -57,7 +57,7 @@ out float DecalHeight; // in its box, from -0.5 to 0.5
 flat out float LightmapCode;
 
 #ifdef CUSTOM_SURFACE
-// A custom surface shader (see README, "Custom surface shaders"): its code goes in at the marker, and vertex() moves
+// A custom surface shader (see docs/materials.md, "Custom surface shaders"): its code goes in at the marker, and vertex() moves
 // the vertex after skinning and the model matrix, in world space
 uniform float time; // seconds of game time
 struct VertexData {

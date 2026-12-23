@@ -184,7 +184,7 @@ void LuaBindings::bindUi() {
   ui.set_function("loadFont", [this](const std::string &path, Optional<bool> fallback) {
     return engine.ui().loadFont(path, fallback.value_or(false));
   });
-  // Data binding (see systems/ui/uiModel.h and the README): local hud = ui.model("hud", { score = 0, lives = 3,
+  // Data binding (see systems/ui/uiModel.h and docs/ui.md): local hud = ui.model("hud", { score = 0, lives = 3,
   // items = {}, buy = function(id) ... end }) makes the model a document names in <body data-model="hud">, so it shows
   // {{ score }}, data-if, data-class-*, data-for="item : items" with {{ item.name }}, and calls the functions of the
   // table from data-event-click="buy(item.id)". The top-level names are the variables (a function is an event). It

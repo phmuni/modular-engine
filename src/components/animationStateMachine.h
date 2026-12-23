@@ -1,8 +1,8 @@
 #pragma once
 // Drives an entity's Animator from a state machine: states that play a clip (or a blend of clips by a parameter),
 // parameters the game sets, and transitions between states that cross-fade. The machine itself is a JSON file (see
-// systems/animation/animationGraph.h and the README); this component holds which file, the parameter values and where
-// the machine is. The AnimationSystem runs it each frame, before it poses the skeleton.
+// systems/animation/animationGraph.h and docs/animation.md); this component holds which file, the parameter values and
+// where the machine is. The AnimationSystem runs it each frame, before it poses the skeleton.
 
 #include "components/animator.h"
 #include <map>
@@ -23,7 +23,7 @@ struct AnimationStateMachine {
   float stateTime = 0.0f;
   bool manual = false;
   // Runtime, not saved: whether the state's clock has moved since it was entered. Its first move counts the clip's very
-  // start as crossed, so an animation event at 0 fires; see AnimationSystem and the README, "Animation events".
+  // start as crossed, so an animation event at 0 fires; see AnimationSystem and docs/animation.md, "Animation events".
   bool clockMoved = false;
 
   // Runtime, not saved: where each of the file's layers is, in the file's order (matched to the file by name)

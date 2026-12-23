@@ -417,7 +417,7 @@ Returns `string`.
 
 ### `Entity:setShader(path, part)`
 
-Draws a part (or all of them) of its model with a custom surface shader: a .glsl file with a `void surface(inout Surface s)` and/or `void vertex(inout VertexData v)` function that the engine adds to its lit shader, so lights, shadows and fog still apply (see "Custom surface shaders" in the README; examples in shaders/examples/). Only this entity changes, not others made from the same model. A file that does not compile is logged with its name and the model keeps the standard shader.
+Draws a part (or all of them) of its model with a custom surface shader: a .glsl file with a `void surface(inout Surface s)` and/or `void vertex(inout VertexData v)` function that the engine adds to its lit shader, so lights, shadows and fog still apply (see docs/materials.md of the engine, "Custom surface shaders"; examples in shaders/examples/). Only this entity changes, not others made from the same model. A file that does not compile is logged with its name and the model keeps the standard shader.
 
 | Argument | Type | |
 | --- | --- | --- |
@@ -588,7 +588,7 @@ Switches its joint's motor off: the hinge or slider moves freely (apart from lim
 
 ### `Entity:moveTo(point)`
 
-Sends a NavAgent (a component of the scene, see "Enemies and navigation agents" in the README) to the walkable ground nearest to the point, within a unit: it plans its way over the navigation map (nav.build) and walks it, around walls and the other agents, with its character controller when it has one. Call it again to change the target (every few tenths of a second is fine for a chase). False, and the agent stays as it was, when there is no map or no ground near the point, or the entity has no NavAgent (a warning).
+Sends a NavAgent (a component of the scene, see docs/navigation.md of the engine, "Enemies and navigation agents") to the walkable ground nearest to the point, within a unit: it plans its way over the navigation map (nav.build) and walks it, around walls and the other agents, with its character controller when it has one. Call it again to change the target (every few tenths of a second is fine for a chase). False, and the agent stays as it was, when there is no map or no ground near the point, or the entity has no NavAgent (a warning).
 
 | Argument | Type | |
 | --- | --- | --- |
@@ -706,7 +706,7 @@ Makes its character controller jump with this speed.
 
 ### `Entity:play(clip, fade, loop)`
 
-Plays an animation clip. The second argument is the fade in seconds, or a table of options: `{ fade = 0.2, loop = true, rootMotion = true }`. `rootMotion` (true, or `{ scale = 1, rotation = false }`) makes the clip's root bone move the character instead of the mesh: see the README, "Root motion".
+Plays an animation clip. The second argument is the fade in seconds, or a table of options: `{ fade = 0.2, loop = true, rootMotion = true }`. `rootMotion` (true, or `{ scale = 1, rotation = false }`) makes the clip's root bone move the character instead of the mesh: see docs/animation.md, "Root motion".
 
 | Argument | Type | |
 | --- | --- | --- |
@@ -740,7 +740,7 @@ Returns `boolean` added False when the model is not animated, or the file has no
 
 ### `Entity:setAnimator(path)`
 
-Gives it the animation state machine in a JSON file (relative to assets/, e.g. "animators/tentacle.json"; the format is in the README) and starts it in its default state. States play clips, parameters and transitions between states cross-fade. A missing or invalid file is logged and the machine does nothing; "" removes the machine. Calling Entity:play on an entity with a machine takes over until the machine changes state.
+Gives it the animation state machine in a JSON file (relative to assets/, e.g. "animators/tentacle.json"; the format is in docs/animation.md of the engine) and starts it in its default state. States play clips, parameters and transitions between states cross-fade. A missing or invalid file is logged and the machine does nothing; "" removes the machine. Calling Entity:play on an entity with a machine takes over until the machine changes state.
 
 | Argument | Type | |
 | --- | --- | --- |
@@ -748,7 +748,7 @@ Gives it the animation state machine in a JSON file (relative to assets/, e.g. "
 
 ### `Entity:animationLayerState(layer)`
 
-The state one of its animation state machine's layers is in. "base" or "" is the top-level states, the same as `entity.animationState`; "" for a name the file has no layer of, and without a machine. Animation layers play their own states on top of the base, on the bones their mask lets through (see the README, "Animation layers").
+The state one of its animation state machine's layers is in. "base" or "" is the top-level states, the same as `entity.animationState`; "" for a name the file has no layer of, and without a machine. Animation layers play their own states on top of the base, on the bones their mask lets through (see docs/animation.md, "Animation layers").
 
 | Argument | Type | |
 | --- | --- | --- |
@@ -848,7 +848,7 @@ Returns `boolean` ok false when the entity is gone.
 
 ### RagdollSettings
 
-Options for Entity:setRagdollSettings (and `ragdoll` in engine.create): the character's ragdoll settings (README, "Ragdoll").
+Options for Entity:setRagdollSettings (and `ragdoll` in engine.create): the character's ragdoll settings (docs/characters.md, "Ragdoll").
 
 | Field | Type | |
 | --- | --- | --- |
@@ -896,7 +896,7 @@ A spring bone chain: every skeleton node below `root` swings while `root` itself
 
 ### SpringBonesOptions
 
-Options for Entity:setSpringBones (and `springBones` in engine.create): secondary motion for capes, hair, ropes, tails and banners (README, "Spring bones").
+Options for Entity:setSpringBones (and `springBones` in engine.create): secondary motion for capes, hair, ropes, tails and banners (docs/characters.md, "Spring bones").
 
 | Field | Type | |
 | --- | --- | --- |

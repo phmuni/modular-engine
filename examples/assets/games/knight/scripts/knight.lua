@@ -15,7 +15,7 @@
 -- `invulnerable` window (animators/knight.json) takes none from anywhere. A knight with no health goes limp (a ragdoll,
 -- pushed away from whoever struck it), and gets up at the start after a few seconds, the pose blending back.
 --
--- The feet stand on the steps and the ramp by themselves: animators/knight.json has "footIK" (the README, "Foot IK"). The bar at the bottom of the screen is ui/knight/hud.rml.
+-- The feet stand on the steps and the ramp by themselves: animators/knight.json has "footIK" (docs/characters.md, "Foot IK"). The bar at the bottom of the screen is ui/knight/hud.rml.
 --
 -- The sword only hurts while the swing's `damage` window is open (animation events in animators/knight.json): then
 -- whatever "enemy" the blade passes through, once per swing, is hit through its own `takeHit`, as the training dummy

@@ -9,8 +9,8 @@
        settings.<name>   the value of an option (a slider can be data-value="settings.masterVolume")
        labels.<name>     its text: "MSAA 4x", "75%", "On"
        enabled.<name>    whether it matters now (FSR only while TAA is off, its sharpness only while FSR is on)
-     and the events set('name', value), step('name', 1) and toggle('name'). The options are listed in the README
-     (settings.names() in Lua); what the player chooses is saved. This file is yours: remove what your game has no use
+     and the events set('name', value), step('name', 1) and toggle('name'). The options are listed in
+     docs/ui.md of the engine (settings.names() in Lua); what the player chooses is saved. This file is yours: remove what your game has no use
      for, and change pauseMenu.rcss for the style. -->
 <body data-model="options">
 	<div class="card wide">
