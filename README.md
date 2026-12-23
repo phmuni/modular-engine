@@ -14,7 +14,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![C++](https://img.shields.io/badge/C%2B%2B-Modern-00599C?logo=c%2B%2B)](https://isocpp.org/)
 [![CMake](https://img.shields.io/badge/CMake-3.14%2B-064F8C?logo=cmake)](https://cmake.org/)
-[![OpenGL](https://img.shields.io/badge/OpenGL-Rendering-5586A4?logo=opengl)](https://www.opengl.org/)
+[![Vulkan](https://img.shields.io/badge/Vulkan-1.3-A41E22?logo=vulkan)](https://www.vulkan.org/)
 
 Shape your world in the editor, bring it to life in Lua or C++, and export a game of your own.<br/>
 Rendering, physics, animation, audio, navigation and UI come in the box. Open source, under the MIT License.
@@ -66,7 +66,7 @@ Rendering, physics, animation, audio, navigation and UI come in the box. Open so
 | **ECS Architecture**       | Sparse-set component pools: O(1) lookups, packed iteration, stable component addresses |
 | **App Base Class**         | A game is one class with `setup()` and `update()` |
 | **Generic Components**     | Any plain struct works as a component, with no base class |
-| **OpenGL Rendering**       | A forward renderer on OpenGL 4.1, on macOS, Windows and Linux, with your own GLSL shaders where you want them |
+| **Vulkan Rendering**       | A clustered forward renderer on Vulkan 1.3, on macOS, Windows and Linux, with your own GLSL shaders where you want them |
 | **Instanced Rendering**    | Models sharing mesh and material are drawn in one call, in the main and shadow passes |
 | **Levels of Detail**       | Meshes of 1000 triangles or more get up to three simplified versions when they load (meshoptimizer, kept in the mesh cache), and each model is drawn with the coarsest one whose error is under about a pixel on screen, in every pass; skinned models too. `engine.setLodBias`, `Model::lod`; see [Levels of detail](docs/large-worlds.md#levels-of-detail) |
 | **Baked Lighting**         | A CPU path tracer bakes lightmaps (bounced light, direction, shadow masks) and light probe volumes from the static models; lights are Realtime, Mixed or Baked, and baked light follows flickering lights; see [Baked lighting](docs/lighting.md#baked-lighting-lightmaps-and-light-probes) |
@@ -92,7 +92,7 @@ Rendering, physics, animation, audio, navigation and UI come in the box. Open so
 | **Tags**                   | Labels on entities (`addTag`, `engine.findTagged`), saved in scenes and prefabs and edited in the Properties panel |
 | **Tweens & Coroutines**    | Animate position, rotation, scale or color (or a number) with easing curves in C++ and Lua; Lua also has `wait` inside coroutines (`engine.run`, `self:run`), all on game time |
 | **Input System**           | Keyboard, mouse and gamepads (SDL3), named actions and axes with bindings in code or a JSON file, gamepad rumble, text entry, mouse capture for mouse-look |
-| **Lighting System**        | Directional (up to 4), point, and spotlight types with intensity and cutoff controls, gamma-correct by default; clustered forward lighting handles up to 256 visible point/spot lights, each with a `range` (inverse-square-like falloff that is exactly 0 at the range); like Unity, Godot and Unreal a light is placed and aimed by its entity (its direction and offset are local, so a spot on a child entity turns with its parent) and has no ambient of its own |
+| **Lighting System**        | Directional (up to 4), point, and spotlight types with intensity and cutoff controls, gamma-correct by default; clustered forward lighting handles up to 1024 visible point/spot lights, each with a `range` (inverse-square-like falloff that is exactly 0 at the range); like Unity, Godot and Unreal a light is placed and aimed by its entity (its direction and offset are local, so a spot on a child entity turns with its parent) and has no ambient of its own |
 | **Transparency & Sorting** | Transparent objects are drawn back to front, each with its own opacity |
 | **Audio**                  | 3D positioned sounds following the camera, one-shots, streamed music with a priority stack and crossfades, volume buses, sounds muffled behind walls, reverb zones (miniaudio); effects pause with `F7` |
 | **Game UI**                | Menus and HUD as RmlUi documents (HTML/CSS-like RML/RCSS) with data binding, transitions and animations; `F9` opens its debugger |
@@ -143,7 +143,7 @@ Keep is an **Entity-Component-System (ECS)** engine: components hold the data, s
 │                        Engine                          │
 │  ┌─────────────┐  ┌──────────────┐  ┌───────────────┐  │
 │  │  ECS Core   │  │   Renderer   │  │  Input/Window │  │
-│  │  (Entities, │  │  (OpenGL,    │  │  (SDL3)       │  │
+│  │  (Entities, │  │  (Vulkan,    │  │  (SDL3)       │  │
 │  │  Components,│  │  Shaders,    │  │               │  │
 │  │  Systems)   │  │  Shadows)    │  │               │  │
 │  └─────────────┘  └──────────────┘  └───────────────┘  │
@@ -178,7 +178,10 @@ Keep is an **Entity-Component-System (ECS)** engine: components hold the data, s
 
 - **CMake** 3.14+
 - **C++17 compiler**
-- **OpenGL 4.1** graphics driver
+- A graphics card and driver with **Vulkan 1.3**
+  - Windows and Linux: any from about 2018 on, with an up-to-date driver
+  - macOS: Apple Silicon and macOS 26 or newer. The build needs the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home#mac)
+    ([details](docs/development.md#the-gpu-layer)); its KosmicKrisp driver goes with the programs, so players install nothing
 - **Git**
 
 ---
@@ -194,7 +197,7 @@ git clone https://github.com/phmuni/keep.git
 cd keep
 ```
 
-Bundled dependencies (ImGui, glad, stb_image, Tiny_Obj, tinygltf) live in `external/`. SDL3, GLM, nlohmann/json, miniaudio, RmlUi and FreeType are fetched automatically by CPM at configure time (internet required on first build).
+Bundled dependencies (ImGui, stb_image, Tiny_Obj, tinygltf) live in `external/`. SDL3, GLM, nlohmann/json, miniaudio, RmlUi, FreeType and the Vulkan libraries (volk, Vulkan Memory Allocator, glslang) are fetched automatically by CPM at configure time (internet required on first build).
 
 ---
 
@@ -282,7 +285,7 @@ In C++, a game is a class with `setup()` and `update()`: see [Games in C++](docs
 | Category       | Technology          |
 | -------------- | ------------------- |
 | Language       | Modern C++ (C++17+) |
-| Graphics API   | OpenGL              |
+| Graphics API   | Vulkan 1.3          |
 | Build System   | CMake               |
 | Window & Input | SDL3                |
 | Mathematics    | GLM                 |

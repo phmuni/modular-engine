@@ -123,24 +123,27 @@ print(e:shader(), e:shaderParam("dissolve"))
 e:setShader(nil)                                              -- standard shader again
 ```
 
-The file is GLSL 330 with a few additions, all optional (but it needs at least one of the two functions). [`examples/assets/shaders/examples/`](../examples/assets/shaders/examples) has four: `water.glsl` (waves, refraction and a see-through tint), `glass.glsl` (clear refractive pane), `hologram.glsl` (emission, alpha and scan lines) and `dissolve.glsl` (a noise threshold with a burning edge). [`examples/assets/scenes/custom_shaders.json`](../examples/assets/scenes/custom_shaders.json) shows them.
+The file is Vulkan GLSL (4.60) with a few additions, all optional (but it needs at least one of the two functions). [`examples/assets/shaders/examples/`](../examples/assets/shaders/examples) has four: `water.glsl` (waves, refraction and a see-through tint), `glass.glsl` (clear refractive pane), `hologram.glsl` (emission, alpha and scan lines) and `dissolve.glsl` (a noise threshold with a burning edge). [`examples/assets/scenes/custom_shaders.json`](../examples/assets/scenes/custom_shaders.json) shows them.
 
 ```glsl
 #pragma blend                          // draw with alpha blending (the transparent pass)
 #pragma noshadow                       // the part casts no shadow (see below)
 #pragma noscreenreflections            // transparent parts skip screen-space reflections
 
-uniform vec3 tintColor = vec3(1.0);    // parameters: float, vec2, vec3, vec4 and sampler2D, one per line, with a default
-uniform float speed = 1.0;
-uniform sampler2D noiseTexture;        // a texture path; white until one is set
+struct Params {                        // what a material can set: float, vec2, vec3, vec4 and Texture (a path)
+    vec3 tintColor;
+    float speed;
+    Texture noiseTexture;
+};
+const Params defaults = Params(vec3(1.0), 1.0, white); // the values until then; a texture is white
 
 void vertex(inout VertexData v) {      // moves the vertex, after skinning and the model matrix
-    v.position.y += sin(v.position.x + time * speed) * 0.1;
+    v.position.y += sin(v.position.x + time * params.speed) * 0.1;
 }
 
 void surface(inout Surface s) {        // after base color and textures, before lighting
-    s.albedo *= tintColor;
-    s.emission = tintColor * 0.2;
+    s.albedo *= params.tintColor * texture(params.noiseTexture, s.uv).rgb;
+    s.emission = params.tintColor * 0.2;
     s.alpha = 0.8;                     // `discard;` works too (a dissolve); cutBelow(v, t) is a discard with smooth edges under MSAA
 }
 ```
@@ -154,16 +157,16 @@ void surface(inout Surface s) {        // after base color and textures, before 
 | `normal` | world space, after the normal map; changing it changes the lighting |
 | `uv`, `worldPos`, `viewDir` | read-only in practice: texture coordinates, world position, the direction to the camera |
 
-`VertexData` has `position` and `normal` (both world space; change them), `uv`, and `localPosition` (in the model's own space, read only). `time` is the game clock in seconds (frozen with the game; in the editor with the game stopped it runs on its own, so a surface still moves); do not declare it. Colors are the authored ones, like the material's own (the engine converts them for lighting), and a vec3 or vec4 uniform whose name contains "color" gets a color picker in the editor. Other names the engine uses in its shader (`opacity`, `view`, `projection`, `model`, `material`, `lightData`, `clusterGrid`, ...) cannot be used for your own uniforms or functions.
+`VertexData` has `position` and `normal` (both world space; change them), `uv`, and `localPosition` (in the model's own space, read only). `time` is the game clock in seconds (frozen with the game; in the editor with the game stopped it runs on its own, so a surface still moves); do not declare it. The parameters are read as `params.name`, and `defaults` can be left out (they are 0 then); its values are plain ones, a number, `vec3(1.0, 0.5, 0.0)` or `white`, with nothing to calculate. Colors are the authored ones, like the material's own (the engine converts them for lighting), and a vec3 or vec4 parameter whose name contains "color" gets a color picker in the editor. A parameter can have any name; the file's own functions and constants come before the engine's code, so its names are free too, except those in this section.
 
 Paths are relative to `assets/` like any asset path. Files shipped with the engine (the examples) resolve from any game.
 
-- **Errors never crash the game.** A file that does not compile (or has neither function) is logged with its name and the part draws with the standard shader; the compiler's "1:N" line numbers are lines of your file. The part keeps the file name and its values, so fixing the file brings the effect back.
+- **Errors never crash the game.** A file that does not compile (or has neither function) is logged with its name and the part draws with the standard shader; the line numbers in the message are lines of your file. The part keeps the file name and its values, so fixing the file brings the effect back.
 - **Reloading.** With the editor open, a file edited on disk is compiled again within half a second and the parts follow; if the edit has an error, the last working version keeps running.
 - **Caching.** One program is compiled per file and variant (normal, and alpha mask when a cut-out part uses it); every part using the file shares it, with its own parameter values, and parts are grouped by program for drawing.
-- **Editor.** Each part's Material section has a Shader list (Standard and every `.glsl` of the project; a `.glsl` dropped from the asset browser works too) and a widget per parameter read from the `uniform` lines (a drag field per float or vector, a color picker for names with "color", a path field and drop target for textures). On a part using a material file the shader and its values belong to the file (see [Material files](#material-files)). Changes are one undo step each. Scenes and prefabs save the shader and its values with the part, and a linked prefab instance's change of them counts as an override.
+- **Editor.** Each part's Material section has a Shader list (Standard and every `.glsl` of the project; a `.glsl` dropped from the asset browser works too) and a widget per parameter read from `struct Params` (a drag field per float or vector, a color picker for names with "color", a path field and drop target for textures). On a part using a material file the shader and its values belong to the file (see [Material files](#material-files)). Changes are one undo step each. Scenes and prefabs save the shader and its values with the part, and a linked prefab instance's change of them counts as an override.
 - **Shadows.** Parts with a custom shader are drawn into the shadow maps (the sun's cascades and the point lights' cube maps) through a variant of the depth shaders with your file injected: `vertex()` moves the vertices as in the lit pass, so waves show in the shadow, and `surface()` runs only for its alpha, so a `discard` leaves a hole in it (a dissolve casts a dissolving shadow). A low `alpha` cuts the shadow below 0.5 too, except in files with `#pragma blend`, whose see-through surfaces keep their shadow. In the shadow pass the surface starts with a white albedo and an alpha of 1 (the material's textures are not read), `viewDir` points at the camera and `time` and your parameters are the same. `#pragma noshadow` takes the part out of the shadow maps, which suits water (the example has it); the other parts of a model still cast theirs, and parts without a custom shader cast exactly as before. A file that only the lit shader can compile (it uses something from it, such as `numLights`) keeps working, and its parts cast the shadow of their original geometry, with a warning in the log. A point light's cube map is drawn again every frame while such a part is in its range (the shader's clock moves).
-- **Limits.** Frustum culling uses the original mesh bounds, so a large `vertex()` offset can make a model vanish at the screen's edge. Parts with `#pragma blend` are sorted per entity like other transparent draws, not per triangle. Texture parameters use texture units 10 to 13 (4 per material; unit 14 holds SSR, unit 15 holds the ambient occlusion, and unit 16 the skinning joints in the vertex stage); `int` and `bool` uniforms are not parameters (they keep the shader's own value).
+- **Limits.** Frustum culling uses the original mesh bounds, so a large `vertex()` offset can make a model vanish at the screen's edge. Parts with `#pragma blend` are sorted per entity like other transparent draws, not per triangle. A shader can have as many texture parameters as it needs; `int` and `bool` are not parameter types.
 
 ## Shader graph
 
@@ -171,7 +174,7 @@ A `.shadergraph.json` is a surface shader made of nodes, compiled to the same te
 or a material file uses it the same way (`setShader("shaders/glow.shadergraph.json")`). The outputs are Base Color,
 Alpha, Emission, Metallic, Roughness, Occlusion, Normal, Refraction, Alpha Clip and Vertex Offset; an output with nothing
 connected keeps the material's value. About 45 nodes: inputs (UV, time, world position, view direction...), math, vectors,
-UV operations, Fresnel and noise. Parameter and Texture nodes become the shader's parameters (at most 4 textures), edited
+UV operations, Fresnel and noise. Parameter and Texture nodes become the shader's parameters, edited
 per part or material like any other.
 
 In the asset browser, **Create > Shader Graph** makes one and a double-click opens it in the Shader Graph window; a part's
@@ -181,17 +184,18 @@ the standard shader until it compiles. Renaming a Parameter drops the values mat
 [`examples/assets/shaders/examples/glow_wave.shadergraph.json`](../examples/assets/shaders/examples/glow_wave.shadergraph.json)
 is an example.
 
-## Shader variants and the shader cache
+## Shader compilation and the shader cache
 
-The lit shader has variants (alpha mask, terrain, impostors, decals, volumetric fog, with and without baked light...). The base one and the alpha mask compile when the
-engine opens, and the others when a scene or the Game layer loads, for what it uses (`prepareSceneShaders`, also for
-additive scenes and streamed areas), or else on first use; a variant that fails to compile falls back to the base. The
-log says how many programs and how long (`[Shaders] n programs, ms`).
+A material's shader is compiled once for each kind of pass it is drawn in: depth alone (shadows and the prepass), lit, lit
+with cut-out edges, transparent and motion (TAA). The shaders of the engine's screen passes compile when it opens, and those
+of a scene (its materials', the terrain's, the decals', the impostors') when it or the Game layer loads, for what it uses
+(`prepareSceneShaders`, also for additive scenes and streamed areas), or else on first use. The log says how many and how
+long (`[Shaders] n shaders, ms compiling (n from the cache)`).
 
-Where the driver can save compiled programs (`GL_NUM_PROGRAM_BINARY_FORMATS` > 0: Windows and Linux; not macOS), they
-are kept in `bin/cache/shaders`, keyed by the shader's text and the driver, so the next start skips compiling. Entries
-not used for 30 days are removed, and the cache stays under 64 MB. `--no-shader-cache` and `--deterministic` runs do not
-use it.
+They are compiled to SPIR-V and kept in `bin/cache/shaders`, under everything they were made from (the text, what it
+includes and the compiler's version), so the next start skips that. What the graphics driver makes of them is kept beside it
+(`bin/cache/pipelines.bin`). Entries not used for 30 days are removed, and the cache stays under 64 MB.
+`--no-shader-cache` compiles every shader again.
 
 ## Decals
 

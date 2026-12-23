@@ -31,10 +31,8 @@ panel picks a clip and scrubs through it; `Animator` is saved in scenes ([`examp
 [`tools/generateAnimatedTestModel.py`](../tools/generateAnimatedTestModel.py) writes the small test model it uses
 ([`tools/generateRootMotionTestModel.py`](../tools/generateRootMotionTestModel.py) the one for root motion), and
 [`tools/trimGlb.py`](../tools/trimGlb.py) cuts a glTF down to some of its clips and nodes (it made the knight, below). Skinned
-models are drawn instanced like any other mesh: the frame's poses sit in one buffer texture (texture unit 16, three
-texels per joint), so any number of joints per model is animated, limited only by what the driver's
-`GL_MAX_TEXTURE_BUFFER_SIZE` holds for all the models of a frame (at least 21845 joints; a model that does not fit is
-drawn in its rest pose and logged once). Morph targets are not supported.
+models are drawn instanced like any other mesh: the frame's poses sit in one buffer, with no limit of joints per model or
+per frame. Morph targets are not supported.
 
 ### Clips shared between models
 

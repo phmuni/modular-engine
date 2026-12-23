@@ -1,6 +1,6 @@
 # MyGame: instructions for AI coding assistants
 
-A game on Keep (C++ engine: OpenGL, Jolt physics, RmlUi screens), written in **Lua 5.4**. Nothing is
+A game on Keep (C++ engine: Vulkan, Jolt physics, RmlUi screens), written in **Lua 5.4**. Nothing is
 compiled: `bin/` holds the engine's runner, which plays this folder. Read this file before changing the project.
 
 ## Where things are

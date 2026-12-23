@@ -75,7 +75,7 @@ In `project.json` every field is optional (a C++ game calls `engine.graphics().c
 `setup`). At run time:
 
 ```cpp
-engine.graphics().setMsaa(4);          // 0 (off), 2, 4 or 8; other numbers snap down, the GPU's GL_MAX_SAMPLES caps it; engine.graphics().msaa()
+engine.graphics().setMsaa(4);          // 0 (off), 2, 4 or 8; other numbers snap down, the GPU's limit caps it; engine.graphics().msaa()
 engine.graphics().setFxaa(true);       // engine.graphics().fxaa()
 engine.graphics().setTaa(true);        // engine.graphics().taa()
 engine.graphics().setTaaSharpness(0.5f); // engine.graphics().taaSharpness(): 0 (none) to 1
@@ -91,25 +91,22 @@ defaults. The editor's Settings > Interface has the same controls next to Render
 is greyed out while TAA is on). `--deterministic` runs ignore the
 project's and the player's choices and use the defaults.
 
-- **Pipeline.** The lit passes draw into a multisampled RGBA16F color and depth target. It is resolved with
-  `glBlitFramebuffer` into the single-sample scene texture and depth texture before anything samples them (tone mapping,
+- **Pipeline.** The lit passes draw into a multisampled RGBA16F color and depth target. It is resolved
+  as its pass ends into the single-sample scene texture and depth texture that everything after reads (tone mapping,
   bloom). Then: TAA, when on (on the HDR scene; with TAAU its output is already at screen size) -> tone map -> particles and trails
   (display space, not multisampled) -> FXAA -> FSR (EASU, then RCAS; not with TAA) -> composite with the bloom -> screen.
   The bloom is added after the upscale, at screen size: it is soft light that sharpening should not touch. FXAA runs
   before the upscale, at the render size (at screen size after TAAU), so EASU gets a clean image. Shadow maps stay
   single-sample.
-- **Resolved depth.** `Renderer::sceneDepthTexture()` (and `sceneColorTexture()`) are single-sample, at the render size and
-  valid after `resolveScene`: a `GL_DEPTH_COMPONENT24` texture with `GL_NEAREST` and no compare mode, from the depth blit.
-  Passes that read depth use it, never the multisampled buffers.
+- **Resolved depth.** `PostProcess::sceneDepth()` (and `sceneColor()`) are single-sample and at the render size, valid
+  once the scene's pass has ended. The depth is 32-bit float, 0 near to 1 far. Passes that read depth use it, never the
+  multisampled targets.
 - **TAA** draws each frame shifted by a different part of a pixel and gathers the pictures over the frames, so it also
   calms what shimmers (thin things, bright specks), at the cost of a little sharpness, which `taaSharpness` gives back
   by sharpening the tone mapped picture and reading textures half a mip level sharper. It works on the HDR scene, after
   MSAA's resolve and before bloom and tone mapping ([`taa.h`](../src/rendering/taa.h)). With MSAA off it costs about what
   MSAA 2x does; with both on, the costs add up. What moves by itself — rigid models, animated ones, and custom shaders
   with a `vertex()` function — is followed; see-through surfaces are not, so they soften a little more as they move.
-  TAA runs `vertex()` again in its motion pass, where only `time` and the material's parameters exist: a `vertex()`
-  that reads something only the lit shader has (such as `useInstancing`) logs a warning and its parts are followed as
-  if it did not move them.
   Previous-frame depth rejection clears disoccluded background without ghosting, and the blend weight rises with pixel
   velocity to keep fast motion crisp. Particles are drawn after it.
 - **TAAU (temporal upscaling)** turns on automatically whenever TAA is on and the render size is smaller than the
@@ -119,7 +116,7 @@ project's and the player's choices and use the defaults.
   resolution steps keep the accumulated picture without dropping history. When TAA is on, FSR 1's EASU/RCAS is skipped
   and sharpening uses `taaSharpness`. Above scale 1, TAA stays at render resolution and downsamples linearly as before.
 - **FSR at a render scale of 1 or above (or while TAA is on) does nothing** (with TAA off and scale below 1 it upscales;
-  above 1 the linear downsample is kept). EASU and RCAS are fragment-shader ports of `ffx_fsr1.h` (GLSL 330, no compute) in
+  above 1 the linear downsample is kept). EASU and RCAS are fragment-shader ports of `ffx_fsr1.h` in
   [`assets/shaders/fsrEasu.frag`](../assets/shaders/fsrEasu.frag) and [`fsrRcas.frag`](../assets/shaders/fsrRcas.frag), MIT
   licensed, copyright (c) 2021 Advanced Micro Devices, Inc., with their license header kept in each file. The optional
   RCAS denoise is left out. FXAA is NVIDIA's FXAA 3.11 (quality preset 39), [`fxaa.frag`](../assets/shaders/fxaa.frag).

@@ -97,7 +97,7 @@ streaming `area`, in which case it is also what is seen while that area is not l
 ## Occlusion culling
 
 Models completely hidden behind large opaque ones (walls, floors, pillars) are not drawn in the camera's passes (the
-SSAO depth prepass, the lit pass and the transparent pass). Because OpenGL 4.1 has no compute shaders, each frame the CPU
+SSAO depth prepass, the lit pass and the transparent pass). Each frame the CPU
 rasterizes the front faces of nearby occluders into a small conservative depth image (`OcclusionBuffer`, 320 pixels along
 its longer side, storing `1 / distance` minus half a pixel's slope, with a min-nearness mip pyramid) and tests every other
 in-frustum model's world bounding box (widened by a pixel in every direction) against it. Everything is computed from the

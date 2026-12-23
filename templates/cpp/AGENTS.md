@@ -1,6 +1,6 @@
 # MyGame: instructions for AI coding assistants
 
-A game on Keep (C++17 engine: OpenGL, Jolt physics, RmlUi screens), written in **C++** against the engine's
+A game on Keep (C++17 engine: Vulkan, Jolt physics, RmlUi screens), written in **C++** against the engine's
 library. Read this file before changing the project.
 
 ## Where things are

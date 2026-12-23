@@ -43,15 +43,15 @@ engine.setAmbient(vec3(0.5, 0.6, 0.8), 0.3)
 { "name": "Sky", "components": { "Skybox": { "color": [0.53, 0.72, 0.95], "fog": { "enabled": true, "start": 20, "finish": 90 }, "ambientColor": [0.5, 0.6, 0.8], "ambientIntensity": 0.3 } } }
 ```
 
-The fog is in the lit shader behind one uniform branch (nothing to pay while it is off), the sky itself is not fogged,
+The fog is in the lit shader behind one branch (nothing to pay while it is off), the sky itself is not fogged,
 and particles fade out with distance instead of mixing toward the fog color, as they are drawn after tone mapping.
 Ambient is a scene-wide term (lights have none of their own; older scene files are converted when loaded); 0, the default, adds nothing. The Skybox panel in the
 editor edits all of it.
 
 The sky also lights the scene (image-based lighting): objects get diffuse light and reflections from the panorama, so
 a metal sphere shows the sky it stands under. From the image the engine makes, once and again only when the image
-changes, a 32-per-face diffuse irradiance cube (kept in layer 0 of the probes' cube map array), a GGX pre-filtered specular cube
-map (128, 5 roughness levels) and a BRDF table, all with render passes (no compute shaders); `rotation` and `intensity` turn and scale the lighting without
+changes, a 32-per-face diffuse irradiance cube, a GGX pre-filtered specular cube
+map (128, 5 roughness levels) and a BRDF table; `rotation` and `intensity` turn and scale the lighting without
 making them again. A `.hdr` panorama keeps its range (a very bright sun lights and reflects as bright as it is). A sky
 with only a `color` lights evenly with that color, and the default black sky adds nothing. `environmentIntensity`
 (1 by default, `engine.setEnvironmentIntensity(x)`) scales it; 0 turns it off.
@@ -70,7 +70,7 @@ past the walls) are lit by it instead of the sky, fading in over `blendDistance`
 light one thing (smallest box first) and the sky fills what their weights leave. `boxProjection` corrects reflections
 for the box so walls appear where they are; `intensity` scales the probe (the Skybox's `environmentIntensity` scales the
 sky's light, which a capture already contains). `resolution` (64, 128 or 256) is the capture's face size; the stored
-reflections are always 128 across, in one cube map array for all probes (one texture unit).
+reflections are always 128 across.
 
 Probes are static: captured when their scene loads (or read from the file below), again only on request. The editor's
 Lighting > Bake Cubemaps (or Bake in the probe's section) writes `assets/probes/<scene file name>/<entity
@@ -180,7 +180,6 @@ on, and its quality, are the player's: `project.json` sets the game's defaults, 
 "ssaoQuality": "medium", "ssaoMethod": "gtao" }` (all optional), and the pause menu's Options has an **Ambient occlusion** Off / Low /
 Medium / High selector, kept in the save data (`engine.ssao`, `engine.ssaoQuality`, `engine.ssaoMethod`), which wins over the project's. In
 the editor, Settings > Interface has the same controls plus **Show AO only**, to tune the radius and intensity.
-Custom surface shaders keep texture units 10 to 13 for their texture parameters (4 per material); unit 14 holds SSR and unit 15 holds the AO.
 
 ## Screen-space reflections and refraction
 
