@@ -5,7 +5,6 @@
 #include "foundation/config.h"
 #include "foundation/logger.h"
 #include "rendering/resources/pixelUpload.h"
-#include "systems/render/lightSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/transformSystem.h"
 #include <algorithm>

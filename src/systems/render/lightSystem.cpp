@@ -9,7 +9,6 @@
 #include "components/transform.h"
 #include "foundation/logger.h"
 #include "rendering/lightFlicker.h"
-#include "systems/scene/transformSystem.h"
 #include <algorithm>
 #include <cmath>
 

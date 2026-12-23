@@ -1,7 +1,6 @@
 // What the editor draws over the Game view: boxes, handles and lines for the things a scene has that are not models
 // (lights, probes, joints, hitboxes, navigation, sound, streaming), the stats and the hint.
 
-#include "components/lightPlacement.h"
 #include "editor/editorUISystem.h"
 
 #include "components/camera.h"
@@ -10,6 +9,7 @@
 #include "components/hitbox.h"
 #include "components/joint.h"
 #include "components/light.h"
+#include "components/lightPlacement.h"
 #include "components/lightProbeVolume.h"
 #include "components/model.h"
 #include "components/name.h"
@@ -26,7 +26,6 @@
 #include "systems/app/stateSystem.h"
 #include "systems/audio/audioSystem.h"
 #include "systems/physics/ragdollSystem.h"
-#include "systems/render/lightSystem.h"
 #include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/navigationSystem.h"

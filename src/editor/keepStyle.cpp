@@ -1,7 +1,6 @@
 #include "editor/keepStyle.h"
 #include "foundation/config.h"
 #include "foundation/logger.h"
-#include <SDL3/SDL.h>
 #include <filesystem>
 #include <glad/glad.h>
 #include <imgui/imgui.h>

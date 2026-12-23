@@ -8,7 +8,6 @@
 #include "systems/render/resourceSystem.h"
 #include <cctype>
 #include <filesystem>
-#include <fstream>
 #include <glm/glm.hpp>
 
 namespace MaterialFile {

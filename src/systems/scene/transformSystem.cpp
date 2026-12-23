@@ -8,7 +8,6 @@
 #include "components/name.h"
 #include "components/parent.h"
 #include "foundation/logger.h"
-#include "glm/ext/matrix_transform.hpp"
 #include "rendering/resources/skeletonRoles.h"
 #include "systems/animation/animationSystem.h"
 #include "systems/render/resourceSystem.h"

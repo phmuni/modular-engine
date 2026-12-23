@@ -2,11 +2,11 @@
 // static models, the lights that are not real-time and the sky for the path tracer (rendering/lightBaker.h), which
 // works in the background, and puts what it found into the lightmaps' and light probe volumes' files.
 
-#include "components/lightPlacement.h"
 #include "engine/engine.h"
 
 #include "components/animationStateMachine.h"
 #include "components/hidden.h"
+#include "components/lightPlacement.h"
 #include "components/lightProbeVolume.h"
 #include "components/lightmap.h"
 #include "components/model.h"
@@ -18,7 +18,6 @@
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/textureUploader.h"
-#include "systems/render/lightSystem.h"
 #include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/transformSystem.h"
