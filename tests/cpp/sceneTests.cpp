@@ -191,7 +191,7 @@ TEST_CASE(navigation_scene) {
   engine.loadScene("../assets/scenes/navigation.json");
   steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene to load", 300);
   steps.step(3, [&engine]() {
-    const NavigationSystem &navigation = engine.navigation();
+    const NavigationSystem &navigation = engine.getSystemManager().getSystem<NavigationSystem>();
     CHECK(navigation.isBuilt()); // the Walker's script built it
     const std::vector<glm::vec3> &path = navigation.getLastPath();
     CHECK(path.size() >= 3);

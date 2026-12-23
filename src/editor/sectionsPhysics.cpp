@@ -96,7 +96,7 @@ void ComponentSections::draw(NavAgent &agent, Engine &engine, Entity entity) {
   ImGui::Checkbox("Use links##navagent", &agent.useLinks);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Goes over Nav Links: jumps, ladders");
-  const AgentState state = engine.navigation().agentState(entity);
+  const AgentState state = engine.getSystemManager().getSystem<NavigationSystem>().agentState(entity);
   ImGui::Text("State: %s", state == AgentState::Moving        ? "moving"
                            : state == AgentState::Arrived     ? "arrived"
                            : state == AgentState::Unreachable ? "unreachable"

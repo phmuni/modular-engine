@@ -191,7 +191,7 @@ TEST_CASE(nav_agent_keeps_walking_through_a_rebuilt_map) {
   // A wall across its way, ahead of it: x in [-0.5, 0.5], z in [-7, 7]; the map is made again there
   steps.step(30, [&engine, agent]() {
     engine.create("Wall", Desc("box").at(0, 1, 0).size(1, 2, 14).body(BodyType::Static));
-    engine.navigation().queueRebuild(glm::vec3(-3, -1, -9), glm::vec3(3, 3, 9));
+    engine.getSystemManager().getSystem<NavigationSystem>().queueRebuild(glm::vec3(-3, -1, -9), glm::vec3(3, 3, 9));
     CHECK(agent.agentState() == "moving");
   });
   steps.until(
@@ -223,7 +223,7 @@ TEST_CASE(nav_agent_keeps_its_target_across_a_new_build) {
     CHECK(engine.navigation().build(glm::vec3(-30, -1, -10), glm::vec3(30, 6, 10)));
   });
   steps.step(30, [&engine, agent]() {
-    CHECK_EQ(engine.navigation().agentCount(), size_t(1));
+    CHECK_EQ(engine.getSystemManager().getSystem<NavigationSystem>().agentCount(), size_t(1));
     CHECK_EQ(agent.agentState(), std::string("moving"));
   });
   steps.until([agent]() { return agent.agentState() == "arrived"; }, "the agent to arrive", 900);
@@ -237,13 +237,13 @@ TEST_CASE(nav_agent_leaves_the_crowd_with_its_entity_or_component) {
   GameEntity c = walker(engine, "C", 0, 5);
   steps.step(3, [&engine]() mutable { CHECK(buildMap(engine)); });
   steps.step(3, [&engine, a, b, c]() mutable {
-    CHECK_EQ(engine.navigation().agentCount(), size_t(3));
+    CHECK_EQ(engine.getSystemManager().getSystem<NavigationSystem>().agentCount(), size_t(3));
     CHECK(a.moveTo(glm::vec3(10, 0, 0)));
     b.destroy();
     engine.removeComponent<NavAgent>(c.id());
   });
   steps.step(5, [&engine, a, c]() {
-    CHECK_EQ(engine.navigation().agentCount(), size_t(1));
+    CHECK_EQ(engine.getSystemManager().getSystem<NavigationSystem>().agentCount(), size_t(1));
     CHECK_EQ(c.agentState(), std::string("idle"));
     CHECK(a.agentState() == "moving"); // the others leaving did not stop it
   });
@@ -518,7 +518,8 @@ TEST_CASE(nav_agent_thirty_chasers_surround_a_target_without_overlapping) {
       chasers->push_back(walker(engine, "Chaser", x, z, settings));
     }
   });
-  steps.step(5, [&engine]() { CHECK_EQ(engine.navigation().agentCount(), size_t(30)); });
+  steps.step(
+      5, [&engine]() { CHECK_EQ(engine.getSystemManager().getSystem<NavigationSystem>().agentCount(), size_t(30)); });
   steps.until(
       [&engine, chasers, spent, frames, closest, worst]() {
         const glm::vec3 target = engine.find("Knight").position();
@@ -528,8 +529,9 @@ TEST_CASE(nav_agent_thirty_chasers_surround_a_target_without_overlapping) {
         }
         // While they walk (the first 5 seconds), and the worst frame of all
         if (*frames > 30 && *frames <= 330)
-          *spent += engine.navigation().getAgentMilliseconds();
-        *worst = std::max(*worst, static_cast<double>(engine.navigation().getAgentMilliseconds()));
+          *spent += engine.getSystemManager().getSystem<NavigationSystem>().getAgentMilliseconds();
+        *worst = std::max(*worst, static_cast<double>(
+                                      engine.getSystemManager().getSystem<NavigationSystem>().getAgentMilliseconds()));
         if (*frames > 200) {
           for (size_t i = 0; i < chasers->size(); ++i)
             for (size_t j = i + 1; j < chasers->size(); ++j)

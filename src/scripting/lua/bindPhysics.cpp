@@ -136,7 +136,7 @@ void LuaBindings::bindPhysics() {
       min = vectorField(o, "min");
       max = vectorField(o, "max");
     }
-    return engine.navigation().buildIn(min, max, settings);
+    return min && max ? engine.navigation().build(*min, *max, settings) : engine.navigation().build(settings);
   });
   // The points to walk, on the ground, or nil when there is no way (or no map)
   nav.set_function("path", [this](const glm::vec3 &from, const glm::vec3 &to) -> sol::object {
@@ -151,7 +151,7 @@ void LuaBindings::bindPhysics() {
       "rebuild", [this](const glm::vec3 &min, const glm::vec3 &max) { return engine.navigation().rebuild(min, max); });
   // The nearest walkable ground within maxDistance (1 by default) of the point, or nil
   nav.set_function("nearest", [this](const glm::vec3 &point, Optional<float> maxDistance) -> sol::object {
-    const std::optional<glm::vec3> found = engine.navigation().getNearestWalkable(point, maxDistance.value_or(1.0f));
+    const std::optional<glm::vec3> found = engine.navigation().nearestWalkable(point, maxDistance.value_or(1.0f));
     if (!found)
       return sol::lua_nil;
     return sol::make_object(lua, *found);

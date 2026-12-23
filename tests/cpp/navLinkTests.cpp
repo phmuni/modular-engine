@@ -54,7 +54,7 @@ TEST_CASE(nav_link_agent_jumps_a_gap_and_comes_back) {
   const auto seen = watch(engine);
   steps.step(3, [&engine, agent, link]() mutable {
     CHECK(buildMap(engine));
-    CHECK(engine.navigation().isLinkConnected(link.id()));
+    CHECK(engine.getSystemManager().getSystem<NavigationSystem>().isLinkConnected(link.id()));
     const std::vector<glm::vec3> path = engine.navigation().findPath(glm::vec3(-8, 0, 0), glm::vec3(8, 0, 0));
     CHECK_EQ(path.size(), size_t(4)); // the link's ends are points of it, though all is in one line
     if (path.size() == 4)
@@ -105,7 +105,7 @@ TEST_CASE(nav_link_one_way_disabled_removed_and_moved) {
   });
   steps.step(2, [&engine, path, west, east, link] { // noticed with nothing asked for
     CHECK(!path(west, east));
-    CHECK(!engine.navigation().isLinkConnected(link.id()));
+    CHECK(!engine.getSystemManager().getSystem<NavigationSystem>().isLinkConnected(link.id()));
     engine.tryGet<NavLink>(link.id())->enabled = true;
     engine.tryGet<NavLink>(link.id())->bidirectional = true;
   });
@@ -116,7 +116,7 @@ TEST_CASE(nav_link_one_way_disabled_removed_and_moved) {
   });
   steps.step(2, [&engine, path, west, east, link]() mutable {
     CHECK(!path(west, east));
-    CHECK(!engine.navigation().isLinkConnected(link.id()));
+    CHECK(!engine.getSystemManager().getSystem<NavigationSystem>().isLinkConnected(link.id()));
     engine.tryGet<NavLink>(link.id())->to = glm::vec3(4, 0, 0);
     link.setPosition(glm::vec3(-2, 0, 3)); // elsewhere along the edge
   });
@@ -141,13 +141,13 @@ TEST_CASE(nav_link_end_beside_a_tiles_border_finds_the_ground_past_it) {
   GameEntity agent = walker(engine, -8);
   steps.step(3, [&engine, entity]() mutable {
     CHECK(engine.navigation().build(glm::vec3(-12, -2, -6), glm::vec3(12, 8, 6)));
-    CHECK(engine.navigation().isLinkConnected(entity.id()));
+    CHECK(engine.getSystemManager().getSystem<NavigationSystem>().isLinkConnected(entity.id()));
     engine.navigation().rebuild(glm::vec3(-12, -2, -6), glm::vec3(12, 8, 6)); // and stays so
-    CHECK(engine.navigation().isLinkConnected(entity.id()));
+    CHECK(engine.getSystemManager().getSystem<NavigationSystem>().isLinkConnected(entity.id()));
     entity.setPosition(glm::vec3(-3.5f, 0, -2)); // and when it comes to be there later
   });
   steps.step(2, [&engine, agent, entity]() mutable {
-    CHECK(engine.navigation().isLinkConnected(entity.id()));
+    CHECK(engine.getSystemManager().getSystem<NavigationSystem>().isLinkConnected(entity.id()));
     CHECK(agent.moveTo(glm::vec3(6, 0, 0)));
   });
   steps.until([agent] { return agent.agentState() == "arrived"; }, "it is across", 400);
@@ -162,7 +162,7 @@ TEST_CASE(nav_link_that_leads_nowhere_does_not_draw_agents) {
   GameEntity agent = walker(engine, -5);
   steps.step(3, [&engine, agent, entity]() mutable {
     CHECK(buildMap(engine));
-    CHECK(!engine.navigation().isLinkConnected(entity.id()));
+    CHECK(!engine.getSystemManager().getSystem<NavigationSystem>().isLinkConnected(entity.id()));
     CHECK(agent.moveTo(glm::vec3(8, 0, 0)));
   });
   steps.seconds(3, [agent] { // as near as the ground goes, not at the link's end

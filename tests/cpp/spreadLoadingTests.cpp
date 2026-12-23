@@ -350,7 +350,7 @@ TEST_CASE(spread_impostor_pictures_are_the_same) {
 TEST_CASE(navigation_tiles_made_on_another_thread_are_the_same) {
   engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(60, 1, 60).body(BodyType::Static));
   steps.step(3, [&engine] {
-    NavigationSystem &navigation = engine.navigation();
+    NavigationSystem &navigation = engine.getSystemManager().getSystem<NavigationSystem>();
     const glm::vec3 low(-30, -1, -30), high(30, 8, 30);
     CHECK(navigation.build(low, high));
     const std::vector<std::vector<float>> bare = polygonsOf(navigation);

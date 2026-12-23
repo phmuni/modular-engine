@@ -25,6 +25,7 @@
 #include "engine/gameCamera.h"
 #include "engine/gameEntity.h"
 #include "engine/gameGraphics.h"
+#include "engine/gameNavigation.h"
 #include "engine/gamePhysics.h"
 #include "engine/gameSave.h"
 #include "engine/gameSound.h"
@@ -314,9 +315,8 @@ public:
 
   // The physics world: rays, contacts, gravity and the collision layers (the Lua physics table)
   GamePhysics &physics() { return m_physics; }
-  // Pathfinding over the walkable ground of the physics world: build() the map once the level exists, then
-  // findPath(from, to) for a path around obstacles (see NavigationSystem)
-  NavigationSystem &navigation();
+  // Pathfinding: the map of the walkable ground and the ways over it (the Lua nav table)
+  GameNavigation &navigation() { return m_navigation; }
   // Lua scripts: entity scripts are Script components; scripts().runGameScript(path) adds one for the whole game
   ScriptSystem &scripts();
 
@@ -559,12 +559,14 @@ private:
   friend class EngineEditing;
   friend class GameEntity;
   friend class GameGraphics;
+  friend class GameNavigation;
   friend class GamePhysics;
   friend class GameSave;
   friend class GameStreaming;
 
   // What GameEntity and the other halves need of these systems beyond the game API
   PhysicsSystem &physicsSystem();
+  NavigationSystem &navigationSystem();
 
   // What GameEntity's methods of the same names do
   bool bakeCubemap(Entity entity);
@@ -609,6 +611,7 @@ private:
   GameGraphics m_graphics{*this};
   GameSound m_sound{*this};
   GamePhysics m_physics{*this};
+  GameNavigation m_navigation{*this};
   GameStreaming m_streaming{*this};
   GameSave m_save{*this};
   EngineEditing m_editing{*this};

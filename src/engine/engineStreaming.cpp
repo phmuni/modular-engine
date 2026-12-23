@@ -72,7 +72,7 @@ bool Engine::teleport(Entity entity, const glm::vec3 &position, const TeleportOp
   trails.clear(entity);
   for (Entity carried : m_systemManager.getSystem<TransformSystem>().getDescendants(m_componentManager, entity))
     trails.clear(carried);
-  navigation().finishLink(entity); // not over a NavLink any more, one its script takes it over included
+  navigationSystem().finishLink(entity); // not over a NavLink any more, one its script takes it over included
 
   // Teleporting the active camera, one of its parents, or its CameraRig target is a camera cut: drop temporal history
   const Entity activeCam = m_systemManager.getSystem<CameraSystem>().getActiveCamera();

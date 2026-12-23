@@ -33,6 +33,7 @@ FACADES = {
     "Engine": ("src/engine/engine.h", "engine"),
     "GameGraphics": ("src/engine/gameGraphics.h", "engine"),
     "GamePhysics": ("src/engine/gamePhysics.h", "physics"),
+    "GameNavigation": ("src/engine/gameNavigation.h", "nav"),
     "GameSound": ("src/engine/gameSound.h", "sound"),
     "GameStreaming": ("src/engine/gameStreaming.h", "streaming"),
     "GameSave": ("src/engine/gameSave.h", "save"),
@@ -48,6 +49,9 @@ ALIASES = {
     ("PlayerSettings", "resetAll"): "reset",  # settings.reset() with no name resets all of them
     ("GameGraphics", "ambientColor"): "ambient",
     ("GameGraphics", "ambientIntensity"): "ambient",
+    ("GameNavigation", "findPath"): "path",
+    ("GameNavigation", "isWalkable"): "walkable",
+    ("GameNavigation", "nearestWalkable"): "nearest",
     ("GameSound", "playMusic"): "sound.music",
 }
 
@@ -76,6 +80,10 @@ C_PLUS_PLUS_ONLY = {
     ("GamePhysics", "jointBreaks"): "C++ list; Lua scripts define onJointBroken",
     ("GamePhysics", "forEachContact"): "template over C++ component types; the onContact callback",
     ("GamePhysics", "forEachContactEnd"): "template over C++ component types; the onContactEnd callback",
+    ("GameNavigation", "markDirty"): "Lua builds the map again with nav.build",
+    ("GameNavigation", "clear"): "a new scene forgets the map by itself",
+    ("GameNavigation", "isBuilt"): "nav.build returns it",
+    ("GameNavigation", "settings"): "a script has the ones it gave nav.build",
     ("GameStreaming", "onAreaLoaded"): "C++ listener; Lua scripts define onAreaLoaded(scene) in the game script",
     ("GameStreaming", "onAreaUnloaded"): "C++ listener; Lua scripts define onAreaUnloaded(scene) in the game script",
     ("GameSave", "values"): "accessor; the Lua save table",

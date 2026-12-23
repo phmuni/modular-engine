@@ -62,7 +62,7 @@ void EditorUISystem::drawNavLinks(Engine &engine, SystemManager &systemManager, 
     if (from.w > 0.01f && to.w > 0.01f)
       drawList->AddLine(fromClip(from), fromClip(to), color, thickness);
   };
-  const NavigationSystem &navigation = engine.navigation();
+  const NavigationSystem &navigation = engine.getSystemManager().getSystem<NavigationSystem>();
   componentManager.forEachComponent<NavLink>([&](Entity entity, NavLink &link) {
     const Transform *transform = componentManager.tryGet<Transform>(entity);
     if (!transform || (only != -1 && entity != only))
@@ -152,7 +152,7 @@ bool EditorUISystem::renderNavLinkSection(Engine &engine, ComponentManager &comp
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip(
         "The agent's script moves it across, from onNavLink's \"start\" until it calls self:finishNavLink()");
-  const NavigationSystem &navigation = engine.navigation();
+  const NavigationSystem &navigation = engine.getSystemManager().getSystem<NavigationSystem>();
   if (!navigation.isBuilt())
     ImGui::TextDisabled("No navigation map now (nav.build makes it)");
   else if (link.enabled && !navigation.isLinkConnected(selectedEntity))

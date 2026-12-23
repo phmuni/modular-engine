@@ -363,15 +363,23 @@ TEST_CASE(streaming_updates_the_navigation_map_under_a_loaded_or_unloaded_area) 
     CHECK(engine.streaming().start(fixture("world.json"), *focus));
     moveTo(engine, *focus, 10.0f);
   });
-  steps.until([&engine] { return isLoaded(engine, "area_a") && engine.navigation().pendingTiles() == 0; },
-              "area A and its tiles", 120);
+  steps.until(
+      [&engine] {
+        return isLoaded(engine, "area_a") &&
+               engine.getSystemManager().getSystem<NavigationSystem>().pendingTiles() == 0;
+      },
+      "area A and its tiles", 120);
   steps.step(2, [&engine, focus] {
     CHECK(engine.navigation().isWalkable(glm::vec3(25, 0.05f, 0))); // the area's floor is in the map
     CHECK(engine.navigation().isWalkable(glm::vec3(0, 0.05f, 0)));
     moveTo(engine, *focus, -30.0f);
   });
-  steps.until([&engine] { return isUnloaded(engine, "area_a") && engine.navigation().pendingTiles() == 0; },
-              "area A to unload and its tiles to follow", 120);
+  steps.until(
+      [&engine] {
+        return isUnloaded(engine, "area_a") &&
+               engine.getSystemManager().getSystem<NavigationSystem>().pendingTiles() == 0;
+      },
+      "area A to unload and its tiles to follow", 120);
   steps.step(2, [&engine] {
     CHECK(!engine.navigation().isWalkable(glm::vec3(25, 0.05f, 0))); // and out of it again
     CHECK(engine.navigation().isWalkable(glm::vec3(0, 0.05f, 0)));

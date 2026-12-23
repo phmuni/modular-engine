@@ -374,7 +374,7 @@ TEST_CASE(terrain_physics) {
       const auto hit = physics.raycast(glm::vec3(at.x, 30.0f, at.y), glm::vec3(0, -1, 0), 100.0f);
       CHECK(hit && std::abs(hit->point.y - *engine.terrainHeight(at.x, at.y)) < 0.15f);
     }
-    auto &navigation = engine.navigation();
+    auto &navigation = engine.getSystemManager().getSystem<NavigationSystem>();
     CHECK(navigation.build(glm::vec3(-32.0f, -5.0f, -32.0f), glm::vec3(32.0f, 20.0f, 32.0f)));
     CHECK(!navigation.findPath(glm::vec3(-25.0f, 2.0f, 0.0f), glm::vec3(25.0f, 2.0f, 0.0f)).empty());
     engine.entity(entity).destroy();

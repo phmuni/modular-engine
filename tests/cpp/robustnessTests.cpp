@@ -498,9 +498,9 @@ TEST_CASE(nav_nearest_with_a_huge_radius_or_a_nan_point_answers_at_once) {
   engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(20, 1, 20).body(BodyType::Static));
   CHECK(engine.navigation().build(glm::vec3(-10, -1, -10), glm::vec3(10, 4, 10)));
   const auto start = std::chrono::steady_clock::now();
-  const auto far = engine.navigation().getNearestWalkable(glm::vec3(500, 0, 0), 1e9f);
-  const auto nan = engine.navigation().getNearestWalkable(glm::vec3(NAN, 0, 0), 5.0f);
-  const auto outside = engine.navigation().getNearestWalkable(glm::vec3(500, 0, 0), 5.0f);
+  const auto far = engine.navigation().nearestWalkable(glm::vec3(500, 0, 0), 1e9f);
+  const auto nan = engine.navigation().nearestWalkable(glm::vec3(NAN, 0, 0), 5.0f);
+  const auto outside = engine.navigation().nearestWalkable(glm::vec3(500, 0, 0), 5.0f);
   const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   CHECK(seconds < 1.0);
   CHECK(far.has_value());

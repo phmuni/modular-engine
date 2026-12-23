@@ -1000,7 +1000,7 @@ skip layer lookups entirely while every pair collides.
 
 ### Navigation
 
-`NavigationSystem` finds paths that go around obstacles over a navigation mesh made by [Recast and
+`engine.navigation()` finds paths that go around obstacles over a navigation mesh made by [Recast and
 Detour](https://github.com/recastnavigation/recastnavigation) (compiled into the engine, never in its headers).
 `build` takes the triangles of the static and kinematic bodies from the physics world (dynamic bodies, sensors and
 characters are not ground and not obstacles: they move or do not block) and voxelizes them, `cellSize` wide (0.2 by
@@ -1025,7 +1025,7 @@ exists.
 
 ```cpp
 NavigationSettings settings;   // cellSize, agentRadius, agentHeight, maxSlope, stepHeight, minRegionArea
-engine.navigation().build({-10, -1, -10}, {10, 8, 10}, settings);   // or buildFromScene(settings)
+engine.navigation().build({-10, -1, -10}, {10, 8, 10}, settings);   // or build(settings), over the static bodies
 std::vector<glm::vec3> path = engine.navigation().findPath(from, to);   // on the ground; empty if unreachable
 bool ok = engine.navigation().isWalkable(point);
 engine.navigation().rebuild({4, -1, -2}, {6, 8, 2});   // after a door opened

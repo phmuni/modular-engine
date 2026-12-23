@@ -444,16 +444,16 @@ bool GameEntity::moveTo(const glm::vec3 &point) {
     LOG_W("[Entity] %s has no NavAgent to move (add the component)", describe().c_str());
     return false;
   }
-  return m_engine->navigation().moveAgent(m_id, point);
+  return m_engine->navigationSystem().moveAgent(m_id, point);
 }
 
 void GameEntity::stopMoving() {
   if (m_engine)
-    m_engine->navigation().stopAgent(m_id);
+    m_engine->navigationSystem().stopAgent(m_id);
 }
 
 std::string GameEntity::agentState() const {
-  switch (m_engine ? m_engine->navigation().agentState(m_id) : AgentState::Idle) {
+  switch (m_engine ? m_engine->navigationSystem().agentState(m_id) : AgentState::Idle) {
   case AgentState::Moving:
     return "moving";
   case AgentState::Arrived:
@@ -467,7 +467,7 @@ std::string GameEntity::agentState() const {
 }
 
 glm::vec3 GameEntity::agentVelocity() const {
-  return m_engine ? m_engine->navigation().agentVelocity(m_id) : glm::vec3(0.0f);
+  return m_engine ? m_engine->navigationSystem().agentVelocity(m_id) : glm::vec3(0.0f);
 }
 
 void GameEntity::setAgentSpeed(float speed) {
@@ -488,10 +488,10 @@ void GameEntity::removeNavLink() {
 }
 
 GameEntity GameEntity::navLink() const {
-  return m_engine ? m_engine->entity(m_engine->navigation().agentLink(m_id)) : GameEntity();
+  return m_engine ? m_engine->entity(m_engine->navigationSystem().agentLink(m_id)) : GameEntity();
 }
 
-bool GameEntity::finishNavLink() { return m_engine && m_engine->navigation().finishLink(m_id); }
+bool GameEntity::finishNavLink() { return m_engine && m_engine->navigationSystem().finishLink(m_id); }
 
 float GameEntity::distanceTo(const GameEntity &other) const { return glm::distance(position(), other.position()); }
 

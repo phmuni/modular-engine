@@ -195,7 +195,7 @@ bool GameEntity::canSee(const GameEntity &target, const SightOptions &options) c
       seen = !hit || hit->distance >= distance - 0.01f;
     }
   }
-  m_engine->navigation().noteSight({m_id, eye, facing, options.range, options.angle, seen});
+  m_engine->navigationSystem().noteSight({m_id, eye, facing, options.range, options.angle, seen});
   return seen;
 }
 

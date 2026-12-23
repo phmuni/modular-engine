@@ -159,7 +159,7 @@ void Engine::onNavLink(std::function<void(const GameEntity &, const GameEntity &
 void Engine::tellNavLinks() {
   // A listener may end a crossing on the spot: its event comes in the round after, a few at most
   for (int round = 0; round < 8; ++round) {
-    const std::vector<NavigationSystem::LinkEvent> events = navigation().takeLinkEvents();
+    const std::vector<NavigationSystem::LinkEvent> events = navigationSystem().takeLinkEvents();
     if (events.empty())
       return;
     for (const NavigationSystem::LinkEvent &event : events) {

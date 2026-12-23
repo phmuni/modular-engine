@@ -408,7 +408,7 @@ void EditorUISystem::drawBox(SystemManager &systemManager, ComponentManager &com
 }
 
 void EditorUISystem::drawNavigation(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
-  const NavigationSystem &navigation = engine.navigation();
+  const NavigationSystem &navigation = engine.getSystemManager().getSystem<NavigationSystem>();
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
   const Entity cameraEntity = cameraSystem.getActiveCamera();
   const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
@@ -450,7 +450,7 @@ void EditorUISystem::drawNavigation(Engine &engine, SystemManager &systemManager
 }
 
 void EditorUISystem::drawAgents(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
-  const NavigationSystem &navigation = engine.navigation();
+  const NavigationSystem &navigation = engine.getSystemManager().getSystem<NavigationSystem>();
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
   const Entity cameraEntity = cameraSystem.getActiveCamera();
   const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;

@@ -709,7 +709,7 @@ InputSystem &Engine::input() { return m_systemManager.getSystem<InputSystem>(); 
 
 PhysicsSystem &Engine::physicsSystem() { return m_systemManager.getSystem<PhysicsSystem>(); }
 
-NavigationSystem &Engine::navigation() { return m_systemManager.getSystem<NavigationSystem>(); }
+NavigationSystem &Engine::navigationSystem() { return m_systemManager.getSystem<NavigationSystem>(); }
 
 ScriptSystem &Engine::scripts() { return m_systemManager.getSystem<ScriptSystem>(); }
 
