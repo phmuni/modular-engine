@@ -93,8 +93,8 @@ jobs:
         # others, which can make ImGui drop the keys a test has just pressed (a test lost a key press with four at once)
         run: xvfb-run -a -s "-screen 0 1280x720x24" python3 tools/run_tests.py -j 2
 
-      # Without a display (here a video driver that does not exist) the engine stops with a message, not a crash
-      - name: Clean stop without a window
+      # Without a display or a Vulkan driver (here, ones that do not exist) the engine stops with a message, not a crash
+      - name: Clean stop without a window or Vulkan
         if: runner.os == 'Linux'
         run: python3 tools/check_startup_failure.py
 
