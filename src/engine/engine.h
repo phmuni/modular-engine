@@ -1404,6 +1404,19 @@ private:
   void loop(bool &isRunning);
   // `pollInput` is false for a frame drawn from inside the OS's move/resize loop, where events must not be polled
   void update(bool &isRunning, bool pollInput = true);
+  // The steps of update, in order
+  void updateInput(bool &isRunning, bool pollInput);
+  void updateMenus();
+  void updateClock();
+  void updateEditor();
+  void updateGame();
+  void updateAutosave();
+  void updateScenes();
+  void updateBodies();
+  void updateAnimation();
+  void tellAnimationEvents(); // the listeners and the scripts, of state changes too
+  void updateCameraRigs();
+  void updateSceneSave(); // --save-scene
   void render();
 
   // While the OS moves or resizes the window it runs its own loop inside the event pump, and the main loop is stuck.

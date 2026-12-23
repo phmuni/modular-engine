@@ -279,16 +279,7 @@ void Engine::recordBenchmarkFrame() {
   m_quitRequested = true;
 }
 
-void Engine::update(bool &isRunning, bool pollInput) {
-  m_frameStartNs = SDL_GetTicksNS();
-  // Recording follows what shows it: the panel, the overlay, a benchmark or the game's own request
-  Profiler &profiler = Profiler::global();
-  profiler.setEnabled(m_profiling || (m_benchmark && m_benchmark->profile) ||
-                      m_systemManager.getSystem<StateSystem>().isToggled(Toggle::ShowStats) ||
-                      m_systemManager.getSystem<EditorUISystem>().profilerShown());
-  profiler.beginFrame();
-  PROFILE_SCOPE("update");
-
+void Engine::updateInput(bool &isRunning, bool pollInput) {
   auto &inputSystem = m_systemManager.getSystem<InputSystem>();
   // The editor has the camera while the game is frozen for editing: the right button flies it (or, with the free
   // camera on in Settings, in any mode)
@@ -309,21 +300,11 @@ void Engine::update(bool &isRunning, bool pollInput) {
     if (!isRunning && m_quitGuard && !m_deterministic && m_quitGuard())
       isRunning = true;
   }
+}
 
-  // What AI assistants asked for over MCP: before Play/Stop are applied, so a play_control takes effect this frame
-  if (m_mcp) {
-    PROFILE_SCOPE("mcp");
-    m_mcp->pump();
-  }
-
-  // Play, Stop and freezing, from the editor's last frame
-  {
-    PROFILE_SCOPE("play mode");
-    applyPlayModeRequest();
-    applyHistoryRequest();
-  }
-
-  // Before the pause state is read below; while it is open the game sees no input
+void Engine::updateMenus() {
+  auto &inputSystem = m_systemManager.getSystem<InputSystem>();
+  // Before updateClock reads the pause state; while one is open the game sees no input
   auto &menus = m_systemManager.getSystem<MenuSystem>();
   {
     PROFILE_SCOPE("menus");
@@ -335,12 +316,12 @@ void Engine::update(bool &isRunning, bool pollInput) {
   // A cursor the game hid comes back where it has to be clicked
   m_systemManager.getSystem<WindowSystem>().setCursorVisible(m_cursorVisible || menus.showsCursor() ||
                                                              state.isToggled(Toggle::ShowUI));
-  // Upload models whose background reads finished
-  {
-    PROFILE_SCOPE("resources");
-    m_systemManager.getSystem<ResourceSystem>().update();
-  }
+}
 
+// The game's clock, and the camera
+void Engine::updateClock() {
+  auto &cameraSystem = m_systemManager.getSystem<CameraSystem>();
+  auto &state = m_systemManager.getSystem<StateSystem>();
   auto &timeSystem = m_systemManager.getSystem<TimeSystem>();
   timeSystem.setPaused(state.isToggled(Toggle::Paused) || isFrozen() ||
                        isHoldingForAreas()); // teleport or startup hold
@@ -351,19 +332,10 @@ void Engine::update(bool &isRunning, bool pollInput) {
     PROFILE_SCOPE("camera");
     cameraSystem.update(timeSystem.getUnscaledDeltaTime(), m_systemManager);
   }
+}
 
-  // Apply wireframe and vsync toggles
-  auto &renderer = m_systemManager.getSystem<RenderSystem>().getRenderer();
-  renderer.setWireframe(state.isToggled(Toggle::Wireframe));
-  m_systemManager.getSystem<WindowSystem>().setVSync(state.isToggled(Toggle::VSync));
-
-  // Particle simulation (update phase, not render)
-  auto &particleSystem = m_systemManager.getSystem<ParticleSystem>();
-  {
-    PROFILE_SCOPE("particles");
-    particleSystem.update(timeSystem.getDeltaTime());
-  }
-
+void Engine::updateEditor() {
+  auto &timeSystem = m_systemManager.getSystem<TimeSystem>();
   // UI/Cursor show detection
   auto &editorUI = m_systemManager.getSystem<EditorUISystem>();
   // What the editor creates (add, duplicate, paste, drop) is the scene's, not the game's
@@ -393,7 +365,12 @@ void Engine::update(bool &isRunning, bool pollInput) {
   // game uses its own clock (and so is repeatable under --deterministic)
   if (m_playMode == PlayMode::Editing)
     m_previewTime += timeSystem.getUnscaledDeltaTime();
+}
 
+// What the game itself does: its timers, the app and the scripts
+void Engine::updateGame() {
+  auto &timeSystem = m_systemManager.getSystem<TimeSystem>();
+  auto &state = m_systemManager.getSystem<StateSystem>();
   if (!isFrozen()) {
     PROFILE_SCOPE("timers");
     m_time.tick(timeSystem.getDeltaTime()); // the game clock and timers, before the app
@@ -411,7 +388,10 @@ void Engine::update(bool &isRunning, bool pollInput) {
     PROFILE_SCOPE("scripts");
     m_systemManager.getSystem<ScriptSystem>().update(timeSystem.getDeltaTime());
   }
+}
 
+void Engine::updateAutosave() {
+  auto &timeSystem = m_systemManager.getSystem<TimeSystem>();
   // Autosave: the save slot writes itself shortly after it changes (Dark Souls style); a test session in the editor
   // does not
   GameProgress &progress = m_systemManager.getSystem<GameProgress>();
@@ -424,22 +404,27 @@ void Engine::update(bool &isRunning, bool pollInput) {
   } else {
     m_autosaveWait = 0.0f;
   }
-  {
-    PROFILE_SCOPE("scenes");
-    // Scene switches wait until the app is done with this frame's entities
-    applyPendingScene();
-    syncSceneWorld(); // a scene made active without the engine's calls starts its world (or ends the one it had)
-    // Areas near the focus load and far ones unload (what it asks for is made at the end of a coming frame)
-    m_systemManager.getSystem<StreamingSystem>().update(isFrozen());
-    updateTeleport();    // a teleport waiting for its areas ends when they are in
-    updateStartupHold(); // startup/Play waiting for the focus's areas ends when they are in
-    // The loading screen follows what that left pending (a scene load, or a teleport/startup hold's areas)
-    const bool loadingScene = isLoadingScene();
-    m_systemManager.getSystem<LoadingScreen>().update(timeSystem.getUnscaledDeltaTime(),
-                                                      loadingScene || (isHoldingForAreas() && !isFrozen()),
-                                                      loadingScene ? sceneLoadProgress() : teleportProgress());
-  }
+}
 
+void Engine::updateScenes() {
+  auto &timeSystem = m_systemManager.getSystem<TimeSystem>();
+  PROFILE_SCOPE("scenes");
+  // Scene switches wait until the app is done with this frame's entities
+  applyPendingScene();
+  syncSceneWorld(); // a scene made active without the engine's calls starts its world (or ends the one it had)
+  // Areas near the focus load and far ones unload (what it asks for is made at the end of a coming frame)
+  m_systemManager.getSystem<StreamingSystem>().update(isFrozen());
+  updateTeleport();    // a teleport waiting for its areas ends when they are in
+  updateStartupHold(); // startup/Play waiting for the focus's areas ends when they are in
+  // The loading screen follows what that left pending (a scene load, or a teleport/startup hold's areas)
+  const bool loadingScene = isLoadingScene();
+  m_systemManager.getSystem<LoadingScreen>().update(timeSystem.getUnscaledDeltaTime(),
+                                                    loadingScene || (isHoldingForAreas() && !isFrozen()),
+                                                    loadingScene ? sceneLoadProgress() : teleportProgress());
+}
+
+void Engine::updateBodies() {
+  auto &timeSystem = m_systemManager.getSystem<TimeSystem>();
   // Bodies fall, collide and push; then children follow where their parents went this frame.
   // If a teleport or startup hold began mid-frame (e.g. a focus entity just spawned), hold physics this frame too.
   const float simDt = isHoldingForAreas() ? 0.0f : timeSystem.getDeltaTime();
@@ -468,6 +453,10 @@ void Engine::update(bool &isRunning, bool pollInput) {
     PROFILE_SCOPE("transforms");
     m_systemManager.getSystem<TransformSystem>().updateHierarchy(m_componentManager);
   }
+}
+
+void Engine::updateAnimation() {
+  auto &timeSystem = m_systemManager.getSystem<TimeSystem>();
   // Skeletons posed from their clips (time stands still while paused or editing)
   auto &animationSystem = m_systemManager.getSystem<AnimationSystem>();
   m_systemManager.getSystem<RagdollSystem>().pose();
@@ -481,68 +470,72 @@ void Engine::update(bool &isRunning, bool pollInput) {
   }
   // Entities attached to bones follow the pose the animation just produced
   m_systemManager.getSystem<TransformSystem>().updateBoneAttachments(m_componentManager);
-  {
-    PROFILE_SCOPE("animation events");
-    // State machines that changed state: C++ listeners, then the entity's script
-    // The listener lists are copied before each round: a listener may register another (a push that would move the
-    // list under the loop); one that destroys the entity ends its round
-    for (const AnimationSystem::StateChange &change : animationSystem.takeStateChanges()) {
-      if (!isAlive(change.entity))
-        continue;
-      const auto listeners = m_animationListeners;
-      for (const auto &listener : listeners)
-        if (isAlive(change.entity))
-          listener(entity(change.entity), change.from, change.to, change.layer);
-      if (isAlive(change.entity))
-        m_systemManager.getSystem<ScriptSystem>().animationStateChanged(change.entity, change.from, change.to,
-                                                                        change.layer);
-    }
-    // Animation events, after the state changes. What a listener does (a destroyed entity, a machine removed) may make
-    // more events (the windows it closes), which are delivered in the rounds after, a few at most.
-    for (int round = 0; round < 8; ++round) {
-      const std::vector<AnimationSystem::PendingEvent> events = animationSystem.takeEvents();
-      if (events.empty())
-        break;
-      for (const AnimationSystem::PendingEvent &pending : events) {
-        animationSystem.announce(pending);
-        if (!isAlive(pending.entity))
-          continue;
-        const auto listeners = m_animationEventListeners;
-        for (const auto &listener : listeners)
-          if (isAlive(pending.entity))
-            listener(entity(pending.entity), pending.event);
-        if (isAlive(pending.entity))
-          m_systemManager.getSystem<ScriptSystem>().animationEvent(pending.entity, pending.event);
-      }
-    }
-  }
-  {
-    PROFILE_SCOPE("trails");
-    m_systemManager.getSystem<TrailSystem>().update(timeSystem.getDeltaTime());
-  }
-  // The camera rig last of the movement: it trails where the target ended up this frame
-  {
-    PROFILE_SCOPE("camera rigs");
-    cameraSystem.updateRigs(timeSystem.getDeltaTime(), m_systemManager);
-    // In real time: a slow motion or a hit stop does not hold a shake still, a pause does
-    if (m_playMode == PlayMode::Editing)
-      cameraSystem.stopShakes();
-    else if (!timeSystem.isPaused())
-      cameraSystem.updateShakes(timeSystem.getUnscaledDeltaTime());
-    // Lock-on changes of the frame (the game's own calls, and the rig letting go or switching), told once it moved
-    // C++ listeners: a follower gone by now has nothing to be told, a target gone is told as no target (-1). The
-    // scripts are always told (ScriptSystem sorts out what is gone: the game script still hears the lock ended)
-    for (const auto &[follower, target] : cameraSystem.takeLockChanges()) {
-      if (isAlive(follower)) {
-        const Entity alive = target != -1 && isAlive(target) ? target : -1;
-        const auto listeners = m_lockListeners;
-        for (const auto &listener : listeners)
-          listener(follower, alive);
-      }
-      m_systemManager.getSystem<ScriptSystem>().lockChanged(follower, target);
-    }
-  }
+}
 
+void Engine::tellAnimationEvents() {
+  auto &animationSystem = m_systemManager.getSystem<AnimationSystem>();
+  PROFILE_SCOPE("animation events");
+  // State machines that changed state: C++ listeners, then the entity's script
+  // The listener lists are copied before each round: a listener may register another (a push that would move the
+  // list under the loop); one that destroys the entity ends its round
+  for (const AnimationSystem::StateChange &change : animationSystem.takeStateChanges()) {
+    if (!isAlive(change.entity))
+      continue;
+    const auto listeners = m_animationListeners;
+    for (const auto &listener : listeners)
+      if (isAlive(change.entity))
+        listener(entity(change.entity), change.from, change.to, change.layer);
+    if (isAlive(change.entity))
+      m_systemManager.getSystem<ScriptSystem>().animationStateChanged(change.entity, change.from, change.to,
+                                                                      change.layer);
+  }
+  // Animation events, after the state changes. What a listener does (a destroyed entity, a machine removed) may make
+  // more events (the windows it closes), which are delivered in the rounds after, a few at most.
+  for (int round = 0; round < 8; ++round) {
+    const std::vector<AnimationSystem::PendingEvent> events = animationSystem.takeEvents();
+    if (events.empty())
+      break;
+    for (const AnimationSystem::PendingEvent &pending : events) {
+      animationSystem.announce(pending);
+      if (!isAlive(pending.entity))
+        continue;
+      const auto listeners = m_animationEventListeners;
+      for (const auto &listener : listeners)
+        if (isAlive(pending.entity))
+          listener(entity(pending.entity), pending.event);
+      if (isAlive(pending.entity))
+        m_systemManager.getSystem<ScriptSystem>().animationEvent(pending.entity, pending.event);
+    }
+  }
+}
+
+void Engine::updateCameraRigs() {
+  auto &timeSystem = m_systemManager.getSystem<TimeSystem>();
+  auto &cameraSystem = m_systemManager.getSystem<CameraSystem>();
+  // The camera rig last of the movement: it trails where the target ended up this frame
+  PROFILE_SCOPE("camera rigs");
+  cameraSystem.updateRigs(timeSystem.getDeltaTime(), m_systemManager);
+  // In real time: a slow motion or a hit stop does not hold a shake still, a pause does
+  if (m_playMode == PlayMode::Editing)
+    cameraSystem.stopShakes();
+  else if (!timeSystem.isPaused())
+    cameraSystem.updateShakes(timeSystem.getUnscaledDeltaTime());
+  // Lock-on changes of the frame (the game's own calls, and the rig letting go or switching), told once it moved
+  // C++ listeners: a follower gone by now has nothing to be told, a target gone is told as no target (-1). The
+  // scripts are always told (ScriptSystem sorts out what is gone: the game script still hears the lock ended)
+  for (const auto &[follower, target] : cameraSystem.takeLockChanges()) {
+    if (isAlive(follower)) {
+      const Entity alive = target != -1 && isAlive(target) ? target : -1;
+      const auto listeners = m_lockListeners;
+      for (const auto &listener : listeners)
+        listener(follower, alive);
+    }
+    m_systemManager.getSystem<ScriptSystem>().lockChanged(follower, target);
+  }
+}
+
+void Engine::updateSceneSave() {
+  auto &timeSystem = m_systemManager.getSystem<TimeSystem>();
   if (m_sceneSave) {
     m_sceneSave->delay -= timeSystem.getUnscaledDeltaTime();
     if (m_sceneSave->delay <= 0.0f) {
@@ -551,6 +544,71 @@ void Engine::update(bool &isRunning, bool pollInput) {
       m_sceneSave.reset();
     }
   }
+}
+
+void Engine::update(bool &isRunning, bool pollInput) {
+  m_frameStartNs = SDL_GetTicksNS();
+  // Recording follows what shows it: the panel, the overlay, a benchmark or the game's own request
+  Profiler &profiler = Profiler::global();
+  profiler.setEnabled(m_profiling || (m_benchmark && m_benchmark->profile) ||
+                      m_systemManager.getSystem<StateSystem>().isToggled(Toggle::ShowStats) ||
+                      m_systemManager.getSystem<EditorUISystem>().profilerShown());
+  profiler.beginFrame();
+  PROFILE_SCOPE("update");
+
+  updateInput(isRunning, pollInput);
+
+  // What AI assistants asked for over MCP: before Play/Stop are applied, so a play_control takes effect this frame
+  if (m_mcp) {
+    PROFILE_SCOPE("mcp");
+    m_mcp->pump();
+  }
+
+  // Play, Stop and freezing, from the editor's last frame
+  {
+    PROFILE_SCOPE("play mode");
+    applyPlayModeRequest();
+    applyHistoryRequest();
+  }
+
+  updateMenus();
+  // Upload models whose background reads finished
+  {
+    PROFILE_SCOPE("resources");
+    m_systemManager.getSystem<ResourceSystem>().update();
+  }
+
+  updateClock();
+
+  auto &state = m_systemManager.getSystem<StateSystem>();
+  // Apply wireframe and vsync toggles
+  auto &renderer = m_systemManager.getSystem<RenderSystem>().getRenderer();
+  renderer.setWireframe(state.isToggled(Toggle::Wireframe));
+  m_systemManager.getSystem<WindowSystem>().setVSync(state.isToggled(Toggle::VSync));
+
+  auto &timeSystem = m_systemManager.getSystem<TimeSystem>();
+  // Particle simulation (update phase, not render)
+  auto &particleSystem = m_systemManager.getSystem<ParticleSystem>();
+  {
+    PROFILE_SCOPE("particles");
+    particleSystem.update(timeSystem.getDeltaTime());
+  }
+
+  updateEditor();
+
+  updateGame();
+  updateAutosave();
+  updateScenes();
+
+  updateBodies();
+  updateAnimation();
+  tellAnimationEvents();
+  {
+    PROFILE_SCOPE("trails");
+    m_systemManager.getSystem<TrailSystem>().update(timeSystem.getDeltaTime());
+  }
+  updateCameraRigs();
+  updateSceneSave();
 
   // After the app had its chance to destroy entities this frame
   m_systemManager.getSystem<ResourceSystem>().collectUnusedMaterials();
@@ -568,6 +626,7 @@ void Engine::update(bool &isRunning, bool pollInput) {
                                                      timeSystem.getUnscaledDeltaTime());
   }
 
+  auto &inputSystem = m_systemManager.getSystem<InputSystem>();
   bool screenshotKey = inputSystem.isKeyDown(EngineConfig::SCREENSHOT_KEY);
   if (screenshotKey && !m_screenshotKeyDown)
     captureScreenshot(EngineConfig::resolvePath(EngineConfig::SCREENSHOT_PATH));
