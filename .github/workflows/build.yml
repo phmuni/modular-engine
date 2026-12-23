@@ -16,11 +16,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The C++ code is as .clang-format says. A job of its own: it takes seconds, and the builds go on when it fails
+  # The C++ code is as .clang-format says, and its includes respect the layers of src/. A job of its own: it takes
+  # seconds, and the builds go on when it fails
   format:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+
+      - name: No file of src/ includes a layer above its own
+        run: python3 tools/check_includes.py
 
       - name: clang-format, the version tools/format.py asks for
         run: |

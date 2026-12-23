@@ -194,11 +194,15 @@ Bundled dependencies (ImGui, glad, stb_image, Tiny_Obj, tinygltf) live in `exter
 ```
 keep/
 ├── src/                        # Source and header files
+│   ├── foundation/             # What everything uses: ECS, config, logger, profiler, worker threads
 │   ├── components/             # ECS component definitions and their JSON form for scene files
-│   ├── foundation/             # Core engine, ECS, config and file caches
-│   ├── game/                   # Example apps: Space Aliens (a few lines that start its Lua game), Black Hole, Stress, a model viewer and a scene browser
 │   ├── rendering/              # Renderer and resources: meshes, materials, texture conversion and streaming
-│   └── systems/                # ECS systems: rendering, lights, audio, game UI, scenes, editor UI...
+│   ├── systems/                # ECS systems by area: animation, app, audio, physics, render, scene, ui
+│   ├── engine/                 # Engine and the API games use: entities, camera, time, tweens, UI, menus, settings
+│   ├── scripting/              # Lua scripts, and the bindings in lua/
+│   ├── editor/                 # The editor (F2)
+│   └── mcp/                    # The editor's MCP server
+├── examples/                   # Example apps: Space Aliens (a few lines that start its Lua game), Black Hole, Stress, a model viewer and a scene browser
 ├── cmake/                      # CPM package manager script
 ├── external/                   # Bundled third-party dependencies
 ├── assets/                     # Models, shaders, sounds, scenes (JSON) and game UI (RML/RCSS)
@@ -331,6 +335,8 @@ python3 tools/run_tests.py --binary build-asan/engine_tests --timeout 240
 They need a window with OpenGL 4.1, but not a GPU: on Linux without a screen, install `xvfb` and Mesa's software driver (`libgl1-mesa-dri`) and run `xvfb-run -a -s "-screen 0 1280x720x24" python3 tools/run_tests.py`, as CI does. On Windows, CI puts Mesa's `opengl32.dll` and `libgallium_wgl.dll` (llvmpipe, from pal1000/mesa-dist-win) next to `bin/engine_tests.exe` and sets `GALLIUM_DRIVER=llvmpipe`; you can do the same on a machine without a GPU. The engine's systems all start together with the window and the GL context, so there is no logic-only mode; a small window and software rendering keep the whole suite under a few minutes. Tests keep the save data in memory or in a temporary folder, never in the real save folder.
 
 The C++ code is formatted by clang-format, and CI fails when a file is not: run `python3 tools/format.py` before a commit (`--check` only lists the files). It uses one version of clang-format, which it names at its top and gets by itself when [uv](https://docs.astral.sh/uv) is installed. `git config blame.ignoreRevsFile .git-blame-ignore-revs` makes `git blame` skip the commit that formatted everything, as GitHub does.
+
+The folders of `src/` are layers: `foundation` ← `components` ← `rendering` ← `systems` ← `engine`, `scripting`, `editor` and `mcp`. A file includes only its own folder and the ones before it (the last four may include each other), and CI runs `python3 tools/check_includes.py` to keep it so. The few older includes that point the other way are listed there; that list only shrinks.
 
 `tools/smoke_templates.py` creates a project of each kind with the launcher (Lua, C++, C++ + Lua, each as the example game and as an empty project), runs every game with `--deterministic` and `--script tools/smoke/<example|empty>.lua`, and clicks through its screens like a player (`ui.click`): main menu, Options, Play, pause menu, game over. `--script <file.lua>` works on any game: it runs a Lua script beside the game's own (onStart, onUpdate, `engine.run`). The C++ projects are built against the checkout first (minutes); `--cpp none` runs only the Lua ones in seconds.
 
