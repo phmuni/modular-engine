@@ -8,6 +8,8 @@
 #include "editor/assetHistory.h"
 #include "editor/editorView.h"
 #include "editor/frameStats.h"
+#include "editor/materialFiles.h"
+#include "editor/prefabTools.h"
 #include "editor/profilerPanel.h"
 #include "editor/sceneDialogs.h"
 #include "editor/shaderGraphWindow.h"
@@ -17,7 +19,6 @@
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
 #include "rendering/materialPreview.h"
-#include "rendering/resources/textureSets.h"
 #include "rendering/viewRect.h"
 #include <SDL3/SDL.h>
 #include <functional>
@@ -97,13 +98,21 @@ public:
   // until its bounds (hierarchyBounds) touch the surface
   void restOnSurface(Engine &engine, Entity entity, const glm::vec3 &point, const glm::vec3 &normal);
   void setAlignToSurface(bool enabled) { m_gizmoAlign = enabled; }
-  // Save as Prefab: the dialog (opened for `entity`, its name suggested from the entity's) and what its Save does,
-  // writing `file` (a plain name, as sceneFiles::fileName gives) in assets/prefabs and linking the entity to it, unless
-  // it is a part of another instance (then only written). False if it could not be written
-  static constexpr const char *kPrefabFolder = "../assets/prefabs/";
-  void openSavePrefab(Engine &engine, Entity entity);
-  bool savePrefabAs(Engine &engine, Entity entity, const std::string &file);
-  std::string savePrefabName() const { return m_savePrefabDialog.name; }
+  // Save as Prefab (editor/prefabTools.h)
+  static constexpr const char *kPrefabFolder = PrefabTools::kFolder;
+  void openSavePrefab(Engine &engine, Entity entity) { m_prefabs.askSave(engine, entity); }
+  bool savePrefabAs(Engine &engine, Entity entity, const std::string &file) {
+    const bool saved = PrefabTools::save(engine, entity, file);
+    if (saved)
+      m_assets.refresh();
+    return saved;
+  }
+  std::string savePrefabName() const { return m_prefabs.suggestedName(); }
+  // Shows an asset (its path relative to assets/) in the Assets panel, brought to the front
+  void revealAsset(const std::string &path) {
+    m_assets.reveal(path);
+    m_assetsOpenRequest = true;
+  }
   bool alignsToSurface() const { return m_gizmoAlign; }
   // The gizmo bar's "Solid": moving, turning and resizing stop against other models
   void setGizmoSolid(bool enabled) { m_gizmoSolid = enabled; }
@@ -153,7 +162,6 @@ public:
   bool quitPromptOpen() const { return m_scenes.quitPromptOpen(); }
   // What closing now would lose: every scene, material file, ragdoll file and animator with changes not saved
   std::vector<std::string> unsavedChanges(Engine &engine) const;
-  bool saveDirtyMaterials(Engine &engine); // false if a material file could not be written
   void deselectArea() { m_selectedSceneArea = -1; }
 
   // The Profiler panel is open (it records only while it is)
@@ -227,7 +235,10 @@ public:
   // Writes a part's current material to a new file under `folder` (default "materials") and assigns that file to the
   // part (scene edit with checkpoint). Returns the written path (asset-relative when under assets/), or "" on failure.
   static std::string savePartAsMaterialFile(Engine &engine, Entity entity, int part, const std::string &name,
-                                            const std::string &folder = "materials");
+                                            const std::string &folder = "materials") {
+    return MaterialFiles::savePart(engine, entity, part, name, folder);
+  }
+  MaterialFiles &materials() { return m_materials; }
 
   // Feeds the performance overlay: the whole frame, and the part spent in update + render before the buffer swap
   void recordFrame(float frameSeconds, float workSeconds) { m_frameStats.record(frameSeconds, workSeconds); }
@@ -462,8 +473,9 @@ private:
   void drawRagdolls(SystemManager &systemManager, ComponentManager &componentManager);
   bool m_showRagdolls = false;
   std::string m_ragdollBone; // the bone of the selected model's ragdoll being edited, by name ("" none)
-  std::unordered_set<std::string> m_ragdollDirty;  // ragdoll files (see ragdollKey) with edits not saved yet
-  std::unordered_set<std::string> m_materialDirty; // material files edited in the inspector and not saved yet
+  // The ragdoll file's key in the editor's dirty set: its model's mesh and the file in use ("" the model's own)
+  static std::string ragdollKey(uint32_t mesh, const std::string &asset) { return std::to_string(mesh) + "|" + asset; }
+  std::unordered_set<std::string> m_ragdollDirty; // ragdoll files (see ragdollKey) with edits not saved yet
   bool m_quitGuardSet = false;
   std::vector<std::string> m_shaderChoices; // the .glsl files, listed when the Shader list opens
   std::string m_ragdollError;               // why the last Save failed
@@ -566,9 +578,6 @@ private:
   // --- Assets and linked prefabs (editor/editorAssets.cpp)
   AssetBrowser m_assets;
   bool m_assetsOpenRequest = false; // bring the Assets panel to the front at the next frame (Select prefab file)
-  Entity m_overrideRoot = -1;       // the instance whose overrides are listed in Properties
-  double m_overrideTime = -1000.0;
-  std::vector<std::string> m_overrideList;
   void renderAssetPanel(Engine &engine, SystemManager &systemManager);
   void handleAssetEvent(Engine &engine, SystemManager &systemManager, const AssetBrowser::Event &event);
   // An asset being dragged over the view: shows where it would go, and on release places it or hands it to the
@@ -586,41 +595,12 @@ private:
                     const std::optional<glm::vec3> &surfaceNormal);
   void requestSceneLoad(Engine &engine, const std::string &asset);
   SceneDialogs m_scenes{*this, m_assetHistory, m_assets};
-  struct SaveMaterialDialog {
-    bool request = false;
-    Entity entity = -1;
-    int part = -1;
-    bool hasEmbeddedTextures = false;
-    char name[128] = "";
-    std::string error;
-  } m_saveMaterialDialog;
-  void renderSaveMaterialDialog(Engine &engine);
-  // Save as Prefab (the inspector's button and the Explorer's menu): the entity and its children into
-  // assets/prefabs/<name>.json, under a name asked for, with a question before an existing file is replaced
-  struct SavePrefabDialog {
-    bool request = false;
-    Entity entity = -1;
-    char name[128] = "";
-    std::string overwrite; // the file asked about, "" while not asking
-    std::string error;
-    bool testing = false; // engine.isTesting() when opened: Play or Stop meanwhile closes it
-  } m_savePrefabDialog;
-  void renderSavePrefabDialog(Engine &engine);
-  struct TextureSetPicker {
-    bool request = false;
-    Entity entity = -1;
-    int part = -1;
-    std::vector<TextureSet> sets;
-  } m_textureSetPicker;
-  AssetHistory::Step materialStep(ResourceSystem &resourceSystem, const std::string &file) const;
-  void applyTextureSetToPart(Engine &engine, Entity entity, int part, const TextureSet &set);
-  void renderTextureSetPicker(Engine &engine);
+  MaterialFiles m_materials{*this, m_assetHistory, m_assets};
+  PrefabTools m_prefabs{*this};
   void renderMainMenuBar(Engine &engine);
   void handleSceneShortcuts(Engine &engine, SystemManager &systemManager);
   // A scene dragged from the Assets panel onto the Scene Explorer is added to the open ones
   void acceptSceneDrop(Engine &engine, ImVec2 min, ImVec2 max);
-  // In Properties: the prefab an entity is an instance of, its overrides, Apply / Revert / Unpack
-  void renderPrefabLink(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
 
   static void fileDialogCallback(void *userdata, const char *const *filelist, int filter);
 

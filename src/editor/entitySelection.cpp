@@ -185,8 +185,7 @@ void EditorUISystem::pruneSelection(const EntityManager &entityManager) {
   // Other remembered entities: a rename left open on a row that is gone would block the Explorer's shortcuts
   if (m_renamingEntity != -1 && !entityManager.isAlive(m_renamingEntity))
     m_renamingEntity = -1;
-  if (m_overrideRoot != -1 && !entityManager.isAlive(m_overrideRoot))
-    m_overrideRoot = -1;
+  m_prefabs.forgetDead(entityManager);
 }
 
 std::vector<Entity> EditorUISystem::selectionRoots(ComponentManager &componentManager) const {

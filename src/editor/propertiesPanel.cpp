@@ -110,7 +110,7 @@ void EditorUISystem::renderEntityHeader(Engine &engine, SystemManager &systemMan
           "the gizmo moves, turns and scales them together.\nA light's Mode applies to all the lights selected");
   }
   renderParentAndPrefab(engine, systemManager, componentManager);
-  renderPrefabLink(engine, systemManager, componentManager);
+  m_prefabs.drawInstance(systemManager, componentManager, selectedEntity);
   ImGui::Separator();
 }
 

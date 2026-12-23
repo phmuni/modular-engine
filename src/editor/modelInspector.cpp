@@ -357,7 +357,7 @@ void EditorUISystem::ModelInspector::drawPart(int part) {
   std::string title = std::to_string(part) + ": " + (name.empty() ? "part" : name);
   if (!source.empty())
     title += "  [" + std::filesystem::path(source).filename().string() + (file.empty() ? ", own copy" : "") +
-             (editor.m_materialDirty.count(file) > 0 ? "*" : "") + "]";
+             (editor.m_materials.dirty(file) ? "*" : "") + "]";
   if (!model.isPartVisible(part))
     title += " (hidden)";
   // A lone part, or one with a custom shader, starts open
@@ -421,11 +421,11 @@ void EditorUISystem::ModelInspector::drawMaterial(int part) {
 
 // A part on a file's material: saving or dropping the changes to it, or a copy for this entity alone
 void EditorUISystem::ModelInspector::drawMaterialFile(int part, const std::string &file) {
-  const bool dirty = editor.m_materialDirty.count(file) > 0;
+  const bool dirty = editor.m_materials.dirty(file);
   ImGui::TextDisabled("Shared by %d part(s): changes here change them all%s", resources.materialFileUsers(file),
                       dirty ? " (not saved)" : "");
   if (ImGui::Button("Save##material") && resources.saveMaterialFile(model.materialHandles[part], file))
-    editor.m_materialDirty.erase(file);
+    editor.m_materials.setDirty(file, false);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Writes %s", file.c_str());
   if (dirty) {
@@ -447,7 +447,7 @@ void EditorUISystem::ModelInspector::drawMaterialFile(int part, const std::strin
 
 // One undo step: Ctrl+Z brings the changes back
 void EditorUISystem::ModelInspector::revertMaterialFile(const std::string &file) {
-  AssetHistory::Step step = editor.materialStep(resources, file);
+  AssetHistory::Step step = editor.m_materials.step(resources, file);
   step.dirtyBefore = true;
   if (!resources.reloadMaterialFile(file))
     return;
@@ -455,7 +455,7 @@ void EditorUISystem::ModelInspector::revertMaterialFile(const std::string &file)
   step.dirtyAfter = false;
   editor.m_assetHistory.push(std::move(step), engine.undoSequence());
   engine.clearRedo();
-  editor.m_materialDirty.erase(file);
+  editor.m_materials.setDirty(file, false);
   renderer.markBatchesDirty();
 }
 
@@ -485,18 +485,13 @@ void EditorUISystem::ModelInspector::materialField(const char *id, const std::st
 void EditorUISystem::ModelInspector::saveAsFileButton(int part, const std::string &suggestedName) {
   if (!ImGui::Button("Save as material file..."))
     return;
-  SaveMaterialDialog &dialog = editor.m_saveMaterialDialog;
-  dialog.request = true;
-  dialog.entity = entity;
-  dialog.part = part;
-  dialog.error.clear();
-  dialog.hasEmbeddedTextures = false;
+  bool embedded = false;
   for (TextureSlot slot : kSlots) {
     const GLuint texture = textureOf(materialOf(part), slot);
     if (texture && assetPathOf(texture).empty())
-      dialog.hasEmbeddedTextures = true;
+      embedded = true;
   }
-  std::snprintf(dialog.name, sizeof(dialog.name), "%s", suggestedName.c_str());
+  editor.m_materials.askSave(entity, part, suggestedName, embedded);
 }
 
 // The standard shader, or a custom surface shader file (listed when the list opens) with its own values
@@ -567,9 +562,9 @@ void EditorUISystem::ModelInspector::fillFromFolder(int part, const Material &va
     if (sets.empty())
       editor.setStatus("No texture set found in that folder", true);
     else if (sets.size() == 1)
-      editor.applyTextureSetToPart(engine, entity, part, sets[0]);
+      editor.m_materials.applyTextureSet(engine, entity, part, sets[0]);
     else
-      editor.m_textureSetPicker = {true, entity, part, sets};
+      editor.m_materials.askTextureSet(entity, part, sets);
   }
   if (ImGui::SmallButton("Fill from folder")) {
     std::string existing;
@@ -581,7 +576,7 @@ void EditorUISystem::ModelInspector::fillFromFolder(int part, const Material &va
       }
     const std::optional<TextureSet> set = existing.empty() ? std::nullopt : textureSetOf(existing);
     if (set)
-      editor.applyTextureSetToPart(engine, entity, part, *set);
+      editor.m_materials.applyTextureSet(engine, entity, part, *set);
     else
       SDL_ShowOpenFolderDialog(fileDialogCallback, new std::string(dialogId), window, nullptr, false);
   }
@@ -703,11 +698,11 @@ void EditorUISystem::ModelInspector::editPart(int part, const std::function<void
   }
   closeOtherStep(file);
   if (!editor.m_assetHistory.editing())
-    editor.m_assetHistory.beginEdit(editor.materialStep(resources, file));
+    editor.m_assetHistory.beginEdit(editor.m_materials.step(resources, file));
   change();                                                           // onto a copy for this entity...
   resources.setMaterialFileValues(file, model.materialHandles[part]); // ...which the file's material takes
   resources.setMaterial(entity, part, file);                          // and the part shares it again
-  editor.m_materialDirty.insert(file);
+  editor.m_materials.setDirty(file, true);
   renderer.markBatchesDirty();
 }
 
@@ -722,7 +717,7 @@ void EditorUISystem::ModelInspector::closeOtherStep(const std::string &file) {
     return;
   }
   const std::string other = history.pending().asset;
-  if (history.commitEdit(resources.materialFileJson(other), editor.m_materialDirty.count(other) > 0, true,
+  if (history.commitEdit(resources.materialFileJson(other), editor.m_materials.dirty(other), true,
                          engine.undoSequence()))
     engine.clearRedo();
 }

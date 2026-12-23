@@ -516,7 +516,7 @@ void SceneDialogs::drawQuit(Engine &engine) {
   ImGui::BeginDisabled(!onlyScenesAndMaterials || untitled);
   if (ImGui::Button("Save and quit")) {
     bool saved = saveDirty(engine);
-    saved = m_editor.saveDirtyMaterials(engine) && saved;
+    saved = m_editor.materials().saveDirty(engine) && saved;
     if (saved)
       quit();
     else

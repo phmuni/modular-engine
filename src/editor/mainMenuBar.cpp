@@ -205,7 +205,7 @@ std::vector<std::string> EditorUISystem::unsavedChanges(Engine &engine) const {
   std::vector<std::string> items;
   for (const std::string &scene : engine.dirtyScenes())
     items.push_back("Scene " + (scene.empty() ? std::string("(no file yet)") : sceneFiles::displayName(scene)));
-  for (const std::string &file : m_materialDirty)
+  for (const std::string &file : m_materials.dirtyFiles())
     items.push_back("Material " + file);
   for (const std::string &key : m_ragdollDirty) {
     const std::string asset = key.substr(key.find('|') + 1);

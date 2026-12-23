@@ -481,9 +481,8 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   handleAssetDrop(engine, systemManager, componentManager);
   handleDroppedFiles(engine, systemManager);
   m_scenes.draw(engine);
-  renderSaveMaterialDialog(engine);
-  renderSavePrefabDialog(engine);
-  renderTextureSetPicker(engine);
+  m_materials.draw(engine);
+  m_prefabs.drawSaveDialog(engine);
   m_scenes.deleteRequestedArea(engine);
   // With a brush out, the view's clicks are the brush's
   m_terrain.updateBrushes(engine, systemManager, componentManager, selectedEntity, toolView());

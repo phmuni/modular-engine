@@ -56,9 +56,6 @@ int depthOf(const RagdollDescription &description, int index) {
     ++depth;
   return depth;
 }
-// The ragdoll file's key in the editor's dirty set: its model's mesh and the file in use ("" the model's own)
-std::string ragdollKey(uint32_t mesh, const std::string &asset) { return std::to_string(mesh) + "|" + asset; }
-
 // The entity that holds the character's ragdoll settings, the model itself or the nearest parent (as RagdollSystem
 // reads them)
 Entity settingsOwner(ComponentManager &components, Entity model) {
@@ -83,91 +80,6 @@ AssetHistory::Step ragdollStep(uint32_t mesh, const std::string &asset, const nl
   return step;
 }
 } // namespace
-
-// Ctrl+Z / Ctrl+Y and the Undo / Redo buttons: the newest of the asset edits and the scene's edits goes first
-// An asset drag (or click) ends when no widget is held and no gizmo is dragged: that is its one undo step. Done once a
-// frame, after every panel and gizmo, so it closes even when the panel that opened it is no longer drawn (another
-// selection, the window closed), with the state of the asset the step is about. A new edit, like a new scene edit, is
-// then the newest thing in the history: what was undone in the scene can no longer be redone.
-void EditorUISystem::commitAssetEdit(Engine &engine) {
-  if (!m_assetHistory.editing() || ImGui::IsAnyItemActive() || ImGuizmo::IsUsing())
-    return;
-  const AssetHistory::Step &step = m_assetHistory.pending();
-  bool pushed = false;
-  if (step.kind == "ragdoll") {
-    auto &ragdolls = engine.getSystemManager().getSystem<RagdollSystem>();
-    pushed = m_assetHistory.commitEdit(ragdolls.overridesOf(step.mesh, step.asset),
-                                       m_ragdollDirty.count(ragdollKey(step.mesh, step.asset)) > 0, true,
-                                       engine.undoSequence());
-  } else if (step.kind == "material") {
-    auto &resources = engine.getSystemManager().getSystem<ResourceSystem>();
-    pushed = m_assetHistory.commitEdit(resources.materialFileJson(step.asset), m_materialDirty.count(step.asset) > 0,
-                                       true, engine.undoSequence());
-  } else if (step.kind == "animator" && m_animator.document().isOpen()) {
-    pushed = m_assetHistory.commitEdit(m_animator.document().document(), m_animator.document().dirty(), true,
-                                       engine.undoSequence());
-  } else if (step.kind == "shadergraph" && m_shaderGraph.showing(step.asset)) {
-    pushed = m_assetHistory.commitEdit(m_shaderGraph.view().json(), m_shaderGraph.view().dirty(), true,
-                                       engine.undoSequence());
-  } else {
-    m_assetHistory.cancelEdit();
-  }
-  if (pushed)
-    engine.clearRedo();
-}
-
-void EditorUISystem::undoOrRedo(Engine &engine, bool redo) {
-  if (engine.isTesting())
-    return; // like the scene's undo: the snapshot taken at Play brings the scene back on Stop
-  m_assetHistory.sync(engine.undoSequence());
-  const AssetHistory::Apply apply = [this, &engine](const AssetHistory::Step &step, bool undo) {
-    applyAssetStep(engine, step, undo);
-  };
-  if (redo) {
-    if (m_assetHistory.nextRedo(engine.newestRedoSequence()) == AssetHistory::Next::Asset)
-      m_assetHistory.redo(apply);
-    else
-      engine.redo();
-  } else if (m_assetHistory.nextUndo(engine.newestUndoSequence()) == AssetHistory::Next::Asset) {
-    m_assetHistory.undo(apply);
-  } else {
-    engine.undo();
-  }
-}
-
-// Puts an asset step's state back in memory (the files are not touched: Save writes them)
-void EditorUISystem::applyAssetStep(Engine &engine, const AssetHistory::Step &step, bool undo) {
-  const bool dirty = undo ? step.dirtyBefore : step.dirtyAfter;
-  if (step.kind == "shadergraph") {
-    if (m_shaderGraph.showing(step.asset))
-      m_shaderGraph.restore(std::any_cast<std::string>(undo ? step.before : step.after));
-    return;
-  }
-  if (step.kind == "animator") {
-    m_animator.restore(std::any_cast<nlohmann::ordered_json>(undo ? step.before : step.after));
-    return;
-  }
-  if (step.kind == "material") {
-    // A material file's shared material, as it was in memory; every part using the file follows
-    engine.getSystemManager().getSystem<ResourceSystem>().setMaterialFileJson(
-        step.asset, std::any_cast<nlohmann::json>(undo ? step.before : step.after));
-    engine.getSystemManager().getSystem<RenderSystem>().markBatchesDirty();
-    if (dirty)
-      m_materialDirty.insert(step.asset);
-    else
-      m_materialDirty.erase(step.asset);
-    return;
-  }
-  if (step.kind == "ragdoll") {
-    const nlohmann::json state = std::any_cast<nlohmann::json>(undo ? step.before : step.after);
-    engine.getSystemManager().getSystem<RagdollSystem>().setOverrides(step.mesh, state, step.asset);
-    const std::string key = ragdollKey(step.mesh, step.asset);
-    if (dirty)
-      m_ragdollDirty.insert(key);
-    else
-      m_ragdollDirty.erase(key);
-  }
-}
 
 // The Ragdoll section of the Properties panel, for an entity with a skinned humanoid model (its own or a child's). In
 // order: the character's ragdoll settings (components/ragdoll.h), Go limp / Get up, then the bones of the file the

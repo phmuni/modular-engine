@@ -584,8 +584,7 @@ void EditorUISystem::ExplorerList::showInAssetsItem(const std::string &scenePath
   const std::string prefix(EngineConfig::ASSETS_PREFIX);
   const bool inAssets = scenePath.compare(0, prefix.size(), prefix) == 0;
   if (ImGui::MenuItem("Show in Assets", nullptr, false, inAssets)) {
-    editor.m_assets.reveal(scenePath.substr(prefix.size()));
-    editor.m_assetsOpenRequest = true;
+    editor.revealAsset(scenePath.substr(prefix.size()));
   }
 }
 
