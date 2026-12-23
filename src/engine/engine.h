@@ -265,6 +265,18 @@ public:
   int cubemapCount();
   int cubemapCaptures();
 
+  // Baked lighting (components/lightmap.h, components/lightProbeVolume.h): works out the light that the static models
+  // (isStaticModel) get and bounce from the mixed and baked lights (Light::mode) and the sky, for the open scenes'
+  // lightmaps and light probe volumes, and writes it to assets/lighting/<scene file name>/<entity name>.lightmap and
+  // .lightprobes; save the scene to keep the paths. bakeLighting does it all before it returns, how many of the two it
+  // baked (EngineEditing::startLightingBake does it in the background). Refused while the editor is testing (Play).
+  // clearLighting forgets the baked files
+  // (how many; the files stay on disk).
+  int bakeLighting();
+  int clearLighting();
+  // Whether a lightmap or volume, a static model, a mixed or baked light or the sky changed since it was baked
+  bool isLightingStale(Entity entity);
+
   // Component access. get throws, with a message saying whether the entity lacks the component or no longer
   // exists; tryGet returns null instead.
   template <typename T> T &get(Entity entity) {
@@ -278,15 +290,6 @@ public:
   template <typename T> bool has(Entity entity) { return m_componentManager.has<T>(entity); }
 
   template <typename T> void removeComponent(Entity entity) { m_componentManager.removeComponent<T>(entity); }
-
-  // allow entity builder to add components without exposing this publicly
-  friend class EntityBuilder;
-  friend class StreamingSystem;
-  friend class EngineEditing;
-  friend class GameEntity;
-  friend class GameGraphics;
-  friend class GameSave;
-  friend class GameStreaming;
 
   // Collisions between entities with Collision components, using the positions as they are when called (so move,
   // then ask). forEachCollision<A, B> visits each overlapping pair where one entity has A and the other has B, as
@@ -377,7 +380,7 @@ public:
   // here)
   std::optional<RayHit> raycastBoxes(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance,
                                      const QueryOptions &options);
-  // Only entities that have component T, e.g. raycast<Enemy>(muzzle, forward, 100.0f)
+  // Only entities that have component T, e.g. raycastBoxes<Enemy>(muzzle, forward, 100.0f)
   template <typename T>
   std::optional<RayHit> raycastBoxes(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance) {
     return raycastBoxes(origin, direction, maxDistance, [this](Entity entity) { return has<T>(entity); });
@@ -451,8 +454,7 @@ public:
   // the active camera, the first camera of the open scenes takes over. False if no such scene is open, or it is the
   // only one. Clears the undo history.
   bool unloadScene(std::string_view path);
-  // The open scenes' files in the order they were opened (an untitled scene, with no file yet, is ""), and the
-  // active one's. activeScene is the same as activeScene.
+  // The open scenes' files in the order they were opened (an untitled scene, with no file yet, is "")
   std::vector<std::string> loadedScenes() const;
   // False if that file is not open
   bool setActiveScene(std::string_view path);
@@ -471,12 +473,11 @@ public:
   // the scene is not open or has no model.
   std::optional<std::pair<glm::vec3, glm::vec3>> sceneBounds(std::string_view path);
   // Whether a loadScene or loadSceneAdditive is waiting for its models (or for its turn: they are done in order). The
-  // loads streaming does (startStreaming) are not counted: they are in the background by design.
+  // loads streaming does (GameStreaming::start) are not counted: they are in the background by design.
   bool isLoadingScene() const;
   // How far the loading is, from 0 to 1: the share of the pending scenes' models that are read (1 when none is
-  // loading). The
-  // scene's own entities are made in the last frame, in one step, and textures upload as they are first drawn:
-  // neither is counted.
+  // loading). The scene's own entities are made in the last frame, in one step, and textures upload as they are first
+  // drawn: neither is counted.
   float sceneLoadProgress();
   // The active scene's file, as it was loaded or saved; empty for a scene with no file yet and before any
   const std::string &activeScene() const;
@@ -564,7 +565,7 @@ public:
     bool edit = false;          // --edit
     bool play = false;          // --play
     bool noMcp = false;         // --no-mcp
-    int mcpPort = 0;            // --mcp-port (0: the project's port, see startMcp)
+    int mcpPort = 0;            // --mcp-port (0: the project's port, see EngineEditing::startMcp)
     // Nobody is there to press Play: a screenshot, a benchmark, a scripted or deterministic run...
     bool unattended() const {
       return deterministic || benchmarkSeconds > 0.0f || !screenshotPath.empty() || !saveScenePath.empty() ||
@@ -603,39 +604,23 @@ public:
   // bar), smallest first: the common 16:9 sizes (the display's own is what fullscreen is for); on a display smaller
   // than all of them, the window's current size. Never empty.
   std::vector<glm::ivec2> resolutions();
-  // Baked lighting (components/lightmap.h, components/lightProbeVolume.h): works out the light that the static models
-  // (isStaticModel) get and bounce from the mixed and baked lights (Light::mode) and the sky, for the open scenes'
-  // lightmaps and light probe volumes, and writes it to assets/lighting/<scene file name>/<entity name>.lightmap and
-  // .lightprobes; save the scene to keep the paths. bakeLighting does it all before it returns, how many of the two it
-  // baked; startLightingBake does it in the background instead (false: nothing to bake), with lightingBakeProgress()
-  // from 0 to 1 meanwhile (-1: none). Refused while the editor is testing (Play). clearLighting forgets the baked files
-  // (how many; the files stay on disk).
-  int bakeLighting();
-  int clearLighting();
-  // Whether a lightmap or volume, a static model, a mixed or baked light or the sky changed since it was baked
-  bool isLightingStale(Entity entity);
   // Borderless fullscreen at the desktop's size; the window comes back at its old size
   void setFullscreen(bool enabled);
   bool isFullscreen();
 
 private:
-  // GameEntity::teleport, bakeCubemap and refreshCubemap
-  // The same for one entity; false if it is not a probe, the capture failed or the file could not be written
+  // The entity builder, and the classes the public accessors hand out: the engine's other halves
+  friend class EntityBuilder;
+  friend class StreamingSystem;
+  friend class EngineEditing;
+  friend class GameEntity;
+  friend class GameGraphics;
+  friend class GameSave;
+  friend class GameStreaming;
+
+  // What GameEntity's methods of the same names do
   bool bakeCubemap(Entity entity);
-  // Captures one probe again into memory only (no file is written, bakedPath stays): what a game does when something
-  // in the room changed. The result lasts until the scene is loaded again. False if the entity is not a probe.
   bool refreshCubemap(Entity entity);
-  // Moves an entity somewhere else in the world (a bonfire warp, a door to another area, a respawn): its position (and
-  // rotation, if given) and no velocity left. While a world streams, the game then holds until the areas around the
-  // destination are loaded (the areas within their load distance of it, whatever the streaming focus is): the game
-  // clock stops (scripts run with a delta of 0, nothing falls), the loading screen shows when that takes longer than
-  // its delay, and onTeleported is called when it is over. Without streaming (or with waitForAreas off, or in the
-  // editor's frozen game) the move is all, and onTeleported is called in the same frame. A teleport while one waits
-  // replaces it (the replaced one's onTeleported is called then; the same entity sent again hears only the last). A
-  // scene switch or the editor's Stop drops a waiting teleport without a call. `position` is as Transform::position: in
-  // the parent's space for a child (warned), so teleport the root. False if the entity does not exist. Lua:
-  // entity:teleport(position, {rotation, wait}); the entity's script gets onTeleported(self) and the game script
-  // onTeleported(entity).
   bool teleport(Entity entity, const glm::vec3 &position, const TeleportOptions &options = {});
 
   // A teleport (see teleport): the entity moved, waiting for its areas (-1: none); finished in updateTeleport, each

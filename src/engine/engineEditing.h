@@ -1,7 +1,7 @@
 #pragma once
 // What the editor and the engine's tools do to a game that a game does not do to itself: the Editing/Play/Stop modes,
 // undo and redo, which scenes have unsaved changes and saving them, the bakes' progress, the debug views and the MCP
-// server. Reached as engine.editing(); it is not bound to Lua.
+// server. Reached as engine.editing(). Games do not need it, and it is not bound to Lua.
 
 #include "components/light.h"
 #include "components/transform.h"
@@ -44,8 +44,8 @@ public:
   // Places a child relative to its parent or bone (an entity without one: in the world)
   void setLocalTransform(Entity entity, const Transform &local);
 
-  // Takes them out again, from every entity of the model (one playing such a clip stops where it cannot find it). False
-  // when the file gave it none.
+  // Takes the clips GameEntity::addClips gave out again, from every entity of the model (one playing such a clip stops
+  // where it cannot find it). False when the file gave it none.
   bool removeAnimationClips(Entity entity, const std::string &file);
 
   // New flat ground `size` world units across that can go from height/2 below `position` to height/2 above it
@@ -108,7 +108,9 @@ public:
   // has no file: the scene path is empty and nothing is unsaved. Takes effect at the end of the frame, like loadScene;
   // the editor's File > New Scene. App::onSceneLoaded is not called (there is no file).
   void newScene();
+  // The game components registered with Engine::registerComponent
   const std::deque<ReflectedComponent> &reflectedComponents() const;
+
   PlayMode playMode() const { return m_playMode; }
 
   // The app and the clock stand still: the editor edits (Editing, Paused)
@@ -178,6 +180,9 @@ public:
   bool startMcp(int port);
   void stopMcp();
   int mcpPort() const; // 0 when not listening
+
+  // Engine::bakeLighting in the background (false: nothing to bake), with lightingBakeProgress() from 0 to 1 meanwhile
+  // (-1: none)
   bool startLightingBake();
   void cancelLightingBake();
   float lightingBakeProgress() const;

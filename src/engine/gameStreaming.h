@@ -16,7 +16,7 @@ class GameStreaming {
 public:
   explicit GameStreaming(Engine &engine) : m_engine(engine) {}
 
-  // Loads or unloads an area of the active scene (used for `script` areas: streaming.load / streaming.unload).
+  // Loads or unloads an area of the active scene (used for `script` areas)
   bool load(std::string_view scene);
   bool unload(std::string_view scene);
 

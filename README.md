@@ -87,7 +87,7 @@ Rendering, physics, animation, audio, navigation and UI come in the box. Open so
 | **Game UI**                | Menus and HUD as RmlUi documents (HTML/CSS-like RML/RCSS) with data binding, transitions and animations; `F9` opens its debugger |
 | **Pause Menu**             | A ready-made menu (Resume, Options, Quit) on `Escape`, a document of your project written on the generic `pause_menu` data model: `engine.ui().pauseMenu(true)`, or `ui.pauseMenu(true)` in Lua; the player's options are the `settings` service |
 | **Menus & Screens**        | Any RmlUi document as a menu (`ui.menu(path, options)` / `engine.ui().menu(path, options)`): a stack where only the top one takes input, options for pausing, the cursor and `Escape`, buttons that reach the game with `action('name')`; the pause menu is one of them. A loading screen for slow scene loads (`ui.loadingScreen()`). New projects ship a main menu, Options, game over and loading screens |
-| **Saved Data**             | A per-game key-value store for progress and settings in the user's preferences folder, written atomically: `engine.saveData()`, or `save.get` / `save.set` in Lua. Save slots with stable entity ids, destroyed entities that stay gone, respawn and autosave (`save.useSlot`); see Saved data |
+| **Saved Data**             | A per-game key-value store for progress and settings in the user's preferences folder, written atomically: `engine.save().values()`, or `save.get` / `save.set` in Lua. Save slots with stable entity ids, destroyed entities that stay gone, respawn and autosave (`save.useSlot`); see Saved data |
 | **Lua Scripting**          | Entity and game scripts with hot reload, the engine's API, and C++ functions handed to them (Lua 5.4, sol2) |
 | **Project Launcher**       | Creates Lua, C++ or C++ + Lua projects, builds, plays and exports them, opens them in VS Code |
 | **Skeletal Animation**     | glTF skins and clips (linear, step, cubic spline), crossfades, rigid parts following their nodes, animated shadows; state machines (JSON: states, blends, parameters, transitions) |
@@ -95,7 +95,7 @@ Rendering, physics, animation, audio, navigation and UI come in the box. Open so
 | **Joints**                 | Hinge, slider, fixed, distance and configurable (six degrees of freedom) joints with motors, limits, springs and break forces (`setJoint`, `onJointBroken`), edited with handles in the view; see Joints |
 | **Navigation**             | A tiled navigation mesh (Recast and Detour) built from the physics world: bridges, floors above floors, stairs, ramps and ceilings, paths around obstacles (`engine.navigation().findPath`, `nav.path` in Lua), tiles rebuilt on demand (`rebuild`, `nav.rebuild`), links to jump, climb or drop over (`setNavLink`), drawn by the editor's "Show navigation" |
 | **Play / Stop**            | Freeze the game, edit, Play from there and Stop back to the saved state, game components included (`Ctrl+P`) |
-| **Hierarchy & Prefabs**    | Parent/child entities (`setParent`, `withParent`) and prefabs (`savePrefab`, `instantiate`, nested prefabs), saved in scenes and edited in the editor |
+| **Hierarchy & Prefabs**    | Parent/child entities (`setParent`, `withParent`) and prefabs (`savePrefab`, `spawn`, nested prefabs), saved in scenes and edited in the editor |
 | **Bone sockets & hitboxes** | Entities that follow a bone of an animated model (`attachTo`, `socket` in `create`, a Bone picker in the editor), swept weapon capsules that hit each target once per swing (`setHitbox`, `sweep`, drawn by "Show hitboxes"), per-part visibility (`setVisible(false, part)`) |
 | **Spring Bones**           | Capes, hair and flags that swing (`SpringBones`, with sphere and capsule colliders) |
 | **Lock-on**                | The follow camera keeps a target in view, switching by mouse flick or stick (`camera.lockOn`) |
@@ -667,7 +667,9 @@ Everything above is implemented once, in C++, and Lua only adapts types and call
 
 An entity handle ([`GameEntity`](src/engine/gameEntity.h)) is a pointer and a number: cheap to copy and keep,
 and safe after the entity is gone (`valid()` says; getters then give defaults and setters do nothing). `engine.ui()`
-([`GameUI`](src/engine/gameUI.h)), `engine.camera()`, `engine.time()` and `engine.tween()` are small facades over the systems; RmlUi
+([`GameUI`](src/engine/gameUI.h)), `engine.camera()`, `engine.time()`, `engine.tween()`,
+`engine.graphics()` ([`GameGraphics`](src/engine/gameGraphics.h)), `engine.sound()`, `engine.streaming()` and
+`engine.save()` are small facades over the systems; RmlUi
 itself (`engine.uiContext()`, data models) and the components (`engine.get<Transform>(e)`, loops with
 `forEachComponent`) stay available for what the API does not cover. Paths are relative to `assets/` in both languages.
 
@@ -1695,7 +1697,7 @@ again; C++: `App::onPlayStopped` makes them again, like `onSceneLoaded` does aft
 scene file holds (a `loadScene` by the game too) and the ones the editor makes (add, duplicate, paste, drop). They are
 dimmed in the Scene Explorer. `--save-scene` is a picture of what the game built, so it keeps them.
 
-The same from code: `engine.play()`, `engine.pause()`, `engine.resume()`, `engine.stop()`, `getPlayMode()`, `isFrozen()`
+The same from code: `engine.editing()` has `play()`, `pause()`, `resume()`, `stop()`, `playMode()`, `isFrozen()`
 (editing or paused) and `isTesting()` (a Play session, paused or not). **Pause** (`Ctrl` + `Shift` + `P`) freezes a Play
 session and keeps the point Stop goes back to; with the game running live (`F2` in the middle of it, no Play) the bar
 offers Pause, and says that changes are kept. Entity
@@ -1731,7 +1733,7 @@ memory. Notes:
 - While the game runs, a step also contains whatever the game changed during the edit, and undoing takes that back too.
 - Edits to the editor's own settings (the Settings panel) are not scene edits and are not undone.
 
-The same from code: `engine.undo()`, `engine.redo()`, `canUndo()` and `canRedo()` (each takes effect at the start of the
+The same from code: `engine.editing()` has `undo()`, `redo()`, `canUndo()` and `canRedo()` (each takes effect at the start of the
 next frame), and `beginCheckpoint()` / `endCheckpoint()` to make code that edits the scene one step.
 
 ### Hierarchy and prefabs
@@ -1765,7 +1767,7 @@ a prefab in front of the camera.
 
 #### Linked instances
 
-An instance is not a plain copy: `instantiate` (and `spawn`, in Lua too) and the editor mark the root with a
+An instance is not a plain copy: `engine.spawn` (in Lua too) and the editor mark the root with a
 `PrefabInstance` (the file) and every entity that came from the file with a `PrefabPart` (its place in the file's
 list). When the prefab file changes, the instances change with it, in place (same entities, so selections and
 references stay valid):
@@ -1804,7 +1806,7 @@ copy of its entities:
                         "overrides": [{ "op": "replace", "path": "/0/components/Model/color", "value": [0.8, 0.2, 0.1] }] } } }
 ```
 
-`instantiate`/`spawn` (and the editor) load such entries recursively, so editing `door.json` changes the door in every
+`engine.spawn` and the editor load such entries recursively, so editing `door.json` changes the door in every
 house instance and every scene, in place, as long as nothing changes that same property. The nested root is a
 `PrefabInstance` of its own (and a `PrefabPart` of the outer instance, `"outer"` in scene files), so it shows in the
 Scene Explorer as `[P door]` and can be selected, reverted or applied on its own.
@@ -1829,7 +1831,7 @@ Scene Explorer as `[P door]` and can be selected, reverted or applied on its own
 - **Hot reload.** An edit of an inner file (found by the editor's poll, or at a spawn) updates the instances of every
   prefab that contains it, keeping their overrides at every level.
 - **Cycles** (a prefab that contains itself, directly or through another) are refused: `savePrefab`/Apply return false
-  and log which file would nest itself, `instantiate` returns nothing for a file on disk that does, and no recursion
+  and log which file would nest itself, `engine.spawn` returns nothing for a file on disk that does, and no recursion
   happens. A nested file that is missing or unreadable leaves its entities as they are (they are not deleted, and
   appear in the file's instances once it returns). Scenes keep every entity of a nested instance in full as before, so
   a missing inner or outer file never loses content.
@@ -2310,7 +2312,7 @@ local fight = sound.pushMusic("sounds/boss.ogg", { priority = 10, fade = 2 }) --
 sound.popMusic(fight)                                                         -- the exploring track resumes where it was
 ```
 
-**Sound behind walls (audio occlusion).** Spatial sounds (`AudioSource` with `spatial = true` and positioned one-shots from `playSoundAt` / `sound.playAt`) within `maxDistance` of the listener are muffled when static or kinematic physics bodies lie between the listener and the source. Music and non-spatial sounds are never occluded, and characters, dynamic bodies, sensors, bodies the listener starts inside, and the source entity (and its children) never block sound. Rays run from the listener to each voice at about 10 Hz (staggered across frames, immediately when a voice starts, and again if either moves more than half the distance between them), counting up to 2 walls: 0 walls = 0, 1 wall = 0.6, 2 or more walls = 0.9. Applied occlusion smooths toward the target with a 0.15 s time constant, multiplying volume by `1 - occlusion * 0.6` and routing the voice through a lazy 2nd-order low-pass filter whose cutoff drops logarithmically from 20 kHz (clear) to 600 Hz (0.9). Turn it off per source (`AudioSource::occlusion`, `entity.audioOcclusion`), per one-shot (`playSoundAt(..., false)`, `sound.playAt(path, pos, vol, pitch, { occlusion = false })`), or globally (`GameSound::setOcclusion(false)` / `sound.setOcclusion(false)`, which casts no rays), and choose which collision layers block sound with `GameSound::setOcclusionLayers(mask)` / `sound.setOcclusionLayers({ "default", "static" })` (`sound.occlusionLayers()` reads them back). The editor has an `Occlusion` checkbox (plus the live occlusion and cutoff while running) in the `AudioSource` inspector, and **Settings > Debug views > Show audio occlusion** draws the rays and wall hits; see [`examples/assets/scenes/audio_occlusion.json`](examples/assets/scenes/audio_occlusion.json). Limits: this is line-of-sight occlusion only — no echoes, diffraction around doorways, per-material transmission, or changes to distance fade.
+**Sound behind walls (audio occlusion).** Spatial sounds (`AudioSource` with `spatial = true` and positioned one-shots from `sound.playAt`) within `maxDistance` of the listener are muffled when static or kinematic physics bodies lie between the listener and the source. Music and non-spatial sounds are never occluded, and characters, dynamic bodies, sensors, bodies the listener starts inside, and the source entity (and its children) never block sound. Rays run from the listener to each voice at about 10 Hz (staggered across frames, immediately when a voice starts, and again if either moves more than half the distance between them), counting up to 2 walls: 0 walls = 0, 1 wall = 0.6, 2 or more walls = 0.9. Applied occlusion smooths toward the target with a 0.15 s time constant, multiplying volume by `1 - occlusion * 0.6` and routing the voice through a lazy 2nd-order low-pass filter whose cutoff drops logarithmically from 20 kHz (clear) to 600 Hz (0.9). Turn it off per source (`AudioSource::occlusion`, `entity.audioOcclusion`), per one-shot (`sound.playAt(path, pos, vol, pitch, { occlusion = false })`), or globally (`GameSound::setOcclusion(false)` / `sound.setOcclusion(false)`, which casts no rays), and choose which collision layers block sound with `GameSound::setOcclusionLayers(mask)` / `sound.setOcclusionLayers({ "default", "static" })` (`sound.occlusionLayers()` reads them back). The editor has an `Occlusion` checkbox (plus the live occlusion and cutoff while running) in the `AudioSource` inspector, and **Settings > Debug views > Show audio occlusion** draws the rays and wall hits; see [`examples/assets/scenes/audio_occlusion.json`](examples/assets/scenes/audio_occlusion.json). Limits: this is line-of-sight occlusion only — no echoes, diffraction around doorways, per-material transmission, or changes to distance fade.
 
 **Reverb zones.** A `ReverbZone` component makes sound effects echo while the listener (the camera) is inside a sphere around its entity (`radius`, at the entity's position; local, like an `AudioSource`): presets `small`, `room`, `bathroom`, `hall` and `cave`, or `roomSize`, `damping`, `wet` and `width` of their own. It fades in over `blendDistance` inside the edge, overlapping zones are laid over each other by `priority`, and the mix is smoothed over about a quarter of a second of real time. Effects go through one Freeverb on the effects bus; music stays dry.
 
@@ -2528,8 +2530,8 @@ areas around the destination are loaded: the clock stops, the loading screen sho
 and `onTeleported` is called when it is over (`engine.isTeleporting()` until then). A scene switch or Stop cancels it.
 
 **Older files.** Format 2 scenes, with a `"world"` file (`assets/worlds/*.json`, with `always` and `areas`) and
-`"worldFocus"`, are converted on load; saving writes version 4. `streaming.start(world, focus)` /
-`engine.startStreaming` still read a world file and apply its areas to the scene until the next scene switch, and
+`"worldFocus"`, are converted on load; saving writes version 4. `streaming.start(world, focus)`
+still reads a world file and applies its areas to the scene until the next scene switch, and
 `streaming.stop(unloadAreas)` ends them.
 
 [`examples/assets/games/knight/scenes/streaming.json`](examples/assets/games/knight/scenes/streaming.json) is a small
@@ -3106,14 +3108,14 @@ save.respawn(); engine.loadScene(save.slotValue("bonfire", "scenes/level.json"))
 - **Ids.** Each entity of a scene file has a stable `"id"` (`entity.saveId`): from the file, or else made from its name
   and order. The editor writes one into every entity on the first Save of an older scene; copies get new ones.
   Entities the game creates while it runs have none, and slots do not track them.
-- **Destroyed stays destroyed.** With a slot picked and the game running, `destroyEntity` records the entity, and scenes
+- **Destroyed stays destroyed.** With a slot picked and the game running, destroying an entity (`entity:destroy()`) records it, and scenes
   loaded later come without it. An entity with **Respawn** (`"respawn": true`, `entity.respawns`) comes back after
   `save.respawn()` and the next load, its state forgotten.
 - **Autosave** (on by default): the slot writes itself about a second after it changes and when the game quits.
   `save.setAutosave(false)` leaves it to `save.write()` (bonfires, checkpoints); quitting then drops what was not saved.
   An editor Play session never autosaves, and Stop puts the slot back as it was at Play.
-- `save.deleteSlot(n)`, `save.slot()`, `save.playTime()` (seconds played in the slot). In C++: `GameSave::useSlot`,
-  `writeSave`, `progress()` (`GameProgress`), `GameEntity::setSavedState`. The `save.get` / `save.set` values belong to
+- `save.deleteSlot(n)`, `save.slot()`, `save.playTime()` (seconds played in the slot). In C++: `engine.save()`
+  ([`GameSave`](src/engine/gameSave.h)), with `slots()` (`GameProgress`), and `GameEntity::setSavedState`. The `save.get` / `save.set` values belong to
   the whole game, not to slots.
 
 ### Menus
