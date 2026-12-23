@@ -195,46 +195,12 @@ set(EXTERNAL_DIR "${ENGINE_DIR}/external")
 # --- Source files ---
 # The engine library is everything in src/; the examples (examples/) are built on top of it, like any game
 file(GLOB_RECURSE SOURCE_FILES CONFIGURE_DEPENDS "${ENGINE_DIR}/src/*.cpp")
-file(GLOB GLAD_SOURCE "${EXTERNAL_DIR}/glad/*.cpp")
 file(GLOB IMGUI_SOURCE "${EXTERNAL_DIR}/imgui/*.cpp")
 list(FILTER IMGUI_SOURCE EXCLUDE REGEX "imgui_demo\\.cpp$")
 set(MINIAUDIO_SOURCE "${miniaudio_SOURCE_DIR}/miniaudio.c")
 set(IMGUIZMO_SOURCE "${ImGuizmo_SOURCE_DIR}/src/ImGuizmo.cpp")
-# RmlUi's reference SDL platform and OpenGL 3 renderer, built against the engine's SDL3 and glad.
-# The renderer is patched at configure time (two one-line edits, in a copy under the build folder; RmlUi stays as
-# fetched). Its EndFrame resolves the UI's multisampled layer with glBlitFramebuffer into a second texture and then
-# draws that texture over the frame; on macOS that costs 0.6 ms a frame at 1280x720 (about the same with a 4 px
-# document as with a full HUD: 1.14 ms without UI, 1.80 with it, in tools/regression.py's character scene), because the
-# blit and the draw that reads its result serialize the GPU with the CPU. The layer is drawn without MSAA instead
-# (RMLUI_NUM_MSAA_SAMPLES=0: a single-sample layer is a texture already), and the edits skip the copy and composite
-# that texture directly: 1.21 ms. Cost of dropping MSAA: the edges of rounded boxes are not smoothed (text and images
-# are not affected).
-set(RMLUI_GL3_ORIGINAL "${RmlUi_SOURCE_DIR}/Backends/RmlUi_Renderer_GL3.cpp")
-set(RMLUI_GL3_PATCHED "${CMAKE_BINARY_DIR}/rmlui/RmlUi_Renderer_GL3.cpp")
-file(READ "${RMLUI_GL3_ORIGINAL}" RMLUI_GL3_TEXT)
-set(RMLUI_BLIT "glBlitFramebuffer(0, 0, fb_active.width, fb_active.height, 0, 0, fb_postprocess.width, fb_postprocess.height, GL_COLOR_BUFFER_BIT, GL_NEAREST);")
-set(RMLUI_BIND "Gfx::BindTexture(fb_postprocess);")
-string(FIND "${RMLUI_GL3_TEXT}" "${RMLUI_BLIT}" RMLUI_BLIT_AT)
-string(FIND "${RMLUI_GL3_TEXT}" "${RMLUI_BIND}" RMLUI_BIND_AT)
-if(RMLUI_BLIT_AT EQUAL -1 OR RMLUI_BIND_AT EQUAL -1)
-  message(FATAL_ERROR "RmlUi_Renderer_GL3.cpp is not the version the engine's patch (CMakeLists.txt) was written for; "
-                      "look at RenderInterface_GL3::EndFrame and update the two edits")
-endif()
-# A layer with a color texture (no MSAA) needs no resolve: it is composited as it is
-string(REPLACE "${RMLUI_BLIT}" "if (!fb_active.color_tex_buffer)\n\t\t${RMLUI_BLIT}" RMLUI_GL3_TEXT "${RMLUI_GL3_TEXT}")
-string(REPLACE "${RMLUI_BIND}" "Gfx::BindTexture(fb_active.color_tex_buffer ? fb_active : fb_postprocess);" RMLUI_GL3_TEXT "${RMLUI_GL3_TEXT}")
-set(RMLUI_GL3_OLD "")
-if(EXISTS "${RMLUI_GL3_PATCHED}")
-  file(READ "${RMLUI_GL3_PATCHED}" RMLUI_GL3_OLD)
-endif()
-if(NOT RMLUI_GL3_OLD STREQUAL RMLUI_GL3_TEXT) # not rewritten when unchanged, so it is not compiled again each configure
-  file(WRITE "${RMLUI_GL3_PATCHED}" "${RMLUI_GL3_TEXT}")
-endif()
-set_source_files_properties("${RMLUI_GL3_PATCHED}" PROPERTIES COMPILE_DEFINITIONS "RMLUI_NUM_MSAA_SAMPLES=0")
-set(RMLUI_BACKEND_SOURCE
-  "${RmlUi_SOURCE_DIR}/Backends/RmlUi_Platform_SDL.cpp"
-  "${RMLUI_GL3_PATCHED}"
-)
+# RmlUi's own SDL platform; what draws it is the engine's (src/systems/ui/uiRenderer.h)
+set(RMLUI_PLATFORM_SOURCE "${RmlUi_SOURCE_DIR}/Backends/RmlUi_Platform_SDL.cpp")
 
 # The file parsers (tinyobj, tinygltf, stb_image, stb_dxt), the texture conversion loops, the software occlusion
 # rasterizer and the particle update are optimized in every build type: unoptimized, the parsers take seconds on a large
@@ -377,8 +343,8 @@ else()
 endif()
 
 # --- Engine library ---
-add_library(keep STATIC ${SOURCE_FILES} ${GLAD_SOURCE} ${IMGUI_SOURCE} ${MINIAUDIO_SOURCE}
-            ${RMLUI_BACKEND_SOURCE} ${IMGUIZMO_SOURCE})
+add_library(keep STATIC ${SOURCE_FILES} ${IMGUI_SOURCE} ${MINIAUDIO_SOURCE} ${RMLUI_PLATFORM_SOURCE}
+            ${IMGUIZMO_SOURCE})
 
 # Games include the engine's headers (src/) and its third-party ones as their own
 target_include_directories(keep PUBLIC
@@ -387,11 +353,17 @@ target_include_directories(keep PUBLIC
 target_include_directories(keep SYSTEM PUBLIC ${EXTERNAL_DIR} ${miniaudio_SOURCE_DIR} ${RmlUi_SOURCE_DIR}/Backends
                            ${sol2_SOURCE_DIR}/include
                            ${ImGuizmo_SOURCE_DIR}/src ${EXTERNAL_DIR}/imgui)
-target_compile_definitions(keep PRIVATE RMLUI_SDL_VERSION_MAJOR=3 "RMLUI_GL3_CUSTOM_LOADER=<glad/glad.h>")
+target_compile_definitions(keep PRIVATE RMLUI_SDL_VERSION_MAJOR=3)
 # sol2's checks on what scripts pass in; public, since every file including sol2 must agree on them
 target_compile_definitions(keep PUBLIC SOL_ALL_SAFETIES_ON=1)
+# Depth goes from 0 to 1, as Vulkan has it
+target_compile_definitions(keep PUBLIC GLM_FORCE_DEPTH_ZERO_TO_ONE)
 if(NOT KEEP_DEVELOPER_TOOLS)
   target_compile_definitions(keep PRIVATE KEEP_NO_DEVELOPER_TOOLS)
+endif()
+if(APPLE) # for --validation: the layer is not carried by a game, as the driver is
+  target_compile_definitions(keep PRIVATE
+                             "KEEP_VULKAN_LAYERS=\"${KEEP_VULKAN_SDK}/share/vulkan/explicit_layer.d\"")
 endif()
 target_link_libraries(keep PUBLIC
     SDL3::SDL3
@@ -410,18 +382,13 @@ if(MSVC)
   target_compile_options(keep PUBLIC /bigobj)
 endif()
 
-# --- OpenGL per platform ---
+# --- System libraries ---
 if(WIN32)
-    target_link_libraries(keep PUBLIC opengl32)
     target_link_libraries(keep PUBLIC ws2_32) # the editor's MCP server (src/mcp)
-elseif(UNIX AND NOT APPLE)
-    find_package(OpenGL REQUIRED)
+elseif(NOT APPLE)
     find_package(Threads REQUIRED)
     # miniaudio needs threads and libm, and loads the audio backends (ALSA, PulseAudio...) at runtime
-    target_link_libraries(keep PUBLIC OpenGL::GL Threads::Threads m ${CMAKE_DL_LIBS})
-elseif(APPLE)
-    find_library(OPENGL_LIBRARY OpenGL REQUIRED)
-    target_link_libraries(keep PUBLIC ${OPENGL_LIBRARY})
+    target_link_libraries(keep PUBLIC Threads::Threads m ${CMAKE_DL_LIBS})
 endif()
 
 # --- Icon ---
@@ -504,7 +471,7 @@ endif()
 
 # --- Tests ---
 # bin/engine_tests: runs one C++ test (tests/cpp) or Lua test script (tests/lua) per start, deterministically; it needs a
-# window with OpenGL 4.1 (on a machine with no GPU: xvfb and Mesa, see docs/development.md). tools/run_tests.py runs them all.
+# window and Vulkan 1.3 (on a machine with no GPU: xvfb and Mesa, see docs/development.md). tools/run_tests.py runs them all.
 if(KEEP_BUILD_TESTS)
   file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "${ENGINE_DIR}/tests/cpp/*.cpp")
   keep_add_game(engine_tests OUTPUT_DIR "${KEEP_BIN_DIR}" SOURCES ${TEST_SOURCES}
@@ -512,10 +479,6 @@ if(KEEP_BUILD_TESTS)
   # bin/gpu_tests: the GPU layer (src/gpu) alone, without a window, under Vulkan's validation layer
   file(GLOB GPU_TEST_SOURCES CONFIGURE_DEPENDS "${ENGINE_DIR}/tests/gpu/*.cpp")
   keep_add_game(gpu_tests OUTPUT_DIR "${KEEP_BIN_DIR}" SOURCES ${GPU_TEST_SOURCES} ENGINE_ASSETS_IN_PLACE)
-  if(APPLE) # the layer comes with the driver's SDK
-    target_compile_definitions(gpu_tests PRIVATE
-                               "KEEP_VULKAN_LAYERS=\"${KEEP_VULKAN_SDK}/share/vulkan/explicit_layer.d\"")
-  endif()
 endif()
 
 # The programs of this checkout, as the library's own sources above

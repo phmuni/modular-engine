@@ -830,7 +830,7 @@ void EditorUISystem::drawSpringBones(SystemManager &systemManager, ComponentMana
 // The occlusion buffer in the Game view's bottom left corner (Debug views > Show occlusion buffer)
 void EditorUISystem::drawOcclusionBuffer(SystemManager &systemManager) {
   const RenderSystem &renderSystem = systemManager.getSystem<RenderSystem>();
-  const GLuint texture = renderSystem.occlusionDebugTexture();
+  const gpu::Texture texture = renderSystem.occlusionDebugTexture();
   const glm::ivec2 size = renderSystem.occlusionDebugSize();
   if (!texture || size.x <= 0 || size.y <= 0 || !renderSystem.occlusionStats().active)
     return;
@@ -840,7 +840,7 @@ void EditorUISystem::drawOcclusionBuffer(SystemManager &systemManager) {
   const ImVec2 low(m_viewRect.x + kMargin, m_viewRect.y + m_viewRect.w - kMargin - height);
   const ImVec2 high(low.x + width, low.y + height);
   ImDrawList *draw = ImGui::GetForegroundDrawList();
-  draw->AddImage(static_cast<ImTextureID>(texture), low, high);
+  draw->AddImage(texture.id, low, high);
   draw->AddRect(low, high, IM_COL32(255, 255, 255, 200));
   const RenderSystem::OcclusionStats &stats = renderSystem.occlusionStats();
   char label[96];

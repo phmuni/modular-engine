@@ -11,7 +11,6 @@
 #include "foundation/logger.h"
 #include "systems/physics/physicsSystem.h"
 #include "systems/render/lightSystem.h"
-#include "systems/render/renderSystem.h"
 #include "systems/scene/navigationSystem.h"
 #include "systems/scene/sceneSystem.h"
 #include "systems/scene/transformSystem.h"
@@ -692,7 +691,6 @@ void SceneSerializer::syncInstance(Entity root, const json &target, const std::v
   if (refresh) {
     // What undo and Stop do when they replace components: everything that read them starts again from them
     m_systemManager.getSystem<LightSystem>().rebuild(m_componentManager);
-    m_systemManager.getSystem<RenderSystem>().markBatchesDirty();
     m_systemManager.getSystem<PhysicsSystem>().reset();
     m_systemManager.getSystem<NavigationSystem>().markDirty();
   }

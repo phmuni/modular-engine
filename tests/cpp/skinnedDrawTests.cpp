@@ -1,8 +1,7 @@
 // Skinned models drawn instanced, with the poses of the whole frame in one joint buffer: every entity in its own pose
 // and place (compared pixel by pixel with the same entity drawn alone), the sun's shadow of a pose, transparency and a
-// custom vertex() on a skinned model, skinned and static meshes in one frame, more joints than the buffer holds (the
-// limit is lowered to reach it), a model with more than 128 joints, and the draw calls not growing with the number of
-// models.
+// custom vertex() on a skinned model, skinned and static meshes in one frame, a model with more than 128 joints, and
+// the draw calls not growing with the number of models.
 
 #include "components/animator.h"
 #include "components/camera.h"
@@ -10,7 +9,6 @@
 #include "components/model.h"
 #include "describe.h"
 #include "engine/engine.h"
-#include "rendering/jointBuffer.h"
 #include "systems/animation/animationSystem.h"
 #include "systems/app/cameraSystem.h"
 #include "systems/render/renderSystem.h"
@@ -151,7 +149,6 @@ void shoot(testing::Steps &steps, Engine &engine, const std::string &dir, const 
   steps.step(2, [&engine, dir, name, shot]() {
     *shot = readShot(engine, dir + "/" + name + ".bmp");
     CHECK(!shot->pixels.empty());
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });
 }
 
@@ -315,47 +312,6 @@ TEST_CASE(skinned_and_static_meshes_of_different_models_in_one_frame) {
   });
   photographCrowd(steps, engine, dir, crowd, 6);
   steps.step(0, [crowd]() { compareCrowd(crowd, "mixed"); });
-}
-
-TEST_CASE(skinned_more_joints_than_the_buffer_holds_fall_back_to_a_pose_and_warn_once) {
-  const std::string dir = testing::tempDir("skinned_limit");
-  auto crowd = std::make_shared<Crowd>();
-  auto full = std::make_shared<Shot>(), limited = std::make_shared<Shot>(), reference = std::make_shared<Shot>();
-  steps.step(0, [&engine, crowd]() {
-    setUpView(engine);
-    crowd->entities.push_back(knightAt(engine, "K0", -3.0f, "Walking_A", 0.0f));
-    crowd->entities.push_back(knightAt(engine, "K1", 0.0f, "Running_A", 0.2f));
-    crowd->entities.push_back(knightAt(engine, "K2", 3.0f, "1H_Melee_Attack_Chop", 0.5f));
-    for (const GameEntity &e : crowd->entities)
-      crowd->places.push_back(GameEntity(e).position());
-  });
-  shoot(steps, engine, dir, "full", full);
-  // A knight's pose has 45 entries: with room for 60, the first knight's pose fits and nothing else does (not even the
-  // rest pose), so the other two are drawn in the first knight's pose
-  steps.step(0, [&engine]() {
-    const auto &animation = engine.getSystemManager().getSystem<AnimationSystem>();
-    CHECK_EQ(animation.getJointMatrices(engine.find("K0").id())->size(), size_t(45));
-    renderOf(engine).getRenderer().jointBuffer().setMaxJoints(60);
-  });
-  shoot(steps, engine, dir, "limited", limited);
-  steps.step(0, [&engine, crowd]() {
-    CHECK_EQ(renderOf(engine).getRenderer().jointBuffer().uploadedJoints(), 45);
-    renderOf(engine).getRenderer().jointBuffer().setMaxJoints(0);
-    for (const GameEntity &knight : crowd->entities) {
-      Animator &animator = engine.get<Animator>(knight.id());
-      animator.clip = "Walking_A";
-      animator.time = 0.0f;
-    }
-  });
-  shoot(steps, engine, dir, "reference", reference);
-  steps.step(0, [crowd, full, limited, reference]() {
-    for (size_t i = 0; i < 3; ++i)
-      checkSame(*limited, *reference, crowd->places[i], ("fallback pose " + std::to_string(i)).c_str());
-    // Without the limit they were all different poses
-    checkDifferent(*full, *limited, crowd->places[1], "the second knight kept its own pose");
-    checkDifferent(*full, *limited, crowd->places[2], "the third knight kept its own pose");
-    checkSame(*full, *limited, crowd->places[0], "the first knight is in its own pose either way");
-  });
 }
 
 TEST_CASE(skinned_draw_calls_do_not_grow_with_the_number_of_models) {

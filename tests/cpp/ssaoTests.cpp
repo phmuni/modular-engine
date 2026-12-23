@@ -143,7 +143,7 @@ TEST_CASE(ssao_from_a_depth_of_its_own_size) {
   auto render = [&engine]() -> RenderSystem & { return engine.getSystemManager().getSystem<RenderSystem>(); };
   auto renderWidth = [&engine]() { return engine.graphics().renderResolution().x; };
   steps.step(3, [&engine, render, renderWidth, dir]() {
-    CHECK_EQ(render().depthPrepassWidth(), renderWidth() / 2);
+    CHECK_EQ(gpu::descOf(render().depthPrepass().depth()).width, renderWidth() / 2);
     engine.captureScreenshot(dir + "/half.bmp");
   });
   steps.step(1, [&engine]() {
@@ -154,7 +154,7 @@ TEST_CASE(ssao_from_a_depth_of_its_own_size) {
     glass.setRefraction(0.25f);
   });
   steps.step(3, [&engine, render, renderWidth, dir]() {
-    CHECK_EQ(render().depthPrepassWidth(), renderWidth());
+    CHECK_EQ(gpu::descOf(render().depthPrepass().depth()).width, renderWidth());
     engine.captureScreenshot(dir + "/whole.bmp");
   });
   steps.step(1, [&engine]() {
@@ -162,15 +162,14 @@ TEST_CASE(ssao_from_a_depth_of_its_own_size) {
     engine.setWindowSize(480, 270);
   });
   steps.step(3, [&engine, render, renderWidth]() {
-    CHECK_EQ(render().depthPrepassWidth(), renderWidth() / 2);
-    CHECK_EQ(glGetError(), GLenum(GL_NO_ERROR));
+    CHECK_EQ(gpu::descOf(render().depthPrepass().depth()).width, renderWidth() / 2);
     engine.setWindowSize(641, 361);
     SsaoSettings settings;
     settings.halfResolution = false;
     engine.graphics().setSsaoSettings(settings);
   });
   steps.step(3, [&engine, render, renderWidth, dir]() {
-    CHECK_EQ(render().depthPrepassWidth(), renderWidth());
+    CHECK_EQ(gpu::descOf(render().depthPrepass().depth()).width, renderWidth());
     engine.captureScreenshot(dir + "/full.bmp");
   });
   steps.step(1, [&engine]() { engine.graphics().setSsao(false); });

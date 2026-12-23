@@ -10,7 +10,6 @@
 #include "systems/render/renderSystem.h"
 #include "testing.h"
 #include <cmath>
-#include <glad/glad.h>
 #include <limits>
 #include <memory>
 
@@ -61,7 +60,6 @@ TEST_CASE(volumetric_fog_shows_the_sun_and_its_shadows) {
     CHECK(fog.brightness(0.85f, 0.6f) > 30.0f);                              // in the sun
     CHECK(fog.brightness(0.85f, 0.6f) > fog.brightness(0.15f, 0.6f) * 2.0f); // under the roof
     CHECK(off.pixels == clear.pixels);
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
     engine.graphics().setVolumetricFogQuality(VolumetricFogQuality::High);
     engine.graphics().setMsaa(0);
   });
@@ -88,7 +86,6 @@ TEST_CASE(volumetric_fog_shows_the_cone_of_a_lamp) {
     CHECK(picture.brightness(0.15f, 0.4f) < 5.0f);                     // beside it
     CHECK(picture.brightness(0.5f, 0.02f) < 5.0f);                     // above it
     CHECK(picture.at(0.5f, 0.4f).x > picture.at(0.5f, 0.4f).z * 1.5f); // of its color
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });
 }
 
@@ -124,7 +121,6 @@ TEST_CASE(volumetric_fog_hides_what_is_far_and_thins_out_above) {
     CHECK(thick.brightness(right, 0.5f) < thick.brightness(left, 0.5f) * 0.6f);
     CHECK_NEAR(low.brightness(left, 0.5f), none.brightness(left, 0.5f), 2.0f);
     CHECK(nonsense.pixels == none.pixels);
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });
 }
 

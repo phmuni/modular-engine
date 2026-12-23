@@ -132,7 +132,6 @@ TEST_CASE(light_probes_light_a_moving_ball_with_what_was_baked) {
     CHECK(sum(s[2]) > 30.0f);
     CHECK(sum(s[3]) < sum(s[2]) * 0.3f); // at least the plain ambient is gone
     CHECK(sum(s[4]) < sum(s[1]));
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });
 }
 
@@ -317,7 +316,6 @@ TEST_CASE(lighting_bake_over_frames_and_cancel) {
   steps.step(2, [&engine]() {
     CHECK_NEAR(engine.editing().lightingBakeProgress(), -1.0f, 1e-6f);
     CHECK_EQ(probesOf(engine).volumeCount(), 0);
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });
 }
 

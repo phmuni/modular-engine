@@ -2,7 +2,7 @@
 """Runs the behavior tests of the game API: every Lua script in tests/lua and every C++ test case in tests/cpp. Before
 them, the tests of the GPU layer (tests/gpu, bin/gpu_tests): all of them without a window, then with one.
 
-Each test is one start of bin/engine_tests (it opens a window and an OpenGL 4.1 context, and plays the test for a
+Each test is one start of bin/engine_tests (it opens a window, starts Vulkan 1.3, and plays the test for a
 fixed number of 1/60 s frames), so it needs the build with -DKEEP_BUILD_TESTS=ON and a display. On a machine
 with no GPU or screen (CI):
 
@@ -13,6 +13,7 @@ with no GPU or screen (CI):
     python3 tools/run_tests.py -j 4            four at a time (default: the CPU count, at most 8)
     python3 tools/run_tests.py -v              show each test's own output, not only the failures'
     python3 tools/run_tests.py --list          the test names
+    python3 tools/run_tests.py --no-validation without Vulkan's validation layer, any message of which fails a test
 
 Standard library only.
 """
@@ -31,27 +32,27 @@ LUA_DIR = os.path.join(ROOT, "tests", "lua")
 HELPER = "test.lua"  # the helper every Lua test loads, not a test
 TIMEOUT_SECONDS = 120
 SLOW_SECONDS = 5  # a test that takes longer is flagged SLOW
-MAX_DEFAULT_JOBS = 8  # each test opens a window and a GL context: more at once only slow each other down
+MAX_DEFAULT_JOBS = 8  # each test opens a window and starts the GPU: more at once only slow each other down
 
 
 def default_jobs():
     return max(1, min(os.cpu_count() or 1, MAX_DEFAULT_JOBS))
 
 
-def find_tests(binary):
+def find_tests(binary, options):
     """(name, command) for the GPU layer's tests, each Lua script, then each C++ case."""
     gpu = os.path.join(os.path.dirname(binary), GPU_EXE)
-    tests = [("gpu/headless", [gpu]), ("gpu/window", [gpu, "--window"])]
+    tests = [("gpu/headless", [gpu] + options), ("gpu/window", [gpu, "--window"] + options)]
     for name in sorted(os.listdir(LUA_DIR)):
         if name.endswith(".lua") and name != HELPER:
-            tests.append(("lua/" + name[:-4], [binary, os.path.join(LUA_DIR, name)]))
+            tests.append(("lua/" + name[:-4], [binary, os.path.join(LUA_DIR, name)] + options))
     # Decoded as UTF-8 whatever the console's code page is (Windows': cp1252, where some bytes do not decode)
     listed = subprocess.run([binary, "--list"], capture_output=True, text=True, encoding="utf-8", errors="replace",
                             timeout=30)
     if listed.returncode != 0:
         sys.exit("engine_tests --list failed:\n" + listed.stdout + listed.stderr)
     for name in listed.stdout.split():
-        tests.append(("cpp/" + name, [binary, name]))
+        tests.append(("cpp/" + name, [binary, name] + options))
     return tests
 
 
@@ -107,6 +108,7 @@ def main():
     parser.add_argument("-v", "--verbose", action="store_true", help="print the output of passing tests too")
     parser.add_argument("--list", action="store_true", help="list the tests and exit")
     parser.add_argument("--binary", default=os.path.join(ROOT, "bin", EXE), help="engine_tests to run")
+    parser.add_argument("--no-validation", action="store_true", help="run without Vulkan's validation layer")
     args = parser.parse_args()
 
     # The engine's output may have characters the console's code page (Windows') cannot print: never fail on them
@@ -117,7 +119,7 @@ def main():
     if not os.path.exists(args.binary):
         sys.exit("%s is not built: configure with -DKEEP_BUILD_TESTS=ON and build targets engine_tests and gpu_tests" %
                  args.binary)
-    tests = find_tests(args.binary)
+    tests = find_tests(args.binary, ["--no-validation"] if args.no_validation else [])
     if args.filters:
         tests = [t for t in tests if any(word in t[0] for word in args.filters)]
     if args.list:

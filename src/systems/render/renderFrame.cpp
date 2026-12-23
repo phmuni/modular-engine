@@ -1,9 +1,10 @@
-// A frame's steps, the shadows, the depth prepass, a probe's capture and what comes after the lit scene.
+// A frame's steps, what its passes are given, the depth prepass, a probe's capture and what comes after the scene.
 // See renderFrame.h.
 
 #include "systems/render/renderFrame.h"
 #include "foundation/logger.h"
 #include "foundation/profiler.h"
+#include "rendering/fullscreen.h"
 #include "rendering/resources/textureUploader.h"
 #include "systems/animation/animationSystem.h"
 #include "systems/app/timeSystem.h"
@@ -13,7 +14,6 @@
 #include <cmath>
 #include <glm/ext/matrix_clip_space.hpp>
 #include <glm/ext/matrix_transform.hpp>
-#include <iterator>
 
 RenderSystem::Frame::Frame(RenderSystem &system, SystemManager &systemManager, ComponentManager &componentManager,
                            ProbeCapture *capture)
@@ -21,8 +21,7 @@ RenderSystem::Frame::Frame(RenderSystem &system, SystemManager &systemManager, C
       renderer(system.m_renderer), transformSystem(systemManager.getSystem<TransformSystem>()),
       lightSystem(systemManager.getSystem<LightSystem>()), cameraSystem(systemManager.getSystem<CameraSystem>()),
       resourceSystem(systemManager.getSystem<ResourceSystem>()), state(systemManager.getSystem<StateSystem>()),
-      environment(system.m_environment), areas(system.m_areaEnv), ssao(system.m_ssaoSettings),
-      ssr(system.m_ssrSettings) {}
+      areas(system.m_areaEnv), ssao(system.m_ssaoSettings), ssr(system.m_ssrSettings) {}
 
 void RenderSystem::Frame::draw() {
   if (!begin())
@@ -35,10 +34,6 @@ void RenderSystem::Frame::draw() {
   blendAreas();
   lightFromSky();
 
-  rebuildBatches();
-  preparePasses();
-  warmUpImpostors();
-  prepareDepth();
   if (capture)
     drawCapture();
   else
@@ -55,189 +50,210 @@ bool RenderSystem::Frame::begin() {
   cameraEntity = capture ? Entity(-1) : cameraSystem.getActiveCamera();
   if (cameraEntity == -1 && !capture)
     return false;
-  system.m_animation =
-      systemManager.hasSystem<AnimationSystem>() ? &systemManager.getSystem<AnimationSystem>() : nullptr;
-  {
-    PROFILE_GPU("joints");
-    system.gatherJoints(componentManager, resourceSystem);
-  }
+  shadowsEnabled = state.isToggled(Toggle::Shadows);
+  gammaCorrect = state.isToggled(Toggle::GammaCorrect);
+  wireframe = !capture && state.isToggled(Toggle::Wireframe);
+  anyBlend = resourceSystem.hasBlendMaterials();
+  system.m_materials.begin(resourceSystem, gammaCorrect);
+  placeJoints();
 
   if (capture) {
     camera.position = capture->position;
     camera.fov = 90.0f;
     camera.aspectRatio = 1.0f;
+    size = glm::ivec2(capture->resolution);
   } else {
     camera = componentManager.get<Camera>(cameraEntity);
     view = cameraSystem.getViewMatrix(camera);
     projection = cameraSystem.getProjectionMatrix(camera);
+    size = renderer.renderSize();
   }
   // Drawn shifted by a part of a pixel, for the temporal antialiasing to gather
   unjitteredProjection = projection;
   taa = system.m_taaEnabled && !capture;
-  if (taa) {
-    projection = system.m_taa.begin(view, projection, renderer.getRenderWidth(), renderer.getRenderHeight(),
-                                    renderer.getViewWidth(), renderer.getViewHeight(), cameraEntity);
-    system.m_taaUpscaling = system.m_taa.upscaling();
-  } else if (!capture) {
-    system.m_taaUpscaling = false;
-  }
-  system.m_movingItems.clear();
+  if (taa)
+    projection = system.m_taa.begin(view, projection, size, renderer.viewSize(), cameraEntity);
+  if (!capture)
+    system.m_taaUpscaling = taa && system.m_taa.upscaling();
   system.m_movingModels = 0;
   // From the view matrix rather than Camera::position, which a relative camera offsets by its Transform
-  viewPos = glm::vec3(glm::inverse(view)[3]);
+  eye = capture ? capture->position : glm::vec3(glm::inverse(view)[3]);
   frustum = Frustum(projection * view);
   system.m_culledCount = 0;
-
-  shadowsEnabled = state.isToggled(Toggle::Shadows);
-  gammaCorrect = state.isToggled(Toggle::GammaCorrect);
-  renderWidth = static_cast<float>(renderer.getRenderWidth());
-  renderHeight = static_cast<float>(renderer.getRenderHeight());
   return true;
 }
 
+// Every pose a skinned model is drawn with this frame. Those that share one (the mesh's own, in the rest pose) take one
+// place.
+void RenderSystem::Frame::placeJoints() {
+  Joints &all = system.m_joints;
+  all.matrices.clear();
+  all.firstOf.clear();
+  if (!systemManager.hasSystem<AnimationSystem>())
+    return;
+  const AnimationSystem &animation = systemManager.getSystem<AnimationSystem>();
+  std::unordered_map<const std::vector<glm::mat4> *, int> placed;
+  componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
+    if (isHidden(componentManager, entity) || !resourceSystem.getMesh(model.meshHandle).isSkinned())
+      return;
+    const std::vector<glm::mat4> *pose = animation.getJointMatrices(entity);
+    if (!pose || pose->empty())
+      return;
+    const auto [place, isNew] = placed.try_emplace(pose, static_cast<int>(all.matrices.size()));
+    if (isNew)
+      for (const glm::mat4 &matrix : *pose)
+        all.matrices.push_back(glm::mat3x4(glm::transpose(matrix)));
+    all.firstOf[entity] = place->second;
+  });
+  if (!all.matrices.empty())
+    joints = gpu::allocate(all.matrices.data(), all.matrices.size()).address;
+}
+
 void RenderSystem::Frame::findVisible() {
-  // Every model's level of detail, once for all the passes of the frame (a capture draws full detail)
-  if (!capture) {
+  if (capture) // which draws everything, in full detail
+    return;
+  // Every model's level of detail, once for all the passes of the frame
+  {
     PROFILE_SCOPE("lod");
     system.updateLods(componentManager, resourceSystem, transformSystem, view, projection);
     system.updateImpostors(componentManager, resourceSystem, transformSystem, view, projection,
                            systemManager.getSystem<TimeSystem>().getUnscaledDeltaTime());
   }
-  // Which models the opaque geometry hides from the camera (the shadow passes below draw them all)
-  if (!capture) {
+  // Which models the opaque geometry hides from the camera (the shadow passes draw them all)
+  {
     PROFILE_SCOPE("occlusion");
-    system.updateOcclusion(componentManager, resourceSystem, transformSystem, view, projection, frustum.planes);
+    system.updateOcclusion(componentManager, resourceSystem, transformSystem, view, projection, frustum);
   }
   renderer.setOcclusionCulled(system.m_occlusionStats.culled);
 }
 
-// The shadow maps, and which lights reach the view
-void RenderSystem::Frame::drawShadows() {
-  system.m_terrains.update(componentManager);
-  const int trianglesBeforeShadows = renderer.getStats().triangles;
-  system.m_shadowCastersGathered = false;
-  system.m_shadowViewPos = viewPos;
-  if (shadowsEnabled && !capture) { // a capture fits the cascades to each of its faces, below
-    PROFILE_GPU("sun shadow");
-    sunShadow = system.renderDirectionalShadow(
-        componentManager, resourceSystem, transformSystem, lightSystem, camera, view,
-        cameraSystem.viewAspect() > 0.0f ? cameraSystem.viewAspect() : camera.aspectRatio);
-  }
-  // The lights this view uses and the shadowed ones among them; a capture sees from everywhere (no frustum)
-  {
-    PROFILE_SCOPE("lights");
-    lightSystem.collectLights(componentManager, shadowsEnabled, EngineConfig::MAX_POINT_SHADOWS, viewPos,
-                              capture ? nullptr : frustum.planes, system.m_entityManager);
-  }
-  {
-    PROFILE_GPU("point shadows");
-    system.renderPointShadows(componentManager, resourceSystem, transformSystem, lightSystem.pointShadows());
-  }
-  if (!capture)
-    system.m_shadowTriangles = renderer.getStats().triangles - trianglesBeforeShadows;
-}
-
 void RenderSystem::Frame::prepareLights() {
-  effectiveLightCount = static_cast<int>(lightSystem.getLights().size());
   // A scene with no lights is lit by a plain ambient; a sun an area adds to it fades that ambient out by its weight
-  noLightBlend = 0.0f;
-  dirLights = lightSystem.directionalLights();
-  if (!capture && areas.sunWeight > 0.0f) {
-    const float w = areas.sunWeight;
-    if (!dirLights.empty()) {
-      const glm::vec3 baseCol(dirLights[0].data[1]);
-      const float baseInt = dirLights[0].data[1].w;
-      dirLights[0].data[1] = glm::vec4(glm::mix(baseCol, areas.sunColor, w), glm::mix(baseInt, areas.sunIntensity, w));
-      dirLights[0].data[2] = glm::vec4(system.areaSunDirection(glm::vec3(dirLights[0].data[2])), 0.0f);
-    } else {
-      GpuLight sun;
-      sun.data[0] = glm::vec4(0.0f);
-      sun.data[1] = glm::vec4(areas.sunColor, areas.sunIntensity * w);
-      sun.data[2] = glm::vec4(system.areaSunDirection(areas.sunDirection), 0.0f);
-      sun.data[3] = glm::vec4(-1.0f, 0.0f, 0.0f, static_cast<float>(LightType::Directional));
-      sun.data[4] = glm::vec4(0.0f, 0.0f, 0.0f, -1.0f);
-      dirLights.push_back(sun);
-      if (effectiveLightCount == 0)
-        noLightBlend = 1.0f - w;
-      ++effectiveLightCount;
-    }
-  }
-  if (!capture)
-    buildClusters(renderer.getRenderWidth(), renderer.getRenderHeight()); // a capture builds them for each face
-}
-
-void RenderSystem::Frame::buildClusters(int width, int height) {
-  PROFILE_GPU("clusters"); // built on the CPU; the GPU time is the upload of its buffers
-  system.m_clusters.build(view, projection, width, height, dirLights, lightSystem.clusterLights());
-}
-
-// The models are drawn grouped by shader
-void RenderSystem::Frame::rebuildBatches() {
-  // A part given another shader (or a shader that was fixed) belongs to another batch
-  if (resourceSystem.shaderRevision() != system.m_seenShaderRevision) {
-    system.m_seenShaderRevision = resourceSystem.shaderRevision();
-    system.m_batchesDirty = true;
-  }
-  if (system.m_batchesDirty) {
-    system.rebuildRenderBatches(componentManager, resourceSystem);
-  }
-}
-
-// Depth prepass (shared by SSAO, SSR, and transparent refraction), followed by AO and SSR before the lit passes.
-// With SSR off and no refracting transparent material, no surface attachment or extra pass is allocated.
-void RenderSystem::Frame::prepareDepth() {
-  ssao = ssao.clamped();
-  ssr = ssr.clamped();
-  const bool aoWanted = system.m_ssaoEnabled && ssao.intensity > 0.0f && !capture;
-  ssrWanted = ssrEnabled && ssr.intensity > 0.0f && !capture;
-  const bool refractionWanted = !capture && !ssrWanted && refractsAnywhere();
-  if (!ssrWanted && !capture) {
-    if (system.m_ssr.hasResources())
-      system.m_ssr.shutdown();
-    if (system.m_depthPrepass.surfaceTexture() != 0)
-      system.m_depthPrepass.releaseSurface();
-  }
-  if (!aoWanted && !ssrWanted && !refractionWanted)
+  plainAmbient = lightSystem.getLights().empty() ? 1.0f : 0.0f;
+  sunLights = lightSystem.directionalLights();
+  if (capture || areas.sunWeight <= 0.0f)
     return;
+  const float weight = areas.sunWeight;
+  if (sunLights.empty()) {
+    shaders::LightData sun;
+    sun.radiance = lightSystem.radianceOf(areas.sunColor, areas.sunIntensity * weight);
+    sun.toLight = -system.areaSunDirection(areas.sunDirection);
+    sunLights.push_back(sun);
+    plainAmbient *= 1.0f - weight;
+  } else {
+    shaders::LightData &sun = sunLights.front();
+    sun.radiance = glm::mix(sun.radiance, lightSystem.radianceOf(areas.sunColor, areas.sunIntensity), weight);
+    sun.toLight = -system.areaSunDirection(-sun.toLight);
+  }
+}
+
+shaders::FrameData RenderSystem::Frame::viewData() {
+  // With the temporal antialiasing, which smooths what is too fine for the pixels, the textures are read this much
+  // sharper (in mip levels)
+  constexpr float kTaaTextureBias = -0.5f;
+
+  shaders::FrameData data;
+  data.view = view;
+  data.projection = projection;
+  data.viewProjection = projection * view;
+  data.eye = eye;
+  data.time = system.m_shaderTime;
+  data.forward = glm::normalize(camera.front);
+  data.gammaCorrect = gammaCorrect;
+  data.pixel = 1.0f / glm::vec2(size);
+  data.near = EngineConfig::CAMERA_NEAR;
+  data.joints = joints;
+
+  {
+    PROFILE_SCOPE("clusters");
+    system.m_clusters.build(view, projection, size, sunLights, lightSystem.clusterLights(), data);
+  }
+  data.plainAmbient = plainAmbient;
+  data.showLightCounts = system.m_lightHeatMap && !capture;
+  std::copy(std::begin(sunShadow.cascades), std::end(sunShadow.cascades), data.cascades);
+  data.sunHasShadow = sunShadow.active;
+  data.sunShadows = renderer.sunShadows();
+  data.pointShadows = renderer.pointShadows();
+  data.pointShadowTexel = 2.0f / static_cast<float>(EngineConfig::POINT_SHADOW_SIZE);
+
+  data.ambient = ambient;
+  data.skyBlend = skyBlend;
+  data.skies[0] = skies[0].light;
+  data.skies[1] = skies[1].light;
+  data.brdf = system.m_ibl.brdfLut();
+  data.lastReflectionLevel = static_cast<float>(Ibl::kPrefilterLevels - 1);
+  data.probes = probes;
+  system.m_lightProbes.fill(data);
+  system.m_lightmaps.fill(data);
+
+  data.fog = fog;
+  if (air.enabled)
+    data.air = VolumetricFogRenderer::airOf(air);
+  if (taa)
+    data.textureBias =
+        kTaaTextureBias + (system.m_taaUpscaling
+                               ? std::log2(static_cast<float>(size.x) / static_cast<float>(renderer.viewSize().x))
+                               : 0.0f);
+  return data;
+}
+
+// Depth prepass (shared by SSAO, SSR, and transparent refraction), followed by AO and SSR, which `data` gets.
+// With SSR off and no refracting transparent material, no surface attachment or extra pass is allocated.
+void RenderSystem::Frame::prepareDepth(shaders::FrameData &data) {
+  ssao = ssao.clamped();
+  const bool aoWanted = system.m_ssaoEnabled && ssao.intensity > 0.0f;
+  if (!ssrWanted)
+    system.m_ssr.releaseReflections();
+  if (!opaqueCopyWanted)
+    system.m_ssr.releaseOpaqueCopy();
+  if (!aoWanted && !ssrWanted && !refractionWanted) {
+    system.m_depthPrepass.shutdown();
+    return;
+  }
   prepassRan = true;
-  const glm::ivec2 renderSize(renderer.getRenderWidth(), renderer.getRenderHeight());
+  const uint64_t pass = gpu::allocateValue(data);
   if (aoWanted) {
     PROFILE_GPU("ssao");
     // Only as large as the AO, unless reflections or refraction read it too
-    drawPrepass(ssrWanted || refractionWanted ? renderSize : Ssao::sizeFor(renderSize.x, renderSize.y, ssao));
+    drawPrepass(ssrWanted || refractionWanted ? size : Ssao::sizeFor(size, ssao), pass);
     PROFILE_GPU("ao");
-    system.m_ssao.compute(system.m_depthPrepass.depthTexture(), system.m_depthPrepass.width(),
-                          renderer.getRenderWidth(), renderer.getRenderHeight(), projection, ssao,
-                          taa ? system.m_taa.frame() : 0);
-    aoActive = true;
+    system.m_ssao.compute(system.m_depthPrepass.depth(), size, projection, ssao, taa ? system.m_taa.frame() : 0);
+    data.ambientOcclusion = system.m_ssao.texture();
+    aoActive = static_cast<bool>(data.ambientOcclusion);
   } else {
-    drawPrepass(renderSize);
+    drawPrepass(size, pass);
   }
-  if (ssrWanted)
+  if (ssrWanted) {
     traceReflections();
+    data.reflections = system.m_ssr.texture();
+    ssrActive = static_cast<bool>(data.reflections);
+  }
 }
 
-void RenderSystem::Frame::drawPrepass(glm::ivec2 size) {
+// Its depth is single-sample: cut-out edges are cut hard there, not smoothed by alpha-to-coverage
+void RenderSystem::Frame::drawPrepass(glm::ivec2 target, uint64_t pass) {
   PROFILE_GPU("depth prepass");
-  system.m_depthPrepass.begin(size.x, size.y, ssrWanted);
-  depthPass = true;
-  prepassWithSurface = ssrWanted;
-  // The prepass's depth is single-sample: cut-out edges are cut hard there, not smoothed by alpha-to-coverage
-  opaquePass = false;
-  drawOpaque();
-  opaquePass = true;
-  prepassWithSurface = false;
-  depthPass = false;
+  system.m_depthPrepass.begin(target, ssrWanted);
+  RunStyle style;
+  style.surface = ssrWanted ? SurfacePass::Prepass : SurfacePass::Depth;
+  style.cutting = SurfacePass::Prepass;
+  style.cutOut = SurfacePass::PrepassCutOut;
+  drawRuns(system.m_opaqueRuns, 0, system.m_opaqueRuns.size(), pass, style);
+  if (!system.m_terrains.empty())
+    drawTerrains(pass, system.m_sceneShaders.get(ssrWanted ? SceneShader::TerrainPrepass : SceneShader::TerrainDepth),
+                 eye, frustum, false);
+  if (anyImpostor(false))
+    drawImpostors(pass, system.m_sceneShaders.get(SceneShader::ImpostorPrepass), false, false);
+  system.m_depthPrepass.end();
 }
 
 void RenderSystem::Frame::traceReflections() {
+  const PostProcess &post = renderer.postProcess();
   Ssr::Inputs inputs;
-  inputs.depthTexture = system.m_depthPrepass.depthTexture();
-  inputs.surfaceTexture = system.m_depthPrepass.surfaceTexture();
-  inputs.prevColorTexture = renderer.sceneColorTexture();
-  inputs.sceneGeneration = renderer.postProcess().sceneColorGeneration();
-  inputs.width = renderer.getRenderWidth();
-  inputs.height = renderer.getRenderHeight();
+  inputs.depth = system.m_depthPrepass.depth();
+  inputs.surface = system.m_depthPrepass.surface();
+  inputs.previousColor = post.sceneColor();
+  inputs.sceneGeneration = post.sceneColorGeneration();
   inputs.camera = cameraEntity;
   inputs.frame = taa ? system.m_taa.frame() : 0;
   inputs.nearPlane = EngineConfig::CAMERA_NEAR;
@@ -245,28 +261,6 @@ void RenderSystem::Frame::traceReflections() {
   inputs.projection = projection;
   inputs.unjitteredProjection = unjitteredProjection;
   system.m_ssr.compute(inputs, ssr);
-  ssrActive = system.m_ssr.texture() != 0;
-}
-
-// Whether something drawn has a transparent surface that refracts
-bool RenderSystem::Frame::refractsAnywhere() {
-  bool found = false;
-  componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
-    if (found)
-      return;
-    // What rules out nearly every model comes first: this runs over all of them each frame
-    const int impostor = system.impostorFade(model);
-    const bool fading = impostor >= kSolidFade && impostor < kFadeSteps;
-    const bool transparentModel = fading || model.opacity < kSoftOpacityEnter;
-    if (!transparentModel && !anyBlend)
-      return;
-    const bool refracts = std::any_of(model.materialHandles.begin(), model.materialHandles.end(), [&](uint32_t mat) {
-      return (transparentModel || isBlend(mat)) && wantsRefraction(mat);
-    });
-    if (refracts && !isHidden(componentManager, entity) && !system.leftOut(model) && !system.isOccluded(entity))
-      found = true;
-  });
-  return found;
 }
 
 // The six faces of the cube around the probe, lit as the main view is (shadows, sky, transparency) but with no
@@ -274,162 +268,108 @@ bool RenderSystem::Frame::refractsAnywhere() {
 void RenderSystem::Frame::drawCapture() {
   const auto start = std::chrono::steady_clock::now();
   TextureUploader::pump(static_cast<size_t>(-1)); // streamed textures complete: the capture is of the sharp scene
-  const int size = capture->resolution;
-  GLint previousCube = 0;
-  glGetIntegerv(GL_TEXTURE_BINDING_CUBE_MAP, &previousCube);
-
-  GLuint cube = 0;
-  const int levels = static_cast<int>(std::log2(static_cast<float>(size))) + 1;
-  glGenTextures(1, &cube);
-  glBindTexture(GL_TEXTURE_CUBE_MAP, cube);
-  for (int level = 0; level < levels; ++level)
-    for (int face = 0; face < 6; ++face)
-      glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, level, GL_RGBA16F, std::max(size >> level, 1),
-                   std::max(size >> level, 1), 0, GL_RGBA, GL_FLOAT, nullptr);
-  glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-  glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_BASE_LEVEL, 0);
-  glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAX_LEVEL, levels - 1);
-
-  if (drawCubeFaces(cube, size)) {
-    // The same two steps as the sky's: its diffuse light as spherical harmonics, its reflections pre-filtered
-    glBindTexture(GL_TEXTURE_CUBE_MAP, cube);
-    glGenerateMipmap(GL_TEXTURE_CUBE_MAP);
-    capture->result.sh = system.m_ibl.irradianceSh(cube, size);
-    const GLuint prefiltered = system.m_ibl.prefilterCube(cube, size);
-    capture->result.texels = Cubemaps::readCube(prefiltered);
-    glDeleteTextures(1, &prefiltered);
-    capture->ok = capture->result.valid();
-  } else {
-    LOG_W("[Probes] The capture target is incomplete (%d x %d): no probe data", size, size);
+  const int levels = static_cast<int>(std::log2(static_cast<float>(size.x))) + 1;
+  const gpu::OwnedTexture cube = Ibl::makeCube("probe capture", size.x, levels);
+  if (!cube) {
+    LOG_W("[Probes] No room on the GPU for a capture (%d x %d): no probe data", size.x, size.y);
+    return;
   }
-  glDeleteTextures(1, &cube);
-  glBindTexture(GL_TEXTURE_CUBE_MAP, static_cast<GLuint>(previousCube));
+  drawCubeFaces(cube);
+
+  // The same two steps as the sky's: its diffuse light as spherical harmonics, its reflections pre-filtered
+  gpu::generateMipmaps(cube);
+  capture->result.sh = Ibl::irradianceSh(cube, size.x);
+  const gpu::OwnedTexture reflections = system.m_ibl.prefilterCube(cube, size.x);
+  capture->result.texels = Cubemaps::readCube(reflections);
+  capture->ok = capture->result.valid();
   system.m_lastCaptureMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 }
 
-// Whether the target took all six; what was bound before is again
-bool RenderSystem::Frame::drawCubeFaces(GLuint cube, int size) {
-  GLint previousFramebuffer = 0, previousViewport[4] = {};
-  glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
-  glGetIntegerv(GL_VIEWPORT, previousViewport);
-  GLboolean wasDepthTest = glIsEnabled(GL_DEPTH_TEST), wasBlend = glIsEnabled(GL_BLEND),
-            wasScissor = glIsEnabled(GL_SCISSOR_TEST);
-
-  GLuint depth = 0, framebuffer = 0;
-  glGenRenderbuffers(1, &depth);
-  glBindRenderbuffer(GL_RENDERBUFFER, depth);
-  glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, size, size);
-  glGenFramebuffers(1, &framebuffer);
-
-  const glm::mat4 faceProjection =
-      glm::perspective(glm::radians(90.0f), 1.0f, EngineConfig::CAMERA_NEAR, EngineConfig::CAMERA_FAR);
-  bool complete = true;
+void RenderSystem::Frame::drawCubeFaces(gpu::Texture cube) {
+  const gpu::OwnedTexture depth = makeTarget("probe capture depth", gpu::Format::Depth, size);
+  projection = glm::perspective(glm::radians(90.0f), 1.0f, EngineConfig::CAMERA_NEAR, EngineConfig::CAMERA_FAR);
   for (int face = 0; face < 6; ++face) {
     camera.front = kCubeFaceDirections[face];
-    view = glm::lookAt(capture->position, capture->position + kCubeFaceDirections[face], kCubeFaceUps[face]);
-    projection = faceProjection;
-    viewPos = capture->position;
+    view = glm::lookAt(eye, eye + kCubeFaceDirections[face], kCubeFaceUps[face]);
     frustum = Frustum(projection * view);
-    sunShadow = DirectionalShadow();
     if (shadowsEnabled) {
       PROFILE_GPU("sun shadow");
-      sunShadow = system.renderDirectionalShadow(componentManager, resourceSystem, transformSystem, lightSystem, camera,
-                                                 view, 1.0f);
+      drawSunShadow(1.0f);
     }
+    gatherOpaque();
+    gatherTransparent();
+    const shaders::FrameData data = viewData();
+    const uint64_t pass = gpu::allocateValue(data);
 
-    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, cube, 0);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-      complete = false;
-      break;
-    }
-    glViewport(0, 0, size, size);
-    glEnable(GL_DEPTH_TEST);
-    glDepthMask(GL_TRUE);
-    glDepthFunc(GL_LESS);
-    glDisable(GL_BLEND);
-    glDisable(GL_SCISSOR_TEST);
-    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    glClearColor(skyColor.r, skyColor.g, skyColor.b, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    buildClusters(size, size);
-    drawLit();
+    gpu::Target color{cube, face}, nearest{depth};
+    color.clear = glm::vec4(skyColor, 1.0f);
+    nearest.clear.x = 1.0f;
+    nearest.store = false;
+    gpu::beginPass({{color}, nearest, "probe capture"});
+    drawScene(data, pass);
+    gpu::endPass();
   }
-  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
-  glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
-  glViewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
-  if (!wasDepthTest)
-    glDisable(GL_DEPTH_TEST);
-  if (wasBlend)
-    glEnable(GL_BLEND);
-  if (wasScissor)
-    glEnable(GL_SCISSOR_TEST);
-  glDeleteFramebuffers(1, &framebuffer);
-  glDeleteRenderbuffers(1, &depth);
-  return complete;
 }
 
 void RenderSystem::Frame::drawView() {
+  probes = system.m_cubemaps.list();
+  ssr = ssr.clamped();
+  ssrWanted = ssrEnabled && ssr.intensity > 0.0f;
+  gatherOpaque();
+  gatherTransparent();
+  shaders::FrameData data = viewData();
+  prepareDepth(data);
+  const uint64_t pass = gpu::allocateValue(data);
+
+  // What will be drawn over it, and needs to know how deep it is
+  showsAo = aoActive && system.m_ssaoDebugView;
+  showsSsr = !showsAo && ssrActive && system.m_ssrDebugView;
+  if (!showsAo && !showsSsr) {
+    particlesSeen = systemManager.hasSystem<ParticleSystem>() && systemManager.getSystem<ParticleSystem>().anyVisible();
+    trailsSeen = systemManager.hasSystem<TrailSystem>() && systemManager.getSystem<TrailSystem>().anyVisible();
+  }
+  if (wireframe)
+    prepareEdges();
+  PostProcess &post = renderer.postProcess();
+  PostProcess::SceneUse use;
+  use.readsDepth = air.enabled || taa || showsAo || showsSsr || particlesSeen || trailsSeen;
+  use.interrupted = opaqueCopyWanted && prepassRan;
+  use.keepsPreviousDepth = taa;
   {
     PROFILE_GPU("scene");
-    renderer.beginScene(skyColor);
-    drawLit();
-    if (system.m_editorGridEnabled && system.m_editorGridShader) {
-      PROFILE_GPU("grid");
-      system.drawEditorGrid(resourceSystem, view, projection, camera.position, gammaCorrect);
-    }
+    post.beginScene(skyColor, use);
+    drawScene(data, pass);
+    if (system.m_editorGridEnabled)
+      drawGrid();
+    post.endScene();
   }
 
   // Over the lit scene, reading how deep it is: the lit air, then this frame gathered with the ones before it
-  if (environment.air.enabled || taa)
-    renderer.postProcess().resolveSamples(true);
-  if (environment.air.enabled)
-    drawFog();
+  if (air.enabled)
+    drawFog(pass);
   if (taa)
-    resolveTaa();
-  finish();
+    resolveTaa(data);
+  finish(data);
 }
 
-void RenderSystem::Frame::drawFog() {
+void RenderSystem::Frame::drawFog(uint64_t pass) {
   PROFILE_GPU("volumetric fog");
-  VolumetricFogRenderer::View fogView;
-  fogView.view = view;
-  fogView.projection = projection;
-  fogView.position = viewPos;
-  fogView.depth = renderer.sceneDepthTexture();
-  fogView.width = renderer.getRenderWidth();
-  fogView.height = renderer.getRenderHeight();
-  fogView.sceneFramebuffer = renderer.postProcess().sceneColorFramebuffer();
-  fogView.emptyVao = renderer.postProcess().emptyVao();
-  fogView.ambient = environment.ambient;
-  if (environment.environmentMode == 1) {
-    fogView.ambient += environment.environmentColor;
-  } else if (environment.environmentMode == 2) {
-    glm::vec3 sky(0.0f);
-    for (int face = 0; face < 6; ++face)
-      sky += system.m_ibl.irradianceFaceAverage(face) / 6.0f;
-    fogView.ambient += sky * environment.environmentColor;
-  }
-  fogView.frame = taa ? system.m_taa.frame() : 0;
-  system.m_fog.draw(fogView, environment.air, system.m_fogQuality, [this](const Shader &shader) { setLights(shader); });
+  VolumetricFogRenderer::View seen;
+  seen.pass = pass;
+  seen.projection = projection;
+  seen.color = renderer.postProcess().sceneColor();
+  seen.depth = renderer.postProcess().sceneDepth();
+  seen.ambient = ambient + skyAverage();
+  seen.frame = taa ? system.m_taa.frame() : 0;
+  system.m_fog.draw(seen, air, system.m_fogQuality);
 }
 
-void RenderSystem::Frame::resolveTaa() {
+void RenderSystem::Frame::resolveTaa(const shaders::FrameData &data) {
   PROFILE_GPU("taa");
-  system.m_taa.beginMotion(renderer.sceneDepthTexture());
-  if (!system.m_movingItems.empty())
-    system.drawMotion(resourceSystem, renderer.sceneDepthTexture());
-  renderer.postProcess().replaceScene(system.m_taa.resolve(renderer.sceneColorTexture(), renderer.sceneDepthTexture(),
-                                                           renderer.postProcess().emptyVao()),
-                                      system.m_taa.historyWidth(), system.m_taa.historyHeight());
-  glEnable(GL_DEPTH_TEST);
-  system.m_beforeJointTexels.swap(system.m_jointTexels);
-  system.m_beforeJointOffsets.swap(system.m_jointOffsets);
+  PostProcess &post = renderer.postProcess();
+  drawMotion(data);
+  post.replaceScene(system.m_taa.resolve(post.sceneColor(), post.sceneDepth(), post.previousSceneDepth()));
+  std::swap(system.m_beforeJoints, system.m_joints);
   system.m_beforeShaderTime = system.m_shaderTime;
   // Those that are gone, or have not been seen for long
   if (system.m_drawnModels.size() > 1024 && system.m_taa.frame() % 256 == 0)
@@ -437,55 +377,47 @@ void RenderSystem::Frame::resolveTaa() {
       each = each->second.frame < system.m_taa.frame() - 1 ? system.m_drawnModels.erase(each) : std::next(each);
 }
 
-// Lit geometry is done: tone mapped into the display target, where particles draw in display space
-void RenderSystem::Frame::finish() {
-  PostProcess::Settings post;
-  post.bloom = state.isToggled(Toggle::Bloom);
-  post.bloomStrength = EngineConfig::BLOOM_STRENGTH;
-  post.bloomThreshold = EngineConfig::BLOOM_THRESHOLD;
-  post.gammaCorrect = gammaCorrect;
-  renderer.applyAntialiasing(post);
+// Tone mapped into the display target, where particles draw in display space, and then onto the screen
+void RenderSystem::Frame::finish(const shaders::FrameData &data) {
+  PostProcess &post = renderer.postProcess();
+  const bool shown = showsAo || showsSsr;
+  PostProcess::Settings settings;
+  settings.bloom = state.isToggled(Toggle::Bloom) && !shown;
+  settings.bloomStrength = EngineConfig::BLOOM_STRENGTH;
+  settings.bloomThreshold = EngineConfig::BLOOM_THRESHOLD;
+  settings.gammaCorrect = gammaCorrect;
+  renderer.applyAntialiasing(settings);
   if (taa)
-    post.fsr = false; // TAAU replaces FSR upscaling when TAA is on; sharpening uses m_taaSharpness
-  post.sharpening = taa ? system.m_taaSharpness : 0.0f;
-  const bool showAo = aoActive && system.m_ssaoDebugView;
-  const bool showSsr = !showAo && ssrActive && system.m_ssrDebugView;
-  const bool showDebug = showAo || showSsr;
-  const bool particles =
-      systemManager.hasSystem<ParticleSystem>() && systemManager.getSystem<ParticleSystem>().anyVisible();
-  const bool trails = systemManager.hasSystem<TrailSystem>() && systemManager.getSystem<TrailSystem>().anyVisible();
-  post.drawnOver = showDebug || particles || trails;
-  if (showDebug)
-    post.bloom = false;
+    settings.fsr = false; // TAAU replaces FSR upscaling when TAA is on; sharpening uses m_taaSharpness
+  settings.sharpening = taa ? system.m_taaSharpness : 0.0f;
+  settings.drawnOver = shown || particlesSeen || trailsSeen;
+
+  uint64_t pass = 0;
+  if (particlesSeen || trailsSeen) { // drawn after the temporal antialiasing: without its shift
+    shaders::FrameData still = data;
+    still.projection = unjitteredProjection;
+    still.viewProjection = unjitteredProjection * view;
+    still.pixel = 1.0f / glm::vec2(post.displayTargetSize());
+    pass = gpu::allocateValue(still);
+  }
   {
-    PROFILE_GPU("resolve");
-    renderer.resolveScene(resourceSystem.getShader(system.m_tonemapShader), post);
-    if (showAo) {
-      renderer.bindDisplayTarget();
-      system.m_ssao.drawDebug();
-    } else if (showSsr) {
-      renderer.bindDisplayTarget();
-      system.m_ssr.drawDebug();
+    PROFILE_GPU("display");
+    if (post.beginDisplay(settings)) {
+      if (shown)
+        gpu::setDepth(gpu::Compare::Always, false);
+      if (showsAo)
+        system.m_ssao.drawDebug();
+      if (showsSsr)
+        system.m_ssr.drawDebug();
+      // Their sizes are in pixels of the view, which is the target's own size with TAAU
+      if (particlesSeen)
+        systemManager.getSystem<ParticleSystem>().draw(renderer, pass,
+                                                       system.m_taaUpscaling ? 1.0f : renderer.getDrawScale());
+      if (trailsSeen)
+        systemManager.getSystem<TrailSystem>().draw(renderer, pass);
+      post.endDisplay();
     }
   }
-
-  if (!showDebug && post.drawnOver) {
-    PROFILE_GPU("particles");
-    if (particles)
-      systemManager.getSystem<ParticleSystem>().render(systemManager);
-    if (trails)
-      systemManager.getSystem<TrailSystem>().render(systemManager);
-  }
-
-  // Bloom of the HDR scene added onto the screen
-  PostProcess::Shaders shaders;
-  shaders.bloomDownsample = &resourceSystem.getShader(system.m_bloomDownsampleShader);
-  shaders.bloomUpsample = &resourceSystem.getShader(system.m_bloomUpsampleShader);
-  shaders.tonemap = &resourceSystem.getShader(system.m_tonemapShader);
-  shaders.composite = &resourceSystem.getShader(system.m_compositeShader);
-  shaders.fxaa = &resourceSystem.getShader(system.m_fxaaShader);
-  shaders.easu = &resourceSystem.getShader(system.m_easuShader);
-  shaders.rcas = &resourceSystem.getShader(system.m_rcasShader);
   PROFILE_GPU("post");
-  renderer.finishScene(shaders, post);
+  post.finish(settings, renderer.screenTarget());
 }

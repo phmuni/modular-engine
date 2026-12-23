@@ -171,12 +171,12 @@ constexpr float CAMERA_FAR = 100.0f;
 
 // Sun (directional) shadows: cascaded shadow maps. The view from the camera out to Camera::shadowDistance is cut into
 // SHADOW_CASCADES slices, each with its own map that follows the camera; nearer slices cover less and look sharper.
-constexpr int SHADOW_CASCADES = 3; // at most 4, the size of the arrays in fragmentShader.frag
+constexpr int SHADOW_CASCADES = 3;
 constexpr int SHADOW_CASCADE_SIZE = 2048;
 constexpr float SHADOW_DISTANCE = 80.0f; // what Camera::shadowDistance is unless set
 // 0 splits the distance evenly, 1 logarithmically (much more detail up close)
 constexpr float SHADOW_CASCADE_SPLIT = 0.75f;
-// The last part of each slice that blends into the next one's map (fragmentShader.frag has it too)
+// The last part of each slice that blends into the next one's map
 constexpr float SHADOW_CASCADE_BLEND = 0.2f;
 // How far toward the sun, beyond a cascade, objects still cast into it (tall things outside the view);
 // with a longer Camera::shadowDistance, that much more
@@ -190,10 +190,10 @@ constexpr int MAX_POINT_SHADOWS = 8;
 // Lights: up to MAX_DIRECTIONAL_LIGHTS directional lights are always applied; point and spot lights go through
 // clusters (see clusteredLights.h): the view is cut into CLUSTER_GRID_X x Y screen tiles and CLUSTER_GRID_Z exponential
 // depth slices, and each pixel loops only over the lights of its cluster. At most MAX_CLUSTERED_LIGHTS are visible at
-// once (less when the driver's uniform block size is smaller than the usual 64 KB; see lightingLimits()), the most
-// important ones when there are more. The shaders get these through defines, so there is one source for them.
+// once, the most important ones when there are more. The shaders get the grid through defines, so there is one source
+// for it.
 constexpr int MAX_DIRECTIONAL_LIGHTS = 4;
-constexpr int MAX_CLUSTERED_LIGHTS = 256; // at most 256: a light's index in a cluster's list is one byte
+constexpr int MAX_CLUSTERED_LIGHTS = 1024;
 constexpr int CLUSTER_GRID_X = 16;
 constexpr int CLUSTER_GRID_Y = 9;
 constexpr int CLUSTER_GRID_Z = 24;
@@ -204,31 +204,9 @@ constexpr float LIGHT_RANGE_THRESHOLD = 1.0f / 256.0f;
 // Point and spot lights fall off as 1 / (1 + (d / (range * LIGHT_CORE_FRACTION))^2), windowed to 0 at the range: an
 // inverse square with a soft core 1/25 of the range wide (so the shape scales with `range`; a range of 25 has a core
 // of 1 unit). Chosen so that the point and spot lights of the repo's scenes, converted from the legacy constants, keep
-// their look to within a few percent of brightness. The lit shader has the same 25.
+// their look to within a few percent of brightness.
 constexpr float LIGHT_CORE_FRACTION = 1.0f / 25.0f;
 constexpr float LIGHT_MAX_RANGE = 500.0f; // lights without falloff (constant attenuation only) reach this far
-
-// Shaders
-constexpr const char *SHADER_VERTEX = "../assets/shaders/vertexShader.vert";
-constexpr const char *SHADER_FRAGMENT = "../assets/shaders/fragmentShader.frag";
-constexpr const char *SHADER_VERTEX_SHADOW = "../assets/shaders/vertexShadowShader.vert";
-constexpr const char *SHADER_FRAGMENT_SHADOW = "../assets/shaders/fragmentShadowShader.frag";
-constexpr const char *SHADER_VERTEX_PARTICLE = "../assets/shaders/vertexParticle.vert";
-constexpr const char *SHADER_FRAGMENT_PARTICLE = "../assets/shaders/fragmentParticle.frag";
-constexpr const char *SHADER_VERTEX_TRAIL = "../assets/shaders/trail.vert";
-constexpr const char *SHADER_FRAGMENT_TRAIL = "../assets/shaders/trail.frag";
-constexpr const char *SHADER_VERTEX_FULLSCREEN = "../assets/shaders/fullscreen.vert";
-constexpr const char *SHADER_FRAGMENT_BLOOM_DOWNSAMPLE = "../assets/shaders/bloomDownsample.frag";
-constexpr const char *SHADER_FRAGMENT_BLOOM_UPSAMPLE = "../assets/shaders/bloomUpsample.frag";
-constexpr const char *SHADER_FRAGMENT_TONEMAP = "../assets/shaders/tonemap.frag";
-constexpr const char *SHADER_FRAGMENT_COMPOSITE = "../assets/shaders/composite.frag";
-constexpr const char *SHADER_FRAGMENT_FXAA = "../assets/shaders/fxaa.frag";
-constexpr const char *SHADER_FRAGMENT_FSR_EASU = "../assets/shaders/fsrEasu.frag";
-constexpr const char *SHADER_FRAGMENT_FSR_RCAS = "../assets/shaders/fsrRcas.frag";
-constexpr const char *SHADER_VERTEX_SKYBOX = "../assets/shaders/skybox.vert";
-constexpr const char *SHADER_FRAGMENT_SKYBOX = "../assets/shaders/skybox.frag";
-constexpr const char *SHADER_VERTEX_EDITOR_GRID = "../assets/shaders/editorGrid.vert";
-constexpr const char *SHADER_FRAGMENT_EDITOR_GRID = "../assets/shaders/editorGrid.frag";
 
 // Bloom (F10): light brighter than the threshold (emission, strong highlights) glows; strength scales the glow.
 // Above 1.0, so surfaces that are merely well lit do not glow.

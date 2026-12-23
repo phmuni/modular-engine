@@ -10,7 +10,6 @@
 #include "rendering/resources/meshGlbImages.h"
 #include "rendering/resources/modelImport.h"
 #include "systems/render/modelExtract.h"
-#include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "testing.h"
 #include <filesystem>
@@ -118,7 +117,6 @@ TEST_CASE(extract_applies_to_loaded_and_new_instances) {
   const ExtractResult res = extractModel(resourcesOf(engine), glb);
   CHECK_EQ(res.materialsWritten, 2);
   resourcesOf(engine).applyModelImport(glb);
-  engine.getSystemManager().getSystem<RenderSystem>().markBatchesDirty();
 
   const auto entries = readModelImport(glb);
   CHECK_EQ(entries.size(), size_t(2));

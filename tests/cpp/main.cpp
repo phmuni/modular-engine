@@ -4,10 +4,13 @@
 //   engine_tests <name>              one C++ test
 //   engine_tests <file.lua>          one Lua test script (tests/lua), with the `test` helper
 //   options: --frames <n>            the frame limit (1200 by default, 20 s of game time) before a test counts as hung
+//            --no-validation         without Vulkan's validation layer. With it, which is the default, a test also
+//                                    fails on any message of its, and when it is not installed
 //
-// One test per process: the engine opens a window and a GL context. tools/run_tests.py runs them all.
+// One test per process: the engine opens a window and starts the GPU. tools/run_tests.py runs them all.
 
 #include "engine/engine.h"
+#include "gpu/gpu.h"
 #include "host.h"
 #include "systems/app/windowSystem.h"
 #include "systems/audio/audioSystem.h"
@@ -21,6 +24,7 @@ int main(int argc, char **argv) {
   Engine::CommandLine commandLine = Engine::parseCommandLine(argc, argv);
   commandLine.deterministic = true; // fixed 1/60 s frames and seeded randomness: the tests count frames
   int maxFrames = 1200;
+  bool validation = true;
   std::string test;
   for (size_t i = 0; i < commandLine.arguments.size(); ++i) {
     const std::string &arg = commandLine.arguments[i];
@@ -30,6 +34,8 @@ int main(int argc, char **argv) {
       return 0;
     } else if (arg == "--frames" && i + 1 < commandLine.arguments.size()) {
       maxFrames = std::atoi(commandLine.arguments[++i].c_str());
+    } else if (arg == "--no-validation") {
+      validation = false;
     } else if (test.empty() && arg[0] != '-') {
       test = arg;
     } else {
@@ -38,7 +44,8 @@ int main(int argc, char **argv) {
     }
   }
   if (test.empty()) {
-    std::fprintf(stderr, "Usage: engine_tests --list | <cpp test name> | <file.lua> [--frames <n>]\n");
+    std::fprintf(stderr,
+                 "Usage: engine_tests --list | <cpp test name> | <file.lua> [--frames <n>] [--no-validation]\n");
     return 2;
   }
 
@@ -53,18 +60,29 @@ int main(int argc, char **argv) {
   EngineConfig::extraAssetsDir() = EngineConfig::resolvePath("../examples/assets");
   WindowSystem::setUnattended(true);
   AudioSystem::setNullBackend(true);
-  Engine engine;
-  if (!engine.initialize()) {
-    std::fprintf(stderr, "engine_tests: the engine could not start (no window or OpenGL 4.1?)\n");
-    return 2;
+  WindowSystem::setValidation(validation);
+  {
+    Engine engine;
+    if (!engine.initialize()) {
+      std::fprintf(stderr, "engine_tests: the engine could not start (no window or Vulkan 1.3?)\n");
+      return 2;
+    }
+    if (validation && !gpu::validating()) {
+      std::fprintf(stderr, "engine_tests: Vulkan's validation layer is not installed (--no-validation runs without)\n");
+      return 2;
+    }
+    engine.applyCommandLine(commandLine);
+    for (const auto &[name, startup] : testing::startups())
+      if (name == test)
+        startup(engine,
+                engine.save().values()); // before run(): what the game would have configured, and what was saved
+    engine.run(*host);
   }
-  engine.applyCommandLine(commandLine);
-  for (const auto &[name, startup] : testing::startups())
-    if (name == test)
-      startup(engine, engine.save().values()); // before run(): what the game would have configured, and what was saved
-  engine.run(*host);
   if (!host->finished()) // not a pass: what was left to check never ran
     testing::context().fail("the engine stopped before the test was over (an error out of a frame: see the log)");
+
+  if (const int messages = gpu::validationMessages(); messages > 0) // those of shutting down included
+    testing::context().fail(std::to_string(messages) + " validation messages from Vulkan: see the log");
 
   const std::vector<std::string> &failures = testing::context().failures;
   if (failures.empty()) {

@@ -99,7 +99,7 @@ public:
 
     // Rotation in degrees (applied Y, then X, then Z); unrotated and at full size by default
     EntityBuilder &withModel(std::string_view modelPath, glm::vec3 position, glm::vec3 rotation = glm::vec3(0.0f),
-                             glm::vec3 scale = glm::vec3(1.0f), uint32_t shaderHandle = 0);
+                             glm::vec3 scale = glm::vec3(1.0f));
     EntityBuilder &withCollision(const glm::vec3 &scale, bool isStatic = false);
     // A Collision box that hugs the model as placed (see GameEntity::fitCollision); needs withModel
     EntityBuilder &withModelCollision(float fit = 1.0f, bool isStatic = false);
@@ -182,7 +182,6 @@ public:
       glm::vec3 position;
       glm::vec3 rotation;
       glm::vec3 scale;
-      uint32_t shaderHandle = 0;
     };
 
     Engine &m_engine;
@@ -472,8 +471,9 @@ public:
   //   --screenshot <file.bmp> [seconds]   save a frame after that long (3 s by default) and quit
   //   --benchmark [seconds]               log frame-time statistics (10 s by default) and quit
   //   --profile                           with --benchmark: also log where the time went (CPU and GPU per stage)
-  //   --profile-cpu                       the same with CPU times only (the GPU timers cost time on some drivers)
+  //   --profile-cpu                       the same with CPU times only (the GPU timers split some of its work)
   //   --save-scene <file.json> [seconds]  save what the game built (after 0 s by default) and quit
+  //   --validation                        have Vulkan's validation layer, where it is installed, check the engine
   //   --deterministic                     fixed 1/60 s frames and seeded randomness, for repeatable runs
   //   --script <file.lua>                 run a Lua script beside the game (onStart, onUpdate, engine.run), e.g. to
   //                                       drive its menus in a smoke test; a script error is logged like any other
@@ -492,7 +492,7 @@ public:
     float saveSceneDelay = 0.0f;
     bool deterministic = false;
     bool noOcclusion = false;   // --no-occlusion: occlusion culling off, to compare
-    bool noShaderCache = false; // --no-shader-cache: disable on-disk GL program binary cache
+    bool noShaderCache = false; // --no-shader-cache: compile every shader again
     std::string scriptPath;     // --script, absolute
     bool edit = false;          // --edit
     bool play = false;          // --play
@@ -579,7 +579,6 @@ private:
 
   float m_screenWidth;
   float m_screenHeight;
-  uint32_t m_baseShaderHandle = 0;
 
   // Component access (private): builders and internals should use this.
   template <typename T, typename... Args> T &addComponent(Entity entity, Args &&...args) {
@@ -587,7 +586,7 @@ private:
   }
 
   Entity createModelEntity(std::string_view name, std::string_view modelPath, glm::vec3 position, glm::vec3 rotation,
-                           glm::vec3 scale, uint32_t shaderHandle = 0);
+                           glm::vec3 scale);
 
   CollisionLayers m_layers; // before the systems that read it
   EntityManager m_entityManager;

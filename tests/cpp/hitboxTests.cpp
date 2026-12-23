@@ -366,10 +366,7 @@ TEST_CASE(hitbox_debug_view_draws_the_capsule_only_when_asked) {
   });
   steps.step(3, [dir, off, on]() {
     *on = cyanPixels(dir + "/on.bmp");
-    // On macOS the lines show in the screenshot; software OpenGL (Linux, Windows CI) composes the view differently, so
-    // the pixels are only reported. What must hold everywhere is that the view hands ImGui its lines (below).
-    if (*on <= *off + 150)
-      printf("hitbox view: %d cyan pixels on, %d off (not counted on this driver)\n", *on, *off);
+    CHECK(*on > *off + 150);
   });
 }
 

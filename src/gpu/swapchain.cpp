@@ -251,6 +251,8 @@ void endFrame() {
     else
       check(result, "vkQueuePresentKHR");
     c.imageAcquired = false;
+  } else if (c.surface && c.presenting && windowSize() == glm::ivec2(0)) {
+    SDL_Delay(10); // minimized: no image to wait for holds the frames back
   }
   nextFrame();
 }

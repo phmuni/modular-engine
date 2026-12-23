@@ -275,7 +275,7 @@ void InputSystem::update(bool *running, SystemManager &systemManager) {
 
     // In pixels: the window's size in units is not the framebuffer's on a high density display
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-      windowSystem.onResize(event.window.data1, event.window.data2, renderer);
+      windowSystem.onResize(renderer);
       break;
 
     default:

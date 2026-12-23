@@ -621,7 +621,7 @@ void TransformGizmo::drawResizeHandles(SystemManager &systemManager, ComponentMa
     } else {
       const glm::vec2 ndc = m_view.toNdc(io.MousePos);
       const glm::mat4 inverse = glm::inverse(toClip);
-      glm::vec4 nearPoint = inverse * glm::vec4(ndc, -1.0f, 1.0f), farPoint = inverse * glm::vec4(ndc, 1.0f, 1.0f);
+      glm::vec4 nearPoint = inverse * glm::vec4(ndc, 0.0f, 1.0f), farPoint = inverse * glm::vec4(ndc, 1.0f, 1.0f);
       nearPoint /= nearPoint.w;
       farPoint /= farPoint.w;
       const glm::vec3 rayOrigin(nearPoint), rayDir = glm::normalize(glm::vec3(farPoint - nearPoint));
@@ -731,7 +731,7 @@ bool TransformGizmo::alignToSurface(SystemManager &systemManager, ComponentManag
   // The cursor's ray
   const glm::vec2 ndc = m_view.toNdc(io.MousePos);
   const glm::mat4 inverse = glm::inverse(viewProjection);
-  glm::vec4 nearPoint = inverse * glm::vec4(ndc, -1.0f, 1.0f), farPoint = inverse * glm::vec4(ndc, 1.0f, 1.0f);
+  glm::vec4 nearPoint = inverse * glm::vec4(ndc, 0.0f, 1.0f), farPoint = inverse * glm::vec4(ndc, 1.0f, 1.0f);
   nearPoint /= nearPoint.w;
   farPoint /= farPoint.w;
   const glm::vec3 origin(nearPoint);
@@ -846,7 +846,7 @@ void TransformGizmo::moveGrabFreely(SystemManager &systemManager, ComponentManag
   const glm::mat4 inverse =
       glm::inverse(cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera));
   const glm::vec2 ndc = m_view.toNdc(ImGui::GetIO().MousePos);
-  glm::vec4 nearPoint = inverse * glm::vec4(ndc, -1.0f, 1.0f), farPoint = inverse * glm::vec4(ndc, 1.0f, 1.0f);
+  glm::vec4 nearPoint = inverse * glm::vec4(ndc, 0.0f, 1.0f), farPoint = inverse * glm::vec4(ndc, 1.0f, 1.0f);
   nearPoint /= nearPoint.w;
   farPoint /= farPoint.w;
   const glm::vec3 origin(nearPoint), direction = glm::normalize(glm::vec3(farPoint - nearPoint));

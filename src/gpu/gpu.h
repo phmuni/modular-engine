@@ -90,7 +90,7 @@ glm::ivec2 screenSize();
 // None, with the reason in the log, when the GPU cannot have it. A target starts black (depth: at 1); any other has to
 // be filled before it is read.
 Texture createTexture(const TextureDesc &desc);
-void destroy(Texture &texture); // and makes it none
+void destroy(Texture &texture); // and makes it none (this, as every destroy(), may come after shutdown())
 const TextureDesc &descOf(Texture texture);
 // The rows from `y` on of a level; `layer` as in Target (Volume: the slice). Seen by everything drawn this frame.
 void upload(Texture texture, const void *data, size_t bytes, int level = 0, int layer = 0, int y = 0, int rows = 0);
@@ -98,10 +98,13 @@ void upload(Texture texture, const void *data, size_t bytes, int level = 0, int 
 void generateMipmaps(Texture texture);
 // Shaders see levels from this one on; for a texture whose larger ones are still to come
 void setFirstLevel(Texture texture, int level);
-// The first layer and level of one over the other's, stretched to its size
-void copy(Texture from, Texture to, Filter filter = Filter::Nearest);
+// A level of one's first layer over `layer` of the other, stretched to its size
+void copy(Texture from, Texture to, Filter filter = Filter::Nearest, int layer = 0, int fromLevel = 0);
 // Waits for the GPU. The pixels of a level in the texture's own format, rows packed tight.
 std::vector<uint8_t> read(Texture texture, int level = 0, int layer = 0);
+// The same in two steps, to do without the wait: the second does not have to once isDone(reading.work)
+Reading startReading(Texture texture, int level = 0, int layer = 0);
+std::vector<uint8_t> finishReading(Reading &reading); // and lets go of it
 
 // --- Memory ---
 
@@ -134,6 +137,9 @@ Pipeline computePipeline(Shader shader);
 void preparePipeline(const PipelineDesc &desc);
 bool isReady(const PipelineDesc &desc);
 size_t pipelinesWaiting();
+// How many pipeline() has made itself so far, holding the frame back: each is one that preparePipeline() was not told
+// of
+size_t pipelinesUnprepared();
 // Where the driver's compiled pipelines are kept between runs; set before start(), empty for nowhere
 void setPipelineCachePath(const std::string &path);
 
@@ -142,6 +148,7 @@ void setPipelineCachePath(const std::string &path);
 void beginPass(const PassDesc &pass);
 void endPass();
 bool inPass();
+PipelineDesc passFormats(); // a description with the formats and samples of the open pass, to add the shaders to
 // A new pass starts with the whole target, back faces culled (counterclockwise is the front), and the depth test on
 // (less or equal) and writing when it has a depth
 void setViewport(int x, int y, int width, int height);

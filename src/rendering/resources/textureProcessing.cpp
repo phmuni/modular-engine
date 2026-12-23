@@ -1,12 +1,12 @@
-// Mip generation, S3TC compression (stb_dxt) and the compressed texture cache.
+// Mip generation, compression (stb_dxt) and the compressed texture cache.
 
 #include "rendering/resources/textureProcessing.h"
 
 #include "foundation/config.h"
 #include "foundation/fileCache.h"
 #include "foundation/logger.h"
+#include "gpu/gpu.h"
 #include <algorithm>
-#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <future>
@@ -14,23 +14,11 @@
 #include <thread>
 #include <type_traits>
 
-#ifndef GL_COMPRESSED_RGB_S3TC_DXT1_EXT
-#define GL_COMPRESSED_RGB_S3TC_DXT1_EXT 0x83F0
-#endif
-#ifndef GL_COMPRESSED_RGBA_S3TC_DXT5_EXT
-#define GL_COMPRESSED_RGBA_S3TC_DXT5_EXT 0x83F3
-#endif
-#ifndef GL_COMPRESSED_RG_RGTC2
-#define GL_COMPRESSED_RG_RGTC2 0x8DBD
-#endif
-
 namespace {
-
-std::atomic<bool> g_s3tc{false};
 
 constexpr char kMagic[8] = {'T', 'E', 'X', 'C', 'A', 'C', 'H', 'E'};
 // Bump when the encoder, mip filter or layout changes, so textures are converted again
-constexpr uint32_t kVersion = 2;
+constexpr uint32_t kVersion = 3;
 
 // Halves an 8-bit image with a 2x2 box filter (a 1-pixel side stays 1)
 std::vector<uint8_t> halve(const std::vector<uint8_t> &source, int width, int height, int channels, int &outWidth,
@@ -55,12 +43,12 @@ std::vector<uint8_t> halve(const std::vector<uint8_t> &source, int width, int he
 // One level to BC1 (RGB, 8 bytes per 4x4 block), BC3 (RGBA, 16 bytes) or BC5 (the red and green channels, 16 bytes);
 // edge blocks repeat the last row/column. Rows of blocks are split across threads: an 8K texture is 4 million blocks.
 std::vector<uint8_t> compressLevel(const std::vector<uint8_t> &pixels, int width, int height, int channels,
-                                   GLenum format) {
-  const bool alpha = format == GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
-  const bool twoChannels = format == GL_COMPRESSED_RG_RGTC2;
-  const size_t blockBytes = format == GL_COMPRESSED_RGB_S3TC_DXT1_EXT ? 8 : 16;
+                                   gpu::Format format) {
+  const bool alpha = format == gpu::Format::BC3;
+  const bool twoChannels = format == gpu::Format::BC5;
   const int blocksX = (width + 3) / 4, blocksY = (height + 3) / 4;
-  std::vector<uint8_t> output(static_cast<size_t>(blocksX) * blocksY * blockBytes);
+  std::vector<uint8_t> output(gpu::bytesOf(format, width, height));
+  const size_t blockBytes = output.size() / (static_cast<size_t>(blocksX) * blocksY);
 
   auto compressRows = [&](int firstRow, int lastRow) {
     unsigned char block[64];
@@ -119,14 +107,13 @@ bool readCached(const std::string &key, const std::string &sourceFile, DecodedIm
   FileCache::FileStamp stored;
   std::string storedKey;
   int32_t width = 0, height = 0, channels = 0;
-  uint32_t format = 0, levels = 0;
+  gpu::Format format = gpu::Format::None;
+  uint32_t levels = 0;
   if (!reader.value(magic) || std::memcmp(magic, kMagic, sizeof(magic)) != 0 || !reader.value(version) ||
       version != kVersion || !reader.value(stored) || !(stored == current) || !reader.string(storedKey) ||
       storedKey != key || !reader.value(width) || !reader.value(height) || !reader.value(channels) ||
       !reader.value(format) || !reader.value(levels) || levels == 0 || levels > 32 || width <= 0 || height <= 0 ||
-      width > 65536 || height > 65536 ||
-      (format != GL_COMPRESSED_RGB_S3TC_DXT1_EXT && format != GL_COMPRESSED_RGBA_S3TC_DXT5_EXT &&
-       format != GL_COMPRESSED_RG_RGTC2))
+      width > 65536 || height > 65536 || !gpu::isCompressed(format))
     return false;
 
   DecodedImage loaded;
@@ -136,11 +123,9 @@ bool readCached(const std::string &key, const std::string &sourceFile, DecodedIm
   loaded.compressedFormat = format;
   loaded.compressedLevels.resize(levels);
   // Each level holds exactly its 4x4 blocks; anything else is a damaged entry, decoded again from the source
-  const size_t blockBytes = format == GL_COMPRESSED_RGB_S3TC_DXT1_EXT ? 8 : 16;
   int levelWidth = width, levelHeight = height;
   for (auto &level : loaded.compressedLevels) {
-    if (!reader.array(level) || level.size() != static_cast<size_t>((levelWidth + 3) / 4) *
-                                                    static_cast<size_t>((levelHeight + 3) / 4) * blockBytes)
+    if (!reader.array(level) || level.size() != gpu::bytesOf(format, levelWidth, levelHeight))
       return false;
     levelWidth = std::max(levelWidth / 2, 1);
     levelHeight = std::max(levelHeight / 2, 1);
@@ -161,7 +146,7 @@ void writeCached(const std::string &key, const std::string &sourceFile, const De
   writer.value(static_cast<int32_t>(image.width));
   writer.value(static_cast<int32_t>(image.height));
   writer.value(static_cast<int32_t>(image.channels));
-  writer.value(static_cast<uint32_t>(image.compressedFormat));
+  writer.value(image.compressedFormat);
   writer.value(static_cast<uint32_t>(image.compressedLevels.size()));
   for (const auto &level : image.compressedLevels)
     writer.array(level);
@@ -173,43 +158,28 @@ void writeCached(const std::string &key, const std::string &sourceFile, const De
 
 namespace TextureProcessing {
 
-void detectSupport() {
-  GLint count = 0;
-  glGetIntegerv(GL_NUM_EXTENSIONS, &count);
-  bool found = false;
-  for (GLint i = 0; i < count && !found; ++i) {
-    const char *name = reinterpret_cast<const char *>(glGetStringi(GL_EXTENSIONS, static_cast<GLuint>(i)));
-    found = name && std::strcmp(name, "GL_EXT_texture_compression_s3tc") == 0;
-  }
-  g_s3tc = found && EngineConfig::COMPRESS_TEXTURES;
-  if (EngineConfig::COMPRESS_TEXTURES && !found)
-    LOG_I("[Texture] The GPU has no S3TC; textures stay uncompressed");
-}
-
 namespace {
-// The format an image is compressed to, or 0 to leave it uncompressed
-GLenum compressedFormatFor(const DecodedImage &image) {
+// The format an image is compressed to, or None to leave it as RGBA
+gpu::Format compressedFormatFor(const DecodedImage &image) {
   // Data textures keep every channel exact: BC1/BC3 quantize each block's colors and mix the channels
-  if (!EngineConfig::COMPRESS_TEXTURES || image.kind == TextureKind::Data ||
-      (image.channels != 3 && image.channels != 4))
-    return 0;
+  if (!EngineConfig::COMPRESS_TEXTURES || !gpu::limits().compressedTextures || image.kind == TextureKind::Data)
+    return gpu::Format::None;
   if (image.kind == TextureKind::Normal)
-    return GL_COMPRESSED_RG_RGTC2; // RGTC is core OpenGL 3.0
-  if (!g_s3tc)
-    return 0;
-  return image.channels == 4 ? GL_COMPRESSED_RGBA_S3TC_DXT5_EXT : GL_COMPRESSED_RGB_S3TC_DXT1_EXT;
+    return gpu::Format::BC5;
+  return image.channels == 4 ? gpu::Format::BC3 : gpu::Format::BC1;
 }
 
-// RGB to RGBA with an opaque alpha. GPUs keep RGB8 textures as RGBA8 anyway, but a driver handed RGB rows widens
-// them itself on the main thread while they are sent (Apple's: about 6 ms for 4 MB), so it is done here instead
-std::vector<uint8_t> widenToRgba(const std::vector<uint8_t> &rgb) {
-  const size_t pixels = rgb.size() / 3;
+// With fewer channels than it takes for a color: gray (1), gray and alpha (2) or RGB (3), to RGBA
+std::vector<uint8_t> widened(const std::vector<uint8_t> &source, int channels) {
+  const size_t pixels = source.size() / static_cast<size_t>(channels);
   std::vector<uint8_t> rgba(pixels * 4);
   for (size_t i = 0; i < pixels; ++i) {
-    rgba[i * 4 + 0] = rgb[i * 3 + 0];
-    rgba[i * 4 + 1] = rgb[i * 3 + 1];
-    rgba[i * 4 + 2] = rgb[i * 3 + 2];
-    rgba[i * 4 + 3] = 255;
+    const uint8_t *from = &source[i * static_cast<size_t>(channels)];
+    uint8_t *to = &rgba[i * 4];
+    to[0] = from[0];
+    to[1] = channels >= 3 ? from[1] : from[0];
+    to[2] = channels >= 3 ? from[2] : from[0];
+    to[3] = channels == 2 ? from[1] : 255;
   }
   return rgba;
 }
@@ -220,8 +190,14 @@ std::string cacheKey(const std::string &key, TextureKind kind) {
 } // namespace
 
 void prepare(DecodedImage &image) {
-  if (image.empty() || image.compressed() || image.type != GL_UNSIGNED_BYTE || image.channels < 1 || image.channels > 4)
+  if (image.empty() || image.compressed() || image.channels < 1 || image.channels > 4)
     return;
+  const gpu::Format format = compressedFormatFor(image);
+  // (RGB is compressed as it is: an alpha would take it to BC3)
+  if (image.channels < 3 || (image.channels == 3 && format == gpu::Format::None)) {
+    image.pixels = widened(image.pixels, image.channels);
+    image.channels = 4;
+  }
 
   image.mipmaps.clear();
   int width = image.width, height = image.height;
@@ -233,17 +209,8 @@ void prepare(DecodedImage &image) {
     width = nextWidth;
     height = nextHeight;
   }
-
-  const GLenum format = compressedFormatFor(image);
-  if (!format) {
-    if (image.channels == 3) { // left uncompressed (data textures, or no S3TC): sent as RGBA
-      image.pixels = widenToRgba(image.pixels);
-      for (auto &mip : image.mipmaps)
-        mip = widenToRgba(mip);
-      image.channels = 4;
-    }
+  if (format == gpu::Format::None)
     return;
-  }
 
   image.compressedFormat = format;
   width = image.width;
@@ -259,17 +226,13 @@ void prepare(DecodedImage &image) {
 }
 
 namespace {
-// One 2x2 box-filter halving of `source` (read where it is, a component at a time, so the peak is the source plus a
-// quarter of it), into `out`
-template <typename T>
-void halveFrom(const uint8_t *source, int &width, int &height, int channels, std::vector<uint8_t> &out) {
+// One 2x2 box-filter halving of `source`
+template <typename T> std::vector<T> halved(const T *source, int &width, int &height, int channels) {
   const int outWidth = std::max(width / 2, 1), outHeight = std::max(height / 2, 1);
-  const auto at = [&](int px, int py, int c) {
-    T value;
-    std::memcpy(&value, source + ((static_cast<size_t>(py) * width + px) * channels + c) * sizeof(T), sizeof(T));
-    return static_cast<double>(value);
+  const auto at = [&](int x, int y, int c) {
+    return static_cast<double>(source[(static_cast<size_t>(y) * width + x) * channels + c]);
   };
-  std::vector<uint8_t> result(static_cast<size_t>(outWidth) * outHeight * channels * sizeof(T));
+  std::vector<T> result(static_cast<size_t>(outWidth) * outHeight * channels);
   for (int y = 0; y < outHeight; ++y) {
     const int y0 = std::min(y * 2, height - 1), y1 = std::min(y * 2 + 1, height - 1);
     for (int x = 0; x < outWidth; ++x) {
@@ -278,48 +241,38 @@ void halveFrom(const uint8_t *source, int &width, int &height, int channels, std
         double average = (at(x0, y0, c) + at(x1, y0, c) + at(x0, y1, c) + at(x1, y1, c)) / 4.0;
         if constexpr (std::is_integral_v<T>)
           average = std::round(average);
-        const T value = static_cast<T>(average);
-        std::memcpy(result.data() + ((static_cast<size_t>(y) * outWidth + x) * channels + c) * sizeof(T), &value,
-                    sizeof(T));
+        result[(static_cast<size_t>(y) * outWidth + x) * channels + c] = static_cast<T>(average);
       }
     }
   }
-  out = std::move(result);
   width = outWidth;
   height = outHeight;
+  return result;
 }
-
-void halveOnce(const uint8_t *source, int &width, int &height, int channels, GLenum type, std::vector<uint8_t> &out) {
-  if (type == GL_FLOAT)
-    halveFrom<float>(source, width, height, channels, out);
-  else if (type == GL_UNSIGNED_SHORT)
-    halveFrom<uint16_t>(source, width, height, channels, out);
-  else
-    halveFrom<uint8_t>(source, width, height, channels, out);
-}
-
-size_t componentBytes(GLenum type) { return type == GL_FLOAT ? 4 : type == GL_UNSIGNED_SHORT ? 2 : 1; }
 } // namespace
 
-int shrinkToFit(std::vector<uint8_t> &pixels, int &width, int &height, int channels, GLenum type, int maxSize) {
+template <typename T> int shrinkToFit(std::vector<T> &pixels, int &width, int &height, int channels, int maxSize) {
   if (maxSize < 1 || channels < 1 || width < 1 || height < 1 ||
-      pixels.size() < static_cast<size_t>(width) * height * channels * componentBytes(type))
+      pixels.size() < static_cast<size_t>(width) * height * channels)
     return 0;
   int halvings = 0;
   for (; width > maxSize || height > maxSize; ++halvings)
-    halveOnce(pixels.data(), width, height, channels, type, pixels);
+    pixels = halved(pixels.data(), width, height, channels);
   return halvings;
 }
 
-std::vector<uint8_t> shrunkToFit(const uint8_t *pixels, int &width, int &height, int channels, GLenum type,
-                                 int maxSize) {
-  std::vector<uint8_t> result;
+template <typename T> std::vector<T> shrunkToFit(const T *pixels, int &width, int &height, int channels, int maxSize) {
   if (!pixels || maxSize < 1 || channels < 1 || width < 1 || height < 1 || (width <= maxSize && height <= maxSize))
-    return result;
-  halveOnce(pixels, width, height, channels, type, result);
-  shrinkToFit(result, width, height, channels, type, maxSize);
+    return {};
+  std::vector<T> result = halved(pixels, width, height, channels);
+  shrinkToFit(result, width, height, channels, maxSize);
   return result;
 }
+
+template int shrinkToFit(std::vector<uint8_t> &, int &, int &, int, int);
+template int shrinkToFit(std::vector<float> &, int &, int &, int, int);
+template std::vector<uint8_t> shrunkToFit(const uint8_t *, int &, int &, int, int);
+template std::vector<float> shrunkToFit(const float *, int &, int &, int, int);
 
 bool loadCached(const std::string &key, const std::string &sourceFile, TextureKind kind, DecodedImage &image) {
   if (!readCached(cacheKey(key, kind), sourceFile, image))

@@ -1,13 +1,13 @@
 #pragma once
 // Diffuse light as order-2 spherical harmonics: nine RGB coefficients describe the cosine-weighted average of an
 // environment around every direction (irradiance divided by PI, which the lit shader multiplies by the albedo), in
-// place of an irradiance cube map. Smooth by nature, so it fits what diffuse light is, and small enough to pass as
-// uniforms with each cubemap.
+// place of an irradiance cube map. Smooth by nature, so it fits what diffuse light is, and small enough to go
+// with each cubemap's numbers.
 //
 // The coefficients are stored ready to use: the cosine lobe's convolution (A_l / PI) and the basis functions' constants
 // are folded in, so the shader only evaluates the polynomials
 //   [1, y, z, x, x*y, y*z, 3*z*z - 1, x*z, x*x - y*y]
-// of the normal and sums coefficient * polynomial (assets/shaders/fragmentShader.frag, shIrradiance).
+// of the normal and sums coefficient * polynomial (assets/shaders/environment.glsl, probeIrradiance).
 
 #include <array>
 #include <glm/glm.hpp>
@@ -16,8 +16,8 @@ using Sh9 = std::array<glm::vec3, 9>;
 
 namespace sh {
 
-// The irradiance coefficients of a cube map level read back as six faces of `size` x `size` RGBA floats (faces in GL
-// order, +X -X +Y -Y +Z -Z, rows from t = 0, as glGetTexImage returns them). Each texel counts by the solid angle it
+// The irradiance coefficients of a cube map level read back as six faces of `size` x `size` RGBA floats (faces in the
+// order +X -X +Y -Y +Z -Z, rows from t = 0). Each texel counts by the solid angle it
 // covers.
 inline Sh9 fromCubeFaces(const float *const faces[6], int size) {
   // Radiance projected on the basis (constants included), summed over the sphere

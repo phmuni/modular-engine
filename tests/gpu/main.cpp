@@ -97,9 +97,6 @@ int main(int argc, char **argv) {
       wanted.emplace_back(argv[i]);
     }
   }
-#ifdef KEEP_VULKAN_LAYERS
-  setenv("VK_LAYER_PATH", KEEP_VULKAN_LAYERS, 0);
-#endif
   if (withWindow && !openWindow()) {
     std::printf("gpu_tests: no window to be had: %s\n", SDL_GetError());
     return 2;

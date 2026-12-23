@@ -436,17 +436,17 @@ Returns `string`.
 
 ### `Entity:setShaderParam(name, value, part)`
 
-Gives one of its custom shader's uniforms a value (set the shader first). A name the shader does not declare, or a value of the wrong kind, is a warning. texture path relative to assets/ for a sampler2D
+Gives one of its custom shader's parameters a value (set the shader first). A name the shader does not declare, or a value of the wrong kind, is a warning. texture path relative to assets/ for a Texture
 
 | Argument | Type | |
 | --- | --- | --- |
-| `name` | `string` | The uniform's name in the .glsl file |
+| `name` | `string` | The name in the .glsl file's `struct Params` |
 | `value` | `number\|vec3\|number[]\|string` | A number for a float; a vec3 or a table of 2, 3 or 4 numbers for a vecN; a |
 | `part` | `integer\|string` (optional) | Only this part of the model: a submesh number (from 0, as the editor lists them) or the name of an OBJ object/group or glTF node; every part without it |
 
 ### `Entity:shaderParam(name, part)`
 
-A custom shader uniform's value on a part: what was set, or the file's default. Floats come back as numbers, vec3 as a vec3, vec2 and vec4 as tables of numbers, textures as their path; nil for a name the shader does not have.
+A custom shader parameter's value on a part: what was set, or the file's default. Floats come back as numbers, vec3 as a vec3, vec2 and vec4 as tables of numbers, textures as their path; nil for a name the shader does not have.
 
 | Argument | Type | |
 | --- | --- | --- |

@@ -422,6 +422,10 @@ Texture createTexture(const TextureDesc &desc) {
 }
 
 void destroy(Texture &texture) {
+  if (!running()) {
+    texture = {};
+    return;
+  }
   Context &c = context();
   const uint32_t id = texture.id;
   TextureEntry *entry = c.textures.find(id);
@@ -553,40 +557,48 @@ void setFirstLevel(Texture texture, int level) {
   putInTable(texture.id, *entry);
 }
 
-void copy(Texture from, Texture to, Filter filter) {
+void copy(Texture from, Texture to, Filter filter, int layer, int fromLevel) {
   Context &c = context();
   const TextureEntry *source = c.textures.find(from.id), *target = c.textures.find(to.id);
   if (!source || !target || !outsidePass("copy()"))
     return;
-  VkImageMemoryBarrier2 read = barrier(*source, source->rest, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, 0, 1, 0, 1);
+  if (!hasPlace(*target, 0, layer)) {
+    LOG_E("[GPU] '%s' has no layer %d to copy into", target->name.c_str(), layer);
+    return;
+  }
+  if (!hasPlace(*source, fromLevel, 0)) {
+    LOG_E("[GPU] '%s' has no level %d to copy", source->name.c_str(), fromLevel);
+    return;
+  }
+  VkImageMemoryBarrier2 read = barrier(*source, source->rest, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, fromLevel, 1, 0, 1);
   read.srcStageMask = kReadAny | kAcquired;
   read.dstStageMask = VK_PIPELINE_STAGE_2_BLIT_BIT;
   read.dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT;
   VkImageMemoryBarrier2 write =
-      barrier(*target, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, 1, 0, 1);
+      barrier(*target, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, 1, layer, 1);
   write.srcStageMask = kReadAny | kAcquired;
   write.dstStageMask = VK_PIPELINE_STAGE_2_BLIT_BIT;
   write.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
   recordBarriers(c.commands, {read, write});
 
-  const auto offsets = [](const TextureEntry &entry, bool turned, VkOffset3D *result) {
-    result[0] = {0, turned ? entry.desc.height : 0, 0};
-    result[1] = {entry.desc.width, turned ? 0 : entry.desc.height, 1};
+  const auto offsets = [](glm::ivec2 size, bool turned, VkOffset3D *result) {
+    result[0] = {0, turned ? size.y : 0, 0};
+    result[1] = {size.x, turned ? 0 : size.y, 1};
   };
   VkImageBlit region{};
-  region.srcSubresource = {aspectOf(*source), 0, 0, 1};
-  region.dstSubresource = {aspectOf(*target), 0, 0, 1};
-  offsets(*source, source->rowsDown != target->rowsDown, region.srcOffsets);
-  offsets(*target, false, region.dstOffsets);
+  region.srcSubresource = {aspectOf(*source), static_cast<uint32_t>(fromLevel), 0, 1};
+  region.dstSubresource = {aspectOf(*target), 0, static_cast<uint32_t>(layer), 1};
+  offsets(sizeOfLevel(source->desc, fromLevel), source->rowsDown != target->rowsDown, region.srcOffsets);
+  offsets(sizeOfLevel(target->desc, 0), false, region.dstOffsets);
   vkCmdBlitImage(c.commands, source->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target->image,
                  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region,
                  filter == Filter::Linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
 
-  read = barrier(*source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, source->rest, 0, 1, 0, 1);
+  read = barrier(*source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, source->rest, fromLevel, 1, 0, 1);
   read.srcStageMask = VK_PIPELINE_STAGE_2_BLIT_BIT;
   read.dstStageMask = kReadAny;
   read.dstAccessMask = kReadAccess;
-  write = barrier(*target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, target->rest, 0, 1, 0, 1);
+  write = barrier(*target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, target->rest, 0, 1, layer, 1);
   write.srcStageMask = VK_PIPELINE_STAGE_2_BLIT_BIT;
   write.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
   write.dstStageMask = kReadAny;
@@ -594,10 +606,10 @@ void copy(Texture from, Texture to, Filter filter) {
   recordBarriers(c.commands, {read, write});
 }
 
-std::vector<uint8_t> read(Texture texture, int level, int layer) {
+Reading startReading(Texture texture, int level, int layer) {
   Context &c = context();
   const TextureEntry *entry = c.textures.find(texture.id);
-  if (!entry || !outsidePass("read()"))
+  if (!entry || !outsidePass("startReading()"))
     return {};
   if (!hasPlace(*entry, level, layer) || entry->desc.samples > 1) {
     LOG_E("[GPU] '%s' has no level %d of layer %d to read", entry->name.c_str(), level, layer);
@@ -606,7 +618,6 @@ std::vector<uint8_t> read(Texture texture, int level, int layer) {
   const glm::ivec2 size = sizeOfLevel(entry->desc, level);
   const bool volume = entry->desc.kind == TextureKind::Volume;
   const int arrayLayer = volume ? 0 : layer;
-  std::vector<uint8_t> pixels(bytesOf(entry->desc.format, size.x, size.y));
   VkImageMemoryBarrier2 before =
       barrier(*entry, entry->rest, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, level, 1, arrayLayer, 1);
   before.srcStageMask = kReadAny | kAcquired;
@@ -616,7 +627,7 @@ std::vector<uint8_t> read(Texture texture, int level, int layer) {
   region.imageSubresource = {aspectOf(*entry), static_cast<uint32_t>(level), static_cast<uint32_t>(arrayLayer), 1};
   region.imageOffset = {0, 0, volume ? layer : 0};
   region.imageExtent = {static_cast<uint32_t>(size.x), static_cast<uint32_t>(size.y), 1};
-  readBack(pixels, [&](VkBuffer buffer) {
+  Reading reading = readBack(bytesOf(entry->desc.format, size.x, size.y), [&](VkBuffer buffer) {
     recordBarriers(c.commands, {before});
     vkCmdCopyImageToBuffer(c.commands, entry->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer, 1, &region);
     VkImageMemoryBarrier2 after = before;
@@ -627,10 +638,13 @@ std::vector<uint8_t> read(Texture texture, int level, int layer) {
     after.dstAccessMask = kReadAccess;
     recordBarriers(c.commands, {after});
   });
-  if (entry->format == VK_FORMAT_B8G8R8A8_UNORM)
-    for (size_t i = 0; i + 3 < pixels.size(); i += 4)
-      std::swap(pixels[i], pixels[i + 2]);
-  return pixels;
+  reading.blueFirst = entry->format == VK_FORMAT_B8G8R8A8_UNORM;
+  return reading;
+}
+
+std::vector<uint8_t> read(Texture texture, int level, int layer) {
+  Reading reading = startReading(texture, level, layer);
+  return finishReading(reading);
 }
 
 } // namespace gpu

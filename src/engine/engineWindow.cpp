@@ -64,17 +64,16 @@ void Engine::setWindowSize(int width, int height) {
     return;
   // The framebuffer follows from the event the system sends, which is read at the next frame: the scene's size is
   // right from here instead
-  int pixelWidth = 0, pixelHeight = 0;
-  SDL_GetWindowSizeInPixels(window.getWindow(), &pixelWidth, &pixelHeight);
-  m_systemManager.getSystem<RenderSystem>().getRenderer().setViewportSize(pixelWidth, pixelHeight);
+  window.onResize(m_systemManager.getSystem<RenderSystem>().getRenderer());
 }
 
 glm::ivec2 Engine::windowSize() { return m_systemManager.getSystem<WindowSystem>().getWindowSize(); }
 std::vector<glm::ivec2> Engine::resolutions() { return m_systemManager.getSystem<WindowSystem>().getResolutions(); }
 
 int Engine::addDecal(const DecalOptions &options) {
-  return m_systemManager.getSystem<RenderSystem>().decals().add(
-      options, m_componentManager, m_systemManager.getSystem<ResourceSystem>(), m_time.elapsed());
+  return m_systemManager.getSystem<RenderSystem>().decals().add(options, m_componentManager,
+                                                                m_systemManager.getSystem<ResourceSystem>(),
+                                                                m_systemManager.getSystem<RenderSystem>().shaderTime());
 }
 bool Engine::removeDecal(int id) { return m_systemManager.getSystem<RenderSystem>().decals().remove(id); }
 void Engine::clearDecals() { m_systemManager.getSystem<RenderSystem>().decals().clear(); }
@@ -97,9 +96,7 @@ void Engine::startWindow() {
     }
   }
   window.show();
-  int pixelWidth = 0, pixelHeight = 0;
-  SDL_GetWindowSizeInPixels(window.getWindow(), &pixelWidth, &pixelHeight);
-  m_systemManager.getSystem<RenderSystem>().getRenderer().setViewportSize(pixelWidth, pixelHeight);
+  window.onResize(m_systemManager.getSystem<RenderSystem>().getRenderer());
   m_windowShown = true;
 }
 

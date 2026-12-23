@@ -12,12 +12,13 @@
 #include "rendering/ibl.h"
 #include "rendering/lightProbes.h"
 #include "rendering/resources/material.h"
-#include "rendering/resources/shader.h"
 #include "systems/render/impostors.h"
 #include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
+#include "systems/render/sceneShaders.h"
 #include "systems/scene/navigationSystem.h"
 #include "testing.h"
+#include "texels.h"
 #include <algorithm>
 #include <chrono>
 #include <fstream>
@@ -39,30 +40,6 @@ std::string cubemapFile(const std::string &path, uint16_t value) {
   data.sh[0] = glm::vec3(static_cast<float>(value));
   CHECK(writeProbeFile(path, data));
   return path;
-}
-
-// The first texel of each cube after the sky's
-std::vector<uint16_t> cubesOf(Cubemaps &maps) {
-  glBindTexture(GL_TEXTURE_CUBE_MAP_ARRAY, maps.texture());
-  const int level = Ibl::kPrefilterLevels - 1;
-  GLint side = 0, layers = 0;
-  glGetTexLevelParameteriv(GL_TEXTURE_CUBE_MAP_ARRAY, level, GL_TEXTURE_WIDTH, &side);
-  glGetTexLevelParameteriv(GL_TEXTURE_CUBE_MAP_ARRAY, level, GL_TEXTURE_DEPTH, &layers);
-  std::vector<uint16_t> texels(static_cast<size_t>(side) * side * layers * 4);
-  glGetTexImage(GL_TEXTURE_CUBE_MAP_ARRAY, level, GL_RGBA, GL_HALF_FLOAT, texels.data());
-  std::vector<uint16_t> first;
-  for (int cube = Cubemaps::kFirstProbeLayer; cube < layers / 6; ++cube)
-    first.push_back(texels[static_cast<size_t>(side) * side * cube * 6 * 4]);
-  return first;
-}
-
-std::vector<uint8_t> texelsOf(GLuint texture, int level) {
-  glBindTexture(GL_TEXTURE_2D, texture);
-  GLint side = 0;
-  glGetTexLevelParameteriv(GL_TEXTURE_2D, level, GL_TEXTURE_WIDTH, &side);
-  std::vector<uint8_t> texels(static_cast<size_t>(side) * side * 4);
-  glGetTexImage(GL_TEXTURE_2D, level, GL_RGBA, GL_UNSIGNED_BYTE, texels.data());
-  return texels;
 }
 
 // The corners of every polygon of the map, in no order
@@ -103,56 +80,57 @@ TEST_CASE(spread_cubemaps_come_one_at_a_time_and_keep_their_cubes) {
       return maps.waitingCount() == 0;
     });
   };
-  const auto cubes = [&] {
-    std::vector<uint16_t> sorted = cubesOf(maps);
-    std::sort(sorted.begin(), sorted.end());
-    return sorted;
+  // The first texel of the last level of the cube each has
+  const auto cubesOf = [&](const std::vector<Entity> &entities) {
+    std::vector<uint16_t> texels;
+    for (Entity entity : entities)
+      texels.push_back(testing::texelsOf<uint16_t>(maps.reflections(entity), Ibl::kPrefilterLevels - 1).at(0));
+    return texels;
   };
   const Entity a = add(1), b = add(2), c = add(3);
   maps.update(components);
   CHECK(maps.waitingCount() > 0); // at best one of the three is in
   CHECK(settle());
-  CHECK_EQ(maps.layerCount(), 3);
-  CHECK(cubes() == std::vector<uint16_t>({kHalfOne + 1, kHalfOne + 2, kHalfOne + 3}));
+  CHECK_EQ(maps.count(), 3);
+  CHECK(cubesOf({a, b, c}) == std::vector<uint16_t>({kHalfOne + 1, kHalfOne + 2, kHalfOne + 3}));
   CHECK(maps.takePendingCaptures().empty());
   // Where each stands finds its own
   for (const Entity each : {a, b, c})
     CHECK(maps.select(engine.get<Transform>(each).position, 1.0f) != Cubemaps::kNone);
 
-  // One goes: nothing is sent again. Another comes: into its place.
-  int sent = maps.uploadCount();
+  // One goes, another comes: nothing else is sent again
+  const int sent = maps.uploadCount();
   engine.entity(b).destroy();
   maps.update(components);
-  CHECK_EQ(maps.layerCount(), 2);
+  CHECK_EQ(maps.count(), 2);
   CHECK_EQ(maps.uploadCount(), sent);
   CHECK_EQ(maps.select(glm::vec3(40, 0, 0), 1.0f), Cubemaps::kNone);
-  add(4);
+  const Entity d = add(4);
   CHECK(settle());
   CHECK_EQ(maps.uploadCount(), sent + 1);
-  CHECK_EQ(maps.totalLayerCount(), Cubemaps::kFirstProbeLayer + 3);
-  CHECK(cubes() == std::vector<uint16_t>({kHalfOne + 1, kHalfOne + 3, kHalfOne + 4}));
+  CHECK(cubesOf({a, c, d}) == std::vector<uint16_t>({kHalfOne + 1, kHalfOne + 3, kHalfOne + 4}));
 
-  // More than there is room for: the ones there go on lighting while a bigger array is filled
-  add(5);
-  add(6);
+  // The ones there go on lighting while more come
+  const Entity e = add(5), f = add(6);
   CHECK(waitFor([&] {
     maps.update(components);
-    CHECK(maps.layerCount() >= 3);
+    CHECK(maps.count() >= 3);
     return maps.waitingCount() == 0;
   }));
-  CHECK_EQ(maps.layerCount(), 5);
-  CHECK(cubes() == std::vector<uint16_t>({kHalfOne + 1, kHalfOne + 3, kHalfOne + 4, kHalfOne + 5, kHalfOne + 6}));
+  CHECK_EQ(maps.count(), 5);
+  CHECK(cubesOf({a, c, d, e, f}) ==
+        std::vector<uint16_t>({kHalfOne + 1, kHalfOne + 3, kHalfOne + 4, kHalfOne + 5, kHalfOne + 6}));
 
   // Hidden and shown again, and one that goes while its file is being read
   engine.getComponentManager().addInPlace<Hidden>(a);
   maps.update(components);
-  CHECK_EQ(maps.layerCount(), 4);
+  CHECK_EQ(maps.count(), 4);
   engine.getComponentManager().removeComponent<Hidden>(a);
   const Entity brief = add(7);
   maps.update(components);
   engine.entity(brief).destroy();
   CHECK(settle());
-  CHECK_EQ(maps.layerCount(), 5);
+  CHECK_EQ(maps.count(), 5);
 
   // A file that is not there: a capture is asked for, as when nothing is spread
   const Entity unbaked = add(8);
@@ -169,7 +147,7 @@ TEST_CASE(spread_cubemaps_come_one_at_a_time_and_keep_their_cubes) {
   CHECK(maps.takePendingCaptures() == std::vector<Entity>{cleared} || maps.data(cleared) != nullptr);
   engine.entity(cleared).destroy();
 
-  // Not spread any more, with a bigger array half filled: all at once, and no room kept
+  // Not spread any more, with some on their way: all at once
   const Entity extra = add(11), another = add(12);
   maps.update(components);
   maps.update(components);
@@ -177,76 +155,13 @@ TEST_CASE(spread_cubemaps_come_one_at_a_time_and_keep_their_cubes) {
   engine.entity(extra).destroy();
   engine.entity(another).destroy();
   engine.entity(c).destroy();
-  add(9);
+  const Entity last = add(9);
   maps.update(components);
   CHECK_EQ(maps.waitingCount(), 0);
-  CHECK_EQ(maps.layerCount(), 5);
-  CHECK(cubes() == std::vector<uint16_t>({kHalfOne + 1, kHalfOne + 4, kHalfOne + 5, kHalfOne + 6, kHalfOne + 9}));
-  CHECK_EQ(glGetError(), GLenum(GL_NO_ERROR));
+  CHECK_EQ(maps.count(), 5);
+  CHECK(cubesOf({a, d, e, f, last}) ==
+        std::vector<uint16_t>({kHalfOne + 1, kHalfOne + 4, kHalfOne + 5, kHalfOne + 6, kHalfOne + 9}));
   maps.shutdown();
-}
-
-TEST_CASE(spread_cubemaps_keep_the_sky_when_the_array_grows) {
-  // The sky's layers are written into a bigger array when it is made, before probes are queued for it
-  const std::string dir = testing::tempDir("spread_cubemap_sky");
-  Cubemaps maps;
-  maps.setSpread(true);
-  ComponentManager &components = engine.getComponentManager();
-  constexpr uint16_t kIrradiance = kHalfOne + 40, kReflection = kHalfOne + 80;
-  const std::vector<uint16_t> irradiance(static_cast<size_t>(Ibl::kIrradianceSize) * Ibl::kIrradianceSize * 18,
-                                         kIrradiance);
-  GLuint reflections = 0;
-  glGenTextures(1, &reflections);
-  glBindTexture(GL_TEXTURE_CUBE_MAP, reflections);
-  for (int level = 0; level < Ibl::kPrefilterLevels; ++level) {
-    const int side = Ibl::kPrefilterSize >> level;
-    const std::vector<uint16_t> face(static_cast<size_t>(side) * side * 4, kReflection);
-    for (int f = 0; f < 6; ++f)
-      glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + f, level, GL_RGBA16F, side, side, 0, GL_RGBA, GL_HALF_FLOAT,
-                   face.data());
-  }
-  glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAX_LEVEL, Ibl::kPrefilterLevels - 1);
-  maps.setSky(&irradiance, reflections, 1);
-  const auto add = [&](int number) {
-    const Entity entity = engine.entities()
-                              .create("Cubemap")
-                              .withTransform(glm::vec3(20.0f * static_cast<float>(number), 0, 0), glm::vec3(0))
-                              .withComponent<Cubemap>()
-                              .build();
-    engine.get<Cubemap>(entity).bakedPath =
-        cubemapFile(dir + "/" + std::to_string(number) + ".probe", static_cast<uint16_t>(kHalfOne + number));
-  };
-  // The first texel of a layer's first face at a level
-  const auto texelOf = [&](int layer, int level) {
-    glBindTexture(GL_TEXTURE_CUBE_MAP_ARRAY, maps.texture());
-    GLint side = 0, layers = 0;
-    glGetTexLevelParameteriv(GL_TEXTURE_CUBE_MAP_ARRAY, level, GL_TEXTURE_WIDTH, &side);
-    glGetTexLevelParameteriv(GL_TEXTURE_CUBE_MAP_ARRAY, level, GL_TEXTURE_DEPTH, &layers);
-    std::vector<uint16_t> texels(static_cast<size_t>(side) * side * layers * 4);
-    glGetTexImage(GL_TEXTURE_CUBE_MAP_ARRAY, level, GL_RGBA, GL_HALF_FLOAT, texels.data());
-    return texels[static_cast<size_t>(side) * side * layer * 6 * 4];
-  };
-  const auto settle = [&] {
-    return waitFor([&] {
-      maps.update(components);
-      return maps.waitingCount() == 0;
-    });
-  };
-  add(1);
-  CHECK(settle());
-  CHECK_EQ(texelOf(Cubemaps::kSkyLayer, Cubemaps::kSkyLevel), kIrradiance);
-  CHECK_EQ(texelOf(Cubemaps::kSkyReflectionLayer, 0), kReflection);
-  const int before = maps.totalLayerCount();
-  add(2);
-  add(3);
-  CHECK(settle());
-  CHECK(maps.totalLayerCount() > before); // a bigger array took over
-  CHECK_EQ(texelOf(Cubemaps::kSkyLayer, Cubemaps::kSkyLevel), kIrradiance);
-  CHECK_EQ(texelOf(Cubemaps::kSkyReflectionLayer, 0), kReflection);
-  CHECK(cubesOf(maps) == std::vector<uint16_t>({kHalfOne + 1, kHalfOne + 2, kHalfOne + 3}));
-  CHECK_EQ(glGetError(), GLenum(GL_NO_ERROR));
-  maps.shutdown();
-  glDeleteTextures(1, &reflections);
 }
 
 TEST_CASE(spread_light_probes_are_read_on_another_thread) {
@@ -292,10 +207,13 @@ TEST_CASE(spread_impostor_pictures_are_the_same) {
     ResourceSystem &resources = engine.getSystemManager().getSystem<ResourceSystem>();
     Renderer &renderer = engine.getSystemManager().getSystem<RenderSystem>().getRenderer();
     const Model &model = engine.get<Model>(ship.id());
-    Shader &shader = resources.getShader(resources.litVariant(LitVariant::ImpostorCapture));
+    SceneShaders shaders;
+    const Shader &shader = shaders.get(SceneShader::ImpostorPictures);
     Impostors atOnce, spread;
     atOnce.beginFrame();
-    const Impostors::Atlas *expected = atOnce.captureNow(model, shader, renderer, resources);
+    atOnce.request(model, resources, 0, true);
+    CHECK(atOnce.captureWanted(shader, renderer, resources));
+    const Impostors::Atlas *expected = atOnce.request(model, resources, 0, true);
     CHECK(expected != nullptr);
     spread.setSpread(true);
     int frames = 0;
@@ -307,7 +225,7 @@ TEST_CASE(spread_impostor_pictures_are_the_same) {
         return true;
       CHECK(spread.hasWanted());
       spread.captureWanted(shader, renderer, resources);
-      glFlush(); // as showing a frame does
+      gpu::finish(); // a frame ends
       ++frames;
       return false;
     }));
@@ -316,10 +234,10 @@ TEST_CASE(spread_impostor_pictures_are_the_same) {
     if (!expected || !atlas)
       return;
     for (int level = 0; level <= Impostors::kMaxLevel; ++level) {
-      CHECK(texelsOf(atlas->color, level) == texelsOf(expected->color, level));
-      CHECK(texelsOf(atlas->surface, level) == texelsOf(expected->surface, level));
+      CHECK(testing::texelsOf<uint8_t>(atlas->color, level) == testing::texelsOf<uint8_t>(expected->color, level));
+      CHECK(testing::texelsOf<uint8_t>(atlas->surface, level) == testing::texelsOf<uint8_t>(expected->surface, level));
     }
-    CHECK_EQ(atlas->emission != 0, expected->emission != 0);
+    CHECK_EQ(static_cast<bool>(atlas->emission), static_cast<bool>(expected->emission));
     CHECK_EQ(atlas->roughness, expected->roughness);
     CHECK_EQ(atlas->metallic, expected->metallic);
     CHECK_EQ(atlas->occlusion, expected->occlusion);
@@ -340,10 +258,6 @@ TEST_CASE(spread_impostor_pictures_are_the_same) {
     CHECK(changed.captureWanted(shader, renderer, resources));
     changed.clear(); // in the middle
     CHECK(!changed.hasWanted());
-    CHECK_EQ(glGetError(), GLenum(GL_NO_ERROR));
-    atOnce.shutdown();
-    spread.shutdown();
-    changed.shutdown();
   });
 }
 

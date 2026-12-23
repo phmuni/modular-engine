@@ -115,7 +115,6 @@ TEST_CASE(cubemap_in_a_dark_room_darkens_a_metal_sphere) {
     CHECK_EQ(engine.cubemapCount(), 1);
     CHECK_EQ(engine.cubemapCaptures(), 1);
     CHECK(!engine.entity(engine.find("Probe").id()).isCubemapStale());
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
     engine.entity(engine.find("Probe").id()).destroy();
   });
   shoot(engine, steps, dir, "removed", shots); // 2: and bright again once it is gone
@@ -302,13 +301,11 @@ TEST_CASE(cubemaps_follow_their_additive_scene) {
   steps.step(3, [&engine]() {
     CHECK_EQ(engine.cubemapCount(), 1);
     CHECK_EQ(engine.cubemapCaptures(), 1); // its file does not exist: captured at load
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });
   steps.step(0, [&engine, room]() { CHECK(engine.unloadScene(room)); });
   steps.step(3, [&engine]() {
     CHECK_EQ(engine.cubemapCount(), 0);
     CHECK(!engine.find("Room Probe").valid());
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });
   steps.step(0, [&engine, room]() { engine.loadSceneAdditive(room); });
   steps.until([&engine]() { return !engine.isLoadingScene(); }, "the probe room again", 300);
@@ -462,8 +459,5 @@ TEST_CASE(cubemap_editor_panel_draws) {
     if (const char *path = std::getenv("KEEP_TEST_SCREENSHOT"))
       engine.captureScreenshot(path, 0.0f, false);
   });
-  steps.step(3, [&engine]() {
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
-    engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false);
-  });
+  steps.step(3, [&engine]() { engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false); });
 }

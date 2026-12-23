@@ -1,6 +1,6 @@
 #pragma once
 // The lighting bake's calculation (see Engine::bakeLighting): a path tracer on the CPU, over a copy of the scene's
-// static triangles and lights, on as many threads as the machine has. It knows nothing of OpenGL or of entities.
+// static triangles and lights, on as many threads as the machine has. It knows nothing of the GPU or of entities.
 //
 // It fills two kinds of thing: lightmaps (for each texel of a surface: the light reaching it, the direction most of it
 // comes from, and which lights its shadows leave) and grids of light probes (for each point: the light reaching it from

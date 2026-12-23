@@ -1,16 +1,17 @@
-#version 410 core
-// Shows the SSR result alone (reflected radiance times confidence) over the Game view for tuning in the editor.
+#version 460
+// The screen-space reflections alone, for tuning them in the editor
 
-in vec2 TexCoords;
-out vec4 FragColor;
+#include "textures.glsl"
 
-uniform sampler2D ssrTexture;
+layout(location = 0) in vec2 uv;
+layout(location = 0) out vec4 outColor;
+
+layout(push_constant, scalar) uniform Push {
+  Texture image;
+} push;
 
 void main() {
-    vec4 ssr = texture(ssrTexture, TexCoords);
-    vec3 color = max(ssr.rgb * ssr.a, vec3(0.0));
-    // Simple Reinhard tone map and sRGB curve so HDR reflected radiance is readable
-    color = color / (vec3(1.0) + color);
-    color = pow(color, vec3(1.0 / 2.2));
-    FragColor = vec4(color, 1.0);
+  const vec4 found = texture(sampler2DOf(push.image), uv);
+  const vec3 color = max(found.rgb * found.a, vec3(0.0));
+  outColor = vec4(pow(color / (1.0 + color), vec3(1.0 / 2.2)), 1.0);
 }

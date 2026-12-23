@@ -1,13 +1,14 @@
-// Game UI system implementation on RmlUi's reference SDL platform and OpenGL 3 renderer backends.
+// Game UI system implementation, on RmlUi's own SDL platform and the engine's renderer for it (uiRenderer.h).
 
 #include "systems/ui/gameUISystem.h"
 
 #include "foundation/config.h"
 #include "foundation/logger.h"
+#include "rendering/renderer.h"
+#include "systems/ui/uiRenderer.h"
 #include <RmlUi/Core.h>
 #include <RmlUi/Debugger.h>
 #include <RmlUi_Platform_SDL.h>
-#include <RmlUi_Renderer_GL3.h>
 #include <algorithm>
 
 namespace {
@@ -50,7 +51,7 @@ bool isKeyEvent(Uint32 type) {
 struct GameUISystem::Impl {
   SDL_Window *window = nullptr;
   std::unique_ptr<LoggingSystemInterface> system;
-  std::unique_ptr<RenderInterface_GL3> renderer;
+  std::unique_ptr<UiRenderer> renderer;
   Rml::Context *context = nullptr;
   bool debuggerVisible = false;
   ViewRect view;
@@ -59,8 +60,8 @@ struct GameUISystem::Impl {
 GameUISystem::GameUISystem(SDL_Window *window) : m_impl(std::make_unique<Impl>()) {
   auto &impl = *m_impl;
   impl.window = window;
-  impl.renderer = std::make_unique<RenderInterface_GL3>();
-  if (!*impl.renderer) {
+  impl.renderer = std::make_unique<UiRenderer>();
+  if (!impl.renderer->isValid()) {
     LOG_E("[GameUI] Could not create the RmlUi renderer; game UI disabled");
     impl.renderer.reset();
     return;
@@ -182,38 +183,14 @@ void GameUISystem::setView(const ViewRect &view) {
     impl.context->SetDimensions(Rml::Vector2i(width, height));
 }
 
-void GameUISystem::render() {
+void GameUISystem::render(Renderer &renderer) {
   auto &impl = *m_impl;
   if (!impl.context)
     return;
-  int width = 0, height = 0, windowHeight = 0;
-  SDL_GetWindowSizeInPixels(impl.window, &width, &windowHeight);
-  height = windowHeight;
-  if (impl.view.active) {
-    width = impl.view.width;
-    height = impl.view.height;
-  }
-  if (impl.context->GetDimensions() != Rml::Vector2i(width, height))
-    impl.context->SetDimensions(Rml::Vector2i(width, height));
-
-  // Nothing on screen (no document shown, e.g. no game UI and the debugger closed): skip the frame. The GL3 backend
-  // otherwise still clears its own multisampled layer and blits it over the scene, and that blit makes the driver
-  // submit the frame's GPU work early: about 1 ms a frame on macOS, for nothing. The debugger's hook document is
-  // always "visible" but draws nothing, so it does not count.
-  bool anyVisible = false;
-  for (int i = 0; i < impl.context->GetNumDocuments() && !anyVisible; ++i) {
-    Rml::ElementDocument *document = impl.context->GetDocument(i);
-    anyVisible = document->IsVisible() && document->GetId() != "rmlui-debug-hook";
-  }
-  if (!anyVisible)
-    return;
-
-  // The renderer saves the engine's GL state here and restores it in EndFrame
-  if (impl.view.active)
-    impl.renderer->SetViewport(width, height, impl.view.x, windowHeight - impl.view.y - impl.view.height);
-  else
-    impl.renderer->SetViewport(width, height);
-  impl.renderer->BeginFrame();
+  const ViewRect view = renderer.viewRect();
+  if (impl.context->GetDimensions() != Rml::Vector2i(view.width, view.height))
+    impl.context->SetDimensions(Rml::Vector2i(view.width, view.height));
+  impl.renderer->begin(renderer);
   impl.context->Render();
-  impl.renderer->EndFrame();
+  impl.renderer->end();
 }

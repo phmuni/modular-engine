@@ -22,7 +22,7 @@ const ProfileEntry *rowAt(const std::vector<ProfileEntry> &rows, const std::stri
 } // namespace
 
 TEST_CASE(profiler_scopes_nest_and_a_child_is_within_its_parent) {
-  Profiler profiler(false); // no GL in this one
+  Profiler profiler;
   profiler.setEnabled(true);
   for (int frame = 0; frame < 3; ++frame) {
     profiler.beginFrame();
@@ -67,7 +67,7 @@ TEST_CASE(profiler_scopes_nest_and_a_child_is_within_its_parent) {
 }
 
 TEST_CASE(profiler_the_same_name_in_a_scope_adds_up_and_two_parents_make_two_rows) {
-  Profiler profiler(false);
+  Profiler profiler;
   profiler.setEnabled(true);
   profiler.beginFrame();
   for (int i = 0; i < 3; ++i) {
@@ -88,7 +88,7 @@ TEST_CASE(profiler_the_same_name_in_a_scope_adds_up_and_two_parents_make_two_row
 }
 
 TEST_CASE(profiler_average_converges_on_a_known_sleep) {
-  Profiler profiler(false);
+  Profiler profiler;
   profiler.setEnabled(true);
   for (int frame = 0; frame < 40; ++frame) {
     profiler.beginFrame();
@@ -121,7 +121,7 @@ TEST_CASE(profiler_average_converges_on_a_known_sleep) {
 }
 
 TEST_CASE(profiler_idle_time_is_in_the_tree_but_not_in_the_work) {
-  Profiler profiler(false);
+  Profiler profiler;
   profiler.setEnabled(true);
   profiler.beginFrame();
   {
@@ -142,7 +142,7 @@ TEST_CASE(profiler_idle_time_is_in_the_tree_but_not_in_the_work) {
 }
 
 TEST_CASE(profiler_disabled_records_nothing_and_costs_next_to_nothing) {
-  Profiler profiler(false);
+  Profiler profiler;
   CHECK(!profiler.enabled());
   profiler.beginFrame();
   const auto start = std::chrono::steady_clock::now();
@@ -161,7 +161,7 @@ TEST_CASE(profiler_disabled_records_nothing_and_costs_next_to_nothing) {
 }
 
 TEST_CASE(profiler_a_scope_left_out_of_order_does_not_break_the_next_frame) {
-  Profiler profiler(false);
+  Profiler profiler;
   profiler.setEnabled(true);
   profiler.beginFrame();
   ProfileScope outer("outer", false, false, profiler);
@@ -220,8 +220,8 @@ TEST_CASE(profiler_engine_frames_have_the_stages_and_the_main_gpu_passes) {
     const std::vector<ProfileEntry> rows = engine.profile();
     for (const char *path :
          {"frame", "frame/update", "frame/update/physics", "frame/update/scripts", "frame/render", "frame/render/scene",
-          "frame/render/scene/opaque", "frame/render/scene/sky", "frame/render/post", "frame/render/post/composite",
-          "frame/render/game ui", "frame/render/editor draw", "frame/swap"}) {
+          "frame/render/scene/opaque", "frame/render/post", "frame/render/post/composite", "frame/render/game ui",
+          "frame/render/editor draw", "frame/swap"}) {
       const ProfileEntry *row = rowAt(rows, path);
       CHECK(row != nullptr);
       if (!row)

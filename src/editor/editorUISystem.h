@@ -8,6 +8,7 @@
 #include "editor/assetHistory.h"
 #include "editor/editorView.h"
 #include "editor/frameStats.h"
+#include "editor/imguiRenderer.h"
 #include "editor/materialFiles.h"
 #include "editor/prefabTools.h"
 #include "editor/profilerPanel.h"
@@ -36,6 +37,7 @@ class EntityManager;
 class SystemManager;
 class ComponentManager;
 class Engine;
+class Renderer;
 class SceneSystem;
 class SceneSerializer;
 class ResourceSystem;
@@ -65,13 +67,13 @@ public:
   // Drops the entities that no longer exist (after undo, Stop or loading a scene)
   void pruneSelection(const EntityManager &entityManager);
 
-  EditorUISystem(SDL_Window *window, SDL_GLContext glContext);
+  explicit EditorUISystem(SDL_Window *window);
 
   void beginFrame(Engine &engine);
   void update(SystemManager &systemManager);
   void render(Engine &engine, EntityManager &entityManager, SystemManager &systemManager,
               ComponentManager &componentManager);
-  void endFrame();
+  void endFrame(Renderer &renderer);
 
   // The game view: where the game is drawn in the window. With the editor open it is the content of the docked "Game"
   // panel (updated by beginFrame); closed, or maximized (Shift+Space, Tab), it is the whole window.
@@ -342,6 +344,7 @@ private:
   void drawFarModel(Engine &engine, Entity entity, struct FarModel &far);
   void createFarModel(Engine &engine, SystemManager &systemManager, Entity group, const std::string &scenePath);
   std::vector<Entity> m_farModelHighlight;
+  std::unique_ptr<ImGuiRenderer> m_imgui;
   std::unique_ptr<MaterialPreview> m_materialPreview; // made the first time a preview is shown
   // A material's preview image (`side` across, flipped the right way); hovering it shows it larger. Nothing while the
   // first one is drawn.
@@ -499,7 +502,7 @@ private:
   // not one of those
   bool assignAssetToEntity(Engine &engine, ComponentManager &componentManager, Entity entity, const std::string &asset);
   // A model or a prefab placed at `point`, selected. On a surface (its normal given) it rests there (restOnSurface).
-  Entity placeAsset(Engine &engine, SystemManager &systemManager, const std::string &asset, const glm::vec3 &point,
+  Entity placeAsset(Engine &engine, const std::string &asset, const glm::vec3 &point,
                     const std::optional<glm::vec3> &surfaceNormal);
   void requestSceneLoad(Engine &engine, const std::string &asset);
   SceneDialogs m_scenes{*this, m_assetHistory, m_assets};
@@ -517,7 +520,7 @@ private:
   bool renderParticleInspector(Entity entity, ComponentManager &componentManager);
   struct ModelInspector; // modelInspector.cpp
   bool renderModelInspector(Engine &engine, Entity entity, ComponentManager &componentManager,
-                            ResourceSystem &resourceSystem, RenderSystem &renderSystem, SDL_Window *window);
+                            ResourceSystem &resourceSystem, SDL_Window *window);
   // Inline rename in Scene Explorer (Enter or right-click > Rename)
   Entity m_renamingEntity = -1;
   bool m_renameFocus = false;

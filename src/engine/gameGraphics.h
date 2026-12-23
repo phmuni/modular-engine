@@ -163,7 +163,6 @@ private:
   void start() { apply(m_config); }
   void beginFrame(); // before the frame is drawn: picks its draw scale and starts timing it
   void endFrame();
-  void shutdown() { m_frameTimer.shutdown(); }
 
   Engine &m_engine;
   AntialiasingSettings m_config; // from configure() before the engine started

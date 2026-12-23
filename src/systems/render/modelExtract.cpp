@@ -114,9 +114,8 @@ ExtractResult extractModel(ResourceSystem &resources, const std::string &modelPa
     return result;
   }
 
-  const uint32_t defaultShader = resources.getMaterial(0).getShaderHandle();
   // The resolved path is the key scenes load models by, so an instance already in the scene shares this mesh
-  const ModelLoadResult loaded = resources.loadModel(EngineConfig::resolveAsset(modelPath), defaultShader);
+  const ModelLoadResult loaded = resources.loadModel(EngineConfig::resolveAsset(modelPath));
   const Mesh &mesh = resources.getMesh(loaded.meshHandle);
   const auto &mtlMats = mesh.getMtlMaterials();
   const std::string baseDir(mesh.getBaseDir());

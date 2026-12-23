@@ -1,6 +1,8 @@
 // Textures, buffers, frames and the shader compiler
 
+#include "gpu/owned.h"
 #include "gpuTests.h"
+#include <type_traits>
 
 using namespace gpuTests;
 
@@ -205,6 +207,51 @@ GPU_TEST(numbers_are_used_again_once_the_gpu_is_done) {
   gpu::destroy(third);
 }
 
+// The handle of a temporary would be of a texture that is gone
+static_assert(std::is_convertible_v<const gpu::OwnedTexture &, gpu::Texture>);
+static_assert(!std::is_convertible_v<gpu::OwnedTexture, gpu::Texture>);
+
+GPU_TEST(owned_textures_go_with_their_owner) {
+  const gpu::Texture made = target(2, 2);
+  gpu::OwnedTexture owner = made;
+  gpu::OwnedTexture other = std::move(owner);
+  CHECK(!owner);
+  CHECK(other.get() == made);
+  gpu::Texture kept = other.release();
+  CHECK(!other);
+  uploadColor(kept, 2, kGreenBytes);
+  CHECK_EQ(pixel(kept, 0, 0), kGreen); // still there
+  other = kept;
+  other = target(2, 2); // `kept` goes
+  gpu::finish();
+  gpu::endFrame();
+  gpu::endFrame();
+  gpu::endFrame();
+  gpu::OwnedTexture again = target(2, 2);
+  CHECK_EQ(again.get().id, made.id);
+}
+
+GPU_TEST(copies_between_levels_and_layers) {
+  gpu::TextureDesc desc;
+  desc.width = desc.height = 4;
+  desc.levels = 3;
+  desc.target = true;
+  const gpu::OwnedTexture from = gpu::createTexture(desc);
+  uploadColor(from, 4, kRedBytes, 0);
+  uploadColor(from, 2, kGreenBytes, 1);
+  uploadColor(from, 1, kBlueBytes, 2);
+  desc.kind = gpu::TextureKind::Array;
+  desc.levels = 1;
+  desc.layers = 3;
+  desc.width = desc.height = 3;
+  const gpu::OwnedTexture to = gpu::createTexture(desc);
+  for (int level = 0; level < 3; ++level)
+    gpu::copy(from, to, gpu::Filter::Nearest, level, level);
+  CHECK_EQ(pixel(to, 2, 2, 0, 0), kRed);
+  CHECK_EQ(pixel(to, 2, 2, 0, 1), kGreen);
+  CHECK_EQ(pixel(to, 0, 0, 0, 2), kBlue);
+}
+
 GPU_TEST(compressed_textures) {
   if (!gpu::limits().compressedTextures)
     return;
@@ -277,6 +324,30 @@ GPU_TEST(frame_memory_outlives_a_finish) {
   CHECK(large.data != nullptr);
 }
 
+GPU_TEST(reading_does_not_have_to_wait) {
+  gpu::TextureDesc desc;
+  desc.kind = gpu::TextureKind::Array;
+  desc.layers = 2;
+  desc.target = true;
+  gpu::Texture texture = gpu::createTexture(desc), copied = gpu::createTexture(desc);
+  gpu::Target target{texture};
+  target.clear = {0.0f, 1.0f, 0.0f, 1.0f};
+  gpu::beginPass({{target}, {}, "green"});
+  gpu::endPass();
+  gpu::copy(texture, copied, gpu::Filter::Nearest, 1);
+  gpu::Reading first = gpu::startReading(copied, 0, 0), second = gpu::startReading(copied, 0, 1);
+  CHECK(!gpu::isDone(second.work));
+  for (int i = 0; i < 4; ++i)
+    gpu::endFrame();
+  CHECK(gpu::isDone(second.work));
+  CHECK(gpu::finishReading(second) == (std::vector<uint8_t>{0, 255, 0, 255}));
+  CHECK(!second);
+  CHECK(gpu::finishReading(second).empty());
+  CHECK(gpu::finishReading(first) == (std::vector<uint8_t>{0, 0, 0, 0}));
+  gpu::destroy(texture);
+  gpu::destroy(copied);
+}
+
 GPU_TEST(work_is_known_to_be_done) {
   const uint64_t work = gpu::recorded();
   CHECK(!gpu::isDone(work));
@@ -320,4 +391,18 @@ GPU_TEST(shader_errors_name_the_file_and_line) {
   CHECK_EQ(compiled.errors.substr(0, 12), std::string("main.frag:3:"));
   source.text = "#version 460\n#include \"nowhere.glsl\"\nvoid main() {}\n";
   CHECK(gpu::compileShader(source, include, false).spirv.empty());
+}
+
+GPU_TEST(a_file_goes_into_a_shader_once) {
+  const auto include = [](const std::string &name, std::string &text) {
+    text = name == "numbers.glsl" ? "const float half_ = 0.5;\n"
+                                  : "#include \"numbers.glsl\"\nconst float whole = half_ * 2.0;\n";
+    return true;
+  };
+  const gpu::ShaderSource source{gpu::Stage::Fragment,
+                                 "main.frag",
+                                 "#version 460\n#include \"numbers.glsl\"\n#include \"both.glsl\"\n"
+                                 "layout(location = 0) out vec4 color;\nvoid main() { color = vec4(whole); }\n",
+                                 {}};
+  CHECK_EQ(gpu::compileShader(source, include, false).errors, std::string());
 }

@@ -217,10 +217,7 @@ TEST_CASE(area_sky_none_costs_nothing) {
     makeMetalBall(engine, glm::vec3(0.0f, 2.0f, 0.0f));
     engine.camera().lookAt(glm::vec3(0.0f, 2.0f, 7.0f), glm::vec3(0.0f, 2.0f, 0.0f));
   });
-  steps.step(3, [&engine, shotPlain] {
-    CHECK_EQ(renderOf(engine).cubemaps().totalLayerCount(), 4);
-    engine.captureScreenshot(shotPlain, 0.0f, false);
-  });
+  steps.step(3, [&engine, shotPlain] { engine.captureScreenshot(shotPlain, 0.0f, false); });
   steps.step(2, [&engine, mainFile, areaFile] {
     SceneWorld world = makeSingleAreaWorld(areaFile, glm::vec3(-5.0f, -5.0f, -5.0f), glm::vec3(5.0f, 10.0f, 10.0f),
                                            4.0f, std::string());
@@ -228,10 +225,7 @@ TEST_CASE(area_sky_none_costs_nothing) {
     world.areas[0].environment.skyColor = glm::vec3(0.2f, 0.3f, 0.4f);
     CHECK(engine.editing().setSceneWorld(mainFile, world));
   });
-  steps.step(3, [&engine, shotArea] {
-    CHECK_EQ(renderOf(engine).cubemaps().totalLayerCount(), 4);
-    engine.captureScreenshot(shotArea, 0.0f, false);
-  });
+  steps.step(3, [&engine, shotArea] { engine.captureScreenshot(shotArea, 0.0f, false); });
   steps.step(2, [shotPlain, shotArea] {
     const Picture a = readPicture(shotPlain);
     const Picture b = readPicture(shotArea);

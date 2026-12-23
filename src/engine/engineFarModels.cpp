@@ -11,7 +11,7 @@
 #include "rendering/farModelBaker.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
-#include "systems/render/renderSystem.h"
+#include "rendering/resources/texturePicture.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/sceneSerializer.h"
 #include "systems/scene/transformSystem.h"
@@ -45,32 +45,9 @@ void mix(uint64_t &hash, const void *data, size_t size) {
 }
 
 // A texture as it is stored, at a size that a far model has use for
-FarModelSource::Image readTexture(GLuint texture) {
-  FarModelSource::Image image;
-  GLint previous = 0, first = 0, last = 0;
-  glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
-  glBindTexture(GL_TEXTURE_2D, texture);
-  glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, &first);
-  glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, &last);
-  int level = -1;
-  for (int i = first; i <= std::min(last, 16); ++i) {
-    GLint width = 0, height = 0;
-    glGetTexLevelParameteriv(GL_TEXTURE_2D, i, GL_TEXTURE_WIDTH, &width);
-    glGetTexLevelParameteriv(GL_TEXTURE_2D, i, GL_TEXTURE_HEIGHT, &height);
-    if (width <= 0 || height <= 0)
-      break;
-    level = i;
-    image.width = width;
-    image.height = height;
-    if (std::max(width, height) <= 512)
-      break;
-  }
-  if (level >= 0) {
-    image.pixels.resize(static_cast<size_t>(image.width) * image.height);
-    glGetTexImage(GL_TEXTURE_2D, level, GL_RGBA, GL_UNSIGNED_BYTE, image.pixels.data());
-  }
-  glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
-  return image;
+FarModelSource::Image imageOfTexture(gpu::Texture texture) {
+  TexturePicture picture = readPicture(texture, 512);
+  return {picture.width, picture.height, std::move(picture.pixels)};
 }
 } // namespace
 
@@ -188,11 +165,11 @@ bool EngineEditing::startFarModelBake(Entity entity) {
   source.detail = far.detail;
   source.textureSize = far.textureSize;
 
-  std::map<GLuint, int> images;
-  const auto imageOf = [&](GLuint texture) {
+  std::map<gpu::Texture, int> images;
+  const auto imageOf = [&](gpu::Texture texture) {
     const auto [found, added] = images.try_emplace(texture, -1);
     if (added) {
-      FarModelSource::Image image = readTexture(texture);
+      FarModelSource::Image image = imageOfTexture(texture);
       if (!image.pixels.empty()) {
         found->second = static_cast<int>(source.images.size());
         source.images.push_back(std::move(image));
@@ -326,7 +303,7 @@ bool Engine::finishFarModelBake() {
   const std::string before = far.bakedPath;
   far.bakedPath = bake->path;
   far.bakedHash = bake->hash;
-  const ModelLoadResult loaded = resources.loadModel(EngineConfig::resolveAsset(bake->path), m_baseShaderHandle);
+  const ModelLoadResult loaded = resources.loadModel(EngineConfig::resolveAsset(bake->path));
   Model model(loaded.meshHandle, loaded.materialHandles);
   model.staticMode = StaticMode::No; // a bake of the lighting has what it stands for
   model.occluder = OccluderMode::Never;
@@ -334,7 +311,6 @@ bool Engine::finishFarModelBake() {
   if (has<Model>(entity))
     m_componentManager.removeComponent<Model>(entity);
   m_componentManager.addInPlace<Model>(entity) = std::move(model);
-  m_systemManager.getSystem<RenderSystem>().markBatchesDirty();
   m_editing.contentsChanged();
   if (undoable)
     m_editing.endCheckpoint();

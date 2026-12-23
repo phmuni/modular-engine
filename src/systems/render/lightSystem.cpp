@@ -11,6 +11,7 @@
 #include "rendering/lightFlicker.h"
 #include <algorithm>
 #include <cmath>
+#include <glm/gtc/constants.hpp>
 
 namespace {
 struct Candidate {
@@ -21,7 +22,7 @@ struct Candidate {
   float range;
   float importance;
   int slot = -1;
-  float mask = -1.0f;      // Lightmaps::LightState
+  int mask = -1;           // Lightmaps::LightState
   float brightness = 1.0f; // lightBrightness
 };
 
@@ -29,15 +30,20 @@ float brightnessOf(const Light &light) {
   return std::max(light.color.x, std::max(light.color.y, light.color.z)) * light.intensity;
 }
 
-GpuLight pack(const Light &light, const glm::vec3 &position, const glm::vec3 &direction, float range, int slot,
-              float mask, float brightness) {
-  GpuLight gpu;
-  gpu.data[0] = glm::vec4(position, range);
-  gpu.data[1] = glm::vec4(light.color, light.intensity * brightness);
-  gpu.data[2] = glm::vec4(direction, 0.0f);
-  gpu.data[3] = glm::vec4(mask, 0.0f, 0.0f, static_cast<float>(light.type));
-  gpu.data[4] = glm::vec4(light.cutOff, light.outerCutOff, light.shadowRange, static_cast<float>(slot));
-  return gpu;
+// What the shaders are given of a light, but for its radiance and its place in the shadow maps
+shaders::LightData pack(const Light &light, const glm::vec3 &position, const glm::vec3 &direction, int mask) {
+  shaders::LightData data;
+  data.position = position;
+  data.inverseRange = 1.0f / std::max(light.range, 1e-4f);
+  data.toLight = -glm::normalize(direction); // authored at any length but zero
+  if (light.type == LightType::Spot) {
+    // From 0 at the outer angle's cosine to 1 at the inner one's
+    data.coneScale = 1.0f / std::max(light.cutOff - light.outerCutOff, 1e-4f);
+    data.coneOffset = -light.outerCutOff * data.coneScale;
+  }
+  data.shadowFar = light.shadowRange;
+  data.bakedShadow = mask;
+  return data;
 }
 
 bool intersectsSphere(const glm::vec4 *planes, const glm::vec3 &center, float radius) {
@@ -49,6 +55,10 @@ bool intersectsSphere(const glm::vec4 *planes, const glm::vec3 &center, float ra
   return true;
 }
 } // namespace
+
+glm::vec3 LightSystem::radianceOf(const glm::vec3 &color, float intensity) const {
+  return (m_gammaCorrect ? glm::pow(glm::max(color, 0.0f), glm::vec3(2.2f)) : color) * intensity * glm::pi<float>();
+}
 
 void LightSystem::createLight(Entity entity) { m_lights.push_back(entity); }
 
@@ -124,12 +134,13 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
   if (sun != -1) {
     const Light &light = componentManager.get<Light>(sun);
     const Transform *place = componentManager.tryGet<Transform>(sun);
-    const float mask =
+    const int mask =
         m_lightmaps && light.mode != LightMode::Realtime
             ? m_lightmaps->lightState(light, lightWorldPosition(light, place), lightWorldDirection(light, place)).mask
-            : -1.0f;
-    m_directional.push_back(pack(light, glm::vec3(0.0f), lightWorldDirection(light, place), 0.0f, -1, mask,
-                                 std::max(lightBrightness(light, static_cast<uint32_t>(sun), m_time), 0.0f)));
+            : -1;
+    m_directional.push_back(pack(light, glm::vec3(0.0f), lightWorldDirection(light, place), mask));
+    m_directional.back().radiance = radianceOf(
+        light.color, light.intensity * std::max(lightBrightness(light, static_cast<uint32_t>(sun), m_time), 0.0f));
   }
   std::vector<Candidate> candidates;
   candidates.reserve(m_lights.size());
@@ -152,11 +163,11 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
     if (light->type == LightType::Directional) {
       if (entityManager && entityManager->isAreaEntity(entity))
         continue; // only the active scene's Environment counts
-      if (static_cast<int>(m_directional.size()) < EngineConfig::MAX_DIRECTIONAL_LIGHTS)
-        m_directional.push_back(pack(*light, glm::vec3(0.0f),
-                                     lightWorldDirection(*light, componentManager.tryGet<Transform>(entity)), 0.0f, -1,
-                                     baked.mask, shown));
-      else if (!warnedDirectional) {
+      if (static_cast<int>(m_directional.size()) < EngineConfig::MAX_DIRECTIONAL_LIGHTS) {
+        const Transform *place = componentManager.tryGet<Transform>(entity);
+        m_directional.push_back(pack(*light, glm::vec3(0.0f), lightWorldDirection(*light, place), baked.mask));
+        m_directional.back().radiance = radianceOf(light->color, light->intensity * shown);
+      } else if (!warnedDirectional) {
         warnedDirectional = true;
         LOG_W("[LightSystem] More than %d directional lights; the others are ignored",
               EngineConfig::MAX_DIRECTIONAL_LIGHTS);
@@ -177,11 +188,11 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
   }
   m_candidates = static_cast<int>(candidates.size());
 
-  // Most important first, so that the cap (and a full index list) drop the least important
+  // Most important first, so that the cap drops the least important
   std::stable_sort(candidates.begin(), candidates.end(), [](const Candidate &a, const Candidate &b) {
     return sortKey(a.importance) > sortKey(b.importance);
   });
-  const size_t cap = static_cast<size_t>(lightingLimits().maxLights);
+  const size_t cap = static_cast<size_t>(EngineConfig::MAX_CLUSTERED_LIGHTS);
   if (candidates.size() > cap) {
     if (!warnedLights) {
       warnedLights = true;
@@ -248,7 +259,9 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
   }
 
   m_clustered.reserve(candidates.size());
-  for (const Candidate &candidate : candidates)
-    m_clustered.push_back(pack(*candidate.light, candidate.position, candidate.direction, candidate.range,
-                               candidate.slot, candidate.mask, candidate.brightness));
+  for (const Candidate &candidate : candidates) {
+    m_clustered.push_back(pack(*candidate.light, candidate.position, candidate.direction, candidate.mask));
+    m_clustered.back().radiance = radianceOf(candidate.light->color, candidate.light->intensity * candidate.brightness);
+    m_clustered.back().shadowSlot = candidate.slot;
+  }
 }

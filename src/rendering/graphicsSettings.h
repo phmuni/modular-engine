@@ -24,7 +24,7 @@ struct DynamicResolutionSettings {
 // The defaults: MSAA 2x on, FXAA, TAA and FSR off. Also what deterministic runs (tools/regression.py) use.
 struct AntialiasingSettings {
   // Samples per pixel of the 3D scene: 0 (off), 2, 4 or 8. Other numbers snap down to one of these, and the GPU's
-  // GL_MAX_SAMPLES caps it. Shadow maps stay single-sample.
+  // the GPU's limit caps it. Shadow maps stay single-sample.
   int msaa = 2;
   // FXAA 3.11 on the tone mapped image (particles included), before the upscale and the final composite
   bool fxaa = false;

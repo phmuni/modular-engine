@@ -50,7 +50,7 @@ float distanceForPixels(Engine &engine, Entity entity, int level, float pixels) 
   const Mesh &mesh = meshOf(engine, entity);
   Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
   auto &cameras = engine.getSystemManager().getSystem<CameraSystem>();
-  const float pixelsPerUnit = 0.5f * static_cast<float>(renderOf(engine).getRenderer().getRenderHeight()) *
+  const float pixelsPerUnit = 0.5f * static_cast<float>(renderOf(engine).getRenderer().renderSize().y) *
                               cameras.getProjectionMatrix(camera)[1][1];
   const float scale = engine.get<Transform>(entity).scale.x;
   return mesh.lodError(level) * scale * pixelsPerUnit / pixels + mesh.getBoundsRadius() * scale;

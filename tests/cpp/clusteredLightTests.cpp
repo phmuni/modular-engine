@@ -139,22 +139,6 @@ TEST_CASE(light_attenuation_curve) {
   CHECK_NEAR(lightAttenuation(d, far), lightWindow(d, far) * 0.25f, 1e-6f);
 }
 
-TEST_CASE(clustered_lights_limits_and_defines) {
-  steps.step(2, []() {
-    const LightingLimits &limits = lightingLimits();
-    CHECK(limits.maxLights >= 1 && limits.maxLights <= EngineConfig::MAX_CLUSTERED_LIGHTS);
-    CHECK(limits.maxUniformBlockSize >= 16384); // the GL minimum
-    CHECK(limits.lightBytes <= limits.maxUniformBlockSize);
-    CHECK(limits.gridBytes <= limits.maxUniformBlockSize);
-    CHECK(limits.indexBlockBytes <= limits.maxUniformBlockSize);
-    CHECK_EQ(limits.indexBytes, limits.indexBlocks * limits.indexBlockBytes);
-    const std::string defines = lightingShaderDefines();
-    CHECK(defines.find("#define MAX_CLUSTER_LIGHTS " + std::to_string(limits.maxLights)) != std::string::npos);
-    CHECK(defines.find("#define CLUSTER_GRID_Z 24") != std::string::npos);
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
-  });
-}
-
 TEST_CASE(clustered_lights_pixels_and_range) {
   const std::string dir = testing::tempDir("clustered_pixels");
   const auto shot = std::make_shared<Shot>();
@@ -186,10 +170,8 @@ TEST_CASE(clustered_lights_pixels_and_range) {
     const ClusteredLights::Stats &stats = renderOf(engine).lightStats();
     CHECK_EQ(stats.lights, 181);
     CHECK_EQ(lightsOf(engine).visibleLightCount(), 181);
-    CHECK_EQ(stats.dropped, 0);
     CHECK(stats.pairs > 181);
     LOG_I("[test] 181 lights: %d pairs, cluster build %.3f ms", stats.pairs, stats.buildMs);
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
 
     // Under a grid light, and under the lonely 181st (a light of the 11th or later is lit now): lit
     CHECK(brightness(shot->at(glm::vec3(20.0f, 0.0f, 0.0f))) > 60.0f);
@@ -239,33 +221,27 @@ TEST_CASE(clustered_light_beyond_its_range_adds_nothing) {
   });
 }
 
-TEST_CASE(clustered_lights_over_the_cap_and_full_index_list) {
-  const auto count = std::make_shared<int>(0);
+TEST_CASE(clustered_lights_over_the_cap) {
+  const auto count = std::make_shared<int>(EngineConfig::MAX_CLUSTERED_LIGHTS + 100);
   steps.step(0, [&engine, count]() {
     makeFloor(engine);
-    // 300 lights with the default (far reaching) attenuation: more than the cap, and every cluster of the view holds
-    // far more of them than the index list can: the least important are left out, with a warning (once)
-    for (int i = 0; i < 300; ++i)
-      makeLight(engine, "Crowd", glm::vec3(-20.0f + (i % 20) * 2.0f, 1.0f + (i % 7), -10.0f + (i / 20) * 1.5f),
+    // With the default (far reaching) attenuation, so that every cluster of the view has most of them. More than the
+    // cap: the least important are left out, with a warning (once)
+    for (int i = 0; i < *count; ++i)
+      makeLight(engine, "Crowd", glm::vec3(-20.0f + (i % 20) * 2.0f, 1.0f + (i % 7), -10.0f + (i / 20) * 0.4f),
                 Light::point(glm::vec3(1.0f), 1.0f));
-    *count = 300;
     aimCamera(engine, glm::vec3(0.0f, 20.0f, 20.0f), glm::vec3(0.0f, 0.0f, -5.0f));
   });
-  steps.step(4, [&engine]() {
-    const LightingLimits &limits = lightingLimits();
+  steps.step(4, [&engine, count]() {
     const ClusteredLights::Stats &stats = renderOf(engine).lightStats();
-    CHECK_EQ(lightsOf(engine).candidateLightCount(), 300);
-    CHECK_EQ(lightsOf(engine).visibleLightCount(), limits.maxLights);
-    CHECK_EQ(stats.lights, limits.maxLights);
-    CHECK(stats.dropped > 0);
-    CHECK(stats.indexEntries <= limits.indexBytes);
+    CHECK_EQ(lightsOf(engine).candidateLightCount(), *count);
+    CHECK_EQ(lightsOf(engine).visibleLightCount(), EngineConfig::MAX_CLUSTERED_LIGHTS);
+    CHECK_EQ(stats.lights, EngineConfig::MAX_CLUSTERED_LIGHTS);
     CHECK(stats.buildMs >= 0.0);
-    LOG_I("[test] %d lights over the cap: %d pairs, %d dropped, cluster build %.3f ms", stats.lights, stats.pairs,
-          stats.dropped, stats.buildMs);
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
+    LOG_I("[test] %d lights over the cap: %d pairs, cluster build %.3f ms", stats.lights, stats.pairs, stats.buildMs);
   });
   // A few more frames with the overflow: nothing crashes
-  steps.step(5, []() { CHECK_EQ(int(glGetError()), int(GL_NO_ERROR)); });
+  steps.step(5, []() {}); // nothing goes wrong
 }
 
 TEST_CASE(clustered_light_shadows_go_to_the_most_important) {
@@ -300,7 +276,6 @@ TEST_CASE(clustered_light_shadows_go_to_the_most_important) {
     std::set<int> distinct(slots->begin(), slots->end());
     distinct.erase(-1);
     CHECK_EQ(distinct.size(), size_t(8)); // each in its own slot
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });
   const auto before = std::make_shared<std::vector<int>>(10, -1);
   steps.step(0, [&engine, slots, before]() {
@@ -315,7 +290,6 @@ TEST_CASE(clustered_light_shadows_go_to_the_most_important) {
     // The ones that kept shadows kept their slots (no needless redraw of their cubes)
     for (size_t i = 2; i < 8; ++i)
       CHECK_EQ((*slots)[i], (*before)[i]);
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });
 }
 
@@ -335,21 +309,17 @@ TEST_CASE(clustered_light_shadows_off_and_cube_array_size) {
   });
   steps.step(3, [&engine]() {
     CHECK_EQ(lightsOf(engine).pointShadows().size(), size_t(3));
-    // The array: MAX_POINT_SHADOWS cubes of 6 layers
-    GLint layers = 0, size = 0;
-    glBindTexture(GL_TEXTURE_CUBE_MAP_ARRAY,
-                  engine.getSystemManager().getSystem<RenderSystem>().getRenderer().getPointShadowMap());
-    glGetTexLevelParameteriv(GL_TEXTURE_CUBE_MAP_ARRAY, 0, GL_TEXTURE_DEPTH, &layers);
-    glGetTexLevelParameteriv(GL_TEXTURE_CUBE_MAP_ARRAY, 0, GL_TEXTURE_WIDTH, &size);
-    CHECK_EQ(int(layers), EngineConfig::MAX_POINT_SHADOWS * 6);
-    CHECK_EQ(int(size), EngineConfig::POINT_SHADOW_SIZE);
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
+    const gpu::TextureDesc &desc =
+        gpu::descOf(engine.getSystemManager().getSystem<RenderSystem>().getRenderer().pointShadows());
+    CHECK(desc.kind == gpu::TextureKind::CubeArray);
+    CHECK_EQ(desc.layers, EngineConfig::MAX_POINT_SHADOWS);
+    CHECK_EQ(desc.width, EngineConfig::POINT_SHADOW_SIZE);
   });
 }
 
 TEST_CASE(clustered_lights_dungeon_scene_with_256_lights) {
-  // The dungeon of the regression case (180 lights, 5 with shadows), topped up to the cap of 256, seen from inside it:
-  // the CPU cost of building the clusters, and pairs past the first index block (65536)
+  // The dungeon of the regression case (180 lights, 5 with shadows), topped up to 256, seen from inside it: the
+  // CPU cost of building the clusters, with more pairs than 16 bits count
   engine.loadScene("../assets/scenes/many_lights.json");
   steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene to load", 300);
   steps.step(0, [&engine]() {
@@ -359,16 +329,10 @@ TEST_CASE(clustered_lights_dungeon_scene_with_256_lights) {
   });
   steps.step(5, [&engine]() {
     const ClusteredLights::Stats &stats = renderOf(engine).lightStats();
-    const int cap = std::min(256, lightingLimits().maxLights);
-    CHECK_EQ(stats.lights, cap);
-    // The index list holds all of this scene's pairs (it spans several blocks): no light is cut
-    CHECK_EQ(stats.dropped, 0);
-    CHECK(stats.indexEntries <= lightingLimits().indexBytes);
+    CHECK_EQ(stats.lights, 256);
     CHECK(stats.pairs > 65536);
     // The build time is only logged: Debug builds and CI runners are many times slower than a Release laptop
     CHECK_EQ(lightsOf(engine).pointShadows().size(), size_t(5));
-    LOG_I("[test] dungeon: %d lights, %d pairs of %d, cluster build %.3f ms", stats.lights, stats.pairs,
-          lightingLimits().indexBytes, stats.buildMs);
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
+    LOG_I("[test] dungeon: %d lights, %d pairs, cluster build %.3f ms", stats.lights, stats.pairs, stats.buildMs);
   });
 }

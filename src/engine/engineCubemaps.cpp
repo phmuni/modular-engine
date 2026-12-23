@@ -119,6 +119,6 @@ int Engine::bakeCubemaps() {
 
 bool Engine::refreshCubemap(Entity entity) { return captureCubemap(entity, false); }
 
-int Engine::cubemapCount() { return m_systemManager.getSystem<RenderSystem>().cubemaps().layerCount(); }
+int Engine::cubemapCount() { return m_systemManager.getSystem<RenderSystem>().cubemaps().count(); }
 
 int Engine::cubemapCaptures() { return m_systemManager.getSystem<RenderSystem>().cubemaps().captureCount(); }

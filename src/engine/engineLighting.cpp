@@ -17,6 +17,7 @@
 #include "rendering/lightBaker.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
+#include "rendering/resources/texturePicture.h"
 #include "rendering/resources/textureUploader.h"
 #include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
@@ -85,37 +86,15 @@ std::string fileSafe(const std::string &name, const std::string &fallback) {
   return safe.empty() ? fallback : safe;
 }
 
-// A texture's average color, as it is stored (the last of its levels holds it)
-glm::vec3 averageColor(GLuint texture) {
-  GLint previous = 0;
-  glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
-  glBindTexture(GL_TEXTURE_2D, texture);
-  int level = -1, width = 0, height = 0;
-  GLint first = 0, last = 0;
-  glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, &first);
-  glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, &last);
-  for (int i = first; i <= std::min(last, 16); ++i) {
-    GLint w = 0, h = 0;
-    glGetTexLevelParameteriv(GL_TEXTURE_2D, i, GL_TEXTURE_WIDTH, &w);
-    glGetTexLevelParameteriv(GL_TEXTURE_2D, i, GL_TEXTURE_HEIGHT, &h);
-    if (w <= 0 || h <= 0)
-      break;
-    level = i;
-    width = w;
-    height = h;
-  }
-  glm::vec4 sum(0.0f);
-  if (level >= 0) {
-    std::vector<glm::vec4> texels(static_cast<size_t>(width) * height);
-    glGetTexImage(GL_TEXTURE_2D, level, GL_RGBA, GL_FLOAT, texels.data());
-    for (const glm::vec4 &texel : texels)
-      sum += texel;
-    sum /= static_cast<float>(texels.size());
-  } else {
-    sum = glm::vec4(0.5f);
-  }
-  glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
-  return glm::vec3(sum);
+// A texture's average color, as it is stored
+glm::vec3 averageColor(gpu::Texture texture) {
+  const TexturePicture picture = readPicture(texture, 1);
+  if (picture.pixels.empty())
+    return glm::vec3(0.5f);
+  glm::vec3 sum(0.0f); // one color, unless the texture has no smaller levels
+  for (const glm::u8vec4 &pixel : picture.pixels)
+    sum += glm::vec3(pixel);
+  return sum / (255.0f * static_cast<float>(picture.pixels.size()));
 }
 
 // A surface waiting for its place on a page
@@ -297,7 +276,7 @@ private:
   glm::vec3 toLinear(const glm::vec3 &color) const {
     return gamma ? glm::pow(glm::max(color, glm::vec3(0.0f)), glm::vec3(2.2f)) : color;
   }
-  glm::vec3 averageOf(GLuint texture);
+  glm::vec3 averageOf(gpu::Texture texture);
   uint32_t materialFor(uint32_t handle);
   float texelsPerUnit(size_t map) const {
     return std::clamp(engine.m_componentManager.get<Lightmap>(bake.maps[map].entity).texelsPerUnit, 0.05f, 256.0f);
@@ -320,7 +299,7 @@ private:
   std::vector<LightBakeSurface> surfaces;
 
   std::unordered_map<int, size_t> mapOf; // a scene's lightmap
-  std::unordered_map<GLuint, glm::vec3> averages;
+  std::unordered_map<gpu::Texture, glm::vec3> averages;
   std::unordered_map<uint32_t, uint32_t> materialOf;
   std::vector<Piece> pieces;
   std::unordered_map<uint32_t, MeshGeometry> geometries;
@@ -377,7 +356,7 @@ void Engine::LightingBakeSetup::addSky() {
   engine.m_systemManager.getSystem<RenderSystem>().bakeSky(engine.m_componentManager, gamma, scene);
 }
 
-glm::vec3 Engine::LightingBakeSetup::averageOf(GLuint texture) {
+glm::vec3 Engine::LightingBakeSetup::averageOf(gpu::Texture texture) {
   const auto [found, added] = averages.try_emplace(texture);
   if (added)
     found->second = averageColor(texture);

@@ -1,19 +1,18 @@
 #pragma once
 // Mesh class for loading OBJ/GLB files and managing vertex/index buffers.
 
+#include "gpu/owned.h"
 #include "rendering/resources/alphaMode.h"
 #include "rendering/resources/clipSharing.h"
 #include "rendering/resources/decodedImage.h"
 #include <algorithm>
 #include <cstdint>
-#include <glad/glad.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include <utility>
 #include <vector>
 
 struct Vertex {
@@ -42,11 +41,11 @@ struct MtlMaterialData {
   int emissionImage = -1;
   int metallicRoughnessImage = -1;
   int occlusionImage = -1;
-  GLuint diffuseTextureId = 0;
-  GLuint normalTextureId = 0;
-  GLuint emissionTextureId = 0;
-  GLuint metallicRoughnessTextureId = 0;
-  GLuint occlusionTextureId = 0;
+  gpu::Texture diffuseTextureId;
+  gpu::Texture normalTextureId;
+  gpu::Texture emissionTextureId;
+  gpu::Texture metallicRoughnessTextureId;
+  gpu::Texture occlusionTextureId;
   glm::vec3 diffuseColor{0.8f};
   glm::vec3 emissionColor{0.0f};
   float metallic = 0.0f;  // glTF: metallicFactor; OBJ: 0
@@ -202,7 +201,7 @@ struct PendingPart {
   std::vector<uint32_t> indices;
 };
 
-// Everything a loader produces, without touching OpenGL, so it can be built on a worker thread
+// Everything a loader produces, without the GPU, so it can be built on a worker thread
 struct MeshData {
   std::vector<Vertex> vertices;
   std::vector<uint32_t> indices; // parts laid out by material, then the simplified levels (see lods)
@@ -245,9 +244,10 @@ struct MeshGeometry {
 
 class Mesh {
 private:
-  GLuint m_VAO = 0;
-  GLuint m_VBO = 0;
-  GLuint m_EBO = 0;
+  gpu::OwnedBuffer m_vertices, m_indices;
+  gpu::OwnedBuffer m_skin;        // of a skinned mesh: a VertexSkin for each vertex
+  gpu::OwnedBuffer m_lightmapUvs; // where a mesh with a lightmap has it: a glm::vec2 for each vertex
+  mutable gpu::OwnedBuffer m_edges;
   std::vector<Submesh> m_submeshes;
   std::vector<MeshLod> m_lods; // level 1 and up; level 0 is the submeshes
   std::vector<MtlMaterialData> m_mtlMaterials;
@@ -263,10 +263,8 @@ private:
   std::vector<glm::vec3> m_collisionVertices;
   std::vector<uint32_t> m_collisionIndices;
   std::vector<int> m_collisionSubmeshes;
-  uint64_t m_collisionId = 0; // see collisionId
-  // Skinned or animated meshes: joint indices and weights (vertex attributes 11 and 12), and the skeleton and clips
-  GLuint m_skinVBO = 0;
-  std::shared_ptr<MeshAnimation> m_animation;
+  uint64_t m_collisionId = 0;                 // see collisionId
+  std::shared_ptr<MeshAnimation> m_animation; // the skeleton and clips of a skinned or animated mesh
   // From where each vertex is at rest (`positions`): an animated model's own are in their joints' spaces
   static void buildCollisionGeometry(MeshData &data, const std::vector<glm::vec3> &positions);
   // How many indices the original (level 0) triangles take: the simplified levels come after them
@@ -274,12 +272,9 @@ private:
 
   std::vector<uint32_t> m_drawOrder; // submesh indices sorted by indexStart
   uint32_t m_indexCount = 0;
-  // Lightmap coordinates: those it has (attribute 14, in a buffer of their own) and how often its buffers changed
-  GLuint m_lightmapVBO = 0;
-  std::shared_ptr<const LightmapUvs> m_lightmapUvs;
-  uint64_t m_revision = 0;
+  std::shared_ptr<const LightmapUvs> m_lightmap; // what m_lightmapUvs was made from
+  uint64_t m_revision = 0;                       // how often its buffers changed
   uint32_t m_vertexCount = 0;
-  void setVertexAttributes();
 
   void resetMesh();
   // Fills data.submeshes (in file order) and data.indices (grouped by material, in order of first use)
@@ -309,70 +304,25 @@ public:
   // Parses and uploads in one go, on the calling (main) thread
   explicit Mesh(const std::string filename);
 
-  // Reads the file and decodes its textures (embedded and external) without touching OpenGL; safe on any thread
+  // Reads the file and decodes its textures (embedded and external) without the GPU; safe on any thread
   static MeshData parse(std::string filename);
   // Only the skeleton and the clips of a glTF file (no meshes, no images); null when it cannot be read. Any thread.
   static std::shared_ptr<MeshAnimation> parseAnimation(std::string filename);
-  // Creates the GL buffers and textures; main thread only. Leaves data.externalImages for the texture cache.
+  // Creates the buffers and textures; main thread only. Leaves data.externalImages for the texture cache.
   void upload(MeshData &data);
-  ~Mesh();
 
   Mesh(const Mesh &) = delete;
   Mesh &operator=(const Mesh &) = delete;
 
-  Mesh(Mesh &&other) noexcept
-      : m_VAO(std::exchange(other.m_VAO, 0)), m_VBO(std::exchange(other.m_VBO, 0)),
-        m_EBO(std::exchange(other.m_EBO, 0)), m_submeshes(std::move(other.m_submeshes)),
-        m_lods(std::move(other.m_lods)), m_mtlMaterials(std::move(other.m_mtlMaterials)),
-        m_baseDir(std::move(other.m_baseDir)), m_boundsCenter(other.m_boundsCenter),
-        m_boundsRadius(other.m_boundsRadius), m_boundsMin(other.m_boundsMin), m_boundsMax(other.m_boundsMax),
-        m_collisionVertices(std::move(other.m_collisionVertices)),
-        m_collisionIndices(std::move(other.m_collisionIndices)),
-        m_collisionSubmeshes(std::move(other.m_collisionSubmeshes)),
-        m_collisionId(std::exchange(other.m_collisionId, 0)), m_skinVBO(std::exchange(other.m_skinVBO, 0)),
-        m_animation(std::move(other.m_animation)), m_drawOrder(std::move(other.m_drawOrder)),
-        m_indexCount(other.m_indexCount), m_lightmapVBO(std::exchange(other.m_lightmapVBO, 0)),
-        m_lightmapUvs(std::move(other.m_lightmapUvs)), m_revision(other.m_revision),
-        m_vertexCount(other.m_vertexCount) {}
-
-  Mesh &operator=(Mesh &&other) noexcept {
-    if (this != &other) {
-      glDeleteVertexArrays(1, &m_VAO);
-      glDeleteBuffers(1, &m_VBO);
-      glDeleteBuffers(1, &m_EBO);
-      m_VAO = std::exchange(other.m_VAO, 0);
-      m_VBO = std::exchange(other.m_VBO, 0);
-      m_EBO = std::exchange(other.m_EBO, 0);
-      m_submeshes = std::move(other.m_submeshes);
-      m_lods = std::move(other.m_lods);
-      m_mtlMaterials = std::move(other.m_mtlMaterials);
-      m_baseDir = std::move(other.m_baseDir);
-      m_boundsCenter = other.m_boundsCenter;
-      m_boundsRadius = other.m_boundsRadius;
-      m_boundsMin = other.m_boundsMin;
-      m_boundsMax = other.m_boundsMax;
-      m_collisionVertices = std::move(other.m_collisionVertices);
-      m_collisionIndices = std::move(other.m_collisionIndices);
-      m_collisionSubmeshes = std::move(other.m_collisionSubmeshes);
-      m_collisionId = std::exchange(other.m_collisionId, 0);
-      if (m_skinVBO)
-        glDeleteBuffers(1, &m_skinVBO);
-      m_skinVBO = std::exchange(other.m_skinVBO, 0);
-      m_animation = std::move(other.m_animation);
-      m_drawOrder = std::move(other.m_drawOrder);
-      m_indexCount = other.m_indexCount;
-      if (m_lightmapVBO)
-        glDeleteBuffers(1, &m_lightmapVBO);
-      m_lightmapVBO = std::exchange(other.m_lightmapVBO, 0);
-      m_lightmapUvs = std::move(other.m_lightmapUvs);
-      m_revision = std::max(m_revision, other.m_revision) + 1;
-      m_vertexCount = other.m_vertexCount;
-    }
-    return *this;
-  }
-
-  GLuint getVAO() const { return m_VAO; }
-  bool isLoaded() const { return m_VAO != 0; }
+  bool isLoaded() const { return static_cast<bool>(m_vertices); }
+  // What draws it (shaders::Draw): its triangles, and where the shaders read its vertices; 0 for what it does not have
+  gpu::Buffer indexBuffer() const { return m_indices; }
+  uint64_t vertexAddress() const { return gpu::address(m_vertices); }
+  uint64_t skinAddress() const { return gpu::address(m_skin); }
+  uint64_t lightmapUvAddress() const { return gpu::address(m_lightmapUvs); }
+  // The triangles' edges, as pairs of indices, to draw it as lines: those of the triangles of a range of indices are in
+  // the range twice as far and twice as long. Made when first asked for, which waits for the GPU.
+  gpu::Buffer edgeBuffer() const;
   const std::vector<Submesh> &getSubmeshes() const { return m_submeshes; }
   // Submesh indices in index-buffer order: neighbors here are contiguous ranges that can be merged into one draw
   const std::vector<uint32_t> &getDrawOrder() const { return m_drawOrder; }
@@ -419,7 +369,7 @@ public:
   // Gives the mesh these, once: false when they are for another mesh, or it has others. Its parts and their triangles
   // stay where they are; its levels of detail are made again.
   bool applyLightmapUvs(const std::shared_ptr<const LightmapUvs> &uvs);
-  const std::shared_ptr<const LightmapUvs> &lightmapUvs() const { return m_lightmapUvs; }
+  const std::shared_ptr<const LightmapUvs> &lightmapUvs() const { return m_lightmap; }
   // Grows when the mesh's buffers are made again
   uint64_t revision() const { return m_revision; }
   static uint64_t lightmapHash(size_t vertexCount, const std::vector<uint32_t> &indices);

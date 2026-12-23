@@ -6,6 +6,7 @@
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/shader.h"
 #include "rendering/resources/textureUploader.h"
+#include "systems/render/materialData.h"
 #include "systems/render/resourceSystem.h"
 #include <algorithm>
 #include <cstring>
@@ -32,10 +33,10 @@ void hashIn(uint64_t &hash, const glm::vec3 &value) {
 
 // What of a material shows in the pictures
 uint64_t hashOf(const Material &material) {
-  uint64_t hash = material.getShaderHandle();
-  for (GLuint texture : {material.getDiffuse(), material.getNormal(), material.getEmission(),
-                         material.getMetallicRoughness(), material.getOcclusion()})
-    hashIn(hash, static_cast<uint64_t>(texture));
+  uint64_t hash = material.getSurface();
+  for (gpu::Texture texture : {material.getDiffuse(), material.getNormal(), material.getEmission(),
+                               material.getMetallicRoughness(), material.getOcclusion()})
+    hashIn(hash, static_cast<uint64_t>(texture.id));
   hashIn(hash, material.getDiffuseColor());
   hashIn(hash, glm::vec3(material.getBaseColorFactor()));
   hashIn(hash, material.getBaseColorFactor().a);
@@ -56,47 +57,32 @@ void viewAxes(const glm::vec3 &direction, glm::vec3 &right, glm::vec3 &up) {
   up = glm::cross(direction, right);
 }
 
-GLuint makeTexture(int size, int lastLevel) {
-  GLuint texture = 0;
-  glGenTextures(1, &texture);
-  glBindTexture(GL_TEXTURE_2D, texture);
-  for (int level = 0; level <= lastLevel; ++level)
-    glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA8, size >> level, size >> level, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, lastLevel);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, lastLevel > 0 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  return texture;
+gpu::OwnedTexture makeTexture(const char *name, int size, int levels, gpu::Format format = gpu::Format::RGBA8) {
+  gpu::TextureDesc desc;
+  desc.name = name;
+  desc.format = format;
+  desc.width = desc.height = size;
+  desc.levels = levels;
+  desc.target = true;
+  desc.sampling.wrap = gpu::Wrap::Clamp;
+  return gpu::createTexture(desc);
 }
 
 // The mean of a drawn texture over what the model covers (its colors are times their coverage, which is their alpha)
 // comes from a mip level with a few hundred texels: eight bits of the 1x1 one would not hold a small model's average
 constexpr int kMeanSide = 32;
 
-int meanLevel(int size) {
+constexpr int meanLevel(int size) {
   int level = 0;
   while ((size >> level) > kMeanSide)
     ++level;
   return level;
 }
 
-void makeMeanLevel(GLuint texture) {
-  glBindTexture(GL_TEXTURE_2D, texture);
-  glGenerateMipmap(GL_TEXTURE_2D);
-}
-
-// Waits for the GPU if it has not made that level yet
-glm::vec4 readMean(GLuint texture, int size) {
-  std::vector<glm::vec4> texels(static_cast<size_t>(kMeanSide) * kMeanSide, glm::vec4(0.0f));
-  GLint previous = 0;
-  glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
-  glBindTexture(GL_TEXTURE_2D, texture);
-  glGetTexImage(GL_TEXTURE_2D, meanLevel(size), GL_RGBA, GL_FLOAT, texels.data());
-  glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
+glm::vec4 meanOf(const std::vector<uint8_t> &texels) {
   glm::vec4 mean(0.0f);
-  for (const glm::vec4 &texel : texels)
-    mean += texel;
+  for (size_t i = 0; i < texels.size(); ++i)
+    mean[static_cast<int>(i % 4)] += static_cast<float>(texels[i]);
   return mean.a > 0.0f ? mean / mean.a : glm::vec4(0.0f);
 }
 } // namespace
@@ -115,11 +101,9 @@ glm::vec2 Impostors::viewCell(const glm::vec3 &direction) {
 }
 
 void Impostors::release(Atlas &atlas) {
-  for (GLuint *texture : {&atlas.color, &atlas.surface, &atlas.emission}) {
-    if (*texture)
-      glDeleteTextures(1, texture);
-    *texture = 0;
-  }
+  atlas.color.reset();
+  atlas.surface.reset();
+  atlas.emission.reset();
 }
 
 void Impostors::beginFrame() {
@@ -133,7 +117,6 @@ void Impostors::beginFrame() {
       ++it;
       continue;
     }
-    release(it->second);
     it = m_atlases.erase(it);
   }
 }
@@ -144,7 +127,6 @@ void Impostors::forgetReleased(const ResourceSystem &resources) {
       ++it;
       continue;
     }
-    release(it->second);
     it = m_atlases.erase(it);
   }
 }
@@ -204,15 +186,14 @@ bool Impostors::hasWanted() const {
   return false;
 }
 
-bool Impostors::captureWanted(Shader &shader, Renderer &renderer, ResourceSystem &resources) {
+bool Impostors::captureWanted(const Shader &shader, Renderer &renderer, ResourceSystem &resources) {
   if (m_capture) {
     // What it is of may have gone or changed since: it starts over if it is still wanted
     const auto found = m_atlases.find(m_capture->key);
     if (found == m_atlases.end() || found->second.ready() || !found->second.eligible ||
         !resources.hasMesh(found->second.mesh) || found->second.materialHash != m_capture->materialHash ||
         resources.getMesh(found->second.mesh).revision() != m_capture->meshRevision) {
-      endCapture(*m_capture);
-      m_capture.reset();
+      dropCapture();
       return false;
     }
     if (captureStep(found->second, *m_capture, shader, renderer, resources, false))
@@ -229,7 +210,7 @@ bool Impostors::captureWanted(Shader &shader, Renderer &renderer, ResourceSystem
     if (atlasCount() >= kMaxAtlases)
       return false;
     if (m_spread) {
-      m_capture = std::make_unique<Capture>(startCapture(key, atlas, resources));
+      m_capture = startCapture(key, atlas, resources);
       captureStep(atlas, *m_capture, shader, renderer, resources, false); // (its first is never its last)
     } else {
       capture(atlas, shader, renderer, resources);
@@ -237,19 +218,6 @@ bool Impostors::captureWanted(Shader &shader, Renderer &renderer, ResourceSystem
     return true;
   }
   return false;
-}
-
-const Impostors::Atlas *Impostors::captureNow(const Model &model, Shader &shader, Renderer &renderer,
-                                              ResourceSystem &resources) {
-  if (const Atlas *ready = request(model, resources, 0, true))
-    return ready;
-  for (auto &[key, atlas] : m_atlases)
-    if (atlas.checkedFrame == m_frame && atlas.wanted && !atlas.ready() && atlas.mesh == model.meshHandle &&
-        atlas.materials == model.materialHandles) {
-      capture(atlas, shader, renderer, resources);
-      return atlas.ready() ? &atlas : nullptr;
-    }
-  return nullptr;
 }
 
 // Below the limit by letting go of the atlas unused for the longest, if it is not in use now
@@ -265,7 +233,7 @@ void Impostors::makeRoom() {
   }
 }
 
-void Impostors::capture(Atlas &atlas, Shader &shader, Renderer &renderer, ResourceSystem &resources) {
+void Impostors::capture(Atlas &atlas, const Shader &shader, Renderer &renderer, ResourceSystem &resources) {
   Capture capture = startCapture(Kind(), atlas, resources);
   while (!captureStep(atlas, capture, shader, renderer, resources, true)) {
   }
@@ -296,210 +264,147 @@ Impostors::Capture Impostors::startCapture(const Kind &key, Atlas &atlas, Resour
   return capture;
 }
 
-void Impostors::endCapture(Capture &capture) {
-  glDeleteFramebuffers(1, &capture.frame);
-  glDeleteRenderbuffers(1, &capture.depth);
-  glDeleteTextures(Capture::kTargets, capture.drawn);
-  glDeleteTextures(1, &capture.color);
-  glDeleteTextures(1, &capture.surface);
-  glDeleteTextures(1, &capture.emission);
-  if (capture.drawnAll)
-    glDeleteSync(capture.drawnAll);
-  capture = Capture();
-}
-
 // The pictures row by row, then their smaller copies, then what the GPU worked out of them: a step a frame, so that no
 // frame draws them all nor waits for the GPU. `now`: every picture in one step, and waiting. True when it is over.
-bool Impostors::captureStep(Atlas &atlas, Capture &capture, Shader &shader, Renderer &renderer,
+bool Impostors::captureStep(Atlas &atlas, Capture &capture, const Shader &shader, Renderer &renderer,
                             ResourceSystem &resources, bool now) {
-  constexpr int size = kAtlasSize * kSupersample, targets = Capture::kTargets;
-  if (capture.drawnAll) { // everything is drawn: the averages are what is left
-    const GLenum state = now ? GL_ALREADY_SIGNALED : glClientWaitSync(capture.drawnAll, 0, 0);
-    if (state == GL_TIMEOUT_EXPIRED)
+  constexpr int size = kAtlasSize * kSupersample, level = meanLevel(size);
+  if (capture.properties) { // everything is drawn: the averages are what is left
+    if (!now && !gpu::isDone(capture.properties.work))
       return false;
-    const glm::vec4 properties = readMean(capture.drawn[2], size);
+    const glm::vec4 properties = meanOf(gpu::finishReading(capture.properties));
     // Averaged normals glint where the model's own facets do not
     atlas.roughness = std::max(properties.r, kMinRoughness);
     atlas.metallic = properties.g;
     atlas.occlusion = properties.b;
-    atlas.color = std::exchange(capture.color, 0);
-    atlas.surface = std::exchange(capture.surface, 0);
-    atlas.emission = std::exchange(capture.emission, 0);
-    endCapture(capture);
+    atlas.color = std::move(capture.color);
+    atlas.surface = std::move(capture.surface);
+    atlas.emission = std::move(capture.emission);
     return true;
   }
-  const Mesh &mesh = resources.getMesh(atlas.mesh);
 
-  GLint framebuffer = 0, viewport[4], polygonMode[2], activeTexture = 0, texture2D = 0;
-  GLfloat clearColor[4];
-  glGetIntegerv(GL_FRAMEBUFFER_BINDING, &framebuffer);
-  glGetIntegerv(GL_VIEWPORT, viewport);
-  glGetIntegerv(GL_POLYGON_MODE, polygonMode);
-  glGetFloatv(GL_COLOR_CLEAR_VALUE, clearColor);
-  const GLboolean blend = glIsEnabled(GL_BLEND), scissor = glIsEnabled(GL_SCISSOR_TEST),
-                  depthTest = glIsEnabled(GL_DEPTH_TEST);
-  glGetIntegerv(GL_ACTIVE_TEXTURE, &activeTexture);
-  glActiveTexture(GL_TEXTURE0);
-  glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture2D);
-
-  // Drawn large: color, surface, the averaged properties, emission
-  const bool first = capture.frame == 0;
-  if (first) {
-    for (int i = 0; i < targets; ++i) // (the properties' with room for the level they are read from)
-      capture.drawn[i] = makeTexture(size, i == 2 ? meanLevel(size) : 0);
-    glGenRenderbuffers(1, &capture.depth);
-    glBindRenderbuffer(GL_RENDERBUFFER, capture.depth);
-    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, size, size);
-    glGenFramebuffers(1, &capture.frame);
-    glBindFramebuffer(GL_FRAMEBUFFER, capture.frame);
-    GLenum buffers[targets];
-    for (int i = 0; i < targets; ++i) {
-      buffers[i] = GL_COLOR_ATTACHMENT0 + i;
-      glFramebufferTexture2D(GL_FRAMEBUFFER, buffers[i], GL_TEXTURE_2D, capture.drawn[i], 0);
-    }
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, capture.depth);
-    glDrawBuffers(targets, buffers);
-  }
-  glBindFramebuffer(GL_FRAMEBUFFER, capture.frame);
-  const bool complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
-
-  if (complete && capture.nextRow < kViews) {
-    glDisable(GL_BLEND);
-    glDisable(GL_SCISSOR_TEST);
-    glEnable(GL_DEPTH_TEST);
-    glDepthMask(GL_TRUE);
-    glDepthFunc(GL_LESS);
-    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-    renderer.setAlphaToCoverage(false);
-    glViewport(0, 0, size, size);
+  if (capture.nextRow < kViews) {
+    const bool first = !capture.depth;
     if (first) {
-      glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-      glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+      for (int i = 0; i < Capture::kTargets; ++i) // (the properties' with room for the level they are read from)
+        capture.drawn[i] = makeTexture("impostor drawing", size, i == 2 ? level + 1 : 1);
+      capture.depth = makeTexture("impostor drawing depth", size, 1, gpu::Format::Depth);
     }
-
-    shader.use();
-    shader.setInt("useInstancing", 0);
-    shader.setInt("jointOffset", -1);
-    shader.setMat4("model", glm::mat4(1.0f));
-    shader.setMat3("normalMatrix", glm::mat3(1.0f));
-    shader.setInt("depthOnly", 0);
-    shader.setFloat("textureBias", 0.0f);
-    shader.setInt("alphaToCoverage", 0);
-    shader.setInt("gammaCorrect", 1); // only the emission's, which is stored as light
-    shader.setFloat("captureEmission", atlas.emissionScale > 0.0f ? 1.0f / atlas.emissionScale : 0.0f);
-
     const int rowsEnd = now ? kViews : std::min(capture.nextRow + kRowsPerStep, kViews);
-    for (uint32_t part : mesh.getDrawOrder()) {
-      const IndexRange range = mesh.partRange(part, capture.level);
-      if (range.count == 0)
-        continue;
-      const Material &material = resources.getMaterial(part < atlas.materials.size() ? atlas.materials[part] : 0);
-      shader.setTex("material.diffuse", material.getDiffuse(), 0, GL_TEXTURE_2D, false);
-      shader.setTex("material.metallicRoughness", material.getMetallicRoughness(), 1, GL_TEXTURE_2D, false);
-      shader.setTex("material.emission", material.getEmission(), 2, GL_TEXTURE_2D, false);
-      shader.setTex("material.normal", material.getNormal(), 3, GL_TEXTURE_2D, false);
-      shader.setTex("material.occlusionMap", material.getOcclusion(), 6, GL_TEXTURE_2D, false);
-      shader.setInt("useNormalMap", material.getNormal() != 0 ? 1 : 0);
-      shader.setFloat("material.metallic", material.getMetallic());
-      shader.setFloat("material.roughness", material.getRoughness());
-      shader.setFloat("material.occlusionStrength", material.getOcclusionStrength());
-      shader.setVec3("material.emissionColor", material.getEmissionColor());
-      shader.setFloat("material.emissionStrength", material.getEmissionStrength());
-      shader.setInt("useSolidDiffuseColor", material.hasDiffuseTexture() ? 0 : 1);
-      shader.setVec3("solidDiffuseColor", material.getDiffuseColor());
-      shader.setVec4("baseColorFactor", material.getBaseColorFactor());
-      // An opaque material's alpha says nothing: only a cut-out one's cuts
-      shader.setFloat("alphaCutoff", material.getAlphaMode() == AlphaMode::Mask ? material.getAlphaCutoff() : -1.0f);
-      shader.setInt("doubleSided", material.isDoubleSided() ? 1 : 0);
-      renderer.setFaceCulling(!material.isDoubleSided());
-
-      for (int y = capture.nextRow; y < rowsEnd; ++y)
-        for (int x = 0; x < kViews; ++x) {
-          const glm::vec3 direction = viewDirection(glm::vec2(x, y));
-          glm::vec3 right, up;
-          viewAxes(direction, right, up);
-          const glm::vec3 reach(glm::dot(atlas.extent, glm::abs(right)), glm::dot(atlas.extent, glm::abs(up)),
-                                glm::dot(atlas.extent, glm::abs(direction)));
-          const glm::mat4 view = glm::lookAt(atlas.center + direction * (reach.z * 2.0f), atlas.center, up);
-          const glm::mat4 projection = glm::ortho(-reach.x, reach.x, -reach.y, reach.y, reach.z * 0.9f, reach.z * 3.1f);
-          shader.setMat4("MVP", projection * view);
-          shader.setVec3("viewPos", atlas.center + direction * (reach.z * 2.0f));
-          // How near the camera a point is, 0 to 1 across the model
-          shader.setVec4("captureDepth", glm::vec4(direction / (2.0f * reach.z),
-                                                   0.5f - glm::dot(atlas.center, direction) / (2.0f * reach.z)));
-          constexpr int cell = kCell * kSupersample, padding = kPadding * kSupersample;
-          glViewport(x * cell + padding, y * cell + padding, cell - 2 * padding, cell - 2 * padding);
-          renderer.drawIndexRange(mesh, range.start, range.count);
-        }
-    }
-
+    drawViews(atlas, capture, rowsEnd, shader, renderer, resources);
     capture.nextRow = rowsEnd;
-  } else if (complete) {
-    // Averaged down into the textures that stay
-    glDisable(GL_SCISSOR_TEST);
-    GLuint resolve = 0;
-    glGenFramebuffers(1, &resolve);
-    auto keep = [&](int target) {
-      const GLuint texture = makeTexture(kAtlasSize, kMaxLevel);
-      glBindFramebuffer(GL_READ_FRAMEBUFFER, capture.frame);
-      glReadBuffer(GL_COLOR_ATTACHMENT0 + target);
-      glBindFramebuffer(GL_DRAW_FRAMEBUFFER, resolve);
-      glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
-      glBlitFramebuffer(0, 0, size, size, 0, 0, kAtlasSize, kAtlasSize, GL_COLOR_BUFFER_BIT, GL_LINEAR);
-      glBindTexture(GL_TEXTURE_2D, texture);
-      glGenerateMipmap(GL_TEXTURE_2D);
-      return texture;
-    };
-    glActiveTexture(GL_TEXTURE0);
-    capture.color = keep(0);
-    capture.surface = keep(1);
-    if (atlas.emissionScale > 0.0f)
-      capture.emission = keep(3);
-    glDeleteFramebuffers(1, &resolve);
-    makeMeanLevel(capture.drawn[2]);
-    capture.drawnAll = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-  } else {
-    LOG_W("[Impostors] Cannot draw into a %d x %d target", size, size);
-    atlas.eligible = false;
+    return false;
   }
 
-  glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(framebuffer));
-  glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-  glPolygonMode(GL_FRONT_AND_BACK, polygonMode[0]);
-  glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
-  if (blend)
-    glEnable(GL_BLEND);
-  if (scissor)
-    glEnable(GL_SCISSOR_TEST);
-  if (!depthTest)
-    glDisable(GL_DEPTH_TEST);
-  glActiveTexture(GL_TEXTURE0);
-  glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(texture2D));
-  glActiveTexture(static_cast<GLenum>(activeTexture));
-  renderer.setFaceCulling(true);
-  if (!complete)
-    endCapture(capture);
-  return !complete;
+  // Averaged down into the textures that stay
+  const auto keep = [&](int target) {
+    gpu::OwnedTexture texture = makeTexture("impostor", kAtlasSize, kMaxLevel + 1);
+    gpu::copy(capture.drawn[target], texture, gpu::Filter::Linear);
+    gpu::generateMipmaps(texture);
+    return texture;
+  };
+  capture.color = keep(0);
+  capture.surface = keep(1);
+  if (atlas.emissionScale > 0.0f)
+    capture.emission = keep(3);
+  gpu::generateMipmaps(capture.drawn[2]);
+  capture.properties = gpu::startReading(capture.drawn[2], level);
+  if (capture.color && capture.surface && capture.properties)
+    return false;
+  gpu::destroy(capture.properties.buffer);
+  LOG_W("[Impostors] The GPU has no room for the pictures of a model");
+  atlas.eligible = false;
+  return true;
 }
 
-void Impostors::draw(const Atlas &atlas, Shader &shader, Renderer &renderer,
-                     const std::vector<InstanceData> &instances) {
-  if (!m_vao)
-    glGenVertexArrays(1, &m_vao);
-  if (!m_black)
-    m_black = Material::createSolidColorTexture({0, 0, 0});
-  shader.setTex("material.diffuse", atlas.color, 0);
-  shader.setTex("material.normal", atlas.surface, 3);
-  shader.setTex("material.emission", atlas.emission ? atlas.emission : m_black, 2, GL_TEXTURE_2D, false);
-  shader.setFloat("material.emissionStrength", atlas.emissionScale);
-  shader.setFloat("material.metallic", atlas.metallic);
-  shader.setFloat("material.roughness", atlas.roughness);
-  shader.setFloat("material.occlusionStrength", atlas.occlusion);
-  shader.setVec3("impostorCenter", atlas.center);
-  shader.setVec3("impostorExtent", atlas.extent);
-  renderer.uploadInstances(instances.data(), static_cast<int>(instances.size()));
-  renderer.drawQuadsInstanced(m_vao, static_cast<int>(instances.size()));
+// The capture's next rows of pictures, up to `rowsEnd`
+void Impostors::drawViews(const Atlas &atlas, const Capture &capture, int rowsEnd, const Shader &shader,
+                          Renderer &renderer, ResourceSystem &resources) {
+  gpu::PassDesc pass;
+  pass.name = "impostor pictures";
+  const gpu::Load load = capture.nextRow == 0 ? gpu::Load::Clear : gpu::Load::Keep;
+  for (const gpu::OwnedTexture &texture : capture.drawn) {
+    pass.colors.push_back({texture});
+    pass.colors.back().load = load;
+  }
+  pass.depth = {capture.depth};
+  pass.depth.load = load;
+  pass.depth.clear.x = 1.0f;
+
+  // A part of the model with its material
+  struct Part {
+    IndexRange range;
+    uint64_t material;
+    float alphaCutoff;
+    bool doubleSided;
+  };
+  const Mesh &mesh = resources.getMesh(atlas.mesh);
+  std::vector<Part> parts;
+  for (uint32_t part : mesh.getDrawOrder()) {
+    const IndexRange range = mesh.partRange(part, capture.level);
+    if (range.count == 0)
+      continue;
+    const Material &material = resources.getMaterial(part < atlas.materials.size() ? atlas.materials[part] : 0);
+    shaders::MaterialData data = materialDataOf(material, nullptr, true);
+    data.heightScale = 0.0f;
+    // An opaque material's alpha says nothing: only a cut-out one's cuts
+    parts.push_back({range, gpu::allocateValue(data),
+                     material.getAlphaMode() == AlphaMode::Mask ? material.getAlphaCutoff() : -1.0f,
+                     material.isDoubleSided()});
+  }
+  shaders::Draw draw;
+  draw.instances = gpu::allocateValue(shaders::Instance());
+
+  gpu::beginPass(pass);
+  shader.use();
+  for (int y = capture.nextRow; y < rowsEnd; ++y)
+    for (int x = 0; x < kViews; ++x) {
+      const glm::vec3 direction = viewDirection(glm::vec2(x, y));
+      glm::vec3 right, up;
+      viewAxes(direction, right, up);
+      const glm::vec3 reach(glm::dot(atlas.extent, glm::abs(right)), glm::dot(atlas.extent, glm::abs(up)),
+                            glm::dot(atlas.extent, glm::abs(direction)));
+      shaders::FrameData frame;
+      frame.eye = atlas.center + direction * (reach.z * 2.0f);
+      frame.view = glm::lookAt(frame.eye, atlas.center, up);
+      frame.projection = glm::ortho(-reach.x, reach.x, -reach.y, reach.y, reach.z * 0.9f, reach.z * 3.1f);
+      frame.viewProjection = frame.projection * frame.view;
+      shaders::CaptureData data;
+      // How near the camera a point is, 0 to 1 across the model
+      data.depth = glm::vec4(direction / (2.0f * reach.z), 0.5f - glm::dot(atlas.center, direction) / (2.0f * reach.z));
+      data.emission = atlas.emissionScale > 0.0f ? 1.0f / atlas.emissionScale : 0.0f;
+      draw.pass = gpu::allocateValue(frame);
+      draw.extra = gpu::allocateValue(data);
+      constexpr int cell = kCell * kSupersample, padding = kPadding * kSupersample;
+      gpu::setViewport(x * cell + padding, y * cell + padding, cell - 2 * padding, cell - 2 * padding);
+      for (const Part &part : parts) {
+        gpu::setCulling(!part.doubleSided);
+        draw.material = part.material;
+        draw.alphaCutoff = part.alphaCutoff;
+        renderer.drawMesh(mesh, part.range.start, part.range.count, draw);
+      }
+    }
+  gpu::endPass();
+}
+
+void Impostors::prepare(const Shader &shader) const {
+  gpu::PipelineDesc desc;
+  std::fill_n(desc.colors.begin(), Capture::kTargets, gpu::Format::RGBA8);
+  desc.depth = gpu::Format::Depth;
+  shader.prepare(desc);
+}
+
+void Impostors::describe(const Atlas &atlas, shaders::Draw &draw) {
+  shaders::MaterialData material;
+  material.diffuse = atlas.color;
+  material.normal = atlas.surface;
+  material.emissionMap = atlas.emission;
+  material.emission = glm::vec3(atlas.emission ? atlas.emissionScale : 0.0f);
+  material.metallic = atlas.metallic;
+  material.roughness = atlas.roughness;
+  material.occlusionStrength = atlas.occlusion;
+  draw.material = gpu::allocateValue(material);
+  draw.extra = gpu::allocateValue(shaders::ImpostorBox{atlas.center, atlas.extent});
 }
 
 int Impostors::atlasCount() const {
@@ -507,20 +412,13 @@ int Impostors::atlasCount() const {
       std::count_if(m_atlases.begin(), m_atlases.end(), [](const auto &entry) { return entry.second.ready(); }));
 }
 
-void Impostors::clear() {
+void Impostors::dropCapture() {
   if (m_capture)
-    endCapture(*m_capture);
+    gpu::destroy(m_capture->properties.buffer);
   m_capture.reset();
-  for (auto &[key, atlas] : m_atlases)
-    release(atlas);
-  m_atlases.clear();
 }
 
-void Impostors::shutdown() {
-  clear();
-  if (m_vao)
-    glDeleteVertexArrays(1, &m_vao);
-  if (m_black)
-    glDeleteTextures(1, &m_black);
-  m_vao = m_black = 0;
+void Impostors::clear() {
+  dropCapture();
+  m_atlases.clear();
 }

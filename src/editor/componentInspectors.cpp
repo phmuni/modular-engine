@@ -175,17 +175,16 @@ MaterialPreview &EditorUISystem::materialPreview() {
 }
 
 void EditorUISystem::materialPreviewImage(uint32_t materialHandle, float side) {
-  const GLuint texture = materialPreview().request(materialHandle);
+  const gpu::Texture texture = materialPreview().request(materialHandle);
   if (!texture) {
     ImGui::Dummy(ImVec2(side, side));
     return;
   }
-  // Drawn by GL bottom row first
-  ImGui::Image(static_cast<ImTextureID>(texture), ImVec2(side, side), ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
+  // Its first row is the bottom one
+  ImGui::Image(texture.id, ImVec2(side, side), ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
   if (ImGui::IsItemHovered() && side < ui(128.0f)) {
     ImGui::BeginTooltip();
-    ImGui::Image(static_cast<ImTextureID>(texture), ImVec2(ui(160.0f), ui(160.0f)), ImVec2(0.0f, 1.0f),
-                 ImVec2(1.0f, 0.0f));
+    ImGui::Image(texture.id, ImVec2(ui(160.0f), ui(160.0f)), ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
     ImGui::EndTooltip();
   }
 }

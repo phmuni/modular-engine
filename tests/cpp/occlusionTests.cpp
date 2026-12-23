@@ -200,7 +200,6 @@ TEST_CASE(occlusion_a_wall_hides_models_behind_it_from_the_camera_passes) {
     *hiddenKnight = engine.create("HiddenKnight", Desc(kKnight).at(0.8f, -0.8f, -12).size(0.8f));
     *hiddenGlass = engine.create("HiddenGlass", Desc("box").at(0, 0.5f, -11).size(0.5f));
     engine.get<Model>(hiddenGlass->id()).opacity = 0.5f;
-    renderOf(engine).markBatchesDirty();
     // Small and off to the right of the wall: visible, and too small on screen to be an Auto occluder itself
     *visibleSide = engine.create("VisibleSide", Desc("box").at(5.5f, 0, -6).size(0.3f));
   });
@@ -278,7 +277,6 @@ TEST_CASE(occlusion_modes_auto_always_never_and_occludable) {
     // Transparent models never occlude, even with Always
     engine.get<Model>(front->id()).occluder = OccluderMode::Always;
     engine.get<Model>(front->id()).opacity = 0.5f;
-    renderOf(engine).markBatchesDirty();
   });
 
   steps.step(2, [&engine, front, target]() {
@@ -427,7 +425,7 @@ TEST_CASE(occlusion_picture_is_the_same_on_and_off_in_the_dungeon) {
   });
 
   steps.step(2, [&engine]() {
-    CHECK(renderOf(engine).occlusionDebugTexture() != 0);
+    CHECK(renderOf(engine).occlusionDebugTexture());
     CHECK_EQ(renderOf(engine).occlusionDebugSize().x, OcclusionBuffer::kLongSide);
     engine.editing().setOcclusionDebugView(false);
     engine.graphics().setOcclusionCulling(false);

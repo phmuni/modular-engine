@@ -6,26 +6,27 @@
 // The pictures are taken on the GPU, the first time enough far models of a kind are on screen, and shared by every
 // model with the same mesh and materials. See RenderSystem::setImpostors. Main thread only.
 
+#include "gpu/owned.h"
+#include "rendering/shaderTypes.h"
 #include <cstdint>
 #include <functional>
-#include <glad/glad.h>
 #include <glm/glm.hpp>
 #include <map>
-#include <memory>
+#include <optional>
 #include <tuple>
 #include <vector>
 
 class Renderer;
 class ResourceSystem;
 class Shader;
-struct InstanceData;
 struct Model;
 
 class Impostors {
 public:
-  static constexpr int kViews = 8;           // along each side of the map
-  static constexpr int kCell = 128;          // texels across each picture
-  static constexpr int kPadding = 8;         // empty texels around each, for the mip levels
+  static constexpr int kViews = shaders::kImpostorViews; // along each side of the map
+  static constexpr int kCell = 128;                      // texels across each picture
+  // Empty texels around each, for the mip levels
+  static constexpr int kPadding = static_cast<int>(kCell * shaders::kImpostorPadding);
   static constexpr int kMaxLevel = 3;        // the last mip level: kPadding is one texel there
   static constexpr int kSupersample = 2;     // pictures are drawn at this many times kCell, then averaged
   static constexpr int kMaxAtlases = 16;     // about 11 MB each; the longest unused make room for others
@@ -33,14 +34,14 @@ public:
 
   // The pictures of one mesh with one set of materials
   struct Atlas {
-    GLuint color = 0;    // base color and coverage (colors times coverage)
-    GLuint surface = 0;  // normal in the model's space and depth (times coverage)
-    GLuint emission = 0; // emitted light over emissionScale; 0 when the model emits none
+    gpu::OwnedTexture color;    // base color and coverage (colors times coverage)
+    gpu::OwnedTexture surface;  // normal in the model's space and depth (times coverage)
+    gpu::OwnedTexture emission; // emitted light over emissionScale; none when the model emits none
     float emissionScale = 0.0f;
     float metallic = 0.0f, roughness = 1.0f, occlusion = 1.0f; // averages over the model
     glm::vec3 center{0.0f}, extent{1.0f};                      // the model's box: its middle and half its size
 
-    bool ready() const { return color != 0; }
+    bool ready() const { return static_cast<bool>(color); }
 
   private:
     friend class Impostors;
@@ -59,23 +60,23 @@ public:
   // The atlas to draw `model` with this frame, or null when there is none (yet): not a kind that can have one, or not
   // worth one. `triangles` is what drawing its mesh would cost; `always` asks for an atlas however little that is.
   const Atlas *request(const Model &model, ResourceSystem &resources, int triangles, bool always);
+  // Has what draws the pictures made ahead of the first ones
+  void prepare(const Shader &shader) const;
   // Whether captureWanted takes a model's pictures over several frames (the model is drawn as itself until they are
   // done) or, as at first, all at once
   void setSpread(bool spread) { m_spread = spread; }
-  // Takes the pictures the frame's requests ask for, at most one model's. False when there were none to take.
+  // Takes, outside a pass, the pictures the frame's requests ask for, at most one model's. False when there were none
+  // to take.
   bool hasWanted() const;
-  bool captureWanted(Shader &shader, Renderer &renderer, ResourceSystem &resources);
-  // Takes the pictures of `model` at once, its textures as they are now. Null when it is not a kind that can have them.
-  const Atlas *captureNow(const Model &model, Shader &shader, Renderer &renderer, ResourceSystem &resources);
+  bool captureWanted(const Shader &shader, Renderer &renderer, ResourceSystem &resources);
 
-  // Draws instances of one atlas with the IMPOSTOR shader, which is in use
-  void draw(const Atlas &atlas, Shader &shader, Renderer &renderer, const std::vector<InstanceData> &instances);
+  // What the shader needs of an atlas: its material and its box
+  static void describe(const Atlas &atlas, shaders::Draw &draw);
 
   int atlasCount() const;
   // Lets go of the pictures of meshes that are gone
   void forgetReleased(const ResourceSystem &resources);
   void clear();
-  void shutdown();
 
   // The direction a picture is taken from, towards the camera; `cell` can be between pictures (tests, and the shader's
   // own copy of it)
@@ -92,28 +93,30 @@ private:
 
   // Pictures being taken (see captureStep)
   struct Capture {
+    // Drawn large: color, surface, the material's properties, emission
     static constexpr int kTargets = 4;
     Kind key; // of its atlas in m_atlases
     uint64_t materialHash = 0, meshRevision = 0;
     int level = 0;   // of detail the model is drawn at
     int nextRow = 0; // of pictures left to draw
-    GLuint drawn[kTargets] = {}, frame = 0, depth = 0;
-    GLuint color = 0, surface = 0, emission = 0; // the atlas's when it is over
-    GLsync drawnAll = nullptr;                   // when the GPU is done with all of it
+    gpu::OwnedTexture drawn[kTargets], depth;
+    gpu::OwnedTexture color, surface, emission; // the atlas's when it is over
+    gpu::Reading properties;                    // on their way back once all of it is drawn
   };
 
-  std::unique_ptr<Capture> m_capture;
+  std::optional<Capture> m_capture;
   bool m_spread = false;
   uint64_t m_frame = 0;
   std::map<Kind, Atlas, std::less<>> m_atlases;
-  GLuint m_vao = 0, m_black = 0;
 
   void check(Atlas &atlas, ResourceSystem &resources);
-  void capture(Atlas &atlas, Shader &shader, Renderer &renderer, ResourceSystem &resources);
+  static void capture(Atlas &atlas, const Shader &shader, Renderer &renderer, ResourceSystem &resources);
   static Capture startCapture(const Kind &key, Atlas &atlas, ResourceSystem &resources);
-  static bool captureStep(Atlas &atlas, Capture &capture, Shader &shader, Renderer &renderer, ResourceSystem &resources,
-                          bool now);
-  static void endCapture(Capture &capture);
+  static bool captureStep(Atlas &atlas, Capture &capture, const Shader &shader, Renderer &renderer,
+                          ResourceSystem &resources, bool now);
+  static void drawViews(const Atlas &atlas, const Capture &capture, int rowsEnd, const Shader &shader,
+                        Renderer &renderer, ResourceSystem &resources);
+  void dropCapture();
   void makeRoom();
   static void release(Atlas &atlas);
 };

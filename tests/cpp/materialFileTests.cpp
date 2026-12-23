@@ -114,7 +114,7 @@ TEST_CASE(material_file_values_and_writing_one_back) {
   CHECK_NEAR(std::get<float>(*a.shaderParam("dissolve")), 0.4f, 1e-6f);
   CHECK_NEAR(std::get<glm::vec3>(*a.shaderParam("edgeColor")), glm::vec3(0, 1, 0), 1e-6f);
   CHECK(m.hasDiffuseTexture());
-  CHECK(m.getOcclusion() != 0);
+  CHECK(bool(m.getOcclusion()));
   CHECK_NEAR(glm::vec3(m.getBaseColorFactor()), glm::vec3(0.5f, 0.5f, 1.0f), 1e-6f); // tints the texture
   CHECK_NEAR(m.getBaseColorFactor().a, 0.8f, 1e-6f);
   CHECK_NEAR(m.getMetallic(), 0.1f, 1e-6f);
@@ -127,7 +127,7 @@ TEST_CASE(material_file_values_and_writing_one_back) {
   CHECK(m.isDoubleSided());
   CHECK(!m.screenReflections());
   CHECK_NEAR(m.getRefraction(), 0.2f, 1e-6f);
-  CHECK(m.getShaderHandle() != resourcesOf(engine).getMaterial(0).getShaderHandle()); // the shader's masked program
+  CHECK(m.getSurface() != 0); // drawn with the file's shader
 
   // Written back and read again: the same material
   const std::string copy = dir + "/copy.mat.json";

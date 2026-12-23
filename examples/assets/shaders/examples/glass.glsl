@@ -2,17 +2,20 @@
 #pragma blend
 #pragma noshadow
 
-uniform vec3 glassTint = vec3(0.88, 0.94, 0.98);
-uniform float glassAlpha = 0.14;
-uniform float glassRoughness = 0.04;
-uniform float glassRefraction = 0.18;
+struct Params {
+    vec3 glassTint;
+    float glassAlpha;
+    float glassRoughness;
+    float glassRefraction;
+};
+const Params defaults = Params(vec3(0.88, 0.94, 0.98), 0.14, 0.04, 0.18);
 
 void surface(inout Surface s) {
     float facing = max(dot(normalize(s.normal), s.viewDir), 0.0);
     float fresnel = pow(1.0 - facing, 4.0);
-    s.albedo = glassTint;
-    s.alpha = clamp(glassAlpha + fresnel * 0.35, 0.0, 1.0);
-    s.roughness = glassRoughness;
+    s.albedo = params.glassTint;
+    s.alpha = clamp(params.glassAlpha + fresnel * 0.35, 0.0, 1.0);
+    s.roughness = params.glassRoughness;
     s.metallic = 0.0;
-    s.refraction = glassRefraction;
+    s.refraction = params.glassRefraction;
 }

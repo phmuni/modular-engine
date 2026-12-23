@@ -15,7 +15,6 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
-#include <glad/glad.h>
 #include <memory>
 
 namespace {
@@ -111,10 +110,7 @@ TEST_CASE(taa_smooths_edges_and_goes_with_what_the_camera_follows) {
       if (i == 24)
         engine.captureScreenshot(dir + "/followed.bmp");
     });
-  steps.step(1, [dir, still]() {
-    CHECK(edgePixels(readPicture(dir + "/followed.bmp")) > *still * 7 / 10);
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
-  });
+  steps.step(1, [dir, still]() { CHECK(edgePixels(readPicture(dir + "/followed.bmp")) > *still * 7 / 10); });
 }
 
 // Sharpened, the edge of a ball before a gray sky is steeper, whether it goes through the display image (FXAA) or not;
@@ -150,7 +146,6 @@ TEST_CASE(taa_sharpness) {
                 fxaaSharp = edges("fxaa_sharp");
     CHECK(sharp > soft * 1.2f);
     CHECK(fxaaSharp > fxaaSoft * 1.2f);
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });
 }
 
@@ -193,7 +188,6 @@ TEST_CASE(taa_knows_animated_models_move) {
   });
   steps.step(10, [&engine]() {
     CHECK_EQ(renderOf(engine).taaMovingModels(), 1); // the knight; the ball stands still
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });
 }
 
@@ -222,10 +216,7 @@ TEST_CASE(taa_with_the_other_options) {
     engine.setToggle(Toggle::Wireframe, true);
     engine.setToggle(Toggle::GammaCorrect, false);
   });
-  steps.step(3, [&engine]() {
-    CHECK(engine.graphics().taa());
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
-  });
+  steps.step(3, [&engine]() { CHECK(engine.graphics().taa()); });
 }
 
 namespace {
@@ -235,17 +226,13 @@ void writeShaderFile(const std::string &path, const char *content) {
 }
 
 const char *kSlideVertexShader = R"(
-uniform float speed = 6.28318530718;
-uniform float amplitude = 2.0;
+struct Params {
+    float speed;
+    float amplitude;
+};
+const Params defaults = Params(6.28318530718, 2.0);
 void vertex(inout VertexData v) {
-    v.position.x += sin(time * speed) * amplitude;
-}
-)";
-
-// Compiles in the lit vertex shader (which declares `useInstancing`), fails in motion.vert
-const char *kLitOnlyVertexShader = R"(
-void vertex(inout VertexData v) {
-    v.position.x += float(useInstancing) * 0.001;
+    v.position.x += sin(time * params.speed) * params.amplitude;
 }
 )";
 
@@ -272,10 +259,7 @@ TEST_CASE(taa_follows_what_vertex_moves) {
     GameEntity quad = engine.create("Quad", Desc("box").at(0, 0, -8).size(1.0f, 1.0f, 0.1f));
     quad.setShader(file);
   });
-  steps.step(5, [&engine]() {
-    CHECK_EQ(renderOf(engine).taaMovingModels(), 1);
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
-  });
+  steps.step(5, [&engine]() { CHECK_EQ(renderOf(engine).taaMovingModels(), 1); });
   steps.step(1, [&engine]() { CHECK_EQ(renderOf(engine).taaMovingModels(), 1); });
   steps.step(1, [&engine]() { CHECK_EQ(renderOf(engine).taaMovingModels(), 1); });
 }
@@ -302,46 +286,6 @@ TEST_CASE(taa_vertex_motion_leaves_no_trail) {
     const Picture off = readPicture(dir + "/off.bmp"), on = readPicture(dir + "/on.bmp");
     CHECK_EQ(litAway(on, off), 0);
     CHECK_EQ(litAway(off, on), 0);
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
-  });
-}
-
-TEST_CASE(taa_vertex_motion_compile_failure_falls_back) {
-  const std::string dir = testing::tempDir("taa_vertex_fail");
-  const std::string file = dir + "/lit_only.glsl";
-  writeShaderFile(file, kLitOnlyVertexShader);
-  steps.step(0, [&engine, file]() {
-    engine.setWindowSize(640, 360);
-    engine.graphics().setMsaa(0);
-    engine.graphics().setSsao(false);
-    engine.setToggle(Toggle::Shadows, false);
-    engine.setToggle(Toggle::Bloom, false);
-    look(engine, glm::vec3(0.0f));
-    engine.graphics().setTaa(true);
-    GameEntity quad = engine.create("Quad", Desc("box").at(0, 0, -8).size(1.5f, 1.5f, 0.1f));
-    quad.setShader(file);
-  });
-  steps.step(4, [&engine, file]() {
-    auto &resources = engine.getSystemManager().getSystem<ResourceSystem>();
-    const CustomShader *custom = resources.findCustomShader(file);
-    CHECK(custom != nullptr);
-    CHECK(custom->ok);
-    CHECK(custom->motionFailed);
-    CHECK_EQ(custom->motionHandle, 0u);
-    Shader::resetCompileStats();
-  });
-  steps.step(4, [&engine, dir]() {
-    // Must not keep recompiling/logging on subsequent frames
-    CHECK_EQ(Shader::takeCompileStats().programs, 0);
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
-    engine.captureScreenshot(dir + "/fallback.bmp");
-  });
-  steps.step(2, [dir]() {
-    const Picture pic = readPicture(dir + "/fallback.bmp");
-    float brightest = 0.0f;
-    for (const glm::vec3 &p : pic.pixels)
-      brightest = std::max(brightest, lightOf(p));
-    CHECK(brightest > 40.0f); // the quad still renders
   });
 }
 
@@ -395,7 +339,6 @@ TEST_CASE(taa_uncovered_background_has_no_ghost) {
     std::printf("[taa_uncovered_background_has_no_ghost] mean light on %.2f, off %.2f\n", sumOn / count,
                 sumOff / count);
     CHECK(lift < 3.0);
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });
 }
 
@@ -431,9 +374,9 @@ TEST_CASE(taau_reconstructs_at_display_size) {
     auto &rs = renderOf(engine);
     auto &renderer = rs.getRenderer();
     CHECK(rs.taaUpscaling());
-    CHECK_EQ(rs.taaHistorySize().x, renderer.getViewWidth());
-    CHECK_EQ(rs.taaHistorySize().y, renderer.getViewHeight());
-    CHECK(renderer.getRenderWidth() < renderer.getViewWidth());
+    CHECK_EQ(rs.taaHistorySize().x, renderer.viewRect().width);
+    CHECK_EQ(rs.taaHistorySize().y, renderer.viewRect().height);
+    CHECK(renderer.renderSize().x < renderer.viewRect().width);
     engine.graphics().setRenderScale(1.0f);
   });
   steps.step(3, [&engine]() {
@@ -441,10 +384,7 @@ TEST_CASE(taau_reconstructs_at_display_size) {
     engine.graphics().setRenderScale(0.5f);
     engine.graphics().setTaa(false);
   });
-  steps.step(3, [&engine]() {
-    CHECK(!renderOf(engine).taaUpscaling());
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
-  });
+  steps.step(3, [&engine]() { CHECK(!renderOf(engine).taaUpscaling()); });
 }
 
 TEST_CASE(taau_is_sharper_than_fsr_at_the_same_scale) {
@@ -487,7 +427,6 @@ TEST_CASE(taau_is_sharper_than_fsr_at_the_same_scale) {
     const float taauMad = meanAbsDiff(taau, ref);
     std::printf("[taau_is_sharper_than_fsr_at_the_same_scale] MAD vs native: FSR=%.3f, TAAU=%.3f\n", fsrMad, taauMad);
     CHECK(taauMad < fsrMad);
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });
 }
 
@@ -511,7 +450,6 @@ TEST_CASE(taau_keeps_its_history_when_the_scale_changes) {
   steps.step(4, [&engine, resetsBefore]() {
     CHECK(renderOf(engine).taaUpscaling());
     CHECK_EQ(renderOf(engine).taaHistoryResets(), *resetsBefore);
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });
 }
 
@@ -545,7 +483,6 @@ TEST_CASE(taau_leaves_no_trail) {
       CHECK_EQ(litAway(on, off), 0);
       CHECK_EQ(litAway(off, on), 0);
     }
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });
 }
 
@@ -575,7 +512,6 @@ TEST_CASE(taau_with_the_other_options) {
   }
   steps.step(3, [&engine, dir]() {
     CHECK(renderOf(engine).taaUpscaling());
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
     engine.captureScreenshot(dir + "/final.bmp");
   });
   steps.step(2, [dir]() {
@@ -600,9 +536,8 @@ TEST_CASE(taau_in_docked_editor_panel) {
     auto &renderer = rs.getRenderer();
     CHECK(rs.taaUpscaling());
     // The Game panel is smaller than the full window, and TAAU history matches the panel's view rect
-    CHECK(renderer.getViewWidth() > 0 && renderer.getViewWidth() < renderer.getScreenWidth());
-    CHECK_EQ(rs.taaHistorySize().x, renderer.getViewWidth());
-    CHECK_EQ(rs.taaHistorySize().y, renderer.getViewHeight());
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
+    CHECK(renderer.viewRect().width > 0 && renderer.viewRect().width < renderer.screenSize().x);
+    CHECK_EQ(rs.taaHistorySize().x, renderer.viewRect().width);
+    CHECK_EQ(rs.taaHistorySize().y, renderer.viewRect().height);
   });
 }

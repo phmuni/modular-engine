@@ -26,11 +26,12 @@ private:
   std::vector<Entity> m_lights;
   std::vector<PointShadowCaster> m_pointShadows;
   Entity m_slotOwners[EngineConfig::MAX_POINT_SHADOWS]; // the light each shadow slot was given to, -1 for none
-  std::vector<GpuLight> m_directional;
+  std::vector<shaders::LightData> m_directional;
   bool sunShines(ComponentManager &componentManager, const EntityManager *entityManager, Entity entity) const;
-  std::vector<GpuLight> m_clustered;
+  std::vector<shaders::LightData> m_clustered;
   const Lightmaps *m_lightmaps = nullptr;
   float m_time = 0.0f;
+  bool m_gammaCorrect = true;
   int m_candidates = 0; // point and spot lights that reach the view, before the cap
 
 public:
@@ -50,8 +51,8 @@ public:
   //  - directional lights: the first EngineConfig::MAX_DIRECTIONAL_LIGHTS, in creation order, with shadowSun() first
   //  - point and spot lights: those whose sphere of influence (lightRange) reaches the view's frustum (`frustumPlanes`,
   //    6 planes with inside >= 0; null for a view from everywhere, like a probe's capture); when there are more than
-  //    lightingLimits().maxLights, the most important: brightness / distance to the camera squared (distance at least
-  //    1)
+  //    EngineConfig::MAX_CLUSTERED_LIGHTS, the most important: brightness / distance to the camera squared (distance at
+  //    least 1)
   //  - shadows: of those, the lights with castShadows (up to `maxCasters`, when `shadowsEnabled`), ranked by the same
   //    importance; a light that already has a slot gets 1.5 times its score, so two lights of about the same rank do
   //    not swap slots (and redraw their cubes) with every move of the camera. A shadowed light keeps its slot while
@@ -63,6 +64,10 @@ public:
   void setLightmaps(const Lightmaps *lightmaps) { m_lightmaps = lightmaps; }
   // The moment, in seconds, that the lights' flickers are shown at
   void setTime(float seconds) { m_time = seconds; }
+  // Whether the lights' colors are turned to linear ones, as the rest of the scene's are
+  void setGammaCorrect(bool enabled) { m_gammaCorrect = enabled; }
+  // What a color and an intensity amount to for the shaders (shaders::LightData::radiance)
+  glm::vec3 radianceOf(const glm::vec3 &color, float intensity) const;
   bool shines(const Light &light, const Transform *transform) const;
   // The directional light that casts the sun shadow: of the directional lights that shine (not baked whole, not put
   // out; areas' and other additive scenes' never count) and have castShadows, the active scene's first, else the
@@ -73,9 +78,9 @@ public:
   bool anySun(ComponentManager &componentManager, const EntityManager *entityManager) const;
   // What collectLights chose
   const std::vector<PointShadowCaster> &pointShadows() const { return m_pointShadows; }
-  const std::vector<GpuLight> &directionalLights() const { return m_directional; }
+  const std::vector<shaders::LightData> &directionalLights() const { return m_directional; }
   // Point and spot lights for the clusters, most important first
-  const std::vector<GpuLight> &clusterLights() const { return m_clustered; }
+  const std::vector<shaders::LightData> &clusterLights() const { return m_clustered; }
   // Point and spot lights that reach the view (before the cap) and how many of them the clusters took
   int candidateLightCount() const { return m_candidates; }
   int visibleLightCount() const { return static_cast<int>(m_clustered.size()); }

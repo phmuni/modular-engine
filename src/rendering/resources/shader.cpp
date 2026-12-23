@@ -1,314 +1,208 @@
-
-// Shader management class for OpenGL. Handles loading, compiling, and using vertex and fragment shaders.
-
 #include "rendering/resources/shader.h"
+#include "foundation/config.h"
 #include "foundation/logger.h"
 #include "foundation/profiler.h"
-#include "rendering/clusteredLights.h"
-#include "rendering/jointBuffer.h"
+#include "gpu/shaderCompiler.h"
 #include "rendering/resources/shaderCache.h"
+#include "rendering/shaderTypes.h"
 #include <SDL3/SDL_timer.h>
-#include <filesystem>
+#include <algorithm>
 #include <fstream>
-#include <glm/gtc/type_ptr.hpp>
-#include <sstream>
+#include <iterator>
+#include <map>
+#include <optional>
 #include <vector>
 
 namespace {
-Shader::CompileStats g_shaderCompileStats;
+
+Shader::CompileStats g_compileStats;
+
+constexpr const char *kCustomInclude = "the material's shader"; // what the files of assets/shaders include it as
+
+bool readShaderFile(const std::string &name, std::string &text) {
+  std::ifstream file(EngineConfig::resolvePath("../assets/shaders/" + name));
+  if (!file)
+    return false;
+  text.assign(std::istreambuf_iterator<char>(file), {});
+  return true;
+}
+
+// Everything `text` includes, and what that includes, by name
+void gatherIncludes(const std::string &text, const std::string *custom, std::map<std::string, std::string> &found) {
+  static const std::string kInclude = "#include \"";
+  for (size_t at = text.find(kInclude); at != std::string::npos; at = text.find(kInclude, at)) {
+    at += kInclude.size();
+    const std::string name = text.substr(at, text.find('"', at) - at);
+    if (found.count(name) != 0)
+      continue;
+    std::string included;
+    if (name == kCustomInclude && custom)
+      included = *custom;
+    else if (!readShaderFile(name, included))
+      continue; // the compiler says so, if it gets there
+    gatherIncludes(found.emplace(name, std::move(included)).first->second, custom, found);
+  }
+}
+
+// A stage's text with all it depends on
+struct StageText {
+  gpu::ShaderSource source;
+  std::map<std::string, std::string> includes;
+  std::string key; // of the cache: another whenever any of it changes
+
+  bool read(gpu::Stage stage, const std::string &file, const std::string &defines, const std::string *custom) {
+    static const std::string constants = shaders::constants();
+    source.stage = stage;
+    source.name = file;
+    source.defines = constants + defines;
+    if (!readShaderFile(file, source.text)) {
+      LOG_E("[Shader] Cannot open assets/shaders/%s", file.c_str());
+      return false;
+    }
+    gatherIncludes(source.text, custom, includes);
+    std::vector<std::string_view> texts{gpu::shaderCompilerVersion(), file, gpu::limits().halfFloats ? "16" : "32",
+                                        source.defines, source.text};
+    for (const auto &[name, text] : includes)
+      texts.insert(texts.end(), {name, text});
+    key = ShaderCache::makeKey(texts);
+    return true;
+  }
+};
+
+gpu::Shader compileStage(const StageText &stage, const CustomShaderText *custom) {
+  const char *name = stage.source.name.c_str();
+  std::string path;
+  std::vector<uint32_t> spirv;
+  if (ShaderCache::enabled()) {
+    path = ShaderCache::entryPathForKey(stage.key);
+    if (ShaderCache::readEntry(path, stage.key, spirv)) {
+      ++g_compileStats.fromCache;
+      return gpu::createShader(stage.source.stage, spirv, name);
+    }
+  }
+
+  const auto include = [&stage](const std::string &file, std::string &text) {
+    const auto found = stage.includes.find(file);
+    if (found != stage.includes.end())
+      text = found->second;
+    return found != stage.includes.end();
+  };
+  gpu::CompiledShader compiled = gpu::compileShader(stage.source, include, gpu::limits().halfFloats);
+  if (compiled.spirv.empty()) {
+    const std::string shown = custom ? custom->path : std::string();
+    for (size_t at = compiled.errors.find(kCustomInclude); at != std::string::npos;
+         at = compiled.errors.find(kCustomInclude, at + shown.size()))
+      compiled.errors.replace(at, std::char_traits<char>::length(kCustomInclude), shown);
+    LOG_E("[Shader] %s does not compile:\n%s", custom ? shown.c_str() : name, compiled.errors.c_str());
+    return {};
+  }
+  if (!path.empty())
+    ShaderCache::writeEntry(path, stage.key, compiled.spirv);
+  return gpu::createShader(stage.source.stage, compiled.spirv, name);
+}
+
 } // namespace
 
-Shader::CompileStats Shader::takeCompileStats() {
-  CompileStats delta = g_shaderCompileStats;
-  g_shaderCompileStats = {};
-  return delta;
-}
+Shader::CompileStats Shader::takeCompileStats() { return std::exchange(g_compileStats, {}); }
 
-void Shader::resetCompileStats() { g_shaderCompileStats = {}; }
+void Shader::resetCompileStats() { g_compileStats = {}; }
 
-Shader::Shader(std::string_view vertexFile, std::string_view fragmentFile, std::string_view defines) {
-  m_shaderID = createShaderProgram(vertexFile.data(), fragmentFile.data(), defines);
-}
+// What a shader is made of, to make it again when its files change
+struct Shader::Program {
+  std::string vertexFile, fragmentFile, defines;
+  std::optional<CustomShaderText> custom;
+  std::string key; // of the texts it was last compiled from, or tried to
+  gpu::OwnedShader vertex, fragment;
+
+  Program() { all().push_back(this); }
+  ~Program() {
+    std::vector<Program *> &programs = all();
+    programs.erase(std::find(programs.begin(), programs.end(), this));
+  }
+  Program(const Program &) = delete;
+  Program &operator=(const Program &) = delete;
+
+  static std::vector<Program *> &all() {
+    static std::vector<Program *> programs;
+    return programs;
+  }
+
+  // False when nothing changed, or it does not compile: it stays as it was then
+  bool compile() {
+    PROFILE_SCOPE("shader compile");
+    const uint64_t start = SDL_GetTicksNS();
+    StageText vertexText, fragmentText;
+    if (!vertexText.read(gpu::Stage::Vertex, vertexFile, defines, custom ? &custom->vertex : nullptr))
+      return false;
+    if (!fragmentFile.empty() &&
+        !fragmentText.read(gpu::Stage::Fragment, fragmentFile, defines, custom ? &custom->fragment : nullptr))
+      return false;
+    if (std::string texts = vertexText.key + fragmentText.key; texts == key)
+      return false;
+    else
+      key = std::move(texts);
+    const CustomShaderText *customText = custom ? &*custom : nullptr;
+    gpu::OwnedShader newVertex = compileStage(vertexText, customText), newFragment;
+    bool compiled = static_cast<bool>(newVertex);
+    if (compiled && !fragmentFile.empty()) {
+      newFragment = compileStage(fragmentText, customText);
+      compiled = static_cast<bool>(newFragment);
+    }
+    if (compiled) {
+      vertex = std::move(newVertex);
+      fragment = std::move(newFragment);
+      g_compileStats.shaders += fragmentFile.empty() ? 1 : 2;
+    }
+    g_compileStats.compileMs += static_cast<double>(SDL_GetTicksNS() - start) / 1e6;
+    return compiled;
+  }
+};
+
+Shader::Shader() = default;
+Shader::Shader(Shader &&other) noexcept = default;
+Shader &Shader::operator=(Shader &&other) noexcept = default;
+Shader::~Shader() = default;
 
 Shader::Shader(std::string_view vertexFile, std::string_view fragmentFile, std::string_view defines,
-               const ShaderInjection &injection) {
-  m_shaderID = createShaderProgram(vertexFile.data(), fragmentFile.data(), defines, &injection);
+               const CustomShaderText *custom)
+    : m_program(std::make_unique<Program>()) {
+  m_program->vertexFile = vertexFile;
+  m_program->fragmentFile = fragmentFile;
+  m_program->defines = defines;
+  if (custom)
+    m_program->custom = *custom;
+  m_program->compile();
 }
 
-bool Shader::load(std::string_view vertexFile, std::string_view fragmentFile) {
-  if (m_shaderID) {
-    glDeleteProgram(m_shaderID);
-    m_shaderID = 0;
-    m_uniformCache.clear();
-    m_instancingSupport = -1;
-  }
-  m_shaderID = createShaderProgram(vertexFile.data(), fragmentFile.data(), {});
-  return m_shaderID != 0;
+bool Shader::isValid() const { return m_program && m_program->vertex; }
+
+int Shader::reloadChanged() {
+  int changed = 0;
+  for (Program *program : Program::all())
+    changed += program->compile() ? 1 : 0;
+  return changed;
 }
 
-GLint Shader::getUniformLocation(std::string_view name) const {
-  const size_t key = std::hash<std::string_view>{}(name);
-  auto it = m_uniformCache.find(key);
-  if (it != m_uniformCache.end() && it->second.name == name)
-    return it->second.location;
-
-  std::string owned(name); // glGetUniformLocation needs a null-terminated string
-  GLint loc = glGetUniformLocation(m_shaderID, owned.c_str());
-  if (it == m_uniformCache.end())
-    m_uniformCache.emplace(key, CachedUniform{std::move(owned), loc});
-  return loc;
+void Shader::use(gpu::Blend blend, bool alphaToCoverage, gpu::Topology topology) const {
+  gpu::PipelineDesc desc = gpu::passFormats();
+  desc.blends.fill(blend);
+  desc.alphaToCoverage = alphaToCoverage;
+  desc.topology = topology;
+  use(desc);
 }
 
-std::string Shader::readShaderFile(const char *filename) const {
-  std::ifstream file(filename);
-  if (!file.is_open()) {
-    LOG_E("[Shader] Cannot open: %s", filename);
-    return {};
-  }
-  std::ostringstream buffer;
-  buffer << file.rdbuf();
-  return buffer.str();
+void Shader::use(gpu::PipelineDesc desc) const {
+  if (!isValid())
+    return;
+  desc.vertex = m_program->vertex;
+  desc.fragment = m_program->fragment;
+  gpu::setPipeline(gpu::pipeline(desc));
 }
 
-std::string Shader::prepareSource(const char *filename, std::string_view defines, const std::string *injected) const {
-  std::string source = readShaderFile(filename);
-  if (source.empty())
-    return {};
-
-  // Every shader gets the lighting limits (the cluster grid, how many lights the driver's uniform blocks hold)
-  static const std::string lightingDefines = lightingShaderDefines();
-  const std::string allDefines = lightingDefines + std::string(defines);
-  {
-    size_t afterVersion = source.find('\n', source.find("#version"));
-    source.insert(afterVersion == std::string::npos ? 0 : afterVersion + 1, allDefines);
-  }
-
-  if (injected) {
-    // The user's code as its own source string, so line numbers in errors ("1:12") are lines of their file
-    static const std::string marker = "//@CUSTOM_SURFACE_CODE";
-    const size_t at = source.find(marker);
-    if (at != std::string::npos)
-      source.replace(at, marker.size(), "#line 1 1\n" + *injected + "\n#line 1 0\n");
-  }
-  return source;
-}
-
-GLuint Shader::compileShaderSource(GLenum type, const char *filename, const std::string &source, bool injected,
-                                   const std::string &label) {
-  if (source.empty())
-    return 0;
-
-  const char *src = source.c_str();
-  GLuint shader = glCreateShader(type);
-  glShaderSource(shader, 1, &src, nullptr);
-  glCompileShader(shader);
-
-  GLint success;
-  glGetShaderiv(shader, GL_COMPILE_STATUS, &success);
-  if (!success) {
-    GLint logLength;
-    glGetShaderiv(shader, GL_INFO_LOG_LENGTH, &logLength);
-    std::vector<char> log(logLength);
-    glGetShaderInfoLog(shader, logLength, nullptr, log.data());
-    if (injected)
-      LOG_E("[Shader] Compilation error in %s (\"1:N\" in the messages is line N of %s):\n%s", filename, label.c_str(),
-            log.data());
-    else
-      LOG_E("[Shader] Compilation error in %s:\n%s", filename, log.data());
-    glDeleteShader(shader);
-    return 0;
-  }
-  return shader;
-}
-
-GLuint Shader::createShaderProgram(const char *vertexFile, const char *fragmentFile, std::string_view defines,
-                                   const ShaderInjection *injection) {
-  PROFILE_SCOPE("shader compile");
-  const uint64_t startNs = SDL_GetTicksNS();
-  auto recordTime = [&](bool linked, bool fromCache = false) {
-    g_shaderCompileStats.compileMs += static_cast<double>(SDL_GetTicksNS() - startNs) / 1e6;
-    if (linked) {
-      ++g_shaderCompileStats.programs;
-      if (fromCache)
-        ++g_shaderCompileStats.fromCache;
-    }
-  };
-
-  const std::string noLabel;
-  const std::string vertSource = prepareSource(vertexFile, defines, injection ? &injection->vertexCode : nullptr);
-  const std::string fragSource = prepareSource(fragmentFile, defines, injection ? &injection->fragmentCode : nullptr);
-  if (vertSource.empty() || fragSource.empty()) {
-    recordTime(false);
-    return 0;
-  }
-
-  const bool useCache = ShaderCache::active();
-  std::string cacheKey;
-  std::string cachePath;
-  if (useCache) {
-    cacheKey = ShaderCache::makeKey(vertSource, fragSource, ShaderCache::glVendor(), ShaderCache::glRenderer(),
-                                    ShaderCache::glVersion());
-    cachePath = ShaderCache::entryPathForKey(cacheKey);
-    ShaderCache::Entry cached;
-    if (ShaderCache::readEntry(cachePath, cacheKey, cached)) {
-      GLuint program = glCreateProgram();
-      glProgramBinary(program, static_cast<GLenum>(cached.binaryFormat), cached.binary.data(),
-                      static_cast<GLsizei>(cached.binary.size()));
-      GLint success = GL_FALSE;
-      glGetProgramiv(program, GL_LINK_STATUS, &success);
-      if (success == GL_TRUE) {
-        bindLightingBlocks(program);
-        bindJointSampler(program);
-        recordTime(true, true);
-        return program;
-      }
-      glDeleteProgram(program);
-      ShaderCache::removeEntry(cachePath);
-      LOG_D("[Shaders] Binary cache rejected for %s; recompiling from source", cachePath.c_str());
-    } else {
-      std::error_code ec;
-      if (std::filesystem::exists(cachePath, ec)) {
-        ShaderCache::removeEntry(cachePath);
-        LOG_D("[Shaders] Corrupt shader cache entry removed: %s", cachePath.c_str());
-      }
-    }
-  }
-
-  GLuint vert = compileShaderSource(GL_VERTEX_SHADER, vertexFile, vertSource, injection != nullptr,
-                                    injection ? injection->label : noLabel);
-  GLuint frag = compileShaderSource(GL_FRAGMENT_SHADER, fragmentFile, fragSource, injection != nullptr,
-                                    injection ? injection->label : noLabel);
-
-  if (!vert || !frag) {
-    if (vert)
-      glDeleteShader(vert);
-    if (frag)
-      glDeleteShader(frag);
-    recordTime(false);
-    return 0;
-  }
-
-  GLuint program = glCreateProgram();
-  glAttachShader(program, vert);
-  glAttachShader(program, frag);
-  if (useCache)
-    glProgramParameteri(program, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
-  glLinkProgram(program);
-
-  GLint success;
-  glGetProgramiv(program, GL_LINK_STATUS, &success);
-  if (!success) {
-    GLint logLength;
-    glGetProgramiv(program, GL_INFO_LOG_LENGTH, &logLength);
-    std::vector<char> log(logLength);
-    glGetProgramInfoLog(program, logLength, nullptr, log.data());
-    LOG_E("[Shader] Linking error%s%s:\n%s", injection ? " in " : "", injection ? injection->label.c_str() : "",
-          log.data());
-    glDeleteShader(vert);
-    glDeleteShader(frag);
-    glDeleteProgram(program);
-    recordTime(false);
-    return 0;
-  }
-
-  glDeleteShader(vert);
-  glDeleteShader(frag);
-  if (useCache && !cachePath.empty()) {
-    GLint binaryLength = 0;
-    glGetProgramiv(program, GL_PROGRAM_BINARY_LENGTH, &binaryLength);
-    if (binaryLength > 0) {
-      std::vector<uint8_t> binary(static_cast<size_t>(binaryLength));
-      GLsizei written = 0;
-      GLenum binaryFormat = 0;
-      glGetProgramBinary(program, binaryLength, &written, &binaryFormat, binary.data());
-      if (written > 0) {
-        binary.resize(static_cast<size_t>(written));
-        ShaderCache::writeEntry(cachePath, cacheKey, static_cast<uint32_t>(binaryFormat), binary);
-      }
-    }
-  }
-  bindLightingBlocks(program); // the light buffers' binding points, for programs that declare them
-  bindJointSampler(program);   // the joint buffer's unit, for the ones that skin
-  recordTime(true, false);
-  return program;
-}
-
-void Shader::use() const { glUseProgram(m_shaderID); }
-
-GLuint Shader::getShaderID() const { return m_shaderID; }
-
-bool Shader::supportsInstancing() const {
-  if (m_instancingSupport < 0)
-    m_instancingSupport = glGetAttribLocation(m_shaderID, "aInstanceModel") == 3 ? 1 : 0;
-  return m_instancingSupport == 1;
-}
-
-void Shader::setTex(std::string_view name, GLuint textureID, int textureUnit, GLenum target, bool warnIfMissing) const {
-  glActiveTexture(GL_TEXTURE0 + textureUnit);
-  glBindTexture(target, textureID);
-  GLint loc = getUniformLocation(name);
-  if (loc != -1)
-    glUniform1i(loc, textureUnit);
-  else if (warnIfMissing)
-    LOG_W("[Shader] Uniform not found: %.*s", static_cast<int>(name.size()), name.data());
-}
-
-void Shader::setInt(std::string_view name, int value) const {
-  GLint loc = getUniformLocation(name);
-  if (loc != -1)
-    glUniform1i(loc, value);
-}
-
-void Shader::setFloat(std::string_view name, float value) const {
-  GLint loc = getUniformLocation(name);
-  if (loc != -1)
-    glUniform1f(loc, value);
-}
-
-void Shader::setVec2(std::string_view name, glm::vec2 value) const {
-  GLint loc = getUniformLocation(name);
-  if (loc != -1)
-    glUniform2fv(loc, 1, glm::value_ptr(value));
-}
-
-void Shader::setVec3(std::string_view name, glm::vec3 value) const {
-  GLint loc = getUniformLocation(name);
-  if (loc != -1)
-    glUniform3fv(loc, 1, glm::value_ptr(value));
-}
-
-void Shader::setVec4(std::string_view name, glm::vec4 value) const {
-  GLint loc = getUniformLocation(name);
-  if (loc != -1)
-    glUniform4fv(loc, 1, glm::value_ptr(value));
-}
-
-void Shader::setMat3(std::string_view name, glm::mat3 value) const {
-  GLint loc = getUniformLocation(name);
-  if (loc != -1)
-    glUniformMatrix3fv(loc, 1, GL_FALSE, glm::value_ptr(value));
-}
-
-void Shader::setMat4Array(std::string_view name, const glm::mat4 *values, int count) const {
-  GLint loc = getUniformLocation(name);
-  if (loc != -1 && count > 0)
-    glUniformMatrix4fv(loc, count, GL_FALSE, glm::value_ptr(values[0]));
-}
-
-void Shader::setVec3Array(std::string_view name, const glm::vec3 *values, int count) const {
-  GLint loc = getUniformLocation(name);
-  if (loc != -1 && count > 0)
-    glUniform3fv(loc, count, glm::value_ptr(values[0]));
-}
-
-void Shader::setVec4Array(std::string_view name, const glm::vec4 *values, int count) const {
-  GLint loc = getUniformLocation(name);
-  if (loc != -1 && count > 0)
-    glUniform4fv(loc, count, glm::value_ptr(values[0]));
-}
-
-void Shader::setMat4(std::string_view name, glm::mat4 value) const {
-  GLint loc = getUniformLocation(name);
-  if (loc != -1)
-    glUniformMatrix4fv(loc, 1, GL_FALSE, glm::value_ptr(value));
+void Shader::prepare(gpu::PipelineDesc desc) const {
+  if (!isValid())
+    return;
+  desc.vertex = m_program->vertex;
+  desc.fragment = m_program->fragment;
+  gpu::preparePipeline(desc);
 }

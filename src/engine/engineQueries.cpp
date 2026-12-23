@@ -52,7 +52,7 @@ std::optional<Engine::Ray> Engine::screenRay(glm::vec2 windowPosition) {
   const glm::vec2 ndc(windowPosition.x / width * 2.0f - 1.0f, 1.0f - windowPosition.y / height * 2.0f);
   const glm::mat4 inverse =
       glm::inverse(cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera));
-  glm::vec4 nearPoint = inverse * glm::vec4(ndc, -1.0f, 1.0f);
+  glm::vec4 nearPoint = inverse * glm::vec4(ndc, 0.0f, 1.0f);
   glm::vec4 farPoint = inverse * glm::vec4(ndc, 1.0f, 1.0f);
   nearPoint /= nearPoint.w;
   farPoint /= farPoint.w;

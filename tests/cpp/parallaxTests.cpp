@@ -145,7 +145,7 @@ TEST_CASE(parallax_height_map_in_material_files_and_scenes) {
   GameEntity a = engine.create("A", Desc(square()));
   CHECK(a.setMaterial(file));
   const Material &m = materialOf(engine, a.id());
-  CHECK(m.getHeight() != 0);
+  CHECK(m.getHeight());
   CHECK_NEAR(m.getHeightScale(), 0.05f, 1e-6f);
 
   auto &resources = engine.getSystemManager().getSystem<ResourceSystem>();
@@ -173,7 +173,7 @@ TEST_CASE(parallax_height_map_in_material_files_and_scenes) {
 
   // A plain material has no height map and the default scale
   GameEntity plain = engine.create("Plain", Desc(square()));
-  CHECK_EQ(materialOf(engine, plain.id()).getHeight(), GLuint(0));
+  CHECK_EQ(materialOf(engine, plain.id()).getHeight(), gpu::Texture());
   CHECK_NEAR(materialOf(engine, plain.id()).getHeightScale(), Material::kDefaultHeightScale, 1e-6f);
   plain.setHeightScale(5.0f);
   CHECK_NEAR(materialOf(engine, plain.id()).getHeightScale(), Material::kMaxHeightScale, 1e-6f);
@@ -200,12 +200,12 @@ TEST_CASE(parallax_height_map_in_material_files_and_scenes) {
     CHECK(a.valid() && textured.valid());
     if (!a.valid() || !textured.valid())
       return;
-    CHECK(materialOf(engine, a.id()).getHeight() != 0);
+    CHECK(materialOf(engine, a.id()).getHeight());
     CHECK_NEAR(materialOf(engine, a.id()).getHeightScale(), 0.08f, 1e-6f);
-    CHECK(materialOf(engine, textured.id()).getHeight() != 0);
+    CHECK(materialOf(engine, textured.id()).getHeight());
     CHECK_NEAR(materialOf(engine, textured.id()).getHeightScale(), Material::kDefaultHeightScale, 1e-6f);
     // Removing it leaves no height map
     engine.getSystemManager().getSystem<ResourceSystem>().removeTexture(textured.id(), 0, TextureSlot::Height);
-    CHECK_EQ(materialOf(engine, textured.id()).getHeight(), GLuint(0));
+    CHECK_EQ(materialOf(engine, textured.id()).getHeight(), gpu::Texture());
   });
 }

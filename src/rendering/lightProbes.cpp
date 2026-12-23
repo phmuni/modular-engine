@@ -10,6 +10,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <glm/gtc/packing.hpp>
 
 namespace {
 constexpr char kMagic[4] = {'M', 'E', 'L', 'P'};
@@ -29,18 +30,6 @@ struct FlickerHeader {
 };
 static_assert(sizeof(FlickerHeader) == 40, "the file's layout");
 static_assert(sizeof(LightProbeData::Point) == 48, "the file's layout");
-
-GLuint makeTexture(const glm::ivec3 &size, const void *texels) {
-  GLuint texture = 0;
-  glGenTextures(1, &texture);
-  glBindTexture(GL_TEXTURE_3D, texture);
-  glTexImage3D(GL_TEXTURE_3D, 0, GL_RGBA16F, size.x, size.y, size.z, 0, GL_RGBA, GL_FLOAT, texels);
-  glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  for (GLenum wrap : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T, GL_TEXTURE_WRAP_R})
-    glTexParameteri(GL_TEXTURE_3D, wrap, GL_CLAMP_TO_EDGE);
-  return texture;
-}
 } // namespace
 
 bool writeLightProbeFile(const std::string &path, const LightProbeData &data) {
@@ -189,7 +178,7 @@ void LightProbes::update(ComponentManager &componentManager) {
       slot.data = std::move(read.data);
       slot.hasData = true;
       slot.sourcePath = volume.bakedPath;
-      slot.revision = m_nextRevision++;
+      slot.texture.reset();
     } else {
       LOG_W("[Lighting] Cannot use the baked lighting %s (%s)", volume.bakedPath.c_str(), read.why.c_str());
     }
@@ -197,13 +186,13 @@ void LightProbes::update(ComponentManager &componentManager) {
   for (auto it = m_slots.begin(); it != m_slots.end();)
     it = std::find(seen.begin(), seen.end(), it->first) == seen.end() ? m_slots.erase(it) : std::next(it);
 
-  std::vector<std::pair<Entity, uint64_t>> active;
-  for (const auto &[entity, slot] : m_slots)
-    if (slot.hasData && !slot.hidden)
-      active.emplace_back(entity, slot.revision);
-  if (active != m_active) {
-    m_active = std::move(active);
-    rebuild();
+  m_active.clear();
+  for (auto &[entity, slot] : m_slots) {
+    if (!slot.hasData || slot.hidden)
+      continue;
+    if (!slot.texture)
+      upload(slot);
+    m_active.push_back(&slot);
   }
 }
 
@@ -215,7 +204,7 @@ void LightProbes::setData(Entity entity, LightProbeData data, const std::string 
   slot.hasData = true;
   slot.reading = {};
   slot.sourcePath = slot.triedPath = source;
-  slot.revision = m_nextRevision++;
+  slot.texture.reset();
 }
 
 const LightProbeData *LightProbes::data(Entity entity) const {
@@ -223,61 +212,39 @@ const LightProbeData *LightProbes::data(Entity entity) const {
   return found != m_slots.end() && found->second.hasData ? &found->second.data : nullptr;
 }
 
-void LightProbes::rebuild() {
-  if (m_texture)
-    glDeleteTextures(1, &m_texture);
-  m_texture = 0;
-  if (m_active.empty())
+void LightProbes::upload(Slot &slot) {
+  const LightProbeData &data = slot.data;
+  gpu::TextureDesc desc;
+  desc.name = "light probes";
+  desc.kind = gpu::TextureKind::Volume;
+  desc.format = gpu::Format::RGBA16F;
+  desc.width = data.counts.x;
+  desc.height = data.counts.y;
+  desc.layers = data.counts.z * (3 + static_cast<int>(data.flickers.size()));
+  desc.sampling.wrap = gpu::Wrap::Clamp;
+  slot.texture = gpu::createTexture(desc);
+  if (!slot.texture)
     return;
-  GLint deepest = 2048;
-  glGetIntegerv(GL_MAX_3D_TEXTURE_SIZE, &deepest);
-  m_size = glm::ivec3(1, 1, 0);
-  for (const auto &[entity, revision] : m_active) {
-    Slot &slot = m_slots[entity];
-    slot.firstLayer = -1;
-    const int layers = slot.data.counts.z * (3 + static_cast<int>(slot.data.flickers.size()));
-    if (m_size.z + layers > deepest) {
-      LOG_W("[Lighting] Too many light probe volumes are open at once: entity %d's does nothing", entity);
-      continue;
+  const size_t points = static_cast<size_t>(data.counts.x) * data.counts.y; // of a slice
+  std::vector<glm::u16vec4> texels(points);
+  for (int layer = 0; layer < desc.layers; ++layer) {
+    const int block = layer / data.counts.z;
+    const size_t first = static_cast<size_t>(layer % data.counts.z) * points;
+    for (size_t i = 0; i < points; ++i) {
+      const LightProbeData::Point &point = data.points[first + i];
+      const glm::vec4 value = block < 3 ? glm::vec4(point[0][block], point[1][block], point[2][block], point[3][block])
+                                        : data.flickers[static_cast<size_t>(block) - 3].values[first + i];
+      texels[i] = glm::packHalf(glm::clamp(value, -65000.0f, 65000.0f));
     }
-    slot.firstLayer = m_size.z;
-    m_size =
-        glm::ivec3(std::max(m_size.x, slot.data.counts.x), std::max(m_size.y, slot.data.counts.y), m_size.z + layers);
+    gpu::upload(slot.texture, texels.data(), texels.size() * sizeof(texels[0]), 0, layer);
   }
-  std::vector<glm::vec4> texels(static_cast<size_t>(m_size.x) * m_size.y * m_size.z, glm::vec4(0.0f));
-  for (const auto &[entity, revision] : m_active) {
-    const Slot &slot = m_slots[entity];
-    if (slot.firstLayer < 0)
-      continue;
-    const LightProbeData &data = slot.data;
-    for (size_t i = 0; i < data.points.size(); ++i) {
-      const int index = static_cast<int>(i);
-      const int x = index % data.counts.x, y = (index / data.counts.x) % data.counts.y,
-                z = index / (data.counts.x * data.counts.y);
-      for (int channel = 0; channel < 3; ++channel) {
-        const size_t layer = static_cast<size_t>(slot.firstLayer + channel * data.counts.z + z);
-        const LightProbeData::Point &point = data.points[i];
-        texels[(layer * m_size.y + y) * m_size.x + x] =
-            glm::vec4(point[0][channel], point[1][channel], point[2][channel], point[3][channel]);
-      }
-      for (size_t k = 0; k < data.flickers.size(); ++k) {
-        const size_t layer = static_cast<size_t>(slot.firstLayer + (3 + static_cast<int>(k)) * data.counts.z + z);
-        texels[(layer * m_size.y + y) * m_size.x + x] = data.flickers[k].values[i];
-      }
-    }
-  }
-  GLint previous = 0;
-  glGetIntegerv(GL_TEXTURE_BINDING_3D, &previous);
-  m_texture = makeTexture(m_size, texels.data());
-  glBindTexture(GL_TEXTURE_3D, static_cast<GLuint>(previous));
 }
 
 void LightProbes::updateFlickers(ComponentManager &componentManager, float time) {
   bool any = false;
-  for (const auto &[entity, revision] : m_active) {
-    Slot &slot = m_slots[entity];
-    std::fill(std::begin(slot.brightness), std::end(slot.brightness), 0.0f);
-    any = any || !slot.data.flickers.empty();
+  for (Slot *slot : m_active) {
+    std::fill(std::begin(slot->brightness), std::end(slot->brightness), 0.0f);
+    any = any || !slot->data.flickers.empty();
   }
   if (!any)
     return;
@@ -287,76 +254,47 @@ void LightProbes::updateFlickers(ComponentManager &componentManager, float time)
     const Transform *transform = componentManager.tryGet<Transform>(id);
     const glm::vec3 position = lightWorldPosition(light, transform);
     const glm::vec3 direction = lightWorldDirection(light, transform);
-    for (const auto &[entity, revision] : m_active) {
-      Slot &slot = m_slots[entity];
-      for (size_t k = 0; k < slot.data.flickers.size(); ++k)
-        if (slot.data.flickers[k].light.matches(light.type, position, direction))
-          slot.brightness[k] = lightBrightness(light, static_cast<uint32_t>(id), time);
-    }
+    for (Slot *slot : m_active)
+      for (size_t k = 0; k < slot->data.flickers.size(); ++k)
+        if (slot->data.flickers[k].light.matches(light.type, position, direction))
+          slot->brightness[k] = lightBrightness(light, static_cast<uint32_t>(id), time);
   });
 }
 
-GLuint LightProbes::texture() {
-  if (m_texture)
-    return m_texture;
-  if (!m_empty) {
-    const float black[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    GLint previous = 0;
-    glGetIntegerv(GL_TEXTURE_BINDING_3D, &previous);
-    m_empty = makeTexture(glm::ivec3(1), black);
-    glBindTexture(GL_TEXTURE_3D, static_cast<GLuint>(previous));
-  }
-  return m_empty;
-}
-
-void LightProbes::apply(const Shader &shader, const glm::vec3 &viewPos) const {
+void LightProbes::fill(shaders::FrameData &frame) const {
   std::vector<const Slot *> slots;
-  for (const auto &[entity, revision] : m_active)
-    if (const Slot &slot = m_slots.at(entity); slot.firstLayer >= 0)
-      slots.push_back(&slot);
-  auto distanceTo = [&](const Slot *slot) {
-    const glm::vec3 to = glm::clamp(viewPos, slot->data.lo, slot->data.hi) - viewPos;
+  for (const Slot *slot : m_active)
+    if (slot->texture)
+      slots.push_back(slot);
+  const auto distanceTo = [&](const Slot *slot) {
+    const glm::vec3 to = glm::clamp(frame.eye, slot->data.lo, slot->data.hi) - frame.eye;
     return glm::dot(to, to);
   };
-  if (slots.size() > static_cast<size_t>(kMaxVolumes)) {
+  if (slots.size() > static_cast<size_t>(shaders::kMaxLightVolumes)) {
     std::stable_sort(slots.begin(), slots.end(),
                      [&](const Slot *a, const Slot *b) { return distanceTo(a) < distanceTo(b); });
-    slots.resize(kMaxVolumes);
+    slots.resize(shaders::kMaxLightVolumes);
   }
   // The smallest first: a room's own grid before the one around the whole house
-  auto volumeOf = [](const Slot *slot) {
+  const auto volumeOf = [](const Slot *slot) {
     const glm::vec3 size = slot->data.hi - slot->data.lo;
     return size.x * size.y * size.z;
   };
   std::stable_sort(slots.begin(), slots.end(), [&](const Slot *a, const Slot *b) { return volumeOf(a) < volumeOf(b); });
-  const int count = static_cast<int>(slots.size());
-  shader.setInt("lightVolumeCount", count);
-  if (count == 0)
-    return;
-  glm::vec4 low[kMaxVolumes], high[kMaxVolumes], grid[kMaxVolumes];
-  for (int i = 0; i < count; ++i) {
-    low[i] = glm::vec4(slots[i]->data.lo, slots[i]->blend);
-    high[i] = glm::vec4(slots[i]->data.hi, slots[i]->intensity);
-    grid[i] = glm::vec4(glm::vec3(slots[i]->data.counts), static_cast<float>(slots[i]->firstLayer));
+  frame.lightVolumeCount = static_cast<int>(slots.size());
+  for (size_t i = 0; i < slots.size(); ++i) {
+    const Slot &slot = *slots[i];
+    shaders::LightVolumeData volume;
+    volume.low = slot.data.lo;
+    volume.blend = slot.blend;
+    volume.high = slot.data.hi;
+    volume.intensity = slot.intensity;
+    volume.points = glm::vec3(slot.data.counts);
+    volume.light = slot.texture;
+    for (size_t k = 0; k < slot.data.flickers.size(); ++k)
+      volume.flickers[k] = glm::vec4(slot.data.flickers[k].color * slot.brightness[k], 1.0f);
+    frame.volumes[i] = volume;
   }
-  shader.setVec4Array("lightVolumeMin", low, count);
-  shader.setVec4Array("lightVolumeMax", high, count);
-  shader.setVec4Array("lightVolumeGrid", grid, count);
-  constexpr int kEach = static_cast<int>(LightProbeData::kMaxFlickers);
-  glm::vec4 flickers[kMaxVolumes * kEach] = {};
-  for (int i = 0; i < count; ++i) {
-    const auto &own = slots[i]->data.flickers;
-    for (size_t k = 0; k < own.size(); ++k)
-      flickers[i * kEach + static_cast<int>(k)] = glm::vec4(own[k].color * slots[i]->brightness[k], 1.0f);
-  }
-  shader.setVec4Array("lightVolumeFlickers", flickers, count * kEach);
-  shader.setVec3("lightVolumeTexel", 1.0f / glm::vec3(m_size));
 }
 
-void LightProbes::shutdown() {
-  if (m_texture)
-    glDeleteTextures(1, &m_texture);
-  if (m_empty)
-    glDeleteTextures(1, &m_empty);
-  *this = LightProbes();
-}
+void LightProbes::shutdown() { *this = LightProbes(); }

@@ -1,9 +1,11 @@
-// Reading custom surface shader files: parameters, the two hook functions and the render mode pragma.
+// Reading custom surface shader files: their parameters, the two functions and the pragmas
 
 #include "rendering/resources/customShader.h"
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
+#include <utility>
 
 namespace {
 // The text with comments blanked out (newlines kept), so positions match the original and searches skip comments
@@ -129,85 +131,190 @@ std::string eraseKeepingLines(std::string text, size_t begin, size_t end) {
   return text;
 }
 
-std::vector<float> numbersIn(const std::string &text) {
-  std::vector<float> numbers;
-  const char *p = text.c_str();
-  while (*p) {
-    char *stop = nullptr;
-    const float value = std::strtof(p, &stop);
-    if (stop != p) {
-      numbers.push_back(value);
-      p = stop;
-    } else {
-      ++p;
-    }
+int componentsOf(ShaderParamType type) {
+  switch (type) {
+  case ShaderParamType::Vec2:
+    return 2;
+  case ShaderParamType::Vec3:
+    return 3;
+  case ShaderParamType::Vec4:
+    return 4;
+  case ShaderParamType::Float:
+  case ShaderParamType::Texture:
+    break;
   }
-  return numbers;
+  return 1;
 }
 
-glm::vec4 parseDefault(ShaderParamType type, std::string initializer) {
-  glm::vec4 value(0.0f);
-  const size_t open = initializer.find('(');
-  if (type != ShaderParamType::Float && open != std::string::npos)
-    initializer = initializer.substr(open + 1);
-  const std::vector<float> numbers = numbersIn(initializer);
-  if (numbers.empty())
-    return value;
-  const int count = type == ShaderParamType::Float  ? 1
-                    : type == ShaderParamType::Vec2 ? 2
-                    : type == ShaderParamType::Vec3 ? 3
-                                                    : 4;
+// The place of the bracket that closes the one at `open`, or npos
+size_t closingOf(const std::string &code, size_t open) {
+  const char opens = code[open], closes = opens == '{' ? '}' : ')';
+  int depth = 0;
+  for (size_t i = open; i < code.size(); ++i) {
+    if (code[i] == opens)
+      ++depth;
+    else if (code[i] == closes && --depth == 0)
+      return i;
+  }
+  return std::string::npos;
+}
+
+// The words given, one after another with only spaces between, from `pos` on: the place after them, or npos
+size_t wordsAt(const std::string &code, size_t pos, std::initializer_list<const char *> words) {
+  for (const char *word : words) {
+    pos = skipSpaces(code, pos);
+    if (pos >= code.size())
+      return std::string::npos;
+    const bool symbol = !isWordChar(word[0]);
+    if (symbol ? code.compare(pos, std::strlen(word), word) != 0 : !wordAt(code, pos, word))
+      return std::string::npos;
+    pos += std::strlen(word);
+  }
+  return pos;
+}
+
+// The first place the words are, as {where they begin, where they end}, or npos in both
+std::pair<size_t, size_t> findWords(const std::string &code, std::initializer_list<const char *> words) {
+  const char *first = *words.begin();
+  for (size_t pos = code.find(first); pos != std::string::npos; pos = code.find(first, pos + 1))
+    if (const size_t end = wordsAt(code, pos, words); end != std::string::npos)
+      return {pos, end};
+  return {std::string::npos, std::string::npos};
+}
+
+// `text` cut at the separators that are outside of any brackets
+std::vector<std::string> split(const std::string &text, char separator) {
+  std::vector<std::string> parts(1);
+  int depth = 0;
+  for (char c : text) {
+    depth += c == '(' ? 1 : c == ')' ? -1 : 0;
+    if (c == separator && depth == 0)
+      parts.emplace_back();
+    else
+      parts.back() += c;
+  }
+  return parts;
+}
+
+bool isBlank(const std::string &text) { return skipSpaces(text, 0) == text.size(); }
+
+bool typeNamed(const std::string &name, ShaderParamType &type) {
+  constexpr std::pair<const char *, ShaderParamType> kTypes[] = {{"float", ShaderParamType::Float},
+                                                                 {"vec2", ShaderParamType::Vec2},
+                                                                 {"vec3", ShaderParamType::Vec3},
+                                                                 {"vec4", ShaderParamType::Vec4},
+                                                                 {"Texture", ShaderParamType::Texture}};
+  for (const auto &[known, of] : kTypes)
+    if (name == known) {
+      type = of;
+      return true;
+    }
+  return false;
+}
+
+// `text` as a number and nothing else
+bool readNumber(const std::string &text, float &value) {
+  const size_t start = skipSpaces(text, 0);
+  if (start == text.size() || !std::strchr("+-.0123456789", text[start]))
+    return false;
+  char *stop = nullptr;
+  value = std::strtof(text.c_str() + start, &stop);
+  size_t end = static_cast<size_t>(stop - text.c_str());
+  if (end == start)
+    return false;
+  if (end < text.size() && (text[end] == 'f' || text[end] == 'F'))
+    ++end;
+  return skipSpaces(text, end) == text.size();
+}
+
+// A parameter's value among the `defaults`: a number, vec3(...) of one number or three (and so on), or `white` for a
+// texture. The engine reads them, not the compiler, so there is nothing to calculate in them.
+bool readDefault(ShaderParamType type, const std::string &text, glm::vec4 &value) {
+  if (type == ShaderParamType::Texture) {
+    const size_t end = wordsAt(text, 0, {"white"});
+    return end != std::string::npos && skipSpaces(text, end) == text.size();
+  }
+  if (type == ShaderParamType::Float)
+    return readNumber(text, value.x);
+  const int count = componentsOf(type);
+  const size_t first = wordsAt(text, 0, {count == 2 ? "vec2" : count == 3 ? "vec3" : "vec4", "("});
+  const size_t last = first == std::string::npos ? first : closingOf(text, first - 1);
+  if (last == std::string::npos || skipSpaces(text, last + 1) != text.size())
+    return false;
+  const std::vector<std::string> numbers = split(text.substr(first, last - first), ',');
+  if (numbers.size() != 1 && numbers.size() != static_cast<size_t>(count))
+    return false;
   for (int i = 0; i < count; ++i)
-    value[i] = numbers.size() == 1 ? numbers[0] : (i < static_cast<int>(numbers.size()) ? numbers[i] : 0.0f);
-  return value;
+    if (!readNumber(numbers[numbers.size() == 1 ? 0 : static_cast<size_t>(i)], value[i]))
+      return false;
+  return true;
+}
+
+// Reads `struct Params { ... };` and `const Params defaults = Params(...);`. `after`: the place right after the struct,
+// npos without one. Returns what is wrong with them, "" for nothing.
+std::string readParams(const std::string &bare, CustomShaderCode &code, size_t &after) {
+  after = std::string::npos;
+  const auto [structAt, open] = findWords(bare, {"struct", "Params", "{"});
+  const auto [defaultsAt, first] = findWords(bare, {"const", "Params", "defaults", "=", "Params", "("});
+  if (structAt == std::string::npos)
+    return defaultsAt == std::string::npos ? "" : "it has `defaults` and no `struct Params`";
+  const size_t close = closingOf(bare, open - 1);
+  after = close == std::string::npos ? close : wordsAt(bare, close + 1, {";"});
+  if (after == std::string::npos)
+    return "its `struct Params` does not end";
+
+  for (const std::string &line : split(bare.substr(open, close - open), ';')) {
+    if (isBlank(line))
+      continue;
+    const size_t typeAt = skipSpaces(line, 0), typeEnd = identifierEnd(line, typeAt);
+    const std::string typeName = line.substr(typeAt, typeEnd - typeAt);
+    ShaderParamDecl decl;
+    if (!typeNamed(typeName, decl.type))
+      return "a parameter of type `" + typeName + "`: they are float, vec2, vec3, vec4 or Texture";
+    for (const std::string &name : split(line.substr(typeEnd), ',')) {
+      const size_t nameAt = skipSpaces(name, 0), nameEnd = identifierEnd(name, nameAt);
+      if (nameEnd == nameAt || skipSpaces(name, nameEnd) != name.size())
+        return "a parameter that cannot be read: `" + line.substr(typeAt) + "`";
+      decl.name = name.substr(nameAt, nameEnd - nameAt);
+      decl.offset = code.paramsBytes;
+      code.paramsBytes += sizeof(float) * static_cast<size_t>(componentsOf(decl.type));
+      code.params.push_back(decl);
+    }
+  }
+  if (code.params.empty())
+    return "its `struct Params` is empty";
+
+  if (defaultsAt == std::string::npos)
+    return findWords(bare, {"Params", "defaults"}).first == std::string::npos
+               ? ""
+               : "its `defaults` are not written as `const Params defaults = Params(...);`";
+  const size_t last = closingOf(bare, first - 1);
+  if (last == std::string::npos)
+    return "its `defaults` do not end";
+  const std::vector<std::string> values = split(bare.substr(first, last - first), ',');
+  if (values.size() != code.params.size())
+    return "its `defaults` have " + std::to_string(values.size()) + " values for " +
+           std::to_string(code.params.size()) + " parameters";
+  for (size_t i = 0; i < values.size(); ++i)
+    if (!readDefault(code.params[i].type, values[i], code.params[i].defaultValue))
+      return "a default of `" + code.params[i].name + "` that is not a plain value of its type (a number, vec3(1.0, " +
+             "0.5, 0.0), or white for a texture)";
+  return "";
 }
 } // namespace
 
 CustomShaderCode parseCustomShader(const std::string &text) {
   CustomShaderCode code;
-  const std::string bare = withoutComments(text);
+  std::string source = text, bare = withoutComments(text);
 
-  // uniform <float|vec2|vec3|vec4|sampler2D> <name> [= <initializer>];
-  for (size_t pos = bare.find("uniform"); pos != std::string::npos; pos = bare.find("uniform", pos + 1)) {
-    if (!wordAt(bare, pos, "uniform"))
-      continue;
-    const size_t typeAt = skipSpaces(bare, pos + 7);
-    const size_t typeEnd = identifierEnd(bare, typeAt);
-    const std::string type = bare.substr(typeAt, typeEnd - typeAt);
-    if (typeAt == pos + 7 ||
-        (type != "float" && type != "vec2" && type != "vec3" && type != "vec4" && type != "sampler2D"))
-      continue;
-    const size_t nameAt = skipSpaces(bare, typeEnd);
-    const size_t nameEnd = identifierEnd(bare, nameAt);
-    if (nameAt == typeEnd || nameEnd == nameAt)
-      continue;
-    size_t after = skipSpaces(bare, nameEnd);
-    bool hasInitializer = false;
-    std::string initializer;
-    if (after < bare.size() && bare[after] == '=') {
-      const size_t semicolon = bare.find(';', after + 1);
-      if (semicolon == std::string::npos)
-        continue;
-      hasInitializer = true;
-      initializer = bare.substr(skipSpaces(bare, after + 1), semicolon - skipSpaces(bare, after + 1));
-      after = semicolon;
-    }
-    if (after >= bare.size() || bare[after] != ';')
-      continue;
-    ShaderParamDecl decl;
-    decl.name = bare.substr(nameAt, nameEnd - nameAt);
-    decl.type = type == "float"  ? ShaderParamType::Float
-                : type == "vec2" ? ShaderParamType::Vec2
-                : type == "vec3" ? ShaderParamType::Vec3
-                : type == "vec4" ? ShaderParamType::Vec4
-                                 : ShaderParamType::Texture;
-    pos = after;
-    if (decl.name == "time")
-      continue; // the engine's own
-    if (decl.type != ShaderParamType::Texture && hasInitializer)
-      decl.defaultValue = parseDefault(decl.type, initializer);
-    code.params.push_back(std::move(decl));
-  }
+  size_t afterParams = std::string::npos;
+  code.error = readParams(bare, code, afterParams);
+  if (!code.error.empty())
+    return code;
+  // `params`, which the functions read: right after its type and on the same line, so that line numbers stay
+  if (afterParams != std::string::npos)
+    for (std::string *copy : {&source, &bare})
+      copy->insert(afterParams, " Params params;");
 
   code.blend = hasPragma(bare, "blend");
   code.castsShadow = !hasPragma(bare, "noshadow");
@@ -222,10 +329,13 @@ CustomShaderCode parseCustomShader(const std::string &text) {
   }
 
   // Each stage gets the file without the other stage's function: it may use things only that stage has
-  code.vertexStage = code.hasSurface ? eraseKeepingLines(text, surfaceBegin, surfaceEnd) : text;
-  code.fragmentStage = code.hasVertex ? eraseKeepingLines(text, vertexBegin, vertexEnd) : text;
-  code.cutout = !code.blend && findCall(withoutComments(code.fragmentStage), "cutBelow") != std::string::npos;
+  code.vertexStage = code.hasSurface ? eraseKeepingLines(source, surfaceBegin, surfaceEnd) : source;
+  code.fragmentStage = code.hasVertex ? eraseKeepingLines(source, vertexBegin, vertexEnd) : source;
   const std::string fragBare = withoutComments(code.fragmentStage);
+  const bool cuts = findCall(fragBare, "cutBelow") != std::string::npos;
+  code.cutout = !code.blend && cuts;
+  code.cutsHoles = cuts || fragBare.find("discard") != std::string::npos ||
+                   (!code.blend && fragBare.find(".alpha") != std::string::npos);
   for (size_t pos = fragBare.find("refraction"); pos != std::string::npos; pos = fragBare.find("refraction", pos + 1)) {
     if (wordAt(fragBare, pos, "refraction")) {
       code.usesRefraction = true;

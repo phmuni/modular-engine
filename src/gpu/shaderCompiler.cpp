@@ -4,6 +4,7 @@
 #include <glslang/Public/ShaderLang.h>
 #include <memory>
 #include <regex>
+#include <set>
 #include <sstream>
 
 namespace gpu {
@@ -12,6 +13,7 @@ namespace {
 // The language every shader is written in: what it would otherwise repeat in its first lines
 constexpr const char *kPreamble = "#extension GL_GOOGLE_include_directive : require\n"
                                   "#extension GL_EXT_buffer_reference : require\n"
+                                  "#extension GL_EXT_buffer_reference_uvec2 : require\n"
                                   "#extension GL_EXT_scalar_block_layout : require\n"
                                   "#extension GL_EXT_nonuniform_qualifier : require\n"
                                   "#extension GL_EXT_samplerless_texture_functions : require\n"
@@ -22,11 +24,13 @@ class Includer : public glslang::TShader::Includer {
 public:
   explicit Includer(const IncludeReader &reader) : m_reader(reader) {}
 
-  IncludeResult *includeLocal(const char *name, const char *, size_t depth) override {
-    constexpr size_t kDeepest = 32; // a file that includes itself
+  IncludeResult *includeLocal(const char *name, const char *, size_t) override {
     auto text = std::make_unique<std::string>();
-    if (depth > kDeepest || !m_reader || !m_reader(name, *text))
-      return nullptr;
+    if (m_seen.count(name) == 0) {
+      if (!m_reader || !m_reader(name, *text))
+        return nullptr; // and glslang asks once more, as includeSystem
+      m_seen.insert(name);
+    }
     const std::string &kept = *text;
     return new IncludeResult(name, kept.data(), kept.size(), text.release());
   }
@@ -42,6 +46,7 @@ public:
 
 private:
   const IncludeReader &m_reader;
+  std::set<std::string> m_seen; // each file goes in once, whoever asks for it again
 };
 
 EShLanguage languageOf(Stage stage) {
@@ -63,6 +68,15 @@ std::string readable(const std::string &log) {
 }
 
 } // namespace
+
+const std::string &shaderCompilerVersion() {
+  static const std::string version = [] {
+    const glslang::Version v = glslang::GetVersion();
+    return "glslang " + std::to_string(v.major) + "." + std::to_string(v.minor) + "." + std::to_string(v.patch) + "\n" +
+           kPreamble;
+  }();
+  return version;
+}
 
 CompiledShader compileShader(const ShaderSource &source, const IncludeReader &include, bool halfFloats) {
   static const bool started = glslang::InitializeProcess(); // for the life of the program

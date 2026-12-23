@@ -387,29 +387,23 @@ TEST_CASE(glb_primitive_whose_indices_are_outside_their_buffer_is_skipped) {
 }
 
 TEST_CASE(compressed_texture_with_a_short_level_is_not_uploaded) {
-  auto widthOf = [](GLuint texture) {
-    GLint width = 0;
-    glBindTexture(GL_TEXTURE_2D, texture);
-    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &width);
-    return width;
-  };
-  // 5x3 in RGTC2 (16 bytes per 4x4 block): levels of 2, 1 and 1 blocks
+  // 5x3 in BC5 (16 bytes per 4x4 block): levels of 2, 1 and 1 blocks
   DecodedImage good;
   good.width = 5;
   good.height = 3;
   good.channels = 3;
-  good.compressedFormat = GL_COMPRESSED_RG_RGTC2;
+  good.compressedFormat = gpu::Format::BC5;
   good.compressedLevels = {std::vector<uint8_t>(32, 0), std::vector<uint8_t>(16, 0), std::vector<uint8_t>(16, 0)};
   DecodedImage shortLevel = good;
   shortLevel.compressedLevels[0].resize(16);
 
-  const GLuint goodTexture = TextureUploader::upload(good);
-  const GLuint shortTexture = TextureUploader::upload(shortLevel);
-  CHECK_EQ(widthOf(goodTexture), 5);
-  CHECK_EQ(widthOf(shortTexture), 1); // the 1x1 magenta stand-in
+  gpu::Texture goodTexture = TextureUploader::upload(good);
+  gpu::Texture shortTexture = TextureUploader::upload(shortLevel);
+  CHECK_EQ(gpu::descOf(goodTexture).width, 5);
+  CHECK_EQ(gpu::descOf(shortTexture).width, 1); // the 1x1 magenta stand-in
   TextureUploader::pump(1 << 20);
-  glDeleteTextures(1, &goodTexture);
-  glDeleteTextures(1, &shortTexture);
+  gpu::destroy(goodTexture);
+  gpu::destroy(shortTexture);
 }
 
 namespace {

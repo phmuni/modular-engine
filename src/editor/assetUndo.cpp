@@ -5,7 +5,6 @@
 
 #include "engine/engine.h"
 #include "systems/physics/ragdollSystem.h"
-#include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 #include <ImGuizmo.h>
 #include <any>
@@ -79,7 +78,6 @@ void EditorUISystem::applyAssetStep(Engine &engine, const AssetHistory::Step &st
     // A material file's shared material, as it was in memory; every part using the file follows
     engine.getSystemManager().getSystem<ResourceSystem>().setMaterialFileJson(
         step.asset, std::any_cast<nlohmann::json>(undo ? step.before : step.after));
-    engine.getSystemManager().getSystem<RenderSystem>().markBatchesDirty();
     m_materials.setDirty(step.asset, dirty);
     return;
   }

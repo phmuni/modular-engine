@@ -15,6 +15,8 @@ class Context;
 class ElementDocument;
 } // namespace Rml
 
+class Renderer;
+
 class GameUISystem : public BaseSystem {
 public:
   explicit GameUISystem(SDL_Window *window);
@@ -36,8 +38,9 @@ public:
   // Where the UI is drawn: the whole window, or the editor's Game panel. The context takes that size and the mouse
   // positions are measured from its corner. Set every frame before update/render, so it applies to both.
   void setView(const ViewRect &view);
-  void render();
-  // Frees RmlUi and its GPU resources; must run while the OpenGL context is alive
+  // Over what the frame has drawn, in the renderer's view
+  void render(Renderer &renderer);
+  // Frees RmlUi and what it has on the GPU
   void shutdown();
 
 private:

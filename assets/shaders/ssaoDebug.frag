@@ -1,11 +1,13 @@
-#version 330 core
-// The AO alone, as grey (white: nothing occludes), for tuning it in the editor.
+#version 460
+// The ambient occlusion alone, as grey (white: nothing occludes), for tuning it in the editor
 
-in vec2 TexCoords;
-out vec4 FragColor;
+#include "textures.glsl"
 
-uniform sampler2D aoTexture;
+layout(location = 0) in vec2 uv;
+layout(location = 0) out vec4 outColor;
 
-void main() {
-    FragColor = vec4(vec3(texture(aoTexture, TexCoords).r), 1.0);
-}
+layout(push_constant, scalar) uniform Push {
+  Texture image;
+} push;
+
+void main() { outColor = vec4(texture(sampler2DOf(push.image), uv).rrr, 1.0); }

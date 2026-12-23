@@ -19,8 +19,11 @@
 #include "rendering/terrainRenderer.h"
 #include "rendering/volumetricFog.h"
 #include "systems/render/decals.h"
+#include "systems/render/drawList.h"
 #include "systems/render/impostors.h"
 #include "systems/render/lightmaps.h"
+#include "systems/render/materialData.h"
+#include "systems/render/sceneShaders.h"
 #include <algorithm>
 #include <chrono>
 #include <future>
@@ -35,29 +38,8 @@ struct Model;
 class ResourceSystem;
 class TransformSystem;
 class LightSystem;
-class Shader;
-struct PointShadowCaster;
 struct Camera;
-
-// What the scene's Skybox says about fog and ambient light, as the shaders take it: colors already in the space the
-// scene target is in (linear with gamma-correct lighting)
-struct SceneEnvironment {
-  int fogMode = 0; // 0 off, 1 linear, 2 exponential
-  glm::vec3 fogColor{0.0f};
-  float fogStart = 0.0f;
-  float fogFinish = 1.0f;
-  float fogDensity = 0.0f;
-  glm::vec3 ambient{0.0f}; // added to every lit surface, times its color
-  // Image-based lighting (see ibl.h): 0 none, 1 one color from every direction, 2 the cube maps of the sky's image
-  int environmentMode = 0;
-  glm::vec3 environmentColor{0.0f}; // mode 1: the color; mode 2: the factor the maps are multiplied by
-  float environmentRotation = 0.0f; // radians around +Y, the panorama's rotation
-  int environmentModeB = 0;         // second sky slot when blending across areas (layers 2/3 of probeCubes)
-  glm::vec3 environmentColorB{0.0f};
-  float environmentRotationB = 0.0f;
-  float skyBlend = 0.0f; // 0 = only slot A, 1 = only slot B
-  VolumetricFog air;     // enabled: it is drawn this frame
-};
+struct Frustum;
 
 enum class AreaSkyState { None, Decoding, Ready, Failed };
 
@@ -118,37 +100,18 @@ class RenderSystem : public BaseSystem {
 public:
   ~RenderSystem() override;
   void renderPipeline(SystemManager &systemManager, ComponentManager &componentManager);
-  Renderer &getRenderer();
-  void setShadowShaderHandle(uint32_t handle);
-  void setPostProcessShaders(uint32_t tonemap, uint32_t bloomDownsample, uint32_t bloomUpsample, uint32_t composite) {
-    m_tonemapShader = tonemap;
-    m_bloomDownsampleShader = bloomDownsample;
-    m_bloomUpsampleShader = bloomUpsample;
-    m_compositeShader = composite;
-  }
-  // The antialiasing and upscaling filters (assets/shaders/fxaa.frag, fsrEasu.frag, fsrRcas.frag)
-  void setAntialiasingShaders(uint32_t fxaa, uint32_t easu, uint32_t rcas) {
-    m_fxaaShader = fxaa;
-    m_easuShader = easu;
-    m_rcasShader = rcas;
-  }
-  void setSkyboxShader(uint32_t handle) { m_skyboxShader = handle; }
-  void setEditorGridShader(uint32_t handle) { m_editorGridShader = handle; }
+  Renderer &getRenderer() { return m_renderer; }
+  // Lets go of everything on the GPU
+  void shutdown();
   void setEditorGridEnabled(bool enabled) { m_editorGridEnabled = enabled; }
   void setAreaEnvironment(const ResolvedAreaEnvironment &env) { m_areaEnv = env; }
   const ResolvedAreaEnvironment &areaEnvironment() const { return m_areaEnv; }
   void setEntityManager(const EntityManager *entityManager) { m_entityManager = entityManager; }
-  void markBatchesDirty();
-  // The seconds custom surface shaders see as `time`: the game clock (the engine sets it every frame)
+  // The seconds the shaders see as `time`, by which decals fade too: the game clock (the engine sets it every frame)
   void setShaderTime(float seconds) { m_shaderTime = seconds; }
-  // Forgets what was drawn before (batches, point shadows), after the entities were replaced wholesale
-  void resetCaches() {
-    m_batchesDirty = true;
-    for (uint64_t &signature : m_pointShadowSignatures)
-      signature = 0;
-  }
-  // The fog and ambient light of the frame being drawn (the particle pass reads it after the lit pass)
-  const SceneEnvironment &getEnvironment() const { return m_environment; }
+  float shaderTime() const { return m_shaderTime; }
+  // Forgets what the point shadows show, after the entities were replaced wholesale
+  void resetCaches() { std::fill(std::begin(m_pointShadowSignatures), std::end(m_pointShadowSignatures), 0); }
   // Ambient occlusion (see ssao.h). On by default. The scene's Skybox, when it has one, decides radius and intensity
   // (the level's look); the settings given here are what a scene without a Skybox gets, and setSsaoSettings also
   // writes radius and intensity into the scene's Skybox when it has one.
@@ -159,10 +122,6 @@ public:
   // Shows the AO alone instead of the image (an editor tuning aid)
   void setSsaoDebugView(bool enabled) { m_ssaoDebugView = enabled; }
   bool ssaoDebugView() const { return m_ssaoDebugView; }
-  void shutdownSsao() {
-    m_ssao.shutdown();
-    m_depthPrepass.shutdown();
-  }
   // Screen-space reflections (see ssr.h). Player-permission flag is on by default; a scene's Skybox decides whether
   // the scene wants SSR (off by default).
   void setSsrEnabled(bool enabled);
@@ -171,20 +130,16 @@ public:
   const SsrSettings &ssrSettings() const { return m_ssrSettings; }
   void setSsrDebugView(bool enabled) { m_ssrDebugView = enabled; }
   bool ssrDebugView() const { return m_ssrDebugView; }
-  GLuint ssrTexture() const { return m_ssr.texture(); }
+  gpu::Texture ssrTexture() const { return m_ssr.texture(); }
   bool ssrHasHistory() const { return m_ssr.hasHistory(); }
   void invalidateTemporalHistory() {
     m_ssr.invalidateHistory();
     m_taa.invalidateHistory();
   }
-  GLuint depthPrepassSurfaceTexture() const { return m_depthPrepass.surfaceTexture(); }
-  int depthPrepassWidth() const { return m_depthPrepass.width(); }
-  // Number of opaque color copies (blits) performed for transparent SSR or refraction (readable in tests)
+  const DepthPrepass &depthPrepass() const { return m_depthPrepass; }
+  const SceneShaders &sceneShaders() const { return m_sceneShaders; }
+  // Number of opaque color copies performed for transparent SSR or refraction (readable in tests)
   uint64_t opaqueCopyCount() const { return m_opaqueCopyCount; }
-  void shutdownSsr() {
-    m_ssr.shutdown();
-    m_depthPrepass.releaseSurface();
-  }
   // The sun's farthest shadows are drawn every other frame. Off in deterministic runs.
   void setFarShadowsEveryOther(bool enabled) { m_farCascadeEveryOther = enabled; }
   // Cut-out materials (leaves) are drawn depth first, then lit where they are seen: they overlap a lot, and what is
@@ -207,17 +162,11 @@ public:
   // How finely the scene's volumetric fog is drawn, or not at all (see volumetricFog.h)
   void setVolumetricFogQuality(VolumetricFogQuality quality);
   VolumetricFogQuality volumetricFogQuality() const { return m_fogQuality; }
-  void shutdownTaaAndFog() {
-    m_taa.shutdown();
-    m_fog.shutdown();
-  }
   // Clustered lighting (see clusteredLights.h): the light buffers and what the last view put in them. The heat map
   // colors the scene by how many lights each pixel's cluster has (an editor aid).
   void setLightHeatMap(bool enabled) { m_lightHeatMap = enabled; }
   bool lightHeatMap() const { return m_lightHeatMap; }
   const ClusteredLights::Stats &lightStats() const { return m_clusters.stats(); }
-  void shutdownLights() { m_clusters.shutdown(); }
-  void shutdownIbl();
   const Ibl &ibl() const { return m_ibl; }
   // Area sky cache state (for tests and editor status)
   int areaSkyCount(AreaSkyState state) const;
@@ -227,21 +176,13 @@ public:
   int areaSkyDecodesInFlight() const;
   // The most area sky decodes that ran at once
   int areaSkyPeakDecodes() const { return m_areaSkyPeakDecodes; }
-  double lastAreaSkyDecodeMs() const { return m_lastAreaSkyDecodeMs; }
-  double lastAreaSkyGpuMs() const { return m_lastAreaSkyGpuMs; }
   // Cubemaps (see cubemaps.h): their data, array and per-draw choice
   Cubemaps &cubemaps() { return m_cubemaps; }
   const Cubemaps &cubemaps() const { return m_cubemaps; }
-  void shutdownProbes() {
-    m_cubemaps.shutdown();
-    m_lightProbes.shutdown();
-    m_lightmaps.shutdown();
-  }
   // Draws the scene from the probe entity's position into a cube (a face at a time, with the sun's and the lights'
   // shadows, the sky, transparent surfaces; no ambient occlusion, post-processing, particles or other probes) and turns
   // it into the probe's reflections and diffuse light. Does not store the result (Cubemaps::setData does).
-  // Needs the GL context and may be called between frames; it restores the framebuffer and viewport it found. Empty
-  // when the entity is not a probe with a Transform.
+  // Not inside a pass. Empty when the entity is not a probe with a Transform.
   std::optional<ProbeData> captureProbe(SystemManager &systemManager, ComponentManager &componentManager,
                                         Entity entity);
   // For a lighting bake (Engine::bakeLighting): the scene's sky as it lights things
@@ -263,6 +204,7 @@ public:
   // picture of themselves on one quad (Model::impostor). Not animated or see-through ones, nor those with a shader or a
   // part of their own hidden. Their shadows stay the mesh's. On by default; a cubemap's capture draws the models.
   static constexpr float kImpostorPixels = 96.0f;
+  static constexpr uint32_t kMinImpostorTriangles = 128; // a mesh this cheap is drawn as it is
   void setImpostors(bool enabled) { m_impostorsEnabled = enabled; }
   bool impostorsEnabled() const { return m_impostorsEnabled; }
   // Models that were drawn as one in the last frame, and the kinds of model that have pictures
@@ -277,31 +219,25 @@ public:
     m_lightProbes.setSpread(bakedLight);
     m_impostors.setSpread(impostors);
   }
-  uint64_t impostorWarmUps() const { return m_impostorWarmUps; } // for tests
   // Calls visit(texture) with every texture of ResourceSystem held outside the materials: the skies' and the decals'
   template <typename Visit> void forEachHeldTexture(Visit visit) const {
-    if (m_skyboxTexture != 0)
+    if (m_skyboxTexture)
       visit(m_skyboxTexture);
     for (const auto &[path, sky] : m_areaSkyCache)
-      if (sky.panoramaTexture != 0)
-        visit(sky.panoramaTexture);
+      if (sky.panorama)
+        visit(sky.panorama);
     m_decals.forEachTexture(visit);
   }
   void forgetReleasedImpostors(const ResourceSystem &resources) { m_impostors.forgetReleased(resources); }
-  void shutdownImpostors() { m_impostors.shutdown(); }
   Decals &decals() { return m_decals; }
-  // The game's time, and what the Decal components paint
-  void setDecalContext(float time, Decals::Test isStatic, bool running) {
-    m_decalTime = time;
+  // What the Decal components paint
+  void setDecalContext(Decals::Test isStatic, bool running) {
     m_decalRunning = running;
     m_decalSurfaces = std::move(isStatic);
   }
-  void setTerrainShadowShader(uint32_t shadow) { m_terrainShadowShader = shadow; }
-  // Pre-compiles the lazy lit variants (and volumetric fog shaders) the loaded scene needs before the first frame
+  // Compiles what the loaded scene needs, and has its pipelines made on other threads, ahead of its first frame
   void prepareSceneShaders(ComponentManager &componentManager, ResourceSystem &resourceSystem);
-  void reloadVolumetricFogShaders() { m_fog.reloadShaders(); }
   const TerrainRenderer &terrains() const { return m_terrains; }
-  void shutdownTerrain() { m_terrains.shutdown(); }
   // Triangles the shadow passes (sun and points) sent in the last frame; Renderer's stats have the frame's whole count
   int getShadowTriangles() const { return m_shadowTriangles; }
   // Models skipped by frustum culling in the last rendered frame
@@ -337,27 +273,23 @@ public:
   // culled): when on, each frame's buffer is also made into a texture
   void setOcclusionDebugView(bool enabled) { m_occlusionDebugView = enabled; }
   bool occlusionDebugView() const { return m_occlusionDebugView; }
-  GLuint occlusionDebugTexture() const { return m_occlusionDebugTexture; }
+  gpu::Texture occlusionDebugTexture() const { return m_occlusionDebugTexture; }
   glm::ivec2 occlusionDebugSize() const { return {m_occlusionBuffer.width(), m_occlusionBuffer.height()}; }
-  void shutdownOcclusion();
   // Point lights with a cube shadow map, and how many of them had to render it again in the last frame
   int getPointShadowCount() const { return m_pointShadowCount; }
   int getPointShadowUpdates() const { return m_pointShadowUpdates; }
 
 private:
-  // Entities with at least one part whose material uses the batch's shader
-  using RenderBatch = std::vector<Entity>;
+  class Frame; // one drawing of the scene, see renderFrame.h
+  struct ProbeCapture;
 
-  // Draws sharing mesh, submesh and material, gathered every frame for instancing.
-  // Grouped per frame, not per rebuild, because material handles can change without dirtying the batches.
-  struct InstanceItem {
-    uint32_t meshHandle;
-    uint32_t indexStart; // a range of parts merged by material, see forEachDrawRange
-    uint32_t indexCount;
-    uint32_t materialHandle;
-    uint32_t probes;       // the cubemaps that light it (Cubemaps::select): draws with others cannot share a call
-    InstanceData instance; // with the instance's joints, if it is skinned
-  };
+  Renderer m_renderer;
+  SceneShaders m_sceneShaders;
+  MaterialTable m_materials;
+  int m_preparedSamples = -1; // what prepareSceneShaders last made pipelines for; -1: it was never called
+  // What a frame gathers, kept so that the next one finds the memory there
+  DrawList m_opaque, m_casters;
+  std::vector<DrawRun> m_opaqueRuns, m_casterRuns;
 
   // Shared depth prepass target, ambient occlusion, and screen-space reflections
   DepthPrepass m_depthPrepass;
@@ -380,19 +312,13 @@ private:
   struct DrawnModel {
     glm::mat4 before{1.0f}, now{1.0f};
     int frame = -1; // of Taa::frame
-    bool knownBefore = false;
-    bool countedMoving = false;
   };
   std::unordered_map<Entity, DrawnModel> m_drawnModels;
-  std::vector<InstanceItem> m_movingItems; // this frame's models that moved, with the instance data motion.vert takes
-  std::unordered_map<Entity, int> m_beforeJointOffsets;
-  std::vector<glm::vec4> m_beforeJointTexels;
-  float m_beforeShaderTime = 0.0f;
+  DrawList m_moving; // this frame's models that moved
+  std::vector<DrawRun> m_movingRuns;
+  std::vector<shaders::Before> m_movingBefore; // by instance of m_moving
   int m_movingModels = 0;
-  // Whether the model moved since the last frame; `motion` becomes what motion.vert takes of it
-  bool movedSinceLastFrame(Entity entity, const glm::mat4 &model, int jointOffset, InstanceData &motion,
-                           bool alwaysMoving = false);
-  void drawMotion(ResourceSystem &resourceSystem, GLuint sceneDepth);
+  float m_beforeShaderTime = 0.0f;
   VolumetricFogRenderer m_fog;
   VolumetricFogQuality m_fogQuality = VolumetricFogQuality::Medium;
 
@@ -404,29 +330,19 @@ private:
   bool m_occlusionDebugView = false;
   OcclusionStats m_occlusionStats;
   std::vector<uint8_t> m_occluded; // by entity: found hidden this frame
-  GLuint m_occlusionDebugTexture = 0;
+  gpu::OwnedTexture m_occlusionDebugTexture;
   std::vector<uint8_t> m_occlusionImage;
   // Fills m_occluded for the camera's view; see setOcclusionCulling
   void updateOcclusion(ComponentManager &componentManager, ResourceSystem &resourceSystem,
                        TransformSystem &transformSystem, const glm::mat4 &view, const glm::mat4 &projection,
-                       const glm::vec4 *frustumPlanes);
+                       const Frustum &frustum);
 
-  std::unordered_map<uint32_t, RenderBatch> m_renderBatches;
-  std::vector<InstanceItem> m_instanceItems;
-  std::vector<std::pair<uint32_t, std::vector<InstanceItem>>> m_cutOutItems; // by shader
   bool m_cutOutDepthFirst = true;
-  std::vector<InstanceData> m_instanceData;
-  bool m_batchesDirty = true;
-  uint32_t m_seenShaderRevision = 0; // ResourceSystem::shaderRevision() when the batches were last built
   float m_shaderTime = 0.0f;
   int m_culledCount = 0;
   float m_lodBias = 1.0f;
   int m_shadowTriangles = 0;
   TerrainRenderer m_terrains;
-  uint32_t m_terrainShadowShader = 0;
-  // In a shadow pass, whose own shader is put back
-  void drawTerrainShadows(Shader &depthShader, const glm::mat4 &viewProjection, const glm::vec3 &eye,
-                          ComponentManager &componentManager, ResourceSystem &resourceSystem);
   float terrainDetail() const { return m_lodBias > 0.0f ? 1.0f / std::clamp(m_lodBias, 0.25f, 4.0f) : 1e6f; }
   // Not drawn now, because of a far model (see FarModel). A capture (of a cubemap) sees from wherever it is, so it has
   // what those stand for.
@@ -436,16 +352,9 @@ private:
   }
   Impostors m_impostors;
   Decals m_decals;
-  float m_decalTime = 0.0f;
   bool m_decalRunning = false;
   Decals::Test m_decalSurfaces;
   bool m_impostorsEnabled = true;
-  // Drivers finish compiling a shader when it is first drawn with the frame's targets and blending, which takes tens of
-  // milliseconds the first time a game runs. The impostors' first draw comes in the middle of play, when something gets
-  // far, so what they need is drawn once with the scene's first frame instead, where nothing of it shows.
-  bool m_impostorsExpected = false;   // the scene has models that may become one (prepareSceneShaders)
-  std::set<int> m_impostorsWarmedFor; // the settings it was done with: they decide what is compiled
-  uint64_t m_impostorWarmUps = 0;
   struct ImpostorModel {
     Entity entity;
     const Impostors::Atlas *atlas;
@@ -454,7 +363,6 @@ private:
   };
   static constexpr int kFadeSteps = 32;        // what is at the same step is drawn together
   std::vector<ImpostorModel> m_impostorModels; // this frame's
-  std::vector<InstanceData> m_impostorInstances;
   // Which models the frame draws as impostors (Model::drawnAsImpostor), and the pictures of those that ask for them
   void updateImpostors(ComponentManager &componentManager, ResourceSystem &resourceSystem,
                        TransformSystem &transformSystem, const glm::mat4 &view, const glm::mat4 &projection,
@@ -465,18 +373,7 @@ private:
   int impostorFade(const struct Model &model) const;
   static constexpr int kSolidFade = kFadeSteps / 2;
   bool drawnAsImpostor(const struct Model &model) const { return impostorFade(model) >= kSolidFade; }
-  uint32_t m_shadowShaderHandle = 0;
-  uint32_t m_tonemapShader = 0;
-  uint32_t m_bloomDownsampleShader = 0;
-  uint32_t m_bloomUpsampleShader = 0;
-  uint32_t m_compositeShader = 0;
-  uint32_t m_fxaaShader = 0;
-  uint32_t m_easuShader = 0;
-  uint32_t m_rcasShader = 0;
-  Renderer m_renderer;
   const EntityManager *m_entityManager = nullptr;
-  // The first Skybox component's panorama, behind the opaque geometry
-  SceneEnvironment m_environment;
   Ibl m_ibl;
   Cubemaps m_cubemaps;
   bool m_bakedLightWaits = false; // see setSpreadWork
@@ -484,31 +381,10 @@ private:
   Lightmaps m_lightmaps;
   bool m_capturing = false; // a probe's capture is being drawn
   double m_lastCaptureMs = 0.0;
-  uint32_t m_skyboxShader = 0;
   std::string m_skyboxPath; // what m_skyboxTexture shows
-  GLuint m_skyboxTexture = 0;
-  struct DrawSkyState {
-    int modeA = 0; // 0 = clearColor, 1 = panorama texture
-    int modeB = 0;
-    GLuint texA = 0;
-    GLuint texB = 0;
-    float intensityA = 1.0f;
-    float intensityB = 1.0f;
-    float rotationA = 0.0f; // radians
-    float rotationB = 0.0f;
-    glm::vec3 clearColor{0.0f}; // already in scene space (linear when gammaCorrect)
-    float blend = 0.0f;
-  };
-  DrawSkyState m_drawSky;
-  void drawSkybox(ResourceSystem &resourceSystem, const glm::mat4 &view, const glm::mat4 &projection,
-                  bool gammaCorrect);
-  uint32_t m_editorGridShader = 0;
+  gpu::Texture m_skyboxTexture;
   bool m_editorGridEnabled = false;
   ResolvedAreaEnvironment m_areaEnv;
-  void drawEditorGrid(ResourceSystem &resourceSystem, const glm::mat4 &view, const glm::mat4 &projection,
-                      const glm::vec3 &cameraPos, bool gammaCorrect);
-
-  void rebuildRenderBatches(ComponentManager &componentManager, ResourceSystem &resourceSystem);
   // Chooses every model's level of detail for the frame from the camera and stores it in Model::lodLevel
   void updateLods(ComponentManager &componentManager, ResourceSystem &resourceSystem, TransformSystem &transformSystem,
                   const glm::mat4 &view, const glm::mat4 &projection);
@@ -526,17 +402,6 @@ private:
     ProbeData result;
     bool ok = false;
   };
-  // The whole frame, or with `capture` the six faces of a probe's cube instead of the camera's view
-  class Frame; // one drawing of the scene, see renderFrame.h
-  void drawPipeline(SystemManager &systemManager, ComponentManager &componentManager, ProbeCapture *capture);
-
-  // What the main pass needs from the sun's shadow cascades
-  struct DirectionalShadow {
-    bool active = false;
-    glm::mat4 matrices[EngineConfig::SHADOW_CASCADES]; // world to each cascade's light space
-    float splits[EngineConfig::SHADOW_CASCADES] = {};  // where each cascade ends, in distance along the view
-    float texels[EngineConfig::SHADOW_CASCADES] = {};  // the world size of one shadow texel in each cascade
-  };
   // The farthest cascade as last drawn, for the frame after to use again
   struct FarCascade {
     bool valid = false;
@@ -546,78 +411,26 @@ private:
   };
   FarCascade m_farCascade;
   bool m_farCascadeEveryOther = true;
-  // The first directional light's shadow, in cascades fitted to the camera's view out to its shadowDistance
   // The sun's direction turned toward the area's, by how much of the area's sun applies
   glm::vec3 areaSunDirection(const glm::vec3 &sceneDirection) const;
-  DirectionalShadow renderDirectionalShadow(ComponentManager &componentManager, ResourceSystem &resourceSystem,
-                                            TransformSystem &transformSystem, LightSystem &lightSystem,
-                                            const Camera &camera, const glm::mat4 &view, float aspect);
-  // A depth cube map per caster: six 90-degree views, one per face
-  void renderPointShadows(ComponentManager &componentManager, ResourceSystem &resourceSystem,
-                          TransformSystem &transformSystem, const std::vector<PointShadowCaster> &casters);
-  // Every model that can cast a shadow this frame, with its matrix and world bounding sphere, sorted by mesh.
-  // Gathered once and reused by each shadow pass (3 sun cascades, 6 faces per point light).
-  struct ShadowCaster {
-    uint32_t meshHandle;
-    glm::mat4 model;
-    glm::vec3 center;
-    float radius;
-    const std::vector<glm::mat4> *joints = nullptr; // skinned: its pose this frame (for the point light signature)
-    int jointOffset = -1;                           // and where it is in the joint buffer
-    int level = 0;                                  // the level of detail it is drawn at
+
+  // Skinned models: every pose of the frame goes to the GPU once, and each draw says where its joints start. With the
+  // temporal antialiasing, the last frame's too.
+  struct Joints {
+    std::vector<glm::mat3x4> matrices; // rows of affine matrices
+    std::unordered_map<Entity, int> firstOf;
+    int of(Entity entity) const { // -1: it is not skinned, or has no pose
+      const auto found = firstOf.find(entity);
+      return found == firstOf.end() ? -1 : found->second;
+    }
   };
-  // Skinned models: every pose of the frame goes into the joint buffer once (gatherJoints), and each draw says where
-  // its joints start. jointOffsetOf is -1 for an entity that is not skinned or has no pose.
-  class AnimationSystem *m_animation = nullptr;
-  std::unordered_map<Entity, int> m_jointOffsets;
-  std::vector<glm::vec4> m_jointTexels;
-  std::unordered_map<const std::vector<glm::mat4> *, int> m_jointSlots; // a pose already in the buffer, by address
-  std::unordered_map<uint32_t, int> m_meshJointSlots;                   // the first pose placed for each mesh
-  bool m_jointOverflowWarned = false;
-  void gatherJoints(ComponentManager &componentManager, ResourceSystem &resourceSystem);
-  int jointOffsetOf(Entity entity) const;
-  std::vector<ShadowCaster> m_shadowCasters;
-  // Models with parts whose custom shader reshapes or cuts them (see CustomShader::shadowHandle). Those are drawn by
-  // index range: `plain` with the depth shader like any caster, `custom` with the shadow variant of the part's
-  // shader and the part's values. Models without such parts stay in m_shadowCasters, drawn as they always were.
-  struct ShadowRange {
-    uint32_t indexStart;
-    uint32_t indexCount;
-    uint32_t material;
-    const struct CustomShader *shader; // null in `plain`
-  };
-  struct CustomShadowCaster {
-    uint32_t meshHandle;
-    glm::mat4 model;
-    glm::vec3 center;
-    float radius;
-    const std::vector<glm::mat4> *joints = nullptr;
-    int jointOffset = -1;
-    int level = 0;
-    std::vector<ShadowRange> plain;
-    std::vector<ShadowRange> custom;
-  };
-  std::vector<CustomShadowCaster> m_customShadowCasters;
-  ResourceSystem *m_resourceSystemForSignature = nullptr; // for the materials' values in pointShadowSignature
-  glm::vec3 m_shadowViewPos{0.0f}; // the camera, for `viewDir` in a custom shader's surface() during the shadow passes
-  bool m_shadowCastersGathered = false; // reset every frame; gathered by the first shadow pass that needs them
+  Joints m_joints, m_beforeJoints;
 
   // What each point shadow slot's cube map shows (see pointShadowSignature); 0 when it shows nothing yet.
   // A light renders its cube map again only when this changes, so still lights in a still scene cost nothing.
   uint64_t m_pointShadowSignatures[EngineConfig::MAX_POINT_SHADOWS] = {};
   int m_pointShadowCount = 0;
   int m_pointShadowUpdates = 0;
-  uint64_t pointShadowSignature(const PointShadowCaster &light) const;
-  void gatherShadowCasters(ComponentManager &componentManager, ResourceSystem &resourceSystem,
-                           TransformSystem &transformSystem);
-  // Draws the gathered casters inside `viewProjection` into the bound depth target with the shadow shader
-  void drawShadowCasters(Shader &depthShader, const glm::mat4 &viewProjection, ResourceSystem &resourceSystem);
-  void drawCustomShadowCasters(Shader &depthShader, const glm::mat4 &viewProjection, ResourceSystem &resourceSystem);
-
-  // Sorts m_instanceItems into runs of identical keys and calls drawRun(firstItem, instanceCount) for each,
-  // with the run's instances already uploaded.
-  template <typename SameRun, typename DrawRun> void drawInstanceRuns(SameRun sameRun, DrawRun drawRun);
-
   // Per-area sky IBL cache: decoded off the main thread, one GPU build per frame, LRU evicted past kMaxAreaSkyEntries.
   // A Decoding entry without a future waits for a free decode (at most kMaxAreaSkyDecodes run at once, each image
   // ~100 MB at 4K); a Ready entry with a future is being rebuilt (gamma changed) and keeps its maps until then.
@@ -625,18 +438,14 @@ private:
     AreaSkyState state = AreaSkyState::Decoding;
     std::future<Ibl::DecodedImage> decodeFuture;
     bool gamma = false; // the gamma setting its maps were built with
-    std::vector<uint16_t> irradianceTexels;
-    GLuint prefiltered = 0;
-    uint32_t panoramaTexture = 0;
+    Ibl::Maps maps;
+    gpu::Texture panorama;
     uint64_t lastUsedFrame = 0;
-    int revision = 0;
     float appear = 0.0f; // fades 0->1 over 0.5 s when ready while focus is in its blend zone
   };
   static constexpr size_t kMaxAreaSkyEntries = 8;
   static constexpr int kMaxAreaSkyDecodes = 2;
   int m_areaSkyPeakDecodes = 0;
-  // Maps replaced by a rebuild, deleted the next frame, once the cube map array no longer names them
-  std::vector<GLuint> m_retiredAreaSkyTextures;
   std::unordered_map<std::string, AreaSkyEntry> m_areaSkyCache;
   int m_areaSkySceneId = -1;
   // Time shown since the active scene changed, on the appear fade's clock (game time, at most 0.1 s a frame, so the
@@ -646,10 +455,7 @@ private:
   static constexpr float kAreaSkyLoadWindow = 0.5f;
   std::vector<std::string> m_areaSkyScenePaths;
   uint64_t m_areaSkyFrame = 0;
-  int m_areaSkyNextRevision = 100000; // distinct from scene Ibl::generations()
   int m_areaSkyBuildCount = 0;
-  double m_lastAreaSkyDecodeMs = 0.0;
-  double m_lastAreaSkyGpuMs = 0.0;
   SkySlots m_lastSkySlots;
   std::string m_activeSlotAPath;
   std::string m_activeSlotBPath;
@@ -658,5 +464,4 @@ private:
 
   void updateAreaSkyCache(ResourceSystem &resourceSystem, bool gammaCorrect);
   void evictAreaSkyCache();
-  void shutdownAreaSkyCache();
 };

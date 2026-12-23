@@ -19,10 +19,10 @@ constexpr std::pair<TextureSlot, const char *> kSlots[] = {
     {TextureSlot::Emission, "emission"},   {TextureSlot::MetallicRoughness, "metallicRoughness"},
     {TextureSlot::Occlusion, "occlusion"}, {TextureSlot::Height, "height"}};
 
-GLuint textureIn(const Material &material, TextureSlot slot) {
+gpu::Texture textureIn(const Material &material, TextureSlot slot) {
   switch (slot) {
   case TextureSlot::Diffuse:
-    return material.hasDiffuseTexture() ? material.getDiffuse() : 0;
+    return material.hasDiffuseTexture() ? material.getDiffuse() : gpu::Texture();
   case TextureSlot::Normal:
     return material.getNormal();
   case TextureSlot::Emission:
@@ -34,13 +34,13 @@ GLuint textureIn(const Material &material, TextureSlot slot) {
   case TextureSlot::Height:
     return material.getHeight();
   }
-  return 0;
+  return {};
 }
 
-// The texture in a slot, 0 for none (the material's default stands for none)
-GLuint ownTextureIn(const Material &material, TextureSlot slot) {
-  const GLuint texture = textureIn(material, slot);
-  return Material::isDefaultTexture(texture) ? 0 : texture;
+// The texture in a slot, or none (the material's default stands for none)
+gpu::Texture ownTextureIn(const Material &material, TextureSlot slot) {
+  const gpu::Texture texture = textureIn(material, slot);
+  return Material::isDefaultTexture(texture) ? gpu::Texture() : texture;
 }
 
 void warn(const std::string &source, const char *key, const char *expected) {
@@ -159,9 +159,9 @@ void apply(ResourceSystem &resources, uint32_t handle, const json &data, const s
           warn(source, name, "a texture path");
           continue;
         }
-        const GLuint texture = resources.loadTexture(EngineConfig::resolveAsset(path.get<std::string>()),
-                                                     ResourceSystem::textureKindOf(slot));
-        if (texture == 0) {
+        const gpu::Texture texture = resources.loadTexture(EngineConfig::resolveAsset(path.get<std::string>()),
+                                                           ResourceSystem::textureKindOf(slot));
+        if (!texture) {
           LOG_W("[Material] %s: cannot use the %s texture %s", source.c_str(), name, path.get<std::string>().c_str());
           continue;
         }
@@ -272,8 +272,8 @@ json toJson(ResourceSystem &resources, const Material &material, const std::stri
 
   json textures = json::object();
   for (const auto &[slot, name] : kSlots) {
-    const GLuint texture = ownTextureIn(material, slot);
-    if (texture == 0 || (slot == TextureSlot::Diffuse && !textured))
+    const gpu::Texture texture = ownTextureIn(material, slot);
+    if (!texture || (slot == TextureSlot::Diffuse && !textured))
       continue;
     const std::string path = resources.getTexturePath(texture);
     if (path.empty()) {
@@ -303,7 +303,7 @@ json toJson(ResourceSystem &resources, const Material &material, const std::stri
     data["screenReflections"] = false;
   if (material.getRefraction() > 0.0f)
     data["refraction"] = material.getRefraction();
-  if (material.getHeight() != 0 || material.getHeightScale() != Material::kDefaultHeightScale)
+  if (material.getHeight() || material.getHeightScale() != Material::kDefaultHeightScale)
     data["heightScale"] = material.getHeightScale();
   return data;
 }

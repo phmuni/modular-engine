@@ -1,10 +1,9 @@
-#version 330 core
-// One triangle that covers the screen, from gl_VertexID alone (no vertex buffer)
+#version 460
+// One triangle that covers the screen, from gl_VertexIndex alone
 
-out vec2 TexCoords;
+layout(location = 0) out vec2 uv;
 
 void main() {
-    vec2 position = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-    TexCoords = position;
-    gl_Position = vec4(position * 2.0 - 1.0, 0.0, 1.0);
+  uv = vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2);
+  gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
 }

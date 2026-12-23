@@ -3,10 +3,6 @@
 #include "systems/render/trailSystem.h"
 #include "components/hidden.h"
 #include "components/transform.h"
-#include "rendering/resources/shader.h"
-#include "systems/app/cameraSystem.h"
-#include "systems/render/renderSystem.h"
-#include "systems/render/resourceSystem.h"
 #include "systems/scene/transformSystem.h"
 #include <algorithm>
 #include <cmath>
@@ -26,11 +22,11 @@ glm::vec3 curve(const glm::vec3 &a, const glm::vec3 &b, const glm::vec3 &c, cons
 
 bool finite(const glm::vec3 &v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
 
-void addRibbon(const Trail &trail, std::vector<ParticleVertex> &out) {
+void addRibbon(const Trail &trail, std::vector<shaders::TrailVertex> &out) {
   const std::vector<TrailPoint> &points = trail.points;
   const float lifetime = std::max(trail.lifetime, 1e-3f);
-  // `size` carries how far across the edge the vertex is: 0 at its start, 1 at its tip
-  auto vertices = [&](const glm::vec3 &start, const glm::vec3 &tip, float age, ParticleVertex(&pair)[2]) {
+  // Two at each point: one at the edge's start, one at its tip
+  auto vertices = [&](const glm::vec3 &start, const glm::vec3 &tip, float age, shaders::TrailVertex(&pair)[2]) {
     const glm::vec4 color = glm::mix(trail.startColor, trail.endColor, glm::clamp(age / lifetime, 0.0f, 1.0f));
     pair[0] = {start, color, 0.0f};
     pair[1] = {tip, color, 1.0f};
@@ -41,7 +37,7 @@ void addRibbon(const Trail &trail, std::vector<ParticleVertex> &out) {
     const TrailPoint &from = points[i - 1], &to = points[i];
     const TrailPoint &before = i >= 2 && !from.first ? points[i - 2] : from;
     const TrailPoint &after = i + 1 < points.size() && !points[i + 1].first ? points[i + 1] : to;
-    ParticleVertex last[2], next[2];
+    shaders::TrailVertex last[2], next[2];
     vertices(from.start, from.tip, from.age, last);
     for (int piece = 1; piece <= kSmooth; ++piece) {
       const float t = static_cast<float>(piece) / kSmooth;
@@ -115,44 +111,24 @@ bool TrailSystem::anyVisible() {
   return any;
 }
 
-void TrailSystem::render(SystemManager &systemManager) {
-  auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  auto &renderSystem = systemManager.getSystem<RenderSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  if (cameraEntity == -1)
+void TrailSystem::draw(Renderer &renderer, uint64_t pass) {
+  if (!m_shader)
+    m_shader.emplace("trail.vert", "trail.frag");
+  if (!m_shader->isValid())
     return;
-  m_additiveVertices.clear(); // reused every frame, so steady-state rendering does not allocate
-  m_alphaVertices.clear();
-  m_componentManager.forEachComponent<Trail>([&](Entity entity, Trail &trail) {
-    if (!m_componentManager.has<Hidden>(entity))
-      addRibbon(trail, trail.additive ? m_additiveVertices : m_alphaVertices);
-  });
-  if (m_additiveVertices.empty() && m_alphaVertices.empty())
-    return;
-
-  const Camera &camera = m_componentManager.get<Camera>(cameraEntity);
-  const glm::mat4 view = cameraSystem.getViewMatrix(camera);
-  Shader &shader = systemManager.getSystem<ResourceSystem>().getShader(m_shaderHandle);
-  shader.use();
-  shader.setMat4("view", view);
-  shader.setMat4("projection", cameraSystem.getProjectionMatrix(camera));
-  const SceneEnvironment &environment = renderSystem.getEnvironment();
-  shader.setInt("fogMode", environment.fogMode);
-  shader.setFloat("fogStart", environment.fogStart);
-  shader.setFloat("fogFinish", environment.fogFinish);
-  shader.setFloat("fogDensity", environment.fogDensity);
-  const VolumetricFog &air = environment.air;
-  shader.setVec4("airShape", glm::vec4(air.enabled ? air.density : 0.0f, air.height, air.falloff, air.distance));
-  shader.setVec3("viewPos", glm::vec3(glm::inverse(view)[3]));
-
-  Renderer &renderer = renderSystem.getRenderer();
+  gpu::setCulling(false);
   for (const bool additive : {true, false}) {
-    const std::vector<ParticleVertex> &vertices = additive ? m_additiveVertices : m_alphaVertices;
-    if (vertices.empty())
+    m_vertices.clear();
+    m_componentManager.forEachComponent<Trail>([&](Entity entity, Trail &trail) {
+      if (trail.additive == additive && !m_componentManager.has<Hidden>(entity))
+        addRibbon(trail, m_vertices);
+    });
+    if (m_vertices.empty())
       continue;
-    renderer.beginParticlePass(additive);
-    renderer.uploadParticles(vertices.data(), static_cast<int>(vertices.size()));
-    renderer.drawRibbons(static_cast<int>(vertices.size()));
-    renderer.endParticlePass();
+    m_shader->use(additive ? gpu::Blend::Add : gpu::Blend::Alpha);
+    gpu::push(shaders::TrailPush{pass, gpu::allocate(m_vertices.data(), m_vertices.size()).address});
+    gpu::draw(static_cast<uint32_t>(m_vertices.size()));
+    renderer.countDraw(0, static_cast<int>(m_vertices.size() / 3));
   }
+  gpu::setCulling(true);
 }

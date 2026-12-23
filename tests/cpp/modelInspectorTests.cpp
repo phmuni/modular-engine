@@ -152,11 +152,12 @@ TEST_CASE(model_inspector_material_file_edits_are_undone) {
 // Drawing only: many parts with their own textures, levels of detail, and a custom shader with values of each kind
 TEST_CASE(model_inspector_draws_many_parts_and_shader_values) {
   const std::string shader = testing::tempDir("model_inspector_shader") + "/values.glsl";
-  std::ofstream(shader) << "uniform float amount = 0.5;\nuniform vec2 shift = vec2(1.0, 2.0);\n"
-                           "uniform vec3 edgeColor = vec3(1.0, 0.5, 0.0);\nuniform vec3 axis = vec3(0.0, 1.0, 0.0);\n"
-                           "uniform vec4 glow = vec4(1.0);\nuniform sampler2D mask;\n"
-                           "void surface(inout Surface s) { s.albedo = edgeColor * amount + axis * shift.x + "
-                           "glow.rgb * texture(mask, s.uv).r; }\n";
+  std::ofstream(shader)
+      << "struct Params { float amount; vec2 shift; vec3 edgeColor; vec3 axis; vec4 glow; Texture mask; };\n"
+         "const Params defaults = Params(0.5, vec2(1.0, 2.0), vec3(1.0, 0.5, 0.0), "
+         "vec3(0.0, 1.0, 0.0), vec4(1.0), white);\n"
+         "void surface(inout Surface s) { s.albedo = params.edgeColor * params.amount + "
+         "params.axis * params.shift.x + params.glow.rgb * texture(params.mask, s.uv).r; }\n";
   GameEntity custom = engine.create("Custom", Desc("box"));
   custom.setShader(shader);
   GameEntity parts = engine.create("Parts", Desc("models/tree/pine.glb").at(4, 0, 0));

@@ -1,29 +1,30 @@
 #pragma once
-// SDL3 window and OpenGL context initialization.
+// The SDL3 window, and the start of the GPU layer in it.
 
 #include "foundation/ecs/systemManager.h"
-#include "rendering/renderer.h"
+#include <SDL3/SDL_video.h>
 #include <glm/glm.hpp>
 #include <optional>
 #include <vector>
 
+class Renderer;
+
 class WindowSystem : public BaseSystem {
 private:
-  SDL_Window *m_window;
-  SDL_GLContext m_glContext;
+  SDL_Window *m_window = nullptr;
   bool m_vsync = true;
-  bool m_vsyncRefused = false;
   bool m_cursorVisible = true;
-  bool m_ready = false; // SDL, the window, the GL context and the GL functions all came up
+  bool m_ready = false; // SDL, the window and the GPU layer all came up
   static inline bool s_highDensity = true;
   static inline bool s_sizeRequested = false;
   static inline bool s_unattended = false;
+  static inline bool s_validation = false;
 
 public:
   // The engine's icon on a window (and in macOS's Dock); a game with an assets/brand/icon.png of its own gets that one
   static void setIcon(SDL_Window *window);
 
-  // False when there is no window to draw in (no display, no OpenGL 4.1): nothing else can start then
+  // False when there is no window to draw in (no display, no Vulkan 1.3): nothing else can start then
   bool ready() const { return m_ready; }
 
   // Whether the next window gets a framebuffer at the display's full pixel density (sharp on Retina and Wayland, and
@@ -35,6 +36,14 @@ public:
   // the ~300 ms the first window waits for the system to bring it to the front. Before SDL starts, which is when the
   // window system is created.
   static void setUnattended(bool enabled) { s_unattended = enabled; }
+
+  // Whether Vulkan's validation layer checks everything the GPU is told, where it is installed (--validation)
+  static void setValidation(bool enabled) { s_validation = enabled; }
+
+  // A window that Vulkan can draw in, and starting the GPU layer in one; the launcher opens its own with these. A
+  // person is told why when it cannot be.
+  static SDL_Window *createWindow(const char *title, int width, int height, SDL_WindowFlags flags);
+  static bool startGpu(SDL_Window *window, bool vsync);
 
   // Where a window sits and how big it is, in window units; what is remembered between runs of a game
   struct Placement {
@@ -50,9 +59,9 @@ public:
 
   WindowSystem(float screenWidth, float screenHeight);
   bool initialize(float screenWidth, float screenHeight);
-  void onResize(int newWidth, int newHeight, Renderer &renderer);
+  // The renderer takes the size the window has now
+  void onResize(Renderer &renderer);
   SDL_Window *getWindow() const;
-  SDL_GLContext getContext() const;
   void setCursor(bool boolean);
   // Shows or hides the system cursor over the window; no-op when it already is so
   void setCursorVisible(bool visible);

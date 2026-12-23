@@ -268,27 +268,21 @@ DecodedImage decodeImage(const tg3_model &model, const tg3_image &image) {
   DecodedImage decoded;
 
   if (image.image.data && image.image.count > 0 && image.as_is == 0) {
+    const size_t bytes = image.pixel_type == TG3_COMPONENT_TYPE_UNSIGNED_SHORT ? 2 : 1;
+    const size_t row =
+        static_cast<size_t>(std::max(image.width, 0)) * static_cast<size_t>(std::max(image.component, 0));
+    if ((bytes == 1 && image.pixel_type != TG3_COMPONENT_TYPE_UNSIGNED_BYTE) || row == 0 || image.height <= 0 ||
+        image.image.count < row * static_cast<size_t>(image.height) * bytes)
+      return decoded;
     decoded.width = image.width;
     decoded.height = image.height;
     decoded.channels = image.component;
-    switch (image.pixel_type) {
-    case TG3_COMPONENT_TYPE_UNSIGNED_BYTE:
-      decoded.type = GL_UNSIGNED_BYTE;
-      break;
-    case TG3_COMPONENT_TYPE_UNSIGNED_SHORT:
-      decoded.type = GL_UNSIGNED_SHORT;
-      break;
-    case TG3_COMPONENT_TYPE_FLOAT:
-      decoded.type = GL_FLOAT;
-      break;
-    default:
-      return {};
+    decoded.pixels.reserve(row * static_cast<size_t>(image.height));
+    for (int y = image.height - 1; y >= 0; --y) {
+      const uint8_t *source = image.image.data + static_cast<size_t>(y) * row * bytes;
+      for (size_t i = 0; i < row; ++i) // of 16 bits, the high byte (little-endian)
+        decoded.pixels.push_back(source[i * bytes + bytes - 1]);
     }
-    const size_t rowBytes = image.image.count / static_cast<size_t>(std::max(image.height, 1));
-    decoded.pixels.resize(image.image.count);
-    for (int y = 0; y < image.height; ++y)
-      std::memcpy(decoded.pixels.data() + static_cast<size_t>(y) * rowBytes,
-                  image.image.data + static_cast<size_t>(image.height - 1 - y) * rowBytes, rowBytes);
     return decoded;
   }
 

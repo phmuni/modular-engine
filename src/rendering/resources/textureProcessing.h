@@ -1,10 +1,10 @@
 #pragma once
 // Turns decoded images into what the GPU uses directly: a full mip chain, compressed to BC1 (RGB) or BC3 (RGBA) color
-// when the GPU supports S3TC, and normal maps to BC5 (two channels, part of OpenGL 3). Compressed results are cached in
+// and BC5 (two channels) normal maps where the GPU has them, RGBA otherwise. Compressed results are cached in
 // bin/cache/textures, so the first run converts each texture and later runs only read it back, skipping the PNG/JPEG
 // decode too.
 //
-// Everything here except detectSupport runs on any thread.
+// Everything here runs on any thread.
 
 #include "rendering/resources/decodedImage.h"
 #include <functional>
@@ -12,22 +12,15 @@
 
 namespace TextureProcessing {
 
-// Checks for S3TC; call once on the main thread with the OpenGL context current. Until then color textures are not
-// compressed.
-void detectSupport();
-
-// Adds the mip chain to an 8-bit image and converts it to BC1/BC3 (color) or BC5 (normals) when compression is on.
-// Other images are left alone, and the GPU builds their mipmaps on upload.
+// Adds the mip chain and converts the image to BC1/BC3 (color), BC5 (normals) or RGBA
 void prepare(DecodedImage &image);
 
-// Halves `pixels` (tightly packed, `channels` components of `type`: GL_UNSIGNED_BYTE, GL_UNSIGNED_SHORT or GL_FLOAT)
-// with a box filter until neither side is over `maxSize`, updating width and height; returns how many times it halved.
-// Used for images larger than the GPU takes (GL_MAX_TEXTURE_SIZE), which would otherwise fail to upload.
-int shrinkToFit(std::vector<uint8_t> &pixels, int &width, int &height, int channels, GLenum type, int maxSize);
+// Halves `pixels` (tightly packed, `channels` numbers each: uint8_t or float) with a box filter until neither side is
+// over `maxSize`, updating width and height; returns how many times it halved. For images larger than the GPU takes.
+template <typename T> int shrinkToFit(std::vector<T> &pixels, int &width, int &height, int channels, int maxSize);
 // The same from pixels kept elsewhere (a decoder's buffer), without copying them first: the shrunk pixels, or empty
 // when they already fit
-std::vector<uint8_t> shrunkToFit(const uint8_t *pixels, int &width, int &height, int channels, GLenum type,
-                                 int maxSize);
+template <typename T> std::vector<T> shrunkToFit(const T *pixels, int &width, int &height, int channels, int maxSize);
 
 // A ready-to-upload image of `kind` for `key` (a file path, or "model.glb#image3" for embedded ones): from the cache
 // if it is newer than `sourceFile`, otherwise decoded with `decode`, prepared, and cached when compressed.

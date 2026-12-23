@@ -344,7 +344,7 @@ std::string shader(const std::string &part) const;
 
 ### `setShaderParam`
 
-A value for one of the shader's uniforms: a number, vec2/vec3/vec4, or a texture's path (relative to assets/). Needs the part to have a custom shader; a name it does not declare or a value of another kind is a warning.
+A value for one of the shader's parameters: a number, vec2/vec3/vec4, or a texture's path (relative to assets/). Needs the part to have a custom shader; a name it does not declare or a value of another kind is a warning.
 
 ```cpp
 void setShaderParam(const std::string &name, const ShaderValue &value, int submesh = -1);
@@ -353,7 +353,7 @@ void setShaderParam(const std::string &name, const ShaderValue &value, const std
 
 ### `shaderParam`
 
-The part's value for a uniform (the file's default until set); nothing for a name the shader does not have
+The part's value for a parameter (the file's default until set); nothing for a name the shader does not have
 
 ```cpp
 std::optional<ShaderValue> shaderParam(const std::string &name, int submesh = 0) const;

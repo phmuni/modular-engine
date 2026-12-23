@@ -1,26 +1,12 @@
-// On-disk OpenGL program binary cache implementation (see shaderCache.h).
-
 #include "rendering/resources/shaderCache.h"
 #include "foundation/fileCache.h"
-#include "foundation/logger.h"
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
-#include <glad/glad.h>
 
 namespace ShaderCache {
 namespace {
 bool g_enabled = true;
-int g_binaryFormats = 0;
-bool g_detected = false;
-std::string g_vendor;
-std::string g_renderer;
-std::string g_version;
-
-std::string safeGlString(GLenum name) {
-  const GLubyte *str = glGetString(name);
-  return str ? reinterpret_cast<const char *>(str) : std::string();
-}
 
 uint64_t hashBytes(const void *data, size_t size) {
   const auto *bytes = static_cast<const uint8_t *>(data);
@@ -35,84 +21,41 @@ uint64_t hashBytes(const void *data, size_t size) {
 uint64_t hashKey(std::string_view key) { return hashBytes(key.data(), key.size()); }
 } // namespace
 
-int detectSupport() {
-  GLint formats = 0;
-  glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &formats);
-  if (formats < 0 || !glProgramBinary || !glGetProgramBinary)
-    formats = 0;
-  g_binaryFormats = static_cast<int>(formats);
-  g_vendor = safeGlString(GL_VENDOR);
-  g_renderer = safeGlString(GL_RENDERER);
-  g_version = safeGlString(GL_VERSION);
-  g_detected = true;
-  if (g_enabled)
-    pruneCache();
-  LOG_D("[Shaders] GL_NUM_PROGRAM_BINARY_FORMATS = %d (cache %s)", g_binaryFormats,
-        active() ? "active" : (g_binaryFormats == 0 ? "unsupported" : "disabled"));
-  return g_binaryFormats;
-}
-
-int binaryFormatCount() { return g_binaryFormats; }
-
 void setEnabled(bool enabled) { g_enabled = enabled; }
 
 bool enabled() { return g_enabled; }
 
-bool active() { return g_enabled && g_detected && g_binaryFormats > 0; }
-
-const std::string &glVendor() { return g_vendor; }
-const std::string &glRenderer() { return g_renderer; }
-const std::string &glVersion() { return g_version; }
-
-std::string makeKey(std::string_view vertexSource, std::string_view fragmentSource, std::string_view vendor,
-                    std::string_view renderer, std::string_view version) {
-  std::string key;
-  key.reserve(64 + vendor.size() + renderer.size() + version.size() + vertexSource.size() + fragmentSource.size());
-  auto appendField = [&](std::string_view field) {
-    key += std::to_string(field.size());
-    key.push_back(':');
-    key.append(field);
-    key.push_back('\n');
-  };
-  key += "v";
-  key += std::to_string(kVersion);
-  key.push_back('\n');
-  appendField(vendor);
-  appendField(renderer);
-  appendField(version);
-  appendField(vertexSource);
-  appendField(fragmentSource);
+std::string makeKey(const std::vector<std::string_view> &texts) {
+  std::string key = "v" + std::to_string(kVersion) + "\n";
+  for (std::string_view text : texts) {
+    key += std::to_string(text.size());
+    key += ':';
+    key += text;
+    key += '\n';
+  }
   return key;
 }
 
 std::string entryPathForKey(const std::string &key) { return FileCache::entryPath("shaders", key, ".bin"); }
 
-bool readEntry(const std::string &path, std::string_view expectedKey, Entry &out) {
-  out = {};
-  bool bad = false;
+bool readEntry(const std::string &path, std::string_view expectedKey, std::vector<uint32_t> &spirv) {
+  spirv.clear();
   {
     FileCache::Reader reader(path);
     if (!reader)
       return false;
-    uint32_t magic = 0;
-    uint32_t version = 0;
-    uint64_t keyHash = 0;
-    uint32_t format = 0;
-    uint64_t payloadHash = 0;
-    std::vector<uint8_t> binary;
+    uint32_t magic = 0, version = 0;
+    uint64_t keyHash = 0, contentHash = 0;
+    std::vector<uint32_t> content;
     uint8_t extra = 0;
-    const bool ok = reader.value(magic) && magic == kMagic && reader.value(version) && version == kVersion &&
-                    reader.value(keyHash) && keyHash == hashKey(expectedKey) && reader.value(format) &&
-                    reader.value(payloadHash) && reader.array(binary) && !binary.empty() && !reader.value(extra) &&
-                    payloadHash == hashBytes(binary.data(), binary.size());
-    if (ok) {
-      out.binaryFormat = format;
-      out.binary = std::move(binary);
-    }
-    bad = !ok;
+    if (reader.value(magic) && magic == kMagic && reader.value(version) && version == kVersion &&
+        reader.value(keyHash) && keyHash == hashKey(expectedKey) && reader.value(contentHash) &&
+        reader.array(content) && !content.empty() && !reader.value(extra) &&
+        contentHash == hashBytes(content.data(), content.size() * sizeof(uint32_t)))
+      spirv = std::move(content);
   }
   // Removed once the reader has closed it: Windows does not delete a file that is still open
-  if (bad) {
+  if (spirv.empty()) {
     removeEntry(path);
     return false;
   }
@@ -121,17 +64,15 @@ bool readEntry(const std::string &path, std::string_view expectedKey, Entry &out
   return true;
 }
 
-bool writeEntry(const std::string &path, std::string_view key, uint32_t binaryFormat,
-                const std::vector<uint8_t> &binary) {
-  if (binary.empty())
+bool writeEntry(const std::string &path, std::string_view key, const std::vector<uint32_t> &spirv) {
+  if (spirv.empty())
     return false;
   FileCache::Writer writer(path);
   writer.value(kMagic);
   writer.value(kVersion);
   writer.value(hashKey(key));
-  writer.value(binaryFormat);
-  writer.value(hashBytes(binary.data(), binary.size()));
-  writer.array(binary);
+  writer.value(hashBytes(spirv.data(), spirv.size() * sizeof(uint32_t)));
+  writer.array(spirv);
   return writer.commit();
 }
 

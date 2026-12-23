@@ -5,6 +5,7 @@
 #include "foundation/config.h"
 #include "foundation/fileCache.h"
 #include "foundation/logger.h"
+#include "gpu/gpu.h"
 #include "rendering/resources/textureProcessing.h"
 #include "rendering/resources/textureUploader.h"
 #include <stb_image/stb_image.h>
@@ -13,7 +14,7 @@ static const std::vector<std::string> kSupportedExtensions = {".png", ".jpg", ".
 
 namespace {
 struct DefaultTextures {
-  GLuint diffuse, white, emission;
+  gpu::Texture diffuse, white, emission;
 };
 
 // Created once and shared by every material; each Material used to create three new 1x1 textures
@@ -30,33 +31,30 @@ Material::Material() {
   m_diffuse = defaults.diffuse;
   m_metallicRoughness = defaults.white; // factors alone decide
   m_occlusion = defaults.white;
-  m_normal = 0; // no normal map
+  m_normal = {}; // no normal map
   m_emission = defaults.emission;
-  m_shaderHandle = 0;
   m_hasDiffuseTexture = false;
   m_diffuseColor = glm::vec3(0.8f);
 }
 
-bool Material::isDefaultTexture(GLuint texture) {
+bool Material::isDefaultTexture(gpu::Texture texture) {
   const DefaultTextures &defaults = defaultTextures();
   return texture == defaults.diffuse || texture == defaults.white || texture == defaults.emission;
 }
 
-GLuint Material::getDiffuse() const { return m_diffuse; }
-GLuint Material::getNormal() const { return m_normal; }
-GLuint Material::getEmission() const { return m_emission; }
-uint32_t Material::getShaderHandle() const { return m_shaderHandle; }
+gpu::Texture Material::getDiffuse() const { return m_diffuse; }
+gpu::Texture Material::getNormal() const { return m_normal; }
+gpu::Texture Material::getEmission() const { return m_emission; }
 bool Material::hasDiffuseTexture() const { return m_hasDiffuseTexture; }
 glm::vec3 Material::getDiffuseColor() const { return m_diffuseColor; }
 
-void Material::setDiffuseTexture(GLuint texture) {
+void Material::setDiffuseTexture(gpu::Texture texture) {
   m_diffuse = texture;
   m_hasDiffuseTexture = true;
 }
-void Material::setNormalTexture(GLuint texture) { m_normal = texture; }
-void Material::setEmissionTexture(GLuint texture) { m_emission = texture; }
+void Material::setNormalTexture(gpu::Texture texture) { m_normal = texture; }
+void Material::setEmissionTexture(gpu::Texture texture) { m_emission = texture; }
 
-void Material::setShaderHandle(uint32_t handle) { m_shaderHandle = handle; }
 void Material::setDiffuseColor(const glm::vec3 &color) { m_diffuseColor = color; }
 void Material::setHasDiffuseTexture(bool value) { m_hasDiffuseTexture = value; }
 
@@ -65,16 +63,13 @@ float Material::getEmissionStrength() const { return m_emissionStrength; }
 void Material::setEmissionColor(const glm::vec3 &color) { m_emissionColor = color; }
 void Material::setEmissionStrength(float strength) { m_emissionStrength = strength; }
 
-GLuint Material::createSolidColorTexture(const std::array<unsigned char, 3> &color) {
-  GLuint textureID;
-  glGenTextures(1, &textureID);
-  glBindTexture(GL_TEXTURE_2D, textureID);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 1, 1, 0, GL_RGB, GL_UNSIGNED_BYTE, color.data());
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-  return textureID;
+gpu::Texture Material::createSolidColorTexture(const std::array<unsigned char, 3> &color) {
+  gpu::TextureDesc desc;
+  desc.name = "solid color";
+  const gpu::Texture texture = gpu::createTexture(desc);
+  const uint8_t rgba[4] = {color[0], color[1], color[2], 255};
+  gpu::upload(texture, rgba, sizeof(rgba));
+  return texture;
 }
 
 namespace {
@@ -97,7 +92,7 @@ std::string findTextureFile(const std::string &normalized) {
 }
 } // namespace
 
-GLuint Material::loadTexture(const std::filesystem::path &path, TextureKind kind) {
+gpu::Texture Material::loadTexture(const std::filesystem::path &path, TextureKind kind) {
   return uploadTexture(decodeTexture(path, kind));
 }
 
@@ -105,7 +100,7 @@ namespace {
 DecodedImage decodeFile(const std::string &foundPath, TextureKind kind) {
   DecodedImage image;
 
-  // Every image is stored bottom row first (OpenGL's convention). Set per call and per thread: the flag is
+  // Every image is stored bottom row first (the engine's convention). Set per call and per thread: the flag is
   // otherwise global, and other loaders decode images too.
   stbi_set_flip_vertically_on_load_thread(1);
 
@@ -150,10 +145,10 @@ DecodedImage Material::decodeTexture(const std::filesystem::path &path, TextureK
                                  [&] { return decodeFile(foundPath, kind); });
 }
 
-GLuint Material::uploadTexture(DecodedImage image) {
+gpu::Texture Material::uploadTexture(DecodedImage image) {
   // A missing color texture shows as magenta so it stands out; a missing normal map is simply no normal map
   if (image.empty() && image.kind == TextureKind::Normal)
-    return 0;
+    return {};
   return TextureUploader::upload(std::move(image));
 }
 

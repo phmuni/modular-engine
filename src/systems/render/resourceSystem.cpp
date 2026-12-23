@@ -25,7 +25,7 @@
 
 ResourceSystem::ResourceSystem(ComponentManager &cm) : m_componentManager(cm) {
   Shader::resetCompileStats();
-  m_materials[m_nextMaterial++] = std::make_unique<Material>();
+  createMaterial(); // 0, the default
 }
 
 ResourceSystem::~ResourceSystem() { dropPreloadedTextures(); }
@@ -153,12 +153,11 @@ Mesh &ResourceSystem::getMesh(uint32_t handle) {
   return *it->second;
 }
 
-ModelLoadResult ResourceSystem::loadModel(std::string_view path, uint32_t shaderHandle) {
+ModelLoadResult ResourceSystem::loadModel(std::string_view path) {
   ModelLoadResult result;
   result.meshHandle = loadMesh(path);
 
-  const uint64_t cacheKey = (static_cast<uint64_t>(result.meshHandle) << 32) | shaderHandle;
-  if (auto cached = m_modelMaterials.find(cacheKey); cached != m_modelMaterials.end()) {
+  if (auto cached = m_modelMaterials.find(result.meshHandle); cached != m_modelMaterials.end()) {
     result.materialHandles = cached->second;
     for (uint32_t handle : result.materialHandles)
       ++m_materialUses[handle];
@@ -201,11 +200,11 @@ ModelLoadResult ResourceSystem::loadModel(std::string_view path, uint32_t shader
             resolvedModelPath.c_str(), linked->second.c_str());
     }
     const auto &mtl = mtlMats[sub.materialIndex];
-    uint32_t matHandle = createMaterial(shaderHandle);
+    uint32_t matHandle = createMaterial();
     handleForSourceMaterial[sub.materialIndex] = matHandle;
     Material &mat = getMaterial(matHandle);
 
-    if (mtl.diffuseTextureId != 0) {
+    if (mtl.diffuseTextureId) {
       mat.setDiffuseTexture(mtl.diffuseTextureId);
       mat.setHasDiffuseTexture(true);
       mat.setDiffuseColor(mtl.diffuseColor);
@@ -218,22 +217,22 @@ ModelLoadResult ResourceSystem::loadModel(std::string_view path, uint32_t shader
       mat.setHasDiffuseTexture(false);
     }
 
-    if (mtl.normalTextureId != 0)
+    if (mtl.normalTextureId)
       mat.setNormalTexture(mtl.normalTextureId);
     else if (!mtl.normalTexPath.empty())
       mat.setNormalTexture(loadTexture(resolve(mtl.normalTexPath), TextureKind::Normal));
 
-    if (mtl.emissionTextureId != 0)
+    if (mtl.emissionTextureId)
       mat.setEmissionTexture(mtl.emissionTextureId);
     else if (!mtl.emissionTexPath.empty())
       mat.setEmissionTexture(loadTexture(resolve(mtl.emissionTexPath)));
 
-    if (mtl.metallicRoughnessTextureId != 0)
+    if (mtl.metallicRoughnessTextureId)
       mat.setMetallicRoughnessTexture(mtl.metallicRoughnessTextureId);
     else if (!mtl.metallicRoughnessTexPath.empty())
       mat.setMetallicRoughnessTexture(loadTexture(resolve(mtl.metallicRoughnessTexPath), TextureKind::Data));
 
-    if (mtl.occlusionTextureId != 0)
+    if (mtl.occlusionTextureId)
       mat.setOcclusionTexture(mtl.occlusionTextureId);
     else if (!mtl.occlusionTexPath.empty())
       mat.setOcclusionTexture(loadTexture(resolve(mtl.occlusionTexPath), TextureKind::Data));
@@ -244,9 +243,6 @@ ModelLoadResult ResourceSystem::loadModel(std::string_view path, uint32_t shader
     mat.setEmissionColor(mtl.emissionColor);
     mat.setBaseColorFactor(mtl.baseColorFactor);
     mat.setAlphaMode(mtl.alphaMode);
-    if (mtl.alphaMode == AlphaMode::Mask)
-      if (auto variant = m_maskVariants.find(shaderHandle); variant != m_maskVariants.end())
-        mat.setShaderHandle(variant->second);
     mat.setAlphaCutoff(mtl.alphaCutoff);
     mat.setDoubleSided(mtl.doubleSided);
     mat.setUnlit(mtl.unlit);
@@ -259,7 +255,7 @@ ModelLoadResult ResourceSystem::loadModel(std::string_view path, uint32_t shader
   }
 
   // One use for the cache and one for the caller
-  m_modelMaterials[cacheKey] = result.materialHandles;
+  m_modelMaterials[result.meshHandle] = result.materialHandles;
   for (uint32_t handle : result.materialHandles)
     m_materialUses[handle] += 2;
   return result;
@@ -272,12 +268,12 @@ std::string ResourceSystem::getMeshPath(uint32_t handle) const {
   return {};
 }
 
-const std::vector<uint32_t> *ResourceSystem::getModelMaterials(uint32_t meshHandle, uint32_t shaderHandle) const {
-  auto it = m_modelMaterials.find((static_cast<uint64_t>(meshHandle) << 32) | shaderHandle);
+const std::vector<uint32_t> *ResourceSystem::getModelMaterials(uint32_t meshHandle) const {
+  auto it = m_modelMaterials.find(meshHandle);
   return it == m_modelMaterials.end() ? nullptr : &it->second;
 }
 
-std::string ResourceSystem::getTexturePath(GLuint texture) const {
+std::string ResourceSystem::getTexturePath(gpu::Texture texture) const {
   for (const auto &[path, cached] : m_textures)
     if (cached == texture)
       return path;
@@ -285,12 +281,12 @@ std::string ResourceSystem::getTexturePath(GLuint texture) const {
 }
 
 // Cached by the full path: "rock.png" and "rock.jpg" are different textures
-GLuint ResourceSystem::loadTexture(std::string_view path, TextureKind kind) {
+gpu::Texture ResourceSystem::loadTexture(std::string_view path, TextureKind kind) {
   std::string normalized = PathUtils::normalizeSeparators(std::string(path));
   auto it = m_textures.find(normalized);
   if (it != m_textures.end())
     return it->second;
-  GLuint tex = 0;
+  gpu::Texture tex;
   if (auto pending = m_pendingTextures.find(normalized);
       pending != m_pendingTextures.end() && pending->second.kind == kind) {
     DecodedImage image = pending->second.image.get(); // waits only if the read has not finished yet
@@ -301,15 +297,14 @@ GLuint ResourceSystem::loadTexture(std::string_view path, TextureKind kind) {
       m_pendingTextures.erase(pending); // read as another kind (compressed for something else): no use here
     tex = Material::loadTexture(normalized, kind);
   }
-  if (tex != 0)
+  if (tex)
     m_textures[std::move(normalized)] = tex;
   return tex;
 }
 
-uint32_t ResourceSystem::createMaterial(uint32_t shaderHandle) {
+uint32_t ResourceSystem::createMaterial() {
   uint32_t handle = m_nextMaterial++;
   m_materials[handle] = std::make_unique<Material>();
-  m_materials[handle]->setShaderHandle(shaderHandle);
   return handle;
 }
 
@@ -319,181 +314,9 @@ Material &ResourceSystem::getMaterial(uint32_t handle) {
   return *it->second;
 }
 
-uint32_t ResourceSystem::loadShader(std::string_view vertexPath, std::string_view fragmentPath,
-                                    std::string_view defines) {
-  auto shader = std::make_unique<Shader>(vertexPath, fragmentPath, defines);
-  if (shader->getShaderID() == 0)
-    return 0;
-
-  uint32_t handle = m_nextShader++;
-  m_shaders[handle] = std::move(shader);
-  return handle;
-}
-
-namespace {
-std::filesystem::file_time_type modifiedTime(const std::string &path);
-
-std::string formatDefinesForLog(std::string_view defines) {
-  std::string out;
-  out.reserve(defines.size());
-  for (char c : defines) {
-    if (c == '\n' || c == '\r') {
-      if (!out.empty() && out.back() != ' ')
-        out.push_back(' ');
-    } else {
-      out.push_back(c);
-    }
-  }
-  while (!out.empty() && out.back() == ' ')
-    out.pop_back();
-  return out;
-}
-
-constexpr size_t variantIndex(LitVariant v) { return static_cast<size_t>(v); }
-} // namespace
-
-void ResourceSystem::initLitVariants(uint32_t baseHandle, uint32_t maskHandle) {
-  m_litVariants = {};
-  m_litHandleToVariant.clear();
-  auto set = [&](LitVariant v, const char *defines, LitVariant fallback = LitVariant::Base, uint32_t handle = 0) {
-    auto &entry = m_litVariants[variantIndex(v)];
-    entry.defines = defines;
-    entry.handle = handle;
-    entry.failed = false;
-    entry.fallback = fallback;
-    if (handle != 0)
-      m_litHandleToVariant[handle] = v;
-  };
-  set(LitVariant::Base, "", LitVariant::Base, baseHandle);
-  set(LitVariant::AlphaMask, "#define ALPHA_MASK\n", LitVariant::Base, maskHandle);
-  set(LitVariant::Impostor, "#define IMPOSTOR\n#define ALPHA_MASK\n", LitVariant::Count);
-  set(LitVariant::ImpostorCapture, "#define IMPOSTOR_CAPTURE\n#define ALPHA_MASK\n", LitVariant::Count);
-  set(LitVariant::Terrain, "#define TERRAIN\n", LitVariant::Count);
-  set(LitVariant::Decal, "#define DECAL\n", LitVariant::Count);
-  set(LitVariant::TransparentSsr, "#define TRANSPARENT_SSR\n", LitVariant::Base);
-  set(LitVariant::NoBakedBase, "#define NO_BAKED\n", LitVariant::Base);
-  set(LitVariant::NoBakedAlphaMask, "#define NO_BAKED\n#define ALPHA_MASK\n", LitVariant::AlphaMask);
-  set(LitVariant::NoBakedImpostor, "#define NO_BAKED\n#define IMPOSTOR\n#define ALPHA_MASK\n", LitVariant::Count);
-  set(LitVariant::NoBakedTerrain, "#define NO_BAKED\n#define TERRAIN\n", LitVariant::Count);
-  set(LitVariant::NoBakedDecal, "#define NO_BAKED\n#define DECAL\n", LitVariant::Count);
-  set(LitVariant::NoBakedTransparentSsr, "#define NO_BAKED\n#define TRANSPARENT_SSR\n", LitVariant::Base);
-  m_litVertexModified = modifiedTime(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX));
-  m_litFragmentModified = modifiedTime(EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT));
-  m_litVariantsReady = true;
-}
-
-uint32_t ResourceSystem::litVariant(LitVariant variant, bool logOnDemand) {
-  if (!m_litVariantsReady || variant == LitVariant::Count)
-    return 0;
-  LitVariantEntry &entry = m_litVariants[variantIndex(variant)];
-  if (entry.handle != 0)
-    return entry.handle;
-  if (entry.failed)
-    return entry.fallback == LitVariant::Count ? 0 : m_litVariants[variantIndex(entry.fallback)].handle;
-
-  const std::string &extra = m_testLitVariantDefines[variantIndex(variant)];
-  const std::string defines = extra.empty() ? entry.defines : (entry.defines + extra);
-  auto shader = std::make_unique<Shader>(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX),
-                                         EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT), defines);
-  if (shader->getShaderID() == 0) {
-    entry.failed = true;
-    const std::string label = formatDefinesForLog(entry.defines);
-    if (entry.fallback == LitVariant::Count) {
-      LOG_E("[Shaders] Failed to compile lit variant (%s); skipping affected draws", label.c_str());
-      return 0;
-    }
-    LOG_E("[Shaders] Failed to compile lit variant (%s); falling back to %s", label.c_str(),
-          entry.fallback == LitVariant::AlphaMask ? "ALPHA_MASK" : "base");
-    return m_litVariants[variantIndex(entry.fallback)].handle;
-  }
-
-  const uint32_t handle = m_nextShader++;
-  m_shaders[handle] = std::move(shader);
-  entry.handle = handle;
-  m_litHandleToVariant[handle] = variant;
-  if (logOnDemand) {
-    const std::string label = formatDefinesForLog(entry.defines);
-    LOG_D("[Shaders] compiled on demand: %s", label.c_str());
-  }
-  return handle;
-}
-
-bool ResourceSystem::isLitVariantCompiled(LitVariant variant) const {
-  if (!m_litVariantsReady || variant == LitVariant::Count)
-    return false;
-  return m_litVariants[variantIndex(variant)].handle != 0;
-}
-
-bool ResourceSystem::hasLitVariantFailed(LitVariant variant) const {
-  if (!m_litVariantsReady || variant == LitVariant::Count)
-    return false;
-  return m_litVariants[variantIndex(variant)].failed;
-}
-
-void ResourceSystem::setLitVariantExtraDefines(LitVariant variant, std::string defines) {
-  if (variant == LitVariant::Count)
-    return;
-  m_testLitVariantDefines[variantIndex(variant)] = std::move(defines);
-}
-
-uint32_t ResourceSystem::unbakedVariantOf(uint32_t shaderHandle, bool logOnDemand) {
-  if (!m_litVariantsReady)
-    return shaderHandle;
-  auto it = m_litHandleToVariant.find(shaderHandle);
-  if (it == m_litHandleToVariant.end())
-    return shaderHandle;
-  switch (it->second) {
-  case LitVariant::Base:
-    return litVariant(LitVariant::NoBakedBase, logOnDemand);
-  case LitVariant::AlphaMask:
-    return litVariant(LitVariant::NoBakedAlphaMask, logOnDemand);
-  case LitVariant::Impostor:
-    return litVariant(LitVariant::NoBakedImpostor, logOnDemand);
-  case LitVariant::Terrain:
-    return litVariant(LitVariant::NoBakedTerrain, logOnDemand);
-  case LitVariant::Decal:
-    return litVariant(LitVariant::NoBakedDecal, logOnDemand);
-  case LitVariant::TransparentSsr:
-    return litVariant(LitVariant::NoBakedTransparentSsr, logOnDemand);
-  default:
-    return shaderHandle;
-  }
-}
-
-bool ResourceSystem::reloadLitVariants() {
-  if (!m_litVariantsReady)
-    return false;
-  bool changed = false;
-  const std::string vertexPath = EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX);
-  const std::string fragmentPath = EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT);
-  for (size_t i = 0; i < static_cast<size_t>(LitVariant::Count); ++i) {
-    LitVariantEntry &entry = m_litVariants[i];
-    entry.failed = false;
-    if (entry.handle == 0)
-      continue;
-    const std::string &extra = m_testLitVariantDefines[i];
-    const std::string defines = extra.empty() ? entry.defines : (entry.defines + extra);
-    auto rebuilt = std::make_unique<Shader>(vertexPath, fragmentPath, defines);
-    if (rebuilt->getShaderID() == 0) {
-      LOG_E("[Shaders] Reload failed for lit variant (%s); keeping previous program",
-            formatDefinesForLog(entry.defines).c_str());
-      continue;
-    }
-    m_shaders[entry.handle] = std::move(rebuilt);
-    changed = true;
-  }
-  return changed;
-}
-
-Shader &ResourceSystem::getShader(uint32_t handle) {
-  auto it = m_shaders.find(handle);
-  assert(it != m_shaders.end() && "Invalid shader handle");
-  return *it->second;
-}
-
 void ResourceSystem::syncShaderCompileStats() const {
   const Shader::CompileStats delta = Shader::takeCompileStats();
-  m_shaderCompileCount += delta.programs;
+  m_shaderCompileCount += delta.shaders;
   m_shaderCompileMs += delta.compileMs;
   m_shaderFromCache += delta.fromCache;
 }
@@ -515,13 +338,13 @@ int ResourceSystem::shaderFromCacheCount() const {
 
 void ResourceSystem::logShaderCompileStats() const {
   syncShaderCompileStats();
-  LOG_I("[Shaders] %d programs, %.1f ms compiling (%d from binary cache)", m_shaderCompileCount, m_shaderCompileMs,
+  LOG_I("[Shaders] %d shaders, %.1f ms compiling (%d from the cache)", m_shaderCompileCount, m_shaderCompileMs,
         m_shaderFromCache);
 }
 
 void ResourceSystem::ensureOwnMaterial(uint32_t &handle) {
   if (handle == 0) {
-    handle = createMaterial(getMaterial(0).getShaderHandle());
+    handle = createMaterial();
     m_materialUses[handle] = 1;
     return;
   }
@@ -530,7 +353,7 @@ void ResourceSystem::ensureOwnMaterial(uint32_t &handle) {
   if (uses == m_materialUses.end() || uses->second <= 1)
     return;
 
-  uint32_t newHandle = createMaterial(getMaterial(handle).getShaderHandle());
+  uint32_t newHandle = createMaterial();
   getMaterial(newHandle) = getMaterial(handle);
   --uses->second;
   m_materialUses[newHandle] = 1;
@@ -568,7 +391,7 @@ std::optional<uint32_t> ResourceSystem::loadMaterialFile(std::string_view path) 
     m_failedMaterialFiles.insert(canonical);
     return std::nullopt;
   }
-  const uint32_t handle = createMaterial(getMaterial(0).getShaderHandle());
+  const uint32_t handle = createMaterial();
   MaterialFile::apply(*this, handle, data, canonical);
   Material &material = getMaterial(handle);
   material.setSourceFile(canonical);
@@ -630,7 +453,6 @@ bool ResourceSystem::setMaterialFileValues(std::string_view path, uint32_t from)
   shared = getMaterial(from);
   shared.setSourceFile(cached->first);
   m_hasBlendMaterials = m_hasBlendMaterials || shared.getAlphaMode() == AlphaMode::Blend;
-  ++m_shaderRevision; // its shader may have changed: the renderer groups its draws again
   return true;
 }
 
@@ -646,7 +468,7 @@ bool ResourceSystem::setMaterialFileJson(std::string_view path, const nlohmann::
   if (m_materialFiles.find(canonical) == m_materialFiles.end())
     return false;
   // Read into a material of its own (freed by collectUnusedMaterials), then copied over the shared one
-  const uint32_t scratch = createMaterial(getMaterial(0).getShaderHandle());
+  const uint32_t scratch = createMaterial();
   MaterialFile::apply(*this, scratch, data, canonical);
   return setMaterialFileValues(canonical, scratch);
 }
@@ -698,7 +520,7 @@ bool ResourceSystem::setMaterial(Entity entity, int submesh, std::string_view pa
   std::optional<uint32_t> shared;
   if (!path.empty() && !(shared = loadMaterialFile(path)))
     return false;
-  const std::vector<uint32_t> *original = getModelMaterials(model->meshHandle, getMaterial(0).getShaderHandle());
+  const std::vector<uint32_t> *original = getModelMaterials(model->meshHandle);
   for (size_t i = 0; i < model->materialHandles.size(); ++i) {
     if (submesh >= 0 && static_cast<int>(i) != submesh)
       continue;
@@ -751,42 +573,39 @@ void ResourceSystem::applyModelImport(const std::string &modelPath) {
     if (linkedHandle.empty())
       continue;
 
-    for (auto &entry : m_modelMaterials) {
-      if ((entry.first >> 32) != meshHandle)
-        continue;
-      // A plain reference: a lambda cannot capture a structured binding in C++17
-      std::vector<uint32_t> &oldOriginals = entry.second;
-      std::vector<uint32_t> newOriginals = oldOriginals;
-      for (size_t i = 0; i < submeshes.size() && i < newOriginals.size(); ++i) {
-        if (auto it = linkedHandle.find(submeshes[i].materialIndex); it != linkedHandle.end())
-          newOriginals[i] = it->second;
-      }
-      // Switch every loaded instance whose part still holds the old original (keep per-entity copies intact)
-      m_componentManager.forEachComponent<Model>([&](Entity, Model &model) {
-        if (model.meshHandle != meshHandle)
-          return;
-        const size_t n = std::min(model.materialHandles.size(), oldOriginals.size());
-        for (size_t i = 0; i < n; ++i) {
-          if (model.materialHandles[i] == oldOriginals[i] && newOriginals[i] != oldOriginals[i]) {
-            if (auto uses = m_materialUses.find(oldOriginals[i]); uses != m_materialUses.end() && uses->second > 0)
-              --uses->second;
-            ++m_materialUses[newOriginals[i]];
-            model.materialHandles[i] = newOriginals[i];
-          }
-        }
-      });
-      for (size_t i = 0; i < oldOriginals.size(); ++i) {
-        if (newOriginals[i] == oldOriginals[i])
-          continue;
-        if (auto uses = m_materialUses.find(oldOriginals[i]); uses != m_materialUses.end() && uses->second > 0)
-          --uses->second;
-        ++m_materialUses[newOriginals[i]];
-        m_hasBlendMaterials = m_hasBlendMaterials || getMaterial(newOriginals[i]).getAlphaMode() == AlphaMode::Blend;
-      }
-      oldOriginals = std::move(newOriginals);
+    const auto cached = m_modelMaterials.find(meshHandle);
+    if (cached == m_modelMaterials.end())
+      continue;
+    std::vector<uint32_t> &oldOriginals = cached->second;
+    std::vector<uint32_t> newOriginals = oldOriginals;
+    for (size_t i = 0; i < submeshes.size() && i < newOriginals.size(); ++i) {
+      if (auto it = linkedHandle.find(submeshes[i].materialIndex); it != linkedHandle.end())
+        newOriginals[i] = it->second;
     }
+    // Switch every loaded instance whose part still holds the old original (keep per-entity copies intact)
+    m_componentManager.forEachComponent<Model>([&](Entity, Model &model) {
+      if (model.meshHandle != meshHandle)
+        return;
+      const size_t n = std::min(model.materialHandles.size(), oldOriginals.size());
+      for (size_t i = 0; i < n; ++i) {
+        if (model.materialHandles[i] == oldOriginals[i] && newOriginals[i] != oldOriginals[i]) {
+          if (auto uses = m_materialUses.find(oldOriginals[i]); uses != m_materialUses.end() && uses->second > 0)
+            --uses->second;
+          ++m_materialUses[newOriginals[i]];
+          model.materialHandles[i] = newOriginals[i];
+        }
+      }
+    });
+    for (size_t i = 0; i < oldOriginals.size(); ++i) {
+      if (newOriginals[i] == oldOriginals[i])
+        continue;
+      if (auto uses = m_materialUses.find(oldOriginals[i]); uses != m_materialUses.end() && uses->second > 0)
+        --uses->second;
+      ++m_materialUses[newOriginals[i]];
+      m_hasBlendMaterials = m_hasBlendMaterials || getMaterial(newOriginals[i]).getAlphaMode() == AlphaMode::Blend;
+    }
+    oldOriginals = std::move(newOriginals);
   }
-  ++m_shaderRevision;
 }
 
 void ResourceSystem::collectUnusedMaterials() {
@@ -828,7 +647,7 @@ void ResourceSystem::noteSceneAssets(int scene, const std::function<bool(Entity)
     assets.meshes.insert(model.meshHandle);
     materials.insert(model.materialHandles.begin(), model.materialHandles.end());
   });
-  std::unordered_map<GLuint, const std::string *> paths;
+  std::unordered_map<gpu::Texture, const std::string *> paths;
   for (const auto &[path, texture] : m_textures)
     paths.emplace(texture, &path);
   for (uint32_t handle : materials) {
@@ -837,7 +656,7 @@ void ResourceSystem::noteSceneAssets(int scene, const std::function<bool(Entity)
       continue;
     if (!material->second->getSourceFile().empty())
       assets.materialFiles.insert(material->second->getSourceFile());
-    material->second->forEachTexture([&](GLuint texture) {
+    material->second->forEachTexture([&](gpu::Texture texture) {
       if (const auto path = paths.find(texture); path != paths.end())
         assets.textures.insert(*path->second);
     });
@@ -862,25 +681,25 @@ void ResourceSystem::sceneClosed(int scene) {
 }
 
 ResourceSystem::Released
-ResourceSystem::releaseUnused(const std::function<void(const std::function<void(GLuint)> &)> &alsoUsed) {
+ResourceSystem::releaseUnused(const std::function<void(const std::function<void(gpu::Texture)> &)> &alsoUsed) {
   m_releaseWanted = false;
   Released released;
-  std::unordered_map<GLuint, const std::string *> paths;
+  std::unordered_map<gpu::Texture, const std::string *> paths;
   for (const auto &[path, texture] : m_textures)
     paths.emplace(texture, &path);
   // The textures of what goes, those of the closed scenes, and those inside the model files that go
-  std::unordered_set<GLuint> embedded;
+  std::unordered_set<gpu::Texture> embedded;
   const auto consider = [&](const Material &material) {
-    material.forEachTexture([&](GLuint texture) {
+    material.forEachTexture([&](gpu::Texture texture) {
       if (const auto path = paths.find(texture); path != paths.end())
         m_releasable.textures.insert(*path->second);
     });
   };
   const auto embeddedIn = [](const Mesh &mesh, auto visit) {
     for (const MtlMaterialData &material : mesh.getMtlMaterials())
-      for (GLuint texture : {material.diffuseTextureId, material.normalTextureId, material.emissionTextureId,
-                             material.metallicRoughnessTextureId, material.occlusionTextureId})
-        if (texture != 0)
+      for (gpu::Texture texture : {material.diffuseTextureId, material.normalTextureId, material.emissionTextureId,
+                                   material.metallicRoughnessTextureId, material.occlusionTextureId})
+        if (texture)
           visit(texture);
   };
 
@@ -905,7 +724,7 @@ ResourceSystem::releaseUnused(const std::function<void(const std::function<void(
       continue;
     }
     for (auto originals = m_modelMaterials.begin(); originals != m_modelMaterials.end();) {
-      if (originals->first >> 32 != handle) {
+      if (originals->first != handle) {
         ++originals;
         continue;
       }
@@ -917,7 +736,7 @@ ResourceSystem::releaseUnused(const std::function<void(const std::function<void(
       }
       originals = m_modelMaterials.erase(originals);
     }
-    embeddedIn(*mesh->second, [&](GLuint texture) { embedded.insert(texture); });
+    embeddedIn(*mesh->second, [&](gpu::Texture texture) { embedded.insert(texture); });
     m_meshCache.erase(cached);
     m_meshes.erase(mesh);
     it = m_releasable.meshes.erase(it);
@@ -940,16 +759,16 @@ ResourceSystem::releaseUnused(const std::function<void(const std::function<void(
   }
   collectUnusedMaterials();
 
-  std::unordered_set<GLuint> used;
-  const auto use = [&used](GLuint texture) { used.insert(texture); };
+  std::unordered_set<gpu::Texture> used;
+  const auto use = [&used](gpu::Texture texture) { used.insert(texture); };
   for (const auto &[handle, material] : m_materials)
     material->forEachTexture(use);
   for (const auto &[handle, mesh] : m_meshes)
     embeddedIn(*mesh, use);
   alsoUsed(use);
-  const auto destroy = [&released](GLuint texture) {
+  const auto destroy = [&released](gpu::Texture texture) {
     TextureUploader::cancel(texture);
-    glDeleteTextures(1, &texture);
+    gpu::destroy(texture);
     ++released.textures;
   };
   for (auto it = m_releasable.textures.begin(); it != m_releasable.textures.end();) {
@@ -967,13 +786,13 @@ ResourceSystem::releaseUnused(const std::function<void(const std::function<void(
     }
     it = m_releasable.textures.erase(it);
   }
-  for (GLuint texture : embedded)
+  for (gpu::Texture texture : embedded)
     if (used.count(texture) == 0)
       destroy(texture);
   return released;
 }
 
-void ResourceSystem::setMaterialTexture(uint32_t &handle, TextureSlot slot, GLuint tex) {
+void ResourceSystem::setMaterialTexture(uint32_t &handle, TextureSlot slot, gpu::Texture tex) {
   ensureOwnMaterial(handle);
   Material &mat = getMaterial(handle);
   switch (slot) {
@@ -1023,7 +842,7 @@ void ResourceSystem::removeMaterialTexture(uint32_t &handle, TextureSlot slot) {
     mat.setOcclusionTexture(def.getOcclusion());
     break;
   case TextureSlot::Height:
-    mat.setHeightTexture(0);
+    mat.setHeightTexture({});
     break;
   case TextureSlot::Emission:
     mat.setEmissionTexture(def.getEmission());
@@ -1080,7 +899,7 @@ void ResourceSystem::setTexture(Entity entity, int submesh, TextureSlot slot, st
   }
 
   auto &model = *modelPtr;
-  GLuint tex = loadTexture(EngineConfig::resolveAsset(path), textureKindOf(slot));
+  gpu::Texture tex = loadTexture(EngineConfig::resolveAsset(path), textureKindOf(slot));
   if (submesh < 0) {
     for (auto &h : model.materialHandles)
       setMaterialTexture(h, slot, tex);
@@ -1214,7 +1033,7 @@ void ResourceSystem::setRefraction(Entity entity, int submesh, float refraction)
   }
 }
 
-GLuint ResourceSystem::getOrCreateSolidColorTexture(const glm::vec3 &color) {
+gpu::Texture ResourceSystem::getOrCreateSolidColorTexture(const glm::vec3 &color) {
   auto clampToU8 = [](float v) -> unsigned int {
     return static_cast<unsigned int>(glm::clamp(v, 0.0f, 1.0f) * 255.0f);
   };
@@ -1228,8 +1047,8 @@ GLuint ResourceSystem::getOrCreateSolidColorTexture(const glm::vec3 &color) {
 
   std::array<unsigned char, 3> rgb = {static_cast<unsigned char>(r), static_cast<unsigned char>(g),
                                       static_cast<unsigned char>(b)};
-  GLuint tex = Material::createSolidColorTexture(rgb);
-  if (tex != 0)
+  gpu::Texture tex = Material::createSolidColorTexture(rgb);
+  if (tex)
     m_textures[std::move(key)] = tex;
   return tex;
 }
@@ -1237,7 +1056,7 @@ GLuint ResourceSystem::getOrCreateSolidColorTexture(const glm::vec3 &color) {
 void ResourceSystem::setSolidColorToMaterial(uint32_t &handle, const glm::vec3 &color) {
   ensureOwnMaterial(handle);
   Material &mat = getMaterial(handle);
-  GLuint tex = getOrCreateSolidColorTexture(color);
+  gpu::Texture tex = getOrCreateSolidColorTexture(color);
   // The color replaces the base color entirely, keeping only its alpha
   mat.setBaseColorFactor(glm::vec4(1.0f, 1.0f, 1.0f, mat.getBaseColorFactor().a));
   mat.setDiffuseTexture(tex);
@@ -1268,58 +1087,25 @@ std::filesystem::file_time_type modifiedTime(const std::string &path) {
   return error ? std::filesystem::file_time_type{} : time;
 }
 
-std::string defineLines(const CustomShaderCode &code, bool mask, bool transparentSsr = false) {
-  std::string defines = "#define CUSTOM_SURFACE\n";
-  if (code.hasSurface)
-    defines += "#define CUSTOM_HAS_SURFACE\n";
-  if (code.hasVertex)
-    defines += "#define CUSTOM_HAS_VERTEX\n";
-  if (mask)
-    defines += "#define ALPHA_MASK\n";
-  if (transparentSsr)
-    defines += "#define TRANSPARENT_SSR\n";
-  // The lit shader has 13 textures of its own (including SSR) and a stage may use 16: with 4 custom textures it drops
-  // the BRDF table (12 + 4 = 16). More than 4 is refused on load (refreshCustomShader), so it never gets here.
-  const int textureCount =
-      static_cast<int>(std::count_if(code.params.begin(), code.params.end(), [](const ShaderParamDecl &param) {
-        return param.type == ShaderParamType::Texture;
-      }));
-  if (textureCount >= 4)
-    defines += "#define ANALYTIC_BRDF\n";
-  return defines;
-}
-
-// The standard lit shader with the file's code injected, or null (logged by Shader) when it does not compile
-std::unique_ptr<Shader> buildCustomShader(const CustomShader &custom, const CustomShaderCode &code, bool mask,
-                                          bool transparentSsr = false) {
-  ShaderInjection injection{custom.path, code.vertexStage, code.fragmentStage};
-  auto shader = std::make_unique<Shader>(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX),
-                                         EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT),
-                                         defineLines(code, mask, transparentSsr), injection);
-  return shader->getShaderID() == 0 ? nullptr : std::move(shader);
-}
-
-// The depth shaders with the file injected, for the shadow passes (see CustomShader::shadowHandle)
-std::unique_ptr<Shader> buildCustomShadowShader(const CustomShader &custom, const CustomShaderCode &code) {
-  std::string defines = defineLines(code, false);
-  if (code.blend)
-    defines += "#define CUSTOM_BLEND\n";
-  ShaderInjection injection{custom.path, code.vertexStage, code.fragmentStage};
-  auto shader =
-      std::make_unique<Shader>(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_SHADOW),
-                               EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_SHADOW), defines, injection);
-  return shader->getShaderID() == 0 ? nullptr : std::move(shader);
-}
-
-// The TAA motion shaders with vertex() injected (see CustomShader::motionHandle)
-std::unique_ptr<Shader> buildCustomMotionShader(const CustomShader &custom, const CustomShaderCode &code) {
-  ShaderInjection injection{custom.path, code.vertexStage, {}};
-  auto shader = std::make_unique<Shader>(EngineConfig::resolvePath("../assets/shaders/motion.vert"),
-                                         EngineConfig::resolvePath("../assets/shaders/motion.frag"),
-                                         "#define CUSTOM_HAS_VERTEX\n", injection);
-  return shader->getShaderID() == 0 ? nullptr : std::move(shader);
+std::filesystem::file_time_type newestShaderFile() {
+  std::filesystem::file_time_type newest{};
+  std::error_code error;
+  for (const auto &file : std::filesystem::directory_iterator(EngineConfig::resolvePath("../assets/shaders"), error))
+    newest = std::max(newest, modifiedTime(file.path().string()));
+  return newest;
 }
 } // namespace
+
+const Shader &ResourceSystem::surfaceShader(uint32_t surface, SurfacePass pass) {
+  if (surface != 0) {
+    CustomShader &custom = *m_surfaces[surface - 1];
+    const bool ownDepth = custom.code.hasVertex || custom.code.cutsHoles;
+    if (custom.ok && (pass != SurfacePass::Depth || ownDepth) && (pass != SurfacePass::Motion || custom.code.hasVertex))
+      if (const Shader &own = custom.shaders.get(pass); own.isValid())
+        return own;
+  }
+  return m_standardShaders.get(pass);
+}
 
 std::string ResourceSystem::canonicalShaderPath(std::string_view path) {
   std::string normalized = PathUtils::normalizeSeparators(std::string(path));
@@ -1366,180 +1152,54 @@ bool ResourceSystem::refreshCustomShader(CustomShader &custom) {
   CustomShaderCode code = parseCustomShader(source);
   if (!code.error.empty())
     return failed(code.error);
-  const int textureCount =
-      static_cast<int>(std::count_if(code.params.begin(), code.params.end(), [](const ShaderParamDecl &param) {
-        return param.type == ShaderParamType::Texture;
-      }));
-  if (textureCount > 4)
-    return failed("declares " + std::to_string(textureCount) + " texture parameters (maximum is 4); " +
-                  (custom.ok ? "the last working version keeps running" : "its materials use the standard shader"));
-  std::unique_ptr<Shader> normal = buildCustomShader(custom, code, false);
-  std::unique_ptr<Shader> mask;
-  if (normal && custom.maskHandle)
-    mask = buildCustomShader(custom, code, true);
-  std::unique_ptr<Shader> transparent;
-  if (normal && custom.transparentHandle)
-    transparent = buildCustomShader(custom, code, false, true);
-  if (!normal || (custom.maskHandle && !mask) || (custom.transparentHandle && !transparent))
+  SurfaceShaders shaders(custom.path, code);
+  if (!shaders.get(SurfacePass::Lit).isValid())
     return failed(std::string("did not compile (see the log)") +
                   (custom.ok ? "; the last working version keeps running" : "; its materials use the standard shader"));
-
-  // The shadow variant is separate: if it does not compile, the shader still draws and its parts cast the shadow of
-  // their original geometry, as before it existed
-  std::unique_ptr<Shader> shadow;
-  if (code.castsShadow) {
-    shadow = buildCustomShadowShader(custom, code);
-    if (!shadow)
-      LOG_W("[Shader] %s: its shadow variant did not compile (the file may use something only the lit shader has); "
-            "parts using it cast the shadow of their original geometry",
-            custom.path.c_str());
-  }
+  if (code.castsShadow && !shaders.get(SurfacePass::Depth).isValid())
+    LOG_W("[Shader] %s: it does not compile for the shadow maps (the file may use something only the lit pass has); "
+          "parts using it cast the shadow of their original geometry",
+          custom.path.c_str());
 
   custom.code = std::move(code);
+  custom.shaders = std::move(shaders);
   custom.ok = true;
   custom.lastError.clear();
-  if (shadow) {
-    if (!custom.shadowHandle)
-      custom.shadowHandle = m_nextShader++;
-    m_shaders[custom.shadowHandle] = std::move(shadow);
-  } else if (custom.shadowHandle) {
-    m_shaders.erase(custom.shadowHandle);
-    custom.shadowHandle = 0;
-  }
-  if (custom.motionHandle) {
-    m_shaders.erase(custom.motionHandle);
-    custom.motionHandle = 0;
-  }
-  custom.motionFailed = false;
-  if (!custom.handle)
-    custom.handle = m_nextShader++;
-  m_shaders[custom.handle] = std::move(normal);
-  m_customByHandle[custom.handle] = &custom;
-  if (mask) {
-    m_shaders[custom.maskHandle] = std::move(mask);
-    m_customByHandle[custom.maskHandle] = &custom;
-  }
-  if (transparent) {
-    m_shaders[custom.transparentHandle] = std::move(transparent);
-    m_customByHandle[custom.transparentHandle] = &custom;
-  }
   return true;
 }
 
-CustomShader &ResourceSystem::loadCustomShader(const std::string &path) {
+CustomShader &ResourceSystem::customShaderAt(const std::string &path) {
   auto [it, added] = m_customShaders.try_emplace(path);
   CustomShader &custom = it->second;
   if (added) {
     custom.path = path;
     custom.diskPath = EngineConfig::resolveAsset(path);
-    refreshCustomShader(custom);
-  } else if (!custom.ok && modifiedTime(custom.diskPath) != custom.modified) {
-    refreshCustomShader(custom); // a file that did not compile, edited since
+    m_surfaces.push_back(&custom);
+    custom.surface = static_cast<uint32_t>(m_surfaces.size());
   }
   return custom;
 }
 
-uint32_t ResourceSystem::customMaskHandle(CustomShader &custom) {
-  if (!custom.ok)
-    return 0;
-  if (!custom.maskHandle) {
-    std::unique_ptr<Shader> mask = buildCustomShader(custom, custom.code, true);
-    if (!mask)
-      return custom.handle; // the cut-out is lost, the shader is not
-    custom.maskHandle = m_nextShader++;
-    m_shaders[custom.maskHandle] = std::move(mask);
-    m_customByHandle[custom.maskHandle] = &custom;
-  }
-  return custom.maskHandle;
-}
-
-uint32_t ResourceSystem::customMotionHandle(uint32_t shaderHandle) {
-  auto it = m_customByHandle.find(shaderHandle);
-  if (it == m_customByHandle.end())
-    return 0;
-  auto owned = m_customShaders.find(it->second->path);
-  if (owned == m_customShaders.end())
-    return 0;
-  CustomShader &custom = owned->second;
-  if (!custom.ok || !custom.code.hasVertex || custom.motionFailed)
-    return 0;
-  if (!custom.motionHandle) {
-    std::unique_ptr<Shader> motion = buildCustomMotionShader(custom, custom.code);
-    if (!motion) {
-      custom.motionFailed = true;
-      LOG_W("[Shader] %s: vertex() does not compile in TAA's motion pass (it uses something only the lit shader has); "
-            "its parts are followed as if vertex() did not move them",
-            custom.path.c_str());
-      return 0;
-    }
-    custom.motionHandle = m_nextShader++;
-    m_shaders[custom.motionHandle] = std::move(motion);
-  }
-  return custom.motionHandle;
-}
-
-uint32_t ResourceSystem::transparentVariantOf(uint32_t shaderHandle, bool unbaked, bool logOnDemand) {
-  if (auto it = m_customByHandle.find(shaderHandle); it != m_customByHandle.end()) {
-    auto owned = m_customShaders.find(it->second->path);
-    if (owned == m_customShaders.end())
-      return shaderHandle;
-    CustomShader &custom = owned->second;
-    if (!custom.ok)
-      return shaderHandle;
-    if (!custom.transparentHandle) {
-      std::unique_ptr<Shader> variant = buildCustomShader(custom, custom.code, false, true);
-      if (!variant)
-        return shaderHandle;
-      custom.transparentHandle = m_nextShader++;
-      m_shaders[custom.transparentHandle] = std::move(variant);
-      m_customByHandle[custom.transparentHandle] = &custom;
-      if (logOnDemand)
-        LOG_D("[Shaders] compiled on demand: custom TRANSPARENT_SSR (%s)", custom.path.c_str());
-    }
-    return custom.transparentHandle;
-  }
-  if (m_litVariantsReady) {
-    if (auto it = m_litHandleToVariant.find(shaderHandle); it != m_litHandleToVariant.end()) {
-      switch (it->second) {
-      case LitVariant::Base:
-      case LitVariant::AlphaMask:
-        return litVariant(unbaked ? LitVariant::NoBakedTransparentSsr : LitVariant::TransparentSsr, logOnDemand);
-      case LitVariant::NoBakedBase:
-      case LitVariant::NoBakedAlphaMask:
-        return litVariant(LitVariant::NoBakedTransparentSsr, logOnDemand);
-      default:
-        break;
-      }
-    }
-  }
-  if (auto it = m_transparentVariants.find(shaderHandle); it != m_transparentVariants.end())
-    return it->second;
-  return shaderHandle;
-}
-
-uint32_t ResourceSystem::standardHandleFor(const Material &material) {
-  const uint32_t base = getMaterial(0).getShaderHandle();
-  if (material.getBaseAlphaMode() == AlphaMode::Mask)
-    if (auto variant = m_maskVariants.find(base); variant != m_maskVariants.end())
-      return variant->second;
-  return base;
+CustomShader &ResourceSystem::loadCustomShader(const std::string &path) {
+  const bool added = m_customShaders.count(path) == 0;
+  CustomShader &custom = customShaderAt(path);
+  if (added || (!custom.ok && modifiedTime(custom.diskPath) != custom.modified)) // or did not compile, edited since
+    refreshCustomShader(custom);
+  return custom;
 }
 
 void ResourceSystem::useShaderOf(Material &material) {
-  const std::string &path = material.getShaderPath();
-  CustomShader *custom = nullptr;
-  if (!path.empty()) {
-    if (auto it = m_customShaders.find(path); it != m_customShaders.end())
-      custom = &it->second;
-  }
-  uint32_t handle = standardHandleFor(material);
-  if (custom && custom->ok)
-    handle = material.getBaseAlphaMode() == AlphaMode::Mask ? customMaskHandle(*custom) : custom->handle;
-  const bool blend = custom && custom->ok && custom->code.blend;
-  material.setShaderHandle(handle);
-  material.setShaderBlend(blend);
-  m_hasBlendMaterials = m_hasBlendMaterials || blend;
-  ++m_shaderRevision;
+  const auto found = m_customShaders.find(material.getShaderPath());
+  const CustomShader *custom = found != m_customShaders.end() && found->second.ok ? &found->second : nullptr;
+  material.setSurface(custom ? custom->surface : 0);
+  material.setShaderBlend(custom && custom->code.blend);
+  m_hasBlendMaterials = m_hasBlendMaterials || (custom && custom->code.blend);
+}
+
+void ResourceSystem::refreshMaterialsOf(const CustomShader &custom) {
+  for (auto &[handle, material] : m_materials)
+    if (material->getShaderPath() == custom.path)
+      useShaderOf(*material);
 }
 
 void ResourceSystem::setMaterialShader(uint32_t &handle, std::string_view path) {
@@ -1584,7 +1244,7 @@ void ResourceSystem::setMaterialShaderParam(uint32_t &handle, std::string_view n
   ShaderParam param;
   param.value = decl ? shaderValueAs(value, decl->type) : value;
   if (const std::string *texturePath = std::get_if<std::string>(&param.value))
-    param.texture = texturePath->empty() ? 0 : loadTexture(EngineConfig::resolveAsset(*texturePath));
+    param.texture = texturePath->empty() ? gpu::Texture{} : loadTexture(EngineConfig::resolveAsset(*texturePath));
   getMaterial(handle).shaderParams()[std::string(name)] = std::move(param);
 }
 
@@ -1646,53 +1306,34 @@ std::optional<ShaderValue> ResourceSystem::getShaderParam(Entity entity, int sub
 
 bool ResourceSystem::reloadChangedShaders() {
   bool changed = false;
-  bool litFilesChanged = false;
-  if (m_litVariantsReady) {
-    const auto vTime = modifiedTime(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX));
-    const auto fTime = modifiedTime(EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT));
-    if ((vTime != std::filesystem::file_time_type{} && vTime != m_litVertexModified) ||
-        (fTime != std::filesystem::file_time_type{} && fTime != m_litFragmentModified)) {
-      m_litVertexModified = vTime;
-      m_litFragmentModified = fTime;
-      litFilesChanged = true;
-      if (reloadLitVariants()) {
-        LOG_I("[Shaders] Reloaded compiled lit shader variants");
+  if (const auto newest = newestShaderFile(); newest != m_shadersModified) {
+    // (the first time it only learns when they were written)
+    if (m_shadersModified != std::filesystem::file_time_type{})
+      if (const int reloaded = Shader::reloadChanged(); reloaded > 0) {
+        LOG_I("[Shaders] Reloaded %d shaders", reloaded);
         changed = true;
       }
-    }
+    m_shadersModified = newest;
   }
   for (auto &[path, custom] : m_customShaders) {
-    if (custom.preview && !litFilesChanged)
+    if (custom.preview)
       continue; // the editor's text runs, not the file
     const auto time = modifiedTime(custom.diskPath);
-    if (!litFilesChanged && (time == custom.modified || time == std::filesystem::file_time_type{}))
-      continue;
-    if (!refreshCustomShader(custom))
+    if (time == custom.modified || time == std::filesystem::file_time_type{} || !refreshCustomShader(custom))
       continue;
     LOG_I("[Shader] Reloaded %s", path.c_str());
-    for (auto &[handle, material] : m_materials)
-      if (material->getShaderPath() == path)
-        useShaderOf(*material);
+    refreshMaterialsOf(custom);
     changed = true;
   }
   return changed;
 }
 
 bool ResourceSystem::previewCustomShader(const std::string &path, const std::string &text) {
-  const std::string key = canonicalShaderPath(path);
-  auto [it, added] = m_customShaders.try_emplace(key);
-  CustomShader &custom = it->second;
-  if (added) {
-    custom.path = key;
-    custom.diskPath = EngineConfig::resolveAsset(key);
-  }
+  CustomShader &custom = customShaderAt(canonicalShaderPath(path));
   custom.preview = text;
   if (!refreshCustomShader(custom))
     return false;
-  for (auto &[handle, material] : m_materials)
-    if (material->getShaderPath() == key)
-      useShaderOf(*material);
-  ++m_shaderRevision;
+  refreshMaterialsOf(custom);
   return true;
 }
 
@@ -1705,8 +1346,5 @@ void ResourceSystem::endShaderPreview(const std::string &path) {
   // loaded (not the preview's text, which nothing on disk says any more)
   if (!refreshCustomShader(it->second))
     it->second.ok = false;
-  for (auto &[handle, material] : m_materials)
-    if (material->getShaderPath() == it->first)
-      useShaderOf(*material);
-  ++m_shaderRevision;
+  refreshMaterialsOf(it->second);
 }

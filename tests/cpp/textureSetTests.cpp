@@ -241,7 +241,7 @@ TEST_CASE(texture_set_fills_a_material_file) {
 
   const Material &m = materialOf(engine, box);
   CHECK(m.hasDiffuseTexture());
-  CHECK(!Material::isDefaultTexture(m.getNormal()) && m.getNormal() != 0);
+  CHECK(!Material::isDefaultTexture(m.getNormal()) && m.getNormal());
   CHECK(!Material::isDefaultTexture(m.getMetallicRoughness()));
   CHECK(!Material::isDefaultTexture(m.getOcclusion()));
   CHECK_NEAR(m.getRoughness(), 1.0f, 1e-6f);
@@ -254,7 +254,7 @@ TEST_CASE(texture_set_fill_clears_the_slots_the_set_has_not) {
   writeSolidPng(dir + "/stone_albedo.png", 2, 2, 90, 90, 90);
   GameEntity entity = engine.create("Filled", Desc("box"));
   resourcesOf(engine).setTexture(entity.id(), 0, TextureSlot::Normal, dir + "/old_normal.png");
-  const GLuint defaultNormal = resourcesOf(engine).getMaterial(0).getNormal();
+  const gpu::Texture defaultNormal = resourcesOf(engine).getMaterial(0).getNormal();
   CHECK(materialOf(engine, entity).getNormal() != defaultNormal);
 
   const auto sets = scanTextureSetsInFolder(dir);

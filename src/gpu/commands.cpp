@@ -56,11 +56,13 @@ void take(const TextureEntry &entry, int layer, int level, bool keep, std::vecto
 }
 
 // False when a texture of it is gone
-bool attach(const Target &target, VkRenderingAttachmentInfo &info, std::vector<VkImageMemoryBarrier2> &before) {
+bool attach(const char *pass, const Target &target, VkRenderingAttachmentInfo &info,
+            std::vector<VkImageMemoryBarrier2> &before) {
   Context &c = context();
   TextureEntry *entry = c.textures.find(target.texture.id);
   if (!entry || !entry->desc.target) {
-    LOG_E("[GPU] A pass draws into a texture that is no target (%s)", entry ? entry->name.c_str() : "none");
+    LOG_E("[GPU] Pass '%s' draws into %s", pass,
+          entry ? ("'" + entry->name + "', which is no target").c_str() : "a texture that does not exist");
     return false;
   }
   info = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
@@ -123,12 +125,16 @@ void beginPass(const PassDesc &pass) {
   std::vector<VkImageMemoryBarrier2> before;
   std::vector<VkRenderingAttachmentInfo> colors(pass.colors.size());
   VkRenderingAttachmentInfo depth{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+  if (colors.size() > kMaxColors) {
+    LOG_E("[GPU] Pass '%s' has more than %zu colors", pass.name, kMaxColors);
+    return;
+  }
   const Target &first = pass.colors.empty() ? pass.depth : pass.colors[0];
   for (size_t i = 0; i < colors.size(); ++i)
-    if (!attach(pass.colors[i], colors[i], before))
+    if (!attach(pass.name, pass.colors[i], colors[i], before))
       return;
   c.pass.hasDepth = static_cast<bool>(pass.depth.texture);
-  if (c.pass.hasDepth && !attach(pass.depth, depth, before))
+  if (c.pass.hasDepth && !attach(pass.name, pass.depth, depth, before))
     return;
   const TextureEntry *entry = c.textures.find(first.texture.id);
   if (!entry) {
@@ -136,6 +142,10 @@ void beginPass(const PassDesc &pass) {
     return;
   }
   c.pass.rowsDown = entry->rowsDown;
+  for (size_t i = 0; i < colors.size(); ++i)
+    c.pass.formats.colors[i] = descOf(pass.colors[i].texture).format;
+  c.pass.formats.depth = c.pass.hasDepth ? Format::Depth : Format::None;
+  c.pass.formats.samples = entry->desc.samples;
   c.pass.size = {std::max(entry->desc.width >> first.level, 1), std::max(entry->desc.height >> first.level, 1)};
   recordBarriers(c.commands, before);
   beginLabel(pass.name);
@@ -168,6 +178,7 @@ void endPass() {
 }
 
 bool inPass() { return context().pass.active; }
+PipelineDesc passFormats() { return context().pass.formats; }
 
 // --- State ---
 

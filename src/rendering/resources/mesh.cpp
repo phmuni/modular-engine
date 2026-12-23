@@ -175,12 +175,12 @@ void Mesh::upload(MeshData &data) {
     return;
 
   // Embedded images become textures owned by this mesh's materials
-  std::vector<GLuint> imageTextures(data.images.size(), 0);
+  std::vector<gpu::Texture> imageTextures(data.images.size());
   for (size_t i = 0; i < data.images.size(); ++i)
     if (!data.images[i].empty())
       imageTextures[i] = Material::uploadTexture(std::move(data.images[i]));
   auto textureFor = [&](int image) {
-    return image >= 0 && image < static_cast<int>(imageTextures.size()) ? imageTextures[image] : 0;
+    return image >= 0 && image < static_cast<int>(imageTextures.size()) ? imageTextures[image] : gpu::Texture{};
   };
   for (auto &material : data.materials) {
     material.diffuseTextureId = textureFor(material.diffuseImage);
@@ -212,81 +212,53 @@ void Mesh::upload(MeshData &data) {
   std::sort(m_drawOrder.begin(), m_drawOrder.end(),
             [&](uint32_t a, uint32_t b) { return m_submeshes[a].indexStart < m_submeshes[b].indexStart; });
 
-  glGenVertexArrays(1, &m_VAO);
-  glBindVertexArray(m_VAO);
-
-  glGenBuffers(1, &m_VBO);
-  glBindBuffer(GL_ARRAY_BUFFER, m_VBO);
-  glBufferData(GL_ARRAY_BUFFER, data.vertices.size() * sizeof(Vertex), data.vertices.data(), GL_STATIC_DRAW);
-
-  glGenBuffers(1, &m_EBO);
-  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_EBO);
-  glBufferData(GL_ELEMENT_ARRAY_BUFFER, data.indices.size() * sizeof(uint32_t), data.indices.data(), GL_STATIC_DRAW);
-
-  setVertexAttributes();
+  m_vertices = gpu::createBuffer(data.vertices.size() * sizeof(Vertex), data.vertices.data(), "vertices");
+  m_indices = gpu::createBuffer(data.indices.size() * sizeof(uint32_t), data.indices.data(), "indices");
   m_vertexCount = static_cast<uint32_t>(data.vertices.size());
   ++m_revision;
 
   // Skinned: joints and weights in a second buffer, so static meshes do not carry them
   if (data.animation && data.skin.size() == data.vertices.size()) {
-    glGenBuffers(1, &m_skinVBO);
-    glBindBuffer(GL_ARRAY_BUFFER, m_skinVBO);
-    glBufferData(GL_ARRAY_BUFFER, data.skin.size() * sizeof(VertexSkin), data.skin.data(), GL_STATIC_DRAW);
-    glVertexAttribPointer(11, 4, GL_FLOAT, GL_FALSE, sizeof(VertexSkin), (void *)offsetof(VertexSkin, joints));
-    glEnableVertexAttribArray(11);
-    glVertexAttribPointer(12, 4, GL_FLOAT, GL_FALSE, sizeof(VertexSkin), (void *)offsetof(VertexSkin, weights));
-    glEnableVertexAttribArray(12);
+    m_skin = gpu::createBuffer(data.skin.size() * sizeof(VertexSkin), data.skin.data(), "skin");
     m_animation = std::move(data.animation);
   }
-
-  glBindVertexArray(0);
 
   data.vertices = {};
   data.indices = {};
 }
 
-// Of the vertex buffer that is bound, on the vertex array that is bound
-void Mesh::setVertexAttributes() {
-  glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void *)offsetof(Vertex, position));
-  glEnableVertexAttribArray(0);
-
-  glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void *)offsetof(Vertex, normal));
-  glEnableVertexAttribArray(1);
-
-  glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void *)offsetof(Vertex, texCoord));
-  glEnableVertexAttribArray(2);
-
-  // Location 10: 3-9 hold the per-instance matrices (Renderer::InstanceData)
-  glVertexAttribPointer(10, 4, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void *)offsetof(Vertex, tangent));
-  glEnableVertexAttribArray(10);
+namespace {
+template <typename T> std::vector<T> readBack(gpu::Buffer buffer, size_t count) {
+  std::vector<T> items(count);
+  const std::vector<uint8_t> bytes = gpu::read(buffer, count * sizeof(T));
+  if (bytes.size() != count * sizeof(T))
+    return {};
+  std::memcpy(static_cast<void *>(items.data()), bytes.data(), bytes.size());
+  return items;
 }
+} // namespace
 
 MeshGeometry Mesh::readGeometry() const {
-  MeshGeometry geometry;
-  if (!m_VAO)
-    return geometry;
-  geometry.vertices.resize(m_vertexCount);
-  geometry.indices.resize(m_indexCount);
-  // As plain copies: binding the index buffer to its own target would change the bound vertex array
-  glBindBuffer(GL_COPY_READ_BUFFER, m_VBO);
-  glGetBufferSubData(GL_COPY_READ_BUFFER, 0, static_cast<GLsizeiptr>(geometry.vertices.size() * sizeof(Vertex)),
-                     geometry.vertices.data());
-  glBindBuffer(GL_COPY_READ_BUFFER, m_EBO);
-  glGetBufferSubData(GL_COPY_READ_BUFFER, 0, static_cast<GLsizeiptr>(geometry.indices.size() * sizeof(uint32_t)),
-                     geometry.indices.data());
-  glBindBuffer(GL_COPY_READ_BUFFER, 0);
-  return geometry;
+  if (!isLoaded())
+    return {};
+  return {readBack<Vertex>(m_vertices, m_vertexCount), readBack<uint32_t>(m_indices, m_indexCount)};
 }
 
 std::vector<VertexSkin> Mesh::readSkin() const {
-  std::vector<VertexSkin> skin;
-  if (!m_skinVBO)
-    return skin;
-  skin.resize(m_vertexCount);
-  glBindBuffer(GL_COPY_READ_BUFFER, m_skinVBO);
-  glGetBufferSubData(GL_COPY_READ_BUFFER, 0, static_cast<GLsizeiptr>(skin.size() * sizeof(VertexSkin)), skin.data());
-  glBindBuffer(GL_COPY_READ_BUFFER, 0);
-  return skin;
+  return m_skin ? readBack<VertexSkin>(m_skin, m_vertexCount) : std::vector<VertexSkin>();
+}
+
+gpu::Buffer Mesh::edgeBuffer() const {
+  if (m_edges || !isLoaded())
+    return m_edges;
+  const IndexRange last = lodRange(lodCount() - 1); // the levels follow each other, after the full mesh
+  const std::vector<uint32_t> indices = readBack<uint32_t>(m_indices, last.start + last.count);
+  std::vector<uint32_t> edges;
+  edges.reserve(indices.size() * 2);
+  for (size_t i = 0; i + 2 < indices.size(); i += 3)
+    edges.insert(edges.end(), {indices[i], indices[i + 1], indices[i + 1], indices[i + 2], indices[i + 2], indices[i]});
+  m_edges = gpu::createBuffer(edges.size() * sizeof(uint32_t), edges.data(), "edges");
+  return m_edges;
 }
 
 uint64_t Mesh::lightmapHash(size_t vertexCount, const std::vector<uint32_t> &indices) {
@@ -297,8 +269,8 @@ uint64_t Mesh::lightmapHash(size_t vertexCount, const std::vector<uint32_t> &ind
 }
 
 std::shared_ptr<const LightmapUvs> Mesh::makeLightmapUvs(float texelsPerUnit) const {
-  if (m_lightmapUvs)
-    return m_lightmapUvs;
+  if (m_lightmap)
+    return m_lightmap;
   const MeshGeometry geometry = readGeometry();
   if (geometry.indices.size() < 3)
     return nullptr;
@@ -355,11 +327,11 @@ std::shared_ptr<const LightmapUvs> Mesh::makeLightmapUvs(float texelsPerUnit) co
 }
 
 bool Mesh::applyLightmapUvs(const std::shared_ptr<const LightmapUvs> &uvs) {
-  if (!uvs || !m_VAO || isSkinned())
+  if (!uvs || !isLoaded() || isSkinned())
     return false;
-  if (m_lightmapUvs) // the same ones, made by another bake (or read from another file)
-    return m_lightmapUvs == uvs || (m_lightmapUvs->meshHash == uvs->meshHash && m_lightmapUvs->uvs == uvs->uvs &&
-                                    m_lightmapUvs->vertices == uvs->vertices);
+  if (m_lightmap) // the same ones, made by another bake (or read from another file)
+    return m_lightmap == uvs || (m_lightmap->meshHash == uvs->meshHash && m_lightmap->uvs == uvs->uvs &&
+                                 m_lightmap->vertices == uvs->vertices);
   const MeshGeometry geometry = readGeometry();
   if (uvs->indices.size() != geometry.indices.size() || uvs->uvs.size() != uvs->vertices.size() ||
       lightmapHash(geometry.vertices.size(), geometry.indices) != uvs->meshHash)
@@ -380,24 +352,11 @@ bool Mesh::applyLightmapUvs(const std::shared_ptr<const LightmapUvs> &uvs) {
 
   m_lods = std::move(data.lods);
   m_vertexCount = static_cast<uint32_t>(data.vertices.size());
-  glDeleteVertexArrays(1, &m_VAO);
-  glGenVertexArrays(1, &m_VAO);
-  glBindVertexArray(m_VAO);
-  glBindBuffer(GL_ARRAY_BUFFER, m_VBO);
-  glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(data.vertices.size() * sizeof(Vertex)), data.vertices.data(),
-               GL_STATIC_DRAW);
-  setVertexAttributes();
-  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_EBO);
-  glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(data.indices.size() * sizeof(uint32_t)),
-               data.indices.data(), GL_STATIC_DRAW);
-  glGenBuffers(1, &m_lightmapVBO);
-  glBindBuffer(GL_ARRAY_BUFFER, m_lightmapVBO);
-  glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(uvs->uvs.size() * sizeof(glm::vec2)), uvs->uvs.data(),
-               GL_STATIC_DRAW);
-  glVertexAttribPointer(14, 2, GL_FLOAT, GL_FALSE, sizeof(glm::vec2), nullptr);
-  glEnableVertexAttribArray(14);
-  glBindVertexArray(0);
-  m_lightmapUvs = uvs;
+  m_vertices = gpu::createBuffer(data.vertices.size() * sizeof(Vertex), data.vertices.data(), "vertices");
+  m_indices = gpu::createBuffer(data.indices.size() * sizeof(uint32_t), data.indices.data(), "indices");
+  m_lightmapUvs = gpu::createBuffer(uvs->uvs.size() * sizeof(glm::vec2), uvs->uvs.data(), "lightmap uvs");
+  m_edges.reset();
+  m_lightmap = uvs;
   ++m_revision;
   return true;
 }
@@ -662,8 +621,6 @@ int Mesh::findSubmesh(std::string_view name) const {
   return -1;
 }
 
-Mesh::~Mesh() { resetMesh(); }
-
 void Mesh::buildCollisionGeometry(MeshData &data, const std::vector<glm::vec3> &positions) {
   // Welds vertices that share a position, by their exact bits
   struct PositionHash {
@@ -715,15 +672,9 @@ void Mesh::buildCollisionGeometry(MeshData &data, const std::vector<glm::vec3> &
 }
 
 void Mesh::resetMesh() {
-  if (m_skinVBO) {
-    glDeleteBuffers(1, &m_skinVBO);
-    m_skinVBO = 0;
-  }
-  if (m_lightmapVBO) {
-    glDeleteBuffers(1, &m_lightmapVBO);
-    m_lightmapVBO = 0;
-  }
-  m_lightmapUvs.reset();
+  for (gpu::OwnedBuffer *buffer : {&m_vertices, &m_indices, &m_skin, &m_lightmapUvs, &m_edges})
+    buffer->reset();
+  m_lightmap.reset();
   m_animation.reset();
   m_lods.clear();
   m_collisionVertices.clear();
@@ -733,17 +684,4 @@ void Mesh::resetMesh() {
   m_submeshes.clear();
   m_mtlMaterials.clear();
   m_drawOrder.clear();
-
-  if (m_VAO != 0) {
-    glDeleteVertexArrays(1, &m_VAO);
-    m_VAO = 0;
-  }
-  if (m_VBO != 0) {
-    glDeleteBuffers(1, &m_VBO);
-    m_VBO = 0;
-  }
-  if (m_EBO != 0) {
-    glDeleteBuffers(1, &m_EBO);
-    m_EBO = 0;
-  }
 }

@@ -91,7 +91,7 @@ void GameGraphics::setDynamicResolution(const DynamicResolutionSettings &setting
   m_dynamicResolution.reset(renderScale());
 }
 
-glm::ivec2 GameGraphics::renderResolution() { return {renderer().getRenderWidth(), renderer().getRenderHeight()}; }
+glm::ivec2 GameGraphics::renderResolution() { return renderer().renderSize(); }
 
 void GameGraphics::setMsaa(int samples) { renderer().setMsaa(samples); }
 int GameGraphics::msaa() { return renderer().getMsaa(); }

@@ -81,8 +81,8 @@ glm::vec3 rotated(const glm::vec3 &degrees, const glm::vec3 &vector) {
   return glm::mat3(TransformSystem::calculateModelMatrix(transform)) * vector;
 }
 
-glm::vec3 directionOf(const GpuLight &light) { return glm::vec3(light.data[2]); }
-glm::vec3 positionOf(const GpuLight &light) { return glm::vec3(light.data[0]); }
+glm::vec3 directionOf(const shaders::LightData &light) { return -light.toLight; }
+glm::vec3 positionOf(const shaders::LightData &light) { return light.position; }
 
 void waitForScene(testing::Steps &steps, Engine &engine) {
   steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene to load", 300);

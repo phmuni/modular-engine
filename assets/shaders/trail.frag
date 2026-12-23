@@ -1,11 +1,12 @@
-#version 330 core
+#version 460
 
-in vec4 TrailColor;
-in float Across;
-out vec4 FragColor;
+layout(location = 0) in vec4 vColor;
+layout(location = 1) in float vAcross;
+layout(location = 0) out vec4 outColor;
 
 void main() {
-    // Strongest near the tip, thin toward the start, and no hard line at either side
-    float shape = mix(0.2, 1.0, Across) * smoothstep(0.0, 0.15, Across) * (1.0 - smoothstep(0.9, 1.0, Across));
-    FragColor = vec4(TrailColor.rgb, TrailColor.a * shape);
+  // Strongest near the tip, thin toward the start, and no hard line at either side
+  const float shape =
+    mix(0.2, 1.0, vAcross) * smoothstep(0.0, 0.15, vAcross) * (1.0 - smoothstep(0.9, 1.0, vAcross));
+  outColor = vec4(vColor.rgb, vColor.a * shape);
 }

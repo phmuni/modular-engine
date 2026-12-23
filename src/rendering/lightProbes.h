@@ -1,22 +1,22 @@
 #pragma once
 // Baked light probes at run time (see components/lightProbeVolume.h): the grids of the open scenes, read from their
-// files, in one 3D texture that the lit shader samples per pixel.
+// files, each in a 3D texture that the lit shader samples per pixel.
 //
 // A point holds its diffuse light as order-1 spherical harmonics (the first 4 coefficients of sphericalHarmonics.h per
-// color channel). In the texture a volume is three blocks of counts.x * counts.y * counts.z RGBA texels, one per color
-// channel with that channel's 4 coefficients, stacked along z; volumes follow one another along z. The hardware's
-// filtering blends the 8 points around a pixel.
+// color channel). The texture is blocks of counts.x * counts.y * counts.z RGBA texels stacked along z: one per color
+// channel with that channel's 4 coefficients, then one per light that flickers. The hardware's filtering blends the 8
+// points around a pixel.
 
 #include "components/lightProbeVolume.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/entityManager.h"
+#include "gpu/owned.h"
 #include "rendering/lightFlicker.h"
-#include "rendering/resources/shader.h"
+#include "rendering/shaderTypes.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
 #include <future>
-#include <glad/glad.h>
 #include <map>
 #include <string>
 #include <vector>
@@ -57,9 +57,7 @@ bool readLightProbeFile(const std::string &path, LightProbeData &data, std::stri
 
 class LightProbes {
 public:
-  static constexpr int kMaxVolumes = 8; // used at once: those nearest the camera
-
-  // Follows the scene's LightProbeVolume components: reads new files, forgets gone ones. Needs the GL context.
+  // Follows the scene's LightProbeVolume components: reads new files, forgets gone ones.
   void update(ComponentManager &componentManager);
   // Whether a new volume's file is read on another thread, the volume lighting nothing until it is in (as
   // Cubemaps::setSpread)
@@ -73,10 +71,8 @@ public:
   int volumeCount() const { return static_cast<int>(m_active.size()); }
   // How bright the lights that flicker are at a moment; one that is not there any more, or is elsewhere, is off
   void updateFlickers(ComponentManager &componentManager, float time);
-  // Always a 3D texture, so the sampler is never left with another kind
-  GLuint texture();
-  // The lit shader's volume uniforms, for a view
-  void apply(const Shader &shader, const glm::vec3 &viewPos) const;
+  // Gives a view those nearest the camera, up to shaders::kMaxLightVolumes
+  void fill(shaders::FrameData &frame) const;
   void shutdown();
 
 private:
@@ -91,19 +87,14 @@ private:
     bool hidden = false;
     std::string sourcePath, triedPath;
     std::future<FileRead> reading; // of triedPath
-    uint64_t revision = 0;
+    gpu::OwnedTexture texture;     // none: `data` is not on the GPU yet
     float blend = 1.0f, intensity = 1.0f;
-    int firstLayer = 0; // in the texture
     float brightness[LightProbeData::kMaxFlickers] = {};
   };
   std::map<Entity, Slot> m_slots;
-  std::vector<std::pair<Entity, uint64_t>> m_active; // what the texture holds: the volume and its data's revision
-  GLuint m_texture = 0;
-  GLuint m_empty = 0;
-  glm::ivec3 m_size{1};
-  uint64_t m_nextRevision = 1;
+  std::vector<Slot *> m_active; // with data and not hidden
   bool m_spread = false;
   int m_reading = 0;
 
-  void rebuild();
+  static void upload(Slot &slot);
 };

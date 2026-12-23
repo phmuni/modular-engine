@@ -6,14 +6,14 @@
 // which has the templates and the Lua runner but no sources) is two folders up. The project list is kept in the
 // user's preferences folder.
 
+#include "editor/imguiRenderer.h"
 #include "editor/keepStyle.h"
 #include "foundation/engineName.h"
 #include "foundation/logger.h"
+#include "gpu/gpu.h"
 #include "systems/app/windowSystem.h"
 #include <SDL3/SDL.h>
-#include <glad/glad.h>
 #include <imgui/imgui.h>
-#include <imgui/imgui_impl_opengl3.h>
 #include <imgui/imgui_impl_sdl3.h>
 #include <imgui/imgui_stdlib.h>
 #include <nlohmann/json.hpp>
@@ -589,8 +589,8 @@ struct Exporter {
       throw std::runtime_error(project.path.string() + " has no project.json");
 
       // The program looks for ../assets and ../project.json from its base folder, which is its own folder, except in a
-      // macOS app bundle, where SDL makes it Contents/Resources: there engine-assets goes with it, and the program and
-      // SDL's library stay in Contents/MacOS
+      // macOS app bundle, where SDL makes it Contents/Resources: there engine-assets and Vulkan (vulkan/) go with it,
+      // and the program and SDL's library stay in Contents/MacOS
 #ifdef __APPLE__
     const fs::path result = outputDir / (project.name + ".app");
     const fs::path root = result / "Contents";
@@ -622,7 +622,8 @@ struct Exporter {
 #endif
     if (baseFolder != program) {
       fs::create_directories(baseFolder);
-      fs::rename(program / "engine-assets", baseFolder / "engine-assets");
+      for (const char *folder : {"engine-assets", "vulkan"})
+        fs::rename(program / folder, baseFolder / folder);
     }
     copyTree(project.path / "assets", root / "assets", [](const fs::path &) { return false; });
     if (!project.compiled())
@@ -1346,18 +1347,11 @@ int exportFromCommandLine(const fs::path &engineDir, int argc, char **argv) {
   return 0;
 }
 
-// The window's pixels as a BMP (the back buffer, before it is shown)
-void saveScreenshot(SDL_Window *window, const std::string &path) {
-  int width = 0, height = 0;
-  SDL_GetWindowSizeInPixels(window, &width, &height);
-  std::vector<uint8_t> pixels(static_cast<size_t>(width) * height * 4);
-  glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-  std::vector<uint8_t> flipped(pixels.size());
-  for (int y = 0; y < height; ++y)
-    std::copy_n(&pixels[static_cast<size_t>(height - 1 - y) * width * 4], width * 4,
-                &flipped[static_cast<size_t>(y) * width * 4]);
-  SDL_Surface *surface = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_ABGR8888, flipped.data(), width * 4);
-  if (surface) {
+// What the window is about to show, as a BMP
+void saveScreenshot(const std::string &path) {
+  const glm::ivec2 size = gpu::screenSize();
+  std::vector<uint8_t> pixels = gpu::read(gpu::screen());
+  if (SDL_Surface *surface = SDL_CreateSurfaceFrom(size.x, size.y, SDL_PIXELFORMAT_RGBA32, pixels.data(), size.x * 4)) {
     SDL_SaveBMP(surface, path.c_str());
     SDL_DestroySurface(surface);
   }
@@ -1388,20 +1382,12 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-#ifdef __APPLE__
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
-#endif
-  SDL_Window *window = SDL_CreateWindow("Keep - Projects", 1100, 680,
-                                        SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
-  SDL_GLContext context = window ? SDL_GL_CreateContext(window) : nullptr;
-  if (!context || !gladLoadGLLoader(reinterpret_cast<GLADloadproc>(SDL_GL_GetProcAddress))) {
-    std::fprintf(stderr, "Could not open the window: %s\n", SDL_GetError());
+  SDL_Window *window =
+      WindowSystem::createWindow("Keep - Projects", 1100, 680, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+  if (!window || !WindowSystem::startGpu(window, true)) {
+    std::fprintf(stderr, "Could not open the window\n");
     return 1;
   }
-  SDL_GL_SetSwapInterval(1);
 
   IMGUI_CHECKVERSION();
   ImGui::CreateContext();
@@ -1411,10 +1397,11 @@ int main(int argc, char **argv) {
   KeepStyle::addFonts(16.0f * density);
   ImGui::GetIO().FontGlobalScale = 1.0f / density;
   WindowSystem::setIcon(window);
-  ImGui_ImplSDL3_InitForOpenGL(window, context);
-  ImGui_ImplOpenGL3_Init("#version 410");
+  ImGui_ImplSDL3_InitForVulkan(window);
 
   {
+    ImGuiRenderer renderer;
+    renderer.makeFonts();
     Launcher launcher(window, engineDir);
     bool running = true;
     int frames = 0;
@@ -1425,29 +1412,24 @@ int main(int argc, char **argv) {
         if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
           running = false;
       }
-      ImGui_ImplOpenGL3_NewFrame();
       ImGui_ImplSDL3_NewFrame();
       ImGui::NewFrame();
       launcher.frame();
       ImGui::Render();
-      int width = 0, height = 0;
-      SDL_GetWindowSizeInPixels(window, &width, &height);
-      glViewport(0, 0, width, height);
-      glClearColor(0.137f, 0.141f, 0.153f, 1.0f); // the theme's background
-      glClear(GL_COLOR_BUFFER_BIT);
-      ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+      gpu::Target screen{gpu::screen()};
+      screen.clear = {0.137f, 0.141f, 0.153f, 1.0f}; // the theme's background
+      renderer.draw(screen);
       if (!screenshot.empty() && ++frames == 10) {
-        saveScreenshot(window, screenshot);
+        saveScreenshot(screenshot);
         running = false;
       }
-      SDL_GL_SwapWindow(window);
+      gpu::endFrame();
     }
   }
 
-  ImGui_ImplOpenGL3_Shutdown();
   ImGui_ImplSDL3_Shutdown();
   ImGui::DestroyContext();
-  SDL_GL_DestroyContext(context);
+  gpu::shutdown();
   SDL_DestroyWindow(window);
   SDL_Quit();
   return 0;

@@ -1,7 +1,7 @@
 #pragma once
 // Shader graphs: a custom surface shader made of nodes (`*.shadergraph.json`) instead of GLSL text. A graph compiles to
 // the same text a `.glsl` surface shader has (see customShader.h), so it runs, reloads and takes material values the
-// same way. This header is the part without OpenGL or ImGui: the nodes it knows, the file, and the compiler.
+// same way. This header is the part without the GPU or ImGui: the nodes it knows, the file, and the compiler.
 //
 // The output node's inputs say what the graph changes; one not connected keeps what the material gives:
 //   Base Color, Alpha, Emission, Metallic, Roughness, Occlusion, Normal (world space), Refraction  -> surface()
@@ -20,7 +20,7 @@ struct ShaderGraphNode {
   glm::vec2 position{0.0f};      // on the canvas
   std::vector<glm::vec4> inputs; // the value of each input while it is not connected (as many as the spec's inputs)
   glm::vec4 value{0.0f};         // constants and parameters: the value (a parameter's default)
-  std::string name;              // parameters and textures: the uniform the material sets
+  std::string name;              // parameters and textures: the parameter the material sets
   int option = 0;                // parameters: the type (ShaderGraphParamType)
 };
 

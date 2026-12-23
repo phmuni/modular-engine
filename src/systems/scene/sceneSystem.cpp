@@ -7,7 +7,6 @@
 #include "components/transform.h"
 #include "systems/app/cameraSystem.h"
 #include "systems/render/lightSystem.h"
-#include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/transformSystem.h"
 
@@ -23,7 +22,6 @@ void SceneSystem::destroyEntity(Entity entity) {
 void SceneSystem::destroySingle(Entity entity) {
   if (m_onDestroy)
     m_onDestroy(entity);
-  const bool hadModel = m_componentManager.has<Model>(entity);
 
   if (m_componentManager.has<Light>(entity)) {
     auto &lightSystem = m_systemManager.getSystem<LightSystem>();
@@ -38,10 +36,6 @@ void SceneSystem::destroySingle(Entity entity) {
 
   m_componentManager.removeAllComponents(entity);
   m_entityManager.destroyEntity(entity);
-
-  if (hadModel) {
-    m_systemManager.getSystem<RenderSystem>().markBatchesDirty();
-  }
 }
 
 Entity SceneSystem::createCameraEntity(std::string name, glm::vec3 position, float yaw, float pitch, float fov,
@@ -67,18 +61,17 @@ Entity SceneSystem::createCameraEntity(std::string name, glm::vec3 position, flo
   return newCamera;
 }
 
-Entity SceneSystem::createModelEntity(std::string name, std::string modelPath, uint32_t shaderHandle,
-                                      glm::vec3 position, glm::vec3 rotation, glm::vec3 scale) {
+Entity SceneSystem::createModelEntity(std::string name, std::string modelPath, glm::vec3 position, glm::vec3 rotation,
+                                      glm::vec3 scale) {
   auto &resourceSystem = m_systemManager.getSystem<ResourceSystem>();
   Entity entity = m_entityManager.createEntity();
-  auto modelData = resourceSystem.loadModel(modelPath, shaderHandle);
+  auto modelData = resourceSystem.loadModel(modelPath);
   auto materialHandles = std::move(modelData.materialHandles);
 
   m_componentManager.insert<Name>(entity, std::make_unique<Name>(std::move(name)));
   m_componentManager.insert<Transform>(entity, std::make_unique<Transform>(position, rotation, scale));
   m_componentManager.insert<Model>(entity,
                                    std::make_unique<Model>(modelData.meshHandle, std::move(materialHandles), 1.0f));
-  m_systemManager.getSystem<RenderSystem>().markBatchesDirty();
 
   return entity;
 }

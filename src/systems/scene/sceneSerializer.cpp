@@ -20,7 +20,6 @@
 #include "systems/physics/physicsSystem.h"
 #include "systems/render/lightSystem.h"
 #include "systems/render/materialFile.h"
-#include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/sceneSystem.h"
 #include "systems/scene/transformSystem.h"
@@ -135,7 +134,7 @@ bool sameShaderParams(const Material &a, const Material &b) {
   return true;
 }
 
-GLuint textureIn(const Material &material, TextureSlot slot) {
+gpu::Texture textureIn(const Material &material, TextureSlot slot) {
   switch (slot) {
   case TextureSlot::Diffuse:
     return material.getDiffuse();
@@ -150,7 +149,7 @@ GLuint textureIn(const Material &material, TextureSlot slot) {
   case TextureSlot::Height:
     return material.getHeight();
   }
-  return 0;
+  return {};
 }
 
 // Whether `scene` is a scene file of this engine (its format, its entities), without throwing on wrong types
@@ -504,10 +503,7 @@ void SceneSerializer::registerBuiltIns() {
   registerComponent(
       "Model", [this](Entity entity) { return saveModel(entity); },
       [this](Entity entity, const json &data) { loadModel(entity, data); },
-      [this](Entity entity) {
-        m_componentManager.removeComponent<Model>(entity);
-        m_systemManager.getSystem<RenderSystem>().markBatchesDirty();
-      });
+      [this](Entity entity) { m_componentManager.removeComponent<Model>(entity); });
 
   registerComponent(
       "Light",
@@ -725,8 +721,7 @@ std::optional<SceneSerializer::json> SceneSerializer::saveModel(Entity entity) c
   if (model->lightmapScale != 1.0f)
     data["lightmapScale"] = model->lightmapScale;
 
-  const uint32_t shader = resources.getMaterial(0).getShaderHandle();
-  const std::vector<uint32_t> *original = resources.getModelMaterials(model->meshHandle, shader);
+  const std::vector<uint32_t> *original = resources.getModelMaterials(model->meshHandle);
   json parts = json::array();
   for (size_t i = 0; i < model->materialHandles.size(); ++i) {
     const uint32_t originalHandle = original && i < original->size() ? (*original)[i] : 0;
@@ -752,8 +747,8 @@ std::optional<SceneSerializer::json> SceneSerializer::saveModel(Entity entity) c
       const Material &before = resources.getMaterial(baseHandle);
 
       for (const auto &[slot, name] : kTextureSlots) {
-        GLuint texture = textureIn(now, slot);
-        if (texture == textureIn(before, slot) || texture == 0)
+        const gpu::Texture texture = textureIn(now, slot);
+        if (!texture || texture == textureIn(before, slot))
           continue;
         std::string texturePath = resources.getTexturePath(texture);
         if (slot == TextureSlot::Diffuse && texturePath.rfind("solid_", 0) == 0)
@@ -807,13 +802,12 @@ std::optional<SceneSerializer::json> SceneSerializer::saveModel(Entity entity) c
 
 void SceneSerializer::loadModel(Entity entity, const json &data) {
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
-  const uint32_t shader = resources.getMaterial(0).getShaderHandle();
   // Finding a file asks the disk: once per model file of a scene, not once per entity
   const std::string path = data.at("path").get<std::string>();
   std::string &resolved = m_resolvedModels[path];
   if (resolved.empty())
     resolved = EngineConfig::resolveAsset(path);
-  ModelLoadResult loaded = resources.loadModel(resolved, shader);
+  ModelLoadResult loaded = resources.loadModel(resolved);
   if (!m_creatingEntities)
     m_resolvedModels.clear(); // a component set by itself: the file may be another one the next time
   m_componentManager.addInPlace<Model>(entity, loaded.meshHandle, std::move(loaded.materialHandles),
@@ -830,7 +824,6 @@ void SceneSerializer::loadModel(Entity entity, const json &data) {
   if (data.contains("impostor"))
     loadedModel.impostor = data.at("impostor").get<bool>() ? ImpostorMode::Yes : ImpostorMode::No;
   loadedModel.lightmapScale = data.value("lightmapScale", 1.0f);
-  m_systemManager.getSystem<RenderSystem>().markBatchesDirty();
 
   for (const json &part : data.value("parts", json::array())) {
     const int index = part.at("part").get<int>();

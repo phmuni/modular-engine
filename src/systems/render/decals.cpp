@@ -208,7 +208,7 @@ void Cutter::cut(const Corner (&triangle)[3], bool bothSides, std::vector<DecalV
     made.normal = point.corner.normal;
     made.uv = glm::vec2(point.at.x + 0.5f, 0.5f - point.at.z);
     made.tangent = glm::vec4(m_tangent, 1.0f);
-    made.fade.z = point.at.y;
+    made.height = point.at.y;
     made.lightmapUv = point.corner.lightmapUv;
     made.joints = point.corner.joints;
     made.weights = point.corner.weights;
@@ -469,7 +469,7 @@ void Decals::cut(Item &item, const std::vector<Surface> &surfaces, ComponentMana
 
 void Decals::loadTextures(Item &item, ResourceSystem &resources) {
   const auto load = [&](const std::string &path, TextureKind kind) {
-    return path.empty() ? 0 : resources.loadTexture(EngineConfig::resolveAsset(path), kind);
+    return path.empty() ? gpu::Texture() : resources.loadTexture(EngineConfig::resolveAsset(path), kind);
   };
   item.texture = load(item.look.texture, TextureKind::Color);
   item.normalMap = load(item.look.normalMap, TextureKind::Normal);
@@ -623,7 +623,7 @@ void Decals::update(ComponentManager &components, ResourceSystem &resources, flo
 
 void Decals::rebuild() {
   m_dirty = false;
-  m_upload = true;
+  m_buffer.reset();
   m_batches.clear();
   m_vertices.clear();
   std::vector<const Item *> items;
@@ -670,8 +670,8 @@ void Decals::rebuild() {
       const glm::vec3 color = good ? glm::max(given, glm::vec3(0.0f)) : glm::vec3(1.0f);
       for (DecalVertex vertex : piece->vertices) {
         vertex.color = glm::vec4(color, between01(item->look.opacity, 1.0f));
-        vertex.fade.x = item->ends;
-        vertex.fade.y = item->fade > 0.0f ? 1.0f / item->fade : 0.0f;
+        vertex.end = item->ends;
+        vertex.fadeSpeed = item->fade > 0.0f ? 1.0f / item->fade : 0.0f;
         m_vertices.push_back(vertex);
         min = glm::min(min, vertex.position);
         max = glm::max(max, vertex.position);
@@ -683,36 +683,8 @@ void Decals::rebuild() {
   }
 }
 
-GLuint Decals::vertexArray() {
-  if (!m_vao) {
-    glGenVertexArrays(1, &m_vao);
-    glGenBuffers(1, &m_vbo);
-    glBindVertexArray(m_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
-    const auto attribute = [](GLuint location, GLint size, size_t offset) {
-      glVertexAttribPointer(location, size, GL_FLOAT, GL_FALSE, sizeof(DecalVertex), reinterpret_cast<void *>(offset));
-      glEnableVertexAttribArray(location);
-    };
-    attribute(0, 3, offsetof(DecalVertex, position));
-    attribute(1, 3, offsetof(DecalVertex, normal));
-    attribute(2, 2, offsetof(DecalVertex, uv));
-    attribute(10, 4, offsetof(DecalVertex, tangent));
-    // Color and fade where an instance's lightmap place and matrix would be (decals are not instanced), so the joints
-    // and weights are where the vertex shader skins from
-    attribute(15, 4, offsetof(DecalVertex, color));
-    attribute(3, 4, offsetof(DecalVertex, fade));
-    attribute(11, 4, offsetof(DecalVertex, joints));
-    attribute(12, 4, offsetof(DecalVertex, weights));
-    attribute(14, 2, offsetof(DecalVertex, lightmapUv));
-    glBindVertexArray(0);
-    m_upload = true;
-  }
-  if (m_upload) {
-    m_upload = false;
-    glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
-    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(m_vertices.size() * sizeof(DecalVertex)), m_vertices.data(),
-                 GL_DYNAMIC_DRAW);
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-  }
-  return m_vao;
+uint64_t Decals::vertexAddress() {
+  if (!m_buffer && !m_vertices.empty())
+    m_buffer = gpu::createBuffer(m_vertices.size() * sizeof(DecalVertex), m_vertices.data(), "decals");
+  return m_buffer ? gpu::address(m_buffer) : 0;
 }

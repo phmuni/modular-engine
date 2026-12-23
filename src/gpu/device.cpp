@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdlib>
+#include <cstring>
 
 namespace gpu {
 
@@ -26,6 +27,9 @@ bool fail(const std::string &reason) {
 
 VkBool32 VKAPI_PTR onMessage(VkDebugUtilsMessageSeverityFlagBitsEXT, VkDebugUtilsMessageTypeFlagsEXT,
                              const VkDebugUtilsMessengerCallbackDataEXT *data, void *) {
+  // On purpose, and allowed: a pass that keeps only the depth of a shader that also gives colors
+  if (data->pMessageIdName && std::strstr(data->pMessageIdName, "ShaderOutputNotConsumed"))
+    return VK_FALSE;
   constexpr int kShown = 50; // the same mistake every frame would bury the rest of the log
   const int count = ++g_validationMessages;
   if (count <= kShown)
@@ -123,6 +127,9 @@ bool createInstance(const StartOptions &options) {
   validation.enabledValidationFeatureCount = 1;
   validation.pEnabledValidationFeatures = &synchronization;
   if (options.validation) {
+#ifdef KEEP_VULKAN_LAYERS // macOS: the layer stays in the SDK the engine was built with
+    setenv("VK_LAYER_PATH", KEEP_VULKAN_LAYERS, 0);
+#endif
     const char *layer = "VK_LAYER_KHRONOS_validation";
     if (c.labels && hasLayer(layer)) {
       layers.push_back(layer);

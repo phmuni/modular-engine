@@ -1,7 +1,7 @@
 #pragma once
 // Dynamic resolution: picks the render scale the scene is drawn at from how long the GPU takes, so a heavy moment costs
-// sharpness instead of frame rate. The logic alone (no GL): Engine feeds it each frame's GPU time (see gpuFrameTimer.h)
-// and gives the renderer the scale it answers.
+// sharpness instead of frame rate. The logic alone (no GPU): Engine feeds it each frame's GPU time (see
+// gpuFrameTimer.h) and gives the renderer the scale it answers.
 //
 // It moves in steps of kStep, because each change makes the scene's targets again, and judges the median of kWindow
 // frames, so one slow frame (a load, a shader compiling) does nothing. Over the budget it drops at once, by how far

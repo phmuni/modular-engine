@@ -917,7 +917,7 @@ float weight = 1.0f;
 
 ## SsrSettings
 
-Settings for screen-space reflections (SSR), kept separate from OpenGL headers so components and serialization can use them without pulling in GLAD.
+Settings for screen-space reflections (SSR), apart from what draws them (rendering/ssr.h) so that components and serialization can use them alone
 
 ```cpp
 enum class SsrQuality { Low, Medium, High }; // 16, 32, 64 ray steps (plus 5 refinement steps)

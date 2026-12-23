@@ -7,6 +7,7 @@
 #include "editor/editorUISystem.h"
 #include "engine/engine.h"
 #include "rendering/resources/material.h"
+#include "systems/app/windowSystem.h"
 #include "systems/render/materialFile.h"
 #include "systems/render/resourceSystem.h"
 #include "testing.h"
@@ -61,7 +62,7 @@ TEST_CASE(model_raycast_reports_the_part_hit) {
   engine.camera().lookAt({2.25f, 0.25f, 3.0f}, {2.25f, 0.25f, 0.0f});
   steps.step(1, [&engine, entity]() {
     int w = 0, h = 0;
-    SDL_GetWindowSize(SDL_GL_GetCurrentWindow(), &w, &h);
+    SDL_GetWindowSize(engine.getSystemManager().getSystem<WindowSystem>().getWindow(), &w, &h);
     const auto picked = engine.pickModel(glm::vec2(w * 0.5f, h * 0.5f));
     CHECK(picked.has_value());
     CHECK_EQ(picked->entity, entity.id());

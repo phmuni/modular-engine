@@ -7,7 +7,7 @@
 #include "foundation/ecs/systemManager.h"
 #include "rendering/resources/customShader.h"
 #include "rendering/resources/mesh.h"
-#include <array>
+#include "rendering/resources/surfaceShaders.h"
 #include <atomic>
 #include <filesystem>
 #include <functional>
@@ -23,56 +23,24 @@
 #include <vector>
 
 class Material;
-class Shader;
 struct MtlMaterialData;
-using GLuint = unsigned int;
 
 enum class TextureSlot { Diffuse = 0, Normal = 1, Emission = 2, MetallicRoughness = 3, Occlusion = 4, Height = 5 };
-
-// Built-in variants of the lit shader (vertexShader.vert + fragmentShader.frag). Base and AlphaMask compile at startup;
-// the rest compile lazily on first use or during scene load warm-up.
-enum class LitVariant : uint8_t {
-  Base = 0,
-  AlphaMask,
-  Impostor,
-  ImpostorCapture,
-  Terrain,
-  Decal,
-  TransparentSsr,
-  NoBakedBase,
-  NoBakedAlphaMask,
-  NoBakedImpostor,
-  NoBakedTerrain,
-  NoBakedDecal,
-  NoBakedTransparentSsr,
-  Count
-};
 
 struct ModelLoadResult {
   uint32_t meshHandle;
   std::vector<uint32_t> materialHandles;
 };
 
-// A custom surface shader file in use (see customShader.h): compiled once per file and variant, and shared by every
-// material that names it
+// A custom surface shader file in use (see customShader.h), shared by every material that names it
 struct CustomShader {
   std::string path;     // the asset path materials name it by ("shaders/water.glsl")
   std::string diskPath; // where the file is
   std::filesystem::file_time_type modified;
-  CustomShaderCode code;          // the version that last compiled
-  bool ok = false;                // whether any version compiled; if not, materials draw with the standard shader
-  uint32_t handle = 0;            // the shader running it (0 while it does not compile)
-  uint32_t maskHandle = 0;        // the alpha-masked variant, made when a cut-out material first needs it
-  uint32_t transparentHandle = 0; // the TRANSPARENT_SSR variant, made lazily when a transparent draw needs it
-  // The depth-pass variant (shadow shaders with the file injected): vertex() moves what the shadow draws and
-  // surface() may discard. 0 when the file says `#pragma noshadow` or the variant did not compile, in which case the
-  // part casts a shadow from its original geometry (or none, for noshadow).
-  uint32_t shadowHandle = 0;
-  // The TAA motion-pass variant (motion.vert with vertex() injected), compiled lazily on first use. 0 when the file
-  // has no vertex(), not yet needed, or compilation failed (in which case motionFailed is true and the part falls back
-  // to rigid/skinned motion).
-  uint32_t motionHandle = 0;
-  bool motionFailed = false;
+  uint32_t surface = 0;   // what its materials are drawn as (Material::getSurface)
+  CustomShaderCode code;  // the version that last compiled
+  SurfaceShaders shaders; // that version's
+  bool ok = false;        // whether any version compiled; if not, materials draw with the standard shader
   // Text the editor gives while a shader graph is edited (previewCustomShader): used instead of the file, which is
   // then not watched, until the preview ends
   std::optional<std::string> preview;
@@ -83,9 +51,8 @@ class ResourceSystem : public BaseSystem {
 private:
   std::unordered_map<uint32_t, std::unique_ptr<Mesh>> m_meshes;
   std::unordered_map<uint32_t, std::unique_ptr<Material>> m_materials;
-  std::unordered_map<uint32_t, std::unique_ptr<Shader>> m_shaders;
 
-  std::unordered_map<std::string, GLuint> m_textures;
+  std::unordered_map<std::string, gpu::Texture> m_textures;
   std::unordered_map<std::string, uint32_t> m_meshCache;
   // Meshes being read on worker threads (preloadModel), by normalized path
   std::unordered_map<std::string, std::future<MeshData>> m_pendingMeshes;
@@ -102,9 +69,9 @@ private:
   };
   std::vector<TextureReader> m_textureReaders;
 
-  // Materials loaded with each (mesh, shader); entities created from the same file share them until one of them
+  // Materials loaded with each mesh; entities created from the same file share them until one of them
   // changes its copy. Kept alive by the cache.
-  std::unordered_map<uint64_t, std::vector<uint32_t>> m_modelMaterials;
+  std::unordered_map<uint32_t, std::vector<uint32_t>> m_modelMaterials;
 
   // How many model slots use each material, recounted every frame by collectUnusedMaterials()
   std::unordered_map<uint32_t, uint32_t> m_materialUses;
@@ -123,31 +90,15 @@ private:
   std::unordered_set<std::string> m_keptModels;          // by normalized path
   std::unordered_set<std::string> m_editedMaterialFiles; // changed in memory: the file may not say the same
   bool m_hasBlendMaterials = false;
-  std::unordered_map<uint32_t, uint32_t> m_maskVariants;
-  std::unordered_map<uint32_t, uint32_t> m_transparentVariants;
 
-  struct LitVariantEntry {
-    std::string defines;
-    uint32_t handle = 0;
-    bool failed = false;
-    LitVariant fallback = LitVariant::Base;
-  };
-  std::array<LitVariantEntry, static_cast<size_t>(LitVariant::Count)> m_litVariants{};
-  std::array<std::string, static_cast<size_t>(LitVariant::Count)> m_testLitVariantDefines{};
-  std::unordered_map<uint32_t, LitVariant> m_litHandleToVariant;
-  std::filesystem::file_time_type m_litVertexModified{};
-  std::filesystem::file_time_type m_litFragmentModified{};
-  bool m_litVariantsReady = false;
-
-  // Custom surface shaders by asset path, and by the shader handle that runs them (elements never move)
-  std::unordered_map<std::string, CustomShader> m_customShaders;
-  std::unordered_map<uint32_t, const CustomShader *> m_customByHandle;
-  uint32_t m_shaderRevision = 0;
+  SurfaceShaders m_standardShaders;
+  std::unordered_map<std::string, CustomShader> m_customShaders; // by asset path (elements never move)
+  std::vector<CustomShader *> m_surfaces;                        // surface 1 is the first
+  std::filesystem::file_time_type m_shadersModified{};           // the newest of the engine's own files
 
   size_t m_textureUploadBudget = EngineConfig::TEXTURE_UPLOAD_BUDGET;
   uint32_t m_nextMesh = 0;
   uint32_t m_nextMaterial = 0;
-  uint32_t m_nextShader = 1;
 
   mutable int m_shaderCompileCount = 0;
   mutable double m_shaderCompileMs = 0.0;
@@ -157,12 +108,11 @@ private:
   ComponentManager &m_componentManager;
 
   CustomShader &loadCustomShader(const std::string &path);
+  CustomShader &customShaderAt(const std::string &path); // added when new, not read yet
   // Reads, parses and compiles the file again; false (logged) leaves what ran before as it was
   bool refreshCustomShader(CustomShader &custom);
-  uint32_t customMaskHandle(CustomShader &custom);
-  // Points the material at the shader its path and alpha mode call for
   void useShaderOf(Material &material);
-  uint32_t standardHandleFor(const Material &material);
+  void refreshMaterialsOf(const CustomShader &custom);
 
   // Uploads parsed data to the GPU and caches it; texture files decoded with it go into the texture cache
   uint32_t storeMesh(const std::string &path, MeshData &data, uint64_t startNs, bool readInBackground);
@@ -202,36 +152,20 @@ public:
   // Texture bytes sent to the GPU per frame (EngineConfig::TEXTURE_UPLOAD_BUDGET by default)
   void setTextureUploadBudget(size_t bytes) { m_textureUploadBudget = bytes; }
   uint32_t loadMesh(std::string_view path);
-  ModelLoadResult loadModel(std::string_view path, uint32_t shaderHandle);
+  ModelLoadResult loadModel(std::string_view path);
   Mesh &getMesh(uint32_t handle);
   // Path a mesh was loaded from, empty if unknown
   std::string getMeshPath(uint32_t handle) const;
-  // Materials a model file starts with for this shader (before any per-entity change), or null if not loaded
-  const std::vector<uint32_t> *getModelMaterials(uint32_t meshHandle, uint32_t shaderHandle) const;
+  // Materials a model file starts with (before any per-entity change), or null if not loaded
+  const std::vector<uint32_t> *getModelMaterials(uint32_t meshHandle) const;
 
-  // Shader
-  uint32_t loadShader(std::string_view vertexPath, std::string_view fragmentPath, std::string_view defines = {});
-  // The asset path a custom shader is known by: relative to assets/ without a "../assets/" in front
-  static std::string canonicalShaderPath(std::string_view path);
-  // Variant of `shaderHandle` used by alpha-masked (cut-out) materials; without one, masks render opaque
-  void setMaskVariant(uint32_t shaderHandle, uint32_t maskShaderHandle) {
-    m_maskVariants[shaderHandle] = maskShaderHandle;
-  }
-  // Variant of `shaderHandle` used by transparent draws that trace SSR or refraction
-  void setTransparentVariant(uint32_t shaderHandle, uint32_t variantHandle) {
-    m_transparentVariants[shaderHandle] = variantHandle;
-  }
-  void initLitVariants(uint32_t baseHandle, uint32_t maskHandle);
-  uint32_t litVariant(LitVariant variant, bool logOnDemand = true);
-  bool isLitVariantCompiled(LitVariant variant) const;
-  bool hasLitVariantFailed(LitVariant variant) const;
-  uint32_t unbakedVariantOf(uint32_t shaderHandle, bool logOnDemand = true);
-  uint32_t transparentVariantOf(uint32_t shaderHandle, bool unbaked = false, bool logOnDemand = true);
-  // Test-only hook: appends extra defines to a lazy lit variant before its first compile (e.g. to force failure).
-  void setLitVariantExtraDefines(LitVariant variant, std::string defines);
-  // Rebuilds only the lit variants that have already been compiled (used by hot reload and tests).
-  bool reloadLitVariants();
-  Shader &getShader(uint32_t handle);
+  // Shaders
+  // What a surface (Material::getSurface) is drawn with in a pass, compiled when first asked for. Where a material's
+  // own shader has nothing to say, or does not compile, that is the standard surface's.
+  const Shader &surfaceShader(uint32_t surface, SurfacePass pass);
+  // The material's own shader behind a surface, or null for the standard one
+  const CustomShader *customShader(uint32_t surface) const { return surface == 0 ? nullptr : m_surfaces[surface - 1]; }
+  bool hasCustomShaders() const { return !m_surfaces.empty(); }
   int shaderCompileCount() const;
   double shaderCompileMs() const;
   int shaderFromCacheCount() const;
@@ -242,8 +176,8 @@ public:
   // standard shader, which also drops its parameters). A file that does not compile is logged with its name, and the
   // material keeps drawing with the standard shader (it still remembers the path, so fixing the file brings it back).
   void setMaterialShader(uint32_t &handle, std::string_view path);
-  // A value for one of the material's shader uniforms: a number, vec2/3/4, or a texture's asset path. A name the shader
-  // does not declare, or a value of the wrong kind, is logged and ignored.
+  // A value for one of the material's shader parameters: a number, vec2/3/4, or a texture's asset path. A name the
+  // shader does not declare, or a value of the wrong kind, is logged and ignored.
   void setMaterialShaderParam(uint32_t &handle, std::string_view name, const ShaderValue &value);
   // The same on an entity's parts; `submesh` -1 is all of them, an index out of range a warning
   void setShader(Entity entity, int submesh, std::string_view path);
@@ -252,21 +186,15 @@ public:
   // the part did not set it; nothing for a name the shader does not have)
   std::string getShader(Entity entity, int submesh);
   std::optional<ShaderValue> getShaderParam(Entity entity, int submesh, std::string_view name);
-  // The custom shader a shader handle runs, or null for the engine's own shaders
-  const CustomShader *customShaderForHandle(uint32_t shaderHandle) const {
-    auto it = m_customByHandle.find(shaderHandle);
-    return it == m_customByHandle.end() ? nullptr : it->second;
-  }
-  // Returns the TAA motion shader handle for a custom vertex() shader, compiling it lazily on first use (0 on failure
-  // or when the shader has no vertex())
-  uint32_t customMotionHandle(uint32_t shaderHandle);
-  bool hasCustomShaders() const { return !m_customByHandle.empty(); }
-  // Points the material at the shader its path and alpha mode call for, after either changed in place
+  // Points the material at the surface its shader path calls for, after either changed in place
   void refreshMaterialShader(uint32_t handle) { useShaderOf(getMaterial(handle)); }
+  // The asset path a custom shader is known by: relative to assets/ without a "../assets/" in front
+  static std::string canonicalShaderPath(std::string_view path);
   // The shader file in use under this path (null when no material asked for it yet)
   const CustomShader *findCustomShader(std::string_view path) const;
-  // Compiles again the files that changed on disk since they were read (a fixed typo shows at once; an edit that does
-  // not compile is logged and the last good version keeps running). Returns whether any shader changed.
+  // Compiles again the files that changed on disk since they were read, the engine's own included (a fixed typo shows
+  // at once; an edit that does not compile is logged and the last good version keeps running). Returns whether any
+  // shader changed.
   bool reloadChangedShaders();
   // The editor's live preview of a shader graph: `text` (surface shader text) runs for every material using `path`
   // instead of what the file says, until endShaderPreview. Returns whether it compiled; when it does not, the last
@@ -274,8 +202,6 @@ public:
   bool previewCustomShader(const std::string &path, const std::string &text);
   // Back to the file (after Save it is the same text; after closing without saving, the saved version)
   void endShaderPreview(const std::string &path);
-  // Counts every change of which shader a material draws with, so the renderer groups its draws again
-  uint32_t shaderRevision() const { return m_shaderRevision; }
 
   // Material files (assets/materials/*.mat.json, see materialFile.h): read once and shared by every part that uses
   // them, so a change to the file's material shows on all of them; a part changed on its own gets a copy first
@@ -315,7 +241,7 @@ public:
   static std::string canonicalMaterialPath(std::string_view path) { return canonicalShaderPath(path); }
 
   // Material
-  uint32_t createMaterial(uint32_t shaderHandle);
+  uint32_t createMaterial();
   Material &getMaterial(uint32_t handle);
   // Whether the handle still names a material (unused ones are let go, see collectUnusedMaterials)
   bool hasMaterial(uint32_t handle) const { return m_materials.count(handle) > 0; }
@@ -350,23 +276,23 @@ public:
   struct Released {
     size_t meshes = 0, textures = 0;
   };
-  Released releaseUnused(const std::function<void(const std::function<void(GLuint)> &)> &alsoUsed);
+  Released releaseUnused(const std::function<void(const std::function<void(gpu::Texture)> &)> &alsoUsed);
   bool hasMesh(uint32_t handle) const { return m_meshes.count(handle) > 0; }
   size_t getMeshCount() const { return m_meshes.size(); }
 
   // Material helpers
   void setMaterialMetallic(uint32_t &handle, float metallic);
   void setMaterialRoughness(uint32_t &handle, float roughness);
-  void setMaterialTexture(uint32_t &handle, TextureSlot slot, GLuint tex);
+  void setMaterialTexture(uint32_t &handle, TextureSlot slot, gpu::Texture tex);
   void setMaterialEmission(uint32_t &handle, const glm::vec3 &color, float strength);
   void removeMaterialTexture(uint32_t &handle, TextureSlot slot);
 
   // Texture
   // Normal maps load as TextureKind::Normal, metallic-roughness and occlusion maps as TextureKind::Data; one that
   // cannot be used (missing, or a grayscale height map) gives 0
-  GLuint loadTexture(std::string_view path, TextureKind kind = TextureKind::Color);
+  gpu::Texture loadTexture(std::string_view path, TextureKind kind = TextureKind::Color);
   // Path a texture was loaded from ("solid_r_g_b" for solid colors), empty if unknown
-  std::string getTexturePath(GLuint texture) const;
+  std::string getTexturePath(gpu::Texture texture) const;
 
   // Entity API
   // Index of the entity's part with this name, or -1 (with a warning)
@@ -386,7 +312,7 @@ public:
   void setTint(Entity entity, int submesh, const glm::vec4 &tint);
 
   // Solid color helpers
-  GLuint getOrCreateSolidColorTexture(const glm::vec3 &color);
+  gpu::Texture getOrCreateSolidColorTexture(const glm::vec3 &color);
   void setSolidColorToMaterial(uint32_t &handle, const glm::vec3 &color);
   void setSolidColor(Entity entity, int submesh, const glm::vec3 &color);
 };

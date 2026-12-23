@@ -1,5 +1,5 @@
 #pragma once
-// The heights and the paint of a Terrain, its file, and questions about the ground. No GL; any thread that has it
+// The heights and the paint of a Terrain, its file, and questions about the ground. No GPU; any thread that has it
 // alone.
 
 #include <cstdint>

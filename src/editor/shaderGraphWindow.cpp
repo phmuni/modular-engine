@@ -18,7 +18,6 @@
 #include "foundation/config.h"
 #include "rendering/resources/material.h"
 #include "systems/render/materialPreview.h"
-#include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -201,7 +200,6 @@ void ShaderGraphWindow::open(Engine &engine, const std::string &asset) {
 void ShaderGraphWindow::close(Engine &engine) {
   if (m_view.isOpen())
     engine.getSystemManager().getSystem<ResourceSystem>().endShaderPreview(m_view.asset);
-  engine.getSystemManager().getSystem<RenderSystem>().markBatchesDirty();
   m_history.removeKind("shadergraph");
   m_view = ShaderGraphView();
   m_shown = false;
@@ -256,7 +254,6 @@ void ShaderGraphWindow::sendPreview(Engine &engine, bool now) {
     const CustomShader *custom = resources.findCustomShader(view.asset);
     view.previewError = custom && !custom->lastError.empty() ? custom->lastError : "does not compile (see the log)";
   }
-  engine.getSystemManager().getSystem<RenderSystem>().markBatchesDirty();
   view.sentCode = view.code;
   view.sentAt = seconds;
 }
@@ -783,7 +780,7 @@ void ShaderGraphWindow::drawSidebar(SystemManager &systemManager, ComponentManag
       if (ImGui::InputText("Name", &name))
         node->name = name;
       if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("The uniform's name: the material sets it in the inspector");
+        ImGui::SetTooltip("The parameter's name: the material sets it in the inspector");
     }
     if (node->kind == "parameter") {
       const char *types[] = {"Float", "Vector 2", "Vector 3", "Color"};
@@ -834,17 +831,17 @@ void ShaderGraphWindow::drawSidebar(SystemManager &systemManager, ComponentManag
   if (!material) {
     if (!view.previewMaterial || !resources.hasMaterial(view.previewMaterial) ||
         resources.getMaterial(view.previewMaterial).getShaderPath() != view.asset) {
-      view.previewMaterial = resources.createMaterial(resources.getMaterial(0).getShaderHandle());
+      view.previewMaterial = resources.createMaterial();
       resources.getMaterial(view.previewMaterial).setShaderPath(view.asset);
       resources.refreshMaterialShader(view.previewMaterial);
     }
     material = view.previewMaterial;
   }
   const bool moves = view.usesTime;
-  const GLuint texture = m_editor.materialPreview().request(material, moves);
+  const gpu::Texture texture = m_editor.materialPreview().request(material, moves);
   const float side = std::min(ImGui::GetContentRegionAvail().x, ui(220.0f));
   if (texture)
-    ImGui::Image(static_cast<ImTextureID>(texture), ImVec2(side, side), ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
+    ImGui::Image(texture.id, ImVec2(side, side), ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
   else
     ImGui::Dummy(ImVec2(side, side));
   ImGui::TextDisabled(material == view.previewMaterial ? "Default values" : "The selected entity's material");

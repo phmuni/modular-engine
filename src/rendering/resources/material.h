@@ -10,44 +10,42 @@
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
-#include <glad/glad.h>
 #include <glm/glm.hpp>
 #include <map>
 #include <string>
 
-// A value a material gives a custom shader's uniform; a texture value also holds the loaded texture
+// A value a material gives a custom shader's parameter; a texture value also holds the loaded texture
 struct ShaderParam {
   ShaderValue value;
-  GLuint texture = 0;
+  gpu::Texture texture;
 };
 
 class Material {
 public:
   Material();
 
-  static GLuint createSolidColorTexture(const std::array<unsigned char, 3> &color);
-  static GLuint loadTexture(const std::filesystem::path &path, TextureKind kind = TextureKind::Color);
-  // loadTexture in two steps: decoding is thread-safe, uploading needs the GL context (main thread).
+  static gpu::Texture createSolidColorTexture(const std::array<unsigned char, 3> &color);
+  static gpu::Texture loadTexture(const std::filesystem::path &path, TextureKind kind = TextureKind::Color);
+  // loadTexture in two steps: decoding is thread-safe, uploading is for the main thread.
   // Decoding also builds mipmaps and converts to BC1/BC3, or BC5 for normal maps (cached; see TextureProcessing);
   // TextureKind::Data (metallic-roughness, occlusion) stays uncompressed, so its channels keep their values.
   // Uploading returns at once; large textures finish over the next frames (TextureUploader).
   // An empty color image uploads as a 1x1 magenta texture, so missing textures stand out; an empty normal map
-  // uploads as nothing (0).
+  // uploads as none.
   static DecodedImage decodeTexture(const std::filesystem::path &path, TextureKind kind = TextureKind::Color);
-  static GLuint uploadTexture(DecodedImage image);
+  static gpu::Texture uploadTexture(DecodedImage image);
   static bool hasAlphaTexture(const std::filesystem::path &path);
-  // The textures a material has before one is set (gray diffuse, white metallic-roughness and occlusion, black
-  // emission): they stand for "no texture"
-  static bool isDefaultTexture(GLuint texture);
+  // The textures a material has before one is set (gray diffuse, white for the others): they stand for "no texture"
+  static bool isDefaultTexture(gpu::Texture texture);
 
-  GLuint getDiffuse() const;
-  GLuint getNormal() const;
-  GLuint getEmission() const;
-  GLuint getMetallicRoughness() const { return m_metallicRoughness; }
-  GLuint getOcclusion() const { return m_occlusion; }
-  // Height map (0 for none): white is the surface, black heightScale below it, in texture coordinates; the standard
+  gpu::Texture getDiffuse() const;
+  gpu::Texture getNormal() const;
+  gpu::Texture getEmission() const;
+  gpu::Texture getMetallicRoughness() const { return m_metallicRoughness; }
+  gpu::Texture getOcclusion() const { return m_occlusion; }
+  // Height map (none: flat): white is the surface, black heightScale below it, in texture coordinates; the standard
   // shader steps through it so the surface shows depth (parallax occlusion mapping)
-  GLuint getHeight() const { return m_height; }
+  gpu::Texture getHeight() const { return m_height; }
   float getHeightScale() const { return m_heightScale; }
   static constexpr float kDefaultHeightScale = 0.02f;
   static constexpr float kMaxHeightScale = 0.2f;
@@ -55,7 +53,8 @@ public:
   float getMetallic() const { return m_metallic; }
   float getRoughness() const { return m_roughness; }
   float getOcclusionStrength() const { return m_occlusionStrength; }
-  uint32_t getShaderHandle() const;
+  // The surface it is drawn as (ResourceSystem::surfaceShader): 0 the standard one, else its own shader's
+  uint32_t getSurface() const { return m_surface; }
   bool hasDiffuseTexture() const;
   glm::vec3 getDiffuseColor() const;
   glm::vec3 getEmissionColor() const;
@@ -73,28 +72,28 @@ public:
 
   // Calls visit(texture) with every texture it draws with, defaults included
   template <typename Visit> void forEachTexture(Visit visit) const {
-    for (GLuint texture : {m_diffuse, m_metallicRoughness, m_occlusion, m_normal, m_emission, m_height})
-      if (texture != 0)
+    for (gpu::Texture texture : {m_diffuse, m_metallicRoughness, m_occlusion, m_normal, m_emission, m_height})
+      if (texture)
         visit(texture);
     for (const auto &[name, param] : m_shaderParams)
-      if (param.texture != 0)
+      if (param.texture)
         visit(param.texture);
   }
 
-  void setDiffuseTexture(GLuint texture);
-  void setMetallicRoughnessTexture(GLuint texture) { m_metallicRoughness = texture; }
-  void setOcclusionTexture(GLuint texture) { m_occlusion = texture; }
-  void setHeightTexture(GLuint texture) { m_height = texture; }
+  void setDiffuseTexture(gpu::Texture texture);
+  void setMetallicRoughnessTexture(gpu::Texture texture) { m_metallicRoughness = texture; }
+  void setOcclusionTexture(gpu::Texture texture) { m_occlusion = texture; }
+  void setHeightTexture(gpu::Texture texture) { m_height = texture; }
   void setHeightScale(float scale) {
     m_heightScale = std::isfinite(scale) ? std::clamp(scale, 0.0f, kMaxHeightScale) : kDefaultHeightScale;
   }
-  void setNormalTexture(GLuint texture);
-  void setEmissionTexture(GLuint texture);
+  void setNormalTexture(gpu::Texture texture);
+  void setEmissionTexture(gpu::Texture texture);
 
   void setMetallic(float metallic) { m_metallic = metallic; }
   void setRoughness(float roughness) { m_roughness = roughness; }
   void setOcclusionStrength(float strength) { m_occlusionStrength = strength; }
-  void setShaderHandle(uint32_t handle);
+  void setSurface(uint32_t surface) { m_surface = surface; }
   void setDiffuseColor(const glm::vec3 &color);
   void setHasDiffuseTexture(bool value);
   void setEmissionColor(const glm::vec3 &color);
@@ -109,14 +108,14 @@ public:
     m_refraction = std::isfinite(refraction) ? std::clamp(refraction, 0.0f, 1.0f) : 0.0f;
   }
 
-  // Custom surface shader (see customShader.h): the asset path of its file ("" for the standard shader; the shader
-  // handle then runs it, or the standard shader when the file did not compile) and the values for its uniforms.
-  // Set through ResourceSystem::setMaterialShader and setMaterialShaderParam, which keep the handle in step.
   // The material file (assets/materials/*.mat.json) this material is, or was copied from when one entity changed it
   // (see ResourceSystem::loadMaterialFile); "" for a material from a model file. Copies keep it.
   const std::string &getSourceFile() const { return m_sourceFile; }
   void setSourceFile(std::string path) { m_sourceFile = std::move(path); }
 
+  // Custom surface shader (see customShader.h): the asset path of its file ("" for the standard one) and the values for
+  // its parameters. Set through ResourceSystem::setMaterialShader and setMaterialShaderParam, which keep the surface in
+  // step: the standard one while the file does not compile.
   const std::string &getShaderPath() const { return m_shaderPath; }
   void setShaderPath(std::string path) { m_shaderPath = std::move(path); }
   void setShaderBlend(bool blend) { m_shaderBlend = blend; }
@@ -124,17 +123,17 @@ public:
   std::map<std::string, ShaderParam> &shaderParams() { return m_shaderParams; }
 
 private:
-  GLuint m_diffuse = 0;
-  GLuint m_metallicRoughness = 0; // G = roughness, B = metallic (glTF)
-  GLuint m_occlusion = 0;         // R = ambient occlusion (glTF; an ORM texture can be both)
-  GLuint m_normal = 0;
-  GLuint m_emission = 0;
-  GLuint m_height = 0;
+  gpu::Texture m_diffuse;
+  gpu::Texture m_metallicRoughness; // G = roughness, B = metallic (glTF)
+  gpu::Texture m_occlusion;         // R = ambient occlusion (glTF; an ORM texture can be both)
+  gpu::Texture m_normal;
+  gpu::Texture m_emission;
+  gpu::Texture m_height;
   float m_heightScale = kDefaultHeightScale;
   float m_metallic = 0.0f;
   float m_roughness = 0.5f;
   float m_occlusionStrength = 1.0f;
-  uint32_t m_shaderHandle = 0;
+  uint32_t m_surface = 0;
   bool m_hasDiffuseTexture = false;
   glm::vec3 m_diffuseColor{0.8f};
   glm::vec3 m_emissionColor{0.0f};

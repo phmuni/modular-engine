@@ -1,8 +1,10 @@
 #include "editor/keepStyle.h"
 #include "foundation/config.h"
 #include "foundation/logger.h"
+#include "gpu/owned.h"
+#include <algorithm>
+#include <cmath>
 #include <filesystem>
-#include <glad/glad.h>
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h>
 #include <stb_image/stb_image.h>
@@ -16,7 +18,7 @@ ImVec4 rgb(unsigned hex, float alpha = 1.0f) {
 }
 
 struct Picture {
-  unsigned texture = 0;
+  gpu::OwnedTexture texture;
   int width = 0, height = 0;
 };
 
@@ -27,19 +29,15 @@ Picture loadPicture(const char *file) {
   unsigned char *pixels = stbi_load(EngineConfig::resolveAsset(file).c_str(), &made.width, &made.height, &channels, 4);
   if (!pixels)
     return Picture{};
-  GLint bound = 0;
-  glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
-  glGenTextures(1, &made.texture);
-  glBindTexture(GL_TEXTURE_2D, made.texture);
-  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, made.width, made.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-  glGenerateMipmap(GL_TEXTURE_2D);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-  glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(bound));
+  gpu::TextureDesc desc;
+  desc.name = "logo";
+  desc.width = made.width;
+  desc.height = made.height;
+  desc.levels = static_cast<int>(std::log2(std::max(made.width, made.height))) + 1;
+  desc.sampling.wrap = gpu::Wrap::Clamp;
+  made.texture = gpu::createTexture(desc);
+  gpu::upload(made.texture, pixels, gpu::bytesOf(desc.format, desc.width, desc.height));
+  gpu::generateMipmaps(made.texture);
   stbi_image_free(pixels);
   return made;
 }
@@ -52,8 +50,8 @@ void drawPicture(const Picture &picture, float height, float top, ImU32 tint) {
   ImVec2 at = ImGui::GetCursorScreenPos();
   at.y += top;
   ImGui::Dummy(size);
-  ImGui::GetWindowDrawList()->AddImage(static_cast<ImTextureID>(picture.texture), at,
-                                       ImVec2(at.x + size.x, at.y + size.y), ImVec2(0, 0), ImVec2(1, 1), tint);
+  ImGui::GetWindowDrawList()->AddImage(picture.texture.get().id, at, ImVec2(at.x + size.x, at.y + size.y), ImVec2(0, 0),
+                                       ImVec2(1, 1), tint);
 }
 } // namespace
 
@@ -122,7 +120,7 @@ void KeepStyle::addFonts(float size) {
   atlas.AddFontDefault(&own);
 }
 
-// The pictures are kept for the program's life: there is one window, and its context takes the textures with it
+// The pictures are kept for the program's life: there is one window
 void KeepStyle::mark(float height) {
   static const Picture picture = loadPicture("brand/mark.png");
   // Where the line's text starts, as in a menu bar

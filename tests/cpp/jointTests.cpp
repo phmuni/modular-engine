@@ -13,8 +13,6 @@
 #include <glm/gtc/quaternion.hpp>
 #include <memory>
 
-#include <glad/glad.h>
-
 namespace {
 Joint hingeTo(const std::string &target, const glm::vec3 &anchor) {
   Joint joint;
@@ -444,10 +442,7 @@ TEST_CASE(joint_editor_panel_draws) {
     distance.target = "Nobody";
     engine.find("Wall").setJoint(distance);
   });
-  steps.step(3, [&engine]() {
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
-    engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false);
-  });
+  steps.step(3, [&engine]() { engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false); });
 }
 
 // Breaking: a joint past its break force or torque comes apart, is listed once, says it is broken and is not built

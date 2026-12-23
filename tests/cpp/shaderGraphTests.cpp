@@ -1,7 +1,7 @@
 // Shader graphs: nodes compile to the text of a custom surface shader (sizes widened and cut between ports, what only
-// one stage has refused in the other, parameters and textures as uniforms), links never make a loop, the file keeps the
-// graph, a material using a graph file draws what it says, and the editor's live preview replaces the file's version
-// until it ends.
+// one stage has refused in the other, parameters and textures as fields of its Params), links never make a loop, the
+// file keeps the graph, a material using a graph file draws what it says, and the editor's live preview replaces the
+// file's version until it ends.
 
 #include "components/camera.h"
 #include "components/model.h"
@@ -16,6 +16,7 @@
 #include "systems/render/materialPreview.h"
 #include "systems/render/resourceSystem.h"
 #include "testing.h"
+#include "texels.h"
 #include <SDL3/SDL.h>
 #include <cstdio>
 #include <filesystem>
@@ -115,9 +116,9 @@ TEST_CASE(shader_graph_compiles_to_a_surface_shader) {
 
   const ShaderGraphCompile compiled = compileShaderGraph(graph);
   CHECK_EQ(compiled.error, std::string());
-  CHECK(has(compiled.code, "uniform vec4 tint = vec4(1.0, 0.5, 0.25, 1.0);"));
-  CHECK(has(compiled.code, "uniform sampler2D map;"));
-  CHECK(has(compiled.code, "texture(map, s.uv)"));
+  CHECK(has(compiled.code, "struct Params {\n    vec4 tint;\n    Texture map;\n};"));
+  CHECK(has(compiled.code, "const Params defaults = Params(vec4(1.0, 0.5, 0.25, 1.0), white);"));
+  CHECK(has(compiled.code, "texture(params.map, s.uv)"));
   CHECK(has(compiled.code, "s.albedo = sg_" + std::to_string(multiply) + ".xyz;")); // 4 wide, cut to 3
   CHECK(has(compiled.code, "v.position += sg_" + std::to_string(combine) + ".xyz;"));
   CHECK(has(compiled.code, "cutBelow(s.alpha, 0.3);"));
@@ -175,8 +176,8 @@ TEST_CASE(shader_graph_refuses_what_cannot_run) {
     graph.connect(local, 0, outputId(graph), kVertexOffset);
     CHECK_EQ(compileShaderGraph(graph).error, std::string());
   }
-  // Names: not a GLSL word, not time, not the generated prefix; one name for two different things
-  for (const char *bad : {"time", "2fast", "float", "sg_1", "a b", "gl_Color", ""}) {
+  // Names: not a GLSL word, not the generated prefix; one name for two different things
+  for (const char *bad : {"2fast", "float", "sg_1", "a b", "gl_Color", ""}) {
     ShaderGraph graph = defaultShaderGraph();
     const int p = graph.add("parameter", glm::vec2(0.0f));
     graph.find(p)->name = bad;
@@ -191,7 +192,7 @@ TEST_CASE(shader_graph_refuses_what_cannot_run) {
     graph.connect(a, 0, outputId(graph), kAlpha);
     graph.connect(b, 0, outputId(graph), kBaseColor);
     CHECK(has(compileShaderGraph(graph).error, "different things"));
-    // Two parameter nodes of one name and type are one uniform
+    // Two parameter nodes of one name and type are one
     graph.remove(b);
     const int again = graph.add("parameter", glm::vec2(0.0f));
     graph.find(again)->name = graph.find(a)->name;
@@ -200,23 +201,20 @@ TEST_CASE(shader_graph_refuses_what_cannot_run) {
     CHECK_EQ(shared.error, std::string());
     CHECK_EQ(parseCustomShader(shared.code).params.size(), size_t(1));
   }
-  // At most 4 textures
+  // As many textures as it needs
   {
     ShaderGraph graph = defaultShaderGraph();
-    int previous = 0;
-    for (int i = 0; i < 5; ++i) {
-      const int t = graph.add("texture", glm::vec2(0.0f));
-      if (previous) {
-        const int add = graph.add("add", glm::vec2(0.0f));
-        graph.connect(previous, 0, add, 0);
-        graph.connect(t, 0, add, 1);
-        previous = add;
-      } else {
-        previous = t;
-      }
+    int previous = graph.add("texture", glm::vec2(0.0f));
+    for (int i = 0; i < 9; ++i) {
+      const int t = graph.add("texture", glm::vec2(0.0f)), add = graph.add("add", glm::vec2(0.0f));
+      graph.connect(previous, 0, add, 0);
+      graph.connect(t, 0, add, 1);
+      previous = add;
     }
     graph.connect(previous, 0, outputId(graph), kBaseColor);
-    CHECK(has(compileShaderGraph(graph).error, "at most 4"));
+    const ShaderGraphCompile compiled = compileShaderGraph(graph);
+    CHECK_EQ(compiled.error, std::string());
+    CHECK_EQ(parseCustomShader(compiled.code).params.size(), size_t(10));
   }
 }
 
@@ -421,13 +419,11 @@ TEST_CASE(shader_graph_runs_in_the_material_preview) {
     preview->request(material);
   });
   steps.step(1, [preview, material] {
-    const GLuint texture = preview->request(material);
-    CHECK(texture != 0);
+    const gpu::Texture texture = preview->request(material);
+    CHECK(texture);
     if (!texture)
       return;
-    std::vector<uint8_t> pixels(MaterialPreview::kSize * MaterialPreview::kSize * 4);
-    glBindTexture(GL_TEXTURE_2D, texture);
-    glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    const std::vector<uint8_t> pixels = testing::texelsOf<uint8_t>(texture);
     const size_t middle = (MaterialPreview::kSize / 2 * MaterialPreview::kSize + MaterialPreview::kSize / 2) * 4;
     std::printf("preview middle %d %d %d\n", pixels[middle], pixels[middle + 1], pixels[middle + 2]);
     CHECK(pixels[middle + 2] > 180);
@@ -457,9 +453,9 @@ TEST_CASE(shader_graph_example_compiles) {
   CHECK(custom && custom->ok);
 }
 
-// Found in review: Negate of a negative number compiled to a decrement; names that hide a GLSL function or one of the
-// lit shader's own uniforms; the Normal node read after the Normal output was written; closing the window with a file
-// that does not compile kept the preview's text running
+// Found in review: Negate of a negative number compiled to a decrement; names that are words of the language; the
+// Normal node read after the Normal output was written; closing the window with a file that does not compile kept the
+// preview's text running
 TEST_CASE(shader_graph_review_fixes) {
   auto &resources = engine.getSystemManager().getSystem<ResourceSystem>();
   // Negate of -0.5, Time through a Panner: the text the GPU gets compiles, and the graph says it moves
@@ -489,7 +485,7 @@ TEST_CASE(shader_graph_review_fixes) {
   CHECK(compileShaderGraph(graph).usesTime);
 
   // Names
-  for (const char *bad : {"max", "mix", "viewPos", "model", "layout", "normalMap"}) {
+  for (const char *bad : {"vec3", "Texture", "layout", "sample", "gl_x", "2d"}) {
     ShaderGraph named = defaultShaderGraph();
     const int p = named.add("parameter", glm::vec2(0.0f));
     named.find(p)->name = bad;

@@ -17,10 +17,10 @@
 #include "foundation/logger.h"
 #include "foundation/random.h"
 #include "foundation/typeName.h"
+#include "gpu/gpu.h"
 #include "mcp/mcpService.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/shaderCache.h"
-#include "rendering/resources/textureProcessing.h"
 #include "scripting/scriptSystem.h"
 #include "systems/animation/animationGraph.h"
 #include "systems/animation/animationSystem.h"
@@ -110,21 +110,11 @@ void Engine::shutdown() {
   rememberWindow(); // before the save data is written
   m_systemManager.getSystem<SaveData>().writeIfChanged();
   m_save.writeOnQuit();
-  // Attempt to clean up renderer and SDL; the game UI frees its GPU resources first, while the context is alive
+  // What is on the GPU, then the GPU itself
   m_systemManager.getSystem<GameUISystem>().shutdown();
-  m_graphics.shutdown();
-  Profiler::global().shutdown(); // its GL queries, while the context is alive
-  auto &renderSystem = m_systemManager.getSystem<RenderSystem>();
-  renderSystem.shutdownSsr();
-  renderSystem.shutdownSsao();
-  renderSystem.shutdownTaaAndFog();
-  renderSystem.shutdownLights();
-  renderSystem.shutdownIbl();
-  renderSystem.shutdownOcclusion();
-  renderSystem.shutdownImpostors();
-  renderSystem.shutdownTerrain();
-  renderSystem.shutdownProbes();
-  renderSystem.getRenderer().shutdown();
+  Profiler::global().setGpuClock({});
+  m_systemManager.getSystem<RenderSystem>().shutdown();
+  gpu::shutdown();
   SDL_Quit();
 }
 
@@ -156,8 +146,8 @@ bool SDLCALL Engine::onSdlEvent(void *userdata, SDL_Event *event) {
     return true;
   if (event->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
     // The next frame draws at the new size before the queued event is read
-    auto &renderer = engine.m_systemManager.getSystem<RenderSystem>().getRenderer();
-    engine.m_systemManager.getSystem<WindowSystem>().onResize(event->window.data1, event->window.data2, renderer);
+    engine.m_systemManager.getSystem<WindowSystem>().onResize(
+        engine.m_systemManager.getSystem<RenderSystem>().getRenderer());
   } else if (event->type == SDL_EVENT_WINDOW_EXPOSED) {
     engine.runFrameInEventPump();
   }
@@ -192,7 +182,6 @@ void Engine::setDeterministic() {
   m_systemManager.getSystem<AnimationSystem>().setDetailBySize(false);
   // Whole textures each frame: streaming would depend on when background reads finish
   m_systemManager.getSystem<ResourceSystem>().setTextureUploadBudget(SIZE_MAX);
-  ShaderCache::setEnabled(false);
 }
 
 std::vector<ProfileEntry> Engine::profile() const { return Profiler::global().entries(); }
@@ -201,6 +190,7 @@ void Engine::runBenchmark(float seconds, bool profile) {
   m_benchmark = Benchmark{};
   m_benchmark->duration = seconds;
   m_benchmark->profile = profile;
+  gpu::setPresenting(false); // the display would hold the frames back to its own rate
   setToggle(Toggle::VSync, false);
 }
 
@@ -264,6 +254,7 @@ void Engine::recordBenchmarkFrame() {
   }
 
   m_benchmark.reset();
+  gpu::setPresenting(true);
   m_quitRequested = true;
 }
 
@@ -341,12 +332,8 @@ void Engine::updateEditor() {
     if (m_prefabPollTime >= kPrefabPollSeconds) {
       m_prefabPollTime = 0.0f;
       getSceneSerializer().refreshPrefabs();
-      // Custom shader files edited while the editor is open: they compile again and the parts using them follow
-      if (m_systemManager.getSystem<ResourceSystem>().reloadChangedShaders()) {
-        auto &renderSystem = m_systemManager.getSystem<RenderSystem>();
-        renderSystem.reloadVolumetricFogShaders();
-        renderSystem.markBatchesDirty();
-      }
+      // Shader files edited while the editor is open: they compile again and what is drawn with them follows
+      m_systemManager.getSystem<ResourceSystem>().reloadChangedShaders();
     }
   }
   // Custom shaders' `time` while the game is frozen in the editor, so a water surface still moves there; a running
@@ -554,9 +541,6 @@ void Engine::update(bool &isRunning, bool pollInput) {
   updateClock();
 
   auto &state = m_systemManager.getSystem<StateSystem>();
-  // Apply wireframe and vsync toggles
-  auto &renderer = m_systemManager.getSystem<RenderSystem>().getRenderer();
-  renderer.setWireframe(state.isToggled(Toggle::Wireframe));
   m_systemManager.getSystem<WindowSystem>().setVSync(state.isToggled(Toggle::VSync));
 
   auto &timeSystem = m_systemManager.getSystem<TimeSystem>();
@@ -646,9 +630,8 @@ void Engine::render() {
     renderSystem.setEditorGridEnabled(m_editing.m_playMode == EngineEditing::PlayMode::Editing &&
                                       editorUI.editorGridShown());
     updateAreaEnvironment();
-    renderSystem.setDecalContext(
-        m_time.elapsed(), [this](Entity entity) { return m_editing.isStaticModel(entity); },
-        m_editing.m_playMode != EngineEditing::PlayMode::Editing);
+    renderSystem.setDecalContext([this](Entity entity) { return m_editing.isStaticModel(entity); },
+                                 m_editing.m_playMode != EngineEditing::PlayMode::Editing);
 
     // A scene that replaced the others is shown whole; an area that comes during play may take a few frames more, the
     // baked light of what it brought starting in the one after
@@ -662,7 +645,7 @@ void Engine::render() {
       PROFILE_GPU("game ui");
       // Not while the editor edits: a main menu would cover the scene
       if (m_editing.m_playMode != EngineEditing::PlayMode::Editing)
-        m_systemManager.getSystem<GameUISystem>().render();
+        m_systemManager.getSystem<GameUISystem>().render(renderer);
     }
 
     {
@@ -674,7 +657,7 @@ void Engine::render() {
 
     {
       PROFILE_GPU("editor draw");
-      editorUI.endFrame();
+      editorUI.endFrame(renderer);
     }
 
     // Everything this frame did before the swap, which may wait on vsync
@@ -760,6 +743,8 @@ Engine::CommandLine Engine::parseCommandLine(int argc, char **argv) {
     } else if (arg == "--no-shader-cache") {
       result.noShaderCache = true;
       ShaderCache::setEnabled(false);
+    } else if (arg == "--validation") {
+      WindowSystem::setValidation(true); // before the window system starts the GPU
     } else if (arg == "--no-mcp") {
       result.noMcp = true;
     } else if (arg == "--mcp-port" && i + 1 < argc) {
@@ -784,10 +769,11 @@ const char *Engine::commandLineHelp() {
   return "  --screenshot <file.bmp> [seconds]   Save a frame after that long (3 s by default) and quit\n"
          "  --benchmark [seconds]               Log frame-time statistics (10 s by default) and quit\n"
          "  --profile                           With --benchmark: also log CPU and GPU time per stage\n"
-         "  --profile-cpu                       Like --profile, with CPU times only (GPU timers cost time on macOS)\n"
+         "  --profile-cpu                       Like --profile, with CPU times only (GPU timers split some of its work)\n"
          "  --save-scene <file.json> [seconds]  Save what the game built (after 0 s by default) and quit\n"
          "  --no-occlusion                      Turn occlusion culling off, to compare\n"
-         "  --no-shader-cache                   Disable the on-disk shader binary cache\n"
+         "  --no-shader-cache                   Compile every shader again, keeping none on disk\n"
+         "  --validation                        Have Vulkan check what the engine asks of it (its validation layer)\n"
          "  --deterministic                     Fixed 1/60 s frames and seeded randomness, for repeatable runs\n"
          "  --edit                              Open in the editor, with the game stopped until Play\n"
          "  --play                              Start the game at once\n"
@@ -851,9 +837,9 @@ EntityManager &Engine::getEntityManager() { return m_entityManager; }
 void Engine::registerSystems() {
   m_systemManager.insert<WindowSystem>(m_screenWidth, m_screenHeight);
   if (!m_systemManager.getSystem<WindowSystem>().ready()) {
-    // Every system after this one needs the window or its OpenGL context: stop here with the reason already logged,
+    // Every system after this one needs the window or the GPU: stop here with the reason already logged,
     // instead of crashing in the first of them
-    LOG_E("[Engine] Cannot start without a window and an OpenGL 4.1 context; exiting");
+    LOG_E("[Engine] Cannot start without a window and Vulkan 1.3; exiting");
     std::fflush(nullptr);
     std::exit(1);
   }
@@ -912,8 +898,7 @@ void Engine::registerSystems() {
   m_systemManager.insert<PlayerSettings>(*this);
   m_systemManager.insert<MenuSystem>(*this);
   m_systemManager.insert<LoadingScreen>(*this);
-  m_systemManager.insert<EditorUISystem>(m_systemManager.getSystem<WindowSystem>().getWindow(),
-                                         m_systemManager.getSystem<WindowSystem>().getContext());
+  m_systemManager.insert<EditorUISystem>(m_systemManager.getSystem<WindowSystem>().getWindow());
 }
 
 void Engine::updateAreaEnvironment() {
@@ -973,70 +958,21 @@ void Engine::updateAreaEnvironment() {
 }
 
 bool Engine::loadResources() {
-  auto &renderer = m_systemManager.getSystem<RenderSystem>().getRenderer();
-  auto &windowSystem = m_systemManager.getSystem<WindowSystem>();
+  auto &renderSystem = m_systemManager.getSystem<RenderSystem>();
   auto &resourceSystem = m_systemManager.getSystem<ResourceSystem>();
-  renderer.setRenderScale(m_windowConfig.renderScale); // before init: it makes the targets at that size
-  m_graphics.start();                                  // ... and with that many samples
-  renderer.init(windowSystem.getWindow());
-  TextureProcessing::detectSupport();
-  ShaderCache::detectSupport();
-
-  uint32_t baseShader = resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX),
-                                                  EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT));
-  uint32_t shadowShader = resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_SHADOW),
-                                                    EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_SHADOW));
-  uint32_t particleShader =
-      resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_PARTICLE),
-                                EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_PARTICLE));
-  const uint32_t trailShader =
-      resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_TRAIL),
-                                EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_TRAIL));
-  uint32_t maskShader =
-      resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX),
-                                EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT), "#define ALPHA_MASK\n");
-  const uint32_t terrainShadow =
-      resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX),
-                                EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_SHADOW), "#define TERRAIN\n");
-  auto fullscreen = [&](const char *fragment) {
-    return resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_FULLSCREEN),
-                                     EngineConfig::resolvePath(fragment));
-  };
-  uint32_t tonemap = fullscreen(EngineConfig::SHADER_FRAGMENT_TONEMAP);
-  uint32_t bloomDownsample = fullscreen(EngineConfig::SHADER_FRAGMENT_BLOOM_DOWNSAMPLE);
-  uint32_t bloomUpsample = fullscreen(EngineConfig::SHADER_FRAGMENT_BLOOM_UPSAMPLE);
-  uint32_t composite = fullscreen(EngineConfig::SHADER_FRAGMENT_COMPOSITE);
-  uint32_t fxaa = fullscreen(EngineConfig::SHADER_FRAGMENT_FXAA);
-  uint32_t fsrEasu = fullscreen(EngineConfig::SHADER_FRAGMENT_FSR_EASU);
-  uint32_t fsrRcas = fullscreen(EngineConfig::SHADER_FRAGMENT_FSR_RCAS);
-  uint32_t skybox = resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_SKYBOX),
-                                              EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_SKYBOX));
-  uint32_t editorGrid = resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_EDITOR_GRID),
-                                                  EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_EDITOR_GRID));
-  if (!baseShader || !shadowShader || !particleShader || !maskShader || !tonemap || !bloomDownsample ||
-      !bloomUpsample || !composite || !fxaa || !fsrEasu || !fsrRcas || !skybox || !editorGrid || !terrainShadow ||
-      !trailShader) {
+  ShaderCache::pruneCache();
+  renderSystem.getRenderer().setRenderScale(
+      m_windowConfig.renderScale); // before init: it makes the targets at that size
+  m_graphics.start();              // ... and with that many samples
+  renderSystem.getRenderer().init();
+  // What nearly every game draws with: without it there is nothing to see
+  if (!resourceSystem.surfaceShader(0, SurfacePass::Lit).isValid()) {
     LOG_E("[Engine] Failed to load shaders.");
     return false;
   }
-
-  m_baseShaderHandle = baseShader;
-  resourceSystem.setMaskVariant(baseShader, maskShader);
-  resourceSystem.initLitVariants(baseShader, maskShader);
-  resourceSystem.getMaterial(0).setShaderHandle(baseShader);
-  m_systemManager.getSystem<RenderSystem>().setShadowShaderHandle(shadowShader);
-  m_systemManager.getSystem<RenderSystem>().setPostProcessShaders(tonemap, bloomDownsample, bloomUpsample, composite);
-  m_systemManager.getSystem<RenderSystem>().setAntialiasingShaders(fxaa, fsrEasu, fsrRcas);
-  m_systemManager.getSystem<RenderSystem>().setSkyboxShader(skybox);
-  m_systemManager.getSystem<RenderSystem>().setTerrainShadowShader(terrainShadow);
-  m_systemManager.getSystem<RenderSystem>().decals().setPoses(
+  renderSystem.decals().setPoses(
       [this](Entity entity) { return m_systemManager.getSystem<AnimationSystem>().getJointMatrices(entity); });
-  m_systemManager.getSystem<RenderSystem>().setEditorGridShader(editorGrid);
-  m_systemManager.getSystem<RenderSystem>().setEntityManager(&m_entityManager);
-
-  auto &particleSystem = m_systemManager.getSystem<ParticleSystem>();
-  particleSystem.setShaderHandle(particleShader);
-  m_systemManager.getSystem<TrailSystem>().setShaderHandle(trailShader);
+  renderSystem.setEntityManager(&m_entityManager);
 
   resourceSystem.logShaderCompileStats();
   return true;

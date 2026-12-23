@@ -1,8 +1,9 @@
 #pragma once
 // A small test harness for bin/engine_tests: registered test cases, assertions that record a failure and go on, and
 // Steps to run checks on later frames (the engine owns the loop, so a test cannot just wait). Each test runs in its own
-// process, since the engine opens a window and a GL context and is not meant to be started twice.
+// process, since the engine opens a window and starts the GPU, and is not meant to be started twice.
 
+#include "gpu/types.h"
 #include <cmath>
 #include <cstddef>
 #include <functional>
@@ -90,6 +91,7 @@ inline std::string show(const glm::vec2 &v) {
   out << "vec2(" << v.x << ", " << v.y << ")";
   return out.str();
 }
+inline std::string show(gpu::Texture texture) { return "texture " + std::to_string(texture.id); }
 template <typename T> std::string show(const T &value) {
   std::ostringstream out;
   if constexpr (std::is_enum_v<T>)

@@ -1,6 +1,6 @@
 #pragma once
 // Files and folders brought into the project from outside it (dropped on the window from Finder or Explorer): copied
-// into a folder of the assets with what they need to work. No window or GL, so it can be tested.
+// into a folder of the assets with what they need to work. No window or GPU, so it can be tested.
 //
 //   a folder        copied whole, under its own name
 //   a .gltf         into a folder named after it, with the buffers and images its "uri"s name (kept where they are

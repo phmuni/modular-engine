@@ -1,20 +1,22 @@
-#version 330 core
+#version 460
 // Final pass: the display image (tone mapped scene and particles) plus the bloom, onto the screen
 
-in vec2 TexCoords;
-out vec4 FragColor;
+#include "textures.glsl"
+#include "display.glsl"
 
-uniform sampler2D displayTexture;
-uniform sampler2D bloomTexture;
-uniform int bloomEnabled;
-uniform float bloomStrength;
-uniform int gammaCorrect; // the bloom is linear light: added in linear space, then encoded again
+layout(location = 0) in vec2 uv;
+layout(location = 0) out vec4 outColor;
+
+layout(push_constant, scalar) uniform Push {
+  Texture display;
+  Texture bloom; // none: without it
+  float bloomStrength;
+  int gammaCorrect;
+} push;
 
 void main() {
-    vec3 color = texture(displayTexture, TexCoords).rgb;
-    if (bloomEnabled == 1) {
-        vec3 bloom = texture(bloomTexture, TexCoords).rgb * bloomStrength;
-        color = gammaCorrect == 1 ? pow(pow(color, vec3(2.2)) + bloom, vec3(1.0 / 2.2)) : color + bloom;
-    }
-    FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+  vec3 color = texture(sampler2DOf(push.display), uv).rgb;
+  if (push.bloom.id != 0u)
+    color = withBloom(push.gammaCorrect, color, texture(sampler2DOf(push.bloom), uv).rgb * push.bloomStrength);
+  outColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }

@@ -1,4 +1,4 @@
-// Dynamic resolution: the controller against GPUs that behave in known ways (no GL, so no real time is measured), and
+// Dynamic resolution: the controller against GPUs that behave in known ways (no GPU, so no real time is measured), and
 // the engine's settings around it.
 
 #include "engine/engine.h"
@@ -29,7 +29,7 @@ DynamicResolutionSettings at60() {
   return settings; // 16.67 ms a frame, 15 of them for the GPU
 }
 // Some time per frame whatever the resolution, and some per pixel
-std::function<float(float)> gpu(float fixedMs, float fullMs) {
+std::function<float(float)> gpuMs(float fixedMs, float fullMs) {
   return [=](float scale) { return fixedMs + fullMs * scale * scale; };
 }
 } // namespace
@@ -37,14 +37,14 @@ std::function<float(float)> gpu(float fixedMs, float fullMs) {
 TEST_CASE(dynamic_resolution_leaves_a_fast_gpu_alone) {
   DynamicResolution dynamic;
   dynamic.reset(1.0f);
-  CHECK_EQ(run(dynamic, 1000, gpu(2.0f, 10.0f), 1.0f, at60()), 0);
+  CHECK_EQ(run(dynamic, 1000, gpuMs(2.0f, 10.0f), 1.0f, at60()), 0);
   CHECK_NEAR(dynamic.scale(), 1.0f, 1e-6f);
 }
 
 TEST_CASE(dynamic_resolution_drops_until_the_frame_fits_and_settles) {
   DynamicResolution dynamic;
   dynamic.reset(1.0f);
-  const auto cost = gpu(3.0f, 20.0f); // 23 ms at full size
+  const auto cost = gpuMs(3.0f, 20.0f); // 23 ms at full size
   run(dynamic, 200, cost, 1.0f, at60());
   CHECK(cost(dynamic.scale()) <= 15.0f);
   CHECK(dynamic.scale() > 0.65f);                      // and no further than it has to
@@ -54,9 +54,9 @@ TEST_CASE(dynamic_resolution_drops_until_the_frame_fits_and_settles) {
 TEST_CASE(dynamic_resolution_climbs_back_when_the_load_goes) {
   DynamicResolution dynamic;
   dynamic.reset(1.0f);
-  run(dynamic, 300, gpu(3.0f, 25.0f), 1.0f, at60());
+  run(dynamic, 300, gpuMs(3.0f, 25.0f), 1.0f, at60());
   CHECK(dynamic.scale() < 0.8f);
-  const int climbs = run(dynamic, 2000, gpu(2.0f, 6.0f), 1.0f, at60());
+  const int climbs = run(dynamic, 2000, gpuMs(2.0f, 6.0f), 1.0f, at60());
   CHECK_NEAR(dynamic.scale(), 1.0f, 1e-6f);
   CHECK(climbs <= 3); // each change of scale costs about a frame
 }
@@ -66,18 +66,18 @@ TEST_CASE(dynamic_resolution_stays_within_its_limits) {
   dynamic.reset(1.0f);
   DynamicResolutionSettings settings = at60();
   settings.minScale = 0.7f;
-  run(dynamic, 60, gpu(0.0f, 200.0f), 1.0f, settings);
+  run(dynamic, 60, gpuMs(0.0f, 200.0f), 1.0f, settings);
   CHECK_NEAR(dynamic.scale(), 0.7f, 1e-4f);
 
   // The player's render scale is the ceiling, between two steps too, and choosing another starts over from it
-  run(dynamic, 1000, gpu(0.0f, 1.0f), 0.83f, settings);
+  run(dynamic, 1000, gpuMs(0.0f, 1.0f), 0.83f, settings);
   CHECK_NEAR(dynamic.scale(), 0.83f, 1e-4f);
-  run(dynamic, 60, gpu(0.0f, 200.0f), 0.83f, settings);
+  run(dynamic, 60, gpuMs(0.0f, 200.0f), 0.83f, settings);
   CHECK_NEAR(dynamic.scale(), 0.7f, 1e-4f);
-  run(dynamic, 3000, gpu(0.0f, 1.0f), 0.83f, settings);
+  run(dynamic, 3000, gpuMs(0.0f, 1.0f), 0.83f, settings);
   CHECK_NEAR(dynamic.scale(), 0.83f, 1e-4f);
   // A render scale below the lowest allowed is left alone
-  run(dynamic, 200, gpu(0.0f, 200.0f), 0.6f, settings);
+  run(dynamic, 200, gpuMs(0.0f, 200.0f), 0.6f, settings);
   CHECK_NEAR(dynamic.scale(), 0.6f, 1e-4f);
 }
 
@@ -100,7 +100,7 @@ TEST_CASE(dynamic_resolution_ignores_one_slow_frame_and_late_results) {
 TEST_CASE(dynamic_resolution_does_not_blur_a_frame_it_cannot_speed_up) {
   DynamicResolution dynamic;
   dynamic.reset(1.0f);
-  const auto cpuBound = gpu(25.0f, 0.0f);
+  const auto cpuBound = gpuMs(25.0f, 0.0f);
   int lowered = 0;
   for (int i = 0; i < 3000; ++i) {
     dynamic.sample(cpuBound(1.0f), dynamic.scale(), 1.0f, at60());
@@ -115,8 +115,8 @@ TEST_CASE(dynamic_resolution_follows_the_target) {
   at120Fps.reset(1.0f);
   DynamicResolutionSettings fast = at60();
   fast.targetFps = 120.0f;
-  run(at60Fps, 300, gpu(0.0f, 12.0f), 1.0f, at60());
-  run(at120Fps, 300, gpu(0.0f, 12.0f), 1.0f, fast);
+  run(at60Fps, 300, gpuMs(0.0f, 12.0f), 1.0f, at60());
+  run(at120Fps, 300, gpuMs(0.0f, 12.0f), 1.0f, fast);
   CHECK_NEAR(at60Fps.scale(), 1.0f, 1e-6f);
   CHECK(at120Fps.scale() < 0.85f);
 }

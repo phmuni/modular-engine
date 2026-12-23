@@ -3,9 +3,6 @@
 #include "components/decal.h"
 #include "components/farModel.h"
 #include "components/light.h"
-#include "components/lightPlacement.h"
-#include "components/lightProbeVolume.h"
-#include "components/lightmap.h"
 #include "components/model.h"
 #include "components/skybox.h"
 #include "components/terrain.h"
@@ -14,8 +11,6 @@
 #include "rendering/lightBaker.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
-#include "rendering/resources/textureUploader.h"
-#include "systems/animation/animationSystem.h"
 #include "systems/render/lightSystem.h"
 #include "systems/render/renderFrame.h"
 #include "systems/render/resourceSystem.h"
@@ -24,418 +19,12 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <glm/ext/matrix_clip_space.hpp>
-#include <glm/ext/matrix_transform.hpp>
-#include <iterator>
+#include <cstring>
+#include <glm/gtc/packing.hpp>
+#include <set>
 #include <string>
 #include <tuple>
 #include <unordered_set>
-
-void RenderSystem::setShadowShaderHandle(uint32_t handle) { m_shadowShaderHandle = handle; }
-
-void RenderSystem::markBatchesDirty() { m_batchesDirty = true; }
-
-void RenderSystem::gatherShadowCasters(ComponentManager &componentManager, ResourceSystem &resourceSystem,
-                                       TransformSystem &transformSystem) {
-  if (m_shadowCastersGathered)
-    return;
-  m_shadowCastersGathered = true;
-  m_shadowCasters.clear();
-  m_customShadowCasters.clear();
-  componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
-    if (isHidden(componentManager, entity) || leftOut(model))
-      return;
-    const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
-    const glm::mat4 modelMatrix = transformSystem.calculateModelMatrix(componentManager.get<Transform>(entity));
-    // An impostor's shadow is its mesh's, as detailed as the mesh would be: one that changed as it becomes one shows
-    const int level = drawLevel(model, mesh);
-    // Parts with a custom shader are drawn through its shadow variant, so its vertex() movement and its discards
-    // show in the shadow. A part that says `#pragma noshadow` casts none (when all of a model's parts do, the whole
-    // model); one whose variant did not compile casts the shadow of its original geometry. Models with hidden parts
-    // also split into their visible ranges here so hidden parts cast no shadow.
-    const bool hasHidden = model.hasHiddenParts();
-    if ((resourceSystem.hasCustomShaders() && !model.materialHandles.empty()) || hasHidden) {
-      auto customOf = [&](uint32_t material) -> const CustomShader * {
-        if (!resourceSystem.hasCustomShaders() || material == 0)
-          return nullptr;
-        return resourceSystem.customShaderForHandle(resourceSystem.getMaterial(material).getShaderHandle());
-      };
-      const bool anyCustom = std::any_of(model.materialHandles.begin(), model.materialHandles.end(),
-                                         [&](uint32_t material) { return customOf(material) != nullptr; });
-      if (anyCustom || hasHidden) {
-        CustomShadowCaster caster{model.meshHandle,
-                                  modelMatrix,
-                                  glm::vec3(modelMatrix * glm::vec4(mesh.getBoundsCenter(), 1.0f)),
-                                  mesh.getBoundsRadius() * maxScaleOf(modelMatrix),
-                                  mesh.isSkinned() && m_animation ? m_animation->getJointMatrices(entity) : nullptr,
-                                  jointOffsetOf(entity),
-                                  level,
-                                  {},
-                                  {}};
-        auto isPlain = [&](uint32_t material) {
-          const CustomShader *custom = customOf(material);
-          return !custom || (custom->code.castsShadow && custom->shadowHandle == 0);
-        };
-        auto isCustom = [&](uint32_t material) {
-          const CustomShader *custom = customOf(material);
-          return custom && custom->code.castsShadow && custom->shadowHandle != 0;
-        };
-        forEachDrawRange(mesh, model, level, false, isPlain, [&](uint32_t start, uint32_t count, uint32_t material) {
-          caster.plain.push_back({start, count, material, nullptr});
-        });
-        forEachDrawRange(mesh, model, level, false, isCustom, [&](uint32_t start, uint32_t count, uint32_t material) {
-          caster.custom.push_back({start, count, material, customOf(material)});
-        });
-        if (!caster.plain.empty() || !caster.custom.empty())
-          m_customShadowCasters.push_back(std::move(caster));
-        return;
-      }
-    }
-    m_shadowCasters.push_back({model.meshHandle, modelMatrix,
-                               glm::vec3(modelMatrix * glm::vec4(mesh.getBoundsCenter(), 1.0f)),
-                               mesh.getBoundsRadius() * maxScaleOf(modelMatrix),
-                               mesh.isSkinned() && m_animation ? m_animation->getJointMatrices(entity) : nullptr,
-                               jointOffsetOf(entity), level});
-  });
-  // Sorted once, so every pass finds the instances of a mesh at a level next to each other
-  std::sort(m_shadowCasters.begin(), m_shadowCasters.end(), [](const ShadowCaster &a, const ShadowCaster &b) {
-    return std::tie(a.meshHandle, a.level) < std::tie(b.meshHandle, b.level);
-  });
-}
-
-void RenderSystem::drawShadowCasters(Shader &depthShader, const glm::mat4 &viewProjection,
-                                     ResourceSystem &resourceSystem) {
-  const Frustum frustum(viewProjection);
-  depthShader.setMat4("lightSpaceMatrix", viewProjection);
-  const bool instanced = depthShader.supportsInstancing();
-  depthShader.setInt("useInstancing", instanced ? 1 : 0);
-
-  // Instances of one mesh at one level of detail go out together, skinned ones too (each with where its joints
-  // start); the list is sorted by mesh and level
-  uint32_t runMesh = 0;
-  int runLevel = 0;
-  m_instanceData.clear();
-  auto flush = [&] {
-    if (m_instanceData.empty())
-      return;
-    const Mesh &mesh = resourceSystem.getMesh(runMesh);
-    const IndexRange range = mesh.lodRange(runLevel);
-    m_renderer.uploadInstances(m_instanceData.data(), static_cast<int>(m_instanceData.size()));
-    m_renderer.drawIndexRangeInstanced(mesh, range.start, range.count, static_cast<int>(m_instanceData.size()));
-    m_instanceData.clear();
-  };
-
-  for (const ShadowCaster &caster : m_shadowCasters) {
-    if (!frustum.intersectsSphere(caster.center, caster.radius))
-      continue;
-    if (!instanced) {
-      depthShader.setInt("jointOffset", caster.jointOffset);
-      depthShader.setMat4("model", caster.model);
-      const Mesh &mesh = resourceSystem.getMesh(caster.meshHandle);
-      const IndexRange range = mesh.lodRange(caster.level);
-      m_renderer.drawIndexRange(mesh, range.start, range.count);
-      continue;
-    }
-    if (caster.meshHandle != runMesh || caster.level != runLevel)
-      flush();
-    runMesh = caster.meshHandle;
-    runLevel = caster.level;
-    m_instanceData.push_back({caster.model, {}, caster.jointOffset});
-  }
-  flush();
-  if (!m_customShadowCasters.empty())
-    drawCustomShadowCasters(depthShader, viewProjection, resourceSystem);
-}
-
-void RenderSystem::drawTerrainShadows(Shader &depthShader, const glm::mat4 &viewProjection, const glm::vec3 &eye,
-                                      ComponentManager &componentManager, ResourceSystem &resourceSystem) {
-  if (m_terrains.empty() || !m_terrainShadowShader)
-    return;
-  Shader &shader = resourceSystem.getShader(m_terrainShadowShader);
-  shader.use();
-  shader.setMat4("view", viewProjection);
-  shader.setMat4("projection", glm::mat4(1.0f));
-  const Frustum frustum(viewProjection);
-  m_terrains.draw(shader, m_renderer, componentManager, {eye, frustum.planes, terrainDetail()}, true);
-  depthShader.use();
-}
-
-// Models with custom-shader parts, one at a time (the shadow variant moves vertices from per-draw uniforms)
-void RenderSystem::drawCustomShadowCasters(Shader &depthShader, const glm::mat4 &viewProjection,
-                                           ResourceSystem &resourceSystem) {
-  const Frustum frustum(viewProjection);
-  auto setPose = [&](Shader &shader, const CustomShadowCaster &caster) {
-    shader.setInt("useInstancing", 0);
-    shader.setMat4("model", caster.model);
-    shader.setInt("jointOffset", caster.jointOffset);
-  };
-
-  // The standard depth shader first, for the parts without a shadow shader of their own
-  const bool instanced = depthShader.supportsInstancing();
-  for (const CustomShadowCaster &caster : m_customShadowCasters) {
-    if (caster.plain.empty() || !frustum.intersectsSphere(caster.center, caster.radius))
-      continue;
-    setPose(depthShader, caster);
-    for (const ShadowRange &range : caster.plain)
-      m_renderer.drawIndexRange(resourceSystem.getMesh(caster.meshHandle), range.indexStart, range.indexCount);
-  }
-  depthShader.setInt("useInstancing", instanced ? 1 : 0);
-
-  // Then each shadow variant, with the values of the part it draws
-  bool usedCustom = false;
-  uint32_t boundShader = 0;
-  for (const CustomShadowCaster &caster : m_customShadowCasters) {
-    if (caster.custom.empty() || !frustum.intersectsSphere(caster.center, caster.radius))
-      continue;
-    const glm::mat3 normalMatrix = calculateNormalMatrix(caster.model);
-    for (const ShadowRange &range : caster.custom) {
-      Shader &shader = resourceSystem.getShader(range.shader->shadowHandle);
-      if (range.shader->shadowHandle != boundShader) {
-        shader.use();
-        boundShader = range.shader->shadowHandle;
-        shader.setMat4("lightSpaceMatrix", viewProjection);
-        shader.setFloat("time", m_shaderTime);
-        shader.setVec3("viewPos", m_shadowViewPos);
-      }
-      usedCustom = true;
-      setPose(shader, caster);
-      shader.setMat3("normalMatrix", normalMatrix);
-      applyShaderParams(shader, resourceSystem.getMaterial(range.material), *range.shader,
-                        resourceSystem.getMaterial(0).getEmission());
-      m_renderer.drawIndexRange(resourceSystem.getMesh(caster.meshHandle), range.indexStart, range.indexCount);
-    }
-  }
-  if (usedCustom)
-    depthShader.use(); // the caller goes on drawing with it (the next cascade or face)
-}
-
-glm::vec3 RenderSystem::areaSunDirection(const glm::vec3 &sceneDirection) const {
-  const auto unit = [](const glm::vec3 &v, const glm::vec3 &fallback) {
-    return glm::length(v) > 1e-4f ? glm::normalize(v) : fallback;
-  };
-  const glm::vec3 target = unit(m_areaEnv.sunDirection, glm::vec3(0.0f, -1.0f, 0.0f));
-  return unit(glm::mix(unit(sceneDirection, target), target, m_areaEnv.sunWeight), target);
-}
-
-RenderSystem::DirectionalShadow RenderSystem::renderDirectionalShadow(ComponentManager &componentManager,
-                                                                      ResourceSystem &resourceSystem,
-                                                                      TransformSystem &transformSystem,
-                                                                      LightSystem &lightSystem, const Camera &camera,
-                                                                      const glm::mat4 &view, float aspect) {
-  DirectionalShadow shadow;
-  const Light *sun = nullptr;
-  glm::vec3 sunDirection(0.0f, -1.0f, 0.0f); // in the world: the light's direction turned by its entity
-  if (const Entity sunEntity = lightSystem.shadowSun(componentManager, m_entityManager); sunEntity != -1) {
-    sun = &componentManager.get<Light>(sunEntity);
-    sunDirection = lightWorldDirection(*sun, componentManager.tryGet<Transform>(sunEntity));
-  }
-  // An area's sun casts the shadow only where the place has no sun at all: with suns none of which casts it, the area
-  // turns the first one and there is no sun shadow, as the place asked
-  const bool useAreaSun = !sun && !m_capturing && m_areaEnv.sunWeight > 0.0f && m_areaEnv.sunShadows &&
-                          !lightSystem.anySun(componentManager, m_entityManager);
-  if ((!sun && !useAreaSun) || m_shadowShaderHandle == 0) {
-    if (!m_capturing)
-      m_farCascade.valid = false;
-    return shadow;
-  }
-  if (useAreaSun)
-    sunDirection = areaSunDirection(m_areaEnv.sunDirection);
-  else if (!m_capturing && m_areaEnv.sunWeight > 0.0f)
-    sunDirection = areaSunDirection(sunDirection); // the shadow falls where the lighting says it does
-  shadow.active = true;
-
-  gatherShadowCasters(componentManager, resourceSystem, transformSystem);
-  constexpr int cascades = EngineConfig::SHADOW_CASCADES;
-  constexpr float size = static_cast<float>(EngineConfig::SHADOW_CASCADE_SIZE);
-  const float nearPlane = EngineConfig::CAMERA_NEAR;
-  const float farPlane =
-      std::min(std::isfinite(camera.shadowDistance) ? std::clamp(camera.shadowDistance, 1.0f, 2000.0f)
-                                                    : EngineConfig::SHADOW_DISTANCE,
-               std::max(camera.viewDistance, 1.0f));
-  const glm::mat4 cameraToWorld = glm::inverse(view);
-  const float tanY = std::tan(glm::radians(camera.fov) * 0.5f);
-  const float tanX = tanY * aspect;
-  const glm::vec3 lightDir = glm::normalize(sunDirection);
-  const glm::vec3 up = std::abs(lightDir.y) > 0.99f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
-
-  Shader &depthShader = resourceSystem.getShader(m_shadowShaderHandle);
-  depthShader.use();
-
-  float sliceNear = nearPlane;
-  float mapNear = nearPlane; // the map also covers the end of the slice before, which blends into it
-  for (int cascade = 0; cascade < cascades; ++cascade) {
-    // Split between even and logarithmic spacing: logarithmic keeps the texel size proportional to distance
-    const float t = static_cast<float>(cascade + 1) / cascades;
-    const float even = nearPlane + (farPlane - nearPlane) * t;
-    const float logarithmic = nearPlane * std::pow(farPlane / nearPlane, t);
-    const float sliceFar = glm::mix(even, logarithmic, EngineConfig::SHADOW_CASCADE_SPLIT);
-
-    // The slice's corners in the world, and a sphere around them. A sphere keeps the map the same size however the
-    // camera turns, so shadow edges do not swim; rounding the radius keeps it from changing by tiny amounts.
-    glm::vec3 corners[8];
-    glm::vec3 center(0.0f);
-    for (int i = 0; i < 8; ++i) {
-      const float depth = (i & 4) ? sliceFar : mapNear;
-      const glm::vec4 local((i & 1 ? 1.0f : -1.0f) * depth * tanX, (i & 2 ? 1.0f : -1.0f) * depth * tanY, -depth, 1.0f);
-      corners[i] = glm::vec3(cameraToWorld * local);
-      center += corners[i] / 8.0f;
-    }
-    float radius = 0.0f;
-    for (const glm::vec3 &corner : corners)
-      radius = std::max(radius, glm::length(corner - center));
-    radius = std::ceil(radius * 16.0f) / 16.0f;
-
-    // The last one, where little moves that can be told, is drawn every other frame while the view hardly moves
-    const bool last = cascade == cascades - 1;
-    if (last && !m_capturing) {
-      FarCascade &far = m_farCascade;
-      const bool same = far.valid && far.radius == radius && far.split == sliceFar && far.lightDir == lightDir &&
-                        glm::length(center - far.center) < radius * 0.02f;
-      if (m_farCascadeEveryOther && same) {
-        far.valid = false; // drawn again the next time
-        shadow.matrices[cascade] = far.matrix;
-        shadow.splits[cascade] = sliceFar;
-        shadow.texels[cascade] = 2.0f * radius / size;
-        continue;
-      }
-    }
-    if (last)
-      m_farCascade.valid = false; // of a capture, the map is not this view's
-
-    // Looking along the light from just outside the sphere, pulled back further so casters up to
-    // SHADOW_CASTER_REACH beyond it still land in the map
-    const float reach = EngineConfig::SHADOW_CASTER_REACH * std::max(farPlane / EngineConfig::SHADOW_DISTANCE, 1.0f);
-    const glm::mat4 lightView = glm::lookAt(center - lightDir * (radius + reach), center, up);
-    glm::mat4 lightProjection = glm::ortho(-radius, radius, -radius, radius, 0.0f, 2.0f * radius + reach);
-
-    // Snap to whole texels: as the camera moves the map slides in texel steps instead of re-sampling the scene
-    // a fraction of a texel off each frame, which makes edges shimmer
-    const glm::vec4 origin = lightProjection * lightView * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
-    const glm::vec2 texelOrigin = glm::vec2(origin) * (size * 0.5f);
-    const glm::vec2 snap = (glm::round(texelOrigin) - texelOrigin) * (2.0f / size);
-    lightProjection[3][0] += snap.x;
-    lightProjection[3][1] += snap.y;
-
-    shadow.matrices[cascade] = lightProjection * lightView;
-    shadow.splits[cascade] = sliceFar;
-    shadow.texels[cascade] = 2.0f * radius / size;
-
-    m_renderer.beginShadowPass(cascade);
-    drawShadowCasters(depthShader, shadow.matrices[cascade], resourceSystem);
-    drawTerrainShadows(depthShader, shadow.matrices[cascade], m_shadowViewPos, componentManager, resourceSystem);
-    if (last && !m_capturing)
-      m_farCascade = {true, shadow.matrices[cascade], center, lightDir, radius, sliceFar};
-    mapNear = glm::mix(sliceFar, sliceNear, EngineConfig::SHADOW_CASCADE_BLEND);
-    sliceNear = sliceFar;
-  }
-  m_renderer.endShadowPass();
-  return shadow;
-}
-
-namespace {
-// 64-bit FNV-1a over raw bytes, then a final mix so nearby inputs spread over all bits
-uint64_t hashBytes(const void *data, size_t size, uint64_t hash = 1469598103934665603ull) {
-  const auto *bytes = static_cast<const unsigned char *>(data);
-  for (size_t i = 0; i < size; ++i) {
-    hash ^= bytes[i];
-    hash *= 1099511628211ull;
-  }
-  hash ^= hash >> 33;
-  hash *= 0xff51afd7ed558ccdull;
-  return hash ^ (hash >> 33);
-}
-} // namespace
-
-// The light's position and range, plus the mesh and matrix of every caster within range: everything the cube map
-// depends on. Casters are combined by addition, so the order the ECS lists them in does not matter.
-uint64_t RenderSystem::pointShadowSignature(const PointShadowCaster &light) const {
-  struct LightKey {
-    glm::vec3 position;
-    float range;
-  } lightKey{light.position, light.range};
-  uint64_t casters = 0;
-  uint32_t count = 0;
-  for (const ShadowCaster &caster : m_shadowCasters) {
-    if (glm::length(caster.center - light.position) > caster.radius + light.range)
-      continue;
-    uint64_t meshHash = hashBytes(&caster.meshHandle, sizeof(caster.meshHandle));
-    meshHash = hashBytes(&caster.level, sizeof(caster.level), meshHash); // another level, another silhouette
-    if (caster.joints && !caster.joints->empty()) // an animated pose changes the shadow without moving the model
-      meshHash = hashBytes(caster.joints->data(), caster.joints->size() * sizeof(glm::mat4), meshHash);
-    casters += hashBytes(&caster.model, sizeof(caster.model), meshHash);
-    ++count;
-  }
-  // Models with custom-shader parts: their shadow also depends on the shader's clock and on the values of the parts
-  // (an animated dissolve), so the cube map is drawn again whenever those change, which is every frame with a clock
-  // running
-  for (const CustomShadowCaster &caster : m_customShadowCasters) {
-    if (glm::length(caster.center - light.position) > caster.radius + light.range)
-      continue;
-    uint64_t meshHash = hashBytes(&caster.meshHandle, sizeof(caster.meshHandle));
-    meshHash = hashBytes(&caster.level, sizeof(caster.level), meshHash);
-    if (caster.joints && !caster.joints->empty())
-      meshHash = hashBytes(caster.joints->data(), caster.joints->size() * sizeof(glm::mat4), meshHash);
-    meshHash = hashBytes(&caster.model, sizeof(caster.model), meshHash);
-    meshHash = hashBytes(&m_shaderTime, sizeof(m_shaderTime), meshHash);
-    meshHash = hashBytes(&m_shadowViewPos, sizeof(m_shadowViewPos), meshHash);
-    for (const ShadowRange &range : caster.custom) {
-      const uint32_t shadowHandle = range.shader->shadowHandle;
-      meshHash = hashBytes(&shadowHandle, sizeof(shadowHandle), meshHash);
-      for (const auto &[name, param] : m_resourceSystemForSignature->getMaterial(range.material).getShaderParams()) {
-        const glm::vec4 value = shaderValueAsVec4(param.value);
-        meshHash = hashBytes(name.data(), name.size(), meshHash);
-        meshHash = hashBytes(&value, sizeof(value), meshHash);
-        meshHash = hashBytes(&param.texture, sizeof(param.texture), meshHash);
-      }
-    }
-    for (const ShadowRange &range : caster.plain)
-      meshHash = hashBytes(&range.indexStart, sizeof(range.indexStart), meshHash);
-    casters += meshHash;
-    ++count;
-  }
-  uint64_t signature = hashBytes(&lightKey, sizeof(lightKey));
-  signature = hashBytes(&casters, sizeof(casters), signature);
-  signature = hashBytes(&count, sizeof(count), signature);
-  return signature == 0 ? 1 : signature; // 0 means "nothing rendered yet"
-}
-
-void RenderSystem::renderPointShadows(ComponentManager &componentManager, ResourceSystem &resourceSystem,
-                                      TransformSystem &transformSystem, const std::vector<PointShadowCaster> &casters) {
-  m_pointShadowCount = static_cast<int>(casters.size());
-  m_pointShadowUpdates = 0;
-  if (casters.empty() || m_shadowShaderHandle == 0)
-    return;
-
-  gatherShadowCasters(componentManager, resourceSystem, transformSystem);
-  m_resourceSystemForSignature = &resourceSystem;
-  Shader &depthShader = resourceSystem.getShader(m_shadowShaderHandle);
-  bool rendering = false;
-  for (const PointShadowCaster &caster : casters) {
-    // Unchanged since this slot's cube map was rendered: keep it
-    const uint64_t signature =
-        pointShadowSignature(caster) ^ m_terrains.shadowHash(componentManager, caster.position, caster.range);
-    if (signature == m_pointShadowSignatures[caster.slot])
-      continue;
-    m_pointShadowSignatures[caster.slot] = signature;
-    ++m_pointShadowUpdates;
-    if (!rendering) {
-      depthShader.use();
-      rendering = true;
-    }
-
-    // The far plane is the light's range; the shader rebuilds the same depth from the distance to compare
-    const glm::mat4 projection = glm::perspective(glm::radians(90.0f), 1.0f, kPointShadowNear, caster.range);
-    for (int face = 0; face < 6; ++face) {
-      const glm::mat4 view =
-          glm::lookAt(caster.position, caster.position + kCubeFaceDirections[face], kCubeFaceUps[face]);
-      m_renderer.beginPointShadowFace(caster.slot, face);
-      drawShadowCasters(depthShader, projection * view, resourceSystem);
-      drawTerrainShadows(depthShader, projection * view, caster.position, componentManager, resourceSystem);
-    }
-  }
-  if (rendering)
-    m_renderer.endShadowPass();
-}
 
 int RenderSystem::drawLevel(const Model &model, const Mesh &mesh) const {
   if (m_capturing || !model.lod)
@@ -446,7 +35,7 @@ int RenderSystem::drawLevel(const Model &model, const Mesh &mesh) const {
 void RenderSystem::updateLods(ComponentManager &componentManager, ResourceSystem &resourceSystem,
                               TransformSystem &transformSystem, const glm::mat4 &view, const glm::mat4 &projection) {
   // Pixels that one unit across, at distance 1, takes on the render target (an orthographic view: at any distance)
-  const float pixelsPerUnit = 0.5f * static_cast<float>(m_renderer.getRenderHeight()) * projection[1][1];
+  const float pixelsPerUnit = 0.5f * static_cast<float>(m_renderer.renderSize().y) * projection[1][1];
   const bool orthographic = projection[3][3] == 1.0f;
   const glm::vec3 viewPos = glm::vec3(glm::inverse(view)[3]);
   const float threshold = kLodPixelThreshold * m_lodBias;
@@ -496,7 +85,7 @@ void RenderSystem::updateImpostors(ComponentManager &componentManager, ResourceS
   m_impostorModels.clear();
   const bool orthographic = projection[3][3] == 1.0f;
   const bool active = m_impostorsEnabled && m_lodBias > 0.0f && !orthographic;
-  const float pixelsPerUnit = 0.5f * static_cast<float>(m_renderer.getRenderHeight()) * projection[1][1];
+  const float pixelsPerUnit = 0.5f * static_cast<float>(m_renderer.renderSize().y) * projection[1][1];
   const glm::vec3 viewPos = glm::vec3(glm::inverse(view)[3]);
   const float limit = kImpostorPixels * m_lodBias;
   // Becomes one only when well under the limit, so one standing there does not change every frame
@@ -504,8 +93,7 @@ void RenderSystem::updateImpostors(ComponentManager &componentManager, ResourceS
   // Becoming one or no longer takes this long (see impostorFade); at once when the size is far past the limit (a cut
   // to another view, something new)
   constexpr float kFadeSeconds = 0.5f, kCutBelow = 0.75f, kCutAbove = 1.25f;
-  // A mesh this cheap is drawn as it is, and a camera this far below one sees what the pictures do not show
-  constexpr int kMinMeshTriangles = 128;
+  // A camera this far below one sees what the pictures do not show
   constexpr float kLowestView = -0.4f;
 
   componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
@@ -522,8 +110,8 @@ void RenderSystem::updateImpostors(ComponentManager &componentManager, ResourceS
     if (mesh.isSkinned())
       return;
     const bool always = model.impostor == ImpostorMode::Yes;
-    const int triangles = static_cast<int>(mesh.lodTriangles(drawLevel(model, mesh)));
-    if (!always && (triangles < kMinMeshTriangles || m_lightmaps.surfaceOf(entity).w >= 0.0f))
+    const uint32_t triangles = mesh.lodTriangles(drawLevel(model, mesh));
+    if (!always && (triangles < kMinImpostorTriangles || m_lightmaps.surfaceOf(entity).w >= 0.0f))
       return;
     const glm::mat4 modelMatrix = transformSystem.calculateModelMatrix(*transform);
     const glm::vec3 center = glm::vec3(modelMatrix * glm::vec4(mesh.getBoundsCenter(), 1.0f));
@@ -558,28 +146,8 @@ void RenderSystem::updateImpostors(ComponentManager &componentManager, ResourceS
 
   if (active && m_impostors.hasWanted()) {
     PROFILE_GPU("impostor pictures");
-    const uint32_t captureHandle = resourceSystem.litVariant(LitVariant::ImpostorCapture);
-    if (captureHandle)
-      m_impostors.captureWanted(resourceSystem.getShader(captureHandle), m_renderer, resourceSystem);
+    m_impostors.captureWanted(m_sceneShaders.get(SceneShader::ImpostorPictures), m_renderer, resourceSystem);
   }
-}
-
-void RenderSystem::rebuildRenderBatches(ComponentManager &componentManager, ResourceSystem &resourceSystem) {
-  m_renderBatches.clear();
-
-  componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
-    if (isHidden(componentManager, entity) || model.opacity < kSoftOpacityEnter)
-      return;
-
-    // One entry per shader the entity's parts use
-    for (size_t i = 0; i < model.materialHandles.size(); ++i) {
-      RenderBatch &batch = m_renderBatches[resourceSystem.getMaterial(model.materialHandles[i]).getShaderHandle()];
-      if (batch.empty() || batch.back() != entity)
-        batch.push_back(entity);
-    }
-  });
-
-  m_batchesDirty = false;
 }
 
 SkySlots resolveSkySlots(const std::vector<SkyCandidate> &areas, const SkySlots &previous) {
@@ -763,30 +331,35 @@ RenderSystem::~RenderSystem() {
   }
 }
 
-void RenderSystem::shutdownIbl() {
-  shutdownAreaSkyCache();
-  m_ibl.shutdown();
-}
-
-void RenderSystem::shutdownAreaSkyCache() {
-  for (auto &[path, entry] : m_areaSkyCache) {
+void RenderSystem::shutdown() {
+  for (auto &[path, entry] : m_areaSkyCache)
     if (entry.decodeFuture.valid())
       entry.decodeFuture.wait();
-    if (entry.prefiltered) {
-      glDeleteTextures(1, &entry.prefiltered);
-      entry.prefiltered = 0;
-    }
-  }
   m_areaSkyCache.clear();
-  if (!m_retiredAreaSkyTextures.empty())
-    glDeleteTextures(static_cast<GLsizei>(m_retiredAreaSkyTextures.size()), m_retiredAreaSkyTextures.data());
-  m_retiredAreaSkyTextures.clear();
   m_areaSkySceneId = -1;
   m_areaSkyScenePaths.clear();
   m_activeSlotAPath.clear();
   m_activeSlotBPath.clear();
   m_lastSkySlots = SkySlots{};
   m_lastSkyFadeTime = -1.0f;
+  m_skyboxPath.clear();
+  m_skyboxTexture = {};
+
+  m_sceneShaders = {};
+  m_depthPrepass.shutdown();
+  m_ssao.shutdown();
+  m_ssr.shutdown();
+  m_taa.shutdown();
+  m_fog.shutdown();
+  m_ibl.shutdown();
+  m_cubemaps.shutdown();
+  m_lightProbes.shutdown();
+  m_lightmaps.shutdown();
+  m_impostors.clear();
+  m_decals.shutdown();
+  m_terrains.shutdown();
+  m_occlusionDebugTexture.reset();
+  m_renderer.shutdown();
 }
 
 int RenderSystem::areaSkyCount(AreaSkyState state) const {
@@ -839,20 +412,12 @@ void RenderSystem::evictAreaSkyCache() {
     }
     if (victim == m_areaSkyCache.end())
       break;
-    // Deleted next frame: the cube map array may still name it until setSky runs later in this frame
-    if (victim->second.prefiltered)
-      m_retiredAreaSkyTextures.push_back(victim->second.prefiltered);
     m_areaSkyCache.erase(victim);
   }
 }
 
 void RenderSystem::updateAreaSkyCache(ResourceSystem &resourceSystem, bool gammaCorrect) {
   ++m_areaSkyFrame;
-  if (!m_retiredAreaSkyTextures.empty()) {
-    glDeleteTextures(static_cast<GLsizei>(m_retiredAreaSkyTextures.size()), m_retiredAreaSkyTextures.data());
-    m_retiredAreaSkyTextures.clear();
-  }
-
   // Advance 0.5 s appear fade for entries that became ready while the focus was in their blend zone
   const auto nowWall = std::chrono::steady_clock::now();
   float fadeDt = 0.0f;
@@ -881,7 +446,7 @@ void RenderSystem::updateAreaSkyCache(ResourceSystem &resourceSystem, bool gamma
     AreaSkyEntry entry;
     entry.state = AreaSkyState::Decoding;
     entry.lastUsedFrame = m_areaSkyFrame;
-    entry.panoramaTexture = resourceSystem.loadTexture(resolved);
+    entry.panorama = resourceSystem.loadTexture(resolved);
     m_areaSkyCache.emplace(resolved, std::move(entry));
   };
 
@@ -937,7 +502,7 @@ void RenderSystem::updateAreaSkyCache(ResourceSystem &resourceSystem, bool gamma
         waiting.push_back(path);
   int running = areaSkyDecodesInFlight();
   if (!waiting.empty() && running < kMaxAreaSkyDecodes) {
-    const int maxSize = TextureUploader::maxTextureSize();
+    const int maxSize = gpu::limits().maxTextureSize;
     for (const std::string &path : waiting) {
       if (running >= kMaxAreaSkyDecodes)
         break;
@@ -972,19 +537,13 @@ void RenderSystem::updateAreaSkyCache(ResourceSystem &resourceSystem, bool gamma
         entry.state = AreaSkyState::Failed;
       break;
     }
-    if (entry.prefiltered)
-      m_retiredAreaSkyTextures.push_back(entry.prefiltered);
-    entry.irradianceTexels = std::move(maps.irradianceTexels);
-    entry.prefiltered = maps.prefiltered;
+    entry.maps = std::move(maps);
     entry.gamma = gammaCorrect;
-    entry.revision = m_areaSkyNextRevision++;
     entry.state = AreaSkyState::Ready;
     entry.lastUsedFrame = m_areaSkyFrame;
     ++m_areaSkyBuildCount;
-    m_lastAreaSkyDecodeMs = decoded.decodeMs;
-    m_lastAreaSkyGpuMs = maps.gpuMs;
     if (rebuild) {
-      LOG_I("[Ibl] Area sky lighting from %s rebuilt for the gamma setting in %.1f ms", path.c_str(), maps.gpuMs);
+      LOG_I("[Ibl] Area sky lighting from %s rebuilt for the gamma setting", path.c_str());
       break;
     }
     bool inBlendZone = false;
@@ -996,8 +555,8 @@ void RenderSystem::updateAreaSkyCache(ResourceSystem &resourceSystem, bool gamma
     }
     const bool partOfLoad = m_areaSkySceneShownTime < kAreaSkyLoadWindow;
     entry.appear = inBlendZone && !partOfLoad ? 0.0f : 1.0f;
-    LOG_I("[Ibl] Area sky lighting from %s: decoded %dx%d in %.1f ms, maps made in %.1f ms", path.c_str(),
-          decoded.width, decoded.height, decoded.decodeMs, maps.gpuMs);
+    LOG_I("[Ibl] Area sky lighting from %s: decoded %dx%d in %.1f ms", path.c_str(), decoded.width, decoded.height,
+          decoded.decodeMs);
     evictAreaSkyCache();
     break;
   }
@@ -1034,7 +593,7 @@ void RenderSystem::renderPipeline(SystemManager &systemManager, ComponentManager
     return info ? info->path : std::string();
   };
   // The probes of the open scenes: their baked files are read now, and those with none are captured before this frame
-  // is drawn (the capture draws the scene itself, see drawPipeline)
+  // is drawn (the capture draws the scene itself)
   if (!m_bakedLightWaits) {
     PROFILE_SCOPE("cubemaps");
     m_cubemaps.update(componentManager, areaSkyPathAt);
@@ -1047,7 +606,7 @@ void RenderSystem::renderPipeline(SystemManager &systemManager, ComponentManager
     PROFILE_SCOPE("lightmaps");
     m_lightmaps.update(componentManager, systemManager.getSystem<ResourceSystem>());
   }
-  m_decals.update(componentManager, systemManager.getSystem<ResourceSystem>(), m_decalTime, m_decalSurfaces,
+  m_decals.update(componentManager, systemManager.getSystem<ResourceSystem>(), m_shaderTime, m_decalSurfaces,
                   m_decalRunning);
   m_lightProbes.updateFlickers(componentManager, m_shaderTime);
   m_lightmaps.updateFlickers(componentManager, m_shaderTime);
@@ -1073,8 +632,10 @@ void RenderSystem::renderPipeline(SystemManager &systemManager, ComponentManager
     }
   }
   if (captured)
-    m_cubemaps.update(componentManager, areaSkyPathAt); // the array, with what was captured
-  drawPipeline(systemManager, componentManager, nullptr);
+    m_cubemaps.update(componentManager, areaSkyPathAt);
+  if (m_preparedSamples != -1 && m_preparedSamples != m_renderer.getMsaa())
+    prepareSceneShaders(componentManager, systemManager.getSystem<ResourceSystem>());
+  Frame(*this, systemManager, componentManager, nullptr).draw();
 }
 
 void RenderSystem::bakeSky(ComponentManager &componentManager, bool gammaCorrect, LightBakeScene &scene) {
@@ -1090,15 +651,16 @@ void RenderSystem::bakeSky(ComponentManager &componentManager, bool gammaCorrect
   scene.skyColor = glm::vec3(sky->intensity * strength);
   scene.skyRotation = glm::radians(sky->rotation);
   scene.skySize = Ibl::kPrefilterSize;
-  GLint previous = 0;
-  glGetIntegerv(GL_TEXTURE_BINDING_CUBE_MAP, &previous);
-  glBindTexture(GL_TEXTURE_CUBE_MAP, m_ibl.prefiltered());
-  std::vector<glm::vec4> texels(static_cast<size_t>(scene.skySize) * scene.skySize);
   for (int face = 0; face < 6; ++face) {
-    glGetTexImage(GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, 0, GL_RGBA, GL_FLOAT, texels.data());
+    const std::vector<uint8_t> pixels = gpu::read(m_ibl.maps().prefiltered, 0, face); // half floats
+    std::vector<glm::vec4> texels(pixels.size() / sizeof(glm::u16vec4));
+    for (size_t i = 0; i < texels.size(); ++i) {
+      glm::u16vec4 halves;
+      std::memcpy(&halves, pixels.data() + i * sizeof(halves), sizeof(halves));
+      texels[i] = glm::unpackHalf(halves);
+    }
     scene.skyFaces[face].assign(texels.begin(), texels.end());
   }
-  glBindTexture(GL_TEXTURE_CUBE_MAP, static_cast<GLuint>(previous));
 }
 
 std::optional<ProbeData> RenderSystem::captureProbe(SystemManager &systemManager, ComponentManager &componentManager,
@@ -1118,69 +680,11 @@ std::optional<ProbeData> RenderSystem::captureProbe(SystemManager &systemManager
   capture.result.hash = probeHash(transform->position, *probe, capture.areaSkyPath);
   capture.result.resolution = capture.resolution;
   m_capturing = true;
-  drawPipeline(systemManager, componentManager, &capture);
+  Frame(*this, systemManager, componentManager, &capture).draw();
   m_capturing = false;
   if (!capture.ok)
     return std::nullopt;
   return std::move(capture.result);
-}
-
-void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &componentManager,
-                                ProbeCapture *capture) {
-  Frame(*this, systemManager, componentManager, capture).draw();
-}
-
-void RenderSystem::drawSkybox(ResourceSystem &resourceSystem, const glm::mat4 &view, const glm::mat4 &projection,
-                              bool gammaCorrect) {
-  if (!m_skyboxShader)
-    return;
-  const bool hasA = m_drawSky.modeA == 1 && m_drawSky.texA != 0;
-  const bool hasB = m_drawSky.blend > 0.0f && m_drawSky.modeB == 1 && m_drawSky.texB != 0;
-  if (!hasA && !hasB)
-    return;
-
-  // Wrapping around horizontally is right for a panorama, but not past the poles
-  if (hasA) {
-    glBindTexture(GL_TEXTURE_2D, m_drawSky.texA);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  }
-  if (hasB) {
-    glBindTexture(GL_TEXTURE_2D, m_drawSky.texB);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  }
-
-  Shader &shader = resourceSystem.getShader(m_skyboxShader);
-  shader.use();
-  const glm::mat4 rotationOnly = glm::mat4(glm::mat3(view));
-  shader.setMat4("inverseViewProjection", glm::inverse(projection * rotationOnly));
-  const GLuint fallbackTex = hasA ? m_drawSky.texA : m_drawSky.texB;
-  shader.setTex("skyTexture", hasA ? m_drawSky.texA : fallbackTex, 0);
-  shader.setTex("skyTextureB", hasB ? m_drawSky.texB : fallbackTex, 1);
-  shader.setInt("modeA", hasA ? 1 : 0);
-  shader.setInt("modeB", hasB ? 1 : 0);
-  shader.setFloat("intensity", m_drawSky.intensityA);
-  shader.setFloat("rotation", m_drawSky.rotationA);
-  shader.setFloat("intensityB", m_drawSky.intensityB);
-  shader.setFloat("rotationB", m_drawSky.rotationB);
-  shader.setVec3("clearColorA", m_drawSky.clearColor);
-  shader.setVec3("clearColorB", m_drawSky.clearColor);
-  shader.setFloat("skyBlend", m_drawSky.blend);
-  shader.setInt("gammaCorrect", gammaCorrect ? 1 : 0);
-  m_renderer.drawSkybox();
-}
-
-void RenderSystem::drawEditorGrid(ResourceSystem &resourceSystem, const glm::mat4 &view, const glm::mat4 &projection,
-                                  const glm::vec3 &cameraPos, bool gammaCorrect) {
-  if (!m_editorGridShader)
-    return;
-  Shader &shader = resourceSystem.getShader(m_editorGridShader);
-  shader.use();
-  const glm::mat4 viewProjection = projection * view;
-  shader.setMat4("viewProjection", viewProjection);
-  shader.setMat4("inverseViewProjection", glm::inverse(viewProjection));
-  shader.setVec3("cameraPos", cameraPos);
-  shader.setInt("gammaCorrect", gammaCorrect ? 1 : 0);
-  m_renderer.drawEditorGrid();
 }
 
 void RenderSystem::setTaaSharpness(float amount) {
@@ -1189,8 +693,7 @@ void RenderSystem::setTaaSharpness(float amount) {
 
 void RenderSystem::setSsrEnabled(bool enabled) {
   if (m_ssrEnabled && !enabled) {
-    m_ssr.shutdown();
-    m_depthPrepass.releaseSurface();
+    m_ssr.releaseReflections();
   }
   m_ssrEnabled = enabled;
 }
@@ -1198,103 +701,122 @@ void RenderSystem::setSsrEnabled(bool enabled) {
 void RenderSystem::setTaaEnabled(bool enabled) {
   if (m_taaEnabled && !enabled) {
     m_taa.shutdown();
-    m_renderer.postProcess().replaceScene(0);
+    m_renderer.postProcess().replaceScene({});
     m_ssr.invalidateHistory();
     m_drawnModels.clear();
-    m_beforeJointTexels.clear();
-    m_beforeJointOffsets.clear();
+    m_beforeJoints = {};
   }
   m_taaEnabled = enabled;
 }
 
 void RenderSystem::prepareSceneShaders(ComponentManager &componentManager, ResourceSystem &resourceSystem) {
-  bool hasBaked = !m_cubemaps.empty() || m_lightProbes.volumeCount() > 0 || !m_lightmaps.empty() || m_lightHeatMap;
-  if (!hasBaked) {
-    componentManager.forEachComponent<Cubemap>([&](Entity, Cubemap &) { hasBaked = true; });
-  }
-  if (!hasBaked) {
-    componentManager.forEachComponent<LightProbeVolume>([&](Entity, LightProbeVolume &v) {
-      if (!v.bakedPath.empty())
-        hasBaked = true;
-    });
-  }
-  if (!hasBaked) {
-    componentManager.forEachComponent<Lightmap>([&](Entity, Lightmap &lm) {
-      if (!lm.bakedPath.empty())
-        hasBaked = true;
-    });
-  }
-  const bool unbaked = !hasBaked;
+  m_preparedSamples = m_renderer.getMsaa();
+  // The passes a shader may draw in: the scene's, the depth alone (shadows, the prepass), the prepass that keeps the
+  // surfaces too, and the TAA's of what moved
+  const gpu::PipelineDesc scene = m_renderer.postProcess().sceneFormats();
+  gpu::PipelineDesc depth, surfaces, motion;
+  depth.depth = surfaces.depth = gpu::Format::Depth;
+  surfaces.colors[0] = gpu::Format::RGBA16F;
+  motion.colors[0] = gpu::Format::RG16F;
+  bool reflections = false, air = false, panorama = false;
+  componentManager.forEachComponent<Skybox>([&](Entity, Skybox &sky) {
+    reflections = reflections || (m_ssrEnabled && sky.ssrEnabled);
+    air = air || sky.volumetricFog.density > 0.0f;
+    panorama = panorama || !sky.path.empty();
+  });
+  const gpu::PipelineDesc &prepass = reflections ? surfaces : depth;
+  const bool smooth = scene.samples > 1;
+  const auto prepare = [](const Shader &shader, gpu::PipelineDesc desc, gpu::Blend blend = gpu::Blend::None,
+                          bool coverage = false, gpu::Topology topology = gpu::Topology::Triangles) {
+    desc.blends[0] = blend;
+    desc.alphaToCoverage = coverage;
+    desc.topology = topology;
+    shader.prepare(desc);
+  };
 
-  const uint32_t baseHandle = resourceSystem.litVariant(LitVariant::Base, false);
-  const uint32_t maskHandle = resourceSystem.litVariant(LitVariant::AlphaMask, false);
-  bool needNoBakedBase = false;
-  bool needNoBakedMask = false;
-  bool needImpostor = false;
-  std::vector<uint32_t> transparentShaders;
-
+  // Each way a surface is drawn, once: which it is, whether its material's alpha cuts it out, whether it blends
+  std::set<std::tuple<uint32_t, bool, bool>> looks;
+  bool impostors = false;
   componentManager.forEachComponent<Model>([&](Entity, Model &model) {
-    // The same models updateImpostors may turn into pictures when far: forced ones, and Auto ones with LOD on a static
-    // mesh of at least 128 triangles (kMinMeshTriangles there; the full mesh here, so this may compile one too many)
-    if (model.impostor == ImpostorMode::Yes)
-      needImpostor = true;
-    else if (!needImpostor && model.impostor == ImpostorMode::Auto && model.lod) {
+    // The same models updateImpostors may turn into pictures when far (by the full mesh here: maybe one too many)
+    if (!impostors && model.impostor != ImpostorMode::No) {
       const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
-      needImpostor = !mesh.isSkinned() && mesh.lodTriangles(0) >= 128;
+      impostors = model.impostor == ImpostorMode::Yes ||
+                  (model.lod && !mesh.isSkinned() && mesh.lodTriangles(0) >= kMinImpostorTriangles);
     }
-    for (uint32_t matHandle : model.materialHandles) {
-      const Material &mat = resourceSystem.getMaterial(matHandle);
-      const uint32_t sh = mat.getShaderHandle();
-      if (unbaked) {
-        if (sh == baseHandle)
-          needNoBakedBase = true;
-        else if (sh == maskHandle)
-          needNoBakedMask = true;
-      }
-      const bool transparent =
-          mat.getAlphaMode() == AlphaMode::Blend || mat.getBaseColorFactor().a < 1.0f || model.opacity < 1.0f;
-      if (transparent && (mat.screenReflections() || mat.getRefraction() > 0.0f)) {
-        if (std::find(transparentShaders.begin(), transparentShaders.end(), sh) == transparentShaders.end())
-          transparentShaders.push_back(sh);
-      }
+    for (uint32_t handle : model.materialHandles) {
+      const Material &material = resourceSystem.getMaterial(handle);
+      const AlphaMode mode = material.getAlphaMode();
+      const bool blends = mode == AlphaMode::Blend || model.opacity < kSoftOpacityEnter;
+      looks.emplace(material.getSurface(), mode == AlphaMode::Mask, blends);
     }
   });
-  componentManager.forEachComponent<FarModel>([&](Entity, FarModel &) { needImpostor = true; });
+  componentManager.forEachComponent<FarModel>([&](Entity, FarModel &) { impostors = true; });
+  impostors = impostors && m_impostorsEnabled;
+  if (impostors) // they show through each other as one becomes the other
+    for (const auto &look : std::set(looks))
+      looks.emplace(std::get<0>(look), std::get<1>(look), true);
 
-  if (needNoBakedBase)
-    resourceSystem.litVariant(LitVariant::NoBakedBase, false);
-  if (needNoBakedMask)
-    resourceSystem.litVariant(LitVariant::NoBakedAlphaMask, false);
-
-  bool hasTerrain = false;
-  componentManager.forEachComponent<Terrain>([&](Entity, Terrain &) { hasTerrain = true; });
-  if (hasTerrain)
-    resourceSystem.litVariant(unbaked ? LitVariant::NoBakedTerrain : LitVariant::Terrain, false);
-
-  bool hasDecal = !m_decals.batches().empty();
-  if (!hasDecal)
-    componentManager.forEachComponent<Decal>([&](Entity, Decal &) { hasDecal = true; });
-  if (hasDecal)
-    resourceSystem.litVariant(unbaked ? LitVariant::NoBakedDecal : LitVariant::Decal, false);
-
-  m_impostorsExpected = needImpostor;
-  if (needImpostor && m_impostorsEnabled) {
-    resourceSystem.litVariant(LitVariant::ImpostorCapture, false);
-    resourceSystem.litVariant(unbaked ? LitVariant::NoBakedImpostor : LitVariant::Impostor, false);
+  for (const auto &[surface, cutOut, blends] : looks) {
+    const uint32_t drawnAs = surface; // a lambda cannot capture a structured binding in C++17
+    const auto shaderOf = [&, drawnAs](SurfacePass pass) -> const Shader & {
+      return resourceSystem.surfaceShader(drawnAs, pass);
+    };
+    const CustomShader *custom = resourceSystem.customShader(surface);
+    prepare(shaderOf(SurfacePass::Depth), depth);
+    if (m_taaEnabled)
+      prepare(shaderOf(SurfacePass::Motion), motion);
+    if (blends) {
+      prepare(shaderOf(cutOut ? SurfacePass::LitCutOut : SurfacePass::Transparent), scene, gpu::Blend::Alpha);
+      continue;
+    }
+    if (reflections || cutOut || (custom && custom->code.cutsHoles))
+      prepare(shaderOf(cutOut ? SurfacePass::PrepassCutOut : SurfacePass::Prepass), prepass);
+    if (cutOut && surface == 0 && m_cutOutDepthFirst) {
+      prepare(shaderOf(SurfacePass::PrepassCutOut), scene, gpu::Blend::Off, smooth);
+      prepare(shaderOf(SurfacePass::Lit), scene);
+    } else {
+      prepare(shaderOf(cutOut ? SurfacePass::LitCutOut : SurfacePass::Lit), scene, gpu::Blend::None,
+              smooth && (cutOut || (custom && custom->code.cutout)));
+    }
   }
 
-  for (uint32_t sh : transparentShaders)
-    resourceSystem.transparentVariantOf(sh, unbaked, false);
-
-  if (m_fogQuality != VolumetricFogQuality::Off) {
-    bool hasVolumetricFog = false;
-    componentManager.forEachComponent<Skybox>([&](Entity, Skybox &sky) {
-      if (sky.volumetricFog.density > 0.0f)
-        hasVolumetricFog = true;
-    });
-    if (hasVolumetricFog)
-      m_fog.ensureShaders(false);
+  const auto any = [&](auto kind) {
+    bool found = false;
+    componentManager.forEachComponent<decltype(kind)>([&](Entity, auto &) { found = true; });
+    return found;
+  };
+  if (any(Skybox()))
+    prepare(m_sceneShaders.get(SceneShader::Sky), scene);
+  if (any(Terrain())) {
+    prepare(m_sceneShaders.get(SceneShader::Terrain), scene);
+    prepare(m_sceneShaders.get(SceneShader::TerrainDepth), depth);
+    if (reflections)
+      prepare(m_sceneShaders.get(SceneShader::TerrainPrepass), prepass);
   }
+  componentManager.forEachComponent<Decal>([&](Entity, Decal &decal) {
+    const bool multiply = decal.blend == DecalBlend::Multiply;
+    prepare(m_sceneShaders.get(multiply ? SceneShader::DecalMultiply : SceneShader::Decal), scene,
+            multiply ? gpu::Blend::Multiply : gpu::Blend::Alpha);
+  });
+  if (impostors) {
+    const Shader &impostor = m_sceneShaders.get(SceneShader::Impostor);
+    prepare(impostor, scene, gpu::Blend::None, smooth, gpu::Topology::TriangleStrip);
+    prepare(impostor, scene, gpu::Blend::Alpha, false, gpu::Topology::TriangleStrip);
+    prepare(m_sceneShaders.get(SceneShader::ImpostorPrepass), prepass, gpu::Blend::None, false,
+            gpu::Topology::TriangleStrip);
+    m_impostors.prepare(m_sceneShaders.get(SceneShader::ImpostorPictures));
+  }
+  if (panorama || any(Cubemap()))
+    m_ibl.ensureShaders();
+  if (m_taaEnabled)
+    m_taa.ensureShaders();
+  if (reflections)
+    m_ssr.ensureShaders();
+  if (m_ssaoEnabled)
+    m_ssao.ensureShaders(m_ssaoSettings.method);
+  if (air && m_fogQuality != VolumetricFogQuality::Off)
+    m_fog.ensureShaders();
 }
 
 void RenderSystem::setVolumetricFogQuality(VolumetricFogQuality quality) {
@@ -1302,142 +824,3 @@ void RenderSystem::setVolumetricFogQuality(VolumetricFogQuality quality) {
     m_fog.shutdown();
   m_fogQuality = quality;
 }
-
-bool RenderSystem::movedSinceLastFrame(Entity entity, const glm::mat4 &model, int jointOffset, InstanceData &motion,
-                                       bool alwaysMoving) {
-  DrawnModel &drawn = m_drawnModels[entity];
-  if (drawn.frame != m_taa.frame()) { // else another of its parts asked already
-    drawn.knownBefore = drawn.frame == m_taa.frame() - 1 && m_taa.hasHistory();
-    drawn.before = drawn.now;
-    drawn.now = model;
-    drawn.frame = m_taa.frame();
-    drawn.countedMoving = false;
-  }
-  if (!drawn.knownBefore)
-    return false;
-  int beforeJoints = -1;
-  if (jointOffset >= 0)
-    if (const auto found = m_beforeJointOffsets.find(entity); found != m_beforeJointOffsets.end())
-      beforeJoints = found->second;
-  if (!alwaysMoving && drawn.before == model && beforeJoints < 0)
-    return false;
-  motion.model = model;
-  motion.normal = glm::mat3(drawn.before); // motion.vert's own use of these
-  motion.lightmap = glm::vec4(glm::vec3(drawn.before[3]), static_cast<float>(beforeJoints));
-  motion.jointOffset = jointOffset;
-  if (!drawn.countedMoving) {
-    drawn.countedMoving = true;
-    ++m_movingModels;
-  }
-  return true;
-}
-
-// The models that moved since the last frame, into the picture of it that the temporal antialiasing reads
-void RenderSystem::drawMotion(ResourceSystem &resourceSystem, GLuint sceneDepth) {
-  if (!m_beforeJointTexels.empty())
-    m_taa.beforeJoints().upload(m_beforeJointTexels);
-  else
-    m_taa.beforeJoints(); // a texture is on its unit all the same
-  GLint polygonMode[2] = {GL_FILL, GL_FILL};
-  glGetIntegerv(GL_POLYGON_MODE, polygonMode);
-  glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-  m_renderer.setFaceCulling(false);
-  const GLuint whiteTexture = resourceSystem.getMaterial(0).getEmission();
-  uint32_t boundMotionShader = 0; // 0: Taa's plain motion program, already bound by beginMotion
-  m_instanceItems.swap(m_movingItems);
-  drawInstanceRuns(
-      [](const InstanceItem &a, const InstanceItem &b) {
-        return a.meshHandle == b.meshHandle && a.indexStart == b.indexStart && a.indexCount == b.indexCount &&
-               a.materialHandle == b.materialHandle && a.probes == b.probes;
-      },
-      [&](const InstanceItem &first, int count) {
-        if (first.probes != boundMotionShader) {
-          if (first.probes == 0)
-            m_taa.useMotionShader();
-          else
-            m_taa.configureMotionShader(resourceSystem.getShader(first.probes), sceneDepth, m_shaderTime,
-                                        m_beforeShaderTime);
-          boundMotionShader = first.probes;
-        }
-        if (first.probes != 0) {
-          const Material &material = resourceSystem.getMaterial(first.materialHandle);
-          if (const CustomShader *custom = resourceSystem.customShaderForHandle(material.getShaderHandle()))
-            applyShaderParams(resourceSystem.getShader(first.probes), material, *custom, whiteTexture);
-        }
-        m_renderer.drawIndexRangeInstanced(resourceSystem.getMesh(first.meshHandle), first.indexStart, first.indexCount,
-                                           count);
-      });
-  m_renderer.setFaceCulling(true);
-  glPolygonMode(GL_FRONT_AND_BACK, static_cast<GLenum>(polygonMode[0]));
-}
-
-int RenderSystem::jointOffsetOf(Entity entity) const {
-  if (m_jointOffsets.empty())
-    return -1;
-  const auto found = m_jointOffsets.find(entity);
-  return found == m_jointOffsets.end() ? -1 : found->second;
-}
-
-// Every pose a skinned model is drawn with this frame, as rows of affine matrices in the renderer's joint buffer. Done
-// once before the first pass, so the depth prepass, the lit pass, the shadow cascades and the point shadow faces all
-// read the same data. Entities in the rest pose share the mesh's own matrices, which take one slot; so does anything
-// else that is handed the same pose.
-void RenderSystem::gatherJoints(ComponentManager &componentManager, ResourceSystem &resourceSystem) {
-  m_jointOffsets.clear();
-  m_jointSlots.clear();
-  m_meshJointSlots.clear();
-  m_jointTexels.clear();
-  if (!m_animation)
-    return;
-
-  JointBuffer &buffer = m_renderer.jointBuffer();
-  const int limit = buffer.maxJoints();
-  int used = 0;
-  // The slot of a pose, adding it when it is new and fits; -1 when it does not fit
-  auto place = [&](const std::vector<glm::mat4> *pose, uint32_t meshHandle) {
-    const auto [slot, isNew] = m_jointSlots.try_emplace(pose, -1);
-    if (!isNew)
-      return slot->second;
-    const int count = static_cast<int>(pose->size());
-    if (used + count > limit)
-      return -1;
-    slot->second = used;
-    used += count;
-    for (const glm::mat4 &matrix : *pose)
-      JointBuffer::appendJoint(m_jointTexels, matrix);
-    m_meshJointSlots.try_emplace(meshHandle, slot->second);
-    return slot->second;
-  };
-
-  componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
-    if (isHidden(componentManager, entity))
-      return;
-    const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
-    if (!mesh.isSkinned())
-      return;
-    const std::vector<glm::mat4> *pose = m_animation->getJointMatrices(entity);
-    if (!pose || pose->empty())
-      return;
-    int offset = place(pose, model.meshHandle);
-    if (offset < 0) {
-      // The buffer is full: this model is drawn in the mesh's rest pose, or in the pose of another one of its mesh
-      if (!m_jointOverflowWarned) {
-        m_jointOverflowWarned = true;
-        LOG_W("[Render] More than %d joints in one frame do not fit the joint buffer: the models that do not fit are "
-              "drawn in the rest pose (or another model's pose)",
-              limit);
-      }
-      offset = place(&mesh.getAnimation()->restJointMatrices, model.meshHandle);
-      if (offset < 0) {
-        const auto first = m_meshJointSlots.find(model.meshHandle);
-        offset = first == m_meshJointSlots.end() ? -1 : first->second;
-      }
-    }
-    if (offset >= 0)
-      m_jointOffsets[entity] = offset;
-  });
-  if (!m_jointTexels.empty())
-    buffer.upload(m_jointTexels);
-}
-
-Renderer &RenderSystem::getRenderer() { return m_renderer; }

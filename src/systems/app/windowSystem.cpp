@@ -1,15 +1,19 @@
 
-// Window system implementation for managing the SDL window, OpenGL context, and handling window-related events
+// Window system implementation for managing the SDL window, starting the GPU layer in it, and window-related events
 
 #include "systems/app/windowSystem.h"
 #include "foundation/config.h"
+#include "foundation/fileCache.h"
 #include "foundation/logger.h"
+#include "gpu/gpu.h"
+#include "rendering/renderer.h"
+#include "rendering/resources/shaderCache.h"
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_vulkan.h>
 #include <algorithm>
 #include <stb_image/stb_image.h>
 
-WindowSystem::WindowSystem(float screenWidth, float screenHeight) : m_window(nullptr), m_glContext(nullptr) {
-  initialize(screenWidth, screenHeight);
-}
+WindowSystem::WindowSystem(float screenWidth, float screenHeight) { initialize(screenWidth, screenHeight); }
 
 bool WindowSystem::initialize(float screenWidth, float screenHeight) {
   if (s_unattended)
@@ -19,23 +23,13 @@ bool WindowSystem::initialize(float screenWidth, float screenHeight) {
     return false;
   }
 
-  // Request OpenGL 4.1 Core Profile (maximum supported on macOS)
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-#ifdef __APPLE__
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
-#endif
-
   // Hidden until Engine::run has put it where it was last time (show), so it never opens at one size to jump to another
-  SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN;
+  SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN;
   if (s_highDensity)
     flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
-  m_window = SDL_CreateWindow("Keep", static_cast<int>(screenWidth), static_cast<int>(screenHeight), flags);
-  if (!m_window) {
-    LOG_E("[Window System] Failed to create the window: %s", SDL_GetError());
+  m_window = createWindow("Keep", static_cast<int>(screenWidth), static_cast<int>(screenHeight), flags);
+  if (!m_window)
     return false;
-  }
   setIcon(m_window);
 
   // Where window units are pixels on a scaled display (Windows at 150 %), the default size would be a small window
@@ -52,45 +46,53 @@ bool WindowSystem::initialize(float screenWidth, float screenHeight) {
     SDL_SetWindowPosition(m_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
   }
 
-  m_glContext = SDL_GL_CreateContext(m_window);
-  if (!m_glContext) {
-    LOG_E("[Window System] Failed to create the OpenGL context: %s", SDL_GetError());
+  if (!startGpu(m_window, m_vsync))
     return false;
-  }
-
-  if (!gladLoadGLLoader((GLADloadproc)SDL_GL_GetProcAddress)) {
-    LOG_E("[Window System] Failed to initialize GLAD.");
-    return false;
-  }
-
-  glEnable(GL_DEPTH_TEST);
-  glEnable(GL_CULL_FACE);
-  glCullFace(GL_BACK);
-  glFrontFace(GL_CCW);
-  SDL_GL_SetSwapInterval(m_vsync ? 1 : 0);
   SDL_SetWindowRelativeMouseMode(m_window, true);
 
   m_ready = true;
   return true;
 }
 
-void WindowSystem::onResize(int newWidth, int newHeight, Renderer &renderer) {
-  renderer.setViewportSize(newWidth, newHeight);
+SDL_Window *WindowSystem::createWindow(const char *title, int width, int height, SDL_WindowFlags flags) {
+  // SDL has to make the window for the same Vulkan that the GPU layer starts. Without one the window still opens, for
+  // startGpu to say what is missing.
+  if (SDL_Vulkan_LoadLibrary(gpu::libraryPath()))
+    flags |= SDL_WINDOW_VULKAN;
+  SDL_Window *window = SDL_CreateWindow(title, width, height, flags);
+  if (!window)
+    LOG_E("[Window System] Failed to create the window: %s", SDL_GetError());
+  return window;
 }
 
+bool WindowSystem::startGpu(SDL_Window *window, bool vsync) {
+  gpu::StartOptions options;
+  options.window = window;
+  options.vsync = vsync;
+  options.validation = s_validation;
+  gpu::setPipelineCachePath(ShaderCache::enabled() ? FileCache::cacheRoot() + "pipelines.bin" : std::string());
+  if (gpu::start(options))
+    return true;
+  if (!s_unattended) {
+    const std::string message = gpu::startError() + ".\n\nIt needs a graphics card and a driver with Vulkan 1.3"
+#ifdef __APPLE__
+                                                    " (a Mac with Apple silicon, on macOS 26 or newer)"
+#endif
+                                                    ".";
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Keep", message.c_str(), window);
+  }
+  return false;
+}
+
+void WindowSystem::onResize(Renderer &renderer) { renderer.setScreenSize(gpu::screenSize()); }
+
 SDL_Window *WindowSystem::getWindow() const { return m_window; }
-SDL_GLContext WindowSystem::getContext() const { return m_glContext; }
 
 void WindowSystem::setVSync(bool enabled) {
   if (enabled == m_vsync)
     return;
-  if (SDL_GL_SetSwapInterval(enabled ? 1 : 0)) {
-    m_vsync = enabled;
-    m_vsyncRefused = false;
-  } else if (!m_vsyncRefused) {
-    m_vsyncRefused = true; // asked for again every frame: once is enough to say (a display without it, like xvfb's)
-    LOG_W("[Window System] Failed to set vsync: %s", SDL_GetError());
-  }
+  m_vsync = enabled;
+  gpu::setVsync(enabled);
 }
 
 void WindowSystem::setCursor(bool boolean) { SDL_SetWindowRelativeMouseMode(m_window, boolean); }

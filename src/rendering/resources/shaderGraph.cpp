@@ -243,20 +243,19 @@ bool validName(const std::string &name) {
       return false;
   if (name.rfind("gl_", 0) == 0 || name.rfind("sg_", 0) == 0 || name.find("__") != std::string::npos)
     return false;
+  // A field of `struct Params`: whatever is not a word of the language or a type
   static const std::set<std::string> reserved = {
-      "time", "s", "v", "surface", "vertex", "cutBelow", "Surface", "VertexData", "uniform", "float", "int", "bool",
-      "vec2", "vec3", "vec4", "mat3", "mat4", "sampler2D", "if", "else", "for", "while", "return", "discard", "in",
-      "out", "inout", "const", "true", "false", "void", "struct", "texture", "textureLod", "main", "uv", "normal",
-      // GLSL words and the built-in functions the nodes call
-      "layout", "flat", "smooth", "noperspective", "centroid", "highp", "mediump", "lowp", "precision", "break",
-      "continue", "do", "switch", "case", "default", "uint", "double", "ivec2", "ivec3", "ivec4", "bvec2", "bvec3",
-      "bvec4", "mat2", "samplerCube", "sampler2DArray", "abs", "sign", "floor", "ceil", "fract", "mod", "min", "max",
-      "clamp", "mix", "step", "smoothstep", "pow", "exp", "exp2", "log", "log2", "sqrt", "sin", "cos", "tan", "asin",
-      "acos", "atan", "dot", "cross", "length", "distance", "normalize", "reflect", "refract", "fwidth", "dFdx", "dFdy",
-      // what the lit, shadow and preview shaders declare around the injected code
-      "model", "view", "projection", "viewProjection", "viewPos", "FragPos", "Normal", "TexCoords", "Tangent",
-      "FragColor", "diffuseMap", "normalMap", "metallicRoughnessMap", "occlusionMap", "emissionMap", "heightMap",
-      "alphaToCoverage", "cutCoverage", "toLinear", "PI"};
+      "uniform",   "float",     "int",           "bool",           "uint",    "double", "half",
+      "vec2",      "vec3",      "vec4",          "ivec2",          "ivec3",   "ivec4",  "uvec2",
+      "uvec3",     "uvec4",     "bvec2",         "bvec3",          "bvec4",   "mat2",   "mat3",
+      "mat4",      "sampler2D", "samplerCube",   "sampler2DArray", "image2D", "buffer", "shared",
+      "if",        "else",      "for",           "while",          "do",      "switch", "case",
+      "default",   "break",     "continue",      "return",         "discard", "in",     "out",
+      "inout",     "const",     "true",          "false",          "void",    "struct", "layout",
+      "flat",      "smooth",    "noperspective", "centroid",       "sample",  "patch",  "varying",
+      "attribute", "invariant", "precise",       "highp",          "mediump", "lowp",   "precision",
+      "input",     "output",    "common",        "partition",      "active",  "filter", "Texture",
+      "Params",    "Surface",   "VertexData"};
   return !reserved.count(name);
 }
 
@@ -269,13 +268,13 @@ struct Compiler {
   bool usesNoise = false;
   bool usesTime = false;
 
-  struct Uniform {
+  struct Parameter {
     std::string kind; // "parameter" or "texture"
     int size = 0;
     glm::vec4 value{0.0f};
   };
-  std::map<std::string, Uniform> uniforms; // by name, in name order
-  std::vector<std::string> uniformOrder;
+  std::map<std::string, Parameter> parameters; // by name, in name order
+  std::vector<std::string> parameterOrder;
 
   std::map<int, int> sizeMemo;
 
@@ -323,14 +322,14 @@ struct Compiler {
     return outputSize(node, port, visiting);
   }
 
-  bool addUniform(const ShaderGraphNode &node, const std::string &kind, int size) {
+  bool addParameter(const ShaderGraphNode &node, const std::string &kind, int size) {
     if (!validName(node.name))
       return fail("\"" + node.name + "\" cannot be a " + kind +
-                      " name: use letters, digits and _, starting with a letter (not a GLSL word or time)",
+                      " name: use letters, digits and _, starting with a letter (not a GLSL word)",
                   node.id);
-    auto [it, added] = uniforms.try_emplace(node.name, Uniform{kind, size, node.value});
+    auto [it, added] = parameters.try_emplace(node.name, Parameter{kind, size, node.value});
     if (added) {
-      uniformOrder.push_back(node.name);
+      parameterOrder.push_back(node.name);
       return true;
     }
     if (it->second.kind != kind || it->second.size != size)
@@ -436,14 +435,14 @@ struct Compiler {
     else if (k == "color")
       outs = {literal(node.value, 4)};
     else if (k == "parameter") {
-      if (!addUniform(node, "parameter", paramSize(node.option)))
+      if (!addParameter(node, "parameter", paramSize(node.option)))
         return false;
-      outs = {node.name};
+      outs = {"params." + node.name};
     } else if (k == "texture") {
-      if (!addUniform(node, "texture", 0))
+      if (!addParameter(node, "texture", 0))
         return false;
-      define(4,
-             pixel ? "texture(" + node.name + ", " + in[0] + ")" : "textureLod(" + node.name + ", " + in[0] + ", 0.0)");
+      define(4, pixel ? "texture(params." + node.name + ", " + in[0] + ")"
+                      : "textureLod(params." + node.name + ", " + in[0] + ", 0.0)");
       outs = {t, t + ".rgb", t + ".r", t + ".g", t + ".b", t + ".a"};
     } else if (k == "add")
       define(n, "(" + in[0] + " + " + in[1] + ")");
@@ -809,13 +808,6 @@ ShaderGraphCompile compileShaderGraph(const ShaderGraph &graph, const std::strin
     if (compiler.input(vertex, *output, kVertexOffset, 3, expr))
       offset = "    v.position += " + expr + ";\n";
   }
-  if (compiler.error.empty()) {
-    int textures = 0;
-    for (const auto &[name, uniform] : compiler.uniforms)
-      textures += uniform.kind == "texture";
-    if (textures > 4)
-      compiler.fail("The graph uses " + std::to_string(textures) + " textures; at most 4", 0);
-  }
   if (!compiler.error.empty()) {
     result.error = compiler.error;
     result.errorNode = compiler.errorNode;
@@ -831,13 +823,15 @@ ShaderGraphCompile compileShaderGraph(const ShaderGraph &graph, const std::strin
     code += "#pragma blend\n";
   if (!graph.castShadows)
     code += "#pragma noshadow\n";
-  for (const std::string &name : compiler.uniformOrder) {
-    const Compiler::Uniform &uniform = compiler.uniforms[name];
-    if (uniform.kind == "texture")
-      code += "uniform sampler2D " + name + ";\n";
-    else
-      code += std::string("uniform ") + typeName(uniform.size) + " " + name + " = " +
-              literal(uniform.value, uniform.size) + ";\n";
+  if (!compiler.parameterOrder.empty()) {
+    std::string fields, defaults;
+    for (const std::string &name : compiler.parameterOrder) {
+      const Compiler::Parameter &parameter = compiler.parameters[name];
+      const bool texture = parameter.kind == "texture";
+      fields += std::string("    ") + (texture ? "Texture" : typeName(parameter.size)) + " " + name + ";\n";
+      defaults += (defaults.empty() ? "" : ", ") + (texture ? "white" : literal(parameter.value, parameter.size));
+    }
+    code += "struct Params {\n" + fields + "};\nconst Params defaults = Params(" + defaults + ");\n";
   }
   if (compiler.usesNoise)
     code += "float sg_hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n"

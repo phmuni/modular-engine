@@ -1,10 +1,13 @@
 // Dissolve: a noise threshold eats the model away, and a glowing edge burns along the cut. Animate `dissolve` from 0
 // (whole) to 1 (gone) from a script: entity:setShaderParam("dissolve", amount).
 
-uniform float dissolve = 0.4;
-uniform float noiseScale = 5.0;
-uniform float edgeWidth = 0.08;
-uniform vec3 edgeColor = vec3(1.0, 0.45, 0.1);
+struct Params {
+    float dissolve;
+    float noiseScale;
+    float edgeWidth;
+    vec3 edgeColor;
+};
+const Params defaults = Params(0.4, 5.0, 0.08, vec3(1.0, 0.45, 0.1));
 
 float hash(vec3 p) {
     p = fract(p * 0.3183099 + 0.1);
@@ -23,8 +26,8 @@ float noise(vec3 x) {
 }
 
 void surface(inout Surface s) {
-    float n = noise(s.worldPos * noiseScale);
-    cutBelow(n, dissolve); // a discard, or a smooth edge when antialiasing is on
-    float edge = 1.0 - smoothstep(dissolve, dissolve + edgeWidth, n);
-    s.emission += edgeColor * edge * 3.0;
+    float n = noise(s.worldPos * params.noiseScale);
+    cutBelow(n, params.dissolve); // a discard, or a smooth edge when antialiasing is on
+    float edge = 1.0 - smoothstep(params.dissolve, params.dissolve + params.edgeWidth, n);
+    s.emission += params.edgeColor * edge * 3.0;
 }

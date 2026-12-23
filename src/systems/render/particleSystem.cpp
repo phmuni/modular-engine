@@ -6,10 +6,6 @@
 #include "components/hidden.h"
 #include "components/transform.h"
 #include "foundation/random.h"
-#include "rendering/resources/shader.h"
-#include "systems/app/cameraSystem.h"
-#include "systems/render/renderSystem.h"
-#include "systems/render/resourceSystem.h"
 #include <cmath>
 #include <glm/gtc/constants.hpp>
 #include <random>
@@ -255,99 +251,57 @@ bool ParticleSystem::anyVisible() {
   return any;
 }
 
-void ParticleSystem::render(SystemManager &systemManager) {
-  auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
-  auto &renderer = systemManager.getSystem<RenderSystem>().getRenderer();
-
-  Entity camEntity = cameraSystem.getActiveCamera();
-  if (camEntity == -1)
+void ParticleSystem::draw(Renderer &renderer, uint64_t pass, float scale) {
+  if (!m_shader)
+    m_shader.emplace("particle.vert", "particle.frag");
+  if (!m_shader->isValid())
     return;
-
-  const auto &cam = m_componentManager.get<Camera>(camEntity);
-  glm::mat4 view = cameraSystem.getViewMatrix(cam);
-  glm::mat4 projection = cameraSystem.getProjectionMatrix(cam);
-
-  // Reused every frame, so steady-state rendering does not allocate
-  auto &additiveVertices = m_additiveVertices;
-  auto &alphaVertices = m_alphaVertices;
-  additiveVertices.clear();
-  alphaVertices.clear();
-
-  size_t additiveCount = 0;
-  size_t alphaCount = 0;
-  m_componentManager.forEachComponent<ParticleEmitter>([&](Entity entity, ParticleEmitter &emitter) {
-    if (!m_componentManager.has<Hidden>(entity))
-      (emitter.additiveBlending ? additiveCount : alphaCount) += emitter.particles.size();
-  });
-  additiveVertices.reserve(additiveCount);
-  alphaVertices.reserve(alphaCount);
-
-  m_componentManager.forEachComponent<ParticleEmitter>([&](Entity entity, ParticleEmitter &emitter) {
-    if (m_componentManager.has<Hidden>(entity))
-      return; // not drawn, as the rest of the entity; its particles live on
-    auto &target = emitter.additiveBlending ? additiveVertices : alphaVertices;
-    for (const auto &p : emitter.particles) {
-      if (p.life > 0.0f) {
-        target.push_back({p.position, p.color, p.size});
-      }
-    }
-  });
-
-  if (additiveVertices.empty() && alphaVertices.empty())
-    return;
-
-  Shader &shader = resourceSystem.getShader(m_shaderHandle);
-  shader.use();
-  shader.setMat4("view", view);
-  shader.setMat4("projection", projection);
-  const SceneEnvironment &environment = systemManager.getSystem<RenderSystem>().getEnvironment();
-  shader.setInt("fogMode", environment.fogMode);
-  const VolumetricFog &air = environment.air;
-  shader.setVec4("airShape", glm::vec4(air.enabled ? air.density : 0.0f, air.height, air.falloff, air.distance));
-  if (air.enabled)
-    shader.setVec3("viewPos", glm::vec3(glm::inverse(view)[3]));
-  // Sizes are in pixels of the target particles draw into: display size with TAAU, render size otherwise
-  const bool taau = systemManager.getSystem<RenderSystem>().taaUpscaling();
-  shader.setFloat("pointScale", taau ? 1.0f : renderer.getDrawScale());
-  if (environment.fogMode != 0) {
-    shader.setFloat("fogStart", environment.fogStart);
-    shader.setFloat("fogFinish", environment.fogFinish);
-    shader.setFloat("fogDensity", environment.fogDensity);
-  }
+  shaders::ParticlePush push;
+  push.pass = pass;
+  push.scale = scale;
 
   // The first visible GravityLens bends every particle behind it; each particle then has two images
-  const GravityLens *lens = nullptr;
-  glm::vec3 lensPosition(0.0f);
-  m_componentManager.forEachComponent<GravityLens>([&](Entity entity, GravityLens &candidate) {
-    auto *transform = m_componentManager.tryGet<Transform>(entity);
-    if (lens || !transform || m_componentManager.has<Hidden>(entity))
+  uint32_t images = 1;
+  m_componentManager.forEachComponent<GravityLens>([&](Entity entity, GravityLens &lens) {
+    const auto *transform = m_componentManager.tryGet<Transform>(entity);
+    if (images == 2 || !transform || m_componentManager.has<Hidden>(entity) || !(lens.schwarzschildRadius > 0.0f))
       return;
-    lens = &candidate;
-    lensPosition = transform->position;
+    images = 2;
+    push.lensPosition = transform->position;
+    push.lensRadius = lens.schwarzschildRadius;
+    push.lensMaxMagnification = lens.maxMagnification;
   });
 
-  const int images = lens ? 2 : 1;
-  shader.setInt("lensActive", lens ? 1 : 0);
-  if (lens) {
-    shader.setVec3("lensPosition", lensPosition);
-    shader.setFloat("lensRadius", lens->schwarzschildRadius);
-    shader.setFloat("lensMaxMagnification", lens->maxMagnification);
+  gpu::setCulling(false);
+  for (const bool additive : {true, false}) {
+    // (hidden: not drawn, as the rest of the entity; its particles live on)
+    const auto shown = [&](Entity entity, const ParticleEmitter &emitter) {
+      return emitter.additiveBlending == additive && !m_componentManager.has<Hidden>(entity);
+    };
+    size_t most = 0, count = 0;
+    m_componentManager.forEachComponent<ParticleEmitter>([&](Entity entity, ParticleEmitter &emitter) {
+      most += shown(entity, emitter) ? emitter.particles.size() : 0;
+    });
+    if (most == 0)
+      continue;
+    const gpu::Slice slice = gpu::allocate(most * sizeof(shaders::Particle));
+    auto *particles = static_cast<shaders::Particle *>(slice.data);
+    if (!particles)
+      return;
+    m_componentManager.forEachComponent<ParticleEmitter>([&](Entity entity, ParticleEmitter &emitter) {
+      if (shown(entity, emitter))
+        for (const auto &particle : emitter.particles)
+          if (particle.life > 0.0f)
+            particles[count++] = {particle.position, particle.color, particle.size};
+    });
+    if (count == 0)
+      continue;
+    push.particles = slice.address;
+    m_shader->use(additive ? gpu::Blend::Add : gpu::Blend::Alpha);
+    gpu::push(push);
+    gpu::draw(static_cast<uint32_t>(count) * 6, images); // a square each
+    renderer.countDraw();
+    renderer.countParticles(static_cast<int>(count));
   }
-
-  if (!additiveVertices.empty()) {
-    int count = static_cast<int>(additiveVertices.size());
-    renderer.beginParticlePass(true);
-    renderer.uploadParticles(additiveVertices.data(), count);
-    renderer.drawParticles(count, images);
-    renderer.endParticlePass();
-  }
-
-  if (!alphaVertices.empty()) {
-    int count = static_cast<int>(alphaVertices.size());
-    renderer.beginParticlePass(false);
-    renderer.uploadParticles(alphaVertices.data(), count);
-    renderer.drawParticles(count, images);
-    renderer.endParticlePass();
-  }
+  gpu::setCulling(true);
 }

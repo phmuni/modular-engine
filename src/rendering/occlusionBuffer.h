@@ -1,7 +1,7 @@
 #pragma once
 // A software occlusion buffer: a small depth image the CPU draws large occluders into each frame, and a test that says
-// whether a box is certainly hidden behind them. No OpenGL: the whole thing is arithmetic, so it can be tested alone
-// and costs nothing on the GPU (OpenGL 4.1 has no compute shaders to do it there).
+// whether a box is certainly hidden behind them. The whole thing is arithmetic, so it can be tested alone, and
+// its answer is there in the same frame, before anything is sent to the GPU.
 //
 // What is stored is "nearness", q = 1 / (distance along the view), which is linear across a triangle on the screen. A
 // pixel holds the nearness its occluders are certain to reach over the whole pixel (the smallest within it, from the

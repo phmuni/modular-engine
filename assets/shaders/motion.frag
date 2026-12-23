@@ -1,21 +1,21 @@
-#version 330 core
+#version 460
 // How far across the picture this point moved since the last frame, as a share of it (see motion.vert)
 
-in vec4 Now;
-in vec4 Before;
-out vec2 Motion;
+#include "textures.glsl"
+#include "depth.glsl"
+#include "frame.glsl"
+#include "draw.glsl"
 
-uniform sampler2D depthTexture; // the scene as it was drawn
-uniform vec4 projInfo;          // see ssao.frag
-
-float viewZ(float depth) { return -projInfo.w / (depth * 2.0 - 1.0 + projInfo.z); }
+layout(location = 0) in vec4 vNow;
+layout(location = 1) in vec4 vBefore;
+layout(location = 0) out vec2 outMotion;
 
 void main() {
-    // Only what is seen: what is behind something, or cut out of the model, is not what is in the picture
-    float mine = viewZ(gl_FragCoord.z);
-    float seen = viewZ(texelFetch(depthTexture, ivec2(gl_FragCoord.xy), 0).r);
-    float tolerance = 2.0 * fwidth(mine) + 0.002 * abs(mine) + 0.001;
-    if (abs(mine - seen) > tolerance || Before.w < 0.01) // nor what was behind the camera
-        discard;
-    Motion = (Now.xy / Now.w - Before.xy / Before.w) * 0.5;
+  // Only what is seen: what is behind something, or cut out of the model, is not what is in the picture
+  const vec2 info = vec2(frame.projection[2][2], frame.projection[3][2]);
+  const float mine = viewDepth(info, gl_FragCoord.z);
+  const float seen = viewDepth(info, texelFetch(sampler2DOf(frame.opaqueDepth), ivec2(gl_FragCoord.xy), 0).r);
+  if (abs(mine - seen) > 2.0 * fwidth(mine) + 0.002 * mine + 0.001 || vBefore.w < 0.01) // nor what was behind it
+    discard;
+  outMotion = (vNow.xy / vNow.w - vBefore.xy / vBefore.w) * 0.5;
 }

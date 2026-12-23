@@ -20,7 +20,6 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
-#include <glad/glad.h>
 #include <limits>
 #include <memory>
 #include <string>
@@ -248,19 +247,19 @@ TEST_CASE(ssr_off_changes_nothing) {
     CHECK(!engine.graphics().ssrActive());
   });
   steps.step(3, [&engine, dir]() {
-    CHECK_EQ(renderOf(engine).ssrTexture(), GLuint(0));
-    CHECK_EQ(renderOf(engine).depthPrepassSurfaceTexture(), GLuint(0));
+    CHECK(!renderOf(engine).ssrTexture());
+    CHECK(!renderOf(engine).depthPrepass().surface());
     engine.captureScreenshot(dir + "/never_on.bmp");
   });
   steps.step(1, [&engine]() { setSceneSsr(engine, true); });
   steps.step(3, [&engine]() {
-    CHECK(renderOf(engine).ssrTexture() != 0);
-    CHECK(renderOf(engine).depthPrepassSurfaceTexture() != 0);
+    CHECK(renderOf(engine).ssrTexture());
+    CHECK(renderOf(engine).depthPrepass().surface());
     setSceneSsr(engine, false);
   });
   steps.step(3, [&engine, dir]() {
-    CHECK_EQ(renderOf(engine).ssrTexture(), GLuint(0));
-    CHECK_EQ(renderOf(engine).depthPrepassSurfaceTexture(), GLuint(0));
+    CHECK(!renderOf(engine).ssrTexture());
+    CHECK(!renderOf(engine).depthPrepass().surface());
     engine.captureScreenshot(dir + "/after_off.bmp");
   });
   steps.step(1, [dir]() {
@@ -386,8 +385,6 @@ TEST_CASE(ssr_with_the_other_options) {
 
   for (const Config &cfg : configs) {
     steps.step(1, [&engine, cfg]() {
-      while (glGetError() != GL_NO_ERROR) {
-      }
       engine.setWindowSize(cfg.width, cfg.height);
       engine.graphics().setTaa(cfg.taa);
       engine.graphics().setMsaa(cfg.msaa);
@@ -398,10 +395,7 @@ TEST_CASE(ssr_with_the_other_options) {
       engine.getComponentManager().forEachComponent<Skybox>(
           [&](Entity, Skybox &sky) { sky.ssr.halfResolution = cfg.halfRes; });
     });
-    steps.step(4, [&engine, dir, cfg]() {
-      CHECK_EQ(glGetError(), GLenum(GL_NO_ERROR));
-      engine.captureScreenshot(dir + "/" + cfg.name + ".bmp");
-    });
+    steps.step(4, [&engine, dir, cfg]() { engine.captureScreenshot(dir + "/" + cfg.name + ".bmp"); });
   }
 
   steps.step(1, [dir, configs]() {
@@ -688,16 +682,11 @@ TEST_CASE(water_and_glass_examples_compile) {
     const CustomShader *g = resourcesOf(engine).findCustomShader("../examples/assets/shaders/examples/glass.glsl");
     CHECK(w && w->ok && w->code.usesRefraction);
     CHECK(g && g->ok && g->code.usesRefraction);
-    while (glGetError() != GL_NO_ERROR) {
-    }
   });
   // Draw with SSR off
-  steps.step(3, [&engine]() {
-    CHECK_EQ(glGetError(), GLenum(GL_NO_ERROR));
-    setSceneSsr(engine, true);
-  });
+  steps.step(3, [&engine]() { setSceneSsr(engine, true); });
   // Draw with SSR on
-  steps.step(3, []() { CHECK_EQ(glGetError(), GLenum(GL_NO_ERROR)); });
+  steps.step(3, []() {}); // nothing goes wrong
 }
 
 TEST_CASE(ssr_not_in_probe_captures) {
@@ -733,127 +722,51 @@ TEST_CASE(ssr_not_in_probe_captures) {
   });
 }
 
-TEST_CASE(ssr_custom_shader_texture_limit) {
+// A material's shader reads as many textures as it likes, here twenty, screen reflections on
+TEST_CASE(ssr_custom_shader_with_many_textures) {
   const std::string dir = testing::tempDir("ssr_custom_tex");
-  const std::string texR = dir + "/r.bmp";
-  const std::string texG = dir + "/g.bmp";
-  const std::string texB = dir + "/b.bmp";
-  const std::string texW = dir + "/w.bmp";
-  const std::string shader4 = dir + "/four_textures.glsl";
-  const std::string shader5 = dir + "/five_textures.glsl";
-
-  steps.step(0, [&engine, texR, texG, texB, texW, shader4, shader5]() {
+  constexpr int kTextures = 20;
+  steps.step(0, [&engine, dir]() {
     engine.setWindowSize(640, 360);
     engine.setToggle(Toggle::Bloom, false);
     engine.setToggle(Toggle::Shadows, false);
     engine.graphics().setSkyColor(glm::vec3(0.0f));
     setSceneSsr(engine, true);
 
-    writeSolidBmp(texR, 255, 0, 0);
-    writeSolidBmp(texG, 0, 255, 0);
-    writeSolidBmp(texB, 0, 0, 255);
-    writeSolidBmp(texW, 128, 128, 128);
-
-    writeFile(shader4, R"(
-uniform sampler2D t0;
-uniform sampler2D t1;
-uniform sampler2D t2;
-uniform sampler2D t3;
-void surface(inout Surface s) {
-    vec3 c = texture(t0, s.uv).rgb * vec3(1, 0, 0) +
-             texture(t1, s.uv).rgb * vec3(0, 1, 0) +
-             texture(t2, s.uv).rgb * vec3(0, 0, 1);
-    float scale = texture(t3, s.uv).r;
-    s.albedo = vec3(0.0);
-    s.emission = c * scale;
-}
-)");
-
-    writeFile(shader5, R"(
-uniform sampler2D t0;
-uniform sampler2D t1;
-uniform sampler2D t2;
-uniform sampler2D t3;
-uniform sampler2D t4;
-void surface(inout Surface s) {
-    vec3 c = texture(t0, s.uv).rgb * 0.5 +
-             texture(t1, s.uv).rgb * 0.001 +
-             texture(t2, s.uv).rgb * 0.001 +
-             texture(t3, s.uv).rgb * 0.001 +
-             texture(t4, s.uv).rgb * 0.001;
-    s.albedo = vec3(0.0);
-    s.emission = c;
-}
-)");
-
+    std::string fields, sum;
+    for (int i = 0; i < kTextures; ++i) {
+      const std::string name = "t" + std::to_string(i);
+      fields += "    Texture " + name + ";\n";
+      sum += "    s.emission += texture(params." + name + ", s.uv).rgb;\n";
+    }
+    const std::string shader = dir + "/many_textures.glsl";
+    writeFile(shader, "struct Params {\n" + fields +
+                          "};\nvoid surface(inout Surface s) {\n    s.albedo = vec3(0.0);\n" + sum + "}\n");
     Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
     camera.lookAt(glm::vec3(0.0f, 0.0f, 5.0f), glm::vec3(0.0f, 0.0f, 0.0f));
     camera.fov = 50.0f;
-
-    GameEntity quad4 = engine.create("Quad4", Desc("box").at(-1.2f, 0.0f, 0.0f).size(1.6f, 1.6f, 0.2f));
-    quad4.setShader(shader4);
-    quad4.setShaderParam("t0", texR);
-    quad4.setShaderParam("t1", texG);
-    quad4.setShaderParam("t2", texB);
-    quad4.setShaderParam("t3", texW);
-
-    GameEntity quad5 = engine.create("Quad5", Desc("box").at(1.2f, 0.0f, 0.0f).size(1.6f, 1.6f, 0.2f));
-    quad5.setShader(shader5);
-    quad5.setShaderParam("t0", texR);
-    quad5.setShaderParam("t1", texG);
-    quad5.setShaderParam("t2", texB);
-    quad5.setShaderParam("t3", texW);
-    quad5.setShaderParam("t4", texB);
-
-    const CustomShader *cs4 = resourcesOf(engine).findCustomShader(shader4);
-    const CustomShader *cs5 = resourcesOf(engine).findCustomShader(shader5);
-    CHECK(cs4 && cs4->ok);
-    CHECK(cs5 && !cs5->ok);
-
-    // Query active fragment sampler uniform counts (excluding vertex-stage GL_SAMPLER_BUFFER) to confirm <= 16
-    auto countFragmentSamplers = [](GLuint program) {
-      GLint active = 0;
-      glGetProgramiv(program, GL_ACTIVE_UNIFORMS, &active);
-      int samplers = 0;
-      for (GLint i = 0; i < active; ++i) {
-        GLint size = 0;
-        GLenum type = 0;
-        char name[128] = {};
-        glGetActiveUniform(program, static_cast<GLuint>(i), sizeof(name), nullptr, &size, &type, name);
-        const bool isFragmentSampler = type == GL_SAMPLER_2D || type == GL_SAMPLER_3D || type == GL_SAMPLER_CUBE ||
-                                       type == GL_SAMPLER_2D_ARRAY || type == GL_SAMPLER_2D_ARRAY_SHADOW ||
-                                       type == GL_SAMPLER_CUBE_MAP_ARRAY || type == GL_SAMPLER_CUBE_MAP_ARRAY_SHADOW ||
-                                       type == GL_SAMPLER_2D_SHADOW;
-        if (isFragmentSampler)
-          samplers += size;
-      }
-      return samplers;
-    };
-    const int sStd = countFragmentSamplers(
-        resourcesOf(engine).getShader(resourcesOf(engine).getMaterial(0).getShaderHandle()).getShaderID());
-    const int sCustom4 = cs4 ? countFragmentSamplers(resourcesOf(engine).getShader(cs4->handle).getShaderID()) : 0;
-    LOG_I("[SSRTest] Active fragment samplers: standard=%d, custom4=%d", sStd, sCustom4);
-    CHECK(sStd <= 16);
-    CHECK(sCustom4 <= 16);
-    // Quad5 fell back to the default shader
-    const Model &m5 = engine.get<Model>(quad5.id());
-    CHECK(!m5.materialHandles.empty());
-    if (!m5.materialHandles.empty())
-      CHECK_EQ(resourcesOf(engine).getMaterial(m5.materialHandles[0]).getShaderHandle(),
-               resourcesOf(engine).getMaterial(0).getShaderHandle());
+    GameEntity box = engine.create("Box", Desc("box").at(0.0f, 0.0f, 0.0f).size(1.6f, 1.6f, 0.2f));
+    box.setShader(shader);
+    // Each gives a little: red the first ten, green the next, blue the last alone
+    for (int i = 0; i < kTextures; ++i) {
+      const std::string file = dir + "/" + std::to_string(i) + ".bmp";
+      if (i == kTextures - 1)
+        writeSolidBmp(file, 0, 0, 200);
+      else
+        writeSolidBmp(file, i < 10 ? 20 : 0, i < 10 ? 0 : 20, 0);
+      box.setShaderParam("t" + std::to_string(i), file);
+    }
+    const CustomShader *custom = resourcesOf(engine).findCustomShader(shader);
+    CHECK(custom && custom->ok);
   });
-  steps.step(3, [&engine, dir]() {
-    CHECK_EQ(glGetError(), GLenum(GL_NO_ERROR));
-    engine.captureScreenshot(dir + "/custom.bmp");
-  });
+  steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/custom.bmp"); });
   steps.step(1, [dir]() {
     const Picture pic = readPicture(dir + "/custom.bmp");
     CHECK(allFinite(pic));
-    // Left quad (4 textures): all 4 textures contribute -> balanced grey-white (R, G, B all > 80)
-    const glm::vec3 left = averagePatch(pic, 0.35f, 0.5f);
-    CHECK(left.r > 80.0f);
-    CHECK(left.g > 80.0f);
-    CHECK(left.b > 80.0f);
+    const glm::vec3 middle = averagePatch(pic, 0.5f, 0.5f);
+    CHECK(middle.r > 80.0f);
+    CHECK(middle.g > 80.0f);
+    CHECK(middle.b > 80.0f);
   });
 }
 
@@ -930,14 +843,8 @@ TEST_CASE(ssr_refraction_without_ssao_or_ssr_survives_resize) {
     engine.get<Model>(glass.id()).opacity = 0.5f;
     glass.setRefraction(0.25f);
   });
-  steps.step(2, [&engine]() {
-    CHECK_EQ(glGetError(), GLenum(GL_NO_ERROR));
-    engine.setWindowSize(480, 270);
-  });
-  steps.step(3, [&engine, dir]() {
-    CHECK_EQ(glGetError(), GLenum(GL_NO_ERROR));
-    engine.captureScreenshot(dir + "/resized.bmp");
-  });
+  steps.step(2, [&engine]() { engine.setWindowSize(480, 270); });
+  steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/resized.bmp"); });
   steps.step(1, [dir]() {
     const Picture pic = readPicture(dir + "/resized.bmp");
     CHECK(allFinite(pic));

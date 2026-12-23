@@ -14,6 +14,7 @@
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/sceneSerializer.h"
 #include "testing.h"
+#include "texels.h"
 #include <array>
 #include <chrono>
 #include <fstream>
@@ -64,20 +65,12 @@ LightmapData numbered(int pageSize, int pages, uint16_t first) {
   return data;
 }
 
-// The first texel and the last of the page in each layer of the array
-std::vector<std::pair<uint16_t, uint16_t>> cornersOf(GLuint texture, int pageSize) {
-  GLint size = 0, layers = 0, previous = 0;
-  glGetIntegerv(GL_TEXTURE_BINDING_2D_ARRAY, &previous);
-  glBindTexture(GL_TEXTURE_2D_ARRAY, texture);
-  glGetTexLevelParameteriv(GL_TEXTURE_2D_ARRAY, 0, GL_TEXTURE_WIDTH, &size);
-  glGetTexLevelParameteriv(GL_TEXTURE_2D_ARRAY, 0, GL_TEXTURE_DEPTH, &layers);
-  std::vector<uint16_t> texels(static_cast<size_t>(size) * size * layers * 4);
-  glGetTexImage(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA, GL_HALF_FLOAT, texels.data());
-  glBindTexture(GL_TEXTURE_2D_ARRAY, static_cast<GLuint>(previous));
+// The first texel and the last of the page in each of its layers
+std::vector<std::pair<uint16_t, uint16_t>> cornersOf(gpu::Texture texture) {
   std::vector<std::pair<uint16_t, uint16_t>> corners;
-  for (int layer = 0; layer < layers; ++layer) {
-    const size_t start = static_cast<size_t>(size) * size * layer;
-    corners.push_back({texels[start * 4], texels[(start + static_cast<size_t>(pageSize - 1) * (size + 1)) * 4 + 3]});
+  for (int layer = 0; texture && layer < gpu::descOf(texture).layers; ++layer) {
+    const std::vector<uint16_t> texels = testing::texelsOf<uint16_t>(texture, 0, layer);
+    corners.push_back({texels.front(), texels.back()});
   }
   return corners;
 }
@@ -91,8 +84,8 @@ TEST_CASE(textures_read_ahead_are_what_loading_them_gives) {
   CHECK_EQ(resources.preloadedTextureCount(), size_t(1)); // asked for twice, read once
   CHECK(waitFor([&] { return !resources.isTexturePending(path); }));
   CHECK_EQ(resources.getTextureCount(), before); // not a texture until something loads it
-  const GLuint texture = resources.loadTexture(path, TextureKind::Data);
-  CHECK(texture != 0);
+  const gpu::Texture texture = resources.loadTexture(path, TextureKind::Data);
+  CHECK(texture);
   CHECK_EQ(resources.preloadedTextureCount(), size_t(0));
   CHECK_EQ(resources.loadTexture(path, TextureKind::Data), texture);
   resources.preloadTextures({{path, TextureKind::Data}}); // loaded: nothing to do
@@ -103,13 +96,13 @@ TEST_CASE(textures_read_ahead_are_what_loading_them_gives) {
   const std::string copy = dir + "/copy.png";
   std::filesystem::copy_file(path, copy, std::filesystem::copy_options::overwrite_existing);
   resources.preloadTextures({{copy, TextureKind::Color}});
-  CHECK(resources.loadTexture(copy, TextureKind::Data) != 0);
+  CHECK(resources.loadTexture(copy, TextureKind::Data));
   CHECK_EQ(resources.preloadedTextureCount(), size_t(0));
 
   // A missing file: as without reading ahead (magenta for a color, none for a normal map)
   resources.preloadTextures({{dir + "/none.png", TextureKind::Color}, {dir + "/flat.png", TextureKind::Normal}});
-  CHECK(resources.loadTexture(dir + "/none.png", TextureKind::Color) != 0);
-  CHECK_EQ(resources.loadTexture(dir + "/flat.png", TextureKind::Normal), GLuint(0));
+  CHECK(resources.loadTexture(dir + "/none.png", TextureKind::Color));
+  CHECK(!resources.loadTexture(dir + "/flat.png", TextureKind::Normal));
 
   // Dropped while they are read, and asked for again
   std::vector<ResourceSystem::TextureRequest> many;
@@ -122,7 +115,7 @@ TEST_CASE(textures_read_ahead_are_what_loading_them_gives) {
   CHECK_EQ(resources.preloadedTextureCount(), size_t(0));
   resources.preloadTextures(many);
   for (const auto &each : many)
-    CHECK(resources.loadTexture(each.path, each.kind) != 0);
+    CHECK(bool(resources.loadTexture(each.path, each.kind)));
 }
 
 TEST_CASE(scene_needs_are_found_in_its_file) {
@@ -213,10 +206,10 @@ TEST_CASE(lightmaps_read_ahead_and_the_layers_they_leave) {
   // Not read ahead: read and sent at once
   const Entity first = add("A", a);
   update();
-  CHECK_EQ(maps.layerCount(), 4);
-  CHECK(cornersOf(maps.texture(), 16) == Corners({{1000, 1000}, {1001, 1001}, {1002, 1002}, {1003, 1003}}));
+  CHECK_EQ(maps.textureCount(), 1);
+  CHECK(cornersOf(maps.texture(first)) == Corners({{1000, 1000}, {1001, 1001}, {1002, 1002}, {1003, 1003}}));
 
-  // Read ahead, a few rows a frame; what is there stays as the array grows
+  // Read ahead, a few rows a frame
   maps.preload(b);
   int pumps = 0;
   CHECK(waitFor([&] {
@@ -224,27 +217,24 @@ TEST_CASE(lightmaps_read_ahead_and_the_layers_they_leave) {
     ++pumps;
     return !maps.isPreloading(b);
   }));
-  CHECK(pumps >= 9); // one to make room, eight for the 32 rows
+  CHECK(pumps >= 8); // for the 32 rows
+  CHECK_EQ(maps.textureCount(), 2);
   const Entity second = add("B", b);
   update();
   CHECK_EQ(maps.preloadCount(), size_t(0));
-  CHECK_EQ(maps.layerCount(), 6);
-  CHECK(cornersOf(maps.texture(), 16) ==
-        Corners({{1000, 1000}, {1001, 1001}, {1002, 1002}, {1003, 1003}, {2000, 2000}, {2001, 2001}}));
+  CHECK_EQ(maps.textureCount(), 2);
+  CHECK(cornersOf(maps.texture(second)) == Corners({{2000, 2000}, {2001, 2001}}));
 
-  // One goes: its layers wait for the next, which here has bigger pages, so the array grows sideways with B in it
+  // One goes, and another comes before it is ready: what is left is done at once
   engine.entity(first).destroy();
   update();
-  CHECK_EQ(maps.layerCount(), 6);
+  CHECK_EQ(maps.textureCount(), 1);
   maps.preload(big);
-  const Entity third = add("Big", big); // before it is ready: what is left is done at once
+  const Entity third = add("Big", big);
   update();
-  CHECK_EQ(maps.layerCount(), 6);
-  Corners now = cornersOf(maps.texture(), 16);
-  CHECK(now[0].first == 3000 && now[1].first == 3001);
-  CHECK(now[4] == std::make_pair(uint16_t(2000), uint16_t(2000)) && now[5].second == 2001);
-  now = cornersOf(maps.texture(), 32);
-  CHECK(now[0].second == 3000 && now[1].second == 3001);
+  CHECK_EQ(maps.textureCount(), 2);
+  CHECK(cornersOf(maps.texture(third)) == Corners({{3000, 3000}, {3001, 3001}}));
+  CHECK(cornersOf(maps.texture(second)) == Corners({{2000, 2000}, {2001, 2001}}));
 
   // Dropped, or broken: nothing is left behind
   maps.preload(a);
@@ -262,17 +252,17 @@ TEST_CASE(lightmaps_read_ahead_and_the_layers_they_leave) {
   update();
   CHECK_EQ(maps.preloadCount(), size_t(0));
   CHECK(maps.data(broken) == nullptr);
-  CHECK_EQ(maps.layerCount(), 10); // A's four did not fit in the two free between Big and B
-  maps.preload(a);                 // where the dropped one was
-  add("A again", a);
+  CHECK(!maps.texture(broken));
+  CHECK_EQ(maps.textureCount(), 2);
+  maps.preload(a); // the dropped one
+  const Entity again = add("A again", a);
   update();
-  CHECK_EQ(maps.layerCount(), 10);
-  now = cornersOf(maps.texture(), 16);
-  CHECK(now[6].first == 1000 && now[9].second == 1003 && now[4].first == 2000);
-  for (Entity entity : {second, third, broken, engine.find("A again").id()})
+  CHECK_EQ(maps.textureCount(), 3);
+  CHECK(cornersOf(maps.texture(again)) == Corners({{1000, 1000}, {1001, 1001}, {1002, 1002}, {1003, 1003}}));
+  for (Entity entity : {second, third, broken, again})
     engine.entity(entity).destroy();
   update();
-  CHECK_EQ(maps.layerCount(), 0);
+  CHECK_EQ(maps.textureCount(), 0);
   CHECK(maps.empty());
 }
 
@@ -290,12 +280,12 @@ TEST_CASE(scene_replaced_while_it_is_read_leaves_nothing_behind) {
       mapsOf(engine).pumpPreloads(SIZE_MAX);
       return !mapsOf(engine).isPreloading(map);
     }));
-    CHECK_EQ(mapsOf(engine).layerCount(), 4);
+    CHECK_EQ(mapsOf(engine).textureCount(), 1);
   };
   const auto nothingLeft = [&engine] {
     CHECK_EQ(resourcesOf(engine).preloadedTextureCount(), size_t(0));
     CHECK_EQ(mapsOf(engine).preloadCount(), size_t(0));
-    CHECK_EQ(mapsOf(engine).layerCount(), 0);
+    CHECK_EQ(mapsOf(engine).textureCount(), 0);
   };
   const std::string scene =
       writeScene(dir + "/scene.json", Json::array({thing("Floor", {0, 0, 0}, {5, 1, 5}, "mesh")}));
@@ -359,10 +349,10 @@ ClosedSceneFiles closedSceneFiles(const std::string &name) {
                  Json::array({model("Own", f.own, f.ownMaterial), model("Shared", f.shared, sharedMaterial), decal}));
   return f;
 }
-bool textureLoaded(Engine &engine, const std::string &path) { // (0: getTexturePath looks it up by texture)
-  for (GLuint texture = 1; texture < 5000; ++texture)
-    if (resourcesOf(engine).getTexturePath(texture) == path)
-      return glIsTexture(texture) == GL_TRUE;
+bool textureLoaded(Engine &engine, const std::string &path) {
+  for (uint32_t id = 1; id < 5000; ++id)
+    if (resourcesOf(engine).getTexturePath(gpu::Texture{id}) == path)
+      return gpu::descOf(gpu::Texture{id}).width > 0;
   return false;
 }
 } // namespace

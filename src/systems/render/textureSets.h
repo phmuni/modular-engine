@@ -1,5 +1,5 @@
 #pragma once
-// Texture set matching by filename (pure, no GL) plus roughness/metallic packing and DirectX normal flipping.
+// Texture set matching by filename (pure, no GPU) plus roughness/metallic packing and DirectX normal flipping.
 
 #include <optional>
 #include <string>
@@ -62,10 +62,10 @@ struct PreparedTextureSet {
   std::vector<std::string> warnings;
 };
 
-// Pure classification of one texture filename/path (no filesystem or GL access).
+// Pure classification of one texture filename/path (no filesystem or GPU).
 TextureFileMatch classifyTextureFile(const std::string &path);
 
-// Pure grouping of a list of file paths into texture sets by name (no filesystem or GL access).
+// Pure grouping of a list of file paths into texture sets by name (no filesystem or GPU).
 std::vector<TextureSet> matchTextureSet(const std::vector<std::string> &paths);
 
 // Lists image files in `folderDisk` (non-recursive) and groups them with `matchTextureSet`.

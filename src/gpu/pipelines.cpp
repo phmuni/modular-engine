@@ -57,6 +57,7 @@ struct Pipelines {
   std::condition_variable work, made;
   std::deque<PipelineEntry *> queue;
   size_t making = 0;
+  size_t unprepared = 0;
   bool stop = false;
   std::vector<std::thread> threads;
 };
@@ -114,7 +115,7 @@ VkPipeline makeGraphics(const PipelineEntry &entry) {
   VkPipelineInputAssemblyStateCreateInfo assembly{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
   assembly.topology = desc.topology == Topology::Triangles       ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST
                       : desc.topology == Topology::TriangleStrip ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP
-                                                                 : VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
+                                                                 : VK_PRIMITIVE_TOPOLOGY_LINE_LIST;
   VkPipelineViewportStateCreateInfo viewport{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
   viewport.viewportCount = viewport.scissorCount = 1;
   VkPipelineRasterizationStateCreateInfo raster{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
@@ -125,8 +126,8 @@ VkPipeline makeGraphics(const PipelineEntry &entry) {
   samples.alphaToCoverageEnable = desc.alphaToCoverage;
   VkPipelineDepthStencilStateCreateInfo depth{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
   std::vector<VkPipelineColorBlendAttachmentState> blends;
-  for (size_t i = 0; i < desc.colors.size(); ++i)
-    blends.push_back(blendState(i < desc.blends.size() ? desc.blends[i] : Blend::None));
+  for (size_t i = 0; i < entry.formats.size(); ++i)
+    blends.push_back(blendState(desc.blends[i]));
   VkPipelineColorBlendStateCreateInfo blend{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
   blend.attachmentCount = static_cast<uint32_t>(blends.size());
   blend.pAttachments = blends.data();
@@ -197,9 +198,24 @@ void workerLoop() {
   }
 }
 
+// What says nothing left out, for two descriptions of one pipeline to be equal: the colors after the first None, and
+// how they blend
+PipelineDesc plain(PipelineDesc desc) {
+  bool used = true;
+  for (size_t i = 0; i < desc.colors.size(); ++i) {
+    used = used && desc.colors[i] != Format::None;
+    if (!used) {
+      desc.colors[i] = Format::None;
+      desc.blends[i] = Blend::None;
+    }
+  }
+  return desc;
+}
+
 // The entry for a description, new or not; 0 when a shader of it is gone
-uint32_t entryFor(const PipelineDesc &desc, bool compute) {
+uint32_t entryFor(const PipelineDesc &asked, bool compute) {
   Pipelines &p = *g_pipelines;
+  const PipelineDesc desc = plain(asked);
   const auto found = p.byDesc.find(desc);
   if (found != p.byDesc.end())
     return found->second;
@@ -212,8 +228,8 @@ uint32_t entryFor(const PipelineDesc &desc, bool compute) {
   entry.shaders[0] = *vertex;
   if (fragment)
     entry.shaders[1] = *fragment;
-  for (Format format : desc.colors)
-    entry.formats.push_back(vulkanFormat(format));
+  for (size_t i = 0; i < desc.colors.size() && desc.colors[i] != Format::None; ++i)
+    entry.formats.push_back(vulkanFormat(desc.colors[i]));
   const uint32_t id = p.entries.add(std::move(entry));
   p.byDesc.emplace(desc, id);
   return id;
@@ -229,6 +245,8 @@ Pipeline readyPipeline(uint32_t id) {
     const auto queued = std::find(p.queue.begin(), p.queue.end(), entry);
     if (queued != p.queue.end())
       p.queue.erase(queued);
+    else if (!entry->compute)
+      ++p.unprepared;
     entry->state = State::Making;
     make(*entry, lock);
   }
@@ -328,6 +346,10 @@ Shader createShader(Stage stage, const std::vector<uint32_t> &spirv, const char 
 }
 
 void destroy(Shader &shader) {
+  if (!running()) {
+    shader = {};
+    return;
+  }
   Pipelines &p = *g_pipelines;
   const uint32_t id = shader.id;
   shader = {};
@@ -382,7 +404,7 @@ void preparePipeline(const PipelineDesc &desc) {
 
 bool isReady(const PipelineDesc &desc) {
   Pipelines &p = *g_pipelines;
-  const auto found = p.byDesc.find(desc);
+  const auto found = p.byDesc.find(plain(desc));
   if (found == p.byDesc.end())
     return false;
   const std::lock_guard<std::mutex> lock(p.mutex);
@@ -392,6 +414,11 @@ bool isReady(const PipelineDesc &desc) {
 size_t pipelinesWaiting() {
   const std::lock_guard<std::mutex> lock(g_pipelines->mutex);
   return g_pipelines->queue.size() + g_pipelines->making;
+}
+
+size_t pipelinesUnprepared() {
+  const std::lock_guard<std::mutex> lock(g_pipelines->mutex);
+  return g_pipelines->unprepared;
 }
 
 } // namespace gpu

@@ -2,18 +2,12 @@
 //
 // CPU: PROFILE_SCOPE("name") times the block with the steady clock; scopes nest, and a name under another name is its
 // own entry (a tree), so "opaque" under "render" and "opaque" under a probe capture are two rows.
-// GPU: PROFILE_GPU("name") does the same and also brackets the block's GL commands with two GL_TIMESTAMP queries.
-// Timestamps (glQueryCounter) when the driver has them, because only one GL_TIME_ELAPSED query may be active at a
-// time and a pass inside a pass (the shadows around their cascades) would be forbidden; with timestamps a scope costs
-// two queries and nests freely. macOS's OpenGL reports 0 bits for timestamps, so there each scope is timed with
-// GL_TIME_ELAPSED instead: a scope's query is paused while a scope inside it runs (and resumed after), so a scope's
-// own time is the sum of its pieces and its row adds the scopes inside it to read like the timestamp kind. Results are
-// read a few frames later from a ring of query sets, so the CPU never waits for the GPU: a frame whose queries are not
-// ready when its slot is needed again simply has no GPU numbers.
+// GPU: PROFILE_GPU("name") does the same and also marks the moments the GPU starts and finishes the block's work, with
+// the clock it is given (setGpuClock). The GPU only tells the time between passes, so a scope inside a pass has a CPU
+// time alone. The times are read a few frames later, so the CPU never waits for the GPU.
 //
-// A GPU number is the time the GPU took from reaching the scope's first command to finishing its last one. Passes
-// that the GPU runs while it waits for the CPU to submit the next one therefore include that wait (the frame's own
-// "render" row shows the whole span).
+// A GPU number is the time from the scope's first command to its last one. Passes that the GPU runs while it waits for
+// the CPU to submit the next one therefore include that wait (the frame's own "render" row shows the whole span).
 //
 // Off by default: a scope then costs one load and one branch. The engine turns it on while the editor's Profiler
 // panel or the F5 overlay shows it, or when asked (Engine::setProfiling, --profile).
@@ -22,7 +16,6 @@
 #include <array>
 #include <cstdint>
 #include <string>
-#include <utility>
 #include <vector>
 
 struct ProfileEntry {
@@ -31,7 +24,7 @@ struct ProfileEntry {
   int depth = 0;       // 0 for the top of the tree
   double cpuMs = 0.0;  // moving average over recent frames (see Profiler::entries)
   double cpuMax = 0.0; // worst of the last kWindow frames
-  double gpuMs = -1.0; // < 0: no GPU time (not a GPU scope, or the driver has no timer queries)
+  double gpuMs = -1.0; // < 0: no GPU time (not a GPU scope, or it was inside a pass)
   double gpuMax = -1.0;
   bool hasGpu() const { return gpuMs >= 0.0; }
 };
@@ -45,16 +38,19 @@ struct ProfileFrame {
 
 class Profiler {
 public:
-  static constexpr int kWindow = 120;  // frames the maximum looks back over
-  static constexpr int kHistory = 512; // frames kept for the graph
-  static constexpr int kSlots = 4;     // frames of GPU queries in flight
-  static constexpr int kMaxQueries =
-      512; // GL queries per frame (two per scope, or one per piece of one); the rest are CPU only
+  static constexpr int kWindow = 120;        // frames the maximum looks back over
+  static constexpr int kHistory = 512;       // frames kept for the graph
+  static constexpr int kSlots = 4;           // frames whose GPU times are still to come
   static constexpr double kSmoothing = 0.08; // weight of the newest frame in the moving average
 
-  // `gpu` false never touches OpenGL (tests with no use for it)
-  explicit Profiler(bool gpu = true) : m_wantGpu(gpu) {}
-  ~Profiler();
+  // How the GPU tells the time (gpu.h's markTime and millisecondsBetween, which are above this layer)
+  struct GpuClock {
+    uint32_t (*mark)() = nullptr;                                 // 0: no mark now
+    double (*between)(uint32_t first, uint32_t second) = nullptr; // milliseconds, below 0 while not known
+    explicit operator bool() const { return mark && between; }
+  };
+
+  Profiler() = default;
   Profiler(const Profiler &) = delete;
   Profiler &operator=(const Profiler &) = delete;
 
@@ -64,27 +60,18 @@ public:
   // Takes effect at the next beginFrame(); turning it off drops nothing already recorded
   void setEnabled(bool enabled) { m_enabled = enabled; }
   bool enabled() const { return m_enabled; }
-  // GPU timers on or off (CPU scopes keep recording). They are not free on every driver: on macOS each query splits
-  // the pass it is in, which costs a good part of a millisecond a frame and moves work between the passes' rows, so
-  // time the CPU alone when the frame is what is being measured. Takes effect at the next beginFrame().
+  // GPU times on or off (CPU scopes keep recording). Takes effect at the next beginFrame().
   void setGpuTiming(bool enabled) { m_gpuTiming = enabled; }
   bool gpuTiming() const { return m_gpuTiming; }
   // Recording this frame (enabled at its beginFrame)
   bool active() const { return m_active; }
 
-  // Whether this frame's GPU scopes are GL_TIME_ELAPSED queries (no other such query may run inside the frame then)
-  bool usesElapsedQueries() const { return m_active && m_gpuReady && m_gpuTiming && !m_timestamps; }
-  // The newest frame whose GPU time is in (as frames() counted it while it was drawn), and its milliseconds; 0 for none
-  std::pair<uint64_t, float> lastGpuFrame() const { return {m_lastGpuFrame, m_lastGpuMs}; }
-
   // A frame: the top of the tree is the "frame" entry that beginFrame opens and endFrame closes and commits
   void beginFrame();
   void endFrame();
-  // Frees the GL queries; needs the context still current
-  void shutdown();
-
-  // Whether the driver has timestamp queries (known once a frame has been recorded with a context)
-  bool gpuSupported() const { return m_gpuReady; }
+  // Without one, scopes have a CPU time alone. Given an empty one it forgets the GPU, which is about to go.
+  void setGpuClock(GpuClock clock);
+  bool gpuSupported() const { return static_cast<bool>(m_clock); }
 
   // The tree in drawing order. cpuMs/gpuMs are moving averages, the maxima cover the last kWindow frames.
   std::vector<ProfileEntry> entries() const;
@@ -125,51 +112,40 @@ private:
   struct Open { // a running scope
     int node = -1;
     int64_t startNs = 0;
-    int gpuIndex = -1; // into the slot's list of the scope's timestamps, or -2 for one timed in pieces, -1 for none
+    int gpuIndex = -1; // into the slot's scopes, -1 for none
     bool idle = false;
   };
   struct GpuScope {
-    int node;
-    uint32_t first, second; // the GL query objects: a timestamp pair, or (second 0) one elapsed-time query
+    int node = -1;
+    uint32_t first = 0, last = 0; // the clock's marks
   };
   struct Slot {
     uint64_t frame = 0;
     bool pending = false;
-    std::vector<uint32_t> queries;
-    int used = 0;
-    bool elapsed = false; // the scopes are GL_TIME_ELAPSED pieces, not timestamp pairs
     std::vector<GpuScope> scopes;
   };
 
   int findChild(int parent, const char *name);
-  bool startGpuPiece(int node); // elapsed-time mode: a query for the node, false when the frame has no more
-  bool m_timestamps = false;    // timestamp queries (else elapsed-time ones)
-  std::vector<int> m_gpuOpen;   // the nodes of the GPU scopes running, innermost last
   void commitFrame();
   void collectGpu();
-  void initGpu();
   void collect(std::vector<ProfileEntry> &out, int node, bool total) const;
   static int64_t nowNs();
 
-  bool m_wantGpu;
+  GpuClock m_clock;
   bool m_enabled = false;
   bool m_gpuTiming = true;
   bool m_active = false;
-  bool m_gpuReady = false;
-  bool m_gpuTried = false;
   std::vector<Node> m_nodes;
   std::vector<int> m_roots;
   std::vector<Open> m_stack;
   uint64_t m_frame = 0;
   double m_idleMs = 0.0;
-  uint64_t m_lastGpuFrame = 0;
-  float m_lastGpuMs = 0.0f;
   std::array<ProfileFrame, kHistory> m_history{};
   std::array<Slot, kSlots> m_slots;
-  int m_slot = -1; // the slot this frame's GPU scopes go into; -1 when none was free
+  int m_slot = -1; // the slot this frame's GPU scopes go into, -1: they are not timed
 };
 
-inline Profiler g_profiler{true};
+inline Profiler g_profiler;
 inline Profiler &Profiler::global() { return g_profiler; }
 
 // Times the block it lives in. `idle` marks time spent waiting (the buffer swap): it counts in the tree but not in the

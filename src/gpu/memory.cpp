@@ -71,14 +71,15 @@ void recycleMemory(Frame &frame) {
   frame.blockUsed = 0;
 }
 
-void readBack(std::vector<uint8_t> &out, const std::function<void(VkBuffer)> &recordCopy) {
+Reading readBack(size_t bytes, const std::function<void(VkBuffer)> &recordCopy) {
   Context &c = context();
-  const uint32_t id = createEntry(out.size(), Use::ReadBack, "read back");
-  if (id == 0) {
-    out.clear();
-    return;
-  }
-  recordCopy(c.buffers.find(id)->buffer);
+  Reading reading;
+  reading.buffer = {createEntry(bytes, Use::ReadBack, "read back")};
+  if (!reading.buffer)
+    return {};
+  reading.bytes = bytes;
+  reading.work = recorded();
+  recordCopy(c.buffers.find(reading.buffer.id)->buffer);
   VkMemoryBarrier2 toHost{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
   toHost.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
   toHost.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
@@ -88,9 +89,7 @@ void readBack(std::vector<uint8_t> &out, const std::function<void(VkBuffer)> &re
   dependency.memoryBarrierCount = 1;
   dependency.pMemoryBarriers = &toHost;
   vkCmdPipelineBarrier2(c.commands, &dependency);
-  finish();
-  std::memcpy(out.data(), c.buffers.find(id)->data, out.size());
-  destroyNow(id);
+  return reading;
 }
 
 // --- The public functions ---
@@ -107,6 +106,10 @@ Buffer createBuffer(size_t bytes, const void *data, const char *name) {
 }
 
 void destroy(Buffer &buffer) {
+  if (!running()) {
+    buffer = {};
+    return;
+  }
   Context &c = context();
   const uint32_t id = buffer.id;
   buffer = {};
@@ -163,12 +166,27 @@ std::vector<uint8_t> read(Buffer buffer, size_t bytes, size_t offset) {
   const BufferEntry *entry = c.buffers.find(buffer.id);
   if (!entry || bytes == 0 || offset + bytes > entry->size || !outsidePass("read()"))
     return {};
-  std::vector<uint8_t> result(bytes);
-  readBack(result, [&](VkBuffer target) {
+  Reading reading = readBack(bytes, [&](VkBuffer target) {
     const VkBufferCopy region{offset, 0, bytes};
     vkCmdCopyBuffer(c.commands, entry->buffer, target, 1, &region);
   });
-  return result;
+  return finishReading(reading);
+}
+
+std::vector<uint8_t> finishReading(Reading &reading) {
+  const BufferEntry *entry = context().buffers.find(reading.buffer.id);
+  std::vector<uint8_t> bytes;
+  if (entry) {
+    if (!isDone(reading.work))
+      finish();
+    bytes.assign(entry->data, entry->data + reading.bytes);
+    if (reading.blueFirst)
+      for (size_t i = 0; i + 3 < bytes.size(); i += 4)
+        std::swap(bytes[i], bytes[i + 2]);
+  }
+  destroy(reading.buffer);
+  reading = {};
+  return bytes;
 }
 
 Slice allocate(size_t bytes, size_t alignment) {

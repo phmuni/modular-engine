@@ -1,6 +1,7 @@
 #pragma once
 // What the GPU layer (gpu.h) is told and gives back, without any Vulkan: handles, formats and descriptions.
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -44,6 +45,15 @@ struct Slice {
   uint64_t address = 0; // what shaders read it by
   Buffer buffer;        // the block it is in, for the calls that take a buffer (indices, indirect draws)
   size_t offset = 0;
+};
+
+// Pixels on their way back to the CPU (gpu::startReading)
+struct Reading {
+  Buffer buffer;
+  size_t bytes = 0;
+  uint64_t work = 0;
+  bool blueFirst = false;
+  explicit operator bool() const { return static_cast<bool>(buffer); }
 };
 
 enum class Format : uint8_t {
@@ -118,13 +128,15 @@ struct PassDesc {
 // Off: the color is not written at all
 enum class Blend : uint8_t { None, Alpha, Add, Premultiplied, Multiply, Off };
 enum class Compare : uint8_t { Always, Less, LessEqual, Equal, Never };
-enum class Topology : uint8_t { Triangles, TriangleStrip, Points };
+enum class Topology : uint8_t { Triangles, TriangleStrip, Lines };
+
+constexpr size_t kMaxColors = 4; // a pass draws into at once
 
 // What a pipeline is made for. Culling, the depth test and its bias are not here: they are set while drawing.
 struct PipelineDesc {
   Shader vertex, fragment;
-  std::vector<Format> colors;
-  std::vector<Blend> blends; // one per color; missing ones are None
+  std::array<Format, kMaxColors> colors{}; // up to the first None
+  std::array<Blend, kMaxColors> blends{};
   Format depth = Format::None;
   int samples = 1;
   Topology topology = Topology::Triangles;

@@ -1,45 +1,19 @@
 #include "foundation/profiler.h"
-#include "foundation/logger.h"
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
-#include <glad/glad.h>
 
 int64_t Profiler::nowNs() {
   return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
       .count();
 }
 
-Profiler::~Profiler() = default; // the queries belong to the context: shutdown() frees them while it is alive
-
-void Profiler::initGpu() {
-  m_gpuTried = true;
-  if (!m_wantGpu || !GLAD_GL_VERSION_3_3 || !glQueryCounter || !glGetQueryObjectui64v)
-    return;
-  GLint bits = 0;
-  glGetQueryiv(GL_TIMESTAMP, GL_QUERY_COUNTER_BITS, &bits);
-  m_timestamps = bits > 0;
-  for (Slot &slot : m_slots) {
-    slot.queries.assign(kMaxQueries, 0);
-    glGenQueries(static_cast<GLsizei>(slot.queries.size()), slot.queries.data());
-    slot.scopes.reserve(kMaxQueries);
-    slot.elapsed = !m_timestamps;
-  }
-  m_gpuReady = true;
-}
-
-void Profiler::shutdown() {
-  if (m_gpuReady) {
-    for (Slot &slot : m_slots) {
-      glDeleteQueries(static_cast<GLsizei>(slot.queries.size()), slot.queries.data());
-      slot = Slot();
-    }
-  }
-  m_gpuReady = false;
-  m_gpuTried = true; // not again: the context is going
-  m_active = false;
-  m_enabled = false;
+void Profiler::setGpuClock(GpuClock clock) {
+  m_clock = clock;
+  m_slot = -1;
+  for (Slot &slot : m_slots)
+    slot = Slot();
 }
 
 int Profiler::findChild(int parent, const char *name) {
@@ -59,16 +33,6 @@ int Profiler::findChild(int parent, const char *name) {
   return index;
 }
 
-bool Profiler::startGpuPiece(int node) {
-  Slot &slot = m_slots[static_cast<size_t>(m_slot)];
-  if (slot.used >= static_cast<int>(slot.queries.size()))
-    return false;
-  const uint32_t query = slot.queries[static_cast<size_t>(slot.used++)];
-  slot.scopes.push_back({node, query, 0});
-  glBeginQuery(GL_TIME_ELAPSED, query);
-  return true;
-}
-
 int Profiler::begin(const char *name, bool gpu, bool idle) {
   const int parent = m_stack.empty() ? -1 : m_stack.back().node;
   const int node = findChild(parent, name);
@@ -77,24 +41,11 @@ int Profiler::begin(const char *name, bool gpu, bool idle) {
   open.idle = idle;
   if (gpu) {
     m_nodes[static_cast<size_t>(node)].gpuScope = true;
-    if (m_slot >= 0 && !m_timestamps) {
-      if (!m_gpuOpen.empty())
-        glEndQuery(GL_TIME_ELAPSED); // the scope this one is inside waits
-      if (startGpuPiece(node)) {
-        open.gpuIndex = -2;
-        m_gpuOpen.push_back(node);
-      } else if (!m_gpuOpen.empty()) {
-        startGpuPiece(m_gpuOpen.back());
-      }
-    } else if (m_slot >= 0) {
+    if (m_slot >= 0) {
       Slot &slot = m_slots[static_cast<size_t>(m_slot)];
-      if (slot.used + 2 <= static_cast<int>(slot.queries.size())) {
-        GpuScope scope{node, slot.queries[static_cast<size_t>(slot.used)],
-                       slot.queries[static_cast<size_t>(slot.used) + 1]};
-        slot.used += 2;
-        glQueryCounter(scope.first, GL_TIMESTAMP);
+      if (const uint32_t mark = m_clock.mark()) {
         open.gpuIndex = static_cast<int>(slot.scopes.size());
-        slot.scopes.push_back(scope);
+        slot.scopes.push_back({node, mark, 0});
       }
     }
   }
@@ -116,38 +67,25 @@ void Profiler::end(int token) {
   m_nodes[static_cast<size_t>(open.node)].frameCpu += ms;
   if (open.idle)
     m_idleMs += ms;
-  if (open.gpuIndex == -2 && m_slot >= 0) {
-    glEndQuery(GL_TIME_ELAPSED);
-    m_gpuOpen.pop_back();
-    if (!m_gpuOpen.empty())
-      startGpuPiece(m_gpuOpen.back()); // the scope around this one goes on
-  } else if (open.gpuIndex >= 0 && m_slot >= 0)
-    glQueryCounter(m_slots[static_cast<size_t>(m_slot)].scopes[static_cast<size_t>(open.gpuIndex)].second,
-                   GL_TIMESTAMP);
+  if (open.gpuIndex >= 0 && m_slot >= 0)
+    m_slots[static_cast<size_t>(m_slot)].scopes[static_cast<size_t>(open.gpuIndex)].last = m_clock.mark();
 }
 
 void Profiler::beginFrame() {
   m_active = m_enabled;
   m_slot = -1;
   m_stack.clear();
-  m_gpuOpen.clear();
   if (!m_active)
     return;
-  if (!m_gpuTried)
-    initGpu();
-  if (m_gpuReady) {
+  if (m_clock) {
     collectGpu();
-    if (!m_gpuTiming) {
+    if (m_gpuTiming) {
+      m_slot = static_cast<int>(m_frame % kSlots); // what it had is too old to still come
+      m_slots[static_cast<size_t>(m_slot)] = Slot();
+    } else {
       for (Node &node : m_nodes)
-        node.gpuAverage = -1.0; // the rows say n/a instead of showing what the timers last saw
+        node.gpuAverage = -1.0; // the rows say n/a instead of showing what the clock last saw
     }
-    for (size_t i = 0; m_gpuTiming && i < m_slots.size(); ++i)
-      if (!m_slots[i].pending) {
-        m_slot = static_cast<int>(i);
-        m_slots[i].used = 0;
-        m_slots[i].scopes.clear();
-        break;
-      }
   }
   const size_t ring = m_frame % kWindow;
   for (Node &node : m_nodes) {
@@ -192,7 +130,7 @@ void Profiler::commitFrame() {
   ++m_frame;
 }
 
-// Reads the frames whose last query is in, oldest first; the ones still in flight stay for later
+// Reads the frames whose times are in, oldest first; the ones still in flight stay for later
 void Profiler::collectGpu() {
   std::array<Slot *, kSlots> order{};
   size_t count = 0;
@@ -205,40 +143,17 @@ void Profiler::collectGpu() {
   std::vector<char> seen(m_nodes.size());
   for (size_t i = 0; i < count; ++i) {
     Slot &slot = *order[i];
-    GLuint available = 0;
-    const GpuScope &last = slot.scopes.back();
-    glGetQueryObjectuiv(slot.elapsed ? last.first : last.second, GL_QUERY_RESULT_AVAILABLE, &available);
-    if (!available)
+    if (m_clock.between(slot.scopes.front().first, slot.scopes.front().last) < 0.0)
       continue;
     std::fill(sums.begin(), sums.end(), 0.0);
     std::fill(seen.begin(), seen.end(), 0);
     for (const GpuScope &scope : slot.scopes) {
-      GLuint64 begin = 0, finish = 0;
-      glGetQueryObjectui64v(scope.first, GL_QUERY_RESULT, &begin);
-      if (slot.elapsed) { // the result is the time itself
-        finish = begin;
-        begin = 0;
-      } else {
-        glGetQueryObjectui64v(scope.second, GL_QUERY_RESULT, &finish);
-      }
-      if (finish < begin)
+      const double ms = scope.last ? m_clock.between(scope.first, scope.last) : -1.0;
+      if (ms < 0.0)
         continue;
-      sums[static_cast<size_t>(scope.node)] += static_cast<double>(finish - begin) / 1e6;
+      sums[static_cast<size_t>(scope.node)] += ms;
       seen[static_cast<size_t>(scope.node)] = 1;
     }
-    // Scopes timed in pieces have only their own time: each adds up into the scope around it (children come after
-    // their parents in the node list, so one pass from the back is enough)
-    if (slot.elapsed)
-      for (size_t n = m_nodes.size(); n-- > 0;)
-        if (seen[n] && m_nodes[n].parent >= 0) {
-          int up = m_nodes[n].parent; // the nearest ancestor that is a GPU scope
-          while (up >= 0 && !m_nodes[static_cast<size_t>(up)].gpuScope)
-            up = m_nodes[static_cast<size_t>(up)].parent;
-          if (up >= 0) {
-            sums[static_cast<size_t>(up)] += sums[n];
-            seen[static_cast<size_t>(up)] = 1;
-          }
-        }
     for (size_t n = 0; n < m_nodes.size(); ++n) {
       if (!seen[n])
         continue;
@@ -251,10 +166,6 @@ void Profiler::collectGpu() {
       ++node.gpuFrames;
       node.gpuTotalMax = std::max(node.gpuTotalMax, ms);
       // The graph's GPU line is the frame's render span
-      if (node.path == "frame/render") {
-        m_lastGpuFrame = slot.frame;
-        m_lastGpuMs = static_cast<float>(ms);
-      }
       if (node.path == "frame/render" && m_frame - slot.frame < static_cast<uint64_t>(kHistory))
         m_history[slot.frame % kHistory].gpu = static_cast<float>(ms);
     }

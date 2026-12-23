@@ -35,8 +35,10 @@ test.run(function()
   -- Vectors of 2 and 4 are tables; textures are paths (a shader file written for the test)
   local file = (os.tmpname() .. ".glsl"):gsub("\\", "/") -- the engine reports "/" paths
   local out = io.open(file, "w")
-  out:write("uniform vec2 scroll = vec2(1.0, 2.0);\nuniform vec4 extra;\nuniform sampler2D maskTexture;\n")
-  out:write("void surface(inout Surface s) { s.albedo *= extra.rgb + texture(maskTexture, s.uv + scroll).rgb; }\n")
+  out:write("struct Params { vec2 scroll; vec4 extra; Texture maskTexture; };\n")
+  out:write("const Params defaults = Params(vec2(1.0, 2.0), vec4(0.0), white);\n")
+  out:write("void surface(inout Surface s) {\n")
+  out:write("  s.albedo *= params.extra.rgb + texture(params.maskTexture, s.uv + params.scroll).rgb;\n}\n")
   out:close()
   b:setShader(file)
   test.eq(b:shader(), file)
@@ -51,7 +53,7 @@ test.run(function()
   wait()
   os.remove(file)
 
-  -- A value of no kind a uniform has is an error the script can catch
+  -- A value of no kind a parameter has is an error the script can catch
   local ok = pcall(function() b:setShaderParam("scroll", true) end)
   test.ok(not ok, "a boolean is not a shader value")
   ok = pcall(function() b:setShaderParam("scroll", { 1 }) end)

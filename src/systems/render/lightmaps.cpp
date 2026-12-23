@@ -4,7 +4,6 @@
 #include "components/model.h"
 #include "foundation/config.h"
 #include "foundation/logger.h"
-#include "rendering/resources/pixelUpload.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/transformSystem.h"
 #include <algorithm>
@@ -57,18 +56,6 @@ bool samePlace(const Transform &a, const Transform &b) {
       return false;
   }
   return true;
-}
-
-GLuint makeArray(int size, int layers) {
-  GLuint texture = 0;
-  glGenTextures(1, &texture);
-  glBindTexture(GL_TEXTURE_2D_ARRAY, texture);
-  glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA16F, size, size, layers, 0, GL_RGBA, GL_HALF_FLOAT, nullptr);
-  glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  return texture;
 }
 } // namespace
 
@@ -224,8 +211,7 @@ void Lightmaps::update(ComponentManager &componentManager, ResourceSystem &resou
     if (slot.hasData && slot.sourcePath == lightmap.bakedPath)
       return;
     if (lightmap.bakedPath.empty()) { // cleared
-      freeLayers(slot.firstLayer, slot.data);
-      slot.firstLayer = -1;
+      slot.texture.reset();
       slot.hasData = false;
       slot.triedPath.clear();
       slot.data = {};
@@ -243,13 +229,12 @@ void Lightmaps::update(ComponentManager &componentManager, ResourceSystem &resou
     else if (!ahead.file.ok && ahead.file.why.empty()) // not preloaded
       ahead.file = readFile(lightmap.bakedPath);
     if (ahead.file.ok) {
-      if (ahead.firstLayer >= 0)
-        sendRows(ahead.file.data, ahead.firstLayer, ahead.sentRows, SIZE_MAX);
+      if (ahead.texture)
+        sendRows(ahead.file.data, ahead.texture, ahead.sentRows, SIZE_MAX);
       setData(entity, std::move(ahead.file.data), lightmap.bakedPath);
-      slot.firstLayer = ahead.firstLayer;
+      slot.texture = std::move(ahead.texture);
     } else {
-      freeLayers(slot.firstLayer, slot.data);
-      slot.firstLayer = -1;
+      slot.texture.reset();
       slot.hasData = false;
       LOG_W("[Lighting] Cannot use the lightmap %s (%s)", lightmap.bakedPath.c_str(), ahead.file.why.c_str());
     }
@@ -260,7 +245,6 @@ void Lightmaps::update(ComponentManager &componentManager, ResourceSystem &resou
       ++it;
       continue;
     }
-    freeLayers(it->second.firstLayer, it->second.data);
     it = m_slots.erase(it);
   }
   for (auto it = m_ahead.begin(); it != m_ahead.end();) {
@@ -270,34 +254,27 @@ void Lightmaps::update(ComponentManager &componentManager, ResourceSystem &resou
       ++it; // (one still being read goes when it is done: letting go of it sooner would wait for it)
       continue;
     }
-    freeLayers(ahead.firstLayer, ahead.file.data);
     it = m_ahead.erase(it);
   }
 
   std::vector<std::pair<Entity, uint64_t>> active;
   for (const auto &[entity, slot] : m_slots)
-    if (slot.hasData && !slot.hidden && active.size() < static_cast<size_t>(kMaxLightmaps))
+    if (slot.hasData && !slot.hidden && active.size() < static_cast<size_t>(shaders::kMaxLightmaps))
       active.emplace_back(entity, slot.revision);
   if (active != m_active) {
     m_active = std::move(active);
     m_surfaces.clear();
     for (const auto &[entity, revision] : m_active) {
       Slot &slot = m_slots[entity];
-      if (slot.firstLayer >= 0)
+      if (slot.texture || slot.refused)
         continue;
-      slot.firstLayer = takeLayers(slot.data);
-      if (slot.firstLayer >= 0)
-        sendRows(slot.data, slot.firstLayer, 0, SIZE_MAX);
-      else if (!slot.noRoom)
-        LOG_W("[Lighting] Too many lightmaps are open at once: entity %d's does nothing", entity);
-      slot.noRoom = slot.firstLayer < 0;
+      slot.texture = makeTexture(slot.data);
+      slot.refused = !slot.texture;
+      if (slot.texture)
+        sendRows(slot.data, slot.texture, 0, SIZE_MAX);
+      else
+        LOG_W("[Lighting] The GPU has no room for the lightmap of entity %d: it does nothing", entity);
     }
-  }
-  if (m_texture && std::find(m_layerUsed.begin(), m_layerUsed.end(), 1) == m_layerUsed.end()) {
-    glDeleteTextures(1, &m_texture);
-    m_texture = 0;
-    m_size = 1;
-    m_layerUsed.clear();
   }
   if (m_active.empty())
     return;
@@ -336,7 +313,7 @@ void Lightmaps::update(ComponentManager &componentManager, ResourceSystem &resou
 glm::vec4 Lightmaps::find(const Transform &transform, const std::string &path, Mesh &mesh) {
   for (size_t which = 0; which < m_active.size(); ++which) {
     Slot &slot = m_slots[m_active[which].first];
-    if (slot.firstLayer < 0)
+    if (!slot.texture)
       continue;
     const auto candidates = slot.surfacesOf.find(path);
     if (candidates == slot.surfacesOf.end())
@@ -351,10 +328,9 @@ glm::vec4 Lightmaps::find(const Transform &transform, const std::string &path, M
         LOG_W("[Lighting] %s is not the model the lightmap was baked with: bake again", path.c_str());
         continue;
       }
-      const float share = static_cast<float>(slot.data.pageSize) / static_cast<float>(m_size);
-      return glm::vec4(surface.offset * share, surface.scale * share,
-                       static_cast<float>(static_cast<int>(which) * kLayersPerLightmap + slot.firstLayer +
-                                          surface.page * slot.data.layersPerPage));
+      return glm::vec4(
+          surface.offset, surface.scale,
+          static_cast<float>(static_cast<int>(which) * kLayersPerLightmap + surface.page * slot.data.layersPerPage));
     }
   }
   return kNone;
@@ -364,9 +340,8 @@ void Lightmaps::setData(Entity entity, LightmapData data, const std::string &sou
   if (!data.valid())
     return;
   Slot &slot = m_slots[entity];
-  freeLayers(slot.firstLayer, slot.data);
-  slot.firstLayer = -1;
-  slot.noRoom = false;
+  slot.texture.reset();
+  slot.refused = false;
   slot.data = std::move(data);
   slot.hasData = true;
   slot.sourcePath = slot.triedPath = source;
@@ -382,6 +357,11 @@ const LightmapData *Lightmaps::data(Entity entity) const {
   return found != m_slots.end() && found->second.hasData ? &found->second.data : nullptr;
 }
 
+gpu::Texture Lightmaps::texture(Entity entity) const {
+  const auto found = m_slots.find(entity);
+  return found != m_slots.end() ? found->second.texture.get() : gpu::Texture();
+}
+
 int Lightmaps::surfaceCount() const {
   return static_cast<int>(std::count_if(m_surfaces.begin(), m_surfaces.end(),
                                         [](const auto &each) { return each.second.place.w >= 0.0f; }));
@@ -394,14 +374,14 @@ Lightmaps::LightState Lightmaps::lightState(const Light &light, const glm::vec3 
     return state;
   for (size_t which = 0; which < m_active.size(); ++which) {
     const Slot &slot = m_slots.at(m_active[which].first);
-    if (slot.firstLayer < 0)
+    if (!slot.texture)
       continue;
     for (const LightmapData::BakedLight &known : slot.data.lights) {
       if (known.baked != (light.mode == LightMode::Baked) || !known.matches(light.type, position, direction))
         continue;
       state.baked = known.baked;
       if (known.channel >= 0)
-        state.mask = static_cast<float>(static_cast<int>(which) * 4 + known.channel);
+        state.mask = static_cast<int>(which) * 4 + known.channel;
       return state;
     }
   }
@@ -447,84 +427,36 @@ void Lightmaps::updateFlickers(ComponentManager &componentManager, float time) {
   });
 }
 
-// ---- The array ----
+// ---- On the GPU ----
 
-bool Lightmaps::growArray(int size, int layers) {
-  GLint most = 256, previous = 0;
-  glGetIntegerv(GL_MAX_ARRAY_TEXTURE_LAYERS, &most);
-  if (layers > std::min<int>(most, kLayersPerLightmap))
-    return false;
-  glGetIntegerv(GL_TEXTURE_BINDING_2D_ARRAY, &previous);
-  const GLuint bigger = makeArray(size, layers);
-  if (m_texture) {
-    // What is there is copied on the GPU, layer by layer (OpenGL 4.1 has no glCopyImageSubData)
-    GLint readFramebuffer = 0;
-    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFramebuffer);
-    GLuint framebuffer = 0;
-    glGenFramebuffers(1, &framebuffer);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
-    for (size_t layer = 0; layer < m_layerUsed.size(); ++layer) {
-      if (!m_layerUsed[layer])
-        continue;
-      glFramebufferTextureLayer(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, m_texture, 0, static_cast<GLint>(layer));
-      glReadBuffer(GL_COLOR_ATTACHMENT0);
-      glCopyTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, static_cast<GLint>(layer), 0, 0, m_size, m_size);
-    }
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(readFramebuffer));
-    glDeleteFramebuffers(1, &framebuffer);
-    glDeleteTextures(1, &m_texture);
-  }
-  glBindTexture(GL_TEXTURE_2D_ARRAY, static_cast<GLuint>(previous));
-  m_texture = bigger;
-  if (size != m_size)
-    m_surfaces.clear(); // where they are is a share of the array's size
-  m_size = size;
-  m_layerUsed.resize(static_cast<size_t>(layers), 0);
-  return true;
+gpu::OwnedTexture Lightmaps::makeTexture(const LightmapData &data) {
+  gpu::TextureDesc desc;
+  desc.name = "lightmap";
+  desc.kind = gpu::TextureKind::Array;
+  desc.format = gpu::Format::RGBA16F;
+  desc.width = desc.height = data.pageSize;
+  desc.layers = data.pages * data.layersPerPage;
+  desc.sampling.wrap = gpu::Wrap::Clamp;
+  return gpu::createTexture(desc);
 }
 
-int Lightmaps::takeLayers(const LightmapData &data) {
-  const int needed = data.pages * data.layersPerPage, has = static_cast<int>(m_layerUsed.size());
-  int first = 0, run = 0; // the first run of free layers long enough, or the free ones at the end
-  for (int layer = 0; layer < has && run < needed; ++layer) {
-    run = m_layerUsed[layer] ? 0 : run + 1;
-    first = layer + 1 - run;
-  }
-  if (run == 0)
-    first = has;
-  if ((first + needed > has || data.pageSize > m_size || !m_texture) &&
-      !growArray(m_texture ? std::max(m_size, data.pageSize) : data.pageSize, std::max(has, first + needed)))
-    return -1;
-  std::fill_n(m_layerUsed.begin() + first, needed, 1);
-  return first;
-}
-
-void Lightmaps::freeLayers(int first, const LightmapData &data) {
-  if (first >= 0)
-    std::fill_n(m_layerUsed.begin() + first, data.pages * data.layersPerPage, 0);
-}
-
-size_t Lightmaps::sendRows(const LightmapData &data, int firstLayer, size_t from, size_t budgetBytes) {
-  GLint previous = 0, alignment = 4;
-  glGetIntegerv(GL_TEXTURE_BINDING_2D_ARRAY, &previous);
-  glGetIntegerv(GL_UNPACK_ALIGNMENT, &alignment);
-  glPixelStorei(GL_UNPACK_ALIGNMENT, 2);
-  glBindTexture(GL_TEXTURE_2D_ARRAY, m_texture);
-  const size_t side = static_cast<size_t>(data.pageSize), rowValues = side * 4;
-  size_t left = std::max<size_t>(budgetBytes / (rowValues * sizeof(uint16_t)), 1);
+size_t Lightmaps::sendRows(const LightmapData &data, gpu::Texture texture, size_t from, size_t budgetBytes) {
+  const size_t side = static_cast<size_t>(data.pageSize), rowValues = side * 4, rowBytes = rowValues * sizeof(uint16_t);
+  size_t left = std::max<size_t>(budgetBytes / rowBytes, 1);
   for (const size_t total = rowsOf(data); from < total && left > 0;) {
     const size_t row = from % side, rows = std::min(left, side - row);
-    // Through the upload buffer: the array is drawn with every frame, and a direct copy into it waits for the GPU
-    const void *pixels = PixelUpload::stage(data.texels.data() + from * rowValues, rows * rowValues * sizeof(uint16_t));
-    glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, static_cast<GLint>(row), firstLayer + static_cast<GLint>(from / side),
-                    data.pageSize, static_cast<GLsizei>(rows), 1, GL_RGBA, GL_HALF_FLOAT, pixels);
-    PixelUpload::done();
+    gpu::upload(texture, data.texels.data() + from * rowValues, rows * rowBytes, 0, static_cast<int>(from / side),
+                static_cast<int>(row), static_cast<int>(rows));
     from += rows;
     left -= rows;
   }
-  glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
-  glBindTexture(GL_TEXTURE_2D_ARRAY, static_cast<GLuint>(previous));
   return from;
+}
+
+int Lightmaps::textureCount() const {
+  const auto has = [](const auto &each) { return static_cast<bool>(each.second.texture); };
+  return static_cast<int>(std::count_if(m_slots.begin(), m_slots.end(), has) +
+                          std::count_if(m_ahead.begin(), m_ahead.end(), has));
 }
 
 // ---- Files read ahead ----
@@ -558,12 +490,13 @@ bool Lightmaps::pumpPreloads(size_t budgetBytes) {
     }
     if (ahead.ready() || ahead.dropped)
       continue;
-    if (ahead.firstLayer < 0) { // making room is this frame's work
-      ahead.firstLayer = takeLayers(ahead.file.data);
-      ahead.noRoom = ahead.firstLayer < 0; // (tried again, and said, when its Lightmap comes)
-      return true;
+    if (!ahead.texture) {
+      ahead.texture = makeTexture(ahead.file.data);
+      ahead.refused = !ahead.texture; // (tried again, and said, when its Lightmap comes)
+      if (ahead.refused)
+        return true;
     }
-    ahead.sentRows = sendRows(ahead.file.data, ahead.firstLayer, ahead.sentRows, budgetBytes);
+    ahead.sentRows = sendRows(ahead.file.data, ahead.texture, ahead.sentRows, budgetBytes);
     return true; // one at a time
   }
   return false;
@@ -574,38 +507,13 @@ void Lightmaps::dropPreloads() {
     ahead.dropped = true;
 }
 
-GLuint Lightmaps::texture() {
-  if (m_texture)
-    return m_texture;
-  if (!m_empty) {
-    GLint previous = 0;
-    glGetIntegerv(GL_TEXTURE_BINDING_2D_ARRAY, &previous);
-    m_empty = makeArray(1, 1);
-    glBindTexture(GL_TEXTURE_2D_ARRAY, static_cast<GLuint>(previous));
-  }
-  return m_empty;
-}
-
-void Lightmaps::apply(const Shader &shader) const {
-  if (m_active.empty())
-    return; // nothing is drawn with one
-  glm::vec4 info[kMaxLightmaps];
+void Lightmaps::fill(shaders::FrameData &frame) const {
   for (size_t i = 0; i < m_active.size(); ++i) {
     const Slot &slot = m_slots.at(m_active[i].first);
-    info[i] = glm::vec4(slot.intensity, slot.firstFlicker, slot.data.layersPerPage - slot.data.flickerLayers,
-                        slot.data.flickerLayers);
+    frame.lightmaps[i] = {slot.texture, slot.intensity, slot.firstFlicker,
+                          slot.data.layersPerPage - slot.data.flickerLayers, slot.data.flickerLayers};
   }
-  glm::vec4 flickers[kMostFlickers / 4];
-  for (int i = 0; i < kMostFlickers; ++i)
-    flickers[i / 4][i % 4] = m_flickers[i];
-  shader.setVec4Array("lightFlickers", flickers, kMostFlickers / 4);
-  shader.setVec4Array("lightmapInfo", info, static_cast<int>(m_active.size()));
+  std::copy(std::begin(m_flickers), std::end(m_flickers), frame.lightFlickers);
 }
 
-void Lightmaps::shutdown() {
-  if (m_texture)
-    glDeleteTextures(1, &m_texture);
-  if (m_empty)
-    glDeleteTextures(1, &m_empty);
-  *this = Lightmaps();
-}
+void Lightmaps::shutdown() { *this = Lightmaps(); }

@@ -8,10 +8,10 @@
 
 #include "components/decal.h"
 #include "foundation/ecs/componentManager.h"
+#include "gpu/owned.h"
 #include "rendering/resources/mesh.h"
 #include <cstdint>
 #include <functional>
-#include <glad/glad.h>
 #include <glm/glm.hpp>
 #include <map>
 #include <optional>
@@ -31,13 +31,16 @@ struct DecalOptions : Decal {
   Entity entity = -1;                 // paint only this one; -1: whatever is there
 };
 
+// As decal.vert has it
 struct DecalVertex {
   glm::vec3 position; // in the space of what it is on
   glm::vec3 normal;
   glm::vec2 uv;
   glm::vec4 tangent;
   glm::vec4 color;
-  glm::vec4 fade; // when it ends (0: never), 1 over how long it fades, how high in the box from -0.5 to 0.5, unused
+  float end;       // when it is gone, 0: never
+  float fadeSpeed; // 1 over how long it takes to fade
+  float height;    // in the box, from -0.5 to 0.5
   glm::vec2 lightmapUv;
   glm::vec4 joints{0.0f}, weights{0.0f}; // on an animated model: the bones that move it (Mesh's VertexSkin)
 };
@@ -77,7 +80,7 @@ public:
   struct Batch {   // drawn at once
     Entity entity; // what it is on
     int first = 0, count = 0;
-    GLuint texture = 0, normalMap = 0;
+    gpu::Texture texture, normalMap;
     float roughness = 0.9f, metallic = 0.0f;
     DecalBlend blend = DecalBlend::Lit;
     bool bothSides = false;
@@ -108,10 +111,10 @@ public:
   void update(ComponentManager &components, ResourceSystem &resources, float now, const Test &isStatic, bool running);
   // Calls visit(texture) with every texture a decal has
   template <typename Visit> void forEachTexture(Visit visit) const {
-    const auto each = [&](GLuint texture, GLuint normalMap) {
-      if (texture != 0)
+    const auto each = [&](gpu::Texture texture, gpu::Texture normalMap) {
+      if (texture)
         visit(texture);
-      if (normalMap != 0)
+      if (normalMap)
         visit(normalMap);
     };
     for (const Item &item : m_added)
@@ -121,8 +124,9 @@ public:
   }
   const std::vector<Batch> &batches() const { return m_batches; }
   const std::vector<DecalVertex> &vertices() const { return m_vertices; } // the batches' triangles, in order
-  // The triangles, for the GPU: sent when they changed
-  GLuint vertexArray();
+  // Where shaders read the triangles
+  uint64_t vertexAddress();
+  void shutdown() { *this = Decals(); }
   float now() const { return m_now; }
 
   static constexpr int kDefaultMax = 256;
@@ -141,7 +145,7 @@ private:
   struct Item {
     int id = 0;
     Decal look;
-    GLuint texture = 0, normalMap = 0;
+    gpu::Texture texture, normalMap;
     glm::mat4 box{1.0f};
     float ends = 0.0f, fade = 0.0f;
     std::vector<Piece> pieces;
@@ -161,8 +165,8 @@ private:
   std::unordered_map<uint32_t, Shape> m_shapes; // read back from the GPU, by mesh
   std::vector<Batch> m_batches;
   std::vector<DecalVertex> m_vertices;
-  GLuint m_vao = 0, m_vbo = 0;
-  bool m_dirty = false, m_upload = false;
+  gpu::OwnedBuffer m_buffer; // of m_vertices; none: they changed
+  bool m_dirty = false;
   int m_nextId = 1, m_max = kDefaultMax;
   uint64_t m_frame = 0;
   Entity m_lastChecked = -1;

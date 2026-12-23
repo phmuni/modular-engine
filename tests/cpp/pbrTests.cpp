@@ -54,8 +54,8 @@ TEST_CASE(pbr_gltf_import) {
   CHECK_NEAR(metal.getRoughness(), 0.25f, 1e-6f);
   CHECK_NEAR(metal.getOcclusionStrength(), 0.5f, 1e-6f);
   // The ORM image is read as the metallic-roughness and the occlusion texture (not the white stand-ins)
-  CHECK(metal.getMetallicRoughness() != 0 && metal.getMetallicRoughness() != standard.getMetallicRoughness());
-  CHECK(metal.getOcclusion() != 0 && metal.getOcclusion() != standard.getOcclusion());
+  CHECK(metal.getMetallicRoughness() && metal.getMetallicRoughness() != standard.getMetallicRoughness());
+  CHECK(metal.getOcclusion() && metal.getOcclusion() != standard.getOcclusion());
   // Emissive factor, scaled by KHR_materials_emissive_strength
   CHECK_NEAR(metal.getEmissionColor(), glm::vec3(1.0f, 0.0f, 0.0f), 1e-6f);
   CHECK_NEAR(metal.getEmissionStrength(), 4.0f, 1e-6f);
@@ -178,18 +178,17 @@ TEST_CASE(pbr_custom_shader_fields) {
                   "  s.albedo *= s.metallic;\n}\n");
   writeFile(old, "void surface(inout Surface s) {\n  s.shininess = 32.0;\n}\n");
   auto &resources = resourcesOf(engine);
-  const uint32_t standard = resources.getMaterial(0).getShaderHandle();
   GameEntity a = engine.create("A", Desc("box"));
   GameEntity b = engine.create("B", Desc("box"));
   a.setShader(good);
   b.setShader(old); // does not compile: Surface has no shininess anymore
 
-  const auto handleOf = [&](const GameEntity &e) { return partMaterial(engine, e, 0).getShaderHandle(); };
+  const auto surfaceOf = [&](const GameEntity &e) { return partMaterial(engine, e, 0).getSurface(); };
   CHECK(resources.findCustomShader(good) && resources.findCustomShader(good)->ok);
-  CHECK(handleOf(a) != standard);
+  CHECK(surfaceOf(a) != 0);
   // It reports the error and the part keeps the standard shader; the game goes on
   CHECK(resources.findCustomShader(old) && !resources.findCustomShader(old)->ok);
-  CHECK_EQ(handleOf(b), standard);
+  CHECK_EQ(surfaceOf(b), 0u);
   CHECK_EQ(b.shader(), old);
 
   // The shipped example that used the specular fields compiles with the PBR ones

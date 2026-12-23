@@ -26,7 +26,6 @@
 #include "systems/app/windowSystem.h"
 #include "systems/physics/collisionSystem.h"
 #include "systems/render/lightSystem.h"
-#include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/transformSystem.h"
 
@@ -128,8 +127,7 @@ void EditorUISystem::pollPendingFileCreate(Engine &engine, SystemManager &system
       if (!componentManager.has<Transform>(req.parent))
         componentManager.addInPlace<Transform>(req.parent);
       auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
-      const uint32_t shader = resourceSystem.getMaterial(0).getShaderHandle();
-      auto modelData = resourceSystem.loadModel(assetPath, shader);
+      auto modelData = resourceSystem.loadModel(assetPath);
       if (Model *existing = componentManager.tryGet<Model>(req.parent)) {
         existing->meshHandle = modelData.meshHandle;
         existing->materialHandles = std::move(modelData.materialHandles);
@@ -137,7 +135,6 @@ void EditorUISystem::pollPendingFileCreate(Engine &engine, SystemManager &system
         componentManager.addInPlace<Model>(req.parent, modelData.meshHandle, std::move(modelData.materialHandles),
                                            1.0f);
       }
-      systemManager.getSystem<RenderSystem>().markBatchesDirty();
       engine.editing().endCheckpoint();
     }
     return;
@@ -149,14 +146,8 @@ void EditorUISystem::pollPendingFileCreate(Engine &engine, SystemManager &system
   if (req.kind == PendingFileCreate::Kind::Prefab) {
     created = engine.spawn(assetPath, pos).id();
   } else if (req.kind == PendingFileCreate::Kind::Model) {
-    auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
-    const uint32_t shader = resourceSystem.getMaterial(0).getShaderHandle();
     const std::string name = std::filesystem::path(assetPath).stem().string();
-    created = engine.entities()
-                  .create(name.empty() ? std::string("Model") : name)
-                  .withModel(assetPath, pos, glm::vec3(0.0f), glm::vec3(1.0f), shader)
-                  .build();
-    systemManager.getSystem<RenderSystem>().markBatchesDirty();
+    created = engine.entities().create(name.empty() ? std::string("Model") : name).withModel(assetPath, pos).build();
   }
   if (created != -1 && req.parent == -1)
     if (const auto surface = viewCenterSurface(engine))
@@ -247,14 +238,10 @@ void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &
 
   auto createPrimitive = [&](const char *name, const char *modelPath) {
     engine.editing().beginCheckpoint();
-    auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
-    const uint32_t shader = resourceSystem.getMaterial(0).getShaderHandle();
-    Entity e =
-        engine.entities().create(name).withModel(modelPath, pos, glm::vec3(0.0f), glm::vec3(1.0f), shader).build();
+    Entity e = engine.entities().create(name).withModel(modelPath, pos).build();
     if (parent == -1)
       if (const auto surface = viewCenterSurface(engine))
         restOnSurface(engine, e, surface->point, surface->normal);
-    systemManager.getSystem<RenderSystem>().markBatchesDirty();
     finish(e);
   };
 

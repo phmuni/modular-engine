@@ -2,516 +2,252 @@
 
 #include "rendering/postProcess.h"
 
-#include "foundation/logger.h"
 #include "foundation/profiler.h"
-#include "rendering/resources/shader.h"
+#include "rendering/fullscreen.h"
+#include "rendering/shaderTypes.h"
 #include <algorithm>
-#include <glm/glm.hpp>
+#include <utility>
 
 namespace {
 // Bloom levels from half size down. 5 spread a highlight widely; a 6th would be a few dozen texels across, and its
 // blocky shape shows as a rectangle around bright objects.
 constexpr int kBloomLevels = 5;
-
-GLuint createColorTarget(int width, int height, GLenum format) {
-  GLuint texture = 0;
-  glGenTextures(1, &texture);
-  glBindTexture(GL_TEXTURE_2D, texture);
-  glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, GL_RGBA, GL_FLOAT, nullptr);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  return texture;
-}
-
-GLuint createDepthTarget(int width, int height) {
-  GLuint texture = 0;
-  glGenTextures(1, &texture);
-  glBindTexture(GL_TEXTURE_2D, texture);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, width, height, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  return texture;
-}
+constexpr gpu::Format kSceneFormat = gpu::Format::RGBA16F;
 
 // 0 (off) or a power of two from 2 up to what the GPU offers
-int effectiveSamples(int requested, int maxSamples) {
-  int samples = std::min(requested, maxSamples);
+int effectiveSamples(int requested) {
+  int samples = std::min(requested, gpu::limits().maxSamples);
   if (samples < 2)
     return 0;
   while (samples & (samples - 1)) // down to a power of two
     samples &= samples - 1;
   return samples;
 }
+
+void ensureTarget(gpu::OwnedTexture &target, const char *name, gpu::Format format, glm::ivec2 size,
+                  gpu::Filter filter = gpu::Filter::Linear) {
+  if (!target || sizeOf(target) != size)
+    target = makeTarget(name, format, size, filter);
+}
 } // namespace
 
-int PostProcess::maxSamples() {
-  static int maxSamples = -1;
-  if (maxSamples < 0) {
-    GLint value = 0;
-    glGetIntegerv(GL_MAX_SAMPLES, &value);
-    maxSamples = std::max(static_cast<int>(value), 0);
-  }
-  return maxSamples;
+void PostProcess::init() {
+  m_tonemap = fullscreenShader("tonemap.frag", {gpu::Format::Screen}); // straightToScreen
+  gpu::PipelineDesc display;
+  display.colors[0] = gpu::Format::RGBA8;
+  m_tonemap.prepare(display);
+  display.depth = gpu::Format::Depth; // with particles over it
+  m_tonemap.prepare(display);
+  m_composite = fullscreenShader("composite.frag", {gpu::Format::Screen});
+  m_bloomDownsample = fullscreenShader("bloomDownsample.frag", {gpu::Format::RG11B10F});
+  m_bloomUpsample = fullscreenShader("bloomUpsample.frag", {gpu::Format::RG11B10F}, gpu::Blend::Add);
 }
 
-void PostProcess::resize(int width, int height, int displayWidth, int displayHeight, int samples) {
-  width = std::max(width, 1);
-  height = std::max(height, 1);
-  displayWidth = std::max(displayWidth, 1);
-  displayHeight = std::max(displayHeight, 1);
-  samples = effectiveSamples(samples, maxSamples());
-  if (width == m_width && height == m_height && samples == m_samples && m_sceneFBO) {
-    // Only the screen changed (never the targets, which follow the render size)
-    if (displayWidth != m_displayWidth || displayHeight != m_displayHeight)
-      releaseScreenTargets();
-    m_displayWidth = displayWidth;
-    m_displayHeight = displayHeight;
+void PostProcess::shutdown() { *this = PostProcess(); }
+
+void PostProcess::resize(glm::ivec2 size, glm::ivec2 displaySize, int samples) {
+  size = glm::max(size, 1);
+  m_displaySize = glm::max(displaySize, 1);
+  samples = effectiveSamples(samples);
+  if (size == m_size && samples == m_samples && m_sceneColor)
     return;
+  m_size = size;
+  m_samples = samples;
+  m_shown = {};
+  m_use = {};
+  m_previousDepth.reset();
+  m_samplesColor.reset();
+  m_samplesDepth.reset();
+  // 16-bit float color (alpha too, for blending) and depth. With MSAA these are what the samples resolve into.
+  m_sceneColor = makeTarget("scene", kSceneFormat, size, gpu::Filter::Linear);
+  m_sceneDepth = makeTarget("scene depth", gpu::Format::Depth, size);
+  if (samples) {
+    m_samplesColor = makeTarget("scene samples", kSceneFormat, size, gpu::Filter::Nearest, samples);
+    m_samplesDepth = makeTarget("scene depth samples", gpu::Format::Depth, size, gpu::Filter::Nearest, samples);
   }
-  release();
-  m_width = width;
-  m_height = height;
-  m_displayWidth = displayWidth;
-  m_displayHeight = displayHeight;
-
-  // Scene: 16-bit float color (alpha too, for blending) and depth. With MSAA these are what the multisampled buffers
-  // resolve into; without it the lit passes draw into them directly.
-  m_sceneColor = createColorTarget(m_width, m_height, GL_RGBA16F);
-  m_sceneDepth = createDepthTarget(m_width, m_height);
-  glGenFramebuffers(1, &m_sceneFBO);
-  glBindFramebuffer(GL_FRAMEBUFFER, m_sceneFBO);
-  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_sceneColor, 0);
-  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, m_sceneDepth, 0);
-  if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-    LOG_E("[PostProcess] The HDR scene target is incomplete");
-  if (samples >= 2 && !createMultisampleTargets(samples))
-    LOG_W("[PostProcess] %dx MSAA is not available here: rendering without it", samples);
-
-  // Display: 8-bit color with the scene's depth, so particles drawn into it are hidden behind geometry
-  glGenTextures(1, &m_displayColor);
-  glBindTexture(GL_TEXTURE_2D, m_displayColor);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, m_width, m_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-  // Linear, since the final pass stretches it onto the screen when the render scale is not 1 (at 1 every sample lands
-  // on a texel's center, so the image is untouched)
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  glGenFramebuffers(1, &m_displayFBO);
-  glBindFramebuffer(GL_FRAMEBUFFER, m_displayFBO);
-  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_displayColor, 0);
-  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, m_sceneDepth, 0);
-  if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-    LOG_E("[PostProcess] The display target is incomplete");
-
-  // Bloom FBO: levels are allocated for the active scene size (render size, or display size with TAAU)
-  glGenFramebuffers(1, &m_bloomFBO);
-  ensureBloomLevels(m_width, m_height);
-
-  if (!m_emptyVAO)
-    glGenVertexArrays(1, &m_emptyVAO);
   ++m_sceneGeneration;
-  glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-bool PostProcess::createMultisampleTargets(int samples) {
-  ++m_sceneGeneration;
-  glGenRenderbuffers(1, &m_renderColor);
-  glBindRenderbuffer(GL_RENDERBUFFER, m_renderColor);
-  glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_RGBA16F, m_width, m_height);
-  glGenRenderbuffers(1, &m_renderDepth);
-  glBindRenderbuffer(GL_RENDERBUFFER, m_renderDepth);
-  glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_DEPTH_COMPONENT24, m_width, m_height);
-  glGenFramebuffers(1, &m_renderFBO);
-  glBindFramebuffer(GL_FRAMEBUFFER, m_renderFBO);
-  glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, m_renderColor);
-  glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, m_renderDepth);
-  if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
-    m_samples = samples;
-    return true;
-  }
-  // Fall back to the single-sample scene target
-  glBindFramebuffer(GL_FRAMEBUFFER, 0);
-  glDeleteFramebuffers(1, &m_renderFBO);
-  glDeleteRenderbuffers(1, &m_renderColor);
-  glDeleteRenderbuffers(1, &m_renderDepth);
-  m_renderFBO = m_renderColor = m_renderDepth = 0;
-  m_samples = 0;
-  return false;
+gpu::PipelineDesc PostProcess::sceneFormats() const {
+  gpu::PipelineDesc desc;
+  desc.colors[0] = kSceneFormat;
+  desc.depth = gpu::Format::Depth;
+  desc.samples = std::max(m_samples, 1);
+  return desc;
 }
 
-// The multisampled scene averaged into the single-sample one: color, and depth for what is drawn over it
-void PostProcess::resolveMultisample(bool depth) {
-  const bool color = !m_resolvedColor;
-  depth = depth && !m_resolvedDepth;
-  if (!m_renderFBO || (!color && !depth))
-    return;
-  m_resolvedColor = true;
-  m_resolvedDepth = m_resolvedDepth || depth;
-  const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
-  glDisable(GL_SCISSOR_TEST);
-  glBindFramebuffer(GL_READ_FRAMEBUFFER, m_renderFBO);
-  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_sceneFBO);
-  glBlitFramebuffer(0, 0, m_width, m_height, 0, 0, m_width, m_height,
-                    (color ? GL_COLOR_BUFFER_BIT : 0) | (depth ? GL_DEPTH_BUFFER_BIT : 0), GL_NEAREST);
-  glBindFramebuffer(GL_FRAMEBUFFER, 0);
-  if (scissor)
-    glEnable(GL_SCISSOR_TEST);
-}
-
-void PostProcess::resolveSamples(bool depth) { resolveMultisample(depth); }
-
-GLuint PostProcess::sceneColorFramebuffer() {
-  if (!m_sceneColorFBO) {
-    GLint previous = 0;
-    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previous);
-    glGenFramebuffers(1, &m_sceneColorFBO);
-    glBindFramebuffer(GL_FRAMEBUFFER, m_sceneColorFBO);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_sceneColor, 0);
-    glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previous));
-  }
-  return m_sceneColorFBO;
-}
-
-void PostProcess::beginScene(const glm::vec3 &clearColor) {
-  m_shown = 0;
-  m_shownWidth = m_shownHeight = 0;
-  m_usedUpscaledDisplay = false;
-  m_resolvedColor = m_resolvedDepth = false;
-  glBindFramebuffer(GL_FRAMEBUFFER, sceneFramebuffer());
-  glViewport(0, 0, m_width, m_height);
-  glClearColor(clearColor.r, clearColor.g, clearColor.b, 1.0f);
-  glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-}
-
-void PostProcess::drawFullscreen() {
-  glBindVertexArray(m_emptyVAO);
-  glDrawArrays(GL_TRIANGLES, 0, 3);
-  glBindVertexArray(0);
-}
-
-PostProcess::SavedState PostProcess::beginFullscreenPasses() {
-  SavedState state;
-  GLint polygonMode[2] = {GL_FILL, GL_FILL};
-  glGetIntegerv(GL_POLYGON_MODE, polygonMode);
-  state.polygonMode = polygonMode[0];
-  state.depthTest = glIsEnabled(GL_DEPTH_TEST);
-  state.cullFace = glIsEnabled(GL_CULL_FACE);
-  state.blend = glIsEnabled(GL_BLEND);
-  glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-  glDisable(GL_DEPTH_TEST);
-  glDisable(GL_CULL_FACE);
-  glDisable(GL_BLEND);
-  return state;
-}
-
-void PostProcess::endFullscreenPasses(const SavedState &state) {
-  glPolygonMode(GL_FRONT_AND_BACK, state.polygonMode);
-  if (state.depthTest)
-    glEnable(GL_DEPTH_TEST);
-  if (state.cullFace)
-    glEnable(GL_CULL_FACE);
-  if (state.blend)
-    glEnable(GL_BLEND);
-}
-
-void PostProcess::resolveToDisplay(Shader &tonemap, const Settings &settings) {
-  resolveMultisample(settings.drawnOver);
-  if (straightToScreen(settings))
-    return;
-  const SavedState state = beginFullscreenPasses();
-  if (sceneIsDisplaySized()) {
-    ensureUpscaledDisplayTarget();
-    if (settings.drawnOver) {
-      const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
-      if (scissor)
-        glDisable(GL_SCISSOR_TEST);
-      glBindFramebuffer(GL_READ_FRAMEBUFFER, m_sceneFBO);
-      glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_upscaledDisplayFBO);
-      glBlitFramebuffer(0, 0, m_width, m_height, 0, 0, m_displayWidth, m_displayHeight, GL_DEPTH_BUFFER_BIT,
-                        GL_NEAREST);
-      if (scissor)
-        glEnable(GL_SCISSOR_TEST);
-    }
-    m_usedUpscaledDisplay = true;
-    glBindFramebuffer(GL_FRAMEBUFFER, m_upscaledDisplayFBO);
-    glViewport(0, 0, m_displayWidth, m_displayHeight);
+void PostProcess::beginScenePass(gpu::Load load, const glm::vec3 &clearColor, bool last) {
+  gpu::Target color, depth;
+  color.load = depth.load = load;
+  color.clear = glm::vec4(clearColor, 1.0f);
+  depth.clear = glm::vec4(1.0f);
+  if (m_samples) {
+    color.texture = m_samplesColor;
+    color.resolve = m_sceneColor;
+    depth.texture = m_samplesDepth;
+    color.store = depth.store = !last;
+    if (last && m_use.readsDepth)
+      depth.resolve = m_sceneDepth;
   } else {
-    m_usedUpscaledDisplay = false;
-    glBindFramebuffer(GL_FRAMEBUFFER, m_displayFBO);
-    glViewport(0, 0, m_width, m_height);
+    color.texture = m_sceneColor;
+    depth.texture = m_sceneDepth;
+    depth.store = !last || m_use.readsDepth;
   }
-  tonemap.use();
-  setTonemap(tonemap, settings);
-  tonemap.setTex("bloomTexture", sceneColorTexture(), 1);
-  tonemap.setInt("bloomEnabled", 0);
-  drawFullscreen();
-  endFullscreenPasses(state);
+  gpu::beginPass({{color}, depth, "scene"});
 }
 
-void PostProcess::ensureFilterTarget(FilterTarget &target, int width, int height) {
-  if (target.fbo && target.width == width && target.height == height)
-    return;
-  releaseFilterTarget(target);
-  target.width = width;
-  target.height = height;
-  glGenTextures(1, &target.texture);
-  glBindTexture(GL_TEXTURE_2D, target.texture);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  glGenFramebuffers(1, &target.fbo);
-  glBindFramebuffer(GL_FRAMEBUFFER, target.fbo);
-  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target.texture, 0);
-  if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-    LOG_E("[PostProcess] A filter target is incomplete");
-}
-
-void PostProcess::releaseFilterTarget(FilterTarget &target) {
-  if (target.fbo)
-    glDeleteFramebuffers(1, &target.fbo);
-  if (target.texture)
-    glDeleteTextures(1, &target.texture);
-  target = FilterTarget();
-}
-
-void PostProcess::releaseScreenTargets() {
-  releaseFilterTarget(m_upscaleTarget);
-  releaseFilterTarget(m_sharpenTarget);
-  releaseUpscaledDisplayTarget();
-}
-
-void PostProcess::ensureBloomLevels(int width, int height) {
-  if (width == m_bloomWidth && height == m_bloomHeight && !m_bloom.empty())
-    return;
-  releaseBloomLevels();
-  m_bloomWidth = width;
-  m_bloomHeight = height;
-  int levelWidth = width, levelHeight = height;
-  for (int i = 0; i < kBloomLevels && levelWidth > 2 && levelHeight > 2; ++i) {
-    levelWidth = std::max(levelWidth / 2, 1);
-    levelHeight = std::max(levelHeight / 2, 1);
-    m_bloom.push_back({createColorTarget(levelWidth, levelHeight, GL_R11F_G11F_B10F), levelWidth, levelHeight});
+void PostProcess::beginScene(const glm::vec3 &clearColor, const SceneUse &use) {
+  m_shown = {};
+  if (use.keepsPreviousDepth) {
+    const bool known = m_use.readsDepth;
+    std::swap(m_sceneDepth, m_previousDepth);
+    if (!m_sceneDepth)
+      m_sceneDepth = makeTarget("scene depth", gpu::Format::Depth, m_size);
+    if (!known)
+      m_previousDepth.reset();
+  } else {
+    m_previousDepth.reset();
   }
+  m_use = use;
+  beginScenePass(gpu::Load::Clear, clearColor, !use.interrupted);
 }
 
-void PostProcess::releaseBloomLevels() {
-  for (BloomLevel &level : m_bloom)
-    glDeleteTextures(1, &level.texture);
-  m_bloom.clear();
-  m_bloomWidth = m_bloomHeight = 0;
-}
+void PostProcess::interruptScene() { gpu::endPass(); }
 
-void PostProcess::ensureUpscaledDisplayTarget() {
-  if (m_upscaledDisplayFBO && m_upscaledDisplayWidth == m_displayWidth && m_upscaledDisplayHeight == m_displayHeight)
-    return;
-  releaseUpscaledDisplayTarget();
-  m_upscaledDisplayWidth = m_displayWidth;
-  m_upscaledDisplayHeight = m_displayHeight;
-  glGenTextures(1, &m_upscaledDisplayColor);
-  glBindTexture(GL_TEXTURE_2D, m_upscaledDisplayColor);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, m_displayWidth, m_displayHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  m_upscaledDisplayDepth = createDepthTarget(m_displayWidth, m_displayHeight);
-  glGenFramebuffers(1, &m_upscaledDisplayFBO);
-  glBindFramebuffer(GL_FRAMEBUFFER, m_upscaledDisplayFBO);
-  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_upscaledDisplayColor, 0);
-  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, m_upscaledDisplayDepth, 0);
-  if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-    LOG_E("[PostProcess] The upscaled display target is incomplete");
-}
+void PostProcess::resumeScene() { beginScenePass(gpu::Load::Keep, {}, true); }
 
-void PostProcess::releaseUpscaledDisplayTarget() {
-  if (m_upscaledDisplayFBO)
-    glDeleteFramebuffers(1, &m_upscaledDisplayFBO);
-  if (m_upscaledDisplayColor)
-    glDeleteTextures(1, &m_upscaledDisplayColor);
-  if (m_upscaledDisplayDepth)
-    glDeleteTextures(1, &m_upscaledDisplayDepth);
-  m_upscaledDisplayFBO = m_upscaledDisplayColor = m_upscaledDisplayDepth = 0;
-  m_upscaledDisplayWidth = m_upscaledDisplayHeight = 0;
-  m_usedUpscaledDisplay = false;
-}
+void PostProcess::endScene() { gpu::endPass(); }
+
+glm::ivec2 PostProcess::shownSize() const { return m_shown ? sizeOf(m_shown) : m_size; }
+
+glm::ivec2 PostProcess::displayTargetSize() const { return shownSize(); }
 
 bool PostProcess::fsrUpscales(const Settings &settings) const {
-  return settings.fsr && (sceneWidth() < m_displayWidth || sceneHeight() < m_displayHeight);
-}
-
-// What the tone mapping, in use, is of and how
-void PostProcess::setTonemap(Shader &tonemap, const Settings &settings) {
-  tonemap.setTex("sceneTexture", sceneColorTexture(), 0);
-  tonemap.setInt("gammaCorrect", settings.gammaCorrect ? 1 : 0);
-  tonemap.setFloat("sharpening", fsrUpscales(settings) ? 0.0f : settings.sharpening);
+  return settings.fsr && glm::any(glm::lessThan(shownSize(), m_displaySize));
 }
 
 // Whether the display target can be left out, the tone mapped scene going to the screen in the pass that adds the bloom
 bool PostProcess::straightToScreen(const Settings &settings) const {
-  return !settings.drawnOver && !settings.fxaa && sceneWidth() == m_displayWidth && sceneHeight() == m_displayHeight;
+  return !settings.drawnOver && !settings.fxaa && shownSize() == m_displaySize;
 }
 
-void PostProcess::finish(const Shaders &shaders, const Settings &settings) {
-  Shader &downsample = *shaders.bloomDownsample;
-  Shader &upsample = *shaders.bloomUpsample;
-  Shader &composite = *shaders.composite;
-  const SavedState state = beginFullscreenPasses();
+void PostProcess::drawTonemap(const Settings &settings, gpu::Texture bloom) const {
+  shaders::TonemapPush push;
+  push.scene = sceneColor();
+  push.bloom = bloom;
+  push.bloomStrength = settings.bloomStrength;
+  push.sharpening = fsrUpscales(settings) ? 0.0f : settings.sharpening;
+  push.gammaCorrect = settings.gammaCorrect;
+  drawFullscreen(m_tonemap, push);
+}
 
-  const int srcWidth = sceneWidth();
-  const int srcHeight = sceneHeight();
-  if (settings.bloom)
-    ensureBloomLevels(srcWidth, srcHeight);
-  const bool bloom = settings.bloom && !m_bloom.empty();
-  if (bloom) {
-    PROFILE_GPU("bloom");
-    glBindFramebuffer(GL_FRAMEBUFFER, m_bloomFBO);
-
-    // Down: scene -> half -> quarter..., the first pass keeping only highlights
-    downsample.use();
-    downsample.setFloat("threshold", settings.bloomThreshold);
-    downsample.setFloat("knee", settings.bloomThreshold * 0.25f);
-    GLuint source = sceneColorTexture();
-    glm::vec2 sourceTexel(1.0f / srcWidth, 1.0f / srcHeight);
-    for (size_t i = 0; i < m_bloom.size(); ++i) {
-      const BloomLevel &level = m_bloom[i];
-      glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, level.texture, 0);
-      glViewport(0, 0, level.width, level.height);
-      downsample.setTex("sourceTexture", source, 0);
-      downsample.setVec2("sourceTexel", sourceTexel);
-      downsample.setInt("prefilter", i == 0 ? 1 : 0);
-      drawFullscreen();
-      source = level.texture;
-      sourceTexel = glm::vec2(1.0f / level.width, 1.0f / level.height);
+bool PostProcess::beginDisplay(const Settings &settings) {
+  if (straightToScreen(settings))
+    return false;
+  const glm::ivec2 size = shownSize();
+  // Linear, since the final pass stretches it onto the screen when the render scale is not 1 (at 1 every sample lands
+  // on a texel's center, so the image is untouched)
+  ensureTarget(m_display, "display", gpu::Format::RGBA8, size);
+  gpu::Target color{m_display}, depth;
+  color.load = gpu::Load::Discard;
+  if (settings.drawnOver) {
+    if (size == m_size) {
+      depth.texture = m_sceneDepth;
+    } else {
+      ensureTarget(m_displayDepth, "display depth", gpu::Format::Depth, size, gpu::Filter::Nearest);
+      gpu::copy(m_sceneDepth, m_displayDepth);
+      depth.texture = m_displayDepth;
     }
+    depth.load = gpu::Load::Keep;
+  }
+  gpu::beginPass({{color}, depth, "display"});
+  if (depth.texture)
+    gpu::setDepth(gpu::Compare::Always, false);
+  drawTonemap(settings, {});
+  if (depth.texture)
+    gpu::setDepth(gpu::Compare::LessEqual, false);
+  return true;
+}
 
-    // Up: each level added onto the next larger one, ending in the half-size level
-    upsample.use();
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE);
-    for (size_t i = m_bloom.size() - 1; i > 0; --i) {
-      const BloomLevel &smaller = m_bloom[i];
-      const BloomLevel &larger = m_bloom[i - 1];
-      glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, larger.texture, 0);
-      glViewport(0, 0, larger.width, larger.height);
-      upsample.setTex("sourceTexture", smaller.texture, 0);
-      upsample.setVec2("sourceTexel", glm::vec2(1.0f / smaller.width, 1.0f / smaller.height));
-      drawFullscreen();
+void PostProcess::endDisplay() { gpu::endPass(); }
+
+// The scene's highlights, spread: half its size. None when it is off or the scene is too small for any.
+gpu::Texture PostProcess::drawBloom(const Settings &settings) {
+  if (!settings.bloom)
+    return {};
+  glm::ivec2 size = shownSize();
+  if (m_bloom.empty() || sizeOf(m_bloom[0]) != glm::max(size / 2, 1)) {
+    m_bloom.clear();
+    for (int i = 0; i < kBloomLevels && size.x > 2 && size.y > 2; ++i) {
+      size = glm::max(size / 2, 1);
+      m_bloom.push_back(makeTarget("bloom", gpu::Format::RG11B10F, size, gpu::Filter::Linear));
     }
-    glDisable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
   }
+  if (m_bloom.empty())
+    return {};
+  PROFILE_GPU("bloom");
 
-  if (straightToScreen(settings) && shaders.tonemap) {
-    PROFILE_GPU("composite");
-    Shader &tonemap = *shaders.tonemap;
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glViewport(m_outputX, m_outputY, m_displayWidth, m_displayHeight);
-    tonemap.use();
-    setTonemap(tonemap, settings);
-    tonemap.setTex("bloomTexture", bloom ? m_bloom[0].texture : sceneColorTexture(), 1);
-    tonemap.setInt("bloomEnabled", bloom ? 1 : 0);
-    tonemap.setFloat("bloomStrength", settings.bloomStrength);
-    drawFullscreen();
-    endFullscreenPasses(state);
-    return;
+  // Down: scene -> half -> quarter..., the first pass keeping only highlights
+  shaders::BloomDownsamplePush down;
+  down.threshold = settings.bloomThreshold;
+  down.knee = settings.bloomThreshold * 0.25f;
+  down.source = sceneColor();
+  down.prefilter = 1;
+  for (const gpu::OwnedTexture &level : m_bloom) {
+    down.texel = 1.0f / glm::vec2(sizeOf(down.source));
+    fullscreenPass("bloom down", level, m_bloomDownsample, down);
+    down.source = level;
+    down.prefilter = 0;
   }
+  // Up: each level added onto the next larger one, ending in the half-size level
+  for (size_t i = m_bloom.size() - 1; i > 0; --i) {
+    shaders::BloomUpsamplePush up;
+    up.source = m_bloom[i];
+    up.texel = 1.0f / glm::vec2(sizeOf(up.source));
+    fullscreenPass("bloom up", m_bloom[i - 1], m_bloomUpsample, up, gpu::Blend::Add);
+  }
+  return m_bloom[0];
+}
+
+void PostProcess::finish(const Settings &settings, const gpu::Target &screen) {
+  const gpu::Texture bloom = drawBloom(settings);
+  const bool straight = straightToScreen(settings);
 
   // The display image through the filters. FXAA first, at the display target's size, so the upscale gets a clean image.
-  GLuint image = m_usedUpscaledDisplay ? m_upscaledDisplayColor : m_displayColor;
-  const int imageWidth = m_usedUpscaledDisplay ? m_displayWidth : m_width;
-  const int imageHeight = m_usedUpscaledDisplay ? m_displayHeight : m_height;
-  if (settings.fxaa && shaders.fxaa) {
+  gpu::Texture image = m_display;
+  if (settings.fxaa) {
     PROFILE_GPU("fxaa");
-    ensureFilterTarget(m_fxaaTarget, imageWidth, imageHeight);
-    glBindFramebuffer(GL_FRAMEBUFFER, m_fxaaTarget.fbo);
-    glViewport(0, 0, imageWidth, imageHeight);
-    shaders.fxaa->use();
-    shaders.fxaa->setTex("sourceTexture", image, 0);
-    shaders.fxaa->setVec2("texel", glm::vec2(1.0f / imageWidth, 1.0f / imageHeight));
-    drawFullscreen();
-    image = m_fxaaTarget.texture;
+    if (!m_fxaaShader.isValid())
+      m_fxaaShader = fullscreenShader("fxaa.frag", {gpu::Format::RGBA8});
+    ensureTarget(m_fxaa, "fxaa", gpu::Format::RGBA8, sizeOf(image));
+    fullscreenPass("fxaa", m_fxaa, m_fxaaShader, shaders::FxaaPush{image, 1.0f / glm::vec2(sizeOf(image))});
+    image = m_fxaa;
   }
   // FSR 1: EASU upscales render size -> screen size, RCAS sharpens. Only while the render size is below the screen's;
   // at 1 or above there is nothing to reconstruct, so the image goes straight on (above 1 it is a plain downsample).
-  const bool upscale = fsrUpscales(settings) && shaders.easu && shaders.rcas;
-  if (upscale) {
+  if (fsrUpscales(settings)) {
     PROFILE_GPU("fsr");
-    ensureFilterTarget(m_upscaleTarget, m_displayWidth, m_displayHeight);
-    ensureFilterTarget(m_sharpenTarget, m_displayWidth, m_displayHeight);
-    glBindFramebuffer(GL_FRAMEBUFFER, m_upscaleTarget.fbo);
-    glViewport(0, 0, m_displayWidth, m_displayHeight);
-    shaders.easu->use();
-    shaders.easu->setTex("sourceTexture", image, 0);
-    shaders.easu->setVec2("inputSize", glm::vec2(m_width, m_height));
-    shaders.easu->setVec2("outputSize", glm::vec2(m_displayWidth, m_displayHeight));
-    drawFullscreen();
-
-    glBindFramebuffer(GL_FRAMEBUFFER, m_sharpenTarget.fbo);
-    shaders.rcas->use();
-    shaders.rcas->setTex("sourceTexture", m_upscaleTarget.texture, 0);
-    shaders.rcas->setFloat("sharpness", std::clamp(settings.fsrSharpness, 0.0f, 2.0f));
-    drawFullscreen();
-    image = m_sharpenTarget.texture;
+    if (!m_easu.isValid()) {
+      m_easu = fullscreenShader("fsrEasu.frag", {gpu::Format::RGBA8});
+      m_rcas = fullscreenShader("fsrRcas.frag", {gpu::Format::RGBA8});
+    }
+    ensureTarget(m_upscaled, "upscaled", gpu::Format::RGBA8, m_displaySize);
+    ensureTarget(m_sharpened, "sharpened", gpu::Format::RGBA8, m_displaySize);
+    fullscreenPass("fsr easu", m_upscaled, m_easu, shaders::FsrEasuPush{image, sizeOf(image), m_displaySize});
+    fullscreenPass("fsr rcas", m_sharpened, m_rcas,
+                   shaders::FsrRcasPush{m_upscaled, std::clamp(settings.fsrSharpness, 0.0f, 2.0f)});
+    image = m_sharpened;
   }
 
-  PROFILE_GPU("composite");
   // Onto the screen, at its own size: this is where the render scale is undone (by the stretch, if FSR did not)
-  glBindFramebuffer(GL_FRAMEBUFFER, 0);
-  glViewport(m_outputX, m_outputY, m_displayWidth, m_displayHeight);
-  composite.use();
-  composite.setTex("displayTexture", image, 0);
-  composite.setTex("bloomTexture", bloom ? m_bloom[0].texture : image, 1);
-  composite.setInt("bloomEnabled", bloom ? 1 : 0);
-  composite.setFloat("bloomStrength", settings.bloomStrength);
-  composite.setInt("gammaCorrect", settings.gammaCorrect ? 1 : 0);
-  drawFullscreen();
-  endFullscreenPasses(state);
-}
-
-void PostProcess::release() {
-  releaseScreenTargets();
-  releaseFilterTarget(m_fxaaTarget);
-  if (m_renderFBO)
-    glDeleteFramebuffers(1, &m_renderFBO);
-  if (m_renderColor)
-    glDeleteRenderbuffers(1, &m_renderColor);
-  if (m_renderDepth)
-    glDeleteRenderbuffers(1, &m_renderDepth);
-  m_renderFBO = m_renderColor = m_renderDepth = 0;
-  m_samples = 0;
-  if (m_sceneColorFBO)
-    glDeleteFramebuffers(1, &m_sceneColorFBO);
-  m_sceneColorFBO = m_shown = 0;
-  if (m_sceneFBO)
-    glDeleteFramebuffers(1, &m_sceneFBO);
-  if (m_sceneColor)
-    glDeleteTextures(1, &m_sceneColor);
-  if (m_sceneDepth)
-    glDeleteTextures(1, &m_sceneDepth);
-  if (m_displayFBO)
-    glDeleteFramebuffers(1, &m_displayFBO);
-  if (m_displayColor)
-    glDeleteTextures(1, &m_displayColor);
-  if (m_bloomFBO)
-    glDeleteFramebuffers(1, &m_bloomFBO);
-  releaseBloomLevels();
-  m_shownWidth = m_shownHeight = 0;
-  m_sceneFBO = m_sceneColor = m_sceneDepth = m_displayFBO = m_displayColor = m_bloomFBO = 0;
-  m_width = m_height = 0;
-  m_displayWidth = m_displayHeight = 0;
-}
-
-void PostProcess::shutdown() {
-  release();
-  if (m_emptyVAO) {
-    glDeleteVertexArrays(1, &m_emptyVAO);
-    m_emptyVAO = 0;
-  }
+  PROFILE_GPU("composite");
+  gpu::beginPass({{screen}, {}, "composite"});
+  gpu::setViewport(m_outputOrigin.x, m_outputOrigin.y, m_displaySize.x, m_displaySize.y);
+  gpu::setScissor(m_outputOrigin.x, m_outputOrigin.y, m_displaySize.x, m_displaySize.y);
+  if (straight)
+    drawTonemap(settings, bloom);
+  else
+    drawFullscreen(m_composite,
+                   shaders::CompositePush{image, bloom, settings.bloomStrength, settings.gammaCorrect ? 1 : 0});
+  gpu::endPass();
 }

@@ -123,11 +123,12 @@ TEST_CASE(light_dimmer_in_real_time) {
   steps.step(2, [&engine]() {
     auto &lights = engine.getSystemManager().getSystem<LightSystem>();
     CHECK_EQ(lights.visibleLightCount(), 1);
-    CHECK_NEAR(lights.clusterLights()[0].data[1].w, 4.0f, 1e-5f);
+    CHECK_NEAR(lights.clusterLights()[0].radiance.x / glm::pi<float>(), 4.0f, 1e-4f);
     lightOf(engine, "Lamp").dimmer = 0.5f;
   });
   steps.step(2, [&engine]() {
-    CHECK_NEAR(engine.getSystemManager().getSystem<LightSystem>().clusterLights()[0].data[1].w, 2.0f, 1e-5f);
+    CHECK_NEAR(engine.getSystemManager().getSystem<LightSystem>().clusterLights()[0].radiance.x / glm::pi<float>(),
+               2.0f, 1e-4f);
     lightOf(engine, "Lamp").dimmer = 0.0f;
   });
   steps.step(2, [&engine]() { CHECK_EQ(engine.getSystemManager().getSystem<LightSystem>().visibleLightCount(), 0); });
@@ -146,7 +147,6 @@ void twoLamps(Engine &engine, testing::Steps &steps, LightMode mode, const std::
     CHECK_EQ(engine.bakeLighting(), 1);
     const LightmapData *data = renderOf(engine).lightmaps().data(map);
     CHECK(data && data->flickerLayers >= 1);
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });
   shoot(engine, steps, dir, "both", 0.75f, values); // 0
   steps.step(0, [&engine]() { lightOf(engine, "Left").dimmer = 0.0f; });

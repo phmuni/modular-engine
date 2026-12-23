@@ -101,6 +101,7 @@ struct Pass {
   bool hasDepth = false;
   bool hasPipeline = false; // the one last set can draw
   glm::ivec2 size{0};
+  PipelineDesc formats;
   std::vector<VkImageMemoryBarrier2> after; // gives the targets back
 };
 
@@ -189,8 +190,8 @@ VkImageView targetView(TextureEntry &entry, int layer, int level);
 // memory.cpp
 void stopMemory();
 void recycleMemory(Frame &frame);
-// Has the GPU copy into `out`'s bytes what `recordCopy` records a copy of, and waits for it
-void readBack(std::vector<uint8_t> &out, const std::function<void(VkBuffer)> &recordCopy);
+// Has the GPU copy to where the CPU can read it what `recordCopy` records a copy of (finishReading gives it)
+Reading readBack(size_t bytes, const std::function<void(VkBuffer)> &recordCopy);
 
 // swapchain.cpp
 bool startSwapchain();

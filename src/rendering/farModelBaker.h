@@ -1,6 +1,6 @@
 #pragma once
 // Makes the mesh and the texture of a FarModel (see components/farModel.h): the models put together, simplified, and
-// what their materials look like painted onto one texture. No GL: any thread.
+// what their materials look like painted onto one texture. No GPU: any thread.
 
 #include <cstdint>
 #include <glm/glm.hpp>
@@ -11,7 +11,7 @@
 struct FarModelSource {
   struct Image {
     int width = 0, height = 0;
-    std::vector<glm::u8vec4> pixels; // as GL reads a texture: the first row is v = 0
+    std::vector<glm::u8vec4> pixels; // the first row is v = 0
   };
   struct Material {
     glm::vec4 color{1.0f}; // times the image, as they are stored (not linear)

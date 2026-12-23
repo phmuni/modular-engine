@@ -14,6 +14,8 @@ layout(set = 0, binding = 0) uniform samplerCubeArray texturesCubeArray[];
 layout(set = 0, binding = 0) uniform samplerCubeArrayShadow texturesCubeArrayShadow[];
 layout(set = 0, binding = 0) uniform sampler3D textures3D[];
 
+const Texture white = Texture(0u); // what a texture parameter without a picture reads
+
 // As a sampler for GLSL's own functions, for a texture that is the same for the whole draw (a pass' input)
 #define sampler2DOf(t) textures2D[(t).id]
 #define sampler2DMSOf(t) textures2DMS[(t).id]

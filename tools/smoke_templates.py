@@ -21,7 +21,7 @@ built (bin/<Name> exists) is not built again.
     python3 tools/smoke_templates.py --work-dir ~/smoke   keep the projects there (reused by the next run)
     python3 tools/smoke_templates.py --cmake-arg=-DCPM_SDL_SOURCE=... --cmake-arg=...   for the cmake of C++ projects
 
-It needs a display and an OpenGL 4.1 context like the tests: on a machine without one,
+It needs a display and Vulkan 1.3 like the tests: on a machine without a screen,
 `xvfb-run -a -s "-screen 0 1280x720x24" python3 tools/smoke_templates.py`. bin/launcher and the engine's other
 binaries must be built. Standard library only.
 """
@@ -123,9 +123,6 @@ def build(folder, name, cmake_args, jobs):
 def play(folder, name, empty, env):
     """Runs the game with the driver script; returns the problems found (empty when it passed)."""
     script = os.path.join(SCRIPTS, "empty.lua" if empty else "example.lua")
-    for mesa in ("opengl32.dll", "libgallium_wgl.dll"):  # Windows without a GPU: the games need CI's Mesa as well
-        if os.path.exists(os.path.join(BIN, mesa)):
-            shutil.copy(os.path.join(BIN, mesa), os.path.join(folder, "bin", mesa))
     program = os.path.join(folder, "bin", name + EXE_SUFFIX)
     return check_run([program, "--deterministic", "--script", script], os.path.join(folder, "bin"), env)
 

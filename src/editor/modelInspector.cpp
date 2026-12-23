@@ -11,7 +11,6 @@
 #include "rendering/resources/customShader.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
-#include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/render/textureSets.h"
 
@@ -72,7 +71,7 @@ bool nameHasColor(const std::string &name) {
   return lower.find("color") != std::string::npos || lower.find("colour") != std::string::npos;
 }
 
-// Shows a uniform of a custom shader with the widget its type asks for; its new value when it was edited
+// Shows a parameter of a custom shader with the widget its type asks for; its new value when it was edited
 std::optional<ShaderValue> editShaderValue(const ShaderParamDecl &decl, const ShaderValue &now, float pathWidth) {
   const char *label = decl.name.c_str();
   switch (decl.type) {
@@ -185,10 +184,11 @@ const char *nameOf(TextureSlot slot) {
   return "";
 }
 
-GLuint textureIn(const Material &material, TextureSlot slot) {
+gpu::Texture textureIn(const Material &material, TextureSlot slot) {
   switch (slot) {
   case TextureSlot::Diffuse:
-    return material.hasDiffuseTexture() ? material.getDiffuse() : 0; // a solid color is no texture: it is the Color
+    return material.hasDiffuseTexture() ? material.getDiffuse()
+                                        : gpu::Texture(); // a solid color is no texture: it is the Color
   case TextureSlot::Normal:
     return material.getNormal();
   case TextureSlot::Emission:
@@ -200,7 +200,7 @@ GLuint textureIn(const Material &material, TextureSlot slot) {
   case TextureSlot::Height:
     return material.getHeight();
   }
-  return 0;
+  return {};
 }
 } // namespace
 
@@ -211,7 +211,6 @@ struct EditorUISystem::ModelInspector {
   const Entity entity;
   ComponentManager &components;
   ResourceSystem &resources;
-  RenderSystem &renderer;
   SDL_Window *window;
   Model &model;
   const Mesh &mesh;
@@ -239,7 +238,7 @@ private:
   void drawTextures(int part, const Material &values);
   void fillFromFolder(int part, const Material &values);
   void drawTexture(int part, const Material &values, TextureSlot slot);
-  void flipGreenButton(int part, GLuint normalMap);
+  void flipGreenButton(int part, gpu::Texture normalMap);
   void drawSurface(int part, const Material &values);
 
   void editPart(int part, const std::function<void()> &change);
@@ -247,8 +246,8 @@ private:
 
   const Material &materialOf(int part) const { return resources.getMaterial(model.materialHandles[part]); }
   std::string partName(int part) const;
-  GLuint textureOf(const Material &material, TextureSlot slot) const;
-  std::string assetPathOf(GLuint texture) const;
+  gpu::Texture textureOf(const Material &material, TextureSlot slot) const;
+  std::string assetPathOf(gpu::Texture texture) const;
 };
 
 void EditorUISystem::ModelInspector::draw() {
@@ -256,8 +255,7 @@ void EditorUISystem::ModelInspector::draw() {
   drawLevelsOfDetail();
   drawCulling();
   drawStatic();
-  if (ImGui::DragFloat("Opacity", &model.opacity, 0.01f, 0.0f, 1.0f, "%.2f"))
-    renderer.markBatchesDirty();
+  ImGui::DragFloat("Opacity", &model.opacity, 0.01f, 0.0f, 1.0f, "%.2f");
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("The whole model's opacity, for this entity only");
   if (model.materialHandles.size() > 1)
@@ -439,7 +437,6 @@ void EditorUISystem::ModelInspector::drawMaterialFile(int part, const std::strin
   if (ImGui::Button("Make unique")) {
     engine.editing().beginCheckpoint();
     resources.ensureOwnMaterial(model.materialHandles[part]);
-    renderer.markBatchesDirty();
   }
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Gives this entity a copy of the material, to change it here alone (saved in the scene)");
@@ -456,7 +453,6 @@ void EditorUISystem::ModelInspector::revertMaterialFile(const std::string &file)
   editor.m_assetHistory.push(std::move(step), engine.editing().undoSequence());
   engine.editing().clearRedo();
   editor.m_materials.setDirty(file, false);
-  renderer.markBatchesDirty();
 }
 
 // A material file dropped on a Material field (or typed in it) gives the part, or every part (-1), the file's shared
@@ -487,7 +483,7 @@ void EditorUISystem::ModelInspector::saveAsFileButton(int part, const std::strin
     return;
   bool embedded = false;
   for (TextureSlot slot : kSlots) {
-    const GLuint texture = textureOf(materialOf(part), slot);
+    const gpu::Texture texture = textureOf(materialOf(part), slot);
     if (texture && assetPathOf(texture).empty())
       embedded = true;
   }
@@ -527,7 +523,7 @@ void EditorUISystem::ModelInspector::drawShader(int part, const Material &values
     drawShaderParams(part, current);
 }
 
-// The shader's own uniforms, found by reading its file
+// The shader's own parameters, found by reading its file
 void EditorUISystem::ModelInspector::drawShaderParams(int part, const std::string &shader) {
   const CustomShader *custom = resources.findCustomShader(shader);
   if (!custom || !custom->ok) {
@@ -569,7 +565,7 @@ void EditorUISystem::ModelInspector::fillFromFolder(int part, const Material &va
   if (ImGui::SmallButton("Fill from folder")) {
     std::string existing;
     for (TextureSlot slot : kSlots)
-      if (const GLuint texture = existing.empty() ? textureOf(values, slot) : 0) {
+      if (const gpu::Texture texture = existing.empty() ? textureOf(values, slot) : gpu::Texture()) {
         const std::string path(resources.getTexturePath(texture));
         if (!path.empty())
           existing = PathUtils::normalizeSeparators(EngineConfig::resolveAsset(path));
@@ -588,16 +584,16 @@ void EditorUISystem::ModelInspector::fillFromFolder(int part, const Material &va
 
 // A picture of the texture: one dropped from the asset browser (or picked) on it sets it, X clears it
 void EditorUISystem::ModelInspector::drawTexture(int part, const Material &values, TextureSlot slot) {
-  const GLuint texture = textureOf(values, slot);
+  const gpu::Texture texture = textureOf(values, slot);
   const float side = editor.ui(36.0f);
   if (texture)
-    ImGui::Image(static_cast<ImTextureID>(texture), ImVec2(side, side));
+    ImGui::Image(texture.id, ImVec2(side, side));
   else
     ImGui::Button("##none", ImVec2(side, side));
   std::optional<std::string> chosen = acceptAssetDrop(AssetBrowser::Kind::Texture);
   if (texture && ImGui::IsItemHovered()) {
     ImGui::BeginTooltip();
-    ImGui::Image(static_cast<ImTextureID>(texture), ImVec2(editor.ui(192.0f), editor.ui(192.0f)));
+    ImGui::Image(texture.id, ImVec2(editor.ui(192.0f), editor.ui(192.0f)));
     ImGui::EndTooltip();
   }
   ImGui::SameLine();
@@ -626,7 +622,7 @@ void EditorUISystem::ModelInspector::drawTexture(int part, const Material &value
     editPart(part, [&]() { resources.setTexture(entity, part, slot, *chosen); });
 }
 
-void EditorUISystem::ModelInspector::flipGreenButton(int part, GLuint normalMap) {
+void EditorUISystem::ModelInspector::flipGreenButton(int part, gpu::Texture normalMap) {
   ImGui::SameLine();
   if (ImGui::Button("Flip green")) {
     const std::string flipped = flippedNormalMap(EngineConfig::resolveAsset(resources.getTexturePath(normalMap)));
@@ -693,7 +689,6 @@ void EditorUISystem::ModelInspector::editPart(int part, const std::function<void
   const std::string file = resources.materialFilePath(model.materialHandles[part]);
   if (file.empty()) {
     change();
-    renderer.markBatchesDirty();
     return;
   }
   closeOtherStep(file);
@@ -703,7 +698,6 @@ void EditorUISystem::ModelInspector::editPart(int part, const std::function<void
   resources.setMaterialFileValues(file, model.materialHandles[part]); // ...which the file's material takes
   resources.setMaterial(entity, part, file);                          // and the part shares it again
   editor.m_materials.setDirty(file, true);
-  renderer.markBatchesDirty();
 }
 
 // A step still open for something else (another file, another kind of asset) is closed, so an edit to `file` does not
@@ -727,16 +721,16 @@ std::string EditorUISystem::ModelInspector::partName(int part) const {
   return static_cast<size_t>(part) < submeshes.size() ? submeshes[part].name : std::string();
 }
 
-// The texture a material has in a slot (0: none)
-GLuint EditorUISystem::ModelInspector::textureOf(const Material &material, TextureSlot slot) const {
-  const GLuint texture = textureIn(material, slot);
+// The texture a material has in a slot, if any
+gpu::Texture EditorUISystem::ModelInspector::textureOf(const Material &material, TextureSlot slot) const {
+  const gpu::Texture texture = textureIn(material, slot);
   if (!texture || Material::isDefaultTexture(texture))
-    return 0;
-  return resources.getTexturePath(texture).rfind("solid_", 0) == 0 ? 0 : texture;
+    return {};
+  return resources.getTexturePath(texture).rfind("solid_", 0) == 0 ? gpu::Texture() : texture;
 }
 
 // A texture as an asset path ("" when it has no file: embedded in the model)
-std::string EditorUISystem::ModelInspector::assetPathOf(GLuint texture) const {
+std::string EditorUISystem::ModelInspector::assetPathOf(gpu::Texture texture) const {
   std::string path = texture ? EngineConfig::relativePath(resources.getTexturePath(texture)) : std::string();
   if (path.rfind(EngineConfig::ASSETS_PREFIX, 0) == 0)
     path.erase(0, EngineConfig::ASSETS_PREFIX.size());
@@ -745,26 +739,17 @@ std::string EditorUISystem::ModelInspector::assetPathOf(GLuint texture) const {
 
 // Returns true if the component was removed
 bool EditorUISystem::renderModelInspector(Engine &engine, Entity entity, ComponentManager &componentManager,
-                                          ResourceSystem &resourceSystem, RenderSystem &renderSystem,
-                                          SDL_Window *window) {
+                                          ResourceSystem &resourceSystem, SDL_Window *window) {
   if (!ImGui::CollapsingHeader("Model", ImGuiTreeNodeFlags_DefaultOpen))
     return false;
   if (ImGui::SmallButton("Remove##model")) {
     componentManager.removeComponent<Model>(entity);
-    renderSystem.markBatchesDirty();
     return true;
   }
   ImGui::Separator();
   Model &model = componentManager.get<Model>(entity);
-  ModelInspector{*this,
-                 engine,
-                 entity,
-                 componentManager,
-                 resourceSystem,
-                 renderSystem,
-                 window,
-                 model,
-                 resourceSystem.getMesh(model.meshHandle)}
+  ModelInspector{*this,          engine, entity, componentManager,
+                 resourceSystem, window, model,  resourceSystem.getMesh(model.meshHandle)}
       .draw();
   return false;
 }

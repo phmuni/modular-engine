@@ -11,7 +11,6 @@
 #include "systems/render/renderSystem.h"
 #include "testing.h"
 #include <cmath>
-#include <glad/glad.h>
 #include <memory>
 
 TEST_CASE(antialiasing_defaults_and_clamping) {
@@ -75,12 +74,12 @@ TEST_CASE(antialiasing_changes_while_rendering) {
 TEST_CASE(antialiasing_resolved_depth_texture) {
   Renderer &renderer = engine.getSystemManager().getSystem<RenderSystem>().getRenderer();
   steps.step(2, [&renderer]() {
-    CHECK(renderer.sceneDepthTexture() != 0);
-    CHECK(renderer.sceneColorTexture() != 0);
+    CHECK(bool(renderer.postProcess().sceneDepth()));
+    CHECK(bool(renderer.postProcess().sceneColor()));
   });
   steps.step(1, [&engine, &renderer]() {
     engine.graphics().setMsaa(0);
-    CHECK(renderer.sceneDepthTexture() != 0); // single-sample too, with or without MSAA
+    CHECK(bool(renderer.postProcess().sceneDepth())); // single-sample too, with or without MSAA
   });
 }
 
@@ -134,6 +133,5 @@ TEST_CASE(antialiasing_cut_outs_depth_first) {
       CHECK(drawn > on.pixels.size() / 20); // the trees are there
       CHECK(different <= drawn / 1000);     // where two leaves are exactly as far, either may show
     }
-    CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });
 }

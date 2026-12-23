@@ -14,6 +14,7 @@
 #include "engine/engine.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/logger.h"
+#include "rendering/renderer.h"
 #include "scripting/scriptSystem.h"
 #include "systems/app/cameraSystem.h"
 #include "systems/app/inputSystem.h"
@@ -31,7 +32,6 @@
 #include <functional>
 #include <glm/glm.hpp>
 #include <imgui/imgui.h>
-#include <imgui/imgui_impl_opengl3.h>
 #include <imgui/imgui_impl_sdl3.h>
 #include <imgui/imgui_internal.h>
 #include <memory>
@@ -67,15 +67,15 @@ ImGuiStyle g_baseStyle;
 constexpr float kBaseFontSize = 15.0f;
 } // namespace
 
-EditorUISystem::EditorUISystem(SDL_Window *window, SDL_GLContext glContext) : m_window(window) {
+EditorUISystem::EditorUISystem(SDL_Window *window) : m_window(window) {
   IMGUI_CHECKVERSION();
   ImGui::CreateContext();
   ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable; // the panels dock around the Game view
   KeepStyle::apply();
   g_baseStyle = ImGui::GetStyle();
 
-  ImGui_ImplSDL3_InitForOpenGL(window, glContext);
-  ImGui_ImplOpenGL3_Init("#version 330");
+  ImGui_ImplSDL3_InitForVulkan(window);
+  m_imgui = std::make_unique<ImGuiRenderer>();
   registerSettings();
   applyUiScale();
 }
@@ -105,7 +105,7 @@ void EditorUISystem::applyUiScale() {
   io.Fonts->Clear();
   KeepStyle::addFonts(kBaseFontSize * m_uiScale * density);
   io.FontGlobalScale = 1.0f / density;
-  ImGui_ImplOpenGL3_DestroyFontsTexture(); // NewFrame builds it again
+  m_imgui->makeFonts();
   ImGuiStyle &style = ImGui::GetStyle();
   style = g_baseStyle;
   style.ScaleAllSizes(m_uiScale);
@@ -190,7 +190,6 @@ void EditorUISystem::beginFrame(Engine &engine) {
       picked.age = -1;
   }
   applyUiScale();
-  ImGui_ImplOpenGL3_NewFrame();
   ImGui_ImplSDL3_NewFrame();
   ImGui::NewFrame();
   ImGuizmo::BeginFrame();
@@ -310,9 +309,10 @@ EditorView EditorUISystem::toolView() const {
 
 bool EditorUISystem::mouseOnPanels() const { return ImGui::GetIO().WantCaptureMouse && !m_gameMouse; }
 
-void EditorUISystem::endFrame() {
+void EditorUISystem::endFrame(Renderer &renderer) {
   ImGui::Render();
-  ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+  if (ImGui::GetDrawData()->TotalIdxCount > 0)
+    m_imgui->draw(renderer.screenTarget());
 }
 
 void EditorUISystem::update(SystemManager &systemManager) {

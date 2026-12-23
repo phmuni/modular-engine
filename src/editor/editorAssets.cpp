@@ -21,7 +21,6 @@
 #include "systems/physics/modelQueries.h"
 #include "systems/render/materialFile.h"
 #include "systems/render/modelExtract.h"
-#include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/render/textureSets.h"
 #include "systems/scene/sceneSerializer.h"
@@ -132,7 +131,6 @@ void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManag
     auto &resources = systemManager.getSystem<ResourceSystem>();
     const ExtractResult res = extractModel(resources, event.path);
     resources.applyModelImport(event.path);
-    systemManager.getSystem<RenderSystem>().markBatchesDirty();
     m_assets.refresh();
     setStatus("Extracted " + std::to_string(res.materialsWritten) + " material(s) (" +
                   std::to_string(res.materialsKept) + " kept), " + std::to_string(res.texturesWritten) +
@@ -180,7 +178,7 @@ void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManag
         normal = hit->normal;
       }
     }
-    placeAsset(engine, systemManager, event.path, position, normal);
+    placeAsset(engine, event.path, position, normal);
     break;
   }
   default:
@@ -213,15 +211,13 @@ bool EditorUISystem::assignAssetToEntity(Engine &engine, ComponentManager &compo
     if (!componentManager.has<Transform>(entity))
       componentManager.addInPlace<Transform>(entity);
     auto &rs = engine.getSystemManager().getSystem<ResourceSystem>();
-    const uint32_t shader = rs.getMaterial(0).getShaderHandle();
-    auto modelData = rs.loadModel(std::string(EngineConfig::ASSETS_PREFIX) + asset, shader);
+    auto modelData = rs.loadModel(std::string(EngineConfig::ASSETS_PREFIX) + asset);
     if (Model *existing = componentManager.tryGet<Model>(entity)) {
       existing->meshHandle = modelData.meshHandle;
       existing->materialHandles = std::move(modelData.materialHandles);
     } else {
       componentManager.addInPlace<Model>(entity, modelData.meshHandle, std::move(modelData.materialHandles), 1.0f);
     }
-    engine.getSystemManager().getSystem<RenderSystem>().markBatchesDirty();
     return true;
   }
   default:
@@ -229,22 +225,17 @@ bool EditorUISystem::assignAssetToEntity(Engine &engine, ComponentManager &compo
   }
 }
 
-Entity EditorUISystem::placeAsset(Engine &engine, SystemManager &systemManager, const std::string &asset,
-                                  const glm::vec3 &point, const std::optional<glm::vec3> &surfaceNormal) {
+Entity EditorUISystem::placeAsset(Engine &engine, const std::string &asset, const glm::vec3 &point,
+                                  const std::optional<glm::vec3> &surfaceNormal) {
   if (engine.editing().isTesting())
     return -1;
-  auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
   // One undo step: the click that began the drag opened it already, or it opens here
   engine.editing().beginCheckpoint();
   Entity placed = -1;
   if (AssetBrowser::classify(asset) == AssetBrowser::Kind::Prefab) {
     placed = engine.spawn(asset, point).id();
   } else {
-    const uint32_t shader = resourceSystem.getMaterial(0).getShaderHandle();
-    placed = engine.entities()
-                 .create(nameOfAsset(asset))
-                 .withModel(asset, point, glm::vec3(0.0f), glm::vec3(1.0f), shader)
-                 .build();
+    placed = engine.entities().create(nameOfAsset(asset)).withModel(asset, point).build();
   }
   // Resting on the surface as Align to surface leaves what it drags: along its normal, leaning with it if asked
   if (placed != -1 && surfaceNormal)
@@ -290,7 +281,7 @@ void EditorUISystem::handleAssetDrop(Engine &engine, SystemManager &systemManage
     drawList->AddCircle(ImVec2(mouse.x, mouse.y), 9.0f, color, 0, 2.0f);
     drawList->AddCircleFilled(ImVec2(mouse.x, mouse.y), 2.5f, color);
     if (released)
-      placeAsset(engine, systemManager, asset, point, normal);
+      placeAsset(engine, asset, point, normal);
   } else if (kind == Kind::Script || kind == Kind::Sound) {
     // The entity under the cursor, outlined
     const auto hit = engine.pickModel(inView);
@@ -368,6 +359,6 @@ void EditorUISystem::handleDroppedFiles(Engine &engine, SystemManager &systemMan
       continue;
     std::optional<glm::vec3> normal;
     const glm::vec3 point = landingPoint(engine, inView, normal);
-    placeAsset(engine, systemManager, asset, point, normal);
+    placeAsset(engine, asset, point, normal);
   }
 }

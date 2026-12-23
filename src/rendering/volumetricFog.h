@@ -7,9 +7,9 @@
 // The scene's Skybox says what the air is like (VolumetricFog, in components/skybox.h); how finely it is walked, or
 // not at all, is the player's (VolumetricFogQuality).
 
+#include "gpu/owned.h"
 #include "rendering/resources/shader.h"
-#include <functional>
-#include <glad/glad.h>
+#include "rendering/shaderTypes.h"
 #include <glm/glm.hpp>
 #include <optional>
 #include <string_view>
@@ -24,31 +24,23 @@ std::optional<VolumetricFogQuality> volumetricFogQualityFromName(std::string_vie
 class VolumetricFogRenderer {
 public:
   struct View {
-    glm::mat4 view, projection; // as the scene was drawn
-    glm::vec3 position;
-    GLuint depth;            // the scene's, resolved
-    int width, height;       // its size
-    GLuint sceneFramebuffer; // where to blend the fog: the scene's color, without its depth
-    GLuint emptyVao;
-    glm::vec3 ambient; // the light from everywhere
-    int frame = 0;     // turns the pattern of the steps while the image is gathered over several frames (TAA)
+    uint64_t pass = 0; // the shaders::FrameData the scene was drawn with, its air included (airOf)
+    glm::mat4 projection{1.0f};
+    gpu::Texture color;      // the scene's, to blend the fog over
+    gpu::Texture depth;      // and its depth
+    glm::vec3 ambient{0.0f}; // the light from everywhere
+    int frame = 0;           // turns the pattern of the steps while the image is gathered over several frames (TAA)
   };
-  // `setLights` gives the program the lights and shadows, as the lit shader takes them
   // `fog` as VolumetricFog::clamped gives it
-  void draw(const View &view, const VolumetricFog &fog, VolumetricFogQuality quality,
-            const std::function<void(const Shader &)> &setLights);
-  void ensureShaders(bool logOnDemand = false);
-  void reloadShaders();
-  bool hasShaders() const { return m_marchShader.has_value(); }
-  void shutdown();
+  void draw(const View &view, const VolumetricFog &fog, VolumetricFogQuality quality);
+  static shaders::AirData airOf(const VolumetricFog &fog);
+  // Compiles its shaders ahead of the first draw
+  void ensureShaders();
+  void shutdown() { *this = VolumetricFogRenderer(); }
 
 private:
-  int m_width = 0, m_height = 0; // the half-size picture's
-  // The fog (what it adds, and how much of the scene it leaves) and how far each pixel is; blurred from 0 into 1
-  GLuint m_fog[2] = {}, m_fogFBO[2] = {};
-  GLuint m_depth = 0;
-  std::optional<Shader> m_marchShader, m_blurShader;
-
-  void resize(int width, int height);
-  void releaseTargets();
+  // At half the size: the fog (what it adds, and how much of the scene it leaves), blurred from 0 into 1, and how far
+  // each pixel is
+  gpu::OwnedTexture m_fog[2], m_depth;
+  Shader m_march, m_blur;
 };

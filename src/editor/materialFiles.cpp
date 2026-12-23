@@ -7,7 +7,6 @@
 #include "engine/engine.h"
 #include "foundation/config.h"
 #include "systems/render/materialFile.h"
-#include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 
 #include <cstdio>
@@ -99,7 +98,6 @@ void MaterialFiles::applyTextureSet(Engine &engine, Entity entity, int part, con
   if (!model || part < 0 || static_cast<size_t>(part) >= model->materialHandles.size())
     return;
   auto &resourceSystem = engine.getSystemManager().getSystem<ResourceSystem>();
-  auto &renderSystem = engine.getSystemManager().getSystem<RenderSystem>();
   // Files from outside the project are copied in first, so the scene and the material file keep project paths
   const PreparedTextureSet prep = prepareTextureSet(copyTextureSetIntoAssets(set));
   const std::string file = resourceSystem.materialFilePath(model->materialHandles[static_cast<size_t>(part)]);
@@ -119,7 +117,6 @@ void MaterialFiles::applyTextureSet(Engine &engine, Entity entity, int part, con
     m_history.push(std::move(edit), engine.editing().undoSequence());
     engine.editing().clearRedo();
   }
-  renderSystem.markBatchesDirty();
 
   std::string status =
       "Filled textures from set \"" + (prep.setName.empty() ? std::string("default") : prep.setName) + "\"";

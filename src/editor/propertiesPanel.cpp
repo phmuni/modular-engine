@@ -39,7 +39,6 @@
 #include "systems/app/stateSystem.h"
 #include "systems/app/windowSystem.h"
 #include "systems/render/lightSystem.h"
-#include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 
 #include <cstring>
@@ -162,8 +161,7 @@ bool EditorUISystem::renderComponentSections(Engine &engine, SystemManager &syst
           components, entity, "Light", "light", [&](Light &light) { drawLight(engine, entity, light); }, true,
           [&] { systemManager.getSystem<LightSystem>().destroyLight(entity); }))
     return true;
-  if (components.has<Model>(entity) &&
-      renderModelInspector(engine, entity, components, resourceSystem, systemManager.getSystem<RenderSystem>(), window))
+  if (components.has<Model>(entity) && renderModelInspector(engine, entity, components, resourceSystem, window))
     return true;
   if (components.has<ParticleEmitter>(entity) && renderParticleInspector(entity, components))
     return true;

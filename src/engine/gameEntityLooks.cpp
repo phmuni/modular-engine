@@ -6,7 +6,6 @@
 #include "components/model.h"
 #include "engine/engine.h"
 #include "rendering/resources/material.h"
-#include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 #include <algorithm>
 #include <cmath>
@@ -55,7 +54,6 @@ void GameEntity::setVisible(bool visible, int submesh) {
       m_engine->removeComponent<Hidden>(m_id);
     else
       m_engine->addComponent<Hidden>(m_id);
-    system<RenderSystem>().markBatchesDirty();
     return;
   }
   Model *model = m_engine->tryGet<Model>(m_id);
@@ -64,7 +62,6 @@ void GameEntity::setVisible(bool visible, int submesh) {
   if (model->isPartVisible(static_cast<size_t>(submesh)) == visible)
     return;
   model->setPartVisible(static_cast<size_t>(submesh), visible);
-  system<RenderSystem>().markBatchesDirty();
 }
 
 void GameEntity::setVisible(bool visible, const std::string &part) {
@@ -182,7 +179,6 @@ bool GameEntity::setMaterial(const std::string &path, int submesh) {
     return false;
   if (!system<ResourceSystem>().setMaterial(m_id, submesh, path))
     return false;
-  system<RenderSystem>().markBatchesDirty();
   return true;
 }
 
@@ -208,7 +204,6 @@ void GameEntity::setShader(const std::string &path, int submesh) {
   if (!hasModel())
     return;
   system<ResourceSystem>().setShader(m_id, submesh, path);
-  system<RenderSystem>().markBatchesDirty();
 }
 
 void GameEntity::setShader(const std::string &path, const std::string &part) {

@@ -59,7 +59,7 @@ void addSun(Engine &engine, const glm::vec3 &direction) {
 float distanceForPixels(Engine &engine, const GameEntity &entity, float pixels) {
   const Mesh &mesh = engine.getSystemManager().getSystem<ResourceSystem>().getMesh(modelOf(engine, entity).meshHandle);
   const float pixelsPerUnit =
-      0.5f * static_cast<float>(renderOf(engine).getRenderer().getRenderHeight()) / std::tan(glm::radians(30.0f));
+      0.5f * static_cast<float>(renderOf(engine).getRenderer().renderSize().y) / std::tan(glm::radians(30.0f));
   return 2.0f * mesh.getBoundsRadius() * engine.get<Transform>(entity.id()).scale.x * pixelsPerUnit / pixels;
 }
 
@@ -246,12 +246,10 @@ TEST_CASE(impostor_is_for_far_plain_models_only) {
     CHECK_EQ(renderOf(engine).impostorCount(), 1);
     CHECK_EQ(renderOf(engine).impostorAtlases(), 1);
     modelOf(engine, *ball).opacity = 0.5f;
-    renderOf(engine).markBatchesDirty();
   });
   steps.step(3, [&engine, ball]() {
     CHECK(!modelOf(engine, *ball).drawnAsImpostor); // see-through
     modelOf(engine, *ball).opacity = 1.0f;
-    renderOf(engine).markBatchesDirty();
     modelOf(engine, *ball).lod = false;
   });
   steps.step(3, [&engine, ball]() {
@@ -320,7 +318,7 @@ TEST_CASE(impostor_kinds_that_hash_the_same_are_told_apart) {
     ResourceSystem &resources = engine.getSystemManager().getSystem<ResourceSystem>();
     std::vector<uint32_t> made;
     for (int i = 0; i < 1000; ++i) {
-      made.push_back(resources.createMaterial(resources.getMaterial(0).getShaderHandle()));
+      made.push_back(resources.createMaterial());
       resources.getMaterial(made.back()) = resources.getMaterial(0);
     }
     bool found = false;
@@ -365,7 +363,6 @@ TEST_CASE(impostor_auto_waits_for_enough_triangles) {
     CHECK_EQ(renderOf(engine).impostorCount(), 0);
     for (int i = 1; i < 200; ++i)
       engine.removeComponent<Hidden>(engine.find("Ball" + std::to_string(i)).id());
-    renderOf(engine).markBatchesDirty();
   });
   steps.step(6, [&engine]() {
     CHECK_EQ(renderOf(engine).impostorCount(), 200);
@@ -475,43 +472,5 @@ TEST_CASE(impostor_casts_the_shadow_of_the_model) {
   steps.step(6, [&engine, ball, shadows]() {
     CHECK(!modelOf(engine, *ball).drawnAsImpostor);
     CHECK_EQ(renderOf(engine).getShadowTriangles(), *shadows);
-  });
-}
-
-// What the impostors are drawn with is drawn once with the scene, unseen, so that the driver does not compile it in the
-// middle of play: once per scene settings, for scenes that may have impostors, and with nothing kept or shown
-TEST_CASE(impostor_shaders_are_warmed_up_with_the_scene) {
-  const std::string dir = testing::tempDir("impostor_warm");
-  auto render = [&engine]() -> RenderSystem & { return renderOf(engine); };
-  steps.step(0, [&engine]() {
-    engine.setToggle(Toggle::Bloom, false);
-    engine.create("Ball", Desc(kSphere).at(0, 1, 0)); // may become one, but alone it is not worth the pictures
-  });
-  steps.step(3, [&engine, render, dir]() {
-    CHECK_EQ(render().impostorWarmUps(), uint64_t(0)); // made by code: no scene was prepared
-    engine.captureScreenshot(dir + "/before.bmp");
-  });
-  steps.step(1, [&engine, render]() {
-    engine.graphics().setLodBias(0.0f); // no impostors, nothing to warm up
-    render().prepareSceneShaders(engine.getComponentManager(), engine.getSystemManager().getSystem<ResourceSystem>());
-  });
-  steps.step(2, [&engine, render]() {
-    CHECK_EQ(render().impostorWarmUps(), uint64_t(0));
-    engine.graphics().setLodBias(1.0f);
-  });
-  // The very frame that warms up, which must look the same
-  steps.step(0, [&engine, dir]() { engine.captureScreenshot(dir + "/during.bmp"); });
-  steps.step(3, [&engine, render]() {
-    CHECK_EQ(render().impostorWarmUps(), uint64_t(1));
-    CHECK_EQ(render().impostorCount(), 0);
-    CHECK_EQ(render().impostorAtlases(), 0);
-    CHECK(!glIsEnabled(GL_SCISSOR_TEST));
-    CHECK_EQ(glGetError(), GLenum(GL_NO_ERROR));
-    engine.graphics().setMsaa(engine.graphics().msaa() == 0 ? 2 : 0); // other targets, other code
-  });
-  steps.step(3, [render]() { CHECK_EQ(render().impostorWarmUps(), uint64_t(2)); });
-  steps.step(1, [dir]() {
-    const Picture before = readPicture(dir + "/before.bmp"), during = readPicture(dir + "/during.bmp");
-    CHECK(!before.pixels.empty() && before.pixels == during.pixels);
   });
 }

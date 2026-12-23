@@ -220,7 +220,6 @@ void ScatterTool::dab(Engine &engine, SystemManager &systemManager, ComponentMan
     return;
 
   auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
-  const uint32_t shader = resourceSystem.getMaterial(0).getShaderHandle();
   const auto notInstance = [&](Entity entity) { return !underScatterGroup(engine, componentManager, entity); };
   std::uniform_int_distribution<size_t> pickAsset(0, m_options.assets.size() - 1);
   std::uniform_real_distribution<float> turn(0.0f, 360.0f);
@@ -243,7 +242,7 @@ void ScatterTool::dab(Engine &engine, SystemManager &systemManager, ComponentMan
     else
       placed = engine.entities()
                    .create(std::filesystem::path(asset).stem().string())
-                   .withModel(asset, ground->point, glm::vec3(0.0f), glm::vec3(1.0f), shader)
+                   .withModel(asset, ground->point)
                    .build();
     Transform *transform = placed != -1 ? componentManager.tryGet<Transform>(placed) : nullptr;
     if (!transform)

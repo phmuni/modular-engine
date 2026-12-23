@@ -42,8 +42,8 @@
 Engine::EntityBuilder::EntityBuilder(Engine &engine, std::string_view name) : m_engine(engine), m_name(name) {}
 
 Engine::EntityBuilder &Engine::EntityBuilder::withModel(std::string_view modelPath, glm::vec3 position,
-                                                        glm::vec3 rotation, glm::vec3 scale, uint32_t shaderHandle) {
-  m_model = ModelConfig{std::string(modelPath), position, rotation, scale, shaderHandle};
+                                                        glm::vec3 rotation, glm::vec3 scale) {
+  m_model = ModelConfig{std::string(modelPath), position, rotation, scale};
   return *this;
 }
 
@@ -91,8 +91,7 @@ Entity Engine::EntityBuilder::build() {
   if (!m_entity) {
     if (m_model) {
       const auto &model = *m_model;
-      m_entity = m_engine.createModelEntity(m_name, model.path, model.position, model.rotation, model.scale,
-                                            model.shaderHandle);
+      m_entity = m_engine.createModelEntity(m_name, model.path, model.position, model.rotation, model.scale);
     } else {
       m_entity = m_engine.createEntity();
       m_engine.addComponent<Name>(*m_entity, m_name);
@@ -187,11 +186,9 @@ void Engine::preloadModel(std::string_view modelPath) {
 }
 
 Entity Engine::createModelEntity(std::string_view name, std::string_view modelPath, glm::vec3 position,
-                                 glm::vec3 rotation, glm::vec3 scale, uint32_t shaderHandle) {
-  uint32_t effectiveShader = shaderHandle == 0 ? m_baseShaderHandle : shaderHandle;
-  return m_systemManager.getSystem<SceneSystem>().createModelEntity(std::string(name),
-                                                                    EngineConfig::resolveAsset(std::string(modelPath)),
-                                                                    effectiveShader, position, rotation, scale);
+                                 glm::vec3 rotation, glm::vec3 scale) {
+  return m_systemManager.getSystem<SceneSystem>().createModelEntity(
+      std::string(name), EngineConfig::resolveAsset(std::string(modelPath)), position, rotation, scale);
 }
 
 GameEntity Engine::entity(Entity entity) { return GameEntity(*this, entity); }

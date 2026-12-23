@@ -13,8 +13,8 @@
 // There are two ways to compute it (AoMethod): SSAO, which counts how many points around are behind something, and
 // GTAO, which measures how high the geometry around rises. Everything else is the same for both.
 
+#include "gpu/owned.h"
 #include "rendering/resources/shader.h"
-#include <glad/glad.h>
 #include <glm/glm.hpp>
 #include <optional>
 #include <string_view>
@@ -49,34 +49,23 @@ struct SsaoSettings {
 class Ssao {
 public:
   // The size the AO is computed at for a render size: what the depth prepass may be drawn at, when it is only for it
-  static glm::ivec2 sizeFor(int renderWidth, int renderHeight, const SsaoSettings &settings);
-  // The AO for a width x height render, from the depth drawn into DepthPrepass (at that size, or at sizeFor's) by the
+  static glm::ivec2 sizeFor(glm::ivec2 renderSize, const SsaoSettings &settings);
+  // The AO for a render of this size, from the depth drawn into DepthPrepass (at that size, or at sizeFor's) by the
   // camera whose projection this is.
   // `frame` turns GTAO's pattern, for an image gathered over several frames (TAA); 0 keeps it still
-  void compute(GLuint depthTexture, int depthWidth, int width, int height, const glm::mat4 &projection,
-               const SsaoSettings &settings, int frame = 0);
-  // Shows the AO alone (white where nothing occludes) in the bound target
+  void compute(gpu::Texture depth, glm::ivec2 renderSize, const glm::mat4 &projection, const SsaoSettings &settings,
+               int frame = 0);
+  // Shows the AO alone (white where nothing occludes) in the open pass
   void drawDebug();
   // The AO (1 for unoccluded) in red and the distance along the view it was found at in green, at sizeFor's size
-  // (0 before the first compute)
-  GLuint texture() const { return m_final; }
-  void shutdown();
+  // (none before the first compute)
+  gpu::Texture texture() const { return m_final; }
+  // Compiles its shaders ahead of the first compute
+  void ensureShaders(AoMethod method);
+  void shutdown() { *this = Ssao(); }
 
 private:
-  int m_width = 0;
-  int m_height = 0;
-  GLuint m_raw = 0; // before the blur
-  GLuint m_rawFBO = 0;
-  GLuint m_final = 0;
-  GLuint m_finalFBO = 0;
-  GLuint m_noise = 0;
-  GLuint m_vao = 0;
-  std::optional<Shader> m_aoShader, m_gtaoShader, m_blurShader, m_debugShader;
-  int m_kernelSamples = 0;
-  glm::vec3 m_kernel[32];
-
-  void ensureResources();
-  void resizeTargets(int width, int height);
-  void releaseTargets();
-  void buildKernel(int samples);
+  gpu::OwnedTexture m_raw, m_final; // before the blur, and after
+  gpu::OwnedTexture m_noise;
+  Shader m_ssao, m_gtao, m_blur, m_debug; // made when first needed
 };

@@ -362,7 +362,7 @@ void Engine::releaseClosedScenes() {
     return;
   auto &renderSystem = m_systemManager.getSystem<RenderSystem>();
   const ResourceSystem::Released released = resources.releaseUnused(
-      [&renderSystem](const std::function<void(GLuint)> &use) { renderSystem.forEachHeldTexture(use); });
+      [&renderSystem](const std::function<void(gpu::Texture)> &use) { renderSystem.forEachHeldTexture(use); });
   renderSystem.forgetReleasedImpostors(resources);
   if (released.meshes + released.textures > 0)
     LOG_I("[Resources] Let go of %zu models and %zu textures no scene uses", released.meshes, released.textures);

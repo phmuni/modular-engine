@@ -2,14 +2,13 @@
 // and OcclusionBuffer).
 
 #include "components/characterController.h"
-#include "components/hidden.h"
-#include "components/model.h"
 #include "components/navAgent.h"
 #include "components/rigidBody.h"
 #include "foundation/config.h"
 #include "foundation/sortKey.h"
+#include "rendering/fullscreen.h"
 #include "rendering/resources/material.h"
-#include "rendering/resources/mesh.h"
+#include "systems/render/renderHelpers.h"
 #include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/transformSystem.h"
@@ -28,18 +27,11 @@ struct OcclusionItem {
   bool occluder;
   bool occludable;
 };
-
-bool sphereInFrustum(const glm::vec4 *planes, const glm::vec3 &center, float radius) {
-  for (int i = 0; i < 6; ++i)
-    if (glm::dot(glm::vec3(planes[i]), center) + planes[i].w < -radius)
-      return false;
-  return true;
-}
 } // namespace
 
 void RenderSystem::updateOcclusion(ComponentManager &componentManager, ResourceSystem &resourceSystem,
                                    TransformSystem &transformSystem, const glm::mat4 &view, const glm::mat4 &projection,
-                                   const glm::vec4 *frustumPlanes) {
+                                   const Frustum &frustum) {
   m_occlusionStats = {};
   m_occluded.clear();
   if (!m_occlusionEnabled)
@@ -52,27 +44,23 @@ void RenderSystem::updateOcclusion(ComponentManager &componentManager, ResourceS
   std::vector<OcclusionItem> items;
   Entity highest = -1;
   const float halfHeightScale = projection[1][1];
-  const bool customShaders = resourceSystem.hasCustomShaders();
   componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
-    if (componentManager.has<Hidden>(entity) || !componentManager.has<Transform>(entity))
+    if (isHidden(componentManager, entity))
       return;
     const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
     if (!mesh.isLoaded())
       return;
     const glm::mat4 matrix = transformSystem.calculateModelMatrix(componentManager.get<Transform>(entity));
     const glm::vec3 center = glm::vec3(matrix * glm::vec4(mesh.getBoundsCenter(), 1.0f));
-    const float scale = glm::sqrt(glm::max(glm::max(glm::dot(glm::vec3(matrix[0]), glm::vec3(matrix[0])),
-                                                    glm::dot(glm::vec3(matrix[1]), glm::vec3(matrix[1]))),
-                                           glm::dot(glm::vec3(matrix[2]), glm::vec3(matrix[2]))));
-    const float radius = mesh.getBoundsRadius() * scale;
-    if (!sphereInFrustum(frustumPlanes, center, radius))
+    const float radius = mesh.getBoundsRadius() * maxScaleOf(matrix);
+    if (!frustum.intersectsSphere(center, radius))
       return; // frustum culling's: nothing to hide, and too far to the side to cover anything
 
     // A part with a custom shader may move its vertices or cut holes: it neither hides nor is hidden
     bool custom = false, opaque = model.opacity >= 1.0f;
     for (uint32_t handle : model.materialHandles) {
       const Material &material = resourceSystem.getMaterial(handle);
-      custom = custom || (customShaders && resourceSystem.customShaderForHandle(material.getShaderHandle()));
+      custom = custom || material.getSurface() != 0;
       opaque = opaque && material.getAlphaMode() == AlphaMode::Opaque;
     }
     const float distance = -(view * glm::vec4(center, 1.0f)).z;
@@ -108,23 +96,17 @@ void RenderSystem::updateOcclusion(ComponentManager &componentManager, ResourceS
     if (!m_occlusionDebugView)
       return;
     m_occlusionBuffer.debugImage(m_occlusionImage);
-    GLint previous = 0;
-    glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
-    if (!m_occlusionDebugTexture) {
-      glGenTextures(1, &m_occlusionDebugTexture);
-      glBindTexture(GL_TEXTURE_2D, m_occlusionDebugTexture);
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    } else {
-      glBindTexture(GL_TEXTURE_2D, m_occlusionDebugTexture);
+    const glm::ivec2 size = occlusionDebugSize();
+    if (!m_occlusionDebugTexture || sizeOf(m_occlusionDebugTexture) != size) {
+      gpu::TextureDesc desc;
+      desc.name = "occlusion buffer";
+      desc.width = size.x;
+      desc.height = size.y;
+      desc.sampling.filter = gpu::Filter::Nearest;
+      desc.sampling.wrap = gpu::Wrap::Clamp;
+      m_occlusionDebugTexture = gpu::createTexture(desc);
     }
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, m_occlusionBuffer.width(), m_occlusionBuffer.height(), 0, GL_RGBA,
-                 GL_UNSIGNED_BYTE, m_occlusionImage.data());
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
+    gpu::upload(m_occlusionDebugTexture, m_occlusionImage.data(), m_occlusionImage.size());
   };
 
   // The occluders nearest first, as many as the triangle budget allows
@@ -180,10 +162,4 @@ void RenderSystem::updateOcclusion(ComponentManager &componentManager, ResourceS
   m_occlusionStats.milliseconds =
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
   uploadDebugTexture();
-}
-
-void RenderSystem::shutdownOcclusion() {
-  if (m_occlusionDebugTexture)
-    glDeleteTextures(1, &m_occlusionDebugTexture);
-  m_occlusionDebugTexture = 0;
 }

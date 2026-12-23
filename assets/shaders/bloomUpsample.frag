@@ -1,19 +1,21 @@
-#version 330 core
+#version 460
 // Bloom, second half: each pass enlarges the smaller level with a 3x3 tent filter and adds it (additive blending)
 // onto the next larger one, so the glow spreads wide while staying smooth.
 
-in vec2 TexCoords;
-out vec4 FragColor;
+#include "textures.glsl"
 
-uniform sampler2D sourceTexture;
-uniform vec2 sourceTexel;
+layout(location = 0) in vec2 uv;
+layout(location = 0) out vec4 outColor;
+
+layout(push_constant, scalar) uniform Push {
+  Texture source;
+  vec2 texel; // of the source
+} push;
+
+vec3 tap(float x, float y) { return texture(sampler2DOf(push.source), uv + vec2(x, y) * push.texel).rgb; }
 
 void main() {
-    vec2 t = sourceTexel;
-    vec3 color = texture(sourceTexture, TexCoords).rgb * 4.0;
-    color += (texture(sourceTexture, TexCoords + vec2(-t.x, 0.0)).rgb + texture(sourceTexture, TexCoords + vec2(t.x, 0.0)).rgb +
-              texture(sourceTexture, TexCoords + vec2(0.0, -t.y)).rgb + texture(sourceTexture, TexCoords + vec2(0.0, t.y)).rgb) * 2.0;
-    color += texture(sourceTexture, TexCoords + vec2(-t.x, -t.y)).rgb + texture(sourceTexture, TexCoords + vec2(t.x, -t.y)).rgb +
-             texture(sourceTexture, TexCoords + vec2(-t.x, t.y)).rgb + texture(sourceTexture, TexCoords + vec2(t.x, t.y)).rgb;
-    FragColor = vec4(color / 16.0, 1.0);
+  const vec3 sides = tap(-1.0, 0.0) + tap(1.0, 0.0) + tap(0.0, -1.0) + tap(0.0, 1.0);
+  const vec3 corners = tap(-1.0, -1.0) + tap(1.0, -1.0) + tap(-1.0, 1.0) + tap(1.0, 1.0);
+  outColor = vec4((tap(0.0, 0.0) * 4.0 + sides * 2.0 + corners) / 16.0, 1.0);
 }

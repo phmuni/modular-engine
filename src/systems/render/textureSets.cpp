@@ -646,12 +646,12 @@ std::string createMaterialFromTextureSet(ResourceSystem &resources, const std::s
   const std::string savePath = MaterialFile::assetRelativePath(matDisk, matDisk);
 
   // Build a scratch material handle, populate its textures and factors, and save via saveMaterialFile
-  uint32_t handle = resources.createMaterial(resources.getMaterial(0).getShaderHandle());
+  uint32_t handle = resources.createMaterial();
   auto loadSlot = [&](TextureSlot slot, const std::string &diskPath, TextureKind kind) {
     if (diskPath.empty())
       return;
-    const GLuint tex = resources.loadTexture(diskPath, kind);
-    if (tex != 0)
+    const gpu::Texture tex = resources.loadTexture(diskPath, kind);
+    if (tex)
       resources.setMaterialTexture(handle, slot, tex);
   };
   loadSlot(TextureSlot::Diffuse, prep.diffuse, TextureKind::Color);
