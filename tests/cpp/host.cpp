@@ -2,8 +2,8 @@
 
 #include "host.h"
 
-#include "foundation/core/engine.h"
-#include "foundation/core/logger.h"
+#include "engine/engine.h"
+#include "foundation/logger.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <exception>

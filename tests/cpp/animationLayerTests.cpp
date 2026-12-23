@@ -7,7 +7,7 @@
 #include "components/model.h"
 #include "components/ragdoll.h"
 #include "describe.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "rendering/resources/skeletonPose.h"
 #include "systems/animationGraph.h"
 #include "systems/animationSystem.h"

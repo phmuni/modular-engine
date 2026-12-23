@@ -1,8 +1,8 @@
 // Mesh glTF/GLB loading using tinygltf.
 
-#include "foundation/core/config.h"
-#include "foundation/core/fileCache.h"
-#include "foundation/core/logger.h"
+#include "foundation/config.h"
+#include "foundation/fileCache.h"
+#include "foundation/logger.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/meshGlbImages.h"
 #include "rendering/resources/skeletonPose.h"

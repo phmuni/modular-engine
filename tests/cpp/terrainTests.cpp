@@ -11,7 +11,7 @@
 #include "components/terrain.h"
 #include "components/transform.h"
 #include "editor/terrainBrush.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "systems/navigationSystem.h"
 #include "systems/physicsSystem.h"
 #include "systems/renderSystem.h"

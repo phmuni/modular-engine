@@ -1,8 +1,8 @@
 #pragma once
 // Stress scene for benchmarking: a large grid of spinning, lit and shadowed boxes.
 
-#include "foundation/core/config.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
+#include "foundation/config.h"
 #include <cmath>
 #include <string>
 

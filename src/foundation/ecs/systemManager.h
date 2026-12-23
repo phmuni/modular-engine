@@ -1,8 +1,8 @@
 #pragma once
 // Type-erased system container with insert/get interface.
 
-#include "foundation/core/logger.h"
-#include "foundation/core/typeName.h"
+#include "foundation/logger.h"
+#include "foundation/typeName.h"
 #include <memory>
 #include <stdexcept>
 #include <typeindex>

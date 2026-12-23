@@ -7,8 +7,8 @@
 #include "editor/editorUISystem.h"
 
 #include "components/animationStateMachine.h"
-#include "foundation/core/config.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
+#include "foundation/config.h"
 #include "systems/animationGraph.h"
 #include "systems/animationSystem.h"
 #include <algorithm>

@@ -1,7 +1,7 @@
 // The .hdr reader the sky lighting uses: the same values as stb_image (flat and run-length encoded files), large skies
 // averaged down as they are read, and the files it does not read left to stb_image.
 
-#include "foundation/core/config.h"
+#include "foundation/config.h"
 #include "rendering/hdrReader.h"
 #include "rendering/ibl.h"
 #include "testing.h"

@@ -1,6 +1,6 @@
 #include "rendering/impostors.h"
 #include "components/model.h"
-#include "foundation/core/logger.h"
+#include "foundation/logger.h"
 #include "rendering/renderer.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"

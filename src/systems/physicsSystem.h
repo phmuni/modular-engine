@@ -10,7 +10,7 @@
 // Which bodies and characters collide follows CollisionLayers. Jolt itself stays inside physicsSystem.cpp.
 
 #include "components/rigidBody.h"
-#include "foundation/core/collisionLayers.h"
+#include "foundation/collisionLayers.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/systemManager.h"
 #include "systems/collisionSystem.h"

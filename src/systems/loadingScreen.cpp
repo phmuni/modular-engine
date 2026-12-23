@@ -2,9 +2,9 @@
 
 #include "systems/loadingScreen.h"
 
-#include "foundation/core/config.h"
-#include "foundation/core/engine.h"
-#include "foundation/core/logger.h"
+#include "engine/engine.h"
+#include "foundation/config.h"
+#include "foundation/logger.h"
 #include <RmlUi/Core.h>
 #include <algorithm>
 #include <filesystem>

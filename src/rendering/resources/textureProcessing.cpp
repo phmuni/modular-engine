@@ -2,9 +2,9 @@
 
 #include "rendering/resources/textureProcessing.h"
 
-#include "foundation/core/config.h"
-#include "foundation/core/fileCache.h"
-#include "foundation/core/logger.h"
+#include "foundation/config.h"
+#include "foundation/fileCache.h"
+#include "foundation/logger.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>

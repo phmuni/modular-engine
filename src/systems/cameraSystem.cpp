@@ -7,7 +7,7 @@
 #include "components/rigidBody.h"
 #include "components/tags.h"
 #include "components/transform.h"
-#include "foundation/core/config.h"
+#include "foundation/config.h"
 #include "systems/physicsSystem.h"
 #include "systems/windowSystem.h"
 #include <algorithm>

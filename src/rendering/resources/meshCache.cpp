@@ -2,8 +2,8 @@
 
 #include "rendering/resources/meshCache.h"
 
-#include "foundation/core/fileCache.h"
-#include "foundation/core/logger.h"
+#include "foundation/fileCache.h"
+#include "foundation/logger.h"
 #include <algorithm>
 #include <cstring>
 

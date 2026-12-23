@@ -5,7 +5,7 @@
 #include "components/camera.h"
 #include "components/model.h"
 #include "describe.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "rendering/resources/material.h"
 #include "systems/resourceSystem.h"
 #include "testing.h"

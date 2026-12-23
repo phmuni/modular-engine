@@ -2,8 +2,8 @@
 
 #include "systems/gameUISystem.h"
 
-#include "foundation/core/config.h"
-#include "foundation/core/logger.h"
+#include "foundation/config.h"
+#include "foundation/logger.h"
 #include <RmlUi/Core.h>
 #include <RmlUi/Debugger.h>
 #include <RmlUi_Platform_SDL.h>

@@ -7,7 +7,7 @@
 #include "components/model.h"
 #include "components/transform.h"
 #include "describe.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "rendering/cubemaps.h"
 #include "rendering/ibl.h"
 #include "rendering/impostors.h"

@@ -34,7 +34,7 @@
 #include "components/terrain.h"
 #include "components/trail.h"
 #include "components/transform.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "foundation/ecs/componentManager.h"
 #include "systems/lightSystem.h"
 #include "systems/renderSystem.h"

@@ -5,7 +5,7 @@
 // positions as they are when called, so a game can move things and then ask what touches what in the same frame.
 // Boxes on layers that do not collide (see CollisionLayers) never overlap, and rays can be limited to some layers.
 
-#include "foundation/core/collisionLayers.h"
+#include "foundation/collisionLayers.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/systemManager.h"
 #include <functional>

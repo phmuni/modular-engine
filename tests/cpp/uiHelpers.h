@@ -2,7 +2,7 @@
 // What the tests of UI documents and menus share: finding and clicking elements, SDL key events pushed at the test's
 // window, and two reads of the game's state. In testing::ui; a test file takes it with `using namespace testing::ui;`.
 
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "scripting/scriptSystem.h"
 #include "systems/inputSystem.h"
 #include "testing.h"

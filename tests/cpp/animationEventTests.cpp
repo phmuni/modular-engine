@@ -6,7 +6,7 @@
 #include "components/animationStateMachine.h"
 #include "components/animator.h"
 #include "describe.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "systems/animationGraph.h"
 #include "systems/animationSystem.h"
 #include "systems/sceneSerializer.h"

@@ -3,8 +3,8 @@
 // behavior.
 
 #include "systems/stateSystem.h"
-#include "foundation/core/config.h"
-#include "foundation/core/developerTools.h"
+#include "engine/developerTools.h"
+#include "foundation/config.h"
 
 StateSystem::StateSystem() {
   for (int i = 0; i < EngineConfig::DEFAULT_TOGGLES_COUNT; ++i) {

@@ -3,8 +3,8 @@
 // runtime with [ and ]. Scenes of the same project keep their Game layer; moving to a scene of another project (or
 // none) swaps or drops it.
 
-#include "foundation/core/config.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
+#include "foundation/config.h"
 #include "systems/inputSystem.h"
 #include "systems/sceneSerializer.h"
 #include <algorithm>

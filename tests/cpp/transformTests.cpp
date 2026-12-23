@@ -1,7 +1,7 @@
 // Rotations as a Transform's angles: steady where yaw and roll meet (a pitch of 90 degrees), and without float
 // round-off, through TransformSystem::eulerDegrees and the hierarchy and physics paths that use it.
 
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "systems/transformSystem.h"
 #include "testing.h"
 #define GLM_ENABLE_EXPERIMENTAL

@@ -1,6 +1,6 @@
 #include "rendering/terrainData.h"
 #include "components/terrain.h"
-#include "foundation/core/logger.h"
+#include "foundation/logger.h"
 #include <algorithm>
 #include <atomic>
 #include <cctype>

@@ -1,5 +1,5 @@
 #pragma once
-// SaveId: what a scene entity is called in save games (see systems/gameProgress.h).
+// SaveId: what a scene entity is called in save games (see engine/gameProgress.h).
 //
 // Each entity a scene file holds has a short id, written next to its name ("id": "3f9c1a2b"), so a save slot can say
 // "the chest 3f9c1a2b of scenes/castle.json was opened" and find that chest again whatever it is renamed or moved to.

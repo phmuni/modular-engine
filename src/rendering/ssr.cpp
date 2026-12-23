@@ -1,9 +1,9 @@
 // Screen-space reflections pass and depth-aware upsample (see ssr.h).
 
 #include "rendering/ssr.h"
-#include "foundation/core/config.h"
-#include "foundation/core/logger.h"
-#include "foundation/core/profiler.h"
+#include "foundation/config.h"
+#include "foundation/logger.h"
+#include "foundation/profiler.h"
 #include <algorithm>
 
 namespace {

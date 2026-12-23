@@ -2,7 +2,7 @@
 // The App every test runs in: it prepares the engine for unattended runs, calls the test every frame, and ends the run
 // when the test says it is over, fails, or takes too many frames.
 
-#include "foundation/core/app.h"
+#include "engine/app.h"
 #include <memory>
 #include <string>
 

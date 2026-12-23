@@ -2,8 +2,8 @@
 // floor; press F2 while it runs for the editor (click to select, W/E/R/T for the gizmos, Settings to save the scene).
 // The functions below are the game's lifecycle: fill them in.
 
-#include "foundation/core/engine.h"
-#include "foundation/core/logger.h"
+#include "engine/engine.h"
+#include "foundation/logger.h"
 #include "systems/inputSystem.h"
 
 class MyGame : public App {

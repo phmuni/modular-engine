@@ -4,8 +4,8 @@
 
 #include "components/camera.h"
 #include "components/particleEmitter.h"
-#include "foundation/core/engine.h"
-#include "foundation/core/gameEntity.h"
+#include "engine/engine.h"
+#include "engine/gameEntity.h"
 #include "scripting/scriptSystem.h"
 #include "systems/inputSystem.h"
 #include "testing.h"

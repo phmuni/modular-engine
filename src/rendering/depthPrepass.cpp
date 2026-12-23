@@ -1,7 +1,7 @@
 // Depth prepass target (see depthPrepass.h).
 
 #include "rendering/depthPrepass.h"
-#include "foundation/core/logger.h"
+#include "foundation/logger.h"
 #include <algorithm>
 
 namespace {

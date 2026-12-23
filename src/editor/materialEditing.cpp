@@ -5,8 +5,8 @@
 #include "editor/editorUISystem.h"
 
 #include "components/model.h"
-#include "foundation/core/config.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
+#include "foundation/config.h"
 #include "rendering/resources/textureSets.h"
 #include "systems/materialFile.h"
 #include "systems/renderSystem.h"

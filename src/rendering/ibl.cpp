@@ -5,8 +5,8 @@
 #include "rendering/hdrReader.h"
 #include <cstring>
 
-#include "foundation/core/config.h"
-#include "foundation/core/logger.h"
+#include "foundation/config.h"
+#include "foundation/logger.h"
 #include "rendering/resources/textureProcessing.h"
 #include "rendering/resources/textureUploader.h"
 #include <algorithm>

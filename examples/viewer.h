@@ -3,7 +3,7 @@
 
 #include "components/camera.h"
 #include "components/model.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "rendering/resources/mesh.h"
 #include "systems/inputSystem.h"
 #include "systems/resourceSystem.h"

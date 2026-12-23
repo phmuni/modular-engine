@@ -9,7 +9,7 @@
 #include "components/transform.h"
 #include "describe.h"
 #include "editor/editorUISystem.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "rendering/lightProbes.h"
 #include "systems/renderSystem.h"
 #include "systems/stateSystem.h"

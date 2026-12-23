@@ -7,8 +7,8 @@
 // iteration of the same pool skips the element swapped into the removed slot, so defer removals until after the loop.
 
 #include "entityManager.h"
-#include "foundation/core/logger.h"
-#include "foundation/core/typeName.h"
+#include "foundation/logger.h"
+#include "foundation/typeName.h"
 #include <atomic>
 #include <cstdint>
 #include <memory>

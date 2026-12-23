@@ -4,8 +4,8 @@
 
 #include "components/model.h"
 #include "describe.h"
-#include "foundation/core/config.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
+#include "foundation/config.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/meshGlbImages.h"
 #include "rendering/resources/modelExtract.h"

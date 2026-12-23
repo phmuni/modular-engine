@@ -1,10 +1,10 @@
 // Camera shake: the view turns and nothing else does, in real time, and it ends where it was.
 
 #include "components/camera.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
+#include "engine/gameCamera.h"
+#include "engine/gameTime.h"
 #include "systems/cameraSystem.h"
-#include "systems/gameCamera.h"
-#include "systems/gameTime.h"
 #include "testing.h"
 #include <algorithm>
 #include <cmath>

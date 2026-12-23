@@ -2,8 +2,8 @@
 
 #include <sol/sol.hpp>
 
-#include "foundation/core/config.h"
-#include "foundation/core/logger.h"
+#include "foundation/config.h"
+#include "foundation/logger.h"
 #include "scripting/lua/luaModules.h"
 #include <algorithm>
 #include <fstream>

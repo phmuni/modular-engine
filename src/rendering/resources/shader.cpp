@@ -2,8 +2,8 @@
 // Shader management class for OpenGL. Handles loading, compiling, and using vertex and fragment shaders.
 
 #include "rendering/resources/shader.h"
-#include "foundation/core/logger.h"
-#include "foundation/core/profiler.h"
+#include "foundation/logger.h"
+#include "foundation/profiler.h"
 #include "rendering/clusteredLights.h"
 #include "rendering/jointBuffer.h"
 #include "rendering/resources/shaderCache.h"

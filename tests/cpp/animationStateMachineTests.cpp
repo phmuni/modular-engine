@@ -4,7 +4,7 @@
 #include "components/animationStateMachine.h"
 #include "components/animator.h"
 #include "describe.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "systems/sceneSerializer.h"
 #include "testing.h"
 #include <filesystem>

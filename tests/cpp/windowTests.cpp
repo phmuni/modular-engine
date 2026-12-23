@@ -1,7 +1,7 @@
 // The window's size, the render scale and the sizes on offer, through the C++ API (the Lua side is
 // tests/lua/window.lua).
 
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "systems/windowSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>

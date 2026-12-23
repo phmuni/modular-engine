@@ -1,9 +1,9 @@
 // Mesh class core: buffer management and loader dispatch by file extension.
 
 #include "rendering/resources/mesh.h"
-#include "foundation/core/config.h"
-#include "foundation/core/fileCache.h"
-#include "foundation/core/logger.h"
+#include "foundation/config.h"
+#include "foundation/fileCache.h"
+#include "foundation/logger.h"
 #include "rendering/resources/clipSharing.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/meshCache.h"

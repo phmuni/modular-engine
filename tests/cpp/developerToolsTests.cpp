@@ -1,7 +1,7 @@
 // The developer's tools off, as in a game exported for players (developerTools.h): no editor or debug keys but F5
 // (stats), a key the game binds to a toggle still works, and the command line is all the game's.
 
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "systems/inputSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>

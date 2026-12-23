@@ -386,7 +386,7 @@ The frame profiler times the CPU side of every stage of the frame (input, script
 
 - **Editor:** View > Profiler (or Settings > Performance > Profiler panel, or the Lua toggle `showProfiler`) opens a dockable panel with a graph of the last 512 frames (CPU work and the GPU's `render` span) and the table; Freeze keeps what it shows so a spike can be read.
 - **F5 overlay:** total CPU work, total GPU time and the three dearest GPU passes.
-- **Code:** `engine.setProfiling(true)` (Lua) / `engine.setProfiling(true)` (C++) turns it on; `engine.profile()` returns the rows (`name`, `path`, `depth`, `cpuMs`, `cpuMax`, and `gpuMs`/`gpuMax` where a pass was timed). `setProfiling(true, false)` times the CPU only. The scope macros are in [`profiler.h`](src/foundation/core/profiler.h).
+- **Code:** `engine.setProfiling(true)` (Lua) / `engine.setProfiling(true)` (C++) turns it on; `engine.profile()` returns the rows (`name`, `path`, `depth`, `cpuMs`, `cpuMax`, and `gpuMs`/`gpuMax` where a pass was timed). `setProfiling(true, false)` times the CPU only. The scope macros are in [`profiler.h`](src/foundation/profiler.h).
 - **Command line:** `--benchmark 8 --profile` logs the table averaged over the measured frames after the statistics line; `--profile-cpu` leaves the GPU timers out.
 
 ```bash
@@ -639,7 +639,7 @@ Everything above is implemented once, in C++, and Lua only adapts types and call
 | `p.position = p.position + p.forward` | `p.setPosition(p.position() + p.forward());` |
 | `p:move(p.forward * 6)`, `p:jump(6)`, `p.onGround` | `p.move(p.forward() * 6.0f);`, `p.jump(6.0f);`, `p.onGround()` |
 | `p:setColor(vec3(1, 0, 0))`, `p:setVisible(false)` | `p.setColor({1, 0, 0});`, `p.setVisible(false);` |
-| `engine.create("Crate", { model = "box", body = "dynamic", color = c })` | `EntityDesc d; d.model = "box"; d.body = BodyType::Dynamic; d.color = c; engine.create("Crate", d);` ([`EntityDesc`](src/foundation/core/gameEntity.h)) |
+| `engine.create("Crate", { model = "box", body = "dynamic", color = c })` | `EntityDesc d; d.model = "box"; d.body = BodyType::Dynamic; d.color = c; engine.create("Crate", d);` ([`EntityDesc`](src/engine/gameEntity.h)) |
 | `engine.spawn("prefabs/coin.json", pos)` | `engine.spawn("prefabs/coin.json", pos);` |
 | `ui.load("ui/hud.rml")`, `ui.text("score", 5)` | `engine.ui().load("ui/hud.rml");`, `engine.ui().text("score", 5);` |
 | `ui.onClick("play", function() ... end)` | `engine.ui().onClick("play", [] { ... });` |
@@ -659,9 +659,9 @@ Everything above is implemented once, in C++, and Lua only adapts types and call
 | `physics.raycast(o, d, 50, { layers = {"enemy"} })` | `engine.physics().raycast(o, d, 50.0f, nullptr, engine.layers().maskOf({"enemy"}));` |
 | `sound.play("sounds/laser.wav")` | `engine.playSound("sounds/laser.wav");` |
 
-An entity handle ([`GameEntity`](src/foundation/core/gameEntity.h)) is a pointer and a number: cheap to copy and keep,
+An entity handle ([`GameEntity`](src/engine/gameEntity.h)) is a pointer and a number: cheap to copy and keep,
 and safe after the entity is gone (`valid()` says; getters then give defaults and setters do nothing). `engine.ui()`
-([`GameUI`](src/systems/gameUI.h)), `engine.camera()`, `engine.time()` and `engine.tween()` are small facades over the systems; RmlUi
+([`GameUI`](src/engine/gameUI.h)), `engine.camera()`, `engine.time()` and `engine.tween()` are small facades over the systems; RmlUi
 itself (`engine.getUIContext()`, data models) and the components (`engine.get<Transform>(e)`, loops with
 `forEachComponent`) stay available for what the API does not cover. Paths are relative to `assets/` in both languages.
 
@@ -724,7 +724,7 @@ Properties panel.
 
 ### Tweens and coroutines
 
-`engine.tween()` ([`GameTween`](src/systems/gameTween.h)) animates an entity's position, rotation, scale, color or emission (the glow
+`engine.tween()` ([`GameTween`](src/engine/gameTween.h)) animates an entity's position, rotation, scale, color or emission (the glow
 color), its light's intensity, or any number, over some seconds with an easing curve (`Linear`, and `EaseIn`, `EaseOut`
 or `EaseInOut` with `Quad`, `Cubic`, `Sine`, `Back`, `Elastic` or `Bounce`: `Ease::EaseOutBack`), ending
 exactly on the value and then calling a completion callback. Tweens run on game time like timers: a pause or a slow
@@ -754,7 +754,7 @@ end)
 ### Quick Start
 
 ```cpp
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 
 class MyApp : public App {
     Entity player;
@@ -3366,7 +3366,7 @@ std::string text = engine.settings().label("msaa");
 
 A number is clamped and rounded to its step. `set` and `step` apply the value, then keep what took effect in the save data
 (written when the pause menu closes and when the game quits). Adding an option is one entry in the registry in
-`src/systems/playerSettings.cpp`; the pause menu, Lua and the saves pick it up from there.
+`src/engine/playerSettings.cpp`; the pause menu, Lua and the saves pick it up from there.
 
 **Start-up order.** The player's saved choices are applied when the game starts, whether or not any menu is used: first
 the engine's defaults, then the game's (`project.json`'s `window` and `graphics`, or what C++ code configured before

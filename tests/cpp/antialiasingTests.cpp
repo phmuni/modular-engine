@@ -4,7 +4,7 @@
 
 #include "components/camera.h"
 #include "describe.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "picture.h"
 #include "rendering/graphicsSettings.h"
 #include "rendering/resources/customShader.h"

@@ -2,8 +2,8 @@
 
 #include "systems/saveData.h"
 
-#include "foundation/core/engineName.h"
-#include "foundation/core/logger.h"
+#include "foundation/engineName.h"
+#include "foundation/logger.h"
 #include <SDL3/SDL.h>
 #include <chrono>
 #include <filesystem>

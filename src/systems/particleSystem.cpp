@@ -5,7 +5,7 @@
 #include "components/gravityLens.h"
 #include "components/hidden.h"
 #include "components/transform.h"
-#include "foundation/core/random.h"
+#include "foundation/random.h"
 #include "rendering/resources/shader.h"
 #include "systems/cameraSystem.h"
 #include "systems/renderSystem.h"

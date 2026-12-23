@@ -5,7 +5,7 @@
 
 #include "components/skybox.h"
 #include "describe.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "rendering/ibl.h"
 #include "rendering/resources/textureProcessing.h"
 #include "rendering/resources/textureUploader.h"

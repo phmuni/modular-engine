@@ -9,7 +9,7 @@
 #include "components/skybox.h"
 #include "components/transform.h"
 #include "editor/editorShared.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "foundation/ecs/componentManager.h"
 #include "systems/sceneSerializer.h"
 #include "systems/transformSystem.h"

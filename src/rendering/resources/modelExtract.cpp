@@ -2,8 +2,8 @@
 
 #include "rendering/resources/modelExtract.h"
 
-#include "foundation/core/config.h"
-#include "foundation/core/logger.h"
+#include "foundation/config.h"
+#include "foundation/logger.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/meshGlbImages.h"

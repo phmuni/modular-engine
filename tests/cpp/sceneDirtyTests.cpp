@@ -3,7 +3,7 @@
 
 #include "components/animator.h"
 #include "components/camera.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "systems/cameraSystem.h"
 #include "testing.h"
 

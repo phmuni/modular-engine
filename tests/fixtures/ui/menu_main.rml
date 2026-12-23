@@ -6,7 +6,7 @@
 		button { display: block; font-family: LatoLatin; width: 100dp; height: 20dp; }
 	</style>
 </head>
-<!-- A menu of the generic mechanism (see src/systems/menu.h): actions, another document on top, two screens -->
+<!-- A menu of the generic mechanism (see src/engine/menu.h): actions, another document on top, two screens -->
 <body data-model="menu_main">
 	<div id="main_first" data-if="screen == 'main'">
 		<button id="main_play" data-event-click="action('play')">Play</button>

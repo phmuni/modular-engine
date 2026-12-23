@@ -2,7 +2,7 @@
 
 #include "mcp/localHttpServer.h"
 
-#include "foundation/core/logger.h"
+#include "foundation/logger.h"
 #include <algorithm>
 #include <cctype>
 #include <chrono>

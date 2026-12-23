@@ -15,15 +15,15 @@
 #include "components/rigidBody.h"
 #include "components/script.h"
 #include "components/transform.h"
-#include "foundation/core/config.h"
-#include "foundation/core/engine.h"
-#include "foundation/core/gameEntity.h"
-#include "foundation/core/logger.h"
-#include "systems/gameProgress.h"
+#include "engine/engine.h"
+#include "engine/gameEntity.h"
+#include "engine/gameProgress.h"
+#include "engine/playerSettings.h"
+#include "foundation/config.h"
+#include "foundation/logger.h"
 #include "systems/inputSystem.h"
 #include "systems/navigationSystem.h"
 #include "systems/physicsSystem.h"
-#include "systems/playerSettings.h"
 #include "systems/renderSystem.h"
 #include "systems/saveData.h"
 #include <RmlUi/Core.h>
@@ -95,7 +95,7 @@ void LuaBindings::bindSettings() {
   save.set_function("setAutosave", [this](bool enabled) { engine.setAutosave(enabled); });
   save.set_function("autosave", [this]() { return engine.autosave(); });
 
-  // settings: the player's options (see systems/playerSettings.h); a name that is not one is reported
+  // settings: the player's options (see engine/playerSettings.h); a name that is not one is reported
   sol::table settings = lua.create_named_table("settings");
   settings.set_function("names", [this]() { return sol::as_table(engine.settings().names()); });
   settings.set_function("has", [this](const std::string &name) { return engine.settings().has(name); });

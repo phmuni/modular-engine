@@ -10,12 +10,12 @@ library. Read this file before changing the project.
   line options (`Engine::parseCommandLine` / `applyCommandLine`).
 - The engine: the checkout named by `KEEP_DIR` in `CMakeLists.txt` (or downloaded from GitHub when it is
   empty). Its headers are **the API reference**; read them instead of guessing:
-  - `src/foundation/core/engine.h`: `Engine` (create, find, spawn, scenes, physics queries, screenshots...)
-  - `src/foundation/core/gameEntity.h`: `GameEntity`, the entity handle (`position`, `move`, `setColor`, `destroy`...),
+  - `src/engine/engine.h`: `Engine` (create, find, spawn, scenes, physics queries, screenshots...)
+  - `src/engine/gameEntity.h`: `GameEntity`, the entity handle (`position`, `move`, `setColor`, `destroy`...),
     and `EntityDesc` for `engine.create(name, desc)`
-  - `src/systems/gameUI.h`, `gameCamera.h`, `gameTime.h`, `gameTween.h`, `playerSettings.h`: `engine.ui()`,
+  - `src/engine/gameUI.h`, `gameCamera.h`, `gameTime.h`, `gameTween.h`, `playerSettings.h`: `engine.ui()`,
     `engine.camera()`, `engine.time()`, `engine.tween()`, `engine.settings()`
-  - `src/foundation/core/app.h`: `App`, the callbacks a game overrides
+  - `src/engine/app.h`: `App`, the callbacks a game overrides
   Do not edit the engine from this project.
 - `assets/`: the game's files. All paths in code and data are **relative to `assets/`**: `"prefabs/coin.json"`,
   `"ui/hud.rml"`.

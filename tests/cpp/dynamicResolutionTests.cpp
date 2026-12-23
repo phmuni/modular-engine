@@ -1,7 +1,7 @@
 // Dynamic resolution: the controller against GPUs that behave in known ways (no GL, so no real time is measured), and
 // the engine's settings around it.
 
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "rendering/dynamicResolution.h"
 #include "systems/renderSystem.h"
 #include "testing.h"

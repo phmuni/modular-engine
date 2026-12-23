@@ -2,9 +2,9 @@
 // Material class implementation with texture loading and solid-color texture generation.
 
 #include "rendering/resources/material.h"
-#include "foundation/core/config.h"
-#include "foundation/core/fileCache.h"
-#include "foundation/core/logger.h"
+#include "foundation/config.h"
+#include "foundation/fileCache.h"
+#include "foundation/logger.h"
 #include "rendering/resources/textureProcessing.h"
 #include "rendering/resources/textureUploader.h"
 #include <stb_image/stb_image.h>

@@ -1,8 +1,8 @@
 #include "rendering/lightProbes.h"
 #include "components/hidden.h"
 #include "components/transform.h"
-#include "foundation/core/config.h"
-#include "foundation/core/logger.h"
+#include "foundation/config.h"
+#include "foundation/logger.h"
 #include "systems/lightSystem.h"
 #include <algorithm>
 #include <chrono>

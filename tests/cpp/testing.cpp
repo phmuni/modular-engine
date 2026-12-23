@@ -1,7 +1,7 @@
 // The harness's state: see testing.h.
 
 #include "testing.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "systems/sceneSerializer.h"
 #include <filesystem>
 #include <random>

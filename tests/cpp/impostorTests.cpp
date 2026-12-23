@@ -7,7 +7,7 @@
 #include "components/light.h"
 #include "components/model.h"
 #include "describe.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "picture.h"
 #include "rendering/impostors.h"
 #include "rendering/resources/material.h"

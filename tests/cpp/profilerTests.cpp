@@ -2,8 +2,8 @@
 // next to nothing, the GPU rows appear for the main passes, the table's text, and the switches around it.
 
 #include "describe.h"
-#include "foundation/core/engine.h"
-#include "foundation/core/profiler.h"
+#include "engine/engine.h"
+#include "foundation/profiler.h"
 #include "testing.h"
 #include <chrono>
 #include <string>

@@ -1,8 +1,8 @@
 #pragma once
 // State system for managing global toggles like wireframe mode, cursor lock, and camera movement.
 
-#include "foundation/core/toggle.h"
 #include "foundation/ecs/systemManager.h"
+#include "foundation/toggle.h"
 
 class StateSystem : public BaseSystem {
 public:

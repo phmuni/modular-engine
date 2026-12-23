@@ -1,5 +1,5 @@
 #include "rendering/gpuFrameTimer.h"
-#include "foundation/core/profiler.h"
+#include "foundation/profiler.h"
 
 void GpuFrameTimer::begin(float tag) {
   m_open = -1;

@@ -2,8 +2,8 @@
 #include "components/hidden.h"
 #include "components/terrain.h"
 #include "components/transform.h"
-#include "foundation/core/config.h"
-#include "foundation/core/logger.h"
+#include "foundation/config.h"
+#include "foundation/logger.h"
 #include "rendering/renderer.h"
 #include "rendering/resources/shader.h"
 #include <algorithm>

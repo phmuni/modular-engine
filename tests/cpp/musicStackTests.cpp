@@ -2,7 +2,7 @@
 // they were, crossfades, the pause menu's and the editor's pause, and the pop of a track when its entity goes. The
 // engine runs miniaudio's null backend in tests, so a track's cursor advances while its stream plays.
 
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "scripting/scriptSystem.h"
 #include "systems/audioSystem.h"
 #include "testing.h"

@@ -7,7 +7,7 @@
 #include "components/navLink.h"
 #include "components/transform.h"
 #include "editor/jointHandles.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "systems/cameraSystem.h"
 #include "systems/navigationSystem.h"
 #include "systems/transformSystem.h"

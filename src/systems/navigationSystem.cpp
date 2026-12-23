@@ -4,7 +4,7 @@
 
 #include "components/characterController.h"
 #include "components/transform.h"
-#include "foundation/core/logger.h"
+#include "foundation/logger.h"
 #include "systems/physicsSystem.h"
 #include "systems/transformSystem.h"
 

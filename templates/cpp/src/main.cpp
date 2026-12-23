@@ -14,7 +14,7 @@
 // assets/prefabs/coin.json (a prefab is an entity saved to a file: in the editor, select a coin, change it and use Save
 // as prefab).
 
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "systems/inputSystem.h"
 #include "systems/saveData.h"
 #include <algorithm>

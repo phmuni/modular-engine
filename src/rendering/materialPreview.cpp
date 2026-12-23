@@ -1,7 +1,7 @@
 #include "rendering/materialPreview.h"
 
-#include "foundation/core/config.h"
-#include "foundation/core/logger.h"
+#include "foundation/config.h"
+#include "foundation/logger.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/shader.h"
 #include "systems/resourceSystem.h"

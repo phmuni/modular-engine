@@ -2,7 +2,7 @@
 // test: text entry, Backspace, the mouse delta.
 
 #include "components/camera.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "systems/inputSystem.h"
 #include "testing.h"
 #include "uiHelpers.h"

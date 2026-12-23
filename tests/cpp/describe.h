@@ -1,7 +1,7 @@
 #pragma once
 // A short way to write an EntityDesc in a test (designated initializers are C++20): Desc("box").at(1, 2, 3).body(...)
 
-#include "foundation/core/gameEntity.h"
+#include "engine/gameEntity.h"
 #include <string>
 #include <utility>
 #include <vector>

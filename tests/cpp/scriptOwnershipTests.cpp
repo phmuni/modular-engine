@@ -1,8 +1,8 @@
 // What an entity script opens goes with its entity (the Lua side of it is in tests/lua/script_ownership.lua): here the
 // bookkeeping is checked from C++, through a destroy, many create/destroy cycles and the editor's Stop.
 
-#include "foundation/core/config.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
+#include "foundation/config.h"
 #include "scripting/scriptSystem.h"
 #include "testing.h"
 #include <sol/sol.hpp>

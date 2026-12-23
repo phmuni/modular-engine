@@ -3,9 +3,9 @@
 // two while switching) and keeps the joint matrices the renderer skins with.
 
 #include "components/springBones.h"
-#include "foundation/core/workerPool.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/systemManager.h"
+#include "foundation/workerPool.h"
 #include "rendering/resources/skeletonPose.h"
 #include "systems/animationEvent.h"
 #include "systems/animationGraph.h"

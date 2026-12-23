@@ -7,7 +7,7 @@
 //
 // One test per process: the engine opens a window and a GL context. tools/run_tests.py runs them all.
 
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "host.h"
 #include "systems/audioSystem.h"
 #include "systems/saveData.h"

@@ -16,9 +16,9 @@
 // developerTools.h). Built as bin/runner-player (KEEP_PLAYER_RUNNER), the runner the launcher's Export ships, they are
 // off whatever project.json says: a player cannot turn them back on.
 
-#include "foundation/core/config.h"
-#include "foundation/core/engine.h"
-#include "foundation/core/logger.h"
+#include "engine/engine.h"
+#include "foundation/config.h"
+#include "foundation/logger.h"
 #include "scripting/scriptSystem.h"
 #include "systems/inputSystem.h"
 #include <cstdio>

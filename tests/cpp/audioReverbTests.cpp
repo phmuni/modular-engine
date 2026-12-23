@@ -5,7 +5,7 @@
 #include "components/camera.h"
 #include "components/componentJson.h"
 #include "components/reverbZone.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "systems/audioReverb.h"
 #include "systems/audioSystem.h"
 #include "systems/cameraSystem.h"

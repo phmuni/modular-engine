@@ -3,7 +3,7 @@
 	<title>Pause menu</title>
 	<link type="text/rcss" href="pauseMenu.rcss"/>
 </head>
-<!-- The pause menu. The engine shows this document and binds the data model "pause_menu" (see src/systems/menu.h):
+<!-- The pause menu. The engine shows this document and binds the data model "pause_menu" (see src/engine/menu.h):
        settings.<name>   the value of an option (a slider can be data-value="settings.masterVolume")
        labels.<name>     its text: "MSAA 4x", "75%", "On"
        enabled.<name>    whether it matters now (FSR only while TAA is off, its sharpness only while FSR is on)

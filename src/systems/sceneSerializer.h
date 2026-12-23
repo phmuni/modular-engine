@@ -6,7 +6,7 @@
 // serializer are left out of the file, and keys in a file that nothing registered are skipped with a warning.
 
 #include "components/rigidBody.h"
-#include "foundation/core/collisionLayers.h"
+#include "foundation/collisionLayers.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"

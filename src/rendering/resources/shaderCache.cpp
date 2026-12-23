@@ -1,8 +1,8 @@
 // On-disk OpenGL program binary cache implementation (see shaderCache.h).
 
 #include "rendering/resources/shaderCache.h"
-#include "foundation/core/fileCache.h"
-#include "foundation/core/logger.h"
+#include "foundation/fileCache.h"
+#include "foundation/logger.h"
 #include <algorithm>
 #include <chrono>
 #include <filesystem>

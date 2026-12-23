@@ -7,7 +7,7 @@
 #include "components/model.h"
 #include "components/parent.h"
 #include "components/transform.h"
-#include "foundation/core/logger.h"
+#include "foundation/logger.h"
 #include "rendering/resources/skeletonPose.h"
 #include "systems/animationSystem.h"
 #include "systems/resourceSystem.h"

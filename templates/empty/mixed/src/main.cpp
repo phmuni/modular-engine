@@ -2,8 +2,8 @@
 // light, a sky and a floor; press F2 while it runs for the editor. The game script is assets/scripts/game.lua (it
 // reloads when saved, no rebuild); this file is the C++ side. Both use the same API.
 
-#include "foundation/core/engine.h"
-#include "foundation/core/logger.h"
+#include "engine/engine.h"
+#include "foundation/logger.h"
 #include "scripting/scriptSystem.h"
 #include "systems/inputSystem.h"
 #include <sol/sol.hpp> // to hand C++ functions to Lua scripts

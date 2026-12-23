@@ -2,12 +2,12 @@
 // options (pause, input, cursor, Escape), the callbacks, which document is used, and the saved choices that are applied
 // when the game starts without any menu. The Lua side is in tests/lua/pause_menu.lua and settings.lua.
 
-#include "foundation/core/config.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
+#include "engine/pauseMenu.h"
+#include "engine/playerSettings.h"
+#include "foundation/config.h"
 #include "scripting/scriptSystem.h"
 #include "systems/inputSystem.h"
-#include "systems/pauseMenu.h"
-#include "systems/playerSettings.h"
 #include "systems/saveData.h"
 #include "systems/stateSystem.h"
 #include "testing.h"

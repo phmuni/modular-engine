@@ -3,7 +3,7 @@
 // Usage: engine [aliens|blackhole|stress|view <model.obj|.glb>|scene [file.json]] [options]; engine --help lists them
 
 #include "blackHole.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "sceneBrowser.h"
 #include "spaceAliens.h"
 #include "stress.h"

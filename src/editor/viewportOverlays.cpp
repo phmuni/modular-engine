@@ -16,7 +16,7 @@
 #include "components/reverbZone.h"
 #include "components/transform.h"
 #include "editor/jointHandles.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "foundation/ecs/componentManager.h"
 #include "rendering/resources/mesh.h"
 #include "systems/animationSystem.h"

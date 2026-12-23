@@ -6,7 +6,7 @@
 #include "components/model.h"
 #include "components/transform.h"
 #include "describe.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "rendering/lightFlicker.h"
 #include "rendering/lightmaps.h"
 #include "systems/lightSystem.h"

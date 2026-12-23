@@ -14,7 +14,7 @@
 //                                  driver)
 // A point or spot light has a `range` (Light::range) and its attenuation is windowed to reach exactly 0 there.
 
-#include "foundation/core/config.h"
+#include "foundation/config.h"
 #include <glad/glad.h>
 #include <glm/glm.hpp>
 #include <string>

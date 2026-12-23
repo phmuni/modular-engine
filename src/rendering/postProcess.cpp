@@ -2,8 +2,8 @@
 
 #include "rendering/postProcess.h"
 
-#include "foundation/core/logger.h"
-#include "foundation/core/profiler.h"
+#include "foundation/logger.h"
+#include "foundation/profiler.h"
 #include "rendering/resources/shader.h"
 #include <algorithm>
 #include <glm/glm.hpp>

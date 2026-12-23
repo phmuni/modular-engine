@@ -1,7 +1,7 @@
 // AABB collision queries: world boxes from Collision + Transform, sort and sweep for the pairs.
 
 #include "systems/collisionSystem.h"
-#include "foundation/core/sortKey.h"
+#include "foundation/sortKey.h"
 
 #include "components/collision.h"
 #include "components/transform.h"

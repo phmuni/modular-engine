@@ -1,8 +1,8 @@
 // Temporal antialiasing (see taa.h).
 
 #include "rendering/taa.h"
-#include "foundation/core/config.h"
-#include "foundation/core/logger.h"
+#include "foundation/config.h"
+#include "foundation/logger.h"
 #include <algorithm>
 #include <cmath>
 

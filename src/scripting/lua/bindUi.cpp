@@ -15,14 +15,14 @@
 #include "components/rigidBody.h"
 #include "components/script.h"
 #include "components/transform.h"
-#include "foundation/core/config.h"
-#include "foundation/core/engine.h"
-#include "foundation/core/gameEntity.h"
-#include "foundation/core/logger.h"
+#include "engine/engine.h"
+#include "engine/gameEntity.h"
+#include "engine/playerSettings.h"
+#include "foundation/config.h"
+#include "foundation/logger.h"
 #include "systems/inputSystem.h"
 #include "systems/navigationSystem.h"
 #include "systems/physicsSystem.h"
-#include "systems/playerSettings.h"
 #include "systems/renderSystem.h"
 #include "systems/saveData.h"
 #include <RmlUi/Core.h>
@@ -278,7 +278,7 @@ void LuaBindings::bindUi() {
       [](Menu &menu, Optional<std::string> screen) { menu.open(screen.value_or("")); }, "close", &Menu::close, "isOpen",
       &Menu::isOpen, "show", &Menu::show, "name", [](Menu &menu) { return menu.name(); });
   // The pause menu: ui.pauseMenu() returns its Menu (ui.pauseMenu():open("options")) and changes nothing. Escape opens
-  // it once enabled (see systems/pauseMenu.h): ui.pauseMenu(true) or a table of options, which return the Menu as well.
+  // it once enabled (see engine/pauseMenu.h): ui.pauseMenu(true) or a table of options, which return the Menu as well.
   // The game script's onMenuOpened, onMenuClosed and onMenuAction are called from C++ with the name "pause".
   ui.set_function("pauseMenu", [this](sol::optional<sol::object> arg) -> Menu & {
     if (!arg)
@@ -298,7 +298,7 @@ void LuaBindings::bindUi() {
       throw sol::error("ui.pauseMenu: true, false or a table of options");
     return engine.ui().pauseMenu(arg->is<bool>() ? arg->as<bool>() : true);
   });
-  // Menus (see systems/menu.h): ui.menu("ui/mainMenu.rml", { pause = true, escape = "none" }) makes the menu for that
+  // Menus (see engine/menu.h): ui.menu("ui/mainMenu.rml", { pause = true, escape = "none" }) makes the menu for that
   // document, opens it and returns it; the game script's onMenuOpened(menu), onMenuClosed(menu) and
   // onMenuAction(menu, name) are called from C++. `escape` is "none", "back", "close" or "quit" (true is "close",
   // false is "none").

@@ -1,7 +1,7 @@
 // The editor's material previews: a sphere of the material's color on a clear background, drawn again only when the
 // material changes, cut-outs cut, the GL state left as it was, and previews not asked for let go.
 
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "rendering/materialPreview.h"
 #include "rendering/resources/material.h"
 #include "systems/resourceSystem.h"

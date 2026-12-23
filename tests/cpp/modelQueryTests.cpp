@@ -5,7 +5,7 @@
 #include "components/model.h"
 #include "components/transform.h"
 #include "describe.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "systems/modelQueries.h"
 #include "systems/resourceSystem.h"
 #include "systems/transformSystem.h"

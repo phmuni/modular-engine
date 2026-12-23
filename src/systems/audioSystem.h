@@ -13,7 +13,7 @@
 // default), and a track that was held resumes from where it paused. No layered stems, no bar-synced transitions or
 // stingers: just which single track plays now.
 
-#include "foundation/core/collisionLayers.h"
+#include "foundation/collisionLayers.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/systemManager.h"
 #include <cstdint>

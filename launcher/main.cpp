@@ -7,8 +7,8 @@
 // user's preferences folder.
 
 #include "editor/keepStyle.h"
-#include "foundation/core/engineName.h"
-#include "foundation/core/logger.h"
+#include "foundation/engineName.h"
+#include "foundation/logger.h"
 #include <SDL3/SDL.h>
 #include <glad/glad.h>
 #include <imgui/imgui.h>
@@ -538,7 +538,7 @@ struct ProjectFiles {
 
 // --- Exporting: the files a player needs, and nothing else -----------------------------------------------------------
 // An exported game is for players: built without the developer's tools (the editor, the debug keys but F5 and F12, the
-// command line options; see src/foundation/core/developerTools.h), and on Windows with no console window.
+// command line options; see src/engine/developerTools.h), and on Windows with no console window.
 
 struct Exporter {
   static fs::path releaseDir(const Project &project) { return project.path / "build-release"; }

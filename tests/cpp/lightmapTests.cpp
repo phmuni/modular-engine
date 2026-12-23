@@ -8,7 +8,7 @@
 #include "components/model.h"
 #include "components/transform.h"
 #include "describe.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "rendering/lightBaker.h"
 #include "rendering/lightmaps.h"
 #include "rendering/resources/mesh.h"

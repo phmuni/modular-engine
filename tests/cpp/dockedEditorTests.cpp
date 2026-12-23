@@ -10,7 +10,7 @@
 #include "components/transform.h"
 #include "describe.h"
 #include "editor/editorUISystem.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "rendering/renderer.h"
 #include "systems/cameraSystem.h"
 #include "systems/inputSystem.h"

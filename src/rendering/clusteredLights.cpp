@@ -2,7 +2,7 @@
 // reads.
 
 #include "rendering/clusteredLights.h"
-#include "foundation/core/logger.h"
+#include "foundation/logger.h"
 #include "rendering/resources/shader.h"
 #include <algorithm>
 #include <chrono>

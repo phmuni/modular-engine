@@ -2,8 +2,8 @@
 
 #include "editor/assetBrowser.h"
 
-#include "foundation/core/config.h"
-#include "foundation/core/logger.h"
+#include "foundation/config.h"
+#include "foundation/logger.h"
 #include "rendering/resources/shaderGraph.h"
 #include <SDL3/SDL_clipboard.h>
 #include <SDL3/SDL_misc.h>

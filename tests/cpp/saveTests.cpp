@@ -1,7 +1,7 @@
 // Saved data in a temporary folder: set, get, write, read back. Tests run with the data in memory (deterministic mode),
 // so the player's real save folder is never touched; these point it at a temporary one on purpose.
 
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "systems/saveData.h"
 #include "testing.h"
 #include <filesystem>

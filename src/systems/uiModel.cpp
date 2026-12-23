@@ -2,7 +2,7 @@
 
 #include "systems/uiModel.h"
 
-#include "foundation/core/logger.h"
+#include "foundation/logger.h"
 #include <RmlUi/Core.h>
 #include <cmath>
 #include <set>

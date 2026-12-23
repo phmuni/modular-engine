@@ -2,11 +2,11 @@
 // from.
 
 #include "systems/lightSystem.h"
-#include "foundation/core/sortKey.h"
+#include "foundation/sortKey.h"
 
 #include "components/light.h"
 #include "components/transform.h"
-#include "foundation/core/logger.h"
+#include "foundation/logger.h"
 #include "rendering/lightFlicker.h"
 #include "systems/transformSystem.h"
 #include <algorithm>

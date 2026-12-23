@@ -3,9 +3,9 @@
 // slot files on disk. Tests run deterministic, so slots live in memory unless a test points the save folder elsewhere.
 
 #include "components/saveId.h"
-#include "foundation/core/config.h"
-#include "foundation/core/engine.h"
-#include "systems/gameProgress.h"
+#include "engine/engine.h"
+#include "engine/gameProgress.h"
+#include "foundation/config.h"
 #include "systems/saveData.h"
 #include "systems/sceneSerializer.h"
 #include "testing.h"

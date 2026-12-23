@@ -3,7 +3,7 @@
 
 #include "systems/windowSystem.h"
 #include "editor/keepStyle.h"
-#include "foundation/core/logger.h"
+#include "foundation/logger.h"
 #include <algorithm>
 
 WindowSystem::WindowSystem(float screenWidth, float screenHeight) : m_window(nullptr), m_glContext(nullptr) {

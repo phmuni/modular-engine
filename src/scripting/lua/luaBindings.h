@@ -12,13 +12,13 @@
 // templates/common/lua/types/engine.lua.
 
 #include "components/cameraRig.h"
-#include "foundation/core/engine.h"
-#include "foundation/core/gameEntity.h"
+#include "engine/engine.h"
+#include "engine/gameEntity.h"
+#include "engine/gameTween.h"
+#include "engine/playerSettings.h"
 #include "scripting/lua/luaOptional.h"
 #include "scripting/scriptOwnership.h"
 #include "systems/collisionSystem.h"
-#include "systems/gameTween.h"
-#include "systems/playerSettings.h"
 #include <functional>
 #include <nlohmann/json.hpp>
 #include <optional>

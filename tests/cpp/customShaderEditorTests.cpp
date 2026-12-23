@@ -3,7 +3,7 @@
 
 #include "describe.h"
 #include "editor/editorUISystem.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "systems/stateSystem.h"
 #include "testing.h"
 #include <cstdlib>

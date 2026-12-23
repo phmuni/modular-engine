@@ -2,7 +2,7 @@
 // Renderer implementation: frame management, shadow mapping, and particle rendering.
 
 #include "rendering/renderer.h"
-#include "foundation/core/logger.h"
+#include "foundation/logger.h"
 #include "rendering/resources/mesh.h"
 #include <algorithm>
 #include <cmath>

@@ -2,7 +2,7 @@
 
 #include "scripting/scriptOwnership.h"
 
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "systems/sceneSerializer.h"
 #include <filesystem>
 #include <vector>

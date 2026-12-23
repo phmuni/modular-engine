@@ -1,6 +1,6 @@
 #include "systems/ragdollDescription.h"
 
-#include "foundation/core/logger.h"
+#include "foundation/logger.h"
 #include "rendering/resources/skeletonPose.h"
 #include "systems/skeletonRoles.h"
 

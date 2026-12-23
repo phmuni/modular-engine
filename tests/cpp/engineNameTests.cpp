@@ -1,6 +1,6 @@
 // The engine's name in the "format" of its files.
 
-#include "foundation/core/engineName.h"
+#include "foundation/engineName.h"
 #include "testing.h"
 
 TEST_CASE(engine_name_formats_are_known) {

@@ -1,7 +1,7 @@
 // Mesh OBJ loading using tinyobjloader.
 
-#include "foundation/core/config.h"
-#include "foundation/core/logger.h"
+#include "foundation/config.h"
+#include "foundation/logger.h"
 #include "rendering/resources/mesh.h"
 #include <algorithm>
 #include <cmath>

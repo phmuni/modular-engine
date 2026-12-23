@@ -3,7 +3,7 @@
 
 #include "rendering/resources/textureUploader.h"
 
-#include "foundation/core/logger.h"
+#include "foundation/logger.h"
 #include "rendering/resources/pixelUpload.h"
 #include "rendering/resources/textureProcessing.h"
 

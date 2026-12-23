@@ -33,7 +33,7 @@
 #include "components/terrain.h"
 #include "components/trail.h"
 #include "components/transform.h"
-#include "foundation/core/logger.h"
+#include "foundation/logger.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>

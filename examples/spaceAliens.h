@@ -3,7 +3,7 @@
 // scripts and the documents of its menus and HUD); this only loads its scene and starts its game script, as the Lua
 // runner does for a project (runner/main.cpp).
 
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "scripting/scriptSystem.h"
 #include <string>
 

@@ -5,7 +5,7 @@
 #include "components/characterController.h"
 #include "components/model.h"
 #include "describe.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "rendering/resources/skeletonPose.h"
 #include "systems/animationSystem.h"
 #include "systems/inverseKinematics.h"

@@ -3,7 +3,7 @@
 // and before the joint matrices are built, across worker threads.
 
 #include "components/transform.h"
-#include "foundation/core/logger.h"
+#include "foundation/logger.h"
 #include "rendering/resources/skeletonPose.h"
 #include "systems/animationSystem.h"
 #include "systems/skeletonRoles.h"

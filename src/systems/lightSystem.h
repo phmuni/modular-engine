@@ -2,7 +2,7 @@
 // Light component and system for managing scene lights and choosing, each frame, the ones the renderer uses.
 
 #include "components/light.h"
-#include "foundation/core/config.h"
+#include "foundation/config.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"

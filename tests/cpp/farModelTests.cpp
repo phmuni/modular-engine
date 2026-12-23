@@ -9,7 +9,7 @@
 #include "components/model.h"
 #include "components/parent.h"
 #include "components/transform.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "rendering/farModelBaker.h"
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"

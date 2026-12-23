@@ -6,7 +6,7 @@
 #include "components/model.h"
 #include "components/name.h"
 #include "components/parent.h"
-#include "foundation/core/logger.h"
+#include "foundation/logger.h"
 #include "glm/ext/matrix_transform.hpp"
 #include "systems/animationSystem.h"
 #include "systems/resourceSystem.h"

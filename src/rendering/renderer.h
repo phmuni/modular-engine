@@ -1,7 +1,7 @@
 #pragma once
 // Renderer class for managing OpenGL context, drawing meshes, and handling shadow/particle passes.
 
-#include "foundation/core/config.h"
+#include "foundation/config.h"
 #include "rendering/graphicsSettings.h"
 #include "rendering/jointBuffer.h"
 #include "rendering/postProcess.h"

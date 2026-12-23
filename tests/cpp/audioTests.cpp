@@ -4,9 +4,9 @@
 
 #include "components/audioSource.h"
 #include "components/transform.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
+#include "engine/gameTime.h"
 #include "systems/audioSystem.h"
-#include "systems/gameTime.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <algorithm>

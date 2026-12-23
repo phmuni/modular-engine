@@ -3,7 +3,7 @@
 #include "editor/editorUISystem.h"
 
 #include "components/camera.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "systems/cameraSystem.h"
 #include "systems/sceneSerializer.h"
 #include <ImGuizmo.h>

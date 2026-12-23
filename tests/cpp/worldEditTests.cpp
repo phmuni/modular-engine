@@ -4,8 +4,8 @@
 
 #include "components/transform.h"
 #include "describe.h"
-#include "foundation/core/config.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
+#include "foundation/config.h"
 #include "testing.h"
 #include <algorithm>
 #include <filesystem>

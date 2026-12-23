@@ -8,7 +8,7 @@
 #include "components/transform.h"
 #include "editor/assetBrowser.h"
 #include "editor/editorUISystem.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
 #include "systems/cameraSystem.h"

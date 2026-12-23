@@ -5,7 +5,7 @@
 #include "components/model.h"
 #include "describe.h"
 #include "editor/editorUISystem.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "rendering/resources/material.h"
 #include "systems/materialFile.h"
 #include "systems/resourceSystem.h"

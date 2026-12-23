@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fails when the C++ game API gets ahead of Lua: every public method of the facade classes (GameEntity, GameUI,
-GameCamera, GameTime, GameTween, PlayerSettings) and of Engine (src/foundation/core/engine.h) must be bound in the Lua bindings (src/scripting/lua/*.cpp, scriptSystem.cpp), or listed below with the reason it is C++ only.
+GameCamera, GameTime, GameTween, PlayerSettings) and of Engine (src/engine/engine.h) must be bound in the Lua bindings (src/scripting/lua/*.cpp, scriptSystem.cpp), or listed below with the reason it is C++ only.
 Needs no build.
 
     python3 tools/check_api_parity.py
@@ -24,13 +24,13 @@ BINDINGS = ENGINE_DIR / "src" / "scripting" / "lua"  # with scriptSystem.cpp: se
 
 # Facade class -> (header, what it is called in Lua: a usertype or a table of functions)
 FACADES = {
-    "GameEntity": ("src/foundation/core/gameEntity.h", "Entity"),
-    "GameUI": ("src/systems/gameUI.h", "ui"),
-    "GameCamera": ("src/systems/gameCamera.h", "camera"),
-    "GameTime": ("src/systems/gameTime.h", "time"),
-    "GameTween": ("src/systems/gameTween.h", "tween"),
-    "PlayerSettings": ("src/systems/playerSettings.h", "settings"),
-    "Engine": ("src/foundation/core/engine.h", "engine"),
+    "GameEntity": ("src/engine/gameEntity.h", "Entity"),
+    "GameUI": ("src/engine/gameUI.h", "ui"),
+    "GameCamera": ("src/engine/gameCamera.h", "camera"),
+    "GameTime": ("src/engine/gameTime.h", "time"),
+    "GameTween": ("src/engine/gameTween.h", "tween"),
+    "PlayerSettings": ("src/engine/playerSettings.h", "settings"),
+    "Engine": ("src/engine/engine.h", "engine"),
 }
 
 # Classes named Game... that are not facades of the game API

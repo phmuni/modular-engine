@@ -9,7 +9,7 @@
 #include "components/navAgent.h"
 #include "components/rigidBody.h"
 #include "components/springBones.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "systems/navigationSystem.h"
 
 #include <algorithm>

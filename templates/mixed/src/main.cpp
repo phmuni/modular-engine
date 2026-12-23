@@ -11,8 +11,8 @@
 // The level is a scene file, assets/scenes/level.json (its sky color too): press F2 for the editor, move things around
 // (click to select, W/E/R/T for the gizmos) and save it from the Settings panel.
 
-#include "foundation/core/engine.h"
-#include "foundation/core/logger.h"
+#include "engine/engine.h"
+#include "foundation/logger.h"
 #include "scripting/scriptSystem.h"
 #include "systems/inputSystem.h"
 #include <glm/gtc/constants.hpp>

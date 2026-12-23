@@ -4,8 +4,8 @@
 // engine reports for the script (a failed callback, a routine that raised) is a failure too, unless the test announced
 // it with test.expectError("part of the message").
 
-#include "foundation/core/config.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
+#include "foundation/config.h"
 #include "host.h"
 #include "scripting/scriptSystem.h"
 #include "testing.h"

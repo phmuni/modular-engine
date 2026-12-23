@@ -3,8 +3,8 @@
 // engine over a real connection: create, read, change and delete entities, run Lua and read back what it printed, take
 // a screenshot, read the log, and undo an edit made while the editor edits.
 
-#include "foundation/core/engine.h"
-#include "foundation/core/logger.h"
+#include "engine/engine.h"
+#include "foundation/logger.h"
 #include "mcp/localHttpServer.h"
 #include "mcp/mcpProtocol.h"
 #include "mcp/mcpService.h"

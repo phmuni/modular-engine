@@ -1,7 +1,7 @@
 #pragma once
 // Resource system for loading and managing meshes, materials, shaders, and textures.
 
-#include "foundation/core/config.h"
+#include "foundation/config.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"

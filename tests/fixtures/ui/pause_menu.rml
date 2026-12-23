@@ -6,7 +6,7 @@
 		button { display: block; font-family: LatoLatin; width: 100dp; height: 20dp; }
 	</style>
 </head>
-<!-- A pause menu document that uses every name of the generic data model (see src/systems/pauseMenu.h) -->
+<!-- A pause menu document that uses every name of the generic data model (see src/engine/pauseMenu.h) -->
 <body data-model="pause_menu">
 	<div id="first" data-if="screen == 'main'">
 		<button id="action" data-event-click="action('hello')">Action</button>

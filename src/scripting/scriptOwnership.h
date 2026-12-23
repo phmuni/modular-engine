@@ -11,10 +11,10 @@
 // script or another live entity also holds stays open until the last holder is gone; the game script holding it counts
 // as one that never goes.
 
+#include "engine/gameTween.h"
+#include "engine/menu.h"
 #include "foundation/ecs/entityManager.h"
 #include "systems/audioSystem.h"
-#include "systems/gameTween.h"
-#include "systems/menu.h"
 #include "systems/uiModel.h"
 #include <cstdint>
 #include <functional>

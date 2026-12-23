@@ -4,8 +4,8 @@
 #include "components/camera.h"
 #include "components/gravityLens.h"
 #include "components/particleEmitter.h"
-#include "foundation/core/config.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
+#include "foundation/config.h"
 #include "systems/inputSystem.h"
 #include <cmath>
 

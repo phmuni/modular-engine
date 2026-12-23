@@ -28,7 +28,7 @@
 #include "components/transform.h"
 #include "editor/editorUISystem.h"
 #include "editorWidgets.h"
-#include "foundation/core/engine.h"
+#include "engine/engine.h"
 #include "foundation/ecs/componentManager.h"
 #include "systems/stateSystem.h"
 #include "testing.h"
