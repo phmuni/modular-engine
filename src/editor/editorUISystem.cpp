@@ -343,7 +343,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   // The material previews the panels asked for last frame, drawn before the panels show them
   if (m_materialPreview)
     m_materialPreview->update(systemManager.getSystem<ResourceSystem>());
-  // What the game destroyed (a script's destroyEntity, an area streamed out) leaves the selection, so no panel adds a
+  // What the game destroyed (a script's destroy, an area streamed out) leaves the selection, so no panel adds a
   // component to, or drags, an entity that is gone
   const bool selectionDead = (selectedEntity != -1 && !entityManager.isAlive(selectedEntity)) ||
                              std::any_of(m_selection.begin(), m_selection.end(),

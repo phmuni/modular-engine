@@ -17,7 +17,7 @@ public:
   SaveData &values();
 
   // Save games (engine/gameProgress.h): one playthrough per numbered slot, with the slot's own values, the scene
-  // entities the game destroyed (recorded by destroyEntity while the game runs; scenes loaded later come without
+  // entities the game destroyed (recorded by GameEntity::destroy while the game runs; scenes loaded later come without
   // them) and per-entity state (GameEntity::setSavedState). slots() is the slot in use. Until a game picks a slot
   // nothing is recorded.
   GameProgress &slots();

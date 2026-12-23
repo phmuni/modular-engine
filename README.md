@@ -2117,7 +2117,7 @@ engine.entities().create("Sky").withSkybox("../assets/textures/skybox/space.png"
 { "name": "Sky", "components": { "Skybox": { "path": "../assets/textures/skybox/space.png", "intensity": 1.0 } } }
 ```
 
-Its `color` (black by default) is what the image is cleared to, the sky color: with no `path` a plain sky, and with one the panorama draws over it. `engine.setSkyColor({0.5f, 0.7f, 1.0f})` (`engine.setSkyColor(vec3(0.5, 0.7, 1))` in Lua) sets it on the first Skybox, adding an entity named "Sky" with one when the scene has none; the Properties panel edits it, and scene files keep it: `{ "name": "Sky", "components": { "Skybox": { "color": [0.53, 0.72, 0.95] } } }`.
+Its `color` (black by default) is what the image is cleared to, the sky color: with no `path` a plain sky, and with one the panorama draws over it. `engine.graphics().setSkyColor({0.5f, 0.7f, 1.0f})` (`engine.setSkyColor(vec3(0.5, 0.7, 1))` in Lua) sets it on the first Skybox, adding an entity named "Sky" with one when the scene has none; the Properties panel edits it, and scene files keep it: `{ "name": "Sky", "components": { "Skybox": { "color": [0.53, 0.72, 0.95] } } }`.
 
 The same component holds the scene's fog and ambient light (a scene without them loads as before):
 
@@ -2174,7 +2174,7 @@ name>.probe` (about 0.8 MB each) and sets `bakedPath`; save the scene to keep it
 probe's position, size and resolution, and the inspector says "Stale" when it no longer matches. A missing, unreadable
 or other-version file is logged and the probe captured at load instead. From code: `engine.bakeCubemaps()`,
 `entity:bakeCubemap()`, `entity:refreshCubemap()` (memory only, for when the room changed),
-`entity:isCubemapStale()`; C++ has the same on `Engine`. Probes belong to their scene: unloading it removes
+`entity:isCubemapStale()`; C++ has the same names, on `Engine` and `GameEntity`. Probes belong to their scene: unloading it removes
 them. Not baked while the editor is testing (Play).
 
 #### Baked lighting: lightmaps and light probes
