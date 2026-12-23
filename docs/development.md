@@ -17,6 +17,14 @@ python3 tools/regression.py            # after a change: exit code 1 on a regres
 python3 tools/regression.py --only aliens --images-only
 ```
 
+To compare the speed of two builds, `tools/compare_builds.py` runs them in alternating rounds and prints the median of each case, how much its rounds differ, and the ratio between the two. Keep a copy of the build from before the change (its `bin/`, with `assets/` and `examples/` beside it):
+
+```bash
+python3 tools/compare_builds.py build/before/bin bin                  # every case, five rounds
+python3 tools/compare_builds.py build/before/bin bin --only stress --scale 2
+python3 tools/compare_builds.py bin --profile gpu --json stages.json   # and the time of each stage
+```
+
 References and baselines describe this machine's GPU, speed and build type, so they live in `tests/regression/` and are not committed; changed screenshots and diff images (changes in red) go to `tests/regression/out/`. Python's standard library is enough.
 
 ## Behavior tests
