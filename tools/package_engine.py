@@ -12,6 +12,7 @@ are) and gathers dist/keep-<platform>/:
     bin/runner-player/  the same without the developer's tools, which Export ships to players
     templates/      the project templates
     examples/assets/  what the example games (Aliens, Knight) are made of
+    docs/           the guide and the API reference
     README.md, LICENSE, THIRD_PARTY_LICENSES.txt
 
 The launcher finds the engine two folders above bin/launcher/, so the folder works wherever it is put. It has no
@@ -78,6 +79,7 @@ def main():
         else:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
+    shutil.copytree(ENGINE_DIR / "docs", package / "docs", ignore=shutil.ignore_patterns(".DS_Store"))
     for name in ("README.md", "LICENSE", "THIRD_PARTY_LICENSES.txt"):
         shutil.copy2(ENGINE_DIR / name, package / name)
     print(f"\nPackaged the engine in {package}")

@@ -106,7 +106,7 @@ class MyGame : public App {
     if (score > best) {
       best = score;
       engine.save().values().set("bestScore",
-                                 best); // written when the game closes; saveData().write() saves it right now
+                                 best); // written when the game closes; values().write() saves it right now
       ui.text("best", best);
     }
     if (coinsLeft == 0)

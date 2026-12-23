@@ -31,6 +31,13 @@ Rendering, physics, animation, audio, navigation and UI come in the box. Open so
 
 ---
 
+## Documentation
+
+- [Getting started](docs/getting-started.md), and a first game [in Lua](docs/first-game-lua.md) or [in C++](docs/first-game-cpp.md)
+- [How a game is put together](docs/concepts.md)
+- [API reference](docs/api/README.md), Lua and C++
+- This page: each system in depth
+
 ## Table of Contents
 
 - [Features](#features)
@@ -649,7 +656,7 @@ Everything above is implemented once, in C++, and Lua only adapts types and call
 | `engine.spawn("prefabs/coin.json", pos)` | `engine.spawn("prefabs/coin.json", pos);` |
 | `ui.load("ui/hud.rml")`, `ui.text("score", 5)` | `engine.ui().load("ui/hud.rml");`, `engine.ui().text("score", 5);` |
 | `ui.onClick("play", function() ... end)` | `engine.ui().onClick("play", [] { ... });` |
-| `camera.lookAt(from, target)`, `camera.lookAt(from, target, up)`, `camera.fov(70)` | `engine.camera().lookAt(from, target);`, `engine.camera().lookAt(from, target, up);`, `engine.camera().setFov(70);` |
+| `camera.lookAt(from, target)`, `camera.lookAt(from, target, up)`, `camera.setFov(70)` | `engine.camera().lookAt(from, target);`, `engine.camera().lookAt(from, target, up);`, `engine.camera().setFov(70);` |
 | `p:burst(20)`, `p.particles.emitRate = 40` | `p.burst(20);`, `p.particles()->emitRate = 40.0f;` |
 | `sound.pushMusic(path, { priority = 5 })`, `sound.popMusic(h)` | `engine.sound().pushMusic(path, options);`, `engine.sound().popMusic(h);` |
 | `ui.model("hud", { score = 0 })` | `engine.ui().model("hud", initial, events);` |
@@ -658,7 +665,7 @@ Everything above is implemented once, in C++, and Lua only adapts types and call
 | `tween.to(p, "scale", vec3(2), 0.3, "easeOutQuad", fn)` | `engine.tween().to(p, TweenProperty::Scale, {2, 2, 2}, 0.3f, Ease::EaseOutQuad, [] { ... });` |
 | `p:playAudio()`, `p.audioVolume = 0.5` | `p.playAudio();`, `p.setAudioVolume(0.5f);` |
 | `input.rumble(0.5, 0.5, 0.2)`, `input.captureMouse(true)` | `engine.input().rumble(0.5f, 0.5f, 0.2f);`, `engine.input().setMouseCaptured(true);` |
-| `time.scale(0.5)`, `time.after(2, fn)` | `engine.time().setScale(0.5f);`, `engine.time().after(2.0f, [] { ... });` |
+| `time.setScale(0.5)`, `time.after(2, fn)` | `engine.time().setScale(0.5f);`, `engine.time().after(2.0f, [] { ... });` |
 | `engine.setSkyColor(vec3(0.5, 0.7, 1))` | `engine.graphics().setSkyColor({0.5f, 0.7f, 1.0f});` |
 | `engine.setFog({ start = 20, finish = 90 })`, `engine.setAmbient(vec3(0.5, 0.6, 0.8), 0.3)` | `Fog fog; fog.enabled = true; fog.start = 20; fog.finish = 90; engine.graphics().setFog(fog);`, `engine.graphics().setAmbient({0.5f, 0.6f, 0.8f}, 0.3f);` |
 | `physics.setLayersCollide("enemy", "enemy", false)`, `p.layer = "enemy"` | `engine.physics().layers().setCollide("enemy", "enemy", false);`, `p.setLayer("enemy");` |

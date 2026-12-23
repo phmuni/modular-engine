@@ -26,6 +26,9 @@ jobs:
       - name: No file of src/ includes a layer above its own
         run: python3 tools/check_includes.py
 
+      - name: The API reference is what the code says
+        run: python3 tools/generate_api_docs.py --check
+
       - name: clang-format, the version tools/format.py asks for
         run: |
           python3 -m venv "$RUNNER_TEMP/clang-format"
