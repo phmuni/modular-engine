@@ -46,6 +46,8 @@ bool rowClicked() { return ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui
 } // namespace
 
 // One frame's drawing of the list
+// A row's id is what follows "###" in its label: the rest changes (a "*" when it has unsaved edits, "[loaded]", a new
+// name), and a row with another id forgets whether it was open, with every row inside it.
 struct EditorUISystem::ExplorerList {
   using Scene = EntityManager::Scene;
 
@@ -215,7 +217,7 @@ void EditorUISystem::ExplorerList::drawEntity(Entity entity, int depth) {
   const bool linked = serializer.instanceRoot(entity) != -1;
   const bool runtime = engine.isRuntime(entity);
   const std::string label = std::string(iconOf(entity)) + prefabMark(entity) + displayName(components, entity) +
-                            markOf(entity) + "##tree" + std::to_string(entity);
+                            markOf(entity) + "###tree" + std::to_string(entity);
   visible.push_back(entity);
   if (openPath.count(entity))
     ImGui::SetNextItemOpen(true);
@@ -304,7 +306,7 @@ bool EditorUISystem::ExplorerList::drawRootsOf(int sceneId) {
 void EditorUISystem::ExplorerList::drawGameLayer(const Scene &game) {
   const std::string file =
       game.path.empty() ? std::string("game.json") : std::filesystem::path(game.path).filename().string();
-  const std::string label = "Game  (" + file + ")" + (engine.isSceneDirty(game.path) ? "  *" : "") + "##gameLayer";
+  const std::string label = "Game  (" + file + ")" + (engine.isSceneDirty(game.path) ? "  *" : "") + "###gameLayer";
   ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.65f, 0.88f, 1.0f, 1.0f));
   const bool open = ImGui::TreeNodeEx(label.c_str(), kOpenRow | ImGuiTreeNodeFlags_Framed);
   ImGui::PopStyleColor();
@@ -331,7 +333,7 @@ void EditorUISystem::ExplorerList::drawGameLayer(const Scene &game) {
 
 void EditorUISystem::ExplorerList::drawScene(const Scene &scene) {
   const std::string label = "Scene: " + stemOf(scene.path) + (engine.isSceneDirty(scene.path) ? "  *" : "") +
-                            "##scene" + std::to_string(scene.id);
+                            "###scene" + std::to_string(scene.id);
   ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.82f, 0.4f, 1.0f));
   const bool open =
       ImGui::TreeNodeEx(label.c_str(), kOpenRow | ImGuiTreeNodeFlags_Framed |
@@ -459,7 +461,7 @@ void EditorUISystem::ExplorerList::drawArea(const Scene &scene, int index) {
   const bool selected = editor.m_selectedSceneArea == index;
   const std::string label = "Area: " + std::filesystem::path(area.scene).stem().string() + "   " +
                             areaLoadModeName(area.load) + (loaded ? "   [loaded]" : "   [unloaded]") +
-                            (pinned ? " [pin]" : "") + (dirty ? " *" : "") + "##area" + std::to_string(index);
+                            (pinned ? " [pin]" : "") + (dirty ? " *" : "") + "###area" + std::to_string(index);
   if (!loaded) {
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     if (ImGui::Selectable(("   " + label).c_str(), selected))
@@ -519,7 +521,7 @@ void EditorUISystem::ExplorerList::areaMenu(const Scene &scene, int index, bool 
 void EditorUISystem::ExplorerList::drawScriptScene(const Scene &active, const Scene &other) {
   const std::string id = std::to_string(other.id);
   const std::string label = "Area: " + stemOf(other.path) + "   script   [loaded]" +
-                            (engine.isSceneDirty(other.path) ? " *" : "") + "##dynArea" + id;
+                            (engine.isSceneDirty(other.path) ? " *" : "") + "###dynArea" + id;
   const bool open = ImGui::TreeNodeEx(
       label.c_str(), kRow | (editor.m_selectedSceneId == other.id ? ImGuiTreeNodeFlags_Selected : 0));
   if (rowClicked())
@@ -560,7 +562,7 @@ void EditorUISystem::ExplorerList::drawRunning() {
   if (count == 0)
     return;
   ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-  const bool open = ImGui::TreeNodeEx(("Running (" + std::to_string(count) + ")##runningEntities").c_str(),
+  const bool open = ImGui::TreeNodeEx(("Running (" + std::to_string(count) + ")###runningEntities").c_str(),
                                       ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth);
   ImGui::PopStyleColor();
   if (ImGui::IsItemHovered())

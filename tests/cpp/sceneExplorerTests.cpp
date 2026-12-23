@@ -105,16 +105,16 @@ TEST_CASE(scene_explorer_draws_every_kind_of_row_in_its_place) {
   });
   steps.step(5, [] {});
 
-  auto tree = [&engine](const char *name) { return "##tree" + std::to_string(engine.findEntity(name)); };
+  auto tree = [&engine](const char *name) { return "###tree" + std::to_string(engine.findEntity(name)); };
   auto scene = [&engine, level] {
-    return std::string("Scene: level") + (engine.isSceneDirty(level) ? "  *" : "") + "##scene" +
+    return std::string("Scene: level") + (engine.isSceneDirty(level) ? "  *" : "") + "###scene" +
            std::to_string(sceneId(engine, level));
   };
-  const std::string loadedRow = "Area: loaded   always   [loaded]##area0";
+  const std::string loadedRow = "Area: loaded   always   [loaded]###area0";
   auto scriptRow = [&engine, script] {
-    return "Area: script   script   [loaded]##dynArea" + std::to_string(sceneId(engine, script));
+    return "Area: script   script   [loaded]###dynArea" + std::to_string(sceneId(engine, script));
   };
-  const std::string runningRow = "Running (1)##runningEntities";
+  const std::string runningRow = "Running (1)###runningEntities";
 
   toggle(steps, [=] { return Path{scene(), loadedRow}; }, true); // the areas start closed
   toggle(steps, [=] { return Path{scene(), scriptRow()}; }, true);
@@ -128,7 +128,7 @@ TEST_CASE(scene_explorer_draws_every_kind_of_row_in_its_place) {
   toggle(steps, [=] { return Path{scene(), "Environment##sceneEnv"}; }, false);
   toggle(steps, [=] { return Path{runningRow, "Made" + tree("Made")}; }, false);
   toggle(steps, [=] { return Path{runningRow}; }, false);
-  toggle(steps, [=] { return Path{"Game  (game.json)##gameLayer"}; }, false);
+  toggle(steps, [=] { return Path{"Game  (game.json)###gameLayer"}; }, false);
   screenshot(steps, engine, "-closed");
 
   // A copy (Ctrl+D) is selected, and the list opens the way to it: its parent's row is made open, which a row that is
@@ -137,15 +137,18 @@ TEST_CASE(scene_explorer_draws_every_kind_of_row_in_its_place) {
     editor.selectOnly(engine.findEntity("Cup"));
     editor.duplicateSelected(engine, engine.getSystemManager(), engine.getComponentManager());
   });
-  steps.step(3, [scene, tree] {
-    if (ImGuiWindow *list = listWindow())
+  steps.step(3, [&engine, scene, tree, level] {
+    CHECK(engine.isSceneDirty(level)); // its row now says so, and what was closed in it stays closed
+    if (ImGuiWindow *list = listWindow()) {
       CHECK_EQ(list->StateStorage.GetInt(rowId({scene(), "Table" + tree("Table")}), -1), 1);
+      CHECK_EQ(list->StateStorage.GetInt(rowId({scene(), "Environment##sceneEnv"}), -1), 0);
+    }
   });
 
   // An area that is not loaded is a row of its own kind; choosing it lets go of the entities
   steps.step(1, [&editor, scene] {
     CHECK_EQ(editor.selection().size(), size_t(1));
-    ImGui::ActivateItemByID(rowId({scene(), "   Area: unloaded   distance   [unloaded]##area1"}));
+    ImGui::ActivateItemByID(rowId({scene(), "   Area: unloaded   distance   [unloaded]###area1"}));
   });
   steps.step(3, [&editor] { CHECK(editor.selection().empty()); });
 
