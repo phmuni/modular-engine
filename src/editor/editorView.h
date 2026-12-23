@@ -8,7 +8,7 @@
 struct EditorView {
   glm::vec4 rect{0.0f};         // its corner and size, in ImGui's window units
   bool forEditor = false;       // the view's clicks and drags are the editor's, not the game's
-  bool toolsHaveClicks = false; // the view's clicks and drags are the brushes' too: nor a pick's while playing (Alt)
+  bool toolsHaveClicks = false; // they are the brushes' too: false while playing, even with Alt held
   bool mouseOnPanels = false;   // a panel has the mouse
   bool mouseOnGizmo = false;    // a press would grab the gizmo or a resize handle
 

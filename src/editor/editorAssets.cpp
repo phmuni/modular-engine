@@ -28,7 +28,6 @@
 #include "systems/scene/transformSystem.h"
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <filesystem>
 #include <imgui/imgui.h>
 #include <limits>

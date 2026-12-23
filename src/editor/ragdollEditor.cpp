@@ -12,13 +12,9 @@
 #include "systems/animation/animationSystem.h"
 #include "systems/app/cameraSystem.h"
 #include "systems/physics/ragdollSystem.h"
-#include "systems/render/renderSystem.h"
-#include "systems/render/resourceSystem.h"
 #include "systems/scene/sceneSerializer.h"
 #include "systems/scene/transformSystem.h"
-#include <ImGuizmo.h>
 #include <algorithm>
-#include <any>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>

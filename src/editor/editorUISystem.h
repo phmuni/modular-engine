@@ -482,7 +482,7 @@ private:
   void drawLight(Engine &engine, Entity entity, Light &light);
   void drawAnimator(Engine &engine, Entity entity, struct Animator &animator);
 
-  // --- Assets and linked prefabs (editor/editorAssets.cpp)
+  // --- Assets (editor/editorAssets.cpp; linked prefabs are in editor/prefabTools.h)
   AssetBrowser m_assets;
   bool m_assetsOpenRequest = false; // bring the Assets panel to the front at the next frame (Select prefab file)
   void renderAssetPanel(Engine &engine, SystemManager &systemManager);
