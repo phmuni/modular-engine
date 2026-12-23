@@ -6,11 +6,11 @@
 #include "editor/animatorWindow.h"
 #include "editor/assetBrowser.h"
 #include "editor/assetHistory.h"
+#include "editor/editorView.h"
 #include "editor/frameStats.h"
 #include "editor/profilerPanel.h"
-#include "editor/scatterBrush.h"
 #include "editor/shaderGraphView.h"
-#include "editor/terrainBrush.h"
+#include "editor/terrainWindow.h"
 #include "engine/streamingSystem.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
@@ -24,7 +24,6 @@
 #include <imgui/imgui.h>
 #include <memory>
 #include <optional>
-#include <random>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -106,29 +105,13 @@ public:
   bool alignsToSurface() const { return m_gizmoAlign; }
   // The gizmo bar's "Solid": moving, turning and resizing stop against other models
   void setGizmoSolid(bool enabled) { m_gizmoSolid = enabled; }
-  // The Scatter tab of the Terrain window (editor/scatterTool.cpp): a brush that spreads models and prefabs (trees,
-  // rocks) over the surfaces under it. With `painting` on, a drag in the view adds instances, Shift+drag removes them;
-  // each stroke is one undo step. Instances go under an entity named "Scatter" (tag "scatter") of the active scene.
-  struct Scatter {
-    bool painting = false;
-    std::vector<std::string> assets; // relative to assets/ ("models/rock.glb", "prefabs/tree.json"), picked at random
-    scatterBrush::Settings settings;
-    // Models and prefabs dropped in the view or made from the Create menu lean with the surface they land on (off:
-    // they stand upright on it)
-    bool leanPlaced = true;
-  };
-  Scatter &scatter() { return m_scatter; }
-  struct TerrainTool {
-    terrainBrush::Tool tool = terrainBrush::Tool::None;
-    float radius = 10.0f; // world units
-    float strength = 0.5f;
-    int layer = 1;
-  };
-  TerrainTool &terrainTool() { return m_terrainTool; }
-  // The Terrain window (View > Terrain; editor/terrainTool.cpp): shows it, at the tab
-  enum class TerrainTab { Sculpt, Paint, Scatter };
-  void showTerrainWindow(TerrainTab tab);
-  TerrainTab terrainTab() const { return m_terrainTab; }
+  // The Terrain window (View > Terrain; editor/terrainWindow.h) and the brushes of its tabs
+  using TerrainTab = TerrainWindow::Tab;
+  using Scatter = ScatterTool::Options;
+  void showTerrainWindow(TerrainTab tab) { m_terrain.show(tab); }
+  TerrainTab terrainTab() const { return m_terrain.tab(); }
+  TerrainWindow::Tool &terrainTool() { return m_terrain.tool(); }
+  Scatter &scatter() { return m_terrain.scatter().options(); }
   // The gizmo bar's Resize tool (T): a handle on each face of the selection
   // The size of the editor's interface (1: 100%), as the UI scale slider sets it; 0 follows the display
   void setUiScale(float scale) { m_uiScaleUser = scale; }
@@ -325,19 +308,13 @@ private:
   ImVec2 viewPos() const { return ImVec2(m_viewRect.x, m_viewRect.y); }
   ImVec2 viewSize() const { return ImVec2(m_viewRect.z, m_viewRect.w); }
   // The mouse measured from the view's corner, as Engine::screenRay and pickModel take it (window units)
-  glm::vec2 viewMouse() const {
-    const ImVec2 mouse = ImGui::GetIO().MousePos;
-    return glm::vec2(mouse.x - m_viewRect.x, mouse.y - m_viewRect.y);
-  }
+  glm::vec2 viewMouse() const { return EditorView{m_viewRect}.mouse(); }
   // A point in ImGui's window units to the view's normalized device coordinates (y up), and the reverse
   glm::vec2 toNdc(const ImVec2 &point) const {
     return glm::vec2((point.x - m_viewRect.x) / m_viewRect.z * 2.0f - 1.0f,
                      1.0f - (point.y - m_viewRect.y) / m_viewRect.w * 2.0f);
   }
-  ImVec2 fromClip(const glm::vec4 &clip) const {
-    return ImVec2(m_viewRect.x + (clip.x / clip.w * 0.5f + 0.5f) * m_viewRect.z,
-                  m_viewRect.y + (0.5f - clip.y / clip.w * 0.5f) * m_viewRect.w);
-  }
+  ImVec2 fromClip(const glm::vec4 &clip) const { return EditorView{m_viewRect}.fromClip(clip); }
   // The panels have the mouse: over one, or dragging in one (the view, an ImGui window too, does not count)
   bool mouseOnPanels() const;
   bool m_wasShown = false;        // the debug UI was on last frame
@@ -538,39 +515,9 @@ private:
   // Every NavLink, or only the one on `only` (the selection) when it is not -1
   void drawNavLinks(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager, Entity only);
   bool renderNavLinkSection(Engine &engine, ComponentManager &componentManager); // true when it removed the component
-  // The scatter brush (see scatter())
-  Scatter m_scatter;
-  bool m_bakeCubemapsNext = false;  // Bake All: once the lighting is done
-  bool m_scatterStroke = false;     // a stroke (the left button held after a press in the view) is going on
-  glm::vec3 m_scatterLastDab{0.0f}; // where the stroke last added or removed
-  std::mt19937 m_scatterRng{20261207u};
-  bool m_scatterActive = false; // the view's clicks paint this frame (Paint on, editing, the editor has the view)
-  void renderScatterTab(Engine &engine);
-  void updateScatterBrush(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
-
-  // The Terrain window, and its brush that sculpts and paints the ground (terrainTool.cpp)
-  bool m_showTerrain = false;
-  bool m_terrainVisible = false; // not behind another tab: no brush is out while it is
-  bool m_terrainFocus = false;   // to the front, the next time it is drawn
-  TerrainTab m_terrainTab = TerrainTab::Sculpt;
-  std::optional<TerrainTab> m_terrainTabWanted; // to switch to, until it is the one drawn
-  Entity terrainTarget(ComponentManager &componentManager) const;
-  void renderTerrainWindow(Engine &engine, ComponentManager &componentManager);
-  void renderTerrainTab(Engine &engine, struct Terrain &terrain, TerrainTab tab);
-  TerrainTool m_terrainTool;
-  bool m_terrainActive = false;             // it has the view's clicks this frame
-  bool m_terrainStroke = false;             // its button is held
-  Entity m_terrainStrokeOn = -1;            // the ground of the stroke
-  std::weak_ptr<TerrainData> m_terrainData; // what the stroke is changing
-  float m_terrainTarget = 0.0f;             // Flatten: the height where the stroke began
-  void drawTerrain(Engine &engine, Entity entity, struct Terrain &terrain, SDL_Window *window);
-  void endTerrainStroke();
-  void updateTerrainBrush(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
-  void drawBrushCircle(SystemManager &systemManager, ComponentManager &componentManager,
-                       const std::function<glm::vec3(float)> &at, unsigned color) const;
-  Entity scatterGroup(Engine &engine, ComponentManager &componentManager); // the active scene's, made when missing
-  void scatterDab(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
-                  const glm::vec3 &center, bool erase);
+  bool m_bakeCubemapsNext = false;                                               // Bake All: once the lighting is done
+  TerrainWindow m_terrain;
+  EditorView toolView() const;                       // the view as the brushes take it, once the gizmos are drawn
   std::unordered_set<std::string> m_autoBoundsDirty; // area scenes dirty last frame (see updateAutoBounds)
   int m_selectedSceneArea = -1;                      // the area selected in the active scene's Explorer (-1: none)
   bool m_environmentSelected = false;                // the Environment row selected in the Explorer

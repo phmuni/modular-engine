@@ -2,23 +2,22 @@
 // follows the mouse in the view. A drag adds instances up to the density, keeping the spacing; Shift+drag removes the
 // ones in the circle. Instances are children of an entity named "Scatter" with the tag "scatter" in the active scene,
 // so they are saved with it, and only those children are ever removed. The math is in scatterBrush.h.
-#include "components/camera.h"
+#include "editor/scatterTool.h"
 #include "components/model.h"
 #include "components/tags.h"
 #include "components/transform.h"
 #include "editor/assetBrowser.h"
-#include "editor/editorUISystem.h"
+#include "editor/brushCircle.h"
+#include "editor/editorView.h"
 #include "engine/engine.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
-#include "systems/app/cameraSystem.h"
 #include "systems/app/stateSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/transformSystem.h"
-#include <ImGuizmo.h>
 #include <algorithm>
 #include <filesystem>
-#include <glm/gtc/constants.hpp>
+#include <imgui/imgui.h>
 #include <limits>
 
 namespace {
@@ -44,15 +43,11 @@ glm::quat rotationOf(const glm::vec3 &degrees) {
          glm::angleAxis(glm::radians(degrees.x), glm::vec3(1, 0, 0)) *
          glm::angleAxis(glm::radians(degrees.z), glm::vec3(0, 0, 1));
 }
-
-bool insideView(const glm::vec4 &rect, const ImVec2 &mouse) {
-  return mouse.x >= rect.x && mouse.y >= rect.y && mouse.x < rect.x + rect.z && mouse.y < rect.y + rect.w;
-}
 } // namespace
 
-void EditorUISystem::renderScatterTab(Engine &engine) {
-  scatterBrush::Settings &settings = m_scatter.settings;
-  ImGui::Checkbox("Paint", &m_scatter.painting);
+void ScatterTool::drawTab(Engine &engine) {
+  scatterBrush::Settings &settings = m_options.settings;
+  ImGui::Checkbox("Paint", &m_options.painting);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip(
         "While on, a drag in the view adds instances and Shift+drag removes them (clicks do not select).\n"
@@ -62,17 +57,17 @@ void EditorUISystem::renderScatterTab(Engine &engine) {
 
   ImGui::SeparatorText("Assets");
   int removed = -1;
-  for (size_t i = 0; i < m_scatter.assets.size(); ++i) {
+  for (size_t i = 0; i < m_options.assets.size(); ++i) {
     ImGui::PushID(static_cast<int>(i));
     if (ImGui::SmallButton("x"))
       removed = static_cast<int>(i);
     ImGui::SameLine();
-    ImGui::TextUnformatted(m_scatter.assets[i].c_str());
+    ImGui::TextUnformatted(m_options.assets[i].c_str());
     ImGui::PopID();
   }
   if (removed >= 0)
-    m_scatter.assets.erase(m_scatter.assets.begin() + removed);
-  ImGui::Button(m_scatter.assets.empty() ? "Drop models or prefabs here" : "Drop more here", ImVec2(-FLT_MIN, 0.0f));
+    m_options.assets.erase(m_options.assets.begin() + removed);
+  ImGui::Button(m_options.assets.empty() ? "Drop models or prefabs here" : "Drop more here", ImVec2(-FLT_MIN, 0.0f));
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Drag models or prefabs from the Assets panel; each instance picks one of them at random");
   if (ImGui::BeginDragDropTarget()) {
@@ -80,8 +75,8 @@ void EditorUISystem::renderScatterTab(Engine &engine) {
       const std::string asset(static_cast<const char *>(payload->Data));
       const AssetBrowser::Kind kind = AssetBrowser::classify(asset);
       if ((kind == AssetBrowser::Kind::Model || kind == AssetBrowser::Kind::Prefab) &&
-          std::find(m_scatter.assets.begin(), m_scatter.assets.end(), asset) == m_scatter.assets.end())
-        m_scatter.assets.push_back(asset);
+          std::find(m_options.assets.begin(), m_options.assets.end(), asset) == m_options.assets.end())
+        m_options.assets.push_back(asset);
     }
     ImGui::EndDragDropTarget();
   }
@@ -112,13 +107,13 @@ void EditorUISystem::renderScatterTab(Engine &engine) {
   ImGui::TextDisabled("%zu instance(s) in the active scene", count);
 
   ImGui::SeparatorText("Placing");
-  ImGui::Checkbox("Lean with the surface", &m_scatter.leanPlaced);
+  ImGui::Checkbox("Lean with the surface", &m_options.leanPlaced);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Models and prefabs dropped in the view or made from the Create menu tilt with the surface they\n"
                       "land on, as Align to surface's Tilt does. Off: they stand upright on it. Characters always do.");
 }
 
-Entity EditorUISystem::scatterGroup(Engine &engine, ComponentManager &componentManager) {
+Entity ScatterTool::group(Engine &engine, ComponentManager &componentManager) {
   EntityManager &entities = engine.getEntityManager();
   const int scene = entities.activeScene();
   for (const GameEntity &group : engine.findTagged(kScatterTag))
@@ -130,20 +125,20 @@ Entity EditorUISystem::scatterGroup(Engine &engine, ComponentManager &componentM
   return group;
 }
 
-void EditorUISystem::updateScatterBrush(Engine &engine, SystemManager &systemManager,
-                                        ComponentManager &componentManager) {
-  m_scatterActive = m_showTerrain && m_terrainVisible && m_scatter.painting && m_viewForEditor && !m_altPicking &&
-                    !engine.isTesting() && !systemManager.getSystem<StateSystem>().isToggled(Toggle::CursorLock);
-  if (!m_scatterActive) {
-    m_scatterStroke = false;
+void ScatterTool::update(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
+                         const EditorView &view, bool shown) {
+  m_active = shown && m_options.painting && view.toolsHaveClicks && !engine.isTesting() &&
+             !systemManager.getSystem<StateSystem>().isToggled(Toggle::CursorLock);
+  if (!m_active) {
+    m_stroke = false;
     return;
   }
   const ImGuiIO &io = ImGui::GetIO();
-  if (m_scatterStroke && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
-    m_scatterStroke = false;
-  if (mouseOnPanels() || !insideView(m_viewRect, io.MousePos))
+  if (m_stroke && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
+    m_stroke = false;
+  if (!view.mouseInside())
     return; // the panels have the mouse: they take its clicks (a stroke that leaves the view pauses there)
-  const auto ray = engine.screenRay(viewMouse());
+  const auto ray = engine.screenRay(view.mouse());
   if (!ray)
     return;
   const auto notInstance = [&](Entity entity) { return !underScatterGroup(engine, componentManager, entity); };
@@ -153,44 +148,33 @@ void EditorUISystem::updateScatterBrush(Engine &engine, SystemManager &systemMan
 
   // The brush: a circle on the level of the point under the cursor, red when it removes
   const bool erase = io.KeyShift;
-  auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  if (const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr) {
-    const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);
-    const ImU32 color = erase ? IM_COL32(255, 90, 80, 230) : IM_COL32(110, 230, 120, 230);
-    ImDrawList *drawList = ImGui::GetBackgroundDrawList();
-    constexpr int kSegments = 48;
-    const float radius = m_scatter.settings.radius;
-    for (int i = 0; i < kSegments; ++i) {
-      const float a = glm::two_pi<float>() * i / kSegments, b = glm::two_pi<float>() * (i + 1) / kSegments;
-      const glm::vec4 from = toClip * glm::vec4(hit->point + radius * glm::vec3(std::cos(a), 0.0f, std::sin(a)), 1.0f);
-      const glm::vec4 to = toClip * glm::vec4(hit->point + radius * glm::vec3(std::cos(b), 0.0f, std::sin(b)), 1.0f);
-      if (from.w > 0.01f && to.w > 0.01f)
-        drawList->AddLine(fromClip(from), fromClip(to), color, 2.0f);
-    }
-    const glm::vec4 center = toClip * glm::vec4(hit->point, 1.0f);
+  const ImU32 color = erase ? IM_COL32(255, 90, 80, 230) : IM_COL32(110, 230, 120, 230);
+  const float radius = m_options.settings.radius;
+  const std::optional<glm::mat4> toClip = viewToClip(systemManager, componentManager);
+  drawBrushCircle(
+      view, toClip,
+      [&](float angle) { return hit->point + radius * glm::vec3(std::cos(angle), 0.0f, std::sin(angle)); }, color);
+  if (toClip) {
+    const glm::vec4 center = *toClip * glm::vec4(hit->point, 1.0f);
     if (center.w > 0.01f)
-      drawList->AddCircleFilled(fromClip(center), 3.0f, color);
+      ImGui::GetBackgroundDrawList()->AddCircleFilled(view.fromClip(center), 3.0f, color);
   }
 
-  const bool onGizmo = (m_gizmoShown && (ImGuizmo::IsOver() || ImGuizmo::IsUsing())) || m_resizeHovered ||
-                       m_resize.axis >= 0; // the press grabs the gizmo or a resize handle, as without the brush
-  if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !m_scatterStroke && !onGizmo) {
-    m_scatterStroke = true;
+  if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !m_stroke && !view.mouseOnGizmo) {
+    m_stroke = true;
     engine.endCheckpoint(); // the scene before the stroke is the undo step's start; endEditTracking closes it
     engine.beginCheckpoint();
-    scatterDab(engine, systemManager, componentManager, hit->point, erase);
-    m_scatterLastDab = hit->point;
-  } else if (m_scatterStroke &&
-             glm::distance(hit->point, m_scatterLastDab) > std::max(m_scatter.settings.radius * 0.35f, 0.1f)) {
-    scatterDab(engine, systemManager, componentManager, hit->point, erase);
-    m_scatterLastDab = hit->point;
+    dab(engine, systemManager, componentManager, hit->point, erase);
+    m_lastDab = hit->point;
+  } else if (m_stroke && glm::distance(hit->point, m_lastDab) > std::max(m_options.settings.radius * 0.35f, 0.1f)) {
+    dab(engine, systemManager, componentManager, hit->point, erase);
+    m_lastDab = hit->point;
   }
 }
 
-void EditorUISystem::scatterDab(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
-                                const glm::vec3 &center, bool erase) {
-  const scatterBrush::Settings &settings = m_scatter.settings;
+void ScatterTool::dab(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
+                      const glm::vec3 &center, bool erase) {
+  const scatterBrush::Settings &settings = m_options.settings;
   const glm::vec2 middle(center.x, center.z);
   // The instances near the brush, across the ground, of the active scene's groups; within the brush's radius in
   // height too, so a floor above or below is not touched
@@ -218,7 +202,7 @@ void EditorUISystem::scatterDab(Engine &engine, SystemManager &systemManager, Co
         engine.destroyEntity(entity);
     return;
   }
-  if (m_scatter.assets.empty())
+  if (m_options.assets.empty())
     return;
   constexpr int kMostPerDab = 256; // a dense, wide brush fills its circle over several dabs, not in one frame
   const int wanted = std::min(kMostPerDab, scatterBrush::targetCount(settings.radius, settings.density) -
@@ -226,17 +210,17 @@ void EditorUISystem::scatterDab(Engine &engine, SystemManager &systemManager, Co
   if (wanted <= 0)
     return;
   const std::vector<glm::vec2> points =
-      scatterBrush::samplePoints(middle, settings.radius, wanted, settings.spacing, nearby, m_scatterRng);
+      scatterBrush::samplePoints(middle, settings.radius, wanted, settings.spacing, nearby, m_rng);
   if (points.empty())
     return;
-  const Entity group = scatterGroup(engine, componentManager);
-  if (group == -1)
+  const Entity parent = group(engine, componentManager);
+  if (parent == -1)
     return;
 
   auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
   const uint32_t shader = resourceSystem.getMaterial(0).getShaderHandle();
   const auto notInstance = [&](Entity entity) { return !underScatterGroup(engine, componentManager, entity); };
-  std::uniform_int_distribution<size_t> pickAsset(0, m_scatter.assets.size() - 1);
+  std::uniform_int_distribution<size_t> pickAsset(0, m_options.assets.size() - 1);
   std::uniform_real_distribution<float> turn(0.0f, 360.0f);
   // The ground under each point is looked for from a little above the brush, not from the sky: under a roof or a
   // bridge the instances go on the floor the brush is on
@@ -246,9 +230,9 @@ void EditorUISystem::scatterDab(Engine &engine, SystemManager &systemManager, Co
                                              above * 3.0f, notInstance);
     if (!ground || !scatterBrush::slopeAllowed(ground->normal, settings.maxSlope))
       continue;
-    const std::string asset = m_scatter.assets[pickAsset(m_scatterRng)];
-    const float scale = scatterBrush::randomScale(settings.scaleMin, settings.scaleMax, m_scatterRng);
-    const float yaw = settings.randomYaw ? turn(m_scatterRng) : 0.0f;
+    const std::string asset = m_options.assets[pickAsset(m_rng)];
+    const float scale = scatterBrush::randomScale(settings.scaleMin, settings.scaleMax, m_rng);
+    const float yaw = settings.randomYaw ? turn(m_rng) : 0.0f;
     const glm::quat rotation = scatterBrush::instanceRotation(ground->normal, settings.alignToNormal, yaw);
 
     Entity placed = -1;
@@ -270,6 +254,6 @@ void EditorUISystem::scatterDab(Engine &engine, SystemManager &systemManager, Co
     transform->rotation = TransformSystem::eulerDegrees(turned);
     transform->scale *= scale;
     transform->position = ground->point + (rotation * glm::vec3(0.0f, 1.0f, 0.0f)) * lift;
-    engine.setParent(placed, group);
+    engine.setParent(placed, parent);
   }
 }

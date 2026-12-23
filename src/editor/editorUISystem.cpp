@@ -298,6 +298,16 @@ void EditorUISystem::beginDockSpace(Engine &engine) {
   }
 }
 
+EditorView EditorUISystem::toolView() const {
+  EditorView view;
+  view.rect = m_viewRect;
+  view.toolsHaveClicks = m_viewForEditor && !m_altPicking;
+  view.mouseOnPanels = mouseOnPanels();
+  view.mouseOnGizmo =
+      (m_gizmoShown && (ImGuizmo::IsOver() || ImGuizmo::IsUsing())) || m_resizeHovered || m_resize.axis >= 0;
+  return view;
+}
+
 bool EditorUISystem::mouseOnPanels() const { return ImGui::GetIO().WantCaptureMouse && !m_gameMouse; }
 
 void EditorUISystem::endFrame() {
@@ -375,7 +385,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
 
   if (!m_renderUI) {
     engine.endCheckpoint(); // hiding the panels (F2) mid-edit ends the edit
-    endTerrainStroke();
+    m_terrain.endStroke();
     return;
   }
 
@@ -431,8 +441,8 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   else
     m_profiler.hidden();
   updateAutoBounds(engine);
-  if (panels && m_showTerrain)
-    renderTerrainWindow(engine, componentManager);
+  if (panels && m_terrain.shown())
+    m_terrain.draw(engine, componentManager, selectedEntity, m_window);
   if (panels)
     m_animator.draw(engine, systemManager, componentManager);
   else
@@ -454,7 +464,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   } else if (navLinkEditActive(engine, componentManager)) {
     drawSelectionBoxes(systemManager, componentManager);
     renderNavLinkGizmo(systemManager, componentManager);
-  } else if (m_terrainActive) {
+  } else if (m_terrain.sculpting()) {
     m_resizeHovered = false; // the brush's turn: a gizmo would be in its way
   } else if (selectedEntity != -1) {
     drawSelectionBoxes(systemManager, componentManager);
@@ -483,8 +493,8 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     deleteArea(engine, m_areaToDelete);
     m_areaToDelete.clear();
   }
-  updateTerrainBrush(engine, systemManager, componentManager);
-  updateScatterBrush(engine, systemManager, componentManager); // with Paint on, the view's clicks are the brush's
+  // With a brush out, the view's clicks are the brush's
+  m_terrain.updateBrushes(engine, systemManager, componentManager, selectedEntity, toolView());
   handleClickSelection(engine, systemManager, componentManager);
   endEditTracking(engine);
   commitAssetEdit(engine);

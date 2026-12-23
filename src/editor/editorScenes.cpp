@@ -457,12 +457,8 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
     bool profiler = engine.getState(Toggle::ShowProfiler);
     if (ImGui::MenuItem("Profiler", nullptr, &profiler))
       engine.setState(Toggle::ShowProfiler, profiler);
-    if (ImGui::MenuItem("Terrain", nullptr, m_showTerrain)) {
-      if (m_showTerrain)
-        m_showTerrain = false;
-      else
-        showTerrainWindow(m_terrainTab);
-    }
+    if (ImGui::MenuItem("Terrain", nullptr, m_terrain.shown()))
+      m_terrain.toggle();
     if (ImGui::MenuItem("Animator", nullptr, m_animator.shown()))
       toggleAnimator();
     if (ImGui::MenuItem("Shader Graph", nullptr, m_showShaderGraph)) {

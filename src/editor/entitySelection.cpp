@@ -368,7 +368,7 @@ void EditorUISystem::handleClickSelection(Engine &engine, SystemManager &systemM
     m_marquee.active = false;
     return;
   }
-  if (m_scatterActive || m_terrainActive) { // a brush has the view's clicks
+  if (m_terrain.brushOut()) { // a brush has the view's clicks
     m_marquee.active = false;
     return;
   }

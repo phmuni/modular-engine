@@ -229,7 +229,7 @@ bool EditorUISystem::renderComponentSections(Engine &engine, SystemManager &syst
     return true;
   if (section<Terrain>(
           components, entity, "Terrain", "terrain",
-          [&](Terrain &terrain) { drawTerrain(engine, entity, terrain, window); }, false))
+          [&](Terrain &terrain) { m_terrain.drawSection(engine, terrain, window); }, false))
     return true;
   if (components.has<FarModel>(entity) && ImGui::CollapsingHeader("Far Model", ImGuiTreeNodeFlags_DefaultOpen))
     drawFarModel(engine, entity, components.get<FarModel>(entity));

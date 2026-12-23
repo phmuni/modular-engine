@@ -187,7 +187,7 @@ void EditorUISystem::restOnSurface(Engine &engine, Entity entity, const glm::vec
     return;
   const float length = glm::length(normal);
   const glm::vec3 up = length > 1e-6f ? normal / length : glm::vec3(0.0f, 1.0f, 0.0f);
-  const bool lean = m_scatter.leanPlaced && !componentManager.has<CharacterController>(entity);
+  const bool lean = m_terrain.scatter().options().leanPlaced && !componentManager.has<CharacterController>(entity);
   // The box first, while its children are still where the hierarchy last put them relative to it
   glm::vec3 low, high;
   const bool bounded = hierarchyBounds(systemManager, componentManager, entity, low, high);
