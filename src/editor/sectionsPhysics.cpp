@@ -114,7 +114,7 @@ void ComponentSections::draw(Hitbox &hitbox, Engine &engine, Entity entity) {
   hitbox.radius = std::max(hitbox.radius, 0.001f);
   if (engine.getComponentManager().has<Model>(entity)) {
     if (ImGui::Button("Fit to model##hitbox"))
-      engine.fitHitboxToModel(entity);
+      engine.entity(entity).fitHitbox();
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Lays the capsule along the longest axis of this entity's model");
   }
@@ -144,7 +144,7 @@ void ComponentSections::draw(Hitbox &hitbox, Engine &engine, Entity entity) {
 }
 
 void ComponentSections::draw(SpringBones &springs, Engine &engine, Entity entity) {
-  const std::vector<std::string> bones = engine.getAnimationBones(entity);
+  const std::vector<std::string> bones = engine.entity(entity).bones();
   ImGui::SliderFloat("Weight##springBones", &springs.weight, 0.0f, 1.0f, "%.2f");
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Blend of the simulated pose over the animated one (0: off, 1: full)");

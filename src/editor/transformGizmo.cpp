@@ -141,7 +141,7 @@ void TransformGizmo::updateBodyGrab(Engine &engine, bool forEditor) {
   const ImGuiIO &io = ImGui::GetIO();
   const bool allowed = forEditor && m_operation == Operation::Move;
   if (!allowed || !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-    if (allowed && !m_bodyGrab.active && m_bodyGrab.collapseTo != -1 && engine.isAlive(m_bodyGrab.collapseTo))
+    if (allowed && !m_bodyGrab.active && m_bodyGrab.collapseTo != -1 && engine.entity(m_bodyGrab.collapseTo).valid())
       m_editor.selectOnly(m_bodyGrab.collapseTo);
     m_bodyGrab = {};
     return;

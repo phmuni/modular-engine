@@ -73,8 +73,8 @@ public:
   StreamingWorld world() const;
   bool setWorld(const StreamingWorld &world, std::string *error);
 
-  // A point held loaded (a teleport's destination, see Engine::teleport): the areas within their load distance of it
-  // load as if the focus were there too (nearest first, one per frame), and none of them unloads while it is held,
+  // A point held loaded (a teleport's destination, see GameEntity::teleport): the areas within their load distance of
+  // it load as if the focus were there too (nearest first, one per frame), and none of them unloads while it is held,
   // whatever the focus. One point at a time; release() ends it.
   void hold(const glm::vec3 &point);
   void release() { m_holding = false; }

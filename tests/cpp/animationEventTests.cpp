@@ -393,19 +393,19 @@ TEST_CASE(events_a_listener_may_destroy_the_entity_it_is_told_of) {
   engine.onAnimationEvent([log, &engine](const GameEntity &entity, const AnimationEvent &event) {
     log->lines.push_back(event.name + ":" + std::to_string(static_cast<int>(event.phase)));
     if (event.name == "w")
-      engine.destroyEntity(entity.id());
+      engine.entity(entity.id()).destroy();
   });
   GameEntity entity = tentacle(engine);
   const Entity id = entity.id();
   entity.trigger("windowed");
   steps.seconds(0.7f, [&engine, log, id]() {
-    CHECK(!engine.isAlive(id));
+    CHECK(!engine.entity(id).valid());
     CHECK_EQ(log->lines.size(), size_t(1)); // only the begin: nobody is told of an entity that is gone
-    CHECK(!engine.inAnimationWindow(id, "w"));
+    CHECK(!engine.entity(id).inAnimationWindow("w"));
   });
   steps.seconds(2.0f, [&engine, log, id]() {
     CHECK_EQ(log->lines.size(), size_t(1));
-    CHECK(!engine.inAnimationWindow(id, "w"));
+    CHECK(!engine.entity(id).inAnimationWindow("w"));
     const auto &system = engine.getSystemManager().getSystem<AnimationSystem>();
     CHECK(system.openWindows(id, "base").empty());
   });
@@ -418,7 +418,7 @@ TEST_CASE(events_a_listener_may_remove_the_machine_and_hears_the_window_close_in
     log->lines.push_back(event.name + ":" + phases[static_cast<int>(event.phase)]);
     log->inside += entity.inAnimationWindow(event.name) ? '1' : '0';
     if (event.phase == AnimationEvent::Phase::Begin)
-      engine.setAnimator(entity.id(), "");
+      engine.entity(entity.id()).setAnimator("");
   });
   GameEntity entity = tentacle(engine);
   entity.trigger("windowed");

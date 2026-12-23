@@ -215,7 +215,7 @@ void EditorUISystem::ExplorerList::findRoots() {
 void EditorUISystem::ExplorerList::drawEntity(Entity entity, int depth) {
   const bool hasChildren = children.count(entity) > 0;
   const bool linked = serializer.instanceRoot(entity) != -1;
-  const bool runtime = engine.isRuntime(entity);
+  const bool runtime = engine.entity(entity).isRuntime();
   const std::string label = std::string(iconOf(entity)) + prefabMark(entity) + displayName(components, entity) +
                             markOf(entity) + "###tree" + std::to_string(entity);
   visible.push_back(entity);
@@ -623,7 +623,7 @@ void EditorUISystem::ExplorerList::drawMatches(const sceneFilter::Query &query) 
 }
 
 std::vector<Entity> EditorUISystem::ExplorerList::matches(const sceneFilter::Query &query) const {
-  std::unordered_map<std::string, std::string> componentNames; // lowercase -> the name Engine::hasComponent knows
+  std::unordered_map<std::string, std::string> componentNames; // lowercase -> the name GameEntity::has knows
   for (const std::string &name : sceneFilter::builtInComponentNames())
     componentNames[sceneFilter::lower(name)] = name;
   for (const auto &reflected : engine.getReflectedComponents())
@@ -633,7 +633,7 @@ std::vector<Entity> EditorUISystem::ExplorerList::matches(const sceneFilter::Que
   for (Entity entity : all) {
     auto hasComponent = [&](const std::string &term) {
       const auto name = componentNames.find(term);
-      return name != componentNames.end() && engine.hasComponent(entity, name->second);
+      return name != componentNames.end() && engine.entity(entity).has(name->second);
     };
     auto hasTag = [&](const std::string &term) {
       const Tags *tags = components.tryGet<Tags>(entity);

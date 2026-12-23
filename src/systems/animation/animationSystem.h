@@ -73,7 +73,7 @@ public:
   // Gives the running machines of this file the value of a parameter the window renamed in it, so it survives the
   // rename
   void renameParameter(const std::string &path, const std::string &from, const std::string &to);
-  // A model got more clips (Engine::addAnimationClips): what was worked out from its clips, and where they are, is
+  // A model got more clips (GameEntity::addClips): what was worked out from its clips, and where they are, is
   // forgotten
   void clipsChanged() {
     m_rootChannels.clear();

@@ -2,7 +2,7 @@
 // A capsule along a weapon (from `start` to `tip` in the entity's space, scaled by its Transform) that sweeps through
 // the physics world while a swing's damage window is open, hitting each target at most once per swing.
 //
-// Set it with GameEntity::setHitbox (or Engine::setHitbox) and call GameEntity::sweep(active) each frame: while
+// Set it with GameEntity::setHitbox (or GameEntity::setHitbox) and call GameEntity::sweep(active) each frame: while
 // `active` is true it sweeps from the blade's previous pose to its current one (both translation and rotation) and
 // returns the targets hit for the first time in this swing; when `active` goes false, the swing ends and the next
 // window can hit them again.
@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-// Options for GameEntity::setHitbox / Engine::setHitbox; omitted endpoints are fitted along the entity's Model
+// Options for GameEntity::setHitbox / GameEntity::setHitbox; omitted endpoints are fitted along the entity's Model
 struct HitboxOptions {
   std::optional<glm::vec3> start;
   std::optional<glm::vec3> tip;

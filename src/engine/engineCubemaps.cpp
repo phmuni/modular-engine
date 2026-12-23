@@ -53,7 +53,8 @@ std::string Engine::cubemapFile(Entity entity) {
 }
 
 bool Engine::captureCubemap(Entity entity, bool write) {
-  if (!isAlive(entity) || !m_componentManager.has<Cubemap>(entity) || !m_componentManager.has<Transform>(entity))
+  if (!m_entityManager.isAlive(entity) || !m_componentManager.has<Cubemap>(entity) ||
+      !m_componentManager.has<Transform>(entity))
     return false;
   if (write && isTesting()) {
     LOG_W("[Probes] Not baking while the game is testing in the editor: stop it first");
@@ -117,12 +118,6 @@ int Engine::bakeCubemaps() {
 }
 
 bool Engine::refreshCubemap(Entity entity) { return captureCubemap(entity, false); }
-
-bool Engine::isCubemapStale(Entity entity) {
-  Cubemaps &probes = m_systemManager.getSystem<RenderSystem>().cubemaps();
-  probes.update(m_componentManager); // so a probe moved this frame is compared as it is now
-  return probes.isStale(entity);
-}
 
 int Engine::cubemapCount() { return m_systemManager.getSystem<RenderSystem>().cubemaps().layerCount(); }
 

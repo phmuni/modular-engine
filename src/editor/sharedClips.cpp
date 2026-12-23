@@ -35,7 +35,7 @@ bool shareClips(Engine &engine, Entity entity, const std::string &modelPath, con
         given = shared.options;
         asked = shared.file;
       }
-  if (!engine.addAnimationClips(entity, asked, given))
+  if (!engine.entity(entity).addClips(asked, given))
     return false;
   if (!setModelAnimation(modelPath, asked, true, given))
     LOG_W("[Editor] could not write %s.import.json", modelPath.c_str());

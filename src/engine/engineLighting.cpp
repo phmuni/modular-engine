@@ -881,9 +881,9 @@ void Engine::updateLightingBake() {
     return;
   bool gone = isTesting();
   for (const LightingBake::Volume &volume : m_lightingBake->volumes)
-    gone = gone || !isAlive(volume.entity) || !has<LightProbeVolume>(volume.entity);
+    gone = gone || !m_entityManager.isAlive(volume.entity) || !has<LightProbeVolume>(volume.entity);
   for (const LightingBake::Map &map : m_lightingBake->maps)
-    gone = gone || !isAlive(map.entity) || !has<Lightmap>(map.entity);
+    gone = gone || !m_entityManager.isAlive(map.entity) || !has<Lightmap>(map.entity);
   if (gone) {
     LOG_W("[Lighting] The bake was stopped: %s", isTesting() ? "the game started" : "what it was for is gone");
     cancelLightingBake();
@@ -921,7 +921,7 @@ int Engine::clearLighting() {
 }
 
 bool Engine::isLightingStale(Entity entity) {
-  if (!isAlive(entity))
+  if (!m_entityManager.isAlive(entity))
     return false;
   auto &renderSystem = m_systemManager.getSystem<RenderSystem>();
   if (has<LightProbeVolume>(entity) && has<Transform>(entity)) {
@@ -942,7 +942,7 @@ bool Engine::isStaticModel(Entity entity) {
   const Model *model = m_componentManager.tryGet<Model>(entity);
   if (!model || model->staticMode != StaticMode::Auto)
     return model && model->staticMode == StaticMode::Yes;
-  if (isRuntime(entity))
+  if (m_entityManager.isRuntime(entity))
     return false;
   // Anything that can move it, on it or on what it hangs from
   for (int depth = 0; entity != -1 && depth < 1000; ++depth) {

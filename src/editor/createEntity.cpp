@@ -200,11 +200,11 @@ void EditorUISystem::restOnSurface(Engine &engine, Entity entity, const glm::vec
 
 bool EditorUISystem::farModelGroupAllowed(Engine &engine, Entity group) const {
   // A Far Model is a scene entity (it is baked and saved): never under one the running game made, nor in another
-  return engine.isAlive(group) && !engine.has<FarModel>(group) && engine.getEntityManager().sceneOf(group) != -1;
+  return engine.entity(group).valid() && !engine.has<FarModel>(group) && engine.getEntityManager().sceneOf(group) != -1;
 }
 
 Entity EditorUISystem::farModelGroupForSelection(Engine &engine, SystemManager &systemManager) const {
-  if (m_selection.size() != 1 || !engine.isAlive(m_selection[0]))
+  if (m_selection.size() != 1 || !engine.entity(m_selection[0]).valid())
     return -1;
   const Entity picked = m_selection[0];
   ComponentManager &components = engine.getComponentManager();

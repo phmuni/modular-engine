@@ -57,7 +57,7 @@ public:
   // Tells the game script (and the --script one) that a streamed area (see StreamingSystem) finished loading or is
   // gone: onAreaLoaded(scene), onAreaUnloaded(scene), with the scene as the world file spells it
   void areaLoaded(const std::string &scene);
-  // A teleport is over (Engine::teleport): the entity's script gets onTeleported(self), the game script
+  // A teleport is over (GameEntity::teleport): the entity's script gets onTeleported(self), the game script
   // onTeleported(entity)
   void teleported(Entity entity);
   // The camera's lock-on target changed (-1: let go): onLockChanged(self, target) on the followed entity's script,

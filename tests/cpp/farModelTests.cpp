@@ -247,7 +247,7 @@ TEST_CASE(far_model_takes_the_place_of_many) {
   steps.step(3, [&engine, village] {
     CHECK_EQ(statsOf(engine).meshesDrawn, 6);
     engine.getComponentManager().removeComponent<Hidden>(village.far);
-    engine.destroyEntity(village.far);
+    engine.entity(village.far).destroy();
   });
   steps.step(3, [&engine, village] {
     CHECK(engine.get<Model>(village.models[0]).farState == FarState::None);

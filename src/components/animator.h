@@ -1,5 +1,5 @@
 #pragma once
-// Plays a clip of the entity's animated model (glTF animations). Engine::playAnimation switches clips with a
+// Plays a clip of the entity's animated model (glTF animations). GameEntity::play switches clips with a
 // crossfade; the AnimationSystem advances `time` and poses the skeleton each frame.
 
 #include <string>
@@ -27,7 +27,7 @@ struct Animator {
   std::string blendClip;
   float blendWeight = 0.0f;
 
-  // Crossfade (set by Engine::playAnimation): the clip it is fading out, where that one was, and how far along
+  // Crossfade (set by GameEntity::play): the clip it is fading out, where that one was, and how far along
   std::string fadeFrom;
   float fadeFromTime = 0.0f;
   float fadeElapsed = 0.0f;

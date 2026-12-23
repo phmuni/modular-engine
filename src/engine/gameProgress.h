@@ -3,7 +3,7 @@
 //
 // SaveData (save.json) holds what belongs to the game as a whole (best score, options). A slot holds one playthrough:
 //  - values the game puts there (souls, the last bonfire, the player's position): set/get;
-//  - which scene entities the game destroyed (an enemy killed, an item picked up): Engine::destroyEntity records it
+//  - which scene entities the game destroyed (an enemy killed, an item picked up): GameEntity::destroy records it
 //    on its own while the game runs, for entities with a SaveId, and a scene loaded later comes without them;
 //  - a little state per entity that scripts keep (a door opened, a lever pulled): GameEntity::setSavedState, by SaveId.
 // respawn() (resting at a bonfire) forgets the destruction and state of the entities marked `respawns`; the game

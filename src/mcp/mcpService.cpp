@@ -461,7 +461,7 @@ json McpService::listEntities(const json &arguments) {
 
 json McpService::getEntity(const json &arguments) {
   const Entity entity = entityArgument(arguments);
-  if (!m_engine.isAlive(entity))
+  if (!m_engine.entity(entity).valid())
     return fail("no entity " + std::to_string(entity));
   EntityManager &entities = m_engine.getEntityManager();
   ComponentManager &components = m_engine.getComponentManager();
@@ -482,7 +482,7 @@ json McpService::getEntity(const json &arguments) {
 
 json McpService::setComponents(const json &arguments) {
   const Entity entity = entityArgument(arguments);
-  if (!m_engine.isAlive(entity))
+  if (!m_engine.entity(entity).valid())
     return fail("no entity " + std::to_string(entity));
   if (!arguments.contains("components") || !arguments["components"].is_object())
     return fail("components must be an object of component keys");
@@ -521,7 +521,7 @@ json McpService::createEntity(const json &arguments) {
   Entity parent = -1;
   if (arguments.contains("parent")) {
     parent = entityArgument(arguments, "parent");
-    if (!m_engine.isAlive(parent))
+    if (!m_engine.entity(parent).valid())
       return fail("no parent entity " + std::to_string(parent));
   }
   EditStep step(m_engine);
@@ -544,7 +544,7 @@ json McpService::createEntity(const json &arguments) {
       components["Transform"] = json::object();
     auto &serializer = m_engine.getSystemManager().getSystem<SceneSerializer>();
     if (!serializer.patchComponents(created, components, error)) {
-      m_engine.destroyEntity(created);
+      m_engine.entity(created).destroy();
       created = -1;
     } else if (arguments.contains("position")) {
       serializer.patchComponents(created, {{"Transform", {{"position", {position.x, position.y, position.z}}}}}, error);
@@ -561,11 +561,11 @@ json McpService::createEntity(const json &arguments) {
 
 json McpService::deleteEntity(const json &arguments) {
   const Entity entity = entityArgument(arguments);
-  if (!m_engine.isAlive(entity))
+  if (!m_engine.entity(entity).valid())
     return fail("no entity " + std::to_string(entity));
   {
     EditStep step(m_engine);
-    m_engine.destroyEntity(entity);
+    m_engine.entity(entity).destroy();
   }
   return ok({{"deleted", entity}});
 }
@@ -575,7 +575,7 @@ json McpService::select(const json &arguments) {
   if (!arguments.contains("ids") || !arguments["ids"].is_array())
     return fail("ids must be an array of entity ids");
   for (const json &id : arguments["ids"]) {
-    if (!id.is_number_integer() || !m_engine.isAlive(id.get<Entity>()))
+    if (!id.is_number_integer() || !m_engine.entity(id.get<Entity>()).valid())
       return fail("no entity " + id.dump());
     selection.push_back(id.get<Entity>());
   }

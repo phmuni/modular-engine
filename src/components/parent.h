@@ -6,7 +6,7 @@
 // position, rotation and scale relative to the parent. Either side can be changed: moving the child's Transform (the
 // editor's gizmo, game code placing it in the world) updates `local`; changing `local` moves the child.
 //
-// Set it with Engine::setParent (or EntityBuilder::withParent), not by adding the component: those keep the child
+// Set it with GameEntity::setParent (or EntityBuilder::withParent), not by adding the component: those keep the child
 // where it is, refuse loops, and fill in the bookkeeping below. Destroying a parent destroys its children.
 
 #include "components/transform.h"
@@ -16,7 +16,7 @@
 #include <optional>
 #include <string>
 
-// Options for attaching an entity to a skeleton bone (GameEntity::attachTo, Engine::attachToBone)
+// Options for attaching an entity to a skeleton bone (GameEntity::attachTo, GameEntity::attachTo)
 struct AttachOptions {
   glm::vec3 offset{0.0f};   // relative to the bone
   glm::vec3 rotation{0.0f}; // degrees, Y-X-Z

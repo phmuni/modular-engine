@@ -124,7 +124,7 @@ TEST_CASE(nav_link_one_way_disabled_removed_and_moved) {
     CHECK(path(west, east));
     engine.navigation().rebuild(glm::vec3(1, -1, -5), glm::vec3(12, 1, 5)); // the far side alone made again
     CHECK(path(west, east));
-    engine.destroyEntity(link.id());
+    engine.entity(link.id()).destroy();
   });
   steps.step(2, [path, west, east] { CHECK(!path(west, east)); });
 }
@@ -278,7 +278,7 @@ TEST_CASE(nav_link_crossing_survives_stop_teleport_and_a_new_map) {
   steps.until([seen] { return seen->events.size() == 1; }, "it jumps", 300);
   steps.step(20, [&engine, agent, link]() mutable { // in the air: the map made again, the link gone, told to stop
     CHECK(buildMap(engine));
-    engine.destroyEntity(link.id());
+    engine.entity(link.id()).destroy();
     agent.stopMoving();
     CHECK_EQ(agent.agentState(), std::string("idle"));
   });
@@ -385,7 +385,7 @@ TEST_CASE(nav_link_manual_climb_in_small_steps_and_teleport) {
   steps.step(1, [&engine, agent, seen] { // up by what the script moved it: gravity did not have a say
     CHECK_NEAR(agent.position().y, 0.9f + 3.0f, 0.1f);
     CHECK_EQ(seen->events.size(), size_t(1));
-    engine.teleport(agent.id(), glm::vec3(-8, 0.9f, 0)); // a respawn: the script never says it is over
+    engine.entity(agent.id()).teleport(glm::vec3(-8, 0.9f, 0)); // a respawn: the script never says it is over
   });
   steps.step(20, [&engine, agent, seen] {
     CHECK_EQ(seen->events.size(), size_t(2));

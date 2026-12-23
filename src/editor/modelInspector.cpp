@@ -369,7 +369,7 @@ void EditorUISystem::ModelInspector::drawPart(int part) {
   bool visible = model.isPartVisible(part);
   if (ImGui::Checkbox("Visible", &visible)) {
     engine.beginCheckpoint();
-    engine.setPartVisible(entity, visible, part);
+    engine.entity(entity).setVisible(visible, part);
   }
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Draws this part (and its shadow) or not; saved with the scene");

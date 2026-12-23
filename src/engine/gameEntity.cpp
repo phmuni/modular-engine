@@ -2,19 +2,29 @@
 
 #include "engine/gameEntity.h"
 
+#include "components/animationStateMachine.h"
 #include "components/audioSource.h"
+#include "components/camera.h"
+#include "components/cameraRig.h"
 #include "components/characterController.h"
 #include "components/collision.h"
+#include "components/cubemap.h"
+#include "components/farModel.h"
 #include "components/hidden.h"
 #include "components/hitbox.h"
 #include "components/light.h"
+#include "components/lightProbeVolume.h"
+#include "components/lightmap.h"
 #include "components/model.h"
 #include "components/name.h"
 #include "components/navAgent.h"
 #include "components/particleEmitter.h"
 #include "components/reverbZone.h"
 #include "components/saveId.h"
+#include "components/script.h"
+#include "components/skybox.h"
 #include "components/tags.h"
+#include "components/terrain.h"
 #include "components/trail.h"
 #include "components/transform.h"
 #include "engine/engine.h"
@@ -25,12 +35,14 @@
 #include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/navigationSystem.h"
+#include "systems/scene/sceneSystem.h"
+#include "systems/scene/transformSystem.h"
 #include <algorithm>
 #include <cmath>
 
-bool GameEntity::valid() const { return m_engine && m_id >= 0 && m_engine->isAlive(m_id); }
+bool GameEntity::valid() const { return m_engine && m_id >= 0 && m_engine->getEntityManager().isAlive(m_id); }
 
-bool GameEntity::isRuntime() const { return valid() && m_engine->isRuntime(m_id); }
+bool GameEntity::isRuntime() const { return valid() && m_engine->getEntityManager().isRuntime(m_id); }
 
 std::string GameEntity::saveId() const {
   const SaveId *saveId = valid() ? m_engine->tryGet<SaveId>(m_id) : nullptr;
@@ -110,12 +122,12 @@ void GameEntity::removeParticles() {
 
 void GameEntity::burst(int count) {
   if (valid())
-    m_engine->getSystemManager().getSystem<ParticleSystem>().burst(m_id, count);
+    system<ParticleSystem>().burst(m_id, count);
 }
 
 void GameEntity::clearParticles() {
   if (valid())
-    m_engine->getSystemManager().getSystem<ParticleSystem>().clear(m_id);
+    system<ParticleSystem>().clear(m_id);
 }
 
 Trail *GameEntity::trail() const { return m_engine ? m_engine->tryGet<Trail>(m_id) : nullptr; }
@@ -139,7 +151,76 @@ void GameEntity::removeTrail() {
 }
 
 bool GameEntity::hasScript() const { return has("Script"); }
-bool GameEntity::has(const std::string &component) const { return m_engine && m_engine->hasComponent(m_id, component); }
+bool GameEntity::has(std::string_view component) const {
+  if (!m_engine)
+    return false;
+  if (component == "Model")
+    return m_engine->has<Model>(m_id);
+  if (component == "RigidBody")
+    return m_engine->has<RigidBody>(m_id);
+  if (component == "CharacterController")
+    return m_engine->has<CharacterController>(m_id);
+  if (component == "Light")
+    return m_engine->has<Light>(m_id);
+  if (component == "Camera")
+    return m_engine->has<Camera>(m_id);
+  if (component == "Animator")
+    return m_engine->has<Animator>(m_id);
+  if (component == "AnimationStateMachine")
+    return m_engine->has<AnimationStateMachine>(m_id);
+  if (component == "Script")
+    return m_engine->has<Script>(m_id);
+  if (component == "Transform")
+    return m_engine->has<Transform>(m_id);
+  if (component == "AudioSource")
+    return m_engine->has<AudioSource>(m_id);
+  if (component == "ReverbZone")
+    return m_engine->has<ReverbZone>(m_id);
+  if (component == "Skybox")
+    return m_engine->has<Skybox>(m_id);
+  if (component == "Cubemap")
+    return m_engine->has<Cubemap>(m_id);
+  if (component == "LightProbeVolume")
+    return m_engine->has<LightProbeVolume>(m_id);
+  if (component == "FarModel")
+    return m_engine->has<FarModel>(m_id);
+  if (component == "Decal")
+    return m_engine->has<Decal>(m_id);
+  if (component == "Terrain")
+    return m_engine->has<Terrain>(m_id);
+  if (component == "Lightmap")
+    return m_engine->has<Lightmap>(m_id);
+  if (component == "Joint")
+    return m_engine->has<Joint>(m_id);
+  if (component == "Hitbox")
+    return m_engine->has<Hitbox>(m_id);
+  if (component == "Ragdoll")
+    return m_engine->has<RagdollSettings>(m_id);
+  if (component == "SpringBones")
+    return m_engine->has<SpringBones>(m_id);
+  if (component == "Parent")
+    return m_engine->has<Parent>(m_id);
+  if (component == "NavAgent")
+    return m_engine->has<NavAgent>(m_id);
+  if (component == "NavLink")
+    return m_engine->has<NavLink>(m_id);
+  if (component == "Collision")
+    return m_engine->has<Collision>(m_id);
+  if (component == "ParticleEmitter")
+    return m_engine->has<ParticleEmitter>(m_id);
+  if (component == "Trail")
+    return m_engine->has<Trail>(m_id);
+  if (component == "Hidden")
+    return m_engine->has<Hidden>(m_id);
+  if (component == "CameraRig")
+    return m_engine->has<CameraRig>(m_id);
+  if (component == "Tags")
+    return m_engine->has<Tags>(m_id);
+  for (const ReflectedComponent &reflected : m_engine->m_reflectedComponents)
+    if (reflected.name == component)
+      return reflected.get && reflected.get(m_engine->getComponentManager(), m_id) != nullptr;
+  return false;
+}
 
 void GameEntity::addTag(const std::string &tag) {
   if (tag.empty() || !valid() || hasTag(tag))
@@ -210,290 +291,50 @@ glm::vec3 GameEntity::right() const {
 }
 
 void GameEntity::destroy() {
-  if (valid())
-    m_engine->destroyEntity(m_id);
+  if (!valid())
+    return;
+  // The game destroying a scene m_id is progress the save slot in use keeps (an enemy killed, an item taken): scenes
+  // loaded later come without it. Its children go with it, and are recorded too. No slot chosen: nothing is kept.
+  GameProgress &progress = system<GameProgress>();
+  if (!m_engine->isFrozen() && progress.slot() >= 1) {
+    std::vector<Entity> gone = system<TransformSystem>().getDescendants(m_engine->getComponentManager(), m_id);
+    gone.push_back(m_id);
+    for (Entity each : gone)
+      if (const SaveId *saveId = m_engine->getComponentManager().tryGet<SaveId>(each); saveId && !saveId->id.empty())
+        progress.markDestroyed(m_engine->save().sceneNameOf(each), saveId->id, saveId->respawns);
+  }
+  system<SceneSystem>().destroyEntity(m_id);
 }
 
 GameEntity GameEntity::parent() const {
   if (!valid())
     return GameEntity();
-  const Entity parent = m_engine->getParent(m_id);
+  const Entity parent = system<TransformSystem>().getParent(m_engine->getComponentManager(), m_id);
   return parent == -1 ? GameEntity() : GameEntity(*m_engine, parent);
 }
 
-bool GameEntity::setParent(const GameEntity &parent) { return m_engine && m_engine->setParent(m_id, parent.m_id); }
+bool GameEntity::setParent(const GameEntity &parent) {
+  return m_engine && system<TransformSystem>().setParent(m_engine->getComponentManager(), m_id, parent.m_id);
+}
 
 std::vector<GameEntity> GameEntity::children() const {
   std::vector<GameEntity> list;
   if (!m_engine)
     return list;
-  for (Entity child : m_engine->getChildren(m_id))
+  for (Entity child : system<TransformSystem>().getChildren(m_engine->getComponentManager(), m_id))
     list.emplace_back(*m_engine, child);
   return list;
 }
 
 bool GameEntity::attachTo(const GameEntity &target, const std::string &bone, const AttachOptions &options) {
-  return m_engine && m_engine->attachToBone(m_id, target.m_id, bone, options);
+  return m_engine &&
+         system<TransformSystem>().attachTo(m_engine->getComponentManager(), m_id, target.m_id, bone, options);
 }
 
-void GameEntity::detach() {
-  if (m_engine)
-    m_engine->setParent(m_id, -1);
-}
+void GameEntity::detach() { setParent(GameEntity()); }
 
-std::string GameEntity::attachedBone() const { return m_engine ? m_engine->getAttachedBone(m_id) : std::string(); }
-
-std::vector<std::string> GameEntity::bones() const {
-  return m_engine ? m_engine->getAnimationBones(m_id) : std::vector<std::string>();
-}
-
-glm::vec3 GameEntity::color() const {
-  const Model *model = m_engine ? m_engine->tryGet<Model>(m_id) : nullptr;
-  if (!model || model->materialHandles.empty())
-    return glm::vec3(1.0f);
-  return m_engine->getSystemManager()
-      .getSystem<ResourceSystem>()
-      .getMaterial(model->materialHandles[0])
-      .getDiffuseColor();
-}
-
-void GameEntity::setColor(const glm::vec3 &color, int submesh) {
-  if (m_engine && m_engine->has<Model>(m_id))
-    m_engine->setSolidColor(m_id, color, submesh);
-}
-
-void GameEntity::setColor(const glm::vec3 &color, const std::string &part) {
-  if (m_engine && m_engine->has<Model>(m_id))
-    m_engine->setSolidColor(m_id, color, part);
-}
-
-void GameEntity::setEmission(const glm::vec3 &color, float strength, int submesh) {
-  if (m_engine && m_engine->has<Model>(m_id))
-    m_engine->setEmission(m_id, color, strength, submesh);
-}
-
-void GameEntity::setEmission(const glm::vec3 &color, float strength, const std::string &part) {
-  if (m_engine && m_engine->has<Model>(m_id))
-    m_engine->setEmission(m_id, color, strength, part);
-}
-
-void GameEntity::setVisible(bool visible, int submesh) {
-  if (m_engine)
-    m_engine->setPartVisible(m_id, visible, submesh);
-}
-
-void GameEntity::setVisible(bool visible, const std::string &part) {
-  if (m_engine)
-    m_engine->setPartVisible(m_id, visible, part);
-}
-
-bool GameEntity::isVisible() const { return !(m_engine && m_engine->has<Hidden>(m_id)); }
-
-bool GameEntity::isVisible(int submesh) const { return m_engine && m_engine->isPartVisible(m_id, submesh); }
-
-bool GameEntity::isVisible(const std::string &part) const { return m_engine && m_engine->isPartVisible(m_id, part); }
-
-static TextureSlot textureSlotNamed(const std::string &slot) {
-  return slot == "normal"              ? TextureSlot::Normal
-         : slot == "emission"          ? TextureSlot::Emission
-         : slot == "metallicRoughness" ? TextureSlot::MetallicRoughness
-         : slot == "occlusion"         ? TextureSlot::Occlusion
-         : slot == "height"            ? TextureSlot::Height
-                                       : TextureSlot::Diffuse;
-}
-
-void GameEntity::setTexture(const std::string &slot, const std::string &path, int submesh) {
-  if (m_engine && m_engine->has<Model>(m_id))
-    m_engine->setTexture(m_id, textureSlotNamed(slot), path, submesh);
-}
-
-void GameEntity::setTexture(const std::string &slot, const std::string &path, const std::string &part) {
-  if (m_engine && m_engine->has<Model>(m_id))
-    m_engine->setTexture(m_id, textureSlotNamed(slot), path, part);
-}
-
-void GameEntity::setMetallic(float metallic, int submesh) {
-  if (m_engine && m_engine->has<Model>(m_id))
-    m_engine->setMetallic(m_id, metallic, submesh);
-}
-
-void GameEntity::setMetallic(float metallic, const std::string &part) {
-  if (m_engine && m_engine->has<Model>(m_id))
-    m_engine->setMetallic(m_id, metallic, part);
-}
-
-void GameEntity::setRoughness(float roughness, int submesh) {
-  if (m_engine && m_engine->has<Model>(m_id))
-    m_engine->setRoughness(m_id, roughness, submesh);
-}
-
-void GameEntity::setRoughness(float roughness, const std::string &part) {
-  if (m_engine && m_engine->has<Model>(m_id))
-    m_engine->setRoughness(m_id, roughness, part);
-}
-
-void GameEntity::setUnlit(bool unlit, int submesh) {
-  if (m_engine && m_engine->has<Model>(m_id))
-    m_engine->setUnlit(m_id, unlit, submesh);
-}
-
-void GameEntity::setUnlit(bool unlit, const std::string &part) {
-  if (m_engine && m_engine->has<Model>(m_id))
-    m_engine->setUnlit(m_id, unlit, part);
-}
-
-void GameEntity::setScreenReflections(bool enabled, int submesh) {
-  if (m_engine && m_engine->has<Model>(m_id))
-    m_engine->setScreenReflections(m_id, enabled, submesh);
-}
-
-void GameEntity::setScreenReflections(bool enabled, const std::string &part) {
-  if (m_engine && m_engine->has<Model>(m_id))
-    m_engine->setScreenReflections(m_id, enabled, part);
-}
-
-void GameEntity::setHeightScale(float scale, int submesh) {
-  if (m_engine && m_engine->has<Model>(m_id))
-    m_engine->setHeightScale(m_id, scale, submesh);
-}
-
-void GameEntity::setHeightScale(float scale, const std::string &part) {
-  if (m_engine && m_engine->has<Model>(m_id))
-    m_engine->setHeightScale(m_id, scale, part);
-}
-
-void GameEntity::setRefraction(float refraction, int submesh) {
-  if (m_engine && m_engine->has<Model>(m_id))
-    m_engine->setRefraction(m_id, refraction, submesh);
-}
-
-void GameEntity::setRefraction(float refraction, const std::string &part) {
-  if (m_engine && m_engine->has<Model>(m_id))
-    m_engine->setRefraction(m_id, refraction, part);
-}
-
-void GameEntity::fitCollision(float fit, bool isStatic) {
-  if (m_engine && m_engine->has<Model>(m_id))
-    m_engine->fitCollisionToModel(m_id, fit, isStatic);
-}
-
-bool GameEntity::isTouching(const GameEntity &other) const {
-  return m_engine && other.m_engine && m_engine->isColliding(m_id, other.m_id);
-}
-
-void GameEntity::setHitbox(const HitboxOptions &options) {
-  if (m_engine)
-    m_engine->setHitbox(m_id, options);
-}
-
-void GameEntity::removeHitbox() {
-  if (m_engine)
-    m_engine->removeHitbox(m_id);
-}
-
-bool GameEntity::hasHitbox() const { return m_engine && m_engine->hasHitbox(m_id); }
-
-void GameEntity::fitHitbox() {
-  if (m_engine)
-    m_engine->fitHitboxToModel(m_id);
-}
-
-std::vector<SweepHit> GameEntity::sweep(bool active) {
-  std::vector<SweepHit> results;
-  if (!m_engine)
-    return results;
-  const std::vector<RayHit> hits = m_engine->sweepHitbox(m_id, active);
-  results.reserve(hits.size());
-  for (const RayHit &hit : hits)
-    results.push_back({GameEntity(*m_engine, hit.entity), hit.distance, hit.point, hit.normal, hit.part});
-  return results;
-}
-
-void GameEntity::resetHitbox() {
-  if (m_engine)
-    m_engine->resetHitbox(m_id);
-}
-
-bool GameEntity::setMaterial(const std::string &path, int submesh) {
-  if (!m_engine || !m_engine->has<Model>(m_id))
-    return false;
-  if (!m_engine->getSystemManager().getSystem<ResourceSystem>().setMaterial(m_id, submesh, path))
-    return false;
-  m_engine->getSystemManager().getSystem<RenderSystem>().markBatchesDirty();
-  return true;
-}
-
-bool GameEntity::setMaterial(const std::string &path, const std::string &part) {
-  if (!m_engine || !m_engine->has<Model>(m_id))
-    return false;
-  const int submesh = m_engine->getSystemManager().getSystem<ResourceSystem>().findSubmesh(m_id, part);
-  return submesh >= 0 && setMaterial(path, submesh);
-}
-
-std::string GameEntity::material(int submesh) const {
-  return m_engine ? m_engine->getSystemManager().getSystem<ResourceSystem>().getMaterialFile(m_id, submesh)
-                  : std::string();
-}
-
-std::string GameEntity::material(const std::string &part) const {
-  if (!m_engine || !m_engine->has<Model>(m_id))
-    return std::string();
-  const int submesh = m_engine->getSystemManager().getSystem<ResourceSystem>().findSubmesh(m_id, part);
-  return submesh >= 0 ? material(submesh) : std::string();
-}
-
-void GameEntity::setShader(const std::string &path, int submesh) {
-  if (!m_engine || !m_engine->has<Model>(m_id))
-    return;
-  m_engine->getSystemManager().getSystem<ResourceSystem>().setShader(m_id, submesh, path);
-  m_engine->getSystemManager().getSystem<RenderSystem>().markBatchesDirty();
-}
-
-void GameEntity::setShader(const std::string &path, const std::string &part) {
-  if (!m_engine || !m_engine->has<Model>(m_id))
-    return;
-  if (const int submesh = m_engine->getSystemManager().getSystem<ResourceSystem>().findSubmesh(m_id, part);
-      submesh >= 0)
-    setShader(path, submesh);
-}
-
-std::string GameEntity::shader(int submesh) const {
-  return m_engine ? m_engine->getSystemManager().getSystem<ResourceSystem>().getShader(m_id, submesh) : std::string();
-}
-
-void GameEntity::setShaderParam(const std::string &name, const ShaderValue &value, int submesh) {
-  if (m_engine && m_engine->has<Model>(m_id))
-    m_engine->getSystemManager().getSystem<ResourceSystem>().setShaderParam(m_id, submesh, name, value);
-}
-
-std::string GameEntity::shader(const std::string &part) const {
-  if (!m_engine || !m_engine->has<Model>(m_id))
-    return std::string();
-  const int submesh = m_engine->getSystemManager().getSystem<ResourceSystem>().findSubmesh(m_id, part);
-  return submesh >= 0 ? shader(submesh) : std::string();
-}
-
-void GameEntity::setShaderParam(const std::string &name, const ShaderValue &value, const std::string &part) {
-  if (!m_engine || !m_engine->has<Model>(m_id))
-    return;
-  if (const int submesh = m_engine->getSystemManager().getSystem<ResourceSystem>().findSubmesh(m_id, part);
-      submesh >= 0)
-    setShaderParam(name, value, submesh);
-}
-
-std::optional<ShaderValue> GameEntity::shaderParam(const std::string &name, const std::string &part) const {
-  if (!m_engine || !m_engine->has<Model>(m_id))
-    return std::nullopt;
-  const int submesh = m_engine->getSystemManager().getSystem<ResourceSystem>().findSubmesh(m_id, part);
-  if (submesh < 0)
-    return std::nullopt;
-  return shaderParam(name, submesh);
-}
-
-std::optional<ShaderValue> GameEntity::shaderParam(const std::string &name, int submesh) const {
-  if (!m_engine)
-    return std::nullopt;
-  return m_engine->getSystemManager().getSystem<ResourceSystem>().getShaderParam(m_id, submesh, name);
+std::string GameEntity::attachedBone() const {
+  return m_engine ? system<TransformSystem>().getAttachedBone(m_engine->getComponentManager(), m_id) : std::string();
 }
 
 glm::vec3 GameEntity::velocity() const {
@@ -653,10 +494,6 @@ GameEntity GameEntity::navLink() const {
 
 bool GameEntity::finishNavLink() { return m_engine && m_engine->navigation().finishLink(m_id); }
 
-bool GameEntity::canSee(const GameEntity &target, const SightOptions &options) const {
-  return m_engine && target.m_engine && m_engine->canSee(m_id, target.m_id, options);
-}
-
 float GameEntity::distanceTo(const GameEntity &other) const { return glm::distance(position(), other.position()); }
 
 std::string GameEntity::layer() const {
@@ -708,108 +545,21 @@ bool GameEntity::onGround() const {
   return character && character->onGround;
 }
 
-void GameEntity::play(const std::string &clip, float fadeSeconds, bool loop, const RootMotion &rootMotion) {
-  if (m_engine)
-    m_engine->playAnimation(m_id, clip, fadeSeconds, loop, rootMotion);
-}
-
-std::vector<std::string> GameEntity::clips() const {
-  return m_engine ? m_engine->getAnimationClips(m_id) : std::vector<std::string>();
-}
-
-bool GameEntity::addClips(const std::string &file, const ClipSharing::Options &options) {
-  return m_engine && m_engine->addAnimationClips(m_id, file, options);
-}
-
 bool GameEntity::bakeCubemap() { return m_engine && m_engine->bakeCubemap(m_id); }
 
 bool GameEntity::refreshCubemap() { return m_engine && m_engine->refreshCubemap(m_id); }
 
-bool GameEntity::isCubemapStale() const { return m_engine && m_engine->isCubemapStale(m_id); }
-
-void GameEntity::setAnimator(const std::string &path) {
-  if (m_engine)
-    m_engine->setAnimator(m_id, path);
+bool GameEntity::isCubemapStale() const {
+  if (!m_engine)
+    return false;
+  Cubemaps &probes = system<RenderSystem>().cubemaps();
+  probes.update(m_engine->getComponentManager()); // so a probe moved this frame is compared as it is now
+  return probes.isStale(m_id);
 }
 
-void GameEntity::setParam(const std::string &name, float value) {
-  if (m_engine)
-    m_engine->setAnimationParam(m_id, name, value);
-}
-
-void GameEntity::setParam(const std::string &name, bool value) {
-  if (m_engine)
-    m_engine->setAnimationParam(m_id, name, value);
-}
-
-float GameEntity::param(const std::string &name) const {
-  return m_engine ? m_engine->getAnimationParam(m_id, name) : 0.0f;
-}
-
-void GameEntity::trigger(const std::string &name) {
-  if (m_engine)
-    m_engine->triggerAnimation(m_id, name);
-}
-
-std::string GameEntity::animationState() const { return m_engine ? m_engine->getAnimationState(m_id) : std::string(); }
-
-std::string GameEntity::animationLayerState(const std::string &layer) const {
-  return m_engine ? m_engine->getAnimationState(m_id, layer) : std::string();
-}
-
-bool GameEntity::inAnimationWindow(const std::string &name) const {
-  return m_engine && m_engine->inAnimationWindow(m_id, name);
-}
-
-void GameEntity::lookAt(const glm::vec3 &target, const LookAtOptions &options) {
-  if (m_engine)
-    m_engine->lookAt(m_id, target, options);
-}
-void GameEntity::lookAt(const GameEntity &target, const LookAtOptions &options) {
-  if (m_engine)
-    m_engine->lookAtEntity(m_id, target.id(), options);
-}
-void GameEntity::stopLookAt() {
-  if (m_engine)
-    m_engine->clearLookAt(m_id);
-}
-bool GameEntity::isLookingAt() const { return m_engine && m_engine->isLookingAt(m_id); }
-bool GameEntity::ragdoll(bool on, const RagdollOptions &options) {
-  return m_engine && m_engine->setRagdoll(m_id, on, options);
-}
-bool GameEntity::isRagdoll() const { return m_engine && m_engine->isRagdoll(m_id); }
 bool GameEntity::teleport(const glm::vec3 &position, const TeleportOptions &options) {
   return m_engine && m_engine->teleport(m_id, position, options);
 }
-
-void GameEntity::setRagdollSettings(const RagdollSettings &settings) {
-  if (m_engine)
-    m_engine->setRagdollSettings(m_id, settings);
-}
-
-void GameEntity::removeRagdollSettings() {
-  if (m_engine)
-    m_engine->removeRagdollSettings(m_id);
-}
-
-void GameEntity::setSpringBones(const SpringBones &springs) {
-  if (m_engine)
-    m_engine->setSpringBones(m_id, springs);
-}
-
-void GameEntity::removeSpringBones() {
-  if (m_engine)
-    m_engine->removeSpringBones(m_id);
-}
-
-void GameEntity::resetSpringBones() {
-  if (m_engine)
-    m_engine->resetSpringBones(m_id);
-}
-
-bool GameEntity::rootMotionActive() const { return m_engine && m_engine->rootMotionActive(m_id); }
-
-glm::vec3 GameEntity::rootMotionDelta() const { return m_engine ? m_engine->rootMotionDelta(m_id) : glm::vec3(0.0f); }
 
 void GameEntity::playAudio() {
   AudioSource *source = m_engine ? m_engine->tryGet<AudioSource>(m_id) : nullptr;

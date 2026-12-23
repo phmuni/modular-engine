@@ -309,8 +309,8 @@ void AnimatorWindow::drawWindow(Engine &engine, SystemManager &systemManager, Co
   if (!f.machine)
     view.preview = -1;
   if (view.preview >= 0) {
-    f.clips = engine.getAnimationClips(view.preview);
-    f.bones = engine.getAnimationBones(view.preview);
+    f.clips = engine.entity(view.preview).clips();
+    f.bones = engine.entity(view.preview).bones();
   }
 
   drawToolbar(f);

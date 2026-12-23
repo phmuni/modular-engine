@@ -635,7 +635,7 @@ TEST_CASE(particles_gravity_lens_bends_them_away) {
   emitter.startColor = emitter.endColor = glm::vec4(1.0f, 0.0f, 0.0f, 1.0f);
   fx.burst(1);
   look(engine, steps, path, [](glm::vec3 color) { CHECK(color.r < 100.0f); });
-  steps.step(0, [game, lens] { game->setPartVisible(lens, false); });
+  steps.step(0, [game, lens] { game->entity(lens).setVisible(false); });
   look(engine, steps, path + "2.bmp", [](glm::vec3 color) { CHECK(color.r > 240.0f); });
 }
 

@@ -166,7 +166,7 @@ void EditorUISystem::renderAddComponentMenu(Engine &engine, SystemManager &syste
     if (!componentManager.has<Hitbox>(selectedEntity)) {
       compItem("Hitbox", [&] {
         needTransform();
-        engine.setHitbox(selectedEntity);
+        engine.entity(selectedEntity).setHitbox();
       });
     }
     if (!componentManager.has<NavAgent>(selectedEntity)) {
@@ -204,7 +204,7 @@ void EditorUISystem::renderAddComponentMenu(Engine &engine, SystemManager &syste
     if (!componentManager.has<SpringBones>(selectedEntity)) {
       const Model *model = componentManager.tryGet<Model>(selectedEntity);
       if (model && systemManager.getSystem<ResourceSystem>().getMesh(model->meshHandle).getAnimation())
-        compItem("Spring Bones", [&] { engine.setSpringBones(selectedEntity, SpringBones()); });
+        compItem("Spring Bones", [&] { engine.entity(selectedEntity).setSpringBones(SpringBones()); });
     }
     if (!componentManager.has<AnimationStateMachine>(selectedEntity)) {
       const Model *model = componentManager.tryGet<Model>(selectedEntity);

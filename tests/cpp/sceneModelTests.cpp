@@ -518,7 +518,7 @@ TEST_CASE(scene_model_stop_restores_destroyed_game_entity_and_load_game_during_p
   });
   steps.step(2, [&engine, game2] {
     // Destroy Hero1, then swap Game layer to game2 during Play
-    engine.destroyEntity(engine.find("Hero1").id());
+    engine.entity(engine.find("Hero1").id()).destroy();
     CHECK_EQ(engine.find("Hero1").id(), -1);
     CHECK(engine.loadGameLayer(game2));
     CHECK(engine.find("Hero2").id() != -1);

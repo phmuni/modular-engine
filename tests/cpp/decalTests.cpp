@@ -258,7 +258,7 @@ TEST_CASE(decal_on_an_animated_model_keeps_its_pose_when_cut_again) {
     CHECK_EQ(decalsOf(engine).batches().size(), size_t(2)); // the knight and the box
     *before = onKnight(engine);
     CHECK(!before->empty());
-    engine.destroyEntity(engine.find("Box").id());
+    engine.entity(engine.find("Box").id()).destroy();
   });
   steps.step(10, [&engine, before, onKnight] {
     CHECK_EQ(decalsOf(engine).batches().size(), size_t(1));

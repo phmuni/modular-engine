@@ -65,10 +65,10 @@ TEST_CASE(prefab_instances_follow_file_and_keep_overrides) {
     CHECK(serializer.instanceOverrides(state->a).empty());
 
     // b overrides one child's opacity and another's name
-    auto children = engine.getChildren(state->b);
+    auto children = engine.entity(state->b).children();
     CHECK_EQ(children.size(), size_t(2));
-    engine.get<Model>(children[0]).opacity = 0.5f;
-    engine.get<Name>(children[1]).name = "Renamed";
+    engine.get<Model>(children[0].id()).opacity = 0.5f;
+    engine.get<Name>(children[1].id()).name = "Renamed";
     CHECK_EQ(serializer.instanceOverrides(state->b).size(), size_t(2));
 
     // The file changes: both children get new opacity and position, the root a new name
@@ -81,24 +81,25 @@ TEST_CASE(prefab_instances_follow_file_and_keep_overrides) {
   });
   steps.step(1, [&engine, state]() {
     auto &serializer = engine.getSceneSerializer();
-    auto kidsA = engine.getChildren(state->a);
-    auto kidsB = engine.getChildren(state->b);
+    auto kidsA = engine.entity(state->a).children();
+    auto kidsB = engine.entity(state->b).children();
     CHECK_EQ(engine.get<Name>(state->a).name, std::string("Crate2"));
-    CHECK_NEAR(engine.get<Model>(kidsA[0]).opacity, 0.25f, 1e-5f);
-    CHECK_NEAR(engine.get<Model>(kidsB[0]).opacity, 0.5f, 1e-5f); // b's override survives
-    CHECK_EQ(engine.get<Name>(kidsB[1]).name, std::string("Renamed"));
-    CHECK_NEAR(engine.get<Transform>(kidsA[1]).position.x, engine.get<Transform>(state->a).position.x + 3.0f, 1e-3f);
-    CHECK_NEAR(engine.get<Transform>(kidsB[1]).position.x, 5.0f + 3.0f, 1e-3f);
+    CHECK_NEAR(engine.get<Model>(kidsA[0].id()).opacity, 0.25f, 1e-5f);
+    CHECK_NEAR(engine.get<Model>(kidsB[0].id()).opacity, 0.5f, 1e-5f); // b's override survives
+    CHECK_EQ(engine.get<Name>(kidsB[1].id()).name, std::string("Renamed"));
+    CHECK_NEAR(engine.get<Transform>(kidsA[1].id()).position.x, engine.get<Transform>(state->a).position.x + 3.0f,
+               1e-3f);
+    CHECK_NEAR(engine.get<Transform>(kidsB[1].id()).position.x, 5.0f + 3.0f, 1e-3f);
     CHECK_NEAR(engine.get<Transform>(state->b).position, glm::vec3(5, 0, 0), 1e-5f); // the root stays where it is
 
     // Revert drops b's overrides; Apply writes a's changes to the file and b follows
     serializer.revertInstance(state->b);
-    kidsB = engine.getChildren(state->b);
-    CHECK_NEAR(engine.get<Model>(kidsB[0]).opacity, 0.25f, 1e-5f);
+    kidsB = engine.entity(state->b).children();
+    CHECK_NEAR(engine.get<Model>(kidsB[0].id()).opacity, 0.25f, 1e-5f);
     CHECK(serializer.instanceOverrides(state->b).empty());
-    engine.get<Model>(kidsA[0]).opacity = 0.9f;
+    engine.get<Model>(kidsA[0].id()).opacity = 0.9f;
     CHECK(serializer.applyInstance(state->a));
-    CHECK_NEAR(engine.get<Model>(engine.getChildren(state->b)[0]).opacity, 0.9f, 1e-5f);
+    CHECK_NEAR(engine.get<Model>(engine.entity(state->b).children()[0].id()).opacity, 0.9f, 1e-5f);
     CHECK(serializer.instanceOverrides(state->a).empty());
 
     // Unpack breaks the link
@@ -120,7 +121,7 @@ TEST_CASE(prefab_scene_keeps_overrides_and_survives_a_missing_file) {
   post.destroy();
   const Entity root = engine.getSceneSerializer().instantiate(prefab)[0];
   engine.get<Transform>(root).position = glm::vec3(4, 0, 0);
-  engine.get<Model>(engine.getChildren(root)[0]).opacity = 0.4f;
+  engine.get<Model>(engine.entity(root).children()[0].id()).opacity = 0.4f;
   CHECK(testing::saveWholeScene(engine, scene));
 
   // The file changes while the scene is not loaded; loading brings the instance up to date, overrides included
@@ -131,7 +132,7 @@ TEST_CASE(prefab_scene_keeps_overrides_and_survives_a_missing_file) {
     auto roots = instanceRoots(engine);
     CHECK_EQ(roots.size(), size_t(1));
     CHECK_NEAR(engine.get<Model>(roots[0]).opacity, 0.6f, 1e-5f); // not overridden: follows the file
-    CHECK_NEAR(engine.get<Model>(engine.getChildren(roots[0])[0]).opacity, 0.4f, 1e-5f); // overridden: kept
+    CHECK_NEAR(engine.get<Model>(engine.entity(roots[0]).children()[0].id()).opacity, 0.4f, 1e-5f); // overridden: kept
     CHECK_NEAR(engine.get<Transform>(roots[0]).position, glm::vec3(4, 0, 0), 1e-5f);
 
     // Without the prefab file the scene's own data stands
@@ -144,9 +145,9 @@ TEST_CASE(prefab_scene_keeps_overrides_and_survives_a_missing_file) {
     auto roots = instanceRoots(engine);
     CHECK_EQ(roots.size(), size_t(1));
     CHECK(!engine.getSceneSerializer().prefabFileExists(roots[0]));
-    CHECK_EQ(engine.getChildren(roots[0]).size(), size_t(1));
+    CHECK_EQ(engine.entity(roots[0]).children().size(), size_t(1));
     CHECK_NEAR(engine.get<Model>(roots[0]).opacity, 0.6f, 1e-5f);
-    CHECK_NEAR(engine.get<Model>(engine.getChildren(roots[0])[0]).opacity, 0.4f, 1e-5f);
+    CHECK_NEAR(engine.get<Model>(engine.entity(roots[0]).children()[0].id()).opacity, 0.4f, 1e-5f);
   });
 }
 
@@ -219,7 +220,7 @@ TEST_CASE(copy_several_roots_at_once) {
   CHECK_EQ(engine.getEntityManager().entities().size(), before + 3);
   int roots = 0;
   for (Entity entity : pasted)
-    if (engine.getParent(entity) == -1)
+    if (engine.entity(entity).parent().id() == -1)
       ++roots;
   CHECK_EQ(roots, 2); // the child kept its parent, the two roots have none
 }

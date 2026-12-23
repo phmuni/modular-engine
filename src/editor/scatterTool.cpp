@@ -31,7 +31,8 @@ bool hasScatterTag(ComponentManager &componentManager, Entity entity) {
 // Whether the entity is (a part of) an instance the brush placed: below an entity tagged "scatter"
 bool underScatterGroup(Engine &engine, ComponentManager &componentManager, Entity entity) {
   int depth = 0;
-  for (Entity up = engine.getParent(entity); up != -1 && depth < 256; up = engine.getParent(up), ++depth)
+  for (Entity up = engine.entity(entity).parent().id(); up != -1 && depth < 256;
+       up = engine.entity(up).parent().id(), ++depth)
     if (hasScatterTag(componentManager, up))
       return true;
   return false;
@@ -103,7 +104,7 @@ void ScatterTool::drawTab(Engine &engine) {
   const EntityManager &entities = engine.getEntityManager();
   for (const GameEntity &group : engine.findTagged(kScatterTag))
     if (entities.sceneOf(group.id()) == entities.activeScene())
-      count += engine.getChildren(group.id()).size();
+      count += group.children().size();
   ImGui::TextDisabled("%zu instance(s) in the active scene", count);
 
   ImGui::SeparatorText("Placing");
@@ -117,7 +118,7 @@ Entity ScatterTool::group(Engine &engine, ComponentManager &componentManager) {
   EntityManager &entities = engine.getEntityManager();
   const int scene = entities.activeScene();
   for (const GameEntity &group : engine.findTagged(kScatterTag))
-    if (engine.getParent(group.id()) == -1 && entities.sceneOf(group.id()) == scene)
+    if (group.parent().id() == -1 && entities.sceneOf(group.id()) == scene)
       return group.id();
   const Entity group = engine.entities().create("Scatter").withTransform(glm::vec3(0.0f)).build();
   if (group != -1)
@@ -184,22 +185,22 @@ void ScatterTool::dab(Engine &engine, SystemManager &systemManager, ComponentMan
   for (const GameEntity &group : engine.findTagged(kScatterTag)) {
     if (entities.sceneOf(group.id()) != entities.activeScene())
       continue;
-    for (Entity child : engine.getChildren(group.id())) {
-      const Transform *transform = componentManager.tryGet<Transform>(child);
+    for (const GameEntity &child : group.children()) {
+      const Transform *transform = child.transform();
       if (!transform || std::abs(transform->position.y - center.y) > settings.radius + 1.0f)
         continue;
       const glm::vec2 at(transform->position.x, transform->position.z);
       const float distance = glm::distance(at, middle);
       if (distance <= settings.radius)
-        inside.push_back(child);
+        inside.push_back(child.id());
       if (distance <= settings.radius + settings.spacing)
         nearby.push_back(at);
     }
   }
   if (erase) {
     for (Entity entity : inside)
-      if (engine.isAlive(entity))
-        engine.destroyEntity(entity);
+      if (engine.entity(entity).valid())
+        engine.entity(entity).destroy();
     return;
   }
   if (m_options.assets.empty())
@@ -254,6 +255,6 @@ void ScatterTool::dab(Engine &engine, SystemManager &systemManager, ComponentMan
     transform->rotation = TransformSystem::eulerDegrees(turned);
     transform->scale *= scale;
     transform->position = ground->point + (rotation * glm::vec3(0.0f, 1.0f, 0.0f)) * lift;
-    engine.setParent(placed, parent);
+    engine.entity(placed).setParent(engine.entity(parent));
   }
 }

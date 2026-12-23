@@ -119,7 +119,7 @@ TEST_CASE(audio_occlusion_is_smoothed) {
   // After ~0.6 s (36 frames: covers up to 0.1 s stagger + 0.5 s smoothing), settles near 0.6
   steps.step(35, [&engine, source, wall]() {
     CHECK_NEAR(audio(engine).entityOcclusion(source.id()), 0.6f, 0.05f);
-    engine.destroyEntity(wall->id());
+    engine.entity(wall->id()).destroy();
     physics(engine).syncBodies();
   });
   // After removing the wall, returns smoothly toward 0
@@ -171,7 +171,7 @@ TEST_CASE(audio_occlusion_ignores_the_source_itself) {
   GameEntity crate = engine.entity(crateId);
 
   GameEntity lid = makeWall(engine, "CrateLid", glm::vec3(0.0f, 1.5f, -4.5f), glm::vec3(2.0f, 2.0f, 0.4f));
-  engine.setParent(lid.id(), crate.id());
+  lid.setParent(crate);
   physics(engine).syncBodies();
 
   steps.step(30, [&engine, crate]() {
@@ -271,7 +271,7 @@ TEST_CASE(audio_occlusion_holds_while_paused) {
     CHECK_NEAR(*occBeforePause, 0.6f, 0.05f);
     engine.setToggle(Toggle::Paused, true);
     // Remove the wall while paused: occlusion must still hold and cast no rays
-    engine.destroyEntity(wall.id());
+    engine.entity(wall.id()).destroy();
     physics(engine).syncBodies();
     *raysBeforePause = audio(engine).occlusionRayCount();
   });
@@ -294,7 +294,7 @@ TEST_CASE(audio_occlusion_frees_its_filters) {
 
   steps.step(1, [&engine, source]() {
     CHECK(audio(engine).activeFilterCount() >= size_t(1));
-    engine.destroyEntity(source.id());
+    engine.entity(source.id()).destroy();
   });
   // Wait for all 50 short one-shots and the destroyed entity's declick fade to finish
   steps.until([&engine]() { return audio(engine).getVoiceCount() == 0 && audio(engine).activeFilterCount() == 0; },

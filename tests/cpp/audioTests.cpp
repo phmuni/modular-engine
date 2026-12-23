@@ -608,7 +608,7 @@ TEST_CASE(audio_source_voice_lives_with_its_entity) {
   steps.step(2, [=] {
     CHECK_EQ(audio(*game).getVoiceCount(), size_t(1));
     CHECK(radioCursor(*game, radio) == 0);
-    game->destroyEntity(*copy);
+    game->entity(*copy).destroy();
   });
   steps.step(2, [=] { CHECK_EQ(audio(*game).getVoiceCount(), size_t(0)); });
 }

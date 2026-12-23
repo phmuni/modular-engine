@@ -187,7 +187,7 @@ TEST_CASE(editor_selection_lets_go_of_an_entity_the_game_destroyed) {
   engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
   steps.step(2, [&engine, target]() {
     engine.getSystemManager().getSystem<EditorUISystem>().selectOnly(target.id());
-    engine.destroyEntity(target.id());
+    engine.entity(target.id()).destroy();
   });
   steps.step(2, [&engine]() { CHECK_EQ(engine.getSystemManager().getSystem<EditorUISystem>().selectedEntity, -1); });
 }
@@ -318,13 +318,13 @@ TEST_CASE(destroying_a_group_of_many_children_is_quick) {
   GameEntity otherChild = engine.create("OtherChild", Desc());
   otherChild.setParent(other);
   const auto start = std::chrono::steady_clock::now();
-  engine.destroyEntity(group.id());
+  group.destroy();
   const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   std::printf("destroying 20000 children took %.3f s\n", seconds);
   CHECK(seconds < 3.0);
   steps.step(2, [&engine, children, other, otherChild]() {
     for (Entity child : children)
-      CHECK(!engine.isAlive(child));
+      CHECK(!engine.entity(child).valid());
     CHECK(other.valid());
     CHECK(otherChild.valid());
   });

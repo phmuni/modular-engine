@@ -1,4 +1,4 @@
-// Entities the game creates while it runs (Engine::isRuntime) against the scene's: Play and Stop, and saving.
+// Entities the game creates while it runs (GameEntity::isRuntime) against the scene's: Play and Stop, and saving.
 
 #include "engine/engine.h"
 #include "foundation/config.h"

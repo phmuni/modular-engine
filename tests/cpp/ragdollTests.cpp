@@ -222,7 +222,7 @@ TEST_CASE(ragdoll_a_destroyed_character_leaves_no_bodies_and_cycles_do_not_leak)
   // Destroying the character in the middle of a ragdoll takes its bodies with it
   steps.step(1, [other]() mutable { other.model.ragdoll(true); });
   steps.step(5, [&engine, steady]() { CHECK(physics(engine).getTotalBodyCount() > *steady); });
-  steps.step(1, [&engine, other]() mutable { engine.destroyEntity(other.body.id()); });
+  steps.step(1, [other]() mutable { other.body.destroy(); });
   steps.step(3, [&engine, steady]() {
     CHECK_EQ(physics(engine).getTotalBodyCount(), *steady - 1); // only the floor and the first knight's capsule
     CHECK_EQ(ragdolls(engine).count(), size_t(0));

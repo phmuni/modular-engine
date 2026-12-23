@@ -579,7 +579,7 @@ TEST_CASE(hitbox_hurtboxes_hit_the_bones_and_say_which) {
   steps.step(10, [&engine, body, plain, sword]() mutable {
     RagdollSettings settings;
     settings.hurtboxes = true;
-    engine.setRagdollSettings(body.id(), settings);
+    body.setRagdollSettings(settings);
     auto &ragdolls = engine.getSystemManager().getSystem<RagdollSystem>();
     CHECK(ragdolls.usesHurtboxes(body.id()));
     CHECK(!ragdolls.usesHurtboxes(plain.id()));

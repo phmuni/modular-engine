@@ -8,7 +8,7 @@
 // overlap the box are lit by it, up to 4 probes at once; towards the box's edges it fades into the sky (or the next
 // probe) over `blendDistance`. The capture is of the first bounce only: the sky, the lights and the geometry as lit
 // by them, but not other probes. It is static, taken when the scene loads (or read from the baked file) and again only
-// on request (Engine::refreshCubemap, the editor's Bake), never per frame.
+// on request (GameEntity::refreshCubemap, the editor's Bake), never per frame.
 //
 // The result (pre-filtered reflections and the diffuse light as spherical harmonics) is baked to a file under
 // assets/probes/, whose path `bakedPath` keeps. A probe with no file, or one that cannot be read, is captured when its

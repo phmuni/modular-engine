@@ -730,7 +730,7 @@ TEST_CASE(teleport_holds_the_game_until_the_areas_at_the_destination_are_loaded)
   openHub(engine, steps, focus);
   steps.step(2, [&engine, focus, clock] {
     CHECK(engine.streaming().start(fixture("world.json"), *focus));
-    CHECK(engine.teleport(*focus, glm::vec3(105, 0, 0), {glm::vec3(0, 90, 0)}));
+    CHECK(engine.entity(*focus).teleport(glm::vec3(105, 0, 0), {glm::vec3(0, 90, 0)}));
     CHECK(engine.isTeleporting());
     CHECK_NEAR(engine.get<Transform>(*focus).position, glm::vec3(105, 0, 0), 1e-5f);
     CHECK_NEAR(engine.get<Transform>(*focus).rotation, glm::vec3(0, 90, 0), 1e-5f);
@@ -760,7 +760,7 @@ TEST_CASE(teleport_loads_the_destination_even_when_the_focus_is_the_camera) {
   openHub(engine, steps, focus);
   steps.step(2, [&engine, focus] {
     CHECK(engine.streaming().start(fixture("world.json"), -1));
-    CHECK(engine.teleport(*focus, glm::vec3(65, 0, 0)));
+    CHECK(engine.entity(*focus).teleport(glm::vec3(65, 0, 0)));
   });
   steps.until([&engine] { return !engine.isTeleporting(); }, "the teleport to end", 300);
   steps.step(0, [&engine, teleports] {
@@ -775,7 +775,7 @@ TEST_CASE(teleport_without_streaming_or_without_waiting_only_moves) {
   openHub(engine, steps, focus);
   steps.step(2, [&engine, focus, teleports] {
     // No world: moved, heard at once, nothing held
-    CHECK(engine.teleport(*focus, glm::vec3(5, 0, 0)));
+    CHECK(engine.entity(*focus).teleport(glm::vec3(5, 0, 0)));
     CHECK(!engine.isTeleporting());
     CHECK_EQ(teleports->heard.size(), size_t(1));
     CHECK_NEAR(engine.get<Transform>(*focus).position, glm::vec3(5, 0, 0), 1e-5f);
@@ -783,20 +783,20 @@ TEST_CASE(teleport_without_streaming_or_without_waiting_only_moves) {
     CHECK(engine.streaming().start(fixture("world.json"), *focus));
     TeleportOptions options;
     options.waitForAreas = false;
-    CHECK(engine.teleport(*focus, glm::vec3(65, 0, 0), options));
+    CHECK(engine.entity(*focus).teleport(glm::vec3(65, 0, 0), options));
     CHECK(!engine.isTeleporting());
     CHECK_EQ(teleports->heard.size(), size_t(2));
     // A gone entity: refused
-    CHECK(!engine.teleport(123456, glm::vec3(0.0f)));
+    CHECK(!engine.entity(123456).teleport(glm::vec3(0.0f)));
     CHECK_EQ(teleports->heard.size(), size_t(2));
   });
 }
 
 TEST_CASE(teleport_drops_the_speed_of_a_falling_body) {
   GameEntity box = engine.create("Box", Desc("box").at(0, 20, 0).body(BodyType::Dynamic));
-  steps.step(30, [&engine, box]() mutable {
+  steps.step(30, [box]() mutable {
     CHECK(box.velocity().y < -2.0f); // falling
-    CHECK(engine.teleport(box.id(), glm::vec3(3, 20, 0)));
+    CHECK(box.teleport(glm::vec3(3, 20, 0)));
     CHECK_NEAR(box.velocity(), glm::vec3(0.0f), 1e-4f);
   });
   steps.step(1, [box]() { CHECK(box.velocity().y > -1.0f); }); // starts its fall again from rest
@@ -806,7 +806,7 @@ TEST_CASE(teleport_drops_the_fall_of_a_character) {
   GameEntity hero = engine.create("Hero", Desc().at(0, 30, 0).character());
   steps.step(30, [&engine, hero]() mutable {
     CHECK(engine.get<CharacterController>(hero.id()).velocity.y < -2.0f); // falling
-    CHECK(engine.teleport(hero.id(), glm::vec3(3, 30, 0)));
+    CHECK(hero.teleport(glm::vec3(3, 30, 0)));
   });
   steps.step(1, [&engine, hero]() {
     CHECK_NEAR(hero.position().x, 3.0f, 1e-3f);
@@ -831,13 +831,14 @@ TEST_CASE(teleport_replaced_while_waiting_tells_the_first_and_a_listener_may_tel
       if (entity != *focus)
         return;
       game->onTeleported([added](Entity) { ++*added; });
-      CHECK(game->teleport(*third, glm::vec3(25, 0, 0)));
+      CHECK(game->entity(*third).teleport(glm::vec3(25, 0, 0)));
     });
     CHECK(engine.streaming().start(fixture("world.json"), *focus));
-    CHECK(engine.teleport(*focus, glm::vec3(105, 0, 0)));
+    CHECK(engine.entity(*focus).teleport(glm::vec3(105, 0, 0)));
     CHECK(engine.isTeleporting());
-    CHECK(engine.teleport(*other, glm::vec3(65, 0, 0))); // replaces it; the focus's listener sends the third away
-    CHECK_EQ(teleports->heard.size(), size_t(2));        // the focus (replaced), then the other (replaced by the third)
+    CHECK(
+        engine.entity(*other).teleport(glm::vec3(65, 0, 0))); // replaces it; the focus's listener sends the third away
+    CHECK_EQ(teleports->heard.size(), size_t(2)); // the focus (replaced), then the other (replaced by the third)
     CHECK_EQ(teleports->heard[0], *focus);
     CHECK_EQ(teleports->heard[1], *other);
     CHECK(engine.isTeleporting()); // the third's
@@ -857,7 +858,7 @@ TEST_CASE(teleport_waiting_is_dropped_by_a_scene_switch) {
   openHub(engine, steps, focus);
   steps.step(2, [&engine, focus] {
     CHECK(engine.streaming().start(fixture("world.json"), *focus));
-    CHECK(engine.teleport(*focus, glm::vec3(105, 0, 0)));
+    CHECK(engine.entity(*focus).teleport(glm::vec3(105, 0, 0)));
     CHECK(engine.isTeleporting());
     engine.loadScene(fixture("hub.json"));
   });

@@ -207,7 +207,7 @@ bool EditorUISystem::assignAssetToEntity(Engine &engine, ComponentManager &compo
       componentManager.addInPlace<AudioSource>(entity).path = asset;
     return true;
   case AssetBrowser::Kind::Animator:
-    engine.setAnimator(entity, asset); // an animation state machine dropped on a character
+    engine.entity(entity).setAnimator(asset); // an animation state machine dropped on a character
     return true;
   case AssetBrowser::Kind::Model: {
     if (!componentManager.has<Transform>(entity))

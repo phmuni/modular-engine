@@ -459,13 +459,13 @@ void Engine::tellAnimationEvents() {
   // The listener lists are copied before each round: a listener may register another (a push that would move the
   // list under the loop); one that destroys the entity ends its round
   for (const AnimationSystem::StateChange &change : animationSystem.takeStateChanges()) {
-    if (!isAlive(change.entity))
+    if (!m_entityManager.isAlive(change.entity))
       continue;
     const auto listeners = m_animationListeners;
     for (const auto &listener : listeners)
-      if (isAlive(change.entity))
+      if (m_entityManager.isAlive(change.entity))
         listener(entity(change.entity), change.from, change.to, change.layer);
-    if (isAlive(change.entity))
+    if (m_entityManager.isAlive(change.entity))
       m_systemManager.getSystem<ScriptSystem>().animationStateChanged(change.entity, change.from, change.to,
                                                                       change.layer);
   }
@@ -477,13 +477,13 @@ void Engine::tellAnimationEvents() {
       break;
     for (const AnimationSystem::PendingEvent &pending : events) {
       animationSystem.announce(pending);
-      if (!isAlive(pending.entity))
+      if (!m_entityManager.isAlive(pending.entity))
         continue;
       const auto listeners = m_animationEventListeners;
       for (const auto &listener : listeners)
-        if (isAlive(pending.entity))
+        if (m_entityManager.isAlive(pending.entity))
           listener(entity(pending.entity), pending.event);
-      if (isAlive(pending.entity))
+      if (m_entityManager.isAlive(pending.entity))
         m_systemManager.getSystem<ScriptSystem>().animationEvent(pending.entity, pending.event);
     }
   }
@@ -504,8 +504,8 @@ void Engine::updateCameraRigs() {
   // C++ listeners: a follower gone by now has nothing to be told, a target gone is told as no target (-1). The
   // scripts are always told (ScriptSystem sorts out what is gone: the game script still hears the lock ended)
   for (const auto &[follower, target] : cameraSystem.takeLockChanges()) {
-    if (isAlive(follower)) {
-      const Entity alive = target != -1 && isAlive(target) ? target : -1;
+    if (m_entityManager.isAlive(follower)) {
+      const Entity alive = target != -1 && m_entityManager.isAlive(target) ? target : -1;
       const auto listeners = m_lockListeners;
       for (const auto &listener : listeners)
         listener(follower, alive);

@@ -144,7 +144,7 @@ bool Engine::isStreamingAreaPinned(std::string_view scene) const {
 // ---------------------------------------------------------------------------------------------------------
 
 bool Engine::teleport(Entity entity, const glm::vec3 &position, const TeleportOptions &options) {
-  Transform *transform = isAlive(entity) ? m_componentManager.tryGet<Transform>(entity) : nullptr;
+  Transform *transform = m_entityManager.isAlive(entity) ? m_componentManager.tryGet<Transform>(entity) : nullptr;
   if (!transform) {
     LOG_W("[Teleport] Entity %d does not exist (or has no Transform): nothing to move", entity);
     return false;
@@ -235,7 +235,7 @@ void Engine::updateTeleport() {
 }
 
 void Engine::finishTeleport(Entity entity) {
-  if (!isAlive(entity))
+  if (!m_entityManager.isAlive(entity))
     return;
   const auto listeners = m_teleportListeners; // a listener may add another
   for (const auto &listener : listeners)

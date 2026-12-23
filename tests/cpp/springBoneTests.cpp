@@ -227,8 +227,8 @@ TEST_CASE(spring_bones_reset_after_a_teleport) {
     });
   }
   steps.step(1, [&engine, spring, twin]() {
-    engine.teleport(spring.id(), glm::vec3(50.0f, 0.0f, 0.0f));
-    engine.teleport(twin.id(), glm::vec3(50.0f, 0.0f, 0.0f));
+    engine.entity(spring.id()).teleport(glm::vec3(50.0f, 0.0f, 0.0f));
+    engine.entity(twin.id()).teleport(glm::vec3(50.0f, 0.0f, 0.0f));
   });
   steps.step(1, [&engine, spring, twin]() {
     const float diff = glm::length(nodeWorldPos(engine, spring.id(), "Tip") - nodeWorldPos(engine, twin.id(), "Tip"));

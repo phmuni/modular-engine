@@ -136,7 +136,7 @@ void setUpView(Engine &engine) {
 // A knight paused at `time` seconds of a clip
 GameEntity knightAt(Engine &engine, const char *name, float x, const char *clip, float time) {
   GameEntity knight = engine.create(name, Desc(kKnight).at(x, 0, 0));
-  engine.playAnimation(knight.id(), clip, 0.0f);
+  knight.play(clip, 0.0f);
   Animator &animator = engine.get<Animator>(knight.id());
   animator.time = time;
   animator.speed = 0.0f;

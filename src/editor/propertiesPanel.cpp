@@ -85,7 +85,7 @@ void EditorUISystem::renderEntityHeader(Engine &engine, SystemManager &systemMan
   }
   ImGui::Text("Entity ID: %d", selectedEntity);
   // Save games (components/saveId.h): the id the scene file gives it, and whether a bonfire rest brings it back
-  if (!engine.isRuntime(selectedEntity)) {
+  if (!engine.entity(selectedEntity).isRuntime()) {
     const SaveId *saveId = componentManager.tryGet<SaveId>(selectedEntity);
     bool respawns = saveId && saveId->respawns;
     if (ImGui::Checkbox("Respawns", &respawns)) {
@@ -192,7 +192,7 @@ bool EditorUISystem::renderComponentSections(Engine &engine, SystemManager &syst
   if (section<SpringBones>(
           components, entity, "Spring Bones", "springBones",
           [&](SpringBones &springs) { draw(springs, engine, entity); }, true,
-          [&] { engine.removeSpringBones(entity); }))
+          [&] { engine.entity(entity).removeSpringBones(); }))
     return true;
   if (section<Hitbox>(components, entity, "Hitbox", "hitbox", [&](Hitbox &hitbox) { draw(hitbox, engine, entity); }))
     return true;

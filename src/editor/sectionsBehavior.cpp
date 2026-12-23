@@ -299,7 +299,7 @@ bool ComponentSections::draw(AnimationStateMachine &machine, Engine &engine, Ent
     ImGui::EndDragDropTarget();
   }
   if (path) {
-    engine.setAnimator(entity, *path);
+    engine.entity(entity).setAnimator(*path);
     // setAnimator with "" removed the component
     if (!engine.has<AnimationStateMachine>(entity))
       return false;
@@ -323,7 +323,7 @@ bool ComponentSections::draw(AnimationStateMachine &machine, Engine &engine, Ent
       text += (text.empty() ? " [" : ", ") + name;
     return text.empty() ? text : text + "]";
   };
-  ImGui::Text("State: %s", engine.getAnimationState(entity).c_str());
+  ImGui::Text("State: %s", engine.entity(entity).animationState().c_str());
   const std::string baseWindows = windowsOf(AnimationGraph::kBaseLayer);
   if (!baseWindows.empty()) {
     ImGui::SameLine();
@@ -335,7 +335,7 @@ bool ComponentSections::draw(AnimationStateMachine &machine, Engine &engine, Ent
   }
   ImGui::SameLine();
   if (ImGui::SmallButton("Restart##statemachine"))
-    engine.setAnimator(entity, machine.path);
+    engine.entity(entity).setAnimator(machine.path);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Back to the default state with the parameters at their initial values");
   ImGui::SameLine();

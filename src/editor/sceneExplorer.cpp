@@ -142,18 +142,18 @@ void EditorUISystem::renderParentAndPrefab(Engine &engine, SystemManager &system
   // sword in a hand). It keeps its place in the world when it is attached; its offset and rotation are then relative
   // to the bone.
   if (current != -1) {
-    const std::vector<std::string> bones = engine.getAnimationBones(current);
+    const std::vector<std::string> bones = engine.entity(current).bones();
     if (!bones.empty()) {
-      const std::string attached = engine.getAttachedBone(selectedEntity);
+      const std::string attached = engine.entity(selectedEntity).attachedBone();
       if (ImGui::BeginCombo("Bone", attached.empty() ? "(none)" : attached.c_str())) {
         if (ImGui::Selectable("(none)", attached.empty()) && !attached.empty())
-          engine.setParent(selectedEntity, current); // a plain child again, where it is
+          engine.entity(selectedEntity).setParent(engine.entity(current)); // a plain child again, where it is
         for (const std::string &bone : bones) {
           const std::string label = bone + "##bone";
           if (ImGui::Selectable(label.c_str(), bone == attached) && bone != attached) {
             AttachOptions options;
             options.keepWorld = true;
-            engine.attachToBone(selectedEntity, current, bone, options);
+            engine.entity(selectedEntity).attachTo(engine.entity(current), bone, options);
           }
         }
         ImGui::EndCombo();

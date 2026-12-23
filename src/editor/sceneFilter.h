@@ -18,7 +18,7 @@ struct Query {
 
 Query parse(const std::string &input);
 
-// The component names the editor can look an entity up by (Engine::hasComponent); `t:` accepts them in any case
+// The component names the editor can look an entity up by (GameEntity::has); `t:` accepts them in any case
 const std::vector<std::string> &builtInComponentNames();
 
 // True when the entity named `name` fits every term. `hasComponent` and `hasTag` get the term lowercased.

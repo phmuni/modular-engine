@@ -17,7 +17,7 @@ struct AnimationStateMachine {
   std::map<std::string, float> params;
 
   // Runtime, not saved: the state it is in ("" until it starts, which enters the file's default), the seconds of clip
-  // time spent in it (what a transition's exitTime is measured against), and whether Engine::playAnimation took the
+  // time spent in it (what a transition's exitTime is measured against), and whether GameEntity::play took the
   // Animator over (the machine goes on running but stops driving it until it changes state)
   std::string state;
   float stateTime = 0.0f;

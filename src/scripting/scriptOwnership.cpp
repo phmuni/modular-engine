@@ -194,7 +194,7 @@ void ScriptOwnership::release(Entity owner) {
 void ScriptOwnership::releaseDead() {
   std::vector<Entity> dead;
   for (const auto &entry : m_owners)
-    if (!m_engine.isAlive(entry.first))
+    if (!m_engine.entity(entry.first).valid())
       dead.push_back(entry.first);
   for (Entity owner : dead)
     release(owner);

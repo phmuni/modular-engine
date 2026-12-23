@@ -156,13 +156,13 @@ uint64_t Engine::farModelHash(Entity entity, const std::vector<Entity> &parts) {
 }
 
 std::vector<Entity> Engine::farModelStandsFor(Entity entity) {
-  if (!isAlive(entity) || !has<FarModel>(entity))
+  if (!m_entityManager.isAlive(entity) || !has<FarModel>(entity))
     return {};
   return farModelParts(entity);
 }
 
 bool Engine::isFarModelStale(Entity entity) {
-  if (!isAlive(entity) || !has<FarModel>(entity) || !has<Transform>(entity))
+  if (!m_entityManager.isAlive(entity) || !has<FarModel>(entity) || !has<Transform>(entity))
     return false;
   if (!farModelOf(entity).loaded)
     return false; // not loaded: no telling
@@ -176,7 +176,7 @@ bool Engine::startFarModelBake(Entity entity) {
     LOG_W("[FarModel] Not while the game is testing in the editor: stop it first");
     return false;
   }
-  if (!isAlive(entity) || !has<FarModel>(entity) || !has<Transform>(entity))
+  if (!m_entityManager.isAlive(entity) || !has<FarModel>(entity) || !has<Transform>(entity))
     return false;
   const std::vector<Entity> parts = farModelParts(entity);
   if (parts.empty()) {
@@ -308,7 +308,7 @@ bool Engine::finishFarModelBake() {
   m_farModelBake.reset();
   const FarModelBake::Done done = bake->done.get();
   const Entity entity = bake->entity;
-  if (isTesting() || !isAlive(entity) || !has<FarModel>(entity) || !has<Transform>(entity)) {
+  if (isTesting() || !m_entityManager.isAlive(entity) || !has<FarModel>(entity) || !has<Transform>(entity)) {
     LOG_W("[FarModel] The bake was stopped: %s", isTesting() ? "the game started" : "what it was for is gone");
     std::error_code error;
     std::filesystem::remove(EngineConfig::resolveAsset(bake->path), error);
@@ -418,7 +418,7 @@ void Engine::updateFarModels() {
     if (added || (m_farModelFrame + entity) % 30 == 0)
       parts->second = farModelParts(entity);
     for (Entity part : parts->second)
-      if (isAlive(part) && has<Model>(part))
+      if (m_entityManager.isAlive(part) && has<Model>(part))
         get<Model>(part).farState = FarState::StoodInFor;
   }
 }

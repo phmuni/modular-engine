@@ -907,7 +907,7 @@ TEST_CASE(ssr_history_invalidated_on_camera_teleport) {
     CHECK(renderOf(engine).ssrHasHistory());
     const Entity cam = engine.getSystemManager().getSystem<CameraSystem>().getActiveCamera();
     CHECK(cam != -1);
-    CHECK(engine.teleport(cam, glm::vec3(10.0f, 3.0f, 10.0f)));
+    CHECK(engine.entity(cam).teleport(glm::vec3(10.0f, 3.0f, 10.0f)));
     CHECK(!renderOf(engine).ssrHasHistory());
   });
 }

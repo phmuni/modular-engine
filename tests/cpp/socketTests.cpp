@@ -251,10 +251,10 @@ TEST_CASE(socket_created_with_the_entity_and_in_a_description) {
   GameEntity ball = engine.create("Ball", Desc("sphere").size(0.2f).socket(model.id(), "Joint3").at(0.0f, 0.3f, 0.0f));
   CHECK_EQ(ball.attachedBone(), std::string("Joint3"));
   const Entity built = engine.entities().create("Built").withTransform(glm::vec3(0.0f, 0.3f, 0.0f)).build();
-  CHECK_EQ(engine.getAttachedBone(built), std::string(""));
+  CHECK_EQ(engine.entity(built).attachedBone(), std::string(""));
   const Entity viaBuilder =
       engine.entities().create("Builder").withTransform(glm::vec3(0.0f)).withSocket(model.id(), "Joint2").build();
-  CHECK_EQ(engine.getAttachedBone(viaBuilder), std::string("Joint2"));
+  CHECK_EQ(engine.entity(viaBuilder).attachedBone(), std::string("Joint2"));
   steps.step(3, []() {});
   everyFrame(steps, 30, [&engine, model, ball]() {
     const glm::mat4 expected = jointWorld(engine, model.id(), "Joint3") *

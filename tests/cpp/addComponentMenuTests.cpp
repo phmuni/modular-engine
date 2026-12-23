@@ -153,7 +153,7 @@ TEST_CASE(add_component_menu_adds_each_component_as_one_undo_step) {
       });
       steps.step(3, [&engine, entity, after, item] {
         checkComponents(engine, *entity, after(), "redoing " + item.label);
-        engine.destroyEntity(*entity);
+        engine.entity(*entity).destroy();
       });
     }
   };

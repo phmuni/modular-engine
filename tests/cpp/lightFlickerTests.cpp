@@ -155,7 +155,7 @@ void twoLamps(Engine &engine, testing::Steps &steps, LightMode mode, const std::
   shoot(engine, steps, dir, "dim", 0.75f, values); // 2
   steps.step(0, [&engine]() {
     lightOf(engine, "Left").dimmer = 1.0f;
-    engine.destroyEntity(engine.find("Right").id()); // gone: as if put out
+    engine.entity(engine.find("Right").id()).destroy(); // gone: as if put out
   });
   shoot(engine, steps, dir, "left", 0.75f, values); // 3
   steps.step(0, [&engine, dir, mode]() {            // the same with steady lights

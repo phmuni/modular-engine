@@ -260,7 +260,7 @@ TEST_CASE(terrain_scene_and_copies) {
     CHECK_NEAR(*terrain::heightAt(copy, glm::vec3(0.0f), 0.0f, 0.0f), 20.0f, 0.01f);
     copy.edit().heights.assign(copy.data->heights.size(), 0); // which is not the other's
     CHECK_NEAR(*engine.terrainHeight(0.0f, 0.0f), 20.0f, 0.01f);
-    engine.destroyEntity(created[0]);
+    engine.entity(created[0]).destroy();
   }
   engine.loadScene(scene);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene loads", 600,
@@ -320,19 +320,19 @@ TEST_CASE(terrain_unsaved_survives_delete_and_paste) {
   addHill(ground(engine, entity), 20.0f);
   auto text = std::make_shared<std::string>(engine.getSceneSerializer().copyToJson(entity));
   engine.beginCheckpoint();
-  engine.destroyEntity(entity);
+  engine.entity(entity).destroy();
   engine.endCheckpoint();
   steps.step(2, [&engine, text] {
     CHECK(!engine.find("Ground").valid());
     const auto pasted = engine.getSceneSerializer().pasteFromJson(*text);
     CHECK_NEAR(engine.terrainHeight(0.0f, 0.0f).value_or(0.0f), 20.0f, 0.01f);
     for (Entity each : pasted)
-      engine.destroyEntity(each);
+      engine.entity(each).destroy();
   });
   steps.step(2, [&engine] { engine.undo(); });
   steps.step(2, [&engine, text] {
     CHECK_NEAR(engine.terrainHeight(0.0f, 0.0f).value_or(0.0f), 20.0f, 0.01f);
-    engine.destroyEntity(engine.find("Ground").id());
+    engine.entity(engine.find("Ground").id()).destroy();
     std::string odd = *text;
     const auto replace = [&](const std::string &from, const std::string &to) {
       const size_t at = odd.find(from);
@@ -377,7 +377,7 @@ TEST_CASE(terrain_physics) {
     auto &navigation = engine.navigation();
     CHECK(navigation.build(glm::vec3(-32.0f, -5.0f, -32.0f), glm::vec3(32.0f, 20.0f, 32.0f)));
     CHECK(!navigation.findPath(glm::vec3(-25.0f, 2.0f, 0.0f), glm::vec3(25.0f, 2.0f, 0.0f)).empty());
-    engine.destroyEntity(entity);
+    engine.entity(entity).destroy();
   });
   steps.step(12, [&engine] {
     auto &physics = engine.getSystemManager().getSystem<PhysicsSystem>();

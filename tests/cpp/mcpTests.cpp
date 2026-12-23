@@ -306,7 +306,7 @@ TEST_CASE(mcp_tools_edit_the_live_engine) {
                 CHECK(payload(r[10]).value("mcpPort", 0) == port);
 
                 CHECK(!isError(r[11]));
-                CHECK(!engine.isAlive(id));
+                CHECK(!engine.entity(id).valid());
                 CHECK(isError(r[12]));
                 CHECK(payload(r[13]).contains("lines"));
 

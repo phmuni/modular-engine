@@ -52,13 +52,13 @@ TEST_CASE(animator_manual_play_overrides_until_the_next_state_change) {
     // Still idle for the machine, and the clip played by hand stays
     CHECK_EQ(entity.animationState(), std::string("idle"));
     CHECK_EQ(engine.get<Animator>(id).clip, std::string("Twist"));
-    engine.setAnimationParam(id, "speed", 1.0f);
+    engine.entity(id).setParam("speed", 1.0f);
   });
   steps.step(3, [&engine, entity, id]() {
     CHECK_EQ(entity.animationState(), std::string("walk"));
     CHECK(!engine.get<AnimationStateMachine>(id).manual);
     CHECK_EQ(engine.get<Animator>(id).clip, std::string("Twist"));
-    engine.setAnimationParam(id, "speed", 0.0f);
+    engine.entity(id).setParam("speed", 0.0f);
   });
   steps.step(3, [&engine, entity, id]() {
     CHECK_EQ(entity.animationState(), std::string("idle"));

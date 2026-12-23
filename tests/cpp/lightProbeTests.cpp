@@ -236,7 +236,7 @@ TEST_CASE(lighting_bake_files_and_staleness) {
   steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene to load", 300);
   steps.step(3, [&engine, baked, file]() {
     const Entity volume = engine.find("Volume").id();
-    CHECK(engine.hasComponent(volume, "LightProbeVolume"));
+    CHECK(engine.entity(volume).has("LightProbeVolume"));
     CHECK(engine.get<Model>(engine.find("Floor").id()).staticMode == StaticMode::Yes);
     CHECK(engine.get<Model>(engine.find("Moving").id()).staticMode == StaticMode::No);
     CHECK(engine.get<Light>(engine.find("Lamp").id()).mode == LightMode::Mixed);
@@ -313,7 +313,7 @@ TEST_CASE(lighting_bake_over_frames_and_cancel) {
     CHECK(engine.startLightingBake());
   });
   // The volume goes away while it is being baked
-  steps.step(0, [&engine]() { engine.destroyEntity(engine.find("Volume").id()); });
+  steps.step(0, [&engine]() { engine.entity(engine.find("Volume").id()).destroy(); });
   steps.step(2, [&engine]() {
     CHECK_NEAR(engine.lightingBakeProgress(), -1.0f, 1e-6f);
     CHECK_EQ(probesOf(engine).volumeCount(), 0);

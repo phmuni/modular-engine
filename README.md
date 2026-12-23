@@ -868,8 +868,8 @@ if (engine.has<Health>(e)) {
 engine.removeComponent<Velocity>(e);
 
 // Destroying unregisters the entity's light or camera too; collect entities first when iterating their components
-engine.destroyEntity(e);
-engine.isAlive(e);  // false: handles of destroyed entities, or of a scene that loadScene replaced
+engine.entity(e).destroy();
+engine.entity(e).valid();  // false: handles of destroyed entities, or of a scene that loadScene replaced
 ```
 
 ### Physics
@@ -1188,8 +1188,8 @@ alike, follow the pose.
 ```cpp
 Entity hero = engine.entities().create("Hero").withModel("../assets/models/hero.glb", {0, 0, 0})
     .withAnimation("Idle").build();
-engine.playAnimation(hero, "Run");          // fades over from Idle in 0.2 s; also (clip, fadeSeconds, loop)
-engine.getAnimationClips(hero);             // the model's clips, in file order
+engine.entity(hero).play("Run");          // fades over from Idle in 0.2 s; also (clip, fadeSeconds, loop)
+engine.entity(hero).clips();             // the model's clips, in file order
 
 auto &animator = engine.get<Animator>(hero); // speed, time, loop, playing
 ```
@@ -1292,7 +1292,7 @@ In Lua: `hero:setAnimator(path)`, `hero:setParam(name, number|boolean)`, `hero:p
 `hero.animationState`, and an entity script's `onStateChanged(self, old, new, layer)` (not called for the default state it
 starts in; `layer` is `"base"` for the top-level states).
 
-A manual `hero:play(clip)` (or `engine.playAnimation`) takes the Animator over: the machine keeps running, evaluating
+A manual `hero:play(clip)` (or `hero.play` in C++) takes the Animator over: the machine keeps running, evaluating
 parameters and transitions, but stops driving the Animator until its next state change, which fades from the clip played
 by hand. `setAnimator(path)` again restarts the machine. The Properties panel shows the machine (drop a file from the Assets
 panel on its `File` field, or on an entity in the viewport), its current state, and a widget per parameter (a drag value, a
@@ -1358,7 +1358,7 @@ as it always did.
 
 ```cpp
 hero.animationLayerState("upper");   // "attack"; "" for a layer the file has not, "base" is animationState()
-engine.getAnimationState(hero.id(), "upper");
+hero.animationState("upper");
 ```
 
 In Lua: `hero:animationLayerState("upper")`. [`examples/assets/games/knight/animators/knight.json`](examples/assets/games/knight/animators/knight.json) is the knight's
@@ -1600,7 +1600,7 @@ banner:removeSpringBones()
 ```
 
 C++: `SpringBones`, `SpringChain`, `SpringCollider` (`src/components/springBones.h`), `GameEntity::setSpringBones` /
-`removeSpringBones` / `resetSpringBones`, `Engine::setSpringBones` / `removeSpringBones` / `resetSpringBones`, and
+`removeSpringBones` / `resetSpringBones`, `GameEntity::setSpringBones` / `removeSpringBones` / `resetSpringBones`, and
 `EntityDesc::springBones`. Setting `SpringBones` adds an `Animator` automatically if the entity does not have one yet.
 
 - **Fixed steps & reset**: simulated in fixed `1/60 s` substeps (up to 4 per pose, keeping leftover time so behavior does not
@@ -1636,7 +1636,7 @@ model becomes the parent). A bone the skeleton does not have fails with a warnin
 later changes to one without the bone (or loses its skeleton), the entity stays at the model's origin and warns once. Attaching
 again, or `setParent`, replaces the link. The socket is a child like any other: it is destroyed with the model, saved in scenes
 (`"bone"` in its `Parent`), prefabs and kept through Play and Stop. C++: `GameEntity::attachTo(target, bone, AttachOptions)`,
-`detach()`, `attachedBone()`, `bones()`, `Engine::attachToBone`, `EntityBuilder::withSocket(parent, bone)`, `EntityDesc::socket`.
+`detach()`, `attachedBone()`, `bones()`, `GameEntity::attachTo`, `EntityBuilder::withSocket(parent, bone)`, `EntityDesc::socket`.
 In the editor, the Properties panel of a child of an animated model has a **Bone** combo ("(none)" is a plain child) and,
 with a bone picked, **Bone offset / rotation / scale** in the bone's space; moving it with the gizmo works too.
 
@@ -1661,7 +1661,7 @@ ragdoll's pieces report the entity they belong to. Limits: a swing that turns 18
 shortest arc to sweep along; the blade's base moves in a straight line over a frame, so a frame's wide turn about a point far
 from the blade bends the covered volume slightly. `physics.sweepCapsule(fromStart, fromTip, toStart, toTip, radius, options)` is
 the same query on its own. C++: `GameEntity::setHitbox(HitboxOptions)`, `sweep(active)`, `resetHitbox()`, `fitHitbox()`,
-`Engine::sweepHitbox`. The component is saved in scenes. In the editor the Properties panel has a **Hitbox** section (start,
+`GameEntity::sweep`. The component is saved in scenes. In the editor the Properties panel has a **Hitbox** section (start,
 tip, radius, Fit to model, characters, layers), and Settings > Debug views > **Show hitboxes** draws every capsule (the
 selected one brighter) and, while a swing is sweeping, the volume it covered since the last frame in red.
 
@@ -1689,7 +1689,7 @@ snapshot copies the component storage itself), then returns to editing. Material
 copies, so the originals come back as well. **Resume** unfreezes without anything to go back to.
 
 Entities the game creates while it runs (`engine.create` and `engine.spawn` in a script, `Engine::create` and `spawn` in
-C++; `entity.runtime` in Lua, `Engine::isRuntime` in C++) are not part of the scene: the editor's **Save Scene** leaves
+C++; `entity.runtime` in Lua, `GameEntity::isRuntime` in C++) are not part of the scene: the editor's **Save Scene** leaves
 them out, and **Stop** discards them, even those made before Play, and then the game starts over (Lua: `onStart` runs
 again; C++: `App::onPlayStopped` makes them again, like `onSceneLoaded` does after a load). Scene entities are the ones a
 scene file holds (a `loadScene` by the game too) and the ones the editor makes (add, duplicate, paste, drop). They are
@@ -1746,9 +1746,9 @@ Entity car = engine.entities().create("Car").withModel("../assets/models/car.glb
 engine.entities().create("Light").withParent(car)          // positions given here are relative to the parent
     .withTransform({0, 1.2f, -2.0f}).withLight(Light::spot({0, -0.3f, -1}, glm::vec3(1), 8.0f)).build();
 
-engine.setParent(child, parent);        // keeps the child where it is; -1 detaches it
+engine.entity(child).setParent(parent);        // keeps the child where it is; -1 detaches it
 engine.setLocalTransform(child, local); // place it relative to the parent
-engine.getParent(child); engine.getChildren(parent);
+engine.entity(child).parent(); engine.entity(parent).children();
 ```
 
 A prefab is an entity and its children saved to a file (the scene format, with the entity at the origin), placed in
@@ -1891,13 +1891,13 @@ engine.forEachCollision<Bullet, Enemy>([&](Entity shot, Bullet& bullet, Entity e
     toDestroy.push_back(shot);  // destroy after the loop, or right away: later pairs with it are skipped
 });
 
-if (engine.isColliding(player, door))
+if (engine.entity(player).isTouching(door))
     openDoor();
 ```
 
 Two static boxes (`Collision::isStatic`) are never reported, nor are boxes on layers that do not collide (see [Collision layers](#collision-layers)); `engine.raycastBoxes` takes a layer mask too. Pairs are found by sorting the boxes along one axis, not by testing every pair.
 
-`withModelCollision(fit)` sizes the box to the model's bounds as rotated and scaled, instead of a size you guess; `fit` below 1 makes a forgiving hitbox (Space Aliens' ship uses 0.6, in [`ship.lua`](examples/assets/games/aliens/scripts/ship.lua)). The box does not rotate with the entity: after turning it a lot, call `engine.fitCollisionToModel(entity, fit)` again.
+`withModelCollision(fit)` sizes the box to the model's bounds as rotated and scaled, instead of a size you guess; `fit` below 1 makes a forgiving hitbox (Space Aliens' ship uses 0.6, in [`ship.lua`](examples/assets/games/aliens/scripts/ship.lua)). The box does not rotate with the entity: after turning it a lot, call `entity.fitCollision(fit)` again.
 
 Rays find the nearest box along a line, optionally only entities with a given component. With the distance a fast object moves in a frame, they are a swept test that thin targets cannot slip through:
 
@@ -1926,30 +1926,30 @@ The Engine provides convenient helpers for applying colors, emission, and textur
 
 ```cpp
 // Apply solid color to an entity
-engine.setSolidColor(entity, glm::vec3(1.0f, 0.2f, 0.1f));  // Red
+engine.entity(entity).setColor(glm::vec3(1.0f, 0.2f, 0.1f));  // Red
 
 // Set emission on an entity
-engine.setEmission(entity, glm::vec3(1.0f, 0.2f, 0.1f), 2.0f);
+engine.entity(entity).setEmission(glm::vec3(1.0f, 0.2f, 0.1f), 2.0f);
 
 // Apply texture to an entity
-engine.setTexture(entity, TextureSlot::Diffuse, "path/to/texture.png");
+engine.entity(entity).setTexture(TextureSlot::Diffuse, "path/to/texture.png");
 
 // Apply texture to specific submesh
-engine.setTexture(entity, TextureSlot::Diffuse, "path/to/texture.png", 0);
+engine.entity(entity).setTexture(TextureSlot::Diffuse, "path/to/texture.png", 0);
 
 // Tangent-space normal map (OpenGL convention: green points up the image)
-engine.setTexture(entity, TextureSlot::Normal, "path/to/normal.png");
+engine.entity(entity).setTexture(TextureSlot::Normal, "path/to/normal.png");
 
 // glTF-style maps: metallic-roughness (G = roughness, B = metallic) and occlusion (R); an ORM map can be both
-engine.setTexture(entity, TextureSlot::MetallicRoughness, "path/to/orm.png");
-engine.setTexture(entity, TextureSlot::Occlusion, "path/to/orm.png");
+engine.entity(entity).setTexture(TextureSlot::MetallicRoughness, "path/to/orm.png");
+engine.entity(entity).setTexture(TextureSlot::Occlusion, "path/to/orm.png");
 
 // Metallic and roughness, 0 to 1 (they multiply the metallic-roughness map); the defaults are 0 and 0.5
-engine.setMetallic(entity, 1.0f);
-engine.setRoughness(entity, 0.3f);
+engine.entity(entity).setMetallic(1.0f);
+engine.entity(entity).setRoughness(0.3f);
 
 // Address a part by name: an OBJ object/group or a glTF node, as named in the file
-engine.setSolidColor(car, glm::vec3(0.9f, 0.1f, 0.1f), "wheel_2");
+engine.entity(car).setColor(glm::vec3(0.9f, 0.1f, 0.1f), "wheel_2");
 ```
 
 Entities created from the same file share their materials; changing one gives that entity (or part) its own copy, and materials nobody uses anymore are freed. Parts that share a material are drawn together, so a model costs about one draw call per material.
@@ -2522,7 +2522,7 @@ another thread, its cubemaps go in one per frame, its light probes are read in t
 drawn a few rows per frame. Its entities are still created in one frame (about 4 ms for 1000 to 1400 of them).
 `--deterministic` runs and scenes that replace the current one do everything at once.
 
-**Teleport.** `entity:teleport(position, { rotation, wait })` (C++ `engine.teleport`) moves an entity somewhere else in the
+**Teleport.** `entity:teleport(position, { rotation, wait })` (C++ `entity.teleport`) moves an entity somewhere else in the
 world (a bonfire warp, a door, a respawn) with no speed left from a fall. While a world streams, the game holds until the
 areas around the destination are loaded: the clock stops, the loading screen shows when it takes longer than its delay,
 and `onTeleported` is called when it is over (`engine.isTeleporting()` until then). A scene switch or Stop cancels it.

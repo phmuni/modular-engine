@@ -1,5 +1,5 @@
 #pragma once
-// What Engine::setRagdoll and entity:ragdoll are asked to do (see RagdollSystem).
+// What GameEntity::ragdoll and entity:ragdoll are asked to do (see RagdollSystem).
 
 #include <glm/glm.hpp>
 #include <optional>

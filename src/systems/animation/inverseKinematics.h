@@ -46,7 +46,7 @@ float smoothingFactor(float rate, float deltaTime);
 
 } // namespace InverseKinematics
 
-// What an entity's look-at is asked to do (Engine::lookAt, entity:lookAt)
+// What an entity's look-at is asked to do (GameEntity::lookAt, entity:lookAt)
 struct LookAtOptions {
   float weight = 1.0f;    // 0 to 1: how much of the turn it takes
   float maxAngle = 70.0f; // degrees the bones may turn in all, away from where the animation has them

@@ -98,7 +98,7 @@ public:
     EntityBuilder &withModel(std::string_view modelPath, glm::vec3 position, glm::vec3 rotation = glm::vec3(0.0f),
                              glm::vec3 scale = glm::vec3(1.0f), uint32_t shaderHandle = 0);
     EntityBuilder &withCollision(const glm::vec3 &scale, bool isStatic = false);
-    // A Collision box that hugs the model as placed (see Engine::fitCollisionToModel); needs withModel
+    // A Collision box that hugs the model as placed (see GameEntity::fitCollision); needs withModel
     EntityBuilder &withModelCollision(float fit = 1.0f, bool isStatic = false);
 
     template <typename T, typename... Args> EntityBuilder &withComponent(Args &&...args) {
@@ -214,27 +214,8 @@ public:
 
   Entity createEntity();
   EntityFactory entities();
-  // Removes an entity and all its components, unregistering its light or camera. Not while iterating the
-  // components of that entity's type (forEachComponent): collect the entities first, then destroy them.
-  void destroyEntity(Entity entity);
-  // Hierarchy (see components/parent.h). setParent keeps the child where it is in the world (parent -1: follows
-  // nothing any more) and returns false for a loop; attachToBone makes `child` follow a skeleton bone of `target` (or
-  // of the first animated model below it), snapping to the bone unless `options.keepWorld` is true; setLocalTransform
-  // places a child relative to its parent or bone (an entity without one: in the world).
-  bool setParent(Entity child, Entity parent);
-  bool attachToBone(Entity child, Entity target, std::string_view bone, const AttachOptions &options = {});
-  std::string getAttachedBone(Entity entity);
-  Entity getParent(Entity entity);
-  std::vector<Entity> getChildren(Entity entity);
+  // Places a child relative to its parent or bone (an entity without one: in the world)
   void setLocalTransform(Entity entity, const Transform &local);
-
-  // Whether the entity exists: handles of destroyed entities (or of a scene that loadScene replaced) do not
-  bool isAlive(Entity entity) const;
-  // Whether the game created the entity while it ran (a script's engine.create or spawn, an App's create): it is not
-  // part of the scene, so the editor's Save Scene leaves it out and Stop discards it (the game then starts over).
-  // What the editor makes (add, duplicate, paste, drop) and what loadScene reads are the scene's; the parts of a
-  // runtime prefab are runtime too. Undo and redo keep it. Not in the scene or prefab files.
-  bool isRuntime(Entity entity) const;
 
   // The game API: what Lua scripts do, for C++ games too. The Lua bindings only convert types and call these, so
   // the two languages stay the same (tools/check_api_parity.py fails the build when one gets ahead).
@@ -250,7 +231,6 @@ public:
   std::vector<GameEntity> findTagged(std::string_view tag);
   // Every entity with the component, named as GameEntity::has takes it ("Model", or a registered game component)
   std::vector<GameEntity> findWithComponent(std::string_view component);
-  bool hasComponent(Entity entity, std::string_view component);
   // An entity from a description: a model (or the engine's box, sphere, cylinder), color, physics body, script...
   GameEntity create(std::string_view name, const EntityDesc &desc = {});
   // A copy of a prefab file (an entity and its children, saved by the editor) at `position`, turned `rotation` degrees;
@@ -279,13 +259,6 @@ public:
   // name>.probe, or the probe's own bakedPath when it is an absolute path), setting its bakedPath: the scene changes,
   // so saving it keeps the path. Returns how many were baked. Writes nothing (0) while the editor is testing (Play).
   int bakeCubemaps();
-  // The same for one entity; false if it is not a probe, the capture failed or the file could not be written
-  bool bakeCubemap(Entity entity);
-  // Captures one probe again into memory only (no file is written, bakedPath stays): what a game does when something
-  // in the room changed. The result lasts until the scene is loaded again. False if the entity is not a probe.
-  bool refreshCubemap(Entity entity);
-  // Whether the probe's data (file or capture) is of another position, box or resolution than it has now
-  bool isCubemapStale(Entity entity);
   // Probes in use now (those with data, not hidden), and how many captures were made since the start
   int cubemapCount();
   int cubemapCaptures();
@@ -307,6 +280,7 @@ public:
   // allow entity builder to add components without exposing this publicly
   friend class EntityBuilder;
   friend class StreamingSystem;
+  friend class GameEntity;
   friend class GameGraphics;
   friend class GameSave;
   friend class GameStreaming;
@@ -344,41 +318,10 @@ public:
   // Lua scripts: entity scripts are Script components; scripts().runGameScript(path) adds one for the whole game
   ScriptSystem &scripts();
 
-  // Skeletal animation (glTF): plays a clip of the entity's model, fading over from the one playing for
-  // `fadeSeconds`; adds an Animator if it has none. Playing the clip already playing keeps it going.
-  // `rootMotion` makes the clip's root bone move the character instead of the mesh (README, "Root motion").
-  void playAnimation(Entity entity, std::string_view clip, float fadeSeconds = 0.2f, bool loop = true,
-                     const RootMotion &rootMotion = RootMotion());
-  // The clips of the entity's model, in file order (empty for a model without animations), and the names of the bones
-  // in its skeleton (or in the first animated model below it)
-  std::vector<std::string> getAnimationClips(Entity entity);
-  // Gives the entity's model the clips of another glTF file, of the same rig or of another humanoid
-  // (rendering/resources/clipSharing.h): all the entities of that model have them from then on. The options name the
-  // clip of a file with one, and say which bone is which where the names do not. The file is read here, so call it
-  // while loading; a model's `<model>.import.json` ("animations": [files]) does the same whenever the model is loaded,
-  // in the background. False when the model is not animated, or the file has no clip for it.
-  bool addAnimationClips(Entity entity, const std::string &file, const ClipSharing::Options &options = {});
   // Takes them out again, from every entity of the model (one playing such a clip stops where it cannot find it). False
   // when the file gave it none.
   bool removeAnimationClips(Entity entity, const std::string &file);
-  std::vector<std::string> getAnimationBones(Entity entity);
 
-  // Animation state machines (see components/animationStateMachine.h and the README): setAnimator gives the entity the
-  // machine in a JSON file (relative to assets/; adds an AnimationStateMachine and an Animator if needed) and starts it
-  // in its default state. A file that is missing or invalid is logged and the machine does nothing. An empty path
-  // removes the machine and leaves the Animator where it was. playAnimation on an entity with a machine takes the
-  // Animator over until the machine's next state change.
-  void setAnimator(Entity entity, std::string_view path);
-  // A parameter's value: a float, or a bool (true is 1). One the file does not declare is a warning and is ignored.
-  void setAnimationParam(Entity entity, std::string_view name, float value);
-  void setAnimationParam(Entity entity, std::string_view name, bool value);
-  // Raises a trigger parameter: the next transition that waits for it may fire, and uses it up
-  void triggerAnimation(Entity entity, std::string_view name);
-  // A parameter's value (0 for an unknown one)
-  float getAnimationParam(Entity entity, std::string_view name);
-  // The state its machine is in ("" without a machine or with a file that does not load). `layer` names one of the
-  // machine's layers; "" or "base" is the top-level states, and a name the file does not have gives "".
-  std::string getAnimationState(Entity entity, std::string_view layer = std::string_view());
   // Calls `listener` whenever a state machine moves to another state (not for its first, default state): the entity,
   // the names of the state it left and the one it entered, and the layer it happened in ("base" for the top-level
   // states). Lua scripts get onStateChanged(self, old, new, layer).
@@ -393,37 +336,6 @@ public:
   // Calls `listener` when an agent starts (true) or ends (false) its way over a NavLink: the agent and the link's
   // entity (which may be gone by the end). Lua scripts get onNavLink(self, link, "start" or "end").
   void onNavLink(std::function<void(const GameEntity &agent, const GameEntity &link, bool started)> listener);
-  // Whether a window of that name is open on the entity, in any layer: true from the Begin event until the End one (a
-  // listener told of the Begin sees true, one told of the End sees false)
-  bool inAnimationWindow(Entity entity, std::string_view name);
-  // Whether root motion (a state with "rootMotion", or play with it) moves the entity: it is the one animated, or the
-  // character that is moved by it. While it does, what scripts and agents set as the character's `move` is replaced.
-  bool rootMotionActive(Entity entity);
-  // What root motion moved the entity by in the last physics step, in world space (zero when it is not active)
-  glm::vec3 rootMotionDelta(Entity entity);
-  // Look-at (README, "Look-at"): the bones of the entity's skeleton (the model itself, or the first one under the
-  // entity) turn toward a point or toward another entity's position, after the animation, eased in and out. clearLookAt
-  // lets it go. `options.bones` empty: the humanoid's chest and head.
-  void lookAt(Entity entity, const glm::vec3 &target, const LookAtOptions &options = LookAtOptions());
-  void lookAtEntity(Entity entity, Entity target, const LookAtOptions &options = LookAtOptions());
-  void clearLookAt(Entity entity);
-  // Whether it is turning toward something now (not while easing out)
-  bool isLookingAt(Entity entity);
-  // Ragdoll (README, "Ragdoll"): `on` makes the character (the entity with the CharacterController, its model, or a
-  // parent of them) go limp and fall by physics, with `options.impulse` as a push; off blends back to the animation
-  // over `options.blendBack` seconds, the character standing where the hips ended. False when the entity has no skinned
-  // humanoid model. isRagdoll: the bodies are there (not while blending back).
-  bool setRagdoll(Entity entity, bool on, const RagdollOptions &options = RagdollOptions());
-  bool isRagdoll(Entity entity);
-  // The ragdoll settings of an entity (components/ragdoll.h), added or updated, and removed
-  void setRagdollSettings(Entity entity, const RagdollSettings &settings);
-  void removeRagdollSettings(Entity entity);
-  // Spring bones (components/springBones.h, README "Spring bones"): adds or updates the component (adding an Animator
-  // if needed so its rest pose is simulated), removes it, or snaps every chain back to the animated pose on the next
-  // update.
-  void setSpringBones(Entity entity, const SpringBones &springs);
-  void removeSpringBones(Entity entity);
-  void resetSpringBones(Entity entity);
   // Bodies that started touching during the last update, one of them with component A and the other with B (each
   // pair once, A's first), e.g. forEachContact<Player, Coin>
   template <typename A, typename B, typename Fn> void forEachContact(Fn &&fn) {
@@ -471,8 +383,6 @@ public:
   std::optional<RayHit> raycastBoxes(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance) {
     return raycastBoxes(origin, direction, maxDistance, [this](Entity entity) { return has<T>(entity); });
   }
-  // Whether `viewer` sees `target` (see GameEntity::canSee, which is how a game asks)
-  bool canSee(Entity viewer, Entity target, const SightOptions &options = {});
   // Picking: the ray from the active camera through a point of the game view (the window's coordinates, like mouse
   // positions; in the editor, measured from the corner of its Game panel), and the nearest model it hits, e.g.
   // pickModel(engine.input().getMousePosition())
@@ -502,22 +412,6 @@ public:
   bool removeDecal(int id);
   void clearDecals();
   int decalCount();
-
-  // Sets the entity's Collision box (adding one if needed) to its model's bounds, as rotated and scaled by its
-  // Transform. `fit` scales the box around its center: below 1 for forgiving hitboxes, above 1 for generous ones.
-  // Call it again after changing the rotation or scale a lot; the box itself does not rotate.
-  void fitCollisionToModel(Entity entity, float fit = 1.0f, bool isStatic = false);
-  // Whether these two entities' boxes overlap now
-  bool isColliding(Entity a, Entity b);
-
-  // Weapon hitboxes (see components/hitbox.h): a capsule along the entity (fitted to its Model when endpoints are not
-  // given) that sweeps through the physics world while `active` is true, hitting each target at most once per swing.
-  void setHitbox(Entity entity, const HitboxOptions &options = {});
-  void removeHitbox(Entity entity);
-  bool hasHitbox(Entity entity);
-  void fitHitboxToModel(Entity entity);
-  std::vector<RayHit> sweepHitbox(Entity entity, bool active = true);
-  void resetHitbox(Entity entity);
 
   // Entity creation utilities
   Entity createCameraEntity(std::string_view name, glm::vec3 position, float yaw = 0.0f, float pitch = 0.0f,
@@ -611,18 +505,6 @@ public:
   // applies at once. Editor only (the Scene section and the World window edit it); it is not bound to Lua.
   SceneWorld sceneWorld(std::string_view path) const;
   bool setSceneWorld(std::string_view path, const SceneWorld &world, bool recordUndo = true);
-  // Moves an entity somewhere else in the world (a bonfire warp, a door to another area, a respawn): its position (and
-  // rotation, if given) and no velocity left. While a world streams, the game then holds until the areas around the
-  // destination are loaded (the areas within their load distance of it, whatever the streaming focus is): the game
-  // clock stops (scripts run with a delta of 0, nothing falls), the loading screen shows when that takes longer than
-  // its delay, and onTeleported is called when it is over. Without streaming (or with waitForAreas off, or in the
-  // editor's frozen game) the move is all, and onTeleported is called in the same frame. A teleport while one waits
-  // replaces it (the replaced one's onTeleported is called then; the same entity sent again hears only the last). A
-  // scene switch or the editor's Stop drops a waiting teleport without a call. `position` is as Transform::position: in
-  // the parent's space for a child (warned), so teleport the root. False if the entity does not exist. Lua:
-  // entity:teleport(position, {rotation, wait}); the entity's script gets onTeleported(self) and the game script
-  // onTeleported(entity).
-  bool teleport(Entity entity, const glm::vec3 &position, const TeleportOptions &options = {});
   // Whether a teleport is waiting for its areas
   bool isTeleporting() const { return m_teleportEntity != -1; }
   void onTeleported(std::function<void(Entity)> listener);
@@ -891,34 +773,26 @@ public:
   void setFullscreen(bool enabled);
   bool isFullscreen();
 
-  // Material utilities
-  // `submesh` of -1 applies to every submesh of the entity.
-  void setEmission(Entity entity, glm::vec3 color, float strength, int submesh = -1);
-  void setTexture(Entity entity, TextureSlot slot, std::string_view path, int submesh = -1);
-  void setMetallic(Entity entity, float metallic, int submesh = -1);
-  void setRoughness(Entity entity, float roughness, int submesh = -1);
-  void setUnlit(Entity entity, bool unlit, int submesh = -1);
-  void setScreenReflections(Entity entity, bool enabled, int submesh = -1);
-  void setRefraction(Entity entity, float refraction, int submesh = -1);
-  void setHeightScale(Entity entity, float scale, int submesh = -1);
-  void setSolidColor(Entity entity, glm::vec3 color, int submesh = -1);
-  void setPartVisible(Entity entity, bool visible, int submesh = -1);
-  bool isPartVisible(Entity entity, int submesh = -1);
-
-  // Same, addressing a part by name (an OBJ object/group or glTF node); logs a warning if there is none
-  void setEmission(Entity entity, glm::vec3 color, float strength, std::string_view part);
-  void setTexture(Entity entity, TextureSlot slot, std::string_view path, std::string_view part);
-  void setMetallic(Entity entity, float metallic, std::string_view part);
-  void setRoughness(Entity entity, float roughness, std::string_view part);
-  void setUnlit(Entity entity, bool unlit, std::string_view part);
-  void setScreenReflections(Entity entity, bool enabled, std::string_view part);
-  void setRefraction(Entity entity, float refraction, std::string_view part);
-  void setHeightScale(Entity entity, float scale, std::string_view part);
-  void setSolidColor(Entity entity, glm::vec3 color, std::string_view part);
-  void setPartVisible(Entity entity, bool visible, std::string_view part);
-  bool isPartVisible(Entity entity, std::string_view part);
-
 private:
+  // GameEntity::teleport, bakeCubemap and refreshCubemap
+  // The same for one entity; false if it is not a probe, the capture failed or the file could not be written
+  bool bakeCubemap(Entity entity);
+  // Captures one probe again into memory only (no file is written, bakedPath stays): what a game does when something
+  // in the room changed. The result lasts until the scene is loaded again. False if the entity is not a probe.
+  bool refreshCubemap(Entity entity);
+  // Moves an entity somewhere else in the world (a bonfire warp, a door to another area, a respawn): its position (and
+  // rotation, if given) and no velocity left. While a world streams, the game then holds until the areas around the
+  // destination are loaded (the areas within their load distance of it, whatever the streaming focus is): the game
+  // clock stops (scripts run with a delta of 0, nothing falls), the loading screen shows when that takes longer than
+  // its delay, and onTeleported is called when it is over. Without streaming (or with waitForAreas off, or in the
+  // editor's frozen game) the move is all, and onTeleported is called in the same frame. A teleport while one waits
+  // replaces it (the replaced one's onTeleported is called then; the same entity sent again hears only the last). A
+  // scene switch or the editor's Stop drops a waiting teleport without a call. `position` is as Transform::position: in
+  // the parent's space for a child (warned), so teleport the root. False if the entity does not exist. Lua:
+  // entity:teleport(position, {rotation, wait}); the entity's script gets onTeleported(self) and the game script
+  // onTeleported(entity).
+  bool teleport(Entity entity, const glm::vec3 &position, const TeleportOptions &options = {});
+
   // A teleport (see teleport): the entity moved, waiting for its areas (-1: none); finished in updateTeleport, each
   // frame after streaming, or at once when there is nothing to wait for
   Entity m_teleportEntity = -1;
@@ -1141,10 +1015,6 @@ private:
   // game runs, never in the editor's Editing
   void applySavedProgress(int scene = -1);
   int m_playSlot = 0; // the save slot in use at Play, back at Stop
-  // sweepHitbox's hurtboxes (RagdollSettings::hurtboxes): drops the hits of characters that have them from `hits` and
-  // adds the ones the blade, from its old pose to its new one, makes on their bones' capsules
-  void hurtboxHits(std::vector<RayHit> &hits, const glm::vec3 &fromStart, const glm::vec3 &fromTip,
-                   const glm::vec3 &toStart, const glm::vec3 &toTip, float radius, const QueryOptions &query);
   bool m_screenshotKeyDown = false;
   bool m_quitRequested = false;
   bool m_cursorVisible = true;
@@ -1199,3 +1069,5 @@ private:
   bool m_inLiveFrame = false;
   std::exception_ptr m_liveFrameError; // thrown in the watch, which SDL's C code must not unwind through
 };
+
+template <typename T> T &GameEntity::system() const { return m_engine->getSystemManager().getSystem<T>(); }

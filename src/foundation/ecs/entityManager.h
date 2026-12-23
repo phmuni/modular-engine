@@ -126,7 +126,7 @@ public:
 private:
   Entity m_nextEntity = 0;
   std::unordered_set<Entity> m_activeEntities;
-  // Entities the game made while it ran (see Engine::isRuntime); the rest belong to the scene or Game layer. Copied
+  // Entities the game made while it ran (see GameEntity::isRuntime); the rest belong to the scene or Game layer. Copied
   // with the manager, so undo and redo keep who is who.
   std::unordered_set<Entity> m_runtimeEntities;
   bool m_creatingRuntime = true; // not part of what restore() puts back: it says who is creating now

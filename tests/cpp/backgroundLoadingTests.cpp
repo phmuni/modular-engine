@@ -188,7 +188,7 @@ TEST_CASE(scene_collision_shapes_are_built_before_its_bodies) {
     CHECK_EQ(physicsOf(engine).shapeBuildCount(), *built + 1);
     CHECK_EQ(physicsOf(engine).sharedShapeCount(), size_t(5));
     for (const char *name : {"Block", "Same", "Mirrored"})
-      engine.destroyEntity(engine.find(name).id());
+      engine.entity(engine.find(name).id()).destroy();
   });
   steps.step(200, [&engine] { CHECK_EQ(physicsOf(engine).sharedShapeCount(), size_t(2)); }); // those in use
 }
@@ -233,7 +233,7 @@ TEST_CASE(lightmaps_read_ahead_and_the_layers_they_leave) {
         Corners({{1000, 1000}, {1001, 1001}, {1002, 1002}, {1003, 1003}, {2000, 2000}, {2001, 2001}}));
 
   // One goes: its layers wait for the next, which here has bigger pages, so the array grows sideways with B in it
-  engine.destroyEntity(first);
+  engine.entity(first).destroy();
   update();
   CHECK_EQ(maps.layerCount(), 6);
   maps.preload(big);
@@ -270,7 +270,7 @@ TEST_CASE(lightmaps_read_ahead_and_the_layers_they_leave) {
   now = cornersOf(maps.texture(), 16);
   CHECK(now[6].first == 1000 && now[9].second == 1003 && now[4].first == 2000);
   for (Entity entity : {second, third, broken, engine.find("A again").id()})
-    engine.destroyEntity(entity);
+    engine.entity(entity).destroy();
   update();
   CHECK_EQ(maps.layerCount(), 0);
   CHECK(maps.empty());
@@ -480,7 +480,7 @@ TEST_CASE(closed_scene_keeps_what_the_game_uses_or_may_bring_back) {
   });
   steps.step(4, [&engine, f, before, thrown] {
     CHECK_EQ(resourcesOf(engine).getMeshCount(), *before + 1);
-    engine.destroyEntity(*thrown);
+    engine.entity(*thrown).destroy();
     engine.loadSceneAdditive(f.area);
   });
   steps.step(4, [&engine, f] { engine.unloadScene(f.area); });

@@ -81,9 +81,9 @@ public:
 
     // An animated model plays its first clip; keys 1 to 9 switch between its clips
     m_model = model;
-    m_clips = engine.getAnimationClips(model);
+    m_clips = engine.entity(model).clips();
     if (!m_clips.empty()) {
-      engine.playAnimation(model, m_clips.front(), 0.0f);
+      engine.entity(model).play(m_clips.front(), 0.0f);
       std::string list;
       for (size_t i = 0; i < m_clips.size(); ++i)
         list += (i ? ", " : "") + std::to_string(i + 1) + " " + m_clips[i];
@@ -112,7 +112,7 @@ public:
   void update(Engine &engine, float deltaTime) override {
     for (size_t i = 0; i < m_clips.size() && i < 9; ++i)
       if (engine.input().wasKeyPressed(static_cast<SDL_Scancode>(SDL_SCANCODE_1 + i)))
-        engine.playAnimation(m_model, m_clips[i], 0.3f);
+        engine.entity(m_model).play(m_clips[i], 0.3f);
     // The orbit steps aside while the free camera is on (Settings), and picks up again when it is turned off
     if (!sceneReplaced && !engine.isToggled(Toggle::FreeCamera))
       updateCamera(engine, deltaTime);

@@ -97,7 +97,7 @@ TEST_CASE(entity_create_options) {
   CHECK(crate.has("Collision"));
   const Collision &box = engine.get<Collision>(crate.id());
   CHECK_NEAR(box.max.x - box.min.x, 2.0f, 0.05f);
-  CHECK(engine.isColliding(crate.id(), engine.create("Overlapping", Desc("box").at(0.5f, 0, 5).collision()).id()));
+  CHECK(crate.isTouching(engine.entity(engine.create("Overlapping", Desc("box").at(0.5f, 0, 5).collision()).id())));
 
   // Color, emission, a character and tags
   GameEntity red = engine.create("Red", Desc("box").color(1, 0, 0).tags({"enemy", "red"}));

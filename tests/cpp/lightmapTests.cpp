@@ -235,7 +235,7 @@ TEST_CASE(light_probes_hold_the_baked_lights_direct_light) {
     CHECK_EQ(engine.bakeLighting(), 2);
     const float whole = light();
     // Without a lightmap a baked light stays a real-time one, so the probes must not have it
-    engine.destroyEntity(engine.find("Lightmap").id());
+    engine.entity(engine.find("Lightmap").id()).destroy();
     CHECK_EQ(engine.bakeLighting(), 1);
     const float without = light();
     printf("[lightmap probes] mixed %.2f, baked %.2f, baked with no lightmap %.2f\n", bounce, whole, without);
@@ -435,7 +435,7 @@ TEST_CASE(lightmap_files_scenes_and_staleness) {
   steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene to load", 300);
   steps.step(3, [&engine]() {
     CHECK_EQ(mapsOf(engine).surfaceCount(), 2);
-    CHECK(engine.hasComponent(engine.find("Lightmap").id(), "Lightmap"));
+    CHECK(engine.entity(engine.find("Lightmap").id()).has("Lightmap"));
     CHECK_NEAR(engine.get<Model>(engine.find("Small").id()).lightmapScale, 0.0f, 1e-6f);
     CHECK(engine.get<Light>(engine.find("Lamp").id()).mode == LightMode::Baked);
     CHECK_EQ(engine.getSystemManager().getSystem<LightSystem>().visibleLightCount(), 0);

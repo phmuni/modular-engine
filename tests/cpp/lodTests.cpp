@@ -463,7 +463,7 @@ TEST_CASE(lod_a_far_skinned_model_keeps_its_pose) {
     engine.graphics().setSkyColor(glm::vec3(0.0f, 0.0f, 0.0f));
     engine.graphics().setLodBias(0.0f);
     *knight = engine.create("Knight", Desc(kKnight).at(0, -1.0f, -14.0f));
-    engine.playAnimation(knight->id(), "Walking_A", 0.0f);
+    engine.entity(knight->id()).play("Walking_A", 0.0f);
     Animator &animator = engine.get<Animator>(knight->id());
     animator.time = 0.3f;
     animator.speed = 0.0f;
@@ -473,7 +473,7 @@ TEST_CASE(lod_a_far_skinned_model_keeps_its_pose) {
   steps.step(0, [&engine]() { engine.graphics().setLodBias(RenderSystem::kMaxLodBias); });
   shootMask(steps, engine, dir + "/walkCoarse.bmp", walkCoarse);
   steps.step(0, [&engine, knight]() {
-    engine.playAnimation(knight->id(), "1H_Melee_Attack_Chop", 0.0f);
+    engine.entity(knight->id()).play("1H_Melee_Attack_Chop", 0.0f);
     Animator &animator = engine.get<Animator>(knight->id());
     animator.time = 0.5f;
     animator.speed = 0.0f;

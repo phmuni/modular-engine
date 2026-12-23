@@ -218,7 +218,7 @@ void GameTween::tick(float deltaTime) {
     if (it == m_items.end())
       continue;
     const std::shared_ptr<Item> item = *it; // kept alive while its callback runs
-    if (item->owner != -1 && !m_engine.isAlive(item->owner)) {
+    if (item->owner != -1 && !m_engine.entity(item->owner).valid()) {
       remove(id);
       continue;
     }

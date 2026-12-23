@@ -116,7 +116,7 @@ void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
     if (settings)
       *settings = shown;
     else
-      engine.setRagdollSettings(target, shown);
+      engine.entity(target).setRagdollSettings(shown);
   };
   char assetText[256] = {};
   std::snprintf(assetText, sizeof assetText, "%s", shown.asset.c_str());
@@ -153,7 +153,7 @@ void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
   if (settings) {
     if (ImGui::SmallButton("Reset##ragdollSettings")) {
       engine.beginCheckpoint();
-      engine.removeRagdollSettings(owner);
+      engine.entity(owner).removeRagdollSettings();
       engine.endCheckpoint();
       return;
     }
@@ -164,13 +164,13 @@ void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
   // Go limp / Get up: play only, the bodies are made in the physics world of a running game. Get up blends back with
   // the character's get-up blend above.
   const bool playing = !engine.isFrozen();
-  const bool limp = engine.isRagdoll(entity);
+  const bool limp = engine.entity(entity).isRagdoll();
   ImGui::BeginDisabled(!playing);
   if (limp) {
     if (ImGui::Button("Get up##ragdoll"))
-      engine.setRagdoll(entity, false, RagdollOptions{glm::vec3(0.0f), std::nullopt, shown.blendBack});
+      engine.entity(entity).ragdoll(false, RagdollOptions{glm::vec3(0.0f), std::nullopt, shown.blendBack});
   } else if (ImGui::Button("Go limp##ragdoll")) {
-    engine.setRagdoll(entity, true, RagdollOptions());
+    engine.entity(entity).ragdoll(true, RagdollOptions());
   }
   ImGui::EndDisabled();
   if (!playing && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))

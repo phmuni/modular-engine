@@ -107,7 +107,7 @@ void EditorUISystem::drawCubemap(Engine &engine, Entity entity, Cubemap &probe) 
     ImGui::SetTooltip("Size of a face of the capture; the stored reflections are 128 across whatever this is");
 
   ImGui::Separator();
-  const bool stale = engine.isCubemapStale(entity);
+  const bool stale = engine.entity(entity).isCubemapStale();
   if (probe.bakedPath.empty())
     ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f), "Not baked: captured when the scene loads");
   else if (stale)
@@ -119,7 +119,7 @@ void EditorUISystem::drawCubemap(Engine &engine, Entity entity, Cubemap &probe) 
   if (testing)
     ImGui::BeginDisabled();
   if (ImGui::Button("Bake##probe"))
-    engine.bakeCubemap(entity);
+    engine.entity(entity).bakeCubemap();
   if (testing)
     ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
@@ -128,7 +128,7 @@ void EditorUISystem::drawCubemap(Engine &engine, Entity entity, Cubemap &probe) 
                                       "save the scene to keep the path");
   ImGui::SameLine();
   if (ImGui::Button("Capture (no file)##probe"))
-    engine.refreshCubemap(entity);
+    engine.entity(entity).refreshCubemap();
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Captures it again into memory only, to preview; the baked file is not touched");
 }

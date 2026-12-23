@@ -121,7 +121,7 @@ TEST_CASE(spread_cubemaps_come_one_at_a_time_and_keep_their_cubes) {
 
   // One goes: nothing is sent again. Another comes: into its place.
   int sent = maps.uploadCount();
-  engine.destroyEntity(b);
+  engine.entity(b).destroy();
   maps.update(components);
   CHECK_EQ(maps.layerCount(), 2);
   CHECK_EQ(maps.uploadCount(), sent);
@@ -150,7 +150,7 @@ TEST_CASE(spread_cubemaps_come_one_at_a_time_and_keep_their_cubes) {
   engine.getComponentManager().removeComponent<Hidden>(a);
   const Entity brief = add(7);
   maps.update(components);
-  engine.destroyEntity(brief);
+  engine.entity(brief).destroy();
   CHECK(settle());
   CHECK_EQ(maps.layerCount(), 5);
 
@@ -167,16 +167,16 @@ TEST_CASE(spread_cubemaps_come_one_at_a_time_and_keep_their_cubes) {
   maps.update(components);
   CHECK(settle());
   CHECK(maps.takePendingCaptures() == std::vector<Entity>{cleared} || maps.data(cleared) != nullptr);
-  engine.destroyEntity(cleared);
+  engine.entity(cleared).destroy();
 
   // Not spread any more, with a bigger array half filled: all at once, and no room kept
   const Entity extra = add(11), another = add(12);
   maps.update(components);
   maps.update(components);
   maps.setSpread(false);
-  engine.destroyEntity(extra);
-  engine.destroyEntity(another);
-  engine.destroyEntity(c);
+  engine.entity(extra).destroy();
+  engine.entity(another).destroy();
+  engine.entity(c).destroy();
   add(9);
   maps.update(components);
   CHECK_EQ(maps.waitingCount(), 0);
@@ -280,7 +280,7 @@ TEST_CASE(spread_light_probes_are_read_on_another_thread) {
   CHECK_EQ(probes.volumeCount(), 0);
   engine.get<LightProbeVolume>(entity).bakedPath = dir + "/a.lightprobes";
   probes.update(engine.getComponentManager());
-  engine.destroyEntity(entity); // while it is read
+  engine.entity(entity).destroy(); // while it is read
   CHECK(settle());
   CHECK_EQ(probes.volumeCount(), 0);
   probes.shutdown();
@@ -376,7 +376,7 @@ TEST_CASE(navigation_tiles_made_on_another_thread_are_the_same) {
     const Entity wall = engine.find("Wall").id();
     CHECK(navigation.queueRebuild(low, high));
     navigation.update(true);
-    engine.destroyEntity(wall);
+    engine.entity(wall).destroy();
     CHECK(navigation.rebuild(low, high));
     CHECK(navigation.isWalkable(glm::vec3(0, 0.05f, 0)));
     CHECK(waitFor([&] {

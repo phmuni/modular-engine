@@ -30,8 +30,8 @@ Entity named(Engine &engine, Entity root, const std::string &name) {
     const Name *entityName = engine.tryGet<Name>(pending[i]);
     if (entityName && entityName->name == name)
       return pending[i];
-    for (Entity child : engine.getChildren(pending[i]))
-      pending.push_back(child);
+    for (const GameEntity &child : engine.entity(pending[i]).children())
+      pending.push_back(child.id());
   }
   return -1;
 }
@@ -93,7 +93,7 @@ Files makeHouse(Engine &engine, const std::string &name) {
   GameEntity wall = engine.create("Wall", Desc("box").at(0, 0, 3));
   CHECK(wall.setParent(house));
   engine.get<Transform>(inner).position = glm::vec3(2, 0, 0);
-  CHECK(engine.setParent(inner, house.id()));
+  CHECK(engine.entity(inner).setParent(house));
   CHECK(serializer.applyInstance(house.id(), files.house));
   house.destroy(); // takes its children, the door instance too
   return files;
@@ -123,7 +123,7 @@ TEST_CASE(nested_prefab_is_saved_as_a_reference) {
   const Entity handle = named(engine, top, "Handle");
   CHECK(door != -1);
   CHECK(handle != -1);
-  CHECK_EQ(engine.getParent(handle), door);
+  CHECK_EQ(engine.entity(handle).parent().id(), door);
   CHECK_EQ(serializer.instanceRoot(handle), door);
   CHECK_EQ(serializer.instanceRoot(door), door);
   CHECK_EQ(serializer.instanceRoot(named(engine, top, "Wall")), top);
@@ -447,7 +447,7 @@ TEST_CASE(nested_prefab_cycles_are_refused) {
   auto &serializer = engine.getSceneSerializer();
   const Entity a = serializer.instantiate(files.house)[0];
   const Entity inner = serializer.instantiate(files.house)[0];
-  CHECK(engine.setParent(inner, named(engine, a, "Wall")));
+  CHECK(engine.entity(inner).setParent(engine.entity(named(engine, a, "Wall"))));
   const std::string before = readText(files.house);
   CHECK(!serializer.applyInstance(a));
   CHECK(!serializer.savePrefab(a, files.house));
@@ -457,7 +457,7 @@ TEST_CASE(nested_prefab_cycles_are_refused) {
   const Entity top = serializer.instantiate(files.house)[0];
   const Entity door = named(engine, top, "Door");
   const Entity extra = serializer.instantiate(files.house)[0];
-  CHECK(engine.setParent(extra, door));
+  CHECK(engine.entity(extra).setParent(engine.entity(door)));
   const std::string doorBefore = readText(files.door);
   CHECK(!serializer.applyInstance(door));
   CHECK_EQ(readText(files.door), doorBefore);

@@ -28,10 +28,12 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <vector>
 
 class Engine;
+enum class TextureSlot;
 struct Transform;
 struct Light;
 struct ParticleEmitter;
@@ -57,7 +59,10 @@ public:
   Entity id() const { return m_id; }
   // Whether the entity exists now (not destroyed, not replaced by a scene load)
   bool valid() const;
-  // Whether the game created it while it ran (Engine::isRuntime): not saved with the scene, gone on Stop
+  // Whether the game created it while it ran (a script's engine.create or spawn, an App's create): it is not
+  // part of the scene, so the editor's Save Scene leaves it out and Stop discards it (the game then starts over).
+  // What the editor makes (add, duplicate, paste, drop) and what loadScene reads are the scene's; the parts of a
+  // runtime prefab are runtime too. Undo and redo keep it. Not in the scene or prefab files.
   bool isRuntime() const;
   explicit operator bool() const { return valid(); }
   friend bool operator==(const GameEntity &a, const GameEntity &b) { return a.m_id == b.m_id; }
@@ -108,7 +113,7 @@ public:
   // "Animator", "AnimationStateMachine", "Script", "Transform", "AudioSource", "Skybox", "Collision",
   // "ParticleEmitter", "Trail", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent", "NavLink", "Hitbox", "Parent") or a
   // game component registered with Engine::registerComponent, by its name
-  bool has(const std::string &component) const;
+  bool has(std::string_view component) const;
 
   // Tags (see components/tags.h): labels to find groups of entities by (Engine::findTagged). Each tag is kept once, an
   // empty one is ignored, and the entity's last tag removed takes the Tags component with it.
@@ -128,7 +133,8 @@ public:
   glm::vec3 forward() const;
   glm::vec3 right() const;
 
-  // Removes the entity and all its components
+  // Removes the entity and all its components, unregistering its light or camera. Not while iterating the components of
+  // that entity's type (forEachComponent): collect the entities first, then destroy them.
   void destroy();
 
   // Hierarchy (see components/parent.h): an empty or invalid handle as parent frees it
@@ -161,6 +167,8 @@ public:
   // (R: white high); path relative to assets/ like every asset path
   void setTexture(const std::string &slot, const std::string &path, int submesh = -1);
   void setTexture(const std::string &slot, const std::string &path, const std::string &part);
+  void setTexture(TextureSlot slot, const std::string &path, int submesh = -1);
+  void setTexture(TextureSlot slot, const std::string &path, const std::string &part);
   // PBR material values, 0 to 1 (they multiply the metallicRoughness texture, when there is one)
   void setMetallic(float metallic, int submesh = -1);
   void setMetallic(float metallic, const std::string &part);
@@ -178,9 +186,10 @@ public:
   void setHeightScale(float scale, const std::string &part);
 
   // Sets its Collision box (adding one if needed) to its model's bounds, as rotated and scaled now; `fit` scales the
-  // box around its center (see Engine::fitCollisionToModel). Call it again after changing the rotation or scale a lot.
+  // box around its center below 1 for forgiving hitboxes, above 1 for generous
+  // ones. Call it again after changing the rotation or scale a lot; the box itself does not rotate.
   void fitCollision(float fit = 1.0f, bool isStatic = false);
-  // Whether its Collision box overlaps the other's now (see Engine::isColliding)
+  // Whether its Collision box overlaps the other's now
   bool isTouching(const GameEntity &other) const;
 
   // Weapon hitbox (see components/hitbox.h): a capsule along the entity (fitted to its Model when endpoints are left
@@ -222,8 +231,10 @@ public:
   std::optional<ShaderValue> shaderParam(const std::string &name, int submesh = 0) const;
   std::optional<ShaderValue> shaderParam(const std::string &name, const std::string &part) const;
 
-  // Cubemap (Cubemap component): bakeCubemap captures it and writes its file, refreshCubemap
-  // captures it again into memory only, isCubemapStale says whether it was moved or resized since (see Engine)
+  // Cubemap (Cubemap component): bakeCubemap captures it and writes its file (Engine::bakeCubemaps does all of them);
+  // refreshCubemap captures it again into memory only (what a game does when something in the room changed), until the
+  // scene is loaded again. Both are false if it is not a probe or the capture failed. isCubemapStale: its data is of
+  // another position, box or resolution than it has now.
   bool bakeCubemap();
   bool refreshCubemap();
   bool isCubemapStale() const;
@@ -308,7 +319,11 @@ public:
   void play(const std::string &clip, float fadeSeconds = kDefaultFade, bool loop = true,
             const RootMotion &rootMotion = RootMotion());
   std::vector<std::string> clips() const;
-  // The clips of another file, for its model (see Engine::addAnimationClips)
+  // Gives its model the clips of another glTF file, of the same rig or of another humanoid
+  // (rendering/resources/clipSharing.h): all the entities of that model have them from then on. The options name the
+  // clip of a file with one, and say which bone is which where the names do not. The file is read here, so call it
+  // while loading; a model's `<model>.import.json` ("animations": [files]) does the same whenever the model is loaded,
+  // in the background. False when the model is not animated, or the file has no clip for it.
   bool addClips(const std::string &file, const ClipSharing::Options &options = {});
   // Animation state machine: its definition file (relative to assets/; see the README), parameters, triggers and
   // state. setAnimator("") removes it. A manual play() takes the Animator over until the machine's next state change.
@@ -348,7 +363,17 @@ public:
   // to.
   bool ragdoll(bool on, const RagdollOptions &options = RagdollOptions());
   bool isRagdoll() const;
-  // Sends it somewhere else in the world, waiting for the areas there when a world streams (see Engine::teleport)
+  // Moves it somewhere else in the world (a bonfire warp, a door to another area, a respawn): its position (and
+  // rotation, if given) and no velocity left. While a world streams, the game then holds until the areas around the
+  // destination are loaded (the areas within their load distance of it, whatever the streaming focus is): the game
+  // clock stops (scripts run with a delta of 0, nothing falls), the loading screen shows when that takes longer than
+  // its delay, and Engine::onTeleported is called when it is over. Without streaming (or with waitForAreas off, or in
+  // the editor's frozen game) the move is all, and onTeleported is called in the same frame. A teleport while one waits
+  // replaces it (the replaced one's onTeleported is called then; the same entity sent again hears only the last). A
+  // scene switch or the editor's Stop drops a waiting teleport without a call. `position` is as Transform::position: in
+  // the parent's space for a child (warned), so teleport the root. False if the entity does not exist. Lua:
+  // entity:teleport(position, {rotation, wait}); the entity's script gets onTeleported(self) and the game script
+  // onTeleported(entity).
   bool teleport(const glm::vec3 &position, const TeleportOptions &options = TeleportOptions());
   // The character's ragdoll settings (components/ragdoll.h): adds or updates the component, or removes it. Without
   // it a humanoid still goes limp, with the defaults.
@@ -379,6 +404,11 @@ public:
   uint32_t sound(const std::string &path, float volume = 1.0f, float pitch = 1.0f);
 
 private:
+  template <typename T> T &system() const; // in engine.h
+  bool hasModel() const;
+  int partNamed(const std::string &part) const; // the submesh, -1 (with a warning) when there is none
+  Entity animatedModel() const;                 // itself or the first one below it with a skeleton, -1 for none
+
   Engine *m_engine = nullptr;
   Entity m_id = -1;
 };
@@ -412,7 +442,7 @@ struct EntityDesc {
   std::optional<BodyType> body; // a physics body, shaped by `shape` (see RigidBody) and `mass` (dynamic only)
   BodyShape shape = BodyShape::Box;
   float mass = 0.0f;
-  bool collision = false;                 // a Collision box that hugs the model (see Engine::fitCollisionToModel)
+  bool collision = false;                 // a Collision box that hugs the model (see GameEntity::fitCollision)
   std::optional<HitboxOptions> hitbox;    // a swept weapon capsule (see GameEntity::setHitbox)
   std::optional<RagdollSettings> ragdoll; // ragdoll settings for a humanoid (see GameEntity::setRagdollSettings)
   std::optional<SpringBones> springBones; // spring bone chains and colliders (see GameEntity::setSpringBones)

@@ -161,7 +161,7 @@ public:
   };
   void forEachAgent(const std::function<void(const AgentView &)> &visit) const;
 
-  // Sight checks made lately (Engine::canSee notes each), for drawing the vision cones: from the eye, facing
+  // Sight checks made lately (GameEntity::canSee notes each), for drawing the vision cones: from the eye, facing
   // `forward`, `range` far and `angle` degrees wide, and whether the target was seen. Kept for half a second of game
   // time.
   struct SightView {

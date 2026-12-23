@@ -1,5 +1,5 @@
 #pragma once
-// Engine::teleport's options (also GameEntity::teleport and Lua entity:teleport)
+// GameEntity::teleport's options (also GameEntity::teleport and Lua entity:teleport)
 
 #include <glm/glm.hpp>
 #include <optional>

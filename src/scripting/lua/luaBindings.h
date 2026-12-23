@@ -112,7 +112,7 @@ private:
   std::function<void()> callback(sol::protected_function handler, std::string where);
   // Runs `body` as the entity script that handed the callback over (not at all once that entity is gone)
   template <typename Body> void asOwner(Entity owner, Body &&body) {
-    if (owner != -1 && !engine.isAlive(owner))
+    if (owner != -1 && !engine.entity(owner).valid())
       return;
     ScriptOwnership::Scope scope(ownership(), owner);
     body();

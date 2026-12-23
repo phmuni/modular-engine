@@ -763,8 +763,8 @@ void stroke(Engine &engine, testing::Steps &steps, const glm::vec3 &from, const 
 std::vector<GameEntity> scattered(Engine &engine) {
   std::vector<GameEntity> found;
   for (const GameEntity &group : engine.findTagged("scatter"))
-    for (Entity child : engine.getChildren(group.id()))
-      found.push_back(engine.entity(child));
+    for (const GameEntity &child : group.children())
+      found.push_back(child);
   return found;
 }
 } // namespace

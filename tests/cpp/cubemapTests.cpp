@@ -114,9 +114,9 @@ TEST_CASE(cubemap_in_a_dark_room_darkens_a_metal_sphere) {
   steps.step(0, [&engine]() {
     CHECK_EQ(engine.cubemapCount(), 1);
     CHECK_EQ(engine.cubemapCaptures(), 1);
-    CHECK(!engine.isCubemapStale(engine.find("Probe").id()));
+    CHECK(!engine.entity(engine.find("Probe").id()).isCubemapStale());
     CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
-    engine.destroyEntity(engine.find("Probe").id());
+    engine.entity(engine.find("Probe").id()).destroy();
   });
   shoot(engine, steps, dir, "removed", shots); // 2: and bright again once it is gone
   steps.step(0, [&engine, shots]() {
@@ -168,7 +168,7 @@ TEST_CASE(cubemap_blends_with_the_sky_at_its_box_edge) {
   shoot(engine, steps, dir, "half", shots); // 1: about half probe, half sky
   steps.step(0, [&engine]() { engine.get<Cubemap>(engine.find("Probe").id()).blendDistance = 40.0f; });
   shoot(engine, steps, dir, "faint", shots); // 2: almost none of it
-  steps.step(0, [&engine]() { engine.destroyEntity(engine.find("Probe").id()); });
+  steps.step(0, [&engine]() { engine.entity(engine.find("Probe").id()).destroy(); });
   shoot(engine, steps, dir, "sky", shots); // 3: the sky alone
   steps.step(0, [shots]() {
     CHECK_EQ(shots->size(), size_t(4));
@@ -225,7 +225,7 @@ TEST_CASE(cubemap_bake_files_round_trip) {
     CHECK_EQ(engine.bakeCubemaps(), 1);
     CHECK(std::filesystem::exists(probeFile));
     CHECK_EQ(engine.cubemapCaptures(), 2);
-    CHECK(!engine.isCubemapStale(engine.find("Probe").id()));
+    CHECK(!engine.entity(engine.find("Probe").id()).isCubemapStale());
     CHECK(testing::saveWholeScene(engine, sceneFile));
     CHECK(std::filesystem::file_size(probeFile) > 700000); // 5 levels of 6 RGB16F faces, 128 across
     printf("[probe bake] file %zu bytes\n", size_t(std::filesystem::file_size(probeFile)));
@@ -334,7 +334,7 @@ TEST_CASE(cubemap_scene_files_and_old_scenes) {
     CHECK(p.boxProjection);
     CHECK_EQ(p.resolution, 128);
     CHECK(p.bakedPath.empty());
-    CHECK(engine.hasComponent(engine.find("P").id(), "Cubemap"));
+    CHECK(engine.entity(engine.find("P").id()).has("Cubemap"));
     CHECK_EQ(Cubemap::clampResolution(100), 128);
     CHECK_EQ(Cubemap::clampResolution(10), 64);
     CHECK_EQ(Cubemap::clampResolution(1000), 256);

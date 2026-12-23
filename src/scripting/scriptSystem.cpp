@@ -296,7 +296,7 @@ struct ScriptSystem::Impl : LuaHost {
         ++it;
     }
     for (auto it = fields.begin(); it != fields.end();)
-      it = engine.isAlive(it->first) ? std::next(it) : fields.erase(it);
+      it = engine.entity(it->first).valid() ? std::next(it) : fields.erase(it);
     for (auto it = appliedProperties.begin(); it != appliedProperties.end();)
       it = instances.count(it->first) ? std::next(it) : appliedProperties.erase(it);
 
@@ -339,7 +339,7 @@ struct ScriptSystem::Impl : LuaHost {
 
     for (Entity entity : entities) {
       auto it = instances.find(entity);
-      if (it == instances.end() || !engine.isAlive(entity))
+      if (it == instances.end() || !engine.entity(entity).valid())
         continue;
       applyProperties(entity, it->second);
       if (!it->second.started) {
@@ -353,14 +353,14 @@ struct ScriptSystem::Impl : LuaHost {
       call(sideScript, "onUpdate", deltaTime);
     for (Entity entity : entities) {
       auto it = instances.find(entity);
-      if (it != instances.end() && engine.isAlive(entity))
+      if (it != instances.end() && engine.entity(entity).valid())
         call(it->second, "onUpdate", engine.entity(entity), deltaTime);
     }
 
     // Contacts and overlaps, to both entities' scripts
     auto notify = [&](Entity self, Entity other, const char *name, auto &&...extra) {
       auto it = instances.find(self);
-      if (it != instances.end() && engine.isAlive(self) && engine.isAlive(other))
+      if (it != instances.end() && engine.entity(self).valid() && engine.entity(other).valid())
         call(it->second, name, engine.entity(self), engine.entity(other), extra...);
     };
     const std::vector<PhysicsContact> contacts = engine.physics().getContacts();
@@ -371,7 +371,7 @@ struct ScriptSystem::Impl : LuaHost {
     const std::vector<PhysicsJointBreak> breaks = engine.physics().getJointBreaks();
     for (const PhysicsJointBreak &broken : breaks) {
       auto it = instances.find(broken.entity);
-      if (it != instances.end() && engine.isAlive(broken.entity))
+      if (it != instances.end() && engine.entity(broken.entity).valid())
         call(it->second, "onJointBroken", engine.entity(broken.entity), broken.force, broken.torque);
     }
     const std::vector<PhysicsContactEnd> ends = engine.physics().getContactEnds();
@@ -391,14 +391,14 @@ struct ScriptSystem::Impl : LuaHost {
   // An animation state machine moved to another state: the entity's script hears of it
   void animationStateChanged(Entity entity, const std::string &from, const std::string &to, const std::string &layer) {
     auto it = instances.find(entity);
-    if (it != instances.end() && it->second.started && engine.isAlive(entity))
+    if (it != instances.end() && it->second.started && engine.entity(entity).valid())
       call(it->second, "onStateChanged", engine.entity(entity), from, to, layer);
   }
 
   // An animation event of the entity's state machine: its script hears of it, like of a state change
   void animationEvent(Entity entity, const AnimationEvent &event) {
     auto it = instances.find(entity);
-    if (it == instances.end() || !it->second.started || !engine.isAlive(entity))
+    if (it == instances.end() || !it->second.started || !engine.entity(entity).valid())
       return;
     static const char *const phases[] = {"fire", "begin", "end"};
     call(it->second, "onAnimationEvent", engine.entity(entity), event.name, phases[static_cast<int>(event.phase)],
@@ -417,7 +417,7 @@ struct ScriptSystem::Impl : LuaHost {
   void resumeRoutine(const std::shared_ptr<Routine> &routine) {
     if (routine->finished)
       return;
-    if (routine->owner != -1 && !engine.isAlive(routine->owner)) {
+    if (routine->owner != -1 && !engine.entity(routine->owner).valid()) {
       finishRoutine(routine);
       return;
     }
@@ -465,7 +465,7 @@ struct ScriptSystem::Impl : LuaHost {
   void pruneRoutines() {
     std::vector<std::shared_ptr<Routine>> gone;
     for (const auto &entry : routines)
-      if (entry.second->owner != -1 && !engine.isAlive(entry.second->owner))
+      if (entry.second->owner != -1 && !engine.entity(entry.second->owner).valid())
         gone.push_back(entry.second);
     for (const auto &routine : gone)
       finishRoutine(routine);
@@ -543,7 +543,7 @@ void ScriptSystem::areaLoaded(const std::string &scene) {
 }
 void ScriptSystem::teleported(Entity entity) {
   Impl &impl = *m_impl;
-  if (!impl.engine.isAlive(entity))
+  if (!impl.engine.entity(entity).valid())
     return;
   auto it = impl.instances.find(entity);
   if (it != impl.instances.end() && it->second.started)
@@ -555,9 +555,9 @@ void ScriptSystem::teleported(Entity entity) {
 }
 void ScriptSystem::lockChanged(Entity follower, Entity target) {
   Impl &impl = *m_impl;
-  sol::object locked =
-      impl.engine.isAlive(target) ? sol::make_object(impl.lua, impl.engine.entity(target)) : sol::object(sol::lua_nil);
-  if (impl.engine.isAlive(follower)) {
+  sol::object locked = impl.engine.entity(target).valid() ? sol::make_object(impl.lua, impl.engine.entity(target))
+                                                          : sol::object(sol::lua_nil);
+  if (impl.engine.entity(follower).valid()) {
     auto it = impl.instances.find(follower);
     if (it != impl.instances.end() && it->second.started)
       impl.call(it->second, "onLockChanged", impl.engine.entity(follower), locked);
@@ -588,10 +588,10 @@ void ScriptSystem::animationStateChanged(Entity entity, const std::string &from,
 void ScriptSystem::navLink(Entity entity, Entity link, bool started) {
   Impl &impl = *m_impl;
   const auto it = impl.instances.find(entity);
-  if (it == impl.instances.end() || !it->second.started || !impl.engine.isAlive(entity))
+  if (it == impl.instances.end() || !it->second.started || !impl.engine.entity(entity).valid())
     return;
   std::optional<GameEntity> over; // nil when it is gone
-  if (impl.engine.isAlive(link))
+  if (impl.engine.entity(link).valid())
     over = impl.engine.entity(link);
   impl.call(it->second, "onNavLink", impl.engine.entity(entity), over, started ? "start" : "end");
 }

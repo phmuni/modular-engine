@@ -429,7 +429,10 @@ void LuaBindings::bindEntity() {
       "hasHitbox", &GameEntity::hasHitbox,
       "fitHitbox", &GameEntity::fitHitbox,
       "sweep", [this](GameEntity &e, Optional<bool> active) {
-        return hitList(engine.sweepHitbox(e.id(), active.value_or(true)));
+        sol::table hits = lua.create_table();
+        for (const SweepHit &hit : e.sweep(active.value_or(true)))
+          hits.add(hitTable({hit.entity.id(), hit.distance, hit.point, hit.normal, hit.bone}));
+        return hits;
       },
       "resetHitbox", &GameEntity::resetHitbox,
 

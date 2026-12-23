@@ -433,7 +433,8 @@ void EditorUISystem::handleClickSelection(Engine &engine, SystemManager &systemM
 // already, the deepest selected one and the next level under it towards the model (the model itself at the bottom)
 EditorUISystem::ClickPick EditorUISystem::clickPick(Engine &engine, Entity hit) const {
   std::vector<Entity> path{hit}; // the model, then its parents up to the root
-  for (Entity up = engine.getParent(hit); up != -1 && path.size() < 256; up = engine.getParent(up))
+  for (Entity up = engine.entity(hit).parent().id(); up != -1 && path.size() < 256;
+       up = engine.entity(up).parent().id())
     path.push_back(up);
   ClickPick pick;
   pick.root = path.back();

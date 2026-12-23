@@ -102,8 +102,8 @@ TEST_CASE(collision_boxes) {
   GameEntity a = engine.create("A", Desc("box").at(0, 0, 0).collision());
   GameEntity neighbor = engine.create("Neighbor", Desc("box").at(0.5f, 0, 0).collision());
   GameEntity distant = engine.create("Distant", Desc("box").at(10, 0, 0).collision());
-  CHECK(engine.isColliding(a.id(), neighbor.id()));
-  CHECK(!engine.isColliding(a.id(), distant.id()));
+  CHECK(a.isTouching(neighbor));
+  CHECK(!a.isTouching(distant));
   const auto &pairs = engine.findCollisions();
   CHECK_EQ(pairs.size(), size_t(1)); // each overlapping pair once
 
@@ -115,8 +115,8 @@ TEST_CASE(collision_boxes) {
 
   // Moving one away ends the overlap; the boxes are as they are placed, so ask again after moving
   neighbor.setPosition(glm::vec3(-8, 0, 0));
-  engine.fitCollisionToModel(neighbor.id());
-  CHECK(!engine.isColliding(a.id(), neighbor.id()));
+  neighbor.fitCollision();
+  CHECK(!a.isTouching(neighbor));
   CHECK_EQ(engine.findCollisions().size(), size_t(0));
 }
 

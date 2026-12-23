@@ -1,4 +1,4 @@
-// The ragdoll editor: going limp from the Properties panel's path (Engine::setRagdoll), the Show ragdolls debug view,
+// The ragdoll editor: going limp from the Properties panel's path (GameEntity::ragdoll), the Show ragdolls debug view,
 // and the overrides it edits and saves (the format the reader takes, round-tripped through a temporary file).
 
 #include "components/model.h"
@@ -60,16 +60,16 @@ TEST_CASE(ragdoll_editor_go_limp_and_get_up_through_the_engine_path) {
   makeKnight(engine, "Limp");
   GameEntity model = engine.find("Limp Model");
   steps.step(2, [&engine, model]() {
-    CHECK(!engine.isRagdoll(model.id()));
-    CHECK(engine.setRagdoll(model.id(), true, RagdollOptions()));
-    CHECK(engine.isRagdoll(model.id()));
+    CHECK(!model.isRagdoll());
+    CHECK(engine.entity(model.id()).ragdoll(true, RagdollOptions()));
+    CHECK(model.isRagdoll());
   });
   steps.step(2, [&engine, model]() {
     // Get up blends back for a while: the bodies are gone at once, so it is no longer limp
     RagdollOptions options;
     options.blendBack = 0.5f;
-    CHECK(engine.setRagdoll(model.id(), false, options));
-    CHECK(!engine.isRagdoll(model.id()));
+    CHECK(engine.entity(model.id()).ragdoll(false, options));
+    CHECK(!model.isRagdoll());
   });
 }
 
@@ -89,7 +89,7 @@ TEST_CASE(ragdoll_editor_debug_view_draws_the_bones_and_the_limp_bodies) {
     // The standing knight's bones: a capsule is ~150 vertices here, one per bone
     CHECK(drawnVertices() > *off + 100);
   });
-  steps.step(1, [&engine, model]() { CHECK(engine.setRagdoll(model.id(), true, RagdollOptions())); });
+  steps.step(1, [&engine, model]() { CHECK(engine.entity(model.id()).ragdoll(true, RagdollOptions())); });
   steps.step(4, [off]() {
     // Limp: the bodies are drawn in its place, so the view still adds the capsules
     CHECK(drawnVertices() > *off + 100);

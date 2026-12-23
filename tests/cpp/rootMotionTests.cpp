@@ -85,8 +85,8 @@ TEST_CASE(rootmotion_the_character_moves_two_units_per_loop_and_the_mesh_stays_o
     // The mesh did not slide off: the model is where it was on the capsule, and the root bone is at the origin
     CHECK_NEAR(walker.model.position() - walker.body.position(), glm::vec3(0, -0.9f, 0), 0.02f);
     CHECK_NEAR(glm::vec3(rootOf(engine, walker.model.id())[3]), glm::vec3(0), 1e-4f);
-    CHECK(engine.rootMotionActive(walker.model.id()));
-    CHECK(engine.rootMotionActive(walker.body.id())); // asked of the character too
+    CHECK(walker.model.rootMotionActive());
+    CHECK(walker.body.rootMotionActive()); // asked of the character too
     CHECK_NEAR(walker.model.rootMotionDelta().z, 2.0f / 60.0f, 0.004f);
     CHECK_NEAR(walker.body.rootMotionDelta().z, 2.0f / 60.0f, 0.004f);
   });

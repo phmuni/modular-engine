@@ -75,7 +75,7 @@ TEST_CASE(save_slot_keeps_destroyed_entities_gone) {
   load(engine, steps);
   steps.step(1, [&engine] {
     // Without a slot nothing is recorded: a game that does not use slots reloads its scenes whole
-    engine.destroyEntity(withId(engine, "chest001"));
+    engine.entity(withId(engine, "chest001")).destroy();
     CHECK(!engine.save().slots().isDestroyed(sceneName(), "chest001"));
   });
   load(engine, steps);
@@ -83,9 +83,9 @@ TEST_CASE(save_slot_keeps_destroyed_entities_gone) {
     CHECK_EQ(countNamed(engine, "Chest"), 1);
     CHECK(engine.save().useSlot(1));
     CHECK_EQ(engine.save().slots().slot(), 1);
-    engine.destroyEntity(engine.find("Chest").id());
-    engine.destroyEntity(withId(engine, "goblin01"));
-    engine.destroyEntity(withId(engine, "door0001")); // its child, the key, goes with it and is recorded too
+    engine.entity(engine.find("Chest").id()).destroy();
+    engine.entity(withId(engine, "goblin01")).destroy();
+    engine.entity(withId(engine, "door0001")).destroy(); // its child, the key, goes with it and is recorded too
     CHECK(engine.save().slots().isDestroyed(sceneName(), "chest001"));
     CHECK(engine.save().slots().isDestroyed(sceneName(), "key00001"));
   });
@@ -265,7 +265,7 @@ TEST_CASE(save_slot_applies_at_play_and_stop_forgets_what_was_not_written) {
     CHECK(engine.isTesting());
     CHECK_EQ(countNamed(engine, "Door"), 0);
     CHECK_EQ(countNamed(engine, "Key"), 0); // with its child
-    engine.destroyEntity(withId(engine, "goblin01"));
+    engine.entity(withId(engine, "goblin01")).destroy();
     CHECK(engine.save().slots().isDestroyed(sceneName(), "goblin01"));
     engine.stop(); // the test host resumes at once
   });
@@ -299,7 +299,7 @@ TEST_CASE(save_slot_autosaves_unless_switched_off) {
   steps.step(1, [&engine, folder] {
     CHECK(engine.save().autosave()); // on by default
     CHECK(engine.save().useSlot(1));
-    engine.destroyEntity(engine.find("Chest").id());
+    engine.entity(engine.find("Chest").id()).destroy();
     CHECK(!std::filesystem::exists(folder + "/slot_1.json")); // not at once: about a second later
   });
   steps.step(70, [&engine, folder] {
@@ -308,7 +308,7 @@ TEST_CASE(save_slot_autosaves_unless_switched_off) {
     // Off: only an explicit save writes, and switching slots drops what was not saved
     engine.save().setAutosave(false);
     CHECK(engine.save().useSlot(2));
-    engine.destroyEntity(engine.find("Door").id());
+    engine.entity(engine.find("Door").id()).destroy();
   });
   steps.step(70, [&engine, folder] {
     CHECK(!std::filesystem::exists(folder + "/slot_2.json"));
@@ -316,7 +316,7 @@ TEST_CASE(save_slot_autosaves_unless_switched_off) {
     CHECK(engine.save().useSlot(2));
     CHECK(!engine.save().slots().isDestroyed(sceneName(), "door0001")); // dropped
     CHECK(engine.save().slots().slots().size() == 1);
-    engine.destroyEntity(engine.find("Door").id());
+    engine.entity(engine.find("Door").id()).destroy();
     CHECK(engine.save().write()); // a bonfire
     CHECK(std::filesystem::exists(folder + "/slot_2.json"));
   });

@@ -472,7 +472,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   }
   // The models of the Far Model whose count the Properties panel has under the mouse this frame
   for (Entity part : m_farModelHighlight)
-    if (engine.isAlive(part) && componentManager.has<Transform>(part))
+    if (engine.entity(part).valid() && componentManager.has<Transform>(part))
       drawBox(systemManager, componentManager, part, IM_COL32(90, 210, 255, 200), 1.2f);
   m_farModelHighlight.clear();
   renderViewportHint(systemManager);
