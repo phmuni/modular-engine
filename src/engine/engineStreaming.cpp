@@ -64,9 +64,9 @@ bool Engine::teleport(Entity entity, const glm::vec3 &position, const TeleportOp
   transform->position = position;
   if (options.rotation)
     transform->rotation = *options.rotation;
-  physics().setLinearVelocity(entity, glm::vec3(0.0f)); // a fall or a run does not go on at the destination
-  physics().setAngularVelocity(entity, glm::vec3(0.0f));
-  physics().stopCharacter(entity);
+  physicsSystem().setLinearVelocity(entity, glm::vec3(0.0f)); // a fall or a run does not go on at the destination
+  physicsSystem().setAngularVelocity(entity, glm::vec3(0.0f));
+  physicsSystem().stopCharacter(entity);
   // No ribbon from there to here, of it or of what it carries
   auto &trails = m_systemManager.getSystem<TrailSystem>();
   trails.clear(entity);

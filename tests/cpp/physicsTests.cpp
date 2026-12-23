@@ -33,7 +33,7 @@ TEST_CASE(physics_fall_and_rest) {
   // The ball's contact with the floor is reported once, the frame it lands
   steps.until(
       [&engine, contacts]() {
-        engine.forEachContact<Ball, Ground>([contacts](Entity, Ball &, Entity, Ground &) { ++*contacts; });
+        engine.physics().forEachContact<Ball, Ground>([contacts](Entity, Ball &, Entity, Ground &) { ++*contacts; });
         return *contacts > 0;
       },
       "the ball to touch the floor", 120);
@@ -67,7 +67,7 @@ TEST_CASE(physics_fall_and_rest) {
 
 TEST_CASE(physics_gravity_and_velocity) {
   GameEntity ball = engine.create("Ball", Desc("sphere").at(0, 50, 0).body(BodyType::Dynamic, BodyShape::Sphere));
-  CHECK_NEAR(engine.physics().getGravity(), glm::vec3(0, -9.81f, 0), 0.01f);
+  CHECK_NEAR(engine.physics().gravity(), glm::vec3(0, -9.81f, 0), 0.01f);
   engine.physics().setGravity(glm::vec3(0));
   // Set on the frame the entity was created, before its body is in the physics world
   ball.setVelocity(glm::vec3(3, 0, 0));
@@ -87,13 +87,13 @@ TEST_CASE(physics_motion_on_creation_frame) {
   GameEntity forced = engine.create("Forced", Desc("sphere").at(15, 10, 0).body(BodyType::Dynamic, BodyShape::Sphere));
   fast.setVelocity(glm::vec3(0, 0, 20));
   pushed.impulse(glm::vec3(0, 0, 2000));
-  engine.physics().setAngularVelocity(spun.id(), glm::vec3(0, 5, 0));
+  engine.getSystemManager().getSystem<PhysicsSystem>().setAngularVelocity(spun.id(), glm::vec3(0, 5, 0));
   forced.force(glm::vec3(0, 0, 5000));
   CHECK_NEAR(fast.velocity(), glm::vec3(0, 0, 20), 0.001f); // reads back before the body exists
   steps.step(5, [&engine, fast, pushed, spun, forced]() {
     CHECK(fast.position().z > 0.5f);
     CHECK(pushed.velocity().z > 0.1f); // a heavy sphere: slow, but going
-    CHECK(engine.physics().getAngularVelocity(spun.id()).y > 1.0f);
+    CHECK(engine.getSystemManager().getSystem<PhysicsSystem>().getAngularVelocity(spun.id()).y > 1.0f);
     CHECK(forced.position().z > 0.0f);
   });
 }
@@ -108,7 +108,7 @@ TEST_CASE(collision_boxes) {
   CHECK_EQ(pairs.size(), size_t(1)); // each overlapping pair once
 
   // A ray hits the nearest box
-  const auto hit = engine.raycastBoxes(glm::vec3(10, 0, 5), glm::vec3(0, 0, -1), 20.0f);
+  const auto hit = engine.physics().raycastBoxes(glm::vec3(10, 0, 5), glm::vec3(0, 0, -1), 20.0f);
   CHECK(hit.has_value());
   if (hit)
     CHECK_EQ(hit->entity, distant.id());
@@ -122,7 +122,7 @@ TEST_CASE(collision_boxes) {
 
 // Bodies with gravityScale 0 drift as in space while the world keeps its gravity: a hit hands its momentum on
 TEST_CASE(physics_zero_gravity_collision) {
-  CHECK_NEAR(engine.physics().getGravity(), glm::vec3(0, -9.81f, 0), 0.01f);
+  CHECK_NEAR(engine.physics().gravity(), glm::vec3(0, -9.81f, 0), 0.01f);
   auto floating = [&engine](GameEntity entity, float restitution) {
     RigidBody *body = engine.tryGet<RigidBody>(entity.id());
     CHECK(body != nullptr);
@@ -231,7 +231,7 @@ TEST_CASE(physics_body_falls_when_character_walks_away) {
 }
 
 TEST_CASE(physics_contact_end) {
-  // Two bodies that stop touching are listed once, by physics().getContactEnds() and forEachContactEnd (the C++ side of
+  // Two bodies that stop touching are listed once, by physics().contactEnds() and forEachContactEnd (the C++ side of
   // onContactEnd); a body destroyed while touching is not listed
   engine.registerComponent<Ball>("Ball").field("touched", &Ball::touched);
   engine.registerComponent<Ground>("Ground").field("unused", &Ground::unused);
@@ -246,8 +246,8 @@ TEST_CASE(physics_contact_end) {
     if (now == *lastSeen)
       return; // two steps in one frame count it once
     *lastSeen = now;
-    engine.forEachContact<Ball, Ground>([began](Entity, Ball &, Entity, Ground &) { ++*began; });
-    engine.forEachContactEnd<Ball, Ground>([ended](Entity, Ball &, Entity, Ground &) { ++*ended; });
+    engine.physics().forEachContact<Ball, Ground>([began](Entity, Ball &, Entity, Ground &) { ++*began; });
+    engine.physics().forEachContactEnd<Ball, Ground>([ended](Entity, Ball &, Entity, Ground &) { ++*ended; });
   };
   // The lists hold one update's contacts, so every frame is looked at: a few frames of watching after each change
   auto watch = [&steps, listing](int frames) {

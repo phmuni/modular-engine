@@ -226,7 +226,7 @@ TEST_CASE(audio_occlusion_layers) {
   physics(engine).syncBodies();
 
   // Exclude "static" from occlusion layers
-  const uint32_t defaultOnly = engine.layers().maskOf({"default"});
+  const uint32_t defaultOnly = engine.physics().layers().maskOf({"default"});
   engine.sound().setOcclusionLayers(defaultOnly);
   CHECK_EQ(engine.sound().occlusionLayers(), defaultOnly);
   GameEntity source = makeSpatialSource(engine, "Layered", glm::vec3(0.0f, 1.5f, -8.0f));
@@ -234,7 +234,7 @@ TEST_CASE(audio_occlusion_layers) {
   steps.step(15, [&engine, source]() {
     CHECK_NEAR(audio(engine).entityOcclusion(source.id()), 0.0f, 1e-5f);
     // Include "static" and verify occlusion kicks in
-    engine.sound().setOcclusionLayers(engine.layers().maskOf({"default", "static"}));
+    engine.sound().setOcclusionLayers(engine.physics().layers().maskOf({"default", "static"}));
   });
   steps.step(35, [&engine, source]() { CHECK_NEAR(audio(engine).entityOcclusion(source.id()), 0.6f, 0.05f); });
 }

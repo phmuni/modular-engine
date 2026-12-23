@@ -407,12 +407,12 @@ TEST_CASE(nav_link_limp_or_stripped_of_its_agent_in_the_air) {
     CHECK(limp.moveTo(glm::vec3(8, 0, 0)));
     CHECK(stripped.moveTo(glm::vec3(8, 0, 2)));
   });
-  steps.until([limp, stripped] { return limp.navLink().valid() && stripped.navLink().valid(); }, "both are in the air",
-              300,
-              [&engine, limp, stripped] {
-                engine.physics().setCharacterEnabled(limp.id(), false); // as a ragdoll does
-                engine.removeComponent<NavAgent>(stripped.id());
-              });
+  steps.until(
+      [limp, stripped] { return limp.navLink().valid() && stripped.navLink().valid(); }, "both are in the air", 300,
+      [&engine, limp, stripped] {
+        engine.getSystemManager().getSystem<PhysicsSystem>().setCharacterEnabled(limp.id(), false); // as a ragdoll does
+        engine.removeComponent<NavAgent>(stripped.id());
+      });
   steps.step(30, [limp, stripped, seen] {
     CHECK_EQ(seen->events.size(), size_t(4));
     CHECK(!limp.navLink().valid());

@@ -190,7 +190,8 @@ bool GameEntity::canSee(const GameEntity &target, const SightOptions &options) c
         return !body || !body->sensor; // a trigger zone does not block the view
       };
       const std::optional<RayHit> hit =
-          distance > 1e-4f ? m_engine->physics().raycast(eye, toTarget / distance, distance, query) : std::nullopt;
+          distance > 1e-4f ? m_engine->physicsSystem().raycast(eye, toTarget / distance, distance, query)
+                           : std::nullopt;
       seen = !hit || hit->distance >= distance - 0.01f;
     }
   }
@@ -307,7 +308,7 @@ std::vector<SweepHit> GameEntity::sweep(bool active) {
   QueryOptions query;
   query.characters = hitbox->characters;
   if (!hitbox->layers.empty())
-    query.layerMask = m_engine->layers().maskOf(hitbox->layers);
+    query.layerMask = m_engine->physics().layers().maskOf(hitbox->layers);
 
   auto &transforms = system<TransformSystem>();
   Entity root = m_id;
@@ -326,7 +327,7 @@ std::vector<SweepHit> GameEntity::sweep(bool active) {
   }
 
   std::vector<RayHit> hits =
-      m_engine->physics().sweepCapsule(fromStart, fromTip, worldStart, worldTip, worldRadius, query);
+      m_engine->physicsSystem().sweepCapsule(fromStart, fromTip, worldStart, worldTip, worldRadius, query);
   hurtboxHits(*m_engine, hits, fromStart, fromTip, worldStart, worldTip, worldRadius, query);
   std::stable_sort(hits.begin(), hits.end(),
                    [](const RayHit &a, const RayHit &b) { return sortKey(a.distance) < sortKey(b.distance); });

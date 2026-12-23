@@ -96,7 +96,7 @@ TEST_CASE(scene_round_trip) {
 TEST_CASE(scene_layers_round_trip) {
   const std::string plain = testing::tempDir("scene") + "/layers_none.json";
   const std::string layered = testing::tempDir("scene") + "/layers_some.json";
-  CollisionLayers &layers = engine.layers();
+  CollisionLayers &layers = engine.physics().layers();
   const auto readText = [](const std::string &path) {
     std::ifstream in(path);
     return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
@@ -121,7 +121,7 @@ TEST_CASE(scene_layers_round_trip) {
   engine.loadScene(layered);
   steps.until([&engine]() { return !engine.isLoadingScene(); }, "the layered scene to load", 300);
   steps.step(1, [&engine, plain]() {
-    const CollisionLayers &now = engine.layers();
+    const CollisionLayers &now = engine.physics().layers();
     CHECK(now.indexOf("water") >= 0);      // the scene added a layer
     CHECK(now.indexOf("lava") >= 0);       // the base is still there
     CHECK(!now.collide("water", "enemy")); // the scene's pairs
@@ -132,7 +132,7 @@ TEST_CASE(scene_layers_round_trip) {
   });
   steps.until([&engine]() { return !engine.isLoadingScene(); }, "the plain scene to load", 300);
   steps.step(1, [&engine]() {
-    const CollisionLayers &now = engine.layers();
+    const CollisionLayers &now = engine.physics().layers();
     CHECK(now.indexOf("water") < 0);
     CHECK(now.indexOf("lava") >= 0);
     CHECK(!now.collide("enemy", "enemy"));

@@ -143,7 +143,7 @@ bool EditorUISystem::renderComponentSections(Engine &engine, SystemManager &syst
   using ComponentSections::draw;
   auto &components = componentManager;
   auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
-  const CollisionLayers &layers = engine.layers();
+  const CollisionLayers &layers = engine.physics().layers();
   const Entity entity = selectedEntity;
 
   if (components.has<Transform>(entity) && ImGui::CollapsingHeader("Transform", ImGuiTreeNodeFlags_DefaultOpen))

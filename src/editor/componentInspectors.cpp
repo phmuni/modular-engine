@@ -466,19 +466,21 @@ void EditorUISystem::drawJoint(Engine &engine, Entity entity, Joint &joint) {
   ImGui::Separator();
   if (!componentManager.has<RigidBody>(entity)) {
     ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f), "Needs a Rigid Body on this entity");
-  } else if (engine.physics().isJointBroken(entity)) {
+  } else if (engine.getSystemManager().getSystem<PhysicsSystem>().isJointBroken(entity)) {
     ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.3f, 1.0f), "Broken");
     ImGui::SameLine();
     if (ImGui::SmallButton("Rebuild##joint"))
-      engine.physics().forgetJointBreak(entity);
+      engine.getSystemManager().getSystem<PhysicsSystem>().forgetJointBreak(entity);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Joins the bodies again where they are now (so does a change to the joint's type, target,\n"
                         "anchor, axes or limits, or setJoint from a script)");
-  } else if (engine.physics().isJointBuilt(entity)) {
+  } else if (engine.getSystemManager().getSystem<PhysicsSystem>().isJointBuilt(entity)) {
     if (joint.type == JointType::Hinge)
-      ImGui::TextDisabled("Angle: %.1f deg", engine.physics().getJointAngle(entity));
+      ImGui::TextDisabled("Angle: %.1f deg",
+                          engine.getSystemManager().getSystem<PhysicsSystem>().getJointAngle(entity));
     else if (joint.type == JointType::Slider)
-      ImGui::TextDisabled("Position: %.2f", engine.physics().getJointPosition(entity));
+      ImGui::TextDisabled("Position: %.2f",
+                          engine.getSystemManager().getSystem<PhysicsSystem>().getJointPosition(entity));
     else
       ImGui::TextDisabled("Built");
   } else {

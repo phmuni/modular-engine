@@ -118,7 +118,7 @@ TEST_CASE(additive_scenes_load_and_membership) {
     // Both cameras are marked active in their files; the first scene's keeps the view
     CHECK_EQ(activeCameraEntity(engine), engine.find("A Camera").id());
     // The second file's collision layers are in effect
-    CHECK(engine.layers().indexOf("zz_additive_layer") != -1);
+    CHECK(engine.physics().layers().indexOf("zz_additive_layer") != -1);
 
     // A file already open is not loaded again, not even spelled another way
     engine.loadSceneAdditive(std::filesystem::path(files.b).parent_path().string() + "/./b.json");
@@ -206,7 +206,7 @@ TEST_CASE(additive_scenes_unload) {
   steps.step(0, [&engine, files] {
     CHECK_EQ(activeCameraEntity(engine), engine.find("B Camera").id());
     const size_t before = engine.getEntityManager().entities().size();
-    CHECK(engine.layers().indexOf("zz_additive_layer") != -1);
+    CHECK(engine.physics().layers().indexOf("zz_additive_layer") != -1);
     CHECK(!engine.unloadScene("nowhere.json"));
     CHECK(engine.unloadScene(files.b));
     CHECK_EQ(engine.getEntityManager().entities().size(), before); // takes effect at the end of the frame
@@ -220,8 +220,8 @@ TEST_CASE(additive_scenes_unload) {
     CHECK_EQ(engine.getEntityManager().entities().size(), size_t(4));
     // The view moved to the camera that is left
     CHECK_EQ(activeCameraEntity(engine), engine.find("A Camera").id());
-    CHECK(engine.layers().indexOf("zz_additive_layer") == -1); // its layers went with it
-    CHECK(!engine.unloadScene(files.a));                       // the only one stays
+    CHECK(engine.physics().layers().indexOf("zz_additive_layer") == -1); // its layers went with it
+    CHECK(!engine.unloadScene(files.a));                                 // the only one stays
     engine.loadSceneAdditive(files.b);
   });
   steps.until([&engine] { return !engine.isLoadingScene(); }, "B to load again", 300);

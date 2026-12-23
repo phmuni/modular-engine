@@ -63,8 +63,8 @@ void LuaBindings::bindPhysics() {
   physics.set_function("raycastBoxes",
                        [this](const glm::vec3 &origin, const glm::vec3 &direction, Optional<float> distance,
                               Optional<sol::table> options) -> sol::object {
-                         const auto hit =
-                             engine.raycastBoxes(origin, direction, distance.value_or(1000.0f), queryOptions(options));
+                         const auto hit = engine.physics().raycastBoxes(origin, direction, distance.value_or(1000.0f),
+                                                                        queryOptions(options));
                          return hit ? sol::object(hitTable(*hit)) : sol::object(sol::lua_nil);
                        });
   // physics.overlapSphere(center, radius, options) and physics.overlapBox(center, halfExtents, rotation, options): the
@@ -88,29 +88,31 @@ void LuaBindings::bindPhysics() {
   physics.set_function(
       "raycastModels",
       [this](const glm::vec3 &origin, const glm::vec3 &direction, Optional<float> distance) -> sol::object {
-        const auto hit = engine.raycastModels(origin, direction, distance.value_or(std::numeric_limits<float>::max()));
+        const auto hit =
+            engine.physics().raycastModels(origin, direction, distance.value_or(std::numeric_limits<float>::max()));
         return hit ? sol::object(hitTable(*hit)) : sol::object(sol::lua_nil);
       });
   // Collision layers: bodies, characters and Collision boxes are on one (entity.layer, or layer = in engine.create),
   // and layers that do not collide pass through each other. "default", "static", "player", "enemy", "projectile" and
   // "trigger" exist; addLayer defines more (32 in all). Everything collides until setLayersCollide says otherwise.
   physics.set_function("addLayer", [this](const std::string &name) {
-    if (engine.layers().add(name) < 0)
+    if (engine.physics().layers().add(name) < 0)
       throw std::runtime_error("physics.addLayer: cannot define \"" + name +
                                "\" (the name is empty or all 32 layers are taken)");
   });
-  physics.set_function("layers", [this]() { return sol::as_table(std::vector<std::string>(engine.layers().names())); });
+  physics.set_function("layers",
+                       [this]() { return sol::as_table(std::vector<std::string>(engine.physics().layers().names())); });
   physics.set_function("setLayersCollide", [this](const std::string &a, const std::string &b, bool collide) {
     requireLayer("physics.setLayersCollide", a);
     requireLayer("physics.setLayersCollide", b);
-    engine.layers().setCollide(a, b, collide);
+    engine.physics().layers().setCollide(a, b, collide);
   });
   physics.set_function("layersCollide", [this](const std::string &a, const std::string &b) {
     requireLayer("physics.layersCollide", a);
     requireLayer("physics.layersCollide", b);
-    return engine.layers().collide(a, b);
+    return engine.physics().layers().collide(a, b);
   });
-  physics.set_function("gravity", [this]() { return engine.physics().getGravity(); });
+  physics.set_function("gravity", [this]() { return engine.physics().gravity(); });
   physics.set_function("setGravity", [this](const glm::vec3 &gravity) { engine.physics().setGravity(gravity); });
   physics.set_function("interpolation", [this]() { return engine.physics().interpolation(); });
   physics.set_function("setInterpolation", [this](bool on) { engine.physics().setInterpolation(on); });

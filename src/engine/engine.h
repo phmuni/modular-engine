@@ -25,6 +25,7 @@
 #include "engine/gameCamera.h"
 #include "engine/gameEntity.h"
 #include "engine/gameGraphics.h"
+#include "engine/gamePhysics.h"
 #include "engine/gameSave.h"
 #include "engine/gameSound.h"
 #include "engine/gameStreaming.h"
@@ -311,13 +312,8 @@ public:
   // Every overlapping pair, each once
   const std::vector<CollisionEvent> &findCollisions();
 
-  // Physics (Jolt): bodies come from RigidBody components and characters from CharacterController ones. physics()
-  // gives velocities, impulses, gravity, raycasts against bodies and the contacts of the last update.
-  PhysicsSystem &physics();
-  // The collision layers and which of them collide: the names bodies, characters and Collision boxes are put on
-  // (RigidBody::layer, GameEntity::setLayer), the matrix, and the masks raycasts take. Set them up in `setup`; a Lua
-  // project's project.json does it for you. See CollisionLayers.
-  CollisionLayers &layers() { return m_layers; }
+  // The physics world: rays, contacts, gravity and the collision layers (the Lua physics table)
+  GamePhysics &physics() { return m_physics; }
   // Pathfinding over the walkable ground of the physics world: build() the map once the level exists, then
   // findPath(from, to) for a path around obstacles (see NavigationSystem)
   NavigationSystem &navigation();
@@ -338,53 +334,6 @@ public:
   // Calls `listener` when an agent starts (true) or ends (false) its way over a NavLink: the agent and the link's
   // entity (which may be gone by the end). Lua scripts get onNavLink(self, link, "start" or "end").
   void onNavLink(std::function<void(const GameEntity &agent, const GameEntity &link, bool started)> listener);
-  // Bodies that started touching during the last update, one of them with component A and the other with B (each
-  // pair once, A's first), e.g. forEachContact<Player, Coin>
-  template <typename A, typename B, typename Fn> void forEachContact(Fn &&fn) {
-    const std::vector<PhysicsContact> contacts = physics().getContacts();
-    for (const PhysicsContact &contact : contacts) {
-      if (A *a = tryGet<A>(contact.a)) {
-        if (B *b = tryGet<B>(contact.b)) {
-          fn(contact.a, *a, contact.b, *b);
-          continue;
-        }
-      }
-      if (A *a = tryGet<A>(contact.b))
-        if (B *b = tryGet<B>(contact.a))
-          fn(contact.b, *a, contact.a, *b);
-    }
-  }
-  // Pairs of bodies that stopped touching during the last update, one of them with component A and the other with B
-  // (each pair once, A's first), e.g. forEachContactEnd<Player, Coin>. See PhysicsSystem::getContactEnds: nothing is
-  // reported for an entity destroyed while touching.
-  template <typename A, typename B, typename Fn> void forEachContactEnd(Fn &&fn) {
-    const std::vector<PhysicsContactEnd> ends = physics().getContactEnds();
-    for (const PhysicsContactEnd &end : ends) {
-      if (A *a = tryGet<A>(end.a)) {
-        if (B *b = tryGet<B>(end.b)) {
-          fn(end.a, *a, end.b, *b);
-          continue;
-        }
-      }
-      if (A *a = tryGet<A>(end.b))
-        if (B *b = tryGet<B>(end.a))
-          fn(end.b, *a, end.a, *b);
-    }
-  }
-  // The nearest Collision box along a ray, within maxDistance, on the layers in `layerMask` (all by default); see
-  // CollisionSystem::raycast
-  std::optional<RayHit> raycastBoxes(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance,
-                                     const std::function<bool(Entity)> &accept = nullptr,
-                                     uint32_t layerMask = CollisionLayers::kAllLayers);
-  // The same with options: the layers and entities to ignore (`characters` is for physics queries, and does nothing
-  // here)
-  std::optional<RayHit> raycastBoxes(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance,
-                                     const QueryOptions &options);
-  // Only entities that have component T, e.g. raycastBoxes<Enemy>(muzzle, forward, 100.0f)
-  template <typename T>
-  std::optional<RayHit> raycastBoxes(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance) {
-    return raycastBoxes(origin, direction, maxDistance, [this](Entity entity) { return has<T>(entity); });
-  }
   // Picking: the ray from the active camera through a point of the game view (the window's coordinates, like mouse
   // positions; in the editor, measured from the corner of its Game panel), and the nearest model it hits, e.g.
   // pickModel(engine.input().getMousePosition())
@@ -397,11 +346,6 @@ public:
   // to 4; 0 where there is none), for footsteps and the like
   std::optional<float> terrainHeight(float x, float z);
   int terrainLayer(float x, float z);
-  // The nearest triangle of a visible model or terrain along a ray, with the surface normal there (see ModelQueries);
-  // `accept` skips entities it returns false for
-  std::optional<RayHit> raycastModels(const glm::vec3 &origin, const glm::vec3 &direction,
-                                      float maxDistance = std::numeric_limits<float>::max(),
-                                      const std::function<bool(Entity)> &accept = nullptr);
   std::optional<RayHit> pickModel(glm::vec2 windowPosition);
 
   // Decals (see systems/render/decals.h): pictures stuck on the surfaces around a place, such as bullet holes and
@@ -615,8 +559,12 @@ private:
   friend class EngineEditing;
   friend class GameEntity;
   friend class GameGraphics;
+  friend class GamePhysics;
   friend class GameSave;
   friend class GameStreaming;
+
+  // What GameEntity and the other halves need of these systems beyond the game API
+  PhysicsSystem &physicsSystem();
 
   // What GameEntity's methods of the same names do
   bool bakeCubemap(Entity entity);
@@ -660,6 +608,7 @@ private:
   GameTween m_tween{*this};
   GameGraphics m_graphics{*this};
   GameSound m_sound{*this};
+  GamePhysics m_physics{*this};
   GameStreaming m_streaming{*this};
   GameSave m_save{*this};
   EngineEditing m_editing{*this};

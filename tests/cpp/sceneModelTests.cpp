@@ -512,7 +512,7 @@ TEST_CASE(scene_model_stop_restores_destroyed_game_entity_and_load_game_during_p
   steps.step(0, [&engine, game1] {
     CHECK_EQ(engine.gameLayerPath(), game1);
     CHECK(engine.find("Hero1").id() != -1);
-    CHECK(engine.layers().indexOf("layerA") != -1);
+    CHECK(engine.physics().layers().indexOf("layerA") != -1);
     CHECK(!engine.editing().isSceneDirty(game1));
     engine.editing().play();
   });
@@ -522,7 +522,7 @@ TEST_CASE(scene_model_stop_restores_destroyed_game_entity_and_load_game_during_p
     CHECK_EQ(engine.find("Hero1").id(), -1);
     CHECK(engine.loadGameLayer(game2));
     CHECK(engine.find("Hero2").id() != -1);
-    CHECK(engine.layers().indexOf("layerB") != -1);
+    CHECK(engine.physics().layers().indexOf("layerB") != -1);
     engine.editing().stop();
   });
   steps.step(2, [&engine, game1] {
@@ -530,8 +530,8 @@ TEST_CASE(scene_model_stop_restores_destroyed_game_entity_and_load_game_during_p
     CHECK_EQ(engine.gameLayerPath(), game1);
     CHECK(engine.find("Hero1").id() != -1);
     CHECK_EQ(engine.find("Hero2").id(), -1);
-    CHECK(engine.layers().indexOf("layerA") != -1);
-    CHECK_EQ(engine.layers().indexOf("layerB"), -1);
+    CHECK(engine.physics().layers().indexOf("layerA") != -1);
+    CHECK_EQ(engine.physics().layers().indexOf("layerB"), -1);
     CHECK(!engine.editing().isSceneDirty(game1));
   });
 }

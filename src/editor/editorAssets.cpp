@@ -175,7 +175,7 @@ void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManag
     std::optional<glm::vec3> normal;
     if (const Camera *camera = engine.activeCamera()) {
       position = camera->position + glm::normalize(camera->front) * 5.0f;
-      if (const auto hit = engine.raycastModels(camera->position, glm::normalize(camera->front), 100.0f)) {
+      if (const auto hit = engine.physics().raycastModels(camera->position, glm::normalize(camera->front), 100.0f)) {
         position = hit->point;
         normal = hit->normal;
       }

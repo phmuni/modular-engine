@@ -210,7 +210,8 @@ TEST_CASE(far_model_takes_the_place_of_many) {
       CHECK(engine.get<Model>(model).farState == FarState::StoodInFor);
     CHECK_EQ(statsOf(engine).drawCalls > 0 ? statsOf(engine).meshesDrawn : -1, 1);
     engine.captureScreenshot(dir + "/far.bmp", 0.0f, false);
-    const auto hit = engine.raycastModels(glm::vec3(-4.0f, 20.0f, 0.0f), glm::vec3(0, -1, 0)); // what is there itself
+    const auto hit =
+        engine.physics().raycastModels(glm::vec3(-4.0f, 20.0f, 0.0f), glm::vec3(0, -1, 0)); // what is there itself
     CHECK(hit && hit->entity == village.models[0]);
   });
   steps.step(2, [&engine, dir] {

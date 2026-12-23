@@ -47,7 +47,7 @@ namespace {
 // The surface in the middle of the view, where something new made from a menu goes
 std::optional<RayHit> viewCenterSurface(Engine &engine) {
   if (const Camera *camera = engine.activeCamera())
-    return engine.raycastModels(camera->position, glm::normalize(camera->front), 100.0f);
+    return engine.physics().raycastModels(camera->position, glm::normalize(camera->front), 100.0f);
   return std::nullopt;
 }
 
@@ -173,7 +173,7 @@ Transform EditorUISystem::newDecalPlace(Engine &engine) {
   Transform place;
   place.position = spawnPositionFor(engine, -1);
   if (const Camera *camera = engine.activeCamera())
-    if (const auto hit = engine.raycastModels(camera->position, glm::normalize(camera->front), 100.0f)) {
+    if (const auto hit = engine.physics().raycastModels(camera->position, glm::normalize(camera->front), 100.0f)) {
       place.position = hit->point;
       place.rotation = eulerOf(surfacePlacement::pictureRotation(hit->normal, 0.0f));
     }

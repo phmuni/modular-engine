@@ -125,7 +125,7 @@ void ComponentSections::draw(Hitbox &hitbox, Engine &engine, Entity entity) {
   for (const std::string &layer : hitbox.layers)
     layersShown += (layersShown.empty() ? "" : ", ") + layer;
   if (ImGui::BeginCombo("Layers##hitbox", layersShown.c_str())) {
-    for (const std::string &name : engine.layers().names()) {
+    for (const std::string &name : engine.physics().layers().names()) {
       const auto found = std::find(hitbox.layers.begin(), hitbox.layers.end(), name);
       if (ImGui::Selectable(name.c_str(), found != hitbox.layers.end(), ImGuiSelectableFlags_DontClosePopups)) {
         if (found != hitbox.layers.end())

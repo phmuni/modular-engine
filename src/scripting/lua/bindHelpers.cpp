@@ -336,7 +336,7 @@ EntityDesc LuaBindings::entityDesc(const sol::optional<sol::table> &options) {
 uint32_t LuaBindings::layerMaskOf(const sol::table &names) {
   const std::vector<std::string> layers = stringList(names, "layers");
   std::vector<std::string> unknown;
-  const uint32_t mask = engine.layers().maskOf(layers, &unknown);
+  const uint32_t mask = engine.physics().layers().maskOf(layers, &unknown);
   if (!unknown.empty())
     throw std::runtime_error("physics.raycast: \"" + unknown.front() + "\" is not a collision layer");
   return mask;
@@ -394,7 +394,7 @@ sol::table LuaBindings::entityList(const std::vector<Entity> &entities) {
 }
 
 void LuaBindings::requireLayer(const char *function, const std::string &name) {
-  if (engine.layers().indexOf(name) < 0)
+  if (engine.physics().layers().indexOf(name) < 0)
     throw std::runtime_error(std::string(function) + ": \"" + name +
                              "\" is not a collision layer (physics.addLayer defines one)");
 }

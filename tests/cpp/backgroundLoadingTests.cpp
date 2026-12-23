@@ -172,7 +172,7 @@ TEST_CASE(scene_collision_shapes_are_built_before_its_bodies) {
   steps.step(2, [&engine, built] {
     CHECK_EQ(physicsOf(engine).shapeBuildCount(), *built);     // none when the bodies were made
     CHECK_EQ(physicsOf(engine).sharedShapeCount(), size_t(4)); // Block and Same have one
-    CHECK_EQ(engine.physics().getBodyCount(), size_t(5));
+    CHECK_EQ(engine.getSystemManager().getSystem<PhysicsSystem>().getBodyCount(), size_t(5));
     for (float x : {5.0f, -5.0f}) {
       const auto hit = engine.physics().raycast(glm::vec3(x, 9, 0), glm::vec3(0, -1, 0), 20.0f);
       CHECK(hit.has_value());

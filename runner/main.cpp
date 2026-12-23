@@ -118,8 +118,8 @@ public:
   void setup(Engine &engine) override {
     engine.setWindowTitle(m_project.name);
     if (!m_project.layers.is_null())
-      engine.layers().fromJson(m_project.layers); // before the scene: its bodies are made on these layers
-    engine.setToggle(Toggle::FreeCamera, false);  // the game's scripts drive the camera
+      engine.physics().layers().fromJson(m_project.layers); // before the scene: its bodies are made on these layers
+    engine.setToggle(Toggle::FreeCamera, false);            // the game's scripts drive the camera
     if (!m_project.input.empty() && std::filesystem::exists(EngineConfig::resolvePath(inAssets(m_project.input))))
       engine.input().loadBindings(inAssets(m_project.input));
     if (!m_project.game.empty())

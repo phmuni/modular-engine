@@ -28,18 +28,6 @@
 #include <limits>
 #include <utility>
 
-std::optional<RayHit> Engine::raycastBoxes(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance,
-                                           const std::function<bool(Entity)> &accept, uint32_t layerMask) {
-  return m_systemManager.getSystem<CollisionSystem>().raycast(origin, direction, maxDistance, m_componentManager,
-                                                              accept, layerMask);
-}
-
-std::optional<RayHit> Engine::raycastBoxes(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance,
-                                           const QueryOptions &options) {
-  return raycastBoxes(
-      origin, direction, maxDistance, [&options](Entity entity) { return options.accepts(entity); }, options.layerMask);
-}
-
 std::optional<Engine::Ray> Engine::screenRay(glm::vec2 windowPosition) {
   auto &cameraSystem = m_systemManager.getSystem<CameraSystem>();
   const Entity cameraEntity = cameraSystem.getActiveCamera();
@@ -71,18 +59,6 @@ std::optional<Engine::Ray> Engine::screenRay(glm::vec2 windowPosition) {
   return Ray{glm::vec3(nearPoint), glm::normalize(glm::vec3(farPoint - nearPoint))};
 }
 
-std::optional<RayHit> Engine::raycastModels(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance,
-                                            const std::function<bool(Entity)> &accept) {
-  const ModelQueries queries(m_componentManager, m_systemManager.getSystem<ResourceSystem>(),
-                             m_systemManager.getSystem<TransformSystem>());
-  if (auto hit = queries.raycast(origin, direction, maxDistance, accept)) {
-    RayHit result{hit->entity, hit->distance, hit->point, hit->normal};
-    result.submesh = hit->submesh;
-    return result;
-  }
-  return std::nullopt;
-}
-
 std::optional<float> Engine::terrainHeight(float x, float z) {
   std::optional<float> highest;
   m_componentManager.forEachComponent<Terrain>([&](Entity entity, Terrain &ground) {
@@ -111,7 +87,7 @@ int Engine::terrainLayer(float x, float z) {
 
 std::optional<RayHit> Engine::pickModel(glm::vec2 windowPosition) {
   if (auto ray = screenRay(windowPosition))
-    return raycastModels(ray->origin, ray->direction);
+    return physics().raycastModels(ray->origin, ray->direction);
   return std::nullopt;
 }
 

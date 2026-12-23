@@ -122,7 +122,7 @@ void LuaBindings::bindAudio() {
       layers.push_back(entry.second.as<std::string>());
     }
     std::vector<std::string> unknown;
-    const uint32_t mask = engine.layers().maskOf(layers, &unknown);
+    const uint32_t mask = engine.physics().layers().maskOf(layers, &unknown);
     if (!unknown.empty())
       throw std::runtime_error("sound.setOcclusionLayers: \"" + unknown.front() + "\" is not a collision layer");
     engine.sound().setOcclusionLayers(mask);
@@ -141,7 +141,7 @@ void LuaBindings::bindAudio() {
     sol::state_view view(state);
     sol::table list = view.create_table();
     const uint32_t mask = engine.sound().occlusionLayers();
-    const CollisionLayers &layers = engine.layers();
+    const CollisionLayers &layers = engine.physics().layers();
     for (int i = 0; i < layers.count(); ++i)
       if (((mask >> i) & 1u) != 0)
         list.add(layers.name(i));

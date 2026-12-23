@@ -47,12 +47,12 @@ TEST_CASE(model_raycast_reports_the_part_hit) {
   const std::string model = twoPartModel("raycast_submesh");
   GameEntity entity = engine.create("Two", Desc(model).at(0, 0, 0));
 
-  const auto hit0 = engine.raycastModels(glm::vec3(0.25f, 0.25f, 2.0f), glm::vec3(0.0f, 0.0f, -1.0f));
+  const auto hit0 = engine.physics().raycastModels(glm::vec3(0.25f, 0.25f, 2.0f), glm::vec3(0.0f, 0.0f, -1.0f));
   CHECK(hit0.has_value());
   CHECK_EQ(hit0->entity, entity.id());
   CHECK_EQ(hit0->submesh, 0);
 
-  const auto hit1 = engine.raycastModels(glm::vec3(2.25f, 0.25f, 2.0f), glm::vec3(0.0f, 0.0f, -1.0f));
+  const auto hit1 = engine.physics().raycastModels(glm::vec3(2.25f, 0.25f, 2.0f), glm::vec3(0.0f, 0.0f, -1.0f));
   CHECK(hit1.has_value());
   CHECK_EQ(hit1->entity, entity.id());
   CHECK_EQ(hit1->submesh, 1);

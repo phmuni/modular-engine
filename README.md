@@ -661,8 +661,8 @@ Everything above is implemented once, in C++, and Lua only adapts types and call
 | `time.scale(0.5)`, `time.after(2, fn)` | `engine.time().setScale(0.5f);`, `engine.time().after(2.0f, [] { ... });` |
 | `engine.setSkyColor(vec3(0.5, 0.7, 1))` | `engine.graphics().setSkyColor({0.5f, 0.7f, 1.0f});` |
 | `engine.setFog({ start = 20, finish = 90 })`, `engine.setAmbient(vec3(0.5, 0.6, 0.8), 0.3)` | `Fog fog; fog.enabled = true; fog.start = 20; fog.finish = 90; engine.graphics().setFog(fog);`, `engine.graphics().setAmbient({0.5f, 0.6f, 0.8f}, 0.3f);` |
-| `physics.setLayersCollide("enemy", "enemy", false)`, `p.layer = "enemy"` | `engine.layers().setCollide("enemy", "enemy", false);`, `p.setLayer("enemy");` |
-| `physics.raycast(o, d, 50, { layers = {"enemy"} })` | `engine.physics().raycast(o, d, 50.0f, nullptr, engine.layers().maskOf({"enemy"}));` |
+| `physics.setLayersCollide("enemy", "enemy", false)`, `p.layer = "enemy"` | `engine.physics().layers().setCollide("enemy", "enemy", false);`, `p.setLayer("enemy");` |
+| `physics.raycast(o, d, 50, { layers = {"enemy"} })` | `engine.physics().raycast(o, d, 50.0f, nullptr, engine.physics().layers().maskOf({"enemy"}));` |
 | `sound.play("sounds/laser.wav")` | `engine.sound().play("sounds/laser.wav");` |
 
 An entity handle ([`GameEntity`](src/engine/gameEntity.h)) is a pointer and a number: cheap to copy and keep,
@@ -901,10 +901,10 @@ character.move = direction * 5.0f;              // horizontal velocity it wants
 if (jumpPressed && character.onGround)
     character.jump = 6.0f;                      // upward speed
 
-engine.physics().addImpulse(crate, {0, 200, 0});  // also velocities, forces, gravity
+engine.entity(crate).impulse({0, 200, 0});  // also velocities and forces; gravity is engine.physics().setGravity
 if (auto hit = engine.physics().raycast(origin, direction, 50.0f)) { /* hit->entity, point, normal */ }
-engine.forEachContact<Bullet, Enemy>([&](Entity bullet, Bullet &, Entity enemy, Enemy &) { /* ... */ });
-engine.forEachContactEnd<Bullet, Enemy>([&](Entity bullet, Bullet &, Entity enemy, Enemy &) { /* stopped touching */ });
+engine.physics().forEachContact<Bullet, Enemy>([&](Entity bullet, Bullet &, Entity enemy, Enemy &) { /* ... */ });
+engine.physics().forEachContactEnd<Bullet, Enemy>([&](Entity bullet, Bullet &, Entity enemy, Enemy &) { /* stopped touching */ });
 
 // Queries take QueryOptions: layers, entities to ignore, and `characters` (rays pass through characters by default)
 QueryOptions options;
@@ -960,15 +960,15 @@ interact, so bullets can pass the player or enemies stop pushing each other. The
 [Ragdoll](#ragdoll)) and up to 25 more a game defines, 32 in all.
 
 ```cpp
-engine.layers().add("water");                              // another layer
-engine.layers().setCollide("enemy", "enemy", false);       // enemies pass through each other
-engine.layers().setCollide("projectile", "player", false); // bullets do not hit the player
+engine.physics().layers().add("water"); // another layer
+engine.physics().layers().setCollide("enemy", "enemy", false); // enemies pass through each other
+engine.physics().layers().setCollide("projectile", "player", false); // bullets do not hit the player
 EntityDesc bullet; bullet.body = BodyType::Dynamic; bullet.layer = "projectile";
 GameEntity b = engine.create("Bullet", bullet);
 b.setLayer("enemy");                                       // takes effect at once, on a body that is already simulating
 
 // Rays: only bodies on these layers (and Collision boxes, with engine.raycastBoxes) are hit
-const uint32_t mask = engine.layers().maskOf({"enemy", "static"});
+const uint32_t mask = engine.physics().layers().maskOf({"enemy", "static"});
 auto hit = engine.physics().raycast(origin, direction, 50.0f, nullptr, mask);
 ```
 
@@ -987,7 +987,7 @@ local hit = physics.raycast(origin, direction, 50, { layers = { "enemy", "static
 A layer is saved in scenes by its name (`"layer": "enemy"` in `RigidBody`, `CharacterController` and `Collision`), so
 defining layers in another order never breaks a scene; a name nothing defines counts as "default". The layers
 themselves and the matrix are also in a scene file when they are not the default (`"layers"`, in the format of
-`project.json`), written as they stand when saving. The project (`project.json`, or `engine.layers()` in `setup`) is the
+`project.json`), written as they stand when saving. The project (`project.json`, or `engine.physics().layers()` in `setup`) is the
 base and a scene is merged into it on load: it can add layers and switch pairs off, but not remove a layer or switch a
 pair back on that the base turned off. The next scene load starts from the base again (unless code changed the layers
 in between, which then become the base), so layers do not pile up; scenes without the key load as before. The
@@ -1910,15 +1910,15 @@ if (engine.input().wasMouseButtonPressed(MouseButton::Left))
     if (auto hit = engine.pickModel(engine.input().getMousePosition()))
         select(hit->entity);
 // Or with any ray: engine.screenRay(point) gives the camera's ray through a window point,
-// engine.raycastModels(origin, direction) the nearest model triangle along it (hit->point, hit->normal)
+// engine.physics().raycastModels(origin, direction) the nearest model triangle along it (hit->point, hit->normal)
 ```
 
 ```cpp
-if (auto hit = engine.raycastBoxes<Enemy>(muzzle, forward, 100.0f))
+if (auto hit = engine.physics().raycastBoxes<Enemy>(muzzle, forward, 100.0f))
     aimAt(hit->point);  // also hit->entity and hit->distance
 
 // A fast bullet: test the path it flies this frame, then move it
-if (auto hit = engine.raycastBoxes<Enemy>(bullet.position, bullet.velocity, glm::length(bullet.velocity) * dt))
+if (auto hit = engine.physics().raycastBoxes<Enemy>(bullet.position, bullet.velocity, glm::length(bullet.velocity) * dt))
     explode(hit->entity);
 ```
 

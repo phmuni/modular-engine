@@ -363,18 +363,18 @@ struct ScriptSystem::Impl : LuaHost {
       if (it != instances.end() && engine.entity(self).valid() && engine.entity(other).valid())
         call(it->second, name, engine.entity(self), engine.entity(other), extra...);
     };
-    const std::vector<PhysicsContact> contacts = engine.physics().getContacts();
+    const std::vector<PhysicsContact> contacts = engine.physics().contacts();
     for (const PhysicsContact &contact : contacts) {
       notify(contact.a, contact.b, "onContact", contact.point, contact.normal);
       notify(contact.b, contact.a, "onContact", contact.point, -contact.normal);
     }
-    const std::vector<PhysicsJointBreak> breaks = engine.physics().getJointBreaks();
+    const std::vector<PhysicsJointBreak> breaks = engine.physics().jointBreaks();
     for (const PhysicsJointBreak &broken : breaks) {
       auto it = instances.find(broken.entity);
       if (it != instances.end() && engine.entity(broken.entity).valid())
         call(it->second, "onJointBroken", engine.entity(broken.entity), broken.force, broken.torque);
     }
-    const std::vector<PhysicsContactEnd> ends = engine.physics().getContactEnds();
+    const std::vector<PhysicsContactEnd> ends = engine.physics().contactEnds();
     for (const PhysicsContactEnd &end : ends) {
       notify(end.a, end.b, "onContactEnd");
       notify(end.b, end.a, "onContactEnd");

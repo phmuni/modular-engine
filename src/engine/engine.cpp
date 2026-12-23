@@ -707,7 +707,7 @@ Camera *Engine::activeCamera() {
 
 InputSystem &Engine::input() { return m_systemManager.getSystem<InputSystem>(); }
 
-PhysicsSystem &Engine::physics() { return m_systemManager.getSystem<PhysicsSystem>(); }
+PhysicsSystem &Engine::physicsSystem() { return m_systemManager.getSystem<PhysicsSystem>(); }
 
 NavigationSystem &Engine::navigation() { return m_systemManager.getSystem<NavigationSystem>(); }
 

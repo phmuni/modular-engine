@@ -414,7 +414,7 @@ TEST_CASE(terrain_is_drawn) {
                     shadow = pixelAt(path, 0.66f, 0.5f);
     CHECK(lit.y > dark.y * 1.5f);
     CHECK(grass.y > shadow.y * 1.5f); // flat ground beyond the hill
-    const auto hit = engine.raycastModels(glm::vec3(0.0f, 50.0f, 0.0f), glm::vec3(0, -1, 0));
+    const auto hit = engine.physics().raycastModels(glm::vec3(0.0f, 50.0f, 0.0f), glm::vec3(0, -1, 0));
     CHECK(hit && hit->entity == entity);
     CHECK(hit && std::abs(hit->distance - 15.0f) < 0.1f);
     engine.get<Camera>(engine.find("TestCamera").id())

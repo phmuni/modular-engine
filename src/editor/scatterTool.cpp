@@ -143,7 +143,8 @@ void ScatterTool::update(Engine &engine, SystemManager &systemManager, Component
   if (!ray)
     return;
   const auto notInstance = [&](Entity entity) { return !underScatterGroup(engine, componentManager, entity); };
-  const auto hit = engine.raycastModels(ray->origin, ray->direction, std::numeric_limits<float>::max(), notInstance);
+  const auto hit =
+      engine.physics().raycastModels(ray->origin, ray->direction, std::numeric_limits<float>::max(), notInstance);
   if (!hit)
     return;
 
@@ -227,8 +228,8 @@ void ScatterTool::dab(Engine &engine, SystemManager &systemManager, ComponentMan
   // bridge the instances go on the floor the brush is on
   const float above = settings.radius + 1.0f;
   for (const glm::vec2 &point : points) {
-    const auto ground = engine.raycastModels(glm::vec3(point.x, center.y + above, point.y), glm::vec3(0, -1, 0),
-                                             above * 3.0f, notInstance);
+    const auto ground = engine.physics().raycastModels(glm::vec3(point.x, center.y + above, point.y),
+                                                       glm::vec3(0, -1, 0), above * 3.0f, notInstance);
     if (!ground || !scatterBrush::slopeAllowed(ground->normal, settings.maxSlope))
       continue;
     const std::string asset = m_options.assets[pickAsset(m_rng)];

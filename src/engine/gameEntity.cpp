@@ -337,58 +337,58 @@ std::string GameEntity::attachedBone() const {
 }
 
 glm::vec3 GameEntity::velocity() const {
-  return m_engine ? m_engine->physics().getLinearVelocity(m_id) : glm::vec3(0.0f);
+  return m_engine ? m_engine->physicsSystem().getLinearVelocity(m_id) : glm::vec3(0.0f);
 }
 
 void GameEntity::setVelocity(const glm::vec3 &velocity) {
   if (m_engine)
-    m_engine->physics().setLinearVelocity(m_id, velocity);
+    m_engine->physicsSystem().setLinearVelocity(m_id, velocity);
 }
 
 void GameEntity::impulse(const glm::vec3 &impulse) {
   if (m_engine)
-    m_engine->physics().addImpulse(m_id, impulse);
+    m_engine->physicsSystem().addImpulse(m_id, impulse);
 }
 
 void GameEntity::force(const glm::vec3 &force) {
   if (m_engine)
-    m_engine->physics().addForce(m_id, force);
+    m_engine->physicsSystem().addForce(m_id, force);
 }
 
 glm::vec3 GameEntity::angularVelocity() const {
-  return m_engine ? glm::degrees(m_engine->physics().getAngularVelocity(m_id)) : glm::vec3(0.0f);
+  return m_engine ? glm::degrees(m_engine->physicsSystem().getAngularVelocity(m_id)) : glm::vec3(0.0f);
 }
 
 void GameEntity::setAngularVelocity(const glm::vec3 &degreesPerSecond) {
   if (m_engine)
-    m_engine->physics().setAngularVelocity(m_id, glm::radians(degreesPerSecond));
+    m_engine->physicsSystem().setAngularVelocity(m_id, glm::radians(degreesPerSecond));
 }
 
 void GameEntity::torque(const glm::vec3 &torque) {
   if (m_engine)
-    m_engine->physics().addTorque(m_id, torque);
+    m_engine->physicsSystem().addTorque(m_id, torque);
 }
 
 void GameEntity::angularImpulse(const glm::vec3 &impulse) {
   if (m_engine)
-    m_engine->physics().addAngularImpulse(m_id, impulse);
+    m_engine->physicsSystem().addAngularImpulse(m_id, impulse);
 }
 
 void GameEntity::impulseAt(const glm::vec3 &impulse, const glm::vec3 &worldPoint) {
   if (m_engine)
-    m_engine->physics().addImpulseAt(m_id, impulse, worldPoint);
+    m_engine->physicsSystem().addImpulseAt(m_id, impulse, worldPoint);
 }
 
 void GameEntity::forceAt(const glm::vec3 &force, const glm::vec3 &worldPoint) {
   if (m_engine)
-    m_engine->physics().addForceAt(m_id, force, worldPoint);
+    m_engine->physicsSystem().addForceAt(m_id, force, worldPoint);
 }
 
 void GameEntity::setJoint(const Joint &joint) {
   if (!m_engine)
     return;
   m_engine->getComponentManager().addInPlace<Joint>(m_id) = joint;
-  m_engine->physics().forgetJointBreak(m_id); // a broken one is built again, even with the same values
+  m_engine->physicsSystem().forgetJointBreak(m_id); // a broken one is built again, even with the same values
 }
 
 void GameEntity::setReverbZone(const ReverbZone &zone) {
@@ -408,11 +408,11 @@ void GameEntity::removeJoint() {
 
 bool GameEntity::hasJoint() const { return m_engine && m_engine->tryGet<Joint>(m_id) != nullptr; }
 
-bool GameEntity::isJointBroken() const { return m_engine && m_engine->physics().isJointBroken(m_id); }
+bool GameEntity::isJointBroken() const { return m_engine && m_engine->physicsSystem().isJointBroken(m_id); }
 
-float GameEntity::jointAngle() const { return m_engine ? m_engine->physics().getJointAngle(m_id) : 0.0f; }
+float GameEntity::jointAngle() const { return m_engine ? m_engine->physicsSystem().getJointAngle(m_id) : 0.0f; }
 
-float GameEntity::jointPosition() const { return m_engine ? m_engine->physics().getJointPosition(m_id) : 0.0f; }
+float GameEntity::jointPosition() const { return m_engine ? m_engine->physicsSystem().getJointPosition(m_id) : 0.0f; }
 
 void GameEntity::setJointMotorSpeed(float speed) {
   if (Joint *joint = m_engine ? m_engine->tryGet<Joint>(m_id) : nullptr) {
@@ -510,9 +510,9 @@ std::string GameEntity::layer() const {
 void GameEntity::setLayer(const std::string &layer) {
   if (!m_engine)
     return;
-  if (m_engine->layers().indexOf(layer) < 0) {
-    LOG_W("[Entity] %s: \"%s\" is not a collision layer (Engine::layers().add defines one)", describe().c_str(),
-          layer.c_str());
+  if (m_engine->physics().layers().indexOf(layer) < 0) {
+    LOG_W("[Entity] %s: \"%s\" is not a collision layer (engine.physics().layers().add defines one)",
+          describe().c_str(), layer.c_str());
     return;
   }
   CharacterController *character = m_engine->tryGet<CharacterController>(m_id);

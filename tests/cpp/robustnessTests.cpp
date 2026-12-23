@@ -512,7 +512,7 @@ TEST_CASE(nav_nearest_with_a_huge_radius_or_a_nan_point_answers_at_once) {
 
 TEST_CASE(physics_survives_a_nan_time_step) {
   GameEntity box = engine.create("Box", Desc("box").at(0, 5, 0).body(BodyType::Dynamic));
-  steps.step(1, [&engine]() { engine.physics().update(NAN); });
+  steps.step(1, [&engine]() { engine.getSystemManager().getSystem<PhysicsSystem>().update(NAN); });
   steps.step(30, [box]() { CHECK(box.position().y < 4.9f); }); // still falling
 }
 

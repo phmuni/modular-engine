@@ -24,6 +24,10 @@ Joint hingeTo(const std::string &target, const glm::vec3 &anchor) {
   return joint;
 }
 
+bool jointBuilt(Engine &engine, Entity entity) {
+  return engine.getSystemManager().getSystem<PhysicsSystem>().isJointBuilt(entity);
+}
+
 Joint &jointOf(Engine &engine, const GameEntity &entity) { return *engine.tryGet<Joint>(entity.id()); }
 
 // A wall 4 long, 2 high and 0.3 thick whose hinge is at its -x end, with its middle at x = 0: the pivot is at (-2, 1,
@@ -62,7 +66,7 @@ TEST_CASE(joint_motor_wall_stops_at_a_pillar) {
   auto stalledAt = std::make_shared<float>(0.0f);
 
   steps.step(1, [&engine, wall]() {
-    CHECK(engine.physics().isJointBuilt(wall.id()));
+    CHECK(jointBuilt(engine, wall.id()));
     CHECK_NEAR(wall.jointAngle(), 0.0f, 5.0f);
   });
   steps.seconds(1.0f, [wall]() mutable { CHECK(wall.jointAngle() > 20.0f); }); // it turns the way the speed says
@@ -267,14 +271,14 @@ TEST_CASE(joint_survives_rebuilds_and_late_targets) {
   // The body is built again with new settings: so is the joint (its angle starts again from 0), and it still drives
   steps.step(0, [&engine, wall]() mutable { engine.tryGet<RigidBody>(wall.id())->mass = 900.0f; });
   steps.step(2, [&engine, wall]() mutable {
-    CHECK(engine.physics().isJointBuilt(wall.id()));
+    CHECK(jointBuilt(engine, wall.id()));
     CHECK(wall.jointAngle() < 5.0f);
   });
   steps.seconds(1.0f, [wall]() mutable { CHECK(wall.jointAngle() > 20.0f); });
   // Moved by game code: built again where it is
   steps.step(0, [wall]() mutable { wall.setPosition(glm::vec3(0, 5, 0)); });
   steps.seconds(1.0f, [&engine, wall]() mutable {
-    CHECK(engine.physics().isJointBuilt(wall.id()));
+    CHECK(jointBuilt(engine, wall.id()));
     CHECK_NEAR(wall.position().y, 5.0f, 0.05f);
     CHECK(wall.jointAngle() > 20.0f);
   });
@@ -283,17 +287,17 @@ TEST_CASE(joint_survives_rebuilds_and_late_targets) {
   GameEntity gate =
       engine.create("Gate", Desc("box").at(10, 1, 0).size(1, 2, 0.2f).body(BodyType::Dynamic, BodyShape::Box, 20.0f));
   gate.setJoint(hingeTo("Post", glm::vec3(-0.5f, 0, 0)));
-  steps.step(5, [&engine, gate]() { CHECK(!engine.physics().isJointBuilt(gate.id())); });
+  steps.step(5, [&engine, gate]() { CHECK(!jointBuilt(engine, gate.id())); });
   steps.step(
       0, [&engine]() { engine.create("Post", Desc("box").at(9.5f, 1, 0).size(0.2f, 2, 0.2f).body(BodyType::Static)); });
-  steps.step(30, [&engine, gate]() { CHECK(engine.physics().isJointBuilt(gate.id())); });
+  steps.step(30, [&engine, gate]() { CHECK(jointBuilt(engine, gate.id())); });
   // The target loses its body: the joint waits again; the body returns: it is built again
   steps.step(0, [&engine]() { engine.removeComponent<RigidBody>(engine.find("Post").id()); });
-  steps.step(3, [&engine, gate]() { CHECK(!engine.physics().isJointBuilt(gate.id())); });
+  steps.step(3, [&engine, gate]() { CHECK(!jointBuilt(engine, gate.id())); });
   steps.step(0, [&engine]() {
     engine.getComponentManager().addInPlace<RigidBody>(engine.find("Post").id()).type = BodyType::Static;
   });
-  steps.step(30, [&engine, gate]() { CHECK(engine.physics().isJointBuilt(gate.id())); });
+  steps.step(30, [&engine, gate]() { CHECK(jointBuilt(engine, gate.id())); });
 
   // Removing the joint frees the body: it falls
   GameEntity free = engine.create("Free", Desc("box").at(30, 5, 0).size(1).body(BodyType::Dynamic));
@@ -303,20 +307,20 @@ TEST_CASE(joint_survives_rebuilds_and_late_targets) {
     free.setVelocity(glm::vec3(0));
   });
   steps.step(30, [&engine, free]() mutable {
-    CHECK(engine.physics().isJointBuilt(free.id()));
+    CHECK(jointBuilt(engine, free.id()));
     CHECK(free.hasJoint());
     CHECK_NEAR(free.position().y, 5.0f, 0.1f); // hanging on its hinge: it turns, it does not fall
     free.removeJoint();
   });
   steps.step(3, [&engine, free]() mutable {
     CHECK(!free.hasJoint());
-    CHECK(!engine.physics().isJointBuilt(free.id()));
+    CHECK(!jointBuilt(engine, free.id()));
   });
   steps.step(30, [free]() mutable { CHECK(free.position().y < 4.0f); });
 
   // Entities with joints, or that others are joined to, are destroyed: nothing dangles
   steps.step(0, [&engine]() { engine.find("Post").destroy(); });
-  steps.step(5, [&engine, gate]() { CHECK(!engine.physics().isJointBuilt(gate.id())); });
+  steps.step(5, [&engine, gate]() { CHECK(!jointBuilt(engine, gate.id())); });
   steps.step(0, [wall]() mutable { wall.destroy(); });
   steps.step(10, [&engine]() { CHECK(!engine.find("Wall").valid()); });
 }
@@ -387,7 +391,7 @@ TEST_CASE(joint_a_missing_body_builds_nothing) {
   ghost.setJoint(hingeTo("", glm::vec3(0)));
   steps.step(20, [&engine, ghost]() {
     CHECK(ghost.hasJoint());
-    CHECK(!engine.physics().isJointBuilt(ghost.id()));
+    CHECK(!jointBuilt(engine, ghost.id()));
     CHECK_NEAR(ghost.jointAngle(), 0.0f, 1e-6f);
   });
 }
@@ -472,7 +476,7 @@ TEST_CASE(joint_breaks_past_its_force_or_torque) {
   auto breaks = std::make_shared<int>(0);
   for (int i = 0; i < 20; ++i)
     steps.step(1, [&engine, breaks, weak, lever]() {
-      for (const PhysicsJointBreak &broken : engine.physics().getJointBreaks()) {
+      for (const PhysicsJointBreak &broken : engine.physics().jointBreaks()) {
         ++*breaks;
         if (broken.entity == weak.id())
           CHECK(broken.force > 40.0f);
@@ -482,11 +486,11 @@ TEST_CASE(joint_breaks_past_its_force_or_torque) {
     });
   steps.seconds(0.5f, [&engine, strong, weak, lever, breaks]() mutable {
     CHECK_EQ(*breaks, 2); // the weak one and the lever, each once
-    CHECK(!engine.physics().isJointBroken(strong.id()));
-    CHECK(engine.physics().isJointBuilt(strong.id()));
+    CHECK(!strong.isJointBroken());
+    CHECK(jointBuilt(engine, strong.id()));
     CHECK_NEAR(strong.position().y, 5.0f, 0.01f);
     CHECK(weak.isJointBroken());
-    CHECK(!engine.physics().isJointBuilt(weak.id()));
+    CHECK(!jointBuilt(engine, weak.id()));
     CHECK(weak.position().y < 4.0f); // fell
     CHECK(lever.isJointBroken());
   });
@@ -503,9 +507,9 @@ TEST_CASE(joint_breaks_past_its_force_or_torque) {
   });
   steps.step(3, [&engine, weak, lever]() mutable {
     CHECK(!weak.isJointBroken());
-    CHECK(engine.physics().isJointBuilt(weak.id()));
+    CHECK(jointBuilt(engine, weak.id()));
     CHECK(!lever.isJointBroken());
-    CHECK(engine.physics().isJointBuilt(lever.id()));
+    CHECK(jointBuilt(engine, lever.id()));
   });
   steps.seconds(0.5f, [weak, lever]() mutable {
     CHECK(weak.velocity().y > -0.5f && weak.velocity().y < 0.5f); // held again (it swings a little on the new anchor)

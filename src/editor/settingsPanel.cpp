@@ -375,7 +375,7 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
   }
 
   if (ImGui::CollapsingHeader("Collision layers")) {
-    CollisionLayers &layers = engine.layers();
+    CollisionLayers &layers = engine.physics().layers();
     ImGui::TextDisabled("Checked pairs collide. An entity picks its layer in its own panel.");
     std::string removed;
     if (ImGui::BeginTable("##layerMatrix", layers.count() + 1,
@@ -429,7 +429,7 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
       if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Layers are not part of the scene: they load with the project");
     } else {
-      ImGui::TextDisabled("Not saved: a C++ game sets its layers in code (engine.layers())");
+      ImGui::TextDisabled("Not saved: a C++ game sets its layers in code (engine.physics().layers())");
     }
   }
 
