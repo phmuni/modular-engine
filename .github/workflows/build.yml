@@ -164,6 +164,8 @@ jobs:
 
   # The behavior tests again, built with AddressSanitizer and UndefinedBehaviorSanitizer: a test that reads freed memory,
   # writes past an array or overflows an integer fails, even when its checks pass
+  # With GCC: sol2 3.5.0 does not compile with this system's Clang 18. Its warnings are not errors here, since the checks
+  # the sanitizers add make GCC warn about code that is right; the build job above has them.
   sanitizers:
     name: sanitizers (ubuntu-24.04)
     runs-on: ubuntu-24.04
@@ -188,8 +190,8 @@ jobs:
 
       - name: Configure
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
-            -DKEEP_SANITIZERS=ON -DKEEP_WARNINGS_AS_ERRORS=ON -DKEEP_BUILD_TESTS=ON -DKEEP_BUILD_TOOLS=OFF
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DKEEP_SANITIZERS=ON -DKEEP_BUILD_TESTS=ON \
+            -DKEEP_BUILD_TOOLS=OFF
 
       - name: Build the tests
         run: cmake --build build --parallel 4 --target engine_tests -- --keep-going
