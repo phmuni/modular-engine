@@ -513,6 +513,9 @@ private:
   // The Animator window (View > Animator; editor/animatorWindow.cpp): a state machine file as a node graph, edited in
   // place and saved to it (editor/animatorDocument.h). Its edits are asset steps of kind "animator" (Ctrl+Z).
   void renderAnimatorWindow(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  void renderAnimatorToolbar(struct AnimatorFrame &frame);
+  void keepAnimatorBefore(); // the document as it is, for the undo step of the next change
+  void beginAnimatorStep();  // when this frame changed it
   void requestAnimatorClose();
   void syncAnimatorGraph(Engine &engine); // the running machines take each valid edit (the file's name is the key)
   void renderShaderGraphWindow(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
