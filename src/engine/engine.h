@@ -25,6 +25,7 @@
 #include "engine/gameCamera.h"
 #include "engine/gameEntity.h"
 #include "engine/gameGraphics.h"
+#include "engine/gameInput.h"
 #include "engine/gameNavigation.h"
 #include "engine/gamePhysics.h"
 #include "engine/gameSave.h"
@@ -83,7 +84,6 @@ class SaveData;
 class GameProgress;
 class PlayerSettings;
 class SceneSerializer;
-class InputSystem;
 struct Camera;
 class ScriptSystem;
 struct SceneRead;
@@ -336,7 +336,7 @@ public:
   void onNavLink(std::function<void(const GameEntity &agent, const GameEntity &link, bool started)> listener);
   // Picking: the ray from the active camera through a point of the game view (the window's coordinates, like mouse
   // positions; in the editor, measured from the corner of its Game panel), and the nearest model it hits, e.g.
-  // pickModel(engine.input().getMousePosition())
+  // pickModel(engine.input().mousePosition())
   struct Ray {
     glm::vec3 origin;
     glm::vec3 direction; // unit length
@@ -362,20 +362,8 @@ public:
   // The camera the scene renders from, or null; set it with Camera::lookAt, or its yaw/pitch then Camera::updateFront
   Camera *activeCamera();
 
-  // Keyboard and mouse: isKeyDown while held, wasKeyPressed on the frame it went down, mouse buttons and position
-  InputSystem &input();
-
-  // Mouse capture, for mouse-look: captured, the cursor is hidden and held in the window, and InputSystem::
-  // getMouseDelta keeps moving at the window's edge. It is the same switch as Settings' "Cursor lock" and its key
-  // (Right Alt), so the editor and a person at the keyboard can still flip it; the pause menu frees the mouse while
-  // it is open and puts back what the game asked for when it closes. The engine starts with it captured: a game
-  // with menus to click releases it in setup. While captured the game UI and the editor get no mouse.
-  void setMouseCaptured(bool captured);
-  bool isMouseCaptured();
-  // Hides or shows the cursor when it is not captured (a game that draws its own crosshair or cursor). It is shown
-  // anyway while the pause menu is open and while the editor's panels are (F2), which need clicking.
-  void setCursorVisible(bool visible) { m_cursorVisible = visible; }
-  bool isCursorVisible() const { return m_cursorVisible; }
+  // Keyboard, mouse, gamepads, named actions and text entry (the Lua input table)
+  GameInput &input() { return m_input; }
 
   // Reads a model on a worker thread so a later withModel or create with it does not stall the frame
   void preloadModel(std::string_view modelPath);
@@ -559,6 +547,7 @@ private:
   friend class EngineEditing;
   friend class GameEntity;
   friend class GameGraphics;
+  friend class GameInput;
   friend class GameNavigation;
   friend class GamePhysics;
   friend class GameSave;
@@ -612,6 +601,7 @@ private:
   GameSound m_sound{*this};
   GamePhysics m_physics{*this};
   GameNavigation m_navigation{*this};
+  GameInput m_input{*this};
   GameStreaming m_streaming{*this};
   GameSave m_save{*this};
   EngineEditing m_editing{*this};
@@ -737,7 +727,6 @@ private:
   void applySavedProgress(int scene = -1);
   bool m_screenshotKeyDown = false;
   bool m_quitRequested = false;
-  bool m_cursorVisible = true;
   uint64_t m_frameStartNs = 0;
 
   struct Benchmark {

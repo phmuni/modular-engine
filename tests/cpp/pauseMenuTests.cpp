@@ -200,7 +200,7 @@ TEST_CASE(pause_menu_behavior) {
     CHECK(game->isToggled(Toggle::Paused));
     CHECK(!game->isToggled(Toggle::CursorLock)); // the cursor is the menu's
     CHECK(gameInputBlocked(*game));
-    game->setMouseCaptured(true); // the game asks for the mouse while the menu has it: it gets it after
+    game->input().setMouseCaptured(true); // the game asks for the mouse while the menu has it: it gets it after
     CHECK(!game->isToggled(Toggle::CursorLock));
     game->getSystemManager().getSystem<MenuSystem>().pauseMenu().close();
   });

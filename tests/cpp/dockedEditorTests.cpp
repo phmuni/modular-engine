@@ -199,7 +199,7 @@ TEST_CASE(docked_editor_mouse_position_is_measured_from_the_panel) {
     event.motion.y = rect.y + 20.0f;
     SDL_PushEvent(&event);
   });
-  steps.step(2, [&engine]() { CHECK_NEAR(engine.input().getMousePosition(), glm::vec2(30.0f, 20.0f), 0.5f); });
+  steps.step(2, [&engine]() { CHECK_NEAR(engine.input().mousePosition(), glm::vec2(30.0f, 20.0f), 0.5f); });
 }
 
 TEST_CASE(docked_editor_reset_layout_rebuilds_the_default) {

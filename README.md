@@ -657,7 +657,7 @@ Everything above is implemented once, in C++, and Lua only adapts types and call
 | `p:addTag("enemy")`, `engine.findTagged("enemy")` | `p.addTag("enemy");`, `engine.findTagged("enemy");` |
 | `tween.to(p, "scale", vec3(2), 0.3, "easeOutQuad", fn)` | `engine.tween().to(p, TweenProperty::Scale, {2, 2, 2}, 0.3f, Ease::EaseOutQuad, [] { ... });` |
 | `p:playAudio()`, `p.audioVolume = 0.5` | `p.playAudio();`, `p.setAudioVolume(0.5f);` |
-| `input.rumble(0.5, 0.5, 0.2)`, `input.captureMouse(true)` | `engine.input().rumble(0.5f, 0.5f, 0.2f);`, `engine.setMouseCaptured(true);` |
+| `input.rumble(0.5, 0.5, 0.2)`, `input.captureMouse(true)` | `engine.input().rumble(0.5f, 0.5f, 0.2f);`, `engine.input().setMouseCaptured(true);` |
 | `time.scale(0.5)`, `time.after(2, fn)` | `engine.time().setScale(0.5f);`, `engine.time().after(2.0f, [] { ... });` |
 | `engine.setSkyColor(vec3(0.5, 0.7, 1))` | `engine.graphics().setSkyColor({0.5f, 0.7f, 1.0f});` |
 | `engine.setFog({ start = 20, finish = 90 })`, `engine.setAmbient(vec3(0.5, 0.6, 0.8), 0.3)` | `Fog fog; fog.enabled = true; fog.start = 20; fog.finish = 90; engine.graphics().setFog(fog);`, `engine.graphics().setAmbient({0.5f, 0.6f, 0.8f}, 0.3f);` |
@@ -813,7 +813,7 @@ class MyApp : public App {
         if (input.isKeyDown(SDL_SCANCODE_A))                   // while held
             moveLeft(dt);
         if (input.wasMouseButtonPressed(MouseButton::Left))    // clicks the game UI or the editor took are left out
-            shoot(input.getMousePosition());
+            shoot(input.mousePosition());
     }
 };
 
@@ -967,7 +967,7 @@ EntityDesc bullet; bullet.body = BodyType::Dynamic; bullet.layer = "projectile";
 GameEntity b = engine.create("Bullet", bullet);
 b.setLayer("enemy");                                       // takes effect at once, on a body that is already simulating
 
-// Rays: only bodies on these layers (and Collision boxes, with engine.raycastBoxes) are hit
+// Rays: only bodies on these layers (and Collision boxes, with engine.physics().raycastBoxes) are hit
 const uint32_t mask = engine.physics().layers().maskOf({"enemy", "static"});
 auto hit = engine.physics().raycast(origin, direction, 50.0f, nullptr, mask);
 ```
@@ -1707,7 +1707,7 @@ handles taken before Play are valid again after Stop; state an app keeps in its 
 **The editor's layout.** The editor's panels are docked around a **Game** window, where the game is drawn.
 `Tab` or `Shift` + `Space` maximizes it (hides the panels) and brings them back, and **Maximize on Play** hides them
 for Play and brings them back on Stop. While the game runs a click in the Game window is the game's (`Alt` + click
-selects); editing or paused, it selects. With the editor open, `getMousePosition`, `screenRay` and `pickModel` are relative to the Game window.
+selects); editing or paused, it selects. With the editor open, `mousePosition`, `screenRay` and `pickModel` are relative to the Game window.
 
 ### Scene files
 
@@ -1897,7 +1897,7 @@ if (engine.entity(player).isTouching(door))
     openDoor();
 ```
 
-Two static boxes (`Collision::isStatic`) are never reported, nor are boxes on layers that do not collide (see [Collision layers](#collision-layers)); `engine.raycastBoxes` takes a layer mask too. Pairs are found by sorting the boxes along one axis, not by testing every pair.
+Two static boxes (`Collision::isStatic`) are never reported, nor are boxes on layers that do not collide (see [Collision layers](#collision-layers)); `engine.physics().raycastBoxes` takes a layer mask too. Pairs are found by sorting the boxes along one axis, not by testing every pair.
 
 `withModelCollision(fit)` sizes the box to the model's bounds as rotated and scaled, instead of a size you guess; `fit` below 1 makes a forgiving hitbox (Space Aliens' ship uses 0.6, in [`ship.lua`](examples/assets/games/aliens/scripts/ship.lua)). The box does not rotate with the entity: after turning it a lot, call `entity.fitCollision(fit)` again.
 
@@ -1907,7 +1907,7 @@ Models can be picked without a `Collision` box, against their triangles (the edi
 
 ```cpp
 if (engine.input().wasMouseButtonPressed(MouseButton::Left))
-    if (auto hit = engine.pickModel(engine.input().getMousePosition()))
+    if (auto hit = engine.pickModel(engine.input().mousePosition()))
         select(hit->entity);
 // Or with any ray: engine.screenRay(point) gives the camera's ray through a window point,
 // engine.physics().raycastModels(origin, direction) the nearest model triangle along it (hit->point, hit->normal)
@@ -2244,7 +2244,7 @@ input.bindAxis("moveX", {InputBinding::keys(SDL_SCANCODE_A, SDL_SCANCODE_D),    
 input.bindAction("jump", {InputBinding::keyboard(SDL_SCANCODE_SPACE),
                           InputBinding::gamepad(SDL_GAMEPAD_BUTTON_SOUTH)});          // A / Cross
 
-float x = input.getAxis("moveX");          // -1 to 1, the strongest binding
+float x = input.axis("moveX");             // -1 to 1, the strongest binding
 if (input.wasActionPressed("jump")) { }   // also isActionDown, wasActionReleased
 ```
 
@@ -2255,19 +2255,19 @@ Bindings can also come from a file, so they change without a build (`input.loadB
   "axes":    { "moveX": ["A/D", "Left/Right", "gamepad:leftx"], "moveY": ["S/W", "gamepad:-lefty"] } }
 ```
 
-The gamepad itself is readable too: `isGamepadButtonDown`, `wasGamepadButtonPressed`, `getGamepadAxis`,
-`getGamepadCount`.
+The gamepad itself is readable too: `isGamepadButtonDown`, `wasGamepadButtonPressed`, `gamepadAxis`,
+`gamepadCount`.
 
 Also from game code:
 
 ```cpp
 input.rumble(0.8f, 0.2f, 0.3f);        // low (big motor), high (small motor), seconds; false without a gamepad
-engine.setMouseCaptured(true);         // hidden and held for mouse-look...
-glm::vec2 look = input.getMouseDelta(); // ...pixels moved this frame, x right, y down
-engine.setCursorVisible(false);        // or just hide the free cursor (a crosshair of your own)
+input.setMouseCaptured(true);          // hidden and held for mouse-look...
+glm::vec2 look = input.mouseDelta();   // ...pixels moved this frame, x right, y down
+input.setCursorVisible(false);         // or just hide the free cursor (a crosshair of your own)
 
-input.startTextInput("", 12);          // a name: typed characters go to getText(); Backspace edits it
-// each frame: input.getText(), input.getTypedText(); wasKeyPressed(SDL_SCANCODE_RETURN) to finish
+input.startTextInput("", 12);          // a name: typed characters go to text(); Backspace edits it
+// each frame: input.text(), input.typedText(); wasKeyPressed(SDL_SCANCODE_RETURN) to finish
 input.stopTextInput();
 ```
 

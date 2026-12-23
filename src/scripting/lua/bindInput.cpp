@@ -43,9 +43,9 @@
 #include <vector>
 
 void LuaBindings::bindInput() {
-  // input: actions and axes (see InputSystem::bindAction), keys by SDL's names ("Space", "Left Shift")
+  // input: actions and axes (see GameInput::bindAction), keys by SDL's names ("Space", "Left Shift")
   sol::table input = lua.create_named_table("input");
-  input.set_function("axis", [this](const std::string &name) { return engine.input().getAxis(name); });
+  input.set_function("axis", [this](const std::string &name) { return engine.input().axis(name); });
   input.set_function("down", [this](const std::string &name) { return engine.input().isActionDown(name); });
   input.set_function("pressed", [this](const std::string &name) { return engine.input().wasActionPressed(name); });
   input.set_function("released", [this](const std::string &name) { return engine.input().wasActionReleased(name); });
@@ -53,7 +53,7 @@ void LuaBindings::bindInput() {
   input.set_function("keyPressed", [this](const std::string &name) { return engine.input().wasKeyPressed(name); });
   input.set_function("keyReleased", [this](const std::string &name) { return engine.input().wasKeyReleased(name); });
   input.set_function("mouse", [this]() {
-    const glm::vec2 position = engine.input().getMousePosition();
+    const glm::vec2 position = engine.input().mousePosition();
     return std::make_tuple(position.x, position.y);
   });
   // Buttons: 1 left (the default), 2 middle, 3 right
@@ -66,18 +66,18 @@ void LuaBindings::bindInput() {
   input.set_function("mouseDown", [this](Optional<int> button) {
     return engine.input().isMouseButtonDown(static_cast<MouseButton>(button.value_or(1)));
   });
-  input.set_function("wheel", [this]() { return engine.input().getMouseWheel(); });
+  input.set_function("wheel", [this]() { return engine.input().mouseWheel(); });
   // How far the mouse moved this frame, in pixels: dx, dy (for mouse-look, with the mouse captured)
   input.set_function("mouseDelta", [this]() {
-    const glm::vec2 delta = engine.input().getMouseDelta();
+    const glm::vec2 delta = engine.input().mouseDelta();
     return std::make_tuple(delta.x, delta.y);
   });
   // input.captureMouse(true) hides and holds the cursor for mouse-look; false frees it for clicking (see
-  // Engine::setMouseCaptured). input.showCursor(false) hides it while it is free.
-  input.set_function("captureMouse", [this](bool captured) { engine.setMouseCaptured(captured); });
-  input.set_function("isMouseCaptured", [this]() { return engine.isMouseCaptured(); });
-  input.set_function("showCursor", [this](bool visible) { engine.setCursorVisible(visible); });
-  input.set_function("isCursorVisible", [this]() { return engine.isCursorVisible(); });
+  // GameInput::setMouseCaptured). input.showCursor(false) hides it while it is free.
+  input.set_function("captureMouse", [this](bool captured) { engine.input().setMouseCaptured(captured); });
+  input.set_function("isMouseCaptured", [this]() { return engine.input().isMouseCaptured(); });
+  input.set_function("showCursor", [this](bool visible) { engine.input().setCursorVisible(visible); });
+  input.set_function("isCursorVisible", [this]() { return engine.input().isCursorVisible(); });
   // Text entry: input.startText("", 12) takes the typed characters (and Backspace) into input.text() instead of the
   // game's keys, until input.stopText(); input.typed() is only this frame's characters
   input.set_function("startText", [this](Optional<std::string> initial, Optional<size_t> maxLength) {
@@ -85,16 +85,16 @@ void LuaBindings::bindInput() {
   });
   input.set_function("stopText", [this]() { engine.input().stopTextInput(); });
   input.set_function("isTextActive", [this]() { return engine.input().isTextInputActive(); });
-  input.set_function("text", [this]() { return engine.input().getText(); });
+  input.set_function("text", [this]() { return engine.input().text(); });
   input.set_function("setText", [this](const std::string &text) { engine.input().setText(text); });
-  input.set_function("typed", [this]() { return engine.input().getTypedText(); });
+  input.set_function("typed", [this]() { return engine.input().typedText(); });
   // Gamepad rumble: low (big motor) and high (small motor) strengths 0 to 1, for some seconds; true if a gamepad took
   // it
   input.set_function("rumble", [this](float low, float high, Optional<float> seconds) {
     return engine.input().rumble(low, high, seconds.value_or(0.2f));
   });
   input.set_function("stopRumble", [this]() { engine.input().stopRumble(); });
-  // Simulated input, for tests, demos and automation (see InputSystem::simulateKey): pushed as SDL events, read by the
+  // Simulated input, for tests, demos and automation (see GameInput::simulateKey): pushed as SDL events, read by the
   // next frame like real ones. Keys by SDL's names, buttons as for input.click, the position in window pixels.
   input.set_function("simulateKey", [this](const std::string &name, Optional<bool> down) {
     if (!engine.input().simulateKey(name, down.value_or(true)))

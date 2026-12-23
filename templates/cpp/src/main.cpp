@@ -168,9 +168,9 @@ class MyGame : public App {
     // Turning is ours; walking goes through the character controller, which keeps it on the ground and out of walls.
     // Actions and axes, not keys: the bindings (setup, assets/input.json) decide what drives them.
     glm::vec3 rotation = player.rotation();
-    rotation.y -= input.getAxis("moveX") * settings.turnSpeed * deltaTime;
+    rotation.y -= input.axis("moveX") * settings.turnSpeed * deltaTime;
     player.setRotation(rotation);
-    player.move(player.forward() * input.getAxis("moveY") * settings.speed);
+    player.move(player.forward() * input.axis("moveY") * settings.speed);
     if (input.wasActionPressed("jump") && player.onGround())
       player.jump(settings.jumpSpeed);
 

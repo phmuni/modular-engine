@@ -263,7 +263,7 @@ TEST_CASE(ui_model_removed_under_a_document_that_stays) {
 
 TEST_CASE(input_simulated_key_reaches_the_actions) {
   Engine *game = &engine;
-  InputSystem &input = game->input();
+  GameInput &input = game->input();
   CHECK(!input.simulateKey("No Such Key", true));
   steps.step(2, [&input] { CHECK(input.simulateKey("Space", true)); });
   steps.step(1, [&input] {
@@ -279,7 +279,7 @@ TEST_CASE(input_simulated_key_reaches_the_actions) {
 
 TEST_CASE(input_simulated_click_presses_a_ui_button) {
   Engine *game = &engine;
-  InputSystem &input = game->input();
+  GameInput &input = game->input();
   auto clicks = std::make_shared<int>(0);
   CHECK(game->ui().load("../tests/fixtures/ui/click_target.rml"));
   steps.step(3, [game, clicks, &input] {
@@ -287,7 +287,7 @@ TEST_CASE(input_simulated_click_presses_a_ui_button) {
     input.simulateMouseMove(60, 40);
   });
   steps.step(1, [&input] {
-    CHECK_NEAR(input.getMousePosition(), glm::vec2(60, 40), 0.5f);
+    CHECK_NEAR(input.mousePosition(), glm::vec2(60, 40), 0.5f);
     input.simulateMouseButton(MouseButton::Left, true);
   });
   steps.step(1, [clicks, &input] {

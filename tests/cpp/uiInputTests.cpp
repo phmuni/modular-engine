@@ -84,32 +84,32 @@ TEST_CASE(ui_helpers) {
 }
 
 TEST_CASE(input_text) {
-  InputSystem &input = engine.input();
+  GameInput &input = engine.input();
   CHECK(!input.isTextInputActive());
   input.startTextInput("ab", 6);
   CHECK(input.isTextInputActive());
-  CHECK_EQ(input.getText(), std::string("ab"));
+  CHECK_EQ(input.text(), std::string("ab"));
 
   // Events are read at the start of the next frame
   steps.step(1, []() { typeText("c"); });
   steps.step(1, [&input]() {
-    CHECK_EQ(input.getText(), std::string("abc"));
-    CHECK_EQ(input.getTypedText(), std::string("c")); // this frame's characters only
-    typeText("d\xC3\xA9");                            // "dé": two characters, three bytes
+    CHECK_EQ(input.text(), std::string("abc"));
+    CHECK_EQ(input.typedText(), std::string("c")); // this frame's characters only
+    typeText("d\xC3\xA9");                         // "dé": two characters, three bytes
   });
   steps.step(1, [&input]() {
-    CHECK_EQ(input.getText(), std::string("abcd\xC3\xA9"));
-    CHECK_EQ(input.getTypedText(), std::string("d\xC3\xA9"));
+    CHECK_EQ(input.text(), std::string("abcd\xC3\xA9"));
+    CHECK_EQ(input.typedText(), std::string("d\xC3\xA9"));
     pressKey(SDL_SCANCODE_BACKSPACE, true);
     pressKey(SDL_SCANCODE_BACKSPACE, false);
   });
   steps.step(1, [&input]() {
-    CHECK_EQ(input.getText(), std::string("abcd")); // Backspace removes a whole character, not a byte
-    CHECK_EQ(input.getTypedText(), std::string());
+    CHECK_EQ(input.text(), std::string("abcd")); // Backspace removes a whole character, not a byte
+    CHECK_EQ(input.typedText(), std::string());
     typeText("efghij"); // past the limit of 6 characters
   });
   steps.step(1, [&input]() {
-    CHECK_EQ(input.getText(), std::string("abcdef"));
+    CHECK_EQ(input.text(), std::string("abcdef"));
     // While typing, letters are not the game's keys
     pressKey(SDL_SCANCODE_W, true);
   });
@@ -120,7 +120,7 @@ TEST_CASE(input_text) {
     CHECK(!input.isTextInputActive());
     typeText("x");
   });
-  steps.step(1, [&input]() { CHECK_EQ(input.getText(), std::string("abcdef")); }); // not typing: ignored
+  steps.step(1, [&input]() { CHECK_EQ(input.text(), std::string("abcdef")); }); // not typing: ignored
   steps.step(1, []() { pressKey(SDL_SCANCODE_W, true); });
   steps.step(1, [&input]() {
     CHECK(input.isKeyDown(SDL_SCANCODE_W)); // and the game gets its keys back
@@ -130,11 +130,11 @@ TEST_CASE(input_text) {
 }
 
 TEST_CASE(input_mouse) {
-  InputSystem &input = engine.input();
+  GameInput &input = engine.input();
   // The system reports where the real pointer is when the window shows (a Windows runner does): let that frame pass
   steps.step(2, []() {});
   steps.step(1, [&input]() {
-    CHECK_NEAR(input.getMouseDelta(), glm::vec2(0), 1e-6f);
+    CHECK_NEAR(input.mouseDelta(), glm::vec2(0), 1e-6f);
     SDL_Event event{};
     event.type = SDL_EVENT_MOUSE_MOTION;
     event.motion.windowID = windowId();
@@ -148,11 +148,11 @@ TEST_CASE(input_mouse) {
     push(event);
   });
   steps.step(1, [&input]() {
-    CHECK_NEAR(input.getMouseDelta(), glm::vec2(7, -2), 1e-5f);
-    CHECK_NEAR(input.getMousePosition(), glm::vec2(100, 50), 1e-5f);
+    CHECK_NEAR(input.mouseDelta(), glm::vec2(7, -2), 1e-5f);
+    CHECK_NEAR(input.mousePosition(), glm::vec2(100, 50), 1e-5f);
   });
   steps.step(1, [&input]() {
-    CHECK_NEAR(input.getMouseDelta(), glm::vec2(0), 1e-6f); // per frame: gone the frame after
+    CHECK_NEAR(input.mouseDelta(), glm::vec2(0), 1e-6f); // per frame: gone the frame after
   });
   // Buttons and the wheel
   steps.step(1, []() {
@@ -174,7 +174,7 @@ TEST_CASE(input_mouse) {
     CHECK(input.wasMouseButtonPressed(MouseButton::Left));
     CHECK(input.isMouseButtonDown(MouseButton::Left));
     CHECK(!input.isMouseButtonDown(MouseButton::Right));
-    CHECK_NEAR(input.getMouseWheel(), 2.0f, 1e-6f);
+    CHECK_NEAR(input.mouseWheel(), 2.0f, 1e-6f);
     SDL_Event up{};
     up.type = SDL_EVENT_MOUSE_BUTTON_UP;
     up.button.windowID = windowId();
@@ -187,14 +187,14 @@ TEST_CASE(input_mouse) {
     CHECK(input.wasMouseButtonReleased(MouseButton::Left));
     CHECK(!input.wasMouseButtonReleased(MouseButton::Right));
     CHECK(!input.isMouseButtonDown(MouseButton::Left));
-    CHECK_NEAR(input.getMouseWheel(), 0.0f, 1e-6f);
+    CHECK_NEAR(input.mouseWheel(), 0.0f, 1e-6f);
   });
   steps.step(1, [&input]() { CHECK(!input.wasMouseButtonReleased(MouseButton::Left)); }); // released is one frame
 }
 
 // RmlUi's debugger keeps a document of no size at the window's very corner; it must not take the game's clicks there
 TEST_CASE(input_click_in_the_windows_corner_is_the_games) {
-  InputSystem &input = engine.input();
+  GameInput &input = engine.input();
   steps.step(2, []() {});
   steps.step(1, []() {
     SDL_Event motion{};
@@ -219,7 +219,7 @@ TEST_CASE(input_click_in_the_windows_corner_is_the_games) {
 }
 
 TEST_CASE(input_key_pressed_and_released_by_name) {
-  InputSystem &input = engine.input();
+  GameInput &input = engine.input();
   auto key = [](SDL_Scancode scancode, bool down) {
     SDL_Event event{};
     event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
@@ -247,21 +247,21 @@ TEST_CASE(input_key_pressed_and_released_by_name) {
 }
 
 TEST_CASE(input_mouse_capture_and_cursor) {
-  engine.setMouseCaptured(true);
-  CHECK(engine.isMouseCaptured());
-  engine.setMouseCaptured(false);
-  CHECK(!engine.isMouseCaptured());
-  CHECK(engine.isCursorVisible());
-  engine.setCursorVisible(false);
-  CHECK(!engine.isCursorVisible());
-  engine.setCursorVisible(true);
-  CHECK(engine.isCursorVisible());
+  engine.input().setMouseCaptured(true);
+  CHECK(engine.input().isMouseCaptured());
+  engine.input().setMouseCaptured(false);
+  CHECK(!engine.input().isMouseCaptured());
+  CHECK(engine.input().isCursorVisible());
+  engine.input().setCursorVisible(false);
+  CHECK(!engine.input().isCursorVisible());
+  engine.input().setCursorVisible(true);
+  CHECK(engine.input().isCursorVisible());
 }
 
 // Cmd (the Windows key) begins a system shortcut, and the system may keep the release of what was held: macOS's
 // Cmd+Shift+5 left the walking key down for good
 TEST_CASE(input_system_shortcut_lets_go_of_held_keys) {
-  InputSystem &input = engine.input();
+  GameInput &input = engine.input();
   const auto key = [](SDL_Scancode code, bool down, SDL_Keymod mod, bool repeat = false) {
     SDL_Event event{};
     event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;

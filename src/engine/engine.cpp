@@ -303,7 +303,7 @@ void Engine::updateMenus() {
 
   auto &state = m_systemManager.getSystem<StateSystem>();
   // A cursor the game hid comes back where it has to be clicked
-  m_systemManager.getSystem<WindowSystem>().setCursorVisible(m_cursorVisible || menus.showsCursor() ||
+  m_systemManager.getSystem<WindowSystem>().setCursorVisible(m_input.isCursorVisible() || menus.showsCursor() ||
                                                              state.isToggled(Toggle::ShowUI));
 }
 
@@ -704,8 +704,6 @@ Camera *Engine::activeCamera() {
   Entity camera = m_systemManager.getSystem<CameraSystem>().getActiveCamera();
   return camera == -1 ? nullptr : m_componentManager.tryGet<Camera>(camera);
 }
-
-InputSystem &Engine::input() { return m_systemManager.getSystem<InputSystem>(); }
 
 PhysicsSystem &Engine::physicsSystem() { return m_systemManager.getSystem<PhysicsSystem>(); }
 
