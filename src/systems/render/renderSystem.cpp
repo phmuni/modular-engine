@@ -32,8 +32,7 @@ int RenderSystem::drawLevel(const Model &model, const Mesh &mesh) const {
   return std::clamp(model.lodLevel, 0, mesh.lodCount() - 1);
 }
 
-void RenderSystem::updateLods(ComponentManager &componentManager, ResourceSystem &resourceSystem,
-                              TransformSystem &transformSystem, const glm::mat4 &view, const glm::mat4 &projection) {
+void RenderSystem::updateLods(const glm::mat4 &view, const glm::mat4 &projection) {
   // Pixels that one unit across, at distance 1, takes on the render target (an orthographic view: at any distance)
   const float pixelsPerUnit = 0.5f * static_cast<float>(m_renderer.renderSize().y) * projection[1][1];
   const bool orthographic = projection[3][3] == 1.0f;
@@ -43,22 +42,19 @@ void RenderSystem::updateLods(ComponentManager &componentManager, ResourceSystem
   // is over, so one standing at a boundary does not change level every frame
   constexpr float kCoarserBelow = 0.8f;
 
-  componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
-    const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
+  for (const SceneModel &placed : m_models) {
+    Model &model = *placed.model;
+    const Mesh &mesh = *placed.mesh;
     const int levels = mesh.lodCount();
-    const Transform *transform = componentManager.tryGet<Transform>(entity);
-    if (!model.lod || threshold <= 0.0f || levels < 2 || !transform || isHidden(componentManager, entity)) {
+    if (!model.lod || threshold <= 0.0f || levels < 2) {
       model.lodLevel = 0;
-      return;
+      continue;
     }
-    const glm::mat4 modelMatrix = transformSystem.calculateModelMatrix(*transform);
-    const float scale = maxScaleOf(modelMatrix);
     // The closest the model gets to the camera: its bounds' surface (an animated mesh's bounds are 1.5 times the
     // pose's)
-    const float radius = mesh.getBoundsRadius() * (mesh.isSkinned() ? 1.0f / 1.5f : 1.0f) * scale;
-    const glm::vec3 center = glm::vec3(modelMatrix * glm::vec4(mesh.getBoundsCenter(), 1.0f));
-    const float distance = orthographic ? 1.0f : std::max(glm::length(center - viewPos) - radius, 1e-3f);
-    auto pixels = [&](int level) { return mesh.lodError(level) * scale * pixelsPerUnit / distance; };
+    const float radius = placed.radius * (mesh.isSkinned() ? 1.0f / 1.5f : 1.0f);
+    const float distance = orthographic ? 1.0f : std::max(glm::length(placed.center - viewPos) - radius, 1e-3f);
+    auto pixels = [&](int level) { return mesh.lodError(level) * placed.scale * pixelsPerUnit / distance; };
 
     int level = levels - 1;
     while (level > 0 && pixels(level) >= threshold)
@@ -67,7 +63,7 @@ void RenderSystem::updateLods(ComponentManager &componentManager, ResourceSystem
     while (level > current && pixels(level) >= threshold * kCoarserBelow)
       --level;
     model.lodLevel = level;
-  });
+  }
 }
 
 int RenderSystem::impostorFade(const Model &model) const {
@@ -78,8 +74,7 @@ int RenderSystem::impostorFade(const Model &model) const {
   return std::clamp(static_cast<int>(model.impostorFade * kFadeSteps), 1, kFadeSteps - 1);
 }
 
-void RenderSystem::updateImpostors(ComponentManager &componentManager, ResourceSystem &resourceSystem,
-                                   TransformSystem &transformSystem, const glm::mat4 &view, const glm::mat4 &projection,
+void RenderSystem::updateImpostors(ResourceSystem &resourceSystem, const glm::mat4 &view, const glm::mat4 &projection,
                                    float deltaTime) {
   m_impostors.beginFrame();
   m_impostorModels.clear();
@@ -96,52 +91,47 @@ void RenderSystem::updateImpostors(ComponentManager &componentManager, ResourceS
   // A camera this far below one sees what the pictures do not show
   constexpr float kLowestView = -0.4f;
 
-  componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
+  for (const SceneModel &placed : m_models) {
+    Model &model = *placed.model;
+    const Mesh &mesh = *placed.mesh;
     const bool before = model.drawnAsImpostor;
     const float fadeBefore = model.impostorFade;
     model.drawnAsImpostor = false;
     model.impostorFade = 0.0f;
     if (!active || model.impostor == ImpostorMode::No || !model.lod || model.opacity < kSoftOpacityEnter)
-      return;
-    const Transform *transform = componentManager.tryGet<Transform>(entity);
-    if (!transform || isHidden(componentManager, entity) || model.hasHiddenParts() || leftOut(model))
-      return;
-    const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
-    if (mesh.isSkinned())
-      return;
+      continue;
+    if (model.hasHiddenParts() || leftOut(model) || mesh.isSkinned())
+      continue;
     const bool always = model.impostor == ImpostorMode::Yes;
     const uint32_t triangles = mesh.lodTriangles(drawLevel(model, mesh));
-    if (!always && (triangles < kMinImpostorTriangles || m_lightmaps.surfaceOf(entity).w >= 0.0f))
-      return;
-    const glm::mat4 modelMatrix = transformSystem.calculateModelMatrix(*transform);
-    const glm::vec3 center = glm::vec3(modelMatrix * glm::vec4(mesh.getBoundsCenter(), 1.0f));
-    const float radius = mesh.getBoundsRadius() * maxScaleOf(modelMatrix);
-    const float distance = glm::length(viewPos - center);
-    if (distance <= radius)
-      return;
-    const float size = 2.0f * radius * pixelsPerUnit / distance;
+    if (!always && (triangles < kMinImpostorTriangles || m_lightmaps.surfaceOf(placed.entity).w >= 0.0f))
+      continue;
+    const float distance = glm::length(viewPos - placed.center);
+    if (distance <= placed.radius)
+      continue;
+    const float size = 2.0f * placed.radius * pixelsPerUnit / distance;
     const bool wanted = size <= limit * (before ? 1.0f : kEnterBelow);
     if (!wanted && (fadeBefore <= 0.0f || size > limit * kCutAbove))
-      return;
-    if (std::abs(glm::determinant(glm::mat3(modelMatrix))) < 1e-12f)
-      return;
-    const glm::vec3 eye = glm::vec3(glm::inverse(modelMatrix) * glm::vec4(viewPos, 1.0f)) - mesh.getBoundsCenter();
+      continue;
+    if (std::abs(glm::determinant(glm::mat3(placed.matrix))) < 1e-12f)
+      continue;
+    const glm::vec3 eye = glm::vec3(glm::inverse(placed.matrix) * glm::vec4(viewPos, 1.0f)) - mesh.getBoundsCenter();
     if (eye.y < kLowestView * glm::length(eye))
-      return;
+      continue;
     const Impostors::Atlas *atlas = m_impostors.request(model, resourceSystem, triangles, always);
     if (!atlas)
-      return;
+      continue;
     model.drawnAsImpostor = wanted;
     const float step = deltaTime / kFadeSeconds;
     model.impostorFade = !wanted                                          ? std::max(fadeBefore - step, 0.0f)
                          : fadeBefore <= 0.0f && size < limit * kCutBelow ? 1.0f
                                                                           : std::min(fadeBefore + step, 1.0f);
     if (const int fade = impostorFade(model))
-      m_impostorModels.push_back({entity, atlas, distance, fade});
-  });
+      m_impostorModels.push_back({&placed, atlas, distance, fade});
+  }
   // Drawn one atlas at a time, the near ones first, as they hide the ones behind
   std::sort(m_impostorModels.begin(), m_impostorModels.end(), [](const ImpostorModel &a, const ImpostorModel &b) {
-    return std::tie(a.atlas, b.fade, a.distance, a.entity) < std::tie(b.atlas, a.fade, b.distance, b.entity);
+    return std::tie(a.atlas, b.fade, a.distance, a.source) < std::tie(b.atlas, a.fade, b.distance, b.source);
   });
 
   if (active && m_impostors.hasWanted()) {

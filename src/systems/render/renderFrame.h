@@ -144,8 +144,8 @@ private:
   bool anyBlend = false; // some material blends
   void gatherOpaque();
   bool isBlend(uint32_t material);
-  void addMotion(Entity entity, const Model &model, const Mesh &mesh, const shaders::Instance &instance);
-  shaders::Instance instanceOf(Entity entity, const Mesh &mesh, const glm::mat4 &modelMatrix);
+  void addMotion(const SceneModel &placed, const shaders::Instance &instance);
+  shaders::Instance instanceOf(const SceneModel &placed);
 
   // How runs of parts are drawn
   struct RunStyle {

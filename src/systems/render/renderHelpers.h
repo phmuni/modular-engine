@@ -96,12 +96,6 @@ inline float maxScaleOf(const glm::mat4 &modelMatrix) {
                             glm::dot(glm::vec3(modelMatrix[2]), glm::vec3(modelMatrix[2]))));
 }
 
-// Mesh bounds moved to world space
-inline bool isMeshVisible(const Frustum &frustum, const Mesh &mesh, const glm::mat4 &modelMatrix) {
-  const glm::vec3 center = glm::vec3(modelMatrix * glm::vec4(mesh.getBoundsCenter(), 1.0f));
-  return frustum.intersectsSphere(center, mesh.getBoundsRadius() * maxScaleOf(modelMatrix));
-}
-
 inline glm::mat3 calculateNormalMatrix(const glm::mat4 &modelMatrix) {
   return glm::transpose(glm::inverse(glm::mat3(modelMatrix)));
 }

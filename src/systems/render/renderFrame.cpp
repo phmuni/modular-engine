@@ -55,7 +55,11 @@ bool RenderSystem::Frame::begin() {
   wireframe = !capture && state.isToggled(Toggle::Wireframe);
   anyBlend = resourceSystem.hasBlendMaterials();
   system.m_materials.begin(resourceSystem, gammaCorrect);
-  placeJoints();
+  {
+    PROFILE_SCOPE("models");
+    system.m_models.update(componentManager, resourceSystem);
+    placeJoints();
+  }
 
   if (capture) {
     camera.position = capture->position;
@@ -92,19 +96,19 @@ void RenderSystem::Frame::placeJoints() {
   if (!systemManager.hasSystem<AnimationSystem>())
     return;
   const AnimationSystem &animation = systemManager.getSystem<AnimationSystem>();
-  std::unordered_map<const std::vector<glm::mat4> *, int> placed;
-  componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
-    if (isHidden(componentManager, entity) || !resourceSystem.getMesh(model.meshHandle).isSkinned())
-      return;
-    const std::vector<glm::mat4> *pose = animation.getJointMatrices(entity);
+  std::unordered_map<const std::vector<glm::mat4> *, int> poses;
+  for (const SceneModel &placed : system.m_models) {
+    if (!placed.mesh->isSkinned())
+      continue;
+    const std::vector<glm::mat4> *pose = animation.getJointMatrices(placed.entity);
     if (!pose || pose->empty())
-      return;
-    const auto [place, isNew] = placed.try_emplace(pose, static_cast<int>(all.matrices.size()));
+      continue;
+    const auto [place, isNew] = poses.try_emplace(pose, static_cast<int>(all.matrices.size()));
     if (isNew)
       for (const glm::mat4 &matrix : *pose)
         all.matrices.push_back(glm::mat3x4(glm::transpose(matrix)));
-    all.firstOf[entity] = place->second;
-  });
+    all.firstOf[placed.entity] = place->second;
+  }
   if (!all.matrices.empty())
     joints = gpu::allocate(all.matrices.data(), all.matrices.size()).address;
 }
@@ -115,8 +119,8 @@ void RenderSystem::Frame::findVisible() {
   // Every model's level of detail, once for all the passes of the frame
   {
     PROFILE_SCOPE("lod");
-    system.updateLods(componentManager, resourceSystem, transformSystem, view, projection);
-    system.updateImpostors(componentManager, resourceSystem, transformSystem, view, projection,
+    system.updateLods(view, projection);
+    system.updateImpostors(resourceSystem, view, projection,
                            systemManager.getSystem<TimeSystem>().getUnscaledDeltaTime());
   }
   // Which models the opaque geometry hides from the camera (the shadow passes draw them all)

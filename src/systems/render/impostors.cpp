@@ -106,29 +106,45 @@ void Impostors::release(Atlas &atlas) {
   atlas.emission.reset();
 }
 
-void Impostors::beginFrame() {
-  ++m_frame;
-  // Now and then, forgets the kinds not seen for a while (a scene that is gone)
-  constexpr uint64_t kForgetAfter = 3600;
-  if (m_frame % kForgetAfter != 0)
-    return;
+template <typename Condition> void Impostors::forgetIf(Condition condition) {
   for (auto it = m_atlases.begin(); it != m_atlases.end();) {
-    if (it->second.checkedFrame + kForgetAfter >= m_frame) {
+    Atlas *atlas = &it->second;
+    if (!condition(*atlas)) {
       ++it;
       continue;
     }
+    if (m_capture && m_capture->atlas == atlas)
+      dropCapture();
+    m_wanted.erase(std::remove(m_wanted.begin(), m_wanted.end(), atlas), m_wanted.end());
     it = m_atlases.erase(it);
   }
 }
 
+void Impostors::beginFrame() {
+  ++m_frame;
+  m_wanted.clear();
+  // Now and then, forgets the kinds not seen for a while (a scene that is gone)
+  constexpr uint64_t kForgetAfter = 3600;
+  if (m_frame % kForgetAfter == 0)
+    forgetIf([&](const Atlas &atlas) { return atlas.askedFrame + kForgetAfter < m_frame; });
+}
+
 void Impostors::forgetReleased(const ResourceSystem &resources) {
-  for (auto it = m_atlases.begin(); it != m_atlases.end();) {
-    if (resources.hasMesh(it->second.mesh)) {
-      ++it;
-      continue;
-    }
-    it = m_atlases.erase(it);
-  }
+  forgetIf([&](const Atlas &atlas) { return !resources.hasMesh(atlas.mesh); });
+}
+
+Impostors::Atlas &Impostors::atlasOf(const Model &model) {
+  uint64_t hash = model.meshHandle;
+  for (uint32_t material : model.materialHandles)
+    hashIn(hash, static_cast<uint64_t>(material));
+  const auto [first, last] = m_atlases.equal_range(hash);
+  for (auto it = first; it != last; ++it)
+    if (it->second.mesh == model.meshHandle && it->second.materials == model.materialHandles)
+      return it->second;
+  Atlas &atlas = m_atlases.emplace(hash, Atlas())->second;
+  atlas.mesh = model.meshHandle;
+  atlas.materials = model.materialHandles;
+  return atlas;
 }
 
 // Whether its materials can be drawn this way, and whether they are still the ones in the pictures
@@ -153,71 +169,61 @@ void Impostors::check(Atlas &atlas, ResourceSystem &resources) {
 }
 
 const Impostors::Atlas *Impostors::request(const Model &model, ResourceSystem &resources, int triangles, bool always) {
-  auto found = m_atlases.find(std::tie(model.meshHandle, model.materialHandles)); // (a tie: no copy per model drawn)
-  if (found == m_atlases.end())
-    found = m_atlases.emplace(Kind(model.meshHandle, model.materialHandles), Atlas()).first;
-  Atlas &atlas = found->second;
-  if (atlas.checkedFrame != m_frame) {
-    if (atlas.checkedFrame == 0) {
-      atlas.mesh = model.meshHandle;
-      atlas.materials = model.materialHandles;
-    }
-    atlas.checkedFrame = m_frame;
+  Atlas &atlas = atlasOf(model);
+  if (atlas.askedFrame != m_frame) {
+    atlas.askedFrame = m_frame;
     atlas.wantedTriangles = 0;
     atlas.wanted = false;
+  }
+  atlas.wantedTriangles = std::min(atlas.wantedTriangles + triangles, kMinTriangles);
+  const bool worthIt = always || atlas.wantedTriangles >= kMinTriangles;
+  if (!worthIt && !atlas.ready())
+    return nullptr; // whatever its materials are
+  if (atlas.checkedFrame != m_frame) {
+    atlas.checkedFrame = m_frame;
     check(atlas, resources);
   }
   if (!atlas.eligible)
     return nullptr;
   atlas.usedFrame = m_frame;
-  atlas.wantedTriangles = std::min(atlas.wantedTriangles + triangles, kMinTriangles);
-  atlas.wanted = atlas.wanted || always || atlas.wantedTriangles >= kMinTriangles;
-  return atlas.ready() ? &atlas : nullptr;
+  if (atlas.ready())
+    return &atlas;
+  if (worthIt && !atlas.wanted) {
+    atlas.wanted = true;
+    m_wanted.push_back(&atlas);
+  }
+  return nullptr;
 }
 
-bool Impostors::hasWanted() const {
-  if (m_capture)
-    return true;
-  if (TextureUploader::pendingCount() > 0)
-    return false;
-  for (const auto &[key, atlas] : m_atlases)
-    if (atlas.checkedFrame == m_frame && atlas.wanted && !atlas.ready())
-      return true;
-  return false;
-}
+bool Impostors::hasWanted() const { return m_capture || (!m_wanted.empty() && TextureUploader::pendingCount() == 0); }
 
 bool Impostors::captureWanted(const Shader &shader, Renderer &renderer, ResourceSystem &resources) {
   if (m_capture) {
     // What it is of may have gone or changed since: it starts over if it is still wanted
-    const auto found = m_atlases.find(m_capture->key);
-    if (found == m_atlases.end() || found->second.ready() || !found->second.eligible ||
-        !resources.hasMesh(found->second.mesh) || found->second.materialHash != m_capture->materialHash ||
-        resources.getMesh(found->second.mesh).revision() != m_capture->meshRevision) {
+    const Atlas &atlas = *m_capture->atlas;
+    if (!atlas.eligible || !resources.hasMesh(atlas.mesh) || atlas.materialHash != m_capture->materialHash ||
+        resources.getMesh(atlas.mesh).revision() != m_capture->meshRevision) {
       dropCapture();
       return false;
     }
-    if (captureStep(found->second, *m_capture, shader, renderer, resources, false))
+    if (captureStep(*m_capture, shader, renderer, resources, false))
       m_capture.reset();
     return true;
   }
   // Textures still on their way would be in the pictures as they are now: blurry
-  if (TextureUploader::pendingCount() > 0)
+  if (!hasWanted())
     return false;
-  for (auto &[key, atlas] : m_atlases) {
-    if (atlas.checkedFrame != m_frame || !atlas.wanted || atlas.ready())
-      continue;
-    makeRoom();
-    if (atlasCount() >= kMaxAtlases)
-      return false;
-    if (m_spread) {
-      m_capture = startCapture(key, atlas, resources);
-      captureStep(atlas, *m_capture, shader, renderer, resources, false); // (its first is never its last)
-    } else {
-      capture(atlas, shader, renderer, resources);
-    }
-    return true;
+  makeRoom();
+  if (atlasCount() >= kMaxAtlases)
+    return false;
+  Atlas &atlas = *m_wanted.front();
+  if (m_spread) {
+    m_capture = startCapture(atlas, resources);
+    captureStep(*m_capture, shader, renderer, resources, false); // (its first is never its last)
+  } else {
+    capture(atlas, shader, renderer, resources);
   }
-  return false;
+  return true;
 }
 
 // Below the limit by letting go of the atlas unused for the longest, if it is not in use now
@@ -234,14 +240,14 @@ void Impostors::makeRoom() {
 }
 
 void Impostors::capture(Atlas &atlas, const Shader &shader, Renderer &renderer, ResourceSystem &resources) {
-  Capture capture = startCapture(Kind(), atlas, resources);
-  while (!captureStep(atlas, capture, shader, renderer, resources, true)) {
+  Capture capture = startCapture(atlas, resources);
+  while (!captureStep(capture, shader, renderer, resources, true)) {
   }
 }
 
-Impostors::Capture Impostors::startCapture(const Kind &key, Atlas &atlas, ResourceSystem &resources) {
+Impostors::Capture Impostors::startCapture(Atlas &atlas, ResourceSystem &resources) {
   Capture capture;
-  capture.key = key;
+  capture.atlas = &atlas;
   const Mesh &mesh = resources.getMesh(atlas.mesh);
   capture.materialHash = atlas.materialHash;
   capture.meshRevision = mesh.revision();
@@ -266,8 +272,9 @@ Impostors::Capture Impostors::startCapture(const Kind &key, Atlas &atlas, Resour
 
 // The pictures row by row, then their smaller copies, then what the GPU worked out of them: a step a frame, so that no
 // frame draws them all nor waits for the GPU. `now`: every picture in one step, and waiting. True when it is over.
-bool Impostors::captureStep(Atlas &atlas, Capture &capture, const Shader &shader, Renderer &renderer,
-                            ResourceSystem &resources, bool now) {
+bool Impostors::captureStep(Capture &capture, const Shader &shader, Renderer &renderer, ResourceSystem &resources,
+                            bool now) {
+  Atlas &atlas = *capture.atlas;
   constexpr int size = kAtlasSize * kSupersample, level = meanLevel(size);
   if (capture.properties) { // everything is drawn: the averages are what is left
     if (!now && !gpu::isDone(capture.properties.work))
@@ -291,7 +298,7 @@ bool Impostors::captureStep(Atlas &atlas, Capture &capture, const Shader &shader
       capture.depth = makeTexture("impostor drawing depth", size, 1, gpu::Format::Depth);
     }
     const int rowsEnd = now ? kViews : std::min(capture.nextRow + kRowsPerStep, kViews);
-    drawViews(atlas, capture, rowsEnd, shader, renderer, resources);
+    drawViews(capture, rowsEnd, shader, renderer, resources);
     capture.nextRow = rowsEnd;
     return false;
   }
@@ -318,8 +325,9 @@ bool Impostors::captureStep(Atlas &atlas, Capture &capture, const Shader &shader
 }
 
 // The capture's next rows of pictures, up to `rowsEnd`
-void Impostors::drawViews(const Atlas &atlas, const Capture &capture, int rowsEnd, const Shader &shader,
-                          Renderer &renderer, ResourceSystem &resources) {
+void Impostors::drawViews(const Capture &capture, int rowsEnd, const Shader &shader, Renderer &renderer,
+                          ResourceSystem &resources) {
+  const Atlas &atlas = *capture.atlas;
   gpu::PassDesc pass;
   pass.name = "impostor pictures";
   const gpu::Load load = capture.nextRow == 0 ? gpu::Load::Clear : gpu::Load::Keep;
@@ -420,5 +428,6 @@ void Impostors::dropCapture() {
 
 void Impostors::clear() {
   dropCapture();
+  m_wanted.clear();
   m_atlases.clear();
 }

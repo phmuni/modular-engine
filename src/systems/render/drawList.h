@@ -32,6 +32,7 @@ public:
   void clear() {
     m_instances.clear();
     m_parts.clear();
+    m_order.clear();
     m_sorted = true;
   }
   bool empty() const { return m_parts.empty(); }
@@ -43,8 +44,12 @@ public:
     return static_cast<uint32_t>(m_instances.size() - 1);
   }
   void addPart(const DrawPart &part) {
+    const Key key{static_cast<uint64_t>(part.cutOut) << 63 | static_cast<uint64_t>(part.surface) << 32 | part.material,
+                  static_cast<uint64_t>(part.mesh) << 32 | part.firstIndex, part.indexCount,
+                  static_cast<uint32_t>(m_parts.size())};
+    m_sorted = m_sorted && (m_order.empty() || m_order.back() < key);
+    m_order.push_back(key);
     m_parts.push_back(part);
-    m_sorted = false;
   }
 
   // Groups the parts whose instance passes `include`, and puts the instances into the frame's memory in that order.
@@ -57,9 +62,7 @@ public:
     if (m_parts.empty())
       return;
     if (!m_sorted) {
-      std::sort(m_parts.begin(), m_parts.end(), [](const DrawPart &a, const DrawPart &b) {
-        return std::tuple_cat(a.alike(), std::tie(a.instance)) < std::tuple_cat(b.alike(), std::tie(b.instance));
-      });
+      std::sort(m_order.begin(), m_order.end());
       m_sorted = true;
     }
     const gpu::Slice slice = gpu::allocate(m_parts.size() * sizeof(shaders::Instance));
@@ -67,7 +70,8 @@ public:
     if (!placed)
       return;
     uint32_t count = 0;
-    for (const DrawPart &part : m_parts) {
+    for (const Key &key : m_order) {
+      const DrawPart &part = m_parts[key.part];
       if (!include(part.instance))
         continue;
       if (runs.empty() || runs.back().part.alike() != part.alike())
@@ -83,7 +87,21 @@ public:
   }
 
 private:
+  // Where a part goes: alike ones together, in the order they came
+  struct Key {
+    uint64_t look, shape;
+    uint32_t indexCount;
+    uint32_t part; // in m_parts
+    bool operator<(const Key &other) const {
+      return look != other.look               ? look < other.look
+             : shape != other.shape           ? shape < other.shape
+             : indexCount != other.indexCount ? indexCount < other.indexCount
+                                              : part < other.part;
+    }
+  };
+
   std::vector<shaders::Instance> m_instances;
   std::vector<DrawPart> m_parts;
+  std::vector<Key> m_order;
   bool m_sorted = true;
 };

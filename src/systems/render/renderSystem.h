@@ -23,6 +23,7 @@
 #include "systems/render/impostors.h"
 #include "systems/render/lightmaps.h"
 #include "systems/render/materialData.h"
+#include "systems/render/sceneModels.h"
 #include "systems/render/sceneShaders.h"
 #include <algorithm>
 #include <chrono>
@@ -288,6 +289,7 @@ private:
   MaterialTable m_materials;
   int m_preparedSamples = -1; // what prepareSceneShaders last made pipelines for; -1: it was never called
   // What a frame gathers, kept so that the next one finds the memory there
+  SceneModels m_models;
   DrawList m_opaque, m_casters;
   std::vector<DrawRun> m_opaqueRuns, m_casterRuns;
 
@@ -356,7 +358,7 @@ private:
   Decals::Test m_decalSurfaces;
   bool m_impostorsEnabled = true;
   struct ImpostorModel {
-    Entity entity;
+    const SceneModel *source;
     const Impostors::Atlas *atlas;
     float distance; // from the camera
     int fade;       // see impostorFade
@@ -364,8 +366,7 @@ private:
   static constexpr int kFadeSteps = 32;        // what is at the same step is drawn together
   std::vector<ImpostorModel> m_impostorModels; // this frame's
   // Which models the frame draws as impostors (Model::drawnAsImpostor), and the pictures of those that ask for them
-  void updateImpostors(ComponentManager &componentManager, ResourceSystem &resourceSystem,
-                       TransformSystem &transformSystem, const glm::mat4 &view, const glm::mat4 &projection,
+  void updateImpostors(ResourceSystem &resourceSystem, const glm::mat4 &view, const glm::mat4 &projection,
                        float deltaTime);
   // How far a model is into being its impostor, of kFadeSteps. Neither is moved or left out at once, so nothing jumps:
   // to kSolidFade the impostor fades in behind what is nearer of the mesh; from there it is solid, and the mesh fades
@@ -386,8 +387,7 @@ private:
   bool m_editorGridEnabled = false;
   ResolvedAreaEnvironment m_areaEnv;
   // Chooses every model's level of detail for the frame from the camera and stores it in Model::lodLevel
-  void updateLods(ComponentManager &componentManager, ResourceSystem &resourceSystem, TransformSystem &transformSystem,
-                  const glm::mat4 &view, const glm::mat4 &projection);
+  void updateLods(const glm::mat4 &view, const glm::mat4 &projection);
   // The level a model is drawn at in this pass: its chosen one, or full detail for a probe's capture and a model that
   // opted out
   int drawLevel(const Model &model, const Mesh &mesh) const;

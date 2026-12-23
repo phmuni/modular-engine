@@ -258,6 +258,25 @@ TEST_CASE(spread_impostor_pictures_are_the_same) {
     CHECK(changed.captureWanted(shader, renderer, resources));
     changed.clear(); // in the middle
     CHECK(!changed.hasWanted());
+
+    // Its mesh goes halfway, while another kind waits: neither is looked for again
+    Impostors released;
+    released.setSpread(true);
+    Model other = model;
+    other.materialHandles.assign(other.materialHandles.size(), 0);
+    released.beginFrame();
+    released.request(model, resources, 0, true);
+    released.request(other, resources, 0, true);
+    CHECK(released.captureWanted(shader, renderer, resources));
+    CHECK(released.hasWanted());
+    released.forgetReleased(resources); // still there
+    CHECK(released.hasWanted());
+    const ResourceSystem without(engine.getComponentManager());
+    CHECK(!without.hasMesh(model.meshHandle));
+    released.forgetReleased(without);
+    CHECK(!released.hasWanted());
+    CHECK(!released.captureWanted(shader, renderer, resources));
+    CHECK_EQ(released.atlasCount(), 0);
   });
 }
 

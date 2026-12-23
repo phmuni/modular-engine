@@ -58,21 +58,21 @@ void RenderSystem::Frame::gatherShadowCasters() {
   casters.clear();
   DrawList &list = system.m_casters;
   list.clear();
-  componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
-    if (isHidden(componentManager, entity) || system.leftOut(model))
-      return;
-    const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
+  for (const SceneModel &placed : system.m_models) {
+    const Model &model = *placed.model;
+    const Mesh &mesh = *placed.mesh;
+    if (system.leftOut(model))
+      continue;
     shaders::Instance instance;
-    instance.model = transformSystem.calculateModelMatrix(componentManager.get<Transform>(entity));
-    instance.normal = calculateNormalMatrix(instance.model);
-    instance.firstJoint = system.m_joints.of(entity);
+    instance.model = placed.matrix;
+    instance.normal = placed.normal;
+    instance.firstJoint = system.m_joints.of(placed.entity);
     // An impostor's shadow is its mesh's, as detailed as the mesh would be: one that changed as it becomes one shows
     const int level = system.drawLevel(model, mesh);
     DrawPart part;
     part.mesh = model.meshHandle;
     part.instance = list.addInstance(instance);
-    casters.push_back({glm::vec3(instance.model * glm::vec4(mesh.getBoundsCenter(), 1.0f)),
-                       mesh.getBoundsRadius() * maxScaleOf(instance.model)});
+    casters.push_back({placed.center, placed.radius});
 
     // Parts with a shader of their own are drawn with it, so what it moves and cuts away shows in the shadow. One that
     // says `#pragma noshadow` casts none.
@@ -88,7 +88,7 @@ void RenderSystem::Frame::gatherShadowCasters() {
       part.indexCount = range.count;
       if (range.count > 0)
         list.addPart(part);
-      return;
+      continue;
     }
     forEachDrawRange(
         mesh, model, level, false,
@@ -104,7 +104,7 @@ void RenderSystem::Frame::gatherShadowCasters() {
           part.indexCount = count;
           list.addPart(part);
         });
-  });
+  }
 }
 
 // Everything the shadow of each depends on, but where it is seen from

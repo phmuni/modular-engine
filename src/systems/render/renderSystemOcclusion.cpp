@@ -17,12 +17,7 @@
 namespace {
 // One model drawn this frame, with what the occlusion test needs
 struct OcclusionItem {
-  Entity entity;
-  const Mesh *mesh;
-  const Model *model;
-  glm::mat4 matrix;
-  glm::vec3 center; // the world bounding sphere
-  float radius;
+  const SceneModel *placed;
   float distance; // from the camera, along the view
   bool occluder;
   bool occludable;
@@ -44,17 +39,11 @@ void RenderSystem::updateOcclusion(ComponentManager &componentManager, ResourceS
   std::vector<OcclusionItem> items;
   Entity highest = -1;
   const float halfHeightScale = projection[1][1];
-  componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
-    if (isHidden(componentManager, entity))
-      return;
-    const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
-    if (!mesh.isLoaded())
-      return;
-    const glm::mat4 matrix = transformSystem.calculateModelMatrix(componentManager.get<Transform>(entity));
-    const glm::vec3 center = glm::vec3(matrix * glm::vec4(mesh.getBoundsCenter(), 1.0f));
-    const float radius = mesh.getBoundsRadius() * maxScaleOf(matrix);
-    if (!frustum.intersectsSphere(center, radius))
-      return; // frustum culling's: nothing to hide, and too far to the side to cover anything
+  for (const SceneModel &placed : m_models) {
+    const Model &model = *placed.model;
+    const Mesh &mesh = *placed.mesh;
+    if (!mesh.isLoaded() || !frustum.intersectsSphere(placed.center, placed.radius))
+      continue; // frustum culling's: nothing to hide, and too far to the side to cover anything
 
     // A part with a custom shader may move its vertices or cut holes: it neither hides nor is hidden
     bool custom = false, opaque = model.opacity >= 1.0f;
@@ -63,7 +52,7 @@ void RenderSystem::updateOcclusion(ComponentManager &componentManager, ResourceS
       custom = custom || material.getSurface() != 0;
       opaque = opaque && material.getAlphaMode() == AlphaMode::Opaque;
     }
-    const float distance = -(view * glm::vec4(center, 1.0f)).z;
+    const float distance = -(view * glm::vec4(placed.center, 1.0f)).z;
 
     bool occluder = false;
     const bool drawable =
@@ -73,7 +62,7 @@ void RenderSystem::updateOcclusion(ComponentManager &componentManager, ResourceS
         occluder = true;
       } else {
         bool still = true;
-        for (Entity at = entity; at != -1 && still; at = transformSystem.getParent(componentManager, at)) {
+        for (Entity at = placed.entity; at != -1 && still; at = transformSystem.getParent(componentManager, at)) {
           if (const RigidBody *body = componentManager.tryGet<RigidBody>(at); body && body->type != BodyType::Static)
             still = false;
           if (componentManager.has<CharacterController>(at) || componentManager.has<NavAgent>(at))
@@ -81,16 +70,17 @@ void RenderSystem::updateOcclusion(ComponentManager &componentManager, ResourceS
         }
         const bool tooMany = mesh.getCollisionIndices().size() / 3 > static_cast<size_t>(kMaxAutoOccluderTriangles);
         // Big on screen, or so near that the camera is in (or next to) its bounds
-        const bool big = distance <= radius || radius / distance * halfHeightScale >= kMinOccluderScreenSize;
+        const bool big =
+            distance <= placed.radius || placed.radius / distance * halfHeightScale >= kMinOccluderScreenSize;
         occluder = still && !tooMany && big;
       }
     }
     const bool occludable = model.occludable && !custom;
     if (!occluder && !occludable)
-      return;
-    items.push_back({entity, &mesh, &model, matrix, center, radius, distance, occluder, occludable});
-    highest = std::max(highest, entity);
-  });
+      continue;
+    items.push_back({&placed, distance, occluder, occludable});
+    highest = std::max(highest, placed.entity);
+  }
 
   auto uploadDebugTexture = [&] {
     if (!m_occlusionDebugView)
@@ -124,12 +114,12 @@ void RenderSystem::updateOcclusion(ComponentManager &componentManager, ResourceS
             [](const OcclusionItem *a, const OcclusionItem *b) { return sortKey(a->distance) < sortKey(b->distance); });
   int budget = kMaxOccluderTriangles;
   for (const OcclusionItem *item : occluders) {
-    const int triangles = static_cast<int>(item->mesh->getCollisionIndices().size() / 3);
+    const int triangles = static_cast<int>(item->placed->mesh->getCollisionIndices().size() / 3);
     if (triangles > budget)
       continue;
     budget -= triangles;
-    const int drawn = m_occlusionBuffer.addTriangles(item->matrix, item->mesh->getCollisionVertices(),
-                                                     item->mesh->getCollisionIndices());
+    const int drawn = m_occlusionBuffer.addTriangles(item->placed->matrix, item->placed->mesh->getCollisionVertices(),
+                                                     item->placed->mesh->getCollisionIndices());
     ++m_occlusionStats.occluders;
     m_occlusionStats.occluderTriangles += drawn;
   }
@@ -141,20 +131,21 @@ void RenderSystem::updateOcclusion(ComponentManager &componentManager, ResourceS
       continue;
     // The box that holds the model: its bounds in the model's own space, moved to the world. A skinned model may reach
     // outside its rest pose's bounds (the frustum test already trusts the sphere), so it is held by its sphere's cube.
+    const SceneModel &placed = *item.placed;
     glm::vec3 corners[8];
-    if (item.mesh->isSkinned()) {
+    if (placed.mesh->isSkinned()) {
       for (int i = 0; i < 8; ++i)
         corners[i] =
-            item.center + item.radius * glm::vec3(i & 1 ? 1.0f : -1.0f, i & 2 ? 1.0f : -1.0f, i & 4 ? 1.0f : -1.0f);
+            placed.center + placed.radius * glm::vec3(i & 1 ? 1.0f : -1.0f, i & 2 ? 1.0f : -1.0f, i & 4 ? 1.0f : -1.0f);
     } else {
-      const glm::vec3 low = item.mesh->getBoundsMin(), high = item.mesh->getBoundsMax();
+      const glm::vec3 low = placed.mesh->getBoundsMin(), high = placed.mesh->getBoundsMax();
       for (int i = 0; i < 8; ++i)
-        corners[i] = glm::vec3(item.matrix *
+        corners[i] = glm::vec3(placed.matrix *
                                glm::vec4(i & 1 ? high.x : low.x, i & 2 ? high.y : low.y, i & 4 ? high.z : low.z, 1.0f));
     }
     ++m_occlusionStats.tested;
     if (m_occlusionBuffer.isBoxOccluded(corners)) {
-      m_occluded[static_cast<size_t>(item.entity)] = 1;
+      m_occluded[static_cast<size_t>(placed.entity)] = 1;
       ++m_occlusionStats.culled;
     }
   }

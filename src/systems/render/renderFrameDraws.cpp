@@ -16,15 +16,14 @@ bool RenderSystem::Frame::isBlend(uint32_t material) {
 }
 
 // The cubemaps that light it are chosen by its world bounds: none in a probe's own capture (first bounce only)
-shaders::Instance RenderSystem::Frame::instanceOf(Entity entity, const Mesh &mesh, const glm::mat4 &modelMatrix) {
+shaders::Instance RenderSystem::Frame::instanceOf(const SceneModel &placed) {
   shaders::Instance instance;
-  instance.model = modelMatrix;
-  instance.normal = calculateNormalMatrix(modelMatrix);
-  instance.firstJoint = system.m_joints.of(entity);
-  instance.lightmap = system.m_lightmaps.surfaceOf(entity);
+  instance.model = placed.matrix;
+  instance.normal = placed.normal;
+  instance.firstJoint = system.m_joints.of(placed.entity);
+  instance.lightmap = system.m_lightmaps.surfaceOf(placed.entity);
   if (probes)
-    instance.probes = system.m_cubemaps.select(glm::vec3(modelMatrix * glm::vec4(mesh.getBoundsCenter(), 1.0f)),
-                                               mesh.getBoundsRadius() * maxScaleOf(modelMatrix));
+    instance.probes = system.m_cubemaps.select(placed.center, placed.radius);
   return instance;
 }
 
@@ -35,19 +34,19 @@ void RenderSystem::Frame::gatherOpaque() {
   list.clear();
   system.m_moving.clear();
   system.m_movingBefore.clear();
-  componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
-    if (model.opacity < kSoftOpacityEnter || isHidden(componentManager, entity) || system.leftOut(model))
-      return;
-    const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
-    const glm::mat4 modelMatrix = transformSystem.calculateModelMatrix(componentManager.get<Transform>(entity));
-    if (!isMeshVisible(frustum, mesh, modelMatrix)) {
+  for (const SceneModel &placed : system.m_models) {
+    const Model &model = *placed.model;
+    const Mesh &mesh = *placed.mesh;
+    if (model.opacity < kSoftOpacityEnter || system.leftOut(model))
+      continue;
+    if (!frustum.intersectsSphere(placed.center, placed.radius)) {
       ++system.m_culledCount;
-      return;
+      continue;
     }
-    if (system.isOccluded(entity) || system.drawnAsImpostor(model))
-      return;
+    if (system.isOccluded(placed.entity) || system.drawnAsImpostor(model))
+      continue;
 
-    const shaders::Instance instance = instanceOf(entity, mesh, modelMatrix);
+    const shaders::Instance instance = instanceOf(placed);
     DrawPart part;
     part.mesh = model.meshHandle;
     part.instance = list.addInstance(instance);
@@ -65,15 +64,16 @@ void RenderSystem::Frame::gatherOpaque() {
           list.addPart(part);
         });
     if (taa)
-      addMotion(entity, model, mesh, instance);
-  });
+      addMotion(placed, instance);
+  }
   list.place(system.m_opaqueRuns);
 }
 
 // Where the model was in the last frame, if it moved since
-void RenderSystem::Frame::addMotion(Entity entity, const Model &model, const Mesh &mesh,
-                                    const shaders::Instance &instance) {
-  DrawnModel &drawn = system.m_drawnModels[entity];
+void RenderSystem::Frame::addMotion(const SceneModel &placed, const shaders::Instance &instance) {
+  const Model &model = *placed.model;
+  const Mesh &mesh = *placed.mesh;
+  DrawnModel &drawn = system.m_drawnModels[placed.entity];
   const bool known = drawn.frame == system.m_taa.frame() - 1 && system.m_taa.hasHistory();
   drawn.before = drawn.now;
   drawn.now = instance.model;
@@ -83,7 +83,7 @@ void RenderSystem::Frame::addMotion(Entity entity, const Model &model, const Mes
   shaders::Before before;
   before.model = drawn.before;
   if (instance.firstJoint >= 0)
-    before.firstJoint = system.m_beforeJoints.of(entity);
+    before.firstJoint = system.m_beforeJoints.of(placed.entity);
   const bool moved = drawn.before != instance.model || before.firstJoint >= 0;
 
   DrawPart part;
@@ -275,7 +275,7 @@ void RenderSystem::Frame::drawDecals(uint64_t pass) {
   gpu::setDepth(gpu::Compare::LessEqual, false);
   for (const Decals::Batch &batch : system.m_decals.batches()) {
     const auto *transform = componentManager.tryGet<Transform>(batch.entity);
-    const auto *model = componentManager.tryGet<Model>(batch.entity);
+    auto *model = componentManager.tryGet<Model>(batch.entity);
     const bool ground = componentManager.has<Terrain>(batch.entity);
     if (!transform || (!model && !ground) || isHidden(componentManager, batch.entity) ||
         system.isOccluded(batch.entity) ||
@@ -286,8 +286,9 @@ void RenderSystem::Frame::drawDecals(uint64_t pass) {
     if (ground) {
       instance.model = glm::translate(glm::mat4(1.0f), transform->position);
     } else {
-      instance = instanceOf(batch.entity, resourceSystem.getMesh(model->meshHandle),
-                            transformSystem.calculateModelMatrix(*transform));
+      SceneModel placed;
+      placed.place(batch.entity, *model, resourceSystem.getMesh(model->meshHandle), *transform);
+      instance = instanceOf(placed);
       if (!batch.skinned)
         instance.firstJoint = -1;
     }
@@ -352,19 +353,13 @@ void RenderSystem::Frame::drawImpostors(uint64_t pass, const Shader &shader, boo
   for (const ImpostorModel &each : system.m_impostorModels) { // (by atlas, then by fade)
     if (fading != (each.fade < kSolidFade))
       continue;
-    const auto *transform = componentManager.tryGet<Transform>(each.entity);
-    const auto *model = componentManager.tryGet<Model>(each.entity);
-    if (!transform || !model || system.isOccluded(each.entity))
-      continue;
-    const Mesh &mesh = resourceSystem.getMesh(model->meshHandle);
-    const glm::mat4 modelMatrix = transformSystem.calculateModelMatrix(*transform);
-    if (!isMeshVisible(frustum, mesh, modelMatrix))
+    if (system.isOccluded(each.source->entity) || !frustum.intersectsSphere(each.source->center, each.source->radius))
       continue;
     if (each.atlas != atlas || (fading && each.fade != fade))
       flush();
     atlas = each.atlas;
     fade = each.fade;
-    instances.push_back(instanceOf(each.entity, mesh, modelMatrix));
+    instances.push_back(instanceOf(*each.source));
     instances.back().lightmap = Lightmaps::kNone;
   }
   flush();
@@ -392,34 +387,32 @@ void RenderSystem::Frame::gatherTransparent() {
   transparentDraws.clear();
   transparentInstances.clear();
   opaqueCopyWanted = refractionWanted = false;
-  componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
-    // What rules out nearly every model comes first
+  for (const SceneModel &placed : system.m_models) {
+    const Model &model = *placed.model;
+    const Mesh &mesh = *placed.mesh;
     const int impostor = system.impostorFade(model);
     const bool fading = impostor >= kSolidFade && impostor < kFadeSteps; // out, over its impostor
     const bool transparentModel = fading || model.opacity < kSoftOpacityEnter;
-    if ((!transparentModel && !anyBlend) || isHidden(componentManager, entity) || system.leftOut(model))
-      return;
+    if ((!transparentModel && !anyBlend) || system.leftOut(model))
+      continue;
     // Transparent models draw every part here; opaque models only their blending parts
     if (!transparentModel && std::none_of(model.materialHandles.begin(), model.materialHandles.end(),
                                           [&](uint32_t material) { return isBlend(material); }))
-      return;
-    const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
-    const Transform &transform = componentManager.get<Transform>(entity);
-    const glm::mat4 modelMatrix = transformSystem.calculateModelMatrix(transform);
-    if (!isMeshVisible(frustum, mesh, modelMatrix)) {
+      continue;
+    if (!frustum.intersectsSphere(placed.center, placed.radius)) {
       if (model.opacity < kSoftOpacityEnter) // the others are among the opaque ones too
         ++system.m_culledCount;
-      return;
+      continue;
     }
-    if (system.isOccluded(entity))
-      return;
+    if (system.isOccluded(placed.entity))
+      continue;
 
     TransparentDraw draw;
-    draw.distance = glm::length(camera.position - transform.position);
+    draw.distance = glm::length(camera.position - glm::vec3(placed.matrix[3]));
     draw.opacity = fading ? 2.0f * (1.0f - model.impostorFade) : model.opacity;
     draw.part.mesh = model.meshHandle;
     draw.part.instance = static_cast<uint32_t>(transparentInstances.size());
-    transparentInstances.push_back(instanceOf(entity, mesh, modelMatrix));
+    transparentInstances.push_back(instanceOf(placed));
     auto &draws = fading || (transparentModel && model.opacity >= kSoftOpacityExit) ? softDraws : transparentDraws;
     forEachDrawRange(
         mesh, model, system.drawLevel(model, mesh), transparentModel,
@@ -435,7 +428,7 @@ void RenderSystem::Frame::gatherTransparent() {
             opaqueCopyWanted = opaqueCopyWanted || refractionWanted || wantsReflections(material);
           }
         });
-  });
+  }
 }
 
 // From the farthest to the nearest; those next to each other that are alike go out together
