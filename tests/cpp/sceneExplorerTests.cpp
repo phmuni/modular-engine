@@ -2,9 +2,9 @@
 // loaded, what the game created, and the flat list of a search. Each is pressed by its place in the tree, so a row that
 // is missing or under another fails. Set KEEP_TEST_SCREENSHOT to a path without extension to look at them.
 
+#include "editor/editorUISystem.h"
 #include "editorWidgets.h"
 #include "foundation/core/engine.h"
-#include "systems/editorUISystem.h"
 #include "systems/sceneSerializer.h"
 #include "systems/stateSystem.h"
 #include "testing.h"

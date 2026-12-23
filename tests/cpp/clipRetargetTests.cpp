@@ -3,13 +3,13 @@
 // do.
 
 #include "describe.h"
+#include "editor/sharedClips.h"
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
 #include "rendering/resources/clipSharing.h"
 #include "rendering/resources/modelExtract.h"
 #include "rendering/resources/skeletonPose.h"
 #include "systems/animationSystem.h"
-#include "systems/editor/sharedClips.h"
 #include "systems/skeletonRoles.h"
 #include "testing.h"
 #include <algorithm>

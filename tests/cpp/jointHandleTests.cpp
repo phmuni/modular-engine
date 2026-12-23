@@ -6,8 +6,8 @@
 #include "components/rigidBody.h"
 #include "components/transform.h"
 #include "describe.h"
+#include "editor/jointHandles.h"
 #include "foundation/core/engine.h"
-#include "systems/editor/jointHandles.h"
 #include "systems/transformSystem.h"
 #include "testing.h"
 #include <glm/gtc/matrix_transform.hpp>

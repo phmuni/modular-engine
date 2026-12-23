@@ -3,8 +3,8 @@
 // window, and two reads of the game's state. In testing::ui; a test file takes it with `using namespace testing::ui;`.
 
 #include "foundation/core/engine.h"
+#include "scripting/scriptSystem.h"
 #include "systems/inputSystem.h"
-#include "systems/scriptSystem.h"
 #include "testing.h"
 #include <RmlUi/Core.h>
 #include <SDL3/SDL.h>

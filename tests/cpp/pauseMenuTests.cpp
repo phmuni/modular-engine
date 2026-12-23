@@ -4,11 +4,11 @@
 
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
+#include "scripting/scriptSystem.h"
 #include "systems/inputSystem.h"
 #include "systems/pauseMenu.h"
 #include "systems/playerSettings.h"
 #include "systems/saveData.h"
-#include "systems/scriptSystem.h"
 #include "systems/stateSystem.h"
 #include "testing.h"
 #include "uiHelpers.h"

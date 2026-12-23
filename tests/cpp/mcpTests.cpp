@@ -5,9 +5,9 @@
 
 #include "foundation/core/engine.h"
 #include "foundation/core/logger.h"
-#include "systems/mcp/localHttpServer.h"
-#include "systems/mcp/mcpProtocol.h"
-#include "systems/mcp/mcpService.h"
+#include "mcp/localHttpServer.h"
+#include "mcp/mcpProtocol.h"
+#include "mcp/mcpService.h"
 #include "testing.h"
 #include <cstdio>
 #include <fstream>

@@ -3,7 +3,7 @@
 
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
-#include "systems/scriptSystem.h"
+#include "scripting/scriptSystem.h"
 #include "testing.h"
 #include <sol/sol.hpp>
 

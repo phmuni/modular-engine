@@ -1,11 +1,11 @@
-// The Animator window's document (systems/editor/animatorDocument.h): edits of a state machine file in place, the
+// The Animator window's document (editor/animatorDocument.h): edits of a state machine file in place, the
 // names that follow a rename, the refusals, the node positions under "editor", the save layout, and the knight's file
 // saved and read back by the real parser.
 
 #include "describe.h"
+#include "editor/animatorDocument.h"
 #include "foundation/core/config.h"
 #include "systems/animationGraph.h"
-#include "systems/editor/animatorDocument.h"
 #include "testing.h"
 #include <filesystem>
 #include <fstream>

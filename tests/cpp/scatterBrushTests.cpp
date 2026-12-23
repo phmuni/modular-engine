@@ -1,7 +1,7 @@
-// The math of the editor's scatter brush (systems/editor/scatterBrush.h): how many instances a circle holds, where
+// The math of the editor's scatter brush (editor/scatterBrush.h): how many instances a circle holds, where
 // they go without crowding, which slopes take them, and how they turn and size.
 
-#include "systems/editor/scatterBrush.h"
+#include "editor/scatterBrush.h"
 #include "testing.h"
 #include <glm/gtc/quaternion.hpp>
 

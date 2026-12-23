@@ -4,11 +4,11 @@
 
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
+#include "scripting/scriptSystem.h"
 #include "systems/inputSystem.h"
 #include "systems/loadingScreen.h"
 #include "systems/menu.h"
 #include "systems/pauseMenu.h"
-#include "systems/scriptSystem.h"
 #include "testing.h"
 #include "uiHelpers.h"
 #include <RmlUi/Core.h>

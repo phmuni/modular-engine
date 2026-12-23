@@ -6,9 +6,9 @@
 // which has the templates and the Lua runner but no sources) is two folders up. The project list is kept in the
 // user's preferences folder.
 
+#include "editor/keepStyle.h"
 #include "foundation/core/engineName.h"
 #include "foundation/core/logger.h"
-#include "systems/editor/keepStyle.h"
 #include <SDL3/SDL.h>
 #include <glad/glad.h>
 #include <imgui/imgui.h>

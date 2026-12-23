@@ -19,8 +19,8 @@
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
 #include "foundation/core/logger.h"
+#include "scripting/scriptSystem.h"
 #include "systems/inputSystem.h"
-#include "systems/scriptSystem.h"
 #include <cstdio>
 #include <filesystem>
 #include <fstream>

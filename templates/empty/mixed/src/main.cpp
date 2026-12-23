@@ -4,8 +4,8 @@
 
 #include "foundation/core/engine.h"
 #include "foundation/core/logger.h"
+#include "scripting/scriptSystem.h"
 #include "systems/inputSystem.h"
-#include "systems/scriptSystem.h"
 #include <sol/sol.hpp> // to hand C++ functions to Lua scripts
 
 class MyGame : public App {

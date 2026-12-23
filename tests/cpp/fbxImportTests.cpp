@@ -1,17 +1,17 @@
-// FBX files brought into the project become .glb files (systems/editor/fbxToGlb.h). The fixture, made in Blender: a
+// FBX files brought into the project become .glb files (editor/fbxToGlb.h). The fixture, made in Blender: a
 // post 2 high and 0.4 wide, standing on the origin (z up, in Blender's own units), on two bones of 1, with one
 // animation of a second that turns the upper one by 90 degrees, saved at its end (bent), and a material with an image
 // beside the file.
 
 #include "describe.h"
+#include "editor/assetImport.h"
+#include "editor/fbxToGlb.h"
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
 #include "rendering/resources/clipSharing.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/skeletonPose.h"
 #include "systems/animationSystem.h"
-#include "systems/editor/assetImport.h"
-#include "systems/editor/fbxToGlb.h"
 #include "systems/skeletonRoles.h"
 #include "testing.h"
 #include <algorithm>

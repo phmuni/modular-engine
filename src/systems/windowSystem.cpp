@@ -2,8 +2,8 @@
 // Window system implementation for managing the SDL window, OpenGL context, and handling window-related events
 
 #include "systems/windowSystem.h"
+#include "editor/keepStyle.h"
 #include "foundation/core/logger.h"
-#include "systems/editor/keepStyle.h"
 #include <algorithm>
 
 WindowSystem::WindowSystem(float screenWidth, float screenHeight) : m_window(nullptr), m_glContext(nullptr) {

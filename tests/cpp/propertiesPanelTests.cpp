@@ -26,10 +26,10 @@
 #include "components/terrain.h"
 #include "components/trail.h"
 #include "components/transform.h"
+#include "editor/editorUISystem.h"
 #include "editorWidgets.h"
 #include "foundation/core/engine.h"
 #include "foundation/ecs/componentManager.h"
-#include "systems/editorUISystem.h"
 #include "systems/stateSystem.h"
 #include "testing.h"
 

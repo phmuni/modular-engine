@@ -3,8 +3,8 @@
 // look at it by hand.
 
 #include "describe.h"
+#include "editor/editorUISystem.h"
 #include "foundation/core/engine.h"
-#include "systems/editorUISystem.h"
 #include "systems/stateSystem.h"
 #include "testing.h"
 #include <cstdlib>

@@ -3,8 +3,8 @@
 // engine runs miniaudio's null backend in tests, so a track's cursor advances while its stream plays.
 
 #include "foundation/core/engine.h"
+#include "scripting/scriptSystem.h"
 #include "systems/audioSystem.h"
-#include "systems/scriptSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <memory>

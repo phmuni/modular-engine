@@ -631,7 +631,7 @@ have it go with that entity.
 ### One API for C++ and Lua
 
 Everything above is implemented once, in C++, and Lua only adapts types and calls it (the rule at the top of
-[`luaBindings.h`](src/systems/lua/luaBindings.h)). A C++ game uses the same API directly, so the two read alike:
+[`luaBindings.h`](src/scripting/lua/luaBindings.h)). A C++ game uses the same API directly, so the two read alike:
 
 | Lua | C++ |
 | --- | --- |

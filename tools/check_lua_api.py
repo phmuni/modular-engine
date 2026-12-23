@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fails when something the Lua bindings (src/systems/lua/*.cpp and src/systems/scriptSystem.cpp) bind is missing from
+"""Fails when something the Lua bindings (src/scripting/lua/*.cpp and src/scripting/scriptSystem.cpp) bind is missing from
 the editor definitions (templates/common/lua/types/engine.lua), so the autocomplete cannot fall behind the API. Needs no build.
 
     python3 tools/check_lua_api.py
@@ -10,9 +10,9 @@ import sys
 from pathlib import Path
 
 ENGINE_DIR = Path(__file__).resolve().parent.parent
-SOURCE = ENGINE_DIR / "src" / "systems" / "scriptSystem.cpp"
-BINDING_DIR = ENGINE_DIR / "src" / "systems" / "lua"
-SOURCE_NAME = "the Lua bindings (src/systems/lua, scriptSystem.cpp)"
+SOURCE = ENGINE_DIR / "src" / "scripting" / "scriptSystem.cpp"
+BINDING_DIR = ENGINE_DIR / "src" / "scripting" / "lua"
+SOURCE_NAME = "the Lua bindings (src/scripting/lua, scriptSystem.cpp)"
 DEFINITIONS = ENGINE_DIR / "templates" / "common" / "lua" / "types" / "engine.lua"
 LUARC = ENGINE_DIR / "templates" / "common" / "lua" / ".luarc.json"
 
@@ -21,7 +21,7 @@ ALLOWED = {"print"}  # same as Lua's print; only the output goes to the engine's
 
 
 def read_sources():
-    """The text of every file that binds something for Lua: scriptSystem.cpp and the files of src/systems/lua."""
+    """The text of every file that binds something for Lua: scriptSystem.cpp and the files of src/scripting/lua."""
     files = [SOURCE] + sorted(BINDING_DIR.glob("*.cpp"))
     return "\n".join(file.read_text(encoding="utf-8") for file in files)
 

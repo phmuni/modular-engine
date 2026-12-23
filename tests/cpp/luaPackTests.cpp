@@ -6,8 +6,8 @@
 #include "components/particleEmitter.h"
 #include "foundation/core/engine.h"
 #include "foundation/core/gameEntity.h"
+#include "scripting/scriptSystem.h"
 #include "systems/inputSystem.h"
-#include "systems/scriptSystem.h"
 #include "testing.h"
 #include "uiHelpers.h"
 #include <RmlUi/Core.h>

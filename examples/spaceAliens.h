@@ -4,7 +4,7 @@
 // runner does for a project (runner/main.cpp).
 
 #include "foundation/core/engine.h"
-#include "systems/scriptSystem.h"
+#include "scripting/scriptSystem.h"
 #include <string>
 
 class SpaceAliens : public App {

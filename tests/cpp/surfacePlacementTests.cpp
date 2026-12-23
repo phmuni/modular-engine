@@ -1,7 +1,7 @@
-// The geometry of the editor's Align to surface drag (systems/editor/surfacePlacement.h): resting on a surface, holding
+// The geometry of the editor's Align to surface drag (editor/surfacePlacement.h): resting on a surface, holding
 // the gizmo's center on the cursor, sliding back onto a surface, and the grid of the surface's own model.
 
-#include "systems/editor/surfacePlacement.h"
+#include "editor/surfacePlacement.h"
 #include "testing.h"
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtc/quaternion.hpp>

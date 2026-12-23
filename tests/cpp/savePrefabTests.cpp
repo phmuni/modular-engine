@@ -3,9 +3,9 @@
 
 #include "components/prefabInstance.h"
 #include "describe.h"
+#include "editor/editorUISystem.h"
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
-#include "systems/editorUISystem.h"
 #include "testing.h"
 #include <chrono>
 #include <filesystem>

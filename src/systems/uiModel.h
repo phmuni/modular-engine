@@ -1,7 +1,7 @@
 #pragma once
 // A data model a game builds from values: the RmlUi data binding (`{{ score }}`, data-if, data-class-*, data-for,
 // data-event-click) over a tree of numbers, booleans, strings, arrays and records, written from code. Lua's ui.model is
-// this class (see systems/lua/bindUi.cpp); C++ games make one with engine.ui().model(...).
+// this class (see scripting/lua/bindUi.cpp); C++ games make one with engine.ui().model(...).
 //
 // Writing a value marks the variable it sits in as changed, and the documents that show it update at the next UI
 // update. The names a document uses must be declared when the model is made: the top level of the initial record is

@@ -964,7 +964,7 @@ public:
   static const char *commandLineHelp();
   void applyCommandLine(const CommandLine &commandLine);
 
-  // The editor's MCP server (systems/mcp/mcpService.h), which lets AI assistants (Claude Code, Cursor...) see and edit
+  // The editor's MCP server (mcp/mcpService.h), which lets AI assistants (Claude Code, Cursor...) see and edit
   // this engine: http://127.0.0.1:<port>/mcp. applyCommandLine starts it in development builds, except in unattended
   // runs (--deterministic, --screenshot...) and with --no-mcp, on --mcp-port, else the port the project's .mcp.json
   // names (the launcher picks one per project), else 47621 or the next free one. `port` 0: any free port.

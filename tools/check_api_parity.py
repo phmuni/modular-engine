@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fails when the C++ game API gets ahead of Lua: every public method of the facade classes (GameEntity, GameUI,
-GameCamera, GameTime, GameTween, PlayerSettings) and of Engine (src/foundation/core/engine.h) must be bound in the Lua bindings (src/systems/lua/*.cpp, scriptSystem.cpp), or listed below with the reason it is C++ only.
+GameCamera, GameTime, GameTween, PlayerSettings) and of Engine (src/foundation/core/engine.h) must be bound in the Lua bindings (src/scripting/lua/*.cpp, scriptSystem.cpp), or listed below with the reason it is C++ only.
 Needs no build.
 
     python3 tools/check_api_parity.py
@@ -20,7 +20,7 @@ from pathlib import Path
 import check_lua_api
 
 ENGINE_DIR = Path(__file__).resolve().parent.parent
-BINDINGS = ENGINE_DIR / "src" / "systems" / "lua"  # with scriptSystem.cpp: see check_lua_api.read_sources
+BINDINGS = ENGINE_DIR / "src" / "scripting" / "lua"  # with scriptSystem.cpp: see check_lua_api.read_sources
 
 # Facade class -> (header, what it is called in Lua: a usertype or a table of functions)
 FACADES = {
@@ -167,9 +167,9 @@ C_PLUS_PLUS_ONLY = {
     ("GameTween", "clear"): "the engine calls it when a play session ends",
     ("GameUI", "isLoaded"): "ScriptOwnership asks before ui.load, to tell a document the game already had from a new one",
     ("GameUI", "update"): "the engine calls it once a frame, to finish removing models removed inside their own event handlers",
-    ("GameUI", "dropClicks"): "the script system calls it when an entity goes (see systems/scriptOwnership.h)",
-    ("GameTime", "cancelOwned"): "the script system calls it when an entity goes (see systems/scriptOwnership.h)",
-    ("GameTween", "cancelOwned"): "the script system calls it when an entity goes (see systems/scriptOwnership.h)",
+    ("GameUI", "dropClicks"): "the script system calls it when an entity goes (see scripting/scriptOwnership.h)",
+    ("GameTime", "cancelOwned"): "the script system calls it when an entity goes (see scripting/scriptOwnership.h)",
+    ("GameTween", "cancelOwned"): "the script system calls it when an entity goes (see scripting/scriptOwnership.h)",
     ("GameUI", "onMenuOpened"): "C++ callback; Lua scripts define onMenuOpened(menu) in the game script",
     ("GameUI", "onMenuClosed"): "C++ callback; Lua scripts define onMenuClosed(menu) in the game script",
     ("GameUI", "onMenuAction"): "C++ callback; Lua scripts define onMenuAction(menu, name) in the game script",
@@ -428,7 +428,7 @@ def main():
                 continue
             if f"&{class_name}::{method}" in code or lua_names_for(method) & lua_members:
                 continue
-            problems.append(f"{class_name}::{method}: not bound in Lua. Bind it in src/systems/lua (as {owner}."
+            problems.append(f"{class_name}::{method}: not bound in Lua. Bind it in src/scripting/lua (as {owner}."
                             f"{method}), describe it in templates/common/lua/types/engine.lua, or list it in "
                             f"{'ENGINE_C_PLUS_PLUS_ONLY' if engine else 'C_PLUS_PLUS_ONLY'} here with the reason")
 

@@ -1,9 +1,9 @@
-// The editor's asset history (systems/editor/assetHistory.h): undo and redo of asset edits without ImGui, a drag as one
+// The editor's asset history (editor/assetHistory.h): undo and redo of asset edits without ImGui, a drag as one
 // step, and the order it shares with the scene's steps (Engine::newestUndoSequence and newestRedoSequence).
 
 #include "describe.h"
+#include "editor/assetHistory.h"
 #include "foundation/core/engine.h"
-#include "systems/editor/assetHistory.h"
 #include "testing.h"
 #include <string>
 

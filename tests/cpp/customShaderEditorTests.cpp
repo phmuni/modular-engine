@@ -2,8 +2,8 @@
 // does not compile) runs the code that reads the file's parameters into widgets.
 
 #include "describe.h"
+#include "editor/editorUISystem.h"
 #include "foundation/core/engine.h"
-#include "systems/editorUISystem.h"
 #include "systems/stateSystem.h"
 #include "testing.h"
 #include <cstdlib>

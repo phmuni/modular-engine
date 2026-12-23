@@ -1,6 +1,6 @@
 // The Assets panel: what a file is (from the folder it is in, at any depth) and what a kind shown alone lists.
 
-#include "systems/editor/assetBrowser.h"
+#include "editor/assetBrowser.h"
 #include "testing.h"
 #include <algorithm>
 #include <string>

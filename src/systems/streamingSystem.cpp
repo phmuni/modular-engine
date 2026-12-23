@@ -4,13 +4,13 @@
 
 #include "components/camera.h"
 #include "components/transform.h"
+#include "editor/editorUISystem.h"
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
 #include "foundation/core/logger.h"
+#include "scripting/scriptSystem.h"
 #include "systems/cameraSystem.h"
-#include "systems/editorUISystem.h"
 #include "systems/sceneSerializer.h"
-#include "systems/scriptSystem.h"
 #include <algorithm>
 #include <cmath>
 #include <filesystem>

@@ -5,11 +5,11 @@
 #include "components/model.h"
 #include "components/name.h"
 #include "components/transform.h"
+#include "scripting/scriptSystem.h"
 #include "systems/cameraSystem.h"
 #include "systems/lightSystem.h"
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
-#include "systems/scriptSystem.h"
 #include "systems/transformSystem.h"
 
 void SceneSystem::destroyEntity(Entity entity) {

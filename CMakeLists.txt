@@ -410,7 +410,7 @@ endif()
 # --- OpenGL per platform ---
 if(WIN32)
     target_link_libraries(keep PUBLIC opengl32)
-    target_link_libraries(keep PUBLIC ws2_32) # the editor's MCP server (systems/mcp)
+    target_link_libraries(keep PUBLIC ws2_32) # the editor's MCP server (src/mcp)
 elseif(UNIX AND NOT APPLE)
     find_package(OpenGL REQUIRED)
     find_package(Threads REQUIRED)

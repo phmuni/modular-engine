@@ -6,10 +6,10 @@
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
 #include "foundation/core/logger.h"
+#include "scripting/scriptSystem.h"
 #include "systems/pauseMenu.h"
 #include "systems/playerSettings.h"
 #include "systems/saveData.h"
-#include "systems/scriptSystem.h"
 #include <RmlUi/Core.h>
 #include <filesystem>
 #include <map>
