@@ -51,7 +51,7 @@ private:
   bool begin(); // false when there is no camera to draw from
   void findVisible();
   void drawShadows();
-  void collectLights();
+  void prepareLights();
   void buildClusters(int width, int height);
   void rebuildBatches();
   void prepareDepth();
@@ -69,7 +69,7 @@ private:
   DirectionalShadow sunShadow;
   std::vector<GpuLight> dirLights;
   int effectiveLightCount = 0;
-  float noLightBlend = 0.0f; // see collectLights
+  float noLightBlend = 0.0f; // see prepareLights
 
   // The sky, and what it gives the scene's lighting
   glm::vec3 skyColor{0.0f};

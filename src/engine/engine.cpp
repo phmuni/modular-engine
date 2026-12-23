@@ -336,7 +336,6 @@ void Engine::updateClock() {
 
 void Engine::updateEditor() {
   auto &timeSystem = m_systemManager.getSystem<TimeSystem>();
-  // UI/Cursor show detection
   auto &editorUI = m_systemManager.getSystem<EditorUISystem>();
   // What the editor creates (add, duplicate, paste, drop) is the scene's, not the game's
   m_entityManager.setCreatingRuntime(false);

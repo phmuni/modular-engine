@@ -29,7 +29,7 @@ void RenderSystem::Frame::draw() {
     return;
   findVisible();
   drawShadows();
-  collectLights();
+  prepareLights();
 
   readSky();
   blendAreas();
@@ -137,7 +137,7 @@ void RenderSystem::Frame::drawShadows() {
     system.m_shadowTriangles = renderer.getStats().triangles - trianglesBeforeShadows;
 }
 
-void RenderSystem::Frame::collectLights() {
+void RenderSystem::Frame::prepareLights() {
   effectiveLightCount = static_cast<int>(lightSystem.getLights().size());
   // A scene with no lights is lit by a plain ambient; a sun an area adds to it fades that ambient out by its weight
   noLightBlend = 0.0f;
