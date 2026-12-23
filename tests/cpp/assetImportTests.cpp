@@ -202,12 +202,13 @@ TEST_CASE(gltf_with_a_separate_buffer_file_loads) {
   // Base64 by hand: the fixture's buffer is small
   const std::string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
   std::string bytes;
-  int bits = 0, value = 0;
+  int bits = 0;
+  uint32_t value = 0; // the bits already taken fall off its top
   for (char c : encoded) {
     const size_t index = alphabet.find(c);
     if (index == std::string::npos)
       break;
-    value = (value << 6) | int(index);
+    value = (value << 6) | static_cast<uint32_t>(index);
     bits += 6;
     if (bits >= 8) {
       bits -= 8;

@@ -161,3 +161,41 @@ jobs:
         env:
           GALLIUM_DRIVER: llvmpipe
         run: python tools/smoke_templates.py --cpp examples --work-dir "$RUNNER_TEMP" ${{ matrix.toolset && format('--cmake-arg=-T --cmake-arg={0}', matrix.toolset) || '' }}
+
+  # The behavior tests again, built with AddressSanitizer and UndefinedBehaviorSanitizer: a test that reads freed memory,
+  # writes past an array or overflows an integer fails, even when its checks pass
+  sanitizers:
+    name: sanitizers (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    env:
+      CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: .cpm-cache
+          key: cpm-${{ runner.os }}-${{ hashFiles('CMakeLists.txt') }}
+
+      - name: Linux packages (what SDL needs for windows, input and sound)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl-dev libegl1-mesa-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+            libxi-dev libxss-dev libxinerama-dev libxfixes-dev libxtst-dev libwayland-dev libxkbcommon-dev \
+            libdecor-0-dev libasound2-dev libpulse-dev libdbus-1-dev libudev-dev \
+            xvfb xauth libgl1-mesa-dri libglx-mesa0
+
+      - name: Configure
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+            -DKEEP_SANITIZERS=ON -DKEEP_WARNINGS_AS_ERRORS=ON -DKEEP_BUILD_TESTS=ON -DKEEP_BUILD_TOOLS=OFF
+
+      - name: Build the tests
+        run: cmake --build build --parallel 4 --target engine_tests -- --keep-going
+
+      - name: Behavior tests (virtual screen, software OpenGL)
+        env:
+          SDL_VIDEODRIVER: x11
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a -s "-screen 0 1280x720x24" python3 tools/run_tests.py -j 2 --timeout 300

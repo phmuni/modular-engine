@@ -555,7 +555,8 @@ TEST_CASE(hitbox_hurtboxes_fit_edge_cases) {
     }
     // A radius given to a bone with no fit: around the ragdoll capsule's ends
     const nlohmann::json given = nlohmann::json::parse(R"({"bones": {"head": {"hurtRadius": 0.3}}})");
-    if (const RagdollBoneDescription *bone = headOf(describe({}, &given))) {
+    const RagdollDescription unfitted = describe({}, &given);
+    if (const RagdollBoneDescription *bone = headOf(unfitted)) {
       CHECK(!bone->hurtFitted);
       CHECK_NEAR(bone->hurtRadius, 0.3f, 1e-6f);
       CHECK(bone->hurtStart <= bone->hurtEnd);

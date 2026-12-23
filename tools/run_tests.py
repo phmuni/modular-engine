@@ -67,12 +67,19 @@ def run_test(binary, test, timeout_seconds=TIMEOUT_SECONDS):
     return name, passed, seconds, output
 
 
+# For a build with KEEP_SANITIZERS. RmlUi compares a string to longer keywords with memcmp, which stops at the string's
+# end: only what is compared is checked. Leaks are not looked for: graphics drivers have their own.
+TEST_ENVIRONMENT = dict(os.environ)
+TEST_ENVIRONMENT.setdefault("ASAN_OPTIONS", "strict_memcmp=0:detect_leaks=0")
+TEST_ENVIRONMENT.setdefault("UBSAN_OPTIONS", "print_stacktrace=1")
+
+
 def run_test_once(binary, test, timeout_seconds):
     name, argument = test
     start = time.time()
     try:
         done = subprocess.run([binary, argument], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              timeout=timeout_seconds)
+                              timeout=timeout_seconds, env=TEST_ENVIRONMENT)
         output = done.stdout + done.stderr
         passed = done.returncode == 0
         if not passed and done.returncode not in (1,):

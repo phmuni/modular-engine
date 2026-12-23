@@ -42,6 +42,18 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
   endif()
 endif()
 
+# --- Sanitizers ---
+# Address in everything built here, the libraries too: a container one of them grew and the engine reads must be known to
+# both. Undefined behavior only in the engine's own code (KEEP_WARNING_OPTIONS' sources, below).
+option(KEEP_SANITIZERS "Build with AddressSanitizer and UndefinedBehaviorSanitizer (Clang and GCC; see tests/)" OFF)
+if(KEEP_SANITIZERS)
+  if(MSVC)
+    message(FATAL_ERROR "KEEP_SANITIZERS needs Clang or GCC on macOS or Linux")
+  endif()
+  add_compile_options(-fsanitize=address -fno-omit-frame-pointer)
+  add_link_options(-fsanitize=address,undefined)
+endif()
+
 # --- CPM ---
 include("${ENGINE_DIR}/cmake/CPM.cmake")
 
@@ -249,6 +261,9 @@ if(KEEP_TOP_LEVEL AND NOT MSVC)
   endif()
   if(KEEP_WARNINGS_AS_ERRORS)
     list(APPEND KEEP_WARNING_OPTIONS -Werror)
+  endif()
+  if(KEEP_SANITIZERS) # stops at the first undefined behavior, so a test that has any fails
+    list(APPEND KEEP_WARNING_OPTIONS -fsanitize=undefined -fno-sanitize-recover=undefined)
   endif()
   set_property(SOURCE ${SOURCE_FILES} APPEND PROPERTY COMPILE_OPTIONS ${KEEP_WARNING_OPTIONS})
 endif()
