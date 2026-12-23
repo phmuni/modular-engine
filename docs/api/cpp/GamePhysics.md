@@ -2,7 +2,7 @@
 
 # GamePhysics
 
-Declared in [`engine/gamePhysics.h`](../../../src/engine/gamePhysics.h).
+Declared in `engine/gamePhysics.h`.
 
 The game API for the physics world: rays and shapes against it, contacts, gravity and the collision layers. Lua's `physics` table is this class (see scripting/lua), reached from C++ as engine.physics(). Bodies come from RigidBody components and characters from CharacterController ones; what is about one of them (velocity, impulses, its joint) is on its handle, GameEntity.
 

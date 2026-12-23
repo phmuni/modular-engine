@@ -2,7 +2,7 @@
 
 # Engine
 
-Declared in [`engine/engine.h`](../../../src/engine/engine.h).
+Declared in `engine/engine.h`.
 
 Main engine class: initialization, game loop, and entity creation interface.
 

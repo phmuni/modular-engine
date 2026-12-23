@@ -2,7 +2,7 @@
 
 # GameNavigation
 
-Declared in [`engine/gameNavigation.h`](../../../src/engine/gameNavigation.h).
+Declared in `engine/gameNavigation.h`.
 
 The game API for pathfinding: the map of walkable ground and the ways over it. Lua's `nav` table is this class (see scripting/lua), reached from C++ as engine.navigation(). Build the map once the level exists. An entity that walks it on its own is a NavAgent (GameEntity::moveTo), and a NavLink joins places the ground does not. How the map is made is told in systems/scene/navigationSystem.h.
 

@@ -2,7 +2,7 @@
 
 # GameCamera
 
-Declared in [`engine/gameCamera.h`](../../../src/engine/gameCamera.h).
+Declared in `engine/gameCamera.h`.
 
 The game API for the active camera: where it looks and how wide. Lua's `camera` table is this class (see scripting/lua), reached from C++ as engine.camera(). The full component is engine.activeCamera().
 

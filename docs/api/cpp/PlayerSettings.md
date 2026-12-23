@@ -2,7 +2,7 @@
 
 # PlayerSettings
 
-Declared in [`engine/playerSettings.h`](../../../src/engine/playerSettings.h).
+Declared in `engine/playerSettings.h`.
 
 The player's options (volumes, window size, render scale, antialiasing, ambient occlusion, fullscreen, vsync) as one service: a registry of named settings, each with a type, a range or a list of choices, and a getter and a setter onto the engine. Anything that shows or changes an option (the pause menu's document, a menu a game builds, a script) goes through here, so there is one place that knows what an option is and where it is saved.
 

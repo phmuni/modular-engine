@@ -2,7 +2,7 @@
 
 # GameSound
 
-Declared in [`engine/gameSound.h`](../../../src/engine/gameSound.h).
+Declared in `engine/gameSound.h`.
 
 The game API for sound: effects, the music stack, and what walls and reverb zones do to them. Lua's `sound` table is this class (see scripting/lua), reached from C++ as engine.sound(). A sound that belongs to an entity is its AudioSource component instead (GameEntity::playAudio).
 

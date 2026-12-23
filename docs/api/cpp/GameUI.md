@@ -2,7 +2,7 @@
 
 # GameUI
 
-Declared in [`engine/gameUI.h`](../../../src/engine/gameUI.h).
+Declared in `engine/gameUI.h`.
 
 The game API for UI: changing the elements of the documents a game loaded, by id. Lua's `ui` table is this class (see scripting/lua), reached from C++ as engine.ui(). Anything not covered here is RmlUi itself: engine.uiContext() and engine.loadUIDocument() give the raw objects, and data models bind to those.
 

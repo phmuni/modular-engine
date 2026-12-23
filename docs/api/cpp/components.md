@@ -44,8 +44,6 @@ std::vector<LayerState> layers;
 
 ## RootMotion
 
-Plays a clip of the entity's animated model (glTF animations). GameEntity::play switches clips with a crossfade; the AnimationSystem advances `time` and poses the skeleton each frame.
-
 What a playback does with the horizontal movement of its clip's root bone (see the README, "Root motion"): `enabled` takes it out of the pose and gives it to the character instead, times `scale`; `rotation` does the same with the root's turn about the vertical axis. Set by a state machine's states (`"rootMotion"`) or by a manual play.
 
 ```cpp
@@ -55,6 +53,8 @@ bool rotation = false;
 ```
 
 ## Animator
+
+Plays a clip of the entity's animated model (glTF animations). GameEntity::play switches clips with a crossfade; the AnimationSystem advances `time` and poses the skeleton each frame.
 
 ```cpp
 std::string clip; // the clip playing, by name; empty: the model's first
@@ -298,11 +298,9 @@ float schwarzschildRadius = 1.0f; // world units; sets the lensing strength
 float maxMagnification = 6.0f; // caps the brightening of images near the Einstein ring
 ```
 
+## Hidden
+
 ## HitboxOptions
-
-A capsule along a weapon (from `start` to `tip` in the entity's space, scaled by its Transform) that sweeps through the physics world while a swing's damage window is open, hitting each target at most once per swing.
-
-Set it with GameEntity::setHitbox (or GameEntity::setHitbox) and call GameEntity::sweep(active) each frame: while `active` is true it sweeps from the blade's previous pose to its current one (both translation and rotation) and returns the targets hit for the first time in this swing; when `active` goes false, the swing ends and the next window can hit them again.
 
 Options for GameEntity::setHitbox / GameEntity::setHitbox; omitted endpoints are fitted along the entity's Model
 
@@ -316,6 +314,10 @@ Entity ignore = -1; // extra entity to skip (the weapon's own parent hierarchy i
 ```
 
 ## Hitbox
+
+A capsule along a weapon (from `start` to `tip` in the entity's space, scaled by its Transform) that sweeps through the physics world while a swing's damage window is open, hitting each target at most once per swing.
+
+Set it with GameEntity::setHitbox (or GameEntity::setHitbox) and call GameEntity::sweep(active) each frame: while `active` is true it sweeps from the blade's previous pose to its current one (both translation and rotation) and returns the targets hit for the first time in this swing; when `active` goes false, the swing ends and the next window can hit them again.
 
 ```cpp
 glm::vec3 start{0.0f};
@@ -622,12 +624,6 @@ bool enabled = true; // off: no path goes over it
 
 ## AttachOptions
 
-Makes an entity follow another one: a wheel on a car, a lamp on a post, a weapon in a hand.
-
-The entity's Transform stays its place in the world, so everything that reads Transforms works on children as on any entity. Each frame the TransformSystem sets it to the parent's transform combined with `local`, the child's position, rotation and scale relative to the parent. Either side can be changed: moving the child's Transform (the editor's gizmo, game code placing it in the world) updates `local`; changing `local` moves the child.
-
-Set it with GameEntity::setParent (or EntityBuilder::withParent), not by adding the component: those keep the child where it is, refuse loops, and fill in the bookkeeping below. Destroying a parent destroys its children.
-
 Options for attaching an entity to a skeleton bone (GameEntity::attachTo, GameEntity::attachTo)
 
 ```cpp
@@ -638,6 +634,12 @@ bool keepWorld = false; // true: keep its current place in the world instead of 
 ```
 
 ## Parent
+
+Makes an entity follow another one: a wheel on a car, a lamp on a post, a weapon in a hand.
+
+The entity's Transform stays its place in the world, so everything that reads Transforms works on children as on any entity. Each frame the TransformSystem sets it to the parent's transform combined with `local`, the child's position, rotation and scale relative to the parent. Either side can be changed: moving the child's Transform (the editor's gizmo, game code placing it in the world) updates `local`; changing `local` moves the child.
+
+Set it with GameEntity::setParent (or EntityBuilder::withParent), not by adding the component: those keep the child where it is, refuse loops, and fill in the bookkeeping below. Destroying a parent destroys its children.
 
 ```cpp
 Entity entity = -1;
@@ -806,14 +808,6 @@ std::map<std::string, ScriptValue> properties;
 
 ## Fog
 
-Skybox: the scene's environment: an image drawn behind everything as if infinitely far away, plus the fog and the ambient light that go with the sky. The first Skybox component in the scene is the one in effect; put it on any entity (it does not need a Transform).
-
-The image is an equirectangular panorama (360 by 180 degrees, twice as wide as tall, the usual format of HDRI sites): its center column is straight ahead (-Z) and its top row straight up.
-
-`color` is the sky color the image is cleared to (GameGraphics::setSkyColor sets it on the first Skybox component): with no `path` a plain sky, with one the panorama draws over it.
-
-Fog and ambient are part of this component rather than a component of their own so that "the sky" stays one thing to add, find and save, and so that fog can take the sky's color; a scene file without them loads as before.
-
 Fog blends what is lit toward a color with distance from the camera (the sky is not fogged, so give the fog the sky's color and distant things fade into it). Particles fade out with it instead, as they are drawn after tone mapping.
 
 ```cpp
@@ -852,6 +846,14 @@ VolumetricFog clamped() const;
 
 ## Skybox
 
+Skybox: the scene's environment: an image drawn behind everything as if infinitely far away, plus the fog and the ambient light that go with the sky. The first Skybox component in the scene is the one in effect; put it on any entity (it does not need a Transform).
+
+The image is an equirectangular panorama (360 by 180 degrees, twice as wide as tall, the usual format of HDRI sites): its center column is straight ahead (-Z) and its top row straight up.
+
+`color` is the sky color the image is cleared to (GameGraphics::setSkyColor sets it on the first Skybox component): with no `path` a plain sky, with one the panorama draws over it.
+
+Fog and ambient are part of this component rather than a component of their own so that "the sky" stays one thing to add, find and save, and so that fog can take the sky's color; a scene file without them loads as before.
+
 ```cpp
 std::string path; // image file (png, jpg, hdr...), relative to assets/ like other assets; empty: only the color
 float intensity = 1.0f; // brightness multiplier; above 1 the brightest stars reach the bloom
@@ -878,8 +880,6 @@ SsrSettings ssr;
 
 ## SpringCollider
 
-Spring bones (README, "Spring bones"): secondary motion for capes, hair, ropes, tails and banners. Each chain hangs from a root bone and simulates all skeleton nodes below it in world space after the animation, pushed out of the component's own sphere and capsule colliders.
-
 A sphere (tail == offset) or a capsule (offset to tail) on a bone of the same skeleton, in that bone's space, in the model's units. The bone's scale is not applied to the radius; the entity's scale is.
 
 ```cpp
@@ -903,6 +903,8 @@ bool enabled = true;
 ```
 
 ## SpringBones
+
+Spring bones (README, "Spring bones"): secondary motion for capes, hair, ropes, tails and banners. Each chain hangs from a root bone and simulates all skeleton nodes below it in world space after the animation, pushed out of the component's own sphere and capsule colliders.
 
 ```cpp
 std::vector<SpringChain> chains;
@@ -949,8 +951,6 @@ std::vector<std::string> tags;
 
 ## TerrainLayer
 
-Terrain: ground made of a grid of heights, painted with up to four layers. The entity's Transform places its middle (it is never turned or scaled). Drawn by TerrainRenderer, solid through PhysicsSystem; the editor sculpts and paints it (Properties > Terrain).
-
 What one of the paints looks like
 
 ```cpp
@@ -962,6 +962,8 @@ float roughness = 0.9f;
 ```
 
 ## Terrain
+
+Terrain: ground made of a grid of heights, painted with up to four layers. The entity's Transform places its middle (it is never turned or scaled). Drawn by TerrainRenderer, solid through PhysicsSystem; the editor sculpts and paints it (Properties > Terrain).
 
 ```cpp
 static constexpr int kLayers = 4;

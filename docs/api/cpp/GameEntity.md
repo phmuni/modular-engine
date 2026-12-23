@@ -2,7 +2,7 @@
 
 # GameEntity
 
-Declared in [`engine/gameEntity.h`](../../../src/engine/gameEntity.h).
+Declared in `engine/gameEntity.h`.
 
 The game API's entity handle, and the description engine.create takes. Lua scripts and C++ games use the same ones: the Lua `Entity` type is this class (see the bindings in scripting/lua), so what a script does to an entity, C++ can too, with the same behavior.
 
@@ -31,6 +31,8 @@ bool valid() const;
 ```
 
 ### `isRuntime`
+
+Whether the game created it while it ran (a script's engine.create or spawn, an App's create): it is not part of the scene, so the editor's Save Scene leaves it out and Stop discards it (the game then starts over). What the editor makes (add, duplicate, paste, drop) and what loadScene reads are the scene's; the parts of a runtime prefab are runtime too. Undo and redo keep it. Not in the scene or prefab files.
 
 ```cpp
 bool isRuntime() const;
@@ -399,21 +401,21 @@ void impulseAt(const glm::vec3 &impulse, const glm::vec3 &worldPoint);
 void forceAt(const glm::vec3 &force, const glm::vec3 &worldPoint);
 ```
 
-### `setJoint`
-
-Joint (see components/joint.h): joins its body to another entity's or the world. setJoint adds the component or replaces it, removeJoint takes it off. jointAngle (hinge, degrees) and jointPosition (slider, units) are measured from the pose it was built in, 0 without a built joint of that type. The motor calls switch the component's motor (and so show in the editor): setJointMotorSpeed keeps a speed up (deg/s, units/s), setJointMotorTarget goes to a pose (degrees, units) and holds it, stopJointMotor lets it move freely. They warn when there is no joint. isJointBroken: it came apart past its breakForce or breakTorque (the script heard onJointBroken). setJoint builds it again, even with the same values: to steer a motor every frame use setJointMotorSpeed/Target, which leave a broken joint broken.
-
-```cpp
-void setJoint(const Joint &joint);
-```
-
-### `setReverbZone`, `removeReverbZone`, `removeJoint`, `hasJoint`, `isJointBroken`, `jointAngle`, `jointPosition`, `setJointMotorSpeed`, `setJointMotorTarget`, `stopJointMotor`
+### `setReverbZone`, `removeReverbZone`
 
 ReverbZone (components/reverbZone.h): sound effects echo while the listener is near; setReverbZone adds or replaces it
 
 ```cpp
 void setReverbZone(const ReverbZone &zone);
 void removeReverbZone();
+```
+
+### `setJoint`, `removeJoint`, `hasJoint`, `isJointBroken`, `jointAngle`, `jointPosition`, `setJointMotorSpeed`, `setJointMotorTarget`, `stopJointMotor`
+
+Joint (see components/joint.h): joins its body to another entity's or the world. setJoint adds the component or replaces it, removeJoint takes it off. jointAngle (hinge, degrees) and jointPosition (slider, units) are measured from the pose it was built in, 0 without a built joint of that type. The motor calls switch the component's motor (and so show in the editor): setJointMotorSpeed keeps a speed up (deg/s, units/s), setJointMotorTarget goes to a pose (degrees, units) and holds it, stopJointMotor lets it move freely. They warn when there is no joint. isJointBroken: it came apart past its breakForce or breakTorque (the script heard onJointBroken). setJoint builds it again, even with the same values: to steer a motor every frame use setJointMotorSpeed/Target, which leave a broken joint broken.
+
+```cpp
+void setJoint(const Joint &joint);
 void removeJoint();
 bool hasJoint() const;
 bool isJointBroken() const;

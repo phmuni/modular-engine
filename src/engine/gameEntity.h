@@ -254,6 +254,11 @@ public:
   void impulseAt(const glm::vec3 &impulse, const glm::vec3 &worldPoint);
   void forceAt(const glm::vec3 &force, const glm::vec3 &worldPoint);
 
+  // ReverbZone (components/reverbZone.h): sound effects echo while the listener is near; setReverbZone adds or
+  // replaces it
+  void setReverbZone(const ReverbZone &zone);
+  void removeReverbZone();
+
   // Joint (see components/joint.h): joins its body to another entity's or the world. setJoint adds the component or
   // replaces it, removeJoint takes it off. jointAngle (hinge, degrees) and jointPosition (slider, units) are measured
   // from the pose it was built in, 0 without a built joint of that type. The motor calls switch the component's motor
@@ -263,10 +268,6 @@ public:
   // it again, even with the same values: to steer a motor every frame use setJointMotorSpeed/Target, which leave a
   // broken joint broken.
   void setJoint(const Joint &joint);
-  // ReverbZone (components/reverbZone.h): sound effects echo while the listener is near; setReverbZone adds or
-  // replaces it
-  void setReverbZone(const ReverbZone &zone);
-  void removeReverbZone();
   void removeJoint();
   bool hasJoint() const;
   bool isJointBroken() const;

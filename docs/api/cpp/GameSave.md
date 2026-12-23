@@ -2,7 +2,7 @@
 
 # GameSave
 
-Declared in [`engine/gameSave.h`](../../../src/engine/gameSave.h).
+Declared in `engine/gameSave.h`.
 
 The game API for what stays between runs: the saved values and the numbered save slots with their autosave. Lua's `save` table is this class (see scripting/lua), reached from C++ as engine.save().
 

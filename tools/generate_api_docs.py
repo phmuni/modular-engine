@@ -407,7 +407,7 @@ def cpp_class(body, owner):
             comment.append(item[1])
         elif shown(item[1], owner):
             group.append(item[1:])
-        else:
+        elif not group:
             comment.clear()
     flush()
     return out
@@ -449,7 +449,7 @@ def cpp_page(page, types):
         above, body = type_body(code, name)
         is_struct = re.search(rf"^\s*struct\s+{name}\b[^;]*\{{", code, re.M)
         if first:
-            out.append(f"Declared in [`{path[4:]}`](../../../{path}).")
+            out.append(f"Declared in `{path[4:]}`.")
             told = header_comment(code)
         else:
             out.append(f"## {name}")
@@ -465,17 +465,19 @@ def components_page():
     out = ["# Components",
            "The values of each component. Scene and prefab files use the same names (`\"RigidBody\": { \"mass\": 2 }`), "
            "the editor's Properties panel shows them, and C++ reads them with `engine.get<RigidBody>(entity)`."]
-    for file in sorted((ENGINE_DIR / "src/components").glob("*.h")):
+    for file in sorted((ENGINE_DIR / "src/components").glob("*.h"), key=lambda file: file.name):
         code = file.read_text(encoding="utf-8")
         names = [n for n in re.findall(r"^struct (\w+)[^;{]*\{", code, re.M) if n not in INTERNAL_COMPONENTS]
         told = header_comment(code)
+        # The header speaks of the component it is named after
+        subject = next((n for n in names if n.lower() == file.stem.lower()), names[0] if names else "")
         for index, name in enumerate(names):
             above, body = type_body(code, name)
             fields = cpp_struct(body, name)
-            if not fields and not above and not told:
+            if not fields and not above and name != subject:
                 continue
             out.append(f"## {name}")
-            if index == 0 and told:
+            if name == subject and told:
                 out.append(prose(told))
             if above:
                 out.append(prose(above))

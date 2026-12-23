@@ -2,7 +2,7 @@
 
 # GameStreaming
 
-Declared in [`engine/gameStreaming.h`](../../../src/engine/gameStreaming.h).
+Declared in `engine/gameStreaming.h`.
 
 The game API for streaming scenes by distance: the world that is streaming and its areas. Lua's `streaming` table is this class (see scripting/lua), reached from C++ as engine.streaming(). StreamingSystem does the work; this also starts and stops the world the active scene says it has.
 

@@ -2,7 +2,7 @@
 
 # GameTween
 
-Declared in [`engine/gameTween.h`](../../../src/engine/gameTween.h).
+Declared in `engine/gameTween.h`.
 
 The game API for tweens: animating an entity's position, rotation, scale or color, or any number, over a time with an easing curve. Lua's `tween` table is this class (see scripting/lua), reached from C++ as engine.tween().
 

@@ -2,7 +2,7 @@
 
 # GameTime
 
-Declared in [`engine/gameTime.h`](../../../src/engine/gameTime.h).
+Declared in `engine/gameTime.h`.
 
 The game API for time: the time scale, pausing, the game clock and timers. Lua's `time` table is this class (see scripting/lua), reached from C++ as engine.time().
 

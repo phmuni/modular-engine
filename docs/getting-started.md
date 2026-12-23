@@ -52,6 +52,7 @@ Press `F2` in the game, or start with `./bin/Dodge --edit`.
 - Click an entity to select it; `W` `E` `R` move, rotate and scale it.
 - **Properties** shows its components; **+ Add Component** adds one.
 - `Ctrl+P` plays and stops. **Stop puts the scene back as it was at Play**, so what a test breaks is not kept.
+  When you open the editor over a running game, the first `Ctrl+P` only freezes it; the next one plays.
 
 The empty project's level is `assets/scenes/level.json`: a light, a sky and a floor. The camera is in `assets/game.json`,
 which stays loaded when the scene changes.

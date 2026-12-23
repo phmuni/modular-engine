@@ -2,7 +2,7 @@
 
 # App
 
-Declared in [`engine/app.h`](../../../src/engine/app.h).
+Declared in `engine/app.h`.
 
 Base class for user applications.
 

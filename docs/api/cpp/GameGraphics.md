@@ -2,7 +2,7 @@
 
 # GameGraphics
 
-Declared in [`engine/gameGraphics.h`](../../../src/engine/gameGraphics.h).
+Declared in `engine/gameGraphics.h`.
 
 The game API for how the scene looks: its sky color, fog and ambient light, and the graphics settings (render scale, antialiasing, upscaling, ambient occlusion, reflections, levels of detail), reached from C++ as engine.graphics(). In Lua these are functions of the `engine` table.
 

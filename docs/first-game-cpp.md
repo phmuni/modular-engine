@@ -63,6 +63,7 @@ class Dodge : public App {
   GameEntity player;
   float time = 0.0f;
   float best = 0.0f;
+  float nextRock = 0.0f; // seconds until one falls
   bool playing = false;
 
   static std::string seconds(float value) {
@@ -147,10 +148,6 @@ public:
     engine.ui().load("ui/hud.rml");
     best = static_cast<float>(engine.save().values().getNumber("best", 0.0));
     engine.ui().text("best", seconds(best));
-    engine.time().every(0.4f, [this, &engine] {
-      if (playing)
-        dropRock(engine);
-    });
     engine.loadGameLayer("game.json");
     engine.loadScene("scenes/level.json"); // its entities arrive in onSceneLoaded
   }
@@ -161,8 +158,8 @@ public:
   void onPlayStopped(Engine &engine) override { startRound(engine); }
 ```
 
-`loadGameLayer` loads what stays when the scene changes (here, the camera). `time().every` follows the game's time, so it
-stands still while the game is paused.
+`loadGameLayer` loads what stays when the scene changes (here, the camera). The editor's Stop puts
+the scene back as it was at Play and discards what the game made, so `onPlayStopped` starts over.
 
 ```cpp
   void update(Engine &engine, float deltaTime) override {
@@ -185,6 +182,12 @@ stands still while the game is paused.
     time += deltaTime;
     engine.ui().text("time", seconds(time));
 
+    nextRock -= deltaTime;
+    if (nextRock <= 0.0f) {
+      nextRock = 0.4f;
+      dropRock(engine);
+    }
+
     const float x = engine.input().axis("moveX"), y = engine.input().axis("moveY");
     player.move(glm::vec3(x, 0.0f, -y) * engine.get<Player>(player.id()).speed);
 
@@ -197,6 +200,7 @@ stands still while the game is paused.
 };
 ```
 
+- `deltaTime` is the game's time, so everything stands still while the game is paused. `time().after` runs a function later.
 - `moveX` and `moveY` are axes from `assets/input.json`, which maps them to `W` `A` `S` `D`, the arrows and a gamepad.
 - `forEachContact<Player, Rock>` visits the bodies that touched, where one entity has each component. The round ends
   after the loop, not inside it, because it destroys entities.

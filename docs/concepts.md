@@ -45,7 +45,8 @@ gets it as `self`.
 
 - Fields you set on `self` belong to that entity. The `game` table is shared by every script.
 - What an entity's script opens (a document, music, a timer) goes away with the entity. What the game script opens stays.
-- An error shows on screen with its file and line, and stops that script until you save it again. The game goes on.
+- An error shows on screen with its file and line, and the game goes on. One in a callback such as `onUpdate` stops that
+  script until you save it again; one in a timer or a coroutine is only reported.
 
 In C++ the same roles are your `App` class and your components.
 [One API for C++ and Lua](../README.md#one-api-for-c-and-lua) puts the two side by side.
