@@ -49,7 +49,8 @@ CPMAddPackage("gh:libsdl-org/SDL#release-3.2.14")
 
 # --- Sanitizers ---
 # Address in everything built from here on, the libraries too: a container one of them grew and the engine reads must be
-# known to both. Not SDL, above: a shared library, which Clang on Linux links without the sanitizer's functions. Undefined behavior only in the engine's own code (KEEP_WARNING_OPTIONS' sources, below).
+# known to both. Not SDL, above: a shared library, which Clang on Linux links without the sanitizer's functions.
+# Undefined behavior only in the engine's own code (KEEP_WARNING_OPTIONS' sources, below).
 option(KEEP_SANITIZERS "Build with AddressSanitizer and UndefinedBehaviorSanitizer (Clang and GCC; see tests/)" OFF)
 if(KEEP_SANITIZERS)
   if(MSVC)
