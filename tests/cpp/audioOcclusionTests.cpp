@@ -404,7 +404,8 @@ TEST_CASE(audio_occlusion_one_shot_occluded_before_start) {
 TEST_CASE(audio_occlusion_per_frame_budget_caps_measurements) {
   placeCamera(engine, glm::vec3(0.0f, 1.5f, 0.0f));
   for (int i = 0; i < 100; ++i)
-    makeSpatialSource(engine, "S" + std::to_string(i), glm::vec3(static_cast<float>(i % 10) - 4.5f, 1.5f, -3.0f - static_cast<float>(i / 10)));
+    makeSpatialSource(engine, "S" + std::to_string(i),
+                      glm::vec3(static_cast<float>(i % 10) - 4.5f, 1.5f, -3.0f - static_cast<float>(i / 10)));
 
   auto prevRays = std::make_shared<uint64_t>(0);
   // First frame: at most 16 measurements (each casts 1 ray in clear space)

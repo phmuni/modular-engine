@@ -18,8 +18,8 @@
 //            apart: a rod (both equal), a rope (min 0) or, with the spring, a bungee.
 //   Configurable  six degrees of freedom, each locked, limited or free (Unity's ConfigurableJoint): a ball joint, a
 //            shoulder with a cone of play, a cart that slides on a plane. In the joint's frame at `anchor`: X along
-//            `axis`, Y along `secondaryAxis` (made perpendicular to it), Z their cross. Its rotation about X is a twist,
-//            about Y and Z a swing. No motor; the spring softens the position limits.
+//            `axis`, Y along `secondaryAxis` (made perpendicular to it), Z their cross. Its rotation about X is a
+//            twist, about Y and Z a swing. No motor; the spring softens the position limits.
 //
 // Any joint can break: past breakForce (N) or breakTorque (N*m) its constraint goes away for good, the bodies come
 // apart and the entity's script hears onJointBroken(self, force, torque). Setting the joint again (or a change to it)
@@ -119,7 +119,6 @@ struct Joint {
   // Whether the live fields are the same too
   bool sameMotor(const Joint &o) const {
     return motor == o.motor && motorSpeed == o.motorSpeed && motorTarget == o.motorTarget &&
-           maxMotorForce == o.maxMotorForce && springFrequency == o.springFrequency &&
-           springDamping == o.springDamping;
+           maxMotorForce == o.maxMotorForce && springFrequency == o.springFrequency && springDamping == o.springDamping;
   }
 };

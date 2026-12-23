@@ -19,8 +19,8 @@ struct Decal {
   std::string normalMap; // likewise
   glm::vec3 color{1.0f}; // times the texture
   float opacity = 1.0f;
-  glm::vec2 size{1.0f}; // world units along the entity's X and Z (the picture's right, and its bottom)
-  float depth = 1.0f;   // of the box, along the entity's Y: surfaces this near are painted
+  glm::vec2 size{1.0f};   // world units along the entity's X and Z (the picture's right, and its bottom)
+  float depth = 1.0f;     // of the box, along the entity's Y: surfaces this near are painted
   float maxAngle = 70.0f; // degrees a surface can be turned away and still be painted
   DecalBlend blend = DecalBlend::Lit;
   float roughness = 0.9f;

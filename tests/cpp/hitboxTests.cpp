@@ -1,26 +1,26 @@
-// Weapon hitboxes: a capsule on an entity that sweeps from where the blade was last frame to where it is now (both ends,
-// translation and rotation alike), hitting each target once per swing. The blade is `start` (0,0,0) to `tip` (1,0,0)
-// in these tests, pointing along +X when the entity is not turned, so rotating the entity about Y swings it round
-// like a sword about the wielder. The Lua side is tests/lua/hitboxes.lua.
+// Weapon hitboxes: a capsule on an entity that sweeps from where the blade was last frame to where it is now (both
+// ends, translation and rotation alike), hitting each target once per swing. The blade is `start` (0,0,0) to `tip`
+// (1,0,0) in these tests, pointing along +X when the entity is not turned, so rotating the entity about Y swings it
+// round like a sword about the wielder. The Lua side is tests/lua/hitboxes.lua.
 
 #include "components/hitbox.h"
 #include "components/model.h"
 #include "describe.h"
 #include "foundation/core/engine.h"
+#include "rendering/resources/skeletonPose.h"
 #include "systems/editorUISystem.h"
 #include "systems/physicsSystem.h"
-#include "rendering/resources/skeletonPose.h"
 #include "systems/ragdollDescription.h"
 #include "systems/ragdollSystem.h"
 #include "systems/resourceSystem.h"
 #include "systems/stateSystem.h"
 #include "testing.h"
-#include <imgui/imgui.h>
+#include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <SDL3/SDL.h>
 #include <fstream>
+#include <imgui/imgui.h>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -128,7 +128,7 @@ TEST_CASE(hitbox_hits_each_target_once_per_swing_and_again_on_the_next) {
   });
   steps.step(1, [sword]() mutable { CHECK(sword.sweep(true).empty()); });
   steps.step(1, [sword, a, b]() mutable {
-    CHECK(sword.sweep(false).empty()); // the swing ends...
+    CHECK(sword.sweep(false).empty());                    // the swing ends...
     const std::vector<SweepHit> next = sword.sweep(true); // ...and the next one hits both again
     CHECK_EQ(next.size(), size_t(2));
     CHECK(has(next, a) && has(next, b));
@@ -175,7 +175,7 @@ TEST_CASE(hitbox_layers_and_characters_filter_what_it_hits) {
   steps.step(1, [sword, foe, crate, guard, onlyEnemies]() mutable {
     const std::vector<SweepHit> hits = sword.sweep(true);
     CHECK(has(hits, foe) && has(hits, guard)); // on the "enemy" layer, a body and a character
-    CHECK(!has(hits, crate));                   // on "default"
+    CHECK(!has(hits, crate));                  // on "default"
     sword.sweep(false);
     HitboxOptions noCharacters = onlyEnemies;
     noCharacters.characters = false;
@@ -267,8 +267,8 @@ TEST_CASE(hitbox_is_saved_and_loaded_with_the_scene) {
 }
 
 TEST_CASE(hitbox_on_a_bone_sweeps_with_the_hand) {
-  // The knight's sword hand swings through the clip: a post placed at where the blade will be is struck, and the wielder
-  // never is. The hitbox hangs from handslot.r like the example's sword.
+  // The knight's sword hand swings through the clip: a post placed at where the blade will be is struck, and the
+  // wielder never is. The hitbox hangs from handslot.r like the example's sword.
   engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(80, 1, 80).body(BodyType::Static));
   GameEntity body = engine.create("Knight", Desc().at(0, 0.95f, 0).character());
   GameEntity model = engine.create("Knight Model", Desc("models/knight/knight.glb").at(0, 0.05f, 0).size(0.8f));
@@ -283,7 +283,8 @@ TEST_CASE(hitbox_on_a_bone_sweeps_with_the_hand) {
   // A wide wall of posts in front of the knight (it faces +Z here): the swing cannot miss all of them
   std::vector<GameEntity> posts;
   for (int i = -4; i <= 4; ++i)
-    posts.push_back(wall(engine, "Post " + std::to_string(i), glm::vec3(0.25f * i, 1.0f, 0.55f), glm::vec3(0.1f, 2.0f, 0.1f)));
+    posts.push_back(
+        wall(engine, "Post " + std::to_string(i), glm::vec3(0.25f * i, 1.0f, 0.55f), glm::vec3(0.1f, 2.0f, 0.1f)));
   auto struck = std::make_shared<std::vector<Entity>>();
   auto repeated = std::make_shared<bool>(false);
   steps.step(10, []() {});
@@ -435,8 +436,8 @@ TEST_CASE(hitbox_hurtboxes_fit_the_body) {
       return;
     const MeshAnimation &animation = *mesh.getAnimation();
     CHECK(animation.bodyPoints.size() > 3000);
-    const RagdollDescription fitted = describeRagdoll(animation.skeleton, mesh.getBoundsMin(), mesh.getBoundsMax(),
-                                                      nullptr, &animation.bodyPoints);
+    const RagdollDescription fitted =
+        describeRagdoll(animation.skeleton, mesh.getBoundsMin(), mesh.getBoundsMax(), nullptr, &animation.bodyPoints);
     CHECK(fitted.valid());
     const Coverage ragdoll = coverageOf(animation, fitted, false), hurt = coverageOf(animation, fitted, true);
     std::printf("knight body held: ragdoll %.2f, hurtboxes %.2f; held items: ragdoll %.2f, hurtboxes %.2f\n",
@@ -468,8 +469,8 @@ TEST_CASE(hitbox_hurtboxes_fit_the_body) {
     }
 
     // Without the body points (or a bone with too few): the ragdoll capsule
-    const RagdollDescription plain = describeRagdoll(animation.skeleton, mesh.getBoundsMin(), mesh.getBoundsMax(),
-                                                     nullptr, nullptr);
+    const RagdollDescription plain =
+        describeRagdoll(animation.skeleton, mesh.getBoundsMin(), mesh.getBoundsMax(), nullptr, nullptr);
     for (const RagdollBoneDescription &bone : plain.bones) {
       CHECK(!bone.hurtFitted);
       CHECK_NEAR(bone.hurtRadius, bone.radius, 1e-6f);
@@ -622,8 +623,9 @@ TEST_CASE(hitbox_hurtboxes_hit_the_bones_and_say_which) {
           bool free = true;
           for (const RagdollSystem::HurtCapsule &capsule : capsules) {
             const glm::vec3 ab = capsule.b - capsule.a;
-            const float t =
-                glm::dot(ab, ab) > 1e-12f ? glm::clamp(glm::dot(spot - capsule.a, ab) / glm::dot(ab, ab), 0.0f, 1.0f) : 0.0f;
+            const float t = glm::dot(ab, ab) > 1e-12f
+                                ? glm::clamp(glm::dot(spot - capsule.a, ab) / glm::dot(ab, ab), 0.0f, 1.0f)
+                                : 0.0f;
             free = free && glm::length(spot - (capsule.a + ab * t)) > capsule.radius + 0.06f;
           }
           if (free)

@@ -25,7 +25,9 @@ inline glm::mat4 affineProduct(const glm::mat4 &a, const glm::mat4 &b) {
   return r;
 }
 
-inline bool isAffine(const glm::mat4 &m) { return m[0][3] == 0.0f && m[1][3] == 0.0f && m[2][3] == 0.0f && m[3][3] == 1.0f; }
+inline bool isAffine(const glm::mat4 &m) {
+  return m[0][3] == 0.0f && m[1][3] == 0.0f && m[2][3] == 0.0f && m[3][3] == 1.0f;
+}
 } // namespace detail
 
 // Model-space matrix of every joint times its inverse bind matrix: what moves a vertex from its rest place. Each node's

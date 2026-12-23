@@ -114,7 +114,7 @@ TEST_CASE(pause_menu_events) {
     click(*game, "action");
   });
   steps.step(2, [game, actions] {
-    CHECK_EQ(*actions, std::string("hello")); // action('hello') reaches C++...
+    CHECK_EQ(*actions, std::string("hello"));                    // action('hello') reaches C++...
     CHECK_EQ(gameString(*game, "action"), std::string("hello")); // ...and the game script's onMenuAction
     click(*game, "show_second");
   });
@@ -151,9 +151,7 @@ TEST_CASE(pause_menu_escape) {
     CHECK(game->pauseMenu().isOpen()); // Escape opened it
     click(*game, "show_second");
   });
-  steps.step(2, [] {
-    pressEscape();
-  });
+  steps.step(2, [] { pressEscape(); });
   steps.step(3, [game] {
     CHECK(game->pauseMenu().isOpen()); // from the second screen: back to the first
     CHECK(shown(*game, "first"));

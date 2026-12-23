@@ -1,5 +1,5 @@
-// Image-based lighting: the cube maps made from the sky's panorama (made again when it changes, freed when it goes), what
-// they do to a metal sphere on screen, the uniform environment of a sky with only a color, and the Skybox's
+// Image-based lighting: the cube maps made from the sky's panorama (made again when it changes, freed when it goes),
+// what they do to a metal sphere on screen, the uniform environment of a sky with only a color, and the Skybox's
 // environmentIntensity in scene files and the API (the Lua side is tests/lua/environment.lua). The panoramas are
 // tests/fixtures/sky/*.hdr (see tools/make_test_sky.py).
 
@@ -119,7 +119,8 @@ TEST_CASE(ibl_maps_from_a_panorama) {
   // No image (or a missing one): the maps are freed and the sky's color lights alone
   steps.step(0, [&engine]() { engine.get<Skybox>(engine.find("Sky").id()).path = ""; });
   steps.step(3, [&engine]() { CHECK(!renderOf(engine).ibl().hasMaps()); });
-  steps.step(0, [&engine]() { engine.get<Skybox>(engine.find("Sky").id()).path = "../tests/fixtures/sky/missing.hdr"; });
+  steps.step(0,
+             [&engine]() { engine.get<Skybox>(engine.find("Sky").id()).path = "../tests/fixtures/sky/missing.hdr"; });
   steps.step(3, [&engine]() {
     CHECK(!renderOf(engine).ibl().hasMaps());
     CHECK_EQ(renderOf(engine).ibl().generations(), 2);
@@ -224,7 +225,7 @@ TEST_CASE(ibl_panorama_over_the_gpu_limit_is_shrunk) {
 
 TEST_CASE(ibl_environment_intensity_api_and_scene_files) {
   CHECK_NEAR(engine.environmentIntensity(), 1.0f, 1e-6f); // no sky yet: the default
-  engine.setEnvironmentIntensity(0.25f);                   // makes the scene's Skybox
+  engine.setEnvironmentIntensity(0.25f);                  // makes the scene's Skybox
   GameEntity sky = engine.find("Sky");
   CHECK(sky.valid());
   CHECK_NEAR(engine.get<Skybox>(sky.id()).environmentIntensity, 0.25f, 1e-6f);

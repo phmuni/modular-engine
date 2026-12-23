@@ -14,7 +14,8 @@ bool has(const std::vector<std::string> &paths, const std::string &path) {
 }
 } // namespace
 
-// The nearest "scenes", "prefabs" or "animators" folder says what a .json is: a game's own folders count as the top ones
+// The nearest "scenes", "prefabs" or "animators" folder says what a .json is: a game's own folders count as the top
+// ones
 TEST_CASE(asset_browser_kind_from_the_nearest_folder) {
   CHECK(AssetBrowser::classify("scenes/a.json") == Kind::Scene);
   CHECK(AssetBrowser::classify("games/knight/scenes/character.json") == Kind::Scene);
@@ -25,7 +26,7 @@ TEST_CASE(asset_browser_kind_from_the_nearest_folder) {
   CHECK(AssetBrowser::classify("games/knight/animators/knight.json") == Kind::Animator);
   CHECK(AssetBrowser::classify("games/knight/game.json") == Kind::Other);
   CHECK(AssetBrowser::classify("prefabs/stone.mat.json") == Kind::Material); // a material wherever it is
-  CHECK(AssetBrowser::classify("scenesx/a.json") == Kind::Other);           // a whole folder name, not a prefix
+  CHECK(AssetBrowser::classify("scenesx/a.json") == Kind::Other);            // a whole folder name, not a prefix
   CHECK(AssetBrowser::classify("scenes/notes.txt") == Kind::Other);
 }
 
@@ -41,7 +42,7 @@ TEST_CASE(asset_browser_kind_filter_looks_into_the_folders_below) {
 
   const std::vector<std::string> knight = browser.shownRows("games/knight", static_cast<int>(Kind::Scene));
   CHECK(has(knight, "games/knight/scenes/character.json"));
-  CHECK(!has(knight, "scenes/dungeon.json")); // outside the folder looked at
+  CHECK(!has(knight, "scenes/dungeon.json"));                                  // outside the folder looked at
   CHECK(browser.shownRows("games/kn", static_cast<int>(Kind::Scene)).empty()); // a folder, not a name's start
   // A search still looks everywhere, whatever folder is open
   CHECK(has(browser.shownRows("games/knight", -1, "dungeon"), "scenes/dungeon.json"));

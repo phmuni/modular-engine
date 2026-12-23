@@ -2,8 +2,8 @@
 //
 // Usage: engine [aliens|blackhole|stress|view <model.obj|.glb>|scene [file.json]] [options]; engine --help lists them
 
-#include "foundation/core/engine.h"
 #include "blackHole.h"
+#include "foundation/core/engine.h"
 #include "sceneBrowser.h"
 #include "spaceAliens.h"
 #include "stress.h"
@@ -29,7 +29,9 @@ constexpr const char *kUsage = "Usage: engine [example] [options]\n"
                                "\n"
                                "Options:\n";
 
-void printUsage(FILE *stream) { std::fprintf(stream, "%s%s  --help                              This text\n", kUsage, Engine::commandLineHelp()); }
+void printUsage(FILE *stream) {
+  std::fprintf(stream, "%s%s  --help                              This text\n", kUsage, Engine::commandLineHelp());
+}
 
 std::string lowercase(std::string text) {
   std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return std::tolower(c); });

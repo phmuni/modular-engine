@@ -12,17 +12,23 @@
 
 int ssaoSampleCount(SsaoQuality quality) {
   switch (quality) {
-  case SsaoQuality::Low: return 8;
-  case SsaoQuality::High: return 32;
-  default: return 16;
+  case SsaoQuality::Low:
+    return 8;
+  case SsaoQuality::High:
+    return 32;
+  default:
+    return 16;
   }
 }
 
 const char *ssaoQualityName(SsaoQuality quality) {
   switch (quality) {
-  case SsaoQuality::Low: return "low";
-  case SsaoQuality::High: return "high";
-  default: return "medium";
+  case SsaoQuality::Low:
+    return "low";
+  case SsaoQuality::High:
+    return "high";
+  default:
+    return "medium";
   }
 }
 

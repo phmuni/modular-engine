@@ -635,9 +635,8 @@ TEST_CASE(spring_bones_duplicate_root_first_chain_wins) {
   sbDup.chains.push_back(second);
   duplicate.setSpringBones(sbDup);
 
-  steps.seconds(0.6f, [&engine, firstOnly, duplicate]() {
-    CHECK(maxJointDiff(engine, firstOnly.id(), duplicate.id()) < 1e-4f);
-  });
+  steps.seconds(
+      0.6f, [&engine, firstOnly, duplicate]() { CHECK(maxJointDiff(engine, firstOnly.id(), duplicate.id()) < 1e-4f); });
 }
 
 TEST_CASE(spring_bones_are_pushed_out_of_capsule_colliders) {

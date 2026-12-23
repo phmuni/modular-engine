@@ -38,11 +38,11 @@ public:
   float getFlySpeedScale() const { return m_flySpeedScale; }
 
   // Shakes the view of the active camera: turned up to `degrees` (all of them together, kMostShake at most) and dying
-  // away over `seconds`. Only what is seen turns, by the view matrix: the Camera component, where it is and what follows
-  // it are not touched. `frequency` is about how many times a second it changes direction.
+  // away over `seconds`. Only what is seen turns, by the view matrix: the Camera component, where it is and what
+  // follows it are not touched. `frequency` is about how many times a second it changes direction.
   void shake(float degrees, float seconds, float frequency);
   void stopShakes();
-  void updateShakes(float seconds); // real ones: see Engine::update
+  void updateShakes(float seconds);          // real ones: see Engine::update
   static constexpr float kMostShake = 15.0f; // degrees
 
   glm::mat4 getViewMatrix(const Camera &cam) const;
@@ -101,7 +101,8 @@ private:
   void setLock(CameraRig &rig, Entity target, bool byTag);
   void updateLock(CameraRig &rig, float deltaTime, SystemManager &systemManager);
   // How much of the way from `from` to `to` a camera goes before a wall, 1 for all of it
-  float clearShare(const CameraRig &rig, const glm::vec3 &from, const glm::vec3 &to, SystemManager &systemManager) const;
+  float clearShare(const CameraRig &rig, const glm::vec3 &from, const glm::vec3 &to,
+                   SystemManager &systemManager) const;
 
   // Finds the entity a rig follows by its name; false when there is none (yet)
   bool resolveRigTarget(CameraRig &rig, float deltaTime);

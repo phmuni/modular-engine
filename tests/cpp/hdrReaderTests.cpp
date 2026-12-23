@@ -60,9 +60,9 @@ std::string writeText(const std::string &dir, const std::string &name, const std
 
 TEST_CASE(hdr_reader_matches_stb_image) {
   const std::string dir = testing::tempDir("hdr_reader_match");
-  for (const std::string &path : {EngineConfig::resolveAsset("../tests/fixtures/sky/sky_red.hdr"),
-                                  EngineConfig::resolveAsset("../tests/fixtures/sky/sky_blue.hdr"),
-                                  writeGradientSky(dir, 300, 40)}) {
+  for (const std::string &path :
+       {EngineConfig::resolveAsset("../tests/fixtures/sky/sky_red.hdr"),
+        EngineConfig::resolveAsset("../tests/fixtures/sky/sky_blue.hdr"), writeGradientSky(dir, 300, 40)}) {
     const StbImage expected = loadWithStb(path);
     HdrReader::Image image;
     CHECK(HdrReader::read(path, 4096, 0, image));
@@ -112,7 +112,7 @@ TEST_CASE(hdr_reader_shrink_factor) {
   CHECK_EQ(HdrReader::shrinkFactor(8196, 4096, 2048, 0), 5);
   CHECK_EQ(HdrReader::shrinkFactor(4096, 8192, 2048, 4096), 4); // the height is held to the width's limit
   CHECK_EQ(HdrReader::shrinkFactor(1024, 2048, 2048, 1024), 2); // and to the GPU's
-  CHECK_EQ(HdrReader::shrinkFactor(16, 65536, 2048, 0), 32);   // a header claiming a tall image
+  CHECK_EQ(HdrReader::shrinkFactor(16, 65536, 2048, 0), 32);    // a header claiming a tall image
   CHECK_EQ(HdrReader::shrinkFactor(16384, 8192, 2048, 1024), 16);
   CHECK_EQ(HdrReader::shrinkFactor(1, 1, 2048, 0), 1);
 }
@@ -121,11 +121,12 @@ TEST_CASE(hdr_reader_leaves_other_files_to_stb_image) {
   const std::string dir = testing::tempDir("hdr_reader_refuse");
   HdrReader::Image image;
   // Another row order (stb_image reads only -Y +X too, so neither takes it)
-  CHECK(!HdrReader::read(writeText(dir, "flipped.hdr", "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n+Y 1 +X 1\n\x80\x80\x80\x81"),
-                         2048, 0, image));
+  CHECK(!HdrReader::read(
+      writeText(dir, "flipped.hdr", "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n+Y 1 +X 1\n\x80\x80\x80\x81"), 2048, 0,
+      image));
   CHECK(image.rgb.empty());
-  CHECK(!HdrReader::read(writeText(dir, "xyze.hdr", "#?RADIANCE\nFORMAT=32-bit_rle_xyze\n\n-Y 1 +X 1\n\x80\x80\x80\x81"),
-                         2048, 0, image));
+  CHECK(!HdrReader::read(
+      writeText(dir, "xyze.hdr", "#?RADIANCE\nFORMAT=32-bit_rle_xyze\n\n-Y 1 +X 1\n\x80\x80\x80\x81"), 2048, 0, image));
   CHECK(!HdrReader::read(writeText(dir, "short.hdr", "#?RADIANCE\n\n-Y 4 +X 4\n\x80\x80\x80\x81"), 2048, 0, image));
   CHECK(!HdrReader::read(writeText(dir, "not.hdr", "P6\n1 1\n255\nabc"), 2048, 0, image));
   CHECK(!HdrReader::read(dir + "/missing.hdr", 2048, 0, image));
@@ -160,25 +161,27 @@ TEST_CASE(hdr_reader_side_shorter_than_a_block) {
 TEST_CASE(hdr_reader_refuses_broken_rows) {
   const std::string dir = testing::tempDir("hdr_reader_broken");
   const std::string header = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 8\n";
-  auto rows = [&](const std::string &name, const std::string &bytes) {
-    return writeText(dir, name, header + bytes);
-  };
+  auto rows = [&](const std::string &name, const std::string &bytes) { return writeText(dir, name, header + bytes); };
   HdrReader::Image image;
   const std::string start("\x02\x02\x00\x08", 4);
   const std::string channel("\x88\x40", 2); // a run of 8
-  CHECK(HdrReader::read(rows("good.hdr", start + channel + channel + channel + std::string("\x88\x81", 2)), 2048, 0, image));
+  CHECK(HdrReader::read(rows("good.hdr", start + channel + channel + channel + std::string("\x88\x81", 2)), 2048, 0,
+                        image));
   CHECK_EQ(image.width, 8);
   CHECK_NEAR(image.rgb[0], 0.5f, 1e-6f); // 64 * 2^(129 - 136)
-  CHECK(!HdrReader::read(rows("past.hdr", start + std::string("\x89\x40", 2) + channel + channel + channel), 2048, 0, image));
-  CHECK(!HdrReader::read(rows("zero.hdr", start + std::string("\x00", 1) + channel + channel + channel), 2048, 0, image));
+  CHECK(!HdrReader::read(rows("past.hdr", start + std::string("\x89\x40", 2) + channel + channel + channel), 2048, 0,
+                         image));
+  CHECK(
+      !HdrReader::read(rows("zero.hdr", start + std::string("\x00", 1) + channel + channel + channel), 2048, 0, image));
   CHECK(!HdrReader::read(rows("width.hdr", std::string("\x02\x02\x00\x09", 4) + channel + channel + channel + channel),
                          2048, 0, image));
   CHECK(!HdrReader::read(rows("cut.hdr", start + channel + channel), 2048, 0, image));
   CHECK(!HdrReader::read(writeText(dir, "tall.hdr", "#?RADIANCE\n\n-Y 60000 +X 2048\n"), 2048, 0, image));
   CHECK(image.rgb.empty());
-  CHECK(HdrReader::read(writeText(dir, "exposure.hdr", "#?RADIANCE\n# made by hand\nEXPOSURE=2.0\nGAMMA=1.0\n" +
-                                                         header.substr(header.find("FORMAT")) + start + channel +
-                                                         channel + channel + std::string("\x88\x81", 2)),
+  CHECK(HdrReader::read(writeText(dir, "exposure.hdr",
+                                  "#?RADIANCE\n# made by hand\nEXPOSURE=2.0\nGAMMA=1.0\n" +
+                                      header.substr(header.find("FORMAT")) + start + channel + channel + channel +
+                                      std::string("\x88\x81", 2)),
                         2048, 0, image));
 }
 

@@ -173,7 +173,8 @@ void OcclusionBuffer::finish() {
     return;
   // How much of the full buffer the occluders cover, for the stats (counted once here, not by every caller)
   const std::vector<float> &full = m_levels[0].nearness;
-  const size_t covered = static_cast<size_t>(std::count_if(full.begin(), full.end(), [](float v) { return v > kEmpty; }));
+  const size_t covered =
+      static_cast<size_t>(std::count_if(full.begin(), full.end(), [](float v) { return v > kEmpty; }));
   m_coverage = full.empty() ? 0.0f : static_cast<float>(covered) / static_cast<float>(full.size());
 
   // Each coarser level: per texel, the smallest nearness of the (up to) four below it, read once each

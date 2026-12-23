@@ -34,10 +34,10 @@
 #include <limits>
 #include <map>
 #include <memory>
-#include <stdexcept>
-#include <optional>
-#include <tuple>
 #include <nlohmann/json.hpp>
+#include <optional>
+#include <stdexcept>
+#include <tuple>
 #include <unordered_map>
 #include <variant>
 #include <vector>
@@ -88,7 +88,8 @@ void LuaBindings::bindInput() {
   input.set_function("text", [this]() { return engine.input().getText(); });
   input.set_function("setText", [this](const std::string &text) { engine.input().setText(text); });
   input.set_function("typed", [this]() { return engine.input().getTypedText(); });
-  // Gamepad rumble: low (big motor) and high (small motor) strengths 0 to 1, for some seconds; true if a gamepad took it
+  // Gamepad rumble: low (big motor) and high (small motor) strengths 0 to 1, for some seconds; true if a gamepad took
+  // it
   input.set_function("rumble", [this](float low, float high, Optional<float> seconds) {
     return engine.input().rumble(low, high, seconds.value_or(0.2f));
   });

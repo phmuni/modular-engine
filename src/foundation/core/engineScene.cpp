@@ -4,63 +4,63 @@
 #include "systems/sceneSky.h"
 
 #include "components/animationStateMachine.h"
-#include "components/collision.h"
-#include "components/hidden.h"
 #include "components/camera.h"
 #include "components/cameraRig.h"
+#include "components/collision.h"
+#include "components/hidden.h"
 #include "components/model.h"
 #include "components/name.h"
 #include "components/parent.h"
+#include "components/particleEmitter.h"
 #include "components/prefabInstance.h"
+#include "components/saveId.h"
 #include "components/tags.h"
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
 #include "foundation/core/random.h"
 #include "foundation/core/typeName.h"
-#include <cstdint>
 #include "rendering/resources/material.h"
 #include "rendering/resources/textureProcessing.h"
 #include "systems/animationGraph.h"
 #include "systems/animationSystem.h"
-#include "systems/scriptSystem.h"
 #include "systems/audioSystem.h"
 #include "systems/cameraSystem.h"
 #include "systems/collisionSystem.h"
+#include "systems/editor/sceneFiles.h"
+#include "systems/editorUISystem.h"
+#include "systems/gameProgress.h"
 #include "systems/gameUISystem.h"
 #include "systems/inputSystem.h"
 #include "systems/lightSystem.h"
+#include "systems/loadingScreen.h"
+#include "systems/menu.h"
 #include "systems/modelQueries.h"
 #include "systems/navigationSystem.h"
 #include "systems/particleSystem.h"
-#include "systems/loadingScreen.h"
-#include "systems/menu.h"
 #include "systems/pauseMenu.h"
 #include "systems/playerSettings.h"
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
-#include "systems/gameProgress.h"
 #include "systems/saveData.h"
-#include "components/saveId.h"
 #include "systems/sceneSerializer.h"
 #include "systems/sceneSystem.h"
+#include "systems/scriptSystem.h"
 #include "systems/streamingSystem.h"
 #include "systems/timeSystem.h"
 #include "systems/transformSystem.h"
-#include "systems/editor/sceneFiles.h"
-#include "systems/editorUISystem.h"
-#include "components/particleEmitter.h"
 #include "systems/windowSystem.h"
 #include <SDL3/SDL_timer.h>
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
-#include <future>
 #include <exception>
-#include <utility>
 #include <filesystem>
 #include <fstream>
-#include <sstream>
+#include <future>
 #include <limits>
+#include <sstream>
+#include <utility>
 
 namespace {
 const std::string kNoScene;
@@ -162,8 +162,9 @@ bool Engine::moveToScene(Entity entity, std::string_view path) {
 }
 
 bool Engine::isLoadingScene() const {
-  return std::any_of(m_pendingScenes.begin(), m_pendingScenes.end(),
-                     [](const PendingScene &scene) { return scene.kind != PendingScene::Kind::Unload && !scene.streamed; });
+  return std::any_of(m_pendingScenes.begin(), m_pendingScenes.end(), [](const PendingScene &scene) {
+    return scene.kind != PendingScene::Kind::Unload && !scene.streamed;
+  });
 }
 
 void Engine::markSceneClean(int scene) {
@@ -172,8 +173,8 @@ void Engine::markSceneClean(int scene) {
   m_dirtyValid = false;
 }
 
-// What a running game did to a scene streaming loaded is not an edit: the scene counts as clean as it is when the editor
-// first looks (it asks for the dirty state as it opens, and an edit begins with a checkpoint, which calls this)
+// What a running game did to a scene streaming loaded is not an edit: the scene counts as clean as it is when the
+// editor first looks (it asks for the dirty state as it opens, and an edit begins with a checkpoint, which calls this)
 void Engine::markUnmarkedScenes() const {
   const SceneSerializer &serializer = m_systemManager.getSystem<SceneSerializer>();
   for (int scene : m_unmarkedScenes)
@@ -190,7 +191,8 @@ void Engine::refreshDirty() const {
   static const size_t kEmpty = std::hash<std::string>{}("[]"); // a scene nothing was made in
   auto checkScene = [&](const EntityManager::Scene &scene) {
     const auto saved = m_savedHash.find(scene.id);
-    if (std::hash<std::string>{}(serializer.fingerprint(scene.id)) != (saved == m_savedHash.end() ? kEmpty : saved->second))
+    if (std::hash<std::string>{}(serializer.fingerprint(scene.id)) !=
+        (saved == m_savedHash.end() ? kEmpty : saved->second))
       m_dirtyScenes.insert(scene.id);
   };
   if (const EntityManager::Scene *game = m_entityManager.gameScene())
@@ -442,19 +444,19 @@ void Engine::queueScene(PendingScene request) {
     // The file is read on a worker (the parse of a big scene is milliseconds); the models start reading as soon as it
     // says which they are (preparePendingScenes)
     request.read = std::make_shared<SceneRead>();
-    request.read->future = std::async(std::launch::async, [serializer = &getSceneSerializer(), path = request.path,
-                                                           needs = &request.read->needs] {
-      auto scene = serializer->read(path);
-      if (scene) {
-        try {
-          *needs = SceneSerializer::needsOf(*scene);
-        } catch (const std::exception &error) { // it loads all the same, only not read ahead
-          *needs = {};
-          LOG_W("[Scene] %s: cannot tell what to read ahead (%s)", path.c_str(), error.what());
-        }
-      }
-      return scene;
-    });
+    request.read->future = std::async(
+        std::launch::async, [serializer = &getSceneSerializer(), path = request.path, needs = &request.read->needs] {
+          auto scene = serializer->read(path);
+          if (scene) {
+            try {
+              *needs = SceneSerializer::needsOf(*scene);
+            } catch (const std::exception &error) { // it loads all the same, only not read ahead
+              *needs = {};
+              LOG_W("[Scene] %s: cannot tell what to read ahead (%s)", path.c_str(), error.what());
+            }
+          }
+          return scene;
+        });
   } else {
     request.prepared = true;
   }
@@ -487,7 +489,8 @@ void Engine::preparePendingScenes() {
       resources.preloadModel(model); // returns at once for models already loaded or being read
     std::vector<ResourceSystem::TextureRequest> textures;
     for (const auto &[material, files] : needs.materials)
-      if (!resources.loadedMaterialFile(material)) // a loaded one may have been edited: its textures are what it has now
+      if (!resources.loadedMaterialFile(
+              material)) // a loaded one may have been edited: its textures are what it has now
         for (const auto &[path, kind] : files)
           textures.push_back({path, kind});
     for (const auto &[path, kind] : needs.textures)
@@ -580,9 +583,9 @@ bool Engine::unloadScene(std::string_view path) {
 bool Engine::queueStreamed(PendingScene::Kind kind, const std::string &path, const glm::vec3 &min,
                            const glm::vec3 &max) {
   const std::string key = SceneSerializer::sceneKey(path);
-  if (kind == PendingScene::Kind::Additive ? willBeOpen(key)
-                                           : (m_entityManager.findSceneByKey(key) == -1 ||
-                                              m_entityManager.scenes().size() <= 1))
+  if (kind == PendingScene::Kind::Additive
+          ? willBeOpen(key)
+          : (m_entityManager.findSceneByKey(key) == -1 || m_entityManager.scenes().size() <= 1))
     return false;
   PendingScene request;
   request.kind = kind;
@@ -645,10 +648,11 @@ std::vector<int> Engine::noteOpenScenes() {
 
 void Engine::releaseClosedScenes() {
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
-  // Not while a scene is on its way (it may have found these loaded), the editor is open (it shows assets), or a copy of
-  // the scene that can come back refers to them: the wish stays for later
-  if (!resources.releaseWanted() || !m_pendingScenes.empty() || m_newScenePending || m_playSnapshot || m_openCheckpoint ||
-      !m_undoStack.empty() || !m_redoStack.empty() || m_systemManager.getSystem<EditorUISystem>().m_renderUI)
+  // Not while a scene is on its way (it may have found these loaded), the editor is open (it shows assets), or a copy
+  // of the scene that can come back refers to them: the wish stays for later
+  if (!resources.releaseWanted() || !m_pendingScenes.empty() || m_newScenePending || m_playSnapshot ||
+      m_openCheckpoint || !m_undoStack.empty() || !m_redoStack.empty() ||
+      m_systemManager.getSystem<EditorUISystem>().m_renderUI)
     return;
   auto &renderSystem = m_systemManager.getSystem<RenderSystem>();
   const ResourceSystem::Released released = resources.releaseUnused(
@@ -889,7 +893,8 @@ void Engine::restoreScene(SceneSnapshot snapshot, bool dropRuntime, bool wholeSc
   if (dropRuntime) {
     // What the game had made before Play was in the snapshot (the editor was opened over a running game); it goes
     // now, and the game makes it again when it starts over
-    const std::vector<Entity> runtime(m_entityManager.runtimeEntities().begin(), m_entityManager.runtimeEntities().end());
+    const std::vector<Entity> runtime(m_entityManager.runtimeEntities().begin(),
+                                      m_entityManager.runtimeEntities().end());
     for (Entity entity : runtime) {
       m_componentManager.removeAllComponents(entity);
       m_entityManager.destroyEntity(entity);
@@ -1025,7 +1030,8 @@ void Engine::applyHistoryRequest() {
     return;
   const bool undoing = *m_historyRequest == HistoryRequest::Undo;
   m_historyRequest.reset();
-  // The active scene's world before the step: only a change of it (an undone or redone world edit) starts or stops streaming
+  // The active scene's world before the step: only a change of it (an undone or redone world edit) starts or stops
+  // streaming
   const EntityManager::Scene *activeBefore = m_entityManager.findScene(m_entityManager.activeScene());
   const SceneWorld worldBefore = activeBefore ? activeBefore->world : SceneWorld{};
   // Not in the middle of an edit (a drag would lose its footing), and not while testing
@@ -1132,9 +1138,7 @@ Skybox &Engine::sceneSky() {
   return created;
 }
 
-const Skybox *Engine::findSceneSky() {
-  return ::findSceneSky(m_componentManager, &m_entityManager);
-}
+const Skybox *Engine::findSceneSky() { return ::findSceneSky(m_componentManager, &m_entityManager); }
 
 void Engine::setSkyColor(const glm::vec3 &color) { sceneSky().color = color; }
 

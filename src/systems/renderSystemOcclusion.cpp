@@ -2,12 +2,12 @@
 // and OcclusionBuffer).
 
 #include "components/characterController.h"
-#include "foundation/core/sortKey.h"
 #include "components/hidden.h"
 #include "components/model.h"
 #include "components/navAgent.h"
 #include "components/rigidBody.h"
 #include "foundation/core/config.h"
+#include "foundation/core/sortKey.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
 #include "systems/renderSystem.h"
@@ -38,8 +38,8 @@ bool sphereInFrustum(const glm::vec4 *planes, const glm::vec3 &center, float rad
 } // namespace
 
 void RenderSystem::updateOcclusion(ComponentManager &componentManager, ResourceSystem &resourceSystem,
-                                   TransformSystem &transformSystem, const glm::mat4 &view,
-                                   const glm::mat4 &projection, const glm::vec4 *frustumPlanes) {
+                                   TransformSystem &transformSystem, const glm::mat4 &view, const glm::mat4 &projection,
+                                   const glm::vec4 *frustumPlanes) {
   m_occlusionStats = {};
   m_occluded.clear();
   if (!m_occlusionEnabled)
@@ -162,12 +162,13 @@ void RenderSystem::updateOcclusion(ComponentManager &componentManager, ResourceS
     glm::vec3 corners[8];
     if (item.mesh->isSkinned()) {
       for (int i = 0; i < 8; ++i)
-        corners[i] = item.center + item.radius * glm::vec3(i & 1 ? 1.0f : -1.0f, i & 2 ? 1.0f : -1.0f, i & 4 ? 1.0f : -1.0f);
+        corners[i] =
+            item.center + item.radius * glm::vec3(i & 1 ? 1.0f : -1.0f, i & 2 ? 1.0f : -1.0f, i & 4 ? 1.0f : -1.0f);
     } else {
       const glm::vec3 low = item.mesh->getBoundsMin(), high = item.mesh->getBoundsMax();
       for (int i = 0; i < 8; ++i)
-        corners[i] = glm::vec3(item.matrix * glm::vec4(i & 1 ? high.x : low.x, i & 2 ? high.y : low.y,
-                                                       i & 4 ? high.z : low.z, 1.0f));
+        corners[i] = glm::vec3(item.matrix *
+                               glm::vec4(i & 1 ? high.x : low.x, i & 2 ? high.y : low.y, i & 4 ? high.z : low.z, 1.0f));
     }
     ++m_occlusionStats.tested;
     if (m_occlusionBuffer.isBoxOccluded(corners)) {

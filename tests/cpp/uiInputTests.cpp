@@ -1,7 +1,6 @@
 // The UI helpers on a test document (checked by reading the elements back), and input through SDL events pushed by the
 // test: text entry, Backspace, the mouse delta.
 
-#include <memory>
 #include "components/camera.h"
 #include "foundation/core/engine.h"
 #include "systems/inputSystem.h"
@@ -9,6 +8,7 @@
 #include "uiHelpers.h"
 #include <RmlUi/Core.h>
 #include <SDL3/SDL.h>
+#include <memory>
 
 using namespace testing::ui;
 
@@ -95,7 +95,7 @@ TEST_CASE(input_text) {
   steps.step(1, [&input]() {
     CHECK_EQ(input.getText(), std::string("abc"));
     CHECK_EQ(input.getTypedText(), std::string("c")); // this frame's characters only
-    typeText("d\xC3\xA9"); // "dé": two characters, three bytes
+    typeText("d\xC3\xA9");                            // "dé": two characters, three bytes
   });
   steps.step(1, [&input]() {
     CHECK_EQ(input.getText(), std::string("abcd\xC3\xA9"));

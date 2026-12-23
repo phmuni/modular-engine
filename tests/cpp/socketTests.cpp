@@ -208,7 +208,8 @@ TEST_CASE(socket_detach_keeps_its_place_in_the_world) {
     CHECK_EQ(ball.attachedBone(), std::string(""));
     CHECK(!ball.parent().valid());
   });
-  everyFrame(steps, 40, [ball, where]() { CHECK_NEAR(ball.position(), *where, 1e-4f); }); // the bone moves on, it does not
+  everyFrame(steps, 40,
+             [ball, where]() { CHECK_NEAR(ball.position(), *where, 1e-4f); }); // the bone moves on, it does not
 }
 
 TEST_CASE(socket_attaching_to_another_parent_or_bone_replaces_the_link) {
@@ -256,8 +257,8 @@ TEST_CASE(socket_created_with_the_entity_and_in_a_description) {
   CHECK_EQ(engine.getAttachedBone(viaBuilder), std::string("Joint2"));
   steps.step(3, []() {});
   everyFrame(steps, 30, [&engine, model, ball]() {
-    const glm::mat4 expected =
-        jointWorld(engine, model.id(), "Joint3") * localMatrix(glm::vec3(0.0f, 0.3f, 0.0f), glm::vec3(0.0f), glm::vec3(0.2f));
+    const glm::mat4 expected = jointWorld(engine, model.id(), "Joint3") *
+                               localMatrix(glm::vec3(0.0f, 0.3f, 0.0f), glm::vec3(0.0f), glm::vec3(0.2f));
     CHECK(matricesNear(worldMatrix(engine, ball.id()), expected, 2e-3f));
   });
 }
@@ -274,7 +275,8 @@ TEST_CASE(socket_children_of_a_socketed_entity_follow_it) {
   everyFrame(steps, 60, [&engine, model, holder, gem]() {
     CHECK(matricesNear(worldMatrix(engine, holder.id()), jointWorld(engine, model.id(), "Joint3"), 2e-3f));
     // Its place relative to the holder never changes
-    const glm::vec3 inHolder = glm::vec3(glm::inverse(worldMatrix(engine, holder.id())) * glm::vec4(gem.position(), 1.0f));
+    const glm::vec3 inHolder =
+        glm::vec3(glm::inverse(worldMatrix(engine, holder.id())) * glm::vec4(gem.position(), 1.0f));
     CHECK_NEAR(inHolder, glm::vec3(0.0f, 0.6f, 0.0f), 2e-3f);
   });
 }
@@ -423,7 +425,8 @@ TEST_CASE(socket_survives_a_prefab_round_trip) {
         ++sockets;
         const GameEntity holder = entity.parent();
         CHECK(holder.valid());
-        const glm::mat4 expected = jointWorld(engine, holder.id(), "Joint3") * localMatrix(glm::vec3(0.0f, 0.4f, 0.0f), glm::vec3(0.0f), glm::vec3(0.2f));
+        const glm::mat4 expected = jointWorld(engine, holder.id(), "Joint3") *
+                                   localMatrix(glm::vec3(0.0f, 0.4f, 0.0f), glm::vec3(0.0f), glm::vec3(0.2f));
         CHECK(matricesNear(worldMatrix(engine, entity.id()), expected, 3e-3f));
       }
     CHECK_EQ(sockets, 2);

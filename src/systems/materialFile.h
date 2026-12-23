@@ -18,8 +18,8 @@
 
 #include "rendering/resources/customShader.h"
 #include "rendering/resources/decodedImage.h"
-#include <nlohmann/json.hpp>
 #include <cstdint>
+#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <utility>
@@ -55,8 +55,7 @@ nlohmann::json defaultJson();
 std::string safeName(const std::string &name);
 
 // Returns a free "<folderDisk>/<safeName>[ N]<suffix>" path on disk (suffix defaults to ".mat.json").
-std::string uniquePath(const std::string &folderDisk, const std::string &name,
-                       const std::string &suffix = ".mat.json");
+std::string uniquePath(const std::string &folderDisk, const std::string &name, const std::string &suffix = ".mat.json");
 
 // Path relative to assets/ (drops leading "../assets/"). Outside every asset folder: keeps relative paths, warns and
 // keeps normalized absolute paths.

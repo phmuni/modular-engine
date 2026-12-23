@@ -12,7 +12,7 @@
 class BlackHole : public App {
   static constexpr float kSchwarzschildRadius = 1.2f;
   static constexpr float kShadowRadius = 2.6f * kSchwarzschildRadius; // apparent size of the black disk
-  static constexpr float kDiskInner = 3.0f * kSchwarzschildRadius;   // innermost stable circular orbit
+  static constexpr float kDiskInner = 3.0f * kSchwarzschildRadius;    // innermost stable circular orbit
   static constexpr float kDiskOuter = 14.0f;
   static constexpr float kGravity = 120.0f;
 
@@ -72,11 +72,8 @@ class BlackHole : public App {
   }
 
   void createStars(Engine &engine) {
-    Entity dim = engine.entities()
-                     .create("Stars")
-                     .withTransform(glm::vec3(0.0f))
-                     .withComponent<ParticleEmitter>()
-                     .build();
+    Entity dim =
+        engine.entities().create("Stars").withTransform(glm::vec3(0.0f)).withComponent<ParticleEmitter>().build();
     configureStars(engine.get<ParticleEmitter>(dim), 6000, 0.45f, {0.75f, 0.8f, 1.0f, 0.55f});
 
     Entity bright = engine.entities()
@@ -111,11 +108,8 @@ class BlackHole : public App {
                   {1.0f, 0.9f, 0.72f, 1.0f});
 
     // Large, faint particles on the same orbits give the disk a smooth glow
-    Entity haze = engine.entities()
-                      .create("Disk Glow")
-                      .withTransform(glm::vec3(0.0f))
-                      .withComponent<ParticleEmitter>()
-                      .build();
+    Entity haze =
+        engine.entities().create("Disk Glow").withTransform(glm::vec3(0.0f)).withComponent<ParticleEmitter>().build();
     configureDisk(engine.get<ParticleEmitter>(haze), 16000, 0.9f, {0.9f, 0.25f, 0.04f, 0.03f},
                   {1.0f, 0.7f, 0.4f, 0.09f});
   }

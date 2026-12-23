@@ -2,31 +2,31 @@
 // ImGui-based editor UI: scene explorer, properties panel, and entity creation.
 
 #include "components/light.h"
+#include "components/transform.h"
 #include "foundation/core/profiler.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
 #include "rendering/materialPreview.h"
 #include "rendering/resources/textureSets.h"
 #include "rendering/viewRect.h"
+#include "systems/editor/animatorDocument.h"
 #include "systems/editor/assetBrowser.h"
+#include "systems/editor/assetHistory.h"
 #include "systems/editor/scatterBrush.h"
+#include "systems/editor/shaderGraphView.h"
 #include "systems/editor/terrainBrush.h"
 #include "systems/streamingSystem.h"
 #include <SDL3/SDL.h>
 #include <functional>
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <imgui/imgui.h>
 #include <memory>
 #include <optional>
-#include <glm/gtc/quaternion.hpp>
 #include <random>
 #include <string>
-#include "systems/editor/assetHistory.h"
-#include "systems/editor/shaderGraphView.h"
-#include "systems/editor/animatorDocument.h"
 #include <unordered_set>
 #include <vector>
-#include "components/transform.h"
 
 class EntityManager;
 class SystemManager;
@@ -105,9 +105,9 @@ public:
   bool alignsToSurface() const { return m_gizmoAlign; }
   // The gizmo bar's "Solid": moving, turning and resizing stop against other models
   void setGizmoSolid(bool enabled) { m_gizmoSolid = enabled; }
-  // The Scatter tab of the Terrain window (editor/scatterTool.cpp): a brush that spreads models and prefabs (trees, rocks)
-  // over the surfaces under it. With `painting` on, a drag in the view adds instances, Shift+drag removes them; each
-  // stroke is one undo step. Instances go under an entity named "Scatter" (tag "scatter") of the active scene.
+  // The Scatter tab of the Terrain window (editor/scatterTool.cpp): a brush that spreads models and prefabs (trees,
+  // rocks) over the surfaces under it. With `painting` on, a drag in the view adds instances, Shift+drag removes them;
+  // each stroke is one undo step. Instances go under an entity named "Scatter" (tag "scatter") of the active scene.
   struct Scatter {
     bool painting = false;
     std::vector<std::string> assets; // relative to assets/ ("models/rock.glb", "prefabs/tree.json"), picked at random
@@ -207,7 +207,8 @@ public:
   // its asset path, or "" when it could not be written
   static std::string createShaderGraphFile(const std::string &folder);
   void setSelection(std::vector<Entity> entities);
-  // The handles of the selected entity's Nav Link in place of its gizmo ("Edit in viewport"), on its far end or its start
+  // The handles of the selected entity's Nav Link in place of its gizmo ("Edit in viewport"), on its far end or its
+  // start
   void editNavLink(bool on, bool farEnd = true) {
     m_navLinkEdit = on;
     m_navLinkFarEnd = farEnd;
@@ -218,8 +219,7 @@ public:
   // What the Explorer's Environment row holds: the active scene's roots that are only a sky or a sun (a Skybox or a
   // directional Light, no Model, no children), in creation order. A group the list makes: nothing is saved for it.
   // `hasChildren`, when given, answers for the TransformSystem (the Explorer has the children of the frame at hand).
-  static std::vector<Entity> environmentGroup(Engine &engine,
-                                              const std::function<bool(Entity)> &hasChildren = nullptr);
+  static std::vector<Entity> environmentGroup(Engine &engine, const std::function<bool(Entity)> &hasChildren = nullptr);
   // Ctrl+D: copies of the selection, each in its original's scene (public for the tests)
   void duplicateSelected(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   // Whether the Explorer may parent `child` to `parent` (-1: none); says why not in the status bar
@@ -296,8 +296,8 @@ private:
   // Layout, all from the window's size and the scale
   float panelWidth(float base) const;
   float ui(float size) const { return size * m_uiScale; }
-  bool m_panelsHidden = false;    // maximized: only the view, the toolbar and the gizmo, the editor stays on (Tab)
-  bool m_resetLayout = false;     // build the default docked layout again, at the next frame
+  bool m_panelsHidden = false; // maximized: only the view, the toolbar and the gizmo, the editor stays on (Tab)
+  bool m_resetLayout = false;  // build the default docked layout again, at the next frame
   bool m_maximizeOnPlay = false;
   bool m_maximizedByPlay = false; // Play maximized the view, so Stop restores it
   bool m_wasPlaying = false;      // the game was in play mode last frame, to see Play and Stop
@@ -306,9 +306,9 @@ private:
   void beginDockSpace(Engine &engine);
   void followPlayMode(bool playing);
   void buildDefaultLayout(ImGuiID dockSpace, float width, float height);
-  bool m_docked = false;          // the editor is open with its panels: the game view is the Game panel
-  bool m_layoutBuilt = false;     // a docked layout exists (saved or built), to be kept alive while it is not shown
-  glm::vec4 m_viewRect{0.0f};     // see gameViewRect()
+  bool m_docked = false;      // the editor is open with its panels: the game view is the Game panel
+  bool m_layoutBuilt = false; // a docked layout exists (saved or built), to be kept alive while it is not shown
+  glm::vec4 m_viewRect{0.0f}; // see gameViewRect()
   ViewRect m_viewPixels;
   bool m_gameMouse = false;
   // Clicks and drags in the view: the editor's (select, box select, gizmo, resize handles) while editing or paused, the
@@ -328,7 +328,8 @@ private:
   }
   // A point in ImGui's window units to the view's normalized device coordinates (y up), and the reverse
   glm::vec2 toNdc(const ImVec2 &point) const {
-    return glm::vec2((point.x - m_viewRect.x) / m_viewRect.z * 2.0f - 1.0f, 1.0f - (point.y - m_viewRect.y) / m_viewRect.w * 2.0f);
+    return glm::vec2((point.x - m_viewRect.x) / m_viewRect.z * 2.0f - 1.0f,
+                     1.0f - (point.y - m_viewRect.y) / m_viewRect.w * 2.0f);
   }
   ImVec2 fromClip(const glm::vec4 &clip) const {
     return ImVec2(m_viewRect.x + (clip.x / clip.w * 0.5f + 0.5f) * m_viewRect.z,
@@ -361,12 +362,12 @@ private:
 
   // Resize (T): a handle on each face of the model; dragging one moves that face alone, the opposite one stays
   struct ResizeDrag {
-    int axis = -1;        // the entity's own axis of the face being dragged, -1 when none
-    float side = 1.0f;    // +1: the face at the high end of that axis, -1: the low end
-    Transform start;      // the transform when the drag began
-    glm::vec3 faceStart;  // the face's center then, world space
-    glm::vec3 direction;  // the face's outward normal, world space
-    float applied = 0.0f; // how far the face has moved so far (world units, outward)
+    int axis = -1;                   // the entity's own axis of the face being dragged, -1 when none
+    float side = 1.0f;               // +1: the face at the high end of that axis, -1: the low end
+    Transform start;                 // the transform when the drag began
+    glm::vec3 faceStart;             // the face's center then, world space
+    glm::vec3 direction;             // the face's outward normal, world space
+    float applied = 0.0f;            // how far the face has moved so far (world units, outward)
     glm::vec3 low{0.0f}, high{0.0f}; // the box resized (its models, hierarchyBounds) when the drag began
   } m_resize;
   bool m_resizeHovered = false; // the cursor is on a handle this frame (a click there drags, not selects)
@@ -396,19 +397,20 @@ private:
   // The rotate gizmo's result with Snap on, as angles: on the 15 degree steps when the turn changed one angle, else
   // the turn itself in 15 degree steps from where the drag started
   glm::vec3 snappedRotation(const glm::quat &dragged) const;
-  // `grab`: the point of the entity held under the cursor, an offset from its origin in its own frame (zero: the origin)
+  // `grab`: the point of the entity held under the cursor, an offset from its origin in its own frame (zero: the
+  // origin)
   bool alignToSurface(SystemManager &systemManager, ComponentManager &componentManager, Transform &transform,
                       bool snapped, const glm::vec3 &grab = glm::vec3(0.0f));
-  // Dragging by the body (Move, whatever the Align toggle says): pressing on a model and dragging it keeps the grabbed point under the cursor (not
-  // the entity's center, which for a tall one is far from the floor it should rest on)
+  // Dragging by the body (Move, whatever the Align toggle says): pressing on a model and dragging it keeps the grabbed
+  // point under the cursor (not the entity's center, which for a tall one is far from the floor it should rest on)
   struct BodyGrab {
-    bool pending = false;         // pressed on a model; a drag past a few pixels starts the grab
-    bool active = false;          // dragging
-    bool fresh = false;           // the first frame of the drag: the grab point is taken from the entity as it is
-    Entity collapseTo = -1;       // released without a drag, the selection becomes this one (a click on a selected one)
-    glm::vec2 start{0.0f};        // where the press was (window units)
-    glm::vec3 point{0.0f};        // the spot pressed, world space; then the grabbed point as last placed
-    glm::vec3 local{0.0f};        // the grab: the pressed spot from the entity's origin, in its own frame
+    bool pending = false;   // pressed on a model; a drag past a few pixels starts the grab
+    bool active = false;    // dragging
+    bool fresh = false;     // the first frame of the drag: the grab point is taken from the entity as it is
+    Entity collapseTo = -1; // released without a drag, the selection becomes this one (a click on a selected one)
+    glm::vec2 start{0.0f};  // where the press was (window units)
+    glm::vec3 point{0.0f};  // the spot pressed, world space; then the grabbed point as last placed
+    glm::vec3 local{0.0f};  // the grab: the pressed spot from the entity's origin, in its own frame
   } m_bodyGrab;
   struct ClickPick {
     Entity root = -1;     // the top of the hierarchy of the model clicked
@@ -451,7 +453,8 @@ private:
   std::unique_ptr<MaterialPreview> m_materialPreview; // made the first time a preview is shown
   // A material's preview image (`side` across, flipped the right way); hovering it shows it larger. Nothing while the
   // first one is drawn.
-  void materialPreviewImage(uint32_t materialHandle, float side); // models outlined this frame (the Far Model section's count is hovered)
+  void materialPreviewImage(uint32_t materialHandle,
+                            float side); // models outlined this frame (the Far Model section's count is hovered)
   void drawLightmap(Engine &engine, Entity entity, struct Lightmap &lightmap);
   // The end of both sections: whether it is baked, and the button
   void drawBakedStatus(Engine &engine, Entity entity, const std::string &bakedPath);
@@ -487,8 +490,8 @@ private:
   void drawRagdollSection(Engine &engine, Entity entity);
   void drawRagdolls(SystemManager &systemManager, ComponentManager &componentManager);
   bool m_showRagdolls = false;
-  std::string m_ragdollBone;              // the bone of the selected model's ragdoll being edited, by name ("" none)
-  std::unordered_set<std::string> m_ragdollDirty; // ragdoll files (see ragdollKey) with edits not saved yet
+  std::string m_ragdollBone; // the bone of the selected model's ragdoll being edited, by name ("" none)
+  std::unordered_set<std::string> m_ragdollDirty;  // ragdoll files (see ragdollKey) with edits not saved yet
   std::unordered_set<std::string> m_materialDirty; // material files edited in the inspector and not saved yet
   // Closing the window with unsaved changes: the question is open, or was answered with Quit
   bool m_quitGuardSet = false;
@@ -497,8 +500,8 @@ private:
   // What closing now would lose: every scene, material file, ragdoll file and animator with changes not saved
   std::vector<std::string> unsavedChanges(Engine &engine) const;
   void renderQuitDialog(Engine &engine);
-  std::vector<std::string> m_shaderChoices;        // the .glsl files, listed when the Shader list opens
-  std::string m_ragdollError;             // why the last Save failed
+  std::vector<std::string> m_shaderChoices; // the .glsl files, listed when the Shader list opens
+  std::string m_ragdollError;               // why the last Save failed
   // The selected scene area's box gizmo (editor/worldEditor.cpp)
   void renderWorldAreaGizmo(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   // Undo of the asset edits (ragdoll files, Animator window; editor/assetHistory.h). Ctrl+Z and the Undo button undo
@@ -529,15 +532,15 @@ private:
   AnimatorAsk m_animatorAsk = AnimatorAsk::None; // a question the window asks (unsaved edits, an invalid save)
   std::string m_animatorNext;                    // the file an Open asked for
   Entity m_animatorNextPreview = -1;
-  std::string m_animatorError;                   // why the last edit, save or open was refused
-  void renderAnimatorDialogs(Engine &engine);    // the unsaved-changes and invalid-save questions (drawn even when hidden)
-  bool m_animatorKeys = false;                   // the canvas or the window has the keyboard (see animatorOwnsKeys)
-  nlohmann::ordered_json m_animatorBefore;       // the document as the last undo step saw it (copied only on change)
+  std::string m_animatorError;                // why the last edit, save or open was refused
+  void renderAnimatorDialogs(Engine &engine); // the unsaved-changes and invalid-save questions (drawn even when hidden)
+  bool m_animatorKeys = false;                // the canvas or the window has the keyboard (see animatorOwnsKeys)
+  nlohmann::ordered_json m_animatorBefore;    // the document as the last undo step saw it (copied only on change)
   bool m_animatorBeforeDirty = false;
-  int m_animatorSnapRevision = -1;               // the document revision m_animatorBefore was taken at
-  std::string m_animatorInvalid;                 // what is wrong with the file ("" when it loads), see validate()
-  int m_animatorInvalidRevision = -1;            // the graph revision m_animatorInvalid was worked out at
-  int m_animatorLiveRevision = -1;               // the graph revision the running machines were last given
+  int m_animatorSnapRevision = -1;    // the document revision m_animatorBefore was taken at
+  std::string m_animatorInvalid;      // what is wrong with the file ("" when it loads), see validate()
+  int m_animatorInvalidRevision = -1; // the graph revision m_animatorInvalid was worked out at
+  int m_animatorLiveRevision = -1;    // the graph revision the running machines were last given
   int m_animatorFocus = 0;
   bool m_animatorWasOpen = false;
   // Edit in viewport (the Joint section; editor/jointEditor.cpp): the joint's handles replace the entity's gizmo
@@ -556,18 +559,18 @@ private:
   bool renderNavLinkSection(Engine &engine, ComponentManager &componentManager); // true when it removed the component
   // The scatter brush (see scatter())
   Scatter m_scatter;
-  bool m_bakeCubemapsNext = false; // Bake All: once the lighting is done
+  bool m_bakeCubemapsNext = false;  // Bake All: once the lighting is done
   bool m_scatterStroke = false;     // a stroke (the left button held after a press in the view) is going on
   glm::vec3 m_scatterLastDab{0.0f}; // where the stroke last added or removed
   std::mt19937 m_scatterRng{20261207u};
-  bool m_scatterActive = false;     // the view's clicks paint this frame (Paint on, editing, the editor has the view)
+  bool m_scatterActive = false; // the view's clicks paint this frame (Paint on, editing, the editor has the view)
   void renderScatterTab(Engine &engine);
   void updateScatterBrush(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
 
   // The Terrain window, and its brush that sculpts and paints the ground (terrainTool.cpp)
   bool m_showTerrain = false;
   bool m_terrainVisible = false; // not behind another tab: no brush is out while it is
-  bool m_terrainFocus = false; // to the front, the next time it is drawn
+  bool m_terrainFocus = false;   // to the front, the next time it is drawn
   TerrainTab m_terrainTab = TerrainTab::Sculpt;
   std::optional<TerrainTab> m_terrainTabWanted; // to switch to, until it is the one drawn
   Entity terrainTarget(ComponentManager &componentManager) const;
@@ -588,19 +591,19 @@ private:
   void scatterDab(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
                   const glm::vec3 &center, bool erase);
   std::unordered_set<std::string> m_autoBoundsDirty; // area scenes dirty last frame (see updateAutoBounds)
-  int m_selectedSceneArea = -1;    // the area selected in the active scene's Explorer (-1: none)
-  bool m_environmentSelected = false; // the Environment row selected in the Explorer
-  int m_selectedSceneId = -1;      // the scene selected in the Scene Explorer (-1: none)
-  bool m_openSceneRequest = false; // Ctrl+O / Open Scene... modal
-  std::string m_openAreaPromptPath;   // area file opened directly: asks whether to open its parent scene
-  std::string m_openAreaPromptParent; // the parent scene that lists m_openAreaPromptPath
+  int m_selectedSceneArea = -1;                      // the area selected in the active scene's Explorer (-1: none)
+  bool m_environmentSelected = false;                // the Environment row selected in the Explorer
+  int m_selectedSceneId = -1;                        // the scene selected in the Scene Explorer (-1: none)
+  bool m_openSceneRequest = false;                   // Ctrl+O / Open Scene... modal
+  std::string m_openAreaPromptPath;                  // area file opened directly: asks whether to open its parent scene
+  std::string m_openAreaPromptParent;                // the parent scene that lists m_openAreaPromptPath
   std::string m_editingAreaParent;    // cached parent scene stem when editing an area alone (for title bar)
   std::string m_cachedAreaParentKey;  // active scene key for which m_cachedAreaParentStem was computed
   std::string m_cachedAreaParentStem; // cached parent stem from findParentSceneOfArea (cleared on save/open)
   std::string m_statusMessage;        // transient status / error message shown in the main menu bar
   bool m_statusError = false;
   float m_statusTimer = 0.0f;
-  glm::mat4 m_sceneGizmo{1.0f};    // the scene gizmo's matrix during a drag (ImGuizmo edits it in place)
+  glm::mat4 m_sceneGizmo{1.0f};       // the scene gizmo's matrix during a drag (ImGuizmo edits it in place)
   bool sceneSelected(Engine &engine); // the selected scene is still open (else the selection is dropped)
   void selectEnvironment();
   void selectSceneArea(int index);
@@ -638,8 +641,8 @@ private:
   bool m_showProfiler = false;
   bool m_profilerFrozen = false;
   int m_profilerFocusFrames = 0;
-  bool m_profilerWasOpen = false; // last frame, to bring the panel forward when it opens
-  std::vector<ProfileEntry> m_profilerRows;   // what the panel shows: the live profile, or the frozen copy
+  bool m_profilerWasOpen = false;           // last frame, to bring the panel forward when it opens
+  std::vector<ProfileEntry> m_profilerRows; // what the panel shows: the live profile, or the frozen copy
   std::vector<ProfileFrame> m_profilerFrames;
   void renderSettingsPanel(Engine &engine, EntityManager &entityManager, SystemManager &systemManager,
                            ComponentManager &componentManager);
@@ -682,13 +685,12 @@ private:
 
   // --- Assets and linked prefabs (editor/editorAssets.cpp)
   AssetBrowser m_assets;
-  bool m_assetsOpenRequest = false;  // bring the Assets panel to the front at the next frame (Select prefab file)
-  Entity m_overrideRoot = -1;        // the instance whose overrides are listed in Properties
+  bool m_assetsOpenRequest = false; // bring the Assets panel to the front at the next frame (Select prefab file)
+  Entity m_overrideRoot = -1;       // the instance whose overrides are listed in Properties
   double m_overrideTime = -1000.0;
   std::vector<std::string> m_overrideList;
   void renderAssetPanel(Engine &engine, SystemManager &systemManager);
-  void handleAssetEvent(Engine &engine, SystemManager &systemManager,
-                        const AssetBrowser::Event &event);
+  void handleAssetEvent(Engine &engine, SystemManager &systemManager, const AssetBrowser::Event &event);
   // An asset being dragged over the view: shows where it would go, and on release places it or hands it to the
   // entity under the cursor
   void handleAssetDrop(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
@@ -700,11 +702,12 @@ private:
   // not one of those
   bool assignAssetToEntity(Engine &engine, ComponentManager &componentManager, Entity entity, const std::string &asset);
   // A model or a prefab placed at `point`, selected. On a surface (its normal given) it rests there (restOnSurface).
-  Entity placeAsset(Engine &engine, SystemManager &systemManager, const std::string &asset, const glm::vec3 &point, const std::optional<glm::vec3> &surfaceNormal);
+  Entity placeAsset(Engine &engine, SystemManager &systemManager, const std::string &asset, const glm::vec3 &point,
+                    const std::optional<glm::vec3> &surfaceNormal);
   void requestSceneLoad(Engine &engine, const std::string &asset);
   // --- The File menu and its dialogs (editor/editorScenes.cpp)
-  SceneAction m_pendingScene;          // asked for while the scene has unsaved changes: the dialog decides
-  SceneAction m_afterSaveAs;           // what to do once Save As has written the file (it was "Save and ...")
+  SceneAction m_pendingScene; // asked for while the scene has unsaved changes: the dialog decides
+  SceneAction m_afterSaveAs;  // what to do once Save As has written the file (it was "Save and ...")
   std::vector<std::string> m_recentScenes;
   struct NameDialog {
     std::string path; // "" while it is closed
@@ -745,13 +748,13 @@ private:
   AssetHistory::Step materialStep(ResourceSystem &resourceSystem, const std::string &file) const;
   void applyTextureSetToPart(Engine &engine, Entity entity, int part, const TextureSet &set);
   void renderTextureSetPicker(Engine &engine);
-  std::string m_deletingArea;  // deleteArea: goes from the scene's list once its unload goes ahead
-  std::string m_areaToDelete;  // asked for while the list of areas is being drawn
+  std::string m_deletingArea; // deleteArea: goes from the scene's list once its unload goes ahead
+  std::string m_areaToDelete; // asked for while the list of areas is being drawn
   void removeArea(Engine &engine, const std::string &scene);
-  bool m_saveAsRequest = false;        // open the Save As dialog at the next frame
+  bool m_saveAsRequest = false;              // open the Save As dialog at the next frame
   std::vector<std::string> m_openSceneFiles; // the Open Scene dialog's list, read as it opens
   char m_saveAsName[128] = "";
-  std::string m_saveAsOverwrite;       // the name waiting for the overwrite confirmation
+  std::string m_saveAsOverwrite; // the name waiting for the overwrite confirmation
   std::string m_saveAsError;
   void renderMainMenuBar(Engine &engine);
   void handleSceneShortcuts(Engine &engine, SystemManager &systemManager);

@@ -9,14 +9,14 @@
 #include "components/transform.h"
 #include "foundation/core/logger.h"
 #include "rendering/resources/mesh.h"
-#include "systems/trailSystem.h"
 #include "systems/cameraSystem.h"
 #include "systems/physicsSystem.h"
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
-#include "systems/scriptSystem.h"
 #include "systems/sceneSerializer.h"
+#include "systems/scriptSystem.h"
 #include "systems/streamingSystem.h"
+#include "systems/trailSystem.h"
 #include "systems/transformSystem.h"
 #include <limits>
 
@@ -33,9 +33,7 @@ void Engine::stopStreaming(bool unloadAreas) {
   m_systemManager.getSystem<StreamingSystem>().stop(unloadAreas);
 }
 
-bool Engine::loadArea(std::string_view scene) {
-  return m_systemManager.getSystem<StreamingSystem>().loadArea(scene);
-}
+bool Engine::loadArea(std::string_view scene) { return m_systemManager.getSystem<StreamingSystem>().loadArea(scene); }
 
 bool Engine::unloadArea(std::string_view scene) {
   return m_systemManager.getSystem<StreamingSystem>().unloadArea(scene);
@@ -256,7 +254,8 @@ bool Engine::isStreamingAreaPinned(std::string_view scene) const {
   return m_systemManager.getSystem<StreamingSystem>().isPinned(scene);
 }
 
-// --- Teleport ---------------------------------------------------------------------------------------------------------
+// --- Teleport
+// ---------------------------------------------------------------------------------------------------------
 
 bool Engine::teleport(Entity entity, const glm::vec3 &position, const TeleportOptions &options) {
   Transform *transform = isAlive(entity) ? m_componentManager.tryGet<Transform>(entity) : nullptr;
@@ -305,7 +304,8 @@ bool Engine::teleport(Entity entity, const glm::vec3 &position, const TeleportOp
   }
   if (m_componentManager.has<Parent>(entity))
     LOG_W("[Teleport] Entity %d has a parent: the position is taken in its parent's space, and the areas held loaded "
-          "are the ones around that point as if it were in the world's. Teleport the root (the character)", entity);
+          "are the ones around that point as if it were in the world's. Teleport the root (the character)",
+          entity);
 
   // The new teleport is set up before anything is told, so a listener that teleports again starts from it
   auto &streaming = m_systemManager.getSystem<StreamingSystem>();
@@ -329,7 +329,9 @@ bool Engine::teleport(Entity entity, const glm::vec3 &position, const TeleportOp
 
 void Engine::onTeleported(std::function<void(Entity)> listener) { m_teleportListeners.push_back(std::move(listener)); }
 
-void Engine::onLockChanged(std::function<void(Entity, Entity)> listener) { m_lockListeners.push_back(std::move(listener)); }
+void Engine::onLockChanged(std::function<void(Entity, Entity)> listener) {
+  m_lockListeners.push_back(std::move(listener));
+}
 
 // Each frame after streaming: over when the areas the destination needs are loaded (or failed), or when streaming
 // stopped (another scene, the world ended)

@@ -70,11 +70,9 @@ TEST_CASE(pbr_gltf_import) {
 
 TEST_CASE(pbr_obj_shininess_becomes_roughness) {
   const std::string dir = testing::tempDir("pbr_obj");
-  writeFile(dir + "/m.mtl",
-            "newmtl shiny\nKd 1 0 0\nKs 1 1 1\nNs 48\nnewmtl matte\nKd 0 1 0\nNs 0\n");
-  writeFile(dir + "/m.obj",
-            "mtllib m.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 2 0 0\nv 3 0 0\nv 2 1 0\nvn 0 0 1\n"
-            "o first\nusemtl shiny\nf 1//1 2//1 3//1\no second\nusemtl matte\nf 4//1 5//1 6//1\n");
+  writeFile(dir + "/m.mtl", "newmtl shiny\nKd 1 0 0\nKs 1 1 1\nNs 48\nnewmtl matte\nKd 0 1 0\nNs 0\n");
+  writeFile(dir + "/m.obj", "mtllib m.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 2 0 0\nv 3 0 0\nv 2 1 0\nvn 0 0 1\n"
+                            "o first\nusemtl shiny\nf 1//1 2//1 3//1\no second\nusemtl matte\nf 4//1 5//1 6//1\n");
   GameEntity entity = engine.create("Obj", Desc(dir + "/m.obj"));
   CHECK_EQ(engine.get<Model>(entity.id()).materialHandles.size(), size_t(2));
   // roughness = sqrt(2 / (Ns + 2)); Ks is ignored, so nothing is metallic

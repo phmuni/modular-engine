@@ -1,6 +1,6 @@
-// Baked lighting: lightmaps, the baked light mode and the shadow masks. A closed room with a lamp and a pillar: what its
-// floor looks like with the lamp in real time and baked, what becomes of it when something changes, the mesh's lightmap
-// coordinates, and the files.
+// Baked lighting: lightmaps, the baked light mode and the shadow masks. A closed room with a lamp and a pillar: what
+// its floor looks like with the lamp in real time and baked, what becomes of it when something changes, the mesh's
+// lightmap coordinates, and the files.
 
 #include "components/hidden.h"
 #include "components/lightProbeVolume.h"
@@ -38,7 +38,8 @@ struct Picture {
     const int cx = static_cast<int>(x * width), cy = static_cast<int>(y * height);
     for (int dy = -2; dy <= 2; ++dy)
       for (int dx = -2; dx <= 2; ++dx)
-        sum += pixels[static_cast<size_t>(std::clamp(cy + dy, 0, height - 1)) * width + std::clamp(cx + dx, 0, width - 1)];
+        sum +=
+            pixels[static_cast<size_t>(std::clamp(cy + dy, 0, height - 1)) * width + std::clamp(cx + dx, 0, width - 1)];
     return sum / 25.0f;
   }
 };
@@ -73,7 +74,8 @@ void shoot(Engine &engine, testing::Steps &steps, const std::string &dir, const 
 
 GameEntity box(Engine &engine, const char *name, const glm::vec3 &at, const glm::vec3 &size, const glm::vec3 &color,
                bool isStatic = true) {
-  GameEntity made = engine.create(name, Desc("box").at(at.x, at.y, at.z).size(size.x, size.y, size.z).color(color.x, color.y, color.z));
+  GameEntity made = engine.create(
+      name, Desc("box").at(at.x, at.y, at.z).size(size.x, size.y, size.z).color(color.x, color.y, color.z));
   engine.get<Model>(made.id()).staticMode = isStatic ? StaticMode::Yes : StaticMode::No;
   return made;
 }
@@ -141,7 +143,8 @@ TEST_CASE(lightmap_baked_light_looks_like_the_real_time_one) {
     CHECK_EQ(shots->size(), size_t(3));
     if (shots->size() < 3)
       return;
-    for (const glm::vec2 spot : {glm::vec2(0.5f, 0.7f), glm::vec2(0.3f, 0.8f), glm::vec2(0.5f, 0.3f), glm::vec2(0.7f, 0.4f)}) {
+    for (const glm::vec2 spot :
+         {glm::vec2(0.5f, 0.7f), glm::vec2(0.3f, 0.8f), glm::vec2(0.5f, 0.3f), glm::vec2(0.7f, 0.4f)}) {
       const glm::vec3 live = (*shots)[0].at(spot.x, spot.y), baked = (*shots)[1].at(spot.x, spot.y);
       printf("[lightmap] at %.1f %.1f real time %.0f %.0f %.0f, baked %.0f %.0f %.0f\n", spot.x, spot.y, live.x, live.y,
              live.z, baked.x, baked.y, baked.z);
@@ -209,7 +212,11 @@ TEST_CASE(light_probes_hold_the_baked_lights_direct_light) {
   steps.step(0, [&engine, dir]() {
     const Entity lamp = makeCorner(engine, LightMode::Mixed);
     makeLightmap(engine, dir + "/room.lightmap", 1.0f);
-    Entity volume = engine.entities().create("Volume").withTransform(glm::vec3(0.0f, 3.0f, 0.0f)).withComponent<LightProbeVolume>().build();
+    Entity volume = engine.entities()
+                        .create("Volume")
+                        .withTransform(glm::vec3(0.0f, 3.0f, 0.0f))
+                        .withComponent<LightProbeVolume>()
+                        .build();
     LightProbeVolume &component = engine.get<LightProbeVolume>(volume);
     component.size = glm::vec3(8.0f, 4.0f, 8.0f);
     component.spacing = 4.0f;
@@ -257,7 +264,8 @@ TEST_CASE(light_baker_bulbs_and_walls) {
     lamp.owner = 7;
     scene.lights.push_back(lamp);
     auto below = [&]() { // the direct light at points under the lamp
-      LightBaker baker(scene, {16, 1}, {}, {{glm::ivec3(2), glm::vec3(-0.5f, 0.5f, -0.5f), glm::vec3(0.5f, 1.0f, 0.5f)}});
+      LightBaker baker(scene, {16, 1}, {},
+                       {{glm::ivec3(2), glm::vec3(-0.5f, 0.5f, -0.5f), glm::vec3(0.5f, 1.0f, 0.5f)}});
       baker.wait();
       float total = 0.0f;
       for (const LightProbeData::Point &point : baker.points(0))
@@ -310,7 +318,8 @@ TEST_CASE(mesh_lightmap_coordinates) {
       std::vector<int> owner(size * size, -1);
       int overlaps = 0, covered = 0;
       for (size_t t = 0; t + 2 < after.indices.size(); t += 3) {
-        const glm::vec2 a = uvs->uvs[after.indices[t]], b = uvs->uvs[after.indices[t + 1]], c = uvs->uvs[after.indices[t + 2]];
+        const glm::vec2 a = uvs->uvs[after.indices[t]], b = uvs->uvs[after.indices[t + 1]],
+                        c = uvs->uvs[after.indices[t + 2]];
         for (const glm::vec2 &p : {a, b, c})
           CHECK(p.x >= 0.0f && p.y >= 0.0f && p.x <= 1.0f && p.y <= 1.0f);
         const float area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
@@ -340,7 +349,8 @@ TEST_CASE(mesh_lightmap_coordinates) {
   steps.step(3, []() { CHECK_EQ(int(glGetError()), int(GL_NO_ERROR)); });
 }
 
-// On a coarse lightmap the sides of a box stay apart: closer than two texels, the filtering brings one's light to another
+// On a coarse lightmap the sides of a box stay apart: closer than two texels, the filtering brings one's light to
+// another
 TEST_CASE(mesh_lightmap_coordinates_keep_apart_on_a_coarse_lightmap) {
   steps.step(0, [&engine]() {
     auto &resources = engine.getSystemManager().getSystem<ResourceSystem>();
@@ -358,7 +368,8 @@ TEST_CASE(mesh_lightmap_coordinates_keep_apart_on_a_coarse_lightmap) {
     for (size_t t = 0; t + 2 < geometry.indices.size(); t += 3) {
       const uint32_t *index = &geometry.indices[t];
       const glm::vec3 a = geometry.vertices[index[0]].position;
-      const glm::vec3 across = glm::cross(geometry.vertices[index[1]].position - a, geometry.vertices[index[2]].position - a);
+      const glm::vec3 across =
+          glm::cross(geometry.vertices[index[1]].position - a, geometry.vertices[index[2]].position - a);
       const glm::vec2 u = uvs->uvs[index[1]] - uvs->uvs[index[0]], v = uvs->uvs[index[2]] - uvs->uvs[index[0]];
       area += 0.5 * glm::length(across);
       uvArea += 0.5 * std::abs(u.x * v.y - u.y * v.x);
@@ -490,7 +501,11 @@ TEST_CASE(lighting_bake_that_cannot_write_its_lightmap_changes_nothing) {
     makeCorner(engine, LightMode::Baked);
     std::filesystem::create_directories(dir + "/room.lightmap"); // a folder where the file should go
     makeLightmap(engine, dir + "/room.lightmap", 1.0f);
-    Entity volume = engine.entities().create("Volume").withTransform(glm::vec3(0.0f, 3.0f, 0.0f)).withComponent<LightProbeVolume>().build();
+    Entity volume = engine.entities()
+                        .create("Volume")
+                        .withTransform(glm::vec3(0.0f, 3.0f, 0.0f))
+                        .withComponent<LightProbeVolume>()
+                        .build();
     LightProbeVolume &component = engine.get<LightProbeVolume>(volume);
     component.size = glm::vec3(8.0f, 4.0f, 8.0f);
     component.spacing = 4.0f;

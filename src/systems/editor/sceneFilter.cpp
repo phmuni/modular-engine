@@ -30,10 +30,26 @@ Query parse(const std::string &input) {
 }
 
 const std::vector<std::string> &builtInComponentNames() {
-  static const std::vector<std::string> names = {"Model",       "RigidBody",  "CharacterController", "Light",
-                                                 "Camera",      "Animator",   "AnimationStateMachine", "Script",
-                                                 "Transform",   "AudioSource", "Skybox",             "Collision",
-                                                 "ParticleEmitter", "Hidden", "CameraRig",           "Tags", "Joint", "NavAgent", "NavLink", "Trail"};
+  static const std::vector<std::string> names = {"Model",
+                                                 "RigidBody",
+                                                 "CharacterController",
+                                                 "Light",
+                                                 "Camera",
+                                                 "Animator",
+                                                 "AnimationStateMachine",
+                                                 "Script",
+                                                 "Transform",
+                                                 "AudioSource",
+                                                 "Skybox",
+                                                 "Collision",
+                                                 "ParticleEmitter",
+                                                 "Hidden",
+                                                 "CameraRig",
+                                                 "Tags",
+                                                 "Joint",
+                                                 "NavAgent",
+                                                 "NavLink",
+                                                 "Trail"};
   return names;
 }
 

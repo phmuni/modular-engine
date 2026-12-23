@@ -83,12 +83,19 @@ TEST_CASE(scene_list_draws) {
 TEST_CASE(scene_list_environment_group_holds_bare_skies_and_suns) {
   engine.setSkyColor(glm::vec3(0.4f, 0.6f, 0.9f)); // makes "Sky"
   const Entity sky = engine.findEntity("Sky");
-  const Entity sun = engine.entities().create("Sun").withTransform(glm::vec3(0.0f)).withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.0f))).build();
+  const Entity sun = engine.entities()
+                         .create("Sun")
+                         .withTransform(glm::vec3(0.0f))
+                         .withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.0f)))
+                         .build();
   GameEntity ball = engine.create("SunBall", Desc("sphere"));
   engine.getComponentManager().addInPlace<Light>(ball.id(), Light::directional(glm::vec3(0.0f, -1.0f, 0.0f)));
   GameEntity holder = engine.create("Holder", Desc("box"));
-  const Entity heldSun =
-      engine.entities().create("HeldSun").withTransform(glm::vec3(0.0f)).withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.0f))).build();
+  const Entity heldSun = engine.entities()
+                             .create("HeldSun")
+                             .withTransform(glm::vec3(0.0f))
+                             .withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.0f)))
+                             .build();
   CHECK(engine.entity(heldSun).setParent(holder));
   engine.entities().create("Lamp").withLight(Light::point()).build();
 

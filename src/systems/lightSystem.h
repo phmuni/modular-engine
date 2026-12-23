@@ -1,11 +1,11 @@
 #pragma once
 // Light component and system for managing scene lights and choosing, each frame, the ones the renderer uses.
 
+#include "components/light.h"
+#include "foundation/core/config.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
-#include "components/light.h"
-#include "foundation/core/config.h"
 #include "rendering/clusteredLights.h"
 #include "rendering/lightmaps.h"
 #include <glm/glm.hpp>
@@ -50,10 +50,12 @@ public:
   //  - directional lights: the first EngineConfig::MAX_DIRECTIONAL_LIGHTS, in creation order, with shadowSun() first
   //  - point and spot lights: those whose sphere of influence (lightRange) reaches the view's frustum (`frustumPlanes`,
   //    6 planes with inside >= 0; null for a view from everywhere, like a probe's capture); when there are more than
-  //    lightingLimits().maxLights, the most important: brightness / distance to the camera squared (distance at least 1)
+  //    lightingLimits().maxLights, the most important: brightness / distance to the camera squared (distance at least
+  //    1)
   //  - shadows: of those, the lights with castShadows (up to `maxCasters`, when `shadowsEnabled`), ranked by the same
-  //    importance; a light that already has a slot gets 1.5 times its score, so two lights of about the same rank do not
-  //    swap slots (and redraw their cubes) with every move of the camera. A shadowed light keeps its slot while chosen.
+  //    importance; a light that already has a slot gets 1.5 times its score, so two lights of about the same rank do
+  //    not swap slots (and redraw their cubes) with every move of the camera. A shadowed light keeps its slot while
+  //    chosen.
   void collectLights(ComponentManager &componentManager, bool shadowsEnabled, int maxCasters, const glm::vec3 &viewPos,
                      const glm::vec4 *frustumPlanes, const EntityManager *entityManager = nullptr);
   // The baked lighting in use (or null): the lights it holds whole do not shine, and the others learn where their

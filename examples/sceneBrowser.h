@@ -26,7 +26,8 @@ class SceneBrowser : public App {
       return {};
     std::error_code ec;
     std::filesystem::path dir = std::filesystem::path(EngineConfig::resolveAsset(scenePath)).parent_path();
-    const std::filesystem::path assetsRoot = std::filesystem::path(EngineConfig::resolvePath(EngineConfig::ASSETS_PREFIX)).lexically_normal();
+    const std::filesystem::path assetsRoot =
+        std::filesystem::path(EngineConfig::resolvePath(EngineConfig::ASSETS_PREFIX)).lexically_normal();
     for (int depth = 0; depth < 4 && !dir.empty(); ++depth) {
       const std::filesystem::path projectFile = dir / "project.json";
       if (std::filesystem::exists(projectFile, ec)) {

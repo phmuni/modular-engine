@@ -59,9 +59,8 @@ void EditorUISystem::renderAddComponentMenu(Engine &engine, SystemManager &syste
       ImGui::SetKeyboardFocusHere();
       focusCompFilter = false;
     }
-    const bool enterPressed =
-        ImGui::InputTextWithHint("##compFilter", "Search component...", compFilter, sizeof(compFilter),
-                                 ImGuiInputTextFlags_EnterReturnsTrue);
+    const bool enterPressed = ImGui::InputTextWithHint("##compFilter", "Search component...", compFilter,
+                                                       sizeof(compFilter), ImGuiInputTextFlags_EnterReturnsTrue);
     ImGui::Separator();
 
     std::string queryLower(compFilter);
@@ -100,8 +99,8 @@ void EditorUISystem::renderAddComponentMenu(Engine &engine, SystemManager &syste
       compItem("Model...", [&] {
         m_pendingFileCreate = {PendingFileCreate::Kind::AttachModel, selectedEntity, {}};
         static const SDL_DialogFileFilter filters[] = {{"3D Models", "glb;gltf;obj;fbx"}};
-        SDL_ShowOpenFileDialog(fileDialogCallback, new std::string("create_entity_file"), window, filters, 1,
-                               nullptr, false);
+        SDL_ShowOpenFileDialog(fileDialogCallback, new std::string("create_entity_file"), window, filters, 1, nullptr,
+                               false);
       });
     }
     if (!componentManager.has<Light>(selectedEntity)) {
@@ -153,7 +152,8 @@ void EditorUISystem::renderAddComponentMenu(Engine &engine, SystemManager &syste
     if (!componentManager.has<Skybox>(selectedEntity)) {
       compItem("Skybox / Environment", [&] { componentManager.addInPlace<Skybox>(selectedEntity); });
     }
-    if (!componentManager.has<RigidBody>(selectedEntity) && !componentManager.has<CharacterController>(selectedEntity)) {
+    if (!componentManager.has<RigidBody>(selectedEntity) &&
+        !componentManager.has<CharacterController>(selectedEntity)) {
       compItem("Rigid Body", [&] { componentManager.addInPlace<RigidBody>(selectedEntity); });
       compItem("Character Controller", [&] { componentManager.addInPlace<CharacterController>(selectedEntity); });
     }
@@ -209,7 +209,8 @@ void EditorUISystem::renderAddComponentMenu(Engine &engine, SystemManager &syste
     if (!componentManager.has<AnimationStateMachine>(selectedEntity)) {
       const Model *model = componentManager.tryGet<Model>(selectedEntity);
       if (model && systemManager.getSystem<ResourceSystem>().getMesh(model->meshHandle).getAnimation())
-        compItem("Animation State Machine", [&] { componentManager.addInPlace<AnimationStateMachine>(selectedEntity); });
+        compItem("Animation State Machine",
+                 [&] { componentManager.addInPlace<AnimationStateMachine>(selectedEntity); });
     }
     if (!componentManager.has<Tags>(selectedEntity)) {
       compItem("Tags", [&] { componentManager.addInPlace<Tags>(selectedEntity); });

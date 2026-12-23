@@ -3,9 +3,10 @@
 // player or enemies stop pushing each other. Physics bodies, characters, Collision boxes and raycasts all read it.
 //
 // There are up to 32 layers: seven built in ("default", "static", "player", "enemy", "projectile", "trigger",
-// "ragdoll": where the bodies of a ragdoll live), which are always there, and up to 25 more a game defines. Everything starts on "default" and every pair collides, which
-// is how things behaved before layers existed. Components keep their layer by name (RigidBody::layer and friends),
-// so scene files do not depend on the order layers were defined in; a name nothing answers to counts as "default".
+// "ragdoll": where the bodies of a ragdoll live), which are always there, and up to 25 more a game defines. Everything
+// starts on "default" and every pair collides, which is how things behaved before layers existed. Components keep their
+// layer by name (RigidBody::layer and friends), so scene files do not depend on the order layers were defined in; a
+// name nothing answers to counts as "default".
 //
 // A Lua project keeps its layers in project.json (see fromJson); C++ games call add and setCollide in setup. The
 // matrix is symmetric: setCollide("a", "b", false) is the same as setCollide("b", "a", false).
@@ -36,7 +37,8 @@ public:
   // The layer's number, with the default layer (0) for an empty or unknown name
   int resolve(std::string_view name) const;
 
-  // Defines a layer (the number of the one already so named, if there is); -1 when all 32 are taken or the name is empty
+  // Defines a layer (the number of the one already so named, if there is); -1 when all 32 are taken or the name is
+  // empty
   int add(std::string_view name);
   // Removes a layer a game defined (not a built-in one): its components fall back to "default"
   bool remove(std::string_view name);

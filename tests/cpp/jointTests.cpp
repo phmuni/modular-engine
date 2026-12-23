@@ -1,6 +1,6 @@
 // Joints (the Joint component, Jolt constraints): a hinge turned by a motor and stopped by a pillar, limits, position
-// motors and springs, sliders, fixed and distance joints, collideConnected, rebuilding, scene files and the editor panel.
-// Jolt is deterministic, so what is checked here is the same on every run.
+// motors and springs, sliders, fixed and distance joints, collideConnected, rebuilding, scene files and the editor
+// panel. Jolt is deterministic, so what is checked here is the same on every run.
 
 #include "components/joint.h"
 #include "describe.h"
@@ -26,7 +26,8 @@ Joint hingeTo(const std::string &target, const glm::vec3 &anchor) {
 
 Joint &jointOf(Engine &engine, const GameEntity &entity) { return *engine.tryGet<Joint>(entity.id()); }
 
-// A wall 4 long, 2 high and 0.3 thick whose hinge is at its -x end, with its middle at x = 0: the pivot is at (-2, 1, 0)
+// A wall 4 long, 2 high and 0.3 thick whose hinge is at its -x end, with its middle at x = 0: the pivot is at (-2, 1,
+// 0)
 GameEntity makeWall(Engine &engine, float mass = 0.0f) {
   GameEntity wall =
       engine.create("Wall", Desc("box").at(0, 1, 0).size(4, 2, 0.3f).body(BodyType::Dynamic, BodyShape::Box, mass));
@@ -55,7 +56,9 @@ TEST_CASE(joint_motor_wall_stops_at_a_pillar) {
   // At 3 units from the pivot, 60 degrees along the sweep (it turns right-handed about +y: x toward -z)
   const glm::vec3 pillarPosition(-2.0f + 3.0f * std::cos(glm::radians(60.0f)), 1.0f,
                                  -3.0f * std::sin(glm::radians(60.0f)));
-  GameEntity pillar = engine.create("Pillar", Desc("box").at(pillarPosition.x, pillarPosition.y, pillarPosition.z).size(0.6f, 2, 0.6f).body(BodyType::Static));
+  GameEntity pillar = engine.create(
+      "Pillar",
+      Desc("box").at(pillarPosition.x, pillarPosition.y, pillarPosition.z).size(0.6f, 2, 0.6f).body(BodyType::Static));
   auto stalledAt = std::make_shared<float>(0.0f);
 
   steps.step(1, [&engine, wall]() {
@@ -112,7 +115,8 @@ TEST_CASE(joint_position_motor_and_spring_door) {
 
 TEST_CASE(joint_spring_door_swings_back) {
   engine.physics().setGravity(glm::vec3(0));
-  GameEntity door = engine.create("Door", Desc("box").at(0, 1, 0).size(2, 2, 0.2f).body(BodyType::Dynamic, BodyShape::Box, 50.0f));
+  GameEntity door =
+      engine.create("Door", Desc("box").at(0, 1, 0).size(2, 2, 0.2f).body(BodyType::Dynamic, BodyShape::Box, 50.0f));
   Joint joint = hingeTo("", glm::vec3(-0.5f, 0, 0));
   joint.motor = JointMotor::Position;
   joint.motorTarget = 0.0f;
@@ -124,13 +128,14 @@ TEST_CASE(joint_spring_door_swings_back) {
   for (int i = 0; i < 30; ++i)
     steps.step(3, [door, widest]() mutable { *widest = std::max(*widest, door.jointAngle()); });
   steps.seconds(3.0f, [door, widest]() mutable {
-    CHECK(*widest > 15.0f); // it was pushed open...
+    CHECK(*widest > 15.0f);                    // it was pushed open...
     CHECK_NEAR(door.jointAngle(), 0.0f, 3.0f); // ...and came back
   });
 }
 
 TEST_CASE(joint_slider_motor_and_position) {
-  GameEntity platform = engine.create("Platform", Desc("box").at(0, 1, 0).size(3, 0.4f, 3).body(BodyType::Dynamic, BodyShape::Box, 500.0f));
+  GameEntity platform = engine.create(
+      "Platform", Desc("box").at(0, 1, 0).size(3, 0.4f, 3).body(BodyType::Dynamic, BodyShape::Box, 500.0f));
   Joint joint;
   joint.type = JointType::Slider;
   joint.axis = glm::vec3(0, 1, 0);
@@ -155,7 +160,9 @@ TEST_CASE(joint_slider_motor_and_position) {
     CHECK_NEAR(platform.position().y, 2.5f, 0.05f);
   });
   steps.step(0, [platform]() mutable { platform.stopJointMotor(); });
-  steps.seconds(2.0f, [platform]() mutable { CHECK(platform.jointPosition() <= 0.01f); }); // no motor: gravity drops it to the lower limit
+  steps.seconds(2.0f, [platform]() mutable {
+    CHECK(platform.jointPosition() <= 0.01f);
+  }); // no motor: gravity drops it to the lower limit
 }
 
 TEST_CASE(joint_fixed_keeps_the_relative_pose) {
@@ -166,8 +173,11 @@ TEST_CASE(joint_fixed_keeps_the_relative_pose) {
   joint.target = "A";
   b.setJoint(joint);
   engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(30, 1, 30).body(BodyType::Static));
-  steps.seconds(0.4f, [a, b]() mutable { CHECK_NEAR(b.position() - a.position(), glm::vec3(1.5f, 0, 0), 0.03f); }); // falling
-  steps.step(0, [b]() mutable { b.impulseAt(glm::vec3(0, 0, 3000), b.position() + glm::vec3(0, 0.5f, 0)); }); // a hit on one of them
+  steps.seconds(0.4f,
+                [a, b]() mutable { CHECK_NEAR(b.position() - a.position(), glm::vec3(1.5f, 0, 0), 0.03f); }); // falling
+  steps.step(0, [b]() mutable {
+    b.impulseAt(glm::vec3(0, 0, 3000), b.position() + glm::vec3(0, 0.5f, 0));
+  }); // a hit on one of them
   steps.seconds(3.0f, [a, b]() mutable {
     CHECK_NEAR(distance(a, b), 1.5f, 0.05f);
     CHECK(glm::length(a.position() - glm::vec3(0, 0.5f, 0)) > 0.1f); // the hit moved the pair
@@ -178,13 +188,15 @@ TEST_CASE(joint_fixed_keeps_the_relative_pose) {
 
 TEST_CASE(joint_distance_pendulum_and_bungee) {
   // A pendulum: the bob's joint reaches to a point in the world, its length the distance it started at
-  GameEntity bob = engine.create("Bob", Desc("sphere").at(3, 5, 0).size(0.5f).body(BodyType::Dynamic, BodyShape::Sphere, 2.0f));
+  GameEntity bob =
+      engine.create("Bob", Desc("sphere").at(3, 5, 0).size(0.5f).body(BodyType::Dynamic, BodyShape::Sphere, 2.0f));
   Joint rod;
   rod.type = JointType::Distance;
   rod.targetAnchor = glm::vec3(0, 5, 0);
   bob.setJoint(rod);
   // A rope with a spring: free up to 2 units, then it stretches and pulls back
-  GameEntity ball = engine.create("Ball", Desc("sphere").at(20, 8, 0).size(0.5f).body(BodyType::Dynamic, BodyShape::Sphere, 2.0f));
+  GameEntity ball =
+      engine.create("Ball", Desc("sphere").at(20, 8, 0).size(0.5f).body(BodyType::Dynamic, BodyShape::Sphere, 2.0f));
   Joint bungee;
   bungee.type = JointType::Distance;
   bungee.targetAnchor = glm::vec3(20, 10, 0);
@@ -193,7 +205,8 @@ TEST_CASE(joint_distance_pendulum_and_bungee) {
   bungee.springDamping = 0.3f;
   ball.setJoint(bungee);
   // The same without the spring: hard
-  GameEntity rope = engine.create("Rope", Desc("sphere").at(40, 8, 0).size(0.5f).body(BodyType::Dynamic, BodyShape::Sphere, 2.0f));
+  GameEntity rope =
+      engine.create("Rope", Desc("sphere").at(40, 8, 0).size(0.5f).body(BodyType::Dynamic, BodyShape::Sphere, 2.0f));
   Joint hard = bungee;
   hard.targetAnchor = glm::vec3(40, 10, 0);
   hard.springFrequency = 0.0f;
@@ -210,9 +223,9 @@ TEST_CASE(joint_distance_pendulum_and_bungee) {
   for (int i = 0; i < 40; ++i)
     steps.step(6, sample);
   steps.step(0, [=]() mutable {
-    CHECK(*lowest < 3.0f);      // the pendulum swung down
-    CHECK(*longest > 2.25f);    // the spring let it stretch past 2...
-    CHECK(*hardest < 2.05f);    // ...and the hard one did not
+    CHECK(*lowest < 3.0f);   // the pendulum swung down
+    CHECK(*longest > 2.25f); // the spring let it stretch past 2...
+    CHECK(*hardest < 2.05f); // ...and the hard one did not
   });
   steps.seconds(6.0f, [=]() mutable {
     // Settled where the spring holds its weight: 2 + g / (2 pi f)^2 = 2.25
@@ -224,8 +237,10 @@ TEST_CASE(joint_distance_pendulum_and_bungee) {
 TEST_CASE(joint_collide_connected_decides_whether_the_pair_collides) {
   engine.physics().setGravity(glm::vec3(0));
   auto pair = [&engine](float x, bool collide) {
-    GameEntity a = engine.create("A" + std::to_string(int(x)), Desc("sphere").at(x, 5, 0).size(1).body(BodyType::Dynamic, BodyShape::Sphere));
-    GameEntity b = engine.create("B" + std::to_string(int(x)), Desc("sphere").at(x + 0.4f, 5, 0).size(1).body(BodyType::Dynamic, BodyShape::Sphere));
+    GameEntity a = engine.create("A" + std::to_string(int(x)),
+                                 Desc("sphere").at(x, 5, 0).size(1).body(BodyType::Dynamic, BodyShape::Sphere));
+    GameEntity b = engine.create("B" + std::to_string(int(x)),
+                                 Desc("sphere").at(x + 0.4f, 5, 0).size(1).body(BodyType::Dynamic, BodyShape::Sphere));
     Joint rope; // loose: any distance up to 5
     rope.type = JointType::Distance;
     rope.target = a.name();
@@ -265,15 +280,19 @@ TEST_CASE(joint_survives_rebuilds_and_late_targets) {
   });
 
   // A target that does not exist yet: nothing is built, then the joint appears with the target
-  GameEntity gate = engine.create("Gate", Desc("box").at(10, 1, 0).size(1, 2, 0.2f).body(BodyType::Dynamic, BodyShape::Box, 20.0f));
+  GameEntity gate =
+      engine.create("Gate", Desc("box").at(10, 1, 0).size(1, 2, 0.2f).body(BodyType::Dynamic, BodyShape::Box, 20.0f));
   gate.setJoint(hingeTo("Post", glm::vec3(-0.5f, 0, 0)));
   steps.step(5, [&engine, gate]() { CHECK(!engine.physics().isJointBuilt(gate.id())); });
-  steps.step(0, [&engine]() { engine.create("Post", Desc("box").at(9.5f, 1, 0).size(0.2f, 2, 0.2f).body(BodyType::Static)); });
+  steps.step(
+      0, [&engine]() { engine.create("Post", Desc("box").at(9.5f, 1, 0).size(0.2f, 2, 0.2f).body(BodyType::Static)); });
   steps.step(30, [&engine, gate]() { CHECK(engine.physics().isJointBuilt(gate.id())); });
   // The target loses its body: the joint waits again; the body returns: it is built again
   steps.step(0, [&engine]() { engine.removeComponent<RigidBody>(engine.find("Post").id()); });
   steps.step(3, [&engine, gate]() { CHECK(!engine.physics().isJointBuilt(gate.id())); });
-  steps.step(0, [&engine]() { engine.getComponentManager().addInPlace<RigidBody>(engine.find("Post").id()).type = BodyType::Static; });
+  steps.step(0, [&engine]() {
+    engine.getComponentManager().addInPlace<RigidBody>(engine.find("Post").id()).type = BodyType::Static;
+  });
   steps.step(30, [&engine, gate]() { CHECK(engine.physics().isJointBuilt(gate.id())); });
 
   // Removing the joint frees the body: it falls
@@ -380,7 +399,9 @@ TEST_CASE(joint_fast_motor_does_not_tunnel) {
   jointOf(engine, wall).motorSpeed = 720.0f;
   const glm::vec3 pillarPosition(-2.0f + 3.0f * std::cos(glm::radians(100.0f)), 1.0f,
                                  -3.0f * std::sin(glm::radians(100.0f)));
-  GameEntity pillar = engine.create("Pillar", Desc("box").at(pillarPosition.x, pillarPosition.y, pillarPosition.z).size(0.6f, 2, 0.6f).body(BodyType::Static));
+  GameEntity pillar = engine.create(
+      "Pillar",
+      Desc("box").at(pillarPosition.x, pillarPosition.y, pillarPosition.z).size(0.6f, 2, 0.6f).body(BodyType::Static));
   auto widest = std::make_shared<float>(0.0f);
   for (int i = 0; i < 60; ++i)
     steps.step(3, [wall, widest]() mutable { *widest = std::max(*widest, wall.jointAngle()); });
@@ -429,8 +450,10 @@ TEST_CASE(joint_editor_panel_draws) {
 // again until the Joint changes or is set again
 TEST_CASE(joint_breaks_past_its_force_or_torque) {
   // 10 kg hanging from the world: about 98 N
-  GameEntity strong = engine.create("Strong", Desc("box").at(0, 5, 0).size(1).body(BodyType::Dynamic, BodyShape::Box, 10.0f));
-  GameEntity weak = engine.create("Weak", Desc("box").at(5, 5, 0).size(1).body(BodyType::Dynamic, BodyShape::Box, 10.0f));
+  GameEntity strong =
+      engine.create("Strong", Desc("box").at(0, 5, 0).size(1).body(BodyType::Dynamic, BodyShape::Box, 10.0f));
+  GameEntity weak =
+      engine.create("Weak", Desc("box").at(5, 5, 0).size(1).body(BodyType::Dynamic, BodyShape::Box, 10.0f));
   Joint fixed;
   fixed.type = JointType::Fixed;
   fixed.breakForce = 300.0f;
@@ -438,7 +461,8 @@ TEST_CASE(joint_breaks_past_its_force_or_torque) {
   fixed.breakForce = 40.0f;
   weak.setJoint(fixed);
   // A lever: 10 kg held 2 units out by a fixed joint, about 196 N*m; the torque limit is under that
-  GameEntity lever = engine.create("Lever", Desc("box").at(10, 5, 0).size(4, 0.2f, 0.2f).body(BodyType::Dynamic, BodyShape::Box, 10.0f));
+  GameEntity lever = engine.create(
+      "Lever", Desc("box").at(10, 5, 0).size(4, 0.2f, 0.2f).body(BodyType::Dynamic, BodyShape::Box, 10.0f));
   Joint held;
   held.type = JointType::Fixed;
   held.anchor = glm::vec3(-0.5f, 0, 0);
@@ -493,18 +517,21 @@ TEST_CASE(joint_breaks_past_its_force_or_torque) {
 // position axis stops at its limit and a limited swing at its angle
 TEST_CASE(joint_configurable_axes) {
   // A bar 2 long hanging from its top, pushed sideways
-  GameEntity ball = engine.create("Ball", Desc("box").at(0, 5, 0).size(0.2f, 2, 0.2f).body(BodyType::Dynamic, BodyShape::Box, 5.0f));
+  GameEntity ball =
+      engine.create("Ball", Desc("box").at(0, 5, 0).size(0.2f, 2, 0.2f).body(BodyType::Dynamic, BodyShape::Box, 5.0f));
   Joint socket;
   socket.type = JointType::Configurable;
   socket.anchor = glm::vec3(0, 0.5f, 0);
   ball.setJoint(socket);
   // The same, every axis locked
-  GameEntity locked = engine.create("Locked", Desc("box").at(5, 5, 0).size(0.2f, 2, 0.2f).body(BodyType::Dynamic, BodyShape::Box, 5.0f));
+  GameEntity locked = engine.create(
+      "Locked", Desc("box").at(5, 5, 0).size(0.2f, 2, 0.2f).body(BodyType::Dynamic, BodyShape::Box, 5.0f));
   Joint weld = socket;
   weld.angularX = weld.angularY = weld.angularZ = JointAxis::Locked;
   locked.setJoint(weld);
   // A box free to drop 1 along the frame's X (the joint's axis, pointing up here), nothing else
-  GameEntity drop = engine.create("Drop", Desc("box").at(10, 5, 0).size(0.5f).body(BodyType::Dynamic, BodyShape::Box, 5.0f));
+  GameEntity drop =
+      engine.create("Drop", Desc("box").at(10, 5, 0).size(0.5f).body(BodyType::Dynamic, BodyShape::Box, 5.0f));
   Joint rail;
   rail.type = JointType::Configurable;
   rail.axis = glm::vec3(0, 1, 0);
@@ -514,7 +541,8 @@ TEST_CASE(joint_configurable_axes) {
   rail.angularX = rail.angularY = rail.angularZ = JointAxis::Locked;
   drop.setJoint(rail);
   // A bar whose swing is held within 20 degrees (the frame's X along the bar, so Y and Z are the swings)
-  GameEntity cone = engine.create("Cone", Desc("box").at(15, 5, 0).size(0.2f, 2, 0.2f).body(BodyType::Dynamic, BodyShape::Box, 5.0f));
+  GameEntity cone =
+      engine.create("Cone", Desc("box").at(15, 5, 0).size(0.2f, 2, 0.2f).body(BodyType::Dynamic, BodyShape::Box, 5.0f));
   Joint shoulder = socket;
   shoulder.axis = glm::vec3(0, 1, 0);
   shoulder.angularY = shoulder.angularZ = JointAxis::Limited;

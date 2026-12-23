@@ -1,5 +1,5 @@
-// Linked prefab instances (overrides kept through a file change, Apply, Revert, Unpack, scenes with the prefab gone) and
-// copying several roots at once, which is what the editor's multi-select duplicate and paste use.
+// Linked prefab instances (overrides kept through a file change, Apply, Revert, Unpack, scenes with the prefab gone)
+// and copying several roots at once, which is what the editor's multi-select duplicate and paste use.
 
 #include "components/model.h"
 #include "components/name.h"
@@ -15,7 +15,8 @@
 namespace {
 std::vector<Entity> instanceRoots(Engine &engine) {
   std::vector<Entity> roots;
-  engine.getComponentManager().forEachComponent<PrefabInstance>([&](Entity entity, PrefabInstance &) { roots.push_back(entity); });
+  engine.getComponentManager().forEachComponent<PrefabInstance>(
+      [&](Entity entity, PrefabInstance &) { roots.push_back(entity); });
   std::sort(roots.begin(), roots.end());
   return roots;
 }

@@ -6,7 +6,8 @@
 // at once, with no restart:
 //  - functions and plain values are replaced; tables inside are brought up to date the same way, and a list ends up as
 //    long as the new one. Another module's table that this one holds is never changed, only pointed at;
-//  - a field the new file does not have stays: it may be state the module keeps in its table while the game runs. What the
+//  - a field the new file does not have stays: it may be state the module keeps in its table while the game runs. What
+//  the
 //    file does set (`M.count = 0`) and the module's own `local` variables start over: state that must survive an edit
 //    belongs in a field made while the game runs;
 //  - objects whose metatable is the module (or a table in it) go on with the new methods.
@@ -30,8 +31,8 @@ public:
   LuaModules(sol::state &lua, std::function<void(const std::string &, const std::string &)> report,
              std::function<void(const std::string &)> fixed);
 
-  // Makes `require` find modules: assets/scripts/<name>.lua, assets/scripts/<name>/init.lua, or <name>.lua by its path in
-  // assets/ (resolveAsset: the game's, the examples', a shipped game's). "a.b" is "a/b", as in Lua.
+  // Makes `require` find modules: assets/scripts/<name>.lua, assets/scripts/<name>/init.lua, or <name>.lua by its path
+  // in assets/ (resolveAsset: the game's, the examples', a shipped game's). "a.b" is "a/b", as in Lua.
   void addSearcher();
   // Loads the modules whose file changed since they were loaded again
   void reloadChanged();

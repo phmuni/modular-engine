@@ -1,11 +1,12 @@
 // Mesh glTF/GLB loading using tinygltf.
 
 #include "foundation/core/config.h"
+#include "foundation/core/fileCache.h"
 #include "foundation/core/logger.h"
 #include "rendering/resources/mesh.h"
-#include "foundation/core/fileCache.h"
+#include "rendering/resources/meshGlbImages.h"
+#include "rendering/resources/skeletonPose.h"
 #include "rendering/resources/textureProcessing.h"
-#include <future>
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -13,10 +14,9 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <future>
 #include <glm/gtc/matrix_transform.hpp>
-#include "rendering/resources/skeletonPose.h"
 #include <glm/gtc/quaternion.hpp>
-#include "rendering/resources/meshGlbImages.h"
 #include <stb_image/stb_image.h>
 #include <tiny_gltf_loader/tiny_gltf_v3.h>
 
@@ -119,7 +119,8 @@ const tg3_accessor *findAccessor(const tg3_model &model, const tg3_primitive &pr
   return nullptr;
 }
 
-const uint8_t *getAccessorBase(const tg3_model &model, const tg3_accessor &accessor, size_t &stride, size_t &componentCount) {
+const uint8_t *getAccessorBase(const tg3_model &model, const tg3_accessor &accessor, size_t &stride,
+                               size_t &componentCount) {
   if (accessor.buffer_view < 0 || accessor.buffer_view >= static_cast<int32_t>(model.buffer_views_count))
     return nullptr;
 
@@ -137,7 +138,8 @@ const uint8_t *getAccessorBase(const tg3_model &model, const tg3_accessor &acces
     return nullptr;
 
   int32_t accessorStride = tg3_accessor_byte_stride(&accessor, &bufferView);
-  stride = accessorStride > 0 ? static_cast<size_t>(accessorStride) : static_cast<size_t>(numComponents * componentSize);
+  stride =
+      accessorStride > 0 ? static_cast<size_t>(accessorStride) : static_cast<size_t>(numComponents * componentSize);
   componentCount = static_cast<size_t>(numComponents);
 
   size_t baseOffset = static_cast<size_t>(bufferView.byte_offset + accessor.byte_offset);
@@ -223,10 +225,12 @@ glm::mat4 composeNodeTransform(const tg3_node &node) {
     return matrix;
   }
 
-  glm::vec3 translation(static_cast<float>(node.translation[0]), static_cast<float>(node.translation[1]), static_cast<float>(node.translation[2]));
-  glm::vec3 scale(static_cast<float>(node.scale[0]), static_cast<float>(node.scale[1]), static_cast<float>(node.scale[2]));
-  glm::quat rotation(static_cast<float>(node.rotation[3]), static_cast<float>(node.rotation[0]), static_cast<float>(node.rotation[1]),
-                     static_cast<float>(node.rotation[2]));
+  glm::vec3 translation(static_cast<float>(node.translation[0]), static_cast<float>(node.translation[1]),
+                        static_cast<float>(node.translation[2]));
+  glm::vec3 scale(static_cast<float>(node.scale[0]), static_cast<float>(node.scale[1]),
+                  static_cast<float>(node.scale[2]));
+  glm::quat rotation(static_cast<float>(node.rotation[3]), static_cast<float>(node.rotation[0]),
+                     static_cast<float>(node.rotation[1]), static_cast<float>(node.rotation[2]));
 
   glm::mat4 matrix(1.0f);
   matrix = glm::translate(matrix, translation);
@@ -268,10 +272,17 @@ DecodedImage decodeImage(const tg3_model &model, const tg3_image &image) {
     decoded.height = image.height;
     decoded.channels = image.component;
     switch (image.pixel_type) {
-    case TG3_COMPONENT_TYPE_UNSIGNED_BYTE: decoded.type = GL_UNSIGNED_BYTE; break;
-    case TG3_COMPONENT_TYPE_UNSIGNED_SHORT: decoded.type = GL_UNSIGNED_SHORT; break;
-    case TG3_COMPONENT_TYPE_FLOAT: decoded.type = GL_FLOAT; break;
-    default: return {};
+    case TG3_COMPONENT_TYPE_UNSIGNED_BYTE:
+      decoded.type = GL_UNSIGNED_BYTE;
+      break;
+    case TG3_COMPONENT_TYPE_UNSIGNED_SHORT:
+      decoded.type = GL_UNSIGNED_SHORT;
+      break;
+    case TG3_COMPONENT_TYPE_FLOAT:
+      decoded.type = GL_FLOAT;
+      break;
+    default:
+      return {};
     }
     const size_t rowBytes = image.image.count / static_cast<size_t>(std::max(image.height, 1));
     decoded.pixels.resize(image.image.count);
@@ -287,7 +298,8 @@ DecodedImage decodeImage(const tg3_model &model, const tg3_image &image) {
 
   stbi_set_flip_vertically_on_load_thread(1);
   int width = 0, height = 0, channels = 0;
-  stbi_uc *pixels = stbi_load_from_memory(encoded.data(), static_cast<int>(encoded.size()), &width, &height, &channels, 0);
+  stbi_uc *pixels =
+      stbi_load_from_memory(encoded.data(), static_cast<int>(encoded.size()), &width, &height, &channels, 0);
   if (!pixels)
     return decoded;
 
@@ -342,7 +354,8 @@ int32_t readExternalFile(uint8_t **outData, uint64_t *outSize, const char *path,
 
 void freeExternalFile(uint8_t *data, uint64_t, void *) { std::free(data); }
 
-// Reads and parses the file. `normalized` (its path) is completed with the extension when it has none; `fileData` must outlive `model`.
+// Reads and parses the file. `normalized` (its path) is completed with the extension when it has none; `fileData` must
+// outlive `model`.
 bool openGltf(std::string &normalized, std::string &baseDir, std::vector<uint8_t> &fileData, tinygltf3::Model &model) {
   normalized = PathUtils::normalizeSeparators(std::move(normalized));
   if (!PathUtils::hasExtension(normalized) || !std::filesystem::exists(normalized)) {
@@ -393,8 +406,9 @@ bool openGltf(std::string &normalized, std::string &baseDir, std::vector<uint8_t
   options.fs.free_file = freeExternalFile;
   options.fs.user_data = &externalFiles;
 
-  tg3_error_code parseResult = tg3_parse_auto(model.get(), errors.get(), fileData.data(), static_cast<uint64_t>(fileData.size()),
-                                              baseDir.c_str(), static_cast<uint32_t>(baseDir.size()), &options);
+  tg3_error_code parseResult =
+      tg3_parse_auto(model.get(), errors.get(), fileData.data(), static_cast<uint64_t>(fileData.size()),
+                     baseDir.c_str(), static_cast<uint32_t>(baseDir.size()), &options);
   if (parseResult != TG3_OK) {
     for (uint32_t i = 0; i < errors.count(); ++i) {
       const tg3_error_entry *entry = errors.entry(i);
@@ -409,9 +423,8 @@ bool openGltf(std::string &normalized, std::string &baseDir, std::vector<uint8_t
 
   // Extensions this loader understands; anything else in extensionsRequired would load as broken geometry or
   // materials (e.g. Draco- or meshopt-compressed buffers), so refuse those files with a clear message.
-  static constexpr const char *kSupportedExtensions[] = {"KHR_materials_emissive_strength",
-                                                         "KHR_materials_specular", "KHR_materials_unlit",
-                                                         "KHR_mesh_quantization"};
+  static constexpr const char *kSupportedExtensions[] = {"KHR_materials_emissive_strength", "KHR_materials_specular",
+                                                         "KHR_materials_unlit", "KHR_mesh_quantization"};
   auto isSupported = [](const tg3_str &name) {
     for (const char *supported : kSupportedExtensions)
       if (tg3_str_equals_cstr(name, supported))
@@ -471,17 +484,17 @@ std::shared_ptr<MeshAnimation> readAnimation(const tg3_model *gltf, std::vector<
   for (uint32_t s = 0; s < gltf->skins_count && gltf->nodes_count > 0; ++s) {
     const tg3_skin &skin = gltf->skins[s];
     skinJointOffset[s] = static_cast<int>(skeleton.jointNodes.size());
-    const tg3_accessor *inverseBinds = skin.inverse_bind_matrices >= 0 &&
-                                               skin.inverse_bind_matrices < static_cast<int32_t>(gltf->accessors_count)
-                                           ? &gltf->accessors[skin.inverse_bind_matrices]
-                                           : nullptr;
+    const tg3_accessor *inverseBinds =
+        skin.inverse_bind_matrices >= 0 && skin.inverse_bind_matrices < static_cast<int32_t>(gltf->accessors_count)
+            ? &gltf->accessors[skin.inverse_bind_matrices]
+            : nullptr;
     const AccessorView binds = makeAccessorView(*gltf, inverseBinds);
     for (uint32_t j = 0; j < skin.joints_count; ++j) {
       const int32_t jointNode = skin.joints ? skin.joints[j] : 0;
       if (jointNode < 0 || jointNode >= static_cast<int32_t>(gltf->nodes_count))
         LOG_W("[Mesh] GLB skin %u joint %u names node %d, which does not exist", s, j, jointNode);
       skeleton.jointNodes.push_back(jointNode >= 0 && jointNode < static_cast<int32_t>(gltf->nodes_count) ? jointNode
-                                                                                                         : 0);
+                                                                                                          : 0);
       glm::mat4 inverseBind(1.0f);
       if (binds.valid() && j < binds.count && binds.componentType == TG3_COMPONENT_TYPE_FLOAT) {
         const uint8_t *element = binds.base + j * binds.stride;
@@ -541,7 +554,8 @@ std::shared_ptr<MeshAnimation> readAnimation(const tg3_model *gltf, std::vector<
 
 void restPose(MeshAnimation &animation) {
   animation.restPose = SkeletonPose::rest(animation.skeleton);
-  SkeletonPose::jointMatrices(animation.skeleton, animation.restPose, animation.restGlobals, animation.restJointMatrices);
+  SkeletonPose::jointMatrices(animation.skeleton, animation.restPose, animation.restGlobals,
+                              animation.restJointMatrices);
 }
 } // namespace
 
@@ -601,7 +615,8 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
     material.diffuseColor = {static_cast<float>(source.pbr_metallic_roughness.base_color_factor[0]),
                              static_cast<float>(source.pbr_metallic_roughness.base_color_factor[1]),
                              static_cast<float>(source.pbr_metallic_roughness.base_color_factor[2])};
-    material.emissionColor = {static_cast<float>(source.emissive_factor[0]), static_cast<float>(source.emissive_factor[1]),
+    material.emissionColor = {static_cast<float>(source.emissive_factor[0]),
+                              static_cast<float>(source.emissive_factor[1]),
                               static_cast<float>(source.emissive_factor[2])};
     material.metallic = static_cast<float>(source.pbr_metallic_roughness.metallic_factor);
     material.roughness = static_cast<float>(source.pbr_metallic_roughness.roughness_factor);
@@ -629,7 +644,8 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
       if (textureIndex < 0 || textureIndex >= static_cast<int32_t>(gltf->textures_count))
         return;
       const tg3_texture &texture = gltf->textures[textureIndex];
-      if (texture.source >= 0 && texture.source < static_cast<int32_t>(data.images.size()) && !data.images[texture.source].empty())
+      if (texture.source >= 0 && texture.source < static_cast<int32_t>(data.images.size()) &&
+          !data.images[texture.source].empty())
         image = texture.source;
       else
         path = textureFileUri(*gltf, textureIndex);

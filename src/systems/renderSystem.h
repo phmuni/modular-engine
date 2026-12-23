@@ -7,15 +7,15 @@
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
 #include "rendering/clusteredLights.h"
-#include "rendering/decals.h"
-#include "rendering/impostors.h"
-#include "rendering/occlusionBuffer.h"
-#include "rendering/renderer.h"
-#include "rendering/ibl.h"
 #include "rendering/cubemaps.h"
+#include "rendering/decals.h"
 #include "rendering/depthPrepass.h"
+#include "rendering/ibl.h"
+#include "rendering/impostors.h"
 #include "rendering/lightProbes.h"
 #include "rendering/lightmaps.h"
+#include "rendering/occlusionBuffer.h"
+#include "rendering/renderer.h"
 #include "rendering/ssao.h"
 #include "rendering/ssr.h"
 #include "rendering/taa.h"
@@ -39,8 +39,8 @@ class Shader;
 struct PointShadowCaster;
 struct Camera;
 
-// What the scene's Skybox says about fog and ambient light, as the shaders take it: colors already in the space the scene
-// target is in (linear with gamma-correct lighting)
+// What the scene's Skybox says about fog and ambient light, as the shaders take it: colors already in the space the
+// scene target is in (linear with gamma-correct lighting)
 struct SceneEnvironment {
   int fogMode = 0; // 0 off, 1 linear, 2 exponential
   glm::vec3 fogColor{0.0f};
@@ -55,8 +55,8 @@ struct SceneEnvironment {
   int environmentModeB = 0;         // second sky slot when blending across areas (layers 2/3 of probeCubes)
   glm::vec3 environmentColorB{0.0f};
   float environmentRotationB = 0.0f;
-  float skyBlend = 0.0f;            // 0 = only slot A, 1 = only slot B
-  VolumetricFog air; // enabled: it is drawn this frame
+  float skyBlend = 0.0f; // 0 = only slot A, 1 = only slot B
+  VolumetricFog air;     // enabled: it is drawn this frame
 };
 
 enum class AreaSkyState { None, Decoding, Ready, Failed };
@@ -242,7 +242,8 @@ public:
   // it into the probe's reflections and diffuse light. Does not store the result (Cubemaps::setData does).
   // Needs the GL context and may be called between frames; it restores the framebuffer and viewport it found. Empty
   // when the entity is not a probe with a Transform.
-  std::optional<ProbeData> captureProbe(SystemManager &systemManager, ComponentManager &componentManager, Entity entity);
+  std::optional<ProbeData> captureProbe(SystemManager &systemManager, ComponentManager &componentManager,
+                                        Entity entity);
   // For a lighting bake (Engine::bakeLighting): the scene's sky as it lights things
   void bakeSky(ComponentManager &componentManager, bool gammaCorrect, struct LightBakeScene &scene);
   Lightmaps &lightmaps() { return m_lightmaps; }
@@ -315,17 +316,17 @@ public:
   // at most kMaxAutoOccluderTriangles triangles, and big on screen); which can be hidden: Model::occludable.
   void setOcclusionCulling(bool enabled) { m_occlusionEnabled = enabled; }
   bool occlusionCulling() const { return m_occlusionEnabled; }
-  static constexpr int kMaxAutoOccluderTriangles = 2000;    // a mesh with more is not an occluder unless it says so
-  static constexpr int kMaxOccluderTriangles = 20000;       // drawn into the buffer per frame, nearest first
-  static constexpr float kMinOccluderScreenSize = 0.15f;    // the radius, as a share of the screen's half height
+  static constexpr int kMaxAutoOccluderTriangles = 2000; // a mesh with more is not an occluder unless it says so
+  static constexpr int kMaxOccluderTriangles = 20000;    // drawn into the buffer per frame, nearest first
+  static constexpr float kMinOccluderScreenSize = 0.15f; // the radius, as a share of the screen's half height
   struct OcclusionStats {
-    bool active = false;        // the buffer was made this frame (on, and a perspective camera)
-    int occluders = 0;          // models drawn into it
-    int occluderTriangles = 0;  // triangles that reached it
-    int tested = 0;             // models tested against it
-    int culled = 0;             // models found hidden: they were not drawn
-    float coverage = 0.0f;      // the share of the buffer an occluder covers
-    double milliseconds = 0.0;  // gathering, drawing the occluders and testing, on the CPU
+    bool active = false;       // the buffer was made this frame (on, and a perspective camera)
+    int occluders = 0;         // models drawn into it
+    int occluderTriangles = 0; // triangles that reached it
+    int tested = 0;            // models tested against it
+    int culled = 0;            // models found hidden: they were not drawn
+    float coverage = 0.0f;     // the share of the buffer an occluder covers
+    double milliseconds = 0.0; // gathering, drawing the occluders and testing, on the CPU
   };
   const OcclusionStats &occlusionStats() const { return m_occlusionStats; }
   // Whether the model was found hidden in the last frame drawn
@@ -354,7 +355,7 @@ private:
     uint32_t indexStart; // a range of parts merged by material, see forEachDrawRange
     uint32_t indexCount;
     uint32_t materialHandle;
-    uint32_t probes; // the cubemaps that light it (Cubemaps::select): draws with others cannot share a call
+    uint32_t probes;       // the cubemaps that light it (Cubemaps::select): draws with others cannot share a call
     InstanceData instance; // with the instance's joints, if it is skinned
   };
 
@@ -442,7 +443,7 @@ private:
   // Drivers finish compiling a shader when it is first drawn with the frame's targets and blending, which takes tens of
   // milliseconds the first time a game runs. The impostors' first draw comes in the middle of play, when something gets
   // far, so what they need is drawn once with the scene's first frame instead, where nothing of it shows.
-  bool m_impostorsExpected = false; // the scene has models that may become one (prepareSceneShaders)
+  bool m_impostorsExpected = false;   // the scene has models that may become one (prepareSceneShaders)
   std::set<int> m_impostorsWarmedFor; // the settings it was done with: they decide what is compiled
   uint64_t m_impostorWarmUps = 0;
   struct ImpostorModel {
@@ -451,12 +452,13 @@ private:
     float distance; // from the camera
     int fade;       // see impostorFade
   };
-  static constexpr int kFadeSteps = 32; // what is at the same step is drawn together
+  static constexpr int kFadeSteps = 32;        // what is at the same step is drawn together
   std::vector<ImpostorModel> m_impostorModels; // this frame's
   std::vector<InstanceData> m_impostorInstances;
   // Which models the frame draws as impostors (Model::drawnAsImpostor), and the pictures of those that ask for them
   void updateImpostors(ComponentManager &componentManager, ResourceSystem &resourceSystem,
-                       TransformSystem &transformSystem, const glm::mat4 &view, const glm::mat4 &projection, float deltaTime);
+                       TransformSystem &transformSystem, const glm::mat4 &view, const glm::mat4 &projection,
+                       float deltaTime);
   // How far a model is into being its impostor, of kFadeSteps. Neither is moved or left out at once, so nothing jumps:
   // to kSolidFade the impostor fades in behind what is nearer of the mesh; from there it is solid, and the mesh fades
   // out over it.

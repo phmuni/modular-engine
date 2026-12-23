@@ -59,7 +59,8 @@ int depthOf(const RagdollDescription &description, int index) {
 // The ragdoll file's key in the editor's dirty set: its model's mesh and the file in use ("" the model's own)
 std::string ragdollKey(uint32_t mesh, const std::string &asset) { return std::to_string(mesh) + "|" + asset; }
 
-// The entity that holds the character's ragdoll settings, the model itself or the nearest parent (as RagdollSystem reads them)
+// The entity that holds the character's ragdoll settings, the model itself or the nearest parent (as RagdollSystem
+// reads them)
 Entity settingsOwner(ComponentManager &components, Entity model) {
   Entity entity = model;
   for (int hops = 0; entity >= 0 && hops < 64; ++hops) {
@@ -284,9 +285,9 @@ void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
 
   // The bones: the file's overrides, shared by every entity that uses this file. Each edit is an asset step (Ctrl+Z),
   // a drag one step; the file is only written by Save
-  const std::string fileLabel = asset.empty()
-                                    ? "assets/ragdolls/" + std::filesystem::path(ragdolls.overridesPath(mesh)).filename().string()
-                                    : "assets/" + asset;
+  const std::string fileLabel =
+      asset.empty() ? "assets/ragdolls/" + std::filesystem::path(ragdolls.overridesPath(mesh)).filename().string()
+                    : "assets/" + asset;
   ImGui::SeparatorText("Bones (shared)");
   ImGui::TextDisabled("%s", fileLabel.c_str());
   if (ImGui::IsItemHovered())
@@ -390,7 +391,6 @@ void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
       ImGui::TextDisabled("The hips: no joint of its own");
     }
   }
-
 
   // Saved: what the file had plus what was changed here, in the format the reader takes
   ImGui::Separator();

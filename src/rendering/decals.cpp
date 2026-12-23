@@ -144,8 +144,8 @@ bool Cutter::reaches(const glm::vec3 &min, const glm::vec3 &max) const {
   // The bounds' box, in the space of the decal's, has an axis that keeps them apart or may touch it
   const glm::vec3 center = glm::vec3(m_toBox * glm::vec4((min + max) * 0.5f, 1.0f)), half = (max - min) * 0.5f;
   for (int axis = 0; axis < 3; ++axis) {
-    const float extent = std::abs(m_toBox[0][axis]) * half.x + std::abs(m_toBox[1][axis]) * half.y +
-                         std::abs(m_toBox[2][axis]) * half.z;
+    const float extent =
+        std::abs(m_toBox[0][axis]) * half.x + std::abs(m_toBox[1][axis]) * half.y + std::abs(m_toBox[2][axis]) * half.z;
     if (std::abs(center[axis]) > 0.5f + extent)
       return false;
   }
@@ -167,8 +167,8 @@ void Cutter::cut(const Corner (&triangle)[3], bool bothSides, std::vector<DecalV
       return;
   }
   // Which way it faces, in the world: as its corners' normals do, whatever way it winds
-  glm::vec3 face = m_normals * glm::cross(triangle[1].position - triangle[0].position,
-                                          triangle[2].position - triangle[0].position);
+  glm::vec3 face =
+      m_normals * glm::cross(triangle[1].position - triangle[0].position, triangle[2].position - triangle[0].position);
   const float length = glm::length(face);
   if (!(length > 1e-20f))
     return;
@@ -270,8 +270,8 @@ std::vector<Decals::Surface> Decals::surfacesIn(const glm::mat4 &box, ComponentM
                                                 ResourceSystem &resources, const Test &accept) const {
   std::vector<Surface> found;
   const glm::vec3 center(box[3]);
-  const float radius = 0.5f * (glm::length(glm::vec3(box[0])) + glm::length(glm::vec3(box[1])) +
-                               glm::length(glm::vec3(box[2])));
+  const float radius =
+      0.5f * (glm::length(glm::vec3(box[0])) + glm::length(glm::vec3(box[1])) + glm::length(glm::vec3(box[2])));
   if (!finite(box))
     return found;
   components.forEachComponent<Model>([&](Entity entity, Model &model) {
@@ -282,7 +282,8 @@ std::vector<Decals::Surface> Decals::surfacesIn(const glm::mat4 &box, ComponentM
     // A pose may reach out of the rest pose's bounds: an animated model's are taken twice as large
     const float grow = mesh.isSkinned() ? 2.0f : 1.0f;
     // Cheap and generous first: most of the scene is nowhere near
-    const float scale = std::max({std::abs(transform->scale.x), std::abs(transform->scale.y), std::abs(transform->scale.z)});
+    const float scale =
+        std::max({std::abs(transform->scale.x), std::abs(transform->scale.y), std::abs(transform->scale.z)});
     const float reach = radius + (glm::length(mesh.getBoundsCenter()) + mesh.getBoundsRadius() * grow) * scale;
     const glm::vec3 apart = transform->position - center;
     if (!(glm::dot(apart, apart) <= reach * reach) || !mesh.isLoaded() || (mesh.isSkinned() && !m_poses) ||
@@ -321,16 +322,19 @@ bool Decals::cutOn(Item &item, const Surface &surface, ComponentManager &compone
     const float spacing = terrain->spacing(), half = terrain->size * 0.5f;
     const glm::vec3 origin(surface.model[3]);
     // The squares of the ground around the box
-    const glm::vec3 reach = 0.5f * (glm::abs(glm::vec3(item.box[0])) + glm::abs(glm::vec3(item.box[1])) +
-                                    glm::abs(glm::vec3(item.box[2])));
+    const glm::vec3 reach =
+        0.5f * (glm::abs(glm::vec3(item.box[0])) + glm::abs(glm::vec3(item.box[1])) + glm::abs(glm::vec3(item.box[2])));
     const glm::vec3 middle = glm::vec3(item.box[3]) - origin;
-    const auto square = [&](float at) { return static_cast<int>(std::clamp(std::floor((at + half) / spacing), 0.0f,
-                                                                             static_cast<float>(data.samples - 2))); };
+    const auto square = [&](float at) {
+      return static_cast<int>(
+          std::clamp(std::floor((at + half) / spacing), 0.0f, static_cast<float>(data.samples - 2)));
+    };
     const auto corner = [&](int x, int z) {
       decals::Cutter::Corner made;
-      made.position = glm::vec3(x * spacing - half,
-                                (static_cast<float>(data.heights[data.at(x, z)]) - TerrainData::kFlat) / 65535.0f * terrain->height,
-                                z * spacing - half);
+      made.position =
+          glm::vec3(x * spacing - half,
+                    (static_cast<float>(data.heights[data.at(x, z)]) - TerrainData::kFlat) / 65535.0f * terrain->height,
+                    z * spacing - half);
       made.normal = terrain::normalAt(*terrain, origin, origin.x + made.position.x, origin.z + made.position.z);
       return made;
     };
@@ -343,7 +347,8 @@ bool Decals::cutOn(Item &item, const Surface &surface, ComponentManager &compone
     const int lastZ = std::min(square(middle.z + reach.z), centerZ + kMostSquares);
     for (int z = firstZ; z <= lastZ && sides[0].vertices.size() < kMaxVertices; ++z)
       for (int x = firstX; x <= lastX && sides[0].vertices.size() < kMaxVertices; ++x) {
-        const decals::Cutter::Corner a = corner(x, z), b = corner(x + 1, z), c = corner(x, z + 1), d = corner(x + 1, z + 1);
+        const decals::Cutter::Corner a = corner(x, z), b = corner(x + 1, z), c = corner(x, z + 1),
+                                     d = corner(x + 1, z + 1);
         cutter.cut({a, c, b}, false, sides[0].vertices);
         cutter.cut({b, c, d}, false, sides[0].vertices);
       }
@@ -358,8 +363,8 @@ bool Decals::cutOn(Item &item, const Surface &surface, ComponentManager &compone
     }
     shape.used = m_frame;
     const MeshGeometry &geometry = shape.geometry;
-    // An animated model is cut as it is posed now; each vertex made is taken back to the rest pose by its bones' matrices
-    // of now, so the bones take it along from there
+    // An animated model is cut as it is posed now; each vertex made is taken back to the rest pose by its bones'
+    // matrices of now, so the bones take it along from there
     const std::vector<glm::mat4> *pose = nullptr;
     std::vector<glm::vec3> posed, posedNormals;
     if (mesh.isSkinned()) {
@@ -381,13 +386,15 @@ bool Decals::cutOn(Item &item, const Surface &surface, ComponentManager &compone
     for (size_t part = 0; part < parts.size(); ++part) {
       if (!model.isPartVisible(part))
         continue;
-      const Material &material = resources.getMaterial(part < model.materialHandles.size() ? model.materialHandles[part] : 0);
+      const Material &material =
+          resources.getMaterial(part < model.materialHandles.size() ? model.materialHandles[part] : 0);
       if (material.getAlphaMode() != AlphaMode::Opaque)
         continue;
       const bool bothSides = material.isDoubleSided();
       std::vector<DecalVertex> &out = sides[bothSides ? 1 : 0].vertices;
       const size_t from = out.size();
-      const size_t end = std::min<size_t>(static_cast<size_t>(parts[part].indexStart) + parts[part].indexCount, geometry.indices.size());
+      const size_t end = std::min<size_t>(static_cast<size_t>(parts[part].indexStart) + parts[part].indexCount,
+                                          geometry.indices.size());
       for (size_t i = parts[part].indexStart; i + 2 < end && out.size() < kMaxVertices; i += 3) {
         decals::Cutter::Corner corners[3];
         bool good = true;
@@ -437,7 +444,8 @@ bool Decals::cutOn(Item &item, const Surface &surface, ComponentManager &compone
   return any;
 }
 
-void Decals::cut(Item &item, const std::vector<Surface> &surfaces, ComponentManager &components, ResourceSystem &resources) {
+void Decals::cut(Item &item, const std::vector<Surface> &surfaces, ComponentManager &components,
+                 ResourceSystem &resources) {
   std::vector<Piece> before = std::move(item.pieces);
   item.pieces.clear();
   // What is on an animated model keeps the pose it was cut in: cut again, it would take the pose of now, somewhere else
@@ -475,7 +483,8 @@ int Decals::add(const DecalOptions &options, ComponentManager &components, Resou
   const glm::vec2 size = glm::abs(options.size);
   item.look.size = size;
   item.look.depth = std::abs(options.reach.value_or(std::clamp(std::max(size.x, size.y) * 0.5f, 0.05f, 1.0f)));
-  const float turn = options.turn ? *options.turn : std::uniform_real_distribution<float>(0.0f, 360.0f)(Random::generator());
+  const float turn =
+      options.turn ? *options.turn : std::uniform_real_distribution<float>(0.0f, 360.0f)(Random::generator());
   item.box = decals::boxAt(options.position, options.normal, turn, size, item.look.depth);
   const std::vector<Surface> surfaces = surfacesIn(item.box, components, resources, [&](Entity entity) {
     return !components.has<Hidden>(entity) && (options.entity == -1 || entity == options.entity);
@@ -529,14 +538,15 @@ void Decals::place(Entity entity, Item &item, ComponentManager &components, Reso
   // While the game runs, what moves keeps what it was given (it takes it along) and is not painted anew as it passes
   const auto moves = [&](Entity other) { return isStatic && !components.has<Terrain>(other) && !isStatic(other); };
   const bool settled = running && !item.waiting;
-  std::vector<Surface> surfaces = surfacesIn(item.box, components, resources, [&](Entity other) {
-    return other != entity && !(settled && moves(other));
-  });
+  std::vector<Surface> surfaces = surfacesIn(
+      item.box, components, resources, [&](Entity other) { return other != entity && !(settled && moves(other)); });
   if (settled) {
     for (const Piece &piece : item.pieces) {
       Surface kept = piece.surface;
-      const bool listed = std::any_of(surfaces.begin(), surfaces.end(), [&](const Surface &s) { return s.entity == kept.entity; });
-      if (listed || !moves(kept.entity) || !components.has<Transform>(kept.entity) || !components.has<Model>(kept.entity))
+      const bool listed =
+          std::any_of(surfaces.begin(), surfaces.end(), [&](const Surface &s) { return s.entity == kept.entity; });
+      if (listed || !moves(kept.entity) || !components.has<Transform>(kept.entity) ||
+          !components.has<Model>(kept.entity))
         continue;
       kept.state = stateOf(kept.entity, components, resources);
       surfaces.push_back(kept);

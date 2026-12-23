@@ -1,8 +1,7 @@
-// The scatter brush (View > Terrain, the Scatter tab): spreads models and prefabs over the surfaces under a circle that follows the
-// mouse in the view. A drag adds instances up to the density, keeping the spacing; Shift+drag removes the ones in the
-// circle. Instances are children of an entity named "Scatter" with the tag "scatter" in the active scene, so they are
-// saved with it, and only those children are ever removed. The math is in scatterBrush.h.
-#include "systems/editorUISystem.h"
+// The scatter brush (View > Terrain, the Scatter tab): spreads models and prefabs over the surfaces under a circle that
+// follows the mouse in the view. A drag adds instances up to the density, keeping the spacing; Shift+drag removes the
+// ones in the circle. Instances are children of an entity named "Scatter" with the tag "scatter" in the active scene,
+// so they are saved with it, and only those children are ever removed. The math is in scatterBrush.h.
 #include "components/camera.h"
 #include "components/model.h"
 #include "components/tags.h"
@@ -12,6 +11,7 @@
 #include "rendering/resources/mesh.h"
 #include "systems/cameraSystem.h"
 #include "systems/editor/assetBrowser.h"
+#include "systems/editorUISystem.h"
 #include "systems/resourceSystem.h"
 #include "systems/stateSystem.h"
 #include "systems/transformSystem.h"
@@ -54,8 +54,9 @@ void EditorUISystem::renderScatterTab(Engine &engine) {
   scatterBrush::Settings &settings = m_scatter.settings;
   ImGui::Checkbox("Paint", &m_scatter.painting);
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("While on, a drag in the view adds instances and Shift+drag removes them (clicks do not select).\n"
-                      "Each stroke is one undo step.");
+    ImGui::SetTooltip(
+        "While on, a drag in the view adds instances and Shift+drag removes them (clicks do not select).\n"
+        "Each stroke is one undo step.");
   if (engine.isTesting())
     ImGui::TextDisabled("Stop the game to paint");
 
@@ -71,8 +72,7 @@ void EditorUISystem::renderScatterTab(Engine &engine) {
   }
   if (removed >= 0)
     m_scatter.assets.erase(m_scatter.assets.begin() + removed);
-  ImGui::Button(m_scatter.assets.empty() ? "Drop models or prefabs here" : "Drop more here",
-                ImVec2(-FLT_MIN, 0.0f));
+  ImGui::Button(m_scatter.assets.empty() ? "Drop models or prefabs here" : "Drop more here", ImVec2(-FLT_MIN, 0.0f));
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Drag models or prefabs from the Assets panel; each instance picks one of them at random");
   if (ImGui::BeginDragDropTarget()) {
@@ -132,8 +132,8 @@ Entity EditorUISystem::scatterGroup(Engine &engine, ComponentManager &componentM
 
 void EditorUISystem::updateScatterBrush(Engine &engine, SystemManager &systemManager,
                                         ComponentManager &componentManager) {
-  m_scatterActive = m_showTerrain && m_terrainVisible && m_scatter.painting && m_viewForEditor && !m_altPicking && !engine.isTesting() &&
-                    !systemManager.getSystem<StateSystem>().isToggled(Toggle::CursorLock);
+  m_scatterActive = m_showTerrain && m_terrainVisible && m_scatter.painting && m_viewForEditor && !m_altPicking &&
+                    !engine.isTesting() && !systemManager.getSystem<StateSystem>().isToggled(Toggle::CursorLock);
   if (!m_scatterActive) {
     m_scatterStroke = false;
     return;

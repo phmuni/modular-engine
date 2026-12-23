@@ -159,8 +159,7 @@ void ComponentSections::draw(Skybox &sky, Engine &engine, Entity entity, SDL_Win
   }
   EditorUISystem::drawVolumetricFog(sky.volumetricFog);
   ImGui::Text("Ambient occlusion");
-  ImGui::DragFloat("Radius##ssao", &sky.ssaoRadius, 0.01f, SsaoSettings::kMinRadius, SsaoSettings::kMaxRadius,
-                   "%.2f");
+  ImGui::DragFloat("Radius##ssao", &sky.ssaoRadius, 0.01f, SsaoSettings::kMinRadius, SsaoSettings::kMaxRadius, "%.2f");
   ImGui::DragFloat("Intensity##ssao", &sky.ssaoIntensity, 0.01f, 0.0f, SsaoSettings::kMaxIntensity, "%.2f");
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("How far geometry shades a point (world units) and how dark; saved with the scene. "
@@ -205,8 +204,7 @@ void ComponentSections::draw(AudioSource &src, Engine &engine, Entity entity, SD
     audioPath[sizeof(audioPath) - 1] = '\0';
   }
   ImGui::SetNextItemWidth(140.0f);
-  bool apply = ImGui::InputText("##audioPath", audioPath, sizeof(audioPath),
-                                ImGuiInputTextFlags_EnterReturnsTrue);
+  bool apply = ImGui::InputText("##audioPath", audioPath, sizeof(audioPath), ImGuiInputTextFlags_EnterReturnsTrue);
   EditorUISystem::pickFileButton("pick_audio", audioPath, sizeof(audioPath), window);
   ImGui::SameLine();
   if ((ImGui::Button("Load##audio") || apply) && src.path != audioPath) {

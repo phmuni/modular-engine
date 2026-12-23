@@ -111,7 +111,8 @@ namespace {
 std::string stemOf(const std::string &path) { return std::filesystem::path(path).stem().string(); }
 } // namespace
 
-// --- The system's state, before the menus' (they use it) ---------------------------------------------------------------
+// --- The system's state, before the menus' (they use it)
+// ---------------------------------------------------------------
 
 struct MenuSystem::Impl {
   explicit Impl(Engine &e) : engine(e) {}
@@ -127,7 +128,8 @@ struct MenuSystem::Impl {
   std::function<void(const std::string &, const std::string &)> actionCallback;
 };
 
-// --- One menu ----------------------------------------------------------------------------------------------------------
+// --- One menu
+// ----------------------------------------------------------------------------------------------------------
 
 struct Menu::Impl {
   Impl(Menu &m, MenuSystem &s, std::string n, std::string model)
@@ -209,19 +211,22 @@ struct Menu::Impl {
     plain("close", Kind::Close);
     plain("quit", Kind::Quit);
     plain("back", Kind::Back);
-    constructor.BindEventCallback("set", [this, text](Rml::DataModelHandle, Rml::Event &, const Rml::VariantList &arguments) {
-      if (arguments.size() >= 2)
-        requests.push_back({Kind::Set, text(arguments, 0), toValue(arguments[1])});
-    });
-    constructor.BindEventCallback("step", [this, text](Rml::DataModelHandle, Rml::Event &, const Rml::VariantList &arguments) {
-      Request request{Kind::Step, text(arguments, 0)};
-      request.direction = arguments.size() >= 2 && arguments[1].Get<double>() < 0.0 ? -1 : 1;
-      requests.push_back(request);
-    });
+    constructor.BindEventCallback("set",
+                                  [this, text](Rml::DataModelHandle, Rml::Event &, const Rml::VariantList &arguments) {
+                                    if (arguments.size() >= 2)
+                                      requests.push_back({Kind::Set, text(arguments, 0), toValue(arguments[1])});
+                                  });
+    constructor.BindEventCallback(
+        "step", [this, text](Rml::DataModelHandle, Rml::Event &, const Rml::VariantList &arguments) {
+          Request request{Kind::Step, text(arguments, 0)};
+          request.direction = arguments.size() >= 2 && arguments[1].Get<double>() < 0.0 ? -1 : 1;
+          requests.push_back(request);
+        });
     const auto named = [this, text, &constructor](const char *event, Kind kind) {
-      constructor.BindEventCallback(event, [this, text, kind](Rml::DataModelHandle, Rml::Event &, const Rml::VariantList &arguments) {
-        requests.push_back({kind, text(arguments, 0)});
-      });
+      constructor.BindEventCallback(
+          event, [this, text, kind](Rml::DataModelHandle, Rml::Event &, const Rml::VariantList &arguments) {
+            requests.push_back({kind, text(arguments, 0)});
+          });
     };
     named("toggle", Kind::Toggle);
     named("show", Kind::Show);
@@ -248,10 +253,12 @@ struct Menu::Impl {
     Rml::VariableDefinition *variantPointer = variantItem.get();
     // The types belong to the context, shared by every menu's model: the first menu loaded registers them, and the
     // register keeps what it has (the constructor's own Register... would log an error for each later menu)
-    types->RegisterDefinition(Rml::Family<NamedValues<Rml::Variant>>::Id(),
-                              std::make_unique<NamedValuesDefinition<Rml::Variant>>(variantPointer, std::move(variantItem)));
-    types->RegisterDefinition(Rml::Family<NamedValues<Rml::String>>::Id(),
-                              std::make_unique<NamedValuesDefinition<Rml::String>>(types->GetDefinition<Rml::String>()));
+    types->RegisterDefinition(
+        Rml::Family<NamedValues<Rml::Variant>>::Id(),
+        std::make_unique<NamedValuesDefinition<Rml::Variant>>(variantPointer, std::move(variantItem)));
+    types->RegisterDefinition(
+        Rml::Family<NamedValues<Rml::String>>::Id(),
+        std::make_unique<NamedValuesDefinition<Rml::String>>(types->GetDefinition<Rml::String>()));
     types->RegisterDefinition(Rml::Family<NamedValues<bool>>::Id(),
                               std::make_unique<NamedValuesDefinition<bool>>(types->GetDefinition<bool>()));
     constructor.Bind("settings", &settingValues);
@@ -516,7 +523,8 @@ void Menu::onOpened(std::function<void()> callback) { m_impl->openedCallback = s
 void Menu::onClosed(std::function<void()> callback) { m_impl->closedCallback = std::move(callback); }
 void Menu::onAction(std::function<void(const std::string &)> callback) { m_impl->actionCallback = std::move(callback); }
 
-// --- The system --------------------------------------------------------------------------------------------------------
+// --- The system
+// --------------------------------------------------------------------------------------------------------
 
 MenuSystem::MenuSystem(Engine &engine) : m_impl(std::make_unique<Impl>(engine)) {
   Impl &impl = *m_impl;

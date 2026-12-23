@@ -35,8 +35,8 @@ class MyGame : public App {
   void spawnPlayer(Engine &engine) {
     // The Lua template's level file holds its player; here the code makes it with engine.create, from a description of
     // what it has (Lua's engine.create takes the same as a table). The character controller walks on the level and
-    // pushes the crates; the collision box is what the coins notice it with (coin.lua's onOverlap); "Player" is the game
-    // component registered in main.
+    // pushes the crates; the collision box is what the coins notice it with (coin.lua's onOverlap); "Player" is the
+    // game component registered in main.
     EntityDesc desc;
     desc.model = "box";
     desc.position = START;
@@ -98,7 +98,8 @@ public:
     input.bindAxis("moveY", {InputBinding::keys(SDL_SCANCODE_S, SDL_SCANCODE_W),
                              InputBinding::keys(SDL_SCANCODE_DOWN, SDL_SCANCODE_UP),
                              InputBinding::gamepad(SDL_GAMEPAD_AXIS_LEFTY, -1.0f)}); // stick up is negative
-    input.bindAction("jump", {InputBinding::keyboard(SDL_SCANCODE_SPACE), InputBinding::gamepad(SDL_GAMEPAD_BUTTON_SOUTH)});
+    input.bindAction("jump",
+                     {InputBinding::keyboard(SDL_SCANCODE_SPACE), InputBinding::gamepad(SDL_GAMEPAD_BUTTON_SOUTH)});
     input.loadBindings("input.json");
 
     // A C++ function for the scripts: game.lua calls celebrate() when every coin is picked up (the round is won)

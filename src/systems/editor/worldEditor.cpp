@@ -7,14 +7,14 @@
 #include "systems/cameraSystem.h"
 #include "systems/sceneSerializer.h"
 #include <ImGuizmo.h>
-#include <imgui/imgui_internal.h>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
+#include <imgui/imgui_internal.h>
 #include <unordered_set>
 
 namespace {
 constexpr const char *kGamePanel = "Game"; // the docked view ImGuizmo may take the mouse from (see renderGizmoOn)
-constexpr float kBoundsEpsilon = 1e-4f;   // auto bounds this close to the scene's are left alone (no edit each frame)
+constexpr float kBoundsEpsilon = 1e-4f;    // auto bounds this close to the scene's are left alone (no edit each frame)
 } // namespace
 
 // Once a frame: an area with autoBounds gets its scene's content bounds plus the margin while the scene is loaded.
@@ -58,7 +58,8 @@ void EditorUISystem::updateAutoBounds(Engine &engine) {
 
 // The selected area's box, and its handles: a move gizmo on the centre (W) and a resize on the box's faces (R, which
 // ImGuizmo's BOUNDS operation gives). The area takes the gizmo's place while it is selected in the Explorer.
-void EditorUISystem::renderWorldAreaGizmo(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
+void EditorUISystem::renderWorldAreaGizmo(Engine &engine, SystemManager &systemManager,
+                                          ComponentManager &componentManager) {
   const EntityManager &entities = engine.getEntityManager();
   const EntityManager::Scene *activeScene = entities.findScene(entities.activeScene());
   if (m_selectedSceneArea < 0 || !activeScene ||
@@ -92,8 +93,7 @@ void EditorUISystem::renderWorldAreaGizmo(Engine &engine, SystemManager &systemM
     }
   // Its label: what the move does (the area and its content, or the box alone with Alt or while the area is not open)
   ImGuiIO &io = ImGui::GetIO();
-  const bool contentOpen =
-      entities.findSceneByKey(SceneSerializer::sceneKey(sa.scene)) != -1;
+  const bool contentOpen = entities.findSceneByKey(SceneSerializer::sceneKey(sa.scene)) != -1;
   const glm::vec4 centreClip = toClip * glm::vec4((low + high) * 0.5f, 1.0f);
   if (centreClip.w > 0.01f)
     drawList->AddText(ImVec2(fromClip(centreClip).x + 6.0f, fromClip(centreClip).y - 6.0f), IM_COL32(255, 230, 80, 255),
@@ -141,7 +141,7 @@ void EditorUISystem::renderWorldAreaGizmo(Engine &engine, SystemManager &systemM
       moved = true;
     }
   } else {
-    float bounds[6] = {low.x - centre.x, low.y - centre.y, low.z - centre.z,
+    float bounds[6] = {low.x - centre.x,  low.y - centre.y,  low.z - centre.z,
                        high.x - centre.x, high.y - centre.y, high.z - centre.z};
     const float boundsSnap[3] = {0.5f, 0.5f, 0.5f};
     ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(projection), ImGuizmo::BOUNDS, ImGuizmo::LOCAL,

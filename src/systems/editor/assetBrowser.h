@@ -17,8 +17,15 @@ public:
 
   // What the user did that the editor has to carry out
   struct Event {
-    enum class Type { None, Open, SelectInstances, CreateMaterial, CreateShaderGraph, Extract, CreateMaterialFromTextureSet } type =
-        Type::None;
+    enum class Type {
+      None,
+      Open,
+      SelectInstances,
+      CreateMaterial,
+      CreateShaderGraph,
+      Extract,
+      CreateMaterialFromTextureSet
+    } type = Type::None;
     std::string path; // relative to the assets folder, e.g. "prefabs/coin.json"
     Kind kind = Kind::Other;
   };
@@ -26,8 +33,8 @@ public:
   // The drag and drop payload type; the data is the path, as above
   static constexpr const char *kPayload = "ASSET";
 
-  // From the path relative to the assets folder: the folder a file is in (prefabs/, scenes/ and animators/ hold JSON) and its
-  // extension decide
+  // From the path relative to the assets folder: the folder a file is in (prefabs/, scenes/ and animators/ hold JSON)
+  // and its extension decide
   static Kind classify(const std::string &relativePath);
   static const char *kindName(Kind kind);
   // Every file of a kind in the asset folders (the game's and the examples'), relative to the assets folder, sorted;
@@ -70,11 +77,11 @@ private:
   double m_scanSeconds = 0.0;
   unsigned m_generation = 0; // changes with each listing, to rebuild the shown rows
 
-  std::string m_folder;                // being looked at, "" for the top
-  int m_filter = -1;                   // a Kind shown alone; -1: all
+  std::string m_folder; // being looked at, "" for the top
+  int m_filter = -1;    // a Kind shown alone; -1: all
   char m_search[128] = "";
-  std::string m_selected;              // path of the highlighted row
-  std::string m_scrollTo;              // path to bring into view next frame
+  std::string m_selected; // path of the highlighted row
+  std::string m_scrollTo; // path to bring into view next frame
 
   // The rows shown: rebuilt when the folder, the filter, the search or the listing changes
   std::vector<int> m_rows;

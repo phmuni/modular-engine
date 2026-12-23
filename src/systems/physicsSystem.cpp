@@ -20,20 +20,18 @@
 
 #include <Jolt/Core/Factory.h>
 #include <Jolt/Core/JobSystemThreadPool.h>
+#include <Jolt/Core/StaticArray.h>
 #include <Jolt/Core/TempAllocator.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyLockMulti.h>
 #include <Jolt/Physics/Character/CharacterVirtual.h>
+#include <Jolt/Physics/Collision/BroadPhase/BroadPhaseQuery.h>
 #include <Jolt/Physics/Collision/CastResult.h>
 #include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
-#include <Jolt/Physics/Collision/TransformedShape.h>
-#include <Jolt/Core/StaticArray.h>
-#include <Jolt/Physics/Collision/BroadPhase/BroadPhaseQuery.h>
 #include <Jolt/Physics/Collision/ContactListener.h>
 #include <Jolt/Physics/Collision/GroupFilterTable.h>
 #include <Jolt/Physics/Collision/RayCast.h>
-#include <Jolt/Physics/Collision/ShapeCast.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
@@ -41,6 +39,8 @@
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
+#include <Jolt/Physics/Collision/ShapeCast.h>
+#include <Jolt/Physics/Collision/TransformedShape.h>
 #include <Jolt/Physics/Constraints/DistanceConstraint.h>
 #include <Jolt/Physics/Constraints/FixedConstraint.h>
 #include <Jolt/Physics/Constraints/HingeConstraint.h>
@@ -59,8 +59,6 @@
 #include <cstdarg>
 #include <cstdio>
 #include <functional>
-#include <thread>
-#include <unordered_set>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <mutex>
@@ -70,7 +68,8 @@
 
 namespace {
 constexpr float kStep = 1.0f / 60.0f;
-// Set in the user data of a ragdoll's bodies (the entity number stays in the low bits, which is all a cast to Entity reads)
+// Set in the user data of a ragdoll's bodies (the entity number stays in the low bits, which is all a cast to Entity
+// reads)
 constexpr JPH::uint64 kRagdollMark = 1ull << 62;
 
 // The closest distance between segments p0-p1 and q0-q1
@@ -196,12 +195,13 @@ public:
   // are idle, so reading them needs no lock; most scenes have none, which is a single empty() check per candidate pair.
   JPH::ValidateResult OnContactValidate(const JPH::Body &a, const JPH::Body &b, JPH::RVec3Arg,
                                         const JPH::CollideShapeResult &) override {
-    // Two pieces of one ragdoll: their group filter already let only the pairs that may touch through (see createRagdoll)
+    // Two pieces of one ragdoll: their group filter already let only the pairs that may touch through (see
+    // createRagdoll)
     if ((a.GetUserData() & b.GetUserData() & kRagdollMark) != 0 &&
         static_cast<Entity>(a.GetUserData()) == static_cast<Entity>(b.GetUserData()))
       return JPH::ValidateResult::AcceptAllContactsForThisBodyPair;
-    if (!ignored.empty() && ignored.count(entityKey(static_cast<Entity>(a.GetUserData()),
-                                                    static_cast<Entity>(b.GetUserData()))) > 0)
+    if (!ignored.empty() &&
+        ignored.count(entityKey(static_cast<Entity>(a.GetUserData()), static_cast<Entity>(b.GetUserData()))) > 0)
       return JPH::ValidateResult::RejectAllContactsForThisBodyPair;
     return JPH::ValidateResult::AcceptAllContactsForThisBodyPair;
   }
@@ -252,7 +252,9 @@ public:
     std::lock_guard<std::mutex> lock(mutex);
     began.swap(contacts);
     contacts.clear();
-    auto asleep = [&](const Pair &pair) { return !bodyInterface.IsActive(pair.idA) && !bodyInterface.IsActive(pair.idB); };
+    auto asleep = [&](const Pair &pair) {
+      return !bodyInterface.IsActive(pair.idA) && !bodyInterface.IsActive(pair.idB);
+    };
     for (const Ended &end : ended) {
       if (!owns(end.pair.a, end.pair.idA) || !owns(end.pair.b, end.pair.idB))
         continue;
@@ -471,8 +473,15 @@ struct PhysicsSystem::Impl {
   struct Motion {
     Pose previous, current;
     bool settled = true; // the Transform shows `current`, and nothing moved it since
-    void jump(const Pose &pose) { previous = current = pose; settled = true; }
-    void advance(const Pose &pose) { previous = current; current = pose; settled = previous == current; }
+    void jump(const Pose &pose) {
+      previous = current = pose;
+      settled = true;
+    }
+    void advance(const Pose &pose) {
+      previous = current;
+      current = pose;
+      settled = previous == current;
+    }
   };
 
   struct BodyRecord {
@@ -552,7 +561,8 @@ struct PhysicsSystem::Impl {
         return;
       }
       JPH::BodyCreationSettings body(shape.Get(), JPH::RVec3(toJolt(transform->position)), JPH::Quat::sIdentity(),
-                                     JPH::EMotionType::Static, Layers::objectLayer(layers.resolve(RigidBody().layer), false));
+                                     JPH::EMotionType::Static,
+                                     Layers::objectLayer(layers.resolve(RigidBody().layer), false));
       body.mUserData = static_cast<JPH::uint64>(entity);
       body.mFriction = RigidBody().friction;
       record.id = system->GetBodyInterface().CreateAndAddBody(body, JPH::EActivation::DontActivate);
@@ -648,7 +658,7 @@ struct PhysicsSystem::Impl {
 
   struct CharacterRecord {
     JPH::Ref<JPH::CharacterVirtual> character;
-    CharacterController settings; // the shape part, to rebuild it
+    CharacterController settings;       // the shape part, to rebuild it
     float radius = 0.0f, height = 0.0f; // the capsule built, scaled (characterCapsule)
     Transform written;
     std::string layerName; // what layerIndex was resolved from, and when
@@ -667,7 +677,8 @@ struct PhysicsSystem::Impl {
     std::vector<JPH::Ref<JPH::TwoBodyConstraint>> constraints; // per body; null for the root
     std::vector<RagdollBody> specs;
     std::vector<std::pair<float, float>> hingeLimits; // radians, as the constraint was made
-    std::vector<bool> apart; // pairs (i * count + j) that do not collide: joined, siblings, or deep in each other at the start
+    std::vector<bool>
+        apart; // pairs (i * count + j) that do not collide: joined, siblings, or deep in each other at the start
   };
   std::unordered_map<int, RagdollRecord> ragdolls;
   int nextRagdoll = 1;
@@ -865,7 +876,8 @@ struct PhysicsSystem::Impl {
                                     : body.type == BodyType::Dynamic ? JPH::EMotionType::Dynamic
                                                                      : JPH::EMotionType::Kinematic;
     JPH::BodyCreationSettings settings(shape, JPH::RVec3(toJolt(transform.position)), toJolt(rotationOf(transform)),
-                                       motion, Layers::objectLayer(layers.resolve(body.layer), body.type != BodyType::Static));
+                                       motion,
+                                       Layers::objectLayer(layers.resolve(body.layer), body.type != BodyType::Static));
     settings.mUserData = static_cast<JPH::uint64>(entity);
     settings.mFriction = body.friction;
     settings.mRestitution = body.restitution;
@@ -874,8 +886,8 @@ struct PhysicsSystem::Impl {
     settings.mGravityFactor = body.gravityScale;
     settings.mIsSensor = body.sensor;
     if (body.lockRotation)
-      settings.mAllowedDOFs = JPH::EAllowedDOFs::TranslationX | JPH::EAllowedDOFs::TranslationY |
-                              JPH::EAllowedDOFs::TranslationZ;
+      settings.mAllowedDOFs =
+          JPH::EAllowedDOFs::TranslationX | JPH::EAllowedDOFs::TranslationY | JPH::EAllowedDOFs::TranslationZ;
     if (body.mass > 0.0f) {
       settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
       settings.mMassPropertiesOverride.mMass = body.mass;
@@ -926,12 +938,12 @@ struct PhysicsSystem::Impl {
     // it too (see isCharacter).
     settings.mInnerBodyShape = new JPH::CapsuleShape(halfCylinder, radius + 0.05f);
     settings.mInnerBodyLayer = Layers::objectLayer(layers.resolve(controller.layer), true);
-    JPH::Ref<JPH::CharacterVirtual> character = new JPH::CharacterVirtual(
-        &settings, JPH::RVec3(toJolt(transform.position)), JPH::Quat::sIdentity(), static_cast<JPH::uint64>(entity),
-        system.get());
-    characters[entity] = CharacterRecord{character,       controller,       capsule.radius,
-                                         capsule.height,  transform,        controller.layer,
-                                         layers.version(), layers.resolve(controller.layer)};
+    JPH::Ref<JPH::CharacterVirtual> character =
+        new JPH::CharacterVirtual(&settings, JPH::RVec3(toJolt(transform.position)), JPH::Quat::sIdentity(),
+                                  static_cast<JPH::uint64>(entity), system.get());
+    characters[entity] =
+        CharacterRecord{character, controller,       capsule.radius,   capsule.height,
+                        transform, controller.layer, layers.version(), layers.resolve(controller.layer)};
     characters[entity].motion.jump({transform.position, {}});
   }
 
@@ -952,8 +964,9 @@ struct PhysicsSystem::Impl {
       return;
     record.warnedMoving = true;
     const Name *name = componentManager.tryGet<Name>(entity);
-    const std::string who = name && !name->name.empty() ? "\"" + name->name + "\" (entity " + std::to_string(entity) + ")"
-                                                        : "Entity " + std::to_string(entity);
+    const std::string who = name && !name->name.empty()
+                                ? "\"" + name->name + "\" (entity " + std::to_string(entity) + ")"
+                                : "Entity " + std::to_string(entity);
     LOG_W("[Physics] %s is a static body that keeps being moved: it pushes what it meets without giving it any "
           "velocity. Make its RigidBody kinematic for moving walls, platforms and doors",
           who.c_str());
@@ -970,7 +983,8 @@ struct PhysicsSystem::Impl {
     // Gone: the entity, its component, or (for a body) it became a character
     for (auto it = bodies.begin(); it != bodies.end();) {
       const RigidBody *body = componentManager.tryGet<RigidBody>(it->first);
-      if (!body || !componentManager.has<Transform>(it->first) || componentManager.has<CharacterController>(it->first)) {
+      if (!body || !componentManager.has<Transform>(it->first) ||
+          componentManager.has<CharacterController>(it->first)) {
         releaseJointsOf(it->first);
         bodyInterface.RemoveBody(it->second.id);
         bodyInterface.DestroyBody(it->second.id);
@@ -1020,7 +1034,8 @@ struct PhysicsSystem::Impl {
       }
       BodyRecord &record = it->second;
       if (layersChanged || record.settings.layer != body.layer) {
-        bodyInterface.SetObjectLayer(record.id, Layers::objectLayer(layers.resolve(body.layer), body.type != BodyType::Static));
+        bodyInterface.SetObjectLayer(record.id,
+                                     Layers::objectLayer(layers.resolve(body.layer), body.type != BodyType::Static));
         record.settings.layer = body.layer;
         layerMoved = true;
       }
@@ -1180,7 +1195,8 @@ struct PhysicsSystem::Impl {
   // body would not feel a motor that was just switched on)
   void applyJointMotor(Entity owner, JointRecord &record, const Joint &joint, bool wake) {
     const float frequency = joint.springFrequency > 0.0f ? joint.springFrequency : 10.0f; // a position motor needs one
-    const JPH::SpringSettings spring(JPH::ESpringMode::FrequencyAndDamping, frequency, std::max(joint.springDamping, 0.0f));
+    const JPH::SpringSettings spring(JPH::ESpringMode::FrequencyAndDamping, frequency,
+                                     std::max(joint.springDamping, 0.0f));
     const float force = std::max(joint.maxMotorForce, 0.0f);
     JPH::EMotorState state = JPH::EMotorState::Off;
     if (joint.motor == JointMotor::Velocity)
@@ -1277,7 +1293,8 @@ struct PhysicsSystem::Impl {
         hinge->mLimitsMin = std::clamp(glm::radians(joint.min), -JPH::JPH_PI, 0.0f);
         hinge->mLimitsMax = std::clamp(glm::radians(joint.max), 0.0f, JPH::JPH_PI);
         if (hinge->mLimitsMax - hinge->mLimitsMin < 1e-4f)
-          hinge->mLimitsMax = hinge->mLimitsMin + 1e-4f; // no turning at all is a Fixed joint, but a range of 0 is a mistake
+          hinge->mLimitsMax =
+              hinge->mLimitsMin + 1e-4f; // no turning at all is a Fixed joint, but a range of 0 is a mistake
       }
       settings = hinge;
       break;
@@ -1320,7 +1337,7 @@ struct PhysicsSystem::Impl {
       six->mAxisY1 = six->mAxisY2 = secondJolt;
       six->mSwingType = JPH::ESwingType::Pyramid; // limits that need not be the same on both sides
       using Axis = JPH::SixDOFConstraintSettings::EAxis;
-      const JointAxis modes[6] = {joint.linearX, joint.linearY, joint.linearZ,
+      const JointAxis modes[6] = {joint.linearX,  joint.linearY,  joint.linearZ,
                                   joint.angularX, joint.angularY, joint.angularZ};
       for (int i = 0; i < 6; ++i) {
         const auto which = static_cast<Axis>(i);
@@ -1339,24 +1356,24 @@ struct PhysicsSystem::Impl {
       }
       if (joint.springFrequency > 0.0f)
         for (int i = 0; i < 3; ++i)
-          six->mLimitsSpringSettings[i] = JPH::SpringSettings(JPH::ESpringMode::FrequencyAndDamping,
-                                                              joint.springFrequency, std::max(joint.springDamping, 0.0f));
+          six->mLimitsSpringSettings[i] = JPH::SpringSettings(
+              JPH::ESpringMode::FrequencyAndDamping, joint.springFrequency, std::max(joint.springDamping, 0.0f));
       settings = six;
       break;
     }
     case JointType::Distance: {
       auto *distance = new JPH::DistanceConstraintSettings();
       distance->mSpace = JPH::EConstraintSpace::WorldSpace;
-      distance->mPoint1 = JPH::RVec3(toJolt(otherBody ? frameOf(*otherBody).point(joint.targetAnchor)
-                                                       : joint.targetAnchor));
+      distance->mPoint1 =
+          JPH::RVec3(toJolt(otherBody ? frameOf(*otherBody).point(joint.targetAnchor) : joint.targetAnchor));
       distance->mPoint2 = pivotJolt;
       if (joint.minDistance > 0.0f || joint.maxDistance > 0.0f) {
         distance->mMinDistance = std::max(joint.minDistance, 0.0f);
         distance->mMaxDistance = std::max(joint.maxDistance, distance->mMinDistance);
       } // else both stay -1: the distance the points are at now
       if (joint.springFrequency > 0.0f)
-        distance->mLimitsSpringSettings = JPH::SpringSettings(JPH::ESpringMode::FrequencyAndDamping,
-                                                              joint.springFrequency, std::max(joint.springDamping, 0.0f));
+        distance->mLimitsSpringSettings = JPH::SpringSettings(
+            JPH::ESpringMode::FrequencyAndDamping, joint.springFrequency, std::max(joint.springDamping, 0.0f));
       settings = distance;
       break;
     }
@@ -1462,7 +1479,7 @@ struct PhysicsSystem::Impl {
       JointRecord &record = joints[owner];
       if (record.broken) {
         if (record.built == joint)
-          return; // stays apart
+          return;              // stays apart
         record.broken = false; // changed: built again
       }
       if (record.constraint) {
@@ -1510,8 +1527,8 @@ struct PhysicsSystem::Impl {
 
       // On the ground it moves with the ground (a moving platform) and jumps from it; in the air it keeps its
       // vertical speed. Gravity pulls either way, and it goes where the game asks horizontally.
-      JPH::Vec3 velocity = onGround ? character.GetGroundVelocity()
-                                    : JPH::Vec3(0.0f, character.GetLinearVelocity().GetY(), 0.0f);
+      JPH::Vec3 velocity =
+          onGround ? character.GetGroundVelocity() : JPH::Vec3(0.0f, character.GetLinearVelocity().GetY(), 0.0f);
       if (onGround && controller.jump > 0.0f)
         velocity += JPH::Vec3(0.0f, controller.jump, 0.0f);
       controller.jump = 0.0f;
@@ -1521,8 +1538,8 @@ struct PhysicsSystem::Impl {
 
       JPH::CharacterVirtual::ExtendedUpdateSettings update;
       update.mWalkStairsStepUp = JPH::Vec3(0.0f, controller.stepHeight, 0.0f);
-      // A ragdoll is not ground or a wall to it: it walks through the bodies lying there (as in the souls games), and its
-      // inner body, which moves with it, shoves the pieces it meets out of the way
+      // A ragdoll is not ground or a wall to it: it walks through the bodies lying there (as in the souls games), and
+      // its inner body, which moves with it, shoves the pieces it meets out of the way
       character.ExtendedUpdate(stepTime, gravity * controller.gravityScale, update,
                                system->GetDefaultBroadPhaseLayerFilter(objectLayer),
                                system->GetDefaultLayerFilter(objectLayer), notRagdoll, {}, *tempAllocator);
@@ -1605,9 +1622,9 @@ void PhysicsSystem::update(float deltaTime) {
   impl.contacts.clear();
   impl.contactEnds.clear();
   impl.jointBreaks.clear();
-  if (!(deltaTime > 0.0f)) { // NaN too: it would stay in the accumulator and stop physics for good
+  if (!(deltaTime > 0.0f)) {  // NaN too: it would stay in the accumulator and stop physics for good
     impl.frameForces.clear(); // they last no time
-    impl.sync(kStep); // paused: bodies still follow edits, nothing simulates
+    impl.sync(kStep);         // paused: bodies still follow edits, nothing simulates
     return;
   }
   impl.accumulator = std::min(impl.accumulator + deltaTime, kStep * kMaxStepsPerUpdate);
@@ -1639,8 +1656,8 @@ void PhysicsSystem::update(float deltaTime) {
   if (impl.interpolation)
     impl.interpolate(impl.accumulator / kStep);
   impl.contactCollector.collect(
-      impl.system->GetBodyInterface(), stepped, [&impl](Entity entity, JPH::BodyID id) { return impl.hasBody(entity, id); },
-      impl.contacts, impl.contactEnds);
+      impl.system->GetBodyInterface(), stepped,
+      [&impl](Entity entity, JPH::BodyID id) { return impl.hasBody(entity, id); }, impl.contacts, impl.contactEnds);
 }
 
 void PhysicsSystem::setInterpolation(bool on) {
@@ -1735,8 +1752,7 @@ void PhysicsSystem::addImpulseAt(Entity entity, const glm::vec3 &impulse, const 
     JPH::BodyInterface &bodyInterface = m_impl->system->GetBodyInterface();
     bodyInterface.AddImpulse(record->id, toJolt(impulse),
                              bodyInterface.GetPosition(record->id) + toJolt(m_impl->offsetOf(entity, worldPoint)));
-  }
-  else if (auto *pending = m_impl->pendingFor(entity))
+  } else if (auto *pending = m_impl->pendingFor(entity))
     pending->impulsesAt.emplace_back(impulse, worldPoint);
 }
 
@@ -1913,7 +1929,8 @@ std::vector<RayHit> PhysicsSystem::sweepCapsule(const glm::vec3 &fromStart, cons
 
   const JPH::CapsuleShape capsule(std::max(halfHeight, 0.001f), r);
   const JPH::SphereShape sphere(r);
-  const JPH::Shape &shape = useCapsule ? static_cast<const JPH::Shape &>(capsule) : static_cast<const JPH::Shape &>(sphere);
+  const JPH::Shape &shape =
+      useCapsule ? static_cast<const JPH::Shape &>(capsule) : static_cast<const JPH::Shape &>(sphere);
 
   const std::function<bool(const JPH::Body &)> isCharacterBody = [this](const JPH::Body &body) {
     return m_impl->isCharacter(body);
@@ -2010,10 +2027,9 @@ bool PhysicsSystem::isCapsuleBlocked(const glm::vec3 &base, float height, float 
   const JPH::CapsuleShape shape(halfCylinder, radius);
   const glm::vec3 middle = base + glm::vec3(0.0f, halfCylinder + radius, 0.0f);
   JPH::AnyHitCollisionCollector<JPH::CollideShapeCollector> collector;
-  m_impl->system->GetNarrowPhaseQuery().CollideShape(&shape, JPH::Vec3::sReplicate(1.0f),
-                                                     JPH::RMat44::sTranslation(JPH::RVec3(toJolt(middle))),
-                                                     JPH::CollideShapeSettings(), JPH::RVec3::sZero(), collector, {}, {},
-                                                     filter);
+  m_impl->system->GetNarrowPhaseQuery().CollideShape(
+      &shape, JPH::Vec3::sReplicate(1.0f), JPH::RMat44::sTranslation(JPH::RVec3(toJolt(middle))),
+      JPH::CollideShapeSettings(), JPH::RVec3::sZero(), collector, {}, {}, filter);
   return collector.HadHit();
 }
 
@@ -2041,12 +2057,14 @@ std::unique_ptr<PhysicsSystem::PreparedShapes> PhysicsSystem::prepareShapes(cons
   }
   if (work.items.empty())
     return nullptr;
-  const size_t threads = std::min<size_t>(std::clamp(std::thread::hardware_concurrency() / 2, 1u, 4u), work.items.size());
+  const size_t threads =
+      std::min<size_t>(std::clamp(std::thread::hardware_concurrency() / 2, 1u, 4u), work.items.size());
   for (size_t i = 0; i < threads; ++i)
     prepared->m_threads.push_back(std::async(std::launch::async, [work = prepared->m_work] {
       for (size_t each = work->next++; each < work->items.size() && !work->cancelled; each = work->next++) {
         PreparedShapes::Work::Item &item = work->items[each];
-        const auto result = buildModelShape(item.key.shape, item.geometry->vertices, item.geometry->indices, item.key.scale);
+        const auto result =
+            buildModelShape(item.key.shape, item.geometry->vertices, item.geometry->indices, item.key.scale);
         if (!result.HasError())
           item.shape = result.Get();
       }

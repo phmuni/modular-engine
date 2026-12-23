@@ -4,13 +4,14 @@
 #include "foundation/core/sortKey.h"
 
 #include "components/animationStateMachine.h"
-#include "components/collision.h"
-#include "components/hidden.h"
 #include "components/camera.h"
 #include "components/cameraRig.h"
+#include "components/collision.h"
+#include "components/hidden.h"
 #include "components/model.h"
 #include "components/name.h"
 #include "components/parent.h"
+#include "components/particleEmitter.h"
 #include "components/tags.h"
 #include "components/terrain.h"
 #include "components/transform.h"
@@ -18,54 +19,53 @@
 #include "foundation/core/logger.h"
 #include "foundation/core/random.h"
 #include "foundation/core/typeName.h"
-#include <cstdint>
 #include "rendering/resources/material.h"
 #include "rendering/resources/textureProcessing.h"
 #include "systems/animationGraph.h"
 #include "systems/animationSystem.h"
-#include "systems/scriptSystem.h"
 #include "systems/audioSystem.h"
 #include "systems/cameraSystem.h"
 #include "systems/collisionSystem.h"
+#include "systems/editorUISystem.h"
 #include "systems/gameUISystem.h"
 #include "systems/inputSystem.h"
 #include "systems/lightSystem.h"
+#include "systems/loadingScreen.h"
+#include "systems/menu.h"
 #include "systems/modelQueries.h"
 #include "systems/navigationSystem.h"
 #include "systems/particleSystem.h"
-#include "systems/loadingScreen.h"
-#include "systems/menu.h"
 #include "systems/pauseMenu.h"
 #include "systems/playerSettings.h"
+#include "systems/ragdollSystem.h"
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
 #include "systems/saveData.h"
 #include "systems/sceneSerializer.h"
 #include "systems/sceneSystem.h"
+#include "systems/scriptSystem.h"
 #include "systems/timeSystem.h"
 #include "systems/transformSystem.h"
-#include "systems/editorUISystem.h"
-#include "components/particleEmitter.h"
 #include "systems/windowSystem.h"
 #include <algorithm>
 #include <cmath>
-#include "systems/ragdollSystem.h"
+#include <cstdint>
 #include <cstdlib>
 #include <exception>
-#include <utility>
 #include <filesystem>
 #include <limits>
+#include <utility>
 
 std::optional<RayHit> Engine::raycast(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance,
                                       const std::function<bool(Entity)> &accept, uint32_t layerMask) {
   return m_systemManager.getSystem<CollisionSystem>().raycast(origin, direction, maxDistance, m_componentManager,
-                                                             accept, layerMask);
+                                                              accept, layerMask);
 }
 
 std::optional<RayHit> Engine::raycast(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance,
                                       const QueryOptions &options) {
-  return raycast(origin, direction, maxDistance, [&options](Entity entity) { return options.accepts(entity); },
-                 options.layerMask);
+  return raycast(
+      origin, direction, maxDistance, [&options](Entity entity) { return options.accepts(entity); }, options.layerMask);
 }
 
 bool Engine::canSee(Entity viewer, Entity target, const SightOptions &options) {
@@ -93,8 +93,8 @@ bool Engine::canSee(Entity viewer, Entity target, const SightOptions &options) {
         const RigidBody *body = tryGet<RigidBody>(entity);
         return !body || !body->sensor; // a trigger zone does not block the view
       };
-      const std::optional<RayHit> hit = distance > 1e-4f ? physics().raycast(eye, toTarget / distance, distance, query)
-                                                         : std::nullopt;
+      const std::optional<RayHit> hit =
+          distance > 1e-4f ? physics().raycast(eye, toTarget / distance, distance, query) : std::nullopt;
       seen = !hit || hit->distance >= distance - 0.01f;
     }
   }
@@ -149,7 +149,8 @@ std::optional<float> Engine::terrainHeight(float x, float z) {
   std::optional<float> highest;
   m_componentManager.forEachComponent<Terrain>([&](Entity entity, Terrain &ground) {
     if (const Transform *transform = tryGet<Transform>(entity); transform && !has<Hidden>(entity))
-      if (const auto height = terrain::heightAt(ground, transform->position, x, z); height && (!highest || *height > *highest))
+      if (const auto height = terrain::heightAt(ground, transform->position, x, z);
+          height && (!highest || *height > *highest))
         highest = height;
   });
   return highest;
@@ -345,7 +346,8 @@ std::vector<RayHit> Engine::sweepHitbox(Entity entity, bool active) {
 
   std::vector<RayHit> hits = physics().sweepCapsule(fromStart, fromTip, worldStart, worldTip, worldRadius, query);
   hurtboxHits(hits, fromStart, fromTip, worldStart, worldTip, worldRadius, query);
-  std::stable_sort(hits.begin(), hits.end(), [](const RayHit &a, const RayHit &b) { return sortKey(a.distance) < sortKey(b.distance); });
+  std::stable_sort(hits.begin(), hits.end(),
+                   [](const RayHit &a, const RayHit &b) { return sortKey(a.distance) < sortKey(b.distance); });
   std::vector<RayHit> fresh;
   for (const RayHit &hit : hits) {
     if (std::find(hitbox->struck.begin(), hitbox->struck.end(), hit.entity) != hitbox->struck.end())

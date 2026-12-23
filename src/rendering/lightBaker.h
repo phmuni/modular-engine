@@ -35,11 +35,12 @@ struct LightBakeScene {
     glm::vec3 color{1.0f};                  // linear, times the intensity
     float range = 25.0f;
     float cutOff = 0.0f, outerCutOff = 0.0f; // cosines
-    bool baked = false; // its direct light goes into the result too, not just what it bounces
-    int channel = -1;   // 0-3: where its shadows go in the lightmaps' masks (-1: nowhere)
-    int flicker = -1;   // below kMaxFlickers: its light is kept apart from the rest, numbered so (Light::flicker)
-    int flickerSlot = 0; // 0-3: which of a texel's LightBakeFlickers it goes to; of those in one, the strongest there does
-    int owner = -1;     // triangles of this owner do not block it: the lamp it is in
+    bool baked = false;                      // its direct light goes into the result too, not just what it bounces
+    int channel = -1;                        // 0-3: where its shadows go in the lightmaps' masks (-1: nowhere)
+    int flicker = -1; // below kMaxFlickers: its light is kept apart from the rest, numbered so (Light::flicker)
+    int flickerSlot =
+        0;          // 0-3: which of a texel's LightBakeFlickers it goes to; of those in one, the strongest there does
+    int owner = -1; // triangles of this owner do not block it: the lamp it is in
   };
   // The sky's light: one color from everywhere, or six cube faces (+X -X +Y -Y +Z -Z) of skySize squared, as a cube map
   // is read, times that color
@@ -67,8 +68,9 @@ struct LightBakeSurface {
 
 struct LightBakeTexel {
   glm::vec3 light{0.0f};
-  glm::vec3 direction{0.0f}; // the average direction of the light, by luminance: shorter the more it comes from all over
-  glm::vec4 mask{1.0f};      // per channel, how much of the light's direct light arrives
+  glm::vec3 direction{
+      0.0f};            // the average direction of the light, by luminance: shorter the more it comes from all over
+  glm::vec4 mask{1.0f}; // per channel, how much of the light's direct light arrives
 };
 
 // The light of the lights that flicker, on a texel (LightBakeTexel::light does not have it)

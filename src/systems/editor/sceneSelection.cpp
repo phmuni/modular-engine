@@ -1,6 +1,6 @@
 // The scene selected in the Scene Explorer (a click on its header): the gizmo that moves all its root entities (W move,
-// E turn around Y, as ImGuizmo gives them), and the Scene section of the Properties panel (its file, its actions and its
-// streaming area, if a world streams). Part of EditorUISystem, kept apart from editorUISystem.cpp.
+// E turn around Y, as ImGuizmo gives them), and the Scene section of the Properties panel (its file, its actions and
+// its streaming area, if a world streams). Part of EditorUISystem, kept apart from editorUISystem.cpp.
 
 #define GLM_ENABLE_EXPERIMENTAL
 #include "systems/editorUISystem.h"
@@ -26,9 +26,9 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <glm/gtx/euler_angles.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
+#include <glm/gtx/euler_angles.hpp>
 #include <imgui/imgui_internal.h>
 
 namespace {
@@ -217,7 +217,8 @@ void EditorUISystem::moveSceneRoots(Engine &engine, ComponentManager &componentM
 
 // The gizmo of the selected scene, at the centre of its bounds. While it is dragged its matrix is kept (ImGuizmo edits
 // it in place), and what changed this frame is applied to the roots; a drag is one undo step (beginEditTracking).
-void EditorUISystem::renderSceneGizmo(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
+void EditorUISystem::renderSceneGizmo(Engine &engine, SystemManager &systemManager,
+                                      ComponentManager &componentManager) {
   if (!sceneSelected(engine) || engine.isTesting() || !m_viewForEditor)
     return;
   const EntityManager::Scene *scene = sceneWithId(engine, m_selectedSceneId);
@@ -267,16 +268,17 @@ void EditorUISystem::renderSceneGizmo(Engine &engine, SystemManager &systemManag
   m_gizmoShown = true; // a click on it is the gizmo's, and opens the drag's undo step (beginEditTracking)
   const bool snapping = m_gizmoSnap || io.KeyCtrl;
   const float moveSnap[3] = {0.5f, 0.5f, 0.5f}, turnSnap[3] = {15.0f, 15.0f, 15.0f};
-  ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(projection), move ? ImGuizmo::TRANSLATE : ImGuizmo::ROTATE_Y,
-                       ImGuizmo::WORLD, glm::value_ptr(m_sceneGizmo), nullptr,
-                       snapping ? (move ? moveSnap : turnSnap) : nullptr);
+  ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(projection),
+                       move ? ImGuizmo::TRANSLATE : ImGuizmo::ROTATE_Y, ImGuizmo::WORLD, glm::value_ptr(m_sceneGizmo),
+                       nullptr, snapping ? (move ? moveSnap : turnSnap) : nullptr);
   if (m_sceneGizmo != before)
     moveSceneRoots(engine, componentManager, scene->id, m_sceneGizmo * glm::inverse(before));
 }
 
 // The Scene section of the Properties panel, for the selected scene: its file and state, the actions of its Explorer
 // menu, and its streaming area (the World window's list is the one edited: the same undo steps and saves)
-void EditorUISystem::renderSceneSection(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
+void EditorUISystem::renderSceneSection(Engine &engine, SystemManager &systemManager,
+                                        ComponentManager &componentManager) {
   const EntityManager::Scene *scene = sceneWithId(engine, m_selectedSceneId);
   if (!scene)
     return;
@@ -324,7 +326,8 @@ void EditorUISystem::renderSceneSection(Engine &engine, SystemManager &systemMan
     requestScene(engine, SceneAction::Kind::Unload, scene->path);
   ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && (testing || onlyOne))
-    ImGui::SetTooltip("%s", testing ? "Not while testing (Play)" : "The only open scene stays (Open Scene replaces it)");
+    ImGui::SetTooltip("%s",
+                      testing ? "Not while testing (Play)" : "The only open scene stays (Open Scene replaces it)");
 
   // Areas summary & New Area action
   ImGui::Separator();
@@ -469,7 +472,8 @@ void EditorUISystem::renderSceneAreaSection(Engine &engine) {
     if (ImGui::Checkbox("Own distances##areaProp", &area.ownDistances)) {
       if (area.ownDistances) {
         area.loadDistance = edited.loadDistance >= 0.0f ? edited.loadDistance : 40.0f;
-        area.unloadDistance = edited.unloadDistance > area.loadDistance ? edited.unloadDistance : area.loadDistance + 20.0f;
+        area.unloadDistance =
+            edited.unloadDistance > area.loadDistance ? edited.unloadDistance : area.loadDistance + 20.0f;
       }
     }
     if (area.ownDistances) {
@@ -642,8 +646,9 @@ void EditorUISystem::drawVolumetricFog(VolumetricFog &fog) {
   ImGui::PushID("volumetricFog");
   ImGui::Checkbox("Volumetric fog", &fog.enabled);
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("Air that the lights show in: shafts of sunlight, cones around lamps. Whether it is drawn, and how "
-                      "finely, is the player's setting.");
+    ImGui::SetTooltip(
+        "Air that the lights show in: shafts of sunlight, cones around lamps. Whether it is drawn, and how "
+        "finely, is the player's setting.");
   if (fog.enabled) {
     ImGui::ColorEdit3("Air color", &fog.color.x);
     ImGui::DragFloat("Air density", &fog.density, 0.0005f, 0.0f, 1.0f, "%.4f");

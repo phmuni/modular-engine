@@ -1,8 +1,8 @@
 // Far models (components/farModel.h): making them, and which are drawn. The mesh and its texture are made by
 // rendering/farModelBaker.h on a worker thread.
 
-#include "components/farModel.h"
 #include "components/camera.h"
+#include "components/farModel.h"
 #include "components/hidden.h"
 #include "components/model.h"
 #include "components/name.h"
@@ -139,7 +139,8 @@ uint64_t Engine::farModelHash(Entity entity, const std::vector<Entity> &parts) {
     mix(one, name.data(), name.size());
     for (uint32_t handle : model.materialHandles) {
       const Material &material = resources.getMaterial(handle);
-      const glm::vec3 color = material.hasDiffuseTexture() ? glm::vec3(material.getBaseColorFactor()) : material.getDiffuseColor();
+      const glm::vec3 color =
+          material.hasDiffuseTexture() ? glm::vec3(material.getBaseColorFactor()) : material.getDiffuseColor();
       const glm::vec3 glow = material.getEmissionColor() * material.getEmissionStrength();
       mix(one, &color, sizeof(color));
       mix(one, &glow, sizeof(glow));
@@ -235,8 +236,8 @@ bool Engine::startFarModelBake(Entity entity) {
     const Mesh &mesh = resources.getMesh(model.meshHandle);
     if (!mesh.isLoaded() || model.materialHandles.empty())
       continue;
-    const auto [found, added] =
-        kinds.try_emplace(std::make_tuple(model.meshHandle, model.materialHandles, model.hiddenParts), source.kinds.size());
+    const auto [found, added] = kinds.try_emplace(
+        std::make_tuple(model.meshHandle, model.materialHandles, model.hiddenParts), source.kinds.size());
     if (added) {
       FarModelSource::Kind kind;
       const MeshGeometry geometry = mesh.readGeometry();
@@ -274,7 +275,8 @@ bool Engine::startFarModelBake(Entity entity) {
   for (int number = 1; stem.empty(); ++number) {
     const std::string candidate = "models/far/far_" + std::to_string(number);
     bool taken = false;
-    m_componentManager.forEachComponent<FarModel>([&](Entity, FarModel &other) { taken = taken || other.bakedPath.rfind(candidate + "_", 0) == 0; });
+    m_componentManager.forEachComponent<FarModel>(
+        [&](Entity, FarModel &other) { taken = taken || other.bakedPath.rfind(candidate + "_", 0) == 0; });
     std::error_code error;
     for (const auto &file : std::filesystem::directory_iterator(EngineConfig::resolveAsset("models/far"), error))
       taken = taken || file.path().filename().string().rfind("far_" + std::to_string(number) + "_", 0) == 0;
@@ -283,16 +285,18 @@ bool Engine::startFarModelBake(Entity entity) {
   }
   char suffix[24];
   for (int number = 0;; ++number) {
-    std::snprintf(suffix, sizeof(suffix), "_%04x.glb", static_cast<unsigned>((bake->hash + static_cast<uint64_t>(number)) & 0xffff));
+    std::snprintf(suffix, sizeof(suffix), "_%04x.glb",
+                  static_cast<unsigned>((bake->hash + static_cast<uint64_t>(number)) & 0xffff));
     std::error_code error;
     if (!std::filesystem::exists(EngineConfig::resolveAsset(stem + suffix), error))
       break;
   }
   bake->path = stem + suffix;
-  bake->done = std::async(std::launch::async, [source = std::move(source), file = EngineConfig::resolveAsset(bake->path)] {
-    const FarModelResult result = makeFarModel(source);
-    return FarModelBake::Done{writeFarModel(file, result), result.indices.size() / 3};
-  });
+  bake->done =
+      std::async(std::launch::async, [source = std::move(source), file = EngineConfig::resolveAsset(bake->path)] {
+        const FarModelResult result = makeFarModel(source);
+        return FarModelBake::Done{writeFarModel(file, result), result.indices.size() / 3};
+      });
   m_farModelBake = std::move(bake);
   return true;
 }
@@ -344,8 +348,9 @@ bool Engine::finishFarModelBake() {
   for (const auto &file : std::filesystem::directory_iterator(made.parent_path(), error)) {
     const std::string name = file.path().filename().string();
     bool used = m_farModelFiles.count(name) > 0;
-    m_componentManager.forEachComponent<FarModel>(
-        [&](Entity, FarModel &other) { used = used || std::filesystem::path(other.bakedPath).filename().string() == name; });
+    m_componentManager.forEachComponent<FarModel>([&](Entity, FarModel &other) {
+      used = used || std::filesystem::path(other.bakedPath).filename().string() == name;
+    });
     std::error_code ignored;
     if (!used && name.rfind(stem, 0) == 0)
       std::filesystem::remove(file.path(), ignored);

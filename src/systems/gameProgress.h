@@ -11,11 +11,11 @@
 //
 // Slot n is the file slot_<n>.json next to save.json (the preferences folder of the game, see SaveData), written
 // atomically like it. useSlot picks one and reads it. With Engine::autosave (the default) the engine writes the slot
-// by itself about a second after it changes and when the game quits; without it only write() does. Until a slot is chosen nothing is recorded (the engine checks slot() before it does), so a game
-// that does not use slots loads its scenes as their files have them, as before. Deterministic runs keep every slot in
-// memory.
-// Scenes are named in the file by their path relative to the executable's folder (as the game spells them), so the
-// files survive the game being moved.
+// by itself about a second after it changes and when the game quits; without it only write() does. Until a slot is
+// chosen nothing is recorded (the engine checks slot() before it does), so a game that does not use slots loads its
+// scenes as their files have them, as before. Deterministic runs keep every slot in memory. Scenes are named in the
+// file by their path relative to the executable's folder (as the game spells them), so the files survive the game being
+// moved.
 
 #include "foundation/ecs/systemManager.h"
 #include <memory>

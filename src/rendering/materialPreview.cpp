@@ -236,8 +236,7 @@ void MaterialPreview::update(ResourceSystem &resources, int budget) {
   glGetFloatv(GL_COLOR_CLEAR_VALUE, clearColor);
   const GLboolean blend = glIsEnabled(GL_BLEND), scissor = glIsEnabled(GL_SCISSOR_TEST),
                   depthTest = glIsEnabled(GL_DEPTH_TEST), cull = glIsEnabled(GL_CULL_FACE),
-                  multisample = glIsEnabled(GL_MULTISAMPLE),
-                  alphaToCoverage = glIsEnabled(GL_SAMPLE_ALPHA_TO_COVERAGE);
+                  multisample = glIsEnabled(GL_MULTISAMPLE), alphaToCoverage = glIsEnabled(GL_SAMPLE_ALPHA_TO_COVERAGE);
   GLboolean depthMask = GL_TRUE, colorMask[4];
   glGetBooleanv(GL_DEPTH_WRITEMASK, &depthMask);
   glGetBooleanv(GL_COLOR_WRITEMASK, colorMask);
@@ -341,7 +340,8 @@ bool MaterialPreview::draw(ResourceSystem &resources, uint32_t materialHandle, E
   const glm::mat4 view = glm::lookAt(eye, glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
   const glm::mat4 projection = glm::perspective(glm::radians(40.0f), 1.0f, 0.1f, 10.0f);
   // A custom shader's variant when it compiles here, else the plain preview (the material's own values)
-  const CustomShader *custom = material.getShaderPath().empty() ? nullptr : resources.findCustomShader(material.getShaderPath());
+  const CustomShader *custom =
+      material.getShaderPath().empty() ? nullptr : resources.findCustomShader(material.getShaderPath());
   Shader *variant = custom ? customVariant(resources, material.getShaderPath()) : nullptr;
   Shader &shader = variant ? *variant : *m_shader;
   shader.use();
@@ -373,10 +373,18 @@ bool MaterialPreview::draw(ResourceSystem &resources, uint32_t materialHandle, E
       const ShaderParam *param = found == material.getShaderParams().end() ? nullptr : &found->second;
       const glm::vec4 value = param ? shaderValueAsVec4(param->value) : decl.defaultValue;
       switch (decl.type) {
-      case ShaderParamType::Float: shader.setFloat(decl.name, value.x); break;
-      case ShaderParamType::Vec2: shader.setVec2(decl.name, glm::vec2(value)); break;
-      case ShaderParamType::Vec3: shader.setVec3(decl.name, glm::vec3(value)); break;
-      case ShaderParamType::Vec4: shader.setVec4(decl.name, value); break;
+      case ShaderParamType::Float:
+        shader.setFloat(decl.name, value.x);
+        break;
+      case ShaderParamType::Vec2:
+        shader.setVec2(decl.name, glm::vec2(value));
+        break;
+      case ShaderParamType::Vec3:
+        shader.setVec3(decl.name, glm::vec3(value));
+        break;
+      case ShaderParamType::Vec4:
+        shader.setVec4(decl.name, value);
+        break;
       case ShaderParamType::Texture:
         if (unit < kUnits)
           shader.setTex(decl.name, param && param->texture ? param->texture : m_white, unit++, GL_TEXTURE_2D, false);

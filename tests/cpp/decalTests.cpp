@@ -10,11 +10,11 @@
 #include "describe.h"
 #include "foundation/core/engine.h"
 #include "rendering/decals.h"
+#include "rendering/resources/material.h"
 #include "systems/animationSystem.h"
 #include "systems/renderSystem.h"
-#include "systems/transformSystem.h"
 #include "systems/resourceSystem.h"
-#include "rendering/resources/material.h"
+#include "systems/transformSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <memory>
@@ -75,7 +75,11 @@ void floorScene(Engine &engine) {
   engine.setSsao(false);
   engine.setState(Toggle::Shadows, false);
   sceneBox(engine, "Floor", Desc("box").at(0, -0.5f, 0).size(10, 1, 10).color(0.6f, 0.6f, 0.6f));
-  engine.entities().create("Sun").withTransform(glm::vec3(0.0f)).withLight(Light::directional(glm::vec3(0, -1, 0))).build();
+  engine.entities()
+      .create("Sun")
+      .withTransform(glm::vec3(0.0f))
+      .withLight(Light::directional(glm::vec3(0, -1, 0)))
+      .build();
   engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(0, 4, 0.01f), glm::vec3(0.0f));
 }
 } // namespace
@@ -144,9 +148,9 @@ TEST_CASE(decals_go_on_surfaces_and_not_in_the_air) {
   CHECK(engine.addDecal(at(glm::vec3(0.0f))) != 0);
   CHECK(engine.addDecal(at(glm::vec3(3, 2, 0))) != 0);
   CHECK_EQ(engine.addDecal(at(glm::vec3(0, 5, 0))), 0);
-  CHECK_EQ(engine.addDecal(at(glm::vec3(-3, 1.5f, 0))), 0); // see-through
-  CHECK_EQ(engine.addDecal(at(glm::vec3(-3, 1.5f, 3))), 0); // hidden
-  CHECK_EQ(engine.addDecal(at(glm::vec3(0.0f), glm::vec3(0, -1, 0))), 0); // from inside the floor
+  CHECK_EQ(engine.addDecal(at(glm::vec3(-3, 1.5f, 0))), 0);                    // see-through
+  CHECK_EQ(engine.addDecal(at(glm::vec3(-3, 1.5f, 3))), 0);                    // hidden
+  CHECK_EQ(engine.addDecal(at(glm::vec3(0.0f), glm::vec3(0, -1, 0))), 0);      // from inside the floor
   CHECK_EQ(engine.addDecal(at(glm::vec3(0.0f), glm::vec3(0, 1, 0), 0.0f)), 0); // of no size
   CHECK_EQ(engine.addDecal(at(glm::vec3(std::nanf("")))), 0);
   CHECK_EQ(engine.decalCount(), 2);
@@ -265,8 +269,8 @@ TEST_CASE(decal_on_an_animated_model_keeps_its_pose_when_cut_again) {
 TEST_CASE(decals_go_on_terrain) {
   const Entity ground = engine.createTerrain("Ground", glm::vec3(5, 2, 5), 64.0f, 40.0f, 129);
   CHECK(engine.addDecal(at(glm::vec3(8, 2, 8), glm::vec3(0, 1, 0), 3.0f)) != 0);
-  CHECK_EQ(engine.addDecal(at(glm::vec3(80, 2, 8))), 0);  // past its side
-  CHECK_EQ(engine.addDecal(at(glm::vec3(8, 9, 8))), 0);   // above it
+  CHECK_EQ(engine.addDecal(at(glm::vec3(80, 2, 8))), 0); // past its side
+  CHECK_EQ(engine.addDecal(at(glm::vec3(8, 9, 8))), 0);  // above it
   steps.step(1, [&engine, ground] {
     CHECK_EQ(decalsOf(engine).batches().size(), size_t(1));
     CHECK_EQ(decalsOf(engine).batches()[0].entity, ground);
@@ -292,7 +296,8 @@ TEST_CASE(decals_bad_values_and_materials_that_change) {
       CHECK(std::isfinite(batch.roughness) && std::isfinite(batch.metallic));
     CHECK_EQ(engine.decalCount(), 1);
     auto &resources = engine.getSystemManager().getSystem<ResourceSystem>();
-    resources.getMaterial(engine.get<Model>(engine.find("Box").id()).materialHandles.at(0)).setAlphaMode(AlphaMode::Mask);
+    resources.getMaterial(engine.get<Model>(engine.find("Box").id()).materialHandles.at(0))
+        .setAlphaMode(AlphaMode::Mask);
   });
   steps.step(2, [&engine] { CHECK_EQ(engine.decalCount(), 0); });
 }

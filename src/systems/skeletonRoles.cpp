@@ -81,7 +81,8 @@ std::string rigPrefix(const Skeleton &skeleton) {
   int named = 0;
   for (const SkeletonNode &node : skeleton.nodes) {
     named += !node.name.empty();
-    if (const size_t cut = node.name.find_first_of("_ "); cut != std::string::npos && cut > 1 && cut + 1 < node.name.size())
+    if (const size_t cut = node.name.find_first_of("_ ");
+        cut != std::string::npos && cut > 1 && cut + 1 < node.name.size())
       ++counts[node.name.substr(0, cut + 1)];
   }
   for (const auto &[prefix, count] : counts)

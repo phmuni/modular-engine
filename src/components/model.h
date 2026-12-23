@@ -14,8 +14,8 @@ enum class OccluderMode {
 // Auto: static when nothing can be seen to move it (Engine::isStaticModel)
 enum class StaticMode { Auto, Yes, No };
 
-// Whether a far model is drawn as an impostor, a picture on one quad (see Impostors). Auto: when it has triangles enough
-// to be worth it, and does not need its lightmap
+// Whether a far model is drawn as an impostor, a picture on one quad (see Impostors). Auto: when it has triangles
+// enough to be worth it, and does not need its lightmap
 enum class ImpostorMode { Auto, Yes, No };
 
 // What a FarModel (see farModel.h) makes of a model in this frame

@@ -5,9 +5,9 @@
 #include "systems/transformSystem.h"
 #include "testing.h"
 #define GLM_ENABLE_EXPERIMENTAL
+#include <cmath>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtx/euler_angles.hpp>
-#include <cmath>
 
 namespace {
 glm::quat fromDegrees(const glm::vec3 &degrees) {
@@ -59,7 +59,8 @@ TEST_CASE(euler_degrees_round_trip) {
 TEST_CASE(child_of_a_pitched_parent_reads_clean_angles) {
   // A child placed through the hierarchy gets its world angles from a decomposed matrix: on a parent stood up at 90
   // degrees they are the parent's, not noise
-  const Entity parent = engine.entities().create("Stood up").withTransform(glm::vec3(0.0f), glm::vec3(90.0f, 0.0f, 0.0f)).build();
+  const Entity parent =
+      engine.entities().create("Stood up").withTransform(glm::vec3(0.0f), glm::vec3(90.0f, 0.0f, 0.0f)).build();
   const Entity child = engine.entities().create("On it").withTransform(glm::vec3(0.0f, 2.0f, 0.0f)).build();
   auto &transforms = engine.getSystemManager().getSystem<TransformSystem>();
   auto &components = engine.getComponentManager();

@@ -34,10 +34,10 @@
 #include <limits>
 #include <map>
 #include <memory>
-#include <stdexcept>
-#include <optional>
-#include <tuple>
 #include <nlohmann/json.hpp>
+#include <optional>
+#include <stdexcept>
+#include <tuple>
 #include <unordered_map>
 #include <variant>
 #include <vector>
@@ -175,8 +175,8 @@ sol::object modelEntry(sol::state_view lua, const ModelRef &ref, const sol::obje
 void LuaBindings::bindUi() {
   // ui: RmlUi documents, changed by element id
   sol::table ui = lua.create_named_table("ui");
-  // What an entity script opens (documents, menus, music, timers, tweens, click handlers) goes when the entity does: see
-  // ScriptOwnership
+  // What an entity script opens (documents, menus, music, timers, tweens, click handlers) goes when the entity does:
+  // see ScriptOwnership
   ui.set_function("load", [this](const std::string &path) { return ownership().loadDocument(path); });
   ui.set_function("unload", [this](const std::string &path) { return ownership().unloadDocument(path); });
   // ui.loadFont("fonts/Pixel.ttf"): documents use it by the family name inside the file; with fallback = true it
@@ -192,8 +192,7 @@ void LuaBindings::bindUi() {
   // `#`, ipairs and table.insert work on its arrays. Make the model BEFORE ui.load of the documents that use it. A
   // model an entity script makes goes with the entity. ui.snapshot(hud.items) copies it as a plain table.
   lua.new_usertype<ModelRef>(
-      "UiModel", sol::no_constructor,
-      sol::meta_function::index,
+      "UiModel", sol::no_constructor, sol::meta_function::index,
       [](sol::this_state state, const ModelRef &ref, const sol::object &key) {
         return modelEntry(sol::state_view(state), ref, key);
       },
@@ -216,7 +215,8 @@ void LuaBindings::bindUi() {
           text += key.index > 0 ? "[" + std::to_string(key.index) + "]" : "." + key.name;
         return text;
       },
-      sol::meta_function::pairs, [](sol::this_state state, const ModelRef &ref) {
+      sol::meta_function::pairs,
+      [](sol::this_state state, const ModelRef &ref) {
         // Over a copy: what the loop sees does not change under it
         sol::state_view view(state);
         const ModelValue *value = liveModel(ref)->find(ref.path);
@@ -275,11 +275,11 @@ void LuaBindings::bindUi() {
   // The Menu a script holds: what ui.menu and ui.pauseMenu return
   lua.new_usertype<Menu>(
       "Menu", sol::no_constructor, "open",
-      [](Menu &menu, Optional<std::string> screen) { menu.open(screen.value_or("")); }, "close", &Menu::close,
-      "isOpen", &Menu::isOpen, "show", &Menu::show, "name", [](Menu &menu) { return menu.name(); });
-  // The pause menu: ui.pauseMenu() returns its Menu (ui.pauseMenu():open("options")) and changes nothing. Escape opens it
-  // once enabled (see systems/pauseMenu.h): ui.pauseMenu(true) or a table of options, which return the Menu as well. The
-  // game script's onMenuOpened, onMenuClosed and onMenuAction are called from C++ with the name "pause".
+      [](Menu &menu, Optional<std::string> screen) { menu.open(screen.value_or("")); }, "close", &Menu::close, "isOpen",
+      &Menu::isOpen, "show", &Menu::show, "name", [](Menu &menu) { return menu.name(); });
+  // The pause menu: ui.pauseMenu() returns its Menu (ui.pauseMenu():open("options")) and changes nothing. Escape opens
+  // it once enabled (see systems/pauseMenu.h): ui.pauseMenu(true) or a table of options, which return the Menu as well.
+  // The game script's onMenuOpened, onMenuClosed and onMenuAction are called from C++ with the name "pause".
   ui.set_function("pauseMenu", [this](sol::optional<sol::object> arg) -> Menu & {
     if (!arg)
       return engine.ui().pauseMenu();

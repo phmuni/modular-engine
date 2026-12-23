@@ -130,8 +130,8 @@ TEST_CASE(nav_link_one_way_disabled_removed_and_moved) {
 }
 
 TEST_CASE(nav_link_end_beside_a_tiles_border_finds_the_ground_past_it) {
-  // The map's tiles meet at x = 0.8; the far ground's strip before that is too thin to keep, so the only ground near the
-  // link's end is the next tile's, where Detour does not look
+  // The map's tiles meet at x = 0.8; the far ground's strip before that is too thin to keep, so the only ground near
+  // the link's end is the next tile's, where Detour does not look
   engine.create("Near", Desc("box").at(-6.5f, -0.5f, 0).size(7, 1, 10).body(BodyType::Static));
   engine.create("Far", Desc("box").at(4, -0.5f, 0).size(8, 1, 10).body(BodyType::Static));
   GameEntity entity = engine.create("Link", Desc().at(-3.5f, 0, 2));
@@ -203,7 +203,8 @@ TEST_CASE(nav_link_climbs_and_drops_between_heights) {
     CHECK(plain.moveTo(glm::vec3(-8, 0, 2)));
   });
   steps.until([agent, plain] { return agent.agentState() == "arrived" && plain.agentState() == "arrived"; },
-              "both are over", 900, [agent, plain] {
+              "both are over", 900,
+              [agent, plain] {
                 CHECK_NEAR(agent.position().y, 3.9f, 0.1f);
                 CHECK_NEAR(plain.position().y, 0.0f, 0.1f);
                 CHECK_NEAR(plain.position().x, -8.0f, 0.6f);
@@ -257,10 +258,11 @@ TEST_CASE(nav_link_manual_is_the_scripts_until_it_says_so) {
     agent.setPosition(glm::vec3(2.2f, 0.95f, 0));
     CHECK(agent.finishNavLink());
   });
-  steps.until([agent] { return agent.agentState() == "arrived"; }, "it goes on from there", 300, [agent, seen] {
-    CHECK_NEAR(agent.position().x, 8.0f, 0.6f);
-    CHECK_EQ(seen->events.size(), size_t(2));
-  });
+  steps.until([agent] { return agent.agentState() == "arrived"; }, "it goes on from there", 300,
+              [agent, seen] {
+                CHECK_NEAR(agent.position().x, 8.0f, 0.6f);
+                CHECK_EQ(seen->events.size(), size_t(2));
+              });
 }
 
 TEST_CASE(nav_link_crossing_survives_stop_teleport_and_a_new_map) {
@@ -300,16 +302,16 @@ TEST_CASE(nav_link_agent_added_after_a_crossing_is_not_moved_by_it) {
   // The crowd gives an agent's place to the next one; the link the first was on must not go with it
   twoFloors(engine);
   linkAcross(engine);
-  GameEntity agent = engine.create("Agent", Desc().at(-5, 0, 0).agent(NavAgent())); // no character: goes where it is put
+  GameEntity agent =
+      engine.create("Agent", Desc().at(-5, 0, 0).agent(NavAgent())); // no character: goes where it is put
   const auto seen = watch(engine);
   auto other = std::make_shared<GameEntity>();
   steps.step(3, [&engine, agent]() mutable {
     CHECK(buildMap(engine));
     CHECK(agent.moveTo(glm::vec3(8, 0, 0)));
   });
-  steps.until([seen] { return seen->events.size() == 1; }, "it jumps", 300, [&engine, other] {
-    *other = engine.create("Other", Desc().at(-9, 0, 3).agent(NavAgent()));
-  });
+  steps.until([seen] { return seen->events.size() == 1; }, "it jumps", 300,
+              [&engine, other] { *other = engine.create("Other", Desc().at(-9, 0, 3).agent(NavAgent())); });
   steps.step(2, [other] { CHECK(other->moveTo(glm::vec3(-9, 0, -3))); });
   const auto last = std::make_shared<float>(-100.0f);
   steps.until(
@@ -335,10 +337,11 @@ TEST_CASE(nav_link_straight_up_is_climbed) {
     CHECK(buildMap(engine));
     CHECK(agent.moveTo(glm::vec3(1.5f, 4, 2)));
   });
-  steps.until([agent] { return agent.agentState() == "arrived"; }, "it is on the deck", 900, [agent, seen] {
-    CHECK_EQ(seen->events.size(), size_t(2));
-    CHECK_NEAR(agent.position().y, 4.9f, 0.1f);
-  });
+  steps.until([agent] { return agent.agentState() == "arrived"; }, "it is on the deck", 900,
+              [agent, seen] {
+                CHECK_EQ(seen->events.size(), size_t(2));
+                CHECK_NEAR(agent.position().y, 4.9f, 0.1f);
+              });
 }
 
 TEST_CASE(nav_link_moved_away_before_it_jumps_plans_again) {
@@ -352,10 +355,11 @@ TEST_CASE(nav_link_moved_away_before_it_jumps_plans_again) {
     CHECK(buildMap(engine));
     CHECK(agent.moveTo(glm::vec3(8, 0, 0)));
   });
-  steps.until([agent] { return agent.position().x > -2.6f; }, "it is about to jump", 300, [agent, seen]() mutable {
-    CHECK(seen->events.empty());
-    agent.setPosition(glm::vec3(-9, 0.9f, 0));
-  });
+  steps.until([agent] { return agent.position().x > -2.6f; }, "it is about to jump", 300,
+              [agent, seen]() mutable {
+                CHECK(seen->events.empty());
+                agent.setPosition(glm::vec3(-9, 0.9f, 0));
+              });
   steps.seconds(2, [agent, seen] { // it walks from there, not through the air
     CHECK(seen->events.empty());
     CHECK(agent.position().x < -6.0f);
@@ -395,14 +399,16 @@ TEST_CASE(nav_link_limp_or_stripped_of_its_agent_in_the_air) {
   twoFloors(engine);
   GameEntity link = linkAcross(engine);
   engine.tryGet<NavLink>(link.id())->duration = 1.0f;
-  GameEntity limp = walker(engine, -4), stripped = engine.create("Stripped", Desc().at(-4, 0.9f, 2).character().agent(NavAgent()));
+  GameEntity limp = walker(engine, -4),
+             stripped = engine.create("Stripped", Desc().at(-4, 0.9f, 2).character().agent(NavAgent()));
   const auto seen = watch(engine);
   steps.step(3, [&engine, limp, stripped]() mutable {
     CHECK(buildMap(engine));
     CHECK(limp.moveTo(glm::vec3(8, 0, 0)));
     CHECK(stripped.moveTo(glm::vec3(8, 0, 2)));
   });
-  steps.until([limp, stripped] { return limp.navLink().valid() && stripped.navLink().valid(); }, "both are in the air", 300,
+  steps.until([limp, stripped] { return limp.navLink().valid() && stripped.navLink().valid(); }, "both are in the air",
+              300,
               [&engine, limp, stripped] {
                 engine.physics().setCharacterEnabled(limp.id(), false); // as a ragdoll does
                 engine.removeComponent<NavAgent>(stripped.id());

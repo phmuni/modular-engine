@@ -13,17 +13,23 @@ enum class SsrQuality { Low, Medium, High }; // 16, 32, 64 ray steps (plus 5 ref
 
 inline int ssrStepCount(SsrQuality quality) {
   switch (quality) {
-  case SsrQuality::Low: return 16;
-  case SsrQuality::High: return 64;
-  default: return 32;
+  case SsrQuality::Low:
+    return 16;
+  case SsrQuality::High:
+    return 64;
+  default:
+    return 32;
   }
 }
 
 inline const char *ssrQualityName(SsrQuality quality) {
   switch (quality) {
-  case SsrQuality::Low: return "low";
-  case SsrQuality::High: return "high";
-  default: return "medium";
+  case SsrQuality::Low:
+    return "low";
+  case SsrQuality::High:
+    return "high";
+  default:
+    return "medium";
   }
 }
 

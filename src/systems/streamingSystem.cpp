@@ -129,8 +129,9 @@ bool parseWorld(const json &file, World &world, std::string &error) {
       return false;
     }
     if (area.unloadDistance <= area.loadDistance) {
-      error = named + "unloadDistance (" + std::to_string(area.unloadDistance) + ") must be greater than loadDistance (" +
-              std::to_string(area.loadDistance) + "), or the area would load and unload at the same spot";
+      error = named + "unloadDistance (" + std::to_string(area.unloadDistance) +
+              ") must be greater than loadDistance (" + std::to_string(area.loadDistance) +
+              "), or the area would load and unload at the same spot";
       return false;
     }
     world.areas.emplace_back(SceneSerializer::sceneKey(area.scene), std::move(area));
@@ -186,7 +187,8 @@ bool validateWorld(const StreamingWorld &world, std::string &error) {
     if (area.load == AreaLoadMode::Distance) {
       // Its own distances (per field), or the top-level ones it inherits
       const float load = (area.ownDistances && area.loadDistance >= 0.0f) ? area.loadDistance : world.loadDistance;
-      const float unload = (area.ownDistances && area.unloadDistance >= 0.0f) ? area.unloadDistance : world.unloadDistance;
+      const float unload =
+          (area.ownDistances && area.unloadDistance >= 0.0f) ? area.unloadDistance : world.unloadDistance;
       if (!std::isfinite(load) || !std::isfinite(unload) || load < 0.0f || unload < 0.0f) {
         error = named + "no loadDistance or unloadDistance (here or at the top of the file)";
         return false;
@@ -265,7 +267,8 @@ bool writeWorldFile(std::string_view path, const StreamingWorld &world, std::str
     if (area.autoBounds)
       text += ", \"autoBounds\": true, \"margin\": " + number(area.margin);
     if (area.ownDistances)
-      text += ", \"loadDistance\": " + number(area.loadDistance) + ", \"unloadDistance\": " + number(area.unloadDistance);
+      text +=
+          ", \"loadDistance\": " + number(area.loadDistance) + ", \"unloadDistance\": " + number(area.unloadDistance);
     text += i + 1 < world.areas.size() ? "},\n" : "}\n";
   }
   text += " ]\n}\n";
@@ -368,7 +371,8 @@ bool StreamingSystem::startFromScene(const SceneWorld &sceneWorld, Entity focus)
     area.max = sa.max;
     area.ownDistances = sa.ownDistances || sa.ownLoadDistance || sa.ownUnloadDistance;
     const bool hasOwnLoad = sa.ownLoadDistance || (sa.ownDistances && !sa.ownUnloadDistance && sa.loadDistance >= 0.0f);
-    const bool hasOwnUnload = sa.ownUnloadDistance || (sa.ownDistances && !sa.ownLoadDistance && sa.unloadDistance >= 0.0f);
+    const bool hasOwnUnload =
+        sa.ownUnloadDistance || (sa.ownDistances && !sa.ownLoadDistance && sa.unloadDistance >= 0.0f);
     area.loadDistance = (hasOwnLoad && sa.loadDistance >= 0.0f) ? sa.loadDistance : sceneWorld.loadDistance;
     area.unloadDistance = (hasOwnUnload && sa.unloadDistance >= 0.0f) ? sa.unloadDistance : sceneWorld.unloadDistance;
     area.autoBounds = sa.autoBounds;
@@ -573,8 +577,7 @@ bool StreamingSystem::setWorld(const StreamingWorld &edited, std::string *error)
   }
   // Keep dynamic script areas (opened via loadSceneAdditive)
   for (const Area &old : m_areas)
-    if (old.dynamic &&
-        std::none_of(areas.begin(), areas.end(), [&](const Area &area) { return area.key == old.key; }))
+    if (old.dynamic && std::none_of(areas.begin(), areas.end(), [&](const Area &area) { return area.key == old.key; }))
       areas.push_back(old);
   m_defaultLoad = next.loadDistance;
   m_defaultUnload = next.unloadDistance;
@@ -585,9 +588,12 @@ bool StreamingSystem::setWorld(const StreamingWorld &edited, std::string *error)
       m_removed.push_back(old);
   }
   // One added back is streamed again, not unloaded
-  m_removed.erase(std::remove_if(m_removed.begin(), m_removed.end(), [&](const Area &removed) {
-    return std::any_of(areas.begin(), areas.end(), [&](const Area &area) { return area.key == removed.key; });
-  }), m_removed.end());
+  m_removed.erase(std::remove_if(m_removed.begin(), m_removed.end(),
+                                 [&](const Area &removed) {
+                                   return std::any_of(areas.begin(), areas.end(),
+                                                      [&](const Area &area) { return area.key == removed.key; });
+                                 }),
+                  m_removed.end());
   m_areas = std::move(areas);
   prunePins();
   for (const std::string &scene : m_always)
@@ -650,7 +656,8 @@ std::vector<StreamingArea> StreamingSystem::areas() const {
   const bool measured = focusPosition(focus);
   for (const Area &area : m_areas) {
     result.push_back(area.info);
-    result.back().distance = (measured && area.info.hasBounds) ? distanceToBox(focus, area.info.min, area.info.max) : -1.0f;
+    result.back().distance =
+        (measured && area.info.hasBounds) ? distanceToBox(focus, area.info.min, area.info.max) : -1.0f;
   }
   return result;
 }
@@ -790,11 +797,10 @@ void StreamingSystem::sync() {
     }
   }
   // Drop dynamic script areas (opened via loadSceneAdditive) once they have unloaded
-  m_areas.erase(std::remove_if(m_areas.begin(), m_areas.end(),
-                               [](const Area &area) {
-                                 return area.dynamic && area.info.state == StreamingState::Unloaded;
-                               }),
-                m_areas.end());
+  m_areas.erase(
+      std::remove_if(m_areas.begin(), m_areas.end(),
+                     [](const Area &area) { return area.dynamic && area.info.state == StreamingState::Unloaded; }),
+      m_areas.end());
   for (const auto &[scene, loaded] : announcements)
     announce(loaded ? m_loaded : m_unloaded, scene, loaded);
 }
@@ -803,17 +809,21 @@ void StreamingSystem::sync() {
 // until it is open, one whose load failed is forgotten. Also while frozen: removing it was an edit, not streaming.
 void StreamingSystem::unloadRemoved() {
   const EntityManager &entities = m_engine.getEntityManager();
-  m_removed.erase(std::remove_if(m_removed.begin(), m_removed.end(), [&](const Area &area) {
-    bool loadWaiting = false;
-    for (const Engine::PendingScene &pending : m_engine.m_pendingScenes)
-      if (SceneSerializer::sceneKey(pending.path) == area.key)
-        loadWaiting = loadWaiting || pending.kind == Engine::PendingScene::Kind::Additive;
-    if (entities.findSceneByKey(area.key) == -1)
-      return !loadWaiting;
-    if (!isProtected(area))
-      m_engine.queueStreamed(Engine::PendingScene::Kind::Unload, area.info.scene, area.info.min, area.info.max);
-    return true;
-  }), m_removed.end());
+  m_removed.erase(std::remove_if(m_removed.begin(), m_removed.end(),
+                                 [&](const Area &area) {
+                                   bool loadWaiting = false;
+                                   for (const Engine::PendingScene &pending : m_engine.m_pendingScenes)
+                                     if (SceneSerializer::sceneKey(pending.path) == area.key)
+                                       loadWaiting =
+                                           loadWaiting || pending.kind == Engine::PendingScene::Kind::Additive;
+                                   if (entities.findSceneByKey(area.key) == -1)
+                                     return !loadWaiting;
+                                   if (!isProtected(area))
+                                     m_engine.queueStreamed(Engine::PendingScene::Kind::Unload, area.info.scene,
+                                                            area.info.min, area.info.max);
+                                   return true;
+                                 }),
+                  m_removed.end());
 }
 
 void StreamingSystem::update(bool frozen) {

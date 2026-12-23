@@ -4,9 +4,9 @@
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
 #include "rendering/resources/pixelUpload.h"
+#include "systems/lightSystem.h"
 #include "systems/resourceSystem.h"
 #include "systems/transformSystem.h"
-#include "systems/lightSystem.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -36,8 +36,8 @@ struct Reader {
     if (!value(count) || count > size / sizeof(T))
       return false;
     v.resize(static_cast<size_t>(count));
-    return count == 0 ||
-           static_cast<bool>(in.read(reinterpret_cast<char *>(v.data()), static_cast<std::streamsize>(count * sizeof(T))));
+    return count == 0 || static_cast<bool>(in.read(reinterpret_cast<char *>(v.data()),
+                                                   static_cast<std::streamsize>(count * sizeof(T))));
   }
 };
 
@@ -73,8 +73,9 @@ GLuint makeArray(int size, int layers) {
 } // namespace
 
 bool LightmapData::valid() const {
-  if (pageSize < 1 || pageSize > kMaxPageSize || pages < 1 || pages > kMaxPages || layersPerPage < 2 || layersPerPage > 7 || flickerLayers < 0 ||
-      flickerLayers > 4 || (layersPerPage - flickerLayers != 2 && layersPerPage - flickerLayers != 3) ||
+  if (pageSize < 1 || pageSize > kMaxPageSize || pages < 1 || pages > kMaxPages || layersPerPage < 2 ||
+      layersPerPage > 7 || flickerLayers < 0 || flickerLayers > 4 ||
+      (layersPerPage - flickerLayers != 2 && layersPerPage - flickerLayers != 3) ||
       texels.size() != layerTexels() * static_cast<size_t>(pages) * layersPerPage)
     return false;
   for (const Surface &surface : surfaces)
@@ -165,8 +166,8 @@ bool readLightmapFile(const std::string &path, LightmapData &data, std::string &
   LightmapData loaded;
   int32_t pageSize = 0, pages = 0, layers = 0, flickerLayers = 0;
   uint32_t count = 0;
-  bool ok = r.value(loaded.hash) && r.value(pageSize) && r.value(pages) && r.value(layers) && (version == 1 || r.value(flickerLayers)) &&
-            r.value(count);
+  bool ok = r.value(loaded.hash) && r.value(pageSize) && r.value(pages) && r.value(layers) &&
+            (version == 1 || r.value(flickerLayers)) && r.value(count);
   loaded.pageSize = pageSize;
   loaded.pages = pages;
   loaded.layersPerPage = layers;
@@ -174,7 +175,8 @@ bool readLightmapFile(const std::string &path, LightmapData &data, std::string &
   for (uint32_t i = 0; ok && i < count; ++i) {
     std::vector<char> name;
     auto uvs = std::make_shared<LightmapUvs>();
-    ok = r.array(name) && r.value(uvs->meshHash) && r.array(uvs->vertices) && r.array(uvs->uvs) && r.array(uvs->indices);
+    ok =
+        r.array(name) && r.value(uvs->meshHash) && r.array(uvs->vertices) && r.array(uvs->uvs) && r.array(uvs->indices);
     loaded.meshes.push_back({std::string(name.begin(), name.end()), std::move(uvs)});
   }
   ok = ok && r.value(count);
@@ -237,7 +239,7 @@ void Lightmaps::update(ComponentManager &componentManager, ResourceSystem &resou
       m_ahead.erase(found);
     }
     if (ahead.read.valid())
-      ahead.file = ahead.read.get(); // waits only if the read has not finished yet
+      ahead.file = ahead.read.get();                   // waits only if the read has not finished yet
     else if (!ahead.file.ok && ahead.file.why.empty()) // not preloaded
       ahead.file = readFile(lightmap.bakedPath);
     if (ahead.file.ok) {
@@ -263,7 +265,8 @@ void Lightmaps::update(ComponentManager &componentManager, ResourceSystem &resou
   }
   for (auto it = m_ahead.begin(); it != m_ahead.end();) {
     Ahead &ahead = it->second;
-    if (!ahead.dropped || (ahead.read.valid() && ahead.read.wait_for(std::chrono::seconds(0)) != std::future_status::ready)) {
+    if (!ahead.dropped ||
+        (ahead.read.valid() && ahead.read.wait_for(std::chrono::seconds(0)) != std::future_status::ready)) {
       ++it; // (one still being read goes when it is done: letting go of it sooner would wait for it)
       continue;
     }
@@ -384,7 +387,8 @@ int Lightmaps::surfaceCount() const {
                                         [](const auto &each) { return each.second.place.w >= 0.0f; }));
 }
 
-Lightmaps::LightState Lightmaps::lightState(const Light &light, const glm::vec3 &position, const glm::vec3 &direction) const {
+Lightmaps::LightState Lightmaps::lightState(const Light &light, const glm::vec3 &position,
+                                            const glm::vec3 &direction) const {
   LightState state;
   if (light.mode == LightMode::Realtime)
     return state;
@@ -417,7 +421,8 @@ void Lightmaps::updateFlickers(ComponentManager &componentManager, float time) {
     static bool warned = false;
     if (!fits && !warned) {
       warned = true;
-      LOG_W("[Lighting] More than %d lights flicker in the open lightmaps: those of entity %d's stay steady", kMostFlickers - 1, entity);
+      LOG_W("[Lighting] More than %d lights flicker in the open lightmaps: those of entity %d's stay steady",
+            kMostFlickers - 1, entity);
     }
   }
   std::fill(std::begin(m_flickers), std::end(m_flickers), 0.0f);

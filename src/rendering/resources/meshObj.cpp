@@ -177,8 +177,8 @@ bool Mesh::parseOBJ(std::string filename, MeshData &data) {
   if (missingNormals) {
     for (size_t i = 0; i + 2 < indices.size(); i += 3) {
       const uint32_t ia = indices[i], ib = indices[i + 1], ic = indices[i + 2];
-      glm::vec3 faceNormal = glm::cross(vertices[ib].position - vertices[ia].position,
-                                        vertices[ic].position - vertices[ia].position);
+      glm::vec3 faceNormal =
+          glm::cross(vertices[ib].position - vertices[ia].position, vertices[ic].position - vertices[ia].position);
       float normalLength = glm::length(faceNormal);
       if (normalLength <= 0.0f)
         continue;

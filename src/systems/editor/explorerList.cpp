@@ -55,8 +55,8 @@ struct EditorUISystem::ExplorerList {
                ComponentManager &componentManager)
       : editor(owner), engine(ownerEngine), systems(systemManager), components(componentManager),
         transforms(systemManager.getSystem<TransformSystem>()), serializer(systemManager.getSystem<SceneSerializer>()),
-        entities(ownerEngine.getEntityManager()), testing(ownerEngine.isTesting()),
-        scroll(owner.m_scrollToSelection), all(entities.entities().begin(), entities.entities().end()),
+        entities(ownerEngine.getEntityManager()), testing(ownerEngine.isTesting()), scroll(owner.m_scrollToSelection),
+        all(entities.entities().begin(), entities.entities().end()),
         shadowSun(systemManager.getSystem<LightSystem>().shadowSun(componentManager, &entities)),
         usedSky(findSceneSkyEntity(componentManager, &entities, true)) {
     std::sort(all.begin(), all.end());
@@ -522,8 +522,8 @@ void EditorUISystem::ExplorerList::drawScriptScene(const Scene &active, const Sc
   const std::string id = std::to_string(other.id);
   const std::string label = "Area: " + stemOf(other.path) + "   script   [loaded]" +
                             (engine.isSceneDirty(other.path) ? " *" : "") + "###dynArea" + id;
-  const bool open = ImGui::TreeNodeEx(
-      label.c_str(), kRow | (editor.m_selectedSceneId == other.id ? ImGuiTreeNodeFlags_Selected : 0));
+  const bool open =
+      ImGui::TreeNodeEx(label.c_str(), kRow | (editor.m_selectedSceneId == other.id ? ImGuiTreeNodeFlags_Selected : 0));
   if (rowClicked())
     editor.selectScene(other.id);
   if (ImGui::BeginPopupContextItem(("##dynAreaCtx" + id).c_str())) {

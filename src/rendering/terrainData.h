@@ -1,5 +1,6 @@
 #pragma once
-// The heights and the paint of a Terrain, its file, and questions about the ground. No GL; any thread that has it alone.
+// The heights and the paint of a Terrain, its file, and questions about the ground. No GL; any thread that has it
+// alone.
 
 #include <cstdint>
 #include <glm/glm.hpp>
@@ -16,9 +17,9 @@ struct TerrainData {
 
   explicit TerrainData(int samplesPerSide = 257);
 
-  int samples;                        // along each side: a power of two, plus one
-  std::vector<uint16_t> heights;      // by row (z), then x; kFlat + meters / Terrain::height * 65535
-  std::vector<glm::u8vec4> weights;   // how much of each layer, adding up to 255
+  int samples;                      // along each side: a power of two, plus one
+  std::vector<uint16_t> heights;    // by row (z), then x; kFlat + meters / Terrain::height * 65535
+  std::vector<glm::u8vec4> weights; // how much of each layer, adding up to 255
 
   // Changes: each has a number of its own, so whoever holds a copy (the GPU, the physics) knows that it is old. The
   // last one's place, for those that have the one before.

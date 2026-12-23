@@ -40,7 +40,8 @@ public:
   }
   // Waits until `condition` holds (checked each frame, from the frame after the previous step), then runs `action`; a
   // failure if that takes more than `maxFrames`
-  void until(std::function<bool()> condition, std::string description, int maxFrames, std::function<void()> action = {}) {
+  void until(std::function<bool()> condition, std::string description, int maxFrames,
+             std::function<void()> action = {}) {
     m_steps.push_back({maxFrames, std::move(action), std::move(condition), std::move(description)});
   }
   // Runs the steps that are due this frame; true once there are none left
@@ -121,39 +122,39 @@ bool saveWholeScene(Engine &engine, const std::string &path);
 
 // A test case: TEST_CASE(name) { ...runs in setup; use steps.step(...) for what comes later... }. `engine` and `steps`
 // are the parameters.
-#define TEST_CASE(name)                                                                                              \
-  static void name(Engine &engine, testing::Steps &steps);                                                           \
-  static testing::Registrar registrar_##name(#name, name);                                                           \
+#define TEST_CASE(name)                                                                                                \
+  static void name(Engine &engine, testing::Steps &steps);                                                             \
+  static testing::Registrar registrar_##name(#name, name);                                                             \
   static void name([[maybe_unused]] Engine &engine, [[maybe_unused]] testing::Steps &steps)
 
-#define STARTUP(name)                                                                                                \
-  static void startup_##name(Engine &, SaveData &);                                                                  \
-  static testing::StartupRegistrar startupRegistrar_##name(#name, startup_##name);                                   \
+#define STARTUP(name)                                                                                                  \
+  static void startup_##name(Engine &, SaveData &);                                                                    \
+  static testing::StartupRegistrar startupRegistrar_##name(#name, startup_##name);                                     \
   static void startup_##name([[maybe_unused]] Engine &engine, [[maybe_unused]] SaveData &save)
 
-#define CHECK(condition)                                                                                             \
-  do {                                                                                                               \
-    if (!(condition))                                                                                                \
-      testing::fail(__FILE__, __LINE__, "CHECK(" #condition ") is false");                                          \
+#define CHECK(condition)                                                                                               \
+  do {                                                                                                                 \
+    if (!(condition))                                                                                                  \
+      testing::fail(__FILE__, __LINE__, "CHECK(" #condition ") is false");                                             \
   } while (0)
 
-#define CHECK_EQ(actual, expected)                                                                                   \
-  do {                                                                                                               \
-    /* copies: a reference to a member of a temporary (track(...)->gain) would dangle */                         \
-    const auto actualValue = (actual);                                                                               \
-    const auto expectedValue = (expected);                                                                           \
-    if (!(actualValue == expectedValue))                                                                             \
-      testing::fail(__FILE__, __LINE__,                                                                              \
-                    #actual " is " + testing::show(actualValue) + ", expected " + testing::show(expectedValue));     \
+#define CHECK_EQ(actual, expected)                                                                                     \
+  do {                                                                                                                 \
+    /* copies: a reference to a member of a temporary (track(...)->gain) would dangle */                               \
+    const auto actualValue = (actual);                                                                                 \
+    const auto expectedValue = (expected);                                                                             \
+    if (!(actualValue == expectedValue))                                                                               \
+      testing::fail(__FILE__, __LINE__,                                                                                \
+                    #actual " is " + testing::show(actualValue) + ", expected " + testing::show(expectedValue));       \
   } while (0)
 
 // Floats and vec3s, within `epsilon`
-#define CHECK_NEAR(actual, expected, epsilon)                                                                        \
-  do {                                                                                                               \
-    const auto actualValue = (actual);                                                                               \
-    const auto expectedValue = (expected);                                                                           \
+#define CHECK_NEAR(actual, expected, epsilon)                                                                          \
+  do {                                                                                                                 \
+    const auto actualValue = (actual);                                                                                 \
+    const auto expectedValue = (expected);                                                                             \
     if (!testing::isNear(actualValue, expectedValue, (epsilon)))                                                       \
-      testing::fail(__FILE__, __LINE__,                                                                              \
-                    #actual " is " + testing::show(actualValue) + ", expected " + testing::show(expectedValue) +     \
-                        " (within " + testing::show(epsilon) + ")");                                                 \
+      testing::fail(__FILE__, __LINE__,                                                                                \
+                    #actual " is " + testing::show(actualValue) + ", expected " + testing::show(expectedValue) +       \
+                        " (within " + testing::show(epsilon) + ")");                                                   \
   } while (0)

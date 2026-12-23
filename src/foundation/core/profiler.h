@@ -7,8 +7,9 @@
 // time and a pass inside a pass (the shadows around their cascades) would be forbidden; with timestamps a scope costs
 // two queries and nests freely. macOS's OpenGL reports 0 bits for timestamps, so there each scope is timed with
 // GL_TIME_ELAPSED instead: a scope's query is paused while a scope inside it runs (and resumed after), so a scope's
-// own time is the sum of its pieces and its row adds the scopes inside it to read like the timestamp kind. Results are read a few frames later from a ring of query sets, so the CPU never waits for the GPU: a
-// frame whose queries are not ready when its slot is needed again simply has no GPU numbers.
+// own time is the sum of its pieces and its row adds the scopes inside it to read like the timestamp kind. Results are
+// read a few frames later from a ring of query sets, so the CPU never waits for the GPU: a frame whose queries are not
+// ready when its slot is needed again simply has no GPU numbers.
 //
 // A GPU number is the time the GPU took from reaching the scope's first command to finishing its last one. Passes
 // that the GPU runs while it waits for the CPU to submit the next one therefore include that wait (the frame's own
@@ -25,12 +26,12 @@
 #include <vector>
 
 struct ProfileEntry {
-  std::string name;  // the scope's own name
-  std::string path;  // names from the top, "frame/render/opaque"
-  int depth = 0;     // 0 for the top of the tree
-  double cpuMs = 0.0;    // moving average over recent frames (see Profiler::entries)
-  double cpuMax = 0.0;   // worst of the last kWindow frames
-  double gpuMs = -1.0;   // < 0: no GPU time (not a GPU scope, or the driver has no timer queries)
+  std::string name;    // the scope's own name
+  std::string path;    // names from the top, "frame/render/opaque"
+  int depth = 0;       // 0 for the top of the tree
+  double cpuMs = 0.0;  // moving average over recent frames (see Profiler::entries)
+  double cpuMax = 0.0; // worst of the last kWindow frames
+  double gpuMs = -1.0; // < 0: no GPU time (not a GPU scope, or the driver has no timer queries)
   double gpuMax = -1.0;
   bool hasGpu() const { return gpuMs >= 0.0; }
 };
@@ -44,10 +45,11 @@ struct ProfileFrame {
 
 class Profiler {
 public:
-  static constexpr int kWindow = 120;    // frames the maximum looks back over
-  static constexpr int kHistory = 512;   // frames kept for the graph
-  static constexpr int kSlots = 4;       // frames of GPU queries in flight
-  static constexpr int kMaxQueries = 512; // GL queries per frame (two per scope, or one per piece of one); the rest are CPU only
+  static constexpr int kWindow = 120;  // frames the maximum looks back over
+  static constexpr int kHistory = 512; // frames kept for the graph
+  static constexpr int kSlots = 4;     // frames of GPU queries in flight
+  static constexpr int kMaxQueries =
+      512; // GL queries per frame (two per scope, or one per piece of one); the rest are CPU only
   static constexpr double kSmoothing = 0.08; // weight of the newest frame in the moving average
 
   // `gpu` false never touches OpenGL (tests with no use for it)
@@ -165,7 +167,6 @@ private:
   std::array<ProfileFrame, kHistory> m_history{};
   std::array<Slot, kSlots> m_slots;
   int m_slot = -1; // the slot this frame's GPU scopes go into; -1 when none was free
-
 };
 
 inline Profiler g_profiler{true};

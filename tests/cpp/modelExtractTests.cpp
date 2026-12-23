@@ -1,5 +1,6 @@
 // Phase 4 tests: extracting a model's materials and embedded textures into files, the `.import.json` link file,
-// switching loaded instances, re-running Extract without overwriting, name-fallback matching, and OBJ external textures.
+// switching loaded instances, re-running Extract without overwriting, name-fallback matching, and OBJ external
+// textures.
 
 #include "components/model.h"
 #include "describe.h"
@@ -54,9 +55,8 @@ std::string twoPartObj(const std::string &tempName, const std::string &texFile =
     mtl += "map_Kd " + texFile + "\n";
   mtl += "newmtl blue\nKd 0 0 1\n";
   writeFile(dir + "/two.mtl", mtl);
-  writeFile(dir + "/two.obj",
-            "mtllib two.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 2 0 0\nv 3 0 0\nv 2 1 0\nvn 0 0 1\n"
-            "o first\nusemtl red\nf 1//1 2//1 3//1\no second\nusemtl blue\nf 4//1 5//1 6//1\n");
+  writeFile(dir + "/two.obj", "mtllib two.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 2 0 0\nv 3 0 0\nv 2 1 0\nvn 0 0 1\n"
+                              "o first\nusemtl red\nf 1//1 2//1 3//1\no second\nusemtl blue\nf 4//1 5//1 6//1\n");
   return dir + "/two.obj";
 }
 } // namespace
@@ -216,10 +216,9 @@ TEST_CASE(model_import_matches_by_name_when_the_index_moved) {
   // "missing" (no match)
   const std::string customMat = PathUtils::normalizeSeparators((dir / "custom_blue.mat.json").string());
   writeFile(customMat, R"({"format":"keep-material","version":1,"roughness":0.17})");
-  writeFile(obj + ".import.json",
-            std::string(R"({"format":"keep-model-import","version":1,"materials":[)") +
-                R"({"index":0,"name":"blue","file":")" + customMat + R"("},)" +
-                R"({"index":1,"name":"missing","file":")" + customMat + R"("}]})");
+  writeFile(obj + ".import.json", std::string(R"({"format":"keep-model-import","version":1,"materials":[)") +
+                                      R"({"index":0,"name":"blue","file":")" + customMat + R"("},)" +
+                                      R"({"index":1,"name":"missing","file":")" + customMat + R"("}]})");
 
   GameEntity entity = engine.create("Reordered", Desc(obj));
   // Part 0 ("red") was not matched -> keeps original red diffuse color and no source file
@@ -236,9 +235,8 @@ TEST_CASE(extract_after_a_reorder_does_not_link_a_material_twice) {
   // "blue" is linked by name at the index it had before the model was re-exported
   const std::string customMat = PathUtils::normalizeSeparators((dir / "custom_blue.mat.json").string());
   writeFile(customMat, R"({"format":"keep-material","version":1,"roughness":0.17})");
-  writeFile(obj + ".import.json",
-            std::string(R"({"format":"keep-model-import","version":1,"materials":[)") +
-                R"({"index":0,"name":"blue","file":")" + customMat + R"("}]})");
+  writeFile(obj + ".import.json", std::string(R"({"format":"keep-model-import","version":1,"materials":[)") +
+                                      R"({"index":0,"name":"blue","file":")" + customMat + R"("}]})");
 
   extractModel(resourcesOf(engine), obj);
   const auto entries = readModelImport(obj);
@@ -261,9 +259,8 @@ TEST_CASE(extract_obj_with_external_texture) {
   fs::copy_file(texSrc, texDst, fs::copy_options::overwrite_existing);
 
   writeFile(dir + "/two.mtl", "newmtl red\nKd 1 0 0\nmap_Kd albedo.png\nnewmtl blue\nKd 0 0 1\n");
-  writeFile(dir + "/two.obj",
-            "mtllib two.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 2 0 0\nv 3 0 0\nv 2 1 0\nvn 0 0 1\n"
-            "o first\nusemtl red\nf 1//1 2//1 3//1\no second\nusemtl blue\nf 4//1 5//1 6//1\n");
+  writeFile(dir + "/two.obj", "mtllib two.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 2 0 0\nv 3 0 0\nv 2 1 0\nvn 0 0 1\n"
+                              "o first\nusemtl red\nf 1//1 2//1 3//1\no second\nusemtl blue\nf 4//1 5//1 6//1\n");
   const std::string obj = dir + "/two.obj";
 
   const ExtractResult res = extractModel(resourcesOf(engine), obj);

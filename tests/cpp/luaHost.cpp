@@ -36,7 +36,8 @@ protected:
       return;
     }
     // Absolute, so it is found from any folder (a relative path would be taken as relative to assets/)
-    if (!engine.scripts().runGameScript(std::filesystem::absolute(m_path).string()) && !engine.scripts().getLastError().empty())
+    if (!engine.scripts().runGameScript(std::filesystem::absolute(m_path).string()) &&
+        !engine.scripts().getLastError().empty())
       noticeError(engine);
   }
 

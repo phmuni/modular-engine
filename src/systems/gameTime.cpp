@@ -59,8 +59,7 @@ void GameTime::tick(float deltaTime) {
       it->remaining += it->interval; // a long frame catches up one run per frame, not all at once
       if (it->remaining <= 0.0f)
         it->remaining = it->interval;
-    }
-    else
+    } else
       m_timers.erase(it);
     action();
   }

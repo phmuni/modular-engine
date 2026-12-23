@@ -317,7 +317,9 @@ std::vector<TextureSet> matchTextureSet(const std::vector<std::string> &paths) {
       return false;
     };
     switch (m.slot) {
-    case TextureSetSlot::Diffuse: assign(set.diffuse); break;
+    case TextureSetSlot::Diffuse:
+      assign(set.diffuse);
+      break;
     case TextureSetSlot::NormalGL:
       if (assign(set.normal))
         set.normalIsDirectX = false;
@@ -334,13 +336,26 @@ std::vector<TextureSet> matchTextureSet(const std::vector<std::string> &paths) {
       if (assign(set.roughness))
         set.roughnessIsGloss = true;
       break;
-    case TextureSetSlot::Metallic: assign(set.metallic); break;
-    case TextureSetSlot::Occlusion: assign(set.occlusion); break;
-    case TextureSetSlot::Orm: assign(set.orm); break;
-    case TextureSetSlot::Emission: assign(set.emission); break;
-    case TextureSetSlot::Height: assign(set.height); break;
-    case TextureSetSlot::Ignored: set.ignored.push_back(path); break;
-    case TextureSetSlot::None: break;
+    case TextureSetSlot::Metallic:
+      assign(set.metallic);
+      break;
+    case TextureSetSlot::Occlusion:
+      assign(set.occlusion);
+      break;
+    case TextureSetSlot::Orm:
+      assign(set.orm);
+      break;
+    case TextureSetSlot::Emission:
+      assign(set.emission);
+      break;
+    case TextureSetSlot::Height:
+      assign(set.height);
+      break;
+    case TextureSetSlot::Ignored:
+      set.ignored.push_back(path);
+      break;
+    case TextureSetSlot::None:
+      break;
     }
   }
 
@@ -390,7 +405,8 @@ std::string packMetallicRoughness(const std::string &roughnessPath, bool isGloss
       *reused = true;
     return outputPath;
   }
-  if ((!roughnessPath.empty() && !withinSizeCap(roughnessPath)) || (!metallicPath.empty() && !withinSizeCap(metallicPath)))
+  if ((!roughnessPath.empty() && !withinSizeCap(roughnessPath)) ||
+      (!metallicPath.empty() && !withinSizeCap(metallicPath)))
     return {};
 
   stbi_set_flip_vertically_on_load_thread(0);
@@ -545,8 +561,7 @@ PreparedTextureSet prepareTextureSet(const TextureSet &set) {
                                   ? fs::path(set.folder)
                                   : fs::path(!set.roughness.empty() ? set.roughness : set.metallic).parent_path();
       const std::string mrPath = PathUtils::normalizeSeparators((folder / (stem + "_mr.png")).string());
-      const std::string packed =
-          packMetallicRoughness(set.roughness, set.roughnessIsGloss, set.metallic, mrPath);
+      const std::string packed = packMetallicRoughness(set.roughness, set.roughnessIsGloss, set.metallic, mrPath);
       if (!packed.empty()) {
         out.metallicRoughness = packed;
         out.packedMetallicRoughness = true;
@@ -563,7 +578,8 @@ PreparedTextureSet prepareTextureSet(const TextureSet &set) {
   return out;
 }
 
-void applyPreparedTextureSet(ResourceSystem &resources, Entity entity, int submesh, const PreparedTextureSet &prepared) {
+void applyPreparedTextureSet(ResourceSystem &resources, Entity entity, int submesh,
+                             const PreparedTextureSet &prepared) {
   // Roughness and metallic values set for a metallic-roughness map being cleared (1 and 1 when it was packed or an ORM)
   // go back to a plain material's 0.5 and 0, or a part would turn fully metallic; values set by hand on a part that
   // had no such map are kept
@@ -573,12 +589,9 @@ void applyPreparedTextureSet(ResourceSystem &resources, Entity entity, int subme
     resetFactors = current && !Material::isDefaultTexture(current->getMetallicRoughness());
   }
   const std::pair<TextureSlot, const std::string *> slots[] = {
-      {TextureSlot::Diffuse, &prepared.diffuse},
-      {TextureSlot::Normal, &prepared.normal},
-      {TextureSlot::Emission, &prepared.emission},
-      {TextureSlot::MetallicRoughness, &prepared.metallicRoughness},
-      {TextureSlot::Occlusion, &prepared.occlusion},
-      {TextureSlot::Height, &prepared.height}};
+      {TextureSlot::Diffuse, &prepared.diffuse},     {TextureSlot::Normal, &prepared.normal},
+      {TextureSlot::Emission, &prepared.emission},   {TextureSlot::MetallicRoughness, &prepared.metallicRoughness},
+      {TextureSlot::Occlusion, &prepared.occlusion}, {TextureSlot::Height, &prepared.height}};
   for (const auto &[slot, path] : slots) {
     if (!path->empty())
       resources.setTexture(entity, submesh, slot, *path);
@@ -702,13 +715,12 @@ std::string copyTextureIntoAssets(const std::string &path, const std::string &su
 
 TextureSet copyTextureSetIntoAssets(const TextureSet &set) {
   TextureSet out = set;
-  const std::string sub =
-      !set.name.empty() ? set.name : fs::path(set.folder).filename().string();
-  for (std::string *path : {&out.diffuse, &out.normal, &out.roughness, &out.metallic, &out.occlusion, &out.orm,
-                            &out.emission, &out.height})
+  const std::string sub = !set.name.empty() ? set.name : fs::path(set.folder).filename().string();
+  for (std::string *path :
+       {&out.diffuse, &out.normal, &out.roughness, &out.metallic, &out.occlusion, &out.orm, &out.emission, &out.height})
     *path = copyTextureIntoAssets(*path, sub);
-  for (const std::string *path : {&out.diffuse, &out.normal, &out.roughness, &out.metallic, &out.occlusion, &out.orm,
-                                  &out.emission, &out.height})
+  for (const std::string *path :
+       {&out.diffuse, &out.normal, &out.roughness, &out.metallic, &out.occlusion, &out.orm, &out.emission, &out.height})
     if (!path->empty()) {
       out.folder = PathUtils::normalizeSeparators(fs::path(*path).parent_path().string());
       break;

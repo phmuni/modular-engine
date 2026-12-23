@@ -111,8 +111,8 @@ GLuint Shader::compileShaderSource(GLenum type, const char *filename, const std:
     std::vector<char> log(logLength);
     glGetShaderInfoLog(shader, logLength, nullptr, log.data());
     if (injected)
-      LOG_E("[Shader] Compilation error in %s (\"1:N\" in the messages is line N of %s):\n%s", filename,
-            label.c_str(), log.data());
+      LOG_E("[Shader] Compilation error in %s (\"1:N\" in the messages is line N of %s):\n%s", filename, label.c_str(),
+            log.data());
     else
       LOG_E("[Shader] Compilation error in %s:\n%s", filename, log.data());
     glDeleteShader(shader);
@@ -243,8 +243,7 @@ bool Shader::supportsInstancing() const {
   return m_instancingSupport == 1;
 }
 
-void Shader::setTex(std::string_view name, GLuint textureID, int textureUnit, GLenum target,
-                    bool warnIfMissing) const {
+void Shader::setTex(std::string_view name, GLuint textureID, int textureUnit, GLenum target, bool warnIfMissing) const {
   glActiveTexture(GL_TEXTURE0 + textureUnit);
   glBindTexture(target, textureID);
   GLint loc = getUniformLocation(name);

@@ -10,12 +10,12 @@
 #include "components/characterController.h"
 #include "components/hidden.h"
 #include "components/light.h"
-#include "components/particleEmitter.h"
-#include "components/trail.h"
 #include "components/model.h"
 #include "components/name.h"
+#include "components/particleEmitter.h"
 #include "components/rigidBody.h"
 #include "components/script.h"
+#include "components/trail.h"
 #include "components/transform.h"
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
@@ -36,10 +36,10 @@
 #include <limits>
 #include <map>
 #include <memory>
-#include <stdexcept>
-#include <optional>
-#include <tuple>
 #include <nlohmann/json.hpp>
+#include <optional>
+#include <stdexcept>
+#include <tuple>
 #include <unordered_map>
 #include <variant>
 #include <vector>
@@ -53,6 +53,7 @@ template <typename Component, typename Value> auto field(Value Component::*membe
 } // namespace
 
 void LuaBindings::bindMath() {
+  // clang-format off: a name and what it is on each line
   lua.new_usertype<glm::vec3>(
       "vec3",
       sol::call_constructor,
@@ -84,46 +85,43 @@ void LuaBindings::bindMath() {
       "cross", [](const glm::vec3 &a, const glm::vec3 &b) { return glm::cross(a, b); },
       "distance", [](const glm::vec3 &a, const glm::vec3 &b) { return glm::distance(a, b); },
       "lerp", [](const glm::vec3 &a, const glm::vec3 &b, float t) { return glm::mix(a, b, t); });
+  // clang-format on
 
   // The components an entity hands out (entity.transform, .light, .particles) are ComponentRef handles that find the
   // component again at every field read or write (see luaBindings.h): `field` is a plain member of the component.
   // Vectors read as copies, as entity.position does: assign the whole vec3 to change one.
   lua.new_usertype<ComponentRef<Transform>>("Transform", sol::no_constructor, "position", field(&Transform::position),
-                                            "rotation", field(&Transform::rotation), "scale",
-                                            field(&Transform::scale));
+                                            "rotation", field(&Transform::rotation), "scale", field(&Transform::scale));
   static constexpr const char *kFlickers[] = {"none", "torch", "pulse", "faulty", "script"}; // as LightFlicker
-  lua.new_usertype<ComponentRef<Light>>("Light", sol::no_constructor, "color", field(&Light::color), "intensity",
-                                        field(&Light::intensity), "range", field(&Light::range), "mode",
-                                        sol::property(
-                                            [](const ComponentRef<Light> &light) {
-                                              const LightMode mode = light.get().mode;
-                                              return mode == LightMode::Mixed   ? "mixed"
-                                                     : mode == LightMode::Baked ? "baked"
-                                                                                : "realtime";
-                                            },
-                                            [](const ComponentRef<Light> &light, const std::string &mode) {
-                                              if (mode != "mixed" && mode != "realtime" && mode != "baked")
-                                                throw sol::error("light.mode is \"realtime\", \"mixed\" or \"baked\"");
-                                              light.get().mode = mode == "mixed"   ? LightMode::Mixed
-                                                                 : mode == "baked" ? LightMode::Baked
-                                                                                   : LightMode::Realtime;
-                                            }),
-                                        "flicker",
-                                        sol::property(
-                                            [](const ComponentRef<Light> &light) {
-                                              return kFlickers[static_cast<size_t>(light.get().flicker)];
-                                            },
-                                            [](const ComponentRef<Light> &light, const std::string &flicker) {
-                                              for (size_t i = 0; i < std::size(kFlickers); ++i)
-                                                if (flicker == kFlickers[i]) {
-                                                  light.get().flicker = static_cast<LightFlicker>(i);
-                                                  return;
-                                                }
-                                              throw sol::error("light.flicker is \"none\", \"torch\", \"pulse\", "
-                                                               "\"faulty\" or \"script\"");
-                                            }),
-                                        "flickerSpeed", field(&Light::flickerSpeed), "flickerAmount",
-                                        field(&Light::flickerAmount), "dimmer", field(&Light::dimmer));
+  lua.new_usertype<ComponentRef<Light>>(
+      "Light", sol::no_constructor, "color", field(&Light::color), "intensity", field(&Light::intensity), "range",
+      field(&Light::range), "mode",
+      sol::property(
+          [](const ComponentRef<Light> &light) {
+            const LightMode mode = light.get().mode;
+            return mode == LightMode::Mixed ? "mixed" : mode == LightMode::Baked ? "baked" : "realtime";
+          },
+          [](const ComponentRef<Light> &light, const std::string &mode) {
+            if (mode != "mixed" && mode != "realtime" && mode != "baked")
+              throw sol::error("light.mode is \"realtime\", \"mixed\" or \"baked\"");
+            light.get().mode = mode == "mixed"   ? LightMode::Mixed
+                               : mode == "baked" ? LightMode::Baked
+                                                 : LightMode::Realtime;
+          }),
+      "flicker",
+      sol::property(
+          [](const ComponentRef<Light> &light) { return kFlickers[static_cast<size_t>(light.get().flicker)]; },
+          [](const ComponentRef<Light> &light, const std::string &flicker) {
+            for (size_t i = 0; i < std::size(kFlickers); ++i)
+              if (flicker == kFlickers[i]) {
+                light.get().flicker = static_cast<LightFlicker>(i);
+                return;
+              }
+            throw sol::error("light.flicker is \"none\", \"torch\", \"pulse\", "
+                             "\"faulty\" or \"script\"");
+          }),
+      "flickerSpeed", field(&Light::flickerSpeed), "flickerAmount", field(&Light::flickerAmount), "dimmer",
+      field(&Light::dimmer));
 
   // The ParticleEmitter of an entity (entity.particles). Colors are a vec3 and an alpha apart, like the other colors
   // in Lua, so setting `startColor` keeps the alpha the file gave it.
@@ -175,10 +173,9 @@ void LuaBindings::bindMath() {
   // The Trail of an entity (entity.trail), its colors like the emitter's
   using Ribbon = ComponentRef<Trail>;
   const auto trailRgb = [](glm::vec4 Trail::*member) {
-    return sol::property([member](const Ribbon &t) { return glm::vec3(t.get().*member); },
-                         [member](const Ribbon &t, const glm::vec3 &color) {
-                           t.get().*member = glm::vec4(color, (t.get().*member).a);
-                         });
+    return sol::property(
+        [member](const Ribbon &t) { return glm::vec3(t.get().*member); },
+        [member](const Ribbon &t, const glm::vec3 &color) { t.get().*member = glm::vec4(color, (t.get().*member).a); });
   };
   const auto trailAlpha = [](glm::vec4 Trail::*member) {
     return sol::property([member](const Ribbon &t) { return (t.get().*member).a; },

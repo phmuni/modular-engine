@@ -54,8 +54,7 @@ public:
   void onPlayStopped(Engine &engine) override { createWorld(engine); }
 
   void update(Engine &engine, float deltaTime) override {
-    engine.getComponentManager().forEachComponent<Spinner>([&](Entity entity, Spinner &spinner) {
-      engine.get<Transform>(entity).rotation += spinner.speed * deltaTime;
-    });
+    engine.getComponentManager().forEachComponent<Spinner>(
+        [&](Entity entity, Spinner &spinner) { engine.get<Transform>(entity).rotation += spinner.speed * deltaTime; });
   }
 };

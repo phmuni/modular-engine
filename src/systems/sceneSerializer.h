@@ -12,10 +12,10 @@
 #include "foundation/ecs/systemManager.h"
 #include "rendering/resources/decodedImage.h"
 #include "systems/prefabFileEdit.h"
-#include <memory>
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <memory>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
@@ -198,7 +198,7 @@ public:
   // What a scene file already read (see read) needs, to get it ready ahead of loading it. Reads the material files it
   // names, not the rest; runs on any thread.
   struct Needs {
-    std::vector<std::string> models; // resolved paths
+    std::vector<std::string> models;                                   // resolved paths
     using Textures = std::vector<std::pair<std::string, TextureKind>>; // resolved paths, as they are to be read
     Textures textures;                                                 // set by the scene itself
     std::vector<std::pair<std::string, Textures>> materials;           // material files (as named) and their textures
@@ -242,7 +242,7 @@ private:
   nlohmann::json m_baseLayers;      // the layers before the last scene merged its own (CollisionLayers::toJson)
   bool m_sceneLayersMerged = false; // the last load merged some, so they are in effect until the layers change
   uint32_t m_sceneLayersVersion = 0;
-  std::vector<std::pair<std::string, json>> m_sceneLayers; // what each open place scene merged, by scene key
+  std::vector<std::pair<std::string, json>> m_sceneLayers;  // what each open place scene merged, by scene key
   std::optional<std::pair<std::string, json>> m_gameLayers; // what the Game layer merged (survives loadScene)
   // `additive`: on top of the layers in effect (those of the scenes already open), not on the base
   void mergeSceneLayers(const json &scene, const std::string &key, bool additive, bool isGame = false);
@@ -286,7 +286,7 @@ private:
   void noteFileBefore(const std::string &resolvedPath) const;
   // The overrides read from a scene file, by entity, until load() has brought the instances up to date
   std::vector<std::pair<Entity, json>> m_loadedOverrides;
-  int m_creatingEntities = 0; // createEntities is running
+  int m_creatingEntities = 0;                                    // createEntities is running
   std::unordered_map<std::string, std::string> m_resolvedModels; // model path in the file -> on disk, while it runs
 
   // Files whose parts are out of date (an inner file changed): filled again when next asked for

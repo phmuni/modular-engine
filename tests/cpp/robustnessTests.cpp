@@ -4,36 +4,36 @@
 #include "components/camera.h"
 #include "components/light.h"
 #include "components/model.h"
-#include "components/script.h"
 #include "components/particleEmitter.h"
 #include "components/rigidBody.h"
+#include "components/script.h"
 #include "describe.h"
 #include "foundation/core/engine.h"
 #include "foundation/core/fileCache.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/textureUploader.h"
+#include "systems/audioSystem.h"
 #include "systems/cameraSystem.h"
+#include "systems/editor/scatterBrush.h"
 #include "systems/editorUISystem.h"
+#include "systems/gameProgress.h"
+#include "systems/inputSystem.h"
 #include "systems/lightSystem.h"
 #include "systems/physicsSystem.h"
 #include "systems/playerSettings.h"
 #include "systems/renderSystem.h"
-#include "systems/timeSystem.h"
-#include "systems/audioSystem.h"
-#include "systems/editor/scatterBrush.h"
-#include "systems/gameProgress.h"
-#include "systems/inputSystem.h"
 #include "systems/saveData.h"
 #include "systems/stateSystem.h"
+#include "systems/timeSystem.h"
 #include "testing.h"
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <cmath>
 #include <cstring>
-#include <stdexcept>
 #include <filesystem>
 #include <fstream>
+#include <stdexcept>
 #include <vector>
 
 namespace {
@@ -192,8 +192,10 @@ TEST_CASE(editor_selection_lets_go_of_an_entity_the_game_destroyed) {
 }
 
 TEST_CASE(glb_triangles_with_indices_past_the_vertices_are_dropped) {
-  const std::string path = writeGlb("indices.glb", std::string(R"({"asset": {"version": "2.0"}, "scene": 0,
-    "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}], )") + kTriangleMesh + ", " + kTriangleAccessors + "}",
+  const std::string path = writeGlb("indices.glb",
+                                    std::string(R"({"asset": {"version": "2.0"}, "scene": 0,
+    "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}], )") +
+                                        kTriangleMesh + ", " + kTriangleAccessors + "}",
                                     triangleBytes());
   const MeshData data = Mesh::parse(path);
   forgetCachedMesh(path);
@@ -217,9 +219,10 @@ TEST_CASE(glb_positions_counted_past_their_buffer_give_no_mesh) {
 }
 
 TEST_CASE(glb_nodes_in_a_cycle_load_once) {
-  const std::string path = writeGlb("cycle.glb", std::string(R"({"asset": {"version": "2.0"}, "scene": 0,
-    "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0, "children": [1]}, {"children": [0]}], )") + kTriangleMesh +
-                                                  ", " + kTriangleAccessors + "}",
+  const std::string path = writeGlb("cycle.glb",
+                                    std::string(R"({"asset": {"version": "2.0"}, "scene": 0,
+    "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0, "children": [1]}, {"children": [0]}], )") +
+                                        kTriangleMesh + ", " + kTriangleAccessors + "}",
                                     triangleBytes());
   const MeshData data = Mesh::parse(path);
   forgetCachedMesh(path);
@@ -261,8 +264,10 @@ TEST_CASE(glb_skin_joints_that_do_not_exist_move_nothing) {
 }
 
 TEST_CASE(mesh_cache_entry_with_an_index_past_the_vertices_is_parsed_again) {
-  const std::string path = writeGlb("cached.glb", std::string(R"({"asset": {"version": "2.0"}, "scene": 0,
-    "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}], )") + kTriangleMesh + ", " + kTriangleAccessors + "}",
+  const std::string path = writeGlb("cached.glb",
+                                    std::string(R"({"asset": {"version": "2.0"}, "scene": 0,
+    "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}], )") +
+                                        kTriangleMesh + ", " + kTriangleAccessors + "}",
                                     triangleBytes());
   Mesh::parse(path);
   CHECK(Mesh::parse(path).fromCache);
@@ -327,8 +332,9 @@ TEST_CASE(destroying_a_group_of_many_children_is_quick) {
 namespace {
 // A file of `count` nodes built by `nodes` (the JSON of the node array's entries), the triangle mesh on `meshNode`
 std::string writeNodesGlb(const char *name, const std::string &nodes) {
-  return writeGlb(name, std::string(R"({"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [)") +
-                            nodes + "], " + kTriangleMesh + ", " + kTriangleAccessors + "}",
+  return writeGlb(name,
+                  std::string(R"({"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [)") +
+                      nodes + "], " + kTriangleMesh + ", " + kTriangleAccessors + "}",
                   triangleBytes());
 }
 } // namespace

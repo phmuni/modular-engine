@@ -4,8 +4,8 @@
 // The listener follows the active camera. Effects (sources and one-shots) pause with the game (the pause menu, the
 // editor's freeze) and follow the time scale. Music pauses with both too, except that setMusicPausesWithGame(false)
 // lets it play through the game's pause menu (the editor's freeze always pauses it). A paused sound resumes where it
-// was; the time scale never touches music. Stops, pauses, restarts and volume changes take a few milliseconds of fade, so
-// they do not click. Without an audio device every call does nothing.
+// was; the time scale never touches music. Stops, pauses, restarts and volume changes take a few milliseconds of fade,
+// so they do not click. Without an audio device every call does nothing.
 //
 // Music is a stack. The base track (playMusic) is its bottom; pushMusic adds tracks over it, each with a priority. One
 // track is audible at a time: the one with the highest priority (the newest of equals), and every other keeps its
@@ -16,8 +16,8 @@
 #include "foundation/core/collisionLayers.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/systemManager.h"
-#include <glm/glm.hpp>
 #include <cstdint>
+#include <glm/glm.hpp>
 #include <memory>
 #include <optional>
 #include <string>
@@ -39,11 +39,11 @@ constexpr float kDefaultMusicFade = 1.0f;
 struct MusicState {
   uint32_t handle = 0;
   int priority = 0;
-  bool base = false;     // playMusic's track
-  float gain = 0.0f;     // 0 to 1, how far its crossfade is (1: the audible track); times its own volume when mixed
-  bool playing = false;  // its stream runs (a track held under another is paused, whatever its gain)
-  bool leaving = false;  // popped, fading out
-  uint64_t cursor = 0;   // PCM frames into its file
+  bool base = false;    // playMusic's track
+  float gain = 0.0f;    // 0 to 1, how far its crossfade is (1: the audible track); times its own volume when mixed
+  bool playing = false; // its stream runs (a track held under another is paused, whatever its gain)
+  bool leaving = false; // popped, fading out
+  uint64_t cursor = 0;  // PCM frames into its file
   float volume = 1.0f;
 };
 
@@ -108,8 +108,8 @@ public:
   std::vector<MusicState> musicStack() const;
 
   // Whether music pauses together with the game's own pause, the pause menu (on by default; off: music plays through
-  // it). The editor's freeze always pauses music. Takes effect at the next update; music started while paused then waits
-  // for the game to resume.
+  // it). The editor's freeze always pauses music. Takes effect at the next update; music started while paused then
+  // waits for the game to resume.
   void setMusicPausesWithGame(bool enabled) { m_musicPausesWithGame = enabled; }
   bool musicPausesWithGame() const { return m_musicPausesWithGame; }
 

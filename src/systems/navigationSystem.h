@@ -52,8 +52,8 @@
 class PhysicsSystem;
 
 struct NavigationSettings {
-  // The voxel's width on the XZ plane (its height is a quarter of that). Smaller sees thinner walls and narrower gaps and
-  // costs more time and memory: about 4 times as much for half the size. Keep it at most about `agentRadius`.
+  // The voxel's width on the XZ plane (its height is a quarter of that). Smaller sees thinner walls and narrower gaps
+  // and costs more time and memory: about 4 times as much for half the size. Keep it at most about `agentRadius`.
   float cellSize = 0.2f;
   float agentRadius = 0.35f;
   float agentHeight = 1.8f;
@@ -82,15 +82,15 @@ public:
   // Builds again, now, only the tiles the box between `min` and `max` touches, for a door opened or a wall that fell;
   // the rest of the map stays as it is. False when there is no map or the box is outside its bounds.
   bool rebuild(const glm::vec3 &min, const glm::vec3 &max);
-  // Like rebuild, but the tiles are made by update() on another thread, a few at a time, so a big area changing does not
-  // stall a frame (a tile takes from half a millisecond to 20, a streamed area is dozens of them). The ground is as it
-  // was in the tiles that wait, and the polygons the islands rule drops are judged again when the last is in. False
+  // Like rebuild, but the tiles are made by update() on another thread, a few at a time, so a big area changing does
+  // not stall a frame (a tile takes from half a millisecond to 20, a streamed area is dozens of them). The ground is as
+  // it was in the tiles that wait, and the polygons the islands rule drops are judged again when the last is in. False
   // when there is no map or the box is outside it.
   bool queueRebuild(const glm::vec3 &min, const glm::vec3 &max);
   // How many tiles queueRebuild left to make, the ones being made included
   size_t pendingTiles() const { return m_pendingTiles.size() + m_makingTiles; }
-  // Builds the map again if marked dirty, and the tiles queueRebuild asked for: on another thread, over the next frames,
-  // or all of them now
+  // Builds the map again if marked dirty, and the tiles queueRebuild asked for: on another thread, over the next
+  // frames, or all of them now
   void update(bool inBackground = true);
 
   // Forgets the map, for a scene that replaces the level
@@ -121,10 +121,10 @@ public:
   // ---- Agents (see NavAgent) ----
   // Before the physics step: see the top of the file. Does nothing to the bodies for a `deltaTime` of 0.
   void updateAgents(float deltaTime);
-  // Sends the agent to the nearest walkable ground to `point` (within a unit, found as for findPath: the point may be at
-  // the feet or at a character's middle). False, and the agent stays as it was, when the entity has no NavAgent, there
-  // is no map or no ground near the point. The way is planned over the next frames; an agent whose target has no way
-  // there goes to the nearest point it can reach and reports Unreachable.
+  // Sends the agent to the nearest walkable ground to `point` (within a unit, found as for findPath: the point may be
+  // at the feet or at a character's middle). False, and the agent stays as it was, when the entity has no NavAgent,
+  // there is no map or no ground near the point. The way is planned over the next frames; an agent whose target has no
+  // way there goes to the nearest point it can reach and reports Unreachable.
   bool moveAgent(Entity entity, const glm::vec3 &point);
   // Forgets where it was going; it stops (its character's `move` becomes 0) and reports Idle
   void stopAgent(Entity entity);
@@ -135,8 +135,8 @@ public:
   bool isLinkConnected(Entity link) const;
   // The NavLink the agent is crossing (from its "start" to its "end"), -1 for none
   Entity agentLink(Entity entity) const;
-  // Ends the crossing where the agent is now: how a script that crosses a `manual` link says it is over (an automatic one
-  // is cut short). False when it is not crossing one.
+  // Ends the crossing where the agent is now: how a script that crosses a `manual` link says it is over (an automatic
+  // one is cut short). False when it is not crossing one.
   bool finishLink(Entity entity);
   // Agents that began or ended a crossing since the last call, in order
   struct LinkEvent {
@@ -162,7 +162,8 @@ public:
   void forEachAgent(const std::function<void(const AgentView &)> &visit) const;
 
   // Sight checks made lately (Engine::canSee notes each), for drawing the vision cones: from the eye, facing
-  // `forward`, `range` far and `angle` degrees wide, and whether the target was seen. Kept for half a second of game time.
+  // `forward`, `range` far and `angle` degrees wide, and whether the target was seen. Kept for half a second of game
+  // time.
   struct SightView {
     Entity entity;
     glm::vec3 eye, forward;
@@ -201,9 +202,9 @@ private:
   std::vector<LinkEvent> m_linkEvents;
   // Takes the links there are now, and queues the tiles of those that changed
   void syncLinks();
-  // With the tiles in: Detour looks for the ground at a link's end only in the tile the end is in, so one beside a tile's
-  // border may miss ground that is well within its radius. Such links get their ends moved onto it, and their tiles are
-  // queued. True when any was.
+  // With the tiles in: Detour looks for the ground at a link's end only in the tile the end is in, so one beside a
+  // tile's border may miss ground that is well within its radius. Such links get their ends moved onto it, and their
+  // tiles are queued. True when any was.
   bool settleLinks();
   void queueTileAt(const glm::vec3 &point);
   void crossLink(Entity entity, float deltaTime);

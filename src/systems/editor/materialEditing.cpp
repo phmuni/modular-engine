@@ -1,6 +1,6 @@
 // Material files and texture sets, for the Model section of the Properties panel: writing a part's material to a file,
-// giving a part a whole set of textures, the undo step of an edit to a material file, and the two dialogs that ask for a
-// file's name and which of a folder's sets to use.
+// giving a part a whole set of textures, the undo step of an edit to a material file, and the two dialogs that ask for
+// a file's name and which of a folder's sets to use.
 
 #include "systems/editorUISystem.h"
 
@@ -71,8 +71,8 @@ void EditorUISystem::renderSaveMaterialDialog(Engine &engine) {
   const bool save = ImGui::Button("Save");
   ImGui::EndDisabled();
   if ((save || entered) && !empty) {
-    const std::string written =
-        savePartAsMaterialFile(engine, m_saveMaterialDialog.entity, m_saveMaterialDialog.part, m_saveMaterialDialog.name);
+    const std::string written = savePartAsMaterialFile(engine, m_saveMaterialDialog.entity, m_saveMaterialDialog.part,
+                                                       m_saveMaterialDialog.name);
     if (!written.empty()) {
       m_assets.refresh();
       m_assets.reveal(written);
@@ -125,7 +125,8 @@ void EditorUISystem::applyTextureSetToPart(Engine &engine, Entity entity, int pa
   }
   renderSystem.markBatchesDirty();
 
-  std::string status = "Filled textures from set \"" + (prep.setName.empty() ? std::string("default") : prep.setName) + "\"";
+  std::string status =
+      "Filled textures from set \"" + (prep.setName.empty() ? std::string("default") : prep.setName) + "\"";
   if (prep.flippedDirectXNormal)
     status += " (flipped DirectX normal)";
   if (prep.packedMetallicRoughness)

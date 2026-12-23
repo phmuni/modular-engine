@@ -12,7 +12,7 @@
 #include <sol/sol.hpp>
 
 namespace {
-const char *kBase = "sounds/music.wav";       // 8 s: it does not end during a test
+const char *kBase = "sounds/music.wav"; // 8 s: it does not end during a test
 const char *kOther = "sounds/blackhole.flac";
 constexpr Uint64 kSettleMs = 80;
 constexpr int kFrames = 100000;
@@ -188,7 +188,7 @@ TEST_CASE(music_stack_stop_cuts_without_a_fade) {
     options.priority = 1;
     const uint32_t a = game->pushMusic(kOther, options);
     CHECK_EQ(game->currentMusic(), a);
-    game->stopMusic(); // the audible one
+    game->stopMusic();                   // the audible one
     CHECK(!track(*game, a).has_value()); // no fading copy left behind
     CHECK_EQ(game->currentMusic(), base);
     for (const MusicState &state : game->musicStack())
@@ -266,8 +266,7 @@ TEST_CASE(music_stack_track_of_an_entity_pops_with_it) {
   auto h = std::make_shared<Handles>();
   steps.step(0, [game, h] {
     h->base = game->playMusic(kBase);
-    game->scripts().lua().script(
-        "last = engine.create('Pusher', { script = '../tests/fixtures/music_entity.lua' })");
+    game->scripts().lua().script("last = engine.create('Pusher', { script = '../tests/fixtures/music_entity.lua' })");
   });
   steps.step(3, [game, h] {
     h->a = game->scripts().lua()["game"]["pushed"].get_or<uint32_t>(0);

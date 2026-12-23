@@ -7,8 +7,8 @@
 // model with the same mesh and materials. See RenderSystem::setImpostors. Main thread only.
 
 #include <cstdint>
-#include <glad/glad.h>
 #include <functional>
+#include <glad/glad.h>
 #include <glm/glm.hpp>
 #include <map>
 #include <memory>
@@ -23,12 +23,12 @@ struct Model;
 
 class Impostors {
 public:
-  static constexpr int kViews = 8;        // along each side of the map
-  static constexpr int kCell = 128;       // texels across each picture
-  static constexpr int kPadding = 8;      // empty texels around each, for the mip levels
-  static constexpr int kMaxLevel = 3;     // the last mip level: kPadding is one texel there
-  static constexpr int kSupersample = 2;  // pictures are drawn at this many times kCell, then averaged
-  static constexpr int kMaxAtlases = 16;  // about 11 MB each; the longest unused make room for others
+  static constexpr int kViews = 8;           // along each side of the map
+  static constexpr int kCell = 128;          // texels across each picture
+  static constexpr int kPadding = 8;         // empty texels around each, for the mip levels
+  static constexpr int kMaxLevel = 3;        // the last mip level: kPadding is one texel there
+  static constexpr int kSupersample = 2;     // pictures are drawn at this many times kCell, then averaged
+  static constexpr int kMaxAtlases = 16;     // about 11 MB each; the longest unused make room for others
   static constexpr int kMinTriangles = 4000; // what a kind's far models must add up to on screen for an Auto atlas
 
   // The pictures of one mesh with one set of materials
@@ -86,8 +86,8 @@ public:
 private:
   static constexpr int kRowsPerStep = 2; // of the kViews rows of pictures, when spread over frames
 
-  // What an atlas is of: a mesh and its materials, compared whole. A hash of them would let two kinds share an atlas, whose
-  // materials may be gone while the other's model is drawn.
+  // What an atlas is of: a mesh and its materials, compared whole. A hash of them would let two kinds share an atlas,
+  // whose materials may be gone while the other's model is drawn.
   using Kind = std::tuple<uint32_t, std::vector<uint32_t>>;
 
   // Pictures being taken (see captureStep)

@@ -4,9 +4,9 @@
 // dungeon scene looking the same with it on and off, and scene files and player settings keeping the switches.
 
 #include "components/camera.h"
+#include "components/cubemap.h"
 #include "components/light.h"
 #include "components/model.h"
-#include "components/cubemap.h"
 #include "components/rigidBody.h"
 #include "components/transform.h"
 #include "describe.h"
@@ -351,7 +351,8 @@ TEST_CASE(occlusion_hidden_models_still_cast_shadows_and_appear_in_probes) {
     engine.create("Floor", Desc("box").at(0.0f, -0.2f, 0.0f).size(30.0f, 0.4f, 30.0f).color(0.85f, 0.85f, 0.85f));
     // Wall in front of the left side (z = 3), completely hiding the pillar behind it at (-2.2, 1.5, 0)
     *wall = engine.create("Wall", Desc("box").at(-2.0f, 2.0f, 3.0f).size(4.5f, 5.0f, 0.4f).color(0.5f, 0.5f, 0.5f));
-    *caster = engine.create("HiddenPillar", Desc("box").at(-2.2f, 1.5f, 0.0f).size(1.2f, 3.0f, 2.5f).color(0.9f, 0.2f, 0.2f));
+    *caster =
+        engine.create("HiddenPillar", Desc("box").at(-2.2f, 1.5f, 0.0f).size(1.2f, 3.0f, 2.5f).color(0.9f, 0.2f, 0.2f));
 
     // A cubemap tucked behind the wall (away from the tested floor spot)
     Entity probeId = engine.entities()
@@ -454,8 +455,8 @@ TEST_CASE(occlusion_picture_is_the_same_on_and_off_in_the_dungeon) {
       if (worst > 4)
         ++changedPixels;
     }
-    printf("[occlusion] dungeon: %d hidden, %d vs %d triangles, max channel diff %d, pixels >4 diff %d\n",
-           *culledOn, *trianglesOn, statsOf(engine).triangles, maxDiff, changedPixels);
+    printf("[occlusion] dungeon: %d hidden, %d vs %d triangles, max channel diff %d, pixels >4 diff %d\n", *culledOn,
+           *trianglesOn, statsOf(engine).triangles, maxDiff, changedPixels);
     CHECK_EQ(changedPixels, 0);
   });
 }

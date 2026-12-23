@@ -33,10 +33,10 @@
 #include <limits>
 #include <map>
 #include <memory>
-#include <stdexcept>
-#include <optional>
-#include <tuple>
 #include <nlohmann/json.hpp>
+#include <optional>
+#include <stdexcept>
+#include <tuple>
 #include <unordered_map>
 #include <variant>
 #include <vector>
@@ -111,7 +111,8 @@ SpringBones LuaBindings::springBones(const sol::table &table) {
       throw sol::error(std::string(where) + ": " + key + " must be a number");
     return obj.as<float>();
   };
-  auto requireString = [](const sol::table &t, const char *key, const char *where, const std::string &fallback) -> std::string {
+  auto requireString = [](const sol::table &t, const char *key, const char *where,
+                          const std::string &fallback) -> std::string {
     const sol::object obj = t[key];
     if (!obj.valid() || obj.get_type() == sol::type::lua_nil)
       return fallback;
@@ -127,7 +128,8 @@ SpringBones LuaBindings::springBones(const sol::table &table) {
       throw sol::error(std::string(where) + ": " + key + " must be a boolean");
     return obj.as<bool>();
   };
-  auto requireVec3 = [](const sol::table &t, const char *key, const char *where, const glm::vec3 &fallback) -> glm::vec3 {
+  auto requireVec3 = [](const sol::table &t, const char *key, const char *where,
+                        const glm::vec3 &fallback) -> glm::vec3 {
     const sol::object obj = t[key];
     if (!obj.valid() || obj.get_type() == sol::type::lua_nil)
       return fallback;
@@ -241,9 +243,7 @@ EntityDesc LuaBindings::entityDesc(const sol::optional<sol::table> &options) {
   desc.emission = vectorField(o, "emission");
   desc.glow = fieldOr(o, "glow", desc.glow);
   if (const sol::optional<std::string> body = optionalField<std::string>(o, "body"))
-    desc.body = *body == "static"      ? BodyType::Static
-                : *body == "kinematic" ? BodyType::Kinematic
-                                       : BodyType::Dynamic;
+    desc.body = *body == "static" ? BodyType::Static : *body == "kinematic" ? BodyType::Kinematic : BodyType::Dynamic;
   const std::string shape = fieldOr<std::string>(o, "shape", "box");
   desc.shape = shape == "sphere"       ? BodyShape::Sphere
                : shape == "capsule"    ? BodyShape::Capsule
@@ -252,8 +252,8 @@ EntityDesc LuaBindings::entityDesc(const sol::optional<sol::table> &options) {
                                        : BodyShape::Box;
   desc.mass = fieldOr(o, "mass", desc.mass);
   desc.collision = fieldOr(o, "collision", false);
-  // socket = { target = entity, bone = "hand.r", offset = vec3, rotation = vec3, scale = vec3 }: the offset, rotation and
-  // scale are the entity's place relative to the bone (the same as position, rotation and scale)
+  // socket = { target = entity, bone = "hand.r", offset = vec3, rotation = vec3, scale = vec3 }: the offset, rotation
+  // and scale are the entity's place relative to the bone (the same as position, rotation and scale)
   if (const sol::optional<sol::table> socket = optionalField<sol::table>(o, "socket")) {
     const sol::object target = (*socket)["target"];
     if (!target.is<GameEntity>())
@@ -318,8 +318,8 @@ EntityDesc LuaBindings::entityDesc(const sol::optional<sol::table> &options) {
       else if (*avoidance == "high")
         settings.avoidance = AgentAvoidance::High;
       else
-        throw sol::error("create: agent.avoidance is \"off\", \"low\", \"medium\" or \"high\", not \"" +
-                         *avoidance + "\"");
+        throw sol::error("create: agent.avoidance is \"off\", \"low\", \"medium\" or \"high\", not \"" + *avoidance +
+                         "\"");
     }
     desc.agent = settings;
   } else if (fieldOr(o, "agent", false)) {
@@ -342,7 +342,8 @@ uint32_t LuaBindings::layerMaskOf(const sol::table &names) {
   return mask;
 }
 
-// The options of a raycast or an overlap query: { layers = {"enemy"}, ignore = entity or {entities}, characters = true }
+// The options of a raycast or an overlap query: { layers = {"enemy"}, ignore = entity or {entities}, characters = true
+// }
 QueryOptions LuaBindings::queryOptions(const sol::optional<sol::table> &table) {
   QueryOptions options;
   if (!table)
@@ -394,20 +395,31 @@ sol::table LuaBindings::entityList(const std::vector<Entity> &entities) {
 
 void LuaBindings::requireLayer(const char *function, const std::string &name) {
   if (engine.layers().indexOf(name) < 0)
-    throw std::runtime_error(std::string(function) + ": \"" + name + "\" is not a collision layer (physics.addLayer defines one)");
+    throw std::runtime_error(std::string(function) + ": \"" + name +
+                             "\" is not a collision layer (physics.addLayer defines one)");
 }
 
 // "easeOutQuad" and friends, as tween.to takes them; a name nothing answers to is an error, not a silent linear
 Ease LuaBindings::easeNamed(const std::string &name) {
-  static const std::pair<const char *, Ease> names[] = {
-      {"linear", Ease::Linear},          {"easeInQuad", Ease::EaseInQuad},   {"easeOutQuad", Ease::EaseOutQuad},
-      {"easeInOutQuad", Ease::EaseInOutQuad}, {"easeInCubic", Ease::EaseInCubic}, {"easeOutCubic", Ease::EaseOutCubic},
-      {"easeInOutCubic", Ease::EaseInOutCubic}, {"easeInSine", Ease::EaseInSine}, {"easeOutSine", Ease::EaseOutSine},
-      {"easeInOutSine", Ease::EaseInOutSine}, {"easeInBack", Ease::EaseInBack}, {"easeOutBack", Ease::EaseOutBack},
-      {"easeInOutBack", Ease::EaseInOutBack}, {"easeInElastic", Ease::EaseInElastic},
-      {"easeOutElastic", Ease::EaseOutElastic}, {"easeInOutElastic", Ease::EaseInOutElastic},
-      {"easeInBounce", Ease::EaseInBounce}, {"easeOutBounce", Ease::EaseOutBounce},
-      {"easeInOutBounce", Ease::EaseInOutBounce}};
+  static const std::pair<const char *, Ease> names[] = {{"linear", Ease::Linear},
+                                                        {"easeInQuad", Ease::EaseInQuad},
+                                                        {"easeOutQuad", Ease::EaseOutQuad},
+                                                        {"easeInOutQuad", Ease::EaseInOutQuad},
+                                                        {"easeInCubic", Ease::EaseInCubic},
+                                                        {"easeOutCubic", Ease::EaseOutCubic},
+                                                        {"easeInOutCubic", Ease::EaseInOutCubic},
+                                                        {"easeInSine", Ease::EaseInSine},
+                                                        {"easeOutSine", Ease::EaseOutSine},
+                                                        {"easeInOutSine", Ease::EaseInOutSine},
+                                                        {"easeInBack", Ease::EaseInBack},
+                                                        {"easeOutBack", Ease::EaseOutBack},
+                                                        {"easeInOutBack", Ease::EaseInOutBack},
+                                                        {"easeInElastic", Ease::EaseInElastic},
+                                                        {"easeOutElastic", Ease::EaseOutElastic},
+                                                        {"easeInOutElastic", Ease::EaseInOutElastic},
+                                                        {"easeInBounce", Ease::EaseInBounce},
+                                                        {"easeOutBounce", Ease::EaseOutBounce},
+                                                        {"easeInOutBounce", Ease::EaseInOutBounce}};
   for (const auto &entry : names)
     if (name == entry.first)
       return entry.second;

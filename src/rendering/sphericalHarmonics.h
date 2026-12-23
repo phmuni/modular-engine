@@ -30,12 +30,24 @@ inline Sh9 fromCubeFaces(const float *const faces[6], int size) {
         const float v = 2.0f * (static_cast<float>(y) + 0.5f) / static_cast<float>(size) - 1.0f;
         glm::vec3 d;
         switch (face) {
-        case 0: d = glm::vec3(1.0f, -v, -u); break;
-        case 1: d = glm::vec3(-1.0f, -v, u); break;
-        case 2: d = glm::vec3(u, 1.0f, v); break;
-        case 3: d = glm::vec3(u, -1.0f, -v); break;
-        case 4: d = glm::vec3(u, -v, 1.0f); break;
-        default: d = glm::vec3(-u, -v, -1.0f); break;
+        case 0:
+          d = glm::vec3(1.0f, -v, -u);
+          break;
+        case 1:
+          d = glm::vec3(-1.0f, -v, u);
+          break;
+        case 2:
+          d = glm::vec3(u, 1.0f, v);
+          break;
+        case 3:
+          d = glm::vec3(u, -1.0f, -v);
+          break;
+        case 4:
+          d = glm::vec3(u, -v, 1.0f);
+          break;
+        default:
+          d = glm::vec3(-u, -v, -1.0f);
+          break;
         }
         const float lengthSquared = u * u + v * v + 1.0f;
         const float solidAngle = (2.0f / static_cast<float>(size)) * (2.0f / static_cast<float>(size)) /

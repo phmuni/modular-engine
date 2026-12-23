@@ -128,8 +128,9 @@ TEST_CASE(textures_read_ahead_are_what_loading_them_gives) {
 TEST_CASE(scene_needs_are_found_in_its_file) {
   const std::string dir = testing::tempDir("scene_needs");
   const std::string material = writeFile(
-      dir + "/a.mat.json", Json({{"format", "keep-material"},
-                                 {"textures", {{"diffuse", "one.png"}, {"normal", "two.png"}, {"height", 3}}}}).dump());
+      dir + "/a.mat.json",
+      Json({{"format", "keep-material"}, {"textures", {{"diffuse", "one.png"}, {"normal", "two.png"}, {"height", 3}}}})
+          .dump());
   Json a = thing("A", {0, 0, 0}, {1, 2, 1}, "mesh"), b = thing("B", {0, 0, 0}, {1, 1, 1}, "mesh", "dynamic");
   a["components"]["Model"]["parts"] = part("material", material);
   b["components"]["Model"]["parts"] = part("textures", {{"occlusion", "three.png"}, {"diffuse", ""}});
@@ -157,10 +158,11 @@ TEST_CASE(scene_needs_are_found_in_its_file) {
 
 TEST_CASE(scene_collision_shapes_are_built_before_its_bodies) {
   const std::string dir = testing::tempDir("scene_shapes");
-  const std::string scene = writeScene(
-      dir + "/scene.json", {thing("Floor", {0, -0.5, 0}, {20, 1, 20}, "mesh"), thing("Block", {5, 1, 0}, {1, 2, 1}, "convexHull"),
-                            thing("Same", {-5, 1, 0}, {1, 2, 1}, "convexHull"), thing("Mirrored", {0, 1, 8}, {-1, 2, 1}, "mesh"),
-                            thing("Falls", {0, 3, 0}, {1, 1, 1}, "mesh", "dynamic")});
+  const std::string scene =
+      writeScene(dir + "/scene.json",
+                 {thing("Floor", {0, -0.5, 0}, {20, 1, 20}, "mesh"), thing("Block", {5, 1, 0}, {1, 2, 1}, "convexHull"),
+                  thing("Same", {-5, 1, 0}, {1, 2, 1}, "convexHull"), thing("Mirrored", {0, 1, 8}, {-1, 2, 1}, "mesh"),
+                  thing("Falls", {0, 3, 0}, {1, 1, 1}, "mesh", "dynamic")});
   auto built = std::make_shared<size_t>(0);
   steps.step(0, [&engine, scene, built] {
     *built = physicsOf(engine).shapeBuildCount();
@@ -168,7 +170,7 @@ TEST_CASE(scene_collision_shapes_are_built_before_its_bodies) {
   });
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene to load", 300);
   steps.step(2, [&engine, built] {
-    CHECK_EQ(physicsOf(engine).shapeBuildCount(), *built); // none when the bodies were made
+    CHECK_EQ(physicsOf(engine).shapeBuildCount(), *built);     // none when the bodies were made
     CHECK_EQ(physicsOf(engine).sharedShapeCount(), size_t(4)); // Block and Same have one
     CHECK_EQ(engine.physics().getBodyCount(), size_t(5));
     for (float x : {5.0f, -5.0f}) {
@@ -179,7 +181,7 @@ TEST_CASE(scene_collision_shapes_are_built_before_its_bodies) {
     }
   });
   steps.seconds(2.0f, [&engine, built] {
-    CHECK_NEAR(engine.find("Falls").position().y, 0.5f, 0.1f); // on the floor, not through it
+    CHECK_NEAR(engine.find("Falls").position().y, 0.5f, 0.1f);                   // on the floor, not through it
     engine.get<Transform>(engine.find("Block").id()).scale = glm::vec3(1, 3, 1); // one nobody prepared
   });
   steps.step(2, [&engine, built] {
@@ -194,15 +196,14 @@ TEST_CASE(scene_collision_shapes_are_built_before_its_bodies) {
 TEST_CASE(lightmaps_read_ahead_and_the_layers_they_leave) {
   const std::string dir = testing::tempDir("lightmaps_ahead");
   Lightmaps &maps = mapsOf(engine);
-  const auto update = [&engine, &maps] {
-    maps.update(engine.getComponentManager(), resourcesOf(engine));
-  };
+  const auto update = [&engine, &maps] { maps.update(engine.getComponentManager(), resourcesOf(engine)); };
   const auto add = [&engine](const char *name, const std::string &file) {
     const Entity entity = engine.entities().create(name).withComponent<Lightmap>().build();
     engine.get<Lightmap>(entity).bakedPath = file;
     return entity;
   };
-  const std::string a = dir + "/a.lightmap", b = dir + "/b.lightmap", big = dir + "/big.lightmap", bad = dir + "/bad.lightmap";
+  const std::string a = dir + "/a.lightmap", b = dir + "/b.lightmap", big = dir + "/big.lightmap",
+                    bad = dir + "/bad.lightmap";
   CHECK(writeLightmapFile(a, numbered(16, 2, 1000)));
   CHECK(writeLightmapFile(b, numbered(16, 1, 2000)));
   CHECK(writeLightmapFile(big, numbered(32, 1, 3000)));
@@ -262,7 +263,7 @@ TEST_CASE(lightmaps_read_ahead_and_the_layers_they_leave) {
   CHECK_EQ(maps.preloadCount(), size_t(0));
   CHECK(maps.data(broken) == nullptr);
   CHECK_EQ(maps.layerCount(), 10); // A's four did not fit in the two free between Big and B
-  maps.preload(a); // where the dropped one was
+  maps.preload(a);                 // where the dropped one was
   add("A again", a);
   update();
   CHECK_EQ(maps.layerCount(), 10);
@@ -279,7 +280,8 @@ TEST_CASE(lightmaps_read_ahead_and_the_layers_they_leave) {
 TEST_CASE(scene_replaced_while_it_is_read_leaves_nothing_behind) {
   const std::string dir = testing::tempDir("scene_replaced");
   const std::string map = dir + "/a.lightmap", texture = dir + "/a.png";
-  std::filesystem::copy_file(EngineConfig::resolveAsset(kOrm), texture, std::filesystem::copy_options::overwrite_existing);
+  std::filesystem::copy_file(EngineConfig::resolveAsset(kOrm), texture,
+                             std::filesystem::copy_options::overwrite_existing);
   CHECK(writeLightmapFile(map, numbered(16, 2, 1000)));
   const auto prepare = [&engine, map, texture] { // as a pending scene does, some frames before it is applied
     resourcesOf(engine).preloadTextures({{texture, TextureKind::Data}});
@@ -295,8 +297,10 @@ TEST_CASE(scene_replaced_while_it_is_read_leaves_nothing_behind) {
     CHECK_EQ(mapsOf(engine).preloadCount(), size_t(0));
     CHECK_EQ(mapsOf(engine).layerCount(), 0);
   };
-  const std::string scene = writeScene(dir + "/scene.json", Json::array({thing("Floor", {0, 0, 0}, {5, 1, 5}, "mesh")}));
-  const std::string other = writeScene(dir + "/other.json", Json::array({thing("Other", {0, 0, 0}, {5, 2, 5}, "mesh")}));
+  const std::string scene =
+      writeScene(dir + "/scene.json", Json::array({thing("Floor", {0, 0, 0}, {5, 1, 5}, "mesh")}));
+  const std::string other =
+      writeScene(dir + "/other.json", Json::array({thing("Other", {0, 0, 0}, {5, 2, 5}, "mesh")}));
   steps.step(0, [&engine, prepare, scene] {
     prepare();
     engine.loadScene(scene);
@@ -322,9 +326,10 @@ std::string triangle(const std::string &path) {
   return writeFile(path, "v 0 0 0\nv 1 0 0\nv 0 1 0\nvn 0 0 1\nvt 0 0\nf 1/1/1 2/1/1 3/1/1\n");
 }
 Json model(const char *name, const std::string &path, const std::string &material) {
-  return {{"name", name},
-          {"components",
-           {{"Transform", {{"position", {0, 0, 0}}}}, {"Model", {{"path", path}, {"parts", part("material", material)}}}}}};
+  return {
+      {"name", name},
+      {"components",
+       {{"Transform", {{"position", {0, 0, 0}}}}, {"Model", {{"path", path}, {"parts", part("material", material)}}}}}};
 }
 struct ClosedSceneFiles {
   std::string dir, hub, area, shared, own, ownMaterial, sharedTexture, ownTexture, ownDecal;
@@ -339,7 +344,8 @@ ClosedSceneFiles closedSceneFiles(const std::string &name) {
   f.ownTexture = f.dir + "/own.png";
   f.ownDecal = f.dir + "/decal.png";
   for (const std::string &file : {f.sharedTexture, f.ownTexture, f.ownDecal})
-    std::filesystem::copy_file(EngineConfig::resolveAsset(kOrm), file, std::filesystem::copy_options::overwrite_existing);
+    std::filesystem::copy_file(EngineConfig::resolveAsset(kOrm), file,
+                               std::filesystem::copy_options::overwrite_existing);
   const auto material = [&f](const char *file, const Json &textures) {
     return writeFile(f.dir + file, Json({{"format", "keep-material"}, {"textures", textures}}).dump());
   };
@@ -348,8 +354,9 @@ ClosedSceneFiles closedSceneFiles(const std::string &name) {
   f.hub = writeScene(f.dir + "/hub.json", Json::array({model("Hub", f.shared, sharedMaterial)}));
   const Json decal = {{"name", "Decal"},
                       {"components", {{"Transform", {{"position", {0, 0, 0}}}}, {"Decal", {{"texture", f.ownDecal}}}}}};
-  f.area = writeScene(f.dir + "/area.json",
-                      Json::array({model("Own", f.own, f.ownMaterial), model("Shared", f.shared, sharedMaterial), decal}));
+  f.area =
+      writeScene(f.dir + "/area.json",
+                 Json::array({model("Own", f.own, f.ownMaterial), model("Shared", f.shared, sharedMaterial), decal}));
   return f;
 }
 bool textureLoaded(Engine &engine, const std::string &path) { // (0: getTexturePath looks it up by texture)
@@ -380,7 +387,8 @@ TEST_CASE(closed_scene_leaves_no_models_or_textures_behind) {
       CHECK(textureLoaded(engine, f.ownTexture));
       CHECK(textureLoaded(engine, f.ownDecal));
       if (engine.findEntity("Own") != -1) // drawn with it, not with a texture that is gone
-        CHECK_EQ(resourcesOf(engine).getTexturePath(resourcesOf(engine).partMaterial(engine.findEntity("Own"), 0)->getDiffuse()),
+        CHECK_EQ(resourcesOf(engine).getTexturePath(
+                     resourcesOf(engine).partMaterial(engine.findEntity("Own"), 0)->getDiffuse()),
                  f.ownTexture);
       engine.unloadScene(f.area);
     });
@@ -524,9 +532,12 @@ TEST_CASE(closed_scene_leaves_the_sky_its_texture) {
   const ClosedSceneFiles f = closedSceneFiles("closed_scene_sky");
   const std::string hub = writeScene(
       f.dir + "/sky_hub.json",
-      Json::array({{{"name", "Sky"}, {"components", {{"Transform", Json::object()}, {"Skybox", {{"path", f.ownTexture}}}}}}}));
+      Json::array(
+          {{{"name", "Sky"}, {"components", {{"Transform", Json::object()}, {"Skybox", {{"path", f.ownTexture}}}}}}}));
   steps.step(0, [&engine, hub] { engine.loadScene(hub); });
-  steps.step(4, [&engine] { engine.createCameraEntity("Camera", glm::vec3(0, 1, 5), 0.0f, 0.0f, 60.0f, true); }); // it is drawn
+  steps.step(4, [&engine] {
+    engine.createCameraEntity("Camera", glm::vec3(0, 1, 5), 0.0f, 0.0f, 60.0f, true);
+  }); // it is drawn
   steps.step(3, [&engine, f] {
     CHECK(textureLoaded(engine, f.ownTexture)); // by the sky
     engine.loadSceneAdditive(f.area);

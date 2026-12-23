@@ -1,5 +1,5 @@
-// The editor's Material section for custom shaders: drawing the inspector of a part that has one (and one whose file does
-// not compile) runs the code that reads the file's parameters into widgets.
+// The editor's Material section for custom shaders: drawing the inspector of a part that has one (and one whose file
+// does not compile) runs the code that reads the file's parameters into widgets.
 
 #include "describe.h"
 #include "foundation/core/engine.h"

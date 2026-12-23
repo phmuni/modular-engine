@@ -4,13 +4,13 @@
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
 #include "foundation/core/logger.h"
-#include "systems/editor/keepStyle.h"
 #include "systems/cameraSystem.h"
+#include "systems/editor/keepStyle.h"
 #include "systems/editor/sceneFiles.h"
 #include "systems/editorUISystem.h"
 #include "systems/resourceSystem.h"
-#include "systems/stateSystem.h"
 #include "systems/sceneSerializer.h"
+#include "systems/stateSystem.h"
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
@@ -269,8 +269,8 @@ void EditorUISystem::renderNameDialog(Engine &engine) {
       m_assets.refresh();
       // The recent list and the area's parent follow
       const std::string before = normalized(dialog.path);
-      const std::string after = before.substr(0, before.size() - displayName(before).size()) +
-                                sceneFiles::fileName(m_sceneName);
+      const std::string after =
+          before.substr(0, before.size() - displayName(before).size()) + sceneFiles::fileName(m_sceneName);
       std::replace(m_recentScenes.begin(), m_recentScenes.end(), before, after);
       if (m_editingAreaParent == stemName(before))
         m_editingAreaParent = stemName(after);
@@ -288,9 +288,10 @@ void EditorUISystem::removeArea(Engine &engine, const std::string &scene) {
     return;
   SceneWorld edited = active->world;
   const std::string key = SceneSerializer::sceneKey(scene);
-  edited.areas.erase(std::remove_if(edited.areas.begin(), edited.areas.end(),
-                                    [&](const SceneArea &area) { return SceneSerializer::sceneKey(area.scene) == key; }),
-                     edited.areas.end());
+  edited.areas.erase(
+      std::remove_if(edited.areas.begin(), edited.areas.end(),
+                     [&](const SceneArea &area) { return SceneSerializer::sceneKey(area.scene) == key; }),
+      edited.areas.end());
   m_selectedSceneArea = -1;
   setAreaPinned(engine, scene, false);
   engine.setSceneWorld(active->path, edited);
@@ -376,12 +377,15 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
     if (ImGui::MenuItem("Save", "Ctrl+S", false, !testing))
       requestSave(engine);
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-      ImGui::SetTooltip("%s", testing ? kTestingTip : "Saves everything that changed: the scene, its loaded areas and the Game layer");
+      ImGui::SetTooltip("%s", testing
+                                  ? kTestingTip
+                                  : "Saves everything that changed: the scene, its loaded areas and the Game layer");
     if (ImGui::MenuItem("Save As...", "Ctrl+Shift+S", false, !testing))
       requestSaveAs(engine);
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-      ImGui::SetTooltip("%s", testing ? kTestingTip
-                                      : "The active scene under another name: a copy of it, which is then the one open");
+      ImGui::SetTooltip("%s", testing
+                                  ? kTestingTip
+                                  : "The active scene under another name: a copy of it, which is then the one open");
     ImGui::Separator();
     if (ImGui::MenuItem("Exit"))
       engine.quit();
@@ -434,8 +438,8 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
     const ImGuiViewport *viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     if (ImGui::Begin("Baking lighting", nullptr,
-                     ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
-                         ImGuiWindowFlags_NoDocking)) {
+                     ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse |
+                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking)) {
       ImGui::ProgressBar(bakeProgress, ImVec2(320.0f, 0.0f));
       if (ImGui::Button("Cancel")) {
         engine.cancelLightingBake();
@@ -753,8 +757,9 @@ void EditorUISystem::renderQuitDialog(Engine &engine) {
   }
   ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && (!onlyScenesAndMaterials || untitled))
-    ImGui::SetTooltip(untitled ? "The scene has no file yet: Cancel and use Save As"
-                               : "Save the ragdoll, animator and shader graph files from their panels, or quit without saving");
+    ImGui::SetTooltip(
+        untitled ? "The scene has no file yet: Cancel and use Save As"
+                 : "Save the ragdoll, animator and shader graph files from their panels, or quit without saving");
   ImGui::SameLine();
   if (ImGui::Button("Quit without saving"))
     quit();
@@ -835,8 +840,8 @@ void EditorUISystem::renderSaveAsDialog(Engine &engine) {
   ImGui::EndChild();
 
   const bool exists = !file.empty() && std::any_of(scenes.begin(), scenes.end(), [&](const std::string &scene) {
-                        return displayName(scene) == file;
-                      });
+    return displayName(scene) == file;
+  });
   ImGui::BeginDisabled(file.empty());
   const bool save = ImGui::Button("Save");
   ImGui::EndDisabled();

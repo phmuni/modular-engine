@@ -12,8 +12,9 @@
 
 TEST_CASE(material_inspector_draws) {
   const std::string file = testing::tempDir("material_inspector") + "/stone.mat.json";
-  std::ofstream(file) << R"({"shader":"shaders/examples/water.glsl","textures":{"diffuse":"../tests/fixtures/pbr/orm.png"},)"
-                         R"("roughness":0.6})";
+  std::ofstream(file)
+      << R"({"shader":"shaders/examples/water.glsl","textures":{"diffuse":"../tests/fixtures/pbr/orm.png"},)"
+         R"("roughness":0.6})";
   GameEntity shared = engine.create("Shared", Desc("box"));
   CHECK(shared.setMaterial(file));
   GameEntity own = engine.create("Own", Desc("box").at(3, 0, 0));

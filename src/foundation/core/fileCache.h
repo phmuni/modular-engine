@@ -1,8 +1,9 @@
 #pragma once
-// Helpers for caches that store processed assets in bin/cache (see cacheRoot): entry names, source-file stamps and binary I/O.
+// Helpers for caches that store processed assets in bin/cache (see cacheRoot): entry names, source-file stamps and
+// binary I/O.
 
-#include "foundation/core/engineName.h"
 #include "foundation/core/config.h"
+#include "foundation/core/engineName.h"
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -10,8 +11,8 @@
 #include <fstream>
 #include <functional>
 #include <random>
-#include <thread>
 #include <string>
+#include <thread>
 #include <type_traits>
 #include <vector>
 

@@ -1,7 +1,7 @@
 #pragma once
-// A ribbon left behind by an edge that moves: a sword's swing, a projectile, a dash. The edge goes from `start` to `tip`
-// in the entity's space (scaled by its Transform); while `active` it leaves a point every frame, and each fades over
-// `lifetime`. See TrailSystem.
+// A ribbon left behind by an edge that moves: a sword's swing, a projectile, a dash. The edge goes from `start` to
+// `tip` in the entity's space (scaled by its Transform); while `active` it leaves a point every frame, and each fades
+// over `lifetime`. See TrailSystem.
 
 #include <glm/glm.hpp>
 #include <vector>
@@ -17,7 +17,7 @@ struct TrailPoint {
 struct Trail {
   glm::vec3 start{0.0f, -0.1f, 0.0f};
   glm::vec3 tip{0.0f, 0.1f, 0.0f};
-  float lifetime = 0.2f; // seconds
+  float lifetime = 0.2f;                        // seconds
   glm::vec4 startColor{1.0f, 1.0f, 1.0f, 0.6f}; // at the edge
   glm::vec4 endColor{1.0f, 1.0f, 1.0f, 0.0f};   // where it ends
   bool additive = true;                         // glows; false: covers what is behind

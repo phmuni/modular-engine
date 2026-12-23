@@ -6,8 +6,8 @@
 #include "describe.h"
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
-#include "systems/editor/assetImport.h"
 #include "systems/editor/assetBrowser.h"
+#include "systems/editor/assetImport.h"
 #include "systems/editorUISystem.h"
 #include "systems/inputSystem.h"
 #include "systems/stateSystem.h"
@@ -58,10 +58,10 @@ TEST_CASE(asset_import_brings_models_with_their_files_and_folders_whole) {
   writeFile(outside / "bricks" / "more" / "bricks_height.png", "h");
   writeFile(outside / "beep.wav", "wave");
 
-  const AssetImport first = importIntoAssets(
-      {(outside / "crate" / "crate.gltf").string(), (outside / "rock" / "rock.obj").string(),
-       (outside / "bricks").string(), (outside / "beep.wav").string(), (outside / "nothing.png").string()},
-      assets.string(), "imported");
+  const AssetImport first = importIntoAssets({(outside / "crate" / "crate.gltf").string(),
+                                              (outside / "rock" / "rock.obj").string(), (outside / "bricks").string(),
+                                              (outside / "beep.wav").string(), (outside / "nothing.png").string()},
+                                             assets.string(), "imported");
   CHECK_EQ(first.imported.size(), size_t(5));
   if (first.imported.size() != 5)
     return;
@@ -82,9 +82,8 @@ TEST_CASE(asset_import_brings_models_with_their_files_and_folders_whole) {
   CHECK_EQ(first.filesCopied, 9);
 
   // The same files again: nothing copied, the same places (a folder is a new copy, as Finder would make)
-  const AssetImport again = importIntoAssets({(outside / "crate" / "crate.gltf").string(),
-                                              (outside / "beep.wav").string()},
-                                             assets.string(), "imported");
+  const AssetImport again = importIntoAssets(
+      {(outside / "crate" / "crate.gltf").string(), (outside / "beep.wav").string()}, assets.string(), "imported");
   CHECK_EQ(again.imported[0], std::string("imported/crate/crate.gltf"));
   CHECK_EQ(again.imported[1], std::string("imported/beep.wav"));
   CHECK_EQ(again.filesCopied, 0);
@@ -92,10 +91,10 @@ TEST_CASE(asset_import_brings_models_with_their_files_and_folders_whole) {
   // Another file with a name already taken is kept apart; another model of the same name gets a folder of its own
   writeFile(outside / "other" / "beep.wav", "another sound");
   writeFile(outside / "other" / "crate.gltf", R"({"asset":{"version":"2.0"}})");
-  const AssetImport other = importIntoAssets({(outside / "other" / "beep.wav").string(),
-                                              (outside / "other" / "crate.gltf").string(),
-                                              (outside / "bricks").string()},
-                                             assets.string(), "imported");
+  const AssetImport other =
+      importIntoAssets({(outside / "other" / "beep.wav").string(), (outside / "other" / "crate.gltf").string(),
+                        (outside / "bricks").string()},
+                       assets.string(), "imported");
   CHECK_EQ(other.imported[0], std::string("imported/beep 2.wav"));
   CHECK_EQ(readFile(assets / "imported/beep.wav"), std::string("wave")); // the first untouched
   CHECK_EQ(other.imported[1], std::string("imported/crate 2/crate.gltf"));
@@ -218,7 +217,8 @@ TEST_CASE(gltf_with_a_separate_buffer_file_loads) {
   writeFile(dir / "mesh data.bin", bytes);
   text.replace(start, end - start, "mesh%20data.bin");
   writeFile(dir / "external.gltf", text);
-  fs::copy_file(EngineConfig::resolvePath("../tests/fixtures/pbr/orm.png"), dir / "orm.png", fs::copy_options::overwrite_existing);
+  fs::copy_file(EngineConfig::resolvePath("../tests/fixtures/pbr/orm.png"), dir / "orm.png",
+                fs::copy_options::overwrite_existing);
 
   GameEntity entity = engine.create("External", Desc((dir / "external.gltf").string()).at(0, 0, 0));
   CHECK(engine.has<Model>(entity.id()));

@@ -157,8 +157,7 @@ void PostProcess::resolveMultisample(bool depth) {
   glBindFramebuffer(GL_READ_FRAMEBUFFER, m_renderFBO);
   glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_sceneFBO);
   glBlitFramebuffer(0, 0, m_width, m_height, 0, 0, m_width, m_height,
-                    (color ? GL_COLOR_BUFFER_BIT : 0) | (depth ? GL_DEPTH_BUFFER_BIT : 0),
-                    GL_NEAREST);
+                    (color ? GL_COLOR_BUFFER_BIT : 0) | (depth ? GL_DEPTH_BUFFER_BIT : 0), GL_NEAREST);
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
   if (scissor)
     glEnable(GL_SCISSOR_TEST);

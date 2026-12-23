@@ -76,7 +76,8 @@ void EditorUISystem::renderViewportHint(SystemManager &systemManager) {
     if (cameraSystem.isNavigating()) {
       ImGui::Text("Flying   speed x%.2f   Shift: faster   Q/E: up/down", cameraSystem.getFlySpeedScale());
     } else {
-      ImGui::TextDisabled("Right-drag: look  |  WASD: fly  |  Wheel: speed  |  Drag an object: move it (Align on: onto surfaces)");
+      ImGui::TextDisabled(
+          "Right-drag: look  |  WASD: fly  |  Wheel: speed  |  Drag an object: move it (Align on: onto surfaces)");
     }
   }
   ImGui::End();
@@ -119,7 +120,8 @@ void EditorUISystem::renderStatsOverlay(Engine &engine, SystemManager &systemMan
         if (profile[i].hasGpu() && !inner && profile[i].depth >= 2)
           passes.push_back(&profile[i]);
       }
-      std::sort(passes.begin(), passes.end(), [](const ProfileEntry *a, const ProfileEntry *b) { return a->gpuMs > b->gpuMs; });
+      std::sort(passes.begin(), passes.end(),
+                [](const ProfileEntry *a, const ProfileEntry *b) { return a->gpuMs > b->gpuMs; });
       for (size_t i = 0; i < passes.size() && i < 3; ++i)
         ImGui::Text("%-12.12s %5.2f", passes[i]->name.c_str(), passes[i]->gpuMs);
     }
@@ -139,8 +141,8 @@ void EditorUISystem::renderStatsOverlay(Engine &engine, SystemManager &systemMan
 void EditorUISystem::drawSelectionBoxes(SystemManager &systemManager, ComponentManager &componentManager) {
   for (Entity entity : m_selection) {
     const bool primary = entity == selectedEntity;
-    drawBox(systemManager, componentManager, entity, primary ? IM_COL32(255, 200, 60, 230) : IM_COL32(255, 140, 40, 170),
-            primary ? 1.8f : 1.2f);
+    drawBox(systemManager, componentManager, entity,
+            primary ? IM_COL32(255, 200, 60, 230) : IM_COL32(255, 140, 40, 170), primary ? 1.8f : 1.2f);
     drawProbeBox(systemManager, componentManager, entity);
     drawDecalBox(systemManager, componentManager, entity);
     drawLightProbeGizmo(systemManager, componentManager, entity);
@@ -215,9 +217,10 @@ void EditorUISystem::drawProbeBox(SystemManager &systemManager, ComponentManager
   auto drawWire = [&](const glm::vec3 &half, unsigned color, float thickness) {
     glm::vec4 corners[8];
     for (int i = 0; i < 8; ++i)
-      corners[i] = toClip * glm::vec4(transform->position + glm::vec3(i & 1 ? half.x : -half.x, i & 2 ? half.y : -half.y,
-                                                                      i & 4 ? half.z : -half.z),
-                                      1.0f);
+      corners[i] =
+          toClip * glm::vec4(transform->position + glm::vec3(i & 1 ? half.x : -half.x, i & 2 ? half.y : -half.y,
+                                                             i & 4 ? half.z : -half.z),
+                             1.0f);
     for (int a = 0; a < 8; ++a)
       for (int bit = 1; bit < 8; bit <<= 1) {
         const int b = a | bit;
@@ -264,7 +267,8 @@ void EditorUISystem::drawDecalBox(SystemManager &systemManager, ComponentManager
     line(tip, tip + offset, 2.0f);
 }
 
-void EditorUISystem::drawLightProbeGizmo(SystemManager &systemManager, ComponentManager &componentManager, Entity entity) {
+void EditorUISystem::drawLightProbeGizmo(SystemManager &systemManager, ComponentManager &componentManager,
+                                         Entity entity) {
   const auto *volume = componentManager.tryGet<LightProbeVolume>(entity);
   const auto *transform = componentManager.tryGet<Transform>(entity);
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
@@ -298,7 +302,8 @@ void EditorUISystem::drawLightProbeGizmo(SystemManager &systemManager, Component
 
 // A selected joint: the anchor as a dot, the axis through it, the limits (an arc around a hinge's axis, a segment along
 // a slider's) and a line to the other end (the target's origin, or the distance joint's far point). Where the limits
-// are drawn assumes the joint was built where the bodies are now, which is so in the editor (moving a body builds it again).
+// are drawn assumes the joint was built where the bodies are now, which is so in the editor (moving a body builds it
+// again).
 void EditorUISystem::drawJointGizmo(SystemManager &systemManager, ComponentManager &componentManager, Entity entity) {
   const auto *joint = componentManager.tryGet<Joint>(entity);
   const auto *transform = componentManager.tryGet<Transform>(entity);
@@ -332,7 +337,8 @@ void EditorUISystem::drawJointGizmo(SystemManager &systemManager, ComponentManag
   if (!joint->target.empty()) {
     Entity found = -1;
     componentManager.forEachComponent<Name>([&](Entity candidate, Name &name) {
-      if (name.name == joint->target && (found == -1 || candidate < found) && componentManager.has<Transform>(candidate))
+      if (name.name == joint->target && (found == -1 || candidate < found) &&
+          componentManager.has<Transform>(candidate))
         found = candidate;
     });
     if (found != -1) {
@@ -609,8 +615,8 @@ void EditorUISystem::drawHitboxes(SystemManager &systemManager, ComponentManager
     const glm::mat4 world = TransformSystem::calculateModelMatrix(*transform);
     const glm::vec3 start = glm::vec3(world * glm::vec4(hitbox.start, 1.0f));
     const glm::vec3 tip = glm::vec3(world * glm::vec4(hitbox.tip, 1.0f));
-    const float scale = std::max({glm::length(glm::vec3(world[0])), glm::length(glm::vec3(world[1])),
-                                  glm::length(glm::vec3(world[2]))});
+    const float scale = std::max(
+        {glm::length(glm::vec3(world[0])), glm::length(glm::vec3(world[1])), glm::length(glm::vec3(world[2]))});
     const float radius = std::max(hitbox.radius * scale, 0.001f);
     const bool selected = isSelected(entity);
     if (hitbox.active) {
@@ -670,7 +676,7 @@ void EditorUISystem::drawReverbZones(SystemManager &systemManager, ComponentMana
       for (int i = 0; i <= kSegments; ++i) {
         const float angle = glm::two_pi<float>() * static_cast<float>(i) / kSegments;
         const float u = std::cos(angle) * radius, v = std::sin(angle) * radius;
-        const glm::vec3 point = center + (axis == 0 ? glm::vec3(u, v, 0.0f)
+        const glm::vec3 point = center + (axis == 0   ? glm::vec3(u, v, 0.0f)
                                           : axis == 1 ? glm::vec3(u, 0.0f, v)
                                                       : glm::vec3(0.0f, u, v));
         if (i > 0)
@@ -896,7 +902,8 @@ void EditorUISystem::drawStreaming(Engine &engine, SystemManager &systemManager,
     // The scene's name and state at the box's middle, when that is in front of the camera
     const glm::vec4 middle = toClip * glm::vec4((area.min + area.max) * 0.5f, 1.0f);
     if (middle.w > 0.01f) {
-      const std::string label = std::filesystem::path(area.scene).stem().string() + " (" + streamingStateName(area.state) + ")";
+      const std::string label =
+          std::filesystem::path(area.scene).stem().string() + " (" + streamingStateName(area.state) + ")";
       drawList->AddText(fromClip(middle), color, label.c_str());
     }
   }

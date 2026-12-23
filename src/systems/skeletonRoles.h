@@ -1,7 +1,7 @@
 #pragma once
 // Finds the parts of a humanoid in a skeleton by the names its bones usually have (KayKit's "upperleg.l", Mixamo's
-// "mixamorig:LeftUpLeg", "thigh_r", "Bip001 L Thigh", ...). Foot IK, look-at and the ragdoll all start from this; a rig that names its
-// bones differently gives each of them a way to say which bones it means.
+// "mixamorig:LeftUpLeg", "thigh_r", "Bip001 L Thigh", ...). Foot IK, look-at and the ragdoll all start from this; a rig
+// that names its bones differently gives each of them a way to say which bones it means.
 
 #include "rendering/resources/mesh.h"
 #include <string>
@@ -29,8 +29,8 @@ struct HumanoidRig {
 // Control and helper nodes (IK targets, pole vectors, rolls) are skipped. Parts it does not find stay -1.
 HumanoidRig detectHumanoid(const Skeleton &skeleton);
 
-// What most of a skeleton's names begin with, up to a "_" or a space: the character's or the rig's name ("Character1_" of
-// Maya's HumanIK, "Bip001 " of 3ds Max), which says nothing of the bone. "" when there is none.
+// What most of a skeleton's names begin with, up to a "_" or a space: the character's or the rig's name ("Character1_"
+// of Maya's HumanIK, "Bip001 " of 3ds Max), which says nothing of the bone. "" when there is none.
 std::string rigPrefix(const Skeleton &skeleton);
 
 // The node with this exact name, or -1

@@ -2,9 +2,9 @@
 
 #include <sol/sol.hpp>
 
-#include "systems/lua/luaModules.h"
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
+#include "systems/lua/luaModules.h"
 #include <algorithm>
 #include <fstream>
 #include <iterator>
@@ -200,7 +200,8 @@ void LuaModules::addSearcher() {
   luaL_requiref(m_lua.lua_state(), "debug", luaopen_debug, 0);
   const sol::table debug = sol::stack::pop<sol::table>(m_lua.lua_state());
   m_lua["package"]["loaded"]["debug"] = sol::lua_nil;
-  sol::load_result chunk = m_lua.load(kUpdate, "=modules"); // (named: it is on the stack, under the results, until it goes)
+  sol::load_result chunk =
+      m_lua.load(kUpdate, "=modules"); // (named: it is on the stack, under the results, until it goes)
   const sol::protected_function body = chunk.get<sol::protected_function>();
   const sol::protected_function_result functions = body(debug, m_lua["package"]["loaded"], m_lua.globals());
   m_update = functions.get<sol::protected_function>(0);
@@ -212,7 +213,8 @@ void LuaModules::addSearcher() {
     std::replace(file.begin(), file.end(), '.', '/');
     const std::string scripts = EngineConfig::resolvePath("../assets/scripts/");
     std::string looked;
-    for (const std::string &path : {scripts + file + ".lua", scripts + file + "/init.lua", EngineConfig::resolveAsset(file + ".lua")}) {
+    for (const std::string &path :
+         {scripts + file + ".lua", scripts + file + "/init.lua", EngineConfig::resolveAsset(file + ".lua")}) {
       const auto time = modifiedTime(path); // before it is read: a change meanwhile is seen as one
       std::string source;
       if (!std::filesystem::is_regular_file(path) || !read(path, source)) {
@@ -231,7 +233,8 @@ void LuaModules::addSearcher() {
     return {sol::make_object(m_lua, looked), sol::lua_nil};
   };
   const sol::table searchers = m_lua["package"]["searchers"];
-  m_lua["table"]["insert"].get<sol::protected_function>()(searchers, 2, sol::as_function(searcher)); // after package.preload
+  m_lua["table"]["insert"].get<sol::protected_function>()(searchers, 2,
+                                                          sol::as_function(searcher)); // after package.preload
 }
 
 void LuaModules::reloadChanged() {
@@ -239,7 +242,8 @@ void LuaModules::reloadChanged() {
   std::vector<std::string> changed;
   for (const auto &[name, module] : m_modules) {
     const auto time = modifiedTime(module.path);
-    if (time != module.time && time != std::filesystem::file_time_type{}) // (gone, or being replaced: the old one goes on)
+    if (time != module.time &&
+        time != std::filesystem::file_time_type{}) // (gone, or being replaced: the old one goes on)
       changed.push_back(name);
   }
   for (const std::string &name : changed)

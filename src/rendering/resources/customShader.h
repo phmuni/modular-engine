@@ -27,12 +27,12 @@ struct CustomShaderCode {
   std::string fragmentStage; // the file without vertex(): inserted into the fragment shader
   bool hasSurface = false;
   bool hasVertex = false;
-  bool blend = false;             // `#pragma blend`: parts using it are drawn in the transparent pass
-  bool cutout = false;            // the fragment stage calls cutBelow(): its draws use alpha-to-coverage when MSAA is on
-  bool castsShadow = true;        // false with `#pragma noshadow`: parts using it cast no shadow
-  bool screenReflections = true;  // false with `#pragma noscreenreflections`: transparent parts skip SSR
-  bool usesRefraction = false;    // true when surface() references `refraction`: needs the opaque copy even with SSR off
-  std::string error;              // why the file cannot be used (empty when it can)
+  bool blend = false;            // `#pragma blend`: parts using it are drawn in the transparent pass
+  bool cutout = false;           // the fragment stage calls cutBelow(): its draws use alpha-to-coverage when MSAA is on
+  bool castsShadow = true;       // false with `#pragma noshadow`: parts using it cast no shadow
+  bool screenReflections = true; // false with `#pragma noscreenreflections`: transparent parts skip SSR
+  bool usesRefraction = false;   // true when surface() references `refraction`: needs the opaque copy even with SSR off
+  std::string error;             // why the file cannot be used (empty when it can)
 };
 
 // The file's text is GLSL 330 with these additions, all optional but at least one of the two functions:
@@ -40,7 +40,8 @@ struct CustomShaderCode {
 //                                         // (up to 4 textures per material; more is refused with an error)
 //   void surface(inout Surface s) { }     // after base color and textures, before lighting
 //   void vertex(inout VertexData v) { }   // moves the vertex (world space) before projection
-//   cutBelow(value, threshold);           // in surface(): cuts the surface away where value < threshold; a discard, or a
+//   cutBelow(value, threshold);           // in surface(): cuts the surface away where value < threshold; a discard, or
+//   a
 //                                         // smooth edge with MSAA (alpha-to-coverage). Prefer it to `discard`.
 //   #pragma blend                         // draw with alpha blending (the transparent pass)
 //   #pragma noshadow                      // the part casts no shadow (otherwise vertex() and discard show in it)

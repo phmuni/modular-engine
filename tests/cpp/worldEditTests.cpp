@@ -156,7 +156,10 @@ TEST_CASE(world_edit_a_removed_loaded_area_is_unloaded) {
   steps.step(0, [&engine]() {
     CHECK(sceneOpen(engine, "area_c"));
     StreamingWorld world = engine.streamingWorld();
-    world.areas.erase(std::remove_if(world.areas.begin(), world.areas.end(), [](const StreamingArea &area) { return area.scene.find("area_c") != std::string::npos; }), world.areas.end());
+    world.areas.erase(
+        std::remove_if(world.areas.begin(), world.areas.end(),
+                       [](const StreamingArea &area) { return area.scene.find("area_c") != std::string::npos; }),
+        world.areas.end());
     CHECK(engine.setStreamingWorld(world));
     CHECK_EQ(engine.streamingAreas().size(), size_t(2));
   });

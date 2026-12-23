@@ -1,5 +1,5 @@
-// Save as Prefab (the inspector's button and the Explorer's menu): a name suggested from the entity, the file written in
-// assets/prefabs, and the entity linked to it as an instance (a part of another instance is written but not linked).
+// Save as Prefab (the inspector's button and the Explorer's menu): a name suggested from the entity, the file written
+// in assets/prefabs, and the entity linked to it as an instance (a part of another instance is written but not linked).
 
 #include "components/prefabInstance.h"
 #include "describe.h"

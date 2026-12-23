@@ -173,15 +173,23 @@ float paramValue(const AnimationStateMachine &machine, const AnimationGraph &gra
 bool holds(const AnimationGraph::Condition &condition, float value) {
   using Op = AnimationGraph::Op;
   switch (condition.op) {
-  case Op::Greater: return value > condition.value;
-  case Op::Less: return value < condition.value;
-  case Op::GreaterEqual: return value >= condition.value;
-  case Op::LessEqual: return value <= condition.value;
-  case Op::Equal: return std::fabs(value - condition.value) < 1e-5f;
-  case Op::NotEqual: return std::fabs(value - condition.value) >= 1e-5f;
+  case Op::Greater:
+    return value > condition.value;
+  case Op::Less:
+    return value < condition.value;
+  case Op::GreaterEqual:
+    return value >= condition.value;
+  case Op::LessEqual:
+    return value <= condition.value;
+  case Op::Equal:
+    return std::fabs(value - condition.value) < 1e-5f;
+  case Op::NotEqual:
+    return std::fabs(value - condition.value) >= 1e-5f;
   case Op::IsTrue:
-  case Op::Triggered: return value != 0.0f;
-  case Op::IsFalse: return value == 0.0f;
+  case Op::Triggered:
+    return value != 0.0f;
+  case Op::IsFalse:
+    return value == 0.0f;
   }
   return false;
 }
@@ -257,8 +265,8 @@ float yawOf(const glm::quat &q) {
   return std::atan2(2.0f * (q.w * q.y + q.x * q.z), 1.0f - 2.0f * (q.y * q.y + q.z * q.z));
 }
 
-// The value of a channel at `time`, as sample reads it (a rotation as xyzw; its interpolation is a normalized lerp, which
-// is all the turn of a root bone needs)
+// The value of a channel at `time`, as sample reads it (a rotation as xyzw; its interpolation is a normalized lerp,
+// which is all the turn of a root bone needs)
 glm::vec4 channelValue(const AnimationClip &clip, const AnimationChannel &channel, float time) {
   const std::vector<float> &times = clip.tracks[channel.track].times;
   size_t key = 0;
@@ -268,7 +276,9 @@ glm::vec4 channelValue(const AnimationClip &clip, const AnimationChannel &channe
   const bool isRotation = channel.path == AnimationChannel::Path::Rotation;
   glm::vec4 value;
   switch (channel.interpolation) {
-  case AnimationChannel::Interpolation::Step: value = channel.values[key]; break;
+  case AnimationChannel::Interpolation::Step:
+    value = channel.values[key];
+    break;
   case AnimationChannel::Interpolation::Linear: {
     const glm::vec4 &a = channel.values[key];
     glm::vec4 b = channel.values[next];
@@ -441,9 +451,9 @@ const AnimationSystem::RootNode &AnimationSystem::rootNodeOf(const MeshAnimation
     root.nodeName = nodes[root.node].name;
     size_t steps = 0; // a loop of parents in a hand-made file ends here
     for (int parent = nodes[root.node].parent; parent >= 0 && steps++ < nodes.size(); parent = nodes[parent].parent)
-      root.toModel = glm::mat3_cast(nodes[parent].rotation) * glm::mat3(glm::vec3(nodes[parent].scale.x, 0, 0),
-                                                                        glm::vec3(0, nodes[parent].scale.y, 0),
-                                                                        glm::vec3(0, 0, nodes[parent].scale.z)) *
+      root.toModel = glm::mat3_cast(nodes[parent].rotation) *
+                     glm::mat3(glm::vec3(nodes[parent].scale.x, 0, 0), glm::vec3(0, nodes[parent].scale.y, 0),
+                               glm::vec3(0, 0, nodes[parent].scale.z)) *
                      root.toModel;
     LOG_I("[Animation] root motion of %s moves the node \"%s\" (%s)", m_resourceSystem.getMeshPath(meshHandle).c_str(),
           nodes[root.node].name.c_str(), named && nodes[root.node].name == name ? "named by the graph" : "found");
@@ -475,8 +485,7 @@ AnimationSystem::RootSample AnimationSystem::rootSample(const MeshAnimation &ani
     for (size_t i = 0; i < clip.channels.size(); ++i) {
       if (clip.channels[i].node != node)
         continue;
-      (clip.channels[i].path == AnimationChannel::Path::Translation ? found.first : found.second) =
-          static_cast<int>(i);
+      (clip.channels[i].path == AnimationChannel::Path::Translation ? found.first : found.second) = static_cast<int>(i);
     }
     channels = m_rootChannels.emplace(key, found).first;
   }
@@ -520,8 +529,8 @@ AnimationSystem::RootSample AnimationSystem::rootMove(const MeshAnimation &anima
 }
 
 AnimationSystem::RootSample AnimationSystem::rootMoveOf(const MeshAnimation &animation, const AnimationClip &clip,
-                                                        const AnimationClip *blend, float weight, int node,
-                                                        float from, float to, bool loop) {
+                                                        const AnimationClip *blend, float weight, int node, float from,
+                                                        float to, bool loop) {
   if (!blend)
     return rootMove(animation, clip, node, from, to, loop);
   // A blend's clocks are phases: each clip is at its own length times the phase, mixed like the pose is
@@ -699,8 +708,8 @@ void AnimationSystem::update(float deltaTime) {
           job.footRig = &rig;
           job.foot = &m_footStates[entity];
           job.foot->seen = true;
-          job.footAllowed = interval < kFarInterval && (baseState < 0 || layered->base.states[baseState].footIK) && !animator.rootMotion.enabled &&
-                            !animator.fadeFromRootMotion.enabled;
+          job.footAllowed = interval < kFarInterval && (baseState < 0 || layered->base.states[baseState].footIK) &&
+                            !animator.rootMotion.enabled && !animator.fadeFromRootMotion.enabled;
           job.footMaxStep = layered->footIK.maxStep;
         }
       }
@@ -745,7 +754,7 @@ void AnimationSystem::update(float deltaTime) {
     it = m_componentManager.has<Animator>(it->first) ? std::next(it) : m_lookAts.erase(it);
   for (auto it = m_overrides.begin(); it != m_overrides.end();)
     it = m_componentManager.has<Animator>(it->first) ? std::next(it) : m_overrides.erase(it);
-  m_previews.clear(); // one update each
+  m_previews.clear();                                             // one update each
   for (auto it = m_footStates.begin(); it != m_footStates.end();) // an entity foot IK did not look at is done with it
     it = it->second.seen ? std::next(it) : m_footStates.erase(it);
   for (auto &[entity, footState] : m_footStates)
@@ -792,8 +801,7 @@ bool AnimationSystem::advance(Entity entity, int slot, Animator &a, const MeshAn
       a.playing = false;
     // The events are the state's own, looked for where the clock of what is playing now went; what fades out is silent
     if (events && length > 0.0f)
-      moveEvents(entity, *events, a.loop, before, cycleShare(a.time, *clip, blendClip),
-                 deltaTime * a.speed / length);
+      moveEvents(entity, *events, a.loop, before, cycleShare(a.time, *clip, blendClip), deltaTime * a.speed / length);
   }
   if (wanted) {
     shown.clip = clip;
@@ -1390,8 +1398,8 @@ void AnimationSystem::validateWindows(Entity entity, const AnimationStateMachine
       const int state = set->findState(record.state);
       if (state >= 0) {
         const auto &events = set->states[state].events;
-        valid = record.index >= 0 && record.index < static_cast<int>(events.size()) &&
-                events[record.index].window && events[record.index].name == record.name;
+        valid = record.index >= 0 && record.index < static_cast<int>(events.size()) && events[record.index].window &&
+                events[record.index].name == record.name;
       }
     }
     if (!valid) {
@@ -1534,9 +1542,8 @@ void AnimationSystem::enterState(Entity entity, AnimationStateMachine &machine, 
   machine.manual = false;
 }
 
-void AnimationSystem::enterLayerState(Entity entity, AnimationStateMachine &machine,
-                                      const AnimationGraph::Layer &layer, int layerIndex, int index,
-                                      float fadeSeconds) {
+void AnimationSystem::enterLayerState(Entity entity, AnimationStateMachine &machine, const AnimationGraph::Layer &layer,
+                                      int layerIndex, int index, float fadeSeconds) {
   AnimationStateMachine::LayerState &runtime = machine.layers[layerIndex];
   const AnimationGraph::State &state = layer.states[index];
   closeWindows(entity, layer.name);
@@ -1626,9 +1633,14 @@ int AnimationSystem::runMachine(Entity entity, AnimationStateMachine &machine, f
       case AnimationGraph::Source::Speed:
         machine.params[name] = std::hypot(character->velocity.x, character->velocity.z);
         break;
-      case AnimationGraph::Source::VerticalSpeed: machine.params[name] = character->velocity.y; break;
-      case AnimationGraph::Source::Grounded: machine.params[name] = character->onGround ? 1.0f : 0.0f; break;
-      case AnimationGraph::Source::None: break;
+      case AnimationGraph::Source::VerticalSpeed:
+        machine.params[name] = character->velocity.y;
+        break;
+      case AnimationGraph::Source::Grounded:
+        machine.params[name] = character->onGround ? 1.0f : 0.0f;
+        break;
+      case AnimationGraph::Source::None:
+        break;
       }
     }
   }

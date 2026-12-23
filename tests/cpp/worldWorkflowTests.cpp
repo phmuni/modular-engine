@@ -1,6 +1,7 @@
 // The World workflow in the editor: a scene selected in the Scene Explorer is moved as a whole (one undo step), an area
 // with autoBounds follows its scene (a manual one does not), the world file keeps the flag and the margin, and New
-// world, Save As and adding an open scene as an area work. The files are written to temporary folders, never to assets/.
+// world, Save As and adding an open scene as an area work. The files are written to temporary folders, never to
+// assets/.
 
 #include "components/parent.h"
 #include "components/transform.h"
@@ -110,7 +111,8 @@ TEST_CASE(scene_move_moves_the_roots_and_one_undo_restores) {
     engine.endCheckpoint();
   });
   steps.step(2, [&engine]() { engine.undo(); });
-  steps.step(2, [&engine, root, start]() { CHECK_NEAR(engine.tryGet<Transform>(*root)->position.x, *start + 10.0f, 1e-4f); });
+  steps.step(
+      2, [&engine, root, start]() { CHECK_NEAR(engine.tryGet<Transform>(*root)->position.x, *start + 10.0f, 1e-4f); });
 }
 
 TEST_CASE(world_auto_bounds_follow_the_scene_only_after_an_edit_in_the_editor) {
@@ -141,7 +143,8 @@ TEST_CASE(world_auto_bounds_follow_the_scene_only_after_an_edit_in_the_editor) {
                 CHECK(engine.setSceneWorld(parentFile, world, /*recordUndo=*/false));
                 CHECK(engine.saveOpenScene(parentFile));
                 auto &editor = editorOf(engine);
-                // A scene loaded as it is: its stored box differs from the scene's, and nothing changes (no dirty scene)
+                // A scene loaded as it is: its stored box differs from the scene's, and nothing changes (no dirty
+                // scene)
                 editor.updateAutoBounds(engine);
                 CHECK_NEAR(engine.sceneWorld(parentFile).areas[0].min.x, 0.0f, 1e-5f);
                 CHECK(!engine.isSceneDirty(parentFile));
@@ -162,7 +165,7 @@ TEST_CASE(world_auto_bounds_follow_the_scene_only_after_an_edit_in_the_editor) {
       CHECK(engine.sceneWorld(activePath).areas[0].min.x > 9.0f); // followed the move of 10
     }
     CHECK(engine.isSceneDirty(activePath)); // Save writes the box
-    engine.undo(); // the move undone: the scene is as it was loaded
+    engine.undo();                          // the move undone: the scene is as it was loaded
   });
   steps.step(2, [&engine]() {
     auto &editor = editorOf(engine);
@@ -334,7 +337,9 @@ TEST_CASE(world_pin_keeps_an_area_loaded_until_unpinned) {
 
 namespace {
 // The scene's roots turned by `radians` about Y through the origin: the change a scene gizmo turn makes
-glm::mat4 turnY(float degrees) { return glm::rotate(glm::mat4(1.0f), glm::radians(degrees), glm::vec3(0.0f, 1.0f, 0.0f)); }
+glm::mat4 turnY(float degrees) {
+  return glm::rotate(glm::mat4(1.0f), glm::radians(degrees), glm::vec3(0.0f, 1.0f, 0.0f));
+}
 } // namespace
 
 // Many 0.05 degree turns (a slow drag) move a root as one turn of their sum, and turn it by their sum too
@@ -397,30 +402,32 @@ TEST_CASE(scene_move_keeps_children_local_and_moves_bodies_but_not_cameras) {
     editorOf(engine);
     engine.loadSceneAdditive(kAreaA);
   });
-  steps.until([&engine]() { return sceneOpen(engine, kAreaA); }, "area A to open", 120,
-              [&engine, sceneId, root, child, camera, body]() {
-                *sceneId = sceneIdOf(engine, kAreaA);
-                engine.getEntityManager().setActiveScene(*sceneId);
-                GameEntity rootEntity = sceneEntity(engine, "MoveRoot", Desc().at(2, 0, 0));
-                GameEntity childEntity = sceneEntity(engine, "MoveChild", Desc().at(0, 1, 0));
-                CHECK(childEntity.setParent(rootEntity));
-                *root = rootEntity.id();
-                *child = childEntity.id();
-                engine.getEntityManager().setCreatingRuntime(false);
-                *camera = engine.createCameraEntity("MoveCamera", glm::vec3(0.0f, 5.0f, 10.0f));
-                engine.getEntityManager().setCreatingRuntime(true);
-                *body = sceneEntity(engine, "MoveBody", Desc("box").at(-2, 5, 0).body(BodyType::Dynamic, BodyShape::Box, 1.0f)).id();
-                auto &components = engine.getComponentManager();
-                const glm::vec3 localBefore = components.tryGet<Parent>(*child)->local.position;
-                const glm::vec3 cameraBefore = engine.tryGet<Transform>(*camera)->position;
-                editorOf(engine).moveSceneRoots(engine, components, *sceneId,
-                                                glm::translate(glm::mat4(1.0f), glm::vec3(10.0f, 0.0f, 0.0f)));
-                CHECK_NEAR(engine.tryGet<Transform>(*root)->position.x, 12.0f, 1e-4f);
-                CHECK_NEAR(engine.tryGet<Transform>(*body)->position.x, 8.0f, 1e-4f); // with its entity, as the gizmo does
-                CHECK_NEAR(components.tryGet<Parent>(*child)->local.position.x, localBefore.x, 1e-5f);
-                CHECK_NEAR(components.tryGet<Parent>(*child)->local.position.y, localBefore.y, 1e-5f);
-                CHECK_NEAR(engine.tryGet<Transform>(*camera)->position.x, cameraBefore.x, 1e-5f);
-              });
+  steps.until(
+      [&engine]() { return sceneOpen(engine, kAreaA); }, "area A to open", 120,
+      [&engine, sceneId, root, child, camera, body]() {
+        *sceneId = sceneIdOf(engine, kAreaA);
+        engine.getEntityManager().setActiveScene(*sceneId);
+        GameEntity rootEntity = sceneEntity(engine, "MoveRoot", Desc().at(2, 0, 0));
+        GameEntity childEntity = sceneEntity(engine, "MoveChild", Desc().at(0, 1, 0));
+        CHECK(childEntity.setParent(rootEntity));
+        *root = rootEntity.id();
+        *child = childEntity.id();
+        engine.getEntityManager().setCreatingRuntime(false);
+        *camera = engine.createCameraEntity("MoveCamera", glm::vec3(0.0f, 5.0f, 10.0f));
+        engine.getEntityManager().setCreatingRuntime(true);
+        *body = sceneEntity(engine, "MoveBody", Desc("box").at(-2, 5, 0).body(BodyType::Dynamic, BodyShape::Box, 1.0f))
+                    .id();
+        auto &components = engine.getComponentManager();
+        const glm::vec3 localBefore = components.tryGet<Parent>(*child)->local.position;
+        const glm::vec3 cameraBefore = engine.tryGet<Transform>(*camera)->position;
+        editorOf(engine).moveSceneRoots(engine, components, *sceneId,
+                                        glm::translate(glm::mat4(1.0f), glm::vec3(10.0f, 0.0f, 0.0f)));
+        CHECK_NEAR(engine.tryGet<Transform>(*root)->position.x, 12.0f, 1e-4f);
+        CHECK_NEAR(engine.tryGet<Transform>(*body)->position.x, 8.0f, 1e-4f); // with its entity, as the gizmo does
+        CHECK_NEAR(components.tryGet<Parent>(*child)->local.position.x, localBefore.x, 1e-5f);
+        CHECK_NEAR(components.tryGet<Parent>(*child)->local.position.y, localBefore.y, 1e-5f);
+        CHECK_NEAR(engine.tryGet<Transform>(*camera)->position.x, cameraBefore.x, 1e-5f);
+      });
 }
 
 // Pins: a pin while the area is unloading cancels its unload and keeps it loaded
@@ -435,7 +442,8 @@ TEST_CASE(world_pin_while_unloading_cancels_the_unload) {
               [&engine, focus, file]() {
                 const int other = engine.getEntityManager().openScene("", "");
                 engine.getEntityManager().setActiveScene(other); // not protected as the active scene
-                *focus = engine.create("PinFocus", Desc().at(-40, 0, 0)).id(); // 40 from the box: past its unload distance
+                *focus =
+                    engine.create("PinFocus", Desc().at(-40, 0, 0)).id(); // 40 from the box: past its unload distance
                 CHECK(engine.startStreaming(file, *focus));
                 engine.getSystemManager().getSystem<StreamingSystem>().update(false); // queues the unload
                 CHECK(stateNamed(engine, "area_a") == StreamingState::Unloading);
@@ -462,7 +470,8 @@ TEST_CASE(world_pin_while_unloaded_loads_the_area) {
     editorOf(engine).setAreaPinned(engine, kAreaA, true);
     CHECK(stateNamed(engine, "area_a") == StreamingState::Loading);
   });
-  steps.until([&engine]() { return stateNamed(engine, "area_a") == StreamingState::Loaded; }, "pinned area to load", 120);
+  steps.until([&engine]() { return stateNamed(engine, "area_a") == StreamingState::Loaded; }, "pinned area to load",
+              120);
 }
 
 // Pins: an area removed from the world takes its pin, and adding it back does not pin it again

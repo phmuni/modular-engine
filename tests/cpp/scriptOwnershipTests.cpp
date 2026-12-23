@@ -11,8 +11,7 @@ namespace {
 const char *kDocument = "../tests/fixtures/ui/test.rml";
 
 void create(Engine &engine) {
-  engine.scripts().lua().script(
-      "last = engine.create('Owner', { script = '../tests/fixtures/ownership_entity.lua' })");
+  engine.scripts().lua().script("last = engine.create('Owner', { script = '../tests/fixtures/ownership_entity.lua' })");
 }
 
 void destroyLast(Engine &engine) { engine.scripts().lua().script("last:destroy()"); }
@@ -52,12 +51,8 @@ TEST_CASE(script_ownership_many_cycles_leave_nothing) {
 // Stop replaces the entities wholesale (no destroy of each): what their scripts opened goes all the same
 TEST_CASE(script_ownership_is_released_by_stop) {
   Engine *game = &engine;
-  steps.step(1, [game] {
-    game->play();
-  });
-  steps.step(2, [game] {
-    create(*game);
-  });
+  steps.step(1, [game] { game->play(); });
+  steps.step(2, [game] { create(*game); });
   steps.step(3, [game] {
     CHECK_EQ(game->scripts().getOwnerCount(), static_cast<size_t>(1));
     CHECK(game->ui().isLoaded(kDocument));

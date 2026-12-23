@@ -1,17 +1,17 @@
 // Mesh class core: buffer management and loader dispatch by file extension.
 
 #include "rendering/resources/mesh.h"
-#include "rendering/resources/clipSharing.h"
-#include "rendering/resources/modelExtract.h"
 #include "foundation/core/config.h"
+#include "foundation/core/fileCache.h"
 #include "foundation/core/logger.h"
+#include "rendering/resources/clipSharing.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/meshCache.h"
-#include "foundation/core/fileCache.h"
+#include "rendering/resources/modelExtract.h"
 #include "rendering/resources/textureProcessing.h"
 #include <algorithm>
-#include <cstring>
 #include <cctype>
+#include <cstring>
 #include <filesystem>
 #include <future>
 #include <meshoptimizer.h>
@@ -20,10 +20,10 @@
 namespace {
 
 std::string toLowerCopy(std::string value) {
-  std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  std::transform(value.begin(), value.end(), value.begin(),
+                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
   return value;
 }
-
 
 } // namespace
 
@@ -179,7 +179,9 @@ void Mesh::upload(MeshData &data) {
   for (size_t i = 0; i < data.images.size(); ++i)
     if (!data.images[i].empty())
       imageTextures[i] = Material::uploadTexture(std::move(data.images[i]));
-  auto textureFor = [&](int image) { return image >= 0 && image < static_cast<int>(imageTextures.size()) ? imageTextures[image] : 0; };
+  auto textureFor = [&](int image) {
+    return image >= 0 && image < static_cast<int>(imageTextures.size()) ? imageTextures[image] : 0;
+  };
   for (auto &material : data.materials) {
     material.diffuseTextureId = textureFor(material.diffuseImage);
     material.normalTextureId = textureFor(material.normalImage);
@@ -616,8 +618,8 @@ void Mesh::generateLods(MeshData &data) {
         auto simplify = [&](unsigned int extra) {
           return meshopt_simplifyWithAttributes(output.data(), input.data(), input.size(), &data.vertices[0].position.x,
                                                 vertexCount, sizeof(Vertex), attributes.data(),
-                                                attributeCount * sizeof(float), weights.data(), attributeCount,
-                                                nullptr, target, budget, options | extra, &error);
+                                                attributeCount * sizeof(float), weights.data(), attributeCount, nullptr,
+                                                target, budget, options | extra, &error);
         };
         kept = simplify(0);
         // Flat-shaded or heavily split meshes (every triangle with its own vertices and normals) are all attribute
@@ -660,9 +662,7 @@ int Mesh::findSubmesh(std::string_view name) const {
   return -1;
 }
 
-Mesh::~Mesh() {
-  resetMesh();
-}
+Mesh::~Mesh() { resetMesh(); }
 
 void Mesh::buildCollisionGeometry(MeshData &data, const std::vector<glm::vec3> &positions) {
   // Welds vertices that share a position, by their exact bits

@@ -1,5 +1,5 @@
-// The developer's tools off, as in a game exported for players (developerTools.h): no editor or debug keys but F5 (stats),
-// a key the game binds to a toggle still works, and the command line is all the game's.
+// The developer's tools off, as in a game exported for players (developerTools.h): no editor or debug keys but F5
+// (stats), a key the game binds to a toggle still works, and the command line is all the game's.
 
 #include "foundation/core/engine.h"
 #include "systems/inputSystem.h"
@@ -9,12 +9,10 @@
 
 TEST_CASE(developer_tools_off_leave_only_the_stats_key_input) {
   Engine::setDeveloperTools(false);
-  auto key = [&engine](const char *name) {
-    CHECK(engine.input().simulateKey(name, true));
-  };
+  auto key = [&engine](const char *name) { CHECK(engine.input().simulateKey(name, true)); };
   auto release = [&engine](const char *name) { CHECK(engine.input().simulateKey(name, false)); };
   engine.input().bindToggleKey(SDL_SCANCODE_G, Toggle::Wireframe); // the game's own
-  engine.input().bindToggleKey(SDL_SCANCODE_F3, Toggle::Bloom);     // a developer key the game took for itself
+  engine.input().bindToggleKey(SDL_SCANCODE_F3, Toggle::Bloom);    // a developer key the game took for itself
   engine.setState(Toggle::Bloom, false);
   // Nor can the game's code or scripts open the developer's panels
   engine.setState(Toggle::ShowUI, true);

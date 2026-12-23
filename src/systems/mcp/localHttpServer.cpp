@@ -5,8 +5,8 @@
 #include "foundation/core/logger.h"
 #include <algorithm>
 #include <cctype>
-#include <cstdlib>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <vector>
@@ -124,17 +124,28 @@ std::string trim(const std::string &text) {
 
 const char *reason(int status) {
   switch (status) {
-  case 200: return "OK";
-  case 202: return "Accepted";
-  case 400: return "Bad Request";
-  case 403: return "Forbidden";
-  case 404: return "Not Found";
-  case 405: return "Method Not Allowed";
-  case 413: return "Payload Too Large";
-  case 415: return "Unsupported Media Type";
-  case 503: return "Service Unavailable";
-  case 504: return "Gateway Timeout";
-  default: return status < 400 ? "OK" : "Error";
+  case 200:
+    return "OK";
+  case 202:
+    return "Accepted";
+  case 400:
+    return "Bad Request";
+  case 403:
+    return "Forbidden";
+  case 404:
+    return "Not Found";
+  case 405:
+    return "Method Not Allowed";
+  case 413:
+    return "Payload Too Large";
+  case 415:
+    return "Unsupported Media Type";
+  case 503:
+    return "Service Unavailable";
+  case 504:
+    return "Gateway Timeout";
+  default:
+    return status < 400 ? "OK" : "Error";
   }
 }
 
@@ -390,8 +401,8 @@ std::function<void()> localHttpOpen(int port, const std::string &raw) {
   return [s] { closeSocket(s); };
 }
 
-std::optional<std::pair<int, std::string>> localHttpRequest(int port, const std::string &method, const std::string &path,
-                                                            const std::string &body,
+std::optional<std::pair<int, std::string>> localHttpRequest(int port, const std::string &method,
+                                                            const std::string &path, const std::string &body,
                                                             const std::map<std::string, std::string> &headers) {
   std::string out = method + " " + path + " HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) + "\r\n";
   for (const auto &[name, value] : headers)

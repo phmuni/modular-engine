@@ -13,7 +13,8 @@ public:
 
   void setShaderHandle(uint32_t handle) { m_shaderHandle = handle; }
 
-  // After everything moved this frame, bones included. `deltaTime` is game time: at 0 nothing is left and nothing fades.
+  // After everything moved this frame, bones included. `deltaTime` is game time: at 0 nothing is left and nothing
+  // fades.
   void update(float deltaTime);
   void clear(Entity entity); // the ribbon goes at once (a teleport), and the next point starts another
   bool anyVisible();         // whether render has anything to draw

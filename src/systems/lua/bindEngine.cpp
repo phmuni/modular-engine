@@ -34,10 +34,10 @@
 #include <limits>
 #include <map>
 #include <memory>
-#include <stdexcept>
-#include <optional>
-#include <tuple>
 #include <nlohmann/json.hpp>
+#include <optional>
+#include <stdexcept>
+#include <tuple>
 #include <unordered_map>
 #include <variant>
 #include <vector>
@@ -58,17 +58,19 @@ void LuaBindings::bindEngine() {
   // wait(seconds) suspends the coroutine it is called in (see engine.run) for that much game time; wait() until the
   // next frame
   lua.set_function("wait", sol::yielding([](Optional<float> seconds, sol::this_state state) {
-    if (!lua_isyieldable(state.L))
-      throw std::runtime_error("wait() only works inside a coroutine: engine.run(function() ... end) or "
-                               "self:run(function() ... end)");
-    return seconds.value_or(0.0f);
-  }));
+                     if (!lua_isyieldable(state.L))
+                       throw std::runtime_error(
+                           "wait() only works inside a coroutine: engine.run(function() ... end) or "
+                           "self:run(function() ... end)");
+                     return seconds.value_or(0.0f);
+                   }));
 
   // engine: entities, scenes, the sky
   sol::table api = lua.create_named_table("engine");
   // engine.run(function() ... wait(1) ... end) runs a function that can wait; returns a handle for engine.stop. It
   // lasts across scene loads; use self:run for one that should end with an entity
-  api.set_function("run", [this](sol::protected_function function) { return startRoutine(function, -1, "engine.run"); });
+  api.set_function("run",
+                   [this](sol::protected_function function) { return startRoutine(function, -1, "engine.run"); });
   api.set_function("stop", [this](int handle) { stopRoutine(handle); });
   api.set_function("find", [this](const std::string &name) { return entityObject(engine.find(name)); });
   // The entities named so, or with a component ("Model", "Script", a game component's name), by entity number
@@ -82,8 +84,10 @@ void LuaBindings::bindEngine() {
     return entityObject(engine.spawn(prefab, position.value_or(glm::vec3(0.0f)), rotation.value_or(glm::vec3(0.0f))));
   });
   // engine.create("Coin", { model = "models/coin.glb", position = vec3(0, 1, 0), scale = vec3(0.5),
-  //                         color = vec3(1, 0.8, 0.2), body = "dynamic", shape = "sphere", script = "scripts/coin.lua" })
-  // engine.create(name, { model = "box" | "sphere" | "cylinder" | path, position, rotation, scale, color, emission, glow,
+  //                         color = vec3(1, 0.8, 0.2), body = "dynamic", shape = "sphere", script = "scripts/coin.lua"
+  //                         })
+  // engine.create(name, { model = "box" | "sphere" | "cylinder" | path, position, rotation, scale, color, emission,
+  // glow,
   //                       body = "static" | "dynamic" | "kinematic", shape, mass, collision = true, script,
   //                       tags = {"enemy"}, character = { radius = 0.4, height = 1.8 }, components = {"Player"} })
   api.set_function("create", [this](const std::string &name, Optional<sol::table> options) {
@@ -112,12 +116,13 @@ void LuaBindings::bindEngine() {
   api.set_function("sceneLoadProgress", [this]() { return engine.sceneLoadProgress(); });
   // Reads a model on a worker thread so creating it later does not stall a frame
   api.set_function("preload", [this](const std::string &path) { engine.preloadModel(path); });
-  // engine.screenshot("shot.bmp", 0, false) saves a BMP of the next frame (after `delay` seconds; quitAfter closes the game)
+  // engine.screenshot("shot.bmp", 0, false) saves a BMP of the next frame (after `delay` seconds; quitAfter closes the
+  // game)
   api.set_function("screenshot", [this](const std::string &path, Optional<float> delay, Optional<bool> quitAfter) {
     engine.captureScreenshot(path, delay.value_or(0.0f), quitAfter.value_or(false));
   });
-  // engine.addDecal{ position = hit.point, normal = hit.normal, texture = "textures/hole.png", size = 0.2 }: the decal's
-  // number, or nil when there is no surface there (see DecalOptions)
+  // engine.addDecal{ position = hit.point, normal = hit.normal, texture = "textures/hole.png", size = 0.2 }: the
+  // decal's number, or nil when there is no surface there (see DecalOptions)
   api.set_function("addDecal", [this](const sol::table &o) -> sol::optional<int> {
     const std::optional<glm::vec3> position = vectorField(o, "position");
     if (!position)
@@ -246,10 +251,10 @@ void LuaBindings::bindEngine() {
   api.set_function("fsrSharpness", [this]() { return engine.fsrSharpness(); });
   api.set_function("setFullscreen", [this](bool enabled) { engine.setFullscreen(enabled); });
   api.set_function("isFullscreen", [this]() { return engine.isFullscreen(); });
-  // Ambient occlusion (see Engine::setSsao): engine.setSsao(false), engine.ssao(); engine.setSsaoSettings{ radius = 0.5,
-  // intensity = 1, quality = "medium", halfResolution = true } changes only the fields given (quality: "low", "medium"
-  // or "high"); engine.ssaoSettings() returns them all
-  // Levels of detail (see Engine::setLodBias): engine.setLodBias(2), engine.lodBias()
+  // Ambient occlusion (see Engine::setSsao): engine.setSsao(false), engine.ssao(); engine.setSsaoSettings{ radius =
+  // 0.5, intensity = 1, quality = "medium", halfResolution = true } changes only the fields given (quality: "low",
+  // "medium" or "high"); engine.ssaoSettings() returns them all Levels of detail (see Engine::setLodBias):
+  // engine.setLodBias(2), engine.lodBias()
   api.set_function("setLodBias", [this](float bias) { engine.setLodBias(bias); });
   api.set_function("lodBias", [this]() { return engine.lodBias(); });
   // The ground at a place: engine.terrainHeight(x, z) is a number or nil, engine.terrainLayer(x, z) 1 to 4 or nil
@@ -268,9 +273,8 @@ void LuaBindings::bindEngine() {
   api.set_function("setOcclusionCulling", [this](bool enabled) { engine.setOcclusionCulling(enabled); });
   api.set_function("occlusionCulling", [this]() { return engine.occlusionCulling(); });
   // The frame profiler (see Engine::setProfiling): engine.setProfiling(true), engine.profiling(), engine.profile()
-  api.set_function("setProfiling", [this](bool enabled, Optional<bool> gpu) {
-    engine.setProfiling(enabled, gpu.value_or(true));
-  });
+  api.set_function("setProfiling",
+                   [this](bool enabled, Optional<bool> gpu) { engine.setProfiling(enabled, gpu.value_or(true)); });
   api.set_function("profiling", [this]() { return engine.isProfiling(); });
   api.set_function("profile", [this]() {
     sol::table result = lua.create_table();
@@ -379,18 +383,16 @@ void LuaBindings::bindEngine() {
       known += (known.empty() ? "" : ", ") + std::string(entry.first);
     throw std::runtime_error("engine.setToggle: \"" + name + "\" is not a toggle (" + known + ")");
   };
-  api.set_function("setToggle", [this, toggleNamed](const std::string &name, bool on) {
-    engine.setState(toggleNamed(name), on);
-  });
-  api.set_function("isToggled", [this, toggleNamed](const std::string &name) {
-    return engine.getState(toggleNamed(name));
-  });
+  api.set_function("setToggle",
+                   [this, toggleNamed](const std::string &name, bool on) { engine.setState(toggleNamed(name), on); });
+  api.set_function("isToggled",
+                   [this, toggleNamed](const std::string &name) { return engine.getState(toggleNamed(name)); });
   // The color the image is cleared to, behind the skybox panorama; kept in the scene (see Engine::setSkyColor)
   api.set_function("setSkyColor", [this](const glm::vec3 &color) { engine.setSkyColor(color); });
   api.set_function("skyColor", [this]() { return engine.skyColor(); });
-  // Fog: engine.setFog({ color = vec3(0.6, 0.7, 0.8), start = 20, finish = 90 }) turns it on, with only the fields given
-  // changed (mode = "linear" or "exponential", density for the exponential one; without `color` it takes the sky color);
-  // engine.setFog(false) turns it off. engine.fog() reads it back.
+  // Fog: engine.setFog({ color = vec3(0.6, 0.7, 0.8), start = 20, finish = 90 }) turns it on, with only the fields
+  // given changed (mode = "linear" or "exponential", density for the exponential one; without `color` it takes the sky
+  // color); engine.setFog(false) turns it off. engine.fog() reads it back.
   api.set_function("setFog", [this](sol::object settings) {
     Fog fog = engine.fog();
     if (settings.is<bool>()) {
@@ -506,7 +508,8 @@ void LuaBindings::bindEngine() {
   streaming.set_function("start", [this](const std::string &world, Optional<GameEntity> focus) {
     return engine.startStreaming(world, focus && focus->valid() ? focus->id() : -1);
   });
-  streaming.set_function("stop", [this](Optional<bool> unloadAreas) { engine.stopStreaming(unloadAreas.value_or(false)); });
+  streaming.set_function("stop",
+                         [this](Optional<bool> unloadAreas) { engine.stopStreaming(unloadAreas.value_or(false)); });
   streaming.set_function("isActive", [this]() { return engine.isStreaming(); });
   streaming.set_function("setFocus", [this](Optional<GameEntity> focus) {
     engine.setStreamingFocus(focus && focus->valid() ? focus->id() : -1);

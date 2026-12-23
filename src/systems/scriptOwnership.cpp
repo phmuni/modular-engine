@@ -82,7 +82,7 @@ bool ScriptOwnership::onClick(const std::string &id, std::function<void()> handl
 }
 
 std::shared_ptr<UiModel> ScriptOwnership::model(const std::string &name, const ModelValue &initial,
-                                                 UiModel::Events events) {
+                                                UiModel::Events events) {
   std::shared_ptr<UiModel> model = m_engine.ui().model(name, initial, std::move(events));
   if (!model)
     return nullptr;

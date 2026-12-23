@@ -18,6 +18,7 @@
 #include "systems/resourceSystem.h"
 #include "systems/transformSystem.h"
 
+#include <ImGuizmo.h> // after imgui.h, which it does not include itself
 #include <algorithm>
 #include <cmath>
 #include <glm/glm.hpp>
@@ -27,7 +28,6 @@
 #include <limits>
 #include <utility>
 #include <vector>
-#include <ImGuizmo.h> // after imgui.h, which it does not include itself
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/euler_angles.hpp>
 #include <glm/gtx/quaternion.hpp>
@@ -63,26 +63,28 @@ void EditorUISystem::renderGizmoControls() {
                       "along a model it already cuts into, but not sink deeper.");
   ImGui::Checkbox("Align to surface##gizmo", &m_gizmoAlign);
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("Dragging the object itself (by the spot you grab, with Move) slides it over the surfaces, the\n"
-                      "grabbed spot under the cursor: grab a tall object near its base to keep it on the floor by a wall.\n"
-                      "Off, dragging the object moves it like the gizmo's center: on the screen's plane, keeping its\n"
-                      "rotation.\n"
-                      "Dragging the move gizmo's center (the white circle) slides the entity over the surfaces under the\n"
-                      "cursor: its bottom on the one you point at, the circle on the cursor (held back at the surface's\n"
-                      "edge; on a small top it follows the spot you point at). The arrows and squares still move it\n"
-                      "along their axis or plane. With Snap on, its place goes to the 0.5 grid of the surface's model\n"
-                      "and its heading to 15 degrees; the rotate gizmo then turns it around the surface's normal.\n"
-                      "While dragging: R turns it 90 degrees around the surface's normal; T (without Tilt) tips it 90\n"
-                      "degrees towards the camera's side.");
+    ImGui::SetTooltip(
+        "Dragging the object itself (by the spot you grab, with Move) slides it over the surfaces, the\n"
+        "grabbed spot under the cursor: grab a tall object near its base to keep it on the floor by a wall.\n"
+        "Off, dragging the object moves it like the gizmo's center: on the screen's plane, keeping its\n"
+        "rotation.\n"
+        "Dragging the move gizmo's center (the white circle) slides the entity over the surfaces under the\n"
+        "cursor: its bottom on the one you point at, the circle on the cursor (held back at the surface's\n"
+        "edge; on a small top it follows the spot you point at). The arrows and squares still move it\n"
+        "along their axis or plane. With Snap on, its place goes to the 0.5 grid of the surface's model\n"
+        "and its heading to 15 degrees; the rotate gizmo then turns it around the surface's normal.\n"
+        "While dragging: R turns it 90 degrees around the surface's normal; T (without Tilt) tips it 90\n"
+        "degrees towards the camera's side.");
   ImGui::SameLine();
   // Only means something with Align on: greyed out (its choice kept) while Align is off
   ImGui::BeginDisabled(!m_gizmoAlign);
   ImGui::Checkbox("Tilt to surface##gizmo", &m_gizmoAlignTilt);
   ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-    ImGui::SetTooltip("Needs Align to surface on. For dragging the object and the gizmo's center over surfaces.\n"
-                      "On: its up axis follows the surface's slope, keeping its heading. Off: it keeps its rotation (a box\n"
-                      "on its side stays on its side) and rests on whichever part of it points down.");
+    ImGui::SetTooltip(
+        "Needs Align to surface on. For dragging the object and the gizmo's center over surfaces.\n"
+        "On: its up axis follows the surface's slope, keeping its heading. Off: it keeps its rotation (a box\n"
+        "on its side stays on its side) and rests on whichever part of it points down.");
 }
 
 namespace {
@@ -185,10 +187,12 @@ void EditorUISystem::renderGizmoOn(SystemManager &systemManager, ComponentManage
                                                                                      : ImGuizmo::SCALE;
   // Scaling is always along the entity's own axes; so is rotating while aligning to surfaces, where its up axis is
   // the surface's normal and the ring around it turns the heading
-  const ImGuizmo::MODE mode = m_gizmoLocal || operation == ImGuizmo::SCALE || (operation == ImGuizmo::ROTATE && m_gizmoAlign)
-                                  ? ImGuizmo::LOCAL
-                                  : ImGuizmo::WORLD;
-  const float snapStep = operation == ImGuizmo::TRANSLATE ? kSnapStep : operation == ImGuizmo::ROTATE ? kSnapAngle : 0.1f;
+  const ImGuizmo::MODE mode =
+      m_gizmoLocal || operation == ImGuizmo::SCALE || (operation == ImGuizmo::ROTATE && m_gizmoAlign) ? ImGuizmo::LOCAL
+                                                                                                      : ImGuizmo::WORLD;
+  const float snapStep = operation == ImGuizmo::TRANSLATE ? kSnapStep
+                         : operation == ImGuizmo::ROTATE  ? kSnapAngle
+                                                          : 0.1f;
   const float snap[3] = {snapStep, snapStep, snapStep};
 
   // Drawn over the game view, behind the editor's windows
@@ -201,8 +205,9 @@ void EditorUISystem::renderGizmoOn(SystemManager &systemManager, ComponentManage
   // The heading kept while aligning to surfaces is the one the entity had when the drag started
   const bool bodyGrab = m_bodyGrab.active && operation == ImGuizmo::TRANSLATE;
   if (!ImGuizmo::IsUsing() && (!bodyGrab || m_bodyGrab.fresh)) {
-    m_alignHeading = componentManager.has<Decal>(m_gizmoEntity) ? surfacePlacement::pictureHeading(rotationOf(*transform))
-                                                                : headingAround(rotationOf(*transform));
+    m_alignHeading = componentManager.has<Decal>(m_gizmoEntity)
+                         ? surfacePlacement::pictureHeading(rotationOf(*transform))
+                         : headingAround(rotationOf(*transform));
     m_alignSurface = -1;
     m_alignRotation = rotationOf(*transform);
     m_alignTurned = false;
@@ -227,10 +232,10 @@ void EditorUISystem::renderGizmoOn(SystemManager &systemManager, ComponentManage
   // Align to surface: dragging the gizmo's center (its free move) follows the cursor over surfaces (off any surface,
   // the gizmo moves it as usual). Only the center: an arrow or a plane square is a request to keep to that axis or
   // plane, and following the surface there would carry the entity somewhere the handle does not point (the cursor's
-  // ray passes through the entity, onto whatever is behind it). Every frame of the drag, not only those the gizmo reports a change: a snapped gizmo
-  // moves in steps, and the entity would stand still between them while the cursor slid along the surface.
-  // The same by the body: the grabbed spot (not the center) stays under the cursor; off any surface, it moves on the
-  // plane facing the camera
+  // ray passes through the entity, onto whatever is behind it). Every frame of the drag, not only those the gizmo
+  // reports a change: a snapped gizmo moves in steps, and the entity would stand still between them while the cursor
+  // slid along the surface. The same by the body: the grabbed spot (not the center) stays under the cursor; off any
+  // surface, it moves on the plane facing the camera
   if (bodyGrab && !ImGuizmo::IsUsing()) {
     if (m_bodyGrab.fresh) {
       m_bodyGrab.local = glm::inverse(rotationOf(*transform)) * (m_bodyGrab.point - transform->position);
@@ -275,8 +280,7 @@ void EditorUISystem::renderGizmoOn(SystemManager &systemManager, ComponentManage
     m_dragRotation = glm::normalize(glm::quat_cast(rotation));
     wanted.rotation = snapping ? snappedRotation(m_dragRotation)
                                : eulerOf(m_dragRotation); // steady at 90 degrees of pitch, no round-off
-  }
-  else
+  } else
     wanted.scale = scale;
   // The gizmo snaps how far it moved, from where the drag started: an entity at 1.3 went to 1.8 and 2.3, never onto
   // the grid. The axes that changed go onto it instead (world axes: along local ones the grid has no meaning), and a
@@ -459,7 +463,8 @@ bool EditorUISystem::applyGizmoChange(SystemManager &systemManager, ComponentMan
       const bool around = here.min[axis] <= box.min[axis] && here.max[axis] >= box.max[axis];
       if (inside || around)
         continue;
-      if ((here.max[axis] > box.max[axis] && delta[axis] < 0.0f) || (here.min[axis] < box.min[axis] && delta[axis] > 0.0f))
+      if ((here.max[axis] > box.max[axis] && delta[axis] < 0.0f) ||
+          (here.min[axis] < box.min[axis] && delta[axis] > 0.0f))
         fraction = 0.0f;
     }
     pose.position[axis] += delta[axis] * fraction;
@@ -497,8 +502,8 @@ Transform EditorUISystem::resizedTransform(SystemManager &systemManager, float o
   scale[axis] = m_resize.start.scale[axis] * size / startSize;
   result.scale = scale;
   // The opposite face stays: the low one when dragging the high face, and the other way round
-  result.position = oneSidedScalePosition(systemManager, m_resize.start, scale,
-                                          m_resize.side > 0.0f ? m_resize.low : m_resize.high);
+  result.position =
+      oneSidedScalePosition(systemManager, m_resize.start, scale, m_resize.side > 0.0f ? m_resize.low : m_resize.high);
   return result;
 }
 
@@ -508,7 +513,8 @@ void EditorUISystem::renderResizeHandles(SystemManager &systemManager, Component
   // The faces of what scales with it: its model and those below it (a character selected by its root), not the
   // capsule, which keeps its size. Kept from the start while a face is dragged.
   glm::vec3 low = m_resize.low, high = m_resize.high;
-  const bool boxed = m_resize.axis >= 0 || hierarchyBounds(systemManager, componentManager, m_gizmoEntity, low, high, false);
+  const bool boxed =
+      m_resize.axis >= 0 || hierarchyBounds(systemManager, componentManager, m_gizmoEntity, low, high, false);
   if (!boxed || m_viewRect.z <= 0.0f || m_viewRect.w <= 0.0f) {
     m_resize.axis = -1;
     m_resizeHovered = false;
@@ -601,8 +607,8 @@ void EditorUISystem::renderResizeHandles(SystemManager &systemManager, Component
           for (int step = 0; step < 12; ++step) {
             const float middle = (fits + blocked) * 0.5f;
             Transform candidate = transform;
-            if (applyGizmoChange(systemManager, componentManager, candidate,
-                                 resizedTransform(systemManager, middle), false))
+            if (applyGizmoChange(systemManager, componentManager, candidate, resizedTransform(systemManager, middle),
+                                 false))
               fits = middle;
             else
               blocked = middle;
@@ -701,7 +707,8 @@ bool EditorUISystem::hierarchyBounds(SystemManager &systemManager, ComponentMana
       add(glm::vec3(toRoot * glm::vec4(corner & 1 ? high.x : low.x, corner & 2 ? high.y : low.y,
                                        corner & 4 ? high.z : low.z, 1.0f)));
   });
-  if (const CharacterController *controller = withCapsule ? componentManager.tryGet<CharacterController>(root) : nullptr) {
+  if (const CharacterController *controller =
+          withCapsule ? componentManager.tryGet<CharacterController>(root) : nullptr) {
     // Upright, around the origin, as big as the scale makes it (characterCapsule)
     const CharacterCapsule capsule = characterCapsule(*controller, rootTransform->scale);
     const glm::vec3 half(capsule.radius, capsule.height * 0.5f, capsule.radius);
@@ -790,11 +797,11 @@ bool EditorUISystem::alignToSurface(SystemManager &systemManager, ComponentManag
 
   // The gizmo's center (the origin) stays under the cursor: on the cursor's ray, as high above the surface it points
   // at as the entity's base is below its origin, while that surface is under the center. Whether it can be is decided
-  // when the cursor comes onto a surface (with a ray not along it). On one too small for it (a pillar's top or a head seen from low, where the
-  // held center is in front of it), or with the ray running along the surface, the entity follows the spot pointed at
-  // instead, its origin over it, so it moves freely there. Near the edge of a surface it holds on, it is slid back
-  // towards that spot, the least that puts the center over the surface again: it always rests on the surface you
-  // point at, without jumping.
+  // when the cursor comes onto a surface (with a ray not along it). On one too small for it (a pillar's top or a head
+  // seen from low, where the held center is in front of it), or with the ray running along the surface, the entity
+  // follows the spot pointed at instead, its origin over it, so it moves freely there. Near the edge of a surface it
+  // holds on, it is slid back towards that spot, the least that puts the center over the surface again: it always rests
+  // on the surface you point at, without jumping.
   const float height = surfacePlacement::supportDistance(boundsMin, boundsMax, transform.scale, rotation, normal);
   // The grabbed spot as the entity will rest (its own frame turned by that rotation); zero for the gizmo's center
   const glm::vec3 grabbed = rotation * grab;
@@ -813,8 +820,7 @@ bool EditorUISystem::alignToSurface(SystemManager &systemManager, ComponentManag
     m_alignHeld = onSurface(center);
   }
   const glm::vec3 overHit = hit->point + normal * height - (grabbed - grabbedAlong); // the grabbed spot over the hit
-  glm::vec3 position =
-      canHold && m_alignHeld ? surfacePlacement::slideToSupport(center, overHit, onSurface) : overHit;
+  glm::vec3 position = canHold && m_alignHeld ? surfacePlacement::slideToSupport(center, overHit, onSurface) : overHit;
   if ((m_gizmoAlignTilt && (picture || !point)) || m_alignTurned)
     transform.rotation = eulerOf(rotation);
 
@@ -828,8 +834,9 @@ bool EditorUISystem::alignToSurface(SystemManager &systemManager, ComponentManag
                                                glm::normalize(glm::vec3(world[2]))));
       frameOrigin = glm::vec3(world[3]);
     }
-    position = surfacePlacement::snapInFrame(position - normal * height, normal, frameRotation, frameOrigin, kSnapStep) +
-               normal * height;
+    position =
+        surfacePlacement::snapInFrame(position - normal * height, normal, frameRotation, frameOrigin, kSnapStep) +
+        normal * height;
   }
   transform.position = position;
   return true;
@@ -847,7 +854,8 @@ void EditorUISystem::moveGrabFreely(SystemManager &systemManager, ComponentManag
     return;
   const glm::mat4 cameraToWorld = glm::inverse(cameraSystem.getViewMatrix(*camera));
   const glm::vec3 forward = -glm::normalize(glm::vec3(cameraToWorld[2]));
-  const glm::mat4 inverse = glm::inverse(cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera));
+  const glm::mat4 inverse =
+      glm::inverse(cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera));
   const glm::vec2 ndc = toNdc(ImGui::GetIO().MousePos);
   glm::vec4 nearPoint = inverse * glm::vec4(ndc, -1.0f, 1.0f), farPoint = inverse * glm::vec4(ndc, 1.0f, 1.0f);
   nearPoint /= nearPoint.w;

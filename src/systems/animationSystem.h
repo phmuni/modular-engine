@@ -5,20 +5,20 @@
 #include "components/springBones.h"
 #include "foundation/core/workerPool.h"
 #include "foundation/ecs/componentManager.h"
-#include "rendering/resources/skeletonPose.h"
 #include "foundation/ecs/systemManager.h"
-#include <filesystem>
-#include <cstdint>
-#include <glm/glm.hpp>
+#include "rendering/resources/skeletonPose.h"
 #include "systems/animationEvent.h"
 #include "systems/animationGraph.h"
 #include "systems/inverseKinematics.h"
+#include <cstdint>
+#include <filesystem>
 #include <functional>
+#include <glm/glm.hpp>
 #include <map>
 #include <memory>
-#include <tuple>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -70,7 +70,8 @@ public:
   bool replaceGraph(const std::string &path, const nlohmann::json &data);
   // Forgets a definition so the next graph() reads the file again (the Animator window's Discard and Revert)
   void forgetGraph(const std::string &path) { m_graphs.erase(path); }
-  // Gives the running machines of this file the value of a parameter the window renamed in it, so it survives the rename
+  // Gives the running machines of this file the value of a parameter the window renamed in it, so it survives the
+  // rename
   void renameParameter(const std::string &path, const std::string &from, const std::string &to);
   // A model got more clips (Engine::addAnimationClips): what was worked out from its clips, and where they are, is
   // forgotten
@@ -176,8 +177,8 @@ public:
   void springBoneDebug(Entity entity, std::vector<SpringDebugSegment> &segments,
                        std::vector<SpringDebugCollider> &colliders) const;
 
-  // A pose from outside (the ragdoll): the model-space transform of each node flagged in `active`, taken in place of the
-  // animation's by `weight` (1: all of it, 0 or less: none), in nodes' skeleton order and not scaled. Kept until
+  // A pose from outside (the ragdoll): the model-space transform of each node flagged in `active`, taken in place of
+  // the animation's by `weight` (1: all of it, 0 or less: none), in nodes' skeleton order and not scaled. Kept until
   // cleared, so give it again every frame the nodes move.
   void setPoseOverride(Entity entity, const std::vector<glm::mat4> &globals, const std::vector<uint8_t> &active,
                        float weight);
@@ -197,8 +198,8 @@ public:
   const std::vector<glm::mat4> *getJointMatrices(Entity entity) const;
 
   // The pose of `clip` at `time` (seconds, wrapped when looping) over the rest pose. With `active` (a flag per node),
-  // only the nodes flagged are posed; the others hold the clip's constant channels over the rest pose, not what the clip
-  // does to them.
+  // only the nodes flagged are posed; the others hold the clip's constant channels over the rest pose, not what the
+  // clip does to them.
   static void sample(const MeshAnimation &animation, const AnimationClip &clip, float time, std::vector<NodePose> &pose,
                      const uint8_t *active = nullptr);
 
@@ -218,9 +219,9 @@ private:
   // removed (or whose entity was destroyed) is still known and gets its End. It stays until that End is delivered.
   struct OpenWindow {
     std::string layer, state, name;
-    int index = 0;           // of the event in the state's list
-    bool announced = false;  // its Begin was delivered
-    bool closing = false;    // its End is queued
+    int index = 0;          // of the event in the state's list
+    bool announced = false; // its Begin was delivered
+    bool closing = false;   // its End is queued
   };
   // What advance needs to tell where a playback's clock crossed events: the state it plays, in which layer, whether
   // the state's clock has moved before, and whether nothing is to be heard (a layer that shows nothing, a manual play)
@@ -242,8 +243,8 @@ private:
   const MeshAnimation *animationOf(Entity entity) const;
   void enterState(Entity entity, AnimationStateMachine &machine, const AnimationGraph &graph, int state,
                   float fadeSeconds);
-  void enterLayerState(Entity entity, AnimationStateMachine &machine, const AnimationGraph::Layer &layer, int layerIndex,
-                       int state, float fadeSeconds);
+  void enterLayerState(Entity entity, AnimationStateMachine &machine, const AnimationGraph::Layer &layer,
+                       int layerIndex, int state, float fadeSeconds);
   // Runs the machine; returns the index of the base state it is in afterwards (-1 when its file did not load), and
   // gives the definition it ran with to `held`
   int runMachine(Entity entity, AnimationStateMachine &machine, float deltaTime,
@@ -298,8 +299,8 @@ private:
   // Advances one playback (the Animator's, or a layer's) by deltaTime, and tells what it shows in `shown` (not when
   // `wanted` is false: only the clocks move). False when its clip is not in the model.
   // `events`, when given, is where the clock's move is looked at for animation events.
-  bool advance(Entity entity, int slot, Animator &playback, const MeshAnimation &animation, float deltaTime, bool wanted,
-               PlaybackPose &shown, const EventSource *events = nullptr, RootExtract *root = nullptr);
+  bool advance(Entity entity, int slot, Animator &playback, const MeshAnimation &animation, float deltaTime,
+               bool wanted, PlaybackPose &shown, const EventSource *events = nullptr, RootExtract *root = nullptr);
   void advanceLayers(Entity entity, AnimationStateMachine &machine, const std::shared_ptr<const AnimationGraph> &graph,
                      uint32_t meshHandle, const MeshAnimation &animation, float deltaTime);
 
@@ -399,9 +400,7 @@ private:
     const AnimationGraph *graph;
     size_t layer;
     uint32_t mesh;
-    bool operator<(const MaskKey &o) const {
-      return std::tie(graph, layer, mesh) < std::tie(o.graph, o.layer, o.mesh);
-    }
+    bool operator<(const MaskKey &o) const { return std::tie(graph, layer, mesh) < std::tie(o.graph, o.layer, o.mesh); }
   };
   // Holding the graph keeps its address from being reused by another one while an entry points at it
   struct CachedMask {
@@ -412,14 +411,14 @@ private:
 
   // Root motion: what update left for applyRootMotion, by the entity animated
   struct RootMotionRecord {
-    Entity target = -1;       // what it moves
-    glm::vec3 pending{0.0f};  // world space, horizontal, for the next applyRootMotion
-    float pendingYaw = 0.0f;  // degrees about the vertical axis
-    float weight = 0.0f;      // how much of the pose is root-motion clips, as of the last update: > 0 is active
-    glm::vec3 applied{0.0f};  // what the last applyRootMotion gave
-    glm::vec3 given{0.0f};    // the `move` it set, to tell whether anyone changed it since
-    bool owns = false;        // it has set the target's `move` and not given it back
-    bool touched = false;     // scratch of update
+    Entity target = -1;      // what it moves
+    glm::vec3 pending{0.0f}; // world space, horizontal, for the next applyRootMotion
+    float pendingYaw = 0.0f; // degrees about the vertical axis
+    float weight = 0.0f;     // how much of the pose is root-motion clips, as of the last update: > 0 is active
+    glm::vec3 applied{0.0f}; // what the last applyRootMotion gave
+    glm::vec3 given{0.0f};   // the `move` it set, to tell whether anyone changed it since
+    bool owns = false;       // it has set the target's `move` and not given it back
+    bool touched = false;    // scratch of update
   };
   std::unordered_map<Entity, RootMotionRecord> m_rootMotion;
   // The node of a model whose movement is root motion, by model and the graph's choice (the name or ""), found once;
@@ -481,7 +480,7 @@ private:
     glm::quat applied{1.0f, 0.0f, 0.0f, 0.0f}; // the smoothed turn of the whole chain, in model space
     std::vector<int> chain;                    // nodes, root first
     const MeshAnimation *chainFor = nullptr;
-    glm::vec3 tipForward{0.0f, 0.0f, 1.0f};    // the last node's facing in its own space
+    glm::vec3 tipForward{0.0f, 0.0f, 1.0f}; // the last node's facing in its own space
   };
   std::unordered_map<Entity, LookAtState> m_lookAts;
   // Finds the bones that turn, when that is not known yet

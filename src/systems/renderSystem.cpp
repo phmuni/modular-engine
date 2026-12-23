@@ -1,17 +1,17 @@
 #include "systems/renderSystem.h"
-#include "systems/sceneSky.h"
-#include "foundation/core/sortKey.h"
-#include "foundation/core/profiler.h"
-#include "components/hidden.h"
-#include "components/light.h"
-#include "components/model.h"
 #include "components/cubemap.h"
 #include "components/decal.h"
 #include "components/farModel.h"
+#include "components/hidden.h"
+#include "components/light.h"
 #include "components/lightProbeVolume.h"
 #include "components/lightmap.h"
-#include "components/terrain.h"
+#include "components/model.h"
 #include "components/skybox.h"
+#include "components/terrain.h"
+#include "foundation/core/logger.h"
+#include "foundation/core/profiler.h"
+#include "foundation/core/sortKey.h"
 #include "rendering/lightBaker.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
@@ -20,20 +20,20 @@
 #include "systems/cameraSystem.h"
 #include "systems/lightSystem.h"
 #include "systems/particleSystem.h"
-#include "systems/trailSystem.h"
 #include "systems/resourceSystem.h"
+#include "systems/sceneSky.h"
 #include "systems/timeSystem.h"
+#include "systems/trailSystem.h"
 #include "systems/transformSystem.h"
-#include "foundation/core/logger.h"
 #include <algorithm>
-#include <unordered_set>
 #include <chrono>
+#include <cmath>
 #include <glm/ext/matrix_clip_space.hpp>
 #include <glm/ext/matrix_transform.hpp>
-#include <cmath>
 #include <iterator>
 #include <string>
 #include <tuple>
+#include <unordered_set>
 
 namespace {
 struct TransparentDraw {
@@ -74,7 +74,9 @@ template <typename Include, typename Fn>
 void forEachDrawRange(const Mesh &mesh, const Model &model, int level, bool singlePartIncluded, Include &&include,
                       Fn &&fn) {
   const auto &submeshes = mesh.getSubmeshes();
-  auto materialOf = [&](uint32_t part) { return part < model.materialHandles.size() ? model.materialHandles[part] : 0; };
+  auto materialOf = [&](uint32_t part) {
+    return part < model.materialHandles.size() ? model.materialHandles[part] : 0;
+  };
 
   if (submeshes.size() == 1) {
     const IndexRange range = mesh.partRange(0, level);
@@ -185,7 +187,8 @@ constexpr float kTaaTextureBias = -0.5f;
 // normal, the sun's shadow map)
 constexpr int kOcclusionUnit = kPointShadowUnit + 1;
 // Then the baked light probes, the cube map array of the sky's lighting and the cubemaps, and the BRDF table
-constexpr int kLightVolumeUnit = kOcclusionUnit + 1; // the baked light probes (the sky's reflections share the cubemaps')
+constexpr int kLightVolumeUnit =
+    kOcclusionUnit + 1; // the baked light probes (the sky's reflections share the cubemaps')
 constexpr int kProbeUnit = kLightVolumeUnit + 1;
 constexpr int kBrdfUnit = kProbeUnit + 1;
 // Custom shaders' texture parameters take the units after those, up to SSR's (units 10..13: 4 textures)
@@ -198,17 +201,26 @@ constexpr int kMaxCustomTextures = kSsrUnit - kFirstCustomTextureUnit;
 
 // The values a material gives its custom shader's uniforms; the ones it did not set get the file's defaults, since
 // the program keeps whatever the last material put there
-void applyShaderParams(const Shader &shader, const Material &material, const CustomShader &custom, GLuint whiteTexture) {
+void applyShaderParams(const Shader &shader, const Material &material, const CustomShader &custom,
+                       GLuint whiteTexture) {
   int unit = kFirstCustomTextureUnit;
   for (const ShaderParamDecl &decl : custom.code.params) {
     const auto found = material.getShaderParams().find(decl.name);
     const ShaderParam *param = found == material.getShaderParams().end() ? nullptr : &found->second;
     const glm::vec4 value = param ? shaderValueAsVec4(param->value) : decl.defaultValue;
     switch (decl.type) {
-    case ShaderParamType::Float: shader.setFloat(decl.name, value.x); break;
-    case ShaderParamType::Vec2: shader.setVec2(decl.name, glm::vec2(value)); break;
-    case ShaderParamType::Vec3: shader.setVec3(decl.name, glm::vec3(value)); break;
-    case ShaderParamType::Vec4: shader.setVec4(decl.name, value); break;
+    case ShaderParamType::Float:
+      shader.setFloat(decl.name, value.x);
+      break;
+    case ShaderParamType::Vec2:
+      shader.setVec2(decl.name, glm::vec2(value));
+      break;
+    case ShaderParamType::Vec3:
+      shader.setVec3(decl.name, glm::vec3(value));
+      break;
+    case ShaderParamType::Vec4:
+      shader.setVec4(decl.name, value);
+      break;
     case ShaderParamType::Texture:
       if (unit < kFirstCustomTextureUnit + kMaxCustomTextures)
         shader.setTex(decl.name, param && param->texture ? param->texture : whiteTexture, unit++, GL_TEXTURE_2D, false);
@@ -435,10 +447,11 @@ glm::vec3 RenderSystem::areaSunDirection(const glm::vec3 &sceneDirection) const 
   return unit(glm::mix(unit(sceneDirection, target), target, m_areaEnv.sunWeight), target);
 }
 
-RenderSystem::DirectionalShadow
-RenderSystem::renderDirectionalShadow(ComponentManager &componentManager, ResourceSystem &resourceSystem,
-                                      TransformSystem &transformSystem, LightSystem &lightSystem, const Camera &camera,
-                                      const glm::mat4 &view, float aspect) {
+RenderSystem::DirectionalShadow RenderSystem::renderDirectionalShadow(ComponentManager &componentManager,
+                                                                      ResourceSystem &resourceSystem,
+                                                                      TransformSystem &transformSystem,
+                                                                      LightSystem &lightSystem, const Camera &camera,
+                                                                      const glm::mat4 &view, float aspect) {
   DirectionalShadow shadow;
   const Light *sun = nullptr;
   glm::vec3 sunDirection(0.0f, -1.0f, 0.0f); // in the world: the light's direction turned by its entity
@@ -465,9 +478,10 @@ RenderSystem::renderDirectionalShadow(ComponentManager &componentManager, Resour
   constexpr int cascades = EngineConfig::SHADOW_CASCADES;
   constexpr float size = static_cast<float>(EngineConfig::SHADOW_CASCADE_SIZE);
   const float nearPlane = EngineConfig::CAMERA_NEAR;
-  const float farPlane = std::min(std::isfinite(camera.shadowDistance) ? std::clamp(camera.shadowDistance, 1.0f, 2000.0f)
-                                                                   : EngineConfig::SHADOW_DISTANCE,
-                                  std::max(camera.viewDistance, 1.0f));
+  const float farPlane =
+      std::min(std::isfinite(camera.shadowDistance) ? std::clamp(camera.shadowDistance, 1.0f, 2000.0f)
+                                                    : EngineConfig::SHADOW_DISTANCE,
+               std::max(camera.viewDistance, 1.0f));
   const glm::mat4 cameraToWorld = glm::inverse(view);
   const float tanY = std::tan(glm::radians(camera.fov) * 0.5f);
   const float tanX = tanY * aspect;
@@ -616,8 +630,7 @@ uint64_t RenderSystem::pointShadowSignature(const PointShadowCaster &light) cons
 }
 
 void RenderSystem::renderPointShadows(ComponentManager &componentManager, ResourceSystem &resourceSystem,
-                                      TransformSystem &transformSystem,
-                                      const std::vector<PointShadowCaster> &casters) {
+                                      TransformSystem &transformSystem, const std::vector<PointShadowCaster> &casters) {
   m_pointShadowCount = static_cast<int>(casters.size());
   m_pointShadowUpdates = 0;
   if (casters.empty() || m_shadowShaderHandle == 0)
@@ -707,8 +720,8 @@ int RenderSystem::impostorFade(const Model &model) const {
 }
 
 void RenderSystem::updateImpostors(ComponentManager &componentManager, ResourceSystem &resourceSystem,
-                                   TransformSystem &transformSystem, const glm::mat4 &view,
-                                   const glm::mat4 &projection, float deltaTime) {
+                                   TransformSystem &transformSystem, const glm::mat4 &view, const glm::mat4 &projection,
+                                   float deltaTime) {
   m_impostors.beginFrame();
   m_impostorModels.clear();
   const bool orthographic = projection[3][3] == 1.0f;
@@ -762,9 +775,9 @@ void RenderSystem::updateImpostors(ComponentManager &componentManager, ResourceS
       return;
     model.drawnAsImpostor = wanted;
     const float step = deltaTime / kFadeSeconds;
-    model.impostorFade = !wanted                                ? std::max(fadeBefore - step, 0.0f)
+    model.impostorFade = !wanted                                          ? std::max(fadeBefore - step, 0.0f)
                          : fadeBefore <= 0.0f && size < limit * kCutBelow ? 1.0f
-                                                                : std::min(fadeBefore + step, 1.0f);
+                                                                          : std::min(fadeBefore + step, 1.0f);
     if (const int fade = impostorFade(model))
       m_impostorModels.push_back({entity, atlas, distance, fade});
   });
@@ -818,9 +831,8 @@ SkySlots resolveSkySlots(const std::vector<SkyCandidate> &areas, const SkySlots 
     if (areas[i].weight > 0.0f)
       sorted.push_back({&areas[i], i});
   }
-  std::stable_sort(sorted.begin(), sorted.end(), [](const Indexed &a, const Indexed &b) {
-    return a.candidate->priority < b.candidate->priority;
-  });
+  std::stable_sort(sorted.begin(), sorted.end(),
+                   [](const Indexed &a, const Indexed &b) { return a.candidate->priority < b.candidate->priority; });
 
   for (const Indexed &item : sorted) {
     const float w = std::clamp(item.candidate->weight, 0.0f, 1.0f);
@@ -828,8 +840,7 @@ SkySlots resolveSkySlots(const std::vector<SkyCandidate> &areas, const SkySlots 
       continue;
     for (Entry &e : coeffs)
       e.coeff *= (1.0f - w);
-    auto it =
-        std::find_if(coeffs.begin(), coeffs.end(), [&](const Entry &e) { return e.key == item.candidate->key; });
+    auto it = std::find_if(coeffs.begin(), coeffs.end(), [&](const Entry &e) { return e.key == item.candidate->key; });
     if (it != coeffs.end())
       it->coeff += w;
     else
@@ -1036,9 +1047,7 @@ AreaSkyState RenderSystem::areaSkyState(const std::string &path) const {
   return AreaSkyState::None;
 }
 
-bool RenderSystem::areaSkyReady(const std::string &path) const {
-  return areaSkyState(path) == AreaSkyState::Ready;
-}
+bool RenderSystem::areaSkyReady(const std::string &path) const { return areaSkyState(path) == AreaSkyState::Ready; }
 
 void RenderSystem::evictAreaSkyCache() {
   if (m_areaSkyCache.size() <= kMaxAreaSkyEntries)
@@ -1268,7 +1277,8 @@ void RenderSystem::renderPipeline(SystemManager &systemManager, ComponentManager
     PROFILE_SCOPE("lightmaps");
     m_lightmaps.update(componentManager, systemManager.getSystem<ResourceSystem>());
   }
-  m_decals.update(componentManager, systemManager.getSystem<ResourceSystem>(), m_decalTime, m_decalSurfaces, m_decalRunning);
+  m_decals.update(componentManager, systemManager.getSystem<ResourceSystem>(), m_decalTime, m_decalSurfaces,
+                  m_decalRunning);
   m_lightProbes.updateFlickers(componentManager, m_shaderTime);
   m_lightmaps.updateFlickers(componentManager, m_shaderTime);
   systemManager.getSystem<LightSystem>().setTime(m_shaderTime);
@@ -1420,8 +1430,9 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   DirectionalShadow sunShadow;
   if (shadowsEnabled && !capture) { // a capture fits the cascades to each of its faces, below
     PROFILE_GPU("sun shadow");
-    sunShadow = renderDirectionalShadow(componentManager, resourceSystem, transformSystem, lightSystem, camera, view,
-                                         cameraSystem.viewAspect() > 0.0f ? cameraSystem.viewAspect() : camera.aspectRatio);
+    sunShadow =
+        renderDirectionalShadow(componentManager, resourceSystem, transformSystem, lightSystem, camera, view,
+                                cameraSystem.viewAspect() > 0.0f ? cameraSystem.viewAspect() : camera.aspectRatio);
   }
   // The lights this view uses and the shadowed ones among them; a capture sees from everywhere (no frustum)
   {
@@ -1562,7 +1573,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
           m_environment.fogDensity *= (1.0f - w);
         } else {
           m_environment.fogStart = glm::mix(m_environment.fogStart, 500.0f, w);
-          m_environment.fogFinish = std::max(glm::mix(m_environment.fogFinish, 1000.0f, w), m_environment.fogStart + 1e-3f);
+          m_environment.fogFinish =
+              std::max(glm::mix(m_environment.fogFinish, 1000.0f, w), m_environment.fogStart + 1e-3f);
         }
       }
     }
@@ -1781,10 +1793,9 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   };
 
   const float taaTextureBias =
-      taa ? (kTaaTextureBias +
-             (m_taa.upscaling()
-                  ? std::log2(static_cast<float>(renderer.getRenderWidth()) / static_cast<float>(renderer.getViewWidth()))
-                  : 0.0f))
+      taa ? (kTaaTextureBias + (m_taa.upscaling() ? std::log2(static_cast<float>(renderer.getRenderWidth()) /
+                                                              static_cast<float>(renderer.getViewWidth()))
+                                                  : 0.0f))
           : 0.0f;
   // The probes the program in use has set (kNone: none), so a run of draws with the same ones sets them once
   uint32_t appliedProbes = Cubemaps::kNone;
@@ -1881,8 +1892,7 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
         applyShaderParams(shader, material, *custom, resourceSystem.getMaterial(0).getEmission());
         cutout = cutout || custom->code.cutout;
       }
-    const bool coverage =
-        cutout && opaquePass && opacity >= 1.0f && renderer.alphaToCoverageAvailable() && !capture;
+    const bool coverage = cutout && opaquePass && opacity >= 1.0f && renderer.alphaToCoverageAvailable() && !capture;
     shader.setInt("alphaToCoverage", coverage ? 1 : 0);
     if (coverage != coverageOn) {
       coverageOn = coverage;
@@ -1946,8 +1956,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   };
 
   // Per-draw path: shaders without instancing support and transparent models
-  auto drawRange = [&](Shader &shader, Entity entity, uint32_t indexStart, uint32_t indexCount,
-                       uint32_t materialHandle, float opacity, bool unseenToo = false) {
+  auto drawRange = [&](Shader &shader, Entity entity, uint32_t indexStart, uint32_t indexCount, uint32_t materialHandle,
+                       float opacity, bool unseenToo = false) {
     const auto *transform = componentManager.tryGet<Transform>(entity);
     const auto *model = componentManager.tryGet<Model>(entity);
     if (!transform || !model)
@@ -2040,8 +2050,9 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       if ((batch.skinned && jointOffset < 0) || (!batch.skinned && !frustum.intersectsSphere(center, radius)))
         continue;
       shader.setInt("jointOffset", jointOffset);
-      applyProbes(shader, ground || !probesWanted ? Cubemaps::kNone
-                                                  : selectProbes(resourceSystem.getMesh(model->meshHandle), modelMatrix));
+      applyProbes(shader, ground || !probesWanted
+                              ? Cubemaps::kNone
+                              : selectProbes(resourceSystem.getMesh(model->meshHandle), modelMatrix));
       shader.setMat4("MVP", projection * view * modelMatrix);
       shader.setMat4("model", modelMatrix);
       shader.setMat3("normalMatrix", calculateNormalMatrix(modelMatrix));
@@ -2086,14 +2097,15 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
         return;
       if (!warmAtlas)
         warmAtlas = warmImpostors.captureNow(model, resourceSystem.getShader(captureHandle), renderer, resourceSystem);
-      forEachDrawRange(mesh, model, 0, true, [](uint32_t) { return true; },
-                       [&](uint32_t start, uint32_t, uint32_t material) {
-                         const uint32_t standard = resourceSystem.getMaterial(material).getShaderHandle();
-                         const uint32_t handle = unbaked ? resourceSystem.unbakedVariantOf(standard) : standard;
-                         if (std::none_of(warmMeshes.begin(), warmMeshes.end(),
-                                          [&](const TransparentDraw &each) { return each.shaderHandle == handle; }))
-                           warmMeshes.push_back({entity, start, 3, material, 0.0f, 0.5f, handle});
-                       });
+      forEachDrawRange(
+          mesh, model, 0, true, [](uint32_t) { return true; },
+          [&](uint32_t start, uint32_t, uint32_t material) {
+            const uint32_t standard = resourceSystem.getMaterial(material).getShaderHandle();
+            const uint32_t handle = unbaked ? resourceSystem.unbakedVariantOf(standard) : standard;
+            if (std::none_of(warmMeshes.begin(), warmMeshes.end(),
+                             [&](const TransparentDraw &each) { return each.shaderHandle == handle; }))
+              warmMeshes.push_back({entity, start, 3, material, 0.0f, 0.5f, handle});
+          });
     });
     if (warmAtlas) {
       m_impostorsWarmedFor.insert(warmFor);
@@ -2431,143 +2443,146 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   // The lit passes: opaque, the sky, then transparent surfaces blended over it. Into the HDR scene target, or for a
   // probe's capture one face of its cube.
   auto drawLit = [&] {
-  {
-    PROFILE_GPU("opaque");
-    opaquePass = true;
-    drawOpaque();
-    opaquePass = false;
-    if (coverageOn) {
-      coverageOn = false;
-      renderer.setAlphaToCoverage(false);
-    }
-  }
-
-  // The sky fills what the opaque geometry left empty; transparent surfaces then blend over it
-  {
-    PROFILE_GPU("sky");
-    drawSkybox(resourceSystem, view, projection, gammaCorrect);
-  }
-  {
-    PROFILE_GPU("decals");
-    drawDecals();
-  }
-  if (warmAtlas || std::any_of(m_impostorModels.begin(), m_impostorModels.end(),
-                  [](const ImpostorModel &each) { return each.fade < kSolidFade; })) {
-    renderer.beginTransparentPass();
-    drawImpostors(true);
-    renderer.endTransparentPass();
-  }
-
-  PROFILE_GPU("transparent");
-
-  std::vector<TransparentDraw> softDraws;
-  std::vector<TransparentDraw> transparentDraws;
-
-  componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
-    const int impostor = impostorFade(model);
-    const bool fading = impostor >= kSolidFade && impostor < kFadeSteps; // out, over its impostor
-    const bool transparentModel = fading || model.opacity < kSoftOpacityEnter;
-    if (isHidden(componentManager, entity) || leftOut(model) || (!transparentModel && !anyBlend) || isOccluded(entity))
-      return;
-
-    const auto &transform = componentManager.get<Transform>(entity);
-    const float distance = glm::length(camera.position - transform.position);
-    const float opacity = fading ? 2.0f * (1.0f - model.impostorFade) : model.opacity;
-    auto &draws = fading || (transparentModel && model.opacity >= kSoftOpacityExit) ? softDraws : transparentDraws;
-
-    // Transparent models draw every part here; opaque models only their blending parts
-    auto include = [&](uint32_t material) { return transparentModel || isBlend(material); };
-    const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
-    forEachDrawRange(mesh, model, drawLevel(model, mesh), transparentModel, include,
-                     [&](uint32_t start, uint32_t count, uint32_t material) {
-                       draws.push_back({entity, start, count, material, distance, opacity,
-                                        resourceSystem.getMaterial(material).getShaderHandle()});
-                     });
-  });
-
-  auto wantsTransparentSsr = [&](uint32_t materialHandle) {
-    if (!ssrWanted)
-      return false;
-    const Material &mat = resourceSystem.getMaterial(materialHandle);
-    if (!mat.screenReflections() || mat.isUnlit())
-      return false;
-    if (resourceSystem.hasCustomShaders())
-      if (const CustomShader *custom = resourceSystem.customShaderForHandle(mat.getShaderHandle()))
-        if (!custom->code.screenReflections)
-          return false;
-    return true;
-  };
-
-  auto renderSorted = [&](std::vector<TransparentDraw> &draws, void (Renderer::*begin)(), void (Renderer::*end)(),
-                          GLuint opaqueCopy) {
-    if (draws.empty())
-      return;
-
-    std::sort(draws.begin(), draws.end(),
-              [](const TransparentDraw &a, const TransparentDraw &b) { return sortKey(a.distance) > sortKey(b.distance); });
-
-    const glm::vec4 ssrProjInfo(1.0f / projection[0][0], 1.0f / projection[1][1], projection[2][2], projection[3][2]);
-    (renderer.*begin)();
-    for (const auto &draw : draws) {
-      const bool useTssr = !capture && opaqueCopy != 0 && wantsTransparentSsr(draw.materialHandle);
-      const bool useRefr = !capture && opaqueCopy != 0 && wantsRefraction(draw.materialHandle);
-      const bool useTransparentVariant = useTssr || useRefr;
-      const uint32_t handle = useTransparentVariant
-                                  ? resourceSystem.transparentVariantOf(draw.shaderHandle, unbaked)
-                                  : (unbaked ? resourceSystem.unbakedVariantOf(draw.shaderHandle) : draw.shaderHandle);
-      Shader &shader = resourceSystem.getShader(handle);
-      shader.use();
-      configureShader(shader);
-      if (useTransparentVariant) {
-        shader.setTex("opaqueColorTexture", opaqueCopy, kSsrUnit, GL_TEXTURE_2D, false);
-        shader.setTex("opaqueDepthTexture", m_depthPrepass.depthTexture(), kAmbientOcclusionUnit, GL_TEXTURE_2D, false);
-        shader.setInt("useTransparentSsr", useTssr ? 1 : 0);
-        shader.setInt("useRefraction", useRefr ? 1 : 0);
-        shader.setVec4("ssrProjInfo", ssrProjInfo);
-        shader.setVec2("ssrTexel", glm::vec2(1.0f / renderWidth, 1.0f / renderHeight));
-        shader.setFloat("ssrMaxDistance", ssr.maxDistance);
-        shader.setFloat("ssrThickness", ssr.thickness);
-        shader.setFloat("ssrMaxRoughness", ssr.maxRoughness);
-        shader.setFloat("ssrIntensity", ssr.intensity);
-        shader.setFloat("ssrNearPlane", EngineConfig::CAMERA_NEAR);
-        shader.setMat4("ssrView", view);
-        shader.setMat4("ssrProjection", projection);
-        shader.setMat3("ssrViewNormal", glm::mat3(view));
+    {
+      PROFILE_GPU("opaque");
+      opaquePass = true;
+      drawOpaque();
+      opaquePass = false;
+      if (coverageOn) {
+        coverageOn = false;
+        renderer.setAlphaToCoverage(false);
       }
-      drawRange(shader, draw.entity, draw.indexStart, draw.indexCount, draw.materialHandle, draw.opacity);
     }
-    (renderer.*end)();
-  };
 
-  GLuint opaqueCopy = 0;
-  if (!capture && prepassRanThisFrame && m_depthPrepass.depthTexture() != 0) {
-    auto needsCopy = [&](const std::vector<TransparentDraw> &draws) {
-      return std::any_of(draws.begin(), draws.end(), [&](const TransparentDraw &d) {
-        return wantsTransparentSsr(d.materialHandle) || wantsRefraction(d.materialHandle);
-      });
+    // The sky fills what the opaque geometry left empty; transparent surfaces then blend over it
+    {
+      PROFILE_GPU("sky");
+      drawSkybox(resourceSystem, view, projection, gammaCorrect);
+    }
+    {
+      PROFILE_GPU("decals");
+      drawDecals();
+    }
+    if (warmAtlas || std::any_of(m_impostorModels.begin(), m_impostorModels.end(),
+                                 [](const ImpostorModel &each) { return each.fade < kSolidFade; })) {
+      renderer.beginTransparentPass();
+      drawImpostors(true);
+      renderer.endTransparentPass();
+    }
+
+    PROFILE_GPU("transparent");
+
+    std::vector<TransparentDraw> softDraws;
+    std::vector<TransparentDraw> transparentDraws;
+
+    componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
+      const int impostor = impostorFade(model);
+      const bool fading = impostor >= kSolidFade && impostor < kFadeSteps; // out, over its impostor
+      const bool transparentModel = fading || model.opacity < kSoftOpacityEnter;
+      if (isHidden(componentManager, entity) || leftOut(model) || (!transparentModel && !anyBlend) ||
+          isOccluded(entity))
+        return;
+
+      const auto &transform = componentManager.get<Transform>(entity);
+      const float distance = glm::length(camera.position - transform.position);
+      const float opacity = fading ? 2.0f * (1.0f - model.impostorFade) : model.opacity;
+      auto &draws = fading || (transparentModel && model.opacity >= kSoftOpacityExit) ? softDraws : transparentDraws;
+
+      // Transparent models draw every part here; opaque models only their blending parts
+      auto include = [&](uint32_t material) { return transparentModel || isBlend(material); };
+      const Mesh &mesh = resourceSystem.getMesh(model.meshHandle);
+      forEachDrawRange(mesh, model, drawLevel(model, mesh), transparentModel, include,
+                       [&](uint32_t start, uint32_t count, uint32_t material) {
+                         draws.push_back({entity, start, count, material, distance, opacity,
+                                          resourceSystem.getMaterial(material).getShaderHandle()});
+                       });
+    });
+
+    auto wantsTransparentSsr = [&](uint32_t materialHandle) {
+      if (!ssrWanted)
+        return false;
+      const Material &mat = resourceSystem.getMaterial(materialHandle);
+      if (!mat.screenReflections() || mat.isUnlit())
+        return false;
+      if (resourceSystem.hasCustomShaders())
+        if (const CustomShader *custom = resourceSystem.customShaderForHandle(mat.getShaderHandle()))
+          if (!custom->code.screenReflections)
+            return false;
+      return true;
     };
-    if (needsCopy(softDraws) || needsCopy(transparentDraws)) {
-      opaqueCopy = m_ssr.copyOpaqueColor(renderer.postProcess().sceneFramebuffer(), renderer.getRenderWidth(),
-                                         renderer.getRenderHeight());
-      ++m_opaqueCopyCount;
-    }
-  }
 
-  renderSorted(softDraws, &Renderer::beginSoftTransparentPass, &Renderer::endSoftTransparentPass, opaqueCopy);
-  if (warmAtlas) { // the meshes that fade out over their impostors
-    const NothingDrawn unseen;
-    renderer.beginSoftTransparentPass();
-    for (const TransparentDraw &draw : warmMeshes) {
-      Shader &shader = resourceSystem.getShader(draw.shaderHandle);
-      shader.use();
-      configureShader(shader);
-      drawRange(shader, draw.entity, draw.indexStart, draw.indexCount, draw.materialHandle, draw.opacity, true);
+    auto renderSorted = [&](std::vector<TransparentDraw> &draws, void (Renderer::*begin)(), void (Renderer::*end)(),
+                            GLuint opaqueCopy) {
+      if (draws.empty())
+        return;
+
+      std::sort(draws.begin(), draws.end(), [](const TransparentDraw &a, const TransparentDraw &b) {
+        return sortKey(a.distance) > sortKey(b.distance);
+      });
+
+      const glm::vec4 ssrProjInfo(1.0f / projection[0][0], 1.0f / projection[1][1], projection[2][2], projection[3][2]);
+      (renderer.*begin)();
+      for (const auto &draw : draws) {
+        const bool useTssr = !capture && opaqueCopy != 0 && wantsTransparentSsr(draw.materialHandle);
+        const bool useRefr = !capture && opaqueCopy != 0 && wantsRefraction(draw.materialHandle);
+        const bool useTransparentVariant = useTssr || useRefr;
+        const uint32_t handle =
+            useTransparentVariant ? resourceSystem.transparentVariantOf(draw.shaderHandle, unbaked)
+                                  : (unbaked ? resourceSystem.unbakedVariantOf(draw.shaderHandle) : draw.shaderHandle);
+        Shader &shader = resourceSystem.getShader(handle);
+        shader.use();
+        configureShader(shader);
+        if (useTransparentVariant) {
+          shader.setTex("opaqueColorTexture", opaqueCopy, kSsrUnit, GL_TEXTURE_2D, false);
+          shader.setTex("opaqueDepthTexture", m_depthPrepass.depthTexture(), kAmbientOcclusionUnit, GL_TEXTURE_2D,
+                        false);
+          shader.setInt("useTransparentSsr", useTssr ? 1 : 0);
+          shader.setInt("useRefraction", useRefr ? 1 : 0);
+          shader.setVec4("ssrProjInfo", ssrProjInfo);
+          shader.setVec2("ssrTexel", glm::vec2(1.0f / renderWidth, 1.0f / renderHeight));
+          shader.setFloat("ssrMaxDistance", ssr.maxDistance);
+          shader.setFloat("ssrThickness", ssr.thickness);
+          shader.setFloat("ssrMaxRoughness", ssr.maxRoughness);
+          shader.setFloat("ssrIntensity", ssr.intensity);
+          shader.setFloat("ssrNearPlane", EngineConfig::CAMERA_NEAR);
+          shader.setMat4("ssrView", view);
+          shader.setMat4("ssrProjection", projection);
+          shader.setMat3("ssrViewNormal", glm::mat3(view));
+        }
+        drawRange(shader, draw.entity, draw.indexStart, draw.indexCount, draw.materialHandle, draw.opacity);
+      }
+      (renderer.*end)();
+    };
+
+    GLuint opaqueCopy = 0;
+    if (!capture && prepassRanThisFrame && m_depthPrepass.depthTexture() != 0) {
+      auto needsCopy = [&](const std::vector<TransparentDraw> &draws) {
+        return std::any_of(draws.begin(), draws.end(), [&](const TransparentDraw &d) {
+          return wantsTransparentSsr(d.materialHandle) || wantsRefraction(d.materialHandle);
+        });
+      };
+      if (needsCopy(softDraws) || needsCopy(transparentDraws)) {
+        opaqueCopy = m_ssr.copyOpaqueColor(renderer.postProcess().sceneFramebuffer(), renderer.getRenderWidth(),
+                                           renderer.getRenderHeight());
+        ++m_opaqueCopyCount;
+      }
     }
-    renderer.endSoftTransparentPass();
-    renderer.setFaceCulling(true);
-  }
-  renderSorted(transparentDraws, &Renderer::beginTransparentPass, &Renderer::endTransparentPass, opaqueCopy);
-  renderer.setFaceCulling(true); // a double-sided material may have turned it off
+
+    renderSorted(softDraws, &Renderer::beginSoftTransparentPass, &Renderer::endSoftTransparentPass, opaqueCopy);
+    if (warmAtlas) { // the meshes that fade out over their impostors
+      const NothingDrawn unseen;
+      renderer.beginSoftTransparentPass();
+      for (const TransparentDraw &draw : warmMeshes) {
+        Shader &shader = resourceSystem.getShader(draw.shaderHandle);
+        shader.use();
+        configureShader(shader);
+        drawRange(shader, draw.entity, draw.indexStart, draw.indexCount, draw.materialHandle, draw.opacity, true);
+      }
+      renderer.endSoftTransparentPass();
+      renderer.setFaceCulling(true);
+    }
+    renderSorted(transparentDraws, &Renderer::beginTransparentPass, &Renderer::endTransparentPass, opaqueCopy);
+    renderer.setFaceCulling(true); // a double-sided material may have turned it off
   };
 
   if (capture) {
@@ -2604,7 +2619,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, size, size);
     glGenFramebuffers(1, &framebuffer);
 
-    const glm::mat4 faceProjection = glm::perspective(glm::radians(90.0f), 1.0f, EngineConfig::CAMERA_NEAR, EngineConfig::CAMERA_FAR);
+    const glm::mat4 faceProjection =
+        glm::perspective(glm::radians(90.0f), 1.0f, EngineConfig::CAMERA_NEAR, EngineConfig::CAMERA_FAR);
     bool complete = true;
     for (int face = 0; face < 6; ++face) {
       camera.front = kCubeFaceDirections[face];
@@ -2615,7 +2631,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
       sunShadow = DirectionalShadow();
       if (shadowsEnabled) {
         PROFILE_GPU("sun shadow");
-        sunShadow = renderDirectionalShadow(componentManager, resourceSystem, transformSystem, lightSystem, camera, view, 1.0f);
+        sunShadow =
+            renderDirectionalShadow(componentManager, resourceSystem, transformSystem, lightSystem, camera, view, 1.0f);
       }
 
       glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
@@ -2707,9 +2724,9 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
     m_taa.beginMotion(renderer.sceneDepthTexture());
     if (!m_movingItems.empty())
       drawMotion(resourceSystem, renderer.sceneDepthTexture());
-    renderer.postProcess().replaceScene(m_taa.resolve(renderer.sceneColorTexture(), renderer.sceneDepthTexture(),
-                                                      renderer.postProcess().emptyVao()),
-                                        m_taa.historyWidth(), m_taa.historyHeight());
+    renderer.postProcess().replaceScene(
+        m_taa.resolve(renderer.sceneColorTexture(), renderer.sceneDepthTexture(), renderer.postProcess().emptyVao()),
+        m_taa.historyWidth(), m_taa.historyHeight());
     glEnable(GL_DEPTH_TEST);
     m_beforeJointTexels.swap(m_jointTexels);
     m_beforeJointOffsets.swap(m_jointOffsets);
@@ -2733,7 +2750,8 @@ void RenderSystem::drawPipeline(SystemManager &systemManager, ComponentManager &
   const bool showAo = aoActive && m_ssaoDebugView;
   const bool showSsr = !showAo && ssrActive && m_ssrDebugView;
   const bool showDebug = showAo || showSsr;
-  const bool particles = systemManager.hasSystem<ParticleSystem>() && systemManager.getSystem<ParticleSystem>().anyVisible();
+  const bool particles =
+      systemManager.hasSystem<ParticleSystem>() && systemManager.getSystem<ParticleSystem>().anyVisible();
   const bool trails = systemManager.hasSystem<TrailSystem>() && systemManager.getSystem<TrailSystem>().anyVisible();
   post.drawnOver = showDebug || particles || trails;
   if (showDebug)
@@ -3005,8 +3023,8 @@ void RenderSystem::drawMotion(ResourceSystem &resourceSystem, GLuint sceneDepth)
           if (const CustomShader *custom = resourceSystem.customShaderForHandle(material.getShaderHandle()))
             applyShaderParams(resourceSystem.getShader(first.probes), material, *custom, whiteTexture);
         }
-        m_renderer.drawIndexRangeInstanced(resourceSystem.getMesh(first.meshHandle), first.indexStart,
-                                           first.indexCount, count);
+        m_renderer.drawIndexRangeInstanced(resourceSystem.getMesh(first.meshHandle), first.indexStart, first.indexCount,
+                                           count);
       });
   m_renderer.setFaceCulling(true);
   glPolygonMode(GL_FRONT_AND_BACK, static_cast<GLenum>(polygonMode[0]));

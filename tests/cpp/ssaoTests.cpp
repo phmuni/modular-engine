@@ -124,8 +124,9 @@ TEST_CASE(ssao_and_gtao_darken_corners_only) {
   });
 }
 
-// The depth it is found from is drawn at its own size, and whole only when something else reads it: the picture is about
-// the same either way, and in front of a wall a box keeps the wall's occlusion off itself (no halo along its edges)
+// The depth it is found from is drawn at its own size, and whole only when something else reads it: the picture is
+// about the same either way, and in front of a wall a box keeps the wall's occlusion off itself (no halo along its
+// edges)
 TEST_CASE(ssao_from_a_depth_of_its_own_size) {
   const std::string dir = testing::tempDir("ssao_size");
   steps.step(0, [&engine]() {
@@ -177,7 +178,8 @@ TEST_CASE(ssao_from_a_depth_of_its_own_size) {
   steps.step(1, [dir]() {
     const Picture half = readPicture(dir + "/half.bmp"), whole = readPicture(dir + "/whole.bmp");
     const Picture full = readPicture(dir + "/full.bmp"), off = readPicture(dir + "/off.bmp");
-    auto compare = [](const Picture &a, const Picture &b) { // the average difference, and how much of the picture is over 12 levels apart
+    auto compare = [](const Picture &a,
+                      const Picture &b) { // the average difference, and how much of the picture is over 12 levels apart
       glm::vec2 result(0.0f);
       for (size_t i = 0; i < a.pixels.size(); ++i) {
         const glm::vec3 apart = glm::abs(a.pixels[i] - b.pixels[i]);

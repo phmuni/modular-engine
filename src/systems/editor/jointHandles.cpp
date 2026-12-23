@@ -1,9 +1,9 @@
 #include "systems/editor/jointHandles.h"
 
 #include "systems/inverseKinematics.h"
+#include <cmath>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
-#include <cmath>
 
 glm::vec3 jointLocalPoint(const glm::mat4 &entityModel, const glm::vec3 &world) {
   return glm::vec3(glm::inverse(entityModel) * glm::vec4(world, 1.0f));

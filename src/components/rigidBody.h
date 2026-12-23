@@ -37,8 +37,8 @@ struct RigidBody {
 
   // Equal in everything that needs the body built again: the layer is applied to the live body instead
   friend bool operator==(const RigidBody &a, const RigidBody &b) {
-    return a.type == b.type && a.shape == b.shape && a.size == b.size && a.mass == b.mass &&
-           a.friction == b.friction && a.restitution == b.restitution && a.linearDamping == b.linearDamping &&
+    return a.type == b.type && a.shape == b.shape && a.size == b.size && a.mass == b.mass && a.friction == b.friction &&
+           a.restitution == b.restitution && a.linearDamping == b.linearDamping &&
            a.angularDamping == b.angularDamping && a.gravityScale == b.gravityScale &&
            a.lockRotation == b.lockRotation && a.sensor == b.sensor;
   }

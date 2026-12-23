@@ -44,8 +44,8 @@ std::string flatText(const json &value) {
   return value.dump();
 }
 
-// Writes `value`, which starts at `column` of its line: on one line when that fits, otherwise one member or item a line,
-// indented two spaces per `depth`
+// Writes `value`, which starts at `column` of its line: on one line when that fits, otherwise one member or item a
+// line, indented two spaces per `depth`
 void writeValue(std::string &out, const json &value, size_t column, size_t depth) {
   if ((value.is_object() || value.is_array()) && !value.empty()) {
     const std::string line = flatText(value);
@@ -99,7 +99,9 @@ bool validName(const std::string &name) { return !name.empty() && name.find('\n'
 bool validStateName(const std::string &name) { return validName(name) && name != "any"; }
 
 // An event's start on its clip: the moment of a point, the from of a window
-float startOf(const json &event) { return event.contains("from") ? event.value("from", 0.0f) : event.value("at", 0.0f); }
+float startOf(const json &event) {
+  return event.contains("from") ? event.value("from", 0.0f) : event.value("at", 0.0f);
+}
 
 float clamp01(float value) { return std::clamp(value, 0.0f, 1.0f); }
 
@@ -146,9 +148,7 @@ bool sortByStart(json &events, int *index) {
 } // namespace
 
 namespace animatorTimeline {
-float snapStep(float duration) {
-  return duration > 0.0f ? std::min(1.0f, 1.0f / (duration * kFrameRate)) : 0.01f;
-}
+float snapStep(float duration) { return duration > 0.0f ? std::min(1.0f, 1.0f / (duration * kFrameRate)) : 0.01f; }
 
 float snapTime(float time, float duration, bool free) {
   if (free)
@@ -427,8 +427,8 @@ void AnimatorDocument::layoutMissing(const std::string &layerName) {
       continue;
     const int column = depth[name];
     const int row = rows[column]++;
-    (*positionsOf(layerName, true))[name] =
-        json::array({kOrigin + kColumnWidth * static_cast<float>(column), kOrigin + kRowHeight * static_cast<float>(row)});
+    (*positionsOf(layerName, true))[name] = json::array(
+        {kOrigin + kColumnWidth * static_cast<float>(column), kOrigin + kRowHeight * static_cast<float>(row)});
   }
 }
 
@@ -438,7 +438,8 @@ std::vector<AnimatorDocument::ParamUse> AnimatorDocument::usesOf(const std::stri
     const json *set = layer(layerName);
     if (!set)
       continue;
-    const std::string where = layerName == AnimationGraph::kBaseLayer ? std::string() : " of layer \"" + layerName + "\"";
+    const std::string where =
+        layerName == AnimationGraph::kBaseLayer ? std::string() : " of layer \"" + layerName + "\"";
     if (set->contains("transitions") && (*set)["transitions"].is_array())
       for (const json &transition : (*set)["transitions"])
         if (transition.contains("when") && transition["when"].is_array())
@@ -457,7 +458,7 @@ std::vector<AnimatorDocument::ParamUse> AnimatorDocument::usesOf(const std::stri
 }
 
 bool AnimatorDocument::addState(const std::string &layerName, const std::string &name, const std::string &clip, float x,
-                               float y, std::string &error) {
+                                float y, std::string &error) {
   if (!layer(layerName)) {
     error = "there is no layer \"" + layerName + "\"";
     return false;
@@ -853,8 +854,8 @@ bool AnimatorDocument::setEventWindow(const std::string &layerName, const std::s
   return true;
 }
 
-bool AnimatorDocument::convertEvent(const std::string &layerName, const std::string &stateName, int index, bool toWindow,
-                                    std::string &error, int *moved) {
+bool AnimatorDocument::convertEvent(const std::string &layerName, const std::string &stateName, int index,
+                                    bool toWindow, std::string &error, int *moved) {
   json *set = state(layerName, stateName);
   json *event = eventAt(set, index, stateName, error);
   if (!event)

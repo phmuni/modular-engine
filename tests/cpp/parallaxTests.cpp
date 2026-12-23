@@ -89,7 +89,7 @@ TEST_CASE(parallax_height_map_sinks_the_surface_away_from_the_eye) {
 
   GameEntity plane = engine.create("Plane", Desc(square()));
   plane.setTexture("diffuse", band("diffuse.bmp", 32, 56, 255, 0));
-  plane.setUnlit(true); // the texture's own colors, so the edge is sharp
+  plane.setUnlit(true);              // the texture's own colors, so the edge is sharp
   band("deep.bmp", 0, 64, 0, 0);     // sunk all over
   band("flat.bmp", 0, 64, 255, 255); // the surface itself all over
 

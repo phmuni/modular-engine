@@ -100,8 +100,8 @@ TEST_CASE(area_sky_lights_a_metal_ball_inside_the_area) {
     engine.entities().create("Sky").withSkybox(kBlueSky, 1.0f).build();
     *ballEntity = makeMetalBall(engine, glm::vec3(0.0f, 2.0f, 0.0f)).id();
     engine.camera().lookAt(glm::vec3(0.0f, 2.0f, 7.0f), glm::vec3(0.0f, 2.0f, 0.0f));
-    SceneWorld world = makeSingleAreaWorld(areaFile, glm::vec3(-5.0f, -5.0f, -5.0f), glm::vec3(5.0f, 10.0f, 10.0f),
-                                           10.0f, kRedSky);
+    SceneWorld world =
+        makeSingleAreaWorld(areaFile, glm::vec3(-5.0f, -5.0f, -5.0f), glm::vec3(5.0f, 10.0f, 10.0f), 10.0f, kRedSky);
     CHECK(engine.setSceneWorld(mainFile, world));
   });
   steps.until([&engine] { return renderOf(engine).areaSkyReady(kRedSky); }, "area sky ready", 300);
@@ -341,8 +341,11 @@ TEST_CASE(area_sky_probe_inside_captures_the_area_sky) {
     Cubemap c;
     c.resolution = 64;
     c.size = glm::vec3(6.0f);
-    *probeIn =
-        engine.entities().create("ProbeIn").withTransform(glm::vec3(0.0f, 2.0f, 0.0f)).withComponent<Cubemap>(c).build();
+    *probeIn = engine.entities()
+                   .create("ProbeIn")
+                   .withTransform(glm::vec3(0.0f, 2.0f, 0.0f))
+                   .withComponent<Cubemap>(c)
+                   .build();
     *probeOut = engine.entities()
                     .create("ProbeOut")
                     .withTransform(glm::vec3(20.0f, 2.0f, 0.0f))
@@ -469,8 +472,7 @@ TEST_CASE(area_sun_lights_a_scene_with_no_lights) {
   });
   steps.step(4, [&engine, shotLit] { engine.captureScreenshot(shotLit, 0.0f, false); });
   steps.step(2, [&engine, mainFile, makeWorld] {
-    CHECK(engine.setSceneWorld(mainFile,
-                               makeWorld(glm::vec3(100.0f, 0.0f, 100.0f), glm::vec3(110.0f, 10.0f, 110.0f))));
+    CHECK(engine.setSceneWorld(mainFile, makeWorld(glm::vec3(100.0f, 0.0f, 100.0f), glm::vec3(110.0f, 10.0f, 110.0f))));
   });
   steps.step(4, [&engine, shotAway] { engine.captureScreenshot(shotAway, 0.0f, false); });
   steps.step(2, [shotLit, shotAway] {
@@ -519,8 +521,7 @@ TEST_CASE(area_sun_fades_in_over_the_no_lights_ambient) {
   });
   steps.step(4, [&engine, shotEdge] { engine.captureScreenshot(shotEdge, 0.0f, false); });
   steps.step(2, [&engine, mainFile, makeWorld] {
-    CHECK(engine.setSceneWorld(mainFile,
-                               makeWorld(glm::vec3(100.0f, 0.0f, 100.0f), glm::vec3(110.0f, 10.0f, 110.0f))));
+    CHECK(engine.setSceneWorld(mainFile, makeWorld(glm::vec3(100.0f, 0.0f, 100.0f), glm::vec3(110.0f, 10.0f, 110.0f))));
   });
   steps.step(4, [&engine, shotAway] { engine.captureScreenshot(shotAway, 0.0f, false); });
   steps.step(2, [shotEdge, shotAway] {

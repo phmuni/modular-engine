@@ -107,10 +107,14 @@ std::vector<McpProtocol::Tool> tools() {
 
 const char *playModeName(Engine::PlayMode mode) {
   switch (mode) {
-  case Engine::PlayMode::Editing: return "Editing";
-  case Engine::PlayMode::Testing: return "Testing";
-  case Engine::PlayMode::Paused: return "Paused";
-  case Engine::PlayMode::Running: return "Running";
+  case Engine::PlayMode::Editing:
+    return "Editing";
+  case Engine::PlayMode::Testing:
+    return "Testing";
+  case Engine::PlayMode::Paused:
+    return "Paused";
+  case Engine::PlayMode::Running:
+    return "Running";
   }
   return "?";
 }
@@ -151,8 +155,10 @@ json luaToJson(const sol::object &value, sol::state_view lua, int depth, int &bu
     return "<more>";
   switch (value.get_type()) {
   case sol::type::lua_nil:
-  case sol::type::none: return nullptr;
-  case sol::type::boolean: return value.as<bool>();
+  case sol::type::none:
+    return nullptr;
+  case sol::type::boolean:
+    return value.as<bool>();
   case sol::type::number: {
     const double number = value.as<double>();
     if (!std::isfinite(number))
@@ -161,7 +167,8 @@ json luaToJson(const sol::object &value, sol::state_view lua, int depth, int &bu
       return static_cast<long long>(number);
     return number;
   }
-  case sol::type::string: return value.as<std::string>();
+  case sol::type::string:
+    return value.as<std::string>();
   case sol::type::table: {
     if (depth >= 4)
       return "<table>";
@@ -182,7 +189,8 @@ json luaToJson(const sol::object &value, sol::state_view lua, int depth, int &bu
     });
     return object;
   }
-  default: return luaText(value, lua);
+  default:
+    return luaText(value, lua);
   }
 }
 
@@ -283,7 +291,8 @@ bool McpService::start(int port, bool tryNext) {
     }
   if (tries == 1)
     LOG_W("[MCP] Could not listen on port %d (taken: is this project open twice?); AI assistants cannot reach this "
-          "editor", port);
+          "editor",
+          port);
   else
     LOG_W("[MCP] Could not listen on ports %d-%d (taken); AI assistants cannot reach this editor", port,
           port + tries - 1);
@@ -482,13 +491,15 @@ json McpService::setComponents(const json &arguments) {
   {
     EditStep step(m_engine);
     done = m_engine.getSystemManager().getSystem<SceneSerializer>().patchComponents(entity, arguments["components"],
-                                                                                     error);
+                                                                                    error);
   }
   if (!done)
     return fail(error);
   json changed = json::object();
   for (const auto &item : arguments["components"].items())
-    changed[item.key()] = m_engine.getSystemManager().getSystem<SceneSerializer>().entityComponents(entity, item.key())
+    changed[item.key()] = m_engine.getSystemManager()
+                              .getSystem<SceneSerializer>()
+                              .entityComponents(entity, item.key())
                               .value(item.key(), json());
   return ok({{"id", entity}, {"components", changed}});
 }
@@ -597,8 +608,7 @@ json McpService::runLua(const json &arguments) {
       failed = true;
     } else {
       json values = json::array();
-      for (int i = 0; i < outcome.return_count(); ++i)
-      {
+      for (int i = 0; i < outcome.return_count(); ++i) {
         int budget = 5000;
         values.push_back(luaToJson(outcome.get<sol::object>(i), lua, 0, budget));
       }

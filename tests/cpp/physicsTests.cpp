@@ -1,10 +1,10 @@
 // Physics through the C++ API: a body falls onto a floor and rests, contacts, raycasts, and Collision boxes.
 
+#include "components/characterController.h"
 #include "components/collision.h"
+#include "components/transform.h"
 #include "describe.h"
 #include "foundation/core/engine.h"
-#include "components/transform.h"
-#include "components/characterController.h"
 #include "systems/physicsSystem.h"
 #include "systems/timeSystem.h"
 #include "testing.h"
@@ -24,8 +24,10 @@ struct Ground {
 TEST_CASE(physics_fall_and_rest) {
   engine.registerComponent<Ball>("Ball").field("touched", &Ball::touched);
   engine.registerComponent<Ground>("Ground").field("unused", &Ground::unused);
-  GameEntity floor = engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(30, 1, 30).body(BodyType::Static).components({"Ground"}));
-  GameEntity ball = engine.create("Ball", Desc("sphere").at(0, 5, 0).body(BodyType::Dynamic, BodyShape::Sphere, 2.0f).components({"Ball"}));
+  GameEntity floor =
+      engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(30, 1, 30).body(BodyType::Static).components({"Ground"}));
+  GameEntity ball = engine.create(
+      "Ball", Desc("sphere").at(0, 5, 0).body(BodyType::Dynamic, BodyShape::Sphere, 2.0f).components({"Ball"}));
   auto contacts = std::make_shared<int>(0);
 
   // The ball's contact with the floor is reported once, the frame it lands
@@ -132,10 +134,14 @@ TEST_CASE(physics_zero_gravity_collision) {
     body->restitution = restitution;
   };
   // Equal masses, head on at 10 m/s: elastic, the shot stops and the target takes its speed; inelastic, they share it
-  GameEntity shot = engine.create("Shot", Desc("sphere").at(-5, 10, 0).body(BodyType::Dynamic, BodyShape::Sphere, 1.0f));
-  GameEntity target = engine.create("Target", Desc("sphere").at(0, 10, 0).body(BodyType::Dynamic, BodyShape::Sphere, 1.0f));
-  GameEntity lumpShot = engine.create("LumpShot", Desc("sphere").at(-5, 10, 20).body(BodyType::Dynamic, BodyShape::Sphere, 1.0f));
-  GameEntity lump = engine.create("Lump", Desc("sphere").at(0, 10, 20).body(BodyType::Dynamic, BodyShape::Sphere, 1.0f));
+  GameEntity shot =
+      engine.create("Shot", Desc("sphere").at(-5, 10, 0).body(BodyType::Dynamic, BodyShape::Sphere, 1.0f));
+  GameEntity target =
+      engine.create("Target", Desc("sphere").at(0, 10, 0).body(BodyType::Dynamic, BodyShape::Sphere, 1.0f));
+  GameEntity lumpShot =
+      engine.create("LumpShot", Desc("sphere").at(-5, 10, 20).body(BodyType::Dynamic, BodyShape::Sphere, 1.0f));
+  GameEntity lump =
+      engine.create("Lump", Desc("sphere").at(0, 10, 20).body(BodyType::Dynamic, BodyShape::Sphere, 1.0f));
   floating(shot, 1.0f);
   floating(target, 1.0f);
   floating(lumpShot, 0.0f);
@@ -170,8 +176,10 @@ TEST_CASE(physics_zero_gravity_collision) {
 // A box landing with most of it past another box's edge tips over that edge: contacts turn bodies, not only move them
 TEST_CASE(physics_box_tips_over_edge) {
   engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(30, 1, 30).body(BodyType::Static));
-  GameEntity base = engine.create("Base", Desc("box").at(0, 0.75f, 0).size(1.5f).body(BodyType::Dynamic, BodyShape::Box, 20.0f));
-  GameEntity top = engine.create("Top", Desc("box").at(1.1f, 3.0f, 0).size(1.0f).body(BodyType::Dynamic, BodyShape::Box, 20.0f));
+  GameEntity base =
+      engine.create("Base", Desc("box").at(0, 0.75f, 0).size(1.5f).body(BodyType::Dynamic, BodyShape::Box, 20.0f));
+  GameEntity top =
+      engine.create("Top", Desc("box").at(1.1f, 3.0f, 0).size(1.0f).body(BodyType::Dynamic, BodyShape::Box, 20.0f));
   steps.seconds(1.5f, [top, base]() {
     CHECK(std::abs(top.rotation().z) > 60.0f); // rolled about z, off the base's +x edge
     CHECK(top.position().x > 1.3f);
@@ -228,7 +236,8 @@ TEST_CASE(physics_contact_end) {
   engine.registerComponent<Ball>("Ball").field("touched", &Ball::touched);
   engine.registerComponent<Ground>("Ground").field("unused", &Ground::unused);
   engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(30, 1, 30).body(BodyType::Static).components({"Ground"}));
-  GameEntity ball = engine.create("Ball", Desc("sphere").at(0, 2, 0).body(BodyType::Dynamic, BodyShape::Sphere).components({"Ball"}));
+  GameEntity ball =
+      engine.create("Ball", Desc("sphere").at(0, 2, 0).body(BodyType::Dynamic, BodyShape::Sphere).components({"Ball"}));
   auto began = std::make_shared<int>(0);
   auto ended = std::make_shared<int>(0);
   auto lastSeen = std::make_shared<float>(-1.0f);
@@ -243,9 +252,19 @@ TEST_CASE(physics_contact_end) {
   // The lists hold one update's contacts, so every frame is looked at: a few frames of watching after each change
   auto watch = [&steps, listing](int frames) {
     auto count = std::make_shared<int>(0);
-    steps.until([listing, count, frames]() { listing(); return ++*count >= frames; }, "the frames to pass", frames + 5);
+    steps.until(
+        [listing, count, frames]() {
+          listing();
+          return ++*count >= frames;
+        },
+        "the frames to pass", frames + 5);
   };
-  steps.until([began, listing]() { listing(); return *began > 0; }, "the ball to land", 120);
+  steps.until(
+      [began, listing]() {
+        listing();
+        return *began > 0;
+      },
+      "the ball to land", 120);
   watch(30);
   steps.step(1, [ball, began, ended]() mutable {
     CHECK_EQ(*began, 1);
@@ -255,8 +274,12 @@ TEST_CASE(physics_contact_end) {
   watch(5);
   steps.step(1, [ended]() { CHECK_EQ(*ended, 1); }); // lifted away: one end
   // Falls and lands again; destroyed while touching, it ends without a report
-  steps.until([began, listing]() { listing(); return *began >= 2; }, "the ball to land again", 200,
-              [ball]() mutable { ball.destroy(); });
+  steps.until(
+      [began, listing]() {
+        listing();
+        return *began >= 2;
+      },
+      "the ball to land again", 200, [ball]() mutable { ball.destroy(); });
   watch(10);
   steps.step(1, [ended, began]() {
     CHECK_EQ(*ended, 1);
@@ -277,7 +300,7 @@ GameEntity spinningSphere(Engine &engine, const char *name, glm::vec3 position) 
 TEST_CASE(physics_angular_velocity_in_degrees) {
   engine.physics().setGravity(glm::vec3(0));
   GameEntity top = spinningSphere(engine, "Top", glm::vec3(0, 10, 0));
-  top.setAngularVelocity(glm::vec3(0, 60, 0)); // degrees per second, on the frame it is created
+  top.setAngularVelocity(glm::vec3(0, 60, 0));                   // degrees per second, on the frame it is created
   CHECK_NEAR(top.angularVelocity(), glm::vec3(0, 60, 0), 0.01f); // reads back before the body exists
   steps.seconds(0.5f, [top]() {
     CHECK_NEAR(top.angularVelocity(), glm::vec3(0, 60, 0), 0.5f);
@@ -333,9 +356,9 @@ TEST_CASE(physics_point_pushes_on_creation_frame) {
   GameEntity kicked = spinningSphere(engine, "Kicked", glm::vec3(0, 10, 0));
   GameEntity pushed = spinningSphere(engine, "Pushed", glm::vec3(20, 10, 0));
   GameEntity spun = spinningSphere(engine, "Spun", glm::vec3(40, 10, 0));
-  kicked.impulseAt(glm::vec3(0, 0, 4), glm::vec3(1, 10, 0)); // the same as the live case: spins about -y
+  kicked.impulseAt(glm::vec3(0, 0, 4), glm::vec3(1, 10, 0));  // the same as the live case: spins about -y
   pushed.forceAt(glm::vec3(0, 0, 240), glm::vec3(21, 10, 0)); // 240 N for one step of 1/60 s is 4 N s
-  spun.torque(glm::vec3(0, 0, 96)); // 96 / 0.8 / 60 = 2 rad/s after one step
+  spun.torque(glm::vec3(0, 0, 96));                           // 96 / 0.8 / 60 = 2 rad/s after one step
   steps.step(1, [kicked, pushed, spun]() {
     CHECK_NEAR(kicked.velocity(), glm::vec3(0, 0, 2), 0.05f);
     CHECK_NEAR(kicked.angularVelocity(), glm::vec3(0, -286.479f, 0), 2.0f);
@@ -466,7 +489,7 @@ void pushAtFrameRate(Engine &engine, testing::Steps &steps, int rate, bool inter
       spun.torque(glm::vec3(0, 0, 1.6f));
       both.forceAt(glm::vec3(8, 0, 0), both.position() + glm::vec3(0, 0, 0.5f));
     });
-  steps.step(5, [pushed, spun, both]() mutable { // some frames without any: what was left for a step is in
+  steps.step(5, [pushed, spun, both]() mutable {              // some frames without any: what was left for a step is in
     CHECK_NEAR(pushed.velocity(), glm::vec3(2, 0, 0), 0.01f); // 8 N x 0.5 s / 2 kg
     CHECK_NEAR(spun.angularVelocity(), glm::vec3(0, 0, 57.3f), 0.6f); // 1.6 N m x 0.5 s / 0.8 kg m^2 = 1 rad/s
     CHECK_NEAR(both.velocity(), glm::vec3(2, 0, 0), 0.01f);

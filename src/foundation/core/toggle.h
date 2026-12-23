@@ -24,12 +24,18 @@ enum class Toggle {
 
 // The toggles' names where they are chosen by text (Lua's engine.setToggle, files): the C++ names in camelCase
 inline constexpr std::pair<std::string_view, Toggle> TOGGLE_NAMES[] = {
-    {"freeCamera", Toggle::FreeCamera}, {"freeCameraVertical", Toggle::FreeCameraVertical},
-    {"cursorLock", Toggle::CursorLock}, {"wireframe", Toggle::Wireframe},
-    {"showUI", Toggle::ShowUI},         {"shadows", Toggle::Shadows},
-    {"showStats", Toggle::ShowStats},   {"vsync", Toggle::VSync},
-    {"paused", Toggle::Paused},         {"gammaCorrect", Toggle::GammaCorrect},
-    {"uiDebugger", Toggle::UIDebugger}, {"bloom", Toggle::Bloom},
+    {"freeCamera", Toggle::FreeCamera},
+    {"freeCameraVertical", Toggle::FreeCameraVertical},
+    {"cursorLock", Toggle::CursorLock},
+    {"wireframe", Toggle::Wireframe},
+    {"showUI", Toggle::ShowUI},
+    {"shadows", Toggle::Shadows},
+    {"showStats", Toggle::ShowStats},
+    {"vsync", Toggle::VSync},
+    {"paused", Toggle::Paused},
+    {"gammaCorrect", Toggle::GammaCorrect},
+    {"uiDebugger", Toggle::UIDebugger},
+    {"bloom", Toggle::Bloom},
     {"showProfiler", Toggle::ShowProfiler},
 };
 

@@ -31,7 +31,8 @@ void toggle(testing::Steps &steps, const std::function<Path()> &path, bool opens
   steps.step(1, [path] { press(kList, path()); });
   steps.step(3, [path, opens] {
     if (opened(kList, path()) != (opens ? 1 : 0))
-      testing::fail(__FILE__, __LINE__, std::get<std::string>(path().back()) + " was not " + (opens ? "opened" : "closed"));
+      testing::fail(__FILE__, __LINE__,
+                    std::get<std::string>(path().back()) + " was not " + (opens ? "opened" : "closed"));
   });
 }
 
@@ -53,24 +54,25 @@ TEST_CASE(scene_explorer_draws_every_kind_of_row_in_its_place) {
   const std::string entity = R"({"name":"%","components":{"Transform":{}}})";
   auto named = [entity](const char *name) { return std::string(entity).replace(entity.find('%'), 1, name); };
   const std::string game = writeScene(dir + "/game.json", "\"entities\":[" + named("Hero") + "]");
-  const std::string loaded =
-      writeScene(dir + "/loaded.json", "\"kind\":\"area\",\"entities\":[" + named("AreaProp") + "," +
-                                           R"({"name":"AreaPart","components":{"Transform":{},"Parent":{"parent":0}}})" + "]");
+  const std::string loaded = writeScene(
+      dir + "/loaded.json", "\"kind\":\"area\",\"entities\":[" + named("AreaProp") + "," +
+                                R"({"name":"AreaPart","components":{"Transform":{},"Parent":{"parent":0}}})" + "]");
   const std::string unloaded =
       writeScene(dir + "/unloaded.json", "\"kind\":\"area\",\"entities\":[" + named("Far") + "]");
   const std::string script = writeScene(
       dir + "/script.json", "\"entities\":[" + named("ScriptProp") + "," +
                                 R"({"name":"ScriptPart","components":{"Transform":{},"Parent":{"parent":0}}})" + "]");
-  const std::string level = writeScene(
-      dir + "/level.json",
-      "\"loadDistance\":20,\"unloadDistance\":40,\"areas\":[{\"scene\":\"" + loaded + "\",\"load\":\"always\"},{\"scene\":\"" + unloaded +
-          "\",\"load\":\"distance\",\"bounds\":{\"min\":[5000,0,0],\"max\":[5001,1,1]}}],\"entities\":[" +
-          R"({"name":"Sky","components":{"Transform":{},"Skybox":{}}},
+  const std::string level =
+      writeScene(dir + "/level.json",
+                 "\"loadDistance\":20,\"unloadDistance\":40,\"areas\":[{\"scene\":\"" + loaded +
+                     "\",\"load\":\"always\"},{\"scene\":\"" + unloaded +
+                     "\",\"load\":\"distance\",\"bounds\":{\"min\":[5000,0,0],\"max\":[5001,1,1]}}],\"entities\":[" +
+                     R"({"name":"Sky","components":{"Transform":{},"Skybox":{}}},
              {"name":"Sun","components":{"Transform":{},"Light":{"type":"directional","castShadows":true}}},
              {"name":"Second sun","components":{"Transform":{},"Light":{"type":"directional","castShadows":true}}},
              {"name":"Eye","components":{"Transform":{"position":[0,0,5]},"Camera":{"active":true}}},
              {"name":"Lamp","components":{"Transform":{},"Light":{"type":"point"}}},)" +
-          named("Table") + R"(,{"name":"Cup","components":{"Transform":{},"Parent":{"parent":5}}}])");
+                     named("Table") + R"(,{"name":"Cup","components":{"Transform":{},"Parent":{"parent":5}}}])");
 
   auto &editor = engine.getSystemManager().getSystem<EditorUISystem>();
   CHECK(engine.loadGame(game));

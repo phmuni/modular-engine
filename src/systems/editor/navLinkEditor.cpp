@@ -12,13 +12,13 @@
 #include "systems/navigationSystem.h"
 #include "systems/transformSystem.h"
 #include <ImGuizmo.h>
-#include <imgui/imgui_internal.h>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
+#include <imgui/imgui_internal.h>
 
 bool EditorUISystem::navLinkEditActive(Engine &engine, ComponentManager &componentManager) {
-  return m_navLinkEdit && selectedEntity != -1 && !engine.isTesting() && componentManager.has<NavLink>(selectedEntity) &&
-         componentManager.has<Transform>(selectedEntity);
+  return m_navLinkEdit && selectedEntity != -1 && !engine.isTesting() &&
+         componentManager.has<NavLink>(selectedEntity) && componentManager.has<Transform>(selectedEntity);
 }
 
 void EditorUISystem::renderNavLinkGizmo(SystemManager &systemManager, ComponentManager &componentManager) {
@@ -49,7 +49,8 @@ void EditorUISystem::renderNavLinkGizmo(SystemManager &systemManager, ComponentM
   // The end that is not dragged stays where it is in the world
   if (!m_navLinkFarEnd)
     transform.position = glm::vec3(matrix[3]);
-  link.to = jointLocalPoint(TransformSystem::calculateModelMatrix(transform), m_navLinkFarEnd ? glm::vec3(matrix[3]) : far);
+  link.to =
+      jointLocalPoint(TransformSystem::calculateModelMatrix(transform), m_navLinkFarEnd ? glm::vec3(matrix[3]) : far);
 }
 
 void EditorUISystem::drawNavLinks(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
@@ -124,8 +125,9 @@ bool EditorUISystem::renderNavLinkSection(Engine &engine, ComponentManager &comp
   if (ImGui::Combo("Type##navlink", &type, "Jump\0Climb\0Walk\0"))
     link.type = static_cast<NavLinkType>(type);
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("How the engine takes an agent across: over an arc (Jump), or in a straight line at half its speed\n"
-                      "(Climb) or its speed (Walk). The entity's script hears onNavLink(self, link, phase).");
+    ImGui::SetTooltip(
+        "How the engine takes an agent across: over an arc (Jump), or in a straight line at half its speed\n"
+        "(Climb) or its speed (Walk). The entity's script hears onNavLink(self, link, phase).");
   ImGui::DragFloat3("To##navlink", &link.to.x, 0.02f, -100.0f, 100.0f, "%.2f");
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("The far end, in this entity's own space. The near end is the entity's position.");
@@ -133,8 +135,9 @@ bool EditorUISystem::renderNavLinkSection(Engine &engine, ComponentManager &comp
   ImGui::Checkbox("Edit in viewport##navlink", &m_navLinkEdit);
   ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-    ImGui::SetTooltip(engine.isTesting() ? "Works while editing: stop the game first"
-                                         : "Replaces the entity's gizmo with a move handle on one end; the other end stays.");
+    ImGui::SetTooltip(engine.isTesting()
+                          ? "Works while editing: stop the game first"
+                          : "Replaces the entity's gizmo with a move handle on one end; the other end stays.");
   if (m_navLinkEdit && !engine.isTesting()) {
     int end = m_navLinkFarEnd ? 1 : 0;
     ImGui::RadioButton("Start##navlinkend", &end, 0);
@@ -148,10 +151,12 @@ bool EditorUISystem::renderNavLinkSection(Engine &engine, ComponentManager &comp
     ImGui::SetTooltip("How far from each end the walkable ground may be");
   if (link.type == NavLinkType::Jump)
     ImGui::DragFloat("Jump height##navlink", &link.jumpHeight, 0.01f, 0.05f, 20.0f, "%.2f");
-  ImGui::DragFloat("Duration##navlink", &link.duration, 0.01f, 0.0f, 60.0f, link.duration > 0.0f ? "%.2f s" : "automatic");
+  ImGui::DragFloat("Duration##navlink", &link.duration, 0.01f, 0.0f, 60.0f,
+                   link.duration > 0.0f ? "%.2f s" : "automatic");
   ImGui::Checkbox("Manual##navlink", &link.manual);
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("The agent's script moves it across, from onNavLink's \"start\" until it calls self:finishNavLink()");
+    ImGui::SetTooltip(
+        "The agent's script moves it across, from onNavLink's \"start\" until it calls self:finishNavLink()");
   const NavigationSystem &navigation = engine.navigation();
   if (!navigation.isBuilt())
     ImGui::TextDisabled("No navigation map now (nav.build makes it)");

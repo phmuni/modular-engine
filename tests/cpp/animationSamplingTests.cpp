@@ -115,7 +115,8 @@ float matrixDifference(const glm::mat4 &a, const glm::mat4 &b) {
 std::vector<RawChannel> rawChannelsOf(const AnimationClip &clip) {
   std::vector<RawChannel> raw;
   for (const AnimationChannel &channel : clip.channels)
-    raw.push_back({channel.node, channel.path, channel.interpolation, clip.tracks[channel.track].times, channel.values});
+    raw.push_back(
+        {channel.node, channel.path, channel.interpolation, clip.tracks[channel.track].times, channel.values});
   // A constant channel is a channel of one key
   for (const ConstantChannel &constant : clip.constants)
     raw.push_back({constant.node, constant.path, AnimationChannel::Interpolation::Linear, {0.0f}, {constant.value}});
@@ -174,8 +175,8 @@ HandMade makeHandMade() {
     skeleton.jointNodes.push_back(i);
     skeleton.inverseBind.push_back(glm::inverse(glm::translate(glm::mat4(1.0f), glm::vec3(0.5f * i, 1.0f, -0.25f))));
   }
-  skeleton.nodes[0].scale = glm::vec3(1.0f, 2.0f, 0.5f);   // non-uniform, at the root
-  skeleton.nodes[2].scale = glm::vec3(-1.0f, 1.5f, 1.0f);  // negative
+  skeleton.nodes[0].scale = glm::vec3(1.0f, 2.0f, 0.5f);  // non-uniform, at the root
+  skeleton.nodes[2].scale = glm::vec3(-1.0f, 1.5f, 1.0f); // negative
   // A joint whose inverse bind matrix is not affine takes the full product
   skeleton.inverseBind[4][1][3] = 0.2f;
 
@@ -195,32 +196,57 @@ HandMade makeHandMade() {
   // Rotations, linear: unnormalized keys, a neighbour on the far side (key 2 is minus key 1, as a rotation), a pair so
   // close that they are lerped, and a half turn between keys 3 and 4
   add(1, Path::Rotation, Interp::Linear, {0.0f, 1.0f, 2.0f, 3.0f, 4.0f},
-      {{0.0f, 0.0f, 0.0f, 2.0f}, {0.0f, 0.6f, 0.0f, 0.8f}, {0.0f, -1.2f, 0.0f, -1.6f},
-       {0.0f, -1.2f, 0.00001f, -1.6f}, {0.0f, 1.0f, 0.0f, 0.0f}});
+      {{0.0f, 0.0f, 0.0f, 2.0f},
+       {0.0f, 0.6f, 0.0f, 0.8f},
+       {0.0f, -1.2f, 0.0f, -1.6f},
+       {0.0f, -1.2f, 0.00001f, -1.6f},
+       {0.0f, 1.0f, 0.0f, 0.0f}});
   add(2, Path::Scale, Interp::Linear, {0.0f, 1.0f, 2.0f, 3.0f, 4.0f},
-      {{1.0f, 1.0f, 1.0f, 0.0f}, {-1.0f, 2.0f, 0.5f, 0.0f}, {-2.0f, -1.0f, 1.0f, 0.0f}, {1.5f, 1.5f, -1.5f, 0.0f},
+      {{1.0f, 1.0f, 1.0f, 0.0f},
+       {-1.0f, 2.0f, 0.5f, 0.0f},
+       {-2.0f, -1.0f, 1.0f, 0.0f},
+       {1.5f, 1.5f, -1.5f, 0.0f},
        {1.0f, 1.0f, 1.0f, 0.0f}});
   add(3, Path::Translation, Interp::Linear, {0.0f, 1.0f, 2.0f, 3.0f, 4.0f},
       {{0, 0, 0, 0}, {1, 2, 3, 0}, {-1, 0, 2, 0}, {0, 0, 0, 0}, {5, 5, 5, 0}});
   // Step, with its own times
-  add(1, Path::Translation, Interp::Step, {0.0f, 0.5f, 2.5f}, {{0, 0, 0, 0}, {0.4f, 0.1f, 0.0f, 0}, {-0.4f, 0.2f, 0.1f, 0}});
+  add(1, Path::Translation, Interp::Step, {0.0f, 0.5f, 2.5f},
+      {{0, 0, 0, 0}, {0.4f, 0.1f, 0.0f, 0}, {-0.4f, 0.2f, 0.1f, 0}});
   add(4, Path::Rotation, Interp::Step, {0.0f, 1.5f, 3.0f},
       {{0.0f, 0.0f, 0.0f, 3.0f}, {0.5f, 0.5f, 0.5f, 0.5f}, {0.0f, 0.0f, -2.0f, -2.0f}});
   add(4, Path::Scale, Interp::Step, {0.0f, 1.5f, 3.0f}, {{1, 1, 1, 0}, {2, 2, 2, 0}, {0.5f, 3.0f, 1.0f, 0}});
   // Cubic spline: in-tangent, value, out-tangent per key, with its own times
   add(2, Path::Rotation, Interp::CubicSpline, {0.0f, 1.5f, 3.0f, 4.0f},
-      {{0, 0, 0, 0},       {0.0f, 0.0f, 0.0f, 1.0f}, {0.1f, 0.2f, 0.0f, 0.0f},   {0.0f, 0.1f, 0.0f, 0.0f},
-       {0.0f, 0.6f, 0.0f, 0.8f}, {0.0f, 0.2f, 0.1f, 0.0f}, {0.0f, 0.1f, 0.0f, 0.0f}, {0.0f, -0.6f, 0.0f, -0.8f},
-       {0.0f, 0.0f, 0.3f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}});
+      {{0, 0, 0, 0},
+       {0.0f, 0.0f, 0.0f, 1.0f},
+       {0.1f, 0.2f, 0.0f, 0.0f},
+       {0.0f, 0.1f, 0.0f, 0.0f},
+       {0.0f, 0.6f, 0.0f, 0.8f},
+       {0.0f, 0.2f, 0.1f, 0.0f},
+       {0.0f, 0.1f, 0.0f, 0.0f},
+       {0.0f, -0.6f, 0.0f, -0.8f},
+       {0.0f, 0.0f, 0.3f, 0.0f},
+       {0.0f, 0.0f, 0.0f, 0.0f},
+       {1.0f, 0.0f, 0.0f, 0.0f},
+       {0.0f, 0.0f, 0.0f, 0.0f}});
   add(3, Path::Scale, Interp::CubicSpline, {0.0f, 2.0f, 4.0f},
-      {{0, 0, 0, 0}, {1, 1, 1, 0}, {0.2f, -0.1f, 0.0f, 0}, {0.1f, 0.1f, 0.1f, 0}, {2, -1, 1, 0}, {0.0f, 0.3f, 0.0f, 0},
-       {0.0f, 0.0f, 0.1f, 0}, {1, 1, 2, 0}, {0, 0, 0, 0}});
+      {{0, 0, 0, 0},
+       {1, 1, 1, 0},
+       {0.2f, -0.1f, 0.0f, 0},
+       {0.1f, 0.1f, 0.1f, 0},
+       {2, -1, 1, 0},
+       {0.0f, 0.3f, 0.0f, 0},
+       {0.0f, 0.0f, 0.1f, 0},
+       {1, 1, 2, 0},
+       {0, 0, 0, 0}});
   // Keys that share a time (a step in a linear channel), and channels of one key (one target takes only one channel)
-  add(4, Path::Translation, Interp::Linear, {0.0f, 1.0f, 1.0f, 2.0f}, {{0, 0, 0, 0}, {1, 0, 0, 0}, {1, 1, 0, 0}, {0, 1, 0, 0}});
+  add(4, Path::Translation, Interp::Linear, {0.0f, 1.0f, 1.0f, 2.0f},
+      {{0, 0, 0, 0}, {1, 0, 0, 0}, {1, 1, 0, 0}, {0, 1, 0, 0}});
   add(3, Path::Rotation, Interp::Linear, {1.0f}, {{0.0f, 0.0f, 3.0f, 4.0f}});
   add(0, Path::Scale, Interp::Linear, {0.5f}, {{1.0f, 2.0f, 3.0f, 0.0f}});
   // Channels that never change (they are laid over the rest pose once), and one that changes only in its last key
-  add(0, Path::Translation, Interp::Linear, {0.0f, 1.0f, 2.0f}, {{0.2f, 0.1f, 0, 0}, {0.2f, 0.1f, 0, 0}, {0.2f, 0.1f, 0, 0}});
+  add(0, Path::Translation, Interp::Linear, {0.0f, 1.0f, 2.0f},
+      {{0.2f, 0.1f, 0, 0}, {0.2f, 0.1f, 0, 0}, {0.2f, 0.1f, 0, 0}});
   add(1, Path::Scale, Interp::Step, {0.0f, 2.0f}, {{1.5f, 1.0f, 0.5f, 0}, {1.5f, 1.0f, 0.5f, 0}});
   add(0, Path::Rotation, Interp::Linear, {0.0f, 1.0f}, {{0.0f, 0.0f, 3.0f, 4.0f}, {0.0f, 0.0f, 3.0f, 4.0f}});
   add(2, Path::Translation, Interp::Linear, {0.0f, 1.0f, 2.0f}, {{0, 1, 0, 0}, {0, 1, 0, 0}, {0, 1.0001f, 0, 0}});

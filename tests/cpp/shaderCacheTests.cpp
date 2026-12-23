@@ -31,8 +31,7 @@ std::string writeTempScene(const std::string &name, const std::string &jsonText)
 } // namespace
 
 TEST_CASE(shader_variants_not_compiled_until_needed) {
-  const std::string emptyScene = writeTempScene(
-      "empty", R"({"format":"keep-scene","version":2,"entities":[]})");
+  const std::string emptyScene = writeTempScene("empty", R"({"format":"keep-scene","version":2,"entities":[]})");
   engine.loadScene(emptyScene);
   steps.until([&engine]() { return !engine.isLoadingScene(); }, "empty scene to load", 300);
   steps.step(2, [&engine]() {
@@ -440,11 +439,9 @@ TEST_CASE(shader_impostor_variants_prepared_for_auto_models) {
 // An additive scene (and so a streamed area, which loads the same way) prepares the variants it brings before its
 // first frame, not on demand while the game runs
 TEST_CASE(shader_variants_prepared_for_additive_scene) {
-  const std::string baseScene = writeTempScene(
-      "additive_base", R"({"format":"keep-scene","version":2,"entities":[
+  const std::string baseScene = writeTempScene("additive_base", R"({"format":"keep-scene","version":2,"entities":[
         {"name": "Cam", "components": {"Transform": {"position": [0, 4, 8]}, "Camera": {"active": true}}}]})");
-  const std::string extraScene = writeTempScene(
-      "additive_terrain", R"({"format":"keep-scene","version":2,"entities":[
+  const std::string extraScene = writeTempScene("additive_terrain", R"({"format":"keep-scene","version":2,"entities":[
         {"name": "Ground", "components": {"Transform": {"position": [0, 0, 0]},
                                           "Terrain": {"size": 16.0, "height": 2.0, "resolution": 17}}}]})");
   auto countAfterLoad = std::make_shared<int>(0);

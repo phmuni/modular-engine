@@ -1,6 +1,6 @@
 #pragma once
-// How bright a light is at a moment: its flicker (Light::flicker) and dimmer. The same for the light itself, in real time,
-// and for what it bounced when the lighting was baked, so the two go together.
+// How bright a light is at a moment: its flicker (Light::flicker) and dimmer. The same for the light itself, in real
+// time, and for what it bounced when the lighting was baked, so the two go together.
 
 #include "components/light.h"
 #include <algorithm>
@@ -49,8 +49,10 @@ inline float lightBrightness(const Light &light, uint32_t seed, float time) {
   case LightFlicker::Pulse:
     return dimmer * (1.0f - amount * (0.5f - 0.5f * static_cast<float>(std::cos(t * 6.283185307179586))));
   case LightFlicker::Faulty: { // on, with fits: a stretch of time now and then, in which it goes off and on
-    const bool fit = flickerRandom(seed + 307u, static_cast<int32_t>(static_cast<int64_t>(t * 0.8) & 0x7fffffff)) > 0.6f;
-    const bool off = flickerRandom(seed + 401u, static_cast<int32_t>(static_cast<int64_t>(t * 14.0) & 0x7fffffff)) > 0.5f;
+    const bool fit =
+        flickerRandom(seed + 307u, static_cast<int32_t>(static_cast<int64_t>(t * 0.8) & 0x7fffffff)) > 0.6f;
+    const bool off =
+        flickerRandom(seed + 401u, static_cast<int32_t>(static_cast<int64_t>(t * 14.0) & 0x7fffffff)) > 0.5f;
     return dimmer * (fit && off ? 1.0f - amount : 1.0f);
   }
   case LightFlicker::None:

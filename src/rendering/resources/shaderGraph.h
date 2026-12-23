@@ -32,8 +32,8 @@ struct ShaderGraphLink {
 struct ShaderGraph {
   std::vector<ShaderGraphNode> nodes;
   std::vector<ShaderGraphLink> links;
-  bool blend = false;       // drawn in the transparent pass (`#pragma blend`)
-  bool castShadows = true;  // false: `#pragma noshadow`
+  bool blend = false;      // drawn in the transparent pass (`#pragma blend`)
+  bool castShadows = true; // false: `#pragma noshadow`
   int nextId = 1;
 
   ShaderGraphNode *find(int id);
@@ -87,9 +87,9 @@ std::string shaderGraphToJson(const ShaderGraph &graph);
 bool shaderGraphFromJson(const std::string &text, ShaderGraph &graph, std::string &error);
 
 struct ShaderGraphCompile {
-  std::string code;   // the surface shader text (empty when it cannot be made)
-  std::string error;  // why not (empty when it compiled)
-  int errorNode = 0;  // the node the error is about, 0 when none
+  std::string code;      // the surface shader text (empty when it cannot be made)
+  std::string error;     // why not (empty when it compiled)
+  int errorNode = 0;     // the node the error is about, 0 when none
   bool usesTime = false; // the shader changes with time (a preview of it is drawn again every frame)
 };
 // `label` goes in the header comment (the file the graph came from)

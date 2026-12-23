@@ -44,8 +44,8 @@ void setUpCamera(Engine &engine, float fov = 60.0f) {
   camera.fov = fov;
 }
 
-// How far (to the middle of a model of this mesh and scale) it is when its level's error shows as `pixels` on the screen,
-// worked out from the same numbers the renderer uses
+// How far (to the middle of a model of this mesh and scale) it is when its level's error shows as `pixels` on the
+// screen, worked out from the same numbers the renderer uses
 float distanceForPixels(Engine &engine, Entity entity, int level, float pixels) {
   const Mesh &mesh = meshOf(engine, entity);
   Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
@@ -85,7 +85,8 @@ Mask readMask(const std::string &bmpPath) {
   for (int y = 0; y < rgba->h; ++y)
     for (int x = 0; x < rgba->w; ++x) {
       const uint8_t *p = pixelAt(x, y);
-      const int delta = std::abs(int(p[0]) - corner[0]) + std::abs(int(p[1]) - corner[1]) + std::abs(int(p[2]) - corner[2]);
+      const int delta =
+          std::abs(int(p[0]) - corner[0]) + std::abs(int(p[1]) - corner[1]) + std::abs(int(p[2]) - corner[2]);
       mask.inside.push_back(delta > 24 ? 1 : 0);
     }
   SDL_DestroySurface(rgba);
@@ -155,16 +156,17 @@ TEST_CASE(lod_levels_exist_shrink_and_keep_their_parts) {
   float previousError = 0.0f;
   uint32_t nextStart = base;
   for (const MeshLod &lod : knight.lods) {
-    CHECK(lod.triangles < previousTriangles);                      // each level has fewer triangles...
-    CHECK(lod.triangles <= previousTriangles * 3 / 4);            // ...by a worthwhile share
-    CHECK(lod.error > previousError);                              // ...and strays further
-    CHECK_EQ(lod.range.start, nextStart);                          // the levels follow one another
+    CHECK(lod.triangles < previousTriangles);          // each level has fewer triangles...
+    CHECK(lod.triangles <= previousTriangles * 3 / 4); // ...by a worthwhile share
+    CHECK(lod.error > previousError);                  // ...and strays further
+    CHECK_EQ(lod.range.start, nextStart);              // the levels follow one another
     CHECK_EQ(lod.range.count, lod.triangles * 3);
     CHECK_EQ(lod.parts.size(), knight.submeshes.size());
     uint32_t sum = 0;
     for (size_t i = 0; i < lod.parts.size(); ++i) {
       sum += lod.parts[i].count;
-      CHECK(lod.parts[i].start >= lod.range.start && lod.parts[i].start + lod.parts[i].count <= lod.range.start + lod.range.count);
+      CHECK(lod.parts[i].start >= lod.range.start &&
+            lod.parts[i].start + lod.parts[i].count <= lod.range.start + lod.range.count);
       CHECK(lod.parts[i].count <= knight.submeshes[i].indexCount); // a part only loses triangles
       // Its triangles use only vertices the part itself had, so its material and shader still fit it
       std::set<uint32_t> own(knight.indices.begin() + knight.submeshes[i].indexStart,
@@ -185,7 +187,8 @@ TEST_CASE(lod_levels_exist_shrink_and_keep_their_parts) {
   std::vector<uint32_t> order(knight.submeshes.size());
   for (uint32_t i = 0; i < order.size(); ++i)
     order[i] = i;
-  std::sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) { return knight.submeshes[a].indexStart < knight.submeshes[b].indexStart; });
+  std::sort(order.begin(), order.end(),
+            [&](uint32_t a, uint32_t b) { return knight.submeshes[a].indexStart < knight.submeshes[b].indexStart; });
   for (const MeshLod &lod : knight.lods)
     for (size_t i = 1; i < order.size(); ++i)
       CHECK_EQ(lod.parts[order[i]].start, lod.parts[order[i - 1]].start + lod.parts[order[i - 1]].count);
@@ -202,8 +205,8 @@ TEST_CASE(lod_small_meshes_get_none_and_big_ones_get_three) {
   CHECK_EQ(int(sphere.lods[0].triangles), 1984); // about half of 3968 each time
 }
 
-// A bumpy sheet of 64 x 64 squares in two parts that meet along x = 0: the seam is an open edge of each, so a level must
-// leave it where it is in both, or a crack opens between the parts
+// A bumpy sheet of 64 x 64 squares in two parts that meet along x = 0: the seam is an open edge of each, so a level
+// must leave it where it is in both, or a crack opens between the parts
 TEST_CASE(lod_parts_that_touch_keep_the_same_seam_vertices) {
   const std::string file = testing::tempDir("lod_seam") + "/sheet.obj";
   {
@@ -395,7 +398,7 @@ TEST_CASE(lod_the_suns_shadow_pass_uses_the_level_the_model_is_drawn_at) {
   steps.step(0, [&engine, sphere]() {
     setUpCamera(engine);
     engine.setSsao(false);
-  engine.setSsr(false);
+    engine.setSsr(false);
     engine.entities()
         .create("Sun")
         .withTransform(glm::vec3(0.0f), glm::vec3(0.0f))
@@ -481,7 +484,7 @@ TEST_CASE(lod_a_far_skinned_model_keeps_its_pose) {
     CHECK(engine.get<Model>(knight->id()).lodLevel >= 2);
     const float same = overlap(*walkCoarse, *walkFull), other = overlap(*runCoarse, *walkFull);
     printf("[lod] pose: coarse vs full overlap %.3f, another pose %.3f\n", same, other);
-    CHECK(same > 0.9f);       // the coarse level follows the pose it is in
+    CHECK(same > 0.9f);          // the coarse level follows the pose it is in
     CHECK(other < same - 0.02f); // and it is the pose that makes the difference, not the level
   });
 }

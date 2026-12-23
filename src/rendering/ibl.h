@@ -3,8 +3,8 @@
 // makes, with render passes (fragment shaders into framebuffers; no compute):
 //   - an environment cube map (RGBA16F, kEnvironmentSize per face, mipmapped), the panorama as a cube,
 //   - a diffuse irradiance cube map (kIrradianceSize per face): the cosine-weighted average of the environment around
-//     each direction, which the lit shader multiplies by the albedo. It is read back to the CPU and lives in the reflection
-//     probes' cube map array (an order-2 spherical harmonics fit loses too much next to a very bright sun),
+//     each direction, which the lit shader multiplies by the albedo. It is read back to the CPU and lives in the
+//     reflection probes' cube map array (an order-2 spherical harmonics fit loses too much next to a very bright sun),
 //   - a pre-filtered specular cube map (kPrefilterSize base, kPrefilterLevels mip levels): the environment blurred by
 //     the GGX lobe of each roughness (mip level = roughness * (kPrefilterLevels - 1)), and
 //   - the split-sum BRDF lookup table (RG16F, kBrdfSize squared; made once per run).
@@ -18,10 +18,10 @@
 
 #include "rendering/resources/shader.h"
 #include "rendering/sphericalHarmonics.h"
-#include <glad/glad.h>
-#include <optional>
 #include <cstdint>
+#include <glad/glad.h>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -31,7 +31,8 @@ public:
   // The widest a .hdr sky is decoded for the maps (as many texels around as the environment cube has); larger ones are
   // averaged down as they are read, so an 8K one never takes ~400 MB of floats
   static constexpr int kMaxDecodedWidth = kEnvironmentSize * 4;
-  static constexpr int kIrradianceSize = 32; // the sky's diffuse cube, and the mip a probe's spherical harmonics are read from
+  static constexpr int kIrradianceSize =
+      32; // the sky's diffuse cube, and the mip a probe's spherical harmonics are read from
   static constexpr int kPrefilterSize = 128;
   static constexpr int kPrefilterLevels = 5;
   static constexpr int kBrdfSize = 256;
@@ -73,8 +74,8 @@ public:
   void update(const std::string &imagePath, bool gammaCorrect);
   // Whether there are maps made from an image
   bool hasMaps() const { return m_prefiltered != 0; }
-  // The sky's diffuse light: the cosine-weighted irradiance cube (kIrradianceSize per face) read back as RGB16F, face by
-  // face (+X -X +Y -Y +Z -Z); empty without maps. Cubemaps keeps it in the cube map array, so the lit shader needs
+  // The sky's diffuse light: the cosine-weighted irradiance cube (kIrradianceSize per face) read back as RGB16F, face
+  // by face (+X -X +Y -Y +Z -Z); empty without maps. Cubemaps keeps it in the cube map array, so the lit shader needs
   // no texture unit of its own for it.
   const std::vector<uint16_t> &irradianceTexels() const { return m_irradianceTexels; }
   // The average color of one face of it (linear), for tests
@@ -91,8 +92,8 @@ public:
   // down to at least kIrradianceSize: reads one back, a few KB). Needs the GL context.
   Sh9 irradianceSh(GLuint environment, int size);
   // The pre-filtered specular cube map of an environment cube map with its mip levels: kPrefilterSize base and
-  // kPrefilterLevels levels. The caller owns the texture (glDeleteTextures). Needs the GL context; restores the state it
-  // touches.
+  // kPrefilterLevels levels. The caller owns the texture (glDeleteTextures). Needs the GL context; restores the state
+  // it touches.
   GLuint prefilterCube(GLuint environment, int size);
 
   // How many times the maps were made, and how long the last time took (decoding the image, and the GPU passes)

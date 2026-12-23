@@ -68,9 +68,7 @@ TEST_CASE(save_ids_come_from_the_file_or_its_names) {
   });
   // Loading the same file again gives the same ids
   load(engine, steps);
-  steps.step(1, [&engine] {
-    CHECK_EQ(goblinId(engine, 3.0f), firstLoadId);
-  });
+  steps.step(1, [&engine] { CHECK_EQ(goblinId(engine, 3.0f), firstLoadId); });
 }
 
 TEST_CASE(save_slot_keeps_destroyed_entities_gone) {
@@ -190,8 +188,8 @@ TEST_CASE(save_slot_files_on_disk) {
   CHECK(std::filesystem::exists(folder + "/slot_3.json"));
   CHECK(!std::filesystem::exists(folder + "/slot_3.json.tmp"));
   {
-    std::ofstream(folder + "/slot_x.json") << "{}"; // not a slot's name
-    std::ofstream(folder + "/slot_7.json") << "not json"; // unreadable: not listed
+    std::ofstream(folder + "/slot_x.json") << "{}";              // not a slot's name
+    std::ofstream(folder + "/slot_7.json") << "not json";        // unreadable: not listed
     std::ofstream(folder + "/slot_99999999999999.json") << "{}"; // a number too long: skipped, no exception
   }
 

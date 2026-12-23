@@ -5,7 +5,7 @@
 #include <string>
 
 struct AudioSource {
-  std::string path;   // WAV, MP3 or FLAC; relative paths resolve from the executable's folder like models do
+  std::string path; // WAV, MP3 or FLAC; relative paths resolve from the executable's folder like models do
   float volume = 1.0f;
   float pitch = 1.0f;
   bool loop = true;

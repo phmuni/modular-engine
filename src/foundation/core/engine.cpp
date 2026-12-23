@@ -5,60 +5,60 @@
 #include "foundation/core/profiler.h"
 
 #include "components/animationStateMachine.h"
-#include "components/collision.h"
-#include "components/hidden.h"
 #include "components/camera.h"
 #include "components/cameraRig.h"
+#include "components/collision.h"
+#include "components/hidden.h"
 #include "components/model.h"
 #include "components/name.h"
 #include "components/parent.h"
+#include "components/particleEmitter.h"
+#include "components/rigidBody.h"
 #include "components/tags.h"
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
 #include "foundation/core/random.h"
 #include "foundation/core/typeName.h"
-#include <cstdint>
 #include "rendering/resources/material.h"
 #include "rendering/resources/shaderCache.h"
 #include "rendering/resources/textureProcessing.h"
 #include "systems/animationGraph.h"
-#include "components/rigidBody.h"
 #include "systems/animationSystem.h"
-#include "systems/ragdollSystem.h"
-#include "systems/scriptSystem.h"
 #include "systems/audioSystem.h"
 #include "systems/cameraSystem.h"
 #include "systems/collisionSystem.h"
+#include "systems/editorUISystem.h"
+#include "systems/gameProgress.h"
 #include "systems/gameUISystem.h"
 #include "systems/inputSystem.h"
 #include "systems/lightSystem.h"
+#include "systems/loadingScreen.h"
 #include "systems/mcp/mcpService.h"
+#include "systems/menu.h"
 #include "systems/modelQueries.h"
 #include "systems/navigationSystem.h"
 #include "systems/particleSystem.h"
-#include "systems/trailSystem.h"
-#include "systems/loadingScreen.h"
-#include "systems/menu.h"
 #include "systems/pauseMenu.h"
 #include "systems/playerSettings.h"
+#include "systems/ragdollSystem.h"
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
-#include "systems/gameProgress.h"
 #include "systems/saveData.h"
 #include "systems/sceneSerializer.h"
 #include "systems/sceneSystem.h"
+#include "systems/scriptSystem.h"
 #include "systems/timeSystem.h"
+#include "systems/trailSystem.h"
 #include "systems/transformSystem.h"
-#include "systems/editorUISystem.h"
-#include "components/particleEmitter.h"
 #include "systems/windowSystem.h"
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
-#include <utility>
 #include <filesystem>
 #include <limits>
+#include <utility>
 
 Engine::Engine()
     : m_screenWidth(EngineConfig::DEFAULT_SCREEN_WIDTH), m_screenHeight(EngineConfig::DEFAULT_SCREEN_HEIGHT) {}
@@ -224,8 +224,8 @@ void Engine::recordBenchmarkFrame() {
                                                 : static_cast<double>(now - bench.lastFrame) / 1e6;
     bench.firstFrames.push_back(firstMs);
     if (bench.firstFrames.size() == 5) {
-      LOG_I("[Benchmark] first 5 frames (ms): %.2f, %.2f, %.2f, %.2f, %.2f", bench.firstFrames[0],
-            bench.firstFrames[1], bench.firstFrames[2], bench.firstFrames[3], bench.firstFrames[4]);
+      LOG_I("[Benchmark] first 5 frames (ms): %.2f, %.2f, %.2f, %.2f, %.2f", bench.firstFrames[0], bench.firstFrames[1],
+            bench.firstFrames[2], bench.firstFrames[3], bench.firstFrames[4]);
     }
   }
   if (bench.lastFrame == 0) {
@@ -260,15 +260,17 @@ void Engine::recordBenchmarkFrame() {
     total += ms;
   double average = total / static_cast<double>(sorted.size());
 
-  LOG_I("[Benchmark] %zu frames | avg %.3f ms (%.0f FPS) | p50 %.3f | p95 %.3f | p99 %.3f | max %.3f ms | %.0f triangles "
-        "per frame | %.1f meshes drawn | %.1f hidden by occlusion culling (%.3f ms)",
-        sorted.size(), average, 1000.0 / average, percentile(0.50), percentile(0.95), percentile(0.99), sorted.back(),
-        bench.triangles / static_cast<double>(sorted.size()), bench.meshesDrawn / static_cast<double>(sorted.size()),
-        bench.occluded / static_cast<double>(sorted.size()), bench.occlusionMs / static_cast<double>(sorted.size()));
+  LOG_I(
+      "[Benchmark] %zu frames | avg %.3f ms (%.0f FPS) | p50 %.3f | p95 %.3f | p99 %.3f | max %.3f ms | %.0f triangles "
+      "per frame | %.1f meshes drawn | %.1f hidden by occlusion culling (%.3f ms)",
+      sorted.size(), average, 1000.0 / average, percentile(0.50), percentile(0.95), percentile(0.99), sorted.back(),
+      bench.triangles / static_cast<double>(sorted.size()), bench.meshesDrawn / static_cast<double>(sorted.size()),
+      bench.occluded / static_cast<double>(sorted.size()), bench.occlusionMs / static_cast<double>(sorted.size()));
 
   if (bench.profile) {
-    LOG_I("[Profile] ms per frame over the %zu frames above ('-' in a GPU column: not a pass, or the driver has no timer queries)",
-          sorted.size());
+    LOG_I(
+        "[Profile] ms per frame over the %zu frames above ('-' in a GPU column: not a pass, or the driver has no timer queries)",
+        sorted.size());
     for (const std::string &line : Profiler::format(Profiler::global().averaged()))
       LOG_I("[Profile] %s", line.c_str());
   }
@@ -276,7 +278,6 @@ void Engine::recordBenchmarkFrame() {
   m_benchmark.reset();
   m_quitRequested = true;
 }
-
 
 void Engine::update(bool &isRunning, bool pollInput) {
   m_frameStartNs = SDL_GetTicksNS();
@@ -333,7 +334,7 @@ void Engine::update(bool &isRunning, bool pollInput) {
   auto &state = m_systemManager.getSystem<StateSystem>();
   // A cursor the game hid comes back where it has to be clicked
   m_systemManager.getSystem<WindowSystem>().setCursorVisible(m_cursorVisible || menus.showsCursor() ||
-                                                              state.isToggled(Toggle::ShowUI));
+                                                             state.isToggled(Toggle::ShowUI));
   // Upload models whose background reads finished
   {
     PROFILE_SCOPE("resources");
@@ -341,7 +342,8 @@ void Engine::update(bool &isRunning, bool pollInput) {
   }
 
   auto &timeSystem = m_systemManager.getSystem<TimeSystem>();
-  timeSystem.setPaused(state.isToggled(Toggle::Paused) || isFrozen() || isHoldingForAreas()); // teleport or startup hold
+  timeSystem.setPaused(state.isToggled(Toggle::Paused) || isFrozen() ||
+                       isHoldingForAreas()); // teleport or startup hold
   timeSystem.update();
 
   // The camera runs on real time, so it can still fly around a paused scene
@@ -429,7 +431,7 @@ void Engine::update(bool &isRunning, bool pollInput) {
     syncSceneWorld(); // a scene made active without the engine's calls starts its world (or ends the one it had)
     // Areas near the focus load and far ones unload (what it asks for is made at the end of a coming frame)
     m_systemManager.getSystem<StreamingSystem>().update(isFrozen());
-    updateTeleport(); // a teleport waiting for its areas ends when they are in
+    updateTeleport();    // a teleport waiting for its areas ends when they are in
     updateStartupHold(); // startup/Play waiting for the focus's areas ends when they are in
     // The loading screen follows what that left pending (a scene load, or a teleport/startup hold's areas)
     const bool loadingScene = isLoadingScene();
@@ -480,39 +482,39 @@ void Engine::update(bool &isRunning, bool pollInput) {
   // Entities attached to bones follow the pose the animation just produced
   m_systemManager.getSystem<TransformSystem>().updateBoneAttachments(m_componentManager);
   {
-  PROFILE_SCOPE("animation events");
-  // State machines that changed state: C++ listeners, then the entity's script
-  // The listener lists are copied before each round: a listener may register another (a push that would move the
-  // list under the loop); one that destroys the entity ends its round
-  for (const AnimationSystem::StateChange &change : animationSystem.takeStateChanges()) {
-    if (!isAlive(change.entity))
-      continue;
-    const auto listeners = m_animationListeners;
-    for (const auto &listener : listeners)
-      if (isAlive(change.entity))
-        listener(entity(change.entity), change.from, change.to, change.layer);
-    if (isAlive(change.entity))
-      m_systemManager.getSystem<ScriptSystem>().animationStateChanged(change.entity, change.from, change.to,
-                                                                      change.layer);
-  }
-  // Animation events, after the state changes. What a listener does (a destroyed entity, a machine removed) may make
-  // more events (the windows it closes), which are delivered in the rounds after, a few at most.
-  for (int round = 0; round < 8; ++round) {
-    const std::vector<AnimationSystem::PendingEvent> events = animationSystem.takeEvents();
-    if (events.empty())
-      break;
-    for (const AnimationSystem::PendingEvent &pending : events) {
-      animationSystem.announce(pending);
-      if (!isAlive(pending.entity))
+    PROFILE_SCOPE("animation events");
+    // State machines that changed state: C++ listeners, then the entity's script
+    // The listener lists are copied before each round: a listener may register another (a push that would move the
+    // list under the loop); one that destroys the entity ends its round
+    for (const AnimationSystem::StateChange &change : animationSystem.takeStateChanges()) {
+      if (!isAlive(change.entity))
         continue;
-      const auto listeners = m_animationEventListeners;
+      const auto listeners = m_animationListeners;
       for (const auto &listener : listeners)
-        if (isAlive(pending.entity))
-          listener(entity(pending.entity), pending.event);
-      if (isAlive(pending.entity))
-        m_systemManager.getSystem<ScriptSystem>().animationEvent(pending.entity, pending.event);
+        if (isAlive(change.entity))
+          listener(entity(change.entity), change.from, change.to, change.layer);
+      if (isAlive(change.entity))
+        m_systemManager.getSystem<ScriptSystem>().animationStateChanged(change.entity, change.from, change.to,
+                                                                        change.layer);
     }
-  }
+    // Animation events, after the state changes. What a listener does (a destroyed entity, a machine removed) may make
+    // more events (the windows it closes), which are delivered in the rounds after, a few at most.
+    for (int round = 0; round < 8; ++round) {
+      const std::vector<AnimationSystem::PendingEvent> events = animationSystem.takeEvents();
+      if (events.empty())
+        break;
+      for (const AnimationSystem::PendingEvent &pending : events) {
+        animationSystem.announce(pending);
+        if (!isAlive(pending.entity))
+          continue;
+        const auto listeners = m_animationEventListeners;
+        for (const auto &listener : listeners)
+          if (isAlive(pending.entity))
+            listener(entity(pending.entity), pending.event);
+        if (isAlive(pending.entity))
+          m_systemManager.getSystem<ScriptSystem>().animationEvent(pending.entity, pending.event);
+      }
+    }
   }
   {
     PROFILE_SCOPE("trails");
@@ -603,18 +605,18 @@ void Engine::render() {
     const ViewRect view = editorUI.gameViewPixels();
     renderer.setViewRect(view);
     const glm::vec4 viewUnits = editorUI.gameViewRect();
-    m_systemManager.getSystem<CameraSystem>().setViewAspect(
-        view.active ? view.width / static_cast<float>(view.height) : 0.0f);
+    m_systemManager.getSystem<CameraSystem>().setViewAspect(view.active ? view.width / static_cast<float>(view.height)
+                                                                        : 0.0f);
     m_systemManager.getSystem<GameUISystem>().setView(view);
-    m_systemManager.getSystem<InputSystem>().setView(
-        view.active ? glm::vec2(viewUnits.x, viewUnits.y) : glm::vec2(0.0f), editorUI.gameHasMouse(),
-        editorUI.gameFocused());
+    m_systemManager.getSystem<InputSystem>().setView(view.active ? glm::vec2(viewUnits.x, viewUnits.y)
+                                                                 : glm::vec2(0.0f),
+                                                     editorUI.gameHasMouse(), editorUI.gameFocused());
 
     renderSystem.setShaderTime(m_playMode == PlayMode::Editing ? m_previewTime : m_time.elapsed());
     renderSystem.setEditorGridEnabled(m_playMode == PlayMode::Editing && editorUI.editorGridShown());
     updateAreaEnvironment();
-    renderSystem.setDecalContext(m_time.elapsed(), [this](Entity entity) { return isStaticModel(entity); },
-                                  m_playMode != PlayMode::Editing);
+    renderSystem.setDecalContext(
+        m_time.elapsed(), [this](Entity entity) { return isStaticModel(entity); }, m_playMode != PlayMode::Editing);
 
     // A scene that replaced the others is shown whole; an area that comes during play may take a few frames more, the
     // baked light of what it brought starting in the one after
@@ -959,10 +961,9 @@ void Engine::registerSystems() {
           if (found[i])
             hits[i] = {true, found[i]->point, found[i]->normal};
       });
-  m_systemManager.insert<RagdollSystem>(m_componentManager, m_systemManager.getSystem<ResourceSystem>(),
-                                        m_systemManager.getSystem<PhysicsSystem>(),
-                                        m_systemManager.getSystem<AnimationSystem>(),
-                                        m_systemManager.getSystem<TransformSystem>());
+  m_systemManager.insert<RagdollSystem>(
+      m_componentManager, m_systemManager.getSystem<ResourceSystem>(), m_systemManager.getSystem<PhysicsSystem>(),
+      m_systemManager.getSystem<AnimationSystem>(), m_systemManager.getSystem<TransformSystem>());
   m_systemManager.insert<ScriptSystem>(*this);
   m_systemManager.insert<StreamingSystem>(*this);
   m_systemManager.insert<AudioSystem>(m_componentManager);
@@ -1036,7 +1037,7 @@ bool Engine::loadResources() {
   auto &windowSystem = m_systemManager.getSystem<WindowSystem>();
   auto &resourceSystem = m_systemManager.getSystem<ResourceSystem>();
   renderer.setRenderScale(m_windowConfig.renderScale); // before init: it makes the targets at that size
-  renderer.setMsaa(m_graphicsConfig.msaa);              // ... and with that many samples
+  renderer.setMsaa(m_graphicsConfig.msaa);             // ... and with that many samples
   renderer.setFxaa(m_graphicsConfig.fxaa);
   setTaa(m_graphicsConfig.taa);
   setTaaSharpness(m_graphicsConfig.taaSharpness);
@@ -1054,14 +1055,15 @@ bool Engine::loadResources() {
   uint32_t particleShader =
       resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_PARTICLE),
                                 EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_PARTICLE));
-  const uint32_t trailShader = resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_TRAIL),
-                                                         EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_TRAIL));
-  uint32_t maskShader = resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX),
-                                                  EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT),
-                                                  "#define ALPHA_MASK\n");
-  const uint32_t terrainShadow = resourceSystem.loadShader(
-      EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX), EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_SHADOW),
-      "#define TERRAIN\n");
+  const uint32_t trailShader =
+      resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_TRAIL),
+                                EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_TRAIL));
+  uint32_t maskShader =
+      resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX),
+                                EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT), "#define ALPHA_MASK\n");
+  const uint32_t terrainShadow =
+      resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX),
+                                EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_SHADOW), "#define TERRAIN\n");
   auto fullscreen = [&](const char *fragment) {
     return resourceSystem.loadShader(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_FULLSCREEN),
                                      EngineConfig::resolvePath(fragment));

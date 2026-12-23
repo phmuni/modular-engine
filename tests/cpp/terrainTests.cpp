@@ -1,5 +1,6 @@
-// Terrain: its data, its file, the ray to it, the brush, what scenes and undo keep, the ground's physics and navigation,
-// how it looks (hills are there, painted, lit, and throw shadows), and how the detail goes with the distance.
+// Terrain: its data, its file, the ray to it, the brush, what scenes and undo keep, the ground's physics and
+// navigation, how it looks (hills are there, painted, lit, and throw shadows), and how the detail goes with the
+// distance.
 
 #include "components/camera.h"
 #include "components/hidden.h"
@@ -151,7 +152,8 @@ TEST_CASE(terrain_ray_finds_the_ground_from_above) {
   Terrain terrain;
   const glm::vec3 origin(100.0f, 5.0f, -50.0f);
   terrain.edit();
-  const auto flat = terrain::raycast(terrain, origin, origin + glm::vec3(3.0f, 30.0f, 3.0f), glm::vec3(0, -2, 0), 1000.0f);
+  const auto flat =
+      terrain::raycast(terrain, origin, origin + glm::vec3(3.0f, 30.0f, 3.0f), glm::vec3(0, -2, 0), 1000.0f);
   CHECK(flat.has_value());
   if (flat) {
     CHECK_NEAR(flat->point.y, 5.0f, 0.01f);
@@ -160,7 +162,8 @@ TEST_CASE(terrain_ray_finds_the_ground_from_above) {
   }
   addHill(terrain, 20.0f);
   // Level, into the side of the hill
-  const auto side = terrain::raycast(terrain, origin, origin + glm::vec3(-100.0f, 10.0f, 0.0f), glm::vec3(1, 0, 0), 1000.0f);
+  const auto side =
+      terrain::raycast(terrain, origin, origin + glm::vec3(-100.0f, 10.0f, 0.0f), glm::vec3(1, 0, 0), 1000.0f);
   CHECK(side.has_value());
   if (side) {
     CHECK_NEAR(side->point.y, 15.0f, 0.01f);
@@ -171,7 +174,8 @@ TEST_CASE(terrain_ray_finds_the_ground_from_above) {
   CHECK(!terrain::raycast(terrain, origin, origin + glm::vec3(-100.0f, 30.0f, 0.0f), glm::vec3(1, 0, 0), 1000.0f));
   CHECK(!terrain::raycast(terrain, origin, origin + glm::vec3(3.0f, 30.0f, 3.0f), glm::vec3(0, -1, 0), 5.0f));
   CHECK(!terrain::raycast(terrain, origin, origin + glm::vec3(500.0f, 30.0f, 0.0f), glm::vec3(0, -1, 0), 1000.0f));
-  CHECK(!terrain::raycast(terrain, origin, origin + glm::vec3(0.0f, -30.0f, 0.0f), glm::vec3(0, 1, 0), 1000.0f)); // below
+  CHECK(
+      !terrain::raycast(terrain, origin, origin + glm::vec3(0.0f, -30.0f, 0.0f), glm::vec3(0, 1, 0), 1000.0f)); // below
   CHECK(!terrain::heightAt(terrain, origin, origin.x + 129.0f, origin.z));
   CHECK_EQ(terrain::layerAt(terrain, origin, origin.x + 129.0f, origin.z), -1);
 }
@@ -189,7 +193,8 @@ TEST_CASE(terrain_brush_raises_smooths_flattens_and_paints) {
   const uint64_t edit = data.edit;
   CHECK(terrainBrush::apply(data, dab));
   CHECK_EQ(data.heights[middle], TerrainData::kFlat + 1000);
-  CHECK(data.heights[data.at(37, 32)] > TerrainData::kFlat && data.heights[data.at(37, 32)] < TerrainData::kFlat + 1000);
+  CHECK(data.heights[data.at(37, 32)] > TerrainData::kFlat &&
+        data.heights[data.at(37, 32)] < TerrainData::kFlat + 1000);
   CHECK_EQ(data.heights[beyond], TerrainData::kFlat);
   CHECK_EQ(data.previousEdit, edit);
   CHECK(data.changed == glm::ivec4(22, 22, 42, 42));
@@ -258,22 +263,23 @@ TEST_CASE(terrain_scene_and_copies) {
     engine.destroyEntity(created[0]);
   }
   engine.loadScene(scene);
-  steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene loads", 600, [&engine, scene, file] {
-    const GameEntity again = engine.find("Ground");
-    CHECK(again.valid());
-    if (again.valid()) {
-      Terrain &terrain = ground(engine, again.id());
-      CHECK_EQ(terrain.size, 100.0f);
-      CHECK_EQ(terrain.height, 50.0f);
-      CHECK_NEAR(terrain.layers[2].color.y, 0.2f, 1e-5f);
-      CHECK_NEAR(*engine.terrainHeight(0.0f, 0.0f), 20.0f, 0.01f);
-      CHECK(!engine.terrainHeight(51.0f, 0.0f));
-      CHECK_EQ(engine.terrainLayer(0.0f, 0.0f), 1);
-      CHECK_EQ(engine.terrainLayer(51.0f, 0.0f), 0);
-    }
-    std::filesystem::remove(scene);
-    std::filesystem::remove(file);
-  });
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene loads", 600,
+              [&engine, scene, file] {
+                const GameEntity again = engine.find("Ground");
+                CHECK(again.valid());
+                if (again.valid()) {
+                  Terrain &terrain = ground(engine, again.id());
+                  CHECK_EQ(terrain.size, 100.0f);
+                  CHECK_EQ(terrain.height, 50.0f);
+                  CHECK_NEAR(terrain.layers[2].color.y, 0.2f, 1e-5f);
+                  CHECK_NEAR(*engine.terrainHeight(0.0f, 0.0f), 20.0f, 0.01f);
+                  CHECK(!engine.terrainHeight(51.0f, 0.0f));
+                  CHECK_EQ(engine.terrainLayer(0.0f, 0.0f), 1);
+                  CHECK_EQ(engine.terrainLayer(51.0f, 0.0f), 0);
+                }
+                std::filesystem::remove(scene);
+                std::filesystem::remove(file);
+              });
 }
 
 // A stroke of the brush is undone, redone, and saved after it was undone
@@ -348,10 +354,10 @@ TEST_CASE(terrain_unsaved_survives_delete_and_paste) {
 TEST_CASE(terrain_physics) {
   const Entity entity = engine.createTerrain("Ground", glm::vec3(0.0f, 2.0f, 0.0f), 64.0f, 40.0f, 65);
   const Entity ball = engine.entities()
-                              .create("Ball")
-                              .withModel("models/sphere/sphere.obj", glm::vec3(20.0f, 6.0f, 5.0f))
-                              .withComponent<RigidBody>()
-                              .build();
+                          .create("Ball")
+                          .withModel("models/sphere/sphere.obj", glm::vec3(20.0f, 6.0f, 5.0f))
+                          .withComponent<RigidBody>()
+                          .build();
   steps.step(120, [&engine, entity, ball] {
     const float radius = engine.get<Transform>(ball).position.y - 2.0f;
     CHECK(radius > 0.1f && radius < 2.0f);
@@ -404,21 +410,22 @@ TEST_CASE(terrain_is_drawn) {
     const glm::vec3 grass = pixelAt(path, 0.15f, 0.3f), dirt = pixelAt(path, 0.15f, 0.97f);
     CHECK(grass.y > grass.x * 1.5f && grass.y > 40.0f);
     CHECK(dirt.x > dirt.y * 1.5f);
-    const glm::vec3 lit = pixelAt(path, 0.46f, 0.5f), dark = pixelAt(path, 0.56f, 0.5f), shadow = pixelAt(path, 0.66f, 0.5f);
+    const glm::vec3 lit = pixelAt(path, 0.46f, 0.5f), dark = pixelAt(path, 0.56f, 0.5f),
+                    shadow = pixelAt(path, 0.66f, 0.5f);
     CHECK(lit.y > dark.y * 1.5f);
     CHECK(grass.y > shadow.y * 1.5f); // flat ground beyond the hill
     const auto hit = engine.raycastModels(glm::vec3(0.0f, 50.0f, 0.0f), glm::vec3(0, -1, 0));
     CHECK(hit && hit->entity == entity);
     CHECK(hit && std::abs(hit->distance - 15.0f) < 0.1f);
-    engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(0.0f, 10.0f, 90.0f), glm::vec3(0.0f, 5.0f, 0.0f));
+    engine.get<Camera>(engine.find("TestCamera").id())
+        .lookAt(glm::vec3(0.0f, 10.0f, 90.0f), glm::vec3(0.0f, 5.0f, 0.0f));
   });
   steps.step(12, [&engine, entity] {
     CHECK(engine.getSystemManager().getSystem<RenderSystem>().terrains().squaresDrawn() > 0);
     engine.getComponentManager().addInPlace<Hidden>(entity);
   });
-  steps.step(12, [&engine] {
-    CHECK_EQ(engine.getSystemManager().getSystem<RenderSystem>().terrains().squaresDrawn(), 0);
-  });
+  steps.step(12,
+             [&engine] { CHECK_EQ(engine.getSystemManager().getSystem<RenderSystem>().terrains().squaresDrawn(), 0); });
 }
 
 // Seen from far up, the same ground takes far fewer triangles; and none when it is behind
@@ -439,7 +446,6 @@ TEST_CASE(terrain_detail_goes_with_the_distance) {
     CHECK(statsOf(engine).triangles > 1000);
     look(engine, glm::vec3(0.0f, 100.0f, 0.0f), glm::vec3(0.0f, 1000.0f, 1.0f));
   });
-  steps.step(12, [&engine] {
-    CHECK_EQ(engine.getSystemManager().getSystem<RenderSystem>().terrains().squaresDrawn(), 0);
-  });
+  steps.step(12,
+             [&engine] { CHECK_EQ(engine.getSystemManager().getSystem<RenderSystem>().terrains().squaresDrawn(), 0); });
 }

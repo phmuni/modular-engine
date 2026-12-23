@@ -165,14 +165,10 @@ TEST_CASE(profiler_a_scope_left_out_of_order_does_not_break_the_next_frame) {
   profiler.setEnabled(true);
   profiler.beginFrame();
   ProfileScope outer("outer", false, false, profiler);
-  {
-    ProfileScope inner("inner", false, false, profiler);
-  }
+  { ProfileScope inner("inner", false, false, profiler); }
   profiler.endFrame(); // closes the frame with "outer" still open
   profiler.beginFrame();
-  {
-    ProfileScope again("again", false, false, profiler);
-  }
+  { ProfileScope again("again", false, false, profiler); }
   profiler.endFrame();
   const std::vector<ProfileEntry> rows = profiler.entries();
   CHECK(rowAt(rows, "frame/again") != nullptr);
@@ -222,10 +218,10 @@ TEST_CASE(profiler_engine_frames_have_the_stages_and_the_main_gpu_passes) {
   steps.step(24, []() {}); // the GPU's numbers come a few frames after the frames they time
   steps.step(1, [&engine]() {
     const std::vector<ProfileEntry> rows = engine.profile();
-    for (const char *path : {"frame", "frame/update", "frame/update/physics", "frame/update/scripts", "frame/render",
-                             "frame/render/scene", "frame/render/scene/opaque", "frame/render/scene/sky",
-                             "frame/render/post", "frame/render/post/composite", "frame/render/game ui",
-                             "frame/render/editor draw", "frame/swap"}) {
+    for (const char *path :
+         {"frame", "frame/update", "frame/update/physics", "frame/update/scripts", "frame/render", "frame/render/scene",
+          "frame/render/scene/opaque", "frame/render/scene/sky", "frame/render/post", "frame/render/post/composite",
+          "frame/render/game ui", "frame/render/editor draw", "frame/swap"}) {
       const ProfileEntry *row = rowAt(rows, path);
       CHECK(row != nullptr);
       if (!row)

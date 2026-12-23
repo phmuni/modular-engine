@@ -28,7 +28,8 @@ glm::vec4 pixelOf(GLuint texture, float x, float y) {
   std::vector<unsigned char> pixels(MaterialPreview::kSize * MaterialPreview::kSize * 4);
   glBindTexture(GL_TEXTURE_2D, texture);
   glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-  const int px = static_cast<int>(x * (MaterialPreview::kSize - 1)), py = static_cast<int>(y * (MaterialPreview::kSize - 1));
+  const int px = static_cast<int>(x * (MaterialPreview::kSize - 1)),
+            py = static_cast<int>(y * (MaterialPreview::kSize - 1));
   const unsigned char *p = &pixels[(static_cast<size_t>(py) * MaterialPreview::kSize + px) * 4];
   return glm::vec4(p[0], p[1], p[2], p[3]);
 }

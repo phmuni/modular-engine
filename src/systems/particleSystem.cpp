@@ -5,13 +5,13 @@
 #include "components/gravityLens.h"
 #include "components/hidden.h"
 #include "components/transform.h"
+#include "foundation/core/random.h"
 #include "rendering/resources/shader.h"
 #include "systems/cameraSystem.h"
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
 #include <cmath>
 #include <glm/gtc/constants.hpp>
-#include "foundation/core/random.h"
 #include <random>
 
 namespace {

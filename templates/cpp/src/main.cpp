@@ -212,10 +212,11 @@ class MyGame : public App {
 public:
   void setup(Engine &engine) override {
     engine.setWindowTitle("MyGame");
-    engine.setGameName("MyGame");  // the folder the saved data (engine.saveData()) is kept in
-    engine.ui().pauseMenu(true);   // Escape while playing: the menu in assets/ui/pauseMenu.rml (Resume, Options, Quit)
-    engine.ui().loadingScreen();   // assets/ui/loading.rml shows while a scene takes a moment to load (engine.loadScene)
-    engine.ui().onMenuAction([this, &engine](const std::string &, const std::string &name) { onMenuAction(engine, name); });
+    engine.setGameName("MyGame"); // the folder the saved data (engine.saveData()) is kept in
+    engine.ui().pauseMenu(true);  // Escape while playing: the menu in assets/ui/pauseMenu.rml (Resume, Options, Quit)
+    engine.ui().loadingScreen();  // assets/ui/loading.rml shows while a scene takes a moment to load (engine.loadScene)
+    engine.ui().onMenuAction(
+        [this, &engine](const std::string &, const std::string &name) { onMenuAction(engine, name); });
 
     // Default bindings, keyboard and gamepad; assets/input.json (if there) replaces them, no rebuild needed
     auto &input = engine.input();
@@ -225,7 +226,8 @@ public:
     input.bindAxis("moveY", {InputBinding::keys(SDL_SCANCODE_S, SDL_SCANCODE_W),
                              InputBinding::keys(SDL_SCANCODE_DOWN, SDL_SCANCODE_UP),
                              InputBinding::gamepad(SDL_GAMEPAD_AXIS_LEFTY, -1.0f)}); // stick up is negative
-    input.bindAction("jump", {InputBinding::keyboard(SDL_SCANCODE_SPACE), InputBinding::gamepad(SDL_GAMEPAD_BUTTON_SOUTH)});
+    input.bindAction("jump",
+                     {InputBinding::keyboard(SDL_SCANCODE_SPACE), InputBinding::gamepad(SDL_GAMEPAD_BUTTON_SOUTH)});
     input.loadBindings("input.json");
 
     // The score on screen, and the best score kept between runs: still there the next time the game runs

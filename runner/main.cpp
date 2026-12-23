@@ -7,12 +7,14 @@
 // optional "window" the window: { "width": 1280, "height": 720, "fullscreen": false, "renderScale": 1.0 }, every field
 // optional (see Engine::configureWindow), and an optional "graphics": { "msaa": 2, "fxaa": false, "fsr": false,
 // "fsrSharpness": 0.2, "dynamicResolution": false, "targetFps": 60, "minRenderScale": 0.6, "ssao": true,
-// "ssaoQuality": "medium", "ssaoMethod": "ssao" (or "gtao"), "taa": false, "taaSharpness": 0.5, "volumetricFog": "medium" } the antialiasing, upscaling, dynamic resolution (see Engine::configureGraphics) and ambient occlusion ("low", "medium" or "high"); what the player picked
-// (PlayerSettings, kept in the save data) wins. The scene loads first, then the game script runs (onStart, then onUpdate every frame),
-// and the entities' own scripts come with the scene. The editor (F2), Play and Stop work as in any game, unless
-// "developerTools": false, which the launcher's Export writes: then there is no editor, no debug keys but F5 and F12,
-// and no command line options (see developerTools.h). Built as bin/runner-player (KEEP_PLAYER_RUNNER), the
-// runner the launcher's Export ships, they are off whatever project.json says: a player cannot turn them back on.
+// "ssaoQuality": "medium", "ssaoMethod": "ssao" (or "gtao"), "taa": false, "taaSharpness": 0.5, "volumetricFog":
+// "medium" } the antialiasing, upscaling, dynamic resolution (see Engine::configureGraphics) and ambient occlusion
+// ("low", "medium" or "high"); what the player picked (PlayerSettings, kept in the save data) wins. The scene loads
+// first, then the game script runs (onStart, then onUpdate every frame), and the entities' own scripts come with the
+// scene. The editor (F2), Play and Stop work as in any game, unless "developerTools": false, which the launcher's
+// Export writes: then there is no editor, no debug keys but F5 and F12, and no command line options (see
+// developerTools.h). Built as bin/runner-player (KEEP_PLAYER_RUNNER), the runner the launcher's Export ships, they are
+// off whatever project.json says: a player cannot turn them back on.
 
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
@@ -117,7 +119,7 @@ public:
     engine.setWindowTitle(m_project.name);
     if (!m_project.layers.is_null())
       engine.layers().fromJson(m_project.layers); // before the scene: its bodies are made on these layers
-    engine.setState(Toggle::FreeCamera, false); // the game's scripts drive the camera
+    engine.setState(Toggle::FreeCamera, false);   // the game's scripts drive the camera
     if (!m_project.input.empty() && std::filesystem::exists(EngineConfig::resolvePath(inAssets(m_project.input))))
       engine.input().loadBindings(inAssets(m_project.input));
     if (!m_project.game.empty())
@@ -163,7 +165,7 @@ int main(int argc, char **argv) {
 
   Engine engine;
   engine.configureGraphics(project.graphics); // MSAA decides the scene's targets: set before initialize()
-  engine.configureWindow(project.window); // before initialize(): the window is created at its size
+  engine.configureWindow(project.window);     // before initialize(): the window is created at its size
   if (!engine.initialize())
     return 1;
   engine.applyCommandLine(commandLine);

@@ -30,7 +30,7 @@ enum class Ease {
   EaseInSine,
   EaseOutSine,
   EaseInOutSine,
-  EaseInBack, // pulls back first, then goes
+  EaseInBack,  // pulls back first, then goes
   EaseOutBack, // overshoots the end, then settles
   EaseInOutBack,
   EaseInElastic, // swings like a spring
@@ -80,11 +80,11 @@ private:
     float elapsed;
     float duration;
     Ease ease;
-    Entity owner; // -1 for a plain number
-    int property; // a TweenProperty, -1 for a plain number
+    Entity owner;                     // -1 for a plain number
+    int property;                     // a TweenProperty, -1 for a plain number
     std::function<void(float)> apply; // given the eased progress
     std::function<void()> onComplete;
-    bool cancelled = false; // set while it may be running, so it does not report completing
+    bool cancelled = false;  // set while it may be running, so it does not report completing
     Entity scriptOwner = -1; // the entity whose script made a plain-number tween
   };
 

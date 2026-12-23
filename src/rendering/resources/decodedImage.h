@@ -4,8 +4,8 @@
 // After TextureProcessing::prepare, an image carries its whole mip chain, either as plain pixels (pixels + mipmaps)
 // or compressed for the GPU (compressedLevels), so the main thread only copies bytes and never builds mipmaps.
 
-#include <glad/glad.h>
 #include <cstdint>
+#include <glad/glad.h>
 #include <vector>
 
 // What a texture holds: colors (diffuse, emission), tangent-space normals, which are compressed differently (BC5
@@ -16,7 +16,7 @@ enum class TextureKind { Color, Normal, Data };
 struct DecodedImage {
   int width = 0;
   int height = 0;
-  int channels = 0;           // 1-4
+  int channels = 0; // 1-4
   GLenum type = GL_UNSIGNED_BYTE;
   TextureKind kind = TextureKind::Color;
   std::vector<uint8_t> pixels; // level 0, bottom row first, tightly packed

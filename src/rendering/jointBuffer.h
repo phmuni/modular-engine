@@ -13,8 +13,9 @@ constexpr int kJointBufferUnit = 16;
 // And of the last frame's, which the temporal antialiasing keeps (17 is the lightmaps')
 constexpr int kBeforeJointBufferUnit = 18;
 
-// Points the program's `jointData` sampler (if it has one) at kJointBufferUnit, and `beforeJointData` at its own. Done when a program is linked: a
-// samplerBuffer left on unit 0 next to a sampler of another type makes every draw of the program an error.
+// Points the program's `jointData` sampler (if it has one) at kJointBufferUnit, and `beforeJointData` at its own. Done
+// when a program is linked: a samplerBuffer left on unit 0 next to a sampler of another type makes every draw of the
+// program an error.
 void bindJointSampler(GLuint program);
 
 class JointBuffer {

@@ -11,23 +11,23 @@
 // What the Animator window shows and selects. Plain data, kept by the editor between frames.
 struct AnimatorView {
   enum class Selection { None, State, Transition, Layer, Param };
-  std::string layer = "base";     // the layer on the canvas: "base" or a layer's name
+  std::string layer = "base"; // the layer on the canvas: "base" or a layer's name
   Selection selection = Selection::None;
-  std::string name;               // the state, layer or parameter selected ("" none)
-  int transition = -1;            // the selected transition's index in the layer's list (-1 none)
-  float panX = 0.0f, panY = 0.0f; // the canvas offset, in pixels
-  float zoom = 1.0f;              // 0.3 to 2
-  bool framed = false;            // the canvas has been framed on the file's nodes
-  std::string dragging;           // the node being dragged ("" none)
-  std::string linkFrom;           // a transition is being made from this state ("" none)
-  bool linkDragging = false;      // it was started with Shift+drag: released over a node, it goes to that node
-  std::string menuState;          // the node a context menu was opened on ("" the canvas)
+  std::string name;                 // the state, layer or parameter selected ("" none)
+  int transition = -1;              // the selected transition's index in the layer's list (-1 none)
+  float panX = 0.0f, panY = 0.0f;   // the canvas offset, in pixels
+  float zoom = 1.0f;                // 0.3 to 2
+  bool framed = false;              // the canvas has been framed on the file's nodes
+  std::string dragging;             // the node being dragged ("" none)
+  std::string linkFrom;             // a transition is being made from this state ("" none)
+  bool linkDragging = false;        // it was started with Shift+drag: released over a node, it goes to that node
+  std::string menuState;            // the node a context menu was opened on ("" the canvas)
   float menuX = 0.0f, menuY = 0.0f; // where the canvas menu was opened, in world units (New state goes there)
-  bool panning = false;           // a right-drag that pans the canvas (it was not a click for the menu)
-  bool moved = false;             // the mouse went past the click threshold while a button was held
-  std::string nameFor;            // the name field's buffer belongs to this item ("kind:name"); see nameField
+  bool panning = false;             // a right-drag that pans the canvas (it was not a click for the menu)
+  bool moved = false;               // the mouse went past the click threshold while a button was held
+  std::string nameFor;              // the name field's buffer belongs to this item ("kind:name"); see nameField
   char nameBuffer[128] = "";
-  int preview = -1;               // the entity whose machine the canvas and inspector follow (-1 none)
+  int preview = -1; // the entity whose machine the canvas and inspector follow (-1 none)
   // The timeline under the canvas: shown or not; the selected event (its index in the selected state's "events", -1
   // none) and the state it belongs to ("layer", a newline, the state); the drag in progress; the edit-mode playhead
   bool timelineOpen = true;
@@ -44,9 +44,9 @@ struct AnimatorView {
   // The sidebars' widths, dragged by the splitters beside the canvas (0: a fifth of the window, the default)
   float leftWidth = 0.0f, rightWidth = 0.0f;
   std::string posingOwner;
-  bool eventAsWindow = false;           // the add popup's choice: a window or a point
-  int eventRename = 0;                  // what the rename popup renames: 1 this event, 2 every event of its name
-  char eventText[128] = "";             // the name the add and rename popups type
+  bool eventAsWindow = false; // the add popup's choice: a window or a point
+  int eventRename = 0;        // what the rename popup renames: 1 this event, 2 every event of its name
+  char eventText[128] = "";   // the name the add and rename popups type
 };
 
 // The timeline's arithmetic, without ImGui: the clip's frames, the snapping and the pixel mapping of a track
@@ -158,13 +158,13 @@ public:
   bool setEventWindow(const std::string &layerName, const std::string &state, int index, float from, float to,
                       float minWidth, std::string &error, int *moved = nullptr);
   // A point becomes a window that starts where it was; a window becomes a point at its start
-  bool convertEvent(const std::string &layerName, const std::string &state, int index, bool toWindow, std::string &error,
-                    int *moved = nullptr);
+  bool convertEvent(const std::string &layerName, const std::string &state, int index, bool toWindow,
+                    std::string &error, int *moved = nullptr);
   bool renameEvent(const std::string &layerName, const std::string &state, int index, const std::string &name,
                    std::string &error);
   // Every event of the name `from` in the state
-  bool renameEvents(const std::string &layerName, const std::string &state, const std::string &from, const std::string &to,
-                    std::string &error);
+  bool renameEvents(const std::string &layerName, const std::string &state, const std::string &from,
+                    const std::string &to, std::string &error);
   bool deleteEvent(const std::string &layerName, const std::string &state, int index, std::string &error);
   // Orders the events by their start (a point's moment, a window's from), stably; false when they are in order already
   bool sortEvents(const std::string &layerName, const std::string &state, int *index = nullptr);

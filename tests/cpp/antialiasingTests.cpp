@@ -3,11 +3,11 @@
 // scene depth that later passes read. No pixel is compared with a stored one: the GPU decides what MSAA gives.
 
 #include "components/camera.h"
+#include "describe.h"
 #include "foundation/core/engine.h"
+#include "picture.h"
 #include "rendering/graphicsSettings.h"
 #include "rendering/resources/customShader.h"
-#include "describe.h"
-#include "picture.h"
 #include "systems/renderSystem.h"
 #include "testing.h"
 #include <cmath>
@@ -106,7 +106,8 @@ TEST_CASE(antialiasing_cut_outs_depth_first) {
   };
   steps.step(0, [&engine]() {
     engine.setWindowSize(640, 360);
-    engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(0.0f, 4.0f, 12.0f), glm::vec3(0.0f, 4.0f, 0.0f));
+    engine.get<Camera>(engine.find("TestCamera").id())
+        .lookAt(glm::vec3(0.0f, 4.0f, 12.0f), glm::vec3(0.0f, 4.0f, 0.0f));
     engine.setAmbient(glm::vec3(1.0f), 0.5f);
     for (int i = 0; i < 3; ++i) // one behind the other
       engine.create("Tree", Desc("models/tree/oak_a.glb").at(0.4f * i, 0, -2.0f * i));
@@ -131,7 +132,7 @@ TEST_CASE(antialiasing_cut_outs_depth_first) {
         different += std::max(change.x, std::max(change.y, change.z)) > 8.0f ? 1 : 0;
       }
       CHECK(drawn > on.pixels.size() / 20); // the trees are there
-      CHECK(different <= drawn / 1000); // where two leaves are exactly as far, either may show
+      CHECK(different <= drawn / 1000);     // where two leaves are exactly as far, either may show
     }
     CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });

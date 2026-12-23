@@ -19,12 +19,12 @@
 #include "foundation/core/engine.h"
 #include "foundation/core/gameEntity.h"
 #include "foundation/core/logger.h"
+#include "systems/gameProgress.h"
 #include "systems/inputSystem.h"
 #include "systems/navigationSystem.h"
 #include "systems/physicsSystem.h"
 #include "systems/playerSettings.h"
 #include "systems/renderSystem.h"
-#include "systems/gameProgress.h"
 #include "systems/saveData.h"
 #include <RmlUi/Core.h>
 #include <algorithm>
@@ -35,14 +35,13 @@
 #include <limits>
 #include <map>
 #include <memory>
-#include <stdexcept>
-#include <optional>
-#include <tuple>
 #include <nlohmann/json.hpp>
+#include <optional>
+#include <stdexcept>
+#include <tuple>
 #include <unordered_map>
 #include <variant>
 #include <vector>
-
 
 void LuaBindings::bindSettings() {
   // save: progress and settings that stay between runs (see SaveData); values are numbers, strings, booleans or
@@ -118,9 +117,8 @@ void LuaBindings::bindSettings() {
   settings.set_function("step", [this](const std::string &name, Optional<int> direction) {
     return knownSetting("settings.step", name) && engine.settings().step(name, direction.value_or(1));
   });
-  settings.set_function("choices", [this](const std::string &name) {
-    return sol::as_table(engine.settings().choices(name));
-  });
+  settings.set_function("choices",
+                        [this](const std::string &name) { return sol::as_table(engine.settings().choices(name)); });
   settings.set_function("label", [this](const std::string &name) {
     return knownSetting("settings.label", name) ? engine.settings().label(name) : std::string();
   });

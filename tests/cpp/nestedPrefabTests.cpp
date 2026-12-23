@@ -65,12 +65,14 @@ size_t nestedEntry(const json &file) {
 
 std::vector<Entity> roots(Engine &engine) {
   std::vector<Entity> found;
-  engine.getComponentManager().forEachComponent<PrefabInstance>([&](Entity entity, PrefabInstance &) { found.push_back(entity); });
+  engine.getComponentManager().forEachComponent<PrefabInstance>(
+      [&](Entity entity, PrefabInstance &) { found.push_back(entity); });
   std::sort(found.begin(), found.end());
   return found;
 }
 
-// door.json: Door (a box) with a Handle. house.json: House with a Wall and a Door instance whose opacity it sets to 0.5.
+// door.json: Door (a box) with a Handle. house.json: House with a Wall and a Door instance whose opacity it sets to
+// 0.5.
 Files makeHouse(Engine &engine, const std::string &name) {
   Files files;
   files.dir = testing::tempDir(name);
@@ -155,7 +157,7 @@ TEST_CASE(nested_prefab_follows_an_inner_file_edit) {
   CHECK_EQ(serializer.refreshPrefabs(), size_t(3)); // both houses and the door on its own
   CHECK_NEAR(opacity(engine, named(engine, a, "Handle")), 0.6f, 1e-5f);
   CHECK_NEAR(opacity(engine, named(engine, b, "Handle")), 0.2f, 1e-5f); // b's override stays
-  CHECK_NEAR(opacity(engine, named(engine, a, "Door")), 0.5f, 1e-5f);   // the house sets the door's opacity: not the file
+  CHECK_NEAR(opacity(engine, named(engine, a, "Door")), 0.5f, 1e-5f); // the house sets the door's opacity: not the file
   CHECK_NEAR(opacity(engine, alone), 0.9f, 1e-5f);
   CHECK(serializer.instanceOverrides(a).empty());
 
@@ -183,7 +185,7 @@ TEST_CASE(nested_prefab_overrides_stack_in_three_layers) {
   engine.get<Model>(doorA).opacity = 0.2f;
   CHECK_NEAR(opacity(engine, doorB), 0.5f, 1e-5f);
   CHECK_NEAR(opacity(engine, alone), 1.0f, 1e-5f);
-  CHECK_EQ(serializer.instanceOverrides(a).size(), size_t(1)); // seen from the house instance...
+  CHECK_EQ(serializer.instanceOverrides(a).size(), size_t(1));     // seen from the house instance...
   CHECK_EQ(serializer.instanceOverrides(doorA).size(), size_t(1)); // ...and from the nested one
 
   // The door file changes: only what no layer above sets follows
@@ -195,7 +197,8 @@ TEST_CASE(nested_prefab_overrides_stack_in_three_layers) {
 
   // The house stops overriding it: b follows the door file now, a keeps the scene's value
   const size_t doorAt = nestedEntry(readJson(files.house));
-  editFile(files.house, [](json &file) { file["entities"][nestedEntry(file)]["components"]["PrefabInstance"].erase("overrides"); });
+  editFile(files.house,
+           [](json &file) { file["entities"][nestedEntry(file)]["components"]["PrefabInstance"].erase("overrides"); });
   CHECK_EQ(serializer.refreshPrefabs(), size_t(2));
   CHECK_NEAR(opacity(engine, doorA), 0.2f, 1e-5f);
   CHECK_NEAR(opacity(engine, doorB), 0.9f, 1e-5f);
@@ -207,7 +210,8 @@ TEST_CASE(nested_prefab_overrides_stack_in_three_layers) {
   int withOverrides = 0;
   for (const json &entry : scene["entities"]) {
     const json &components = entry["components"];
-    if (components.contains("PrefabInstance") && !components["PrefabInstance"].value("overrides", json::array()).empty()) {
+    if (components.contains("PrefabInstance") &&
+        !components["PrefabInstance"].value("overrides", json::array()).empty()) {
       ++withOverrides;
       CHECK_EQ(components["PrefabInstance"]["overrides"].size(), size_t(1));
       const std::string path = components["PrefabInstance"]["overrides"][0]["path"].get<std::string>();
@@ -252,12 +256,12 @@ TEST_CASE(nested_prefab_scene_round_trip) {
     CHECK_EQ(serializer.enclosingInstance(all[1]), top);
     CHECK_NEAR(engine.get<Transform>(top).position.x, 5.0f, 1e-5f);
     const Entity door = named(engine, top, "Door");
-    CHECK_NEAR(opacity(engine, door), 0.2f, 1e-5f);                    // the scene's override, kept
+    CHECK_NEAR(opacity(engine, door), 0.2f, 1e-5f); // the scene's override, kept
     CHECK_NEAR(opacity(engine, named(engine, top, "Wall")), 0.7f, 1e-5f);
     const Entity grip = named(engine, top, "Grip"); // the inner file's change reached the loaded scene
     CHECK(grip != -1);
     CHECK_EQ(named(engine, top, "Handle"), Entity(-1));
-    CHECK_NEAR(opacity(engine, grip), 0.3f, 1e-5f); // renamed by the file; its opacity is the scene's
+    CHECK_NEAR(opacity(engine, grip), 0.3f, 1e-5f);                // renamed by the file; its opacity is the scene's
     CHECK_EQ(serializer.instanceOverrides(top).size(), size_t(3)); // the door's, the handle's and the wall's opacity
     CHECK_EQ(engine.getEntityManager().entities().size(), base + 4);
 
@@ -275,7 +279,8 @@ TEST_CASE(nested_prefab_scene_round_trip) {
     CHECK_NEAR(opacity(engine, named(engine, top, "Door")), 0.2f, 1e-5f);
     CHECK_NEAR(opacity(engine, named(engine, top, "Grip")), 0.3f, 1e-5f);
     CHECK_NEAR(opacity(engine, named(engine, top, "Wall")), 0.7f, 1e-5f);
-    CHECK_EQ(engine.getSceneSerializer().instanceOverrides(top).size(), size_t(1)); // only the wall: the door is not known
+    CHECK_EQ(engine.getSceneSerializer().instanceOverrides(top).size(),
+             size_t(1)); // only the wall: the door is not known
     CHECK(testing::saveWholeScene(engine, files.scene));
     std::filesystem::remove(files.house);
     engine.loadScene(files.scene);
@@ -320,7 +325,7 @@ TEST_CASE(nested_prefab_apply_to_inner_and_outer_with_undo) {
     const json door = readJson(state->files.door);
     CHECK_NEAR(door["entities"][0]["components"]["Model"]["opacity"].get<float>(), 0.2f, 1e-5f);
     CHECK_NEAR(door["entities"][1]["components"]["Model"]["opacity"].get<float>(), 0.3f, 1e-5f);
-    CHECK_EQ(serializer.enclosingInstance(doorA), state->a); // still part of the house instance
+    CHECK_EQ(serializer.enclosingInstance(doorA), state->a);                     // still part of the house instance
     CHECK_NEAR(opacity(engine, named(engine, state->b, "Handle")), 0.3f, 1e-5f); // the other house follows
     CHECK_NEAR(opacity(engine, named(engine, state->b, "Door")), 0.5f, 1e-5f);   // its own house override holds
     CHECK(engine.canUndo());

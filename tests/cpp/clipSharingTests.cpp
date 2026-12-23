@@ -1,5 +1,5 @@
-// Animation clips shared between models with the same bones: what the conversion does to turns, movements and names, and
-// the ways a model gets them (a call, its import file).
+// Animation clips shared between models with the same bones: what the conversion does to turns, movements and names,
+// and the ways a model gets them (a call, its import file).
 
 #include "components/animator.h"
 #include "components/model.h"
@@ -133,7 +133,8 @@ TEST_CASE(shared_clips_move_with_the_size_of_the_skeleton) {
   AnimationClip smooth;
   smooth.name = "Smooth"; // in-tangent, value, out-tangent
   addChannel(smooth, 0, AnimationChannel::Path::Translation,
-             {glm::vec4(0), glm::vec4(0, 1, 0, 0), glm::vec4(0, 0, 3, 0), glm::vec4(0, 0, 3, 0), glm::vec4(0, 1, 1, 0), glm::vec4(0)},
+             {glm::vec4(0), glm::vec4(0, 1, 0, 0), glm::vec4(0, 0, 3, 0), glm::vec4(0, 0, 3, 0), glm::vec4(0, 1, 1, 0),
+              glm::vec4(0)},
              Interpolation::CubicSpline);
   from.clips.push_back(smooth);
 
@@ -144,7 +145,8 @@ TEST_CASE(shared_clips_move_with_the_size_of_the_skeleton) {
   CHECK_NEAR(glm::vec3(posed(twice, "Smooth", 0.3f)[0][3]), glm::vec3(posed(from, "Smooth", 0.3f)[0][3]) * 2.0f, 1e-4f);
 
   // The same size, in centimetres under a node that makes them metres
-  MeshAnimation centimetres = skeletonOf({bone("Armature", glm::vec3(0)), bone("hips", kY * 100.0f), bone("spine", kY * 100.0f)});
+  MeshAnimation centimetres =
+      skeletonOf({bone("Armature", glm::vec3(0)), bone("hips", kY * 100.0f), bone("spine", kY * 100.0f)});
   centimetres.skeleton.nodes[0].scale = glm::vec3(0.01f);
   ClipSharing::add(centimetres, from);
   CHECK_NEAR(glm::vec3(posed(centimetres, "Step", 0.5f)[2][3]), glm::vec3(posed(from, "Step", 0.5f)[1][3]), 1e-4f);
@@ -195,7 +197,11 @@ TEST_CASE(shared_clips_added_to_a_model_play) {
   const std::string bare = testing::tempDir("clips_bare") + "/bare.glb";
   std::filesystem::copy_file(EngineConfig::resolveAsset(kKnight), bare);
   GameEntity hero = engine.create("Hero", Desc(bare)), twin = engine.create("Twin", Desc(bare));
-  engine.getSystemManager().getSystem<ResourceSystem>().getMesh(engine.get<Model>(hero.id()).meshHandle).editAnimation()->clips.clear();
+  engine.getSystemManager()
+      .getSystem<ResourceSystem>()
+      .getMesh(engine.get<Model>(hero.id()).meshHandle)
+      .editAnimation()
+      ->clips.clear();
   CHECK(hero.clips().empty());
   CHECK(hero.addClips(kKnight));
   CHECK_EQ(twin.clips().size(), size_t(17));
@@ -203,12 +209,14 @@ TEST_CASE(shared_clips_added_to_a_model_play) {
   CHECK_EQ(hero.clips().size(), size_t(17));
   hero.play("Running_A", 0.0f);
   steps.step(20, [=, &engine] {
-    const std::vector<glm::mat4> *globals = engine.getSystemManager().getSystem<AnimationSystem>().getNodeGlobals(hero.id());
+    const std::vector<glm::mat4> *globals =
+        engine.getSystemManager().getSystem<AnimationSystem>().getNodeGlobals(hero.id());
     CHECK(globals != nullptr);
     float moved = 0.0f;
     if (globals)
       for (size_t i = 0; i < globals->size(); ++i)
-        moved = std::max(moved, glm::distance(glm::vec3((*globals)[i][3]), glm::vec3(animationOf(engine, hero).restGlobals[i][3])));
+        moved = std::max(
+            moved, glm::distance(glm::vec3((*globals)[i][3]), glm::vec3(animationOf(engine, hero).restGlobals[i][3])));
     CHECK(moved > 0.05f);
   });
 }
@@ -221,7 +229,8 @@ TEST_CASE(shared_clips_convert_places_splines_and_scales_between_axes) {
   clip.name = "All";
   addChannel(clip, 1, AnimationChannel::Path::Translation, {glm::vec4(0, 1, 0, 0), glm::vec4(0.5f, 1.2f, -0.3f, 0)});
   addChannel(clip, 1, AnimationChannel::Path::Rotation,
-             {glm::vec4(0), packed(turn(0, kZ)), glm::vec4(0, 0, 0.8f, 0), glm::vec4(0.3f, 0, 0, 0), packed(turn(80, kZ)), glm::vec4(0)},
+             {glm::vec4(0), packed(turn(0, kZ)), glm::vec4(0, 0, 0.8f, 0), glm::vec4(0.3f, 0, 0, 0),
+              packed(turn(80, kZ)), glm::vec4(0)},
              Interpolation::CubicSpline);
   from.clips.push_back(clip);
   const glm::quat hips = turn(90, kX), arm = turn(-40, kZ);
@@ -253,7 +262,11 @@ TEST_CASE(shared_clips_added_during_root_motion_move_the_character) {
   still.name = "Still";
   still.duration = 1.0f;
   addChannel(still, 2, AnimationChannel::Path::Rotation, {packed(turn(0, kZ)), packed(turn(20, kZ))});
-  auto &clips = engine.getSystemManager().getSystem<ResourceSystem>().getMesh(engine.get<Model>(walker.id()).meshHandle).editAnimation()->clips;
+  auto &clips = engine.getSystemManager()
+                    .getSystem<ResourceSystem>()
+                    .getMesh(engine.get<Model>(walker.id()).meshHandle)
+                    .editAnimation()
+                    ->clips;
   clips.assign(1, still);
   RootMotion motion;
   motion.enabled = true;
@@ -286,6 +299,6 @@ TEST_CASE(shared_clips_named_in_the_import_file) {
   CHECK(data.animation && data.animation->sharedFrom.size() == 1);
 
   std::ofstream(import) << "{ not json";
-  CHECK(!setModelAnimation(model, pack, true)); // not written over
+  CHECK(!setModelAnimation(model, pack, true));                             // not written over
   CHECK(Mesh::parse(model).loaded || !Mesh::parse(model).vertices.empty()); // and the model loads without it
 }

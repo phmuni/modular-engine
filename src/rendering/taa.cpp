@@ -111,9 +111,9 @@ glm::mat4 Taa::begin(const glm::mat4 &view, const glm::mat4 &projection, int ren
   const float scaleX = static_cast<float>(renderWidth) / static_cast<float>(historyWidth);
   const float scaleY = static_cast<float>(renderHeight) / static_cast<float>(historyHeight);
   const int phases = upscaling
-      ? std::clamp(static_cast<int>(std::ceil(static_cast<float>(kMinShifts) / (scaleX * scaleY))), kMinShifts,
-                   kMaxShifts)
-      : kMinShifts;
+                         ? std::clamp(static_cast<int>(std::ceil(static_cast<float>(kMinShifts) / (scaleX * scaleY))),
+                                      kMinShifts, kMaxShifts)
+                         : kMinShifts;
   const int step = m_frame % phases + 1;
   m_shift = glm::vec2(halton(step, 2), halton(step, 3)) - 0.5f;
   glm::mat4 drawn = projection;
@@ -143,8 +143,8 @@ void Taa::beginMotion(GLuint sceneDepth) {
 void Taa::configureMotionShader(Shader &shader, GLuint sceneDepth, float nowTime, float beforeTime) const {
   shader.use();
   shader.setTex("depthTexture", sceneDepth, 0);
-  shader.setVec4("projInfo", glm::vec4(1.0f / m_projection[0][0], 1.0f / m_projection[1][1],
-                                       m_projection[2][2], m_projection[3][2]));
+  shader.setVec4("projInfo", glm::vec4(1.0f / m_projection[0][0], 1.0f / m_projection[1][1], m_projection[2][2],
+                                       m_projection[3][2]));
   shader.setMat4("drawnViewProjection", m_drawnViewProjection);
   shader.setMat4("viewProjection", m_viewProjection);
   shader.setMat4("beforeViewProjection", m_beforeViewProjection);
@@ -183,9 +183,8 @@ GLuint Taa::resolve(GLuint sceneColor, GLuint sceneDepth, GLuint emptyVao) {
   m_resolveShader->setInt("hasPrevDepth", m_hasPrevDepth ? 1 : 0);
   m_resolveShader->setVec4("projInfo", glm::vec4(1.0f / m_projection[0][0], 1.0f / m_projection[1][1],
                                                  m_projection[2][2], m_projection[3][2]));
-  m_resolveShader->setVec4("beforeProjInfo",
-                           glm::vec4(1.0f / m_beforeProjection[0][0], 1.0f / m_beforeProjection[1][1],
-                                     m_beforeProjection[2][2], m_beforeProjection[3][2]));
+  m_resolveShader->setVec4("beforeProjInfo", glm::vec4(1.0f / m_beforeProjection[0][0], 1.0f / m_beforeProjection[1][1],
+                                                       m_beforeProjection[2][2], m_beforeProjection[3][2]));
   // In doubles: far from the world's origin the inverse loses too much of what is a difference between frames
   m_resolveShader->setMat4(
       "reproject", glm::mat4(glm::dmat4(m_beforeViewProjection) * glm::inverse(glm::dmat4(m_drawnViewProjection))));

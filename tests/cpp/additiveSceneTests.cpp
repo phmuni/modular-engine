@@ -1,10 +1,10 @@
 // Additive scenes: several scene files open at once, every entity in one of them, one of them the active scene.
 
+#include "components/parent.h"
 #include "describe.h"
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
 #include "systems/cameraSystem.h"
-#include "components/parent.h"
 #include "systems/editorUISystem.h"
 #include "systems/sceneSerializer.h"
 #include "systems/stateSystem.h"
@@ -47,7 +47,9 @@ std::string readFile(const std::string &path) {
   return text.str();
 }
 
-bool has(const std::string &text, const char *name) { return text.find(std::string("\"") + name + "\"") != std::string::npos; }
+bool has(const std::string &text, const char *name) {
+  return text.find(std::string("\"") + name + "\"") != std::string::npos;
+}
 
 int sceneId(Engine &engine, const std::string &path) {
   return engine.getEntityManager().findSceneByKey(SceneSerializer::sceneKey(path));
@@ -66,7 +68,9 @@ GameEntity makeSceneEntity(Engine &engine, const char *name) {
   return entity;
 }
 
-Entity activeCameraEntity(Engine &engine) { return engine.getSystemManager().getSystem<CameraSystem>().getActiveCamera(); }
+Entity activeCameraEntity(Engine &engine) {
+  return engine.getSystemManager().getSystem<CameraSystem>().getActiveCamera();
+}
 
 // Load A, then add B (and wait for both)
 void openBoth(Engine &engine, testing::Steps &steps, const Files &files) {
@@ -217,7 +221,7 @@ TEST_CASE(additive_scenes_unload) {
     // The view moved to the camera that is left
     CHECK_EQ(activeCameraEntity(engine), engine.findEntity("A Camera"));
     CHECK(engine.layers().indexOf("zz_additive_layer") == -1); // its layers went with it
-    CHECK(!engine.unloadScene(files.a)); // the only one stays
+    CHECK(!engine.unloadScene(files.a));                       // the only one stays
     engine.loadSceneAdditive(files.b);
   });
   steps.until([&engine] { return !engine.isLoadingScene(); }, "B to load again", 300);

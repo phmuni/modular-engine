@@ -63,10 +63,7 @@ public:
         .build();
     engine.setAmbient({0.9392f, 0.958f, 1.0f}, 0.2913f); // the fill the two lights' own ambient used to give
 
-    Entity model = engine.entities()
-                       .create("Model")
-                       .withModel(m_path, glm::vec3(0.0f))
-                       .build();
+    Entity model = engine.entities().create("Model").withModel(m_path, glm::vec3(0.0f)).build();
 
     // Scale the model to a 2-unit radius so the camera's fixed near/far planes always fit it
     auto &resources = engine.getSystemManager().getSystem<ResourceSystem>();

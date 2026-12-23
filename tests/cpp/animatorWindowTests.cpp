@@ -4,23 +4,22 @@
 // animatorDocumentTests.cpp. Nothing here writes into assets/ or tests/fixtures.
 
 #include "components/animationStateMachine.h"
+#include "components/transform.h"
 #include "describe.h"
+#include "foundation/core/config.h"
 #include "foundation/core/engine.h"
 #include "systems/animationSystem.h"
 #include "systems/editor/animatorDocument.h"
 #include "systems/editor/assetHistory.h"
 #include "systems/editorUISystem.h"
-#include "components/transform.h"
 #include "systems/stateSystem.h"
-#include "foundation/core/config.h"
 #include "testing.h"
-#include <imgui/imgui.h>
-#include "foundation/core/config.h"
 #include <chrono>
-#include <random>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <imgui/imgui.h>
+#include <random>
 #include <sstream>
 #include <string>
 
@@ -72,14 +71,16 @@ TEST_CASE(animator_live_reload_reaches_a_new_state_and_keeps_the_current_one) {
   const Entity id = entity.id();
   CHECK_EQ(entity.animationState(), std::string("idle"));
 
-  // An edit made in the window: a parameter, a state playing another clip, and a transition that waits for the parameter
+  // An edit made in the window: a parameter, a state playing another clip, and a transition that waits for the
+  // parameter
   AnimatorDocument doc;
   std::string error;
   CHECK(doc.open(EngineConfig::resolveAsset(kMachine), kMachine, error));
   CHECK(doc.addParam("go", "bool", error));
   CHECK(doc.addState("base", "spin", "Twist", 300.0f, 0.0f, error));
   CHECK(doc.addTransition("base", "any", "spin", error));
-  doc.transitionsOf("base").back()["when"] = nlohmann::ordered_json::array({nlohmann::ordered_json{{"param", "go"}, {"op", "true"}}});
+  doc.transitionsOf("base").back()["when"] =
+      nlohmann::ordered_json::array({nlohmann::ordered_json{{"param", "go"}, {"op", "true"}}});
   doc.touch();
   CHECK(doc.validate().empty());
   auto &animation = engine.getSystemManager().getSystem<AnimationSystem>();
@@ -98,14 +99,16 @@ TEST_CASE(animator_live_reload_of_an_invalid_document_is_refused) {
   std::string error;
   CHECK(doc.open(EngineConfig::resolveAsset(kMachine), kMachine, error));
   CHECK(doc.addTransition("base", "idle", "walk", error));
-  doc.transitionsOf("base").back()["when"] = nlohmann::ordered_json::array({nlohmann::ordered_json{{"param", "missing"}}});
+  doc.transitionsOf("base").back()["when"] =
+      nlohmann::ordered_json::array({nlohmann::ordered_json{{"param", "missing"}}});
   CHECK(!doc.validate().empty()); // the parser names the unknown parameter
   auto &animation = engine.getSystemManager().getSystem<AnimationSystem>();
   CHECK(!animation.replaceGraph(kMachine, nlohmann::json::parse(doc.document().dump())));
 }
 
 TEST_CASE(animator_window_opens_on_the_knight_and_draws) {
-  engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true); // the editor draws (as the other editor tests)
+  engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI,
+                                                               true); // the editor draws (as the other editor tests)
   auto &editor = engine.getSystemManager().getSystem<EditorUISystem>();
   editor.openAnimator("games/knight/animators/knight.json", -1);
   steps.step(3, [&editor]() {
@@ -126,7 +129,8 @@ struct Folder {
   Folder() {
     static int counter = 0;
     const auto ticks = std::random_device{}(); // tests run at the same time: a clock could give two the same
-    path = std::filesystem::temp_directory_path() / ("animator-window-" + std::to_string(ticks) + "-" + std::to_string(++counter));
+    path = std::filesystem::temp_directory_path() /
+           ("animator-window-" + std::to_string(ticks) + "-" + std::to_string(++counter));
     std::filesystem::create_directories(path);
   }
   ~Folder() {
@@ -164,7 +168,7 @@ TEST_CASE(animator_canvas_keys_leave_the_selected_entity_alone) {
   steps.step(3, [&editor, &engine, id]() {
     CHECK(editor.animatorOwnsKeys());
     CHECK(editor.animatorView().selection == AnimatorView::Selection::None); // the state went
-    CHECK(engine.has<Transform>(id));                                       // the entity did not
+    CHECK(engine.has<Transform>(id));                                        // the entity did not
     CHECK(editor.isSelected(id));
   });
 }
@@ -244,7 +248,8 @@ TEST_CASE(animator_renaming_a_param_keeps_the_running_value) {
   CHECK_NEAR(machine.params.at("pace"), 0.4f, 1e-5f);
 }
 
-// --- The timeline: undo of a drag, a moved event heard at its new time, and the strip drawn ----------------------------
+// --- The timeline: undo of a drag, a moved event heard at its new time, and the strip drawn
+// ----------------------------
 
 TEST_CASE(animator_event_drag_is_one_undo_step_and_undo_puts_the_event_back) {
   AnimatorDocument doc;
@@ -277,8 +282,9 @@ TEST_CASE(animator_event_drag_is_one_undo_step_and_undo_puts_the_event_back) {
 }
 
 TEST_CASE(animator_event_moved_on_the_timeline_fires_at_its_new_time_after_the_live_reload) {
-  // The fixture's "points" state loops Sway (2 s) with zero at 0, quarter at 0.25 and one at 1. Its quarter moves to 0.5 in
-  // the document, which is handed to the running machine: the quarter is then heard at 1 s, not at 0.5 s, and once a lap.
+  // The fixture's "points" state loops Sway (2 s) with zero at 0, quarter at 0.25 and one at 1. Its quarter moves to
+  // 0.5 in the document, which is handed to the running machine: the quarter is then heard at 1 s, not at 0.5 s, and
+  // once a lap.
   const std::string events = "../tests/fixtures/animators/events.json";
   auto heard = std::make_shared<std::vector<float>>();
   engine.onAnimationEvent([heard](const GameEntity &, const AnimationEvent &event) {
@@ -301,18 +307,22 @@ TEST_CASE(animator_event_moved_on_the_timeline_fires_at_its_new_time_after_the_l
   CHECK(animation.replaceGraph(events, nlohmann::json::parse(doc.document().dump())));
   entity.trigger("points");
 
-  steps.seconds(0.7f, [heard]() { CHECK(heard->empty()); }); // not at 0.5 s any more
+  steps.seconds(0.7f, [heard]() { CHECK(heard->empty()); });              // not at 0.5 s any more
   steps.seconds(0.6f, [heard]() { CHECK_EQ(heard->size(), size_t(1)); }); // at 1.0 s
 }
 
 TEST_CASE(animator_window_opens_with_a_selected_state_and_its_timeline_draws_without_error) {
-  // Opened with "walk" selected, the window (timeline included) is drawn; closed, it contributes nothing. The vertex counts
-  // here only show the window is drawn: the timeline's own strokes are not measured (the harness lays the body out small).
+  // Opened with "walk" selected, the window (timeline included) is drawn; closed, it contributes nothing. The vertex
+  // counts here only show the window is drawn: the timeline's own strokes are not measured (the harness lays the body
+  // out small).
   engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
   auto &editor = engine.getSystemManager().getSystem<EditorUISystem>();
   auto closed = std::make_shared<int>(0);
   editor.openAnimator(kMachine, -1);
-  steps.step(3, [&editor]() { CHECK(editor.animatorShown()); ImGui::SetWindowFocus("Animator"); });
+  steps.step(3, [&editor]() {
+    CHECK(editor.animatorShown());
+    ImGui::SetWindowFocus("Animator");
+  });
   steps.step(2, [&editor]() {
     editor.animatorView().selection = AnimatorView::Selection::State;
     editor.animatorView().name = "walk";
@@ -348,7 +358,8 @@ TEST_CASE(animator_selecting_a_state_with_unsorted_events_does_not_edit_it) {
   steps.step(5, [&editor, revision]() {
     CHECK(!editor.animatorDocument().dirty());
     CHECK_EQ(editor.animatorDocument().revision(), *revision);
-    CHECK_EQ(editor.animatorDocument().document()["states"][0]["events"][0].value("name", std::string()), std::string("late"));
+    CHECK_EQ(editor.animatorDocument().document()["states"][0]["events"][0].value("name", std::string()),
+             std::string("late"));
   });
 }
 

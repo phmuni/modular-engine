@@ -192,19 +192,20 @@ struct UiModel::Impl {
     if (!boundEvents.insert(event).second)
       return;
     Rml::DataModelConstructor constructor = context.GetDataModel(name);
-    constructor.BindEventCallback(
-        event, [this, event](Rml::DataModelHandle, Rml::Event &, const Rml::VariantList &arguments) {
-          auto found = handlers.find(event);
-          if (found == handlers.end() || !found->second)
-            return;
-          // A copy: the handler may build the model again (its handlers replaced) while it runs
-          const EventHandler handler = found->second;
-          struct Depth {
-            Depth() { ++s_dispatching; }
-            ~Depth() { --s_dispatching; }
-          } depth;
-          handler(argumentsOf(arguments));
-        });
+    constructor.BindEventCallback(event,
+                                  [this, event](Rml::DataModelHandle, Rml::Event &, const Rml::VariantList &arguments) {
+                                    auto found = handlers.find(event);
+                                    if (found == handlers.end() || !found->second)
+                                      return;
+                                    // A copy: the handler may build the model again (its handlers replaced) while it
+                                    // runs
+                                    const EventHandler handler = found->second;
+                                    struct Depth {
+                                      Depth() { ++s_dispatching; }
+                                      ~Depth() { --s_dispatching; }
+                                    } depth;
+                                    handler(argumentsOf(arguments));
+                                  });
   }
 };
 

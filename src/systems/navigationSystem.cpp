@@ -8,8 +8,8 @@
 #include "systems/physicsSystem.h"
 #include "systems/transformSystem.h"
 
-#include <DetourCrowd.h>
 #include <DetourCommon.h>
+#include <DetourCrowd.h>
 #include <DetourNavMesh.h>
 #include <DetourNavMeshBuilder.h>
 #include <DetourNavMeshQuery.h>
@@ -36,17 +36,17 @@ constexpr int kMaxVoxelHeight = 8000; // a span's top is 13 bits in Recast
 constexpr float kSnapDistance = 1.0f; // how far findPath moves an end point that is not on walkable ground
 constexpr int kMaxPathPolys = 4096;
 constexpr int kMaxStraightPoints = 8192;
-constexpr unsigned short kFlagWalk = 1; // a polygon without it is left out of every query (a dropped island)
-constexpr unsigned short kFlagLink = 2; // a NavLink, on top of kFlagWalk
+constexpr unsigned short kFlagWalk = 1;     // a polygon without it is left out of every query (a dropped island)
+constexpr unsigned short kFlagLink = 2;     // a NavLink, on top of kFlagWalk
 constexpr unsigned char kFilterNoLinks = 1; // the crowd's filter for agents that do not use them (0: those that do)
 constexpr float kLinkMoved = 0.05f;         // a link moved less than this is where it was
 constexpr float kLinkApproach = 1.0f;       // seconds an agent may take to get to the very end of a link it is beside
 constexpr float kStraightTolerance = 0.06f; // points of a path within this of the line between their neighbors go
 constexpr int kMaxAgents = 256;
-constexpr float kMaxAgentRadius = 1.0f;       // sizes the crowd's search grid: a bigger agent still works, a bit slower
-constexpr float kAgentTeleport = 1.0f;        // a body this far from its agent's place is a jump: the agent starts over
-constexpr float kArrivalHeight = 1.0f;        // how far above or below the target an agent may be and have arrived
-constexpr float kSightLifetime = 0.5f;        // game seconds a sight check stays in the debug view
+constexpr float kMaxAgentRadius = 1.0f; // sizes the crowd's search grid: a bigger agent still works, a bit slower
+constexpr float kAgentTeleport = 1.0f;  // a body this far from its agent's place is a jump: the agent starts over
+constexpr float kArrivalHeight = 1.0f;  // how far above or below the target an agent may be and have arrived
+constexpr float kSightLifetime = 0.5f;  // game seconds a sight check stays in the debug view
 
 struct RecastDeleters {
   void operator()(rcHeightfield *p) const { rcFreeHeightField(p); }
@@ -254,7 +254,8 @@ struct NavigationSystem::Impl {
     input.tz = tz;
     input.maxPolygons = 1 << (22 - tileBitsOf());
     const float border = static_cast<float>(borderSize) * voxel;
-    glm::vec3 low(origin.x + static_cast<float>(tx) * tileWorld, boundsMin.y, origin.z + static_cast<float>(tz) * tileWorld);
+    glm::vec3 low(origin.x + static_cast<float>(tx) * tileWorld, boundsMin.y,
+                  origin.z + static_cast<float>(tz) * tileWorld);
     glm::vec3 high(low.x + tileWorld, boundsMax.y, low.z + tileWorld);
     low.x -= border;
     low.z -= border;
@@ -266,8 +267,8 @@ struct NavigationSystem::Impl {
     for (const auto &[entity, link] : links) {
       if (tileOf(link.mapFrom) != std::make_pair(tx, tz))
         continue;
-      input.linkEnds.insert(input.linkEnds.end(), {link.mapFrom.x, link.mapFrom.y, link.mapFrom.z, link.mapTo.x,
-                                                      link.mapTo.y, link.mapTo.z});
+      input.linkEnds.insert(input.linkEnds.end(),
+                            {link.mapFrom.x, link.mapFrom.y, link.mapFrom.z, link.mapTo.x, link.mapTo.y, link.mapTo.z});
       input.linkRadii.push_back(link.radius);
       input.linkDirections.push_back(link.bidirectional ? DT_OFFMESH_CON_BIDIR : 0);
       input.linkEntities.push_back(static_cast<unsigned int>(entity));
@@ -373,8 +374,8 @@ struct NavigationSystem::Impl {
 
     const int triangleCount = static_cast<int>(indices.size() / 3);
     RecastPtr<rcHeightfield> heightfield(rcAllocHeightfield());
-    if (!heightfield || !rcCreateHeightfield(&context, *heightfield, config.width, config.height, config.bmin, config.bmax,
-                                             config.cs, config.ch))
+    if (!heightfield || !rcCreateHeightfield(&context, *heightfield, config.width, config.height, config.bmin,
+                                             config.bmax, config.cs, config.ch))
       return TileResult::Failed;
     std::vector<unsigned char> areas(static_cast<size_t>(triangleCount), 0);
     rcMarkWalkableTriangles(&context, config.walkableSlopeAngle, glm::value_ptr(vertices[0]),
@@ -390,7 +391,8 @@ struct NavigationSystem::Impl {
     rcFilterWalkableLowHeightSpans(&context, config.walkableHeight, *heightfield);
 
     RecastPtr<rcCompactHeightfield> compact(rcAllocCompactHeightfield());
-    if (!compact || !rcBuildCompactHeightfield(&context, config.walkableHeight, config.walkableClimb, *heightfield, *compact))
+    if (!compact ||
+        !rcBuildCompactHeightfield(&context, config.walkableHeight, config.walkableClimb, *heightfield, *compact))
       return TileResult::Failed;
     heightfield.reset();
     if (!rcErodeWalkableArea(&context, config.walkableRadius, *compact) || !rcBuildDistanceField(&context, *compact) ||
@@ -495,8 +497,8 @@ struct NavigationSystem::Impl {
     return ends[0] && ends[1];
   }
 
-  // Takes the polygons of every island (polygons joined by their links, across tiles and over NavLinks too) of less than `minRegionArea`
-  // square units out of the queries: the top of a tall box has no step up to it
+  // Takes the polygons of every island (polygons joined by their links, across tiles and over NavLinks too) of less
+  // than `minRegionArea` square units out of the queries: the top of a tall box has no step up to it
   void markIslands() {
     const int maxTiles = mesh->getMaxTiles();
     std::vector<size_t> offset(static_cast<size_t>(maxTiles) + 1, 0);
@@ -552,8 +554,9 @@ struct NavigationSystem::Impl {
         const bool keep = total[find(id)] >= static_cast<double>(settings.minRegionArea);
         const bool link = tile->polys[p].getType() == DT_POLYTYPE_OFFMESH_CONNECTION;
         const bool leads = !link || joined(*tile, tile->polys[p]); // else agents would go and wait at its end
-        mesh->setPolyFlags(base | static_cast<dtPolyRef>(p),
-                           static_cast<unsigned short>(!keep || !leads ? 0 : link ? kFlagWalk | kFlagLink : kFlagWalk));
+        mesh->setPolyFlags(base | static_cast<dtPolyRef>(p), static_cast<unsigned short>(!keep || !leads ? 0
+                                                                                         : link ? kFlagWalk | kFlagLink
+                                                                                                : kFlagWalk));
       }
     }
   }
@@ -561,8 +564,9 @@ struct NavigationSystem::Impl {
   // The crowd just took the agent over a link (this update): which one, and from which end to which
   void enterLink(AgentRecord &record, const dtCrowdAgent &agent) const {
     // The link is the corner its way was cut at; the corners are those of this update, though it says it has none
-    const auto *flags = std::find_if(agent.cornerFlags, agent.cornerFlags + DT_CROWDAGENT_MAX_CORNERS,
-                                     [](unsigned char flag) { return (flag & DT_STRAIGHTPATH_OFFMESH_CONNECTION) != 0; });
+    const auto *flags =
+        std::find_if(agent.cornerFlags, agent.cornerFlags + DT_CROWDAGENT_MAX_CORNERS,
+                     [](unsigned char flag) { return (flag & DT_STRAIGHTPATH_OFFMESH_CONNECTION) != 0; });
     if (flags == agent.cornerFlags + DT_CROWDAGENT_MAX_CORNERS)
       return;
     const dtPolyRef ref = agent.cornerPolys[flags - agent.cornerFlags];
@@ -819,12 +823,13 @@ void NavigationSystem::update(bool inBackground) {
     for (size_t i = 0; i < m_makingTiles; ++i)
       inputs.push_back(m_impl->collectTile(m_pendingTiles[i].first, m_pendingTiles[i].second, m_links));
     m_pendingTiles.erase(m_pendingTiles.begin(), m_pendingTiles.begin() + static_cast<std::ptrdiff_t>(m_makingTiles));
-    m_impl->making = std::async(std::launch::async, [with = Impl::TileSettings(*m_impl), inputs = std::move(inputs)]() mutable {
-      std::vector<Impl::TileData> tiles;
-      for (Impl::TileInput &input : inputs)
-        tiles.push_back(Impl::makeTile(with, std::move(input)));
-      return tiles;
-    });
+    m_impl->making =
+        std::async(std::launch::async, [with = Impl::TileSettings(*m_impl), inputs = std::move(inputs)]() mutable {
+          std::vector<Impl::TileData> tiles;
+          for (Impl::TileInput &input : inputs)
+            tiles.push_back(Impl::makeTile(with, std::move(input)));
+          return tiles;
+        });
     return;
   }
   for (const auto &[tx, tz] : m_pendingTiles)
@@ -880,9 +885,9 @@ std::vector<glm::vec3> NavigationSystem::findPath(const glm::vec3 &from, const g
 
   dtPolyRef corridor[kMaxPathPolys];
   int corridorSize = 0;
-  const dtStatus status = impl.query->findPath(start.ref, goal.ref, glm::value_ptr(start.point),
-                                               glm::value_ptr(goal.point), &impl.filter, corridor, &corridorSize,
-                                               kMaxPathPolys);
+  const dtStatus status =
+      impl.query->findPath(start.ref, goal.ref, glm::value_ptr(start.point), glm::value_ptr(goal.point), &impl.filter,
+                           corridor, &corridorSize, kMaxPathPolys);
   if (dtStatusFailed(status) || corridorSize == 0 || corridor[corridorSize - 1] != goal.ref)
     return m_lastPath; // unreachable: never a part of the way
 
@@ -914,7 +919,8 @@ std::vector<glm::vec3> NavigationSystem::findPath(const glm::vec3 &from, const g
       path.push_back(next);
       continue;
     }
-    const int samples = static_cast<int>(std::floor(glm::distance(glm::vec2(previous.x, previous.z), glm::vec2(next.x, next.z)) / impl.voxel));
+    const int samples = static_cast<int>(
+        std::floor(glm::distance(glm::vec2(previous.x, previous.z), glm::vec2(next.x, next.z)) / impl.voxel));
     for (int s = 1; s < samples && inside; ++s) {
       glm::vec3 sample = glm::mix(previous, next, static_cast<float>(s) / static_cast<float>(samples));
       float closest[3];
@@ -1108,9 +1114,10 @@ void NavigationSystem::syncLinks() {
     queueTileAt(placed.from);
     const auto nearTile = impl.tileOf(placed.from), farTile = impl.tileOf(to);
     if (std::abs(nearTile.first - farTile.first) > 1 || std::abs(nearTile.second - farTile.second) > 1)
-      LOG_W("[Navigation] The NavLink of entity %d is too long (%.1f units): its ends must be in the same tile of the map "
-            "or in two side by side (tiles are %.1f units)",
-            entity, glm::distance(placed.from, to), impl.tileWorld);
+      LOG_W(
+          "[Navigation] The NavLink of entity %d is too long (%.1f units): its ends must be in the same tile of the map "
+          "or in two side by side (tiles are %.1f units)",
+          entity, glm::distance(placed.from, to), impl.tileWorld);
   });
 }
 
@@ -1133,7 +1140,8 @@ bool NavigationSystem::isLinkConnected(Entity link) const {
 
 Entity NavigationSystem::agentLink(Entity entity) const {
   const auto it = m_impl->agents.find(entity);
-  return it != m_impl->agents.end() && it->second.crossing && it->second.crossing->started ? it->second.crossing->link : -1;
+  return it != m_impl->agents.end() && it->second.crossing && it->second.crossing->started ? it->second.crossing->link
+                                                                                           : -1;
 }
 
 bool NavigationSystem::finishLink(Entity entity) {

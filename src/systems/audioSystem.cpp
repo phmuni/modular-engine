@@ -16,13 +16,13 @@
 #include "systems/physicsSystem.h"
 #include "systems/timeSystem.h"
 #include <algorithm>
-#include <limits>
 #include <array>
 #include <atomic>
 #include <chrono>
 #include <climits>
 #include <cmath>
 #include <filesystem>
+#include <limits>
 #include <miniaudio.h>
 #include <unordered_map>
 #include <unordered_set>
@@ -72,18 +72,15 @@ void occlusionLpfProcess(ma_node *pNode, const float **ppFramesIn, ma_uint32 *pF
   (void)pFrameCountIn;
   const double nextCutoff = node->pendingCutoff.exchange(0.0, std::memory_order_acquire);
   if (nextCutoff > 0.0) {
-    const ma_lpf_config config = ma_lpf_config_init(ma_format_f32, node->channels, node->sampleRate, nextCutoff, kLpfOrder);
+    const ma_lpf_config config =
+        ma_lpf_config_init(ma_format_f32, node->channels, node->sampleRate, nextCutoff, kLpfOrder);
     ma_lpf_reinit(&config, &node->lpf);
   }
   ma_lpf_process_pcm_frames(&node->lpf, ppFramesOut[0], ppFramesIn[0], *pFrameCountOut);
 }
 
 ma_node_vtable g_occlusionLpfVtable = {
-    occlusionLpfProcess,
-    nullptr,
-    1,
-    1,
-    0,
+    occlusionLpfProcess, nullptr, 1, 1, 0,
 };
 
 std::unique_ptr<OcclusionLpfNode> createLpfNode(ma_node_graph *graph, ma_uint32 channels, ma_uint32 sampleRate,
@@ -136,8 +133,8 @@ void reverbProcess(ma_node *pNode, const float **ppFramesIn, ma_uint32 *pFrameCo
   node->reverb.process(ppFramesIn[0], ppFramesOut[0], *pFrameCountOut);
 }
 
-// Processed even with nothing playing into it (silence then), so the echo rings out after the last sound ends instead of
-// freezing and coming back with the next one
+// Processed even with nothing playing into it (silence then), so the echo rings out after the last sound ends instead
+// of freezing and coming back with the next one
 ma_node_vtable g_reverbVtable = {reverbProcess, nullptr, 1, 1, MA_NODE_FLAG_CONTINUOUS_PROCESSING};
 
 // Both work on groups too (a group is a sound)
@@ -157,9 +154,10 @@ void startAgain(ma_sound *sound, bool fresh) {
 struct AudioSystem::Impl {
   struct Voice {
     std::unique_ptr<ma_sound> sound;
-    std::unique_ptr<OcclusionLpfNode> lpf; // created lazily the first time occlusion rises above kOcclusionFilterThreshold
-    Entity owner = -1;                     // -1 for one-shots, which are freed when they end
-    std::string sourcePath;                // AudioSource::path as written, to notice when it changes
+    std::unique_ptr<OcclusionLpfNode>
+        lpf;                // created lazily the first time occlusion rises above kOcclusionFilterThreshold
+    Entity owner = -1;      // -1 for one-shots, which are freed when they end
+    std::string sourcePath; // AudioSource::path as written, to notice when it changes
     bool wantPlaying = false;
     bool fresh = true; // at its beginning: it starts without a fade
     uint64_t seenFrame = 0;
@@ -360,7 +358,8 @@ struct AudioSystem::Impl {
       auto lpf = createLpfNode(ma_engine_get_node_graph(&engine), channels, sampleRate, initCutoff);
       if (lpf) {
         const ma_result attachOut = ma_node_attach_output_bus(&lpf->base, 0, &effects, 0);
-        const ma_result attachIn = attachOut == MA_SUCCESS ? ma_node_attach_output_bus(sound, 0, &lpf->base, 0) : attachOut;
+        const ma_result attachIn =
+            attachOut == MA_SUCCESS ? ma_node_attach_output_bus(sound, 0, &lpf->base, 0) : attachOut;
         if (attachOut == MA_SUCCESS && attachIn == MA_SUCCESS) {
           voice.lpf = std::move(lpf);
           voice.appliedCutoff = beforeStart ? cutoff : kMaxCutoffHz;
@@ -767,8 +766,8 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
     }
 
     if (source.rewind) {
-      // One that just ended runs until the mixer's next pass (~10 ms), and a start before that would do nothing: stop it
-      // here, so the start below plays it over
+      // One that just ended runs until the mixer's next pass (~10 ms), and a start before that would do nothing: stop
+      // it here, so the start below plays it over
       if (ma_sound_at_end(sound)) {
         ma_sound_stop(sound);
         voice.wantPlaying = false;
@@ -849,8 +848,8 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
     }
 
     if (impl.pendingOcclusion.size() > kMaxOcclusionMeasurementsPerFrame) {
-      std::nth_element(impl.pendingOcclusion.begin(),
-                       impl.pendingOcclusion.begin() + kMaxOcclusionMeasurementsPerFrame, impl.pendingOcclusion.end(),
+      std::nth_element(impl.pendingOcclusion.begin(), impl.pendingOcclusion.begin() + kMaxOcclusionMeasurementsPerFrame,
+                       impl.pendingOcclusion.end(),
                        [](const Impl::PendingOcclusion &a, const Impl::PendingOcclusion &b) {
                          if (a.priority != b.priority)
                            return a.priority > b.priority;
@@ -898,8 +897,8 @@ void AudioSystem::preload(const std::string &path) {
     m_impl->ensureDecoded(EngineConfig::resolveAsset(path));
 }
 
-uint32_t AudioSystem::playOneShot(const std::string &path, std::optional<glm::vec3> position, float volume,
-                                  float pitch, bool occlusion) {
+uint32_t AudioSystem::playOneShot(const std::string &path, std::optional<glm::vec3> position, float volume, float pitch,
+                                  bool occlusion) {
   auto &impl = *m_impl;
   auto sound = impl.ready ? impl.createEffect(EngineConfig::resolveAsset(path)) : nullptr;
   if (!sound)

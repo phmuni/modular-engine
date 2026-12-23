@@ -1,5 +1,5 @@
-// The editor's Animator window (View > Animator): a state machine file drawn as a node graph, one canvas per layer, with
-// the parameters on the left and the selection's fields on the right. Every change goes to the document in place
+// The editor's Animator window (View > Animator): a state machine file drawn as a node graph, one canvas per layer,
+// with the parameters on the left and the selection's fields on the right. Every change goes to the document in place
 // (editor/animatorDocument.h). A frame that changed the document is one undo step of kind "animator" (a drag or a text
 // field is one step, closed when it is released). A change to what the machine runs reaches the running machines at
 // once (AnimationSystem::replaceGraph) when the file is valid; node moves never do.
@@ -11,13 +11,13 @@
 #include "foundation/core/engine.h"
 #include "systems/animationGraph.h"
 #include "systems/animationSystem.h"
-#include <imgui/imgui_stdlib.h>
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <functional>
+#include <imgui/imgui_stdlib.h>
 #include <map>
 #include <utility>
 
@@ -26,10 +26,10 @@ using json = nlohmann::ordered_json;
 namespace {
 constexpr const char *kTitle = "Animator";
 constexpr float kNodeMinWidth = 170.0f, kNodeMinHeight = 56.0f; // at zoom 1
-constexpr float kNodePad = 8.0f;                                 // inside a node, at zoom 1
-constexpr float kClickSlop = 4.0f;                               // pixels a button may move before it is a drag
+constexpr float kNodePad = 8.0f;                                // inside a node, at zoom 1
+constexpr float kClickSlop = 4.0f;                              // pixels a button may move before it is a drag
 constexpr const char *kAnyState = "any";
-constexpr float kTimelineHeight = 120.0f;                        // the strip under the canvas, at zoom 1 (its scale too)
+constexpr float kTimelineHeight = 120.0f; // the strip under the canvas, at zoom 1 (its scale too)
 const json kNoObject = json::object();
 const json kNoArray = json::array();
 
@@ -82,9 +82,9 @@ bool nameField(AnimatorView &view, const char *label, const std::string &key, co
     view.nameFor = key;
   }
   ImGui::SetNextItemWidth(-1.0f);
-  const bool done = ImGui::InputText(label, view.nameBuffer, sizeof(view.nameBuffer),
-                                     ImGuiInputTextFlags_EnterReturnsTrue) ||
-                    ImGui::IsItemDeactivatedAfterEdit();
+  const bool done =
+      ImGui::InputText(label, view.nameBuffer, sizeof(view.nameBuffer), ImGuiInputTextFlags_EnterReturnsTrue) ||
+      ImGui::IsItemDeactivatedAfterEdit();
   if (!done)
     return false;
   const std::string text = view.nameBuffer;
@@ -168,8 +168,7 @@ std::vector<std::string> stateNamesOf(const json &states) {
 
 // The clip a state plays (its clip, or the first clip of its blend), for the duration of its progress
 std::string clipOf(const json &state) {
-  if (state.contains("blend") && state["blend"].value("clips", kNoArray).is_array() &&
-      !state["blend"]["clips"].empty())
+  if (state.contains("blend") && state["blend"].value("clips", kNoArray).is_array() && !state["blend"]["clips"].empty())
     return state["blend"]["clips"][0].value("clip", std::string());
   return state.value("clip", std::string());
 }
@@ -248,7 +247,8 @@ void EditorUISystem::renderAnimatorDialogs(Engine &engine) {
   bool close = false, leave = false, discard = false;
   if (invalidAsk) {
     ImGui::TextWrapped("The file does not load: %s", m_animatorInvalid.c_str());
-    ImGui::TextWrapped("Saved as it is, the running game keeps the last version that loaded (the error goes to the log).");
+    ImGui::TextWrapped(
+        "Saved as it is, the running game keeps the last version that loaded (the error goes to the log).");
     if (ImGui::Button("Save anyway")) {
       std::string error;
       if (doc.save(error))
@@ -297,7 +297,8 @@ void EditorUISystem::renderAnimatorDialogs(Engine &engine) {
   ImGui::EndPopup();
 }
 
-void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
+void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemManager,
+                                          ComponentManager &componentManager) {
   AnimatorView &view = m_animatorView;
   // Opened from a menu, a button or a double click: it comes to the front of the tab it sits in
   if (!m_animatorWasOpen)
@@ -320,8 +321,9 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
   if (!open)
     requestAnimatorClose();
   if (!m_animator.isOpen()) {
-    ImGui::TextWrapped("No file open. Open one from Properties (Animation State Machine > Open in Animator) or double-click "
-                       "it in Assets.");
+    ImGui::TextWrapped(
+        "No file open. Open one from Properties (Animation State Machine > Open in Animator) or double-click "
+        "it in Assets.");
     renderAnimatorDialogs(engine);
     ImGui::End();
     return;
@@ -329,8 +331,8 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
 
   AnimatorDocument &doc = m_animator;
   AnimationSystem &animation = systemManager.getSystem<AnimationSystem>();
-  // The undo step of this frame starts from the document as it was when the last change was seen. The copy is taken only
-  // when the document changed since the last copy (not every frame), and never while an edit is still held.
+  // The undo step of this frame starts from the document as it was when the last change was seen. The copy is taken
+  // only when the document changed since the last copy (not every frame), and never while an edit is still held.
   if (!m_assetHistory.editing() && m_animatorSnapRevision != static_cast<int>(doc.revision())) {
     m_animatorBefore = doc.document();
     m_animatorBeforeDirty = doc.dirty();
@@ -343,11 +345,14 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
   }
 
   // The machine the canvas follows: the preview entity while it has one (Open in Animator keeps it)
-  AnimationStateMachine *machine = view.preview >= 0 ? componentManager.tryGet<AnimationStateMachine>(view.preview) : nullptr;
+  AnimationStateMachine *machine =
+      view.preview >= 0 ? componentManager.tryGet<AnimationStateMachine>(view.preview) : nullptr;
   if (!machine)
     view.preview = -1;
-  const std::vector<std::string> clips = view.preview >= 0 ? engine.getAnimationClips(view.preview) : std::vector<std::string>();
-  const std::vector<std::string> bones = view.preview >= 0 ? engine.getAnimationBones(view.preview) : std::vector<std::string>();
+  const std::vector<std::string> clips =
+      view.preview >= 0 ? engine.getAnimationClips(view.preview) : std::vector<std::string>();
+  const std::vector<std::string> bones =
+      view.preview >= 0 ? engine.getAnimationBones(view.preview) : std::vector<std::string>();
   const json &params = doc.document().contains("params") ? doc.document()["params"] : kNoObject;
   auto report = [this](bool ok, const std::string &error) {
     m_animatorError = ok ? std::string() : error;
@@ -414,7 +419,8 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
     view.layer = AnimationGraph::kBaseLayer;
   const std::string layer = view.layer;
 
-  // The three columns: the sidebars take a fifth of the width each (between their minimum and maximum), the canvas the rest
+  // The three columns: the sidebars take a fifth of the width each (between their minimum and maximum), the canvas the
+  // rest
   const float available = ImGui::GetContentRegionAvail().x;
   // Each sidebar can be dragged wider or narrower by the splitter beside it (kept while the editor runs)
   const float splitter = 6.0f * scale;
@@ -440,10 +446,9 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
     if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
       width = 0.0f; // back to the default
     const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
-    ImGui::GetWindowDrawList()->AddLine(ImVec2((min.x + max.x) * 0.5f, min.y + 4.0f * scale),
-                                        ImVec2((min.x + max.x) * 0.5f, max.y - 4.0f * scale),
-                                        ImGui::IsItemActive() || ImGui::IsItemHovered() ? IM_COL32(120, 160, 220, 255)
-                                                                                         : IM_COL32(70, 72, 80, 255));
+    ImGui::GetWindowDrawList()->AddLine(
+        ImVec2((min.x + max.x) * 0.5f, min.y + 4.0f * scale), ImVec2((min.x + max.x) * 0.5f, max.y - 4.0f * scale),
+        ImGui::IsItemActive() || ImGui::IsItemHovered() ? IM_COL32(120, 160, 220, 255) : IM_COL32(70, 72, 80, 255));
     ImGui::SameLine(0.0f, 0.0f);
   };
 
@@ -491,7 +496,8 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
       });
       std::string next = type;
       std::string error;
-      if (pickName("Type##param", next, {"float", "bool", "trigger"}) && report(doc.setParamType(view.name, next, error), error))
+      if (pickName("Type##param", next, {"float", "bool", "trigger"}) &&
+          report(doc.setParamType(view.name, next, error), error))
         spec = doc.param(view.name);
       if (spec && type == "float") {
         float value = spec->value("default", 0.0f);
@@ -542,7 +548,8 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
   const ImVec2 origin = ImGui::GetCursorScreenPos();
   const ImVec2 size = ImGui::GetContentRegionAvail();
   ImGui::InvisibleButton("canvas-area", size,
-                         ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
+                         ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
+                             ImGuiButtonFlags_MouseButtonMiddle);
   const bool hovered = ImGui::IsItemHovered();
   const bool windowFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
   m_animatorKeys = hovered || windowFocused; // the editor's own shortcuts (Delete, Ctrl+C...) leave these keys alone
@@ -562,7 +569,8 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
   std::map<std::string, ImVec2> positionOf;
   const json *set = doc.layer(layer);
   const json &states = set && set->contains("states") && (*set)["states"].is_array() ? (*set)["states"] : kNoArray;
-  const json &transitions = set && set->contains("transitions") && (*set)["transitions"].is_array() ? (*set)["transitions"] : kNoArray;
+  const json &transitions =
+      set && set->contains("transitions") && (*set)["transitions"].is_array() ? (*set)["transitions"] : kNoArray;
   for (const json &state : states) {
     Node node;
     node.name = state.value("name", std::string());
@@ -570,7 +578,7 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
     const bool blend = state.contains("blend");
     const bool empty = !state.contains("clip") && !blend;
     node.title = node.name;
-    node.sub = empty ? std::string("(empty)")
+    node.sub = empty   ? std::string("(empty)")
                : blend ? "blend: " + state["blend"].value("param", std::string()) + " (" +
                              std::to_string(state["blend"].value("clips", kNoArray).size()) + " clips)"
                        : state.value("clip", std::string());
@@ -692,7 +700,8 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
     if (edge.from == edge.to) {
       // A transition back to its own state: a small loop above it
       const ImVec2 top(a.x, a.y - halfOf(edge.from).y);
-      draw->AddCircle(ImVec2(top.x, top.y - 10.0f * view.zoom), 10.0f * view.zoom, IM_COL32(170, 180, 190, 255), 16, 1.5f);
+      draw->AddCircle(ImVec2(top.x, top.y - 10.0f * view.zoom), 10.0f * view.zoom, IM_COL32(170, 180, 190, 255), 16,
+                      1.5f);
       drawn.push_back({&edge, top, top});
       continue;
     }
@@ -725,16 +734,16 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
     const float length = std::max(1.0f, std::sqrt(dx * dx + dy * dy));
     const ImVec2 dir(dx / length, dy / length), side(-dir.y, dir.x);
     const float head = 10.0f * view.zoom;
-    draw->AddTriangleFilled(d.b,
-                            ImVec2(d.b.x - dir.x * head + side.x * head * 0.5f, d.b.y - dir.y * head + side.y * head * 0.5f),
-                            ImVec2(d.b.x - dir.x * head - side.x * head * 0.5f, d.b.y - dir.y * head - side.y * head * 0.5f),
-                            color);
+    draw->AddTriangleFilled(
+        d.b, ImVec2(d.b.x - dir.x * head + side.x * head * 0.5f, d.b.y - dir.y * head + side.y * head * 0.5f),
+        ImVec2(d.b.x - dir.x * head - side.x * head * 0.5f, d.b.y - dir.y * head - side.y * head * 0.5f), color);
     if (d.edge->indices.size() > 1)
       draw->AddText(ImVec2((d.a.x + d.b.x) * 0.5f, (d.a.y + d.b.y) * 0.5f), color,
                     ("x" + std::to_string(d.edge->indices.size())).c_str());
   }
 
-  // The live state of the preview's machine, per layer: the state it is in, how far through its clip, and its clip's length
+  // The live state of the preview's machine, per layer: the state it is in, how far through its clip, and its clip's
+  // length
   struct Live {
     std::string state;
     float time = 0.0f;
@@ -760,7 +769,9 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
     const ImVec2 max(min.x + node.size.x * view.zoom, min.y + node.size.y * view.zoom);
     const bool blend = node.state->contains("blend");
     const bool empty = !node.state->contains("clip") && !blend;
-    const ImU32 fill = blend ? IM_COL32(52, 72, 104, 255) : empty ? IM_COL32(60, 60, 64, 255) : IM_COL32(48, 64, 80, 255);
+    const ImU32 fill = blend   ? IM_COL32(52, 72, 104, 255)
+                       : empty ? IM_COL32(60, 60, 64, 255)
+                               : IM_COL32(48, 64, 80, 255);
     draw->AddRectFilled(min, max, fill, 6.0f * view.zoom);
     if (node.name == live.state)
       draw->AddRect(ImVec2(min.x - 3.0f * view.zoom, min.y - 3.0f * view.zoom),
@@ -768,14 +779,17 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
                     8.0f * view.zoom, 0, 3.0f);
     const bool selected = view.selection == AnimatorView::Selection::State && view.name == node.name;
     draw->AddRect(min, max,
-                  selected ? IM_COL32(255, 255, 255, 255) : node.name == defaultName ? IM_COL32(230, 190, 70, 255) : IM_COL32(110, 120, 135, 255),
+                  selected                   ? IM_COL32(255, 255, 255, 255)
+                  : node.name == defaultName ? IM_COL32(230, 190, 70, 255)
+                                             : IM_COL32(110, 120, 135, 255),
                   6.0f * view.zoom, 0, selected || node.name == defaultName ? 2.0f : 1.0f);
     const float fontSize = ImGui::GetFontSize() * view.zoom;
     const float lineHeight = fontSize * 1.25f;
     const ImVec2 textAt(min.x + kNodePad * view.zoom, min.y + kNodePad * view.zoom);
     draw->PushClipRect(min, max, true); // a long name is cut at the box, never drawn over the next node
     draw->AddText(font, fontSize, textAt, IM_COL32(240, 240, 240, 255), node.title.c_str());
-    draw->AddText(font, fontSize, ImVec2(textAt.x, textAt.y + lineHeight), IM_COL32(190, 200, 210, 255), node.sub.c_str());
+    draw->AddText(font, fontSize, ImVec2(textAt.x, textAt.y + lineHeight), IM_COL32(190, 200, 210, 255),
+                  node.sub.c_str());
     if (!node.badges.empty())
       draw->AddText(font, fontSize, ImVec2(textAt.x, textAt.y + 2.0f * lineHeight), IM_COL32(230, 180, 110, 255),
                     node.badges.c_str());
@@ -790,8 +804,10 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
         const float share = loop ? std::fmod(live.time, duration) / duration : std::min(1.0f, live.time / duration);
         const float barTop = max.y - 6.0f * view.zoom, barLeft = min.x + kNodePad * view.zoom;
         const float barRight = max.x - kNodePad * view.zoom;
-        draw->AddRectFilled(ImVec2(barLeft, barTop), ImVec2(barRight, barTop + 3.0f * view.zoom), IM_COL32(70, 80, 90, 255));
-        draw->AddRectFilled(ImVec2(barLeft, barTop), ImVec2(barLeft + (barRight - barLeft) * share, barTop + 3.0f * view.zoom),
+        draw->AddRectFilled(ImVec2(barLeft, barTop), ImVec2(barRight, barTop + 3.0f * view.zoom),
+                            IM_COL32(70, 80, 90, 255));
+        draw->AddRectFilled(ImVec2(barLeft, barTop),
+                            ImVec2(barLeft + (barRight - barLeft) * share, barTop + 3.0f * view.zoom),
                             IM_COL32(90, 230, 120, 255));
       }
     }
@@ -800,8 +816,9 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
     const ImVec2 min = toScreen(origin, view, anyAt.x, anyAt.y);
     const ImVec2 max(min.x + anySize.x * view.zoom, min.y + anySize.y * view.zoom);
     draw->AddRect(min, max, IM_COL32(120, 120, 130, 255), 6.0f * view.zoom, 0, 1.0f);
-    draw->AddText(font, ImGui::GetFontSize() * view.zoom, ImVec2(min.x + kNodePad * view.zoom, min.y + kNodePad * view.zoom),
-                  IM_COL32(160, 160, 170, 255), "Any State");
+    draw->AddText(font, ImGui::GetFontSize() * view.zoom,
+                  ImVec2(min.x + kNodePad * view.zoom, min.y + kNodePad * view.zoom), IM_COL32(160, 160, 170, 255),
+                  "Any State");
   }
   // A transition being drawn: from its state to the mouse (Shift+drag), or waiting for a target (Make transition)
   if (!view.linkFrom.empty()) {
@@ -812,7 +829,8 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
                     IM_COL32(255, 220, 120, 255), "Click the target state to make the transition (Esc cancels)");
   }
 
-  // Clicks: a node selects and starts a drag; Shift+drag from a node starts a transition; an edge selects its transitions
+  // Clicks: a node selects and starts a drag; Shift+drag from a node starts a transition; an edge selects its
+  // transitions
   if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !io.KeyAlt) {
     const std::string hit = nodeAt(io.MousePos);
     if (!view.linkFrom.empty() && !view.linkDragging) {
@@ -964,7 +982,8 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
           const std::vector<std::string> floats = floatParams(params);
           const std::string clip = state->value("clip", std::string());
           state->erase("clip");
-          (*state)["blend"] = json{{"param", floats.empty() ? std::string() : floats.front()}, {"clips", json::array()}};
+          (*state)["blend"] =
+              json{{"param", floats.empty() ? std::string() : floats.front()}, {"clips", json::array()}};
           if (!clip.empty())
             (*state)["blend"]["clips"].push_back(json{{"clip", clip}, {"at", 0.0f}});
         } else {
@@ -1109,8 +1128,9 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
           float from = current.value("from", 0.0f), to = current.value("to", 1.0f);
           const bool a = ImGui::DragFloat("from##event", &from, 0.005f, 0.0f, 1.0f, "%.4f");
           const bool b = ImGui::DragFloat("to##event", &to, 0.005f, 0.0f, 1.0f, "%.4f");
-          if ((a || b) && report(doc.setEventWindow(layer, view.name, view.event, from, to, 0.0001f, eventError, &moved),
-                                 eventError))
+          if ((a || b) &&
+              report(doc.setEventWindow(layer, view.name, view.event, from, to, 0.0001f, eventError, &moved),
+                     eventError))
             view.event = moved;
         } else {
           float at = current.value("at", 0.0f);
@@ -1299,7 +1319,8 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
         for (size_t i = 0; i < entries.size(); ++i) {
           ImGui::PushID(static_cast<int>(i) + 3000);
           ImGui::SetNextItemWidth(-60.0f * scale);
-          if (bones.empty() ? ImGui::InputText("##bone", &entries[i].first) : pickName("##bone", entries[i].first, bones))
+          if (bones.empty() ? ImGui::InputText("##bone", &entries[i].first)
+                            : pickName("##bone", entries[i].first, bones))
             changed = true;
           ImGui::SetNextItemWidth(-30.0f * scale);
           if (ImGui::DragFloat("w##bone", &entries[i].second, 0.01f, 0.0f, 1.0f))
@@ -1342,10 +1363,11 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
   }
   ImGui::EndChild();
 
-  // The timeline under the columns: the selected state's events on its clip, one row a name. A click selects an event (the
-  // inspector shows its fields); a drag moves it, snapped to frames (Alt moves freely); a click on the ruler moves the
-  // playhead when the state is not running; a double-click adds an event of that row's name at that time, and below the
-  // rows opens the add popup (at the playhead); right-click opens the event's menu; Delete removes the selected event.
+  // The timeline under the columns: the selected state's events on its clip, one row a name. A click selects an event
+  // (the inspector shows its fields); a drag moves it, snapped to frames (Alt moves freely); a click on the ruler moves
+  // the playhead when the state is not running; a double-click adds an event of that row's name at that time, and below
+  // the rows opens the add popup (at the playhead); right-click opens the event's menu; Delete removes the selected
+  // event.
   const std::string owner = layer + '\n' + view.name;
   if (view.selection != AnimatorView::Selection::State || view.eventOwner != owner || !view.timelineOpen)
     view.event = -1;
@@ -1359,17 +1381,21 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
       const bool empty = !timelineState->contains("clip") && !blend;
       const float duration =
           !blend && !empty && view.preview >= 0 ? animation.clipDuration(view.preview, clipOf(*timelineState)) : 0.0f;
-      const json &list = timelineState->contains("events") && (*timelineState)["events"].is_array() ? (*timelineState)["events"]
-                                                                                                   : kNoArray;
+      const json &list = timelineState->contains("events") && (*timelineState)["events"].is_array()
+                             ? (*timelineState)["events"]
+                             : kNoArray;
       if (view.event >= static_cast<int>(list.size()))
         view.event = -1;
 
       // The header: the clip and its length (a blend has a cycle, so its time is only normalized), and the add button
       if (duration > 0.0f)
         ImGui::Text("%s %.2f s, %d frames at %g fps", clipOf(*timelineState).c_str(), duration,
-                    static_cast<int>(std::round(duration * animatorTimeline::kFrameRate)), animatorTimeline::kFrameRate);
+                    static_cast<int>(std::round(duration * animatorTimeline::kFrameRate)),
+                    animatorTimeline::kFrameRate);
       else
-        ImGui::TextUnformatted(empty ? "plays nothing" : blend ? "blend cycle (normalized time)" : "clip length unknown (normalized time)");
+        ImGui::TextUnformatted(empty   ? "plays nothing"
+                               : blend ? "blend cycle (normalized time)"
+                                       : "clip length unknown (normalized time)");
       if (!empty) {
         ImGui::SameLine();
         if (ImGui::SmallButton("+ Event")) {
@@ -1388,7 +1414,8 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
       }
       const float rulerHeight = 18.0f * scale, rowHeight = 22.0f * scale, labelWidth = 110.0f * scale;
       const size_t rows = std::max<size_t>(1, rowNames.size());
-      const ImVec2 area(std::max(1.0f, ImGui::GetContentRegionAvail().x), rulerHeight + rowHeight * static_cast<float>(rows) + 4.0f * scale);
+      const ImVec2 area(std::max(1.0f, ImGui::GetContentRegionAvail().x),
+                        rulerHeight + rowHeight * static_cast<float>(rows) + 4.0f * scale);
       ImGui::InvisibleButton("timeline-area", area);
       const bool areaHovered = ImGui::IsItemHovered();
       const ImVec2 top = ImGui::GetItemRectMin();
@@ -1441,9 +1468,10 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
       float playAt = view.scrub;
       if (running)
         playAt = timelineState->value("loop", true) ? std::fmod(live.time, duration) / duration
-                                                     : std::min(1.0f, live.time / duration);
+                                                    : std::min(1.0f, live.time / duration);
 
-      // Drawing: the background, the ruler (quarters, and frames when they have room), the row names, the events, the playhead
+      // Drawing: the background, the ruler (quarters, and frames when they have room), the row names, the events, the
+      // playhead
       ImDrawList *track = ImGui::GetWindowDrawList();
       track->AddRectFilled(top, ImVec2(right, rowsBottom), IM_COL32(28, 30, 34, 255));
       track->AddRectFilled(top, ImVec2(right, rowsTop), IM_COL32(40, 42, 48, 255));
@@ -1451,8 +1479,8 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
         track->AddRectFilled(ImVec2(left, rowsTop + rowHeight * static_cast<float>(r)),
                              ImVec2(right, rowsTop + rowHeight * static_cast<float>(r + 1)), IM_COL32(34, 36, 42, 255));
       for (int k = 0; k <= 10; ++k)
-        track->AddLine(ImVec2(xOf(k * 0.1f), top.y + rulerHeight * (k % 5 == 0 ? 0.4f : 0.7f)), ImVec2(xOf(k * 0.1f), rowsTop),
-                       IM_COL32(120, 125, 135, 255));
+        track->AddLine(ImVec2(xOf(k * 0.1f), top.y + rulerHeight * (k % 5 == 0 ? 0.4f : 0.7f)),
+                       ImVec2(xOf(k * 0.1f), rowsTop), IM_COL32(120, 125, 135, 255));
       if (duration > 0.0f) {
         const float frames = duration * animatorTimeline::kFrameRate;
         if (width / frames >= 4.0f * scale)
@@ -1466,22 +1494,24 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
           std::snprintf(label, sizeof(label), "%.2f (%.2f s)", q * 0.25f, q * 0.25f * duration);
         else
           std::snprintf(label, sizeof(label), "%.2f", q * 0.25f);
-        track->AddText(labelFont, fontSize * 0.85f, ImVec2(xOf(q * 0.25f) + 2.0f * scale, top.y), IM_COL32(170, 175, 185, 255), label);
+        track->AddText(labelFont, fontSize * 0.85f, ImVec2(xOf(q * 0.25f) + 2.0f * scale, top.y),
+                       IM_COL32(170, 175, 185, 255), label);
       }
       track->PushClipRect(top, ImVec2(left - 4.0f * scale, rowsBottom), true);
       if (rowNames.empty())
-        track->AddText(labelFont, fontSize, ImVec2(top.x + 4.0f * scale, rowMid(0) - fontSize * 0.5f), IM_COL32(150, 155, 165, 255),
-                       "no events: double-click here or + Event");
+        track->AddText(labelFont, fontSize, ImVec2(top.x + 4.0f * scale, rowMid(0) - fontSize * 0.5f),
+                       IM_COL32(150, 155, 165, 255), "no events: double-click here or + Event");
       for (size_t r = 0; r < rowNames.size(); ++r)
-        track->AddText(labelFont, fontSize, ImVec2(top.x + 4.0f * scale, rowMid(r) - fontSize * 0.5f), IM_COL32(210, 215, 225, 255),
-                       rowNames[r].c_str());
+        track->AddText(labelFont, fontSize, ImVec2(top.x + 4.0f * scale, rowMid(r) - fontSize * 0.5f),
+                       IM_COL32(210, 215, 225, 255), rowNames[r].c_str());
       track->PopClipRect();
       for (size_t i = 0; i < list.size(); ++i) {
         const json &event = list[i];
         const float y = rowMid(rowOf(event.value("name", std::string())));
         const bool chosen = static_cast<int>(i) == view.event;
         if (event.contains("from")) {
-          const float x0 = xOf(event.value("from", 0.0f)), x1 = std::max(xOf(event.value("to", 1.0f)), x0 + 2.0f * scale);
+          const float x0 = xOf(event.value("from", 0.0f)),
+                      x1 = std::max(xOf(event.value("to", 1.0f)), x0 + 2.0f * scale);
           track->AddRectFilled(ImVec2(x0, y - 5.0f * scale), ImVec2(x1, y + 5.0f * scale),
                                chosen ? IM_COL32(255, 210, 110, 255) : IM_COL32(80, 130, 190, 255), 3.0f * scale);
         } else {
@@ -1491,13 +1521,14 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
         }
       }
       const float playX = xOf(playAt);
-      track->AddLine(ImVec2(playX, top.y), ImVec2(playX, rowsBottom), running ? IM_COL32(90, 230, 120, 255) : IM_COL32(245, 245, 245, 255),
-                     1.5f * scale);
+      track->AddLine(ImVec2(playX, top.y), ImVec2(playX, rowsBottom),
+                     running ? IM_COL32(90, 230, 120, 255) : IM_COL32(245, 245, 245, 255), 1.5f * scale);
       if (duration > 0.0f)
         std::snprintf(label, sizeof(label), "%.2f s", playAt * duration);
       else
         std::snprintf(label, sizeof(label), "%.2f", playAt);
-      track->AddText(labelFont, fontSize * 0.85f, ImVec2(playX + 3.0f * scale, rowsBottom - fontSize), IM_COL32(245, 245, 245, 255), label);
+      track->AddText(labelFont, fontSize * 0.85f, ImVec2(playX + 3.0f * scale, rowsBottom - fontSize),
+                     IM_COL32(245, 245, 245, 255), label);
 
       // Double-click: a point of that row's name at the time; on the empty space below the rows, the add popup
       if (areaHovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !inRuler) {
@@ -1518,7 +1549,8 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
         }
       }
 
-      // Click: the ruler scrubs (when not running), an event is selected and may be dragged, empty space clears the selection
+      // Click: the ruler scrubs (when not running), an event is selected and may be dragged, empty space clears the
+      // selection
       if (areaHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         if (inRuler) {
           if (!running) {
@@ -1549,8 +1581,8 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
           view.eventDrag = AnimatorView::EventDrag::None;
         } else {
           const float time = animatorTimeline::snapTime(tOf(mouse.x), duration, io.KeyAlt);
-          // A window keeps at least a frame (a hundredth when the clip is shorter than a couple of frames); moved whole, it
-          // keeps its own width even when narrower than that
+          // A window keeps at least a frame (a hundredth when the clip is shorter than a couple of frames); moved
+          // whole, it keeps its own width even when narrower than that
           const float step = animatorTimeline::snapStep(duration);
           const float minWidth = step >= 0.5f ? 0.01f : step;
           const bool chosen = view.event >= 0;
@@ -1562,7 +1594,8 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
             break;
           case AnimatorView::EventDrag::Point: {
             // Moved by the frames the mouse moved, so a press beside the diamond does not make it jump
-            const float at = animatorTimeline::snapTime(view.dragFrom + tOf(mouse.x) - view.dragStart, duration, io.KeyAlt);
+            const float at =
+                animatorTimeline::snapTime(view.dragFrom + tOf(mouse.x) - view.dragStart, duration, io.KeyAlt);
             if (chosen && report(doc.setEventAt(layer, view.name, view.event, at, error, &moved), error))
               view.event = moved;
             break;
@@ -1571,9 +1604,10 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
             // The whole window moves by the frames the mouse moved, kept inside the clip
             const float delta = std::clamp(time - animatorTimeline::snapTime(view.dragStart, duration, io.KeyAlt),
                                            -view.dragFrom, 1.0f - view.dragTo);
-            if (chosen && report(doc.setEventWindow(layer, view.name, view.event, view.dragFrom + delta, view.dragTo + delta,
-                                                    std::min(minWidth, view.dragTo - view.dragFrom), error, &moved),
-                                 error))
+            if (chosen &&
+                report(doc.setEventWindow(layer, view.name, view.event, view.dragFrom + delta, view.dragTo + delta,
+                                          std::min(minWidth, view.dragTo - view.dragFrom), error, &moved),
+                       error))
               view.event = moved;
             break;
           }
@@ -1647,9 +1681,11 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
       if (openRename)
         ImGui::OpenPopup("animator-rename-event");
       if (ImGui::BeginPopup("animator-rename-event")) {
-        ImGui::TextUnformatted(view.eventRename == 2 ? "Rename every event of this name in the state" : "Rename this event");
+        ImGui::TextUnformatted(view.eventRename == 2 ? "Rename every event of this name in the state"
+                                                     : "Rename this event");
         ImGui::SetNextItemWidth(180.0f * scale);
-        const bool enter = ImGui::InputText("##eventrename", view.eventText, sizeof(view.eventText), ImGuiInputTextFlags_EnterReturnsTrue);
+        const bool enter = ImGui::InputText("##eventrename", view.eventText, sizeof(view.eventText),
+                                            ImGuiInputTextFlags_EnterReturnsTrue);
         ImGui::SameLine();
         if ((ImGui::Button("OK") || enter) && view.event >= 0) {
           std::string error;
@@ -1665,13 +1701,15 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
       if (ImGui::BeginPopup("animator-add-event")) {
         ImGui::TextUnformatted("New event at the playhead");
         ImGui::SetNextItemWidth(180.0f * scale);
-        const bool enter = ImGui::InputText("Name##newevent", view.eventText, sizeof(view.eventText), ImGuiInputTextFlags_EnterReturnsTrue);
+        const bool enter = ImGui::InputText("Name##newevent", view.eventText, sizeof(view.eventText),
+                                            ImGuiInputTextFlags_EnterReturnsTrue);
         ImGui::Checkbox("Window##newevent", &view.eventAsWindow);
         ImGui::SameLine();
         if (ImGui::Button("Add") || enter) {
           std::string error;
           int added = -1;
-          if (report(doc.addEvent(layer, view.name, view.eventText, view.eventAsWindow, playAt, error, &added), error)) {
+          if (report(doc.addEvent(layer, view.name, view.eventText, view.eventAsWindow, playAt, error, &added),
+                     error)) {
             view.event = added;
             view.eventOwner = owner;
             ImGui::CloseCurrentPopup();
@@ -1681,7 +1719,8 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
       }
 
       // Delete removes the selected event (the canvas's Delete leaves the state alone while one is selected)
-      if (view.event >= 0 && (areaHovered || windowFocused) && ImGui::IsKeyPressed(ImGuiKey_Delete, false) && !io.WantTextInput) {
+      if (view.event >= 0 && (areaHovered || windowFocused) && ImGui::IsKeyPressed(ImGuiKey_Delete, false) &&
+          !io.WantTextInput) {
         std::string error;
         if (report(doc.deleteEvent(layer, view.name, view.event, error), error))
           view.event = -1;
@@ -1692,8 +1731,8 @@ void EditorUISystem::renderAnimatorWindow(Engine &engine, SystemManager &systemM
 
   // One undo step for what this frame changed: opened when the first change is seen (no step while an edit is held),
   // closed by commitAssetEdit once no widget is held, so a drag or a typed name is one step. A pan changes nothing.
-  if (!m_assetHistory.editing() && m_animatorSnapRevision >= 0 && static_cast<int>(doc.revision()) != m_animatorSnapRevision &&
-      doc.document() != m_animatorBefore) {
+  if (!m_assetHistory.editing() && m_animatorSnapRevision >= 0 &&
+      static_cast<int>(doc.revision()) != m_animatorSnapRevision && doc.document() != m_animatorBefore) {
     AssetHistory::Step step;
     step.kind = "animator";
     step.asset = doc.asset();

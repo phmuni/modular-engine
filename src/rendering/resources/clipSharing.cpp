@@ -31,7 +31,8 @@ std::string plainName(const std::string &name, const std::string &rig) {
   return plain;
 }
 
-// For each node of `from`, the node of `to` with its name, or -1. The same name first, then the same but for its spelling.
+// For each node of `from`, the node of `to` with its name, or -1. The same name first, then the same but for its
+// spelling.
 std::vector<int> matchNodes(const Skeleton &from, const Skeleton &to) {
   std::vector<int> matches(from.nodes.size(), -1);
   std::vector<bool> taken(to.nodes.size(), false);
@@ -84,7 +85,7 @@ glm::quat clean(const glm::quat &q) { return std::fabs(q.w) > 0.9999999f ? glm::
 
 // How the values of one node's channels change
 struct Conversion {
-  int node = -1; // in the target; -1: it has none
+  int node = -1;                                                           // in the target; -1: it has none
   glm::quat before{1.0f, 0.0f, 0.0f, 0.0f}, after{1.0f, 0.0f, 0.0f, 0.0f}; // a turn q becomes before * q * after
   glm::vec3 restFrom{0.0f}, restTo{0.0f}; // a place: restTo + before * (p - restFrom) * size
   float size = 1.0f;
@@ -115,7 +116,8 @@ float sizeRatio(const Skeleton &from, const Skeleton &to, const std::vector<int>
     if (matches[i] < 0)
       continue;
     const int parentFrom = from.nodes[i].parent, parentTo = to.nodes[matches[i]].parent;
-    lengthFrom += glm::distance(restFrom[i].position, parentFrom >= 0 ? restFrom[parentFrom].position : glm::vec3(0.0f));
+    lengthFrom +=
+        glm::distance(restFrom[i].position, parentFrom >= 0 ? restFrom[parentFrom].position : glm::vec3(0.0f));
     lengthTo += glm::distance(restTo[matches[i]].position, parentTo >= 0 ? restTo[parentTo].position : glm::vec3(0.0f));
   }
   return lengthFrom > 1e-6f && lengthTo > 1e-6f ? lengthTo / lengthFrom : 1.0f;
@@ -180,7 +182,8 @@ Slots slotsOf(HumanoidRig &rig) {
   for (int side = 0; side < 2; ++side) {
     HumanoidRig::Arm &arm = rig.arms[side];
     HumanoidRig::Leg &leg = rig.legs[side];
-    for (int *slot : {&arm.shoulder, &arm.upper, &arm.lower, &arm.wrist, &arm.hand, &leg.hip, &leg.knee, &leg.foot, &leg.toes})
+    for (int *slot :
+         {&arm.shoulder, &arm.upper, &arm.lower, &arm.wrist, &arm.hand, &leg.hip, &leg.knee, &leg.foot, &leg.toes})
       if (at < slots.size())
         slots[at++] = slot;
   }
@@ -257,13 +260,13 @@ struct Retarget {
   const Skeleton &from, &to;
   std::vector<Place> restFrom, restTo;
   Matching match;
-  std::vector<int> sourceOf;       // by the target's node, -1: none
-  std::vector<glm::quat> posture;  // by the target's node: from the posture it rests in to the source's, in model space
-  std::vector<bool> travels;       // by the target's node: the hips and what is above them
+  std::vector<int> sourceOf;      // by the target's node, -1: none
+  std::vector<glm::quat> posture; // by the target's node: from the posture it rests in to the source's, in model space
+  std::vector<bool> travels;      // by the target's node: the hips and what is above them
   glm::quat facing{1.0f, 0.0f, 0.0f, 0.0f}; // from the source's way of standing to the target's
   float larger = 1.0f;
   std::map<std::string, std::string> asked; // the options' bones, by their exact names
-  bool different = false; // the names alone, key by key, would not do
+  bool different = false;                   // the names alone, key by key, would not do
 };
 
 bool descends(const Skeleton &skeleton, int node, int ancestor) {
@@ -273,7 +276,8 @@ bool descends(const Skeleton &skeleton, int node, int ancestor) {
   return false;
 }
 
-Retarget plan(const Skeleton &from, const Skeleton &to, const std::vector<bool> &moved, const ClipSharing::Options &options) {
+Retarget plan(const Skeleton &from, const Skeleton &to, const std::vector<bool> &moved,
+              const ClipSharing::Options &options) {
   using ClipSharing::Match;
   Retarget r{from, to, restPlaces(from), restPlaces(to), {}, {}, {}, {}};
   Matching &match = r.match;
@@ -505,7 +509,7 @@ AnimationClip convertPoses(const MeshAnimation &source, const AnimationClip &cli
         std::fill(all.begin(), all.end(), glm::vec4(all.front()));
       AnimationChannel channel;
       channel.node = static_cast<int>(i);
-      channel.path = turns     ? AnimationChannel::Path::Rotation
+      channel.path = turns    ? AnimationChannel::Path::Rotation
                      : p == 0 ? AnimationChannel::Path::Translation
                               : AnimationChannel::Path::Scale;
       channel.values = std::move(all);
@@ -549,8 +553,8 @@ ClipSharing::Result share(MeshAnimation &target, const MeshAnimation &source, co
       continue;
     ++result.animatedBones;
     result.bones += matches[i] >= 0;
-    result.matches.push_back({source.skeleton.nodes[i].name, matches[i] >= 0 ? target.skeleton.nodes[matches[i]].name : "",
-                              retarget.match.how[i]});
+    result.matches.push_back({source.skeleton.nodes[i].name,
+                              matches[i] >= 0 ? target.skeleton.nodes[matches[i]].name : "", retarget.match.how[i]});
   }
   result.matched = result.bones > 0;
   result.posed = retarget.different;
@@ -631,8 +635,8 @@ bool ClipSharing::addFrom(MeshAnimation &target, const std::string &file, const 
     *known = std::move(shared);
   else
     target.sharedFrom.push_back(std::move(shared));
-  LOG_I("[Animation] %d clips from %s (%d of the %d bones they move%s)", static_cast<int>(result.clips.size()), path.c_str(),
-        result.bones, result.animatedBones, result.posed ? ", another rig" : "");
+  LOG_I("[Animation] %d clips from %s (%d of the %d bones they move%s)", static_cast<int>(result.clips.size()),
+        path.c_str(), result.bones, result.animatedBones, result.posed ? ", another rig" : "");
   if (result.bones * 2 < result.animatedBones && !result.posed)
     LOG_W("[Animation] most bones the clips of %s move are not in this model: they will look wrong", path.c_str());
   return true;
@@ -655,7 +659,8 @@ bool ClipSharing::removeFrom(MeshAnimation &target, const std::string &file) {
   target.clipBases.clear();
   for (Source &left : target.sharedFrom)
     if (const std::shared_ptr<MeshAnimation> source = Mesh::parseAnimation(left.path)) {
-      const Result result = share(target, *source, left.options, std::filesystem::u8path(left.path).stem().u8string(), left.clips);
+      const Result result =
+          share(target, *source, left.options, std::filesystem::u8path(left.path).stem().u8string(), left.clips);
       if (result.matched)
         left.clips = result.clips;
     }

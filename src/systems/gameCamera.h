@@ -50,9 +50,9 @@ public:
   GameEntity lockTarget() const;
   bool isLocked() const;
   bool switchLockTarget(int direction);
-  // Shakes what is seen: up to `degrees` (1 is a blow, 3 an explosion), dying away over `seconds` of real time (a hit stop
-  // does not hold it still, the pause does). Shakes add up, to 15 degrees at most. The camera itself does not move:
-  // position(), forward() and what follows it stay as they are.
+  // Shakes what is seen: up to `degrees` (1 is a blow, 3 an explosion), dying away over `seconds` of real time (a hit
+  // stop does not hold it still, the pause does). Shakes add up, to 15 degrees at most. The camera itself does not
+  // move: position(), forward() and what follows it stay as they are.
   void shake(float degrees, float seconds = 0.3f, float frequency = 12.0f);
   void stopShake();
   // Vertical field of view in degrees (90 with no camera); the setter ignores values outside 1..179

@@ -7,8 +7,8 @@
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
 #include "foundation/ecs/componentManager.h"
-#include "rendering/resources/material.h"
 #include "rendering/resources/customShader.h"
+#include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/textureSets.h"
 #include "systems/editor/editorShared.h"
@@ -586,8 +586,9 @@ void EditorUISystem::ModelInspector::fillFromFolder(int part, const Material &va
       SDL_ShowOpenFolderDialog(fileDialogCallback, new std::string(dialogId), window, nullptr, false);
   }
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("Fills every texture slot from matching file names in the texture's folder (or a folder you "
-                      "pick);\na slot the set has no file for is cleared, and files from outside the project are copied in");
+    ImGui::SetTooltip(
+        "Fills every texture slot from matching file names in the texture's folder (or a folder you "
+        "pick);\na slot the set has no file for is cleared, and files from outside the project are copied in");
 }
 
 // A picture of the texture: one dropped from the asset browser (or picked) on it sets it, X clears it
@@ -703,9 +704,9 @@ void EditorUISystem::ModelInspector::editPart(int part, const std::function<void
   closeOtherStep(file);
   if (!editor.m_assetHistory.editing())
     editor.m_assetHistory.beginEdit(editor.materialStep(resources, file));
-  change();                                                          // onto a copy for this entity...
+  change();                                                           // onto a copy for this entity...
   resources.setMaterialFileValues(file, model.materialHandles[part]); // ...which the file's material takes
-  resources.setMaterial(entity, part, file);                         // and the part shares it again
+  resources.setMaterial(entity, part, file);                          // and the part shares it again
   editor.m_materialDirty.insert(file);
   renderer.markBatchesDirty();
 }
@@ -760,7 +761,14 @@ bool EditorUISystem::renderModelInspector(Engine &engine, Entity entity, Compone
   }
   ImGui::Separator();
   Model &model = componentManager.get<Model>(entity);
-  ModelInspector{*this,        engine, entity, componentManager, resourceSystem, renderSystem, window, model,
+  ModelInspector{*this,
+                 engine,
+                 entity,
+                 componentManager,
+                 resourceSystem,
+                 renderSystem,
+                 window,
+                 model,
                  resourceSystem.getMesh(model.meshHandle)}
       .draw();
   return false;

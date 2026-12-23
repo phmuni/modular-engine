@@ -116,8 +116,11 @@ TEST_CASE(light_directional_follows_the_entity_rotation) {
   const auto sun = std::make_shared<Entity>(-1);
   steps.step(0, [&engine, sun]() {
     // The default direction is straight down; the entity is turned 90 degrees about X: down becomes -Z
-    *sun = engine.entities().create("Sun").withTransform(glm::vec3(0.0f), glm::vec3(90.0f, 0.0f, 0.0f))
-               .withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.0f))).build();
+    *sun = engine.entities()
+               .create("Sun")
+               .withTransform(glm::vec3(0.0f), glm::vec3(90.0f, 0.0f, 0.0f))
+               .withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.0f)))
+               .build();
   });
   steps.step(3, [&engine, sun]() {
     const auto &directional = lightsOf(engine).directionalLights();
@@ -140,7 +143,11 @@ TEST_CASE(light_offset_position_is_rotated) {
   steps.step(0, [&engine]() {
     Light lamp = Light::point(glm::vec3(1.0f), 1.0f).withRange(30.0f);
     lamp.position = glm::vec3(0.0f, 0.0f, -2.0f);
-    engine.entities().create("Lamp").withTransform(glm::vec3(5.0f, 3.0f, 0.0f), glm::vec3(0.0f, 90.0f, 0.0f)).withLight(lamp).build();
+    engine.entities()
+        .create("Lamp")
+        .withTransform(glm::vec3(5.0f, 3.0f, 0.0f), glm::vec3(0.0f, 90.0f, 0.0f))
+        .withLight(lamp)
+        .build();
     aimCamera(engine, glm::vec3(5.0f, 3.0f, 10.0f), glm::vec3(5.0f, 3.0f, 0.0f));
   });
   steps.step(3, [&engine]() {
@@ -212,8 +219,11 @@ TEST_CASE(light_sun_shadow_follows_the_entity_rotation) {
     engine.create("Pillar", Desc("box").at(0, 2.0f, 0).size(1, 4, 3).color(0.8f, 0.8f, 0.8f));
     // Straight down turned 45 degrees about Z: the light travels along (sin 45, -cos 45, 0), so the pillar's shadow
     // falls to +X. No other light, no ambient: shadow is black.
-    engine.entities().create("Sun").withTransform(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, 45.0f))
-        .withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.0f))).build();
+    engine.entities()
+        .create("Sun")
+        .withTransform(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, 45.0f))
+        .withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.0f)))
+        .build();
     aimCamera(engine, glm::vec3(0.0f, 40.0f, 20.0f), glm::vec3(0.0f, 0.0f, 0.0f));
   });
   steps.step(4, [&engine, dir]() { engine.captureScreenshot(dir + "/sun.bmp", 0.0f, false); });
@@ -224,9 +234,9 @@ TEST_CASE(light_sun_shadow_follows_the_entity_rotation) {
       return;
     // The shadow falls to +X, black, and not to the side
     const float lit = brightness(shot->at(glm::vec3(-4.0f, 0.0f, 0.0f)));
-    CHECK(lit > 100.0f);                                                       // lit on the side the light comes from
-    CHECK(brightness(shot->at(glm::vec3(2.5f, 0.0f, 0.0f))) < lit * 0.05f);   // in the pillar's shadow, to +X
-    CHECK(brightness(shot->at(glm::vec3(0.0f, 0.0f, 3.0f))) > lit * 0.9f);    // and not to the side
+    CHECK(lit > 100.0f);                                                    // lit on the side the light comes from
+    CHECK(brightness(shot->at(glm::vec3(2.5f, 0.0f, 0.0f))) < lit * 0.05f); // in the pillar's shadow, to +X
+    CHECK(brightness(shot->at(glm::vec3(0.0f, 0.0f, 3.0f))) > lit * 0.9f);  // and not to the side
   });
 }
 
@@ -235,8 +245,11 @@ TEST_CASE(light_range_lights_inside_and_nothing_beyond) {
   const auto shot = std::make_shared<Shot>();
   steps.step(0, [&engine]() {
     makeFloor(engine);
-    engine.entities().create("Lamp").withTransform(glm::vec3(0.0f, 0.5f, 0.0f))
-        .withLight(Light::point(glm::vec3(1.0f), 3.0f).withRange(24.0f)).build();
+    engine.entities()
+        .create("Lamp")
+        .withTransform(glm::vec3(0.0f, 0.5f, 0.0f))
+        .withLight(Light::point(glm::vec3(1.0f), 3.0f).withRange(24.0f))
+        .build();
     aimCamera(engine, glm::vec3(0.0f, 45.0f, 25.0f), glm::vec3(0.0f, 0.0f, 0.0f));
   });
   steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/range.bmp", 0.0f, false); });
@@ -258,15 +271,24 @@ TEST_CASE(light_default_range_and_with_range) {
   const Light light = Light::point();
   CHECK(light.range > 0.0f);
   CHECK_EQ(Light::point().withRange(7.5f).range, 7.5f);
-  CHECK_EQ(Light::spot(glm::vec3(0, -1, 0), glm::vec3(1), 1.0f, 10.0f, 20.0f).withRange(3.0f).withShadows(9.0f).range, 3.0f);
+  CHECK_EQ(Light::spot(glm::vec3(0, -1, 0), glm::vec3(1), 1.0f, 10.0f, 20.0f).withRange(3.0f).withShadows(9.0f).range,
+           3.0f);
   // Zero range reaches nowhere: no light is uploaded
   // (checked below with the scene's lights)
 }
 
 TEST_CASE(light_zero_range_is_not_uploaded) {
   steps.step(0, [&engine]() {
-    engine.entities().create("Dead").withTransform(glm::vec3(0.0f, 2.0f, 0.0f)).withLight(Light::point().withRange(0.0f)).build();
-    engine.entities().create("Live").withTransform(glm::vec3(0.0f, 2.0f, -3.0f)).withLight(Light::point().withRange(10.0f)).build();
+    engine.entities()
+        .create("Dead")
+        .withTransform(glm::vec3(0.0f, 2.0f, 0.0f))
+        .withLight(Light::point().withRange(0.0f))
+        .build();
+    engine.entities()
+        .create("Live")
+        .withTransform(glm::vec3(0.0f, 2.0f, -3.0f))
+        .withLight(Light::point().withRange(10.0f))
+        .build();
     aimCamera(engine, glm::vec3(0.0f, 5.0f, 10.0f), glm::vec3(0.0f, 0.0f, 0.0f));
   });
   steps.step(3, [&engine]() { CHECK_EQ(int(lightsOf(engine).clusterLights().size()), 1); });
@@ -293,8 +315,9 @@ TEST_CASE(light_legacy_scene_is_converted_exactly) {
 
     // The sun on a turned entity: its world direction is the old one
     const Entity turnedSun = entityNamed(engine, "Turned Sun");
-    CHECK(testing::isNear(LightSystem::worldDirection(components.get<Light>(turnedSun), &components.get<Transform>(turnedSun)),
-                          glm::vec3(-0.4f, -1.0f, -0.6f), 1e-4f));
+    CHECK(testing::isNear(
+        LightSystem::worldDirection(components.get<Light>(turnedSun), &components.get<Transform>(turnedSun)),
+        glm::vec3(-0.4f, -1.0f, -0.6f), 1e-4f));
 
     // The lamp has the default attenuation and ambient (the file does not say): the range of 1 * ... (3 + 0.2)
     CHECK_NEAR(components.get<Light>(entityNamed(engine, "Lamp")).range, lightRange(1.0f, 0.09f, 0.032f, 3.2f), 1e-3f);
@@ -342,7 +365,7 @@ TEST_CASE(light_legacy_scene_with_a_sky_adds_to_its_ambient) {
     CHECK(testing::isNear(actual, expected, 1e-4f));
     int skies = 0;
     engine.getComponentManager().forEachComponent<Skybox>([&skies](Entity, Skybox &) { ++skies; });
-    CHECK_EQ(skies, 1); // no second one
+    CHECK_EQ(skies, 1);                                                            // no second one
     CHECK(testing::isNear(engine.skyColor(), glm::vec3(0.3f, 0.4f, 0.5f), 1e-6f)); // the sky itself is untouched
   });
 }
@@ -351,9 +374,14 @@ TEST_CASE(light_current_scenes_load_unchanged) {
   // A scene saved now is already format 2: loading it again converts nothing (the values come back as they were)
   const std::string file = testing::tempDir("light_current") + "/current.json";
   steps.step(0, [&engine, file]() {
-    Light spot = Light::spot(glm::vec3(0.0f, 0.0f, -1.0f), glm::vec3(1.0f, 0.5f, 0.25f), 4.0f, 10.0f, 20.0f).withRange(33.0f);
+    Light spot =
+        Light::spot(glm::vec3(0.0f, 0.0f, -1.0f), glm::vec3(1.0f, 0.5f, 0.25f), 4.0f, 10.0f, 20.0f).withRange(33.0f);
     spot.position = glm::vec3(0.25f, 0.5f, -0.75f);
-    engine.entities().create("Spot").withTransform(glm::vec3(1.0f), glm::vec3(0.0f, 70.0f, 0.0f)).withLight(spot).build();
+    engine.entities()
+        .create("Spot")
+        .withTransform(glm::vec3(1.0f), glm::vec3(0.0f, 70.0f, 0.0f))
+        .withLight(spot)
+        .build();
     CHECK(testing::saveWholeScene(engine, file));
     engine.loadScene(file);
   });
@@ -375,8 +403,11 @@ TEST_CASE(light_area_sun_turns_the_shadow_too) {
     makeFloor(engine);
     engine.create("Pillar", Desc("box").at(0, 2.0f, 0).size(1, 4, 3).color(0.8f, 0.8f, 0.8f));
     // The scene's sun casts to -X; the area's, to +X
-    engine.entities().create("Sun").withTransform(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -45.0f))
-        .withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.0f))).build();
+    engine.entities()
+        .create("Sun")
+        .withTransform(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -45.0f))
+        .withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.0f)))
+        .build();
     aimCamera(engine, glm::vec3(0.0f, 40.0f, 20.0f), glm::vec3(0.0f, 0.0f, 0.0f));
     SceneArea area;
     area.scene = "nowhere.json";
@@ -450,8 +481,10 @@ TEST_CASE(light_far_sun_shadows_every_other_frame) {
 TEST_CASE(light_shadow_sun_is_the_first_with_cast_shadows) {
   const auto suns = std::make_shared<std::vector<Entity>>();
   steps.step(0, [&engine, suns]() {
-    suns->push_back(engine.entities().create("SunA").withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.0f))).build());
-    suns->push_back(engine.entities().create("SunB").withLight(Light::directional(glm::vec3(1.0f, 0.0f, 0.0f))).build());
+    suns->push_back(
+        engine.entities().create("SunA").withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.0f))).build());
+    suns->push_back(
+        engine.entities().create("SunB").withLight(Light::directional(glm::vec3(1.0f, 0.0f, 0.0f))).build());
   });
   steps.step(2, [&engine, suns]() {
     CHECK(engine.get<Light>((*suns)[0]).castShadows); // Light::directional casts it
@@ -498,19 +531,25 @@ TEST_CASE(light_sun_without_cast_shadows_casts_none) {
   });
 }
 
-// Two suns from opposite sides, the second one casting the shadow: only its shadow shows, and the first one still lights
-// where that shadow falls (before, every directional light took the first one's shadow)
+// Two suns from opposite sides, the second one casting the shadow: only its shadow shows, and the first one still
+// lights where that shadow falls (before, every directional light took the first one's shadow)
 TEST_CASE(light_only_the_shadow_sun_casts_a_shadow) {
   const std::string dir = testing::tempDir("light_two_suns");
   steps.step(0, [&engine]() {
     makeFloor(engine);
     engine.create("Pillar", Desc("box").at(0, 2.0f, 0).size(1, 4, 3).color(0.8f, 0.8f, 0.8f));
     // SunA travels to +X (its shadow would fall to +X), SunB to -X and casts the shadow (to -X)
-    const Entity a = engine.entities().create("SunA").withTransform(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, 45.0f))
-        .withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.0f), glm::vec3(1.0f), 0.5f)).build();
+    const Entity a = engine.entities()
+                         .create("SunA")
+                         .withTransform(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, 45.0f))
+                         .withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.0f), glm::vec3(1.0f), 0.5f))
+                         .build();
     engine.get<Light>(a).castShadows = false;
-    const Entity b = engine.entities().create("SunB").withTransform(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -45.0f))
-                         .withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.0f), glm::vec3(1.0f), 0.5f)).build();
+    const Entity b = engine.entities()
+                         .create("SunB")
+                         .withTransform(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -45.0f))
+                         .withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.0f), glm::vec3(1.0f), 0.5f))
+                         .build();
     engine.get<Light>(b).castShadows = true;
     aimCamera(engine, glm::vec3(0.0f, 40.0f, 20.0f), glm::vec3(0.0f, 0.0f, 0.0f));
   });
@@ -520,8 +559,8 @@ TEST_CASE(light_only_the_shadow_sun_casts_a_shadow) {
     CHECK(!shot.pixels.empty());
     if (shot.pixels.empty())
       return;
-    const float both = brightness(shot.at(glm::vec3(0.0f, 0.0f, 5.0f))); // beside the pillar: both suns
-    const float notA = brightness(shot.at(glm::vec3(2.5f, 0.0f, 0.0f)));  // where SunA's shadow would be
+    const float both = brightness(shot.at(glm::vec3(0.0f, 0.0f, 5.0f)));    // beside the pillar: both suns
+    const float notA = brightness(shot.at(glm::vec3(2.5f, 0.0f, 0.0f)));    // where SunA's shadow would be
     const float underB = brightness(shot.at(glm::vec3(-2.5f, 0.0f, 0.0f))); // in SunB's shadow: SunA alone
     CHECK(both > 60.0f);
     CHECK(notA > both * 0.85f);
@@ -564,10 +603,13 @@ TEST_CASE(light_old_scene_files_keep_their_sun_shadow) {
   const std::string old = write("old.json", R"({"format":"keep-scene","version":3,"entities":[
     {"name":"Lamp","components":{"Transform":{},"Light":{"type":"point","castShadows":false}}},
     {"name":"Dark","components":{"Transform":{},"Light":{"type":"directional","intensity":0,"castShadows":false}}},
-    {"name":"First","components":{"Transform":{},"Light":)" + sun + R"(}},
-    {"name":"Second","components":{"Transform":{},"Light":)" + sun + R"(}}]})");
+    {"name":"First","components":{"Transform":{},"Light":)" +
+                                                sun + R"(}},
+    {"name":"Second","components":{"Transform":{},"Light":)" +
+                                                sun + R"(}}]})");
   const std::string current = write("current.json", R"({"format":"keep-scene","version":4,"entities":[
-    {"name":"Off","components":{"Transform":{},"Light":)" + sun + R"(}},
+    {"name":"Off","components":{"Transform":{},"Light":)" +
+                                                        sun + R"(}},
     {"name":"NoKey","components":{"Transform":{},"Light":{"type":"directional"}}}]})");
   engine.loadScene(old);
   waitForScene(steps, engine);
@@ -575,7 +617,7 @@ TEST_CASE(light_old_scene_files_keep_their_sun_shadow) {
     CHECK(engine.get<Light>(entityNamed(engine, "First")).castShadows);
     CHECK(!engine.get<Light>(entityNamed(engine, "Second")).castShadows);
     CHECK(!engine.get<Light>(entityNamed(engine, "Lamp")).castShadows); // only suns change
-    CHECK(!engine.get<Light>(entityNamed(engine, "Dark")).castShadows);  // put out, it did not cast it
+    CHECK(!engine.get<Light>(entityNamed(engine, "Dark")).castShadows); // put out, it did not cast it
     engine.loadScene(current);
   });
   waitForScene(steps, engine);

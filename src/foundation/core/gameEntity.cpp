@@ -2,27 +2,27 @@
 
 #include "foundation/core/gameEntity.h"
 
-#include "components/trail.h"
-#include "components/hitbox.h"
-#include "components/reverbZone.h"
+#include "components/audioSource.h"
 #include "components/characterController.h"
 #include "components/collision.h"
-#include "components/audioSource.h"
 #include "components/hidden.h"
+#include "components/hitbox.h"
 #include "components/light.h"
 #include "components/model.h"
 #include "components/name.h"
 #include "components/navAgent.h"
 #include "components/particleEmitter.h"
+#include "components/reverbZone.h"
 #include "components/saveId.h"
 #include "components/tags.h"
+#include "components/trail.h"
 #include "components/transform.h"
 #include "foundation/core/engine.h"
 #include "foundation/core/logger.h"
 #include "rendering/resources/material.h"
+#include "systems/gameProgress.h"
 #include "systems/navigationSystem.h"
 #include "systems/particleSystem.h"
-#include "systems/gameProgress.h"
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
 #include <algorithm>
@@ -55,8 +55,8 @@ bool GameEntity::setSavedState(const std::string &key, const nlohmann::json &val
   const std::string id = saveId();
   const std::string scene = valid() ? m_engine->savedSceneOf(m_id) : std::string();
   if (id.empty() || scene.empty()) {
-    LOG_W("[Save] setSavedState(\"%s\") on %s: only entities of a saved scene file are kept in save games",
-          key.c_str(), describe().c_str());
+    LOG_W("[Save] setSavedState(\"%s\") on %s: only entities of a saved scene file are kept in save games", key.c_str(),
+          describe().c_str());
     return false;
   }
   if (m_engine->progress().slot() < 1) {
@@ -251,7 +251,10 @@ glm::vec3 GameEntity::color() const {
   const Model *model = m_engine ? m_engine->tryGet<Model>(m_id) : nullptr;
   if (!model || model->materialHandles.empty())
     return glm::vec3(1.0f);
-  return m_engine->getSystemManager().getSystem<ResourceSystem>().getMaterial(model->materialHandles[0]).getDiffuseColor();
+  return m_engine->getSystemManager()
+      .getSystem<ResourceSystem>()
+      .getMaterial(model->materialHandles[0])
+      .getDiffuseColor();
 }
 
 void GameEntity::setColor(const glm::vec3 &color, int submesh) {
@@ -449,7 +452,8 @@ void GameEntity::setShader(const std::string &path, int submesh) {
 void GameEntity::setShader(const std::string &path, const std::string &part) {
   if (!m_engine || !m_engine->has<Model>(m_id))
     return;
-  if (const int submesh = m_engine->getSystemManager().getSystem<ResourceSystem>().findSubmesh(m_id, part); submesh >= 0)
+  if (const int submesh = m_engine->getSystemManager().getSystem<ResourceSystem>().findSubmesh(m_id, part);
+      submesh >= 0)
     setShader(path, submesh);
 }
 
@@ -472,7 +476,8 @@ std::string GameEntity::shader(const std::string &part) const {
 void GameEntity::setShaderParam(const std::string &name, const ShaderValue &value, const std::string &part) {
   if (!m_engine || !m_engine->has<Model>(m_id))
     return;
-  if (const int submesh = m_engine->getSystemManager().getSystem<ResourceSystem>().findSubmesh(m_id, part); submesh >= 0)
+  if (const int submesh = m_engine->getSystemManager().getSystem<ResourceSystem>().findSubmesh(m_id, part);
+      submesh >= 0)
     setShaderParam(name, value, submesh);
 }
 
@@ -746,9 +751,7 @@ void GameEntity::trigger(const std::string &name) {
     m_engine->triggerAnimation(m_id, name);
 }
 
-std::string GameEntity::animationState() const {
-  return m_engine ? m_engine->getAnimationState(m_id) : std::string();
-}
+std::string GameEntity::animationState() const { return m_engine ? m_engine->getAnimationState(m_id) : std::string(); }
 
 std::string GameEntity::animationLayerState(const std::string &layer) const {
   return m_engine ? m_engine->getAnimationState(m_id, layer) : std::string();
@@ -806,9 +809,7 @@ void GameEntity::resetSpringBones() {
 
 bool GameEntity::rootMotionActive() const { return m_engine && m_engine->rootMotionActive(m_id); }
 
-glm::vec3 GameEntity::rootMotionDelta() const {
-  return m_engine ? m_engine->rootMotionDelta(m_id) : glm::vec3(0.0f);
-}
+glm::vec3 GameEntity::rootMotionDelta() const { return m_engine ? m_engine->rootMotionDelta(m_id) : glm::vec3(0.0f); }
 
 void GameEntity::playAudio() {
   AudioSource *source = m_engine ? m_engine->tryGet<AudioSource>(m_id) : nullptr;

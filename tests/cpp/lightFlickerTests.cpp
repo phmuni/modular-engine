@@ -1,5 +1,5 @@
-// Lights that flicker (Light::flicker, Light::dimmer): the brightness itself, and what was baked of them following it, on
-// the lightmaps and the light probes, each light by its own.
+// Lights that flicker (Light::flicker, Light::dimmer): the brightness itself, and what was baked of them following it,
+// on the lightmaps and the light probes, each light by its own.
 
 #include "components/lightProbeVolume.h"
 #include "components/lightmap.h"
@@ -45,7 +45,8 @@ float shown(const std::string &path, float x, float y) {
 }
 
 void wall(Engine &engine, const char *name, const glm::vec3 &at, const glm::vec3 &size) {
-  GameEntity made = engine.create(name, Desc("box").at(at.x, at.y, at.z).size(size.x, size.y, size.z).color(0.8f, 0.8f, 0.8f));
+  GameEntity made =
+      engine.create(name, Desc("box").at(at.x, at.y, at.z).size(size.x, size.y, size.z).color(0.8f, 0.8f, 0.8f));
   engine.get<Model>(made.id()).staticMode = StaticMode::Yes;
 }
 Entity lamp(Engine &engine, const char *name, const glm::vec3 &at, LightMode mode, LightFlicker flicker) {
@@ -66,7 +67,8 @@ Entity makeLightmap(Engine &engine, const std::string &file) {
   return entity;
 }
 using Values = std::shared_ptr<std::vector<glm::vec2>>; // what each shot shows at the left and at the right
-void shoot(Engine &engine, testing::Steps &steps, const std::string &dir, const std::string &name, float y, const Values &values) {
+void shoot(Engine &engine, testing::Steps &steps, const std::string &dir, const std::string &name, float y,
+           const Values &values) {
   steps.step(3, [&engine, dir, name]() { engine.captureScreenshot(dir + "/" + name + ".bmp", 0.0f, false); });
   steps.step(2, [dir, name, y, values]() {
     const std::string path = dir + "/" + name + ".bmp";
@@ -116,7 +118,8 @@ TEST_CASE(light_flicker_brightness) {
 
 // In real time: dimmed, and off (which frees its place among the lights)
 TEST_CASE(light_dimmer_in_real_time) {
-  steps.step(0, [&engine]() { lamp(engine, "Lamp", glm::vec3(0.0f, 3.0f, 0.0f), LightMode::Realtime, LightFlicker::None); });
+  steps.step(
+      0, [&engine]() { lamp(engine, "Lamp", glm::vec3(0.0f, 3.0f, 0.0f), LightMode::Realtime, LightFlicker::None); });
   steps.step(2, [&engine]() {
     auto &lights = engine.getSystemManager().getSystem<LightSystem>();
     CHECK_EQ(lights.visibleLightCount(), 1);
@@ -155,7 +158,7 @@ void twoLamps(Engine &engine, testing::Steps &steps, LightMode mode, const std::
     engine.destroyEntity(engine.find("Right").id()); // gone: as if put out
   });
   shoot(engine, steps, dir, "left", 0.75f, values); // 3
-  steps.step(0, [&engine, dir, mode]() { // the same with steady lights
+  steps.step(0, [&engine, dir, mode]() {            // the same with steady lights
     lamp(engine, "Right", {6, 2.5f, -2}, mode, LightFlicker::None);
     lightOf(engine, "Left").flicker = LightFlicker::None;
     CHECK(engine.isLightingStale(engine.find("Lightmap").id()));
@@ -173,7 +176,7 @@ void twoLamps(Engine &engine, testing::Steps &steps, LightMode mode, const std::
     for (size_t i = 0; i < v.size(); ++i)
       printf("[flicker] shot %zu: left %.0f, right %.0f\n", i, v[i].x, v[i].y);
     CHECK(v[0].x > 50.0f && v[0].y > 50.0f); // lit: about 60, a level more or less by the GPU
-    CHECK_NEAR(v[0], v[4], 6.0f); // all on, it is what the steady bake shows
+    CHECK_NEAR(v[0], v[4], 6.0f);            // all on, it is what the steady bake shows
     CHECK(v[1].x < v[0].x * 0.6f && v[1].y > v[0].y * 0.8f);
     CHECK(v[2].x > v[1].x + 5.0f && v[2].x < v[0].x - 5.0f);
     CHECK(v[3].y < v[0].y * 0.6f && v[3].x > v[0].x * 0.8f);
@@ -199,7 +202,11 @@ TEST_CASE(light_flicker_on_the_light_probes) {
     makeLightmap(engine, dir + "/room.lightmap");
     for (float x : {-3.2f, 3.2f})
       engine.create("Ball", Desc("sphere").at(x, 2, 0).size(3).color(1, 1, 1)).setRoughness(1.0f);
-    Entity volume = engine.entities().create("Volume").withTransform(glm::vec3(0.0f, 3.0f, 0.0f)).withComponent<LightProbeVolume>().build();
+    Entity volume = engine.entities()
+                        .create("Volume")
+                        .withTransform(glm::vec3(0.0f, 3.0f, 0.0f))
+                        .withComponent<LightProbeVolume>()
+                        .build();
     LightProbeVolume &component = engine.get<LightProbeVolume>(volume);
     component.size = glm::vec3(18.0f, 7.0f, 18.0f);
     component.spacing = 2.0f;
@@ -213,7 +220,8 @@ TEST_CASE(light_flicker_on_the_light_probes) {
   steps.step(0, [values, file]() {
     CHECK_EQ(values->size(), size_t(2));
     if (values->size() == 2) {
-      printf("[flicker probes] on %.0f %.0f, off %.0f %.0f\n", (*values)[0].x, (*values)[0].y, (*values)[1].x, (*values)[1].y);
+      printf("[flicker probes] on %.0f %.0f, off %.0f %.0f\n", (*values)[0].x, (*values)[0].y, (*values)[1].x,
+             (*values)[1].y);
       CHECK((*values)[0].x > 30.0f && (*values)[0].y > 30.0f);
       CHECK((*values)[1].x < 12.0f && (*values)[1].y < 12.0f);
     }
@@ -284,7 +292,8 @@ TEST_CASE(light_flicker_lightmap_files) {
     const uint32_t one = 1;
     std::memcpy(bytes.data() + 4, &one, 4);
     bytes.erase(bytes.begin() + 28, bytes.begin() + 32);
-    std::ofstream(file, std::ios::binary | std::ios::trunc).write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    std::ofstream(file, std::ios::binary | std::ios::trunc)
+        .write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     CHECK(readLightmapFile(file, read, why));
     CHECK_EQ(read.flickerLayers, 0);
     CHECK_EQ(read.texels.size(), data.texels.size());
@@ -326,7 +335,8 @@ TEST_CASE(light_flicker_many_lights_over_the_same_spot) {
     if (values->size() < 3)
       return;
     const auto &v = *values;
-    printf("[flicker many] steady %.0f %.0f, apart %.0f %.0f, off %.0f %.0f\n", v[0].x, v[0].y, v[1].x, v[1].y, v[2].x, v[2].y);
+    printf("[flicker many] steady %.0f %.0f, apart %.0f %.0f, off %.0f %.0f\n", v[0].x, v[0].y, v[1].x, v[1].y, v[2].x,
+           v[2].y);
     CHECK(v[0].x > 30.0f);
     CHECK_NEAR(v[1], v[0], 4.0f);
     CHECK(v[2].x < v[1].x - 5.0f);

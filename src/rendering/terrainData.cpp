@@ -2,8 +2,8 @@
 #include "components/terrain.h"
 #include "foundation/core/logger.h"
 #include <algorithm>
-#include <cctype>
 #include <atomic>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -59,15 +59,19 @@ void TerrainData::resample(int samplesPerSide) {
   const float step = static_cast<float>(samples - 1) / (other.samples - 1);
   for (int z = 0; z < other.samples; ++z)
     for (int x = 0; x < other.samples; ++x) {
-      other.heights[other.at(x, z)] = static_cast<uint16_t>(std::lround(between(
-          [&](int sx, int sz) { return static_cast<float>(heights[at(sx, sz)]); }, x * step, z * step, samples, samples)));
+      other.heights[other.at(x, z)] = static_cast<uint16_t>(
+          std::lround(between([&](int sx, int sz) { return static_cast<float>(heights[at(sx, sz)]); }, x * step,
+                              z * step, samples, samples)));
       // The layers stay a whole 255 together: the first takes what the rounding leaves
       int rest = 255;
       glm::u8vec4 &weight = other.weights[other.at(x, z)];
       for (int layer = 3; layer >= 0; --layer) {
-        const int value = layer == 0 ? rest : std::min(rest, static_cast<int>(std::lround(between(
-            [&](int sx, int sz) { return static_cast<float>(weights[at(sx, sz)][layer]); }, x * step, z * step, samples,
-            samples))));
+        const int value =
+            layer == 0
+                ? rest
+                : std::min(rest, static_cast<int>(std::lround(between(
+                                     [&](int sx, int sz) { return static_cast<float>(weights[at(sx, sz)][layer]); },
+                                     x * step, z * step, samples, samples))));
         weight[layer] = static_cast<uint8_t>(value);
         rest -= value;
       }
@@ -81,11 +85,12 @@ void TerrainData::resample(int samplesPerSide) {
 void TerrainData::setHeights(const std::vector<float> &image, int width, int height) {
   if (width < 2 || height < 2 || image.size() < static_cast<size_t>(width) * height)
     return;
-  const float stepX = static_cast<float>(width - 1) / (samples - 1), stepZ = static_cast<float>(height - 1) / (samples - 1);
+  const float stepX = static_cast<float>(width - 1) / (samples - 1),
+              stepZ = static_cast<float>(height - 1) / (samples - 1);
   for (int z = 0; z < samples; ++z)
     for (int x = 0; x < samples; ++x) {
-      const float value = between([&](int sx, int sz) { return image[static_cast<size_t>(sz) * width + sx]; }, x * stepX,
-                                  z * stepZ, width, height);
+      const float value = between([&](int sx, int sz) { return image[static_cast<size_t>(sz) * width + sx]; },
+                                  x * stepX, z * stepZ, width, height);
       heights[at(x, z)] = static_cast<uint16_t>(std::lround(glm::clamp(value, 0.0f, 1.0f) * 65535.0f));
     }
   touch();
@@ -96,7 +101,8 @@ uint64_t TerrainData::contentHash() const {
   for (uint16_t value : heights)
     hash = (hash ^ value) * 1099511628211ull;
   for (const glm::u8vec4 &weight : weights)
-    hash = (hash ^ (weight.x | weight.y << 8 | weight.z << 16 | static_cast<uint32_t>(weight.w) << 24)) * 1099511628211ull;
+    hash =
+        (hash ^ (weight.x | weight.y << 8 | weight.z << 16 | static_cast<uint32_t>(weight.w) << 24)) * 1099511628211ull;
   return hash;
 }
 
@@ -157,7 +163,8 @@ bool TerrainData::write(const std::string &file) const {
 
 bool TerrainData::importHeightmap(const std::string &file) {
   std::string extension = std::filesystem::path(file).extension().string();
-  std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return std::tolower(c); });
+  std::transform(extension.begin(), extension.end(), extension.begin(),
+                 [](unsigned char c) { return std::tolower(c); });
   std::vector<float> image;
   int width = 0, height = 0;
   if (extension == ".r16" || extension == ".raw") {
@@ -198,7 +205,8 @@ std::optional<glm::vec2> sampleOf(const Terrain &terrain, const glm::vec3 &origi
   if (!terrain.data || !(terrain.size > 0.0f))
     return std::nullopt;
   const float last = static_cast<float>(terrain.data->samples - 1);
-  const glm::vec2 place((x - origin.x) / terrain.size * last + last * 0.5f, (z - origin.z) / terrain.size * last + last * 0.5f);
+  const glm::vec2 place((x - origin.x) / terrain.size * last + last * 0.5f,
+                        (z - origin.z) / terrain.size * last + last * 0.5f);
   if (!(place.x >= 0.0f && place.y >= 0.0f && place.x <= last && place.y <= last))
     return std::nullopt;
   return place;
@@ -206,8 +214,8 @@ std::optional<glm::vec2> sampleOf(const Terrain &terrain, const glm::vec3 &origi
 
 float groundAt(const Terrain &terrain, const glm::vec2 &place) {
   const TerrainData &data = *terrain.data;
-  return between([&](int x, int z) { return static_cast<float>(data.heights[data.at(x, z)]) - TerrainData::kFlat; }, place.x,
-                 place.y, data.samples, data.samples) /
+  return between([&](int x, int z) { return static_cast<float>(data.heights[data.at(x, z)]) - TerrainData::kFlat; },
+                 place.x, place.y, data.samples, data.samples) /
          65535.0f * terrain.height;
 }
 } // namespace
@@ -233,7 +241,8 @@ int layerAt(const Terrain &terrain, const glm::vec3 &origin, float x, float z) {
   if (!place)
     return -1;
   const TerrainData &data = *terrain.data;
-  const glm::u8vec4 &weight = data.weights[data.at(static_cast<int>(std::lround(place->x)), static_cast<int>(std::lround(place->y)))];
+  const glm::u8vec4 &weight =
+      data.weights[data.at(static_cast<int>(std::lround(place->x)), static_cast<int>(std::lround(place->y)))];
   int most = 0;
   for (int layer = 1; layer < 4; ++layer)
     if (weight[layer] > weight[most])

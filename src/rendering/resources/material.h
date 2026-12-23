@@ -5,13 +5,13 @@
 #include "rendering/resources/alphaMode.h"
 #include "rendering/resources/customShader.h"
 #include "rendering/resources/decodedImage.h"
-#include <filesystem>
-#include <glad/glad.h>
-#include <glm/glm.hpp>
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
+#include <glad/glad.h>
+#include <glm/glm.hpp>
 #include <map>
 #include <string>
 
@@ -105,7 +105,9 @@ public:
   void setDoubleSided(bool doubleSided) { m_doubleSided = doubleSided; }
   void setUnlit(bool unlit) { m_unlit = unlit; }
   void setScreenReflections(bool enabled) { m_screenReflections = enabled; }
-  void setRefraction(float refraction) { m_refraction = std::isfinite(refraction) ? std::clamp(refraction, 0.0f, 1.0f) : 0.0f; }
+  void setRefraction(float refraction) {
+    m_refraction = std::isfinite(refraction) ? std::clamp(refraction, 0.0f, 1.0f) : 0.0f;
+  }
 
   // Custom surface shader (see customShader.h): the asset path of its file ("" for the standard shader; the shader
   // handle then runs it, or the standard shader when the file did not compile) and the values for its uniforms.

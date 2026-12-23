@@ -1,7 +1,7 @@
 #pragma once
-// Values a script may leave out: a binding's optional arguments and the fields of its option tables. Left out (or nil) is
-// fine; one of the wrong type is an error, where sol::optional and table.get_or would take it as left out and go on with
-// the default, without a word.
+// Values a script may leave out: a binding's optional arguments and the fields of its option tables. Left out (or nil)
+// is fine; one of the wrong type is an error, where sol::optional and table.get_or would take it as left out and go on
+// with the default, without a word.
 
 #include <glm/glm.hpp>
 #include <limits>
@@ -58,7 +58,8 @@ bool sol_lua_check(sol::types<Optional<T>>, lua_State *L, int index, Handler &&h
   }
 }
 
-template <typename T> Optional<T> sol_lua_get(sol::types<Optional<T>>, lua_State *L, int index, sol::stack::record &tracking) {
+template <typename T>
+Optional<T> sol_lua_get(sol::types<Optional<T>>, lua_State *L, int index, sol::stack::record &tracking) {
   if (lua_isnoneornil(L, index)) {
     tracking.use(lua_isnone(L, index) ? 0 : 1);
     return {};

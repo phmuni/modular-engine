@@ -166,9 +166,9 @@ TEST_CASE(events_a_window_opens_and_closes_every_lap_and_the_query_follows) {
   GameEntity entity = tentacle(engine);
   entity.trigger("windowed");
   auto inside = std::make_shared<std::string>();
-  steps.seconds(0.6f, [entity, inside]() { *inside += entity.inAnimationWindow("w") ? '1' : '0'; });  // 0.4 to 0.8 s
-  steps.seconds(0.4f, [entity, inside]() { *inside += entity.inAnimationWindow("w") ? '1' : '0'; });  // 1.0 s
-  steps.seconds(1.5f, [entity, inside]() { *inside += entity.inAnimationWindow("w") ? '1' : '0'; });  // 2.5 s
+  steps.seconds(0.6f, [entity, inside]() { *inside += entity.inAnimationWindow("w") ? '1' : '0'; }); // 0.4 to 0.8 s
+  steps.seconds(0.4f, [entity, inside]() { *inside += entity.inAnimationWindow("w") ? '1' : '0'; }); // 1.0 s
+  steps.seconds(1.5f, [entity, inside]() { *inside += entity.inAnimationWindow("w") ? '1' : '0'; }); // 2.5 s
   steps.seconds(3.0f, [log, entity, inside]() {
     CHECK_EQ(*inside, std::string("101"));
     CHECK_EQ(log->count("w:begin@base"), size_t(3)); // 0.4, 2.4 and 4.4 s of 5.5
@@ -202,8 +202,9 @@ TEST_CASE(events_a_window_is_closed_when_the_machine_is_removed) {
 }
 
 TEST_CASE(events_a_window_is_closed_when_the_component_is_removed_by_other_means) {
-  windowClosesWhen(engine, steps,
-                   [](Engine &engine, GameEntity entity) { engine.removeComponent<AnimationStateMachine>(entity.id()); });
+  windowClosesWhen(engine, steps, [](Engine &engine, GameEntity entity) {
+    engine.removeComponent<AnimationStateMachine>(entity.id());
+  });
 }
 
 TEST_CASE(events_a_window_is_closed_when_a_manual_play_takes_the_base_over) {
@@ -234,7 +235,8 @@ TEST_CASE(events_a_window_is_closed_when_its_layer_disappears) {
   const std::string layer = R"({"name": "up", "states": [{"name": "none"}, {"name": "x", "clip": "Twist",
       "events": [{"name": "w", "from": 0.1, "to": 0.9}]}], "transitions": [{"from": "none", "to": "x",
       "when": [{"param": "go"}]}]})";
-  writeFile(file, R"({"params": {"go": "trigger"}, "states": [{"name": "a", "clip": "Sway"}], "layers": [)" + layer + "]}",
+  writeFile(file,
+            R"({"params": {"go": "trigger"}, "states": [{"name": "a", "clip": "Sway"}], "layers": [)" + layer + "]}",
             1);
   auto log = listen(engine);
   GameEntity entity = tentacle(engine, file);
@@ -253,8 +255,10 @@ TEST_CASE(events_a_window_is_closed_when_its_layer_disappears) {
 
 TEST_CASE(events_come_after_the_state_changes_of_the_frame_the_base_first_then_the_layers) {
   auto log = std::make_shared<Log>();
-  engine.onAnimationStateChanged([log](const GameEntity &, const std::string &, const std::string &to,
-                                       const std::string &layer) { log->lines.push_back("change:" + to + "@" + layer); });
+  engine.onAnimationStateChanged(
+      [log](const GameEntity &, const std::string &, const std::string &to, const std::string &layer) {
+        log->lines.push_back("change:" + to + "@" + layer);
+      });
   engine.onAnimationEvent([log](const GameEntity &, const AnimationEvent &event) {
     static const char *const phases[] = {"fire", "begin", "end"};
     log->lines.push_back(event.name + ":" + phases[static_cast<int>(event.phase)] + "@" + event.layer);
@@ -475,10 +479,10 @@ namespace {
 bool parses(const std::string &events, std::string &error, bool onEmptyLayerState = false) {
   const std::string state = onEmptyLayerState ? R"({"name": "n", "events": )" + events + "}"
                                               : R"({"name": "s", "clip": "Sway", "events": )" + events + "}";
-  const std::string text = onEmptyLayerState
-                               ? R"({"states": [{"name": "a", "clip": "Sway"}], "layers": [{"name": "l", "states": [)" +
-                                     state + "]}]}"
-                               : R"({"states": [)" + state + "]}";
+  const std::string text =
+      onEmptyLayerState
+          ? R"({"states": [{"name": "a", "clip": "Sway"}], "layers": [{"name": "l", "states": [)" + state + "]}]}"
+          : R"({"states": [)" + state + "]}";
   AnimationGraph graph;
   return AnimationGraph::parse(nlohmann::json::parse(text), graph, error);
 }

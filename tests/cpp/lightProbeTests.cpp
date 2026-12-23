@@ -1,6 +1,6 @@
 // Baked lighting: light probe volumes. A closed dark room with one lamp: what reaches the points of a volume in it, who
-// takes part in the bake (static models and mixed lights alone), what a ball looks like inside the volume, and the files
-// (written, read back, broken, out of date).
+// takes part in the bake (static models and mixed lights alone), what a ball looks like inside the volume, and the
+// files (written, read back, broken, out of date).
 
 #include "components/cubemap.h"
 #include "components/hidden.h"
@@ -53,7 +53,8 @@ glm::vec3 averageOf(const LightProbeData *data) {
 }
 
 void wall(Engine &engine, const char *name, const glm::vec3 &at, const glm::vec3 &size, const glm::vec3 &color) {
-  GameEntity slab = engine.create(name, Desc("box").at(at.x, at.y, at.z).size(size.x, size.y, size.z).color(color.x, color.y, color.z));
+  GameEntity slab = engine.create(
+      name, Desc("box").at(at.x, at.y, at.z).size(size.x, size.y, size.z).color(color.x, color.y, color.z));
   engine.get<Model>(slab.id()).staticMode = StaticMode::Yes;
 }
 
@@ -73,8 +74,11 @@ Entity makeRoom(Engine &engine, const glm::vec3 &eastColor = glm::vec3(0.8f)) {
 }
 
 Entity makeVolume(Engine &engine, const std::string &file, float spacing = 8.0f) {
-  Entity entity =
-      engine.entities().create("Volume").withTransform(glm::vec3(0.0f, 3.5f, 0.0f)).withComponent<LightProbeVolume>().build();
+  Entity entity = engine.entities()
+                      .create("Volume")
+                      .withTransform(glm::vec3(0.0f, 3.5f, 0.0f))
+                      .withComponent<LightProbeVolume>()
+                      .build();
   LightProbeVolume &volume = engine.get<LightProbeVolume>(entity);
   volume.size = glm::vec3(23.0f, 8.0f, 23.0f);
   volume.spacing = spacing;
@@ -327,7 +331,8 @@ TEST_CASE(static_models_found_by_themselves) {
     engine.create("Hero", Desc("box").at(9, 0, 0).character());
     engine.create("Sword", Desc("box").at(9, 1, 0)).setParent(engine.find("Hero"));
     engine.get<Model>(engine.create("Door", Desc("box").at(12, 0, 0)).id()).staticMode = StaticMode::No;
-    engine.get<Model>(engine.create("Lift", Desc("box").at(15, 0, 0).body(BodyType::Dynamic)).id()).staticMode = StaticMode::Yes;
+    engine.get<Model>(engine.create("Lift", Desc("box").at(15, 0, 0).body(BodyType::Dynamic)).id()).staticMode =
+        StaticMode::Yes;
     CHECK(testing::saveWholeScene(engine, scene));
   });
   steps.step(0, [&engine, scene]() { engine.loadScene(scene); });
@@ -360,9 +365,11 @@ TEST_CASE(light_probes_do_not_tint_the_side_away_from_a_strong_light) {
     data.lo = glm::vec3(-10.0f);
     data.hi = glm::vec3(10.0f);
     // Even red, and green mostly from behind the ball: its slope alone would make the near side's green negative
-    data.points.assign(8, {glm::vec3(0.25f, 1.0f, 0.25f), glm::vec3(0.0f), glm::vec3(0.0f, -1.2f, 0.0f), glm::vec3(0.0f)});
+    data.points.assign(8,
+                       {glm::vec3(0.25f, 1.0f, 0.25f), glm::vec3(0.0f), glm::vec3(0.0f, -1.2f, 0.0f), glm::vec3(0.0f)});
     CHECK(writeLightProbeFile(dir + "/tint.lightprobes", data));
-    Entity entity = engine.entities().create("Volume").withTransform(glm::vec3(0.0f)).withComponent<LightProbeVolume>().build();
+    Entity entity =
+        engine.entities().create("Volume").withTransform(glm::vec3(0.0f)).withComponent<LightProbeVolume>().build();
     LightProbeVolume &volume = engine.get<LightProbeVolume>(entity);
     volume.size = glm::vec3(20.0f);
     volume.bakedPath = dir + "/tint.lightprobes";
@@ -388,7 +395,11 @@ TEST_CASE(light_modes_of_all_and_of_the_selected) {
   steps.step(0, [&engine]() {
     std::vector<Entity> lamps;
     for (const char *name : {"A", "B", "C"})
-      lamps.push_back(engine.entities().create(name).withTransform(glm::vec3(0.0f)).withLight(Light::point(glm::vec3(1.0f), 1.0f)).build());
+      lamps.push_back(engine.entities()
+                          .create(name)
+                          .withTransform(glm::vec3(0.0f))
+                          .withLight(Light::point(glm::vec3(1.0f), 1.0f))
+                          .build());
     const Entity box = engine.create("Box", Desc("box")).id();
     auto mode = [&](int i) { return engine.get<Light>(lamps[static_cast<size_t>(i)]).mode; };
     auto &editor = engine.getSystemManager().getSystem<EditorUISystem>();

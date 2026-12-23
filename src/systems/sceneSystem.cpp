@@ -2,7 +2,6 @@
 // rendering and lighting.
 
 #include "systems/sceneSystem.h"
-#include "systems/transformSystem.h"
 #include "components/model.h"
 #include "components/name.h"
 #include "components/transform.h"
@@ -11,6 +10,7 @@
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
 #include "systems/scriptSystem.h"
+#include "systems/transformSystem.h"
 
 void SceneSystem::destroyEntity(Entity entity) {
   // Children go with their parent, the deepest first

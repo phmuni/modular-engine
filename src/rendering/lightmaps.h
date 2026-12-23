@@ -120,9 +120,9 @@ private:
     std::string sourcePath, triedPath;
     uint64_t revision = 0;
     float intensity = 1.0f;
-    int firstLayer = -1; // in the array; -1: it is not there
-    bool noRoom = false; // the array could not take it
-    int firstFlicker = 0; // in m_flickers; kMostFlickers when they do not fit: they stay steady
+    int firstLayer = -1;              // in the array; -1: it is not there
+    bool noRoom = false;              // the array could not take it
+    int firstFlicker = 0;             // in m_flickers; kMostFlickers when they do not fit: they stay steady
     std::vector<uint8_t> meshRefused; // the mesh is not the one that was baked
     std::unordered_map<std::string, std::vector<uint32_t>> surfacesOf; // by mesh path
   };

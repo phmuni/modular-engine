@@ -11,8 +11,8 @@ struct ReverbZone {
   float blendDistance = 4.0f;
   int priority = 0;
   // The reverb (Freeverb): how big the room sounds and how long it rings (0 to 1), how much the walls soak up high
-  // tones (0 bright, 1 dull), how loud the echo is next to the sound itself (0 to 1), and how wide it spreads (0 mono, 1
-  // full stereo)
+  // tones (0 bright, 1 dull), how loud the echo is next to the sound itself (0 to 1), and how wide it spreads (0 mono,
+  // 1 full stereo)
   float roomSize = 0.6f;
   float damping = 0.5f;
   float wet = 0.3f;

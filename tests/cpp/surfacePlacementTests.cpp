@@ -1,5 +1,5 @@
-// The geometry of the editor's Align to surface drag (systems/editor/surfacePlacement.h): resting on a surface, holding the
-// gizmo's center on the cursor, sliding back onto a surface, and the grid of the surface's own model.
+// The geometry of the editor's Align to surface drag (systems/editor/surfacePlacement.h): resting on a surface, holding
+// the gizmo's center on the cursor, sliding back onto a surface, and the grid of the surface's own model.
 
 #include "systems/editor/surfacePlacement.h"
 #include "testing.h"
@@ -81,7 +81,8 @@ TEST_CASE(surface_placement_slide_to_support) {
   const auto onPillar = [](const glm::vec3 &at) { return at.z <= 0.5f; };
   CHECK_NEAR(slideToSupport(glm::vec3(0, 3.5f, 2), glm::vec3(0, 3.5f, -1), onPillar), glm::vec3(0, 3.5f, 0.5f), 1e-3f);
   // Over the top already, the held center is kept
-  CHECK_NEAR(slideToSupport(glm::vec3(0, 3.5f, 0.2f), glm::vec3(0, 3.5f, -1), onPillar), glm::vec3(0, 3.5f, 0.2f), 1e-6f);
+  CHECK_NEAR(slideToSupport(glm::vec3(0, 3.5f, 0.2f), glm::vec3(0, 3.5f, -1), onPillar), glm::vec3(0, 3.5f, 0.2f),
+             1e-6f);
 }
 
 TEST_CASE(surface_placement_snap_in_target_frame) {
@@ -121,7 +122,8 @@ TEST_CASE(surface_placement_of_pictures) {
   CHECK_NEAR(pictureRotation(kUp, 0.0f) * glm::vec3(0, 0, -1), glm::vec3(0, 0, -1), 1e-4f);
   CHECK_NEAR(pictureRotation(-kUp, 0.0f) * kUp, -kUp, 1e-4f); // a ceiling
   // The heading it is given is the one it is found to have, so a drag that starts does not turn it
-  for (const glm::vec3 &normal : {kUp, glm::vec3(1, 0, 0), glm::vec3(0, 0, -1), glm::normalize(glm::vec3(0.4f, 1, 0.2f))})
+  for (const glm::vec3 &normal :
+       {kUp, glm::vec3(1, 0, 0), glm::vec3(0, 0, -1), glm::normalize(glm::vec3(0.4f, 1, 0.2f))})
     for (float heading : {0.0f, 37.0f, -90.0f, 150.0f}) {
       const glm::quat rotation = pictureRotation(normal, heading);
       const glm::quat again = pictureRotation(normal, pictureHeading(rotation));

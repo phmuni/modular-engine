@@ -1,6 +1,7 @@
-// FBX files brought into the project become .glb files (systems/editor/fbxToGlb.h). The fixture, made in Blender: a post
-// 2 high and 0.4 wide, standing on the origin (z up, in Blender's own units), on two bones of 1, with one animation of a
-// second that turns the upper one by 90 degrees, saved at its end (bent), and a material with an image beside the file.
+// FBX files brought into the project become .glb files (systems/editor/fbxToGlb.h). The fixture, made in Blender: a
+// post 2 high and 0.4 wide, standing on the origin (z up, in Blender's own units), on two bones of 1, with one
+// animation of a second that turns the upper one by 90 degrees, saved at its end (bent), and a material with an image
+// beside the file.
 
 #include "describe.h"
 #include "foundation/core/config.h"
@@ -39,7 +40,8 @@ glm::vec3 placeOf(const MeshAnimation &animation, const AnimationClip &clip, flo
 }
 
 bool mentions(const std::vector<std::string> &list, const std::string &part) {
-  return std::any_of(list.begin(), list.end(), [&](const std::string &text) { return text.find(part) != std::string::npos; });
+  return std::any_of(list.begin(), list.end(),
+                     [&](const std::string &text) { return text.find(part) != std::string::npos; });
 }
 } // namespace
 
@@ -123,7 +125,8 @@ TEST_CASE(fbx_dropped_on_the_editor_leaves_a_glb_in_the_project) {
   CHECK(fs::exists(assets / "here" / "post.fbx")); // the person's own file stays
 }
 
-// A cube on six bones that all move every vertex, with two materials, one of them with a .tga that has to be made a .png
+// A cube on six bones that all move every vertex, with two materials, one of them with a .tga that has to be made a
+// .png
 TEST_CASE(fbx_with_many_weights_and_materials) {
   const fs::path folder = testing::tempDir("fbx_mixed");
   stbi_set_flip_vertically_on_load_thread(0);
@@ -174,7 +177,8 @@ TEST_CASE(fbx_that_is_broken_is_refused) {
   std::ofstream(outside / "text.fbx", std::ios::binary) << "not a model at all";
   std::ofstream(outside / "cut.fbx", std::ios::binary) << whole.substr(0, whole.size() / 2);
   const AssetImport result = importIntoAssets(
-      {(outside / "empty.fbx").string(), (outside / "text.fbx").string(), (outside / "cut.fbx").string()}, assets.string(), "");
+      {(outside / "empty.fbx").string(), (outside / "text.fbx").string(), (outside / "cut.fbx").string()},
+      assets.string(), "");
   for (const std::string &imported : result.imported)
     CHECK(imported.empty());
   CHECK_EQ(result.warnings.size(), size_t(3));

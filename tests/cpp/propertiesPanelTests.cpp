@@ -93,7 +93,8 @@ TEST_CASE(properties_panel_draws_and_removes_each_component) {
     addSection<Terrain>(all, engine, *entity, "Remove##terrain");
     addSection<LightProbeVolume>(all, engine, *entity, "Remove##lightvolume");
     addSection<PanelProbe>(all, engine, *entity, "Remove");
-    all.back().button = {std::string("PanelProbe"), std::string("Remove")}; // a registered component's fields are under its name
+    all.back().button = {std::string("PanelProbe"),
+                         std::string("Remove")}; // a registered component's fields are under its name
     CHECK_EQ(all.size(), kSections);
     if (!components.has<Transform>(*entity))
       components.addInPlace<Transform>(*entity);

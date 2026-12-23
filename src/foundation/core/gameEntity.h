@@ -10,19 +10,19 @@
 #include "components/characterController.h"
 #include "components/hitbox.h"
 #include "components/joint.h"
-#include "components/reverbZone.h"
-#include "components/navLink.h"
 #include "components/navAgent.h"
+#include "components/navLink.h"
 #include "components/parent.h"
+#include "components/ragdoll.h"
+#include "components/reverbZone.h"
 #include "components/rigidBody.h"
+#include "components/springBones.h"
 #include "foundation/ecs/entityManager.h"
 #include "rendering/resources/clipSharing.h"
 #include "rendering/resources/customShader.h"
 #include "systems/inverseKinematics.h"
-#include "systems/teleportOptions.h"
-#include "components/ragdoll.h"
-#include "components/springBones.h"
 #include "systems/ragdollOptions.h"
+#include "systems/teleportOptions.h"
 #include <cstdint>
 #include <glm/glm.hpp>
 #include <nlohmann/json.hpp>
@@ -39,9 +39,9 @@ struct Trail;
 
 // What GameEntity::canSee looks for
 struct SightOptions {
-  float range = 20.0f;     // how far it sees, from the eye to the target's position
-  float angle = 120.0f;    // the width of its field of view on the ground, in degrees, centered on where it faces
-  float eyeHeight = 0.6f;  // above its position (a character's position is its middle: this is about head height)
+  float range = 20.0f;    // how far it sees, from the eye to the target's position
+  float angle = 120.0f;   // the width of its field of view on the ground, in degrees, centered on where it faces
+  float eyeHeight = 0.6f; // above its position (a character's position is its middle: this is about head height)
 };
 
 struct SweepHit;
@@ -105,8 +105,9 @@ public:
   // Whether it has a Script component
   bool hasScript() const;
   // Whether it has the component: an engine one ("Model", "RigidBody", "CharacterController", "Light", "Camera",
-  // "Animator", "AnimationStateMachine", "Script", "Transform", "AudioSource", "Skybox", "Collision", "ParticleEmitter", "Trail", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent", "NavLink", "Hitbox", "Parent") or a game
-  // component registered with Engine::registerComponent, by its name
+  // "Animator", "AnimationStateMachine", "Script", "Transform", "AudioSource", "Skybox", "Collision",
+  // "ParticleEmitter", "Trail", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent", "NavLink", "Hitbox", "Parent") or a
+  // game component registered with Engine::registerComponent, by its name
   bool has(const std::string &component) const;
 
   // Tags (see components/tags.h): labels to find groups of entities by (Engine::findTagged). Each tag is kept once, an
@@ -268,8 +269,8 @@ public:
   // (within a unit), and it walks there around walls and other agents; false, and it stays as it was, when it has no
   // NavAgent (a warning), there is no navigation map (nav.build) or no ground near the point. stopMoving stops it.
   // agentState is "idle" (nowhere to go), "moving", "arrived" (within its stoppingDistance of the target) or
-  // "unreachable" (no way there: it goes to the nearest point it can reach). agentVelocity is its velocity on the ground.
-  // setAgentSpeed changes the NavAgent's maxSpeed.
+  // "unreachable" (no way there: it goes to the nearest point it can reach). agentVelocity is its velocity on the
+  // ground. setAgentSpeed changes the NavAgent's maxSpeed.
   bool moveTo(const glm::vec3 &point);
   void stopMoving();
   std::string agentState() const;
@@ -291,9 +292,9 @@ public:
   // The straight distance between the two positions; a destroyed entity is at the origin
   float distanceTo(const GameEntity &other) const;
 
-  // The collision layer (see CollisionLayers) of its RigidBody, CharacterController and Collision, whichever it has: what
-  // it hits and what hits it. "default" for an entity with none of them. setLayer takes effect at once, also on a body
-  // that is already simulating; a name that is no layer is a warning and changes nothing.
+  // The collision layer (see CollisionLayers) of its RigidBody, CharacterController and Collision, whichever it has:
+  // what it hits and what hits it. "default" for an entity with none of them. setLayer takes effect at once, also on a
+  // body that is already simulating; a name that is no layer is a warning and changes nothing.
   std::string layer() const;
   void setLayer(const std::string &layer);
 
@@ -323,8 +324,8 @@ public:
   void trigger(const std::string &name);
   // The state it is in, "" without a machine
   std::string animationState() const;
-  // The state of one of the machine's layers; "" without a machine or for a layer it does not have ("base" is the same as
-  // animationState())
+  // The state of one of the machine's layers; "" without a machine or for a layer it does not have ("base" is the same
+  // as animationState())
   std::string animationLayerState(const std::string &layer) const;
   // Whether a window of its animation state machine's events with that name is open, in any layer: true from the
   // window's begin event until its end (see Engine::onAnimationEvent). False without a machine.
@@ -335,15 +336,16 @@ public:
   bool rootMotionActive() const;
   glm::vec3 rootMotionDelta() const;
   // Its skeleton (this entity's model, or the first one below it) turns toward a world point or toward another entity
-  // after the animation: the chest and head by default, or the bones named in `options.bones`; see LookAtOptions and the
-  // README, "Look-at". stopLookAt eases it out.
+  // after the animation: the chest and head by default, or the bones named in `options.bones`; see LookAtOptions and
+  // the README, "Look-at". stopLookAt eases it out.
   void lookAt(const glm::vec3 &target, const LookAtOptions &options = LookAtOptions());
   void lookAt(const GameEntity &target, const LookAtOptions &options = LookAtOptions());
   void stopLookAt();
   bool isLookingAt() const;
   // Makes the character go limp and fall by physics (on), with a push `options.impulse` at `options.at`; or gets it up
   // again (off), blending from the ragdoll's pose to the animation over `options.blendBack` seconds with the character
-  // standing where the hips ended (see the README, "Ragdoll"). False when there is no skinned humanoid model to do it to.
+  // standing where the hips ended (see the README, "Ragdoll"). False when there is no skinned humanoid model to do it
+  // to.
   bool ragdoll(bool on, const RagdollOptions &options = RagdollOptions());
   bool isRagdoll() const;
   // Sends it somewhere else in the world, waiting for the areas there when a world streams (see Engine::teleport)
@@ -410,11 +412,11 @@ struct EntityDesc {
   std::optional<BodyType> body; // a physics body, shaped by `shape` (see RigidBody) and `mass` (dynamic only)
   BodyShape shape = BodyShape::Box;
   float mass = 0.0f;
-  bool collision = false; // a Collision box that hugs the model (see Engine::fitCollisionToModel)
-  std::optional<HitboxOptions> hitbox; // a swept weapon capsule (see GameEntity::setHitbox)
+  bool collision = false;                 // a Collision box that hugs the model (see Engine::fitCollisionToModel)
+  std::optional<HitboxOptions> hitbox;    // a swept weapon capsule (see GameEntity::setHitbox)
   std::optional<RagdollSettings> ragdoll; // ragdoll settings for a humanoid (see GameEntity::setRagdollSettings)
   std::optional<SpringBones> springBones; // spring bone chains and colliders (see GameEntity::setSpringBones)
-  std::optional<SocketDesc> socket;    // follows a bone; position, rotation and scale are relative to it
+  std::optional<SocketDesc> socket;       // follows a bone; position, rotation and scale are relative to it
   // A walking character (see CharacterController): radius, height, maxSlope and stepHeight; the Transform is the
   // capsule's middle. A character is its own physics body, so it replaces `body` when both are given.
   std::optional<CharacterController> character;
@@ -425,6 +427,6 @@ struct EntityDesc {
   std::vector<std::string> components;
   // The collision layer of its body, character and collision box (see CollisionLayers); empty: "default"
   std::string layer;
-  std::string script;     // a Lua script, relative to assets/ ("scripts/coin.lua")
+  std::string script;            // a Lua script, relative to assets/ ("scripts/coin.lua")
   std::vector<std::string> tags; // see GameEntity::addTag
 };

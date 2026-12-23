@@ -1,7 +1,7 @@
 #pragma once
-// Antialiasing and upscaling settings (Engine::setMsaa, setFxaa, setTaa, setFsr, setFsrSharpness; project.json's "graphics").
-// Plain data: the renderer applies it (Renderer::setMsaa and friends) and the engine, the pause menu and the editor
-// pass it around.
+// Antialiasing and upscaling settings (Engine::setMsaa, setFxaa, setTaa, setFsr, setFsrSharpness; project.json's
+// "graphics"). Plain data: the renderer applies it (Renderer::setMsaa and friends) and the engine, the pause menu and
+// the editor pass it around.
 
 #include <algorithm>
 #include <cmath>

@@ -6,10 +6,10 @@
 // area streamed out, Stop).
 //
 // ScriptSystem tells this class which entity script is running (a call into its instance, a coroutine of it, a callback
-// it handed over): current(). The Lua bindings of ui.load, ui.menu, ui.model, sound.music/pushMusic, time.after/every, tween.value and
-// ui.onClick go through it, so the entity is noted when it is not -1. A document or menu that the game script or
-// another live entity also holds stays open until the last holder is gone; the game script holding it counts as one
-// that never goes.
+// it handed over): current(). The Lua bindings of ui.load, ui.menu, ui.model, sound.music/pushMusic, time.after/every,
+// tween.value and ui.onClick go through it, so the entity is noted when it is not -1. A document or menu that the game
+// script or another live entity also holds stays open until the last holder is gone; the game script holding it counts
+// as one that never goes.
 
 #include "foundation/ecs/entityManager.h"
 #include "systems/audioSystem.h"
@@ -59,8 +59,8 @@ public:
   int tweenValue(float from, float to, float seconds, Ease ease, std::function<void(float)> onValue,
                  std::function<void()> onComplete);
   bool onClick(const std::string &id, std::function<void()> handler);
-  // A data model of the game's documents (see GameUI::model): one an entity script makes goes with it, removed after the
-  // documents that entity opened close. The latest script to make a model of a name is the one that holds it.
+  // A data model of the game's documents (see GameUI::model): one an entity script makes goes with it, removed after
+  // the documents that entity opened close. The latest script to make a model of a name is the one that holds it.
   std::shared_ptr<UiModel> model(const std::string &name, const ModelValue &initial, UiModel::Events events);
   bool removeModel(const std::string &name);
   // Script-loaded areas (streaming.load / engine.loadSceneAdditive): owned by the entity whose script loaded them,
@@ -97,11 +97,11 @@ private:
   };
   struct Holdings {
     std::set<std::string> documents;
-    std::set<std::string> menus; // by menu name
+    std::set<std::string> menus;  // by menu name
     std::set<std::string> models; // data models it made, by name
     std::set<std::string> areas;  // script-loaded area keys (SceneSerializer::sceneKey)
-    uint32_t music = 0;          // the last base track it started: only one plays, and a newer one is left alone
-    std::set<uint32_t> pushed;   // tracks it pushed on the music stack
+    uint32_t music = 0;           // the last base track it started: only one plays, and a newer one is left alone
+    std::set<uint32_t> pushed;    // tracks it pushed on the music stack
   };
 
   Engine &m_engine;

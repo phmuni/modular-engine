@@ -31,8 +31,8 @@ struct TextureFileMatch {
 };
 
 struct TextureSet {
-  std::string name;      // normalized set name (tokens before keyword, joined by '_')
-  std::string folder;    // parent directory of the files (from the first matched file)
+  std::string name;   // normalized set name (tokens before keyword, joined by '_')
+  std::string folder; // parent directory of the files (from the first matched file)
   std::string diffuse;
   std::string normal;
   bool normalIsDirectX = false;
@@ -42,7 +42,7 @@ struct TextureSet {
   std::string occlusion;
   std::string orm;
   std::string emission;
-  std::string height; // height, displacement, disp or bump: white high
+  std::string height;                  // height, displacement, disp or bump: white high
   std::vector<std::string> ignored;    // ignored files (opacity, mask, specular, ...)
   std::vector<std::string> duplicates; // extra files that lost to an earlier sorted name for the same slot
 };

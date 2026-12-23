@@ -36,8 +36,7 @@ bool contains(const Box &box, const glm::vec3 &p) {
 Box transformBox(const Box &box, const glm::mat4 &matrix) {
   Box result;
   for (int i = 0; i < 8; ++i) {
-    const glm::vec3 corner(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y,
-                           i & 4 ? box.max.z : box.min.z);
+    const glm::vec3 corner(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z);
     result.add(glm::vec3(matrix * glm::vec4(corner, 1.0f)));
   }
   return result;

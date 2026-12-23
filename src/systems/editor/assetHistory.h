@@ -18,12 +18,12 @@ public:
   static constexpr size_t kMaxSteps = 50; // like the scene's kMaxUndoSteps
 
   struct Step {
-    std::string kind;       // "ragdoll" or "world"
-    uint32_t mesh = 0;      // ragdoll: the model's mesh
-    std::string asset;      // ragdoll: the file in use ("" the model's own)
-    std::any before, after; // the state either side of the edit, as the editor keeps it
+    std::string kind;                             // "ragdoll" or "world"
+    uint32_t mesh = 0;                            // ragdoll: the model's mesh
+    std::string asset;                            // ragdoll: the file in use ("" the model's own)
+    std::any before, after;                       // the state either side of the edit, as the editor keeps it
     bool dirtyBefore = false, dirtyAfter = false; // whether the file had edits not saved yet
-    uint64_t position = 0;  // where it is in the timeline (set by the history; see nextUndo)
+    uint64_t position = 0;                        // where it is in the timeline (set by the history; see nextUndo)
   };
   // Applies a step to the editor's state: undo restores `before`, redo `after`
   using Apply = std::function<void(const Step &step, bool undo)>;

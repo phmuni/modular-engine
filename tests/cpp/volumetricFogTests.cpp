@@ -58,7 +58,7 @@ TEST_CASE(volumetric_fog_shows_the_sun_and_its_shadows) {
     const Picture clear = readPicture(dir + "/clear.bmp"), fog = readPicture(dir + "/fog.bmp"),
                   off = readPicture(dir + "/off.bmp");
     CHECK(clear.brightness(0.85f, 0.6f) < 2.0f);
-    CHECK(fog.brightness(0.85f, 0.6f) > 30.0f); // in the sun
+    CHECK(fog.brightness(0.85f, 0.6f) > 30.0f);                              // in the sun
     CHECK(fog.brightness(0.85f, 0.6f) > fog.brightness(0.15f, 0.6f) * 2.0f); // under the roof
     CHECK(off.pixels == clear.pixels);
     CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
@@ -84,9 +84,9 @@ TEST_CASE(volumetric_fog_shows_the_cone_of_a_lamp) {
   steps.step(5, [&engine, dir]() { engine.captureScreenshot(dir + "/a.bmp"); });
   steps.step(2, [dir]() {
     const Picture picture = readPicture(dir + "/a.bmp");
-    CHECK(picture.brightness(0.5f, 0.4f) > 20.0f);         // under it
-    CHECK(picture.brightness(0.15f, 0.4f) < 5.0f);         // beside it
-    CHECK(picture.brightness(0.5f, 0.02f) < 5.0f);         // above it
+    CHECK(picture.brightness(0.5f, 0.4f) > 20.0f);                     // under it
+    CHECK(picture.brightness(0.15f, 0.4f) < 5.0f);                     // beside it
+    CHECK(picture.brightness(0.5f, 0.02f) < 5.0f);                     // above it
     CHECK(picture.at(0.5f, 0.4f).x > picture.at(0.5f, 0.4f).z * 1.5f); // of its color
     CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });

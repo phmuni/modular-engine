@@ -2,14 +2,14 @@
 // Renderer class for managing OpenGL context, drawing meshes, and handling shadow/particle passes.
 
 #include "foundation/core/config.h"
-#include "rendering/jointBuffer.h"
 #include "rendering/graphicsSettings.h"
+#include "rendering/jointBuffer.h"
 #include "rendering/postProcess.h"
 #include "rendering/viewRect.h"
 #include <SDL3/SDL.h>
+#include <cstdint>
 #include <glad/glad.h>
 #include <glm/glm.hpp>
-#include <cstdint>
 #include <string>
 #include <vector>
 

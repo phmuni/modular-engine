@@ -26,8 +26,8 @@ public:
   struct View {
     glm::mat4 view, projection; // as the scene was drawn
     glm::vec3 position;
-    GLuint depth;           // the scene's, resolved
-    int width, height;      // its size
+    GLuint depth;            // the scene's, resolved
+    int width, height;       // its size
     GLuint sceneFramebuffer; // where to blend the fog: the scene's color, without its depth
     GLuint emptyVao;
     glm::vec3 ambient; // the light from everywhere

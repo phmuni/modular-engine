@@ -4,10 +4,10 @@
 
 namespace {
 constexpr float kEpsilon = 1e-4f;
-constexpr int kMaxDropSteps = 4;        // the most one drop takes, so one bad reading cannot ruin the picture
-constexpr float kRaiseFit = 0.95f;      // of the budget, what a climb must be predicted to fit in
-constexpr float kUselessRange = 0.1f;   // after dropping this much...
-constexpr float kUselessRatio = 0.95f;  // ... the frame should take less than this share of what it took
+constexpr int kMaxDropSteps = 4;       // the most one drop takes, so one bad reading cannot ruin the picture
+constexpr float kRaiseFit = 0.95f;     // of the budget, what a climb must be predicted to fit in
+constexpr float kUselessRange = 0.1f;  // after dropping this much...
+constexpr float kUselessRatio = 0.95f; // ... the frame should take less than this share of what it took
 
 // The step at or below a scale, the player's own scale (which need not be one) left as it is
 float stepsBelow(float scale, int steps) {

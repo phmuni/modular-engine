@@ -1,4 +1,5 @@
-// Scene files and prefabs: a save/load round trip in a temporary folder, savePrefab and spawn, and the navigation scene.
+// Scene files and prefabs: a save/load round trip in a temporary folder, savePrefab and spawn, and the navigation
+// scene.
 
 #include "components/transform.h"
 #include "describe.h"

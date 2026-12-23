@@ -147,7 +147,8 @@ struct Converter {
       if (bake)
         for (const ufbx_baked_node &node : bake->nodes)
           for (const ufbx_baked_vec3 &key : node.scale_keys)
-            if (!uniform(key.value) || std::fabs(key.value.x - rests[node.typed_id].scale.x) > 1e-3 * rests[node.typed_id].scale.x)
+            if (!uniform(key.value) ||
+                std::fabs(key.value.x - rests[node.typed_id].scale.x) > 1e-3 * rests[node.typed_id].scale.x)
               return;
     if (!any)
       return;
@@ -294,7 +295,8 @@ struct Converter {
                             std::to_string(roughness ? roughness->element_id + 1 : 0);
     if (const auto known = images.find(key); known != images.end())
       return known->second;
-    const Pixels m = metallic ? decode(textureFile(*metallic)) : Pixels(), r = roughness ? decode(textureFile(*roughness)) : Pixels();
+    const Pixels m = metallic ? decode(textureFile(*metallic)) : Pixels(),
+                 r = roughness ? decode(textureFile(*roughness)) : Pixels();
     if (!m.data && !r.data)
       return images[key] = -1;
     const int width = std::max(m.width, r.width), height = std::max(m.height, r.height);
@@ -323,7 +325,9 @@ struct Converter {
       return known->second;
     const ufbx_material_pbr_maps &pbr = source->pbr;
     const auto unit = [](ufbx_real value) { return std::clamp(number(value), 0.0f, 1.0f); };
-    const auto factor = [&](const ufbx_material_map &map, float without) { return map.has_value ? unit(map.value_real) : without; };
+    const auto factor = [&](const ufbx_material_map &map, float without) {
+      return map.has_value ? unit(map.value_real) : without;
+    };
     json made = {{"name", text(source->name)}};
     json &surface = made["pbrMetallicRoughness"];
     const int color = texture(fileOf(pbr.base_color));
@@ -331,7 +335,8 @@ struct Converter {
     const ufbx_vec4 &base = pbr.base_color.value_vec4;
     float alpha = factor(pbr.opacity, 1.0f);
     if (color >= 0) {
-      surface["baseColorTexture"] = {{"index", color}}; // it takes the place of the color, in every program that writes FBX
+      surface["baseColorTexture"] = {
+          {"index", color}}; // it takes the place of the color, in every program that writes FBX
       surface["baseColorFactor"] = {1.0f, 1.0f, 1.0f, alpha};
     } else if (pbr.base_color.has_value) {
       surface["baseColorFactor"] = {unit(base.x) * strength, unit(base.y) * strength, unit(base.z) * strength, alpha};
@@ -354,7 +359,8 @@ struct Converter {
       made["emissiveFactor"] = {std::min(glows, 1.0f), std::min(glows, 1.0f), std::min(glows, 1.0f)};
     } else if (pbr.emission_color.has_value) {
       const ufbx_vec4 &e = pbr.emission_color.value_vec4;
-      made["emissiveFactor"] = {std::min(unit(e.x) * glows, 1.0f), std::min(unit(e.y) * glows, 1.0f), std::min(unit(e.z) * glows, 1.0f)};
+      made["emissiveFactor"] = {std::min(unit(e.x) * glows, 1.0f), std::min(unit(e.y) * glows, 1.0f),
+                                std::min(unit(e.z) * glows, 1.0f)};
     }
     if (fileOf(pbr.opacity))
       made["alphaMode"] = "MASK"; // leaves, hair: the image's alpha cuts them out
@@ -453,7 +459,8 @@ struct Converter {
         std::vector<Vertex> vertices;
         vertices.reserve(part.num_triangles * 3);
         for (const uint32_t face : part.face_indices) {
-          const uint32_t triangles = ufbx_triangulate_face(corners.data(), corners.size(), mesh, mesh->faces.data[face]);
+          const uint32_t triangles =
+              ufbx_triangulate_face(corners.data(), corners.size(), mesh, mesh->faces.data[face]);
           for (uint32_t c = 0; c < triangles * 3; ++c) {
             const uint32_t corner = corners[c];
             Vertex vertex;
@@ -514,7 +521,8 @@ struct Converter {
       if (primitives.empty())
         continue;
       const int skinned = deformer ? skin(*deformer) : -1;
-      root["meshes"].push_back({{"name", text(mesh->name.length ? mesh->name : mesh->instances.data[0]->name)}, {"primitives", primitives}});
+      root["meshes"].push_back(
+          {{"name", text(mesh->name.length ? mesh->name : mesh->instances.data[0]->name)}, {"primitives", primitives}});
       const int made = static_cast<int>(root["meshes"].size()) - 1;
       ++result.meshes;
       for (const ufbx_node *instance : mesh->instances) {
@@ -587,7 +595,8 @@ struct Converter {
           clock = accessor(times, 1, kFloat, "SCALAR", 0, true);
           clocks.emplace_back(std::move(times), clock);
         }
-        samplers.push_back({{"input", clock}, {"output", accessor(values, components, kFloat, components == 4 ? "VEC4" : "VEC3")}});
+        samplers.push_back(
+            {{"input", clock}, {"output", accessor(values, components, kFloat, components == 4 ? "VEC4" : "VEC3")}});
         channels.push_back({{"sampler", samplers.size() - 1},
                             {"target", {{"node", nodes.at(scene.nodes.data[typed])}, {"path", path}}}});
       };

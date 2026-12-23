@@ -2,12 +2,12 @@
 
 #include "rendering/resources/shaderGraph.h"
 
-#include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <nlohmann/json.hpp>
 #include <set>
 
 using json = nlohmann::json;
@@ -19,33 +19,72 @@ const glm::vec4 kOne(1.0f);
 std::vector<ShaderGraphSpec> makeSpecs() {
   std::vector<ShaderGraphSpec> s;
   // The output: what the graph changes
-  s.push_back({"output", "Output", "", {{"Base Color", 3, kOne}, {"Alpha", 1, kOne}, {"Emission", 3, kZero},
-                                          {"Metallic", 1, kZero}, {"Roughness", 1, glm::vec4(0.5f)},
-                                          {"Occlusion", 1, kOne}, {"Normal", 3, glm::vec4(0, 1, 0, 0)},
-                                          {"Refraction", 1, kZero}, {"Alpha Clip", 1, glm::vec4(0.5f)},
-                                          {"Vertex Offset", 3, kZero}}, {}, false, false,
+  s.push_back({"output",
+               "Output",
+               "",
+               {{"Base Color", 3, kOne},
+                {"Alpha", 1, kOne},
+                {"Emission", 3, kZero},
+                {"Metallic", 1, kZero},
+                {"Roughness", 1, glm::vec4(0.5f)},
+                {"Occlusion", 1, kOne},
+                {"Normal", 3, glm::vec4(0, 1, 0, 0)},
+                {"Refraction", 1, kZero},
+                {"Alpha Clip", 1, glm::vec4(0.5f)},
+                {"Vertex Offset", 3, kZero}},
+               {},
+               false,
+               false,
                "What the graph changes; an input not connected keeps the material's value"});
   // Inputs
   s.push_back({"uv", "UV", "Input", {}, {{"UV", 2}}, false, false, "The mesh's texture coordinates"});
   s.push_back({"position", "World Position", "Input", {}, {{"Position", 3}}, false, false, "In world space"});
-  s.push_back({"localPosition", "Local Position", "Input", {}, {{"Position", 3}}, false, true,
+  s.push_back({"localPosition",
+               "Local Position",
+               "Input",
+               {},
+               {{"Position", 3}},
+               false,
+               true,
                "In the model's own space; only for Vertex Offset"});
-  s.push_back({"normal", "Normal", "Input", {}, {{"Normal", 3}}, false, false,
+  s.push_back({"normal",
+               "Normal",
+               "Input",
+               {},
+               {{"Normal", 3}},
+               false,
+               false,
                "World space; in the pixel stage, after the material's normal map"});
-  s.push_back({"viewDir", "View Direction", "Input", {}, {{"Direction", 3}}, true, false,
-               "From the surface to the camera"});
+  s.push_back(
+      {"viewDir", "View Direction", "Input", {}, {{"Direction", 3}}, true, false, "From the surface to the camera"});
   s.push_back({"time", "Time", "Input", {}, {{"Time", 1}}, false, false, "Seconds of game time (also while editing)"});
-  s.push_back({"material", "Material", "Input", {},
-               {{"Base Color", 3}, {"Alpha", 1}, {"Metallic", 1}, {"Roughness", 1}, {"Occlusion", 1}}, true, false,
+  s.push_back({"material",
+               "Material",
+               "Input",
+               {},
+               {{"Base Color", 3}, {"Alpha", 1}, {"Metallic", 1}, {"Roughness", 1}, {"Occlusion", 1}},
+               true,
+               false,
                "The material's own values (its color and textures)"});
   s.push_back({"float", "Float", "Input", {}, {{"Value", 1}}});
   s.push_back({"vector2", "Vector 2", "Input", {}, {{"Value", 2}}});
   s.push_back({"vector3", "Vector 3", "Input", {}, {{"Value", 3}}});
   s.push_back({"color", "Color", "Input", {}, {{"Color", 4}}, false, false, "RGBA; to a 3-wide input, the RGB"});
-  s.push_back({"parameter", "Parameter", "Input", {}, {{"Value", 0}}, false, false,
+  s.push_back({"parameter",
+               "Parameter",
+               "Input",
+               {},
+               {{"Value", 0}},
+               false,
+               false,
                "A value each material sets (in the inspector), with a default"});
-  s.push_back({"texture", "Texture", "Input", {{"UV", 2}},
-               {{"RGBA", 4}, {"RGB", 3}, {"R", 1}, {"G", 1}, {"B", 1}, {"A", 1}}, false, false,
+  s.push_back({"texture",
+               "Texture",
+               "Input",
+               {{"UV", 2}},
+               {{"RGBA", 4}, {"RGB", 3}, {"R", 1}, {"G", 1}, {"B", 1}, {"A", 1}},
+               false,
+               false,
                "A texture each material sets (white until it does); at most 4 per graph"});
   // Math: as wide as the widest input
   const auto unary = [&s](const char *kind, const char *title, const char *help = "") {
@@ -58,8 +97,14 @@ std::vector<ShaderGraphSpec> makeSpecs() {
   s.push_back({"power", "Power", "Math", {{"A", 0}, {"B", 0, glm::vec4(2.0f)}}, {{"Out", 0}}});
   s.push_back({"minimum", "Minimum", "Math", {{"A", 0}, {"B", 0}}, {{"Out", 0}}});
   s.push_back({"maximum", "Maximum", "Math", {{"A", 0}, {"B", 0}}, {{"Out", 0}}});
-  s.push_back({"lerp", "Lerp", "Math", {{"A", 0}, {"B", 0, kOne}, {"T", 0, glm::vec4(0.5f)}}, {{"Out", 0}}, false,
-               false, "A where T is 0, B where T is 1"});
+  s.push_back({"lerp",
+               "Lerp",
+               "Math",
+               {{"A", 0}, {"B", 0, kOne}, {"T", 0, glm::vec4(0.5f)}},
+               {{"Out", 0}},
+               false,
+               false,
+               "A where T is 0, B where T is 1"});
   s.push_back({"clamp", "Clamp", "Math", {{"In", 0}, {"Min", 0}, {"Max", 0, kOne}}, {{"Out", 0}}});
   unary("saturate", "Saturate", "Clamped to 0..1");
   unary("oneMinus", "One Minus");
@@ -69,50 +114,88 @@ std::vector<ShaderGraphSpec> makeSpecs() {
   unary("cosine", "Cosine");
   unary("fraction", "Fraction");
   unary("floor", "Floor");
-  s.push_back({"step", "Step", "Math", {{"Edge", 0, glm::vec4(0.5f)}, {"In", 0}}, {{"Out", 0}}, false, false,
+  s.push_back({"step",
+               "Step",
+               "Math",
+               {{"Edge", 0, glm::vec4(0.5f)}, {"In", 0}},
+               {{"Out", 0}},
+               false,
+               false,
                "1 where In is at least Edge, else 0"});
   s.push_back({"smoothstep", "Smoothstep", "Math", {{"Edge 0", 0}, {"Edge 1", 0, kOne}, {"In", 0}}, {{"Out", 0}}});
-  s.push_back({"remap", "Remap", "Math",
-               {{"In", 0}, {"In Min", 0}, {"In Max", 0, kOne}, {"Out Min", 0}, {"Out Max", 0, kOne}}, {{"Out", 0}}});
+  s.push_back({"remap",
+               "Remap",
+               "Math",
+               {{"In", 0}, {"In Min", 0}, {"In Max", 0, kOne}, {"Out Min", 0}, {"Out Max", 0, kOne}},
+               {{"Out", 0}}});
   // Vectors
   s.push_back({"dot", "Dot", "Vector", {{"A", 0}, {"B", 0}}, {{"Out", 1}}});
   s.push_back({"length", "Length", "Vector", {{"In", 0}}, {{"Out", 1}}});
   s.push_back({"distance", "Distance", "Vector", {{"A", 0}, {"B", 0}}, {{"Out", 1}}});
   s.push_back({"normalize", "Normalize", "Vector", {{"In", 0, kOne}}, {{"Out", 0}}});
-  s.push_back({"cross", "Cross", "Vector", {{"A", 3, glm::vec4(1, 0, 0, 0)}, {"B", 3, glm::vec4(0, 1, 0, 0)}},
-               {{"Out", 3}}});
+  s.push_back(
+      {"cross", "Cross", "Vector", {{"A", 3, glm::vec4(1, 0, 0, 0)}, {"B", 3, glm::vec4(0, 1, 0, 0)}}, {{"Out", 3}}});
   s.push_back({"split", "Split", "Vector", {{"In", 4}}, {{"X", 1}, {"Y", 1}, {"Z", 1}, {"W", 1}}});
-  s.push_back({"combine", "Combine", "Vector", {{"X", 1}, {"Y", 1}, {"Z", 1}, {"W", 1, kOne}},
+  s.push_back({"combine",
+               "Combine",
+               "Vector",
+               {{"X", 1}, {"Y", 1}, {"Z", 1}, {"W", 1, kOne}},
                {{"XYZW", 4}, {"XYZ", 3}, {"XY", 2}}});
   // UV
-  s.push_back({"tilingOffset", "Tiling And Offset", "UV", {{"UV", 2}, {"Tiling", 2, kOne}, {"Offset", 2}},
-               {{"UV", 2}}});
-  s.push_back({"panner", "Panner", "UV", {{"UV", 2}, {"Speed", 2, glm::vec4(0.1f, 0.0f, 0.0f, 0.0f)}}, {{"UV", 2}},
-               false, false, "UV moving by Speed per second"});
+  s.push_back(
+      {"tilingOffset", "Tiling And Offset", "UV", {{"UV", 2}, {"Tiling", 2, kOne}, {"Offset", 2}}, {{"UV", 2}}});
+  s.push_back({"panner",
+               "Panner",
+               "UV",
+               {{"UV", 2}, {"Speed", 2, glm::vec4(0.1f, 0.0f, 0.0f, 0.0f)}},
+               {{"UV", 2}},
+               false,
+               false,
+               "UV moving by Speed per second"});
   // Effects
-  s.push_back({"fresnel", "Fresnel", "Effect", {{"Power", 1, glm::vec4(5.0f)}}, {{"Out", 1}}, true, false,
+  s.push_back({"fresnel",
+               "Fresnel",
+               "Effect",
+               {{"Power", 1, glm::vec4(5.0f)}},
+               {{"Out", 1}},
+               true,
+               false,
                "1 at the edges seen from the side, 0 facing the camera"});
-  s.push_back({"noise", "Noise", "Effect", {{"UV", 2}, {"Scale", 1, glm::vec4(10.0f)}}, {{"Out", 1}}, false, false,
+  s.push_back({"noise",
+               "Noise",
+               "Effect",
+               {{"UV", 2}, {"Scale", 1, glm::vec4(10.0f)}},
+               {{"Out", 1}},
+               false,
+               false,
                "Smooth value noise, 0..1"});
   return s;
 }
 
 int paramSize(int option) {
   switch (static_cast<ShaderGraphParamType>(option)) {
-  case ShaderGraphParamType::Float: return 1;
-  case ShaderGraphParamType::Vector2: return 2;
-  case ShaderGraphParamType::Vector3: return 3;
-  case ShaderGraphParamType::Color: return 4;
+  case ShaderGraphParamType::Float:
+    return 1;
+  case ShaderGraphParamType::Vector2:
+    return 2;
+  case ShaderGraphParamType::Vector3:
+    return 3;
+  case ShaderGraphParamType::Color:
+    return 4;
   }
   return 1;
 }
 
 const char *typeName(int size) {
   switch (size) {
-  case 2: return "vec2";
-  case 3: return "vec3";
-  case 4: return "vec4";
-  default: return "float";
+  case 2:
+    return "vec2";
+  case 3:
+    return "vec3";
+  case 4:
+    return "vec4";
+  default:
+    return "float";
   }
 }
 
@@ -334,17 +417,15 @@ struct Compiler {
         define(3, "s.normal");
       else
         outs = {"v.normal"};
-    }
-    else if (k == "viewDir")
+    } else if (k == "viewDir")
       outs = {"s.viewDir"};
     else if (k == "time") {
       usesTime = true;
       outs = {"time"};
-    }
-    else if (k == "material") {
+    } else if (k == "material") {
       // Read before the graph writes to the surface: the assignments come after every temporary
-      line = "    vec3 " + t + "_c = s.albedo; float " + t + "_a = s.alpha; float " + t + "_m = s.metallic; float " + t +
-             "_r = s.roughness; float " + t + "_o = s.occlusion;\n";
+      line = "    vec3 " + t + "_c = s.albedo; float " + t + "_a = s.alpha; float " + t + "_m = s.metallic; float " +
+             t + "_r = s.roughness; float " + t + "_o = s.occlusion;\n";
       outs = {t + "_c", t + "_a", t + "_m", t + "_r", t + "_o"};
     } else if (k == "float")
       outs = {literal(node.value, 1)};
@@ -361,7 +442,8 @@ struct Compiler {
     } else if (k == "texture") {
       if (!addUniform(node, "texture", 0))
         return false;
-      define(4, pixel ? "texture(" + node.name + ", " + in[0] + ")" : "textureLod(" + node.name + ", " + in[0] + ", 0.0)");
+      define(4,
+             pixel ? "texture(" + node.name + ", " + in[0] + ")" : "textureLod(" + node.name + ", " + in[0] + ", 0.0)");
       outs = {t, t + ".rgb", t + ".r", t + ".g", t + ".b", t + ".a"};
     } else if (k == "add")
       define(n, "(" + in[0] + " + " + in[1] + ")");
@@ -425,8 +507,7 @@ struct Compiler {
     else if (k == "panner") {
       usesTime = true;
       define(2, "(" + in[0] + " + " + in[1] + " * time)");
-    }
-    else if (k == "fresnel")
+    } else if (k == "fresnel")
       define(1, "pow(1.0 - clamp(dot(normalize(s.normal), normalize(s.viewDir)), 0.0, 1.0), max(" + in[0] + ", 0.0))");
     else if (k == "noise") {
       usesNoise = true;
@@ -490,7 +571,8 @@ int ShaderGraph::add(const std::string &kind, glm::vec2 position) {
     const std::string stem = kind == "parameter" ? "value" : "map";
     for (int n = 1;; ++n) {
       const std::string name = n == 1 ? stem : stem + std::to_string(n);
-      if (std::none_of(nodes.begin(), nodes.end(), [&name](const ShaderGraphNode &other) { return other.name == name; })) {
+      if (std::none_of(nodes.begin(), nodes.end(),
+                       [&name](const ShaderGraphNode &other) { return other.name == name; })) {
         node.name = name;
         break;
       }
@@ -549,9 +631,10 @@ bool ShaderGraph::connect(int fromNode, int fromPort, int toNode, int toPort) {
 }
 
 void ShaderGraph::disconnect(int toNode, int toPort) {
-  links.erase(std::remove_if(links.begin(), links.end(),
-                             [&](const ShaderGraphLink &link) { return link.toNode == toNode && link.toPort == toPort; }),
-              links.end());
+  links.erase(
+      std::remove_if(links.begin(), links.end(),
+                     [&](const ShaderGraphLink &link) { return link.toNode == toNode && link.toPort == toPort; }),
+      links.end());
 }
 
 // --- specs ---
@@ -618,8 +701,8 @@ std::string shaderGraphToJson(const ShaderGraph &graph) {
   json links = json::array();
   for (const ShaderGraphLink &link : graph.links)
     links.push_back({{"from", {link.fromNode, link.fromPort}}, {"to", {link.toNode, link.toPort}}});
-  const json file = {{"version", 1},       {"blend", graph.blend}, {"castShadows", graph.castShadows},
-                     {"nodes", nodes},     {"links", links}};
+  const json file = {
+      {"version", 1}, {"blend", graph.blend}, {"castShadows", graph.castShadows}, {"nodes", nodes}, {"links", links}};
   return file.dump(1) + "\n";
 }
 
@@ -696,7 +779,7 @@ ShaderGraphCompile compileShaderGraph(const ShaderGraph &graph, const std::strin
   }
 
   // The pixel stage: every output input but Vertex Offset (9)
-  static const char *const kTargets[] = {"s.albedo", "s.alpha",     "s.emission", "s.metallic",
+  static const char *const kTargets[] = {"s.albedo",    "s.alpha",     "s.emission", "s.metallic",
                                          "s.roughness", "s.occlusion", "s.normal",   "s.refraction"};
   static const int kTargetSizes[] = {3, 1, 3, 1, 1, 1, 3, 1};
   constexpr int kAlphaClip = 8;
@@ -711,7 +794,8 @@ ShaderGraphCompile compileShaderGraph(const ShaderGraph &graph, const std::strin
     std::string expr;
     if (!compiler.input(pixel, *output, port, kTargetSizes[port], expr))
       break;
-    assignments += std::string("    ") + kTargets[port] + " = " + (port == 6 ? "normalize(" + expr + ")" : expr) + ";\n";
+    assignments +=
+        std::string("    ") + kTargets[port] + " = " + (port == 6 ? "normalize(" + expr + ")" : expr) + ";\n";
   }
   if (compiler.error.empty() && graph.linkInto(output->id, kAlphaClip)) {
     std::string expr;
@@ -752,8 +836,8 @@ ShaderGraphCompile compileShaderGraph(const ShaderGraph &graph, const std::strin
     if (uniform.kind == "texture")
       code += "uniform sampler2D " + name + ";\n";
     else
-      code += std::string("uniform ") + typeName(uniform.size) + " " + name + " = " + literal(uniform.value, uniform.size) +
-              ";\n";
+      code += std::string("uniform ") + typeName(uniform.size) + " " + name + " = " +
+              literal(uniform.value, uniform.size) + ";\n";
   }
   if (compiler.usesNoise)
     code += "float sg_hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n"

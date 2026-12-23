@@ -21,6 +21,7 @@
 #include "systems/stateSystem.h"
 #include "systems/windowSystem.h"
 
+#include <ImGuizmo.h> // after imgui.h, which it does not include itself
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -37,7 +38,6 @@
 #include <mutex>
 #include <string>
 #include <utility>
-#include <ImGuizmo.h> // after imgui.h, which it does not include itself
 
 using namespace EditorShared;
 
@@ -132,7 +132,8 @@ void EditorUISystem::registerSettings() {
       editor->m_uiScaleUser = scale > 0.0f ? std::clamp(scale, kMinUiScale, kMaxUiScale) : 0.0f;
     else if (std::sscanf(line, "MaximizeOnPlay=%d", &maximizeOnPlay) == 1)
       editor->m_maximizeOnPlay = maximizeOnPlay != 0;
-    else if (std::strncmp(line, "Recent=", 7) == 0 && line[7] != '\0' && editor->m_recentScenes.size() < sceneFiles::kMaxRecent)
+    else if (std::strncmp(line, "Recent=", 7) == 0 && line[7] != '\0' &&
+             editor->m_recentScenes.size() < sceneFiles::kMaxRecent)
       editor->m_recentScenes.emplace_back(line + 7); // written newest first
   };
   handler.WriteAllFn = [](ImGuiContext *, ImGuiSettingsHandler *handler, ImGuiTextBuffer *out) {
@@ -285,14 +286,15 @@ void EditorUISystem::beginDockSpace(Engine &engine) {
     // Whole framebuffer pixels, so the picture and the mouse agree; y from the top
     const ImVec2 scale = io.DisplayFramebufferScale;
     const float fx = scale.x > 0.0f ? scale.x : 1.0f, fy = scale.y > 0.0f ? scale.y : 1.0f;
-    const int x0 = static_cast<int>(std::lround(m_lastGameRect.x * fx)), y0 = static_cast<int>(std::lround(m_lastGameRect.y * fy));
+    const int x0 = static_cast<int>(std::lround(m_lastGameRect.x * fx)),
+              y0 = static_cast<int>(std::lround(m_lastGameRect.y * fy));
     const int x1 = static_cast<int>(std::lround((m_lastGameRect.x + m_lastGameRect.z) * fx));
     const int y1 = static_cast<int>(std::lround((m_lastGameRect.y + m_lastGameRect.w) * fy));
     m_viewPixels = ViewRect{x0, y0, std::max(x1 - x0, 1), std::max(y1 - y0, 1), true};
     m_viewRect = glm::vec4(x0 / fx, y0 / fy, m_viewPixels.width / fx, m_viewPixels.height / fy);
     // What is drawn over the view (selection boxes, the gizmo) stays out of the panels
-    ImGui::GetBackgroundDrawList()->PushClipRect(ImVec2(m_viewRect.x, m_viewRect.y),
-                                                 ImVec2(m_viewRect.x + m_viewRect.z, m_viewRect.y + m_viewRect.w), false);
+    ImGui::GetBackgroundDrawList()->PushClipRect(
+        ImVec2(m_viewRect.x, m_viewRect.y), ImVec2(m_viewRect.x + m_viewRect.z, m_viewRect.y + m_viewRect.w), false);
   }
 }
 
@@ -333,9 +335,9 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     m_materialPreview->update(systemManager.getSystem<ResourceSystem>());
   // What the game destroyed (a script's destroyEntity, an area streamed out) leaves the selection, so no panel adds a
   // component to, or drags, an entity that is gone
-  const bool selectionDead =
-      (selectedEntity != -1 && !entityManager.isAlive(selectedEntity)) ||
-      std::any_of(m_selection.begin(), m_selection.end(), [&](Entity entity) { return !entityManager.isAlive(entity); });
+  const bool selectionDead = (selectedEntity != -1 && !entityManager.isAlive(selectedEntity)) ||
+                             std::any_of(m_selection.begin(), m_selection.end(),
+                                         [&](Entity entity) { return !entityManager.isAlive(entity); });
   if (selectionDead) {
     pruneSelection(entityManager);
     m_bodyGrab = {};
@@ -379,7 +381,8 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
 
   // Tab and Shift+Space maximize the game view (hide the panels) and bring them back (not while typing)
   const ImGuiIO &io = ImGui::GetIO();
-  const bool quiet = !io.WantTextInput && !io.KeyCtrl && !io.KeyAlt && !systemManager.getSystem<CameraSystem>().isNavigating();
+  const bool quiet =
+      !io.WantTextInput && !io.KeyCtrl && !io.KeyAlt && !systemManager.getSystem<CameraSystem>().isNavigating();
   if (quiet && ((ImGui::IsKeyPressed(ImGuiKey_Tab, false) && !io.KeyShift) ||
                 (ImGui::IsKeyPressed(ImGuiKey_Space, false) && io.KeyShift)))
     toggleMaximized();

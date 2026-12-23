@@ -64,9 +64,9 @@ private:
   int m_historyResets = 0;
   GLuint m_color[2] = {}, m_colorFBO[2] = {}; // the picture so far, and the one being made (history size)
   int m_latest = 0;
-  GLuint m_motion = 0, m_motionFBO = 0;                         // render size
+  GLuint m_motion = 0, m_motionFBO = 0;                           // render size
   GLuint m_prevDepth = 0, m_prevDepthFBO = 0, m_depthReadFBO = 0; // last frame's scene depth (render size)
-  glm::vec2 m_shift{0.0f}; // in render pixels
+  glm::vec2 m_shift{0.0f};                                        // in render pixels
   glm::mat4 m_viewProjection{1.0f}, m_drawnViewProjection{1.0f}, m_projection{1.0f}, m_beforeViewProjection{1.0f};
   glm::mat4 m_beforeProjection{1.0f}, m_nextBeforeProjection{1.0f};
   glm::mat4 m_nextBefore{1.0f};

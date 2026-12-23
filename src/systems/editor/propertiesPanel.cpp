@@ -102,10 +102,12 @@ void EditorUISystem::renderEntityHeader(Engine &engine, SystemManager &systemMan
     ImGui::TextDisabled("save id: %s", saveId && !saveId->id.empty() ? saveId->id.c_str() : "(given on save)");
   }
   if (m_selection.size() > 1) {
-    ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f), "%zu selected; showing the last one clicked", m_selection.size());
+    ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f), "%zu selected; showing the last one clicked",
+                       m_selection.size());
     if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("Position, rotation and scale edits here apply to all of them (as changes);\n"
-                        "the gizmo moves, turns and scales them together.\nA light's Mode applies to all the lights selected");
+      ImGui::SetTooltip(
+          "Position, rotation and scale edits here apply to all of them (as changes);\n"
+          "the gizmo moves, turns and scales them together.\nA light's Mode applies to all the lights selected");
   }
   renderParentAndPrefab(engine, systemManager, componentManager);
   renderPrefabLink(engine, systemManager, componentManager);
@@ -156,12 +158,12 @@ bool EditorUISystem::renderComponentSections(Engine &engine, SystemManager &syst
         draw(rig, systemManager.getSystem<StateSystem>().isToggled(Toggle::FreeCamera));
       }))
     return true;
-  if (section<Light>(components, entity, "Light", "light",
-                     [&](Light &light) { drawLight(engine, entity, light); }, true,
-                     [&] { systemManager.getSystem<LightSystem>().destroyLight(entity); }))
+  if (section<Light>(
+          components, entity, "Light", "light", [&](Light &light) { drawLight(engine, entity, light); }, true,
+          [&] { systemManager.getSystem<LightSystem>().destroyLight(entity); }))
     return true;
-  if (components.has<Model>(entity) && renderModelInspector(engine, entity, components, resourceSystem,
-                                                            systemManager.getSystem<RenderSystem>(), window))
+  if (components.has<Model>(entity) &&
+      renderModelInspector(engine, entity, components, resourceSystem, systemManager.getSystem<RenderSystem>(), window))
     return true;
   if (components.has<ParticleEmitter>(entity) && renderParticleInspector(entity, components))
     return true;
@@ -187,9 +189,10 @@ bool EditorUISystem::renderComponentSections(Engine &engine, SystemManager &syst
     return true;
   // A skinned humanoid model (the entity's or a child's) with a valid description
   drawRagdollSection(engine, entity);
-  if (section<SpringBones>(components, entity, "Spring Bones", "springBones",
-                           [&](SpringBones &springs) { draw(springs, engine, entity); }, true,
-                           [&] { engine.removeSpringBones(entity); }))
+  if (section<SpringBones>(
+          components, entity, "Spring Bones", "springBones",
+          [&](SpringBones &springs) { draw(springs, engine, entity); }, true,
+          [&] { engine.removeSpringBones(entity); }))
     return true;
   if (section<Hitbox>(components, entity, "Hitbox", "hitbox", [&](Hitbox &hitbox) { draw(hitbox, engine, entity); }))
     return true;
@@ -215,21 +218,24 @@ bool EditorUISystem::renderComponentSections(Engine &engine, SystemManager &syst
   if (section<Skybox>(components, entity, "Skybox / Environment", "sky",
                       [&](Skybox &sky) { draw(sky, engine, entity, window); }))
     return true;
-  if (section<Cubemap>(components, entity, "Cubemap", "probe",
-                       [&](Cubemap &probe) { drawCubemap(engine, entity, probe); }, false))
+  if (section<Cubemap>(
+          components, entity, "Cubemap", "probe", [&](Cubemap &probe) { drawCubemap(engine, entity, probe); }, false))
     return true;
   if (section<Decal>(components, entity, "Decal", "decal", [&](Decal &decal) { drawDecal(engine, decal); }, false))
     return true;
-  if (section<Lightmap>(components, entity, "Lightmap", "lightmap",
-                        [&](Lightmap &lightmap) { drawLightmap(engine, entity, lightmap); }, false))
+  if (section<Lightmap>(
+          components, entity, "Lightmap", "lightmap",
+          [&](Lightmap &lightmap) { drawLightmap(engine, entity, lightmap); }, false))
     return true;
-  if (section<Terrain>(components, entity, "Terrain", "terrain",
-                       [&](Terrain &terrain) { drawTerrain(engine, entity, terrain, window); }, false))
+  if (section<Terrain>(
+          components, entity, "Terrain", "terrain",
+          [&](Terrain &terrain) { drawTerrain(engine, entity, terrain, window); }, false))
     return true;
   if (components.has<FarModel>(entity) && ImGui::CollapsingHeader("Far Model", ImGuiTreeNodeFlags_DefaultOpen))
     drawFarModel(engine, entity, components.get<FarModel>(entity));
-  if (section<LightProbeVolume>(components, entity, "Light Probe Volume", "lightvolume",
-                                [&](LightProbeVolume &volume) { drawLightProbeVolume(engine, entity, volume); }, false))
+  if (section<LightProbeVolume>(
+          components, entity, "Light Probe Volume", "lightvolume",
+          [&](LightProbeVolume &volume) { drawLightProbeVolume(engine, entity, volume); }, false))
     return true;
 
   // The game's own components, registered with Engine::registerComponent

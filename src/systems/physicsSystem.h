@@ -47,15 +47,15 @@ struct PhysicsJointBreak {
 
 class PhysicsSystem : public BaseSystem {
 public:
-  PhysicsSystem(ComponentManager &componentManager, ResourceSystem &resourceSystem,
-                TransformSystem &transformSystem, const CollisionLayers &layers);
+  PhysicsSystem(ComponentManager &componentManager, ResourceSystem &resourceSystem, TransformSystem &transformSystem,
+                const CollisionLayers &layers);
   ~PhysicsSystem();
 
   // Syncs bodies with the components and advances the simulation by deltaTime (0, while paused: no step)
   void update(float deltaTime);
   // On, Transforms of dynamic bodies and characters show the simulation between its last two steps (up to one step
-  // late), so they move smoothly at any frame rate. Off: each frame shows the last step as it is. The engine turns it on,
-  // except in --deterministic runs. Lua: physics.setInterpolation / physics.interpolation.
+  // late), so they move smoothly at any frame rate. Off: each frame shows the last step as it is. The engine turns it
+  // on, except in --deterministic runs. Lua: physics.setInterpolation / physics.interpolation.
   void setInterpolation(bool on);
   bool interpolation() const;
   // Creates the bodies of components added since the last update right now, so queries see them (for game code that
@@ -107,9 +107,9 @@ public:
   // A character (CharacterController) stops: its fall or jump speed is dropped (Engine::teleport); nothing for others
   void stopCharacter(Entity entity);
   // Forces and torques act for the frame they are asked for in: called every frame, they push the same at any rate
-  void addImpulse(Entity entity, const glm::vec3 &impulse); // kg * units/s, at the center of mass
-  void addForce(Entity entity, const glm::vec3 &force);     // for this frame
-  void addTorque(Entity entity, const glm::vec3 &torque);   // N * m, for this frame
+  void addImpulse(Entity entity, const glm::vec3 &impulse);        // kg * units/s, at the center of mass
+  void addForce(Entity entity, const glm::vec3 &force);            // for this frame
+  void addTorque(Entity entity, const glm::vec3 &torque);          // N * m, for this frame
   void addAngularImpulse(Entity entity, const glm::vec3 &impulse); // N * m * s, at once
   void addImpulseAt(Entity entity, const glm::vec3 &impulse, const glm::vec3 &worldPoint); // off the center: spins too
   void addForceAt(Entity entity, const glm::vec3 &force, const glm::vec3 &worldPoint); // for this frame, off the center
@@ -124,8 +124,8 @@ public:
   std::optional<RayHit> raycast(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance,
                                 const QueryOptions &options) const;
 
-  // `count` of the same, close together, along one direction, into `hits`: cheaper, and the threads of a worker pool may
-  // call it at once without waiting for each other. Only while nothing changes the bodies.
+  // `count` of the same, close together, along one direction, into `hits`: cheaper, and the threads of a worker pool
+  // may call it at once without waiting for each other. Only while nothing changes the bodies.
   void raycastGroup(const glm::vec3 *origins, size_t count, const glm::vec3 &direction, float maxDistance,
                     const QueryOptions &options, std::optional<RayHit> *hits) const;
 
@@ -172,7 +172,8 @@ public:
   bool isCharacterEnabled(Entity entity) const;
   // A character that is carried goes where its Transform is put and nowhere else: no gravity, no `move`, nothing stops
   // it. Its body stays in the world (blows and rays that found it still do). Used while an agent crosses a NavLink.
-  // With `walking`, the velocity it is carried at, it is told as on the ground and moving so; else as in the air, still.
+  // With `walking`, the velocity it is carried at, it is told as on the ground and moving so; else as in the air,
+  // still.
   void setCharacterCarried(Entity entity, bool carried, const std::optional<glm::vec3> &walking = std::nullopt);
 
   // ---- Ragdolls ----
@@ -180,16 +181,16 @@ public:
   // removed by the RagdollSystem. They are dynamic, on the "ragdoll" collision layer, never collide with each other,
   // and are not reported as contacts; a ray or an overlap that hits one reports the owner entity.
   struct RagdollBody {
-    glm::vec3 position{0.0f};                  // the body's frame in the world (a bone's origin)...
-    glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f}; // ...and orientation
-    glm::vec3 shapeCenter{0.0f};               // the capsule's middle, in the body's frame
+    glm::vec3 position{0.0f};                        // the body's frame in the world (a bone's origin)...
+    glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};      // ...and orientation
+    glm::vec3 shapeCenter{0.0f};                     // the capsule's middle, in the body's frame
     glm::quat shapeRotation{1.0f, 0.0f, 0.0f, 0.0f}; // turns the capsule's long (Y) axis along the bone
-    float halfHeight = 0.1f;                   // of the capsule's straight part
+    float halfHeight = 0.1f;                         // of the capsule's straight part
     float radius = 0.05f;
     float mass = 1.0f;
     int parent = -1; // the index of the body it hangs from (always before it); -1 for the root
     enum class Joint { SwingTwist, Hinge } joint = Joint::SwingTwist;
-    glm::vec3 pivot{0.0f};        // the joint's place, in the world
+    glm::vec3 pivot{0.0f};            // the joint's place, in the world
     glm::vec3 axis{0.0f, 1.0f, 0.0f}; // the twist axis of a SwingTwist, the turning axis of a Hinge (world)
     // Degrees. SwingTwist: the cone's half-angles about the two axes across `axis`, and the twist range. Hinge: the
     // range (twistMin <= 0 <= twistMax), from the pose it is made in.

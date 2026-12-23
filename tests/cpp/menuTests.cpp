@@ -1,6 +1,6 @@
 // Menus (src/systems/menu.h) and the loading screen (src/systems/loadingScreen.h): options, actions reaching the game,
-// the stack of menus and back, Escape in each mode, and the screen shown while a scene loads. The pause menu's own tests
-// are in pauseMenuTests.cpp; the Lua side is in tests/lua/menu.lua.
+// the stack of menus and back, Escape in each mode, and the screen shown while a scene loads. The pause menu's own
+// tests are in pauseMenuTests.cpp; the Lua side is in tests/lua/menu.lua.
 
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
@@ -90,13 +90,14 @@ TEST_CASE(menu_missing_document) {
   });
 }
 
-// action('name') reaches the game: Lua's onMenuAction(menu, name), and the C++ callback; the pause menu's too (with the name
-// "pause"); onMenuOpened and onMenuClosed with the name
+// action('name') reaches the game: Lua's onMenuAction(menu, name), and the C++ callback; the pause menu's too (with the
+// name "pause"); onMenuOpened and onMenuClosed with the name
 TEST_CASE(menu_actions_and_callbacks) {
   CHECK(engine.scripts().runGameScript(EngineConfig::resolvePath(kGameScript)));
   auto actions = std::make_shared<std::string>();
   auto events = std::make_shared<std::string>();
-  engine.ui().onMenuAction([actions](const std::string &menu, const std::string &name) { *actions += menu + ":" + name + ";"; });
+  engine.ui().onMenuAction(
+      [actions](const std::string &menu, const std::string &name) { *actions += menu + ":" + name + ";"; });
   engine.ui().onMenuOpened([events](const std::string &menu) { *events += "+" + menu; });
   engine.ui().onMenuClosed([events](const std::string &menu) { *events += "-" + menu; });
   Menu *menu = &engine.ui().menu(kMain); // named after the file: menu_main
@@ -146,12 +147,12 @@ TEST_CASE(menu_stack_and_back) {
     Menu *options = game->menus().find("menu_options");
     CHECK(options != nullptr);
     CHECK(options && options->isOpen());
-    CHECK(main->isOpen()); // still on the stack...
+    CHECK(main->isOpen());                     // still on the stack...
     CHECK(!documentShown(*game, "main_play")); // ...but out of sight
     CHECK(documentShown(*game, "options_screen"));
     CHECK_EQ(game->menus().topName(), std::string("menu_options"));
     CHECK(game->getState(Toggle::Paused)); // the one below pauses; the one on top leaves it alone
-    click(*game, "options_action"); // no game script here: nothing to call, and no failure
+    click(*game, "options_action");        // no game script here: nothing to call, and no failure
   });
   steps.step(2, [game] {
     click(*game, "options_back"); // back() on the first screen closes it

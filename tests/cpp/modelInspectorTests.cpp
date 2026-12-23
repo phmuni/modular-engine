@@ -141,8 +141,8 @@ TEST_CASE(model_inspector_material_file_edits_are_undone) {
   show(steps, engine, second, "undo-second");
   pressAnd(steps, ofPart({std::string("Unlit")}), [=] { CHECK(unlit(second) && !unlit(first)); });
   history("Undo", [=] { CHECK(!unlit(second) && !unlit(first)); }); // the second file's edit alone
-  history("Undo", [=] { CHECK(unlit(first)); });                     // the revert: the change is back
-  history("Undo", [=] { CHECK(!unlit(first)); });                    // the first edit
+  history("Undo", [=] { CHECK(unlit(first)); });                    // the revert: the change is back
+  history("Undo", [=] { CHECK(!unlit(first)); });                   // the first edit
   history("Redo", [=, &engine] {
     CHECK(unlit(first) && !unlit(second));
     engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false);

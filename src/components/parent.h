@@ -21,7 +21,7 @@ struct AttachOptions {
   glm::vec3 offset{0.0f};   // relative to the bone
   glm::vec3 rotation{0.0f}; // degrees, Y-X-Z
   std::optional<glm::vec3> scale;
-  bool keepWorld = false;   // true: keep its current place in the world instead of snapping to the bone
+  bool keepWorld = false; // true: keep its current place in the world instead of snapping to the bone
 };
 
 struct Parent {

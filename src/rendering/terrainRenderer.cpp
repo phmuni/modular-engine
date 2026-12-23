@@ -71,7 +71,8 @@ void TerrainRenderer::makeGrid() {
   glBindVertexArray(m_vao);
   glGenBuffers(1, &m_vertices);
   glBindBuffer(GL_ARRAY_BUFFER, m_vertices);
-  glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(glm::vec3)), vertices.data(), GL_STATIC_DRAW);
+  glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(glm::vec3)), vertices.data(),
+               GL_STATIC_DRAW);
   glEnableVertexAttribArray(0);
   glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), nullptr);
   glGenBuffers(1, &m_indices);
@@ -100,10 +101,12 @@ void TerrainRenderer::uploadData(Ground &ground, const Terrain &terrain) {
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
   glPixelStorei(GL_UNPACK_ROW_LENGTH, data.samples);
   glBindTexture(GL_TEXTURE_2D, ground.heights);
-  glTexSubImage2D(GL_TEXTURE_2D, 0, area.x, area.y, width, height, GL_RED, GL_UNSIGNED_SHORT, &data.heights[data.at(area.x, area.y)]);
+  glTexSubImage2D(GL_TEXTURE_2D, 0, area.x, area.y, width, height, GL_RED, GL_UNSIGNED_SHORT,
+                  &data.heights[data.at(area.x, area.y)]);
   glGenerateMipmap(GL_TEXTURE_2D);
   glBindTexture(GL_TEXTURE_2D, ground.weights);
-  glTexSubImage2D(GL_TEXTURE_2D, 0, area.x, area.y, width, height, GL_RGBA, GL_UNSIGNED_BYTE, &data.weights[data.at(area.x, area.y)]);
+  glTexSubImage2D(GL_TEXTURE_2D, 0, area.x, area.y, width, height, GL_RGBA, GL_UNSIGNED_BYTE,
+                  &data.weights[data.at(area.x, area.y)]);
   glGenerateMipmap(GL_TEXTURE_2D);
   glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
   glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
@@ -132,7 +135,8 @@ void TerrainRenderer::uploadData(Ground &ground, const Terrain &terrain) {
         } else {
           for (int child = 0; child < 4; ++child) {
             const glm::u16vec2 &of =
-                ground.bounds[static_cast<size_t>(level) - 1][static_cast<size_t>(z * 2 + (child >> 1)) * side * 2 + x * 2 + (child & 1)];
+                ground.bounds[static_cast<size_t>(level) - 1]
+                             [static_cast<size_t>(z * 2 + (child >> 1)) * side * 2 + x * 2 + (child & 1)];
             range = glm::u16vec2(std::min(range.x, of.x), std::max(range.y, of.y));
           }
         }
@@ -258,8 +262,8 @@ void TerrainRenderer::draw(Shader &shader, Renderer &renderer, ComponentManager 
     const Ground &ground = each.second;
     const Terrain *terrain = componentManager.tryGet<Terrain>(entity);
     const Transform *transform = componentManager.tryGet<Transform>(entity);
-    if (!terrain || !transform || !terrain->data || !ground.heights || ground.bounds.empty() || !(terrain->size > 0.0f) ||
-        componentManager.has<Hidden>(entity))
+    if (!terrain || !transform || !terrain->data || !ground.heights || ground.bounds.empty() ||
+        !(terrain->size > 0.0f) || componentManager.has<Hidden>(entity))
       continue;
     const glm::vec3 corner = transform->position - glm::vec3(terrain->size * 0.5f, 0.0f, terrain->size * 0.5f);
     const float spacing = terrain->size / static_cast<float>(ground.samples - 1);
@@ -301,7 +305,8 @@ void TerrainRenderer::draw(Shader &shader, Renderer &renderer, ComponentManager 
 
     shader.setVec4("terrainPlace", glm::vec4(corner, spacing));
     shader.setVec4("terrainEye", glm::vec4(view.eye.x, away, view.eye.z, reach * 0.5f));
-    shader.setVec3("terrainShape", glm::vec3(terrain->height, static_cast<float>(ground.samples), static_cast<float>(last)));
+    shader.setVec3("terrainShape",
+                   glm::vec3(terrain->height, static_cast<float>(ground.samples), static_cast<float>(last)));
     shader.setTex("terrainHeights", ground.heights, 0);
     if (!depthOnly) {
       glm::vec4 colors[Terrain::kLayers];

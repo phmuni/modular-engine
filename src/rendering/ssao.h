@@ -10,8 +10,8 @@
 // At half resolution no pass is of the full size, the depth prepass included (unless something else needs it whole):
 // on a tile-based GPU a full-size pass costs a good part of a millisecond whatever it draws.
 //
-// There are two ways to compute it (AoMethod): SSAO, which counts how many points around are behind something, and GTAO,
-// which measures how high the geometry around rises. Everything else is the same for both.
+// There are two ways to compute it (AoMethod): SSAO, which counts how many points around are behind something, and
+// GTAO, which measures how high the geometry around rises. Everything else is the same for both.
 
 #include "rendering/resources/shader.h"
 #include <glad/glad.h>

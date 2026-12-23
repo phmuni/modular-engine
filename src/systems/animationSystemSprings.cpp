@@ -323,8 +323,8 @@ void AnimationSystem::applySpringBones(const PoseJob &job, std::vector<NodePose>
 
   const glm::mat4 &world = job.world;
   const glm::vec3 entityPos(world[3]);
-  const float entityScale = std::max({glm::length(glm::vec3(world[0])), glm::length(glm::vec3(world[1])),
-                                      glm::length(glm::vec3(world[2])), 1e-4f});
+  const float entityScale = std::max(
+      {glm::length(glm::vec3(world[0])), glm::length(glm::vec3(world[1])), glm::length(glm::vec3(world[2])), 1e-4f});
 
   const glm::vec3 moved = entityPos - state.lastEntityPos;
   const bool teleported = state.initialized && glm::dot(moved, moved) > kTeleportDistance2;
@@ -379,9 +379,8 @@ void AnimationSystem::applySpringBones(const PoseJob &job, std::vector<NodePose>
         if (col.bone < 0 || static_cast<size_t>(col.bone) >= scratch.globals.size())
           continue;
         const glm::mat4 boneWorld = SkeletonPose::detail::affineProduct(world, scratch.globals[col.bone]);
-        scratch.springColliders.push_back(
-            {glm::vec3(boneWorld * glm::vec4(col.offset, 1.0f)), glm::vec3(boneWorld * glm::vec4(col.tail, 1.0f)),
-             col.radius * entityScale});
+        scratch.springColliders.push_back({glm::vec3(boneWorld * glm::vec4(col.offset, 1.0f)),
+                                           glm::vec3(boneWorld * glm::vec4(col.tail, 1.0f)), col.radius * entityScale});
       }
 
       // World-space transforms of simulated nodes (scratch.animated reused as worldSimGlobals)
@@ -508,8 +507,8 @@ void AnimationSystem::springBoneDebug(Entity entity, std::vector<SpringDebugSegm
     return;
 
   const glm::mat4 world = TransformSystem::calculateModelMatrix(*transform);
-  const float entityScale = std::max({glm::length(glm::vec3(world[0])), glm::length(glm::vec3(world[1])),
-                                      glm::length(glm::vec3(world[2])), 1e-4f});
+  const float entityScale = std::max(
+      {glm::length(glm::vec3(world[0])), glm::length(glm::vec3(world[1])), glm::length(glm::vec3(world[2])), 1e-4f});
 
   for (const SpringState::Chain &chain : state.chains) {
     for (const SpringState::Node &node : chain.nodes) {
@@ -522,9 +521,9 @@ void AnimationSystem::springBoneDebug(Entity entity, std::vector<SpringDebugSegm
           tail = glm::vec3(childWorld[3]);
         } else {
           const int parent = state.animation->skeleton.nodes[node.node].parent;
-          const glm::vec3 parentPos =
-              parent >= 0 ? glm::vec3(SkeletonPose::detail::affineProduct(world, (*globals)[parent])[3])
-                          : glm::vec3(world[3]);
+          const glm::vec3 parentPos = parent >= 0
+                                          ? glm::vec3(SkeletonPose::detail::affineProduct(world, (*globals)[parent])[3])
+                                          : glm::vec3(world[3]);
           tail = head + (head - parentPos);
         }
       }

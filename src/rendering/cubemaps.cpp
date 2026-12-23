@@ -3,11 +3,11 @@
 
 #include "rendering/cubemaps.h"
 
-#include "rendering/resources/pixelUpload.h"
 #include "components/hidden.h"
 #include "components/transform.h"
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
+#include "rendering/resources/pixelUpload.h"
 #include <algorithm>
 #include <chrono>
 #include <cstring>
@@ -412,8 +412,8 @@ void Cubemaps::uploadSkySlot(GLuint array, int irrLayer, int refLayer, const std
     for (int face = 0; face < 6; ++face) {
       glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_CUBE_MAP_POSITIVE_X + face,
                              reflections, level);
-      glCopyTexSubImage3D(GL_TEXTURE_CUBE_MAP_ARRAY, level, 0, 0, refLayer * 6 + face, 0, 0,
-                          levelSize(level), levelSize(level));
+      glCopyTexSubImage3D(GL_TEXTURE_CUBE_MAP_ARRAY, level, 0, 0, refLayer * 6 + face, 0, 0, levelSize(level),
+                          levelSize(level));
     }
   glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(previousRead));
   glDeleteFramebuffers(1, &source);
@@ -555,7 +555,8 @@ void Cubemaps::changeArray(size_t count, bool needed) {
   if (m_array)
     uploadSkies(m_array, m_uploadedSkyRevision, m_uploadedSkyBRevision);
   // (the array that was bound may be the one that is gone)
-  glBindTexture(GL_TEXTURE_CUBE_MAP_ARRAY, glIsTexture(static_cast<GLuint>(previous)) ? static_cast<GLuint>(previous) : 0);
+  glBindTexture(GL_TEXTURE_CUBE_MAP_ARRAY,
+                glIsTexture(static_cast<GLuint>(previous)) ? static_cast<GLuint>(previous) : 0);
 }
 
 void Cubemaps::updateActive() {
@@ -620,7 +621,8 @@ void Cubemaps::apply(const Shader &shader, uint32_t selection) const {
     centers[count] = slot.center;
     lows[count] = slot.lo;
     highs[count] = slot.hi;
-    info[count] = glm::vec4(slot.blend, slot.intensity, static_cast<float>(m_active[index].layer + kFirstProbeLayer), slot.boxProjection ? 1.0f : 0.0f);
+    info[count] = glm::vec4(slot.blend, slot.intensity, static_cast<float>(m_active[index].layer + kFirstProbeLayer),
+                            slot.boxProjection ? 1.0f : 0.0f);
     for (int c = 0; c < 9; ++c)
       harmonics[count * 9 + c] = slot.data.sh[c];
     ++count;

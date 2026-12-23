@@ -5,22 +5,22 @@
 
 enum class LightType { Directional, Point, Spot };
 
-// What a bake (Engine::bakeLighting) does with the light. Realtime: nothing, it only shines as the game runs. Mixed: its
-// direct light and shadows stay real time, and the light it bounces off the static models is baked into the light
-// probe volumes and lightmaps. Baked: all of it is baked, direct light and shadows too, and it costs nothing as the game
-// runs; nothing that moves casts a shadow from it, and it needs the scene to have a Lightmap (components/lightmap.h).
-// Until it is baked, a light of either kind looks like a real-time one.
+// What a bake (Engine::bakeLighting) does with the light. Realtime: nothing, it only shines as the game runs. Mixed:
+// its direct light and shadows stay real time, and the light it bounces off the static models is baked into the light
+// probe volumes and lightmaps. Baked: all of it is baked, direct light and shadows too, and it costs nothing as the
+// game runs; nothing that moves casts a shadow from it, and it needs the scene to have a Lightmap
+// (components/lightmap.h). Until it is baked, a light of either kind looks like a real-time one.
 enum class LightMode { Realtime, Mixed, Baked };
 
-// How the light's brightness changes by itself. Torch: a flame's trembling. Pulse: up and down, once a second. Faulty: on,
-// with fits of going off and on. Script: not by itself; the game changes it, through `dimmer`.
-// A bake keeps the light of a mixed or baked light with any of these but None apart, so that what it bounces (and all of
-// it, when baked) follows; a light with None keeps its bounce whatever its dimmer says.
+// How the light's brightness changes by itself. Torch: a flame's trembling. Pulse: up and down, once a second. Faulty:
+// on, with fits of going off and on. Script: not by itself; the game changes it, through `dimmer`. A bake keeps the
+// light of a mixed or baked light with any of these but None apart, so that what it bounces (and all of it, when baked)
+// follows; a light with None keeps its bounce whatever its dimmer says.
 enum class LightFlicker { None, Torch, Pulse, Faulty, Script };
 
-// Like Unity's, Godot's and Unreal's lights, it is placed and aimed by its entity: `position` and `direction` are LOCAL,
-// relative to the entity's Transform, so turning the entity (or a parent it follows) turns the light. World direction =
-// R * direction and world position = Transform.position + R * position, with R the Transform's rotation
+// Like Unity's, Godot's and Unreal's lights, it is placed and aimed by its entity: `position` and `direction` are
+// LOCAL, relative to the entity's Transform, so turning the entity (or a parent it follows) turns the light. World
+// direction = R * direction and world position = Transform.position + R * position, with R the Transform's rotation
 // (see LightSystem::worldDirection and worldPosition). A spot light on a child entity is a headlight or a torch.
 // Light colors are authored in sRGB; there is no per-light ambient (the fill comes from the sky, see Skybox, and the
 // scene's ambient: Engine::setAmbient).
@@ -31,8 +31,8 @@ struct Light {
   glm::vec3 color{1.0f, 1.0f, 1.0f};
   float intensity = 1.0f;
   // Point and spot lights: how far the light reaches, in world units. Its brightness falls off like the inverse square
-  // of the distance (softened near the light: a core 1/25 of the range wide) and is windowed to exactly 0 at `range` (see lightAttenuation in
-  // clusteredLights.h). Directional lights ignore it.
+  // of the distance (softened near the light: a core 1/25 of the range wide) and is windowed to exactly 0 at `range`
+  // (see lightAttenuation in clusteredLights.h). Directional lights ignore it.
   float range = 25.0f;
   float cutOff = glm::cos(glm::radians(12.5f));
   float outerCutOff = glm::cos(glm::radians(17.5f));
@@ -46,7 +46,7 @@ struct Light {
   float flickerSpeed = 1.0f;
   float flickerAmount = 0.4f; // how much of the light it takes away at most, from 0 to 1
   float dimmer = 1.0f;        // times the intensity; 0 is off. For the game to change (the intensity is what is baked)
-  float shadowRange = 25.0f; // world units; nothing beyond it casts or receives this light's shadow
+  float shadowRange = 25.0f;  // world units; nothing beyond it casts or receives this light's shadow
 
   Light() = default;
 

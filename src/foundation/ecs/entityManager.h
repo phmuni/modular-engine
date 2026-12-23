@@ -63,11 +63,10 @@ struct AreaEnvironment {
            overrideAmbient == o.overrideAmbient && ambientColor == o.ambientColor &&
            ambientIntensity == o.ambientIntensity && environmentIntensity == o.environmentIntensity &&
            overrideFog == o.overrideFog && fogEnabled == o.fogEnabled && fogMode == o.fogMode &&
-           fogColor == o.fogColor && fogStart == o.fogStart && fogFinish == o.fogFinish &&
-           fogDensity == o.fogDensity && overrideSun == o.overrideSun && sunColor == o.sunColor &&
-           sunIntensity == o.sunIntensity && sunDirection == o.sunDirection && sunShadows == o.sunShadows &&
-           overrideMusic == o.overrideMusic && music == o.music && musicVolume == o.musicVolume &&
-           musicFade == o.musicFade;
+           fogColor == o.fogColor && fogStart == o.fogStart && fogFinish == o.fogFinish && fogDensity == o.fogDensity &&
+           overrideSun == o.overrideSun && sunColor == o.sunColor && sunIntensity == o.sunIntensity &&
+           sunDirection == o.sunDirection && sunShadows == o.sunShadows && overrideMusic == o.overrideMusic &&
+           music == o.music && musicVolume == o.musicVolume && musicFade == o.musicFade;
   }
   bool operator!=(const AreaEnvironment &o) const { return !(*this == o); }
 };
@@ -166,7 +165,7 @@ public:
   int findSceneByKey(const std::string &key) const;    // place scenes only (-1 if not open)
   int findAnySceneByKey(const std::string &key) const; // place scenes and Game layer (-1 if not open)
   int activeScene() const { return m_activeScene; }
-  void setActiveScene(int id); // ignored if not an open place scene
+  void setActiveScene(int id);                      // ignored if not an open place scene
   int openScene(std::string path, std::string key); // makes it the active one when it is the first
   void setScenePath(int id, std::string path, std::string key);
   void setSceneWorld(int id, SceneWorld world); // ignored if not open

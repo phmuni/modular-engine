@@ -30,7 +30,7 @@ void addRibbon(const Trail &trail, std::vector<ParticleVertex> &out) {
   const std::vector<TrailPoint> &points = trail.points;
   const float lifetime = std::max(trail.lifetime, 1e-3f);
   // `size` carries how far across the edge the vertex is: 0 at its start, 1 at its tip
-  auto vertices = [&](const glm::vec3 &start, const glm::vec3 &tip, float age, ParticleVertex (&pair)[2]) {
+  auto vertices = [&](const glm::vec3 &start, const glm::vec3 &tip, float age, ParticleVertex(&pair)[2]) {
     const glm::vec4 color = glm::mix(trail.startColor, trail.endColor, glm::clamp(age / lifetime, 0.0f, 1.0f));
     pair[0] = {start, color, 0.0f};
     pair[1] = {tip, color, 1.0f};
@@ -45,8 +45,8 @@ void addRibbon(const Trail &trail, std::vector<ParticleVertex> &out) {
     vertices(from.start, from.tip, from.age, last);
     for (int piece = 1; piece <= kSmooth; ++piece) {
       const float t = static_cast<float>(piece) / kSmooth;
-      vertices(curve(before.start, from.start, to.start, after.start, t), curve(before.tip, from.tip, to.tip, after.tip, t),
-               glm::mix(from.age, to.age, t), next);
+      vertices(curve(before.start, from.start, to.start, after.start, t),
+               curve(before.tip, from.tip, to.tip, after.tip, t), glm::mix(from.age, to.age, t), next);
       out.insert(out.end(), {last[0], last[1], next[1], last[0], next[1], next[0]});
       std::copy(std::begin(next), std::end(next), std::begin(last));
     }
@@ -66,7 +66,9 @@ void TrailSystem::update(float deltaTime) {
     while (over < trail.points.size() && trail.points[over].age >= lifetime)
       ++over;
     const bool all = over == trail.points.size();
-    trail.points.erase(trail.points.begin(), trail.points.begin() + static_cast<std::ptrdiff_t>(all ? over : over > 0 ? over - 1 : 0));
+    trail.points.erase(trail.points.begin(), trail.points.begin() + static_cast<std::ptrdiff_t>(all        ? over
+                                                                                                : over > 0 ? over - 1
+                                                                                                           : 0));
 
     const Transform *transform = m_componentManager.tryGet<Transform>(entity);
     if (!trail.active || !transform) {

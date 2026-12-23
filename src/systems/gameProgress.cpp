@@ -18,8 +18,11 @@ constexpr const char *kFormat = "keep-save";
 constexpr int kVersion = 1;
 
 nlohmann::json emptySlot() {
-  return {{"format", kFormat}, {"version", kVersion}, {"values", nlohmann::json::object()},
-          {"scenes", nlohmann::json::object()}, {"playTime", 0.0}};
+  return {{"format", kFormat},
+          {"version", kVersion},
+          {"values", nlohmann::json::object()},
+          {"scenes", nlohmann::json::object()},
+          {"playTime", 0.0}};
 }
 
 bool contains(const nlohmann::json &list, const std::string &id) {

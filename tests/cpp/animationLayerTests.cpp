@@ -88,8 +88,8 @@ float jointDistance(Engine &engine, Entity a, Entity b, const std::vector<std::s
   return most;
 }
 
-const std::vector<std::string> kLegs = {"hips", "upperleg.l", "lowerleg.l", "foot.l", "toes.l",
-                                        "upperleg.r", "lowerleg.r", "foot.r", "toes.r"};
+const std::vector<std::string> kLegs = {"hips",       "upperleg.l", "lowerleg.l", "foot.l", "toes.l",
+                                        "upperleg.r", "lowerleg.r", "foot.r",     "toes.r"};
 const std::vector<std::string> kArms = {"upperarm.l", "lowerarm.l", "hand.l", "upperarm.r", "lowerarm.r", "hand.r"};
 std::vector<std::string> allJoints(const MeshAnimation &animation) {
   std::vector<std::string> names;
@@ -244,11 +244,11 @@ TEST_CASE(layers_the_weight_can_come_from_a_parameter) {
 TEST_CASE(layers_an_additive_layer_adds_what_the_clip_does_beyond_its_first_frame) {
   GameEntity plain = engine.create("Plain", Desc(kKnight));
   plain.setAnimator(kBase);
-  GameEntity still = engine.create("Still", Desc(kKnight));   // the clip held on its first frame
+  GameEntity still = engine.create("Still", Desc(kKnight)); // the clip held on its first frame
   still.setAnimator(kDir + "knight_additive.json");
   GameEntity playing = engine.create("Playing", Desc(kKnight));
   playing.setAnimator(kDir + "knight_additive.json");
-  GameEntity off = engine.create("Off", Desc(kKnight));       // weight 0
+  GameEntity off = engine.create("Off", Desc(kKnight)); // weight 0
   off.setAnimator(kDir + "knight_additive.json");
   off.setParam("w", 0.0f);
   GameEntity against = engine.create("Against", Desc(kKnight)); // a reference clip of its own
@@ -332,8 +332,7 @@ TEST_CASE(layers_fades_do_not_make_the_pose_jump) {
       if (frame == 30)
         c.trigger("dodge");
       if (frame == 31)
-        *firstFrame = jointDistance(engine, c.id(), scenarios[4].entity.id(),
-                                    allJoints(animationOf(engine, c.id())));
+        *firstFrame = jointDistance(engine, c.id(), scenarios[4].entity.id(), allJoints(animationOf(engine, c.id())));
       // d: ...and that crossfade is interrupted by another
       if (frame == 30)
         d.trigger("dodge");
@@ -378,10 +377,8 @@ TEST_CASE(layers_a_crossfade_fades_out_a_blend_whole_with_its_own_speed) {
 
 TEST_CASE(layers_a_trigger_two_layers_wait_for_reaches_both_and_is_used_up_once) {
   auto changes = std::make_shared<std::vector<std::string>>();
-  engine.onAnimationStateChanged(
-      [changes](const GameEntity &, const std::string &, const std::string &to, const std::string &layer) {
-        changes->push_back(layer + ">" + to);
-      });
+  engine.onAnimationStateChanged([changes](const GameEntity &, const std::string &, const std::string &to,
+                                           const std::string &layer) { changes->push_back(layer + ">" + to); });
   GameEntity entity = engine.create("Knight", Desc(kKnight));
   entity.setAnimator(kDir + "knight_shared_trigger.json");
   steps.step(3, [entity]() mutable { entity.trigger("go"); });
@@ -408,21 +405,24 @@ bool mentions(const std::string &error, const std::string &part) { return error.
 } // namespace
 
 TEST_CASE(layers_files_with_a_mistake_in_a_layer_are_refused_with_the_reason) {
-  const std::string base = R"("params": {"w": "float", "flag": "bool", "t": "trigger"}, "states": [{"name": "a", "clip": "Idle"}],)";
+  const std::string base =
+      R"("params": {"w": "float", "flag": "bool", "t": "trigger"}, "states": [{"name": "a", "clip": "Idle"}],)";
   auto layer = [&](const std::string &layerBody) { return "{" + base + R"("layers": [)" + layerBody + "]}"; };
   std::string error;
 
   // A file that is right, with every part a layer has
   CHECK(parses(layer(R"({"name": "up", "mask": {"spine": 0.5}, "weight": "w", "additive": true, "default": "none",
       "states": [{"name": "none"}, {"name": "x", "clip": "Idle", "reference": "Walking_A"}],
-      "transitions": [{"from": "none", "to": "x", "when": [{"param": "t"}]}]})"), error));
+      "transitions": [{"from": "none", "to": "x", "when": [{"param": "t"}]}]})"),
+               error));
   CHECK(parses("{" + base + R"("states2": 1})", error)); // no layers at all is as it always was
 
   CHECK(!parses(layer(R"({"name": "up", "weight": "nope", "states": [{"name": "n"}]})"), error));
   CHECK(mentions(error, "nope"));
   CHECK(!parses(layer(R"({"name": "up", "weight": "flag", "states": [{"name": "n"}]})"), error));
   CHECK(mentions(error, "float parameter"));
-  CHECK(!parses(layer(R"({"name": "up", "states": [{"name": "n"}]}, {"name": "up", "states": [{"name": "n"}]})"), error));
+  CHECK(
+      !parses(layer(R"({"name": "up", "states": [{"name": "n"}]}, {"name": "up", "states": [{"name": "n"}]})"), error));
   CHECK(mentions(error, "two layers"));
   CHECK(!parses(layer(R"({"name": "base", "states": [{"name": "n"}]})"), error));
   CHECK(mentions(error, "base"));
@@ -436,7 +436,8 @@ TEST_CASE(layers_files_with_a_mistake_in_a_layer_are_refused_with_the_reason) {
   CHECK(mentions(error, "neither"));
   // A transition stays within its layer: the state of another is no state there
   CHECK(!parses(layer(R"({"name": "one", "states": [{"name": "n"}, {"name": "m", "clip": "Idle"}]},
-                         {"name": "two", "states": [{"name": "k"}], "transitions": [{"from": "k", "to": "m"}]})"), error));
+                         {"name": "two", "states": [{"name": "k"}], "transitions": [{"from": "k", "to": "m"}]})"),
+                error));
   CHECK(mentions(error, "\"m\""));
   CHECK(mentions(error, "layer \"two\""));
   // ...and so is one of the base's
@@ -670,9 +671,9 @@ TEST_CASE(knight_example_moves_attacks_and_blocks_input) {
   });
 }
 
-// The sword only hurts while the swing's damage window is open (animation events), and only what the blade passes through
-// (the Hitbox on "Knight Sword", sweeping from bone handslot.r): the training dummy of the example scene flinches once
-// per swing that reaches it, falls after three and gets up again
+// The sword only hurts while the swing's damage window is open (animation events), and only what the blade passes
+// through (the Hitbox on "Knight Sword", sweeping from bone handslot.r): the training dummy of the example scene
+// flinches once per swing that reaches it, falls after three and gets up again
 TEST_CASE(knight_example_hits_the_training_dummy_once_per_swing_input) {
   auto key = [](SDL_Scancode scancode, bool down) {
     SDL_Event event{};
@@ -695,11 +696,11 @@ TEST_CASE(knight_example_hits_the_training_dummy_once_per_swing_input) {
   // What the dummy's hit layer did, and the windows the knight's sword opened and closed
   auto flinches = std::make_shared<int>(0);
   auto windows = std::make_shared<std::string>();
-  engine.onAnimationStateChanged([flinches](const GameEntity &entity, const std::string &, const std::string &to,
-                                            const std::string &layer) {
-    if (entity.name() == "Dummy Model" && layer == "hit" && to == "flinch")
-      ++*flinches;
-  });
+  engine.onAnimationStateChanged(
+      [flinches](const GameEntity &entity, const std::string &, const std::string &to, const std::string &layer) {
+        if (entity.name() == "Dummy Model" && layer == "hit" && to == "flinch")
+          ++*flinches;
+      });
   engine.onAnimationEvent([windows](const GameEntity &entity, const AnimationEvent &event) {
     if (entity.name() == "Knight Model" && event.name == "damage")
       *windows += event.phase == AnimationEvent::Phase::Begin ? "b" : "e";

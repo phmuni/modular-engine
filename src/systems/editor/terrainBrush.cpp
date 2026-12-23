@@ -56,7 +56,8 @@ bool apply(TerrainData &data, const Dab &dab) {
         float sum = 0.0f;
         for (int dz = -2; dz <= 2; ++dz)
           for (int dx = -2; dx <= 2; ++dx)
-            sum += data.heights[data.at(std::clamp(x + dx, 0, data.samples - 1), std::clamp(z + dz, 0, data.samples - 1))];
+            sum +=
+                data.heights[data.at(std::clamp(x + dx, 0, data.samples - 1), std::clamp(z + dz, 0, data.samples - 1))];
         smooth.push_back(sum / 25.0f);
       }
 
@@ -79,11 +80,20 @@ bool apply(TerrainData &data, const Dab &dab) {
       const float was = data.heights[at];
       float wanted = was;
       switch (dab.tool) {
-      case Tool::Raise: wanted = was + felt; break;
-      case Tool::Lower: wanted = was - felt; break;
-      case Tool::Smooth: wanted = glm::mix(was, smooth[static_cast<size_t>(z - area.y) * width + x - area.x], felt); break;
-      case Tool::Flatten: wanted = glm::mix(was, dab.target, felt); break;
-      default: break;
+      case Tool::Raise:
+        wanted = was + felt;
+        break;
+      case Tool::Lower:
+        wanted = was - felt;
+        break;
+      case Tool::Smooth:
+        wanted = glm::mix(was, smooth[static_cast<size_t>(z - area.y) * width + x - area.x], felt);
+        break;
+      case Tool::Flatten:
+        wanted = glm::mix(was, dab.target, felt);
+        break;
+      default:
+        break;
       }
       const uint16_t now = toHeight(wanted);
       changed = changed || now != data.heights[at];

@@ -138,7 +138,7 @@ TEST_CASE(unlit_black_sphere_is_black_under_a_light) {
     if (shots->size() < 3)
       return;
     const auto &s = *shots;
-    CHECK(s[0].x + s[0].y + s[0].z > 60.0f); // the control: a lit white sphere is bright
+    CHECK(s[0].x + s[0].y + s[0].z > 60.0f);                // the control: a lit white sphere is bright
     CHECK(s[2].x < 1.0f && s[2].y < 1.0f && s[2].z < 1.0f); // the unlit black one is black
     CHECK(engine.find("Ball").valid());
     if (engine.find("Ball").valid())

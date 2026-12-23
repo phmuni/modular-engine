@@ -1,6 +1,6 @@
-// Impostors: the map of directions, far models drawn as pictures that look like them (from several sides, above too, and
-// in the dark), which models are (Auto by how many triangles there are to save, Yes, No, skinned, see-through, near), and
-// what scenes keep.
+// Impostors: the map of directions, far models drawn as pictures that look like them (from several sides, above too,
+// and in the dark), which models are (Auto by how many triangles there are to save, Yes, No, skinned, see-through,
+// near), and what scenes keep.
 
 #include "components/camera.h"
 #include "components/hidden.h"
@@ -57,10 +57,9 @@ void addSun(Engine &engine, const glm::vec3 &direction) {
 
 // How far a model of this mesh and scale is when it is `pixels` across
 float distanceForPixels(Engine &engine, const GameEntity &entity, float pixels) {
-  const Mesh &mesh =
-      engine.getSystemManager().getSystem<ResourceSystem>().getMesh(modelOf(engine, entity).meshHandle);
-  const float pixelsPerUnit = 0.5f * static_cast<float>(renderOf(engine).getRenderer().getRenderHeight()) /
-                              std::tan(glm::radians(30.0f));
+  const Mesh &mesh = engine.getSystemManager().getSystem<ResourceSystem>().getMesh(modelOf(engine, entity).meshHandle);
+  const float pixelsPerUnit =
+      0.5f * static_cast<float>(renderOf(engine).getRenderer().getRenderHeight()) / std::tan(glm::radians(30.0f));
   return 2.0f * mesh.getBoundsRadius() * engine.get<Transform>(entity.id()).scale.x * pixelsPerUnit / pixels;
 }
 
@@ -144,7 +143,8 @@ TEST_CASE(impostor_directions_and_places_on_the_map_agree) {
   CHECK_NEAR(below.y, level.y, 1e-4f);
 }
 
-// A model turned, tilted, stretched and off the origin, seen from around it: its impostor covers what it covers, in its colors
+// A model turned, tilted, stretched and off the origin, seen from around it: its impostor covers what it covers, in its
+// colors
 TEST_CASE(impostor_looks_like_the_model_from_every_side) {
   auto ship = std::make_shared<GameEntity>();
   auto images = std::make_shared<std::vector<Image>>(2);
@@ -158,7 +158,8 @@ TEST_CASE(impostor_looks_like_the_model_from_every_side) {
     transform.scale = glm::vec3(1.0f, 1.4f, 1.2f);
     modelOf(engine, *ship).impostor = ImpostorMode::Yes;
   });
-  const glm::vec3 sides[] = {{0, 0.15f, 1}, {1, 0.4f, 0.3f}, {-0.6f, 1.0f, -0.5f}, {0.1f, 1.0f, 0.05f}, {-1, 0.0f, 0.2f}};
+  const glm::vec3 sides[] = {
+      {0, 0.15f, 1}, {1, 0.4f, 0.3f}, {-0.6f, 1.0f, -0.5f}, {0.1f, 1.0f, 0.05f}, {-1, 0.0f, 0.2f}};
   for (const glm::vec3 &side : sides) {
     steps.step(2, [&engine, ship, side]() {
       const float distance = distanceForPixels(engine, *ship, 55.0f); // 77 with its stretch: the limit is 86
@@ -302,8 +303,9 @@ TEST_CASE(impostor_follows_a_change_of_material) {
   });
 }
 
-// The kinds were once told apart by this hash of the mesh and the materials, which two of them could share: the second got
-// no pictures, and crashed the engine when the first one's materials were gone (an area streamed out). Each has its own.
+// The kinds were once told apart by this hash of the mesh and the materials, which two of them could share: the second
+// got no pictures, and crashed the engine when the first one's materials were gone (an area streamed out). Each has its
+// own.
 TEST_CASE(impostor_kinds_that_hash_the_same_are_told_apart) {
   auto ball = std::make_shared<GameEntity>(), can = std::make_shared<GameEntity>();
   steps.step(0, [&engine, ball, can]() {

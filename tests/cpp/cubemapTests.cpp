@@ -77,8 +77,8 @@ GameEntity makeWhiteBall(Engine &engine) {
 }
 
 // A probe whose box covers the room (a little past its walls), looking from above the ball
-GameEntity makeProbe(Engine &engine, const glm::vec3 &position = glm::vec3(0, 5, 4), const glm::vec3 &size = glm::vec3(26, 12, 26),
-                     float blend = 1.0f) {
+GameEntity makeProbe(Engine &engine, const glm::vec3 &position = glm::vec3(0, 5, 4),
+                     const glm::vec3 &size = glm::vec3(26, 12, 26), float blend = 1.0f) {
   Entity probe = engine.entities().create("Probe").withTransform(position).withComponent<Cubemap>().build();
   Cubemap &component = engine.get<Cubemap>(probe);
   component.size = size;
@@ -128,7 +128,8 @@ TEST_CASE(cubemap_in_a_dark_room_darkens_a_metal_sphere) {
     CHECK(brightness(s[0]) > 120.0f);
     CHECK(brightness(s[1]) < brightness(s[0]) * 0.5f);
     CHECK(testing::isNear(s[2], s[0], 2.0f));
-    printf("[probe metal] no probe %.0f, probe %.0f, removed %.0f\n", brightness(s[0]), brightness(s[1]), brightness(s[2]));
+    printf("[probe metal] no probe %.0f, probe %.0f, removed %.0f\n", brightness(s[0]), brightness(s[1]),
+           brightness(s[2]));
   });
 }
 
@@ -400,12 +401,24 @@ TEST_CASE(spherical_harmonics_follow_the_environment) {
           const float u = 2.0f * (x + 0.5f) / size - 1.0f, v = 2.0f * (y + 0.5f) / size - 1.0f;
           glm::vec3 d;
           switch (face) {
-          case 0: d = glm::vec3(1, -v, -u); break;
-          case 1: d = glm::vec3(-1, -v, u); break;
-          case 2: d = glm::vec3(u, 1, v); break;
-          case 3: d = glm::vec3(u, -1, -v); break;
-          case 4: d = glm::vec3(u, -v, 1); break;
-          default: d = glm::vec3(-u, -v, -1); break;
+          case 0:
+            d = glm::vec3(1, -v, -u);
+            break;
+          case 1:
+            d = glm::vec3(-1, -v, u);
+            break;
+          case 2:
+            d = glm::vec3(u, 1, v);
+            break;
+          case 3:
+            d = glm::vec3(u, -1, -v);
+            break;
+          case 4:
+            d = glm::vec3(u, -v, 1);
+            break;
+          default:
+            d = glm::vec3(-u, -v, -1);
+            break;
           }
           faces[face][(static_cast<size_t>(y) * size + x) * 4] = radianceOf(glm::normalize(d));
         }

@@ -24,9 +24,9 @@ struct ModelHit {
 };
 
 struct SweepResult {
-  float fraction = 1.0f;    // of the move that can be made before touching (1: all of it)
-  Entity blocker = -1;      // what stops it, or -1
-  glm::vec3 normal{0.0f};   // the surface it touches, pointing back at the moving model
+  float fraction = 1.0f;  // of the move that can be made before touching (1: all of it)
+  Entity blocker = -1;    // what stops it, or -1
+  glm::vec3 normal{0.0f}; // the surface it touches, pointing back at the moving model
 };
 
 class ModelQueries {
@@ -45,8 +45,7 @@ public:
   // model's vertices against the other's triangles, both ways: exact for a corner or face meeting a face, the usual
   // contacts; two edges crossing (rare, with rotated boxes) can slip into each other a little.
   // Only surfaces met from outside stop it, so a model that starts inside another can move out of it.
-  SweepResult sweep(Entity moving, const Transform &from, const glm::vec3 &delta,
-                    const Filter &accept = nullptr) const;
+  SweepResult sweep(Entity moving, const Transform &from, const glm::vec3 &delta, const Filter &accept = nullptr) const;
 
   // Whether `moving`, placed at `pose`, has triangles crossing those of `other` (one inside the other without any
   // crossing does not count)

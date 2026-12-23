@@ -10,7 +10,8 @@
 #include <imgui/imgui.h>
 #include <iterator>
 
-ClipSharing::Options withBone(ClipSharing::Options options, const std::string &bone, const std::string &target, bool automatic) {
+ClipSharing::Options withBone(ClipSharing::Options options, const std::string &bone, const std::string &target,
+                              bool automatic) {
   if (automatic)
     options.bones.erase(bone);
   else {
@@ -64,9 +65,10 @@ void drawSharedClips(Engine &engine, Entity entity, const std::string &modelPath
     int found = 0;
     for (const ClipSharing::Bone &bone : shared.bones)
       found += bone.match != Match::None;
-    const bool open = ImGui::TreeNodeEx("##shared", ImGuiTreeNodeFlags_SpanAvailWidth, "+ %s (%d clips, %d of %d bones)",
-                                        shared.file.substr(shared.file.rfind('/') + 1).c_str(),
-                                        static_cast<int>(shared.clips.size()), found, static_cast<int>(shared.bones.size()));
+    const bool open =
+        ImGui::TreeNodeEx("##shared", ImGuiTreeNodeFlags_SpanAvailWidth, "+ %s (%d clips, %d of %d bones)",
+                          shared.file.substr(shared.file.rfind('/') + 1).c_str(), static_cast<int>(shared.clips.size()),
+                          found, static_cast<int>(shared.bones.size()));
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Open to see which bone of this model each of the file's is, and to correct them");
     if (ImGui::BeginPopupContextItem("##sharedMenu")) {
@@ -78,7 +80,8 @@ void drawSharedClips(Engine &engine, Entity entity, const std::string &modelPath
       if (ImGui::SmallButton("Remove its clips"))
         removed = shared.file;
       if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Takes these clips out of the model, and the file out of its .import.json (the file itself stays)");
+        ImGui::SetTooltip(
+            "Takes these clips out of the model, and the file out of its .import.json (the file itself stays)");
       if (ImGui::BeginTable("bones", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollY,
                             ImVec2(0.0f, ImGui::GetTextLineHeightWithSpacing() * 12.0f))) {
         ImGui::TableSetupScrollFreeze(0, 1);
@@ -119,8 +122,9 @@ void drawSharedClips(Engine &engine, Entity entity, const std::string &modelPath
           if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", bone.match == Match::Name   ? "Found by its name"
                                     : bone.match == Match::Role ? "Found by its part in the body"
-                                    : bone.match == Match::Map  ? "Chosen here (*)"
-                                                                : "Not in this model: what it does reaches the bones after it");
+                                    : bone.match == Match::Map
+                                        ? "Chosen here (*)"
+                                        : "Not in this model: what it does reaches the bones after it");
           ImGui::PopID();
         }
         ImGui::EndTable();

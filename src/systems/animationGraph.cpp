@@ -17,10 +17,10 @@ int AnimationGraph::StateSet::findState(const std::string &name) const {
 namespace {
 bool parseOp(const std::string &text, AnimationGraph::Op &op) {
   static const std::map<std::string, AnimationGraph::Op> ops = {
-      {">", AnimationGraph::Op::Greater},       {"<", AnimationGraph::Op::Less},
-      {">=", AnimationGraph::Op::GreaterEqual}, {"<=", AnimationGraph::Op::LessEqual},
-      {"==", AnimationGraph::Op::Equal},        {"!=", AnimationGraph::Op::NotEqual},
-      {"true", AnimationGraph::Op::IsTrue},     {"false", AnimationGraph::Op::IsFalse},
+      {">", AnimationGraph::Op::Greater},        {"<", AnimationGraph::Op::Less},
+      {">=", AnimationGraph::Op::GreaterEqual},  {"<=", AnimationGraph::Op::LessEqual},
+      {"==", AnimationGraph::Op::Equal},         {"!=", AnimationGraph::Op::NotEqual},
+      {"true", AnimationGraph::Op::IsTrue},      {"false", AnimationGraph::Op::IsFalse},
       {"trigger", AnimationGraph::Op::Triggered}};
   auto it = ops.find(text);
   if (it == ops.end())
@@ -127,8 +127,8 @@ bool parseStates(const json &list, const std::map<std::string, AnimationGraph::P
       state.blendParam = textOf(blend, "param");
       auto param = params.find(state.blendParam);
       if (param == params.end() || param->second.type != AnimationGraph::ParamType::Float) {
-        error = "state \"" + state.name + "\": the blend needs a float parameter, \"" + state.blendParam +
-                "\" is not one";
+        error =
+            "state \"" + state.name + "\": the blend needs a float parameter, \"" + state.blendParam + "\" is not one";
         return false;
       }
       if (!blend.contains("clips") || !blend["clips"].is_array() || blend["clips"].empty()) {
@@ -145,17 +145,16 @@ bool parseStates(const json &list, const std::map<std::string, AnimationGraph::P
         }
         state.blend.push_back(blendPoint);
       }
-      std::stable_sort(state.blend.begin(), state.blend.end(),
-                       [](const AnimationGraph::BlendPoint &a, const AnimationGraph::BlendPoint &b) {
-                         return a.at < b.at;
-                       });
+      std::stable_sort(
+          state.blend.begin(), state.blend.end(),
+          [](const AnimationGraph::BlendPoint &a, const AnimationGraph::BlendPoint &b) { return a.at < b.at; });
     } else if (item.contains("clip") && item["clip"].is_string()) {
       state.clip = item["clip"].get<std::string>();
     } else if (allowEmpty) {
       state.empty = true; // a layer's state that plays nothing
     } else {
-      error = "state \"" + state.name +
-              "\" has neither a \"clip\" nor a \"blend\" (only a layer's state may play nothing)";
+      error =
+          "state \"" + state.name + "\" has neither a \"clip\" nor a \"blend\" (only a layer's state may play nothing)";
       return false;
     }
     if (item.contains("events") && !parseEvents(item["events"], state, layer, error))

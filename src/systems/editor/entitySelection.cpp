@@ -22,6 +22,9 @@
 #include "systems/stateSystem.h"
 #include "systems/transformSystem.h"
 
+#include <ImGuizmo.h> // after imgui.h, which it does not include itself
+#include <RmlUi/Core/Context.h>
+#include <SDL3/SDL_clipboard.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -30,12 +33,9 @@
 #include <imgui/imgui.h>
 #include <limits>
 #include <memory>
-#include <RmlUi/Core/Context.h>
-#include <SDL3/SDL_clipboard.h>
 #include <string>
 #include <utility>
 #include <vector>
-#include <ImGuizmo.h> // after imgui.h, which it does not include itself
 
 void EditorUISystem::handleEditShortcuts(Engine &engine, SystemManager &systemManager,
                                          ComponentManager &componentManager) {
@@ -59,8 +59,8 @@ void EditorUISystem::handleEditShortcuts(Engine &engine, SystemManager &systemMa
     // A scene or an area, selected in the Scene Explorer
     const EntityManager &entities = engine.getEntityManager();
     const EntityManager::Scene *active = entities.findScene(entities.activeScene());
-    const bool areaSelected = active && m_selectedSceneArea >= 0 &&
-                              m_selectedSceneArea < static_cast<int>(active->world.areas.size());
+    const bool areaSelected =
+        active && m_selectedSceneArea >= 0 && m_selectedSceneArea < static_cast<int>(active->world.areas.size());
     const EntityManager::Scene *scene = m_selectedSceneId != -1 ? entities.findScene(m_selectedSceneId) : nullptr;
     const std::string selectedFile = areaSelected ? active->world.areas[m_selectedSceneArea].scene
                                      : scene      ? scene->path
@@ -118,7 +118,8 @@ void EditorUISystem::focusEntity(Engine &engine, SystemManager &systemManager, C
     return;
   }
   const float dist = std::clamp(radius * 2.8f, 3.0f, 60.0f);
-  glm::vec3 dir = glm::length(cam->front) > 1e-4f ? glm::normalize(cam->front) : glm::normalize(glm::vec3(0.4f, -0.35f, -0.85f));
+  glm::vec3 dir =
+      glm::length(cam->front) > 1e-4f ? glm::normalize(cam->front) : glm::normalize(glm::vec3(0.4f, -0.35f, -0.85f));
   systemManager.getSystem<CameraSystem>().editorTookCamera(); // or a CameraRig would put it back
   cam->lookAt(target - dir * dist, target);
 }
@@ -130,7 +131,8 @@ bool EditorUISystem::isSelected(Entity entity) const {
 void EditorUISystem::setSelection(std::vector<Entity> entities) {
   m_selectedSceneArea = -1;
   m_environmentSelected = false;
-  m_selectedSceneId = -1; // an entity (or none) takes the selection from the scene; a click on an entity takes the gizmo back from the selected streaming area
+  m_selectedSceneId = -1; // an entity (or none) takes the selection from the scene; a click on an entity takes the
+                          // gizmo back from the selected streaming area
   m_selection.clear();
   for (Entity entity : entities)
     if (entity != -1 && !isSelected(entity))
@@ -163,7 +165,8 @@ void EditorUISystem::toggleSelected(Entity entity) {
 }
 
 // Pasted and duplicated entities are scene entities (saved), even when the editor opened over a running game
-std::vector<Entity> EditorUISystem::pasteIntoScene(Engine &engine, SceneSerializer &serializer, const std::string &text) {
+std::vector<Entity> EditorUISystem::pasteIntoScene(Engine &engine, SceneSerializer &serializer,
+                                                   const std::string &text) {
   EntityManager &entities = engine.getEntityManager();
   const bool wasRuntime = entities.creatingRuntime();
   entities.setCreatingRuntime(false);
@@ -214,9 +217,9 @@ void EditorUISystem::clickInList(Entity entity, const std::vector<Entity> &order
     const auto from = std::find(order.begin(), order.end(), m_selectionAnchor);
     const auto to = std::find(order.begin(), order.end(), entity);
     if (from != order.end() && to != order.end()) {
-      std::vector<Entity> range = from <= to ? std::vector<Entity>(from, to + 1)
-                                             : std::vector<Entity>(std::make_reverse_iterator(from + 1),
-                                                                   std::make_reverse_iterator(to));
+      std::vector<Entity> range =
+          from <= to ? std::vector<Entity>(from, to + 1)
+                     : std::vector<Entity>(std::make_reverse_iterator(from + 1), std::make_reverse_iterator(to));
       // the one clicked is the primary, the last
       range.erase(std::remove(range.begin(), range.end(), entity), range.end());
       range.push_back(entity);
@@ -321,8 +324,8 @@ void EditorUISystem::deleteSelected(Engine &engine, SystemManager &systemManager
   engine.endCheckpoint();
 }
 
-void EditorUISystem::entityContextMenu(Engine &engine, SystemManager &systemManager,
-                                       ComponentManager &componentManager, Entity entity) {
+void EditorUISystem::entityContextMenu(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
+                                       Entity entity) {
   if (!ImGui::BeginPopupContextItem())
     return;
   if (!isSelected(entity)) // right-clicking one of several keeps them all

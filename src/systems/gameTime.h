@@ -28,8 +28,8 @@ public:
   // Calls `action` once after `seconds` of game time, or every `seconds`; returns a handle for cancel. Called
   // between frames, so an action can create and destroy entities. Timers belong to the game, not to a scene: they
   // outlive loadScene, and a stopped play session (the editor's Stop) cancels them.
-  // `owner` is the entity whose script made the timer (-1: the game's, which nothing ends): cancelOwned drops its timers
-  // when that entity goes away (see ScriptSystem).
+  // `owner` is the entity whose script made the timer (-1: the game's, which nothing ends): cancelOwned drops its
+  // timers when that entity goes away (see ScriptSystem).
   int after(float seconds, std::function<void()> action, Entity owner = -1);
   int every(float seconds, std::function<void()> action, Entity owner = -1);
   // A timer that has already run (or never existed) is not an error

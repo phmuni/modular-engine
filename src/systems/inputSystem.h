@@ -63,7 +63,9 @@ public:
   void setGameUIAllowed(bool allowed) { m_gameUIAllowed = allowed; }
   bool isEditorFlying() const { return m_editorFlying; }
   // Keys and wheel as they are, for the editor's camera, whatever the game is allowed to see
-  bool isRawKeyDown(SDL_Scancode key) const { return key > SDL_SCANCODE_UNKNOWN && key < SDL_SCANCODE_COUNT && m_keys[key]; }
+  bool isRawKeyDown(SDL_Scancode key) const {
+    return key > SDL_SCANCODE_UNKNOWN && key < SDL_SCANCODE_COUNT && m_keys[key];
+  }
   float getFlyWheel() const { return m_flyWheel; }
   // Escape went down this frame and nothing else wanted it: not the game UI (a focused field), nor the editor's
   // panels (a text field, or a focused window). The pause menu's key.
@@ -81,10 +83,11 @@ public:
   bool isActionPressed(Action action) const;
 
   // Simulated input, for tests, demos and automation: each pushes an SDL event for the window, which the next frame
-  // reads like a real one, so the game's actions, the game UI (a button under the simulated cursor is clicked) and ImGui
-  // all react as to hardware. A key is named as SDL does ("Space", "Left Shift", "A"); false for a name it does not
-  // know. The mouse position is in window units, like a real event's: a click lands where the last simulated
-  // movement left the cursor (0, 0 before any), so move it first. A key or button held stays down until its release is simulated.
+  // reads like a real one, so the game's actions, the game UI (a button under the simulated cursor is clicked) and
+  // ImGui all react as to hardware. A key is named as SDL does ("Space", "Left Shift", "A"); false for a name it does
+  // not know. The mouse position is in window units, like a real event's: a click lands where the last simulated
+  // movement left the cursor (0, 0 before any), so move it first. A key or button held stays down until its release is
+  // simulated.
   bool simulateKey(const std::string &keyName, bool down);
   void simulateMouseButton(MouseButton button, bool down);
   void simulateMouseMove(float x, float y);
@@ -124,8 +127,9 @@ public:
 
   // Named actions (pressed or not) and axes (-1 to 1), each read from any of its bindings, so the game asks for
   // "jump" rather than a key, and a gamepad works next to the keyboard:
-  //   bindAction("jump", {InputBinding::keyboard(SDL_SCANCODE_SPACE), InputBinding::gamepad(SDL_GAMEPAD_BUTTON_SOUTH)});
-  //   bindAxis("moveX", {InputBinding::keys(SDL_SCANCODE_A, SDL_SCANCODE_D), InputBinding::gamepad(SDL_GAMEPAD_AXIS_LEFTX)});
+  //   bindAction("jump", {InputBinding::keyboard(SDL_SCANCODE_SPACE),
+  //   InputBinding::gamepad(SDL_GAMEPAD_BUTTON_SOUTH)}); bindAxis("moveX", {InputBinding::keys(SDL_SCANCODE_A,
+  //   SDL_SCANCODE_D), InputBinding::gamepad(SDL_GAMEPAD_AXIS_LEFTX)});
   // Binding a name again replaces its bindings. An axis binding read as an action counts past half way (a trigger);
   // a key or button read as an axis gives 1.
   void bindAction(const std::string &name, std::vector<InputBinding> bindings);
@@ -220,7 +224,8 @@ private:
   void setDefaultToggleKeyBinds();
 
   std::unordered_map<SDL_Scancode, Toggle> m_toggleKeyBinds;
-  // Those of the defaults that are the developer's (all but F5's stats): off with the developer's tools (developerTools.h)
+  // Those of the defaults that are the developer's (all but F5's stats): off with the developer's tools
+  // (developerTools.h)
   std::unordered_set<SDL_Scancode> m_developerKeys;
   std::unordered_map<SDL_Scancode, bool> m_prevKeyState;
 

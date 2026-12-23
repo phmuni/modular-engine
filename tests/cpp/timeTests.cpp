@@ -1,7 +1,7 @@
 // GameTime, GameTween and GameCamera through the C++ API (the Lua side of each is in tests/lua).
 
-#include "describe.h"
 #include "components/model.h"
+#include "describe.h"
 #include "foundation/core/engine.h"
 #include "rendering/resources/material.h"
 #include "systems/resourceSystem.h"
@@ -118,17 +118,16 @@ TEST_CASE(tween_emission_and_light_intensity) {
   // "emission" tweens the glow color and keeps its strength (1 when the model did not glow); "intensity" is the light's
   GameEntity glow = engine.create("Glow", Desc("box").at(0, 0, 0));
   GameEntity bare = engine.create("Bare", Desc());
-  GameEntity lamp = engine.entity(engine.entities().create("Lamp").withTransform(glm::vec3(0, 3, 0)).withLight(Light::point()).build());
+  GameEntity lamp = engine.entity(
+      engine.entities().create("Lamp").withTransform(glm::vec3(0, 3, 0)).withLight(Light::point()).build());
   glow.setEmission(glm::vec3(1, 0, 0), 2.0f);
   CHECK(engine.tween().to(glow, TweenProperty::Emission, glm::vec3(0, 0, 1), 0.5f, Ease::EaseOutBack) > 0);
   CHECK_EQ(engine.tween().to(bare, TweenProperty::Emission, glm::vec3(0, 0, 1), 0.5f), 0); // no model
-  CHECK_EQ(engine.tween().to(glow, TweenProperty::Intensity, glm::vec3(3.0f), 0.5f), 0);    // no light
+  CHECK_EQ(engine.tween().to(glow, TweenProperty::Intensity, glm::vec3(3.0f), 0.5f), 0);   // no light
   CHECK_EQ(engine.tween().to(bare, TweenProperty::Intensity, glm::vec3(3.0f), 0.5f), 0);
   const float start = lamp.light()->intensity;
   CHECK(engine.tween().to(lamp, TweenProperty::Intensity, glm::vec3(5.0f), 0.5f) > 0);
-  steps.seconds(0.25f, [lamp, start]() {
-    CHECK(lamp.light()->intensity > start && lamp.light()->intensity < 5.0f);
-  });
+  steps.seconds(0.25f, [lamp, start]() { CHECK(lamp.light()->intensity > start && lamp.light()->intensity < 5.0f); });
   steps.seconds(0.4f, [&engine, glow, lamp]() {
     CHECK_EQ(lamp.light()->intensity, 5.0f);
     const Model *model = engine.tryGet<Model>(glow.id());
@@ -144,7 +143,8 @@ TEST_CASE(tween_entities_and_values) {
   auto completed = std::make_shared<int>(0);
   auto last = std::make_shared<float>(-1.0f);
 
-  engine.tween().to(e, TweenProperty::Position, glm::vec3(4, 2, 0), 1.0f, Ease::Linear, [completed]() { ++*completed; });
+  engine.tween().to(e, TweenProperty::Position, glm::vec3(4, 2, 0), 1.0f, Ease::Linear,
+                    [completed]() { ++*completed; });
   engine.tween().to(e, TweenProperty::Scale, glm::vec3(3), 0.5f, Ease::EaseOutQuad);
   engine.tween().to(e, TweenProperty::Rotation, glm::vec3(0, 90, 0), 0.5f);
   engine.tween().to(e, TweenProperty::Color, glm::vec3(0, 1, 0), 0.5f);
@@ -181,8 +181,8 @@ TEST_CASE(tween_cancel_and_destroyed) {
   });
   steps.seconds(0.8f, [moving, doomed, reported, stoppedAt]() {
     CHECK_NEAR(moving.position().x, *stoppedAt, 1e-6f); // stays where it was cancelled
-    CHECK(!doomed.valid()); // not revived by its tween
-    CHECK_EQ(*reported, 0); // neither finished
+    CHECK(!doomed.valid());                             // not revived by its tween
+    CHECK_EQ(*reported, 0);                             // neither finished
   });
 }
 
@@ -240,7 +240,7 @@ TEST_CASE(time_frames_stay_exact_after_days) {
   (void)engine;
   (void)steps;
   TimeSystem time;
-  const uint64_t frame = 8333333; // 120 frames per second
+  const uint64_t frame = 8333333;                   // 120 frames per second
   uint64_t now = uint64_t{100} * 3600 * 1000000000; // 100 hours
   time.update(now);
   for (int i = 0; i < 50; ++i) {

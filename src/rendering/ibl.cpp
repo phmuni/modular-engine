@@ -1,8 +1,9 @@
-// Image-based lighting: the environment, its diffuse spherical harmonics and the pre-filtered cube map and the BRDF table (see ibl.h).
+// Image-based lighting: the environment, its diffuse spherical harmonics and the pre-filtered cube map and the BRDF
+// table (see ibl.h).
 
+#include "rendering/ibl.h"
 #include "rendering/hdrReader.h"
 #include <cstring>
-#include "rendering/ibl.h"
 
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
@@ -89,8 +90,8 @@ GLuint Ibl::makeCube(int size, int levels) const {
   for (int level = 0; level < levels; ++level) {
     const int levelSize = std::max(size >> level, 1);
     for (int face = 0; face < 6; ++face)
-      glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, level, GL_RGBA16F, levelSize, levelSize, 0, GL_RGBA,
-                   GL_FLOAT, nullptr);
+      glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, level, GL_RGBA16F, levelSize, levelSize, 0, GL_RGBA, GL_FLOAT,
+                   nullptr);
   }
   setLinearClamped(GL_TEXTURE_CUBE_MAP, levels > 1 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
   glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);

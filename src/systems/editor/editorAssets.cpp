@@ -1,9 +1,9 @@
 // The editor's asset panel and what its assets do (drag into the view, double-click, context menu), and the
 // Properties section of linked prefab instances. Part of EditorUISystem, kept apart from editorUISystem.cpp.
 
-#include "systems/editorUISystem.h"
-#include "systems/editor/sceneFiles.h"
 #include "systems/editor/assetImport.h"
+#include "systems/editor/sceneFiles.h"
+#include "systems/editorUISystem.h"
 #include "systems/inputSystem.h"
 
 #include "components/audioSource.h"
@@ -101,12 +101,10 @@ void EditorUISystem::requestSceneLoad(Engine &engine, const std::string &asset) 
   requestScene(engine, SceneAction::Kind::Open, std::string(EngineConfig::ASSETS_PREFIX) + asset);
 }
 
-void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManager,
-                                      const AssetBrowser::Event &event) {
+void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManager, const AssetBrowser::Event &event) {
   using Kind = AssetBrowser::Kind;
   if (event.type == AssetBrowser::Event::Type::SelectInstances) {
-    const auto roots =
-        systemManager.getSystem<SceneSerializer>().instancesOf(EngineConfig::resolveAsset(event.path));
+    const auto roots = systemManager.getSystem<SceneSerializer>().instancesOf(EngineConfig::resolveAsset(event.path));
     setSelection(roots);
     m_selectionAnchor = selectedEntity;
     m_scrollToSelection = true;
@@ -242,8 +240,8 @@ bool EditorUISystem::assignAssetToEntity(Engine &engine, ComponentManager &compo
   }
 }
 
-Entity EditorUISystem::placeAsset(Engine &engine, SystemManager &systemManager, const std::string &asset, const glm::vec3 &point,
-                                  const std::optional<glm::vec3> &surfaceNormal) {
+Entity EditorUISystem::placeAsset(Engine &engine, SystemManager &systemManager, const std::string &asset,
+                                  const glm::vec3 &point, const std::optional<glm::vec3> &surfaceNormal) {
   if (engine.isTesting())
     return -1;
   auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
@@ -254,7 +252,10 @@ Entity EditorUISystem::placeAsset(Engine &engine, SystemManager &systemManager, 
     placed = engine.instantiate(asset, point);
   } else {
     const uint32_t shader = resourceSystem.getMaterial(0).getShaderHandle();
-    placed = engine.entities().create(nameOfAsset(asset)).withModel(asset, point, glm::vec3(0.0f), glm::vec3(1.0f), shader).build();
+    placed = engine.entities()
+                 .create(nameOfAsset(asset))
+                 .withModel(asset, point, glm::vec3(0.0f), glm::vec3(1.0f), shader)
+                 .build();
   }
   // Resting on the surface as Align to surface leaves what it drags: along its normal, leaning with it if asked
   if (placed != -1 && surfaceNormal)
@@ -289,7 +290,7 @@ void EditorUISystem::handleAssetDrop(Engine &engine, SystemManager &systemManage
   const Kind kind = AssetBrowser::classify(asset);
   const bool released = ImGui::IsMouseReleased(ImGuiMouseButton_Left);
   const glm::vec2 mouse(io.MousePos.x, io.MousePos.y); // where to draw
-  const glm::vec2 inView = viewMouse();                 // what to pick: from the view's corner
+  const glm::vec2 inView = viewMouse();                // what to pick: from the view's corner
   ImDrawList *drawList = ImGui::GetForegroundDrawList();
 
   if (kind == Kind::Model || kind == Kind::Prefab) {
@@ -331,7 +332,8 @@ void EditorUISystem::handleAssetDrop(Engine &engine, SystemManager &systemManage
   }
 }
 
-void EditorUISystem::renderPrefabLink(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
+void EditorUISystem::renderPrefabLink(Engine &engine, SystemManager &systemManager,
+                                      ComponentManager &componentManager) {
   auto &serializer = systemManager.getSystem<SceneSerializer>();
   const Entity root = serializer.instanceRoot(selectedEntity);
   if (root == -1)
@@ -358,7 +360,8 @@ void EditorUISystem::renderPrefabLink(Engine &engine, SystemManager &systemManag
   const auto stemOf = [](const std::string &path) { return std::filesystem::path(path).filename().string(); };
   if (outerInstance) {
     const Name *outerName = componentManager.tryGet<Name>(outer);
-    ImGui::TextDisabled("Nested in %s (%s)", outerName && !outerName->name.empty() ? outerName->name.c_str() : "an instance",
+    ImGui::TextDisabled("Nested in %s (%s)",
+                        outerName && !outerName->name.empty() ? outerName->name.c_str() : "an instance",
                         stemOf(outerInstance->path).c_str());
     ImGui::SameLine();
     if (ImGui::SmallButton("Select outer"))
@@ -388,7 +391,8 @@ void EditorUISystem::renderPrefabLink(Engine &engine, SystemManager &systemManag
     }
   }
 
-  // Each is one edit (a click on the panel opened the undo step); Apply's step also holds the prefab file (see Engine::beginCheckpoint)
+  // Each is one edit (a click on the panel opened the undo step); Apply's step also holds the prefab file (see
+  // Engine::beginCheckpoint)
   const std::string applyLabel = outerInstance ? "Apply to " + stemOf(instance->path) : std::string("Apply");
   if (ImGui::SmallButton(applyLabel.c_str())) {
     serializer.applyInstance(root);
@@ -419,7 +423,7 @@ void EditorUISystem::renderPrefabLink(Engine &engine, SystemManager &systemManag
   ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
     ImGui::SetTooltip(outerInstance ? "Drops what this nested instance changed from what the outer prefab makes of it\n"
-                                        "(its place stays)"
+                                      "(its place stays)"
                                     : "Drops what this instance changed from the prefab (its place stays)");
   ImGui::SameLine();
   if (ImGui::SmallButton("Unpack")) {
@@ -427,8 +431,9 @@ void EditorUISystem::renderPrefabLink(Engine &engine, SystemManager &systemManag
     m_overrideTime = -1000.0;
   }
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip(outerInstance ? "Breaks this link: plain entities from now on; the outer instance counts them as removed"
-                                    : "Breaks the link: plain entities from now on (instances nested inside stay linked)");
+    ImGui::SetTooltip(outerInstance
+                          ? "Breaks this link: plain entities from now on; the outer instance counts them as removed"
+                          : "Breaks the link: plain entities from now on (instances nested inside stay linked)");
   ImGui::SameLine();
   ImGui::BeginDisabled(assetPath.empty());
   if (ImGui::SmallButton("Select prefab file")) {
@@ -576,10 +581,11 @@ void EditorUISystem::handleDroppedFiles(Engine &engine, SystemManager &systemMan
   if (brought == 0)
     setStatus("Nothing could be brought in (see the log)", true);
   else
-    setStatus("Brought " + std::to_string(brought) + (brought == 1 ? " item" : " items") + " into " + where + " (" +
-                  std::to_string(result.filesCopied) + " files copied)" +
-                  (result.warnings.empty() ? "" : "; " + std::to_string(result.warnings.size()) + " warnings in the log"),
-              !result.warnings.empty());
+    setStatus(
+        "Brought " + std::to_string(brought) + (brought == 1 ? " item" : " items") + " into " + where + " (" +
+            std::to_string(result.filesCopied) + " files copied)" +
+            (result.warnings.empty() ? "" : "; " + std::to_string(result.warnings.size()) + " warnings in the log"),
+        !result.warnings.empty());
 
   // A model or prefab let go over the Game view goes into the scene there, as one dragged from the Assets panel does
   for (size_t i = 0; i < dropped.size() && i < result.imported.size(); ++i) {
@@ -587,8 +593,7 @@ void EditorUISystem::handleDroppedFiles(Engine &engine, SystemManager &systemMan
     const Kind kind = asset.empty() ? Kind::Other : AssetBrowser::classify(asset);
     const glm::vec2 inView = dropped[i].at - glm::vec2(m_viewRect.x, m_viewRect.y);
     // As a drag from the Assets panel: placeAsset itself refuses while the editor's Play runs
-    const bool overView = inView.x >= 0.0f && inView.y >= 0.0f && inView.x < m_viewRect.z &&
-                          inView.y < m_viewRect.w;
+    const bool overView = inView.x >= 0.0f && inView.y >= 0.0f && inView.x < m_viewRect.z && inView.y < m_viewRect.w;
     if (!overView || (kind != Kind::Model && kind != Kind::Prefab))
       continue;
     std::optional<glm::vec3> normal;

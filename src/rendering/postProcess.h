@@ -24,9 +24,9 @@ public:
     bool gammaCorrect = true; // tone map and encode for display; off for the old, non-linear look
     bool fxaa = false;
     bool drawnOver = true; // something (particles) draws over the tone mapped image, hidden behind the scene's depth
-    bool fsr = false;           // EASU + RCAS instead of the linear stretch, when the render size is below the screen's
-    float fsrSharpness = 0.2f;  // RCAS, in stops (0 sharpest)
-    float sharpening = 0.0f;    // of the tone mapped image, 0 to 1; not when FSR upscales, which sharpens by itself
+    bool fsr = false;      // EASU + RCAS instead of the linear stretch, when the render size is below the screen's
+    float fsrSharpness = 0.2f; // RCAS, in stops (0 sharpest)
+    float sharpening = 0.0f;   // of the tone mapped image, 0 to 1; not when FSR upscales, which sharpens by itself
   };
   // The fullscreen shaders finish() runs; the filters are only used when their setting is on
   struct Shaders {
@@ -75,15 +75,16 @@ public:
   // (the multisampled one while MSAA is on)
   GLuint sceneFramebuffer() const { return m_renderFBO ? m_renderFBO : m_sceneFBO; }
   // The single-sample, resolved HDR scene color (RGBA16F) and depth (DEPTH_COMPONENT24, GL_NEAREST, no compare mode),
-  // valid from resolveToDisplay() on (with MSAA the depth only under Settings::drawnOver), at the render size. Passes that sample the scene or its depth (SSAO...) read
-  // these, never the multisampled buffers. 0 before resize().
+  // valid from resolveToDisplay() on (with MSAA the depth only under Settings::drawnOver), at the render size. Passes
+  // that sample the scene or its depth (SSAO...) read these, never the multisampled buffers. 0 before resize().
   GLuint sceneColorTexture() const { return m_shown ? m_shown : m_sceneColor; }
   GLuint sceneDepthTexture() const { return m_sceneDepth; }
   // Incremented whenever the scene color target is recreated (resize, MSAA change), so temporal passes drop history
   uint32_t sceneColorGeneration() const { return m_sceneGeneration; }
   // Bloom of the HDR scene and the display image's filters (FXAA, FSR), composed onto the screen (framebuffer 0)
   void finish(const Shaders &shaders, const Settings &settings);
-  // Binds the display target (render size, or display size when TAAU replaced the scene), where the tone mapped image is
+  // Binds the display target (render size, or display size when TAAU replaced the scene), where the tone mapped image
+  // is
   void bindDisplay() {
     if (m_usedUpscaledDisplay) {
       glBindFramebuffer(GL_FRAMEBUFFER, m_upscaledDisplayFBO);
@@ -115,9 +116,9 @@ private:
   GLuint m_sceneColor = 0;
   GLuint m_shown = 0; // see replaceScene
   int m_shownWidth = 0, m_shownHeight = 0;
-  GLuint m_sceneColorFBO = 0; // with no depth; made when first asked for
+  GLuint m_sceneColorFBO = 0;                            // with no depth; made when first asked for
   bool m_resolvedColor = false, m_resolvedDepth = false; // this frame's samples were
-  GLuint m_sceneDepth = 0; // a texture, so later passes can sample it
+  GLuint m_sceneDepth = 0;                               // a texture, so later passes can sample it
   // With MSAA: the multisampled buffers the lit passes draw into
   GLuint m_renderFBO = 0;
   GLuint m_renderColor = 0;
@@ -141,7 +142,7 @@ private:
   GLuint m_bloomFBO = 0;
   std::vector<BloomLevel> m_bloom; // half size, quarter size...
   int m_bloomWidth = 0, m_bloomHeight = 0;
-  GLuint m_emptyVAO = 0;           // the fullscreen triangle has no vertex data, but core OpenGL needs a VAO
+  GLuint m_emptyVAO = 0; // the fullscreen triangle has no vertex data, but core OpenGL needs a VAO
 
   int sceneWidth() const { return m_shown ? m_shownWidth : m_width; }
   int sceneHeight() const { return m_shown ? m_shownHeight : m_height; }

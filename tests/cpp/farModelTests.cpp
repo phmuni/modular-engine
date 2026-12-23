@@ -89,18 +89,25 @@ TEST_CASE(far_model_stands_for_its_group_or_its_scene) {
   const Village village = makeVillage(engine);
   std::vector<Entity> expected = village.models;
   std::sort(expected.begin(), expected.end());
-  const Entity moving = engine.entities().create("Cart").withModel("models/box/box.obj", glm::vec3(2, 0, 2))
-                            .withParent(village.group).build();
+  const Entity moving = engine.entities()
+                            .create("Cart")
+                            .withModel("models/box/box.obj", glm::vec3(2, 0, 2))
+                            .withParent(village.group)
+                            .build();
   engine.get<Model>(moving).staticMode = StaticMode::No;
-  const Entity hidden = engine.entities().create("Shed").withModel("models/box/box.obj", glm::vec3(3, 0, 3))
-                            .withParent(village.group).build();
+  const Entity hidden = engine.entities()
+                            .create("Shed")
+                            .withModel("models/box/box.obj", glm::vec3(3, 0, 3))
+                            .withParent(village.group)
+                            .build();
   engine.get<Model>(hidden).staticMode = StaticMode::Yes;
   engine.getComponentManager().addInPlace<Hidden>(hidden);
   const Entity outside = engine.entities().create("Tower").withModel("models/box/box.obj", glm::vec3(30, 0, 0)).build();
   engine.get<Model>(outside).staticMode = StaticMode::Yes;
   CHECK(engine.farModelStandsFor(village.far) == expected);
 
-  const Entity loose = engine.entities().create("Loose").withTransform(glm::vec3(0.0f)).withComponent<FarModel>().build();
+  const Entity loose =
+      engine.entities().create("Loose").withTransform(glm::vec3(0.0f)).withComponent<FarModel>().build();
   const std::vector<Entity> all = engine.farModelStandsFor(loose);
   CHECK(std::find(all.begin(), all.end(), outside) != all.end());
   for (Entity model : village.models)
@@ -122,7 +129,8 @@ TEST_CASE(far_model_baker_simplifies_and_paints) {
   source.images.push_back({2, 2, std::vector<glm::u8vec4>(4, glm::u8vec4(20, 200, 40, 255))});
   source.kinds = {sphere(40, 0), sphere(40, 1)};
   source.instances.push_back({0, glm::mat4(1.0f)});
-  source.instances.push_back({0, glm::scale(glm::translate(glm::mat4(1.0f), glm::vec3(10, 0, 0)), glm::vec3(-2, 2, 2))});
+  source.instances.push_back(
+      {0, glm::scale(glm::translate(glm::mat4(1.0f), glm::vec3(10, 0, 0)), glm::vec3(-2, 2, 2))});
   source.instances.push_back({1, glm::translate(glm::mat4(1.0f), glm::vec3(0, 10, 0))});
   const FarModelResult result = makeFarModel(source);
   CHECK(!result.empty());
@@ -140,7 +148,9 @@ TEST_CASE(far_model_baker_simplifies_and_paints) {
     const auto &a = result.vertices[result.indices[i]], &b = result.vertices[result.indices[i + 1]],
                &c = result.vertices[result.indices[i + 2]];
     const glm::vec3 middle = (a.position + b.position + c.position) / 3.0f;
-    const glm::vec3 center = middle.x > 5.0f ? glm::vec3(10, 0, 0) : middle.y > 5.0f ? glm::vec3(0, 10, 0) : glm::vec3(0.0f);
+    const glm::vec3 center = middle.x > 5.0f   ? glm::vec3(10, 0, 0)
+                             : middle.y > 5.0f ? glm::vec3(0, 10, 0)
+                                               : glm::vec3(0.0f);
     outward += glm::dot(glm::cross(b.position - a.position, c.position - a.position), middle - center) > 0.0f;
     for (const auto *vertex : {&a, &b, &c}) {
       low = glm::min(low, vertex->position);
@@ -176,7 +186,11 @@ TEST_CASE(far_model_takes_the_place_of_many) {
   engine.setSsr(false);
   engine.setImpostors(false);
   engine.setState(Toggle::Shadows, false);
-  engine.entities().create("Sun").withTransform(glm::vec3(0.0f)).withLight(Light::directional(glm::vec3(-0.4f, -1.0f, -0.6f))).build();
+  engine.entities()
+      .create("Sun")
+      .withTransform(glm::vec3(0.0f))
+      .withLight(Light::directional(glm::vec3(-0.4f, -1.0f, -0.6f)))
+      .build();
   const Village village = makeVillage(engine);
   look(engine, glm::vec3(0.0f, 10.0f, 80.0f), glm::vec3(0.0f));
   const std::string dir = testing::tempDir("far_images");
@@ -263,13 +277,14 @@ TEST_CASE(far_model_of_an_area_and_scene_files) {
     CHECK(testing::saveWholeScene(engine, scene));
     engine.loadScene(scene);
   });
-  steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene loads", 600, [&engine] {
-    const GameEntity far = engine.find("Far");
-    CHECK(far.valid());
-    if (far.valid()) {
-      CHECK(engine.has<Model>(far.id()));
-      CHECK_EQ(engine.get<FarModel>(far.id()).distance, 123.0f);
-      CHECK(!engine.isFarModelStale(far.id()));
-    }
-  });
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene loads", 600,
+              [&engine] {
+                const GameEntity far = engine.find("Far");
+                CHECK(far.valid());
+                if (far.valid()) {
+                  CHECK(engine.has<Model>(far.id()));
+                  CHECK_EQ(engine.get<FarModel>(far.id()).distance, 123.0f);
+                  CHECK(!engine.isFarModelStale(far.id()));
+                }
+              });
 }

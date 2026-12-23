@@ -10,18 +10,22 @@
 
 const char *volumetricFogQualityName(VolumetricFogQuality quality) {
   switch (quality) {
-  case VolumetricFogQuality::Off: return "off";
-  case VolumetricFogQuality::Low: return "low";
-  case VolumetricFogQuality::High: return "high";
-  default: return "medium";
+  case VolumetricFogQuality::Off:
+    return "off";
+  case VolumetricFogQuality::Low:
+    return "low";
+  case VolumetricFogQuality::High:
+    return "high";
+  default:
+    return "medium";
   }
 }
 
 std::optional<VolumetricFogQuality> volumetricFogQualityFromName(std::string_view name) {
   std::string lower(name);
   std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return std::tolower(c); });
-  for (const VolumetricFogQuality quality : {VolumetricFogQuality::Off, VolumetricFogQuality::Low,
-                                             VolumetricFogQuality::Medium, VolumetricFogQuality::High})
+  for (const VolumetricFogQuality quality :
+       {VolumetricFogQuality::Off, VolumetricFogQuality::Low, VolumetricFogQuality::Medium, VolumetricFogQuality::High})
     if (lower == volumetricFogQualityName(quality))
       return quality;
   return std::nullopt;

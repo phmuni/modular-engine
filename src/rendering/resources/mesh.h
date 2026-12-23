@@ -4,10 +4,10 @@
 #include "rendering/resources/alphaMode.h"
 #include "rendering/resources/clipSharing.h"
 #include "rendering/resources/decodedImage.h"
-#include <glad/glad.h>
-#include <glm/glm.hpp>
 #include <algorithm>
 #include <cstdint>
+#include <glad/glad.h>
+#include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <memory>
 #include <string>
@@ -52,7 +52,7 @@ struct MtlMaterialData {
   float metallic = 0.0f;  // glTF: metallicFactor; OBJ: 0
   float roughness = 0.5f; // glTF: roughnessFactor; OBJ: from Ns
   float occlusionStrength = 1.0f;
-  float emissionStrength = 1.0f; // KHR_materials_emissive_strength; scales the emission color
+  float emissionStrength = 1.0f;   // KHR_materials_emissive_strength; scales the emission color
   glm::vec4 baseColorFactor{1.0f}; // multiplies the diffuse texture (glTF); alpha multiplies its alpha
   AlphaMode alphaMode = AlphaMode::Opaque;
   float alphaCutoff = 0.5f;
@@ -113,9 +113,9 @@ struct SkeletonNode {
 
 struct Skeleton {
   std::vector<SkeletonNode> nodes;
-  std::vector<int> order;                // node indices, parents before children
-  std::vector<int> jointNodes;           // joint -> node
-  std::vector<glm::mat4> inverseBind;    // per joint: from the model's space into the joint's, at rest
+  std::vector<int> order;             // node indices, parents before children
+  std::vector<int> jointNodes;        // joint -> node
+  std::vector<glm::mat4> inverseBind; // per joint: from the model's space into the joint's, at rest
 };
 
 struct AnimationChannel {
@@ -150,7 +150,7 @@ struct ConstantChannel {
 
 struct AnimationClip {
   std::string name;
-  float duration = 0.0f; // seconds
+  float duration = 0.0f;                  // seconds
   std::vector<AnimationChannel> channels; // those that change, grouped by track
   std::vector<AnimationTrack> tracks;
   std::vector<ConstantChannel> constants;
@@ -179,8 +179,8 @@ struct MeshAnimation {
   std::vector<BodyPoint> bodyPoints;
   std::vector<AnimationClip> clips;
   std::vector<glm::mat4> restJointMatrices; // the rest pose, for entities without an Animator
-  std::vector<glm::mat4> restGlobals;       // every node's model-space matrix at rest (for bone sockets without an Animator)
-  std::vector<NodePose> restPose;           // every node's rest pose (the loader fills it; sampling copes without)
+  std::vector<glm::mat4> restGlobals; // every node's model-space matrix at rest (for bone sockets without an Animator)
+  std::vector<NodePose> restPose;     // every node's rest pose (the loader fills it; sampling copes without)
   // Each clip posed at time 0, the reference of an additive layer; made on first use, by the main thread alone (the
   // one that poses), so it lives and dies with the model. Empty until worked out.
   mutable std::vector<std::vector<NodePose>> firstFrames;
@@ -227,8 +227,9 @@ struct MeshData {
   bool fromCache = false; // read from the mesh cache instead of parsing the file
 };
 
-// Texture coordinates for lightmaps: no two triangles share a spot. Making them cuts the mesh into pieces, so some vertices
-// are repeated; a mesh takes them (Mesh::applyLightmapUvs) when something that has a lightmap is drawn with it.
+// Texture coordinates for lightmaps: no two triangles share a spot. Making them cuts the mesh into pieces, so some
+// vertices are repeated; a mesh takes them (Mesh::applyLightmapUvs) when something that has a lightmap is drawn with
+// it.
 struct LightmapUvs {
   uint64_t meshHash = 0;          // of the mesh they were made for (Mesh::lightmapHash)
   std::vector<uint32_t> vertices; // the mesh's vertex that each one is
@@ -323,16 +324,16 @@ public:
       : m_VAO(std::exchange(other.m_VAO, 0)), m_VBO(std::exchange(other.m_VBO, 0)),
         m_EBO(std::exchange(other.m_EBO, 0)), m_submeshes(std::move(other.m_submeshes)),
         m_lods(std::move(other.m_lods)), m_mtlMaterials(std::move(other.m_mtlMaterials)),
-        m_baseDir(std::move(other.m_baseDir)),
-        m_boundsCenter(other.m_boundsCenter), m_boundsRadius(other.m_boundsRadius), m_boundsMin(other.m_boundsMin),
-        m_boundsMax(other.m_boundsMax), m_collisionVertices(std::move(other.m_collisionVertices)),
+        m_baseDir(std::move(other.m_baseDir)), m_boundsCenter(other.m_boundsCenter),
+        m_boundsRadius(other.m_boundsRadius), m_boundsMin(other.m_boundsMin), m_boundsMax(other.m_boundsMax),
+        m_collisionVertices(std::move(other.m_collisionVertices)),
         m_collisionIndices(std::move(other.m_collisionIndices)),
         m_collisionSubmeshes(std::move(other.m_collisionSubmeshes)),
         m_collisionId(std::exchange(other.m_collisionId, 0)), m_skinVBO(std::exchange(other.m_skinVBO, 0)),
-        m_animation(std::move(other.m_animation)),
-        m_drawOrder(std::move(other.m_drawOrder)), m_indexCount(other.m_indexCount),
-        m_lightmapVBO(std::exchange(other.m_lightmapVBO, 0)), m_lightmapUvs(std::move(other.m_lightmapUvs)),
-        m_revision(other.m_revision), m_vertexCount(other.m_vertexCount) {}
+        m_animation(std::move(other.m_animation)), m_drawOrder(std::move(other.m_drawOrder)),
+        m_indexCount(other.m_indexCount), m_lightmapVBO(std::exchange(other.m_lightmapVBO, 0)),
+        m_lightmapUvs(std::move(other.m_lightmapUvs)), m_revision(other.m_revision),
+        m_vertexCount(other.m_vertexCount) {}
 
   Mesh &operator=(Mesh &&other) noexcept {
     if (this != &other) {
@@ -411,9 +412,9 @@ public:
   // A skinned mesh's joints and weights, a vertex each, as they are on the GPU (empty when it is not skinned)
   std::vector<VertexSkin> readSkin() const;
   // Makes lightmap coordinates for the mesh (null when it cannot: no triangles); the ones it already has, if it has.
-  // Takes a while for a large mesh. `texelsPerUnit` is how fine the coarsest lightmap that will use them is, in the mesh's
-  // own units: the pieces are kept two texels apart there, so the light on one side of a thin wall does not show on the
-  // other. 0: fine enough not to matter.
+  // Takes a while for a large mesh. `texelsPerUnit` is how fine the coarsest lightmap that will use them is, in the
+  // mesh's own units: the pieces are kept two texels apart there, so the light on one side of a thin wall does not show
+  // on the other. 0: fine enough not to matter.
   std::shared_ptr<const LightmapUvs> makeLightmapUvs(float texelsPerUnit = 0.0f) const;
   // Gives the mesh these, once: false when they are for another mesh, or it has others. Its parts and their triangles
   // stay where they are; its levels of detail are made again.

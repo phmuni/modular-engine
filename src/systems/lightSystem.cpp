@@ -1,15 +1,16 @@
-// Light system implementation: the scene's lights, and the choice of the ones a view lights with and casts shadows from.
+// Light system implementation: the scene's lights, and the choice of the ones a view lights with and casts shadows
+// from.
 
 #include "systems/lightSystem.h"
 #include "foundation/core/sortKey.h"
 
-#include <cmath>
 #include "components/light.h"
-#include "rendering/lightFlicker.h"
 #include "components/transform.h"
-#include "systems/transformSystem.h"
 #include "foundation/core/logger.h"
+#include "rendering/lightFlicker.h"
+#include "systems/transformSystem.h"
 #include <algorithm>
+#include <cmath>
 
 namespace {
 struct Candidate {
@@ -20,7 +21,7 @@ struct Candidate {
   float range;
   float importance;
   int slot = -1;
-  float mask = -1.0f; // Lightmaps::LightState
+  float mask = -1.0f;      // Lightmaps::LightState
   float brightness = 1.0f; // lightBrightness
 };
 
@@ -85,10 +86,12 @@ glm::vec3 LightSystem::worldDirection(const Light &light, const Transform *trans
 }
 
 bool LightSystem::shines(const Light &light, const Transform *transform) const {
-  return !m_lightmaps || !m_lightmaps->lightState(light, worldPosition(light, transform), worldDirection(light, transform)).baked;
+  return !m_lightmaps ||
+         !m_lightmaps->lightState(light, worldPosition(light, transform), worldDirection(light, transform)).baked;
 }
 
-bool LightSystem::sunShines(ComponentManager &componentManager, const EntityManager *entityManager, Entity entity) const {
+bool LightSystem::sunShines(ComponentManager &componentManager, const EntityManager *entityManager,
+                            Entity entity) const {
   const Light *light = componentManager.tryGet<Light>(entity);
   if (!light || light->type != LightType::Directional || light->intensity <= 0.0f || light->dimmer <= 0.0f)
     return false;
@@ -140,9 +143,10 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
   if (sun != -1) {
     const Light &light = componentManager.get<Light>(sun);
     const Transform *place = componentManager.tryGet<Transform>(sun);
-    const float mask = m_lightmaps && light.mode != LightMode::Realtime
-                           ? m_lightmaps->lightState(light, worldPosition(light, place), worldDirection(light, place)).mask
-                           : -1.0f;
+    const float mask =
+        m_lightmaps && light.mode != LightMode::Realtime
+            ? m_lightmaps->lightState(light, worldPosition(light, place), worldDirection(light, place)).mask
+            : -1.0f;
     m_directional.push_back(pack(light, glm::vec3(0.0f), worldDirection(light, place), 0.0f, -1, mask,
                                  std::max(lightBrightness(light, static_cast<uint32_t>(sun), m_time), 0.0f)));
   }
@@ -187,19 +191,21 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
     if (!intersectsSphere(frustumPlanes, position, range))
       continue;
     const glm::vec3 toLight = position - viewPos;
-    candidates.push_back({entity, light, position, worldDirection(*light, transform), range, brightness / std::max(glm::dot(toLight, toLight), 1.0f), -1, baked.mask, shown});
+    candidates.push_back({entity, light, position, worldDirection(*light, transform), range,
+                          brightness / std::max(glm::dot(toLight, toLight), 1.0f), -1, baked.mask, shown});
   }
   m_candidates = static_cast<int>(candidates.size());
 
   // Most important first, so that the cap (and a full index list) drop the least important
-  std::stable_sort(candidates.begin(), candidates.end(),
-                   [](const Candidate &a, const Candidate &b) { return sortKey(a.importance) > sortKey(b.importance); });
+  std::stable_sort(candidates.begin(), candidates.end(), [](const Candidate &a, const Candidate &b) {
+    return sortKey(a.importance) > sortKey(b.importance);
+  });
   const size_t cap = static_cast<size_t>(lightingLimits().maxLights);
   if (candidates.size() > cap) {
     if (!warnedLights) {
       warnedLights = true;
-      LOG_W("[LightSystem] %zu point and spot lights reach the view; the %zu most important are used", candidates.size(),
-            cap);
+      LOG_W("[LightSystem] %zu point and spot lights reach the view; the %zu most important are used",
+            candidates.size(), cap);
     }
     candidates.resize(cap);
   }
@@ -216,8 +222,8 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
       wanting.push_back(&candidate);
     }
     auto score = [&](const Candidate *candidate) {
-      const bool has = std::find(std::begin(m_slotOwners), std::end(m_slotOwners), candidate->entity) !=
-                       std::end(m_slotOwners);
+      const bool has =
+          std::find(std::begin(m_slotOwners), std::end(m_slotOwners), candidate->entity) != std::end(m_slotOwners);
       return candidate->importance * (has ? 1.5f : 1.0f);
     };
     std::stable_sort(wanting.begin(), wanting.end(),
@@ -225,16 +231,18 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
     if (static_cast<int>(wanting.size()) > maxCasters) {
       if (!warnedShadows) {
         warnedShadows = true;
-        LOG_W("[LightSystem] More than %d lights cast shadows; the most important ones at the time get them, the others "
-              "light without",
-              maxCasters);
+        LOG_W(
+            "[LightSystem] More than %d lights cast shadows; the most important ones at the time get them, the others "
+            "light without",
+            maxCasters);
       }
       wanting.resize(static_cast<size_t>(maxCasters));
     }
     // Slots: a chosen light keeps its own; the others take the free ones
     for (int slot = 0; slot < maxCasters; ++slot) {
-      const bool kept = std::any_of(wanting.begin(), wanting.end(),
-                                    [&](const Candidate *candidate) { return candidate->entity == m_slotOwners[slot]; });
+      const bool kept = std::any_of(wanting.begin(), wanting.end(), [&](const Candidate *candidate) {
+        return candidate->entity == m_slotOwners[slot];
+      });
       if (!kept)
         m_slotOwners[slot] = -1;
     }
@@ -260,6 +268,6 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
 
   m_clustered.reserve(candidates.size());
   for (const Candidate &candidate : candidates)
-    m_clustered.push_back(pack(*candidate.light, candidate.position, candidate.direction, candidate.range, candidate.slot,
-                               candidate.mask, candidate.brightness));
+    m_clustered.push_back(pack(*candidate.light, candidate.position, candidate.direction, candidate.range,
+                               candidate.slot, candidate.mask, candidate.brightness));
 }

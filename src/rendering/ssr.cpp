@@ -73,8 +73,7 @@ void Ssr::ensureResources() {
   m_traceShader.emplace(vertex, EngineConfig::resolvePath(kTraceFragment));
   m_upsampleShader.emplace(vertex, EngineConfig::resolvePath(kUpsampleFragment));
   m_debugShader.emplace(vertex, EngineConfig::resolvePath(kDebugFragment));
-  if (m_traceShader->getShaderID() == 0 || m_upsampleShader->getShaderID() == 0 ||
-      m_debugShader->getShaderID() == 0) {
+  if (m_traceShader->getShaderID() == 0 || m_upsampleShader->getShaderID() == 0 || m_debugShader->getShaderID() == 0) {
     LOG_E("[Ssr] Failed to compile SSR shaders; SSR disabled");
     m_traceShader.reset();
     m_upsampleShader.reset();

@@ -25,7 +25,7 @@ struct Job {
   GLuint texture = 0;
   bool compressed = false;
   size_t blockBytes = 0; // compressed: bytes per 4x4 block (8 for BC1, 16 for BC3 and BC5)
-  GLenum format = 0; // pixel format (GL_RGB...) or compressed format
+  GLenum format = 0;     // pixel format (GL_RGB...) or compressed format
   GLenum type = GL_UNSIGNED_BYTE;
   int channels = 0;
   std::vector<Level> levels; // level 0 first
@@ -37,9 +37,7 @@ std::deque<Job> g_jobs;
 
 constexpr GLenum kFormats[] = {GL_RED, GL_RG, GL_RGB, GL_RGBA};
 
-size_t bytesPerComponent(GLenum type) {
-  return type == GL_FLOAT ? 4 : type == GL_UNSIGNED_SHORT ? 2 : 1;
-}
+size_t bytesPerComponent(GLenum type) { return type == GL_FLOAT ? 4 : type == GL_UNSIGNED_SHORT ? 2 : 1; }
 
 // Bytes of one band: a pixel row, or a row of 4x4 blocks when compressed
 size_t bandBytes(const Job &job, const Level &level) {
@@ -194,8 +192,8 @@ GLuint upload(DecodedImage image) {
       glCompressedTexImage2D(GL_TEXTURE_2D, static_cast<GLint>(i), job.format, level.width, level.height, 0,
                              static_cast<GLsizei>(level.data.size()), nullptr);
     else
-      glTexImage2D(GL_TEXTURE_2D, static_cast<GLint>(i), job.format, level.width, level.height, 0, job.format,
-                   job.type, nullptr);
+      glTexImage2D(GL_TEXTURE_2D, static_cast<GLint>(i), job.format, level.width, level.height, 0, job.format, job.type,
+                   nullptr);
   }
   const int last = static_cast<int>(job.levels.size()) - 1;
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, last);
@@ -231,8 +229,9 @@ void pump(size_t budgetBytes) {
 }
 
 void cancel(GLuint texture) {
-  g_jobs.erase(std::remove_if(g_jobs.begin(), g_jobs.end(), [texture](const Job &job) { return job.texture == texture; }),
-               g_jobs.end());
+  g_jobs.erase(
+      std::remove_if(g_jobs.begin(), g_jobs.end(), [texture](const Job &job) { return job.texture == texture; }),
+      g_jobs.end());
 }
 
 size_t pendingCount() { return g_jobs.size(); }

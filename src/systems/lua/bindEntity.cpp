@@ -3,8 +3,8 @@
 
 #include <sol/sol.hpp> // SOL_ALL_SAFETIES_ON comes from the build, the same for every file that includes sol2
 
-#include "systems/lua/luaBindings.h"
 #include "components/trail.h"
+#include "systems/lua/luaBindings.h"
 
 #include "components/animator.h"
 #include "components/camera.h"
@@ -37,10 +37,10 @@
 #include <limits>
 #include <map>
 #include <memory>
-#include <stdexcept>
-#include <optional>
-#include <tuple>
 #include <nlohmann/json.hpp>
+#include <optional>
+#include <stdexcept>
+#include <tuple>
 #include <unordered_map>
 #include <variant>
 #include <vector>
@@ -232,7 +232,8 @@ ShaderValue luaToShaderValue(const sol::object &value) {
   default:
     break;
   }
-  throw std::runtime_error("setShaderParam: the value is a number, a vec3, a table of 2 to 4 numbers or a texture path");
+  throw std::runtime_error(
+      "setShaderParam: the value is a number, a vec3, a table of 2 to 4 numbers or a texture path");
 }
 
 sol::object shaderValueToLua(sol::state_view lua, const std::optional<ShaderValue> &value) {
@@ -272,6 +273,7 @@ sol::object trailHandle(sol::state &lua, const GameEntity &entity) {
 void LuaBindings::bindEntity() {
   // The Lua `Entity` is the C++ GameEntity: its members are bound as they are, so a script and a C++ game do the
   // same things the same way. Only the script's own fields (self.speed = 5) are Lua's: they live here, by entity.
+  // clang-format off: a name and what it is on each line
   lua.new_usertype<GameEntity>(
       "Entity", sol::no_constructor,
       sol::meta_function::equal_to, [](const GameEntity &a, const GameEntity &b) { return a == b; },
@@ -648,4 +650,5 @@ void LuaBindings::bindEntity() {
       "sound", [](GameEntity &e, const std::string &path, Optional<float> volume, Optional<float> pitch) {
         return e.sound(path, volume.value_or(1.0f), pitch.value_or(1.0f));
       });
+  // clang-format on
 }

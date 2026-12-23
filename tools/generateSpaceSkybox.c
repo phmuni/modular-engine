@@ -1,4 +1,5 @@
-// Generates examples/assets/textures/skybox/space.png: an equirectangular (360 x 180 degree) panorama of stars and nebulae.
+// Generates examples/assets/textures/skybox/space.png: an equirectangular (360 x 180 degree) panorama of stars and
+// nebulae.
 //
 // Everything is computed from the view direction (3D noise on the unit sphere), so the image has no seam at the
 // left/right edge and no pinching at the poles.
@@ -110,8 +111,8 @@ static int writePng(const char *path, const unsigned char *rgb, int width, int h
     return 0;
   static const unsigned char signature[8] = {137, 80, 78, 71, 13, 10, 26, 10};
   fwrite(signature, 1, 8, file);
-  unsigned char ihdr[13] = {width >> 24, width >> 16, width >> 8, width, height >> 24, height >> 16, height >> 8,
-                            height, 8, 2, 0, 0, 0};
+  unsigned char ihdr[13] = {
+      width >> 24, width >> 16, width >> 8, width, height >> 24, height >> 16, height >> 8, height, 8, 2, 0, 0, 0};
   writeChunk(file, "IHDR", ihdr, 13);
   writeChunk(file, "IDAT", packed, (uint32_t)packedSize);
   writeChunk(file, "IEND", NULL, 0);
@@ -152,8 +153,10 @@ int main(int argc, char **argv) {
       // Concentrated on one side of the sky, so not every direction looks the same
       float purpleRegion = smoothstepf(-0.2f, 0.9f, dot(d, normalize(v3(-0.6f, 0.25f, -0.75f))));
       float tealRegion = smoothstepf(-0.1f, 0.9f, dot(d, normalize(v3(0.8f, -0.15f, -0.4f))));
-      color = add(color, scale(mixv(v3(0.22f, 0.05f, 0.30f), v3(0.55f, 0.18f, 0.45f), purple), purple * purpleRegion * 0.55f));
-      color = add(color, scale(mixv(v3(0.02f, 0.14f, 0.22f), v3(0.10f, 0.40f, 0.50f), teal), teal * tealRegion * 0.45f));
+      color = add(color,
+                  scale(mixv(v3(0.22f, 0.05f, 0.30f), v3(0.55f, 0.18f, 0.45f), purple), purple * purpleRegion * 0.55f));
+      color =
+          add(color, scale(mixv(v3(0.02f, 0.14f, 0.22f), v3(0.10f, 0.40f, 0.50f), teal), teal * tealRegion * 0.45f));
 
       // Dark dust lanes cut through the clouds
       float lanes = smoothstepf(0.45f, 0.7f, fbm(add(scale(d, 4.5f), v3(2.0f, 2.0f, 2.0f)), 5));
@@ -179,7 +182,8 @@ int main(int argc, char **argv) {
     float r = randf();
     float brightness = 0.06f + 2.4f * powf(r, 20.0f) + 0.5f * powf(r, 4.0f);
     float temperature = randf();
-    vec3 tint = temperature < 0.15f ? v3(1.0f, 0.75f, 0.55f) : (temperature > 0.8f ? v3(0.7f, 0.82f, 1.0f) : v3(1, 1, 1));
+    vec3 tint =
+        temperature < 0.15f ? v3(1.0f, 0.75f, 0.55f) : (temperature > 0.8f ? v3(0.7f, 0.82f, 1.0f) : v3(1, 1, 1));
     float radius = pixelAngle * (0.45f + 0.7f * powf(r, 12.0f));
 
     float latitude = asinf(clampf(d.y, -1, 1));

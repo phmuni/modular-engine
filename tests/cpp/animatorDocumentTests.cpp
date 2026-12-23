@@ -7,9 +7,9 @@
 #include "systems/animationGraph.h"
 #include "systems/editor/animatorDocument.h"
 #include "testing.h"
-#include <random>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <set>
 #include <string>
 
@@ -45,7 +45,8 @@ struct TempDir {
     // Tests run in parallel processes: the name is unique by the clock and a counter, not by rand()
     static int counter = 0;
     const auto ticks = std::random_device{}(); // tests run at the same time: a clock could give two the same
-    path = std::filesystem::temp_directory_path() / ("animator-doc-" + std::to_string(ticks) + "-" + std::to_string(++counter));
+    path = std::filesystem::temp_directory_path() /
+           ("animator-doc-" + std::to_string(ticks) + "-" + std::to_string(++counter));
     std::filesystem::create_directories(path);
   }
   ~TempDir() {
@@ -253,8 +254,8 @@ TEST_CASE(animator_refused_edits_change_nothing) {
   CHECK(openFile(doc, dir.file("m.json", kMachine)));
   std::string error;
   const nlohmann::ordered_json before = doc.document();
-  CHECK(!doc.addState("base", "idle", "Idle", 0.0f, 0.0f, error)); // the name is taken
-  CHECK(!doc.addState("base", "fresh", "", 0.0f, 0.0f, error));    // the base needs a clip
+  CHECK(!doc.addState("base", "idle", "Idle", 0.0f, 0.0f, error));     // the name is taken
+  CHECK(!doc.addState("base", "fresh", "", 0.0f, 0.0f, error));        // the base needs a clip
   CHECK(!doc.addBlendState("base", "mix", "dead", 0.0f, 0.0f, error)); // a blend needs a float
   CHECK(!doc.addTransition("base", "idle", "nowhere", error));
   CHECK(doc.document() == before);
@@ -395,7 +396,8 @@ TEST_CASE(animator_any_is_not_a_state_name) {
   CHECK(doc.statesOf("base").size() == size_t(3));
 }
 
-// --- Animation events: the timeline's operations ----------------------------------------------------------------------
+// --- Animation events: the timeline's operations
+// ----------------------------------------------------------------------
 
 namespace {
 // Two events in "walk" (a point at 0.5, a window 0.2 to 0.4, given in that order), a state with no clip, a note kept
@@ -421,7 +423,7 @@ TEST_CASE(animator_timeline_snaps_to_frames_and_maps_pixels) {
   CHECK_NEAR(animatorTimeline::snapTime(0.5f, 1.2f, false), 0.5f, 1e-6f);
   CHECK_NEAR(animatorTimeline::snapTime(0.52f, 1.2f, false), 19.0f / 36.0f, 1e-6f); // 18.72 frames: 19
   CHECK_NEAR(animatorTimeline::snapTime(0.51f, 1.2f, false), 18.0f / 36.0f, 1e-6f); // 18.36 frames: 18
-  CHECK_NEAR(animatorTimeline::snapTime(0.52f, 1.2f, true), 0.52f, 1e-6f);         // Alt: free
+  CHECK_NEAR(animatorTimeline::snapTime(0.52f, 1.2f, true), 0.52f, 1e-6f);          // Alt: free
   CHECK_NEAR(animatorTimeline::snapTime(1.4f, 1.2f, false), 1.0f, 1e-6f);           // kept in the clip
   // The length not known (a blend cycle, no model): hundredths
   CHECK_NEAR(animatorTimeline::snapStep(0.0f), 0.01f, 1e-6f);
@@ -444,7 +446,8 @@ TEST_CASE(animator_event_add_point_and_window_sorted_by_start_with_the_index_fol
   int index = -1;
   CHECK(doc.addEvent("base", "walk", "land", false, 0.3f, error, &index));
   CHECK_EQ(index, 1); // between the window (0.2) and the point at 0.5
-  CHECK_EQ(eventsOf(doc, "walk").dump(), std::string(R"([{"name":"swing","from":0.2,"to":0.4},{"name":"land","at":0.3},{"name":"step","at":0.5}])"));
+  CHECK_EQ(eventsOf(doc, "walk").dump(),
+           std::string(R"([{"name":"swing","from":0.2,"to":0.4},{"name":"land","at":0.3},{"name":"step","at":0.5}])"));
   // A window added at the playhead is a tenth of the clip, kept inside it
   CHECK(doc.addEvent("base", "walk", "dash", true, 0.95f, error, &index));
   CHECK_EQ(index, 3);
@@ -462,11 +465,11 @@ TEST_CASE(animator_event_refusals_change_nothing) {
   CHECK(!doc.addEvent("upper", "empty", "x", false, 0.5f, error)); // plays nothing: no events
   CHECK(!doc.addEvent("base", "walk", "", false, 0.5f, error));    // a name is needed
   CHECK(!doc.addEvent("base", "nope", "x", false, 0.5f, error));
-  CHECK(!doc.setEventAt("base", "walk", 1, 0.6f, error));          // index 1 is a window
+  CHECK(!doc.setEventAt("base", "walk", 1, 0.6f, error));                  // index 1 is a window
   CHECK(!doc.setEventWindow("base", "walk", 0, 0.1f, 0.2f, 0.01f, error)); // index 0 is a point
-  CHECK(!doc.renameEvent("base", "walk", 7, "x", error));          // no such index
+  CHECK(!doc.renameEvent("base", "walk", 7, "x", error));                  // no such index
   CHECK(!doc.deleteEvent("base", "walk", -1, error));
-  CHECK(!doc.convertEvent("base", "walk", 1, true, error));        // already a window
+  CHECK(!doc.convertEvent("base", "walk", 1, true, error)); // already a window
   CHECK(!doc.renameEvents("base", "walk", "nothing", "x", error));
   CHECK(doc.document() == before);
 }
@@ -480,7 +483,8 @@ TEST_CASE(animator_event_point_moves_and_resorts_and_the_index_follows_it) {
   // step (index 0) moves to 0.3: it now comes after the window's start, so it is index 1
   CHECK(doc.setEventAt("base", "walk", 0, 0.3f, error, &moved));
   CHECK_EQ(moved, 1);
-  CHECK_EQ(eventsOf(doc, "walk").dump(), std::string(R"([{"name":"swing","from":0.2,"to":0.4},{"name":"step","at":0.3}])"));
+  CHECK_EQ(eventsOf(doc, "walk").dump(),
+           std::string(R"([{"name":"swing","from":0.2,"to":0.4},{"name":"step","at":0.3}])"));
   // Values are kept in 0..1 and written short
   CHECK(doc.setEventAt("base", "walk", 1, 1.7f, error, &moved));
   CHECK_EQ(moved, 1);
@@ -515,11 +519,13 @@ TEST_CASE(animator_event_converts_between_point_and_window) {
   // The point at 0.5 becomes a tenth-of-clip window starting there (it sorts after the window at 0.2)
   CHECK(doc.convertEvent("base", "walk", 0, true, error, &moved));
   CHECK_EQ(moved, 1);
-  CHECK_EQ(eventsOf(doc, "walk").dump(), std::string(R"([{"name":"swing","from":0.2,"to":0.4},{"name":"step","from":0.5,"to":0.6}])"));
+  CHECK_EQ(eventsOf(doc, "walk").dump(),
+           std::string(R"([{"name":"swing","from":0.2,"to":0.4},{"name":"step","from":0.5,"to":0.6}])"));
   // A window becomes a point at its start
   CHECK(doc.convertEvent("base", "walk", 1, false, error, &moved));
   CHECK_EQ(moved, 1);
-  CHECK_EQ(eventsOf(doc, "walk").dump(), std::string(R"([{"name":"swing","from":0.2,"to":0.4},{"name":"step","at":0.5}])"));
+  CHECK_EQ(eventsOf(doc, "walk").dump(),
+           std::string(R"([{"name":"swing","from":0.2,"to":0.4},{"name":"step","at":0.5}])"));
   // A window at the very end is moved back so its width fits
   CHECK(doc.setEventWindow("base", "walk", 0, 0.95f, 1.0f, 0.05f, error, &moved));
   CHECK_EQ(moved, 1); // the window at 0.95 sorts after the point at 0.5
@@ -537,9 +543,11 @@ TEST_CASE(animator_event_rename_one_or_every_of_a_name_in_the_state) {
   CHECK(doc.addEvent("base", "walk", "step", false, 0.8f, error, &added)); // a second "step", at 0.8
   CHECK_EQ(added, 2);
   CHECK(doc.renameEvent("base", "walk", 1, "kick", error)); // the one at 0.5 only
-  CHECK_EQ(eventsOf(doc, "walk").dump(), std::string(R"([{"name":"swing","from":0.2,"to":0.4},{"name":"kick","at":0.5},{"name":"step","at":0.8}])"));
+  CHECK_EQ(eventsOf(doc, "walk").dump(),
+           std::string(R"([{"name":"swing","from":0.2,"to":0.4},{"name":"kick","at":0.5},{"name":"step","at":0.8}])"));
   CHECK(doc.renameEvents("base", "walk", "step", "beat", error)); // every "step" in this state
-  CHECK_EQ(eventsOf(doc, "walk").dump(), std::string(R"([{"name":"swing","from":0.2,"to":0.4},{"name":"kick","at":0.5},{"name":"beat","at":0.8}])"));
+  CHECK_EQ(eventsOf(doc, "walk").dump(),
+           std::string(R"([{"name":"swing","from":0.2,"to":0.4},{"name":"kick","at":0.5},{"name":"beat","at":0.8}])"));
   CHECK(!doc.renameEvent("base", "walk", 0, "", error)); // a name is needed
 }
 
@@ -562,7 +570,8 @@ TEST_CASE(animator_event_sort_keeps_the_list_when_it_is_in_order_and_fixes_it_wh
   // Opening does not sort (the file is as written): the file's step at 0.5 comes before the window at 0.2 until an edit
   CHECK_EQ(eventsOf(doc, "walk")[0].value("name", std::string()), std::string("step"));
   CHECK(doc.sortEvents("base", "walk"));
-  CHECK_EQ(eventsOf(doc, "walk").dump(), std::string(R"([{"name":"swing","from":0.2,"to":0.4},{"name":"step","at":0.5}])"));
+  CHECK_EQ(eventsOf(doc, "walk").dump(),
+           std::string(R"([{"name":"swing","from":0.2,"to":0.4},{"name":"step","at":0.5}])"));
   CHECK(!doc.sortEvents("base", "walk")); // in order now: nothing to do
 }
 

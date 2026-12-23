@@ -18,13 +18,13 @@
 #include <string>
 
 struct Cubemap {
-  glm::vec3 size{10.0f};        // the influence box, full extents in world units, centered on the entity
-  float blendDistance = 1.0f;   // how far inside the box's edges the probe fades from nothing to full effect
-  float intensity = 1.0f;       // multiplies what the probe gives, on its own: the Skybox's environmentIntensity
-                                // scales the sky's light, not the probe's
-  bool boxProjection = true;    // reflections are corrected for the box, so a wall appears where it is (parallax)
-  int resolution = 128;         // size of a face of the capture: 64, 128 or 256 (the stored reflections are 128 anyway)
-  std::string bakedPath;        // the baked file, relative to assets/ like other assets; empty: not baked
+  glm::vec3 size{10.0f};      // the influence box, full extents in world units, centered on the entity
+  float blendDistance = 1.0f; // how far inside the box's edges the probe fades from nothing to full effect
+  float intensity = 1.0f;     // multiplies what the probe gives, on its own: the Skybox's environmentIntensity
+                              // scales the sky's light, not the probe's
+  bool boxProjection = true;  // reflections are corrected for the box, so a wall appears where it is (parallax)
+  int resolution = 128;       // size of a face of the capture: 64, 128 or 256 (the stored reflections are 128 anyway)
+  std::string bakedPath;      // the baked file, relative to assets/ like other assets; empty: not baked
 
   // The sizes `resolution` can take
   static int clampResolution(int value) { return value <= 64 ? 64 : (value >= 256 ? 256 : 128); }

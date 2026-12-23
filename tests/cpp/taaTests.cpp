@@ -1,5 +1,6 @@
 // Temporal antialiasing: it smooths edges, of what stands still and of what moves with the camera after it; what moves
-// leaves nothing behind; it knows what moved; and it can be turned on and off with the other options as frames are drawn.
+// leaves nothing behind; it knows what moved; and it can be turned on and off with the other options as frames are
+// drawn.
 
 #include "components/camera.h"
 #include "components/skybox.h"
@@ -116,8 +117,8 @@ TEST_CASE(taa_smooths_edges_and_goes_with_what_the_camera_follows) {
   });
 }
 
-// Sharpened, the edge of a ball before a gray sky is steeper, whether it goes through the display image (FXAA) or not; without TAA
-// nothing is sharpened
+// Sharpened, the edge of a ball before a gray sky is steeper, whether it goes through the display image (FXAA) or not;
+// without TAA nothing is sharpened
 TEST_CASE(taa_sharpness) {
   const std::string dir = testing::tempDir("taa_sharpness");
   auto shot = [&engine, dir](const char *name) {
@@ -145,7 +146,8 @@ TEST_CASE(taa_sharpness) {
   steps.step(2, [dir]() {
     auto edges = [dir](const std::string &name) { return steepness(readPicture(dir + "/" + name + ".bmp")); };
     CHECK_EQ(edges("off_soft"), edges("off_sharp"));
-    const float soft = edges("soft"), sharp = edges("sharp"), fxaaSoft = edges("fxaa_soft"), fxaaSharp = edges("fxaa_sharp");
+    const float soft = edges("soft"), sharp = edges("sharp"), fxaaSoft = edges("fxaa_soft"),
+                fxaaSharp = edges("fxaa_sharp");
     CHECK(sharp > soft * 1.2f);
     CHECK(fxaaSharp > fxaaSoft * 1.2f);
     CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
@@ -390,7 +392,8 @@ TEST_CASE(taa_uncovered_background_has_no_ghost) {
       }
     const double count = double(x1 - x0 + 1) * double(y1 - y0 + 1);
     const double lift = (sumOn - sumOff) / count;
-    std::printf("[taa_uncovered_background_has_no_ghost] mean light on %.2f, off %.2f\n", sumOn / count, sumOff / count);
+    std::printf("[taa_uncovered_background_has_no_ghost] mean light on %.2f, off %.2f\n", sumOn / count,
+                sumOff / count);
     CHECK(lift < 3.0);
     CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });

@@ -5,9 +5,9 @@
 #include "foundation/core/engineName.h"
 #include "foundation/core/logger.h"
 #include <SDL3/SDL.h>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
-#include <chrono>
 #include <nlohmann/json.hpp>
 #include <thread>
 
@@ -52,8 +52,8 @@ struct SaveData::Impl {
       stream.close();
       std::error_code ignored;
       std::filesystem::rename(file, file + ".corrupt", ignored);
-      LOG_W("[Save] %s could not be read (%s); starting empty, the old file is kept as save.json.corrupt",
-            file.c_str(), error.what());
+      LOG_W("[Save] %s could not be read (%s); starting empty, the old file is kept as save.json.corrupt", file.c_str(),
+            error.what());
     }
   }
 

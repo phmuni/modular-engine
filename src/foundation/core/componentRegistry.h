@@ -29,9 +29,9 @@ template <typename T> struct FieldKindOf {
   static constexpr bool supported = false;
 };
 #define KEEP_FIELD_KIND(Type, Kind)                                                                                    \
-  template <> struct FieldKindOf<Type> {                                                                              \
-    static constexpr bool supported = true;                                                                           \
-    static constexpr FieldKind kind = FieldKind::Kind;                                                                \
+  template <> struct FieldKindOf<Type> {                                                                               \
+    static constexpr bool supported = true;                                                                            \
+    static constexpr FieldKind kind = FieldKind::Kind;                                                                 \
   };
 KEEP_FIELD_KIND(float, Float)
 KEEP_FIELD_KIND(int, Int)

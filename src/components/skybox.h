@@ -30,11 +30,11 @@ enum class FogMode {
 struct Fog {
   bool enabled = false;
   FogMode mode = FogMode::Linear;
-  bool matchSky = true;                    // the fog color is the sky's `color`; otherwise `color` below
+  bool matchSky = true; // the fog color is the sky's `color`; otherwise `color` below
   glm::vec3 color{0.5f, 0.6f, 0.7f};
-  float start = 10.0f;                     // Linear: where it begins, in world units from the camera
-  float finish = 100.0f;                   // Linear: where it is solid
-  float density = 0.02f;                   // Exponential: per world unit
+  float start = 10.0f;   // Linear: where it begins, in world units from the camera
+  float finish = 100.0f; // Linear: where it is solid
+  float density = 0.02f; // Exponential: per world unit
 };
 
 // Fog that the lights show in (see rendering/volumetricFog.h): shafts of sunlight, cones around lamps. It is another
@@ -42,13 +42,13 @@ struct Fog {
 // drawn, and how finely, is the player's setting (Engine::setVolumetricFogQuality).
 struct VolumetricFog {
   bool enabled = false;
-  glm::vec3 color{1.0f};    // how much of each color of the light it scatters
-  float density = 0.02f;    // per world unit: 0.02 hides most of what is 100 away
-  float height = 0.0f;      // in the world: up to here it is as dense as that...
-  float falloff = 0.1f;     // ...and above it thins out, this fast per unit; 0: the same everywhere
-  float anisotropy = 0.5f;  // how much brighter it is looking toward the light: 0 the same from everywhere, up to 0.95
-  float distance = 120.0f;  // how far from the camera it is drawn
-  float ambient = 1.0f;     // how much of the scene's ambient light it takes
+  glm::vec3 color{1.0f};   // how much of each color of the light it scatters
+  float density = 0.02f;   // per world unit: 0.02 hides most of what is 100 away
+  float height = 0.0f;     // in the world: up to here it is as dense as that...
+  float falloff = 0.1f;    // ...and above it thins out, this fast per unit; 0: the same everywhere
+  float anisotropy = 0.5f; // how much brighter it is looking toward the light: 0 the same from everywhere, up to 0.95
+  float distance = 120.0f; // how far from the camera it is drawn
+  float ambient = 1.0f;    // how much of the scene's ambient light it takes
 
   // The same with every value within what can be drawn
   VolumetricFog clamped() const;

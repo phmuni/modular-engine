@@ -139,7 +139,8 @@ GameEntity GameCamera::lockOn() {
 GameEntity GameCamera::lockOn(const GameEntity &target) {
   if (!target.valid())
     return lockOn();
-  const Entity locked = m_engine.getSystemManager().getSystem<CameraSystem>().lockOn(target.id(), m_engine.getSystemManager());
+  const Entity locked =
+      m_engine.getSystemManager().getSystem<CameraSystem>().lockOn(target.id(), m_engine.getSystemManager());
   if (locked == -1)
     LOG_W("[Camera] lockOn: no camera following an entity, or the target is that entity");
   return locked == -1 ? GameEntity() : m_engine.entity(locked);

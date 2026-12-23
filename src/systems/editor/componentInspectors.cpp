@@ -85,8 +85,9 @@ void EditorUISystem::drawCubemap(Engine &engine, Entity entity, Cubemap &probe) 
   const bool testing = engine.isTesting();
   ImGui::DragFloat3("Size##probe", &probe.size.x, 0.1f, 0.1f, 1000.0f, "%.1f");
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("The influence box, centered on the entity and aligned to the world axes. Things inside it are lit\n"
-                      "by this probe instead of the sky: make it reach a little past the walls of the room.");
+    ImGui::SetTooltip(
+        "The influence box, centered on the entity and aligned to the world axes. Things inside it are lit\n"
+        "by this probe instead of the sky: make it reach a little past the walls of the room.");
   ImGui::DragFloat("Blend distance##probe", &probe.blendDistance, 0.05f, 0.0f, 100.0f, "%.2f");
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("How far in from the box's faces the probe fades from nothing to full strength (into the sky or\n"
@@ -97,7 +98,10 @@ void EditorUISystem::drawCubemap(Engine &engine, Entity entity, Cubemap &probe) 
     ImGui::SetTooltip("Reflections are corrected for the box, so a wall appears where it is. Right for a room that\n"
                       "fills its box; off for open spaces.");
   int choice = probe.resolution <= 64 ? 0 : (probe.resolution >= 256 ? 2 : 1);
-  if (ImGui::Combo("Resolution##probe", &choice, "64\0" "128\0" "256\0"))
+  if (ImGui::Combo("Resolution##probe", &choice,
+                   "64\0"
+                   "128\0"
+                   "256\0"))
     probe.resolution = 64 << choice;
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Size of a face of the capture; the stored reflections are 128 across whatever this is");
@@ -158,8 +162,9 @@ void EditorUISystem::drawBakedStatus(Engine &engine, Entity entity, const std::s
     engine.startLightingBake();
   ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-    ImGui::SetTooltip("%s", testing ? "Stop the game to bake"
-                                    : "Bakes every lightmap and light probe volume of the open scenes; save the scenes to keep it");
+    ImGui::SetTooltip(
+        "%s", testing ? "Stop the game to bake"
+                      : "Bakes every lightmap and light probe volume of the open scenes; save the scenes to keep it");
   ImGui::PopID();
 }
 
@@ -226,14 +231,12 @@ void EditorUISystem::drawFarModel(Engine &engine, Entity entity, FarModel &far) 
     const EntityManager &entities = engine.getEntityManager();
     const EntityManager::Scene *scene = entities.findScene(entities.sceneOf(entity));
     if (scene && scene->kind == "area")
-      ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.3f, 1.0f),
-                         "In an area scene it unloads with the area, so it is never\n"
-                         "seen in its place. Put it in the main scene and pick this\n"
-                         "area under Area.");
+      ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.3f, 1.0f), "In an area scene it unloads with the area, so it is never\n"
+                                                          "seen in its place. Put it in the main scene and pick this\n"
+                                                          "area under Area.");
     else
-      ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f),
-                         "Outside any group: stands for all the static models of\n"
-                         "the scene. Drag it into a group, or pick an Area.");
+      ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f), "Outside any group: stands for all the static models of\n"
+                                                         "the scene. Drag it into a group, or pick an Area.");
   }
   ImGui::Separator();
   if (far.bakedPath.empty())
@@ -254,7 +257,8 @@ void EditorUISystem::drawFarModel(Engine &engine, Entity entity, FarModel &far) 
 void EditorUISystem::drawLightmap(Engine &engine, Entity entity, Lightmap &lightmap) {
   ImGui::DragFloat("Texels per unit", &lightmap.texelsPerUnit, 0.05f, 0.1f, 64.0f, "%.2f");
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("Resolution. Twice as much shows shadows twice as fine, and takes 4 times the memory and the time.");
+    ImGui::SetTooltip(
+        "Resolution. Twice as much shows shadows twice as fine, and takes 4 times the memory and the time.");
   ImGui::DragInt("Samples", &lightmap.samples, 2.0f, 16, 4096);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Light paths per texel: more is smoother and takes longer");
@@ -270,9 +274,10 @@ void EditorUISystem::drawJoint(Engine &engine, Entity entity, Joint &joint) {
   ImGui::Combo("Type##joint", &type, "Hinge\0Fixed\0Distance\0Slider\0Configurable\0");
   joint.type = static_cast<JointType>(type);
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("Hinge: turns about an axis (door, wheel). Slider: moves along an axis (drawer, elevator).\n"
-                      "Fixed: welded in the current pose. Distance: keeps two points apart (rod, rope, bungee).\n"
-                      "Configurable: each of the six degrees of freedom locked, limited or free (a ball joint, a shoulder).");
+    ImGui::SetTooltip(
+        "Hinge: turns about an axis (door, wheel). Slider: moves along an axis (drawer, elevator).\n"
+        "Fixed: welded in the current pose. Distance: keeps two points apart (rod, rope, bungee).\n"
+        "Configurable: each of the six degrees of freedom locked, limited or free (a ball joint, a shoulder).");
 
   // The target: the world, or an entity with a body, picked by name
   const std::string shown = joint.target.empty() ? "World" : joint.target;
@@ -300,11 +305,12 @@ void EditorUISystem::drawJoint(Engine &engine, Entity entity, Joint &joint) {
   ImGui::Checkbox("Edit in viewport##joint", &m_jointEdit);
   ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-    ImGui::SetTooltip(engine.isTesting() ? "Works while editing: stop the game first"
-                                         : "Replaces the entity's gizmo with handles on the joint: a move handle on the\n"
-                                           "anchor (or the target anchor, see the picker below) and a rotate handle that\n"
-                                           "sets a hinge's or slider's axis, or turns a configurable joint's frame.\n"
-                                           "Each drag is one undo step.");
+    ImGui::SetTooltip(engine.isTesting()
+                          ? "Works while editing: stop the game first"
+                          : "Replaces the entity's gizmo with handles on the joint: a move handle on the\n"
+                            "anchor (or the target anchor, see the picker below) and a rotate handle that\n"
+                            "sets a hinge's or slider's axis, or turns a configurable joint's frame.\n"
+                            "Each drag is one undo step.");
   if (m_jointEdit && !engine.isTesting()) {
     const bool configurable = joint.type == JointType::Configurable;
     const bool moves = joint.type == JointType::Hinge || joint.type == JointType::Slider || configurable;
@@ -323,9 +329,10 @@ void EditorUISystem::drawJoint(Engine &engine, Entity entity, Joint &joint) {
     }
     m_jointHandle = static_cast<JointHandle>(handle);
     if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("Which handle the viewport shows: Anchor (move the pivot), Target anchor (the other end of a\n"
-                        "distance joint, or the world point when the target is World), Axis (rotate the hinge or slider)\n"
-                        "or Frame (turn a configurable joint's X, cyan, and Y, magenta, together)");
+      ImGui::SetTooltip(
+          "Which handle the viewport shows: Anchor (move the pivot), Target anchor (the other end of a\n"
+          "distance joint, or the world point when the target is World), Axis (rotate the hinge or slider)\n"
+          "or Frame (turn a configurable joint's X, cyan, and Y, magenta, together)");
   }
   if (joint.type == JointType::Distance) {
     ImGui::DragFloat3("Target anchor##joint", &joint.targetAnchor.x, 0.02f, -1000.0f, 1000.0f, "%.2f");
@@ -386,8 +393,9 @@ void EditorUISystem::drawJoint(Engine &engine, Entity entity, Joint &joint) {
     ImGui::DragFloat3("Axis (X)##joint", &joint.axis.x, 0.01f, -1.0f, 1.0f, "%.2f");
     ImGui::DragFloat3("Secondary axis (Y)##joint", &joint.secondaryAxis.x, 0.01f, -1.0f, 1.0f, "%.2f");
     if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("The joint's frame, in this entity's own space: X along Axis, Y along this (made perpendicular),\n"
-                        "Z their cross. Turning about X is a twist, about Y and Z a swing.");
+      ImGui::SetTooltip(
+          "The joint's frame, in this entity's own space: X along Axis, Y along this (made perpendicular),\n"
+          "Z their cross. Turning about X is a twist, about Y and Z a swing.");
     const char *const modes = "Locked\0Limited\0Free\0";
     const char *const names[3] = {"X", "Y", "Z"};
     JointAxis *linear[3] = {&joint.linearX, &joint.linearY, &joint.linearZ};
@@ -437,12 +445,14 @@ void EditorUISystem::drawJoint(Engine &engine, Entity entity, Joint &joint) {
   }
   ImGui::Checkbox("Collide connected##joint", &joint.collideConnected);
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("Whether the two joined bodies collide with each other (off: a door and its frame ignore each other)");
+    ImGui::SetTooltip(
+        "Whether the two joined bodies collide with each other (off: a door and its frame ignore each other)");
   ImGui::DragFloat("Break force##joint", &joint.breakForce, 50.0f, 0.0f, 1.0e9f,
                    joint.breakForce > 0.0f ? "%.0f N" : "never");
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("Past this force in one physics step the joint breaks for good (the script hears onJointBroken).\n"
-                      "0: never. A body of 1 kg resting on a joint pulls about 10 N; a hard hit pulls far more for a step.");
+    ImGui::SetTooltip(
+        "Past this force in one physics step the joint breaks for good (the script hears onJointBroken).\n"
+        "0: never. A body of 1 kg resting on a joint pulls about 10 N; a hard hit pulls far more for a step.");
   ImGui::DragFloat("Break torque##joint", &joint.breakTorque, 50.0f, 0.0f, 1.0e9f,
                    joint.breakTorque > 0.0f ? "%.0f N*m" : "never");
   if (ImGui::IsItemHovered())
@@ -469,7 +479,8 @@ void EditorUISystem::drawJoint(Engine &engine, Entity entity, Joint &joint) {
       ImGui::TextDisabled("Built");
   } else {
     ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.4f, 1.0f), "Not built: %s",
-                       joint.target.empty() ? "waiting for the bodies" : "the target needs to exist and have a Rigid Body");
+                       joint.target.empty() ? "waiting for the bodies"
+                                            : "the target needs to exist and have a Rigid Body");
   }
 }
 
@@ -501,7 +512,8 @@ bool EditorUISystem::renderCameraInspector(Entity entity, SystemManager &systemM
   ImGui::DragFloat3("Position##ce", &cam.position.x, 0.1f);
   ImGui::DragFloat("FOV##ce", &cam.fov, 0.5f, 30.0f, 120.0f);
   ImGui::DragFloat("View distance##ce", &cam.viewDistance, 1.0f, 1.0f, 20000.0f, "%.0f");
-  ImGui::DragFloat("Shadow distance##ce", &cam.shadowDistance, 1.0f, 1.0f, 2000.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
+  ImGui::DragFloat("Shadow distance##ce", &cam.shadowDistance, 1.0f, 1.0f, 2000.0f, "%.0f",
+                   ImGuiSliderFlags_AlwaysClamp);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("How far the sun's shadows go: farther is less sharp up close");
   if (ImGui::IsItemHovered())

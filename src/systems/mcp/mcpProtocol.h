@@ -21,8 +21,7 @@ public:
   // Runs a tool: the "result" of tools/call ({content: [...], isError}). Called on the HTTP thread, may block.
   using CallTool = std::function<nlohmann::json(const std::string &name, const nlohmann::json &arguments)>;
 
-  McpProtocol(std::string name, std::string version, std::string instructions, std::vector<Tool> tools,
-              CallTool call);
+  McpProtocol(std::string name, std::string version, std::string instructions, std::vector<Tool> tools, CallTool call);
 
   // One HTTP request to the endpoint (POST /mcp)
   LocalHttpServer::Response handleHttp(const LocalHttpServer::Request &request) const;

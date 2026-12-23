@@ -4,14 +4,14 @@
 // when it is the shorter way.
 //
 // Each end needs walkable ground within `radius` of it on the ground and about a step in height (the map keeps an
-// agent's radius away from walls and edges, so an end at the very edge still finds it). The far end is in the map's tile
-// of the near one or in a tile beside it: a link of up to 12.8 units always is, at the default cell size.
+// agent's radius away from walls and edges, so an end at the very edge still finds it). The far end is in the map's
+// tile of the near one or in a tile beside it: a link of up to 12.8 units always is, at the default cell size.
 //
 // An agent that comes to a link walks to its end and is taken across by the engine: over an arc (Jump) or straight
 // (Climb, Walk), through anything in the way and without gravity. Its script hears
 // onNavLink(self, link, "start") as it leaves the ground and "end" as it is over, to play the animation. With `manual`
-// the script sets the entity's position itself in between (gravity does not pull it either, and a character's `move` does
-// nothing) and says when it is done (GameEntity::finishNavLink).
+// the script sets the entity's position itself in between (gravity does not pull it either, and a character's `move`
+// does nothing) and says when it is done (GameEntity::finishNavLink).
 
 #include <algorithm>
 #include <cmath>
@@ -46,8 +46,8 @@ struct NavLinkArc {
   }
 };
 
-// How long an agent of that top speed takes: the time its jump's arc does, or more if the jump would have it faster than
-// twice its speed; half its speed for a climb, its speed for a walk
+// How long an agent of that top speed takes: the time its jump's arc does, or more if the jump would have it faster
+// than twice its speed; half its speed for a climb, its speed for a walk
 inline float navLinkSeconds(const NavLink &link, const glm::vec3 &from, const glm::vec3 &to, float maxSpeed) {
   if (link.duration > 0.0f)
     return link.duration;
@@ -57,7 +57,8 @@ inline float navLinkSeconds(const NavLink &link, const glm::vec3 &from, const gl
     seconds *= 2.0f;
   if (link.type == NavLinkType::Jump) {
     const NavLinkArc arc(link, from, to);
-    seconds = std::max(arc.up + arc.down, glm::distance(glm::vec2(from.x, from.z), glm::vec2(to.x, to.z)) / (speed * 2.0f));
+    seconds =
+        std::max(arc.up + arc.down, glm::distance(glm::vec2(from.x, from.z), glm::vec2(to.x, to.z)) / (speed * 2.0f));
   }
   return std::max(seconds, 0.05f);
 }

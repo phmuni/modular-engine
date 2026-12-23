@@ -47,7 +47,8 @@ GameEntity slab(Engine &engine, glm::vec2 from, glm::vec2 to, float z, float wid
   const float length = glm::length(run);
   const glm::vec2 normal(-run.y / length, run.x / length);
   const glm::vec2 center = (from + to) * 0.5f - normal * (thickness * 0.5f);
-  GameEntity entity = engine.create("Slab", Desc("box").at(center.x, center.y, z).size(length, thickness, width).body(BodyType::Static));
+  GameEntity entity = engine.create(
+      "Slab", Desc("box").at(center.x, center.y, z).size(length, thickness, width).body(BodyType::Static));
   entity.setRotation(glm::vec3(0, 0, glm::degrees(std::atan2(run.y, run.x))));
   return entity;
 }
@@ -75,9 +76,9 @@ bool buildDefault(Engine &engine) { return engine.navigation().build(kBoundsMin,
 // the level it is at
 TEST_CASE(navigation_bridge_over_floor) {
   floor(engine, 28.0f, 12.0f);
-  slab(engine, {-6, 3}, {6, 3}, 0, 4, 0.3f);           // the deck: top at 3, 2.7 above the floor underneath
-  slab(engine, {-18, 0}, {-6, 3}, 0, 4, 0.3f);         // up to it from the west
-  slab(engine, {6, 3}, {18, 0}, 0, 4, 0.3f);           // and down to the east
+  slab(engine, {-6, 3}, {6, 3}, 0, 4, 0.3f);   // the deck: top at 3, 2.7 above the floor underneath
+  slab(engine, {-18, 0}, {-6, 3}, 0, 4, 0.3f); // up to it from the west
+  slab(engine, {6, 3}, {18, 0}, 0, 4, 0.3f);   // and down to the east
   CHECK(engine.navigation().build(glm::vec3(-28, -1, -12), glm::vec3(28, 8, 12)));
   NavigationSystem &nav = engine.navigation();
 
@@ -121,7 +122,8 @@ TEST_CASE(navigation_bridge_over_floor) {
   }
   CHECK(nav.isWalkable(glm::vec3(0, 0, 0)));
   CHECK(nav.isWalkable(glm::vec3(0, 3, 0)));
-  CHECK(!nav.isWalkable(glm::vec3(0, 2.4f, 0))); // in the air between the two, past a step under the deck and over the floor's reach
+  CHECK(!nav.isWalkable(
+      glm::vec3(0, 2.4f, 0))); // in the air between the two, past a step under the deck and over the floor's reach
   // A path to the deck that starts under it does not climb through it
   const Path fromUnder = nav.findPath(glm::vec3(0, 0.9f, 0), glm::vec3(0, 3.9f, 0));
   CHECK(fromUnder.size() >= 3);
@@ -213,7 +215,8 @@ TEST_CASE(navigation_stacked_floors_without_stairs_have_no_path) {
 // A ceiling lower than the agent blocks what is under it, a higher one does not
 TEST_CASE(navigation_ceiling) {
   floor(engine, 14.0f, 6.0f);
-  GameEntity ceiling = engine.create("Ceiling", Desc("box").at(0, 1.4f, 0).size(6, 0.2f, 12).body(BodyType::Static)); // bottom at 1.3
+  GameEntity ceiling =
+      engine.create("Ceiling", Desc("box").at(0, 1.4f, 0).size(6, 0.2f, 12).body(BodyType::Static)); // bottom at 1.3
   CHECK(engine.navigation().build(glm::vec3(-14, -1, -6), glm::vec3(14, 8, 6)));
   CHECK(engine.navigation().findPath(glm::vec3(-10, 0, 0), glm::vec3(10, 0, 0)).empty());
   CHECK(!engine.navigation().isWalkable(glm::vec3(0, 0, 0)));
@@ -237,7 +240,7 @@ TEST_CASE(navigation_ceiling) {
 TEST_CASE(navigation_slope) {
   floor(engine, 20.0f, 8.0f);
   engine.create("Platform", Desc("box").at(4, 1.5f, 0).size(8, 3, 8).body(BodyType::Static)); // x 0 to 8, top at 3
-  slab(engine, {-5.196f, 0}, {0, 3}, 0, 4); // 30 degrees
+  slab(engine, {-5.196f, 0}, {0, 3}, 0, 4);                                                   // 30 degrees
   NavigationSettings steep;
   steep.maxSlope = 25.0f;
   CHECK(engine.navigation().build(glm::vec3(-20, -1, -8), glm::vec3(20, 8, 8), steep));
@@ -266,7 +269,8 @@ TEST_CASE(navigation_slope) {
 // A ledge of up to stepHeight is walked over, a higher one is a wall
 TEST_CASE(navigation_step) {
   corridor(engine);
-  GameEntity step = engine.create("Step", Desc("box").at(0, 0.15f, 0).size(1, 0.3f, 7.6f).body(BodyType::Static)); // top at 0.3
+  GameEntity step =
+      engine.create("Step", Desc("box").at(0, 0.15f, 0).size(1, 0.3f, 7.6f).body(BodyType::Static)); // top at 0.3
   CHECK(buildDefault(engine));
   const Path over = engine.navigation().findPath(glm::vec3(-10, 0, 0), glm::vec3(10, 0, 0));
   CHECK(over.size() >= 2);
@@ -314,7 +318,8 @@ TEST_CASE(navigation_gap) {
 // paths that cross tile borders go on without a break
 TEST_CASE(navigation_rebuild_tiles) {
   floor(engine, 30.0f, 30.0f);
-  auto wall = std::make_shared<GameEntity>(engine.create("Wall", Desc("box").at(0, 1, 0).size(0.5f, 2, 60).body(BodyType::Static)));
+  auto wall = std::make_shared<GameEntity>(
+      engine.create("Wall", Desc("box").at(0, 1, 0).size(0.5f, 2, 60).body(BodyType::Static)));
   CHECK(engine.navigation().build(glm::vec3(-30, -1, -30), glm::vec3(30, 4, 30)));
   auto before = std::make_shared<Path>(engine.navigation().findPath(glm::vec3(-20, 0, 20), glm::vec3(20, 0, 20)));
   CHECK(engine.navigation().findPath(glm::vec3(-20, 0, 0), glm::vec3(20, 0, 0)).empty()); // walled off
@@ -349,15 +354,14 @@ TEST_CASE(navigation_rebuild_tiles) {
     }
   });
   // A wall put up closes it again, in the tiles it stands in only
-  steps.step(1, [&engine]() {
-    engine.create("NewWall", Desc("box").at(15, 1, 0).size(0.5f, 2, 60).body(BodyType::Static));
-  });
+  steps.step(
+      1, [&engine]() { engine.create("NewWall", Desc("box").at(15, 1, 0).size(0.5f, 2, 60).body(BodyType::Static)); });
   steps.step(1, [&engine]() {
     NavigationSystem &nav = engine.navigation();
     CHECK(!nav.findPath(glm::vec3(-20, 0, 0), glm::vec3(20, 0, 0)).empty()); // the map is still the old one
     CHECK(nav.rebuild(glm::vec3(14, -1, -31), glm::vec3(16, 4, 31)));
     CHECK(nav.findPath(glm::vec3(-20, 0, 0), glm::vec3(20, 0, 0)).empty());
-    CHECK(!nav.findPath(glm::vec3(-20, 0, 0), glm::vec3(10, 0, 0)).empty()); // west of it is still one piece
+    CHECK(!nav.findPath(glm::vec3(-20, 0, 0), glm::vec3(10, 0, 0)).empty());   // west of it is still one piece
     CHECK(!nav.findPath(glm::vec3(20, 0, -20), glm::vec3(20, 0, 20)).empty()); // and east of it
     // A box on the wall's one side is not seen as the other tiles' business
     CHECK(nav.rebuild(glm::vec3(-30, -1, -30), glm::vec3(-29, 4, -29)));
@@ -373,15 +377,20 @@ TEST_CASE(navigation_rotated_scaled_and_mesh_bodies) {
   engine.create("MirroredX", Desc("box").at(30, -0.5f, 0).size(-20, 1, 20).body(BodyType::Static));
   engine.create("MirroredY", Desc("box").at(60, -0.5f, 0).size(20, -1, 20).body(BodyType::Static));
   engine.create("MeshFloor", Desc("box").at(90, -0.5f, 0).size(20, 1, 20).body(BodyType::Static, BodyShape::Mesh));
-  engine.create("MeshMirroredX", Desc("box").at(120, -0.5f, 0).size(-20, 1, 20).body(BodyType::Static, BodyShape::Mesh));
-  engine.create("MeshMirroredY", Desc("box").at(150, -0.5f, 0).size(20, -1, 20).body(BodyType::Static, BodyShape::Mesh));
-  GameEntity meshRotated = engine.create("MeshRotated", Desc("box").at(180, -0.5f, 0).size(20, 1, 8).body(BodyType::Static, BodyShape::Mesh));
+  engine.create("MeshMirroredX",
+                Desc("box").at(120, -0.5f, 0).size(-20, 1, 20).body(BodyType::Static, BodyShape::Mesh));
+  engine.create("MeshMirroredY",
+                Desc("box").at(150, -0.5f, 0).size(20, -1, 20).body(BodyType::Static, BodyShape::Mesh));
+  GameEntity meshRotated = engine.create(
+      "MeshRotated", Desc("box").at(180, -0.5f, 0).size(20, 1, 8).body(BodyType::Static, BodyShape::Mesh));
   meshRotated.setRotation(glm::vec3(0, 33, 0));
-  GameEntity meshTilted = engine.create("MeshTilted", Desc("box").at(210, -0.5f, 0).size(20, 1, 20).body(BodyType::Static, BodyShape::Mesh));
+  GameEntity meshTilted = engine.create(
+      "MeshTilted", Desc("box").at(210, -0.5f, 0).size(20, 1, 20).body(BodyType::Static, BodyShape::Mesh));
   meshTilted.setRotation(glm::vec3(0, 0, 180)); // upside down: its top is its bottom, a floor the same
   CHECK(engine.navigation().build(glm::vec3(-12, -2, -12), glm::vec3(222, 4, 12)));
   NavigationSystem &nav = engine.navigation();
-  const char *names[] = {"rotated", "mirrored x", "mirrored y", "mesh", "mesh mirrored x", "mesh mirrored y", "mesh rotated", "mesh upside down"};
+  const char *names[] = {"rotated",         "mirrored x",      "mirrored y",   "mesh",
+                         "mesh mirrored x", "mesh mirrored y", "mesh rotated", "mesh upside down"};
   const float centers[] = {0, 30, 60, 90, 120, 150, 180, 210};
   for (int i = 0; i < 8; ++i) {
     const bool walkable = nav.isWalkable(glm::vec3(centers[i], 0, 0));
@@ -457,7 +466,7 @@ TEST_CASE(navigation_empty_absurd_and_deterministic) {
   CHECK(!nav.build(glm::vec3(-3e38f, -1, -3e38f), glm::vec3(3e38f, 5, 3e38f)));
   CHECK(!nav.build(glm::vec3(-kInf, -1, -10), glm::vec3(kInf, 5, 10)));
   CHECK(!nav.build(glm::vec3(std::nanf(""), -1, -10), glm::vec3(10, 5, 10)));
-  CHECK(!nav.build(glm::vec3(-10, -1, 3), glm::vec3(10, 5, 3))); // no width
+  CHECK(!nav.build(glm::vec3(-10, -1, 3), glm::vec3(10, 5, 3)));      // no width
   CHECK(!nav.build(glm::vec3(100, -1, 100), glm::vec3(110, 5, 110))); // nothing there
   NavigationSettings tiny;
   tiny.cellSize = 0.001f; // clamped to the smallest voxel, and then too many tiles for 400 x 400
@@ -500,8 +509,8 @@ TEST_CASE(navigation_empty_absurd_and_deterministic) {
 // nothing leading up to it, a hall reached by a lift does
 TEST_CASE(navigation_islands) {
   floor(engine, 20.0f, 20.0f);
-  engine.create("Post", Desc("box").at(-10, 1.5f, -10).size(3, 3, 3).body(BodyType::Static));      // a 3 x 3 top
-  engine.create("Hall", Desc("box").at(10, 1.5f, 10).size(10, 3, 10).body(BodyType::Static));      // a 10 x 10 top
+  engine.create("Post", Desc("box").at(-10, 1.5f, -10).size(3, 3, 3).body(BodyType::Static)); // a 3 x 3 top
+  engine.create("Hall", Desc("box").at(10, 1.5f, 10).size(10, 3, 10).body(BodyType::Static)); // a 10 x 10 top
   CHECK(engine.navigation().build(glm::vec3(-20, -1, -20), glm::vec3(20, 8, 20)));
   CHECK(!engine.navigation().isWalkable(glm::vec3(-10, 3, -10)));
   CHECK(engine.navigation().isWalkable(glm::vec3(10, 3, 10)));
@@ -522,7 +531,8 @@ TEST_CASE(navigation_nearest_over_many_polygons) {
   floor(engine, 60.0f, 30.0f);
   for (int x = 0; x < 20; ++x)
     for (int z = 0; z < 8; ++z)
-      engine.create("Post", Desc("box").at(-55.0f + 5.5f * x, 1, -25.0f + 7.0f * z).size(1, 2, 1).body(BodyType::Static));
+      engine.create("Post",
+                    Desc("box").at(-55.0f + 5.5f * x, 1, -25.0f + 7.0f * z).size(1, 2, 1).body(BodyType::Static));
   steps.step(1, [&engine]() {
     NavigationSystem &nav = engine.navigation();
     CHECK(nav.build({-64, -1, -32}, {64, 4, 32}));

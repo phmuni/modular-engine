@@ -1,7 +1,7 @@
 #include "systems/materialFile.h"
 
-#include "foundation/core/engineName.h"
 #include "foundation/core/config.h"
+#include "foundation/core/engineName.h"
 #include "foundation/core/logger.h"
 #include "rendering/resources/material.h"
 #include "systems/resourceSystem.h"
@@ -14,21 +14,25 @@ namespace MaterialFile {
 namespace {
 using json = nlohmann::json;
 
-constexpr std::pair<TextureSlot, const char *> kSlots[] = {{TextureSlot::Diffuse, "diffuse"},
-                                                           {TextureSlot::Normal, "normal"},
-                                                           {TextureSlot::Emission, "emission"},
-                                                           {TextureSlot::MetallicRoughness, "metallicRoughness"},
-                                                           {TextureSlot::Occlusion, "occlusion"},
-                                                           {TextureSlot::Height, "height"}};
+constexpr std::pair<TextureSlot, const char *> kSlots[] = {
+    {TextureSlot::Diffuse, "diffuse"},     {TextureSlot::Normal, "normal"},
+    {TextureSlot::Emission, "emission"},   {TextureSlot::MetallicRoughness, "metallicRoughness"},
+    {TextureSlot::Occlusion, "occlusion"}, {TextureSlot::Height, "height"}};
 
 GLuint textureIn(const Material &material, TextureSlot slot) {
   switch (slot) {
-  case TextureSlot::Diffuse: return material.hasDiffuseTexture() ? material.getDiffuse() : 0;
-  case TextureSlot::Normal: return material.getNormal();
-  case TextureSlot::Emission: return material.getEmission();
-  case TextureSlot::MetallicRoughness: return material.getMetallicRoughness();
-  case TextureSlot::Occlusion: return material.getOcclusion();
-  case TextureSlot::Height: return material.getHeight();
+  case TextureSlot::Diffuse:
+    return material.hasDiffuseTexture() ? material.getDiffuse() : 0;
+  case TextureSlot::Normal:
+    return material.getNormal();
+  case TextureSlot::Emission:
+    return material.getEmission();
+  case TextureSlot::MetallicRoughness:
+    return material.getMetallicRoughness();
+  case TextureSlot::Occlusion:
+    return material.getOcclusion();
+  case TextureSlot::Height:
+    return material.getHeight();
   }
   return 0;
 }
@@ -155,7 +159,8 @@ void apply(ResourceSystem &resources, uint32_t handle, const json &data, const s
           warn(source, name, "a texture path");
           continue;
         }
-        const GLuint texture = resources.loadTexture(EngineConfig::resolveAsset(path.get<std::string>()), ResourceSystem::textureKindOf(slot));
+        const GLuint texture = resources.loadTexture(EngineConfig::resolveAsset(path.get<std::string>()),
+                                                     ResourceSystem::textureKindOf(slot));
         if (texture == 0) {
           LOG_W("[Material] %s: cannot use the %s texture %s", source.c_str(), name, path.get<std::string>().c_str());
           continue;
@@ -255,15 +260,15 @@ json toJson(ResourceSystem &resources, const Material &material, const std::stri
       data["shaderParams"] = std::move(params);
   }
 
-  const bool textured = material.hasDiffuseTexture() &&
-                        resources.getTexturePath(material.getDiffuse()).rfind("solid_", 0) != 0;
+  const bool textured =
+      material.hasDiffuseTexture() && resources.getTexturePath(material.getDiffuse()).rfind("solid_", 0) != 0;
   const glm::vec4 factor = material.getBaseColorFactor();
   // A solid color texture (setColor) is the color itself, as is the diffuse color without a texture
   if (textured)
     data["color"] = json::array({factor.r, factor.g, factor.b, factor.a});
   else
-    data["color"] = json::array({material.getDiffuseColor().r, material.getDiffuseColor().g,
-                                 material.getDiffuseColor().b, factor.a});
+    data["color"] = json::array(
+        {material.getDiffuseColor().r, material.getDiffuseColor().g, material.getDiffuseColor().b, factor.a});
 
   json textures = json::object();
   for (const auto &[slot, name] : kSlots) {
@@ -394,8 +399,7 @@ bool writeJsonFile(const std::string &diskPath, const json &data) {
 std::string createMaterialFile(const std::string &folder, const std::string &name) {
   namespace fs = std::filesystem;
   const bool isAbs = !folder.empty() && fs::path(folder).is_absolute();
-  const std::string folderDisk =
-      isAbs ? folder : EngineConfig::resolveAsset(folder);
+  const std::string folderDisk = isAbs ? folder : EngineConfig::resolveAsset(folder);
   const std::string diskPath = uniquePath(folderDisk, name, ".mat.json");
   if (!writeJsonFile(diskPath, defaultJson()))
     return {};

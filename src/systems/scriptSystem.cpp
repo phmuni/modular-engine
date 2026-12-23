@@ -40,10 +40,10 @@
 #include <limits>
 #include <map>
 #include <memory>
-#include <stdexcept>
-#include <optional>
-#include <tuple>
 #include <nlohmann/json.hpp>
+#include <optional>
+#include <stdexcept>
+#include <tuple>
 #include <unordered_map>
 #include <variant>
 #include <vector>
@@ -60,7 +60,7 @@ struct ScriptSystem::Impl : LuaHost {
 
   // A loaded script: its file's functions live in `environment` (falling back to the globals)
   struct Instance {
-    std::string path; // resolved
+    std::string path;    // resolved
     std::string written; // Script::path as given, to notice when it changes
     sol::environment environment;
     std::filesystem::file_time_type loadedTime{};
@@ -90,7 +90,7 @@ struct ScriptSystem::Impl : LuaHost {
   // This is the one thing here that is Lua's own rather than the C++ game API: C++ has no coroutines (use timers).
   struct Routine {
     int id = 0;
-    Entity owner = -1; // an entity's routine ends with it; -1: the game's, which outlives scenes
+    Entity owner = -1;  // an entity's routine ends with it; -1: the game's, which outlives scenes
     sol::thread thread; // keeps the Lua thread alive
     int timer = 0;      // the time.after that resumes it
     bool finished = false;
@@ -112,8 +112,8 @@ struct ScriptSystem::Impl : LuaHost {
                      }};
 
   explicit Impl(Engine &e) : engine(e), owned(e), bindings(e, lua, *this) {
-    lua.open_libraries(sol::lib::base, sol::lib::math, sol::lib::string, sol::lib::table, sol::lib::os,
-                       sol::lib::io, sol::lib::coroutine, sol::lib::utf8, sol::lib::package);
+    lua.open_libraries(sol::lib::base, sol::lib::math, sol::lib::string, sol::lib::table, sol::lib::os, sol::lib::io,
+                       sol::lib::coroutine, sol::lib::utf8, sol::lib::package);
     // require("enemies") finds assets/scripts/enemies.lua, and any module by its path in assets/ (see LuaModules)
     const std::string scripts = EngineConfig::resolvePath("../assets/scripts");
     lua["package"]["path"] = scripts + "/?.lua;" + scripts + "/?/init.lua";
@@ -427,9 +427,8 @@ struct ScriptSystem::Impl : LuaHost {
     const int status = lua_resume(thread, lua.lua_state(), 0, &results);
     if (status == LUA_YIELD) {
       // What it yielded is the seconds to wait (wait() with nothing, or a bare coroutine.yield(): the next frame)
-      const float seconds = results > 0 && lua_isnumber(thread, -results)
-                                ? static_cast<float>(lua_tonumber(thread, -results))
-                                : 0.0f;
+      const float seconds =
+          results > 0 && lua_isnumber(thread, -results) ? static_cast<float>(lua_tonumber(thread, -results)) : 0.0f;
       lua_pop(thread, results);
       if (!routine->finished) // not stopped from inside itself
         routine->timer = engine.time().after(seconds, [this, routine]() { resumeRoutine(routine); });
@@ -556,8 +555,8 @@ void ScriptSystem::teleported(Entity entity) {
 }
 void ScriptSystem::lockChanged(Entity follower, Entity target) {
   Impl &impl = *m_impl;
-  sol::object locked = impl.engine.isAlive(target) ? sol::make_object(impl.lua, impl.engine.entity(target))
-                                                   : sol::object(sol::lua_nil);
+  sol::object locked =
+      impl.engine.isAlive(target) ? sol::make_object(impl.lua, impl.engine.entity(target)) : sol::object(sol::lua_nil);
   if (impl.engine.isAlive(follower)) {
     auto it = impl.instances.find(follower);
     if (it != impl.instances.end() && it->second.started)

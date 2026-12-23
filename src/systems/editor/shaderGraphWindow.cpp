@@ -17,23 +17,23 @@
 #include "rendering/resources/material.h"
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
-#include <imgui/imgui_stdlib.h>
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <imgui/imgui_stdlib.h>
 #include <sstream>
 
 namespace fs = std::filesystem;
 
 namespace {
 constexpr const char *kTitle = "Shader Graph";
-constexpr float kNodeWidth = 180.0f;  // at zoom 1
-constexpr float kHeader = 24.0f;      // the title bar, at zoom 1
-constexpr float kRow = 20.0f;         // one port, at zoom 1
-constexpr float kPinRadius = 5.0f;    // at zoom 1
+constexpr float kNodeWidth = 180.0f;   // at zoom 1
+constexpr float kHeader = 24.0f;       // the title bar, at zoom 1
+constexpr float kRow = 20.0f;          // one port, at zoom 1
+constexpr float kPinRadius = 5.0f;     // at zoom 1
 constexpr double kPreviewEvery = 0.15; // seconds between two live previews while values are dragged
 
 ImU32 categoryColor(const std::string &category) {
@@ -52,10 +52,14 @@ ImU32 categoryColor(const std::string &category) {
 
 ImU32 sizeColor(int size) {
   switch (size) {
-  case 1: return IM_COL32(150, 150, 150, 255);
-  case 2: return IM_COL32(120, 200, 120, 255);
-  case 3: return IM_COL32(230, 210, 90, 255);
-  default: return IM_COL32(220, 120, 200, 255);
+  case 1:
+    return IM_COL32(150, 150, 150, 255);
+  case 2:
+    return IM_COL32(120, 200, 120, 255);
+  case 3:
+    return IM_COL32(230, 210, 90, 255);
+  default:
+    return IM_COL32(220, 120, 200, 255);
   }
 }
 
@@ -98,10 +102,14 @@ bool editValue(const char *label, glm::vec4 &value, int size, bool color) {
   if (color && size == 4)
     return ImGui::ColorEdit4(label, &value.x, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_AlphaBar);
   switch (size) {
-  case 1: return ImGui::DragFloat(label, &value.x, 0.01f);
-  case 2: return ImGui::DragFloat2(label, &value.x, 0.01f);
-  case 3: return ImGui::DragFloat3(label, &value.x, 0.01f);
-  default: return ImGui::DragFloat4(label, &value.x, 0.01f);
+  case 1:
+    return ImGui::DragFloat(label, &value.x, 0.01f);
+  case 2:
+    return ImGui::DragFloat2(label, &value.x, 0.01f);
+  case 3:
+    return ImGui::DragFloat3(label, &value.x, 0.01f);
+  default:
+    return ImGui::DragFloat4(label, &value.x, 0.01f);
   }
 }
 
@@ -208,7 +216,7 @@ bool EditorUISystem::saveShaderGraph(Engine &engine) {
   m_shaderGraph.savedJson = json;
   sendShaderGraphPreview(engine, true); // what was saved runs now, even while a value was being dragged
   setStatus("Saved " + m_shaderGraph.asset +
-            (m_shaderGraph.error.empty() ? std::string() : " (it does not compile: " + m_shaderGraph.error + ")"),
+                (m_shaderGraph.error.empty() ? std::string() : " (it does not compile: " + m_shaderGraph.error + ")"),
             !m_shaderGraph.error.empty());
   return true;
 }
@@ -338,8 +346,8 @@ void EditorUISystem::renderShaderGraphWindow(Engine &engine, SystemManager &syst
   const bool dirty = startJson != view.savedJson;
   ImGui::Text("%s%s", view.asset.c_str(), dirty ? " *" : "");
   ImGui::SameLine();
-  if (ImGui::Button("Save") || (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::GetIO().KeyCtrl &&
-                                ImGui::IsKeyPressed(ImGuiKey_S, false)))
+  if (ImGui::Button("Save") || (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
+                                ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false)))
     saveShaderGraph(engine);
   ImGui::SameLine();
   ImGui::BeginDisabled(!dirty);
@@ -363,15 +371,17 @@ void EditorUISystem::renderShaderGraphWindow(Engine &engine, SystemManager &syst
   }
   ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-    ImGui::SetTooltip("Writes the graph's GLSL beside it (.glsl), to read or to go on by hand; the graph stays the source");
+    ImGui::SetTooltip(
+        "Writes the graph's GLSL beside it (.glsl), to read or to go on by hand; the graph stays the source");
   ImGui::SameLine();
   if (ImGui::Button("Frame all"))
     view.frameAll = true;
   if (!view.error.empty() || !view.previewError.empty()) {
     ImGui::SameLine();
     ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s",
-                       (view.error.empty() ? "The GPU refused it (the last version that worked runs): " + view.previewError
-                                           : view.error)
+                       (view.error.empty()
+                            ? "The GPU refused it (the last version that worked runs): " + view.previewError
+                            : view.error)
                            .c_str());
   }
 
@@ -434,8 +444,12 @@ void EditorUISystem::renderShaderGraphCanvas(Engine &engine) {
     view.pan = glm::vec2(size.x, size.y) * 0.5f / (view.zoom * s) - middle;
   }
   const float z = view.zoom * s;
-  const auto toScreen = [&](glm::vec2 p) { return ImVec2(origin.x + (p.x + view.pan.x) * z, origin.y + (p.y + view.pan.y) * z); };
-  const auto toGraph = [&](ImVec2 p) { return glm::vec2((p.x - origin.x) / z - view.pan.x, (p.y - origin.y) / z - view.pan.y); };
+  const auto toScreen = [&](glm::vec2 p) {
+    return ImVec2(origin.x + (p.x + view.pan.x) * z, origin.y + (p.y + view.pan.y) * z);
+  };
+  const auto toGraph = [&](ImVec2 p) {
+    return glm::vec2((p.x - origin.x) / z - view.pan.x, (p.y - origin.y) / z - view.pan.y);
+  };
 
   // Zoom toward the mouse; pan with the middle or right button
   if (hovered && io.MouseWheel != 0.0f) {
@@ -444,7 +458,8 @@ void EditorUISystem::renderShaderGraphCanvas(Engine &engine) {
     const float nz = view.zoom * s;
     view.pan = glm::vec2((io.MousePos.x - origin.x) / nz, (io.MousePos.y - origin.y) / nz) - under;
   }
-  if (ImGui::IsItemActive() && (ImGui::IsMouseDragging(ImGuiMouseButton_Middle) || ImGui::IsMouseDragging(ImGuiMouseButton_Right)))
+  if (ImGui::IsItemActive() &&
+      (ImGui::IsMouseDragging(ImGuiMouseButton_Middle) || ImGui::IsMouseDragging(ImGuiMouseButton_Right)))
     view.pan += glm::vec2(io.MouseDelta.x, io.MouseDelta.y) / z;
 
   draw->PushClipRect(origin, ImVec2(origin.x + size.x, origin.y + size.y), true);
@@ -498,7 +513,8 @@ void EditorUISystem::renderShaderGraphCanvas(Engine &engine) {
   // Links: a curve from the output to the input, in the color of the value's width
   const auto curve = [&](ImVec2 from, ImVec2 to, ImU32 color) {
     const float bend = std::max(40.0f * z, std::abs(to.x - from.x) * 0.5f);
-    draw->AddBezierCubic(from, ImVec2(from.x + bend, from.y), ImVec2(to.x - bend, to.y), to, color, std::max(1.5f, 2.5f * z));
+    draw->AddBezierCubic(from, ImVec2(from.x + bend, from.y), ImVec2(to.x - bend, to.y), to, color,
+                         std::max(1.5f, 2.5f * z));
   };
   for (const ShaderGraphLink &link : graph.links) {
     const ShaderGraphNode *from = graph.find(link.fromNode);
@@ -522,7 +538,7 @@ void EditorUISystem::renderShaderGraphCanvas(Engine &engine) {
     draw->AddRectFilled(a, ImVec2(b.x, a.y + kHeader * z), categoryColor(spec->category), rounding,
                         ImDrawFlags_RoundCornersTop);
     const bool error = node.id == view.errorNode && !view.error.empty();
-    const ImU32 border = error ? IM_COL32(255, 90, 80, 255)
+    const ImU32 border = error                      ? IM_COL32(255, 90, 80, 255)
                          : node.id == view.selected ? IM_COL32(240, 240, 240, 255)
                                                     : IM_COL32(20, 20, 24, 255);
     draw->AddRect(a, b, border, rounding, 0, error || node.id == view.selected ? 2.0f : 1.0f);
@@ -536,8 +552,8 @@ void EditorUISystem::renderShaderGraphCanvas(Engine &engine) {
           const int portSize = spec->inputs[i].size == 0 ? 1 : spec->inputs[i].size;
           label += "  " + valueText(i < node.inputs.size() ? node.inputs[i] : spec->inputs[i].value, portSize);
         }
-        draw->AddText(font, fontSize * 0.9f, ImVec2(pin.x + 9.0f * z, pin.y - fontSize * 0.45f), IM_COL32(210, 210, 210, 255),
-                      label.c_str());
+        draw->AddText(font, fontSize * 0.9f, ImVec2(pin.x + 9.0f * z, pin.y - fontSize * 0.45f),
+                      IM_COL32(210, 210, 210, 255), label.c_str());
       }
       for (size_t i = 0; i < spec->outputs.size(); ++i) {
         const ImVec2 pin = outputPin(node, static_cast<int>(i));
@@ -589,7 +605,8 @@ void EditorUISystem::renderShaderGraphCanvas(Engine &engine) {
       view.selected = hoveredNode;
       view.movingNode = true;
       // The node goes to the top of the drawing order
-      auto it = std::find_if(graph.nodes.begin(), graph.nodes.end(), [&](const ShaderGraphNode &n) { return n.id == hoveredNode; });
+      auto it = std::find_if(graph.nodes.begin(), graph.nodes.end(),
+                             [&](const ShaderGraphNode &n) { return n.id == hoveredNode; });
       if (it != graph.nodes.end())
         std::rotate(it, it + 1, graph.nodes.end());
     } else {
@@ -770,7 +787,8 @@ void EditorUISystem::renderShaderGraphSidebar(Engine &engine, SystemManager &sys
         ImGui::PopID();
       }
     if (node->kind == "output")
-      ImGui::TextDisabled("Inputs not linked keep the material's values\n(the numbers here are what a link would replace).");
+      ImGui::TextDisabled(
+          "Inputs not linked keep the material's values\n(the numbers here are what a link would replace).");
     ImGui::PopItemWidth();
   } else {
     ImGui::SeparatorText("Graph");

@@ -111,8 +111,9 @@ void EditorUISystem::renderProfilerPanel(Engine &engine) {
   if (ImGui::Checkbox("GPU timers", &gpuTiming))
     Profiler::global().setGpuTiming(gpuTiming);
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("Off times the CPU only. The queries cost time of their own on some drivers (about 0.8 ms a frame\n"
-                      "on macOS), so turn them off to see what the frame costs without them.");
+    ImGui::SetTooltip(
+        "Off times the CPU only. The queries cost time of their own on some drivers (about 0.8 ms a frame\n"
+        "on macOS), so turn them off to see what the frame costs without them.");
   ImGui::SameLine();
   ImGui::TextColored(ImColor(kCpuColor).Value, "CPU work");
   ImGui::SameLine();

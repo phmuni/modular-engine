@@ -45,7 +45,8 @@ const MeshAnimation &animationOf(Engine &engine, Entity entity) {
 // A node's world matrix: its model-space one (the joint matrix times the inverse bind) in the entity's world
 glm::mat4 nodeWorld(Engine &engine, Entity entity, const std::string &name) {
   const MeshAnimation &animation = animationOf(engine, entity);
-  const std::vector<glm::mat4> &joints = *engine.getSystemManager().getSystem<AnimationSystem>().getJointMatrices(entity);
+  const std::vector<glm::mat4> &joints =
+      *engine.getSystemManager().getSystem<AnimationSystem>().getJointMatrices(entity);
   const Skeleton &skeleton = animation.skeleton;
   for (size_t j = 0; j < skeleton.jointNodes.size(); ++j)
     if (skeleton.nodes[skeleton.jointNodes[j]].name == name) {
@@ -61,7 +62,8 @@ glm::vec3 nodePosition(Engine &engine, Entity entity, const std::string &name) {
 // A joint's skin matrix by the name of its node
 glm::mat4 jointMatrix(Engine &engine, Entity entity, const std::string &name) {
   const Skeleton &skeleton = animationOf(engine, entity).skeleton;
-  const std::vector<glm::mat4> &joints = *engine.getSystemManager().getSystem<AnimationSystem>().getJointMatrices(entity);
+  const std::vector<glm::mat4> &joints =
+      *engine.getSystemManager().getSystem<AnimationSystem>().getJointMatrices(entity);
   for (size_t j = 0; j < skeleton.jointNodes.size(); ++j)
     if (skeleton.nodes[skeleton.jointNodes[j]].name == name)
       return joints[j];
@@ -144,7 +146,7 @@ TEST_CASE(ik_two_bone_folded_and_degenerate_cases_stay_finite) {
 
 TEST_CASE(ik_look_at_turns_toward_the_target_within_its_limit) {
   const glm::vec3 forward(0, 0, 1);
-  const glm::vec3 toTarget = glm::normalize(glm::vec3(1, 0, 0)); // 90 degrees away
+  const glm::vec3 toTarget = glm::normalize(glm::vec3(1, 0, 0));                  // 90 degrees away
   CHECK_NEAR(angleOf(lookAtTurn(forward, toTarget, 1.0f, 180.0f)), 90.0f, 1e-3f); // all the way
   CHECK_NEAR(angleOf(lookAtTurn(forward, toTarget, 1.0f, 35.0f)), 35.0f, 1e-3f);  // held to the limit
   CHECK_NEAR(angleOf(lookAtTurn(forward, toTarget, 0.5f, 180.0f)), 45.0f, 1e-3f); // half the weight
@@ -189,8 +191,8 @@ TEST_CASE(ik_humanoid_bones_are_found_by_name) {
 
 TEST_CASE(footik_plants_both_feet_on_a_step_and_lowers_the_pelvis) {
   engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(80, 1, 80).body(BodyType::Static));
-  // A step under the knight's left foot (+X) and the middle (its edge is between the feet); the right foot has the floor,
-  // 0.2 lower
+  // A step under the knight's left foot (+X) and the middle (its edge is between the feet); the right foot has the
+  // floor, 0.2 lower
   engine.create("Step", Desc("box").at(2.465f, 0.1f, 0).size(5.07f, 0.2f, 4).body(BodyType::Static));
   Knight on = makeKnight(engine, "On", 0.0f, 0.0f, kFootIK, 1.3f);
   // The same on flat ground, to measure the height of the ankle above the ground the animation has
@@ -226,7 +228,8 @@ TEST_CASE(footik_changes_nothing_on_flat_ground) {
   steps.seconds(1.5f, [&engine, with, without]() {
     CHECK(animationSystem(engine).footIKInfo(with.model.id()).weight > 0.9f); // it is on...
     CHECK_NEAR(animationSystem(engine).footIKInfo(with.model.id()).pelvisOffset, 0.0f, 1e-3f);
-    CHECK_NEAR(mostDifferent(engine, with.model.id(), without.model.id()), 0.0f, 2e-3f); // ...and the pose is the animation's
+    CHECK_NEAR(mostDifferent(engine, with.model.id(), without.model.id()), 0.0f,
+               2e-3f); // ...and the pose is the animation's
   });
 }
 
@@ -237,11 +240,11 @@ TEST_CASE(footik_fades_out_in_the_air_and_back_on_the_ground) {
     CHECK(!knight.body.onGround());
     CHECK(animationSystem(engine).footIKInfo(knight.model.id()).weight < 0.4f); // on its way out
   });
-  steps.seconds(0.2f, [&engine, knight]() { CHECK(animationSystem(engine).footIKInfo(knight.model.id()).weight < 0.05f); });
+  steps.seconds(0.2f,
+                [&engine, knight]() { CHECK(animationSystem(engine).footIKInfo(knight.model.id()).weight < 0.05f); });
   steps.until([knight]() { return knight.body.onGround(); }, "to land", 120);
-  steps.seconds(1.0f, [&engine, knight]() {
-    CHECK(animationSystem(engine).footIKInfo(knight.model.id()).weight > 0.95f);
-  });
+  steps.seconds(1.0f,
+                [&engine, knight]() { CHECK(animationSystem(engine).footIKInfo(knight.model.id()).weight > 0.95f); });
 }
 
 // ---- Look-at ----
@@ -300,7 +303,8 @@ TEST_CASE(lookat_turns_the_head_toward_a_point_within_the_limit_and_back_when_cl
     const glm::vec3 toTarget = glm::vec3(6.0f, 1.6f, 0.0f) - nodePosition(engine, looker.model.id(), "head");
     CHECK(angleBetween(headFacing(engine, looker.model.id()), toTarget) < 4.0f);
     for (const char *name : {"hips", "spine", "chest", "upperarm.l"})
-      CHECK_NEAR(glm::vec3(jointMatrix(engine, looker.model.id(), name)[3]), glm::vec3(jointMatrix(engine, control.model.id(), name)[3]), 1e-4f);
+      CHECK_NEAR(glm::vec3(jointMatrix(engine, looker.model.id(), name)[3]),
+                 glm::vec3(jointMatrix(engine, control.model.id(), name)[3]), 1e-4f);
   });
   // Let go: it eases out and the pose is the animation's again
   steps.step(1, [looker]() mutable { looker.model.stopLookAt(); });
@@ -324,8 +328,8 @@ TEST_CASE(lookat_follows_an_entity_and_shares_the_turn_among_its_bones) {
   steps.seconds(1.5f, [&engine, looker, control, marker]() mutable {
     // All three bones turned: the spine and the chest too, not only the head
     for (const char *name : {"spine", "chest", "head"})
-      CHECK(glm::length(jointMatrix(engine, looker.model.id(), name)[0] - jointMatrix(engine, control.model.id(), name)[0]) >
-            0.01f);
+      CHECK(glm::length(jointMatrix(engine, looker.model.id(), name)[0] -
+                        jointMatrix(engine, control.model.id(), name)[0]) > 0.01f);
     const glm::vec3 toMarker = marker.position() - nodePosition(engine, looker.model.id(), "head");
     CHECK(angleBetween(headFacing(engine, looker.model.id()), toMarker) < 5.0f);
     marker.setPosition(glm::vec3(-3, 1.6f, 3)); // it follows the entity as it moves

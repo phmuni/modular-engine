@@ -1,7 +1,7 @@
 // GameEntity handles, Engine::create and the finders, through the C++ API (the Lua side is in tests/lua).
 
-#include "describe.h"
 #include "components/collision.h"
+#include "describe.h"
 #include "foundation/core/engine.h"
 #include "systems/sceneSerializer.h"
 #include "testing.h"

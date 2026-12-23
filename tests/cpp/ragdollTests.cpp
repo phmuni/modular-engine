@@ -2,16 +2,16 @@
 // the animation. The model is the knight (assets/models/knight), scaled 0.8 and hung under a capsule like the example.
 
 #include "components/animationStateMachine.h"
-#include "components/transform.h"
-#include "systems/transformSystem.h"
 #include "components/characterController.h"
 #include "components/model.h"
+#include "components/transform.h"
 #include "describe.h"
 #include "foundation/core/engine.h"
 #include "systems/animationSystem.h"
 #include "systems/physicsSystem.h"
 #include "systems/ragdollSystem.h"
 #include "systems/resourceSystem.h"
+#include "systems/transformSystem.h"
 #include "testing.h"
 #include <cmath>
 #include <memory>
@@ -34,11 +34,12 @@ Knight makeKnight(Engine &engine, const std::string &name, float x, float height
   return {body, model};
 }
 
-void makeFloor(Engine &engine) { engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(80, 1, 80).body(BodyType::Static)); }
+void makeFloor(Engine &engine) {
+  engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(80, 1, 80).body(BodyType::Static));
+}
 
 PhysicsSystem &physics(Engine &engine) { return engine.getSystemManager().getSystem<PhysicsSystem>(); }
 RagdollSystem &ragdolls(Engine &engine) { return engine.getSystemManager().getSystem<RagdollSystem>(); }
-
 
 const MeshAnimation &animationOf(Engine &engine, Entity entity) {
   const Model &model = engine.get<Model>(entity);
@@ -48,7 +49,8 @@ const MeshAnimation &animationOf(Engine &engine, Entity entity) {
 // A node's place in the world, from the joint matrices on screen
 glm::vec3 nodeWorld(Engine &engine, Entity entity, const std::string &name) {
   const Skeleton &skeleton = animationOf(engine, entity).skeleton;
-  const std::vector<glm::mat4> &joints = *engine.getSystemManager().getSystem<AnimationSystem>().getJointMatrices(entity);
+  const std::vector<glm::mat4> &joints =
+      *engine.getSystemManager().getSystem<AnimationSystem>().getJointMatrices(entity);
   for (size_t j = 0; j < skeleton.jointNodes.size(); ++j)
     if (skeleton.nodes[skeleton.jointNodes[j]].name == name)
       return position(TransformSystem::calculateModelMatrix(engine.get<Transform>(entity)) * joints[j] *
@@ -90,7 +92,8 @@ TEST_CASE(ragdoll_falls_comes_to_rest_and_the_skeleton_follows_the_bodies) {
   });
   steps.step(2, [&engine, baseline]() {
     // The capsule's own body left the world and the ragdoll's pieces came in: 14 bones, a capsule less
-    CHECK_EQ(physics(engine).getTotalBodyCount(), *baseline - 1 + ragdolls(engine).description(engine.find("K Model").id())->bones.size());
+    CHECK_EQ(physics(engine).getTotalBodyCount(),
+             *baseline - 1 + ragdolls(engine).description(engine.find("K Model").id())->bones.size());
   });
   steps.seconds(1.0f, [&engine, k]() {
     // Falling and in one piece
@@ -134,8 +137,8 @@ TEST_CASE(ragdoll_an_impulse_pushes_it_the_way_it_points) {
   steps.seconds(1.5f, [&engine, pushed, still]() {
     const glm::vec3 a = position(framesOf(engine, pushed.model.id())[0]) - glm::vec3(0, 0, 0);
     const glm::vec3 b = position(framesOf(engine, still.model.id())[0]) - glm::vec3(10, 0, 0);
-    CHECK(a.z - b.z > 0.5f);              // along the push
-    CHECK_NEAR(a.x - b.x, 0.0f, 0.4f);    // not sideways
+    CHECK(a.z - b.z > 0.5f);           // along the push
+    CHECK_NEAR(a.x - b.x, 0.0f, 0.4f); // not sideways
   });
 }
 
@@ -144,7 +147,11 @@ TEST_CASE(ragdoll_off_blends_back_and_the_character_stands_where_the_hips_ended)
   Knight k = makeKnight(engine, "K", 0, 1.0f);
   Knight control = makeKnight(engine, "Control", 10, 1.0f);
   auto hips = std::make_shared<glm::vec3>();
-  steps.step(30, [k]() mutable { RagdollOptions o; o.impulse = glm::vec3(40, 0, 0); k.model.ragdoll(true, o); });
+  steps.step(30, [k]() mutable {
+    RagdollOptions o;
+    o.impulse = glm::vec3(40, 0, 0);
+    k.model.ragdoll(true, o);
+  });
   steps.seconds(3.0f, [&engine, k, hips]() mutable {
     *hips = position(framesOf(engine, k.model.id())[0]);
     RagdollOptions options;
@@ -263,8 +270,8 @@ TEST_CASE(ragdoll_a_character_walks_through_it_and_shoves_the_pieces) {
       *highest = std::max(*highest, walker->position().y);
     });
   steps.step(1, [&engine, k, before, walker, highest]() {
-    CHECK(walker->position().x > 3.5f);  // through
-    CHECK(*highest < 1.0f);              // not over it: it stood at 0.9
+    CHECK(walker->position().x > 3.5f); // through
+    CHECK(*highest < 1.0f);             // not over it: it stood at 0.9
     const std::vector<glm::mat4> after = framesOf(engine, k.model.id());
     float most = 0.0f;
     for (size_t i = 0; i < after.size(); ++i)

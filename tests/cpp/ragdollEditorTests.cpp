@@ -104,7 +104,8 @@ TEST_CASE(ragdoll_overrides_of_the_wrong_type_give_no_ragdoll_and_say_why) {
   const Skeleton &skeleton = skeletonOf(engine, mesh);
   const Mesh &meshData = engine.getSystemManager().getSystem<ResourceSystem>().getMesh(mesh);
   const nlohmann::json overrides = nlohmann::json::parse(R"({"feet": "yes", "mass": "seventy"})");
-  const RagdollDescription described = describeRagdoll(skeleton, meshData.getBoundsMin(), meshData.getBoundsMax(), &overrides);
+  const RagdollDescription described =
+      describeRagdoll(skeleton, meshData.getBoundsMin(), meshData.getBoundsMax(), &overrides);
   CHECK(!described.valid());
   CHECK(described.error.find("wrong type") != std::string::npos);
 }
@@ -115,7 +116,8 @@ TEST_CASE(ragdoll_editor_saved_radius_round_trips_and_keeps_the_other_bones) {
   const uint32_t mesh = meshOf(engine, model.id());
   const Skeleton &skeleton = skeletonOf(engine, mesh);
   const Mesh &meshData = engine.getSystemManager().getSystem<ResourceSystem>().getMesh(mesh);
-  const RagdollDescription defaults = describeRagdoll(skeleton, meshData.getBoundsMin(), meshData.getBoundsMax(), nullptr);
+  const RagdollDescription defaults =
+      describeRagdoll(skeleton, meshData.getBoundsMin(), meshData.getBoundsMax(), nullptr);
   if (!(defaults.valid())) {
     CHECK(defaults.valid());
     return;
@@ -145,7 +147,8 @@ TEST_CASE(ragdoll_editor_saved_radius_round_trips_and_keeps_the_other_bones) {
     CHECK(reread.is_object());
     return;
   }
-  const RagdollDescription loaded = describeRagdoll(skeleton, meshData.getBoundsMin(), meshData.getBoundsMax(), &reread);
+  const RagdollDescription loaded =
+      describeRagdoll(skeleton, meshData.getBoundsMin(), meshData.getBoundsMax(), &reread);
   if (!(loaded.bones.size() == defaults.bones.size())) {
     CHECK(loaded.bones.size() == defaults.bones.size());
     return;
@@ -174,10 +177,12 @@ TEST_CASE(ragdoll_editor_length_and_swing_keys_are_read) {
   const uint32_t mesh = meshOf(engine, model.id());
   const Mesh &meshData = engine.getSystemManager().getSystem<ResourceSystem>().getMesh(mesh);
   const Skeleton &skeleton = skeletonOf(engine, mesh);
-  const nlohmann::json overrides = {{"feet", false},
-                                    {"mass", 50.0},
-                                    {"bones", {{"upperarm.l", {{"length", 0.2}, {"swingNormal", 10.0}, {"swingPlane", 20.0}}}}}};
-  const RagdollDescription described = describeRagdoll(skeleton, meshData.getBoundsMin(), meshData.getBoundsMax(), &overrides);
+  const nlohmann::json overrides = {
+      {"feet", false},
+      {"mass", 50.0},
+      {"bones", {{"upperarm.l", {{"length", 0.2}, {"swingNormal", 10.0}, {"swingPlane", 20.0}}}}}};
+  const RagdollDescription described =
+      describeRagdoll(skeleton, meshData.getBoundsMin(), meshData.getBoundsMax(), &overrides);
   if (!(described.valid())) {
     CHECK(described.valid());
     return;

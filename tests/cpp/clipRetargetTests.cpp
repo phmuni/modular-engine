@@ -1,5 +1,6 @@
 // Animation clips carried between different humanoid rigs (rendering/resources/clipSharing.h). The knight is made into
-// another rig, bone by bone, whose clips move it as before; carried back to the knight, they must move it as its own do.
+// another rig, bone by bone, whose clips move it as before; carried back to the knight, they must move it as its own
+// do.
 
 #include "describe.h"
 #include "foundation/core/config.h"
@@ -56,14 +57,27 @@ void reorder(Skeleton &skeleton) {
       }
 }
 
-const std::map<std::string, std::string> kMixamo = {
-    {"root", "Reference"},          {"hips", "mixamorig:Hips"},         {"spine", "mixamorig:Spine"},
-    {"chest", "mixamorig:Spine2"},  {"head", "mixamorig:Head"},         {"upperarm.l", "mixamorig:LeftArm"},
-    {"lowerarm.l", "mixamorig:LeftForeArm"}, {"wrist.l", "mixamorig:LeftHand"}, {"hand.l", "mixamorig:LeftHandMiddle1"},
-    {"upperarm.r", "mixamorig:RightArm"},    {"lowerarm.r", "mixamorig:RightForeArm"}, {"wrist.r", "mixamorig:RightHand"},
-    {"hand.r", "mixamorig:RightHandMiddle1"}, {"upperleg.l", "mixamorig:LeftUpLeg"}, {"lowerleg.l", "mixamorig:LeftLeg"},
-    {"foot.l", "mixamorig:LeftFoot"}, {"toes.l", "mixamorig:LeftToeBase"}, {"upperleg.r", "mixamorig:RightUpLeg"},
-    {"lowerleg.r", "mixamorig:RightLeg"}, {"foot.r", "mixamorig:RightFoot"}, {"toes.r", "mixamorig:RightToeBase"}};
+const std::map<std::string, std::string> kMixamo = {{"root", "Reference"},
+                                                    {"hips", "mixamorig:Hips"},
+                                                    {"spine", "mixamorig:Spine"},
+                                                    {"chest", "mixamorig:Spine2"},
+                                                    {"head", "mixamorig:Head"},
+                                                    {"upperarm.l", "mixamorig:LeftArm"},
+                                                    {"lowerarm.l", "mixamorig:LeftForeArm"},
+                                                    {"wrist.l", "mixamorig:LeftHand"},
+                                                    {"hand.l", "mixamorig:LeftHandMiddle1"},
+                                                    {"upperarm.r", "mixamorig:RightArm"},
+                                                    {"lowerarm.r", "mixamorig:RightForeArm"},
+                                                    {"wrist.r", "mixamorig:RightHand"},
+                                                    {"hand.r", "mixamorig:RightHandMiddle1"},
+                                                    {"upperleg.l", "mixamorig:LeftUpLeg"},
+                                                    {"lowerleg.l", "mixamorig:LeftLeg"},
+                                                    {"foot.l", "mixamorig:LeftFoot"},
+                                                    {"toes.l", "mixamorig:LeftToeBase"},
+                                                    {"upperleg.r", "mixamorig:RightUpLeg"},
+                                                    {"lowerleg.r", "mixamorig:RightLeg"},
+                                                    {"foot.r", "mixamorig:RightFoot"},
+                                                    {"toes.r", "mixamorig:RightToeBase"}};
 
 struct Disguise {
   bool names = true, split = false, posture = false;
@@ -71,8 +85,8 @@ struct Disguise {
   float size = 1.0f;
 };
 
-// The knight as another rig. A clip's values are the bones' own, not their distance from rest, so its clips move the new
-// one just as they moved the knight, in the place and size the node above it all gives.
+// The knight as another rig. A clip's values are the bones' own, not their distance from rest, so its clips move the
+// new one just as they moved the knight, in the place and size the node above it all gives.
 MeshAnimation disguised(const MeshAnimation &source, const Disguise &how) {
   MeshAnimation other;
   other.skeleton = source.skeleton;
@@ -90,7 +104,8 @@ MeshAnimation disguised(const MeshAnimation &source, const Disguise &how) {
       skeleton.nodes[i].rotation = turn(down, kZ) * skeleton.nodes[i].rotation; // the chest is not turned at rest
     }
   if (how.split) { // a third bone in the back, which takes half of what the chest turns
-    const int chest = node(source, "chest"), middle = addNode(skeleton, "mixamorig:Spine1", skeleton.nodes[chest].parent);
+    const int chest = node(source, "chest"),
+              middle = addNode(skeleton, "mixamorig:Spine1", skeleton.nodes[chest].parent);
     skeleton.nodes[middle].translation = skeleton.nodes[chest].translation;
     skeleton.nodes[chest].translation = glm::vec3(0.0f);
     skeleton.nodes[chest].parent = middle;
@@ -143,12 +158,13 @@ MeshAnimation disguised(const MeshAnimation &source, const Disguise &how) {
 
 // How far any part of the body is from where the knight's own clips put it, at most, over some of them
 float worst(const MeshAnimation &expected, const MeshAnimation &got, std::string *where = nullptr, bool slots = false) {
-  std::vector<std::string> parts = {"hips", "chest", "head", "lowerarm.l", "wrist.l", "hand.l", "wrist.r", "hand.r",
-                                    "lowerleg.l", "foot.l", "toes.l", "foot.r", "toes.r"};
+  std::vector<std::string> parts = {"hips",   "chest",      "head",   "lowerarm.l", "wrist.l", "hand.l", "wrist.r",
+                                    "hand.r", "lowerleg.l", "foot.l", "toes.l",     "foot.r",  "toes.r"};
   if (slots) // what the hands hold, which only a rig with the same names has
     parts.insert(parts.end(), {"handslot.l", "handslot.r"});
   float most = 0.0f;
-  for (const char *clip : {"Idle", "Running_A", "1H_Melee_Attack_Slice_Diagonal", "Block", "Dodge_Forward", "Death_A"}) {
+  for (const char *clip :
+       {"Idle", "Running_A", "1H_Melee_Attack_Slice_Diagonal", "Block", "Dodge_Forward", "Death_A"}) {
     if (got.findClip(clip) < 0)
       return 1e6f;
     const float length = expected.clips[expected.findClip(clip)].duration;
@@ -203,8 +219,8 @@ TEST_CASE(retarget_between_rigs_moves_the_body_as_its_own_clips_do) {
   all.split = all.posture = true;
   all.stands = turn(-90, kX); // z up
   all.size = 0.01f;
-  const std::pair<const char *, Disguise> rigs[] = {{"names", {}}, {"split", split},   {"posture", posture},
-                                                    {"turned", turned}, {"big", big}, {"all", all}};
+  const std::pair<const char *, Disguise> rigs[] = {{"names", {}},      {"split", split}, {"posture", posture},
+                                                    {"turned", turned}, {"big", big},     {"all", all}};
   for (const auto &[name, how] : rigs) {
     MeshAnimation bare = bareOf(*original);
     const ClipSharing::Result result = ClipSharing::add(bare, disguised(*original, how));
@@ -270,11 +286,22 @@ TEST_CASE(retarget_knows_the_names_of_other_programs) {
       if (std::string(prefix) == "Character1_") {
         name = prefix + name;
       } else {
-        static const std::map<std::string, std::string> names = {
-            {"Hips", "Pelvis"}, {"Spine2", "Spine2"}, {"LeftArm", "L UpperArm"}, {"LeftForeArm", "L Forearm"},
-            {"LeftHand", "L Hand"}, {"RightArm", "R UpperArm"}, {"RightForeArm", "R Forearm"}, {"RightHand", "R Hand"},
-            {"LeftUpLeg", "L Thigh"}, {"LeftLeg", "L Calf"}, {"LeftFoot", "L Foot"}, {"LeftToeBase", "L Toe0"},
-            {"RightUpLeg", "R Thigh"}, {"RightLeg", "R Calf"}, {"RightFoot", "R Foot"}, {"RightToeBase", "R Toe0"}};
+        static const std::map<std::string, std::string> names = {{"Hips", "Pelvis"},
+                                                                 {"Spine2", "Spine2"},
+                                                                 {"LeftArm", "L UpperArm"},
+                                                                 {"LeftForeArm", "L Forearm"},
+                                                                 {"LeftHand", "L Hand"},
+                                                                 {"RightArm", "R UpperArm"},
+                                                                 {"RightForeArm", "R Forearm"},
+                                                                 {"RightHand", "R Hand"},
+                                                                 {"LeftUpLeg", "L Thigh"},
+                                                                 {"LeftLeg", "L Calf"},
+                                                                 {"LeftFoot", "L Foot"},
+                                                                 {"LeftToeBase", "L Toe0"},
+                                                                 {"RightUpLeg", "R Thigh"},
+                                                                 {"RightLeg", "R Calf"},
+                                                                 {"RightFoot", "R Foot"},
+                                                                 {"RightToeBase", "R Toe0"}};
         const auto found = names.find(name);
         name = "Bip001 " + (found != names.end() ? found->second : name);
       }
@@ -466,7 +493,7 @@ TEST_CASE(retarget_shared_file_is_taken_out_again) {
     CHECK(unshareClips(engine, hero.id(), model, pack));
     CHECK(hero.clips() == own); // while it plays: the entity goes on without it
     const std::vector<ModelAnimation> left = readModelAnimations(model);
-    CHECK(left.size() == 1 && left[0].file == other); // the others stay
+    CHECK(left.size() == 1 && left[0].file == other);     // the others stay
     CHECK(!engine.removeAnimationClips(hero.id(), pack)); // gone already
   });
   steps.step(30, [=]() mutable { hero.play(own.front()); });

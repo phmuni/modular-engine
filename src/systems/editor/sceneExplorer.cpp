@@ -128,7 +128,8 @@ void EditorUISystem::renderParentAndPrefab(Engine &engine, SystemManager &system
     std::sort(candidates.begin(), candidates.end());
     for (Entity candidate : candidates) {
       const std::string label = displayName(componentManager, candidate) + "##parent" + std::to_string(candidate);
-      if (ImGui::Selectable(label.c_str(), candidate == current) && candidate != current) // (the same one: keeps its bone)
+      if (ImGui::Selectable(label.c_str(), candidate == current) &&
+          candidate != current) // (the same one: keeps its bone)
         transformSystem.setParent(componentManager, selectedEntity, candidate);
     }
     ImGui::EndCombo();
@@ -158,8 +159,9 @@ void EditorUISystem::renderParentAndPrefab(Engine &engine, SystemManager &system
         ImGui::EndCombo();
       }
       if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Follows a bone of the parent's skeleton (a hand, the head) as it animates, keeping its place\n"
-                          "in the world when picked. (none): follows the parent itself.");
+        ImGui::SetTooltip(
+            "Follows a bone of the parent's skeleton (a hand, the head) as it animates, keeping its place\n"
+            "in the world when picked. (none): follows the parent itself.");
     }
     const Parent *link = componentManager.tryGet<Parent>(selectedEntity);
     if (link && !link->bone.empty()) {
@@ -182,8 +184,9 @@ void EditorUISystem::renderParentAndPrefab(Engine &engine, SystemManager &system
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && engine.isTesting())
     ImGui::SetTooltip("Works while editing: stop the game first");
   else if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("Saves this entity and its children in assets/prefabs and links it to the file: editing the\n"
-                      "prefab updates every instance. Add Entity > Prefab and the Assets panel place linked copies of it");
+    ImGui::SetTooltip(
+        "Saves this entity and its children in assets/prefabs and links it to the file: editing the\n"
+        "prefab updates every instance. Add Entity > Prefab and the Assets panel place linked copies of it");
 }
 
 void EditorUISystem::renderSceneExplorer(Engine &engine, SystemManager &systemManager,

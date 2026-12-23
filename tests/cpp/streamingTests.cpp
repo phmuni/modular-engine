@@ -121,7 +121,7 @@ TEST_CASE(streaming_starts_the_nearest_first_one_per_frame_and_never_shows_half_
             order->push_back(area.scene.substr(area.scene.rfind('/') + 1));
             ++started;
           }
-        CHECK(started <= 1); // one start per frame
+        CHECK(started <= 1);             // one start per frame
         CHECK(!engine.isLoadingScene()); // streaming is in the background: no loading screen for it
         // Each area's entities are all there, or none (A: 4 entities named "A ...")
         for (const char *letter : {"A", "B", "C"}) {
@@ -157,9 +157,7 @@ TEST_CASE(streaming_always_scenes_load_at_the_start_and_are_never_streamed_out) 
     CHECK_EQ(engine.loadedScenes().size(), size_t(2));
   });
   // Stopping and unloading the areas leaves the always scene
-  steps.step(0, [&engine, focus] {
-    moveTo(engine, *focus, 10.0f);
-  });
+  steps.step(0, [&engine, focus] { moveTo(engine, *focus, 10.0f); });
   steps.until([&engine] { return isLoaded(engine, "area_a"); }, "area A", 120);
   steps.step(0, [&engine] { engine.stopStreaming(true); });
   steps.step(5, [&engine] {
@@ -214,9 +212,7 @@ TEST_CASE(streaming_keeps_a_scene_with_unsaved_changes_while_the_editor_is_open)
     moveTo(engine, *focus, 10.0f);
   });
   steps.until([&engine] { return isLoaded(engine, "area_a"); }, "area A", 120);
-  steps.step(0, [&engine] {
-    engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
-  });
+  steps.step(0, [&engine] { engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true); });
   steps.step(3, [&engine, focus] {
     // An edit the editor makes: the scene has a `*`
     engine.beginCheckpoint();
@@ -247,12 +243,15 @@ struct FreezeProbe {
 Uint32 SDLCALL moveFocusAndResume(void *data, SDL_TimerID, Uint32) {
   auto *probe = static_cast<FreezeProbe *>(data);
   if (!probe->game->isFrozen())
-    return 10; // the pause takes effect at the next frame
+    return 10;                               // the pause takes effect at the next frame
   moveTo(*probe->game, probe->focus, 10.0f); // in range of A, with the game frozen
-  SDL_AddTimer(300, [](void *game, SDL_TimerID, Uint32) -> Uint32 {
-    static_cast<Engine *>(game)->resume();
-    return 0;
-  }, probe->game);
+  SDL_AddTimer(
+      300,
+      [](void *game, SDL_TimerID, Uint32) -> Uint32 {
+        static_cast<Engine *>(game)->resume();
+        return 0;
+      },
+      probe->game);
   return 0;
 }
 
@@ -522,7 +521,8 @@ std::string worldKeys(const std::string &world, const std::string &focus) {
 }
 } // namespace
 
-// The scene's own world starts with its focus when the scene becomes the active one: Walker is 10 from the box at x = 20
+// The scene's own world starts with its focus when the scene becomes the active one: Walker is 10 from the box at x =
+// 20
 TEST_CASE(scene_world_starts_when_its_scene_becomes_active_with_the_focus_entity) {
   const std::string folder = testing::tempDir("scene_worlds");
   const std::string scene = writeWorld(folder, "walker.json", walkerScene(worldKeys(fixture("world.json"), "Walker")));
@@ -574,7 +574,8 @@ TEST_CASE(scene_world_is_not_restarted_when_the_active_scene_changes_to_the_same
 TEST_CASE(scene_world_of_an_additive_scene_is_ignored) {
   const std::string folder = testing::tempDir("scene_worlds");
   const std::string plain = writeWorld(folder, "plain_active.json", walkerScene(""));
-  const std::string added = writeWorld(folder, "added_world.json", walkerScene(worldKeys(fixture("world.json"), "Walker")));
+  const std::string added =
+      writeWorld(folder, "added_world.json", walkerScene(worldKeys(fixture("world.json"), "Walker")));
   engine.loadScene(plain);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the plain scene to load", 300);
   steps.step(0, [&engine, added] { engine.loadSceneAdditive(added); });
@@ -588,7 +589,8 @@ TEST_CASE(scene_world_of_an_additive_scene_is_ignored) {
 // A scene without a world, made active, stops the streaming the previous active scene started
 TEST_CASE(scene_without_a_world_stops_streaming_when_it_becomes_active) {
   const std::string folder = testing::tempDir("scene_worlds");
-  const std::string withWorld = writeWorld(folder, "stop_world.json", walkerScene(worldKeys(fixture("world.json"), "Walker")));
+  const std::string withWorld =
+      writeWorld(folder, "stop_world.json", walkerScene(worldKeys(fixture("world.json"), "Walker")));
   const std::string plain = writeWorld(folder, "stop_plain.json", walkerScene(""));
   engine.loadScene(withWorld);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene with a world to load", 300);
@@ -620,8 +622,10 @@ TEST_CASE(a_world_started_by_script_survives_a_switch_to_a_scene_without_one) {
 // A scene whose world cannot start (a typo in its name) does not leave the previous scene's world streaming under it
 TEST_CASE(a_scene_whose_world_cannot_start_ends_the_previous_scenes_world) {
   const std::string folder = testing::tempDir("scene_worlds");
-  const std::string good = writeWorld(folder, "typo_good.json", walkerScene(worldKeys(fixture("world.json"), "Walker")));
-  const std::string typo = writeWorld(folder, "typo_bad.json", walkerScene(worldKeys("worlds/no_such_world.json", "Walker")));
+  const std::string good =
+      writeWorld(folder, "typo_good.json", walkerScene(worldKeys(fixture("world.json"), "Walker")));
+  const std::string typo =
+      writeWorld(folder, "typo_bad.json", walkerScene(worldKeys("worlds/no_such_world.json", "Walker")));
   engine.loadScene(good);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene with a world to load", 300);
   steps.step(0, [&engine, typo] {
@@ -635,7 +639,8 @@ TEST_CASE(a_scene_whose_world_cannot_start_ends_the_previous_scenes_world) {
 // The focus may be an entity the game spawns after the scene loads (a player from a prefab): it is picked up then
 TEST_CASE(a_scene_worlds_focus_spawned_later_is_picked_up) {
   const std::string folder = testing::tempDir("scene_worlds");
-  const std::string scene = writeWorld(folder, "late_focus.json", walkerScene(worldKeys(fixture("world.json"), "Player")));
+  const std::string scene =
+      writeWorld(folder, "late_focus.json", walkerScene(worldKeys(fixture("world.json"), "Player")));
   auto player = std::make_shared<Entity>(-1);
   engine.loadScene(scene);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene to load", 300);
@@ -643,9 +648,8 @@ TEST_CASE(a_scene_worlds_focus_spawned_later_is_picked_up) {
     CHECK(engine.isStreaming());
     *player = engine.create("Player", Desc().at(10, 0, 0)).id();
   });
-  steps.until([&engine, player] {
-    return engine.getSystemManager().getSystem<StreamingSystem>().focus() == *player;
-  }, "the spawned player to become the focus", 60);
+  steps.until([&engine, player] { return engine.getSystemManager().getSystem<StreamingSystem>().focus() == *player; },
+              "the spawned player to become the focus", 60);
 }
 
 // The world and focus are saved in the scene file and read back; a file without them has none
@@ -675,7 +679,8 @@ TEST_CASE(scene_world_round_trips_through_save_and_load) {
   });
 }
 
-// The edit the World and Focus fields make: one undo step that marks the scene dirty, starts the world, and undoing it stops it
+// The edit the World and Focus fields make: one undo step that marks the scene dirty, starts the world, and undoing it
+// stops it
 TEST_CASE(scene_world_edit_is_undoable_and_starts_and_stops_the_world) {
   const std::string folder = testing::tempDir("scene_worlds");
   const std::string plain = writeWorld(folder, "undo_plain.json", walkerScene(""));
@@ -701,7 +706,8 @@ TEST_CASE(scene_world_edit_is_undoable_and_starts_and_stops_the_world) {
   });
 }
 
-// --- Teleport ---------------------------------------------------------------------------------------------------------
+// --- Teleport
+// ---------------------------------------------------------------------------------------------------------
 
 namespace {
 struct Teleports {
@@ -830,7 +836,7 @@ TEST_CASE(teleport_replaced_while_waiting_tells_the_first_and_a_listener_may_tel
     CHECK(engine.teleport(*focus, glm::vec3(105, 0, 0)));
     CHECK(engine.isTeleporting());
     CHECK(engine.teleport(*other, glm::vec3(65, 0, 0))); // replaces it; the focus's listener sends the third away
-    CHECK_EQ(teleports->heard.size(), size_t(2));         // the focus (replaced), then the other (replaced by the third)
+    CHECK_EQ(teleports->heard.size(), size_t(2));        // the focus (replaced), then the other (replaced by the third)
     CHECK_EQ(teleports->heard[0], *focus);
     CHECK_EQ(teleports->heard[1], *other);
     CHECK(engine.isTeleporting()); // the third's

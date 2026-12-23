@@ -140,8 +140,8 @@ json McpProtocol::handleOne(const json &message, bool &isNotification) const {
     const std::string name = params.value("name", std::string());
     if (std::none_of(m_tools.begin(), m_tools.end(), [&](const Tool &tool) { return tool.name == name; }))
       return error(id, -32602, "unknown tool: " + name);
-    json arguments = params.contains("arguments") && params["arguments"].is_object() ? params["arguments"]
-                                                                                    : json::object();
+    json arguments =
+        params.contains("arguments") && params["arguments"].is_object() ? params["arguments"] : json::object();
     try {
       return reply(id, m_call(name, arguments));
     } catch (const std::exception &failure) {

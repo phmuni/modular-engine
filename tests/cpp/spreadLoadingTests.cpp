@@ -90,8 +90,8 @@ TEST_CASE(spread_cubemaps_come_one_at_a_time_and_keep_their_cubes) {
                               .withTransform(glm::vec3(20.0f * static_cast<float>(number), 0, 0), glm::vec3(0))
                               .withComponent<Cubemap>()
                               .build();
-    engine.get<Cubemap>(entity).bakedPath = cubemapFile(dir + "/" + std::to_string(number) + ".probe",
-                                                        static_cast<uint16_t>(kHalfOne + number));
+    engine.get<Cubemap>(entity).bakedPath =
+        cubemapFile(dir + "/" + std::to_string(number) + ".probe", static_cast<uint16_t>(kHalfOne + number));
     return entity;
   };
   // Never more than one cube sent by an update; true once all are there
@@ -213,8 +213,8 @@ TEST_CASE(spread_cubemaps_keep_the_sky_when_the_array_grows) {
                               .withTransform(glm::vec3(20.0f * static_cast<float>(number), 0, 0), glm::vec3(0))
                               .withComponent<Cubemap>()
                               .build();
-    engine.get<Cubemap>(entity).bakedPath = cubemapFile(dir + "/" + std::to_string(number) + ".probe",
-                                                        static_cast<uint16_t>(kHalfOne + number));
+    engine.get<Cubemap>(entity).bakedPath =
+        cubemapFile(dir + "/" + std::to_string(number) + ".probe", static_cast<uint16_t>(kHalfOne + number));
   };
   // The first texel of a layer's first face at a level
   const auto texelOf = [&](int layer, int level) {

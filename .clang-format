@@ -1,2 +1,4 @@
+# Applied and checked by tools/format.py
 BasedOnStyle: LLVM
 ColumnLimit: 120
+BreakStringLiterals: false

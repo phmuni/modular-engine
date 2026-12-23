@@ -3,8 +3,8 @@
 // its origin along a surface's normal, where its origin goes to stay on the cursor, sliding it back onto a surface,
 // and a point put on the grid of the surface's own model. Pure math on vectors, so it is tested without a window.
 
-#include <glm/glm.hpp>
 #include <functional>
+#include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
 namespace surfacePlacement {

@@ -57,8 +57,7 @@ public:
   // Makes the probes follow the scene's Cubemap components: new ones read their baked file (or are queued for a
   // capture, see takePendingCaptures), gone ones are forgotten, and the cube map array is made again when the set that
   // has data changed. Needs the GL context. Cheap when nothing changed.
-  void update(ComponentManager &componentManager,
-              const std::function<std::string(const glm::vec3 &)> &areaSkyAt = {});
+  void update(ComponentManager &componentManager, const std::function<std::string(const glm::vec3 &)> &areaSkyAt = {});
   // The probes with no data yet (no file, or an unreadable one); each is handed over once (RenderSystem captures them
   // and calls setData)
   std::vector<Entity> takePendingCaptures();
@@ -106,9 +105,9 @@ public:
   int uploadCount() const { return m_uploads; }
   bool empty() const { return m_active.empty(); }
 
-  // The probes whose box a sphere overlaps (a thing's world bounds), smallest box first, up to kMaxPerDraw: indices into
-  // the array packed one per byte, kNone for none. Equal results compare equal, so callers can skip setting the same
-  // uniforms again.
+  // The probes whose box a sphere overlaps (a thing's world bounds), smallest box first, up to kMaxPerDraw: indices
+  // into the array packed one per byte, kNone for none. Equal results compare equal, so callers can skip setting the
+  // same uniforms again.
   uint32_t select(const glm::vec3 &center, float radius) const;
   // Sets the lit shader's probe uniforms (probeCount and the rest) for a selection
   void apply(const Shader &shader, uint32_t selection) const;
@@ -130,13 +129,13 @@ private:
   struct Slot {
     ProbeData data;
     bool hasData = false;
-    bool active = true;       // not hidden
-    bool queued = false;      // handed to the capture queue
-    std::string sourcePath;   // the baked path the data stands for (what bakedPath said when it was read or captured)
-    std::string triedPath;    // a path that was read and failed: not tried again until bakedPath changes
+    bool active = true;     // not hidden
+    bool queued = false;    // handed to the capture queue
+    std::string sourcePath; // the baked path the data stands for (what bakedPath said when it was read or captured)
+    std::string triedPath;  // a path that was read and failed: not tried again until bakedPath changes
     std::shared_ptr<Reading> reading; // its file, on another thread
-    uint64_t revision = 0;    // changes when the data does
-    uint64_t currentHash = 0; // probeHash of the probe now
+    uint64_t revision = 0;            // changes when the data does
+    uint64_t currentHash = 0;         // probeHash of the probe now
     // The component's values, copied each update
     glm::vec3 center{0.0f}, lo{0.0f}, hi{0.0f};
     float blend = 0.0f, intensity = 1.0f;
@@ -167,7 +166,7 @@ private:
   GLuint m_skyBReflections = 0;
   int m_skyBRevision = -1;
   int m_uploadedSkyBRevision = -1; // what layers 2/3 hold: -1 nothing
-  std::vector<Layer> m_layers; // the array's cubes after the sky's
+  std::vector<Layer> m_layers;     // the array's cubes after the sky's
   // A bigger array on its way, one probe per update, while m_array goes on being drawn with (spread only)
   GLuint m_nextArray = 0;
   // The sky revisions m_nextArray's sky layers hold, put there when it was made: written into it once it has probe

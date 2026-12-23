@@ -43,9 +43,8 @@ void writeFile(const std::string &path, const std::string &text) {
 std::string twoPartModel(const std::string &name) {
   const std::string dir = testing::tempDir(name);
   writeFile(dir + "/two.mtl", "newmtl red\nKd 1 0 0\nnewmtl blue\nKd 0 0 1\n");
-  writeFile(dir + "/two.obj",
-            "mtllib two.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 2 0 0\nv 3 0 0\nv 2 1 0\nvn 0 0 1\n"
-            "o first\nusemtl red\nf 1//1 2//1 3//1\no second\nusemtl blue\nf 4//1 5//1 6//1\n");
+  writeFile(dir + "/two.obj", "mtllib two.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 2 0 0\nv 3 0 0\nv 2 1 0\nvn 0 0 1\n"
+                              "o first\nusemtl red\nf 1//1 2//1 3//1\no second\nusemtl blue\nf 4//1 5//1 6//1\n");
   return dir + "/two.obj";
 }
 
@@ -85,10 +84,10 @@ TEST_CASE(custom_shader_file_format) {
   CHECK(code.fragmentStage.find("surface") != std::string::npos);
 
   // Each stage only gets its own function; the shared part (uniforms, helpers) goes to both
-  const CustomShaderCode both = parseCustomShader(
-      "#pragma blend\n#pragma noshadow\nuniform float a;\nfloat helper(float x) { return x * a; }\n"
-      "void vertex(inout VertexData v) { v.position.y += helper(1.0); }\n"
-      "void surface(inout Surface s) { if (s.alpha > 0.5) { s.alpha = 1.0; } }\n");
+  const CustomShaderCode both =
+      parseCustomShader("#pragma blend\n#pragma noshadow\nuniform float a;\nfloat helper(float x) { return x * a; }\n"
+                        "void vertex(inout VertexData v) { v.position.y += helper(1.0); }\n"
+                        "void surface(inout Surface s) { if (s.alpha > 0.5) { s.alpha = 1.0; } }\n");
   CHECK(both.error.empty());
   CHECK(both.hasSurface && both.hasVertex && both.blend && !both.castsShadow);
   CHECK(both.fragmentStage.find("void vertex") == std::string::npos);
@@ -115,15 +114,15 @@ TEST_CASE(custom_shader_file_format) {
 TEST_CASE(custom_shader_file_scanning) {
   const CustomShaderCode code = parseCustomShader(
       "uniform\tvec2  offset=vec2(0.5,\n 0.25) ;\n" // tabs, spaces and a line break inside the initializer
-      "myuniform float notOne;\n"                     // not the word `uniform`
-      "uniform float noSemicolon = 1.0\n"             // its initializer runs to the next `;`, as the regex read it
+      "myuniform float notOne;\n"                   // not the word `uniform`
+      "uniform float noSemicolon = 1.0\n"           // its initializer runs to the next `;`, as the regex read it
       "uniform mat4 swallowed;\n"
       "uniform mat4 unsupported;\n"
       "uniform float time;\n" // the engine's own
       "/* uniform float commented; */\n"
       "uniform sampler2D tex;\n"
       "\t # \tpragma\t blend\n"
-      "#pragmanoshadow\n" // no space: not the pragma
+      "#pragmanoshadow\n"                 // no space: not the pragma
       "float x = 1.0; #pragma noshadow\n" // not at the start of a line
       "void surfaceHelper(inout Surface s) {}\n"
       "void\n  surface  (inout Surface s) { s.alpha = 1.0; }\n");
@@ -411,7 +410,8 @@ TEST_CASE(custom_shader_prefab_overrides) {
   steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene to load", 300);
   steps.step(1, [&engine]() {
     std::vector<GameEntity> found;
-    engine.getComponentManager().forEachComponent<Model>([&](Entity entity, Model &) { found.emplace_back(engine, entity); });
+    engine.getComponentManager().forEachComponent<Model>(
+        [&](Entity entity, Model &) { found.emplace_back(engine, entity); });
     CHECK_EQ(found.size(), size_t(2));
     float low = 1.0f, high = 0.0f;
     for (GameEntity &e : found) {

@@ -2,19 +2,19 @@
 // Camera system implementation for handling camera movement, orientation, and view/projection matrix calculations.
 
 #include "systems/cameraSystem.h"
-#include "foundation/core/config.h"
 #include "components/name.h"
 #include "components/parent.h"
 #include "components/rigidBody.h"
 #include "components/tags.h"
-#include "systems/physicsSystem.h"
 #include "components/transform.h"
+#include "foundation/core/config.h"
+#include "systems/physicsSystem.h"
 #include "systems/windowSystem.h"
+#include <algorithm>
+#include <cmath>
 #include <glm/ext/matrix_clip_space.hpp>
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/gtc/constants.hpp>
-#include <algorithm>
-#include <cmath>
 
 void CameraSystem::update(float deltaTime, SystemManager &systemManager) {
 
@@ -118,8 +118,9 @@ void CameraSystem::updateRigs(float deltaTime, SystemManager &systemManager) {
     glm::vec2 turn(0.0f); // degrees: x around the target, y up and down
     if (state.isToggled(Toggle::CursorLock) || m_input.isMouseButtonDown(MouseButton::Right))
       turn += m_input.getMouseDelta() * rig->orbitSensitivity;
-    turn += glm::vec2(m_input.getGamepadAxis(SDL_GAMEPAD_AXIS_RIGHTX), m_input.getGamepadAxis(SDL_GAMEPAD_AXIS_RIGHTY)) *
-            rig->orbitSpeed * deltaTime;
+    turn +=
+        glm::vec2(m_input.getGamepadAxis(SDL_GAMEPAD_AXIS_RIGHTX), m_input.getGamepadAxis(SDL_GAMEPAD_AXIS_RIGHTY)) *
+        rig->orbitSpeed * deltaTime;
     rig->orbitYaw = std::fmod(rig->orbitYaw - turn.x, 360.0f); // moving right looks right: the camera goes left
     rig->orbitPitch = glm::clamp(rig->orbitPitch + turn.y, -20.0f, 80.0f);
   }
@@ -186,7 +187,8 @@ void CameraSystem::updateRigs(float deltaTime, SystemManager &systemManager) {
 }
 
 void CameraSystem::shake(float degrees, float seconds, float frequency) {
-  if (!(degrees > 0.0f) || !(seconds > 0.0f) || !std::isfinite(degrees) || !std::isfinite(seconds) || !std::isfinite(frequency))
+  if (!(degrees > 0.0f) || !(seconds > 0.0f) || !std::isfinite(degrees) || !std::isfinite(seconds) ||
+      !std::isfinite(frequency))
     return;
   if (m_shakes.size() >= 32) // a script that shakes every frame: the oldest is nearly over
     m_shakes.erase(m_shakes.begin());
@@ -209,7 +211,8 @@ void CameraSystem::updateShakes(float seconds) {
       continue;
     // Three waves out of step with each other, so it neither repeats nor needs a random number (runs stay the same)
     const float phase = shake.time * shake.frequency * glm::pi<float>();
-    const glm::vec3 waves(std::cos(phase) * 0.7f + std::sin(phase * 1.7f) * 0.3f, std::sin(phase * 0.9f + 1.0f), std::sin(phase * 1.2f));
+    const glm::vec3 waves(std::cos(phase) * 0.7f + std::sin(phase * 1.7f) * 0.3f, std::sin(phase * 0.9f + 1.0f),
+                          std::sin(phase * 1.2f));
     m_shake += waves * glm::vec3(1.0f, 0.8f, 0.5f) * (shake.degrees * left * left);
   }
   m_shakes.erase(std::remove_if(m_shakes.begin(), m_shakes.end(), [](const Shake &s) { return s.time >= s.seconds; }),
@@ -240,8 +243,9 @@ glm::mat4 CameraSystem::getViewMatrix(const Camera &cam) const {
 }
 
 glm::mat4 CameraSystem::getProjectionMatrix(const Camera &cam) const {
-  return glm::perspective(glm::radians(cam.fov), m_viewAspect > 0.0f ? m_viewAspect : cam.aspectRatio, EngineConfig::CAMERA_NEAR,
-                          std::isfinite(cam.viewDistance) ? std::clamp(cam.viewDistance, 1.0f, 20000.0f) : EngineConfig::CAMERA_FAR);
+  return glm::perspective(
+      glm::radians(cam.fov), m_viewAspect > 0.0f ? m_viewAspect : cam.aspectRatio, EngineConfig::CAMERA_NEAR,
+      std::isfinite(cam.viewDistance) ? std::clamp(cam.viewDistance, 1.0f, 20000.0f) : EngineConfig::CAMERA_FAR);
 }
 
 void CameraSystem::updateFrontVector(Camera &cam) { cam.updateFront(); }
@@ -305,15 +309,15 @@ void CameraSystem::updateEditorFlight(Camera &cam, float deltaTime, const StateS
   if (wheel != 0.0f)
     m_flySpeedScale = glm::clamp(m_flySpeedScale * std::pow(1.25f, wheel), 0.05f, 50.0f);
 
-  cam.updateFront(); // the mouse turned it this frame
+  cam.updateFront();    // the mouse turned it this frame
   cam.up = cam.worldUp; // flying is level, whatever a game's lookAt rolled it to
   const glm::vec3 right = glm::normalize(glm::cross(cam.front, cam.worldUp));
   auto down = [&](SDL_Scancode key) { return m_input.isRawKeyDown(key) ? 1.0f : 0.0f; };
-  // Up and down always while editing; in Play the free camera's up/down setting (FreeCameraVertical) decides, as it does with
-  // the cursor locked
+  // Up and down always while editing; in Play the free camera's up/down setting (FreeCameraVertical) decides, as it
+  // does with the cursor locked
   const bool free3d = (m_editing && m_editorShown) || state.isToggled(Toggle::FreeCameraVertical);
-  const float vertical = free3d ? down(SDL_SCANCODE_Q) - std::max(down(SDL_SCANCODE_E), down(SDL_SCANCODE_LCTRL))
-                             : 0.0f;
+  const float vertical =
+      free3d ? down(SDL_SCANCODE_Q) - std::max(down(SDL_SCANCODE_E), down(SDL_SCANCODE_LCTRL)) : 0.0f;
   // Without up/down, forward stays on the ground plane: looking up and pressing W does not climb
   glm::vec3 forward = cam.front;
   if (!free3d) {
@@ -324,7 +328,8 @@ void CameraSystem::updateEditorFlight(Camera &cam, float deltaTime, const StateS
                    right * (down(SDL_SCANCODE_D) - down(SDL_SCANCODE_A)) + cam.worldUp * vertical;
   if (glm::dot(move, move) < 1e-6f)
     return;
-  cam.position += glm::normalize(move) * (cam.moveSpeed * m_flySpeedScale * (flyingFast() ? kFastFlight : 1.0f) * deltaTime);
+  cam.position +=
+      glm::normalize(move) * (cam.moveSpeed * m_flySpeedScale * (flyingFast() ? kFastFlight : 1.0f) * deltaTime);
 }
 
 Entity CameraSystem::getActiveCamera() const { return m_activeCamera; }
@@ -394,7 +399,8 @@ float CameraSystem::clearShare(const CameraRig &rig, const glm::vec3 &from, cons
   QueryOptions options;
   options.accept = [&](Entity entity) {
     const RigidBody *body = m_componentManager.tryGet<RigidBody>(entity); // (terrain has none)
-    return (!body || (body->type != BodyType::Dynamic && !body->sensor)) && rootOf(m_componentManager, entity) != ownRoot;
+    return (!body || (body->type != BodyType::Dynamic && !body->sensor)) &&
+           rootOf(m_componentManager, entity) != ownRoot;
   };
   // A sphere and not a ray: the camera sees as much as its near plane is wide, also along a wall
   const PhysicsSystem &physics = systemManager.getSystem<PhysicsSystem>();
@@ -470,7 +476,8 @@ Entity CameraSystem::lockOn(Entity target, SystemManager &systemManager) {
   if (!rig || rig->targetEntity == -1 || !m_componentManager.has<Transform>(rig->targetEntity))
     return -1;
   if (target != -1) {
-    if (!m_componentManager.has<Transform>(target) || rootOf(m_componentManager, target) == rootOf(m_componentManager, rig->targetEntity))
+    if (!m_componentManager.has<Transform>(target) ||
+        rootOf(m_componentManager, target) == rootOf(m_componentManager, rig->targetEntity))
       return -1;
     setLock(*rig, target, false);
     return target;
@@ -508,7 +515,8 @@ void CameraSystem::updateLock(CameraRig &rig, float deltaTime, SystemManager &sy
   const Transform *target = m_componentManager.tryGet<Transform>(rig.lockEntity);
   const Transform *follower = m_componentManager.tryGet<Transform>(rig.targetEntity);
   // Let go: the target is gone, no longer a target, too far, or out of sight too long
-  bool keep = target && follower && rig.lockFollower == rig.targetEntity && (!rig.lockByTag || hasTag(m_componentManager, rig.lockEntity, rig.lockTag)) &&
+  bool keep = target && follower && rig.lockFollower == rig.targetEntity &&
+              (!rig.lockByTag || hasTag(m_componentManager, rig.lockEntity, rig.lockTag)) &&
               glm::distance(target->position, follower->position) <= rig.lockBreakRange;
   if (keep) {
     rig.lockUnseen = inSight(rig, rig.lockEntity, systemManager) ? 0.0f : rig.lockUnseen + deltaTime;

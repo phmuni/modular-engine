@@ -53,8 +53,8 @@ void drawPicture(const Picture &picture, float height, float top, ImU32 tint) {
   ImVec2 at = ImGui::GetCursorScreenPos();
   at.y += top;
   ImGui::Dummy(size);
-  ImGui::GetWindowDrawList()->AddImage(static_cast<ImTextureID>(picture.texture), at, ImVec2(at.x + size.x, at.y + size.y),
-                                       ImVec2(0, 0), ImVec2(1, 1), tint);
+  ImGui::GetWindowDrawList()->AddImage(static_cast<ImTextureID>(picture.texture), at,
+                                       ImVec2(at.x + size.x, at.y + size.y), ImVec2(0, 0), ImVec2(1, 1), tint);
 }
 } // namespace
 

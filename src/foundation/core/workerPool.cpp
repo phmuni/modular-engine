@@ -48,8 +48,7 @@ void WorkerPool::run(size_t count, size_t grain, const std::function<void(size_t
   m_idle.wait(lock, [this] { return m_joined == 0; });
 }
 
-void WorkerPool::takeItems(const std::function<void(size_t, size_t)> &work, size_t count, size_t grain,
-                           size_t worker) {
+void WorkerPool::takeItems(const std::function<void(size_t, size_t)> &work, size_t count, size_t grain, size_t worker) {
   for (size_t first; (first = m_next.fetch_add(grain)) < count;)
     for (size_t item = first; item < std::min(first + grain, count); ++item)
       work(item, worker);

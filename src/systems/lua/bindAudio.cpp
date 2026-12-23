@@ -34,10 +34,10 @@
 #include <limits>
 #include <map>
 #include <memory>
-#include <stdexcept>
-#include <optional>
-#include <tuple>
 #include <nlohmann/json.hpp>
+#include <optional>
+#include <stdexcept>
+#include <tuple>
 #include <unordered_map>
 #include <variant>
 #include <vector>
@@ -105,9 +105,8 @@ void LuaBindings::bindAudio() {
   sound.set_function("setMusicVolume", [this](float volume, Optional<uint32_t> handle) {
     engine.setMusicVolume(volume, handle.value_or(0));
   });
-  sound.set_function("isMusicPlaying", [this](Optional<uint32_t> handle) {
-    return engine.isMusicPlaying(handle.value_or(0));
-  });
+  sound.set_function("isMusicPlaying",
+                     [this](Optional<uint32_t> handle) { return engine.isMusicPlaying(handle.value_or(0)); });
   sound.set_function("setMusicPausesWithGame", [this](bool enabled) { engine.setMusicPausesWithGame(enabled); });
   sound.set_function("musicPausesWithGame", [this]() { return engine.musicPausesWithGame(); });
   sound.set_function("setOcclusion", [this](bool enabled) { engine.setAudioOcclusion(enabled); });

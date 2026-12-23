@@ -444,7 +444,8 @@ void Renderer::updateTargets() {
   m_renderHeight = scaled(getViewHeight());
   m_postProcess.resize(m_renderWidth, m_renderHeight, getViewWidth(), getViewHeight(), m_antialiasing.msaa);
   // The final pass fills the view; GL measures from the bottom
-  m_postProcess.setOutputOrigin(m_view.active ? m_view.x : 0, m_view.active ? m_screenHeight - m_view.y - m_view.height : 0);
+  m_postProcess.setOutputOrigin(m_view.active ? m_view.x : 0,
+                                m_view.active ? m_screenHeight - m_view.y - m_view.height : 0);
   m_antialiasing.msaa = m_postProcess.samples(); // what the GPU gave (a multisampled target that failed is off)
 }
 

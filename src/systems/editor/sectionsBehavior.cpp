@@ -193,21 +193,34 @@ void ComponentSections::draw(Script &script, Engine &engine, Entity entity) {
 void ComponentSections::draw(const ReflectedField &field, void *component) {
   void *data = field.access(component);
   switch (field.kind) {
-  case FieldKind::Float: ImGui::DragFloat(field.name.c_str(), static_cast<float *>(data), 0.05f); break;
-  case FieldKind::Int: ImGui::DragInt(field.name.c_str(), static_cast<int *>(data)); break;
-  case FieldKind::Bool: ImGui::Checkbox(field.name.c_str(), static_cast<bool *>(data)); break;
-  case FieldKind::String: editString(field.name.c_str(), *static_cast<std::string *>(data)); break;
-  case FieldKind::Vec2: editFloats(field.name, &static_cast<glm::vec2 *>(data)->x, 2); break;
-  case FieldKind::Vec3: editFloats(field.name, &static_cast<glm::vec3 *>(data)->x, 3); break;
-  case FieldKind::Vec4: editFloats(field.name, &static_cast<glm::vec4 *>(data)->x, 4); break;
+  case FieldKind::Float:
+    ImGui::DragFloat(field.name.c_str(), static_cast<float *>(data), 0.05f);
+    break;
+  case FieldKind::Int:
+    ImGui::DragInt(field.name.c_str(), static_cast<int *>(data));
+    break;
+  case FieldKind::Bool:
+    ImGui::Checkbox(field.name.c_str(), static_cast<bool *>(data));
+    break;
+  case FieldKind::String:
+    editString(field.name.c_str(), *static_cast<std::string *>(data));
+    break;
+  case FieldKind::Vec2:
+    editFloats(field.name, &static_cast<glm::vec2 *>(data)->x, 2);
+    break;
+  case FieldKind::Vec3:
+    editFloats(field.name, &static_cast<glm::vec3 *>(data)->x, 3);
+    break;
+  case FieldKind::Vec4:
+    editFloats(field.name, &static_cast<glm::vec4 *>(data)->x, 4);
+    break;
   }
 }
 
 void EditorUISystem::drawAnimator(Engine &engine, Entity entity, Animator &animator) {
   auto &resources = engine.getSystemManager().getSystem<ResourceSystem>();
   const Model *model = engine.getComponentManager().tryGet<Model>(entity);
-  const MeshAnimation *animation =
-      model ? resources.getMesh(model->meshHandle).getAnimation() : nullptr;
+  const MeshAnimation *animation = model ? resources.getMesh(model->meshHandle).getAnimation() : nullptr;
   if (!animation || animation->clips.empty()) {
     ImGui::TextDisabled("Its model has no animations");
   } else {
@@ -239,7 +252,8 @@ void EditorUISystem::drawAnimator(Engine &engine, Entity entity, Animator &anima
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Every entity of this model gets the clips of the other: one of the same\n"
                         "rig, or another humanoid. "
-                        "Saved in %s.import.json", modelPath.substr(modelPath.rfind('/') + 1).c_str());
+                        "Saved in %s.import.json",
+                        modelPath.substr(modelPath.rfind('/') + 1).c_str());
     if (ImGui::BeginDragDropTarget()) {
       const ImGuiPayload *asset = ImGui::GetDragDropPayload();
       if (asset && asset->IsDataType(AssetBrowser::kPayload) && asset->Data &&
@@ -274,7 +288,8 @@ bool ComponentSections::draw(AnimationStateMachine &machine, Engine &engine, Ent
   if (ImGui::InputText("File##statemachine", pathBuffer, sizeof(pathBuffer), ImGuiInputTextFlags_EnterReturnsTrue))
     path = pathBuffer;
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("Relative to the assets folder, e.g. animators/character.json (Enter applies); drop a file from the Assets panel here");
+    ImGui::SetTooltip(
+        "Relative to the assets folder, e.g. animators/character.json (Enter applies); drop a file from the Assets panel here");
   if (ImGui::BeginDragDropTarget()) {
     const ImGuiPayload *asset = ImGui::GetDragDropPayload();
     if (asset && asset->IsDataType(AssetBrowser::kPayload) && asset->Data &&

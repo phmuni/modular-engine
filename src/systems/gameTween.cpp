@@ -88,9 +88,15 @@ int GameTween::to(const GameEntity &entity, TweenProperty property, const glm::v
   glm::vec3 from(0.0f);
   float strength = 1.0f; // the emission's, kept while its color changes
   switch (property) {
-  case TweenProperty::Position: from = entity.position(); break;
-  case TweenProperty::Rotation: from = entity.rotation(); break;
-  case TweenProperty::Scale: from = entity.scale(); break;
+  case TweenProperty::Position:
+    from = entity.position();
+    break;
+  case TweenProperty::Rotation:
+    from = entity.rotation();
+    break;
+  case TweenProperty::Scale:
+    from = entity.scale();
+    break;
   case TweenProperty::Color:
     if (!entity.has("Model"))
       return 0;
@@ -100,7 +106,8 @@ int GameTween::to(const GameEntity &entity, TweenProperty property, const glm::v
     const Model *model = m_engine.tryGet<Model>(entity.id());
     if (!model || model->materialHandles.empty())
       return 0;
-    const Material &material = m_engine.getSystemManager().getSystem<ResourceSystem>().getMaterial(model->materialHandles[0]);
+    const Material &material =
+        m_engine.getSystemManager().getSystem<ResourceSystem>().getMaterial(model->materialHandles[0]);
     from = material.getEmissionColor();
     strength = material.getEmissionStrength() > 0.0f ? material.getEmissionStrength() : 1.0f;
     break;
@@ -123,9 +130,15 @@ int GameTween::to(const GameEntity &entity, TweenProperty property, const glm::v
   auto apply = [handle, property, from, target, strength, last = glm::vec3(-1.0f)](float progress) mutable {
     const glm::vec3 now = glm::mix(from, target, progress);
     switch (property) {
-    case TweenProperty::Position: handle.setPosition(now); break;
-    case TweenProperty::Rotation: handle.setRotation(now); break;
-    case TweenProperty::Scale: handle.setScale(now); break;
+    case TweenProperty::Position:
+      handle.setPosition(now);
+      break;
+    case TweenProperty::Rotation:
+      handle.setRotation(now);
+      break;
+    case TweenProperty::Scale:
+      handle.setScale(now);
+      break;
     case TweenProperty::Color: {
       // Colors are 8 bits per channel: a smaller step would only make a new solid-color texture for nothing
       const glm::vec3 step = glm::abs(now - last);
@@ -135,16 +148,18 @@ int GameTween::to(const GameEntity &entity, TweenProperty property, const glm::v
       }
       break;
     }
-    case TweenProperty::Emission: handle.setEmission(now, strength); break;
+    case TweenProperty::Emission:
+      handle.setEmission(now, strength);
+      break;
     case TweenProperty::Intensity:
       if (Light *light = handle.light())
         light->intensity = now.x;
       break;
     }
   };
-  m_items.push_back(std::make_shared<Item>(Item{m_nextId, 0.0f, std::max(seconds, 0.0f), ease, entity.id(),
-                                                 static_cast<int>(property), std::move(apply), std::move(onComplete),
-                                                 false}));
+  m_items.push_back(
+      std::make_shared<Item>(Item{m_nextId, 0.0f, std::max(seconds, 0.0f), ease, entity.id(),
+                                  static_cast<int>(property), std::move(apply), std::move(onComplete), false}));
   return m_nextId++;
 }
 
@@ -154,8 +169,8 @@ int GameTween::value(float from, float to, float seconds, Ease ease, std::functi
     if (onValue)
       onValue(from + (to - from) * progress);
   };
-  m_items.push_back(std::make_shared<Item>(Item{m_nextId, 0.0f, std::max(seconds, 0.0f), ease, -1, -1,
-                                                 std::move(apply), std::move(onComplete), false, owner}));
+  m_items.push_back(std::make_shared<Item>(Item{m_nextId, 0.0f, std::max(seconds, 0.0f), ease, -1, -1, std::move(apply),
+                                                std::move(onComplete), false, owner}));
   return m_nextId++;
 }
 
@@ -198,7 +213,8 @@ void GameTween::tick(float deltaTime) {
   }
   // By handle, since a callback may start or cancel tweens (any of these included)
   for (int id : running) {
-    auto it = std::find_if(m_items.begin(), m_items.end(), [&](const std::shared_ptr<Item> &item) { return item->id == id; });
+    auto it =
+        std::find_if(m_items.begin(), m_items.end(), [&](const std::shared_ptr<Item> &item) { return item->id == id; });
     if (it == m_items.end())
       continue;
     const std::shared_ptr<Item> item = *it; // kept alive while its callback runs

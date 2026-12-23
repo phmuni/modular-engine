@@ -1,6 +1,7 @@
 #pragma once
 // The fields of each component in the Properties panel. The frame around them (the header, its Remove button) and the
-// order they come in are the panel's (propertiesPanel.cpp). A component with more to it than fields has a file of its own.
+// order they come in are the panel's (propertiesPanel.cpp). A component with more to it than fields has a file of its
+// own.
 
 #include <SDL3/SDL_video.h>
 #include <string>

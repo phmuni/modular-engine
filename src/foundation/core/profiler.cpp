@@ -89,7 +89,8 @@ int Profiler::begin(const char *name, bool gpu, bool idle) {
     } else if (m_slot >= 0) {
       Slot &slot = m_slots[static_cast<size_t>(m_slot)];
       if (slot.used + 2 <= static_cast<int>(slot.queries.size())) {
-        GpuScope scope{node, slot.queries[static_cast<size_t>(slot.used)], slot.queries[static_cast<size_t>(slot.used) + 1]};
+        GpuScope scope{node, slot.queries[static_cast<size_t>(slot.used)],
+                       slot.queries[static_cast<size_t>(slot.used) + 1]};
         slot.used += 2;
         glQueryCounter(scope.first, GL_TIMESTAMP);
         open.gpuIndex = static_cast<int>(slot.scopes.size());

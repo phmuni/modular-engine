@@ -4,11 +4,11 @@
 
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
-#include <algorithm>
 #include <RmlUi/Core.h>
 #include <RmlUi/Debugger.h>
 #include <RmlUi_Platform_SDL.h>
 #include <RmlUi_Renderer_GL3.h>
+#include <algorithm>
 
 namespace {
 // Routes RmlUi's own warnings and errors into the engine log

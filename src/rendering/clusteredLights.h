@@ -1,15 +1,17 @@
 #pragma once
 // Clustered forward lighting. Point and spot lights are not looped over by every pixel: the view frustum is cut into
-// CLUSTER_GRID_X x CLUSTER_GRID_Y screen tiles and CLUSTER_GRID_Z depth slices (exponential, so the slices stay about as
-// deep as they are wide), the CPU finds the clusters each light's sphere of influence touches, and the lit shader loops
-// over the lights of its pixel's cluster only.
+// CLUSTER_GRID_X x CLUSTER_GRID_Y screen tiles and CLUSTER_GRID_Z depth slices (exponential, so the slices stay about
+// as deep as they are wide), the CPU finds the clusters each light's sphere of influence touches, and the lit shader
+// loops over the lights of its pixel's cluster only.
 //
 // Everything lives in std140 uniform buffers (no texture units; GL 4.1 has no shader storage buffers):
 //   DirectionalLights (binding 1)  up to MAX_DIRECTIONAL_LIGHTS lights, 5 vec4 each, always applied
 //   PointLights       (binding 2)  up to lightingLimits().maxLights lights, 5 vec4 each (see GpuLight)
 //   ClusterGrid       (binding 3)  one uint per cluster: (offset into the index list << 9) | light count
-//   ClusterIndices0.. (bindings 4..) the lights' indices as bytes, 4 to a uint, each cluster's lights one after another;
-//                                  the list continues from one block into the next (up to 8 blocks, sized from the driver)
+//   ClusterIndices0.. (bindings 4..) the lights' indices as bytes, 4 to a uint, each cluster's lights one after
+//   another;
+//                                  the list continues from one block into the next (up to 8 blocks, sized from the
+//                                  driver)
 // A point or spot light has a `range` (Light::range) and its attenuation is windowed to reach exactly 0 there.
 
 #include "foundation/core/config.h"
@@ -34,7 +36,8 @@ struct LightingLimits {
 };
 // Queried from the GL context the first time (it must be current) and logged
 const LightingLimits &lightingLimits();
-// "#define"s for every shader's source: the grid, MAX_CLUSTER_LIGHTS and CLUSTER_INDEX_BLOCKS and CLUSTER_INDEX_BLOCK_UINTS
+// "#define"s for every shader's source: the grid, MAX_CLUSTER_LIGHTS and CLUSTER_INDEX_BLOCKS and
+// CLUSTER_INDEX_BLOCK_UINTS
 std::string lightingShaderDefines();
 // Points a linked program's light uniform blocks at the buffers' binding points
 void bindLightingBlocks(GLuint program);
@@ -47,9 +50,9 @@ float lightRange(float constant, float linear, float quadratic, float brightness
 // The smooth window that takes the attenuation to exactly 0 at the range: (1 - (d/r)^4)^2, 0 from r on (the lit
 // shader does the same). Close to the light it is 1 to within 0.02% (d < r / 10).
 float lightWindow(float distance, float range);
-// The attenuation of a point or spot light at `distance`: inverse-square-like, softened near the light so it is 1 at the
-// light, and windowed to exactly 0 at `range`:  lightWindow(d, range) / (1 + (d / (range * LIGHT_CORE_FRACTION))^2).
-// The lit shader does the same.
+// The attenuation of a point or spot light at `distance`: inverse-square-like, softened near the light so it is 1 at
+// the light, and windowed to exactly 0 at `range`:  lightWindow(d, range) / (1 + (d / (range *
+// LIGHT_CORE_FRACTION))^2). The lit shader does the same.
 float lightAttenuation(float distance, float range);
 
 // One light as the shader reads it, 5 vec4:
@@ -65,7 +68,7 @@ struct GpuLight {
 class ClusteredLights {
 public:
   struct Stats {
-    int lights = 0;       // point and spot lights uploaded
+    int lights = 0; // point and spot lights uploaded
     int directional = 0;
     int pairs = 0;        // (light, cluster) pairs found
     int indexEntries = 0; // of those, what fit the index list

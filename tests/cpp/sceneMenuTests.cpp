@@ -23,7 +23,9 @@ EditorUISystem &editorOf(Engine &engine) { return engine.getSystemManager().getS
 // What the engine's tests write into assets/scenes is removed again, under a name no other run shares
 struct SavedScene {
   std::string name = "zz_menu_test_" + std::to_string(std::random_device{}());
-  std::string path() const { return EngineConfig::resolvePath(std::string(EngineConfig::SCENES_DIR) + "/" + name + ".json"); }
+  std::string path() const {
+    return EngineConfig::resolvePath(std::string(EngineConfig::SCENES_DIR) + "/" + name + ".json");
+  }
   ~SavedScene() {
     std::error_code ignored;
     std::filesystem::remove(path(), ignored);
@@ -54,7 +56,8 @@ TEST_CASE(scene_file_names) {
   CHECK_EQ(sceneFiles::fileName("Level.JSON", &error), std::string("Level.JSON"));
   CHECK_EQ(sceneFiles::fileName("level.", &error), std::string("level.json"));
   CHECK_EQ(sceneFiles::fileName("my level 2", &error), std::string("my level 2.json"));
-  for (const char *bad : {"", "   ", ".json", "../x", "..", "a/b", "a\\b", "/etc/x", "C:x", "x..y", ".hidden", "a?b", "a|b"}) {
+  for (const char *bad :
+       {"", "   ", ".json", "../x", "..", "a/b", "a\\b", "/etc/x", "C:x", "x..y", ".hidden", "a?b", "a|b"}) {
     error.clear();
     CHECK(sceneFiles::fileName(bad, &error).empty());
     CHECK(!error.empty());
@@ -68,7 +71,7 @@ TEST_CASE(scene_recent_list) {
   sceneFiles::pushRecent(recent, "c");
   CHECK_EQ(recent.size(), size_t(3));
   CHECK_EQ(recent[0], std::string("c")); // newest first
-  sceneFiles::pushRecent(recent, "a"); // again: moves up, no duplicate
+  sceneFiles::pushRecent(recent, "a");   // again: moves up, no duplicate
   CHECK_EQ(recent.size(), size_t(3));
   CHECK_EQ(recent[0], std::string("a"));
   CHECK_EQ(recent[2], std::string("b"));
@@ -178,7 +181,8 @@ struct Project {
     for (const char *area : {"one", "two"})
       write(std::string("scenes/zzlevel/") + area + ".json",
             R"({"format": "keep-scene", "version": 3, "kind": "area",
-  "entities": [{"name": "Thing)" + std::string(area) + R"(", "components": {"Transform": {"position": [0, 0, 0]}}}]})");
+  "entities": [{"name": "Thing)" +
+                std::string(area) + R"(", "components": {"Transform": {"position": [0, 0, 0]}}}]})");
     write("games/mine/project.json", R"({"name": "Mine",   "scene": "../../scenes/zzlevel.json"})");
     write("games/a_stale/project.json", R"({"scene": "nowhere/zzlevel.json"})"); // of nothing: left alone
     write("scripts/go.lua", "engine.loadScene('scenes/zzlevel.json')");

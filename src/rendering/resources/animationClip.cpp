@@ -23,8 +23,8 @@ void AnimationClip::addChannel(AnimationChannel channel, std::vector<float> time
       constant = channel.values[k] == channel.values[0];
     if (constant) {
       const glm::vec4 &value = channel.values[0];
-      constants.push_back({channel.node, channel.path,
-                           channel.path == AnimationChannel::Path::Rotation ? unit(value) : value});
+      constants.push_back(
+          {channel.node, channel.path, channel.path == AnimationChannel::Path::Rotation ? unit(value) : value});
       return;
     }
   }

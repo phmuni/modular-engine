@@ -1,11 +1,11 @@
 // The editor's docked layout: with it open the game is drawn into the Game panel (its rectangle is the game view for
 // picking, the camera's aspect, the render size and the mouse position), closed or maximized it fills the window.
 
-#include "components/navLink.h"
 #include "components/decal.h"
 #include "components/farModel.h"
 #include "components/light.h"
 #include "components/model.h"
+#include "components/navLink.h"
 #include "components/terrain.h"
 #include "components/transform.h"
 #include "describe.h"
@@ -19,10 +19,10 @@
 #include "testing.h"
 #include "uiHelpers.h"
 #include <ImGuizmo.h>
-#include <imgui/imgui_internal.h>
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <imgui/imgui_internal.h>
 #include <memory>
 #include <optional>
 #include <random>
@@ -106,8 +106,8 @@ TEST_CASE(docked_editor_game_view_follows_the_game_panel) {
     const Camera *camera = engine.getActiveCamera();
     CHECK(camera != nullptr);
     if (camera) {
-      const glm::vec4 clip = cameras.getProjectionMatrix(*camera) * cameras.getViewMatrix(*camera) *
-                             glm::vec4(target.position(), 1.0f);
+      const glm::vec4 clip =
+          cameras.getProjectionMatrix(*camera) * cameras.getViewMatrix(*camera) * glm::vec4(target.position(), 1.0f);
       CHECK_NEAR(clip.x / clip.w, 0.0f, 1e-3f);
       CHECK_NEAR(clip.y / clip.w, 0.0f, 1e-3f);
     }
@@ -173,9 +173,7 @@ TEST_CASE(docked_editor_maximize_and_restore) {
 
 TEST_CASE(docked_editor_shift_space_toggles_the_maximized_view) {
   showEditor(engine, true);
-  steps.step(4, []() {
-    pressWithShift(SDL_SCANCODE_SPACE, true);
-  });
+  steps.step(4, []() { pressWithShift(SDL_SCANCODE_SPACE, true); });
   steps.step(3, [&engine]() {
     CHECK(editorOf(engine).isMaximized());
     pressWithShift(SDL_SCANCODE_SPACE, false);
@@ -201,9 +199,7 @@ TEST_CASE(docked_editor_mouse_position_is_measured_from_the_panel) {
     event.motion.y = rect.y + 20.0f;
     SDL_PushEvent(&event);
   });
-  steps.step(2, [&engine]() {
-    CHECK_NEAR(engine.input().getMousePosition(), glm::vec2(30.0f, 20.0f), 0.5f);
-  });
+  steps.step(2, [&engine]() { CHECK_NEAR(engine.input().getMousePosition(), glm::vec2(30.0f, 20.0f), 0.5f); });
 }
 
 TEST_CASE(docked_editor_reset_layout_rebuilds_the_default) {
@@ -219,15 +215,16 @@ TEST_CASE(docked_editor_reset_layout_rebuilds_the_default) {
   });
 }
 
-// Clicks in the middle of the Game panel, where a box is drawn: while the game is paused (or being edited) they select it (measured from the panel's
-// corner, as pickModel takes it: with the window's coordinates the click would land a panel's width off); while the
-// game plays they are the game's; with Alt held they select and the game does not see them. "input": run alone.
+// Clicks in the middle of the Game panel, where a box is drawn: while the game is paused (or being edited) they select
+// it (measured from the panel's corner, as pickModel takes it: with the window's coordinates the click would land a
+// panel's width off); while the game plays they are the game's; with Alt held they select and the game does not see
+// them. "input": run alone.
 namespace {
 void mouseEvent(glm::vec2 at, Uint32 type) {
 #if defined(__linux__) || defined(_WIN32)
-  // ImGui's SDL backend reads the real pointer's place every frame while the window has the focus and no button is down,
-  // over what the pushed events said: on Linux (Xvfb in CI) and on a Windows runner the window has it, so the real
-  // pointer goes there too. Not on macOS, where it would move the user's own pointer (and the test window, in the
+  // ImGui's SDL backend reads the real pointer's place every frame while the window has the focus and no button is
+  // down, over what the pushed events said: on Linux (Xvfb in CI) and on a Windows runner the window has it, so the
+  // real pointer goes there too. Not on macOS, where it would move the user's own pointer (and the test window, in the
   // background, lacks the focus). Not while the button is held either: the backend does not read it then, and the
   // system's own report of the move comes a frame or two late in whole pixels (Windows truncates the warp), so it
   // could land after the last pushed move and drop a drag up to a pixel off its target
@@ -301,14 +298,14 @@ void clickTheBox(Engine &engine, testing::Steps &steps, bool paused, bool alt, b
     if (alt)
       altKey(false);
   });
-  steps.step(2, [&engine, target, selects]() {
-    CHECK_EQ(editorOf(engine).selectedEntity == target.id(), selects);
-  });
+  steps.step(2, [&engine, target, selects]() { CHECK_EQ(editorOf(engine).selectedEntity == target.id(), selects); });
 }
 } // namespace
 
 TEST_CASE(docked_editor_click_selects_while_paused_input) { clickTheBox(engine, steps, true, false, true, false); }
-TEST_CASE(docked_editor_click_is_the_games_while_playing_input) { clickTheBox(engine, steps, false, false, false, true); }
+TEST_CASE(docked_editor_click_is_the_games_while_playing_input) {
+  clickTheBox(engine, steps, false, false, false, true);
+}
 TEST_CASE(docked_editor_alt_click_selects_while_playing_input) { clickTheBox(engine, steps, false, true, true, false); }
 
 // The gizmo takes the mouse over the Game panel (ImGuizmo only does over its draw list's window, or one it is told of)
@@ -331,16 +328,18 @@ TEST_CASE(docked_editor_gizmo_is_grabbable_input) {
 }
 
 // Dragging a model by its body: the spot grabbed stays under the cursor, the model resting on the surface the cursor
-// points at (a tall pillar grabbed near its base keeps to the floor, not jumping onto the wall behind it). With Align to
-// surface off it moves like the gizmo's center, on the screen's plane.
+// points at (a tall pillar grabbed near its base keeps to the floor, not jumping onto the wall behind it). With Align
+// to surface off it moves like the gizmo's center, on the screen's plane.
 namespace {
 // Where a world point is on the screen (window units), through the active camera and the Game panel
 glm::vec2 screenOf(Engine &engine, const glm::vec3 &world) {
   auto &cameraSystem = engine.getSystemManager().getSystem<CameraSystem>();
   const Camera *camera = engine.tryGet<Camera>(cameraSystem.getActiveCamera());
-  const glm::vec4 clip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera) * glm::vec4(world, 1.0f);
+  const glm::vec4 clip =
+      cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera) * glm::vec4(world, 1.0f);
   const glm::vec4 rect = editorOf(engine).gameViewRect();
-  return glm::vec2(rect.x + (clip.x / clip.w * 0.5f + 0.5f) * rect.z, rect.y + (0.5f - clip.y / clip.w * 0.5f) * rect.w);
+  return glm::vec2(rect.x + (clip.x / clip.w * 0.5f + 0.5f) * rect.z,
+                   rect.y + (0.5f - clip.y / clip.w * 0.5f) * rect.w);
 }
 
 // A floor (top at y = 0), a wall behind it (front face at z = -2.5) and a pillar 3 high on the floor at (0, 1.5, 1)
@@ -392,17 +391,17 @@ TEST_CASE(docked_editor_body_drag_base_grab_stays_on_the_floor_input) {
   steps.step(3, [&engine, scene]() {
     CHECK_EQ(editorOf(engine).selectedEntity, scene.pillar.id());
     const glm::vec3 at = scene.pillar.position();
-    CHECK_NEAR(at.y, 1.5f, 0.05f);        // still on the floor
+    CHECK_NEAR(at.y, 1.5f, 0.05f);                              // still on the floor
     CHECK_NEAR(scene.pillar.rotation(), glm::vec3(0.0f), 0.5f); // upright
-    CHECK(at.z < 0.0f);                   // it went towards the wall
-    CHECK(at.z > -2.0f);                  // and is not on it
-    CHECK_NEAR(at.z, -1.5f, 0.15f);       // the grabbed spot (0.5 in front of the center) went to z = -1
+    CHECK(at.z < 0.0f);                                         // it went towards the wall
+    CHECK(at.z > -2.0f);                                        // and is not on it
+    CHECK_NEAR(at.z, -1.5f, 0.15f); // the grabbed spot (0.5 in front of the center) went to z = -1
   });
 }
 
-// Something new (dropped in the view, or made from the Create menu) rests on the surface it lands on as Align to surface
-// leaves what it drags: leaning with it, or upright with the Scatter tab's "Lean with the surface" off, and never
-// through it (on a wall too). A character stands upright whatever the toggle says.
+// Something new (dropped in the view, or made from the Create menu) rests on the surface it lands on as Align to
+// surface leaves what it drags: leaning with it, or upright with the Scatter tab's "Lean with the surface" off, and
+// never through it (on a wall too). A character stands upright whatever the toggle says.
 TEST_CASE(docked_editor_new_objects_rest_on_the_surface) {
   pillarScene(engine);
   EditorUISystem &editor = editorOf(engine);
@@ -490,8 +489,11 @@ TEST_CASE(docked_editor_decal_body_drag_input) {
 // Something with no model, a lamp, goes on surfaces too, keeping its rotation
 TEST_CASE(docked_editor_lamp_drag_aligns_to_surfaces_input) {
   pillarScene(engine);
-  const Entity lamp = engine.entities().create("Lamp").withTransform(glm::vec3(3, 0, 1), glm::vec3(10, 20, 0))
-                          .withLight(Light::point(glm::vec3(1.0f), 1.0f)).build();
+  const Entity lamp = engine.entities()
+                          .create("Lamp")
+                          .withTransform(glm::vec3(3, 0, 1), glm::vec3(10, 20, 0))
+                          .withLight(Light::point(glm::vec3(1.0f), 1.0f))
+                          .build();
   editorOf(engine).selectOnly(lamp);
   dragFrom(engine, steps, glm::vec3(3, 0, 1), glm::vec3(-3, 1.5f, -2.5f));
   steps.step(2, [&engine, lamp]() {
@@ -539,7 +541,8 @@ TEST_CASE(docked_editor_nav_link_ends_are_dragged_input) {
     CHECK_EQ(editorOf(engine).selectedEntity, entity.id());
     CHECK_NEAR(entity.position(), glm::vec3(-3, 0, 1), 1e-3f);
     CHECK(glm::distance(farEnd(), glm::vec3(2, 0, 1)) > 0.5f);
-    CHECK(glm::distance(screenOf(engine, farEnd()), screenOf(engine, glm::vec3(3, 0.5f, 2))) < 4.0f); // under the cursor
+    CHECK(glm::distance(screenOf(engine, farEnd()), screenOf(engine, glm::vec3(3, 0.5f, 2))) <
+          4.0f); // under the cursor
     engine.undo();
   });
   steps.step(2, [&engine, farEnd]() {
@@ -556,7 +559,8 @@ TEST_CASE(docked_editor_nav_link_ends_are_dragged_input) {
 
 TEST_CASE(docked_editor_body_drag_top_grab_holds_the_spot_in_the_air_input) {
   // The trade-off of grabbing high: the cursor holds a spot 2.8 above the floor, so for the same cursor as the base
-  // grab (over the floor at z = -1) the pillar comes out nearer the camera, where the ray is that high; still on the floor
+  // grab (over the floor at z = -1) the pillar comes out nearer the camera, where the ray is that high; still on the
+  // floor
   Pillar scene = pillarScene(engine);
   dragFrom(engine, steps, glm::vec3(0, 2.8f, 1.5f), glm::vec3(0, 0.3f, -1));
   steps.step(3, [scene]() {
@@ -594,8 +598,8 @@ TEST_CASE(docked_editor_body_drag_without_align_moves_on_the_screen_plane_input)
   });
 }
 
-// By default (Align to surface on) a body drag down the screen, towards the camera, keeps the model on the floor: on the
-// screen's plane (Align off) the same drag would take it through the floor
+// By default (Align to surface on) a body drag down the screen, towards the camera, keeps the model on the floor: on
+// the screen's plane (Align off) the same drag would take it through the floor
 TEST_CASE(docked_editor_body_drag_keeps_to_the_floor_by_default_input) {
   Pillar scene = pillarScene(engine, std::nullopt);
   CHECK(editorOf(engine).alignsToSurface());
@@ -610,7 +614,8 @@ TEST_CASE(docked_editor_body_drag_keeps_to_the_floor_by_default_input) {
 
 namespace {
 // A character as the games build one: an empty root (where the physics and the script would be) with the mesh as its
-// child, and a sword under the mesh (low and to the side, off the gizmo); placed where pillarScene's pillar is, the pillar itself moved out of the way
+// child, and a sword under the mesh (low and to the side, off the gizmo); placed where pillarScene's pillar is, the
+// pillar itself moved out of the way
 struct Character {
   GameEntity root, body, sword;
 };
@@ -690,8 +695,8 @@ TEST_CASE(docked_editor_solid_drag_of_a_root_stops_at_a_wall_input) {
   dragFrom(engine, steps, grab, grab + glm::vec3(5, 0, 0));
   steps.step(3, [&engine, character]() {
     CHECK_EQ(editorOf(engine).selectedEntity, character.root.id());
-    CHECK(character.root.position().x > 1.0f);                // it moved
-    CHECK(character.root.position().x < 2.0f + 1e-3f);        // and stopped against the pillar (its face at 2.5)
+    CHECK(character.root.position().x > 1.0f);         // it moved
+    CHECK(character.root.position().x < 2.0f + 1e-3f); // and stopped against the pillar (its face at 2.5)
     CHECK_NEAR(character.root.position().y, 1.5f, 1e-3f);
     CHECK_NEAR(character.body.position() - character.root.position(), glm::vec3(0.0f), 1e-3f);
   });
@@ -722,8 +727,8 @@ TEST_CASE(docked_editor_resize_handles_of_a_root_input) {
   });
 }
 
-// The scatter brush (View > Terrain > Scatter): a drag in the view paints instances on the floor, as one undo step; Shift+drag
-// removes them. A floor (top at y = 0) and the camera above and in front, as for the body drags.
+// The scatter brush (View > Terrain > Scatter): a drag in the view paints instances on the floor, as one undo step;
+// Shift+drag removes them. A floor (top at y = 0) and the camera above and in front, as for the body drags.
 namespace {
 EditorUISystem::Scatter &scatterSetup(Engine &engine) {
   engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(20, 1, 20));
@@ -809,7 +814,8 @@ TEST_CASE(docked_editor_scatter_shift_drag_erases_input) {
     CHECK(left.size() < *before);
     for (const GameEntity &entity : left) {
       const glm::vec3 at = entity.position();
-      CHECK(glm::distance(glm::vec2(at.x, at.z), glm::vec2(-1, 0)) > 1.5f - 0.1f); // the brush is where a pixel points, a few cm off
+      CHECK(glm::distance(glm::vec2(at.x, at.z), glm::vec2(-1, 0)) >
+            1.5f - 0.1f); // the brush is where a pixel points, a few cm off
     }
     CHECK(engine.find("Floor").valid()); // only the brush's instances are removed
     delete before;
@@ -825,7 +831,8 @@ TEST_CASE(docked_editor_scatter_off_clicks_select_again_input) {
   });
 }
 
-// The terrain brush: a drag in the view raises the ground under it as one undo step, and neither selects nor moves anything
+// The terrain brush: a drag in the view raises the ground under it as one undo step, and neither selects nor moves
+// anything
 TEST_CASE(docked_editor_terrain_brush_raises_the_ground_input) {
   const Entity ground = engine.createTerrain("Ground", glm::vec3(0.0f), 64.0f, 40.0f, 129);
   engine.tryGet<Camera>(engine.getSystemManager().getSystem<CameraSystem>().getActiveCamera())
@@ -872,8 +879,8 @@ TEST_CASE(docked_editor_terrain_brush_raises_the_ground_input) {
 TEST_CASE(docked_editor_far_model_goes_into_the_selected_group) {
   engine.getEntityManager().setCreatingRuntime(false); // scene entities, as the editor makes them
   const Entity village = engine.entities().create("Village").withTransform(glm::vec3(0.0f)).build();
-  const Entity house = engine.entities().create("House").withModel("models/box/box.obj", glm::vec3(0.0f))
-                           .withParent(village).build();
+  const Entity house =
+      engine.entities().create("House").withModel("models/box/box.obj", glm::vec3(0.0f)).withParent(village).build();
   const Entity tower = engine.entities().create("Tower").withModel("models/box/box.obj", glm::vec3(9, 0, 0)).build();
   engine.getEntityManager().setCreatingRuntime(true);
   const Entity camp = engine.entities().create("Camp").withTransform(glm::vec3(20, 0, 0)).build();
@@ -903,9 +910,8 @@ TEST_CASE(docked_editor_far_model_section_shows) {
   showEditor(engine, true);
   steps.step(3, [&engine, far]() { editorOf(engine).selectOnly(far); });
   steps.step(3, [&engine, far]() { CHECK(engine.startFarModelBake(far)); });
-  steps.until([&engine]() { return !engine.isBakingFarModel(); }, "the bake", 600, [&engine, far]() {
-    CHECK(engine.has<Model>(far));
-  });
+  steps.until([&engine]() { return !engine.isBakingFarModel(); }, "the bake", 600,
+              [&engine, far]() { CHECK(engine.has<Model>(far)); });
   steps.step(3, [&engine, far]() { CHECK(!engine.isFarModelStale(far)); });
 }
 
@@ -915,7 +921,8 @@ TEST_CASE(docked_editor_far_model_section_shows) {
 TEST_CASE(docked_editor_gizmo_on_the_playing_knight_stays_quick_input) {
   engine.loadGame("../assets/games/knight/game.json");
   engine.loadScene("../assets/games/knight/scenes/character.json");
-  steps.until([&engine]() { return !engine.isLoadingScene() && engine.find("Knight Model").valid(); }, "the scene", 300);
+  steps.until([&engine]() { return !engine.isLoadingScene() && engine.find("Knight Model").valid(); }, "the scene",
+              300);
   steps.step(2, [&engine]() {
     showEditor(engine, true);
     engine.play();
@@ -968,8 +975,9 @@ TEST_CASE(docked_editor_gizmo_on_the_playing_knight_stays_quick_input) {
           tick();
           std::uniform_real_distribution<float> step(-25.0f, 25.0f);
           const glm::vec4 rect = editorOf(engine).gameViewRect();
-          state->cursor = glm::clamp(state->cursor + glm::vec2(step(state->rng), step(state->rng)),
-                                     glm::vec2(rect.x + 5, rect.y + 5), glm::vec2(rect.x + rect.z - 5, rect.y + rect.w - 5));
+          state->cursor =
+              glm::clamp(state->cursor + glm::vec2(step(state->rng), step(state->rng)),
+                         glm::vec2(rect.x + 5, rect.y + 5), glm::vec2(rect.x + rect.z - 5, rect.y + rect.w - 5));
           mouseEvent(state->cursor, SDL_EVENT_MOUSE_MOTION);
         });
       steps.step(1, [state, tick]() {

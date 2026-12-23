@@ -8,7 +8,7 @@
 namespace HdrReader {
 
 struct Image {
-  int width = 0;  // after the shrink
+  int width = 0; // after the shrink
   int height = 0;
   int sourceWidth = 0;
   int sourceHeight = 0;

@@ -11,15 +11,15 @@
 namespace scatterBrush {
 
 struct Settings {
-  float radius = 4.0f;       // of the brush, in meters
-  float density = 4.0f;      // instances per 100 square meters
-  float spacing = 1.0f;      // the least distance between two instances, across the ground (x, z)
-  float scaleMin = 0.8f;     // uniform scale picked between the two
+  float radius = 4.0f;   // of the brush, in meters
+  float density = 4.0f;  // instances per 100 square meters
+  float spacing = 1.0f;  // the least distance between two instances, across the ground (x, z)
+  float scaleMin = 0.8f; // uniform scale picked between the two
   float scaleMax = 1.2f;
-  bool randomYaw = true;     // a random turn about the vertical
+  bool randomYaw = true;      // a random turn about the vertical
   float alignToNormal = 0.0f; // 0 upright, 1 leaning with the surface (a rock on a slope)
-  float maxSlope = 45.0f;    // degrees: steeper ground gets nothing
-  float sink = 0.0f;         // how far into the ground each instance goes (roots under a slope)
+  float maxSlope = 45.0f;     // degrees: steeper ground gets nothing
+  float sink = 0.0f;          // how far into the ground each instance goes (roots under a slope)
 };
 
 // How many instances a circle of the brush holds at the density (rounded, at least 1 for any density above 0)

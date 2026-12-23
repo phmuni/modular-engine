@@ -39,7 +39,7 @@ struct AnimationStateMachine {
     // while it enters an empty one, over the transition's fade
     float presence = 0.0f;
     float presenceTarget = 0.0f;
-    float presenceRate = 0.0f;  // per second
+    float presenceRate = 0.0f;    // per second
     float effectiveWeight = 0.0f; // the layer's weight times its presence, as of the last frame
     bool clockMoved = false;      // as for the base's, above
   };

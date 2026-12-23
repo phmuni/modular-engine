@@ -241,8 +241,8 @@ void LightProbes::rebuild() {
       continue;
     }
     slot.firstLayer = m_size.z;
-    m_size = glm::ivec3(std::max(m_size.x, slot.data.counts.x), std::max(m_size.y, slot.data.counts.y),
-                        m_size.z + layers);
+    m_size =
+        glm::ivec3(std::max(m_size.x, slot.data.counts.x), std::max(m_size.y, slot.data.counts.y), m_size.z + layers);
   }
   std::vector<glm::vec4> texels(static_cast<size_t>(m_size.x) * m_size.y * m_size.z, glm::vec4(0.0f));
   for (const auto &[entity, revision] : m_active) {
@@ -328,8 +328,7 @@ void LightProbes::apply(const Shader &shader, const glm::vec3 &viewPos) const {
     const glm::vec3 size = slot->data.hi - slot->data.lo;
     return size.x * size.y * size.z;
   };
-  std::stable_sort(slots.begin(), slots.end(),
-                   [&](const Slot *a, const Slot *b) { return volumeOf(a) < volumeOf(b); });
+  std::stable_sort(slots.begin(), slots.end(), [&](const Slot *a, const Slot *b) { return volumeOf(a) < volumeOf(b); });
   const int count = static_cast<int>(slots.size());
   shader.setInt("lightVolumeCount", count);
   if (count == 0)

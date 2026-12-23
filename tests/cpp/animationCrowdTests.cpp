@@ -129,16 +129,15 @@ TEST_CASE(animation_of_small_characters_is_posed_less_often) {
     CHECK(*std::min_element(changes->begin(), changes->end()) >= 19);
     (*all)[2].destroy();
   });
-  steps.step(3, [&engine, all]() {
-    CHECK_EQ(animations(engine).posedCount(), size_t(3));
-  });
+  steps.step(3, [&engine, all]() { CHECK_EQ(animations(engine).posedCount(), size_t(3)); });
 }
 
 // The rays foot IK casts together find what each would alone
 TEST_CASE(physics_group_of_rays_is_as_one_by_one) {
   steps.step(0, [&engine]() {
     for (int i = 0; i < 12; ++i) {
-      GameEntity box = engine.create("Box", Desc("box").at((i % 4) * 1.5f, (i % 3) * 0.4f, (i / 4) * 1.5f)
+      GameEntity box = engine.create("Box", Desc("box")
+                                                .at((i % 4) * 1.5f, (i % 3) * 0.4f, (i / 4) * 1.5f)
                                                 .size(1.0f + 0.2f * (i % 3), 0.5f, 1.4f)
                                                 .body(i % 2 ? BodyType::Static : BodyType::Kinematic,
                                                       i % 5 == 0 ? BodyShape::Sphere : BodyShape::Box));
@@ -151,7 +150,8 @@ TEST_CASE(physics_group_of_rays_is_as_one_by_one) {
     for (const glm::vec3 &direction : {glm::vec3(0, -1, 0), glm::vec3(0.4f, -1.0f, 0.3f)})
       for (int i = 0; i < 400; ++i) {
         const glm::vec3 origin(-1.0f + 0.35f * (i % 20), 3.0f, -1.0f + 0.25f * (i / 20));
-        const glm::vec3 origins[3] = {origin, origin + glm::vec3(0.2f, 0.1f, 0.0f), origin - glm::vec3(0.2f, 0.0f, 0.3f)};
+        const glm::vec3 origins[3] = {origin, origin + glm::vec3(0.2f, 0.1f, 0.0f),
+                                      origin - glm::vec3(0.2f, 0.0f, 0.3f)};
         std::optional<RayHit> together[3];
         QueryOptions options;
         options.accept = [i](Entity entity) { return entity % 5 != i % 5; };

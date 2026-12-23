@@ -7,31 +7,31 @@
 #include "components/animationStateMachine.h"
 #include "components/animator.h"
 #include "components/audioSource.h"
-#include "components/reverbZone.h"
 #include "components/camera.h"
 #include "components/cameraRig.h"
+#include "components/characterController.h"
 #include "components/collision.h"
+#include "components/cubemap.h"
+#include "components/decal.h"
+#include "components/farModel.h"
 #include "components/gravityLens.h"
 #include "components/hitbox.h"
-#include "components/ragdoll.h"
-#include "components/springBones.h"
 #include "components/joint.h"
 #include "components/light.h"
+#include "components/lightProbeVolume.h"
+#include "components/lightmap.h"
 #include "components/navAgent.h"
 #include "components/navLink.h"
 #include "components/particleEmitter.h"
-#include "components/trail.h"
-#include "components/cubemap.h"
-#include "components/decal.h"
-#include "components/lightProbeVolume.h"
-#include "components/lightmap.h"
-#include "components/farModel.h"
-#include "components/terrain.h"
-#include "components/skybox.h"
-#include "components/tags.h"
-#include "components/characterController.h"
+#include "components/ragdoll.h"
+#include "components/reverbZone.h"
 #include "components/rigidBody.h"
 #include "components/script.h"
+#include "components/skybox.h"
+#include "components/springBones.h"
+#include "components/tags.h"
+#include "components/terrain.h"
+#include "components/trail.h"
 #include "components/transform.h"
 #include "foundation/core/logger.h"
 #include <algorithm>
@@ -59,9 +59,14 @@ NLOHMANN_JSON_SERIALIZE_ENUM(LightType, {{LightType::Directional, "directional"}
                                          {LightType::Point, "point"},
                                          {LightType::Spot, "spot"}})
 
-NLOHMANN_JSON_SERIALIZE_ENUM(LightMode, {{LightMode::Realtime, "realtime"}, {LightMode::Mixed, "mixed"}, {LightMode::Baked, "baked"}})
-NLOHMANN_JSON_SERIALIZE_ENUM(LightFlicker, {{LightFlicker::None, "none"}, {LightFlicker::Torch, "torch"}, {LightFlicker::Pulse, "pulse"},
-                                            {LightFlicker::Faulty, "faulty"}, {LightFlicker::Script, "script"}})
+NLOHMANN_JSON_SERIALIZE_ENUM(LightMode, {{LightMode::Realtime, "realtime"},
+                                         {LightMode::Mixed, "mixed"},
+                                         {LightMode::Baked, "baked"}})
+NLOHMANN_JSON_SERIALIZE_ENUM(LightFlicker, {{LightFlicker::None, "none"},
+                                            {LightFlicker::Torch, "torch"},
+                                            {LightFlicker::Pulse, "pulse"},
+                                            {LightFlicker::Faulty, "faulty"},
+                                            {LightFlicker::Script, "script"}})
 
 NLOHMANN_JSON_SERIALIZE_ENUM(EmissionShape, {{EmissionShape::Cone, "cone"},
                                              {EmissionShape::Sphere, "sphere"},
@@ -70,13 +75,14 @@ NLOHMANN_JSON_SERIALIZE_ENUM(EmissionShape, {{EmissionShape::Cone, "cone"},
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Transform, position, rotation, scale)
 
-#define KEEP_LIGHT_FIELDS                                                                                   \
-  type, position, direction, color, intensity, range, cutOff, outerCutOff, castShadows, shadowRange, mode, flicker,     \
+#define KEEP_LIGHT_FIELDS                                                                                              \
+  type, position, direction, color, intensity, range, cutOff, outerCutOff, castShadows, shadowRange, mode, flicker,    \
       flickerSpeed, flickerAmount, dimmer
 inline void to_json(nlohmann::json &nlohmann_json_j, const Light &nlohmann_json_t) {
   NLOHMANN_JSON_EXPAND(NLOHMANN_JSON_PASTE(NLOHMANN_JSON_TO, KEEP_LIGHT_FIELDS))
 }
-// As the WITH_DEFAULT macro, and a directional light without "castShadows" casts the sun shadow, as one made in code does
+// As the WITH_DEFAULT macro, and a directional light without "castShadows" casts the sun shadow, as one made in code
+// does
 inline void from_json(const nlohmann::json &nlohmann_json_j, Light &nlohmann_json_t) {
   const Light nlohmann_json_default_obj{};
   NLOHMANN_JSON_EXPAND(NLOHMANN_JSON_PASTE(NLOHMANN_JSON_FROM_WITH_DEFAULT, KEEP_LIGHT_FIELDS))
@@ -86,8 +92,8 @@ inline void from_json(const nlohmann::json &nlohmann_json_j, Light &nlohmann_jso
 #undef KEEP_LIGHT_FIELDS
 
 // front/up follow from yaw and pitch; aspectRatio from the window
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Camera, position, yaw, pitch, fov, viewDistance, shadowDistance, moveSpeed,
-                                                mouseSensitivity, smoothFactor, isRelative)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Camera, position, yaw, pitch, fov, viewDistance, shadowDistance,
+                                                moveSpeed, mouseSensitivity, smoothFactor, isRelative)
 
 // What it follows is the target's Name; the smoothed state and the orbit angles start over
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CameraRig, target, offset, lookAhead, positionSmoothing,
@@ -192,8 +198,8 @@ inline void from_json(const nlohmann::json &j, Skybox &sky) {
   }
 }
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Cubemap, size, blendDistance, intensity, boxProjection,
-                                                resolution, bakedPath)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Cubemap, size, blendDistance, intensity, boxProjection, resolution,
+                                                bakedPath)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FarModel, area, distance, detail, textureSize, bakedPath, bakedHash)
 NLOHMANN_JSON_SERIALIZE_ENUM(DecalBlend, {{DecalBlend::Lit, "lit"}, {DecalBlend::Multiply, "multiply"}})
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Decal, texture, normalMap, color, opacity, size, depth, maxAngle, blend,
@@ -211,8 +217,9 @@ NLOHMANN_JSON_SERIALIZE_ENUM(BodyShape, {{BodyShape::Box, "box"},
                                          {BodyShape::Capsule, "capsule"},
                                          {BodyShape::ConvexHull, "convexHull"},
                                          {BodyShape::Mesh, "mesh"}})
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(RigidBody, type, shape, size, mass, friction, restitution, linearDamping,
-                                                angularDamping, gravityScale, lockRotation, sensor, layer)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(RigidBody, type, shape, size, mass, friction, restitution,
+                                                linearDamping, angularDamping, gravityScale, lockRotation, sensor,
+                                                layer)
 NLOHMANN_JSON_SERIALIZE_ENUM(JointType, {{JointType::Hinge, "hinge"},
                                          {JointType::Fixed, "fixed"},
                                          {JointType::Distance, "distance"},
@@ -225,10 +232,10 @@ NLOHMANN_JSON_SERIALIZE_ENUM(JointMotor, {{JointMotor::Off, "off"},
                                           {JointMotor::Velocity, "velocity"},
                                           {JointMotor::Position, "position"}})
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Joint, type, target, anchor, targetAnchor, axis, limits, min, max,
-                                                minDistance, maxDistance, motor, motorSpeed, motorTarget,
-                                                maxMotorForce, springFrequency, springDamping, collideConnected,
-                                                secondaryAxis, linearX, linearY, linearZ, angularX, angularY, angularZ,
-                                                linearMin, linearMax, angularMin, angularMax, breakForce, breakTorque)
+                                                minDistance, maxDistance, motor, motorSpeed, motorTarget, maxMotorForce,
+                                                springFrequency, springDamping, collideConnected, secondaryAxis,
+                                                linearX, linearY, linearZ, angularX, angularY, angularZ, linearMin,
+                                                linearMax, angularMin, angularMax, breakForce, breakTorque)
 // Property overrides by name, as plain JSON values: {"path": "scripts/player.lua", "properties": {"speed": 8}}.
 // A vec3 is an array, so a color reads [1, 0.8, 0.2].
 inline void to_json(nlohmann::json &j, const Script &script) {
@@ -292,8 +299,8 @@ inline void from_json(const nlohmann::json &j, AnimationStateMachine &machine) {
 }
 
 // move, jump, onGround and velocity are per frame, not part of the scene
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CharacterController, radius, height, maxSlope, stepHeight,
-                                                gravityScale, layer)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CharacterController, radius, height, maxSlope, stepHeight, gravityScale,
+                                                layer)
 
 // Only the settings: where the agent goes is the navigation system's and not part of the scene
 NLOHMANN_JSON_SERIALIZE_ENUM(AgentAvoidance, {{AgentAvoidance::Off, "off"},

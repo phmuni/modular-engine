@@ -221,7 +221,8 @@ Entity EditorUISystem::farModelGroupForSelection(Engine &engine, SystemManager &
 void EditorUISystem::createFarModel(Engine &engine, SystemManager &systemManager, Entity group,
                                     const std::string &scenePath) {
   engine.beginCheckpoint();
-  const Entity e = engine.entities().create("Far Model").withTransform(glm::vec3(0.0f)).withComponent<FarModel>().build();
+  const Entity e =
+      engine.entities().create("Far Model").withTransform(glm::vec3(0.0f)).withComponent<FarModel>().build();
   attachOrPlaceInScene(engine, systemManager, engine.getComponentManager(), e, group, scenePath);
   engine.endCheckpoint();
   selectOnly(e);
@@ -247,7 +248,8 @@ void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &
     engine.beginCheckpoint();
     auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
     const uint32_t shader = resourceSystem.getMaterial(0).getShaderHandle();
-    Entity e = engine.entities().create(name).withModel(modelPath, pos, glm::vec3(0.0f), glm::vec3(1.0f), shader).build();
+    Entity e =
+        engine.entities().create(name).withModel(modelPath, pos, glm::vec3(0.0f), glm::vec3(1.0f), shader).build();
     if (parent == -1)
       if (const auto surface = viewCenterSurface(engine))
         restOnSurface(engine, e, surface->point, surface->normal);
@@ -295,7 +297,8 @@ void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &
     if (ImGui::MenuItem("Grid / Floor"))
       createPrimitive("Grid", "../assets/models/grid/grid.obj");
     if (ImGui::MenuItem("Far Model")) {
-      const Entity group = parent != -1 || !scenePath.empty() ? parent : farModelGroupForSelection(engine, systemManager);
+      const Entity group =
+          parent != -1 || !scenePath.empty() ? parent : farModelGroupForSelection(engine, systemManager);
       createFarModel(engine, systemManager, group, scenePath);
     }
     if (ImGui::IsItemHovered())
@@ -308,8 +311,7 @@ void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &
       const Entity e = engine.createTerrain("Terrain", glm::vec3(std::round(pos.x), 0.0f, std::round(pos.z)));
       auto &cameraSystem = systemManager.getSystem<CameraSystem>();
       if (const Entity eye = cameraSystem.getActiveCamera(); e != -1 && eye != -1)
-        if (Camera *camera = componentManager.tryGet<Camera>(eye))
-        {
+        if (Camera *camera = componentManager.tryGet<Camera>(eye)) {
           camera->viewDistance = std::max(camera->viewDistance, componentManager.get<Terrain>(e).size * 1.5f);
           camera->shadowDistance = std::max(camera->shadowDistance, 160.0f);
         }
@@ -348,13 +350,18 @@ void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &
   if (ImGui::BeginMenu("Effects")) {
     if (ImGui::MenuItem("Particle Emitter")) {
       engine.beginCheckpoint();
-      Entity e = engine.entities().create("Particle Emitter").withTransform(pos).withComponent<ParticleEmitter>().build();
+      Entity e =
+          engine.entities().create("Particle Emitter").withTransform(pos).withComponent<ParticleEmitter>().build();
       finish(e);
     }
     if (ImGui::MenuItem("Decal")) {
       engine.beginCheckpoint();
       const Transform place = parent == -1 ? newDecalPlace(engine) : Transform(pos, glm::vec3(0.0f), glm::vec3(1.0f));
-      Entity e = engine.entities().create("Decal").withTransform(place.position, place.rotation).withComponent<Decal>().build();
+      Entity e = engine.entities()
+                     .create("Decal")
+                     .withTransform(place.position, place.rotation)
+                     .withComponent<Decal>()
+                     .build();
       finish(e);
     }
     if (ImGui::IsItemHovered())
@@ -373,12 +380,18 @@ void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &
       ImGui::SetTooltip("Bakes the scene's light into textures for its static models. One per scene.");
     if (ImGui::MenuItem("Light Probe Volume")) {
       engine.beginCheckpoint();
-      Entity e = engine.entities().create("Light Probe Volume").withTransform(pos).withComponent<LightProbeVolume>().build();
+      Entity e =
+          engine.entities().create("Light Probe Volume").withTransform(pos).withComponent<LightProbeVolume>().build();
       finish(e);
     }
     if (ImGui::MenuItem("Cubemap + Light Probes")) {
       engine.beginCheckpoint();
-      Entity e = engine.entities().create("Room Lighting").withTransform(pos).withComponent<Cubemap>().withComponent<LightProbeVolume>().build();
+      Entity e = engine.entities()
+                     .create("Room Lighting")
+                     .withTransform(pos)
+                     .withComponent<Cubemap>()
+                     .withComponent<LightProbeVolume>()
+                     .build();
       componentManager.get<LightProbeVolume>(e).size = componentManager.get<Cubemap>(e).size;
       finish(e);
     }

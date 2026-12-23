@@ -33,14 +33,14 @@ struct Setting {
   std::string name;
   Kind kind = Kind::Bool;
   Range range;
-  std::function<std::vector<Choice>()> choices;     // a list: the values and their texts (may change: window sizes)
-  std::function<Value()> read;                      // from the engine
-  std::function<void(const Value &)> apply;         // onto the engine
-  std::function<std::string(const Value &)> format; // the text of a number or a boolean
-  std::function<bool()> enabled;                    // empty: always
-  std::string saveKey;                              // the "engine.*" key in the save data
-  std::function<void(SaveData &, const Value &)> save;     // empty: the value under saveKey
-  std::function<void(SaveData &)> unsave;                  // empty: saveKey removed
+  std::function<std::vector<Choice>()> choices;        // a list: the values and their texts (may change: window sizes)
+  std::function<Value()> read;                         // from the engine
+  std::function<void(const Value &)> apply;            // onto the engine
+  std::function<std::string(const Value &)> format;    // the text of a number or a boolean
+  std::function<bool()> enabled;                       // empty: always
+  std::string saveKey;                                 // the "engine.*" key in the save data
+  std::function<void(SaveData &, const Value &)> save; // empty: the value under saveKey
+  std::function<void(SaveData &)> unsave;              // empty: saveKey removed
   std::function<std::optional<Value>(SaveData &)> restore; // empty: the value under saveKey
 };
 
@@ -187,13 +187,15 @@ struct PlayerSettings::Impl {
   }
 
   void registerSettings() {
-    addVolume("masterVolume", "engine.volume.master", [this] { return audio().getMasterVolume(); },
-              [this](float volume) { audio().setMasterVolume(volume); });
-    addVolume("musicVolume", "engine.volume.music", [this] { return audio().getBusVolume(AudioSystem::Bus::Music); },
-              [this](float volume) { audio().setBusVolume(AudioSystem::Bus::Music, volume); });
-    addVolume("effectsVolume", "engine.volume.effects",
-              [this] { return audio().getBusVolume(AudioSystem::Bus::Effects); },
-              [this](float volume) { audio().setBusVolume(AudioSystem::Bus::Effects, volume); });
+    addVolume(
+        "masterVolume", "engine.volume.master", [this] { return audio().getMasterVolume(); },
+        [this](float volume) { audio().setMasterVolume(volume); });
+    addVolume(
+        "musicVolume", "engine.volume.music", [this] { return audio().getBusVolume(AudioSystem::Bus::Music); },
+        [this](float volume) { audio().setBusVolume(AudioSystem::Bus::Music, volume); });
+    addVolume(
+        "effectsVolume", "engine.volume.effects", [this] { return audio().getBusVolume(AudioSystem::Bus::Effects); },
+        [this](float volume) { audio().setBusVolume(AudioSystem::Bus::Effects, volume); });
 
     // The window's size: the 16:9 sizes that fit the display, and the window's own when it is not one of them (it was
     // dragged). Kept as the two keys the engine also remembers the window's place under (Engine::startWindow).
@@ -250,12 +252,13 @@ struct PlayerSettings::Impl {
       add(std::move(setting));
     }
 
-    addToggle("dynamicResolution", "engine.dynamicResolution", [this] { return engine.dynamicResolution().enabled; },
-              [this](bool on) {
-                DynamicResolutionSettings current = engine.dynamicResolution();
-                current.enabled = on;
-                engine.setDynamicResolution(current);
-              });
+    addToggle(
+        "dynamicResolution", "engine.dynamicResolution", [this] { return engine.dynamicResolution().enabled; },
+        [this](bool on) {
+          DynamicResolutionSettings current = engine.dynamicResolution();
+          current.enabled = on;
+          engine.setDynamicResolution(current);
+        });
     {
       Setting setting;
       setting.name = "targetFps";
@@ -300,8 +303,9 @@ struct PlayerSettings::Impl {
     addToggle("taa", "engine.taa", [this] { return engine.taa(); }, [this](bool on) { engine.setTaa(on); });
     addToggle("ssr", "engine.ssr", [this] { return engine.ssr(); }, [this](bool on) { engine.setSsr(on); });
     // With TAA on, TAAU upscales and FSR is skipped: the choice is kept but does nothing until TAA is off
-    addToggle("fsr", "engine.fsr", [this] { return engine.fsr(); }, [this](bool on) { engine.setFsr(on); },
-              [this] { return !engine.taa(); });
+    addToggle(
+        "fsr", "engine.fsr", [this] { return engine.fsr(); }, [this](bool on) { engine.setFsr(on); },
+        [this] { return !engine.taa(); });
 
     {
       Setting setting;
@@ -396,13 +400,16 @@ struct PlayerSettings::Impl {
       add(std::move(setting));
     }
 
-    addToggle("occlusionCulling", "engine.occlusionCulling", [this] { return engine.occlusionCulling(); },
-              [this](bool on) { engine.setOcclusionCulling(on); });
+    addToggle(
+        "occlusionCulling", "engine.occlusionCulling", [this] { return engine.occlusionCulling(); },
+        [this](bool on) { engine.setOcclusionCulling(on); });
 
-    addToggle("fullscreen", "engine.fullscreen", [this] { return engine.isFullscreen(); },
-              [this](bool on) { engine.setFullscreen(on); });
-    addToggle("vsync", "engine.vsync", [this] { return engine.getState(Toggle::VSync); },
-              [this](bool on) { engine.setState(Toggle::VSync, on); });
+    addToggle(
+        "fullscreen", "engine.fullscreen", [this] { return engine.isFullscreen(); },
+        [this](bool on) { engine.setFullscreen(on); });
+    addToggle(
+        "vsync", "engine.vsync", [this] { return engine.getState(Toggle::VSync); },
+        [this](bool on) { engine.setState(Toggle::VSync, on); });
   }
 
   // --- Values ------------------------------------------------------------------------------------------------------

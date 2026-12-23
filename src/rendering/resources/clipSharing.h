@@ -6,8 +6,8 @@
 // blends, layers, events, root motion and IK know no difference, and playing one costs the same.
 //
 // Bones are matched by an explicit map, then by name (upper and lower case, separators and a rig's prefix make no
-// difference: "upperarm.l", "UpperArm_L", "mixamorig:Hips", "Character1_Hips"), then by their part in a humanoid (systems/skeletonRoles.h:
-// "LeftUpLeg" is "upperleg.l"). How the clips are converted depends on what that finds:
+// difference: "upperarm.l", "UpperArm_L", "mixamorig:Hips", "Character1_Hips"), then by their part in a humanoid
+// (systems/skeletonRoles.h: "LeftUpLeg" is "upperleg.l"). How the clips are converted depends on what that finds:
 //
 //  Rigs of one family (the names are enough, both rest in the same posture and face the same way): key by key. The same
 //  skeleton gets the same clips.
@@ -47,10 +47,11 @@ struct Bone {
 struct Result {
   bool matched = false; // some bone of the source's clips is in the target
   int added = 0;        // clips it did not have (one with a name it has already is not added)
-  int bones = 0, animatedBones = 0; // how many of the bones the source's clips move the target has, and how many those are
-  bool posed = false;               // converted pose by pose, as different rigs
-  std::vector<Bone> matches;        // of each bone the clips move
-  std::vector<std::string> clips;   // the names of those added
+  int bones = 0,
+      animatedBones = 0;     // how many of the bones the source's clips move the target has, and how many those are
+  bool posed = false;        // converted pose by pose, as different rigs
+  std::vector<Bone> matches; // of each bone the clips move
+  std::vector<std::string> clips;           // the names of those added
   std::map<std::string, std::string> asked; // the options' bones, by their exact names where there are such
 };
 
@@ -76,7 +77,7 @@ Result add(MeshAnimation &target, const MeshAnimation &source, const Options &op
 // cannot be read, has no clips, or shares no bone with the model.
 bool addFrom(MeshAnimation &target, const std::string &file, const Options &options = {});
 
-// Takes out the clips a file gave. False when it gave none. The other files are read again: a clip of theirs that was not
-// added, its name being taken by one of these, now is.
+// Takes out the clips a file gave. False when it gave none. The other files are read again: a clip of theirs that was
+// not added, its name being taken by one of these, now is.
 bool removeFrom(MeshAnimation &target, const std::string &file);
 } // namespace ClipSharing

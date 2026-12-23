@@ -130,7 +130,7 @@ std::string animationFile(const json &entry) {
   if (entry.is_string())
     return entry.get<std::string>();
   return entry.is_object() && entry.contains("file") && entry["file"].is_string() ? entry["file"].get<std::string>()
-                                                                                    : std::string();
+                                                                                  : std::string();
 }
 } // namespace
 
@@ -331,8 +331,7 @@ ExtractResult extractModel(ResourceSystem &resources, const std::string &modelPa
     } else {
       stbi_set_flip_vertically_on_load_thread(0);
       int w = 0, h = 0, comp = 0;
-      unsigned char *pixels =
-          stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &w, &h, &comp, 0);
+      unsigned char *pixels = stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &w, &h, &comp, 0);
       if (pixels && w > 0 && h > 0 && comp > 0) {
         ok = writePngAtomic(targetDisk, w, h, comp, pixels);
         stbi_image_free(pixels);

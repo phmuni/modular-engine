@@ -1,5 +1,6 @@
 // The Terrain window (View > Terrain): the tabs Sculpt and Paint, whose brush changes the ground, and Scatter
-// (scatterTool.cpp). Also the Terrain section of Properties. A stroke (from press to release) is one undo step. What the brush does to the heights and the paint is in terrainBrush.h.
+// (scatterTool.cpp). Also the Terrain section of Properties. A stroke (from press to release) is one undo step. What
+// the brush does to the heights and the paint is in terrainBrush.h.
 #include "components/camera.h"
 #include "components/hidden.h"
 #include "components/terrain.h"
@@ -7,15 +8,15 @@
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
 #include "systems/cameraSystem.h"
-#include "systems/editorUISystem.h"
 #include "systems/editor/assetBrowser.h"
+#include "systems/editorUISystem.h"
 #include "systems/stateSystem.h"
 #include <ImGuizmo.h>
-#include <imgui/imgui_internal.h>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <glm/gtc/constants.hpp>
+#include <imgui/imgui_internal.h>
 #include <limits>
 
 using terrainBrush::Tool;
@@ -255,15 +256,15 @@ void EditorUISystem::updateTerrainBrush(Engine &engine, SystemManager &systemMan
     m_terrainTool.tool = Tool::None;
     m_scatter.painting = false;
   }
-  const Entity target = m_terrainTool.tool != Tool::None ? (m_terrainStroke ? m_terrainStrokeOn : terrainTarget(componentManager)) : -1;
+  const Entity target =
+      m_terrainTool.tool != Tool::None ? (m_terrainStroke ? m_terrainStrokeOn : terrainTarget(componentManager)) : -1;
   Terrain *ground = target != -1 ? componentManager.tryGet<Terrain>(target) : nullptr;
   const Transform *transform = ground ? componentManager.tryGet<Transform>(target) : nullptr;
   if (!ground)
     m_terrainTool.tool = Tool::None; // so one made later is not changed by a click meant for something else
-  m_terrainActive = ground && transform && !componentManager.has<Hidden>(target) &&
-                    m_terrainTool.tool != Tool::None && m_terrainVisible && m_viewForEditor && !m_altPicking && !engine.isTesting() &&
-                    !m_scatter.painting &&
-                    !systemManager.getSystem<StateSystem>().isToggled(Toggle::CursorLock);
+  m_terrainActive = ground && transform && !componentManager.has<Hidden>(target) && m_terrainTool.tool != Tool::None &&
+                    m_terrainVisible && m_viewForEditor && !m_altPicking && !engine.isTesting() &&
+                    !m_scatter.painting && !systemManager.getSystem<StateSystem>().isToggled(Toggle::CursorLock);
   if (!m_terrainActive) {
     endTerrainStroke();
     return;
@@ -286,17 +287,21 @@ void EditorUISystem::updateTerrainBrush(Engine &engine, SystemManager &systemMan
   Tool tool = m_terrainTool.tool;
   if (io.KeyShift && (tool == Tool::Raise || tool == Tool::Lower))
     tool = tool == Tool::Raise ? Tool::Lower : Tool::Raise;
-  const ImU32 color = tool == Tool::Paint ? ImGui::ColorConvertFloat4ToU32(ImVec4(1.0f, 0.85f, 0.3f, 0.9f))
+  const ImU32 color = tool == Tool::Paint   ? ImGui::ColorConvertFloat4ToU32(ImVec4(1.0f, 0.85f, 0.3f, 0.9f))
                       : tool == Tool::Lower ? IM_COL32(255, 90, 80, 230)
                                             : IM_COL32(110, 230, 120, 230);
   const float radius = m_terrainTool.radius;
-  drawBrushCircle(systemManager, componentManager, [&](float angle) {
-    glm::vec3 point = hit->point + radius * glm::vec3(std::cos(angle), 0.0f, std::sin(angle));
-    point.y = terrain::heightAt(*ground, transform->position, point.x, point.z).value_or(hit->point.y);
-    return point;
-  }, color);
+  drawBrushCircle(
+      systemManager, componentManager,
+      [&](float angle) {
+        glm::vec3 point = hit->point + radius * glm::vec3(std::cos(angle), 0.0f, std::sin(angle));
+        point.y = terrain::heightAt(*ground, transform->position, point.x, point.z).value_or(hit->point.y);
+        return point;
+      },
+      color);
 
-  const bool onGizmo = (m_gizmoShown && (ImGuizmo::IsOver() || ImGuizmo::IsUsing())) || m_resizeHovered || m_resize.axis >= 0;
+  const bool onGizmo =
+      (m_gizmoShown && (ImGuizmo::IsOver() || ImGuizmo::IsUsing())) || m_resizeHovered || m_resize.axis >= 0;
   const float unitsPerHeight = 65535.0f / std::max(ground->height, 0.01f);
   if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !onGizmo) {
     engine.endCheckpoint(); // the ground before the stroke is the undo step's start; endEditTracking closes it
@@ -312,8 +317,9 @@ void EditorUISystem::updateTerrainBrush(Engine &engine, SystemManager &systemMan
   terrainBrush::Dab dab;
   dab.tool = tool;
   dab.radius = radius / ground->spacing();
-  dab.center = (glm::vec2(hit->point.x - transform->position.x, hit->point.z - transform->position.z) / ground->size + 0.5f) *
-               static_cast<float>(ground->data->samples - 1);
+  dab.center =
+      (glm::vec2(hit->point.x - transform->position.x, hit->point.z - transform->position.z) / ground->size + 0.5f) *
+      static_cast<float>(ground->data->samples - 1);
   // A wide brush makes hills as steep as a small one does
   dab.amount = tool == Tool::Raise || tool == Tool::Lower
                    ? m_terrainTool.strength * std::clamp(radius, 2.0f, 60.0f) * seconds * unitsPerHeight

@@ -2,18 +2,18 @@
 
 #include "systems/sceneSerializer.h"
 
+#include "components/componentJson.h"
 #include "components/hidden.h"
 #include "components/model.h"
 #include "components/name.h"
 #include "components/parent.h"
 #include "components/prefabInstance.h"
 #include "components/saveId.h"
-#include "foundation/core/engineName.h"
 #include "foundation/core/componentRegistry.h"
 #include "foundation/core/config.h"
+#include "foundation/core/engineName.h"
 #include "foundation/core/logger.h"
 #include "rendering/resources/material.h"
-#include "components/componentJson.h"
 #include "systems/animationGraph.h"
 #include "systems/animationSystem.h"
 #include "systems/cameraSystem.h"
@@ -27,28 +27,26 @@
 #include "systems/transformSystem.h"
 #include <algorithm>
 #include <cmath>
-#include <filesystem>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <random>
-#include <cstring>
 
 namespace {
 constexpr const char *kFormat = "keep-scene";
-// 2: a Light's position and direction are local to its entity, it has a `range` (not constant, linear and quadratic) and
-// no `ambient` (a directional light's ambient went into the Skybox's ambient)
-// 3: scenes embed their streaming areas (`areas`, `focus`, `loadDistance`, `unloadDistance`) and optional `kind` ("area")
-// 4: a directional light's `castShadows` counts (before, the first directional light cast the sun shadow whatever it
-// said, and files wrote false): the first one of an older file gets it on
+// 2: a Light's position and direction are local to its entity, it has a `range` (not constant, linear and quadratic)
+// and no `ambient` (a directional light's ambient went into the Skybox's ambient) 3: scenes embed their streaming areas
+// (`areas`, `focus`, `loadDistance`, `unloadDistance`) and optional `kind` ("area") 4: a directional light's
+// `castShadows` counts (before, the first directional light cast the sun shadow whatever it said, and files wrote
+// false): the first one of an older file gets it on
 constexpr int kVersion = 4;
 
-constexpr std::pair<TextureSlot, const char *> kTextureSlots[] = {{TextureSlot::Diffuse, "diffuse"},
-                                                                  {TextureSlot::Normal, "normal"},
-                                                                  {TextureSlot::Emission, "emission"},
-                                                                  {TextureSlot::MetallicRoughness, "metallicRoughness"},
-                                                                  {TextureSlot::Occlusion, "occlusion"},
-                                                                  {TextureSlot::Height, "height"}};
+constexpr std::pair<TextureSlot, const char *> kTextureSlots[] = {
+    {TextureSlot::Diffuse, "diffuse"},     {TextureSlot::Normal, "normal"},
+    {TextureSlot::Emission, "emission"},   {TextureSlot::MetallicRoughness, "metallicRoughness"},
+    {TextureSlot::Occlusion, "occlusion"}, {TextureSlot::Height, "height"}};
 
 // Vectors on one line: "position": [0.0, 1.5, -2.0] instead of five. A scan rather than std::regex, whose libstdc++
 // version recurses once per element and overflowed the stack on a long array; text inside JSON strings is left alone.
@@ -423,26 +421,47 @@ bool SceneSerializer::patchComponents(Entity entity, const json &patch, std::str
 namespace {
 nlohmann::json fieldToJson(FieldKind kind, void *field) {
   switch (kind) {
-  case FieldKind::Float: return *static_cast<float *>(field);
-  case FieldKind::Int: return *static_cast<int *>(field);
-  case FieldKind::Bool: return *static_cast<bool *>(field);
-  case FieldKind::String: return *static_cast<std::string *>(field);
-  case FieldKind::Vec2: return *static_cast<glm::vec2 *>(field);
-  case FieldKind::Vec3: return *static_cast<glm::vec3 *>(field);
-  case FieldKind::Vec4: return *static_cast<glm::vec4 *>(field);
+  case FieldKind::Float:
+    return *static_cast<float *>(field);
+  case FieldKind::Int:
+    return *static_cast<int *>(field);
+  case FieldKind::Bool:
+    return *static_cast<bool *>(field);
+  case FieldKind::String:
+    return *static_cast<std::string *>(field);
+  case FieldKind::Vec2:
+    return *static_cast<glm::vec2 *>(field);
+  case FieldKind::Vec3:
+    return *static_cast<glm::vec3 *>(field);
+  case FieldKind::Vec4:
+    return *static_cast<glm::vec4 *>(field);
   }
   return nullptr;
 }
 
 void fieldFromJson(FieldKind kind, void *field, const nlohmann::json &value) {
   switch (kind) {
-  case FieldKind::Float: *static_cast<float *>(field) = value.get<float>(); break;
-  case FieldKind::Int: *static_cast<int *>(field) = value.get<int>(); break;
-  case FieldKind::Bool: *static_cast<bool *>(field) = value.get<bool>(); break;
-  case FieldKind::String: *static_cast<std::string *>(field) = value.get<std::string>(); break;
-  case FieldKind::Vec2: *static_cast<glm::vec2 *>(field) = value.get<glm::vec2>(); break;
-  case FieldKind::Vec3: *static_cast<glm::vec3 *>(field) = value.get<glm::vec3>(); break;
-  case FieldKind::Vec4: *static_cast<glm::vec4 *>(field) = value.get<glm::vec4>(); break;
+  case FieldKind::Float:
+    *static_cast<float *>(field) = value.get<float>();
+    break;
+  case FieldKind::Int:
+    *static_cast<int *>(field) = value.get<int>();
+    break;
+  case FieldKind::Bool:
+    *static_cast<bool *>(field) = value.get<bool>();
+    break;
+  case FieldKind::String:
+    *static_cast<std::string *>(field) = value.get<std::string>();
+    break;
+  case FieldKind::Vec2:
+    *static_cast<glm::vec2 *>(field) = value.get<glm::vec2>();
+    break;
+  case FieldKind::Vec3:
+    *static_cast<glm::vec3 *>(field) = value.get<glm::vec3>();
+    break;
+  case FieldKind::Vec4:
+    *static_cast<glm::vec4 *>(field) = value.get<glm::vec4>();
+    break;
   }
 }
 } // namespace
@@ -555,8 +574,7 @@ void SceneSerializer::registerBuiltIns() {
         if (!terrain->data)
           return data;
         // A scene's file goes with the ground's; any other copy (to tell whether something changed) with its number
-        if (!m_writeOverrides)
-        {
+        if (!m_writeOverrides) {
           data["edit"] = terrain->data->edit;
           for (auto it = m_terrainCopies.begin(); it != m_terrainCopies.end();)
             it = it->second.expired() ? m_terrainCopies.erase(it) : std::next(it);
@@ -584,7 +602,8 @@ void SceneSerializer::registerBuiltIns() {
           });
         if (terrain.data) {
           terrain.path = freeTerrainPath();
-        } else if (const auto copy = m_terrainCopies.find(data.value("edit", uint64_t(0))); copy != m_terrainCopies.end())
+        } else if (const auto copy = m_terrainCopies.find(data.value("edit", uint64_t(0)));
+                   copy != m_terrainCopies.end())
           terrain.data = copy->second.lock();
         if (!terrain.data && !terrain.path.empty()) {
           const std::string file = EngineConfig::resolveAsset(terrain.path);
@@ -743,7 +762,8 @@ std::optional<SceneSerializer::json> SceneSerializer::saveModel(Entity entity) c
           part["textures"][name] = EngineConfig::relativePath(texturePath);
       }
       // The tint of a diffuse texture (a solid color has none: its "color" is the whole color)
-      const std::string diffusePath = now.hasDiffuseTexture() ? resources.getTexturePath(now.getDiffuse()) : std::string();
+      const std::string diffusePath =
+          now.hasDiffuseTexture() ? resources.getTexturePath(now.getDiffuse()) : std::string();
       if (diffusePath.rfind("solid_", 0) != 0 && now.getBaseColorFactor() != before.getBaseColorFactor()) {
         const glm::vec4 tint = now.getBaseColorFactor();
         part["tint"] = json::array({tint.r, tint.g, tint.b, tint.a});
@@ -755,7 +775,8 @@ std::optional<SceneSerializer::json> SceneSerializer::saveModel(Entity entity) c
         part["metallic"] = now.getMetallic();
       if (now.getRoughness() != before.getRoughness())
         part["roughness"] = now.getRoughness();
-      // Unlit parts are written as unlit, whether the file's material or the override made them so; turning it off is kept too
+      // Unlit parts are written as unlit, whether the file's material or the override made them so; turning it off is
+      // kept too
       if (now.isUnlit() || before.isUnlit())
         part["unlit"] = now.isUnlit();
       if (!now.screenReflections() || !before.screenReflections())
@@ -800,7 +821,7 @@ void SceneSerializer::loadModel(Entity entity, const json &data) {
   Model &loadedModel = m_componentManager.get<Model>(entity);
   loadedModel.lod = data.value("lod", true);
   const std::string occluder = data.value("occluder", std::string("auto"));
-  loadedModel.occluder = occluder == "always" ? OccluderMode::Always
+  loadedModel.occluder = occluder == "always"  ? OccluderMode::Always
                          : occluder == "never" ? OccluderMode::Never
                                                : OccluderMode::Auto;
   loadedModel.occludable = data.value("occludable", true);
@@ -826,7 +847,8 @@ void SceneSerializer::loadModel(Entity entity, const json &data) {
       if (part["material"].is_string())
         resources.setMaterial(entity, index, part["material"].get<std::string>());
       else
-        LOG_W("[SceneSerializer] %s part %d: \"material\" should be a material file's path", data.at("path").get<std::string>().c_str(), index);
+        LOG_W("[SceneSerializer] %s part %d: \"material\" should be a material file's path",
+              data.at("path").get<std::string>().c_str(), index);
     }
     if (part.contains("color"))
       resources.setSolidColor(entity, index, part["color"].get<glm::vec3>());
@@ -902,7 +924,7 @@ SceneSerializer::json SceneSerializer::entitiesToJson(const std::vector<Entity> 
       continue; // nothing that can be saved, e.g. only game components without a serializer
     if (entity == root && components.contains("Transform"))
       components["Transform"]["position"] = {0.0f, 0.0f, 0.0f}; // a prefab's root sits where it is instantiated
-    if (!link && root != -1) { // the entities of a prefab file are not linked to it
+    if (!link && root != -1) {                                  // the entities of a prefab file are not linked to it
       components.erase("PrefabInstance");
       components.erase("PrefabPart");
     }
@@ -992,15 +1014,16 @@ bool SceneSerializer::writeFile(const std::string &path, json entities, const st
         json existing = json::parse(existingFile);
         if (existing.is_object()) {
           static const std::unordered_set<std::string> kSceneKeys = {
-              "format", "version", "kind", "focus", "loadDistance", "unloadDistance",
-              "areas", "world", "worldFocus", "layers", "entities"};
+              "format", "version", "kind",       "focus",  "loadDistance", "unloadDistance",
+              "areas",  "world",   "worldFocus", "layers", "entities"};
           static const std::unordered_set<std::string> kGameKeys = {"format", "version", "layers", "entities"};
           const auto &managed = isGameLayer ? kGameKeys : kSceneKeys;
           for (auto it = existing.begin(); it != existing.end(); ++it)
             if (!managed.count(it.key()))
               scene[it.key()] = it.value();
         }
-      } catch (const std::exception &) {}
+      } catch (const std::exception &) {
+      }
     }
   }
   scene["format"] = kFormat;
@@ -1072,7 +1095,8 @@ std::string SceneSerializer::freeTerrainPath() const {
   for (int number = 1;; ++number) {
     std::string path = "terrains/terrain_" + std::to_string(number) + ".terrain";
     bool taken = false;
-    m_componentManager.forEachComponent<Terrain>([&](Entity, Terrain &terrain) { taken = taken || terrain.path == path; });
+    m_componentManager.forEachComponent<Terrain>(
+        [&](Entity, Terrain &terrain) { taken = taken || terrain.path == path; });
     std::error_code error;
     if (!taken && !std::filesystem::exists(EngineConfig::resolveAsset(path), error))
       return path;
@@ -1082,14 +1106,14 @@ std::string SceneSerializer::freeTerrainPath() const {
 bool SceneSerializer::save(const std::string &path, bool includeRuntime, int scene) const {
   std::vector<Entity> entities;
   for (Entity entity : m_entityManager.entities()) {
-    const bool wanted = scene != -1
-                            ? m_entityManager.sceneOf(entity) == scene
-                            : !m_entityManager.isInGame(entity) && (includeRuntime || !m_entityManager.isRuntime(entity));
+    const bool wanted =
+        scene != -1 ? m_entityManager.sceneOf(entity) == scene
+                    : !m_entityManager.isInGame(entity) && (includeRuntime || !m_entityManager.isRuntime(entity));
     if (wanted)
       entities.push_back(entity);
   }
   std::sort(entities.begin(), entities.end()); // creation order, so saving twice gives the same file
-  m_writeOverrides = true; // linked prefab instances record what they changed from their file
+  m_writeOverrides = true;                     // linked prefab instances record what they changed from their file
   json list = entitiesToJson(entities, -1);
   m_writeOverrides = false;
   // The areas/focus/kind of the scene saved (of the active one when every scene goes into the file)
@@ -1178,10 +1202,9 @@ std::string SceneSerializer::fingerprint(int scene) const {
       text += "|world:" + open.world.world + "|" + open.world.focus + "|" + std::to_string(open.world.loadDistance) +
               "|" + std::to_string(open.world.unloadDistance);
       for (const SceneArea &area : open.world.areas) {
-        text += "|area:" + area.scene + ":" + areaLoadModeName(area.load) + ":" +
-                (area.hasBounds ? "1" : "0") + ":" + std::to_string(area.min.x) + "," + std::to_string(area.min.y) +
-                "," + std::to_string(area.min.z) + ":" + std::to_string(area.max.x) + "," +
-                std::to_string(area.max.y) + "," + std::to_string(area.max.z) + ":" +
+        text += "|area:" + area.scene + ":" + areaLoadModeName(area.load) + ":" + (area.hasBounds ? "1" : "0") + ":" +
+                std::to_string(area.min.x) + "," + std::to_string(area.min.y) + "," + std::to_string(area.min.z) + ":" +
+                std::to_string(area.max.x) + "," + std::to_string(area.max.y) + "," + std::to_string(area.max.z) + ":" +
                 (area.ownDistances ? "1" : "0") + ":" + std::to_string(area.loadDistance) + ":" +
                 std::to_string(area.unloadDistance) + ":" + (area.autoBounds ? "1" : "0") + ":" +
                 std::to_string(area.margin);
@@ -1205,8 +1228,8 @@ bool SceneSerializer::savePrefab(Entity root, const std::string &path) const {
     return false;
   }
   const std::vector<Entity> entities = prefabEntities(root);
-  const std::string cycle = nestingCycle(std::filesystem::path(EngineConfig::resolveAsset(path)).lexically_normal().generic_string(),
-                                         root, entities);
+  const std::string cycle = nestingCycle(
+      std::filesystem::path(EngineConfig::resolveAsset(path)).lexically_normal().generic_string(), root, entities);
   if (!cycle.empty()) {
     LOG_E("[Scene] Not writing %s: it would contain itself (through %s)", EngineConfig::resolveAsset(path).c_str(),
           cycle.c_str());
@@ -1380,7 +1403,8 @@ std::vector<Entity> SceneSerializer::createEntities(const json &entries, bool ke
       continue;
     }
     const auto nameField = entry.find("name");
-    const std::string entryName = nameField != entry.end() && nameField->is_string() ? nameField->get<std::string>() : "";
+    const std::string entryName =
+        nameField != entry.end() && nameField->is_string() ? nameField->get<std::string>() : "";
     if (nameField != entry.end())
       m_componentManager.addInPlace<Name>(entity, entryName);
     const auto respawnField = entry.find("respawn");
@@ -1498,8 +1522,8 @@ void SceneSerializer::unmergeSceneLayers(const std::string &key) {
     m_gameLayers.reset();
     removed = true;
   } else {
-    const auto found = std::find_if(m_sceneLayers.begin(), m_sceneLayers.end(),
-                                    [&](const auto &entry) { return entry.first == key; });
+    const auto found =
+        std::find_if(m_sceneLayers.begin(), m_sceneLayers.end(), [&](const auto &entry) { return entry.first == key; });
     if (found != m_sceneLayers.end()) {
       m_sceneLayers.erase(found);
       removed = true;
@@ -1529,7 +1553,8 @@ static bool readBoundsVec3(const SceneSerializer::json &object, const char *key,
   return std::isfinite(out.x + out.y + out.z);
 }
 
-// The streaming areas and focus a scene file carries (format v3 `areas`/`focus`, or v2 `world`/`worldFocus` migrated on load).
+// The streaming areas and focus a scene file carries (format v3 `areas`/`focus`, or v2 `world`/`worldFocus` migrated on
+// load).
 static SceneWorld worldOf(const SceneSerializer::json &scene) {
   SceneWorld world;
   if (scene.contains("focus") && scene["focus"].is_string())

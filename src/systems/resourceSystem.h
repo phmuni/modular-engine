@@ -15,11 +15,11 @@
 #include <glm/glm.hpp>
 #include <memory>
 #include <nlohmann/json_fwd.hpp>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
-#include <optional>
-#include <string_view>
 #include <vector>
 
 class Material;
@@ -59,8 +59,8 @@ struct CustomShader {
   std::string path;     // the asset path materials name it by ("shaders/water.glsl")
   std::string diskPath; // where the file is
   std::filesystem::file_time_type modified;
-  CustomShaderCode code;   // the version that last compiled
-  bool ok = false;         // whether any version compiled; if not, materials draw with the standard shader
+  CustomShaderCode code;          // the version that last compiled
+  bool ok = false;                // whether any version compiled; if not, materials draw with the standard shader
   uint32_t handle = 0;            // the shader running it (0 while it does not compile)
   uint32_t maskHandle = 0;        // the alpha-masked variant, made when a cut-out material first needs it
   uint32_t transparentHandle = 0; // the TRANSPARENT_SSR variant, made lazily when a transparent draw needs it
@@ -120,7 +120,7 @@ private:
   std::unordered_map<int, SceneAssets> m_sceneAssets;
   SceneAssets m_releasable;
   bool m_releaseWanted = false;
-  std::unordered_set<std::string> m_keptModels;         // by normalized path
+  std::unordered_set<std::string> m_keptModels;          // by normalized path
   std::unordered_set<std::string> m_editedMaterialFiles; // changed in memory: the file may not say the same
   bool m_hasBlendMaterials = false;
   std::unordered_map<uint32_t, uint32_t> m_maskVariants;
@@ -188,7 +188,8 @@ public:
   static TextureKind textureKindOf(TextureSlot slot) {
     if (slot == TextureSlot::Normal)
       return TextureKind::Normal;
-    const bool data = slot == TextureSlot::MetallicRoughness || slot == TextureSlot::Occlusion || slot == TextureSlot::Height;
+    const bool data =
+        slot == TextureSlot::MetallicRoughness || slot == TextureSlot::Occlusion || slot == TextureSlot::Height;
     return data ? TextureKind::Data : TextureKind::Color;
   }
   // Whether a preloadTextures read of this path is still going on
@@ -213,7 +214,9 @@ public:
   // The asset path a custom shader is known by: relative to assets/ without a "../assets/" in front
   static std::string canonicalShaderPath(std::string_view path);
   // Variant of `shaderHandle` used by alpha-masked (cut-out) materials; without one, masks render opaque
-  void setMaskVariant(uint32_t shaderHandle, uint32_t maskShaderHandle) { m_maskVariants[shaderHandle] = maskShaderHandle; }
+  void setMaskVariant(uint32_t shaderHandle, uint32_t maskShaderHandle) {
+    m_maskVariants[shaderHandle] = maskShaderHandle;
+  }
   // Variant of `shaderHandle` used by transparent draws that trace SSR or refraction
   void setTransparentVariant(uint32_t shaderHandle, uint32_t variantHandle) {
     m_transparentVariants[shaderHandle] = variantHandle;
@@ -359,7 +362,8 @@ public:
   void removeMaterialTexture(uint32_t &handle, TextureSlot slot);
 
   // Texture
-  // Normal maps load as TextureKind::Normal, metallic-roughness and occlusion maps as TextureKind::Data; one that cannot be used (missing, or a grayscale height map) gives 0
+  // Normal maps load as TextureKind::Normal, metallic-roughness and occlusion maps as TextureKind::Data; one that
+  // cannot be used (missing, or a grayscale height map) gives 0
   GLuint loadTexture(std::string_view path, TextureKind kind = TextureKind::Color);
   // Path a texture was loaded from ("solid_r_g_b" for solid colors), empty if unknown
   std::string getTexturePath(GLuint texture) const;

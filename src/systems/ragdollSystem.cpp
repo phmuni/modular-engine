@@ -321,7 +321,8 @@ bool RagdollSystem::turnOn(Entity model, const RagdollOptions &options) {
       const glm::quat childCurrent = rotationOf(nodes[bone.node]);
       const glm::quat parentRest = rotationOf(restGlobals[bones[bone.parent].node]);
       const glm::quat childRest = rotationOf(restGlobals[bone.node]);
-      const glm::quat bend = (glm::inverse(parentCurrent) * childCurrent) * glm::inverse(glm::inverse(parentRest) * childRest);
+      const glm::quat bend =
+          (glm::inverse(parentCurrent) * childCurrent) * glm::inverse(glm::inverse(parentRest) * childRest);
       const glm::vec3 axisInParent = glm::inverse(parentRest) * (childRest * bone.hingeAxis);
       float angle = glm::degrees(2.0f * std::atan2(glm::dot(glm::vec3(bend.x, bend.y, bend.z), axisInParent), bend.w));
       angle = angle > 180.0f ? angle - 360.0f : (angle < -180.0f ? angle + 360.0f : angle);
@@ -407,7 +408,8 @@ void RagdollSystem::turnOff(Entity model, const RagdollOptions &options) {
     const RigidBody *body = m_components.tryGet<RigidBody>(entity);
     return !(body && body->sensor);
   };
-  const std::optional<RayHit> ground = m_physics.raycast(hips + glm::vec3(0, 0.5f, 0), glm::vec3(0, -1, 0), 4.0f, query);
+  const std::optional<RayHit> ground =
+      m_physics.raycast(hips + glm::vec3(0, 0.5f, 0), glm::vec3(0, -1, 0), 4.0f, query);
   const float groundY = ground ? ground->point.y : hips.y - 0.1f * scale;
 
   // Heading: the hips' front when it is level, else the head's direction (face down) or the feet's (face up)
@@ -476,7 +478,8 @@ void RagdollSystem::update(float deltaTime) {
   std::vector<Entity> gone;
   for (auto &[model, ragdoll] : m_ragdolls) {
     const Model *modelComponent = m_components.tryGet<Model>(model);
-    if (!modelComponent || modelComponent->meshHandle != ragdoll.mesh || !m_components.has<Transform>(ragdoll.followed)) {
+    if (!modelComponent || modelComponent->meshHandle != ragdoll.mesh ||
+        !m_components.has<Transform>(ragdoll.followed)) {
       gone.push_back(model);
       continue;
     }
@@ -500,7 +503,8 @@ void RagdollSystem::update(float deltaTime) {
     const bool alive = m_components.tryGet<Model>(model) != nullptr;
     if (it != m_ragdolls.end() && it->second.physics != 0)
       m_physics.destroyRagdoll(it->second.physics);
-    if (it != m_ragdolls.end() && it->second.character >= 0 && m_components.has<CharacterController>(it->second.character))
+    if (it != m_ragdolls.end() && it->second.character >= 0 &&
+        m_components.has<CharacterController>(it->second.character))
       m_physics.setCharacterEnabled(it->second.character, true);
     (void)alive;
     m_animation.clearPoseOverride(model);
@@ -553,7 +557,8 @@ bool RagdollSystem::usesHurtboxes(Entity entity) const { return hurtboxModelOf(e
 
 bool RagdollSystem::anyHurtboxes() const {
   bool any = false;
-  m_components.forEachComponent<RagdollSettings>([&](Entity, RagdollSettings &settings) { any = any || settings.hurtboxes; });
+  m_components.forEachComponent<RagdollSettings>(
+      [&](Entity, RagdollSettings &settings) { any = any || settings.hurtboxes; });
   return any;
 }
 
@@ -580,9 +585,8 @@ bool RagdollSystem::hurtCapsules(Entity entity, std::vector<HurtCapsule> &capsul
     const glm::quat turn = rotationOf(frame);
     const glm::vec3 origin = glm::vec3(frame[3]) + turn * bone.hurtOffset * scale;
     const glm::vec3 along = glm::normalize(turn * bone.direction);
-    capsules.push_back(
-        {origin + along * (bone.hurtStart * scale), origin + along * (bone.hurtEnd * scale), bone.hurtRadius * scale,
-         bone.name});
+    capsules.push_back({origin + along * (bone.hurtStart * scale), origin + along * (bone.hurtEnd * scale),
+                        bone.hurtRadius * scale, bone.name});
   }
   return !capsules.empty();
 }

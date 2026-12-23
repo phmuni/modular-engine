@@ -17,9 +17,9 @@
 
 namespace {
 const char *kSound = "sounds/music.wav"; // eight seconds: it does not end during a test
-constexpr Uint64 kSettleMs = 50;          // for the mixing thread to notice a stopped or started group
-constexpr Uint64 kSpanMs = 150;           // to watch a cursor stand still (frames can be much faster than audio)
-constexpr int kFrames = 100000;           // the limit of a wait on audio; a frame can take well under a millisecond
+constexpr Uint64 kSettleMs = 50;         // for the mixing thread to notice a stopped or started group
+constexpr Uint64 kSpanMs = 150;          // to watch a cursor stand still (frames can be much faster than audio)
+constexpr int kFrames = 100000;          // the limit of a wait on audio; a frame can take well under a millisecond
 
 AudioSystem &audio(Engine &engine) { return engine.getSystemManager().getSystem<AudioSystem>(); }
 
@@ -128,7 +128,8 @@ void checkFrozen(Engine &engine, testing::Steps &steps, std::shared_ptr<FrozenPr
     }
     probe->first = cursor(*game, probe->watch);
   });
-  steps.until([=] { return cursor(*game, probe->watch) > probe->first; }, "it plays again", kFrames); // plays again, from where it was
+  steps.until([=] { return cursor(*game, probe->watch) > probe->first; }, "it plays again",
+              kFrames); // plays again, from where it was
 }
 } // namespace
 
@@ -144,8 +145,9 @@ TEST_CASE(audio_effects_pause_with_toggle) {
   watch->handle = engine.playSound(kSound);
   CHECK(watch->handle != 0);
   Engine *game = &engine;
-  checkPausing(engine, steps, watch, true, [game] { game->setState(Toggle::Paused, true); },
-               [game] { game->setState(Toggle::Paused, false); });
+  checkPausing(
+      engine, steps, watch, true, [game] { game->setState(Toggle::Paused, true); },
+      [game] { game->setState(Toggle::Paused, false); });
   steps.step(0, [game] { CHECK(audio(*game).isBusRunning(AudioSystem::Bus::Effects)); });
 }
 
@@ -176,8 +178,9 @@ TEST_CASE(audio_music_plays_through_pause_when_option_off) {
   watch->handle = engine.playMusic(kSound);
   CHECK(watch->handle != 0);
   Engine *game = &engine;
-  checkPausing(engine, steps, watch, false, [game] { game->setState(Toggle::Paused, true); },
-               [game] { game->setState(Toggle::Paused, false); });
+  checkPausing(
+      engine, steps, watch, false, [game] { game->setState(Toggle::Paused, true); },
+      [game] { game->setState(Toggle::Paused, false); });
   steps.step(0, [game] { CHECK(audio(*game).isBusRunning(AudioSystem::Bus::Music)); });
 }
 
@@ -206,8 +209,9 @@ TEST_CASE(audio_music_pauses_with_toggle) {
   watch->music = true;
   watch->handle = engine.playMusic(kSound);
   Engine *game = &engine;
-  checkPausing(engine, steps, watch, true, [game] { game->setState(Toggle::Paused, true); },
-               [game] { game->setState(Toggle::Paused, false); });
+  checkPausing(
+      engine, steps, watch, true, [game] { game->setState(Toggle::Paused, true); },
+      [game] { game->setState(Toggle::Paused, false); });
   steps.step(0, [game] { CHECK(audio(*game).isBusRunning(AudioSystem::Bus::Music)); });
 }
 
@@ -446,7 +450,7 @@ TEST_CASE(audio_source_ends_and_plays_again) {
   steps.step(2, [=]() mutable {
     CHECK(!radio.isAudioPlaying());
     CHECK_EQ(audio(*game).getVoiceCount(), size_t(1)); // kept, ready to play again
-    radio.setAudioPitch(0.05f); // 180 ms become seconds, so a slow frame cannot miss it
+    radio.setAudioPitch(0.05f);                        // 180 ms become seconds, so a slow frame cannot miss it
     radio.playAudio();
   });
   steps.step(2, [=] { CHECK(radio.isAudioPlaying()); }); // not ended at once by where it was
@@ -464,10 +468,11 @@ TEST_CASE(audio_source_replayed_as_it_ends) {
   Engine *game = &engine;
   GameEntity radio = makeRadio(engine, "sounds/ui_hover.wav", false);
   for (int i = 0; i < 6; ++i) {
-    steps.until([=] { return !radio.isAudioPlaying(); }, "it ends", kFrames, [=]() mutable {
-      radio.setAudioPitch(0.05f); // too slow to end in the next frames
-      radio.playAudio();
-    });
+    steps.until([=] { return !radio.isAudioPlaying(); }, "it ends", kFrames,
+                [=]() mutable {
+                  radio.setAudioPitch(0.05f); // too slow to end in the next frames
+                  radio.playAudio();
+                });
     steps.step(3, [=]() mutable {
       CHECK(radio.isAudioPlaying());
       radio.setAudioPitch(1.0f);

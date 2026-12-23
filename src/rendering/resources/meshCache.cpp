@@ -24,9 +24,7 @@ struct Stamp {
   FileCache::FileStamp source;
   int64_t materialsTime = 0;
 
-  bool operator==(const Stamp &other) const {
-    return source == other.source && materialsTime == other.materialsTime;
-  }
+  bool operator==(const Stamp &other) const { return source == other.source && materialsTime == other.materialsTime; }
 };
 
 bool stampOf(const std::string &sourcePath, Stamp &stamp) {
@@ -132,8 +130,8 @@ bool read(const std::string &sourcePath, MeshData &data) {
   ok = ok && reader.value(lodCount) && lodCount <= 64;
   for (uint64_t i = 0; ok && i < lodCount; ++i) {
     MeshLod lod;
-    ok = reader.value(lod.error) && reader.value(lod.triangles) && reader.value(lod.range) &&
-         reader.array(lod.parts) && lod.parts.size() == loaded.submeshes.size() &&
+    ok = reader.value(lod.error) && reader.value(lod.triangles) && reader.value(lod.range) && reader.array(lod.parts) &&
+         lod.parts.size() == loaded.submeshes.size() &&
          static_cast<uint64_t>(lod.range.start) + lod.range.count <= loaded.indices.size();
     for (const IndexRange &part : lod.parts)
       ok = ok && static_cast<uint64_t>(part.start) + part.count <= loaded.indices.size();

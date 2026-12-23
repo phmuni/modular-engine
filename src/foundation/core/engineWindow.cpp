@@ -3,35 +3,35 @@
 #include "foundation/core/engine.h"
 
 #include "components/animationStateMachine.h"
-#include "components/collision.h"
-#include "components/hidden.h"
 #include "components/camera.h"
 #include "components/cameraRig.h"
+#include "components/collision.h"
+#include "components/hidden.h"
 #include "components/model.h"
 #include "components/name.h"
 #include "components/parent.h"
+#include "components/particleEmitter.h"
 #include "components/tags.h"
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
 #include "foundation/core/random.h"
 #include "foundation/core/typeName.h"
-#include <cstdint>
 #include "rendering/resources/material.h"
 #include "rendering/resources/textureProcessing.h"
 #include "systems/animationGraph.h"
 #include "systems/animationSystem.h"
-#include "systems/scriptSystem.h"
 #include "systems/audioSystem.h"
 #include "systems/cameraSystem.h"
 #include "systems/collisionSystem.h"
+#include "systems/editorUISystem.h"
 #include "systems/gameUISystem.h"
 #include "systems/inputSystem.h"
 #include "systems/lightSystem.h"
+#include "systems/loadingScreen.h"
+#include "systems/menu.h"
 #include "systems/modelQueries.h"
 #include "systems/navigationSystem.h"
 #include "systems/particleSystem.h"
-#include "systems/loadingScreen.h"
-#include "systems/menu.h"
 #include "systems/pauseMenu.h"
 #include "systems/playerSettings.h"
 #include "systems/renderSystem.h"
@@ -39,17 +39,17 @@
 #include "systems/saveData.h"
 #include "systems/sceneSerializer.h"
 #include "systems/sceneSystem.h"
+#include "systems/scriptSystem.h"
 #include "systems/timeSystem.h"
 #include "systems/transformSystem.h"
-#include "systems/editorUISystem.h"
-#include "components/particleEmitter.h"
 #include "systems/windowSystem.h"
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <exception>
-#include <utility>
 #include <filesystem>
 #include <limits>
+#include <utility>
 
 void Engine::setMouseCaptured(bool captured) {
   auto &menus = m_systemManager.getSystem<MenuSystem>();
@@ -127,8 +127,8 @@ void Engine::updateDynamicResolution() {
   if (!m_dynamicResolutionSettings.enabled || m_deterministic)
     return;
   if (const auto frame = m_gpuFrameTimer.poll())
-    renderer().setDrawScale(m_dynamicResolution.sample(frame->milliseconds, frame->tag, renderScale(),
-                                                       m_dynamicResolutionSettings));
+    renderer().setDrawScale(
+        m_dynamicResolution.sample(frame->milliseconds, frame->tag, renderScale(), m_dynamicResolutionSettings));
 }
 
 glm::ivec2 Engine::renderResolution() {
@@ -141,8 +141,8 @@ int Engine::msaa() { return renderer().getMsaa(); }
 void Engine::setFxaa(bool enabled) { renderer().setFxaa(enabled); }
 bool Engine::fxaa() { return renderer().getFxaa(); }
 int Engine::addDecal(const DecalOptions &options) {
-  return m_systemManager.getSystem<RenderSystem>().decals().add(options, m_componentManager,
-                                                                m_systemManager.getSystem<ResourceSystem>(), m_time.elapsed());
+  return m_systemManager.getSystem<RenderSystem>().decals().add(
+      options, m_componentManager, m_systemManager.getSystem<ResourceSystem>(), m_time.elapsed());
 }
 bool Engine::removeDecal(int id) { return m_systemManager.getSystem<RenderSystem>().decals().remove(id); }
 void Engine::clearDecals() { m_systemManager.getSystem<RenderSystem>().decals().clear(); }
@@ -222,9 +222,13 @@ void Engine::setSsrDebugView(bool enabled) { m_systemManager.getSystem<RenderSys
 bool Engine::ssrDebugView() { return m_systemManager.getSystem<RenderSystem>().ssrDebugView(); }
 void Engine::setImpostors(bool enabled) { m_systemManager.getSystem<RenderSystem>().setImpostors(enabled); }
 bool Engine::impostors() { return m_systemManager.getSystem<RenderSystem>().impostorsEnabled(); }
-void Engine::setOcclusionCulling(bool enabled) { m_systemManager.getSystem<RenderSystem>().setOcclusionCulling(enabled); }
+void Engine::setOcclusionCulling(bool enabled) {
+  m_systemManager.getSystem<RenderSystem>().setOcclusionCulling(enabled);
+}
 bool Engine::occlusionCulling() { return m_systemManager.getSystem<RenderSystem>().occlusionCulling(); }
-void Engine::setOcclusionDebugView(bool enabled) { m_systemManager.getSystem<RenderSystem>().setOcclusionDebugView(enabled); }
+void Engine::setOcclusionDebugView(bool enabled) {
+  m_systemManager.getSystem<RenderSystem>().setOcclusionDebugView(enabled);
+}
 bool Engine::occlusionDebugView() { return m_systemManager.getSystem<RenderSystem>().occlusionDebugView(); }
 void Engine::setLightHeatMap(bool enabled) { m_systemManager.getSystem<RenderSystem>().setLightHeatMap(enabled); }
 bool Engine::lightHeatMap() { return m_systemManager.getSystem<RenderSystem>().lightHeatMap(); }

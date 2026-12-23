@@ -12,9 +12,9 @@ class SpaceAliens : public App {
 
 public:
   void setup(Engine &engine) override {
-    engine.setGameName("SpaceAliens"); // its own save data: the best score and the player's options
-    engine.setState(Toggle::FreeCamera, false); // the game's scripts drive the camera
-    engine.setState(Toggle::CursorLock, false); // the mouse clicks the menus
+    engine.setGameName("SpaceAliens");           // its own save data: the best score and the player's options
+    engine.setState(Toggle::FreeCamera, false);  // the game's scripts drive the camera
+    engine.setState(Toggle::CursorLock, false);  // the mouse clicks the menus
     engine.loadScene("games/aliens/scene.json"); // the game script starts once it is in (onSceneLoaded)
   }
 

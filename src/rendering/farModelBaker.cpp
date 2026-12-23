@@ -37,7 +37,8 @@ using Image = FarModelSource::Image;
 // Fewer triangles of the same shape. Parts that touch do not share vertices, but the simplifier keeps vertices at one
 // place together.
 std::vector<uint32_t> simplified(const Kind &kind, float detail) {
-  const size_t target = std::max<size_t>(static_cast<size_t>(kind.indices.size() / 3 * std::clamp(detail, 0.001f, 1.0f)), 12) * 3;
+  const size_t target =
+      std::max<size_t>(static_cast<size_t>(kind.indices.size() / 3 * std::clamp(detail, 0.001f, 1.0f)), 12) * 3;
   if (kind.indices.size() <= target)
     return kind.indices;
   std::vector<uint32_t> result(kind.indices.size());
@@ -81,10 +82,11 @@ glm::vec4 sample(const Image &image, const glm::vec2 &uv) {
   const float x = (uv.x - std::floor(uv.x)) * image.width - 0.5f, y = (uv.y - std::floor(uv.y)) * image.height - 0.5f;
   const int x0 = static_cast<int>(std::floor(x)), y0 = static_cast<int>(std::floor(y));
   const auto texel = [&](int tx, int ty) {
-    return glm::vec4(image.pixels[static_cast<size_t>(wrap(ty, image.height)) * image.width + wrap(tx, image.width)]) / 255.0f;
+    return glm::vec4(image.pixels[static_cast<size_t>(wrap(ty, image.height)) * image.width + wrap(tx, image.width)]) /
+           255.0f;
   };
-  return glm::mix(glm::mix(texel(x0, y0), texel(x0 + 1, y0), x - x0), glm::mix(texel(x0, y0 + 1), texel(x0 + 1, y0 + 1), x - x0),
-                  y - y0);
+  return glm::mix(glm::mix(texel(x0, y0), texel(x0 + 1, y0), x - x0),
+                  glm::mix(texel(x0, y0 + 1), texel(x0 + 1, y0 + 1), x - x0), y - y0);
 }
 
 // Colors grow into the texels around them, so filtering at the edges of the pieces takes in nothing else
@@ -165,7 +167,8 @@ FarModelResult makeFarModel(const FarModelSource &source) {
     }
     for (size_t t = 0; t + 2 < piece.mesh.indices.size(); t += 3) {
       const uint32_t *index = &piece.mesh.indices[t];
-      const float size = 0.5f * glm::length(glm::cross(scaled[index[1]] - scaled[index[0]], scaled[index[2]] - scaled[index[0]]));
+      const float size =
+          0.5f * glm::length(glm::cross(scaled[index[1]] - scaled[index[0]], scaled[index[2]] - scaled[index[0]]));
       const FarModelSource::Material &material = source.materials[piece.mesh.vertices[index[0]].material];
       area += size;
       sumArea += size;
@@ -245,7 +248,8 @@ FarModelResult makeFarModel(const FarModelSource &source) {
           glm::vec4 sum(0.0f), glow(0.0f);
           int inside = 0;
           for (int s = 0; s < kAcross * kAcross; ++s) {
-            const glm::vec2 point = glm::vec2(x, y) + (glm::vec2(s % kAcross, s / kAcross) + 0.5f) / static_cast<float>(kAcross);
+            const glm::vec2 point =
+                glm::vec2(x, y) + (glm::vec2(s % kAcross, s / kAcross) + 0.5f) / static_cast<float>(kAcross);
             const glm::vec2 d = point - place[0];
             const float v = (d.x * b.y - d.y * b.x) / twice, w = (a.x * d.y - a.y * d.x) / twice;
             if (v < 0.0f || w < 0.0f || v + w > 1.0f)
@@ -261,7 +265,8 @@ FarModelResult makeFarModel(const FarModelSource &source) {
               if (material.emissionImage >= 0)
                 light *= glm::vec3(sample(source.images[static_cast<size_t>(material.emissionImage)], uv));
               // The strengths are one for all of it, so what is weaker is darker instead
-              glow += glm::vec4(light * std::pow(material.emissionStrength / result.emissionStrength, 1.0f / 2.2f), 1.0f);
+              glow +=
+                  glm::vec4(light * std::pow(material.emissionStrength / result.emissionStrength, 1.0f / 2.2f), 1.0f);
             }
             ++inside;
           }
@@ -341,14 +346,24 @@ bool writeFarModel(const std::string &file, const FarModelResult &model) {
   }
   json accessors = json::array();
   const size_t count = positions.size();
-  accessors.push_back({{"bufferView", add(positions.data(), count * sizeof(glm::vec3), 34962)}, {"componentType", 5126},
-                       {"count", count}, {"type", "VEC3"}, {"min", {low.x, low.y, low.z}}, {"max", {high.x, high.y, high.z}}});
-  accessors.push_back({{"bufferView", add(normals.data(), count * sizeof(glm::vec3), 34962)}, {"componentType", 5126},
-                       {"count", count}, {"type", "VEC3"}});
-  accessors.push_back({{"bufferView", add(uvs.data(), count * sizeof(glm::vec2), 34962)}, {"componentType", 5126},
-                       {"count", count}, {"type", "VEC2"}});
-  accessors.push_back({{"bufferView", add(model.indices.data(), model.indices.size() * 4, 34963)}, {"componentType", 5125},
-                       {"count", model.indices.size()}, {"type", "SCALAR"}});
+  accessors.push_back({{"bufferView", add(positions.data(), count * sizeof(glm::vec3), 34962)},
+                       {"componentType", 5126},
+                       {"count", count},
+                       {"type", "VEC3"},
+                       {"min", {low.x, low.y, low.z}},
+                       {"max", {high.x, high.y, high.z}}});
+  accessors.push_back({{"bufferView", add(normals.data(), count * sizeof(glm::vec3), 34962)},
+                       {"componentType", 5126},
+                       {"count", count},
+                       {"type", "VEC3"}});
+  accessors.push_back({{"bufferView", add(uvs.data(), count * sizeof(glm::vec2), 34962)},
+                       {"componentType", 5126},
+                       {"count", count},
+                       {"type", "VEC2"}});
+  accessors.push_back({{"bufferView", add(model.indices.data(), model.indices.size() * 4, 34963)},
+                       {"componentType", 5125},
+                       {"count", model.indices.size()},
+                       {"type", "SCALAR"}});
 
   json images = json::array(), textures = json::array();
   const auto addImage = [&](const std::vector<glm::u8vec4> &pixels, int channels) {
@@ -358,8 +373,9 @@ bool writeFarModel(const std::string &file, const FarModelResult &model) {
       for (int i = 0; i < channels; ++i)
         packed.push_back(pixel[i]);
     std::string png;
-    stbi_write_png_to_func([](void *to, void *data, int size) { static_cast<std::string *>(to)->append(static_cast<char *>(data), size); },
-                           &png, model.width, model.height, channels, packed.data(), model.width * channels);
+    stbi_write_png_to_func(
+        [](void *to, void *data, int size) { static_cast<std::string *>(to)->append(static_cast<char *>(data), size); },
+        &png, model.width, model.height, channels, packed.data(), model.width * channels);
     images.push_back({{"bufferView", add(png.data(), png.size(), 0)}, {"mimeType", "image/png"}});
     textures.push_back({{"source", images.size() - 1}});
     return textures.size() - 1;
@@ -372,14 +388,19 @@ bool writeFarModel(const std::string &file, const FarModelResult &model) {
                      {"roughnessFactor", model.roughness}}}};
   if (model.cutOut)
     material["alphaMode"] = "MASK";
-  json root = {{"asset", {{"version", "2.0"}}}, {"scene", 0}, {"scenes", {{{"nodes", {0}}}}}, {"nodes", {{{"mesh", 0}, {"name", "Far"}}}}};
+  json root = {{"asset", {{"version", "2.0"}}},
+               {"scene", 0},
+               {"scenes", {{{"nodes", {0}}}}},
+               {"nodes", {{{"mesh", 0}, {"name", "Far"}}}}};
   if (!model.emission.empty()) {
     material["emissiveFactor"] = {1.0f, 1.0f, 1.0f};
     material["emissiveTexture"] = {{"index", addImage(model.emission, 3)}};
     material["extensions"]["KHR_materials_emissive_strength"]["emissiveStrength"] = model.emissionStrength;
     root["extensionsUsed"] = {"KHR_materials_emissive_strength"};
   }
-  root["meshes"] = {{{"primitives", {{{"attributes", {{"POSITION", 0}, {"NORMAL", 1}, {"TEXCOORD_0", 2}}}, {"indices", 3}, {"material", 0}}}}}};
+  root["meshes"] = {
+      {{"primitives",
+        {{{"attributes", {{"POSITION", 0}, {"NORMAL", 1}, {"TEXCOORD_0", 2}}}, {"indices", 3}, {"material", 0}}}}}};
   root["materials"] = json::array({material});
   root["images"] = images;
   root["textures"] = textures;

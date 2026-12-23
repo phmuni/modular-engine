@@ -17,9 +17,7 @@ namespace {
 constexpr float kMinRoughness = 0.3f;
 constexpr int kAtlasSize = Impostors::kViews * Impostors::kCell;
 
-void hashIn(uint64_t &hash, uint64_t value) {
-  hash ^= value + 0x9e3779b97f4a7c15ull + (hash << 6) + (hash >> 2);
-}
+void hashIn(uint64_t &hash, uint64_t value) { hash ^= value + 0x9e3779b97f4a7c15ull + (hash << 6) + (hash >> 2); }
 
 void hashIn(uint64_t &hash, float value) {
   uint32_t bits;
@@ -424,8 +422,7 @@ bool Impostors::captureStep(Atlas &atlas, Capture &capture, Shader &shader, Rend
           const glm::vec3 reach(glm::dot(atlas.extent, glm::abs(right)), glm::dot(atlas.extent, glm::abs(up)),
                                 glm::dot(atlas.extent, glm::abs(direction)));
           const glm::mat4 view = glm::lookAt(atlas.center + direction * (reach.z * 2.0f), atlas.center, up);
-          const glm::mat4 projection =
-              glm::ortho(-reach.x, reach.x, -reach.y, reach.y, reach.z * 0.9f, reach.z * 3.1f);
+          const glm::mat4 projection = glm::ortho(-reach.x, reach.x, -reach.y, reach.y, reach.z * 0.9f, reach.z * 3.1f);
           shader.setMat4("MVP", projection * view);
           shader.setVec3("viewPos", atlas.center + direction * (reach.z * 2.0f));
           // How near the camera a point is, 0 to 1 across the model

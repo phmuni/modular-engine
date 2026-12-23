@@ -80,20 +80,20 @@ def bound_names(code):
     """Everything bound as {Owner: set(names)}; Owner is "" for globals."""
     bound = {}
     tables = {}  # C++ variable -> Lua table name
-    for var, name in re.findall(r'sol::table\s+(\w+)\s*=\s*lua\.create_named_table\("(\w+)"\)', code):
+    for var, name in re.findall(r'sol::table\s+(\w+)\s*=\s*lua\.create_named_table\(\s*"(\w+)"\)', code):
         tables[var] = name
-    for name in re.findall(r'lua\.create_named_table\("(\w+)"\)', code):  # gameTable = ...: no C++ variable
+    for name in re.findall(r'lua\.create_named_table\(\s*"(\w+)"\)', code):  # gameTable = ...: no C++ variable
         tables.setdefault(name, name)
     for name in tables.values():
         bound.setdefault("", set()).add(name)
-    for var, name in re.findall(r'(\w+)\.set_function\("(\w+)"', code):
+    for var, name in re.findall(r'(\w+)\.set_function\(\s*"(\w+)"', code):
         if var == "lua":
             bound.setdefault("", set()).add(name)
         elif var in tables:
             bound.setdefault(tables[var], set()).add(name)
         else:
             sys.exit(f"check_lua_api: {var}.set_function(\"{name}\") on a table this script does not know")
-    for var, name in re.findall(r'(\w+)\["(\w+)"\]\s*=[^=]', code):
+    for var, name in re.findall(r'(\w+)\[\s*"(\w+)"\s*\]\s*=[^=]', code):
         if var == "lua":
             bound.setdefault("", set()).add(name)
         elif var in tables:

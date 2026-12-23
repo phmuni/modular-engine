@@ -8,8 +8,8 @@
 #include "components/transform.h"
 #include "describe.h"
 #include "foundation/core/engine.h"
-#include "systems/ragdollSystem.h"
 #include "systems/physicsSystem.h"
+#include "systems/ragdollSystem.h"
 #include "testing.h"
 #include <cmath>
 #include <memory>
@@ -19,7 +19,9 @@ const std::string kKnight = "models/knight/knight.glb";
 const std::string kIdle = "../tests/fixtures/animators/footik_none.json";
 const std::string kThickArm = "../tests/fixtures/ragdolls/thick_arm.json";
 
-void makeFloor(Engine &engine) { engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(80, 1, 80).body(BodyType::Static)); }
+void makeFloor(Engine &engine) {
+  engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(80, 1, 80).body(BodyType::Static));
+}
 
 // A knight under a capsule at `x`; its model is named `name` + " Model"
 GameEntity makeKnight(Engine &engine, const std::string &name, float x) {
@@ -81,9 +83,8 @@ TEST_CASE(ragdoll_settings_start_limp_makes_a_character_limp_as_the_game_runs) {
   settings.startLimp = true;
   engine.find("Corpse").setRagdollSettings(settings);
   CHECK(!model.isRagdoll());
-  steps.until([model]() mutable { return model.isRagdoll(); }, "the knight to start limp", 300, [model]() mutable {
-    CHECK(model.isRagdoll());
-  });
+  steps.until([model]() mutable { return model.isRagdoll(); }, "the knight to start limp", 300,
+              [model]() mutable { CHECK(model.isRagdoll()); });
 }
 
 // Settings changed after the corpse got up (a script tuning its mass) do not make it go limp again

@@ -32,8 +32,8 @@ ExtractResult extractModel(ResourceSystem &resources, const std::string &modelPa
 // Reads `<modelDiskPath>.import.json` if present. Returns an empty list if absent or invalid.
 std::vector<ModelImportEntry> readModelImport(const std::string &modelDiskPath);
 
-// A file whose animation clips the model plays besides its own (ClipSharing): an entry of the import file's "animations",
-// a path relative to assets/ or {"file": path, "name": clip, "bones": {source: target, or null for none}}
+// A file whose animation clips the model plays besides its own (ClipSharing): an entry of the import file's
+// "animations", a path relative to assets/ or {"file": path, "name": clip, "bones": {source: target, or null for none}}
 struct ModelAnimation {
   std::string file;
   ClipSharing::Options options;

@@ -10,8 +10,7 @@
 
 namespace {
 bool boxesOverlap(const glm::vec3 &minA, const glm::vec3 &maxA, const glm::vec3 &minB, const glm::vec3 &maxB) {
-  return maxA.x > minB.x && minA.x < maxB.x && maxA.y > minB.y && minA.y < maxB.y && maxA.z > minB.z &&
-         minA.z < maxB.z;
+  return maxA.x > minB.x && minA.x < maxB.x && maxA.y > minB.y && minA.y < maxB.y && maxA.z > minB.z && minA.z < maxB.z;
 }
 } // namespace
 
@@ -28,7 +27,8 @@ const std::vector<CollisionEvent> &CollisionSystem::findCollisions(ComponentMana
   });
 
   // Sorted by their left edge, a box can only overlap the boxes after it that start before it ends
-  std::sort(m_boxes.begin(), m_boxes.end(), [](const Box &a, const Box &b) { return sortKey(a.min.x) < sortKey(b.min.x); });
+  std::sort(m_boxes.begin(), m_boxes.end(),
+            [](const Box &a, const Box &b) { return sortKey(a.min.x) < sortKey(b.min.x); });
   for (size_t i = 0; i < m_boxes.size(); ++i) {
     const Box &a = m_boxes[i];
     for (size_t j = i + 1; j < m_boxes.size() && m_boxes[j].min.x < a.max.x; ++j) {

@@ -9,11 +9,11 @@
 #include "foundation/core/logger.h"
 #include "foundation/ecs/componentManager.h"
 #include "rendering/resources/customShader.h"
-#include "rendering/resources/shaderGraph.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/modelExtract.h"
 #include "rendering/resources/shader.h"
+#include "rendering/resources/shaderGraph.h"
 #include "rendering/resources/textureUploader.h"
 #include "systems/materialFile.h"
 #include <SDL3/SDL_timer.h>
@@ -290,7 +290,8 @@ GLuint ResourceSystem::loadTexture(std::string_view path, TextureKind kind) {
   if (it != m_textures.end())
     return it->second;
   GLuint tex = 0;
-  if (auto pending = m_pendingTextures.find(normalized); pending != m_pendingTextures.end() && pending->second.kind == kind) {
+  if (auto pending = m_pendingTextures.find(normalized);
+      pending != m_pendingTextures.end() && pending->second.kind == kind) {
     DecodedImage image = pending->second.image.get(); // waits only if the read has not finished yet
     m_pendingTextures.erase(pending);
     tex = Material::uploadTexture(std::move(image));
@@ -441,13 +442,20 @@ uint32_t ResourceSystem::unbakedVariantOf(uint32_t shaderHandle, bool logOnDeman
   if (it == m_litHandleToVariant.end())
     return shaderHandle;
   switch (it->second) {
-  case LitVariant::Base: return litVariant(LitVariant::NoBakedBase, logOnDemand);
-  case LitVariant::AlphaMask: return litVariant(LitVariant::NoBakedAlphaMask, logOnDemand);
-  case LitVariant::Impostor: return litVariant(LitVariant::NoBakedImpostor, logOnDemand);
-  case LitVariant::Terrain: return litVariant(LitVariant::NoBakedTerrain, logOnDemand);
-  case LitVariant::Decal: return litVariant(LitVariant::NoBakedDecal, logOnDemand);
-  case LitVariant::TransparentSsr: return litVariant(LitVariant::NoBakedTransparentSsr, logOnDemand);
-  default: return shaderHandle;
+  case LitVariant::Base:
+    return litVariant(LitVariant::NoBakedBase, logOnDemand);
+  case LitVariant::AlphaMask:
+    return litVariant(LitVariant::NoBakedAlphaMask, logOnDemand);
+  case LitVariant::Impostor:
+    return litVariant(LitVariant::NoBakedImpostor, logOnDemand);
+  case LitVariant::Terrain:
+    return litVariant(LitVariant::NoBakedTerrain, logOnDemand);
+  case LitVariant::Decal:
+    return litVariant(LitVariant::NoBakedDecal, logOnDemand);
+  case LitVariant::TransparentSsr:
+    return litVariant(LitVariant::NoBakedTransparentSsr, logOnDemand);
+  default:
+    return shaderHandle;
   }
 }
 
@@ -555,8 +563,7 @@ std::optional<uint32_t> ResourceSystem::loadMaterialFile(std::string_view path) 
   std::ifstream in(EngineConfig::resolveAsset(canonical));
   nlohmann::json data = in ? nlohmann::json::parse(in, nullptr, false) : nlohmann::json();
   if (!in || data.is_discarded() || !data.is_object()) {
-    LOG_W("[Material] Cannot read the material file %s%s", canonical.c_str(),
-          in ? " (not a JSON object)" : "");
+    LOG_W("[Material] Cannot read the material file %s%s", canonical.c_str(), in ? " (not a JSON object)" : "");
     m_failedMaterialFiles.insert(canonical);
     return std::nullopt;
   }
@@ -965,8 +972,7 @@ ResourceSystem::releaseUnused(const std::function<void(const std::function<void(
   return released;
 }
 
-void ResourceSystem::setMaterialTexture(uint32_t &handle, TextureSlot slot,
-                                        GLuint tex) {
+void ResourceSystem::setMaterialTexture(uint32_t &handle, TextureSlot slot, GLuint tex) {
   ensureOwnMaterial(handle);
   Material &mat = getMaterial(handle);
   switch (slot) {
@@ -1273,9 +1279,10 @@ std::string defineLines(const CustomShaderCode &code, bool mask, bool transparen
     defines += "#define TRANSPARENT_SSR\n";
   // The lit shader has 13 textures of its own (including SSR) and a stage may use 16: with 4 custom textures it drops
   // the BRDF table (12 + 4 = 16). More than 4 is refused on load (refreshCustomShader), so it never gets here.
-  const int textureCount = static_cast<int>(std::count_if(
-      code.params.begin(), code.params.end(),
-      [](const ShaderParamDecl &param) { return param.type == ShaderParamType::Texture; }));
+  const int textureCount =
+      static_cast<int>(std::count_if(code.params.begin(), code.params.end(), [](const ShaderParamDecl &param) {
+        return param.type == ShaderParamType::Texture;
+      }));
   if (textureCount >= 4)
     defines += "#define ANALYTIC_BRDF\n";
   return defines;
@@ -1297,9 +1304,9 @@ std::unique_ptr<Shader> buildCustomShadowShader(const CustomShader &custom, cons
   if (code.blend)
     defines += "#define CUSTOM_BLEND\n";
   ShaderInjection injection{custom.path, code.vertexStage, code.fragmentStage};
-  auto shader = std::make_unique<Shader>(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_SHADOW),
-                                         EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_SHADOW), defines,
-                                         injection);
+  auto shader =
+      std::make_unique<Shader>(EngineConfig::resolvePath(EngineConfig::SHADER_VERTEX_SHADOW),
+                               EngineConfig::resolvePath(EngineConfig::SHADER_FRAGMENT_SHADOW), defines, injection);
   return shader->getShaderID() == 0 ? nullptr : std::move(shader);
 }
 
@@ -1358,9 +1365,10 @@ bool ResourceSystem::refreshCustomShader(CustomShader &custom) {
   CustomShaderCode code = parseCustomShader(source);
   if (!code.error.empty())
     return failed(code.error);
-  const int textureCount = static_cast<int>(std::count_if(
-      code.params.begin(), code.params.end(),
-      [](const ShaderParamDecl &param) { return param.type == ShaderParamType::Texture; }));
+  const int textureCount =
+      static_cast<int>(std::count_if(code.params.begin(), code.params.end(), [](const ShaderParamDecl &param) {
+        return param.type == ShaderParamType::Texture;
+      }));
   if (textureCount > 4)
     return failed("declares " + std::to_string(textureCount) + " texture parameters (maximum is 4); " +
                   (custom.ok ? "the last working version keeps running" : "its materials use the standard shader"));
@@ -1498,7 +1506,8 @@ uint32_t ResourceSystem::transparentVariantOf(uint32_t shaderHandle, bool unbake
       case LitVariant::NoBakedBase:
       case LitVariant::NoBakedAlphaMask:
         return litVariant(LitVariant::NoBakedTransparentSsr, logOnDemand);
-      default: break;
+      default:
+        break;
       }
     }
   }

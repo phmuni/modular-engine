@@ -8,8 +8,8 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
-#include <vector>
 #include <utility>
+#include <vector>
 
 namespace PathUtils {
 
@@ -143,7 +143,9 @@ inline std::string relativePath(std::string_view absolutePath) {
   // there is none
   if (!extraAssetsDir().empty()) {
     const std::string inside = PathUtils::normalizeSeparators(
-        path.lexically_normal().lexically_relative(std::filesystem::path(extraAssetsDir()).lexically_normal()).string());
+        path.lexically_normal()
+            .lexically_relative(std::filesystem::path(extraAssetsDir()).lexically_normal())
+            .string());
     if (!inside.empty() && inside != "." && inside.compare(0, 2, "..") != 0) {
       const std::string asset = std::string(ASSETS_PREFIX) + inside;
       // Not when a file of the game's own assets/ has that path: it would name that one instead
@@ -243,8 +245,8 @@ constexpr bool COMPRESS_TEXTURES = true;
 // Bytes of texture data sent to the GPU per frame; larger textures finish over the following frames
 constexpr size_t TEXTURE_UPLOAD_BUDGET = 4 * 1024 * 1024;
 
-// Game UI fonts loaded at start-up, available to every document as font-family: Inter, Keep Round (bold, for titles) and
-// LatoLatin (what documents used before). Inter has what the others lack.
+// Game UI fonts loaded at start-up, available to every document as font-family: Inter, Keep Round (bold, for titles)
+// and LatoLatin (what documents used before). Inter has what the others lack.
 inline const char *const UI_FONTS[] = {"../assets/ui/fonts/Inter-Regular.ttf", "../assets/ui/fonts/KeepRound-Bold.ttf",
                                        "../assets/ui/fonts/LatoLatin-Regular.ttf",
                                        "../assets/ui/fonts/LatoLatin-Bold.ttf"};
@@ -259,22 +261,29 @@ constexpr const char *SCREENSHOT_PATH = "screenshot.bmp";
 // Default toggle states. The free camera is off: a game drives its camera, and the editor's right-drag flight needs
 // no toggle; examples that want the free camera (the scene browser) turn it on.
 inline const std::pair<Toggle, bool> DEFAULT_TOGGLES[] = {
-    {Toggle::FreeCamera, false}, {Toggle::FreeCameraVertical, true}, {Toggle::CursorLock, true},
-    {Toggle::Wireframe, false},     {Toggle::ShowUI, false},   {Toggle::Shadows, true},
-    {Toggle::ShowStats, false},     {Toggle::VSync, true},     {Toggle::Paused, false},
-    {Toggle::GammaCorrect, true},   {Toggle::UIDebugger, false},
-    {Toggle::Bloom, true},
+    {Toggle::FreeCamera, false},   {Toggle::FreeCameraVertical, true},
+    {Toggle::CursorLock, true},    {Toggle::Wireframe, false},
+    {Toggle::ShowUI, false},       {Toggle::Shadows, true},
+    {Toggle::ShowStats, false},    {Toggle::VSync, true},
+    {Toggle::Paused, false},       {Toggle::GammaCorrect, true},
+    {Toggle::UIDebugger, false},   {Toggle::Bloom, true},
     {Toggle::ShowProfiler, false},
 };
 constexpr int DEFAULT_TOGGLES_COUNT = std::size(DEFAULT_TOGGLES);
 
 // Default toggle keybinds
 inline const std::pair<SDL_Scancode, Toggle> DEFAULT_TOGGLE_KEYBINDS[] = {
-    {SDL_SCANCODE_RALT, Toggle::CursorLock}, {SDL_SCANCODE_F1, Toggle::Wireframe}, {SDL_SCANCODE_F2, Toggle::ShowUI},
-    {SDL_SCANCODE_F3, Toggle::Shadows},      {SDL_SCANCODE_F4, Toggle::FreeCameraVertical},
-    {SDL_SCANCODE_F5, Toggle::ShowStats},    {SDL_SCANCODE_F6, Toggle::VSync},
-    {SDL_SCANCODE_F7, Toggle::Paused},       {SDL_SCANCODE_F8, Toggle::GammaCorrect},
-    {SDL_SCANCODE_F9, Toggle::UIDebugger},  {SDL_SCANCODE_F10, Toggle::Bloom},
+    {SDL_SCANCODE_RALT, Toggle::CursorLock},
+    {SDL_SCANCODE_F1, Toggle::Wireframe},
+    {SDL_SCANCODE_F2, Toggle::ShowUI},
+    {SDL_SCANCODE_F3, Toggle::Shadows},
+    {SDL_SCANCODE_F4, Toggle::FreeCameraVertical},
+    {SDL_SCANCODE_F5, Toggle::ShowStats},
+    {SDL_SCANCODE_F6, Toggle::VSync},
+    {SDL_SCANCODE_F7, Toggle::Paused},
+    {SDL_SCANCODE_F8, Toggle::GammaCorrect},
+    {SDL_SCANCODE_F9, Toggle::UIDebugger},
+    {SDL_SCANCODE_F10, Toggle::Bloom},
 };
 
 constexpr int DEFAULT_TOGGLE_KEYBINDS_COUNT = std::size(DEFAULT_TOGGLE_KEYBINDS);

@@ -154,8 +154,8 @@ void AnimationSystem::applyFootIK(const PoseJob &job, std::vector<NodePose> &pos
   animated = globals; // before anything moves
 
   // Where the ground is under the character and under each foot. The animation stands on the highest of them, the one
-  // the capsule rests on (not above where it is itself: a capsule hovers a little over the floor); each foot's ground is
-  // measured from that.
+  // the capsule rests on (not above where it is itself: a capsule hovers a little over the floor); each foot's ground
+  // is measured from that.
   const size_t legCount = rig.legs.size();
   float groundHeight[3] = {0.0f, 0.0f, 0.0f};
   glm::vec3 groundNormal[3] = {glm::vec3(0, 1, 0), glm::vec3(0, 1, 0), glm::vec3(0, 1, 0)};
@@ -225,7 +225,8 @@ void AnimationSystem::applyFootIK(const PoseJob &job, std::vector<NodePose> &pos
     if (glm::length(target - foot) < 1e-4f && tiltDegrees < 0.01f)
       continue;
     // The knee keeps bending the way the animation had it (a straight leg bends forward, +Z, the way glTF faces)
-    const glm::vec3 bend = (knee - hip) - (foot - hip) * (glm::dot(knee - hip, foot - hip) / glm::dot(foot - hip, foot - hip));
+    const glm::vec3 bend =
+        (knee - hip) - (foot - hip) * (glm::dot(knee - hip, foot - hip) / glm::dot(foot - hip, foot - hip));
     const InverseKinematics::TwoBoneSolution solution =
         InverseKinematics::solveTwoBone(hip, knee, foot, target, glm::length(bend) > 1e-4f ? bend : glm::vec3(0, 0, 1));
 
@@ -333,7 +334,8 @@ void AnimationSystem::applyLookAt(Entity entity, LookAtState &state, const MeshA
     desired = InverseKinematics::lookAtTurn(forward, toTarget, state.options.weight, state.options.maxAngle);
   }
   if (deltaTime > 0.0f)
-    state.applied = glm::slerp(state.applied, desired, InverseKinematics::smoothingFactor(state.options.speed, deltaTime));
+    state.applied =
+        glm::slerp(state.applied, desired, InverseKinematics::smoothingFactor(state.options.speed, deltaTime));
   if (InverseKinematics::angleOf(state.applied) < 1e-3f)
     return;
   // The turn is shared among the bones; each turns about itself, the ones above having carried it along already

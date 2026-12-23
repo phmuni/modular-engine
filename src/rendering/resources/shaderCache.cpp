@@ -136,8 +136,8 @@ bool writeEntry(const std::string &path, std::string_view key, uint32_t binaryFo
 }
 
 void pruneCache(const std::string &dir, int maxAgeDays, uint64_t maxBytes) {
-  const std::filesystem::path folder = dir.empty() ? std::filesystem::path(FileCache::cacheRoot() + "shaders")
-                                                   : std::filesystem::path(dir);
+  const std::filesystem::path folder =
+      dir.empty() ? std::filesystem::path(FileCache::cacheRoot() + "shaders") : std::filesystem::path(dir);
   std::error_code ec;
   if (!std::filesystem::exists(folder, ec) || !std::filesystem::is_directory(folder, ec))
     return;

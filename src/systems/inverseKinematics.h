@@ -20,8 +20,8 @@ struct TwoBoneSolution {
 };
 
 // An analytic two-bone solver (a leg or an arm): the limb root -> mid -> end is bent so that `end` meets `target`.
-// `bendHint` is the direction the middle joint bends toward (a knee points forward): the joint is put on the side of the
-// root-target line that it points to; a hint along that line or a zero one keeps the side the limb is bent to now
+// `bendHint` is the direction the middle joint bends toward (a knee points forward): the joint is put on the side of
+// the root-target line that it points to; a hint along that line or a zero one keeps the side the limb is bent to now
 // (and, when it is straight, an arbitrary one). A target the limb cannot reach clamps to the straight limb pointing at
 // it; one too close to fold the limb to leaves it folded as far as its bones allow.
 TwoBoneSolution solveTwoBone(const glm::vec3 &root, const glm::vec3 &mid, const glm::vec3 &end, const glm::vec3 &target,
@@ -48,10 +48,10 @@ float smoothingFactor(float rate, float deltaTime);
 
 // What an entity's look-at is asked to do (Engine::lookAt, entity:lookAt)
 struct LookAtOptions {
-  float weight = 1.0f;     // 0 to 1: how much of the turn it takes
-  float maxAngle = 70.0f;  // degrees the bones may turn in all, away from where the animation has them
-  float speed = 8.0f;      // how fast it follows (1/s): the turn is eased in, and out when it is cleared
+  float weight = 1.0f;    // 0 to 1: how much of the turn it takes
+  float maxAngle = 70.0f; // degrees the bones may turn in all, away from where the animation has them
+  float speed = 8.0f;     // how fast it follows (1/s): the turn is eased in, and out when it is cleared
   // The bones that turn, by name, root first; the turn is shared between them. Empty: the humanoid's chest and head.
   std::vector<std::string> bones;
-  glm::vec3 offset{0.0f};  // added to the target (to aim at an entity's head, not its feet)
+  glm::vec3 offset{0.0f}; // added to the target (to aim at an entity's head, not its feet)
 };

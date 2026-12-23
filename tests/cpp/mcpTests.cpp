@@ -49,10 +49,9 @@ json payload(const json &result) {
 bool isError(const json &result) { return result.is_object() && result.value("isError", false); }
 
 McpProtocol testProtocol() {
-  return McpProtocol("test", "1", "hello", {{"echo", "Echoes", {{"type", "object"}}}},
-                     [](const std::string &, const json &arguments) {
-                       return McpProtocol::textResult(arguments.dump());
-                     });
+  return McpProtocol(
+      "test", "1", "hello", {{"echo", "Echoes", {{"type", "object"}}}},
+      [](const std::string &, const json &arguments) { return McpProtocol::textResult(arguments.dump()); });
 }
 } // namespace
 
@@ -79,8 +78,8 @@ TEST_CASE(mcp_protocol_answers_initialize_tools_and_notifications) {
                                         {"method", "tools/call"},
                                         {"params", {{"name", "echo"}, {"arguments", {{"x", 1}}}}}});
   CHECK_EQ((*called)["result"]["content"][0]["text"].get<std::string>(), std::string("{\"x\":1}"));
-  auto unknown = protocol.handleMessage(
-      {{"jsonrpc", "2.0"}, {"id", 4}, {"method", "tools/call"}, {"params", {{"name", "nope"}}}});
+  auto unknown =
+      protocol.handleMessage({{"jsonrpc", "2.0"}, {"id", 4}, {"method", "tools/call"}, {"params", {{"name", "nope"}}}});
   CHECK_EQ((*unknown)["error"]["code"].get<int>(), -32602);
   auto missing = protocol.handleMessage({{"jsonrpc", "2.0"}, {"id", 5}, {"method", "resources/list"}});
   CHECK_EQ((*missing)["error"]["code"].get<int>(), -32601);
@@ -127,7 +126,8 @@ TEST_CASE(mcp_protocol_answers_initialize_tools_and_notifications) {
   CHECK_EQ(write(R"({"mcpServers": {"keep": {"url": 5}}})"), 0);
   CHECK_EQ(write("not json"), 0);
   CHECK_EQ(write(R"({"mcpServers": {"other": {"url": "http://127.0.0.1:1/mcp"},
-                                    "keep": {"url": "http://127.0.0.1:23456/mcp"}}})"), 23456);
+                                    "keep": {"url": "http://127.0.0.1:23456/mcp"}}})"),
+           23456);
   CHECK_EQ(McpService::projectPort(folder + "/missing.json"), 0);
 
   CHECK_EQ(base64Encode("Man"), std::string("TWFu"));
@@ -170,8 +170,8 @@ TEST_CASE(mcp_http_takes_only_local_posts) {
                            {"id", 4},
                            {"method", "tools/call"},
                            {"params", {{"name", "echo"}, {"arguments", {{"text", big}}}}}});
-  CHECK(echoed.is_object() &&
-        echoed["result"]["content"][0]["text"].get<std::string>().size() == big.size() + std::string("{\"text\":\"\"}").size());
+  CHECK(echoed.is_object() && echoed["result"]["content"][0]["text"].get<std::string>().size() ==
+                                  big.size() + std::string("{\"text\":\"\"}").size());
 
   // A name that resolves here only by DNS rebinding
   auto rebound = localHttpRaw(port, "POST /mcp HTTP/1.1\r\nHost: evil.example:" + std::to_string(port) +
@@ -224,43 +224,44 @@ TEST_CASE(mcp_tools_edit_the_live_engine) {
       return results->back();
     };
     json init = rpc(port, {{"jsonrpc", "2.0"}, {"id", 0}, {"method", "tools/list"}});
-    results->push_back(init);                                                               // 0
-    json created = push("create_entity", {{"name", "McpBox"}, {"position", {1, 2, 3}}});   // 1
+    results->push_back(init);                                                            // 0
+    json created = push("create_entity", {{"name", "McpBox"}, {"position", {1, 2, 3}}}); // 1
     const json id = payload(created).value("id", json(-1));
-    push("get_entity", {{"id", id}});                                                       // 2
+    push("get_entity", {{"id", id}});                                                                 // 2
     push("set_components", {{"id", id}, {"components", {{"Transform", {{"position", {4, 5, 6}}}}}}}); // 3
-    push("set_components", {{"id", id}, {"components", {{"NoSuchThing", json::object()}}}});         // 4
-    push("run_lua", {{"code", "engine.find('McpBox').position.x"}});                       // 5
-    push("run_lua", {{"code", "print('hello from mcp') return 1 + 1, {a = 'b'}"}});       // 6
-    push("run_lua", {{"code", "error('boom')"}});                                           // 7
-    push("list_entities", {{"name", "mcpbox"}});                                            // 8
-    push("screenshot", {{"max_size", 200}});                                                // 9
-    push("get_state", json::object());                                                      // 10
-    push("delete_entity", {{"id", id}});                                                    // 11
-    push("get_entity", {{"id", id}});                                                       // 12
-    push("get_log", {{"level", "error"}, {"limit", 5}});                                    // 13
+    push("set_components", {{"id", id}, {"components", {{"NoSuchThing", json::object()}}}});          // 4
+    push("run_lua", {{"code", "engine.find('McpBox').position.x"}});                                  // 5
+    push("run_lua", {{"code", "print('hello from mcp') return 1 + 1, {a = 'b'}"}});                   // 6
+    push("run_lua", {{"code", "error('boom')"}});                                                     // 7
+    push("list_entities", {{"name", "mcpbox"}});                                                      // 8
+    push("screenshot", {{"max_size", 200}});                                                          // 9
+    push("get_state", json::object());                                                                // 10
+    push("delete_entity", {{"id", id}});                                                              // 11
+    push("get_entity", {{"id", id}});                                                                 // 12
+    push("get_log", {{"level", "error"}, {"limit", 5}});                                              // 13
     // Frozen for editing (pause with no test): an edit is an undo step
-    push("play_control", {{"action", "pause"}});                                            // 14
-    json made = push("create_entity", {{"name", "Undoable"}});                              // 15
-    push("get_state", json::object());                                                      // 16
-    push("scene", {{"action", "undo"}});                                                    // 17
+    push("play_control", {{"action", "pause"}});               // 14
+    json made = push("create_entity", {{"name", "Undoable"}}); // 15
+    push("get_state", json::object());                         // 16
+    push("scene", {{"action", "undo"}});                       // 17
     // Arguments of the wrong shape are refused and leave no edit half open (later edits are still undo steps)
-    push("set_components", {{"id", 0}});                                                    // 18
-    push("create_entity", {{"name", 5}});                                                   // 19
+    push("set_components", {{"id", 0}});                                                              // 18
+    push("create_entity", {{"name", 5}});                                                             // 19
     json lit = push("create_entity", {{"name", "Lit"}, {"components", {{"Light", json::object()}}}}); // 20
     const json litId = payload(lit).value("id", json(-1));
-    push("set_components", {{"id", litId}, {"components", {{"Light", nullptr}}}});           // 21: removes it
-    push("get_entity", {{"id", litId}});                                                    // 22
+    push("set_components", {{"id", litId}, {"components", {{"Light", nullptr}}}}); // 21: removes it
+    push("get_entity", {{"id", litId}});                                           // 22
     // Values JSON cannot hold, and a __tostring that fails, come back as text
     push("run_lua", {{"code", "local t = {} t.self = t "
                               "local bad = setmetatable({}, {__tostring = function() error('no') end}) "
-                              "return t, 0/0, math.huge, {[bad] = 1}"}});                   // 23
+                              "return t, 0/0, math.huge, {[bad] = 1}"}}); // 23
     push("play_control", {{"action", "resume"}}); // the test's steps only advance while the game runs (24)
     (void)made;
   }));
 
   steps.until([calls] { return calls->wait_for(std::chrono::seconds(0)) == std::future_status::ready; },
-              "the MCP calls to be answered", 600, [=, &engine] {
+              "the MCP calls to be answered", 600,
+              [=, &engine] {
                 auto r = *results; // a copy: [] on a missing key gives null instead of undefined behavior
                 CHECK_EQ(r.size(), size_t(25));
                 if (r.size() != 25)

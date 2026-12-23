@@ -2,64 +2,64 @@
 
 #include "foundation/core/engine.h"
 
-#include "components/reverbZone.h"
 #include "components/animationStateMachine.h"
+#include "components/camera.h"
+#include "components/cameraRig.h"
 #include "components/collision.h"
 #include "components/farModel.h"
 #include "components/hidden.h"
 #include "components/joint.h"
-#include "components/navAgent.h"
-#include "components/camera.h"
-#include "components/cameraRig.h"
 #include "components/model.h"
 #include "components/name.h"
+#include "components/navAgent.h"
 #include "components/parent.h"
+#include "components/particleEmitter.h"
+#include "components/reverbZone.h"
+#include "components/saveId.h"
 #include "components/tags.h"
 #include "components/terrain.h"
+#include "components/trail.h"
 #include "foundation/core/config.h"
 #include "foundation/core/logger.h"
 #include "foundation/core/random.h"
 #include "foundation/core/typeName.h"
-#include <cstdint>
 #include "rendering/resources/clipSharing.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/textureProcessing.h"
 #include "systems/animationGraph.h"
 #include "systems/animationSystem.h"
-#include "systems/ragdollSystem.h"
-#include "systems/scriptSystem.h"
 #include "systems/audioSystem.h"
 #include "systems/cameraSystem.h"
 #include "systems/collisionSystem.h"
+#include "systems/editorUISystem.h"
+#include "systems/gameProgress.h"
 #include "systems/gameUISystem.h"
 #include "systems/inputSystem.h"
 #include "systems/lightSystem.h"
+#include "systems/loadingScreen.h"
+#include "systems/menu.h"
 #include "systems/modelQueries.h"
 #include "systems/navigationSystem.h"
 #include "systems/particleSystem.h"
-#include "systems/loadingScreen.h"
-#include "systems/menu.h"
 #include "systems/pauseMenu.h"
 #include "systems/playerSettings.h"
+#include "systems/ragdollSystem.h"
 #include "systems/renderSystem.h"
 #include "systems/resourceSystem.h"
-#include "systems/gameProgress.h"
 #include "systems/saveData.h"
-#include "components/saveId.h"
 #include "systems/sceneSerializer.h"
 #include "systems/sceneSystem.h"
+#include "systems/scriptSystem.h"
 #include "systems/timeSystem.h"
 #include "systems/transformSystem.h"
-#include "systems/editorUISystem.h"
-#include "components/particleEmitter.h"
-#include "components/trail.h"
 #include "systems/windowSystem.h"
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <exception>
-#include <utility>
 #include <filesystem>
 #include <limits>
+#include <utility>
 
 Engine::EntityBuilder::EntityBuilder(Engine &engine, std::string_view name) : m_engine(engine), m_name(name) {}
 
@@ -80,9 +80,8 @@ Engine::EntityBuilder &Engine::EntityBuilder::withCollision(const glm::vec3 &sca
 }
 
 Engine::EntityBuilder &Engine::EntityBuilder::withModelCollision(float fit, bool isStatic) {
-  m_actions.emplace_back([&engine = m_engine, fit, isStatic](Entity entity) {
-    engine.fitCollisionToModel(entity, fit, isStatic);
-  });
+  m_actions.emplace_back(
+      [&engine = m_engine, fit, isStatic](Entity entity) { engine.fitCollisionToModel(entity, fit, isStatic); });
   return *this;
 }
 
@@ -285,8 +284,8 @@ void Engine::setAnimationParam(Entity entity, std::string_view name, float value
   const auto graph = m_systemManager.getSystem<AnimationSystem>().graph(machine->path);
   // With a file that did not load there is nothing to check the name against: the value is kept for when it does
   if (graph && !graph->params.count(std::string(name))) {
-    LOG_W("[Engine] setAnimationParam: %s has no parameter \"%.*s\"", machine->path.c_str(), static_cast<int>(name.size()),
-          name.data());
+    LOG_W("[Engine] setAnimationParam: %s has no parameter \"%.*s\"", machine->path.c_str(),
+          static_cast<int>(name.size()), name.data());
     return;
   }
   machine->params[std::string(name)] = value;
@@ -353,7 +352,9 @@ bool Engine::inAnimationWindow(Entity entity, std::string_view name) {
   return m_systemManager.getSystem<AnimationSystem>().inWindow(entity, name);
 }
 
-bool Engine::rootMotionActive(Entity entity) { return m_systemManager.getSystem<AnimationSystem>().rootMotionActive(entity); }
+bool Engine::rootMotionActive(Entity entity) {
+  return m_systemManager.getSystem<AnimationSystem>().rootMotionActive(entity);
+}
 
 glm::vec3 Engine::rootMotionDelta(Entity entity) {
   return m_systemManager.getSystem<AnimationSystem>().rootMotionDelta(entity);
@@ -389,7 +390,8 @@ bool Engine::setRagdoll(Entity entity, bool on, const RagdollOptions &options) {
 bool Engine::isRagdoll(Entity entity) { return m_systemManager.getSystem<RagdollSystem>().isRagdoll(entity); }
 
 void Engine::setRagdollSettings(Entity entity, const RagdollSettings &settings) {
-  RagdollSettings &target = has<RagdollSettings>(entity) ? get<RagdollSettings>(entity) : addComponent<RagdollSettings>(entity);
+  RagdollSettings &target =
+      has<RagdollSettings>(entity) ? get<RagdollSettings>(entity) : addComponent<RagdollSettings>(entity);
   // `started` is the runtime record that startLimp already happened: changing the settings must not make a character
   // that went limp (or got up since) go limp again. Only turning startLimp on anew arms it again.
   const bool started = target.started && !(settings.startLimp && !target.startLimp);
@@ -432,8 +434,9 @@ void Engine::preloadModel(std::string_view modelPath) {
 Entity Engine::createModelEntity(std::string_view name, std::string_view modelPath, glm::vec3 position,
                                  glm::vec3 rotation, glm::vec3 scale, uint32_t shaderHandle) {
   uint32_t effectiveShader = shaderHandle == 0 ? m_baseShaderHandle : shaderHandle;
-  return m_systemManager.getSystem<SceneSystem>().createModelEntity(
-      std::string(name), EngineConfig::resolveAsset(std::string(modelPath)), effectiveShader, position, rotation, scale);
+  return m_systemManager.getSystem<SceneSystem>().createModelEntity(std::string(name),
+                                                                    EngineConfig::resolveAsset(std::string(modelPath)),
+                                                                    effectiveShader, position, rotation, scale);
 }
 
 Entity Engine::createLightEntity(std::string_view name, glm::vec3 position, glm::vec3 direction, glm::vec3 color,
@@ -497,37 +500,68 @@ std::vector<GameEntity> Engine::findAll(std::string_view name) {
 }
 
 bool Engine::hasComponent(Entity entity, std::string_view component) {
-  if (component == "Model") return has<Model>(entity);
-  if (component == "RigidBody") return has<RigidBody>(entity);
-  if (component == "CharacterController") return has<CharacterController>(entity);
-  if (component == "Light") return has<Light>(entity);
-  if (component == "Camera") return has<Camera>(entity);
-  if (component == "Animator") return has<Animator>(entity);
-  if (component == "AnimationStateMachine") return has<AnimationStateMachine>(entity);
-  if (component == "Script") return has<Script>(entity);
-  if (component == "Transform") return has<Transform>(entity);
-  if (component == "AudioSource") return has<AudioSource>(entity);
-  if (component == "ReverbZone") return has<ReverbZone>(entity);
-  if (component == "Skybox") return has<Skybox>(entity);
-  if (component == "Cubemap") return has<Cubemap>(entity);
-  if (component == "LightProbeVolume") return has<LightProbeVolume>(entity);
-  if (component == "FarModel") return has<FarModel>(entity);
-  if (component == "Decal") return has<Decal>(entity);
-  if (component == "Terrain") return has<Terrain>(entity);
-  if (component == "Lightmap") return has<Lightmap>(entity);
-  if (component == "Joint") return has<Joint>(entity);
-  if (component == "Hitbox") return has<Hitbox>(entity);
-  if (component == "Ragdoll") return has<RagdollSettings>(entity);
-  if (component == "SpringBones") return has<SpringBones>(entity);
-  if (component == "Parent") return has<Parent>(entity);
-  if (component == "NavAgent") return has<NavAgent>(entity);
-  if (component == "NavLink") return has<NavLink>(entity);
-  if (component == "Collision") return has<Collision>(entity);
-  if (component == "ParticleEmitter") return has<ParticleEmitter>(entity);
-  if (component == "Trail") return has<Trail>(entity);
-  if (component == "Hidden") return has<Hidden>(entity);
-  if (component == "CameraRig") return has<CameraRig>(entity);
-  if (component == "Tags") return has<Tags>(entity);
+  if (component == "Model")
+    return has<Model>(entity);
+  if (component == "RigidBody")
+    return has<RigidBody>(entity);
+  if (component == "CharacterController")
+    return has<CharacterController>(entity);
+  if (component == "Light")
+    return has<Light>(entity);
+  if (component == "Camera")
+    return has<Camera>(entity);
+  if (component == "Animator")
+    return has<Animator>(entity);
+  if (component == "AnimationStateMachine")
+    return has<AnimationStateMachine>(entity);
+  if (component == "Script")
+    return has<Script>(entity);
+  if (component == "Transform")
+    return has<Transform>(entity);
+  if (component == "AudioSource")
+    return has<AudioSource>(entity);
+  if (component == "ReverbZone")
+    return has<ReverbZone>(entity);
+  if (component == "Skybox")
+    return has<Skybox>(entity);
+  if (component == "Cubemap")
+    return has<Cubemap>(entity);
+  if (component == "LightProbeVolume")
+    return has<LightProbeVolume>(entity);
+  if (component == "FarModel")
+    return has<FarModel>(entity);
+  if (component == "Decal")
+    return has<Decal>(entity);
+  if (component == "Terrain")
+    return has<Terrain>(entity);
+  if (component == "Lightmap")
+    return has<Lightmap>(entity);
+  if (component == "Joint")
+    return has<Joint>(entity);
+  if (component == "Hitbox")
+    return has<Hitbox>(entity);
+  if (component == "Ragdoll")
+    return has<RagdollSettings>(entity);
+  if (component == "SpringBones")
+    return has<SpringBones>(entity);
+  if (component == "Parent")
+    return has<Parent>(entity);
+  if (component == "NavAgent")
+    return has<NavAgent>(entity);
+  if (component == "NavLink")
+    return has<NavLink>(entity);
+  if (component == "Collision")
+    return has<Collision>(entity);
+  if (component == "ParticleEmitter")
+    return has<ParticleEmitter>(entity);
+  if (component == "Trail")
+    return has<Trail>(entity);
+  if (component == "Hidden")
+    return has<Hidden>(entity);
+  if (component == "CameraRig")
+    return has<CameraRig>(entity);
+  if (component == "Tags")
+    return has<Tags>(entity);
   for (const ReflectedComponent &reflected : m_reflectedComponents)
     if (reflected.name == component)
       return reflected.get && reflected.get(m_componentManager, entity) != nullptr;
@@ -604,14 +638,16 @@ GameEntity Engine::create(std::string_view name, const EntityDesc &desc) {
   for (const std::string &tag : desc.tags)
     created.addTag(tag);
   for (const std::string &component : desc.components) {
-    const auto reflected = std::find_if(m_reflectedComponents.begin(), m_reflectedComponents.end(),
-                                        [&](const ReflectedComponent &candidate) { return candidate.name == component; });
+    const auto reflected =
+        std::find_if(m_reflectedComponents.begin(), m_reflectedComponents.end(),
+                     [&](const ReflectedComponent &candidate) { return candidate.name == component; });
     if (reflected != m_reflectedComponents.end() && reflected->add)
       reflected->add(m_componentManager, created.id());
     else
-      LOG_W("[Engine] create(\"%.*s\"): no game component \"%s\" is registered (Engine::registerComponent), or it has no "
-            "default constructor",
-            static_cast<int>(name.size()), name.data(), component.c_str());
+      LOG_W(
+          "[Engine] create(\"%.*s\"): no game component \"%s\" is registered (Engine::registerComponent), or it has no "
+          "default constructor",
+          static_cast<int>(name.size()), name.data(), component.c_str());
   }
   return created;
 }

@@ -626,7 +626,8 @@ TEST_CASE(particles_gravity_lens_bends_them_away) {
   const std::string path = testing::tempDir("particles_lens") + "/bent.bmp";
   aim(engine);
   Engine *game = &engine;
-  const Entity lens = engine.entities().create("Lens").withTransform(glm::vec3(0.0f)).withComponent<GravityLens>(1.0f).build();
+  const Entity lens =
+      engine.entities().create("Lens").withTransform(glm::vec3(0.0f)).withComponent<GravityLens>(1.0f).build();
   // Almost right behind the lens: its two images are bent far to the sides, so the middle, where it would be, is empty
   GameEntity fx = engine.create("Fx", Desc().at(0.05f, 0.0f, -8.0f));
   ParticleEmitter &emitter = still(fx);

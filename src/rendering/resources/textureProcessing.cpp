@@ -139,8 +139,8 @@ bool readCached(const std::string &key, const std::string &sourceFile, DecodedIm
   const size_t blockBytes = format == GL_COMPRESSED_RGB_S3TC_DXT1_EXT ? 8 : 16;
   int levelWidth = width, levelHeight = height;
   for (auto &level : loaded.compressedLevels) {
-    if (!reader.array(level) ||
-        level.size() != static_cast<size_t>((levelWidth + 3) / 4) * static_cast<size_t>((levelHeight + 3) / 4) * blockBytes)
+    if (!reader.array(level) || level.size() != static_cast<size_t>((levelWidth + 3) / 4) *
+                                                    static_cast<size_t>((levelHeight + 3) / 4) * blockBytes)
       return false;
     levelWidth = std::max(levelWidth / 2, 1);
     levelHeight = std::max(levelHeight / 2, 1);
@@ -220,8 +220,7 @@ std::string cacheKey(const std::string &key, TextureKind kind) {
 } // namespace
 
 void prepare(DecodedImage &image) {
-  if (image.empty() || image.compressed() || image.type != GL_UNSIGNED_BYTE || image.channels < 1 ||
-      image.channels > 4)
+  if (image.empty() || image.compressed() || image.type != GL_UNSIGNED_BYTE || image.channels < 1 || image.channels > 4)
     return;
 
   image.mipmaps.clear();

@@ -4,11 +4,11 @@
 // until it ends.
 
 #include "components/camera.h"
+#include "components/model.h"
 #include "describe.h"
 #include "foundation/core/config.h"
 #include "foundation/core/engine.h"
 #include "rendering/materialPreview.h"
-#include "components/model.h"
 #include "rendering/resources/customShader.h"
 #include "rendering/resources/shaderGraph.h"
 #include "systems/editor/assetBrowser.h"
@@ -17,11 +17,11 @@
 #include "systems/stateSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
-#include <filesystem>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
-#include <vector>
 #include <memory>
+#include <vector>
 
 namespace {
 bool has(const std::string &text, const std::string &part) { return text.find(part) != std::string::npos; }
@@ -261,9 +261,10 @@ TEST_CASE(shader_graph_links_and_file) {
 
   // Forgiving: an unknown node goes with its links, a missing output comes back, a link into a loop is dropped
   ShaderGraph odd;
-  CHECK(shaderGraphFromJson(R"({"nodes":[{"id":4,"kind":"wobble"},{"id":5,"kind":"abs"},{"id":6,"kind":"abs"}],)"
-                            R"("links":[{"from":[4,0],"to":[5,0]},{"from":[5,0],"to":[6,0]},{"from":[6,0],"to":[5,0]}]})",
-                            odd, error));
+  CHECK(
+      shaderGraphFromJson(R"({"nodes":[{"id":4,"kind":"wobble"},{"id":5,"kind":"abs"},{"id":6,"kind":"abs"}],)"
+                          R"("links":[{"from":[4,0],"to":[5,0]},{"from":[5,0],"to":[6,0]},{"from":[6,0],"to":[5,0]}]})",
+                          odd, error));
   CHECK_EQ(odd.nodes.size(), size_t(3)); // the two abs and an output
   CHECK(outputId(odd) > 6);
   CHECK_EQ(odd.links.size(), size_t(1));
@@ -386,7 +387,8 @@ TEST_CASE(shader_graph_window_edits_live_and_saves) {
     ShaderGraph saved;
     std::string error;
     std::ifstream in(EngineConfig::resolveAsset(first));
-    CHECK(shaderGraphFromJson(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()), saved, error));
+    CHECK(shaderGraphFromJson(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()), saved,
+                              error));
     bool green = false;
     for (const ShaderGraphNode &node : saved.nodes)
       green = green || (node.kind == "color" && node.value == glm::vec4(0, 1, 0, 1));
@@ -439,7 +441,8 @@ TEST_CASE(shader_graph_example_compiles) {
   std::ifstream in(EngineConfig::resolveAsset(path));
   ShaderGraph graph;
   std::string error;
-  CHECK(shaderGraphFromJson(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()), graph, error));
+  CHECK(shaderGraphFromJson(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()), graph,
+                            error));
   CHECK_EQ(graph.links.size(), size_t(10));
   const ShaderGraphCompile compiled = compileShaderGraph(graph, path);
   CHECK_EQ(compiled.error, std::string());

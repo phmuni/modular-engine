@@ -1,8 +1,8 @@
 #pragma once
 // Which Skybox lights and draws the place: the active scene's first one, else one of an entity in no scene (made by the
-// game while it runs), else the Game layer's. Those of areas and of other additive scenes never count, and neither do Hidden ones (unless
-// `includeHidden`, for the editor, which edits it either way). Every reader of the sky (drawing, fog and ambient,
-// image-based light, the bake, Engine's setters) goes through this, so they all agree on one.
+// game while it runs), else the Game layer's. Those of areas and of other additive scenes never count, and neither do
+// Hidden ones (unless `includeHidden`, for the editor, which edits it either way). Every reader of the sky (drawing,
+// fog and ambient, image-based light, the bake, Engine's setters) goes through this, so they all agree on one.
 
 #include "components/hidden.h"
 #include "components/skybox.h"

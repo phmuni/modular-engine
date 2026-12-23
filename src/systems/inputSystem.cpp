@@ -2,19 +2,19 @@
 // Input system implementation for handling keyboard and mouse input, including action mapping and toggle states.
 
 #include "systems/inputSystem.h"
-#include "foundation/core/developerTools.h"
-#include <algorithm>
-#include <iterator>
 #include "foundation/core/config.h"
+#include "foundation/core/developerTools.h"
 #include "imgui/imgui.h"
-#include "imgui/imgui_internal.h"
 #include "imgui/imgui_impl_sdl3.h"
+#include "imgui/imgui_internal.h"
 #include "systems/gameUISystem.h"
 #include "systems/renderSystem.h"
 #include "systems/stateSystem.h"
 #include "systems/windowSystem.h"
+#include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <iterator>
 #include <nlohmann/json.hpp>
 
 InputSystem::InputSystem() {
@@ -24,9 +24,8 @@ InputSystem::InputSystem() {
 
 void InputSystem::setDefaultKeyBinds() {
   m_keyBinds = {
-      {Action::MoveForward, SDL_SCANCODE_W}, {Action::MoveBackward, SDL_SCANCODE_S},
-      {Action::MoveLeft, SDL_SCANCODE_A},    {Action::MoveRight, SDL_SCANCODE_D},
-      {Action::MoveUp, SDL_SCANCODE_Q},      {Action::MoveDown, SDL_SCANCODE_E},
+      {Action::MoveForward, SDL_SCANCODE_W}, {Action::MoveBackward, SDL_SCANCODE_S}, {Action::MoveLeft, SDL_SCANCODE_A},
+      {Action::MoveRight, SDL_SCANCODE_D},   {Action::MoveUp, SDL_SCANCODE_Q},       {Action::MoveDown, SDL_SCANCODE_E},
   };
 }
 
@@ -129,10 +128,8 @@ void InputSystem::update(bool *running, SystemManager &systemManager) {
     const bool panelsHaveMouse = io.WantCaptureMouse && !m_mouseOverView; // the view is an ImGui window too
     bool mouseAllowed = !state.isToggled(Toggle::CursorLock) && !panelsHaveMouse;
     // Hidden, it still hears releases, so nothing held when the game stopped stays pressed
-    const bool forGameUI =
-        m_gameUIAllowed || event.type == SDL_EVENT_MOUSE_BUTTON_UP || event.type == SDL_EVENT_KEY_UP;
-    bool usedByUI =
-        gameUI.processEvent(event, mouseAllowed && forGameUI, !io.WantCaptureKeyboard && forGameUI);
+    const bool forGameUI = m_gameUIAllowed || event.type == SDL_EVENT_MOUSE_BUTTON_UP || event.type == SDL_EVENT_KEY_UP;
+    bool usedByUI = gameUI.processEvent(event, mouseAllowed && forGameUI, !io.WantCaptureKeyboard && forGameUI);
     // Escape belongs to the panels while one of them is focused (closing a popup, leaving a field), and to the game UI
     // when it used the key; otherwise it is the pause menu's. Seen before the block below, so it can close the menu.
     if (event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_ESCAPE && !event.key.repeat &&
@@ -142,8 +139,8 @@ void InputSystem::update(bool *running, SystemManager &systemManager) {
     // A menu takes everything: the game gets no key presses or clicks (releases still count, so nothing sticks down)
     usedByUI = usedByUI || m_gameInputBlocked;
     // The right button for the editor's camera: taken when it goes down over the view, kept until it comes up
-    const bool takesFlyButton = m_editorFlyAllowed && !usedByUI && !panelsHaveMouse && !m_editorFlying &&
-                                !state.isToggled(Toggle::CursorLock);
+    const bool takesFlyButton =
+        m_editorFlyAllowed && !usedByUI && !panelsHaveMouse && !m_editorFlying && !state.isToggled(Toggle::CursorLock);
     // The game gets clicks whether the cursor is locked or not (a locked cursor is how a shooter aims and fires),
     // except those the game UI or the editor's panels took
     const bool mouseForGame = !usedByUI && !panelsHaveMouse;
@@ -180,7 +177,8 @@ void InputSystem::update(bool *running, SystemManager &systemManager) {
         if (state.isToggled(Toggle::ShowUI) &&
             ((io.KeyCtrl && (key == SDL_SCANCODE_Z || key == SDL_SCANCODE_Y || key == SDL_SCANCODE_D ||
                              key == SDL_SCANCODE_C || key == SDL_SCANCODE_V)) ||
-             key == SDL_SCANCODE_DELETE || key == SDL_SCANCODE_BACKSPACE || key == SDL_SCANCODE_TAB || // Tab hides panels
+             key == SDL_SCANCODE_DELETE || key == SDL_SCANCODE_BACKSPACE ||
+             key == SDL_SCANCODE_TAB ||                   // Tab hides panels
              (io.KeyShift && key == SDL_SCANCODE_SPACE))) // Shift+Space maximizes the view
           break;
         m_pressed[key] = m_pressed[key] || (!event.key.repeat && !m_keys[key] && !m_editorFlying);
@@ -509,7 +507,7 @@ bool InputSystem::loadBindings(const std::string &path) {
     if (spec.rfind("mouse:", 0) == 0) {
       const std::string button = spec.substr(6);
       if (button == "left" || button == "middle" || button == "right") {
-        binding = InputBinding::mouse(button == "left" ? MouseButton::Left
+        binding = InputBinding::mouse(button == "left"     ? MouseButton::Left
                                       : button == "middle" ? MouseButton::Middle
                                                            : MouseButton::Right);
         return true;
@@ -525,9 +523,9 @@ bool InputSystem::loadBindings(const std::string &path) {
       }
       // The face buttons by position too, the same on every brand of gamepad (SDL calls them a, b, x, y)
       const std::pair<const char *, SDL_GamepadButton> faces[] = {{"south", SDL_GAMEPAD_BUTTON_SOUTH},
-                                                                    {"east", SDL_GAMEPAD_BUTTON_EAST},
-                                                                    {"west", SDL_GAMEPAD_BUTTON_WEST},
-                                                                    {"north", SDL_GAMEPAD_BUTTON_NORTH}};
+                                                                  {"east", SDL_GAMEPAD_BUTTON_EAST},
+                                                                  {"west", SDL_GAMEPAD_BUTTON_WEST},
+                                                                  {"north", SDL_GAMEPAD_BUTTON_NORTH}};
       for (const auto &[face, faceButton] : faces)
         if (name == face) {
           binding = InputBinding::gamepad(faceButton);

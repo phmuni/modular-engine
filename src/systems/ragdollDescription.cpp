@@ -13,8 +13,8 @@ namespace {
 enum class Role { Hips, Spine, Chest, Head, UpperArm, LowerArm, UpperLeg, LowerLeg, Foot };
 
 struct RoleSettings {
-  float radius;     // as a share of the model's height
-  float mass;       // as a share of the whole
+  float radius; // as a share of the model's height
+  float mass;   // as a share of the whole
   RagdollBoneDescription::Joint joint;
   float swingNormal, swingPlane, twistMin, twistMax; // degrees
   float flexMin, flexMax;
@@ -23,15 +23,24 @@ struct RoleSettings {
 RoleSettings settingsOf(Role role) {
   using J = RagdollBoneDescription::Joint;
   switch (role) {
-  case Role::Hips:     return {0.062f, 0.14f, J::None, 0, 0, 0, 0, 0, 0};
-  case Role::Spine:    return {0.058f, 0.10f, J::SwingTwist, 30, 25, -25, 25, 0, 0};
-  case Role::Chest:    return {0.070f, 0.20f, J::SwingTwist, 30, 25, -25, 25, 0, 0};
-  case Role::Head:     return {0.052f, 0.07f, J::SwingTwist, 50, 40, -50, 50, 0, 0};
-  case Role::UpperArm: return {0.028f, 0.035f, J::SwingTwist, 80, 70, -50, 50, 0, 0};
-  case Role::LowerArm: return {0.024f, 0.02f, J::Hinge, 0, 0, 0, 0, -5, 145};
-  case Role::UpperLeg: return {0.042f, 0.10f, J::SwingTwist, 70, 45, -30, 30, 0, 0};
-  case Role::LowerLeg: return {0.033f, 0.055f, J::Hinge, 0, 0, 0, 0, -5, 145};
-  case Role::Foot:     return {0.025f, 0.02f, J::SwingTwist, 35, 20, -15, 15, 0, 0};
+  case Role::Hips:
+    return {0.062f, 0.14f, J::None, 0, 0, 0, 0, 0, 0};
+  case Role::Spine:
+    return {0.058f, 0.10f, J::SwingTwist, 30, 25, -25, 25, 0, 0};
+  case Role::Chest:
+    return {0.070f, 0.20f, J::SwingTwist, 30, 25, -25, 25, 0, 0};
+  case Role::Head:
+    return {0.052f, 0.07f, J::SwingTwist, 50, 40, -50, 50, 0, 0};
+  case Role::UpperArm:
+    return {0.028f, 0.035f, J::SwingTwist, 80, 70, -50, 50, 0, 0};
+  case Role::LowerArm:
+    return {0.024f, 0.02f, J::Hinge, 0, 0, 0, 0, -5, 145};
+  case Role::UpperLeg:
+    return {0.042f, 0.10f, J::SwingTwist, 70, 45, -30, 30, 0, 0};
+  case Role::LowerLeg:
+    return {0.033f, 0.055f, J::Hinge, 0, 0, 0, 0, -5, 145};
+  case Role::Foot:
+    return {0.025f, 0.02f, J::SwingTwist, 35, 20, -15, 15, 0, 0};
   }
   return {0.03f, 0.02f, J::SwingTwist, 45, 45, -30, 30, 0, 0};
 }
@@ -48,12 +57,13 @@ struct Candidate {
 namespace {
 // The value below which `share` of `values` lie (values reordered)
 float percentile(std::vector<float> &values, float share) {
-  const size_t at = std::min(values.size() - 1, static_cast<size_t>(share * static_cast<float>(values.size() - 1) + 0.5f));
+  const size_t at =
+      std::min(values.size() - 1, static_cast<size_t>(share * static_cast<float>(values.size() - 1) + 0.5f));
   std::nth_element(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(at), values.end());
   return values[at];
 }
 
-constexpr size_t kMinFitPoints = 8;    // fewer vertices on a bone: its ragdoll capsule stands for it
+constexpr size_t kMinFitPoints = 8;   // fewer vertices on a bone: its ragdoll capsule stands for it
 constexpr float kRadiusShare = 0.95f; // the radius holds this share of the bone's vertices (a lone spike stays out)
 constexpr float kLengthTrim = 0.01f;  // and its length all but this share at each end
 

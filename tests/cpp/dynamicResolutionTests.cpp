@@ -47,7 +47,7 @@ TEST_CASE(dynamic_resolution_drops_until_the_frame_fits_and_settles) {
   const auto cost = gpu(3.0f, 20.0f); // 23 ms at full size
   run(dynamic, 200, cost, 1.0f, at60());
   CHECK(cost(dynamic.scale()) <= 15.0f);
-  CHECK(dynamic.scale() > 0.65f); // and no further than it has to
+  CHECK(dynamic.scale() > 0.65f);                      // and no further than it has to
   CHECK_EQ(run(dynamic, 2000, cost, 1.0f, at60()), 0); // no swinging around the budget
 }
 

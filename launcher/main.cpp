@@ -46,7 +46,9 @@ enum class ProjectType { Lua, Cpp, Mixed };
 const char *typeName(ProjectType type) {
   return type == ProjectType::Lua ? "Lua" : type == ProjectType::Cpp ? "C++" : "C++ + Lua";
 }
-const char *typeKey(ProjectType type) { return type == ProjectType::Lua ? "lua" : type == ProjectType::Cpp ? "cpp" : "mixed"; }
+const char *typeKey(ProjectType type) {
+  return type == ProjectType::Lua ? "lua" : type == ProjectType::Cpp ? "cpp" : "mixed";
+}
 ProjectType typeFromKey(const std::string &key) {
   return key == "lua" ? ProjectType::Lua : key == "cpp" ? ProjectType::Cpp : ProjectType::Mixed;
 }
@@ -387,7 +389,8 @@ struct ProjectFiles {
     copyTemplate("common/lua", project.path);
     copyTemplate("common/all", project.path); // how AI assistants reach the open editor (its MCP server)
     assignMcpPort(project.path);
-    fillPlaceholdersIn(project.path / "AGENTS.md", project.name); // only there: the game's own files are kept as they are
+    fillPlaceholdersIn(project.path / "AGENTS.md",
+                       project.name); // only there: the game's own files are kept as they are
 
     if (example == ExampleGame::Aliens) {
       copyAssetEntry("games/aliens", "games/aliens", project.path);
@@ -479,9 +482,9 @@ struct ProjectFiles {
     }
   }
 
-  // The project's own port for the editor's MCP server, written into the AI assistants' settings (templates/common/all),
-  // which the engine reads back (McpService::projectPort): two editors open at once never answer for each other's
-  // project. Below the ranges systems hand out for outgoing connections (32768 and up).
+  // The project's own port for the editor's MCP server, written into the AI assistants' settings
+  // (templates/common/all), which the engine reads back (McpService::projectPort): two editors open at once never
+  // answer for each other's project. Below the ranges systems hand out for outgoing connections (32768 and up).
   static void assignMcpPort(const fs::path &folder) {
     std::random_device device;
     const std::string port = std::to_string(21000 + static_cast<int>(device() % 9000));
@@ -561,7 +564,8 @@ struct Exporter {
   static fs::path runnerFor(const ProjectFiles &files, std::string &warning) {
     if (fs::exists(files.playerRunner()))
       return files.playerRunner();
-    warning = files.playerRunner().string() + " is not there: exported with the developer's runner, whose tools a "
+    warning = files.playerRunner().string() +
+              " is not there: exported with the developer's runner, whose tools a "
               "player can turn back on in project.json (build the runner-player target)";
     return files.runner();
   }
@@ -572,7 +576,9 @@ struct Exporter {
   // failure.
   static fs::path assemble(const Project &project, const fs::path &outputDir, const fs::path &runner) {
     const bool newRunner = !project.compiled() && fs::exists(runner);
-    const fs::path built = project.compiled() ? releaseDir(project) / "bin" : newRunner ? runner.parent_path() : project.path / "bin";
+    const fs::path built = project.compiled() ? releaseDir(project) / "bin"
+                           : newRunner        ? runner.parent_path()
+                                              : project.path / "bin";
     const fs::path builtProgram = newRunner ? runner : built / (project.name + kExeSuffix);
     if (!fs::exists(builtProgram))
       throw std::runtime_error(builtProgram.string() + " is not there (build it first)");
@@ -581,9 +587,9 @@ struct Exporter {
     if (!project.compiled() && !fs::exists(project.path / "project.json"))
       throw std::runtime_error(project.path.string() + " has no project.json");
 
-    // The program looks for ../assets and ../project.json from its base folder, which is its own folder, except in a
-    // macOS app bundle, where SDL makes it Contents/Resources: there engine-assets goes with it, and the program and
-    // SDL's library stay in Contents/MacOS
+      // The program looks for ../assets and ../project.json from its base folder, which is its own folder, except in a
+      // macOS app bundle, where SDL makes it Contents/Resources: there engine-assets goes with it, and the program and
+      // SDL's library stay in Contents/MacOS
 #ifdef __APPLE__
     const fs::path result = outputDir / (project.name + ".app");
     const fs::path root = result / "Contents";
@@ -710,9 +716,15 @@ struct Exporter {
                            "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
                            "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
                            "<plist version=\"1.0\">\n<dict>\n"
-                           "  <key>CFBundleExecutable</key><string>" << project.name << "</string>\n"
-                           "  <key>CFBundleIdentifier</key><string>com.keep." << project.name << "</string>\n"
-                           "  <key>CFBundleName</key><string>" << project.name << "</string>\n"
+                           "  <key>CFBundleExecutable</key><string>"
+                        << project.name
+                        << "</string>\n"
+                           "  <key>CFBundleIdentifier</key><string>com.keep."
+                        << project.name
+                        << "</string>\n"
+                           "  <key>CFBundleName</key><string>"
+                        << project.name
+                        << "</string>\n"
                            "  <key>CFBundlePackageType</key><string>APPL</string>\n"
                            "  <key>CFBundleIconFile</key><string>icon</string>\n"
                            "  <key>NSHighResolutionCapable</key><true/>\n"
@@ -824,8 +836,8 @@ private:
     try {
       const nlohmann::json list = nlohmann::json::parse(file);
       for (const auto &entry : list.value("projects", nlohmann::json::array()))
-        m_projects.push_back({entry.value("name", ""), fs::path(entry.value("path", "")),
-                              typeFromKey(entry.value("type", "lua"))});
+        m_projects.push_back(
+            {entry.value("name", ""), fs::path(entry.value("path", "")), typeFromKey(entry.value("type", "lua"))});
       m_location = list.value("location", m_location);
     } catch (const std::exception &) {
     }
@@ -833,8 +845,7 @@ private:
 
   void save() {
     nlohmann::json list = {{"location", m_location}, {"projects", nlohmann::json::array()}};
-    for (const Project &project : m_projects)
-    {
+    for (const Project &project : m_projects) {
       nlohmann::json entry = nlohmann::json::object();
       entry["name"] = project.name;
       entry["path"] = project.path.string();
@@ -845,9 +856,9 @@ private:
   }
 
   void add(Project project) {
-    m_projects.erase(std::remove_if(m_projects.begin(), m_projects.end(),
-                                    [&](const Project &p) { return p.path == project.path; }),
-                     m_projects.end());
+    m_projects.erase(
+        std::remove_if(m_projects.begin(), m_projects.end(), [&](const Project &p) { return p.path == project.path; }),
+        m_projects.end());
     m_projects.insert(m_projects.begin(), std::move(project));
     save();
   }
@@ -857,8 +868,8 @@ private:
     ImGui::BeginChild("Projects", ImVec2(0, -logHeight));
     if (m_projects.empty())
       ImGui::TextDisabled("No projects yet: New project creates one.");
-    if (ImGui::BeginTable("projects", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH |
-                                             ImGuiTableFlags_SizingStretchProp)) {
+    if (ImGui::BeginTable("projects", 4,
+                          ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp)) {
       ImGui::TableSetupColumn("Project", ImGuiTableColumnFlags_WidthStretch, 1.0f);
       ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 80.0f);
       ImGui::TableSetupColumn("Folder", ImGuiTableColumnFlags_WidthStretch, 2.0f);
@@ -1068,7 +1079,7 @@ private:
     const ProjectType type = m_newType == 0 ? ProjectType::Lua : m_newType == 1 ? ProjectType::Cpp : ProjectType::Mixed;
     const Project project{m_newName, folder, type};
     const bool empty = m_newContent == 1;
-    const ExampleGame example = m_newExample == 1 ? ExampleGame::Aliens
+    const ExampleGame example = m_newExample == 1   ? ExampleGame::Aliens
                                 : m_newExample == 2 ? ExampleGame::Knight
                                                     : ExampleGame::Coins;
 
@@ -1213,9 +1224,9 @@ int createFromCommandLine(const fs::path &engineDir, int argc, char **argv) {
     }
   }
   if (arguments.size() < 2 || arguments.size() > 3) {
-    std::fprintf(stderr,
-                 "usage: launcher --create <folder> <lua|cpp|mixed> [name] [--empty] [--example coins|aliens|knight]\n"
-                 "  --empty: a camera, a light, a sky and a floor with the code stubbed, instead of the example game\n");
+    std::fprintf(
+        stderr, "usage: launcher --create <folder> <lua|cpp|mixed> [name] [--empty] [--example coins|aliens|knight]\n"
+                "  --empty: a camera, a light, a sky and a floor with the code stubbed, instead of the example game\n");
     return 1;
   }
   const fs::path folder = fs::absolute(arguments[0]);
@@ -1323,7 +1334,8 @@ int exportFromCommandLine(const fs::path &engineDir, int argc, char **argv) {
   }
   try {
     const fs::path runner = Exporter::runnerFor(files, warning);
-    std::printf("Exported %s to %s\n", project.name.c_str(), Exporter::assemble(project, output, runner).string().c_str());
+    std::printf("Exported %s to %s\n", project.name.c_str(),
+                Exporter::assemble(project, output, runner).string().c_str());
     if (!project.compiled() && !warning.empty())
       std::fprintf(stderr, "launcher: warning: %s\n", warning.c_str());
   } catch (const std::exception &exception) {
@@ -1341,7 +1353,8 @@ void saveScreenshot(SDL_Window *window, const std::string &path) {
   glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
   std::vector<uint8_t> flipped(pixels.size());
   for (int y = 0; y < height; ++y)
-    std::copy_n(&pixels[static_cast<size_t>(height - 1 - y) * width * 4], width * 4, &flipped[static_cast<size_t>(y) * width * 4]);
+    std::copy_n(&pixels[static_cast<size_t>(height - 1 - y) * width * 4], width * 4,
+                &flipped[static_cast<size_t>(y) * width * 4]);
   SDL_Surface *surface = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_ABGR8888, flipped.data(), width * 4);
   if (surface) {
     SDL_SaveBMP(surface, path.c_str());

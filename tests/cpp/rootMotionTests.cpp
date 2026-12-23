@@ -61,10 +61,12 @@ glm::mat4 rootOf(Engine &engine, Entity entity) {
 // The same, fed to a step that runs every frame until it returns true
 template <typename Fn> void everyFrame(testing::Steps &steps, int frames, Fn fn) {
   auto count = std::make_shared<int>(0);
-  steps.until([count, frames, fn]() mutable {
-    fn(*count);
-    return ++*count >= frames;
-  }, "the frames to pass", frames + 5);
+  steps.until(
+      [count, frames, fn]() mutable {
+        fn(*count);
+        return ++*count >= frames;
+      },
+      "the frames to pass", frames + 5);
 }
 } // namespace
 
@@ -178,7 +180,7 @@ TEST_CASE(rootmotion_a_clip_that_ends_stops_the_character_but_keeps_it_in_charge
   steps.step(90, [walker]() mutable {
     CHECK_NEAR(walker.body.position().z, 2.0f, 0.04f); // one pass, then it stands at the end of the clip
     CHECK(walker.model.rootMotionActive());            // the state still has root motion
-    walker.body.move(glm::vec3(0, 0, -3)); // ...so this goes nowhere
+    walker.body.move(glm::vec3(0, 0, -3));             // ...so this goes nowhere
   });
   steps.step(30, [walker]() { CHECK_NEAR(walker.body.position().z, 2.0f, 0.06f); });
 }
@@ -284,7 +286,7 @@ TEST_CASE(rootmotion_a_nav_agents_walk_is_replaced_while_it_lasts) {
   });
   steps.step(40, [walker]() {
     CHECK_EQ(walker.body.agentState(), std::string("moving")); // it still wants to go there
-    CHECK_NEAR(walker.body.position().x, 0.0f, 0.02f);          // but the clip carries it along Z
+    CHECK_NEAR(walker.body.position().x, 0.0f, 0.02f);         // but the clip carries it along Z
     CHECK(walker.body.position().z > 1.0f);
     CHECK(walker.body.rootMotionActive());
   });

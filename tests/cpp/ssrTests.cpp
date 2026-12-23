@@ -84,7 +84,8 @@ void buildMirrorBoxScene(Engine &engine, float floorRoughness = 0.05f, float flo
   floor.setRoughness(floorRoughness);
   floor.setMetallic(floorMetallic);
 
-  GameEntity box = engine.create("RedBox", Desc("box").at(0, 1.0f, -1.0f).size(1.6f, 2.0f, 1.6f).color(1.0f, 0.05f, 0.05f));
+  GameEntity box =
+      engine.create("RedBox", Desc("box").at(0, 1.0f, -1.0f).size(1.6f, 2.0f, 1.6f).color(1.0f, 0.05f, 0.05f));
   box.setEmission(glm::vec3(1.0f, 0.04f, 0.04f), 4.0f);
   box.setRoughness(0.9f);
 }
@@ -384,7 +385,8 @@ TEST_CASE(ssr_with_the_other_options) {
 
   for (const Config &cfg : configs) {
     steps.step(1, [&engine, cfg]() {
-      while (glGetError() != GL_NO_ERROR) {}
+      while (glGetError() != GL_NO_ERROR) {
+      }
       engine.setWindowSize(cfg.width, cfg.height);
       engine.setTaa(cfg.taa);
       engine.setMsaa(cfg.msaa);
@@ -392,9 +394,8 @@ TEST_CASE(ssr_with_the_other_options) {
       engine.setFsr(cfg.fsr);
       engine.setRenderScale(cfg.renderScale);
       engine.setSsao(cfg.ssao);
-      engine.getComponentManager().forEachComponent<Skybox>([&](Entity, Skybox &sky) {
-        sky.ssr.halfResolution = cfg.halfRes;
-      });
+      engine.getComponentManager().forEachComponent<Skybox>(
+          [&](Entity, Skybox &sky) { sky.ssr.halfResolution = cfg.halfRes; });
     });
     steps.step(4, [&engine, dir, cfg]() {
       CHECK_EQ(glGetError(), GLenum(GL_NO_ERROR));
@@ -423,13 +424,14 @@ TEST_CASE(ssr_ignores_unlit) {
     camera.lookAt(glm::vec3(0.0f, 2.2f, 5.5f), glm::vec3(0.0f, 0.2f, 0.0f));
     camera.fov = 55.0f;
 
-    GameEntity unlit = engine.create("UnlitFloor",
-                                     Desc("box").at(0.0f, -0.25f, 0).size(12.0f, 0.5f, 12.0f).color(0.25f, 0.25f, 0.3f));
+    GameEntity unlit =
+        engine.create("UnlitFloor", Desc("box").at(0.0f, -0.25f, 0).size(12.0f, 0.5f, 12.0f).color(0.25f, 0.25f, 0.3f));
     unlit.setRoughness(0.05f);
     unlit.setMetallic(1.0f);
     unlit.setUnlit(true);
 
-    GameEntity box = engine.create("RedBox", Desc("box").at(0, 1.2f, -1.0f).size(5.0f, 2.0f, 1.2f).color(1.0f, 0.05f, 0.05f));
+    GameEntity box =
+        engine.create("RedBox", Desc("box").at(0, 1.2f, -1.0f).size(5.0f, 2.0f, 1.2f).color(1.0f, 0.05f, 0.05f));
     box.setEmission(glm::vec3(1.0f, 0.04f, 0.04f), 4.0f);
   });
   steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/off.bmp"); });
@@ -457,7 +459,8 @@ TEST_CASE(ssr_on_water_and_glass) {
     camera.fov = 55.0f;
 
     // Dark rough floor beneath the transparent plane
-    GameEntity floor = engine.create("DarkFloor", Desc("box").at(0, -0.7f, 0).size(20, 0.4f, 20).color(0.04f, 0.04f, 0.05f));
+    GameEntity floor =
+        engine.create("DarkFloor", Desc("box").at(0, -0.7f, 0).size(20, 0.4f, 20).color(0.04f, 0.04f, 0.05f));
     floor.setRoughness(0.95f);
 
     // Transparent glossy plane (alpha 0.5, roughness 0.05)
@@ -467,7 +470,8 @@ TEST_CASE(ssr_on_water_and_glass) {
     engine.get<Model>(water->id()).opacity = 0.5f;
 
     // Bright red emissive box standing at its far edge
-    GameEntity box = engine.create("RedBox", Desc("box").at(0, 1.0f, -1.0f).size(1.6f, 2.0f, 1.6f).color(1.0f, 0.05f, 0.05f));
+    GameEntity box =
+        engine.create("RedBox", Desc("box").at(0, 1.0f, -1.0f).size(1.6f, 2.0f, 1.6f).color(1.0f, 0.05f, 0.05f));
     box.setEmission(glm::vec3(1.0f, 0.04f, 0.04f), 4.0f);
     box.setRoughness(0.9f);
 
@@ -545,19 +549,22 @@ TEST_CASE(refraction_bends_what_is_behind) {
     for (int i = -6; i <= 6; ++i) {
       const bool bright = (i & 1) == 0;
       const float c = bright ? 1.0f : 0.02f;
-      GameEntity stripe = engine.create("Stripe" + std::to_string(i),
-                                        Desc("box").at(0.0f, -1.5f, static_cast<float>(i) * 0.55f).size(12.0f, 0.1f, 0.52f).color(c, c, c));
+      GameEntity stripe = engine.create(
+          "Stripe" + std::to_string(i),
+          Desc("box").at(0.0f, -1.5f, static_cast<float>(i) * 0.55f).size(12.0f, 0.1f, 0.52f).color(c, c, c));
       if (bright)
         stripe.setEmission(glm::vec3(1.0f), 1.5f);
       stripe.setRoughness(0.95f);
     }
 
     // Bright green object IN FRONT of the transparent pane (should never leak into the pane's refracted interior)
-    GameEntity blocker = engine.create("FrontGreen", Desc("box").at(1.2f, 1.4f, 3.4f).size(0.7f, 0.7f, 0.3f).color(0.0f, 1.0f, 0.0f));
+    GameEntity blocker =
+        engine.create("FrontGreen", Desc("box").at(1.2f, 1.4f, 3.4f).size(0.7f, 0.7f, 0.3f).color(0.0f, 1.0f, 0.0f));
     blocker.setEmission(glm::vec3(0.0f, 1.0f, 0.0f), 4.0f);
 
     // Transparent horizontal plane at y = 0.0 (depthBehind = 1.5)
-    *pane = engine.create("RefractPane", Desc("box").at(0.0f, 0.0f, 0.0f).size(8.0f, 0.05f, 8.0f).color(1.0f, 1.0f, 1.0f));
+    *pane =
+        engine.create("RefractPane", Desc("box").at(0.0f, 0.0f, 0.0f).size(8.0f, 0.05f, 8.0f).color(1.0f, 1.0f, 1.0f));
     pane->setRoughness(0.9f);
     engine.get<Model>(pane->id()).opacity = 0.05f;
   });
@@ -641,7 +648,8 @@ TEST_CASE(refraction_keeps_the_reflection) {
     floor->setRoughness(0.05f);
     floor->setMetallic(1.0f);
 
-    GameEntity box = engine.create("RedBox", Desc("box").at(0, 1.0f, -1.0f).size(1.6f, 2.0f, 1.6f).color(1.0f, 0.05f, 0.05f));
+    GameEntity box =
+        engine.create("RedBox", Desc("box").at(0, 1.0f, -1.0f).size(1.6f, 2.0f, 1.6f).color(1.0f, 0.05f, 0.05f));
     box.setEmission(glm::vec3(1.0f, 0.04f, 0.04f), 4.0f);
     box.setRoughness(0.9f);
   });
@@ -679,7 +687,8 @@ TEST_CASE(water_and_glass_examples_compile) {
     const CustomShader *g = resourcesOf(engine).findCustomShader("../examples/assets/shaders/examples/glass.glsl");
     CHECK(w && w->ok && w->code.usesRefraction);
     CHECK(g && g->ok && g->code.usesRefraction);
-    while (glGetError() != GL_NO_ERROR) {}
+    while (glGetError() != GL_NO_ERROR) {
+    }
   });
   // Draw with SSR off
   steps.step(3, [&engine]() {
@@ -700,7 +709,8 @@ TEST_CASE(ssr_not_in_probe_captures) {
     Cubemap cm;
     cm.size = glm::vec3(20.0f);
     cm.resolution = 64;
-    *probe = engine.entities().create("Probe").withTransform(glm::vec3(0.0f, 1.5f, 1.5f)).withComponent<Cubemap>(cm).build();
+    *probe =
+        engine.entities().create("Probe").withTransform(glm::vec3(0.0f, 1.5f, 1.5f)).withComponent<Cubemap>(cm).build();
   });
   steps.step(3, [&engine, probe, offData]() {
     auto captured = renderOf(engine).captureProbe(engine.getSystemManager(), engine.getComponentManager(), *probe);
@@ -818,8 +828,8 @@ void surface(inout Surface s) {
       }
       return samplers;
     };
-    const int sStd =
-        countFragmentSamplers(resourcesOf(engine).getShader(resourcesOf(engine).getMaterial(0).getShaderHandle()).getShaderID());
+    const int sStd = countFragmentSamplers(
+        resourcesOf(engine).getShader(resourcesOf(engine).getMaterial(0).getShaderHandle()).getShaderID());
     const int sCustom4 = cs4 ? countFragmentSamplers(resourcesOf(engine).getShader(cs4->handle).getShaderID()) : 0;
     LOG_I("[SSRTest] Active fragment samplers: standard=%d, custom4=%d", sStd, sCustom4);
     CHECK(sStd <= 16);

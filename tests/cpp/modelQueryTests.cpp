@@ -82,7 +82,8 @@ TEST_CASE(model_queries_filtered_match_exhaustive) {
       const int samples = character ? 6 : moving == (*movers)[2] ? 8 : 150;
       for (int s = 0; s < samples; ++s) {
         Transform pose(glm::vec3(range(-3.5f, 3.5f), range(-0.3f, 2.0f), range(-3.5f, 3.5f)),
-                       glm::vec3(range(-180, 180), range(-180, 180), range(-180, 180)) * (unit(rng) < 0.3f ? 0.0f : 1.0f),
+                       glm::vec3(range(-180, 180), range(-180, 180), range(-180, 180)) *
+                           (unit(rng) < 0.3f ? 0.0f : 1.0f),
                        glm::vec3(range(0.4f, 1.6f), range(0.4f, 1.6f), range(0.4f, 1.6f)));
         if (character)
           pose.rotation = glm::vec3(0, pose.rotation.y, 0);

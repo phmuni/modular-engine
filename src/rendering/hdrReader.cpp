@@ -135,8 +135,8 @@ bool read(const std::string &path, int maxWidth, int maxSize, Image &out) {
   }
   int width = 0, height = 0;
   char tail = 0;
-  if (!readLine(in, line) || std::sscanf(line.c_str(), "-Y %d +X %d%c", &height, &width, &tail) != 2 ||
-      width <= 0 || height <= 0 || width > 65536 || height > 65536)
+  if (!readLine(in, line) || std::sscanf(line.c_str(), "-Y %d +X %d%c", &height, &width, &tail) != 2 || width <= 0 ||
+      height <= 0 || width > 65536 || height > 65536)
     return false;
 
   const int factor = shrinkFactor(width, height, maxWidth, maxSize);

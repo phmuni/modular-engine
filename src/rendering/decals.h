@@ -3,8 +3,8 @@
 // the CPU; they are drawn over those surfaces, pulled a little toward the camera, with the lit shader. So a decal costs
 // what its few triangles cover, follows a body that moves, and takes the surface's lightmap and shadows.
 //
-// On an animated model it is cut from the pose of the moment and bends with the bones after that (setPoses). See-through
-// and cut-out parts take none.
+// On an animated model it is cut from the pose of the moment and bends with the bones after that (setPoses).
+// See-through and cut-out parts take none.
 
 #include "components/decal.h"
 #include "foundation/ecs/componentManager.h"
@@ -22,13 +22,13 @@ class ResourceSystem;
 
 // A decal a game sticks on (Engine::addDecal): its look, and where
 struct DecalOptions : Decal {
-  glm::vec3 position{0.0f};             // on the surface
-  glm::vec3 normal{0.0f, 1.0f, 0.0f};   // of the surface
-  std::optional<float> turn;            // degrees around the normal; none: any
-  std::optional<float> reach;           // how near surfaces are painted, in place of `depth`; none: half its size
-  float life = 0.0f;                    // seconds it lasts; 0: until it makes room for another
-  float fade = 1.0f;                    // seconds of those it takes to fade out
-  Entity entity = -1;                   // paint only this one; -1: whatever is there
+  glm::vec3 position{0.0f};           // on the surface
+  glm::vec3 normal{0.0f, 1.0f, 0.0f}; // of the surface
+  std::optional<float> turn;          // degrees around the normal; none: any
+  std::optional<float> reach;         // how near surfaces are painted, in place of `depth`; none: half its size
+  float life = 0.0f;                  // seconds it lasts; 0: until it makes room for another
+  float fade = 1.0f;                  // seconds of those it takes to fade out
+  Entity entity = -1;                 // paint only this one; -1: whatever is there
 };
 
 struct DecalVertex {
@@ -44,7 +44,8 @@ struct DecalVertex {
 
 namespace decals {
 // Where a decal's box is, from the cube of side 1 around the origin: up is +Y, the picture's right +X, its top -Z
-glm::mat4 boxAt(const glm::vec3 &position, const glm::vec3 &normal, float turnDegrees, const glm::vec2 &size, float depth);
+glm::mat4 boxAt(const glm::vec3 &position, const glm::vec3 &normal, float turnDegrees, const glm::vec2 &size,
+                float depth);
 
 // Cuts triangles of a thing placed by `model` against a decal's box
 class Cutter {
@@ -73,19 +74,21 @@ private:
 
 class Decals {
 public:
-  struct Batch { // drawn at once
+  struct Batch {   // drawn at once
     Entity entity; // what it is on
     int first = 0, count = 0;
     GLuint texture = 0, normalMap = 0;
     float roughness = 0.9f, metallic = 0.0f;
     DecalBlend blend = DecalBlend::Lit;
     bool bothSides = false;
-    bool skinned = false; // on an animated model: its vertices are moved by the bones, and center and radius are of the rest pose
+    bool skinned =
+        false; // on an animated model: its vertices are moved by the bones, and center and radius are of the rest pose
     glm::vec3 center{0.0f}; // of a sphere around it, in the entity's space
     float radius = 0.0f;
   };
   using Test = std::function<bool(Entity)>;
-  // The joint matrices an animated model is drawn with now (AnimationSystem::getJointMatrices); none: they take no decals
+  // The joint matrices an animated model is drawn with now (AnimationSystem::getJointMatrices); none: they take no
+  // decals
   using Poses = std::function<const std::vector<glm::mat4> *(Entity)>;
   void setPoses(Poses poses) { m_poses = std::move(poses); }
 
@@ -142,9 +145,9 @@ private:
     glm::mat4 box{1.0f};
     float ends = 0.0f, fade = 0.0f;
     std::vector<Piece> pieces;
-    uint64_t surfaces = 0;   // of a component's decal: what was inside its box
-    bool waiting = false;    // a component's, not cut yet
-    glm::mat4 cutBox{0.0f};  // the box and the angle of the last cut
+    uint64_t surfaces = 0;  // of a component's decal: what was inside its box
+    bool waiting = false;   // a component's, not cut yet
+    glm::mat4 cutBox{0.0f}; // the box and the angle of the last cut
     float cutMaxAngle = -1.0f;
   };
   struct Shape {
@@ -153,8 +156,8 @@ private:
     MeshGeometry geometry;
     std::vector<VertexSkin> skin; // of an animated mesh
   };
-  std::vector<Item> m_added;       // oldest first
-  std::map<Entity, Item> m_placed; // the Decal components'
+  std::vector<Item> m_added;                    // oldest first
+  std::map<Entity, Item> m_placed;              // the Decal components'
   std::unordered_map<uint32_t, Shape> m_shapes; // read back from the GPU, by mesh
   std::vector<Batch> m_batches;
   std::vector<DecalVertex> m_vertices;

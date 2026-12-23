@@ -93,7 +93,7 @@ TEST_CASE(texture_set_names) {
 
   // Two sets in one folder are told apart; two files for one slot -> first sorted name wins, other is reported
   const std::vector<std::string> folder = {
-      "/dir/wood_diffuse.png", "/dir/wood_albedo.png", "/dir/wood_rough.png",
+      "/dir/wood_diffuse.png", "/dir/wood_albedo.png",  "/dir/wood_rough.png",
       "/dir/stone_color.png",  "/dir/stone_normal.png", "/dir/stone_bump.png",
   };
   const std::vector<TextureSet> sets = matchTextureSet(folder);
@@ -184,9 +184,9 @@ TEST_CASE(texture_set_flips_directx_normals) {
   int w = 0, h = 0, comp = 0;
   unsigned char *px = stbi_load(prep.normal.c_str(), &w, &h, &comp, 3);
   CHECK(px != nullptr);
-  CHECK_EQ(int(px[0]), 128);       // R unchanged
-  CHECK_EQ(int(px[1]), 255 - 60);  // G inverted
-  CHECK_EQ(int(px[2]), 255);       // B unchanged
+  CHECK_EQ(int(px[0]), 128);      // R unchanged
+  CHECK_EQ(int(px[1]), 255 - 60); // G inverted
+  CHECK_EQ(int(px[2]), 255);      // B unchanged
   stbi_image_free(px);
 }
 

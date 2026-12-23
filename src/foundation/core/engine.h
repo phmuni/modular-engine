@@ -4,24 +4,20 @@
 #include "components/animator.h"
 #include "components/audioSource.h"
 #include "components/characterController.h"
-#include "components/hitbox.h"
-#include "components/ragdoll.h"
-#include "components/springBones.h"
-#include "components/parent.h"
-#include "components/rigidBody.h"
-#include "components/script.h"
-#include "components/light.h"
-#include "components/joint.h"
-#include "components/navAgent.h"
-#include "components/navLink.h"
 #include "components/cubemap.h"
 #include "components/decal.h"
-#include "rendering/decals.h"
-#include "rendering/resources/clipSharing.h"
+#include "components/hitbox.h"
+#include "components/joint.h"
+#include "components/light.h"
+#include "components/lightmap.h"
+#include "components/navAgent.h"
+#include "components/navLink.h"
+#include "components/parent.h"
+#include "components/ragdoll.h"
+#include "components/rigidBody.h"
+#include "components/script.h"
 #include "components/skybox.h"
-#include "rendering/ssao.h"
-#include "rendering/ssrSettings.h"
-#include "rendering/volumetricFog.h"
+#include "components/springBones.h"
 #include "components/transform.h"
 #include "foundation/core/app.h"
 #include "foundation/core/collisionLayers.h"
@@ -31,11 +27,15 @@
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
+#include "rendering/decals.h"
 #include "rendering/dynamicResolution.h"
-#include "rendering/lightProbes.h"
-#include "components/lightmap.h"
 #include "rendering/gpuFrameTimer.h"
 #include "rendering/graphicsSettings.h"
+#include "rendering/lightProbes.h"
+#include "rendering/resources/clipSharing.h"
+#include "rendering/ssao.h"
+#include "rendering/ssrSettings.h"
+#include "rendering/volumetricFog.h"
 #include "systems/animationEvent.h"
 #include "systems/audioSystem.h"
 #include "systems/collisionSystem.h"
@@ -43,9 +43,9 @@
 #include "systems/gameTime.h"
 #include "systems/gameTween.h"
 #include "systems/gameUI.h"
+#include "systems/inverseKinematics.h"
 #include "systems/navigationSystem.h"
 #include "systems/physicsSystem.h"
-#include "systems/inverseKinematics.h"
 #include "systems/prefabFileEdit.h"
 #include "systems/ragdollOptions.h"
 #include "systems/resourceSystem.h"
@@ -56,14 +56,14 @@
 #include <deque>
 #include <exception>
 #include <functional>
-#include <limits>
 #include <glm/glm.hpp>
-#include <typeinfo>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <typeinfo>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -294,8 +294,8 @@ public:
   // static captures of a place that light the things inside their box, taken when the scene loads or read from a baked
   // file. Nothing happens per frame; these are the ways to take them again.
   // Captures every probe of the open scenes and writes each one's file (assets/probes/<scene file name>/<entity
-  // name>.probe, or the probe's own bakedPath when it is an absolute path), setting its bakedPath: the scene changes, so
-  // saving it keeps the path. Returns how many were baked. Writes nothing (0) while the editor is testing (Play).
+  // name>.probe, or the probe's own bakedPath when it is an absolute path), setting its bakedPath: the scene changes,
+  // so saving it keeps the path. Returns how many were baked. Writes nothing (0) while the editor is testing (Play).
   int bakeCubemaps();
   // The same for one entity; false if it is not a probe, the capture failed or the file could not be written
   bool bakeCubemap(Entity entity);
@@ -318,9 +318,7 @@ public:
 
   template <typename T> T *tryGet(Entity entity) { return m_componentManager.tryGet<T>(entity); }
 
-  template <typename T> bool has(Entity entity) {
-    return m_componentManager.has<T>(entity);
-  }
+  template <typename T> bool has(Entity entity) { return m_componentManager.has<T>(entity); }
 
   template <typename T> void removeComponent(Entity entity) { m_componentManager.removeComponent<T>(entity); }
 
@@ -332,10 +330,11 @@ public:
   // syncSceneWorld does it when the active scene changed since the last look (a switch made without the engine's calls)
   void applySceneWorld();
   void syncSceneWorld();
-  int m_worldScene = -1; // the active scene applySceneWorld last looked at
+  int m_worldScene = -1;        // the active scene applySceneWorld last looked at
   std::string m_worldFocusName; // the active scene's worldFocus, looked for again while missing
   unsigned m_worldFocusFrames = 0;
-  bool m_worldFromScene = false; // the world streaming now is the active scene's (not one a script or the editor started)
+  bool m_worldFromScene =
+      false; // the world streaming now is the active scene's (not one a script or the editor started)
 
   // Collisions between entities with Collision components, using the positions as they are when called (so move,
   // then ask). forEachCollision<A, B> visits each overlapping pair where one entity has A and the other has B, as
@@ -379,10 +378,10 @@ public:
   // in its skeleton (or in the first animated model below it)
   std::vector<std::string> getAnimationClips(Entity entity);
   // Gives the entity's model the clips of another glTF file, of the same rig or of another humanoid
-  // (rendering/resources/clipSharing.h): all the entities of that model have them from then on. The options name the clip
-  // of a file with one, and say which bone is which where the names do not. The file is read here, so call it while
-  // loading; a model's `<model>.import.json` ("animations": [files]) does the same whenever the model is loaded, in the
-  // background. False when the model is not animated, or the file has no clip for it.
+  // (rendering/resources/clipSharing.h): all the entities of that model have them from then on. The options name the
+  // clip of a file with one, and say which bone is which where the names do not. The file is read here, so call it
+  // while loading; a model's `<model>.import.json` ("animations": [files]) does the same whenever the model is loaded,
+  // in the background. False when the model is not animated, or the file has no clip for it.
   bool addAnimationClips(Entity entity, const std::string &file, const ClipSharing::Options &options = {});
   // Takes them out again, from every entity of the model (one playing such a clip stops where it cannot find it). False
   // when the file gave it none.
@@ -416,8 +415,8 @@ public:
   // changes, in the order they happened for each machine; a listener may change anything, the entities it was told of
   // are checked to be alive before each one. Lua scripts get onAnimationEvent(self, name, phase, layer).
   void onAnimationEvent(std::function<void(const GameEntity &, const AnimationEvent &)> listener);
-  // Calls `listener` when an agent starts (true) or ends (false) its way over a NavLink: the agent and the link's entity
-  // (which may be gone by the end). Lua scripts get onNavLink(self, link, "start" or "end").
+  // Calls `listener` when an agent starts (true) or ends (false) its way over a NavLink: the agent and the link's
+  // entity (which may be gone by the end). Lua scripts get onNavLink(self, link, "start" or "end").
   void onNavLink(std::function<void(const GameEntity &agent, const GameEntity &link, bool started)> listener);
   // Whether a window of that name is open on the entity, in any layer: true from the Begin event until the End one (a
   // listener told of the Begin sees true, one told of the End sees false)
@@ -435,9 +434,9 @@ public:
   void clearLookAt(Entity entity);
   // Whether it is turning toward something now (not while easing out)
   bool isLookingAt(Entity entity);
-  // Ragdoll (README, "Ragdoll"): `on` makes the character (the entity with the CharacterController, its model, or a parent
-  // of them) go limp and fall by physics, with `options.impulse` as a push; off blends back to the animation over
-  // `options.blendBack` seconds, the character standing where the hips ended. False when the entity has no skinned
+  // Ragdoll (README, "Ragdoll"): `on` makes the character (the entity with the CharacterController, its model, or a
+  // parent of them) go limp and fall by physics, with `options.impulse` as a push; off blends back to the animation
+  // over `options.blendBack` seconds, the character standing where the hips ended. False when the entity has no skinned
   // humanoid model. isRagdoll: the bodies are there (not while blending back).
   bool setRagdoll(Entity entity, bool on, const RagdollOptions &options = RagdollOptions());
   bool isRagdoll(Entity entity);
@@ -507,8 +506,8 @@ public:
     glm::vec3 direction; // unit length
   };
   std::optional<Ray> screenRay(glm::vec2 windowPosition);
-  // The ground (Terrain) at a place: its height in the world, if there is any, and the layer painted the most there (1 to
-  // 4; 0 where there is none), for footsteps and the like
+  // The ground (Terrain) at a place: its height in the world, if there is any, and the layer painted the most there (1
+  // to 4; 0 where there is none), for footsteps and the like
   std::optional<float> terrainHeight(float x, float z);
   int terrainLayer(float x, float z);
   // New flat ground `size` world units across that can go from height/2 below `position` to height/2 above it
@@ -521,9 +520,9 @@ public:
                                       const std::function<bool(Entity)> &accept = nullptr);
   std::optional<RayHit> pickModel(glm::vec2 windowPosition);
 
-  // Decals (see rendering/decals.h): pictures stuck on the surfaces around a place, such as bullet holes and blood. Those
-  // that stay in the scene are Decal components instead. On an animated model one bends with the bones.
-  // Its number, or 0 when there is no surface there. They go when the scene is replaced and on Stop.
+  // Decals (see rendering/decals.h): pictures stuck on the surfaces around a place, such as bullet holes and blood.
+  // Those that stay in the scene are Decal components instead. On an animated model one bends with the bones. Its
+  // number, or 0 when there is no surface there. They go when the scene is replaced and on Stop.
   int addDecal(const DecalOptions &options);
   bool removeDecal(int id);
   void clearDecals();
@@ -647,9 +646,9 @@ public:
   // skipped
   bool saveAllScenes();
   // Gives a scene file (open or not, an area too) another name, in the same folder. What names it follows: the scenes
-  // and worlds under assets/ that list it as an area, and the project.json files. Scripts are left alone: those that have
-  // the old name are put in `scripts`. Clears the undo history. False, with the reason in `error`, when the name is not a
-  // plain file name or is taken, or while testing or loading. For the editor.
+  // and worlds under assets/ that list it as an area, and the project.json files. Scripts are left alone: those that
+  // have the old name are put in `scripts`. Clears the undo history. False, with the reason in `error`, when the name
+  // is not a plain file name or is taken, or while testing or loading. For the editor.
   bool renameScene(std::string_view path, std::string_view name, std::string *error = nullptr,
                    std::vector<std::string> *scripts = nullptr);
   // Replaces all entities (of every open scene) with the file's, which becomes the only open scene, then calls
@@ -703,7 +702,8 @@ public:
   StreamingWorld streamingWorld() const;
   const std::string &streamingWorldPath() const;
   bool setStreamingWorld(const StreamingWorld &world, std::string *error = nullptr);
-  // Editor only (the Explorer's pin): a pinned area's scene is kept loaded by streaming until unpinned (see StreamingSystem::pin)
+  // Editor only (the Explorer's pin): a pinned area's scene is kept loaded by streaming until unpinned (see
+  // StreamingSystem::pin)
   void pinStreamingArea(std::string_view scene, bool pinned);
   bool isStreamingAreaPinned(std::string_view scene) const;
   // The world a scene file says it streams (see the README, Streaming): when the scene becomes the active one, the
@@ -715,14 +715,15 @@ public:
   bool setSceneWorld(std::string_view path, const SceneWorld &world, bool recordUndo = true);
   // Moves an entity somewhere else in the world (a bonfire warp, a door to another area, a respawn): its position (and
   // rotation, if given) and no velocity left. While a world streams, the game then holds until the areas around the
-  // destination are loaded (the areas within their load distance of it, whatever the streaming focus is): the game clock
-  // stops (scripts run with a delta of 0, nothing falls), the loading screen shows when that takes longer than its delay,
-  // and onTeleported is called when it is over. Without streaming (or with waitForAreas off, or in the editor's frozen
-  // game) the move is all, and onTeleported is called in the same frame. A teleport while one waits replaces it (the
-  // replaced one's onTeleported is called then; the same entity sent again hears only the last). A scene switch or the
-  // editor's Stop drops a waiting teleport without a call. `position` is as Transform::position: in the parent's space
-  // for a child (warned), so teleport the root. False if the entity does not exist. Lua: entity:teleport(position, {rotation, wait}); the entity's script gets
-  // onTeleported(self) and the game script onTeleported(entity).
+  // destination are loaded (the areas within their load distance of it, whatever the streaming focus is): the game
+  // clock stops (scripts run with a delta of 0, nothing falls), the loading screen shows when that takes longer than
+  // its delay, and onTeleported is called when it is over. Without streaming (or with waitForAreas off, or in the
+  // editor's frozen game) the move is all, and onTeleported is called in the same frame. A teleport while one waits
+  // replaces it (the replaced one's onTeleported is called then; the same entity sent again hears only the last). A
+  // scene switch or the editor's Stop drops a waiting teleport without a call. `position` is as Transform::position: in
+  // the parent's space for a child (warned), so teleport the root. False if the entity does not exist. Lua:
+  // entity:teleport(position, {rotation, wait}); the entity's script gets onTeleported(self) and the game script
+  // onTeleported(entity).
   bool teleport(Entity entity, const glm::vec3 &position, const TeleportOptions &options = {});
   // Whether a teleport is waiting for its areas
   bool isTeleporting() const { return m_teleportEntity != -1; }
@@ -743,8 +744,8 @@ public:
   // its place in the world. False if the scene is not open or the entity is in none (the game's own).
   bool moveToScene(Entity entity, std::string_view path);
   // Replaces all entities (of every open scene) with a minimal starting scene (a camera and a directional light) that
-  // has no file: the scene path is empty and nothing is unsaved. Takes effect at the end of the frame, like loadScene; the editor's
-  // File > New Scene. App::onSceneLoaded is not called (there is no file).
+  // has no file: the scene path is empty and nothing is unsaved. Takes effect at the end of the frame, like loadScene;
+  // the editor's File > New Scene. App::onSceneLoaded is not called (there is no file).
   void newScene() { m_newScenePending = true; }
   // Whether a loadScene or loadSceneAdditive is waiting for its models (or for its turn: they are done in order). The
   // loads streaming does (startStreaming) are not counted: they are in the background by design.
@@ -936,18 +937,18 @@ public:
     std::string screenshotPath;
     float screenshotDelay = 3.0f;
     float benchmarkSeconds = 0.0f;
-    bool profile = false; // --profile or --profile-cpu
+    bool profile = false;   // --profile or --profile-cpu
     bool profileGpu = true; // not with --profile-cpu
     std::string saveScenePath;
     float saveSceneDelay = 0.0f;
     bool deterministic = false;
     bool noOcclusion = false;   // --no-occlusion: occlusion culling off, to compare
     bool noShaderCache = false; // --no-shader-cache: disable on-disk GL program binary cache
-    std::string scriptPath; // --script, absolute
-    bool edit = false;      // --edit
-    bool play = false;      // --play
-    bool noMcp = false;     // --no-mcp
-    int mcpPort = 0;        // --mcp-port (0: the project's port, see startMcp)
+    std::string scriptPath;     // --script, absolute
+    bool edit = false;          // --edit
+    bool play = false;          // --play
+    bool noMcp = false;         // --no-mcp
+    int mcpPort = 0;            // --mcp-port (0: the project's port, see startMcp)
     // Nobody is there to press Play: a screenshot, a benchmark, a scripted or deterministic run...
     bool unattended() const {
       return deterministic || benchmarkSeconds > 0.0f || !screenshotPath.empty() || !saveScenePath.empty() ||
@@ -1001,8 +1002,8 @@ public:
   float renderScale();
   // The scene's size in pixels now: the framebuffer's times the render scale (the current one, see dynamic resolution)
   glm::ivec2 renderResolution();
-  // Dynamic resolution (graphicsSettings.h, rendering/dynamicResolution.h), off by default: while on, the scene is drawn
-  // below the render scale (never above it) when the GPU cannot keep up with settings.targetFps, down to
+  // Dynamic resolution (graphicsSettings.h, rendering/dynamicResolution.h), off by default: while on, the scene is
+  // drawn below the render scale (never above it) when the GPU cannot keep up with settings.targetFps, down to
   // settings.minScale, and goes back up when there is room. The settings are clamped. Deterministic runs keep the
   // render scale whatever the settings say. currentRenderScale() is what it is drawn at now (renderScale() without it).
   void setDynamicResolution(const DynamicResolutionSettings &settings);
@@ -1048,8 +1049,9 @@ public:
   // FXAA 3.11 on the tone mapped image, before the upscale and the final composite
   void setFxaa(bool enabled);
   bool fxaa();
-  // Temporal antialiasing (see rendering/taa.h): smooths over time, so it also calms what shimmers, which MSAA does not,
-  // at the cost of a little sharpness (see setTaaSharpness). Off by default; on top of whatever MSAA and FXAA do (with it, MSAA can be off).
+  // Temporal antialiasing (see rendering/taa.h): smooths over time, so it also calms what shimmers, which MSAA does
+  // not, at the cost of a little sharpness (see setTaaSharpness). Off by default; on top of whatever MSAA and FXAA do
+  // (with it, MSAA can be off).
   void setTaa(bool enabled);
   bool taa();
   // How much the picture is sharpened while TAA is on, 0 (not at all) to 1; 0.5 by default. FSR, when it upscales,
@@ -1067,10 +1069,11 @@ public:
   // it). Call it before initialize() or later (in setup); what the player chose in the pause menu still comes after.
   // Ignored by deterministic runs, which keep the defaults.
   void configureGraphics(const AntialiasingSettings &config);
-  // Ambient occlusion (SSAO or GTAO, SsaoSettings::method): contact shadows in the ambient light where objects meet and in creases (never in direct
-  // lights or emission). On by default. setSsaoSettings clamps radius (0.05 to 10 world units) and intensity (0 to 4;
-  // 0 is off); the scene's Skybox keeps radius and intensity (they come back from ssaoSettings), so a level carries
-  // its own, and setSsaoSettings writes them into the scene's Skybox when there is one.
+  // Ambient occlusion (SSAO or GTAO, SsaoSettings::method): contact shadows in the ambient light where objects meet and
+  // in creases (never in direct lights or emission). On by default. setSsaoSettings clamps radius (0.05 to 10 world
+  // units) and intensity (0 to 4; 0 is off); the scene's Skybox keeps radius and intensity (they come back from
+  // ssaoSettings), so a level carries its own, and setSsaoSettings writes them into the scene's Skybox when there is
+  // one.
   void setSsao(bool enabled);
   bool ssao();
   void setSsaoSettings(const SsaoSettings &settings);
@@ -1150,7 +1153,7 @@ private:
   Entity m_teleportEntity = -1;
   bool m_sceneCame = false;        // this frame
   bool m_lastLoadStreamed = false; // the last scene that came is an area loaded by distance during play
-  bool m_holdingStartup = false; // scene startup or editor Play waiting for focus's areas to load
+  bool m_holdingStartup = false;   // scene startup or editor Play waiting for focus's areas to load
   std::vector<std::function<void(Entity)>> m_teleportListeners;
   std::vector<std::function<void(Entity, Entity)>> m_lockListeners;
   void updateTeleport();
@@ -1188,14 +1191,14 @@ private:
   // --deterministic was on the command line: known before the window exists, which setDeterministic comes too late for
   static inline bool s_deterministicRun = false;
   bool m_initialized = false;
-  bool m_windowShown = false; // the window was put in place and shown: its size is worth remembering
-  Renderer &renderer(); // the render system's
+  bool m_windowShown = false;            // the window was put in place and shown: its size is worth remembering
+  Renderer &renderer();                  // the render system's
   AntialiasingSettings m_graphicsConfig; // from configureGraphics before initialize()
   DynamicResolutionSettings m_dynamicResolutionSettings;
   DynamicResolution m_dynamicResolution;
   GpuFrameTimer m_gpuFrameTimer;
   void updateDynamicResolution(); // before the frame is drawn
-  WindowConfig m_windowConfig; // from configureWindow before initialize()
+  WindowConfig m_windowConfig;    // from configureWindow before initialize()
   // Puts the window where it was last time and shows it; the window starts hidden for this
   void startWindow();
   // Keeps the window's size and place for the next run
@@ -1259,7 +1262,7 @@ private:
   std::unique_ptr<Checkpoint> m_openCheckpoint;
   std::unique_ptr<McpService> m_mcp;
   bool m_pendingApplySceneWorld = false;
-  uint64_t m_undoSequence = 0; // the last number given to a step (see undoSequence)
+  uint64_t m_undoSequence = 0;           // the last number given to a step (see undoSequence)
   std::deque<SceneSnapshot> m_undoStack; // oldest first; each is the scene before an edit
   std::vector<SceneSnapshot> m_redoStack;
   std::optional<HistoryRequest> m_historyRequest;
@@ -1299,10 +1302,11 @@ private:
   void updateFarModels(); // before the frame is drawn
   std::string lightingFile(Entity entity, const std::string &current, const char *extension);
   uint64_t lightingSceneHash();
-  std::unordered_map<Entity, std::pair<uint64_t, uint64_t>> m_terrainHashes; // a Terrain's edit, and its contentHash then
+  std::unordered_map<Entity, std::pair<uint64_t, uint64_t>>
+      m_terrainHashes; // a Terrain's edit, and its contentHash then
   uint64_t lightmapHash(Entity entity);
   uint64_t lightVolumeHash(Entity entity);
-  int finishLightingBake(); // how many volumes and lightmaps it wrote
+  int finishLightingBake();  // how many volumes and lightmaps it wrote
   void updateLightingBake(); // before the frame is drawn
   static constexpr float kPrefabPollSeconds = 0.5f;
   float m_prefabPollTime = 0.0f;
@@ -1310,7 +1314,7 @@ private:
       m_animationListeners;
   std::vector<std::function<void(const GameEntity &, const AnimationEvent &)>> m_animationEventListeners;
   std::vector<std::function<void(const GameEntity &, const GameEntity &, bool)>> m_navLinkListeners;
-  void tellNavLinks(); // the listeners and the scripts of the agents
+  void tellNavLinks();        // the listeners and the scripts of the agents
   float m_previewTime = 0.0f; // seconds in the editor with the game frozen, what custom shaders' `time` shows there
   void applyHistoryRequest();
   void clearHistory();
@@ -1354,7 +1358,8 @@ private:
   // Notes what each open scene uses (the game layer apart), or one, for when it closes (ResourceSystem::sceneClosed)
   void noteSceneAssets(int scene);
   std::vector<int> noteOpenScenes(); // their ids
-  // Frees what the scenes that closed used and nothing does now, when nothing could bring it back or is about to need it
+  // Frees what the scenes that closed used and nothing does now, when nothing could bring it back or is about to need
+  // it
   void releaseClosedScenes();
   // Destroys the open scene's entities the save slot says the game destroyed (-1: every open scene); only while the
   // game runs, never in the editor's Editing
@@ -1380,10 +1385,10 @@ private:
     std::vector<double> frameMs;
     double triangles = 0.0; // summed over the frames measured
     double meshesDrawn = 0.0;
-    double occluded = 0.0;        // models occlusion culling skipped
-    double occlusionMs = 0.0;     // its CPU time
-    bool profile = false;         // log the profiler's table at the end
-    bool totalsReset = false;     // the profiler's averages restarted when the warm-up ended
+    double occluded = 0.0;    // models occlusion culling skipped
+    double occlusionMs = 0.0; // its CPU time
+    bool profile = false;     // log the profiler's table at the end
+    bool totalsReset = false; // the profiler's averages restarted when the warm-up ended
   };
   bool m_profiling = false;
   std::optional<Benchmark> m_benchmark;

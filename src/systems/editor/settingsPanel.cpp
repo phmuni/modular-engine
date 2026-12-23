@@ -124,8 +124,9 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     DynamicResolutionSettings dynamic = engine.dynamicResolution();
     bool dynamicChanged = ImGui::Checkbox("Dynamic resolution", &dynamic.enabled);
     if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("Draws the scene below Render scale while the GPU cannot keep up with the target, and goes back "
-                        "up when it can");
+      ImGui::SetTooltip(
+          "Draws the scene below Render scale while the GPU cannot keep up with the target, and goes back "
+          "up when it can");
     if (dynamic.enabled) {
       dynamicChanged |= ImGui::SliderFloat("Target FPS", &dynamic.targetFps, 20.0f, 240.0f, "%.0f");
       int lowest = static_cast<int>(std::lround(dynamic.minScale * 100.0f));
@@ -172,8 +173,9 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
         engine.setFsr(fsr);
       ImGui::EndDisabled();
       if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip(taa ? "Not used while TAA is on: TAAU upscales the scene instead"
-                              : "AMD FidelityFX Super Resolution 1.0: upscales the scene when Render scale is below 100%%");
+        ImGui::SetTooltip(
+            taa ? "Not used while TAA is on: TAAU upscales the scene instead"
+                : "AMD FidelityFX Super Resolution 1.0: upscales the scene when Render scale is below 100%%");
       ImGui::BeginDisabled(taa || !fsr);
       float sharpness = engine.fsrSharpness();
       if (ImGui::SliderFloat("FSR 1.0 sharpness", &sharpness, kMinFsrSharpness, kMaxFsrSharpness, "%.2f stops"))
@@ -263,7 +265,8 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     if (ImGui::Combo("Volumetric fog", &fogQuality, "Off\0Low\0Medium\0High\0"))
       engine.setVolumetricFogQuality(static_cast<VolumetricFogQuality>(fogQuality));
     if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("How finely fog that the lights show in is drawn, in scenes that have it (Skybox > Volumetric fog)");
+      ImGui::SetTooltip(
+          "How finely fog that the lights show in is drawn, in scenes that have it (Skybox > Volumetric fog)");
   }
 
   // Views for finding problems: they change what is drawn, not the game
@@ -274,23 +277,27 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
       ImGui::SetTooltip("The walkable cells of the navigation map (nav.build) and the last path found");
     ImGui::Checkbox("Show agents", &m_showAgents);
     if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("Each NavAgent's next path corners, target (a cross) and velocity (an arrow), by state; and the\n"
-                        "vision cone of what asked canSee lately: green when it saw the target, red when not");
+      ImGui::SetTooltip(
+          "Each NavAgent's next path corners, target (a cross) and velocity (an arrow), by state; and the\n"
+          "vision cone of what asked canSee lately: green when it saw the target, red when not");
     ImGui::Checkbox("Show hitboxes", &m_showHitboxes);
     if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("Each Hitbox's capsule (the selected one brighter); while a swing is sweeping, the volume the\n"
-                        "blade covered since the last frame, in red; and the hurtboxes on characters' bones, in yellow");
+      ImGui::SetTooltip(
+          "Each Hitbox's capsule (the selected one brighter); while a swing is sweeping, the volume the\n"
+          "blade covered since the last frame, in red; and the hurtboxes on characters' bones, in yellow");
     ImGui::Checkbox("Show audio occlusion", &m_showAudioOcclusion);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("A line from the listener to each spatial sound within range (green clear, yellow to red\n"
                         "occluded), a dot at each wall hit, and every reverb zone's sphere");
     ImGui::Checkbox("Show spring bones", &m_showSpringBones);
     if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("Each SpringBones component's simulated bone chains (magenta) and sphere/capsule colliders (violet)");
+      ImGui::SetTooltip(
+          "Each SpringBones component's simulated bone chains (magenta) and sphere/capsule colliders (violet)");
     ImGui::Checkbox("Show ragdolls", &m_showRagdolls);
     if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("Each ragdoll's capsules: the selected model's bones in its pose (the selected bone brighter), and\n"
-                        "the bodies of every model that is limp now");
+      ImGui::SetTooltip(
+          "Each ragdoll's capsules: the selected model's bones in its pose (the selected bone brighter), and\n"
+          "the bodies of every model that is limp now");
     ImGui::Checkbox("Show streaming areas", &m_showStreaming);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("The box of each area of the world being streamed (streaming.start), by state: grey unloaded, "
@@ -386,7 +393,7 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
         ImGui::TextUnformatted(layers.name(i).c_str());
         if (i >= CollisionLayers::kBuiltInLayers) {
           ImGui::SameLine();
-          if (ImGui::SmallButton("x") )
+          if (ImGui::SmallButton("x"))
             removed = layers.name(i);
           if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Remove this layer; what is on it goes back to \"default\"");
@@ -446,7 +453,8 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
                    "Off: it moves on the ground plane, at its height. Key: F4");
     ImGui::Unindent();
     ImGui::EndDisabled();
-    toggleCheckbox("Cursor lock", Toggle::CursorLock, "Holds the mouse for looking around (with the free camera on or while editing)");
+    toggleCheckbox("Cursor lock", Toggle::CursorLock,
+                   "Holds the mouse for looking around (with the free camera on or while editing)");
 
     Entity cameraEntity = cameraSystem.getActiveCamera();
     if (auto *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr) {

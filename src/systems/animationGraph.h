@@ -4,9 +4,9 @@
 
 #include "components/animator.h"
 #include <map>
-#include <utility>
 #include <nlohmann/json_fwd.hpp>
 #include <string>
+#include <utility>
 #include <vector>
 
 struct AnimationGraph {
@@ -24,8 +24,8 @@ struct AnimationGraph {
     std::string clip;
     float at = 0.0f; // the parameter value at which this clip plays alone
   };
-  // A moment (`at`) or a window (`from` to `to`) of a state's clip the game hears of, as shares of the clip (0 its start,
-  // 1 its end; for a blend, of the cycle)
+  // A moment (`at`) or a window (`from` to `to`) of a state's clip the game hears of, as shares of the clip (0 its
+  // start, 1 its end; for a blend, of the cycle)
   struct Event {
     std::string name;
     bool window = false;
@@ -34,8 +34,8 @@ struct AnimationGraph {
   };
   struct State {
     std::string name;
-    std::string clip; // empty with a blend: the blend's clips play
-    bool empty = false; // a layer's state that plays nothing (no clip and no blend): the layer contributes nothing
+    std::string clip;      // empty with a blend: the blend's clips play
+    bool empty = false;    // a layer's state that plays nothing (no clip and no blend): the layer contributes nothing
     std::string reference; // an additive layer's reference clip; empty: the first frame of the state's own clip
     float speed = 1.0f;
     bool loop = true;
@@ -53,8 +53,8 @@ struct AnimationGraph {
   struct Transition {
     int from = -1; // a state's index; -1: from any state
     int to = 0;
-    float fade = 0.2f;      // seconds
-    float exitTime = -1.0f; // the share of the state's clip played before it may fire; negative: no such wait
+    float fade = 0.2f;           // seconds
+    float exitTime = -1.0f;      // the share of the state's clip played before it may fire; negative: no such wait
     std::vector<Condition> when; // all of them hold
   };
 
@@ -85,9 +85,9 @@ struct AnimationGraph {
       std::string hip, knee, foot; // node names: the thigh, the shin and the foot
     };
     bool enabled = false;
-    std::vector<Leg> legs;     // empty: found by the bones' names (skeletonRoles.h)
-    std::string pelvis;        // the node that is lowered so the lower foot reaches; empty: the hips, found by name
-    float maxStep = 0.4f;      // how far (world units) above and below the character's feet it looks for ground
+    std::vector<Leg> legs; // empty: found by the bones' names (skeletonRoles.h)
+    std::string pelvis;    // the node that is lowered so the lower foot reaches; empty: the hips, found by name
+    float maxStep = 0.4f;  // how far (world units) above and below the character's feet it looks for ground
   };
   FootIK footIK;
 

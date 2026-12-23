@@ -13,7 +13,8 @@ float supportDistance(const glm::vec3 &boundsMin, const glm::vec3 &boundsMax, co
   const glm::vec3 local = glm::inverse(rotation) * normal;
   float most = -std::numeric_limits<float>::max();
   for (int corner = 0; corner < 8; ++corner) {
-    const glm::vec3 c((corner & 1 ? boundsMax.x : boundsMin.x) * scale.x, (corner & 2 ? boundsMax.y : boundsMin.y) * scale.y,
+    const glm::vec3 c((corner & 1 ? boundsMax.x : boundsMin.x) * scale.x,
+                      (corner & 2 ? boundsMax.y : boundsMin.y) * scale.y,
                       (corner & 4 ? boundsMax.z : boundsMin.z) * scale.z);
     most = std::max(most, -glm::dot(local, c));
   }

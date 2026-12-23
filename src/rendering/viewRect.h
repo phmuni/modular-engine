@@ -10,7 +10,8 @@ struct ViewRect {
   bool active = false;
 
   bool operator==(const ViewRect &other) const {
-    return active == other.active && (!active || (x == other.x && y == other.y && width == other.width && height == other.height));
+    return active == other.active &&
+           (!active || (x == other.x && y == other.y && width == other.width && height == other.height));
   }
   bool operator!=(const ViewRect &other) const { return !(*this == other); }
 };

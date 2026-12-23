@@ -21,24 +21,37 @@ namespace {
 constexpr size_t kMaxEntries = 50000; // a folder with more than this is not an asset folder
 
 std::string lower(std::string text) {
-  std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  std::transform(text.begin(), text.end(), text.begin(),
+                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
   return text;
 }
 
 ImVec4 colorOf(AssetBrowser::Kind kind) {
   switch (kind) {
-  case AssetBrowser::Kind::Folder: return ImVec4(0.95f, 0.8f, 0.4f, 1.0f);
-  case AssetBrowser::Kind::Model: return ImVec4(0.55f, 0.8f, 1.0f, 1.0f);
-  case AssetBrowser::Kind::Prefab: return ImVec4(0.45f, 0.65f, 1.0f, 1.0f);
-  case AssetBrowser::Kind::Scene: return ImVec4(0.7f, 0.9f, 0.5f, 1.0f);
-  case AssetBrowser::Kind::Sound: return ImVec4(0.95f, 0.6f, 0.9f, 1.0f);
-  case AssetBrowser::Kind::Script: return ImVec4(0.6f, 0.95f, 0.8f, 1.0f);
-  case AssetBrowser::Kind::Shader: return ImVec4(0.8f, 0.7f, 1.0f, 1.0f);
-  case AssetBrowser::Kind::Material: return ImVec4(1.0f, 0.55f, 0.55f, 1.0f);
-  case AssetBrowser::Kind::Texture: return ImVec4(1.0f, 0.7f, 0.5f, 1.0f);
-  case AssetBrowser::Kind::UI: return ImVec4(0.85f, 0.85f, 0.6f, 1.0f);
-  case AssetBrowser::Kind::Animator: return ImVec4(0.95f, 0.75f, 0.55f, 1.0f);
-  case AssetBrowser::Kind::Other: break;
+  case AssetBrowser::Kind::Folder:
+    return ImVec4(0.95f, 0.8f, 0.4f, 1.0f);
+  case AssetBrowser::Kind::Model:
+    return ImVec4(0.55f, 0.8f, 1.0f, 1.0f);
+  case AssetBrowser::Kind::Prefab:
+    return ImVec4(0.45f, 0.65f, 1.0f, 1.0f);
+  case AssetBrowser::Kind::Scene:
+    return ImVec4(0.7f, 0.9f, 0.5f, 1.0f);
+  case AssetBrowser::Kind::Sound:
+    return ImVec4(0.95f, 0.6f, 0.9f, 1.0f);
+  case AssetBrowser::Kind::Script:
+    return ImVec4(0.6f, 0.95f, 0.8f, 1.0f);
+  case AssetBrowser::Kind::Shader:
+    return ImVec4(0.8f, 0.7f, 1.0f, 1.0f);
+  case AssetBrowser::Kind::Material:
+    return ImVec4(1.0f, 0.55f, 0.55f, 1.0f);
+  case AssetBrowser::Kind::Texture:
+    return ImVec4(1.0f, 0.7f, 0.5f, 1.0f);
+  case AssetBrowser::Kind::UI:
+    return ImVec4(0.85f, 0.85f, 0.6f, 1.0f);
+  case AssetBrowser::Kind::Animator:
+    return ImVec4(0.95f, 0.75f, 0.55f, 1.0f);
+  case AssetBrowser::Kind::Other:
+    break;
   }
   return ImVec4(0.6f, 0.6f, 0.6f, 1.0f);
 }
@@ -76,8 +89,8 @@ AssetBrowser::Kind AssetBrowser::classify(const std::string &relativePath) {
     return Kind::Script;
   if (extension == ".glsl")
     return Kind::Shader;
-  if (extension == ".png" || extension == ".jpg" || extension == ".jpeg" || extension == ".tga" || extension == ".bmp" ||
-      extension == ".hdr")
+  if (extension == ".png" || extension == ".jpg" || extension == ".jpeg" || extension == ".tga" ||
+      extension == ".bmp" || extension == ".hdr")
     return Kind::Texture;
   if (extension == ".rml" || extension == ".rcss" || extension == ".ttf" || extension == ".otf")
     return Kind::UI;
@@ -86,18 +99,30 @@ AssetBrowser::Kind AssetBrowser::classify(const std::string &relativePath) {
 
 const char *AssetBrowser::kindName(Kind kind) {
   switch (kind) {
-  case Kind::Folder: return "Folder";
-  case Kind::Model: return "Model";
-  case Kind::Prefab: return "Prefab";
-  case Kind::Scene: return "Scene";
-  case Kind::Sound: return "Sound";
-  case Kind::Script: return "Script";
-  case Kind::Shader: return "Shader";
-  case Kind::Material: return "Material";
-  case Kind::Texture: return "Texture";
-  case Kind::UI: return "UI";
-  case Kind::Animator: return "Animator";
-  case Kind::Other: break;
+  case Kind::Folder:
+    return "Folder";
+  case Kind::Model:
+    return "Model";
+  case Kind::Prefab:
+    return "Prefab";
+  case Kind::Scene:
+    return "Scene";
+  case Kind::Sound:
+    return "Sound";
+  case Kind::Script:
+    return "Script";
+  case Kind::Shader:
+    return "Shader";
+  case Kind::Material:
+    return "Material";
+  case Kind::Texture:
+    return "Texture";
+  case Kind::UI:
+    return "UI";
+  case Kind::Animator:
+    return "Animator";
+  case Kind::Other:
+    break;
   }
   return "Other";
 }
@@ -358,7 +383,8 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
   if (!searching && !m_folder.empty()) {
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
-    if (ImGui::Selectable("..##up", false, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick) &&
+    if (ImGui::Selectable("..##up", false,
+                          ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick) &&
         ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
       const size_t slash = m_folder.rfind('/');
       m_folder = slash == std::string::npos ? std::string() : m_folder.substr(0, slash);
@@ -402,17 +428,31 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
         ImGui::Text("%s  (%s)", entry.name.c_str(), kindName(entry.kind));
         switch (entry.kind) {
         case Kind::Model:
-        case Kind::Prefab: ImGui::TextDisabled("Drop in the view to place it"); break;
-        case Kind::Script: ImGui::TextDisabled("Drop on an entity to give it this script"); break;
-        case Kind::Sound: ImGui::TextDisabled("Drop on an entity to give it this sound"); break;
+        case Kind::Prefab:
+          ImGui::TextDisabled("Drop in the view to place it");
+          break;
+        case Kind::Script:
+          ImGui::TextDisabled("Drop on an entity to give it this script");
+          break;
+        case Kind::Sound:
+          ImGui::TextDisabled("Drop on an entity to give it this sound");
+          break;
         case Kind::Shader:
           ImGui::TextDisabled(isShaderGraphPath(entry.path) ? "Double-click to edit; drop on a part's Shader field"
-                                                             : "Drop on a part's Shader field (Material section)");
+                                                            : "Drop on a part's Shader field (Material section)");
           break;
-        case Kind::Material: ImGui::TextDisabled("Drop on a model in the view, or on a part's Material field"); break;
-        case Kind::Texture: ImGui::TextDisabled("Drop on a texture slot of a part (Material section)"); break;
-        case Kind::Scene: ImGui::TextDisabled("Drop in the view to load it"); break;
-        default: ImGui::TextDisabled("Nothing to do with it in the scene"); break;
+        case Kind::Material:
+          ImGui::TextDisabled("Drop on a model in the view, or on a part's Material field");
+          break;
+        case Kind::Texture:
+          ImGui::TextDisabled("Drop on a texture slot of a part (Material section)");
+          break;
+        case Kind::Scene:
+          ImGui::TextDisabled("Drop in the view to load it");
+          break;
+        default:
+          ImGui::TextDisabled("Nothing to do with it in the scene");
+          break;
         }
         ImGui::EndDragDropSource();
       }
@@ -472,8 +512,8 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
     else
       ImGui::TextDisabled("Nothing here");
   }
-  if (!searching && ImGui::BeginPopupContextWindow("##assetEmptyMenu",
-                                                   ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
+  if (!searching && ImGui::BeginPopupContextWindow("##assetEmptyMenu", ImGuiPopupFlags_MouseButtonRight |
+                                                                           ImGuiPopupFlags_NoOpenOverItems)) {
     if (ImGui::BeginMenu("Create")) {
       if (ImGui::MenuItem("Material"))
         event = {Event::Type::CreateMaterial, m_folder, Kind::Material};

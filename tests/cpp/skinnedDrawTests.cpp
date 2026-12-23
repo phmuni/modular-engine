@@ -1,7 +1,8 @@
-// Skinned models drawn instanced, with the poses of the whole frame in one joint buffer: every entity in its own pose and
-// place (compared pixel by pixel with the same entity drawn alone), the sun's shadow of a pose, transparency and a custom
-// vertex() on a skinned model, skinned and static meshes in one frame, more joints than the buffer holds (the limit is
-// lowered to reach it), a model with more than 128 joints, and the draw calls not growing with the number of models.
+// Skinned models drawn instanced, with the poses of the whole frame in one joint buffer: every entity in its own pose
+// and place (compared pixel by pixel with the same entity drawn alone), the sun's shadow of a pose, transparency and a
+// custom vertex() on a skinned model, skinned and static meshes in one frame, more joints than the buffer holds (the
+// limit is lowered to reach it), a model with more than 128 joints, and the draw calls not growing with the number of
+// models.
 
 #include "components/animator.h"
 #include "components/camera.h"
@@ -91,8 +92,8 @@ Difference compareAround(const Shot &a, const Shot &b, const glm::vec3 &center, 
   const int y1 = std::clamp(static_cast<int>(std::max(low.y, high.y)), 0, a.height - 1);
   for (int y = y0; y <= y1; ++y)
     for (int x = x0; x <= x1; ++x) {
-      const glm::vec3 delta = glm::abs(a.pixels[static_cast<size_t>(y) * a.width + x] -
-                                       b.pixels[static_cast<size_t>(y) * b.width + x]);
+      const glm::vec3 delta =
+          glm::abs(a.pixels[static_cast<size_t>(y) * a.width + x] - b.pixels[static_cast<size_t>(y) * b.width + x]);
       const float largest = std::max({delta.x, delta.y, delta.z});
       result.worst = std::max(result.worst, largest);
       if (largest > 6.0f)
@@ -107,17 +108,18 @@ void checkSame(const Shot &a, const Shot &b, const glm::vec3 &center, const char
   const Difference d = compareAround(a, b, center, half, 2.4f);
   printf("[skinned] %s: %d of %d pixels differ, worst %.0f\n", what, d.differing, d.total, d.worst);
   if (d.differing > d.total / 500) // 0.2%
-    testing::fail(__FILE__, __LINE__, std::string(what) + ": " + std::to_string(d.differing) + " of " +
-                                          std::to_string(d.total) + " pixels differ (worst " +
-                                          std::to_string(d.worst) + ")");
+    testing::fail(__FILE__, __LINE__,
+                  std::string(what) + ": " + std::to_string(d.differing) + " of " + std::to_string(d.total) +
+                      " pixels differ (worst " + std::to_string(d.worst) + ")");
 }
 
 // The two places differ clearly: the test would pass on a picture with nothing in it otherwise
 void checkDifferent(const Shot &a, const Shot &b, const glm::vec3 &center, const char *what) {
   const Difference d = compareAround(a, b, center, 1.1f, 2.4f);
   if (d.differing < d.total / 100)
-    testing::fail(__FILE__, __LINE__, std::string(what) + ": only " + std::to_string(d.differing) + " of " +
-                                          std::to_string(d.total) + " pixels differ");
+    testing::fail(__FILE__, __LINE__,
+                  std::string(what) + ": only " + std::to_string(d.differing) + " of " + std::to_string(d.total) +
+                      " pixels differ");
 }
 
 void setUpView(Engine &engine) {
@@ -187,7 +189,8 @@ void photographCrowd(testing::Steps &steps, Engine &engine, const std::string &d
 
 void compareCrowd(const std::shared_ptr<Crowd> &crowd, const char *what) {
   for (size_t i = 0; i < crowd->entities.size(); ++i)
-    checkSame(*crowd->together, *crowd->alone[i], crowd->places[i], (std::string(what) + " " + std::to_string(i)).c_str());
+    checkSame(*crowd->together, *crowd->alone[i], crowd->places[i],
+              (std::string(what) + " " + std::to_string(i)).c_str());
 }
 } // namespace
 
@@ -385,7 +388,10 @@ namespace {
 std::string writeLongChainModel(const std::string &path) {
   constexpr int joints = 200, bound = 150;
   std::vector<uint8_t> binary;
-  auto pad = [&] { while (binary.size() % 4) binary.push_back(0); };
+  auto pad = [&] {
+    while (binary.size() % 4)
+      binary.push_back(0);
+  };
   auto append = [&](const void *data, size_t size) {
     pad();
     const size_t at = binary.size();
@@ -412,7 +418,8 @@ std::string writeLongChainModel(const std::string &path) {
   pad();
 
   auto view = [](std::pair<size_t, size_t> v) {
-    return "{\"buffer\":0,\"byteOffset\":" + std::to_string(v.first) + ",\"byteLength\":" + std::to_string(v.second) + "}";
+    return "{\"buffer\":0,\"byteOffset\":" + std::to_string(v.first) + ",\"byteLength\":" + std::to_string(v.second) +
+           "}";
   };
   std::string nodesJson = "{\"mesh\":0,\"skin\":0}";
   std::string jointList;
@@ -427,16 +434,23 @@ std::string writeLongChainModel(const std::string &path) {
   const std::string json =
       "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[0,1]}],\"nodes\":[" + nodesJson +
       "],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"JOINTS_0\":2,\"WEIGHTS_0\":3},"
-      "\"indices\":4}]}],\"skins\":[{\"joints\":[" + jointList + "],\"inverseBindMatrices\":5}],"
+      "\"indices\":4}]}],\"skins\":[{\"joints\":[" +
+      jointList +
+      "],\"inverseBindMatrices\":5}],"
       "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[-1,0,0],\"max\":[1,1,0]},"
       "{\"bufferView\":1,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},"
       "{\"bufferView\":2,\"componentType\":5123,\"count\":3,\"type\":\"VEC4\"},"
       "{\"bufferView\":3,\"componentType\":5126,\"count\":3,\"type\":\"VEC4\"},"
       "{\"bufferView\":4,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"},"
-      "{\"bufferView\":5,\"componentType\":5126,\"count\":" + std::to_string(joints) + ",\"type\":\"MAT4\"}],"
-      "\"bufferViews\":[" + view(viewPositions) + "," + view(viewNormals) + "," + view(viewJoints) + "," +
-      view(viewWeights) + "," + view(viewIndices) + "," + view(viewInverse) + "],"
-      "\"buffers\":[{\"byteLength\":" + std::to_string(binary.size()) + "}]}";
+      "{\"bufferView\":5,\"componentType\":5126,\"count\":" +
+      std::to_string(joints) +
+      ",\"type\":\"MAT4\"}],"
+      "\"bufferViews\":[" +
+      view(viewPositions) + "," + view(viewNormals) + "," + view(viewJoints) + "," + view(viewWeights) + "," +
+      view(viewIndices) + "," + view(viewInverse) +
+      "],"
+      "\"buffers\":[{\"byteLength\":" +
+      std::to_string(binary.size()) + "}]}";
 
   std::string padded = json;
   while (padded.size() % 4)

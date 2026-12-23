@@ -95,10 +95,11 @@ TEST_CASE(clustered_light_range_and_window) {
   CHECK_NEAR(lightRange(1.0f, 1.0f, 0.0f, 1.0f), 255.0f, 0.5f);
   CHECK_NEAR(lightRange(1.0f, 0.0f, 1.0f, 1.0f), std::sqrt(255.0f), 0.01f);
 
-  // The window: 1 close to the light (so the brightness there is the old formula's), smooth, exactly 0 from the range on
+  // The window: 1 close to the light (so the brightness there is the old formula's), smooth, exactly 0 from the range
+  // on
   CHECK_NEAR(lightWindow(0.0f, range), 1.0f, 1e-7f);
   CHECK(lightWindow(0.1f * range, range) > 0.9997f);
-  CHECK(lightWindow(2.0f, range) > 0.999999f); // 2 units from a light with the default attenuation
+  CHECK(lightWindow(2.0f, range) > 0.999999f);                  // 2 units from a light with the default attenuation
   CHECK_NEAR(lightWindow(0.5f * range, range), 0.8789f, 1e-3f); // (1 - 1/16)^2
   CHECK(lightWindow(0.9f * range, range) < 0.2f);
   CHECK(lightWindow(0.9999f * range, range) < 1e-3f);
@@ -119,7 +120,8 @@ TEST_CASE(light_attenuation_curve) {
     const float core = range * EngineConfig::LIGHT_CORE_FRACTION;
     CHECK_NEAR(lightAttenuation(0.0f, range), 1.0f, 1e-7f);
     CHECK_NEAR(lightAttenuation(core, range), lightWindow(core, range) * 0.5f, 1e-6f);
-    CHECK_NEAR(lightAttenuation(range * 0.2f, range), lightWindow(range * 0.2f, range) / 26.0f, 1e-6f); // 5 cores out: 1 / (1 + 25)
+    CHECK_NEAR(lightAttenuation(range * 0.2f, range), lightWindow(range * 0.2f, range) / 26.0f,
+               1e-6f); // 5 cores out: 1 / (1 + 25)
     CHECK_EQ(lightAttenuation(range, range), 0.0f);
     CHECK_EQ(lightAttenuation(range + 1.0f, range), 0.0f);
     CHECK(lightAttenuation(0.999f * range, range) < 1e-5f);
@@ -203,7 +205,7 @@ TEST_CASE(clustered_lights_pixels_and_range) {
       const glm::vec3 lit = heatShot->at(glm::vec3(20.0f, 0.0f, 0.0f));
       const glm::vec3 dark = heatShot->at(glm::vec3(-40.0f, 0.0f, 30.0f));
       CHECK(lit != shot->at(glm::vec3(20.0f, 0.0f, 0.0f)));
-      CHECK(dark.x > 10.0f && std::abs(dark.x - dark.y) < 8.0f); // gray
+      CHECK(dark.x > 10.0f && std::abs(dark.x - dark.y) < 8.0f);                      // gray
       CHECK(lit.x - lit.z > 30.0f || lit.z - lit.x > 30.0f || lit.y - lit.z > 30.0f); // not gray
     }
   });
@@ -281,8 +283,8 @@ TEST_CASE(clustered_light_shadows_go_to_the_most_important) {
     makeFloor(engine);
     // Ten shadowed lights in a row, light 0 the nearest to the first camera
     for (int i = 0; i < 10; ++i)
-      lights->push_back(
-          makeLight(engine, "Shadowed", glm::vec3(0.0f, 2.0f, 20.0f - 4.0f * i), Light::point(glm::vec3(1.0f), 1.0f).withShadows(25.0f)));
+      lights->push_back(makeLight(engine, "Shadowed", glm::vec3(0.0f, 2.0f, 20.0f - 4.0f * i),
+                                  Light::point(glm::vec3(1.0f), 1.0f).withShadows(25.0f)));
     aimCamera(engine, glm::vec3(0.0f, 10.0f, 45.0f), glm::vec3(0.0f, 0.0f, 0.0f));
   });
   steps.step(3, [&engine, slots, chosen]() {
@@ -322,7 +324,8 @@ TEST_CASE(clustered_light_shadows_off_and_cube_array_size) {
     engine.setState(Toggle::Shadows, false);
     makeFloor(engine);
     for (int i = 0; i < 3; ++i)
-      makeLight(engine, "Shadowed", glm::vec3(i * 3.0f, 2.0f, 0.0f), Light::point(glm::vec3(1.0f), 1.0f).withShadows(25.0f));
+      makeLight(engine, "Shadowed", glm::vec3(i * 3.0f, 2.0f, 0.0f),
+                Light::point(glm::vec3(1.0f), 1.0f).withShadows(25.0f));
     aimCamera(engine, glm::vec3(0.0f, 10.0f, 15.0f), glm::vec3(0.0f, 0.0f, 0.0f));
   });
   steps.step(3, [&engine]() {
@@ -334,7 +337,8 @@ TEST_CASE(clustered_light_shadows_off_and_cube_array_size) {
     CHECK_EQ(lightsOf(engine).pointShadows().size(), size_t(3));
     // The array: MAX_POINT_SHADOWS cubes of 6 layers
     GLint layers = 0, size = 0;
-    glBindTexture(GL_TEXTURE_CUBE_MAP_ARRAY, engine.getSystemManager().getSystem<RenderSystem>().getRenderer().getPointShadowMap());
+    glBindTexture(GL_TEXTURE_CUBE_MAP_ARRAY,
+                  engine.getSystemManager().getSystem<RenderSystem>().getRenderer().getPointShadowMap());
     glGetTexLevelParameteriv(GL_TEXTURE_CUBE_MAP_ARRAY, 0, GL_TEXTURE_DEPTH, &layers);
     glGetTexLevelParameteriv(GL_TEXTURE_CUBE_MAP_ARRAY, 0, GL_TEXTURE_WIDTH, &size);
     CHECK_EQ(int(layers), EngineConfig::MAX_POINT_SHADOWS * 6);

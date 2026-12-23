@@ -1,6 +1,6 @@
-// The joint viewport handles: a world point dragged on the anchor becomes the anchor in the joint's own space (scale and
-// rotation of the entity included), an axis dragged by the rotate handle is a unit axis in that space, and one drag is
-// one undo step.
+// The joint viewport handles: a world point dragged on the anchor becomes the anchor in the joint's own space (scale
+// and rotation of the entity included), an axis dragged by the rotate handle is a unit axis in that space, and one drag
+// is one undo step.
 
 #include "components/joint.h"
 #include "components/rigidBody.h"
@@ -62,8 +62,8 @@ TEST_CASE(joint_handle_axis_from_the_rotate_handle_is_unit_and_points_the_same_w
   CHECK_NEAR(handle[3].x, 4.0f, 1e-5f);
 }
 
-// A configurable joint's frame handle: X along the axis, Y along the secondary axis made perpendicular, Z their cross; the
-// frame a drag leaves gives back both axes in the entity's own space, and a secondary along the axis takes the
+// A configurable joint's frame handle: X along the axis, Y along the secondary axis made perpendicular, Z their cross;
+// the frame a drag leaves gives back both axes in the entity's own space, and a secondary along the axis takes the
 // perpendicular the physics takes
 TEST_CASE(joint_handle_frame_of_a_configurable_joint) {
   const glm::mat4 model = turnedAndScaled();

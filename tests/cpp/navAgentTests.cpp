@@ -8,13 +8,13 @@
 #include "foundation/core/engine.h"
 #include "testing.h"
 #include "uiHelpers.h"
+#include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <limits>
 #include <memory>
-#include <SDL3/SDL.h>
 #include <nlohmann/json.hpp>
 #include <vector>
 
@@ -104,10 +104,9 @@ TEST_CASE(nav_agent_follows_stairs_and_ramps_and_is_not_left_floating) {
   floorOf(engine, 40, 20);
   for (int i = 1; i <= 3; ++i) {
     const float top = 0.3f * static_cast<float>(i);
-    engine.create("Step", Desc("box")
-                              .at(2.0f + 1.5f * static_cast<float>(i), top * 0.5f, 0)
-                              .size(1.5f, top, 4)
-                              .body(BodyType::Static));
+    engine.create(
+        "Step",
+        Desc("box").at(2.0f + 1.5f * static_cast<float>(i), top * 0.5f, 0).size(1.5f, top, 4).body(BodyType::Static));
   }
   engine.create("Platform", Desc("box").at(10, 0.45f, 0).size(7, 0.9f, 4).body(BodyType::Static));
   // A ramp up to a second platform to the west: 1.2 high over 6 (11 degrees)
@@ -123,9 +122,7 @@ TEST_CASE(nav_agent_follows_stairs_and_ramps_and_is_not_left_floating) {
     CHECK(climber.moveTo(glm::vec3(-14, 1.2f, -8)));
   });
   steps.until(
-      [agent, climber, track]() {
-        return agent.agentState() == "arrived" && climber.agentState() == "arrived";
-      },
+      [agent, climber, track]() { return agent.agentState() == "arrived" && climber.agentState() == "arrived"; },
       "both climbers to arrive", 900);
   steps.step(30, [agent, climber]() {
     CHECK_NEAR(agent.position().y, 0.9f + 0.9f, 0.12f); // a capsule's middle above the platform's top
@@ -238,9 +235,7 @@ TEST_CASE(nav_agent_leaves_the_crowd_with_its_entity_or_component) {
   GameEntity a = walker(engine, "A", -5, 0);
   GameEntity b = walker(engine, "B", 5, 0);
   GameEntity c = walker(engine, "C", 0, 5);
-  steps.step(3, [&engine]() mutable {
-    CHECK(buildMap(engine));
-  });
+  steps.step(3, [&engine]() mutable { CHECK(buildMap(engine)); });
   steps.step(3, [&engine, a, b, c]() mutable {
     CHECK_EQ(engine.navigation().agentCount(), size_t(3));
     CHECK(a.moveTo(glm::vec3(10, 0, 0)));
@@ -272,8 +267,8 @@ TEST_CASE(nav_agent_without_a_character_moves_the_transform_on_the_ground) {
   steps.step(2, [agent, topped]() {
     CHECK(flatDistance(agent.position(), glm::vec3(8, 0, 0)) < 0.7f);
     CHECK_NEAR(agent.position().y, 0.0f, 0.05f); // at its feet, on the floor again
-    CHECK_NEAR(*topped, 0.2f, 0.06f);             // and it was on the rise when it crossed it
-    CHECK_NEAR(agent.forward().x, 1.0f, 0.1f);    // facing where it went
+    CHECK_NEAR(*topped, 0.2f, 0.06f);            // and it was on the rise when it crossed it
+    CHECK_NEAR(agent.forward().x, 1.0f, 0.1f);   // facing where it went
   });
 }
 
@@ -326,9 +321,9 @@ TEST_CASE(nav_agent_can_see_in_the_open_not_behind_a_wall_nor_out_of_view) {
   GameEntity far = engine.create("Far", Desc().at(0, 0.9f, -30).character());
   steps.step(3, [viewer, ahead, behind, side, far]() {
     CHECK(viewer.canSee(ahead));
-    CHECK(!viewer.canSee(behind));               // outside the 120 degrees
-    CHECK(!viewer.canSee(side));                 // 80 degrees off the front
-    CHECK(!viewer.canSee(far));                  // past the default range of 20
+    CHECK(!viewer.canSee(behind)); // outside the 120 degrees
+    CHECK(!viewer.canSee(side));   // 80 degrees off the front
+    CHECK(!viewer.canSee(far));    // past the default range of 20
     SightOptions narrow;
     narrow.angle = 20.0f;
     CHECK(viewer.canSee(ahead, narrow));
@@ -355,7 +350,7 @@ TEST_CASE(nav_agent_can_see_in_the_open_not_behind_a_wall_nor_out_of_view) {
     SightOptions all;
     all.angle = 360.0f;
     CHECK(viewer.canSee(behind, all)); // the wall is not in that line
-    CHECK(!ahead.canSee(viewer)); // facing -Z, the viewer is behind it
+    CHECK(!ahead.canSee(viewer));      // facing -Z, the viewer is behind it
   });
 }
 
@@ -406,16 +401,17 @@ void setUpDuel(Engine &engine, testing::Steps &steps, float distance) {
 } // namespace
 
 // An enemy that sees the knight comes for it around the level, swings when it is in reach, and the knight loses health:
-// 20 a blow, when the blade of its swing (a Hitbox on its sword hand) passes through the knight. The dummy of the scene stays out of it.
+// 20 a blow, when the blade of its swing (a Hitbox on its sword hand) passes through the knight. The dummy of the scene
+// stays out of it.
 TEST_CASE(knight_example_enemy_notices_chases_and_hurts_the_player_input) {
   setUpDuel(engine, steps, 8.0f);
   auto closest = std::make_shared<float>(1000.0f);
   auto swung = std::make_shared<bool>(false);
-  engine.onAnimationStateChanged([swung](const GameEntity &entity, const std::string &, const std::string &to,
-                                         const std::string &layer) {
-    if (entity.name() == "Enemy 1 Model" && layer == "upper" && to == "attack")
-      *swung = true;
-  });
+  engine.onAnimationStateChanged(
+      [swung](const GameEntity &entity, const std::string &, const std::string &to, const std::string &layer) {
+        if (entity.name() == "Enemy 1 Model" && layer == "upper" && to == "attack")
+          *swung = true;
+      });
   steps.step(30, [&engine]() {
     GameEntity enemy = engine.find("Enemy 1");
     CHECK_EQ(enemy.agentState(), std::string("moving")); // it noticed and is coming
@@ -474,11 +470,11 @@ namespace {
 void dodgeAfterTheSwordRises(Engine &engine, testing::Steps &steps, int framesLater, bool expectDodged) {
   setUpDuel(engine, steps, 7.0f);
   auto raised = std::make_shared<bool>(false);
-  engine.onAnimationStateChanged([raised](const GameEntity &entity, const std::string &, const std::string &to,
-                                          const std::string &layer) {
-    if (entity.name() == "Enemy 1 Model" && layer == "upper" && to == "attack")
-      *raised = true;
-  });
+  engine.onAnimationStateChanged(
+      [raised](const GameEntity &entity, const std::string &, const std::string &to, const std::string &layer) {
+        if (entity.name() == "Enemy 1 Model" && layer == "upper" && to == "attack")
+          *raised = true;
+      });
   steps.until([raised]() { return *raised; }, "the enemy to raise its sword", 900);
   steps.step(framesLater, []() { pushKey(SDL_SCANCODE_Q, true); });
   steps.step(2, []() { pushKey(SDL_SCANCODE_Q, false); });
@@ -567,7 +563,8 @@ TEST_CASE(nav_agent_thirty_chasers_surround_a_target_without_overlapping) {
 TEST_CASE(knight_example_locks_on_and_strafes_facing_the_target_input) {
   engine.loadGame("../assets/games/knight/game.json");
   engine.loadScene("../assets/games/knight/scenes/character.json");
-  steps.until([&engine]() { return !engine.isLoadingScene() && engine.find("Dummy").valid(); }, "the scene to load", 300);
+  steps.until([&engine]() { return !engine.isLoadingScene() && engine.find("Dummy").valid(); }, "the scene to load",
+              300);
   steps.step(30, []() { pushKey(SDL_SCANCODE_TAB, true); });
   steps.step(2, [&engine]() {
     pushKey(SDL_SCANCODE_TAB, false);
@@ -580,7 +577,7 @@ TEST_CASE(knight_example_locks_on_and_strafes_facing_the_target_input) {
     GameEntity knight = engine.find("Knight");
     glm::vec3 toward = engine.find("Dummy").position() - knight.position();
     toward.y = 0.0f;
-    CHECK(knight.position().x > 0.8f); // it went right
+    CHECK(knight.position().x > 0.8f);                                // it went right
     CHECK(glm::dot(glm::normalize(toward), knight.forward()) > 0.9f); // still facing the dummy
     pushKey(SDL_SCANCODE_TAB, true);
   });

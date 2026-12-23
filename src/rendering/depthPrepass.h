@@ -11,7 +11,8 @@
 class DepthPrepass {
 public:
   // Binds the prepass framebuffer (creating or resizing targets to width x height) and clears it.
-  // When `withSurface` is false, any existing surface attachment is released so no extra texture exists while SSR is off.
+  // When `withSurface` is false, any existing surface attachment is released so no extra texture exists while SSR is
+  // off.
   void begin(int width, int height, bool withSurface);
   // Releases the optional surface color attachment without disturbing the depth texture.
   void releaseSurface();

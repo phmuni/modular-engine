@@ -50,8 +50,8 @@ struct StreamingArea {
   glm::vec3 min{0.0f}, max{0.0f};
   float loadDistance = 0.0f, unloadDistance = 0.0f;
   bool ownDistances = false; // the file gives this area its own distances (else the top-level ones, as in loadDistance)
-  // The editor keeps the box at the scene's content bounds plus `margin` while the scene is loaded (the file still holds the
-  // box, so the game does not need the scene); a box set by hand has autoBounds off
+  // The editor keeps the box at the scene's content bounds plus `margin` while the scene is loaded (the file still
+  // holds the box, so the game does not need the scene); a box set by hand has autoBounds off
   bool autoBounds = false;
   float margin = 2.0f;
 };
@@ -65,7 +65,8 @@ struct StreamingWorld {
 };
 // The reason in `error` for a world that streaming would refuse (distances, bounds, scene files that do not exist)
 bool validateWorld(const StreamingWorld &world, std::string &error);
-// Reads and writes a world file (path relative to assets/, as Engine::startStreaming takes it). Writing validates first.
+// Reads and writes a world file (path relative to assets/, as Engine::startStreaming takes it). Writing validates
+// first.
 bool readWorldFile(std::string_view path, StreamingWorld &world, std::string &error);
 bool writeWorldFile(std::string_view path, const StreamingWorld &world, std::string &error);
 
@@ -100,8 +101,8 @@ public:
   // areas it loads for editing.
   void pin(std::string_view scene, bool pinned);
   bool isPinned(std::string_view scene) const;
-  // The entity distances are measured from; -1 (the default) is the active camera. An entity that is gone also falls back
-  // to the camera.
+  // The entity distances are measured from; -1 (the default) is the active camera. An entity that is gone also falls
+  // back to the camera.
   void setFocus(Entity focus) { m_focus = focus; }
   Entity focus() const { return m_focus; }
   const std::string &worldPath() const { return m_worldPath; }
@@ -137,8 +138,8 @@ public:
 private:
   struct Area {
     StreamingArea info;
-    std::string key;     // SceneSerializer::sceneKey
-    bool failed = false; // the load did not happen: not asked for again until the focus has left its load distance
+    std::string key;      // SceneSerializer::sceneKey
+    bool failed = false;  // the load did not happen: not asked for again until the focus has left its load distance
     bool dynamic = false; // added at runtime via loadSceneAdditive (not listed in the scene file)
   };
   Engine &m_engine;
@@ -151,8 +152,8 @@ private:
   // same rules as an area out of range (not the active scene, the focus's or one with unsaved edits)
   std::vector<Area> m_removed;
   float m_defaultLoad = -1.0f, m_defaultUnload = -1.0f; // the top-level distances of the file
-  std::unordered_set<std::string> m_pinned; // keys of the pinned areas' scenes
-  std::unordered_set<std::string> m_warned; // scenes kept open because of unsaved changes, told once
+  std::unordered_set<std::string> m_pinned;             // keys of the pinned areas' scenes
+  std::unordered_set<std::string> m_warned;             // scenes kept open because of unsaved changes, told once
   std::vector<Listener> m_loaded, m_unloaded;
   bool m_holding = false;
   glm::vec3 m_hold{0.0f};

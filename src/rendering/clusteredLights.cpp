@@ -1,4 +1,5 @@
-// Clustered forward lighting: light ranges, the clusters each light touches, and the uniform buffers the lit shader reads.
+// Clustered forward lighting: light ranges, the clusters each light touches, and the uniform buffers the lit shader
+// reads.
 
 #include "rendering/clusteredLights.h"
 #include "foundation/core/logger.h"
@@ -8,11 +9,13 @@
 #include <cmath>
 
 namespace {
-constexpr int kDirectionalBinding = 1, kLightBinding = 2, kGridBinding = 3, kIndexBinding = 4; // the index blocks take 4 and up
-constexpr int kMaxIndexBlocks = 8;                  // the most the shader declares (fragmentShader.frag)
-constexpr int kIndexEntriesTarget = 262144;         // what the index list aims to hold, in blocks of up to 64 KB
+constexpr int kDirectionalBinding = 1, kLightBinding = 2, kGridBinding = 3,
+              kIndexBinding = 4;            // the index blocks take 4 and up
+constexpr int kMaxIndexBlocks = 8;          // the most the shader declares (fragmentShader.frag)
+constexpr int kIndexEntriesTarget = 262144; // what the index list aims to hold, in blocks of up to 64 KB
 constexpr int kVec4PerLight = 5;
-constexpr int kClusterCount = EngineConfig::CLUSTER_GRID_X * EngineConfig::CLUSTER_GRID_Y * EngineConfig::CLUSTER_GRID_Z;
+constexpr int kClusterCount =
+    EngineConfig::CLUSTER_GRID_X * EngineConfig::CLUSTER_GRID_Y * EngineConfig::CLUSTER_GRID_Z;
 // A cluster entry holds the offset into the index list above this many bits of count (up to 256 lights: 9 bits)
 constexpr uint32_t kCountBits = 9;
 static_assert(EngineConfig::MAX_CLUSTERED_LIGHTS <= 256, "a light's index is one byte");
@@ -42,10 +45,12 @@ const LightingLimits &lightingLimits() {
     result.indexBlocks = std::clamp(std::min(wanted, static_cast<int>(fragmentBlocks) - 6), 1, kMaxIndexBlocks);
     result.indexBytes = result.indexBlocks * result.indexBlockBytes;
     glGetIntegerv(GL_MAX_COMBINED_FRAGMENT_UNIFORM_COMPONENTS, &combinedComponents);
-    LOG_I("[Lights] Clustered lighting: GL_MAX_UNIFORM_BLOCK_SIZE %d bytes -> up to %d point/spot lights (%d bytes), "
-          "grid %dx%dx%d (%d bytes), %d index entries in %d blocks of %d bytes; %d fragment uniform blocks, %d combined fragment components",
-          blockSize, result.maxLights, result.lightBytes, EngineConfig::CLUSTER_GRID_X, EngineConfig::CLUSTER_GRID_Y,
-          EngineConfig::CLUSTER_GRID_Z, result.gridBytes, result.indexBytes, result.indexBlocks, result.indexBlockBytes, fragmentBlocks, combinedComponents);
+    LOG_I(
+        "[Lights] Clustered lighting: GL_MAX_UNIFORM_BLOCK_SIZE %d bytes -> up to %d point/spot lights (%d bytes), "
+        "grid %dx%dx%d (%d bytes), %d index entries in %d blocks of %d bytes; %d fragment uniform blocks, %d combined fragment components",
+        blockSize, result.maxLights, result.lightBytes, EngineConfig::CLUSTER_GRID_X, EngineConfig::CLUSTER_GRID_Y,
+        EngineConfig::CLUSTER_GRID_Z, result.gridBytes, result.indexBytes, result.indexBlocks, result.indexBlockBytes,
+        fragmentBlocks, combinedComponents);
     if (blockSize < result.gridBytes)
       LOG_W("[Lights] The driver's uniform blocks (%d bytes) are smaller than the cluster grid (%d bytes)", blockSize,
             result.gridBytes);
@@ -69,9 +74,8 @@ void bindLightingBlocks(GLuint program) {
   const struct {
     const char *name;
     int binding;
-  } blocks[] = {{"DirectionalLights", kDirectionalBinding},
-                {"PointLights", kLightBinding},
-                {"ClusterGrid", kGridBinding}};
+  } blocks[] = {
+      {"DirectionalLights", kDirectionalBinding}, {"PointLights", kLightBinding}, {"ClusterGrid", kGridBinding}};
   for (const auto &block : blocks) {
     const GLuint index = glGetUniformBlockIndex(program, block.name);
     if (index != GL_INVALID_INDEX)
@@ -228,7 +232,8 @@ void ClusteredLights::build(const glm::mat4 &view, const glm::mat4 &projection, 
     if (depth + radius < m_near || depth - radius > m_far)
       continue;
     int x0, x1, y0, y1;
-    if (!tileRange(center.x, depth, radius, m_p00, gx, x0, x1) || !tileRange(center.y, depth, radius, m_p11, gy, y0, y1))
+    if (!tileRange(center.x, depth, radius, m_p00, gx, x0, x1) ||
+        !tileRange(center.y, depth, radius, m_p11, gy, y0, y1))
       continue;
     const int z0 = sliceOf(std::max(depth - radius, m_near));
     const int z1 = sliceOf(std::min(depth + radius, m_far));

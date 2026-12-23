@@ -13,7 +13,8 @@ void addFonts(float size);
 
 // The tower, `height` high, as an item of the current window. Needs the OpenGL context the window is drawn with.
 void mark(float height);
-// The same for the whole logo, the tower and the name. Returns how far below its top the letters stand, for text beside it.
+// The same for the whole logo, the tower and the name. Returns how far below its top the letters stand, for text beside
+// it.
 float logo(float height);
 
 // The engine's icon on a window (and in macOS's Dock); a game with an assets/brand/icon.png of its own gets that one

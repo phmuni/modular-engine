@@ -25,10 +25,10 @@ struct SpringCollider {
 // descendants are simulated (the root is where the chain hangs from, e.g. the cape's top bone under the chest).
 struct SpringChain {
   std::string root;
-  float stiffness = 1.0f;          // how strongly each bone returns to its animated direction (0: none, a rope)
-  float drag = 0.4f;               // 0..1: how much of the velocity is lost each step (1: no swing at all)
-  glm::vec3 gravity{0, -1, 0};     // world direction times strength, as VRM: added to each step's motion times the step
-  float radius = 0.02f;            // the bones' own thickness against the colliders, in the model's units
+  float stiffness = 1.0f;      // how strongly each bone returns to its animated direction (0: none, a rope)
+  float drag = 0.4f;           // 0..1: how much of the velocity is lost each step (1: no swing at all)
+  glm::vec3 gravity{0, -1, 0}; // world direction times strength, as VRM: added to each step's motion times the step
+  float radius = 0.02f;        // the bones' own thickness against the colliders, in the model's units
   bool enabled = true;
 
   bool operator==(const SpringChain &other) const {

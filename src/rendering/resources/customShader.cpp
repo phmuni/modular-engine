@@ -255,11 +255,16 @@ bool shaderValueFits(const ShaderValue &value, ShaderParamType type) {
   if (std::holds_alternative<float>(value))
     return true;
   switch (type) {
-  case ShaderParamType::Float: return false;
-  case ShaderParamType::Vec2: return std::holds_alternative<glm::vec2>(value);
-  case ShaderParamType::Vec3: return std::holds_alternative<glm::vec3>(value);
-  case ShaderParamType::Vec4: return std::holds_alternative<glm::vec4>(value);
-  case ShaderParamType::Texture: break;
+  case ShaderParamType::Float:
+    return false;
+  case ShaderParamType::Vec2:
+    return std::holds_alternative<glm::vec2>(value);
+  case ShaderParamType::Vec3:
+    return std::holds_alternative<glm::vec3>(value);
+  case ShaderParamType::Vec4:
+    return std::holds_alternative<glm::vec4>(value);
+  case ShaderParamType::Texture:
+    break;
   }
   return false;
 }
@@ -267,11 +272,16 @@ bool shaderValueFits(const ShaderValue &value, ShaderParamType type) {
 ShaderValue shaderValueAs(const ShaderValue &value, ShaderParamType type) {
   const glm::vec4 v = shaderValueAsVec4(value);
   switch (type) {
-  case ShaderParamType::Float: return v.x;
-  case ShaderParamType::Vec2: return glm::vec2(v);
-  case ShaderParamType::Vec3: return glm::vec3(v);
-  case ShaderParamType::Vec4: return v;
-  case ShaderParamType::Texture: break;
+  case ShaderParamType::Float:
+    return v.x;
+  case ShaderParamType::Vec2:
+    return glm::vec2(v);
+  case ShaderParamType::Vec3:
+    return glm::vec3(v);
+  case ShaderParamType::Vec4:
+    return v;
+  case ShaderParamType::Texture:
+    break;
   }
   return value;
 }
