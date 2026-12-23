@@ -133,7 +133,7 @@ MeshData Mesh::parse(std::string filename) {
   data.boundsCenter = (boundsMin + boundsMax) * 0.5f;
   data.boundsMin = boundsMin;
   data.boundsMax = boundsMax;
-  buildCollisionGeometry(data);
+  buildCollisionGeometry(data, rest);
   for (const glm::vec3 &position : rest)
     data.boundsRadius = glm::max(data.boundsRadius, glm::length(position - data.boundsCenter));
   if (data.animation)
@@ -664,7 +664,7 @@ Mesh::~Mesh() {
   resetMesh();
 }
 
-void Mesh::buildCollisionGeometry(MeshData &data) {
+void Mesh::buildCollisionGeometry(MeshData &data, const std::vector<glm::vec3> &positions) {
   // Welds vertices that share a position, by their exact bits
   struct PositionHash {
     size_t operator()(const glm::vec3 &p) const {
@@ -675,13 +675,13 @@ void Mesh::buildCollisionGeometry(MeshData &data) {
     }
   };
   std::unordered_map<glm::vec3, uint32_t, PositionHash> welded;
-  welded.reserve(data.vertices.size());
-  std::vector<uint32_t> remap(data.vertices.size());
+  welded.reserve(positions.size());
+  std::vector<uint32_t> remap(positions.size());
   data.collisionVertices.clear();
-  for (size_t i = 0; i < data.vertices.size(); ++i) {
-    auto [it, added] = welded.try_emplace(data.vertices[i].position, static_cast<uint32_t>(data.collisionVertices.size()));
+  for (size_t i = 0; i < positions.size(); ++i) {
+    auto [it, added] = welded.try_emplace(positions[i], static_cast<uint32_t>(data.collisionVertices.size()));
     if (added)
-      data.collisionVertices.push_back(data.vertices[i].position);
+      data.collisionVertices.push_back(positions[i]);
     remap[i] = it->second;
   }
   data.collisionIndices.clear();

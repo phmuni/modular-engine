@@ -24,6 +24,10 @@ ModelQueries queriesOf(Engine &engine) {
   return ModelQueries(engine.getComponentManager(), engine.getSystemManager().getSystem<ResourceSystem>(),
                       engine.getSystemManager().getSystem<TransformSystem>());
 }
+
+const Mesh &meshOf(Engine &engine, Entity entity) {
+  return engine.getSystemManager().getSystem<ResourceSystem>().getMesh(engine.get<Model>(entity).meshHandle);
+}
 } // namespace
 
 TEST_CASE(model_queries_filtered_match_exhaustive) {
@@ -119,5 +123,33 @@ TEST_CASE(model_queries_filtered_match_exhaustive) {
     CHECK(blocked > sweeps / 5);
     CHECK(intersections > 50);
     std::printf("model queries: %d sweeps (%d blocked), %d intersecting pairs\n", sweeps, blocked, intersections);
+  });
+}
+
+// A piece that is not skinned (the knight's helmet, sword, shield and cape) is stored in its node's space: a query
+// meets it where the rest pose draws it, not at the model's origin
+TEST_CASE(model_queries_find_the_rigid_parts_of_an_animated_model_in_place) {
+  const GameEntity knight = engine.create("Knight", Desc(kKnight));
+  steps.until([&engine, knight]() { return !meshOf(engine, knight.id()).getCollisionIndices().empty(); },
+              "the knight's triangles", 300);
+  steps.step(1, [&engine, knight]() {
+    const Mesh &mesh = meshOf(engine, knight.id());
+    glm::vec3 low(1e9f), high(-1e9f);
+    for (const uint32_t index : mesh.getCollisionIndices()) {
+      low = glm::min(low, mesh.getCollisionVertices()[index]);
+      high = glm::max(high, mesh.getCollisionVertices()[index]);
+    }
+    CHECK_NEAR(glm::distance(low, mesh.getBoundsMin()), 0.0f, 1e-3f);
+    CHECK_NEAR(glm::distance(high, mesh.getBoundsMax()), 0.0f, 1e-3f);
+
+    const int helmet = mesh.findSubmesh("Knight_Helmet");
+    CHECK(helmet >= 0);
+    const auto onlyKnight = [knight](Entity entity) { return entity == knight.id(); };
+    const auto hit = queriesOf(engine).raycast(glm::vec3(0, 10, 0), glm::vec3(0, -1, 0), 20.0f, onlyKnight);
+    CHECK(hit.has_value());
+    if (hit) {
+      CHECK_EQ(hit->submesh, helmet);
+      CHECK(hit->point.y > mesh.getBoundsMax().y * 0.8f);
+    }
   });
 }
