@@ -255,9 +255,13 @@ public:
   // Feeds the performance overlay: the whole frame, and the part spent in update + render before the buffer swap
   void recordFrame(float frameSeconds, float workSeconds);
 
-private:
   // The fields of a Skybox's volumetric fog
   static void drawVolumetricFog(struct VolumetricFog &fog);
+  // A "..." button beside a path's field, which opens a file dialog and writes what was picked into `buf`
+  static void pickFileButton(const char *id, char *buf, int bufSize, SDL_Window *window,
+                             const SDL_DialogFileFilter *filters = nullptr, int nfilters = 0);
+
+private:
   bool m_showStats = false;
 
   // Selection: a set with a primary. Everything that changes it goes through these, which keep selectedEntity the
@@ -665,6 +669,15 @@ private:
   // In the Properties panel: the entity's parent, and saving it with its children as a prefab
   void renderParentAndPrefab(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   void renderPropertiesPanel(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  void renderEntityHeader(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  // The selected entity's components; true when one was removed, and the rest left for the next frame
+  bool renderComponentSections(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
+                               SDL_Window *window);
+  void renderAddComponentMenu(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
+                              SDL_Window *window);
+  void drawTransform(ComponentManager &componentManager);
+  void drawLight(Engine &engine, Entity entity, Light &light);
+  void drawAnimator(Engine &engine, Entity entity, struct Animator &animator);
 
   // --- Assets and linked prefabs (editor/editorAssets.cpp)
   AssetBrowser m_assets;
@@ -751,8 +764,6 @@ private:
   void renderPrefabLink(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
 
   static void fileDialogCallback(void *userdata, const char *const *filelist, int filter);
-  void pickFileButton(const char *id, char *buf, int bufSize, SDL_Window *window,
-                      const SDL_DialogFileFilter *filters = nullptr, int nfilters = 0);
 
   bool renderCameraInspector(Entity entity, SystemManager &systemManager, ComponentManager &componentManager,
                              ResourceSystem &resourceSystem, SDL_Window *window);
