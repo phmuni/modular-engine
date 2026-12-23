@@ -571,14 +571,9 @@ std::shared_ptr<MeshAnimation> Mesh::parseAnimation(std::string filename) {
   return animation;
 }
 
-bool Mesh::parseGLB(std::string filename, MeshData &data) {
-  std::string normalized = std::move(filename);
-  std::vector<uint8_t> fileData;
-  tinygltf3::Model model;
-  if (!openGltf(normalized, data.baseDir, fileData, model))
-    return false;
-  const tg3_model *gltf = model.get();
-
+namespace {
+// Decodes the images embedded in the file
+void readImages(const tg3_model *gltf, const std::string &normalized, MeshData &data) {
   // Images used as normal maps are processed as normals (BC5); metallic-roughness and occlusion images hold values,
   // not colors (Data: never compressed); the rest are colors
   std::vector<TextureKind> imageKinds(gltf->images_count, TextureKind::Color);
@@ -600,92 +595,200 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
   std::vector<std::future<DecodedImage>> decoding;
   for (uint32_t i = 0; i < gltf->images_count; ++i)
     decoding.push_back(std::async(std::launch::async, [&, i] {
-      return TextureProcessing::load(embeddedImageKey(normalized, i), normalized, imageKinds[i],
+      return TextureProcessing::load(Mesh::embeddedImageKey(normalized, i), normalized, imageKinds[i],
                                      [&] { return decodeImage(*gltf, gltf->images[i]); });
     }));
   data.images.resize(gltf->images_count);
   for (uint32_t i = 0; i < gltf->images_count; ++i)
     data.images[i] = decoding[i].get();
+}
 
-  data.materials.reserve(gltf->materials_count);
-  for (uint32_t i = 0; i < gltf->materials_count; ++i) {
-    const tg3_material &source = gltf->materials[i];
-    MtlMaterialData material;
-    material.name = toStdString(source.name);
-    material.diffuseColor = {static_cast<float>(source.pbr_metallic_roughness.base_color_factor[0]),
-                             static_cast<float>(source.pbr_metallic_roughness.base_color_factor[1]),
-                             static_cast<float>(source.pbr_metallic_roughness.base_color_factor[2])};
-    material.emissionColor = {static_cast<float>(source.emissive_factor[0]),
-                              static_cast<float>(source.emissive_factor[1]),
-                              static_cast<float>(source.emissive_factor[2])};
-    material.metallic = static_cast<float>(source.pbr_metallic_roughness.metallic_factor);
-    material.roughness = static_cast<float>(source.pbr_metallic_roughness.roughness_factor);
-    material.occlusionStrength = static_cast<float>(source.occlusion_texture.strength);
-    // KHR_materials_emissive_strength scales the emissive factor beyond 1 (the factor itself is clamped to 0-1)
-    if (const tg3_extension *strengthExt = findExtension(source.ext, "KHR_materials_emissive_strength"))
-      if (const tg3_value *value = findObjectValue(strengthExt->value, "emissiveStrength")) {
-        const float strength = value->type == TG3_VALUE_INT    ? static_cast<float>(value->int_val)
-                               : value->type == TG3_VALUE_REAL ? static_cast<float>(value->real_val)
-                                                               : 1.0f;
-        material.emissionStrength = strength;
-      }
-    const double *factor = source.pbr_metallic_roughness.base_color_factor;
-    material.baseColorFactor = {static_cast<float>(factor[0]), static_cast<float>(factor[1]),
-                                static_cast<float>(factor[2]), static_cast<float>(factor[3])};
-    if (tg3_str_equals_cstr(source.alpha_mode, "MASK"))
-      material.alphaMode = AlphaMode::Mask;
-    else if (tg3_str_equals_cstr(source.alpha_mode, "BLEND"))
-      material.alphaMode = AlphaMode::Blend;
-    material.alphaCutoff = static_cast<float>(source.alpha_cutoff);
-    material.doubleSided = source.double_sided != 0;
-    material.unlit = findExtension(source.ext, "KHR_materials_unlit") != nullptr;
-    // A texture is an embedded image of the file or, when there is none, a file next to it
-    auto bind = [&](int32_t textureIndex, int &image, std::string &path) {
-      if (textureIndex < 0 || textureIndex >= static_cast<int32_t>(gltf->textures_count))
-        return;
-      const tg3_texture &texture = gltf->textures[textureIndex];
-      if (texture.source >= 0 && texture.source < static_cast<int32_t>(data.images.size()) &&
-          !data.images[texture.source].empty())
-        image = texture.source;
-      else
-        path = textureFileUri(*gltf, textureIndex);
-    };
-    bind(source.pbr_metallic_roughness.base_color_texture.index, material.diffuseImage, material.diffuseTexPath);
-    bind(source.normal_texture.index, material.normalImage, material.normalTexPath);
-    bind(source.emissive_texture.index, material.emissionImage, material.emissionTexPath);
-    bind(source.pbr_metallic_roughness.metallic_roughness_texture.index, material.metallicRoughnessImage,
-         material.metallicRoughnessTexPath);
-    bind(source.occlusion_texture.index, material.occlusionImage, material.occlusionTexPath);
+MtlMaterialData readMaterial(const tg3_model *gltf, const tg3_material &source,
+                             const std::vector<DecodedImage> &images) {
+  MtlMaterialData material;
+  material.name = toStdString(source.name);
+  material.diffuseColor = {static_cast<float>(source.pbr_metallic_roughness.base_color_factor[0]),
+                           static_cast<float>(source.pbr_metallic_roughness.base_color_factor[1]),
+                           static_cast<float>(source.pbr_metallic_roughness.base_color_factor[2])};
+  material.emissionColor = {static_cast<float>(source.emissive_factor[0]),
+                            static_cast<float>(source.emissive_factor[1]),
+                            static_cast<float>(source.emissive_factor[2])};
+  material.metallic = static_cast<float>(source.pbr_metallic_roughness.metallic_factor);
+  material.roughness = static_cast<float>(source.pbr_metallic_roughness.roughness_factor);
+  material.occlusionStrength = static_cast<float>(source.occlusion_texture.strength);
+  // KHR_materials_emissive_strength scales the emissive factor beyond 1 (the factor itself is clamped to 0-1)
+  if (const tg3_extension *strengthExt = findExtension(source.ext, "KHR_materials_emissive_strength"))
+    if (const tg3_value *value = findObjectValue(strengthExt->value, "emissiveStrength")) {
+      const float strength = value->type == TG3_VALUE_INT    ? static_cast<float>(value->int_val)
+                             : value->type == TG3_VALUE_REAL ? static_cast<float>(value->real_val)
+                                                             : 1.0f;
+      material.emissionStrength = strength;
+    }
+  const double *factor = source.pbr_metallic_roughness.base_color_factor;
+  material.baseColorFactor = {static_cast<float>(factor[0]), static_cast<float>(factor[1]),
+                              static_cast<float>(factor[2]), static_cast<float>(factor[3])};
+  if (tg3_str_equals_cstr(source.alpha_mode, "MASK"))
+    material.alphaMode = AlphaMode::Mask;
+  else if (tg3_str_equals_cstr(source.alpha_mode, "BLEND"))
+    material.alphaMode = AlphaMode::Blend;
+  material.alphaCutoff = static_cast<float>(source.alpha_cutoff);
+  material.doubleSided = source.double_sided != 0;
+  material.unlit = findExtension(source.ext, "KHR_materials_unlit") != nullptr;
+  // A texture is an embedded image of the file or, when there is none, a file next to it
+  auto bind = [&](int32_t textureIndex, int &image, std::string &path) {
+    if (textureIndex < 0 || textureIndex >= static_cast<int32_t>(gltf->textures_count))
+      return;
+    const tg3_texture &texture = gltf->textures[textureIndex];
+    if (texture.source >= 0 && texture.source < static_cast<int32_t>(images.size()) && !images[texture.source].empty())
+      image = texture.source;
+    else
+      path = textureFileUri(*gltf, textureIndex);
+  };
+  bind(source.pbr_metallic_roughness.base_color_texture.index, material.diffuseImage, material.diffuseTexPath);
+  bind(source.normal_texture.index, material.normalImage, material.normalTexPath);
+  bind(source.emissive_texture.index, material.emissionImage, material.emissionTexPath);
+  bind(source.pbr_metallic_roughness.metallic_roughness_texture.index, material.metallicRoughnessImage,
+       material.metallicRoughnessTexPath);
+  bind(source.occlusion_texture.index, material.occlusionImage, material.occlusionTexPath);
+  return material;
+}
 
-    data.materials.push_back(std::move(material));
+// The geometry of the file: walks the nodes of its scene, adding each primitive's vertices to the mesh data and its
+// triangles to a part of its own
+class GeometryReader {
+public:
+  GeometryReader(const tg3_model *gltf, MeshData &data)
+      : gltf(gltf), data(data), vertices(data.vertices), rigidJoint(gltf->nodes_count, -1),
+        visited(gltf->nodes_count, 0) {
+    // Animated models (skins or animations): the node tree becomes a skeleton, and vertices stay in the space of the
+    // joints that move them instead of being placed once
+    if (gltf->skins_count > 0 || gltf->animations_count > 0)
+      animation = readAnimation(gltf, skinJointOffset);
+    vertices.reserve(4096);
+    data.indices.reserve(4096);
   }
 
-  // Animated models (skins or animations): the node tree becomes a skeleton, and vertices stay in the space of the
-  // joints that move them instead of being placed once
-  const bool animated = gltf->skins_count > 0 || gltf->animations_count > 0;
-  std::vector<int> rigidJoint(gltf->nodes_count, -1); // the joint a node's unskinned parts follow
+  // The parts, their indices still to be laid out
+  std::vector<PendingPart> read() {
+    readScene();
+    if (animation) {
+      // The rest pose, for bounds, picking and entities without an Animator
+      restPose(*animation);
+      data.animation = animation;
+    }
+    return std::move(parts);
+  }
+
+private:
+  const tg3_model *gltf;
+  MeshData &data;
+  std::vector<Vertex> &vertices;
+  std::shared_ptr<MeshAnimation> animation; // null for a static model
   std::vector<int> skinJointOffset;
-  const std::shared_ptr<MeshAnimation> animation = animated ? readAnimation(gltf, skinJointOffset) : nullptr;
+  std::vector<int> rigidJoint; // the joint a node's unskinned parts follow
+  std::vector<PendingPart> parts;
+  // Each node is visited once (glTF gives a node one parent at most): a file whose nodes are their own ancestors, or
+  // share children level after level, would otherwise loop forever or take exponential time. Depth first, parents
+  // before children and children in order, with a stack of its own so a deep tree cannot overflow the thread's.
+  std::vector<char> visited;
+  std::vector<std::pair<int32_t, glm::mat4>> pending;
+
+  void readScene() {
+    if (gltf->scenes_count > 0) {
+      int32_t sceneIndex = gltf->default_scene >= 0 ? gltf->default_scene : 0;
+      if (sceneIndex >= 0 && sceneIndex < static_cast<int32_t>(gltf->scenes_count)) {
+        const tg3_scene &scene = gltf->scenes[sceneIndex];
+        for (uint32_t i = 0; i < scene.nodes_count; ++i) {
+          int32_t nodeIndex = scene.nodes ? scene.nodes[i] : -1;
+          if (nodeIndex >= 0)
+            traverseNode(nodeIndex, glm::mat4(1.0f));
+        }
+      }
+    } else {
+      std::vector<bool> childReferenced(gltf->nodes_count, false);
+      for (uint32_t i = 0; i < gltf->nodes_count; ++i) {
+        const tg3_node &node = gltf->nodes[i];
+        for (uint32_t c = 0; c < node.children_count; ++c) {
+          int32_t childIndex = node.children ? node.children[c] : -1;
+          if (childIndex >= 0 && childIndex < static_cast<int32_t>(gltf->nodes_count))
+            childReferenced[static_cast<size_t>(childIndex)] = true;
+        }
+      }
+      bool traversedRoot = false;
+      for (uint32_t i = 0; i < gltf->nodes_count; ++i) {
+        if (!childReferenced[i]) {
+          traverseNode(static_cast<int32_t>(i), glm::mat4(1.0f));
+          traversedRoot = true;
+        }
+      }
+      if (!traversedRoot) {
+        for (uint32_t i = 0; i < gltf->nodes_count; ++i)
+          traverseNode(static_cast<int32_t>(i), glm::mat4(1.0f));
+      }
+    }
+  }
+
+  void traverseNode(int32_t nodeIndex, const glm::mat4 &rootMatrix) {
+    if (nodeIndex < 0 || nodeIndex >= static_cast<int32_t>(gltf->nodes_count))
+      return;
+    pending.emplace_back(nodeIndex, rootMatrix);
+    while (!pending.empty()) {
+      const auto [next, parentMatrix] = pending.back();
+      pending.pop_back();
+      visitNode(next, parentMatrix);
+    }
+  }
+
+  void visitNode(int32_t nodeIndex, const glm::mat4 &parentMatrix) {
+    if (visited[nodeIndex]) {
+      LOG_W("[Mesh] GLB node %d is reached more than once (a loop or a shared child); drawn once", nodeIndex);
+      return;
+    }
+    visited[nodeIndex] = 1;
+
+    const tg3_node &node = gltf->nodes[nodeIndex];
+    glm::mat4 worldMatrix = parentMatrix * composeNodeTransform(node);
+
+    if (node.mesh >= 0 && node.mesh < static_cast<int32_t>(gltf->meshes_count)) {
+      const tg3_mesh &mesh = gltf->meshes[node.mesh];
+      // Part names: the node's name, else the mesh's, plus the primitive index when the mesh has several
+      std::string name = toStdString(node.name);
+      if (name.empty())
+        name = toStdString(mesh.name);
+      if (name.empty())
+        name = "node " + std::to_string(nodeIndex);
+      // Animated models keep vertices where their joints are: a skin's in the mesh's space (glTF ignores a skinned
+      // mesh node's transform), an unskinned part in its node's, which it follows as a joint
+      const bool skinned = animation && node.skin >= 0 && node.skin < static_cast<int32_t>(gltf->skins_count);
+      const int rigid = animation && !skinned ? jointForNode(nodeIndex) : -1;
+      const glm::mat4 placement = animation ? glm::mat4(1.0f) : worldMatrix;
+      for (uint32_t primitiveIndex = 0; primitiveIndex < mesh.primitives_count; ++primitiveIndex) {
+        std::string partName = mesh.primitives_count > 1 ? name + "/" + std::to_string(primitiveIndex) : name;
+        appendPrimitive(mesh.primitives[primitiveIndex], placement, std::move(partName), skinned ? node.skin : -1,
+                        rigid);
+      }
+    }
+
+    for (uint32_t c = node.children_count; c-- > 0;) { // reversed: the first child comes off the stack first
+      const int32_t childIndex = node.children ? node.children[c] : -1;
+      if (childIndex >= 0 && childIndex < static_cast<int32_t>(gltf->nodes_count))
+        pending.emplace_back(childIndex, worldMatrix);
+    }
+  }
+
   // An unskinned mesh node of an animated model becomes a joint of its own
-  auto jointForNode = [&](int32_t nodeIndex) {
+  int jointForNode(int32_t nodeIndex) {
     if (rigidJoint[nodeIndex] < 0) {
       rigidJoint[nodeIndex] = static_cast<int>(animation->skeleton.jointNodes.size());
       animation->skeleton.jointNodes.push_back(nodeIndex);
       animation->skeleton.inverseBind.push_back(glm::mat4(1.0f));
     }
     return rigidJoint[nodeIndex];
-  };
-
-  std::vector<Vertex> &vertices = data.vertices;
-  std::vector<uint32_t> &indices = data.indices;
-  vertices.reserve(4096);
-  indices.reserve(4096);
-
-  std::vector<PendingPart> parts;
+  }
 
   // skinIndex >= 0: skinned by that skin; else rigidJointIndex >= 0: follows that joint; both -1: a static model
-  auto appendPrimitive = [&](const tg3_primitive &primitive, const glm::mat4 &worldMatrix, std::string name,
-                             int skinIndex, int rigidJointIndex) {
+  void appendPrimitive(const tg3_primitive &primitive, const glm::mat4 &worldMatrix, std::string name, int skinIndex,
+                       int rigidJointIndex) {
     const tg3_accessor *positionAccessor = findAccessor(*gltf, primitive, "POSITION");
     if (!positionAccessor) {
       LOG_W("[Mesh] GLB primitive missing POSITION attribute");
@@ -741,27 +844,8 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
 
       vertices.push_back(vertex);
 
-      if (animation) {
-        VertexSkin skin;
-        if (skinIndex >= 0 && joints.valid() && weights.valid()) {
-          skin.joints = joints.read<4>(i);
-          skin.weights = weights.read<4>(i);
-          // A joint the skin does not have moves nothing
-          const float skinJoints = static_cast<float>(gltf->skins[skinIndex].joints_count);
-          for (int k = 0; k < 4; ++k)
-            if (!(skin.joints[k] >= 0.0f && skin.joints[k] < skinJoints)) {
-              skin.joints[k] = 0.0f;
-              skin.weights[k] = 0.0f;
-            }
-          skin.joints += glm::vec4(static_cast<float>(skinJointOffset[skinIndex]));
-          const float total = skin.weights.x + skin.weights.y + skin.weights.z + skin.weights.w;
-          skin.weights = total > 0.0f ? skin.weights / total : glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
-        } else {
-          skin.joints = glm::vec4(static_cast<float>(std::max(rigidJointIndex, 0)), 0.0f, 0.0f, 0.0f);
-          skin.weights = glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
-        }
-        data.skin.push_back(skin);
-      }
+      if (animation)
+        data.skin.push_back(readSkin(joints, weights, i, skinIndex, rigidJointIndex));
     }
 
     std::vector<uint32_t> primitiveIndices;
@@ -785,15 +869,51 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
     PendingPart part;
     part.name = std::move(name);
     part.materialIndex = primitive.material;
+    const size_t droppedTriangles =
+        appendTriangles(primitive, primitiveIndices, primitiveBaseVertex, vertexCount, part.indices);
+    if (droppedTriangles > 0)
+      LOG_W("[Mesh] GLB primitive '%s' had %zu triangles with indices past its %zu vertices; they were dropped",
+            part.name.c_str(), droppedTriangles, vertexCount);
+    if (!part.indices.empty())
+      parts.push_back(std::move(part));
+  }
+
+  // The joints that move vertex i and how much each one does
+  VertexSkin readSkin(const AccessorView &joints, const AccessorView &weights, size_t i, int skinIndex,
+                      int rigidJointIndex) const {
+    VertexSkin skin;
+    if (skinIndex >= 0 && joints.valid() && weights.valid()) {
+      skin.joints = joints.read<4>(i);
+      skin.weights = weights.read<4>(i);
+      // A joint the skin does not have moves nothing
+      const float skinJoints = static_cast<float>(gltf->skins[skinIndex].joints_count);
+      for (int k = 0; k < 4; ++k)
+        if (!(skin.joints[k] >= 0.0f && skin.joints[k] < skinJoints)) {
+          skin.joints[k] = 0.0f;
+          skin.weights[k] = 0.0f;
+        }
+      skin.joints += glm::vec4(static_cast<float>(skinJointOffset[skinIndex]));
+      const float total = skin.weights.x + skin.weights.y + skin.weights.z + skin.weights.w;
+      skin.weights = total > 0.0f ? skin.weights / total : glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
+    } else {
+      skin.joints = glm::vec4(static_cast<float>(std::max(rigidJointIndex, 0)), 0.0f, 0.0f, 0.0f);
+      skin.weights = glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
+    }
+    return skin;
+  }
+
+  // Adds the primitive's triangles to `out`; returns how many were dropped for naming vertices it does not have
+  static size_t appendTriangles(const tg3_primitive &primitive, const std::vector<uint32_t> &primitiveIndices,
+                                size_t primitiveBaseVertex, size_t vertexCount, std::vector<uint32_t> &out) {
     size_t droppedTriangles = 0;
     auto emitTriangle = [&](uint32_t a, uint32_t b, uint32_t c) {
       if (a >= vertexCount || b >= vertexCount || c >= vertexCount) {
         ++droppedTriangles;
         return;
       }
-      part.indices.push_back(static_cast<uint32_t>(primitiveBaseVertex) + a);
-      part.indices.push_back(static_cast<uint32_t>(primitiveBaseVertex) + b);
-      part.indices.push_back(static_cast<uint32_t>(primitiveBaseVertex) + c);
+      out.push_back(static_cast<uint32_t>(primitiveBaseVertex) + a);
+      out.push_back(static_cast<uint32_t>(primitiveBaseVertex) + b);
+      out.push_back(static_cast<uint32_t>(primitiveBaseVertex) + c);
     };
 
     int32_t mode = primitive.mode >= 0 ? primitive.mode : TG3_MODE_TRIANGLES;
@@ -818,113 +938,14 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
       LOG_W("[Mesh] Unsupported GLB primitive mode %d", mode);
       break;
     }
-
-    if (droppedTriangles > 0)
-      LOG_W("[Mesh] GLB primitive '%s' had %zu triangles with indices past its %zu vertices; they were dropped",
-            part.name.c_str(), droppedTriangles, vertexCount);
-    if (!part.indices.empty())
-      parts.push_back(std::move(part));
-  };
-
-  std::vector<bool> childReferenced(gltf->nodes_count, false);
-  for (uint32_t i = 0; i < gltf->nodes_count; ++i) {
-    const tg3_node &node = gltf->nodes[i];
-    for (uint32_t c = 0; c < node.children_count; ++c) {
-      int32_t childIndex = node.children ? node.children[c] : -1;
-      if (childIndex >= 0 && childIndex < static_cast<int32_t>(gltf->nodes_count))
-        childReferenced[static_cast<size_t>(childIndex)] = true;
-    }
+    return droppedTriangles;
   }
+};
 
-  // Each node is visited once (glTF gives a node one parent at most): a file whose nodes are their own ancestors, or
-  // share children level after level, would otherwise loop forever or take exponential time. Depth first, parents
-  // before children and children in order, with a stack of its own so a deep tree cannot overflow the thread's.
-  std::vector<char> visited(gltf->nodes_count, 0);
-  std::vector<std::pair<int32_t, glm::mat4>> pending;
-  auto visitNode = [&](int32_t nodeIndex, const glm::mat4 &parentMatrix) {
-    if (visited[nodeIndex]) {
-      LOG_W("[Mesh] GLB node %d is reached more than once (a loop or a shared child); drawn once", nodeIndex);
-      return;
-    }
-    visited[nodeIndex] = 1;
-
-    const tg3_node &node = gltf->nodes[nodeIndex];
-    glm::mat4 worldMatrix = parentMatrix * composeNodeTransform(node);
-
-    if (node.mesh >= 0 && node.mesh < static_cast<int32_t>(gltf->meshes_count)) {
-      const tg3_mesh &mesh = gltf->meshes[node.mesh];
-      // Part names: the node's name, else the mesh's, plus the primitive index when the mesh has several
-      std::string name = toStdString(node.name);
-      if (name.empty())
-        name = toStdString(mesh.name);
-      if (name.empty())
-        name = "node " + std::to_string(nodeIndex);
-      // Animated models keep vertices where their joints are: a skin's in the mesh's space (glTF ignores a skinned
-      // mesh node's transform), an unskinned part in its node's, which it follows as a joint
-      const bool skinned = animation && node.skin >= 0 && node.skin < static_cast<int32_t>(gltf->skins_count);
-      const int rigid = animation && !skinned ? jointForNode(nodeIndex) : -1;
-      const glm::mat4 placement = animation ? glm::mat4(1.0f) : worldMatrix;
-      for (uint32_t primitiveIndex = 0; primitiveIndex < mesh.primitives_count; ++primitiveIndex) {
-        std::string partName = mesh.primitives_count > 1 ? name + "/" + std::to_string(primitiveIndex) : name;
-        appendPrimitive(mesh.primitives[primitiveIndex], placement, std::move(partName), skinned ? node.skin : -1,
-                        rigid);
-      }
-    }
-
-    for (uint32_t c = node.children_count; c-- > 0;) { // reversed: the first child comes off the stack first
-      const int32_t childIndex = node.children ? node.children[c] : -1;
-      if (childIndex >= 0 && childIndex < static_cast<int32_t>(gltf->nodes_count))
-        pending.emplace_back(childIndex, worldMatrix);
-    }
-  };
-  auto traverseNode = [&](int32_t nodeIndex, const glm::mat4 &rootMatrix) {
-    if (nodeIndex < 0 || nodeIndex >= static_cast<int32_t>(gltf->nodes_count))
-      return;
-    pending.emplace_back(nodeIndex, rootMatrix);
-    while (!pending.empty()) {
-      const auto [next, parentMatrix] = pending.back();
-      pending.pop_back();
-      visitNode(next, parentMatrix);
-    }
-  };
-
-  if (gltf->scenes_count > 0) {
-    int32_t sceneIndex = gltf->default_scene >= 0 ? gltf->default_scene : 0;
-    if (sceneIndex >= 0 && sceneIndex < static_cast<int32_t>(gltf->scenes_count)) {
-      const tg3_scene &scene = gltf->scenes[sceneIndex];
-      for (uint32_t i = 0; i < scene.nodes_count; ++i) {
-        int32_t nodeIndex = scene.nodes ? scene.nodes[i] : -1;
-        if (nodeIndex >= 0)
-          traverseNode(nodeIndex, glm::mat4(1.0f));
-      }
-    }
-  } else {
-    bool traversedRoot = false;
-    for (uint32_t i = 0; i < gltf->nodes_count; ++i) {
-      if (!childReferenced[i]) {
-        traverseNode(static_cast<int32_t>(i), glm::mat4(1.0f));
-        traversedRoot = true;
-      }
-    }
-    if (!traversedRoot) {
-      for (uint32_t i = 0; i < gltf->nodes_count; ++i)
-        traverseNode(static_cast<int32_t>(i), glm::mat4(1.0f));
-    }
-  }
-
-  layoutParts(parts, data);
-
-  if (animation) {
-    // The rest pose, for bounds, picking and entities without an Animator
-    restPose(*animation);
-    data.animation = animation;
-  }
-
-  if (vertices.empty() || indices.empty()) {
-    LOG_W("[Mesh] GLB produced no drawable geometry: %s", normalized.c_str());
-    return false;
-  }
-
+// Vertices without a normal get the average of their triangles' normals
+void generateMissingNormals(MeshData &data) {
+  std::vector<Vertex> &vertices = data.vertices;
+  const std::vector<uint32_t> &indices = data.indices;
   bool needsGeneratedNormals = false;
   for (const auto &vertex : vertices) {
     if (glm::dot(vertex.normal, vertex.normal) == 0.0f) {
@@ -932,45 +953,68 @@ bool Mesh::parseGLB(std::string filename, MeshData &data) {
       break;
     }
   }
+  if (!needsGeneratedNormals)
+    return;
 
-  if (needsGeneratedNormals) {
-    std::vector<glm::vec3> accumulatedNormals(vertices.size(), glm::vec3(0.0f));
-    for (size_t i = 0; i + 2 < indices.size(); i += 3) {
-      uint32_t ia = indices[i];
-      uint32_t ib = indices[i + 1];
-      uint32_t ic = indices[i + 2];
-      if (ia >= vertices.size() || ib >= vertices.size() || ic >= vertices.size())
-        continue;
+  std::vector<glm::vec3> accumulatedNormals(vertices.size(), glm::vec3(0.0f));
+  for (size_t i = 0; i + 2 < indices.size(); i += 3) {
+    uint32_t ia = indices[i];
+    uint32_t ib = indices[i + 1];
+    uint32_t ic = indices[i + 2];
+    if (ia >= vertices.size() || ib >= vertices.size() || ic >= vertices.size())
+      continue;
 
-      const Vertex &a = vertices[ia];
-      const Vertex &b = vertices[ib];
-      const Vertex &c = vertices[ic];
-      glm::vec3 faceNormal = glm::cross(b.position - a.position, c.position - a.position);
-      float length = glm::length(faceNormal);
-      if (length <= 0.0f)
-        continue;
+    const Vertex &a = vertices[ia];
+    const Vertex &b = vertices[ib];
+    const Vertex &c = vertices[ic];
+    glm::vec3 faceNormal = glm::cross(b.position - a.position, c.position - a.position);
+    float length = glm::length(faceNormal);
+    if (length <= 0.0f)
+      continue;
 
-      faceNormal /= length;
-      if (glm::dot(a.normal, a.normal) == 0.0f)
-        accumulatedNormals[ia] += faceNormal;
-      if (glm::dot(b.normal, b.normal) == 0.0f)
-        accumulatedNormals[ib] += faceNormal;
-      if (glm::dot(c.normal, c.normal) == 0.0f)
-        accumulatedNormals[ic] += faceNormal;
-    }
-
-    for (size_t i = 0; i < vertices.size(); ++i) {
-      if (glm::dot(vertices[i].normal, vertices[i].normal) > 0.0f)
-        continue;
-
-      float length = glm::length(accumulatedNormals[i]);
-      if (length > 0.0f)
-        vertices[i].normal = accumulatedNormals[i] / length;
-      else
-        vertices[i].normal = glm::vec3(0.0f, 1.0f, 0.0f);
-    }
+    faceNormal /= length;
+    if (glm::dot(a.normal, a.normal) == 0.0f)
+      accumulatedNormals[ia] += faceNormal;
+    if (glm::dot(b.normal, b.normal) == 0.0f)
+      accumulatedNormals[ib] += faceNormal;
+    if (glm::dot(c.normal, c.normal) == 0.0f)
+      accumulatedNormals[ic] += faceNormal;
   }
 
+  for (size_t i = 0; i < vertices.size(); ++i) {
+    if (glm::dot(vertices[i].normal, vertices[i].normal) > 0.0f)
+      continue;
+
+    float length = glm::length(accumulatedNormals[i]);
+    if (length > 0.0f)
+      vertices[i].normal = accumulatedNormals[i] / length;
+    else
+      vertices[i].normal = glm::vec3(0.0f, 1.0f, 0.0f);
+  }
+}
+} // namespace
+
+bool Mesh::parseGLB(std::string filename, MeshData &data) {
+  std::string normalized = std::move(filename);
+  std::vector<uint8_t> fileData;
+  tinygltf3::Model model;
+  if (!openGltf(normalized, data.baseDir, fileData, model))
+    return false;
+  const tg3_model *gltf = model.get();
+
+  readImages(gltf, normalized, data);
+  data.materials.reserve(gltf->materials_count);
+  for (uint32_t i = 0; i < gltf->materials_count; ++i)
+    data.materials.push_back(readMaterial(gltf, gltf->materials[i], data.images));
+  std::vector<PendingPart> parts = GeometryReader(gltf, data).read();
+  layoutParts(parts, data);
+
+  if (data.vertices.empty() || data.indices.empty()) {
+    LOG_W("[Mesh] GLB produced no drawable geometry: %s", normalized.c_str());
+    return false;
+  }
+
+  generateMissingNormals(data);
   generateTangents(data);
   return true;
 }
