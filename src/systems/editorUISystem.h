@@ -742,6 +742,7 @@ private:
     int part = -1;
     std::vector<TextureSet> sets;
   } m_textureSetPicker;
+  AssetHistory::Step materialStep(ResourceSystem &resourceSystem, const std::string &file) const;
   void applyTextureSetToPart(Engine &engine, Entity entity, int part, const TextureSet &set);
   void renderTextureSetPicker(Engine &engine);
   std::string m_deletingArea;  // deleteArea: goes from the scene's list once its unload goes ahead
@@ -769,6 +770,7 @@ private:
   bool renderCameraInspector(Entity entity, SystemManager &systemManager, ComponentManager &componentManager,
                              ResourceSystem &resourceSystem, SDL_Window *window);
   bool renderParticleInspector(Entity entity, ComponentManager &componentManager);
+  struct ModelInspector; // modelInspector.cpp
   bool renderModelInspector(Engine &engine, Entity entity, ComponentManager &componentManager,
                             ResourceSystem &resourceSystem, RenderSystem &renderSystem, SDL_Window *window);
   // Inline rename in Scene Explorer (Enter or right-click > Rename)

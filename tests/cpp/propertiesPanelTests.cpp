@@ -26,16 +26,14 @@
 #include "components/terrain.h"
 #include "components/trail.h"
 #include "components/transform.h"
+#include "editorWidgets.h"
 #include "foundation/core/engine.h"
 #include "foundation/ecs/componentManager.h"
 #include "systems/editorUISystem.h"
 #include "systems/stateSystem.h"
 #include "testing.h"
 
-#include <cstring>
 #include <functional>
-#include <imgui/imgui.h>
-#include <imgui/imgui_internal.h>
 #include <memory>
 #include <string>
 #include <vector>
@@ -49,7 +47,7 @@ constexpr size_t kSections = 25;
 
 struct Section {
   std::string name;
-  std::vector<const char *> button; // the ids from the panel's window down to the button
+  testing::widgets::Path button;
   std::function<bool()> present;
 };
 
@@ -57,22 +55,7 @@ template <typename T> void addSection(std::vector<Section> &sections, Engine &en
   auto &components = engine.getComponentManager();
   if (!components.has<T>(entity))
     components.addInPlace<T>(entity);
-  sections.push_back({id, {id}, [&components, entity] { return components.has<T>(entity); }});
-}
-
-// Presses a button of the panel, wherever it is scrolled to; ImGui does it in the next frame
-void press(const std::vector<const char *> &path) {
-  ImGuiWindow *panel = nullptr;
-  for (ImGuiWindow *window : ImGui::GetCurrentContext()->Windows)
-    if (std::strstr(window->Name, "PropertiesScroll"))
-      panel = window;
-  CHECK(panel != nullptr);
-  if (!panel)
-    return;
-  ImGuiID id = panel->ID;
-  for (const char *part : path)
-    id = ImHashStr(part, 0, id);
-  ImGui::ActivateItemByID(id);
+  sections.push_back({id, {std::string(id)}, [&components, entity] { return components.has<T>(entity); }});
 }
 } // namespace
 
@@ -110,7 +93,7 @@ TEST_CASE(properties_panel_draws_and_removes_each_component) {
     addSection<Terrain>(all, engine, *entity, "Remove##terrain");
     addSection<LightProbeVolume>(all, engine, *entity, "Remove##lightvolume");
     addSection<PanelProbe>(all, engine, *entity, "Remove");
-    all.back().button = {"PanelProbe", "Remove"}; // a registered component's fields are under its name
+    all.back().button = {std::string("PanelProbe"), std::string("Remove")}; // a registered component's fields are under its name
     CHECK_EQ(all.size(), kSections);
     if (!components.has<Transform>(*entity))
       components.addInPlace<Transform>(*entity);
@@ -123,7 +106,7 @@ TEST_CASE(properties_panel_draws_and_removes_each_component) {
   for (size_t i = 0; i < kSections; i++) {
     steps.step(i == 0 ? 5 : 1, [sections, i] {
       CHECK((*sections)[i].present());
-      press((*sections)[i].button);
+      testing::widgets::press("PropertiesScroll", (*sections)[i].button);
     });
     steps.step(3, [sections, i] {
       for (size_t other = 0; other < sections->size(); other++)

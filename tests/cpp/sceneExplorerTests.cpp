@@ -2,6 +2,7 @@
 // loaded, what the game created, and the flat list of a search. Each is pressed by its place in the tree, so a row that
 // is missing or under another fails. Set KEEP_TEST_SCREENSHOT to a path without extension to look at them.
 
+#include "editorWidgets.h"
 #include "foundation/core/engine.h"
 #include "systems/editorUISystem.h"
 #include "systems/sceneSerializer.h"
@@ -9,46 +10,28 @@
 #include "testing.h"
 
 #include <cstdlib>
-#include <cstring>
 #include <fstream>
 #include <functional>
-#include <imgui/imgui.h>
-#include <imgui/imgui_internal.h>
 #include <string>
-#include <vector>
+
+using testing::widgets::opened;
+using testing::widgets::Path;
+using testing::widgets::press;
 
 namespace {
-using Path = std::vector<std::string>; // the rows from the list's window down to one
+const char *kList = "/Hierarchy";
 
 std::string writeScene(const std::string &path, const std::string &body) {
   std::ofstream(path) << "{\"format\":\"keep-scene\",\"version\":3," << body << "}";
   return path;
 }
 
-ImGuiWindow *listWindow() {
-  ImGuiWindow *list = nullptr;
-  for (ImGuiWindow *window : ImGui::GetCurrentContext()->Windows)
-    if (std::strstr(window->Name, "/Hierarchy"))
-      list = window;
-  CHECK(list != nullptr);
-  return list;
-}
-
-ImGuiID rowId(const Path &path) {
-  ImGuiWindow *list = listWindow();
-  ImGuiID id = list ? list->ID : 0;
-  for (const std::string &row : path)
-    id = ImHashStr(row.c_str(), 0, id);
-  return id;
-}
-
 // Opens or closes a row of the tree, which ImGui does in the next frame, and checks that it did
 void toggle(testing::Steps &steps, const std::function<Path()> &path, bool opens) {
-  steps.step(1, [path] { ImGui::ActivateItemByID(rowId(path())); });
+  steps.step(1, [path] { press(kList, path()); });
   steps.step(3, [path, opens] {
-    ImGuiWindow *list = listWindow();
-    if (list && list->StateStorage.GetInt(rowId(path()), -1) != (opens ? 1 : 0))
-      testing::fail(__FILE__, __LINE__, path().back() + " was not " + (opens ? "opened" : "closed"));
+    if (opened(kList, path()) != (opens ? 1 : 0))
+      testing::fail(__FILE__, __LINE__, std::get<std::string>(path().back()) + " was not " + (opens ? "opened" : "closed"));
   });
 }
 
@@ -139,23 +122,21 @@ TEST_CASE(scene_explorer_draws_every_kind_of_row_in_its_place) {
   });
   steps.step(3, [&engine, scene, tree, level] {
     CHECK(engine.isSceneDirty(level)); // its row now says so, and what was closed in it stays closed
-    if (ImGuiWindow *list = listWindow()) {
-      CHECK_EQ(list->StateStorage.GetInt(rowId({scene(), "Table" + tree("Table")}), -1), 1);
-      CHECK_EQ(list->StateStorage.GetInt(rowId({scene(), "Environment##sceneEnv"}), -1), 0);
-    }
+    CHECK_EQ(opened(kList, {scene(), "Table" + tree("Table")}), 1);
+    CHECK_EQ(opened(kList, {scene(), "Environment##sceneEnv"}), 0);
   });
 
   // An area that is not loaded is a row of its own kind; choosing it lets go of the entities
   steps.step(1, [&editor, scene] {
     CHECK_EQ(editor.selection().size(), size_t(1));
-    ImGui::ActivateItemByID(rowId({scene(), "   Area: unloaded   distance   [unloaded]###area1"}));
+    press(kList, {scene(), "   Area: unloaded   distance   [unloaded]###area1"});
   });
   steps.step(3, [&editor] { CHECK(editor.selection().empty()); });
 
   // A search is a flat list: its rows are the window's own
   steps.step(0, [&editor] { editor.setSceneFilter("part"); });
   screenshot(steps, engine, "-search");
-  steps.step(3, [&engine] { ImGui::ActivateItemByID(rowId({"##flat" + std::to_string(engine.findEntity("ScriptPart"))})); });
+  steps.step(3, [&engine] { press(kList, {"##flat" + std::to_string(engine.findEntity("ScriptPart"))}); });
   steps.step(3, [&engine, &editor] {
     CHECK_EQ(editor.selection().size(), size_t(1));
     CHECK_EQ(editor.selectedEntity, engine.findEntity("ScriptPart"));
