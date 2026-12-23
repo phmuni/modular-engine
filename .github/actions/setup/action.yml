@@ -1,0 +1,78 @@
+# What a runner needs besides its compiler to build the engine, and with `tests` to run it: no runner has a GPU, so
+# Vulkan is there Mesa's software driver (lavapipe). Shared by the workflows.
+name: Set up the engine's build
+inputs:
+  tests:
+    description: Also what running the engine takes (Linux and Windows)
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    # The dependencies CMake downloads (SDL, RmlUi, Jolt, glslang...), for the engine and the test game
+    - uses: actions/cache@v4
+      with:
+        path: .cpm-cache
+        key: cpm-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'cmake/vulkan.cmake') }}
+
+    - name: Linux packages (what SDL needs for windows, input and sound)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libegl-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev \
+          libxinerama-dev libxfixes-dev libxtst-dev libwayland-dev libxkbcommon-dev libdecor-0-dev libasound2-dev \
+          libpulse-dev libdbus-1-dev libudev-dev
+
+    - name: Linux packages (a virtual screen, and Vulkan with its validation layer)
+      if: runner.os == 'Linux' && inputs.tests == 'true'
+      shell: bash
+      run: sudo apt-get install -y xvfb xauth libvulkan1 mesa-vulkan-drivers vulkan-validationlayers
+
+    # Windows Server has neither Vulkan's loader nor a driver
+    - name: Vulkan's loader and Mesa's driver (Windows)
+      if: runner.os == 'Windows' && inputs.tests == 'true'
+      shell: bash
+      env:
+        VULKAN_VERSION: "1.4.370.0"
+        VULKAN_SHA256: c6da9e9a9cd77302e93fa4d1c5e1bbe7587abad80108d5dbebebe0d9ee9dd82f
+        MESA_VERSION: "26.2.7"
+        MESA_SHA256: e61153fb1a8e58b9d80b403030cda619eaffbddd9ff99b34163b996ead03d596
+      run: |
+        cd "$RUNNER_TEMP"
+        runtime="VulkanRT-X64-${VULKAN_VERSION}-Components"
+        curl -fsSL -O "https://sdk.lunarg.com/sdk/download/${VULKAN_VERSION}/windows/$runtime.zip"
+        echo "$VULKAN_SHA256  $runtime.zip" | sha256sum -c -
+        7z x -y -ovulkan "$runtime.zip" > /dev/null
+        cp "vulkan/$runtime/x64/vulkan-1.dll" /c/Windows/System32/
+        mesa="mesa3d-${MESA_VERSION}-release-msvc.7z"
+        curl -fsSL -O "https://github.com/pal1000/mesa-dist-win/releases/download/${MESA_VERSION}/$mesa"
+        echo "$MESA_SHA256  $mesa" | sha256sum -c -
+        7z x -y -omesa "$mesa" > /dev/null
+        echo "VK_DRIVER_FILES=$(cygpath -w "$RUNNER_TEMP/mesa/x64/lvp_icd.x86_64.json")" >> "$GITHUB_ENV"
+
+    # Of the Vulkan SDK (2.6 GB installed), the driver and the loader that a macOS game carries: cmake/vulkan.cmake looks
+    # for them there
+    - id: vulkan
+      if: runner.os == 'macOS'
+      uses: actions/cache@v4
+      with:
+        path: ~/VulkanSDK
+        key: vulkan-sdk-1.4.370.0
+
+    - name: Vulkan's driver (macOS)
+      if: runner.os == 'macOS' && steps.vulkan.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        VULKAN_VERSION: "1.4.370.0"
+        VULKAN_SHA256: 9129b49478ec1712354b67b48bc862875cde6616eb8477a994c41b3d8aac8348
+      run: |
+        cd "$RUNNER_TEMP"
+        archive="vulkansdk-macos-${VULKAN_VERSION}.zip"
+        curl -fsSL -O "https://sdk.lunarg.com/sdk/download/${VULKAN_VERSION}/mac/$archive"
+        echo "$VULKAN_SHA256  $archive" | shasum -a 256 -c -
+        unzip -q "$archive"
+        "vulkansdk-macOS-${VULKAN_VERSION}.app/Contents/MacOS/vulkansdk-macOS-${VULKAN_VERSION}" \
+          --root "$RUNNER_TEMP/vulkan" --accept-licenses --default-answer --confirm-command install
+        mkdir -p "$HOME/VulkanSDK/${VULKAN_VERSION}/macOS/lib"
+        cp -R "$RUNNER_TEMP"/vulkan/macOS/lib/libvulkan{.,_kosmickrisp}* "$HOME/VulkanSDK/${VULKAN_VERSION}/macOS/lib/"

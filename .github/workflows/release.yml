@@ -30,18 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/cache@v4
-        with:
-          path: .cpm-cache
-          key: cpm-${{ runner.os }}-${{ hashFiles('CMakeLists.txt') }}
-
-      - name: Linux packages (what SDL needs for windows, input and sound)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libgl-dev libegl1-mesa-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
-            libxi-dev libxss-dev libxinerama-dev libxfixes-dev libxtst-dev libwayland-dev libxkbcommon-dev \
-            libdecor-0-dev libasound2-dev libpulse-dev libdbus-1-dev libudev-dev
+      - uses: ./.github/actions/setup
 
       # A C++ project made from the package downloads the engine from GitHub: the tag's sources, so they match the
       # prebuilt runner, instead of whatever main is by then
