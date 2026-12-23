@@ -263,19 +263,82 @@ uint64_t Engine::lightmapHash(Entity entity) {
   return hashBytes(&scene, sizeof(scene), hash);
 }
 
-bool Engine::startLightingBake() {
-  if (m_lightingBake)
-    return true;
-  if (isTesting()) {
-    LOG_W("[Lighting] Not baking while the game is testing in the editor: stop it first");
-    return false;
+// Gathers what a bake starts from: the open scenes for the path tracer, and where each surface goes on the lightmaps
+struct Engine::LightingBakeSetup {
+  LightingBakeSetup(Engine &engine, LightingBake &bake)
+      : engine(engine), bake(bake), resources(engine.m_systemManager.getSystem<ResourceSystem>()),
+        gamma(engine.m_systemManager.getSystem<StateSystem>().isToggled(Toggle::GammaCorrect)) {}
+
+  // In this order. Those that return a bool say why when there is nothing to bake
+  bool findTargets();
+  void addSky();
+  void addModels();
+  void addTerrains();
+  bool placeOnPages();
+  void addLights();
+  void chooseShadowChannels();
+  void chooseFlickerSlots();
+  void finishMaps();
+  std::unique_ptr<LightBaker> makeBaker() {
+    return std::make_unique<LightBaker>(std::move(scene), settings, std::move(surfaces), std::move(grids));
   }
-  auto bake = std::make_shared<LightingBake>();
-  bake->start = std::chrono::steady_clock::now();
+
+private:
+  struct Shadowed { // a mixed light that wants a channel of the masks
+    size_t light;
+    float weight;
+  };
+  // The size of a surface's triangles, for how many texels it gets
+  struct Extent {
+    double area = 0.0, wanted = 0.0; // in the world; that, times how many units a unit of the lightmap covers
+  };
+
+  glm::vec3 toLinear(const glm::vec3 &color) const {
+    return gamma ? glm::pow(glm::max(color, glm::vec3(0.0f)), glm::vec3(2.2f)) : color;
+  }
+  glm::vec3 averageOf(GLuint texture);
+  uint32_t materialFor(uint32_t handle);
+  float texelsPerUnit(size_t map) const {
+    return std::clamp(engine.m_componentManager.get<Lightmap>(bake.maps[map].entity).texelsPerUnit, 0.05f, 256.0f);
+  }
+  void findCoarsest();
+  void addModel(Entity entity, Model &model);
+  Extent addTriangles(Entity entity, const Model &model, const Mesh &mesh, const MeshGeometry &geometry,
+                      const glm::mat4 &toWorld, std::vector<glm::vec2> *uvs);
+  void addSurface(LightBakeSurface surface, const Extent &extent, size_t map, const Model &model,
+                  const Transform &transform, const std::string &path, const Mesh &mesh);
+
+  Engine &engine;
+  LightingBake &bake;
+  ResourceSystem &resources;
+  const bool gamma;
+
+  LightBakeScene scene;
+  LightBakeSettings settings;
   std::vector<LightBakeGrid> grids;
-  m_componentManager.forEachComponent<LightProbeVolume>([&](Entity entity, LightProbeVolume &volume) {
-    const Transform *transform = m_componentManager.tryGet<Transform>(entity);
-    if (!transform || has<Hidden>(entity))
+  std::vector<LightBakeSurface> surfaces;
+
+  std::unordered_map<int, size_t> mapOf; // a scene's lightmap
+  std::unordered_map<GLuint, glm::vec3> averages;
+  std::unordered_map<uint32_t, uint32_t> materialOf;
+  std::vector<Piece> pieces;
+  std::unordered_map<uint32_t, MeshGeometry> geometries;
+  std::vector<std::unordered_map<uint32_t, uint32_t>> meshesOf; // per map, by handle: in LightmapData::meshes
+  // How coarse the lightmap is at worst on each mesh, in texels along a unit of its own: its coordinates are made for
+  // that
+  std::unordered_map<uint32_t, float> coarsest;
+  bool anyStatic = false;
+  std::vector<Shadowed> shadowed;
+  std::vector<size_t> flickering; // in scene.lights
+  std::vector<LightmapData::BakedLight> known;
+  int channels = 0, flickerLayers = 0;
+};
+
+// The light probe volumes and the lightmaps to fill
+bool Engine::LightingBakeSetup::findTargets() {
+  engine.m_componentManager.forEachComponent<LightProbeVolume>([&](Entity entity, LightProbeVolume &volume) {
+    const Transform *transform = engine.m_componentManager.tryGet<Transform>(entity);
+    if (!transform || engine.has<Hidden>(entity))
       return;
     LightingBake::Volume job;
     job.entity = entity;
@@ -283,197 +346,207 @@ bool Engine::startLightingBake() {
     const glm::vec3 half = glm::max(volume.size, glm::vec3(0.01f)) * 0.5f;
     job.data.lo = transform->position - half;
     job.data.hi = transform->position + half;
-    job.data.hash = lightVolumeHash(entity);
+    job.data.hash = engine.lightVolumeHash(entity);
     grids.push_back({job.data.counts, job.data.lo, job.data.hi});
-    bake->volumes.push_back(std::move(job));
+    bake.volumes.push_back(std::move(job));
   });
-  LightBakeSettings settings;
-  std::unordered_map<int, size_t> mapOf; // a scene's lightmap
-  m_componentManager.forEachComponent<Lightmap>([&](Entity entity, Lightmap &lightmap) {
-    if (has<Hidden>(entity))
+  engine.m_componentManager.forEachComponent<Lightmap>([&](Entity entity, Lightmap &lightmap) {
+    if (engine.has<Hidden>(entity))
       return;
-    if (!mapOf.emplace(m_entityManager.sceneOf(entity), bake->maps.size()).second) {
+    if (!mapOf.emplace(engine.m_entityManager.sceneOf(entity), bake.maps.size()).second) {
       LOG_W("[Lighting] A scene has more than one Lightmap; entity %d's is not used", entity);
       return;
     }
-    if (bake->maps.empty())
+    if (bake.maps.empty())
       settings = {lightmap.samples, lightmap.bounces};
     LightingBake::Map map;
     map.entity = entity;
-    map.data.hash = lightmapHash(entity);
-    bake->maps.push_back(std::move(map));
+    map.data.hash = engine.lightmapHash(entity);
+    bake.maps.push_back(std::move(map));
   });
-  if (bake->volumes.empty() && bake->maps.empty()) {
+  if (bake.volumes.empty() && bake.maps.empty()) {
     LOG_W("[Lighting] Nothing to bake: the open scenes have no Lightmap and no Light Probe Volume");
     return false;
   }
+  meshesOf.resize(bake.maps.size());
+  return true;
+}
 
-  // ---- The scene, for the path tracer ----
-  auto &resources = m_systemManager.getSystem<ResourceSystem>();
-  auto &renderSystem = m_systemManager.getSystem<RenderSystem>();
-  const bool gamma = m_systemManager.getSystem<StateSystem>().isToggled(Toggle::GammaCorrect);
-  auto toLinear = [&](const glm::vec3 &color) {
-    return gamma ? glm::pow(glm::max(color, glm::vec3(0.0f)), glm::vec3(2.2f)) : color;
-  };
-  TextureUploader::pump(static_cast<size_t>(-1)); // the textures whole, for their colors
-  LightBakeScene scene;
-  renderSystem.bakeSky(m_componentManager, gamma, scene);
+void Engine::LightingBakeSetup::addSky() {
+  engine.m_systemManager.getSystem<RenderSystem>().bakeSky(engine.m_componentManager, gamma, scene);
+}
 
-  std::unordered_map<GLuint, glm::vec3> averages;
-  auto averageOf = [&](GLuint texture) {
-    const auto [found, added] = averages.try_emplace(texture);
-    if (added)
-      found->second = averageColor(texture);
+glm::vec3 Engine::LightingBakeSetup::averageOf(GLuint texture) {
+  const auto [found, added] = averages.try_emplace(texture);
+  if (added)
+    found->second = averageColor(texture);
+  return found->second;
+}
+
+// A material's place in the scene, added the first time
+uint32_t Engine::LightingBakeSetup::materialFor(uint32_t handle) {
+  const auto [found, added] = materialOf.try_emplace(handle, static_cast<uint32_t>(scene.materials.size()));
+  if (!added)
     return found->second;
-  };
-  std::unordered_map<uint32_t, uint32_t> materialOf;
-  auto materialFor = [&](uint32_t handle) {
-    const auto [found, added] = materialOf.try_emplace(handle, static_cast<uint32_t>(scene.materials.size()));
-    if (!added)
-      return found->second;
-    const Material &material = resources.getMaterial(handle);
-    LightBakeScene::Material out;
-    out.albedo = toLinear(material.hasDiffuseTexture()
-                              ? averageOf(material.getDiffuse()) * glm::vec3(material.getBaseColorFactor())
-                              : material.getDiffuseColor());
-    out.emission = toLinear(material.getEmissionColor()) * material.getEmissionStrength();
-    if (out.emission != glm::vec3(0.0f) && material.getEmission())
-      out.emission *= toLinear(averageOf(material.getEmission()));
-    if (material.isUnlit()) {
-      out.emission = out.albedo;
-      out.albedo = glm::vec3(0.0f);
-    }
-    out.albedo *= 1.0f - material.getMetallic();
-    out.doubleSided = material.isDoubleSided();
-    scene.materials.push_back(out);
-    return found->second;
-  };
+  const Material &material = resources.getMaterial(handle);
+  LightBakeScene::Material out;
+  out.albedo = toLinear(material.hasDiffuseTexture()
+                            ? averageOf(material.getDiffuse()) * glm::vec3(material.getBaseColorFactor())
+                            : material.getDiffuseColor());
+  out.emission = toLinear(material.getEmissionColor()) * material.getEmissionStrength();
+  if (out.emission != glm::vec3(0.0f) && material.getEmission())
+    out.emission *= toLinear(averageOf(material.getEmission()));
+  if (material.isUnlit()) {
+    out.emission = out.albedo;
+    out.albedo = glm::vec3(0.0f);
+  }
+  out.albedo *= 1.0f - material.getMetallic();
+  out.doubleSided = material.isDoubleSided();
+  scene.materials.push_back(out);
+  return found->second;
+}
 
-  std::vector<LightBakeSurface> surfaces;
-  std::vector<Piece> pieces;
-  std::unordered_map<uint32_t, MeshGeometry> geometries;
-  std::vector<std::unordered_map<uint32_t, uint32_t>> meshesOf(bake->maps.size()); // by handle: in LightmapData::meshes
-  // How coarse the lightmap is at worst on each mesh, in texels along a unit of its own: its coordinates are made for
-  // that
-  std::unordered_map<uint32_t, float> coarsest;
-  m_componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
-    const Transform *transform = m_componentManager.tryGet<Transform>(entity);
-    const auto map = mapOf.find(m_entityManager.sceneOf(entity));
-    if (!transform || map == mapOf.end() || model.lightmapScale <= 0.0f || has<Hidden>(entity) ||
-        !isStaticModel(entity))
+void Engine::LightingBakeSetup::findCoarsest() {
+  engine.m_componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
+    const Transform *transform = engine.m_componentManager.tryGet<Transform>(entity);
+    const auto map = mapOf.find(engine.m_entityManager.sceneOf(entity));
+    if (!transform || map == mapOf.end() || model.lightmapScale <= 0.0f || engine.has<Hidden>(entity) ||
+        !engine.isStaticModel(entity))
       return;
-    const float density =
-        std::clamp(m_componentManager.get<Lightmap>(bake->maps[map->second].entity).texelsPerUnit, 0.05f, 256.0f);
     const float scale = std::cbrt(std::abs(transform->scale.x * transform->scale.y * transform->scale.z));
-    const float texels = density * std::min(model.lightmapScale, 64.0f) * scale;
+    const float texels = texelsPerUnit(map->second) * std::min(model.lightmapScale, 64.0f) * scale;
     if (!(texels > 0.0f))
       return;
     const auto [found, added] = coarsest.try_emplace(model.meshHandle, texels);
     if (!added)
       found->second = std::min(found->second, texels);
   });
-  bool anyStatic = false;
-  m_componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
-    const Transform *transform = m_componentManager.tryGet<Transform>(entity);
-    if (!transform || has<Hidden>(entity) || model.opacity < 0.99f || !isStaticModel(entity))
-      return;
-    Mesh &mesh = resources.getMesh(model.meshHandle);
-    if (!mesh.isLoaded() || mesh.isSkinned())
-      return;
-    anyStatic = true;
-    const auto map = mapOf.find(m_entityManager.sceneOf(entity));
-    const std::string path = EngineConfig::relativePath(resources.getMeshPath(model.meshHandle));
-    bool mapped = map != mapOf.end() && model.lightmapScale > 0.0f && !path.empty();
-    if (mapped && !mesh.lightmapUvs()) {
-      const std::shared_ptr<const LightmapUvs> uvs = mesh.makeLightmapUvs(coarsest[model.meshHandle]);
-      mapped = uvs && mesh.applyLightmapUvs(uvs);
-      geometries.erase(model.meshHandle);
-      if (!mapped)
-        LOG_W("[Lighting] Cannot make lightmap coordinates for %s", path.c_str());
-    }
-    const auto [found, added] = geometries.try_emplace(model.meshHandle);
-    if (added)
-      found->second = mesh.readGeometry();
-    const MeshGeometry &geometry = found->second;
+}
 
-    const glm::mat4 toWorld = TransformSystem::calculateModelMatrix(*transform);
-    const glm::mat3 linear(toWorld);
-    if (std::abs(glm::determinant(linear)) < 1e-12f)
-      return; // flat: no normals, and nothing of it to see
-    const glm::mat3 normals = glm::transpose(glm::inverse(linear));
-    LightBakeSurface surface;
-    surface.firstTriangle = scene.triangles.size();
-    double area = 0.0, wanted = 0.0; // in the world; that, times how many units a unit of the lightmap covers
-    const auto &parts = mesh.getSubmeshes();
-    for (size_t part = 0; part < parts.size(); ++part) {
-      if (!model.isPartVisible(part) || model.materialHandles.empty())
+void Engine::LightingBakeSetup::addModels() {
+  findCoarsest();
+  engine.m_componentManager.forEachComponent<Model>([&](Entity entity, Model &model) { addModel(entity, model); });
+}
+
+void Engine::LightingBakeSetup::addModel(Entity entity, Model &model) {
+  const Transform *transform = engine.m_componentManager.tryGet<Transform>(entity);
+  if (!transform || engine.has<Hidden>(entity) || model.opacity < 0.99f || !engine.isStaticModel(entity))
+    return;
+  Mesh &mesh = resources.getMesh(model.meshHandle);
+  if (!mesh.isLoaded() || mesh.isSkinned())
+    return;
+  anyStatic = true;
+  const auto map = mapOf.find(engine.m_entityManager.sceneOf(entity));
+  const std::string path = EngineConfig::relativePath(resources.getMeshPath(model.meshHandle));
+  bool mapped = map != mapOf.end() && model.lightmapScale > 0.0f && !path.empty();
+  if (mapped && !mesh.lightmapUvs()) {
+    const std::shared_ptr<const LightmapUvs> uvs = mesh.makeLightmapUvs(coarsest[model.meshHandle]);
+    mapped = uvs && mesh.applyLightmapUvs(uvs);
+    geometries.erase(model.meshHandle);
+    if (!mapped)
+      LOG_W("[Lighting] Cannot make lightmap coordinates for %s", path.c_str());
+  }
+  const auto [found, added] = geometries.try_emplace(model.meshHandle);
+  if (added)
+    found->second = mesh.readGeometry();
+  const MeshGeometry &geometry = found->second;
+
+  const glm::mat4 toWorld = TransformSystem::calculateModelMatrix(*transform);
+  const glm::mat3 linear(toWorld);
+  if (std::abs(glm::determinant(linear)) < 1e-12f)
+    return; // flat: no normals, and nothing of it to see
+  LightBakeSurface surface;
+  surface.firstTriangle = scene.triangles.size();
+  const Extent extent = addTriangles(entity, model, mesh, geometry, toWorld, mapped ? &surface.uvs : nullptr);
+  surface.triangleCount = scene.triangles.size() - surface.firstTriangle;
+  if (!mapped || surface.triangleCount == 0 || !(extent.area > 0.0))
+    return;
+  addSurface(std::move(surface), extent, map->second, model, *transform, path, mesh);
+}
+
+// Adds the triangles of a model's visible, opaque parts to the scene, and their lightmap coordinates to `uvs` when it
+// has a lightmap
+Engine::LightingBakeSetup::Extent Engine::LightingBakeSetup::addTriangles(Entity entity, const Model &model,
+                                                                          const Mesh &mesh,
+                                                                          const MeshGeometry &geometry,
+                                                                          const glm::mat4 &toWorld,
+                                                                          std::vector<glm::vec2> *uvs) {
+  const glm::mat3 normals = glm::transpose(glm::inverse(glm::mat3(toWorld)));
+  Extent extent;
+  const auto &parts = mesh.getSubmeshes();
+  for (size_t part = 0; part < parts.size(); ++part) {
+    if (!model.isPartVisible(part) || model.materialHandles.empty())
+      continue;
+    const uint32_t handle = model.materialHandles[std::min(part, model.materialHandles.size() - 1)];
+    if (resources.getMaterial(handle).getAlphaMode() == AlphaMode::Blend)
+      continue; // see-through: light goes by
+    const uint32_t material = materialFor(handle);
+    for (uint32_t i = parts[part].indexStart; i + 2 < parts[part].indexStart + parts[part].indexCount; i += 3) {
+      LightBakeScene::Triangle triangle;
+      triangle.material = material;
+      triangle.owner = entity;
+      glm::vec2 uv[3];
+      for (int corner = 0; corner < 3; ++corner) {
+        const uint32_t index = geometry.indices[i + corner];
+        const Vertex &vertex = geometry.vertices[index];
+        triangle.position[corner] = glm::vec3(toWorld * glm::vec4(vertex.position, 1.0f));
+        triangle.normal[corner] = glm::normalize(normals * vertex.normal);
+        if (!std::isfinite(triangle.normal[corner].x))
+          triangle.normal[corner] = glm::vec3(0.0f, 1.0f, 0.0f);
+        if (uvs)
+          uv[corner] = mesh.lightmapUvs()->uvs[index];
+      }
+      scene.triangles.push_back(triangle);
+      if (!uvs)
         continue;
-      const uint32_t handle = model.materialHandles[std::min(part, model.materialHandles.size() - 1)];
-      if (resources.getMaterial(handle).getAlphaMode() == AlphaMode::Blend)
-        continue; // see-through: light goes by
-      const uint32_t material = materialFor(handle);
-      for (uint32_t i = parts[part].indexStart; i + 2 < parts[part].indexStart + parts[part].indexCount; i += 3) {
-        LightBakeScene::Triangle triangle;
-        triangle.material = material;
-        triangle.owner = entity;
-        glm::vec2 uv[3];
-        for (int corner = 0; corner < 3; ++corner) {
-          const uint32_t index = geometry.indices[i + corner];
-          const Vertex &vertex = geometry.vertices[index];
-          triangle.position[corner] = glm::vec3(toWorld * glm::vec4(vertex.position, 1.0f));
-          triangle.normal[corner] = glm::normalize(normals * vertex.normal);
-          if (!std::isfinite(triangle.normal[corner].x))
-            triangle.normal[corner] = glm::vec3(0.0f, 1.0f, 0.0f);
-          if (mapped)
-            uv[corner] = mesh.lightmapUvs()->uvs[index];
-        }
-        scene.triangles.push_back(triangle);
-        if (!mapped)
-          continue;
-        const double size = 0.5 * glm::length(glm::cross(triangle.position[1] - triangle.position[0],
-                                                         triangle.position[2] - triangle.position[0]));
-        const double uvSize =
-            0.5 * std::abs((uv[1].x - uv[0].x) * (uv[2].y - uv[0].y) - (uv[2].x - uv[0].x) * (uv[1].y - uv[0].y));
-        surface.uvs.insert(surface.uvs.end(), uv, uv + 3);
-        if (uvSize > 1e-12) {
-          area += size;
-          wanted += size * std::sqrt(size / uvSize);
-        }
+      const double size = 0.5 * glm::length(glm::cross(triangle.position[1] - triangle.position[0],
+                                                       triangle.position[2] - triangle.position[0]));
+      const double uvSize =
+          0.5 * std::abs((uv[1].x - uv[0].x) * (uv[2].y - uv[0].y) - (uv[2].x - uv[0].x) * (uv[1].y - uv[0].y));
+      uvs->insert(uvs->end(), uv, uv + 3);
+      if (uvSize > 1e-12) {
+        extent.area += size;
+        extent.wanted += size * std::sqrt(size / uvSize);
       }
     }
-    surface.triangleCount = scene.triangles.size() - surface.firstTriangle;
-    if (!mapped || surface.triangleCount == 0 || !(area > 0.0))
-      return;
-    const float density =
-        std::clamp(m_componentManager.get<Lightmap>(bake->maps[map->second].entity).texelsPerUnit, 0.05f, 256.0f);
-    const float across = std::clamp(static_cast<float>(wanted / area) * density * std::min(model.lightmapScale, 64.0f),
-                                    static_cast<float>(kSmallestSurface), static_cast<float>(kLargestSurface - 2));
-    glm::vec2 most(0.0f);
-    for (glm::vec2 &uv : surface.uvs) {
-      most = glm::max(most, uv);
-      uv = uv * across + 1.0f; // a texel of margin all around
-    }
-    surface.width = std::clamp(static_cast<int>(std::ceil(most.x * across)) + 2, 1, kLargestSurface);
-    surface.height = std::clamp(static_cast<int>(std::ceil(most.y * across)) + 2, 1, kLargestSurface);
+  }
+  return extent;
+}
 
-    LightmapData &data = bake->maps[map->second].data;
-    const auto [slot, fresh] =
-        meshesOf[map->second].try_emplace(model.meshHandle, static_cast<uint32_t>(data.meshes.size()));
-    if (fresh)
-      data.meshes.push_back({path, mesh.lightmapUvs()});
-    LightmapData::Surface entry;
-    entry.mesh = slot->second;
-    entry.place = *transform;
-    entry.scale = across; // and the rest, once it is on a page
-    data.surfaces.push_back(entry);
-    pieces.push_back({surfaces.size(), surface.width, surface.height});
-    bake->rects.push_back({map->second, 0, 0, 0});
-    surfaces.push_back(std::move(surface));
-  });
-  // The ground stops light and throws it back, but has no lightmap (it is lit by probes): some large triangles will do
-  m_componentManager.forEachComponent<Terrain>([&](Entity entity, Terrain &ground) {
-    const Transform *transform = m_componentManager.tryGet<Transform>(entity);
-    if (!transform || has<Hidden>(entity) || !ground.data || !(ground.size > 0.0f))
+// A model that gets a lightmap: how many texels it takes, for placeOnPages
+void Engine::LightingBakeSetup::addSurface(LightBakeSurface surface, const Extent &extent, size_t map,
+                                           const Model &model, const Transform &transform, const std::string &path,
+                                           const Mesh &mesh) {
+  const float across = std::clamp(static_cast<float>(extent.wanted / extent.area) * texelsPerUnit(map) *
+                                      std::min(model.lightmapScale, 64.0f),
+                                  static_cast<float>(kSmallestSurface), static_cast<float>(kLargestSurface - 2));
+  glm::vec2 most(0.0f);
+  for (glm::vec2 &uv : surface.uvs) {
+    most = glm::max(most, uv);
+    uv = uv * across + 1.0f; // a texel of margin all around
+  }
+  surface.width = std::clamp(static_cast<int>(std::ceil(most.x * across)) + 2, 1, kLargestSurface);
+  surface.height = std::clamp(static_cast<int>(std::ceil(most.y * across)) + 2, 1, kLargestSurface);
+
+  LightmapData &data = bake.maps[map].data;
+  const auto [slot, fresh] = meshesOf[map].try_emplace(model.meshHandle, static_cast<uint32_t>(data.meshes.size()));
+  if (fresh)
+    data.meshes.push_back({path, mesh.lightmapUvs()});
+  LightmapData::Surface entry;
+  entry.mesh = slot->second;
+  entry.place = transform;
+  entry.scale = across; // and the rest, once it is on a page
+  data.surfaces.push_back(entry);
+  pieces.push_back({surfaces.size(), surface.width, surface.height});
+  bake.rects.push_back({map, 0, 0, 0});
+  surfaces.push_back(std::move(surface));
+}
+
+// The ground stops light and throws it back, but has no lightmap (it is lit by probes): some large triangles will do
+void Engine::LightingBakeSetup::addTerrains() {
+  engine.m_componentManager.forEachComponent<Terrain>([&](Entity entity, Terrain &ground) {
+    const Transform *transform = engine.m_componentManager.tryGet<Transform>(entity);
+    if (!transform || engine.has<Hidden>(entity) || !ground.data || !(ground.size > 0.0f))
       return;
     glm::vec3 color(0.0f);
     float paint = 0.0f;
@@ -509,22 +582,25 @@ bool Engine::startLightingBake() {
         }
     anyStatic = true;
   });
+}
+
+// Where each surface goes on the pages of its lightmap
+bool Engine::LightingBakeSetup::placeOnPages() {
   if (!anyStatic)
     LOG_W("[Lighting] No model is static, so the bake sees only the sky (Model section > Static)");
 
-  // ---- The pages ----
-  for (size_t which = 0; which < bake->maps.size(); ++which) {
-    LightmapData &data = bake->maps[which].data;
+  for (size_t which = 0; which < bake.maps.size(); ++which) {
+    LightmapData &data = bake.maps[which].data;
     std::vector<Piece *> own;
     int largest = 1;
     for (Piece &piece : pieces)
-      if (bake->rects[piece.surface].map == which) {
+      if (bake.rects[piece.surface].map == which) {
         own.push_back(&piece);
         largest = std::max({largest, piece.width, piece.height});
       }
     if (own.empty()) {
       LOG_W("[Lighting] The lightmap of entity %d has nothing to show: its scene has no static model",
-            bake->maps[which].entity);
+            bake.maps[which].entity);
       continue;
     }
     // The smallest page that takes everything, or several of 1024 or 2048
@@ -544,10 +620,10 @@ bool Engine::startLightingBake() {
     size_t next = 0;
     std::vector<Piece *> inOrder;
     for (Piece &piece : pieces)
-      if (bake->rects[piece.surface].map == which)
+      if (bake.rects[piece.surface].map == which)
         inOrder.push_back(&piece);
     for (const Piece *piece : inOrder) {
-      bake->rects[piece->surface] = {which, piece->page, piece->x, piece->y};
+      bake.rects[piece->surface] = {which, piece->page, piece->x, piece->y};
       LightmapData::Surface &entry = data.surfaces[next++];
       const float size = static_cast<float>(data.pageSize);
       entry.page = piece->page;
@@ -555,23 +631,18 @@ bool Engine::startLightingBake() {
       entry.scale /= size;
     }
   }
+  return true;
+}
 
-  // ---- The lights ----
-  struct Shadowed { // a mixed light that wants a channel of the masks
-    size_t light;
-    float weight;
-  };
-  std::vector<Shadowed> shadowed;
-  std::vector<size_t> flickering; // in scene.lights
-  std::vector<LightmapData::BakedLight> known;
+void Engine::LightingBakeSetup::addLights() {
   bool unbaked = false;
   const bool mapped =
-      std::any_of(bake->maps.begin(), bake->maps.end(), [](const auto &map) { return map.data.pages > 0; });
-  m_componentManager.forEachComponent<Light>([&](Entity entity, Light &light) {
+      std::any_of(bake.maps.begin(), bake.maps.end(), [](const auto &map) { return map.data.pages > 0; });
+  engine.m_componentManager.forEachComponent<Light>([&](Entity entity, Light &light) {
     if (light.mode == LightMode::Realtime ||
-        (light.type == LightType::Directional && m_entityManager.isAreaEntity(entity)))
+        (light.type == LightType::Directional && engine.m_entityManager.isAreaEntity(entity)))
       return;
-    const Transform *transform = m_componentManager.tryGet<Transform>(entity);
+    const Transform *transform = engine.m_componentManager.tryGet<Transform>(entity);
     LightBakeScene::Light out;
     out.type = static_cast<int>(light.type);
     out.position = LightSystem::worldPosition(light, transform);
@@ -583,7 +654,7 @@ bool Engine::startLightingBake() {
     out.baked = light.mode == LightMode::Baked && mapped;
     unbaked = unbaked || (light.mode == LightMode::Baked && !out.baked);
     out.owner = entity;
-    if (const Parent *parent = m_componentManager.tryGet<Parent>(entity); parent && !has<Model>(entity))
+    if (const Parent *parent = engine.m_componentManager.tryGet<Parent>(entity); parent && !engine.has<Model>(entity))
       out.owner = parent->entity;
     if (!out.baked && mapped && (light.castShadows || light.type == LightType::Directional))
       shadowed.push_back(
@@ -601,10 +672,12 @@ bool Engine::startLightingBake() {
   if (unbaked)
     LOG_W(
         "[Lighting] The open scenes have baked lights but no Lightmap (Add Entity > Effects): they stay real-time ones");
-  // Lights that reach the same places take different channels; one that finds all four taken has no baked shadows
+}
+
+// Lights that reach the same places take different channels; one that finds all four taken has no baked shadows
+void Engine::LightingBakeSetup::chooseShadowChannels() {
   std::stable_sort(shadowed.begin(), shadowed.end(),
                    [](const Shadowed &a, const Shadowed &b) { return a.weight > b.weight; });
-  int channels = 0;
   for (size_t i = 0; i < shadowed.size(); ++i) {
     LightBakeScene::Light &light = scene.lights[shadowed[i].light];
     bool taken[4] = {};
@@ -620,7 +693,10 @@ bool Engine::startLightingBake() {
     known[shadowed[i].light].channel = light.channel;
     channels = std::max(channels, light.channel + 1);
   }
-  // Those that flicker: the strongest choose first, each the slot where it is least in the way of the others
+}
+
+// The lights that flicker: the strongest choose first, each the slot where it is least in the way of the others
+void Engine::LightingBakeSetup::chooseFlickerSlots() {
   std::stable_sort(flickering.begin(), flickering.end(), [&](size_t a, size_t b) {
     auto weight = [&](size_t i) {
       const LightBakeScene::Light &light = scene.lights[i];
@@ -633,7 +709,6 @@ bool Engine::startLightingBake() {
           LightBakeScene::kMaxFlickers);
     flickering.resize(static_cast<size_t>(LightBakeScene::kMaxFlickers));
   }
-  int flickerLayers = 0;
   for (size_t i = 0; i < flickering.size(); ++i) {
     LightBakeScene::Light &light = scene.lights[flickering[i]];
     float inTheWay[4] = {};
@@ -650,20 +725,46 @@ bool Engine::startLightingBake() {
         static_cast<int>(std::min_element(std::begin(inTheWay), std::end(inTheWay)) - std::begin(inTheWay));
     flickerLayers = std::max(flickerLayers, light.flickerSlot + 1);
   }
-  for (LightingBake::Map &map : bake->maps) {
+}
+
+void Engine::LightingBakeSetup::finishMaps() {
+  for (LightingBake::Map &map : bake.maps) {
     map.data.lights = known;
     map.data.layersPerPage = (channels > 2 ? 3 : 2) + flickerLayers;
     map.data.flickerLayers = flickerLayers;
   }
-  bake->lights.assign(known.begin(), known.end());
+  bake.lights.assign(known.begin(), known.end());
   bool moving = false;
-  m_componentManager.forEachComponent<Model>(
-      [&](Entity entity, Model &) { moving = moving || !isStaticModel(entity); });
-  if (bake->volumes.empty() && moving &&
+  engine.m_componentManager.forEachComponent<Model>(
+      [&](Entity entity, Model &) { moving = moving || !engine.isStaticModel(entity); });
+  if (bake.volumes.empty() && moving &&
       std::any_of(known.begin(), known.end(), [](const LightmapData::BakedLight &light) { return light.baked; }))
     LOG_W("[Lighting] There is no Light Probe Volume: what is not static gets nothing from the baked lights");
+}
 
-  bake->baker = std::make_unique<LightBaker>(std::move(scene), settings, std::move(surfaces), std::move(grids));
+bool Engine::startLightingBake() {
+  if (m_lightingBake)
+    return true;
+  if (isTesting()) {
+    LOG_W("[Lighting] Not baking while the game is testing in the editor: stop it first");
+    return false;
+  }
+  auto bake = std::make_shared<LightingBake>();
+  bake->start = std::chrono::steady_clock::now();
+  LightingBakeSetup setup(*this, *bake);
+  if (!setup.findTargets())
+    return false;
+  TextureUploader::pump(static_cast<size_t>(-1)); // the textures whole, for their colors
+  setup.addSky();
+  setup.addModels();
+  setup.addTerrains();
+  if (!setup.placeOnPages())
+    return false;
+  setup.addLights();
+  setup.chooseShadowChannels();
+  setup.chooseFlickerSlots();
+  setup.finishMaps();
+  bake->baker = setup.makeBaker();
   m_lightingBake = std::move(bake);
   return true;
 }

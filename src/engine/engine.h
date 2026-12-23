@@ -1282,7 +1282,8 @@ private:
   // Captures a cubemap into memory, and with `write` to its baked file too (see bakeCubemap)
   bool captureCubemap(Entity entity, bool write);
   std::string cubemapFile(Entity entity);
-  struct LightingBake; // one under way
+  struct LightingBake;      // one under way
+  struct LightingBakeSetup; // gathers what one starts from
   std::shared_ptr<LightingBake> m_lightingBake;
   struct FarModelBake;
   std::shared_ptr<FarModelBake> m_farModelBake;
