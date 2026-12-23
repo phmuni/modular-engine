@@ -71,7 +71,8 @@ jobs:
             ${{ matrix.toolset && format('-T {0}', matrix.toolset) || '' }}
 
       - name: Build the engine, the examples, the runner, the launcher and the tests
-        run: cmake --build build --config Release --parallel 4
+        # Make goes on after a file that fails, so one run shows every warning (they are errors here)
+        run: cmake --build build --config Release --parallel 4 ${{ runner.os != 'Windows' && '-- --keep-going' || '' }}
 
       # One start of bin/engine_tests per test, each on fixed 1/60 s frames; the runner exits non-zero on any failure and
       # prints the failing test's output. Mesa's llvmpipe gives the OpenGL 4.5 core context that the engine asks 4.1 of.
