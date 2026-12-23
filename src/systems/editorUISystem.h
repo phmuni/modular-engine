@@ -662,6 +662,7 @@ private:
   void endEditTracking(Engine &engine);
   // Hierarchy: the families (entities with a parent or children) as trees; drag an entity onto another to attach it,
   // onto the empty space below to detach it
+  struct ExplorerList; // explorerList.cpp
   void renderHierarchy(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   std::vector<Entity> pasteIntoScene(Engine &engine, SceneSerializer &serializer, const std::string &text);
   void dragToParent(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager, Entity entity,
