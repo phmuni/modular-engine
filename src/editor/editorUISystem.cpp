@@ -447,10 +447,10 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     m_animator.draw(engine, systemManager, componentManager);
   else
     m_animator.releaseKeys();
-  if (panels && (m_showShaderGraph || m_shaderGraph.ask != ShaderGraphView::Ask::None))
-    renderShaderGraphWindow(engine, systemManager, componentManager);
+  if (panels && m_shaderGraph.wantsDrawing())
+    m_shaderGraph.draw(engine, systemManager, componentManager, m_uiScale);
   else
-    m_shaderGraphKeys = false;
+    m_shaderGraph.releaseKeys();
   renderPlayToolbar(engine, systemManager);
   m_gizmoShown = false;
   updateBodyGrab(engine);

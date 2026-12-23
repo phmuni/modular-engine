@@ -10,7 +10,7 @@
 #include "editor/frameStats.h"
 #include "editor/profilerPanel.h"
 #include "editor/sceneDialogs.h"
-#include "editor/shaderGraphView.h"
+#include "editor/shaderGraphWindow.h"
 #include "editor/statusMessage.h"
 #include "editor/terrainWindow.h"
 #include "engine/streamingSystem.h"
@@ -175,16 +175,14 @@ public:
   void keepSettingsInMemory();
   const AnimatorDocument &animatorDocument() const { return m_animator.document(); }
   bool animatorOwnsKeys() const { return m_animator.ownsKeys(); }
-  // The Shader Graph window (editor/shaderGraphWindow.cpp): opens a .shadergraph.json in it (asking first about unsaved
-  // edits of the one shown). Edits run live in the scene (ResourceSystem::previewCustomShader) until the window closes.
-  void openShaderGraph(Engine &engine, const std::string &asset);
-  void closeShaderGraph(Engine &engine); // drops unsaved edits: the scene goes back to the file
-  bool saveShaderGraph(Engine &engine);
-  bool shaderGraphShown() const { return m_showShaderGraph; }
-  ShaderGraphView &shaderGraphView() { return m_shaderGraph; }
-  // A new graph file in `folder` (relative to the assets), "New Shader Graph.shadergraph.json" or a free name like it;
-  // its asset path, or "" when it could not be written
-  static std::string createShaderGraphFile(const std::string &folder);
+  // The Shader Graph window (editor/shaderGraphWindow.h)
+  void openShaderGraph(Engine &engine, const std::string &asset) { m_shaderGraph.open(engine, asset); }
+  void closeShaderGraph(Engine &engine) { m_shaderGraph.close(engine); }
+  bool saveShaderGraph(Engine &engine) { return m_shaderGraph.save(engine); }
+  bool shaderGraphShown() const { return m_shaderGraph.shown(); }
+  ShaderGraphView &shaderGraphView() { return m_shaderGraph.view(); }
+  static std::string createShaderGraphFile(const std::string &folder) { return ShaderGraphWindow::createFile(folder); }
+  MaterialPreview &materialPreview(); // the spheres the panels show, made the first time one is
   void setSelection(std::vector<Entity> entities);
   // The handles of the selected entity's Nav Link in place of its gizmo ("Edit in viewport"), on its far end or its
   // start
@@ -478,16 +476,7 @@ private:
   void undoOrRedo(Engine &engine, bool redo);
   void applyAssetStep(Engine &engine, const AssetHistory::Step &step, bool undo);
   AnimatorWindow m_animator{m_assetHistory};
-  void renderShaderGraphWindow(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
-  void renderShaderGraphCanvas(Engine &engine);
-  void renderShaderGraphSidebar(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
-  void renderShaderGraphDialogs(Engine &engine);
-  void sendShaderGraphPreview(Engine &engine, bool now);
-  bool loadShaderGraph(Engine &engine, const std::string &asset);
-  bool m_showShaderGraph = false;
-  bool m_shaderGraphKeys = false;  // the canvas has the keyboard (Delete): the editor's own shortcuts leave it alone
-  bool m_shaderGraphFocus = false; // bring the window to the front on its next draw
-  ShaderGraphView m_shaderGraph;
+  ShaderGraphWindow m_shaderGraph{*this, m_assetHistory, m_assets};
   // Edit in viewport (the Joint section; editor/jointEditor.cpp): the joint's handles replace the entity's gizmo
   bool m_jointEdit = false;
   enum class JointHandle { Anchor, TargetAnchor, Axis };

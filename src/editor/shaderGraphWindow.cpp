@@ -8,9 +8,12 @@
 // up), drop a link on empty canvas to add a node already linked, right-click for the Add menu, wheel to zoom, middle or
 // right drag to pan, Delete to remove the selected node.
 
-#include "editor/editorUISystem.h"
+#include "editor/shaderGraphWindow.h"
 
 #include "components/model.h"
+#include "editor/assetBrowser.h"
+#include "editor/assetHistory.h"
+#include "editor/editorUISystem.h"
 #include "engine/engine.h"
 #include "foundation/config.h"
 #include "rendering/materialPreview.h"
@@ -137,7 +140,7 @@ std::string exportPathOf(const std::string &asset) {
 }
 } // namespace
 
-std::string EditorUISystem::createShaderGraphFile(const std::string &folder) {
+std::string ShaderGraphWindow::createFile(const std::string &folder) {
   const fs::path dir = fs::u8path(EngineConfig::resolveAsset(folder.empty() ? "." : folder));
   std::error_code ec;
   fs::create_directories(dir, ec);
@@ -153,10 +156,10 @@ std::string EditorUISystem::createShaderGraphFile(const std::string &folder) {
   return {};
 }
 
-bool EditorUISystem::loadShaderGraph(Engine &engine, const std::string &asset) {
+bool ShaderGraphWindow::load(Engine &engine, const std::string &asset) {
   std::ifstream in(fs::u8path(EngineConfig::resolveAsset(asset)), std::ios::binary);
   if (!in) {
-    setStatus("Cannot open " + asset, true);
+    m_editor.setStatus("Cannot open " + asset, true);
     return false;
   }
   std::stringstream text;
@@ -164,66 +167,84 @@ bool EditorUISystem::loadShaderGraph(Engine &engine, const std::string &asset) {
   ShaderGraph graph;
   std::string error;
   if (!shaderGraphFromJson(text.str(), graph, error)) {
-    setStatus(asset + " is not a shader graph (" + error + ")", true);
+    m_editor.setStatus(asset + " is not a shader graph (" + error + ")", true);
     return false;
   }
-  if (m_shaderGraph.isOpen())
-    closeShaderGraph(engine);
-  m_shaderGraph = ShaderGraphView();
-  m_shaderGraph.asset = asset;
-  m_shaderGraph.graph = std::move(graph);
-  m_shaderGraph.savedJson = m_shaderGraph.json();
-  m_shaderGraph.before = m_shaderGraph.savedJson;
-  m_shaderGraph.sentCode = compileShaderGraph(m_shaderGraph.graph, asset).code; // the file's version is what runs
-  m_showShaderGraph = true;
-  m_shaderGraphFocus = true;
+  if (m_view.isOpen())
+    close(engine);
+  m_view = ShaderGraphView();
+  m_view.asset = asset;
+  m_view.graph = std::move(graph);
+  m_view.savedJson = m_view.json();
+  m_view.before = m_view.savedJson;
+  m_view.sentCode = compileShaderGraph(m_view.graph, asset).code; // the file's version is what runs
+  m_shown = true;
+  m_focus = true;
   return true;
 }
 
-void EditorUISystem::openShaderGraph(Engine &engine, const std::string &asset) {
-  if (m_shaderGraph.isOpen() && m_shaderGraph.asset == asset) {
-    m_showShaderGraph = true;
-    m_shaderGraphFocus = true;
+void ShaderGraphWindow::open(Engine &engine, const std::string &asset) {
+  if (m_view.isOpen() && m_view.asset == asset) {
+    m_shown = true;
+    m_focus = true;
     return;
   }
-  if (m_shaderGraph.dirty() && !engine.isTesting()) {
-    m_shaderGraph.ask = ShaderGraphView::Ask::Open;
-    m_shaderGraph.next = asset;
-    m_showShaderGraph = true;
+  if (m_view.dirty() && !engine.isTesting()) {
+    m_view.ask = ShaderGraphView::Ask::Open;
+    m_view.next = asset;
+    m_shown = true;
     return;
   }
-  loadShaderGraph(engine, asset);
+  load(engine, asset);
 }
 
-void EditorUISystem::closeShaderGraph(Engine &engine) {
-  if (m_shaderGraph.isOpen())
-    engine.getSystemManager().getSystem<ResourceSystem>().endShaderPreview(m_shaderGraph.asset);
+void ShaderGraphWindow::close(Engine &engine) {
+  if (m_view.isOpen())
+    engine.getSystemManager().getSystem<ResourceSystem>().endShaderPreview(m_view.asset);
   engine.getSystemManager().getSystem<RenderSystem>().markBatchesDirty();
-  m_assetHistory.removeKind("shadergraph");
-  m_shaderGraph = ShaderGraphView();
-  m_showShaderGraph = false;
-  m_shaderGraphKeys = false;
+  m_history.removeKind("shadergraph");
+  m_view = ShaderGraphView();
+  m_shown = false;
+  m_keys = false;
 }
 
-bool EditorUISystem::saveShaderGraph(Engine &engine) {
-  if (!m_shaderGraph.isOpen())
+void ShaderGraphWindow::toggle(Engine &engine) {
+  if (!m_shown)
+    m_shown = m_focus = true;
+  else if (m_view.dirty())
+    m_view.ask = ShaderGraphView::Ask::Close;
+  else
+    close(engine);
+}
+
+void ShaderGraphWindow::restore(const std::string &json) {
+  std::string error;
+  shaderGraphFromJson(json, m_view.graph, error);
+  if (!m_view.graph.find(m_view.selected))
+    m_view.selected = 0;
+  m_view.dragPort = -1;
+  m_view.movingNode = false;
+}
+
+bool ShaderGraphWindow::save(Engine &engine) {
+  if (!m_view.isOpen())
     return false;
-  const std::string json = m_shaderGraph.json();
-  if (!writeText(EngineConfig::resolveAsset(m_shaderGraph.asset), json)) {
-    setStatus("Could not save " + m_shaderGraph.asset, true);
+  const std::string json = m_view.json();
+  if (!writeText(EngineConfig::resolveAsset(m_view.asset), json)) {
+    m_editor.setStatus("Could not save " + m_view.asset, true);
     return false;
   }
-  m_shaderGraph.savedJson = json;
-  sendShaderGraphPreview(engine, true); // what was saved runs now, even while a value was being dragged
-  setStatus("Saved " + m_shaderGraph.asset +
-                (m_shaderGraph.error.empty() ? std::string() : " (it does not compile: " + m_shaderGraph.error + ")"),
-            !m_shaderGraph.error.empty());
+  m_view.savedJson = json;
+  sendPreview(engine, true); // what was saved runs now, even while a value was being dragged
+  m_editor.setStatus("Saved " + m_view.asset +
+                         (m_view.error.empty() ? std::string() : " (it does not compile: " + m_view.error + ")"),
+                     !m_view.error.empty());
   return true;
 }
 
 // The compiled text to the renderer when it changed: at once with `now`, else at most every kPreviewEvery seconds
-void EditorUISystem::sendShaderGraphPreview(Engine &engine, bool now) {
-  ShaderGraphView &view = m_shaderGraph;
+void ShaderGraphWindow::sendPreview(Engine &engine, bool now) {
+  ShaderGraphView &view = m_view;
   if (!view.error.empty() || view.code.empty() || view.code == view.sentCode)
     return;
   const double seconds = static_cast<double>(SDL_GetTicksNS()) * 1e-9;
@@ -240,8 +261,8 @@ void EditorUISystem::sendShaderGraphPreview(Engine &engine, bool now) {
   view.sentAt = seconds;
 }
 
-void EditorUISystem::renderShaderGraphDialogs(Engine &engine) {
-  ShaderGraphView &view = m_shaderGraph;
+void ShaderGraphWindow::drawDialogs(Engine &engine) {
+  ShaderGraphView &view = m_view;
   constexpr const char *kUnsaved = "Unsaved shader graph";
   constexpr const char *kReplace = "Replace GLSL file?";
   if (view.ask == ShaderGraphView::Ask::Close || view.ask == ShaderGraphView::Ask::Open) {
@@ -258,12 +279,12 @@ void EditorUISystem::renderShaderGraphDialogs(Engine &engine) {
       view.ask = ShaderGraphView::Ask::None;
       ImGui::CloseCurrentPopup();
       if (ask == ShaderGraphView::Ask::Open)
-        loadShaderGraph(engine, next);
+        load(engine, next);
       else
-        closeShaderGraph(engine);
+        close(engine);
     };
     if (ImGui::Button("Save")) {
-      if (saveShaderGraph(engine))
+      if (save(engine))
         go();
     }
     ImGui::SameLine();
@@ -281,9 +302,9 @@ void EditorUISystem::renderShaderGraphDialogs(Engine &engine) {
     if (ImGui::Button("Replace")) {
       if (writeText(EngineConfig::resolveAsset(view.next), view.code)) {
         m_assets.refresh();
-        setStatus("Exported " + view.next);
+        m_editor.setStatus("Exported " + view.next);
       } else {
-        setStatus("Could not write " + view.next, true);
+        m_editor.setStatus("Could not write " + view.next, true);
       }
       view.ask = ShaderGraphView::Ask::None;
       ImGui::CloseCurrentPopup();
@@ -297,12 +318,13 @@ void EditorUISystem::renderShaderGraphDialogs(Engine &engine) {
   }
 }
 
-void EditorUISystem::renderShaderGraphWindow(Engine &engine, SystemManager &systemManager,
-                                             ComponentManager &componentManager) {
-  ShaderGraphView &view = m_shaderGraph;
-  if (m_shaderGraphFocus) {
+void ShaderGraphWindow::draw(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
+                             float uiScale) {
+  m_uiScale = uiScale;
+  ShaderGraphView &view = m_view;
+  if (m_focus) {
     ImGui::SetNextWindowFocus();
-    m_shaderGraphFocus = false;
+    m_focus = false;
   }
   ImGui::SetNextWindowSize(ImVec2(ui(900.0f), ui(500.0f)), ImGuiCond_FirstUseEver);
   bool open = true;
@@ -311,7 +333,7 @@ void EditorUISystem::renderShaderGraphWindow(Engine &engine, SystemManager &syst
     if (view.dirty() && !engine.isTesting())
       view.ask = ShaderGraphView::Ask::Close;
     else
-      closeShaderGraph(engine);
+      close(engine);
   }
   // What the graph says: compiled every frame (it is quick), run in the scene when it changed; also while the tab is
   // hidden behind another (an undo changes it there)
@@ -323,21 +345,21 @@ void EditorUISystem::renderShaderGraphWindow(Engine &engine, SystemManager &syst
     view.error = compiled.error;
     view.errorNode = compiled.errorNode;
     view.usesTime = compiled.usesTime;
-    sendShaderGraphPreview(engine, false);
+    sendPreview(engine, false);
   };
   if (!visible || !view.isOpen()) {
     if (!view.isOpen() && visible)
       ImGui::TextDisabled("Double-click a .shadergraph.json in Assets, or Create > Shader Graph there.");
-    m_shaderGraphKeys = false;
+    m_keys = false;
     compileAndSend();
-    renderShaderGraphDialogs(engine);
+    drawDialogs(engine);
     ImGui::End();
     return;
   }
 
   // The undo step starts from the graph as it was before this frame's change
   const std::string startJson = view.json();
-  if (!m_assetHistory.editing()) {
+  if (!m_history.editing()) {
     view.before = startJson;
     view.beforeDirty = startJson != view.savedJson;
   }
@@ -348,11 +370,11 @@ void EditorUISystem::renderShaderGraphWindow(Engine &engine, SystemManager &syst
   ImGui::SameLine();
   if (ImGui::Button("Save") || (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
                                 ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false)))
-    saveShaderGraph(engine);
+    save(engine);
   ImGui::SameLine();
   ImGui::BeginDisabled(!dirty);
   if (ImGui::Button("Revert"))
-    loadShaderGraph(engine, std::string(view.asset));
+    load(engine, std::string(view.asset));
   ImGui::EndDisabled();
   ImGui::SameLine();
   ImGui::BeginDisabled(!view.error.empty() || !view.previewError.empty());
@@ -364,9 +386,9 @@ void EditorUISystem::renderShaderGraphWindow(Engine &engine, SystemManager &syst
       view.next = target;
     } else if (writeText(EngineConfig::resolveAsset(target), view.code)) {
       m_assets.refresh();
-      setStatus("Exported " + target);
+      m_editor.setStatus("Exported " + target);
     } else {
-      setStatus("Could not write " + target, true);
+      m_editor.setStatus("Could not write " + target, true);
     }
   }
   ImGui::EndDisabled();
@@ -389,31 +411,30 @@ void EditorUISystem::renderShaderGraphWindow(Engine &engine, SystemManager &syst
   const float sidebar = std::clamp(ImGui::GetContentRegionAvail().x * 0.28f, ui(240.0f), ui(360.0f));
   ImGui::BeginChild("##graphCanvas", ImVec2(ImGui::GetContentRegionAvail().x - sidebar, 0.0f), ImGuiChildFlags_Borders,
                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-  renderShaderGraphCanvas(engine);
+  drawCanvas();
   ImGui::EndChild();
   ImGui::SameLine();
   ImGui::BeginChild("##graphSide", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
-  renderShaderGraphSidebar(engine, systemManager, componentManager);
+  drawSidebar(systemManager, componentManager);
   ImGui::EndChild();
 
   compileAndSend();
 
   // One undo step for what this frame changed (closed by commitAssetEdit once nothing is held)
-  if (!m_assetHistory.editing() && view.json() != view.before) {
+  if (!m_history.editing() && view.json() != view.before) {
     AssetHistory::Step step;
     step.kind = "shadergraph";
     step.asset = view.asset;
     step.before = view.before;
     step.dirtyBefore = view.beforeDirty;
-    m_assetHistory.beginEdit(step);
+    m_history.beginEdit(step);
   }
-  renderShaderGraphDialogs(engine);
+  drawDialogs(engine);
   ImGui::End();
 }
 
-void EditorUISystem::renderShaderGraphCanvas(Engine &engine) {
-  (void)engine;
-  ShaderGraphView &view = m_shaderGraph;
+void ShaderGraphWindow::drawCanvas() {
+  ShaderGraphView &view = m_view;
   ShaderGraph &graph = view.graph;
   ImDrawList *draw = ImGui::GetWindowDrawList();
   const ImVec2 origin = ImGui::GetCursorScreenPos();
@@ -424,7 +445,7 @@ void EditorUISystem::renderShaderGraphCanvas(Engine &engine) {
                          ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
                              ImGuiButtonFlags_MouseButtonMiddle);
   const bool hovered = ImGui::IsItemHovered();
-  m_shaderGraphKeys = hovered || ImGui::IsItemActive();
+  m_keys = hovered || ImGui::IsItemActive();
   const ImGuiIO &io = ImGui::GetIO();
   const float s = ui(1.0f);
 
@@ -665,7 +686,7 @@ void EditorUISystem::renderShaderGraphCanvas(Engine &engine) {
       ImGui::OpenPopup("##addNode");
     }
   }
-  if (m_shaderGraphKeys && !io.WantTextInput && view.selected &&
+  if (m_keys && !io.WantTextInput && view.selected &&
       (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false))) {
     graph.remove(view.selected);
     if (!graph.find(view.selected))
@@ -746,9 +767,8 @@ void EditorUISystem::renderShaderGraphCanvas(Engine &engine) {
   }
 }
 
-void EditorUISystem::renderShaderGraphSidebar(Engine &engine, SystemManager &systemManager,
-                                              ComponentManager &componentManager) {
-  ShaderGraphView &view = m_shaderGraph;
+void ShaderGraphWindow::drawSidebar(SystemManager &systemManager, ComponentManager &componentManager) {
+  ShaderGraphView &view = m_view;
   ShaderGraph &graph = view.graph;
 
   // The selected node's fields
@@ -803,8 +823,8 @@ void EditorUISystem::renderShaderGraphSidebar(Engine &engine, SystemManager &sys
   ImGui::SeparatorText("Preview");
   auto &resources = systemManager.getSystem<ResourceSystem>();
   uint32_t material = 0;
-  if (selectedEntity != -1)
-    if (const Model *model = componentManager.tryGet<Model>(selectedEntity))
+  if (m_editor.selectedEntity != -1)
+    if (const Model *model = componentManager.tryGet<Model>(m_editor.selectedEntity))
       for (uint32_t handle : model->materialHandles)
         if (resources.hasMaterial(handle) &&
             ResourceSystem::canonicalShaderPath(resources.getMaterial(handle).getShaderPath()) == view.asset) {
@@ -820,10 +840,8 @@ void EditorUISystem::renderShaderGraphSidebar(Engine &engine, SystemManager &sys
     }
     material = view.previewMaterial;
   }
-  if (!m_materialPreview)
-    m_materialPreview = std::make_unique<MaterialPreview>();
   const bool moves = view.usesTime;
-  const GLuint texture = m_materialPreview->request(material, moves);
+  const GLuint texture = m_editor.materialPreview().request(material, moves);
   const float side = std::min(ImGui::GetContentRegionAvail().x, ui(220.0f));
   if (texture)
     ImGui::Image(static_cast<ImTextureID>(texture), ImVec2(side, side), ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
@@ -835,5 +853,4 @@ void EditorUISystem::renderShaderGraphSidebar(Engine &engine, SystemManager &sys
     std::string code = view.code.empty() ? view.error : view.code;
     ImGui::InputTextMultiline("##code", &code, ImVec2(-1.0f, ui(220.0f)), ImGuiInputTextFlags_ReadOnly);
   }
-  (void)engine;
 }

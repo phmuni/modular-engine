@@ -106,8 +106,9 @@ void EditorUISystem::commitAssetEdit(Engine &engine) {
   } else if (step.kind == "animator" && m_animator.document().isOpen()) {
     pushed = m_assetHistory.commitEdit(m_animator.document().document(), m_animator.document().dirty(), true,
                                        engine.undoSequence());
-  } else if (step.kind == "shadergraph" && m_shaderGraph.isOpen() && m_shaderGraph.asset == step.asset) {
-    pushed = m_assetHistory.commitEdit(m_shaderGraph.json(), m_shaderGraph.dirty(), true, engine.undoSequence());
+  } else if (step.kind == "shadergraph" && m_shaderGraph.showing(step.asset)) {
+    pushed = m_assetHistory.commitEdit(m_shaderGraph.view().json(), m_shaderGraph.view().dirty(), true,
+                                       engine.undoSequence());
   } else {
     m_assetHistory.cancelEdit();
   }
@@ -138,15 +139,8 @@ void EditorUISystem::undoOrRedo(Engine &engine, bool redo) {
 void EditorUISystem::applyAssetStep(Engine &engine, const AssetHistory::Step &step, bool undo) {
   const bool dirty = undo ? step.dirtyBefore : step.dirtyAfter;
   if (step.kind == "shadergraph") {
-    // The Shader Graph window's graph, as it was (it compiles and runs again on the window's next draw)
-    if (m_shaderGraph.isOpen() && m_shaderGraph.asset == step.asset) {
-      std::string error;
-      shaderGraphFromJson(std::any_cast<std::string>(undo ? step.before : step.after), m_shaderGraph.graph, error);
-      if (!m_shaderGraph.graph.find(m_shaderGraph.selected))
-        m_shaderGraph.selected = 0;
-      m_shaderGraph.dragPort = -1;
-      m_shaderGraph.movingNode = false;
-    }
+    if (m_shaderGraph.showing(step.asset))
+      m_shaderGraph.restore(std::any_cast<std::string>(undo ? step.before : step.after));
     return;
   }
   if (step.kind == "animator") {

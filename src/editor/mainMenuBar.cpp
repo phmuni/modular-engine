@@ -154,14 +154,8 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
       m_terrain.toggle();
     if (ImGui::MenuItem("Animator", nullptr, m_animator.shown()))
       toggleAnimator();
-    if (ImGui::MenuItem("Shader Graph", nullptr, m_showShaderGraph)) {
-      if (!m_showShaderGraph)
-        m_showShaderGraph = m_shaderGraphFocus = true;
-      else if (m_shaderGraph.dirty())
-        m_shaderGraph.ask = ShaderGraphView::Ask::Close;
-      else
-        closeShaderGraph(engine);
-    }
+    if (ImGui::MenuItem("Shader Graph", nullptr, m_shaderGraph.shown()))
+      m_shaderGraph.toggle(engine);
     ImGui::EndMenu();
   }
 
@@ -219,8 +213,8 @@ std::vector<std::string> EditorUISystem::unsavedChanges(Engine &engine) const {
   }
   if (m_animator.document().isOpen() && m_animator.document().dirty())
     items.push_back("Animator " + m_animator.document().file());
-  if (m_shaderGraph.dirty())
-    items.push_back("Shader graph " + m_shaderGraph.asset);
+  if (m_shaderGraph.view().dirty())
+    items.push_back("Shader graph " + m_shaderGraph.view().asset);
   std::sort(items.begin() + static_cast<long>(engine.dirtyScenes().size()), items.end());
   return items;
 }

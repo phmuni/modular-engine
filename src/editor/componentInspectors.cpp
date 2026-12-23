@@ -168,10 +168,14 @@ void EditorUISystem::drawBakedStatus(Engine &engine, Entity entity, const std::s
   ImGui::PopID();
 }
 
-void EditorUISystem::materialPreviewImage(uint32_t materialHandle, float side) {
+MaterialPreview &EditorUISystem::materialPreview() {
   if (!m_materialPreview)
     m_materialPreview = std::make_unique<MaterialPreview>();
-  const GLuint texture = m_materialPreview->request(materialHandle);
+  return *m_materialPreview;
+}
+
+void EditorUISystem::materialPreviewImage(uint32_t materialHandle, float side) {
+  const GLuint texture = materialPreview().request(materialHandle);
   if (!texture) {
     ImGui::Dummy(ImVec2(side, side));
     return;
