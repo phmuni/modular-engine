@@ -121,7 +121,7 @@ void EditorUISystem::registerSettings() {
     static int entry;
     if (std::strcmp(name, "UI") != 0)
       return nullptr;
-    static_cast<EditorUISystem *>(handler->UserData)->m_recentScenes.clear(); // the file's list replaces it
+    static_cast<EditorUISystem *>(handler->UserData)->m_scenes.recent().clear(); // the file's list replaces it
     return &entry;
   };
   handler.ReadLineFn = [](ImGuiContext *, ImGuiSettingsHandler *handler, void *, const char *line) {
@@ -133,14 +133,14 @@ void EditorUISystem::registerSettings() {
     else if (std::sscanf(line, "MaximizeOnPlay=%d", &maximizeOnPlay) == 1)
       editor->m_maximizeOnPlay = maximizeOnPlay != 0;
     else if (std::strncmp(line, "Recent=", 7) == 0 && line[7] != '\0' &&
-             editor->m_recentScenes.size() < sceneFiles::kMaxRecent)
-      editor->m_recentScenes.emplace_back(line + 7); // written newest first
+             editor->m_scenes.recent().size() < sceneFiles::kMaxRecent)
+      editor->m_scenes.recent().emplace_back(line + 7); // written newest first
   };
   handler.WriteAllFn = [](ImGuiContext *, ImGuiSettingsHandler *handler, ImGuiTextBuffer *out) {
     const auto *editor = static_cast<EditorUISystem *>(handler->UserData);
     out->appendf("[%s][UI]\nScale=%.3f\nMaximizeOnPlay=%d\n", handler->TypeName, editor->m_uiScaleUser,
                  editor->m_maximizeOnPlay ? 1 : 0);
-    for (const std::string &scene : editor->m_recentScenes)
+    for (const std::string &scene : editor->m_scenes.recent())
       out->appendf("Recent=%s\n", scene.c_str());
     out->append("\n");
   };
@@ -480,19 +480,11 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   renderViewportHint(systemManager);
   handleAssetDrop(engine, systemManager, componentManager);
   handleDroppedFiles(engine, systemManager);
-  renderSceneLoadDialog(engine);
-  renderQuitDialog(engine);
-  renderOpenSceneDialog(engine);
-  renderOpenAreaPrompt(engine);
-  renderSaveAsDialog(engine);
-  renderNameDialog(engine);
+  m_scenes.draw(engine);
   renderSaveMaterialDialog(engine);
   renderSavePrefabDialog(engine);
   renderTextureSetPicker(engine);
-  if (!m_areaToDelete.empty()) {
-    deleteArea(engine, m_areaToDelete);
-    m_areaToDelete.clear();
-  }
+  m_scenes.deleteRequestedArea(engine);
   // With a brush out, the view's clicks are the brush's
   m_terrain.updateBrushes(engine, systemManager, componentManager, selectedEntity, toolView());
   handleClickSelection(engine, systemManager, componentManager);
@@ -668,10 +660,4 @@ void EditorUISystem::renderPlayToolbar(Engine &engine, SystemManager &systemMana
     ImGui::TextColored(ImVec4(0.95f, 0.75f, 0.3f, 1.0f), "Paused (test)");
   }
   ImGui::End();
-}
-
-void EditorUISystem::setStatus(const std::string &message, bool isError) {
-  m_statusMessage = message;
-  m_statusError = isError;
-  m_statusTimer = 6.0f;
 }

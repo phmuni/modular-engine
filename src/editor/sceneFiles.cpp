@@ -1,9 +1,23 @@
 #include "editor/sceneFiles.h"
 
+#include "foundation/config.h"
 #include <algorithm>
 #include <cctype>
+#include <filesystem>
 
 namespace sceneFiles {
+
+std::string normalized(const std::string &path) {
+  return path.empty() ? path : EngineConfig::relativePath(EngineConfig::resolvePath(path));
+}
+
+bool exists(const std::string &path) {
+  std::error_code error;
+  return std::filesystem::exists(EngineConfig::resolvePath(path), error);
+}
+
+std::string displayName(const std::string &path) { return std::filesystem::path(path).filename().string(); }
+std::string stem(const std::string &path) { return std::filesystem::path(path).stem().string(); }
 
 std::string fileName(std::string_view input, std::string *error) {
   auto fail = [&](const char *reason) {

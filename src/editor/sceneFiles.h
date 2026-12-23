@@ -1,6 +1,6 @@
 #pragma once
 // What the editor's File menu decides about scene files, apart from the window so it can be tested: the name Save As
-// accepts and the list of recent scenes.
+// accepts, the list of recent scenes and how their paths are shown.
 
 #include <cstddef>
 #include <functional>
@@ -11,6 +11,12 @@
 namespace sceneFiles {
 
 constexpr size_t kMaxRecent = 8;
+
+// Scene paths come in several spellings; this is the one the lists and the recent scenes use
+std::string normalized(const std::string &path);
+bool exists(const std::string &path);
+std::string displayName(const std::string &path); // "level.json"
+std::string stem(const std::string &path);        // "level"
 
 // The file name Save As writes for what was typed ("level" and "level.json" give "level.json"). Empty, with the
 // reason in `error`, when it is not a plain name: path separators, "..", a drive colon, characters files cannot

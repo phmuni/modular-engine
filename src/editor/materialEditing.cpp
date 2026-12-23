@@ -161,3 +161,16 @@ void EditorUISystem::renderTextureSetPicker(Engine &engine) {
     ImGui::CloseCurrentPopup();
   ImGui::EndPopup();
 }
+
+bool EditorUISystem::saveDirtyMaterials(Engine &engine) {
+  auto &resources = engine.getSystemManager().getSystem<ResourceSystem>();
+  bool saved = true;
+  for (const std::string &file : std::vector<std::string>(m_materialDirty.begin(), m_materialDirty.end())) {
+    const std::optional<uint32_t> handle = resources.loadMaterialFile(file);
+    if (handle && resources.saveMaterialFile(*handle, file))
+      m_materialDirty.erase(file);
+    else
+      saved = false;
+  }
+  return saved;
+}

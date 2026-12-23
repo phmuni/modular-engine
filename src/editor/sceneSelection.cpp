@@ -106,7 +106,7 @@ bool EditorUISystem::createNewArea(Engine &engine, SystemManager &systemManager,
     return false;
   if (active->path.empty()) {
     setStatus("Save the scene first before creating a new area", true);
-    openSaveAs();
+    m_scenes.askSaveAs();
     return false;
   }
   const std::string stem = std::filesystem::path(active->path).stem().string();
@@ -305,16 +305,16 @@ void EditorUISystem::renderSceneSection(Engine &engine, SystemManager &systemMan
   if (ImGui::Button("Save##sceneSection")) {
     if (scene->path.empty()) {
       entityManager.setActiveScene(scene->id); // Save As names the active scene
-      openSaveAs();
+      m_scenes.askSaveAs();
     } else if (engine.saveOpenScene(scene->path)) {
-      rememberScene(scene->path);
+      m_scenes.remember(scene->path);
     }
   }
   ImGui::SameLine();
   if (ImGui::Button(scene->path.empty() ? "Save As...##sceneSection" : "Duplicate...##sceneSection")) {
     entityManager.setActiveScene(scene->id);
     if (scene->path.empty())
-      openSaveAs();
+      m_scenes.askSaveAs();
     else
       openDuplicateScene(scene->path);
   }
@@ -635,7 +635,7 @@ void EditorUISystem::renderSceneAreaSection(Engine &engine) {
     openRenameScene(area.scene);
   ImGui::SameLine();
   if (ImGui::Button("Delete##areaProp"))
-    m_areaToDelete = area.scene;
+    m_scenes.deleteAreaLater(area.scene);
   ImGui::SetItemTooltip("Takes the area out of the scene; its file stays");
 
   if (edited != active->world)

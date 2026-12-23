@@ -9,7 +9,9 @@
 #include "editor/editorView.h"
 #include "editor/frameStats.h"
 #include "editor/profilerPanel.h"
+#include "editor/sceneDialogs.h"
 #include "editor/shaderGraphView.h"
+#include "editor/statusMessage.h"
 #include "editor/terrainWindow.h"
 #include "engine/streamingSystem.h"
 #include "foundation/ecs/entityManager.h"
@@ -129,39 +131,30 @@ public:
   void toggleMaximized();
   void resetLayout() { m_resetLayout = true; }
 
-  // The scene menu (File in the menu bar; editor/editorScenes.cpp). A request that would lose unsaved changes asks
-  // first. None of them does anything while a test is running: the play snapshot owns the scene then.
-  // New and Open replace every open scene; Add opens one more next to them (nothing is lost, so nothing is asked);
-  // Unload closes one open scene, asking first if it has unsaved changes.
-  struct SceneAction {
-    enum class Kind { None, New, Open, Add, Unload } kind = Kind::None;
-    std::string path; // relative to the executable, as scene lists write it
-  };
-  void requestScene(Engine &engine, SceneAction::Kind kind, const std::string &path = std::string());
-  // The engine's quit guard: with something unsaved (and Quit not chosen yet) opens the "Quit without saving?" question
-  // and returns true, so the window stays open
-  bool askBeforeQuit(Engine &engine);
-  bool quitPromptOpen() const { return m_quitPrompt; }
-  // Save writes every scene with unsaved changes to its file, and the active one always; an active scene without a
-  // file opens Save As
-  void requestSave(Engine &engine);
-  void openSaveAs() { m_saveAsRequest = true; }
-  void requestSaveAs(Engine &engine); // File > Save As and Ctrl+Shift+S
-  // Writes assets/scenes/<name>.json (see sceneFiles::fileName); false, with the reason in `error`, when the name is
-  // not a plain file name or the write fails. The file is overwritten: the dialog asks before.
-  bool saveSceneAs(Engine &engine, const std::string &name, std::string *error = nullptr);
-  // Saves the active scene under another name in its folder, and goes on with that copy; false if the name is taken
-  bool duplicateScene(Engine &engine, const std::string &name, std::string *error = nullptr);
-  // The dialog that asks for the new name of a scene (or an area), or of the copy of the active scene
-  void openRenameScene(const std::string &path) { m_nameDialog = {path, false, true, {}}; }
-  void openDuplicateScene(const std::string &path) { m_nameDialog = {path, true, true, {}}; }
-  bool isNamingScene() const { return !m_nameDialog.path.empty(); }
-  // Takes an area out of the active scene and unloads it (asking about unsaved changes first). Its file stays.
-  void deleteArea(Engine &engine, const std::string &scene);
-  // The last scenes opened or saved, newest first (kept in imgui.ini)
-  const std::vector<std::string> &recentScenes() const { return m_recentScenes; }
-  void rememberScene(const std::string &path);
-  bool hasPendingSceneAction() const { return m_pendingScene.kind != SceneAction::Kind::None; }
+  // The scene files and their dialogs (editor/sceneDialogs.h)
+  using SceneAction = SceneDialogs::Action;
+  void requestScene(Engine &engine, SceneAction::Kind kind, const std::string &path = std::string()) {
+    m_scenes.request(engine, kind, path);
+  }
+  bool hasPendingSceneAction() const { return m_scenes.pending(); }
+  void requestSave(Engine &engine) { m_scenes.save(engine); }
+  bool saveSceneAs(Engine &engine, const std::string &name, std::string *error = nullptr) {
+    return m_scenes.saveAs(engine, name, error);
+  }
+  bool duplicateScene(Engine &engine, const std::string &name, std::string *error = nullptr) {
+    return m_scenes.duplicate(engine, name, error);
+  }
+  void openRenameScene(const std::string &path) { m_scenes.askRename(path); }
+  void openDuplicateScene(const std::string &path) { m_scenes.askDuplicate(path); }
+  bool isNamingScene() const { return m_scenes.naming(); }
+  void deleteArea(Engine &engine, const std::string &scene) { m_scenes.deleteArea(engine, scene); }
+  const std::vector<std::string> &recentScenes() const { return m_scenes.recent(); }
+  bool askBeforeQuit(Engine &engine) { return m_scenes.askBeforeQuit(engine); }
+  bool quitPromptOpen() const { return m_scenes.quitPromptOpen(); }
+  // What closing now would lose: every scene, material file, ragdoll file and animator with changes not saved
+  std::vector<std::string> unsavedChanges(Engine &engine) const;
+  bool saveDirtyMaterials(Engine &engine); // false if a material file could not be written
+  void deselectArea() { m_selectedSceneArea = -1; }
 
   // The Profiler panel is open (it records only while it is)
   bool profilerShown() const { return m_renderUI && m_showProfiler; }
@@ -229,8 +222,8 @@ public:
   bool moveEntityToScene(Engine &engine, Entity entity, const std::string &targetPath);
   // Creates a new in-memory area under the active scene (written to disk when the parent scene is saved).
   bool createNewArea(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
-  void setStatus(const std::string &message, bool isError = false);
-  const std::string &statusMessage() const { return m_statusMessage; }
+  void setStatus(const std::string &message, bool isError = false) { m_status.set(message, isError); }
+  const std::string &statusMessage() const { return m_status.text(); }
   // Applies a material file dropped on a model in the view (allParts = Shift held: every part)
   static bool applyMaterialDrop(Engine &engine, Entity entity, int submesh, const std::string &path, bool allParts);
   // Writes a part's current material to a new file under `folder` (default "materials") and assigns that file to the
@@ -473,13 +466,7 @@ private:
   std::string m_ragdollBone; // the bone of the selected model's ragdoll being edited, by name ("" none)
   std::unordered_set<std::string> m_ragdollDirty;  // ragdoll files (see ragdollKey) with edits not saved yet
   std::unordered_set<std::string> m_materialDirty; // material files edited in the inspector and not saved yet
-  // Closing the window with unsaved changes: the question is open, or was answered with Quit
   bool m_quitGuardSet = false;
-  bool m_quitPrompt = false;
-  bool m_quitConfirmed = false;
-  // What closing now would lose: every scene, material file, ragdoll file and animator with changes not saved
-  std::vector<std::string> unsavedChanges(Engine &engine) const;
-  void renderQuitDialog(Engine &engine);
   std::vector<std::string> m_shaderChoices; // the .glsl files, listed when the Shader list opens
   std::string m_ragdollError;               // why the last Save failed
   // The selected scene area's box gizmo (editor/worldEditor.cpp)
@@ -522,22 +509,14 @@ private:
   int m_selectedSceneArea = -1;                      // the area selected in the active scene's Explorer (-1: none)
   bool m_environmentSelected = false;                // the Environment row selected in the Explorer
   int m_selectedSceneId = -1;                        // the scene selected in the Scene Explorer (-1: none)
-  bool m_openSceneRequest = false;                   // Ctrl+O / Open Scene... modal
-  std::string m_openAreaPromptPath;                  // area file opened directly: asks whether to open its parent scene
-  std::string m_openAreaPromptParent;                // the parent scene that lists m_openAreaPromptPath
-  std::string m_editingAreaParent;    // cached parent scene stem when editing an area alone (for title bar)
-  std::string m_cachedAreaParentKey;  // active scene key for which m_cachedAreaParentStem was computed
-  std::string m_cachedAreaParentStem; // cached parent stem from findParentSceneOfArea (cleared on save/open)
-  std::string m_statusMessage;        // transient status / error message shown in the main menu bar
-  bool m_statusError = false;
-  float m_statusTimer = 0.0f;
+  StatusMessage m_status;
   glm::mat4 m_sceneGizmo{1.0f};       // the scene gizmo's matrix during a drag (ImGuizmo edits it in place)
   bool sceneSelected(Engine &engine); // the selected scene is still open (else the selection is dropped)
   void selectEnvironment();
   void selectSceneArea(int index);
   bool addSceneArea(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
                     const std::string &scenePath);
-  std::string findParentSceneOfArea(const std::string &areaPath) const;
+
   void renderSceneGizmo(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   void renderSceneSection(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   void renderEnvironmentSection(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
@@ -617,20 +596,7 @@ private:
   Entity placeAsset(Engine &engine, SystemManager &systemManager, const std::string &asset, const glm::vec3 &point,
                     const std::optional<glm::vec3> &surfaceNormal);
   void requestSceneLoad(Engine &engine, const std::string &asset);
-  // --- The File menu and its dialogs (editor/editorScenes.cpp)
-  SceneAction m_pendingScene; // asked for while the scene has unsaved changes: the dialog decides
-  SceneAction m_afterSaveAs;  // what to do once Save As has written the file (it was "Save and ...")
-  std::vector<std::string> m_recentScenes;
-  struct NameDialog {
-    std::string path; // "" while it is closed
-    bool duplicate = false;
-    bool request = false;             // to be opened
-    std::vector<std::string> scripts; // after a rename: those with the old name, shown until OK
-  };
-  NameDialog m_nameDialog;
-  char m_sceneName[128] = "";
-  std::string m_sceneNameError;
-  void renderNameDialog(Engine &engine);
+  SceneDialogs m_scenes{*this, m_assetHistory, m_assets};
   struct SaveMaterialDialog {
     bool request = false;
     Entity entity = -1;
@@ -660,23 +626,10 @@ private:
   AssetHistory::Step materialStep(ResourceSystem &resourceSystem, const std::string &file) const;
   void applyTextureSetToPart(Engine &engine, Entity entity, int part, const TextureSet &set);
   void renderTextureSetPicker(Engine &engine);
-  std::string m_deletingArea; // deleteArea: goes from the scene's list once its unload goes ahead
-  std::string m_areaToDelete; // asked for while the list of areas is being drawn
-  void removeArea(Engine &engine, const std::string &scene);
-  bool m_saveAsRequest = false;              // open the Save As dialog at the next frame
-  std::vector<std::string> m_openSceneFiles; // the Open Scene dialog's list, read as it opens
-  char m_saveAsName[128] = "";
-  std::string m_saveAsOverwrite; // the name waiting for the overwrite confirmation
-  std::string m_saveAsError;
   void renderMainMenuBar(Engine &engine);
   void handleSceneShortcuts(Engine &engine, SystemManager &systemManager);
-  void performScene(Engine &engine, const SceneAction &action);
-  // Saves every open scene with unsaved changes that has a file; false if one has no file yet, or a write failed
-  bool saveDirtyScenes(Engine &engine);
-  void renderSceneLoadDialog(Engine &engine);
   // A scene dragged from the Assets panel onto the Scene Explorer is added to the open ones
   void acceptSceneDrop(Engine &engine, ImVec2 min, ImVec2 max);
-  void renderSaveAsDialog(Engine &engine);
   // In Properties: the prefab an entity is an instance of, its overrides, Apply / Revert / Unpack
   void renderPrefabLink(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
 

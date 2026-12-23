@@ -379,10 +379,10 @@ void EditorUISystem::ExplorerList::sceneMenu(const Scene &scene) {
   ImGui::Separator();
   if (scene.path.empty()) {
     if (ImGui::MenuItem("Save As...", nullptr, false, !testing))
-      editor.openSaveAs();
+      editor.m_scenes.askSaveAs();
   } else if (ImGui::MenuItem("Save", nullptr, false, !testing)) {
     if (engine.saveOpenScene(scene.path))
-      editor.rememberScene(scene.path);
+      editor.m_scenes.remember(scene.path);
   }
   if (ImGui::MenuItem("Rename", "Enter", false, inFile))
     editor.openRenameScene(scene.path);
@@ -512,7 +512,7 @@ void EditorUISystem::ExplorerList::areaMenu(const Scene &scene, int index, bool 
   if (ImGui::MenuItem("Rename", "Enter", false, !testing))
     editor.openRenameScene(area.scene);
   if (ImGui::MenuItem("Delete", "Del", false, !testing))
-    editor.m_areaToDelete = area.scene;
+    editor.m_scenes.deleteAreaLater(area.scene);
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
     ImGui::SetTooltip("Takes the area out of the scene; its file stays");
   ImGui::EndPopup();
@@ -591,7 +591,7 @@ void EditorUISystem::ExplorerList::showInAssetsItem(const std::string &scenePath
 
 // Opens an area as the scene; the title bar then names the scene it is part of
 void EditorUISystem::ExplorerList::editAlone(const Scene &parent, const std::string &scenePath) {
-  editor.m_editingAreaParent = stemOf(parent.path);
+  editor.m_scenes.editingAreaOf(stemOf(parent.path));
   editor.requestScene(engine, SceneAction::Kind::Open, scenePath);
 }
 

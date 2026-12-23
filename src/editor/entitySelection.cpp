@@ -69,7 +69,7 @@ void EditorUISystem::handleEditShortcuts(Engine &engine, SystemManager &systemMa
     if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false)) {
       if (areaSelected && m_selection.empty()) {
         if (m_explorerFocused && !popup)
-          m_areaToDelete = selectedFile;
+          m_scenes.deleteAreaLater(selectedFile);
       } else {
         deleteSelected(engine, systemManager, componentManager);
       }
