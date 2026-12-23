@@ -64,11 +64,11 @@ TEST_CASE(scene_list_draws) {
     const auto placed = engine.getSceneSerializer().instantiate(file);
     CHECK_EQ(placed.size(), size_t(1)); // a single-entity instance
     CHECK(engine.has<PrefabInstance>(placed[0]));
-    if (std::getenv("MODULAR_TEST_SCREENSHOT"))
+    if (std::getenv("KEEP_TEST_SCREENSHOT"))
       engine.setWindowSize(1500, 1300);
   });
   steps.step(6, [&engine]() {
-    if (const char *path = std::getenv("MODULAR_TEST_SCREENSHOT"))
+    if (const char *path = std::getenv("KEEP_TEST_SCREENSHOT"))
       engine.captureScreenshot(path, 0.0f, false);
   });
   steps.step(3, [&editor]() { editor.setSceneFilter("t:Model wheel"); });

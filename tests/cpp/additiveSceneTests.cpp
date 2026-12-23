@@ -323,7 +323,7 @@ TEST_CASE(additive_scenes_play_stop_and_undo) {
   });
 }
 
-// The editor's side of it: the Scene Explorer and the menu bar draw with several scenes (set MODULAR_TEST_SCREENSHOT
+// The editor's side of it: the Scene Explorer and the menu bar draw with several scenes (set KEEP_TEST_SCREENSHOT
 // to a .bmp path to look at them), and the commands behind the menus do their job. The dialogs, the right-click menu
 // and the drags are ImGui interactions this does not drive.
 TEST_CASE(additive_scenes_editor_commands) {
@@ -333,11 +333,11 @@ TEST_CASE(additive_scenes_editor_commands) {
   engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
   steps.step(0, [&engine, files] {
     engine.create("Game made", Desc()); // in no scene: listed apart
-    if (std::getenv("MODULAR_TEST_SCREENSHOT"))
+    if (std::getenv("KEEP_TEST_SCREENSHOT"))
       engine.setWindowSize(1500, 900);
   });
   steps.step(6, [&engine] {
-    if (const char *path = std::getenv("MODULAR_TEST_SCREENSHOT"))
+    if (const char *path = std::getenv("KEEP_TEST_SCREENSHOT"))
       engine.captureScreenshot(path, 0.0f, false);
   });
   steps.step(3, [&editor] { editor.setSceneFilter("box"); }); // a search: a flat list that names the scene

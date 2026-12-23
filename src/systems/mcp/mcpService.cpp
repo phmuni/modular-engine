@@ -254,10 +254,9 @@ int McpService::projectPort(const std::string &mcpJsonPath) {
   if (!config.is_object() || !config.contains("mcpServers") || !config["mcpServers"].is_object())
     return 0;
   const json &servers = config["mcpServers"];
-  const char *name = servers.contains("keep") ? "keep" : "modular-engine"; // a project from before the engine was Keep
-  if (!servers.contains(name) || !servers[name].is_object())
+  if (!servers.contains("keep") || !servers["keep"].is_object())
     return 0;
-  const json &server = servers[name];
+  const json &server = servers["keep"];
   if (!server.contains("url") || !server["url"].is_string())
     return 0;
   // http://127.0.0.1:<port>/mcp

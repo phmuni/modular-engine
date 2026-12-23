@@ -1,19 +1,6 @@
 cmake_minimum_required(VERSION 3.14)
 project(Keep C CXX)
 
-# The engine was called modular-engine first: options given under its old names still count, for the C++ games made then
-# (they also call modular_engine_add_game, kept below). An old name in the cache is dropped once read, so it only counts
-# when it is given; the first time it may be left from a build before the rename, and a new name given wins over it.
-foreach(name BUILD_EXAMPLES BUILD_TOOLS BUILD_TESTS DEVELOPER_TOOLS BIN_DIR LUA_AS_CXX GAME_OUTPUT_DIR)
-  if(DEFINED MODULAR_ENGINE_${name})
-    if(KEEP_OLD_NAMES_READ OR NOT DEFINED KEEP_${name})
-      set(KEEP_${name} "${MODULAR_ENGINE_${name}}" CACHE STRING "" FORCE)
-    endif()
-    unset(MODULAR_ENGINE_${name} CACHE)
-  endif()
-endforeach()
-set(KEEP_OLD_NAMES_READ ON CACHE INTERNAL "The old names left in the cache were read")
-
 # Built on its own, this also builds the examples (bin/engine). A game includes it with add_subdirectory (or
 # FetchContent) and gets the keep library and keep_add_game(); see templates/game.
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
@@ -468,12 +455,6 @@ function(keep_add_game target)
   endif()
   add_custom_command(TARGET ${target} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E echo "Build completed! Executable: $<TARGET_FILE:${target}>")
-endfunction()
-
-# The old names, for the games made before the engine was called Keep
-add_library(modular_engine ALIAS keep)
-function(modular_engine_add_game)
-  keep_add_game(${ARGN})
 endfunction()
 
 # --- Examples ---

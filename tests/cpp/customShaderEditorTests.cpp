@@ -22,13 +22,13 @@ TEST_CASE(custom_shader_inspector_draws) {
   auto &editor = engine.getSystemManager().getSystem<EditorUISystem>();
   engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
   editor.selectedEntity = good.id();
-  // Written for looking at the panel by hand: MODULAR_TEST_SCREENSHOT=/path/to/file.bmp
+  // Written for looking at the panel by hand: KEEP_TEST_SCREENSHOT=/path/to/file.bmp
   steps.step(1, [&engine]() {
-    if (std::getenv("MODULAR_TEST_SCREENSHOT"))
+    if (std::getenv("KEEP_TEST_SCREENSHOT"))
       engine.setWindowSize(1500, 1300);
   });
   steps.step(8, [&engine]() {
-    if (const char *path = std::getenv("MODULAR_TEST_SCREENSHOT"))
+    if (const char *path = std::getenv("KEEP_TEST_SCREENSHOT"))
       engine.captureScreenshot(path, 0.0f, false);
   });
   steps.step(3, [&editor, bad]() { editor.selectedEntity = bad.id(); });

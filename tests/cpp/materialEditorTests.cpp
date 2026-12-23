@@ -1,5 +1,5 @@
 // The Material section of the inspector draws a part on a material file, an entity's own copy of one, and a model
-// file's own material, with a custom shader's values and texture pictures. Set MODULAR_TEST_SCREENSHOT=/path.bmp to
+// file's own material, with a custom shader's values and texture pictures. Set KEEP_TEST_SCREENSHOT=/path.bmp to
 // look at it by hand.
 
 #include "describe.h"
@@ -25,11 +25,11 @@ TEST_CASE(material_inspector_draws) {
   engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
   editor.selectedEntity = shared.id();
   steps.step(1, [&engine]() {
-    if (std::getenv("MODULAR_TEST_SCREENSHOT"))
+    if (std::getenv("KEEP_TEST_SCREENSHOT"))
       engine.setWindowSize(1500, 1300);
   });
   steps.step(8, [&engine]() {
-    if (const char *path = std::getenv("MODULAR_TEST_SCREENSHOT"))
+    if (const char *path = std::getenv("KEEP_TEST_SCREENSHOT"))
       engine.captureScreenshot(path, 0.0f, false);
   });
   steps.step(3, [&editor, own]() { editor.selectedEntity = own.id(); });
@@ -56,7 +56,7 @@ TEST_CASE(editor_asks_before_quitting_with_unsaved_changes) {
     CHECK(editor.quitPromptOpen());
   });
   steps.step(3, [&engine] { // the question is drawn
-    if (const char *path = std::getenv("MODULAR_TEST_SCREENSHOT"))
+    if (const char *path = std::getenv("KEEP_TEST_SCREENSHOT"))
       engine.captureScreenshot(path, 0.0f, false);
   });
   steps.step(3, [&engine, &editor] {

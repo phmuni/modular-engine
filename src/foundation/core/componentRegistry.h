@@ -28,19 +28,19 @@ namespace reflection_detail {
 template <typename T> struct FieldKindOf {
   static constexpr bool supported = false;
 };
-#define MODULAR_FIELD_KIND(Type, Kind)                                                                                 \
+#define KEEP_FIELD_KIND(Type, Kind)                                                                                    \
   template <> struct FieldKindOf<Type> {                                                                              \
     static constexpr bool supported = true;                                                                           \
     static constexpr FieldKind kind = FieldKind::Kind;                                                                \
   };
-MODULAR_FIELD_KIND(float, Float)
-MODULAR_FIELD_KIND(int, Int)
-MODULAR_FIELD_KIND(bool, Bool)
-MODULAR_FIELD_KIND(std::string, String)
-MODULAR_FIELD_KIND(glm::vec2, Vec2)
-MODULAR_FIELD_KIND(glm::vec3, Vec3)
-MODULAR_FIELD_KIND(glm::vec4, Vec4)
-#undef MODULAR_FIELD_KIND
+KEEP_FIELD_KIND(float, Float)
+KEEP_FIELD_KIND(int, Int)
+KEEP_FIELD_KIND(bool, Bool)
+KEEP_FIELD_KIND(std::string, String)
+KEEP_FIELD_KIND(glm::vec2, Vec2)
+KEEP_FIELD_KIND(glm::vec3, Vec3)
+KEEP_FIELD_KIND(glm::vec4, Vec4)
+#undef KEEP_FIELD_KIND
 } // namespace reflection_detail
 
 struct ReflectedField {

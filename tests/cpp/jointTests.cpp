@@ -392,7 +392,7 @@ TEST_CASE(joint_fast_motor_does_not_tunnel) {
   });
 }
 
-// The editor draws a selected joint's Properties section and its overlay (set MODULAR_TEST_SCREENSHOT to a .bmp path to
+// The editor draws a selected joint's Properties section and its overlay (set KEEP_TEST_SCREENSHOT to a .bmp path to
 // look at them)
 TEST_CASE(joint_editor_panel_draws) {
   steps.step(0, [&engine]() {
@@ -405,11 +405,11 @@ TEST_CASE(joint_editor_panel_draws) {
     auto &editor = engine.getSystemManager().getSystem<EditorUISystem>();
     engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
     editor.selectedEntity = wall.id();
-    if (std::getenv("MODULAR_TEST_SCREENSHOT"))
+    if (std::getenv("KEEP_TEST_SCREENSHOT"))
       engine.setWindowSize(1500, 1000);
   });
   steps.step(8, [&engine]() {
-    if (const char *path = std::getenv("MODULAR_TEST_SCREENSHOT"))
+    if (const char *path = std::getenv("KEEP_TEST_SCREENSHOT"))
       engine.captureScreenshot(path, 0.0f, false);
   });
   // Another type, and a joint with no target body: both sections draw

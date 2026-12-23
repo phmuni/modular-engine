@@ -162,7 +162,7 @@ std::string readProjectName(const fs::path &folder) {
   if (std::ifstream file{folder / "CMakeLists.txt"}) {
     const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
     std::smatch match;
-    if (std::regex_search(text, match, std::regex("(?:keep|modular_engine)_add_game\\(\\s*([A-Za-z_][A-Za-z0-9_]*)")))
+    if (std::regex_search(text, match, std::regex("keep_add_game\\(\\s*([A-Za-z_][A-Za-z0-9_]*)")))
       return match[1];
   }
   return name;

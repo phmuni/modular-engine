@@ -165,11 +165,11 @@ void EditorUISystem::applyUiScale() {
   style.ScaleAllSizes(m_uiScale);
 }
 
-// "[ModularEditor][UI]" with the scale the user chose, next to the panels' places in imgui.ini
+// "[KeepEditor][UI]" with the scale the user chose, next to the panels' places in imgui.ini
 void EditorUISystem::registerSettings() {
   ImGuiSettingsHandler handler;
-  handler.TypeName = "ModularEditor";
-  handler.TypeHash = ImHashStr("ModularEditor");
+  handler.TypeName = "KeepEditor";
+  handler.TypeHash = ImHashStr("KeepEditor");
   handler.UserData = this;
   handler.ReadOpenFn = [](ImGuiContext *, ImGuiSettingsHandler *handler, const char *name) -> void * {
     static int entry;
@@ -270,7 +270,7 @@ namespace {
 constexpr const char *kGamePanel = "Game";
 constexpr float kExplorerWidth = 260.0f, kPropertiesWidth = 340.0f; // the default layout's columns, at scale 1
 // Fixed, so the layout kept in imgui.ini finds its dock space again
-ImGuiID dockSpaceId() { return ImHashStr("ModularEditorDockSpace"); }
+ImGuiID dockSpaceId() { return ImHashStr("KeepEditorDockSpace"); }
 } // namespace
 
 // The default layout, like the fixed panels it replaces: the Scene Explorer and Settings in a column at the left, the
@@ -1436,7 +1436,7 @@ void EditorUISystem::pasteClipboard(Engine &engine, SystemManager &systemManager
   const std::string text = clipboard;
   SDL_free(clipboard);
   // Anything else on the clipboard is not for the editor
-  if (text.find("keep-scene") == std::string::npos && text.find("modular-engine-scene") == std::string::npos)
+  if (text.find("keep-scene") == std::string::npos)
     return;
   engine.beginCheckpoint();
   const std::vector<Entity> created = pasteIntoScene(engine, systemManager.getSystem<SceneSerializer>(), text);

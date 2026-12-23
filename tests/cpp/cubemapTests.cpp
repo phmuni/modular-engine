@@ -432,7 +432,7 @@ TEST_CASE(spherical_harmonics_follow_the_environment) {
   CHECK_NEAR(down, 0.0f, 0.08f);
 }
 
-// The editor draws a selected probe's box and its Properties section (set MODULAR_TEST_SCREENSHOT to a .bmp path to
+// The editor draws a selected probe's box and its Properties section (set KEEP_TEST_SCREENSHOT to a .bmp path to
 // look at them); the buttons are ImGui clicks this does not drive, their calls are tested above.
 TEST_CASE(cubemap_editor_panel_draws) {
   steps.step(0, [&engine]() {
@@ -442,11 +442,11 @@ TEST_CASE(cubemap_editor_panel_draws) {
     auto &editor = engine.getSystemManager().getSystem<EditorUISystem>();
     engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
     editor.selectedEntity = probe.id();
-    if (std::getenv("MODULAR_TEST_SCREENSHOT"))
+    if (std::getenv("KEEP_TEST_SCREENSHOT"))
       engine.setWindowSize(1500, 1000);
   });
   steps.step(8, [&engine]() {
-    if (const char *path = std::getenv("MODULAR_TEST_SCREENSHOT"))
+    if (const char *path = std::getenv("KEEP_TEST_SCREENSHOT"))
       engine.captureScreenshot(path, 0.0f, false);
   });
   steps.step(3, [&engine]() {

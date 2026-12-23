@@ -126,10 +126,8 @@ TEST_CASE(mcp_protocol_answers_initialize_tools_and_notifications) {
   CHECK_EQ(write(R"({"mcpServers": {"keep": {"url": "http://127.0.0.1:99999/mcp"}}})"), 0);
   CHECK_EQ(write(R"({"mcpServers": {"keep": {"url": 5}}})"), 0);
   CHECK_EQ(write("not json"), 0);
-  CHECK_EQ(write(R"({"mcpServers": {"modular-engine": {"url": "http://127.0.0.1:1/mcp"},
+  CHECK_EQ(write(R"({"mcpServers": {"other": {"url": "http://127.0.0.1:1/mcp"},
                                     "keep": {"url": "http://127.0.0.1:23456/mcp"}}})"), 23456);
-  // A project made before the engine was called Keep
-  CHECK_EQ(write(R"({"mcpServers": {"modular-engine": {"url": "http://127.0.0.1:23457/mcp"}}})"), 23457);
   CHECK_EQ(McpService::projectPort(folder + "/missing.json"), 0);
 
   CHECK_EQ(base64Encode("Man"), std::string("TWFu"));
