@@ -2,6 +2,7 @@
 
 #include "foundation/config.h"
 #include "foundation/engineName.h"
+#include "foundation/jsonFile.h"
 #include "foundation/logger.h"
 #include "rendering/resources/material.h"
 #include "systems/render/resourceSystem.h"
@@ -366,42 +367,12 @@ std::string assetRelativePath(const std::string &path, const std::string &source
   return rel;
 }
 
-bool writeJsonFile(const std::string &diskPath, const json &data) {
-  namespace fs = std::filesystem;
-  std::error_code ec;
-  const fs::path target(diskPath);
-  if (target.has_parent_path())
-    fs::create_directories(target.parent_path(), ec);
-  const std::string tmp = diskPath + ".tmp";
-  {
-    std::ofstream out(tmp, std::ios::binary);
-    if (!out || !(out << data.dump(2) << '\n')) {
-      LOG_W("[Material] Cannot write %s", diskPath.c_str());
-      fs::remove(tmp, ec);
-      return false;
-    }
-    out.flush();
-    if (!out) {
-      LOG_W("[Material] Cannot flush %s", diskPath.c_str());
-      fs::remove(tmp, ec);
-      return false;
-    }
-  }
-  fs::rename(tmp, target, ec);
-  if (ec) {
-    LOG_W("[Material] Cannot rename %s to %s: %s", tmp.c_str(), diskPath.c_str(), ec.message().c_str());
-    fs::remove(tmp, ec);
-    return false;
-  }
-  return true;
-}
-
 std::string createMaterialFile(const std::string &folder, const std::string &name) {
   namespace fs = std::filesystem;
   const bool isAbs = !folder.empty() && fs::path(folder).is_absolute();
   const std::string folderDisk = isAbs ? folder : EngineConfig::resolveAsset(folder);
   const std::string diskPath = uniquePath(folderDisk, name, ".mat.json");
-  if (!writeJsonFile(diskPath, defaultJson()))
+  if (!JsonFile::write(diskPath, defaultJson()))
     return {};
   if (isAbs)
     return diskPath;

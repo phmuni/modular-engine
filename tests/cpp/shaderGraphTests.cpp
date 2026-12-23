@@ -10,10 +10,10 @@
 #include "editor/editorUISystem.h"
 #include "engine/engine.h"
 #include "foundation/config.h"
-#include "rendering/materialPreview.h"
 #include "rendering/resources/customShader.h"
 #include "rendering/resources/shaderGraph.h"
 #include "systems/app/stateSystem.h"
+#include "systems/render/materialPreview.h"
 #include "systems/render/resourceSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>

@@ -5,9 +5,9 @@
 //
 // Every call that names an element does nothing when there is none (a document not loaded yet, a typo).
 
+#include "engine/loadingScreen.h"
 #include "engine/menu.h"
 #include "engine/pauseMenu.h"
-#include "systems/ui/loadingScreen.h"
 #include "systems/ui/uiModel.h"
 #include <functional>
 #include <memory>
@@ -99,7 +99,7 @@ public:
   void onMenuClosed(std::function<void(const std::string &)> callback);
   void onMenuAction(std::function<void(const std::string &, const std::string &)> callback);
 
-  // The loading screen (see systems/ui/loadingScreen.h): a document shown when loadScene takes more than a moment, with
+  // The loading screen (see engine/loadingScreen.h): a document shown when loadScene takes more than a moment, with
   // the load's progress in its data model. loadingScreen(false) turns it off again.
   void loadingScreen(const LoadingScreenOptions &options);
   void loadingScreen(bool enabled = true);

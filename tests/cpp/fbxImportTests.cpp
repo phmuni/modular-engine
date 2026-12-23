@@ -11,8 +11,8 @@
 #include "rendering/resources/clipSharing.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/skeletonPose.h"
+#include "rendering/resources/skeletonRoles.h"
 #include "systems/animation/animationSystem.h"
-#include "systems/animation/skeletonRoles.h"
 #include "testing.h"
 #include <algorithm>
 #include <filesystem>

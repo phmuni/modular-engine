@@ -33,7 +33,6 @@
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
 #include "foundation/profiler.h"
-#include "rendering/decals.h"
 #include "rendering/dynamicResolution.h"
 #include "rendering/gpuFrameTimer.h"
 #include "rendering/graphicsSettings.h"
@@ -48,6 +47,7 @@
 #include "systems/physics/collisionSystem.h"
 #include "systems/physics/physicsSystem.h"
 #include "systems/physics/ragdollOptions.h"
+#include "systems/render/decals.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/navigationSystem.h"
 #include "systems/scene/prefabFileEdit.h"
@@ -520,9 +520,9 @@ public:
                                       const std::function<bool(Entity)> &accept = nullptr);
   std::optional<RayHit> pickModel(glm::vec2 windowPosition);
 
-  // Decals (see rendering/decals.h): pictures stuck on the surfaces around a place, such as bullet holes and blood.
-  // Those that stay in the scene are Decal components instead. On an animated model one bends with the bones. Its
-  // number, or 0 when there is no surface there. They go when the scene is replaced and on Stop.
+  // Decals (see systems/render/decals.h): pictures stuck on the surfaces around a place, such as bullet holes and
+  // blood. Those that stay in the scene are Decal components instead. On an animated model one bends with the bones.
+  // Its number, or 0 when there is no surface there. They go when the scene is replaced and on Stop.
   int addDecal(const DecalOptions &options);
   bool removeDecal(int id);
   void clearDecals();
@@ -848,7 +848,7 @@ public:
   PauseMenu &pauseMenu();
   // Menus (engine/menu.h): any document the game shows as a menu; ui().menu(path, options) is the game API
   MenuSystem &menus();
-  // The screen shown while a scene loads (systems/ui/loadingScreen.h); ui().loadingScreen(...) is the game API
+  // The screen shown while a scene loads (engine/loadingScreen.h); ui().loadingScreen(...) is the game API
   LoadingScreen &loadingScreen();
 
   // The player's options (volumes, window size, graphics...): see engine/playerSettings.h. Saved choices are applied
@@ -1099,7 +1099,7 @@ public:
   void setLodBias(float bias);
   float lodBias();
   // Impostors: detailed models that are small on the screen are drawn as a picture of themselves on one quad
-  // (Model::impostor; see rendering/impostors.h), which costs next to nothing however many there are. The LOD bias
+  // (Model::impostor; see systems/render/impostors.h), which costs next to nothing however many there are. The LOD bias
   // scales how small. On by default; off draws their meshes, to compare.
   void setImpostors(bool enabled);
   bool impostors();

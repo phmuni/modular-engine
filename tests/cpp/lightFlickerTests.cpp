@@ -8,8 +8,8 @@
 #include "describe.h"
 #include "engine/engine.h"
 #include "rendering/lightFlicker.h"
-#include "rendering/lightmaps.h"
 #include "systems/render/lightSystem.h"
+#include "systems/render/lightmaps.h"
 #include "systems/render/renderSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>

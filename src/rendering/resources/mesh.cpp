@@ -7,7 +7,7 @@
 #include "rendering/resources/clipSharing.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/meshCache.h"
-#include "rendering/resources/modelExtract.h"
+#include "rendering/resources/modelImport.h"
 #include "rendering/resources/textureProcessing.h"
 #include <algorithm>
 #include <cctype>

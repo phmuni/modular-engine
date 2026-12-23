@@ -1,6 +1,6 @@
 // Texture set matching by filename (D12), roughness/metallic packing (D13), and DirectX normal flipping (D14).
 
-#include "rendering/resources/textureSets.h"
+#include "systems/render/textureSets.h"
 
 #include "foundation/config.h"
 #include "foundation/logger.h"

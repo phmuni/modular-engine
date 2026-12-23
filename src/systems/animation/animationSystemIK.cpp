@@ -9,8 +9,8 @@
 #include "components/transform.h"
 #include "foundation/logger.h"
 #include "rendering/resources/skeletonPose.h"
+#include "rendering/resources/skeletonRoles.h"
 #include "systems/animation/animationSystem.h"
-#include "systems/animation/skeletonRoles.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/transformSystem.h"
 

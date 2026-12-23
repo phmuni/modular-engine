@@ -7,7 +7,7 @@
 #include "engine/engine.h"
 #include "foundation/config.h"
 #include "rendering/resources/clipSharing.h"
-#include "rendering/resources/modelExtract.h"
+#include "rendering/resources/modelImport.h"
 #include "rendering/resources/skeletonPose.h"
 #include "systems/animation/animationSystem.h"
 #include "systems/render/resourceSystem.h"

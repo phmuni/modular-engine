@@ -1,6 +1,6 @@
 // The loading screen: see loadingScreen.h.
 
-#include "systems/ui/loadingScreen.h"
+#include "engine/loadingScreen.h"
 
 #include "engine/engine.h"
 #include "foundation/config.h"

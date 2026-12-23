@@ -19,8 +19,8 @@
 #include "engine/streamingSystem.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
-#include "rendering/materialPreview.h"
 #include "rendering/viewRect.h"
+#include "systems/render/materialPreview.h"
 #include <SDL3/SDL.h>
 #include <functional>
 #include <glm/glm.hpp>

@@ -1,4 +1,4 @@
-#include "rendering/decals.h"
+#include "systems/render/decals.h"
 #include "components/hidden.h"
 #include "components/model.h"
 #include "components/terrain.h"

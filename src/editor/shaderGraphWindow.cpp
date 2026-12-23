@@ -16,8 +16,8 @@
 #include "editor/editorUISystem.h"
 #include "engine/engine.h"
 #include "foundation/config.h"
-#include "rendering/materialPreview.h"
 #include "rendering/resources/material.h"
+#include "systems/render/materialPreview.h"
 #include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 #include <SDL3/SDL.h>

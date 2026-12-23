@@ -1,4 +1,4 @@
-#include "rendering/impostors.h"
+#include "systems/render/impostors.h"
 #include "components/model.h"
 #include "foundation/logger.h"
 #include "rendering/renderer.h"

@@ -2,8 +2,8 @@
 // material changes, cut-outs cut, the GL state left as it was, and previews not asked for let go.
 
 #include "engine/engine.h"
-#include "rendering/materialPreview.h"
 #include "rendering/resources/material.h"
+#include "systems/render/materialPreview.h"
 #include "systems/render/resourceSystem.h"
 #include "testing.h"
 #include <glm/glm.hpp>

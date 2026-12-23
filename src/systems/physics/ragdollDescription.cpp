@@ -2,7 +2,7 @@
 
 #include "foundation/logger.h"
 #include "rendering/resources/skeletonPose.h"
-#include "systems/animation/skeletonRoles.h"
+#include "rendering/resources/skeletonRoles.h"
 
 #include <algorithm>
 #include <cmath>

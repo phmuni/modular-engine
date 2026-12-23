@@ -7,11 +7,12 @@
 #include "components/model.h"
 #include "foundation/config.h"
 #include "foundation/ecs/componentManager.h"
+#include "foundation/jsonFile.h"
 #include "foundation/logger.h"
 #include "rendering/resources/customShader.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
-#include "rendering/resources/modelExtract.h"
+#include "rendering/resources/modelImport.h"
 #include "rendering/resources/shader.h"
 #include "rendering/resources/shaderGraph.h"
 #include "rendering/resources/textureUploader.h"
@@ -609,7 +610,7 @@ bool ResourceSystem::saveMaterialFile(uint32_t handle, std::string_view path) {
   }
   const std::string resolved = EngineConfig::resolveAsset(canonical);
   const nlohmann::json data = MaterialFile::toJson(*this, getMaterial(handle), canonical);
-  if (!MaterialFile::writeJsonFile(resolved, data))
+  if (!JsonFile::write(resolved, data))
     return false;
   m_failedMaterialFiles.erase(canonical);
   // The file's shared material takes the saved values, so every part using the file shows them at once, as a load

@@ -61,9 +61,6 @@ std::string uniquePath(const std::string &folderDisk, const std::string &name, c
 // keeps normalized absolute paths.
 std::string assetRelativePath(const std::string &path, const std::string &source = {});
 
-// Atomic write (temp file + rename) of JSON with 2-space indent.
-bool writeJsonFile(const std::string &diskPath, const nlohmann::json &data);
-
 // Writes a new default material file into `folder` (asset-relative folder like "" or "materials", or an absolute
 // directory path) with a safe, non-colliding name. Returns the asset-relative path (or disk path if outside assets/),
 // or empty string on failure.

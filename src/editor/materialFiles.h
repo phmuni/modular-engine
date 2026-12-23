@@ -5,7 +5,7 @@
 
 #include "editor/assetHistory.h"
 #include "foundation/ecs/entityManager.h"
-#include "rendering/resources/textureSets.h"
+#include "systems/render/textureSets.h"
 #include <string>
 #include <unordered_set>
 #include <vector>

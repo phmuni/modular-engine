@@ -1,4 +1,4 @@
-#include "systems/animation/skeletonRoles.h"
+#include "rendering/resources/skeletonRoles.h"
 
 #include <algorithm>
 #include <cctype>

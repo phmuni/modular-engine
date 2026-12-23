@@ -17,6 +17,7 @@
 #include "components/tags.h"
 #include "editor/editorUISystem.h"
 #include "engine/gameProgress.h"
+#include "engine/loadingScreen.h"
 #include "engine/menu.h"
 #include "engine/pauseMenu.h"
 #include "engine/playerSettings.h"
@@ -50,7 +51,6 @@
 #include "systems/scene/sceneSystem.h"
 #include "systems/scene/transformSystem.h"
 #include "systems/ui/gameUISystem.h"
-#include "systems/ui/loadingScreen.h"
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>

@@ -1,22 +1,13 @@
 #pragma once
-// Extracting a model's materials and embedded textures into standalone files, plus reading the `<model>.import.json`
-// link file that binds a model's source materials to those material files.
+// The `<model>.import.json` file beside a model: the material files its source materials are bound to, and the files
+// whose animation clips it plays besides its own.
 
 #include "rendering/resources/clipSharing.h"
 #include <string>
 #include <unordered_map>
 #include <vector>
 
-class ResourceSystem;
 struct MtlMaterialData;
-
-struct ExtractResult {
-  int texturesWritten = 0;
-  int texturesKept = 0;
-  int materialsWritten = 0;
-  int materialsKept = 0;
-  std::vector<std::string> warnings;
-};
 
 struct ModelImportEntry {
   int index = -1;
@@ -24,13 +15,10 @@ struct ModelImportEntry {
   std::string file; // relative to assets/
 };
 
-// Extracts embedded textures (glTF/GLB) to `<dir>/<stem>_textures/`, writes material files to
-// `<dir>/<stem>_materials/`, and writes/merges `<modelPath>.import.json`. Existing files and existing link entries are
-// never overwritten.
-ExtractResult extractModel(ResourceSystem &resources, const std::string &modelPath);
-
 // Reads `<modelDiskPath>.import.json` if present. Returns an empty list if absent or invalid.
 std::vector<ModelImportEntry> readModelImport(const std::string &modelDiskPath);
+// Writes them, keeping all else in the file (made if needed). False when it cannot be written.
+bool writeModelImport(const std::string &modelDiskPath, const std::vector<ModelImportEntry> &entries);
 
 // A file whose animation clips the model plays besides its own (ClipSharing): an entry of the import file's
 // "animations", a path relative to assets/ or {"file": path, "name": clip, "bones": {source: target, or null for none}}

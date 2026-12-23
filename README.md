@@ -1517,7 +1517,7 @@ drops so the lower foot reaches. It is opt-in per state machine, in the file, an
 ```
 
 `"footIK": true` finds the legs by the bones' names (`upperleg.l`, `thigh_r`, `mixamorig:LeftUpLeg`, ... in
-[`systems/animation/skeletonRoles.h`](src/systems/animation/skeletonRoles.h)); a rig named otherwise says which bones are the legs:
+[`rendering/resources/skeletonRoles.h`](src/rendering/resources/skeletonRoles.h)); a rig named otherwise says which bones are the legs:
 `"footIK": { "legs": [{ "hip": "thigh_L", "knee": "shin_L", "foot": "foot_L" }, ...], "pelvis": "hips", "maxStep": 0.4 }`
 (`maxStep`, 0.4 world units, is how far above and below the character's feet it looks for ground). A state says
 `"footIK": false` to turn it off in that state (a base layer state only).

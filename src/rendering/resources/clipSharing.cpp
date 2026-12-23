@@ -6,8 +6,8 @@
 #include "foundation/logger.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/skeletonPose.h"
+#include "rendering/resources/skeletonRoles.h"
 #include "systems/animation/animationSystem.h"
-#include "systems/animation/skeletonRoles.h"
 #include <algorithm>
 #include <array>
 #include <cctype>

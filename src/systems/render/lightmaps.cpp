@@ -1,4 +1,4 @@
-#include "rendering/lightmaps.h"
+#include "systems/render/lightmaps.h"
 #include "components/hidden.h"
 #include "components/model.h"
 #include "foundation/config.h"

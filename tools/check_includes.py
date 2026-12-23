@@ -19,23 +19,10 @@ LEVEL = {folder: level for level, folders in enumerate(LAYERS) for folder in fol
 # Includes that point upwards since before this check. The list only shrinks: fix one and remove its line (the check
 # fails on a line no longer needed); never add to it.
 KNOWN = {
-    ("rendering/decals.cpp", "systems/render/resourceSystem.h"),
-    ("rendering/decals.cpp", "systems/scene/transformSystem.h"),
-    ("rendering/impostors.cpp", "systems/render/resourceSystem.h"),
     ("rendering/lightProbes.cpp", "systems/render/lightSystem.h"),
-    ("rendering/lightmaps.cpp", "systems/render/lightSystem.h"),
-    ("rendering/lightmaps.cpp", "systems/render/resourceSystem.h"),
-    ("rendering/lightmaps.cpp", "systems/scene/transformSystem.h"),
-    ("rendering/materialPreview.cpp", "systems/render/resourceSystem.h"),
     ("rendering/resources/clipSharing.cpp", "systems/animation/animationSystem.h"),
-    ("rendering/resources/clipSharing.cpp", "systems/animation/skeletonRoles.h"),
-    ("rendering/resources/modelExtract.cpp", "systems/render/materialFile.h"),
-    ("rendering/resources/modelExtract.cpp", "systems/render/resourceSystem.h"),
-    ("rendering/resources/textureSets.cpp", "systems/render/materialFile.h"),
-    ("rendering/resources/textureSets.cpp", "systems/render/resourceSystem.h"),
     ("systems/app/windowSystem.cpp", "editor/keepStyle.h"),
     ("systems/scene/sceneSystem.cpp", "scripting/scriptSystem.h"),
-    ("systems/ui/loadingScreen.cpp", "engine/engine.h"),
 }
 
 

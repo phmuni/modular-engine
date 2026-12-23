@@ -7,7 +7,7 @@
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
 #include "rendering/clusteredLights.h"
-#include "rendering/lightmaps.h"
+#include "systems/render/lightmaps.h"
 #include <glm/glm.hpp>
 #include <vector>
 

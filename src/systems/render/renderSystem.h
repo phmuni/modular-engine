@@ -8,12 +8,9 @@
 #include "foundation/ecs/systemManager.h"
 #include "rendering/clusteredLights.h"
 #include "rendering/cubemaps.h"
-#include "rendering/decals.h"
 #include "rendering/depthPrepass.h"
 #include "rendering/ibl.h"
-#include "rendering/impostors.h"
 #include "rendering/lightProbes.h"
-#include "rendering/lightmaps.h"
 #include "rendering/occlusionBuffer.h"
 #include "rendering/renderer.h"
 #include "rendering/ssao.h"
@@ -21,6 +18,9 @@
 #include "rendering/taa.h"
 #include "rendering/terrainRenderer.h"
 #include "rendering/volumetricFog.h"
+#include "systems/render/decals.h"
+#include "systems/render/impostors.h"
+#include "systems/render/lightmaps.h"
 #include <algorithm>
 #include <chrono>
 #include <future>

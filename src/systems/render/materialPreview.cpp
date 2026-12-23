@@ -1,4 +1,4 @@
-#include "rendering/materialPreview.h"
+#include "systems/render/materialPreview.h"
 
 #include "foundation/config.h"
 #include "foundation/logger.h"
