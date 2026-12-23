@@ -135,14 +135,14 @@ void checkFrozen(Engine &engine, testing::Steps &steps, std::shared_ptr<FrozenPr
 
 TEST_CASE(audio_available) {
   CHECK(audio(engine).isAvailable());
-  CHECK(engine.musicPausesWithGame()); // music pauses with the pause menu by default
-  engine.setMusicPausesWithGame(false);
-  CHECK(!engine.musicPausesWithGame());
+  CHECK(engine.sound().musicPausesWithGame()); // music pauses with the pause menu by default
+  engine.sound().setMusicPausesWithGame(false);
+  CHECK(!engine.sound().musicPausesWithGame());
 }
 
 TEST_CASE(audio_effects_pause_with_toggle) {
   auto watch = std::make_shared<Watch>();
-  watch->handle = engine.playSound(kSound);
+  watch->handle = engine.sound().play(kSound);
   CHECK(watch->handle != 0);
   Engine *game = &engine;
   checkPausing(
@@ -157,7 +157,7 @@ TEST_CASE(audio_effects_pause_with_editor_pause) {
   Engine *game = &engine;
   steps.step(2, [game, probe] {
     CHECK(game->getPlayMode() == Engine::PlayMode::Testing);
-    probe->watch.handle = game->playSound(kSound);
+    probe->watch.handle = game->sound().play(kSound);
     CHECK(probe->watch.handle != 0);
   });
   checkFrozen(engine, steps, probe, true);
@@ -166,16 +166,16 @@ TEST_CASE(audio_effects_pause_with_editor_pause) {
 // pause() of a running game freezes it without a test (Editing)
 TEST_CASE(audio_effects_pause_when_editing) {
   auto probe = std::make_shared<FrozenProbe>();
-  probe->watch.handle = engine.playSound(kSound);
+  probe->watch.handle = engine.sound().play(kSound);
   checkFrozen(engine, steps, probe, true);
 }
 
 // With the option off, music plays through the pause menu
 TEST_CASE(audio_music_plays_through_pause_when_option_off) {
-  engine.setMusicPausesWithGame(false);
+  engine.sound().setMusicPausesWithGame(false);
   auto watch = std::make_shared<Watch>();
   watch->music = true;
-  watch->handle = engine.playMusic(kSound);
+  watch->handle = engine.sound().playMusic(kSound);
   CHECK(watch->handle != 0);
   Engine *game = &engine;
   checkPausing(
@@ -186,28 +186,28 @@ TEST_CASE(audio_music_plays_through_pause_when_option_off) {
 
 // The editor's freeze pauses music even with the option off (only the pause menu follows the option)
 TEST_CASE(audio_music_pauses_with_editor_freeze_option_off) {
-  engine.setMusicPausesWithGame(false);
+  engine.sound().setMusicPausesWithGame(false);
   auto probe = std::make_shared<FrozenProbe>();
   probe->watch.music = true;
-  probe->watch.handle = engine.playMusic(kSound);
+  probe->watch.handle = engine.sound().playMusic(kSound);
   checkFrozen(engine, steps, probe, true);
 }
 
 TEST_CASE(audio_music_pauses_with_editor_pause_option_off) {
-  engine.setMusicPausesWithGame(false);
+  engine.sound().setMusicPausesWithGame(false);
   engine.play();
   auto probe = std::make_shared<FrozenProbe>();
   probe->watch.music = true;
   Engine *game = &engine;
-  steps.step(2, [game, probe] { probe->watch.handle = game->playMusic(kSound); });
+  steps.step(2, [game, probe] { probe->watch.handle = game->sound().playMusic(kSound); });
   checkFrozen(engine, steps, probe, true);
 }
 
 TEST_CASE(audio_music_pauses_with_toggle) {
-  engine.setMusicPausesWithGame(true);
+  engine.sound().setMusicPausesWithGame(true);
   auto watch = std::make_shared<Watch>();
   watch->music = true;
-  watch->handle = engine.playMusic(kSound);
+  watch->handle = engine.sound().playMusic(kSound);
   Engine *game = &engine;
   checkPausing(
       engine, steps, watch, true, [game] { game->setToggle(Toggle::Paused, true); },
@@ -216,26 +216,26 @@ TEST_CASE(audio_music_pauses_with_toggle) {
 }
 
 TEST_CASE(audio_music_pauses_with_editor_pause) {
-  engine.setMusicPausesWithGame(true);
+  engine.sound().setMusicPausesWithGame(true);
   engine.play();
   auto probe = std::make_shared<FrozenProbe>();
   probe->watch.music = true;
   Engine *game = &engine;
-  steps.step(2, [game, probe] { probe->watch.handle = game->playMusic(kSound); });
+  steps.step(2, [game, probe] { probe->watch.handle = game->sound().playMusic(kSound); });
   checkFrozen(engine, steps, probe, true);
 }
 
 TEST_CASE(audio_music_pauses_when_editing) {
-  engine.setMusicPausesWithGame(true);
+  engine.sound().setMusicPausesWithGame(true);
   auto probe = std::make_shared<FrozenProbe>();
   probe->watch.music = true;
-  probe->watch.handle = engine.playMusic(kSound);
+  probe->watch.handle = engine.sound().playMusic(kSound);
   checkFrozen(engine, steps, probe, true);
 }
 
 // Music started while the game is paused (option on) waits for the resume; replacing it keeps it paused
 TEST_CASE(audio_music_started_while_paused) {
-  engine.setMusicPausesWithGame(true);
+  engine.sound().setMusicPausesWithGame(true);
   Engine *game = &engine;
   auto watch = std::make_shared<Watch>();
   watch->music = true;
@@ -243,13 +243,13 @@ TEST_CASE(audio_music_started_while_paused) {
   waitMs(steps, kSettleMs);
   steps.step(0, [game, watch] {
     CHECK(!audio(*game).isBusRunning(AudioSystem::Bus::Music));
-    watch->handle = game->playMusic(kSound);
+    watch->handle = game->sound().playMusic(kSound);
     CHECK(watch->handle != 0);
   });
   waitMs(steps, kSpanMs);
   steps.step(0, [game, watch] {
-    CHECK_EQ(cursor(*game, *watch), uint64_t(0)); // not audible: nothing was pulled
-    watch->handle = game->playMusic(kSound);      // replaced while paused
+    CHECK_EQ(cursor(*game, *watch), uint64_t(0));    // not audible: nothing was pulled
+    watch->handle = game->sound().playMusic(kSound); // replaced while paused
   });
   waitMs(steps, kSpanMs);
   steps.step(0, [game, watch] {
@@ -260,24 +260,24 @@ TEST_CASE(audio_music_started_while_paused) {
 }
 
 TEST_CASE(audio_music_started_while_paused_option_off) {
-  engine.setMusicPausesWithGame(false);
+  engine.sound().setMusicPausesWithGame(false);
   Engine *game = &engine;
   auto watch = std::make_shared<Watch>();
   watch->music = true;
   engine.setToggle(Toggle::Paused, true);
   waitMs(steps, kSettleMs);
-  steps.step(0, [game, watch] { watch->handle = game->playMusic(kSound); });
+  steps.step(0, [game, watch] { watch->handle = game->sound().playMusic(kSound); });
   steps.until([=] { return cursor(*game, *watch) > 0; }, "the music plays through the pause", kFrames);
 }
 
 // Time scale 0 stops the effects but neither pauses nor bends music, with the option on as well
 TEST_CASE(audio_time_scale_zero_keeps_music) {
-  engine.setMusicPausesWithGame(true);
+  engine.sound().setMusicPausesWithGame(true);
   auto music = std::make_shared<Watch>();
   music->music = true;
-  music->handle = engine.playMusic(kSound);
+  music->handle = engine.sound().playMusic(kSound);
   auto effect = std::make_shared<Watch>();
-  effect->handle = engine.playSound(kSound);
+  effect->handle = engine.sound().play(kSound);
   Engine *game = &engine;
   steps.until([=] { return cursor(*game, *music) > 0 && cursor(*game, *effect) > 0; }, "both play", kFrames);
   steps.step(0, [game] { game->time().setScale(0.0f); });
@@ -300,44 +300,45 @@ TEST_CASE(audio_time_scale_zero_keeps_music) {
 
 TEST_CASE(audio_one_shot_ends_and_is_freed) {
   Engine *game = &engine;
-  const uint32_t handle = engine.playSound("sounds/laser.wav");
-  const uint32_t placed = engine.playSoundAt("sounds/laser.wav", glm::vec3(3.0f, 0.0f, 0.0f), 0.5f, 1.2f);
+  const uint32_t handle = engine.sound().play("sounds/laser.wav");
+  const uint32_t placed = engine.sound().playAt("sounds/laser.wav", glm::vec3(3.0f, 0.0f, 0.0f), 0.5f, 1.2f);
   CHECK(handle != 0 && placed != 0 && handle != placed);
-  CHECK(engine.isSoundPlaying(handle) && engine.isSoundPlaying(placed));
+  CHECK(engine.sound().isPlaying(handle) && engine.sound().isPlaying(placed));
   CHECK_EQ(audio(engine).getVoiceCount(), size_t(2));
-  steps.until([=] { return !game->isSoundPlaying(handle) && !game->isSoundPlaying(placed); }, "they end", kFrames);
+  steps.until([=] { return !game->sound().isPlaying(handle) && !game->sound().isPlaying(placed); }, "they end",
+              kFrames);
   steps.until([=] { return audio(*game).getVoiceCount() == 0; }, "they are freed", kFrames);
   steps.step(1, [=] {
     // Handles of sounds that ended are harmless, and are not given again
-    game->stopSound(handle);
-    game->setSoundVolume(handle, 0.5f);
+    game->sound().stop(handle);
+    game->sound().setVolume(handle, 0.5f);
     CHECK_EQ(audio(*game).voiceCursor(handle), uint64_t(0));
-    const uint32_t next = game->playSound("sounds/laser.wav");
+    const uint32_t next = game->sound().play("sounds/laser.wav");
     CHECK(next != 0 && next != handle && next != placed);
   });
 }
 
 TEST_CASE(audio_one_shot_stopped) {
   Engine *game = &engine;
-  const uint32_t a = engine.playSound(kSound), b = engine.playSound(kSound);
+  const uint32_t a = engine.sound().play(kSound), b = engine.sound().play(kSound);
   steps.until([=] { return audio(*game).voiceCursor(a) > 0 && audio(*game).voiceCursor(b) > 0; }, "they play", kFrames);
   steps.step(0, [=] {
-    game->stopSound(a);
-    CHECK(!game->isSoundPlaying(a));
-    CHECK(game->isSoundPlaying(b)); // the same file, another sound
+    game->sound().stop(a);
+    CHECK(!game->sound().isPlaying(a));
+    CHECK(game->sound().isPlaying(b)); // the same file, another sound
     CHECK_EQ(audio(*game).getVoiceCount(), size_t(1));
-    game->stopSound(0);
-    CHECK(game->isSoundPlaying(b));
+    game->sound().stop(0);
+    CHECK(game->sound().isPlaying(b));
   });
 }
 
 TEST_CASE(audio_missing_files_play_nothing) {
-  CHECK_EQ(engine.playSound("sounds/no_such_sound.wav"), 0u);
-  CHECK_EQ(engine.playSoundAt("sounds/no_such_sound.wav", glm::vec3(0.0f)), 0u);
-  CHECK_EQ(engine.playSound(""), 0u);
-  CHECK_EQ(engine.playMusic("sounds/no_such_sound.wav"), 0u);
-  engine.preloadSound("sounds/no_such_sound.wav");
-  CHECK(!engine.isSoundPlaying(0));
+  CHECK_EQ(engine.sound().play("sounds/no_such_sound.wav"), 0u);
+  CHECK_EQ(engine.sound().playAt("sounds/no_such_sound.wav", glm::vec3(0.0f)), 0u);
+  CHECK_EQ(engine.sound().play(""), 0u);
+  CHECK_EQ(engine.sound().playMusic("sounds/no_such_sound.wav"), 0u);
+  engine.sound().preload("sounds/no_such_sound.wav");
+  CHECK(!engine.sound().isPlaying(0));
   CHECK_EQ(audio(engine).getVoiceCount(), size_t(0));
   engine.entities().create("Radio").withSound("sounds/no_such_sound.wav").build();
   GameEntity entity = engine.find("Radio");
@@ -349,11 +350,11 @@ TEST_CASE(audio_missing_files_play_nothing) {
 
 TEST_CASE(audio_preloaded_sound_plays) {
   Engine *game = &engine;
-  engine.preloadSound("sounds/explosion.wav");
+  engine.sound().preload("sounds/explosion.wav");
   CHECK_EQ(audio(engine).getVoiceCount(), size_t(0)); // loading is not playing
   auto handle = std::make_shared<uint32_t>(0);
   steps.step(2, [=] {
-    *handle = game->playSound("sounds/explosion.wav", 1.0f, 0.2f); // slow, so it is not over in a frame
+    *handle = game->sound().play("sounds/explosion.wav", 1.0f, 0.2f); // slow, so it is not over in a frame
     CHECK(*handle != 0);
   });
   steps.until([=] { return audio(*game).voiceCursor(*handle) > 0; }, "it plays", kFrames);
@@ -383,8 +384,8 @@ void checkSpeeds(Engine &engine, testing::Steps &steps, std::shared_ptr<Watch> f
 
 TEST_CASE(audio_pitch_is_the_playback_speed) {
   auto fast = std::make_shared<Watch>(), slow = std::make_shared<Watch>();
-  fast->handle = engine.playSound(kSound, 1.0f, 2.0f);
-  slow->handle = engine.playSound(kSound, 1.0f, 1.0f);
+  fast->handle = engine.sound().play(kSound, 1.0f, 2.0f);
+  slow->handle = engine.sound().play(kSound, 1.0f, 1.0f);
   checkSpeeds(engine, steps, fast, slow, 2.0f);
 }
 
@@ -393,8 +394,8 @@ TEST_CASE(audio_time_scale_slows_effects_not_music) {
   engine.time().setScale(0.5f);
   auto music = std::make_shared<Watch>(), effect = std::make_shared<Watch>();
   music->music = true;
-  music->handle = engine.playMusic(kSound);
-  effect->handle = engine.playSound(kSound);
+  music->handle = engine.sound().playMusic(kSound);
+  effect->handle = engine.sound().play(kSound);
   checkSpeeds(engine, steps, music, effect, 2.0f);
 }
 
@@ -576,8 +577,8 @@ TEST_CASE(audio_source_changes_file) {
     AudioSource &source = game->get<AudioSource>(radio.id());
     *first = source.voice;
     // It belongs to the entity: the one-shot calls leave it alone
-    game->stopSound(source.voice);
-    CHECK(!game->isSoundPlaying(source.voice));
+    game->sound().stop(source.voice);
+    CHECK(!game->sound().isPlaying(source.voice));
     CHECK_EQ(audio(*game).getVoiceCount(), size_t(1));
     source.path = "sounds/explosion.wav";
   });

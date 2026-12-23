@@ -18,7 +18,7 @@ struct AudioSource {
   bool rewind = false; // go back to the start at the next update, which clears it
 
   // Distance fade (spatial only): full volume up to minDistance, quieter beyond it, no further change past maxDistance.
-  // Positioned one-shots (Engine::playSoundAt) use these defaults too.
+  // Positioned one-shots (GameSound::playAt) use these defaults too.
   float minDistance = 10.0f;
   float maxDistance = 100.0f;
   float rolloff = 1.0f;

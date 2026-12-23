@@ -510,19 +510,19 @@ void LuaBindings::bindEngine() {
   // onAreaUnloaded(scene) from C++.
   sol::table streaming = lua.create_named_table("streaming");
   streaming.set_function("start", [this](const std::string &world, Optional<GameEntity> focus) {
-    return engine.startStreaming(world, focus && focus->valid() ? focus->id() : -1);
+    return engine.streaming().start(world, focus && focus->valid() ? focus->id() : -1);
   });
   streaming.set_function("stop",
-                         [this](Optional<bool> unloadAreas) { engine.stopStreaming(unloadAreas.value_or(false)); });
-  streaming.set_function("isActive", [this]() { return engine.isStreaming(); });
+                         [this](Optional<bool> unloadAreas) { engine.streaming().stop(unloadAreas.value_or(false)); });
+  streaming.set_function("isActive", [this]() { return engine.streaming().isActive(); });
   streaming.set_function("setFocus", [this](Optional<GameEntity> focus) {
-    engine.setStreamingFocus(focus && focus->valid() ? focus->id() : -1);
+    engine.streaming().setFocus(focus && focus->valid() ? focus->id() : -1);
   });
   streaming.set_function("load", [this](const std::string &area) { return ownership().loadArea(area); });
   streaming.set_function("unload", [this](const std::string &area) { return ownership().unloadArea(area); });
   streaming.set_function("areas", [this]() {
     sol::table list = lua.create_table();
-    for (const StreamingArea &area : engine.streamingAreas()) {
+    for (const StreamingArea &area : engine.streaming().areas()) {
       sol::table entry = lua.create_table();
       entry["scene"] = area.scene;
       entry["load"] = areaLoadModeName(area.load);
@@ -536,5 +536,5 @@ void LuaBindings::bindEngine() {
     }
     return list;
   });
-  streaming.set_function("error", [this]() { return engine.streamingError(); });
+  streaming.set_function("error", [this]() { return engine.streaming().error(); });
 }

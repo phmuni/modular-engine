@@ -132,7 +132,7 @@ void Engine::startWindow() {
   auto &window = m_systemManager.getSystem<WindowSystem>();
   // A player's own size and place beat the game's. Not in deterministic runs, whose window is the same every time.
   if (!m_deterministic) {
-    SaveData &save = saveData();
+    SaveData &save = m_save.values();
     if (save.has(KEY_WINDOW_WIDTH) && save.has(KEY_WINDOW_HEIGHT)) {
       WindowSystem::Placement placement;
       placement.width = static_cast<int>(save.getNumber(KEY_WINDOW_WIDTH));
@@ -155,7 +155,7 @@ void Engine::rememberWindow() {
   const auto placement = m_systemManager.getSystem<WindowSystem>().getPlacement();
   if (!placement) // fullscreen: what was kept from the last time in a window stays
     return;
-  SaveData &save = saveData();
+  SaveData &save = m_save.values();
   save.set(KEY_WINDOW_X, placement->x);
   save.set(KEY_WINDOW_Y, placement->y);
   save.set(KEY_WINDOW_WIDTH, placement->width);

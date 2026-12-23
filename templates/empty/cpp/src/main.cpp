@@ -11,7 +11,7 @@ public:
   // Once, after the engine started: window, input, UI, then the first scene.
   void setup(Engine &engine) override {
     engine.setWindowTitle("MyGame");
-    engine.setGameName("MyGame"); // the folder the saved data (engine.saveData()) is kept in
+    engine.setGameName("MyGame"); // the folder the saved data (engine.save().values()) is kept in
     // engine.ui().pauseMenu(true); // uncomment for an Escape menu: assets/ui/pauseMenu.rml (Resume, Options, Quit)
 
     // Bindings of actions and axes (engine.input().bindAction / bindAxis) go here; assets/input.json (if there)

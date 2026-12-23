@@ -53,30 +53,30 @@ void LuaBindings::bindSettings() {
       report("save.set", "save.set(\"" + key + "\"): only numbers, strings, booleans and tables of those can be saved");
       return;
     }
-    engine.saveData().setJson(key, json);
+    engine.save().values().setJson(key, json);
   });
   save.set_function("get", [this](const std::string &key, sol::object fallback) {
-    const nlohmann::json json = engine.saveData().getJson(key);
+    const nlohmann::json json = engine.save().values().getJson(key);
     return json.is_null() ? fallback : jsonToLua(lua, json);
   });
-  save.set_function("has", [this](const std::string &key) { return engine.saveData().has(key); });
-  save.set_function("remove", [this](const std::string &key) { engine.saveData().remove(key); });
-  save.set_function("write", [this]() { return engine.writeSave(); });
+  save.set_function("has", [this](const std::string &key) { return engine.save().values().has(key); });
+  save.set_function("remove", [this](const std::string &key) { engine.save().values().remove(key); });
+  save.set_function("write", [this]() { return engine.save().write(); });
 
   // Save slots (see GameProgress): one playthrough each
-  save.set_function("useSlot", [this](int slot) { return engine.useSaveSlot(slot); });
+  save.set_function("useSlot", [this](int slot) { return engine.save().useSlot(slot); });
   save.set_function("slot", [this]() -> sol::object {
-    const int slot = engine.progress().slot();
+    const int slot = engine.save().slots().slot();
     return slot < 1 ? sol::object(sol::lua_nil) : sol::make_object(lua, slot);
   });
   save.set_function("slots", [this]() {
     sol::table list = lua.create_table();
-    for (const SaveSlotInfo &info : engine.progress().slots())
+    for (const SaveSlotInfo &info : engine.save().slots().slots())
       list.add(lua.create_table_with("slot", info.slot, "scene", info.scene, "savedAt", info.savedAt, "playTime",
                                      info.playTime));
     return list;
   });
-  save.set_function("deleteSlot", [this](int slot) { return engine.progress().deleteSlot(slot); });
+  save.set_function("deleteSlot", [this](int slot) { return engine.save().slots().deleteSlot(slot); });
   save.set_function("setSlotValue", [this](const std::string &key, sol::object value) {
     nlohmann::json json;
     if (value.get_type() != sol::type::lua_nil && !luaToJson(value, json)) {
@@ -84,16 +84,16 @@ void LuaBindings::bindSettings() {
              "save.setSlotValue(\"" + key + "\"): only numbers, strings, booleans and tables of those can be saved");
       return;
     }
-    engine.progress().set(key, json); // nil forgets it
+    engine.save().slots().set(key, json); // nil forgets it
   });
   save.set_function("slotValue", [this](const std::string &key, sol::object fallback) {
-    const nlohmann::json json = engine.progress().get(key);
+    const nlohmann::json json = engine.save().slots().get(key);
     return json.is_null() ? fallback : jsonToLua(lua, json);
   });
-  save.set_function("respawn", [this]() { engine.progress().respawn(); });
-  save.set_function("playTime", [this]() { return engine.progress().playTime(); });
-  save.set_function("setAutosave", [this](bool enabled) { engine.setAutosave(enabled); });
-  save.set_function("autosave", [this]() { return engine.autosave(); });
+  save.set_function("respawn", [this]() { engine.save().slots().respawn(); });
+  save.set_function("playTime", [this]() { return engine.save().slots().playTime(); });
+  save.set_function("setAutosave", [this](bool enabled) { engine.save().setAutosave(enabled); });
+  save.set_function("autosave", [this]() { return engine.save().autosave(); });
 
   // settings: the player's options (see engine/playerSettings.h); a name that is not one is reported
   sol::table settings = lua.create_named_table("settings");

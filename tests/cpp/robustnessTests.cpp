@@ -161,10 +161,10 @@ TEST_CASE(component_for_no_entity_is_refused_and_self_replacement_keeps_values) 
 
 TEST_CASE(save_slot_with_values_of_the_wrong_type_is_listed_without_them) {
   const std::string folder = testing::tempDir("robust_slots");
-  engine.saveData().setFolder(folder);
+  engine.save().values().setFolder(folder);
   std::ofstream(folder + "/slot_4.json") << R"({"format": "keep-save", "scene": 1, "savedAt": "x", "playTime": []})";
   std::ofstream(folder + "/slot_5.json") << R"({"format": 3})"; // not a slot: skipped
-  const std::vector<SaveSlotInfo> slots = engine.progress().slots();
+  const std::vector<SaveSlotInfo> slots = engine.save().slots().slots();
   CHECK_EQ(slots.size(), size_t(1));
   if (!slots.empty()) {
     CHECK_EQ(slots[0].slot, 4);

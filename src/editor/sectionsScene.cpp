@@ -258,7 +258,7 @@ void ComponentSections::draw(ReverbZone &zone, Engine &engine) {
   ImGui::SliderFloat("Wet##reverb", &zone.wet, 0.0f, 1.0f, "%.2f");
   ImGui::SliderFloat("Width##reverb", &zone.width, 0.0f, 1.0f, "%.2f");
   if (!engine.isFrozen()) {
-    const AudioSystem::Reverb now = engine.audioReverb();
+    const AudioSystem::Reverb now = engine.sound().reverb();
     ImGui::TextDisabled("Heard now: wet %.2f, room %.2f", now.wet, now.roomSize);
   }
   ImGui::TextDisabled("Sound effects only; music stays dry");

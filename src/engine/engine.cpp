@@ -117,11 +117,7 @@ void Engine::shutdown() {
 
   rememberWindow(); // before the save data is written
   m_systemManager.getSystem<SaveData>().writeIfChanged();
-  // The slot in use, if it changed; not what an editor test session did (Stop would have thrown that away)
-  // With autosave, always (the time played changes without marking the slot changed); without it, quitting is not
-  // saving: the game saves at its bonfires
-  if (!isTesting() && m_autosave && m_systemManager.getSystem<GameProgress>().slot() >= 1)
-    m_systemManager.getSystem<GameProgress>().write(savedSceneName());
+  m_save.writeOnQuit();
   // Attempt to clean up renderer and SDL; the game UI frees its GPU resources first, while the context is alive
   m_systemManager.getSystem<GameUISystem>().shutdown();
   m_graphics.shutdown();
@@ -389,28 +385,13 @@ void Engine::updateGame() {
   }
 }
 
-void Engine::updateAutosave() {
-  auto &timeSystem = m_systemManager.getSystem<TimeSystem>();
-  // Autosave: the save slot writes itself shortly after it changes (Dark Souls style); a test session in the editor
-  // does not
-  GameProgress &progress = m_systemManager.getSystem<GameProgress>();
-  if (m_autosave && !isFrozen() && !isTesting() && progress.slot() >= 1 && progress.isDirty()) {
-    m_autosaveWait += timeSystem.getUnscaledDeltaTime();
-    if (m_autosaveWait >= kAutosaveSeconds) {
-      progress.write(savedSceneName());
-      m_autosaveWait = 0.0f;
-    }
-  } else {
-    m_autosaveWait = 0.0f;
-  }
-}
-
 void Engine::updateScenes() {
   auto &timeSystem = m_systemManager.getSystem<TimeSystem>();
   PROFILE_SCOPE("scenes");
   // Scene switches wait until the app is done with this frame's entities
   applyPendingScene();
-  syncSceneWorld(); // a scene made active without the engine's calls starts its world (or ends the one it had)
+  m_streaming
+      .syncSceneWorld(); // a scene made active without the engine's calls starts its world (or ends the one it had)
   // Areas near the focus load and far ones unload (what it asks for is made at the end of a coming frame)
   m_systemManager.getSystem<StreamingSystem>().update(isFrozen());
   updateTeleport();    // a teleport waiting for its areas ends when they are in
@@ -596,7 +577,7 @@ void Engine::update(bool &isRunning, bool pollInput) {
   updateEditor();
 
   updateGame();
-  updateAutosave();
+  m_save.updateAutosave();
   updateScenes();
 
   updateBodies();
@@ -743,69 +724,7 @@ void Engine::setToggle(Toggle toggle, bool value) {
   stateSystem.setToggle(toggle, value);
 }
 
-void Engine::preloadSound(std::string_view path) {
-  m_systemManager.getSystem<AudioSystem>().preload(std::string(path));
-}
-
-uint32_t Engine::playSound(std::string_view path, float volume, float pitch) {
-  return m_systemManager.getSystem<AudioSystem>().playOneShot(std::string(path), std::nullopt, volume, pitch);
-}
-
-uint32_t Engine::playSoundAt(std::string_view path, glm::vec3 position, float volume, float pitch, bool occlusion) {
-  return m_systemManager.getSystem<AudioSystem>().playOneShot(std::string(path), position, volume, pitch, occlusion);
-}
-
-void Engine::stopSound(uint32_t sound) { m_systemManager.getSystem<AudioSystem>().stopVoice(sound); }
-
-void Engine::setSoundVolume(uint32_t sound, float volume) {
-  m_systemManager.getSystem<AudioSystem>().setVoiceVolume(sound, volume);
-}
-
-bool Engine::isSoundPlaying(uint32_t sound) { return m_systemManager.getSystem<AudioSystem>().isVoicePlaying(sound); }
-
-void Engine::setMusicVolume(float volume, uint32_t music) {
-  m_systemManager.getSystem<AudioSystem>().setMusicVolume(volume, music);
-}
-
-uint32_t Engine::playMusic(std::string_view path, float volume, bool loop) {
-  return m_systemManager.getSystem<AudioSystem>().playMusic(std::string(path), volume, loop);
-}
-
-uint32_t Engine::pushMusic(std::string_view path, const MusicOptions &options) {
-  return m_systemManager.getSystem<AudioSystem>().pushMusic(std::string(path), options);
-}
-
-void Engine::popMusic(uint32_t music, std::optional<float> fade) {
-  m_systemManager.getSystem<AudioSystem>().popMusic(music, fade);
-}
-
-uint32_t Engine::currentMusic() { return m_systemManager.getSystem<AudioSystem>().currentMusic(); }
-
-std::vector<MusicState> Engine::musicStack() { return m_systemManager.getSystem<AudioSystem>().musicStack(); }
-
-void Engine::setMusicPausesWithGame(bool enabled) {
-  m_systemManager.getSystem<AudioSystem>().setMusicPausesWithGame(enabled);
-}
-
-bool Engine::musicPausesWithGame() const { return m_systemManager.getSystem<AudioSystem>().musicPausesWithGame(); }
-
-void Engine::setAudioOcclusion(bool enabled) { m_systemManager.getSystem<AudioSystem>().setOcclusion(enabled); }
-
-bool Engine::audioOcclusion() const { return m_systemManager.getSystem<AudioSystem>().occlusion(); }
-
-void Engine::setAudioOcclusionLayers(uint32_t mask) {
-  m_systemManager.getSystem<AudioSystem>().setOcclusionLayers(mask);
-}
-
-uint32_t Engine::audioOcclusionLayers() const { return m_systemManager.getSystem<AudioSystem>().occlusionLayers(); }
-
-AudioSystem::Reverb Engine::audioReverb() const { return m_systemManager.getSystem<AudioSystem>().reverb(); }
-
-bool Engine::isMusicPlaying(uint32_t music) { return m_systemManager.getSystem<AudioSystem>().isMusicPlaying(music); }
-
 Rml::Context *Engine::uiContext() { return m_systemManager.getSystem<GameUISystem>().getContext(); }
-
-void Engine::stopMusic(uint32_t music) { m_systemManager.getSystem<AudioSystem>().stopMusic(music); }
 
 void Engine::setDeveloperTools(bool enabled) { DeveloperTools::setEnabled(enabled); }
 bool Engine::developerTools() { return DeveloperTools::enabled(); }
@@ -945,9 +864,6 @@ void Engine::setGameName(std::string_view name) {
   if (m_app)
     m_systemManager.getSystem<PlayerSettings>().applySaved();
 }
-SaveData &Engine::saveData() { return m_systemManager.getSystem<SaveData>(); }
-
-GameProgress &Engine::progress() { return m_systemManager.getSystem<GameProgress>(); }
 
 SystemManager &Engine::getSystemManager() { return m_systemManager; }
 ComponentManager &Engine::getComponentManager() { return m_componentManager; }

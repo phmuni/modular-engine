@@ -163,7 +163,7 @@ void Engine::destroyEntity(Entity entity) {
     gone.push_back(entity);
     for (Entity each : gone)
       if (const SaveId *saveId = m_componentManager.tryGet<SaveId>(each); saveId && !saveId->id.empty())
-        progress.markDestroyed(savedSceneOf(each), saveId->id, saveId->respawns);
+        progress.markDestroyed(m_save.sceneNameOf(each), saveId->id, saveId->respawns);
   }
   m_systemManager.getSystem<SceneSystem>().destroyEntity(entity);
 }

@@ -174,7 +174,7 @@ struct Menu::Impl {
   std::function<void(const std::string &)> actionCallback;
 
   PlayerSettings &settings() { return engine.settings(); }
-  SaveData &save() { return engine.saveData(); }
+  SaveData &save() { return engine.save().values(); }
   std::vector<Menu *> &stack() { return system.m_impl->stack; }
 
   // --- The document ------------------------------------------------------------------------------------------------

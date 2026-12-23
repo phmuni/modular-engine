@@ -199,8 +199,8 @@ TEST_CASE(audio_occlusion_off) {
   physics(engine).syncBodies();
 
   // Global off: no rays cast at all
-  engine.setAudioOcclusion(false);
-  CHECK(!engine.audioOcclusion());
+  engine.sound().setOcclusion(false);
+  CHECK(!engine.sound().occlusion());
   GameEntity source = makeSpatialSource(engine, "GlobalOff", glm::vec3(0.0f, 1.5f, -8.0f));
   auto raysAfterGlobalOff = std::make_shared<uint64_t>(0);
 
@@ -208,7 +208,7 @@ TEST_CASE(audio_occlusion_off) {
     CHECK_NEAR(audio(engine).entityOcclusion(source.id()), 0.0f, 1e-5f);
     CHECK_EQ(audio(engine).occlusionRayCount(), uint64_t(0));
     // Re-enable globally, but disable on this source
-    engine.setAudioOcclusion(true);
+    engine.sound().setOcclusion(true);
     source.setAudioOcclusion(false);
     CHECK(!source.audioOcclusion());
     *raysAfterGlobalOff = audio(engine).occlusionRayCount();
@@ -227,14 +227,14 @@ TEST_CASE(audio_occlusion_layers) {
 
   // Exclude "static" from occlusion layers
   const uint32_t defaultOnly = engine.layers().maskOf({"default"});
-  engine.setAudioOcclusionLayers(defaultOnly);
-  CHECK_EQ(engine.audioOcclusionLayers(), defaultOnly);
+  engine.sound().setOcclusionLayers(defaultOnly);
+  CHECK_EQ(engine.sound().occlusionLayers(), defaultOnly);
   GameEntity source = makeSpatialSource(engine, "Layered", glm::vec3(0.0f, 1.5f, -8.0f));
 
   steps.step(15, [&engine, source]() {
     CHECK_NEAR(audio(engine).entityOcclusion(source.id()), 0.0f, 1e-5f);
     // Include "static" and verify occlusion kicks in
-    engine.setAudioOcclusionLayers(engine.layers().maskOf({"default", "static"}));
+    engine.sound().setOcclusionLayers(engine.layers().maskOf({"default", "static"}));
   });
   steps.step(35, [&engine, source]() { CHECK_NEAR(audio(engine).entityOcclusion(source.id()), 0.6f, 0.05f); });
 }
@@ -244,8 +244,8 @@ TEST_CASE(audio_occlusion_one_shot) {
   makeWall(engine, "Wall", glm::vec3(0.0f, 1.5f, -4.0f), glm::vec3(6.0f, 4.0f, 0.5f));
   physics(engine).syncBodies();
 
-  const uint32_t occluded = engine.playSoundAt(kLoopSound, glm::vec3(0.0f, 1.5f, -8.0f), 1.0f, 1.0f, true);
-  const uint32_t unoccluded = engine.playSoundAt(kLoopSound, glm::vec3(0.0f, 1.5f, -8.0f), 1.0f, 1.0f, false);
+  const uint32_t occluded = engine.sound().playAt(kLoopSound, glm::vec3(0.0f, 1.5f, -8.0f), 1.0f, 1.0f, true);
+  const uint32_t unoccluded = engine.sound().playAt(kLoopSound, glm::vec3(0.0f, 1.5f, -8.0f), 1.0f, 1.0f, false);
   CHECK(occluded != 0);
   CHECK(unoccluded != 0);
 
@@ -290,7 +290,7 @@ TEST_CASE(audio_occlusion_frees_its_filters) {
 
   GameEntity source = makeSpatialSource(engine, "TempSource", glm::vec3(0.0f, 1.5f, -8.0f));
   for (int i = 0; i < 50; ++i)
-    CHECK(engine.playSoundAt(kShortSound, glm::vec3(0.0f, 1.5f, -8.0f), 0.5f, 1.0f, true) != 0);
+    CHECK(engine.sound().playAt(kShortSound, glm::vec3(0.0f, 1.5f, -8.0f), 0.5f, 1.0f, true) != 0);
 
   steps.step(1, [&engine, source]() {
     CHECK(audio(engine).activeFilterCount() >= size_t(1));
@@ -373,8 +373,8 @@ TEST_CASE(audio_occlusion_one_shot_on_wall_surface_is_clear) {
   auto wallHitVoice = std::make_shared<uint32_t>(0);
   auto floorStepVoice = std::make_shared<uint32_t>(0);
   steps.step(1, [&engine, wallHitVoice, floorStepVoice]() {
-    *wallHitVoice = engine.playSoundAt(kLoopSound, glm::vec3(0.0f, 1.5f, -4.0f), 1.0f, 1.0f, true);
-    *floorStepVoice = engine.playSoundAt(kLoopSound, glm::vec3(0.0f, 0.0f, -3.0f), 1.0f, 1.0f, true);
+    *wallHitVoice = engine.sound().playAt(kLoopSound, glm::vec3(0.0f, 1.5f, -4.0f), 1.0f, 1.0f, true);
+    *floorStepVoice = engine.sound().playAt(kLoopSound, glm::vec3(0.0f, 0.0f, -3.0f), 1.0f, 1.0f, true);
     CHECK(*wallHitVoice != 0);
     CHECK(*floorStepVoice != 0);
     CHECK_NEAR(audio(engine).voiceOcclusion(*wallHitVoice), 0.0f, 1e-5f);
@@ -393,7 +393,7 @@ TEST_CASE(audio_occlusion_one_shot_occluded_before_start) {
 
   // Wait one frame so the listener is active, then fire a one-shot behind the wall and check immediately
   steps.step(1, [&engine]() {
-    const uint32_t voice = engine.playSoundAt(kLoopSound, glm::vec3(0.0f, 1.5f, -8.0f), 1.0f, 1.0f, true);
+    const uint32_t voice = engine.sound().playAt(kLoopSound, glm::vec3(0.0f, 1.5f, -8.0f), 1.0f, 1.0f, true);
     CHECK(voice != 0);
     CHECK_NEAR(audio(engine).voiceOcclusion(voice), 0.6f, 0.05f);
     CHECK(audio(engine).voiceVolume(voice) < 0.7f);

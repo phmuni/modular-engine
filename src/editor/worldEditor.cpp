@@ -181,7 +181,7 @@ bool EditorUISystem::moveAreaWithContent(Engine &engine, ComponentManager &compo
 
 void EditorUISystem::loadAndPinArea(Engine &engine, const std::string &scene) {
   engine.pinStreamingArea(scene, true);
-  engine.loadArea(scene);
+  engine.streaming().load(scene);
 }
 
 void EditorUISystem::setAreaPinned(Engine &engine, const std::string &scene, bool pinned) {

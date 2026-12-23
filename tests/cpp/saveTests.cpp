@@ -10,15 +10,15 @@
 
 TEST_CASE(save_in_memory_by_default) {
   // --deterministic keeps the data out of the preferences folder: no path, and a write does nothing
-  CHECK(engine.saveData().getPath().empty());
-  engine.saveData().set("score", 5);
-  CHECK(engine.saveData().write());
-  CHECK_NEAR(static_cast<float>(engine.saveData().getNumber("score")), 5.0f, 1e-6f);
+  CHECK(engine.save().values().getPath().empty());
+  engine.save().values().set("score", 5);
+  CHECK(engine.save().values().write());
+  CHECK_NEAR(static_cast<float>(engine.save().values().getNumber("score")), 5.0f, 1e-6f);
 }
 
 TEST_CASE(save_to_folder) {
   const std::string folder = testing::tempDir("save");
-  SaveData &save = engine.saveData();
+  SaveData &save = engine.save().values();
   save.setGameName("EngineTestGame");
   save.setFolder(folder);
   const std::string file = folder + "/save.json";

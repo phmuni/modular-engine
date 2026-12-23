@@ -43,14 +43,14 @@ Menu &ScriptOwnership::openMenu(const std::string &path, const MenuOptions &opti
 }
 
 uint32_t ScriptOwnership::playMusic(std::string_view path, float volume, bool loop) {
-  const uint32_t handle = m_engine.playMusic(path, volume, loop);
+  const uint32_t handle = m_engine.sound().playMusic(path, volume, loop);
   if (m_current != -1 && handle != 0)
     m_owners[m_current].music = handle;
   return handle;
 }
 
 uint32_t ScriptOwnership::pushMusic(std::string_view path, const MusicOptions &options) {
-  const uint32_t handle = m_engine.pushMusic(path, options);
+  const uint32_t handle = m_engine.sound().pushMusic(path, options);
   if (m_current != -1 && handle != 0)
     m_owners[m_current].pushed.insert(handle);
   return handle;
@@ -100,7 +100,7 @@ bool ScriptOwnership::removeModel(const std::string &name) {
 bool ScriptOwnership::loadArea(const std::string &path) {
   const std::string key = SceneSerializer::sceneKey(path);
   const bool wasOpen = m_engine.getEntityManager().findSceneByKey(key) != -1;
-  if (!m_engine.loadArea(path))
+  if (!m_engine.streaming().load(path))
     return false;
   Holders &holders = m_areas[key];
   if (m_current != -1 && wasOpen && holders.empty())
@@ -113,7 +113,7 @@ bool ScriptOwnership::loadArea(const std::string &path) {
 
 bool ScriptOwnership::unloadArea(const std::string &path) {
   m_areas.erase(SceneSerializer::sceneKey(path));
-  return m_engine.unloadArea(path);
+  return m_engine.streaming().unload(path);
 }
 
 void ScriptOwnership::loadSceneAdditive(const std::string &path) {
@@ -176,9 +176,9 @@ void ScriptOwnership::release(Entity owner) {
     }
   }
   if (holdings.music != 0)
-    m_engine.stopMusic(holdings.music);
+    m_engine.sound().stopMusic(holdings.music);
   for (uint32_t handle : holdings.pushed)
-    m_engine.popMusic(handle); // crossfades back to the track below
+    m_engine.sound().popMusic(handle); // crossfades back to the track below
   for (const std::string &key : holdings.areas) {
     auto it = m_areas.find(key);
     if (it == m_areas.end())
@@ -186,7 +186,7 @@ void ScriptOwnership::release(Entity owner) {
     it->second.entities.erase(owner);
     if (it->second.empty()) {
       m_areas.erase(it);
-      m_engine.unloadArea(key);
+      m_engine.streaming().unload(key);
     }
   }
 }

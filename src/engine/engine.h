@@ -24,6 +24,9 @@
 #include "engine/gameCamera.h"
 #include "engine/gameEntity.h"
 #include "engine/gameGraphics.h"
+#include "engine/gameSave.h"
+#include "engine/gameSound.h"
+#include "engine/gameStreaming.h"
 #include "engine/gameTime.h"
 #include "engine/gameTween.h"
 #include "engine/gameUI.h"
@@ -263,6 +266,11 @@ public:
   GameTween &tween() { return m_tween; }
   // The sky color, fog and ambient light of the scene, and the graphics settings (render scale, antialiasing, ...)
   GameGraphics &graphics() { return m_graphics; }
+  // Sound effects and music, streaming of scenes by distance, and what stays between runs (the Lua sound, streaming
+  // and save tables)
+  GameSound &sound() { return m_sound; }
+  GameStreaming &streaming() { return m_streaming; }
+  GameSave &save() { return m_save; }
 
   // Cubemaps (the Cubemap component, see components/cubemap.h and rendering/cubemaps.h):
   // static captures of a place that light the things inside their box, taken when the scene loads or read from a baked
@@ -300,16 +308,8 @@ public:
   friend class EntityBuilder;
   friend class StreamingSystem;
   friend class GameGraphics;
-
-  // Starts the active scene's world (or stops the streaming when it has none), as the scene becomes the active one;
-  // syncSceneWorld does it when the active scene changed since the last look (a switch made without the engine's calls)
-  void applySceneWorld();
-  void syncSceneWorld();
-  int m_worldScene = -1;        // the active scene applySceneWorld last looked at
-  std::string m_worldFocusName; // the active scene's worldFocus, looked for again while missing
-  unsigned m_worldFocusFrames = 0;
-  bool m_worldFromScene =
-      false; // the world streaming now is the active scene's (not one a script or the editor started)
+  friend class GameSave;
+  friend class GameStreaming;
 
   // Collisions between entities with Collision components, using the positions as they are when called (so move,
   // then ask). forEachCollision<A, B> visits each overlapping pair where one entity has A and the other has B, as
@@ -546,51 +546,6 @@ public:
   void setToggle(Toggle toggle, bool value);
   bool isToggled(Toggle toggle);
 
-  // Audio (WAV, MP3, FLAC). Effects pause with the game (the pause menu, the editor's freeze) and follow the time
-  // scale. Music pauses with them too (setMusicPausesWithGame(false) keeps it playing through the pause menu) and
-  // ignores the time scale.
-  // Decodes a sound in the background, so its first play does not wait for the file
-  void preloadSound(std::string_view path);
-  // Fire-and-forget effect, heard the same anywhere
-  // The effect calls return a handle (0: nothing played) to stop or quiet it while it plays; one that ended is
-  // simply not found by these.
-  uint32_t playSound(std::string_view path, float volume = 1.0f, float pitch = 1.0f);
-  // Fire-and-forget effect placed in the world, panned and faded relative to the camera
-  uint32_t playSoundAt(std::string_view path, glm::vec3 position, float volume = 1.0f, float pitch = 1.0f,
-                       bool occlusion = true);
-  void stopSound(uint32_t sound);
-  void setSoundVolume(uint32_t sound, float volume);
-  bool isSoundPlaying(uint32_t sound);
-  // Streams from disk, replacing the music already playing; returns a handle (0: nothing plays) like the effects do.
-  // The calls below take it to leave newer music alone; without one (0) they mean the music playing now.
-  uint32_t playMusic(std::string_view path, float volume = 1.0f, bool loop = true);
-  // Music is a stack (see AudioSystem): playMusic is its base track; pushMusic adds a track over it, and the one with
-  // the highest priority (the newest of equals) is audible while the others stay paused where they were. A push or a
-  // pop crossfades (a second, or options.fade) and the track below resumes from its cursor. One audible track at a
-  // time: no layered stems, no bar-synced transitions or stingers. Returns a handle (0: nothing plays).
-  uint32_t pushMusic(std::string_view path, const MusicOptions &options = {});
-  // Takes the track off the stack with a crossfade (`fade` seconds, else the track's own); stopMusic cuts it instead
-  void popMusic(uint32_t music, std::optional<float> fade = std::nullopt);
-  // The handle of the audible track (0: none), and the whole stack, bottom first then the tracks fading out
-  uint32_t currentMusic();
-  std::vector<MusicState> musicStack();
-  void stopMusic(uint32_t music = 0);
-  void setMusicVolume(float volume, uint32_t music = 0);
-  // False once music that does not loop has ended
-  bool isMusicPlaying(uint32_t music = 0);
-  // Whether music pauses (where it is) with the game's own pause menu and resumes with it. On by default; off lets
-  // music play through the pause menu. (The editor's freeze pauses music either way.)
-  void setMusicPausesWithGame(bool enabled);
-  bool musicPausesWithGame() const;
-  // Whether walls muffle spatial sounds (on by default). Off casts no occlusion rays.
-  void setAudioOcclusion(bool enabled);
-  bool audioOcclusion() const;
-  // Collision layers (bitmask, see CollisionLayers::maskOf) whose static and kinematic bodies muffle spatial sounds
-  void setAudioOcclusionLayers(uint32_t mask);
-  uint32_t audioOcclusionLayers() const;
-  // The reverb the sound effects go through now: the ReverbZones around the listener, mixed and smoothed (wet 0: none)
-  AudioSystem::Reverb audioReverb() const;
-
   // Scenes (JSON). Saving writes every entity of the scene (not the ones the game created, see isRuntime) with
   // components that have a serializer; see SceneSerializer.
   //
@@ -640,26 +595,6 @@ public:
   bool loadGameLayer(std::string_view path);
   void unloadGameLayer();
   const std::string &gameLayerPath() const;
-  // Loads or unloads an area of the active scene (used for `script` areas: streaming.load / streaming.unload).
-  bool loadArea(std::string_view scene);
-  bool unloadArea(std::string_view scene);
-  // Streaming of scenes by distance (see streamingSystem.h and the README): a world file lists areas (scene files
-  // with a bounding box), and while it is on, the areas near the focus are loaded (as additive scenes, in the
-  // background, with no loading screen) and the far ones unloaded. `worldPath` is relative to assets/ like a scene
-  // path (worlds/demo.json). The focus is an entity, or the active camera when -1. False, with the reason in
-  // streamingError() and in the log, when the file is not a valid world (the world that was streaming goes on).
-  // App::onSceneLoaded is not called for a streamed area (onAreaLoaded is its callback).
-  bool startStreaming(std::string_view worldPath, Entity focus = -1);
-  // Stops. What is loaded stays open as plain additive scenes; with `unloadAreas` the streamed areas that are loaded go
-  // (not the world's always scenes, and not the active scene)
-  void stopStreaming(bool unloadAreas = false);
-  bool isStreaming() const;
-  // Measures distances from this entity from now on (-1: the active camera)
-  void setStreamingFocus(Entity focus);
-  // The world's areas now: their scene, state, distance from the focus, bounds and distances; empty when not streaming
-  std::vector<StreamingArea> streamingAreas() const;
-  // Why the last startStreaming failed ("" after one that worked)
-  const std::string &streamingError() const;
   // The editor's World window: the running world as its file says it, its path (assets/worlds/...), and a replacement
   // applied at once (see StreamingSystem::setWorld). Not bound to Lua: the editor is the only user.
   StreamingWorld streamingWorld() const;
@@ -694,11 +629,6 @@ public:
   // Lock-on changes (GameCamera::lockOn): `target` is the new target, -1 when the camera let go (either entity may have
   // been destroyed by the time it is told)
   void onLockChanged(std::function<void(Entity follower, Entity target)> listener);
-  // Calls `listener` with the area's scene when it finished loading (its entities are there), and when it is gone, in
-  // the frame it happened. Also for an area opened or closed by someone else. Lua: onAreaLoaded(scene) and
-  // onAreaUnloaded(scene) in the game script.
-  void onAreaLoaded(std::function<void(const std::string &)> listener);
-  void onAreaUnloaded(std::function<void(const std::string &)> listener);
   // The box that holds the models of an open scene, in the world: what to put in a world file's "bounds". Nothing if
   // the scene is not open or has no model.
   std::optional<std::pair<glm::vec3, glm::vec3>> sceneBounds(std::string_view path);
@@ -811,32 +741,6 @@ public:
   // setup, it also applies the player's saved options (settings()) from that game's save, so call it first, before the
   // game's own defaults.
   void setGameName(std::string_view name);
-  SaveData &saveData();
-
-  // Save games (engine/gameProgress.h): one playthrough per numbered slot, with the slot's own values, the scene
-  // entities the game destroyed (recorded by destroyEntity while the game runs; scenes loaded later come without
-  // them) and per-entity state (GameEntity::setSavedState). progress() is the slot in use. Until a game picks a slot
-  // nothing is recorded.
-  GameProgress &progress();
-  // Picks the slot (from 1) and reads it; with autosave the one in use is written first if it changed, without it
-  // its unsaved changes are dropped. With the game running, the
-  // entities the slot says were destroyed leave the open scenes too (pick the slot before loading the level: the
-  // ones another slot destroyed do not come back). False for a slot below 1.
-  bool useSaveSlot(int slot);
-  // Autosave, on by default: the slot saves itself as in Dark Souls, written within kAutosaveSeconds (real time,
-  // while the game runs) of a change, and when the game quits. Off: only writeSave() writes it (bonfires,
-  // checkpoints), and quitting or switching slots without saving loses what changed since. An editor test session
-  // (Play) never autosaves: Stop throws its progress away.
-  static constexpr float kAutosaveSeconds = 1.0f;
-  void setAutosave(bool enabled) { m_autosave = enabled; }
-  bool autosave() const { return m_autosave; }
-  // Writes the saved data (save.json) and the slot in use, noting the active scene in the slot; true if both worked
-  // (no slot in use counts as worked)
-  bool writeSave();
-  // The name scenes have in save slots: the active scene's file, relative to the executable's folder ("" for none)
-  std::string savedSceneName() const;
-  // The same for the scene an entity belongs to ("" for a runtime entity, or a scene with no file yet)
-  std::string savedSceneOf(Entity entity) const;
 
   // Repeatable runs for regression tests: fixed 1/60 s frames, seeded randomness, scene switches and texture
   // uploads that do not depend on background threads. Call before the app is set up.
@@ -1051,6 +955,9 @@ private:
   GameTime m_time{*this};
   GameTween m_tween{*this};
   GameGraphics m_graphics{*this};
+  GameSound m_sound{*this};
+  GameStreaming m_streaming{*this};
+  GameSave m_save{*this};
 
   App *m_app = nullptr;
   bool m_shutdown = false;
@@ -1238,8 +1145,6 @@ private:
   // adds the ones the blade, from its old pose to its new one, makes on their bones' capsules
   void hurtboxHits(std::vector<RayHit> &hits, const glm::vec3 &fromStart, const glm::vec3 &fromTip,
                    const glm::vec3 &toStart, const glm::vec3 &toTip, float radius, const QueryOptions &query);
-  float m_autosaveWait = 0.0f; // real seconds since the slot changed, toward the next autosave
-  bool m_autosave = true;
   bool m_screenshotKeyDown = false;
   bool m_quitRequested = false;
   bool m_cursorVisible = true;
@@ -1278,7 +1183,6 @@ private:
   void updateClock();
   void updateEditor();
   void updateGame();
-  void updateAutosave();
   void updateScenes();
   void updateBodies();
   void updateAnimation();

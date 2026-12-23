@@ -1,4 +1,4 @@
-// Save games in slots (GameProgress, Engine::useSaveSlot) and the save ids scene entities carry (SaveId): destroyed
+// Save games in slots (GameProgress, GameSave::useSlot) and the save ids scene entities carry (SaveId): destroyed
 // scene entities stay gone in the slot, respawn brings back the ones marked so, per-entity state and slot values, and
 // slot files on disk. Tests run deterministic, so slots live in memory unless a test points the save folder elsewhere.
 
@@ -76,18 +76,18 @@ TEST_CASE(save_slot_keeps_destroyed_entities_gone) {
   steps.step(1, [&engine] {
     // Without a slot nothing is recorded: a game that does not use slots reloads its scenes whole
     engine.destroyEntity(withId(engine, "chest001"));
-    CHECK(!engine.progress().isDestroyed(sceneName(), "chest001"));
+    CHECK(!engine.save().slots().isDestroyed(sceneName(), "chest001"));
   });
   load(engine, steps);
   steps.step(1, [&engine] {
     CHECK_EQ(countNamed(engine, "Chest"), 1);
-    CHECK(engine.useSaveSlot(1));
-    CHECK_EQ(engine.progress().slot(), 1);
+    CHECK(engine.save().useSlot(1));
+    CHECK_EQ(engine.save().slots().slot(), 1);
     engine.destroyEntity(engine.find("Chest").id());
     engine.destroyEntity(withId(engine, "goblin01"));
     engine.destroyEntity(withId(engine, "door0001")); // its child, the key, goes with it and is recorded too
-    CHECK(engine.progress().isDestroyed(sceneName(), "chest001"));
-    CHECK(engine.progress().isDestroyed(sceneName(), "key00001"));
+    CHECK(engine.save().slots().isDestroyed(sceneName(), "chest001"));
+    CHECK(engine.save().slots().isDestroyed(sceneName(), "key00001"));
   });
   load(engine, steps);
   steps.step(1, [&engine] {
@@ -96,28 +96,28 @@ TEST_CASE(save_slot_keeps_destroyed_entities_gone) {
     CHECK_EQ(countNamed(engine, "Door"), 0);
     CHECK_EQ(countNamed(engine, "Key"), 0);
     // A bonfire rest: the goblin that respawns is back after the next load, the chest is not
-    engine.progress().respawn();
-    CHECK(!engine.progress().isDestroyed(sceneName(), "goblin01"));
-    CHECK(engine.progress().isDestroyed(sceneName(), "chest001"));
+    engine.save().slots().respawn();
+    CHECK(!engine.save().slots().isDestroyed(sceneName(), "goblin01"));
+    CHECK(engine.save().slots().isDestroyed(sceneName(), "chest001"));
   });
   load(engine, steps);
   steps.step(1, [&engine] {
     CHECK_EQ(countNamed(engine, "Goblin"), 3);
     CHECK_EQ(countNamed(engine, "Chest"), 0);
-    CHECK(engine.writeSave());
+    CHECK(engine.save().write());
     // Another slot is another playthrough: the scene comes whole
-    CHECK(engine.useSaveSlot(2));
-    CHECK(!engine.progress().isDestroyed(sceneName(), "chest001"));
+    CHECK(engine.save().useSlot(2));
+    CHECK(!engine.save().slots().isDestroyed(sceneName(), "chest001"));
   });
   load(engine, steps);
   steps.step(1, [&engine] {
     CHECK_EQ(countNamed(engine, "Chest"), 1);
     // Back to slot 1 with the game running: what it destroyed leaves the open scene at once
-    CHECK(engine.useSaveSlot(1));
+    CHECK(engine.save().useSlot(1));
     CHECK_EQ(countNamed(engine, "Chest"), 0);
     CHECK_EQ(countNamed(engine, "Door"), 0);
     // Only slot 1 was written (slot 2 never changed)
-    const std::vector<SaveSlotInfo> slots = engine.progress().slots();
+    const std::vector<SaveSlotInfo> slots = engine.save().slots().slots();
     CHECK_EQ(slots.size(), size_t(1));
     if (!slots.empty()) {
       CHECK_EQ(slots[0].slot, 1);
@@ -125,10 +125,10 @@ TEST_CASE(save_slot_keeps_destroyed_entities_gone) {
       CHECK(slots[0].savedAt > 1.7e9); // after 2023
     }
     // Deleting the slot in use starts it over
-    CHECK(engine.progress().deleteSlot(1));
-    CHECK(!engine.progress().isDestroyed(sceneName(), "chest001"));
-    CHECK(engine.progress().slots().empty());
-    CHECK(!engine.useSaveSlot(0));
+    CHECK(engine.save().slots().deleteSlot(1));
+    CHECK(!engine.save().slots().isDestroyed(sceneName(), "chest001"));
+    CHECK(engine.save().slots().slots().empty());
+    CHECK(!engine.save().useSlot(0));
   });
 }
 
@@ -137,7 +137,7 @@ TEST_CASE(save_slot_keeps_entity_state_and_values) {
   steps.step(1, [&engine] {
     GameEntity door = engine.find("Door");
     CHECK(!door.setSavedState("open", true)); // no slot yet
-    CHECK(engine.useSaveSlot(4));
+    CHECK(engine.save().useSlot(4));
     CHECK(door.setSavedState("open", true));
     CHECK(door.setSavedState("hits", nlohmann::json::array({1, 2})));
     GameEntity goblin = engine.entity(withId(engine, "goblin01"));
@@ -151,33 +151,33 @@ TEST_CASE(save_slot_keeps_entity_state_and_values) {
     CHECK(made.saveId().empty());
     CHECK(!made.setSavedState("x", 1));
 
-    engine.progress().set("souls", 1200);
-    engine.progress().set("bonfire", "Firelink");
-    CHECK(engine.progress().get("souls") == 1200);
-    CHECK(engine.progress().has("bonfire"));
-    engine.progress().set("bonfire", nullptr);
-    CHECK(!engine.progress().has("bonfire"));
-    CHECK(engine.writeSave());
+    engine.save().slots().set("souls", 1200);
+    engine.save().slots().set("bonfire", "Firelink");
+    CHECK(engine.save().slots().get("souls") == 1200);
+    CHECK(engine.save().slots().has("bonfire"));
+    engine.save().slots().set("bonfire", nullptr);
+    CHECK(!engine.save().slots().has("bonfire"));
+    CHECK(engine.save().write());
   });
   load(engine, steps);
   steps.step(1, [&engine] {
     CHECK(engine.find("Door").savedState("open") == true);
     CHECK(engine.entity(withId(engine, "goblin01")).savedState("health") == 30);
-    engine.progress().respawn(); // the goblin respawns: its state goes, the door's stays
+    engine.save().slots().respawn(); // the goblin respawns: its state goes, the door's stays
     CHECK(engine.entity(withId(engine, "goblin01")).savedState("health").is_null());
     CHECK(engine.find("Door").savedState("open") == true);
     // Changes not written are thrown away by a reload (what Stop does); the written ones stay
-    engine.progress().set("souls", 5);
-    engine.progress().reload();
-    CHECK(engine.progress().get("souls") == 1200);
+    engine.save().slots().set("souls", 5);
+    engine.save().slots().reload();
+    CHECK(engine.save().slots().get("souls") == 1200);
     CHECK(engine.entity(withId(engine, "goblin01")).savedState("health") == 30);
   });
 }
 
 TEST_CASE(save_slot_files_on_disk) {
   const std::string folder = testing::tempDir("slots");
-  engine.saveData().setFolder(folder);
-  GameProgress &progress = engine.progress();
+  engine.save().values().setFolder(folder);
+  GameProgress &progress = engine.save().slots();
   CHECK(progress.slots().empty());
   CHECK(progress.useSlot(3));
   progress.set("souls", 42);
@@ -194,7 +194,7 @@ TEST_CASE(save_slot_files_on_disk) {
   }
 
   // What the next run of the game sees
-  GameProgress next(engine.saveData());
+  GameProgress next(engine.save().values());
   const std::vector<SaveSlotInfo> slots = next.slots();
   CHECK_EQ(slots.size(), size_t(1));
   if (!slots.empty()) {
@@ -254,10 +254,10 @@ TEST_CASE(save_ids_are_written_with_the_scene) {
 TEST_CASE(save_slot_applies_at_play_and_stop_forgets_what_was_not_written) {
   load(engine, steps);
   steps.step(1, [&engine] {
-    CHECK(engine.useSaveSlot(1));
+    CHECK(engine.save().useSlot(1));
     // Recorded in the slot without the entity going: the scene open now still has it
-    engine.progress().markDestroyed(sceneName(), "door0001", false);
-    CHECK(engine.writeSave());
+    engine.save().slots().markDestroyed(sceneName(), "door0001", false);
+    CHECK(engine.save().write());
     CHECK_EQ(countNamed(engine, "Door"), 1);
     engine.play(); // Play: what the slot says was destroyed leaves the scene
   });
@@ -266,7 +266,7 @@ TEST_CASE(save_slot_applies_at_play_and_stop_forgets_what_was_not_written) {
     CHECK_EQ(countNamed(engine, "Door"), 0);
     CHECK_EQ(countNamed(engine, "Key"), 0); // with its child
     engine.destroyEntity(withId(engine, "goblin01"));
-    CHECK(engine.progress().isDestroyed(sceneName(), "goblin01"));
+    CHECK(engine.save().slots().isDestroyed(sceneName(), "goblin01"));
     engine.stop(); // the test host resumes at once
   });
   steps.step(3, [&engine] {
@@ -274,50 +274,50 @@ TEST_CASE(save_slot_applies_at_play_and_stop_forgets_what_was_not_written) {
     // The scene as it was at Play, and the slot as it was last written
     CHECK_EQ(countNamed(engine, "Door"), 1);
     CHECK_EQ(countNamed(engine, "Goblin"), 3);
-    CHECK(!engine.progress().isDestroyed(sceneName(), "goblin01"));
-    CHECK(engine.progress().isDestroyed(sceneName(), "door0001"));
+    CHECK(!engine.save().slots().isDestroyed(sceneName(), "goblin01"));
+    CHECK(engine.save().slots().isDestroyed(sceneName(), "door0001"));
   });
 }
 
 TEST_CASE(save_slot_switched_during_play_is_put_back_at_stop) {
   load(engine, steps);
   steps.step(1, [&engine] {
-    CHECK(engine.useSaveSlot(1));
+    CHECK(engine.save().useSlot(1));
     engine.play();
   });
   steps.step(2, [&engine] {
-    CHECK(engine.useSaveSlot(5));
+    CHECK(engine.save().useSlot(5));
     engine.stop();
   });
-  steps.step(3, [&engine] { CHECK_EQ(engine.progress().slot(), 1); });
+  steps.step(3, [&engine] { CHECK_EQ(engine.save().slots().slot(), 1); });
 }
 
 TEST_CASE(save_slot_autosaves_unless_switched_off) {
   const std::string folder = testing::tempDir("autosave");
-  engine.saveData().setFolder(folder);
+  engine.save().values().setFolder(folder);
   load(engine, steps);
   steps.step(1, [&engine, folder] {
-    CHECK(engine.autosave()); // on by default
-    CHECK(engine.useSaveSlot(1));
+    CHECK(engine.save().autosave()); // on by default
+    CHECK(engine.save().useSlot(1));
     engine.destroyEntity(engine.find("Chest").id());
     CHECK(!std::filesystem::exists(folder + "/slot_1.json")); // not at once: about a second later
   });
   steps.step(70, [&engine, folder] {
     CHECK(std::filesystem::exists(folder + "/slot_1.json"));
-    CHECK(!engine.progress().isDirty());
+    CHECK(!engine.save().slots().isDirty());
     // Off: only an explicit save writes, and switching slots drops what was not saved
-    engine.setAutosave(false);
-    CHECK(engine.useSaveSlot(2));
+    engine.save().setAutosave(false);
+    CHECK(engine.save().useSlot(2));
     engine.destroyEntity(engine.find("Door").id());
   });
   steps.step(70, [&engine, folder] {
     CHECK(!std::filesystem::exists(folder + "/slot_2.json"));
-    CHECK(engine.useSaveSlot(1));
-    CHECK(engine.useSaveSlot(2));
-    CHECK(!engine.progress().isDestroyed(sceneName(), "door0001")); // dropped
-    CHECK(engine.progress().slots().size() == 1);
+    CHECK(engine.save().useSlot(1));
+    CHECK(engine.save().useSlot(2));
+    CHECK(!engine.save().slots().isDestroyed(sceneName(), "door0001")); // dropped
+    CHECK(engine.save().slots().slots().size() == 1);
     engine.destroyEntity(engine.find("Door").id());
-    CHECK(engine.writeSave()); // a bonfire
+    CHECK(engine.save().write()); // a bonfire
     CHECK(std::filesystem::exists(folder + "/slot_2.json"));
   });
 }

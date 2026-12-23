@@ -24,13 +24,13 @@ TEST_CASE(script_ownership_bookkeeping_is_released_with_the_entity) {
   steps.step(3, [game] {
     CHECK_EQ(game->scripts().getOwnerCount(), static_cast<size_t>(1));
     CHECK(game->ui().isLoaded(kDocument));
-    CHECK(game->isMusicPlaying());
+    CHECK(game->sound().isMusicPlaying());
     destroyLast(*game);
   });
   steps.step(2, [game] {
     CHECK_EQ(game->scripts().getOwnerCount(), static_cast<size_t>(0));
     CHECK(!game->ui().isLoaded(kDocument));
-    CHECK(!game->isMusicPlaying());
+    CHECK(!game->sound().isMusicPlaying());
   });
 }
 
@@ -44,7 +44,7 @@ TEST_CASE(script_ownership_many_cycles_leave_nothing) {
   steps.step(3, [game] {
     CHECK_EQ(game->scripts().getOwnerCount(), static_cast<size_t>(0));
     CHECK(!game->ui().isLoaded(kDocument));
-    CHECK(!game->isMusicPlaying());
+    CHECK(!game->sound().isMusicPlaying());
   });
 }
 
@@ -61,6 +61,6 @@ TEST_CASE(script_ownership_is_released_by_stop) {
   steps.step(4, [game] {
     CHECK_EQ(game->scripts().getOwnerCount(), static_cast<size_t>(0));
     CHECK(!game->ui().isLoaded(kDocument));
-    CHECK(!game->isMusicPlaying());
+    CHECK(!game->sound().isMusicPlaying());
   });
 }

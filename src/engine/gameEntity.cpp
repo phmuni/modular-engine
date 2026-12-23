@@ -53,27 +53,27 @@ void GameEntity::setRespawns(bool respawns) {
 
 bool GameEntity::setSavedState(const std::string &key, const nlohmann::json &value) {
   const std::string id = saveId();
-  const std::string scene = valid() ? m_engine->savedSceneOf(m_id) : std::string();
+  const std::string scene = valid() ? m_engine->save().sceneNameOf(m_id) : std::string();
   if (id.empty() || scene.empty()) {
     LOG_W("[Save] setSavedState(\"%s\") on %s: only entities of a saved scene file are kept in save games", key.c_str(),
           describe().c_str());
     return false;
   }
-  if (m_engine->progress().slot() < 1) {
+  if (m_engine->save().slots().slot() < 1) {
     LOG_W("[Save] setSavedState(\"%s\") on %s: no save slot in use (pick one with useSaveSlot / save.useSlot)",
           key.c_str(), describe().c_str());
     return false;
   }
-  m_engine->progress().setState(scene, id, respawns(), key, value);
+  m_engine->save().slots().setState(scene, id, respawns(), key, value);
   return true;
 }
 
 nlohmann::json GameEntity::savedState(const std::string &key) const {
   const std::string id = saveId();
-  const std::string scene = valid() ? m_engine->savedSceneOf(m_id) : std::string();
+  const std::string scene = valid() ? m_engine->save().sceneNameOf(m_id) : std::string();
   if (id.empty() || scene.empty())
     return nullptr;
-  return m_engine->progress().state(scene, id, key);
+  return m_engine->save().slots().state(scene, id, key);
 }
 
 std::string GameEntity::describe() const {
@@ -883,5 +883,5 @@ void GameEntity::setAudioOcclusion(bool occlusion) {
 }
 
 uint32_t GameEntity::sound(const std::string &path, float volume, float pitch) {
-  return m_engine ? m_engine->playSoundAt(path, position(), volume, pitch) : 0;
+  return m_engine ? m_engine->sound().playAt(path, position(), volume, pitch) : 0;
 }

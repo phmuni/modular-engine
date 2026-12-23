@@ -109,9 +109,9 @@ void EditorUISystem::renderStatsOverlay(Engine &engine, SystemManager &systemMan
       for (size_t i = 0; i < passes.size() && i < 3; ++i)
         ImGui::Text("%-12.12s %5.2f", passes[i]->name.c_str(), passes[i]->gpuMs);
     }
-    if (engine.isStreaming()) {
+    if (engine.streaming().isActive()) {
       int loaded = 0, loading = 0, total = 0;
-      for (const StreamingArea &area : engine.streamingAreas()) {
+      for (const StreamingArea &area : engine.streaming().areas()) {
         ++total;
         loaded += area.state == StreamingState::Loaded || area.state == StreamingState::Unloading;
         loading += area.state == StreamingState::Loading;
@@ -853,11 +853,11 @@ void EditorUISystem::drawStreaming(Engine &engine, SystemManager &systemManager,
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
   const Entity cameraEntity = cameraSystem.getActiveCamera();
   const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
-  if (!engine.isStreaming() || !camera)
+  if (!engine.streaming().isActive() || !camera)
     return;
   const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);
   ImDrawList *drawList = ImGui::GetBackgroundDrawList();
-  for (const StreamingArea &area : engine.streamingAreas()) {
+  for (const StreamingArea &area : engine.streaming().areas()) {
     unsigned color = IM_COL32(150, 160, 180, 200);
     switch (area.state) {
     case StreamingState::Loading:

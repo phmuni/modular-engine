@@ -70,7 +70,7 @@ TEST_CASE(pause_menu_events) {
   });
   steps.step(2, [game] {
     CHECK_EQ(game->graphics().msaa(), 4); // set('msaa', 4)
-    CHECK_NEAR(static_cast<float>(game->saveData().getNumber("engine.msaa")), 4.0f, 1e-6f);
+    CHECK_NEAR(static_cast<float>(game->save().values().getNumber("engine.msaa")), 4.0f, 1e-6f);
     Rml::Element *label = element(*game, "msaa_label");
     if (label)
       CHECK_EQ(label->GetInnerRML(), std::string("MSAA 4x")); // the label follows
@@ -83,7 +83,7 @@ TEST_CASE(pause_menu_events) {
   });
   steps.step(2, [game] {
     CHECK(game->graphics().fxaa()); // toggle('fxaa')
-    CHECK(game->saveData().getBool("engine.fxaa"));
+    CHECK(game->save().values().getBool("engine.fxaa"));
     click(*game, "set_quality");
   });
   steps.step(2, [game] {
@@ -99,7 +99,7 @@ TEST_CASE(pause_menu_events) {
   });
   steps.step(2, [game] {
     CHECK_NEAR(static_cast<float>(std::get<double>(game->settings().get("masterVolume"))), 0.35f, 1e-6f);
-    CHECK_NEAR(static_cast<float>(game->saveData().getNumber("engine.volume.master")), 0.35f, 1e-6f);
+    CHECK_NEAR(static_cast<float>(game->save().values().getNumber("engine.volume.master")), 0.35f, 1e-6f);
     Rml::Element *label = element(*game, "master_label");
     if (label)
       CHECK_EQ(label->GetInnerRML(), std::string("35%"));
@@ -137,7 +137,7 @@ TEST_CASE(pause_menu_events) {
     CHECK_EQ(*closed, 1);
     CHECK_EQ(gameNumber(*game, "closed"), 1);
     // The choices were kept in the save data when the menu closed
-    CHECK(game->saveData().has("engine.fxaa"));
+    CHECK(game->save().values().has("engine.fxaa"));
   });
 }
 
@@ -374,12 +374,12 @@ TEST_CASE(settings_at_startup) {
   // Back to the game's defaults, not the engine's
   engine.settings().reset("msaa");
   CHECK_EQ(engine.graphics().msaa(), 4);
-  CHECK(!engine.saveData().has("engine.msaa"));
+  CHECK(!engine.save().values().has("engine.msaa"));
   engine.settings().resetAll();
   CHECK(!engine.graphics().fxaa());
   CHECK(engine.graphics().fsr());
   CHECK_NEAR(static_cast<float>(std::get<double>(engine.settings().get("masterVolume"))), 1.0f, 1e-6f);
-  CHECK(!engine.saveData().has("engine.volume.master"));
+  CHECK(!engine.save().values().has("engine.volume.master"));
   // resetAll turned VSync back on (its default): the test host keeps it off, or a covered window waits for the
   // display at every frame (macOS) and the test runs out of time
   engine.setToggle(Toggle::VSync, false);
@@ -399,8 +399,8 @@ TEST_CASE(settings_game_name) {
   engine.setGameName("OtherEngineTestGame"); // no saved choices: the game's defaults
   CHECK_EQ(engine.graphics().msaa(), 4);
   CHECK(!engine.graphics().fxaa());
-  engine.saveData().set("engine.fxaa", true); // a choice in the new save, applied by the next apply
-  engine.settings().applySaved();
+  engine.save().values().set("engine.fxaa", true); // a choice in the new save, applied when it is named
+  engine.setGameName("OtherEngineTestGame");
   CHECK(engine.graphics().fxaa());
   CHECK_EQ(engine.graphics().msaa(), 4);
 }

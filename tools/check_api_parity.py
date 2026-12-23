@@ -32,10 +32,13 @@ FACADES = {
     "PlayerSettings": ("src/engine/playerSettings.h", "settings"),
     "Engine": ("src/engine/engine.h", "engine"),
     "GameGraphics": ("src/engine/gameGraphics.h", "engine"),
+    "GameSound": ("src/engine/gameSound.h", "sound"),
+    "GameStreaming": ("src/engine/gameStreaming.h", "streaming"),
+    "GameSave": ("src/engine/gameSave.h", "save"),
 }
 
 # Classes named Game... that are not facades of the game API
-NOT_FACADES = {"GameUISystem", "GameProgress"}  # GameProgress: the save slots, reached through Engine::progress()
+NOT_FACADES = {"GameUISystem", "GameProgress"}  # GameProgress: the save slots, reached through GameSave::slots()
 
 # Bound under another Lua name: (class, method) -> the Lua name
 ALIASES = {
@@ -44,16 +47,13 @@ ALIASES = {
     ("PlayerSettings", "resetAll"): "reset",  # settings.reset() with no name resets all of them
     ("GameGraphics", "ambientColor"): "ambient",
     ("GameGraphics", "ambientIntensity"): "ambient",
+    ("GameSound", "playMusic"): "sound.music",
 }
 
 # Engine methods bound under another name or in another Lua table: method -> "table.name" (Entity.name for a method
 # of the entity handle). An engine function that is only a different name in the `engine` table needs no table.
 ENGINE_ALIASES = {
     "destroyEntity": "destroy",
-    "useSaveSlot": "save.useSlot",
-    "writeSave": "save.write",
-    "setAutosave": "save.setAutosave",
-    "autosave": "save.autosave",
     "setParent": "Entity.setParent",
     "teleport": "Entity.teleport",
     "attachToBone": "Entity.attachTo",
@@ -114,40 +114,11 @@ ENGINE_ALIASES = {
     "setCursorVisible": "input.showCursor",
     "isCursorVisible": "input.isCursorVisible",
     "preloadModel": "preload",
-    "preloadSound": "sound.preload",
-    "playSound": "sound.play",
-    "playSoundAt": "sound.playAt",
-    "stopSound": "sound.stop",
-    "setSoundVolume": "sound.setVolume",
-    "isSoundPlaying": "sound.isPlaying",
-    "playMusic": "sound.music",
-    "pushMusic": "sound.pushMusic",
-    "popMusic": "sound.popMusic",
-    "currentMusic": "sound.currentMusic",
-    "musicStack": "sound.musicStack",
-    "stopMusic": "sound.stopMusic",
-    "setMusicVolume": "sound.setMusicVolume",
-    "isMusicPlaying": "sound.isMusicPlaying",
-    "setMusicPausesWithGame": "sound.setMusicPausesWithGame",
-    "musicPausesWithGame": "sound.musicPausesWithGame",
-    "setAudioOcclusion": "sound.setOcclusion",
-    "audioOcclusion": "sound.occlusion",
-    "setAudioOcclusionLayers": "sound.setOcclusionLayers",
-    "audioOcclusionLayers": "sound.occlusionLayers",
-    "audioReverb": "sound.reverb",
-    "loadArea": "streaming.load",
-    "unloadArea": "streaming.unload",
     "captureScreenshot": "screenshot",
     "setWindowTitle": "setTitle",
     "bakeCubemap": "Entity.bakeCubemap",
     "refreshCubemap": "Entity.refreshCubemap",
     "isCubemapStale": "Entity.isCubemapStale",
-    "startStreaming": "streaming.start",
-    "stopStreaming": "streaming.stop",
-    "isStreaming": "streaming.isActive",
-    "setStreamingFocus": "streaming.setFocus",
-    "streamingAreas": "streaming.areas",
-    "streamingError": "streaming.error",
 }
 
 # Not bound on purpose: (class, method) -> why
@@ -167,6 +138,10 @@ C_PLUS_PLUS_ONLY = {
     ("PlayerSettings", "captureDefaults"): "the engine calls it once at start-up (Engine::run)",
     ("PlayerSettings", "applySaved"): "the engine calls it at start-up and when the game names itself",
     ("GameGraphics", "configure"): "the Lua runner applies project.json's graphics; scripts use setMsaa, setFxaa, setFsr and setFsrSharpness",
+    ("GameStreaming", "onAreaLoaded"): "C++ listener; Lua scripts define onAreaLoaded(scene) in the game script",
+    ("GameStreaming", "onAreaUnloaded"): "C++ listener; Lua scripts define onAreaUnloaded(scene) in the game script",
+    ("GameSave", "values"): "accessor; the Lua save table",
+    ("GameSave", "slots"): "accessor; the Lua save table's slot functions (save.useSlot, save.slotValue...)",
 }
 
 # Engine methods that stay C++ only: method -> why. Anything else public on Engine must be bound (or aliased above).
@@ -192,9 +167,6 @@ ENGINE_C_PLUS_PLUS_ONLY = {
     "isFarModelStale": "editor: tells when to bake again",
     "farModelStandsFor": "editor: shows what a bake would take",
     "createTerrain": "the editor makes ground (its heights are sculpted or imported there); Lua scenes load it",
-    # Internal: run on scene switches, play/stop and undo/redo, not API
-    "applySceneWorld": "internal: starts or stops the active scene's world, called by the engine itself",
-    "syncSceneWorld": "internal: called each frame by the engine to notice a scene switch made outside its calls",
     # Lifecycle: the game's main() or the Lua runner calls these
     "shutdown": "lifecycle",
     "initialize": "lifecycle",
@@ -224,15 +196,14 @@ ENGINE_C_PLUS_PLUS_ONLY = {
     "time": "accessor; the Lua time table",
     "tween": "accessor; the Lua tween table",
     "graphics": "accessor; functions of the Lua engine table",
+    "sound": "accessor; the Lua sound table",
+    "streaming": "accessor; the Lua streaming table",
+    "save": "accessor; the Lua save table",
     "physics": "accessor; the Lua physics table",
     "navigation": "accessor; the Lua nav table",
     "input": "accessor; the Lua input table",
     "scripts": "accessor of the script system",
     "layers": "accessor; physics.addLayer, setLayersCollide and layersCollide",
-    "saveData": "accessor; the Lua save table",
-    "progress": "accessor; the Lua save table's slot functions (save.useSlot, save.slotValue...)",
-    "savedSceneName": "the name save slots give the active scene; Lua reads it in save.slots()",
-    "savedSceneOf": "what GameEntity::setSavedState/savedState use to find the entity's scene in the slot",
     "settings": "accessor; the Lua settings table",
     "uiContext": "raw RmlUi, for C++ data models",
     "activeCamera": "raw Camera; the Lua camera table",
@@ -250,10 +221,8 @@ ENGINE_C_PLUS_PLUS_ONLY = {
     "onAnimationStateChanged": "C++ listener; Lua scripts define onStateChanged(self, old, new, layer)",
     "onAnimationEvent": "C++ listener; Lua scripts define onAnimationEvent(self, name, phase, layer)",
     "onNavLink": "C++ listener; Lua scripts define onNavLink(self, link, phase)",
-    "onAreaLoaded": "C++ listener; Lua scripts define onAreaLoaded(scene) in the game script",
     "onTeleported": "C++ listener; Lua scripts define onTeleported(entity) (the entity's own script: onTeleported(self))",
     "onLockChanged": "C++ listener; Lua scripts define onLockChanged(target) (the followed entity's: onLockChanged(self, target))",
-    "onAreaUnloaded": "C++ listener; Lua scripts define onAreaUnloaded(scene) in the game script",
     "findCollisions": "C++ iteration of Collision pairs; entity:isTouching asks about one pair",
     # Raw entity creation: Lua has engine.create, which does the same from a description
     "createEntity": "an empty entity; engine.create",

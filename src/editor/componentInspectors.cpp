@@ -205,7 +205,7 @@ void EditorUISystem::drawFarModel(Engine &engine, Entity entity, FarModel &far) 
     ImGui::EndCombo();
   }
   // Which models
-  const std::vector<StreamingArea> areas = engine.streamingAreas();
+  const std::vector<StreamingArea> areas = engine.streaming().areas();
   if (!areas.empty() || !far.area.empty()) {
     if (ImGui::BeginCombo("Area##far", far.area.empty() ? "(none)" : far.area.c_str())) {
       if (ImGui::Selectable("(none)", far.area.empty()))

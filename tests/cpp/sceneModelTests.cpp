@@ -137,10 +137,10 @@ TEST_CASE(scene_model_area_load_modes_always_distance_script) {
   steps.until([&engine] { return engine.find("DistMark").id() != -1; }, "distance area to stream in", 120);
   steps.step(2, [&engine, scriptFile] {
     CHECK_EQ(engine.find("ScriptMark").id(), -1); // still not loaded
-    CHECK(engine.loadArea(scriptFile));
+    CHECK(engine.streaming().load(scriptFile));
   });
   steps.until([&engine] { return engine.find("ScriptMark").id() != -1; }, "script area to load", 120);
-  steps.step(2, [&engine, scriptFile] { CHECK(engine.unloadArea(scriptFile)); });
+  steps.step(2, [&engine, scriptFile] { CHECK(engine.streaming().unload(scriptFile)); });
   steps.until([&engine] { return engine.find("ScriptMark").id() == -1; }, "script area to unload", 120);
   steps.step(0, [&engine] { CHECK(engine.find("AlwaysMark").id() != -1); });
 }
@@ -159,8 +159,8 @@ TEST_CASE(scene_model_v2_world_migrates_and_saves_as_v3) {
   engine.loadScene(v2);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "v2 scene to load", 300);
   steps.step(0, [&engine, saved] {
-    CHECK(engine.isStreaming());
-    CHECK_EQ(engine.streamingAreas().size(), size_t(3));
+    CHECK(engine.streaming().isActive());
+    CHECK_EQ(engine.streaming().areas().size(), size_t(3));
     CHECK(engine.saveScene(saved));
     std::ifstream in(saved);
     const nlohmann::json json = nlohmann::json::parse(in);
@@ -306,7 +306,7 @@ TEST_CASE(scene_model_always_areas_do_not_fire_on_scene_loaded) {
 
   testing::appSceneLoadedLog().clear();
   auto areasLoaded = std::make_shared<std::vector<std::string>>();
-  engine.onAreaLoaded([areasLoaded](const std::string &s) { areasLoaded->push_back(s); });
+  engine.streaming().onAreaLoaded([areasLoaded](const std::string &s) { areasLoaded->push_back(s); });
   engine.loadScene(scene);
   steps.until(
       [&engine] { return !engine.isLoadingScene() && engine.find("A1").id() != -1 && engine.find("A2").id() != -1; },
@@ -406,7 +406,7 @@ TEST_CASE(scene_model_area_single_own_distance_round_trips) {
   steps.until([&engine] { return !engine.isLoadingScene() && engine.find("OwnDistMark").id() != -1; },
               "area within own loadDistance (14 <= 15) to load", 200);
   steps.step(0, [&engine, savedFile] {
-    const auto areas = engine.streamingAreas();
+    const auto areas = engine.streaming().areas();
     CHECK_EQ(areas.size(), size_t(1));
     CHECK_NEAR(areas[0].loadDistance, 15.0f, 0.01f);
     CHECK_NEAR(areas[0].unloadDistance, 40.0f, 0.01f);
@@ -464,10 +464,10 @@ TEST_CASE(scene_model_distance_without_bounds_becomes_script) {
   steps.until([&engine] { return !engine.isLoadingScene(); }, "scene to load", 300);
   steps.step(5, [&engine, areaFile] {
     CHECK_EQ(engine.find("NoBoundsMark").id(), -1);
-    const auto areas = engine.streamingAreas();
+    const auto areas = engine.streaming().areas();
     CHECK_EQ(areas.size(), size_t(1));
     CHECK(areas[0].load == AreaLoadMode::Script);
-    CHECK(engine.loadArea(areaFile));
+    CHECK(engine.streaming().load(areaFile));
   });
   steps.until([&engine] { return engine.find("NoBoundsMark").id() != -1; }, "script area to load on demand", 120);
 }
@@ -483,7 +483,7 @@ TEST_CASE(scene_model_v2_missing_world_preserved_on_save) {
   engine.loadScene(v2);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "v2 scene to load", 300);
   steps.step(0, [&engine, saved] {
-    CHECK(!engine.isStreaming());
+    CHECK(!engine.streaming().isActive());
     CHECK(engine.saveScene(saved));
     std::ifstream in(saved);
     const nlohmann::json json = nlohmann::json::parse(in);

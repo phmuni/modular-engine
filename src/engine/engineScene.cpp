@@ -383,7 +383,7 @@ bool Engine::renameScene(std::string_view path, std::string_view name, std::stri
     if (!dirty.count(id))
       markSceneClean(id);
     if (id == m_entityManager.activeScene()) {
-      applySceneWorld();
+      m_streaming.applySceneWorld();
       for (const std::string &scene : pinned)
         pinStreamingArea(scene, true);
     }
@@ -828,7 +828,8 @@ void Engine::openPending(PendingScene request) {
     clearDecals();
     m_camera.applyRememberedFollow();
     forgetSavedScenes();
-    applySceneWorld(); // the scene's own areas, before its script hears of the scene (the script's start wins)
+    m_streaming
+        .applySceneWorld(); // the scene's own areas, before its script hears of the scene (the script's start wins)
     m_systemManager.getSystem<RenderSystem>().invalidateTemporalHistory();
   }
   if (!request.streamed)
@@ -849,7 +850,7 @@ void Engine::openPending(PendingScene request) {
     m_systemManager.getSystem<ScriptSystem>().sceneLoaded(request.path);
   // After onSceneLoaded/sceneLoaded: any focus entity spawned or repositioned there is picked up immediately (D3)
   if (!additive) {
-    syncSceneWorld();
+    m_streaming.syncSceneWorld();
     beginStartupHold();
   }
   m_systemManager.getSystem<RenderSystem>().prepareSceneShaders(m_componentManager, resources);
@@ -1000,7 +1001,7 @@ void Engine::applyPlayModeRequest() {
     m_systemManager.getSystem<StreamingSystem>().reset();
     m_teleportEntity = -1; // a teleport of the session is moot too
     m_holdingStartup = false;
-    applySceneWorld(); // the world of the scene restored, as it was when the scene became active
+    m_streaming.applySceneWorld(); // the world of the scene restored, as it was when the scene became active
     m_systemManager.getSystem<ScriptSystem>().reset();
     m_systemManager.getSystem<MenuSystem>().closeAll();
     m_systemManager.getSystem<LoadingScreen>().stop();
@@ -1048,7 +1049,7 @@ void Engine::endCheckpoint() {
   }
   refreshPinnedMaterials();
   if (applyWorld)
-    applySceneWorld();
+    m_streaming.applySceneWorld();
 }
 
 void Engine::applyHistoryRequest() {
@@ -1097,7 +1098,7 @@ void Engine::applyHistoryRequest() {
   restoreScene(std::move(target));
   const EntityManager::Scene *activeAfter = m_entityManager.findScene(m_entityManager.activeScene());
   if ((activeAfter ? activeAfter->world : SceneWorld{}) != worldBefore)
-    applySceneWorld();
+    m_streaming.applySceneWorld();
   ++m_editRevision;
   // Scripts are left alone: their Lua state stays, and ScriptSystem follows the restored Script components
   if (view && cameraSystem.getActiveCamera() == cameraEntity)
@@ -1124,16 +1125,6 @@ void Engine::clearHistory() {
 
 bool Engine::savePrefab(Entity root, std::string_view path) {
   return getSceneSerializer().savePrefab(root, EngineConfig::resolveAsset(std::string(path)));
-}
-
-std::string Engine::savedSceneName() const {
-  const EntityManager::Scene *scene = m_entityManager.findScene(m_entityManager.activeScene());
-  return scene && !scene->key.empty() ? EngineConfig::relativePath(scene->key) : std::string();
-}
-
-std::string Engine::savedSceneOf(Entity entity) const {
-  const EntityManager::Scene *scene = m_entityManager.findScene(m_entityManager.sceneOf(entity));
-  return scene && !scene->key.empty() ? EngineConfig::relativePath(scene->key) : std::string();
 }
 
 void Engine::applySavedProgress(int sceneId) {
@@ -1167,27 +1158,4 @@ void Engine::applySavedProgress(int sceneId) {
     applyTo(*game);
   for (const EntityManager::Scene &scene : std::vector<EntityManager::Scene>(m_entityManager.scenes()))
     applyTo(scene);
-}
-
-bool Engine::useSaveSlot(int slot) {
-  GameProgress &progress = m_systemManager.getSystem<GameProgress>();
-  if (slot < 1) {
-    LOG_W("[Save] useSaveSlot(%d): slots are numbered from 1", slot);
-    return false;
-  }
-  if (slot == progress.slot())
-    return true;
-  if (m_autosave)
-    progress.writeIfChanged(savedSceneName()); // without autosave, what was not saved is dropped
-  if (!progress.useSlot(slot))
-    return false;
-  applySavedProgress();
-  return true;
-}
-
-bool Engine::writeSave() {
-  const bool data = m_systemManager.getSystem<SaveData>().write();
-  GameProgress &progress = m_systemManager.getSystem<GameProgress>();
-  const bool slot = progress.slot() < 1 || progress.write(savedSceneName());
-  return data && slot;
 }

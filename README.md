@@ -651,7 +651,7 @@ Everything above is implemented once, in C++, and Lua only adapts types and call
 | `ui.onClick("play", function() ... end)` | `engine.ui().onClick("play", [] { ... });` |
 | `camera.lookAt(from, target)`, `camera.lookAt(from, target, up)`, `camera.fov(70)` | `engine.camera().lookAt(from, target);`, `engine.camera().lookAt(from, target, up);`, `engine.camera().setFov(70);` |
 | `p:burst(20)`, `p.particles.emitRate = 40` | `p.burst(20);`, `p.particles()->emitRate = 40.0f;` |
-| `sound.pushMusic(path, { priority = 5 })`, `sound.popMusic(h)` | `engine.pushMusic(path, options);`, `engine.popMusic(h);` |
+| `sound.pushMusic(path, { priority = 5 })`, `sound.popMusic(h)` | `engine.sound().pushMusic(path, options);`, `engine.sound().popMusic(h);` |
 | `ui.model("hud", { score = 0 })` | `engine.ui().model("hud", initial, events);` |
 | `camera.follow(p, { offset = vec3(0, 4, 7), smoothing = 0.1 })` | `CameraRig rig; rig.offset = {0, 4, 7}; rig.positionSmoothing = rig.rotationSmoothing = 0.1f; engine.camera().follow(p, rig);` |
 | `p:addTag("enemy")`, `engine.findTagged("enemy")` | `p.addTag("enemy");`, `engine.findTagged("enemy");` |
@@ -663,7 +663,7 @@ Everything above is implemented once, in C++, and Lua only adapts types and call
 | `engine.setFog({ start = 20, finish = 90 })`, `engine.setAmbient(vec3(0.5, 0.6, 0.8), 0.3)` | `Fog fog; fog.enabled = true; fog.start = 20; fog.finish = 90; engine.graphics().setFog(fog);`, `engine.graphics().setAmbient({0.5f, 0.6f, 0.8f}, 0.3f);` |
 | `physics.setLayersCollide("enemy", "enemy", false)`, `p.layer = "enemy"` | `engine.layers().setCollide("enemy", "enemy", false);`, `p.setLayer("enemy");` |
 | `physics.raycast(o, d, 50, { layers = {"enemy"} })` | `engine.physics().raycast(o, d, 50.0f, nullptr, engine.layers().maskOf({"enemy"}));` |
-| `sound.play("sounds/laser.wav")` | `engine.playSound("sounds/laser.wav");` |
+| `sound.play("sounds/laser.wav")` | `engine.sound().play("sounds/laser.wav");` |
 
 An entity handle ([`GameEntity`](src/engine/gameEntity.h)) is a pointer and a number: cheap to copy and keep,
 and safe after the entity is gone (`valid()` says; getters then give defaults and setters do nothing). `engine.ui()`
@@ -2282,13 +2282,13 @@ Sounds are WAV, MP3 or FLAC files, with paths relative to `bin/` like models. Th
 
 ```cpp
 void setup(Engine& engine) override {
-    engine.preloadSound("../assets/sounds/explosion.wav"); // decoded in the background
-    engine.playMusic("../assets/sounds/music.wav", 0.4f);  // streamed from disk, loops
+    engine.sound().preload("../assets/sounds/explosion.wav"); // decoded in the background
+    engine.sound().playMusic("../assets/sounds/music.wav", 0.4f);  // streamed from disk, loops
 }
 
 // Fire-and-forget effects: heard the same anywhere, or placed in the world
-engine.playSound("../assets/sounds/laser.wav", 0.35f);
-engine.playSoundAt("../assets/sounds/explosion.wav", position, 0.8f, /*pitch*/ 1.05f);
+engine.sound().play("../assets/sounds/laser.wav", 0.35f);
+engine.sound().playAt("../assets/sounds/explosion.wav", position, 0.8f, /*pitch*/ 1.05f);
 
 // A sound that follows an entity
 Entity fan = engine.entities()
@@ -2298,7 +2298,7 @@ Entity fan = engine.entities()
                  .build();
 fan.stopAudio();  // an entity's AudioSource, from its handle: also playAudio, pauseAudio, isAudioPlaying,
                   // setAudioVolume, setAudioPitch, setAudioLoop (Lua: self:stopAudio(), self.audioVolume = 0.5)
-uint32_t music = engine.playMusic("../assets/sounds/music.wav"); // a handle like the effects, for stopMusic(music)...
+uint32_t music = engine.sound().playMusic("../assets/sounds/music.wav"); // a handle like the effects, for stopMusic(music)...
 ```
 
 **The music stack.** Music is a stack of tracks. `playMusic` (Lua `sound.music`) is its bottom, the base track, and works as it always did: it replaces the base track. `pushMusic(path, { volume, loop, fade, priority })` (Lua `sound.pushMusic`) puts a track over it and returns a handle. One track is audible at a time: the one with the highest priority (ties: the newest; the base track is below every priority), and the others stay paused where they were (their position is kept). The change crossfades, a second by default (`fade` is the crossfade of this push, and of the one back when it is popped; given, it also fades the track in over silence). When the audible track is popped, with `popMusic(handle)` (Lua `sound.popMusic`) or because the entity script that pushed it went away (see Who owns what a script opens), the track below fades back in from where it paused. `stopMusic(handle)` takes a track out without the fade, and with no handle means the audible track. `currentMusic()` is the audible handle and `musicStack()` lists the tracks (handle, priority, gain, whether the stream runs, how far into its file it is), for tests. Music pauses with the pause menu and the editor's freeze, and a crossfade stands still then. The limits: one audible track at a time (no layered stems), and no bar-synced transitions or stingers; a track that does not loop and ends stays in the stack, silent, until popped.
@@ -2310,7 +2310,7 @@ local fight = sound.pushMusic("sounds/boss.ogg", { priority = 10, fade = 2 }) --
 sound.popMusic(fight)                                                         -- the exploring track resumes where it was
 ```
 
-**Sound behind walls (audio occlusion).** Spatial sounds (`AudioSource` with `spatial = true` and positioned one-shots from `playSoundAt` / `sound.playAt`) within `maxDistance` of the listener are muffled when static or kinematic physics bodies lie between the listener and the source. Music and non-spatial sounds are never occluded, and characters, dynamic bodies, sensors, bodies the listener starts inside, and the source entity (and its children) never block sound. Rays run from the listener to each voice at about 10 Hz (staggered across frames, immediately when a voice starts, and again if either moves more than half the distance between them), counting up to 2 walls: 0 walls = 0, 1 wall = 0.6, 2 or more walls = 0.9. Applied occlusion smooths toward the target with a 0.15 s time constant, multiplying volume by `1 - occlusion * 0.6` and routing the voice through a lazy 2nd-order low-pass filter whose cutoff drops logarithmically from 20 kHz (clear) to 600 Hz (0.9). Turn it off per source (`AudioSource::occlusion`, `entity.audioOcclusion`), per one-shot (`playSoundAt(..., false)`, `sound.playAt(path, pos, vol, pitch, { occlusion = false })`), or globally (`Engine::setAudioOcclusion(false)` / `sound.setOcclusion(false)`, which casts no rays), and choose which collision layers block sound with `Engine::setAudioOcclusionLayers(mask)` / `sound.setOcclusionLayers({ "default", "static" })` (`sound.occlusionLayers()` reads them back). The editor has an `Occlusion` checkbox (plus the live occlusion and cutoff while running) in the `AudioSource` inspector, and **Settings > Debug views > Show audio occlusion** draws the rays and wall hits; see [`examples/assets/scenes/audio_occlusion.json`](examples/assets/scenes/audio_occlusion.json). Limits: this is line-of-sight occlusion only — no echoes, diffraction around doorways, per-material transmission, or changes to distance fade.
+**Sound behind walls (audio occlusion).** Spatial sounds (`AudioSource` with `spatial = true` and positioned one-shots from `playSoundAt` / `sound.playAt`) within `maxDistance` of the listener are muffled when static or kinematic physics bodies lie between the listener and the source. Music and non-spatial sounds are never occluded, and characters, dynamic bodies, sensors, bodies the listener starts inside, and the source entity (and its children) never block sound. Rays run from the listener to each voice at about 10 Hz (staggered across frames, immediately when a voice starts, and again if either moves more than half the distance between them), counting up to 2 walls: 0 walls = 0, 1 wall = 0.6, 2 or more walls = 0.9. Applied occlusion smooths toward the target with a 0.15 s time constant, multiplying volume by `1 - occlusion * 0.6` and routing the voice through a lazy 2nd-order low-pass filter whose cutoff drops logarithmically from 20 kHz (clear) to 600 Hz (0.9). Turn it off per source (`AudioSource::occlusion`, `entity.audioOcclusion`), per one-shot (`playSoundAt(..., false)`, `sound.playAt(path, pos, vol, pitch, { occlusion = false })`), or globally (`GameSound::setOcclusion(false)` / `sound.setOcclusion(false)`, which casts no rays), and choose which collision layers block sound with `GameSound::setOcclusionLayers(mask)` / `sound.setOcclusionLayers({ "default", "static" })` (`sound.occlusionLayers()` reads them back). The editor has an `Occlusion` checkbox (plus the live occlusion and cutoff while running) in the `AudioSource` inspector, and **Settings > Debug views > Show audio occlusion** draws the rays and wall hits; see [`examples/assets/scenes/audio_occlusion.json`](examples/assets/scenes/audio_occlusion.json). Limits: this is line-of-sight occlusion only — no echoes, diffraction around doorways, per-material transmission, or changes to distance fade.
 
 **Reverb zones.** A `ReverbZone` component makes sound effects echo while the listener (the camera) is inside a sphere around its entity (`radius`, at the entity's position; local, like an `AudioSource`): presets `small`, `room`, `bathroom`, `hall` and `cave`, or `roomSize`, `damping`, `wet` and `width` of their own. It fades in over `blendDistance` inside the edge, overlapping zones are laid over each other by `priority`, and the mix is smoothed over about a quarter of a second of real time. Effects go through one Freeverb on the effects bus; music stays dry.
 
@@ -2448,11 +2448,11 @@ end
 ```
 
 ```cpp
-engine.loadArea("games/knight/scenes/vault.json");   // and unloadArea: script areas only (false and a warning otherwise)
-engine.setStreamingFocus(knight.id());
-engine.onAreaLoaded([](const std::string &scene) { /* ... */ });
-engine.onAreaUnloaded([](const std::string &scene) { /* ... */ });
-for (const StreamingArea &area : engine.streamingAreas())
+engine.streaming().load("games/knight/scenes/vault.json");   // and unloadArea: script areas only (false and a warning otherwise)
+engine.streaming().setFocus(knight.id());
+engine.streaming().onAreaLoaded([](const std::string &scene) { /* ... */ });
+engine.streaming().onAreaUnloaded([](const std::string &scene) { /* ... */ });
+for (const StreamingArea &area : engine.streaming().areas())
   ...
 ```
 
@@ -3057,12 +3057,12 @@ file, so regression tests stay repeatable.
 ```cpp
 void setup(Engine& engine) override {
     engine.setGameName("MyGame");
-    auto& save = engine.saveData();
+    auto& save = engine.save().values();
     best = static_cast<int>(save.getNumber("bestScore", 0));
 }
 
 void onGameOver(Engine& engine) {
-    auto& save = engine.saveData();
+    auto& save = engine.save().values();
     if (score > best)
         save.set("bestScore", score);   // numbers, bools and strings
     save.set("player", nlohmann::json{{"level", 3}, {"items", {"key", "map"}}});   // structured, with systems/scene/saveData.h
@@ -3112,7 +3112,7 @@ save.respawn(); engine.loadScene(save.slotValue("bonfire", "scenes/level.json"))
 - **Autosave** (on by default): the slot writes itself about a second after it changes and when the game quits.
   `save.setAutosave(false)` leaves it to `save.write()` (bonfires, checkpoints); quitting then drops what was not saved.
   An editor Play session never autosaves, and Stop puts the slot back as it was at Play.
-- `save.deleteSlot(n)`, `save.slot()`, `save.playTime()` (seconds played in the slot). In C++: `Engine::useSaveSlot`,
+- `save.deleteSlot(n)`, `save.slot()`, `save.playTime()` (seconds played in the slot). In C++: `GameSave::useSlot`,
   `writeSave`, `progress()` (`GameProgress`), `GameEntity::setSavedState`. The `save.get` / `save.set` values belong to
   the whole game, not to slots.
 

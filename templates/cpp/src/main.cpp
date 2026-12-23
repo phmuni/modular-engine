@@ -4,9 +4,9 @@
 //
 // This is the same game as the Lua project template (assets/scripts/game.lua, player.lua and coin.lua), written
 // against the same API: entity handles (position, move, jump...), engine.ui(), engine.camera(), engine.spawn(),
-// engine.saveData(), paths relative to assets/. What differs is C++'s way of organizing it, and the comments say where:
-// game state lives in components and members instead of the `game` table and `self`, and a system loops over every
-// component of a kind instead of each entity running its own onUpdate.
+// engine.save().values(), paths relative to assets/. What differs is C++'s way of organizing it, and the comments say
+// where: game state lives in components and members instead of the `game` table and `self`, and a system loops over
+// every component of a kind instead of each entity running its own onUpdate.
 //
 // The level is a scene file, assets/scenes/level.json (its sky color too): press F2 for the editor, move things around
 // (click to select, W/E/R/T for the gizmos) and save it from the Settings panel. The code below adds what the level
@@ -105,7 +105,8 @@ class MyGame : public App {
     ui.text("score", score);
     if (score > best) {
       best = score;
-      engine.saveData().set("bestScore", best); // written when the game closes; saveData().write() saves it right now
+      engine.save().values().set("bestScore",
+                                 best); // written when the game closes; saveData().write() saves it right now
       ui.text("best", best);
     }
     if (coinsLeft == 0)
@@ -212,7 +213,7 @@ class MyGame : public App {
 public:
   void setup(Engine &engine) override {
     engine.setWindowTitle("MyGame");
-    engine.setGameName("MyGame"); // the folder the saved data (engine.saveData()) is kept in
+    engine.setGameName("MyGame"); // the folder the saved data (engine.save().values()) is kept in
     engine.ui().pauseMenu(true);  // Escape while playing: the menu in assets/ui/pauseMenu.rml (Resume, Options, Quit)
     engine.ui().loadingScreen();  // assets/ui/loading.rml shows while a scene takes a moment to load (engine.loadScene)
     engine.ui().onMenuAction(
@@ -231,7 +232,7 @@ public:
     input.loadBindings("input.json");
 
     // The score on screen, and the best score kept between runs: still there the next time the game runs
-    best = static_cast<int>(engine.saveData().getNumber("bestScore", 0));
+    best = static_cast<int>(engine.save().values().getNumber("bestScore", 0));
     engine.ui().load("ui/hud.rml");
     engine.ui().text("score", score);
     engine.ui().text("best", best);

@@ -127,7 +127,7 @@ struct PlayerSettings::Impl {
   bool defaultsCaptured = false;
 
   AudioSystem &audio() { return engine.getSystemManager().getSystem<AudioSystem>(); }
-  SaveData &save() { return engine.saveData(); }
+  SaveData &save() { return engine.save().values(); }
 
   const Setting *find(const std::string &name) const {
     for (const Setting &setting : settings)

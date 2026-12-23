@@ -300,7 +300,7 @@ const char *kPinnedScene = "../tests/fixtures/streaming/area_a.json";
 
 // The state of the world's area whose scene file name contains `name`
 StreamingState stateNamed(Engine &engine, const char *name) {
-  for (const StreamingArea &area : engine.streamingAreas())
+  for (const StreamingArea &area : engine.streaming().areas())
     if (area.scene.find(name) != std::string::npos)
       return area.state;
   return StreamingState::Unloaded;
@@ -315,8 +315,8 @@ TEST_CASE(world_pin_keeps_an_area_loaded_until_unpinned) {
     const int other = engine.getEntityManager().openScene("", "");
     engine.getEntityManager().setActiveScene(other);
     *focus = engine.create("Focus", Desc().at(-40, 0, 0)).id(); // 60 from area A's box: out of its unload distance
-    CHECK(engine.startStreaming(kWorldFile, *focus));
-    const auto areas = engine.streamingAreas();
+    CHECK(engine.streaming().start(kWorldFile, *focus));
+    const auto areas = engine.streaming().areas();
     CHECK_EQ(areas.size(), size_t(3));
     for (const StreamingArea &area : areas) {
       CHECK(area.state == StreamingState::Unloaded);
@@ -444,7 +444,7 @@ TEST_CASE(world_pin_while_unloading_cancels_the_unload) {
                 engine.getEntityManager().setActiveScene(other); // not protected as the active scene
                 *focus =
                     engine.create("PinFocus", Desc().at(-40, 0, 0)).id(); // 40 from the box: past its unload distance
-                CHECK(engine.startStreaming(file, *focus));
+                CHECK(engine.streaming().start(file, *focus));
                 engine.getSystemManager().getSystem<StreamingSystem>().update(false); // queues the unload
                 CHECK(stateNamed(engine, "area_a") == StreamingState::Unloading);
                 editorOf(engine).setAreaPinned(engine, kAreaA, true);
@@ -465,7 +465,7 @@ TEST_CASE(world_pin_while_unloaded_loads_the_area) {
     const int other = engine.getEntityManager().openScene("", "");
     engine.getEntityManager().setActiveScene(other);
     *focus = engine.create("PinFocus", Desc().at(-40, 0, 0)).id();
-    CHECK(engine.startStreaming(file, *focus));
+    CHECK(engine.streaming().start(file, *focus));
     CHECK(stateNamed(engine, "area_a") == StreamingState::Unloaded);
     editorOf(engine).setAreaPinned(engine, kAreaA, true);
     CHECK(stateNamed(engine, "area_a") == StreamingState::Loading);
@@ -478,7 +478,7 @@ TEST_CASE(world_pin_while_unloaded_loads_the_area) {
 TEST_CASE(world_removed_pinned_area_is_not_pinned_when_added_back) {
   steps.step(0, [&engine]() {
     const std::string file = writeTestWorld("world_pin_prune", "");
-    CHECK(engine.startStreaming(file));
+    CHECK(engine.streaming().start(file));
     engine.pinStreamingArea(kAreaA, true);
     CHECK(engine.isStreamingAreaPinned(kAreaA));
     StreamingWorld world = engine.streamingWorld();
@@ -497,9 +497,9 @@ TEST_CASE(world_removed_pinned_area_is_not_pinned_when_added_back) {
 TEST_CASE(world_starting_another_world_forgets_the_pins) {
   steps.step(0, [&engine]() {
     const std::string file = writeTestWorld("world_pin_other", "");
-    CHECK(engine.startStreaming(file));
+    CHECK(engine.streaming().start(file));
     engine.pinStreamingArea(kAreaA, true);
-    CHECK(engine.startStreaming(kWorldFile));
+    CHECK(engine.streaming().start(kWorldFile));
     CHECK(!engine.isStreamingAreaPinned(kAreaA));
   });
 }

@@ -22,7 +22,7 @@ std::string fixture(const char *name) { return kDir + name; }
 
 // The state of the area whose scene file name contains `name` ("area_a")
 StreamingState stateOf(Engine &engine, const char *name) {
-  for (const StreamingArea &area : engine.streamingAreas())
+  for (const StreamingArea &area : engine.streaming().areas())
     if (area.scene.find(name) != std::string::npos)
       return area.state;
   testing::fail(__FILE__, __LINE__, std::string("no area ") + name);
@@ -61,13 +61,13 @@ TEST_CASE(streaming_loads_when_near_and_unloads_when_far_with_hysteresis) {
   auto focus = std::make_shared<Entity>(-1);
   openHub(engine, steps, focus);
   steps.step(0, [&engine, focus] {
-    CHECK(engine.startStreaming(fixture("world.json"), *focus));
-    CHECK(engine.isStreaming());
-    CHECK_EQ(engine.streamingAreas().size(), size_t(3));
+    CHECK(engine.streaming().start(fixture("world.json"), *focus));
+    CHECK(engine.streaming().isActive());
+    CHECK_EQ(engine.streaming().areas().size(), size_t(3));
     CHECK(isUnloaded(engine, "area_a")); // 20 away, load distance 15
-    CHECK_NEAR(engine.streamingAreas()[0].distance, 20.0f, 0.01f);
-    CHECK_NEAR(engine.streamingAreas()[0].loadDistance, 15.0f, 0.001f);
-    CHECK_NEAR(engine.streamingAreas()[0].unloadDistance, 25.0f, 0.001f);
+    CHECK_NEAR(engine.streaming().areas()[0].distance, 20.0f, 0.01f);
+    CHECK_NEAR(engine.streaming().areas()[0].loadDistance, 15.0f, 0.001f);
+    CHECK_NEAR(engine.streaming().areas()[0].unloadDistance, 25.0f, 0.001f);
   });
   steps.step(20, [&engine, focus] {
     CHECK(isUnloaded(engine, "area_a")); // nothing near: nothing loads
@@ -108,13 +108,13 @@ TEST_CASE(streaming_starts_the_nearest_first_one_per_frame_and_never_shows_half_
   openHub(engine, steps, focus);
   steps.step(0, [&engine, focus] {
     moveTo(engine, *focus, 26.0f); // inside B's box, 6 from A's, 8 from C's
-    CHECK(engine.startStreaming(fixture("world_close.json"), *focus));
-    engine.onAreaLoaded([](const std::string &) {});
+    CHECK(engine.streaming().start(fixture("world_close.json"), *focus));
+    engine.streaming().onAreaLoaded([](const std::string &) {});
   });
   steps.until(
       [&engine, order, seen] {
         int started = 0;
-        for (const StreamingArea &area : engine.streamingAreas())
+        for (const StreamingArea &area : engine.streaming().areas())
           if (area.state != StreamingState::Unloaded &&
               std::find(seen->begin(), seen->end(), area.scene) == seen->end()) {
             seen->push_back(area.scene);
@@ -147,8 +147,8 @@ TEST_CASE(streaming_always_scenes_load_at_the_start_and_are_never_streamed_out) 
   auto focus = std::make_shared<Entity>(-1);
   openHub(engine, steps, focus);
   steps.step(0, [&engine, focus] {
-    CHECK(engine.startStreaming(fixture("world_always.json"), *focus));
-    CHECK_EQ(engine.streamingAreas().size(), size_t(2)); // 1 always area + 1 distance area
+    CHECK(engine.streaming().start(fixture("world_always.json"), *focus));
+    CHECK_EQ(engine.streaming().areas().size(), size_t(2)); // 1 always area + 1 distance area
   });
   steps.until([&engine] { return engine.find("Always Floor").id() != -1; }, "the always scene", 120);
   steps.step(30, [&engine] {
@@ -159,12 +159,12 @@ TEST_CASE(streaming_always_scenes_load_at_the_start_and_are_never_streamed_out) 
   // Stopping and unloading the areas leaves the always scene
   steps.step(0, [&engine, focus] { moveTo(engine, *focus, 10.0f); });
   steps.until([&engine] { return isLoaded(engine, "area_a"); }, "area A", 120);
-  steps.step(0, [&engine] { engine.stopStreaming(true); });
+  steps.step(0, [&engine] { engine.streaming().stop(true); });
   steps.step(5, [&engine] {
-    CHECK(!engine.isStreaming());
+    CHECK(!engine.streaming().isActive());
     CHECK_EQ(engine.find("A Floor").id(), -1);
     CHECK(engine.find("Always Floor").id() != -1);
-    CHECK(engine.streamingAreas().empty());
+    CHECK(engine.streaming().areas().empty());
   });
 }
 
@@ -172,7 +172,7 @@ TEST_CASE(streaming_does_not_unload_the_active_scene_or_the_focus_scene) {
   auto focus = std::make_shared<Entity>(-1);
   openHub(engine, steps, focus);
   steps.step(0, [&engine, focus] {
-    CHECK(engine.startStreaming(fixture("world.json"), *focus));
+    CHECK(engine.streaming().start(fixture("world.json"), *focus));
     moveTo(engine, *focus, 10.0f);
   });
   steps.until([&engine] { return isLoaded(engine, "area_a"); }, "area A", 120);
@@ -192,14 +192,14 @@ TEST_CASE(streaming_does_not_unload_the_active_scene_or_the_focus_scene) {
   steps.step(0, [&engine] {
     const Entity pillar = engine.find("A Pillar").id();
     CHECK(pillar != -1);
-    engine.setStreamingFocus(pillar);
+    engine.streaming().setFocus(pillar);
     engine.get<Transform>(pillar).position = glm::vec3(-200.0f, 0.0f, 0.0f);
   });
   steps.step(30, [&engine, focus] {
     CHECK(isLoaded(engine, "area_a")); // the focus lives in it
     CHECK(engine.find("A Pillar").id() != -1);
     moveTo(engine, *focus, -30.0f);
-    engine.setStreamingFocus(*focus); // an entity of the hub, far from A
+    engine.streaming().setFocus(*focus); // an entity of the hub, far from A
   });
   steps.until([&engine] { return isUnloaded(engine, "area_a"); }, "area A to unload once the focus left it", 120);
 }
@@ -208,7 +208,7 @@ TEST_CASE(streaming_keeps_a_scene_with_unsaved_changes_while_the_editor_is_open)
   auto focus = std::make_shared<Entity>(-1);
   openHub(engine, steps, focus);
   steps.step(0, [&engine, focus] {
-    CHECK(engine.startStreaming(fixture("world.json"), *focus));
+    CHECK(engine.streaming().start(fixture("world.json"), *focus));
     moveTo(engine, *focus, 10.0f);
   });
   steps.until([&engine] { return isLoaded(engine, "area_a"); }, "area A", 120);
@@ -260,7 +260,7 @@ TEST_CASE(streaming_does_nothing_while_the_game_is_frozen_in_the_editor) {
   auto probe = std::make_shared<FreezeProbe>();
   openHub(engine, steps, focus);
   steps.step(0, [&engine, focus, probe] {
-    CHECK(engine.startStreaming(fixture("world.json"), *focus));
+    CHECK(engine.streaming().start(fixture("world.json"), *focus));
     probe->game = &engine;
     probe->focus = *focus;
     engine.pause();
@@ -280,18 +280,18 @@ TEST_CASE(streaming_callbacks_fire_once_per_load_and_unload) {
   auto focus = std::make_shared<Entity>(-1);
   auto loaded = std::make_shared<std::vector<std::string>>();
   auto unloaded = std::make_shared<std::vector<std::string>>();
-  engine.onAreaLoaded([loaded, &engine](const std::string &scene) {
+  engine.streaming().onAreaLoaded([loaded, &engine](const std::string &scene) {
     // The entities are there when it is called
     CHECK(engine.find("A Floor").id() != -1);
     loaded->push_back(scene);
   });
-  engine.onAreaUnloaded([unloaded, &engine](const std::string &scene) {
+  engine.streaming().onAreaUnloaded([unloaded, &engine](const std::string &scene) {
     CHECK_EQ(engine.find("A Floor").id(), -1); // and gone when this is
     unloaded->push_back(scene);
   });
   openHub(engine, steps, focus);
   steps.step(0, [&engine, focus] {
-    CHECK(engine.startStreaming(fixture("world.json"), *focus));
+    CHECK(engine.streaming().start(fixture("world.json"), *focus));
     moveTo(engine, *focus, 10.0f);
   });
   steps.until([&engine] { return isLoaded(engine, "area_a"); }, "area A", 120);
@@ -319,14 +319,14 @@ TEST_CASE(streaming_callbacks_fire_once_per_load_and_unload) {
 TEST_CASE(streaming_may_be_stopped_from_inside_an_area_callback) {
   auto focus = std::make_shared<Entity>(-1);
   auto told = std::make_shared<int>(0);
-  engine.onAreaLoaded([&engine](const std::string &) { engine.stopStreaming(); });
-  engine.onAreaLoaded([told](const std::string &) { ++*told; });
+  engine.streaming().onAreaLoaded([&engine](const std::string &) { engine.streaming().stop(); });
+  engine.streaming().onAreaLoaded([told](const std::string &) { ++*told; });
   openHub(engine, steps, focus);
   steps.step(0, [&engine, focus] {
-    CHECK(engine.startStreaming(fixture("world.json"), *focus));
+    CHECK(engine.streaming().start(fixture("world.json"), *focus));
     moveTo(engine, *focus, 10.0f);
   });
-  steps.until([&engine] { return !engine.isStreaming(); }, "streaming to stop from the callback", 120);
+  steps.until([&engine] { return !engine.streaming().isActive(); }, "streaming to stop from the callback", 120);
   steps.step(5, [&engine, told] {
     CHECK_EQ(*told, 1);
     CHECK(engine.find("A Floor").id() != -1); // the area stays, an ordinary scene now
@@ -337,7 +337,7 @@ TEST_CASE(streaming_removes_the_physics_bodies_of_an_unloaded_area) {
   auto focus = std::make_shared<Entity>(-1);
   openHub(engine, steps, focus);
   steps.step(0, [&engine, focus] {
-    CHECK(engine.startStreaming(fixture("world.json"), *focus));
+    CHECK(engine.streaming().start(fixture("world.json"), *focus));
     CHECK(!engine.physics().raycast(glm::vec3(25, 5, 0), glm::vec3(0, -1, 0), 20.0f));
     moveTo(engine, *focus, 10.0f);
   });
@@ -360,7 +360,7 @@ TEST_CASE(streaming_updates_the_navigation_map_under_a_loaded_or_unloaded_area) 
     CHECK(engine.navigation().build(glm::vec3(-10, -2, -10), glm::vec3(50, 5, 10)));
     CHECK(engine.navigation().isWalkable(glm::vec3(0, 0.05f, 0)));
     CHECK(!engine.navigation().isWalkable(glm::vec3(25, 0.05f, 0)));
-    CHECK(engine.startStreaming(fixture("world.json"), *focus));
+    CHECK(engine.streaming().start(fixture("world.json"), *focus));
     moveTo(engine, *focus, 10.0f);
   });
   steps.until([&engine] { return isLoaded(engine, "area_a") && engine.navigation().pendingTiles() == 0; },
@@ -387,7 +387,7 @@ TEST_CASE(streaming_survives_play_and_stop) {
   steps.step(2, [&engine, focus] {
     CHECK(engine.isTesting());
     // The game starts streaming and walks to B: A (open at Play) goes, B comes
-    CHECK(engine.startStreaming(fixture("world.json"), *focus));
+    CHECK(engine.streaming().start(fixture("world.json"), *focus));
     moveTo(engine, *focus, 60.0f);
   });
   steps.until([&engine] { return isLoaded(engine, "area_b") && isUnloaded(engine, "area_a"); }, "B in and A out", 200);
@@ -399,7 +399,7 @@ TEST_CASE(streaming_survives_play_and_stop) {
   steps.step(4, [&engine] {
     // As at Play: A is back, B is gone, and nothing is streaming any more (the game starts it again itself)
     CHECK(!engine.isTesting());
-    CHECK(!engine.isStreaming());
+    CHECK(!engine.streaming().isActive());
     CHECK(engine.find("A Floor").id() != -1);
     CHECK_EQ(engine.find("B Floor").id(), -1);
     CHECK(open(engine, fixture("area_a.json")));
@@ -443,20 +443,21 @@ TEST_CASE(streaming_refuses_a_world_file_that_is_not_valid_and_says_why) {
   steps.step(0, [&engine, folder, cases] {
     for (const Case &c : cases) {
       const std::string path = writeWorld(folder, c.name, c.text);
-      CHECK(!engine.startStreaming(path));
-      CHECK(!engine.isStreaming());
-      CHECK(engine.streamingError().find(c.reason) != std::string::npos);
-      if (engine.streamingError().find(c.reason) == std::string::npos)
-        testing::fail(__FILE__, __LINE__, std::string(c.name) + ": the error is \"" + engine.streamingError() + "\"");
+      CHECK(!engine.streaming().start(path));
+      CHECK(!engine.streaming().isActive());
+      CHECK(engine.streaming().error().find(c.reason) != std::string::npos);
+      if (engine.streaming().error().find(c.reason) == std::string::npos)
+        testing::fail(__FILE__, __LINE__,
+                      std::string(c.name) + ": the error is \"" + engine.streaming().error() + "\"");
     }
-    CHECK(!engine.startStreaming(folder + "/not_there.json"));
-    CHECK(engine.streamingError().find("could not open") != std::string::npos);
+    CHECK(!engine.streaming().start(folder + "/not_there.json"));
+    CHECK(engine.streaming().error().find("could not open") != std::string::npos);
     // A good one clears the error; a bad one after it leaves the world that is streaming alone
-    CHECK(engine.startStreaming(fixture("world.json")));
-    CHECK_EQ(engine.streamingError(), "");
-    CHECK(!engine.startStreaming(folder + "/unload.json"));
-    CHECK(engine.isStreaming());
-    CHECK_EQ(engine.streamingAreas().size(), size_t(3));
+    CHECK(engine.streaming().start(fixture("world.json")));
+    CHECK_EQ(engine.streaming().error(), "");
+    CHECK(!engine.streaming().start(folder + "/unload.json"));
+    CHECK(engine.streaming().isActive());
+    CHECK_EQ(engine.streaming().areas().size(), size_t(3));
   });
 }
 
@@ -464,22 +465,22 @@ TEST_CASE(streaming_stop_keeps_what_is_loaded_or_unloads_the_areas) {
   auto focus = std::make_shared<Entity>(-1);
   openHub(engine, steps, focus);
   steps.step(0, [&engine, focus] {
-    CHECK(engine.startStreaming(fixture("world.json"), *focus));
+    CHECK(engine.streaming().start(fixture("world.json"), *focus));
     moveTo(engine, *focus, 10.0f);
   });
   steps.until([&engine] { return isLoaded(engine, "area_a"); }, "area A", 120);
   steps.step(0, [&engine, focus] {
-    engine.stopStreaming();
-    CHECK(!engine.isStreaming());
-    CHECK(engine.streamingAreas().empty());
+    engine.streaming().stop();
+    CHECK(!engine.streaming().isActive());
+    CHECK(engine.streaming().areas().empty());
     moveTo(engine, *focus, 500.0f);
   });
   steps.step(30, [&engine, focus] {
     CHECK(engine.find("A Floor").id() != -1); // stays open as a plain additive scene
     moveTo(engine, *focus, 10.0f);
     // Starting again takes the open scene as loaded, and the other near areas load as usual
-    CHECK(engine.startStreaming(fixture("world.json"), *focus));
-    engine.stopStreaming(true);
+    CHECK(engine.streaming().start(fixture("world.json"), *focus));
+    engine.streaming().stop(true);
   });
   steps.step(5, [&engine] {
     CHECK_EQ(engine.find("A Floor").id(), -1); // stop(true) unloaded the area
@@ -529,9 +530,9 @@ TEST_CASE(scene_world_starts_when_its_scene_becomes_active_with_the_focus_entity
   engine.loadScene(scene);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene to load", 300);
   steps.step(0, [&engine, scene] {
-    CHECK(engine.isStreaming());
+    CHECK(engine.streaming().isActive());
     CHECK_EQ(engine.streamingWorldPath(), fixture("world.json"));
-    CHECK_NEAR(engine.streamingAreas()[0].distance, 10.0f, 0.01f);
+    CHECK_NEAR(engine.streaming().areas()[0].distance, 10.0f, 0.01f);
     CHECK_EQ(engine.sceneWorld(scene).focus, std::string("Walker"));
     CHECK_EQ(engine.sceneWorld(scene).areas.size(), size_t(3));
   });
@@ -544,8 +545,8 @@ TEST_CASE(scene_world_with_no_entity_of_its_focus_name_measures_from_the_camera)
   engine.loadScene(scene);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene to load", 300);
   steps.step(0, [&engine] {
-    CHECK(engine.isStreaming());
-    CHECK_NEAR(engine.streamingAreas()[0].distance, 70.0f, 0.01f);
+    CHECK(engine.streaming().isActive());
+    CHECK_NEAR(engine.streaming().areas()[0].distance, 70.0f, 0.01f);
   });
 }
 
@@ -558,14 +559,14 @@ TEST_CASE(scene_world_is_not_restarted_when_the_active_scene_changes_to_the_same
   engine.loadScene(first);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the first scene to load", 300);
   steps.step(0, [&engine, second] {
-    CHECK(engine.isStreaming());
+    CHECK(engine.streaming().isActive());
     engine.pinStreamingArea(fixture("area_a.json"), true);
     engine.loadSceneAdditive(second);
   });
   steps.until([&engine, second] { return open(engine, second); }, "the second scene to open", 300);
   steps.step(0, [&engine, second] { CHECK(engine.setActiveScene(second)); });
   steps.step(2, [&engine] {
-    CHECK(engine.isStreaming());
+    CHECK(engine.streaming().isActive());
     CHECK(engine.isStreamingAreaPinned(fixture("area_a.json")));
   });
 }
@@ -581,7 +582,7 @@ TEST_CASE(scene_world_of_an_additive_scene_is_ignored) {
   steps.step(0, [&engine, added] { engine.loadSceneAdditive(added); });
   steps.until([&engine, added] { return open(engine, added); }, "the additive scene to open", 300);
   steps.step(2, [&engine, added] {
-    CHECK(!engine.isStreaming());
+    CHECK(!engine.streaming().isActive());
     CHECK(engine.sceneWorld(added).world == fixture("world.json")); // kept, for when it is the active one
   });
 }
@@ -595,12 +596,12 @@ TEST_CASE(scene_without_a_world_stops_streaming_when_it_becomes_active) {
   engine.loadScene(withWorld);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene with a world to load", 300);
   steps.step(0, [&engine, plain] {
-    CHECK(engine.isStreaming());
+    CHECK(engine.streaming().isActive());
     engine.loadSceneAdditive(plain);
   });
   steps.until([&engine, plain] { return open(engine, plain); }, "the plain scene to open", 300);
   steps.step(0, [&engine, plain] { CHECK(engine.setActiveScene(plain)); });
-  steps.step(2, [&engine] { CHECK(!engine.isStreaming()); });
+  steps.step(2, [&engine] { CHECK(!engine.streaming().isActive()); });
 }
 
 // A world a script (or the editor) started is not the scene's: switching to a scene without a world keeps it
@@ -611,12 +612,12 @@ TEST_CASE(a_world_started_by_script_survives_a_switch_to_a_scene_without_one) {
   engine.loadScene(first);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the first scene to load", 300);
   steps.step(0, [&engine, second] {
-    CHECK(engine.startStreaming(fixture("world.json")));
+    CHECK(engine.streaming().start(fixture("world.json")));
     engine.loadSceneAdditive(second);
   });
   steps.until([&engine, second] { return open(engine, second); }, "the second scene to open", 300);
   steps.step(0, [&engine, second] { CHECK(engine.setActiveScene(second)); });
-  steps.step(2, [&engine] { CHECK(engine.isStreaming()); });
+  steps.step(2, [&engine] { CHECK(engine.streaming().isActive()); });
 }
 
 // A scene whose world cannot start (a typo in its name) does not leave the previous scene's world streaming under it
@@ -629,11 +630,11 @@ TEST_CASE(a_scene_whose_world_cannot_start_ends_the_previous_scenes_world) {
   engine.loadScene(good);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene with a world to load", 300);
   steps.step(0, [&engine, typo] {
-    CHECK(engine.isStreaming());
+    CHECK(engine.streaming().isActive());
     engine.loadScene(typo);
   });
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene with a missing world to load", 300);
-  steps.step(1, [&engine] { CHECK(!engine.isStreaming()); });
+  steps.step(1, [&engine] { CHECK(!engine.streaming().isActive()); });
 }
 
 // The focus may be an entity the game spawns after the scene loads (a player from a prefab): it is picked up then
@@ -645,7 +646,7 @@ TEST_CASE(a_scene_worlds_focus_spawned_later_is_picked_up) {
   engine.loadScene(scene);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene to load", 300);
   steps.step(0, [&engine, player] {
-    CHECK(engine.isStreaming());
+    CHECK(engine.streaming().isActive());
     *player = engine.create("Player", Desc().at(10, 0, 0)).id();
   });
   steps.until([&engine, player] { return engine.getSystemManager().getSystem<StreamingSystem>().focus() == *player; },
@@ -669,13 +670,13 @@ TEST_CASE(scene_world_round_trips_through_save_and_load) {
   steps.step(0, [&engine, saved, none] {
     CHECK_EQ(engine.sceneWorld(saved).focus, std::string("Walker"));
     CHECK_EQ(engine.sceneWorld(saved).areas.size(), size_t(3));
-    CHECK(engine.isStreaming());
+    CHECK(engine.streaming().isActive());
     engine.loadScene(none);
   });
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene without a world to load", 300);
   steps.step(0, [&engine, none] {
     CHECK(engine.sceneWorld(none).world.empty());
-    CHECK(!engine.isStreaming());
+    CHECK(!engine.streaming().isActive());
   });
 }
 
@@ -687,21 +688,21 @@ TEST_CASE(scene_world_edit_is_undoable_and_starts_and_stops_the_world) {
   engine.loadScene(plain);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene to load", 300);
   steps.step(0, [&engine, plain] {
-    CHECK(!engine.isStreaming());
+    CHECK(!engine.streaming().isActive());
     // Nobody is 70 from the box: no area loads (a streamed load would clear the undo steps)
     CHECK(engine.setSceneWorld(plain, SceneWorld{fixture("world.json"), "Nobody"}));
-    CHECK(engine.isStreaming());
+    CHECK(engine.streaming().isActive());
     CHECK(engine.isSceneDirty(plain));
     CHECK(engine.canUndo());
   });
   steps.step(2, [&engine] { engine.undo(); });
   steps.step(2, [&engine, plain] {
-    CHECK(!engine.isStreaming());
+    CHECK(!engine.streaming().isActive());
     CHECK(engine.sceneWorld(plain).world.empty());
     engine.redo();
   });
   steps.step(2, [&engine, plain] {
-    CHECK(engine.isStreaming());
+    CHECK(engine.streaming().isActive());
     CHECK(engine.sceneWorld(plain).focus == "Nobody");
   });
 }
@@ -728,7 +729,7 @@ TEST_CASE(teleport_holds_the_game_until_the_areas_at_the_destination_are_loaded)
   auto clock = std::make_shared<float>(0.0f);
   openHub(engine, steps, focus);
   steps.step(2, [&engine, focus, clock] {
-    CHECK(engine.startStreaming(fixture("world.json"), *focus));
+    CHECK(engine.streaming().start(fixture("world.json"), *focus));
     CHECK(engine.teleport(*focus, glm::vec3(105, 0, 0), {glm::vec3(0, 90, 0)}));
     CHECK(engine.isTeleporting());
     CHECK_NEAR(engine.get<Transform>(*focus).position, glm::vec3(105, 0, 0), 1e-5f);
@@ -758,7 +759,7 @@ TEST_CASE(teleport_loads_the_destination_even_when_the_focus_is_the_camera) {
   auto teleports = listen(engine);
   openHub(engine, steps, focus);
   steps.step(2, [&engine, focus] {
-    CHECK(engine.startStreaming(fixture("world.json"), -1));
+    CHECK(engine.streaming().start(fixture("world.json"), -1));
     CHECK(engine.teleport(*focus, glm::vec3(65, 0, 0)));
   });
   steps.until([&engine] { return !engine.isTeleporting(); }, "the teleport to end", 300);
@@ -779,7 +780,7 @@ TEST_CASE(teleport_without_streaming_or_without_waiting_only_moves) {
     CHECK_EQ(teleports->heard.size(), size_t(1));
     CHECK_NEAR(engine.get<Transform>(*focus).position, glm::vec3(5, 0, 0), 1e-5f);
     // A world, but wait = false: the same, and nothing is held at the destination
-    CHECK(engine.startStreaming(fixture("world.json"), *focus));
+    CHECK(engine.streaming().start(fixture("world.json"), *focus));
     TeleportOptions options;
     options.waitForAreas = false;
     CHECK(engine.teleport(*focus, glm::vec3(65, 0, 0), options));
@@ -832,7 +833,7 @@ TEST_CASE(teleport_replaced_while_waiting_tells_the_first_and_a_listener_may_tel
       game->onTeleported([added](Entity) { ++*added; });
       CHECK(game->teleport(*third, glm::vec3(25, 0, 0)));
     });
-    CHECK(engine.startStreaming(fixture("world.json"), *focus));
+    CHECK(engine.streaming().start(fixture("world.json"), *focus));
     CHECK(engine.teleport(*focus, glm::vec3(105, 0, 0)));
     CHECK(engine.isTeleporting());
     CHECK(engine.teleport(*other, glm::vec3(65, 0, 0))); // replaces it; the focus's listener sends the third away
@@ -855,7 +856,7 @@ TEST_CASE(teleport_waiting_is_dropped_by_a_scene_switch) {
   auto teleports = listen(engine);
   openHub(engine, steps, focus);
   steps.step(2, [&engine, focus] {
-    CHECK(engine.startStreaming(fixture("world.json"), *focus));
+    CHECK(engine.streaming().start(fixture("world.json"), *focus));
     CHECK(engine.teleport(*focus, glm::vec3(105, 0, 0)));
     CHECK(engine.isTeleporting());
     engine.loadScene(fixture("hub.json"));

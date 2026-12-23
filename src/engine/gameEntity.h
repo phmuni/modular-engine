@@ -375,7 +375,7 @@ public:
   void setAudioLoop(bool loop);
   bool audioOcclusion() const;
   void setAudioOcclusion(bool occlusion);
-  // A sound from where it is; returns a handle for Engine::stopSound and friends (0: nothing played)
+  // A sound from where it is; returns a handle for GameSound::stop and friends (0: nothing played)
   uint32_t sound(const std::string &path, float volume = 1.0f, float pitch = 1.0f);
 
 private:

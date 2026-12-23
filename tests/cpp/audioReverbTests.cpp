@@ -194,7 +194,7 @@ TEST_CASE(reverb_zone_follows_the_listener) {
   engine.entity(cave).setReverbZone(zone);
 
   steps.step(30, [&engine] {
-    CHECK_NEAR(engine.audioReverb().wet, 0.0f, 1e-6f); // far from the cave
+    CHECK_NEAR(engine.sound().reverb().wet, 0.0f, 1e-6f); // far from the cave
     placeCamera(engine, glm::vec3(30.0f, 1.5f, 0.0f));
   });
   // The mix is smoothed over about 0.25 s of real time (as the music crossfades)
@@ -202,17 +202,17 @@ TEST_CASE(reverb_zone_follows_the_listener) {
   steps.until(
       [&engine] {
         SDL_Delay(2);
-        return std::fabs(engine.audioReverb().wet - 0.55f) < 1e-3f;
+        return std::fabs(engine.sound().reverb().wet - 0.55f) < 1e-3f;
       },
       "the cave's reverb", 1000);
   steps.step(0, [&engine, cave] {
-    CHECK_NEAR(engine.audioReverb().roomSize, 0.95f, 1e-3f);
+    CHECK_NEAR(engine.sound().reverb().roomSize, 0.95f, 1e-3f);
     engine.entity(cave).removeReverbZone();
   });
   steps.until(
       [&engine] {
         SDL_Delay(2);
-        return engine.audioReverb().wet == 0.0f;
+        return engine.sound().reverb().wet == 0.0f;
       },
       "the reverb to fade out", 1000);
   steps.step(0, [&engine, cave] { CHECK(!engine.has<ReverbZone>(cave)); });

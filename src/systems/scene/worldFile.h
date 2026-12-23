@@ -47,7 +47,7 @@ struct StreamingWorld {
 };
 // The reason in `error` for a world that streaming would refuse (distances, bounds, scene files that do not exist)
 bool validateWorld(const StreamingWorld &world, std::string &error);
-// Reads and writes a world file (path relative to assets/, as Engine::startStreaming takes it). Writing validates
+// Reads and writes a world file (path relative to assets/, as GameStreaming::start takes it). Writing validates
 // first.
 bool readWorldFile(std::string_view path, StreamingWorld &world, std::string &error);
 bool writeWorldFile(std::string_view path, const StreamingWorld &world, std::string &error);

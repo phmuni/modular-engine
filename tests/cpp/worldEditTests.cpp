@@ -17,7 +17,7 @@ std::string fixture(const char *name) { return kDir + name; }
 
 // The state of the area whose scene file name contains `name` ("area_a")
 StreamingState stateOf(Engine &engine, const char *name) {
-  for (const StreamingArea &area : engine.streamingAreas())
+  for (const StreamingArea &area : engine.streaming().areas())
     if (area.scene.find(name) != std::string::npos)
       return area.state;
   testing::fail(__FILE__, __LINE__, std::string("no area ") + name);
@@ -40,7 +40,7 @@ TEST_CASE(world_edit_an_area_moved_next_to_the_focus_loads_and_the_others_keep_t
   auto focus = std::make_shared<Entity>(-1);
   steps.step(0, [&engine, focus]() {
     *focus = engine.create("Focus", Desc().at(0, 0, 0)).id();
-    CHECK(engine.startStreaming(fixture("world.json"), *focus));
+    CHECK(engine.streaming().start(fixture("world.json"), *focus));
     CHECK(!isLoaded(engine, "area_c"));
   });
   steps.step(3, [&engine]() {
@@ -53,7 +53,7 @@ TEST_CASE(world_edit_an_area_moved_next_to_the_focus_loads_and_the_others_keep_t
     std::string error;
     CHECK(engine.setStreamingWorld(world, &error));
     CHECK(error.empty());
-    CHECK_NEAR(engine.streamingAreas()[2].min.x, -5.0f, 1e-5f);
+    CHECK_NEAR(engine.streaming().areas()[2].min.x, -5.0f, 1e-5f);
   });
   steps.until([&engine]() { return isLoaded(engine, "area_c"); }, "the moved area C to load", 120);
   steps.step(0, [&engine]() {
@@ -69,7 +69,7 @@ TEST_CASE(world_edit_save_writes_a_file_that_reads_back_the_same) {
   auto focus = std::make_shared<Entity>(-1);
   steps.step(0, [&engine, focus]() {
     *focus = engine.create("Focus", Desc().at(0, 0, 0)).id();
-    CHECK(engine.startStreaming(fixture("world.json"), *focus));
+    CHECK(engine.streaming().start(fixture("world.json"), *focus));
   });
   steps.step(0, [&engine]() {
     StreamingWorld world = engine.streamingWorld();
@@ -102,7 +102,7 @@ TEST_CASE(world_edit_refuses_distances_that_load_and_unload_at_once) {
   auto focus = std::make_shared<Entity>(-1);
   steps.step(0, [&engine, focus]() {
     *focus = engine.create("Focus", Desc().at(0, 0, 0)).id();
-    CHECK(engine.startStreaming(fixture("world.json"), *focus));
+    CHECK(engine.streaming().start(fixture("world.json"), *focus));
   });
   steps.step(0, [&engine]() {
     StreamingWorld world = engine.streamingWorld();
@@ -114,8 +114,8 @@ TEST_CASE(world_edit_refuses_distances_that_load_and_unload_at_once) {
     CHECK(!engine.setStreamingWorld(world, &error));
     CHECK(error.find("must be greater than") != std::string::npos);
     // Nothing changed: the running world still has the file's distances
-    CHECK_NEAR(engine.streamingAreas()[0].loadDistance, 15.0f, 1e-5f);
-    CHECK_NEAR(engine.streamingAreas()[0].unloadDistance, 25.0f, 1e-5f);
+    CHECK_NEAR(engine.streaming().areas()[0].loadDistance, 15.0f, 1e-5f);
+    CHECK_NEAR(engine.streaming().areas()[0].unloadDistance, 25.0f, 1e-5f);
     // Top-level distances that cannot work either, and the file is not written
     StreamingWorld top = engine.streamingWorld();
     top.loadDistance = 40.0f;
@@ -143,7 +143,7 @@ TEST_CASE(world_edit_a_removed_loaded_area_is_unloaded) {
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the hub to load", 300);
   steps.step(0, [&engine, focus]() {
     *focus = engine.create("Focus", Desc().at(0, 0, 0)).id();
-    CHECK(engine.startStreaming(fixture("world.json"), *focus));
+    CHECK(engine.streaming().start(fixture("world.json"), *focus));
   });
   steps.step(0, [&engine]() {
     StreamingWorld world = engine.streamingWorld();
@@ -161,7 +161,7 @@ TEST_CASE(world_edit_a_removed_loaded_area_is_unloaded) {
                        [](const StreamingArea &area) { return area.scene.find("area_c") != std::string::npos; }),
         world.areas.end());
     CHECK(engine.setStreamingWorld(world));
-    CHECK_EQ(engine.streamingAreas().size(), size_t(2));
+    CHECK_EQ(engine.streaming().areas().size(), size_t(2));
   });
   steps.until([&engine]() { return !sceneOpen(engine, "area_c"); }, "the removed area C's scene to unload", 120);
 }

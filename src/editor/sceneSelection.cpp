@@ -434,7 +434,7 @@ void EditorUISystem::renderSceneAreaSection(Engine &engine) {
   ImGui::Text("%s", std::filesystem::path(area.scene).stem().string().c_str());
   ImGui::TextDisabled("%s", area.scene.c_str());
 
-  const std::vector<StreamingArea> running = engine.streamingAreas();
+  const std::vector<StreamingArea> running = engine.streaming().areas();
   const auto state = std::find_if(running.begin(), running.end(), [&](const StreamingArea &other) {
     return SceneSerializer::sceneKey(other.scene) == key;
   });
