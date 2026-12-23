@@ -64,7 +64,7 @@ void LuaBindings::bindPhysics() {
                        [this](const glm::vec3 &origin, const glm::vec3 &direction, Optional<float> distance,
                               Optional<sol::table> options) -> sol::object {
                          const auto hit =
-                             engine.raycast(origin, direction, distance.value_or(1000.0f), queryOptions(options));
+                             engine.raycastBoxes(origin, direction, distance.value_or(1000.0f), queryOptions(options));
                          return hit ? sol::object(hitTable(*hit)) : sol::object(sol::lua_nil);
                        });
   // physics.overlapSphere(center, radius, options) and physics.overlapBox(center, halfExtents, rotation, options): the

@@ -94,7 +94,7 @@ TEST_CASE(additive_scenes_load_and_membership) {
   steps.until([&engine] { return !engine.isLoadingScene(); }, "A to load", 300);
   steps.step(0, [&engine, files] {
     CHECK_EQ(engine.loadedScenes().size(), size_t(1));
-    CHECK_EQ(engine.getScenePath(), files.a);
+    CHECK_EQ(engine.activeScene(), files.a);
     CHECK(!engine.isSceneDirty());
     engine.loadSceneAdditive(files.b);
     engine.loadSceneAdditive(files.b); // asked twice while waiting: once
@@ -106,8 +106,8 @@ TEST_CASE(additive_scenes_load_and_membership) {
     CHECK_EQ(open.size(), size_t(2));
     CHECK_EQ(open[0], files.a); // in the order they were opened
     CHECK_EQ(open[1], files.b);
-    CHECK_EQ(engine.getActiveScene(), files.a);
-    CHECK_EQ(engine.getScenePath(), files.a); // keeps meaning the active scene
+    CHECK_EQ(engine.activeScene(), files.a);
+    CHECK_EQ(engine.activeScene(), files.a); // keeps meaning the active scene
     const int a = sceneId(engine, files.a), b = sceneId(engine, files.b);
     CHECK(a != -1 && b != -1 && a != b);
     CHECK_EQ(sceneOfName(engine, "A Box"), a);
@@ -135,7 +135,7 @@ TEST_CASE(additive_scenes_load_and_membership) {
     CHECK(!first.isRuntime());
     CHECK(!engine.setActiveScene("nowhere.json"));
     CHECK(engine.setActiveScene(files.b));
-    CHECK_EQ(engine.getScenePath(), files.b);
+    CHECK_EQ(engine.activeScene(), files.b);
     GameEntity second = makeSceneEntity(engine, "Made in B");
     CHECK_EQ(engine.getEntityManager().sceneOf(second.id()), b);
     // What the game makes is in none
@@ -188,7 +188,7 @@ TEST_CASE(additive_scenes_save_each_file_with_its_own) {
     // Save As on the active scene is that scene's; another open scene's file is refused
     CHECK(!engine.saveScene(files.b));
     CHECK(engine.saveScene(files.c));
-    CHECK_EQ(engine.getScenePath(), files.c);
+    CHECK_EQ(engine.activeScene(), files.c);
     const std::vector<std::string> open = engine.loadedScenes();
     CHECK_EQ(open[0], files.c);
     CHECK(has(readFile(files.c), "A Parent") && !has(readFile(files.c), "B Wall"));
@@ -213,7 +213,7 @@ TEST_CASE(additive_scenes_unload) {
   });
   steps.step(1, [&engine, files] {
     CHECK_EQ(engine.loadedScenes().size(), size_t(1));
-    CHECK_EQ(engine.getScenePath(), files.a); // the active one moved off the scene that went
+    CHECK_EQ(engine.activeScene(), files.a); // the active one moved off the scene that went
     CHECK_EQ(engine.findEntity("B Box"), -1);
     CHECK_EQ(engine.findEntity("B Camera"), -1);
     CHECK(engine.findEntity("A Box") != -1);
@@ -234,7 +234,7 @@ TEST_CASE(additive_scenes_unload) {
   steps.step(1, [&engine, files] {
     CHECK_EQ(engine.findEntity("A Parent"), -1);
     CHECK_EQ(engine.findEntity("A Child"), -1);
-    CHECK_EQ(engine.getScenePath(), files.b);
+    CHECK_EQ(engine.activeScene(), files.b);
     CHECK_EQ(engine.getEntityManager().entities().size(), size_t(3));
   });
 }
@@ -249,7 +249,7 @@ TEST_CASE(additive_scenes_load_scene_replaces_everything) {
   steps.until([&engine] { return !engine.isLoadingScene(); }, "B to load", 300);
   steps.step(0, [&engine, files] {
     CHECK_EQ(engine.loadedScenes().size(), size_t(1));
-    CHECK_EQ(engine.getScenePath(), files.b);
+    CHECK_EQ(engine.activeScene(), files.b);
     CHECK_EQ(engine.findEntity("A Box"), -1);
     CHECK(engine.findEntity("B Box") != -1);
     CHECK_EQ(engine.getEntityManager().entities().size(), size_t(3));
@@ -268,7 +268,7 @@ TEST_CASE(additive_scenes_load_scene_replaces_everything) {
   });
   steps.step(2, [&engine] {
     CHECK_EQ(engine.loadedScenes().size(), size_t(1));
-    CHECK_EQ(engine.getScenePath(), std::string());
+    CHECK_EQ(engine.activeScene(), std::string());
     CHECK(!engine.isSceneDirty());
     CHECK_EQ(engine.findEntity("A Box"), -1);
   });
@@ -300,7 +300,7 @@ TEST_CASE(additive_scenes_play_stop_and_undo) {
     CHECK(engine.getPlayMode() == Engine::PlayMode::Running);
     // Everything as at Play: the two scenes, the active one, who belongs to which
     CHECK_EQ(engine.loadedScenes().size(), size_t(2));
-    CHECK_EQ(engine.getScenePath(), files.b);
+    CHECK_EQ(engine.activeScene(), files.b);
     CHECK_EQ(engine.findEntity("C Box"), -1);
     CHECK_EQ(sceneOfName(engine, "A Box"), sceneId(engine, files.a));
     CHECK_EQ(sceneOfName(engine, "B Box"), sceneId(engine, files.b));
@@ -315,7 +315,7 @@ TEST_CASE(additive_scenes_play_stop_and_undo) {
   });
   steps.step(2, [&engine, files] {
     CHECK_EQ(sceneOfName(engine, "A Box"), sceneId(engine, files.a));
-    CHECK_EQ(engine.getScenePath(), files.a);
+    CHECK_EQ(engine.activeScene(), files.a);
     CHECK_EQ(engine.loadedScenes().size(), size_t(2));
     CHECK(!engine.isSceneDirty()); // back to what is saved
     engine.redo();
@@ -323,7 +323,7 @@ TEST_CASE(additive_scenes_play_stop_and_undo) {
   steps.step(2, [&engine, files] {
     CHECK_EQ(sceneOfName(engine, "A Box"), sceneId(engine, files.b));
     CHECK(engine.isSceneDirty(files.a) && engine.isSceneDirty(files.b));
-    CHECK_EQ(engine.getScenePath(), files.a);
+    CHECK_EQ(engine.activeScene(), files.a);
   });
 }
 

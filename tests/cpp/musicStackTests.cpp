@@ -239,7 +239,7 @@ TEST_CASE(music_stack_pauses_with_the_game) {
     h->a = game->pushMusic(kOther, options);
   });
   waitMs(steps, 300);
-  steps.step(0, [game] { game->setState(Toggle::Paused, true); });
+  steps.step(0, [game] { game->setToggle(Toggle::Paused, true); });
   waitMs(steps, kSettleMs);
   steps.step(0, [game, h] {
     h->gain = track(*game, h->a)->gain;
@@ -251,7 +251,7 @@ TEST_CASE(music_stack_pauses_with_the_game) {
   steps.step(0, [game, h] {
     CHECK_EQ(track(*game, h->a)->gain, h->gain); // the crossfade stood still
     CHECK_EQ(track(*game, h->base)->cursor, h->mark);
-    game->setState(Toggle::Paused, false);
+    game->setToggle(Toggle::Paused, false);
   });
   waitMs(steps, 300);
   steps.step(0, [game, h] {

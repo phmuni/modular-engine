@@ -10,7 +10,7 @@
 
 void TestHost::setup(Engine &engine) {
   // Not waiting for the screen: vsync would make a 600-frame test last ten seconds
-  engine.setState(Toggle::VSync, false);
+  engine.setToggle(Toggle::VSync, false);
   // A small window: the frames are drawn in software on a machine with no GPU
   int count = 0;
   if (SDL_Window **windows = SDL_GetWindows(&count)) {
@@ -18,7 +18,7 @@ void TestHost::setup(Engine &engine) {
       SDL_SetWindowSize(windows[i], 320, 180);
     SDL_free(windows);
   }
-  engine.setState(Toggle::FreeCamera, false); // the free camera would fight the game's, as the Lua runner knows
+  engine.setToggle(Toggle::FreeCamera, false); // the free camera would fight the game's, as the Lua runner knows
   engine.setMouseCaptured(false);
   engine.createCameraEntity("TestCamera", glm::vec3(0.0f, 2.0f, 8.0f));
   try {

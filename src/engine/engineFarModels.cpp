@@ -384,7 +384,7 @@ void Engine::updateFarModels() {
   for (auto it = m_farModelParts.begin(); it != m_farModelParts.end();)
     it = std::find(all.begin(), all.end(), it->first) == all.end() ? m_farModelParts.erase(it) : std::next(it);
 
-  const Camera *camera = getActiveCamera();
+  const Camera *camera = activeCamera();
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
   for (Entity entity : all) {
     FarModel &far = get<FarModel>(entity);

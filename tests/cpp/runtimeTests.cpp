@@ -176,7 +176,7 @@ TEST_CASE(runtime_edit_option_opens_stopped) {
   CHECK_EQ(countNamed(*game, "Spawned"), 0);
   steps.step(2, [=] {
     CHECK(game->getPlayMode() == Engine::PlayMode::Testing);
-    CHECK(game->getState(Toggle::ShowUI));
+    CHECK(game->isToggled(Toggle::ShowUI));
     CHECK_EQ(countNamed(*game, "Spawned"), 2);
   });
 }

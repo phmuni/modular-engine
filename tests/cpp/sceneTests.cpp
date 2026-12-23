@@ -89,7 +89,7 @@ TEST_CASE(scene_round_trip) {
     GameEntity loadedChild = engine.find("Child");
     CHECK(loadedChild.valid() && loadedParent.valid());
     CHECK(loadedChild.parent() == loadedParent);
-    CHECK_EQ(engine.getScenePath(), file);
+    CHECK_EQ(engine.activeScene(), file);
   });
 }
 
@@ -187,7 +187,7 @@ TEST_CASE(prefab_save_and_spawn) {
 TEST_CASE(navigation_scene) {
   // The walk takes several hundred frames and none of it is about light: without shadow passes each frame is much
   // cheaper where OpenGL is in software (CI)
-  engine.setState(Toggle::Shadows, false);
+  engine.setToggle(Toggle::Shadows, false);
   engine.loadScene("../assets/scenes/navigation.json");
   steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene to load", 300);
   steps.step(3, [&engine]() {

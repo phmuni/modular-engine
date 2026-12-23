@@ -57,7 +57,7 @@ struct GameUI::Impl {
   void flushRemovedModels() {
     if (UiModel::dispatching() || removedModels.empty())
       return;
-    if (Rml::Context *context = engine.getUIContext())
+    if (Rml::Context *context = engine.uiContext())
       for (const auto &[name, model] : removedModels)
         context->RemoveDataModel(name);
     removedModels.clear();
@@ -80,7 +80,7 @@ struct GameUI::Impl {
 
   // The first element of a shown document that matches the selector
   Rml::Element *findShown(const std::string &selector) {
-    Rml::Context *context = engine.getUIContext();
+    Rml::Context *context = engine.uiContext();
     if (!context)
       return nullptr;
     for (int i = 0; i < context->GetNumDocuments(); ++i) {
@@ -94,7 +94,7 @@ struct GameUI::Impl {
   }
 
   Rml::Element *find(const std::string &id) {
-    Rml::Context *context = engine.getUIContext();
+    Rml::Context *context = engine.uiContext();
     if (!context)
       return nullptr;
     for (int i = 0; i < context->GetNumDocuments(); ++i)
@@ -113,7 +113,7 @@ bool GameUI::load(const std::string &path) {
     it->second->Show();
     return true;
   }
-  Rml::Context *context = m_impl->engine.getUIContext();
+  Rml::Context *context = m_impl->engine.uiContext();
   Rml::ElementDocument *document = m_impl->engine.loadUIDocument(path);
   if (document)
     m_impl->documents[path] = document;
@@ -135,7 +135,7 @@ bool GameUI::load(const std::string &path) {
 }
 
 std::shared_ptr<UiModel> GameUI::model(const std::string &name, const ModelValue &initial, UiModel::Events events) {
-  Rml::Context *context = m_impl->engine.getUIContext();
+  Rml::Context *context = m_impl->engine.uiContext();
   if (!context) {
     LOG_W("[GameUI] model %s: there is no UI to bind to", name.c_str());
     return nullptr;

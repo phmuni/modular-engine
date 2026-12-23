@@ -10,7 +10,7 @@ local SLOT = 1
 
 -- The scene as saves name it, from assets/ on: the game's folder may move
 local function sceneName()
-  local path = engine.scenePath()
+  local path = engine.activeScene()
   return path:match(".*assets/(.+)$") or path
 end
 

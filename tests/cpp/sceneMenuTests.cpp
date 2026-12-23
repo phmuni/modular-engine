@@ -99,7 +99,7 @@ TEST_CASE(scene_save_as_writes_under_assets_scenes) {
   CHECK(editor.saveSceneAs(engine, scene->name, &error));
   CHECK(std::filesystem::exists(scene->path()));
   CHECK(!engine.isSceneDirty()); // saved
-  CHECK_EQ(EngineConfig::relativePath(EngineConfig::resolvePath(engine.getScenePath())),
+  CHECK_EQ(EngineConfig::relativePath(EngineConfig::resolvePath(engine.activeScene())),
            std::string(EngineConfig::SCENES_DIR) + "/" + scene->name + ".json");
   CHECK_EQ(editor.recentScenes().size(), size_t(1));
 
@@ -116,7 +116,7 @@ TEST_CASE(scene_new_scene_has_a_camera_and_no_file) {
   auto box = std::make_shared<GameEntity>(sceneBox(engine));
   auto &editor = editorOf(engine);
   CHECK(editor.saveSceneAs(engine, scene->name));
-  CHECK(!engine.getScenePath().empty());
+  CHECK(!engine.activeScene().empty());
   makeDirty(engine, *box);
 
   // Unsaved changes: New asks first, and nothing happens until it is answered
@@ -124,10 +124,10 @@ TEST_CASE(scene_new_scene_has_a_camera_and_no_file) {
   CHECK(editor.hasPendingSceneAction());
   engine.newScene(); // as the dialog's "Start new without saving" does
   steps.step(2, [&engine, scene, box]() {
-    CHECK(engine.getScenePath().empty());
+    CHECK(engine.activeScene().empty());
     CHECK(!engine.isSceneDirty());
     CHECK(!engine.isLoadingScene());
-    CHECK(engine.getActiveCamera() != nullptr);
+    CHECK(engine.activeCamera() != nullptr);
     CHECK(!engine.isAlive(box->id()));
     size_t cameras = 0, directional = 0, all = 0;
     for (Entity entity : engine.getEntityManager().entities()) {
@@ -248,7 +248,7 @@ TEST_CASE(scene_rename_is_followed) {
     CHECK(contains(project->read("scripts/go.lua"), "zzlevel.json"));
     CHECK_EQ(project->read("games/mine/project.json"),
              std::string(R"({"name": "Mine",   "scene": "../../scenes/zzworld.json"})"));
-    CHECK_EQ(engine.getScenePath(), std::string("scenes/zzworld.json"));
+    CHECK_EQ(engine.activeScene(), std::string("scenes/zzworld.json"));
     CHECK(engine.find("Thing").valid() && engine.find("Thingone").valid());
     CHECK(!engine.isSceneDirty());
 
@@ -274,7 +274,7 @@ TEST_CASE(scene_duplicate_stays_in_its_folder) {
     CHECK(!editorOf(engine).duplicateScene(engine, "zzlevel", &error)); // taken
     CHECK(editorOf(engine).duplicateScene(engine, "zzcopy", &error));
     CHECK(project->has("scenes/zzlevel.json") && project->has("scenes/zzcopy.json"));
-    CHECK_EQ(SceneSerializer::sceneKey(engine.getScenePath()), SceneSerializer::sceneKey("scenes/zzcopy.json"));
+    CHECK_EQ(SceneSerializer::sceneKey(engine.activeScene()), SceneSerializer::sceneKey("scenes/zzcopy.json"));
   });
 }
 

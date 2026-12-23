@@ -47,7 +47,7 @@ void setUpCamera(Engine &engine, const glm::vec3 &from = glm::vec3(0.0f),
 void plainScene(Engine &engine) {
   setUpCamera(engine);
   engine.setSsao(false);
-  engine.setState(Toggle::Shadows, false);
+  engine.setToggle(Toggle::Shadows, false);
 }
 
 void fillBoxCorners(const glm::vec3 &low, const glm::vec3 &high, glm::vec3 corners[8]) {

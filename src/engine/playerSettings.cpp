@@ -408,8 +408,8 @@ struct PlayerSettings::Impl {
         "fullscreen", "engine.fullscreen", [this] { return engine.isFullscreen(); },
         [this](bool on) { engine.setFullscreen(on); });
     addToggle(
-        "vsync", "engine.vsync", [this] { return engine.getState(Toggle::VSync); },
-        [this](bool on) { engine.setState(Toggle::VSync, on); });
+        "vsync", "engine.vsync", [this] { return engine.isToggled(Toggle::VSync); },
+        [this](bool on) { engine.setToggle(Toggle::VSync, on); });
   }
 
   // --- Values ------------------------------------------------------------------------------------------------------

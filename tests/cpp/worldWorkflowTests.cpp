@@ -157,7 +157,7 @@ TEST_CASE(world_auto_bounds_follow_the_scene_only_after_an_edit_in_the_editor) {
   steps.step(0, [&engine]() {
     auto &editor = editorOf(engine);
     editor.updateAutoBounds(engine);
-    const std::string activePath = engine.getScenePath();
+    const std::string activePath = engine.activeScene();
     const auto bounds = engine.sceneBounds(kAreaA);
     CHECK(bounds.has_value());
     if (bounds) {
@@ -173,7 +173,7 @@ TEST_CASE(world_auto_bounds_follow_the_scene_only_after_an_edit_in_the_editor) {
     editor.updateAutoBounds(engine); // the scene just stopped being dirty: its box follows it back
     const auto bounds = engine.sceneBounds(kAreaA);
     if (bounds)
-      CHECK_NEAR(engine.sceneWorld(engine.getScenePath()).areas[0].min.x, bounds->first.x - 3.0f, 1e-4f);
+      CHECK_NEAR(engine.sceneWorld(engine.activeScene()).areas[0].min.x, bounds->first.x - 3.0f, 1e-4f);
   });
 }
 
@@ -219,15 +219,15 @@ TEST_CASE(world_auto_bounds_ignore_a_script_moving_the_scene_while_testing) {
     transform->position.x += 10.0f; // what a script does while testing
     auto &editor = editorOf(engine);
     editor.updateAutoBounds(engine);
-    CHECK_NEAR(engine.sceneWorld(engine.getScenePath()).areas[0].min.x, 0.0f, 1e-5f);
+    CHECK_NEAR(engine.sceneWorld(engine.activeScene()).areas[0].min.x, 0.0f, 1e-5f);
     engine.stop();
   });
   steps.step(2, [&engine]() {
     CHECK(!engine.isTesting());
     auto &editor = editorOf(engine);
     editor.updateAutoBounds(engine);
-    CHECK_NEAR(engine.sceneWorld(engine.getScenePath()).areas[0].min.x, 0.0f, 1e-5f);
-    CHECK(!engine.isSceneDirty(engine.getScenePath())); // still clean after Stop
+    CHECK_NEAR(engine.sceneWorld(engine.activeScene()).areas[0].min.x, 0.0f, 1e-5f);
+    CHECK(!engine.isSceneDirty(engine.activeScene())); // still clean after Stop
   });
 }
 

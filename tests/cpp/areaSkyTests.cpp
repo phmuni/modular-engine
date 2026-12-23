@@ -608,7 +608,7 @@ TEST_CASE(area_sky_rebuilds_its_lighting_when_gamma_changes) {
   steps.step(2, [&engine] {
     CHECK_EQ(renderOf(engine).areaSkyBuildCount(), 1);
     const bool gamma = engine.getSystemManager().getSystem<StateSystem>().isToggled(Toggle::GammaCorrect);
-    engine.setState(Toggle::GammaCorrect, !gamma);
+    engine.setToggle(Toggle::GammaCorrect, !gamma);
   });
   // The old maps stay in use while the new ones are made: the sky never drops out
   steps.until(

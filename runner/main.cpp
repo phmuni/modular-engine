@@ -119,11 +119,11 @@ public:
     engine.setWindowTitle(m_project.name);
     if (!m_project.layers.is_null())
       engine.layers().fromJson(m_project.layers); // before the scene: its bodies are made on these layers
-    engine.setState(Toggle::FreeCamera, false);   // the game's scripts drive the camera
+    engine.setToggle(Toggle::FreeCamera, false);  // the game's scripts drive the camera
     if (!m_project.input.empty() && std::filesystem::exists(EngineConfig::resolvePath(inAssets(m_project.input))))
       engine.input().loadBindings(inAssets(m_project.input));
     if (!m_project.game.empty())
-      engine.loadGame(inAssets(m_project.game));
+      engine.loadGameLayer(inAssets(m_project.game));
     if (!m_project.scene.empty())
       engine.loadScene(inAssets(m_project.scene)); // the game script starts once it is in (onSceneLoaded)
     else

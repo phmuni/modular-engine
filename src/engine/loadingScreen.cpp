@@ -39,7 +39,7 @@ struct LoadingScreen::Impl {
     hide();
     if (!document)
       return;
-    if (Rml::Context *context = engine.getUIContext()) {
+    if (Rml::Context *context = engine.uiContext()) {
       context->UnloadDocument(document);
       context->RemoveDataModel(MODEL);
     }
@@ -50,7 +50,7 @@ struct LoadingScreen::Impl {
   bool load() {
     if (document)
       return true;
-    Rml::Context *context = engine.getUIContext();
+    Rml::Context *context = engine.uiContext();
     if (!context)
       return false;
     Rml::DataModelConstructor constructor = context->CreateDataModel(MODEL);

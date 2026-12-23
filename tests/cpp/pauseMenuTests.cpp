@@ -58,7 +58,7 @@ TEST_CASE(pause_menu_events) {
   Engine *game = &engine;
   steps.step(2, [game, opened] {
     CHECK(game->pauseMenu().isOpen());
-    CHECK(game->getState(Toggle::Paused)); // opening pauses
+    CHECK(game->isToggled(Toggle::Paused)); // opening pauses
     CHECK_EQ(*opened, 1);
     CHECK_EQ(gameNumber(*game, "opened"), 1); // the game script's onMenuOpened
     Rml::Element *label = element(*game, "msaa_label");
@@ -130,7 +130,7 @@ TEST_CASE(pause_menu_events) {
   });
   steps.step(2, [game, closed] {
     CHECK(!game->pauseMenu().isOpen());
-    CHECK(!game->getState(Toggle::Paused));
+    CHECK(!game->isToggled(Toggle::Paused));
     CHECK_EQ(*closed, 1);
     CHECK_EQ(gameNumber(*game, "closed"), 1);
     // The choices were kept in the save data when the menu closed
@@ -188,21 +188,21 @@ TEST_CASE(pause_menu_escape) {
 // pause, freeCursor and blockInput, each on its own
 TEST_CASE(pause_menu_behavior) {
   Engine *game = &engine;
-  game->setState(Toggle::CursorLock, true);
+  game->setToggle(Toggle::CursorLock, true);
   // All of it (the defaults)
   game->pauseMenu().configure(withDocument(kDocument));
   game->pauseMenu().open();
   steps.step(2, [game] {
-    CHECK(game->getState(Toggle::Paused));
-    CHECK(!game->getState(Toggle::CursorLock)); // the cursor is the menu's
+    CHECK(game->isToggled(Toggle::Paused));
+    CHECK(!game->isToggled(Toggle::CursorLock)); // the cursor is the menu's
     CHECK(gameInputBlocked(*game));
     game->setMouseCaptured(true); // the game asks for the mouse while the menu has it: it gets it after
-    CHECK(!game->getState(Toggle::CursorLock));
+    CHECK(!game->isToggled(Toggle::CursorLock));
     game->pauseMenu().close();
   });
   steps.step(2, [game] {
-    CHECK(!game->getState(Toggle::Paused));
-    CHECK(game->getState(Toggle::CursorLock)); // given back as the game asked for
+    CHECK(!game->isToggled(Toggle::Paused));
+    CHECK(game->isToggled(Toggle::CursorLock)); // given back as the game asked for
     CHECK(!gameInputBlocked(*game));
 
     // None of it: the game runs, keeps the mouse and its input under the menu
@@ -215,16 +215,16 @@ TEST_CASE(pause_menu_behavior) {
   });
   steps.step(2, [game] {
     CHECK(game->pauseMenu().isOpen());
-    CHECK(!game->getState(Toggle::Paused));
-    CHECK(game->getState(Toggle::CursorLock));
+    CHECK(!game->isToggled(Toggle::Paused));
+    CHECK(game->isToggled(Toggle::CursorLock));
     CHECK(!gameInputBlocked(*game));
     CHECK(!game->pauseMenu().blocksInput());
     CHECK(!game->pauseMenu().showsCursor());
     game->pauseMenu().close();
   });
   steps.step(2, [game] {
-    CHECK(game->getState(Toggle::CursorLock));
-    CHECK(!game->getState(Toggle::Paused));
+    CHECK(game->isToggled(Toggle::CursorLock));
+    CHECK(!game->isToggled(Toggle::Paused));
 
     // Only the input blocked
     PauseMenuOptions options = withDocument(kDocument);
@@ -235,7 +235,7 @@ TEST_CASE(pause_menu_behavior) {
   });
   steps.step(2, [game] {
     CHECK(gameInputBlocked(*game));
-    CHECK(!game->getState(Toggle::Paused));
+    CHECK(!game->isToggled(Toggle::Paused));
     CHECK(game->pauseMenu().blocksInput());
     game->pauseMenu().close();
   });
@@ -378,7 +378,7 @@ TEST_CASE(settings_at_startup) {
   CHECK(!engine.saveData().has("engine.volume.master"));
   // resetAll turned VSync back on (its default): the test host keeps it off, or a covered window waits for the
   // display at every frame (macOS) and the test runs out of time
-  engine.setState(Toggle::VSync, false);
+  engine.setToggle(Toggle::VSync, false);
 }
 
 // A game that names itself in setup has its own save applied then; what another save had applied goes back to the

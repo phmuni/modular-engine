@@ -66,25 +66,25 @@ namespace {
 const std::string kNoScene;
 }
 
-const std::string &Engine::getScenePath() const {
+const std::string &Engine::activeScene() const {
   const EntityManager::Scene *scene = m_entityManager.findScene(m_entityManager.activeScene());
   return scene ? scene->path : kNoScene;
 }
 
-const std::string &Engine::getGamePath() const {
+const std::string &Engine::gameLayerPath() const {
   const EntityManager::Scene *game = m_entityManager.gameScene();
   return game ? game->path : kNoScene;
 }
 
-bool Engine::loadGame(std::string_view path) {
+bool Engine::loadGameLayer(std::string_view path) {
   if (path.empty()) {
-    unloadGame();
+    unloadGameLayer();
     return true;
   }
   auto &serializer = m_systemManager.getSystem<SceneSerializer>();
   const bool wasRuntime = m_entityManager.creatingRuntime();
   m_entityManager.setCreatingRuntime(false);
-  const bool loaded = serializer.loadGame(std::string(path));
+  const bool loaded = serializer.loadGameLayer(std::string(path));
   m_entityManager.setCreatingRuntime(wasRuntime);
   if (!loaded)
     return false;
@@ -102,7 +102,7 @@ bool Engine::loadGame(std::string_view path) {
   return true;
 }
 
-void Engine::unloadGame() {
+void Engine::unloadGameLayer() {
   const int gameId = m_entityManager.gameSceneId();
   if (gameId == -1)
     return;
@@ -110,7 +110,7 @@ void Engine::unloadGame() {
     m_savedHash.erase(gameId);
     m_unmarkedScenes.erase(gameId);
   }
-  m_systemManager.getSystem<SceneSerializer>().unloadGame();
+  m_systemManager.getSystem<SceneSerializer>().unloadGameLayer();
   m_dirtyValid = false;
   m_systemManager.getSystem<EditorUISystem>().pruneSelection(m_entityManager);
   if (!isTesting())

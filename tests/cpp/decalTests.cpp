@@ -73,7 +73,7 @@ void see(Engine &engine, testing::Steps &steps, const std::string &name, const s
 void floorScene(Engine &engine) {
   engine.setWindowSize(320, 200);
   engine.setSsao(false);
-  engine.setState(Toggle::Shadows, false);
+  engine.setToggle(Toggle::Shadows, false);
   sceneBox(engine, "Floor", Desc("box").at(0, -0.5f, 0).size(10, 1, 10).color(0.6f, 0.6f, 0.6f));
   engine.entities()
       .create("Sun")

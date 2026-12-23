@@ -98,9 +98,9 @@ public:
   // is not open. The active scene moves to the first one still open.
   bool unloadScene(int scene);
   // Loads the Game layer file into the dedicated game scene slot (replacing any previous Game layer).
-  bool loadGame(const std::string &path);
+  bool loadGameLayer(const std::string &path);
   // Destroys the Game layer's entities and closes its slot.
-  void unloadGame();
+  void unloadGameLayer();
   // Reads only the top-level "kind" field of a scene file ("area", or "" if absent/unreadable).
   static std::string readKind(const std::string &path);
   // The one name for a scene file however it is spelled ("scenes/a.json", "../assets/scenes/a.json", absolute)

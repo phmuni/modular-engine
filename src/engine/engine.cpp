@@ -213,7 +213,7 @@ void Engine::runBenchmark(float seconds, bool profile) {
   m_benchmark = Benchmark{};
   m_benchmark->duration = seconds;
   m_benchmark->profile = profile;
-  setState(Toggle::VSync, false);
+  setToggle(Toggle::VSync, false);
 }
 
 void Engine::recordBenchmarkFrame() {
@@ -462,7 +462,7 @@ void Engine::updateAnimation() {
   {
     PROFILE_SCOPE("animation");
     AnimationSystem::View view;
-    if (const Camera *camera = getActiveCamera())
+    if (const Camera *camera = activeCamera())
       view = {camera->position, 1.0f / std::tan(glm::radians(camera->fov) * 0.5f), lodBias()};
     animationSystem.setView(view);
     animationSystem.update(timeSystem.getDeltaTime());
@@ -727,7 +727,7 @@ void Engine::render() {
   Profiler::global().endFrame();
 }
 
-Camera *Engine::getActiveCamera() {
+Camera *Engine::activeCamera() {
   Entity camera = m_systemManager.getSystem<CameraSystem>().getActiveCamera();
   return camera == -1 ? nullptr : m_componentManager.tryGet<Camera>(camera);
 }
@@ -740,9 +740,9 @@ NavigationSystem &Engine::navigation() { return m_systemManager.getSystem<Naviga
 
 ScriptSystem &Engine::scripts() { return m_systemManager.getSystem<ScriptSystem>(); }
 
-bool Engine::getState(Toggle toggle) { return m_systemManager.getSystem<StateSystem>().isToggled(toggle); }
+bool Engine::isToggled(Toggle toggle) { return m_systemManager.getSystem<StateSystem>().isToggled(toggle); }
 
-void Engine::setState(Toggle toggle, bool value) {
+void Engine::setToggle(Toggle toggle, bool value) {
   auto &stateSystem = m_systemManager.getSystem<StateSystem>();
   stateSystem.setToggle(toggle, value);
 }
@@ -807,7 +807,7 @@ AudioSystem::Reverb Engine::audioReverb() const { return m_systemManager.getSyst
 
 bool Engine::isMusicPlaying(uint32_t music) { return m_systemManager.getSystem<AudioSystem>().isMusicPlaying(music); }
 
-Rml::Context *Engine::getUIContext() { return m_systemManager.getSystem<GameUISystem>().getContext(); }
+Rml::Context *Engine::uiContext() { return m_systemManager.getSystem<GameUISystem>().getContext(); }
 
 Rml::ElementDocument *Engine::loadUIDocument(std::string_view path, bool show) {
   return m_systemManager.getSystem<GameUISystem>().loadDocument(std::string(path), show);
@@ -913,7 +913,7 @@ void Engine::applyCommandLine(const CommandLine &commandLine) {
   // The app's setup still runs, so what it makes is there to edit; its update and the scripts wait for Play
   if (commandLine.edit && !commandLine.play) {
     m_playMode = PlayMode::Editing;
-    setState(Toggle::ShowUI, true);
+    setToggle(Toggle::ShowUI, true);
   }
   if (!commandLine.scriptPath.empty())
     scripts().runSideScript(commandLine.scriptPath);
@@ -1059,7 +1059,7 @@ void Engine::updateAreaEnvironment() {
       hasPoint = streaming.focusPosition(point);
   }
   if (!hasPoint) {
-    if (const Camera *cam = getActiveCamera()) {
+    if (const Camera *cam = activeCamera()) {
       point = cam->position;
       hasPoint = true;
     }

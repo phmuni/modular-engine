@@ -132,7 +132,7 @@ void plainScene(Engine &engine) {
   setUpCamera(engine);
   engine.setSsao(false);
   engine.setSsr(false);
-  engine.setState(Toggle::Shadows, false);
+  engine.setToggle(Toggle::Shadows, false);
 }
 } // namespace
 

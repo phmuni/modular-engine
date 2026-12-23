@@ -36,7 +36,7 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
   if (!ImGui::BeginMainMenuBar())
     return;
   const bool testing = engine.isTesting();
-  const std::string current = sceneFiles::normalized(engine.getScenePath());
+  const std::string current = sceneFiles::normalized(engine.activeScene());
   auto tip = [&] {
     if (testing && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
       ImGui::SetTooltip("%s", SceneDialogs::kTestingTip);
@@ -147,9 +147,9 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
   }
 
   if (ImGui::BeginMenu("View")) {
-    bool profiler = engine.getState(Toggle::ShowProfiler);
+    bool profiler = engine.isToggled(Toggle::ShowProfiler);
     if (ImGui::MenuItem("Profiler", nullptr, &profiler))
-      engine.setState(Toggle::ShowProfiler, profiler);
+      engine.setToggle(Toggle::ShowProfiler, profiler);
     if (ImGui::MenuItem("Terrain", nullptr, m_terrain.shown()))
       m_terrain.toggle();
     if (ImGui::MenuItem("Animator", nullptr, m_animator.shown()))
@@ -163,7 +163,7 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
   const bool dirty = engine.isSceneDirty();
   const EntityManager &entities = engine.getEntityManager();
   const EntityManager::Scene *activeScene = entities.findScene(entities.activeScene());
-  std::string name = engine.getScenePath().empty() ? "untitled" : sceneFiles::stem(engine.getScenePath());
+  std::string name = engine.activeScene().empty() ? "untitled" : sceneFiles::stem(engine.activeScene());
   if (const std::string parent = m_scenes.parentOfActive(activeScene); !parent.empty())
     name += " (" + parent + ")";
   m_status.draw();
@@ -182,7 +182,7 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
         ImGui::Text("  %s", s.empty() ? "untitled" : sceneFiles::displayName(s).c_str());
       ImGui::EndTooltip();
     } else {
-      ImGui::SetTooltip("%s", engine.getScenePath().empty() ? "No file yet: Save asks for a name" : "Saved");
+      ImGui::SetTooltip("%s", engine.activeScene().empty() ? "No file yet: Save asks for a name" : "Saved");
     }
   }
   ImGui::EndMainMenuBar();

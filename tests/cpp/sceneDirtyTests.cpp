@@ -56,13 +56,13 @@ TEST_CASE(camera_still_mouse_keeps_its_angles) {
     return;
   camera->yaw = -27.9f;
   camera->pitch = -20.0f;
-  engine.setState(Toggle::FreeCamera, true); // navigating: the camera reads the mouse each frame
-  engine.setState(Toggle::CursorLock, true);
+  engine.setToggle(Toggle::FreeCamera, true); // navigating: the camera reads the mouse each frame
+  engine.setToggle(Toggle::CursorLock, true);
   steps.step(5, [&engine, &cameraSystem] {
     const Camera *camera = engine.tryGet<Camera>(cameraSystem.getActiveCamera());
     CHECK_NEAR(camera->yaw, -27.9f, 1e-4f);
     CHECK_NEAR(camera->pitch, -20.0f, 1e-4f);
-    engine.setState(Toggle::CursorLock, false);
+    engine.setToggle(Toggle::CursorLock, false);
   });
 }
 
@@ -74,11 +74,11 @@ TEST_CASE(camera_still_mouse_still_clamps_the_pitch) {
   if (!camera)
     return;
   camera->pitch = 95.0f;
-  engine.setState(Toggle::FreeCamera, true);
-  engine.setState(Toggle::CursorLock, true);
+  engine.setToggle(Toggle::FreeCamera, true);
+  engine.setToggle(Toggle::CursorLock, true);
   steps.step(3, [&engine, &cameraSystem] {
     CHECK_NEAR(engine.tryGet<Camera>(cameraSystem.getActiveCamera())->pitch, 89.9f, 1e-4f);
-    engine.setState(Toggle::CursorLock, false);
+    engine.setToggle(Toggle::CursorLock, false);
   });
 }
 

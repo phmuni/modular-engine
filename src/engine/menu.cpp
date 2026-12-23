@@ -237,7 +237,7 @@ struct Menu::Impl {
   bool load() {
     if (document)
       return true;
-    Rml::Context *context = engine.getUIContext();
+    Rml::Context *context = engine.uiContext();
     if (!context)
       return false;
     const std::string path = chooseDocument();
@@ -291,7 +291,7 @@ struct Menu::Impl {
       setClosed();
     if (!document)
       return;
-    if (Rml::Context *context = engine.getUIContext()) {
+    if (Rml::Context *context = engine.uiContext()) {
       context->UnloadDocument(document);
       context->RemoveDataModel(modelName);
     }
@@ -355,12 +355,12 @@ struct Menu::Impl {
     open = true;
     menus.push_back(&self);
     // The cursor and the pause are the menu's now; the game's (or the menu's below) come back when it closes
-    wasCursorLocked = engine.getState(Toggle::CursorLock);
-    wasPaused = engine.getState(Toggle::Paused);
+    wasCursorLocked = engine.isToggled(Toggle::CursorLock);
+    wasPaused = engine.isToggled(Toggle::Paused);
     if (options.freeCursor)
-      engine.setState(Toggle::CursorLock, false);
+      engine.setToggle(Toggle::CursorLock, false);
     if (options.pause)
-      engine.setState(Toggle::Paused, true);
+      engine.setToggle(Toggle::Paused, true);
     requests.clear();
     screenStack.clear();
     screen = startScreen.empty() ? MAIN_SCREEN : startScreen;
@@ -383,9 +383,9 @@ struct Menu::Impl {
     menus.pop_back();
     document->Hide();
     if (options.freeCursor)
-      engine.setState(Toggle::CursorLock, wasCursorLocked);
+      engine.setToggle(Toggle::CursorLock, wasCursorLocked);
     if (options.pause)
-      engine.setState(Toggle::Paused, wasPaused);
+      engine.setToggle(Toggle::Paused, wasPaused);
     save().writeIfChanged();
     if (!menus.empty()) { // the one below is the one on top again
       menus.back()->m_impl->requests.clear();
@@ -642,5 +642,5 @@ void MenuSystem::update(bool escapePressed) {
   // Stays paused whatever else happened this frame
   for (const Menu *menu : impl.stack)
     if (menu->options().pause)
-      impl.engine.setState(Toggle::Paused, true);
+      impl.engine.setToggle(Toggle::Paused, true);
 }

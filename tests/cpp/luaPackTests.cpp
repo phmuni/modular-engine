@@ -73,7 +73,7 @@ TEST_CASE(particles_burst_while_active) {
 }
 
 TEST_CASE(camera_look_at_rolls_with_an_up_vector) {
-  Camera *camera = engine.getActiveCamera();
+  Camera *camera = engine.activeCamera();
   CHECK(camera != nullptr);
   if (!camera)
     return;

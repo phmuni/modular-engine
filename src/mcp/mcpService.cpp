@@ -398,7 +398,7 @@ json McpService::getState() {
                 {"scenes", scenes},
                 {"selection", editor.selection()},
                 {"entities", entities.count()},
-                {"editorOpen", m_engine.getState(Toggle::ShowUI)},
+                {"editorOpen", m_engine.isToggled(Toggle::ShowUI)},
                 {"frameMs", m_engine.getSystemManager().getSystem<TimeSystem>().getUnscaledDeltaTime() * 1000.0f},
                 {"canUndo", m_engine.canUndo()},
                 {"mcpPort", port()},

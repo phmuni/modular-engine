@@ -56,10 +56,10 @@ void Engine::setMouseCaptured(bool captured) {
   if (menus.showsCursor())
     menus.setCursorLockOnClose(captured); // a menu has the mouse now; the game gets what it asked for after
   else
-    setState(Toggle::CursorLock, captured);
+    setToggle(Toggle::CursorLock, captured);
 }
 
-bool Engine::isMouseCaptured() { return getState(Toggle::CursorLock); }
+bool Engine::isMouseCaptured() { return isToggled(Toggle::CursorLock); }
 
 void Engine::setWindowTitle(std::string_view title) {
   SDL_SetWindowTitle(m_systemManager.getSystem<WindowSystem>().getWindow(), std::string(title).c_str());

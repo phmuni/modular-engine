@@ -48,7 +48,7 @@ end
 
 -- Loads it; the player and the guard (or the boss, from arena_boss.json)
 function Arena.load(scene, foe)
-  engine.loadGame("games/duel/game.json")
+  engine.loadGameLayer("games/duel/game.json")
   engine.loadScene("games/duel/scenes/" .. (scene or "arena") .. ".json")
   Arena.waitFor(function()
     player, guard = engine.find("Knight"), engine.find(foe or "Guard")

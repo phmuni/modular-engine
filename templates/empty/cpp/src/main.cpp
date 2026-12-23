@@ -18,7 +18,7 @@ public:
     // replaces them, no rebuild needed
     engine.input().loadBindings("input.json");
 
-    engine.loadGame("game.json");
+    engine.loadGameLayer("game.json");
     engine.loadScene("scenes/level.json"); // its entities arrive in onSceneLoaded
   }
 

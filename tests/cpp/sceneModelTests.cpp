@@ -56,8 +56,8 @@ TEST_CASE(scene_model_game_layer_survives_load_scene_and_stop_restores_it) {
       dir, "scene_b.json",
       R"({"format":"keep-scene","version":3,"entities":[{"name":"BFloor","components":{"Transform":{"position":[0,0,0]}}}]})");
 
-  CHECK(engine.loadGame(gameFile));
-  CHECK_EQ(engine.getGamePath(), gameFile);
+  CHECK(engine.loadGameLayer(gameFile));
+  CHECK_EQ(engine.gameLayerPath(), gameFile);
   engine.loadScene(sceneA);
   steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("AreaProp") != -1; },
               "scene A and its always area to load", 300);
@@ -235,7 +235,7 @@ TEST_CASE(scene_model_startup_waits_for_focus_area) {
                     "\",\"load\":\"distance\",\"bounds\":{\"min\":[-10,-2,-10],\"max\":[10,5,10]}}"
                     "],\"entities\":[]}");
 
-  CHECK(engine.loadGame(gameFile));
+  CHECK(engine.loadGameLayer(gameFile));
   engine.loadScene(sceneFile);
   auto sawHold = std::make_shared<bool>(false);
   auto fellDuringLoad = std::make_shared<bool>(false);
@@ -274,14 +274,14 @@ TEST_CASE(scene_model_without_game_layer_behaves_normally) {
   const std::string sceneB = writeFile(
       dir, "b.json",
       R"({"format":"keep-scene","version":3,"entities":[{"name":"OnlyB","components":{"Transform":{"position":[0,0,0]}}}]})");
-  CHECK(engine.getGamePath().empty());
+  CHECK(engine.gameLayerPath().empty());
   engine.loadScene(sceneA);
   steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("OnlyA") != -1; }, "scene A", 300);
   steps.step(0, [&engine, sceneB] { engine.loadScene(sceneB); });
   steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("OnlyB") != -1; }, "scene B", 300);
   steps.step(0, [&engine] {
     CHECK_EQ(engine.findEntity("OnlyA"), -1);
-    CHECK(engine.getGamePath().empty());
+    CHECK(engine.gameLayerPath().empty());
   });
 }
 
@@ -429,7 +429,7 @@ TEST_CASE(scene_model_write_scene_excludes_game_layer) {
       R"({"format":"keep-scene","version":3,"entities":[{"name":"LevelProp","components":{"Transform":{}}}]})");
   const std::string dumpedFile = dir + "/dumped.json";
 
-  CHECK(engine.loadGame(gameFile));
+  CHECK(engine.loadGameLayer(gameFile));
   engine.loadScene(sceneFile);
   steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("LevelProp") != -1; }, "level", 300);
   steps.step(0, [&engine, dumpedFile, gameFile] {
@@ -492,7 +492,8 @@ TEST_CASE(scene_model_v2_missing_world_preserved_on_save) {
   });
 }
 
-// 14. Fix 8: Stop restores a destroyed Game entity and reverts loadGame/unloadGame + collision layers done during Play.
+// 14. Fix 8: Stop restores a destroyed Game entity and reverts loadGameLayer/unloadGameLayer + collision layers done
+// during Play.
 TEST_CASE(scene_model_stop_restores_destroyed_game_entity_and_load_game_during_play) {
   const std::string dir = testing::tempDir("scene_model_stop_game");
   const std::string game1 = writeFile(
@@ -505,11 +506,11 @@ TEST_CASE(scene_model_stop_restores_destroyed_game_entity_and_load_game_during_p
       writeFile(dir, "level.json",
                 R"({"format":"keep-scene","version":3,"entities":[{"name":"Floor","components":{"Transform":{}}}]})");
 
-  CHECK(engine.loadGame(game1));
+  CHECK(engine.loadGameLayer(game1));
   engine.loadScene(sceneFile);
   steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("Floor") != -1; }, "level", 300);
   steps.step(0, [&engine, game1] {
-    CHECK_EQ(engine.getGamePath(), game1);
+    CHECK_EQ(engine.gameLayerPath(), game1);
     CHECK(engine.findEntity("Hero1") != -1);
     CHECK(engine.layers().indexOf("layerA") != -1);
     CHECK(!engine.isSceneDirty(game1));
@@ -519,14 +520,14 @@ TEST_CASE(scene_model_stop_restores_destroyed_game_entity_and_load_game_during_p
     // Destroy Hero1, then swap Game layer to game2 during Play
     engine.destroyEntity(engine.findEntity("Hero1"));
     CHECK_EQ(engine.findEntity("Hero1"), -1);
-    CHECK(engine.loadGame(game2));
+    CHECK(engine.loadGameLayer(game2));
     CHECK(engine.findEntity("Hero2") != -1);
     CHECK(engine.layers().indexOf("layerB") != -1);
     engine.stop();
   });
   steps.step(2, [&engine, game1] {
     // Stop restores game1, Hero1, layerA (not layerB), and clean dirty state
-    CHECK_EQ(engine.getGamePath(), game1);
+    CHECK_EQ(engine.gameLayerPath(), game1);
     CHECK(engine.findEntity("Hero1") != -1);
     CHECK_EQ(engine.findEntity("Hero2"), -1);
     CHECK(engine.layers().indexOf("layerA") != -1);
@@ -579,7 +580,7 @@ TEST_CASE(scene_model_active_scene_sky_wins_over_game_layer) {
         {"name":"Floor","components":{"Transform":{}}}
       ]})");
 
-  CHECK(engine.loadGame(gameFile));
+  CHECK(engine.loadGameLayer(gameFile));
   engine.loadScene(withSky);
   steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("SceneSky") != -1; }, "scene", 300);
   steps.step(1, [&engine, withoutSky] {
@@ -780,14 +781,14 @@ TEST_CASE(scene_model_area_environment_renders_and_switches_music) {
     const auto &env = engine.getSystemManager().getSystem<RenderSystem>().areaEnvironment();
     CHECK_NEAR(env.skyColorWeight, 0.0f, 1e-4f);
     CHECK_EQ(engine.getSystemManager().getSystem<AudioSystem>().currentMusic(), 0u);
-    engine.getActiveCamera()->position = glm::vec3(0.0f, 2.0f, 0.0f);
+    engine.activeCamera()->position = glm::vec3(0.0f, 2.0f, 0.0f);
   });
   steps.step(2, [&engine] {
     const auto &env = engine.getSystemManager().getSystem<RenderSystem>().areaEnvironment();
     CHECK_NEAR(env.skyColorWeight, 1.0f, 1e-4f);
     CHECK_NEAR(env.skyColor.r, 0.9f, 1e-4f);
     CHECK(engine.getSystemManager().getSystem<AudioSystem>().currentMusic() != 0u);
-    engine.getActiveCamera()->position = glm::vec3(0.0f, 2.0f, 25.0f);
+    engine.activeCamera()->position = glm::vec3(0.0f, 2.0f, 25.0f);
   });
   steps.step(2, [&engine] {
     const auto &env = engine.getSystemManager().getSystem<RenderSystem>().areaEnvironment();
@@ -895,7 +896,7 @@ TEST_CASE(scene_model_save_keeps_layers_per_file) {
       dir, "level.json",
       R"({"format":"keep-scene","version":3,"layers":{"custom":["scene_only"]},"entities":[{"name":"Floor","components":{"Transform":{}}}]})");
 
-  CHECK(engine.loadGame(gameFile));
+  CHECK(engine.loadGameLayer(gameFile));
   engine.loadScene(sceneFile);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "level to load", 200);
   steps.step(1, [&engine, gameFile, sceneFile] {
@@ -1045,7 +1046,7 @@ TEST_CASE(scene_model_move_subtree_between_game_scene_and_area) {
                                              "\",\"load\":\"always\"}"
                                              "],\"entities\":[]}");
 
-  CHECK(engine.loadGame(gameFile));
+  CHECK(engine.loadGameLayer(gameFile));
   engine.loadScene(mainFile);
   steps.until([&engine] { return !engine.isLoadingScene() && engine.getEntityManager().scenes().size() >= 2; },
               "main and area to load", 200);
@@ -1154,14 +1155,14 @@ TEST_CASE(scene_model_save_as_area_keeps_kind) {
   });
 }
 
-// D10: Saving game.json preserves unknown top-level keys (and keys loadGame ignores).
+// D10: Saving game.json preserves unknown top-level keys (and keys loadGameLayer ignores).
 TEST_CASE(scene_model_save_game_preserves_unknown_top_level_keys) {
   const std::string dir = testing::tempDir("scene_model_game_keys");
   const std::string gameFile = writeFile(
       dir, "game.json",
       R"({"format":"keep-scene","version":3,"customMeta":{"build":42},"focus":"Hero","entities":[{"name":"Hero","components":{"Transform":{}}}]})");
 
-  CHECK(engine.loadGame(gameFile));
+  CHECK(engine.loadGameLayer(gameFile));
   CHECK(engine.saveOpenScene(gameFile));
   std::ifstream in(gameFile);
   const nlohmann::json saved = nlohmann::json::parse(in);
@@ -1209,7 +1210,7 @@ TEST_CASE(scene_model_duplicate_stays_in_the_originals_scene_and_running_is_not_
                     "\",\"load\":\"always\"}"
                     "],\"entities\":[{\"name\":\"LevelProp\",\"components\":{\"Transform\":{}}}]}");
 
-  CHECK(engine.loadGame(gameFile));
+  CHECK(engine.loadGameLayer(gameFile));
   engine.loadScene(mainFile);
   steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("AreaProp") != -1; },
               "main and area to load", 200);
@@ -1455,7 +1456,7 @@ TEST_CASE(scene_model_active_scene_sun_casts_the_shadow_over_game_layer) {
   const std::string withoutSun =
       writeFile(dir, "without_sun.json",
                 R"({"format":"keep-scene","version":4,"entities":[{"name":"Floor","components":{"Transform":{}}}]})");
-  CHECK(engine.loadGame(gameFile));
+  CHECK(engine.loadGameLayer(gameFile));
   engine.loadScene(withSun);
   steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("SceneSun") != -1; }, "scene", 300);
   steps.step(1, [&engine, withoutSun] {

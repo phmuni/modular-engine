@@ -1,7 +1,7 @@
 -- engine: the current scene's path, model preloading and fonts
 
 test.run(function()
-  test.eq(engine.scenePath(), "", "no scene loaded yet")
+  test.eq(engine.activeScene(), "", "no scene loaded yet")
   test.eq(engine.isLoadingScene(), false)
   test.eq(engine.developerTools(), true, "on while a game is made")
 
@@ -15,7 +15,7 @@ test.run(function()
   wait()
   wait(0.5)
   test.eq(engine.isLoadingScene(), false, "the switch is done")
-  test.eq(engine.scenePath(), "scenes/physics.json", "the file that was loaded")
+  test.eq(engine.activeScene(), "scenes/physics.json", "the file that was loaded")
 
   test.eq(ui.loadFont("ui/fonts/LatoLatin-Bold.ttf"), true, "a font that exists")
   test.eq(ui.loadFont("ui/fonts/not_there.ttf", true), false, "a font that cannot be read")

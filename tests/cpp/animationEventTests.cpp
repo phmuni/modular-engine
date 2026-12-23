@@ -529,12 +529,12 @@ TEST_CASE(events_a_file_with_a_mistake_in_an_event_leaves_the_entity_without_a_s
 // A clip that does not loop, started while time stands still, plays once time goes on: it is not taken for finished
 TEST_CASE(events_a_clip_started_during_a_pause_plays_after_it) {
   GameEntity entity = engine.create("Tentacle", Desc(kModel));
-  engine.setState(Toggle::Paused, true);
+  engine.setToggle(Toggle::Paused, true);
   steps.step(2, [entity]() mutable { entity.play("Sway", 0.0f, false); });
   steps.step(5, [&engine, entity]() {
     CHECK(engine.get<Animator>(entity.id()).playing);
     CHECK_NEAR(engine.get<Animator>(entity.id()).time, 0.0f, 1e-6f);
-    engine.setState(Toggle::Paused, false);
+    engine.setToggle(Toggle::Paused, false);
   });
   steps.step(30, [&engine, entity]() {
     CHECK(engine.get<Animator>(entity.id()).playing);

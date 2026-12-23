@@ -90,11 +90,11 @@ void ProfilerPanel::draw(Engine &engine, float uiScale) {
     if (justOpened)
       ImGui::SetWindowFocus("Profiler");
     if (!open)
-      engine.setState(Toggle::ShowProfiler, false);
+      engine.setToggle(Toggle::ShowProfiler, false);
     return;
   }
   if (!open)
-    engine.setState(Toggle::ShowProfiler, false);
+    engine.setToggle(Toggle::ShowProfiler, false);
   if (justOpened)
     ImGui::SetWindowFocus();
 

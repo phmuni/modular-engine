@@ -19,7 +19,6 @@ test.run(function()
   waitLoaded()
   test.eq(engine.loadedScenes(), { A })
   test.eq(engine.activeScene(), A)
-  test.eq(engine.scenePath(), A, "scenePath is the active scene")
   test.ok(engine.find("A Box") ~= nil, "A's entities are there")
 
   -- Added next to A: both there, A still the active one
@@ -39,7 +38,7 @@ test.run(function()
 
   test.eq(engine.setActiveScene("nowhere.json"), false, "a scene that is not open")
   test.eq(engine.setActiveScene(B), true)
-  test.eq(engine.scenePath(), B)
+  test.eq(engine.activeScene(), B)
   test.eq(engine.setActiveScene(A), true)
 
   -- Unloading B takes its entities and leaves A's

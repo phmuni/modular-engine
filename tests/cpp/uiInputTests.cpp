@@ -308,9 +308,9 @@ TEST_CASE(free_camera_shift_is_faster_and_q_e_move_vertically) {
   auto walked = std::make_shared<float>(0.0f);
   auto position = [&engine]() { return engine.get<Camera>(engine.find("TestCamera").id()).position; };
   auto key = [&engine](const char *name, bool down) { CHECK(engine.input().simulateKey(name, down)); };
-  engine.setState(Toggle::FreeCamera, true);
-  engine.setState(Toggle::CursorLock, true);
-  engine.setState(Toggle::FreeCameraVertical, true);
+  engine.setToggle(Toggle::FreeCamera, true);
+  engine.setToggle(Toggle::CursorLock, true);
+  engine.setToggle(Toggle::FreeCameraVertical, true);
   steps.step(1, [key]() { key("W", true); });
   steps.step(2, [from, position]() { *from = position(); });
   steps.step(10, [from, walked, position, key]() {

@@ -14,7 +14,7 @@
 namespace {
 // How far the view is turned from where the camera looks, in degrees
 float turned(Engine &engine) {
-  const Camera &camera = *engine.getActiveCamera();
+  const Camera &camera = *engine.activeCamera();
   const glm::mat4 view = engine.getSystemManager().getSystem<CameraSystem>().getViewMatrix(camera);
   const glm::mat4 still = glm::lookAt(camera.position, camera.position + camera.front, camera.viewUp());
   const glm::mat3 turn = glm::mat3(view) * glm::transpose(glm::mat3(still));

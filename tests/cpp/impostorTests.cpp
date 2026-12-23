@@ -43,7 +43,7 @@ void plainScene(Engine &engine) {
   engine.setWindowSize(640, 360);
   engine.setSsao(false);
   engine.setSsr(false);
-  engine.setState(Toggle::Shadows, false);
+  engine.setToggle(Toggle::Shadows, false);
   look(engine, glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -1.0f));
 }
 
@@ -454,7 +454,7 @@ TEST_CASE(impostor_casts_the_shadow_of_the_model) {
   auto shadows = std::make_shared<int>(0);
   steps.step(0, [&engine, ball]() {
     plainScene(engine);
-    engine.setState(Toggle::Shadows, true);
+    engine.setToggle(Toggle::Shadows, true);
     engine.entities()
         .create("ShadowSun")
         .withTransform(glm::vec3(0.0f), glm::vec3(0.0f))
@@ -484,7 +484,7 @@ TEST_CASE(impostor_shaders_are_warmed_up_with_the_scene) {
   const std::string dir = testing::tempDir("impostor_warm");
   auto render = [&engine]() -> RenderSystem & { return renderOf(engine); };
   steps.step(0, [&engine]() {
-    engine.setState(Toggle::Bloom, false);
+    engine.setToggle(Toggle::Bloom, false);
     engine.create("Ball", Desc(kSphere).at(0, 1, 0)); // may become one, but alone it is not worth the pictures
   });
   steps.step(3, [&engine, render, dir]() {

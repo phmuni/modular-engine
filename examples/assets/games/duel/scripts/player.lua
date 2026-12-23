@@ -188,7 +188,7 @@ end
 
 -- A scene is entered where the player last rested in it, if it did
 local function enterScene(self)
-  local scene = engine.scenePath()
+  local scene = engine.activeScene()
   if scene == "" or scene == self.scene or engine.isLoadingScene() then
     return
   end

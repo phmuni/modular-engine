@@ -56,15 +56,15 @@
 #include <limits>
 #include <utility>
 
-std::optional<RayHit> Engine::raycast(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance,
-                                      const std::function<bool(Entity)> &accept, uint32_t layerMask) {
+std::optional<RayHit> Engine::raycastBoxes(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance,
+                                           const std::function<bool(Entity)> &accept, uint32_t layerMask) {
   return m_systemManager.getSystem<CollisionSystem>().raycast(origin, direction, maxDistance, m_componentManager,
                                                               accept, layerMask);
 }
 
-std::optional<RayHit> Engine::raycast(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance,
-                                      const QueryOptions &options) {
-  return raycast(
+std::optional<RayHit> Engine::raycastBoxes(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance,
+                                           const QueryOptions &options) {
+  return raycastBoxes(
       origin, direction, maxDistance, [&options](Entity entity) { return options.accepts(entity); }, options.layerMask);
 }
 

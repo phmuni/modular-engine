@@ -269,7 +269,7 @@ TEST_CASE(audio_occlusion_holds_while_paused) {
   steps.step(5, [&engine, source, wall, occBeforePause, raysBeforePause]() {
     *occBeforePause = audio(engine).entityOcclusion(source.id());
     CHECK_NEAR(*occBeforePause, 0.6f, 0.05f);
-    engine.setState(Toggle::Paused, true);
+    engine.setToggle(Toggle::Paused, true);
     // Remove the wall while paused: occlusion must still hold and cast no rays
     engine.destroyEntity(wall.id());
     physics(engine).syncBodies();
@@ -278,7 +278,7 @@ TEST_CASE(audio_occlusion_holds_while_paused) {
   steps.step(20, [&engine, source, occBeforePause, raysBeforePause]() {
     CHECK_NEAR(audio(engine).entityOcclusion(source.id()), *occBeforePause, 1e-5f);
     CHECK_EQ(audio(engine).occlusionRayCount(), *raysBeforePause);
-    engine.setState(Toggle::Paused, false);
+    engine.setToggle(Toggle::Paused, false);
   });
   steps.step(40, [&engine, source]() { CHECK(audio(engine).entityOcclusion(source.id()) < 0.08f); });
 }

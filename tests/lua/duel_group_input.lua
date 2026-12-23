@@ -2,7 +2,7 @@
 -- wait keep out of one another, and one that dies in its turn does not hold the others up
 
 test.run(function()
-  engine.loadGame("games/duel/game.json")
+  engine.loadGameLayer("games/duel/game.json")
   engine.loadScene("games/duel/scenes/arena_group.json")
   local player, guards
   repeat

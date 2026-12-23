@@ -82,7 +82,7 @@ const Material &materialOf(Engine &engine, Entity entity) {
 // band stops short of the right side, so what the repeat brings in at the left side is black too.
 TEST_CASE(parallax_height_map_sinks_the_surface_away_from_the_eye) {
   engine.setSsao(false);
-  engine.setState(Toggle::Shadows, false);
+  engine.setToggle(Toggle::Shadows, false);
   Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
   camera.lookAt(glm::vec3(2.5f, 0.0f, 3.0f), glm::vec3(0.0f));
   camera.fov = 60.0f;

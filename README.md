@@ -668,7 +668,7 @@ Everything above is implemented once, in C++, and Lua only adapts types and call
 An entity handle ([`GameEntity`](src/engine/gameEntity.h)) is a pointer and a number: cheap to copy and keep,
 and safe after the entity is gone (`valid()` says; getters then give defaults and setters do nothing). `engine.ui()`
 ([`GameUI`](src/engine/gameUI.h)), `engine.camera()`, `engine.time()` and `engine.tween()` are small facades over the systems; RmlUi
-itself (`engine.getUIContext()`, data models) and the components (`engine.get<Transform>(e)`, loops with
+itself (`engine.uiContext()`, data models) and the components (`engine.get<Transform>(e)`, loops with
 `forEachComponent`) stay available for what the API does not cover. Paths are relative to `assets/` in both languages.
 
 [`tools/check_api_parity.py`](tools/check_api_parity.py) runs in CI next to `tools/check_lua_api.py`: a public method
@@ -801,7 +801,7 @@ class MyApp : public App {
             .build();
 
         engine.createCameraEntity("Camera", glm::vec3(0, 0, 5));
-        engine.getActiveCamera()->lookAt(glm::vec3(0, 2, 6), glm::vec3(0.0f));  // or set yaw/pitch
+        engine.activeCamera()->lookAt(glm::vec3(0, 2, 6), glm::vec3(0.0f));  // or set yaw/pitch
     }
 
     void update(Engine& engine, float dt) override {
@@ -1912,11 +1912,11 @@ if (engine.input().wasMouseButtonPressed(MouseButton::Left))
 ```
 
 ```cpp
-if (auto hit = engine.raycast<Enemy>(muzzle, forward, 100.0f))
+if (auto hit = engine.raycastBoxes<Enemy>(muzzle, forward, 100.0f))
     aimAt(hit->point);  // also hit->entity and hit->distance
 
 // A fast bullet: test the path it flies this frame, then move it
-if (auto hit = engine.raycast<Enemy>(bullet.position, bullet.velocity, glm::length(bullet.velocity) * dt))
+if (auto hit = engine.raycastBoxes<Enemy>(bullet.position, bullet.velocity, glm::length(bullet.velocity) * dt))
     explode(hit->entity);
 ```
 
@@ -2355,9 +2355,9 @@ void onSceneLoaded(Engine& engine, const std::string& path) override { /* ... */
 
 A running game is made of three layers:
 
-- **Game** (`game.json`, named by `project.json`'s `"game"`, or `engine.loadGame(path)` / `Engine::loadGame`): what the
+- **Game** (`game.json`, named by `project.json`'s `"game"`, or `engine.loadGameLayer(path)` / `Engine::loadGameLayer`): what the
   whole game keeps, such as the player, the camera, the HUD and the managers. It is loaded once, before the first scene,
-  and `loadScene` leaves it alone; `engine.unloadGame()` takes it away and `engine.gamePath()` says which file it is.
+  and `loadScene` leaves it alone; `engine.unloadGameLayer()` takes it away and `engine.gameLayerPath()` says which file it is.
 - **Scene**: the place. `loadScene` replaces it, with its areas (see Streaming). Its **Environment** (the Skybox, with
   the sky, fog and ambient light, and the sun) is the one used, not that of an area or of another scene open
   additively. Without a Skybox of its own, one the game created while running is used, else the Game layer's; the sky
@@ -2559,7 +2559,7 @@ Rml::DataModelHandle hudModel;
 
 void setup(Engine& engine) override {
     // Data models before the documents that use them
-    Rml::DataModelConstructor model = engine.getUIContext()->CreateDataModel("hud");
+    Rml::DataModelConstructor model = engine.uiContext()->CreateDataModel("hud");
     model.Bind("score", &hud.score);
     model.BindEventCallback("restart", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { /* ... */ });
     hudModel = model.GetModelHandle();

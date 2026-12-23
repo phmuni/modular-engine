@@ -72,8 +72,8 @@ glm::vec3 averagePatch(const Picture &pic, float x, float y, float radius = 0.02
 // above at an angle so the reflection of the box lands in the lower-middle of the screen.
 void buildMirrorBoxScene(Engine &engine, float floorRoughness = 0.05f, float floorMetallic = 1.0f) {
   engine.setWindowSize(640, 360);
-  engine.setState(Toggle::Bloom, false);
-  engine.setState(Toggle::Shadows, false);
+  engine.setToggle(Toggle::Bloom, false);
+  engine.setToggle(Toggle::Shadows, false);
   engine.setSkyColor(glm::vec3(0.02f, 0.03f, 0.05f));
 
   Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
@@ -416,8 +416,8 @@ TEST_CASE(ssr_ignores_unlit) {
   const std::string dir = testing::tempDir("ssr_unlit");
   steps.step(0, [&engine]() {
     engine.setWindowSize(640, 360);
-    engine.setState(Toggle::Bloom, false);
-    engine.setState(Toggle::Shadows, false);
+    engine.setToggle(Toggle::Bloom, false);
+    engine.setToggle(Toggle::Shadows, false);
     engine.setSkyColor(glm::vec3(0.02f, 0.02f, 0.04f));
 
     Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
@@ -450,8 +450,8 @@ TEST_CASE(ssr_on_water_and_glass) {
   auto water = std::make_shared<GameEntity>();
   steps.step(0, [&engine, water, noSsrShader]() {
     engine.setWindowSize(640, 360);
-    engine.setState(Toggle::Bloom, false);
-    engine.setState(Toggle::Shadows, false);
+    engine.setToggle(Toggle::Bloom, false);
+    engine.setToggle(Toggle::Shadows, false);
     engine.setSkyColor(glm::vec3(0.02f, 0.02f, 0.04f));
 
     Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
@@ -537,8 +537,8 @@ TEST_CASE(refraction_bends_what_is_behind) {
   auto pane = std::make_shared<GameEntity>();
   steps.step(0, [&engine, pane]() {
     engine.setWindowSize(640, 360);
-    engine.setState(Toggle::Bloom, false);
-    engine.setState(Toggle::Shadows, false);
+    engine.setToggle(Toggle::Bloom, false);
+    engine.setToggle(Toggle::Shadows, false);
     engine.setSkyColor(glm::vec3(0.02f, 0.02f, 0.03f));
 
     Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
@@ -630,8 +630,8 @@ TEST_CASE(refraction_keeps_the_reflection) {
   auto floor = std::make_shared<GameEntity>();
   steps.step(0, [&engine, floor]() {
     engine.setWindowSize(640, 360);
-    engine.setState(Toggle::Bloom, false);
-    engine.setState(Toggle::Shadows, false);
+    engine.setToggle(Toggle::Bloom, false);
+    engine.setToggle(Toggle::Shadows, false);
     engine.setSkyColor(glm::vec3(0.02f, 0.02f, 0.04f));
     setSceneSsr(engine, true);
 
@@ -673,7 +673,7 @@ TEST_CASE(refraction_keeps_the_reflection) {
 TEST_CASE(water_and_glass_examples_compile) {
   steps.step(0, [&engine]() {
     engine.setWindowSize(640, 360);
-    engine.setState(Toggle::Bloom, false);
+    engine.setToggle(Toggle::Bloom, false);
     engine.setSkyColor(glm::vec3(0.05f, 0.08f, 0.14f));
     Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
     camera.lookAt(glm::vec3(0.0f, 2.5f, 6.0f), glm::vec3(0.0f, 0.0f, 0.0f));
@@ -743,8 +743,8 @@ TEST_CASE(ssr_custom_shader_texture_limit) {
 
   steps.step(0, [&engine, texR, texG, texB, texW, shader4, shader5]() {
     engine.setWindowSize(640, 360);
-    engine.setState(Toggle::Bloom, false);
-    engine.setState(Toggle::Shadows, false);
+    engine.setToggle(Toggle::Bloom, false);
+    engine.setToggle(Toggle::Shadows, false);
     engine.setSkyColor(glm::vec3(0.0f));
     setSceneSsr(engine, true);
 
@@ -917,8 +917,8 @@ TEST_CASE(ssr_refraction_without_ssao_or_ssr_survives_resize) {
     engine.setWindowSize(320, 180);
     engine.setSsao(false);
     engine.setSsr(false);
-    engine.setState(Toggle::Bloom, false);
-    engine.setState(Toggle::Shadows, false);
+    engine.setToggle(Toggle::Bloom, false);
+    engine.setToggle(Toggle::Shadows, false);
     engine.setSkyColor(glm::vec3(0.1f, 0.2f, 0.3f));
 
     Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());

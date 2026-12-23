@@ -98,18 +98,17 @@ void LuaBindings::bindEngine() {
       e->destroy();
   });
   api.set_function("loadScene", [this](const std::string &path) { engine.loadScene(path); });
-  api.set_function("loadGame", [this](const std::string &path) { return engine.loadGame(path); });
-  api.set_function("unloadGame", [this]() { engine.unloadGame(); });
-  api.set_function("gamePath", [this]() { return engine.getGamePath(); });
-  // The file last loaded, "" before one was; engine.isLoadingScene() is true while a loadScene waits for its models
-  api.set_function("scenePath", [this]() { return engine.getScenePath(); });
+  api.set_function("loadGameLayer", [this](const std::string &path) { return engine.loadGameLayer(path); });
+  api.set_function("unloadGameLayer", [this]() { engine.unloadGameLayer(); });
+  api.set_function("gameLayerPath", [this]() { return engine.gameLayerPath(); });
   // Several scenes at once: loadSceneAdditive adds a file as a `script` area of the active scene (owned per
   // ScriptOwnership), unloadScene removes one (false if it is not open or the only one); loadedScenes lists
-  // the files in the order they were opened, activeScene is the one new entities and scenePath mean
+  // the files in the order they were opened, activeScene is the one new entities go to ("" before one was loaded);
+  // isLoadingScene is true while a loadScene waits for its models
   api.set_function("loadSceneAdditive", [this](const std::string &path) { ownership().loadSceneAdditive(path); });
   api.set_function("unloadScene", [this](const std::string &path) { return engine.unloadScene(path); });
   api.set_function("loadedScenes", [this]() { return sol::as_table(engine.loadedScenes()); });
-  api.set_function("activeScene", [this]() { return engine.getActiveScene(); });
+  api.set_function("activeScene", [this]() { return engine.activeScene(); });
   api.set_function("setActiveScene", [this](const std::string &path) { return engine.setActiveScene(path); });
   api.set_function("isLoadingScene", [this]() { return engine.isLoadingScene(); });
   api.set_function("isTeleporting", [this]() { return engine.isTeleporting(); });
@@ -384,9 +383,9 @@ void LuaBindings::bindEngine() {
     throw std::runtime_error("engine.setToggle: \"" + name + "\" is not a toggle (" + known + ")");
   };
   api.set_function("setToggle",
-                   [this, toggleNamed](const std::string &name, bool on) { engine.setState(toggleNamed(name), on); });
+                   [this, toggleNamed](const std::string &name, bool on) { engine.setToggle(toggleNamed(name), on); });
   api.set_function("isToggled",
-                   [this, toggleNamed](const std::string &name) { return engine.getState(toggleNamed(name)); });
+                   [this, toggleNamed](const std::string &name) { return engine.isToggled(toggleNamed(name)); });
   // The color the image is cleared to, behind the skybox panorama; kept in the scene (see Engine::setSkyColor)
   api.set_function("setSkyColor", [this](const glm::vec3 &color) { engine.setSkyColor(color); });
   api.set_function("skyColor", [this]() { return engine.skyColor(); });

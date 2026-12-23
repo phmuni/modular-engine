@@ -13,14 +13,14 @@ TEST_CASE(developer_tools_off_leave_only_the_stats_key_input) {
   auto release = [&engine](const char *name) { CHECK(engine.input().simulateKey(name, false)); };
   engine.input().bindToggleKey(SDL_SCANCODE_G, Toggle::Wireframe); // the game's own
   engine.input().bindToggleKey(SDL_SCANCODE_F3, Toggle::Bloom);    // a developer key the game took for itself
-  engine.setState(Toggle::Bloom, false);
+  engine.setToggle(Toggle::Bloom, false);
   // Nor can the game's code or scripts open the developer's panels
-  engine.setState(Toggle::ShowUI, true);
-  engine.setState(Toggle::UIDebugger, true);
-  engine.setState(Toggle::ShowProfiler, true);
-  CHECK(!engine.getState(Toggle::ShowUI));
-  CHECK(!engine.getState(Toggle::UIDebugger));
-  CHECK(!engine.getState(Toggle::ShowProfiler));
+  engine.setToggle(Toggle::ShowUI, true);
+  engine.setToggle(Toggle::UIDebugger, true);
+  engine.setToggle(Toggle::ShowProfiler, true);
+  CHECK(!engine.isToggled(Toggle::ShowUI));
+  CHECK(!engine.isToggled(Toggle::UIDebugger));
+  CHECK(!engine.isToggled(Toggle::ShowProfiler));
   steps.step(1, [key] {
     key("F2");
     key("F1");
@@ -28,10 +28,10 @@ TEST_CASE(developer_tools_off_leave_only_the_stats_key_input) {
     key("F5");
   });
   steps.step(2, [&engine, release] {
-    CHECK(!engine.getState(Toggle::ShowUI)); // no editor
-    CHECK(!engine.getState(Toggle::Wireframe));
-    CHECK(!engine.getState(Toggle::UIDebugger));
-    CHECK(engine.getState(Toggle::ShowStats));
+    CHECK(!engine.isToggled(Toggle::ShowUI)); // no editor
+    CHECK(!engine.isToggled(Toggle::Wireframe));
+    CHECK(!engine.isToggled(Toggle::UIDebugger));
+    CHECK(engine.isToggled(Toggle::ShowStats));
     for (const char *name : {"F2", "F1", "F9", "F5"})
       release(name);
   });
@@ -40,8 +40,8 @@ TEST_CASE(developer_tools_off_leave_only_the_stats_key_input) {
     key("F3");
   });
   steps.step(2, [&engine, release] {
-    CHECK(engine.getState(Toggle::Wireframe));
-    CHECK(engine.getState(Toggle::Bloom));
+    CHECK(engine.isToggled(Toggle::Wireframe));
+    CHECK(engine.isToggled(Toggle::Bloom));
     release("G");
     release("F3");
     Engine::setDeveloperTools(true);
@@ -49,7 +49,7 @@ TEST_CASE(developer_tools_off_leave_only_the_stats_key_input) {
   // On again, F2 opens the editor
   steps.step(1, [key] { key("F2"); });
   steps.step(2, [&engine, release] {
-    CHECK(engine.getState(Toggle::ShowUI));
+    CHECK(engine.isToggled(Toggle::ShowUI));
     release("F2");
   });
 }

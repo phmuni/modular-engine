@@ -1006,7 +1006,7 @@ bool SceneSerializer::writeFile(const std::string &path, json entities, const st
                                 const SceneWorld &world, const std::string &kind, bool isGameLayer) const {
   json scene;
   const std::string resolved = EngineConfig::resolveAsset(path);
-  // Preserve unknown top-level keys of the file being rewritten (and for game.json, keys loadGame ignores)
+  // Preserve unknown top-level keys of the file being rewritten (and for game.json, keys loadGameLayer ignores)
   if (std::filesystem::exists(resolved)) {
     std::ifstream existingFile(resolved);
     if (existingFile) {
@@ -1810,11 +1810,11 @@ bool SceneSerializer::loadAdditive(const std::string &path, std::optional<json> 
   return true;
 }
 
-bool SceneSerializer::loadGame(const std::string &path) {
+bool SceneSerializer::loadGameLayer(const std::string &path) {
   const std::optional<json> scene = readFile(path);
   if (!scene)
     return false;
-  unloadGame();
+  unloadGameLayer();
   const std::string key = sceneKey(path);
   mergeSceneLayers(*scene, key, true, true);
   const int id = m_entityManager.openGameScene(path, key);
@@ -1827,7 +1827,7 @@ bool SceneSerializer::loadGame(const std::string &path) {
   return true;
 }
 
-void SceneSerializer::unloadGame() {
+void SceneSerializer::unloadGameLayer() {
   const EntityManager::Scene *game = m_entityManager.gameScene();
   if (!game)
     return;

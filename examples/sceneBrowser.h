@@ -50,12 +50,12 @@ class SceneBrowser : public App {
   void openScene(Engine &engine, const std::string &path) {
     const std::string targetGame = projectGameFor(path);
     const std::string targetKey = SceneSerializer::sceneKey(targetGame);
-    const std::string currentKey = SceneSerializer::sceneKey(engine.getGamePath());
+    const std::string currentKey = SceneSerializer::sceneKey(engine.gameLayerPath());
     if (targetKey != currentKey) {
       if (targetGame.empty())
-        engine.unloadGame();
+        engine.unloadGameLayer();
       else
-        engine.loadGame(targetGame);
+        engine.loadGameLayer(targetGame);
     }
     engine.loadScene(path);
   }
@@ -106,8 +106,8 @@ public:
 
   void onSceneLoaded(Engine &engine, const std::string &path) override {
     // Plain scenes use the free camera; scenes with a Game layer (like Knight) keep their game camera
-    if (engine.getGamePath().empty())
-      engine.setState(Toggle::FreeCamera, true);
+    if (engine.gameLayerPath().empty())
+      engine.setToggle(Toggle::FreeCamera, true);
     std::string relative = EngineConfig::relativePath(EngineConfig::resolvePath(path));
     auto it = std::find(m_scenes.begin(), m_scenes.end(), relative);
     if (it != m_scenes.end())

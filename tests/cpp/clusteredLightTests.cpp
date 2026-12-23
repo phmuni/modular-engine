@@ -279,7 +279,7 @@ TEST_CASE(clustered_light_shadows_go_to_the_most_important) {
           slotOf[i] = caster.slot;
   };
   steps.step(0, [&engine, lights]() {
-    engine.setState(Toggle::Shadows, true);
+    engine.setToggle(Toggle::Shadows, true);
     makeFloor(engine);
     // Ten shadowed lights in a row, light 0 the nearest to the first camera
     for (int i = 0; i < 10; ++i)
@@ -321,7 +321,7 @@ TEST_CASE(clustered_light_shadows_go_to_the_most_important) {
 
 TEST_CASE(clustered_light_shadows_off_and_cube_array_size) {
   steps.step(0, [&engine]() {
-    engine.setState(Toggle::Shadows, false);
+    engine.setToggle(Toggle::Shadows, false);
     makeFloor(engine);
     for (int i = 0; i < 3; ++i)
       makeLight(engine, "Shadowed", glm::vec3(i * 3.0f, 2.0f, 0.0f),
@@ -331,7 +331,7 @@ TEST_CASE(clustered_light_shadows_off_and_cube_array_size) {
   steps.step(3, [&engine]() {
     CHECK(lightsOf(engine).pointShadows().empty());
     CHECK_EQ(lightsOf(engine).visibleLightCount(), 3);
-    engine.setState(Toggle::Shadows, true);
+    engine.setToggle(Toggle::Shadows, true);
   });
   steps.step(3, [&engine]() {
     CHECK_EQ(lightsOf(engine).pointShadows().size(), size_t(3));

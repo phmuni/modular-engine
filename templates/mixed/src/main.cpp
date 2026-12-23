@@ -105,8 +105,8 @@ public:
     // A C++ function for the scripts: game.lua calls celebrate() when every coin is picked up (the round is won)
     engine.scripts().lua()["celebrate"] = [this] { celebration = 1.5f; };
 
-    engine.setState(Toggle::FreeCamera, false); // the game drives the camera
-    engine.loadGame("game.json");
+    engine.setToggle(Toggle::FreeCamera, false); // the game drives the camera
+    engine.loadGameLayer("game.json");
     engine.loadScene(LEVEL); // its entities arrive in onSceneLoaded
   }
 

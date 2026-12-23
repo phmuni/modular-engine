@@ -41,15 +41,15 @@ MenuOptions named(const char *name) {
 // pause, freeCursor and blockInput each decide on their own, for a menu that is not the pause menu
 TEST_CASE(menu_options) {
   Engine *game = &engine;
-  game->setState(Toggle::CursorLock, true);
+  game->setToggle(Toggle::CursorLock, true);
   MenuOptions all = named("all");
   Menu *menu = &game->ui().menu(kMain, all); // opens it
   CHECK_EQ(menu->name(), std::string("all"));
   steps.step(2, [game, menu] {
     CHECK(menu->isOpen());
     CHECK_EQ(menu->documentPath(), std::string(kMain));
-    CHECK(game->getState(Toggle::Paused));
-    CHECK(!game->getState(Toggle::CursorLock)); // freed for the menu
+    CHECK(game->isToggled(Toggle::Paused));
+    CHECK(!game->isToggled(Toggle::CursorLock)); // freed for the menu
     CHECK(gameInputBlocked(*game));
     CHECK(documentShown(*game, "main_play"));
     CHECK(game->menus().showsCursor());
@@ -57,8 +57,8 @@ TEST_CASE(menu_options) {
   });
   steps.step(2, [game, menu] {
     CHECK(!menu->isOpen());
-    CHECK(!game->getState(Toggle::Paused));
-    CHECK(game->getState(Toggle::CursorLock)); // given back as it was
+    CHECK(!game->isToggled(Toggle::Paused));
+    CHECK(game->isToggled(Toggle::CursorLock)); // given back as it was
     CHECK(!gameInputBlocked(*game));
     CHECK(!documentShown(*game, "main_play"));
     // None of the three: the game goes on under it
@@ -71,8 +71,8 @@ TEST_CASE(menu_options) {
   });
   steps.step(2, [game, menu] {
     CHECK(menu->isOpen());
-    CHECK(!game->getState(Toggle::Paused));
-    CHECK(game->getState(Toggle::CursorLock));
+    CHECK(!game->isToggled(Toggle::Paused));
+    CHECK(game->isToggled(Toggle::CursorLock));
     CHECK(!gameInputBlocked(*game));
     CHECK(!game->menus().showsCursor());
     game->ui().menu(kMain, named("all")); // already open: still one opening
@@ -137,7 +137,7 @@ TEST_CASE(menu_actions_and_callbacks) {
 // in order
 TEST_CASE(menu_stack_and_back) {
   Engine *game = &engine;
-  game->setState(Toggle::CursorLock, true);
+  game->setToggle(Toggle::CursorLock, true);
   Menu *main = &game->ui().menu(kMain);
   steps.step(2, [game] {
     CHECK(documentShown(*game, "main_play"));
@@ -151,8 +151,8 @@ TEST_CASE(menu_stack_and_back) {
     CHECK(!documentShown(*game, "main_play")); // ...but out of sight
     CHECK(documentShown(*game, "options_screen"));
     CHECK_EQ(game->menus().topName(), std::string("menu_options"));
-    CHECK(game->getState(Toggle::Paused)); // the one below pauses; the one on top leaves it alone
-    click(*game, "options_action");        // no game script here: nothing to call, and no failure
+    CHECK(game->isToggled(Toggle::Paused)); // the one below pauses; the one on top leaves it alone
+    click(*game, "options_action");         // no game script here: nothing to call, and no failure
   });
   steps.step(2, [game] {
     click(*game, "options_back"); // back() on the first screen closes it
@@ -164,8 +164,8 @@ TEST_CASE(menu_stack_and_back) {
     CHECK(documentShown(*game, "main_play")); // shown again
     CHECK(!documentShown(*game, "options_screen"));
     CHECK_EQ(game->menus().topName(), std::string("menu_main"));
-    CHECK(game->getState(Toggle::Paused));
-    CHECK(!game->getState(Toggle::CursorLock));
+    CHECK(game->isToggled(Toggle::Paused));
+    CHECK(!game->isToggled(Toggle::CursorLock));
     click(*game, "main_options");
   });
   steps.step(2, [game, main] {
@@ -177,8 +177,8 @@ TEST_CASE(menu_stack_and_back) {
     CHECK(!game->menus().anyOpen());
   });
   steps.step(2, [game] {
-    CHECK(!game->getState(Toggle::Paused));
-    CHECK(game->getState(Toggle::CursorLock));
+    CHECK(!game->isToggled(Toggle::Paused));
+    CHECK(game->isToggled(Toggle::CursorLock));
     CHECK(!gameInputBlocked(*game));
   });
 }
@@ -258,7 +258,7 @@ TEST_CASE(loading_screen_during_a_load) {
   CHECK(!screen->isShown());
   CHECK(!documentShown(*game, "loading_percent"));
   auto percent = [game]() {
-    game->getUIContext()->Update(); // the data model writes its change into the document
+    game->uiContext()->Update(); // the data model writes its change into the document
     Rml::Element *text = element(*game, "loading_percent");
     return text ? text->GetInnerRML() : std::string("none");
   };

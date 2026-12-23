@@ -15,7 +15,7 @@ namespace testing::ui {
 
 // The element with this id in any document of the UI context, or null
 inline Rml::Element *element(Engine &engine, const char *id) {
-  Rml::Context *context = engine.getUIContext();
+  Rml::Context *context = engine.uiContext();
   if (!context)
     return nullptr;
   for (int i = 0; i < context->GetNumDocuments(); ++i)

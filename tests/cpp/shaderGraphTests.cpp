@@ -276,7 +276,7 @@ TEST_CASE(shader_graph_links_and_file) {
 // A material using a graph file draws what the graph says; the editor's preview text replaces it until it ends
 TEST_CASE(shader_graph_file_draws_and_previews_live) {
   engine.setSsao(false);
-  engine.setState(Toggle::Shadows, false);
+  engine.setToggle(Toggle::Shadows, false);
   Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
   camera.lookAt(glm::vec3(0.0f, 0.0f, 3.0f), glm::vec3(0.0f));
 
@@ -335,7 +335,7 @@ TEST_CASE(shader_graph_window_edits_live_and_saves) {
   writeFile(disk, shaderGraphToJson(colorGraph(glm::vec4(1, 0, 0, 1))));
 
   engine.setSsao(false);
-  engine.setState(Toggle::Shadows, false);
+  engine.setToggle(Toggle::Shadows, false);
   engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(0.0f, 0.0f, 3.0f), glm::vec3(0.0f));
   const std::string square = tempFile("window_square.obj");
   writeFile(square, "v -2 -2 0\nv 2 -2 0\nv 2 2 0\nv -2 2 0\nvn 0 0 1\nf 1//1 2//1 3//1\nf 1//1 3//1 4//1\n");

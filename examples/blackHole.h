@@ -134,7 +134,7 @@ class BlackHole : public App {
     distance = glm::clamp(distance, 12.0f, 40.0f);
     azimuth += orbitSpeed * deltaTime;
 
-    Camera *camera = engine.getActiveCamera();
+    Camera *camera = engine.activeCamera();
     if (!camera)
       return;
 
@@ -157,8 +157,8 @@ class BlackHole : public App {
 
 public:
   void setup(Engine &engine) override {
-    engine.setState(Toggle::FreeCamera, false);
-    engine.setState(Toggle::CursorLock, false);
+    engine.setToggle(Toggle::FreeCamera, false);
+    engine.setToggle(Toggle::CursorLock, false);
 
     createWorld(engine);
   }
@@ -172,12 +172,12 @@ public:
   // A loaded scene brings its own camera; stop orbiting it around this example's target
   void onSceneLoaded(Engine &engine, const std::string &) override {
     sceneReplaced = true;
-    engine.setState(Toggle::FreeCamera, true);
+    engine.setToggle(Toggle::FreeCamera, true);
   }
 
   void update(Engine &engine, float deltaTime) override {
     // The orbit steps aside while the free camera is on (Settings), and picks up again when it is turned off
-    if (!sceneReplaced && !engine.getState(Toggle::FreeCamera))
+    if (!sceneReplaced && !engine.isToggled(Toggle::FreeCamera))
       updateCamera(engine, deltaTime);
   }
 

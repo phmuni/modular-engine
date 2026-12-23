@@ -8,9 +8,9 @@
 #include "systems/app/cameraSystem.h"
 
 void GameCamera::lookAt(const glm::vec3 &from, const glm::vec3 &target, std::optional<glm::vec3> up) {
-  if (m_engine.getState(Toggle::FreeCamera))
+  if (m_engine.isToggled(Toggle::FreeCamera))
     return;
-  if (Camera *active = m_engine.getActiveCamera()) {
+  if (Camera *active = m_engine.activeCamera()) {
     glm::vec3 upDirection = active->worldUp;
     if (up) {
       // Whatever is along the view is no use as an up: keep the part across it, or the world's when nothing is left
@@ -81,17 +81,17 @@ bool GameCamera::isFollowing() const {
 }
 
 glm::vec3 GameCamera::position() const {
-  const Camera *active = m_engine.getActiveCamera();
+  const Camera *active = m_engine.activeCamera();
   return active ? active->position : glm::vec3(0.0f);
 }
 
 glm::vec3 GameCamera::forward() const {
-  const Camera *active = m_engine.getActiveCamera();
+  const Camera *active = m_engine.activeCamera();
   return active ? active->front : glm::vec3(0.0f, 0.0f, -1.0f);
 }
 
 glm::vec3 GameCamera::up() const {
-  const Camera *active = m_engine.getActiveCamera();
+  const Camera *active = m_engine.activeCamera();
   return active ? glm::normalize(active->up) : glm::vec3(0.0f, 1.0f, 0.0f);
 }
 
@@ -102,32 +102,32 @@ void GameCamera::shake(float degrees, float seconds, float frequency) {
 void GameCamera::stopShake() { m_engine.getSystemManager().getSystem<CameraSystem>().stopShakes(); }
 
 float GameCamera::fov() const {
-  const Camera *active = m_engine.getActiveCamera();
+  const Camera *active = m_engine.activeCamera();
   return active ? active->fov : 90.0f;
 }
 
 void GameCamera::setFov(float degrees) {
-  if (Camera *active = m_engine.getActiveCamera(); active && degrees > 1.0f && degrees < 179.0f)
+  if (Camera *active = m_engine.activeCamera(); active && degrees > 1.0f && degrees < 179.0f)
     active->fov = degrees;
 }
 
 float GameCamera::viewDistance() const {
-  const Camera *active = m_engine.getActiveCamera();
+  const Camera *active = m_engine.activeCamera();
   return active ? active->viewDistance : 100.0f;
 }
 
 void GameCamera::setViewDistance(float distance) {
-  if (Camera *active = m_engine.getActiveCamera(); active && distance >= 1.0f && distance <= 20000.0f)
+  if (Camera *active = m_engine.activeCamera(); active && distance >= 1.0f && distance <= 20000.0f)
     active->viewDistance = distance;
 }
 
 float GameCamera::shadowDistance() const {
-  const Camera *active = m_engine.getActiveCamera();
+  const Camera *active = m_engine.activeCamera();
   return active ? active->shadowDistance : 80.0f;
 }
 
 void GameCamera::setShadowDistance(float distance) {
-  if (Camera *active = m_engine.getActiveCamera(); active && distance >= 1.0f && distance <= 2000.0f)
+  if (Camera *active = m_engine.activeCamera(); active && distance >= 1.0f && distance <= 2000.0f)
     active->shadowDistance = distance;
 }
 

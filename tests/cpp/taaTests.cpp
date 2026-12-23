@@ -32,8 +32,8 @@ GameEntity ballScene(Engine &engine) {
   engine.setWindowSize(640, 360);
   engine.setMsaa(0);
   engine.setSsao(false);
-  engine.setState(Toggle::Shadows, false);
-  engine.setState(Toggle::Bloom, false);
+  engine.setToggle(Toggle::Shadows, false);
+  engine.setToggle(Toggle::Bloom, false);
   look(engine, glm::vec3(0.0f));
   return engine.create("Ball", Desc("models/sphere/sphere.obj").at(0, 0, -8));
 }
@@ -219,8 +219,8 @@ TEST_CASE(taa_with_the_other_options) {
   });
   steps.step(2, [&engine]() { engine.setTaa(true); });
   steps.step(3, [&engine]() {
-    engine.setState(Toggle::Wireframe, true);
-    engine.setState(Toggle::GammaCorrect, false);
+    engine.setToggle(Toggle::Wireframe, true);
+    engine.setToggle(Toggle::GammaCorrect, false);
   });
   steps.step(3, [&engine]() {
     CHECK(engine.taa());
@@ -265,8 +265,8 @@ TEST_CASE(taa_follows_what_vertex_moves) {
     engine.setWindowSize(640, 360);
     engine.setMsaa(0);
     engine.setSsao(false);
-    engine.setState(Toggle::Shadows, false);
-    engine.setState(Toggle::Bloom, false);
+    engine.setToggle(Toggle::Shadows, false);
+    engine.setToggle(Toggle::Bloom, false);
     look(engine, glm::vec3(0.0f));
     engine.setTaa(true);
     GameEntity quad = engine.create("Quad", Desc("box").at(0, 0, -8).size(1.0f, 1.0f, 0.1f));
@@ -288,8 +288,8 @@ TEST_CASE(taa_vertex_motion_leaves_no_trail) {
     engine.setWindowSize(640, 360);
     engine.setMsaa(0);
     engine.setSsao(false);
-    engine.setState(Toggle::Shadows, false);
-    engine.setState(Toggle::Bloom, false);
+    engine.setToggle(Toggle::Shadows, false);
+    engine.setToggle(Toggle::Bloom, false);
     look(engine, glm::vec3(0.0f));
     GameEntity quad = engine.create("Quad", Desc("box").at(0, 0, -8).size(1.0f, 1.0f, 0.1f));
     quad.setShader(file);
@@ -314,8 +314,8 @@ TEST_CASE(taa_vertex_motion_compile_failure_falls_back) {
     engine.setWindowSize(640, 360);
     engine.setMsaa(0);
     engine.setSsao(false);
-    engine.setState(Toggle::Shadows, false);
-    engine.setState(Toggle::Bloom, false);
+    engine.setToggle(Toggle::Shadows, false);
+    engine.setToggle(Toggle::Bloom, false);
     look(engine, glm::vec3(0.0f));
     engine.setTaa(true);
     GameEntity quad = engine.create("Quad", Desc("box").at(0, 0, -8).size(1.5f, 1.5f, 0.1f));
@@ -354,8 +354,8 @@ TEST_CASE(taa_uncovered_background_has_no_ghost) {
     engine.setWindowSize(640, 360);
     engine.setMsaa(0);
     engine.setSsao(false);
-    engine.setState(Toggle::Shadows, false);
-    engine.setState(Toggle::Bloom, false);
+    engine.setToggle(Toggle::Shadows, false);
+    engine.setToggle(Toggle::Bloom, false);
     engine.setAmbient(glm::vec3(1.0f), 1.0f);
     look(engine, glm::vec3(0.0f));
     GameEntity wall = engine.create("Wall", Desc("box").at(0, 0, -12).size(24.0f, 14.0f, 0.2f));
@@ -455,8 +455,8 @@ TEST_CASE(taau_is_sharper_than_fsr_at_the_same_scale) {
     engine.setWindowSize(640, 360);
     engine.setMsaa(0);
     engine.setSsao(false);
-    engine.setState(Toggle::Shadows, false);
-    engine.setState(Toggle::Bloom, false);
+    engine.setToggle(Toggle::Shadows, false);
+    engine.setToggle(Toggle::Bloom, false);
     engine.setAmbient(glm::vec3(1.0f), 1.0f);
     look(engine, glm::vec3(0.0f));
     GameEntity plane = engine.create("Plane", Desc("box").at(0, 0, -10).size(12.0f, 7.0f, 0.2f));
@@ -555,7 +555,7 @@ TEST_CASE(taau_with_the_other_options) {
     ballScene(engine);
     engine.setRenderScale(0.67f);
     engine.setTaa(true);
-    engine.setState(Toggle::Bloom, true);
+    engine.setToggle(Toggle::Bloom, true);
     engine.setSsr(true);
     engine.setSkyColor(glm::vec3(0.05f));
     Skybox &sky = engine.get<Skybox>(engine.find("Sky").id());

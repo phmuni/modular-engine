@@ -75,7 +75,7 @@ TEST_CASE(scene_explorer_draws_every_kind_of_row_in_its_place) {
                      named("Table") + R"(,{"name":"Cup","components":{"Transform":{},"Parent":{"parent":5}}}])");
 
   auto &editor = engine.getSystemManager().getSystem<EditorUISystem>();
-  CHECK(engine.loadGame(game));
+  CHECK(engine.loadGameLayer(game));
   engine.loadScene(level);
   steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("AreaProp") != -1; },
               "the level and its area to load", 300);

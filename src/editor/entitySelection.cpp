@@ -98,7 +98,7 @@ void EditorUISystem::focusEntity(Engine &engine, SystemManager &systemManager, C
                                  Entity entity) {
   if (!engine.isFrozen()) // while the game runs, the camera is the game's
     return;
-  Camera *cam = engine.getActiveCamera();
+  Camera *cam = engine.activeCamera();
   if (!cam || entity == -1 || !engine.getEntityManager().isAlive(entity))
     return;
   glm::vec3 target(0.0f);
@@ -377,7 +377,7 @@ void EditorUISystem::handleClickSelection(Engine &engine, SystemManager &systemM
     return;
   if (m_gizmo.takesPress())
     return; // the click grabs the gizmo or a resize handle
-  if (const Rml::Context *gameUI = engine.getUIContext(); gameUI && gameUI->IsMouseInteracting())
+  if (const Rml::Context *gameUI = engine.uiContext(); gameUI && gameUI->IsMouseInteracting())
     return; // a button of the game's UI (a pause menu over the scene) is not a pick of what is behind it
   const glm::vec2 mouse(io.MousePos.x, io.MousePos.y);
   auto hit = engine.pickModel(viewMouse());

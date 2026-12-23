@@ -1032,7 +1032,7 @@ function engine.create(name, options) end
 function engine.destroy(entity) end
 
 ---Loads a scene file, replacing the current place (the active scene, its areas, and runtime entities).
----The Game layer (loaded with engine.loadGame or project.json's "game") survives the switch.
+---The Game layer (loaded with engine.loadGameLayer or project.json's "game") survives the switch.
 ---@param path string Relative to assets/
 function engine.loadScene(path) end
 
@@ -1041,18 +1041,18 @@ function engine.loadScene(path) end
 ---Passing "" unloads the Game layer. Returns false if the file could not be read.
 ---@param path string Relative to assets/
 ---@return boolean
-function engine.loadGame(path) end
+function engine.loadGameLayer(path) end
 
 ---Unloads the Game layer and destroys its entities.
-function engine.unloadGame() end
+function engine.unloadGameLayer() end
 
 ---The loaded Game layer file path, or "" if none is loaded.
 ---@return string
-function engine.gamePath() end
+function engine.gameLayerPath() end
 
 ---The active scene's file (the last one loaded with loadScene, until engine.setActiveScene picks another), "" before one was.
 ---@return string
-function engine.scenePath() end
+function engine.activeScene() end
 
 ---Opens one more scene file next to the ones that are open, keeping their entities (several scenes at once, each entity
 ---in one of them). Like engine.loadScene it reads the models first (engine.isLoadingScene is true meanwhile) and makes
@@ -1077,10 +1077,6 @@ function engine.unloadScene(path) end
 ---The open scenes' files, in the order they were opened.
 ---@return string[]
 function engine.loadedScenes() end
-
----The active scene: the file engine.scenePath returns.
----@return string
-function engine.activeScene() end
 
 ---Makes an open scene the active one.
 ---@param path string The file as it was opened

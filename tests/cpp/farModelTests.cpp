@@ -185,7 +185,7 @@ TEST_CASE(far_model_takes_the_place_of_many) {
   engine.setSsao(false);
   engine.setSsr(false);
   engine.setImpostors(false);
-  engine.setState(Toggle::Shadows, false);
+  engine.setToggle(Toggle::Shadows, false);
   engine.entities()
       .create("Sun")
       .withTransform(glm::vec3(0.0f))

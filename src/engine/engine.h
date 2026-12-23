@@ -484,17 +484,17 @@ public:
   }
   // The nearest Collision box along a ray, within maxDistance, on the layers in `layerMask` (all by default); see
   // CollisionSystem::raycast
-  std::optional<RayHit> raycast(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance,
-                                const std::function<bool(Entity)> &accept = nullptr,
-                                uint32_t layerMask = CollisionLayers::kAllLayers);
+  std::optional<RayHit> raycastBoxes(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance,
+                                     const std::function<bool(Entity)> &accept = nullptr,
+                                     uint32_t layerMask = CollisionLayers::kAllLayers);
   // The same with options: the layers and entities to ignore (`characters` is for physics queries, and does nothing
   // here)
-  std::optional<RayHit> raycast(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance,
-                                const QueryOptions &options);
+  std::optional<RayHit> raycastBoxes(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance,
+                                     const QueryOptions &options);
   // Only entities that have component T, e.g. raycast<Enemy>(muzzle, forward, 100.0f)
   template <typename T>
-  std::optional<RayHit> raycast(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance) {
-    return raycast(origin, direction, maxDistance, [this](Entity entity) { return has<T>(entity); });
+  std::optional<RayHit> raycastBoxes(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance) {
+    return raycastBoxes(origin, direction, maxDistance, [this](Entity entity) { return has<T>(entity); });
   }
   // Whether `viewer` sees `target` (see GameEntity::canSee, which is how a game asks)
   bool canSee(Entity viewer, Entity target, const SightOptions &options = {});
@@ -551,7 +551,7 @@ public:
   Entity createCameraEntity(std::string_view name, glm::vec3 position, float yaw = 0.0f, float pitch = 0.0f,
                             float fov = 90.0f, bool isActive = true);
   // The camera the scene renders from, or null; set it with Camera::lookAt, or its yaw/pitch then Camera::updateFront
-  Camera *getActiveCamera();
+  Camera *activeCamera();
 
   // Keyboard and mouse: isKeyDown while held, wasKeyPressed on the frame it went down, mouse buttons and position
   InputSystem &input();
@@ -579,8 +579,8 @@ public:
   Entity createLightEntity(std::string_view name, glm::vec3 position, glm::vec3 direction, glm::vec3 color,
                            LightType type, float intensity, float cutOff, float outerCutOff);
 
-  void setState(Toggle toggle, bool value);
-  bool getState(Toggle toggle);
+  void setToggle(Toggle toggle, bool value);
+  bool isToggled(Toggle toggle);
 
   // Audio (WAV, MP3, FLAC). Effects pause with the game (the pause menu, the editor's freeze) and follow the time
   // scale. Music pauses with them too (setMusicPausesWithGame(false) keeps it playing through the pause menu) and
@@ -633,7 +633,7 @@ public:
   // Several scene files can be open at once (additive scenes, as in Unity). Every entity a scene file made, and every
   // one the editor makes, belongs to exactly one open scene; the entities the game creates belong to none (they are
   // not saved). One open scene is the active one: new editor entities (add, duplicate, paste, drop, prefab) go to it,
-  // and getScenePath/saveScene mean it. A child is always in its parent's scene: parenting an entity under one of
+  // and activeScene/saveScene mean it. A child is always in its parent's scene: parenting an entity under one of
   // another scene moves it (with what is below it) there. Entities of different scenes find each other by name
   // (findEntity), not by file-local links: a parent or a prefab link never crosses scenes.
   //
@@ -667,16 +667,15 @@ public:
   // only one. Clears the undo history.
   bool unloadScene(std::string_view path);
   // The open scenes' files in the order they were opened (an untitled scene, with no file yet, is ""), and the
-  // active one's. getScenePath is the same as getActiveScene.
+  // active one's. activeScene is the same as activeScene.
   std::vector<std::string> loadedScenes() const;
-  const std::string &getActiveScene() const { return getScenePath(); }
   // False if that file is not open
   bool setActiveScene(std::string_view path);
   // Loads the Game layer file (player, camera, HUD, managers) into the dedicated Game slot: loaded once before the
   // first scene, survives loadScene, and is reset by editor Stop like everything else. Empty path unloads it.
-  bool loadGame(std::string_view path);
-  void unloadGame();
-  const std::string &getGamePath() const;
+  bool loadGameLayer(std::string_view path);
+  void unloadGameLayer();
+  const std::string &gameLayerPath() const;
   // Loads or unloads an area of the active scene (used for `script` areas: streaming.load / streaming.unload).
   bool loadArea(std::string_view scene);
   bool unloadArea(std::string_view scene);
@@ -756,7 +755,7 @@ public:
   // neither is counted.
   float sceneLoadProgress();
   // The active scene's file, as it was loaded or saved; empty for a scene with no file yet and before any
-  const std::string &getScenePath() const;
+  const std::string &activeScene() const;
   // Lets scene files hold game components: include "systems/scene/sceneSerializer.h" and call registerComponent<T>(key)
   // on it. Kept out of this header, so files that include the engine do not compile the JSON library.
   SceneSerializer &getSceneSerializer();
@@ -833,7 +832,7 @@ public:
   Entity instantiate(std::string_view path, glm::vec3 position = glm::vec3(0.0f), glm::vec3 rotation = glm::vec3(0.0f));
 
   // Game UI (RmlUi). Create data models on the context before loading the documents that bind to them.
-  Rml::Context *getUIContext();
+  Rml::Context *uiContext();
   // Loads an RML document (relative to bin/ like models) and shows it unless `show` is false
   Rml::ElementDocument *loadUIDocument(std::string_view path, bool show = true);
   // Inter, Keep Round (bold) and LatoLatin are loaded by default; fonts are used by the family name inside the file

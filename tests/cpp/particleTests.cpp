@@ -472,12 +472,12 @@ TEST_CASE(particles_stand_still_while_paused) {
   steps.step(5, [=, &emitter] {
     CHECK(count(emitter) > *mark);
     CHECK(emitter.particles.front().position != *where);
-    game->setState(Toggle::Paused, true);
+    game->setToggle(Toggle::Paused, true);
   });
   steps.step(2, note);
   steps.step(10, [=] {
     same();
-    game->setState(Toggle::Paused, false);
+    game->setToggle(Toggle::Paused, false);
   });
   steps.step(5, [=, &emitter] { CHECK(count(emitter) > *mark); });
 }

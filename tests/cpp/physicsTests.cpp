@@ -108,7 +108,7 @@ TEST_CASE(collision_boxes) {
   CHECK_EQ(pairs.size(), size_t(1)); // each overlapping pair once
 
   // A ray hits the nearest box
-  const auto hit = engine.raycast(glm::vec3(10, 0, 5), glm::vec3(0, 0, -1), 20.0f);
+  const auto hit = engine.raycastBoxes(glm::vec3(10, 0, 5), glm::vec3(0, 0, -1), 20.0f);
   CHECK(hit.has_value());
   if (hit)
     CHECK_EQ(hit->entity, distant.id());

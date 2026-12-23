@@ -74,7 +74,7 @@ TEST_CASE(ssao_and_gtao_darken_corners_only) {
   CHECK(!aoMethodFromName("hbao"));
   steps.step(0, [&engine]() {
     engine.setWindowSize(640, 360);
-    engine.setState(Toggle::Bloom, false);
+    engine.setToggle(Toggle::Bloom, false);
     Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
     camera.lookAt(glm::vec3(0.0f, 4.0f, 6.0f), glm::vec3(0.0f, 0.5f, 0.0f));
     camera.fov = 60.0f;
@@ -131,7 +131,7 @@ TEST_CASE(ssao_from_a_depth_of_its_own_size) {
   const std::string dir = testing::tempDir("ssao_size");
   steps.step(0, [&engine]() {
     engine.setWindowSize(641, 361); // odd, so that half of it is not exact
-    engine.setState(Toggle::Bloom, false);
+    engine.setToggle(Toggle::Bloom, false);
     engine.setMsaa(0);
     Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
     camera.lookAt(glm::vec3(0.0f, 2.0f, 6.0f), glm::vec3(0.0f, 1.0f, 0.0f));

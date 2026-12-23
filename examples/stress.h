@@ -45,8 +45,8 @@ class Stress : public App {
 
 public:
   void setup(Engine &engine) override {
-    engine.setState(Toggle::FreeCamera, false);
-    engine.setState(Toggle::CursorLock, false);
+    engine.setToggle(Toggle::FreeCamera, false);
+    engine.setToggle(Toggle::CursorLock, false);
     createWorld(engine);
   }
 

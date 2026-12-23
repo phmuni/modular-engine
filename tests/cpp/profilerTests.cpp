@@ -260,7 +260,7 @@ TEST_CASE(profiler_engine_frames_have_the_stages_and_the_main_gpu_passes) {
 
 TEST_CASE(profiler_panel_toggle_turns_recording_on_without_the_api) {
   CHECK(!engine.isProfiling());
-  engine.setState(Toggle::ShowStats, true); // the F5 overlay records too
+  engine.setToggle(Toggle::ShowStats, true); // the F5 overlay records too
   steps.step(4, []() {});
   steps.step(1, [&engine]() {
     const std::vector<ProfileEntry> rows = engine.profile();

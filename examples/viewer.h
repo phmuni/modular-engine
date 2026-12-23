@@ -41,7 +41,7 @@ class Viewer : public App {
     distance = glm::clamp(distance, m_radius * 0.2f, m_radius * 20.0f);
     azimuth += orbitSpeed * deltaTime;
 
-    Camera *camera = engine.getActiveCamera();
+    Camera *camera = engine.activeCamera();
     if (!camera)
       return;
 
@@ -92,8 +92,8 @@ public:
   }
 
   void setup(Engine &engine) override {
-    engine.setState(Toggle::FreeCamera, false);
-    engine.setState(Toggle::CursorLock, false);
+    engine.setToggle(Toggle::FreeCamera, false);
+    engine.setToggle(Toggle::CursorLock, false);
     createWorld(engine);
   }
 
@@ -106,7 +106,7 @@ public:
   // A loaded scene brings its own camera; stop orbiting it around this example's target
   void onSceneLoaded(Engine &engine, const std::string &) override {
     sceneReplaced = true;
-    engine.setState(Toggle::FreeCamera, true);
+    engine.setToggle(Toggle::FreeCamera, true);
   }
 
   void update(Engine &engine, float deltaTime) override {
@@ -114,7 +114,7 @@ public:
       if (engine.input().wasKeyPressed(static_cast<SDL_Scancode>(SDL_SCANCODE_1 + i)))
         engine.playAnimation(m_model, m_clips[i], 0.3f);
     // The orbit steps aside while the free camera is on (Settings), and picks up again when it is turned off
-    if (!sceneReplaced && !engine.getState(Toggle::FreeCamera))
+    if (!sceneReplaced && !engine.isToggled(Toggle::FreeCamera))
       updateCamera(engine, deltaTime);
   }
 

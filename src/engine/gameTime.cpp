@@ -10,9 +10,9 @@ float GameTime::scale() const { return m_engine.getSystemManager().getSystem<Tim
 
 void GameTime::setScale(float scale) { m_engine.getSystemManager().getSystem<TimeSystem>().setTimeScale(scale); }
 
-bool GameTime::isPaused() const { return m_engine.getState(Toggle::Paused); }
+bool GameTime::isPaused() const { return m_engine.isToggled(Toggle::Paused); }
 
-void GameTime::setPaused(bool paused) { m_engine.setState(Toggle::Paused, paused); }
+void GameTime::setPaused(bool paused) { m_engine.setToggle(Toggle::Paused, paused); }
 
 int GameTime::after(float seconds, std::function<void()> action, Entity owner) {
   m_timers.push_back({m_nextId, std::max(seconds, 0.0f), 0.0f, std::move(action), owner});

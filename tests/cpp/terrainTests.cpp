@@ -431,7 +431,7 @@ TEST_CASE(terrain_is_drawn) {
 // Seen from far up, the same ground takes far fewer triangles; and none when it is behind
 TEST_CASE(terrain_detail_goes_with_the_distance) {
   engine.setSsao(false);
-  engine.setState(Toggle::Shadows, false);
+  engine.setToggle(Toggle::Shadows, false);
   const Entity entity = engine.createTerrain("Ground", glm::vec3(0.0f), 1024.0f, 80.0f, 1025);
   addHill(ground(engine, entity), 30.0f);
   auto near = std::make_shared<int>(0);

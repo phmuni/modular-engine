@@ -148,7 +148,7 @@ void SceneDialogs::save(Engine &engine) {
   if (engine.isTesting())
     return;
   forgetParent();
-  const std::string active = engine.getScenePath();
+  const std::string active = engine.activeScene();
   // The other scenes with changes first; the active one is always written
   for (const std::string &scene : engine.dirtyScenes()) {
     if (scene.empty() || scene == active)
@@ -196,7 +196,7 @@ bool SceneDialogs::duplicate(Engine &engine, const std::string &name, std::strin
   const std::string file = sceneFiles::fileName(name, error);
   if (file.empty())
     return false;
-  const std::string current = engine.getScenePath();
+  const std::string current = engine.activeScene();
   const std::string path = current.substr(0, current.size() - sceneFiles::displayName(current).size()) + file;
   if (std::error_code ignored; std::filesystem::exists(EngineConfig::resolveAsset(path), ignored))
     return fail(file + " already exists");
@@ -204,7 +204,7 @@ bool SceneDialogs::duplicate(Engine &engine, const std::string &name, std::strin
   const std::filesystem::path folder = std::filesystem::path(EngineConfig::resolveAsset(current)).parent_path();
   if (!engine.saveScene(EngineConfig::relativePath((folder / file).string())))
     return fail("Could not write " + file);
-  remember(engine.getScenePath());
+  remember(engine.activeScene());
   m_assets.refresh();
   return true;
 }
@@ -314,10 +314,10 @@ void SceneDialogs::deleteArea(Engine &engine, const std::string &scene) {
 void SceneDialogs::askSaveAsOrCopy(Engine &engine) {
   if (engine.isTesting())
     return;
-  if (engine.getScenePath().empty())
+  if (engine.activeScene().empty())
     askSaveAs();
   else
-    askDuplicate(engine.getScenePath());
+    askDuplicate(engine.activeScene());
 }
 
 void SceneDialogs::deleteRequestedArea(Engine &engine) {
@@ -347,7 +347,7 @@ void SceneDialogs::drawOpen(Engine &engine) {
     return;
   // Every scene of the assets, in any "scenes" folder (a game's own too, as games/knight/scenes), as the Assets panel
   // sorts them; areas open through their scene, so they are left out
-  const std::string current = SceneSerializer::sceneKey(engine.getScenePath());
+  const std::string current = SceneSerializer::sceneKey(engine.activeScene());
   if (ImGui::IsWindowAppearing()) { // read once as it opens: each file is looked into for its kind
     m_openFiles.clear();
     for (const std::string &file : AssetBrowser::listFiles(AssetBrowser::Kind::Scene)) {
@@ -438,7 +438,7 @@ void SceneDialogs::drawUnsavedQuestion(Engine &engine) {
   else
     ImGui::TextDisabled("Open %s anyway?", m_pending.path.c_str());
   // The active scene with no file yet is named by Save As; an unload of one has no file to save to
-  const bool activeUntitled = !isUnload && engine.getScenePath().empty() && engine.isSceneDirty("");
+  const bool activeUntitled = !isUnload && engine.activeScene().empty() && engine.isSceneDirty("");
   const char *saveLabel = isNew ? "Save and start new" : isUnload ? "Save and unload" : "Save and open";
   ImGui::BeginDisabled(isUnload && m_pending.path.empty());
   if (ImGui::Button(saveLabel)) {
@@ -506,7 +506,7 @@ void SceneDialogs::drawQuit(Engine &engine) {
   const bool onlyScenesAndMaterials = std::none_of(items.begin(), items.end(), [](const std::string &item) {
     return item.rfind("Ragdoll ", 0) == 0 || item.rfind("Animator ", 0) == 0 || item.rfind("Shader graph ", 0) == 0;
   });
-  const bool untitled = engine.isSceneDirty("") && engine.getScenePath().empty();
+  const bool untitled = engine.isSceneDirty("") && engine.activeScene().empty();
   auto quit = [&]() {
     m_quitPrompt = false;
     m_quitConfirmed = true;
@@ -545,7 +545,7 @@ void SceneDialogs::drawSaveAs(Engine &engine) {
     if (!engine.isTesting()) {
       // Starts from the current name, so Save As on a saved scene makes a copy under another one
       const std::string stem =
-          engine.getScenePath().empty() ? std::string() : std::filesystem::path(engine.getScenePath()).stem().string();
+          engine.activeScene().empty() ? std::string() : std::filesystem::path(engine.activeScene()).stem().string();
       setName(m_saveAs.name, sizeof(m_saveAs.name), stem);
       m_saveAs.overwrite.clear();
       m_saveAs.error.clear();

@@ -19,7 +19,7 @@ namespace {
 void darkScene(Engine &engine) {
   engine.setWindowSize(640, 360);
   engine.setSsao(false);
-  engine.setState(Toggle::Bloom, false);
+  engine.setToggle(Toggle::Bloom, false);
   engine.setSkyColor(glm::vec3(0.0f));
   engine.setAmbient(glm::vec3(1.0f), 0.0f);
   Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());

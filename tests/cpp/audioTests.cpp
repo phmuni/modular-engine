@@ -146,8 +146,8 @@ TEST_CASE(audio_effects_pause_with_toggle) {
   CHECK(watch->handle != 0);
   Engine *game = &engine;
   checkPausing(
-      engine, steps, watch, true, [game] { game->setState(Toggle::Paused, true); },
-      [game] { game->setState(Toggle::Paused, false); });
+      engine, steps, watch, true, [game] { game->setToggle(Toggle::Paused, true); },
+      [game] { game->setToggle(Toggle::Paused, false); });
   steps.step(0, [game] { CHECK(audio(*game).isBusRunning(AudioSystem::Bus::Effects)); });
 }
 
@@ -179,8 +179,8 @@ TEST_CASE(audio_music_plays_through_pause_when_option_off) {
   CHECK(watch->handle != 0);
   Engine *game = &engine;
   checkPausing(
-      engine, steps, watch, false, [game] { game->setState(Toggle::Paused, true); },
-      [game] { game->setState(Toggle::Paused, false); });
+      engine, steps, watch, false, [game] { game->setToggle(Toggle::Paused, true); },
+      [game] { game->setToggle(Toggle::Paused, false); });
   steps.step(0, [game] { CHECK(audio(*game).isBusRunning(AudioSystem::Bus::Music)); });
 }
 
@@ -210,8 +210,8 @@ TEST_CASE(audio_music_pauses_with_toggle) {
   watch->handle = engine.playMusic(kSound);
   Engine *game = &engine;
   checkPausing(
-      engine, steps, watch, true, [game] { game->setState(Toggle::Paused, true); },
-      [game] { game->setState(Toggle::Paused, false); });
+      engine, steps, watch, true, [game] { game->setToggle(Toggle::Paused, true); },
+      [game] { game->setToggle(Toggle::Paused, false); });
   steps.step(0, [game] { CHECK(audio(*game).isBusRunning(AudioSystem::Bus::Music)); });
 }
 
@@ -239,7 +239,7 @@ TEST_CASE(audio_music_started_while_paused) {
   Engine *game = &engine;
   auto watch = std::make_shared<Watch>();
   watch->music = true;
-  engine.setState(Toggle::Paused, true);
+  engine.setToggle(Toggle::Paused, true);
   waitMs(steps, kSettleMs);
   steps.step(0, [game, watch] {
     CHECK(!audio(*game).isBusRunning(AudioSystem::Bus::Music));
@@ -254,7 +254,7 @@ TEST_CASE(audio_music_started_while_paused) {
   waitMs(steps, kSpanMs);
   steps.step(0, [game, watch] {
     CHECK_EQ(cursor(*game, *watch), uint64_t(0));
-    game->setState(Toggle::Paused, false);
+    game->setToggle(Toggle::Paused, false);
   });
   steps.until([=] { return cursor(*game, *watch) > 0; }, "the music plays after the resume", kFrames);
 }
@@ -264,7 +264,7 @@ TEST_CASE(audio_music_started_while_paused_option_off) {
   Engine *game = &engine;
   auto watch = std::make_shared<Watch>();
   watch->music = true;
-  engine.setState(Toggle::Paused, true);
+  engine.setToggle(Toggle::Paused, true);
   waitMs(steps, kSettleMs);
   steps.step(0, [game, watch] { watch->handle = game->playMusic(kSound); });
   steps.until([=] { return cursor(*game, *watch) > 0; }, "the music plays through the pause", kFrames);
@@ -555,8 +555,8 @@ TEST_CASE(audio_source_toggled_quickly) {
   for (int i = 0; i < 10; ++i) {
     steps.step(1, [=]() mutable { radio.pauseAudio(); });
     steps.step(1, [=]() mutable { radio.playAudio(); });
-    steps.step(1, [=] { game->setState(Toggle::Paused, true); });
-    steps.step(1, [=] { game->setState(Toggle::Paused, false); });
+    steps.step(1, [=] { game->setToggle(Toggle::Paused, true); });
+    steps.step(1, [=] { game->setToggle(Toggle::Paused, false); });
   }
   waitMs(steps, kSettleMs); // past the last scheduled stop
   steps.step(0, [=] {
