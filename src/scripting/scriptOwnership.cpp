@@ -28,7 +28,7 @@ bool ScriptOwnership::unloadDocument(const std::string &path) {
 
 Menu &ScriptOwnership::openMenu(const std::string &path, const MenuOptions &options) {
   const std::string name = options.name.empty() ? std::filesystem::path(path).stem().string() : options.name;
-  const Menu *before = m_engine.menus().find(name);
+  const Menu *before = m_engine.getSystemManager().getSystem<MenuSystem>().find(name);
   const bool wasOpen = before && before->isOpen();
   Menu &menu = m_engine.ui().menu(path, options);
   Holders &holders = m_menus[menu.name()];
@@ -162,7 +162,7 @@ void ScriptOwnership::release(Entity owner) {
     it->second.entities.erase(owner);
     if (it->second.empty()) {
       m_menus.erase(it);
-      if (Menu *menu = m_engine.menus().find(name))
+      if (Menu *menu = m_engine.getSystemManager().getSystem<MenuSystem>().find(name))
         menu->close();
     }
   }

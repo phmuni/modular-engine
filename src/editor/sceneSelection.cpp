@@ -20,6 +20,7 @@
 #include "systems/render/renderSystem.h"
 #include "systems/render/sceneSky.h"
 #include "systems/scene/sceneSerializer.h"
+#include "systems/scene/sceneSystem.h"
 #include "systems/scene/transformSystem.h"
 #include <ImGuizmo.h>
 #include <algorithm>
@@ -410,8 +411,9 @@ void EditorUISystem::renderEnvironmentSection(Engine &engine, SystemManager &sys
       ImGui::TextDisabled("No directional light in this scene");
       ImGui::BeginDisabled(testing);
       if (ImGui::Button("+ Add Sun##env"))
-        engine.createLightEntity("Sun", glm::vec3(0.0f, 10.0f, 0.0f), glm::vec3(-0.4f, -1.0f, -0.3f), glm::vec3(1.0f),
-                                 LightType::Directional, 1.0f, 0.0f, 0.0f);
+        systemManager.getSystem<SceneSystem>().createLightEntity("Sun", glm::vec3(0.0f, 10.0f, 0.0f),
+                                                                 glm::vec3(-0.4f, -1.0f, -0.3f), glm::vec3(1.0f),
+                                                                 LightType::Directional, 1.0f, 0.0f, 0.0f);
       ImGui::EndDisabled();
     }
   }

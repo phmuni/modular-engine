@@ -59,36 +59,36 @@ TEST_CASE(scene_model_game_layer_survives_load_scene_and_stop_restores_it) {
   CHECK(engine.loadGameLayer(gameFile));
   CHECK_EQ(engine.gameLayerPath(), gameFile);
   engine.loadScene(sceneA);
-  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("AreaProp") != -1; },
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.find("AreaProp").id() != -1; },
               "scene A and its always area to load", 300);
   steps.step(0, [&engine, sceneB] {
-    CHECK(engine.findEntity("Hero") != -1);
-    CHECK(engine.findEntity("AFloor") != -1);
-    CHECK(engine.findEntity("AreaProp") != -1);
+    CHECK(engine.find("Hero").id() != -1);
+    CHECK(engine.find("AFloor").id() != -1);
+    CHECK(engine.find("AreaProp").id() != -1);
     // Create a runtime entity
     engine.create("RuntimeBullet");
-    CHECK(engine.findEntity("RuntimeBullet") != -1);
+    CHECK(engine.find("RuntimeBullet").id() != -1);
     // Switch to scene B: Game layer survives, scene A, its area, and runtime entities go
     engine.loadScene(sceneB);
   });
-  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("BFloor") != -1; }, "scene B to load",
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.find("BFloor").id() != -1; }, "scene B to load",
               300);
   steps.step(0, [&engine] {
-    CHECK(engine.findEntity("Hero") != -1);
-    CHECK_EQ(engine.findEntity("AFloor"), -1);
-    CHECK_EQ(engine.findEntity("AreaProp"), -1);
-    CHECK_EQ(engine.findEntity("RuntimeBullet"), -1);
+    CHECK(engine.find("Hero").id() != -1);
+    CHECK_EQ(engine.find("AFloor").id(), -1);
+    CHECK_EQ(engine.find("AreaProp").id(), -1);
+    CHECK_EQ(engine.find("RuntimeBullet").id(), -1);
     // Editor Play -> move Hero -> Stop restores Hero to [1,2,3]
     engine.play();
   });
   steps.step(2, [&engine] {
-    Entity hero = engine.findEntity("Hero");
+    Entity hero = engine.find("Hero").id();
     CHECK(hero != -1);
     engine.get<Transform>(hero).position = glm::vec3(99.0f, 0.0f, 0.0f);
     engine.stop();
   });
   steps.step(2, [&engine] {
-    Entity hero = engine.findEntity("Hero");
+    Entity hero = engine.find("Hero").id();
     CHECK(hero != -1);
     CHECK_NEAR(engine.get<Transform>(hero).position.x, 1.0f, 0.01f);
   });
@@ -125,24 +125,24 @@ TEST_CASE(scene_model_area_load_modes_always_distance_script) {
           "]}");
 
   engine.loadScene(sceneFile);
-  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("AlwaysMark") != -1; },
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.find("AlwaysMark").id() != -1; },
               "main scene and always area", 300);
   steps.step(10, [&engine, distFile, scriptFile] {
-    CHECK(engine.findEntity("AlwaysMark") != -1);
-    CHECK_EQ(engine.findEntity("DistMark"), -1);   // out of range
-    CHECK_EQ(engine.findEntity("ScriptMark"), -1); // script area never auto-loads
+    CHECK(engine.find("AlwaysMark").id() != -1);
+    CHECK_EQ(engine.find("DistMark").id(), -1);   // out of range
+    CHECK_EQ(engine.find("ScriptMark").id(), -1); // script area never auto-loads
     // Move Walker near distFile
-    engine.get<Transform>(engine.findEntity("Walker")).position = glm::vec3(15.0f, 0.0f, 0.0f);
+    engine.get<Transform>(engine.find("Walker").id()).position = glm::vec3(15.0f, 0.0f, 0.0f);
   });
-  steps.until([&engine] { return engine.findEntity("DistMark") != -1; }, "distance area to stream in", 120);
+  steps.until([&engine] { return engine.find("DistMark").id() != -1; }, "distance area to stream in", 120);
   steps.step(2, [&engine, scriptFile] {
-    CHECK_EQ(engine.findEntity("ScriptMark"), -1); // still not loaded
+    CHECK_EQ(engine.find("ScriptMark").id(), -1); // still not loaded
     CHECK(engine.loadArea(scriptFile));
   });
-  steps.until([&engine] { return engine.findEntity("ScriptMark") != -1; }, "script area to load", 120);
+  steps.until([&engine] { return engine.find("ScriptMark").id() != -1; }, "script area to load", 120);
   steps.step(2, [&engine, scriptFile] { CHECK(engine.unloadArea(scriptFile)); });
-  steps.until([&engine] { return engine.findEntity("ScriptMark") == -1; }, "script area to unload", 120);
-  steps.step(0, [&engine] { CHECK(engine.findEntity("AlwaysMark") != -1); });
+  steps.until([&engine] { return engine.find("ScriptMark").id() == -1; }, "script area to unload", 120);
+  steps.step(0, [&engine] { CHECK(engine.find("AlwaysMark").id() != -1); });
 }
 
 // 3. Old v2 scene with world/worldFocus migrates on load; saving writes version 3 with areas and focus.
@@ -192,7 +192,7 @@ TEST_CASE(scene_model_area_skybox_and_sun_ignored) {
           "]}");
 
   engine.loadScene(sceneFile);
-  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("AreaSky") != -1; },
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.find("AreaSky").id() != -1; },
               "scene and area_env to load", 300);
   steps.step(2, [&engine] {
     // SceneSky wins over AreaSky
@@ -241,10 +241,10 @@ TEST_CASE(scene_model_startup_waits_for_focus_area) {
   auto fellDuringLoad = std::make_shared<bool>(false);
   steps.until(
       [&engine, sawHold, fellDuringLoad] {
-        const bool floorLoaded = engine.findEntity("Floor") != -1;
+        const bool floorLoaded = engine.find("Floor").id() != -1;
         if (!floorLoaded && engine.getSystemManager().getSystem<StreamingSystem>().isHolding()) {
           *sawHold = true;
-          const Entity player = engine.findEntity("Player");
+          const Entity player = engine.find("Player").id();
           if (player != -1 && engine.get<Transform>(player).position.y < 1.49f)
             *fellDuringLoad = true;
         }
@@ -258,7 +258,7 @@ TEST_CASE(scene_model_startup_waits_for_focus_area) {
   // Let physics settle for 60 frames: the player lands on the floor (y >= -0.5) and hold is released
   steps.step(60, [&engine] {
     CHECK(!engine.getSystemManager().getSystem<StreamingSystem>().isHolding());
-    const Entity player = engine.findEntity("Player");
+    const Entity player = engine.find("Player").id();
     CHECK(player != -1);
     const float y = engine.get<Transform>(player).position.y;
     CHECK(y > -0.5f);
@@ -276,11 +276,11 @@ TEST_CASE(scene_model_without_game_layer_behaves_normally) {
       R"({"format":"keep-scene","version":3,"entities":[{"name":"OnlyB","components":{"Transform":{"position":[0,0,0]}}}]})");
   CHECK(engine.gameLayerPath().empty());
   engine.loadScene(sceneA);
-  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("OnlyA") != -1; }, "scene A", 300);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.find("OnlyA").id() != -1; }, "scene A", 300);
   steps.step(0, [&engine, sceneB] { engine.loadScene(sceneB); });
-  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("OnlyB") != -1; }, "scene B", 300);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.find("OnlyB").id() != -1; }, "scene B", 300);
   steps.step(0, [&engine] {
-    CHECK_EQ(engine.findEntity("OnlyA"), -1);
+    CHECK_EQ(engine.find("OnlyA").id(), -1);
     CHECK(engine.gameLayerPath().empty());
   });
 }
@@ -309,7 +309,7 @@ TEST_CASE(scene_model_always_areas_do_not_fire_on_scene_loaded) {
   engine.onAreaLoaded([areasLoaded](const std::string &s) { areasLoaded->push_back(s); });
   engine.loadScene(scene);
   steps.until(
-      [&engine] { return !engine.isLoadingScene() && engine.findEntity("A1") != -1 && engine.findEntity("A2") != -1; },
+      [&engine] { return !engine.isLoadingScene() && engine.find("A1").id() != -1 && engine.find("A2").id() != -1; },
       "scene and both always areas to load", 300);
   steps.step(2, [scene, areasLoaded] {
     CHECK_EQ(testing::appSceneLoadedLog().size(), size_t(1));
@@ -367,7 +367,7 @@ TEST_CASE(scene_model_startup_hold_follows_late_spawned_focus) {
   engine.loadScene(scene);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "scene to load", 300);
   steps.step(2, [&engine] {
-    CHECK_EQ(engine.findEntity("LateFloor"), -1);
+    CHECK_EQ(engine.find("LateFloor").id(), -1);
     EntityDesc desc;
     desc.model = "box";
     desc.position = glm::vec3(100.0f, 1.5f, 0.0f);
@@ -375,9 +375,9 @@ TEST_CASE(scene_model_startup_hold_follows_late_spawned_focus) {
     desc.mass = 1.0f;
     engine.create("LateHero", desc);
   });
-  steps.until([&engine] { return engine.findEntity("LateFloor") != -1; }, "floor area around late focus to load", 200);
+  steps.until([&engine] { return engine.find("LateFloor").id() != -1; }, "floor area around late focus to load", 200);
   steps.step(40, [&engine] {
-    const Entity hero = engine.findEntity("LateHero");
+    const Entity hero = engine.find("LateHero").id();
     CHECK(hero != -1);
     CHECK(engine.get<Transform>(hero).position.y > -0.5f);
   });
@@ -403,7 +403,7 @@ TEST_CASE(scene_model_area_single_own_distance_round_trips) {
   const std::string savedFile = dir + "/saved.json";
 
   engine.loadScene(sceneFile);
-  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("OwnDistMark") != -1; },
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.find("OwnDistMark").id() != -1; },
               "area within own loadDistance (14 <= 15) to load", 200);
   steps.step(0, [&engine, savedFile] {
     const auto areas = engine.streamingAreas();
@@ -431,7 +431,7 @@ TEST_CASE(scene_model_write_scene_excludes_game_layer) {
 
   CHECK(engine.loadGameLayer(gameFile));
   engine.loadScene(sceneFile);
-  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("LevelProp") != -1; }, "level", 300);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.find("LevelProp").id() != -1; }, "level", 300);
   steps.step(0, [&engine, dumpedFile, gameFile] {
     CHECK(engine.getSceneSerializer().save(dumpedFile, true, -1));
     std::ifstream in(dumpedFile);
@@ -463,13 +463,13 @@ TEST_CASE(scene_model_distance_without_bounds_becomes_script) {
   engine.loadScene(sceneFile);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "scene to load", 300);
   steps.step(5, [&engine, areaFile] {
-    CHECK_EQ(engine.findEntity("NoBoundsMark"), -1);
+    CHECK_EQ(engine.find("NoBoundsMark").id(), -1);
     const auto areas = engine.streamingAreas();
     CHECK_EQ(areas.size(), size_t(1));
     CHECK(areas[0].load == AreaLoadMode::Script);
     CHECK(engine.loadArea(areaFile));
   });
-  steps.until([&engine] { return engine.findEntity("NoBoundsMark") != -1; }, "script area to load on demand", 120);
+  steps.until([&engine] { return engine.find("NoBoundsMark").id() != -1; }, "script area to load on demand", 120);
 }
 
 // 13. Fix 7: v2 scene with missing world file preserves `"world"` and `"worldFocus"` on save.
@@ -508,28 +508,28 @@ TEST_CASE(scene_model_stop_restores_destroyed_game_entity_and_load_game_during_p
 
   CHECK(engine.loadGameLayer(game1));
   engine.loadScene(sceneFile);
-  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("Floor") != -1; }, "level", 300);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.find("Floor").id() != -1; }, "level", 300);
   steps.step(0, [&engine, game1] {
     CHECK_EQ(engine.gameLayerPath(), game1);
-    CHECK(engine.findEntity("Hero1") != -1);
+    CHECK(engine.find("Hero1").id() != -1);
     CHECK(engine.layers().indexOf("layerA") != -1);
     CHECK(!engine.isSceneDirty(game1));
     engine.play();
   });
   steps.step(2, [&engine, game2] {
     // Destroy Hero1, then swap Game layer to game2 during Play
-    engine.destroyEntity(engine.findEntity("Hero1"));
-    CHECK_EQ(engine.findEntity("Hero1"), -1);
+    engine.destroyEntity(engine.find("Hero1").id());
+    CHECK_EQ(engine.find("Hero1").id(), -1);
     CHECK(engine.loadGameLayer(game2));
-    CHECK(engine.findEntity("Hero2") != -1);
+    CHECK(engine.find("Hero2").id() != -1);
     CHECK(engine.layers().indexOf("layerB") != -1);
     engine.stop();
   });
   steps.step(2, [&engine, game1] {
     // Stop restores game1, Hero1, layerA (not layerB), and clean dirty state
     CHECK_EQ(engine.gameLayerPath(), game1);
-    CHECK(engine.findEntity("Hero1") != -1);
-    CHECK_EQ(engine.findEntity("Hero2"), -1);
+    CHECK(engine.find("Hero1").id() != -1);
+    CHECK_EQ(engine.find("Hero2").id(), -1);
     CHECK(engine.layers().indexOf("layerA") != -1);
     CHECK_EQ(engine.layers().indexOf("layerB"), -1);
     CHECK(!engine.isSceneDirty(game1));
@@ -549,9 +549,9 @@ TEST_CASE(scene_model_additive_scene_sky_counts_after_set_active_scene) {
       ]})");
 
   engine.loadScene(sceneA);
-  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("SkyA") != -1; }, "scene A", 300);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.find("SkyA").id() != -1; }, "scene A", 300);
   steps.step(0, [&engine, sceneB] { engine.loadSceneAdditive(sceneB); });
-  steps.until([&engine] { return engine.findEntity("SkyB") != -1; }, "scene B additive", 300);
+  steps.until([&engine] { return engine.find("SkyB").id() != -1; }, "scene B additive", 300);
   steps.step(1, [&engine, sceneB] {
     // Scene A is active -> SkyA wins
     CHECK_NEAR(engine.skyColor().b, 0.9f, 0.01f);
@@ -582,18 +582,18 @@ TEST_CASE(scene_model_active_scene_sky_wins_over_game_layer) {
 
   CHECK(engine.loadGameLayer(gameFile));
   engine.loadScene(withSky);
-  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("SceneSky") != -1; }, "scene", 300);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.find("SceneSky").id() != -1; }, "scene", 300);
   steps.step(1, [&engine, withoutSky] {
-    CHECK(engine.findEntity("GameSky") != -1);
-    CHECK(engine.findEntity("GameSky") < engine.findEntity("SceneSky")); // found first by a plain scan
+    CHECK(engine.find("GameSky").id() != -1);
+    CHECK(engine.find("GameSky").id() < engine.find("SceneSky").id()); // found first by a plain scan
     CHECK_NEAR(engine.skyColor().b, 0.9f, 0.01f);
     CHECK_NEAR(engine.ambientIntensity(), 0.3f, 0.01f);
     engine.setSkyColor(glm::vec3(0.0f, 0.5f, 0.0f)); // changes the active scene's sky, not the Game layer's
-    CHECK_NEAR(engine.get<Skybox>(engine.findEntity("SceneSky")).color.g, 0.5f, 0.01f);
-    CHECK_NEAR(engine.get<Skybox>(engine.findEntity("GameSky")).color.r, 0.9f, 0.01f);
+    CHECK_NEAR(engine.get<Skybox>(engine.find("SceneSky").id()).color.g, 0.5f, 0.01f);
+    CHECK_NEAR(engine.get<Skybox>(engine.find("GameSky").id()).color.r, 0.9f, 0.01f);
     engine.loadScene(withoutSky);
   });
-  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("Floor") != -1; }, "scene 2", 300);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.find("Floor").id() != -1; }, "scene 2", 300);
   steps.step(1, [&engine, withSky] {
     CHECK_NEAR(engine.skyColor().r, 0.9f, 0.01f); // no sky of its own: the Game layer's
     CHECK_NEAR(engine.ambientIntensity(), 0.7f, 0.01f);
@@ -601,11 +601,11 @@ TEST_CASE(scene_model_active_scene_sky_wins_over_game_layer) {
     engine.setSkyColor(glm::vec3(0.0f, 0.6f, 0.0f));
     CHECK_NEAR(engine.skyColor().g, 0.6f, 0.01f);
     CHECK_NEAR(engine.ambientIntensity(), 0.7f, 0.01f); // copied, so nothing else changed
-    CHECK_NEAR(engine.get<Skybox>(engine.findEntity("GameSky")).color.r, 0.9f, 0.01f);
-    const Entity placeSky = engine.findEntity("Sky");
+    CHECK_NEAR(engine.get<Skybox>(engine.find("GameSky").id()).color.r, 0.9f, 0.01f);
+    const Entity placeSky = engine.find("Sky").id();
     CHECK(placeSky != -1);
     engine.setSkyColor(glm::vec3(0.0f, 0.7f, 0.0f)); // the same one again, no second sky
-    CHECK_EQ(engine.findEntity("Sky"), placeSky);
+    CHECK_EQ(engine.find("Sky").id(), placeSky);
     int skies = 0;
     engine.getComponentManager().forEachComponent<Skybox>([&skies](Entity, Skybox &) { ++skies; });
     CHECK_EQ(skies, 2);
@@ -758,7 +758,7 @@ TEST_CASE(scene_model_area_environment_renders_and_switches_music) {
       ]})");
 
   engine.loadScene(mainFile);
-  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("Cam") != -1; }, "scene loaded", 300);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.find("Cam").id() != -1; }, "scene loaded", 300);
   steps.step(0, [&engine, mainFile, areaFile] {
     SceneWorld world;
     SceneArea area;
@@ -937,26 +937,26 @@ TEST_CASE(scene_model_streamed_load_unload_keeps_undo_stack) {
           "]}");
 
   engine.loadScene(mainFile);
-  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("AreaProp") != -1; },
-              "area to stream in", 200);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.find("AreaProp").id() != -1; }, "area to stream in",
+              200);
   steps.step(1, [&engine] {
     // Make an undoable edit while the area is loaded, then move focus far away so the area unloads
     engine.beginCheckpoint();
-    engine.get<Transform>(engine.findEntity("MainProp")).position.x = 7.0f;
+    engine.get<Transform>(engine.find("MainProp").id()).position.x = 7.0f;
     engine.endCheckpoint();
     CHECK(engine.canUndo());
-    engine.get<Transform>(engine.findEntity("Walker")).position.x = -200.0f;
+    engine.get<Transform>(engine.find("Walker").id()).position.x = -200.0f;
   });
-  steps.until([&engine] { return engine.findEntity("AreaProp") == -1; }, "area to stream out", 240);
+  steps.until([&engine] { return engine.find("AreaProp").id() == -1; }, "area to stream out", 240);
   steps.step(1, [&engine] {
     CHECK(engine.canUndo());
     engine.undo();
   });
   steps.step(2, [&engine] {
-    const Entity prop = engine.findEntity("MainProp");
+    const Entity prop = engine.find("MainProp").id();
     CHECK(prop != -1);
     CHECK_NEAR(engine.get<Transform>(prop).position.x, 0.0f, 1e-4f);
-    CHECK_EQ(engine.findEntity("AreaProp"), -1);
+    CHECK_EQ(engine.find("AreaProp").id(), -1);
   });
 }
 
@@ -1011,9 +1011,9 @@ TEST_CASE(scene_model_auto_bounds_saved_with_parent) {
           "],\"entities\":[]}");
 
   engine.loadScene(mainFile);
-  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("Box") != -1; }, "area to load", 200);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.find("Box").id() != -1; }, "area to load", 200);
   steps.step(1, [&engine, mainFile] {
-    engine.get<Transform>(engine.findEntity("Box")).position = glm::vec3(15.0f, 0.0f, 0.0f);
+    engine.get<Transform>(engine.find("Box").id()).position = glm::vec3(15.0f, 0.0f, 0.0f);
     engine.getSystemManager().getSystem<EditorUISystem>().updateAutoBounds(engine);
     CHECK(engine.saveOpenScene(mainFile));
     engine.loadScene(mainFile);
@@ -1051,9 +1051,9 @@ TEST_CASE(scene_model_move_subtree_between_game_scene_and_area) {
   steps.until([&engine] { return !engine.isLoadingScene() && engine.getEntityManager().scenes().size() >= 2; },
               "main and area to load", 200);
   steps.step(1, [&engine, gameFile, mainFile, areaFile] {
-    const Entity root = engine.findEntity("Root");
-    const Entity childA = engine.findEntity("ChildA");
-    const Entity childB = engine.findEntity("ChildB");
+    const Entity root = engine.find("Root").id();
+    const Entity childA = engine.find("ChildA").id();
+    const Entity childB = engine.find("ChildB").id();
     CHECK(root != -1 && childA != -1 && childB != -1);
     // Also attach a runtime entity to verify runtime entities are never saved
     engine.create("RuntimeTag", EntityDesc{});
@@ -1092,8 +1092,8 @@ TEST_CASE(scene_model_move_subtree_between_game_scene_and_area) {
   });
   steps.step(2, [&engine, mainFile] {
     const int mainId = engine.getEntityManager().findSceneByKey(SceneSerializer::sceneKey(mainFile));
-    const Entity root = engine.findEntity("Root");
-    const Entity childA = engine.findEntity("ChildA");
+    const Entity root = engine.find("Root").id();
+    const Entity childA = engine.find("ChildA").id();
     CHECK_EQ(engine.getEntityManager().sceneOf(root), mainId);
     CHECK_EQ(engine.getEntityManager().sceneOf(childA), mainId);
     CHECK_EQ(engine.getSystemManager().getSystem<TransformSystem>().getParent(engine.getComponentManager(), childA),
@@ -1123,9 +1123,9 @@ TEST_CASE(scene_model_move_prefab_part_alone_is_refused) {
               "scenes to load", 200);
   steps.step(1, [&engine, prefabFile, areaFile] {
     engine.getEntityManager().setCreatingRuntime(false);
-    const Entity root = engine.instantiate(prefabFile);
+    const Entity root = engine.spawn(prefabFile).id();
     engine.getEntityManager().setCreatingRuntime(true);
-    const Entity child = engine.findEntity("PrefabChild");
+    const Entity child = engine.find("PrefabChild").id();
     CHECK(root != -1 && child != -1);
 
     auto &editor = engine.getSystemManager().getSystem<EditorUISystem>();
@@ -1212,7 +1212,7 @@ TEST_CASE(scene_model_duplicate_stays_in_the_originals_scene_and_running_is_not_
 
   CHECK(engine.loadGameLayer(gameFile));
   engine.loadScene(mainFile);
-  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("AreaProp") != -1; },
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.find("AreaProp").id() != -1; },
               "main and area to load", 200);
   steps.step(1, [&engine, gameFile, areaFile] {
     auto &editor = engine.getSystemManager().getSystem<EditorUISystem>();
@@ -1221,18 +1221,18 @@ TEST_CASE(scene_model_duplicate_stays_in_the_originals_scene_and_running_is_not_
     const int areaId = entities.findSceneByKey(SceneSerializer::sceneKey(areaFile));
     CHECK(gameId != -1 && areaId != -1 && areaId != entities.activeScene());
 
-    editor.selectOnly(engine.findEntity("GameProp"));
+    editor.selectOnly(engine.find("GameProp").id());
     editor.duplicateSelected(engine, engine.getSystemManager(), engine.getComponentManager());
-    const Entity gameCopy = engine.findEntity("GameProp (1)");
+    const Entity gameCopy = engine.find("GameProp (1)").id();
     CHECK(gameCopy != -1);
     CHECK_EQ(entities.sceneOf(gameCopy), gameId);
     for (Entity child :
          engine.getSystemManager().getSystem<TransformSystem>().getDescendants(engine.getComponentManager(), gameCopy))
       CHECK_EQ(entities.sceneOf(child), gameId);
 
-    editor.selectOnly(engine.findEntity("AreaProp"));
+    editor.selectOnly(engine.find("AreaProp").id());
     editor.duplicateSelected(engine, engine.getSystemManager(), engine.getComponentManager());
-    const Entity areaCopy = engine.findEntity("AreaProp (1)");
+    const Entity areaCopy = engine.find("AreaProp (1)").id();
     CHECK(areaCopy != -1);
     CHECK_EQ(entities.sceneOf(areaCopy), areaId);
 
@@ -1240,7 +1240,7 @@ TEST_CASE(scene_model_duplicate_stays_in_the_originals_scene_and_running_is_not_
     const Entity running = engine.create("Running", EntityDesc{}).id();
     const Entity running2 = engine.create("Running2", EntityDesc{}).id();
     CHECK_EQ(entities.sceneOf(running), -1);
-    const Entity level = engine.findEntity("LevelProp");
+    const Entity level = engine.find("LevelProp").id();
     CHECK(!editor.reparentAllowed(engine, running, level));
     CHECK(!editor.reparentAllowed(engine, level, running));
     CHECK(editor.reparentAllowed(engine, gameCopy, level));
@@ -1269,9 +1269,9 @@ TEST_CASE(scene_model_streamed_unload_rechecks_protection_when_applied) {
           "]}");
 
   engine.loadScene(mainFile);
-  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("AreaProp") != -1; },
-              "area to stream in", 200);
-  steps.step(1, [&engine] { engine.get<Transform>(engine.findEntity("Walker")).position.x = -200.0f; });
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.find("AreaProp").id() != -1; }, "area to stream in",
+              200);
+  steps.step(1, [&engine] { engine.get<Transform>(engine.find("Walker").id()).position.x = -200.0f; });
   auto stateOf = [](Engine &engine) {
     for (const StreamingArea &area : engine.getSystemManager().getSystem<StreamingSystem>().areas())
       return area.state;
@@ -1288,7 +1288,7 @@ TEST_CASE(scene_model_streamed_unload_rechecks_protection_when_applied) {
       "the unload to be queued", 240);
   // (The area, now active, gives streaming its own list of areas, which is empty: what counts is that it stays open)
   steps.step(10, [&engine, areaFile] {
-    CHECK(engine.findEntity("AreaProp") != -1);
+    CHECK(engine.find("AreaProp").id() != -1);
     CHECK_EQ(engine.getEntityManager().activeScene(),
              engine.getEntityManager().findSceneByKey(SceneSerializer::sceneKey(areaFile)));
   });
@@ -1458,16 +1458,16 @@ TEST_CASE(scene_model_active_scene_sun_casts_the_shadow_over_game_layer) {
                 R"({"format":"keep-scene","version":4,"entities":[{"name":"Floor","components":{"Transform":{}}}]})");
   CHECK(engine.loadGameLayer(gameFile));
   engine.loadScene(withSun);
-  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("SceneSun") != -1; }, "scene", 300);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.find("SceneSun").id() != -1; }, "scene", 300);
   steps.step(1, [&engine, withoutSun] {
     auto &lights = engine.getSystemManager().getSystem<LightSystem>();
-    CHECK(engine.findEntity("GameSun") < engine.findEntity("SceneSun")); // first by a plain scan
-    CHECK_EQ(lights.shadowSun(engine.getComponentManager(), &engine.getEntityManager()), engine.findEntity("SceneSun"));
+    CHECK(engine.find("GameSun").id() < engine.find("SceneSun").id()); // first by a plain scan
+    CHECK_EQ(lights.shadowSun(engine.getComponentManager(), &engine.getEntityManager()), engine.find("SceneSun").id());
     engine.loadScene(withoutSun);
   });
-  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("Floor") != -1; }, "scene 2", 300);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.find("Floor").id() != -1; }, "scene 2", 300);
   steps.step(1, [&engine] {
     auto &lights = engine.getSystemManager().getSystem<LightSystem>();
-    CHECK_EQ(lights.shadowSun(engine.getComponentManager(), &engine.getEntityManager()), engine.findEntity("GameSun"));
+    CHECK_EQ(lights.shadowSun(engine.getComponentManager(), &engine.getEntityManager()), engine.find("GameSun").id());
   });
 }

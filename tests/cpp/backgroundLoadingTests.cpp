@@ -269,7 +269,7 @@ TEST_CASE(lightmaps_read_ahead_and_the_layers_they_leave) {
   CHECK_EQ(maps.layerCount(), 10);
   now = cornersOf(maps.texture(), 16);
   CHECK(now[6].first == 1000 && now[9].second == 1003 && now[4].first == 2000);
-  for (Entity entity : {second, third, broken, engine.findEntity("A again")})
+  for (Entity entity : {second, third, broken, engine.find("A again").id()})
     engine.destroyEntity(entity);
   update();
   CHECK_EQ(maps.layerCount(), 0);
@@ -307,15 +307,15 @@ TEST_CASE(scene_replaced_while_it_is_read_leaves_nothing_behind) {
     engine.newScene();
   });
   steps.step(4, [&engine, nothingLeft, prepare, scene, other] {
-    CHECK_EQ(engine.findEntity("Floor"), -1);
+    CHECK_EQ(engine.find("Floor").id(), -1);
     nothingLeft();
     prepare();
     engine.loadScene(scene);
     engine.loadScene(other); // wins
   });
   steps.step(4, [&engine, nothingLeft] {
-    CHECK_EQ(engine.findEntity("Floor"), -1);
-    CHECK(engine.findEntity("Other") != -1);
+    CHECK_EQ(engine.find("Floor").id(), -1);
+    CHECK(engine.find("Other").id() != -1);
     nothingLeft();
   });
 }
@@ -382,13 +382,13 @@ TEST_CASE(closed_scene_leaves_no_models_or_textures_behind) {
   });
   for (int round = 0; round < 2; ++round) {
     steps.step(4, [&engine, f, counts, now] {
-      CHECK(engine.findEntity("Own") != -1);
+      CHECK(engine.find("Own").id() != -1);
       CHECK_EQ(now()[0], (*counts)[0] + 1);
       CHECK(textureLoaded(engine, f.ownTexture));
       CHECK(textureLoaded(engine, f.ownDecal));
-      if (engine.findEntity("Own") != -1) // drawn with it, not with a texture that is gone
+      if (engine.find("Own").id() != -1) // drawn with it, not with a texture that is gone
         CHECK_EQ(resourcesOf(engine).getTexturePath(
-                     resourcesOf(engine).partMaterial(engine.findEntity("Own"), 0)->getDiffuse()),
+                     resourcesOf(engine).partMaterial(engine.find("Own").id(), 0)->getDiffuse()),
                  f.ownTexture);
       engine.unloadScene(f.area);
     });
@@ -511,12 +511,12 @@ TEST_CASE(closed_scene_waits_for_the_copy_that_stop_brings_back) {
     engine.unloadScene(f.area);
   });
   steps.step(4, [&engine, f] {
-    CHECK_EQ(engine.findEntity("Own"), -1);
+    CHECK_EQ(engine.find("Own").id(), -1);
     CHECK(textureLoaded(engine, f.ownTexture));
     engine.stop();
   });
   steps.step(4, [&engine, f] {
-    const Entity own = engine.findEntity("Own");
+    const Entity own = engine.find("Own").id();
     CHECK(own != -1);
     if (own != -1) {
       CHECK(resourcesOf(engine).hasMesh(engine.get<Model>(own).meshHandle));
@@ -547,7 +547,7 @@ TEST_CASE(closed_scene_leaves_the_sky_its_texture) {
     engine.unloadScene(f.area);
   });
   steps.step(4, [&engine, f] {
-    CHECK_EQ(engine.findEntity("Own"), -1);
+    CHECK_EQ(engine.find("Own").id(), -1);
     CHECK(!textureLoaded(engine, f.sharedTexture)); // it did let go of the rest
     CHECK(textureLoaded(engine, f.ownTexture));
   });

@@ -965,7 +965,7 @@ EntityDesc bullet; bullet.body = BodyType::Dynamic; bullet.layer = "projectile";
 GameEntity b = engine.create("Bullet", bullet);
 b.setLayer("enemy");                                       // takes effect at once, on a body that is already simulating
 
-// Rays: only bodies on these layers (and Collision boxes, with engine.raycast) are hit
+// Rays: only bodies on these layers (and Collision boxes, with engine.raycastBoxes) are hit
 const uint32_t mask = engine.layers().maskOf({"enemy", "static"});
 auto hit = engine.physics().raycast(origin, direction, 50.0f, nullptr, mask);
 ```
@@ -1756,7 +1756,7 @@ the scene as often as needed:
 
 ```cpp
 engine.savePrefab(car, "../assets/prefabs/car.json");
-Entity another = engine.instantiate("../assets/prefabs/car.json", {5, 0, 0}, {0, 90, 0}); // position, rotation
+GameEntity another = engine.spawn("../assets/prefabs/car.json", {5, 0, 0}, {0, 90, 0}); // position, rotation
 ```
 
 In the editor, the Scene Explorer's Hierarchy shows the families: drag an entity onto another to attach it, or onto
@@ -1895,7 +1895,7 @@ if (engine.isColliding(player, door))
     openDoor();
 ```
 
-Two static boxes (`Collision::isStatic`) are never reported, nor are boxes on layers that do not collide (see [Collision layers](#collision-layers)); `engine.raycast` takes a layer mask too. Pairs are found by sorting the boxes along one axis, not by testing every pair.
+Two static boxes (`Collision::isStatic`) are never reported, nor are boxes on layers that do not collide (see [Collision layers](#collision-layers)); `engine.raycastBoxes` takes a layer mask too. Pairs are found by sorting the boxes along one axis, not by testing every pair.
 
 `withModelCollision(fit)` sizes the box to the model's bounds as rotated and scaled, instead of a size you guess; `fit` below 1 makes a forgiving hitbox (Space Aliens' ship uses 0.6, in [`ship.lua`](examples/assets/games/aliens/scripts/ship.lua)). The box does not rotate with the entity: after turning it a lot, call `engine.fitCollisionToModel(entity, fit)` again.
 
@@ -2564,7 +2564,7 @@ void setup(Engine& engine) override {
     model.BindEventCallback("restart", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { /* ... */ });
     hudModel = model.GetModelHandle();
 
-    engine.loadUIDocument("../assets/ui/hud.rml");
+    engine.ui().load("ui/hud.rml");
 }
 
 void update(Engine& engine, float dt) override {
@@ -2584,7 +2584,7 @@ void update(Engine& engine, float dt) override {
 </rml>
 ```
 
-RCSS has no default style sheet, so give `div` a `display: block`. `font-family: Inter` and, for titles, `Keep Round` (bold) are loaded, and `LatoLatin` for older documents; `engine.loadUIFont` adds others. Clicks and key presses the UI uses don't reach the game, and `pointer-events: none` lets clicks pass through HUD areas. `F9` opens RmlUi's debugger to inspect elements and see style errors. The UI layer is drawn without MSAA and composited as it is: RmlUi's own multisampled layer, resolved with a blit, cost 0.6 ms a frame on macOS even for a four-pixel document (the edges of rounded boxes are the only visible difference), so `CMakeLists.txt` patches two lines of RmlUi's GL3 renderer at configure time. Lua can change a document's elements by id (`ui.text`, `ui.class`, `ui.style`), or bind it to a data model of its own (next section). The Space Aliens HUD ([`examples/assets/games/aliens/ui/hud.rml`](examples/assets/games/aliens/ui/hud.rml), driven by `game.lua`) is a complete example of the second, with its menus beside it.
+RCSS has no default style sheet, so give `div` a `display: block`. `font-family: Inter` and, for titles, `Keep Round` (bold) are loaded, and `LatoLatin` for older documents; `engine.ui().loadFont` adds others. Clicks and key presses the UI uses don't reach the game, and `pointer-events: none` lets clicks pass through HUD areas. `F9` opens RmlUi's debugger to inspect elements and see style errors. The UI layer is drawn without MSAA and composited as it is: RmlUi's own multisampled layer, resolved with a blit, cost 0.6 ms a frame on macOS even for a four-pixel document (the edges of rounded boxes are the only visible difference), so `CMakeLists.txt` patches two lines of RmlUi's GL3 renderer at configure time. Lua can change a document's elements by id (`ui.text`, `ui.class`, `ui.style`), or bind it to a data model of its own (next section). The Space Aliens HUD ([`examples/assets/games/aliens/ui/hud.rml`](examples/assets/games/aliens/ui/hud.rml), driven by `game.lua`) is a complete example of the second, with its menus beside it.
 
 #### Data models in Lua
 
@@ -3135,10 +3135,10 @@ if ui.pauseMenu():isOpen() then ... end
 ```
 
 ```cpp
-engine.ui().pauseMenu(true);                   // or engine.enablePauseMenu(true)
-engine.pauseMenu().open();                     // from code, e.g. a button of your own
-engine.pauseMenu().close();
-if (engine.pauseMenu().isOpen()) { /* ... */ }
+engine.ui().pauseMenu(true);
+engine.ui().pauseMenu().open();                // from code, e.g. a button of your own
+engine.ui().pauseMenu().close();
+if (engine.ui().pauseMenu().isOpen()) { /* ... */ }
 engine.quit();                                 // closes the game at the end of the frame
 ```
 

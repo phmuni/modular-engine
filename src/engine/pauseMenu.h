@@ -43,7 +43,7 @@ struct PauseMenuOptions {
   bool escape = true;
 };
 
-// A view of the pause menu: what Engine::pauseMenu() gives
+// A view of the pause menu: what MenuSystem::pauseMenu() gives
 class PauseMenu {
 public:
   PauseMenu(MenuSystem &system, Menu &menu);

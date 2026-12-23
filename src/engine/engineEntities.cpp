@@ -439,12 +439,6 @@ Entity Engine::createModelEntity(std::string_view name, std::string_view modelPa
                                                                     effectiveShader, position, rotation, scale);
 }
 
-Entity Engine::createLightEntity(std::string_view name, glm::vec3 position, glm::vec3 direction, glm::vec3 color,
-                                 LightType type, float intensity, float cutOff, float outerCutOff) {
-  return m_systemManager.getSystem<SceneSystem>().createLightEntity(std::string(name), position, direction, color, type,
-                                                                    intensity, cutOff, outerCutOff);
-}
-
 bool Engine::setParent(Entity child, Entity parent) {
   return m_systemManager.getSystem<TransformSystem>().setParent(m_componentManager, child, parent);
 }
@@ -469,19 +463,14 @@ void Engine::setLocalTransform(Entity entity, const Transform &local) {
   m_systemManager.getSystem<TransformSystem>().setLocalTransform(m_componentManager, entity, local);
 }
 
-Entity Engine::findEntity(std::string_view name) {
+GameEntity Engine::entity(Entity entity) { return GameEntity(*this, entity); }
+
+GameEntity Engine::find(std::string_view name) {
   Entity found = -1;
   m_componentManager.forEachComponent<Name>([&](Entity entity, Name &entityName) {
     if (found == -1 && entityName.name == name)
       found = entity;
   });
-  return found;
-}
-
-GameEntity Engine::entity(Entity entity) { return GameEntity(*this, entity); }
-
-GameEntity Engine::find(std::string_view name) {
-  const Entity found = findEntity(name);
   return found == -1 ? GameEntity() : GameEntity(*this, found);
 }
 
@@ -653,8 +642,22 @@ GameEntity Engine::create(std::string_view name, const EntityDesc &desc) {
 }
 
 GameEntity Engine::spawn(std::string_view prefabPath, glm::vec3 position, glm::vec3 rotation) {
-  const Entity spawned = instantiate(prefabPath, position, rotation);
-  return spawned == -1 ? GameEntity() : GameEntity(*this, spawned);
+  const std::vector<Entity> created =
+      getSceneSerializer().instantiate(EngineConfig::resolveAsset(std::string(prefabPath)));
+  // The file's roots (a prefab has one) move to `position`; their children follow below
+  Entity first = -1;
+  for (Entity entity : created) {
+    if (has<Parent>(entity))
+      continue;
+    if (Transform *transform = tryGet<Transform>(entity)) {
+      transform->position += position;
+      transform->rotation += rotation;
+    }
+    if (first == -1)
+      first = entity;
+  }
+  m_systemManager.getSystem<TransformSystem>().updateHierarchy(m_componentManager);
+  return first == -1 ? GameEntity() : GameEntity(*this, first);
 }
 
 void Engine::setEmission(Entity entity, glm::vec3 color, float strength, int submesh) {

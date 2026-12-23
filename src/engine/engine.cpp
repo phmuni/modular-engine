@@ -809,14 +809,6 @@ bool Engine::isMusicPlaying(uint32_t music) { return m_systemManager.getSystem<A
 
 Rml::Context *Engine::uiContext() { return m_systemManager.getSystem<GameUISystem>().getContext(); }
 
-Rml::ElementDocument *Engine::loadUIDocument(std::string_view path, bool show) {
-  return m_systemManager.getSystem<GameUISystem>().loadDocument(std::string(path), show);
-}
-
-bool Engine::loadUIFont(std::string_view path, bool fallback) {
-  return m_systemManager.getSystem<GameUISystem>().loadFont(std::string(path), fallback);
-}
-
 void Engine::stopMusic(uint32_t music) { m_systemManager.getSystem<AudioSystem>().stopMusic(music); }
 
 void Engine::setDeveloperTools(bool enabled) { DeveloperTools::setEnabled(enabled); }
@@ -948,10 +940,6 @@ void Engine::stopMcp() {
 
 int Engine::mcpPort() const { return m_mcp && m_mcp->running() ? m_mcp->port() : 0; }
 
-void Engine::enablePauseMenu(bool enabled) { pauseMenu().setEnabled(enabled); }
-PauseMenu &Engine::pauseMenu() { return m_systemManager.getSystem<MenuSystem>().pauseMenu(); }
-MenuSystem &Engine::menus() { return m_systemManager.getSystem<MenuSystem>(); }
-LoadingScreen &Engine::loadingScreen() { return m_systemManager.getSystem<LoadingScreen>(); }
 PlayerSettings &Engine::settings() { return m_systemManager.getSystem<PlayerSettings>(); }
 
 void Engine::setGameName(std::string_view name) {

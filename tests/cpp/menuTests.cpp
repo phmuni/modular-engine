@@ -52,7 +52,7 @@ TEST_CASE(menu_options) {
     CHECK(!game->isToggled(Toggle::CursorLock)); // freed for the menu
     CHECK(gameInputBlocked(*game));
     CHECK(documentShown(*game, "main_play"));
-    CHECK(game->menus().showsCursor());
+    CHECK(game->getSystemManager().getSystem<MenuSystem>().showsCursor());
     menu->close();
   });
   steps.step(2, [game, menu] {
@@ -74,7 +74,7 @@ TEST_CASE(menu_options) {
     CHECK(!game->isToggled(Toggle::Paused));
     CHECK(game->isToggled(Toggle::CursorLock));
     CHECK(!gameInputBlocked(*game));
-    CHECK(!game->menus().showsCursor());
+    CHECK(!game->getSystemManager().getSystem<MenuSystem>().showsCursor());
     game->ui().menu(kMain, named("all")); // already open: still one opening
     menu->close();
   });
@@ -122,14 +122,14 @@ TEST_CASE(menu_actions_and_callbacks) {
     // The pause menu: its action reaches the generic callback with the name "pause"
     PauseMenuOptions options;
     options.document = kPauseDocument;
-    game->pauseMenu().configure(options);
-    game->pauseMenu().open();
+    game->getSystemManager().getSystem<MenuSystem>().pauseMenu().configure(options);
+    game->getSystemManager().getSystem<MenuSystem>().pauseMenu().open();
   });
   steps.step(2, [game] { click(*game, "action"); });
   steps.step(2, [game, actions] {
     CHECK_EQ(gameString(*game, "action"), std::string("pause:hello"));
     CHECK_EQ(*actions, std::string("menu_main:play;pause:hello;"));
-    game->pauseMenu().close();
+    game->getSystemManager().getSystem<MenuSystem>().pauseMenu().close();
   });
 }
 
@@ -144,13 +144,13 @@ TEST_CASE(menu_stack_and_back) {
     click(*game, "main_options"); // open('...menu_options.rml')
   });
   steps.step(2, [game, main] {
-    Menu *options = game->menus().find("menu_options");
+    Menu *options = game->getSystemManager().getSystem<MenuSystem>().find("menu_options");
     CHECK(options != nullptr);
     CHECK(options && options->isOpen());
     CHECK(main->isOpen());                     // still on the stack...
     CHECK(!documentShown(*game, "main_play")); // ...but out of sight
     CHECK(documentShown(*game, "options_screen"));
-    CHECK_EQ(game->menus().topName(), std::string("menu_options"));
+    CHECK_EQ(game->getSystemManager().getSystem<MenuSystem>().topName(), std::string("menu_options"));
     CHECK(game->isToggled(Toggle::Paused)); // the one below pauses; the one on top leaves it alone
     click(*game, "options_action");         // no game script here: nothing to call, and no failure
   });
@@ -158,12 +158,12 @@ TEST_CASE(menu_stack_and_back) {
     click(*game, "options_back"); // back() on the first screen closes it
   });
   steps.step(2, [game, main] {
-    Menu *options = game->menus().find("menu_options");
+    Menu *options = game->getSystemManager().getSystem<MenuSystem>().find("menu_options");
     CHECK(options && !options->isOpen());
     CHECK(main->isOpen());
     CHECK(documentShown(*game, "main_play")); // shown again
     CHECK(!documentShown(*game, "options_screen"));
-    CHECK_EQ(game->menus().topName(), std::string("menu_main"));
+    CHECK_EQ(game->getSystemManager().getSystem<MenuSystem>().topName(), std::string("menu_main"));
     CHECK(game->isToggled(Toggle::Paused));
     CHECK(!game->isToggled(Toggle::CursorLock));
     click(*game, "main_options");
@@ -171,10 +171,10 @@ TEST_CASE(menu_stack_and_back) {
   steps.step(2, [game, main] {
     // Closing the one below closes what is over it, and gives the state back
     main->close();
-    Menu *options = game->menus().find("menu_options");
+    Menu *options = game->getSystemManager().getSystem<MenuSystem>().find("menu_options");
     CHECK(options && !options->isOpen());
     CHECK(!main->isOpen());
-    CHECK(!game->menus().anyOpen());
+    CHECK(!game->getSystemManager().getSystem<MenuSystem>().anyOpen());
   });
   steps.step(2, [game] {
     CHECK(!game->isToggled(Toggle::Paused));
@@ -193,7 +193,7 @@ TEST_CASE(menu_escape_modes) {
   steps.step(2, [game] { click(*game, "main_options"); });
   steps.step(2, [] { pressEscape(); });
   steps.step(3, [game, main] {
-    Menu *options = game->menus().find("menu_options");
+    Menu *options = game->getSystemManager().getSystem<MenuSystem>().find("menu_options");
     CHECK(options && !options->isOpen()); // Escape closed the menu on top
     CHECK(main->isOpen());
     pressEscape();
@@ -229,18 +229,20 @@ TEST_CASE(menu_escape_does_not_open_pause_over_a_menu) {
   Engine *game = &engine;
   PauseMenuOptions options;
   options.document = kPauseDocument;
-  game->pauseMenu().configure(options);
+  game->getSystemManager().getSystem<MenuSystem>().pauseMenu().configure(options);
   MenuOptions none = named("main");
   none.escape = MenuEscape::None;
   game->ui().menu(kMain, none);
   steps.step(2, [] { pressEscape(); });
   steps.step(3, [game] {
-    CHECK(!game->pauseMenu().isOpen());
-    CHECK_EQ(game->menus().topName(), std::string("main"));
-    game->menus().find("main")->close();
+    CHECK(!game->getSystemManager().getSystem<MenuSystem>().pauseMenu().isOpen());
+    CHECK_EQ(game->getSystemManager().getSystem<MenuSystem>().topName(), std::string("main"));
+    game->getSystemManager().getSystem<MenuSystem>().find("main")->close();
     pressEscape();
   });
-  steps.step(3, [game] { CHECK(game->pauseMenu().isOpen()); }); // and it opens when no menu is
+  steps.step(3, [game] {
+    CHECK(game->getSystemManager().getSystem<MenuSystem>().pauseMenu().isOpen());
+  }); // and it opens when no menu is
 }
 
 // What the screen does as a load goes on, fed the way Engine feeds it every frame. Tests run deterministically, where a
@@ -253,7 +255,7 @@ TEST_CASE(loading_screen_during_a_load) {
   options.minimumTime = 0.3f;
   engine.ui().loadingScreen(options);
   Engine *game = &engine;
-  LoadingScreen *screen = &engine.loadingScreen();
+  LoadingScreen *screen = &engine.getSystemManager().getSystem<LoadingScreen>();
   CHECK(screen->isEnabled());
   CHECK(!screen->isShown());
   CHECK(!documentShown(*game, "loading_percent"));
@@ -298,7 +300,7 @@ TEST_CASE(loading_screen_delay_and_off) {
   options.delay = 5.0f;
   engine.ui().loadingScreen(options);
   Engine *game = &engine;
-  LoadingScreen *screen = &engine.loadingScreen();
+  LoadingScreen *screen = &engine.getSystemManager().getSystem<LoadingScreen>();
   steps.step(1, [game] { game->loadScene(kScene); });
   steps.until([game]() { return !game->isLoadingScene(); }, "the scene to load", 300);
   steps.step(2, [game, screen] {
@@ -316,5 +318,5 @@ TEST_CASE(loading_screen_missing_document) {
   LoadingScreenOptions options;
   options.document = "ui/no_such_loading.rml";
   engine.ui().loadingScreen(options);
-  CHECK(!engine.loadingScreen().isEnabled());
+  CHECK(!engine.getSystemManager().getSystem<LoadingScreen>().isEnabled());
 }

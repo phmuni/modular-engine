@@ -438,7 +438,7 @@ TEST_CASE(nav_link_saves_and_loads) {
   CHECK(testing::saveWholeScene(engine, path));
   engine.loadScene(path);
   steps.step(4, [&engine, link] {
-    const Entity ladder = engine.findEntity("Ladder"), troll = engine.findEntity("Troll");
+    const Entity ladder = engine.find("Ladder").id(), troll = engine.find("Troll").id();
     CHECK(engine.entity(ladder).has("NavLink"));
     const NavLink *loaded = engine.tryGet<NavLink>(ladder);
     CHECK(loaded && *loaded == link);

@@ -193,7 +193,7 @@ TEST_CASE(cubemap_box_projection_moves_the_reflection) {
     // A lamp on the wall behind the camera, which the middle of the ball reflects. The probe is off to the side, so a
     // lookup from its center straight back misses the lamp unless the box corrects it.
     engine.create("Lamp", Desc("box").at(0, 2, 11.8f).size(3, 3, 0.2f).color(1, 1, 1));
-    engine.entity(engine.find("Lamp").id()).setEmission(glm::vec3(1.0f), 30.0f);
+    engine.find("Lamp").setEmission(glm::vec3(1.0f), 30.0f);
     makeProbe(engine, glm::vec3(-8, 2, 0), glm::vec3(26, 12, 26), 1.0f);
   });
   shoot(engine, steps, dir, "projected", shots); // 0: the lamp is there

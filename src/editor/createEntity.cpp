@@ -147,7 +147,7 @@ void EditorUISystem::pollPendingFileCreate(Engine &engine, SystemManager &system
   engine.beginCheckpoint();
   Entity created = -1;
   if (req.kind == PendingFileCreate::Kind::Prefab) {
-    created = engine.instantiate(assetPath, pos);
+    created = engine.spawn(assetPath, pos).id();
   } else if (req.kind == PendingFileCreate::Kind::Model) {
     auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
     const uint32_t shader = resourceSystem.getMaterial(0).getShaderHandle();

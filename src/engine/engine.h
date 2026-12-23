@@ -71,14 +71,10 @@
 
 namespace Rml {
 class Context;
-class ElementDocument;
 } // namespace Rml
 class SaveData;
 class GameProgress;
 class PlayerSettings;
-class PauseMenu;
-class MenuSystem;
-class LoadingScreen;
 class SceneSerializer;
 class InputSystem;
 struct Camera;
@@ -228,9 +224,6 @@ public:
   std::vector<Entity> getChildren(Entity entity);
   void setLocalTransform(Entity entity, const Transform &local);
 
-  // The first entity with this Name (as the scene file and the editor show it), or -1. A linear search: look entities
-  // up once (in setup or onSceneLoaded) and keep the handles.
-  Entity findEntity(std::string_view name);
   // Whether the entity exists: handles of destroyed entities (or of a scene that loadScene replaced) do not
   bool isAlive(Entity entity) const;
   // Whether the game created the entity while it ran (a script's engine.create or spawn, an App's create): it is not
@@ -243,7 +236,9 @@ public:
   // the two languages stay the same (tools/check_api_parity.py fails the build when one gets ahead).
   // A GameEntity is a cheap handle with the entity's own methods (position, move, destroy, setColor...).
   GameEntity entity(Entity entity);
-  // The first entity named so, or an empty handle (valid() is false); all of them, by entity number
+  // The first entity with this Name (as the scene file and the editor show it), or an empty handle (valid() is false);
+  // all of them, by entity number. A linear search: look entities up once (in setup or onSceneLoaded) and keep the
+  // handles.
   GameEntity find(std::string_view name);
   std::vector<GameEntity> findAll(std::string_view name);
   // Every entity with the tag (see GameEntity::addTag), by entity number. Looks only at tagged entities, so it
@@ -254,7 +249,9 @@ public:
   bool hasComponent(Entity entity, std::string_view component);
   // An entity from a description: a model (or the engine's box, sphere, cylinder), color, physics body, script...
   GameEntity create(std::string_view name, const EntityDesc &desc = {});
-  // A copy of a prefab file (see instantiate), as a handle; empty if the file cannot be read
+  // A copy of a prefab file (an entity and its children, saved by the editor) at `position`, turned `rotation` degrees;
+  // an empty handle if the file cannot be read. Its models load on the spot: preloadModel them for a prefab spawned
+  // during play.
   GameEntity spawn(std::string_view prefabPath, glm::vec3 position = glm::vec3(0.0f),
                    glm::vec3 rotation = glm::vec3(0.0f));
   // Changing a game's UI, the active camera and time (the Lua ui, camera and time tables)
@@ -568,16 +565,8 @@ public:
   void setCursorVisible(bool visible) { m_cursorVisible = visible; }
   bool isCursorVisible() const { return m_cursorVisible; }
 
-  // Reads a model on a worker thread so a later withModel/createModelEntity of it does not stall the frame
+  // Reads a model on a worker thread so a later withModel or create with it does not stall the frame
   void preloadModel(std::string_view modelPath);
-
-  Entity createModelEntity(std::string_view name, std::string_view modelPath, glm::vec3 position, glm::vec3 rotation,
-                           glm::vec3 scale, uint32_t shaderHandle = 0);
-
-  // Prefer entities().create(name).withLight(Light::...): cutOff and outerCutOff here are cosines, used by spots only.
-  // The entity has no rotation, so `direction` is a world direction here (it is local to the entity as for any Light).
-  Entity createLightEntity(std::string_view name, glm::vec3 position, glm::vec3 direction, glm::vec3 color,
-                           LightType type, float intensity, float cutOff, float outerCutOff);
 
   void setToggle(Toggle toggle, bool value);
   bool isToggled(Toggle toggle);
@@ -635,7 +624,7 @@ public:
   // not saved). One open scene is the active one: new editor entities (add, duplicate, paste, drop, prefab) go to it,
   // and activeScene/saveScene mean it. A child is always in its parent's scene: parenting an entity under one of
   // another scene moves it (with what is below it) there. Entities of different scenes find each other by name
-  // (findEntity), not by file-local links: a parent or a prefab link never crosses scenes.
+  // (find), not by file-local links: a parent or a prefab link never crosses scenes.
   //
   // Saves the active scene's entities to `path`, and `path` is its file from then on (Save As); a path that is another
   // open scene's file is refused. Starts an untitled scene when none is open.
@@ -824,31 +813,13 @@ public:
   // not hold (an asset edit), so Ctrl+Y never brings back a scene step from before it
   void clearRedo() { m_redoStack.clear(); }
 
-  // Prefabs: an entity and its children saved to a file (the same format as scenes, with the entity at the origin)
-  // and copied into the scene as often as needed. instantiate puts the copy's root at `position`, turned `rotation`
-  // degrees, and returns it (-1 if the file cannot be read). Its models load on the spot: preloadModel them for a
-  // prefab spawned during play.
+  // Prefabs: an entity and its children saved to a file (the same format as scenes, with the entity at the origin), for
+  // spawn to copy
   bool savePrefab(Entity root, std::string_view path);
-  Entity instantiate(std::string_view path, glm::vec3 position = glm::vec3(0.0f), glm::vec3 rotation = glm::vec3(0.0f));
 
-  // Game UI (RmlUi). Create data models on the context before loading the documents that bind to them.
+  // The game UI's RmlUi context, for C++ data models: create them before loading the documents that bind to them (ui()
+  // has the rest: documents, fonts, menus, the pause menu and the loading screen)
   Rml::Context *uiContext();
-  // Loads an RML document (relative to bin/ like models) and shows it unless `show` is false
-  Rml::ElementDocument *loadUIDocument(std::string_view path, bool show = true);
-  // Inter, Keep Round (bold) and LatoLatin are loaded by default; fonts are used by the family name inside the file
-  bool loadUIFont(std::string_view path, bool fallback = false);
-
-  // The pause menu (see engine/pauseMenu.h): a document of the project's (ui/pauseMenu.rml) that Escape opens once it
-  // is enabled; the game pauses like with F7, and keys and clicks stay away from the game until it closes.
-  // pauseMenu() has all of its options and callbacks; ui().pauseMenu(...) is the game API for the same.
-  void enablePauseMenu(bool enabled = true);
-  // pauseMenu().open(), close() and isOpen() work from code (a button of your own, a game-over screen), without
-  // enablePauseMenu
-  PauseMenu &pauseMenu();
-  // Menus (engine/menu.h): any document the game shows as a menu; ui().menu(path, options) is the game API
-  MenuSystem &menus();
-  // The screen shown while a scene loads (engine/loadingScreen.h); ui().loadingScreen(...) is the game API
-  LoadingScreen &loadingScreen();
 
   // The player's options (volumes, window size, graphics...): see engine/playerSettings.h. Saved choices are applied
   // when the game starts, before setup.
@@ -1173,6 +1144,9 @@ private:
   template <typename T, typename... Args> T &addComponent(Entity entity, Args &&...args) {
     return m_componentManager.addInPlace<T>(entity, std::forward<Args>(args)...);
   }
+
+  Entity createModelEntity(std::string_view name, std::string_view modelPath, glm::vec3 position, glm::vec3 rotation,
+                           glm::vec3 scale, uint32_t shaderHandle = 0);
 
   CollisionLayers m_layers; // before the systems that read it
   EntityManager m_entityManager;

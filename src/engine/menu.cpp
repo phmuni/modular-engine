@@ -10,6 +10,7 @@
 #include "foundation/logger.h"
 #include "scripting/scriptSystem.h"
 #include "systems/scene/saveData.h"
+#include "systems/ui/gameUISystem.h"
 #include <RmlUi/Core.h>
 #include <filesystem>
 #include <map>
@@ -270,7 +271,7 @@ struct Menu::Impl {
     shown.clear();
     sync(); // the maps are filled before the document is read: it binds to what is in them
 
-    document = engine.loadUIDocument(path, false);
+    document = engine.getSystemManager().getSystem<GameUISystem>().loadDocument(path, false);
     if (!document) {
       context->RemoveDataModel(modelName);
       model = Rml::DataModelHandle();

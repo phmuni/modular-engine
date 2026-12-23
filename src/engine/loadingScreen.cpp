@@ -5,6 +5,7 @@
 #include "engine/engine.h"
 #include "foundation/config.h"
 #include "foundation/logger.h"
+#include "systems/ui/gameUISystem.h"
 #include <RmlUi/Core.h>
 #include <algorithm>
 #include <filesystem>
@@ -61,7 +62,7 @@ struct LoadingScreen::Impl {
     constructor.Bind("progress", &progress);
     constructor.Bind("percent", &percent);
     model = constructor.GetModelHandle();
-    document = engine.loadUIDocument(options.document, false);
+    document = engine.getSystemManager().getSystem<GameUISystem>().loadDocument(options.document, false);
     if (!document) {
       context->RemoveDataModel(MODEL);
       model = Rml::DataModelHandle();

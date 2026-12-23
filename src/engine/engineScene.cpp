@@ -690,8 +690,9 @@ void Engine::openNewScene() {
   // (the first of them opens the untitled scene)
   const bool needCamera = m_systemManager.getSystem<CameraSystem>().getActiveCamera() == -1;
   createCameraEntity("Camera", glm::vec3(0.0f, 3.0f, 8.0f), 0.0f, -15.0f, 60.0f, needCamera);
-  createLightEntity("Sun", glm::vec3(0.0f, 10.0f, 0.0f), glm::vec3(-0.4f, -1.0f, -0.3f), glm::vec3(1.0f),
-                    LightType::Directional, 1.0f, 0.0f, 0.0f);
+  m_systemManager.getSystem<SceneSystem>().createLightEntity("Sun", glm::vec3(0.0f, 10.0f, 0.0f),
+                                                             glm::vec3(-0.4f, -1.0f, -0.3f), glm::vec3(1.0f),
+                                                             LightType::Directional, 1.0f, 0.0f, 0.0f);
   setAmbient(glm::vec3(1.0f), 0.2f); // the fill a Light's own ambient used to give
   m_entityManager.setCreatingRuntime(true);
   m_systemManager.getSystem<NavigationSystem>().clear();
@@ -1124,24 +1125,6 @@ void Engine::clearHistory() {
 
 bool Engine::savePrefab(Entity root, std::string_view path) {
   return getSceneSerializer().savePrefab(root, EngineConfig::resolveAsset(std::string(path)));
-}
-
-Entity Engine::instantiate(std::string_view path, glm::vec3 position, glm::vec3 rotation) {
-  const std::vector<Entity> created = getSceneSerializer().instantiate(EngineConfig::resolveAsset(std::string(path)));
-  // The file's roots (a prefab has one) move to `position`; their children follow below
-  Entity first = -1;
-  for (Entity entity : created) {
-    if (has<Parent>(entity))
-      continue;
-    if (Transform *transform = tryGet<Transform>(entity)) {
-      transform->position += position;
-      transform->rotation += rotation;
-    }
-    if (first == -1)
-      first = entity;
-  }
-  m_systemManager.getSystem<TransformSystem>().updateHierarchy(m_componentManager);
-  return first;
 }
 
 Skybox &Engine::sceneSky() {

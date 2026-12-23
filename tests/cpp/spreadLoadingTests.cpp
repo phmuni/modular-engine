@@ -373,7 +373,7 @@ TEST_CASE(navigation_tiles_made_on_another_thread_are_the_same) {
     CHECK(!navigation.isWalkable(glm::vec3(0, 0.05f, 0)));
 
     // Made again at once while the same tiles are being made from before the change: the newer ones stay
-    const Entity wall = engine.findEntity("Wall");
+    const Entity wall = engine.find("Wall").id();
     CHECK(navigation.queueRebuild(low, high));
     navigation.update(true);
     engine.destroyEntity(wall);

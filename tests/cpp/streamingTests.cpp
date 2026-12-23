@@ -71,12 +71,12 @@ TEST_CASE(streaming_loads_when_near_and_unloads_when_far_with_hysteresis) {
   });
   steps.step(20, [&engine, focus] {
     CHECK(isUnloaded(engine, "area_a")); // nothing near: nothing loads
-    CHECK_EQ(engine.findEntity("A Floor"), -1);
+    CHECK_EQ(engine.find("A Floor").id(), -1);
     moveTo(engine, *focus, 10.0f); // 10 from the box
   });
   steps.until([&engine] { return isLoaded(engine, "area_a"); }, "area A to load", 120);
   steps.step(0, [&engine] {
-    CHECK(engine.findEntity("A Floor") != -1);
+    CHECK(engine.find("A Floor").id() != -1);
     CHECK(isUnloaded(engine, "area_b"));
     CHECK(open(engine, fixture("area_a.json")));
   });
@@ -84,7 +84,7 @@ TEST_CASE(streaming_loads_when_near_and_unloads_when_far_with_hysteresis) {
   steps.step(0, [&engine, focus] { moveTo(engine, *focus, 0.0f); });
   steps.step(30, [&engine] {
     CHECK(isLoaded(engine, "area_a"));
-    CHECK(engine.findEntity("A Floor") != -1);
+    CHECK(engine.find("A Floor").id() != -1);
   });
   // And back inside the load distance changes nothing (no second load)
   steps.step(0, [&engine, focus] { moveTo(engine, *focus, 10.0f); });
@@ -94,8 +94,8 @@ TEST_CASE(streaming_loads_when_near_and_unloads_when_far_with_hysteresis) {
   });
   steps.until([&engine] { return isUnloaded(engine, "area_a"); }, "area A to unload", 120);
   steps.step(2, [&engine] {
-    CHECK_EQ(engine.findEntity("A Floor"), -1);
-    CHECK_EQ(engine.findEntity("A Light"), -1);
+    CHECK_EQ(engine.find("A Floor").id(), -1);
+    CHECK_EQ(engine.find("A Light").id(), -1);
     CHECK(!open(engine, fixture("area_a.json")));
     CHECK_EQ(engine.loadedScenes().size(), size_t(1)); // the hub
   });
@@ -127,7 +127,7 @@ TEST_CASE(streaming_starts_the_nearest_first_one_per_frame_and_never_shows_half_
         for (const char *letter : {"A", "B", "C"}) {
           int present = 0;
           for (const char *part : {" Floor", " Wall", " Pillar", " Light"})
-            present += engine.findEntity(std::string(letter) + part) != -1;
+            present += engine.find(std::string(letter) + part).id() != -1;
           CHECK(present == 0 || present == 4);
         }
         return isLoaded(engine, "close_a") && isLoaded(engine, "close_b") && isLoaded(engine, "close_c");
@@ -150,10 +150,10 @@ TEST_CASE(streaming_always_scenes_load_at_the_start_and_are_never_streamed_out) 
     CHECK(engine.startStreaming(fixture("world_always.json"), *focus));
     CHECK_EQ(engine.streamingAreas().size(), size_t(2)); // 1 always area + 1 distance area
   });
-  steps.until([&engine] { return engine.findEntity("Always Floor") != -1; }, "the always scene", 120);
+  steps.until([&engine] { return engine.find("Always Floor").id() != -1; }, "the always scene", 120);
   steps.step(30, [&engine] {
     CHECK(isUnloaded(engine, "area_a")); // 500 units from the always scene is nothing to it
-    CHECK(engine.findEntity("Always Floor") != -1);
+    CHECK(engine.find("Always Floor").id() != -1);
     CHECK_EQ(engine.loadedScenes().size(), size_t(2));
   });
   // Stopping and unloading the areas leaves the always scene
@@ -162,8 +162,8 @@ TEST_CASE(streaming_always_scenes_load_at_the_start_and_are_never_streamed_out) 
   steps.step(0, [&engine] { engine.stopStreaming(true); });
   steps.step(5, [&engine] {
     CHECK(!engine.isStreaming());
-    CHECK_EQ(engine.findEntity("A Floor"), -1);
-    CHECK(engine.findEntity("Always Floor") != -1);
+    CHECK_EQ(engine.find("A Floor").id(), -1);
+    CHECK(engine.find("Always Floor").id() != -1);
     CHECK(engine.streamingAreas().empty());
   });
 }
@@ -190,14 +190,14 @@ TEST_CASE(streaming_does_not_unload_the_active_scene_or_the_focus_scene) {
   steps.step(0, [&engine, focus] { moveTo(engine, *focus, 10.0f); });
   steps.until([&engine] { return isLoaded(engine, "area_a"); }, "area A again", 120);
   steps.step(0, [&engine] {
-    const Entity pillar = engine.findEntity("A Pillar");
+    const Entity pillar = engine.find("A Pillar").id();
     CHECK(pillar != -1);
     engine.setStreamingFocus(pillar);
     engine.get<Transform>(pillar).position = glm::vec3(-200.0f, 0.0f, 0.0f);
   });
   steps.step(30, [&engine, focus] {
     CHECK(isLoaded(engine, "area_a")); // the focus lives in it
-    CHECK(engine.findEntity("A Pillar") != -1);
+    CHECK(engine.find("A Pillar").id() != -1);
     moveTo(engine, *focus, -30.0f);
     engine.setStreamingFocus(*focus); // an entity of the hub, far from A
   });
@@ -216,7 +216,7 @@ TEST_CASE(streaming_keeps_a_scene_with_unsaved_changes_while_the_editor_is_open)
   steps.step(3, [&engine, focus] {
     // An edit the editor makes: the scene has a `*`
     engine.beginCheckpoint();
-    engine.get<Transform>(engine.findEntity("A Wall")).position.y += 1.0f;
+    engine.get<Transform>(engine.find("A Wall").id()).position.y += 1.0f;
     engine.endCheckpoint();
     CHECK(engine.isSceneDirty(fixture("area_a.json")));
     moveTo(engine, *focus, -30.0f);
@@ -271,7 +271,7 @@ TEST_CASE(streaming_does_nothing_while_the_game_is_frozen_in_the_editor) {
   steps.step(1, [&engine] {
     CHECK(!engine.isFrozen());
     CHECK(isUnloaded(engine, "area_a"));
-    CHECK_EQ(engine.findEntity("A Floor"), -1);
+    CHECK_EQ(engine.find("A Floor").id(), -1);
   });
   steps.until([&engine] { return isLoaded(engine, "area_a"); }, "area A once unfrozen", 120);
 }
@@ -282,11 +282,11 @@ TEST_CASE(streaming_callbacks_fire_once_per_load_and_unload) {
   auto unloaded = std::make_shared<std::vector<std::string>>();
   engine.onAreaLoaded([loaded, &engine](const std::string &scene) {
     // The entities are there when it is called
-    CHECK(engine.findEntity("A Floor") != -1);
+    CHECK(engine.find("A Floor").id() != -1);
     loaded->push_back(scene);
   });
   engine.onAreaUnloaded([unloaded, &engine](const std::string &scene) {
-    CHECK_EQ(engine.findEntity("A Floor"), -1); // and gone when this is
+    CHECK_EQ(engine.find("A Floor").id(), -1); // and gone when this is
     unloaded->push_back(scene);
   });
   openHub(engine, steps, focus);
@@ -329,7 +329,7 @@ TEST_CASE(streaming_may_be_stopped_from_inside_an_area_callback) {
   steps.until([&engine] { return !engine.isStreaming(); }, "streaming to stop from the callback", 120);
   steps.step(5, [&engine, told] {
     CHECK_EQ(*told, 1);
-    CHECK(engine.findEntity("A Floor") != -1); // the area stays, an ordinary scene now
+    CHECK(engine.find("A Floor").id() != -1); // the area stays, an ordinary scene now
   });
 }
 
@@ -392,16 +392,16 @@ TEST_CASE(streaming_survives_play_and_stop) {
   });
   steps.until([&engine] { return isLoaded(engine, "area_b") && isUnloaded(engine, "area_a"); }, "B in and A out", 200);
   steps.step(0, [&engine] {
-    CHECK_EQ(engine.findEntity("A Floor"), -1);
-    CHECK(engine.findEntity("B Floor") != -1);
+    CHECK_EQ(engine.find("A Floor").id(), -1);
+    CHECK(engine.find("B Floor").id() != -1);
     engine.stop();
   });
   steps.step(4, [&engine] {
     // As at Play: A is back, B is gone, and nothing is streaming any more (the game starts it again itself)
     CHECK(!engine.isTesting());
     CHECK(!engine.isStreaming());
-    CHECK(engine.findEntity("A Floor") != -1);
-    CHECK_EQ(engine.findEntity("B Floor"), -1);
+    CHECK(engine.find("A Floor").id() != -1);
+    CHECK_EQ(engine.find("B Floor").id(), -1);
     CHECK(open(engine, fixture("area_a.json")));
     CHECK(!open(engine, fixture("area_b.json")));
     CHECK(!engine.isSceneDirty()); // coming back is not an edit
@@ -475,14 +475,14 @@ TEST_CASE(streaming_stop_keeps_what_is_loaded_or_unloads_the_areas) {
     moveTo(engine, *focus, 500.0f);
   });
   steps.step(30, [&engine, focus] {
-    CHECK(engine.findEntity("A Floor") != -1); // stays open as a plain additive scene
+    CHECK(engine.find("A Floor").id() != -1); // stays open as a plain additive scene
     moveTo(engine, *focus, 10.0f);
     // Starting again takes the open scene as loaded, and the other near areas load as usual
     CHECK(engine.startStreaming(fixture("world.json"), *focus));
     engine.stopStreaming(true);
   });
   steps.step(5, [&engine] {
-    CHECK_EQ(engine.findEntity("A Floor"), -1); // stop(true) unloaded the area
+    CHECK_EQ(engine.find("A Floor").id(), -1); // stop(true) unloaded the area
     CHECK_EQ(engine.loadedScenes().size(), size_t(1));
   });
 }
@@ -742,7 +742,7 @@ TEST_CASE(teleport_holds_the_game_until_the_areas_at_the_destination_are_loaded)
   steps.until([&engine] { return !engine.isTeleporting(); }, "the teleport to end", 300);
   steps.step(0, [&engine, focus, teleports] {
     CHECK(isLoaded(engine, "area_c"));
-    CHECK(engine.findEntity("C Floor") != -1);
+    CHECK(engine.find("C Floor").id() != -1);
     CHECK(!isLoaded(engine, "area_b"));
     CHECK(isUnloaded(engine, "area_a"));
     CHECK_EQ(teleports->heard.size(), size_t(1));

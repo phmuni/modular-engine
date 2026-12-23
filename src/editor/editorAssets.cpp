@@ -238,7 +238,7 @@ Entity EditorUISystem::placeAsset(Engine &engine, SystemManager &systemManager, 
   engine.beginCheckpoint();
   Entity placed = -1;
   if (AssetBrowser::classify(asset) == AssetBrowser::Kind::Prefab) {
-    placed = engine.instantiate(asset, point);
+    placed = engine.spawn(asset, point).id();
   } else {
     const uint32_t shader = resourceSystem.getMaterial(0).getShaderHandle();
     placed = engine.entities()

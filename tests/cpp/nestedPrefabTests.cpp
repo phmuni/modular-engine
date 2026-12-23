@@ -136,7 +136,7 @@ TEST_CASE(nested_prefab_is_saved_as_a_reference) {
   CHECK(serializer.instanceOverrides(door).empty());
 
   // spawn moves everything with the root
-  const Entity moved = engine.instantiate(files.house, glm::vec3(10, 0, 0));
+  const Entity moved = engine.spawn(files.house, glm::vec3(10, 0, 0)).id();
   CHECK_NEAR(engine.get<Transform>(named(engine, moved, "Handle")).position.x, 12.0f, 1e-3f);
 }
 

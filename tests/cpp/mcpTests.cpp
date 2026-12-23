@@ -333,7 +333,7 @@ TEST_CASE(mcp_tools_edit_the_live_engine) {
               });
   // The undo asked for over MCP took the entity made while editing away
   steps.step(3, [&engine] {
-    CHECK_EQ(engine.findEntity("Undoable"), Entity(-1));
+    CHECK_EQ(engine.find("Undoable").id(), Entity(-1));
     engine.stopMcp();
     CHECK_EQ(engine.mcpPort(), 0);
   });

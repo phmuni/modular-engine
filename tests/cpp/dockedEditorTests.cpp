@@ -527,7 +527,7 @@ TEST_CASE(docked_editor_nav_link_ends_are_dragged_input) {
   link.to = glm::vec3(0, 0, 5); // turned: at (2, 0, 1) in the world
   entity.setNavLink(link);
   const auto farEnd = [&engine]() {
-    const Entity at = engine.findEntity("Link");
+    const Entity at = engine.find("Link").id();
     return glm::vec3(TransformSystem::calculateModelMatrix(engine.get<Transform>(at)) *
                      glm::vec4(engine.get<NavLink>(at).to, 1.0f));
   };
@@ -547,7 +547,7 @@ TEST_CASE(docked_editor_nav_link_ends_are_dragged_input) {
   });
   steps.step(2, [&engine, farEnd]() {
     CHECK_NEAR(farEnd(), glm::vec3(2, 0, 1), 1e-3f);
-    editorOf(engine).setSelection({engine.findEntity("Link")});
+    editorOf(engine).setSelection({engine.find("Link").id()});
     editorOf(engine).editNavLink(true, false);
   });
   dragFrom(engine, steps, glm::vec3(-3, 0, 1), glm::vec3(-2, 0.5f, 2));

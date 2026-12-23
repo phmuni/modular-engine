@@ -56,7 +56,7 @@ int sceneId(Engine &engine, const std::string &path) {
 }
 
 int sceneOfName(Engine &engine, const char *name) {
-  const Entity entity = engine.findEntity(name);
+  const Entity entity = engine.find(name).id();
   return entity == -1 ? -2 : engine.getEntityManager().sceneOf(entity);
 }
 
@@ -116,7 +116,7 @@ TEST_CASE(additive_scenes_load_and_membership) {
     CHECK_EQ(sceneOfName(engine, "B Wall"), b);
     CHECK(!engine.isSceneDirty());
     // Both cameras are marked active in their files; the first scene's keeps the view
-    CHECK_EQ(activeCameraEntity(engine), engine.findEntity("A Camera"));
+    CHECK_EQ(activeCameraEntity(engine), engine.find("A Camera").id());
     // The second file's collision layers are in effect
     CHECK(engine.layers().indexOf("zz_additive_layer") != -1);
 
@@ -143,7 +143,7 @@ TEST_CASE(additive_scenes_load_and_membership) {
     CHECK(runtime.isRuntime());
     CHECK_EQ(engine.getEntityManager().sceneOf(runtime.id()), -1);
     // A copy pasted goes to the active scene, children with it
-    const std::string text = engine.getSceneSerializer().copyToJson(std::vector<Entity>{engine.findEntity("A Parent")});
+    const std::string text = engine.getSceneSerializer().copyToJson(std::vector<Entity>{engine.find("A Parent").id()});
     engine.getEntityManager().setCreatingRuntime(false);
     const std::vector<Entity> pasted = engine.getSceneSerializer().pasteFromJson(text);
     engine.getEntityManager().setCreatingRuntime(true);
@@ -204,7 +204,7 @@ TEST_CASE(additive_scenes_unload) {
   steps.step(0, [&engine, files] { engine.loadSceneAdditive(files.a); });
   steps.until([&engine] { return !engine.isLoadingScene(); }, "A to load", 300);
   steps.step(0, [&engine, files] {
-    CHECK_EQ(activeCameraEntity(engine), engine.findEntity("B Camera"));
+    CHECK_EQ(activeCameraEntity(engine), engine.find("B Camera").id());
     const size_t before = engine.getEntityManager().entities().size();
     CHECK(engine.layers().indexOf("zz_additive_layer") != -1);
     CHECK(!engine.unloadScene("nowhere.json"));
@@ -214,12 +214,12 @@ TEST_CASE(additive_scenes_unload) {
   steps.step(1, [&engine, files] {
     CHECK_EQ(engine.loadedScenes().size(), size_t(1));
     CHECK_EQ(engine.activeScene(), files.a); // the active one moved off the scene that went
-    CHECK_EQ(engine.findEntity("B Box"), -1);
-    CHECK_EQ(engine.findEntity("B Camera"), -1);
-    CHECK(engine.findEntity("A Box") != -1);
+    CHECK_EQ(engine.find("B Box").id(), -1);
+    CHECK_EQ(engine.find("B Camera").id(), -1);
+    CHECK(engine.find("A Box").id() != -1);
     CHECK_EQ(engine.getEntityManager().entities().size(), size_t(4));
     // The view moved to the camera that is left
-    CHECK_EQ(activeCameraEntity(engine), engine.findEntity("A Camera"));
+    CHECK_EQ(activeCameraEntity(engine), engine.find("A Camera").id());
     CHECK(engine.layers().indexOf("zz_additive_layer") == -1); // its layers went with it
     CHECK(!engine.unloadScene(files.a));                       // the only one stays
     engine.loadSceneAdditive(files.b);
@@ -232,8 +232,8 @@ TEST_CASE(additive_scenes_unload) {
     CHECK(engine.unloadScene(files.a));
   });
   steps.step(1, [&engine, files] {
-    CHECK_EQ(engine.findEntity("A Parent"), -1);
-    CHECK_EQ(engine.findEntity("A Child"), -1);
+    CHECK_EQ(engine.find("A Parent").id(), -1);
+    CHECK_EQ(engine.find("A Child").id(), -1);
     CHECK_EQ(engine.activeScene(), files.b);
     CHECK_EQ(engine.getEntityManager().entities().size(), size_t(3));
   });
@@ -250,8 +250,8 @@ TEST_CASE(additive_scenes_load_scene_replaces_everything) {
   steps.step(0, [&engine, files] {
     CHECK_EQ(engine.loadedScenes().size(), size_t(1));
     CHECK_EQ(engine.activeScene(), files.b);
-    CHECK_EQ(engine.findEntity("A Box"), -1);
-    CHECK(engine.findEntity("B Box") != -1);
+    CHECK_EQ(engine.find("A Box").id(), -1);
+    CHECK(engine.find("B Box").id() != -1);
     CHECK_EQ(engine.getEntityManager().entities().size(), size_t(3));
     CHECK(!engine.isSceneDirty());
     // loadScene then loadSceneAdditive in one frame: in that order
@@ -270,7 +270,7 @@ TEST_CASE(additive_scenes_load_scene_replaces_everything) {
     CHECK_EQ(engine.loadedScenes().size(), size_t(1));
     CHECK_EQ(engine.activeScene(), std::string());
     CHECK(!engine.isSceneDirty());
-    CHECK_EQ(engine.findEntity("A Box"), -1);
+    CHECK_EQ(engine.find("A Box").id(), -1);
   });
 }
 
@@ -293,7 +293,7 @@ TEST_CASE(additive_scenes_play_stop_and_undo) {
   steps.until([&engine] { return !engine.isLoadingScene(); }, "C to load", 300);
   steps.step(0, [&engine, files] {
     CHECK_EQ(engine.loadedScenes().size(), size_t(3));
-    CHECK(engine.findEntity("C Box") != -1);
+    CHECK(engine.find("C Box").id() != -1);
     engine.stop(); // the test host resumes at once
   });
   steps.step(3, [&engine, files] {
@@ -301,7 +301,7 @@ TEST_CASE(additive_scenes_play_stop_and_undo) {
     // Everything as at Play: the two scenes, the active one, who belongs to which
     CHECK_EQ(engine.loadedScenes().size(), size_t(2));
     CHECK_EQ(engine.activeScene(), files.b);
-    CHECK_EQ(engine.findEntity("C Box"), -1);
+    CHECK_EQ(engine.find("C Box").id(), -1);
     CHECK_EQ(sceneOfName(engine, "A Box"), sceneId(engine, files.a));
     CHECK_EQ(sceneOfName(engine, "B Box"), sceneId(engine, files.b));
     CHECK_EQ(sceneOfName(engine, "A Child"), sceneId(engine, files.a));
@@ -379,11 +379,11 @@ TEST_CASE(additive_scenes_editor_commands) {
     CHECK_EQ(engine.loadedScenes().size(), size_t(2));
     CHECK(!engine.isSceneDirty());
     // Dragging an entity onto another scene's header
-    CHECK(engine.moveToScene(engine.findEntity("A Child"), files.b));
+    CHECK(engine.moveToScene(engine.find("A Child").id(), files.b));
     CHECK_EQ(sceneOfName(engine, "A Child"), sceneId(engine, files.b));
-    CHECK(!engine.getComponentManager().has<Parent>(engine.findEntity("A Child"))); // detached from A Parent
-    CHECK(engine.moveToScene(engine.findEntity("A Parent"), files.b));
-    CHECK(!engine.moveToScene(engine.findEntity("A Parent"), "nowhere.json"));
+    CHECK(!engine.getComponentManager().has<Parent>(engine.find("A Child").id())); // detached from A Parent
+    CHECK(engine.moveToScene(engine.find("A Parent").id(), files.b));
+    CHECK(!engine.moveToScene(engine.find("A Parent").id(), "nowhere.json"));
     CHECK(!engine.moveToScene(engine.find("Game made").id(), files.b)); // the game's own belong to no scene
   });
   steps.step(3, [&engine] { engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false); });

@@ -237,7 +237,7 @@ void ScatterTool::dab(Engine &engine, SystemManager &systemManager, ComponentMan
 
     Entity placed = -1;
     if (AssetBrowser::classify(asset) == AssetBrowser::Kind::Prefab)
-      placed = engine.instantiate(asset, ground->point);
+      placed = engine.spawn(asset, ground->point).id();
     else
       placed = engine.entities()
                    .create(std::filesystem::path(asset).stem().string())

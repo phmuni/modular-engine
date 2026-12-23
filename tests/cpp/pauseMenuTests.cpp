@@ -3,6 +3,7 @@
 // when the game starts without any menu. The Lua side is in tests/lua/pause_menu.lua and settings.lua.
 
 #include "engine/engine.h"
+#include "engine/menu.h"
 #include "engine/pauseMenu.h"
 #include "engine/playerSettings.h"
 #include "foundation/config.h"
@@ -43,8 +44,8 @@ PauseMenuOptions withDocument(const char *document) {
 // Every name of the data model, through the buttons of a document: set, step, toggle, show and back, action, resume
 TEST_CASE(pause_menu_events) {
   CHECK(engine.scripts().runGameScript(EngineConfig::resolvePath(kGameScript))); // absolute: kept as it is
-  engine.pauseMenu().configure(withDocument(kDocument));
-  CHECK_EQ(engine.pauseMenu().documentPath(), std::string(kDocument));
+  engine.getSystemManager().getSystem<MenuSystem>().pauseMenu().configure(withDocument(kDocument));
+  CHECK_EQ(engine.getSystemManager().getSystem<MenuSystem>().pauseMenu().documentPath(), std::string(kDocument));
   auto actions = std::make_shared<std::string>();
   auto opened = std::make_shared<int>(0);
   auto closed = std::make_shared<int>(0);
@@ -53,11 +54,11 @@ TEST_CASE(pause_menu_events) {
   engine.ui().pauseMenu().onClosed([closed]() { ++*closed; });
   engine.settings().set("fxaa", false);
   engine.settings().set("ssaoQuality", std::string("low"));
-  engine.pauseMenu().open();
+  engine.getSystemManager().getSystem<MenuSystem>().pauseMenu().open();
 
   Engine *game = &engine;
   steps.step(2, [game, opened] {
-    CHECK(game->pauseMenu().isOpen());
+    CHECK(game->getSystemManager().getSystem<MenuSystem>().pauseMenu().isOpen());
     CHECK(game->isToggled(Toggle::Paused)); // opening pauses
     CHECK_EQ(*opened, 1);
     CHECK_EQ(gameNumber(*game, "opened"), 1); // the game script's onMenuOpened
@@ -124,12 +125,13 @@ TEST_CASE(pause_menu_events) {
     click(*game, "back");
   });
   steps.step(2, [game] {
-    CHECK(game->pauseMenu().isOpen()); // back() from a second screen goes to the first
+    CHECK(game->getSystemManager().getSystem<MenuSystem>().pauseMenu().isOpen()); // back() from a second screen goes to
+                                                                                  // the first
     CHECK(shown(*game, "first"));
     click(*game, "resume");
   });
   steps.step(2, [game, closed] {
-    CHECK(!game->pauseMenu().isOpen());
+    CHECK(!game->getSystemManager().getSystem<MenuSystem>().pauseMenu().isOpen());
     CHECK(!game->isToggled(Toggle::Paused));
     CHECK_EQ(*closed, 1);
     CHECK_EQ(gameNumber(*game, "closed"), 1);
@@ -141,47 +143,48 @@ TEST_CASE(pause_menu_events) {
 // Escape: opens, goes back from a screen, closes; with escape = false it does nothing
 TEST_CASE(pause_menu_escape) {
   PauseMenuOptions options = withDocument(kDocument);
-  engine.pauseMenu().configure(options);
+  engine.getSystemManager().getSystem<MenuSystem>().pauseMenu().configure(options);
   Engine *game = &engine;
   steps.step(2, [game] {
-    CHECK(!game->pauseMenu().isOpen());
+    CHECK(!game->getSystemManager().getSystem<MenuSystem>().pauseMenu().isOpen());
     pressEscape();
   });
   steps.step(3, [game] {
-    CHECK(game->pauseMenu().isOpen()); // Escape opened it
+    CHECK(game->getSystemManager().getSystem<MenuSystem>().pauseMenu().isOpen()); // Escape opened it
     click(*game, "show_second");
   });
   steps.step(2, [] { pressEscape(); });
   steps.step(3, [game] {
-    CHECK(game->pauseMenu().isOpen()); // from the second screen: back to the first
+    CHECK(game->getSystemManager().getSystem<MenuSystem>().pauseMenu().isOpen()); // from the second screen: back to the
+                                                                                  // first
     CHECK(shown(*game, "first"));
     pressEscape();
   });
   steps.step(3, [game] {
-    CHECK(!game->pauseMenu().isOpen()); // from the first: out of the menu
+    CHECK(!game->getSystemManager().getSystem<MenuSystem>().pauseMenu().isOpen()); // from the first: out of the menu
     PauseMenuOptions options = withDocument(kDocument);
     options.escape = false;
-    game->pauseMenu().configure(options);
+    game->getSystemManager().getSystem<MenuSystem>().pauseMenu().configure(options);
     pressEscape();
   });
   steps.step(3, [game] {
-    CHECK(!game->pauseMenu().isOpen()); // escape = false: only code opens it
-    game->pauseMenu().open();
+    CHECK(!game->getSystemManager().getSystem<MenuSystem>().pauseMenu().isOpen()); // escape = false: only code opens it
+    game->getSystemManager().getSystem<MenuSystem>().pauseMenu().open();
   });
   steps.step(2, [game] {
-    CHECK(game->pauseMenu().isOpen());
+    CHECK(game->getSystemManager().getSystem<MenuSystem>().pauseMenu().isOpen());
     pressEscape();
   });
   steps.step(3, [game] {
-    CHECK(game->pauseMenu().isOpen()); // and Escape does not close it either
-    game->pauseMenu().close();
+    CHECK(game->getSystemManager().getSystem<MenuSystem>().pauseMenu().isOpen()); // and Escape does not close it either
+    game->getSystemManager().getSystem<MenuSystem>().pauseMenu().close();
     PauseMenuOptions options = withDocument(kDocument);
     options.enabled = false;
-    game->pauseMenu().configure(options);
+    game->getSystemManager().getSystem<MenuSystem>().pauseMenu().configure(options);
     pressEscape();
   });
   steps.step(3, [game] {
-    CHECK(!game->pauseMenu().isOpen()); // not enabled: Escape does nothing
+    CHECK(!game->getSystemManager().getSystem<MenuSystem>().pauseMenu().isOpen()); // not enabled: Escape does nothing
   });
 }
 
@@ -190,15 +193,15 @@ TEST_CASE(pause_menu_behavior) {
   Engine *game = &engine;
   game->setToggle(Toggle::CursorLock, true);
   // All of it (the defaults)
-  game->pauseMenu().configure(withDocument(kDocument));
-  game->pauseMenu().open();
+  game->getSystemManager().getSystem<MenuSystem>().pauseMenu().configure(withDocument(kDocument));
+  game->getSystemManager().getSystem<MenuSystem>().pauseMenu().open();
   steps.step(2, [game] {
     CHECK(game->isToggled(Toggle::Paused));
     CHECK(!game->isToggled(Toggle::CursorLock)); // the cursor is the menu's
     CHECK(gameInputBlocked(*game));
     game->setMouseCaptured(true); // the game asks for the mouse while the menu has it: it gets it after
     CHECK(!game->isToggled(Toggle::CursorLock));
-    game->pauseMenu().close();
+    game->getSystemManager().getSystem<MenuSystem>().pauseMenu().close();
   });
   steps.step(2, [game] {
     CHECK(!game->isToggled(Toggle::Paused));
@@ -210,17 +213,17 @@ TEST_CASE(pause_menu_behavior) {
     options.pause = false;
     options.freeCursor = false;
     options.blockInput = false;
-    game->pauseMenu().configure(options);
-    game->pauseMenu().open();
+    game->getSystemManager().getSystem<MenuSystem>().pauseMenu().configure(options);
+    game->getSystemManager().getSystem<MenuSystem>().pauseMenu().open();
   });
   steps.step(2, [game] {
-    CHECK(game->pauseMenu().isOpen());
+    CHECK(game->getSystemManager().getSystem<MenuSystem>().pauseMenu().isOpen());
     CHECK(!game->isToggled(Toggle::Paused));
     CHECK(game->isToggled(Toggle::CursorLock));
     CHECK(!gameInputBlocked(*game));
-    CHECK(!game->pauseMenu().blocksInput());
-    CHECK(!game->pauseMenu().showsCursor());
-    game->pauseMenu().close();
+    CHECK(!game->getSystemManager().getSystem<MenuSystem>().pauseMenu().blocksInput());
+    CHECK(!game->getSystemManager().getSystem<MenuSystem>().pauseMenu().showsCursor());
+    game->getSystemManager().getSystem<MenuSystem>().pauseMenu().close();
   });
   steps.step(2, [game] {
     CHECK(game->isToggled(Toggle::CursorLock));
@@ -230,14 +233,14 @@ TEST_CASE(pause_menu_behavior) {
     PauseMenuOptions options = withDocument(kDocument);
     options.pause = false;
     options.freeCursor = false;
-    game->pauseMenu().configure(options);
-    game->pauseMenu().open();
+    game->getSystemManager().getSystem<MenuSystem>().pauseMenu().configure(options);
+    game->getSystemManager().getSystem<MenuSystem>().pauseMenu().open();
   });
   steps.step(2, [game] {
     CHECK(gameInputBlocked(*game));
     CHECK(!game->isToggled(Toggle::Paused));
-    CHECK(game->pauseMenu().blocksInput());
-    game->pauseMenu().close();
+    CHECK(game->getSystemManager().getSystem<MenuSystem>().pauseMenu().blocksInput());
+    game->getSystemManager().getSystem<MenuSystem>().pauseMenu().close();
   });
   steps.step(2, [game] { CHECK(!gameInputBlocked(*game)); });
 }
@@ -248,23 +251,23 @@ TEST_CASE(pause_menu_game_time) {
   auto start = std::make_shared<float>(0.0f);
   PauseMenuOptions options = withDocument(kDocument);
   options.pause = false;
-  game->pauseMenu().configure(options);
+  game->getSystemManager().getSystem<MenuSystem>().pauseMenu().configure(options);
   steps.step(2, [game, start] {
     *start = game->time().elapsed();
-    game->pauseMenu().open();
+    game->getSystemManager().getSystem<MenuSystem>().pauseMenu().open();
   });
   steps.step(30, [game, start] {
-    CHECK(game->pauseMenu().isOpen());
+    CHECK(game->getSystemManager().getSystem<MenuSystem>().pauseMenu().isOpen());
     CHECK_NEAR(game->time().elapsed() - *start, 0.5f, 0.05f);
-    game->pauseMenu().close();
-    game->pauseMenu().configure(withDocument(kDocument));
-    game->pauseMenu().open();
+    game->getSystemManager().getSystem<MenuSystem>().pauseMenu().close();
+    game->getSystemManager().getSystem<MenuSystem>().pauseMenu().configure(withDocument(kDocument));
+    game->getSystemManager().getSystem<MenuSystem>().pauseMenu().open();
     *start = game->time().elapsed();
   });
   steps.step(30, [game, start] {
-    CHECK(game->pauseMenu().isOpen());
+    CHECK(game->getSystemManager().getSystem<MenuSystem>().pauseMenu().isOpen());
     CHECK_NEAR(game->time().elapsed() - *start, 0.0f, 0.02f);
-    game->pauseMenu().close();
+    game->getSystemManager().getSystem<MenuSystem>().pauseMenu().close();
   });
 }
 
@@ -284,7 +287,7 @@ void createProjectDocument() {
 
 // Which document: the option's, else the project's ui/pauseMenu.rml, else the engine's own copy
 TEST_CASE(pause_menu_document_lookup) {
-  PauseMenu &menu = engine.pauseMenu();
+  PauseMenu &menu = engine.getSystemManager().getSystem<MenuSystem>().pauseMenu();
   const std::string engineCopy = "../assets/ui/engine/pauseMenu.rml";
   // Nothing configured and no project file: the engine's
   CHECK(!std::filesystem::exists(EngineConfig::resolveAsset("ui/pauseMenu.rml")));
@@ -313,7 +316,7 @@ TEST_CASE(pause_menu_document_lookup) {
 // ui().pauseMenu() with no argument only gives the Menu: it neither enables the pause menu nor changes its options; the
 // overloads with an argument configure it and give the same Menu back
 TEST_CASE(pause_menu_accessor_changes_nothing) {
-  PauseMenu &settings = engine.pauseMenu();
+  PauseMenu &settings = engine.getSystemManager().getSystem<MenuSystem>().pauseMenu();
   settings.configure(withDocument(kDocument));
   settings.setEnabled(false);
   Menu &menu = engine.ui().pauseMenu();
@@ -353,7 +356,7 @@ STARTUP(settings_at_startup) {
 }
 
 TEST_CASE(settings_at_startup) {
-  CHECK(!engine.pauseMenu().isEnabled()); // no menu involved
+  CHECK(!engine.getSystemManager().getSystem<MenuSystem>().pauseMenu().isEnabled()); // no menu involved
   // The saved choice wins over the game's default...
   CHECK_EQ(engine.msaa(), 2);
   CHECK(engine.fxaa());
@@ -404,17 +407,17 @@ TEST_CASE(settings_game_name) {
 // The debug keys (F2 opens the editor) work while the pause menu has the keyboard
 TEST_CASE(pause_menu_open_leaves_the_debug_keys_working_input) {
   auto &state = engine.getSystemManager().getSystem<StateSystem>();
-  engine.enablePauseMenu(true);
-  steps.step(2, [&engine]() { engine.pauseMenu().open(); });
+  engine.ui().pauseMenu(true);
+  steps.step(2, [&engine]() { engine.getSystemManager().getSystem<MenuSystem>().pauseMenu().open(); });
   steps.step(2, [&engine, &state]() {
-    CHECK(engine.pauseMenu().isOpen());
+    CHECK(engine.getSystemManager().getSystem<MenuSystem>().pauseMenu().isOpen());
     CHECK(!state.isToggled(Toggle::ShowUI));
     testing::ui::pressKey(SDL_SCANCODE_F2, true);
   });
   steps.step(2, [&engine, &state]() {
     testing::ui::pressKey(SDL_SCANCODE_F2, false);
     CHECK(state.isToggled(Toggle::ShowUI)); // the editor opens over the menu
-    CHECK(engine.pauseMenu().isOpen());
+    CHECK(engine.getSystemManager().getSystem<MenuSystem>().pauseMenu().isOpen());
   });
   steps.step(2, []() { testing::ui::pressKey(SDL_SCANCODE_F2, true); }); // again, a frame after letting go
   steps.step(2, [&state]() {

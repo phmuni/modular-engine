@@ -4,6 +4,7 @@
 
 #include "engine/engine.h"
 #include "foundation/logger.h"
+#include "systems/ui/gameUISystem.h"
 #include <RmlUi/Core.h>
 #include <cstdio>
 #include <map>
@@ -53,6 +54,8 @@ struct GameUI::Impl {
   int dispatching = 0;
   // Models removed while one of their event handlers ran: RmlUi's model goes once no handler runs (see flush)
   std::vector<std::pair<std::string, std::shared_ptr<UiModel>>> removedModels;
+
+  template <typename T> T &system() const { return engine.getSystemManager().getSystem<T>(); }
 
   void flushRemovedModels() {
     if (UiModel::dispatching() || removedModels.empty())
@@ -114,7 +117,7 @@ bool GameUI::load(const std::string &path) {
     return true;
   }
   Rml::Context *context = m_impl->engine.uiContext();
-  Rml::ElementDocument *document = m_impl->engine.loadUIDocument(path);
+  Rml::ElementDocument *document = m_impl->system<GameUISystem>().loadDocument(path);
   if (document)
     m_impl->documents[path] = document;
   if (document && context) {
@@ -277,37 +280,39 @@ bool GameUI::click(const std::string &selector) {
 
 bool GameUI::isVisible(const std::string &selector) { return m_impl->findShown(selector) != nullptr; }
 
-bool GameUI::loadFont(const std::string &path, bool fallback) { return m_impl->engine.loadUIFont(path, fallback); }
+bool GameUI::loadFont(const std::string &path, bool fallback) {
+  return m_impl->system<GameUISystem>().loadFont(path, fallback);
+}
 
-Menu &GameUI::pauseMenu() { return m_impl->engine.menus().pause(); }
+Menu &GameUI::pauseMenu() { return m_impl->system<MenuSystem>().pause(); }
 Menu &GameUI::pauseMenu(bool enabled) {
-  m_impl->engine.enablePauseMenu(enabled);
+  m_impl->system<MenuSystem>().pauseMenu().setEnabled(enabled);
   return pauseMenu();
 }
 Menu &GameUI::pauseMenu(const PauseMenuOptions &options) {
-  m_impl->engine.pauseMenu().configure(options);
+  m_impl->system<MenuSystem>().pauseMenu().configure(options);
   return pauseMenu();
 }
 
 Menu &GameUI::menu(const std::string &path, const MenuOptions &options) {
-  Menu &menu = m_impl->engine.menus().menu(path, options);
+  Menu &menu = m_impl->system<MenuSystem>().menu(path, options);
   menu.open();
   return menu;
 }
 void GameUI::onMenuOpened(std::function<void(const std::string &)> callback) {
-  m_impl->engine.menus().onOpened(std::move(callback));
+  m_impl->system<MenuSystem>().onOpened(std::move(callback));
 }
 void GameUI::onMenuClosed(std::function<void(const std::string &)> callback) {
-  m_impl->engine.menus().onClosed(std::move(callback));
+  m_impl->system<MenuSystem>().onClosed(std::move(callback));
 }
 void GameUI::onMenuAction(std::function<void(const std::string &, const std::string &)> callback) {
-  m_impl->engine.menus().onAction(std::move(callback));
+  m_impl->system<MenuSystem>().onAction(std::move(callback));
 }
 
-void GameUI::loadingScreen(const LoadingScreenOptions &options) { m_impl->engine.loadingScreen().configure(options); }
+void GameUI::loadingScreen(const LoadingScreenOptions &options) { m_impl->system<LoadingScreen>().configure(options); }
 void GameUI::loadingScreen(bool enabled) {
   if (enabled)
-    m_impl->engine.loadingScreen().configure({});
+    m_impl->system<LoadingScreen>().configure({});
   else
-    m_impl->engine.loadingScreen().disable();
+    m_impl->system<LoadingScreen>().disable();
 }

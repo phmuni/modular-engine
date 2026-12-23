@@ -493,7 +493,7 @@ TEST_CASE(decal_component_keeps_its_fields) {
   engine.loadScene("../examples/assets/scenes/decals.json");
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the demo to load", 600);
   steps.step(8, [&engine] {
-    CHECK(engine.findEntity("Painter") != -1);
+    CHECK(engine.find("Painter").id() != -1);
     CHECK(decalsOf(engine).batches().size() >= 6); // two of its four go over more than one thing
     CHECK(engine.addDecal(at(glm::vec3(0, 0, 4))) != 0);
     engine.loadScene("../examples/assets/scenes/decals.json");

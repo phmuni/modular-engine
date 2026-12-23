@@ -88,7 +88,7 @@ void waitForScene(testing::Steps &steps, Engine &engine) {
   steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene to load", 300);
 }
 
-Entity entityNamed(Engine &engine, const char *name) { return engine.findEntity(name); }
+Entity entityNamed(Engine &engine, const char *name) { return engine.find(name).id(); }
 } // namespace
 
 TEST_CASE(light_world_values_turn_with_the_entity) {

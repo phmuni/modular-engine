@@ -77,10 +77,10 @@ TEST_CASE(scene_explorer_draws_every_kind_of_row_in_its_place) {
   auto &editor = engine.getSystemManager().getSystem<EditorUISystem>();
   CHECK(engine.loadGameLayer(game));
   engine.loadScene(level);
-  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("AreaProp") != -1; },
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.find("AreaProp").id() != -1; },
               "the level and its area to load", 300);
   steps.step(0, [&engine, script] { engine.loadSceneAdditive(script); });
-  steps.until([&engine] { return !engine.isLoadingScene() && engine.findEntity("ScriptProp") != -1; },
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.find("ScriptProp").id() != -1; },
               "the script's scene to load", 300);
   steps.step(0, [&engine] {
     const Entity made = engine.create("Made").id();
@@ -90,7 +90,7 @@ TEST_CASE(scene_explorer_draws_every_kind_of_row_in_its_place) {
   });
   steps.step(5, [] {});
 
-  auto tree = [&engine](const char *name) { return "###tree" + std::to_string(engine.findEntity(name)); };
+  auto tree = [&engine](const char *name) { return "###tree" + std::to_string(engine.find(name).id()); };
   auto scene = [&engine, level] {
     return std::string("Scene: level") + (engine.isSceneDirty(level) ? "  *" : "") + "###scene" +
            std::to_string(sceneId(engine, level));
@@ -119,7 +119,7 @@ TEST_CASE(scene_explorer_draws_every_kind_of_row_in_its_place) {
   // A copy (Ctrl+D) is selected, and the list opens the way to it: its parent's row is made open, which a row that is
   // only open by default does not record
   steps.step(1, [&engine, &editor] {
-    editor.selectOnly(engine.findEntity("Cup"));
+    editor.selectOnly(engine.find("Cup").id());
     editor.duplicateSelected(engine, engine.getSystemManager(), engine.getComponentManager());
   });
   steps.step(3, [&engine, scene, tree, level] {
@@ -138,10 +138,10 @@ TEST_CASE(scene_explorer_draws_every_kind_of_row_in_its_place) {
   // A search is a flat list: its rows are the window's own
   steps.step(0, [&editor] { editor.setSceneFilter("part"); });
   screenshot(steps, engine, "-search");
-  steps.step(3, [&engine] { press(kList, {"##flat" + std::to_string(engine.findEntity("ScriptPart"))}); });
+  steps.step(3, [&engine] { press(kList, {"##flat" + std::to_string(engine.find("ScriptPart").id())}); });
   steps.step(3, [&engine, &editor] {
     CHECK_EQ(editor.selection().size(), size_t(1));
-    CHECK_EQ(editor.selectedEntity, engine.findEntity("ScriptPart"));
+    CHECK_EQ(editor.selectedEntity, engine.find("ScriptPart").id());
     editor.selectOnly(-1);
     editor.setSceneFilter("");
     engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false);

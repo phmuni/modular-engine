@@ -82,7 +82,7 @@ TEST_CASE(scene_list_draws) {
 // The Explorer's Environment group: the active scene's roots that are only a sky or a sun
 TEST_CASE(scene_list_environment_group_holds_bare_skies_and_suns) {
   engine.setSkyColor(glm::vec3(0.4f, 0.6f, 0.9f)); // makes "Sky"
-  const Entity sky = engine.findEntity("Sky");
+  const Entity sky = engine.find("Sky").id();
   const Entity sun = engine.entities()
                          .create("Sun")
                          .withTransform(glm::vec3(0.0f))
