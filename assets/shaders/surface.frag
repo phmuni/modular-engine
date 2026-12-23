@@ -94,20 +94,10 @@ vec3 lit(Look look, vec3 toEye, out vec3 specular) {
   if ((draw.material.data.flags & UNLIT) != 0u)
     return look.emission + albedo;
 #endif
-  Surfel s;
-  s.at = look.at;
-  s.flatNormal = look.flatNormal;
-  s.normal = half3(look.normal);
-  s.toEye = half3(toEye);
-  s.albedo = half3(albedo);
-  s.metallic = half(look.metallic);
-  s.roughness = half(max(look.roughness, MIN_ROUGHNESS));
-  s.f0 = half3(mix(vec3(0.04), albedo, look.metallic));
-  s.NdotV = half(max(dot(look.normal, toEye), 1e-3));
 #ifdef TRANSPARENT
-  s.occlusion = half(look.occlusion);
+  const Surfel s = surfelOf(look, albedo, toEye, look.occlusion);
 #else
-  s.occlusion = half(look.occlusion * screenOcclusion());
+  const Surfel s = surfelOf(look, albedo, toEye, look.occlusion * screenOcclusion());
 #endif
 
 #if defined(TERRAIN) || defined(IMPOSTOR)

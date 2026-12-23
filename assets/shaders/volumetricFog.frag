@@ -46,12 +46,14 @@ vec3 lampsLight(vec3 at, vec3 ray, float depth) {
   for (uint k = 0u; k < cluster.y; ++k) {
     const LightData light = frame.lights.at[frame.clusterLights.at[cluster.x + k]];
     const vec3 away = light.position - at;
-    const float dist = length(away);
-    const vec3 toLight = away / max(dist, 1e-4);
-    float left = lightLeft(light, toLight, dist);
+    const float square = dot(away, away), ratio2 = square * light.inverseRange * light.inverseRange;
+    if (ratio2 >= 1.0)
+      continue;
+    const vec3 toLight = away * inversesqrt(max(square, 1e-8));
+    float left = float(lightLeft(light, toLight, half(ratio2)));
     if (left <= 0.0)
       continue;
-    if (light.shadowSlot >= 0 && dist < light.shadowFar)
+    if (light.shadowSlot >= 0 && square < light.shadowFar * light.shadowFar)
       left *= pointLit(light, -away);
     sum += light.radiance / (4.0 * PI) * left * turned(dot(ray, toLight));
   }

@@ -35,8 +35,7 @@ vec3 studio(vec3 dir, float blur) {
 
 // A light of the studio: `radiance` as a Light's color * intensity
 vec3 studioLight(Surfel s, vec3 toLight, vec3 radiance) {
-  const half NdotL = half(max(dot(vec3(s.normal), toLight), 0.0));
-  return vec3(reflectedLight(s, half3(toLight), NdotL)) * radiance;
+  return vec3(reflectedLight(s, toLight, max(dot(s.normal, toLight), 0.0))) * radiance;
 }
 
 void main() {
@@ -51,21 +50,11 @@ void main() {
   const vec3 albedo = toLinear(1, look.color);
   vec3 color = albedo;
   if ((draw.material.data.flags & UNLIT) == 0u) {
-    Surfel s;
-    s.at = look.at;
-    s.flatNormal = look.flatNormal;
-    s.normal = half3(look.normal);
-    s.toEye = half3(toEye);
-    s.albedo = half3(albedo);
-    s.metallic = half(look.metallic);
-    s.roughness = half(max(look.roughness, MIN_ROUGHNESS));
-    s.occlusion = half(look.occlusion);
-    s.f0 = half3(mix(vec3(0.04), albedo, look.metallic));
-    s.NdotV = half(max(dot(look.normal, toEye), 1e-3));
+    const Surfel s = surfelOf(look, albedo, toEye, look.occlusion);
     color = studioLight(s, normalize(vec3(-0.5, 0.8, 0.6)), vec3(2.6, 2.5, 2.35)) +
             studioLight(s, normalize(vec3(0.8, 0.2, -0.6)), vec3(0.9, 1.0, 1.2));
-    const vec2 brdf = environmentBrdf(look.roughness, float(s.NdotV));
-    color += (albedo * (1.0 - look.metallic) * studio(look.normal, 1.0) +
+    const vec2 brdf = environmentBrdf(look.roughness, s.NdotV);
+    color += (vec3(s.diffuse) * studio(look.normal, 1.0) +
               studio(reflect(-toEye, look.normal), look.roughness) * (vec3(s.f0) * brdf.x + brdf.y)) * look.occlusion;
   }
 #ifdef TRANSPARENT

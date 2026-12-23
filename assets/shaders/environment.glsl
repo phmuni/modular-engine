@@ -10,8 +10,8 @@ vec2 environmentBrdf(float roughness, float NdotV) {
 
 // The same light from everywhere: on the diffuse color, and reflected so that metals are not black
 vec3 ambientLight(vec3 color, Surfel s) {
-  const vec2 brdf = environmentBrdf(float(s.roughness), float(s.NdotV));
-  return color * (vec3(s.albedo) * (1.0 - float(s.metallic)) + vec3(s.f0) * brdf.x + brdf.y) * float(s.occlusion);
+  const vec2 brdf = environmentBrdf(float(s.roughness), s.NdotV);
+  return color * (vec3(s.diffuse) + vec3(s.f0) * brdf.x + brdf.y) * float(s.occlusion);
 }
 
 // The diffuse light a cubemap gives what faces n: its spherical harmonics (sphericalHarmonics.h), summed
@@ -96,11 +96,11 @@ vec3 environmentLight(Surfel s, uint probes, Lightmap map, vec4 reflection, out 
   const bool sky = frame.skies[0].mode != 0 || (frame.skyBlend > 0.0 && frame.skies[1].mode != 0);
   if (!sky && probes == 0xffffffffu && frame.lightVolumeCount == 0 && map.index < 0 && reflection.a <= 0.0)
     return vec3(0.0);
-  const vec3 n = vec3(s.normal), toEye = vec3(s.toEye);
-  const float roughness = float(s.roughness), NdotV = float(s.NdotV), occlusion = float(s.occlusion);
+  const vec3 n = s.normal;
+  const float roughness = float(s.roughness), NdotV = s.NdotV, occlusion = float(s.occlusion);
   // Rough surfaces reflect a direction nearer the normal than the mirror one
   const float smoothness = 1.0 - roughness;
-  const vec3 r = normalize(mix(n, reflect(-toEye, n), smoothness * (sqrt(smoothness) + roughness)));
+  const vec3 r = normalize(mix(n, reflect(-s.toEye, n), smoothness * (sqrt(smoothness) + roughness)));
   const float level = roughness * frame.lastReflectionLevel;
   const bool needsDiffuse = map.index < 0;
 
@@ -153,5 +153,5 @@ vec3 environmentLight(Surfel s, uint probes, Lightmap map, vec4 reflection, out 
   // Occlusion darkens the reflections less (Lagarde)
   const float open = clamp(pow(NdotV + occlusion, exp2(-16.0 * roughness - 1.0)) - 1.0 + occlusion, 0.0, 1.0);
   specular = reflected * mirror * open;
-  return diffuse * vec3(s.albedo) * (1.0 - float(s.metallic)) * (1.0 - mirror) * occlusion + specular;
+  return diffuse * vec3(s.diffuse) * (1.0 - mirror) * occlusion + specular;
 }
