@@ -4,10 +4,10 @@
 #include "rendering/resources/clipSharing.h"
 #include "foundation/config.h"
 #include "foundation/logger.h"
+#include "rendering/resources/clipSampling.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/skeletonPose.h"
 #include "rendering/resources/skeletonRoles.h"
-#include "systems/animation/animationSystem.h"
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -451,7 +451,7 @@ AnimationClip convertPoses(const MeshAnimation &source, const AnimationClip &cli
   std::vector<NodePose> pose, result = restTo;
   std::vector<Place> places(count);
   for (float time : times) {
-    AnimationSystem::sample(source, clip, time, pose);
+    ClipSampling::sample(source, clip, time, pose);
     const std::vector<Place> now = placesOf(r.from, pose);
     for (int i : r.to.order) {
       const int s = r.sourceOf[i], parentTo = r.to.nodes[i].parent;

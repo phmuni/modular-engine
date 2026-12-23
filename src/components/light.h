@@ -21,7 +21,7 @@ enum class LightFlicker { None, Torch, Pulse, Faulty, Script };
 // Like Unity's, Godot's and Unreal's lights, it is placed and aimed by its entity: `position` and `direction` are
 // LOCAL, relative to the entity's Transform, so turning the entity (or a parent it follows) turns the light. World
 // direction = R * direction and world position = Transform.position + R * position, with R the Transform's rotation
-// (see LightSystem::worldDirection and worldPosition). A spot light on a child entity is a headlight or a torch.
+// (see components/lightPlacement.h). A spot light on a child entity is a headlight or a torch.
 // Light colors are authored in sRGB; there is no per-light ambient (the fill comes from the sky, see Skybox, and the
 // scene's ambient: Engine::setAmbient).
 struct Light {

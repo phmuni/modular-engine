@@ -8,6 +8,7 @@
 #include "components/ragdoll.h"
 #include "describe.h"
 #include "engine/engine.h"
+#include "rendering/resources/clipSampling.h"
 #include "rendering/resources/skeletonPose.h"
 #include "systems/animation/animationGraph.h"
 #include "systems/animation/animationSystem.h"
@@ -118,12 +119,12 @@ float clipFrameStep(const MeshAnimation &animation, const std::string &name) {
   const AnimationClip &clip = animation.clips[animation.findClip(name)];
   std::vector<NodePose> pose;
   std::vector<glm::mat4> globals, joints;
-  AnimationSystem::sample(animation, clip, 0.0f, pose);
+  ClipSampling::sample(animation, clip, 0.0f, pose);
   SkeletonPose::jointMatrices(animation.skeleton, pose, globals, joints);
   std::vector<glm::vec3> before = probesOf(globalsOf(animation, joints));
   float most = 0.0f;
   for (float time = 1.0f / 60.0f; time <= clip.duration; time += 1.0f / 60.0f) {
-    AnimationSystem::sample(animation, clip, time, pose);
+    ClipSampling::sample(animation, clip, time, pose);
     SkeletonPose::jointMatrices(animation.skeleton, pose, globals, joints);
     const std::vector<glm::vec3> after = probesOf(globalsOf(animation, joints));
     most = std::max(most, mostMoved(before, after));

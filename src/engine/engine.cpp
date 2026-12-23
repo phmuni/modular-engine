@@ -1023,6 +1023,8 @@ void Engine::registerSystems() {
       m_componentManager, m_systemManager.getSystem<ResourceSystem>(), m_systemManager.getSystem<PhysicsSystem>(),
       m_systemManager.getSystem<AnimationSystem>(), m_systemManager.getSystem<TransformSystem>());
   m_systemManager.insert<ScriptSystem>(*this);
+  // What an entity's script opened goes with it
+  m_systemManager.getSystem<SceneSystem>().setOnDestroy([this](Entity entity) { scripts().entityDestroyed(entity); });
   m_systemManager.insert<StreamingSystem>(*this);
   m_systemManager.insert<AudioSystem>(m_componentManager);
   m_systemManager.insert<GameUISystem>(m_systemManager.getSystem<WindowSystem>().getWindow());

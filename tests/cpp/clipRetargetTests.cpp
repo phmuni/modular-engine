@@ -6,6 +6,7 @@
 #include "editor/sharedClips.h"
 #include "engine/engine.h"
 #include "foundation/config.h"
+#include "rendering/resources/clipSampling.h"
 #include "rendering/resources/clipSharing.h"
 #include "rendering/resources/modelImport.h"
 #include "rendering/resources/skeletonPose.h"
@@ -31,7 +32,7 @@ int node(const MeshAnimation &animation, const std::string &name) { return findS
 
 std::vector<glm::mat4> posed(const MeshAnimation &animation, const std::string &clip, float time) {
   std::vector<NodePose> pose;
-  AnimationSystem::sample(animation, animation.clips[animation.findClip(clip)], time, pose);
+  ClipSampling::sample(animation, animation.clips[animation.findClip(clip)], time, pose);
   std::vector<glm::mat4> globals, joints;
   SkeletonPose::jointMatrices(animation.skeleton, pose, globals, joints);
   return globals;

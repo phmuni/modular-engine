@@ -5,17 +5,23 @@
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
+#include <functional>
+#include <utility>
 
 class SceneSystem : public BaseSystem {
 private:
   EntityManager &m_entityManager;
   ComponentManager &m_componentManager;
   SystemManager &m_systemManager;
+  std::function<void(Entity)> m_onDestroy;
   void destroySingle(Entity entity);
 
 public:
   SceneSystem(EntityManager &em, ComponentManager &cm, SystemManager &sm)
       : m_entityManager(em), m_componentManager(cm), m_systemManager(sm) {}
+
+  // Told of each entity about to be destroyed, while its components are still there
+  void setOnDestroy(std::function<void(Entity)> listener) { m_onDestroy = std::move(listener); }
 
   // Also destroys its children (see components/parent.h)
   void destroyEntity(Entity entity);

@@ -8,6 +8,7 @@
 #include "components/model.h"
 #include "describe.h"
 #include "engine/engine.h"
+#include "rendering/resources/clipSampling.h"
 #include "rendering/resources/skeletonPose.h"
 #include "systems/animation/animationSystem.h"
 #include "systems/render/resourceSystem.h"
@@ -105,7 +106,7 @@ TEST_CASE(rootmotion_off_leaves_the_body_and_the_pose_as_they_were) {
     const Animator &animator = engine.get<Animator>(id);
     CHECK(!animator.rootMotion.enabled);
     std::vector<NodePose> pose;
-    AnimationSystem::sample(animation, animation.clips[animation.findClip("Walk")], animator.time, pose);
+    ClipSampling::sample(animation, animation.clips[animation.findClip("Walk")], animator.time, pose);
     std::vector<glm::mat4> globals, joints;
     SkeletonPose::jointMatrices(animation.skeleton, pose, globals, joints);
     const auto &shown = *engine.getSystemManager().getSystem<AnimationSystem>().getJointMatrices(id);

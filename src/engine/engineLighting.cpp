@@ -2,6 +2,7 @@
 // static models, the lights that are not real-time and the sky for the path tracer (rendering/lightBaker.h), which
 // works in the background, and puts what it found into the lightmaps' and light probe volumes' files.
 
+#include "components/lightPlacement.h"
 #include "engine/engine.h"
 
 #include "components/animationStateMachine.h"
@@ -226,8 +227,8 @@ uint64_t Engine::lightingSceneHash() {
     mix(one, static_cast<float>(light.mode));
     if (light.flicker != LightFlicker::None)
       mix(one, 1.0f);
-    mix(one, LightSystem::worldPosition(light, transform));
-    mix(one, LightSystem::worldDirection(light, transform));
+    mix(one, lightWorldPosition(light, transform));
+    mix(one, lightWorldDirection(light, transform));
     mix(one, light.color);
     mix(one, light.intensity);
     mix(one, glm::vec3(light.range, light.cutOff, light.outerCutOff));
@@ -645,8 +646,8 @@ void Engine::LightingBakeSetup::addLights() {
     const Transform *transform = engine.m_componentManager.tryGet<Transform>(entity);
     LightBakeScene::Light out;
     out.type = static_cast<int>(light.type);
-    out.position = LightSystem::worldPosition(light, transform);
-    out.direction = glm::normalize(LightSystem::worldDirection(light, transform));
+    out.position = lightWorldPosition(light, transform);
+    out.direction = glm::normalize(lightWorldDirection(light, transform));
     out.color = toLinear(light.color) * std::max(light.intensity, 0.0f);
     out.range = light.range;
     out.cutOff = light.cutOff;

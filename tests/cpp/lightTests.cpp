@@ -3,6 +3,7 @@
 
 #include "components/camera.h"
 #include "components/light.h"
+#include "components/lightPlacement.h"
 #include "components/transform.h"
 #include "describe.h"
 #include "engine/engine.h"
@@ -97,19 +98,19 @@ TEST_CASE(light_world_values_turn_with_the_entity) {
   spot.position = glm::vec3(0.0f, 0.0f, -2.0f);
   const glm::vec3 degrees(20.0f, 90.0f, -35.0f);
   Transform transform(glm::vec3(1.0f, 2.0f, 3.0f), degrees, glm::vec3(2.0f, 3.0f, 4.0f)); // scale does not matter
-  const glm::vec3 direction = LightSystem::worldDirection(spot, &transform);
-  const glm::vec3 position = LightSystem::worldPosition(spot, &transform);
+  const glm::vec3 direction = lightWorldDirection(spot, &transform);
+  const glm::vec3 position = lightWorldPosition(spot, &transform);
   CHECK(testing::isNear(direction, rotated(degrees, glm::vec3(0.0f, 0.0f, -1.0f)), 1e-5f));
   CHECK(testing::isNear(position, glm::vec3(1.0f, 2.0f, 3.0f) + rotated(degrees, glm::vec3(0.0f, 0.0f, -2.0f)), 1e-5f));
   // Unturned: the local values are the world ones; a quarter turn about Y takes -Z to -X
   Transform plain(glm::vec3(1.0f, 2.0f, 3.0f), glm::vec3(0.0f), glm::vec3(1.0f));
-  CHECK(testing::isNear(LightSystem::worldDirection(spot, &plain), glm::vec3(0.0f, 0.0f, -1.0f), 1e-6f));
+  CHECK(testing::isNear(lightWorldDirection(spot, &plain), glm::vec3(0.0f, 0.0f, -1.0f), 1e-6f));
   Transform quarter(glm::vec3(0.0f), glm::vec3(0.0f, 90.0f, 0.0f), glm::vec3(1.0f));
-  CHECK(testing::isNear(LightSystem::worldDirection(spot, &quarter), glm::vec3(-1.0f, 0.0f, 0.0f), 1e-5f));
-  CHECK(testing::isNear(LightSystem::worldPosition(spot, &quarter), glm::vec3(-2.0f, 0.0f, 0.0f), 1e-5f));
+  CHECK(testing::isNear(lightWorldDirection(spot, &quarter), glm::vec3(-1.0f, 0.0f, 0.0f), 1e-5f));
+  CHECK(testing::isNear(lightWorldPosition(spot, &quarter), glm::vec3(-2.0f, 0.0f, 0.0f), 1e-5f));
   // Without a Transform they are the local values
-  CHECK(testing::isNear(LightSystem::worldDirection(spot, nullptr), glm::vec3(0.0f, 0.0f, -1.0f), 1e-6f));
-  CHECK(testing::isNear(LightSystem::worldPosition(spot, nullptr), glm::vec3(0.0f, 0.0f, -2.0f), 1e-6f));
+  CHECK(testing::isNear(lightWorldDirection(spot, nullptr), glm::vec3(0.0f, 0.0f, -1.0f), 1e-6f));
+  CHECK(testing::isNear(lightWorldPosition(spot, nullptr), glm::vec3(0.0f, 0.0f, -2.0f), 1e-6f));
 }
 
 TEST_CASE(light_directional_follows_the_entity_rotation) {
@@ -306,8 +307,8 @@ TEST_CASE(light_legacy_scene_is_converted_exactly) {
     CHECK(spot != -1);
     const Light &light = components.get<Light>(spot);
     const Transform &transform = components.get<Transform>(spot);
-    CHECK(testing::isNear(LightSystem::worldDirection(light, &transform), glm::vec3(0.2f, -1.0f, 0.5f), 1e-4f));
-    CHECK(testing::isNear(LightSystem::worldPosition(light, &transform),
+    CHECK(testing::isNear(lightWorldDirection(light, &transform), glm::vec3(0.2f, -1.0f, 0.5f), 1e-4f));
+    CHECK(testing::isNear(lightWorldPosition(light, &transform),
                           glm::vec3(1.0f, 2.0f, 3.0f) + glm::vec3(0.5f, 1.0f, -2.0f), 1e-4f));
     // The range: what the old constants (1, 0.14, 0.07) and brightness 1 * (2 + 0.1) reached
     CHECK_NEAR(light.range, lightRange(1.0f, 0.14f, 0.07f, 2.1f), 1e-3f);
@@ -315,9 +316,8 @@ TEST_CASE(light_legacy_scene_is_converted_exactly) {
 
     // The sun on a turned entity: its world direction is the old one
     const Entity turnedSun = entityNamed(engine, "Turned Sun");
-    CHECK(testing::isNear(
-        LightSystem::worldDirection(components.get<Light>(turnedSun), &components.get<Transform>(turnedSun)),
-        glm::vec3(-0.4f, -1.0f, -0.6f), 1e-4f));
+    CHECK(testing::isNear(lightWorldDirection(components.get<Light>(turnedSun), &components.get<Transform>(turnedSun)),
+                          glm::vec3(-0.4f, -1.0f, -0.6f), 1e-4f));
 
     // The lamp has the default attenuation and ambient (the file does not say): the range of 1 * ... (3 + 0.2)
     CHECK_NEAR(components.get<Light>(entityNamed(engine, "Lamp")).range, lightRange(1.0f, 0.09f, 0.032f, 3.2f), 1e-3f);

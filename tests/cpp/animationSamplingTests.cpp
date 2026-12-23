@@ -1,4 +1,4 @@
-// Skeletal pose evaluation: AnimationSystem::sample and SkeletonPose::jointMatrices against a plain implementation of
+// Skeletal pose evaluation: ClipSampling::sample and SkeletonPose::jointMatrices against a plain implementation of
 // the algorithm they replaced (per-channel key search, normalize and slerp at every sample, full 4x4 products), for
 // every clip of the knight and the tentacle and for a hand-made animation with every kind of channel; and that a
 // sample of some nodes only equals the full sample on those nodes.
@@ -6,6 +6,7 @@
 #include "components/model.h"
 #include "describe.h"
 #include "engine/engine.h"
+#include "rendering/resources/clipSampling.h"
 #include "rendering/resources/skeletonPose.h"
 #include "systems/animation/animationSystem.h"
 #include "systems/render/resourceSystem.h"
@@ -145,7 +146,7 @@ float worstDifference(const MeshAnimation &animation, const AnimationClip &clip,
   std::vector<glm::mat4> globals, joints;
   float worst = 0.0f;
   for (float time : timesFor(clip)) {
-    AnimationSystem::sample(animation, clip, time, pose);
+    ClipSampling::sample(animation, clip, time, pose);
     SkeletonPose::jointMatrices(animation.skeleton, pose, globals, joints);
     const std::vector<glm::mat4> expected =
         referenceJoints(animation.skeleton, referenceSample(animation.skeleton, raw, time));
@@ -328,8 +329,8 @@ TEST_CASE(sampling_some_nodes_equals_sampling_all_on_those_nodes) {
         for (const AnimationClip &clip : animation->clips)
           for (float time : timesFor(clip)) {
             std::vector<NodePose> all, some;
-            AnimationSystem::sample(*animation, clip, time, all);
-            AnimationSystem::sample(*animation, clip, time, some, active.data());
+            ClipSampling::sample(*animation, clip, time, all);
+            ClipSampling::sample(*animation, clip, time, some, active.data());
             for (size_t i = 0; i < count; ++i) {
               if (!active[i])
                 continue; // those are not posed: they hold the constant channels over the rest pose

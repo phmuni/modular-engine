@@ -5,7 +5,6 @@
 #include "components/model.h"
 #include "components/name.h"
 #include "components/transform.h"
-#include "scripting/scriptSystem.h"
 #include "systems/app/cameraSystem.h"
 #include "systems/render/lightSystem.h"
 #include "systems/render/renderSystem.h"
@@ -22,8 +21,8 @@ void SceneSystem::destroyEntity(Entity entity) {
 }
 
 void SceneSystem::destroySingle(Entity entity) {
-  if (m_systemManager.hasSystem<ScriptSystem>())
-    m_systemManager.getSystem<ScriptSystem>().entityDestroyed(entity); // what its script opened goes with it
+  if (m_onDestroy)
+    m_onDestroy(entity);
   const bool hadModel = m_componentManager.has<Model>(entity);
 
   if (m_componentManager.has<Light>(entity)) {

@@ -135,17 +135,3 @@ float KeepStyle::logo(float height) {
   drawPicture(picture, height, 0.0f, IM_COL32_WHITE);
   return height * kLogoFoot;
 }
-
-void KeepStyle::setWindowIcon(SDL_Window *window) {
-  int width = 0, height = 0, channels = 0;
-  stbi_set_flip_vertically_on_load_thread(0);
-  unsigned char *pixels =
-      stbi_load(EngineConfig::resolveAsset("brand/icon.png").c_str(), &width, &height, &channels, 4);
-  if (!pixels)
-    return; // a game may leave it out: the window has the system's icon
-  if (SDL_Surface *icon = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_RGBA32, pixels, width * 4)) {
-    SDL_SetWindowIcon(window, icon); // copied
-    SDL_DestroySurface(icon);
-  }
-  stbi_image_free(pixels);
-}

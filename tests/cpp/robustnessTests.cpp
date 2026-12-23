@@ -3,6 +3,7 @@
 
 #include "components/camera.h"
 #include "components/light.h"
+#include "components/lightPlacement.h"
 #include "components/model.h"
 #include "components/particleEmitter.h"
 #include "components/rigidBody.h"
@@ -459,9 +460,9 @@ TEST_CASE(camera_looking_at_itself_or_straight_down_keeps_a_view) {
 TEST_CASE(light_with_no_direction_points_down) {
   Light light;
   light.direction = glm::vec3(0.0f);
-  CHECK(LightSystem::worldDirection(light, nullptr) == glm::vec3(0, -1, 0));
+  CHECK(lightWorldDirection(light, nullptr) == glm::vec3(0, -1, 0));
   light.direction = glm::vec3(0, 0, -4); // a real direction is left as it is
-  CHECK_NEAR(LightSystem::worldDirection(light, nullptr), glm::vec3(0, 0, -4), 1e-6f);
+  CHECK_NEAR(lightWorldDirection(light, nullptr), glm::vec3(0, 0, -4), 1e-6f);
 }
 
 TEST_CASE(particles_with_a_huge_rate_and_count_stay_bounded_and_finite) {

@@ -336,7 +336,7 @@ They need a window with OpenGL 4.1, but not a GPU: on Linux without a screen, in
 
 The C++ code is formatted by clang-format, and CI fails when a file is not: run `python3 tools/format.py` before a commit (`--check` only lists the files). It uses one version of clang-format, which it names at its top and gets by itself when [uv](https://docs.astral.sh/uv) is installed. `git config blame.ignoreRevsFile .git-blame-ignore-revs` makes `git blame` skip the commit that formatted everything, as GitHub does.
 
-The folders of `src/` are layers: `foundation` ← `components` ← `rendering` ← `systems` ← `engine`, `scripting`, `editor` and `mcp`. A file includes only its own folder and the ones before it (the last four may include each other), and CI runs `python3 tools/check_includes.py` to keep it so. The few older includes that point the other way are listed there; that list only shrinks.
+The folders of `src/` are layers: `foundation` ← `components` ← `rendering` ← `systems` ← `engine`, `scripting`, `editor` and `mcp`. A file includes only its own folder and the ones before it (the last four may include each other), and CI runs `python3 tools/check_includes.py` to keep it so.
 
 `tools/smoke_templates.py` creates a project of each kind with the launcher (Lua, C++, C++ + Lua, each as the example game and as an empty project), runs every game with `--deterministic` and `--script tools/smoke/<example|empty>.lua`, and clicks through its screens like a player (`ui.click`): main menu, Options, Play, pause menu, game over. `--script <file.lua>` works on any game: it runs a Lua script beside the game's own (onStart, onUpdate, `engine.run`). The C++ projects are built against the checkout first (minutes); `--cpp none` runs only the Lua ones in seconds.
 

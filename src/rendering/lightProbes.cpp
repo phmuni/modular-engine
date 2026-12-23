@@ -1,9 +1,9 @@
 #include "rendering/lightProbes.h"
 #include "components/hidden.h"
+#include "components/lightPlacement.h"
 #include "components/transform.h"
 #include "foundation/config.h"
 #include "foundation/logger.h"
-#include "systems/render/lightSystem.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -285,8 +285,8 @@ void LightProbes::updateFlickers(ComponentManager &componentManager, float time)
     if (light.mode == LightMode::Realtime)
       return;
     const Transform *transform = componentManager.tryGet<Transform>(id);
-    const glm::vec3 position = LightSystem::worldPosition(light, transform);
-    const glm::vec3 direction = LightSystem::worldDirection(light, transform);
+    const glm::vec3 position = lightWorldPosition(light, transform);
+    const glm::vec3 direction = lightWorldDirection(light, transform);
     for (const auto &[entity, revision] : m_active) {
       Slot &slot = m_slots[entity];
       for (size_t k = 0; k < slot.data.flickers.size(); ++k)

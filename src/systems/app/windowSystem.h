@@ -20,6 +20,9 @@ private:
   static inline bool s_unattended = false;
 
 public:
+  // The engine's icon on a window (and in macOS's Dock); a game with an assets/brand/icon.png of its own gets that one
+  static void setIcon(SDL_Window *window);
+
   // False when there is no window to draw in (no display, no OpenGL 4.1): nothing else can start then
   bool ready() const { return m_ready; }
 

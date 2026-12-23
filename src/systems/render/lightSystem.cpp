@@ -2,6 +2,7 @@
 // from.
 
 #include "systems/render/lightSystem.h"
+#include "components/lightPlacement.h"
 #include "foundation/sortKey.h"
 
 #include "components/light.h"
@@ -65,29 +66,10 @@ void LightSystem::destroyLight(Entity entity) {
 
 const std::vector<Entity> &LightSystem::getLights() const { return m_lights; }
 
-namespace {
-// The Transform's rotation alone (no scale), built as the model matrix builds it
-glm::mat3 rotationOf(const Transform &transform) {
-  Transform rotation;
-  rotation.rotation = transform.rotation;
-  return glm::mat3(TransformSystem::calculateModelMatrix(rotation));
-}
-} // namespace
-
-glm::vec3 LightSystem::worldPosition(const Light &light, const Transform *transform) {
-  return transform ? transform->position + rotationOf(*transform) * light.position : light.position;
-}
-
-glm::vec3 LightSystem::worldDirection(const Light &light, const Transform *transform) {
-  const glm::vec3 direction = transform ? rotationOf(*transform) * light.direction : light.direction;
-  // A zero (or broken) direction would light, and cast shadows, with NaN: such a light points down
-  const float length = glm::length(direction);
-  return std::isfinite(length) && length > 1e-6f ? direction : glm::vec3(0.0f, -1.0f, 0.0f);
-}
-
 bool LightSystem::shines(const Light &light, const Transform *transform) const {
   return !m_lightmaps ||
-         !m_lightmaps->lightState(light, worldPosition(light, transform), worldDirection(light, transform)).baked;
+         !m_lightmaps->lightState(light, lightWorldPosition(light, transform), lightWorldDirection(light, transform))
+              .baked;
 }
 
 bool LightSystem::sunShines(ComponentManager &componentManager, const EntityManager *entityManager,
@@ -145,9 +127,9 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
     const Transform *place = componentManager.tryGet<Transform>(sun);
     const float mask =
         m_lightmaps && light.mode != LightMode::Realtime
-            ? m_lightmaps->lightState(light, worldPosition(light, place), worldDirection(light, place)).mask
+            ? m_lightmaps->lightState(light, lightWorldPosition(light, place), lightWorldDirection(light, place)).mask
             : -1.0f;
-    m_directional.push_back(pack(light, glm::vec3(0.0f), worldDirection(light, place), 0.0f, -1, mask,
+    m_directional.push_back(pack(light, glm::vec3(0.0f), lightWorldDirection(light, place), 0.0f, -1, mask,
                                  std::max(lightBrightness(light, static_cast<uint32_t>(sun), m_time), 0.0f)));
   }
   std::vector<Candidate> candidates;
@@ -159,7 +141,7 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
     Lightmaps::LightState baked;
     if (m_lightmaps && light->mode != LightMode::Realtime) {
       const Transform *place = componentManager.tryGet<Transform>(entity);
-      baked = m_lightmaps->lightState(*light, worldPosition(*light, place), worldDirection(*light, place));
+      baked = m_lightmaps->lightState(*light, lightWorldPosition(*light, place), lightWorldDirection(*light, place));
       if (baked.baked)
         continue; // its light is in the lightmaps and the light probes
     }
@@ -173,7 +155,7 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
         continue; // only the active scene's Environment counts
       if (static_cast<int>(m_directional.size()) < EngineConfig::MAX_DIRECTIONAL_LIGHTS)
         m_directional.push_back(pack(*light, glm::vec3(0.0f),
-                                     worldDirection(*light, componentManager.tryGet<Transform>(entity)), 0.0f, -1,
+                                     lightWorldDirection(*light, componentManager.tryGet<Transform>(entity)), 0.0f, -1,
                                      baked.mask, shown));
       else if (!warnedDirectional) {
         warnedDirectional = true;
@@ -187,11 +169,11 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
     if (range <= 0.0f || brightness <= 0.0f)
       continue; // reaches nowhere, or gives no light
     const Transform *transform = componentManager.tryGet<Transform>(entity);
-    const glm::vec3 position = worldPosition(*light, transform);
+    const glm::vec3 position = lightWorldPosition(*light, transform);
     if (!intersectsSphere(frustumPlanes, position, range))
       continue;
     const glm::vec3 toLight = position - viewPos;
-    candidates.push_back({entity, light, position, worldDirection(*light, transform), range,
+    candidates.push_back({entity, light, position, lightWorldDirection(*light, transform), range,
                           brightness / std::max(glm::dot(toLight, toLight), 1.0f), -1, baked.mask, shown});
   }
   m_candidates = static_cast<int>(candidates.size());

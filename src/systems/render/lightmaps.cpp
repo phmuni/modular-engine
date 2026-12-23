@@ -1,5 +1,6 @@
 #include "systems/render/lightmaps.h"
 #include "components/hidden.h"
+#include "components/lightPlacement.h"
 #include "components/model.h"
 #include "foundation/config.h"
 #include "foundation/logger.h"
@@ -433,8 +434,8 @@ void Lightmaps::updateFlickers(ComponentManager &componentManager, float time) {
     if (light.mode == LightMode::Realtime)
       return;
     const Transform *transform = componentManager.tryGet<Transform>(entity);
-    const glm::vec3 position = LightSystem::worldPosition(light, transform);
-    const glm::vec3 direction = LightSystem::worldDirection(light, transform);
+    const glm::vec3 position = lightWorldPosition(light, transform);
+    const glm::vec3 direction = lightWorldDirection(light, transform);
     for (const auto &[map, revision] : m_active) {
       const Slot &slot = m_slots[map];
       if (slot.firstFlicker >= kMostFlickers)

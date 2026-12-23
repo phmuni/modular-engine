@@ -2,8 +2,6 @@
 // How the engine's own windows look, the editor's and the launcher's: Keep's colors, its font (Inter) and its
 // logo, the tower and the name.
 
-struct SDL_Window;
-
 namespace KeepStyle {
 // Colors and shapes of the current ImGui context, before any scaling
 void apply();
@@ -16,7 +14,4 @@ void mark(float height);
 // The same for the whole logo, the tower and the name. Returns how far below its top the letters stand, for text beside
 // it.
 float logo(float height);
-
-// The engine's icon on a window (and in macOS's Dock); a game with an assets/brand/icon.png of its own gets that one
-void setWindowIcon(SDL_Window *window);
 } // namespace KeepStyle

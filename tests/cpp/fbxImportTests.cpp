@@ -8,6 +8,7 @@
 #include "editor/fbxToGlb.h"
 #include "engine/engine.h"
 #include "foundation/config.h"
+#include "rendering/resources/clipSampling.h"
 #include "rendering/resources/clipSharing.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/skeletonPose.h"
@@ -32,7 +33,7 @@ std::string bytesOf(const fs::path &path) {
 
 glm::vec3 placeOf(const MeshAnimation &animation, const AnimationClip &clip, float time, const std::string &bone) {
   std::vector<NodePose> pose;
-  AnimationSystem::sample(animation, clip, time, pose);
+  ClipSampling::sample(animation, clip, time, pose);
   std::vector<glm::mat4> globals, joints;
   SkeletonPose::jointMatrices(animation.skeleton, pose, globals, joints);
   const int node = findSkeletonNode(animation.skeleton, bone);

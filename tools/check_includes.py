@@ -16,19 +16,10 @@ SRC = Path(__file__).resolve().parent.parent / "src"
 LAYERS = [["foundation"], ["components"], ["rendering"], ["systems"], ["engine", "scripting", "editor", "mcp"]]
 LEVEL = {folder: level for level, folders in enumerate(LAYERS) for folder in folders}
 
-# Includes that point upwards since before this check. The list only shrinks: fix one and remove its line (the check
-# fails on a line no longer needed); never add to it.
-KNOWN = {
-    ("rendering/lightProbes.cpp", "systems/render/lightSystem.h"),
-    ("rendering/resources/clipSharing.cpp", "systems/animation/animationSystem.h"),
-    ("systems/app/windowSystem.cpp", "editor/keepStyle.h"),
-    ("systems/scene/sceneSystem.cpp", "scripting/scriptSystem.h"),
-}
 
-
-def upward_includes(src):
-    """(problems, upward): what does not fit any layer, and every (file, header) include that points upwards."""
-    problems, upward = [], set()
+def problems_in(src):
+    """What does not fit the layers: one line each."""
+    problems = []
     for path in sorted(src.rglob("*")):
         if path.suffix not in (".h", ".cpp", ".mm"):
             continue
@@ -40,24 +31,20 @@ def upward_includes(src):
         for header in re.findall(r'^\s*#\s*include\s+["<]([^">]+)[">]', path.read_text(encoding="utf-8"), re.MULTILINE):
             if (src / header).is_file() and ".." not in header:
                 if LEVEL.get(header.split("/")[0], 0) > LEVEL[folder]:
-                    upward.add((name, header))
+                    problems.append(f'src/{name}: includes "{header}", of a layer above {folder}/')
             elif (path.parent / header).is_file() or (src / header).is_file():
                 # Relative to the file or through "..", it would go around the layers; anything else is a library's
                 problems.append(f'src/{name}: write "{header}" as its path from src/')
-    return problems, upward
+    return problems
 
 
 def main():
-    problems, upward = upward_includes(SRC)
-    for name, header in sorted(upward - KNOWN):
-        problems.append(f'src/{name}: includes "{header}", of a layer above {name.split("/")[0]}/')
-    for name, header in sorted(KNOWN - upward):
-        problems.append(f'src/{name}: no longer includes "{header}": remove it from KNOWN (tools/check_includes.py)')
+    problems = problems_in(SRC)
     if problems:
         print("\n".join(problems))
         print(f"\n{len(problems)} problems. The layers: " + " <- ".join(", ".join(folders) for folders in LAYERS))
         return 1
-    print(f"Every include in src/ respects the layers ({len(KNOWN)} known exceptions)")
+    print("Every include in src/ respects the layers")
     return 0
 
 

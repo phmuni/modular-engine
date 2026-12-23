@@ -197,12 +197,6 @@ public:
   // when it has none; null for a static model
   const std::vector<glm::mat4> *getJointMatrices(Entity entity) const;
 
-  // The pose of `clip` at `time` (seconds, wrapped when looping) over the rest pose. With `active` (a flag per node),
-  // only the nodes flagged are posed; the others hold the clip's constant channels over the rest pose, not what the
-  // clip does to them.
-  static void sample(const MeshAnimation &animation, const AnimationClip &clip, float time, std::vector<NodePose> &pose,
-                     const uint8_t *active = nullptr);
-
 private:
   ComponentManager &m_componentManager;
   ResourceSystem &m_resourceSystem;
@@ -372,8 +366,6 @@ private:
                            std::vector<NodePose> &pose, PoseScratch &scratch);
   static void poseLayer(const MeshAnimation &animation, const LayerPose &layer, std::vector<NodePose> &pose,
                         PoseScratch &scratch);
-  // The clip's starting point for sampling (kept in the model): must be there before several threads sample the clip
-  static const std::vector<NodePose> &clipBase(const MeshAnimation &animation, const AnimationClip &clip);
 
   // A layer's mask for a model, worked out once per graph and model: the weight of each node of the skeleton, and a
   // flag per node that says whether it has any, so that the others are not posed

@@ -3,6 +3,7 @@
 #include "components/decal.h"
 #include "components/farModel.h"
 #include "components/light.h"
+#include "components/lightPlacement.h"
 #include "components/lightProbeVolume.h"
 #include "components/lightmap.h"
 #include "components/model.h"
@@ -226,7 +227,7 @@ RenderSystem::DirectionalShadow RenderSystem::renderDirectionalShadow(ComponentM
   glm::vec3 sunDirection(0.0f, -1.0f, 0.0f); // in the world: the light's direction turned by its entity
   if (const Entity sunEntity = lightSystem.shadowSun(componentManager, m_entityManager); sunEntity != -1) {
     sun = &componentManager.get<Light>(sunEntity);
-    sunDirection = LightSystem::worldDirection(*sun, componentManager.tryGet<Transform>(sunEntity));
+    sunDirection = lightWorldDirection(*sun, componentManager.tryGet<Transform>(sunEntity));
   }
   // An area's sun casts the shadow only where the place has no sun at all: with suns none of which casts it, the area
   // turns the first one and there is no sun shadow, as the place asked

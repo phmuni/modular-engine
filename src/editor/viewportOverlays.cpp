@@ -1,6 +1,7 @@
 // What the editor draws over the Game view: boxes, handles and lines for the things a scene has that are not models
 // (lights, probes, joints, hitboxes, navigation, sound, streaming), the stats and the hint.
 
+#include "components/lightPlacement.h"
 #include "editor/editorUISystem.h"
 
 #include "components/camera.h"
@@ -151,13 +152,13 @@ void EditorUISystem::drawLightGizmo(SystemManager &systemManager, ComponentManag
       drawList->AddLine(fromClip(a), fromClip(b), color, thickness);
   };
   const unsigned color = IM_COL32(255, 235, 90, 240);
-  const glm::vec3 origin = LightSystem::worldPosition(*light, transform);
+  const glm::vec3 origin = lightWorldPosition(*light, transform);
   const glm::vec4 clip = toClip * glm::vec4(origin, 1.0f);
   if (clip.w > 0.01f)
     drawList->AddCircleFilled(fromClip(clip), 5.0f, color);
   if (light->type == LightType::Point)
     return;
-  glm::vec3 direction = LightSystem::worldDirection(*light, transform);
+  glm::vec3 direction = lightWorldDirection(*light, transform);
   if (glm::length(direction) < 1e-6f)
     return;
   direction = glm::normalize(direction);

@@ -2,9 +2,10 @@
 // Window system implementation for managing the SDL window, OpenGL context, and handling window-related events
 
 #include "systems/app/windowSystem.h"
-#include "editor/keepStyle.h"
+#include "foundation/config.h"
 #include "foundation/logger.h"
 #include <algorithm>
+#include <stb_image/stb_image.h>
 
 WindowSystem::WindowSystem(float screenWidth, float screenHeight) : m_window(nullptr), m_glContext(nullptr) {
   initialize(screenWidth, screenHeight);
@@ -35,7 +36,7 @@ bool WindowSystem::initialize(float screenWidth, float screenHeight) {
     LOG_E("[Window System] Failed to create the window: %s", SDL_GetError());
     return false;
   }
-  KeepStyle::setWindowIcon(m_window);
+  setIcon(m_window);
 
   // Where window units are pixels on a scaled display (Windows at 150 %), the default size would be a small window
   // there: grow it by the scale, but keep it inside the screen. Not when the game asked for a size of its own.
@@ -239,4 +240,18 @@ float WindowSystem::getPixelDensity() const {
 float WindowSystem::getAutoUiScale() const {
   const float displayScale = SDL_GetWindowDisplayScale(m_window);
   return displayScale > 0.0f ? displayScale / getPixelDensity() : 1.0f;
+}
+
+void WindowSystem::setIcon(SDL_Window *window) {
+  int width = 0, height = 0, channels = 0;
+  stbi_set_flip_vertically_on_load_thread(0);
+  unsigned char *pixels =
+      stbi_load(EngineConfig::resolveAsset("brand/icon.png").c_str(), &width, &height, &channels, 4);
+  if (!pixels)
+    return; // a game may leave it out: the window has the system's icon
+  if (SDL_Surface *icon = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_RGBA32, pixels, width * 4)) {
+    SDL_SetWindowIcon(window, icon); // copied
+    SDL_DestroySurface(icon);
+  }
+  stbi_image_free(pixels);
 }

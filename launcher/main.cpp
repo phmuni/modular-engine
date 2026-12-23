@@ -9,6 +9,7 @@
 #include "editor/keepStyle.h"
 #include "foundation/engineName.h"
 #include "foundation/logger.h"
+#include "systems/app/windowSystem.h"
 #include <SDL3/SDL.h>
 #include <glad/glad.h>
 #include <imgui/imgui.h>
@@ -1409,7 +1410,7 @@ int main(int argc, char **argv) {
   const float density = std::max(SDL_GetWindowPixelDensity(window), 1.0f);
   KeepStyle::addFonts(16.0f * density);
   ImGui::GetIO().FontGlobalScale = 1.0f / density;
-  KeepStyle::setWindowIcon(window);
+  WindowSystem::setIcon(window);
   ImGui_ImplSDL3_InitForOpenGL(window, context);
   ImGui_ImplOpenGL3_Init("#version 410");
 
