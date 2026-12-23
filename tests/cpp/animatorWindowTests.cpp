@@ -9,6 +9,7 @@
 #include "editor/animatorDocument.h"
 #include "editor/assetHistory.h"
 #include "editor/editorUISystem.h"
+#include "editorWidgets.h"
 #include "engine/engine.h"
 #include "foundation/config.h"
 #include "systems/animation/animationSystem.h"
@@ -393,4 +394,56 @@ TEST_CASE(animator_preview_pose_shows_a_clip_for_one_update_and_leaves_the_anima
   steps.step(1, [&animation, entity, still]() {
     CHECK(poseDifference(*animation.getJointMatrices(entity.id()), *still) < 1e-4f); // back to Sway, as it stood
   });
+}
+
+// --- The sidebars: edits that move the document in memory while its fields are being drawn (these fail under the
+// address sanitizer when a field reads what was there before)
+
+TEST_CASE(animator_sidebar_edits_are_followed_by_the_fields_drawn_after_them) {
+  using testing::widgets::press;
+  auto folder = std::make_shared<Folder>();
+  const std::string file = folder->write("sidebars.json", R"({"params":{"pace":{"type":"float","default":0.5}},
+    "states":[{"name":"idle","clip":"Sway"},{"name":"walk","clip":"Twist"}],
+    "layers":[{"name":"upper","weight":"pace","states":[{"name":"rest"}]}]})");
+  engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
+  engine.setWindowSize(1500, 1000);
+  auto &editor = engine.getSystemManager().getSystem<EditorUISystem>();
+  editor.openAnimator(file, -1);
+  auto select = [&editor](AnimatorView::Selection kind, const char *name, const char *layer) {
+    AnimatorView &view = editor.animatorView();
+    view.selection = kind;
+    view.name = name;
+    view.layer = layer;
+  };
+
+  // A parameter renamed by typing
+  steps.step(4, [=] { select(AnimatorView::Selection::Param, "pace", "base"); });
+  steps.step(2, [] { press("animator-params", {std::string("Name##param")}); });
+  steps.step(2, [] { ImGui::GetIO().AddInputCharactersUTF8("rate"); });
+  steps.step(2, [] { ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, true); });
+  steps.step(1, [] { ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, false); });
+  steps.step(3, [&editor, folder] {
+    const auto &document = editor.animatorDocument().document();
+    CHECK(!document["params"].contains("pace"));
+    CHECK_EQ(document["params"].size(), size_t(1));
+    CHECK(document["params"].contains(editor.animatorView().name)); // the renamed one stays selected
+    CHECK_EQ(document["layers"][0].value("weight", std::string()), editor.animatorView().name);
+  });
+
+  // The first default state of a file that names none
+  steps.step(0, [=] { select(AnimatorView::Selection::State, "walk", "base"); });
+  steps.step(3, [] { press("animator-inspector", {std::string("Default state##state")}); });
+  steps.step(3, [&editor] {
+    CHECK_EQ(editor.animatorDocument().document().value("default", std::string()), std::string("walk"));
+  });
+
+  // A layer's weight, from a parameter to a number and back
+  steps.step(0, [=] { select(AnimatorView::Selection::None, "", "upper"); });
+  steps.step(3, [] { press("animator-inspector", {std::string("Weight number##layer")}); });
+  steps.step(3, [&editor] {
+    const auto &weight = editor.animatorDocument().document()["layers"][0]["weight"];
+    CHECK(weight.is_number() && weight.get<float>() == 1.0f);
+    press("animator-inspector", {std::string("Weight param##layer")});
+  });
+  steps.step(3, [&editor] { CHECK(editor.animatorDocument().document()["layers"][0]["weight"].is_string()); });
 }

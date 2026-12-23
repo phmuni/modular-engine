@@ -129,6 +129,7 @@ private:
       }
       return ok;
     });
+    spec = doc.param(view.name); // a rename moves them all in memory
     std::string next = type;
     std::string error;
     if (pickName("Type##param", next, {"float", "bool", "trigger"}) &&
@@ -214,8 +215,10 @@ private:
     state = doc.state(layer, view.name);
     bool isDefault = doc.defaultOf(layer) == view.name;
     std::string error;
-    if (ImGui::Checkbox("Default state##state", &isDefault) && isDefault)
+    if (ImGui::Checkbox("Default state##state", &isDefault) && isDefault) {
       report(doc.setDefault(layer, view.name, error), error);
+      state = doc.state(layer, view.name); // a file with no default gets one: its states may move in memory
+    }
     chooseBlend(*state);
     if (state->contains("blend"))
       drawBlend((*state)["blend"]);
@@ -540,7 +543,7 @@ private:
       doc.touch();
     }
     // Weight: a number, or the name of a float parameter
-    const bool byParam = set.contains("weight") && set["weight"].is_string();
+    bool byParam = set.contains("weight") && set["weight"].is_string();
     if (ImGui::RadioButton("Weight number##layer", !byParam) && byParam) {
       set["weight"] = 1.0f;
       doc.touch();
@@ -550,6 +553,7 @@ private:
       set["weight"] = floatParams().front();
       doc.touch();
     }
+    byParam = set.contains("weight") && set["weight"].is_string();
     if (!byParam) {
       float weight = set.value("weight", 1.0f);
       if (ImGui::DragFloat("Weight##layer", &weight, 0.01f, 0.0f, 1.0f) && weight != set.value("weight", 1.0f)) {
