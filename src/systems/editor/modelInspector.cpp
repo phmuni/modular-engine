@@ -470,7 +470,8 @@ void EditorUISystem::ModelInspector::materialField(const char *id, const std::st
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("A material file (.mat.json): drop one from the asset browser, or type its path.\n"
                       "Every part using a file shares its material: changing it changes them all.");
-  ImGui::SameLine();
+  if (!current.empty())
+    ImGui::SameLine();
   const bool clear = !current.empty() && ImGui::Button("X");
   if (clear && ImGui::IsItemHovered())
     ImGui::SetTooltip("Back to the model file's own material");
