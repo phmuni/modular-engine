@@ -1,7 +1,6 @@
 // The editor's Profiler panel: a graph of the last frames' CPU and GPU times and a table of the stages of the frame.
-// Part of EditorUISystem, kept apart from editorUISystem.cpp.
 
-#include "editor/editorUISystem.h"
+#include "editor/profilerPanel.h"
 
 #include "engine/engine.h"
 #include <algorithm>
@@ -75,17 +74,17 @@ void drawGraph(const std::vector<ProfileFrame> &frames, float height) {
 }
 } // namespace
 
-void EditorUISystem::renderProfilerPanel(Engine &engine) {
+void ProfilerPanel::draw(Engine &engine, float uiScale) {
   bool open = true;
   // Opened from the menu or Settings: it comes to the front of the tab it sits in (the window exists after its first
   // Begin, even as a hidden tab)
   // The first frames after it opens: the dock settles its tabs over the first one
-  if (!m_profilerWasOpen)
-    m_profilerFocusFrames = 4;
-  const bool justOpened = m_profilerFocusFrames > 0;
+  if (!m_wasOpen)
+    m_focusFrames = 4;
+  const bool justOpened = m_focusFrames > 0;
   if (justOpened)
-    --m_profilerFocusFrames;
-  m_profilerWasOpen = true;
+    --m_focusFrames;
+  m_wasOpen = true;
   if (!ImGui::Begin("Profiler", &open)) {
     ImGui::End();
     if (justOpened)
@@ -99,11 +98,11 @@ void EditorUISystem::renderProfilerPanel(Engine &engine) {
   if (justOpened)
     ImGui::SetWindowFocus();
 
-  if (!m_profilerFrozen) {
-    m_profilerRows = engine.profile();
-    m_profilerFrames = Profiler::global().history();
+  if (!m_frozen) {
+    m_rows = engine.profile();
+    m_frames = Profiler::global().history();
   }
-  ImGui::Checkbox("Freeze", &m_profilerFrozen);
+  ImGui::Checkbox("Freeze", &m_frozen);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Keeps what is shown, to read a spike; the game goes on");
   ImGui::SameLine();
@@ -122,10 +121,10 @@ void EditorUISystem::renderProfilerPanel(Engine &engine) {
   else
     ImGui::TextDisabled(gpuTiming ? "GPU: n/a (no timer queries)" : "GPU: off");
 
-  drawGraph(m_profilerFrames, ui(90.0f));
+  drawGraph(m_frames, 90.0f * uiScale);
 
-  const ProfileEntry *frame = Profiler::find(m_profilerRows, "frame");
-  const ProfileEntry *swap = Profiler::find(m_profilerRows, "swap");
+  const ProfileEntry *frame = Profiler::find(m_rows, "frame");
+  const ProfileEntry *swap = Profiler::find(m_rows, "swap");
   const double work = frame ? std::max(frame->cpuMs - (swap ? swap->cpuMs : 0.0), 1e-6) : 1.0;
   if (ImGui::BeginTable("##stages", 6,
                         ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable |
@@ -138,12 +137,12 @@ void EditorUISystem::renderProfilerPanel(Engine &engine) {
     ImGui::TableSetupColumn("GPU max");
     ImGui::TableSetupColumn("% work");
     ImGui::TableHeadersRow();
-    for (const ProfileEntry &row : m_profilerRows) {
+    for (const ProfileEntry &row : m_rows) {
       ImGui::TableNextRow();
       ImGui::TableNextColumn();
-      ImGui::Indent(ui(12.0f) * static_cast<float>(row.depth));
+      ImGui::Indent(12.0f * uiScale * static_cast<float>(row.depth));
       ImGui::TextUnformatted(row.name.c_str());
-      ImGui::Unindent(ui(12.0f) * static_cast<float>(row.depth));
+      ImGui::Unindent(12.0f * uiScale * static_cast<float>(row.depth));
       ImGui::TableNextColumn();
       ImGui::Text("%.3f", row.cpuMs);
       ImGui::TableNextColumn();

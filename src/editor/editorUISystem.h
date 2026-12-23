@@ -6,13 +6,14 @@
 #include "editor/animatorWindow.h"
 #include "editor/assetBrowser.h"
 #include "editor/assetHistory.h"
+#include "editor/frameStats.h"
+#include "editor/profilerPanel.h"
 #include "editor/scatterBrush.h"
 #include "editor/shaderGraphView.h"
 #include "editor/terrainBrush.h"
 #include "engine/streamingSystem.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
-#include "foundation/profiler.h"
 #include "rendering/materialPreview.h"
 #include "rendering/resources/textureSets.h"
 #include "rendering/viewRect.h"
@@ -255,7 +256,7 @@ public:
                                             const std::string &folder = "materials");
 
   // Feeds the performance overlay: the whole frame, and the part spent in update + render before the buffer swap
-  void recordFrame(float frameSeconds, float workSeconds);
+  void recordFrame(float frameSeconds, float workSeconds) { m_frameStats.record(frameSeconds, workSeconds); }
 
   // The fields of a Skybox's volumetric fog
   static void drawVolumetricFog(struct VolumetricFog &fog);
@@ -604,26 +605,10 @@ private:
   char m_sceneFilter[128] = "";     // the scene list's search box
   void renderGizmoControls();
 
-  // Performance overlay, averaged over kStatsWindow seconds so the numbers stay readable
-  static constexpr float kStatsWindow = 0.5f;
-  float m_statsElapsed = 0.0f;
-  float m_statsWork = 0.0f;
-  float m_statsMaxFrame = 0.0f;
-  int m_statsFrames = 0;
-  float m_shownFps = 0.0f;
-  float m_shownFrameMs = 0.0f;
-  float m_shownWorkMs = 0.0f;
-  float m_shownMaxMs = 0.0f;
-
+  FrameStats m_frameStats;
   void renderStatsOverlay(Engine &engine, SystemManager &systemManager);
-  // The Profiler panel (editor/editorProfiler.cpp): the frame-time graph and the table of stages, frozen on request
-  void renderProfilerPanel(Engine &engine);
+  ProfilerPanel m_profiler;
   bool m_showProfiler = false;
-  bool m_profilerFrozen = false;
-  int m_profilerFocusFrames = 0;
-  bool m_profilerWasOpen = false;           // last frame, to bring the panel forward when it opens
-  std::vector<ProfileEntry> m_profilerRows; // what the panel shows: the live profile, or the frozen copy
-  std::vector<ProfileFrame> m_profilerFrames;
   void renderSettingsPanel(Engine &engine, EntityManager &entityManager, SystemManager &systemManager,
                            ComponentManager &componentManager);
   void renderSceneExplorer(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);

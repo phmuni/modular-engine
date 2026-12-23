@@ -427,9 +427,9 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   if (panels)
     renderAssetPanel(engine, systemManager);
   if (panels && m_showProfiler)
-    renderProfilerPanel(engine);
+    m_profiler.draw(engine, m_uiScale);
   else
-    m_profilerWasOpen = false;
+    m_profiler.hidden();
   updateAutoBounds(engine);
   if (panels && m_showTerrain)
     renderTerrainWindow(engine, componentManager);

@@ -70,8 +70,8 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
 
   if (ImGui::CollapsingHeader("Performance")) {
     const RenderStats &stats = renderSystem.getRenderer().getStats();
-    ImGui::Text("%.0f FPS  |  %.2f ms frame", m_shownFps, m_shownFrameMs);
-    ImGui::Text("Work before swap: %.2f ms", m_shownWorkMs);
+    ImGui::Text("%.0f FPS  |  %.2f ms frame", m_frameStats.shown().fps, m_frameStats.shown().frameMs);
+    ImGui::Text("Work before swap: %.2f ms", m_frameStats.shown().workMs);
     ImGui::Text("Draw calls: %d", stats.drawCalls);
     ImGui::Text("Meshes drawn: %d  (culled: %d, occluded: %d)", stats.meshesDrawn, renderSystem.getCulledCount(),
                 stats.occlusionCulled);

@@ -18,6 +18,7 @@
 #include "editor/jointHandles.h"
 #include "engine/engine.h"
 #include "foundation/ecs/componentManager.h"
+#include "foundation/profiler.h"
 #include "rendering/resources/mesh.h"
 #include "systems/animation/animationSystem.h"
 #include "systems/app/cameraSystem.h"
@@ -43,24 +44,6 @@
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/euler_angles.hpp>
 #include <glm/gtx/quaternion.hpp>
-
-void EditorUISystem::recordFrame(float frameSeconds, float workSeconds) {
-  m_statsElapsed += frameSeconds;
-  m_statsWork += workSeconds;
-  m_statsMaxFrame = std::max(m_statsMaxFrame, frameSeconds);
-  ++m_statsFrames;
-
-  if (m_statsElapsed < kStatsWindow)
-    return;
-
-  m_shownFps = static_cast<float>(m_statsFrames) / m_statsElapsed;
-  m_shownFrameMs = m_statsElapsed * 1000.0f / static_cast<float>(m_statsFrames);
-  m_shownWorkMs = m_statsWork * 1000.0f / static_cast<float>(m_statsFrames);
-  m_shownMaxMs = m_statsMaxFrame * 1000.0f;
-
-  m_statsElapsed = m_statsWork = m_statsMaxFrame = 0.0f;
-  m_statsFrames = 0;
-}
 
 void EditorUISystem::renderViewportHint(SystemManager &systemManager) {
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
@@ -93,10 +76,11 @@ void EditorUISystem::renderStatsOverlay(Engine &engine, SystemManager &systemMan
                                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                                       ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs;
   if (ImGui::Begin("##stats", nullptr, kFlags)) {
-    ImGui::Text("%.0f FPS", m_shownFps);
-    ImGui::Text("frame  %6.2f ms", m_shownFrameMs);
-    ImGui::Text("work   %6.2f ms", m_shownWorkMs);
-    ImGui::Text("max    %6.2f ms", m_shownMaxMs);
+    const FrameStats::Shown &frames = m_frameStats.shown();
+    ImGui::Text("%.0f FPS", frames.fps);
+    ImGui::Text("frame  %6.2f ms", frames.frameMs);
+    ImGui::Text("work   %6.2f ms", frames.workMs);
+    ImGui::Text("max    %6.2f ms", frames.maxMs);
     const int triangles = systemManager.getSystem<RenderSystem>().getRenderer().getStats().triangles;
     ImGui::Text("tris   %6.2f M", static_cast<double>(triangles) * 1e-6);
     const RenderSystem::OcclusionStats &occlusion = systemManager.getSystem<RenderSystem>().occlusionStats();
