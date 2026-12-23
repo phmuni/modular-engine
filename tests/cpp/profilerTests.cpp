@@ -233,24 +233,21 @@ TEST_CASE(profiler_engine_frames_have_the_stages_and_the_main_gpu_passes) {
     const ProfileEntry *update = rowAt(rows, "frame/update");
     if (frame && render && update)
       CHECK(render->cpuMs + update->cpuMs <= frame->cpuMs + 1e-6);
-    // The GPU rows, unless the driver cannot time (then the table says n/a, which is allowed)
-    if (Profiler::global().gpuSupported()) {
-      for (const char *path : {"frame/render", "frame/render/scene", "frame/render/scene/opaque",
-                               "frame/render/scene/sky", "frame/render/post", "frame/render/post/composite",
-                               "frame/render/game ui", "frame/render/ssao/depth prepass", "frame/render/ssao/ao"}) {
-        const ProfileEntry *row = rowAt(rows, path);
-        CHECK(row && row->hasGpu());
-        if (row && row->hasGpu())
-          CHECK(row->gpuMs >= 0.0 && row->gpuMax >= row->gpuMs - 1e-6);
-      }
-      const ProfileEntry *scene = rowAt(rows, "frame/render/scene");
-      const ProfileEntry *opaque = rowAt(rows, "frame/render/scene/opaque");
-      const ProfileEntry *sky = rowAt(rows, "frame/render/scene/sky");
-      // A pass holds the passes inside it
-      if (scene && opaque && sky && scene->hasGpu() && opaque->hasGpu() && sky->hasGpu())
-        CHECK(opaque->gpuMs + sky->gpuMs <= scene->gpuMs + 0.05);
-      CHECK(Profiler::global().history().size() > 5u);
+    CHECK(Profiler::global().gpuSupported());
+    for (const char *path : {"frame/render", "frame/render/scene", "frame/render/post", "frame/render/post/composite",
+                             "frame/render/game ui", "frame/render/ssao/depth prepass", "frame/render/ssao/ao"}) {
+      const ProfileEntry *row = rowAt(rows, path);
+      CHECK(row && row->hasGpu());
+      if (row && row->hasGpu())
+        CHECK(row->gpuMs >= 0.0 && row->gpuMax >= row->gpuMs - 1e-6);
     }
+    const ProfileEntry *scene = rowAt(rows, "frame/render/scene");
+    const ProfileEntry *opaque = rowAt(rows, "frame/render/scene/opaque");
+    const ProfileEntry *post = rowAt(rows, "frame/render/post");
+    CHECK(opaque && !opaque->hasGpu()); // the GPU tells no time inside a pass
+    if (render && scene && post)
+      CHECK(scene->gpuMs + post->gpuMs <= render->gpuMs + 0.05);
+    CHECK(Profiler::global().history().size() > 5u);
   });
   steps.step(1, [&engine]() {
     engine.setProfiling(false);

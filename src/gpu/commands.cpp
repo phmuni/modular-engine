@@ -156,6 +156,7 @@ void beginPass(const PassDesc &pass) {
   info.pColorAttachments = colors.data();
   info.pDepthAttachment = c.pass.hasDepth ? &depth : nullptr;
   vkCmdBeginRendering(c.commands, &info);
+  c.workedSinceMark = true;
   c.pass.active = true;
 
   setViewport(0, 0, c.pass.size.x, c.pass.size.y);
@@ -313,6 +314,7 @@ void dispatch(Pipeline pipeline, const void *constants, size_t bytes, glm::uvec3
   if (bytes > 0)
     push(constants, bytes);
   vkCmdDispatch(c.commands, groups.x, groups.y, groups.z);
+  c.workedSinceMark = true;
   buffers.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
   buffers.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
   buffers.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT;

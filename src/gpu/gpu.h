@@ -180,7 +180,8 @@ void dispatch(Pipeline pipeline, const T &constants, glm::uvec3 groups, const st
 
 // --- Timing and captures ---
 
-// Marks a moment of the GPU's work, outside a pass; 0 when the frame has no more marks to give
+// Marks a moment of the GPU's work, outside a pass; 0 when the frame has no more marks to give or the GPU no clock.
+// With nothing recorded since the last mark it is that one: each costs time of its own (KosmicKrisp: close to 0.1 ms).
 uint32_t markTime();
 // Between two marks: known two frames later, or after finish(). Below 0 while it is not, or when it is no longer kept.
 double millisecondsBetween(uint32_t first, uint32_t second);

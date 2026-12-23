@@ -590,6 +590,7 @@ void copy(Texture from, Texture to, Filter filter, int layer, int fromLevel) {
   region.dstSubresource = {aspectOf(*target), 0, static_cast<uint32_t>(layer), 1};
   offsets(sizeOfLevel(source->desc, fromLevel), source->rowsDown != target->rowsDown, region.srcOffsets);
   offsets(sizeOfLevel(target->desc, 0), false, region.dstOffsets);
+  c.workedSinceMark = true;
   vkCmdBlitImage(c.commands, source->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target->image,
                  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region,
                  filter == Filter::Linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);

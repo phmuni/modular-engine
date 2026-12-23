@@ -61,6 +61,7 @@ bool Engine::initialize() {
   Logger::setLevel(Logger::Level::Info);
 
   registerSystems();
+  Profiler::global().setGpuClock({gpu::markTime, gpu::millisecondsBetween});
 
   m_initialized = loadResources();
   return m_initialized;
@@ -246,9 +247,8 @@ void Engine::recordBenchmarkFrame() {
       bench.occluded / static_cast<double>(sorted.size()), bench.occlusionMs / static_cast<double>(sorted.size()));
 
   if (bench.profile) {
-    LOG_I(
-        "[Profile] ms per frame over the %zu frames above ('-' in a GPU column: not a pass, or the driver has no timer queries)",
-        sorted.size());
+    LOG_I("[Profile] ms per frame over the %zu frames above ('-' in a GPU column: inside a pass or not on the GPU)",
+          sorted.size());
     for (const std::string &line : Profiler::format(Profiler::global().averaged()))
       LOG_I("[Profile] %s", line.c_str());
   }
@@ -769,7 +769,7 @@ const char *Engine::commandLineHelp() {
   return "  --screenshot <file.bmp> [seconds]   Save a frame after that long (3 s by default) and quit\n"
          "  --benchmark [seconds]               Log frame-time statistics (10 s by default) and quit\n"
          "  --profile                           With --benchmark: also log CPU and GPU time per stage\n"
-         "  --profile-cpu                       Like --profile, with CPU times only (GPU timers split some of its work)\n"
+         "  --profile-cpu                       Like --profile, with CPU times only (timing the GPU costs time)\n"
          "  --save-scene <file.json> [seconds]  Save what the game built (after 0 s by default) and quit\n"
          "  --no-occlusion                      Turn occlusion culling off, to compare\n"
          "  --no-shader-cache                   Compile every shader again, keeping none on disk\n"

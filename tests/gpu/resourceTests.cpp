@@ -364,6 +364,7 @@ GPU_TEST(times_of_the_gpu) {
   }
   const uint32_t after = gpu::markTime();
   CHECK(before != 0 && after == before + 1);
+  CHECK_EQ(gpu::markTime(), after);                     // nothing recorded since: the same moment
   CHECK(gpu::millisecondsBetween(before, after) < 0.0); // not yet
   gpu::finish();
   const double time = gpu::millisecondsBetween(before, after);

@@ -114,7 +114,7 @@ struct Context {
   uint32_t queueFamily = 0;
   VkQueue queue = VK_NULL_HANDLE;
   VmaAllocator allocator = VK_NULL_HANDLE;
-  float nanosecondsPerTick = 1.0f;
+  float nanosecondsPerTick = 0.0f; // of the GPU's clock; 0: it has none
   bool labels = false;
   Limits limits;
 
@@ -135,6 +135,7 @@ struct Context {
   VkCommandBuffer commands = VK_NULL_HANDLE;
   std::deque<std::pair<uint64_t, std::function<void()>>> deletions; // run once that work is done
   uint32_t nextMark = 1;
+  bool workedSinceMark = false;                                            // something was recorded since the last mark
   std::array<std::pair<uint32_t, double>, kMarksPerFrame * 8> markTimes{}; // (mark, ms), a mark at its number's place
   Pass pass;
 

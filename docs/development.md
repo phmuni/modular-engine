@@ -115,12 +115,12 @@ The optimizations are instanced drawing for opaque models and shadows, sparse-se
 
 ## Profiling
 
-The frame profiler times the CPU side of every stage of the frame (input, scripts, physics, animation, the render passes...) with `PROFILE_SCOPE("name")` scopes, and the GPU side of each render pass (sun and point shadows, probe captures, SSAO, opaque, sky, transparent, resolve, bloom, FXAA/FSR, composite, the game UI, the editor's draw) with timestamps written as each pass begins and ends. The rows form a tree (`frame` holds `update`, `render` and `swap`, the wait for the buffer swap, which does not count as work); each has a moving average and the worst of the last 120 frames. It records only while something shows it, so a shipped game pays one branch per scope (nothing measurable):
+The frame profiler times the CPU side of every stage of the frame (input, scripts, physics, animation, the render passes...) with `PROFILE_SCOPE("name")` scopes, and the GPU side of each render pass (sun and point shadows, probe captures, SSAO, the scene, bloom, FXAA/FSR, composite, the game UI, the editor's draw) with timestamps written before and after it. What is drawn inside a pass (opaque, sky, transparent) has a CPU time alone, as the GPU tells no time in there. The rows form a tree (`frame` holds `update`, `render` and `swap`, the wait for the buffer swap, which does not count as work); each has a moving average and the worst of the last 120 frames. It records only while something shows it, so a shipped game pays one branch per scope (nothing measurable):
 
 - **Editor:** View > Profiler (or Settings > Performance > Profiler panel, or the Lua toggle `showProfiler`) opens a dockable panel with a graph of the last 512 frames (CPU work and the GPU's `render` span) and the table; Freeze keeps what it shows so a spike can be read.
 - **F5 overlay:** total CPU work, total GPU time and the three dearest GPU passes.
 - **Code:** `engine.setProfiling(true)` (Lua) / `engine.setProfiling(true)` (C++) turns it on; `engine.profile()` returns the rows (`name`, `path`, `depth`, `cpuMs`, `cpuMax`, and `gpuMs`/`gpuMax` where a pass was timed). `setProfiling(true, false)` times the CPU only. The scope macros are in [`profiler.h`](../src/foundation/profiler.h).
-- **Command line:** `--benchmark 8 --profile` logs the table averaged over the measured frames after the statistics line; `--profile-cpu` leaves the GPU timers out.
+- **Command line:** `--benchmark 8 --profile` logs the table averaged over the measured frames after the statistics line; `--profile-cpu` leaves the GPU's times out: they cost time of their own (on macOS close to 0.1 ms a pass).
 
 ```bash
 ./bin/engine scene ../examples/assets/games/knight/scenes/character.json --deterministic --benchmark 4 --profile-cpu

@@ -214,13 +214,18 @@ bool hasSwapchain(VkPhysicalDevice device) {
   });
 }
 
-// The first queue family that draws, computes and shows in the window; -1 without one
-int queueFamilyOf(VkPhysicalDevice device) {
+std::vector<VkQueueFamilyProperties> queueFamiliesOf(VkPhysicalDevice device) {
   uint32_t count = 0;
   vkGetPhysicalDeviceQueueFamilyProperties(device, &count, nullptr);
   std::vector<VkQueueFamilyProperties> families(count);
   vkGetPhysicalDeviceQueueFamilyProperties(device, &count, families.data());
-  for (uint32_t i = 0; i < count; ++i) {
+  return families;
+}
+
+// The first queue family that draws, computes and shows in the window; -1 without one
+int queueFamilyOf(VkPhysicalDevice device) {
+  const std::vector<VkQueueFamilyProperties> families = queueFamiliesOf(device);
+  for (uint32_t i = 0; i < families.size(); ++i) {
     constexpr VkQueueFlags kNeeded = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT;
     VkBool32 shows = VK_TRUE;
     if (context().surface)
@@ -305,7 +310,7 @@ void readLimits() {
   for (int candidate = 2; candidate <= 8; candidate *= 2)
     if (samples & static_cast<VkSampleCountFlags>(candidate))
       c.limits.maxSamples = candidate;
-  c.nanosecondsPerTick = limits.timestampPeriod;
+  c.nanosecondsPerTick = queueFamiliesOf(c.physical)[c.queueFamily].timestampValidBits ? limits.timestampPeriod : 0.0f;
 }
 
 bool createDevice() {
@@ -626,9 +631,14 @@ bool isDone(uint64_t work) {
 uint32_t markTime() {
   Context &c = context();
   Frame &frame = c.frame();
-  if (frame.markCount == kMarksPerFrame || !outsidePass("markTime()"))
+  if (c.nanosecondsPerTick == 0.0f || !outsidePass("markTime()"))
+    return 0;
+  if (frame.markCount > 0 && !c.workedSinceMark)
+    return c.nextMark - 1; // the same moment
+  if (frame.markCount == kMarksPerFrame)
     return 0;
   vkCmdWriteTimestamp2(c.commands, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, frame.marks, frame.markCount++);
+  c.workedSinceMark = false;
   return c.nextMark++;
 }
 

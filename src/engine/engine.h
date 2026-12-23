@@ -452,8 +452,8 @@ public:
   // The frame profiler (foundation/profiler.h): CPU time per engine stage and GPU time per render pass. Off by
   // default, and a shipped game then pays one branch per scope. It also records while the editor's Profiler panel or
   // the performance overlay (F5) is up, whatever this says.
-  // `gpu` false times the CPU only: the GPU timers cost time of their own on some drivers (macOS), so measure the CPU
-  // side without them
+  // `gpu` false times the CPU only: the GPU's times cost some of their own (on macOS close to 0.1 ms a pass), so
+  // measure the CPU side without them
   void setProfiling(bool enabled, bool gpu = true) {
     m_profiling = enabled;
     Profiler::global().setGpuTiming(gpu);
@@ -471,7 +471,7 @@ public:
   //   --screenshot <file.bmp> [seconds]   save a frame after that long (3 s by default) and quit
   //   --benchmark [seconds]               log frame-time statistics (10 s by default) and quit
   //   --profile                           with --benchmark: also log where the time went (CPU and GPU per stage)
-  //   --profile-cpu                       the same with CPU times only (the GPU timers split some of its work)
+  //   --profile-cpu                       the same with CPU times only (timing the GPU costs time of its own)
   //   --save-scene <file.json> [seconds]  save what the game built (after 0 s by default) and quit
   //   --validation                        have Vulkan's validation layer, where it is installed, check the engine
   //   --deterministic                     fixed 1/60 s frames and seeded randomness, for repeatable runs

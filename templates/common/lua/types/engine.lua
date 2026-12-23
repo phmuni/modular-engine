@@ -1232,8 +1232,8 @@ function engine.currentRenderScale() end
 
 ---Turns the frame profiler on or off. Off by default (then a stage costs almost nothing); it also records while the
 ---editor's Profiler panel (`showProfiler`) or the performance overlay (`showStats`, F5) is up.
----`gpu = false` times the CPU only: the GPU timers cost time of their own on some drivers (macOS), so measure the CPU
----side without them.
+---`gpu = false` times the CPU only: the GPU's times cost some of their own (on macOS close to 0.1 ms a pass), so measure
+---the CPU side without them.
 ---@param on boolean
 ---@param gpu? boolean  true by default
 function engine.setProfiling(on, gpu) end
