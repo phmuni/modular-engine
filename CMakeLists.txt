@@ -27,6 +27,7 @@ option(KEEP_BUILD_TOOLS "Build the Lua runner (bin/runner) and the project launc
 # Off in a game built for players (the launcher's Export): no editor, debug keys or command line options (developerTools.h)
 option(KEEP_DEVELOPER_TOOLS "Keep the editor (F2), the debug keys and the command line options in games" ON)
 option(KEEP_BUILD_TESTS "Build bin/engine_tests, the behavior tests of the game API (see tests/ and tools/run_tests.py)" OFF)
+option(KEEP_WARNINGS_AS_ERRORS "Fail the build on a compiler warning in the engine's own code (CI does)" OFF)
 set(ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 # Where this checkout's own programs (bin/engine, bin/runner, bin/launcher) are built; tools/package_engine.py points it
 # elsewhere so packaging does not disturb the development build
@@ -246,6 +247,22 @@ set_source_files_properties(
   PROPERTIES
   COMPILE_OPTIONS "$<$<AND:$<CONFIG:Debug>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-O2>")
 
+# --- Warnings ---
+# For the engine's own code only: not the third-party sources built into the library, and not a game that includes the
+# engine. A struct initialized with its first fields only is used on purpose (the others have defaults). -Wshadow is
+# Clang's alone: GCC's also reports constructor parameters named like the members they set.
+set(KEEP_WARNING_OPTIONS "")
+if(KEEP_TOP_LEVEL AND NOT MSVC)
+  set(KEEP_WARNING_OPTIONS -Wall -Wextra -Wno-missing-field-initializers)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    list(APPEND KEEP_WARNING_OPTIONS -Wshadow)
+  endif()
+  if(KEEP_WARNINGS_AS_ERRORS)
+    list(APPEND KEEP_WARNING_OPTIONS -Werror)
+  endif()
+  set_property(SOURCE ${SOURCE_FILES} APPEND PROPERTY COMPILE_OPTIONS ${KEEP_WARNING_OPTIONS})
+endif()
+
 # --- Lua ---
 # The library's sources: all but the stand-alone interpreter (lua.c), the one-file build (onelua.c) and the test
 # hooks (ltests.c)
@@ -355,9 +372,8 @@ add_library(keep STATIC ${SOURCE_FILES} ${GLAD_SOURCE} ${IMGUI_SOURCE} ${MINIAUD
 # Games include the engine's headers (src/) and its third-party ones as their own
 target_include_directories(keep PUBLIC
   ${ENGINE_DIR}/src
-  ${EXTERNAL_DIR}
 )
-target_include_directories(keep SYSTEM PUBLIC ${miniaudio_SOURCE_DIR} ${RmlUi_SOURCE_DIR}/Backends
+target_include_directories(keep SYSTEM PUBLIC ${EXTERNAL_DIR} ${miniaudio_SOURCE_DIR} ${RmlUi_SOURCE_DIR}/Backends
                            ${sol2_SOURCE_DIR}/include
                            ${ImGuizmo_SOURCE_DIR}/src ${EXTERNAL_DIR}/imgui)
 target_compile_definitions(keep PRIVATE RMLUI_SDL_VERSION_MAJOR=3 "RMLUI_GL3_CUSTOM_LOADER=<glad/glad.h>")
@@ -486,4 +502,13 @@ if(KEEP_BUILD_TESTS)
   file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "${ENGINE_DIR}/tests/cpp/*.cpp")
   keep_add_game(engine_tests OUTPUT_DIR "${KEEP_BIN_DIR}" SOURCES ${TEST_SOURCES}
                           ENGINE_ASSETS_IN_PLACE)
+endif()
+
+# The programs of this checkout, as the library's own sources above
+if(KEEP_WARNING_OPTIONS)
+  foreach(program engine runner runner-player launcher engine_tests)
+    if(TARGET ${program})
+      target_compile_options(${program} PRIVATE ${KEEP_WARNING_OPTIONS})
+    endif()
+  endforeach()
 endif()

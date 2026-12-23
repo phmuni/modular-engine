@@ -110,7 +110,7 @@ TEST_CASE(taa_smooths_edges_and_goes_with_what_the_camera_follows) {
       if (i == 24)
         engine.captureScreenshot(dir + "/followed.bmp");
     });
-  steps.step(1, [&engine, dir, still]() {
+  steps.step(1, [dir, still]() {
     CHECK(edgePixels(readPicture(dir + "/followed.bmp")) > *still * 7 / 10);
     CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });
@@ -166,7 +166,7 @@ TEST_CASE(taa_leaves_no_trail) {
         if (i == 19)
           engine.captureScreenshot(dir + (on ? "/on.bmp" : "/off.bmp"));
       });
-    steps.step(2, [&engine, ball, on]() {
+    steps.step(2, [&engine, ball]() {
       CHECK_EQ(renderOf(engine).taaMovingModels(), 0); // it stopped
       engine.get<Transform>(ball->id()).position = glm::vec3(-3.0f, 1.0f, -8.0f);
     });
@@ -528,7 +528,7 @@ TEST_CASE(taau_leaves_no_trail) {
         if (i == 19)
           engine.captureScreenshot(dir + (on ? "/on.bmp" : "/off.bmp"));
       });
-    steps.step(2, [&engine, ball, on]() {
+    steps.step(2, [&engine, ball]() {
       CHECK_EQ(renderOf(engine).taaMovingModels(), 0);
       engine.get<Transform>(ball->id()).position = glm::vec3(-3.0f, 1.0f, -8.0f);
     });

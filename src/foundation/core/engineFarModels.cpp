@@ -90,11 +90,13 @@ Engine::FarModelGroup Engine::farModelOf(Entity entity) {
 
 std::vector<Entity> Engine::farModelParts(Entity entity) {
   std::vector<Entity> parts;
-  const auto [group, scene, loaded] = farModelOf(entity);
-  if (!loaded)
+  const FarModelGroup of = farModelOf(entity);
+  if (!of.loaded)
     return parts;
+  const Entity group = of.group;
+  const int scene = of.scene;
   const auto &resources = m_systemManager.getSystem<ResourceSystem>();
-  m_componentManager.forEachComponent<Model>([&, group = group, scene = scene](Entity each, Model &model) {
+  m_componentManager.forEachComponent<Model>([&](Entity each, Model &model) {
     if (has<FarModel>(each) || has<Hidden>(each) || !has<Transform>(each) || model.opacity < 0.99f ||
         (group == -1 && m_entityManager.sceneOf(each) != scene) || !isStaticModel(each) ||
         const_cast<ResourceSystem &>(resources).getMesh(model.meshHandle).isSkinned())

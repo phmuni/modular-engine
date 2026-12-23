@@ -244,13 +244,13 @@ TEST_CASE(decal_on_an_animated_model_keeps_its_pose_when_cut_again) {
           found.push_back(decals.vertices()[static_cast<size_t>(v)].position);
     return found;
   };
-  steps.step(10, [&engine, knight] {
+  steps.step(10, [&engine] {
     DecalOptions options = at(glm::vec3(0, 1, 0), glm::vec3(0, 0, 1), 1.0f);
     options.reach = 2.5f;
     options.turn = 0.0f;
     CHECK(engine.addDecal(options) != 0);
   });
-  steps.step(1, [&engine, knight, before, onKnight] {
+  steps.step(1, [&engine, before, onKnight] {
     CHECK_EQ(decalsOf(engine).batches().size(), size_t(2)); // the knight and the box
     *before = onKnight(engine);
     CHECK(!before->empty());
@@ -326,7 +326,7 @@ TEST_CASE(decals_end_in_time_and_with_what_they_are_on) {
   brief.life = 0.5f;
   brief.fade = 9.0f; // no longer than it lives
   CHECK(engine.addDecal(brief) != 0);
-  const GameEntity box = engine.create("Box", Desc("box").at(3, 0.5f, 0));
+  engine.create("Box", Desc("box").at(3, 0.5f, 0));
   CHECK(engine.addDecal(at(glm::vec3(3, 1, 0))) != 0);
   steps.step(20, [&engine] { CHECK_EQ(engine.decalCount(), 2); });
   steps.step(20, [&engine] {
@@ -444,7 +444,7 @@ TEST_CASE(decal_component_paints_what_is_there) {
     CHECK(decalsOf(engine).batches().empty()); // off in the air
     engine.get<Transform>(stain.id()).position = glm::vec3(4.8f, 0, 0);
   });
-  steps.step(2, [&engine, stain, floor] {
+  steps.step(2, [&engine] {
     CHECK_EQ(decalsOf(engine).batches().size(), size_t(1));
     // What is around it changes: the floor goes away, and comes back
     engine.find("Floor").setPosition(glm::vec3(50, 0, 0));

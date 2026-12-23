@@ -1067,7 +1067,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   if (panels)
     renderSceneExplorer(engine, systemManager, componentManager);
   if (panels)
-    renderAssetPanel(engine, systemManager, componentManager);
+    renderAssetPanel(engine, systemManager);
   if (panels && m_showProfiler)
     renderProfilerPanel(engine);
   else
@@ -1127,7 +1127,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   m_farModelHighlight.clear();
   renderViewportHint(systemManager);
   handleAssetDrop(engine, systemManager, componentManager);
-  handleDroppedFiles(engine, systemManager, componentManager);
+  handleDroppedFiles(engine, systemManager);
   renderSceneLoadDialog(engine);
   renderQuitDialog(engine);
   renderOpenSceneDialog(engine);
@@ -1506,7 +1506,6 @@ void EditorUISystem::entityContextMenu(Engine &engine, SystemManager &systemMana
 // (a slider moves on the very click), and the copy is kept as an undo step only if the scene differs when the edit
 // ends. A click on empty space (selecting) starts nothing.
 void EditorUISystem::beginEditTracking(Engine &engine) {
-  const ImGuiIO &io = ImGui::GetIO();
   const bool onEditor = mouseOnPanels() || (m_gizmoShown && ImGuizmo::IsOver()) || m_resizeHovered;
   if (!ImGui::IsMouseClicked(ImGuiMouseButton_Left) || !onEditor)
     return;
@@ -1534,7 +1533,7 @@ void EditorUISystem::handleClickSelection(Engine &engine, SystemManager &systemM
     m_marquee.active = false;
     return;
   }
-  updateMarquee(engine, systemManager, componentManager);
+  updateMarquee(systemManager, componentManager);
   if (!ImGui::IsMouseClicked(ImGuiMouseButton_Left) || mouseOnPanels() ||
       systemManager.getSystem<StateSystem>().isToggled(Toggle::CursorLock))
     return;
@@ -1635,7 +1634,7 @@ void EditorUISystem::updateBodyGrab(Engine &engine) {
 }
 
 // A drag that began on empty space draws a box and, when released, selects the models whose center is inside it
-void EditorUISystem::updateMarquee(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
+void EditorUISystem::updateMarquee(SystemManager &systemManager, ComponentManager &componentManager) {
   if (!m_marquee.active)
     return;
   const ImGuiIO &io = ImGui::GetIO();
@@ -3356,8 +3355,7 @@ glm::vec3 EditorUISystem::oneSidedScalePosition(SystemManager &systemManager, co
   return position;
 }
 
-Transform EditorUISystem::resizedTransform(SystemManager &systemManager, ComponentManager &componentManager,
-                                          float offset) const {
+Transform EditorUISystem::resizedTransform(SystemManager &systemManager, float offset) const {
   Transform result = m_resize.start;
   const int axis = m_resize.axis;
   const float localSize = m_resize.high[axis] - m_resize.low[axis];
@@ -3466,7 +3464,7 @@ void EditorUISystem::renderResizeHandles(SystemManager &systemManager, Component
         float offset = (b * e - d) / denominator;
         if (m_gizmoSnap || io.KeyCtrl)
           offset = std::round(offset / 0.5f) * 0.5f;
-        Transform wanted = resizedTransform(systemManager, componentManager, offset);
+        Transform wanted = resizedTransform(systemManager, offset);
         Transform result = transform;
         if (applyGizmoChange(systemManager, componentManager, result, wanted, false)) {
           m_resize.applied = offset;
@@ -3477,13 +3475,13 @@ void EditorUISystem::renderResizeHandles(SystemManager &systemManager, Component
             const float middle = (fits + blocked) * 0.5f;
             Transform candidate = transform;
             if (applyGizmoChange(systemManager, componentManager, candidate,
-                                 resizedTransform(systemManager, componentManager, middle), false))
+                                 resizedTransform(systemManager, middle), false))
               fits = middle;
             else
               blocked = middle;
           }
           m_resize.applied = fits;
-          result = resizedTransform(systemManager, componentManager, fits);
+          result = resizedTransform(systemManager, fits);
         }
         transform = result;
       }
@@ -4834,7 +4832,6 @@ void EditorUISystem::renderPropertiesPanel(Engine &engine, SystemManager &system
   auto &renderSystem = systemManager.getSystem<RenderSystem>();
   auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
   auto *window = systemManager.getSystem<WindowSystem>().getWindow();
-  ImGuiIO &io = ImGui::GetIO();
 
   // Docked at the right, the whole height
   bool propOpen = true;
@@ -6668,8 +6665,8 @@ bool EditorUISystem::renderModelInspector(Engine &engine, Entity entity, Compone
           if (ImGui::Button("Flip green")) {
             // Toggles: a "<name>_flipped" goes back to "<name>" when that file is beside it; otherwise "<name>_flipped"
             // is written (or reused while newer than its source, so a texture already loaded from it is not stale)
-            const std::filesystem::path source(EngineConfig::resolveAsset(resourceSystem.getTexturePath(texture)));
-            const std::string stem = source.stem().string();
+            const std::filesystem::path normalMap(EngineConfig::resolveAsset(resourceSystem.getTexturePath(texture)));
+            const std::string stem = normalMap.stem().string();
             const std::string kFlippedSuffix = "_flipped";
             std::string flipped;
             std::error_code ec;
@@ -6677,7 +6674,7 @@ bool EditorUISystem::renderModelInspector(Engine &engine, Entity entity, Compone
                 stem.compare(stem.size() - kFlippedSuffix.size(), kFlippedSuffix.size(), kFlippedSuffix) == 0) {
               const std::string baseStem = stem.substr(0, stem.size() - kFlippedSuffix.size());
               for (const char *ext : {".png", ".jpg", ".jpeg", ".tga", ".bmp"}) {
-                const std::filesystem::path original = source.parent_path() / (baseStem + ext);
+                const std::filesystem::path original = normalMap.parent_path() / (baseStem + ext);
                 if (std::filesystem::exists(original, ec)) {
                   flipped = PathUtils::normalizeSeparators(original.string());
                   break;
@@ -6685,7 +6682,7 @@ bool EditorUISystem::renderModelInspector(Engine &engine, Entity entity, Compone
               }
             }
             if (flipped.empty())
-              flipped = flipNormalGreen(PathUtils::normalizeSeparators(source.string()), kFlippedSuffix, true);
+              flipped = flipNormalGreen(PathUtils::normalizeSeparators(normalMap.string()), kFlippedSuffix, true);
             if (!flipped.empty()) {
               editPart(i, [&]() { resourceSystem.setTexture(entity, part, TextureSlot::Normal, flipped); });
               setStatus("Flipped normal green channel");

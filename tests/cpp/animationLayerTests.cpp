@@ -626,7 +626,7 @@ TEST_CASE(knight_example_moves_attacks_and_blocks_input) {
     CHECK_EQ(model().animationLayerState("upper"), std::string("attack"));
     CHECK_EQ(model().animationState(), std::string("locomotion")); // the legs run on
   });
-  steps.step(20, [&engine, model, button, start]() {
+  steps.step(20, [&engine, button, start]() {
     CHECK(engine.find("Knight").position().z < start->z - 2.2f);
     button(SDL_BUTTON_LEFT, true); // again during the swing: the second one
   });

@@ -369,8 +369,8 @@ void AnimationSystem::sample(const MeshAnimation &animation, const AnimationClip
           } else {
             // sin((1-t)w) / sin(w) = cos(tw) - cot(w) sin(tw): one sine and one cosine of the same angle
             const float angle = blend * arc.x;
-            const float s = std::sin(angle), c = std::cos(angle);
-            r = a * (c - arc.z * s) + b * (s * arc.y);
+            const float sine = std::sin(angle), cosine = std::cos(angle);
+            r = a * (cosine - arc.z * sine) + b * (sine * arc.y);
           }
           node.rotation = glm::quat(r.w, r.x, r.y, r.z);
           continue;
@@ -643,7 +643,8 @@ void AnimationSystem::update(float deltaTime) {
     // Root motion, for a playback (or the clip it fades out) that has it: the node the clips move
     RootExtract extract;
     if (animator.rootMotion.enabled || animator.fadeFromRootMotion.enabled) {
-      const RootNode &rootNode = rootNodeOf(*animation, layered ? layered->rootBone : std::string(), model->meshHandle);
+      const std::string rootBone = layered ? layered->rootBone : std::string();
+      const RootNode &rootNode = rootNodeOf(*animation, rootBone, model->meshHandle);
       extract.node = rootNode.node;
       extract.toModel = rootNode.toModel;
     }

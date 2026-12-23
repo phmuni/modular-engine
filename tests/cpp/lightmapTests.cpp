@@ -137,7 +137,7 @@ TEST_CASE(lightmap_baked_light_looks_like_the_real_time_one) {
     CHECK_EQ(engine.clearLighting(), 1);
   });
   shoot(engine, steps, dir, "cleared", shots); // 2
-  steps.step(0, [&engine, shots]() {
+  steps.step(0, [shots]() {
     CHECK_EQ(shots->size(), size_t(3));
     if (shots->size() < 3)
       return;

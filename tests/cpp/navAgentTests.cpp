@@ -238,7 +238,7 @@ TEST_CASE(nav_agent_leaves_the_crowd_with_its_entity_or_component) {
   GameEntity a = walker(engine, "A", -5, 0);
   GameEntity b = walker(engine, "B", 5, 0);
   GameEntity c = walker(engine, "C", 0, 5);
-  steps.step(3, [&engine, a, b, c]() mutable {
+  steps.step(3, [&engine]() mutable {
     CHECK(buildMap(engine));
   });
   steps.step(3, [&engine, a, b, c]() mutable {
@@ -350,7 +350,7 @@ TEST_CASE(nav_agent_can_see_in_the_open_not_behind_a_wall_nor_out_of_view) {
     CHECK(viewer.canSee(ahead));
     engine.create("Wall", Desc("box").at(0, 1, -3).size(4, 2, 0.5f).body(BodyType::Static));
   });
-  steps.step(3, [&engine, viewer, ahead, behind]() {
+  steps.step(3, [viewer, ahead, behind]() {
     CHECK(!viewer.canSee(ahead));
     SightOptions all;
     all.angle = 360.0f;

@@ -66,7 +66,7 @@ TEST_CASE(volumetric_fog_shows_the_sun_and_its_shadows) {
     engine.setMsaa(0);
   });
   steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/high.bmp"); });
-  steps.step(2, [&engine, dir]() {
+  steps.step(2, [dir]() {
     const Picture high = readPicture(dir + "/high.bmp"), fog = readPicture(dir + "/fog.bmp");
     // Finer, not brighter
     CHECK_NEAR(high.brightness(0.85f, 0.6f), fog.brightness(0.85f, 0.6f), 6.0f);
@@ -114,7 +114,7 @@ TEST_CASE(volumetric_fog_hides_what_is_far_and_thins_out_above) {
   fog.density = std::nanf("");
   fog.falloff = -std::numeric_limits<float>::infinity();
   shot("nonsense", fog);
-  steps.step(2, [&engine, dir]() {
+  steps.step(2, [dir]() {
     const Picture none = readPicture(dir + "/none.bmp"), thick = readPicture(dir + "/fog.bmp"),
                   low = readPicture(dir + "/low.bmp"), nonsense = readPicture(dir + "/nonsense.bmp");
     const float left = 0.34f, right = 0.66f;

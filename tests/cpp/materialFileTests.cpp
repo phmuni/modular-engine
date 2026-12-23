@@ -274,7 +274,7 @@ TEST_CASE(material_file_saved_over_updates_its_users) {
   CHECK_EQ(resourcesOf(engine).materialFilePath(shared), ResourceSystem::canonicalMaterialPath(file));
   CHECK_NEAR(materialOf(engine, own).getRoughness(), 0.1f, 1e-6f);
   CHECK(!resourcesOf(engine).saveMaterialFile(handleOf(engine, a), ""));
-  steps.step(2, [&engine, b]() { CHECK_EQ(b.shader(), std::string(kDissolve)); });
+  steps.step(2, [b]() { CHECK_EQ(b.shader(), std::string(kDissolve)); });
 }
 
 TEST_CASE(material_file_prefab_instances) {

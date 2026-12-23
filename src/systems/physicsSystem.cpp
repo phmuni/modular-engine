@@ -893,15 +893,15 @@ struct PhysicsSystem::Impl {
       return;
     if (auto it = pending.find(entity); it != pending.end()) {
       JPH::BodyInterface &bodyInterface = system->GetBodyInterface();
-      const PendingMotion &motion = it->second;
+      const PendingMotion &queued = it->second;
       if (body.type == BodyType::Dynamic) {
-        if (motion.linear)
-          bodyInterface.SetLinearVelocity(id, toJolt(*motion.linear));
-        if (motion.angular)
-          bodyInterface.SetAngularVelocity(id, toJolt(*motion.angular));
-        bodyInterface.AddImpulse(id, toJolt(motion.impulse));
-        bodyInterface.AddAngularImpulse(id, toJolt(motion.angularImpulse));
-        for (const auto &[impulse, point] : motion.impulsesAt)
+        if (queued.linear)
+          bodyInterface.SetLinearVelocity(id, toJolt(*queued.linear));
+        if (queued.angular)
+          bodyInterface.SetAngularVelocity(id, toJolt(*queued.angular));
+        bodyInterface.AddImpulse(id, toJolt(queued.impulse));
+        bodyInterface.AddAngularImpulse(id, toJolt(queued.angularImpulse));
+        for (const auto &[impulse, point] : queued.impulsesAt)
           bodyInterface.AddImpulse(id, toJolt(impulse), JPH::RVec3(toJolt(point)));
       }
       pending.erase(it);
@@ -1428,7 +1428,7 @@ struct PhysicsSystem::Impl {
   }
 
   // After a step: the joints past their break force or torque come apart
-  void breakJoints(float step) {
+  void breakJoints(float stepTime) {
     for (auto &[owner, record] : joints) {
       if (!record.constraint)
         continue;
@@ -1436,7 +1436,7 @@ struct PhysicsSystem::Impl {
       if (!joint || (joint->breakForce <= 0.0f && joint->breakTorque <= 0.0f))
         continue;
       float force = 0.0f, torque = 0.0f;
-      jointLoad(record.built.type, *record.constraint, step, force, torque);
+      jointLoad(record.built.type, *record.constraint, stepTime, force, torque);
       if ((joint->breakForce > 0.0f && force > joint->breakForce) ||
           (joint->breakTorque > 0.0f && torque > joint->breakTorque)) {
         releaseJoint(owner, record);
@@ -1904,8 +1904,6 @@ std::vector<RayHit> PhysicsSystem::sweepCapsule(const glm::vec3 &fromStart, cons
     const float length = glm::mix(length0, length1, s);
     return base + rotation * glm::vec3(0.0f, 0.5f * length, 0.0f);
   };
-  glm::quat unused;
-  const glm::vec3 c0 = centerAt(0.0f, unused), c1 = centerAt(1.0f, unused);
 
   // Jolt's CastShape sweeps linearly at a fixed rotation; when a swing turns the blade through a wide arc in one
   // frame, splitting the turn into small chords covers the fan without gaps

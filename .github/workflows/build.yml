@@ -67,7 +67,7 @@ jobs:
         shell: bash
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
-            -DKEEP_BUILD_TESTS=ON \
+            -DKEEP_BUILD_TESTS=ON -DKEEP_WARNINGS_AS_ERRORS=ON \
             ${{ matrix.toolset && format('-T {0}', matrix.toolset) || '' }}
 
       - name: Build the engine, the examples, the runner, the launcher and the tests

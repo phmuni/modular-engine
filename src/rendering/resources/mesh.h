@@ -266,7 +266,7 @@ private:
   // Skinned or animated meshes: joint indices and weights (vertex attributes 11 and 12), and the skeleton and clips
   GLuint m_skinVBO = 0;
   std::shared_ptr<MeshAnimation> m_animation;
-  static void buildCollisionGeometry(MeshData &data, const std::vector<glm::vec3> &positions);
+  static void buildCollisionGeometry(MeshData &data);
   // How many indices the original (level 0) triangles take: the simplified levels come after them
   static uint32_t baseIndexCount(const MeshData &data);
 

@@ -151,7 +151,7 @@ TEST_CASE(pause_menu_escape) {
     CHECK(game->pauseMenu().isOpen()); // Escape opened it
     click(*game, "show_second");
   });
-  steps.step(2, [game] {
+  steps.step(2, [] {
     pressEscape();
   });
   steps.step(3, [game] {

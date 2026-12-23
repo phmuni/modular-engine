@@ -239,7 +239,7 @@ TEST_CASE(events_a_window_is_closed_when_its_layer_disappears) {
   auto log = listen(engine);
   GameEntity entity = tentacle(engine, file);
   steps.step(2, [entity]() mutable { entity.trigger("go"); });
-  steps.seconds(0.5f, [log, entity, file]() {
+  steps.seconds(0.5f, [log, file]() {
     CHECK_EQ(log->all(), std::string("w:begin@up"));
     writeFile(file, R"({"params": {"go": "trigger"}, "states": [{"name": "a", "clip": "Sway"}]})", 2);
   });

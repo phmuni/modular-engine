@@ -8,7 +8,7 @@
 
 WindowSystem::WindowSystem(float screenWidth, float screenHeight) : m_window(nullptr), m_glContext(nullptr) {
   initialize(screenWidth, screenHeight);
-};
+}
 
 bool WindowSystem::initialize(float screenWidth, float screenHeight) {
   if (s_unattended)

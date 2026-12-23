@@ -50,14 +50,6 @@ const EntityManager::Scene *sceneWithId(Engine &engine, int id) {
   return nullptr;
 }
 
-// The index of the area of `world` whose scene has this key, or -1
-int areaIndexOf(const StreamingWorld &world, const std::string &key) {
-  for (size_t i = 0; i < world.areas.size(); ++i)
-    if (SceneSerializer::sceneKey(world.areas[i].scene) == key)
-      return static_cast<int>(i);
-  return -1;
-}
-
 // The Focus and default streaming distances of a scene (format v3: areas live in the scene file, no separate World).
 void renderWorldChoice(Engine &engine, ComponentManager &componentManager, const EntityManager::Scene &scene) {
   SceneWorld edited = scene.world;
@@ -502,7 +494,9 @@ void EditorUISystem::renderSceneAreaSection(Engine &engine) {
       area.max = fit->second + glm::vec3(area.margin);
     }
     ImGui::EndDisabled();
-    if (ImGui::DragFloat3("Min##areaProp", &area.min.x, 0.1f) | ImGui::DragFloat3("Max##areaProp", &area.max.x, 0.1f))
+    const bool minEdited = ImGui::DragFloat3("Min##areaProp", &area.min.x, 0.1f); // both are drawn, whichever changed
+    const bool maxEdited = ImGui::DragFloat3("Max##areaProp", &area.max.x, 0.1f);
+    if (minEdited || maxEdited)
       area.autoBounds = false;
     for (int axis = 0; axis < 3; ++axis)
       if (area.max[axis] < area.min[axis] + 0.01f)

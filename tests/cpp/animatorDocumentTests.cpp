@@ -118,7 +118,7 @@ TEST_CASE(animator_param_rename_updates_conditions_and_blend) {
   CHECK(openFile(doc, dir.file("m.json", kMachine)));
   std::string error;
   CHECK(doc.renameParam("speed", "pace", error));
-  const nlohmann::ordered_json &first = doc.transitionsOf("base")[0];
+  const nlohmann::ordered_json first = doc.transitionsOf("base")[0];
   CHECK_EQ(first["when"][0]["param"].get<std::string>(), std::string("pace"));
   CHECK_EQ(doc.statesOf("base")[1]["blend"]["param"].get<std::string>(), std::string("pace"));
   CHECK(doc.document()["params"].contains("pace"));

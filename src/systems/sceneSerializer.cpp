@@ -868,8 +868,8 @@ void SceneSerializer::loadModel(Entity entity, const json &data) {
     if (part.contains("shader") && part["shader"].is_string()) {
       resources.setShader(entity, index, part["shader"].get<std::string>());
       if (part.contains("shaderParams") && part["shaderParams"].is_object())
-        for (const auto &[paramName, data] : part["shaderParams"].items())
-          if (std::optional<ShaderValue> value = shaderValueFromJson(data))
+        for (const auto &[paramName, saved] : part["shaderParams"].items())
+          if (std::optional<ShaderValue> value = shaderValueFromJson(saved))
             resources.setShaderParam(entity, index, paramName, *value);
     }
   }

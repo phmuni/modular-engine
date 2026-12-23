@@ -165,7 +165,7 @@ TEST_CASE(joint_fixed_keeps_the_relative_pose) {
   joint.type = JointType::Fixed;
   joint.target = "A";
   b.setJoint(joint);
-  GameEntity floor = engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(30, 1, 30).body(BodyType::Static));
+  engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(30, 1, 30).body(BodyType::Static));
   steps.seconds(0.4f, [a, b]() mutable { CHECK_NEAR(b.position() - a.position(), glm::vec3(1.5f, 0, 0), 0.03f); }); // falling
   steps.step(0, [b]() mutable { b.impulseAt(glm::vec3(0, 0, 3000), b.position() + glm::vec3(0, 0.5f, 0)); }); // a hit on one of them
   steps.seconds(3.0f, [a, b]() mutable {
@@ -396,7 +396,7 @@ TEST_CASE(joint_fast_motor_does_not_tunnel) {
 // look at them)
 TEST_CASE(joint_editor_panel_draws) {
   steps.step(0, [&engine]() {
-    GameEntity post = engine.create("Post", Desc("box").at(-3, 1, 0).size(0.4f, 2, 0.4f).body(BodyType::Static));
+    engine.create("Post", Desc("box").at(-3, 1, 0).size(0.4f, 2, 0.4f).body(BodyType::Static));
     GameEntity wall = makeWall(engine);
     Joint joint = hingeTo("Post", glm::vec3(-0.5f, 0, 0));
     joint.limits = true;
@@ -467,7 +467,7 @@ TEST_CASE(joint_breaks_past_its_force_or_torque) {
     CHECK(lever.isJointBroken());
   });
   // Changing the joint builds it again; so does setting it again as it was
-  steps.step(0, [&engine, weak, lever]() mutable {
+  steps.step(0, [&engine, weak]() mutable {
     engine.tryGet<Joint>(weak.id())->breakForce = 0.0f; // not part of what builds it: it stays broken
   });
   steps.step(3, [&engine, weak, lever]() mutable {

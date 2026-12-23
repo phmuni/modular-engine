@@ -65,7 +65,7 @@ glm::vec3 landingPoint(Engine &engine, const glm::vec2 &inView, std::optional<gl
 }
 } // namespace
 
-void EditorUISystem::renderAssetPanel(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
+void EditorUISystem::renderAssetPanel(Engine &engine, SystemManager &systemManager) {
   // Docked along the bottom of the view in the default layout; a request to open it brings its tab forward
   if (m_assetsOpenRequest) {
     ImGui::SetNextWindowFocus();
@@ -91,7 +91,7 @@ void EditorUISystem::renderAssetPanel(Engine &engine, SystemManager &systemManag
     const AssetBrowser::Event event = m_assets.draw(focused);
     m_assets.materialIcon = nullptr;
     if (event.type != AssetBrowser::Event::Type::None)
-      handleAssetEvent(engine, systemManager, componentManager, event);
+      handleAssetEvent(engine, systemManager, event);
   }
   ImGui::End();
 }
@@ -101,7 +101,7 @@ void EditorUISystem::requestSceneLoad(Engine &engine, const std::string &asset) 
   requestScene(engine, SceneAction::Kind::Open, std::string(EngineConfig::ASSETS_PREFIX) + asset);
 }
 
-void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
+void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManager,
                                       const AssetBrowser::Event &event) {
   using Kind = AssetBrowser::Kind;
   if (event.type == AssetBrowser::Event::Type::SelectInstances) {
@@ -193,7 +193,7 @@ void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManag
         normal = hit->normal;
       }
     }
-    placeAsset(engine, systemManager, componentManager, event.path, position, normal);
+    placeAsset(engine, systemManager, event.path, position, normal);
     break;
   }
   default:
@@ -242,8 +242,7 @@ bool EditorUISystem::assignAssetToEntity(Engine &engine, ComponentManager &compo
   }
 }
 
-Entity EditorUISystem::placeAsset(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
-                                  const std::string &asset, const glm::vec3 &point,
+Entity EditorUISystem::placeAsset(Engine &engine, SystemManager &systemManager, const std::string &asset, const glm::vec3 &point,
                                   const std::optional<glm::vec3> &surfaceNormal) {
   if (engine.isTesting())
     return -1;
@@ -301,7 +300,7 @@ void EditorUISystem::handleAssetDrop(Engine &engine, SystemManager &systemManage
     drawList->AddCircle(ImVec2(mouse.x, mouse.y), 9.0f, color, 0, 2.0f);
     drawList->AddCircleFilled(ImVec2(mouse.x, mouse.y), 2.5f, color);
     if (released)
-      placeAsset(engine, systemManager, componentManager, asset, point, normal);
+      placeAsset(engine, systemManager, asset, point, normal);
   } else if (kind == Kind::Script || kind == Kind::Sound) {
     // The entity under the cursor, outlined
     const auto hit = engine.pickModel(inView);
@@ -547,7 +546,7 @@ void EditorUISystem::renderSavePrefabDialog(Engine &engine) {
   ImGui::EndPopup();
 }
 
-void EditorUISystem::handleDroppedFiles(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
+void EditorUISystem::handleDroppedFiles(Engine &engine, SystemManager &systemManager) {
   using Kind = AssetBrowser::Kind;
   const std::vector<InputSystem::DroppedFile> dropped = systemManager.getSystem<InputSystem>().takeDroppedFiles();
   if (dropped.empty())
@@ -594,6 +593,6 @@ void EditorUISystem::handleDroppedFiles(Engine &engine, SystemManager &systemMan
       continue;
     std::optional<glm::vec3> normal;
     const glm::vec3 point = landingPoint(engine, inView, normal);
-    placeAsset(engine, systemManager, componentManager, asset, point, normal);
+    placeAsset(engine, systemManager, asset, point, normal);
   }
 }

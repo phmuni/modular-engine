@@ -222,7 +222,7 @@ TEST_CASE(custom_shader_per_part_and_per_entity) {
 
   // Frames with the shader in use (instancing, batches) go by without trouble
   a.setShader(kDissolve);
-  steps.step(3, [&engine, a]() { CHECK(a.valid()); });
+  steps.step(3, [a]() { CHECK(a.valid()); });
 }
 
 TEST_CASE(custom_shader_params) {

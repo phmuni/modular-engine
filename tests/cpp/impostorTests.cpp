@@ -190,7 +190,7 @@ TEST_CASE(impostor_is_lit_by_the_scenes_lights) {
   auto ball = std::make_shared<GameEntity>();
   auto left = std::make_shared<float>(0.0f), right = std::make_shared<float>(0.0f);
   const std::string dir = testing::tempDir("impostor_lit");
-  auto measure = [&engine, dir, left, right]() {
+  auto measure = [dir, left, right]() {
     const Image image = readImage(dir + "/a.bmp");
     *left = *right = 0.0f;
     for (int y = image.height / 2 - 4; y < image.height / 2 + 4; ++y)

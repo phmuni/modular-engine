@@ -361,7 +361,7 @@ TEST_CASE(additive_scenes_editor_commands) {
     CHECK(editor.hasPendingSceneAction());
     CHECK_EQ(engine.loadedScenes().size(), size_t(2));
   });
-  steps.step(2, [&engine, &editor, files] {
+  steps.step(2, [&engine, files] {
     // Answered "Unload without saving"
     engine.unloadScene(files.b);
   });
@@ -371,7 +371,7 @@ TEST_CASE(additive_scenes_editor_commands) {
     editor.requestScene(engine, EditorUISystem::SceneAction::Kind::Add, files.b);
   });
   steps.until([&engine] { return !engine.isLoadingScene(); }, "B to load again", 300);
-  steps.step(1, [&engine, &editor, files] {
+  steps.step(1, [&engine, files] {
     CHECK_EQ(engine.loadedScenes().size(), size_t(2));
     CHECK(!engine.isSceneDirty());
     // Dragging an entity onto another scene's header

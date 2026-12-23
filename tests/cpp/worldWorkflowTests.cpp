@@ -20,7 +20,6 @@
 
 namespace {
 const char *kAreaA = "../tests/fixtures/streaming/area_a.json";
-const char *kAssetScene = "../assets/scenes/joints.json"; // read only: an asset scene, as the editor's open-scene path spells it
 
 // An entity the test makes as part of the scene (a runtime entity belongs to no scene, so no scene move reaches it)
 GameEntity sceneEntity(Engine &engine, const char *name, const EntityDesc &desc) {

@@ -235,7 +235,7 @@ TEST_CASE(skinned_sun_shadow_follows_the_pose) {
     knights->push_back(knightAt(engine, "C", 12.0f, "1H_Melee_Attack_Chop", 0.5f));
   });
   shoot(steps, engine, dir, "crowd", crowd);
-  steps.step(0, [&engine, knights]() { showOnly(*knights, 0); });
+  steps.step(0, [knights]() { showOnly(*knights, 0); });
   shoot(steps, engine, dir, "alone", alone);
   steps.step(0, [&engine, knights]() {
     showAll(*knights);
@@ -278,7 +278,7 @@ TEST_CASE(skinned_transparent_and_custom_vertex_shader) {
       crowd->places.push_back(GameEntity(e).position());
   });
   photographCrowd(steps, engine, dir, crowd, 4);
-  steps.step(0, [&engine, crowd]() {
+  steps.step(0, [crowd]() {
     compareCrowd(crowd, "special");
     // The glass one is see-through: the floor shows in it, so it differs from the solid one in the same pose
     GameEntity(crowd->entities[0]).setVisible(true);

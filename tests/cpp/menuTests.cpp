@@ -20,7 +20,6 @@ using namespace testing::ui;
 
 namespace {
 const char *kMain = "../tests/fixtures/ui/menu_main.rml";
-const char *kOptions = "../tests/fixtures/ui/menu_options.rml";
 const char *kPauseDocument = "../tests/fixtures/ui/pause_menu.rml";
 const char *kLoading = "../tests/fixtures/ui/loading.rml";
 const char *kScene = "../tests/fixtures/loading_scene.json";
@@ -191,7 +190,7 @@ TEST_CASE(menu_escape_modes) {
   none.escape = MenuEscape::None;
   Menu *main = &game->ui().menu(kMain, none);
   steps.step(2, [game] { click(*game, "main_options"); });
-  steps.step(2, [game] { pressEscape(); });
+  steps.step(2, [] { pressEscape(); });
   steps.step(3, [game, main] {
     Menu *options = game->menus().find("menu_options");
     CHECK(options && !options->isOpen()); // Escape closed the menu on top
@@ -220,8 +219,8 @@ TEST_CASE(menu_escape_modes) {
     main->close();
     game->ui().menu(kMain, named("main")); // close, the default
   });
-  steps.step(2, [game] { pressEscape(); });
-  steps.step(3, [game, main] { CHECK(!main->isOpen()); });
+  steps.step(2, [] { pressEscape(); });
+  steps.step(3, [main] { CHECK(!main->isOpen()); });
 }
 
 // Escape with the pause menu enabled does not open it over another menu

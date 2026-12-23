@@ -227,7 +227,7 @@ TEST_CASE(physics_contact_end) {
   // onContactEnd); a body destroyed while touching is not listed
   engine.registerComponent<Ball>("Ball").field("touched", &Ball::touched);
   engine.registerComponent<Ground>("Ground").field("unused", &Ground::unused);
-  GameEntity floor = engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(30, 1, 30).body(BodyType::Static).components({"Ground"}));
+  engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(30, 1, 30).body(BodyType::Static).components({"Ground"}));
   GameEntity ball = engine.create("Ball", Desc("sphere").at(0, 2, 0).body(BodyType::Dynamic, BodyShape::Sphere).components({"Ball"}));
   auto began = std::make_shared<int>(0);
   auto ended = std::make_shared<int>(0);
@@ -255,7 +255,7 @@ TEST_CASE(physics_contact_end) {
   watch(5);
   steps.step(1, [ended]() { CHECK_EQ(*ended, 1); }); // lifted away: one end
   // Falls and lands again; destroyed while touching, it ends without a report
-  steps.until([ball, began, listing]() { listing(); return *began >= 2; }, "the ball to land again", 200,
+  steps.until([began, listing]() { listing(); return *began >= 2; }, "the ball to land again", 200,
               [ball]() mutable { ball.destroy(); });
   watch(10);
   steps.step(1, [ended, began]() {

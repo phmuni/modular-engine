@@ -458,7 +458,7 @@ TEST_CASE(docked_editor_decal_drag_aligns_to_surfaces_input) {
   CHECK_NEAR(fresh.rotation, glm::vec3(90, 0, 0), 1e-2f);
   editorOf(engine).selectOnly(decal.id());
   dragFrom(engine, steps, glm::vec3(3, 0, 1), glm::vec3(-2, 0, -1));
-  steps.step(2, [&engine, decal]() {
+  steps.step(2, [decal]() {
     CHECK_NEAR(decal.position(), glm::vec3(-2, 0, -1), 0.4f); // the view is so small that a pixel is this much
     CHECK_NEAR(decal.position().y, 0.0f, 1e-3f);
     CHECK_NEAR(decal.rotation(), glm::vec3(0.0f), 0.1f);
@@ -559,7 +559,7 @@ TEST_CASE(docked_editor_body_drag_top_grab_holds_the_spot_in_the_air_input) {
   // grab (over the floor at z = -1) the pillar comes out nearer the camera, where the ray is that high; still on the floor
   Pillar scene = pillarScene(engine);
   dragFrom(engine, steps, glm::vec3(0, 2.8f, 1.5f), glm::vec3(0, 0.3f, -1));
-  steps.step(3, [&engine, scene]() {
+  steps.step(3, [scene]() {
     const glm::vec3 at = scene.pillar.position();
     CHECK_NEAR(at.y, 1.5f, 0.05f);
     CHECK(at.z > 1.4f); // it moved (it was at 1)

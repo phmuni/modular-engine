@@ -133,7 +133,7 @@ MeshData Mesh::parse(std::string filename) {
   data.boundsCenter = (boundsMin + boundsMax) * 0.5f;
   data.boundsMin = boundsMin;
   data.boundsMax = boundsMax;
-  buildCollisionGeometry(data, rest);
+  buildCollisionGeometry(data);
   for (const glm::vec3 &position : rest)
     data.boundsRadius = glm::max(data.boundsRadius, glm::length(position - data.boundsCenter));
   if (data.animation)
@@ -664,7 +664,7 @@ Mesh::~Mesh() {
   resetMesh();
 }
 
-void Mesh::buildCollisionGeometry(MeshData &data, const std::vector<glm::vec3> &positions) {
+void Mesh::buildCollisionGeometry(MeshData &data) {
   // Welds vertices that share a position, by their exact bits
   struct PositionHash {
     size_t operator()(const glm::vec3 &p) const {

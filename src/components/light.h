@@ -84,10 +84,10 @@ struct Light {
     light.range = worldUnits;
     return light;
   }
-  Light withShadows(float range = 25.0f) const {
+  Light withShadows(float worldUnits = 25.0f) const {
     Light light = *this;
     light.castShadows = true;
-    light.shadowRange = range;
+    light.shadowRange = worldUnits;
     return light;
   }
   Light(LightType type, glm::vec3 position, glm::vec3 direction, glm::vec3 color, float intensity = 1.0f,

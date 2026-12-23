@@ -85,13 +85,13 @@ const AnimationSystem::FootRig &AnimationSystem::footRigOf(const std::shared_ptr
     rig.pelvis = humanoid.hips;
   } else {
     for (const AnimationGraph::FootIK::Leg &leg : graph->footIK.legs) {
-      const FootRig::Leg found{findSkeletonNode(skeleton, leg.hip), findSkeletonNode(skeleton, leg.knee),
+      const FootRig::Leg nodes{findSkeletonNode(skeleton, leg.hip), findSkeletonNode(skeleton, leg.knee),
                                findSkeletonNode(skeleton, leg.foot)};
-      if (found.hip < 0 || found.knee < 0 || found.foot < 0)
+      if (nodes.hip < 0 || nodes.knee < 0 || nodes.foot < 0)
         LOG_W("[Animation] footIK: the leg %s / %s / %s is not in the skeleton", leg.hip.c_str(), leg.knee.c_str(),
               leg.foot.c_str());
       else
-        rig.legs.push_back(found);
+        rig.legs.push_back(nodes);
     }
   }
   if (!graph->footIK.pelvis.empty()) {

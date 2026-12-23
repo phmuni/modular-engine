@@ -77,7 +77,7 @@ TEST_CASE(hitbox_a_fast_swing_hits_what_it_crossed_between_frames) {
   GameEntity post = wall(engine, "Post", glm::vec3(0.35f, 1.0f, -0.6f));
   GameEntity sword = engine.create("Sword", Desc().at(0, 1, 0).hitbox(blade()));
   steps.step(3, []() {});
-  steps.step(1, [sword, post]() mutable {
+  steps.step(1, [sword]() mutable {
     CHECK(sword.hasHitbox());
     CHECK(sword.sweep(true).empty()); // the first frame of a swing: the pose it starts from
     sword.setRotation(glm::vec3(0.0f, 120.0f, 0.0f));

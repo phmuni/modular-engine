@@ -127,7 +127,7 @@ glm::mat4 boxAt(const glm::vec3 &position, const glm::vec3 &normal, float turnDe
                    glm::vec4(position, 1.0f));
 }
 
-Cutter::Cutter(const glm::mat4 &box, const glm::mat4 &model, float maxAngleDegrees) : m_model(model) {
+Cutter::Cutter(const glm::mat4 &box, const glm::mat4 &model, float maxAngleDegrees) {
   const float boxVolume = glm::determinant(glm::mat3(box)), modelVolume = glm::determinant(glm::mat3(model));
   if (!finite(box) || !finite(model) || std::abs(boxVolume) < 1e-12f || std::abs(modelVolume) < 1e-12f)
     return;

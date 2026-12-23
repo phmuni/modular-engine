@@ -210,7 +210,7 @@ TEST_CASE(light_flicker_on_the_light_probes) {
   shoot(engine, steps, dir, "on", 0.5f, values);
   steps.step(0, [&engine]() { lightOf(engine, "Lamp").dimmer = 0.0f; });
   shoot(engine, steps, dir, "off", 0.5f, values);
-  steps.step(0, [&engine, values, file]() {
+  steps.step(0, [values, file]() {
     CHECK_EQ(values->size(), size_t(2));
     if (values->size() == 2) {
       printf("[flicker probes] on %.0f %.0f, off %.0f %.0f\n", (*values)[0].x, (*values)[0].y, (*values)[1].x, (*values)[1].y);

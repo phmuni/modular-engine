@@ -407,7 +407,7 @@ TEST_CASE(nav_link_limp_or_stripped_of_its_agent_in_the_air) {
                 engine.physics().setCharacterEnabled(limp.id(), false); // as a ragdoll does
                 engine.removeComponent<NavAgent>(stripped.id());
               });
-  steps.step(30, [&engine, limp, stripped, seen] {
+  steps.step(30, [limp, stripped, seen] {
     CHECK_EQ(seen->events.size(), size_t(4));
     CHECK(!limp.navLink().valid());
     CHECK(stripped.position().y < 0.5f); // falls into the gap

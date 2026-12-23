@@ -158,7 +158,7 @@ TEST_CASE(animator_canvas_keys_leave_the_selected_entity_alone) {
   editor.openAnimator(kMachine, -1);
   editor.animatorView().selection = AnimatorView::Selection::State;
   editor.animatorView().name = "walk";
-  steps.step(2, [&editor]() { ImGui::SetWindowFocus("Animator"); });
+  steps.step(2, []() { ImGui::SetWindowFocus("Animator"); });
   steps.step(2, []() { ImGui::GetIO().AddKeyEvent(ImGuiKey_Delete, true); });
   steps.step(1, []() { ImGui::GetIO().AddKeyEvent(ImGuiKey_Delete, false); });
   steps.step(3, [&editor, &engine, id]() {

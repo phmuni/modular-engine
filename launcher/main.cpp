@@ -7,6 +7,7 @@
 // user's preferences folder.
 
 #include "foundation/core/engineName.h"
+#include "foundation/core/logger.h"
 #include "systems/editor/keepStyle.h"
 #include <SDL3/SDL.h>
 #include <glad/glad.h>
@@ -170,10 +171,12 @@ std::string readProjectName(const fs::path &folder) {
 // Starts a program without waiting for it
 void launch(const std::string &command) {
 #ifdef _WIN32
-  std::system(("start \"\" " + command).c_str());
+  const int failed = std::system(("start \"\" " + command).c_str());
 #else
-  std::system((command + " > /dev/null 2>&1 &").c_str());
+  const int failed = std::system((command + " > /dev/null 2>&1 &").c_str());
 #endif
+  if (failed != 0)
+    LOG_W("[Launcher] Could not start: %s", command.c_str());
 }
 
 void openFolder(const fs::path &path) {

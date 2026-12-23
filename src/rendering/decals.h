@@ -63,7 +63,7 @@ public:
   void cut(const Corner (&triangle)[3], bool bothSides, std::vector<DecalVertex> &out) const;
 
 private:
-  glm::mat4 m_toBox{1.0f}, m_model{1.0f};
+  glm::mat4 m_toBox{1.0f};
   glm::mat3 m_normals{1.0f};
   glm::vec3 m_up{0.0f}, m_tangent{0.0f};
   float m_minCosine = 0.0f;

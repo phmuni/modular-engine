@@ -127,7 +127,7 @@ TEST_CASE(ragdoll_settings_mass_scale_multiplies_the_bodies_mass) {
   RagdollSettings settings;
   settings.massScale = 2.0f;
   engine.find("Heavy").setRagdollSettings(settings);
-  steps.step(2, [&engine, light, heavy]() mutable {
+  steps.step(2, [light, heavy]() mutable {
     CHECK(light.ragdoll(true));
     CHECK(heavy.ragdoll(true));
   });
@@ -178,7 +178,7 @@ TEST_CASE(ragdoll_settings_explicit_blend_back_wins_over_the_components) {
   settings.blendBack = 1.0f;
   engine.find("Quick").setRagdollSettings(settings);
   steps.step(2, [model]() mutable { CHECK(model.ragdoll(true)); });
-  steps.seconds(0.2f, [&engine, model]() mutable {
+  steps.seconds(0.2f, [model]() mutable {
     RagdollOptions options;
     options.blendBack = 0.05f;
     CHECK(model.ragdoll(false, options));

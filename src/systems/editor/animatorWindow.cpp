@@ -166,14 +166,6 @@ std::vector<std::string> stateNamesOf(const json &states) {
   return names;
 }
 
-// A state object of a state list by name (null when there is none)
-const json *stateIn(const json &states, const std::string &name) {
-  for (const json &state : states)
-    if (state.is_object() && state.value("name", std::string()) == name)
-      return &state;
-  return nullptr;
-}
-
 // The clip a state plays (its clip, or the first clip of its blend), for the duration of its progress
 std::string clipOf(const json &state) {
   if (state.contains("blend") && state["blend"].value("clips", kNoArray).is_array() &&

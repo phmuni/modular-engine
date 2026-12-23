@@ -207,7 +207,6 @@ std::vector<uint32_t> readAccessorIndices(const tg3_model &model, const tg3_acce
   if (!base || componentCount != 1)
     return indices;
 
-  size_t componentSize = static_cast<size_t>(tg3_component_size(accessor.component_type));
   indices.reserve(static_cast<size_t>(accessor.count));
   for (size_t i = 0; i < static_cast<size_t>(accessor.count); ++i) {
     const uint8_t *component = base + i * stride;

@@ -216,7 +216,7 @@ void LuaBindings::bindUi() {
           text += key.index > 0 ? "[" + std::to_string(key.index) + "]" : "." + key.name;
         return text;
       },
-      sol::meta_function::pairs, [this](sol::this_state state, const ModelRef &ref) {
+      sol::meta_function::pairs, [](sol::this_state state, const ModelRef &ref) {
         // Over a copy: what the loop sees does not change under it
         sol::state_view view(state);
         const ModelValue *value = liveModel(ref)->find(ref.path);

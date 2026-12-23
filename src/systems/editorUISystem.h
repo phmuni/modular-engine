@@ -276,7 +276,7 @@ private:
     bool dragging = false; // moved far enough to be a box
     glm::vec2 start{0.0f};
   } m_marquee;
-  void updateMarquee(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  void updateMarquee(SystemManager &systemManager, ComponentManager &componentManager);
 
   // Interface scale. Automatic (from the display: 1 on macOS, the content scale on Windows) until the user picks
   // one in Settings (0 = automatic); kept in imgui.ini. Panels and fonts are drawn at it, and the fonts at the
@@ -369,7 +369,7 @@ private:
   void renderResizeHandles(SystemManager &systemManager, ComponentManager &componentManager, Transform &transform,
                            const glm::mat4 &view, const glm::mat4 &projection);
   // The transform with the dragged face moved `offset` outward from where it started
-  Transform resizedTransform(SystemManager &systemManager, ComponentManager &componentManager, float offset) const;
+  Transform resizedTransform(SystemManager &systemManager, float offset) const;
   // Align to surface: the move gizmo drags the entity over surfaces under the cursor, tilted to their slope
   // The entity's rotation and angles when the gizmo drag started: snapped rotations are measured from it
   glm::quat m_dragStartRotation{1.0f, 0.0f, 0.0f, 0.0f};
@@ -672,8 +672,8 @@ private:
   Entity m_overrideRoot = -1;        // the instance whose overrides are listed in Properties
   double m_overrideTime = -1000.0;
   std::vector<std::string> m_overrideList;
-  void renderAssetPanel(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
-  void handleAssetEvent(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
+  void renderAssetPanel(Engine &engine, SystemManager &systemManager);
+  void handleAssetEvent(Engine &engine, SystemManager &systemManager,
                         const AssetBrowser::Event &event);
   // An asset being dragged over the view: shows where it would go, and on release places it or hands it to the
   // entity under the cursor
@@ -681,13 +681,12 @@ private:
   // Files and folders dropped on the window from the system's file manager: brought into the folder the Assets panel
   // shows (systems/editor/assetImport.h), shown there; a model or prefab dropped over the Game view is also placed
   // where it landed, as one dragged from the Assets panel is
-  void handleDroppedFiles(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  void handleDroppedFiles(Engine &engine, SystemManager &systemManager);
   // A script or a sound dropped on an entity gives it (or replaces) its Script or AudioSource; false if the asset is
   // not one of those
   bool assignAssetToEntity(Engine &engine, ComponentManager &componentManager, Entity entity, const std::string &asset);
   // A model or a prefab placed at `point`, selected. On a surface (its normal given) it rests there (restOnSurface).
-  Entity placeAsset(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
-                    const std::string &asset, const glm::vec3 &point, const std::optional<glm::vec3> &surfaceNormal);
+  Entity placeAsset(Engine &engine, SystemManager &systemManager, const std::string &asset, const glm::vec3 &point, const std::optional<glm::vec3> &surfaceNormal);
   void requestSceneLoad(Engine &engine, const std::string &asset);
   // --- The File menu and its dialogs (editor/editorScenes.cpp)
   SceneAction m_pendingScene;          // asked for while the scene has unsaved changes: the dialog decides

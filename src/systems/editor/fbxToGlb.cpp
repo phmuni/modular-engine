@@ -32,12 +32,6 @@ using nlohmann::json;
 namespace {
 std::string text(const ufbx_string &s) { return std::string(s.data, s.length); }
 
-std::string lower(std::string value) {
-  for (char &c : value)
-    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-  return value;
-}
-
 std::vector<uint8_t> readAll(const fs::path &path) {
   std::ifstream in(path, std::ios::binary);
   return std::vector<uint8_t>(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
@@ -163,7 +157,7 @@ struct Converter {
       scales[i] = above * rests[i].scale.x;
       for (ufbx_real &v : rests[i].translation.v)
         v *= above;
-      rests[i].scale = {1.0, 1.0, 1.0};
+      rests[i].scale = {{{1.0, 1.0, 1.0}}};
     }
     unscaled = true;
   }
@@ -556,11 +550,11 @@ struct Converter {
             name = full.back().substr(bar + 1);
       names.push_back(name);
     }
-    std::vector<std::string> result = names;
+    std::vector<std::string> unique = names;
     for (size_t i = 0; i < names.size(); ++i)
       if (std::count(names.begin(), names.end(), names[i]) > 1)
-        result[i] = full[i];
-    return result;
+        unique[i] = full[i];
+    return unique;
   }
 
   void addAnimations() {

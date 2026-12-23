@@ -289,9 +289,9 @@ void InputSystem::update(bool *running, SystemManager &systemManager) {
 
   // Actions now and a frame ago, for pressed and released
   for (auto &[name, bindings] : m_actions) {
-    auto &state = m_actionStates[name];
-    state.second = state.first;
-    state.first = readAction(bindings);
+    auto &held = m_actionStates[name];
+    held.second = held.first;
+    held.first = readAction(bindings);
   }
 }
 

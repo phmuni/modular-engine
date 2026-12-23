@@ -222,7 +222,7 @@ struct NavigationSystem::Impl {
   // ...and what comes of it: Detour's data for the tile (null unless Built), freed here unless the mesh takes it
   struct TileData {
     struct Free {
-      void operator()(unsigned char *data) const { dtFree(data); }
+      void operator()(unsigned char *bytes) const { dtFree(bytes); }
     };
     int tx = 0, tz = 0;
     TileResult result = TileResult::Empty;
@@ -907,23 +907,23 @@ std::vector<glm::vec3> NavigationSystem::findPath(const glm::vec3 &from, const g
   path.push_back(pointAt(0));
   std::vector<size_t> linkEnds; // points that stay whatever the simplification below makes of the way around them
   for (int i = 1; i < count; ++i) {
-    const glm::vec3 from = path.back(), to = pointAt(i);
+    const glm::vec3 previous = path.back(), next = pointAt(i);
     const dtPolyRef inside = refs[static_cast<size_t>(i - 1)];
     if (flags[static_cast<size_t>(i - 1)] & DT_STRAIGHTPATH_OFFMESH_CONNECTION) {
       linkEnds.insert(linkEnds.end(), {path.size() - 1, path.size()});
-      path.push_back(to);
+      path.push_back(next);
       continue;
     }
-    const int samples = static_cast<int>(std::floor(glm::distance(glm::vec2(from.x, from.z), glm::vec2(to.x, to.z)) / impl.voxel));
+    const int samples = static_cast<int>(std::floor(glm::distance(glm::vec2(previous.x, previous.z), glm::vec2(next.x, next.z)) / impl.voxel));
     for (int s = 1; s < samples && inside; ++s) {
-      glm::vec3 sample = glm::mix(from, to, static_cast<float>(s) / static_cast<float>(samples));
+      glm::vec3 sample = glm::mix(previous, next, static_cast<float>(s) / static_cast<float>(samples));
       float closest[3];
       bool over = false;
       if (dtStatusSucceed(impl.query->closestPointOnPoly(inside, glm::value_ptr(sample), closest, &over)) && over)
         sample.y = closest[1];
       path.push_back(sample);
     }
-    path.push_back(to);
+    path.push_back(next);
   }
 
   // Douglas-Peucker in 3D: what lies on the line between the points kept (flat or on a plane slope) is not needed

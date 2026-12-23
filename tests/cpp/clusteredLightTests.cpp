@@ -138,7 +138,7 @@ TEST_CASE(light_attenuation_curve) {
 }
 
 TEST_CASE(clustered_lights_limits_and_defines) {
-  steps.step(2, [&engine]() {
+  steps.step(2, []() {
     const LightingLimits &limits = lightingLimits();
     CHECK(limits.maxLights >= 1 && limits.maxLights <= EngineConfig::MAX_CLUSTERED_LIGHTS);
     CHECK(limits.maxUniformBlockSize >= 16384); // the GL minimum
@@ -263,7 +263,7 @@ TEST_CASE(clustered_lights_over_the_cap_and_full_index_list) {
     CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });
   // A few more frames with the overflow: nothing crashes
-  steps.step(5, [&engine]() { CHECK_EQ(int(glGetError()), int(GL_NO_ERROR)); });
+  steps.step(5, []() { CHECK_EQ(int(glGetError()), int(GL_NO_ERROR)); });
 }
 
 TEST_CASE(clustered_light_shadows_go_to_the_most_important) {
@@ -305,7 +305,7 @@ TEST_CASE(clustered_light_shadows_go_to_the_most_important) {
     *before = *slots;
     aimCamera(engine, glm::vec3(0.0f, 10.0f, -45.0f), glm::vec3(0.0f, 0.0f, 0.0f)); // now light 9 is the nearest
   });
-  steps.step(3, [&engine, slots, before, chosen]() {
+  steps.step(3, [slots, before, chosen]() {
     chosen(*slots);
     // The far end of the row now: lights 2 to 9 have shadows, 0 and 1 do not
     for (size_t i = 0; i < slots->size(); ++i)

@@ -83,14 +83,14 @@ TEST_CASE(ragdoll_editor_debug_view_draws_the_bones_and_the_limp_bodies) {
     editor(engine).selectedEntity = model.id();
     CHECK(!editor(engine).showRagdolls());
   });
-  steps.step(4, [&engine, off]() { *off = drawnVertices(); });
+  steps.step(4, [off]() { *off = drawnVertices(); });
   steps.step(1, [&engine]() { editor(engine).setShowRagdolls(true); });
-  steps.step(4, [&engine, off]() {
+  steps.step(4, [off]() {
     // The standing knight's bones: a capsule is ~150 vertices here, one per bone
     CHECK(drawnVertices() > *off + 100);
   });
   steps.step(1, [&engine, model]() { CHECK(engine.setRagdoll(model.id(), true, RagdollOptions())); });
-  steps.step(4, [&engine, off]() {
+  steps.step(4, [off]() {
     // Limp: the bodies are drawn in its place, so the view still adds the capsules
     CHECK(drawnVertices() > *off + 100);
   });
