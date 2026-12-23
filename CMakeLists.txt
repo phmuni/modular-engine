@@ -264,8 +264,10 @@ if(KEEP_TOP_LEVEL AND NOT MSVC)
   if(KEEP_WARNINGS_AS_ERRORS)
     list(APPEND KEEP_WARNING_OPTIONS -Werror)
   endif()
-  if(KEEP_SANITIZERS) # stops at the first undefined behavior, so a test that has any fails
-    list(APPEND KEEP_WARNING_OPTIONS -fsanitize=undefined -fno-sanitize-recover=undefined)
+  if(KEEP_SANITIZERS)
+    # Stops at the first undefined behavior, so a test that has any fails. Without the check of an object's dynamic type
+    # (vptr), which needs the type information Jolt is built without.
+    list(APPEND KEEP_WARNING_OPTIONS -fsanitize=undefined -fno-sanitize=vptr -fno-sanitize-recover=undefined)
   endif()
   set_property(SOURCE ${SOURCE_FILES} APPEND PROPERTY COMPILE_OPTIONS ${KEEP_WARNING_OPTIONS})
 endif()
