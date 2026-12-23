@@ -130,8 +130,8 @@ void shootMask(testing::Steps &steps, Engine &engine, const std::string &path, c
 // A scene with just the models: no sun, no ambient occlusion, no shadows, so the one lit pass is what the counts show
 void plainScene(Engine &engine) {
   setUpCamera(engine);
-  engine.setSsao(false);
-  engine.setSsr(false);
+  engine.graphics().setSsao(false);
+  engine.graphics().setSsr(false);
   engine.setToggle(Toggle::Shadows, false);
 }
 } // namespace
@@ -317,22 +317,22 @@ TEST_CASE(lod_each_level_is_chosen_where_its_error_is_under_a_pixel) {
   }
   // A bias of 2 doubles the pixel: the level whose error shows as 1.5 pixels is fine then
   steps.step(0, [&engine, sphere]() {
-    engine.setLodBias(2.0f);
-    CHECK_NEAR(engine.lodBias(), 2.0f, 1e-6f);
+    engine.graphics().setLodBias(2.0f);
+    CHECK_NEAR(engine.graphics().lodBias(), 2.0f, 1e-6f);
     placeAt(engine, *sphere, distanceForPixels(engine, sphere->id(), 1, 1.5f));
     engine.get<Model>(sphere->id()).lodLevel = 0;
   });
   steps.step(2, [&engine, sphere]() { CHECK(engine.get<Model>(sphere->id()).lodLevel >= 1); });
   steps.step(0, [&engine, sphere]() {
-    engine.setLodBias(0.0f); // off
+    engine.graphics().setLodBias(0.0f); // off
     engine.get<Model>(sphere->id()).lodLevel = 3;
   });
   steps.step(2, [&engine, sphere]() { CHECK_EQ(engine.get<Model>(sphere->id()).lodLevel, 0); });
   steps.step(0, [&engine]() {
-    engine.setLodBias(99.0f);
-    CHECK_NEAR(engine.lodBias(), RenderSystem::kMaxLodBias, 1e-6f); // clamped
-    engine.setLodBias(-1.0f);
-    CHECK_NEAR(engine.lodBias(), 0.0f, 1e-6f);
+    engine.graphics().setLodBias(99.0f);
+    CHECK_NEAR(engine.graphics().lodBias(), RenderSystem::kMaxLodBias, 1e-6f); // clamped
+    engine.graphics().setLodBias(-1.0f);
+    CHECK_NEAR(engine.graphics().lodBias(), 0.0f, 1e-6f);
   });
 }
 
@@ -397,8 +397,8 @@ TEST_CASE(lod_the_suns_shadow_pass_uses_the_level_the_model_is_drawn_at) {
   auto atFull = std::make_shared<int>(0);
   steps.step(0, [&engine, sphere]() {
     setUpCamera(engine);
-    engine.setSsao(false);
-    engine.setSsr(false);
+    engine.graphics().setSsao(false);
+    engine.graphics().setSsr(false);
     engine.entities()
         .create("Sun")
         .withTransform(glm::vec3(0.0f), glm::vec3(0.0f))
@@ -430,13 +430,13 @@ TEST_CASE(lod_no_cracks_open_between_the_parts_of_a_far_model) {
   auto knight = std::make_shared<GameEntity>();
   steps.step(0, [&engine, knight]() {
     plainScene(engine);
-    engine.setSkyColor(glm::vec3(0.0f, 0.0f, 0.0f));
-    engine.setLodBias(0.0f);
+    engine.graphics().setSkyColor(glm::vec3(0.0f, 0.0f, 0.0f));
+    engine.graphics().setLodBias(0.0f);
     *knight = engine.create("Knight", Desc(kKnight).at(0, -1.0f, -14.0f));
   });
   shootMask(steps, engine, dir + "/full.bmp", full);
   steps.step(0, [&engine, knight]() {
-    engine.setLodBias(RenderSystem::kMaxLodBias); // the coarsest level that fits within 8 pixels
+    engine.graphics().setLodBias(RenderSystem::kMaxLodBias); // the coarsest level that fits within 8 pixels
     engine.get<Transform>(knight->id()).position.z = -14.0f;
   });
   shootMask(steps, engine, dir + "/coarse.bmp", coarse);
@@ -460,8 +460,8 @@ TEST_CASE(lod_a_far_skinned_model_keeps_its_pose) {
   auto knight = std::make_shared<GameEntity>();
   steps.step(0, [&engine, knight]() {
     plainScene(engine);
-    engine.setSkyColor(glm::vec3(0.0f, 0.0f, 0.0f));
-    engine.setLodBias(0.0f);
+    engine.graphics().setSkyColor(glm::vec3(0.0f, 0.0f, 0.0f));
+    engine.graphics().setLodBias(0.0f);
     *knight = engine.create("Knight", Desc(kKnight).at(0, -1.0f, -14.0f));
     engine.playAnimation(knight->id(), "Walking_A", 0.0f);
     Animator &animator = engine.get<Animator>(knight->id());
@@ -470,7 +470,7 @@ TEST_CASE(lod_a_far_skinned_model_keeps_its_pose) {
     animator.playing = false;
   });
   shootMask(steps, engine, dir + "/walkFull.bmp", walkFull);
-  steps.step(0, [&engine]() { engine.setLodBias(RenderSystem::kMaxLodBias); });
+  steps.step(0, [&engine]() { engine.graphics().setLodBias(RenderSystem::kMaxLodBias); });
   shootMask(steps, engine, dir + "/walkCoarse.bmp", walkCoarse);
   steps.step(0, [&engine, knight]() {
     engine.playAnimation(knight->id(), "1H_Melee_Attack_Chop", 0.0f);
@@ -513,13 +513,13 @@ TEST_CASE(lod_the_switch_is_saved_in_scenes_only_when_off) {
 }
 
 TEST_CASE(lod_bias_is_a_player_setting) {
-  CHECK_NEAR(engine.lodBias(), 1.0f, 1e-6f);
+  CHECK_NEAR(engine.graphics().lodBias(), 1.0f, 1e-6f);
   CHECK(engine.settings().set("lodBias", 2.5));
-  CHECK_NEAR(engine.lodBias(), 2.5f, 1e-6f);
+  CHECK_NEAR(engine.graphics().lodBias(), 2.5f, 1e-6f);
   CHECK_EQ(engine.settings().label("lodBias"), std::string("2.50"));
   CHECK(engine.settings().set("lodBias", 0.0));
   CHECK_EQ(engine.settings().label("lodBias"), std::string("Off"));
-  CHECK_NEAR(engine.lodBias(), 0.0f, 1e-6f);
+  CHECK_NEAR(engine.graphics().lodBias(), 0.0f, 1e-6f);
   engine.settings().reset("lodBias");
-  CHECK_NEAR(engine.lodBias(), 1.0f, 1e-6f);
+  CHECK_NEAR(engine.graphics().lodBias(), 1.0f, 1e-6f);
 }

@@ -124,7 +124,7 @@ void Engine::shutdown() {
     m_systemManager.getSystem<GameProgress>().write(savedSceneName());
   // Attempt to clean up renderer and SDL; the game UI frees its GPU resources first, while the context is alive
   m_systemManager.getSystem<GameUISystem>().shutdown();
-  m_gpuFrameTimer.shutdown();
+  m_graphics.shutdown();
   Profiler::global().shutdown(); // its GL queries, while the context is alive
   auto &renderSystem = m_systemManager.getSystem<RenderSystem>();
   renderSystem.shutdownSsr();
@@ -463,7 +463,7 @@ void Engine::updateAnimation() {
     PROFILE_SCOPE("animation");
     AnimationSystem::View view;
     if (const Camera *camera = activeCamera())
-      view = {camera->position, 1.0f / std::tan(glm::radians(camera->fov) * 0.5f), lodBias()};
+      view = {camera->position, 1.0f / std::tan(glm::radians(camera->fov) * 0.5f), graphics().lodBias()};
     animationSystem.setView(view);
     animationSystem.update(timeSystem.getDeltaTime());
   }
@@ -645,10 +645,7 @@ void Engine::render() {
 
   updateLightingBake();
   updateFarModels();
-  updateDynamicResolution();
-  const bool timeGpu = m_dynamicResolutionSettings.enabled && !m_deterministic;
-  if (timeGpu)
-    m_gpuFrameTimer.begin(renderer.getDrawScale());
+  m_graphics.beginFrame();
   {
     // Its GPU time runs from the first command of the frame to the last one before the swap
     PROFILE_GPU("render");
@@ -716,8 +713,7 @@ void Engine::render() {
     }
   }
 
-  if (timeGpu)
-    m_gpuFrameTimer.end();
+  m_graphics.endFrame();
 
   {
     // Time spent waiting (vsync, the driver's frame queue) is in the tree but not in the frame's work
@@ -892,7 +888,7 @@ void Engine::applyCommandLine(const CommandLine &commandLine) {
   if (commandLine.deterministic)
     setDeterministic();
   if (commandLine.noOcclusion)
-    setOcclusionCulling(false);
+    graphics().setOcclusionCulling(false);
   if (commandLine.noShaderCache)
     ShaderCache::setEnabled(false);
   if (!commandLine.screenshotPath.empty())
@@ -1085,13 +1081,7 @@ bool Engine::loadResources() {
   auto &windowSystem = m_systemManager.getSystem<WindowSystem>();
   auto &resourceSystem = m_systemManager.getSystem<ResourceSystem>();
   renderer.setRenderScale(m_windowConfig.renderScale); // before init: it makes the targets at that size
-  renderer.setMsaa(m_graphicsConfig.msaa);             // ... and with that many samples
-  renderer.setFxaa(m_graphicsConfig.fxaa);
-  setTaa(m_graphicsConfig.taa);
-  setTaaSharpness(m_graphicsConfig.taaSharpness);
-  renderer.setFsr(m_graphicsConfig.fsr);
-  renderer.setFsrSharpness(m_graphicsConfig.fsrSharpness);
-  setDynamicResolution(m_graphicsConfig.dynamicResolution);
+  m_graphics.start();                                  // ... and with that many samples
   renderer.init(windowSystem.getWindow());
   TextureProcessing::detectSupport();
   ShaderCache::detectSupport();

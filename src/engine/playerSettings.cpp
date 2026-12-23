@@ -246,18 +246,21 @@ struct PlayerSettings::Impl {
       setting.kind = Kind::Number;
       setting.range = {Renderer::kMinRenderScale, Renderer::kMaxRenderScale, 0.05};
       setting.saveKey = "engine.renderScale";
-      setting.read = [this] { return Value(static_cast<double>(engine.renderScale())); };
-      setting.apply = [this](const Value &value) { engine.setRenderScale(static_cast<float>(asNumber(value))); };
+      setting.read = [this] { return Value(static_cast<double>(engine.graphics().renderScale())); };
+      setting.apply = [this](const Value &value) {
+        engine.graphics().setRenderScale(static_cast<float>(asNumber(value)));
+      };
       setting.format = [](const Value &value) { return percentText(asNumber(value)); };
       add(std::move(setting));
     }
 
     addToggle(
-        "dynamicResolution", "engine.dynamicResolution", [this] { return engine.dynamicResolution().enabled; },
+        "dynamicResolution", "engine.dynamicResolution",
+        [this] { return engine.graphics().dynamicResolution().enabled; },
         [this](bool on) {
-          DynamicResolutionSettings current = engine.dynamicResolution();
+          DynamicResolutionSettings current = engine.graphics().dynamicResolution();
           current.enabled = on;
-          engine.setDynamicResolution(current);
+          engine.graphics().setDynamicResolution(current);
         });
     {
       Setting setting;
@@ -266,7 +269,7 @@ struct PlayerSettings::Impl {
       setting.saveKey = "engine.targetFps";
       setting.choices = [this] {
         std::vector<double> rates = {30.0, 60.0, 90.0, 120.0, 144.0};
-        const double current = engine.dynamicResolution().targetFps; // the game's own, when it is another
+        const double current = engine.graphics().dynamicResolution().targetFps; // the game's own, when it is another
         if (std::find(rates.begin(), rates.end(), current) == rates.end())
           rates.push_back(current);
         std::sort(rates.begin(), rates.end());
@@ -275,13 +278,13 @@ struct PlayerSettings::Impl {
           choices.push_back({Value(rate), std::to_string(std::lround(rate)) + " FPS"});
         return choices;
       };
-      setting.read = [this] { return Value(static_cast<double>(engine.dynamicResolution().targetFps)); };
+      setting.read = [this] { return Value(static_cast<double>(engine.graphics().dynamicResolution().targetFps)); };
       setting.apply = [this](const Value &value) {
-        DynamicResolutionSettings current = engine.dynamicResolution();
+        DynamicResolutionSettings current = engine.graphics().dynamicResolution();
         current.targetFps = static_cast<float>(asNumber(value));
-        engine.setDynamicResolution(current);
+        engine.graphics().setDynamicResolution(current);
       };
-      setting.enabled = [this] { return engine.dynamicResolution().enabled; };
+      setting.enabled = [this] { return engine.graphics().dynamicResolution().enabled; };
       add(std::move(setting));
     }
 
@@ -294,18 +297,24 @@ struct PlayerSettings::Impl {
         return std::vector<Choice>{
             {Value(0.0), "Off"}, {Value(2.0), "MSAA 2x"}, {Value(4.0), "MSAA 4x"}, {Value(8.0), "MSAA 8x"}};
       };
-      setting.read = [this] { return Value(static_cast<double>(engine.msaa())); };
-      setting.apply = [this](const Value &value) { engine.setMsaa(static_cast<int>(asNumber(value))); };
+      setting.read = [this] { return Value(static_cast<double>(engine.graphics().msaa())); };
+      setting.apply = [this](const Value &value) { engine.graphics().setMsaa(static_cast<int>(asNumber(value))); };
       add(std::move(setting));
     }
 
-    addToggle("fxaa", "engine.fxaa", [this] { return engine.fxaa(); }, [this](bool on) { engine.setFxaa(on); });
-    addToggle("taa", "engine.taa", [this] { return engine.taa(); }, [this](bool on) { engine.setTaa(on); });
-    addToggle("ssr", "engine.ssr", [this] { return engine.ssr(); }, [this](bool on) { engine.setSsr(on); });
+    addToggle(
+        "fxaa", "engine.fxaa", [this] { return engine.graphics().fxaa(); },
+        [this](bool on) { engine.graphics().setFxaa(on); });
+    addToggle(
+        "taa", "engine.taa", [this] { return engine.graphics().taa(); },
+        [this](bool on) { engine.graphics().setTaa(on); });
+    addToggle(
+        "ssr", "engine.ssr", [this] { return engine.graphics().ssr(); },
+        [this](bool on) { engine.graphics().setSsr(on); });
     // With TAA on, TAAU upscales and FSR is skipped: the choice is kept but does nothing until TAA is off
     addToggle(
-        "fsr", "engine.fsr", [this] { return engine.fsr(); }, [this](bool on) { engine.setFsr(on); },
-        [this] { return !engine.taa(); });
+        "fsr", "engine.fsr", [this] { return engine.graphics().fsr(); },
+        [this](bool on) { engine.graphics().setFsr(on); }, [this] { return !engine.graphics().taa(); });
 
     {
       Setting setting;
@@ -313,18 +322,22 @@ struct PlayerSettings::Impl {
       setting.kind = Kind::Number;
       setting.range = {0.0, 2.0, 0.05};
       setting.saveKey = "engine.fsrSharpness";
-      setting.read = [this] { return Value(static_cast<double>(engine.fsrSharpness())); };
-      setting.apply = [this](const Value &value) { engine.setFsrSharpness(static_cast<float>(asNumber(value))); };
+      setting.read = [this] { return Value(static_cast<double>(engine.graphics().fsrSharpness())); };
+      setting.apply = [this](const Value &value) {
+        engine.graphics().setFsrSharpness(static_cast<float>(asNumber(value)));
+      };
       setting.format = [](const Value &value) { return twoDecimals(asNumber(value)); };
       // FSR sharpens the upscale: it matters while FSR is on, TAA is off and the scene is drawn below full size
       setting.enabled = [this] {
-        return engine.fsr() && !engine.taa() &&
-               (engine.renderScale() < 1.0f - 1e-4f || engine.dynamicResolution().enabled);
+        return engine.graphics().fsr() && !engine.graphics().taa() &&
+               (engine.graphics().renderScale() < 1.0f - 1e-4f || engine.graphics().dynamicResolution().enabled);
       };
       add(std::move(setting));
     }
 
-    addToggle("ssao", "engine.ssao", [this] { return engine.ssao(); }, [this](bool on) { engine.setSsao(on); });
+    addToggle(
+        "ssao", "engine.ssao", [this] { return engine.graphics().ssao(); },
+        [this](bool on) { engine.graphics().setSsao(on); });
     {
       Setting setting;
       setting.name = "ssaoQuality";
@@ -335,15 +348,15 @@ struct PlayerSettings::Impl {
                                    {Value(std::string("medium")), "Medium"},
                                    {Value(std::string("high")), "High"}};
       };
-      setting.read = [this] { return Value(std::string(ssaoQualityName(engine.ssaoSettings().quality))); };
+      setting.read = [this] { return Value(std::string(ssaoQualityName(engine.graphics().ssaoSettings().quality))); };
       setting.apply = [this](const Value &value) {
         if (const auto quality = ssaoQualityFromName(asString(value))) {
-          SsaoSettings current = engine.ssaoSettings();
+          SsaoSettings current = engine.graphics().ssaoSettings();
           current.quality = *quality;
-          engine.setSsaoSettings(current);
+          engine.graphics().setSsaoSettings(current);
         }
       };
-      setting.enabled = [this] { return engine.ssao(); };
+      setting.enabled = [this] { return engine.graphics().ssao(); };
       add(std::move(setting));
     }
 
@@ -355,15 +368,15 @@ struct PlayerSettings::Impl {
       setting.choices = [] {
         return std::vector<Choice>{{Value(std::string("ssao")), "SSAO"}, {Value(std::string("gtao")), "GTAO"}};
       };
-      setting.read = [this] { return Value(std::string(aoMethodName(engine.ssaoSettings().method))); };
+      setting.read = [this] { return Value(std::string(aoMethodName(engine.graphics().ssaoSettings().method))); };
       setting.apply = [this](const Value &value) {
         if (const auto method = aoMethodFromName(asString(value))) {
-          SsaoSettings current = engine.ssaoSettings();
+          SsaoSettings current = engine.graphics().ssaoSettings();
           current.method = *method;
-          engine.setSsaoSettings(current);
+          engine.graphics().setSsaoSettings(current);
         }
       };
-      setting.enabled = [this] { return engine.ssao(); };
+      setting.enabled = [this] { return engine.graphics().ssao(); };
       add(std::move(setting));
     }
 
@@ -378,10 +391,12 @@ struct PlayerSettings::Impl {
                                    {Value(std::string("medium")), "Medium"},
                                    {Value(std::string("high")), "High"}};
       };
-      setting.read = [this] { return Value(std::string(volumetricFogQualityName(engine.volumetricFogQuality()))); };
+      setting.read = [this] {
+        return Value(std::string(volumetricFogQualityName(engine.graphics().volumetricFogQuality())));
+      };
       setting.apply = [this](const Value &value) {
         if (const auto quality = volumetricFogQualityFromName(asString(value)))
-          engine.setVolumetricFogQuality(*quality);
+          engine.graphics().setVolumetricFogQuality(*quality);
       };
       add(std::move(setting));
     }
@@ -392,8 +407,8 @@ struct PlayerSettings::Impl {
       setting.kind = Kind::Number;
       setting.range = {0.0, 4.0, 0.25};
       setting.saveKey = "engine.lodBias";
-      setting.read = [this] { return Value(static_cast<double>(engine.lodBias())); };
-      setting.apply = [this](const Value &value) { engine.setLodBias(static_cast<float>(asNumber(value))); };
+      setting.read = [this] { return Value(static_cast<double>(engine.graphics().lodBias())); };
+      setting.apply = [this](const Value &value) { engine.graphics().setLodBias(static_cast<float>(asNumber(value))); };
       setting.format = [](const Value &value) {
         return asNumber(value) <= 0.0 ? std::string("Off") : twoDecimals(asNumber(value));
       };
@@ -401,8 +416,8 @@ struct PlayerSettings::Impl {
     }
 
     addToggle(
-        "occlusionCulling", "engine.occlusionCulling", [this] { return engine.occlusionCulling(); },
-        [this](bool on) { engine.setOcclusionCulling(on); });
+        "occlusionCulling", "engine.occlusionCulling", [this] { return engine.graphics().occlusionCulling(); },
+        [this](bool on) { engine.graphics().setOcclusionCulling(on); });
 
     addToggle(
         "fullscreen", "engine.fullscreen", [this] { return engine.isFullscreen(); },

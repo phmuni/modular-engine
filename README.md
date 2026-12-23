@@ -659,8 +659,8 @@ Everything above is implemented once, in C++, and Lua only adapts types and call
 | `p:playAudio()`, `p.audioVolume = 0.5` | `p.playAudio();`, `p.setAudioVolume(0.5f);` |
 | `input.rumble(0.5, 0.5, 0.2)`, `input.captureMouse(true)` | `engine.input().rumble(0.5f, 0.5f, 0.2f);`, `engine.setMouseCaptured(true);` |
 | `time.scale(0.5)`, `time.after(2, fn)` | `engine.time().setScale(0.5f);`, `engine.time().after(2.0f, [] { ... });` |
-| `engine.setSkyColor(vec3(0.5, 0.7, 1))` | `engine.setSkyColor({0.5f, 0.7f, 1.0f});` |
-| `engine.setFog({ start = 20, finish = 90 })`, `engine.setAmbient(vec3(0.5, 0.6, 0.8), 0.3)` | `Fog fog; fog.enabled = true; fog.start = 20; fog.finish = 90; engine.setFog(fog);`, `engine.setAmbient({0.5f, 0.6f, 0.8f}, 0.3f);` |
+| `engine.setSkyColor(vec3(0.5, 0.7, 1))` | `engine.graphics().setSkyColor({0.5f, 0.7f, 1.0f});` |
+| `engine.setFog({ start = 20, finish = 90 })`, `engine.setAmbient(vec3(0.5, 0.6, 0.8), 0.3)` | `Fog fog; fog.enabled = true; fog.start = 20; fog.finish = 90; engine.graphics().setFog(fog);`, `engine.graphics().setAmbient({0.5f, 0.6f, 0.8f}, 0.3f);` |
 | `physics.setLayersCollide("enemy", "enemy", false)`, `p.layer = "enemy"` | `engine.layers().setCollide("enemy", "enemy", false);`, `p.setLayer("enemy");` |
 | `physics.raycast(o, d, 50, { layers = {"enemy"} })` | `engine.physics().raycast(o, d, 50.0f, nullptr, engine.layers().maskOf({"enemy"}));` |
 | `sound.play("sounds/laser.wav")` | `engine.playSound("sounds/laser.wav");` |
@@ -2124,8 +2124,8 @@ Fog fog;
 fog.enabled = true;                  // blends lit things toward the fog color with distance from the camera
 fog.mode = FogMode::Linear;          // clear up to `start`, solid from `finish`; or Exponential, with `density`
 fog.start = 20.0f; fog.finish = 90.0f;
-engine.setFog(fog);                  // fog.matchSky (the default) uses the sky color, so far things fade into the sky
-engine.setAmbient({0.5f, 0.6f, 0.8f}, 0.3f); // light added to everything lit (lights have no ambient of their own)
+engine.graphics().setFog(fog);                  // fog.matchSky (the default) uses the sky color, so far things fade into the sky
+engine.graphics().setAmbient({0.5f, 0.6f, 0.8f}, 0.3f); // light added to everything lit (lights have no ambient of their own)
 ```
 
 ```lua
@@ -2642,11 +2642,11 @@ prepass is single-sample and separate, SSAO does not depend on how the scene tar
 | `halfResolution` | `true` | compute at half the render size (about 1.4 ms instead of 4 at 3024x1834 on an M5) |
 
 ```cpp
-engine.setSsao(false);                       // engine.ssao()
-SsaoSettings ssao = engine.ssaoSettings();
+engine.graphics().setSsao(false);                       // engine.graphics().ssao()
+SsaoSettings ssao = engine.graphics().ssaoSettings();
 ssao.radius = 1.0f;
 ssao.quality = SsaoQuality::High;
-engine.setSsaoSettings(ssao);                // clamped to the limits above
+engine.graphics().setSsaoSettings(ssao);                // clamped to the limits above
 ```
 
 ```lua
@@ -2710,11 +2710,11 @@ shaders [`water.glsl`](examples/assets/shaders/examples/water.glsl) and
 | `halfResolution` | `true` | trace at half the render size then upsample with a depth-aware filter |
 
 ```cpp
-engine.setSsr(true);                          // engine.ssr()
-SsrSettings ssr = engine.ssrSettings();
+engine.graphics().setSsr(true);                          // engine.graphics().ssr()
+SsrSettings ssr = engine.graphics().ssrSettings();
 ssr.quality = SsrQuality::High;
 ssr.maxDistance = 40.0f;
-engine.setSsrSettings(ssr);                   // clamped to the limits above; NaN returns to default
+engine.graphics().setSsrSettings(ssr);                   // clamped to the limits above; NaN returns to default
 pane.setRefraction(0.2f);                     // 0..1 on transparent materials
 pane.setScreenReflections(false);             // opt a transparent part out of SSR
 ```
@@ -2752,10 +2752,10 @@ the Skybox's **Fog**, which only fades what is far into a color and costs nothin
 until a scene turns it on**, in its Skybox (the editor's Skybox inspector, or the Environment's) or in code:
 
 ```cpp
-VolumetricFog fog = engine.volumetricFog();
+VolumetricFog fog = engine.graphics().volumetricFog();
 fog.enabled = true;
 fog.density = 0.03f;
-engine.setVolumetricFog(fog);                // kept in the scene file
+engine.graphics().setVolumetricFog(fog);                // kept in the scene file
 ```
 
 ```lua
@@ -2799,7 +2799,7 @@ coarser level only when it is under 0.8 pixels, and to a finer one as soon as it
 change level every frame. Models at the same level are still drawn in one instanced call.
 
 ```cpp
-engine.setLodBias(2.0f);   // engine.lodBias(): scales the pixel; above 1 takes coarser levels sooner, 0 turns them off (0 to 8)
+engine.graphics().setLodBias(2.0f);   // engine.graphics().lodBias(): scales the pixel; above 1 takes coarser levels sooner, 0 turns them off (0 to 8)
 engine.get<Model>(id).lod = false;   // this model always draws at full detail (saved in scenes as "lod": false)
 ```
 
@@ -2827,7 +2827,7 @@ detail off. Their shadows are still the mesh's. Long thin parts (antennas, wings
 say No for a model where it can be seen.
 
 ```cpp
-engine.setImpostors(false);                             // engine.impostors(): on by default (Lua too)
+engine.graphics().setImpostors(false);                             // engine.graphics().impostors(): on by default (Lua too)
 engine.get<Model>(id).impostor = ImpostorMode::No;
 engine.camera().setViewDistance(800);                   // how far the camera sees, 100 by default (Lua: camera.setViewDistance)
 ```
@@ -2906,7 +2906,7 @@ nearest first). `OccluderMode::Always` includes moving or higher-poly opaque mod
 excludes a model, and `Model::occludable = false` keeps a model drawn even when covered.
 
 ```cpp
-engine.setOcclusionCulling(false);                  // engine.occlusionCulling(): on by default; also --no-occlusion on the CLI
+engine.graphics().setOcclusionCulling(false);                  // engine.graphics().occlusionCulling(): on by default; also --no-occlusion on the CLI
 engine.get<Model>(id).occluder = OccluderMode::Always; // saved in scenes as "occluder": "always" | "never"
 engine.get<Model>(id).occludable = false;           // saved in scenes as "occludable": false
 ```
@@ -2938,7 +2938,7 @@ and the game UI keep drawing at the framebuffer's own size, and mouse picking is
 ```cpp
 engine.setWindowSize(1600, 900);          // engine.windowSize()
 auto sizes = engine.resolutions();         // sizes that fit the display, smallest first (never empty)
-engine.setRenderScale(0.75f);              // engine.renderScale(), engine.renderResolution()
+engine.graphics().setRenderScale(0.75f);              // engine.graphics().renderScale(), engine.graphics().renderResolution()
 engine.setFullscreen(true);                // engine.isFullscreen()
 ```
 
@@ -2957,8 +2957,8 @@ DynamicResolutionSettings dynamic; // off by default
 dynamic.enabled = true;
 dynamic.targetFps = 60.0f;
 dynamic.minScale = 0.6f;
-engine.setDynamicResolution(dynamic);
-engine.currentRenderScale(); // what the scene is drawn at now
+engine.graphics().setDynamicResolution(dynamic);
+engine.graphics().currentRenderScale(); // what the scene is drawn at now
 ```
 
 ```lua
@@ -2982,16 +2982,16 @@ With TAA on and a render scale below 1, TAA itself upscales (**TAAU**) and FSR i
               "dynamicResolution": false, "targetFps": 60, "minRenderScale": 0.6 }
 ```
 
-In `project.json` every field is optional (a C++ game calls `engine.configureGraphics({...})`, before `initialize()` or in
+In `project.json` every field is optional (a C++ game calls `engine.graphics().configure({...})`, before `initialize()` or in
 `setup`). At run time:
 
 ```cpp
-engine.setMsaa(4);          // 0 (off), 2, 4 or 8; other numbers snap down, the GPU's GL_MAX_SAMPLES caps it; engine.msaa()
-engine.setFxaa(true);       // engine.fxaa()
-engine.setTaa(true);        // engine.taa()
-engine.setTaaSharpness(0.5f); // engine.taaSharpness(): 0 (none) to 1
-engine.setFsr(true);        // engine.fsr(): upscales only while the render scale is below 1 and TAA is off
-engine.setFsrSharpness(0.2f); // engine.fsrSharpness(): RCAS, 0 to 2 stops, 0 the sharpest
+engine.graphics().setMsaa(4);          // 0 (off), 2, 4 or 8; other numbers snap down, the GPU's GL_MAX_SAMPLES caps it; engine.graphics().msaa()
+engine.graphics().setFxaa(true);       // engine.graphics().fxaa()
+engine.graphics().setTaa(true);        // engine.graphics().taa()
+engine.graphics().setTaaSharpness(0.5f); // engine.graphics().taaSharpness(): 0 (none) to 1
+engine.graphics().setFsr(true);        // engine.graphics().fsr(): upscales only while the render scale is below 1 and TAA is off
+engine.graphics().setFsrSharpness(0.2f); // engine.graphics().fsrSharpness(): RCAS, 0 to 2 stops, 0 the sharpest
 ```
 
 The same names are in Lua (`engine.setMsaa(4)`, `engine.msaa()`, ...). The pause menu's Options has an AA selector (Off,

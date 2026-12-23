@@ -91,8 +91,8 @@ TEST_CASE(docked_editor_game_view_follows_the_game_panel) {
 
     // The picture is made at the panel's size, and the camera's aspect follows it
     const ViewRect &pixels = editor.gameViewPixels();
-    CHECK_EQ(engine.renderResolution().x, pixels.width);
-    CHECK_EQ(engine.renderResolution().y, pixels.height);
+    CHECK_EQ(engine.graphics().renderResolution().x, pixels.width);
+    CHECK_EQ(engine.graphics().renderResolution().y, pixels.height);
     auto &cameras = engine.getSystemManager().getSystem<CameraSystem>();
     CHECK_NEAR(cameras.viewAspect(), rect.z / rect.w, 0.02f);
 
@@ -136,8 +136,8 @@ TEST_CASE(docked_editor_closed_is_the_whole_window) {
     CHECK(!editor.gameViewPixels().active);
     checkRect(rect, glm::vec4(0.0f, 0.0f, window.x, window.y), 0.01f);
     CHECK_NEAR(engine.getSystemManager().getSystem<CameraSystem>().viewAspect(), 0.0f, 1e-6f);
-    CHECK_EQ(engine.renderResolution().x, pixelsOf().x); // render scale 1: the whole framebuffer
-    CHECK_EQ(engine.renderResolution().y, pixelsOf().y);
+    CHECK_EQ(engine.graphics().renderResolution().x, pixelsOf().x); // render scale 1: the whole framebuffer
+    CHECK_EQ(engine.graphics().renderResolution().y, pixelsOf().y);
     const auto hit = engine.pickModel(window * 0.5f);
     CHECK(hit.has_value());
     if (hit)

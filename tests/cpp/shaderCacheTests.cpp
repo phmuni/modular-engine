@@ -109,7 +109,7 @@ TEST_CASE(shader_variants_compiled_with_scene) {
 
 TEST_CASE(shader_variant_on_demand_after_load) {
   engine.setWindowSize(256, 160);
-  engine.setSsao(false);
+  engine.graphics().setSsao(false);
   engine.setToggle(Toggle::Shadows, false);
   engine.getEntityManager().setCreatingRuntime(false);
   engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(10, 1, 10).color(0.7f, 0.7f, 0.7f));
@@ -335,7 +335,7 @@ TEST_CASE(shader_binary_cache_pruning_removes_tmp_and_old) {
 
 TEST_CASE(shader_decal_variant_failure_skips_draw_without_crash) {
   engine.setWindowSize(256, 160);
-  engine.setSsao(false);
+  engine.graphics().setSsao(false);
   engine.setToggle(Toggle::Shadows, false);
   auto &resources = engine.getSystemManager().getSystem<ResourceSystem>();
   resources.setLitVariantExtraDefines(LitVariant::Decal, "\n#error forced decal failure\n");

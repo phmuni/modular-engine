@@ -18,10 +18,10 @@ namespace {
 // Nothing but the dark
 void darkScene(Engine &engine) {
   engine.setWindowSize(640, 360);
-  engine.setSsao(false);
+  engine.graphics().setSsao(false);
   engine.setToggle(Toggle::Bloom, false);
-  engine.setSkyColor(glm::vec3(0.0f));
-  engine.setAmbient(glm::vec3(1.0f), 0.0f);
+  engine.graphics().setSkyColor(glm::vec3(0.0f));
+  engine.graphics().setAmbient(glm::vec3(1.0f), 0.0f);
   Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
   camera.lookAt(glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -1.0f));
   camera.fov = 60.0f;
@@ -50,9 +50,9 @@ TEST_CASE(volumetric_fog_shows_the_sun_and_its_shadows) {
     engine.create("Roof", Desc("box").at(-50, 8, -20).size(100, 0.5f, 200));
   });
   steps.step(5, [&engine, dir]() { engine.captureScreenshot(dir + "/clear.bmp"); });
-  steps.step(2, [&engine]() { engine.setVolumetricFog(evenFog(0.08f)); });
+  steps.step(2, [&engine]() { engine.graphics().setVolumetricFog(evenFog(0.08f)); });
   steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/fog.bmp"); });
-  steps.step(2, [&engine]() { engine.setVolumetricFogQuality(VolumetricFogQuality::Off); });
+  steps.step(2, [&engine]() { engine.graphics().setVolumetricFogQuality(VolumetricFogQuality::Off); });
   steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/off.bmp"); });
   steps.step(2, [&engine, dir]() {
     const Picture clear = readPicture(dir + "/clear.bmp"), fog = readPicture(dir + "/fog.bmp"),
@@ -62,8 +62,8 @@ TEST_CASE(volumetric_fog_shows_the_sun_and_its_shadows) {
     CHECK(fog.brightness(0.85f, 0.6f) > fog.brightness(0.15f, 0.6f) * 2.0f); // under the roof
     CHECK(off.pixels == clear.pixels);
     CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
-    engine.setVolumetricFogQuality(VolumetricFogQuality::High);
-    engine.setMsaa(0);
+    engine.graphics().setVolumetricFogQuality(VolumetricFogQuality::High);
+    engine.graphics().setMsaa(0);
   });
   steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/high.bmp"); });
   steps.step(2, [dir]() {
@@ -79,7 +79,7 @@ TEST_CASE(volumetric_fog_shows_the_cone_of_a_lamp) {
     darkScene(engine);
     addLight(engine, Light::spot(glm::vec3(0, -1, 0), glm::vec3(1.0f, 0.2f, 0.2f), 40.0f, 15.0f, 20.0f),
              glm::vec3(0.0f, 3.0f, -10.0f));
-    engine.setVolumetricFog(evenFog(0.05f));
+    engine.graphics().setVolumetricFog(evenFog(0.05f));
   });
   steps.step(5, [&engine, dir]() { engine.captureScreenshot(dir + "/a.bmp"); });
   steps.step(2, [dir]() {
@@ -95,7 +95,7 @@ TEST_CASE(volumetric_fog_shows_the_cone_of_a_lamp) {
 TEST_CASE(volumetric_fog_hides_what_is_far_and_thins_out_above) {
   const std::string dir = testing::tempDir("fog_far");
   auto shot = [&engine, &steps, dir](const std::string &name, const VolumetricFog &fog) {
-    steps.step(2, [&engine, fog]() { engine.setVolumetricFog(fog); });
+    steps.step(2, [&engine, fog]() { engine.graphics().setVolumetricFog(fog); });
     steps.step(3, [&engine, dir, name]() { engine.captureScreenshot(dir + "/" + name + ".bmp"); });
   };
   steps.step(0, [&engine]() {
@@ -130,21 +130,21 @@ TEST_CASE(volumetric_fog_hides_what_is_far_and_thins_out_above) {
 
 TEST_CASE(volumetric_fog_is_kept_with_the_scene) {
   const std::string file = testing::tempDir("fog_scene") + "/fog_scene.json";
-  CHECK(!engine.volumetricFog().enabled);
-  CHECK(engine.volumetricFogQuality() == VolumetricFogQuality::Medium);
+  CHECK(!engine.graphics().volumetricFog().enabled);
+  CHECK(engine.graphics().volumetricFogQuality() == VolumetricFogQuality::Medium);
   VolumetricFog fog = evenFog(0.07f);
   fog.color = glm::vec3(0.5f, 0.25f, 1.0f);
   fog.height = 3.0f;
   fog.anisotropy = 0.8f;
   fog.distance = 55.0f;
   fog.ambient = 0.4f;
-  engine.setVolumetricFog(fog);
+  engine.graphics().setVolumetricFog(fog);
   CHECK(testing::saveWholeScene(engine, file));
-  engine.setVolumetricFog(VolumetricFog());
+  engine.graphics().setVolumetricFog(VolumetricFog());
   engine.loadScene(file);
   steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene to load", 300);
   steps.step(1, [&engine]() {
-    const VolumetricFog loaded = engine.volumetricFog();
+    const VolumetricFog loaded = engine.graphics().volumetricFog();
     CHECK(loaded.enabled);
     CHECK_NEAR(loaded.density, 0.07f, 1e-6f);
     CHECK_NEAR(loaded.color.y, 0.25f, 1e-6f);

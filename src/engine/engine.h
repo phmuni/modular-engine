@@ -23,6 +23,7 @@
 #include "engine/app.h"
 #include "engine/gameCamera.h"
 #include "engine/gameEntity.h"
+#include "engine/gameGraphics.h"
 #include "engine/gameTime.h"
 #include "engine/gameTween.h"
 #include "engine/gameUI.h"
@@ -260,32 +261,8 @@ public:
   GameTime &time() { return m_time; }
   // Animating entities and numbers over time (the Lua tween table), on game time like timers
   GameTween &tween() { return m_tween; }
-
-  // The color the image is cleared to, behind the skybox panorama (black until set). It lives in the scene, on the
-  // first Skybox component (setSkyColor adds an entity named "Sky" with one when there is none), so scene files keep
-  // it and the editor shows it.
-  void setSkyColor(const glm::vec3 &color);
-  glm::vec3 skyColor();
-  // Fog and ambient light of the scene, kept in the same Skybox component as the sky color (so a scene file keeps
-  // them, and the editor's Skybox panel edits them). setFog replaces all of the fog's settings; to change one,
-  // start from fog(). With `matchSky` the fog takes the sky color, so distant things fade into the sky.
-  void setFog(const Fog &fog);
-  Fog fog();
-  // Fog that the lights show in, shadows and all (see VolumetricFog in components/skybox.h), kept in the same Skybox.
-  // Whether it is drawn, and how finely, is the player's: Medium by default.
-  void setVolumetricFog(const VolumetricFog &fog);
-  VolumetricFog volumetricFog();
-  void setVolumetricFogQuality(VolumetricFogQuality quality);
-  VolumetricFogQuality volumetricFogQuality();
-  // Light added to everything lit, from nowhere: color times intensity (0 adds nothing). Lights have no ambient of
-  // their own; this and the sky's image-based lighting (setEnvironmentIntensity) are the fill.
-  void setAmbient(const glm::vec3 &color, float intensity);
-  glm::vec3 ambientColor();
-  float ambientIntensity();
-  // How strongly the sky lights the scene (the Skybox's image-based lighting: diffuse light and reflections from the
-  // panorama, or evenly from the sky color without one); 1 by default, 0 turns it off
-  void setEnvironmentIntensity(float intensity);
-  float environmentIntensity();
+  // The sky color, fog and ambient light of the scene, and the graphics settings (render scale, antialiasing, ...)
+  GameGraphics &graphics() { return m_graphics; }
 
   // Cubemaps (the Cubemap component, see components/cubemap.h and rendering/cubemaps.h):
   // static captures of a place that light the things inside their box, taken when the scene loads or read from a baked
@@ -322,6 +299,7 @@ public:
   // allow entity builder to add components without exposing this publicly
   friend class EntityBuilder;
   friend class StreamingSystem;
+  friend class GameGraphics;
 
   // Starts the active scene's world (or stops the streaming when it has none), as the scene becomes the active one;
   // syncSceneWorld does it when the active scene changed since the last look (a switch made without the engine's calls)
@@ -524,9 +502,6 @@ public:
   bool removeDecal(int id);
   void clearDecals();
   int decalCount();
-  // Past this many (256 by default, 1024 at most) the oldest goes when one is added; 0 turns them off
-  void setMaxDecals(int count);
-  int maxDecals();
 
   // Sets the entity's Collision box (adding one if needed) to its model's bounds, as rotated and scaled by its
   // Transform. `fit` scales the box around its center: below 1 for forgiving hitboxes, above 1 for generous ones.
@@ -965,20 +940,6 @@ public:
   // bar), smallest first: the common 16:9 sizes (the display's own is what fullscreen is for); on a display smaller
   // than all of them, the window's current size. Never empty.
   std::vector<glm::ivec2> resolutions();
-  // The 3D scene is drawn at the framebuffer's pixels times this scale (0.5 to 2, clamped; 1 by default) and
-  // stretched onto the window with linear filtering: below 1 is faster, above 1 sharper (supersampling). The editor
-  // and the game UI keep drawing at the framebuffer's own size.
-  void setRenderScale(float scale);
-  float renderScale();
-  // The scene's size in pixels now: the framebuffer's times the render scale (the current one, see dynamic resolution)
-  glm::ivec2 renderResolution();
-  // Dynamic resolution (graphicsSettings.h, rendering/dynamicResolution.h), off by default: while on, the scene is
-  // drawn below the render scale (never above it) when the GPU cannot keep up with settings.targetFps, down to
-  // settings.minScale, and goes back up when there is room. The settings are clamped. Deterministic runs keep the
-  // render scale whatever the settings say. currentRenderScale() is what it is drawn at now (renderScale() without it).
-  void setDynamicResolution(const DynamicResolutionSettings &settings);
-  DynamicResolutionSettings dynamicResolution() const { return m_dynamicResolutionSettings; }
-  float currentRenderScale();
   // Baked lighting (components/lightmap.h, components/lightProbeVolume.h): works out the light that the static models
   // (isStaticModel) get and bounce from the mixed and baked lights (Light::mode) and the sky, for the open scenes'
   // lightmaps and light probe volumes, and writes it to assets/lighting/<scene file name>/<entity name>.lightmap and
@@ -1009,76 +970,12 @@ public:
   std::vector<Entity> farModelStandsFor(Entity entity);
   // Gives every light of the open scenes a mode; how many changed
   int setAllLightModes(LightMode mode);
-  // Antialiasing and upscaling (graphicsSettings.h). Defaults: MSAA 2x on, FXAA off, FSR off.
-  // MSAA samples: 0 (off), 2, 4 or 8; other numbers snap down (1 and below are off) and the GPU's maximum caps it.
-  // Changing it remakes the scene targets; msaa() is what is in use. The scene's size (renderResolution) is not
-  // affected, and neither are shadow maps (single-sample). Cut-out edges (alpha-mask materials, custom shaders that
-  // call cutBelow) are smoothed with alpha-to-coverage while it is on.
-  void setMsaa(int samples);
-  int msaa();
-  // FXAA 3.11 on the tone mapped image, before the upscale and the final composite
-  void setFxaa(bool enabled);
-  bool fxaa();
-  // Temporal antialiasing (see rendering/taa.h): smooths over time, so it also calms what shimmers, which MSAA does
-  // not, at the cost of a little sharpness (see setTaaSharpness). Off by default; on top of whatever MSAA and FXAA do
-  // (with it, MSAA can be off).
-  void setTaa(bool enabled);
-  bool taa();
-  // How much the picture is sharpened while TAA is on, 0 (not at all) to 1; 0.5 by default. FSR, when it upscales,
-  // sharpens instead (setFsrSharpness).
-  void setTaaSharpness(float amount);
-  float taaSharpness();
-  // AMD FSR 1 (EASU upscale, RCAS sharpening) in place of the linear stretch while the render scale is below 1; at 1
-  // or above it does nothing
-  void setFsr(bool enabled);
-  bool fsr();
-  // RCAS sharpness in stops, 0 (sharpest) to 2, clamped; AMD's default is 0.2
-  void setFsrSharpness(float stops);
-  float fsrSharpness();
-  // The game's antialiasing and upscaling defaults, as project.json's "graphics" describes them (the Lua runner reads
-  // it). Call it before initialize() or later (in setup); what the player chose in the pause menu still comes after.
-  // Ignored by deterministic runs, which keep the defaults.
-  void configureGraphics(const AntialiasingSettings &config);
-  // Ambient occlusion (SSAO or GTAO, SsaoSettings::method): contact shadows in the ambient light where objects meet and
-  // in creases (never in direct lights or emission). On by default. setSsaoSettings clamps radius (0.05 to 10 world
-  // units) and intensity (0 to 4; 0 is off); the scene's Skybox keeps radius and intensity (they come back from
-  // ssaoSettings), so a level carries its own, and setSsaoSettings writes them into the scene's Skybox when there is
-  // one.
-  void setSsao(bool enabled);
-  bool ssao();
-  void setSsaoSettings(const SsaoSettings &settings);
-  SsaoSettings ssaoSettings();
   // Shows the AO alone instead of the image, for tuning in the editor (off by default)
   void setSsaoDebugView(bool enabled);
   bool ssaoDebugView();
-  // Screen-space reflections (see rendering/ssr.h): glossy surfaces reflect what is on the screen instead of only the
-  // sky and baked probes. SSR runs only when the scene's Skybox enables it AND the player setting allows it (without a
-  // Skybox, the player setting alone decides). setSsr sets only the player setting (default on) and never modifies the
-  // scene's Skybox; ssrActive reports whether SSR is effectively on for the current scene.
-  void setSsr(bool enabled);
-  bool ssr();
-  bool ssrActive();
-  void setSsrSettings(const SsrSettings &settings);
-  SsrSettings ssrSettings();
   // Shows the SSR result alone (rgb times its confidence) over the view, for tuning in the editor (off by default)
   void setSsrDebugView(bool enabled);
   bool ssrDebugView();
-  // Levels of detail: models far enough that a simplified version of their mesh differs from the original by under
-  // about a pixel are drawn with it (Mesh::lodCount, Model::lod). The bias scales that pixel: 1 by default, above 1
-  // takes coarser versions sooner (faster, less exact), below 1 later, 0 turns them off. Clamped to 0..8.
-  void setLodBias(float bias);
-  float lodBias();
-  // Impostors: detailed models that are small on the screen are drawn as a picture of themselves on one quad
-  // (Model::impostor; see systems/render/impostors.h), which costs next to nothing however many there are. The LOD bias
-  // scales how small. On by default; off draws their meshes, to compare.
-  void setImpostors(bool enabled);
-  bool impostors();
-  // Occlusion culling: models hidden behind large opaque ones (walls, floors, big props: Model::occluder) are not drawn
-  // by the camera's passes, which saves the most in interiors. Never changes the picture (only models that are fully
-  // behind something are skipped; shadows are not affected). On by default; off draws everything the camera could see,
-  // to compare. RenderSystem::occlusionStats has what it did in the last frame.
-  void setOcclusionCulling(bool enabled);
-  bool occlusionCulling();
   // Draws the occlusion buffer (the depth image the test uses) in a corner of the view, for finding why a model is or
   // is not culled
   void setOcclusionDebugView(bool enabled);
@@ -1132,9 +1029,6 @@ private:
   void updateStartupHold();
   bool isHoldingForAreas() const { return m_teleportEntity != -1 || m_holdingStartup; }
   float teleportProgress() const;
-  // The Skybox the scene uses (the first visible one, made if there is none), or null
-  Skybox &sceneSky();
-  const Skybox *findSceneSky();
 
   float m_screenWidth;
   float m_screenHeight;
@@ -1156,6 +1050,7 @@ private:
   GameCamera m_camera{*this};
   GameTime m_time{*this};
   GameTween m_tween{*this};
+  GameGraphics m_graphics{*this};
 
   App *m_app = nullptr;
   bool m_shutdown = false;
@@ -1164,14 +1059,8 @@ private:
   // --deterministic was on the command line: known before the window exists, which setDeterministic comes too late for
   static inline bool s_deterministicRun = false;
   bool m_initialized = false;
-  bool m_windowShown = false;            // the window was put in place and shown: its size is worth remembering
-  Renderer &renderer();                  // the render system's
-  AntialiasingSettings m_graphicsConfig; // from configureGraphics before initialize()
-  DynamicResolutionSettings m_dynamicResolutionSettings;
-  DynamicResolution m_dynamicResolution;
-  GpuFrameTimer m_gpuFrameTimer;
-  void updateDynamicResolution(); // before the frame is drawn
-  WindowConfig m_windowConfig;    // from configureWindow before initialize()
+  bool m_windowShown = false;  // the window was put in place and shown: its size is worth remembering
+  WindowConfig m_windowConfig; // from configureWindow before initialize()
   // Puts the window where it was last time and shows it; the window starts hidden for this
   void startWindow();
   // Keeps the window's size and place for the next run

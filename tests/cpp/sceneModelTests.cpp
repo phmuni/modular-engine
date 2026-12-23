@@ -196,9 +196,9 @@ TEST_CASE(scene_model_area_skybox_and_sun_ignored) {
               "scene and area_env to load", 300);
   steps.step(2, [&engine] {
     // SceneSky wins over AreaSky
-    CHECK_NEAR(engine.skyColor().r, 0.1f, 0.01f);
-    CHECK_NEAR(engine.skyColor().b, 0.8f, 0.01f);
-    CHECK_NEAR(engine.ambientIntensity(), 0.25f, 0.01f);
+    CHECK_NEAR(engine.graphics().skyColor().r, 0.1f, 0.01f);
+    CHECK_NEAR(engine.graphics().skyColor().b, 0.8f, 0.01f);
+    CHECK_NEAR(engine.graphics().ambientIntensity(), 0.25f, 0.01f);
     // Only SceneSun's directional light is collected (AreaSun is ignored)
     const auto &dirLights = engine.getSystemManager().getSystem<LightSystem>().directionalLights();
     CHECK_EQ(dirLights.size(), size_t(1));
@@ -554,12 +554,12 @@ TEST_CASE(scene_model_additive_scene_sky_counts_after_set_active_scene) {
   steps.until([&engine] { return engine.find("SkyB").id() != -1; }, "scene B additive", 300);
   steps.step(1, [&engine, sceneB] {
     // Scene A is active -> SkyA wins
-    CHECK_NEAR(engine.skyColor().b, 0.9f, 0.01f);
+    CHECK_NEAR(engine.graphics().skyColor().b, 0.9f, 0.01f);
     CHECK(engine.setActiveScene(sceneB));
   });
   steps.step(1, [&engine] {
     // Scene B is now active -> SkyB wins
-    CHECK_NEAR(engine.skyColor().r, 0.9f, 0.01f);
+    CHECK_NEAR(engine.graphics().skyColor().r, 0.9f, 0.01f);
   });
 }
 
@@ -586,25 +586,25 @@ TEST_CASE(scene_model_active_scene_sky_wins_over_game_layer) {
   steps.step(1, [&engine, withoutSky] {
     CHECK(engine.find("GameSky").id() != -1);
     CHECK(engine.find("GameSky").id() < engine.find("SceneSky").id()); // found first by a plain scan
-    CHECK_NEAR(engine.skyColor().b, 0.9f, 0.01f);
-    CHECK_NEAR(engine.ambientIntensity(), 0.3f, 0.01f);
-    engine.setSkyColor(glm::vec3(0.0f, 0.5f, 0.0f)); // changes the active scene's sky, not the Game layer's
+    CHECK_NEAR(engine.graphics().skyColor().b, 0.9f, 0.01f);
+    CHECK_NEAR(engine.graphics().ambientIntensity(), 0.3f, 0.01f);
+    engine.graphics().setSkyColor(glm::vec3(0.0f, 0.5f, 0.0f)); // changes the active scene's sky, not the Game layer's
     CHECK_NEAR(engine.get<Skybox>(engine.find("SceneSky").id()).color.g, 0.5f, 0.01f);
     CHECK_NEAR(engine.get<Skybox>(engine.find("GameSky").id()).color.r, 0.9f, 0.01f);
     engine.loadScene(withoutSky);
   });
   steps.until([&engine] { return !engine.isLoadingScene() && engine.find("Floor").id() != -1; }, "scene 2", 300);
   steps.step(1, [&engine, withSky] {
-    CHECK_NEAR(engine.skyColor().r, 0.9f, 0.01f); // no sky of its own: the Game layer's
-    CHECK_NEAR(engine.ambientIntensity(), 0.7f, 0.01f);
+    CHECK_NEAR(engine.graphics().skyColor().r, 0.9f, 0.01f); // no sky of its own: the Game layer's
+    CHECK_NEAR(engine.graphics().ambientIntensity(), 0.7f, 0.01f);
     // A setter gives the place a sky of its own, a copy of the Game layer's, and leaves the Game layer's alone
-    engine.setSkyColor(glm::vec3(0.0f, 0.6f, 0.0f));
-    CHECK_NEAR(engine.skyColor().g, 0.6f, 0.01f);
-    CHECK_NEAR(engine.ambientIntensity(), 0.7f, 0.01f); // copied, so nothing else changed
+    engine.graphics().setSkyColor(glm::vec3(0.0f, 0.6f, 0.0f));
+    CHECK_NEAR(engine.graphics().skyColor().g, 0.6f, 0.01f);
+    CHECK_NEAR(engine.graphics().ambientIntensity(), 0.7f, 0.01f); // copied, so nothing else changed
     CHECK_NEAR(engine.get<Skybox>(engine.find("GameSky").id()).color.r, 0.9f, 0.01f);
     const Entity placeSky = engine.find("Sky").id();
     CHECK(placeSky != -1);
-    engine.setSkyColor(glm::vec3(0.0f, 0.7f, 0.0f)); // the same one again, no second sky
+    engine.graphics().setSkyColor(glm::vec3(0.0f, 0.7f, 0.0f)); // the same one again, no second sky
     CHECK_EQ(engine.find("Sky").id(), placeSky);
     int skies = 0;
     engine.getComponentManager().forEachComponent<Skybox>([&skies](Entity, Skybox &) { ++skies; });

@@ -23,7 +23,7 @@ enum class LightFlicker { None, Torch, Pulse, Faulty, Script };
 // direction = R * direction and world position = Transform.position + R * position, with R the Transform's rotation
 // (see components/lightPlacement.h). A spot light on a child entity is a headlight or a torch.
 // Light colors are authored in sRGB; there is no per-light ambient (the fill comes from the sky, see Skybox, and the
-// scene's ambient: Engine::setAmbient).
+// scene's ambient: GameGraphics::setAmbient).
 struct Light {
   LightType type = LightType::Point;
   glm::vec3 position{0.0f, 0.0f, 0.0f};   // local offset from the entity

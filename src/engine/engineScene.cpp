@@ -1,7 +1,6 @@
 // Engine: scenes, prefabs, the sky, fog and ambient light, play mode, undo and redo.
 
 #include "engine/engine.h"
-#include "systems/render/sceneSky.h"
 
 #include "components/animationStateMachine.h"
 #include "components/camera.h"
@@ -693,7 +692,7 @@ void Engine::openNewScene() {
   m_systemManager.getSystem<SceneSystem>().createLightEntity("Sun", glm::vec3(0.0f, 10.0f, 0.0f),
                                                              glm::vec3(-0.4f, -1.0f, -0.3f), glm::vec3(1.0f),
                                                              LightType::Directional, 1.0f, 0.0f, 0.0f);
-  setAmbient(glm::vec3(1.0f), 0.2f); // the fill a Light's own ambient used to give
+  graphics().setAmbient(glm::vec3(1.0f), 0.2f); // the fill a Light's own ambient used to give
   m_entityManager.setCreatingRuntime(true);
   m_systemManager.getSystem<NavigationSystem>().clear();
   clearDecals(); // as loading a scene does: nothing of the old place is drawn in the new one
@@ -1125,72 +1124,6 @@ void Engine::clearHistory() {
 
 bool Engine::savePrefab(Entity root, std::string_view path) {
   return getSceneSerializer().savePrefab(root, EngineConfig::resolveAsset(std::string(path)));
-}
-
-Skybox &Engine::sceneSky() {
-  // The setters change the place's own sky: when only the Game layer has one, the place gets one of its own (starting
-  // as a copy, so nothing changes on screen) rather than changing the Game layer's, which every later scene would keep
-  SceneSkyRank rank = SceneSkyRank::None;
-  const Entity found = findSceneSkyEntity(m_componentManager, &m_entityManager, false, &rank);
-  if (found != -1 && rank != SceneSkyRank::GameLayer)
-    return m_componentManager.get<Skybox>(found);
-  if (found != -1) {
-    const Skybox copy = m_componentManager.get<Skybox>(found);
-    const Entity entity = createEntity();
-    addComponent<Name>(entity, "Sky");
-    return addComponent<Skybox>(entity, copy);
-  }
-  const Entity entity = createEntity();
-  addComponent<Name>(entity, "Sky");
-  Skybox &created = addComponent<Skybox>(entity);
-  created.ssr = m_systemManager.getSystem<RenderSystem>().ssrSettings();
-  return created;
-}
-
-const Skybox *Engine::findSceneSky() { return ::findSceneSky(m_componentManager, &m_entityManager); }
-
-void Engine::setSkyColor(const glm::vec3 &color) { sceneSky().color = color; }
-
-glm::vec3 Engine::skyColor() {
-  const Skybox *sky = findSceneSky();
-  return sky ? sky->color : glm::vec3(0.0f);
-}
-
-void Engine::setFog(const Fog &fog) { sceneSky().fog = fog; }
-
-Fog Engine::fog() {
-  const Skybox *sky = findSceneSky();
-  return sky ? sky->fog : Fog();
-}
-
-void Engine::setVolumetricFog(const VolumetricFog &fog) { sceneSky().volumetricFog = fog; }
-
-VolumetricFog Engine::volumetricFog() {
-  const Skybox *sky = findSceneSky();
-  return sky ? sky->volumetricFog : VolumetricFog();
-}
-
-void Engine::setAmbient(const glm::vec3 &color, float intensity) {
-  Skybox &sky = sceneSky();
-  sky.ambientColor = color;
-  sky.ambientIntensity = intensity;
-}
-
-glm::vec3 Engine::ambientColor() {
-  const Skybox *sky = findSceneSky();
-  return sky ? sky->ambientColor : glm::vec3(1.0f);
-}
-
-float Engine::ambientIntensity() {
-  const Skybox *sky = findSceneSky();
-  return sky ? sky->ambientIntensity : 0.0f;
-}
-
-void Engine::setEnvironmentIntensity(float intensity) { sceneSky().environmentIntensity = std::max(intensity, 0.0f); }
-
-float Engine::environmentIntensity() {
-  const Skybox *sky = findSceneSky();
-  return sky ? sky->environmentIntensity : 1.0f;
 }
 
 std::string Engine::savedSceneName() const {

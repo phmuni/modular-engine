@@ -370,7 +370,7 @@ void EditorUISystem::renderEnvironmentSection(Engine &engine, SystemManager &sys
     ImGui::TextDisabled("No Skybox in this scene");
     ImGui::BeginDisabled(testing);
     if (ImGui::Button("+ Add Sky / Environment##env")) {
-      engine.setSkyColor(glm::vec3(0.45f, 0.65f, 0.9f));
+      engine.graphics().setSkyColor(glm::vec3(0.45f, 0.65f, 0.9f));
     }
     ImGui::EndDisabled();
   }

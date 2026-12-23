@@ -327,7 +327,8 @@ TEST_CASE(light_legacy_scene_is_converted_exactly) {
     CHECK(sky != -1);
     const glm::vec3 expected = glm::pow(glm::vec3(1.0f, 0.8f, 0.6f), glm::vec3(2.2f)) * 0.3f +
                                glm::pow(glm::vec3(0.6f, 0.7f, 1.0f), glm::vec3(2.2f)) * 0.1f;
-    const glm::vec3 actual = glm::pow(engine.ambientColor(), glm::vec3(2.2f)) * engine.ambientIntensity();
+    const glm::vec3 actual =
+        glm::pow(engine.graphics().ambientColor(), glm::vec3(2.2f)) * engine.graphics().ambientIntensity();
     CHECK(testing::isNear(actual, expected, 1e-4f));
   });
   // Saving writes the new format: version 2, a range and no ambient, constant, linear or quadratic
@@ -361,12 +362,14 @@ TEST_CASE(light_legacy_scene_with_a_sky_adds_to_its_ambient) {
     // The Skybox's own ambient (0.5, 0.6, 0.8) * 0.1 plus the sun's: its color * 0.2, both in linear
     const glm::vec3 expected = glm::pow(glm::vec3(0.5f, 0.6f, 0.8f), glm::vec3(2.2f)) * 0.1f +
                                glm::pow(glm::vec3(1.0f, 0.9f, 0.8f), glm::vec3(2.2f)) * 0.2f;
-    const glm::vec3 actual = glm::pow(engine.ambientColor(), glm::vec3(2.2f)) * engine.ambientIntensity();
+    const glm::vec3 actual =
+        glm::pow(engine.graphics().ambientColor(), glm::vec3(2.2f)) * engine.graphics().ambientIntensity();
     CHECK(testing::isNear(actual, expected, 1e-4f));
     int skies = 0;
     engine.getComponentManager().forEachComponent<Skybox>([&skies](Entity, Skybox &) { ++skies; });
-    CHECK_EQ(skies, 1);                                                            // no second one
-    CHECK(testing::isNear(engine.skyColor(), glm::vec3(0.3f, 0.4f, 0.5f), 1e-6f)); // the sky itself is untouched
+    CHECK_EQ(skies, 1); // no second one
+    CHECK(testing::isNear(engine.graphics().skyColor(), glm::vec3(0.3f, 0.4f, 0.5f),
+                          1e-6f)); // the sky itself is untouched
   });
 }
 

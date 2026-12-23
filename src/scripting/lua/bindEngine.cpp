@@ -164,8 +164,8 @@ void LuaBindings::bindEngine() {
   api.set_function("removeDecal", [this](int id) { return engine.removeDecal(id); });
   api.set_function("clearDecals", [this] { engine.clearDecals(); });
   api.set_function("decalCount", [this] { return engine.decalCount(); });
-  api.set_function("setMaxDecals", [this](int count) { engine.setMaxDecals(count); });
-  api.set_function("maxDecals", [this] { return engine.maxDecals(); });
+  api.set_function("setMaxDecals", [this](int count) { engine.graphics().setMaxDecals(count); });
+  api.set_function("maxDecals", [this] { return engine.graphics().maxDecals(); });
   api.set_function("developerTools", [] { return Engine::developerTools(); });
   // Picking, with window coordinates such as input.mouse() gives: engine.screenRay(input.mouse()) returns the active
   // camera's ray through that point as origin, direction (nil without a camera); engine.pick(input.mouse()) the
@@ -186,7 +186,7 @@ void LuaBindings::bindEngine() {
   });
   api.set_function("setTitle", [this](const std::string &title) { engine.setWindowTitle(title); });
   api.set_function("quit", [this]() { engine.quit(); });
-  // The window and the resolution the scene renders at (see Engine::setWindowSize, Engine::setRenderScale).
+  // The window and the resolution the scene renders at (see Engine::setWindowSize, GameGraphics::setRenderScale).
   // engine.windowSize() and engine.renderResolution() return width and height; engine.resolutions() a list of
   // { width = 1280, height = 720 } that fit the display.
   api.set_function("setWindowSize", [this](int width, int height) { engine.setWindowSize(width, height); });
@@ -204,16 +204,16 @@ void LuaBindings::bindEngine() {
     }
     return result;
   });
-  api.set_function("setRenderScale", [this](float scale) { engine.setRenderScale(scale); });
-  api.set_function("renderScale", [this]() { return engine.renderScale(); });
+  api.set_function("setRenderScale", [this](float scale) { engine.graphics().setRenderScale(scale); });
+  api.set_function("renderScale", [this]() { return engine.graphics().renderScale(); });
   api.set_function("renderResolution", [this]() {
-    const glm::ivec2 size = engine.renderResolution();
+    const glm::ivec2 size = engine.graphics().renderResolution();
     return std::make_tuple(size.x, size.y);
   });
-  // Dynamic resolution (see Engine::setDynamicResolution): engine.setDynamicResolution(true), or
+  // Dynamic resolution (see GameGraphics::setDynamicResolution): engine.setDynamicResolution(true), or
   // engine.setDynamicResolution{ enabled = true, targetFps = 60, minScale = 0.6 }, which changes only the fields given
   api.set_function("setDynamicResolution", [this](sol::object options) {
-    DynamicResolutionSettings settings = engine.dynamicResolution();
+    DynamicResolutionSettings settings = engine.graphics().dynamicResolution();
     if (options.is<bool>()) {
       settings.enabled = options.as<bool>();
     } else if (options.is<sol::table>()) {
@@ -224,38 +224,38 @@ void LuaBindings::bindEngine() {
     } else {
       throw std::runtime_error("engine.setDynamicResolution takes true, false or a table");
     }
-    engine.setDynamicResolution(settings);
+    engine.graphics().setDynamicResolution(settings);
   });
   api.set_function("dynamicResolution", [this]() {
-    const DynamicResolutionSettings settings = engine.dynamicResolution();
+    const DynamicResolutionSettings settings = engine.graphics().dynamicResolution();
     sol::table result = lua.create_table();
     result["enabled"] = settings.enabled;
     result["targetFps"] = settings.targetFps;
     result["minScale"] = settings.minScale;
     return result;
   });
-  api.set_function("currentRenderScale", [this]() { return engine.currentRenderScale(); });
-  // Antialiasing and upscaling (see Engine::setMsaa and friends)
-  api.set_function("setMsaa", [this](int samples) { engine.setMsaa(samples); });
-  api.set_function("msaa", [this]() { return engine.msaa(); });
-  api.set_function("setFxaa", [this](bool enabled) { engine.setFxaa(enabled); });
-  api.set_function("fxaa", [this]() { return engine.fxaa(); });
-  api.set_function("setTaa", [this](bool enabled) { engine.setTaa(enabled); });
-  api.set_function("taa", [this]() { return engine.taa(); });
-  api.set_function("setTaaSharpness", [this](float amount) { engine.setTaaSharpness(amount); });
-  api.set_function("taaSharpness", [this]() { return engine.taaSharpness(); });
-  api.set_function("setFsr", [this](bool enabled) { engine.setFsr(enabled); });
-  api.set_function("fsr", [this]() { return engine.fsr(); });
-  api.set_function("setFsrSharpness", [this](float stops) { engine.setFsrSharpness(stops); });
-  api.set_function("fsrSharpness", [this]() { return engine.fsrSharpness(); });
+  api.set_function("currentRenderScale", [this]() { return engine.graphics().currentRenderScale(); });
+  // Antialiasing and upscaling (see GameGraphics::setMsaa and friends)
+  api.set_function("setMsaa", [this](int samples) { engine.graphics().setMsaa(samples); });
+  api.set_function("msaa", [this]() { return engine.graphics().msaa(); });
+  api.set_function("setFxaa", [this](bool enabled) { engine.graphics().setFxaa(enabled); });
+  api.set_function("fxaa", [this]() { return engine.graphics().fxaa(); });
+  api.set_function("setTaa", [this](bool enabled) { engine.graphics().setTaa(enabled); });
+  api.set_function("taa", [this]() { return engine.graphics().taa(); });
+  api.set_function("setTaaSharpness", [this](float amount) { engine.graphics().setTaaSharpness(amount); });
+  api.set_function("taaSharpness", [this]() { return engine.graphics().taaSharpness(); });
+  api.set_function("setFsr", [this](bool enabled) { engine.graphics().setFsr(enabled); });
+  api.set_function("fsr", [this]() { return engine.graphics().fsr(); });
+  api.set_function("setFsrSharpness", [this](float stops) { engine.graphics().setFsrSharpness(stops); });
+  api.set_function("fsrSharpness", [this]() { return engine.graphics().fsrSharpness(); });
   api.set_function("setFullscreen", [this](bool enabled) { engine.setFullscreen(enabled); });
   api.set_function("isFullscreen", [this]() { return engine.isFullscreen(); });
-  // Ambient occlusion (see Engine::setSsao): engine.setSsao(false), engine.ssao(); engine.setSsaoSettings{ radius =
-  // 0.5, intensity = 1, quality = "medium", halfResolution = true } changes only the fields given (quality: "low",
-  // "medium" or "high"); engine.ssaoSettings() returns them all Levels of detail (see Engine::setLodBias):
+  // Ambient occlusion (see GameGraphics::setSsao): engine.setSsao(false), engine.ssao(); engine.setSsaoSettings{ radius
+  // = 0.5, intensity = 1, quality = "medium", halfResolution = true } changes only the fields given (quality: "low",
+  // "medium" or "high"); engine.ssaoSettings() returns them all Levels of detail (see GameGraphics::setLodBias):
   // engine.setLodBias(2), engine.lodBias()
-  api.set_function("setLodBias", [this](float bias) { engine.setLodBias(bias); });
-  api.set_function("lodBias", [this]() { return engine.lodBias(); });
+  api.set_function("setLodBias", [this](float bias) { engine.graphics().setLodBias(bias); });
+  api.set_function("lodBias", [this]() { return engine.graphics().lodBias(); });
   // The ground at a place: engine.terrainHeight(x, z) is a number or nil, engine.terrainLayer(x, z) 1 to 4 or nil
   api.set_function("terrainHeight", [this](float x, float z) -> sol::optional<float> {
     const auto height = engine.terrainHeight(x, z);
@@ -265,12 +265,13 @@ void LuaBindings::bindEngine() {
     const int layer = engine.terrainLayer(x, z);
     return layer > 0 ? sol::optional<int>(layer) : sol::nullopt;
   });
-  // Impostors (see Engine::setImpostors): engine.setImpostors(false), engine.impostors()
-  api.set_function("setImpostors", [this](bool enabled) { engine.setImpostors(enabled); });
-  api.set_function("impostors", [this]() { return engine.impostors(); });
-  // Occlusion culling (see Engine::setOcclusionCulling): engine.setOcclusionCulling(false), engine.occlusionCulling()
-  api.set_function("setOcclusionCulling", [this](bool enabled) { engine.setOcclusionCulling(enabled); });
-  api.set_function("occlusionCulling", [this]() { return engine.occlusionCulling(); });
+  // Impostors (see GameGraphics::setImpostors): engine.setImpostors(false), engine.impostors()
+  api.set_function("setImpostors", [this](bool enabled) { engine.graphics().setImpostors(enabled); });
+  api.set_function("impostors", [this]() { return engine.graphics().impostors(); });
+  // Occlusion culling (see GameGraphics::setOcclusionCulling): engine.setOcclusionCulling(false),
+  // engine.occlusionCulling()
+  api.set_function("setOcclusionCulling", [this](bool enabled) { engine.graphics().setOcclusionCulling(enabled); });
+  api.set_function("occlusionCulling", [this]() { return engine.graphics().occlusionCulling(); });
   // The frame profiler (see Engine::setProfiling): engine.setProfiling(true), engine.profiling(), engine.profile()
   api.set_function("setProfiling",
                    [this](bool enabled, Optional<bool> gpu) { engine.setProfiling(enabled, gpu.value_or(true)); });
@@ -292,10 +293,10 @@ void LuaBindings::bindEngine() {
     }
     return result;
   });
-  api.set_function("setSsao", [this](bool enabled) { engine.setSsao(enabled); });
-  api.set_function("ssao", [this]() { return engine.ssao(); });
+  api.set_function("setSsao", [this](bool enabled) { engine.graphics().setSsao(enabled); });
+  api.set_function("ssao", [this]() { return engine.graphics().ssao(); });
   api.set_function("setSsaoSettings", [this](const sol::table &options) {
-    SsaoSettings settings = engine.ssaoSettings();
+    SsaoSettings settings = engine.graphics().ssaoSettings();
     settings.radius = fieldOr(options, "radius", settings.radius);
     settings.intensity = fieldOr(options, "intensity", settings.intensity);
     settings.halfResolution = fieldOr(options, "halfResolution", settings.halfResolution);
@@ -312,10 +313,10 @@ void LuaBindings::bindEngine() {
       else
         LOG_W("[Script] engine.setSsaoSettings: method is \"ssao\" or \"gtao\", not \"%s\"", method->c_str());
     }
-    engine.setSsaoSettings(settings);
+    engine.graphics().setSsaoSettings(settings);
   });
   api.set_function("ssaoSettings", [this]() {
-    const SsaoSettings settings = engine.ssaoSettings();
+    const SsaoSettings settings = engine.graphics().ssaoSettings();
     sol::table result = lua.create_table();
     result["radius"] = settings.radius;
     result["intensity"] = settings.intensity;
@@ -327,12 +328,12 @@ void LuaBindings::bindEngine() {
   api.set_function("setSsr", [this](const sol::object &value) {
     if (value.get_type() != sol::type::boolean)
       throw std::runtime_error("engine.setSsr: enabled must be a boolean");
-    engine.setSsr(value.as<bool>());
+    engine.graphics().setSsr(value.as<bool>());
   });
-  api.set_function("ssr", [this]() { return engine.ssr(); });
-  api.set_function("ssrActive", [this]() { return engine.ssrActive(); });
+  api.set_function("ssr", [this]() { return engine.graphics().ssr(); });
+  api.set_function("ssrActive", [this]() { return engine.graphics().ssrActive(); });
   api.set_function("setSsrSettings", [this](const sol::table &options) {
-    SsrSettings settings = engine.ssrSettings();
+    SsrSettings settings = engine.graphics().ssrSettings();
     auto readNumber = [&](const char *field, float &target) {
       const sol::object value = options[field];
       if (!value.valid() || value == sol::lua_nil)
@@ -360,10 +361,10 @@ void LuaBindings::bindEngine() {
                                  name + "\"");
       settings.quality = *parsed;
     }
-    engine.setSsrSettings(settings);
+    engine.graphics().setSsrSettings(settings);
   });
   api.set_function("ssrSettings", [this]() {
-    const SsrSettings settings = engine.ssrSettings();
+    const SsrSettings settings = engine.graphics().ssrSettings();
     sol::table result = lua.create_table();
     result["quality"] = ssrQualityName(settings.quality);
     result["maxDistance"] = settings.maxDistance;
@@ -386,14 +387,14 @@ void LuaBindings::bindEngine() {
                    [this, toggleNamed](const std::string &name, bool on) { engine.setToggle(toggleNamed(name), on); });
   api.set_function("isToggled",
                    [this, toggleNamed](const std::string &name) { return engine.isToggled(toggleNamed(name)); });
-  // The color the image is cleared to, behind the skybox panorama; kept in the scene (see Engine::setSkyColor)
-  api.set_function("setSkyColor", [this](const glm::vec3 &color) { engine.setSkyColor(color); });
-  api.set_function("skyColor", [this]() { return engine.skyColor(); });
+  // The color the image is cleared to, behind the skybox panorama; kept in the scene (see GameGraphics::setSkyColor)
+  api.set_function("setSkyColor", [this](const glm::vec3 &color) { engine.graphics().setSkyColor(color); });
+  api.set_function("skyColor", [this]() { return engine.graphics().skyColor(); });
   // Fog: engine.setFog({ color = vec3(0.6, 0.7, 0.8), start = 20, finish = 90 }) turns it on, with only the fields
   // given changed (mode = "linear" or "exponential", density for the exponential one; without `color` it takes the sky
   // color); engine.setFog(false) turns it off. engine.fog() reads it back.
   api.set_function("setFog", [this](sol::object settings) {
-    Fog fog = engine.fog();
+    Fog fog = engine.graphics().fog();
     if (settings.is<bool>()) {
       fog.enabled = settings.as<bool>();
     } else if (settings.is<sol::table>()) {
@@ -415,15 +416,15 @@ void LuaBindings::bindEngine() {
     } else {
       throw std::runtime_error("engine.setFog: a table of settings, or false");
     }
-    engine.setFog(fog);
+    engine.graphics().setFog(fog);
   });
   api.set_function("fog", [this]() {
-    const Fog fog = engine.fog();
+    const Fog fog = engine.graphics().fog();
     sol::table result = lua.create_table();
     result["enabled"] = fog.enabled;
     result["mode"] = fog.mode == FogMode::Exponential ? "exponential" : "linear";
     result["matchSky"] = fog.matchSky;
-    result["color"] = fog.matchSky ? engine.skyColor() : fog.color;
+    result["color"] = fog.matchSky ? engine.graphics().skyColor() : fog.color;
     result["start"] = fog.start;
     result["finish"] = fog.finish;
     result["density"] = fog.density;
@@ -432,7 +433,7 @@ void LuaBindings::bindEngine() {
   // Fog that the lights show in: engine.setVolumetricFog({ density = 0.03 }) turns it on, with only the fields given
   // changed; engine.setVolumetricFog(false) turns it off. engine.volumetricFog() reads it back.
   api.set_function("setVolumetricFog", [this](sol::object settings) {
-    VolumetricFog fog = engine.volumetricFog();
+    VolumetricFog fog = engine.graphics().volumetricFog();
     if (settings.is<bool>()) {
       fog.enabled = settings.as<bool>();
     } else if (settings.is<sol::table>()) {
@@ -448,10 +449,10 @@ void LuaBindings::bindEngine() {
     } else {
       throw std::runtime_error("engine.setVolumetricFog: a table of settings, or false");
     }
-    engine.setVolumetricFog(fog);
+    engine.graphics().setVolumetricFog(fog);
   });
   api.set_function("volumetricFog", [this]() {
-    const VolumetricFog fog = engine.volumetricFog();
+    const VolumetricFog fog = engine.graphics().volumetricFog();
     sol::table result = lua.create_table();
     result["enabled"] = fog.enabled;
     result["color"] = fog.color;
@@ -468,19 +469,23 @@ void LuaBindings::bindEngine() {
     if (!quality)
       throw std::runtime_error("engine.setVolumetricFogQuality: \"off\", \"low\", \"medium\" or \"high\", not \"" +
                                name + "\"");
-    engine.setVolumetricFogQuality(*quality);
+    engine.graphics().setVolumetricFogQuality(*quality);
   });
-  api.set_function("volumetricFogQuality",
-                   [this]() { return std::string(volumetricFogQualityName(engine.volumetricFogQuality())); });
+  api.set_function("volumetricFogQuality", [this]() {
+    return std::string(volumetricFogQualityName(engine.graphics().volumetricFogQuality()));
+  });
   // Light added to everything lit (lights have no ambient of their own): engine.setAmbient(vec3(0.5, 0.6, 0.8), 0.3)
   // (intensity 1 without one; engine.setAmbient(vec3(1), 0) is off). engine.ambient() returns the color and intensity.
   api.set_function("setAmbient", [this](const glm::vec3 &color, Optional<float> intensity) {
-    engine.setAmbient(color, intensity.value_or(1.0f));
+    engine.graphics().setAmbient(color, intensity.value_or(1.0f));
   });
-  api.set_function("ambient", [this]() { return std::make_tuple(engine.ambientColor(), engine.ambientIntensity()); });
+  api.set_function("ambient", [this]() {
+    return std::make_tuple(engine.graphics().ambientColor(), engine.graphics().ambientIntensity());
+  });
   // How strongly the sky lights the scene (image-based lighting); 1 by default, 0 is off
-  api.set_function("setEnvironmentIntensity", [this](float intensity) { engine.setEnvironmentIntensity(intensity); });
-  api.set_function("environmentIntensity", [this]() { return engine.environmentIntensity(); });
+  api.set_function("setEnvironmentIntensity",
+                   [this](float intensity) { engine.graphics().setEnvironmentIntensity(intensity); });
+  api.set_function("environmentIntensity", [this]() { return engine.graphics().environmentIntensity(); });
   // Baked lighting (see Engine::bakeLighting)
   api.set_function("bakeLighting", [this]() { return engine.bakeLighting(); });
   api.set_function("clearLighting", [this]() { return engine.clearLighting(); });

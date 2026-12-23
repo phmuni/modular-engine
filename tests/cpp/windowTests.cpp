@@ -39,16 +39,16 @@ TEST_CASE(window_size_and_render_scale) {
   CHECK_EQ(engine.windowSize().x, sizes.front().x);
 
   // The framebuffer has `density` pixels per window unit (2 on a Retina screen)
-  const glm::ivec2 pixels = engine.renderResolution();
+  const glm::ivec2 pixels = engine.graphics().renderResolution();
   CHECK(pixels.x >= sizes.front().x);
-  engine.setRenderScale(0.5f);
-  CHECK_NEAR(engine.renderScale(), 0.5f, 1e-6f);
-  CHECK_EQ(engine.renderResolution().x, static_cast<int>(std::lround(pixels.x * 0.5)));
-  engine.setRenderScale(100.0f);
-  CHECK_NEAR(engine.renderScale(), 2.0f, 1e-6f);
-  CHECK_EQ(engine.renderResolution().y, pixels.y * 2);
-  engine.setRenderScale(1.0f);
-  CHECK_EQ(engine.renderResolution().x, pixels.x);
+  engine.graphics().setRenderScale(0.5f);
+  CHECK_NEAR(engine.graphics().renderScale(), 0.5f, 1e-6f);
+  CHECK_EQ(engine.graphics().renderResolution().x, static_cast<int>(std::lround(pixels.x * 0.5)));
+  engine.graphics().setRenderScale(100.0f);
+  CHECK_NEAR(engine.graphics().renderScale(), 2.0f, 1e-6f);
+  CHECK_EQ(engine.graphics().renderResolution().y, pixels.y * 2);
+  engine.graphics().setRenderScale(1.0f);
+  CHECK_EQ(engine.graphics().renderResolution().x, pixels.x);
 }
 
 TEST_CASE(window_placement_fallback) {

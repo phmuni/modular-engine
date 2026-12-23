@@ -604,7 +604,7 @@ TEST_CASE(particles_fade_out_in_fog) {
   fog.color = glm::vec3(0.0f);
   fog.start = 2.0f;
   fog.finish = 6.0f; // the particle is 8 away
-  engine.setFog(fog);
+  engine.graphics().setFog(fog);
   GameEntity fx = engine.create("Fx");
   ParticleEmitter &emitter = still(fx);
   emitter.size = 4.0f;
@@ -616,7 +616,7 @@ TEST_CASE(particles_fade_out_in_fog) {
     Fog thin = fog;
     thin.start = 20.0f;
     thin.finish = 40.0f;
-    game->setFog(thin);
+    game->graphics().setFog(thin);
   });
   look(engine, steps, dir + "/near.bmp", [](glm::vec3 color) { CHECK(color.r > 240.0f); });
 }

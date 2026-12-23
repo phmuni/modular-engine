@@ -122,34 +122,34 @@ TEST_CASE(dynamic_resolution_follows_the_target) {
 }
 
 TEST_CASE(dynamic_resolution_engine_settings) {
-  CHECK(!engine.dynamicResolution().enabled); // off by default
+  CHECK(!engine.graphics().dynamicResolution().enabled); // off by default
   DynamicResolutionSettings settings;
   settings.enabled = true;
   settings.targetFps = 5000.0f;
   settings.minScale = 0.1f;
-  engine.setDynamicResolution(settings);
-  CHECK_NEAR(engine.dynamicResolution().targetFps, 240.0f, 1e-6f);
-  CHECK_NEAR(engine.dynamicResolution().minScale, 0.5f, 1e-6f);
+  engine.graphics().setDynamicResolution(settings);
+  CHECK_NEAR(engine.graphics().dynamicResolution().targetFps, 240.0f, 1e-6f);
+  CHECK_NEAR(engine.graphics().dynamicResolution().minScale, 0.5f, 1e-6f);
   settings.targetFps = settings.minScale = std::numeric_limits<float>::quiet_NaN();
-  engine.setDynamicResolution(settings);
-  CHECK_NEAR(engine.dynamicResolution().targetFps, 60.0f, 1e-6f);
-  CHECK(std::isfinite(engine.dynamicResolution().minScale));
+  engine.graphics().setDynamicResolution(settings);
+  CHECK_NEAR(engine.graphics().dynamicResolution().targetFps, 60.0f, 1e-6f);
+  CHECK(std::isfinite(engine.graphics().dynamicResolution().minScale));
 
   // This run is deterministic: however slow the GPU is, it draws at the render scale
   settings.targetFps = 240.0f;
-  engine.setDynamicResolution(settings);
+  engine.graphics().setDynamicResolution(settings);
   steps.step(60, [&engine]() {
-    CHECK_NEAR(engine.currentRenderScale(), 1.0f, 1e-6f);
+    CHECK_NEAR(engine.graphics().currentRenderScale(), 1.0f, 1e-6f);
     Renderer &renderer = engine.getSystemManager().getSystem<RenderSystem>().getRenderer();
-    const glm::ivec2 full = engine.renderResolution();
+    const glm::ivec2 full = engine.graphics().renderResolution();
     renderer.setDrawScale(0.5f); // what it would do
-    CHECK_NEAR(engine.currentRenderScale(), 0.5f, 1e-6f);
-    CHECK_NEAR(engine.renderScale(), 1.0f, 1e-6f); // the player's own stays
-    CHECK_EQ(engine.renderResolution().x, (full.x + 1) / 2);
+    CHECK_NEAR(engine.graphics().currentRenderScale(), 0.5f, 1e-6f);
+    CHECK_NEAR(engine.graphics().renderScale(), 1.0f, 1e-6f); // the player's own stays
+    CHECK_EQ(engine.graphics().renderResolution().x, (full.x + 1) / 2);
     renderer.setDrawScale(1.5f);
-    CHECK_NEAR(engine.currentRenderScale(), 1.0f, 1e-6f); // never above it
+    CHECK_NEAR(engine.graphics().currentRenderScale(), 1.0f, 1e-6f); // never above it
     renderer.setDrawScale(0.5f);
-    engine.setDynamicResolution(DynamicResolutionSettings{});
-    CHECK_NEAR(engine.currentRenderScale(), 1.0f, 1e-6f); // off: back to it
+    engine.graphics().setDynamicResolution(DynamicResolutionSettings{});
+    CHECK_NEAR(engine.graphics().currentRenderScale(), 1.0f, 1e-6f); // off: back to it
   });
 }

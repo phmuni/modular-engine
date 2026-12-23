@@ -111,17 +111,17 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
   // What the scene looks like and what it costs: resolution, antialiasing, detail and lighting
   if (ImGui::CollapsingHeader("Rendering")) {
     // The 3D scene only: these panels stay at the screen's own resolution
-    int renderPercent = static_cast<int>(std::lround(engine.renderScale() * 100.0f));
+    int renderPercent = static_cast<int>(std::lround(engine.graphics().renderScale() * 100.0f));
     if (ImGui::SliderInt("Render scale", &renderPercent, static_cast<int>(Renderer::kMinRenderScale * 100.0f),
                          static_cast<int>(Renderer::kMaxRenderScale * 100.0f), "%d%%"))
-      engine.setRenderScale(static_cast<float>(renderPercent) / 100.0f);
+      engine.graphics().setRenderScale(static_cast<float>(renderPercent) / 100.0f);
     if (ImGui::IsItemHovered()) {
-      const glm::ivec2 scene = engine.renderResolution();
+      const glm::ivec2 scene = engine.graphics().renderResolution();
       ImGui::SetTooltip("Resolution the scene is drawn at, as a share of the screen's pixels (now %d x %d): below "
                         "100%% is faster, above sharper. The panels are not affected.",
                         scene.x, scene.y);
     }
-    DynamicResolutionSettings dynamic = engine.dynamicResolution();
+    DynamicResolutionSettings dynamic = engine.graphics().dynamicResolution();
     bool dynamicChanged = ImGui::Checkbox("Dynamic resolution", &dynamic.enabled);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip(
@@ -134,73 +134,73 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
         dynamic.minScale = static_cast<float>(lowest) / 100.0f;
         dynamicChanged = true;
       }
-      ImGui::TextDisabled("Drawn at %.0f%% now", engine.currentRenderScale() * 100.0f);
+      ImGui::TextDisabled("Drawn at %.0f%% now", engine.graphics().currentRenderScale() * 100.0f);
     }
     if (dynamicChanged)
-      engine.setDynamicResolution(dynamic);
+      engine.graphics().setDynamicResolution(dynamic);
     // Antialiasing and upscaling (graphicsSettings.h)
     {
       static const char *const kMsaaNames[] = {"Off", "2x", "4x", "8x"};
-      const int samples = engine.msaa();
+      const int samples = engine.graphics().msaa();
       int msaaIndex = samples >= 8 ? 3 : samples >= 4 ? 2 : samples >= 2 ? 1 : 0;
       if (ImGui::Combo("MSAA", &msaaIndex, kMsaaNames, 4))
-        engine.setMsaa(msaaIndex == 0 ? 0 : 1 << msaaIndex);
+        engine.graphics().setMsaa(msaaIndex == 0 ? 0 : 1 << msaaIndex);
       if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Multisampling of the 3D scene (the GPU's maximum caps it). Also smooths the edges of "
                           "cut-out materials.");
-      bool fxaa = engine.fxaa();
+      bool fxaa = engine.graphics().fxaa();
       if (ImGui::Checkbox("FXAA", &fxaa))
-        engine.setFxaa(fxaa);
+        engine.graphics().setFxaa(fxaa);
       if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Post filter on the tone mapped image; softens remaining jagged edges");
-      bool taa = engine.taa();
+      bool taa = engine.graphics().taa();
       if (ImGui::Checkbox("TAA", &taa))
-        engine.setTaa(taa);
+        engine.graphics().setTaa(taa);
       if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Temporal antialiasing: smooths over several frames, so it also calms what shimmers, at the "
                           "cost of a little sharpness. Works with or without MSAA.");
       ImGui::BeginDisabled(!taa);
-      float taaSharpness = engine.taaSharpness();
+      float taaSharpness = engine.graphics().taaSharpness();
       if (ImGui::SliderFloat("TAA sharpness", &taaSharpness, 0.0f, 1.0f, "%.2f"))
-        engine.setTaaSharpness(taaSharpness);
+        engine.graphics().setTaaSharpness(taaSharpness);
       ImGui::EndDisabled();
       if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ImGui::SetTooltip("How much what TAA softens is sharpened back. Also sharpens what TAAU upscales.");
       // With TAA on, TAAU does the upscaling and FSR is skipped (see PostProcess), so its controls do nothing
       ImGui::BeginDisabled(taa);
-      bool fsr = engine.fsr();
+      bool fsr = engine.graphics().fsr();
       if (ImGui::Checkbox("FSR 1.0", &fsr))
-        engine.setFsr(fsr);
+        engine.graphics().setFsr(fsr);
       ImGui::EndDisabled();
       if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ImGui::SetTooltip(
             taa ? "Not used while TAA is on: TAAU upscales the scene instead"
                 : "AMD FidelityFX Super Resolution 1.0: upscales the scene when Render scale is below 100%%");
       ImGui::BeginDisabled(taa || !fsr);
-      float sharpness = engine.fsrSharpness();
+      float sharpness = engine.graphics().fsrSharpness();
       if (ImGui::SliderFloat("FSR 1.0 sharpness", &sharpness, kMinFsrSharpness, kMaxFsrSharpness, "%.2f stops"))
-        engine.setFsrSharpness(sharpness);
+        engine.graphics().setFsrSharpness(sharpness);
       ImGui::EndDisabled();
       if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ImGui::SetTooltip("RCAS sharpening: 0 is the sharpest, each stop halves it (AMD's default is 0.2)");
     }
     // Levels of detail (Model > Level of detail): how soon far models take their simplified versions
-    float lodBias = engine.lodBias();
+    float lodBias = engine.graphics().lodBias();
     if (ImGui::SliderFloat("LOD bias", &lodBias, 0.0f, 4.0f, lodBias <= 0.0f ? "off" : "%.2f"))
-      engine.setLodBias(lodBias);
+      engine.graphics().setLodBias(lodBias);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Models far enough that a simplified version differs by under a pixel times this are drawn "
                         "with it. 1 is about a pixel; higher takes coarser versions sooner, 0 turns them off.");
-    bool impostors = engine.impostors();
+    bool impostors = engine.graphics().impostors();
     if (ImGui::Checkbox("Impostors", &impostors))
-      engine.setImpostors(impostors);
+      engine.graphics().setImpostors(impostors);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Detailed models far away are drawn as flat pictures of themselves. See Model > Impostor.\n"
                         "%d drawn this way now, %d kinds of model with pictures.",
                         renderSystem.impostorCount(), renderSystem.impostorAtlases());
-    bool occlusion = engine.occlusionCulling();
+    bool occlusion = engine.graphics().occlusionCulling();
     if (ImGui::Checkbox("Occlusion culling", &occlusion))
-      engine.setOcclusionCulling(occlusion);
+      engine.graphics().setOcclusionCulling(occlusion);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Models fully hidden behind large opaque ones (walls, floors) are not drawn. The picture is "
                         "the same; shadows are not affected. See Model > Occluder / Occludable.");
@@ -208,14 +208,14 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     toggleCheckbox("Gamma-correct lighting", Toggle::GammaCorrect, "Lights in linear space; off is the old look");
     toggleCheckbox("Bloom", Toggle::Bloom, "Glow around light brighter than white (emission, highlights)");
     // Ambient occlusion (the scene's radius and intensity are the Skybox's: this edits those when there is one)
-    bool ssaoOn = engine.ssao();
+    bool ssaoOn = engine.graphics().ssao();
     if (ImGui::Checkbox("Ambient occlusion", &ssaoOn))
-      engine.setSsao(ssaoOn);
+      engine.graphics().setSsao(ssaoOn);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Contact shadows in the ambient light, where objects meet and in creases. Direct lights and "
                         "emission are not affected.");
     if (ssaoOn) {
-      SsaoSettings ssao = engine.ssaoSettings();
+      SsaoSettings ssao = engine.graphics().ssaoSettings();
       bool changed = false;
       int quality = static_cast<int>(ssao.quality);
       if (ImGui::Combo("Quality##ssao", &quality, "Low\0Medium\0High\0")) {
@@ -234,16 +234,16 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
                                   SsaoSettings::kMaxRadius, "%.2f");
       changed |= ImGui::DragFloat("Intensity##ssao", &ssao.intensity, 0.01f, 0.0f, SsaoSettings::kMaxIntensity, "%.2f");
       if (changed)
-        engine.setSsaoSettings(ssao);
+        engine.graphics().setSsaoSettings(ssao);
     }
-    bool ssrOn = engine.ssr();
+    bool ssrOn = engine.graphics().ssr();
     if (ImGui::Checkbox("Screen-space reflections", &ssrOn))
-      engine.setSsr(ssrOn);
+      engine.graphics().setSsr(ssrOn);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Reflects what is on the screen in glossy opaque surfaces (wet floors, polished metal) instead "
                         "of only the sky and baked probes.");
     if (ssrOn) {
-      SsrSettings ssr = engine.ssrSettings();
+      SsrSettings ssr = engine.graphics().ssrSettings();
       bool changed = false;
       int quality = static_cast<int>(ssr.quality);
       if (ImGui::Combo("Quality##ssr", &quality, "Low\0Medium\0High\0")) {
@@ -259,11 +259,11 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
                                   SsrSettings::kMaxMaxRoughness, "%.2f");
       changed |= ImGui::DragFloat("Intensity##ssr", &ssr.intensity, 0.01f, 0.0f, SsrSettings::kMaxIntensity, "%.2f");
       if (changed)
-        engine.setSsrSettings(ssr);
+        engine.graphics().setSsrSettings(ssr);
     }
-    int fogQuality = static_cast<int>(engine.volumetricFogQuality());
+    int fogQuality = static_cast<int>(engine.graphics().volumetricFogQuality());
     if (ImGui::Combo("Volumetric fog", &fogQuality, "Off\0Low\0Medium\0High\0"))
-      engine.setVolumetricFogQuality(static_cast<VolumetricFogQuality>(fogQuality));
+      engine.graphics().setVolumetricFogQuality(static_cast<VolumetricFogQuality>(fogQuality));
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip(
           "How finely fog that the lights show in is drawn, in scenes that have it (Skybox > Volumetric fog)");
@@ -302,12 +302,12 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("The box of each area of the world being streamed (streaming.start), by state: grey unloaded, "
                         "yellow loading, green loaded, orange unloading");
-    if (engine.ssao()) {
+    if (engine.graphics().ssao()) {
       bool debugView = engine.ssaoDebugView();
       if (ImGui::Checkbox("Show AO only##ssao", &debugView))
         engine.setSsaoDebugView(debugView);
     }
-    if (engine.ssr()) {
+    if (engine.graphics().ssr()) {
       bool ssrDebug = engine.ssrDebugView();
       if (ImGui::Checkbox("Show SSR##ssr", &ssrDebug))
         engine.setSsrDebugView(ssrDebug);

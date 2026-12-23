@@ -31,6 +31,7 @@ FACADES = {
     "GameTween": ("src/engine/gameTween.h", "tween"),
     "PlayerSettings": ("src/engine/playerSettings.h", "settings"),
     "Engine": ("src/engine/engine.h", "engine"),
+    "GameGraphics": ("src/engine/gameGraphics.h", "engine"),
 }
 
 # Classes named Game... that are not facades of the game API
@@ -41,6 +42,8 @@ ALIASES = {
     ("GameEntity", "hasScript"): "script",  # Lua's `script` is the entity itself or nil, a different type
     ("GameEntity", "stopLookAt"): "lookAt",  # entity:lookAt(nil)
     ("PlayerSettings", "resetAll"): "reset",  # settings.reset() with no name resets all of them
+    ("GameGraphics", "ambientColor"): "ambient",
+    ("GameGraphics", "ambientIntensity"): "ambient",
 }
 
 # Engine methods bound under another name or in another Lua table: method -> "table.name" (Entity.name for a method
@@ -145,8 +148,6 @@ ENGINE_ALIASES = {
     "setStreamingFocus": "streaming.setFocus",
     "streamingAreas": "streaming.areas",
     "streamingError": "streaming.error",
-    "ambientColor": "ambient",
-    "ambientIntensity": "ambient",
 }
 
 # Not bound on purpose: (class, method) -> why
@@ -165,6 +166,7 @@ C_PLUS_PLUS_ONLY = {
     ("GameUI", "onMenuAction"): "C++ callback; Lua scripts define onMenuAction(menu, name) in the game script",
     ("PlayerSettings", "captureDefaults"): "the engine calls it once at start-up (Engine::run)",
     ("PlayerSettings", "applySaved"): "the engine calls it at start-up and when the game names itself",
+    ("GameGraphics", "configure"): "the Lua runner applies project.json's graphics; scripts use setMsaa, setFxaa, setFsr and setFsrSharpness",
 }
 
 # Engine methods that stay C++ only: method -> why. Anything else public on Engine must be bound (or aliased above).
@@ -199,7 +201,6 @@ ENGINE_C_PLUS_PLUS_ONLY = {
     "run": "lifecycle (the Lua runner starts the loop)",
     "setGameName": "the Lua runner sets it from project.json's name",
     "configureWindow": "the Lua runner applies project.json's window; scripts use setWindowSize and setFullscreen",
-    "configureGraphics": "the Lua runner applies project.json's graphics; scripts use setMsaa, setFxaa, setFsr and setFsrSharpness",
     "setDeterministic": "set before start-up, for tests (--deterministic)",
     "runBenchmark": "command line (--benchmark)",
     "parseCommandLine": "the game's main() reads the command line",
@@ -222,6 +223,7 @@ ENGINE_C_PLUS_PLUS_ONLY = {
     "camera": "accessor; the Lua camera table",
     "time": "accessor; the Lua time table",
     "tween": "accessor; the Lua tween table",
+    "graphics": "accessor; functions of the Lua engine table",
     "physics": "accessor; the Lua physics table",
     "navigation": "accessor; the Lua nav table",
     "input": "accessor; the Lua input table",

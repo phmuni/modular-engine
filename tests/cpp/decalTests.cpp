@@ -72,7 +72,7 @@ void see(Engine &engine, testing::Steps &steps, const std::string &name, const s
 // A gray floor under a light, seen from above
 void floorScene(Engine &engine) {
   engine.setWindowSize(320, 200);
-  engine.setSsao(false);
+  engine.graphics().setSsao(false);
   engine.setToggle(Toggle::Shadows, false);
   sceneBox(engine, "Floor", Desc("box").at(0, -0.5f, 0).size(10, 1, 10).color(0.6f, 0.6f, 0.6f));
   engine.entities()
@@ -304,8 +304,8 @@ TEST_CASE(decals_bad_values_and_materials_that_change) {
 
 TEST_CASE(decals_past_the_most_there_can_be_make_room) {
   floorScene(engine);
-  CHECK_EQ(engine.maxDecals(), 256);
-  engine.setMaxDecals(3);
+  CHECK_EQ(engine.graphics().maxDecals(), 256);
+  engine.graphics().setMaxDecals(3);
   std::vector<int> ids;
   for (int i = 0; i < 5; ++i)
     ids.push_back(engine.addDecal(at(glm::vec3(i * 0.5f, 0, 0))));
@@ -314,15 +314,15 @@ TEST_CASE(decals_past_the_most_there_can_be_make_room) {
   CHECK(engine.removeDecal(ids[4]));
   CHECK(!engine.removeDecal(ids[4]));
   CHECK_EQ(engine.decalCount(), 2);
-  engine.setMaxDecals(1);
+  engine.graphics().setMaxDecals(1);
   CHECK_EQ(engine.decalCount(), 1);
   CHECK(engine.removeDecal(ids[3]));
-  engine.setMaxDecals(0);
+  engine.graphics().setMaxDecals(0);
   CHECK_EQ(engine.addDecal(at(glm::vec3(0.0f))), 0);
-  engine.setMaxDecals(-5);
-  CHECK_EQ(engine.maxDecals(), 0);
-  engine.setMaxDecals(1 << 30);
-  CHECK_EQ(engine.maxDecals(), 1024);
+  engine.graphics().setMaxDecals(-5);
+  CHECK_EQ(engine.graphics().maxDecals(), 0);
+  engine.graphics().setMaxDecals(1 << 30);
+  CHECK_EQ(engine.graphics().maxDecals(), 1024);
 }
 
 TEST_CASE(decals_end_in_time_and_with_what_they_are_on) {

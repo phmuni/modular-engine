@@ -8,7 +8,7 @@
 // optional (see Engine::configureWindow), and an optional "graphics": { "msaa": 2, "fxaa": false, "fsr": false,
 // "fsrSharpness": 0.2, "dynamicResolution": false, "targetFps": 60, "minRenderScale": 0.6, "ssao": true,
 // "ssaoQuality": "medium", "ssaoMethod": "ssao" (or "gtao"), "taa": false, "taaSharpness": 0.5, "volumetricFog":
-// "medium" } the antialiasing, upscaling, dynamic resolution (see Engine::configureGraphics) and ambient occlusion
+// "medium" } the antialiasing, upscaling, dynamic resolution (see GameGraphics::configure) and ambient occlusion
 // ("low", "medium" or "high"); what the player picked (PlayerSettings, kept in the save data) wins. The scene loads
 // first, then the game script runs (onStart, then onUpdate every frame), and the entities' own scripts come with the
 // scene. The editor (F2), Play and Stop work as in any game, unless "developerTools": false, which the launcher's
@@ -164,27 +164,27 @@ int main(int argc, char **argv) {
   const Engine::CommandLine commandLine = Engine::parseCommandLine(argc, argv);
 
   Engine engine;
-  engine.configureGraphics(project.graphics); // MSAA decides the scene's targets: set before initialize()
-  engine.configureWindow(project.window);     // before initialize(): the window is created at its size
+  engine.graphics().configure(project.graphics); // MSAA decides the scene's targets: set before initialize()
+  engine.configureWindow(project.window);        // before initialize(): the window is created at its size
   if (!engine.initialize())
     return 1;
   engine.applyCommandLine(commandLine);
   // The game's defaults, before Engine::run applies the player's saved choices over them (and before setup)
   engine.setGameName(project.name); // where the save data is kept
   if (project.ssao)
-    engine.setSsao(*project.ssao);
+    engine.graphics().setSsao(*project.ssao);
   if (project.ssaoQuality) {
-    SsaoSettings settings = engine.ssaoSettings();
+    SsaoSettings settings = engine.graphics().ssaoSettings();
     settings.quality = *project.ssaoQuality;
-    engine.setSsaoSettings(settings);
+    engine.graphics().setSsaoSettings(settings);
   }
   if (project.aoMethod) {
-    SsaoSettings settings = engine.ssaoSettings();
+    SsaoSettings settings = engine.graphics().ssaoSettings();
     settings.method = *project.aoMethod;
-    engine.setSsaoSettings(settings);
+    engine.graphics().setSsaoSettings(settings);
   }
   if (project.fogQuality)
-    engine.setVolumetricFogQuality(*project.fogQuality);
+    engine.graphics().setVolumetricFogQuality(*project.fogQuality);
   LuaGame game(project);
   engine.run(game);
   return 0;

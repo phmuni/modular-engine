@@ -388,7 +388,7 @@ TEST_CASE(terrain_physics) {
 // Painted, lit from where the sun is, with a hill that throws a shadow; picked with the mouse's ray
 TEST_CASE(terrain_is_drawn) {
   engine.setWindowSize(640, 360);
-  engine.setSsao(false);
+  engine.graphics().setSsao(false);
   const Entity entity = engine.createTerrain("Ground", glm::vec3(0.0f), 200.0f, 80.0f, 129);
   Terrain &terrain = ground(engine, entity);
   terrain.layers[0].color = glm::vec3(0.2f, 0.7f, 0.2f);
@@ -430,7 +430,7 @@ TEST_CASE(terrain_is_drawn) {
 
 // Seen from far up, the same ground takes far fewer triangles; and none when it is behind
 TEST_CASE(terrain_detail_goes_with_the_distance) {
-  engine.setSsao(false);
+  engine.graphics().setSsao(false);
   engine.setToggle(Toggle::Shadows, false);
   const Entity entity = engine.createTerrain("Ground", glm::vec3(0.0f), 1024.0f, 80.0f, 1025);
   addHill(ground(engine, entity), 30.0f);

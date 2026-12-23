@@ -410,7 +410,7 @@ TEST_CASE(area_sun_casts_shadows_in_a_scene_without_a_sun) {
   engine.loadScene(mainFile);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "main scene loaded", 300);
   steps.step(0, [&engine, mainFile, makeWorld] {
-    engine.setSkyColor(glm::vec3(0.0f));
+    engine.graphics().setSkyColor(glm::vec3(0.0f));
     engine.create("Floor", Desc("box").at(0.0f, 0.0f, -10.0f).size(40.0f, 0.5f, 40.0f));
     // Roof covers the left half (x < 0) of the floor
     engine.create("Roof", Desc("box").at(-10.0f, 6.0f, -10.0f).size(20.0f, 0.5f, 40.0f));
@@ -465,7 +465,7 @@ TEST_CASE(area_sun_lights_a_scene_with_no_lights) {
   engine.loadScene(mainFile);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "main scene loaded", 300);
   steps.step(0, [&engine, mainFile, makeWorld] {
-    engine.setSkyColor(glm::vec3(0.0f));
+    engine.graphics().setSkyColor(glm::vec3(0.0f));
     engine.create("Floor", Desc("box").at(0.0f, 0.0f, -10.0f).size(40.0f, 0.5f, 40.0f));
     engine.camera().lookAt(glm::vec3(0.0f, 5.0f, 6.0f), glm::vec3(0.0f, 0.0f, -10.0f));
     CHECK(engine.setSceneWorld(mainFile, makeWorld(glm::vec3(-30.0f, -5.0f, -30.0f), glm::vec3(30.0f, 20.0f, 30.0f))));
@@ -513,7 +513,7 @@ TEST_CASE(area_sun_fades_in_over_the_no_lights_ambient) {
   engine.loadScene(mainFile);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "main scene loaded", 300);
   steps.step(0, [&engine, mainFile, makeWorld] {
-    engine.setSkyColor(glm::vec3(0.0f));
+    engine.graphics().setSkyColor(glm::vec3(0.0f));
     engine.create("Floor", Desc("box").at(0.0f, 0.0f, -10.0f).size(40.0f, 0.5f, 40.0f));
     engine.camera().lookAt(glm::vec3(0.0f, 5.0f, 6.0f), glm::vec3(0.0f, 0.0f, -10.0f));
     // The camera (the blend point) is 1.95 m from the box: inside the 2 m blend zone, at a weight near 0

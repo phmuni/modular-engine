@@ -1,4 +1,4 @@
-// Engine: the window, mouse capture, render scale and graphics settings.
+// Engine: the window, mouse capture, size and place.
 
 #include "engine/engine.h"
 
@@ -83,7 +83,7 @@ void Engine::configureWindow(const WindowConfig &requested) {
     if (sized)
       setWindowSize(config.width, config.height);
     setFullscreen(config.fullscreen);
-    setRenderScale(config.renderScale);
+    graphics().setRenderScale(config.renderScale);
     return;
   }
   m_windowConfig = config;
@@ -107,39 +107,7 @@ void Engine::setWindowSize(int width, int height) {
 
 glm::ivec2 Engine::windowSize() { return m_systemManager.getSystem<WindowSystem>().getWindowSize(); }
 std::vector<glm::ivec2> Engine::resolutions() { return m_systemManager.getSystem<WindowSystem>().getResolutions(); }
-void Engine::setRenderScale(float scale) {
-  m_systemManager.getSystem<RenderSystem>().getRenderer().setRenderScale(scale);
-}
-float Engine::renderScale() { return m_systemManager.getSystem<RenderSystem>().getRenderer().getRenderScale(); }
-float Engine::currentRenderScale() { return renderer().getDrawScale(); }
 
-void Engine::setDynamicResolution(const DynamicResolutionSettings &settings) {
-  const bool restart = settings.enabled != m_dynamicResolutionSettings.enabled;
-  m_dynamicResolutionSettings = settings.clamped();
-  if (!restart)
-    return;
-  renderer().setDrawScale(renderScale()); // on: it starts from the player's scale; off: back to it
-  m_dynamicResolution.reset(renderScale());
-}
-
-void Engine::updateDynamicResolution() {
-  // A deterministic run draws the same pixels every time
-  if (!m_dynamicResolutionSettings.enabled || m_deterministic)
-    return;
-  if (const auto frame = m_gpuFrameTimer.poll())
-    renderer().setDrawScale(
-        m_dynamicResolution.sample(frame->milliseconds, frame->tag, renderScale(), m_dynamicResolutionSettings));
-}
-
-glm::ivec2 Engine::renderResolution() {
-  const Renderer &renderer = m_systemManager.getSystem<RenderSystem>().getRenderer();
-  return {renderer.getRenderWidth(), renderer.getRenderHeight()};
-}
-Renderer &Engine::renderer() { return m_systemManager.getSystem<RenderSystem>().getRenderer(); }
-void Engine::setMsaa(int samples) { renderer().setMsaa(samples); }
-int Engine::msaa() { return renderer().getMsaa(); }
-void Engine::setFxaa(bool enabled) { renderer().setFxaa(enabled); }
-bool Engine::fxaa() { return renderer().getFxaa(); }
 int Engine::addDecal(const DecalOptions &options) {
   return m_systemManager.getSystem<RenderSystem>().decals().add(
       options, m_componentManager, m_systemManager.getSystem<ResourceSystem>(), m_time.elapsed());
@@ -147,85 +115,10 @@ int Engine::addDecal(const DecalOptions &options) {
 bool Engine::removeDecal(int id) { return m_systemManager.getSystem<RenderSystem>().decals().remove(id); }
 void Engine::clearDecals() { m_systemManager.getSystem<RenderSystem>().decals().clear(); }
 int Engine::decalCount() { return m_systemManager.getSystem<RenderSystem>().decals().count(); }
-void Engine::setMaxDecals(int count) { m_systemManager.getSystem<RenderSystem>().decals().setMax(count); }
-int Engine::maxDecals() { return m_systemManager.getSystem<RenderSystem>().decals().max(); }
-void Engine::setTaa(bool enabled) { m_systemManager.getSystem<RenderSystem>().setTaaEnabled(enabled); }
-bool Engine::taa() { return m_systemManager.getSystem<RenderSystem>().taaEnabled(); }
-void Engine::setTaaSharpness(float amount) { m_systemManager.getSystem<RenderSystem>().setTaaSharpness(amount); }
-float Engine::taaSharpness() { return m_systemManager.getSystem<RenderSystem>().taaSharpness(); }
-void Engine::setVolumetricFogQuality(VolumetricFogQuality quality) {
-  m_systemManager.getSystem<RenderSystem>().setVolumetricFogQuality(quality);
-}
-VolumetricFogQuality Engine::volumetricFogQuality() {
-  return m_systemManager.getSystem<RenderSystem>().volumetricFogQuality();
-}
-void Engine::setFsr(bool enabled) { renderer().setFsr(enabled); }
-bool Engine::fsr() { return renderer().getFsr(); }
-void Engine::setFsrSharpness(float stops) { renderer().setFsrSharpness(stops); }
-float Engine::fsrSharpness() { return renderer().getFsrSharpness(); }
-void Engine::configureGraphics(const AntialiasingSettings &config) {
-  if (m_deterministic || s_deterministicRun)
-    return;
-  if (m_initialized) {
-    setMsaa(config.msaa);
-    setFxaa(config.fxaa);
-    setTaa(config.taa);
-    setTaaSharpness(config.taaSharpness);
-    setFsr(config.fsr);
-    setFsrSharpness(config.fsrSharpness);
-    setDynamicResolution(config.dynamicResolution);
-    return;
-  }
-  m_graphicsConfig = config;
-}
-void Engine::setSsao(bool enabled) { m_systemManager.getSystem<RenderSystem>().setSsaoEnabled(enabled); }
-bool Engine::ssao() { return m_systemManager.getSystem<RenderSystem>().ssaoEnabled(); }
-void Engine::setSsaoSettings(const SsaoSettings &settings) {
-  const SsaoSettings clamped = settings.clamped();
-  m_systemManager.getSystem<RenderSystem>().setSsaoSettings(clamped);
-  m_componentManager.forEachComponent<Skybox>([&](Entity entity, Skybox &skybox) {
-    if (has<Hidden>(entity))
-      return;
-    skybox.ssaoRadius = clamped.radius;
-    skybox.ssaoIntensity = clamped.intensity;
-  });
-}
-SsaoSettings Engine::ssaoSettings() {
-  SsaoSettings settings = m_systemManager.getSystem<RenderSystem>().ssaoSettings();
-  if (const Skybox *sky = findSceneSky()) {
-    settings.radius = sky->ssaoRadius;
-    settings.intensity = sky->ssaoIntensity;
-  }
-  return settings.clamped();
-}
-void Engine::setLodBias(float bias) { m_systemManager.getSystem<RenderSystem>().setLodBias(bias); }
-float Engine::lodBias() { return m_systemManager.getSystem<RenderSystem>().lodBias(); }
 void Engine::setSsaoDebugView(bool enabled) { m_systemManager.getSystem<RenderSystem>().setSsaoDebugView(enabled); }
 bool Engine::ssaoDebugView() { return m_systemManager.getSystem<RenderSystem>().ssaoDebugView(); }
-void Engine::setSsr(bool enabled) { m_systemManager.getSystem<RenderSystem>().setSsrEnabled(enabled); }
-bool Engine::ssr() { return m_systemManager.getSystem<RenderSystem>().ssrEnabled(); }
-bool Engine::ssrActive() {
-  const bool allowed = m_systemManager.getSystem<RenderSystem>().ssrEnabled();
-  if (const Skybox *sky = findSceneSky())
-    return allowed && sky->ssrEnabled;
-  return false; // a scene without a Skybox does not ask for SSR
-}
-void Engine::setSsrSettings(const SsrSettings &settings) {
-  m_systemManager.getSystem<RenderSystem>().setSsrSettings(settings.clamped());
-}
-SsrSettings Engine::ssrSettings() {
-  if (const Skybox *sky = findSceneSky())
-    return sky->ssr.clamped();
-  return m_systemManager.getSystem<RenderSystem>().ssrSettings().clamped();
-}
 void Engine::setSsrDebugView(bool enabled) { m_systemManager.getSystem<RenderSystem>().setSsrDebugView(enabled); }
 bool Engine::ssrDebugView() { return m_systemManager.getSystem<RenderSystem>().ssrDebugView(); }
-void Engine::setImpostors(bool enabled) { m_systemManager.getSystem<RenderSystem>().setImpostors(enabled); }
-bool Engine::impostors() { return m_systemManager.getSystem<RenderSystem>().impostorsEnabled(); }
-void Engine::setOcclusionCulling(bool enabled) {
-  m_systemManager.getSystem<RenderSystem>().setOcclusionCulling(enabled);
-}
-bool Engine::occlusionCulling() { return m_systemManager.getSystem<RenderSystem>().occlusionCulling(); }
 void Engine::setOcclusionDebugView(bool enabled) {
   m_systemManager.getSystem<RenderSystem>().setOcclusionDebugView(enabled);
 }

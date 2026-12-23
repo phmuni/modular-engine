@@ -46,7 +46,7 @@ void setUpCamera(Engine &engine, const glm::vec3 &from = glm::vec3(0.0f),
 
 void plainScene(Engine &engine) {
   setUpCamera(engine);
-  engine.setSsao(false);
+  engine.graphics().setSsao(false);
   engine.setToggle(Toggle::Shadows, false);
 }
 
@@ -217,8 +217,8 @@ TEST_CASE(occlusion_a_wall_hides_models_behind_it_from_the_camera_passes) {
     CHECK(!renderOf(engine).isOccluded(wall->id()));
     CHECK(!renderOf(engine).isOccluded(visibleSide->id()));
     *drawnWithOcclusion = statsOf(engine).meshesDrawn;
-    engine.setOcclusionCulling(false);
-    CHECK(!engine.occlusionCulling());
+    engine.graphics().setOcclusionCulling(false);
+    CHECK(!engine.graphics().occlusionCulling());
   });
 
   steps.step(2, [&engine, drawnWithOcclusion]() {
@@ -226,7 +226,7 @@ TEST_CASE(occlusion_a_wall_hides_models_behind_it_from_the_camera_passes) {
     CHECK_EQ(statsOf(engine).occlusionCulled, 0);
     // Turning it off draws the hidden box, the hidden glass and all parts of the knight
     CHECK(statsOf(engine).meshesDrawn >= *drawnWithOcclusion + 3);
-    engine.setOcclusionCulling(true);
+    engine.graphics().setOcclusionCulling(true);
     // Jumping the camera past the wall reveals what was behind it on the very next frame (no frame of lag)
     setUpCamera(engine, glm::vec3(0.0f, 0.0f, -6.0f), glm::vec3(0.0f, 0.0f, -12.0f));
   });
@@ -338,9 +338,9 @@ TEST_CASE(occlusion_hidden_models_still_cast_shadows_and_appear_in_probes) {
 
   steps.step(0, [&engine, wall, caster, probeEntity]() {
     setUpCamera(engine, glm::vec3(0.0f, 2.0f, 8.0f), glm::vec3(0.0f, 1.0f, 0.0f));
-    engine.setSsao(false);
-    engine.setSkyColor(glm::vec3(0.0f));
-    engine.setAmbient(glm::vec3(0.0f), 0.0f);
+    engine.graphics().setSsao(false);
+    engine.graphics().setSkyColor(glm::vec3(0.0f));
+    engine.graphics().setAmbient(glm::vec3(0.0f), 0.0f);
     // Straight down turned 45 degrees about Z: light travels along (+sin 45, -cos 45, 0), casting shadows toward +X
     engine.entities()
         .create("Sun")
@@ -378,7 +378,7 @@ TEST_CASE(occlusion_hidden_models_still_cast_shadows_and_appear_in_probes) {
   steps.step(2, [&engine, dir, caster, shotOn]() {
     *shotOn = readImage(dir + "/on.bmp");
     CHECK(renderOf(engine).isOccluded(caster->id()));
-    engine.setOcclusionCulling(false);
+    engine.graphics().setOcclusionCulling(false);
   });
 
   steps.step(2, [&engine, dir, shadowTrianglesOn]() {
@@ -430,7 +430,7 @@ TEST_CASE(occlusion_picture_is_the_same_on_and_off_in_the_dungeon) {
     CHECK(renderOf(engine).occlusionDebugTexture() != 0);
     CHECK_EQ(renderOf(engine).occlusionDebugSize().x, OcclusionBuffer::kLongSide);
     engine.setOcclusionDebugView(false);
-    engine.setOcclusionCulling(false);
+    engine.graphics().setOcclusionCulling(false);
   });
 
   steps.step(2, [&engine, dir, trianglesOn]() {
@@ -495,13 +495,13 @@ TEST_CASE(occlusion_modes_are_saved_in_scenes_only_when_changed_and_setting_work
     CHECK(!engine.get<Model>(engine.find("Unoccludable").id()).occludable);
 
     // Player setting
-    CHECK(engine.occlusionCulling());
+    CHECK(engine.graphics().occlusionCulling());
     CHECK(std::get<bool>(engine.settings().get("occlusionCulling")));
     CHECK(engine.settings().set("occlusionCulling", false));
-    CHECK(!engine.occlusionCulling());
+    CHECK(!engine.graphics().occlusionCulling());
     CHECK(!std::get<bool>(engine.settings().get("occlusionCulling")));
     CHECK_EQ(engine.settings().label("occlusionCulling"), std::string("Off"));
     engine.settings().reset("occlusionCulling");
-    CHECK(engine.occlusionCulling());
+    CHECK(engine.graphics().occlusionCulling());
   });
 }

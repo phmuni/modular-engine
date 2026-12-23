@@ -30,8 +30,8 @@ void look(Engine &engine, const glm::vec3 &from) {
 // A white ball on black, with nothing but ambient light: every pixel between the two is an edge
 GameEntity ballScene(Engine &engine) {
   engine.setWindowSize(640, 360);
-  engine.setMsaa(0);
-  engine.setSsao(false);
+  engine.graphics().setMsaa(0);
+  engine.graphics().setSsao(false);
   engine.setToggle(Toggle::Shadows, false);
   engine.setToggle(Toggle::Bloom, false);
   look(engine, glm::vec3(0.0f));
@@ -87,12 +87,12 @@ TEST_CASE(taa_smooths_edges_and_goes_with_what_the_camera_follows) {
   auto ball = std::make_shared<GameEntity>();
   auto still = std::make_shared<int>(0);
   const std::string dir = testing::tempDir("taa_edges");
-  CHECK(!engine.taa());
+  CHECK(!engine.graphics().taa());
   steps.step(0, [&engine, ball]() { *ball = ballScene(engine); });
   steps.step(5, [&engine, dir]() { engine.captureScreenshot(dir + "/off.bmp"); });
   steps.step(2, [&engine]() {
-    engine.setTaa(true);
-    CHECK(engine.taa());
+    engine.graphics().setTaa(true);
+    CHECK(engine.graphics().taa());
   });
   steps.step(24, [&engine, dir]() { engine.captureScreenshot(dir + "/on.bmp"); });
   steps.step(2, [&engine, dir, still]() {
@@ -127,21 +127,21 @@ TEST_CASE(taa_sharpness) {
   steps.step(0, [&engine]() {
     ballScene(engine);
     // Neither black nor white, which nothing is sharpened past
-    engine.setSkyColor(glm::vec3(0.4f));
-    engine.setAmbient(glm::vec3(1.0f), 0.3f);
+    engine.graphics().setSkyColor(glm::vec3(0.4f));
+    engine.graphics().setAmbient(glm::vec3(1.0f), 0.3f);
     engine.get<Skybox>(engine.find("Sky").id()).environmentIntensity = 0.0f;
-    engine.setTaaSharpness(0.0f);
+    engine.graphics().setTaaSharpness(0.0f);
   });
   steps.step(5, shot("off_soft"));
-  steps.step(2, [&engine]() { engine.setTaaSharpness(1.0f); });
+  steps.step(2, [&engine]() { engine.graphics().setTaaSharpness(1.0f); });
   steps.step(3, shot("off_sharp"));
-  steps.step(2, [&engine]() { engine.setTaa(true); });
+  steps.step(2, [&engine]() { engine.graphics().setTaa(true); });
   steps.step(24, shot("sharp"));
-  steps.step(2, [&engine]() { engine.setFxaa(true); });
+  steps.step(2, [&engine]() { engine.graphics().setFxaa(true); });
   steps.step(8, shot("fxaa_sharp"));
-  steps.step(2, [&engine]() { engine.setTaaSharpness(0.0f); });
+  steps.step(2, [&engine]() { engine.graphics().setTaaSharpness(0.0f); });
   steps.step(8, shot("fxaa_soft"));
-  steps.step(2, [&engine]() { engine.setFxaa(false); });
+  steps.step(2, [&engine]() { engine.graphics().setFxaa(false); });
   steps.step(8, shot("soft"));
   steps.step(2, [dir]() {
     auto edges = [dir](const std::string &name) { return steepness(readPicture(dir + "/" + name + ".bmp")); };
@@ -160,7 +160,7 @@ TEST_CASE(taa_leaves_no_trail) {
   steps.step(0, [&engine, ball]() { *ball = ballScene(engine); });
   steps.step(4, []() {});
   for (const bool on : {false, true}) {
-    steps.step(1, [&engine, on]() { engine.setTaa(on); });
+    steps.step(1, [&engine, on]() { engine.graphics().setTaa(on); });
     // Across the picture, then at once to another place
     for (int i = 0; i < 20; ++i)
       steps.step(1, [&engine, ball, i, on, dir]() {
@@ -188,7 +188,7 @@ TEST_CASE(taa_leaves_no_trail) {
 TEST_CASE(taa_knows_animated_models_move) {
   steps.step(0, [&engine]() {
     ballScene(engine);
-    engine.setTaa(true);
+    engine.graphics().setTaa(true);
     engine.create("Knight", Desc("models/knight/knight.glb").at(0, -1, -5));
   });
   steps.step(10, [&engine]() {
@@ -200,30 +200,30 @@ TEST_CASE(taa_knows_animated_models_move) {
 TEST_CASE(taa_with_the_other_options) {
   steps.step(0, [&engine]() {
     ballScene(engine);
-    engine.setTaa(true);
+    engine.graphics().setTaa(true);
   });
   int wait = 2;
   for (const int samples : {2, 4, 0}) {
     steps.step(wait, [&engine, samples]() {
-      engine.setMsaa(samples);
-      engine.setFxaa(samples == 4);
-      engine.setSsao(samples != 0);
-      engine.setFsr(samples == 2);
-      engine.setRenderScale(samples == 2 ? 0.6f : 1.0f);
+      engine.graphics().setMsaa(samples);
+      engine.graphics().setFxaa(samples == 4);
+      engine.graphics().setSsao(samples != 0);
+      engine.graphics().setFsr(samples == 2);
+      engine.graphics().setRenderScale(samples == 2 ? 0.6f : 1.0f);
     });
     wait = 3;
   }
   steps.step(3, [&engine]() {
-    engine.setTaa(false);
-    CHECK(!engine.taa());
+    engine.graphics().setTaa(false);
+    CHECK(!engine.graphics().taa());
   });
-  steps.step(2, [&engine]() { engine.setTaa(true); });
+  steps.step(2, [&engine]() { engine.graphics().setTaa(true); });
   steps.step(3, [&engine]() {
     engine.setToggle(Toggle::Wireframe, true);
     engine.setToggle(Toggle::GammaCorrect, false);
   });
   steps.step(3, [&engine]() {
-    CHECK(engine.taa());
+    CHECK(engine.graphics().taa());
     CHECK_EQ(int(glGetError()), int(GL_NO_ERROR));
   });
 }
@@ -263,12 +263,12 @@ TEST_CASE(taa_follows_what_vertex_moves) {
   writeShaderFile(file, kSlideVertexShader);
   steps.step(0, [&engine, file]() {
     engine.setWindowSize(640, 360);
-    engine.setMsaa(0);
-    engine.setSsao(false);
+    engine.graphics().setMsaa(0);
+    engine.graphics().setSsao(false);
     engine.setToggle(Toggle::Shadows, false);
     engine.setToggle(Toggle::Bloom, false);
     look(engine, glm::vec3(0.0f));
-    engine.setTaa(true);
+    engine.graphics().setTaa(true);
     GameEntity quad = engine.create("Quad", Desc("box").at(0, 0, -8).size(1.0f, 1.0f, 0.1f));
     quad.setShader(file);
   });
@@ -286,8 +286,8 @@ TEST_CASE(taa_vertex_motion_leaves_no_trail) {
   writeShaderFile(file, kSlideVertexShader);
   steps.step(0, [&engine, file]() {
     engine.setWindowSize(640, 360);
-    engine.setMsaa(0);
-    engine.setSsao(false);
+    engine.graphics().setMsaa(0);
+    engine.graphics().setSsao(false);
     engine.setToggle(Toggle::Shadows, false);
     engine.setToggle(Toggle::Bloom, false);
     look(engine, glm::vec3(0.0f));
@@ -296,7 +296,7 @@ TEST_CASE(taa_vertex_motion_leaves_no_trail) {
   });
   // Capture at frame 20 with TAA off, then turn TAA on and capture 60 frames (one full 1s period) later
   steps.step(20, [&engine, dir]() { engine.captureScreenshot(dir + "/off.bmp"); });
-  steps.step(1, [&engine]() { engine.setTaa(true); });
+  steps.step(1, [&engine]() { engine.graphics().setTaa(true); });
   steps.step(59, [&engine, dir]() { engine.captureScreenshot(dir + "/on.bmp"); });
   steps.step(2, [dir]() {
     const Picture off = readPicture(dir + "/off.bmp"), on = readPicture(dir + "/on.bmp");
@@ -312,12 +312,12 @@ TEST_CASE(taa_vertex_motion_compile_failure_falls_back) {
   writeShaderFile(file, kLitOnlyVertexShader);
   steps.step(0, [&engine, file]() {
     engine.setWindowSize(640, 360);
-    engine.setMsaa(0);
-    engine.setSsao(false);
+    engine.graphics().setMsaa(0);
+    engine.graphics().setSsao(false);
     engine.setToggle(Toggle::Shadows, false);
     engine.setToggle(Toggle::Bloom, false);
     look(engine, glm::vec3(0.0f));
-    engine.setTaa(true);
+    engine.graphics().setTaa(true);
     GameEntity quad = engine.create("Quad", Desc("box").at(0, 0, -8).size(1.5f, 1.5f, 0.1f));
     quad.setShader(file);
   });
@@ -352,17 +352,17 @@ TEST_CASE(taa_uncovered_background_has_no_ghost) {
   auto ball = std::make_shared<GameEntity>();
   steps.step(0, [&engine, ball, wallShader]() {
     engine.setWindowSize(640, 360);
-    engine.setMsaa(0);
-    engine.setSsao(false);
+    engine.graphics().setMsaa(0);
+    engine.graphics().setSsao(false);
     engine.setToggle(Toggle::Shadows, false);
     engine.setToggle(Toggle::Bloom, false);
-    engine.setAmbient(glm::vec3(1.0f), 1.0f);
+    engine.graphics().setAmbient(glm::vec3(1.0f), 1.0f);
     look(engine, glm::vec3(0.0f));
     GameEntity wall = engine.create("Wall", Desc("box").at(0, 0, -12).size(24.0f, 14.0f, 0.2f));
     wall.setShader(wallShader);
     CHECK(engine.getSystemManager().getSystem<ResourceSystem>().findCustomShader(wallShader)->ok);
     *ball = engine.create("Ball", Desc("models/sphere/sphere.obj").at(0, 0, -5).color(1.0f, 1.0f, 1.0f));
-    engine.setTaa(true);
+    engine.graphics().setTaa(true);
   });
   // Warm up TAA with the bright ball in front of the center of the dark wall
   steps.step(16, [&engine, ball]() {
@@ -371,7 +371,7 @@ TEST_CASE(taa_uncovered_background_has_no_ghost) {
   });
   // Capture two frames after it stopped (with TAA on), then capture TAA-off reference at the same resting state
   steps.step(2, [&engine, dir]() { engine.captureScreenshot(dir + "/on.bmp"); });
-  steps.step(1, [&engine]() { engine.setTaa(false); });
+  steps.step(1, [&engine]() { engine.graphics().setTaa(false); });
   steps.step(2, [&engine, dir]() { engine.captureScreenshot(dir + "/off.bmp"); });
   steps.step(2, [dir]() {
     const Picture on = readPicture(dir + "/on.bmp");
@@ -424,8 +424,8 @@ float meanAbsDiff(const Picture &a, const Picture &b) {
 TEST_CASE(taau_reconstructs_at_display_size) {
   steps.step(0, [&engine]() {
     ballScene(engine);
-    engine.setRenderScale(0.5f);
-    engine.setTaa(true);
+    engine.graphics().setRenderScale(0.5f);
+    engine.graphics().setTaa(true);
   });
   steps.step(3, [&engine]() {
     auto &rs = renderOf(engine);
@@ -434,12 +434,12 @@ TEST_CASE(taau_reconstructs_at_display_size) {
     CHECK_EQ(rs.taaHistorySize().x, renderer.getViewWidth());
     CHECK_EQ(rs.taaHistorySize().y, renderer.getViewHeight());
     CHECK(renderer.getRenderWidth() < renderer.getViewWidth());
-    engine.setRenderScale(1.0f);
+    engine.graphics().setRenderScale(1.0f);
   });
   steps.step(3, [&engine]() {
     CHECK(!renderOf(engine).taaUpscaling());
-    engine.setRenderScale(0.5f);
-    engine.setTaa(false);
+    engine.graphics().setRenderScale(0.5f);
+    engine.graphics().setTaa(false);
   });
   steps.step(3, [&engine]() {
     CHECK(!renderOf(engine).taaUpscaling());
@@ -453,11 +453,11 @@ TEST_CASE(taau_is_sharper_than_fsr_at_the_same_scale) {
   writeShaderFile(checkerFile, kFineCheckerShader);
   steps.step(0, [&engine, checkerFile]() {
     engine.setWindowSize(640, 360);
-    engine.setMsaa(0);
-    engine.setSsao(false);
+    engine.graphics().setMsaa(0);
+    engine.graphics().setSsao(false);
     engine.setToggle(Toggle::Shadows, false);
     engine.setToggle(Toggle::Bloom, false);
-    engine.setAmbient(glm::vec3(1.0f), 1.0f);
+    engine.graphics().setAmbient(glm::vec3(1.0f), 1.0f);
     look(engine, glm::vec3(0.0f));
     GameEntity plane = engine.create("Plane", Desc("box").at(0, 0, -10).size(12.0f, 7.0f, 0.2f));
     plane.setShader(checkerFile);
@@ -468,15 +468,15 @@ TEST_CASE(taau_is_sharper_than_fsr_at_the_same_scale) {
   steps.step(4, [&engine, dir]() { engine.captureScreenshot(dir + "/ref.bmp"); });
   // Scale 0.5 with FSR (TAA off)
   steps.step(1, [&engine]() {
-    engine.setRenderScale(0.5f);
-    engine.setTaa(false);
-    engine.setFsr(true);
+    engine.graphics().setRenderScale(0.5f);
+    engine.graphics().setTaa(false);
+    engine.graphics().setFsr(true);
   });
   steps.step(4, [&engine, dir]() { engine.captureScreenshot(dir + "/fsr.bmp"); });
   // Scale 0.5 with TAAU (32 frames to converge)
   steps.step(1, [&engine]() {
-    engine.setFsr(false);
-    engine.setTaa(true);
+    engine.graphics().setFsr(false);
+    engine.graphics().setTaa(true);
   });
   steps.step(32, [&engine, dir]() { engine.captureScreenshot(dir + "/taau.bmp"); });
   steps.step(2, [dir]() {
@@ -495,8 +495,8 @@ TEST_CASE(taau_keeps_its_history_when_the_scale_changes) {
   auto resetsBefore = std::make_shared<int>(0);
   steps.step(0, [&engine]() {
     ballScene(engine);
-    engine.setRenderScale(0.7f);
-    engine.setTaa(true);
+    engine.graphics().setRenderScale(0.7f);
+    engine.graphics().setTaa(true);
   });
   steps.step(6, [&engine, resetsBefore]() {
     CHECK(renderOf(engine).taaUpscaling());
@@ -520,11 +520,11 @@ TEST_CASE(taau_leaves_no_trail) {
   const std::string dir = testing::tempDir("taau_trail");
   steps.step(0, [&engine, ball]() {
     *ball = ballScene(engine);
-    engine.setRenderScale(0.5f);
+    engine.graphics().setRenderScale(0.5f);
   });
   steps.step(4, []() {});
   for (const bool on : {false, true}) {
-    steps.step(1, [&engine, on]() { engine.setTaa(on); });
+    steps.step(1, [&engine, on]() { engine.graphics().setTaa(on); });
     for (int i = 0; i < 20; ++i)
       steps.step(1, [&engine, ball, i, on, dir]() {
         engine.get<Transform>(ball->id()).position = glm::vec3(-2.0f + 0.2f * static_cast<float>(i), 0.0f, -8.0f);
@@ -553,11 +553,11 @@ TEST_CASE(taau_with_the_other_options) {
   const std::string dir = testing::tempDir("taau_options");
   steps.step(0, [&engine]() {
     ballScene(engine);
-    engine.setRenderScale(0.67f);
-    engine.setTaa(true);
+    engine.graphics().setRenderScale(0.67f);
+    engine.graphics().setTaa(true);
     engine.setToggle(Toggle::Bloom, true);
-    engine.setSsr(true);
-    engine.setSkyColor(glm::vec3(0.05f));
+    engine.graphics().setSsr(true);
+    engine.graphics().setSkyColor(glm::vec3(0.05f));
     Skybox &sky = engine.get<Skybox>(engine.find("Sky").id());
     sky.volumetricFog.enabled = true;
     sky.volumetricFog.density = 0.02f;
@@ -566,10 +566,10 @@ TEST_CASE(taau_with_the_other_options) {
   int wait = 2;
   for (const int samples : {2, 4, 0}) {
     steps.step(wait, [&engine, samples]() {
-      engine.setMsaa(samples);
-      engine.setFxaa(samples == 4);
-      engine.setSsao(samples != 0);
-      engine.setFsr(samples == 2);
+      engine.graphics().setMsaa(samples);
+      engine.graphics().setFxaa(samples == 4);
+      engine.graphics().setSsao(samples != 0);
+      engine.graphics().setFsr(samples == 2);
     });
     wait = 3;
   }
@@ -592,8 +592,8 @@ TEST_CASE(taau_in_docked_editor_panel) {
     ballScene(engine);
     engine.setWindowSize(1000, 600);
     engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
-    engine.setRenderScale(0.5f);
-    engine.setTaa(true);
+    engine.graphics().setRenderScale(0.5f);
+    engine.graphics().setTaa(true);
   });
   steps.step(5, [&engine]() {
     auto &rs = renderOf(engine);

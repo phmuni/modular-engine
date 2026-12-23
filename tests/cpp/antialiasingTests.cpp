@@ -21,54 +21,54 @@ TEST_CASE(antialiasing_defaults_and_clamping) {
   CHECK(!defaults.fsr);
   CHECK_NEAR(defaults.fsrSharpness, 0.2f, 1e-6f);
 
-  CHECK_EQ(engine.msaa(), 2);
-  CHECK(!engine.fxaa());
-  CHECK(!engine.fsr());
-  CHECK_NEAR(engine.fsrSharpness(), 0.2f, 1e-6f);
+  CHECK_EQ(engine.graphics().msaa(), 2);
+  CHECK(!engine.graphics().fxaa());
+  CHECK(!engine.graphics().fsr());
+  CHECK_NEAR(engine.graphics().fsrSharpness(), 0.2f, 1e-6f);
 
-  engine.setMsaa(0);
-  CHECK_EQ(engine.msaa(), 0);
-  engine.setMsaa(3);
-  CHECK_EQ(engine.msaa(), 2);
-  engine.setMsaa(64);
-  CHECK(engine.msaa() >= 2 && engine.msaa() <= 8);
-  engine.setFsrSharpness(5.0f);
-  CHECK_NEAR(engine.fsrSharpness(), 2.0f, 1e-6f);
-  engine.setFsrSharpness(-5.0f);
-  CHECK_NEAR(engine.fsrSharpness(), 0.0f, 1e-6f);
-  CHECK_NEAR(engine.taaSharpness(), 0.5f, 1e-6f);
-  engine.setTaaSharpness(5.0f);
-  CHECK_NEAR(engine.taaSharpness(), 1.0f, 1e-6f);
-  engine.setTaaSharpness(-5.0f);
-  CHECK_NEAR(engine.taaSharpness(), 0.0f, 1e-6f);
-  engine.setTaaSharpness(std::nanf(""));
-  CHECK_NEAR(engine.taaSharpness(), 0.5f, 1e-6f);
-  engine.setMsaa(2);
-  engine.setFsrSharpness(0.2f);
+  engine.graphics().setMsaa(0);
+  CHECK_EQ(engine.graphics().msaa(), 0);
+  engine.graphics().setMsaa(3);
+  CHECK_EQ(engine.graphics().msaa(), 2);
+  engine.graphics().setMsaa(64);
+  CHECK(engine.graphics().msaa() >= 2 && engine.graphics().msaa() <= 8);
+  engine.graphics().setFsrSharpness(5.0f);
+  CHECK_NEAR(engine.graphics().fsrSharpness(), 2.0f, 1e-6f);
+  engine.graphics().setFsrSharpness(-5.0f);
+  CHECK_NEAR(engine.graphics().fsrSharpness(), 0.0f, 1e-6f);
+  CHECK_NEAR(engine.graphics().taaSharpness(), 0.5f, 1e-6f);
+  engine.graphics().setTaaSharpness(5.0f);
+  CHECK_NEAR(engine.graphics().taaSharpness(), 1.0f, 1e-6f);
+  engine.graphics().setTaaSharpness(-5.0f);
+  CHECK_NEAR(engine.graphics().taaSharpness(), 0.0f, 1e-6f);
+  engine.graphics().setTaaSharpness(std::nanf(""));
+  CHECK_NEAR(engine.graphics().taaSharpness(), 0.5f, 1e-6f);
+  engine.graphics().setMsaa(2);
+  engine.graphics().setFsrSharpness(0.2f);
 }
 
 TEST_CASE(antialiasing_changes_while_rendering) {
   auto size = std::make_shared<glm::ivec2>();
   steps.step(2, [&engine, size]() {
-    *size = engine.renderResolution(); // known once frames have run
-    engine.setMsaa(4);
-    engine.setFxaa(true);
-    CHECK_EQ(engine.renderResolution().x, size->x); // MSAA never changes the scene's size
+    *size = engine.graphics().renderResolution(); // known once frames have run
+    engine.graphics().setMsaa(4);
+    engine.graphics().setFxaa(true);
+    CHECK_EQ(engine.graphics().renderResolution().x, size->x); // MSAA never changes the scene's size
   });
   steps.step(2, [&engine]() {
-    engine.setFsr(true);
-    engine.setRenderScale(0.5f);
+    engine.graphics().setFsr(true);
+    engine.graphics().setRenderScale(0.5f);
   });
-  steps.step(2, [&engine]() { engine.setMsaa(0); });
+  steps.step(2, [&engine]() { engine.graphics().setMsaa(0); });
   steps.step(2, [&engine]() {
-    engine.setRenderScale(1.0f);
-    engine.setMsaa(8);
+    engine.graphics().setRenderScale(1.0f);
+    engine.graphics().setMsaa(8);
   });
   steps.step(2, [&engine, size]() {
-    CHECK(engine.fsr());
-    CHECK(engine.fxaa());
-    CHECK_EQ(engine.renderResolution().y, size->y);
-    CHECK(engine.msaa() >= 2);
+    CHECK(engine.graphics().fsr());
+    CHECK(engine.graphics().fxaa());
+    CHECK_EQ(engine.graphics().renderResolution().y, size->y);
+    CHECK(engine.graphics().msaa() >= 2);
   });
 }
 
@@ -79,7 +79,7 @@ TEST_CASE(antialiasing_resolved_depth_texture) {
     CHECK(renderer.sceneColorTexture() != 0);
   });
   steps.step(1, [&engine, &renderer]() {
-    engine.setMsaa(0);
+    engine.graphics().setMsaa(0);
     CHECK(renderer.sceneDepthTexture() != 0); // single-sample too, with or without MSAA
   });
 }
@@ -108,14 +108,14 @@ TEST_CASE(antialiasing_cut_outs_depth_first) {
     engine.setWindowSize(640, 360);
     engine.get<Camera>(engine.find("TestCamera").id())
         .lookAt(glm::vec3(0.0f, 4.0f, 12.0f), glm::vec3(0.0f, 4.0f, 0.0f));
-    engine.setAmbient(glm::vec3(1.0f), 0.5f);
+    engine.graphics().setAmbient(glm::vec3(1.0f), 0.5f);
     for (int i = 0; i < 3; ++i) // one behind the other
       engine.create("Tree", Desc("models/tree/oak_a.glb").at(0.4f * i, 0, -2.0f * i));
     engine.create("Pine", Desc("models/tree/pine.glb").at(3, 0, 1));
   });
   for (const int samples : {0, 2, 4}) {
     const std::string name = std::to_string(samples);
-    steps.step(10, [&engine, samples]() { engine.setMsaa(samples); });
+    steps.step(10, [&engine, samples]() { engine.graphics().setMsaa(samples); });
     steps.step(3, shot(name + "_on"));
     steps.step(2, [&engine]() { engine.getSystemManager().getSystem<RenderSystem>().setCutOutDepthFirst(false); });
     steps.step(3, shot(name + "_off"));

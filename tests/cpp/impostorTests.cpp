@@ -41,8 +41,8 @@ void look(Engine &engine, const glm::vec3 &from, const glm::vec3 &target) {
 // One pass, so what is drawn is what the counts show
 void plainScene(Engine &engine) {
   engine.setWindowSize(640, 360);
-  engine.setSsao(false);
-  engine.setSsr(false);
+  engine.graphics().setSsao(false);
+  engine.graphics().setSsr(false);
   engine.setToggle(Toggle::Shadows, false);
   look(engine, glm::vec3(0.0f), glm::vec3(0.0f, 0.0f, -1.0f));
 }
@@ -165,13 +165,13 @@ TEST_CASE(impostor_looks_like_the_model_from_every_side) {
       const float distance = distanceForPixels(engine, *ship, 55.0f); // 77 with its stretch: the limit is 86
       const glm::vec3 at = engine.get<Transform>(ship->id()).position;
       look(engine, at + glm::normalize(side) * distance, at);
-      engine.setImpostors(true);
+      engine.graphics().setImpostors(true);
     });
     steps.step(5, [&engine, ship, dir]() {
       CHECK(modelOf(engine, *ship).drawnAsImpostor);
       engine.captureScreenshot(dir + "/on.bmp", 0.0f, false);
     });
-    steps.step(2, [&engine]() { engine.setImpostors(false); });
+    steps.step(2, [&engine]() { engine.graphics().setImpostors(false); });
     steps.step(3, [&engine, ship, dir]() {
       CHECK(!modelOf(engine, *ship).drawnAsImpostor);
       engine.captureScreenshot(dir + "/off.bmp", 0.0f, false);
@@ -260,11 +260,11 @@ TEST_CASE(impostor_is_for_far_plain_models_only) {
   });
   steps.step(3, [&engine, ball]() {
     CHECK(modelOf(engine, *ball).drawnAsImpostor);
-    engine.setLodBias(0.0f);
+    engine.graphics().setLodBias(0.0f);
   });
   steps.step(3, [&engine, ball]() {
     CHECK(!modelOf(engine, *ball).drawnAsImpostor); // no levels of detail at all
-    engine.setLodBias(1.0f);
+    engine.graphics().setLodBias(1.0f);
     modelOf(engine, *ball).impostor = ImpostorMode::No;
   });
   steps.step(3, [&engine, ball]() {
@@ -350,7 +350,7 @@ TEST_CASE(impostor_kinds_that_hash_the_same_are_told_apart) {
 TEST_CASE(impostor_auto_waits_for_enough_triangles) {
   steps.step(0, [&engine]() {
     plainScene(engine);
-    engine.setMsaa(0);
+    engine.graphics().setMsaa(0);
     for (int i = 0; i < 200; ++i) {
       GameEntity ball = engine.create("Ball" + std::to_string(i), Desc(kSphere).at(0, 0, -5));
       const float distance = distanceForPixels(engine, ball, 60.0f);
@@ -492,12 +492,12 @@ TEST_CASE(impostor_shaders_are_warmed_up_with_the_scene) {
     engine.captureScreenshot(dir + "/before.bmp");
   });
   steps.step(1, [&engine, render]() {
-    engine.setLodBias(0.0f); // no impostors, nothing to warm up
+    engine.graphics().setLodBias(0.0f); // no impostors, nothing to warm up
     render().prepareSceneShaders(engine.getComponentManager(), engine.getSystemManager().getSystem<ResourceSystem>());
   });
   steps.step(2, [&engine, render]() {
     CHECK_EQ(render().impostorWarmUps(), uint64_t(0));
-    engine.setLodBias(1.0f);
+    engine.graphics().setLodBias(1.0f);
   });
   // The very frame that warms up, which must look the same
   steps.step(0, [&engine, dir]() { engine.captureScreenshot(dir + "/during.bmp"); });
@@ -507,7 +507,7 @@ TEST_CASE(impostor_shaders_are_warmed_up_with_the_scene) {
     CHECK_EQ(render().impostorAtlases(), 0);
     CHECK(!glIsEnabled(GL_SCISSOR_TEST));
     CHECK_EQ(glGetError(), GLenum(GL_NO_ERROR));
-    engine.setMsaa(engine.msaa() == 0 ? 2 : 0); // other targets, other code
+    engine.graphics().setMsaa(engine.graphics().msaa() == 0 ? 2 : 0); // other targets, other code
   });
   steps.step(3, [render]() { CHECK_EQ(render().impostorWarmUps(), uint64_t(2)); });
   steps.step(1, [dir]() {

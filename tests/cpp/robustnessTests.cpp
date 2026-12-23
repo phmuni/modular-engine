@@ -523,8 +523,8 @@ TEST_CASE(nan_numbers_from_a_script_are_refused_or_ignored) {
   CHECK_NEAR(static_cast<float>(std::get<double>(engine.settings().get("renderScale"))), static_cast<float>(scale),
              1e-6f);
   // The engine's own setters
-  engine.setRenderScale(NAN);
-  CHECK(std::isfinite(engine.renderScale()));
+  engine.graphics().setRenderScale(NAN);
+  CHECK(std::isfinite(engine.graphics().renderScale()));
   TimeSystem &time = engine.getSystemManager().getSystem<TimeSystem>();
   time.setTimeScale(NAN);
   CHECK_EQ(time.getTimeScale(), 0.0f);
@@ -533,10 +533,10 @@ TEST_CASE(nan_numbers_from_a_script_are_refused_or_ignored) {
   audio.setMasterVolume(NAN);
   CHECK_EQ(audio.getMasterVolume(), 0.0f);
   audio.setMasterVolume(1.0f);
-  engine.setLodBias(NAN);
-  CHECK(std::isfinite(engine.lodBias()));
+  engine.graphics().setLodBias(NAN);
+  CHECK(std::isfinite(engine.graphics().lodBias()));
   // The scatter brush with a typed-in radius
   CHECK_EQ(scatterBrush::targetCount(NAN, 10.0f), 0);
   CHECK(scatterBrush::targetCount(1e30f, 1e30f) <= 1000000);
-  steps.step(3, [&engine]() { CHECK(std::isfinite(engine.renderScale())); });
+  steps.step(3, [&engine]() { CHECK(std::isfinite(engine.graphics().renderScale())); });
 }

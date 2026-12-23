@@ -12,8 +12,8 @@
 #include <filesystem>
 
 TEST_CASE(ssao_defaults_and_clamping) {
-  CHECK(engine.ssao());
-  SsaoSettings settings = engine.ssaoSettings();
+  CHECK(engine.graphics().ssao());
+  SsaoSettings settings = engine.graphics().ssaoSettings();
   CHECK_NEAR(settings.radius, 0.5f, 1e-6f);
   CHECK_NEAR(settings.intensity, 1.0f, 1e-6f);
   CHECK(settings.quality == SsaoQuality::Medium);
@@ -23,53 +23,53 @@ TEST_CASE(ssao_defaults_and_clamping) {
   settings.radius = 99.0f;
   settings.intensity = -3.0f;
   settings.quality = SsaoQuality::High;
-  engine.setSsaoSettings(settings);
-  CHECK_NEAR(engine.ssaoSettings().radius, SsaoSettings::kMaxRadius, 1e-6f);
-  CHECK_NEAR(engine.ssaoSettings().intensity, 0.0f, 1e-6f);
-  CHECK(engine.ssaoSettings().quality == SsaoQuality::High);
+  engine.graphics().setSsaoSettings(settings);
+  CHECK_NEAR(engine.graphics().ssaoSettings().radius, SsaoSettings::kMaxRadius, 1e-6f);
+  CHECK_NEAR(engine.graphics().ssaoSettings().intensity, 0.0f, 1e-6f);
+  CHECK(engine.graphics().ssaoSettings().quality == SsaoQuality::High);
   CHECK_EQ(ssaoSampleCount(SsaoQuality::Low), 8);
   CHECK_EQ(ssaoSampleCount(SsaoQuality::Medium), 16);
   CHECK_EQ(ssaoSampleCount(SsaoQuality::High), 32);
 
-  engine.setSsao(false);
-  CHECK(!engine.ssao());
+  engine.graphics().setSsao(false);
+  CHECK(!engine.graphics().ssao());
   steps.step(2, [&engine]() {
-    engine.setSsao(true);
-    CHECK(engine.ssao());
+    engine.graphics().setSsao(true);
+    CHECK(engine.graphics().ssao());
   });
-  steps.step(2, [&engine]() { CHECK(engine.ssao()); });
+  steps.step(2, [&engine]() { CHECK(engine.graphics().ssao()); });
 }
 
 TEST_CASE(ssao_scene_values_round_trip) {
   const std::string file = testing::tempDir("ssao") + "/ssao_scene.json";
-  engine.setSkyColor(glm::vec3(0.1f)); // makes the scene's Skybox
+  engine.graphics().setSkyColor(glm::vec3(0.1f)); // makes the scene's Skybox
   GameEntity sky = engine.find("Sky");
   CHECK(sky.valid());
 
   SsaoSettings settings;
   settings.radius = 1.5f;
   settings.intensity = 2.0f;
-  engine.setSsaoSettings(settings); // lands in the scene's Skybox
+  engine.graphics().setSsaoSettings(settings); // lands in the scene's Skybox
   CHECK_NEAR(engine.get<Skybox>(sky.id()).ssaoRadius, 1.5f, 1e-6f);
   CHECK(testing::saveWholeScene(engine, file));
 
   settings.radius = 0.2f;
   settings.intensity = 0.5f;
-  engine.setSsaoSettings(settings);
-  CHECK_NEAR(engine.ssaoSettings().radius, 0.2f, 1e-6f);
+  engine.graphics().setSsaoSettings(settings);
+  CHECK_NEAR(engine.graphics().ssaoSettings().radius, 0.2f, 1e-6f);
 
   engine.loadScene(file);
   steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene to load", 300);
   steps.step(1, [&engine]() {
-    CHECK_NEAR(engine.ssaoSettings().radius, 1.5f, 1e-6f);
-    CHECK_NEAR(engine.ssaoSettings().intensity, 2.0f, 1e-6f);
+    CHECK_NEAR(engine.graphics().ssaoSettings().radius, 1.5f, 1e-6f);
+    CHECK_NEAR(engine.graphics().ssaoSettings().intensity, 2.0f, 1e-6f);
   });
 }
 
 // Both ways to compute it: a corner darkens, and ground with nothing over it does not
 TEST_CASE(ssao_and_gtao_darken_corners_only) {
   const std::string dir = testing::tempDir("ssao_methods");
-  CHECK(engine.ssaoSettings().method == AoMethod::Ssao);
+  CHECK(engine.graphics().ssaoSettings().method == AoMethod::Ssao);
   CHECK(aoMethodFromName("GTAO") == AoMethod::Gtao);
   CHECK(!aoMethodFromName("hbao"));
   steps.step(0, [&engine]() {
@@ -95,14 +95,14 @@ TEST_CASE(ssao_and_gtao_darken_corners_only) {
                         {"gtao_high", true, AoMethod::Gtao, SsaoQuality::High, false}};
   for (const Shot &shot : shots) {
     steps.step(2, [&engine, shot]() {
-      engine.setSsao(shot.on);
+      engine.graphics().setSsao(shot.on);
       SsaoSettings settings;
       settings.radius = 1.0f;
       settings.method = shot.method;
       settings.quality = shot.quality;
       settings.halfResolution = shot.half;
-      engine.setSsaoSettings(settings);
-      CHECK(engine.ssaoSettings().method == shot.method);
+      engine.graphics().setSsaoSettings(settings);
+      CHECK(engine.graphics().ssaoSettings().method == shot.method);
     });
     steps.step(3, [&engine, dir, shot]() { engine.captureScreenshot(dir + "/" + shot.name + ".bmp"); });
   }
@@ -132,7 +132,7 @@ TEST_CASE(ssao_from_a_depth_of_its_own_size) {
   steps.step(0, [&engine]() {
     engine.setWindowSize(641, 361); // odd, so that half of it is not exact
     engine.setToggle(Toggle::Bloom, false);
-    engine.setMsaa(0);
+    engine.graphics().setMsaa(0);
     Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
     camera.lookAt(glm::vec3(0.0f, 2.0f, 6.0f), glm::vec3(0.0f, 1.0f, 0.0f));
     camera.fov = 60.0f;
@@ -141,7 +141,7 @@ TEST_CASE(ssao_from_a_depth_of_its_own_size) {
     engine.create("Box", Desc("box").at(0, 1, 1).size(1, 2, 1));
   });
   auto render = [&engine]() -> RenderSystem & { return engine.getSystemManager().getSystem<RenderSystem>(); };
-  auto renderWidth = [&engine]() { return engine.renderResolution().x; };
+  auto renderWidth = [&engine]() { return engine.graphics().renderResolution().x; };
   steps.step(3, [&engine, render, renderWidth, dir]() {
     CHECK_EQ(render().depthPrepassWidth(), renderWidth() / 2);
     engine.captureScreenshot(dir + "/half.bmp");
@@ -167,13 +167,13 @@ TEST_CASE(ssao_from_a_depth_of_its_own_size) {
     engine.setWindowSize(641, 361);
     SsaoSettings settings;
     settings.halfResolution = false;
-    engine.setSsaoSettings(settings);
+    engine.graphics().setSsaoSettings(settings);
   });
   steps.step(3, [&engine, render, renderWidth, dir]() {
     CHECK_EQ(render().depthPrepassWidth(), renderWidth());
     engine.captureScreenshot(dir + "/full.bmp");
   });
-  steps.step(1, [&engine]() { engine.setSsao(false); });
+  steps.step(1, [&engine]() { engine.graphics().setSsao(false); });
   steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/off.bmp"); });
   steps.step(1, [dir]() {
     const Picture half = readPicture(dir + "/half.bmp"), whole = readPicture(dir + "/whole.bmp");

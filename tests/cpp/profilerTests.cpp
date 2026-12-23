@@ -212,7 +212,7 @@ TEST_CASE(profiler_command_line_has_the_profile_option) {
 }
 
 TEST_CASE(profiler_engine_frames_have_the_stages_and_the_main_gpu_passes) {
-  engine.setSsao(true);
+  engine.graphics().setSsao(true);
   engine.setProfiling(true);
   CHECK(engine.isProfiling());
   steps.step(24, []() {}); // the GPU's numbers come a few frames after the frames they time

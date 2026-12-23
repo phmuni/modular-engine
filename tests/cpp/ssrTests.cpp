@@ -74,7 +74,7 @@ void buildMirrorBoxScene(Engine &engine, float floorRoughness = 0.05f, float flo
   engine.setWindowSize(640, 360);
   engine.setToggle(Toggle::Bloom, false);
   engine.setToggle(Toggle::Shadows, false);
-  engine.setSkyColor(glm::vec3(0.02f, 0.03f, 0.05f));
+  engine.graphics().setSkyColor(glm::vec3(0.02f, 0.03f, 0.05f));
 
   Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
   camera.lookAt(glm::vec3(0.0f, 2.2f, 5.5f), glm::vec3(0.0f, 0.2f, 0.0f));
@@ -121,10 +121,10 @@ void setSceneSsr(Engine &engine, bool enabled) {
 } // namespace
 
 TEST_CASE(ssr_defaults_and_clamping) {
-  CHECK(engine.ssr());
+  CHECK(engine.graphics().ssr());
   CHECK(!engine.ssrDebugView());
 
-  const SsrSettings defaults = engine.ssrSettings();
+  const SsrSettings defaults = engine.graphics().ssrSettings();
   CHECK(defaults.quality == SsrQuality::Medium);
   CHECK_NEAR(defaults.maxDistance, 30.0f, 1e-6f);
   CHECK_NEAR(defaults.thickness, 0.3f, 1e-6f);
@@ -143,9 +143,9 @@ TEST_CASE(ssr_defaults_and_clamping) {
   bad.intensity = nan;
   bad.quality = SsrQuality::High;
   bad.halfResolution = false;
-  engine.setSsrSettings(bad);
+  engine.graphics().setSsrSettings(bad);
 
-  const SsrSettings clamped = engine.ssrSettings();
+  const SsrSettings clamped = engine.graphics().ssrSettings();
   CHECK_NEAR(clamped.maxDistance, 30.0f, 1e-6f);
   CHECK_NEAR(clamped.thickness, SsrSettings::kMinThickness, 1e-6f);
   CHECK_NEAR(clamped.maxRoughness, SsrSettings::kMaxMaxRoughness, 1e-6f);
@@ -158,8 +158,8 @@ TEST_CASE(ssr_defaults_and_clamping) {
   high.thickness = 100.0f;
   high.maxRoughness = -2.0f;
   high.intensity = -1.0f;
-  engine.setSsrSettings(high);
-  const SsrSettings clamped2 = engine.ssrSettings();
+  engine.graphics().setSsrSettings(high);
+  const SsrSettings clamped2 = engine.graphics().ssrSettings();
   CHECK_NEAR(clamped2.maxDistance, SsrSettings::kMaxMaxDistance, 1e-6f);
   CHECK_NEAR(clamped2.thickness, SsrSettings::kMaxThickness, 1e-6f);
   CHECK_NEAR(clamped2.maxRoughness, 0.0f, 1e-6f);
@@ -171,7 +171,7 @@ TEST_CASE(ssr_scene_values_round_trip) {
   const std::string file = dir + "/ssr_scene.json";
   const std::string badFile = dir + "/ssr_bad_types.json";
 
-  engine.setSkyColor(glm::vec3(0.05f));
+  engine.graphics().setSkyColor(glm::vec3(0.05f));
   SsrSettings custom;
   custom.quality = SsrQuality::High;
   custom.maxDistance = 42.0f;
@@ -188,13 +188,13 @@ TEST_CASE(ssr_scene_values_round_trip) {
   // Change values in memory, then reload the saved scene
   setSceneSsr(engine, false);
   engine.getComponentManager().forEachComponent<Skybox>([&](Entity, Skybox &sky) { sky.ssr = SsrSettings{}; });
-  CHECK(!engine.ssrActive());
+  CHECK(!engine.graphics().ssrActive());
 
   engine.loadScene(file);
   steps.until([&engine]() { return !engine.isLoadingScene(); }, "saved SSR scene to load", 300);
   steps.step(1, [&engine, badFile]() {
-    CHECK(engine.ssrActive());
-    const SsrSettings loaded = engine.ssrSettings();
+    CHECK(engine.graphics().ssrActive());
+    const SsrSettings loaded = engine.graphics().ssrSettings();
     CHECK(loaded.quality == SsrQuality::High);
     CHECK_NEAR(loaded.maxDistance, 42.0f, 1e-4f);
     CHECK_NEAR(loaded.thickness, 0.45f, 1e-4f);
@@ -230,8 +230,8 @@ TEST_CASE(ssr_scene_values_round_trip) {
   });
   steps.until([&engine]() { return !engine.isLoadingScene(); }, "bad-type SSR scene to load", 300);
   steps.step(1, [&engine]() {
-    CHECK(!engine.ssrActive());
-    const SsrSettings fallback = engine.ssrSettings();
+    CHECK(!engine.graphics().ssrActive());
+    const SsrSettings fallback = engine.graphics().ssrSettings();
     CHECK(fallback.quality == SsrQuality::Medium);
     CHECK_NEAR(fallback.maxDistance, 30.0f, 1e-6f);
     CHECK_NEAR(fallback.thickness, 0.3f, 1e-6f);
@@ -245,7 +245,7 @@ TEST_CASE(ssr_off_changes_nothing) {
   const std::string dir = testing::tempDir("ssr_off");
   steps.step(0, [&engine]() {
     buildMirrorBoxScene(engine);
-    CHECK(!engine.ssrActive());
+    CHECK(!engine.graphics().ssrActive());
   });
   steps.step(3, [&engine, dir]() {
     CHECK_EQ(renderOf(engine).ssrTexture(), GLuint(0));
@@ -291,7 +291,8 @@ TEST_CASE(ssr_leaves_rough_surfaces_alone) {
   const std::string dir = testing::tempDir("ssr_rough");
   steps.step(0, [&engine]() {
     buildMirrorBoxScene(engine, 0.9f, 1.0f);
-    engine.setSsao(false); // with SSR it is found from a depth of another size, which is not what this looks at
+    engine.graphics().setSsao(
+        false); // with SSR it is found from a depth of another size, which is not what this looks at
   });
   steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/off.bmp"); });
   steps.step(1, [&engine]() { setSceneSsr(engine, true); });
@@ -310,7 +311,7 @@ TEST_CASE(ssr_falls_back_to_the_probes) {
     // A zero-intensity light disables the default no-light ambient so the floor reflects only the blue sky IBL
     const Light none = Light::directional(glm::vec3(0.0f, -1.0f, 0.0f), glm::vec3(1.0f), 0.0f);
     engine.entities().create("NoLight").withTransform(glm::vec3(0.0f, 10.0f, 0.0f)).withLight(none).build();
-    engine.setSkyColor(glm::vec3(0.15f, 0.25f, 0.55f));
+    engine.graphics().setSkyColor(glm::vec3(0.15f, 0.25f, 0.55f));
     // Look steeply down at the floor so the red box is completely above the viewport
     Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
     camera.lookAt(glm::vec3(0.0f, 3.0f, 4.0f), glm::vec3(0.0f, 0.0f, 3.8f));
@@ -388,12 +389,12 @@ TEST_CASE(ssr_with_the_other_options) {
       while (glGetError() != GL_NO_ERROR) {
       }
       engine.setWindowSize(cfg.width, cfg.height);
-      engine.setTaa(cfg.taa);
-      engine.setMsaa(cfg.msaa);
-      engine.setFxaa(cfg.fxaa);
-      engine.setFsr(cfg.fsr);
-      engine.setRenderScale(cfg.renderScale);
-      engine.setSsao(cfg.ssao);
+      engine.graphics().setTaa(cfg.taa);
+      engine.graphics().setMsaa(cfg.msaa);
+      engine.graphics().setFxaa(cfg.fxaa);
+      engine.graphics().setFsr(cfg.fsr);
+      engine.graphics().setRenderScale(cfg.renderScale);
+      engine.graphics().setSsao(cfg.ssao);
       engine.getComponentManager().forEachComponent<Skybox>(
           [&](Entity, Skybox &sky) { sky.ssr.halfResolution = cfg.halfRes; });
     });
@@ -418,7 +419,7 @@ TEST_CASE(ssr_ignores_unlit) {
     engine.setWindowSize(640, 360);
     engine.setToggle(Toggle::Bloom, false);
     engine.setToggle(Toggle::Shadows, false);
-    engine.setSkyColor(glm::vec3(0.02f, 0.02f, 0.04f));
+    engine.graphics().setSkyColor(glm::vec3(0.02f, 0.02f, 0.04f));
 
     Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
     camera.lookAt(glm::vec3(0.0f, 2.2f, 5.5f), glm::vec3(0.0f, 0.2f, 0.0f));
@@ -452,7 +453,7 @@ TEST_CASE(ssr_on_water_and_glass) {
     engine.setWindowSize(640, 360);
     engine.setToggle(Toggle::Bloom, false);
     engine.setToggle(Toggle::Shadows, false);
-    engine.setSkyColor(glm::vec3(0.02f, 0.02f, 0.04f));
+    engine.graphics().setSkyColor(glm::vec3(0.02f, 0.02f, 0.04f));
 
     Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
     camera.lookAt(glm::vec3(0.0f, 2.2f, 5.5f), glm::vec3(0.0f, 0.2f, 0.0f));
@@ -539,7 +540,7 @@ TEST_CASE(refraction_bends_what_is_behind) {
     engine.setWindowSize(640, 360);
     engine.setToggle(Toggle::Bloom, false);
     engine.setToggle(Toggle::Shadows, false);
-    engine.setSkyColor(glm::vec3(0.02f, 0.02f, 0.03f));
+    engine.graphics().setSkyColor(glm::vec3(0.02f, 0.02f, 0.03f));
 
     Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
     camera.lookAt(glm::vec3(0.0f, 3.0f, 5.5f), glm::vec3(0.0f, 0.0f, 0.0f));
@@ -632,7 +633,7 @@ TEST_CASE(refraction_keeps_the_reflection) {
     engine.setWindowSize(640, 360);
     engine.setToggle(Toggle::Bloom, false);
     engine.setToggle(Toggle::Shadows, false);
-    engine.setSkyColor(glm::vec3(0.02f, 0.02f, 0.04f));
+    engine.graphics().setSkyColor(glm::vec3(0.02f, 0.02f, 0.04f));
     setSceneSsr(engine, true);
 
     Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
@@ -674,7 +675,7 @@ TEST_CASE(water_and_glass_examples_compile) {
   steps.step(0, [&engine]() {
     engine.setWindowSize(640, 360);
     engine.setToggle(Toggle::Bloom, false);
-    engine.setSkyColor(glm::vec3(0.05f, 0.08f, 0.14f));
+    engine.graphics().setSkyColor(glm::vec3(0.05f, 0.08f, 0.14f));
     Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
     camera.lookAt(glm::vec3(0.0f, 2.5f, 6.0f), glm::vec3(0.0f, 0.0f, 0.0f));
 
@@ -745,7 +746,7 @@ TEST_CASE(ssr_custom_shader_texture_limit) {
     engine.setWindowSize(640, 360);
     engine.setToggle(Toggle::Bloom, false);
     engine.setToggle(Toggle::Shadows, false);
-    engine.setSkyColor(glm::vec3(0.0f));
+    engine.graphics().setSkyColor(glm::vec3(0.0f));
     setSceneSsr(engine, true);
 
     writeSolidBmp(texR, 255, 0, 0);
@@ -859,7 +860,7 @@ void surface(inout Surface s) {
 TEST_CASE(ssr_precedence_and_no_scene_dirty) {
   const std::string dir = testing::tempDir("ssr_precedence");
   const std::string file = dir + "/scene.json";
-  engine.setSkyColor(glm::vec3(0.05f));
+  engine.graphics().setSkyColor(glm::vec3(0.05f));
   CHECK(testing::saveWholeScene(engine, file));
 
   engine.loadScene(file);
@@ -867,20 +868,20 @@ TEST_CASE(ssr_precedence_and_no_scene_dirty) {
   steps.step(1, [&engine]() {
     CHECK(!engine.isSceneDirty());
     // Skybox ssrEnabled=false + player on -> off
-    engine.setSsr(true);
-    CHECK(engine.ssr());
-    CHECK(!engine.ssrActive());
+    engine.graphics().setSsr(true);
+    CHECK(engine.graphics().ssr());
+    CHECK(!engine.graphics().ssrActive());
     CHECK(!engine.isSceneDirty());
 
     // Skybox on + player off -> off
     setSceneSsr(engine, true);
-    engine.setSsr(false);
-    CHECK(!engine.ssr());
-    CHECK(!engine.ssrActive());
+    engine.graphics().setSsr(false);
+    CHECK(!engine.graphics().ssr());
+    CHECK(!engine.graphics().ssrActive());
 
     // Both on -> on
-    engine.setSsr(true);
-    CHECK(engine.ssrActive());
+    engine.graphics().setSsr(true);
+    CHECK(engine.graphics().ssrActive());
   });
 }
 
@@ -890,9 +891,9 @@ TEST_CASE(ssr_stays_off_in_a_scene_without_a_skybox) {
     engine.getComponentManager().forEachComponent<Skybox>([&](Entity entity, Skybox &) { skies.push_back(entity); });
     for (Entity sky : skies)
       engine.getComponentManager().addInPlace<Hidden>(sky);
-    engine.setSsr(true); // the player allows it, but no scene asked for it
-    CHECK(engine.ssr());
-    CHECK(!engine.ssrActive());
+    engine.graphics().setSsr(true); // the player allows it, but no scene asked for it
+    CHECK(engine.graphics().ssr());
+    CHECK(!engine.graphics().ssrActive());
   });
   steps.step(3, [&engine]() { CHECK(!renderOf(engine).ssrHasHistory()); });
 }
@@ -915,11 +916,11 @@ TEST_CASE(ssr_refraction_without_ssao_or_ssr_survives_resize) {
   const std::string dir = testing::tempDir("ssr_refract_resize");
   steps.step(0, [&engine]() {
     engine.setWindowSize(320, 180);
-    engine.setSsao(false);
-    engine.setSsr(false);
+    engine.graphics().setSsao(false);
+    engine.graphics().setSsr(false);
     engine.setToggle(Toggle::Bloom, false);
     engine.setToggle(Toggle::Shadows, false);
-    engine.setSkyColor(glm::vec3(0.1f, 0.2f, 0.3f));
+    engine.graphics().setSkyColor(glm::vec3(0.1f, 0.2f, 0.3f));
 
     Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
     camera.lookAt(glm::vec3(0.0f, 1.0f, 5.0f), glm::vec3(0.0f, 1.0f, 0.0f));

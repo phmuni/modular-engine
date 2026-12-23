@@ -120,7 +120,7 @@ TEST_CASE(animation_of_small_characters_is_posed_less_often) {
     // The clocks are the same
     for (const GameEntity &entity : *all)
       CHECK_NEAR(engine.get<Animator>(entity.id()).time, engine.get<Animator>(all->front().id()).time, 1e-4f);
-    engine.setLodBias(0.0f); // the player wants all of it
+    engine.graphics().setLodBias(0.0f); // the player wants all of it
     std::fill(changes->begin(), changes->end(), 0);
   });
   for (int frame = 0; frame < 20; ++frame)

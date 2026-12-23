@@ -20,6 +20,7 @@
 #include "rendering/resources/textureUploader.h"
 #include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
+#include "systems/render/sceneSky.h"
 #include "systems/scene/transformSystem.h"
 #include <algorithm>
 #include <cctype>
@@ -234,7 +235,7 @@ uint64_t Engine::lightingSceneHash() {
     mix(one, light.castShadows ? 1.0f : 0.0f);
     scene += one;
   });
-  if (const Skybox *sky = findSceneSky()) {
+  if (const Skybox *sky = findSceneSky(m_componentManager, &m_entityManager)) {
     uint64_t one = kHashStart + 2;
     mix(one, sky->path);
     mix(one, sky->color);

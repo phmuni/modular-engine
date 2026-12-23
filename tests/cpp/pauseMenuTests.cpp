@@ -69,7 +69,7 @@ TEST_CASE(pause_menu_events) {
     click(*game, "set_msaa");
   });
   steps.step(2, [game] {
-    CHECK_EQ(game->msaa(), 4); // set('msaa', 4)
+    CHECK_EQ(game->graphics().msaa(), 4); // set('msaa', 4)
     CHECK_NEAR(static_cast<float>(game->saveData().getNumber("engine.msaa")), 4.0f, 1e-6f);
     Rml::Element *label = element(*game, "msaa_label");
     if (label)
@@ -77,11 +77,12 @@ TEST_CASE(pause_menu_events) {
     click(*game, "step_msaa");
   });
   steps.step(2, [game] {
-    CHECK(game->msaa() == 8 || game->msaa() == 0); // step('msaa', 1): the next level (Off if the GPU stops at 4)
+    CHECK(game->graphics().msaa() == 8 ||
+          game->graphics().msaa() == 0); // step('msaa', 1): the next level (Off if the GPU stops at 4)
     click(*game, "toggle_fxaa");
   });
   steps.step(2, [game] {
-    CHECK(game->fxaa()); // toggle('fxaa')
+    CHECK(game->graphics().fxaa()); // toggle('fxaa')
     CHECK(game->saveData().getBool("engine.fxaa"));
     click(*game, "set_quality");
   });
@@ -341,9 +342,9 @@ TEST_CASE(pause_menu_accessor_changes_nothing) {
 // saved choice (the STARTUP function runs before Engine::run, as the game's configuration and the save file would)
 STARTUP(settings_at_startup) {
   // The game's defaults (project.json's "graphics")
-  engine.setMsaa(4);
-  engine.setFsr(true);
-  engine.setFxaa(false);
+  engine.graphics().setMsaa(4);
+  engine.graphics().setFsr(true);
+  engine.graphics().setFxaa(false);
   // What the player chose, under the keys saves have always used
   save.set("engine.msaa", 2);
   save.set("engine.fxaa", true);
@@ -358,25 +359,25 @@ STARTUP(settings_at_startup) {
 TEST_CASE(settings_at_startup) {
   CHECK(!engine.getSystemManager().getSystem<MenuSystem>().pauseMenu().isEnabled()); // no menu involved
   // The saved choice wins over the game's default...
-  CHECK_EQ(engine.msaa(), 2);
-  CHECK(engine.fxaa());
-  CHECK_NEAR(static_cast<float>(engine.renderScale()), 0.75f, 1e-6f);
-  CHECK_NEAR(engine.fsrSharpness(), 0.5f, 1e-6f);
-  CHECK(!engine.ssao());
+  CHECK_EQ(engine.graphics().msaa(), 2);
+  CHECK(engine.graphics().fxaa());
+  CHECK_NEAR(static_cast<float>(engine.graphics().renderScale()), 0.75f, 1e-6f);
+  CHECK_NEAR(engine.graphics().fsrSharpness(), 0.5f, 1e-6f);
+  CHECK(!engine.graphics().ssao());
   const auto quality = engine.settings().get("ssaoQuality");
   CHECK_EQ(std::get<std::string>(quality), std::string("high"));
   CHECK_NEAR(static_cast<float>(std::get<double>(engine.settings().get("masterVolume"))), 0.3f, 1e-6f);
   CHECK_NEAR(static_cast<float>(std::get<double>(engine.settings().get("musicVolume"))), 0.2f, 1e-6f);
   // ...and the game's default stays where nothing was saved
-  CHECK(engine.fsr());
+  CHECK(engine.graphics().fsr());
 
   // Back to the game's defaults, not the engine's
   engine.settings().reset("msaa");
-  CHECK_EQ(engine.msaa(), 4);
+  CHECK_EQ(engine.graphics().msaa(), 4);
   CHECK(!engine.saveData().has("engine.msaa"));
   engine.settings().resetAll();
-  CHECK(!engine.fxaa());
-  CHECK(engine.fsr());
+  CHECK(!engine.graphics().fxaa());
+  CHECK(engine.graphics().fsr());
   CHECK_NEAR(static_cast<float>(std::get<double>(engine.settings().get("masterVolume"))), 1.0f, 1e-6f);
   CHECK(!engine.saveData().has("engine.volume.master"));
   // resetAll turned VSync back on (its default): the test host keeps it off, or a covered window waits for the
@@ -387,21 +388,21 @@ TEST_CASE(settings_at_startup) {
 // A game that names itself in setup has its own save applied then; what another save had applied goes back to the
 // defaults where the new one has no choice
 STARTUP(settings_game_name) {
-  engine.setMsaa(4);
+  engine.graphics().setMsaa(4);
   save.set("engine.msaa", 2);
   save.set("engine.fxaa", true);
 }
 
 TEST_CASE(settings_game_name) {
-  CHECK_EQ(engine.msaa(), 2);
-  CHECK(engine.fxaa());
+  CHECK_EQ(engine.graphics().msaa(), 2);
+  CHECK(engine.graphics().fxaa());
   engine.setGameName("OtherEngineTestGame"); // no saved choices: the game's defaults
-  CHECK_EQ(engine.msaa(), 4);
-  CHECK(!engine.fxaa());
+  CHECK_EQ(engine.graphics().msaa(), 4);
+  CHECK(!engine.graphics().fxaa());
   engine.saveData().set("engine.fxaa", true); // a choice in the new save, applied by the next apply
   engine.settings().applySaved();
-  CHECK(engine.fxaa());
-  CHECK_EQ(engine.msaa(), 4);
+  CHECK(engine.graphics().fxaa());
+  CHECK_EQ(engine.graphics().msaa(), 4);
 }
 
 // The debug keys (F2 opens the editor) work while the pause menu has the keyboard

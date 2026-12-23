@@ -1,13 +1,13 @@
 #pragma once
-// Antialiasing and upscaling settings (Engine::setMsaa, setFxaa, setTaa, setFsr, setFsrSharpness; project.json's
+// Antialiasing and upscaling settings (GameGraphics::setMsaa, setFxaa, setTaa, setFsr, setFsrSharpness; project.json's
 // "graphics"). Plain data: the renderer applies it (Renderer::setMsaa and friends) and the engine, the pause menu and
 // the editor pass it around.
 
 #include <algorithm>
 #include <cmath>
 
-// Dynamic resolution (Engine::setDynamicResolution, dynamicResolution.h): while on, the render scale drops below the
-// one chosen, down to minScale, when the GPU cannot keep up with targetFps. Off by default.
+// Dynamic resolution (GameGraphics::setDynamicResolution, dynamicResolution.h): while on, the render scale drops below
+// the one chosen, down to minScale, when the GPU cannot keep up with targetFps. Off by default.
 struct DynamicResolutionSettings {
   bool enabled = false;
   float targetFps = 60.0f; // 20 to 240

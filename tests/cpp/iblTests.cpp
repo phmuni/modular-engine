@@ -139,15 +139,15 @@ TEST_CASE(ibl_lights_a_metal_sphere) {
   shoot("no_sky"); // 0: with no sky a metal sphere and a light that gives nothing is black
   steps.step(0, [&engine]() { engine.entities().create("Sky").withSkybox(kBlueSky, 1.0f).build(); });
   shoot("sky"); // 1: under the panorama it shows the sky
-  steps.step(0, [&engine]() { engine.setEnvironmentIntensity(0.0f); });
+  steps.step(0, [&engine]() { engine.graphics().setEnvironmentIntensity(0.0f); });
   shoot("off"); // 2: the intensity 0 is the same as no sky lighting
   steps.step(0, [&engine]() {
-    engine.setEnvironmentIntensity(1.0f);
+    engine.graphics().setEnvironmentIntensity(1.0f);
     engine.get<Skybox>(engine.find("Sky").id()).path = "";
-    engine.setSkyColor(glm::vec3(0.4f, 0.5f, 0.6f));
+    engine.graphics().setSkyColor(glm::vec3(0.4f, 0.5f, 0.6f));
   });
   shoot("color"); // 3: a sky of one color lights from every direction
-  steps.step(0, [&engine]() { engine.setSkyColor(glm::vec3(0.0f)); });
+  steps.step(0, [&engine]() { engine.graphics().setSkyColor(glm::vec3(0.0f)); });
   shoot("black"); // 4: and a black one adds nothing
 
   steps.step(0, [shots]() {
@@ -224,15 +224,15 @@ TEST_CASE(ibl_panorama_over_the_gpu_limit_is_shrunk) {
 }
 
 TEST_CASE(ibl_environment_intensity_api_and_scene_files) {
-  CHECK_NEAR(engine.environmentIntensity(), 1.0f, 1e-6f); // no sky yet: the default
-  engine.setEnvironmentIntensity(0.25f);                  // makes the scene's Skybox
+  CHECK_NEAR(engine.graphics().environmentIntensity(), 1.0f, 1e-6f); // no sky yet: the default
+  engine.graphics().setEnvironmentIntensity(0.25f);                  // makes the scene's Skybox
   GameEntity sky = engine.find("Sky");
   CHECK(sky.valid());
   CHECK_NEAR(engine.get<Skybox>(sky.id()).environmentIntensity, 0.25f, 1e-6f);
-  CHECK_NEAR(engine.environmentIntensity(), 0.25f, 1e-6f);
-  engine.setEnvironmentIntensity(-3.0f);
-  CHECK_NEAR(engine.environmentIntensity(), 0.0f, 1e-6f);
-  engine.setEnvironmentIntensity(0.5f);
+  CHECK_NEAR(engine.graphics().environmentIntensity(), 0.25f, 1e-6f);
+  engine.graphics().setEnvironmentIntensity(-3.0f);
+  CHECK_NEAR(engine.graphics().environmentIntensity(), 0.0f, 1e-6f);
+  engine.graphics().setEnvironmentIntensity(0.5f);
   CHECK_NEAR(Skybox().environmentIntensity, 1.0f, 1e-6f);
 
   const std::string file = testing::tempDir("ibl_scene") + "/scene.json";
@@ -257,8 +257,8 @@ TEST_CASE(ibl_environment_intensity_api_and_scene_files) {
   CHECK_EQ(removed, 1);
   std::ofstream(file) << json.dump(2);
 
-  engine.setEnvironmentIntensity(0.1f);
+  engine.graphics().setEnvironmentIntensity(0.1f);
   engine.loadScene(file);
   steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene to load", 300);
-  steps.step(1, [&engine]() { CHECK_NEAR(engine.environmentIntensity(), 1.0f, 1e-6f); });
+  steps.step(1, [&engine]() { CHECK_NEAR(engine.graphics().environmentIntensity(), 1.0f, 1e-6f); });
 }
