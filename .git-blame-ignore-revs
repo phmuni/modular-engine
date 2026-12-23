@@ -1,0 +1,5 @@
+# Commits that only change the layout of the code. GitHub skips them in blame; for git:
+# git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# The C++ code is formatted by clang-format
+a4bcdef140d446ae7f5775c30c6c1738f31e6df6

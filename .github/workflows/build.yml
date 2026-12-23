@@ -16,6 +16,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The C++ code is as .clang-format says. A job of its own: it takes seconds, and the builds go on when it fails
+  format:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: clang-format, the version tools/format.py asks for
+        run: |
+          python3 -m venv "$RUNNER_TEMP/clang-format"
+          "$RUNNER_TEMP/clang-format/bin/pip" install --quiet "clang-format==$(sed -n 's/^VERSION = "\(.*\)"/\1/p' tools/format.py)"
+
+      - name: The C++ code is formatted
+        run: CLANG_FORMAT="$RUNNER_TEMP/clang-format/bin/clang-format" python3 tools/format.py --check
+
   build:
     strategy:
       fail-fast: false
