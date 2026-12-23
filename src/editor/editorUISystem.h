@@ -3,7 +3,7 @@
 
 #include "components/light.h"
 #include "components/transform.h"
-#include "editor/animatorDocument.h"
+#include "editor/animatorWindow.h"
 #include "editor/assetBrowser.h"
 #include "editor/assetHistory.h"
 #include "editor/scatterBrush.h"
@@ -186,16 +186,18 @@ public:
   bool m_showEditorGrid = true;
   // The Animator window (editor/animatorWindow.cpp): opens a state machine file in it (asks first about unsaved edits
   // of the file shown); `preview` is the entity whose machine the canvas follows (-1 none)
-  void openAnimator(const std::string &asset, Entity preview);
-  void toggleAnimator(); // View > Animator: closes it (asking first about unsaved edits) or shows it
-  bool animatorShown() const { return m_showAnimator; }
+  void openAnimator(const std::string &asset, Entity preview) { m_animator.open(asset, preview); }
+  void toggleAnimator() {
+    m_animator.toggle();
+  } // View > Animator: closes it (asking first about unsaved edits) or shows it
+  bool animatorShown() const { return m_animator.shown(); }
   // The window's view state (the tests select a state or a transition through it) and whether the Animator has the keys
   // (Delete, Ctrl+C...): the editor's own shortcuts leave them alone then
-  AnimatorView &animatorView() { return m_animatorView; }
+  AnimatorView &animatorView() { return m_animator.view(); }
   // Neither reads nor writes imgui.ini (deterministic runs): the default layout, scale and an empty recent list
   void keepSettingsInMemory();
-  const AnimatorDocument &animatorDocument() const { return m_animator; }
-  bool animatorOwnsKeys() const { return m_animatorKeys; }
+  const AnimatorDocument &animatorDocument() const { return m_animator.document(); }
+  bool animatorOwnsKeys() const { return m_animator.ownsKeys(); }
   // The Shader Graph window (editor/shaderGraphWindow.cpp): opens a .shadergraph.json in it (asking first about unsaved
   // edits of the one shown). Edits run live in the scene (ResourceSystem::previewCustomShader) until the window closes.
   void openShaderGraph(Engine &engine, const std::string &asset);
@@ -510,14 +512,7 @@ private:
   void commitAssetEdit(Engine &engine);
   void undoOrRedo(Engine &engine, bool redo);
   void applyAssetStep(Engine &engine, const AssetHistory::Step &step, bool undo);
-  // The Animator window (View > Animator; editor/animatorWindow.cpp): a state machine file as a node graph, edited in
-  // place and saved to it (editor/animatorDocument.h). Its edits are asset steps of kind "animator" (Ctrl+Z).
-  void renderAnimatorWindow(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
-  void renderAnimatorToolbar(struct AnimatorFrame &frame);
-  void keepAnimatorBefore(); // the document as it is, for the undo step of the next change
-  void beginAnimatorStep();  // when this frame changed it
-  void requestAnimatorClose();
-  void syncAnimatorGraph(Engine &engine); // the running machines take each valid edit (the file's name is the key)
+  AnimatorWindow m_animator{m_assetHistory};
   void renderShaderGraphWindow(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   void renderShaderGraphCanvas(Engine &engine);
   void renderShaderGraphSidebar(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
@@ -528,24 +523,6 @@ private:
   bool m_shaderGraphKeys = false;  // the canvas has the keyboard (Delete): the editor's own shortcuts leave it alone
   bool m_shaderGraphFocus = false; // bring the window to the front on its next draw
   ShaderGraphView m_shaderGraph;
-  bool m_showAnimator = false;
-  AnimatorDocument m_animator;
-  AnimatorView m_animatorView;
-  enum class AnimatorAsk { None, Close, Open, Invalid };
-  AnimatorAsk m_animatorAsk = AnimatorAsk::None; // a question the window asks (unsaved edits, an invalid save)
-  std::string m_animatorNext;                    // the file an Open asked for
-  Entity m_animatorNextPreview = -1;
-  std::string m_animatorError;                // why the last edit, save or open was refused
-  void renderAnimatorDialogs(Engine &engine); // the unsaved-changes and invalid-save questions (drawn even when hidden)
-  bool m_animatorKeys = false;                // the canvas or the window has the keyboard (see animatorOwnsKeys)
-  nlohmann::ordered_json m_animatorBefore;    // the document as the last undo step saw it (copied only on change)
-  bool m_animatorBeforeDirty = false;
-  int m_animatorSnapRevision = -1;    // the document revision m_animatorBefore was taken at
-  std::string m_animatorInvalid;      // what is wrong with the file ("" when it loads), see validate()
-  int m_animatorInvalidRevision = -1; // the graph revision m_animatorInvalid was worked out at
-  int m_animatorLiveRevision = -1;    // the graph revision the running machines were last given
-  int m_animatorFocus = 0;
-  bool m_animatorWasOpen = false;
   // Edit in viewport (the Joint section; editor/jointEditor.cpp): the joint's handles replace the entity's gizmo
   bool m_jointEdit = false;
   enum class JointHandle { Anchor, TargetAnchor, Axis };

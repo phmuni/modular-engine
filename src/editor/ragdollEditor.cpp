@@ -103,8 +103,9 @@ void EditorUISystem::commitAssetEdit(Engine &engine) {
     auto &resources = engine.getSystemManager().getSystem<ResourceSystem>();
     pushed = m_assetHistory.commitEdit(resources.materialFileJson(step.asset), m_materialDirty.count(step.asset) > 0,
                                        true, engine.undoSequence());
-  } else if (step.kind == "animator" && m_animator.isOpen()) {
-    pushed = m_assetHistory.commitEdit(m_animator.document(), m_animator.dirty(), true, engine.undoSequence());
+  } else if (step.kind == "animator" && m_animator.document().isOpen()) {
+    pushed = m_assetHistory.commitEdit(m_animator.document().document(), m_animator.document().dirty(), true,
+                                       engine.undoSequence());
   } else if (step.kind == "shadergraph" && m_shaderGraph.isOpen() && m_shaderGraph.asset == step.asset) {
     pushed = m_assetHistory.commitEdit(m_shaderGraph.json(), m_shaderGraph.dirty(), true, engine.undoSequence());
   } else {
@@ -149,10 +150,7 @@ void EditorUISystem::applyAssetStep(Engine &engine, const AssetHistory::Step &st
     return;
   }
   if (step.kind == "animator") {
-    // The Animator window's document: the whole file as it was (the running machines follow in syncAnimatorGraph)
     m_animator.restore(std::any_cast<nlohmann::ordered_json>(undo ? step.before : step.after));
-    m_animatorView.event = -1; // its index may name another event in the restored list
-    m_animatorView.eventDrag = AnimatorView::EventDrag::None;
     return;
   }
   if (step.kind == "material") {

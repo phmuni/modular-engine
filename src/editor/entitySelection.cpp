@@ -46,7 +46,7 @@ void EditorUISystem::handleEditShortcuts(Engine &engine, SystemManager &systemMa
   }
   if (io.WantTextInput || io.KeyAlt || systemManager.getSystem<CameraSystem>().isNavigating())
     return;
-  if (m_animatorKeys || m_shaderGraphKeys)
+  if (m_animator.ownsKeys() || m_shaderGraphKeys)
     return; // the Animator and Shader Graph canvases take Delete (and Ctrl+C/V/D) for their own selection
   if (io.KeyCtrl && !io.KeyShift) {
     if (ImGui::IsKeyPressed(ImGuiKey_D, false))

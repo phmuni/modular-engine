@@ -463,7 +463,7 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
       else
         showTerrainWindow(m_terrainTab);
     }
-    if (ImGui::MenuItem("Animator", nullptr, m_showAnimator))
+    if (ImGui::MenuItem("Animator", nullptr, m_animator.shown()))
       toggleAnimator();
     if (ImGui::MenuItem("Shader Graph", nullptr, m_showShaderGraph)) {
       if (!m_showShaderGraph)
@@ -698,8 +698,8 @@ std::vector<std::string> EditorUISystem::unsavedChanges(Engine &engine) const {
     const std::string asset = key.substr(key.find('|') + 1);
     items.push_back("Ragdoll " + (asset.empty() ? std::string("of a model") : asset));
   }
-  if (m_animator.isOpen() && m_animator.dirty())
-    items.push_back("Animator " + m_animator.file());
+  if (m_animator.document().isOpen() && m_animator.document().dirty())
+    items.push_back("Animator " + m_animator.document().file());
   if (m_shaderGraph.dirty())
     items.push_back("Shader graph " + m_shaderGraph.asset);
   std::sort(items.begin() + static_cast<long>(engine.dirtyScenes().size()), items.end());

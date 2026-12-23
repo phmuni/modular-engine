@@ -433,26 +433,10 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   updateAutoBounds(engine);
   if (panels && m_showTerrain)
     renderTerrainWindow(engine, componentManager);
-  if (panels && m_showAnimator) {
-    // The Animator reads a JSON file that may have been edited by hand: a value of a type it does not expect throws.
-    // The window is then closed (its document dropped) and the stack ImGui keeps rewound, the editor going on
-    ImGuiErrorRecoveryState recovery;
-    ImGui::ErrorRecoveryStoreState(&recovery);
-    try {
-      renderAnimatorWindow(engine, systemManager, componentManager);
-    } catch (const std::exception &error) {
-      ImGuiIO &imguiIo = ImGui::GetIO();
-      const bool asserts = imguiIo.ConfigErrorRecoveryEnableAssert;
-      imguiIo.ConfigErrorRecoveryEnableAssert = false;
-      ImGui::ErrorRecoveryTryToRecoverState(&recovery);
-      imguiIo.ConfigErrorRecoveryEnableAssert = asserts;
-      LOG_E("[Editor] The Animator could not show %s: %s", m_animator.file().c_str(), error.what());
-      m_animatorError = "could not show " + m_animator.file() + ": " + error.what();
-      m_animator.close();
-      m_animatorKeys = false;
-    }
-  } else
-    m_animatorKeys = false;
+  if (panels)
+    m_animator.draw(engine, systemManager, componentManager);
+  else
+    m_animator.releaseKeys();
   if (panels && (m_showShaderGraph || m_shaderGraph.ask != ShaderGraphView::Ask::None))
     renderShaderGraphWindow(engine, systemManager, componentManager);
   else
@@ -504,7 +488,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   handleClickSelection(engine, systemManager, componentManager);
   endEditTracking(engine);
   commitAssetEdit(engine);
-  syncAnimatorGraph(engine);
+  m_animator.syncGraph(engine);
 }
 
 void EditorUISystem::toggleMaximized() {
