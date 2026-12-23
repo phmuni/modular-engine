@@ -50,14 +50,13 @@ def upward_includes(src):
         if folder not in LEVEL:
             problems.append(f"src/{name}: its folder has no layer. Give it one in LAYERS (tools/check_includes.py)")
             continue
-        for header in re.findall(r'^\s*#\s*include\s+"([^"]+)"', path.read_text(encoding="utf-8"), re.MULTILINE):
-            target = header.split("/")[0]
-            if not (src / header).is_file():
-                # Relative to the file, it would go around the layers; anything else is a library's
-                if (path.parent / header).is_file():
-                    problems.append(f'src/{name}: write "{header}" as its path from src/')
-            elif LEVEL.get(target, 0) > LEVEL[folder]:
-                upward.add((name, header))
+        for header in re.findall(r'^\s*#\s*include\s+["<]([^">]+)[">]', path.read_text(encoding="utf-8"), re.MULTILINE):
+            if (src / header).is_file() and ".." not in header:
+                if LEVEL.get(header.split("/")[0], 0) > LEVEL[folder]:
+                    upward.add((name, header))
+            elif (path.parent / header).is_file() or (src / header).is_file():
+                # Relative to the file or through "..", it would go around the layers; anything else is a library's
+                problems.append(f'src/{name}: write "{header}" as its path from src/')
     return problems, upward
 
 
