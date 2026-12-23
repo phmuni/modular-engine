@@ -67,7 +67,8 @@ The texture and mesh caches normally go in `bin/cache`; inside an `.app` they go
 Mac; to give it to others it needs your own Apple signing and notarization.
 
 **Without a compiler**: `python3 tools/package_engine.py` builds the launcher and runner in Release and gathers
-`dist/keep-<platform>/` (`bin/launcher`, `bin/runner`, `templates`, `docs`, the README and the LICENSE). Whoever gets
+`dist/keep-<platform>/` (`bin/launcher`, `bin/runner`, `bin/runner-player`, `templates`, `examples/assets`, `docs`, the
+README, the LICENSE and `THIRD_PARTY_LICENSES.txt`). Whoever gets
 that folder creates, plays and exports Lua projects with its launcher, with no toolchain and no sources. A C++ project
 made from it has an empty `KEEP_DIR`, so it downloads the engine from GitHub when built.
 

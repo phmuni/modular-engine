@@ -81,8 +81,8 @@ centered on where the entity faces) and a physics ray from the eye to the target
 entities' own bodies and sensors are skipped). In the C++ API: `GameEntity::moveTo`, `stopMoving`, `agentState`,
 `agentVelocity`, `setAgentSpeed`, `canSee(target, SightOptions)`, `distanceTo`, and `NavAgent` on `EntityDesc::agent`.
 
-[`examples/assets/games/knight/scenes/character.json`](../examples/assets/games/knight/scenes/character.json) has three enemy knights on top of the example of the
-animation sections, with [`examples/assets/games/knight/scripts/enemy_knight.lua`](../examples/assets/games/knight/scripts/enemy_knight.lua) as the base to copy:
+[`examples/assets/games/knight/scenes/character.json`](../examples/assets/games/knight/scenes/character.json) has three enemy knights on top of the
+[animation example](animation.md#animation-layers), with [`examples/assets/games/knight/scripts/enemy_knight.lua`](../examples/assets/games/knight/scripts/enemy_knight.lua) as the base to copy:
 a small state machine in Lua (patrol between waypoints named in a `patrol` property, notice the knight with `canSee` or by
 being hit, chase with `moveTo` a few times a second, swing when in reach, give up after `loseTime` out of sight). The
 engine walks and sees; the decisions are the script's. The enemies swing with the animation's `damage` window

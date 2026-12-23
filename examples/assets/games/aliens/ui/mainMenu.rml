@@ -5,7 +5,7 @@
 	<link type="text/rcss" href="screens.rcss"/>
 </head>
 <!-- The main menu, shown by game.lua with ui.menu("games/aliens/ui/mainMenu.rml"): a menu like the pause menu, with the
-     same data model (named after this file, mainMenu) and events (see docs/ui.md, "Menus"). action('play') reaches
+     same data model (named after this file, mainMenu) and events (see docs/ui.md of the engine, "Menus"). action('play') reaches
      the game script's onMenuAction(menu, name); open(...) shows the Options screen over this one (Back or Escape
      returns); quit() ends the game. -->
 <body data-model="mainMenu">

@@ -42,7 +42,7 @@ Entity script: its animation state machine (see Entity:setAnimator) moved from t
 
 ### `onAnimationEvent(self: Entity, name: string, phase: string, layer: string)`
 
-An animation event of the entity's state machine (see docs/animation.md, "Animation events"): `phase` is "fire" for a moment of a clip, "begin" and "end" for a window of it; `layer` is "base" for the top-level states. Only the script of the entity that has the machine hears it, like onStateChanged.
+An animation event of the entity's state machine (see docs/animation.md of the engine, "Animation events"): `phase` is "fire" for a moment of a clip, "begin" and "end" for a window of it; `layer` is "base" for the top-level states. Only the script of the entity that has the machine hears it, like onStateChanged.
 
 ### `onNavLink(self: Entity, link: Entity?, phase: "start"|"end")`
 

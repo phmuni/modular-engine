@@ -60,7 +60,7 @@ onOverlap = nil
 onReload = nil
 ---@type fun(self: Entity, old: string, new: string, layer: string)
 onStateChanged = nil
----An animation event of the entity's state machine (see docs/animation.md, "Animation events"): `phase` is "fire" for a moment
+---An animation event of the entity's state machine (see docs/animation.md of the engine, "Animation events"): `phase` is "fire" for a moment
 ---of a clip, "begin" and "end" for a window of it; `layer` is "base" for the top-level states. Only the script of the
 ---entity that has the machine hears it, like onStateChanged.
 ---@type fun(self: Entity, name: string, phase: string, layer: string)
@@ -692,7 +692,7 @@ function Entity:jump(speed) end
 
 ---Plays an animation clip. The second argument is the fade in seconds, or a table of options:
 ---`{ fade = 0.2, loop = true, rootMotion = true }`. `rootMotion` (true, or `{ scale = 1, rotation = false }`) makes the
----clip's root bone move the character instead of the mesh: see docs/animation.md, "Root motion".
+---clip's root bone move the character instead of the mesh: see docs/animation.md of the engine, "Root motion".
 ---@param clip string
 ---@param fade? number|table Seconds to blend from the current clip (defaults to 0.2), or `{ fade, loop, rootMotion }`
 ---@param loop? boolean Defaults to true
@@ -723,7 +723,7 @@ function Entity:setAnimator(path) end
 
 ---The state one of its animation state machine's layers is in. "base" or "" is the top-level states, the same as
 ---`entity.animationState`; "" for a name the file has no layer of, and without a machine. Animation layers play their own
----states on top of the base, on the bones their mask lets through (see docs/animation.md, "Animation layers").
+---states on top of the base, on the bones their mask lets through (see docs/animation.md of the engine, "Animation layers").
 ---@param layer string
 ---@return string
 function Entity:animationLayerState(layer) end
@@ -796,7 +796,7 @@ function Entity:isRagdoll() end
 ---@return boolean ok false when the entity is gone
 function Entity:teleport(position, options) end
 
----Options for Entity:setRagdollSettings (and `ragdoll` in engine.create): the character's ragdoll settings (docs/characters.md, "Ragdoll").
+---Options for Entity:setRagdollSettings (and `ragdoll` in engine.create): the character's ragdoll settings (docs/characters.md of the engine, "Ragdoll").
 ---@class RagdollSettings
 ---@field asset? string A ragdoll file under assets/ (e.g. "ragdolls/boss.json") instead of the model's own, so characters sharing a model can differ. Defaults to the model's own
 ---@field massScale? number Multiplies the mass of every body. Defaults to 1
@@ -827,7 +827,7 @@ function Entity:removeRagdollSettings() end
 ---@field radius? number Bone thickness against colliders in model units. Defaults to 0.02
 ---@field enabled? boolean Whether the chain is simulated. Defaults to true
 
----Options for Entity:setSpringBones (and `springBones` in engine.create): secondary motion for capes, hair, ropes, tails and banners (docs/characters.md, "Spring bones").
+---Options for Entity:setSpringBones (and `springBones` in engine.create): secondary motion for capes, hair, ropes, tails and banners (docs/characters.md of the engine, "Spring bones").
 ---@class SpringBonesOptions
 ---@field chains? SpringChainOptions[] Chains of bones to simulate
 ---@field colliders? SpringColliderOptions[] Sphere or capsule colliders shared by every chain

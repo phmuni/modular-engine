@@ -19,7 +19,7 @@
 Shape your world in the editor, bring it to life in Lua or C++, and export a game of your own.<br/>
 Rendering, physics, animation, audio, navigation and UI come in the box. Open source, under the MIT License.
 
-[Features](#features) · [Architecture](#architecture) · [Installation](#installation) · [Usage](#usage) · [Contributing](#contributing)
+[Documentation](#documentation) · [Features](#features) · [Architecture](#architecture) · [Installation](#installation) · [Usage](#usage) · [Contributing](#contributing)
 
 <br/>
 
@@ -259,7 +259,7 @@ The [examples and their controls](docs/examples.md) have a page of their own. `F
 
 ## Usage
 
-Most games start in the launcher (`./bin/launcher`): it creates a project in Lua, C++ or both, opens it in the editor and
+Most games start in the launcher (`./bin/launcher/launcher`): it creates a project in Lua, C++ or both, opens it in the editor and
 exports it. [Getting started](docs/getting-started.md) goes through it step by step. This is a script that turns the
 entity it is on:
 

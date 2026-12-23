@@ -56,6 +56,8 @@ making them again. A `.hdr` panorama keeps its range (a very bright sun lights a
 with only a `color` lights evenly with that color, and the default black sky adds nothing. `environmentIntensity`
 (1 by default, `engine.setEnvironmentIntensity(x)`) scales it; 0 turns it off.
 
+The panorama image goes through the same texture cache and streaming as model textures. Its center column is straight ahead (-Z); `intensity` above 1 lets bright stars reach the bloom. [`tools/generateSpaceSkybox.c`](../tools/generateSpaceSkybox.c) generated the space panorama used by Space Aliens.
+
 ### Cubemaps
 
 Also known as reflection probes (the component's name until December 2026: scenes saved with it still load). Indoors
@@ -130,8 +132,6 @@ or their own settings changed, and Clear Lighting goes back to all real time. A 
 until the next bake. Textures count by their average color, and cut-out (alpha) textures block light as if solid. From
 code: `engine.bakeLighting()`, `engine.clearLighting()`, `engine.isLightingStale(entity)`; not while the editor is
 testing.
-
-The image goes through the same texture cache and streaming as model textures. Its center column is straight ahead (-Z); `intensity` above 1 lets bright stars reach the bloom. [`tools/generateSpaceSkybox.c`](../tools/generateSpaceSkybox.c) generated the space panorama used by Space Aliens.
 
 ## Ambient occlusion
 

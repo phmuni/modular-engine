@@ -286,7 +286,7 @@ neither is counted, so a scene with one or two models jumps from 0 to 1. That is
 pulses on its own with an RCSS animation: it looks alive whatever the progress does. Scenes whose models are all loaded
 already switch in the frame they are asked for and never show it.
 
-The shipped game uses all of this: `game.lua` (or `main.cpp`) shows the main menu on start, Play starts a thirty second
+The example game of a new project uses all of this: `game.lua` (or `main.cpp`) shows the main menu on start, Play starts a thirty second
 round, and the game over screen (`You win!` for all eight coins, `Time's up` otherwise) offers Try again and Main menu.
 
 ## Player settings
@@ -339,6 +339,6 @@ A number is clamped and rounded to its step. `set` and `step` apply the value, t
 **Start-up order.** The player's saved choices are applied when the game starts, whether or not any menu is used: first
 the engine's defaults, then the game's (`project.json`'s `window` and `graphics`, or what C++ code configured before
 `Engine::run`), then what the player saved, then the game's `setup` and `onStart`. The saved choice wins. The window's
-size and place are restored with the window (see the window section). A C++ game that names itself with `setGameName` in
+size and place are restored with the window (see [Window and render resolution](display.md#window-and-render-resolution)). A C++ game that names itself with `setGameName` in
 `setup` has its own save applied at that point; call it first, before setting the game's own defaults. `reset` goes
 back to the defaults of the second step. `--deterministic` runs do not read the player's save.

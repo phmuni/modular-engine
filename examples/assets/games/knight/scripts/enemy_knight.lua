@@ -5,7 +5,7 @@
 --     (`nav.build`, see scripts/character_level.lua) around walls and the other agents and walks it with its
 --     CharacterController, so gravity, steps and slopes apply. `agentState()` says when it got there.
 --   * `canSee(target)` is the eyes: range, field of view and a ray that walls block.
---   * the eyes also turn the head: while it sees the player, `lookAt` points its chest and head at him (docs/characters.md,
+--   * the eyes also turn the head: while it sees the player, `lookAt` points its chest and head at him (docs/characters.md of the engine,
 --     "Look-at").
 --   * the sword is the player's: a swing's `damage` window (animation events in animators/knight.json) hurts what is in
 --     front of it once, through the target's own `takeDamage` field (see knight.lua), which says "hit", "blocked" or

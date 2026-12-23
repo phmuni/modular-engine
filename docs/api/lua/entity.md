@@ -706,7 +706,7 @@ Makes its character controller jump with this speed.
 
 ### `Entity:play(clip, fade, loop)`
 
-Plays an animation clip. The second argument is the fade in seconds, or a table of options: `{ fade = 0.2, loop = true, rootMotion = true }`. `rootMotion` (true, or `{ scale = 1, rotation = false }`) makes the clip's root bone move the character instead of the mesh: see docs/animation.md, "Root motion".
+Plays an animation clip. The second argument is the fade in seconds, or a table of options: `{ fade = 0.2, loop = true, rootMotion = true }`. `rootMotion` (true, or `{ scale = 1, rotation = false }`) makes the clip's root bone move the character instead of the mesh: see docs/animation.md of the engine, "Root motion".
 
 | Argument | Type | |
 | --- | --- | --- |
@@ -748,7 +748,7 @@ Gives it the animation state machine in a JSON file (relative to assets/, e.g. "
 
 ### `Entity:animationLayerState(layer)`
 
-The state one of its animation state machine's layers is in. "base" or "" is the top-level states, the same as `entity.animationState`; "" for a name the file has no layer of, and without a machine. Animation layers play their own states on top of the base, on the bones their mask lets through (see docs/animation.md, "Animation layers").
+The state one of its animation state machine's layers is in. "base" or "" is the top-level states, the same as `entity.animationState`; "" for a name the file has no layer of, and without a machine. Animation layers play their own states on top of the base, on the bones their mask lets through (see docs/animation.md of the engine, "Animation layers").
 
 | Argument | Type | |
 | --- | --- | --- |
@@ -848,7 +848,7 @@ Returns `boolean` ok false when the entity is gone.
 
 ### RagdollSettings
 
-Options for Entity:setRagdollSettings (and `ragdoll` in engine.create): the character's ragdoll settings (docs/characters.md, "Ragdoll").
+Options for Entity:setRagdollSettings (and `ragdoll` in engine.create): the character's ragdoll settings (docs/characters.md of the engine, "Ragdoll").
 
 | Field | Type | |
 | --- | --- | --- |
@@ -896,7 +896,7 @@ A spring bone chain: every skeleton node below `root` swings while `root` itself
 
 ### SpringBonesOptions
 
-Options for Entity:setSpringBones (and `springBones` in engine.create): secondary motion for capes, hair, ropes, tails and banners (docs/characters.md, "Spring bones").
+Options for Entity:setSpringBones (and `springBones` in engine.create): secondary motion for capes, hair, ropes, tails and banners (docs/characters.md of the engine, "Spring bones").
 
 | Field | Type | |
 | --- | --- | --- |

@@ -93,6 +93,8 @@ Average frame time on an Apple M5 at 1280×720, 8 s runs:
 | Black Hole | 16.04 ms | 0.98 ms | 0.78 ms |
 | Stress | 24.18 ms | 6.32 ms | 0.38 ms |
 
+The optimizations are instanced drawing for opaque models and shadows, sparse-set component storage, frustum culling, hardware shadow PCF, allocation-free uniform lookups and reused particle buffers.
+
 ## Profiling
 
 The frame profiler times the CPU side of every stage of the frame (input, scripts, physics, animation, the render passes...) with `PROFILE_SCOPE("name")` scopes, and the GPU side of each render pass (sun and point shadows, probe captures, SSAO, opaque, sky, transparent, resolve, bloom, FXAA/FSR, composite, the game UI, the editor's draw) with GL timer queries. The rows form a tree (`frame` holds `update`, `render` and `swap`, the wait for the buffer swap, which does not count as work); each has a moving average and the worst of the last 120 frames. It records only while something shows it, so a shipped game pays one branch per scope (nothing measurable):
@@ -113,5 +115,3 @@ The frame profiler times the CPU side of every stage of the frame (input, script
 ```
 
 GPU times are read a few frames after the frames they time (a ring of 4 frames of queries; a frame whose queries are not ready is skipped, never waited for), so the newest rows lag. Drivers with timestamp queries get one `GL_TIMESTAMP` pair per pass; macOS's OpenGL has none, so each pass there is a `GL_TIME_ELAPSED` query that pauses while a pass inside it runs. Two things to know on macOS: the queries cost real time (about 0.7 to 0.9 ms a frame on the scenes above, against nothing measurable for the CPU scopes), so use `--profile-cpu` when the frame time itself is what you are comparing; and the GPU is tile-based, so work can show up in the pass where the tile is flushed (the sky row, say) rather than where it was drawn. A GPU row is the time between the GPU reaching a pass's first command and finishing its last, so a pass that waits for the CPU to submit it includes the wait. Where a row has no GPU time (it is not a pass, or the driver cannot time the GPU) the GPU columns show `-` (`gpuMs` is nil in Lua).
-
-The optimizations are instanced drawing for opaque models and shadows, sparse-set component storage, frustum culling, hardware shadow PCF, allocation-free uniform lookups and reused particle buffers.

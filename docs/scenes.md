@@ -223,6 +223,6 @@ still reads a world file and applies its areas to the scene until the next scene
 `streaming.stop(unloadAreas)` ends them.
 
 [`examples/assets/games/knight/scenes/streaming.json`](../examples/assets/games/knight/scenes/streaming.json) is a small
-example: a hub with the knight of the Animation section, and four areas along a path (the `streaming/` folder next to
+example: a hub with the knight of the [animation example](animation.md#animation-layers), and four areas along a path (the `streaming/` folder next to
 it). Run `./bin/engine scene ../examples/assets/games/knight/scenes/streaming.json` and walk the knight down the path
 with WASD: the areas ahead appear and the ones behind go.

@@ -41,4 +41,4 @@ function onLockChanged(self, target) end   -- the followed entity's script; the 
 ```
 
 In C++: `engine.camera().lockOn()`, `unlock()`, `lockTarget()`, `isLocked()`, `switchLockTarget(direction)` and
-`Engine::onLockChanged`. The knight example locks with the middle button or Tab.
+`Engine::onLockChanged`. The [knight example](animation.md#animation-layers) locks with the middle button or Tab.
