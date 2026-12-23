@@ -527,6 +527,7 @@ private:
     bool ok = false;
   };
   // The whole frame, or with `capture` the six faces of a probe's cube instead of the camera's view
+  class Frame; // one drawing of the scene, see renderFrame.h
   void drawPipeline(SystemManager &systemManager, ComponentManager &componentManager, ProbeCapture *capture);
 
   // What the main pass needs from the sun's shadow cascades
