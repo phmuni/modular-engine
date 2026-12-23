@@ -56,6 +56,21 @@ PACKAGES = [
      "Either of the two licenses it offers. Includes verblib from its extras (Copyright (c) 2022 Philip Bennefall, "
      "under the same MIT No Attribution License or public domain), based on Freeverb by Jezar at Dreampoint (public "
      "domain)."),
+    ("Vulkan-Headers", "Apache License 2.0 or MIT License", "VulkanHeaders", ["LICENSES/MIT.txt"],
+     "Copyright 2015-2026 The Khronos Group Inc. Used under the MIT License where a file offers it; the Apache License "
+     "2.0 is quoted in full under JSON for Modern C++."),
+    ("volk", "MIT License", "volk", ["LICENSE.md"], ""),
+    ("Vulkan Memory Allocator", "MIT License", "VulkanMemoryAllocator", ["LICENSE.txt"], ""),
+    ("glslang", "BSD, MIT and Apache 2.0 licenses", "glslang",
+     [("LICENSE.txt", r"^3-Clause BSD License", r"^APACHE LICENSE, VERSION 2.0"),
+      ("LICENSE.txt", r"Copyright \(c\) 2002, NVIDIA", r"POSSIBILITY OF SUCH DAMAGE\.$"),
+      ("LICENSE.txt", r"Copyright \(c\) 2014-2016 The Khronos", r"IN THE MATERIALS\.$")],
+     "The Apache License 2.0 is quoted in full under JSON for Modern C++. Its parser was written by GNU Bison, whose "
+     "special exception lets it be distributed under these terms."),
+    ("KosmicKrisp", "MIT License", None, ["cmake/licenses/kosmickrisp.txt"],
+     "The Vulkan driver that macOS versions carry (bin/vulkan)."),
+    ("Vulkan-Loader", "Apache License 2.0", None, ["cmake/licenses/vulkan-loader.txt"],
+     "With the driver, in macOS versions (bin/vulkan)."),
     ("Dear ImGui", "MIT License", "external/imgui",
      ["external/imgui/LICENSE.txt", ("external/imgui/imgui_impl_opengl3_loader.h", r"This file was generated", r"OTHER DEALINGS")],
      "Includes modified stb_rect_pack, stb_textedit and stb_truetype (see stb below) and imgl3w (public domain)."),
@@ -86,8 +101,8 @@ whose images are under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
 
 
 def cpm_versions():
-    """name -> version of every CPM package in CMakeLists.txt, in both ways they are written there."""
-    text = (ROOT / "CMakeLists.txt").read_text()
+    """name -> version of every CPM package of the build, in both ways they are written there."""
+    text = (ROOT / "CMakeLists.txt").read_text() + (ROOT / "cmake" / "vulkan.cmake").read_text()
     versions = {}
     for body in re.findall(r"CPMAddPackage\(([^)]*)\)", text):
         short = re.match(r'\s*"gh:[^/]+/([^#"]+)#([^"]+)"', body)
@@ -95,7 +110,10 @@ def cpm_versions():
             versions[short.group(1)] = short.group(2)
             continue
         name = re.search(r"\bNAME\s+(\S+)", body).group(1)
-        versions[name] = re.search(r"\b(?:GIT_TAG|VERSION)\s+(\S+)", body).group(1)
+        version = re.search(r"\b(?:GIT_TAG|VERSION)\s+(\S+)", body).group(1)
+        if version.startswith("${"):  # one version for several packages
+            version = re.search(r"set\(" + version[2:-1] + r'\s+"([^"]+)"', text).group(1)
+        versions[name] = version
     return versions
 
 

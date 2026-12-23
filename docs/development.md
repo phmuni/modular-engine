@@ -51,7 +51,15 @@ They need a window with OpenGL 4.1, but not a GPU: on Linux without a screen, in
 
 The C++ code is formatted by clang-format, and CI fails when a file is not: run `python3 tools/format.py` before a commit (`--check` only lists the files). It uses one version of clang-format, which it names at its top and gets by itself when [uv](https://docs.astral.sh/uv) is installed. `git config blame.ignoreRevsFile .git-blame-ignore-revs` makes `git blame` skip the commit that formatted everything, as GitHub does.
 
-The folders of `src/` are layers: `foundation` ← `components` ← `rendering` ← `systems` ← `engine`, `scripting`, `editor` and `mcp`. A file includes only its own folder and the ones before it (the last four may include each other), and CI runs `python3 tools/check_includes.py` to keep it so.
+### The GPU layer
+
+`src/gpu/` is the only place that knows Vulkan: textures, buffers, pipelines, passes, compute and the window's images, behind [`gpu.h`](../src/gpu/gpu.h). Its own tests are in `tests/gpu` and need nothing of the engine: `bin/gpu_tests` runs them without a window, `bin/gpu_tests --window` with one, and `run_tests.py` runs both. They turn on Vulkan's validation layer, and any message from it is a failure (`--no-validation` runs without it).
+
+On macOS the build needs the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home#mac), found in `~/VulkanSDK`, in `$VULKAN_SDK` or where `-DKEEP_VULKAN_SDK=<sdk>/macOS` says; its KosmicKrisp driver is copied next to each program, so players need nothing installed. On Linux and Windows the driver is the graphics card's own; the validation layer comes from the SDK or, on Linux, from the `vulkan-validationlayers` package.
+
+### Layers
+
+The folders of `src/` are layers: `foundation` ← `gpu` ← `components` ← `rendering` ← `systems` ← `engine`, `scripting`, `editor` and `mcp`. A file includes only its own folder and the ones before it (the last four may include each other), and CI runs `python3 tools/check_includes.py` to keep it so.
 
 `tools/smoke_templates.py` creates a project of each kind with the launcher (Lua, C++, C++ + Lua, each as the example game and as an empty project), runs every game with `--deterministic` and `--script tools/smoke/<example|empty>.lua`, and clicks through its screens like a player (`ui.click`): main menu, Options, Play, pause menu, game over. `--script <file.lua>` works on any game: it runs a Lua script beside the game's own (onStart, onUpdate, `engine.run`). The C++ projects are built against the checkout first (minutes); `--cpp none` runs only the Lua ones in seconds.
 

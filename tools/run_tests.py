@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Runs the behavior tests of the game API: every Lua script in tests/lua and every C++ test case in tests/cpp.
+"""Runs the behavior tests of the game API: every Lua script in tests/lua and every C++ test case in tests/cpp. Before
+them, the tests of the GPU layer (tests/gpu, bin/gpu_tests): all of them without a window, then with one.
 
 Each test is one start of bin/engine_tests (it opens a window and an OpenGL 4.1 context, and plays the test for a
 fixed number of 1/60 s frames), so it needs the build with -DKEEP_BUILD_TESTS=ON and a display. On a machine
@@ -25,6 +26,7 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = "engine_tests.exe" if os.name == "nt" else "engine_tests"
+GPU_EXE = EXE.replace("engine_tests", "gpu_tests")
 LUA_DIR = os.path.join(ROOT, "tests", "lua")
 HELPER = "test.lua"  # the helper every Lua test loads, not a test
 TIMEOUT_SECONDS = 120
@@ -37,18 +39,19 @@ def default_jobs():
 
 
 def find_tests(binary):
-    """(name, argument for engine_tests) for each Lua script, then each C++ case."""
-    tests = []
+    """(name, command) for the GPU layer's tests, each Lua script, then each C++ case."""
+    gpu = os.path.join(os.path.dirname(binary), GPU_EXE)
+    tests = [("gpu/headless", [gpu]), ("gpu/window", [gpu, "--window"])]
     for name in sorted(os.listdir(LUA_DIR)):
         if name.endswith(".lua") and name != HELPER:
-            tests.append(("lua/" + name[:-4], os.path.join(LUA_DIR, name)))
+            tests.append(("lua/" + name[:-4], [binary, os.path.join(LUA_DIR, name)]))
     # Decoded as UTF-8 whatever the console's code page is (Windows': cp1252, where some bytes do not decode)
     listed = subprocess.run([binary, "--list"], capture_output=True, text=True, encoding="utf-8", errors="replace",
                             timeout=30)
     if listed.returncode != 0:
         sys.exit("engine_tests --list failed:\n" + listed.stdout + listed.stderr)
     for name in listed.stdout.split():
-        tests.append(("cpp/" + name, name))
+        tests.append(("cpp/" + name, [binary, name]))
     return tests
 
 
@@ -57,11 +60,11 @@ def find_tests(binary):
 NO_DISPLAY_MARKER = "[Window System] Failed to initialize SDL"
 
 
-def run_test(binary, test, timeout_seconds=TIMEOUT_SECONDS):
-    name, passed, seconds, output = run_test_once(binary, test, timeout_seconds)
+def run_test(test, timeout_seconds=TIMEOUT_SECONDS):
+    name, passed, seconds, output = run_test_once(test, timeout_seconds)
     if not passed and NO_DISPLAY_MARKER in output:
         time.sleep(2)
-        name, passed, retry_seconds, retry_output = run_test_once(binary, test, timeout_seconds)
+        name, passed, retry_seconds, retry_output = run_test_once(test, timeout_seconds)
         seconds += retry_seconds
         output = output + "\n(no display at the first try: ran again)\n" + retry_output
     return name, passed, seconds, output
@@ -74,11 +77,11 @@ TEST_ENVIRONMENT.setdefault("ASAN_OPTIONS", "strict_memcmp=0:detect_leaks=0")
 TEST_ENVIRONMENT.setdefault("UBSAN_OPTIONS", "print_stacktrace=1")
 
 
-def run_test_once(binary, test, timeout_seconds):
-    name, argument = test
+def run_test_once(test, timeout_seconds):
+    name, command = test
     start = time.time()
     try:
-        done = subprocess.run([binary, argument], capture_output=True, text=True, encoding="utf-8", errors="replace",
+        done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace",
                               timeout=timeout_seconds, env=TEST_ENVIRONMENT)
         output = done.stdout + done.stderr
         passed = done.returncode == 0
@@ -87,6 +90,9 @@ def run_test_once(binary, test, timeout_seconds):
     except subprocess.TimeoutExpired as timeout:
         output = (timeout.stdout or b"").decode(errors="replace") if isinstance(timeout.stdout, bytes) else (timeout.stdout or "")
         output += "\n(no result after %d s: hung)\n" % timeout_seconds
+        passed = False
+    except OSError as error:
+        output = "\n(could not start %s: %s)\n" % (command[0], error)
         passed = False
     return name, passed, time.time() - start, output
 
@@ -109,7 +115,7 @@ def main():
             stream.reconfigure(errors="replace")
 
     if not os.path.exists(args.binary):
-        sys.exit("%s is not built: configure with -DKEEP_BUILD_TESTS=ON and build target engine_tests" %
+        sys.exit("%s is not built: configure with -DKEEP_BUILD_TESTS=ON and build targets engine_tests and gpu_tests" %
                  args.binary)
     tests = find_tests(args.binary)
     if args.filters:
@@ -143,11 +149,11 @@ def main():
     alone = [t for t in tests if "input" in t[0]]
     together = [t for t in tests if "input" not in t[0]]
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
-        pending = [pool.submit(run_test, args.binary, t, args.timeout) for t in together]
+        pending = [pool.submit(run_test, t, args.timeout) for t in together]
         for done in concurrent.futures.as_completed(pending):  # reported as each one finishes
             report(done.result())
     for test in alone:
-        report(run_test(args.binary, test, args.timeout))
+        report(run_test(test, args.timeout))
     print("\n%d tests, %d failed, %.0f s" % (len(tests), len(failed), time.time() - started))
     slowest = sorted(durations, reverse=True)[:3]
     print("slowest: " + ", ".join("%s %.1f s" % (name, seconds) for seconds, name in slowest))

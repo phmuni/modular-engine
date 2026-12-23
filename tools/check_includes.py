@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fails when a file of src/ includes a header of a layer above its own, so the folders keep meaning something.
 
-    foundation <- components <- rendering <- systems <- engine, scripting, editor, mcp
+    foundation <- gpu <- components <- rendering <- systems <- engine, scripting, editor, mcp
 
 A folder includes only itself and the ones before it; the four at the top may include each other. Needs no build.
 
@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parent.parent / "src"
-LAYERS = [["foundation"], ["components"], ["rendering"], ["systems"], ["engine", "scripting", "editor", "mcp"]]
+LAYERS = [["foundation"], ["gpu"], ["components"], ["rendering"], ["systems"], ["engine", "scripting", "editor", "mcp"]]
 LEVEL = {folder: level for level, folders in enumerate(LAYERS) for folder in folders}
 
 

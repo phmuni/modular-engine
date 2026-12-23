@@ -188,6 +188,8 @@ CPMAddPackage(
   DOWNLOAD_ONLY YES
 )
 
+include("${ENGINE_DIR}/cmake/vulkan.cmake")
+
 set(EXTERNAL_DIR "${ENGINE_DIR}/external")
 
 # --- Source files ---
@@ -399,8 +401,9 @@ target_link_libraries(keep PUBLIC
     Jolt
     lua_static
 )
-# Not PUBLIC: no engine header includes Recast or Detour, so games need neither the headers nor the flags
-target_link_libraries(keep PRIVATE recast_static meshoptimizer_static xatlas_static ufbx_static)
+# Not PUBLIC: no engine header includes Recast, Detour or Vulkan, so games need neither the headers nor the flags
+target_link_libraries(keep PRIVATE recast_static meshoptimizer_static xatlas_static ufbx_static
+                      volk_static glslang glslang-default-resource-limits)
 if(MSVC)
   target_compile_definitions(keep PUBLIC _CRT_SECURE_NO_WARNINGS)
   # sol2's templates make object files with more sections than MSVC allows by default
@@ -463,6 +466,7 @@ function(keep_add_game target)
 
   add_custom_command(TARGET ${target} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:SDL3::SDL3>" "$<TARGET_FILE_DIR:${target}>")
+  keep_copy_vulkan(${target})
   if(NOT GAME_ENGINE_ASSETS_IN_PLACE)
     set(engine_assets "$<TARGET_FILE_DIR:${target}>/engine-assets")
     # copyAssetFolder.cmake instead of "cmake -E copy_directory": it leaves out the .DS_Store files macOS scatters
@@ -505,11 +509,18 @@ if(KEEP_BUILD_TESTS)
   file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "${ENGINE_DIR}/tests/cpp/*.cpp")
   keep_add_game(engine_tests OUTPUT_DIR "${KEEP_BIN_DIR}" SOURCES ${TEST_SOURCES}
                           ENGINE_ASSETS_IN_PLACE)
+  # bin/gpu_tests: the GPU layer (src/gpu) alone, without a window, under Vulkan's validation layer
+  file(GLOB GPU_TEST_SOURCES CONFIGURE_DEPENDS "${ENGINE_DIR}/tests/gpu/*.cpp")
+  keep_add_game(gpu_tests OUTPUT_DIR "${KEEP_BIN_DIR}" SOURCES ${GPU_TEST_SOURCES} ENGINE_ASSETS_IN_PLACE)
+  if(APPLE) # the layer comes with the driver's SDK
+    target_compile_definitions(gpu_tests PRIVATE
+                               "KEEP_VULKAN_LAYERS=\"${KEEP_VULKAN_SDK}/share/vulkan/explicit_layer.d\"")
+  endif()
 endif()
 
 # The programs of this checkout, as the library's own sources above
 if(KEEP_WARNING_OPTIONS)
-  foreach(program engine runner runner-player launcher engine_tests)
+  foreach(program engine runner runner-player launcher engine_tests gpu_tests)
     if(TARGET ${program})
       target_compile_options(${program} PRIVATE ${KEEP_WARNING_OPTIONS})
     endif()
