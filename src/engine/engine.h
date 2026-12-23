@@ -1356,6 +1356,12 @@ private:
   std::deque<ReflectedComponent> m_reflectedComponents; // a deque: the builder and the serializer keep references
   ReflectedComponent &addReflectedComponent(ReflectedComponent component);
   void applyPendingScene();
+  void openNewScene();
+  bool isReady(PendingScene &request);
+  void unloadPending(const PendingScene &request);
+  void openPending(PendingScene request);
+  void updateNavigation(const PendingScene &request);
+  void forgetSavedScenes();
   // Notes what each open scene uses (the game layer apart), or one, for when it closes (ResourceSystem::sceneClosed)
   void noteSceneAssets(int scene);
   std::vector<int> noteOpenScenes(); // their ids

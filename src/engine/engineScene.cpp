@@ -662,47 +662,210 @@ void Engine::releaseClosedScenes() {
     LOG_I("[Resources] Let go of %zu models and %zu textures no scene uses", released.meshes, released.textures);
 }
 
+// What the scenes looked like when saved, for all but the game layer: they are gone
+void Engine::forgetSavedScenes() {
+  const int gameId = m_entityManager.gameSceneId();
+  for (auto it = m_savedHash.begin(); it != m_savedHash.end();)
+    it = (gameId != -1 && it->first == gameId) ? std::next(it) : m_savedHash.erase(it);
+  for (auto it = m_unmarkedScenes.begin(); it != m_unmarkedScenes.end();)
+    it = (gameId != -1 && *it == gameId) ? std::next(it) : m_unmarkedScenes.erase(it);
+}
+
+// The untitled scene of newScene
+void Engine::openNewScene() {
+  m_lastLoadStreamed = false;
+  m_pendingScenes.clear(); // the newer request wins
+  m_systemManager.getSystem<StreamingSystem>().reset();
+  m_systemManager.getSystem<ScriptSystem>().clearAreaOwnership();
+  m_teleportEntity = -1; // a teleport waiting was into the scenes that are gone: no callback
+  m_holdingStartup = false;
+  m_entityManager.setCreatingRuntime(false); // a scene's own entities, so Save writes them
+  const std::vector<int> closing = noteOpenScenes();
+  m_systemManager.getSystem<SceneSerializer>().clear(false); // keep Game layer
+  m_entityManager.closeAllScenes();
+  for (int scene : closing)
+    m_systemManager.getSystem<ResourceSystem>().sceneClosed(scene);
+  m_systemManager.getSystem<EditorUISystem>().pruneSelection(m_entityManager);
+  // Looks down at the origin from a bit above and behind; the light shines from above, a little slanted
+  // (the first of them opens the untitled scene)
+  const bool needCamera = m_systemManager.getSystem<CameraSystem>().getActiveCamera() == -1;
+  createCameraEntity("Camera", glm::vec3(0.0f, 3.0f, 8.0f), 0.0f, -15.0f, 60.0f, needCamera);
+  createLightEntity("Sun", glm::vec3(0.0f, 10.0f, 0.0f), glm::vec3(-0.4f, -1.0f, -0.3f), glm::vec3(1.0f),
+                    LightType::Directional, 1.0f, 0.0f, 0.0f);
+  setAmbient(glm::vec3(1.0f), 0.2f); // the fill a Light's own ambient used to give
+  m_entityManager.setCreatingRuntime(true);
+  m_systemManager.getSystem<NavigationSystem>().clear();
+  clearDecals(); // as loading a scene does: nothing of the old place is drawn in the new one
+  m_systemManager.getSystem<RenderSystem>().invalidateTemporalHistory();
+  clearHistory();
+  forgetSavedScenes();
+  markSceneClean(m_entityManager.activeScene());
+}
+
+// Whether what the request needs is read and made, so its turn takes little of the frame
+bool Engine::isReady(PendingScene &request) {
+  auto &resources = m_systemManager.getSystem<ResourceSystem>();
+  auto &lightmaps = m_systemManager.getSystem<RenderSystem>().lightmaps();
+  if (!request.prepared)
+    return false;
+  if (!m_deterministic) {
+    for (const std::string &model : request.models)
+      if (resources.isModelPending(model))
+        return false;
+    for (const std::string &texture : request.textures)
+      if (resources.isTexturePending(texture))
+        return false;
+    for (const std::string &lightmap : request.lightmaps)
+      if (lightmaps.isPreloading(lightmap))
+        return false;
+  }
+  // A few material files per frame, so the frame that creates the entities does not also make their textures
+  if (request.streamed && !m_deterministic && !isLoadingScene() && !isHoldingForAreas() &&
+      resources.openMaterialFilesAhead(request.materials, request.materialsOpened, MATERIAL_FILES_BUDGET_MS))
+    return false;
+  if (!request.shapesAsked)
+    prepareShapes(request);
+  if (request.shapes) {
+    if (!m_deterministic && !request.shapes->ready())
+      return false;
+    m_systemManager.getSystem<PhysicsSystem>().adoptShapes(*request.shapes);
+    request.shapes.reset();
+  }
+  return true;
+}
+
+// A streamed area has its own navigation tiles built again (over the next frames), not the whole map
+void Engine::updateNavigation(const PendingScene &request) {
+  auto &navigation = m_systemManager.getSystem<NavigationSystem>();
+  if (request.streamed)
+    navigation.queueRebuild(request.boundsMin, request.boundsMax);
+  else
+    navigation.markDirty();
+}
+
+void Engine::unloadPending(const PendingScene &request) {
+  auto &resources = m_systemManager.getSystem<ResourceSystem>();
+  const std::string key = SceneSerializer::sceneKey(request.path);
+  const uint64_t started = SDL_GetTicksNS();
+  const auto elapsed = [&] { return static_cast<double>(SDL_GetTicksNS() - started) / 1e6; };
+  const int id = m_entityManager.findSceneByKey(key);
+  if (id == -1 || m_entityManager.scenes().size() <= 1) {
+    LOG_W("[Engine] unloadScene: %s is not open, or is the only scene", request.path.c_str());
+    return;
+  }
+  // An area's unload was decided frames ago: if it has since become the active scene, the focus's, or unsaved,
+  // it stays (streaming sees it still open and counts it loaded again)
+  if (request.streamed && m_systemManager.getSystem<StreamingSystem>().keepsLoaded(key)) {
+    LOG_I("[Streaming] %s stays loaded: it is needed again", request.path.c_str());
+    return;
+  }
+  noteSceneAssets(id);
+  m_systemManager.getSystem<SceneSerializer>().unloadScene(id);
+  resources.sceneClosed(id);
+  if (!isTesting()) { // a Stop brings the scene back, as clean as it was at Play
+    m_savedHash.erase(id);
+    m_unmarkedScenes.erase(id);
+  }
+  m_dirtyValid = false;
+  auto &cameraSystem = m_systemManager.getSystem<CameraSystem>();
+  if (cameraSystem.getActiveCamera() == -1) { // it was in the scene that went: the first camera left takes over
+    Entity first = -1;
+    m_componentManager.forEachComponent<Camera>([&](Entity entity, Camera &) {
+      if (m_entityManager.sceneOf(entity) != -1 && (first == -1 || entity < first))
+        first = entity;
+    });
+    if (first != -1)
+      cameraSystem.setActiveCamera(first);
+  }
+  m_systemManager.getSystem<EditorUISystem>().pruneSelection(m_entityManager);
+  if (!request.streamed)
+    clearHistory();
+  const double destroyMs = elapsed();
+  updateNavigation(request);
+  if (request.streamed)
+    LOG_I("[Streaming] %s unloaded: %.2f ms (navigation %.2f ms)", request.path.c_str(), destroyMs,
+          elapsed() - destroyMs);
+}
+
+void Engine::openPending(PendingScene request) {
+  auto &resources = m_systemManager.getSystem<ResourceSystem>();
+  auto &serializer = m_systemManager.getSystem<SceneSerializer>();
+  const std::string key = SceneSerializer::sceneKey(request.path);
+  const uint64_t started = SDL_GetTicksNS();
+  const auto elapsed = [&] { return static_cast<double>(SDL_GetTicksNS() - started) / 1e6; };
+
+  // What a scene file holds is the scene's, even when the game loads it while it runs
+  const bool additive = request.kind == PendingScene::Kind::Additive;
+  if (!request.read->scene) // could not be read, and said why
+    return;
+  std::optional<SceneSerializer::json> file = std::move(request.read->scene);
+  request.read.reset();
+  m_entityManager.setCreatingRuntime(false);
+  const std::vector<int> closing = additive ? std::vector<int>{} : noteOpenScenes();
+  const bool loaded = additive ? serializer.loadAdditive(request.path, std::move(file))
+                               : serializer.load(request.path, std::move(file));
+  m_entityManager.setCreatingRuntime(true);
+  if (!loaded)
+    return;
+  m_lastLoadStreamed = request.streamed && !isHoldingForAreas();
+  m_sceneCame = true;
+  for (int scene : closing)
+    resources.sceneClosed(scene);
+  const int id = m_entityManager.findSceneByKey(key);
+  if (id != -1)
+    noteSceneAssets(id); // now too: what it has may be gone (an enemy that died) by the time it closes
+  if (id != -1)
+    applySavedProgress(id); // what the save slot says the game destroyed stays gone
+  const double createMs = elapsed();
+  if (additive) {
+    updateNavigation(request);
+  } else {
+    m_systemManager.getSystem<StreamingSystem>().reset(); // the areas were of the old level
+    m_systemManager.getSystem<ScriptSystem>().clearAreaOwnership();
+    m_teleportEntity = -1;
+    m_holdingStartup = false;
+    m_systemManager.getSystem<NavigationSystem>().clear(); // the map was of the old level
+    clearDecals();
+    m_camera.applyRememberedFollow();
+    forgetSavedScenes();
+    applySceneWorld(); // the scene's own areas, before its script hears of the scene (the script's start wins)
+    m_systemManager.getSystem<RenderSystem>().invalidateTemporalHistory();
+  }
+  if (!request.streamed)
+    clearHistory();
+  if (request.streamed && !m_systemManager.getSystem<EditorUISystem>().m_renderUI) {
+    m_unmarkedScenes.insert(id);
+    m_dirtyValid = false;
+  } else {
+    markSceneClean(id);
+  }
+  if (request.streamed)
+    LOG_I("[Streaming] %s loaded: %.2f ms (entities and bodies %.2f ms, navigation and bookkeeping %.2f ms)",
+          request.path.c_str(), elapsed(), createMs, elapsed() - createMs);
+  if (m_app && !request.streamed && !request.isArea) // an app hears of areas through onAreaLoaded (D1)
+    m_app->onSceneLoaded(*this, request.path);
+  // The game script too, of a scene that replaced the others
+  if (!request.streamed && request.kind == PendingScene::Kind::Replace)
+    m_systemManager.getSystem<ScriptSystem>().sceneLoaded(request.path);
+  // After onSceneLoaded/sceneLoaded: any focus entity spawned or repositioned there is picked up immediately (D3)
+  if (!additive) {
+    syncSceneWorld();
+    beginStartupHold();
+  }
+  m_systemManager.getSystem<RenderSystem>().prepareSceneShaders(m_componentManager, resources);
+  resources.logShaderCompileStats();
+}
+
 void Engine::applyPendingScene() {
   if (m_newScenePending) {
     m_newScenePending = false;
-    m_lastLoadStreamed = false;
-    m_pendingScenes.clear(); // the newer request wins
-    m_systemManager.getSystem<StreamingSystem>().reset();
-    m_systemManager.getSystem<ScriptSystem>().clearAreaOwnership();
-    m_teleportEntity = -1; // a teleport waiting was into the scenes that are gone: no callback
-    m_holdingStartup = false;
-    m_entityManager.setCreatingRuntime(false); // a scene's own entities, so Save writes them
-    const std::vector<int> closing = noteOpenScenes();
-    m_systemManager.getSystem<SceneSerializer>().clear(false); // keep Game layer
-    m_entityManager.closeAllScenes();
-    for (int scene : closing)
-      m_systemManager.getSystem<ResourceSystem>().sceneClosed(scene);
-    m_systemManager.getSystem<EditorUISystem>().pruneSelection(m_entityManager);
-    // Looks down at the origin from a bit above and behind; the light shines from above, a little slanted
-    // (the first of them opens the untitled scene)
-    const bool needCamera = m_systemManager.getSystem<CameraSystem>().getActiveCamera() == -1;
-    createCameraEntity("Camera", glm::vec3(0.0f, 3.0f, 8.0f), 0.0f, -15.0f, 60.0f, needCamera);
-    createLightEntity("Sun", glm::vec3(0.0f, 10.0f, 0.0f), glm::vec3(-0.4f, -1.0f, -0.3f), glm::vec3(1.0f),
-                      LightType::Directional, 1.0f, 0.0f, 0.0f);
-    setAmbient(glm::vec3(1.0f), 0.2f); // the fill a Light's own ambient used to give
-    m_entityManager.setCreatingRuntime(true);
-    m_systemManager.getSystem<NavigationSystem>().clear();
-    clearDecals(); // as loading a scene does: nothing of the old place is drawn in the new one
-    m_systemManager.getSystem<RenderSystem>().invalidateTemporalHistory();
-    clearHistory();
-    const int gameId = m_entityManager.gameSceneId();
-    for (auto it = m_savedHash.begin(); it != m_savedHash.end();)
-      it = (gameId != -1 && it->first == gameId) ? std::next(it) : m_savedHash.erase(it);
-    for (auto it = m_unmarkedScenes.begin(); it != m_unmarkedScenes.end();)
-      it = (gameId != -1 && *it == gameId) ? std::next(it) : m_unmarkedScenes.erase(it);
-    markSceneClean(m_entityManager.activeScene());
+    openNewScene();
     return;
   }
   // Waits while the first one's file and models are read in the background; ResourceSystem::update uploads each model
   // as it finishes. Deterministic runs switch on the next frame and wait for the reads there, so the frame does not
   // vary. What a callback asks for in this frame waits for the next one.
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
-  auto &serializer = m_systemManager.getSystem<SceneSerializer>();
   preparePendingScenes();
   auto &lightmaps = m_systemManager.getSystem<RenderSystem>().lightmaps();
   if (!m_deterministic) { // behind a loading screen as fast as they come, during play a little per frame
@@ -714,151 +877,14 @@ void Engine::applyPendingScene() {
   }
   size_t turns = m_pendingScenes.size();
   while (turns-- > 0 && !m_pendingScenes.empty()) {
-    if (!m_pendingScenes.front().prepared)
+    if (!isReady(m_pendingScenes.front()))
       return;
-    PendingScene &front = m_pendingScenes.front();
-    if (!m_deterministic) {
-      for (const std::string &model : front.models)
-        if (resources.isModelPending(model))
-          return;
-      for (const std::string &texture : front.textures)
-        if (resources.isTexturePending(texture))
-          return;
-      for (const std::string &lightmap : front.lightmaps)
-        if (lightmaps.isPreloading(lightmap))
-          return;
-    }
-    // A few material files per frame, so the frame that creates the entities does not also make their textures
-    if (front.streamed && !m_deterministic && !isLoadingScene() && !isHoldingForAreas() &&
-        resources.openMaterialFilesAhead(front.materials, front.materialsOpened, MATERIAL_FILES_BUDGET_MS))
-      return;
-    if (!front.shapesAsked)
-      prepareShapes(front);
-    if (front.shapes) {
-      if (!m_deterministic && !front.shapes->ready())
-        return;
-      m_systemManager.getSystem<PhysicsSystem>().adoptShapes(*front.shapes);
-      front.shapes.reset();
-    }
     PendingScene request = std::move(m_pendingScenes.front());
     m_pendingScenes.pop_front();
-    const std::string key = SceneSerializer::sceneKey(request.path);
-    const uint64_t started = SDL_GetTicksNS();
-    const auto elapsed = [&] { return static_cast<double>(SDL_GetTicksNS() - started) / 1e6; };
-    // A streamed area has its own navigation tiles built again (over the next frames), not the whole map
-    const auto updateNavigation = [&] {
-      auto &navigation = m_systemManager.getSystem<NavigationSystem>();
-      if (request.streamed)
-        navigation.queueRebuild(request.boundsMin, request.boundsMax);
-      else
-        navigation.markDirty();
-    };
-
-    if (request.kind == PendingScene::Kind::Unload) {
-      const int id = m_entityManager.findSceneByKey(key);
-      if (id == -1 || m_entityManager.scenes().size() <= 1) {
-        LOG_W("[Engine] unloadScene: %s is not open, or is the only scene", request.path.c_str());
-        continue;
-      }
-      // An area's unload was decided frames ago: if it has since become the active scene, the focus's, or unsaved,
-      // it stays (streaming sees it still open and counts it loaded again)
-      if (request.streamed && m_systemManager.getSystem<StreamingSystem>().keepsLoaded(key)) {
-        LOG_I("[Streaming] %s stays loaded: it is needed again", request.path.c_str());
-        continue;
-      }
-      noteSceneAssets(id);
-      serializer.unloadScene(id);
-      resources.sceneClosed(id);
-      if (!isTesting()) { // a Stop brings the scene back, as clean as it was at Play
-        m_savedHash.erase(id);
-        m_unmarkedScenes.erase(id);
-      }
-      m_dirtyValid = false;
-      auto &cameraSystem = m_systemManager.getSystem<CameraSystem>();
-      if (cameraSystem.getActiveCamera() == -1) { // it was in the scene that went: the first camera left takes over
-        Entity first = -1;
-        m_componentManager.forEachComponent<Camera>([&](Entity entity, Camera &) {
-          if (m_entityManager.sceneOf(entity) != -1 && (first == -1 || entity < first))
-            first = entity;
-        });
-        if (first != -1)
-          cameraSystem.setActiveCamera(first);
-      }
-      m_systemManager.getSystem<EditorUISystem>().pruneSelection(m_entityManager);
-      if (!request.streamed)
-        clearHistory();
-      const double destroyMs = elapsed();
-      updateNavigation();
-      if (request.streamed)
-        LOG_I("[Streaming] %s unloaded: %.2f ms (navigation %.2f ms)", request.path.c_str(), destroyMs,
-              elapsed() - destroyMs);
-      continue;
-    }
-
-    // What a scene file holds is the scene's, even when the game loads it while it runs
-    const bool additive = request.kind == PendingScene::Kind::Additive;
-    if (!request.read->scene) // could not be read, and said why
-      continue;
-    std::optional<SceneSerializer::json> file = std::move(request.read->scene);
-    request.read.reset();
-    m_entityManager.setCreatingRuntime(false);
-    const std::vector<int> closing = additive ? std::vector<int>{} : noteOpenScenes();
-    const bool loaded = additive ? serializer.loadAdditive(request.path, std::move(file))
-                                 : serializer.load(request.path, std::move(file));
-    m_entityManager.setCreatingRuntime(true);
-    if (!loaded)
-      continue;
-    m_lastLoadStreamed = request.streamed && !isHoldingForAreas();
-    m_sceneCame = true;
-    for (int scene : closing)
-      resources.sceneClosed(scene);
-    const int id = m_entityManager.findSceneByKey(key);
-    if (id != -1)
-      noteSceneAssets(id); // now too: what it has may be gone (an enemy that died) by the time it closes
-    if (id != -1)
-      applySavedProgress(id); // what the save slot says the game destroyed stays gone
-    const double createMs = elapsed();
-    if (additive) {
-      updateNavigation();
-    } else {
-      m_systemManager.getSystem<StreamingSystem>().reset(); // the areas were of the old level
-      m_systemManager.getSystem<ScriptSystem>().clearAreaOwnership();
-      m_teleportEntity = -1;
-      m_holdingStartup = false;
-      m_systemManager.getSystem<NavigationSystem>().clear(); // the map was of the old level
-      clearDecals();
-      m_camera.applyRememberedFollow();
-      const int gameId = m_entityManager.gameSceneId();
-      for (auto it = m_savedHash.begin(); it != m_savedHash.end();)
-        it = (gameId != -1 && it->first == gameId) ? std::next(it) : m_savedHash.erase(it);
-      for (auto it = m_unmarkedScenes.begin(); it != m_unmarkedScenes.end();)
-        it = (gameId != -1 && *it == gameId) ? std::next(it) : m_unmarkedScenes.erase(it);
-      applySceneWorld(); // the scene's own areas, before its script hears of the scene (the script's start wins)
-      m_systemManager.getSystem<RenderSystem>().invalidateTemporalHistory();
-    }
-    if (!request.streamed)
-      clearHistory();
-    if (request.streamed && !m_systemManager.getSystem<EditorUISystem>().m_renderUI) {
-      m_unmarkedScenes.insert(id);
-      m_dirtyValid = false;
-    } else {
-      markSceneClean(id);
-    }
-    if (request.streamed)
-      LOG_I("[Streaming] %s loaded: %.2f ms (entities and bodies %.2f ms, navigation and bookkeeping %.2f ms)",
-            request.path.c_str(), elapsed(), createMs, elapsed() - createMs);
-    if (m_app && !request.streamed && !request.isArea) // an app hears of areas through onAreaLoaded (D1)
-      m_app->onSceneLoaded(*this, request.path);
-    // The game script too, of a scene that replaced the others
-    if (!request.streamed && request.kind == PendingScene::Kind::Replace)
-      m_systemManager.getSystem<ScriptSystem>().sceneLoaded(request.path);
-    // After onSceneLoaded/sceneLoaded: any focus entity spawned or repositioned there is picked up immediately (D3)
-    if (!additive) {
-      syncSceneWorld();
-      beginStartupHold();
-    }
-    m_systemManager.getSystem<RenderSystem>().prepareSceneShaders(m_componentManager, resources);
-    resources.logShaderCompileStats();
+    if (request.kind == PendingScene::Kind::Unload)
+      unloadPending(request);
+    else
+      openPending(std::move(request));
   }
   if (m_pendingScenes.empty()) { // read for a scene that a newer one replaced, or that did not use them
     resources.dropPreloadedTextures();
