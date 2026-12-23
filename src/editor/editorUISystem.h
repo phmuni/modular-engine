@@ -296,7 +296,6 @@ private:
   void followPlayMode(bool playing);
   void buildDefaultLayout(ImGuiID dockSpace, float width, float height);
   bool m_docked = false;      // the editor is open with its panels: the game view is the Game panel
-  bool m_layoutBuilt = false; // a docked layout exists (saved or built), to be kept alive while it is not shown
   glm::vec4 m_viewRect{0.0f}; // see gameViewRect()
   ViewRect m_viewPixels;
   bool m_gameMouse = false;
@@ -433,15 +432,12 @@ private:
   void renderSceneSection(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   void renderEnvironmentSection(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   void renderSceneAreaSection(Engine &engine);
-  void renderOpenSceneDialog(Engine &engine);
-  void renderOpenAreaPrompt(Engine &engine);
   bool m_showStreaming = false;
   bool m_showAgents = false;
   bool m_showHitboxes = false;
   bool m_deleteRequested = false;   // from a context menu: done at the next frame, not while the lists are drawn
   bool m_scrollToSelection = false; // the scene explorer brings the entity a click selected into view
   char m_sceneFilter[128] = "";     // the scene list's search box
-  void renderGizmoControls();
 
   FrameStats m_frameStats;
   void renderStatsOverlay(Engine &engine, SystemManager &systemManager);
