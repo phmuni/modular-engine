@@ -113,6 +113,14 @@ TEST_CASE(collision_boxes) {
   if (hit)
     CHECK_EQ(hit->entity, distant.id());
 
+  // One that asks for a component passes through a nearer box without it
+  GameEntity target = engine.create("Target", Desc("box").at(10, 0, -4).collision());
+  engine.getComponentManager().addInPlace<Ball>(target.id());
+  const auto onTarget = engine.physics().raycastBoxes<Ball>(glm::vec3(10, 0, 5), glm::vec3(0, 0, -1), 20.0f);
+  CHECK(onTarget.has_value());
+  if (onTarget)
+    CHECK_EQ(onTarget->entity, target.id());
+
   // Moving one away ends the overlap; the boxes are as they are placed, so ask again after moving
   neighbor.setPosition(glm::vec3(-8, 0, 0));
   neighbor.fitCollision();

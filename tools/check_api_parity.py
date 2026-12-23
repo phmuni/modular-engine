@@ -101,7 +101,7 @@ C_PLUS_PLUS_ONLY = {
     ("GameNavigation", "settings"): "a script has the ones it gave nav.build",
     ("GameInput", "bindAction"): "Lua games bind with a file (input.bindings)",
     ("GameInput", "bindAxis"): "Lua games bind with a file (input.bindings)",
-    ("GameInput", "gamepadCount"): "Lua reads gamepads through actions and axes",
+    ("GameInput", "gamepadCount"): "not offered to Lua yet: no script has needed to know if one is connected",
     ("GameInput", "isGamepadButtonDown"): "Lua reads gamepads through actions and axes",
     ("GameInput", "wasGamepadButtonPressed"): "Lua reads gamepads through actions and axes",
     ("GameInput", "gamepadAxis"): "Lua reads gamepads through actions and axes",

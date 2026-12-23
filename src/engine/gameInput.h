@@ -1,6 +1,7 @@
 #pragma once
 // The game API for input: keys, mouse, gamepads, named actions and axes, text entry. Lua's `input` table is this class
-// (see scripting/lua), reached from C++ as engine.input(). While a menu is open, everything here reads as idle.
+// (see scripting/lua), reached from C++ as engine.input(). While a menu is open, keys, clicks,
+// actions and gamepads read as idle.
 
 #include "systems/app/inputSystem.h"
 #include <SDL3/SDL_gamepad.h>
