@@ -7,8 +7,8 @@
 #include "foundation/config.h"
 #include "rendering/resources/customShader.h"
 #include "rendering/resources/material.h"
-#include "systems/resourceSystem.h"
-#include "systems/sceneSerializer.h"
+#include "systems/render/resourceSystem.h"
+#include "systems/scene/sceneSerializer.h"
 #include "testing.h"
 #include <cmath>
 #include <filesystem>

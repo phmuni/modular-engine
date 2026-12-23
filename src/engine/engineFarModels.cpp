@@ -12,11 +12,11 @@
 #include "rendering/farModelBaker.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
-#include "systems/cameraSystem.h"
-#include "systems/renderSystem.h"
-#include "systems/resourceSystem.h"
-#include "systems/sceneSerializer.h"
-#include "systems/transformSystem.h"
+#include "systems/app/cameraSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/render/resourceSystem.h"
+#include "systems/scene/sceneSerializer.h"
+#include "systems/scene/transformSystem.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>

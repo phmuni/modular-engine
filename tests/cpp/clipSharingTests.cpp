@@ -9,8 +9,8 @@
 #include "rendering/resources/clipSharing.h"
 #include "rendering/resources/modelExtract.h"
 #include "rendering/resources/skeletonPose.h"
-#include "systems/animationSystem.h"
-#include "systems/resourceSystem.h"
+#include "systems/animation/animationSystem.h"
+#include "systems/render/resourceSystem.h"
 #include "testing.h"
 #include <algorithm>
 #include <filesystem>

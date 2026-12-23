@@ -12,9 +12,9 @@
 #include "engine/engine.h"
 #include "picture.h"
 #include "rendering/resources/material.h"
-#include "systems/cameraSystem.h"
-#include "systems/renderSystem.h"
-#include "systems/resourceSystem.h"
+#include "systems/app/cameraSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/render/resourceSystem.h"
 #include "testing.h"
 #include <algorithm>
 #include <cmath>

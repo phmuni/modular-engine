@@ -8,8 +8,8 @@
 #include "editor/editorUISystem.h"
 #include "editor/sceneFilter.h"
 #include "engine/engine.h"
-#include "systems/sceneSerializer.h"
-#include "systems/stateSystem.h"
+#include "systems/app/stateSystem.h"
+#include "systems/scene/sceneSerializer.h"
 #include "testing.h"
 #include <algorithm>
 #include <cstdlib>

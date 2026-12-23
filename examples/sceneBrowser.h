@@ -5,8 +5,8 @@
 
 #include "engine/engine.h"
 #include "foundation/config.h"
-#include "systems/inputSystem.h"
-#include "systems/sceneSerializer.h"
+#include "systems/app/inputSystem.h"
+#include "systems/scene/sceneSerializer.h"
 #include <algorithm>
 #include <filesystem>
 #include <fstream>

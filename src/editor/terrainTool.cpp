@@ -9,8 +9,8 @@
 #include "editor/editorUISystem.h"
 #include "engine/engine.h"
 #include "foundation/config.h"
-#include "systems/cameraSystem.h"
-#include "systems/stateSystem.h"
+#include "systems/app/cameraSystem.h"
+#include "systems/app/stateSystem.h"
 #include <ImGuizmo.h>
 #include <algorithm>
 #include <cmath>

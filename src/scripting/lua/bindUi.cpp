@@ -20,11 +20,11 @@
 #include "engine/playerSettings.h"
 #include "foundation/config.h"
 #include "foundation/logger.h"
-#include "systems/inputSystem.h"
-#include "systems/navigationSystem.h"
-#include "systems/physicsSystem.h"
-#include "systems/renderSystem.h"
-#include "systems/saveData.h"
+#include "systems/app/inputSystem.h"
+#include "systems/physics/physicsSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/scene/navigationSystem.h"
+#include "systems/scene/saveData.h"
 #include <RmlUi/Core.h>
 #include <algorithm>
 #include <cmath>
@@ -184,7 +184,7 @@ void LuaBindings::bindUi() {
   ui.set_function("loadFont", [this](const std::string &path, Optional<bool> fallback) {
     return engine.ui().loadFont(path, fallback.value_or(false));
   });
-  // Data binding (see systems/uiModel.h and the README): local hud = ui.model("hud", { score = 0, lives = 3,
+  // Data binding (see systems/ui/uiModel.h and the README): local hud = ui.model("hud", { score = 0, lives = 3,
   // items = {}, buy = function(id) ... end }) makes the model a document names in <body data-model="hud">, so it shows
   // {{ score }}, data-if, data-class-*, data-for="item : items" with {{ item.name }}, and calls the functions of the
   // table from data-event-click="buy(item.id)". The top-level names are the variables (a function is an event). It

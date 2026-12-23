@@ -8,9 +8,9 @@
 #include "engine/engine.h"
 #include "foundation/config.h"
 #include "rendering/resources/textureSets.h"
-#include "systems/materialFile.h"
-#include "systems/renderSystem.h"
-#include "systems/resourceSystem.h"
+#include "systems/render/materialFile.h"
+#include "systems/render/renderSystem.h"
+#include "systems/render/resourceSystem.h"
 
 #include <filesystem>
 #include <imgui/imgui.h>

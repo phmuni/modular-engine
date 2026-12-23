@@ -2,7 +2,7 @@
 // tests/lua/window.lua).
 
 #include "engine/engine.h"
-#include "systems/windowSystem.h"
+#include "systems/app/windowSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <cmath>

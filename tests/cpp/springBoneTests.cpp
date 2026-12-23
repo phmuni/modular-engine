@@ -8,10 +8,10 @@
 #include "describe.h"
 #include "engine/engine.h"
 #include "rendering/resources/skeletonPose.h"
-#include "systems/animationSystem.h"
-#include "systems/resourceSystem.h"
-#include "systems/skeletonRoles.h"
-#include "systems/transformSystem.h"
+#include "systems/animation/animationSystem.h"
+#include "systems/animation/skeletonRoles.h"
+#include "systems/render/resourceSystem.h"
+#include "systems/scene/transformSystem.h"
 #include "testing.h"
 
 #include <cmath>

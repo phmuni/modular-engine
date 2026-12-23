@@ -1511,7 +1511,7 @@ drops so the lower foot reaches. It is opt-in per state machine, in the file, an
 ```
 
 `"footIK": true` finds the legs by the bones' names (`upperleg.l`, `thigh_r`, `mixamorig:LeftUpLeg`, ... in
-[`systems/skeletonRoles.h`](src/systems/skeletonRoles.h)); a rig named otherwise says which bones are the legs:
+[`systems/animation/skeletonRoles.h`](src/systems/animation/skeletonRoles.h)); a rig named otherwise says which bones are the legs:
 `"footIK": { "legs": [{ "hip": "thigh_L", "knee": "shin_L", "foot": "foot_L" }, ...], "pelvis": "hips", "maxStep": 0.4 }`
 (`maxStep`, 0.4 world units, is how far above and below the character's feet it looks for ground). A state says
 `"footIK": false` to turn it off in that state (a base layer state only).
@@ -1965,7 +1965,7 @@ Textures go through the same idea. The first time one is loaded, a worker thread
 
 Lit geometry renders into a 16-bit floating-point target, so light can go past white. A tone mapping pass leaves colors below about 0.76 untouched and rolls brighter ones off smoothly, keeping their hue instead of clipping them; particles then draw on top in display space, where their colors and additive blending were tuned. Bloom (`F10`) spreads light brighter than `EngineConfig::BLOOM_THRESHOLD` (emission, strong highlights) through a mip chain and adds it at the end. [`examples/assets/scenes/normal_maps.json`](examples/assets/scenes/normal_maps.json) shows normal maps lit from the side by a point light with shadows.
 
-For direct ResourceSystem access and full API reference, explore [`src/systems/resourceSystem.h`](src/systems/resourceSystem.h).
+For direct ResourceSystem access and full API reference, explore [`src/systems/render/resourceSystem.h`](src/systems/render/resourceSystem.h).
 
 ### Custom surface shaders
 
@@ -2316,7 +2316,7 @@ self:removeReverbZone()
 
 The editor has a ReverbZone section and draws the spheres with **Show audio occlusion**. A device with more than two channels plays without reverb.
 
-`AudioSource` also sets pitch, whether it is spatial, and how it fades with distance (`minDistance`, `maxDistance`, `rolloff`). Effects (sources and one-shots) pause with `F7` and follow the time scale; music keeps playing. The Settings panel has master, effects and music volumes, and the Properties panel edits an entity's `AudioSource`. Without an audio device the engine runs silently. See [`src/systems/audioSystem.h`](src/systems/audioSystem.h).
+`AudioSource` also sets pitch, whether it is spatial, and how it fades with distance (`minDistance`, `maxDistance`, `rolloff`). Effects (sources and one-shots) pause with `F7` and follow the time scale; music keeps playing. The Settings panel has master, effects and music volumes, and the Properties panel edits an entity's `AudioSource`. Without an audio device the engine runs silently. See [`src/systems/audio/audioSystem.h`](src/systems/audio/audioSystem.h).
 
 ### Scenes
 
@@ -2366,7 +2366,7 @@ converted into `areas`); saving writes version 4, keeping top-level keys the eng
 Saved: `Transform`, `Model` (the file plus per-part color, textures, emission, metallic and roughness changes), `Light`, `Camera` (and which one is active), `Collision`, `ParticleEmitter`, `Trail`, `GravityLens`, `AudioSource`, `Skybox`, `Hidden` and the links of prefab instances (see Hierarchy and prefabs). Runtime state such as live particles is not. Game components are saved once registered; plain data only needs `to_json`/`from_json`:
 
 ```cpp
-#include "systems/sceneSerializer.h"
+#include "systems/scene/sceneSerializer.h"
 
 struct Health { float current = 100.0f; float max = 100.0f; };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Health, current, max)
@@ -2388,7 +2388,7 @@ engine.registerComponent<Player>("Player")   // once, after engine.initialize()
     .field("tint", &Player::tint);
 ```
 
-Components with handles or links to systems use `SceneSerializer::registerComponent(key, save, load)` instead (see [`src/systems/sceneSerializer.h`](src/systems/sceneSerializer.h)). In the debug UI (`F2`), the Settings panel saves and loads scenes and lists those in `assets/scenes` to switch with a click. `loadScene` reads the new scene's models on worker threads while the current one keeps running (`isLoadingScene()` tells when it is waiting), then switches at the end of a frame. Only uploading to the GPU stays on the main thread.
+Components with handles or links to systems use `SceneSerializer::registerComponent(key, save, load)` instead (see [`src/systems/scene/sceneSerializer.h`](src/systems/scene/sceneSerializer.h)). In the debug UI (`F2`), the Settings panel saves and loads scenes and lists those in `assets/scenes` to switch with a click. `loadScene` reads the new scene's models on worker threads while the current one keeps running (`isLoadingScene()` tells when it is waiting), then switches at the end of a frame. Only uploading to the GPU stays on the main thread.
 
 ### Streaming
 
@@ -2610,7 +2610,7 @@ hud.items[#hud.items] = nil                          -- nil removes the last ele
 
 The table's top-level names are the variables a document may use (declare every one there: a new top-level name added later works for the model, but not for a document that was loaded before it); below that level a record's fields and an array's elements come and go freely, nested as deep as you like. A value is a number, a boolean, a string, a `vec3` (the record `x`, `y`, `z`), or a table: `{1, 2, 3}` is an array (so is `{}`), `{ a = 1 }` is a record. What `ui.model` returns is a reference: reading a number gives it, reading a table gives another reference (`hud.items[2].name`), and `#`, `ipairs`, `table.insert` and `table.remove` work on arrays, `pairs` on records. `ui.snapshot(hud.items)` copies one as plain Lua tables, `ui.findModel(name)` finds a model again, and `ui.removeModel(name)` removes it (the documents bound to it keep what they show and stop updating; references to it become errors). Event functions get the arguments the document wrote (numbers, booleans, strings).
 
-**RmlUi binds a document to its model while it loads, so the model must exist before `ui.load` of the documents that use it.** A document that was loaded first stays unbound: the engine says so in the log (`uses the data model "hud", which does not exist`), and `ui.unload` plus `ui.load` after making the model fixes it. Making a model again (a game script that runs again after Stop) puts the new values and events into the model that is there, and the documents already bound to it keep using it. The names the menus use (`pause_menu`, the menu documents' file names, `loading`) are taken. A model an entity script makes goes with that entity (removed after the documents it opened); a document that another holder keeps open when it goes keeps what it shows and stops updating. In C++ it is `engine.ui().model(name, initial, events)` with a `ModelValue` record ([`uiModel.h`](src/systems/uiModel.h)).
+**RmlUi binds a document to its model while it loads, so the model must exist before `ui.load` of the documents that use it.** A document that was loaded first stays unbound: the engine says so in the log (`uses the data model "hud", which does not exist`), and `ui.unload` plus `ui.load` after making the model fixes it. Making a model again (a game script that runs again after Stop) puts the new values and events into the model that is there, and the documents already bound to it keep using it. The names the menus use (`pause_menu`, the menu documents' file names, `loading`) are taken. A model an entity script makes goes with that entity (removed after the documents it opened); a document that another holder keeps open when it goes keeps what it shows and stops updating. In C++ it is `engine.ui().model(name, initial, events)` with a `ModelValue` record ([`uiModel.h`](src/systems/ui/uiModel.h)).
 
 ### Ambient occlusion
 
@@ -3059,7 +3059,7 @@ void onGameOver(Engine& engine) {
     auto& save = engine.saveData();
     if (score > best)
         save.set("bestScore", score);   // numbers, bools and strings
-    save.set("player", nlohmann::json{{"level", 3}, {"items", {"key", "map"}}});   // structured, with systems/saveData.h
+    save.set("player", nlohmann::json{{"level", 3}, {"items", {"key", "map"}}});   // structured, with systems/scene/saveData.h
     save.write();                        // now, not just when the game closes
 }
 ```

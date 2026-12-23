@@ -21,10 +21,10 @@
 #include "engine/gameProgress.h"
 #include "foundation/logger.h"
 #include "rendering/resources/material.h"
-#include "systems/navigationSystem.h"
-#include "systems/particleSystem.h"
-#include "systems/renderSystem.h"
-#include "systems/resourceSystem.h"
+#include "systems/render/particleSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/render/resourceSystem.h"
+#include "systems/scene/navigationSystem.h"
 #include <algorithm>
 #include <cmath>
 

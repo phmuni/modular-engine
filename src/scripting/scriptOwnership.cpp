@@ -3,7 +3,7 @@
 #include "scripting/scriptOwnership.h"
 
 #include "engine/engine.h"
-#include "systems/sceneSerializer.h"
+#include "systems/scene/sceneSerializer.h"
 #include <filesystem>
 #include <vector>
 

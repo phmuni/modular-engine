@@ -4,7 +4,7 @@
 #include "components/animator.h"
 #include "components/camera.h"
 #include "engine/engine.h"
-#include "systems/cameraSystem.h"
+#include "systems/app/cameraSystem.h"
 #include "testing.h"
 
 namespace {

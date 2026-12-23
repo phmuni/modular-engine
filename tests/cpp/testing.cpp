@@ -2,7 +2,7 @@
 
 #include "testing.h"
 #include "engine/engine.h"
-#include "systems/sceneSerializer.h"
+#include "systems/scene/sceneSerializer.h"
 #include <filesystem>
 #include <random>
 #include <system_error>

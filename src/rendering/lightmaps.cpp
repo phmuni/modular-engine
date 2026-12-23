@@ -4,9 +4,9 @@
 #include "foundation/config.h"
 #include "foundation/logger.h"
 #include "rendering/resources/pixelUpload.h"
-#include "systems/lightSystem.h"
-#include "systems/resourceSystem.h"
-#include "systems/transformSystem.h"
+#include "systems/render/lightSystem.h"
+#include "systems/render/resourceSystem.h"
+#include "systems/scene/transformSystem.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>

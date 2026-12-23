@@ -12,8 +12,8 @@
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/textureSets.h"
-#include "systems/renderSystem.h"
-#include "systems/resourceSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/render/resourceSystem.h"
 
 #include <algorithm>
 #include <array>

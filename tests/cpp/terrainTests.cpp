@@ -12,10 +12,10 @@
 #include "components/transform.h"
 #include "editor/terrainBrush.h"
 #include "engine/engine.h"
-#include "systems/navigationSystem.h"
-#include "systems/physicsSystem.h"
-#include "systems/renderSystem.h"
-#include "systems/sceneSerializer.h"
+#include "systems/physics/physicsSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/scene/navigationSystem.h"
+#include "systems/scene/sceneSerializer.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <cmath>

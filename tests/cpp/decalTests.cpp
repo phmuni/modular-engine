@@ -11,10 +11,10 @@
 #include "engine/engine.h"
 #include "rendering/decals.h"
 #include "rendering/resources/material.h"
-#include "systems/animationSystem.h"
-#include "systems/renderSystem.h"
-#include "systems/resourceSystem.h"
-#include "systems/transformSystem.h"
+#include "systems/animation/animationSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/render/resourceSystem.h"
+#include "systems/scene/transformSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <memory>

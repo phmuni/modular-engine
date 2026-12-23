@@ -13,9 +13,9 @@
 #include "engine/engine.h"
 #include "engine/playerSettings.h"
 #include "rendering/occlusionBuffer.h"
-#include "systems/cameraSystem.h"
-#include "systems/renderSystem.h"
-#include "systems/saveData.h"
+#include "systems/app/cameraSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/scene/saveData.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <algorithm>

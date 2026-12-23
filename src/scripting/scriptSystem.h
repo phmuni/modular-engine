@@ -9,7 +9,7 @@
 #include "components/script.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
-#include "systems/animationEvent.h"
+#include "systems/animation/animationEvent.h"
 #include <memory>
 #include <string>
 #include <vector>

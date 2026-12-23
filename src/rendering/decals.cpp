@@ -6,8 +6,8 @@
 #include "foundation/config.h"
 #include "foundation/random.h"
 #include "rendering/resources/material.h"
-#include "systems/resourceSystem.h"
-#include "systems/transformSystem.h"
+#include "systems/render/resourceSystem.h"
+#include "systems/scene/transformSystem.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>

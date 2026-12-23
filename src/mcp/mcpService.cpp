@@ -11,9 +11,9 @@
 #include "foundation/config.h"
 #include "foundation/logger.h"
 #include "scripting/scriptSystem.h"
-#include "systems/renderSystem.h"
-#include "systems/sceneSerializer.h"
-#include "systems/timeSystem.h"
+#include "systems/app/timeSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/scene/sceneSerializer.h"
 #include <algorithm>
 #include <cmath>
 #include <filesystem>

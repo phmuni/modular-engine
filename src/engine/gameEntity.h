@@ -20,9 +20,9 @@
 #include "foundation/ecs/entityManager.h"
 #include "rendering/resources/clipSharing.h"
 #include "rendering/resources/customShader.h"
-#include "systems/inverseKinematics.h"
-#include "systems/ragdollOptions.h"
-#include "systems/teleportOptions.h"
+#include "systems/animation/inverseKinematics.h"
+#include "systems/physics/ragdollOptions.h"
+#include "systems/scene/teleportOptions.h"
 #include <cstdint>
 #include <glm/glm.hpp>
 #include <nlohmann/json.hpp>
@@ -192,11 +192,11 @@ public:
   std::vector<SweepHit> sweep(bool active = true);
   void resetHitbox();
 
-  // Material files (assets/materials/*.mat.json, see systems/materialFile.h): a shader with its values, the color, the
-  // textures and the PBR values, shared by every part that uses the file. setMaterial gives the part (every part
-  // without one) the file's shared material; changing that part afterwards (setColor, setShader...) gives this entity a
-  // copy of it, leaving the others as they are. "" gives back the model file's own material. A file that cannot be read
-  // is a warning and changes nothing; returns whether the material was set.
+  // Material files (assets/materials/*.mat.json, see systems/render/materialFile.h): a shader with its values, the
+  // color, the textures and the PBR values, shared by every part that uses the file. setMaterial gives the part (every
+  // part without one) the file's shared material; changing that part afterwards (setColor, setShader...) gives this
+  // entity a copy of it, leaving the others as they are. "" gives back the model file's own material. A file that
+  // cannot be read is a warning and changes nothing; returns whether the material was set.
   bool setMaterial(const std::string &path, int submesh = -1);
   bool setMaterial(const std::string &path, const std::string &part);
   // The material file a part uses, or was copied from ("" for the model file's own material)

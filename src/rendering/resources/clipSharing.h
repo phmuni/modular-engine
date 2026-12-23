@@ -7,7 +7,8 @@
 //
 // Bones are matched by an explicit map, then by name (upper and lower case, separators and a rig's prefix make no
 // difference: "upperarm.l", "UpperArm_L", "mixamorig:Hips", "Character1_Hips"), then by their part in a humanoid
-// (systems/skeletonRoles.h: "LeftUpLeg" is "upperleg.l"). How the clips are converted depends on what that finds:
+// (systems/animation/skeletonRoles.h: "LeftUpLeg" is "upperleg.l"). How the clips are converted depends on what that
+// finds:
 //
 //  Rigs of one family (the names are enough, both rest in the same posture and face the same way): key by key. The same
 //  skeleton gets the same clips.

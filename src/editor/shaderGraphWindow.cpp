@@ -15,8 +15,8 @@
 #include "foundation/config.h"
 #include "rendering/materialPreview.h"
 #include "rendering/resources/material.h"
-#include "systems/renderSystem.h"
-#include "systems/resourceSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/render/resourceSystem.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>

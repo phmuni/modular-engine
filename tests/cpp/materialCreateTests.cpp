@@ -7,8 +7,8 @@
 #include "editor/editorUISystem.h"
 #include "engine/engine.h"
 #include "rendering/resources/material.h"
-#include "systems/materialFile.h"
-#include "systems/resourceSystem.h"
+#include "systems/render/materialFile.h"
+#include "systems/render/resourceSystem.h"
 #include "testing.h"
 #include <filesystem>
 #include <fstream>

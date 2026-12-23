@@ -15,11 +15,11 @@
 #include "foundation/ecs/componentManager.h"
 #include "foundation/logger.h"
 #include "scripting/scriptSystem.h"
-#include "systems/cameraSystem.h"
-#include "systems/inputSystem.h"
-#include "systems/resourceSystem.h"
-#include "systems/stateSystem.h"
-#include "systems/windowSystem.h"
+#include "systems/app/cameraSystem.h"
+#include "systems/app/inputSystem.h"
+#include "systems/app/stateSystem.h"
+#include "systems/app/windowSystem.h"
+#include "systems/render/resourceSystem.h"
 
 #include <ImGuizmo.h> // after imgui.h, which it does not include itself
 #include <algorithm>

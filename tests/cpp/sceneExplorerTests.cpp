@@ -5,8 +5,8 @@
 #include "editor/editorUISystem.h"
 #include "editorWidgets.h"
 #include "engine/engine.h"
-#include "systems/sceneSerializer.h"
-#include "systems/stateSystem.h"
+#include "systems/app/stateSystem.h"
+#include "systems/scene/sceneSerializer.h"
 #include "testing.h"
 
 #include <cstdlib>

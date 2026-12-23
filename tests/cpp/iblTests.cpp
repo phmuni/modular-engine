@@ -9,7 +9,7 @@
 #include "rendering/ibl.h"
 #include "rendering/resources/textureProcessing.h"
 #include "rendering/resources/textureUploader.h"
-#include "systems/renderSystem.h"
+#include "systems/render/renderSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <cmath>

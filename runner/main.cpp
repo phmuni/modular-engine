@@ -20,7 +20,7 @@
 #include "foundation/config.h"
 #include "foundation/logger.h"
 #include "scripting/scriptSystem.h"
-#include "systems/inputSystem.h"
+#include "systems/app/inputSystem.h"
 #include <cstdio>
 #include <filesystem>
 #include <fstream>

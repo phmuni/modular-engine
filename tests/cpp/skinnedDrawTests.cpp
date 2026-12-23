@@ -11,9 +11,9 @@
 #include "describe.h"
 #include "engine/engine.h"
 #include "rendering/jointBuffer.h"
-#include "systems/animationSystem.h"
-#include "systems/cameraSystem.h"
-#include "systems/renderSystem.h"
+#include "systems/animation/animationSystem.h"
+#include "systems/app/cameraSystem.h"
+#include "systems/render/renderSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <algorithm>

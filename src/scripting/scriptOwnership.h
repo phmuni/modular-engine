@@ -14,8 +14,8 @@
 #include "engine/gameTween.h"
 #include "engine/menu.h"
 #include "foundation/ecs/entityManager.h"
-#include "systems/audioSystem.h"
-#include "systems/uiModel.h"
+#include "systems/audio/audioSystem.h"
+#include "systems/ui/uiModel.h"
 #include <cstdint>
 #include <functional>
 #include <map>

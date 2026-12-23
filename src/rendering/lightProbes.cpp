@@ -3,7 +3,7 @@
 #include "components/transform.h"
 #include "foundation/config.h"
 #include "foundation/logger.h"
-#include "systems/lightSystem.h"
+#include "systems/render/lightSystem.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>

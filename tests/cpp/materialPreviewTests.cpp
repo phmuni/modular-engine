@@ -4,7 +4,7 @@
 #include "engine/engine.h"
 #include "rendering/materialPreview.h"
 #include "rendering/resources/material.h"
-#include "systems/resourceSystem.h"
+#include "systems/render/resourceSystem.h"
 #include "testing.h"
 #include <glm/glm.hpp>
 #include <vector>

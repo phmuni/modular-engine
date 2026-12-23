@@ -8,9 +8,9 @@
 #include "foundation/config.h"
 #include "foundation/logger.h"
 #include "rendering/clusteredLights.h"
-#include "systems/cameraSystem.h"
-#include "systems/lightSystem.h"
-#include "systems/renderSystem.h"
+#include "systems/app/cameraSystem.h"
+#include "systems/render/lightSystem.h"
+#include "systems/render/renderSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <algorithm>

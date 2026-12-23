@@ -11,8 +11,8 @@
 #include "editor/editorUISystem.h"
 #include "engine/engine.h"
 #include "foundation/config.h"
-#include "systems/animationSystem.h"
-#include "systems/stateSystem.h"
+#include "systems/animation/animationSystem.h"
+#include "systems/app/stateSystem.h"
 #include "testing.h"
 #include <chrono>
 #include <filesystem>

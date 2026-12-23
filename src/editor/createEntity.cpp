@@ -21,13 +21,13 @@
 #include "foundation/config.h"
 #include "foundation/ecs/componentManager.h"
 #include "rendering/resources/material.h"
-#include "systems/cameraSystem.h"
-#include "systems/collisionSystem.h"
-#include "systems/lightSystem.h"
-#include "systems/renderSystem.h"
-#include "systems/resourceSystem.h"
-#include "systems/transformSystem.h"
-#include "systems/windowSystem.h"
+#include "systems/app/cameraSystem.h"
+#include "systems/app/windowSystem.h"
+#include "systems/physics/collisionSystem.h"
+#include "systems/render/lightSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/render/resourceSystem.h"
+#include "systems/scene/transformSystem.h"
 
 #include <algorithm>
 #include <cmath>

@@ -8,8 +8,8 @@
 #include "engine/engine.h"
 #include "foundation/ecs/componentManager.h"
 #include "rendering/resources/material.h"
-#include "systems/resourceSystem.h"
-#include "systems/stateSystem.h"
+#include "systems/app/stateSystem.h"
+#include "systems/render/resourceSystem.h"
 #include "testing.h"
 
 #include <cstdlib>

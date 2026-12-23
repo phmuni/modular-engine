@@ -5,8 +5,8 @@
 #include "engine/engine.h"
 #include "foundation/logger.h"
 #include "rendering/renderer.h"
-#include "systems/audioSystem.h"
-#include "systems/saveData.h"
+#include "systems/audio/audioSystem.h"
+#include "systems/scene/saveData.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>

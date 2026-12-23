@@ -7,7 +7,7 @@
 #include "engine/engine.h"
 #include "engine/gameEntity.h"
 #include "scripting/scriptSystem.h"
-#include "systems/inputSystem.h"
+#include "systems/app/inputSystem.h"
 #include "testing.h"
 #include "uiHelpers.h"
 #include <RmlUi/Core.h>

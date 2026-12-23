@@ -7,9 +7,9 @@
 #include "engine/playerSettings.h"
 #include "foundation/config.h"
 #include "scripting/scriptSystem.h"
-#include "systems/inputSystem.h"
-#include "systems/saveData.h"
-#include "systems/stateSystem.h"
+#include "systems/app/inputSystem.h"
+#include "systems/app/stateSystem.h"
+#include "systems/scene/saveData.h"
 #include "testing.h"
 #include "uiHelpers.h"
 #include <RmlUi/Core.h>

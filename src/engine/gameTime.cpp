@@ -3,7 +3,7 @@
 #include "engine/gameTime.h"
 
 #include "engine/engine.h"
-#include "systems/timeSystem.h"
+#include "systems/app/timeSystem.h"
 #include <algorithm>
 
 float GameTime::scale() const { return m_engine.getSystemManager().getSystem<TimeSystem>().getTimeScale(); }

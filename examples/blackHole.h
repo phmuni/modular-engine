@@ -6,7 +6,7 @@
 #include "components/particleEmitter.h"
 #include "engine/engine.h"
 #include "foundation/config.h"
-#include "systems/inputSystem.h"
+#include "systems/app/inputSystem.h"
 #include <cmath>
 
 class BlackHole : public App {

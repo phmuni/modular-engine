@@ -244,7 +244,7 @@ set_source_files_properties(
   "${ENGINE_DIR}/src/rendering/farModelBaker.cpp"
   "${ENGINE_DIR}/src/rendering/resources/thirdPartyImpl.cpp"
   "${ENGINE_DIR}/src/rendering/resources/textureProcessing.cpp"
-  "${ENGINE_DIR}/src/systems/particleSystem.cpp"
+  "${ENGINE_DIR}/src/systems/render/particleSystem.cpp"
   PROPERTIES
   COMPILE_OPTIONS "$<$<AND:$<CONFIG:Debug>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-O2>")
 

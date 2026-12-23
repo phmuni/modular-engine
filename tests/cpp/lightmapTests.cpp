@@ -12,9 +12,9 @@
 #include "rendering/lightBaker.h"
 #include "rendering/lightmaps.h"
 #include "rendering/resources/mesh.h"
-#include "systems/lightSystem.h"
-#include "systems/renderSystem.h"
-#include "systems/resourceSystem.h"
+#include "systems/render/lightSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/render/resourceSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <filesystem>

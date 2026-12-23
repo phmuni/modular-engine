@@ -15,7 +15,7 @@
 #include "rendering/materialPreview.h"
 #include "rendering/resources/textureSets.h"
 #include "rendering/viewRect.h"
-#include "systems/streamingSystem.h"
+#include "systems/scene/streamingSystem.h"
 #include <SDL3/SDL.h>
 #include <functional>
 #include <glm/glm.hpp>

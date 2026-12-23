@@ -4,7 +4,7 @@
 #include "engine/engine.h"
 #include "engine/gameCamera.h"
 #include "engine/gameTime.h"
-#include "systems/cameraSystem.h"
+#include "systems/app/cameraSystem.h"
 #include "testing.h"
 #include <algorithm>
 #include <cmath>

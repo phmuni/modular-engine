@@ -12,9 +12,9 @@
 #include "editor/editorShared.h"
 #include "engine/engine.h"
 #include "foundation/config.h"
-#include "systems/audioSystem.h"
-#include "systems/lightSystem.h"
-#include "systems/sceneSky.h"
+#include "systems/audio/audioSystem.h"
+#include "systems/render/lightSystem.h"
+#include "systems/render/sceneSky.h"
 
 #include <algorithm>
 #include <cstring>

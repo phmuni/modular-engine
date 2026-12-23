@@ -4,7 +4,7 @@
 #include "editor/assetImport.h"
 #include "editor/editorUISystem.h"
 #include "editor/sceneFiles.h"
-#include "systems/inputSystem.h"
+#include "systems/app/inputSystem.h"
 
 #include "components/audioSource.h"
 #include "components/camera.h"
@@ -22,12 +22,12 @@
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/modelExtract.h"
 #include "rendering/resources/textureSets.h"
-#include "systems/materialFile.h"
-#include "systems/modelQueries.h"
-#include "systems/renderSystem.h"
-#include "systems/resourceSystem.h"
-#include "systems/sceneSerializer.h"
-#include "systems/transformSystem.h"
+#include "systems/physics/modelQueries.h"
+#include "systems/render/materialFile.h"
+#include "systems/render/renderSystem.h"
+#include "systems/render/resourceSystem.h"
+#include "systems/scene/sceneSerializer.h"
+#include "systems/scene/transformSystem.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>

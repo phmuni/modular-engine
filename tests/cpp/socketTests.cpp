@@ -9,10 +9,10 @@
 #include "describe.h"
 #include "engine/engine.h"
 #include "rendering/resources/skeletonPose.h"
-#include "systems/animationSystem.h"
-#include "systems/resourceSystem.h"
-#include "systems/sceneSerializer.h"
-#include "systems/transformSystem.h"
+#include "systems/animation/animationSystem.h"
+#include "systems/render/resourceSystem.h"
+#include "systems/scene/sceneSerializer.h"
+#include "systems/scene/transformSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <fstream>

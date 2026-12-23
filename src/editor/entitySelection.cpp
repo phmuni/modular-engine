@@ -15,12 +15,12 @@
 #include "foundation/ecs/componentManager.h"
 #include "foundation/logger.h"
 #include "rendering/resources/mesh.h"
-#include "systems/cameraSystem.h"
-#include "systems/resourceSystem.h"
-#include "systems/sceneSerializer.h"
-#include "systems/sceneSystem.h"
-#include "systems/stateSystem.h"
-#include "systems/transformSystem.h"
+#include "systems/app/cameraSystem.h"
+#include "systems/app/stateSystem.h"
+#include "systems/render/resourceSystem.h"
+#include "systems/scene/sceneSerializer.h"
+#include "systems/scene/sceneSystem.h"
+#include "systems/scene/transformSystem.h"
 
 #include <ImGuizmo.h> // after imgui.h, which it does not include itself
 #include <RmlUi/Core/Context.h>

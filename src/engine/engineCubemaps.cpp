@@ -6,7 +6,7 @@
 #include "foundation/config.h"
 #include "foundation/logger.h"
 #include "rendering/cubemaps.h"
-#include "systems/renderSystem.h"
+#include "systems/render/renderSystem.h"
 #include <algorithm>
 #include <cctype>
 #include <filesystem>

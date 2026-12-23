@@ -7,9 +7,9 @@
 #include "components/animator.h"
 #include "describe.h"
 #include "engine/engine.h"
-#include "systems/animationGraph.h"
-#include "systems/animationSystem.h"
-#include "systems/sceneSerializer.h"
+#include "systems/animation/animationGraph.h"
+#include "systems/animation/animationSystem.h"
+#include "systems/scene/sceneSerializer.h"
 #include "testing.h"
 #include <algorithm>
 #include <chrono>

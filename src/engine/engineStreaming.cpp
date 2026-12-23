@@ -1,4 +1,4 @@
-// Engine: streaming of scenes by distance (see systems/streamingSystem.h) and the bounds of a scene.
+// Engine: streaming of scenes by distance (see systems/scene/streamingSystem.h) and the bounds of a scene.
 
 #include "engine/engine.h"
 
@@ -10,14 +10,14 @@
 #include "foundation/logger.h"
 #include "rendering/resources/mesh.h"
 #include "scripting/scriptSystem.h"
-#include "systems/cameraSystem.h"
-#include "systems/physicsSystem.h"
-#include "systems/renderSystem.h"
-#include "systems/resourceSystem.h"
-#include "systems/sceneSerializer.h"
-#include "systems/streamingSystem.h"
-#include "systems/trailSystem.h"
-#include "systems/transformSystem.h"
+#include "systems/app/cameraSystem.h"
+#include "systems/physics/physicsSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/render/resourceSystem.h"
+#include "systems/render/trailSystem.h"
+#include "systems/scene/sceneSerializer.h"
+#include "systems/scene/streamingSystem.h"
+#include "systems/scene/transformSystem.h"
 #include <limits>
 
 // A switch of the active scene made since the last frame is applied first: the call made after it wins (the override)

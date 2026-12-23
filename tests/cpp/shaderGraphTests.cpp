@@ -13,8 +13,8 @@
 #include "rendering/materialPreview.h"
 #include "rendering/resources/customShader.h"
 #include "rendering/resources/shaderGraph.h"
-#include "systems/resourceSystem.h"
-#include "systems/stateSystem.h"
+#include "systems/app/stateSystem.h"
+#include "systems/render/resourceSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <cstdio>

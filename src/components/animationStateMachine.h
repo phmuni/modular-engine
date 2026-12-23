@@ -1,8 +1,8 @@
 #pragma once
 // Drives an entity's Animator from a state machine: states that play a clip (or a blend of clips by a parameter),
 // parameters the game sets, and transitions between states that cross-fade. The machine itself is a JSON file (see
-// systems/animationGraph.h and the README); this component holds which file, the parameter values and where the
-// machine is. The AnimationSystem runs it each frame, before it poses the skeleton.
+// systems/animation/animationGraph.h and the README); this component holds which file, the parameter values and where
+// the machine is. The AnimationSystem runs it each frame, before it poses the skeleton.
 
 #include "components/animator.h"
 #include <map>

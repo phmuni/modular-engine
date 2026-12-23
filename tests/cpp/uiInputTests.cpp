@@ -3,7 +3,7 @@
 
 #include "components/camera.h"
 #include "engine/engine.h"
-#include "systems/inputSystem.h"
+#include "systems/app/inputSystem.h"
 #include "testing.h"
 #include "uiHelpers.h"
 #include <RmlUi/Core.h>

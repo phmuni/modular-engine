@@ -18,7 +18,7 @@
 #include "engine/playerSettings.h"
 #include "scripting/lua/luaOptional.h"
 #include "scripting/scriptOwnership.h"
-#include "systems/collisionSystem.h"
+#include "systems/physics/collisionSystem.h"
 #include <functional>
 #include <nlohmann/json.hpp>
 #include <optional>

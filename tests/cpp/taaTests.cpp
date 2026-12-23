@@ -8,9 +8,9 @@
 #include "describe.h"
 #include "engine/engine.h"
 #include "picture.h"
-#include "systems/renderSystem.h"
-#include "systems/resourceSystem.h"
-#include "systems/stateSystem.h"
+#include "systems/app/stateSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/render/resourceSystem.h"
 #include "testing.h"
 #include <cmath>
 #include <cstdio>

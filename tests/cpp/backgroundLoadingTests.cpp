@@ -9,10 +9,10 @@
 #include "foundation/config.h"
 #include "rendering/lightmaps.h"
 #include "rendering/resources/material.h"
-#include "systems/physicsSystem.h"
-#include "systems/renderSystem.h"
-#include "systems/resourceSystem.h"
-#include "systems/sceneSerializer.h"
+#include "systems/physics/physicsSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/render/resourceSystem.h"
+#include "systems/scene/sceneSerializer.h"
 #include "testing.h"
 #include <array>
 #include <chrono>

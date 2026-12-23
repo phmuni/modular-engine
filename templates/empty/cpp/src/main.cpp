@@ -4,7 +4,7 @@
 
 #include "engine/engine.h"
 #include "foundation/logger.h"
-#include "systems/inputSystem.h"
+#include "systems/app/inputSystem.h"
 
 class MyGame : public App {
 public:

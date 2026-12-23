@@ -9,11 +9,11 @@
 #include "editor/editorUISystem.h"
 #include "engine/engine.h"
 #include "rendering/resources/skeletonPose.h"
-#include "systems/physicsSystem.h"
-#include "systems/ragdollDescription.h"
-#include "systems/ragdollSystem.h"
-#include "systems/resourceSystem.h"
-#include "systems/stateSystem.h"
+#include "systems/app/stateSystem.h"
+#include "systems/physics/physicsSystem.h"
+#include "systems/physics/ragdollDescription.h"
+#include "systems/physics/ragdollSystem.h"
+#include "systems/render/resourceSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <algorithm>

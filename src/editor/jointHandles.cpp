@@ -1,6 +1,6 @@
 #include "editor/jointHandles.h"
 
-#include "systems/inverseKinematics.h"
+#include "systems/animation/inverseKinematics.h"
 #include <cmath>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>

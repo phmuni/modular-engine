@@ -8,10 +8,10 @@
 #include "engine/engine.h"
 #include "foundation/config.h"
 #include "rendering/clusteredLights.h"
-#include "systems/cameraSystem.h"
-#include "systems/lightSystem.h"
-#include "systems/renderSystem.h"
-#include "systems/transformSystem.h"
+#include "systems/app/cameraSystem.h"
+#include "systems/render/lightSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/scene/transformSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <algorithm>

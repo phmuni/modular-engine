@@ -15,9 +15,9 @@
 #include "foundation/config.h"
 #include "rendering/resources/mesh.h"
 #include "scripting/scriptSystem.h"
-#include "systems/animationGraph.h"
-#include "systems/animationSystem.h"
-#include "systems/resourceSystem.h"
+#include "systems/animation/animationGraph.h"
+#include "systems/animation/animationSystem.h"
+#include "systems/render/resourceSystem.h"
 
 #include <algorithm>
 #include <cctype>

@@ -6,10 +6,10 @@
 #include "components/componentJson.h"
 #include "components/reverbZone.h"
 #include "engine/engine.h"
-#include "systems/audioReverb.h"
-#include "systems/audioSystem.h"
-#include "systems/cameraSystem.h"
-#include "systems/sceneSerializer.h"
+#include "systems/app/cameraSystem.h"
+#include "systems/audio/audioReverb.h"
+#include "systems/audio/audioSystem.h"
+#include "systems/scene/sceneSerializer.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <cmath>

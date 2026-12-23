@@ -4,7 +4,7 @@
 #include "foundation/logger.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/shader.h"
-#include "systems/resourceSystem.h"
+#include "systems/render/resourceSystem.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>

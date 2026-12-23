@@ -9,9 +9,9 @@
 
 #include "engine/engine.h"
 #include "host.h"
-#include "systems/audioSystem.h"
-#include "systems/saveData.h"
-#include "systems/windowSystem.h"
+#include "systems/app/windowSystem.h"
+#include "systems/audio/audioSystem.h"
+#include "systems/scene/saveData.h"
 #include "testing.h"
 #include <cstdio>
 #include <cstdlib>

@@ -14,7 +14,7 @@
 #include "engine/engine.h"
 #include "foundation/logger.h"
 #include "scripting/scriptSystem.h"
-#include "systems/inputSystem.h"
+#include "systems/app/inputSystem.h"
 #include <glm/gtc/constants.hpp>
 #include <sol/sol.hpp> // to hand C++ functions to Lua scripts
 

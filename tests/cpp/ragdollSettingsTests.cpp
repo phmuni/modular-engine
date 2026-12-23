@@ -8,8 +8,8 @@
 #include "components/transform.h"
 #include "describe.h"
 #include "engine/engine.h"
-#include "systems/physicsSystem.h"
-#include "systems/ragdollSystem.h"
+#include "systems/physics/physicsSystem.h"
+#include "systems/physics/ragdollSystem.h"
 #include "testing.h"
 #include <cmath>
 #include <memory>

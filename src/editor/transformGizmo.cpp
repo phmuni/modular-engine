@@ -13,10 +13,10 @@
 #include "editor/surfacePlacement.h"
 #include "foundation/ecs/componentManager.h"
 #include "rendering/resources/mesh.h"
-#include "systems/cameraSystem.h"
-#include "systems/modelQueries.h"
-#include "systems/resourceSystem.h"
-#include "systems/transformSystem.h"
+#include "systems/app/cameraSystem.h"
+#include "systems/physics/modelQueries.h"
+#include "systems/render/resourceSystem.h"
+#include "systems/scene/transformSystem.h"
 
 #include <ImGuizmo.h> // after imgui.h, which it does not include itself
 #include <algorithm>

@@ -8,8 +8,8 @@
 #include "editor/sceneFiles.h"
 #include "engine/engine.h"
 #include "foundation/config.h"
-#include "systems/sceneSerializer.h"
-#include "systems/stateSystem.h"
+#include "systems/app/stateSystem.h"
+#include "systems/scene/sceneSerializer.h"
 #include "testing.h"
 #include <filesystem>
 #include <fstream>

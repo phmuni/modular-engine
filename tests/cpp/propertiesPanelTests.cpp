@@ -30,7 +30,7 @@
 #include "editorWidgets.h"
 #include "engine/engine.h"
 #include "foundation/ecs/componentManager.h"
-#include "systems/stateSystem.h"
+#include "systems/app/stateSystem.h"
 #include "testing.h"
 
 #include <functional>

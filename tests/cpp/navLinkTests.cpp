@@ -6,7 +6,7 @@
 #include "components/rigidBody.h"
 #include "describe.h"
 #include "engine/engine.h"
-#include "systems/physicsSystem.h"
+#include "systems/physics/physicsSystem.h"
 #include "testing.h"
 #include <algorithm>
 #include <cmath>

@@ -1,6 +1,6 @@
 #include "editor/animatorDocument.h"
 
-#include "systems/animationGraph.h"
+#include "systems/animation/animationGraph.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>

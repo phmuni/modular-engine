@@ -2,7 +2,7 @@
 // (stats), a key the game binds to a toggle still works, and the command line is all the game's.
 
 #include "engine/engine.h"
-#include "systems/inputSystem.h"
+#include "systems/app/inputSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <memory>

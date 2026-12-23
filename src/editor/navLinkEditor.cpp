@@ -8,9 +8,9 @@
 #include "components/transform.h"
 #include "editor/jointHandles.h"
 #include "engine/engine.h"
-#include "systems/cameraSystem.h"
-#include "systems/navigationSystem.h"
-#include "systems/transformSystem.h"
+#include "systems/app/cameraSystem.h"
+#include "systems/scene/navigationSystem.h"
+#include "systems/scene/transformSystem.h"
 #include <ImGuizmo.h>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>

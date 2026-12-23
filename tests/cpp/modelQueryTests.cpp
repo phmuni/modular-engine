@@ -1,14 +1,14 @@
-// Model queries (see systems/modelQueries.h): the box filters that keep Solid drags quick (only the corners and faces
-// that can reach each other are tried) give exactly what trying every pair gives, over random poses and moves of a
-// character, boxes, a sphere and a cylinder among obstacles of every kind.
+// Model queries (see systems/physics/modelQueries.h): the box filters that keep Solid drags quick (only the corners and
+// faces that can reach each other are tried) give exactly what trying every pair gives, over random poses and moves of
+// a character, boxes, a sphere and a cylinder among obstacles of every kind.
 
 #include "components/model.h"
 #include "components/transform.h"
 #include "describe.h"
 #include "engine/engine.h"
-#include "systems/modelQueries.h"
-#include "systems/resourceSystem.h"
-#include "systems/transformSystem.h"
+#include "systems/physics/modelQueries.h"
+#include "systems/render/resourceSystem.h"
+#include "systems/scene/transformSystem.h"
 #include "testing.h"
 #include <algorithm>
 #include <cstdio>

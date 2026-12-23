@@ -1,14 +1,14 @@
-// Menus (src/engine/menu.h) and the loading screen (src/systems/loadingScreen.h): options, actions reaching the game,
-// the stack of menus and back, Escape in each mode, and the screen shown while a scene loads. The pause menu's own
-// tests are in pauseMenuTests.cpp; the Lua side is in tests/lua/menu.lua.
+// Menus (src/engine/menu.h) and the loading screen (src/systems/ui/loadingScreen.h): options, actions reaching the
+// game, the stack of menus and back, Escape in each mode, and the screen shown while a scene loads. The pause menu's
+// own tests are in pauseMenuTests.cpp; the Lua side is in tests/lua/menu.lua.
 
 #include "engine/engine.h"
 #include "engine/menu.h"
 #include "engine/pauseMenu.h"
 #include "foundation/config.h"
 #include "scripting/scriptSystem.h"
-#include "systems/inputSystem.h"
-#include "systems/loadingScreen.h"
+#include "systems/app/inputSystem.h"
+#include "systems/ui/loadingScreen.h"
 #include "testing.h"
 #include "uiHelpers.h"
 #include <RmlUi/Core.h>

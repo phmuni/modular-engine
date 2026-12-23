@@ -5,7 +5,7 @@
 #include "components/camera.h"
 #include "engine/engine.h"
 #include "foundation/logger.h"
-#include "systems/cameraSystem.h"
+#include "systems/app/cameraSystem.h"
 
 void GameCamera::lookAt(const glm::vec3 &from, const glm::vec3 &target, std::optional<glm::vec3> up) {
   if (m_engine.getState(Toggle::FreeCamera))

@@ -9,8 +9,8 @@
 #include "editor/editorUISystem.h"
 #include "engine/engine.h"
 #include "foundation/config.h"
-#include "systems/inputSystem.h"
-#include "systems/stateSystem.h"
+#include "systems/app/inputSystem.h"
+#include "systems/app/stateSystem.h"
 #include "testing.h"
 #include <filesystem>
 #include <fstream>

@@ -9,8 +9,8 @@
 #include "describe.h"
 #include "engine/engine.h"
 #include "rendering/resources/skeletonPose.h"
-#include "systems/animationSystem.h"
-#include "systems/resourceSystem.h"
+#include "systems/animation/animationSystem.h"
+#include "systems/render/resourceSystem.h"
 #include "testing.h"
 #include <memory>
 #include <vector>

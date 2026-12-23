@@ -11,8 +11,8 @@
 #include "picture.h"
 #include "rendering/impostors.h"
 #include "rendering/resources/material.h"
-#include "systems/renderSystem.h"
-#include "systems/resourceSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/render/resourceSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <algorithm>

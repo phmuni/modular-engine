@@ -4,8 +4,8 @@
 #include "describe.h"
 #include "engine/engine.h"
 #include "rendering/resources/material.h"
-#include "systems/resourceSystem.h"
-#include "systems/timeSystem.h"
+#include "systems/app/timeSystem.h"
+#include "systems/render/resourceSystem.h"
 #include "testing.h"
 #include <memory>
 

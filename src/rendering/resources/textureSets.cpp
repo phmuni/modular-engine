@@ -5,8 +5,8 @@
 #include "foundation/config.h"
 #include "foundation/logger.h"
 #include "rendering/resources/material.h"
-#include "systems/materialFile.h"
-#include "systems/resourceSystem.h"
+#include "systems/render/materialFile.h"
+#include "systems/render/resourceSystem.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>

@@ -14,9 +14,9 @@
 #include "rendering/lightProbes.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/shader.h"
-#include "systems/navigationSystem.h"
-#include "systems/renderSystem.h"
-#include "systems/resourceSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/render/resourceSystem.h"
+#include "systems/scene/navigationSystem.h"
 #include "testing.h"
 #include <algorithm>
 #include <chrono>

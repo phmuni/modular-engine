@@ -11,8 +11,8 @@
 #include "editor/editorUISystem.h"
 #include "engine/engine.h"
 #include "rendering/lightProbes.h"
-#include "systems/renderSystem.h"
-#include "systems/stateSystem.h"
+#include "systems/app/stateSystem.h"
+#include "systems/render/renderSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <filesystem>

@@ -9,8 +9,8 @@
 #include "rendering/resources/material.h"
 #include "rendering/resources/meshGlbImages.h"
 #include "rendering/resources/modelExtract.h"
-#include "systems/renderSystem.h"
-#include "systems/resourceSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/render/resourceSystem.h"
 #include "testing.h"
 #include <filesystem>
 #include <fstream>

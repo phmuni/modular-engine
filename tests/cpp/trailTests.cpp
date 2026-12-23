@@ -7,7 +7,7 @@
 #include "components/transform.h"
 #include "describe.h"
 #include "engine/engine.h"
-#include "systems/trailSystem.h"
+#include "systems/render/trailSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <algorithm>

@@ -20,8 +20,8 @@
 #include "engine/engine.h"
 #include "foundation/config.h"
 #include "foundation/ecs/componentManager.h"
-#include "systems/cameraSystem.h"
-#include "systems/resourceSystem.h"
+#include "systems/app/cameraSystem.h"
+#include "systems/render/resourceSystem.h"
 
 #include <algorithm>
 #include <cstring>

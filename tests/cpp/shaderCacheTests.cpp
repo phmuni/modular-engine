@@ -10,8 +10,8 @@
 #include "foundation/logger.h"
 #include "rendering/resources/shader.h"
 #include "rendering/resources/shaderCache.h"
-#include "systems/renderSystem.h"
-#include "systems/resourceSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/render/resourceSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <filesystem>

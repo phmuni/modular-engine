@@ -15,8 +15,8 @@
 // as prefab).
 
 #include "engine/engine.h"
-#include "systems/inputSystem.h"
-#include "systems/saveData.h"
+#include "systems/app/inputSystem.h"
+#include "systems/scene/saveData.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/gtc/constants.hpp>

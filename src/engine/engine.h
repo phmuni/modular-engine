@@ -40,17 +40,17 @@
 #include "rendering/ssao.h"
 #include "rendering/ssrSettings.h"
 #include "rendering/volumetricFog.h"
-#include "systems/animationEvent.h"
-#include "systems/audioSystem.h"
-#include "systems/collisionSystem.h"
-#include "systems/inverseKinematics.h"
-#include "systems/navigationSystem.h"
-#include "systems/physicsSystem.h"
-#include "systems/prefabFileEdit.h"
-#include "systems/ragdollOptions.h"
-#include "systems/resourceSystem.h"
-#include "systems/stateSystem.h"
-#include "systems/streamingSystem.h"
+#include "systems/animation/animationEvent.h"
+#include "systems/animation/inverseKinematics.h"
+#include "systems/app/stateSystem.h"
+#include "systems/audio/audioSystem.h"
+#include "systems/physics/collisionSystem.h"
+#include "systems/physics/physicsSystem.h"
+#include "systems/physics/ragdollOptions.h"
+#include "systems/render/resourceSystem.h"
+#include "systems/scene/navigationSystem.h"
+#include "systems/scene/prefabFileEdit.h"
+#include "systems/scene/streamingSystem.h"
 #include <SDL3/SDL_events.h>
 #include <chrono>
 #include <deque>
@@ -757,7 +757,7 @@ public:
   float sceneLoadProgress();
   // The active scene's file, as it was loaded or saved; empty for a scene with no file yet and before any
   const std::string &getScenePath() const;
-  // Lets scene files hold game components: include "systems/sceneSerializer.h" and call registerComponent<T>(key)
+  // Lets scene files hold game components: include "systems/scene/sceneSerializer.h" and call registerComponent<T>(key)
   // on it. Kept out of this header, so files that include the engine do not compile the JSON library.
   SceneSerializer &getSceneSerializer();
   // Registers a game component by its fields (see componentRegistry.h): saved in scenes under `name`, editable in the
@@ -848,7 +848,7 @@ public:
   PauseMenu &pauseMenu();
   // Menus (engine/menu.h): any document the game shows as a menu; ui().menu(path, options) is the game API
   MenuSystem &menus();
-  // The screen shown while a scene loads (systems/loadingScreen.h); ui().loadingScreen(...) is the game API
+  // The screen shown while a scene loads (systems/ui/loadingScreen.h); ui().loadingScreen(...) is the game API
   LoadingScreen &loadingScreen();
 
   // The player's options (volumes, window size, graphics...): see engine/playerSettings.h. Saved choices are applied

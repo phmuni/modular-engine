@@ -5,8 +5,8 @@
 #include "components/model.h"
 #include "engine/engine.h"
 #include "rendering/resources/mesh.h"
-#include "systems/inputSystem.h"
-#include "systems/resourceSystem.h"
+#include "systems/app/inputSystem.h"
+#include "systems/render/resourceSystem.h"
 #include <cmath>
 #include <string>
 #include <utility>

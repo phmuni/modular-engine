@@ -9,8 +9,8 @@
 #include "engine/engine.h"
 #include "engine/gameTime.h"
 #include "rendering/renderer.h"
-#include "systems/particleSystem.h"
-#include "systems/renderSystem.h"
+#include "systems/render/particleSystem.h"
+#include "systems/render/renderSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <algorithm>

@@ -11,10 +11,10 @@
 #include "engine/engine.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
-#include "systems/cameraSystem.h"
-#include "systems/resourceSystem.h"
-#include "systems/stateSystem.h"
-#include "systems/transformSystem.h"
+#include "systems/app/cameraSystem.h"
+#include "systems/app/stateSystem.h"
+#include "systems/render/resourceSystem.h"
+#include "systems/scene/transformSystem.h"
 #include <ImGuizmo.h>
 #include <algorithm>
 #include <filesystem>

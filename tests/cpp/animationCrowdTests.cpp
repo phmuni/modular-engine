@@ -8,8 +8,8 @@
 #include "describe.h"
 #include "engine/engine.h"
 #include "foundation/workerPool.h"
-#include "systems/animationSystem.h"
-#include "systems/physicsSystem.h"
+#include "systems/animation/animationSystem.h"
+#include "systems/physics/physicsSystem.h"
 #include "testing.h"
 #include <algorithm>
 #include <memory>

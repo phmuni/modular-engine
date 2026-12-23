@@ -5,7 +5,7 @@
 #include "describe.h"
 #include "editor/animatorDocument.h"
 #include "foundation/config.h"
-#include "systems/animationGraph.h"
+#include "systems/animation/animationGraph.h"
 #include "testing.h"
 #include <filesystem>
 #include <fstream>

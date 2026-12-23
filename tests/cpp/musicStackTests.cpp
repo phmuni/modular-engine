@@ -4,7 +4,7 @@
 
 #include "engine/engine.h"
 #include "scripting/scriptSystem.h"
-#include "systems/audioSystem.h"
+#include "systems/audio/audioSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <memory>

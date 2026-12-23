@@ -11,8 +11,8 @@
 #include "editor/editorShared.h"
 #include "engine/engine.h"
 #include "foundation/ecs/componentManager.h"
-#include "systems/sceneSerializer.h"
-#include "systems/transformSystem.h"
+#include "systems/scene/sceneSerializer.h"
+#include "systems/scene/transformSystem.h"
 
 #include <algorithm>
 #include <cstdio>

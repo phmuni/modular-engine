@@ -7,11 +7,11 @@
 #include "components/transform.h"
 #include "describe.h"
 #include "engine/engine.h"
-#include "systems/animationSystem.h"
-#include "systems/physicsSystem.h"
-#include "systems/ragdollSystem.h"
-#include "systems/resourceSystem.h"
-#include "systems/transformSystem.h"
+#include "systems/animation/animationSystem.h"
+#include "systems/physics/physicsSystem.h"
+#include "systems/physics/ragdollSystem.h"
+#include "systems/render/resourceSystem.h"
+#include "systems/scene/transformSystem.h"
 #include "testing.h"
 #include <cmath>
 #include <memory>

@@ -10,7 +10,7 @@
 #include "components/rigidBody.h"
 #include "components/springBones.h"
 #include "engine/engine.h"
-#include "systems/navigationSystem.h"
+#include "systems/scene/navigationSystem.h"
 
 #include <algorithm>
 #include <glm/glm.hpp>

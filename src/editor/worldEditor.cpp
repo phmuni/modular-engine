@@ -4,8 +4,8 @@
 
 #include "components/camera.h"
 #include "engine/engine.h"
-#include "systems/cameraSystem.h"
-#include "systems/sceneSerializer.h"
+#include "systems/app/cameraSystem.h"
+#include "systems/scene/sceneSerializer.h"
 #include <ImGuizmo.h>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>

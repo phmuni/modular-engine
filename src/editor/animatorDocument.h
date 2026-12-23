@@ -1,8 +1,8 @@
 #pragma once
 // The document the Animator window edits: a state machine file (assets/animators/*.json, the format read by
-// systems/animationGraph.h) held as JSON and changed in place, so the keys this editor does not know survive a save.
-// The node positions live under a top-level "editor" object, which the runtime reader ignores. Nothing here knows ImGui
-// or the engine: the window calls these operations, and the tests drive them alone.
+// systems/animation/animationGraph.h) held as JSON and changed in place, so the keys this editor does not know survive
+// a save. The node positions live under a top-level "editor" object, which the runtime reader ignores. Nothing here
+// knows ImGui or the engine: the window calls these operations, and the tests drive them alone.
 
 #include <nlohmann/json.hpp>
 #include <string>

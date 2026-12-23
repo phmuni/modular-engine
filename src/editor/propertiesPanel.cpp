@@ -36,11 +36,11 @@
 #include "components/transform.h"
 #include "engine/engine.h"
 #include "foundation/ecs/componentManager.h"
-#include "systems/lightSystem.h"
-#include "systems/renderSystem.h"
-#include "systems/resourceSystem.h"
-#include "systems/stateSystem.h"
-#include "systems/windowSystem.h"
+#include "systems/app/stateSystem.h"
+#include "systems/app/windowSystem.h"
+#include "systems/render/lightSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/render/resourceSystem.h"
 
 #include <cstring>
 #include <functional>

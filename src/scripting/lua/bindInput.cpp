@@ -20,11 +20,11 @@
 #include "engine/playerSettings.h"
 #include "foundation/config.h"
 #include "foundation/logger.h"
-#include "systems/inputSystem.h"
-#include "systems/navigationSystem.h"
-#include "systems/physicsSystem.h"
-#include "systems/renderSystem.h"
-#include "systems/saveData.h"
+#include "systems/app/inputSystem.h"
+#include "systems/physics/physicsSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/scene/navigationSystem.h"
+#include "systems/scene/saveData.h"
 #include <RmlUi/Core.h>
 #include <algorithm>
 #include <cmath>

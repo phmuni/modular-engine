@@ -4,7 +4,7 @@
 
 #include "engine/engine.h"
 #include "scripting/scriptSystem.h"
-#include "systems/inputSystem.h"
+#include "systems/app/inputSystem.h"
 #include "testing.h"
 #include <RmlUi/Core.h>
 #include <SDL3/SDL.h>

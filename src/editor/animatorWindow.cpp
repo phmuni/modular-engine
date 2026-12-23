@@ -9,8 +9,8 @@
 #include "components/animationStateMachine.h"
 #include "engine/engine.h"
 #include "foundation/config.h"
-#include "systems/animationGraph.h"
-#include "systems/animationSystem.h"
+#include "systems/animation/animationGraph.h"
+#include "systems/animation/animationSystem.h"
 #include <algorithm>
 #include <cfloat>
 #include <cmath>

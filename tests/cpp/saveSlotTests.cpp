@@ -6,8 +6,8 @@
 #include "engine/engine.h"
 #include "engine/gameProgress.h"
 #include "foundation/config.h"
-#include "systems/saveData.h"
-#include "systems/sceneSerializer.h"
+#include "systems/scene/saveData.h"
+#include "systems/scene/sceneSerializer.h"
 #include "testing.h"
 #include <filesystem>
 #include <fstream>

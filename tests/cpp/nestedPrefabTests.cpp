@@ -6,7 +6,7 @@
 #include "components/prefabInstance.h"
 #include "describe.h"
 #include "engine/engine.h"
-#include "systems/sceneSerializer.h"
+#include "systems/scene/sceneSerializer.h"
 #include "testing.h"
 #include <filesystem>
 #include <fstream>

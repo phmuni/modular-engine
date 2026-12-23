@@ -6,7 +6,7 @@
 #include "foundation/logger.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/modelExtract.h"
-#include "systems/resourceSystem.h"
+#include "systems/render/resourceSystem.h"
 #include <imgui/imgui.h>
 #include <iterator>
 

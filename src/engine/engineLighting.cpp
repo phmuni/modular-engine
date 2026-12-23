@@ -17,10 +17,10 @@
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/textureUploader.h"
-#include "systems/lightSystem.h"
-#include "systems/renderSystem.h"
-#include "systems/resourceSystem.h"
-#include "systems/transformSystem.h"
+#include "systems/render/lightSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/render/resourceSystem.h"
+#include "systems/scene/transformSystem.h"
 #include <algorithm>
 #include <cctype>
 #include <chrono>

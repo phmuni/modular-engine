@@ -7,8 +7,8 @@
 
 #include "engine/menu.h"
 #include "engine/pauseMenu.h"
-#include "systems/loadingScreen.h"
-#include "systems/uiModel.h"
+#include "systems/ui/loadingScreen.h"
+#include "systems/ui/uiModel.h"
 #include <functional>
 #include <memory>
 #include <string>
@@ -22,7 +22,7 @@ public:
   GameUI(const GameUI &) = delete;
   GameUI &operator=(const GameUI &) = delete;
 
-  // Data binding for the game's own documents (see systems/uiModel.h): a model named like the document's
+  // Data binding for the game's own documents (see systems/ui/uiModel.h): a model named like the document's
   // <body data-model="hud"> lets it show `{{ score }}`, `data-if`, `data-class-*` and `data-for` over what the game
   // writes, and call the game's `events` (data-event-click="buy(item.id)"). `initial` is a record whose top-level
   // fields are the variables the documents may use. Make the model BEFORE loading the documents that use it: RmlUi
@@ -99,7 +99,7 @@ public:
   void onMenuClosed(std::function<void(const std::string &)> callback);
   void onMenuAction(std::function<void(const std::string &, const std::string &)> callback);
 
-  // The loading screen (see systems/loadingScreen.h): a document shown when loadScene takes more than a moment, with
+  // The loading screen (see systems/ui/loadingScreen.h): a document shown when loadScene takes more than a moment, with
   // the load's progress in its data model. loadingScreen(false) turns it off again.
   void loadingScreen(const LoadingScreenOptions &options);
   void loadingScreen(bool enabled = true);

@@ -16,10 +16,10 @@
 #include "engine/engine.h"
 #include "foundation/config.h"
 #include "foundation/ecs/componentManager.h"
-#include "systems/lightSystem.h"
-#include "systems/sceneSerializer.h"
-#include "systems/sceneSky.h"
-#include "systems/transformSystem.h"
+#include "systems/render/lightSystem.h"
+#include "systems/render/sceneSky.h"
+#include "systems/scene/sceneSerializer.h"
+#include "systems/scene/transformSystem.h"
 
 #include <algorithm>
 #include <filesystem>

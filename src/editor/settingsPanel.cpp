@@ -15,13 +15,13 @@
 #include "foundation/logger.h"
 #include "rendering/renderer.h"
 #include "rendering/resources/textureUploader.h"
-#include "systems/audioSystem.h"
-#include "systems/cameraSystem.h"
-#include "systems/renderSystem.h"
-#include "systems/resourceSystem.h"
-#include "systems/stateSystem.h"
-#include "systems/timeSystem.h"
-#include "systems/windowSystem.h"
+#include "systems/app/cameraSystem.h"
+#include "systems/app/stateSystem.h"
+#include "systems/app/timeSystem.h"
+#include "systems/app/windowSystem.h"
+#include "systems/audio/audioSystem.h"
+#include "systems/render/renderSystem.h"
+#include "systems/render/resourceSystem.h"
 
 #include <cmath>
 #include <cstring>

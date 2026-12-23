@@ -6,7 +6,7 @@
 #include "components/transform.h"
 #include "engine/engine.h"
 #include "engine/gameTime.h"
-#include "systems/audioSystem.h"
+#include "systems/audio/audioSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <algorithm>

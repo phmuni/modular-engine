@@ -2,7 +2,7 @@
 // A place where sounds echo (Unity's AudioReverbZone): a sphere around the entity's position. While the listener (the
 // active camera) is inside `radius` the sound effects get this reverb in full; over the next `blendDistance` it fades
 // out. Where zones overlap, the higher priority is mixed in over the lower (in equal priority, the nearer). Music is
-// not reverberated. See AudioSystem and systems/audioReverb.h.
+// not reverberated. See AudioSystem and systems/audio/audioReverb.h.
 
 #include <string>
 

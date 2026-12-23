@@ -6,7 +6,7 @@
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/shader.h"
 #include "rendering/resources/textureUploader.h"
-#include "systems/resourceSystem.h"
+#include "systems/render/resourceSystem.h"
 #include <algorithm>
 #include <cstring>
 #include <glm/ext/matrix_clip_space.hpp>
