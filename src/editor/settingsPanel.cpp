@@ -244,7 +244,15 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
       if (!engine.graphics().ssrActive())
         ImGui::TextDisabled("Off in this scene: its Skybox turns them on");
       SsrSettings ssr = engine.graphics().ssrSettings();
-      if (drawSsrSettings(ssr))
+      bool changed = false;
+      int quality = static_cast<int>(ssr.quality);
+      if (ImGui::Combo("Quality##ssr", &quality, "Low\0Medium\0High\0")) {
+        ssr.quality = static_cast<SsrQuality>(quality);
+        changed = true;
+      }
+      changed |= ImGui::Checkbox("Half resolution##ssr", &ssr.halfResolution);
+      changed |= drawSsrSettings(ssr); // the scene's: this edits its Skybox
+      if (changed)
         engine.graphics().setSsrSettings(ssr);
     }
     int fogQuality = static_cast<int>(engine.graphics().volumetricFogQuality());

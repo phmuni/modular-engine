@@ -8,13 +8,13 @@
 // optional (see Engine::configureWindow), and an optional "graphics": { "msaa": 2, "fxaa": false, "fsr": false,
 // "fsrSharpness": 0.2, "dynamicResolution": false, "targetFps": 60, "minRenderScale": 0.6, "ssao": true,
 // "ssaoQuality": "medium", "ssaoMethod": "ssao" (or "gtao"), "taa": false, "taaSharpness": 0.5, "volumetricFog":
-// "medium" } the antialiasing, upscaling, dynamic resolution (see GameGraphics::configure) and ambient occlusion
-// ("low", "medium" or "high"); what the player picked (PlayerSettings, kept in the save data) wins. The scene loads
-// first, then the game script runs (onStart, then onUpdate every frame), and the entities' own scripts come with the
-// scene. The editor (F2), Play and Stop work as in any game, unless "developerTools": false, which the launcher's
-// Export writes: then there is no editor, no debug keys but F5 and F12, and no command line options (see
-// developerTools.h). Built as bin/runner-player (KEEP_PLAYER_RUNNER), the runner the launcher's Export ships, they are
-// off whatever project.json says: a player cannot turn them back on.
+// "medium", "ssrQuality": "medium", "ssrHalfResolution": true } the antialiasing, upscaling, dynamic resolution (see
+// GameGraphics::configure), ambient occlusion and screen-space reflections ("low", "medium" or "high"); what the player
+// picked (PlayerSettings, kept in the save data) wins. The scene loads first, then the game script runs (onStart, then
+// onUpdate every frame), and the entities' own scripts come with the scene. The editor (F2), Play and Stop work as in
+// any game, unless "developerTools": false, which the launcher's Export writes: then there is no editor, no debug keys
+// but F5 and F12, and no command line options (see developerTools.h). Built as bin/runner-player (KEEP_PLAYER_RUNNER),
+// the runner the launcher's Export ships, they are off whatever project.json says: a player cannot turn them back on.
 
 #include "engine/engine.h"
 #include "foundation/config.h"
@@ -43,6 +43,8 @@ struct Project {
   std::optional<SsaoQuality> ssaoQuality;
   std::optional<AoMethod> aoMethod;
   std::optional<VolumetricFogQuality> fogQuality;
+  std::optional<SsrQuality> ssrQuality;
+  std::optional<bool> ssrHalfResolution;
   bool developerTools = true;
 };
 
@@ -103,6 +105,13 @@ bool readProject(Project &project, std::string &error) {
         if (!project.fogQuality)
           LOG_W("[Runner] project.json: graphics.volumetricFog is \"off\", \"low\", \"medium\" or \"high\"");
       }
+      if (graphics.contains("ssrQuality") && graphics["ssrQuality"].is_string()) {
+        project.ssrQuality = ssrQualityFromName(graphics["ssrQuality"].get<std::string>());
+        if (!project.ssrQuality)
+          LOG_W("[Runner] project.json: graphics.ssrQuality is \"low\", \"medium\" or \"high\"");
+      }
+      if (graphics.contains("ssrHalfResolution") && graphics["ssrHalfResolution"].is_boolean())
+        project.ssrHalfResolution = graphics["ssrHalfResolution"].get<bool>();
     }
   } catch (const std::exception &exception) {
     error = path + " is not valid JSON: " + exception.what();
@@ -185,6 +194,12 @@ int main(int argc, char **argv) {
   }
   if (project.fogQuality)
     engine.graphics().setVolumetricFogQuality(*project.fogQuality);
+  if (project.ssrQuality || project.ssrHalfResolution) {
+    SsrSettings settings = engine.graphics().ssrSettings();
+    settings.quality = project.ssrQuality.value_or(settings.quality);
+    settings.halfResolution = project.ssrHalfResolution.value_or(settings.halfResolution);
+    engine.graphics().setSsrSettings(settings);
+  }
   LuaGame game(project);
   engine.run(game);
   return 0;

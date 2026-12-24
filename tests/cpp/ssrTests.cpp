@@ -10,6 +10,7 @@
 #include "components/skybox.h"
 #include "describe.h"
 #include "engine/engine.h"
+#include "engine/playerSettings.h"
 #include "picture.h"
 #include "rendering/resources/material.h"
 #include "systems/app/cameraSystem.h"
@@ -171,13 +172,11 @@ TEST_CASE(ssr_scene_values_round_trip) {
   const std::string badFile = dir + "/ssr_bad_types.json";
 
   engine.graphics().setSkyColor(glm::vec3(0.05f));
-  SsrSettings custom;
-  custom.quality = SsrQuality::High;
+  SsrSceneSettings custom;
   custom.maxDistance = 42.0f;
   custom.thickness = 0.45f;
   custom.maxRoughness = 0.35f;
   custom.intensity = 0.8f;
-  custom.halfResolution = false;
   engine.getComponentManager().forEachComponent<Skybox>([&](Entity, Skybox &sky) {
     sky.ssrEnabled = true;
     sky.ssr = custom;
@@ -186,7 +185,7 @@ TEST_CASE(ssr_scene_values_round_trip) {
 
   // Change values in memory, then reload the saved scene
   setSceneSsr(engine, false);
-  engine.getComponentManager().forEachComponent<Skybox>([&](Entity, Skybox &sky) { sky.ssr = SsrSettings{}; });
+  engine.getComponentManager().forEachComponent<Skybox>([&](Entity, Skybox &sky) { sky.ssr = SsrSceneSettings{}; });
   CHECK(!engine.graphics().ssrActive());
 
   engine.loadScene(file);
@@ -194,12 +193,10 @@ TEST_CASE(ssr_scene_values_round_trip) {
   steps.step(1, [&engine, badFile]() {
     CHECK(engine.graphics().ssrActive());
     const SsrSettings loaded = engine.graphics().ssrSettings();
-    CHECK(loaded.quality == SsrQuality::High);
     CHECK_NEAR(loaded.maxDistance, 42.0f, 1e-4f);
     CHECK_NEAR(loaded.thickness, 0.45f, 1e-4f);
     CHECK_NEAR(loaded.maxRoughness, 0.35f, 1e-4f);
     CHECK_NEAR(loaded.intensity, 0.8f, 1e-4f);
-    CHECK(!loaded.halfResolution);
 
     // Write a scene with wrong field types in Skybox.ssr: must warn and keep defaults without crashing
     writeFile(badFile, R"({
@@ -392,8 +389,9 @@ TEST_CASE(ssr_with_the_other_options) {
       engine.graphics().setFsr(cfg.fsr);
       engine.graphics().setRenderScale(cfg.renderScale);
       engine.graphics().setSsao(cfg.ssao);
-      engine.getComponentManager().forEachComponent<Skybox>(
-          [&](Entity, Skybox &sky) { sky.ssr.halfResolution = cfg.halfRes; });
+      SsrSettings ssr = engine.graphics().ssrSettings();
+      ssr.halfResolution = cfg.halfRes;
+      engine.graphics().setSsrSettings(ssr);
     });
     steps.step(4, [&engine, dir, cfg]() { engine.captureScreenshot(dir + "/" + cfg.name + ".bmp"); });
   }
@@ -946,6 +944,41 @@ TEST_CASE(ssr_settings_go_into_the_skybox_the_scene_uses) {
   CHECK_NEAR(engine.getComponentManager().get<Skybox>(hidden).ssr.maxDistance, 30.0f, 1e-6f);
 }
 
+// The quality and the half resolution are the player's: no scene changes them, and choosing them changes no scene
+TEST_CASE(ssr_quality_is_the_players_in_every_scene) {
+  const std::string dir = testing::tempDir("ssr_player");
+  const auto level = [&dir](const char *name, const char *ssr) {
+    const std::string path = dir + "/" + name + ".json";
+    writeFile(path, std::string(R"({"format":"keep-scene","version":3,"entities":[{"name":")") + name +
+                        R"(","components":{"Transform":{},"Skybox":{"ssr":)" + ssr + "}}}]}");
+    return path;
+  };
+  const std::string first = level("First", R"({"enabled":true,"maxDistance":45})");
+  // Scenes used to keep them: what an old file says of them is not read
+  const std::string second = level("Second", R"({"enabled":true,"quality":"low","halfResolution":true})");
+  const auto loaded = [&engine](const char *name) {
+    return [&engine, name]() { return !engine.isLoadingScene() && engine.find(name).id() != -1; };
+  };
+  engine.loadScene(first);
+  steps.until(loaded("First"), "the first level", 300);
+  steps.step(1, [&engine, second]() {
+    CHECK(!engine.editing().isSceneDirty());
+    CHECK(engine.settings().set("ssrQuality", std::string("high")));
+    CHECK(engine.settings().set("ssrHalfResolution", false));
+    CHECK(engine.graphics().ssrSettings().quality == SsrQuality::High);
+    CHECK_NEAR(engine.graphics().ssrSettings().maxDistance, 45.0f, 1e-4f);
+    CHECK(!engine.editing().isSceneDirty());
+    engine.loadScene(second);
+  });
+  steps.until(loaded("Second"), "the second level", 300);
+  steps.step(1, [&engine]() {
+    const SsrSettings now = engine.graphics().ssrSettings();
+    CHECK(now.quality == SsrQuality::High);
+    CHECK(!now.halfResolution);
+    CHECK_NEAR(now.maxDistance, 30.0f, 1e-4f); // the first level's went away with it
+  });
+}
+
 // The Game layer's Skybox stays for every scene: the place gets its own, as with the fog
 TEST_CASE(ssr_settings_leave_the_game_layers_skybox_alone) {
   const std::string dir = testing::tempDir("ssr_game_layer");
@@ -958,13 +991,36 @@ TEST_CASE(ssr_settings_leave_the_game_layers_skybox_alone) {
   steps.until([&engine]() { return !engine.isLoadingScene() && engine.find("Prop").id() != -1; }, "the level", 300);
   steps.step(1, [&engine]() {
     CHECK_NEAR(engine.graphics().ssrSettings().maxDistance, 20.0f, 1e-4f);
+    const auto skies = [&engine]() {
+      int count = 0;
+      engine.getComponentManager().forEachComponent<Skybox>([&](Entity, Skybox &) { count++; });
+      return count;
+    };
+    const int before = skies();
     SsrSettings settings = engine.graphics().ssrSettings();
+    settings.quality = SsrQuality::Low;
+    engine.graphics().setSsrSettings(settings);
+    CHECK_EQ(skies(), before); // the player's choice makes no Skybox
     settings.maxDistance = 80.0f;
     engine.graphics().setSsrSettings(settings);
     CHECK_NEAR(engine.graphics().ssrSettings().maxDistance, 80.0f, 1e-4f);
     CHECK(engine.graphics().ssrActive()); // the place's copy asks for them as the Game layer's does
     const Entity gameSky = engine.find("GameSky").id();
     CHECK_NEAR(engine.getComponentManager().get<Skybox>(gameSky).ssr.maxDistance, 20.0f, 1e-4f);
+  });
+}
+
+// A value over its limit, which only C++ code or a file can leave there, reads back within it: that is no change
+TEST_CASE(ssr_quality_leaves_a_skybox_with_values_out_of_limits_alone) {
+  steps.step(0, [&engine]() {
+    const Entity sky = engine.create("LooseSky", Desc()).id();
+    engine.getComponentManager().addInPlace<Skybox>(sky).ssr.maxDistance = 500.0f;
+    SsrSettings settings = engine.graphics().ssrSettings();
+    CHECK_NEAR(settings.maxDistance, 200.0f, 1e-4f);
+    settings.quality = SsrQuality::Low;
+    engine.graphics().setSsrSettings(settings);
+    CHECK(engine.graphics().ssrSettings().quality == SsrQuality::Low);
+    CHECK_NEAR(engine.getComponentManager().get<Skybox>(sky).ssr.maxDistance, 500.0f, 1e-4f);
   });
 }
 

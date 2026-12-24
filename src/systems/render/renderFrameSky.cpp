@@ -34,7 +34,7 @@ void RenderSystem::Frame::readSky() {
     ssao.radius = skybox.ssaoRadius;
     ssao.intensity = skybox.ssaoIntensity;
     ssrEnabled = system.m_ssrEnabled && skybox.ssrEnabled;
-    ssr = skybox.ssr;
+    ssr = ssr.withScene(skybox.ssr);
 
     // Image-based lighting (see below): what the sky gives the scene's lighting
     iblStrength = std::max(skybox.environmentIntensity, 0.0f);

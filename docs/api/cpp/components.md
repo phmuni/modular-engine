@@ -873,9 +873,10 @@ float environmentIntensity = 1.0f;
 // it. Whether it is on at all is the player's and quality setting (GameGraphics::setSsao), not the scene's.
 float ssaoRadius = 0.5f;
 float ssaoIntensity = 1.0f;
-// Screen-space reflections of this scene (see rendering/ssr.h). Off by default.
+// Screen-space reflections of this scene (see rendering/ssr.h). Off by default. Their quality and resolution are the
+// player's (GameGraphics::setSsrSettings), who can also turn them off.
 bool ssrEnabled = false;
-SsrSettings ssr;
+SsrSceneSettings ssr;
 ```
 
 ## SpringCollider
@@ -915,21 +916,19 @@ std::vector<SpringCollider> colliders; // shared by every chain
 float weight = 1.0f;
 ```
 
-## SsrSettings
+## SsrSceneSettings
 
-Settings for screen-space reflections (SSR), apart from what draws them (rendering/ssr.h) so that components and serialization can use them alone
+What belongs to the scene: its Skybox keeps them (Skybox::ssr)
 
 ```cpp
 enum class SsrQuality { Low, Medium, High }; // 16, 32, 64 ray steps (plus 5 refinement steps)
 ```
 
 ```cpp
-SsrQuality quality = SsrQuality::Medium;
 float maxDistance = 30.0f; // world units a reflection ray travels
 float thickness = 0.3f; // how thick the depth buffer's surfaces are taken to be, in world units
 float maxRoughness = 0.5f; // rougher surfaces get no SSR (fully from 0.6 of this down, faded to 0 at it)
 float intensity = 1.0f; // 0..1: how much SSR replaces the probes where it found something
-bool halfResolution = true; // traced at half the render size, then brought up to it with a depth-aware upsample
 static constexpr float kMinMaxDistance = 1.0f;
 static constexpr float kMaxMaxDistance = 200.0f;
 static constexpr float kMinThickness = 0.01f;
@@ -938,6 +937,22 @@ static constexpr float kMinMaxRoughness = 0.0f;
 static constexpr float kMaxMaxRoughness = 1.0f;
 static constexpr float kMaxIntensity = 1.0f;
 // The same settings within their limits; NaN or infinite values return to the defaults.
+SsrSceneSettings clamped() const;
+```
+
+## SsrSettings
+
+Settings for screen-space reflections (SSR), apart from what draws them (rendering/ssr.h) so that components and serialization can use them alone
+
+All of them: the scene's, and what is the player's, as it depends on the machine and not on the level
+
+```cpp
+SsrQuality quality = SsrQuality::Medium;
+bool halfResolution = true; // traced at half the render size, then brought up to it with a depth-aware upsample
+// The part a scene keeps
+const SsrSceneSettings &scene() const;
+// The same with the scene's part replaced
+SsrSettings withScene(const SsrSceneSettings &scene) const;
 SsrSettings clamped() const;
 ```
 

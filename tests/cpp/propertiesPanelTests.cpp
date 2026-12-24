@@ -218,10 +218,14 @@ TEST_CASE(properties_panel_turns_on_the_reflections_of_a_scene) {
   steps.step(3, [&engine, entity] {
     CHECK(engine.getComponentManager().get<Skybox>(*entity).ssrEnabled);
     CHECK(engine.graphics().ssrActive());
-    testing::widgets::press(kProperties, {std::string("ssr"), std::string("Half resolution##ssr")});
+    testing::widgets::press("Settings", {std::string("Rendering")}); // starts closed
   });
-  steps.step(3, [&engine, entity] {
-    CHECK(!engine.getComponentManager().get<Skybox>(*entity).ssr.halfResolution);
+  steps.step(3, [&engine] {
+    CHECK(engine.graphics().ssrSettings().halfResolution);
+    testing::widgets::press("Settings", {std::string("Half resolution##ssr")});
+  });
+  steps.step(3, [&engine] {
+    CHECK(!engine.graphics().ssrSettings().halfResolution);
     engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false);
   });
 }

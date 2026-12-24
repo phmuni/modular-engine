@@ -309,6 +309,9 @@ under the key it has always had, so saves from before keep working.
 | `ssaoQuality` | choice | `"low"`, `"medium"`, `"high"` | `engine.ssaoQuality` |
 | `ssaoMethod` | choice | `"ssao"`, `"gtao"` | `engine.ssaoMethod` |
 | `volumetricFog` | choice | `"off"`, `"low"`, `"medium"`, `"high"` | `engine.volumetricFog` |
+| `ssr` | bool | | `engine.ssr` |
+| `ssrQuality` | choice | `"low"`, `"medium"`, `"high"` | `engine.ssrQuality` |
+| `ssrHalfResolution` | bool | | `engine.ssrHalfResolution` |
 | `taa` | bool | | `engine.taa` |
 | `lodBias` | number | 0 to 4, step 0.25 (0 is off) | `engine.lodBias` |
 | `occlusionCulling` | bool | | `engine.occlusionCulling` |

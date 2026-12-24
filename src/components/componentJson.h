@@ -115,7 +115,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Fog, enabled, mode, matchSky, co
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(VolumetricFog, enabled, color, density, height, falloff, anisotropy,
                                                 distance, ambient)
 inline void to_json(nlohmann::json &j, const Skybox &sky) {
-  const SsrSettings ssr = sky.ssr.clamped();
+  const SsrSceneSettings ssr = sky.ssr.clamped();
   j = nlohmann::json{
       {"path", sky.path},
       {"intensity", sky.intensity},
@@ -130,12 +130,10 @@ inline void to_json(nlohmann::json &j, const Skybox &sky) {
       {"ssaoIntensity", sky.ssaoIntensity},
       {"ssr",
        {{"enabled", sky.ssrEnabled},
-        {"quality", ssrQualityName(ssr.quality)},
         {"maxDistance", ssr.maxDistance},
         {"thickness", ssr.thickness},
         {"maxRoughness", ssr.maxRoughness},
-        {"intensity", ssr.intensity},
-        {"halfResolution", ssr.halfResolution}}},
+        {"intensity", ssr.intensity}}},
   };
 }
 inline void from_json(const nlohmann::json &j, Skybox &sky) {
@@ -166,16 +164,6 @@ inline void from_json(const nlohmann::json &j, Skybox &sky) {
       else
         LOG_W("[Scene] Skybox.ssr.enabled must be a boolean; ignoring");
     }
-    if (const auto v = s.find("quality"); v != s.end()) {
-      if (v->is_string()) {
-        if (const auto parsed = ssrQualityFromName(v->get<std::string>()))
-          sky.ssr.quality = *parsed;
-        else
-          LOG_W("[Scene] Skybox.ssr.quality must be \"low\", \"medium\" or \"high\"; ignoring");
-      } else {
-        LOG_W("[Scene] Skybox.ssr.quality must be a string; ignoring");
-      }
-    }
     auto readFloat = [&](const char *field, float &target) {
       if (const auto v = s.find(field); v != s.end()) {
         if (v->is_number())
@@ -188,12 +176,6 @@ inline void from_json(const nlohmann::json &j, Skybox &sky) {
     readFloat("thickness", sky.ssr.thickness);
     readFloat("maxRoughness", sky.ssr.maxRoughness);
     readFloat("intensity", sky.ssr.intensity);
-    if (const auto v = s.find("halfResolution"); v != s.end()) {
-      if (v->is_boolean())
-        sky.ssr.halfResolution = v->get<bool>();
-      else
-        LOG_W("[Scene] Skybox.ssr.halfResolution must be a boolean; ignoring");
-    }
     sky.ssr = sky.ssr.clamped();
   }
 }

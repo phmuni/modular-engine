@@ -311,6 +311,36 @@ struct PlayerSettings::Impl {
     addToggle(
         "ssr", "engine.ssr", [this] { return engine.graphics().ssr(); },
         [this](bool on) { engine.graphics().setSsr(on); });
+    {
+      Setting setting;
+      setting.name = "ssrQuality";
+      setting.kind = Kind::Choice;
+      setting.saveKey = "engine.ssrQuality";
+      setting.choices = [] {
+        return std::vector<Choice>{{Value(std::string("low")), "Low"},
+                                   {Value(std::string("medium")), "Medium"},
+                                   {Value(std::string("high")), "High"}};
+      };
+      setting.read = [this] { return Value(std::string(ssrQualityName(engine.graphics().ssrSettings().quality))); };
+      setting.apply = [this](const Value &value) {
+        if (const auto quality = ssrQualityFromName(asString(value))) {
+          SsrSettings current = engine.graphics().ssrSettings();
+          current.quality = *quality;
+          engine.graphics().setSsrSettings(current);
+        }
+      };
+      setting.enabled = [this] { return engine.graphics().ssr(); };
+      add(std::move(setting));
+    }
+    addToggle(
+        "ssrHalfResolution", "engine.ssrHalfResolution",
+        [this] { return engine.graphics().ssrSettings().halfResolution; },
+        [this](bool on) {
+          SsrSettings current = engine.graphics().ssrSettings();
+          current.halfResolution = on;
+          engine.graphics().setSsrSettings(current);
+        },
+        [this] { return engine.graphics().ssr(); });
     // With TAA on, TAAU upscales and FSR is skipped: the choice is kept but does nothing until TAA is off
     addToggle(
         "fsr", "engine.fsr", [this] { return engine.graphics().fsr(); },

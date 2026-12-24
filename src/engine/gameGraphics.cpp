@@ -28,7 +28,7 @@ Skybox &GameGraphics::sceneSky() {
   const Entity entity = m_engine.createEntity();
   m_engine.addComponent<Name>(entity, "Sky");
   Skybox &created = m_engine.addComponent<Skybox>(entity);
-  created.ssr = renderSystem().ssrSettings();
+  created.ssr = renderSystem().ssrSettings().scene();
   return created;
 }
 
@@ -167,16 +167,23 @@ bool GameGraphics::ssrActive() {
 
 void GameGraphics::setSsrSettings(const SsrSettings &settings) {
   const SsrSettings clamped = settings.clamped();
-  renderSystem().setSsrSettings(clamped);
-  // The scene is drawn with its Skybox's, which is also what ssrSettings gives back. None is made for a scene without
-  if (findSceneSky())
-    sceneSky().ssr = clamped;
+  const Skybox *sky = findSceneSky();
+  if (!sky) {
+    renderSystem().setSsrSettings(clamped); // the scene's part waits for the Skybox a setter makes
+    return;
+  }
+  // The scene's part goes into its Skybox alone, so that the next scene does not start from it. Only when it changes:
+  // a player's choice of quality leaves the scene as it is, with values out of their limits too
+  renderSystem().setSsrSettings(clamped.withScene(renderSystem().ssrSettings()));
+  if (sky->ssr.clamped() != clamped.scene())
+    sceneSky().ssr = clamped.scene();
 }
 
 SsrSettings GameGraphics::ssrSettings() {
+  const SsrSettings settings = renderSystem().ssrSettings();
   if (const Skybox *sky = findSceneSky())
-    return sky->ssr.clamped();
-  return renderSystem().ssrSettings().clamped();
+    return settings.withScene(sky->ssr).clamped();
+  return settings.clamped();
 }
 
 void GameGraphics::setImpostors(bool enabled) { renderSystem().setImpostors(enabled); }

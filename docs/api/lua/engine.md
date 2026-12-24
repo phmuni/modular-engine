@@ -719,16 +719,16 @@ Screen-space reflection settings. Every field is optional: only those given chan
 
 | Field | Type | |
 | --- | --- | --- |
-| `quality` | `"low"\|"medium"\|"high"` (optional) | Ray march steps: 16, 32 or 64 plus 5 refinement steps (default "medium") |
+| `quality` | `"low"\|"medium"\|"high"` (optional) | Ray march steps: 16, 32 or 64 plus 5 refinement steps (default "medium"). The player's, the same in every scene |
 | `maxDistance` | `number` (optional) | World units a reflection ray travels (1 to 200, default 30) |
 | `thickness` | `number` (optional) | How thick depth buffer surfaces are treated as, in world units (0.01 to 5, default 0.3) |
 | `maxRoughness` | `number` (optional) | Rougher surfaces receive no SSR; faded from 0.6 of this down to 0 at it (0 to 1, default 0.5) |
 | `intensity` | `number` (optional) | How much SSR replaces the probes where a hit is found (0 to 1, default 1) |
-| `halfResolution` | `boolean` (optional) | Traced at half the render size then upsampled with a depth-aware filter (default true) |
+| `halfResolution` | `boolean` (optional) | Traced at half the render size then upsampled with a depth-aware filter (default true). The player's too |
 
 ### `engine.setSsrSettings(options)`
 
-Changes the screen-space reflection settings, clamped to their limits. Saved in the scene's Skybox when there is one.
+Changes the screen-space reflection settings, clamped to their limits. All but `quality` and `halfResolution` are the scene's, saved in its Skybox when there is one.
 
 | Argument | Type | |
 | --- | --- | --- |

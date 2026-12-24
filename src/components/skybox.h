@@ -90,9 +90,10 @@ struct Skybox {
   // it. Whether it is on at all is the player's and quality setting (GameGraphics::setSsao), not the scene's.
   float ssaoRadius = 0.5f;
   float ssaoIntensity = 1.0f;
-  // Screen-space reflections of this scene (see rendering/ssr.h). Off by default.
+  // Screen-space reflections of this scene (see rendering/ssr.h). Off by default. Their quality and resolution are the
+  // player's (GameGraphics::setSsrSettings), who can also turn them off.
   bool ssrEnabled = false;
-  SsrSettings ssr;
+  SsrSceneSettings ssr;
 
   Skybox() = default;
   Skybox(std::string imagePath, float brightness = 1.0f, float rotationDegrees = 0.0f)

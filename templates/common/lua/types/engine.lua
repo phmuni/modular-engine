@@ -1396,14 +1396,15 @@ function engine.ssrActive() end
 
 ---Screen-space reflection settings. Every field is optional: only those given change.
 ---@class SsrOptions
----@field quality? "low"|"medium"|"high" Ray march steps: 16, 32 or 64 plus 5 refinement steps (default "medium")
+---@field quality? "low"|"medium"|"high" Ray march steps: 16, 32 or 64 plus 5 refinement steps (default "medium"). The player's, the same in every scene
 ---@field maxDistance? number World units a reflection ray travels (1 to 200, default 30)
 ---@field thickness? number How thick depth buffer surfaces are treated as, in world units (0.01 to 5, default 0.3)
 ---@field maxRoughness? number Rougher surfaces receive no SSR; faded from 0.6 of this down to 0 at it (0 to 1, default 0.5)
 ---@field intensity? number How much SSR replaces the probes where a hit is found (0 to 1, default 1)
----@field halfResolution? boolean Traced at half the render size then upsampled with a depth-aware filter (default true)
+---@field halfResolution? boolean Traced at half the render size then upsampled with a depth-aware filter (default true). The player's too
 
----Changes the screen-space reflection settings, clamped to their limits. Saved in the scene's Skybox when there is one.
+---Changes the screen-space reflection settings, clamped to their limits. All but `quality` and
+---`halfResolution` are the scene's, saved in its Skybox when there is one.
 ---@param options SsrOptions
 function engine.setSsrSettings(options) end
 
@@ -2398,7 +2399,8 @@ function save.playTime() end
 
 ---The player's options, each by name: masterVolume, musicVolume, effectsVolume (0 to 1), resolution (a choice of window
 ---sizes, "1920 x 1080"), renderScale (0.5 to 2), dynamicResolution, targetFps (a choice: 30, 60, 90, 120, 144; dynamic resolution's), msaa (a choice: 0, 2, 4, 8), fxaa, taa, fsr, fsrSharpness (0 to 2), ssao,
----ssaoQuality (a choice: "low", "medium", "high"), ssaoMethod (a choice: "ssao", "gtao"), volumetricFog (a choice: "off", "low", "medium", "high"), lodBias (0 to 4; how soon far models take simplified meshes), occlusionCulling, fullscreen
+---ssaoQuality (a choice: "low", "medium", "high"), ssaoMethod (a choice: "ssao", "gtao"), volumetricFog (a choice: "off", "low", "medium", "high"),
+---ssr, ssrQuality (a choice: "low", "medium", "high"), ssrHalfResolution, lodBias (0 to 4; how soon far models take simplified meshes), occlusionCulling, fullscreen
 ---and vsync. Choices from the list are set by value or by
 ---their text (`settings.set("msaa", "MSAA 4x")`). What `set` applies is kept in the save data (the "engine.*" keys), and
 ---the next run starts with it: it wins over project.json's defaults. The pause menu's document is built on these.

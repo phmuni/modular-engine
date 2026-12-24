@@ -240,13 +240,17 @@ pane:setRefraction(0.2)
 pane:setScreenReflections(false)
 ```
 
-The scene's `Skybox` component stores whether the scene wants SSR (`ssrEnabled`, off by default) and its settings (saved
-in the scene JSON under `Skybox.ssr`). The player setting `"ssr"` (`engine.ssr` in save data, on by default) only
-permits SSR: SSR is active when **the scene's Skybox wants it AND the player setting allows it** (a scene without a Skybox has
-no SSR). `engine.setSsr` changes only the player flag and never modifies the scene's Skybox;
-`engine.ssrActive()` returns the effective state. `engine.setSsrSettings` writes into the scene's Skybox when there is
-one. In the editor, the Skybox (its section, or the Environment panel) turns **Screen-space reflections** on for the
-scene and has their parameters, Settings > Rendering has the player's setting, the Material inspector exposes **Screen
+The scene's `Skybox` component stores whether the scene wants SSR (`ssrEnabled`, off by default) and its `maxDistance`,
+`thickness`, `maxRoughness` and `intensity` (saved in the scene JSON under `Skybox.ssr`); `setSsrSettings` writes those
+into the scene's Skybox when there is one. `quality` and `halfResolution` are the player's, the same in every scene: the
+player settings `"ssrQuality"` and `"ssrHalfResolution"` (`engine.ssrQuality` and `engine.ssrHalfResolution` in save
+data), with the game's defaults in `project.json`, `"graphics": { "ssrQuality": "medium", "ssrHalfResolution": true }`.
+The player setting `"ssr"` (`engine.ssr` in save data, on by default) only permits SSR: SSR is active when **the scene's
+Skybox wants it AND the player setting allows it** (a scene without a Skybox has no SSR). `engine.setSsr` changes only
+the player flag and never modifies the scene's Skybox; `engine.ssrActive()` returns the effective state.
+
+In the editor, the Skybox (its section, or the Environment panel) turns **Screen-space reflections** on for the scene
+and has its parameters, Settings > Rendering has the player's settings too, the Material inspector exposes **Screen
 reflections** and **Refraction**, and Debug views has **Show SSR** to inspect the raw reflected radiance times
 confidence.
 

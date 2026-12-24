@@ -256,8 +256,8 @@ public:
   static void drawFog(struct Fog &fog);
   static void drawVolumetricFog(struct VolumetricFog &fog);
   static void drawScreenReflections(struct Skybox &sky);
-  // Those of the reflections alone, for Settings too; true when one changed
-  static bool drawSsrSettings(struct SsrSettings &ssr);
+  // What a scene says of its reflections, for Settings too; true when one changed
+  static bool drawSsrSettings(struct SsrSceneSettings &ssr);
   // A "..." button beside a path's field, which opens a file dialog and writes what was picked into `buf`
   static void pickFileButton(const char *id, char *buf, int bufSize, SDL_Window *window,
                              const SDL_DialogFileFilter *filters = nullptr, int nfilters = 0);

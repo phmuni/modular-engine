@@ -14,12 +14,10 @@
           "ssaoIntensity": 1.0,
           "ssr": {
             "enabled": true,
-            "quality": "medium",
             "maxDistance": 30.0,
             "thickness": 0.3,
             "maxRoughness": 0.5,
-            "intensity": 1.0,
-            "halfResolution": true
+            "intensity": 1.0
           }
         }
       }

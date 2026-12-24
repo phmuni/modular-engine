@@ -17,10 +17,10 @@ test.run(function()
 
   -- The registry
   local names = settings.names()
-  test.eq(#names, 21)
+  test.eq(#names, 23)
   for _, name in ipairs({ "masterVolume", "musicVolume", "effectsVolume", "fullscreen", "vsync", "resolution",
                           "renderScale", "msaa", "fxaa", "fsr", "fsrSharpness", "ssao", "ssaoQuality", "ssaoMethod", "lodBias",
-                          "taa", "ssr", "volumetricFog",
+                          "taa", "ssr", "ssrQuality", "ssrHalfResolution", "volumetricFog",
                           "occlusionCulling", "dynamicResolution", "targetFps" }) do
     test.ok(settings.has(name), name .. " is a setting")
   end
@@ -113,6 +113,17 @@ test.run(function()
   settings.set("volumetricFog", "off")
   test.eq(engine.volumetricFogQuality(), "off")
   test.eq(save.get("engine.volumetricFog"), "off")
+  test.eq(settings.choices("ssrQuality"), { "Low", "Medium", "High" })
+  settings.set("ssrQuality", "high")
+  settings.set("ssrHalfResolution", false)
+  test.eq(engine.ssrSettings().quality, "high")
+  test.eq(engine.ssrSettings().halfResolution, false)
+  test.eq(save.get("engine.ssrQuality"), "high")
+  test.eq(save.get("engine.ssrHalfResolution"), false)
+  settings.set("ssr", false)
+  test.eq(settings.enabled("ssrQuality"), false, "quality does not matter with the reflections off")
+  settings.set("ssr", true)
+  test.eq(settings.enabled("ssrHalfResolution"), true)
   settings.set("taa", true)
   test.eq(engine.taa(), true)
   test.eq(save.get("engine.taa"), true)

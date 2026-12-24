@@ -660,20 +660,14 @@ void EditorUISystem::drawScreenReflections(Skybox &sky) {
   ImGui::Checkbox("Screen-space reflections", &sky.ssrEnabled);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Glossy surfaces of this scene reflect what is on the screen, not only the sky and the baked\n"
-                      "cubemaps. The player's setting (Settings, Rendering) can still turn it off.");
+                      "cubemaps. The player's settings (Settings, Rendering) have the quality, and can turn it off.");
   if (sky.ssrEnabled)
     drawSsrSettings(sky.ssr);
   ImGui::PopID();
 }
 
-bool EditorUISystem::drawSsrSettings(SsrSettings &ssr) {
+bool EditorUISystem::drawSsrSettings(SsrSceneSettings &ssr) {
   bool changed = false;
-  int quality = static_cast<int>(ssr.quality);
-  if (ImGui::Combo("Quality##ssr", &quality, "Low\0Medium\0High\0")) {
-    ssr.quality = static_cast<SsrQuality>(quality);
-    changed = true;
-  }
-  changed |= ImGui::Checkbox("Half resolution##ssr", &ssr.halfResolution);
   changed |= ImGui::DragFloat("Max distance##ssr", &ssr.maxDistance, 0.5f, SsrSettings::kMinMaxDistance,
                               SsrSettings::kMaxMaxDistance, "%.1f");
   changed |= ImGui::DragFloat("Thickness##ssr", &ssr.thickness, 0.01f, SsrSettings::kMinThickness,
