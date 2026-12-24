@@ -23,8 +23,8 @@
     {
       "name": "Knight",
       "components": {
-        "Ragdoll": {
-          "hurtboxes": true
+        "Hurtboxes": {
+          "scale": 1.0
         },
         "Transform": {
           "position": [

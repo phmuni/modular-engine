@@ -85,8 +85,8 @@
   {
    "name": "Guard 1",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [
@@ -200,8 +200,8 @@
   {
    "name": "Guard 2",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [
@@ -326,8 +326,8 @@
   {
    "name": "Guard 3",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [

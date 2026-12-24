@@ -221,7 +221,7 @@ once; the `.fbx` stays where it was (keep it: the way back does not exist). One 
 
 ## Editing a light, an emitter or a hitbox in the view
 
-A light, a particle emitter and a hitbox keep points of their own, apart from the entity's position. **Edit in viewport** in
+A light, a particle emitter, a hitbox and a character's hurtboxes keep points of their own, apart from the entity's position. **Edit in viewport** in
 their section replaces the entity's gizmo with a handle on one of them, and the entity stays in its place:
 
 | Section | Handles |
@@ -229,6 +229,7 @@ their section replaces the entity's gizmo with a handle on one of them, and the 
 | Light | Offset (point and spot lights), Direction (spot and directional) |
 | Particle Emitter | Offset, Direction (cone and box shapes), Attract point (with Attract Mode or Distance-Based Color on) |
 | Hitbox | Start and Tip of the blade; its capsule is drawn meanwhile |
+| [Hurtboxes](characters.md#hurtboxes) | Start and Tip of the capsule of the bone picked in the section's list; all of them are drawn meanwhile |
 
 Each drag is one undo step, and the snap of the gizmo counts for the ones that move. Not while playing. Selecting another entity turns it off.
 

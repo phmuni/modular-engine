@@ -635,8 +635,27 @@ void LuaBindings::bindEntity() {
         return e.teleport(position, teleport);
       },
       // setRagdollSettings{ asset, massScale, startLimp, blendBack } adds or updates the character's settings
-      "setRagdollSettings", [this](GameEntity &e, sol::table settings) { e.setRagdollSettings(ragdollSettings(settings)); },
+      "setRagdollSettings",
+      [this](GameEntity &e, sol::table settings) {
+        e.setRagdollSettings(ragdollSettings(settings));
+        // `hurtboxes`, where the switch was before setHurtboxes
+        if (const sol::optional<bool> hurt = optionalField<bool>(settings, "hurtboxes")) {
+          if (!*hurt)
+            e.removeHurtboxes();
+          else if (!e.has("Hurtboxes"))
+            e.setHurtboxes();
+        }
+      },
       "removeRagdollSettings", &GameEntity::removeRagdollSettings,
+      // setHurtboxes{ scale, bones } (or nothing: as fitted) lets weapons hit its bones
+      "setHurtboxes",
+      [this](GameEntity &e, Optional<sol::table> settings) {
+        e.setHurtboxes(settings ? hurtboxes(*settings) : Hurtboxes());
+      },
+      "removeHurtboxes", &GameEntity::removeHurtboxes,
+      "setHurtboxEnabled", &GameEntity::setHurtboxEnabled,
+      "isHurtboxEnabled", &GameEntity::isHurtboxEnabled,
+      "hurtboxBones", [](GameEntity &e) { return sol::as_table(e.hurtboxBones()); },
       // setSpringBones{ chains, colliders, weight } adds or updates secondary motion chains on an animated model
       "setSpringBones", [this](GameEntity &e, sol::table settings) { e.setSpringBones(springBones(settings)); },
       "removeSpringBones", &GameEntity::removeSpringBones,

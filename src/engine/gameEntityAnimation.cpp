@@ -205,6 +205,62 @@ void GameEntity::removeRagdollSettings() {
     m_engine->removeComponent<RagdollSettings>(m_id);
 }
 
+void GameEntity::setHurtboxes(const Hurtboxes &settings) {
+  if (!valid())
+    return;
+  Hurtboxes &target =
+      m_engine->has<Hurtboxes>(m_id) ? m_engine->get<Hurtboxes>(m_id) : m_engine->addComponent<Hurtboxes>(m_id);
+  target = settings;
+  // A number that is not finite could not be saved: the fit is kept instead
+  const auto finite = [](const glm::vec3 &v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); };
+  for (HurtboxBone &bone : target.bones)
+    if (!finite(bone.start) || !finite(bone.tip) || !std::isfinite(bone.radius)) {
+      LOG_W("[Entity] setHurtboxes: the capsule of \"%s\" is not finite; it is as fitted", bone.bone.c_str());
+      const HurtboxBone fitted;
+      bone.custom = false;
+      bone.start = fitted.start;
+      bone.tip = fitted.tip;
+      bone.radius = fitted.radius;
+    }
+  if (!(target.scale > 0.0f) || !std::isfinite(target.scale)) {
+    LOG_W("[Entity] setHurtboxes: scale must be greater than 0 (was %g): 1 is used", static_cast<double>(target.scale));
+    target.scale = 1.0f;
+  }
+}
+
+void GameEntity::removeHurtboxes() {
+  if (m_engine)
+    m_engine->removeComponent<Hurtboxes>(m_id);
+}
+
+std::vector<std::string> GameEntity::hurtboxBones() const {
+  std::vector<std::string> bones;
+  if (m_engine)
+    for (HurtboxShape &shape : system<RagdollSystem>().hurtboxShapesOf(m_id))
+      bones.push_back(std::move(shape.name));
+  return bones;
+}
+
+bool GameEntity::setHurtboxEnabled(const std::string &bone, bool enabled) {
+  const Entity owner = m_engine ? system<RagdollSystem>().hurtboxOwner(m_id) : -1;
+  const std::vector<std::string> bones = owner >= 0 ? hurtboxBones() : std::vector<std::string>{};
+  if (std::find(bones.begin(), bones.end(), bone) == bones.end()) {
+    LOG_W("[Entity] setHurtboxEnabled: entity %d has no hurtbox on \"%s\"", m_id, bone.c_str());
+    return false;
+  }
+  m_engine->get<Hurtboxes>(owner).edit(bone).enabled = enabled;
+  return true;
+}
+
+bool GameEntity::isHurtboxEnabled(const std::string &bone) const {
+  const Entity owner = m_engine ? system<RagdollSystem>().hurtboxOwner(m_id) : -1;
+  const std::vector<std::string> bones = owner >= 0 ? hurtboxBones() : std::vector<std::string>{};
+  if (std::find(bones.begin(), bones.end(), bone) == bones.end())
+    return false;
+  const HurtboxBone *own = m_engine->get<Hurtboxes>(owner).find(bone);
+  return !own || own->enabled;
+}
+
 void GameEntity::setSpringBones(const SpringBones &springs) {
   if (!valid())
     return;

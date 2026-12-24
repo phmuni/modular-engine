@@ -7,6 +7,7 @@
 #include "components/cubemap.h"
 #include "components/decal.h"
 #include "components/hitbox.h"
+#include "components/hurtboxes.h"
 #include "components/joint.h"
 #include "components/light.h"
 #include "components/lightPlacement.h"
@@ -674,16 +675,18 @@ void EditorUISystem::drawHitboxes(SystemManager &systemManager, ComponentManager
     }
   });
 
-  if (only != -1)
-    return;
-  // Hurtboxes (RagdollSettings::hurtboxes), in yellow: the capsules on the bones that weapons hit
+  // Hurtboxes, in yellow: the capsules on the bones that weapons hit; one that is off, gray; the picked bone's brighter
   auto &ragdolls = systemManager.getSystem<RagdollSystem>();
   std::vector<RagdollSystem::HurtCapsule> capsules;
-  componentManager.forEachComponent<RagdollSettings>([&](Entity entity, RagdollSettings &settings) {
-    if (!settings.hurtboxes || !ragdolls.hurtCapsules(entity, capsules))
+  componentManager.forEachComponent<Hurtboxes>([&](Entity entity, Hurtboxes &) {
+    if ((only != -1 && entity != only) || !ragdolls.hurtCapsules(entity, capsules, true))
       return;
-    for (const RagdollSystem::HurtCapsule &hurt : capsules)
-      capsule(hurt.a, hurt.b, hurt.radius, IM_COL32(255, 220, 60, 170), 1.0f);
+    for (const RagdollSystem::HurtCapsule &hurt : capsules) {
+      const bool picked = entity == selectedEntity && hurt.bone == m_hurtboxBone;
+      const unsigned color =
+          hurt.enabled ? IM_COL32(255, 220, 60, picked ? 255 : 170) : IM_COL32(170, 170, 170, picked ? 220 : 90);
+      capsule(hurt.a, hurt.b, hurt.radius, color, picked ? 2.5f : 1.0f);
+    }
   });
 }
 

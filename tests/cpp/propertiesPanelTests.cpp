@@ -10,6 +10,7 @@
 #include "components/decal.h"
 #include "components/farModel.h"
 #include "components/hitbox.h"
+#include "components/hurtboxes.h"
 #include "components/joint.h"
 #include "components/light.h"
 #include "components/lightProbeVolume.h"
@@ -43,7 +44,7 @@ struct PanelProbe {
   float strength = 2.0f;
 };
 
-constexpr size_t kSections = 25;
+constexpr size_t kSections = 26;
 
 struct Section {
   std::string name;
@@ -80,6 +81,7 @@ TEST_CASE(properties_panel_draws_and_removes_each_component) {
     addSection<Joint>(all, engine, *entity, "Remove##joint");
     addSection<SpringBones>(all, engine, *entity, "Remove##springBones");
     addSection<Hitbox>(all, engine, *entity, "Remove##hitbox");
+    addSection<Hurtboxes>(all, engine, *entity, "Remove##hurtboxes");
     addSection<Script>(all, engine, *entity, "Remove##script");
     addSection<Animator>(all, engine, *entity, "Remove##anim");
     addSection<AnimationStateMachine>(all, engine, *entity, "Remove##statemachine");

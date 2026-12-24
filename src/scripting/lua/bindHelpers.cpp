@@ -96,8 +96,40 @@ RagdollSettings LuaBindings::ragdollSettings(const sol::table &table) {
   settings.massScale = fieldOr(table, "massScale", settings.massScale);
   settings.startLimp = fieldOr(table, "startLimp", settings.startLimp);
   settings.blendBack = fieldOr(table, "blendBack", settings.blendBack);
-  settings.hurtboxes = fieldOr(table, "hurtboxes", settings.hurtboxes);
   return settings;
+}
+
+// entity:setHurtboxes's and engine.create's `hurtboxes` table as the component (components/hurtboxes.h):
+// { scale = 1, bones = { head = false, ["upperarm.l"] = { enabled, start, tip, radius } } }
+Hurtboxes LuaBindings::hurtboxes(const sol::table &table) {
+  Hurtboxes result;
+  result.scale = fieldOr(table, "scale", result.scale);
+  const sol::optional<sol::table> bones = table["bones"];
+  if (!bones)
+    return result;
+  for (const auto &[key, value] : *bones) {
+    if (key.get_type() != sol::type::string)
+      throw sol::error("hurtboxes: bones is a table by bone name");
+    HurtboxBone &bone = result.edit(key.as<std::string>());
+    if (value.get_type() == sol::type::boolean) {
+      bone.enabled = value.as<bool>();
+      continue;
+    }
+    if (value.get_type() != sol::type::table)
+      throw sol::error("hurtboxes: " + bone.bone + " must be a boolean or a table");
+    const sol::table own = value.as<sol::table>();
+    bone.enabled = fieldOr(own, "enabled", true);
+    const std::optional<glm::vec3> start = vectorField(own, "start"), tip = vectorField(own, "tip");
+    if (start.has_value() != tip.has_value() || (!start && own["radius"].valid()))
+      throw sol::error("hurtboxes: " + bone.bone + " needs both start and tip");
+    if (start) {
+      bone.custom = true;
+      bone.start = *start;
+      bone.tip = *tip;
+      bone.radius = fieldOr(own, "radius", bone.radius);
+    }
+  }
+  return result;
 }
 
 // entity:setSpringBones's and engine.create's `springBones` table as the component (components/springBones.h)
@@ -273,10 +305,16 @@ EntityDesc LuaBindings::entityDesc(const sol::optional<sol::table> &options) {
     desc.hitbox = hitboxOptions(hb);
   else if (fieldOr(o, "hitbox", false))
     desc.hitbox = HitboxOptions();
-  if (const sol::optional<sol::table> rd = o["ragdoll"])
+  if (const sol::optional<sol::table> rd = o["ragdoll"]) {
     desc.ragdoll = ragdollSettings(*rd);
-  else if (fieldOr(o, "ragdoll", false))
+    if (fieldOr(*rd, "hurtboxes", false)) // where it was before it had a component of its own
+      desc.hurtboxes = Hurtboxes();
+  } else if (fieldOr(o, "ragdoll", false))
     desc.ragdoll = RagdollSettings();
+  if (const sol::optional<sol::table> hurt = o["hurtboxes"])
+    desc.hurtboxes = hurtboxes(*hurt);
+  else if (fieldOr(o, "hurtboxes", false))
+    desc.hurtboxes = Hurtboxes();
   const sol::object sb = o["springBones"];
   if (sb.valid() && sb.get_type() != sol::type::lua_nil) {
     if (sb.get_type() != sol::type::table)
@@ -374,7 +412,7 @@ sol::table LuaBindings::hitTable(const RayHit &hit) {
   result["normal"] = hit.normal;
   result["distance"] = hit.distance;
   if (!hit.part.empty())
-    result["bone"] = hit.part; // a hurtbox's (RagdollSettings::hurtboxes)
+    result["bone"] = hit.part; // a hurtbox's (components/hurtboxes.h)
   return result;
 }
 

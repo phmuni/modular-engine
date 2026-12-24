@@ -15,6 +15,7 @@
 #include "components/decal.h"
 #include "components/farModel.h"
 #include "components/hitbox.h"
+#include "components/hurtboxes.h"
 #include "components/joint.h"
 #include "components/light.h"
 #include "components/lightProbeVolume.h"
@@ -202,6 +203,9 @@ bool EditorUISystem::renderComponentSections(Engine &engine, SystemManager &syst
         draw(hitbox, engine, entity);
         drawOffsetHandlePicker(engine, components, OffsetHandleOwner::Hitbox);
       }))
+    return true;
+  if (section<Hurtboxes>(components, entity, "Hurtboxes", "hurtboxes",
+                         [&](Hurtboxes &hurtboxes) { drawHurtboxes(engine, entity, hurtboxes); }))
     return true;
   if (section<Script>(components, entity, "Script", "script", [&](Script &script) { draw(script, engine, entity); }))
     return true;

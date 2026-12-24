@@ -317,7 +317,7 @@ function Entity:addTrail() end
 function Entity:removeTrail() end
 
 ---Whether it has an engine component: "Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator",
----"Script", "Transform", "AudioSource", "ReverbZone", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Trail", "Hitbox", "Parent" or "Hidden", or a game component
+---"Script", "Transform", "AudioSource", "ReverbZone", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Trail", "Hitbox", "Hurtboxes", "Ragdoll", "SpringBones", "Parent" or "Hidden", or a game component
 ---registered in C++ (by the name it was registered with).
 ---@param component string
 ---@return boolean
@@ -479,9 +479,9 @@ function Entity:fitHitbox() end
 
 ---Sweeps its hitbox from the blade's previous pose to its current one (translation and rotation alike) while `active`
 ---is true, returning each target struck for the first time in this swing (`RaycastHit`: `entity`, `point`, `normal`,
----`distance`). Passing `false` ends the swing so the next window can hit them again. A character whose ragdoll settings
----have `hurtboxes` is hit on the capsules of its bones instead of its character capsule, and the hit has the `bone`
----(damage by body part: "head", a hand...).
+---`distance`). Passing `false` ends the swing so the next window can hit them again. One that has hurtboxes
+---(Entity:setHurtboxes) is hit on the capsules of its bones instead of its character capsule, and the hit has the
+---`bone` (damage by body part: "head", a hand...).
 ---@param active? boolean Defaults to true
 ---@return RaycastHit[]
 function Entity:sweep(active) end
@@ -802,7 +802,7 @@ function Entity:teleport(position, options) end
 ---@field massScale? number Multiplies the mass of every body. Defaults to 1
 ---@field startLimp? boolean Goes limp as soon as the game runs (a corpse placed in the level). Defaults to false
 ---@field blendBack? number Seconds the get-up blend takes when ragdoll(false) is given no blendBack. Defaults to 0.5
----@field hurtboxes? boolean Weapons (entity:sweep) hit the capsules of its ragdoll on its bones, as the animation poses them, instead of its character capsule, and the hit says which bone (hit.bone). Defaults to false
+---@field hurtboxes? boolean Where the switch was before Entity:setHurtboxes: true adds the hurtboxes as fitted (unless it has them), false removes them
 
 ---Adds or updates the character's ragdoll settings. The component sits on the character or its model; without it a humanoid still goes limp from script, with the defaults.
 ---@param settings RagdollSettings
@@ -810,6 +810,40 @@ function Entity:setRagdollSettings(settings) end
 
 ---Removes the character's ragdoll settings.
 function Entity:removeRagdollSettings() end
+
+---What one bone's hurtbox has of its own. With `start` and `tip` it is a capsule set by hand in place of the one fitted to the mesh.
+---@class HurtboxOptions
+---@field enabled? boolean false: weapons pass through the bone. Defaults to true
+---@field start? vec3 One end of the capsule, in the bone's own space, in the model's units (goes with `tip`)
+---@field tip? vec3 Its other end
+---@field radius? number Its radius (goes with `start` and `tip`). Defaults to 0.1
+
+---Options for Entity:setHurtboxes (and `hurtboxes` in engine.create).
+---@class HurtboxesOptions
+---@field scale? number How thick all of them are, against their fit to the mesh. Defaults to 1
+---@field bones? table<string, HurtboxOptions|boolean> By bone name; false turns the bone off. A bone not named is as fitted
+
+---Weapons (Entity:sweep) hit a capsule on each bone of its animated model, fitted to the mesh and posed by the animation, instead of its character capsule or body, and the hit says which (`bone`): docs/characters.md of the engine, "Hurtboxes". Any skeleton will do, not only a humanoid's. Replaces the ones it had; without options they are as fitted.
+---@param options? HurtboxesOptions
+function Entity:setHurtboxes(options) end
+
+---Removes its hurtboxes: weapons hit its character capsule or body again.
+function Entity:removeHurtboxes() end
+
+---Turns one bone's hurtbox off (behind a shield, a part that is gone) or on again. False without hurtboxes or without that bone.
+---@param bone string
+---@param enabled boolean
+---@return boolean ok
+function Entity:setHurtboxEnabled(bone, enabled) end
+
+---Whether the bone has a hurtbox that weapons hit.
+---@param bone string
+---@return boolean
+function Entity:isHurtboxEnabled(bone) end
+
+---The names of the bones that have a hurtbox (ones that are off too), whether or not setHurtboxes was called; empty without an animated model.
+---@return string[]
+function Entity:hurtboxBones() end
 
 ---A sphere (tail == offset) or capsule (offset to tail) collider attached to a bone of the same skeleton, in that bone's space.
 ---@class SpringColliderOptions
@@ -908,6 +942,7 @@ function Entity:sound(path, volume, pitch) end
 ---@field collision? boolean Adds collision from its model
 ---@field hitbox? HitboxOptions|boolean Adds a swept weapon capsule hitbox (true fits it to the model)
 ---@field ragdoll? RagdollSettings|boolean Adds the ragdoll settings of a humanoid (true: the defaults)
+---@field hurtboxes? HurtboxesOptions|boolean Lets weapons hit the bones of its animated model (true: as fitted to the mesh)
 ---@field springBones? SpringBonesOptions Adds spring bone chains and colliders to an animated model
 ---@field socket? SocketOptions Follows a bone of another entity's skeleton; `position`, `rotation` and `scale` are then relative to the bone
 ---@field script? string Script path relative to assets/ ("scripts/coin.lua")
@@ -2014,7 +2049,7 @@ function input.bindings(path) end
 ---@field point vec3
 ---@field normal vec3
 ---@field distance number
----@field bone? string entity:sweep only: the bone of the hurtbox hit, on a character with ragdoll settings `hurtboxes`
+---@field bone? string entity:sweep only: the bone of the hurtbox hit, on an entity with hurtboxes (Entity:setHurtboxes)
 
 ---Physics bodies.
 ---@class physics

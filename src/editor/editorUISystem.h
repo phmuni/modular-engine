@@ -208,9 +208,15 @@ public:
     if (on)
       m_offsetHandle = OffsetHandle::None;
   }
-  // The handle on a point or a direction of the selected entity's Light, Particle Emitter or Hitbox in place of its
-  // gizmo ("Edit in viewport" of their sections; None: the gizmo again)
+  // The handle on a point or a direction of the selected entity's Light, Particle Emitter, Hitbox or Hurtboxes in place
+  // of its gizmo ("Edit in viewport" of their sections; None: the gizmo again)
   void editOffset(OffsetHandle handle);
+  void pickHurtboxBone(const std::string &bone) { m_hurtboxBone = bone; } // as clicking it in the Hurtboxes section
+  // The handles on that bone's capsule, in the pose it has now
+  std::optional<glm::mat4> hurtboxHandleMatrix(SystemManager &systemManager, ComponentManager &componentManager,
+                                               OffsetHandle handle);
+  void setHurtboxHandle(SystemManager &systemManager, ComponentManager &componentManager, OffsetHandle handle,
+                        const glm::vec3 &point);
   OffsetHandle offsetHandle(Engine &engine); // the one over the scene now, None for the entity's gizmo
   // Gives every selected light a mode (Light::mode)
   void setSelectedLightModes(ComponentManager &componentManager, LightMode mode);
@@ -393,7 +399,8 @@ private:
   void drawStreaming(Engine &engine, SystemManager &systemManager);
   void drawOcclusionBuffer(SystemManager &systemManager);
   void drawAgents(Engine &engine, SystemManager &systemManager);
-  // Each Hitbox's capsule, and the volume its last sweep covered while a swing is active (Settings: Show hitboxes)
+  // Each Hitbox's capsule, the volume its last sweep covered while a swing is active, and the hurtboxes (Settings: Show
+  // hitboxes); with `only`, that entity's alone
   void drawHitboxes(SystemManager &systemManager, ComponentManager &componentManager, Entity only = -1);
   // Listener-to-sound rays and wall hit markers for spatial audio voices (Settings: Show audio occlusion)
   void drawAudioOcclusion(SystemManager &systemManager);
@@ -403,6 +410,9 @@ private:
   // Each SpringBones' simulated chains and sphere/capsule colliders (Settings: Show spring bones)
   void drawSpringBones(SystemManager &systemManager, ComponentManager &componentManager);
   bool m_showSpringBones = false;
+  // The Hurtboxes section of the Properties panel (editor/hurtboxEditor.cpp)
+  void drawHurtboxes(Engine &engine, Entity entity, struct Hurtboxes &hurtboxes);
+  std::string m_hurtboxBone; // the bone picked in it, by name ("" none)
   // The Ragdoll section of the Properties panel and the Show ragdolls debug view (editor/ragdollEditor.cpp)
   void drawRagdollSection(Engine &engine, Entity entity);
   void drawRagdolls(SystemManager &systemManager, ComponentManager &componentManager);

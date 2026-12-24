@@ -562,7 +562,7 @@ TEST_CASE(hitbox_hurtboxes_fit_edge_cases) {
   });
 }
 
-// Hurtboxes (RagdollSettings::hurtboxes): a standing character is hit on its bones' capsules, as the animation poses
+// Hurtboxes (components/hurtboxes.h): a standing character is hit on its bones' capsules, as the animation poses
 // them, with the bone said; a blade inside its character capsule that touches no limb misses, as it would not without
 // them
 TEST_CASE(hitbox_hurtboxes_hit_the_bones_and_say_which) {
@@ -574,9 +574,7 @@ TEST_CASE(hitbox_hurtboxes_hit_the_bones_and_say_which) {
   GameEntity plain = engine.create("Plain", Desc().at(5, 0.95f, 0).character());
   GameEntity sword = engine.create("Sword", Desc().at(-10, 0, 0).hitbox(blade(0.05f)));
   steps.step(10, [&engine, body, plain, sword]() mutable {
-    RagdollSettings settings;
-    settings.hurtboxes = true;
-    body.setRagdollSettings(settings);
+    body.setHurtboxes();
     auto &ragdolls = engine.getSystemManager().getSystem<RagdollSystem>();
     CHECK(ragdolls.usesHurtboxes(body.id()));
     CHECK(!ragdolls.usesHurtboxes(plain.id()));

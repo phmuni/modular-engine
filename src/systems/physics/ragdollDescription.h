@@ -31,7 +31,7 @@ struct RagdollBoneDescription {
   float flexMin = 0.0f, flexMax = 140.0f;
   glm::vec3 hingeAxis{1.0f, 0.0f, 0.0f};
 
-  // The bone's hurtbox (RagdollSettings::hurtboxes), apart from its ragdoll capsule, which stays thin so a limp body
+  // The bone's hurtbox (components/hurtboxes.h), apart from its ragdoll capsule, which stays thin so a limp body
   // does not catch on itself: a capsule from `hurtStart` to `hurtEnd` along `direction` (model units from the node),
   // its axis moved by `hurtOffset` (the node's own space, model units), `hurtRadius` thick. Fitted to the mesh around
   // the bone when the model's body points are given (the bone's skin, and rigid pieces hung right on it such as a

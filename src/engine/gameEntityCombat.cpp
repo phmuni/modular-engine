@@ -78,9 +78,11 @@ void hurtboxHits(Engine &engine, std::vector<RayHit> &hits, const glm::vec3 &fro
   float reach = 0.0f;
   for (const glm::vec3 &corner : {fromStart, fromTip, toStart, toTip})
     reach = std::max(reach, glm::distance(center, corner));
-  // (only when the hitbox hits characters at all: Hitbox::characters)
+  // (only when the hitbox hits characters at all: Hitbox::characters). A long body reaches further out of its capsule
+  // than a limb does: the query then goes as far as where that one stands.
   if (query.characters)
-    for (Entity entity : engine.physics().overlapSphere(center, reach + radius + 0.6f, query))
+    for (Entity entity :
+         engine.physics().overlapSphere(center, ragdolls.hurtboxSearch(center, reach + radius, 0.6f), query))
       if (ragdolls.usesHurtboxes(entity) && std::find(candidates.begin(), candidates.end(), entity) == candidates.end())
         candidates.push_back(entity);
   if (candidates.empty())

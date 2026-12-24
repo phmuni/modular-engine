@@ -9,6 +9,7 @@
 #include "components/animator.h"
 #include "components/characterController.h"
 #include "components/hitbox.h"
+#include "components/hurtboxes.h"
 #include "components/joint.h"
 #include "components/navAgent.h"
 #include "components/navLink.h"
@@ -111,8 +112,8 @@ public:
   bool hasScript() const;
   // Whether it has the component: an engine one ("Model", "RigidBody", "CharacterController", "Light", "Camera",
   // "Animator", "AnimationStateMachine", "Script", "Transform", "AudioSource", "Skybox", "Collision",
-  // "ParticleEmitter", "Trail", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent", "NavLink", "Hitbox", "Parent") or a
-  // game component registered with Engine::registerComponent, by its name
+  // "ParticleEmitter", "Trail", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent", "NavLink", "Hitbox", "Hurtboxes",
+  // "Ragdoll", "SpringBones", "Parent") or a game component registered with Engine::registerComponent, by its name
   bool has(std::string_view component) const;
 
   // Tags (see components/tags.h): labels to find groups of entities by (Engine::findTagged). Each tag is kept once, an
@@ -380,6 +381,16 @@ public:
   // it a humanoid still goes limp, with the defaults.
   void setRagdollSettings(const RagdollSettings &settings);
   void removeRagdollSettings();
+  // Weapons hit a capsule on each bone of its animated model, fitted to the mesh and posed by the animation, instead of
+  // its character capsule or body, and SweepHit::bone says which (components/hurtboxes.h; docs/characters.md,
+  // "Hurtboxes"). Adds or replaces the component; removeHurtboxes takes it off, and the capsule is hit again.
+  void setHurtboxes(const Hurtboxes &settings = Hurtboxes());
+  void removeHurtboxes();
+  // One bone's hurtbox off (weapons pass through it) or on again. False without hurtboxes or without that bone.
+  bool setHurtboxEnabled(const std::string &bone, bool enabled);
+  bool isHurtboxEnabled(const std::string &bone) const; // false also without hurtboxes or without that bone
+  // The bones that have a hurtbox, off ones too, whether or not the component is there; empty without a skinned model
+  std::vector<std::string> hurtboxBones() const;
   // Spring bones (components/springBones.h): secondary motion for capes, hair, ropes, tails and banners
   void setSpringBones(const SpringBones &springs);
   void removeSpringBones();
@@ -420,7 +431,7 @@ struct SweepHit {
   float distance = 0.0f;
   glm::vec3 point{0.0f};
   glm::vec3 normal{0.0f, 1.0f, 0.0f};
-  std::string bone; // the hurtbox hit, for a character with RagdollSettings::hurtboxes; else empty
+  std::string bone; // the hurtbox hit, for an entity with hurtboxes; else empty
 };
 
 // A bone socket for EntityDesc: follows `bone` of `target`'s skeleton (see GameEntity::attachTo); the description's
@@ -446,6 +457,7 @@ struct EntityDesc {
   bool collision = false;                 // a Collision box that hugs the model (see GameEntity::fitCollision)
   std::optional<HitboxOptions> hitbox;    // a swept weapon capsule (see GameEntity::setHitbox)
   std::optional<RagdollSettings> ragdoll; // ragdoll settings for a humanoid (see GameEntity::setRagdollSettings)
+  std::optional<Hurtboxes> hurtboxes;     // a capsule per bone for weapons to hit (see GameEntity::setHurtboxes)
   std::optional<SpringBones> springBones; // spring bone chains and colliders (see GameEntity::setSpringBones)
   std::optional<SocketDesc> socket;       // follows a bone; position, rotation and scale are relative to it
   // A walking character (see CharacterController): radius, height, maxSlope and stepHeight; the Transform is the

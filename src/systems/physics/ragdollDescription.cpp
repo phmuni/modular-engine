@@ -3,6 +3,7 @@
 #include "foundation/logger.h"
 #include "rendering/resources/skeletonPose.h"
 #include "rendering/resources/skeletonRoles.h"
+#include "systems/physics/hurtboxShapes.h"
 
 #include <algorithm>
 #include <cmath>
@@ -55,18 +56,6 @@ struct Candidate {
 } // namespace
 
 namespace {
-// The value below which `share` of `values` lie (values reordered)
-float percentile(std::vector<float> &values, float share) {
-  const size_t at =
-      std::min(values.size() - 1, static_cast<size_t>(share * static_cast<float>(values.size() - 1) + 0.5f));
-  std::nth_element(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(at), values.end());
-  return values[at];
-}
-
-constexpr size_t kMinFitPoints = 8;   // fewer vertices on a bone: its ragdoll capsule stands for it
-constexpr float kRadiusShare = 0.95f; // the radius holds this share of the bone's vertices (a lone spike stays out)
-constexpr float kLengthTrim = 0.01f;  // and its length all but this share at each end
-
 // Each bone's hurtbox: the ragdoll capsule, or fitted to the body points that belong to it. A skinned vertex belongs
 // to the first bone at or above the node that moves it most (a hand's to the forearm); a rigid piece's only when the
 // node it hangs from is a bone (a helmet on the head), not a hand slot's sword or shield.
@@ -134,26 +123,11 @@ void fitHurtboxes(RagdollDescription &description, const Skeleton &skeleton, con
     if (mine.size() >= kMinFitPoints) {
       const glm::quat turn = rotation(bone.node);
       const glm::vec3 origin = position(bone.node), axis = glm::normalize(turn * bone.direction);
-      // Along the bone and across it; the axis moved to the middle of the vertices around it (a chest is in front of
-      // the spine)
-      std::vector<float> along(mine.size()), across(mine.size());
-      glm::vec3 center(0.0f);
-      for (size_t k = 0; k < mine.size(); ++k) {
-        const glm::vec3 d = mine[k] - origin;
-        along[k] = glm::dot(d, axis);
-        center += d - axis * along[k];
-      }
-      center /= static_cast<float>(mine.size());
-      for (size_t k = 0; k < mine.size(); ++k)
-        across[k] = glm::length(mine[k] - origin - axis * along[k] - center);
-      const float radius = std::max(percentile(across, kRadiusShare), 1e-4f);
-      const float low = percentile(along, kLengthTrim), high = percentile(along, 1.0f - kLengthTrim);
-      bone.hurtRadius = radius;
-      bone.hurtStart = low + radius;
-      bone.hurtEnd = high - radius;
-      if (bone.hurtStart > bone.hurtEnd) // shorter than it is thick: a ball in the middle
-        bone.hurtStart = bone.hurtEnd = (low + high) * 0.5f;
-      bone.hurtOffset = glm::inverse(turn) * center;
+      const FittedCapsule capsule = fitCapsule(mine, origin, axis);
+      bone.hurtRadius = capsule.radius;
+      bone.hurtStart = capsule.start;
+      bone.hurtEnd = capsule.end;
+      bone.hurtOffset = glm::inverse(turn) * capsule.center;
       bone.hurtFitted = true;
     }
     if (const float given = numberOr(custom, "hurtRadius", 0.0f, bone.name + "."); given > 0.0f) {

@@ -279,6 +279,8 @@ GameEntity Engine::create(std::string_view name, const EntityDesc &desc) {
     created.setHitbox(*desc.hitbox);
   if (desc.ragdoll)
     created.setRagdollSettings(*desc.ragdoll);
+  if (desc.hurtboxes)
+    created.setHurtboxes(*desc.hurtboxes);
   if (desc.springBones)
     created.setSpringBones(*desc.springBones);
   if (!desc.layer.empty())

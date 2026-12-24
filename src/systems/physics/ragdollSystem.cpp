@@ -1,6 +1,7 @@
 #include "systems/physics/ragdollSystem.h"
 
 #include "components/characterController.h"
+#include "components/hurtboxes.h"
 #include "components/model.h"
 #include "components/parent.h"
 #include "components/ragdoll.h"
@@ -178,12 +179,16 @@ void RagdollSystem::setOverrides(uint32_t meshHandle, const nlohmann::json &over
   const std::string key = cacheKey(meshHandle, asset);
   m_overrides[key] = overrides;
   m_descriptions.erase(key);
+  m_shapes.erase(key);
+  m_refused.erase(key);
 }
 
 void RagdollSystem::reloadOverrides(uint32_t meshHandle, const std::string &asset) {
   const std::string key = cacheKey(meshHandle, asset);
   m_overrides.erase(key);
   m_descriptions.erase(key);
+  m_shapes.erase(key);
+  m_refused.erase(key);
 }
 
 bool RagdollSystem::saveOverrides(uint32_t meshHandle, const nlohmann::json &overrides, std::string *error,
@@ -232,8 +237,6 @@ std::shared_ptr<const RagdollDescription> RagdollSystem::describe(uint32_t meshH
   auto description = std::make_shared<RagdollDescription>(
       describeRagdoll(mesh.getAnimation()->skeleton, mesh.getBoundsMin(), mesh.getBoundsMax(), &overrides,
                       &mesh.getAnimation()->bodyPoints));
-  if (!description->valid())
-    LOG_W("[Ragdoll] %s: %s", m_resources.getMeshPath(meshHandle).c_str(), description->error.c_str());
   return m_descriptions[key] = description;
 }
 
@@ -282,8 +285,11 @@ bool RagdollSystem::turnOn(Entity model, const RagdollOptions &options) {
   const float massScale = settings ? std::max(settings->massScale, 0.01f) : 1.0f;
   const std::shared_ptr<const RagdollDescription> description =
       describe(modelComponent.meshHandle, settings ? settings->asset : std::string());
-  if (!description->valid())
+  if (!description->valid()) {
+    if (m_refused.insert(cacheKey(modelComponent.meshHandle, settings ? settings->asset : std::string())).second)
+      LOG_W("[Ragdoll] %s: %s", m_resources.getMeshPath(modelComponent.meshHandle).c_str(), description->error.c_str());
     return false;
+  }
 
   std::vector<glm::mat4> nodes; // model space, now
   const Transform *placed = m_components.tryGet<Transform>(model);
@@ -549,49 +555,116 @@ void RagdollSystem::pose() {
 }
 
 // The animated model whose hurtboxes `entity` stands for: its own, or the one under it whose character it is (not
-// one of a character standing on it, a platform's or a room's); -1 for none
+// one of a character standing on it, a platform's or a room's), or, with no character, the one under a body that has
+// the component itself (an animal's RigidBody above its model); -1 for none
 Entity RagdollSystem::hurtboxModelOf(Entity entity) const {
   const Entity model = animatedModelOf(entity);
-  if (model < 0 || (model != entity && characterOf(model) != entity))
-    return -1;
-  const RagdollSettings *settings = settingsOf(model);
-  return settings && settings->hurtboxes ? model : -1;
+  if (model < 0 || model == entity)
+    return model;
+  const Entity character = characterOf(model);
+  return character == entity || (character < 0 && m_components.has<Hurtboxes>(entity)) ? model : -1;
 }
 
-bool RagdollSystem::usesHurtboxes(Entity entity) const { return hurtboxModelOf(entity) >= 0; }
+Entity RagdollSystem::hurtboxOwner(Entity entity) const {
+  // The model's own first, then its parents' (the character's), as settingsOf
+  Entity owner = hurtboxModelOf(entity);
+  for (int hops = 0; owner >= 0 && hops < 64; ++hops) {
+    if (m_components.has<Hurtboxes>(owner))
+      return owner;
+    const Parent *parent = m_components.tryGet<Parent>(owner);
+    owner = parent ? parent->entity : -1;
+  }
+  return -1;
+}
+
+bool RagdollSystem::usesHurtboxes(Entity entity) const { return hurtboxOwner(entity) >= 0; }
 
 bool RagdollSystem::anyHurtboxes() const {
   bool any = false;
-  m_components.forEachComponent<RagdollSettings>(
-      [&](Entity, RagdollSettings &settings) { any = any || settings.hurtboxes; });
+  m_components.forEachComponent<Hurtboxes>([&](Entity, Hurtboxes &) { any = true; });
   return any;
 }
 
-bool RagdollSystem::hurtCapsules(Entity entity, std::vector<HurtCapsule> &capsules) {
-  capsules.clear();
-  const Entity model = hurtboxModelOf(entity);
-  const RagdollSettings *settings = model >= 0 ? settingsOf(model) : nullptr;
-  const Model *modelComponent = model >= 0 ? m_components.tryGet<Model>(model) : nullptr;
+float RagdollSystem::hurtboxSearch(const glm::vec3 &center, float reach, float margin) const {
+  constexpr float kPoseReach = 1.5f; // a pose stretches out of the bounds at rest
+  float search = reach + margin;
+  m_components.forEachComponent<Hurtboxes>([&](Entity owner, Hurtboxes &) {
+    const Entity model = animatedModelOf(owner);
+    const Transform *placed = model >= 0 ? m_components.tryGet<Transform>(model) : nullptr;
+    if (!placed)
+      return;
+    const Mesh &mesh = m_resources.getMesh(m_components.get<Model>(model).meshHandle);
+    const glm::vec3 scale = glm::abs(placed->scale);
+    const float size = glm::length(glm::max(glm::abs(mesh.getBoundsMin()), glm::abs(mesh.getBoundsMax()))) *
+                       std::max({scale.x, scale.y, scale.z}) * kPoseReach;
+    if (glm::distance(center, placed->position) > reach + size)
+      return;
+    const Entity character = characterOf(model);
+    const Transform *stands = m_components.tryGet<Transform>(character >= 0 ? character : owner);
+    search = std::max(search, glm::distance(center, stands ? stands->position : placed->position) + 0.05f);
+  });
+  return search;
+}
+
+const std::vector<HurtboxShape> &RagdollSystem::shapesOf(Entity model) {
+  const uint32_t mesh = m_components.get<Model>(model).meshHandle;
+  const std::string asset = assetOf(model), key = cacheKey(mesh, asset);
+  if (const auto it = m_shapes.find(key); it != m_shapes.end())
+    return it->second;
+  const std::shared_ptr<const RagdollDescription> humanoid = describe(mesh, asset);
+  return m_shapes[key] =
+             humanoid->valid() ? hurtboxShapes(*humanoid) : hurtboxShapes(*m_resources.getMesh(mesh).getAnimation());
+}
+
+std::vector<HurtboxShape> RagdollSystem::hurtboxShapesOf(Entity entity) {
+  const Entity model = animatedModelOf(entity);
+  return model >= 0 ? shapesOf(model) : std::vector<HurtboxShape>{};
+}
+
+namespace {
+// Placed as the ragdoll's bodies are (turnOn): the node's place and turn in the world, and the model's scale
+glm::mat4 boneFrame(const glm::mat4 &world, const glm::mat4 &node) {
+  const float scale = std::max(glm::length(glm::vec3(world[0])), 1e-4f);
+  const glm::mat4 frame = world * unscaled(node);
+  glm::mat4 result(glm::mat3_cast(rotationOf(frame)) * scale);
+  result[3] = frame[3];
+  return result;
+}
+} // namespace
+
+std::optional<glm::mat4> RagdollSystem::hurtboxFrame(Entity entity, const std::string &bone) {
+  const Entity model = animatedModelOf(entity);
   const Transform *transform = model >= 0 ? m_components.tryGet<Transform>(model) : nullptr;
-  if (!settings || !settings->hurtboxes || !modelComponent || !transform)
-    return false;
-  const std::shared_ptr<const RagdollDescription> description = describe(modelComponent->meshHandle, settings->asset);
   std::vector<glm::mat4> nodes;
-  if (!description->valid() || !m_animation.currentGlobals(model, nodes))
+  if (!transform || !m_animation.currentGlobals(model, nodes))
+    return std::nullopt;
+  for (const HurtboxShape &shape : shapesOf(model))
+    if (shape.name == bone && shape.node >= 0 && static_cast<size_t>(shape.node) < nodes.size())
+      return boneFrame(TransformSystem::calculateModelMatrix(*transform), nodes[static_cast<size_t>(shape.node)]);
+  return std::nullopt;
+}
+
+bool RagdollSystem::hurtCapsules(Entity entity, std::vector<HurtCapsule> &capsules, bool withDisabled) {
+  capsules.clear();
+  const Entity owner = hurtboxOwner(entity), model = owner >= 0 ? hurtboxModelOf(entity) : -1;
+  const Transform *transform = model >= 0 ? m_components.tryGet<Transform>(model) : nullptr;
+  std::vector<glm::mat4> nodes;
+  if (!transform || !m_animation.currentGlobals(model, nodes))
     return false;
-  // Placed as the ragdoll's bodies are (turnOn): the bone's frame, the capsule along its direction
+  const Hurtboxes &settings = m_components.get<Hurtboxes>(owner);
   const glm::mat4 world = TransformSystem::calculateModelMatrix(*transform);
   const float scale = std::max(glm::length(glm::vec3(world[0])), 1e-4f);
-  for (const RagdollBoneDescription &bone : description->bones) {
-    if (bone.node < 0 || static_cast<size_t>(bone.node) >= nodes.size())
+  for (const HurtboxShape &fitted : shapesOf(model)) {
+    if (fitted.node < 0 || static_cast<size_t>(fitted.node) >= nodes.size())
       continue;
-    // The bone's hurtbox (see RagdollBoneDescription), in the pose: the node's frame, the capsule along the bone
-    const glm::mat4 frame = world * unscaled(nodes[bone.node]);
-    const glm::quat turn = rotationOf(frame);
-    const glm::vec3 origin = glm::vec3(frame[3]) + turn * bone.hurtOffset * scale;
-    const glm::vec3 along = glm::normalize(turn * bone.direction);
-    capsules.push_back({origin + along * (bone.hurtStart * scale), origin + along * (bone.hurtEnd * scale),
-                        bone.hurtRadius * scale, bone.name});
+    const HurtboxBone *own = settings.find(fitted.name);
+    const bool enabled = !own || own->enabled;
+    if (!enabled && !withDisabled)
+      continue;
+    const HurtboxShape shape = withSettings(fitted, settings);
+    const glm::mat4 frame = boneFrame(world, nodes[static_cast<size_t>(fitted.node)]);
+    capsules.push_back({glm::vec3(frame * glm::vec4(shape.start, 1.0f)), glm::vec3(frame * glm::vec4(shape.tip, 1.0f)),
+                        shape.radius * scale, shape.name, enabled});
   }
   return !capsules.empty();
 }

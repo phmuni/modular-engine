@@ -49548,8 +49548,8 @@
   {
    "name": "Burg guard 0",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [
@@ -49695,8 +49695,8 @@
   {
    "name": "Burg guard 1",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [
@@ -49842,8 +49842,8 @@
   {
    "name": "Burg guard 2",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [
@@ -49989,8 +49989,8 @@
   {
    "name": "Burg guard 3",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [
@@ -50136,8 +50136,8 @@
   {
    "name": "Burg guard 4",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [
@@ -50283,8 +50283,8 @@
   {
    "name": "Burg guard 5",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [
@@ -50430,8 +50430,8 @@
   {
    "name": "Burg guard 6",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [
@@ -50577,8 +50577,8 @@
   {
    "name": "Burg guard 7",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [

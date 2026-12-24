@@ -331,6 +331,80 @@ void renameCubemaps(nlohmann::json &node) {
     }
   }
 }
+
+// Files from before the Hurtboxes component had its name keep it as a switch of the Ragdoll one. In an entity's
+// components: takes the switch out, and adds the component when it was on.
+void separateHurtboxes(nlohmann::json &components, bool &wasOn) {
+  wasOn = false;
+  if (!components.is_object())
+    return;
+  const auto ragdoll = components.find("Ragdoll");
+  if (ragdoll == components.end() || !ragdoll->is_object() || !ragdoll->contains("hurtboxes"))
+    return;
+  const nlohmann::json &on = (*ragdoll)["hurtboxes"];
+  wasOn = on.is_boolean() && on.get<bool>();
+  ragdoll->erase("hurtboxes");
+  if (wasOn && !components.contains("Hurtboxes"))
+    components["Hurtboxes"] = Hurtboxes();
+}
+
+bool endsWith(const std::string &text, const std::string &end) {
+  return text.size() >= end.size() && text.compare(text.size() - end.size(), end.size(), end) == 0;
+}
+
+// The same for every entity of a file, and for the overrides of its prefab instances (a JSON patch: the switch alone,
+// the whole Ragdoll, an entity's components or a part)
+void separateHurtboxes(nlohmann::json &entities) {
+  using json = nlohmann::json;
+  bool on = false;
+  for (json &entity : entities) {
+    if (!entity.is_object() || !entity.contains("components") || !entity["components"].is_object())
+      continue;
+    json &components = entity["components"];
+    separateHurtboxes(components, on);
+    const auto instance = components.find("PrefabInstance");
+    if (instance == components.end() || !instance->is_object() || !instance->contains("overrides") ||
+        !(*instance)["overrides"].is_array())
+      continue;
+    json &overrides = (*instance)["overrides"];
+    json changed = json::array();
+    for (json &operation : overrides) {
+      const std::string path = operation.is_object() && operation.contains("path") && operation["path"].is_string()
+                                   ? operation["path"].get<std::string>()
+                                   : std::string();
+      const std::string ragdoll = "/components/Ragdoll", key = ragdoll + "/hurtboxes";
+      const auto value = operation.is_object() ? operation.find("value") : operation.end();
+      if (endsWith(path, key)) {
+        const std::string target = path.substr(0, path.size() - key.size()) + "/components/Hurtboxes";
+        if (value != operation.end() && value->is_boolean() && value->get<bool>())
+          changed.push_back({{"op", "add"}, {"path", target}, {"value", Hurtboxes()}});
+        else
+          changed.push_back({{"op", "remove"}, {"path", target}});
+        continue;
+      }
+      on = false;
+      if (value != operation.end() && value->is_object()) {
+        if (endsWith(path, ragdoll)) {
+          json holder = {{"Ragdoll", *value}};
+          separateHurtboxes(holder, on);
+          *value = holder["Ragdoll"];
+        } else if (endsWith(path, "/components")) {
+          bool added = false; // in the value itself
+          separateHurtboxes(*value, added);
+        } else if (value->contains("components")) {
+          bool added = false;
+          separateHurtboxes((*value)["components"], added);
+        }
+      }
+      changed.push_back(operation);
+      if (on)
+        changed.push_back({{"op", "add"},
+                           {"path", path.substr(0, path.size() - ragdoll.size()) + "/components/Hurtboxes"},
+                           {"value", Hurtboxes()}});
+    }
+    overrides = std::move(changed);
+  }
+}
 } // namespace
 
 SceneSerializer::SceneSerializer(EntityManager &em, ComponentManager &cm, SystemManager &sm)
@@ -549,6 +623,7 @@ void SceneSerializer::registerBuiltIns() {
   registerComponent<Collision>("Collision");
   registerComponent<Hitbox>("Hitbox");
   registerComponent<RagdollSettings>("Ragdoll");
+  registerComponent<Hurtboxes>("Hurtboxes");
   registerComponent<ParticleEmitter>("ParticleEmitter");
   registerComponent<Trail>("Trail");
   registerComponent<GravityLens>("GravityLens");
@@ -1267,6 +1342,7 @@ std::vector<Entity> SceneSerializer::pasteFromJson(const std::string &text) {
     return {};
   if (sceneVersion(scene) < 4) // copied by an older build
     migrateSunShadows(scene);
+  separateHurtboxes(scene["entities"]);
   std::vector<Entity> created = createEntities(scene["entities"], false); // copies are other entities: new ids
   m_loadedOverrides.clear(); // a pasted instance is as it was copied, not brought up to date with its file
   return created;
@@ -1310,6 +1386,7 @@ std::optional<SceneSerializer::json> SceneSerializer::readFile(const std::string
   if (version < kVersion)
     scene["version"] = kVersion;
   renameCubemaps(scene["entities"]);
+  separateHurtboxes(scene["entities"]);
   return scene;
 }
 

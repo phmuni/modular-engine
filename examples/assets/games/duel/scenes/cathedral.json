@@ -33076,8 +33076,8 @@
   {
    "name": "Choir guard 0",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [
@@ -33232,8 +33232,8 @@
   {
    "name": "Choir guard 1",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [
@@ -33388,8 +33388,8 @@
   {
    "name": "Choir guard 2",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [
@@ -33544,8 +33544,8 @@
   {
    "name": "Choir guard 3",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [
@@ -33700,8 +33700,8 @@
   {
    "name": "Choir guard 4",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [
@@ -33844,8 +33844,8 @@
   {
    "name": "Boss",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [

@@ -12,6 +12,7 @@
 #include "components/cubemap.h"
 #include "components/decal.h"
 #include "components/hitbox.h"
+#include "components/hurtboxes.h"
 #include "components/joint.h"
 #include "components/light.h"
 #include "components/lightProbeVolume.h"
@@ -32,6 +33,7 @@
 #include "components/transform.h"
 #include "engine/engine.h"
 #include "foundation/ecs/componentManager.h"
+#include "systems/physics/ragdollSystem.h"
 #include "systems/render/lightSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/sceneSerializer.h"
@@ -168,6 +170,10 @@ void EditorUISystem::renderAddComponentMenu(Engine &engine, SystemManager &syste
         needTransform();
         engine.entity(selectedEntity).setHitbox();
       });
+    }
+    if (!componentManager.has<Hurtboxes>(selectedEntity) &&
+        systemManager.getSystem<RagdollSystem>().animatedModelOf(selectedEntity) >= 0) {
+      compItem("Hurtboxes", [&] { engine.entity(selectedEntity).setHurtboxes(); });
     }
     if (!componentManager.has<NavAgent>(selectedEntity)) {
       compItem("Nav Agent", [&] { componentManager.addInPlace<NavAgent>(selectedEntity); });

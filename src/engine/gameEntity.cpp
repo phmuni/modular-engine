@@ -195,6 +195,8 @@ bool GameEntity::has(std::string_view component) const {
     return m_engine->has<Hitbox>(m_id);
   if (component == "Ragdoll")
     return m_engine->has<RagdollSettings>(m_id);
+  if (component == "Hurtboxes")
+    return m_engine->has<Hurtboxes>(m_id);
   if (component == "SpringBones")
     return m_engine->has<SpringBones>(m_id);
   if (component == "Parent")

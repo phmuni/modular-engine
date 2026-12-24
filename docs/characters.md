@@ -7,6 +7,7 @@ Foot IK, look-at, spring bones, ragdolls, weapons. Part of the [documentation](R
 - [Spring bones](#spring-bones)
 - [Bone sockets, weapon hitboxes and hidden parts](#bone-sockets-weapon-hitboxes-and-hidden-parts)
 - [Ragdoll](#ragdoll)
+- [Hurtboxes](#hurtboxes)
 - [The duel: combat out of modules](#the-duel-combat-out-of-modules)
 
 ## Foot IK
@@ -162,7 +163,7 @@ end
 Without `start`, `tip` or `radius` the capsule is fitted along the longest axis of the entity's `Model` (`fitHitbox()` does it
 again). The weapon's own hierarchy up to the root (the wielder, its capsule, its shield) is never struck, `ignore` skips one more
 entity and its children, `layers` limits it to collision layers and `characters = false` leaves out `CharacterController`s. A
-ragdoll's pieces report the entity they belong to. Limits: a swing that turns 180 degrees or more between two frames has no
+ragdoll's pieces report the entity they belong to. To hit a character bone by bone, give it [hurtboxes](#hurtboxes). Limits: a swing that turns 180 degrees or more between two frames has no
 shortest arc to sweep along; the blade's base moves in a straight line over a frame, so a frame's wide turn about a point far
 from the blade bends the covered volume slightly. `physics.sweepCapsule(fromStart, fromTip, toStart, toTip, radius, options)` is
 the same query on its own. C++: `GameEntity::setHitbox(HitboxOptions)`, `sweep(active)`, `resetHitbox()`, `fitHitbox()`,
@@ -217,14 +218,6 @@ if knight.model:isRagdoll() then ... end           -- true while the bodies are 
   (its capsule's length), `swingNormal` and `swingPlane` (the swing cone's two half-angles, degrees; `swing` sets both).
   The editor's **Ragdoll** section (Properties, for an entity with a skinned humanoid model) writes this file: Save writes what
   the file had (skipped bones included) with the values changed in the panel on top, Revert reads it again. Go limp and Get up work in Play.
-- **Hurtboxes** (`RagdollSettings::hurtboxes`, `entity:setRagdollSettings{ hurtboxes = true }`): a weapon's sweep tests a capsule
-  per bone, posed by the animation, instead of the character's capsule, and says which bone it hit (`hit.bone`). They are not
-  the ragdoll's capsules, which stay thin so a limp body does not catch on itself: each is fitted to the mesh around its bone
-  when the model loads (the skin that bone moves most, hands with the forearm, and rigid pieces hung right on a bone such as a
-  helmet; not a sword or shield hung from a hand slot), thick enough to hold 95 % of those vertices and as long as they reach.
-  The ragdoll file adjusts them: `"hurtScale": 1.2` thickens every one, and a bone takes `hurtScale` or `hurtRadius` (model units)
-  of its own; the Ragdoll section shows each bone's hurtbox radius and edits its Hurt scale. Settings > Debug views > Show hitboxes
-  draws them in yellow.
 - **Ragdoll settings** (`RagdollSettings`; `entity:setRagdollSettings{ asset, massScale, startLimp, blendBack }`, `entity:removeRagdollSettings()`, `engine.create{ ragdoll = {...} }`; in the editor the Ragdoll section's "This character" fields, stored on the first change, Reset drops them): one character's settings, saved in scenes and prefabs. `asset` names another ragdoll file under `assets/` for this character only, so two characters sharing a model can differ; `massScale` multiplies every body's mass; `startLimp` makes it go limp as the game runs (a corpse placed in the level, not while editing); `blendBack` is the get-up blend when `ragdoll(false)` gets no `blendBack`. It sits on the character or on its model (the one nearer the model wins). Without it a humanoid still goes limp from script, with the model's file and the defaults.
 - **Editor**: the Ragdoll section's bones are the file the character uses, shared by every entity naming it (the label says which). Asset edits are undone with Ctrl+Z, interleaved with the scene's undo in the order they happened; Undo does not touch the file, Save does. The component's fields are scene edits.
 - **Physics**: the bodies are dynamic, on their own `ragdoll` collision layer (so `setLayersCollide("ragdoll", "enemy", false)`
@@ -238,6 +231,39 @@ The example: the player knight and the enemy knights of [`character.json`](../ex
 dummy go limp with a push away from the blow ([`knight.lua`](../examples/assets/games/knight/scripts/knight.lua),
 [`enemy_knight.lua`](../examples/assets/games/knight/scripts/enemy_knight.lua), [`knight_dummy.lua`](../examples/assets/games/knight/scripts/knight_dummy.lua)), instead of the
 `Death_A` clip, and get up with the pose blending back (the player at the start; `K` toggles it).
+
+## Hurtboxes
+
+Weapons hit a character on its `CharacterController`'s capsule. With a `Hurtboxes` component they hit its body instead: a capsule on each
+bone of its animated model, posed by the animation (or by its ragdoll while it is limp), and the hit says which bone it was.
+
+```lua
+enemy:setHurtboxes()                                   -- as fitted to the mesh
+for _, hit in ipairs(sword:sweep(true)) do
+  hit.entity:takeHit(self, hit.bone == "head" and 2 or 1) -- a function of the enemy's script
+end
+enemy:setHurtboxEnabled("lowerarm.l", false)           -- behind the shield: the blade passes through
+```
+
+- **Fit**: each capsule is fitted to the mesh around its bone when the model loads (the skin that bone moves most, and rigid pieces hung
+  right on it such as a helmet; not a sword or shield hung from a hand slot), thick enough to hold 95 % of those vertices and as long as they
+  reach. They are not the [ragdoll](#ragdoll)'s capsules, which stay thin so a limp body does not catch on itself.
+- **Which bones**: a humanoid has the ones of its ragdoll (hands go with the forearm). Any other skeleton, an animal's or a tentacle's, has
+  one per joint that moves enough of the mesh; small ones (fingers, ears) go with the joint above. `entity:hurtboxBones()` lists them.
+- **Per bone**: on or off (`setHurtboxEnabled`, `isHurtboxEnabled`), or a capsule set by hand in the bone's own space and the model's
+  units: `setHurtboxes{ scale = 1.1, bones = { head = false, ["upperarm.l"] = { start = vec3(0, 0, 0), tip = vec3(0, 0.3, 0), radius = 0.1 } } }`.
+  `scale` thickens all of them. With every bone off, weapons do not hit the character at all; `removeHurtboxes()` gives it its capsule back.
+- **Editor**: Add Component > **Hurtboxes**, on the character or its model (the one nearer the model wins); without a
+  `CharacterController`, on the entity that has the body. The section has the thickness, a
+  tick per bone and the picked bone's Start, Tip and Radius; **Edit in viewport** puts a handle on either end, and **Back to the fit** drops what
+  was set by hand (`*` in the list). Settings > Debug views > **Show hitboxes** draws them all, in yellow, the ones that are off in gray.
+- **Only sweeps see them** (`Hitbox`, `entity:sweep`): rays, overlap queries and physics contacts still find the capsule or the body, and no
+  physics bodies are made. The hitbox must hit characters (`characters`, on by default) for a limb outside the capsule to count.
+- **C++**: `GameEntity::setHurtboxes(Hurtboxes)`, `removeHurtboxes()`, `setHurtboxEnabled(bone, on)`, `isHurtboxEnabled(bone)`,
+  `hurtboxBones()`, `EntityDesc::hurtboxes`; `engine.create{ hurtboxes = true }` in Lua.
+- **Older projects**: it was a switch of the ragdoll settings. Scenes and prefabs with `"Ragdoll": { "hurtboxes": true }` get the component as
+  they load (and keep it when saved), and `setRagdollSettings{ hurtboxes = true }` in Lua still adds it. In C++, `RagdollSettings::hurtboxes` is gone: call
+  `setHurtboxes()`. A ragdoll file's `hurtScale` and `hurtRadius` (for all, or in a bone) still change a humanoid's fit.
 
 ## The duel: combat out of modules
 

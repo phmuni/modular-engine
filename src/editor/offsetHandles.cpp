@@ -1,6 +1,7 @@
 #include "editor/offsetHandles.h"
 
 #include "components/hitbox.h"
+#include "components/hurtboxes.h"
 #include "components/lightPlacement.h"
 #include "components/modelMatrix.h"
 #include "components/particleEmitter.h"
@@ -29,6 +30,9 @@ OffsetHandleOwner offsetHandleOwner(OffsetHandle handle) {
   case OffsetHandle::HitboxStart:
   case OffsetHandle::HitboxTip:
     return OffsetHandleOwner::Hitbox;
+  case OffsetHandle::HurtboxStart:
+  case OffsetHandle::HurtboxTip:
+    return OffsetHandleOwner::Hurtbox;
   default:
     return OffsetHandleOwner::Light;
   }
@@ -45,8 +49,10 @@ const char *offsetHandleName(OffsetHandle handle) {
   case OffsetHandle::EmitterAttractPoint:
     return "Attract point";
   case OffsetHandle::HitboxStart:
+  case OffsetHandle::HurtboxStart:
     return "Start";
   case OffsetHandle::HitboxTip:
+  case OffsetHandle::HurtboxTip:
     return "Tip";
   default:
     return "";
@@ -73,6 +79,9 @@ std::vector<OffsetHandle> offsetHandlesOf(ComponentManager &components, Entity e
   if (owner == OffsetHandleOwner::Hitbox)
     return components.has<Hitbox>(entity) ? std::vector{OffsetHandle::HitboxStart, OffsetHandle::HitboxTip}
                                           : std::vector<OffsetHandle>{};
+  if (owner == OffsetHandleOwner::Hurtbox)
+    return components.has<Hurtboxes>(entity) ? std::vector{OffsetHandle::HurtboxStart, OffsetHandle::HurtboxTip}
+                                             : std::vector<OffsetHandle>{};
   const ParticleEmitter *emitter = components.tryGet<ParticleEmitter>(entity);
   if (!emitter)
     return {};
@@ -85,7 +94,7 @@ std::vector<OffsetHandle> offsetHandlesOf(ComponentManager &components, Entity e
 }
 
 std::optional<glm::mat4> offsetHandleMatrix(ComponentManager &components, Entity entity, OffsetHandle handle) {
-  if (handle == OffsetHandle::None)
+  if (handle == OffsetHandle::None || offsetHandleOwner(handle) == OffsetHandleOwner::Hurtbox)
     return std::nullopt;
   const std::vector<OffsetHandle> handles = offsetHandlesOf(components, entity, offsetHandleOwner(handle));
   if (std::find(handles.begin(), handles.end(), handle) == handles.end())

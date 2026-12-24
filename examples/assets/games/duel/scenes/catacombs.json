@@ -31322,8 +31322,8 @@
   {
    "name": "Crypt guard 0",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [
@@ -31480,8 +31480,8 @@
   {
    "name": "Crypt guard 1",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [
@@ -31638,8 +31638,8 @@
   {
    "name": "Crypt guard 2",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [
@@ -31796,8 +31796,8 @@
   {
    "name": "Crypt guard 3",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [
@@ -31954,8 +31954,8 @@
   {
    "name": "Crypt guard 4",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [
@@ -32112,8 +32112,8 @@
   {
    "name": "Crypt guard 5",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [
@@ -32270,8 +32270,8 @@
   {
    "name": "Crypt guard 6",
    "components": {
-    "Ragdoll": {
-     "hurtboxes": true
+    "Hurtboxes": {
+     "scale": 1.0
     },
     "Transform": {
      "position": [

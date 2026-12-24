@@ -724,9 +724,8 @@ TEST_CASE(knight_example_hits_the_training_dummy_once_per_swing_input) {
     CHECK(apart.z < -2.5f);
     CHECK_EQ(dummy().animationState(), std::string("locomotion"));
     CHECK(engine.find("Dummy").forward().z > 0.9f); // and facing the player, a little off to the side of its way
-    // The scene gives the characters hurtboxes (its Ragdoll component; a misspelled key is skipped with a warning)
-    const RagdollSettings *settings = engine.tryGet<RagdollSettings>(engine.find("Dummy").id());
-    CHECK(settings && settings->hurtboxes);
+    // The scene gives the characters hurtboxes (a misspelled key is skipped with a warning)
+    CHECK(engine.find("Dummy").has("Hurtboxes"));
   });
 
   // Out of reach: the window opens and closes in the air, nobody is hit

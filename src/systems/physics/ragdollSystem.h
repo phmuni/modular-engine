@@ -8,6 +8,7 @@
 #include "components/ragdoll.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/systemManager.h"
+#include "systems/physics/hurtboxShapes.h"
 #include "systems/physics/ragdollDescription.h"
 #include "systems/physics/ragdollOptions.h"
 #include <glm/glm.hpp>
@@ -16,6 +17,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 class AnimationSystem;
@@ -73,16 +75,27 @@ public:
   // Writes the overrides to the file; false with the reason in `error` when it cannot be written
   bool saveOverrides(uint32_t meshHandle, const nlohmann::json &overrides, std::string *error = nullptr,
                      const std::string &asset = {});
-  // Hurtboxes (RagdollSettings::hurtboxes): the ragdoll's capsules where the bones are now (animated or limp), in the
-  // world, for weapon sweeps. False when the character (or its model) does not have them on.
+  // Hurtboxes (components/hurtboxes.h): a capsule per bone where the bones are now (animated or limp), in the world,
+  // for weapon sweeps. False when the character (or its model) does not have them, or has every bone off. With
+  // `withDisabled`, the bones that are off come too (what the editor draws).
   struct HurtCapsule {
     glm::vec3 a{0.0f}, b{0.0f}; // the segment's ends
     float radius = 0.0f;
     std::string bone;
+    bool enabled = true;
   };
   bool usesHurtboxes(Entity entity) const;
   bool anyHurtboxes() const; // any character has them: else sweeps skip looking for them
-  bool hurtCapsules(Entity entity, std::vector<HurtCapsule> &capsules);
+  bool hurtCapsules(Entity entity, std::vector<HurtCapsule> &capsules, bool withDisabled = false);
+  // How far from `center` to look for the characters whose hurtboxes a blade reaching `reach` around it may touch: at
+  // least `reach + margin`, and to where a larger model near enough stands
+  float hurtboxSearch(const glm::vec3 &center, float reach, float margin) const;
+  // The entity that holds the component for `entity` (the character, or its model); -1 for none
+  Entity hurtboxOwner(Entity entity) const;
+  // The shapes of `entity`'s animated model as they are fitted, before the component's settings; empty without one
+  std::vector<HurtboxShape> hurtboxShapesOf(Entity entity);
+  // From a bone's own space (HurtboxShape's, HurtboxBone's) to the world, in the pose it has now
+  std::optional<glm::mat4> hurtboxFrame(Entity entity, const std::string &bone);
 
   // The models that are limp now, and the frames of a limp model's bodies (false when it is not limp)
   std::vector<Entity> limpModels() const;
@@ -110,9 +123,12 @@ private:
   // By cacheKey: the model's mesh and the file in use, so characters sharing a model can use different files
   std::unordered_map<std::string, std::shared_ptr<const RagdollDescription>> m_descriptions;
   std::unordered_map<std::string, nlohmann::json> m_overrides;
+  std::unordered_map<std::string, std::vector<HurtboxShape>> m_shapes; // hurtboxes, as m_descriptions
+  std::unordered_set<std::string> m_refused;                           // descriptions whose error has been said
 
   Entity characterOf(Entity model) const;
   Entity hurtboxModelOf(Entity entity) const;
+  const std::vector<HurtboxShape> &shapesOf(Entity model);
   Ragdoll *find(Entity entity);
   const Ragdoll *find(Entity entity) const;
   const RagdollSettings *settingsOf(Entity model) const;

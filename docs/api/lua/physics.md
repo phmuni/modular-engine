@@ -12,7 +12,7 @@ What physics.raycast found.
 | `point` | `vec3` |  |
 | `normal` | `vec3` |  |
 | `distance` | `number` |  |
-| `bone` | `string` (optional) | entity:sweep only: the bone of the hurtbox hit, on a character with ragdoll settings `hurtboxes` |
+| `bone` | `string` (optional) | entity:sweep only: the bone of the hurtbox hit, on an entity with hurtboxes (Entity:setHurtboxes) |
 
 Physics bodies.
 

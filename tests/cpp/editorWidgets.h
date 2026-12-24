@@ -15,11 +15,11 @@ namespace testing::widgets {
 // The ids from the window down to a widget: the labels of the tree rows and PushID's strings and numbers
 using Path = std::vector<std::variant<std::string, int>>;
 
-// The ImGui window with `part` in its name
+// The ImGui window with `part` in its name (a child's has its parent's in it: the shortest is the one meant)
 inline ImGuiWindow *window(const char *part) {
   ImGuiWindow *found = nullptr;
   for (ImGuiWindow *each : ImGui::GetCurrentContext()->Windows)
-    if (std::strstr(each->Name, part))
+    if (std::strstr(each->Name, part) && (!found || std::strlen(each->Name) < std::strlen(found->Name)))
       found = each;
   CHECK(found != nullptr);
   return found;

@@ -328,8 +328,8 @@
     {
       "name": "Dummy",
       "components": {
-        "Ragdoll": {
-          "hurtboxes": true
+        "Hurtboxes": {
+          "scale": 1.0
         },
         "Transform": {
           "position": [
@@ -548,8 +548,8 @@
     {
       "name": "Enemy 1",
       "components": {
-        "Ragdoll": {
-          "hurtboxes": true
+        "Hurtboxes": {
+          "scale": 1.0
         },
         "Transform": {
           "position": [
@@ -638,8 +638,8 @@
     {
       "name": "Enemy 2",
       "components": {
-        "Ragdoll": {
-          "hurtboxes": true
+        "Hurtboxes": {
+          "scale": 1.0
         },
         "Transform": {
           "position": [
@@ -728,8 +728,8 @@
     {
       "name": "Enemy 3",
       "components": {
-        "Ragdoll": {
-          "hurtboxes": true
+        "Hurtboxes": {
+          "scale": 1.0
         },
         "Transform": {
           "position": [

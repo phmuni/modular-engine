@@ -127,7 +127,7 @@ Takes its trail off, ribbon and all.
 
 ### `Entity:has(component)`
 
-Whether it has an engine component: "Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator", "Script", "Transform", "AudioSource", "ReverbZone", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Trail", "Hitbox", "Parent" or "Hidden", or a game component registered in C++ (by the name it was registered with).
+Whether it has an engine component: "Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator", "Script", "Transform", "AudioSource", "ReverbZone", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Trail", "Hitbox", "Hurtboxes", "Ragdoll", "SpringBones", "Parent" or "Hidden", or a game component registered in C++ (by the name it was registered with).
 
 | Argument | Type | |
 | --- | --- | --- |
@@ -382,7 +382,7 @@ Sizes its hitbox capsule along the longest axis of its Model.
 
 ### `Entity:sweep(active)`
 
-Sweeps its hitbox from the blade's previous pose to its current one (translation and rotation alike) while `active` is true, returning each target struck for the first time in this swing (`RaycastHit`: `entity`, `point`, `normal`, `distance`). Passing `false` ends the swing so the next window can hit them again. A character whose ragdoll settings have `hurtboxes` is hit on the capsules of its bones instead of its character capsule, and the hit has the `bone` (damage by body part: "head", a hand...).
+Sweeps its hitbox from the blade's previous pose to its current one (translation and rotation alike) while `active` is true, returning each target struck for the first time in this swing (`RaycastHit`: `entity`, `point`, `normal`, `distance`). Passing `false` ends the swing so the next window can hit them again. One that has hurtboxes (Entity:setHurtboxes) is hit on the capsules of its bones instead of its character capsule, and the hit has the `bone` (damage by body part: "head", a hand...).
 
 | Argument | Type | |
 | --- | --- | --- |
@@ -856,7 +856,7 @@ Options for Entity:setRagdollSettings (and `ragdoll` in engine.create): the char
 | `massScale` | `number` (optional) | Multiplies the mass of every body. Defaults to 1 |
 | `startLimp` | `boolean` (optional) | Goes limp as soon as the game runs (a corpse placed in the level). Defaults to false |
 | `blendBack` | `number` (optional) | Seconds the get-up blend takes when ragdoll(false) is given no blendBack. Defaults to 0.5 |
-| `hurtboxes` | `boolean` (optional) | Weapons (entity:sweep) hit the capsules of its ragdoll on its bones, as the animation poses them, instead of its character capsule, and the hit says which bone (hit.bone). Defaults to false |
+| `hurtboxes` | `boolean` (optional) | Where the switch was before Entity:setHurtboxes: true adds the hurtboxes as fitted (unless it has them), false removes them |
 
 ### `Entity:setRagdollSettings(settings)`
 
@@ -869,6 +869,65 @@ Adds or updates the character's ragdoll settings. The component sits on the char
 ### `Entity:removeRagdollSettings()`
 
 Removes the character's ragdoll settings.
+
+### HurtboxOptions
+
+What one bone's hurtbox has of its own. With `start` and `tip` it is a capsule set by hand in place of the one fitted to the mesh.
+
+| Field | Type | |
+| --- | --- | --- |
+| `enabled` | `boolean` (optional) | false: weapons pass through the bone. Defaults to true |
+| `start` | `vec3` (optional) | One end of the capsule, in the bone's own space, in the model's units (goes with `tip`) |
+| `tip` | `vec3` (optional) | Its other end |
+| `radius` | `number` (optional) | Its radius (goes with `start` and `tip`). Defaults to 0.1 |
+
+### HurtboxesOptions
+
+Options for Entity:setHurtboxes (and `hurtboxes` in engine.create).
+
+| Field | Type | |
+| --- | --- | --- |
+| `scale` | `number` (optional) | How thick all of them are, against their fit to the mesh. Defaults to 1 |
+| `bones` | `table<string, HurtboxOptions\|boolean>` (optional) | By bone name; false turns the bone off. A bone not named is as fitted |
+
+### `Entity:setHurtboxes(options)`
+
+Weapons (Entity:sweep) hit a capsule on each bone of its animated model, fitted to the mesh and posed by the animation, instead of its character capsule or body, and the hit says which (`bone`): docs/characters.md of the engine, "Hurtboxes". Any skeleton will do, not only a humanoid's. Replaces the ones it had; without options they are as fitted.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `options` | `HurtboxesOptions` (optional) |  |
+
+### `Entity:removeHurtboxes()`
+
+Removes its hurtboxes: weapons hit its character capsule or body again.
+
+### `Entity:setHurtboxEnabled(bone, enabled)`
+
+Turns one bone's hurtbox off (behind a shield, a part that is gone) or on again. False without hurtboxes or without that bone.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `bone` | `string` |  |
+| `enabled` | `boolean` |  |
+
+Returns `boolean` ok.
+
+### `Entity:isHurtboxEnabled(bone)`
+
+Whether the bone has a hurtbox that weapons hit.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `bone` | `string` |  |
+
+Returns `boolean`.
+
+### `Entity:hurtboxBones()`
+
+The names of the bones that have a hurtbox (ones that are off too), whether or not setHurtboxes was called; empty without an animated model.
+
+Returns `string[]`.
 
 ### SpringColliderOptions
 

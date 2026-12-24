@@ -337,6 +337,35 @@ glm::vec3 sweptFromStart{0.0f}, sweptFromTip{0.0f}, sweptToStart{0.0f}, sweptToT
 float sweptRadius = 0.0f;
 ```
 
+## HurtboxBone
+
+What one bone has of its own
+
+```cpp
+std::string bone;
+bool enabled = true; // off: weapons pass through it (a bone behind a shield, a part that is gone)
+// With `custom`, a capsule set by hand in place of the fitted one: its ends in the bone's own space (as the model
+// file has it, turned and moved with the bone) and its radius, in the model's units
+bool custom = false;
+glm::vec3 start{0.0f};
+glm::vec3 tip{0.0f};
+float radius = 0.1f;
+```
+
+## Hurtboxes
+
+Hurtboxes (docs/characters.md, "Hurtboxes"): weapons (Hitbox sweeps) hit a capsule on each bone of the entity's animated model, posed by the animation or by its limp body, instead of its CharacterController's capsule or its body, and the hit says which bone (SweepHit::bone). The capsules are fitted to the mesh around the bones; this holds only what differs from that. No physics bodies are made for them: the capsules are tested against the swept blade.
+
+It sits on the character (the entity with the CharacterController) or on its model; the one nearer to the model wins. Without a character (an animal with a RigidBody), on the entity that has the body, the model's own or one above it.
+
+```cpp
+float scale = 1.0f; // how thick all of them are, against their fit (or the radius set by hand)
+std::vector<HurtboxBone> bones;
+const HurtboxBone *find(const std::string &bone) const;
+// The bone's entry, added when it has none
+HurtboxBone &edit(const std::string &bone);
+```
+
 ## Joint
 
 A physics joint (a Jolt constraint) between this entity's body and another's, or the world: a door on its hinge, a wall spun by a motor, an elevator on a rail, a pendulum, two parts welded together. See PhysicsSystem.
@@ -721,10 +750,6 @@ std::string
 float massScale = 1.0f; // multiplies the mass of every body
 bool startLimp = false; // goes limp as soon as the game runs (a corpse placed in the level), not while editing
 float blendBack = 0.5f; // seconds the get-up blend takes when ragdoll(false) is given no blendBack
-// Hurtboxes: weapons (Hitbox sweeps) hit the character's ragdoll capsules, on its bones as the animation poses them,
-// standing or limp, instead of its CharacterController's capsule, and say which bone they hit (SweepHit::bone). No
-// physics bodies are made for it: the capsules are tested against the swept blade.
-bool hurtboxes = false;
 // Runtime state (not saved): whether startLimp has already been carried out for this component
 bool started = false;
 ```

@@ -1,6 +1,6 @@
-// "Edit in viewport" of the Light, Particle Emitter and Hitbox sections: while it is on, the selected entity's gizmo is
-// replaced by a handle on one of the component's own points or directions (editor/offsetHandles.h). Each drag is one
-// undo step (the gizmo's click opens it, see beginEditTracking).
+// "Edit in viewport" of the Light, Particle Emitter, Hitbox and Hurtboxes sections: while it is on, the selected
+// entity's gizmo is replaced by a handle on one of the component's own points or directions (editor/offsetHandles.h).
+// Each drag is one undo step (the gizmo's click opens it, see beginEditTracking).
 
 #include "editor/editorUISystem.h"
 
@@ -26,6 +26,9 @@ OffsetHandle EditorUISystem::offsetHandle(Engine &engine) {
       offsetHandlesOf(componentManager, selectedEntity, offsetHandleOwner(m_offsetHandle));
   if (handles.empty())
     return OffsetHandle::None;
+  if (offsetHandleOwner(m_offsetHandle) == OffsetHandleOwner::Hurtbox &&
+      !hurtboxHandleMatrix(engine.getSystemManager(), componentManager, m_offsetHandle))
+    return OffsetHandle::None; // no bone picked, or not one of this model's
   // The component may have lost the one that was picked (a spot light made a point light)
   return std::find(handles.begin(), handles.end(), m_offsetHandle) != handles.end() ? m_offsetHandle : handles.front();
 }
@@ -64,12 +67,14 @@ void EditorUISystem::renderOffsetGizmo(SystemManager &systemManager, ComponentMa
                                        OffsetHandle handle) {
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
   const Camera *camera = cameraSystem.viewCamera();
-  const std::optional<glm::mat4> place = offsetHandleMatrix(componentManager, selectedEntity, handle);
+  const bool hurtbox = offsetHandleOwner(handle) == OffsetHandleOwner::Hurtbox;
+  const std::optional<glm::mat4> place = hurtbox ? hurtboxHandleMatrix(systemManager, componentManager, handle)
+                                                 : offsetHandleMatrix(componentManager, selectedEntity, handle);
   if (!camera || !place)
     return;
   const glm::mat4 view = cameraSystem.getViewMatrix(*camera);
   const glm::mat4 projection = cameraSystem.getProjectionMatrix(*camera);
-  if (offsetHandleOwner(handle) == OffsetHandleOwner::Hitbox && !m_showHitboxes)
+  if ((hurtbox || offsetHandleOwner(handle) == OffsetHandleOwner::Hitbox) && !m_showHitboxes)
     drawHitboxes(systemManager, componentManager, selectedEntity); // what its ends make
   if (handle == OffsetHandle::EmitterDirection) {                  // a light draws its own arrow (drawLightGizmo)
     const glm::vec3 from((*place)[3]);
@@ -87,6 +92,8 @@ void EditorUISystem::renderOffsetGizmo(SystemManager &systemManager, ComponentMa
   glm::mat4 matrix = *place;
   ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(projection), turns ? ImGuizmo::ROTATE : ImGuizmo::TRANSLATE,
                        ImGuizmo::WORLD, glm::value_ptr(matrix), nullptr, m_gizmo.snapping() && !turns ? snap : nullptr);
-  if (matrix != *place)
+  if (matrix != *place && hurtbox)
+    setHurtboxHandle(systemManager, componentManager, handle, glm::vec3(matrix[3]));
+  else if (matrix != *place)
     setOffsetHandle(componentManager, selectedEntity, handle, matrix);
 }

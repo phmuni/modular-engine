@@ -352,7 +352,7 @@ class Area:
             properties.update(hitsToDie=40, attackRange=2.6, sightRange=30, chaseSpeed=3.0, attackDamage=40)
         height = 1.8 * k
         body = self.add(name, {
-            "Ragdoll": {"hurtboxes": True}, "Transform": {"position": [x, y + height / 2 + 0.05, z]},
+            "Hurtboxes": {"scale": 1.0}, "Transform": {"position": [x, y + height / 2 + 0.05, z]},
             "CharacterController": {"radius": 0.35 * k, "height": height},
             "NavAgent": {"maxSpeed": 3.0 if boss else 2.4, "stoppingDistance": 0.4}, "Tags": ["enemy"],
             "Script": {"path": "games/knight/scripts/enemy_knight.lua", "properties": properties}})

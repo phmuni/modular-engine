@@ -1,7 +1,7 @@
 #pragma once
 // The viewport handles of what a component keeps apart from its entity's Transform: a light's and an emitter's offset
-// and direction, an emitter's attract point and the ends of a hitbox. Here is where each handle is in the world and how
-// it is written back; the editor (editor/offsetEditor.cpp) draws and drags them.
+// and direction, an emitter's attract point and the ends of a hitbox or of a bone's hurtbox. Here is where each handle
+// is in the world and how it is written back; the editor (editor/offsetEditor.cpp) draws and drags them.
 
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/entityManager.h"
@@ -17,10 +17,13 @@ enum class OffsetHandle {
   EmitterDirection,
   EmitterAttractPoint,
   HitboxStart,
-  HitboxTip
+  HitboxTip,
+  // On a bone, in the pose: the editor places these two (editor/hurtboxEditor.cpp), not offsetHandleMatrix
+  HurtboxStart,
+  HurtboxTip
 };
 
-enum class OffsetHandleOwner { Light, Emitter, Hitbox };
+enum class OffsetHandleOwner { Light, Emitter, Hitbox, Hurtbox };
 
 OffsetHandleOwner offsetHandleOwner(OffsetHandle handle); // not for None
 const char *offsetHandleName(OffsetHandle handle);
