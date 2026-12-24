@@ -335,6 +335,7 @@ void RenderSystem::shutdown() {
   m_skyboxPath.clear();
   m_skyboxTexture = {};
 
+  resetCaches(); // the shadow maps go with the renderer
   m_sceneShaders = {};
   m_depthPrepass.shutdown();
   m_ssao.shutdown();

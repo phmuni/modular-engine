@@ -461,7 +461,8 @@ TEST_CASE(impostor_casts_the_shadow_of_the_model) {
     modelOf(engine, *ball).impostor = ImpostorMode::Yes;
     engine.get<Transform>(ball->id()).position = glm::vec3(0, 0, -distanceForPixels(engine, *ball, 80.0f));
   });
-  steps.step(60, [&engine, ball, shadows]() {
+  steps.step(59, [&engine]() { renderOf(engine).resetCaches(); }); // nothing moves: they would not be drawn again
+  steps.step(1, [&engine, ball, shadows]() {
     CHECK_EQ(modelOf(engine, *ball).impostorFade, 1.0f);
     const Mesh &mesh = engine.getSystemManager().getSystem<ResourceSystem>().getMesh(modelOf(engine, *ball).meshHandle);
     CHECK(modelOf(engine, *ball).lodLevel < mesh.lodCount() - 1); // or there would be nothing to tell apart
@@ -469,7 +470,8 @@ TEST_CASE(impostor_casts_the_shadow_of_the_model) {
     CHECK(*shadows > 0);
     modelOf(engine, *ball).impostor = ImpostorMode::No;
   });
-  steps.step(6, [&engine, ball, shadows]() {
+  steps.step(5, [&engine]() { renderOf(engine).resetCaches(); });
+  steps.step(1, [&engine, ball, shadows]() {
     CHECK(!modelOf(engine, *ball).drawnAsImpostor);
     CHECK_EQ(renderOf(engine).getShadowTriangles(), *shadows);
   });

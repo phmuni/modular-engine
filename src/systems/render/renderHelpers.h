@@ -67,7 +67,8 @@ inline bool isHidden(ComponentManager &componentManager, Entity entity) {
 
 // Frustum planes (ax + by + cz + d >= 0 inside), extracted from a view-projection matrix whose depth goes from 0 to 1
 struct Frustum {
-  glm::vec4 planes[6];
+  glm::vec4 planes[6 + 9];
+  int count = 6;
 
   explicit Frustum(const glm::mat4 &viewProjection) {
     const glm::mat4 m = glm::transpose(viewProjection);
@@ -77,13 +78,19 @@ struct Frustum {
     planes[3] = m[3] - m[1];
     planes[4] = m[2];
     planes[5] = m[3] - m[2];
-    for (auto &plane : planes)
-      plane /= glm::length(glm::vec3(plane));
+    for (int i = 0; i < count; ++i)
+      planes[i] /= glm::length(glm::vec3(planes[i]));
   }
 
-  bool intersectsSphere(const glm::vec3 &center, float radius) const {
-    for (const auto &plane : planes)
-      if (glm::dot(glm::vec3(plane), center) + plane.w < -radius)
+  // Leaves out what cannot cast a shadow, with light that goes toward `light`, inside the hull of `corners`: what
+  // stands past all of it, or beside it as the light sees them. `margin` is how far around the hull still counts.
+  void keepCastersInto(const glm::vec3 (&corners)[8], const glm::vec3 &light, float margin);
+
+  bool intersectsSphere(const glm::vec3 &center, float radius) const { return intersectsSphere(center, radius, count); }
+  // Against the first `planeCount` planes only
+  bool intersectsSphere(const glm::vec3 &center, float radius, int planeCount) const {
+    for (int i = 0; i < planeCount; ++i)
+      if (glm::dot(glm::vec3(planes[i]), center) + planes[i].w < -radius)
         return false;
     return true;
   }

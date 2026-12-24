@@ -79,7 +79,9 @@ private:
   struct ShadowCaster {
     glm::vec3 center;
     float radius;
-    uint64_t hash = 0; // see hashOf
+    bool restless = false; // drawn with a shader of its own: what that makes of it can change with nothing told here
+    bool loose = false;    // its shader or its pose can take it out of its sphere
+    uint64_t hash = 0;     // see hashShadowCasters
   };
   std::vector<ShadowCaster> casters;
   bool castersGathered = false;
@@ -88,9 +90,11 @@ private:
   void hashShadowCasters();
   bool castersHashed = false;
   void drawSunShadow(float aspect);
+  static bool castsInto(const Frustum &seen, const ShadowCaster &caster);
+  bool sunShadowUnchanged(int cascade, const glm::mat4 &viewProjection, const Frustum &seen);
   void drawPointShadows(const std::vector<PointShadowCaster> &lamps);
   uint64_t shadowSignature(const PointShadowCaster &lamp) const;
-  void drawCasters(const glm::mat4 &viewProjection, const glm::vec3 &from);
+  void drawCasters(const glm::mat4 &viewProjection, const Frustum &seen, const glm::vec3 &from);
 
   // --- The lights ---
 

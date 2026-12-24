@@ -11,6 +11,7 @@
 #include "rendering/clusteredLights.h"
 #include "systems/app/cameraSystem.h"
 #include "systems/render/lightSystem.h"
+#include "systems/render/renderHelpers.h"
 #include "systems/render/renderSystem.h"
 #include "systems/scene/transformSystem.h"
 #include "testing.h"
@@ -21,6 +22,7 @@
 #include <fstream>
 #include <memory>
 #include <nlohmann/json.hpp>
+#include <random>
 #include <vector>
 
 namespace {
@@ -456,12 +458,24 @@ TEST_CASE(light_far_sun_shadows_every_other_frame) {
     engine.create("Ground", Desc("models/box/box.obj").at(0, -0.5f, -50).size(200, 1, 200));
     for (int i = 0; i < 5; ++i)
       engine.create("Pillar", Desc("models/box/box.obj").at(-12.0f + 6.0f * i, 3, -38).size(2, 6, 2));
+    // Under the ground, where it casts nothing to be seen: while something moves the maps are drawn again
+    engine.create("Mover", Desc("models/box/box.obj").at(0, -3, -38));
   });
+  const auto move = [&engine]() { engine.get<Transform>(engine.find("Mover").id()).position.x += 0.1f; };
   steps.step(4, [&engine, dir]() { engine.captureScreenshot(dir + "/each.bmp"); });
-  steps.step(2, [&render]() { render.setFarShadowsEveryOther(true); });
+  steps.step(2, [&render, move]() {
+    render.setFarShadowsEveryOther(true);
+    move();
+  });
   for (int i = 0; i < 4; ++i)
-    steps.step(1, [&render, triangles]() { triangles->push_back(render.getShadowTriangles()); });
-  steps.step(1, [&engine, dir]() { engine.captureScreenshot(dir + "/a.bmp"); });
+    steps.step(1, [&render, triangles, move]() {
+      triangles->push_back(render.getShadowTriangles());
+      move();
+    });
+  steps.step(1, [&engine, dir, move]() {
+    engine.captureScreenshot(dir + "/a.bmp");
+    move();
+  });
   steps.step(1, [&engine, dir]() { engine.captureScreenshot(dir + "/b.bmp"); });
   steps.step(2, [&engine, dir, triangles]() {
     CHECK((*triangles)[0] != (*triangles)[1]);
@@ -477,6 +491,140 @@ TEST_CASE(light_far_sun_shadows_every_other_frame) {
       CHECK_EQ(different, size_t(0));
     }
   });
+}
+
+// The sun's shadow maps are drawn again when the view, a caster or the sun changes, and only then; what is seen is the
+// same as if they were drawn every frame
+TEST_CASE(light_sun_shadows_are_kept_while_nothing_moves) {
+  const std::string dir = testing::tempDir("kept_shadows");
+  auto &render = engine.getSystemManager().getSystem<RenderSystem>(); // each cascade every frame in the tests
+  steps.step(0, [&engine]() {
+    engine.setWindowSize(640, 360);
+    engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(0.0f, 8.0f, 8.0f), glm::vec3(0.0f));
+    engine.entities()
+        .create("Sun")
+        .withTransform(glm::vec3(0.0f), glm::vec3(0.0f))
+        .withLight(Light::directional(glm::vec3(-0.6f, -1.0f, 0.0f)))
+        .build();
+    engine.create("Ground", Desc("models/box/box.obj").at(0, -0.5f, 0).size(40, 1, 40));
+    engine.create("Pillar", Desc("models/box/box.obj").at(0, 1, 0).size(1, 2, 1));
+  });
+  const auto position = [&engine](const char *name) -> glm::vec3 & {
+    return engine.get<Transform>(engine.find(name).id()).position;
+  };
+  steps.step(24, [&render]() { CHECK_EQ(render.getSunShadowUpdates(), 0); });
+  // While it moves each frame has it where it is
+  for (int i = 1; i <= 20; ++i)
+    steps.step(1, [&render, position, i]() {
+      CHECK(i == 1 || render.getSunShadowUpdates() > 0);
+      position("Pillar").x = 0.15f * static_cast<float>(i);
+    });
+  steps.step(1, [&engine, &render, dir]() {
+    CHECK(render.getSunShadowUpdates() > 0);
+    engine.captureScreenshot(dir + "/moved.bmp");
+  });
+  steps.step(24, [&render]() { CHECK_EQ(render.getSunShadowUpdates(), 0); });
+  steps.step(1, [&engine, &render, dir]() {
+    render.resetCaches();
+    engine.captureScreenshot(dir + "/again.bmp");
+  });
+  steps.step(1, [&engine, &render, dir]() {
+    CHECK_EQ(render.getSunShadowUpdates(), EngineConfig::SHADOW_CASCADES);
+    const Shot moved = readShot(engine, dir + "/moved.bmp"), again = readShot(engine, dir + "/again.bmp");
+    CHECK(!moved.pixels.empty() && moved.pixels.size() == again.pixels.size());
+    CHECK(moved.pixels == again.pixels);
+    // The shadow is where the pillar went, and no longer where it was
+    CHECK(brightness(moved.at(glm::vec3(1.5f, 0.0f, 0.0f))) <
+          brightness(moved.at(glm::vec3(-1.5f, 0.0f, 0.0f))) * 0.8f);
+    engine.get<Light>(engine.find("Sun").id()).direction = glm::vec3(0.6f, -1.0f, 0.0f);
+  });
+  steps.step(1, [&engine, &render]() {
+    CHECK_EQ(render.getSunShadowUpdates(), EngineConfig::SHADOW_CASCADES);
+    engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(0.0f, 8.0f, 9.0f), glm::vec3(0.0f));
+  });
+  steps.step(1, [&render]() { CHECK(render.getSunShadowUpdates() > 0); });
+}
+
+// The kept shadows are told apart by what casts them and where, together: two different things that change places are
+// the same things at the same places, but not the same shadow
+TEST_CASE(light_sun_shadows_follow_models_that_change_places) {
+  const std::string dir = testing::tempDir("swapped_shadows");
+  auto &render = engine.getSystemManager().getSystem<RenderSystem>();
+  steps.step(0, [&engine]() {
+    engine.setWindowSize(640, 360);
+    engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(0.0f, 8.0f, 8.0f), glm::vec3(0.0f));
+    engine.entities()
+        .create("Sun")
+        .withTransform(glm::vec3(0.0f), glm::vec3(0.0f))
+        .withLight(Light::directional(glm::vec3(-0.6f, -1.0f, 0.0f)))
+        .build();
+    engine.create("Ground", Desc("models/box/box.obj").at(0, -0.5f, 0).size(40, 1, 40));
+    engine.create("Box", Desc("models/box/box.obj").at(-2, 1, 0));
+    engine.create("Ball", Desc("models/sphere/sphere.obj").at(2, 1, 0));
+  });
+  steps.step(24, [&engine, &render]() {
+    CHECK_EQ(render.getSunShadowUpdates(), 0);
+    std::swap(engine.get<Transform>(engine.find("Box").id()).position,
+              engine.get<Transform>(engine.find("Ball").id()).position);
+  });
+  steps.step(1, [&engine, &render, dir]() {
+    CHECK(render.getSunShadowUpdates() > 0);
+    engine.captureScreenshot(dir + "/swapped.bmp");
+  });
+  steps.step(1, [&engine, &render, dir]() {
+    render.resetCaches();
+    engine.captureScreenshot(dir + "/again.bmp");
+  });
+  steps.step(1, [&engine, dir]() {
+    const Shot swapped = readShot(engine, dir + "/swapped.bmp"), again = readShot(engine, dir + "/again.bmp");
+    CHECK(!swapped.pixels.empty() && swapped.pixels == again.pixels);
+  });
+}
+
+// A cascade draws only what casts into the part of it the camera sees: nothing that does may be left out
+TEST_CASE(light_sun_shadow_casters_into_the_view_are_kept) {
+  std::mt19937 random(11);
+  std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+  const auto somewhere = [&](float reach) { return glm::vec3(unit(random), unit(random), unit(random)) * reach; };
+  int into = 0, lost = 0, away = 0, dropped = 0;
+  for (int view = 0; view < 60; ++view) {
+    // A slice of what a camera sees, and the light: straight down, level or along the view too
+    const glm::vec3 eye = somewhere(20.0f), forward = glm::normalize(somewhere(1.0f) + glm::vec3(0, 0, 1e-3f));
+    const glm::vec3 side = glm::normalize(glm::cross(forward, glm::vec3(0.1f, 1.0f, 0.2f)));
+    const glm::vec3 up = glm::cross(side, forward);
+    const glm::vec3 light = view % 6 == 0   ? glm::vec3(0, -1, 0)
+                            : view % 6 == 1 ? forward
+                            : view % 6 == 2 ? side
+                                            : glm::normalize(somewhere(1.0f) + glm::vec3(1e-3f));
+    glm::vec3 corners[8];
+    for (int i = 0; i < 8; ++i) {
+      const float depth = (i & 4) ? 30.0f : 4.0f;
+      corners[i] =
+          eye + forward * depth + side * ((i & 1 ? 0.9f : -0.9f) * depth) + up * ((i & 2 ? 0.5f : -0.5f) * depth);
+    }
+    Frustum casting(glm::mat4(1e-4f)); // (planes far away: only the added ones are tested)
+    for (glm::vec4 &plane : casting.planes)
+      plane = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+    casting.keepCastersInto(corners, light, 0.01f);
+    CHECK(casting.count > 6 && casting.count <= 15);
+    for (int sample = 0; sample < 400; ++sample) {
+      const float a = unit(random) * 0.5f + 0.5f, b = unit(random) * 0.5f + 0.5f, c = unit(random) * 0.5f + 0.5f;
+      const glm::vec3 seen =
+          glm::mix(glm::mix(glm::mix(corners[0], corners[1], a), glm::mix(corners[2], corners[3], a), b),
+                   glm::mix(glm::mix(corners[4], corners[5], a), glm::mix(corners[6], corners[7], a), b), c);
+      // Between the light and a place in view, off the line by less than its radius
+      const float radius = 1.0f + unit(random) * 0.9f;
+      const glm::vec3 caster = seen - light * (unit(random) * 0.5f + 0.5f) * 80.0f + somewhere(radius * 0.57f);
+      ++into;
+      lost += !casting.intersectsSphere(caster, radius);
+      // Past all of it: its shadow falls where the camera does not see
+      ++away;
+      dropped += !casting.intersectsSphere(seen + light * 90.0f, radius);
+    }
+  }
+  CHECK(into > 0);
+  CHECK_EQ(lost, 0);
+  CHECK_EQ(dropped, away);
 }
 
 // One directional light casts the sun shadow: the first with castShadows (on for a new sun); it goes first to the

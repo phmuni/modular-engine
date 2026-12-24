@@ -323,13 +323,15 @@ TEST_CASE(skinned_draw_calls_do_not_grow_with_the_number_of_models) {
     for (int i = 0; i < 4; ++i)
       crowd->push_back(knightAt(engine, ("Few" + std::to_string(i)).c_str(), -0.3f + 0.2f * i, "Walking_A", 0.1f * i));
   });
-  steps.step(4, [&engine, few]() { *few = renderOf(engine).getRenderer().getStats().drawCalls; });
+  steps.step(4, [&engine]() { renderOf(engine).resetCaches(); }); // of still models the sun's shadows are kept
+  steps.step(1, [&engine, few]() { *few = renderOf(engine).getRenderer().getStats().drawCalls; });
   steps.step(0, [&engine, crowd]() {
     for (int i = 0; i < 60; ++i)
       crowd->push_back(knightAt(engine, ("Many" + std::to_string(i)).c_str(), -0.5f + 0.02f * i,
                                 i % 2 ? "Running_A" : "Walking_A", 0.05f * i));
   });
-  steps.step(4, [&engine, many]() { *many = renderOf(engine).getRenderer().getStats().drawCalls; });
+  steps.step(4, [&engine]() { renderOf(engine).resetCaches(); }); // of still models the sun's shadows are kept
+  steps.step(1, [&engine, many]() { *many = renderOf(engine).getRenderer().getStats().drawCalls; });
   steps.step(0, [few, many]() {
     printf("[skinned] draw calls per frame: %d with 4 knights, %d with 64\n", *few, *many);
     CHECK(*few > 0);

@@ -262,7 +262,8 @@ void RenderSystem::Frame::drawTerrains(uint64_t pass, const Shader &shader, cons
   shader.use(gpu::Blend::None, false, edges ? gpu::Topology::Lines : gpu::Topology::Triangles);
   shaders::Draw draw;
   draw.pass = pass;
-  system.m_terrains.draw(renderer, componentManager, {from, seen.planes, system.terrainDetail(), edges}, draw);
+  system.m_terrains.draw(renderer, componentManager, {from, seen.planes, seen.count, system.terrainDetail(), edges},
+                         draw);
 }
 
 void RenderSystem::Frame::drawDecals(uint64_t pass) {

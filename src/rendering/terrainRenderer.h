@@ -21,9 +21,10 @@ public:
   // What a pass sees: the detail is for `eye`, which every pass of a frame shares, so shadows fit what is drawn
   struct View {
     glm::vec3 eye{0.0f};
-    const glm::vec4 *frustum = nullptr; // six planes
-    float detail = 1.0f;                // 1 over the LOD bias: higher is finer
-    bool edges = false;                 // the sides of the triangles, for a shader used with gpu::Topology::Lines
+    const glm::vec4 *planes = nullptr; // around what is seen
+    int planeCount = 0;
+    float detail = 1.0f; // 1 over the LOD bias: higher is finer
+    bool edges = false;  // the sides of the triangles, for a shader used with gpu::Topology::Lines
   };
 
   // Brings the textures up to the components (creating, updating, letting go). Before the frame's passes.

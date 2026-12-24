@@ -112,8 +112,11 @@ public:
   // The seconds the shaders see as `time`, by which decals fade too: the game clock (the engine sets it every frame)
   void setShaderTime(float seconds) { m_shaderTime = seconds; }
   float shaderTime() const { return m_shaderTime; }
-  // Forgets what the point shadows show, after the entities were replaced wholesale
-  void resetCaches() { std::fill(std::begin(m_pointShadowSignatures), std::end(m_pointShadowSignatures), 0); }
+  // Forgets what the shadow maps show, after the entities were replaced wholesale
+  void resetCaches() {
+    std::fill(std::begin(m_pointShadowSignatures), std::end(m_pointShadowSignatures), 0);
+    std::fill(std::begin(m_sunShadowMaps), std::end(m_sunShadowMaps), SunShadowMap());
+  }
   // Ambient occlusion (see ssao.h). On by default. The scene's Skybox, when it has one, decides radius and intensity
   // (the level's look); the settings given here are what a scene without a Skybox gets, and setSsaoSettings also
   // writes radius and intensity into the scene's Skybox when it has one.
@@ -280,6 +283,8 @@ public:
   // Point lights with a cube shadow map, and how many of them had to render it again in the last frame
   int getPointShadowCount() const { return m_pointShadowCount; }
   int getPointShadowUpdates() const { return m_pointShadowUpdates; }
+  // How many of the sun's cascades were drawn this frame: none while neither the view nor what is in it moves
+  int getSunShadowUpdates() const { return m_sunShadowUpdates; }
 
 private:
   class Frame; // one drawing of the scene, see renderFrame.h
@@ -408,6 +413,7 @@ private:
     bool valid = false;
     glm::mat4 matrix{1.0f};
     glm::vec3 center{0.0f}, lightDir{0.0f};
+    glm::vec3 corners[8] = {}; // of what the camera saw of it
     float radius = 0.0f, split = 0.0f;
   };
   FarCascade m_farCascade;
@@ -432,6 +438,15 @@ private:
   uint64_t m_pointShadowSignatures[EngineConfig::MAX_POINT_SHADOWS] = {};
   int m_pointShadowCount = 0;
   int m_pointShadowUpdates = 0;
+  // What each of the sun's cascades shows: from where, and of which casters (0: not known). The same way, one whose
+  // view and casters are the same is not drawn again.
+  struct SunShadowMap {
+    uint64_t view = 0;
+    uint64_t signature = 0;
+    int unwatched = 0; // the frames left to draw it in without looking at the casters
+  };
+  SunShadowMap m_sunShadowMaps[EngineConfig::SHADOW_CASCADES];
+  int m_sunShadowUpdates = 0;
   // Per-area sky IBL cache: decoded off the main thread, one GPU build per frame, LRU evicted past kMaxAreaSkyEntries.
   // A Decoding entry without a future waits for a free decode (at most kMaxAreaSkyDecodes run at once, each image
   // ~100 MB at 4K); a Ready entry with a future is being rebuilt (gamma changed) and keeps its maps until then.

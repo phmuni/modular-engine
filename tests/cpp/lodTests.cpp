@@ -406,7 +406,8 @@ TEST_CASE(lod_the_suns_shadow_pass_uses_the_level_the_model_is_drawn_at) {
         .build();
     *sphere = engine.create("Sphere", Desc(kSphere).at(0, 0, -60));
   });
-  steps.step(3, [&engine, sphere, atFull]() {
+  steps.step(2, [&engine]() { renderOf(engine).resetCaches(); }); // nothing moves: they would not be drawn again
+  steps.step(1, [&engine, sphere, atFull]() {
     // Far away: coarse in the lit pass and in the cascades alike
     const Mesh &mesh = meshOf(engine, sphere->id());
     const int level = engine.get<Model>(sphere->id()).lodLevel;
@@ -418,7 +419,8 @@ TEST_CASE(lod_the_suns_shadow_pass_uses_the_level_the_model_is_drawn_at) {
     CHECK_EQ(statsOf(engine).triangles, shadows + int(mesh.lodTriangles(level)));
     engine.get<Model>(sphere->id()).lod = false;
   });
-  steps.step(3, [&engine, sphere, atFull]() {
+  steps.step(2, [&engine]() { renderOf(engine).resetCaches(); });
+  steps.step(1, [&engine, sphere, atFull]() {
     const Mesh &mesh = meshOf(engine, sphere->id());
     CHECK_EQ(renderOf(engine).getShadowTriangles(), *atFull * int(mesh.lodTriangles(0)));
   });

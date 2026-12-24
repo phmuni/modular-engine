@@ -27,9 +27,9 @@ gpu::OwnedTexture makeData(const char *name, gpu::Format format, int samples) {
   return gpu::createTexture(desc);
 }
 
-// A box against the frustum's planes
-bool boxVisible(const glm::vec4 *planes, const glm::vec3 &low, const glm::vec3 &high) {
-  for (int i = 0; planes && i < 6; ++i) {
+// A box against the planes of what is seen
+bool boxVisible(const glm::vec4 *planes, int count, const glm::vec3 &low, const glm::vec3 &high) {
+  for (int i = 0; i < count; ++i) {
     const glm::vec3 normal(planes[i]);
     const glm::vec3 corner(normal.x > 0 ? high.x : low.x, normal.y > 0 ? high.y : low.y, normal.z > 0 ? high.z : low.z);
     if (glm::dot(normal, corner) + planes[i].w < 0.0f)
@@ -208,7 +208,7 @@ void TerrainRenderer::draw(Renderer &renderer, ComponentManager &componentManage
       const glm::u16vec2 &range = ground.bounds[static_cast<size_t>(level)][static_cast<size_t>(z) * side + x];
       const glm::vec3 low(corner.x + x * span * spacing, worldHeight(range.x), corner.z + z * span * spacing);
       const glm::vec3 high(low.x + span * spacing, worldHeight(range.y), low.z + span * spacing);
-      if (!boxVisible(view.frustum, low, high))
+      if (!boxVisible(view.planes, view.planeCount, low, high))
         return;
       const glm::vec2 eye(view.eye.x, view.eye.z);
       const glm::vec2 gap = eye - glm::clamp(eye, glm::vec2(low.x, low.z), glm::vec2(high.x, high.z));

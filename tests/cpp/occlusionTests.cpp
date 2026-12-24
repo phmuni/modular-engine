@@ -364,7 +364,8 @@ TEST_CASE(occlusion_hidden_models_still_cast_shadows_and_appear_in_probes) {
     *probeEntity = engine.entity(probeId);
   });
 
-  steps.step(3, [&engine, dir, caster, probeEntity, shadowTrianglesOn]() {
+  steps.step(2, [&engine]() { renderOf(engine).resetCaches(); }); // nothing moves: they would not be drawn again
+  steps.step(1, [&engine, dir, caster, probeEntity, shadowTrianglesOn]() {
     CHECK(renderOf(engine).isOccluded(caster->id()));
     *shadowTrianglesOn = renderOf(engine).getShadowTriangles();
     CHECK(*shadowTrianglesOn > 0);
@@ -379,7 +380,8 @@ TEST_CASE(occlusion_hidden_models_still_cast_shadows_and_appear_in_probes) {
     engine.graphics().setOcclusionCulling(false);
   });
 
-  steps.step(2, [&engine, dir, shadowTrianglesOn]() {
+  steps.step(1, [&engine]() { renderOf(engine).resetCaches(); });
+  steps.step(1, [&engine, dir, shadowTrianglesOn]() {
     CHECK_EQ(renderOf(engine).getShadowTriangles(), *shadowTrianglesOn);
     engine.captureScreenshot(dir + "/off.bmp", 0.0f, false);
   });
