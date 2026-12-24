@@ -447,6 +447,21 @@ TEST_CASE(gltf_with_lists_where_objects_go_is_refused) {
   }
 }
 
+TEST_CASE(obj_faces_with_corners_the_file_does_not_have_are_dropped) {
+  const std::string path = testing::tempDir("robust_obj") + "/faces.obj";
+  // A good triangle; one with a vertex past the list; normals and texture coordinates past theirs; faces of one and
+  // two corners
+  std::ofstream(path) << "v 0 0 0\nv 1 0 0\nv 0 1 0\nvn 0 0 1\nvt 0 0\n"
+                         "f 1/1/1 2/1/1 3/1/1\nf 1 2 99999999\nf 1/7000000/8000000 2/1/1 3/1/1\nf 1\nf 1 2\n";
+  const MeshData data = Mesh::parse(path);
+  forgetCachedMesh(path);
+  CHECK_EQ(data.indices.size(), size_t(6)); // the first, and the one whose vertices are there
+  for (uint32_t index : data.indices)
+    CHECK(index < data.vertices.size());
+  for (const Vertex &vertex : data.vertices)
+    CHECK(glm::length(vertex.normal) > 0.9f && glm::length(vertex.normal) < 1.1f);
+}
+
 TEST_CASE(compressed_texture_with_a_short_level_is_not_uploaded) {
   // 5x3 in BC5 (16 bytes per 4x4 block): levels of 2, 1 and 1 blocks
   DecodedImage good;

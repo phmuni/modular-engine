@@ -898,6 +898,9 @@ static bool exportFaceGroupToShape(
   // Flatten vertices and indices
   for (size_t i = 0; i < faceGroup.size(); i++) {
     const std::vector<vertex_index> &face = faceGroup[i];
+    if (face.size() < 3) {  // Keep: "f 1" would be read past its end below
+      continue;
+    }
 
     vertex_index i0 = face[0];
     vertex_index i1(-1);

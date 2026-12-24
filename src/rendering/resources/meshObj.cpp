@@ -82,6 +82,7 @@ bool Mesh::parseOBJ(std::string filename, MeshData &data) {
   vertexCache.reserve(attrib.vertices.size() / 3 + attrib.vertices.size() / 6);
 
   std::vector<PendingPart> parts;
+  size_t droppedTriangles = 0;
 
   for (size_t shapeIndex = 0; shapeIndex < shapes.size(); ++shapeIndex) {
     const auto &shape = shapes[shapeIndex];
@@ -108,6 +109,14 @@ bool Mesh::parseOBJ(std::string filename, MeshData &data) {
       facesByMaterial[static_cast<size_t>(it - shapeMaterials.begin())].push_back(f);
     }
 
+    // A face can name a corner the file does not have
+    const auto has = [](int index, size_t numbers, size_t each) {
+      return index >= 0 && static_cast<size_t>(index) < numbers / each;
+    };
+    const auto known = [&](const tinyobj::index_t &idx) {
+      return idx.vertex_index < 0 || has(idx.vertex_index, attrib.vertices.size(), 3);
+    };
+
     auto emitVertex = [&](const tinyobj::index_t &idx, std::vector<uint32_t> &target) {
       const CornerKey key{idx.vertex_index, idx.normal_index, idx.texcoord_index};
       auto [cached, inserted] = vertexCache.try_emplace(key, static_cast<uint32_t>(vertices.size()));
@@ -122,12 +131,12 @@ bool Mesh::parseOBJ(std::string filename, MeshData &data) {
                            attrib.vertices[3 * idx.vertex_index + 2]};
       }
 
-      if (idx.normal_index >= 0) {
+      if (has(idx.normal_index, attrib.normals.size(), 3)) {
         vertex.normal = {attrib.normals[3 * idx.normal_index + 0], attrib.normals[3 * idx.normal_index + 1],
                          attrib.normals[3 * idx.normal_index + 2]};
       }
 
-      if (idx.texcoord_index >= 0) {
+      if (has(idx.texcoord_index, attrib.texcoords.size(), 2)) {
         vertex.texCoord = {attrib.texcoords[2 * idx.texcoord_index + 0], attrib.texcoords[2 * idx.texcoord_index + 1]};
       }
 
@@ -154,6 +163,10 @@ bool Mesh::parseOBJ(std::string filename, MeshData &data) {
 
         const auto &first = shape.mesh.indices[offset + 0];
         for (size_t v = 1; v + 1 < fv; ++v) {
+          if (!known(first) || !known(shape.mesh.indices[offset + v]) || !known(shape.mesh.indices[offset + v + 1])) {
+            ++droppedTriangles;
+            continue;
+          }
           emitVertex(first, part.indices);
           emitVertex(shape.mesh.indices[offset + v], part.indices);
           emitVertex(shape.mesh.indices[offset + v + 1], part.indices);
@@ -165,6 +178,9 @@ bool Mesh::parseOBJ(std::string filename, MeshData &data) {
     }
   }
 
+  if (droppedTriangles > 0)
+    LOG_W("[Mesh] %s had %zu triangles with corners it does not list; they were dropped", normalized.c_str(),
+          droppedTriangles);
   layoutParts(parts, data);
 
   // Faces without normals get smooth normals from the faces around them. Checked per vertex, not per file:
