@@ -11,9 +11,7 @@
 #include "systems/app/cameraSystem.h"
 #include "systems/scene/navigationSystem.h"
 #include "systems/scene/transformSystem.h"
-#include <ImGuizmo.h>
 #include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtc/type_ptr.hpp>
 #include <imgui/imgui_internal.h>
 
 bool EditorUISystem::navLinkEditActive(Engine &engine, ComponentManager &componentManager) {
@@ -29,22 +27,17 @@ void EditorUISystem::renderNavLinkGizmo(SystemManager &systemManager, ComponentM
   Transform &transform = componentManager.get<Transform>(selectedEntity);
   NavLink &link = componentManager.get<NavLink>(selectedEntity);
   const glm::vec3 far = glm::vec3(TransformSystem::calculateModelMatrix(transform) * glm::vec4(link.to, 1.0f));
-  glm::mat4 matrix = glm::translate(glm::mat4(1.0f), m_navLinkFarEnd ? far : transform.position);
-
-  const glm::mat4 view = cameraSystem.getViewMatrix(*camera);
-  const glm::mat4 projection = cameraSystem.getProjectionMatrix(*camera);
-  m_gizmo.begin(toolView());
-  const glm::mat4 before = matrix;
-  const float snap[3] = {0.1f, 0.1f, 0.1f};
-  ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(projection), ImGuizmo::TRANSLATE, ImGuizmo::WORLD,
-                       glm::value_ptr(matrix), nullptr, m_gizmo.snapping() ? snap : nullptr);
-  if (matrix == before)
+  m_handles.begin(toolView(), cameraSystem.getViewMatrix(*camera), cameraSystem.getProjectionMatrix(*camera));
+  m_navLinkFarEnd = m_handles.points({{transform.position, "Start"}, {far, "End"}}, m_navLinkFarEnd ? 1 : 0) == 1;
+  glm::mat4 place(jointRotation(TransformSystem::calculateModelMatrix(transform)));
+  place[3] = glm::vec4(m_navLinkFarEnd ? far : transform.position, 1.0f);
+  const std::optional<glm::vec3> moved = m_handles.move(place);
+  if (!moved)
     return;
   // The end that is not dragged stays where it is in the world
   if (!m_navLinkFarEnd)
-    transform.position = glm::vec3(matrix[3]);
-  link.to =
-      jointLocalPoint(TransformSystem::calculateModelMatrix(transform), m_navLinkFarEnd ? glm::vec3(matrix[3]) : far);
+    transform.position = *moved;
+  link.to = jointLocalPoint(TransformSystem::calculateModelMatrix(transform), m_navLinkFarEnd ? *moved : far);
 }
 
 void EditorUISystem::drawNavLinks(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
@@ -124,20 +117,20 @@ bool EditorUISystem::renderNavLinkSection(Engine &engine, ComponentManager &comp
   ImGui::DragFloat3("To##navlink", &link.to.x, 0.02f, -100.0f, 100.0f, "%.2f");
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("The far end, in this entity's own space. The near end is the entity's position.");
-  ImGui::BeginDisabled(engine.editing().isTesting());
-  if (ImGui::Checkbox("Edit in viewport##navlink", &m_navLinkEdit) && m_navLinkEdit)
-    m_offsetHandle = OffsetHandle::None;
-  ImGui::EndDisabled();
-  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-    ImGui::SetTooltip(engine.editing().isTesting()
-                          ? "Works while editing: stop the game first"
-                          : "Replaces the entity's gizmo with a move handle on one end; the other end stays.");
+  ImGui::PushID("navLinkHandles");
+  if (viewportEditButton(m_navLinkEdit, engine.editing().isTesting(),
+                         "Replaces the entity's gizmo with a move handle on each end; the other end stays."))
+    editNavLink(!m_navLinkEdit, m_navLinkFarEnd);
+  ImGui::PopID();
   if (m_navLinkEdit && !engine.editing().isTesting()) {
     int end = m_navLinkFarEnd ? 1 : 0;
     ImGui::RadioButton("Start##navlinkend", &end, 0);
     ImGui::SameLine();
     ImGui::RadioButton("End##navlinkend", &end, 1);
     m_navLinkFarEnd = end == 1;
+    ImGui::PushID("navLinkHandles");
+    m_handles.drawSteps(false);
+    ImGui::PopID();
   }
   ImGui::Checkbox("Both ways##navlink", &link.bidirectional);
   ImGui::DragFloat("Radius##navlink", &link.radius, 0.01f, 0.05f, 5.0f, "%.2f");

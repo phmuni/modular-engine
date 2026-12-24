@@ -255,7 +255,8 @@ enemy:setHurtboxEnabled("lowerarm.l", false)           -- behind the shield: the
   `scale` thickens all of them. With every bone off, weapons do not hit the character at all; `removeHurtboxes()` gives it its capsule back.
 - **Editor**: Add Component > **Hurtboxes**, on the character or its model (the one nearer the model wins); without a
   `CharacterController`, on the entity that has the body. The section has the thickness, a
-  tick per bone and the picked bone's Start, Tip and Radius; **Edit in viewport** puts a handle on either end, and **Back to the fit** drops what
+  tick per bone and the picked bone's Start, Tip and Radius; **Edit in viewport** puts handles on its ends, middle and
+  radius and picks a bone by a click on its capsule ([how](editor.md#editing-a-light-an-emitter-or-a-hitbox-in-the-view)), and **Back to the fit** drops what
   was set by hand (`*` in the list). Settings > Debug views > **Show hitboxes** draws them all, in yellow, the ones that are off in gray.
 - **Only sweeps see them** (`Hitbox`, `entity:sweep`): rays, overlap queries and physics contacts still find the capsule or the body, and no
   physics bodies are made. The hitbox must hit characters (`characters`, on by default) for a limb outside the capsule to count.

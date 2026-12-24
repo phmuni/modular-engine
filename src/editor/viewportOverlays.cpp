@@ -224,7 +224,7 @@ void EditorUISystem::drawLightGizmo(SystemManager &systemManager, ComponentManag
   if (glm::length(direction) < 1e-6f)
     return;
   direction = glm::normalize(direction);
-  const float length = light->type == LightType::Spot ? std::clamp(light->range * 0.25f, 1.5f, 6.0f) : 3.0f;
+  const float length = lightArrowLength(*light);
   const glm::vec3 tip = origin + direction * length;
   line(origin, tip, color, 2.0f);
   // The arrow head
@@ -675,14 +675,15 @@ void EditorUISystem::drawHitboxes(SystemManager &systemManager, ComponentManager
     }
   });
 
-  // Hurtboxes, in yellow: the capsules on the bones that weapons hit; one that is off, gray; the picked bone's brighter
+  // Hurtboxes, in yellow: the capsules on the bones that weapons hit; one that is off, gray; the picked bone's, and the
+  // one a click would pick, brighter
   auto &ragdolls = systemManager.getSystem<RagdollSystem>();
   std::vector<RagdollSystem::HurtCapsule> capsules;
   componentManager.forEachComponent<Hurtboxes>([&](Entity entity, Hurtboxes &) {
     if ((only != -1 && entity != only) || !ragdolls.hurtCapsules(entity, capsules, true))
       return;
     for (const RagdollSystem::HurtCapsule &hurt : capsules) {
-      const bool picked = entity == selectedEntity && hurt.bone == m_hurtboxBone;
+      const bool picked = entity == selectedEntity && (hurt.bone == m_hurtboxBone || hurt.bone == m_hurtboxHovered);
       const unsigned color =
           hurt.enabled ? IM_COL32(255, 220, 60, picked ? 255 : 170) : IM_COL32(170, 170, 170, picked ? 220 : 90);
       capsule(hurt.a, hurt.b, hurt.radius, color, picked ? 2.5f : 1.0f);

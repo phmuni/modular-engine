@@ -2,7 +2,7 @@
 // its joint. A translate handle on the anchor (or, for a distance joint, on the target anchor) and a rotate handle that
 // sets the hinge's or slider's axis, or turns a configurable joint's whole frame (its axis and secondary axis
 // together). The values are written as the joint's own, so the constraint is built again the way changing its fields
-// does. Each drag is one undo step (the gizmo's click opens it, see beginEditTracking).
+// does. The dots, the gizmo and the snap are ComponentHandles'. Each drag is one undo step (see beginEditTracking).
 
 #include "editor/editorUISystem.h"
 
@@ -14,12 +14,11 @@
 #include "engine/engine.h"
 #include "systems/app/cameraSystem.h"
 #include "systems/scene/transformSystem.h"
-#include <ImGuizmo.h>
 #include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtc/type_ptr.hpp>
 #include <imgui/imgui_internal.h>
 
 namespace {
+constexpr float kAxisDot = 1.0f; // how far along its axis the dot that picks it is
 
 // The entity a joint is joined to: the lowest one with that name that has a transform, -1 for the world
 Entity jointTargetOf(ComponentManager &componentManager, const Joint &joint) {
@@ -53,59 +52,57 @@ void EditorUISystem::renderJointGizmo(Engine &engine, SystemManager &systemManag
   const bool distance = joint.type == JointType::Distance;
   const bool configurable = joint.type == JointType::Configurable;
   const bool moves = joint.type == JointType::Hinge || joint.type == JointType::Slider || configurable;
-  const JointHandle handle =
+  JointHandle handle =
       (m_jointHandle == JointHandle::TargetAnchor && !distance) || (m_jointHandle == JointHandle::Axis && !moves)
           ? JointHandle::Anchor
           : m_jointHandle;
 
-  // The handle's place in the world, and the matrix it is drawn with
-  glm::mat4 matrix(1.0f);
-  Entity targetEntity = -1;
-  glm::mat4 targetModel(1.0f);
-  if (handle == JointHandle::Anchor) {
-    matrix = glm::translate(glm::mat4(1.0f), glm::vec3(model * glm::vec4(joint.anchor, 1.0f)));
-  } else if (handle == JointHandle::TargetAnchor) {
-    targetEntity = jointTargetOf(componentManager, joint);
-    if (targetEntity != -1) {
-      targetModel = transforms.calculateModelMatrix(componentManager.get<Transform>(targetEntity));
-      matrix = glm::translate(glm::mat4(1.0f), glm::vec3(targetModel * glm::vec4(joint.targetAnchor, 1.0f)));
-    } else {
-      matrix = glm::translate(glm::mat4(1.0f), joint.targetAnchor); // the world
-    }
-  } else {
-    // Directions turn with the entity's rotation alone, as the physics turns them
-    const glm::vec3 origin = glm::vec3(model * glm::vec4(joint.anchor, 1.0f));
-    const glm::mat3 rotation = jointRotation(model);
-    glm::vec3 axis = rotation * joint.axis;
-    axis = glm::length(axis) > 1e-6f ? glm::normalize(axis) : glm::vec3(0.0f, 1.0f, 0.0f);
-    matrix =
-        configurable ? jointFrameHandle(origin, axis, rotation * joint.secondaryAxis) : jointAxisHandle(origin, axis);
+  // Where each handle is in the world. Directions turn with the entity's rotation alone, as the physics turns them
+  const glm::mat3 rotation = jointRotation(model);
+  const glm::vec3 anchor(model * glm::vec4(joint.anchor, 1.0f));
+  const Entity targetEntity = distance ? jointTargetOf(componentManager, joint) : -1;
+  const glm::mat4 targetModel = targetEntity != -1
+                                    ? transforms.calculateModelMatrix(componentManager.get<Transform>(targetEntity))
+                                    : glm::mat4(1.0f); // the world
+  const glm::vec3 targetAnchor(targetModel * glm::vec4(joint.targetAnchor, 1.0f));
+  glm::vec3 axis = rotation * joint.axis;
+  axis = glm::length(axis) > 1e-6f ? glm::normalize(axis) : glm::vec3(0.0f, 1.0f, 0.0f);
+
+  m_handles.begin(toolView(), cameraSystem.getViewMatrix(*camera), cameraSystem.getProjectionMatrix(*camera));
+  std::vector<JointHandle> handles{JointHandle::Anchor};
+  std::vector<ComponentHandles::Point> points{{anchor, "Anchor"}};
+  if (distance) {
+    handles.push_back(JointHandle::TargetAnchor);
+    points.push_back({targetAnchor, "Target anchor"});
   }
+  if (moves) {
+    handles.push_back(JointHandle::Axis);
+    points.push_back({anchor + axis * kAxisDot, configurable ? "Frame" : "Axis", true});
+  }
+  const int active = handle == JointHandle::Anchor ? 0 : 1;
+  if (const int picked = m_handles.points(points, active); picked != active)
+    m_jointHandle = handle = handles[static_cast<size_t>(picked)];
 
-  const glm::mat4 view = cameraSystem.getViewMatrix(*camera);
-  const glm::mat4 projection = cameraSystem.getProjectionMatrix(*camera);
-  m_gizmo.begin(toolView());
-  const glm::mat4 before = matrix;
-  const ImGuizmo::OPERATION operation = handle == JointHandle::Axis ? ImGuizmo::ROTATE : ImGuizmo::TRANSLATE;
-  const float snap[3] = {0.1f, 0.1f, 0.1f};
-  // A frame turns about its own axes (the rings line up with X, Y and Z of the joint); the rest in world axes
-  const ImGuizmo::MODE mode = handle == JointHandle::Axis && configurable ? ImGuizmo::LOCAL : ImGuizmo::WORLD;
-  ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(projection), operation, mode, glm::value_ptr(matrix),
-                       nullptr, m_gizmo.snapping() && operation == ImGuizmo::TRANSLATE ? snap : nullptr);
-  if (matrix == before)
-    return;
-
+  const auto frame = [](const glm::mat3 &axes, const glm::vec3 &at) {
+    glm::mat4 place(axes);
+    place[3] = glm::vec4(at, 1.0f);
+    return place;
+  };
   // The change, back into the joint's own space: the point through the frame it belongs to, the axis through the entity
   Joint &edited = componentManager.get<Joint>(entity);
   if (handle == JointHandle::Anchor) {
-    edited.anchor = jointLocalPoint(model, glm::vec3(matrix[3]));
+    if (const std::optional<glm::vec3> to = m_handles.move(frame(rotation, anchor)))
+      edited.anchor = jointLocalPoint(model, *to);
   } else if (handle == JointHandle::TargetAnchor) {
-    edited.targetAnchor =
-        targetEntity != -1 ? jointLocalPoint(targetModel, glm::vec3(matrix[3])) : glm::vec3(matrix[3]);
+    if (const std::optional<glm::vec3> to = m_handles.move(frame(jointRotation(targetModel), targetAnchor)))
+      edited.targetAnchor = targetEntity != -1 ? jointLocalPoint(targetModel, *to) : *to;
   } else if (configurable) {
-    edited.axis = jointLocalAxis(model, glm::normalize(glm::vec3(matrix[0])));
-    edited.secondaryAxis = jointLocalAxis(model, glm::normalize(glm::vec3(matrix[1])));
-  } else {
-    edited.axis = jointLocalAxis(model, glm::normalize(glm::vec3(matrix[1])));
+    if (const std::optional<glm::mat4> to =
+            m_handles.turnFrame(jointFrameHandle(anchor, axis, rotation * joint.secondaryAxis))) {
+      edited.axis = jointLocalAxis(model, glm::normalize(glm::vec3((*to)[0])));
+      edited.secondaryAxis = jointLocalAxis(model, glm::normalize(glm::vec3((*to)[1])));
+    }
+  } else if (const std::optional<glm::vec3> to = m_handles.turn(jointAxisHandle(anchor, axis))) {
+    edited.axis = jointLocalAxis(model, *to);
   }
 }

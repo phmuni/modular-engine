@@ -138,6 +138,8 @@ void EditorUISystem::registerSettings() {
                                 view.sensitivity > 0.0f ? std::clamp(view.sensitivity, 0.1f, 5.0f) : 0.0f,
                                 view.fov > 0.0f ? std::clamp(view.fov, 20.0f, 120.0f) : 0.0f};
       editor->m_viewSettingsRead = true;
+    } else if (float step = 0.0f, angle = 0.0f; std::sscanf(line, "Handles=%f,%f", &step, &angle) == 2) {
+      editor->m_handles.setSteps(step, angle);
     } else if (std::strncmp(line, "Recent=", 7) == 0 && line[7] != '\0' &&
                editor->m_scenes.recent().size() < sceneFiles::kMaxRecent)
       editor->m_scenes.recent().emplace_back(line + 7); // written newest first
@@ -148,6 +150,7 @@ void EditorUISystem::registerSettings() {
                  editor->m_maximizeOnPlay ? 1 : 0);
     const CameraSystem::ViewSettings &view = editor->m_viewSettings;
     out->appendf("View=%.1f,%.2f,%.2f\n", view.fov, view.speed, view.sensitivity);
+    out->appendf("Handles=%.3f,%.1f\n", editor->m_handles.step(), editor->m_handles.angle());
     for (const std::string &scene : editor->m_scenes.recent())
       out->appendf("Recent=%s\n", scene.c_str());
     out->append("\n");
@@ -478,7 +481,8 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   } else if (navLinkEditActive(engine, componentManager)) {
     drawSelectionBoxes(systemManager, componentManager);
     renderNavLinkGizmo(systemManager, componentManager);
-  } else if (const OffsetHandle handle = offsetHandle(engine); handle != OffsetHandle::None) {
+  } else if (const OffsetHandle handle = offsetHandle(engine);
+             handle != OffsetHandle::None || hurtboxEditActive(engine)) {
     drawSelectionBoxes(systemManager, componentManager);
     renderOffsetGizmo(systemManager, componentManager, handle);
   } else if (m_terrain.sculpting()) {

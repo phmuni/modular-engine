@@ -304,17 +304,14 @@ void EditorUISystem::drawJoint(Engine &engine, Entity entity, Joint &joint) {
     ImGui::SetTooltip("The pivot (or attach point), in this entity's own space: a unit box has its faces at +-0.5.\n"
                       "Scaled with the entity.");
   // Edit in viewport: handles over the scene replace the entity's gizmo (editor/jointEditor.cpp); not while playing
-  ImGui::BeginDisabled(engine.editing().isTesting());
-  if (ImGui::Checkbox("Edit in viewport##joint", &m_jointEdit) && m_jointEdit)
-    m_offsetHandle = OffsetHandle::None;
-  ImGui::EndDisabled();
-  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-    ImGui::SetTooltip(engine.editing().isTesting()
-                          ? "Works while editing: stop the game first"
-                          : "Replaces the entity's gizmo with handles on the joint: a move handle on the\n"
-                            "anchor (or the target anchor, see the picker below) and a rotate handle that\n"
-                            "sets a hinge's or slider's axis, or turns a configurable joint's frame.\n"
-                            "Each drag is one undo step.");
+  ImGui::PushID("jointHandles");
+  if (viewportEditButton(m_jointEdit, engine.editing().isTesting(),
+                         "Replaces the entity's gizmo with handles on the joint: a move handle on the\n"
+                         "anchor (or the target anchor, see the picker below) and a rotate handle that\n"
+                         "sets a hinge's or slider's axis, or turns a configurable joint's frame.\n"
+                         "Each drag is one undo step."))
+    editJoint(!m_jointEdit);
+  ImGui::PopID();
   if (m_jointEdit && !engine.editing().isTesting()) {
     const bool configurable = joint.type == JointType::Configurable;
     const bool moves = joint.type == JointType::Hinge || joint.type == JointType::Slider || configurable;
@@ -337,6 +334,9 @@ void EditorUISystem::drawJoint(Engine &engine, Entity entity, Joint &joint) {
           "Which handle the viewport shows: Anchor (move the pivot), Target anchor (the other end of a\n"
           "distance joint, or the world point when the target is World), Axis (rotate the hinge or slider)\n"
           "or Frame (turn a configurable joint's X, cyan, and Y, magenta, together)");
+    ImGui::PushID("jointHandles");
+    m_handles.drawSteps(moves);
+    ImGui::PopID();
   }
   if (joint.type == JointType::Distance) {
     ImGui::DragFloat3("Target anchor##joint", &joint.targetAnchor.x, 0.02f, -1000.0f, 1000.0f, "%.2f");

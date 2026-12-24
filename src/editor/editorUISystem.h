@@ -6,6 +6,7 @@
 #include "editor/animatorWindow.h"
 #include "editor/assetBrowser.h"
 #include "editor/assetHistory.h"
+#include "editor/componentHandles.h"
 #include "editor/editorView.h"
 #include "editor/frameStats.h"
 #include "editor/imguiRenderer.h"
@@ -24,6 +25,7 @@
 #include "foundation/profiler.h"
 #include "rendering/viewRect.h"
 #include "systems/app/cameraSystem.h"
+#include "systems/physics/hurtboxShapes.h"
 #include "systems/render/materialPreview.h"
 #include <SDL3/SDL.h>
 #include <functional>
@@ -124,6 +126,9 @@ public:
   bool alignsToSurface() const { return m_gizmo.align(); }
   // The gizmo bar's "Solid": moving, turning and resizing stop against other models
   void setGizmoSolid(bool enabled) { m_gizmo.setSolid(enabled); }
+  void setGizmoLocal(bool enabled) { m_gizmo.setLocal(enabled); }
+  void setGizmoSnap(bool enabled) { m_gizmo.setSnap(enabled); }
+  ComponentHandles &componentHandles() { return m_handles; }
   // The Terrain window (View > Terrain; editor/terrainWindow.h) and the brushes of its tabs
   using TerrainTab = TerrainWindow::Tab;
   using Scatter = ScatterTool::Options;
@@ -203,11 +208,22 @@ public:
   // The handles of the selected entity's Nav Link in place of its gizmo ("Edit in viewport"), on its far end or its
   // start
   void editNavLink(bool on, bool farEnd = true) {
+    if (on)
+      stopViewportEdit();
     m_navLinkEdit = on;
     m_navLinkFarEnd = farEnd;
-    if (on)
-      m_offsetHandle = OffsetHandle::None;
   }
+  void editJoint(bool on) { // likewise its Joint's
+    if (on)
+      stopViewportEdit();
+    m_jointEdit = on;
+  }
+  // The entity's own gizmo again, whichever component's handles were in its place
+  void stopViewportEdit() {
+    m_jointEdit = m_navLinkEdit = false;
+    m_offsetHandle = OffsetHandle::None;
+  }
+  bool viewportEditOn() const { return m_jointEdit || m_navLinkEdit || m_offsetHandle != OffsetHandle::None; }
   // The handle on a point or a direction of the selected entity's Light, Particle Emitter, Hitbox or Hurtboxes in place
   // of its gizmo ("Edit in viewport" of their sections; None: the gizmo again)
   void editOffset(OffsetHandle handle);
@@ -217,6 +233,10 @@ public:
                                                OffsetHandle handle);
   void setHurtboxHandle(SystemManager &systemManager, ComponentManager &componentManager, OffsetHandle handle,
                         const glm::vec3 &point);
+  void setHurtboxRadius(SystemManager &systemManager, ComponentManager &componentManager, float radius); // in the world
+  // Whether clicks in the view pick the selected entity's hurtboxes ("Edit in viewport" on, with a bone or none yet)
+  bool hurtboxEditActive(Engine &engine) const;
+  const std::string &hurtboxBone() const { return m_hurtboxBone; }
   OffsetHandle offsetHandle(Engine &engine); // the one over the scene now, None for the entity's gizmo
   // Gives every selected light a mode (Light::mode)
   void setSelectedLightModes(ComponentManager &componentManager, LightMode mode);
@@ -350,6 +370,7 @@ private:
   void renderViewportHint(SystemManager &systemManager);
 
   TransformGizmo m_gizmo{*this};
+  ComponentHandles m_handles{m_gizmo}; // of every "Edit in viewport"
   struct ClickPick {
     Entity root = -1;     // the top of the hierarchy of the model clicked
     Entity selected = -1; // the deepest of the model and its parents that is selected (-1: none)
@@ -412,7 +433,15 @@ private:
   bool m_showSpringBones = false;
   // The Hurtboxes section of the Properties panel (editor/hurtboxEditor.cpp)
   void drawHurtboxes(Engine &engine, Entity entity, struct Hurtboxes &hurtboxes);
-  std::string m_hurtboxBone; // the bone picked in it, by name ("" none)
+  std::string m_hurtboxBone;    // the bone picked in it, by name ("" none)
+  std::string m_hurtboxHovered; // the one under the cursor in the view, which a click picks
+  // The picked bone's: the component, its shape as fitted and its space in the world
+  struct PickedHurtbox {
+    struct Hurtboxes *hurtboxes;
+    HurtboxShape fitted;
+    glm::mat4 frame;
+  };
+  std::optional<PickedHurtbox> pickedHurtbox(SystemManager &systemManager, ComponentManager &componentManager);
   // The Ragdoll section of the Properties panel and the Show ragdolls debug view (editor/ragdollEditor.cpp)
   void drawRagdollSection(Engine &engine, Entity entity);
   void drawRagdolls(SystemManager &systemManager, ComponentManager &componentManager);
@@ -447,6 +476,9 @@ private:
   void renderNavLinkGizmo(SystemManager &systemManager, ComponentManager &componentManager);
   // The same for a light's, an emitter's and a hitbox's own points and directions (editor/offsetEditor.cpp)
   OffsetHandle m_offsetHandle = OffsetHandle::None;
+  // The button of a section that starts and ends its mode: "Edit in viewport", or "Done", lit, while it is on. True
+  // when pressed
+  static bool viewportEditButton(bool on, bool testing, const char *tooltip);
   // The checkbox of a component's section, and which of its handles
   void drawOffsetHandlePicker(Engine &engine, ComponentManager &componentManager, OffsetHandleOwner owner);
   void renderOffsetGizmo(SystemManager &systemManager, ComponentManager &componentManager, OffsetHandle handle);

@@ -221,17 +221,30 @@ once; the `.fbx` stays where it was (keep it: the way back does not exist). One 
 
 ## Editing a light, an emitter or a hitbox in the view
 
-A light, a particle emitter, a hitbox and a character's hurtboxes keep points of their own, apart from the entity's position. **Edit in viewport** in
-their section replaces the entity's gizmo with a handle on one of them, and the entity stays in its place:
+A light, a particle emitter, a hitbox and a character's hurtboxes keep points of their own, apart from the entity's
+position. **Edit in viewport** in their section replaces the entity's gizmo with handles on them, and the entity stays in
+its place. The button then reads **Done**: press it, or `Esc`, for the entity's own gizmo again. One section is edited at
+a time.
 
 | Section | Handles |
 |---|---|
 | Light | Offset (point and spot lights), Direction (spot and directional) |
 | Particle Emitter | Offset, Direction (cone and box shapes), Attract point (with Attract Mode or Distance-Based Color on) |
-| Hitbox | Start and Tip of the blade; its capsule is drawn meanwhile |
-| [Hurtboxes](characters.md#hurtboxes) | Start and Tip of the capsule of the bone picked in the section's list; all of them are drawn meanwhile |
+| Hitbox | Start and Tip of the blade, Center (both together) and Radius; its capsule is drawn meanwhile |
+| [Hurtboxes](characters.md#hurtboxes) | The same four, on the capsule of the bone picked; all the capsules are drawn meanwhile |
 
-Each drag is one undo step, and the snap of the gizmo counts for the ones that move. Not while playing. Selecting another entity turns it off.
+- **Every point is a dot.** The one picked has the gizmo; click another to pick it, or drag it right away. A direction's
+  dot is at the end of its arrow: click it, then turn it with the rings. The section has the same choice.
+- **Radius** is the blue dot on the capsule's side: pull it out to make the capsule thicker.
+- **Hurtboxes:** click a capsule in the view to pick its bone; the one under the cursor is brighter.
+- **Local axes** (the gizmo's option) lines the arrows up with the component: along the blade or the bone, or turned with
+  the light's entity. An emitter's are always the world's, since its offset does not turn with the entity.
+- **Snap** (the gizmo's option, or `Ctrl` held) goes by these handles' own **Snap step** and **Snap angle**, shown in
+  the section: smaller than the ones for whole objects, the same for every component, and kept between sessions. A
+  direction snaps its heading and its pitch.
+
+Joints and Nav Links have the same dots, axes and steps. Each drag is one undo step. Not while playing. Selecting another
+entity turns it off.
 
 A light that should move by itself is easier as an entity of its own: Add Child > Light in the entity's menu, or, for one
 that is already there, **Move to child entity** in the Light section. It lights the same as before, from a child with its

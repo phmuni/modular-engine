@@ -4,6 +4,8 @@
 #include "components/camera.h"
 #include "components/decal.h"
 #include "components/farModel.h"
+#include "components/hitbox.h"
+#include "components/hurtboxes.h"
 #include "components/light.h"
 #include "components/lightPlacement.h"
 #include "components/model.h"
@@ -19,6 +21,7 @@
 #include "systems/app/cameraSystem.h"
 #include "systems/app/inputSystem.h"
 #include "systems/app/stateSystem.h"
+#include "systems/physics/ragdollSystem.h"
 #include "systems/scene/sceneSerializer.h"
 #include "systems/scene/transformSystem.h"
 #include "testing.h"
@@ -29,6 +32,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <imgui/imgui_internal.h>
 #include <memory>
 #include <optional>
@@ -656,6 +660,262 @@ TEST_CASE(docked_editor_light_offset_is_dragged_input) {
     engine.editing().undo();
   });
   steps.step(2, [lampAt]() { CHECK_NEAR(lampAt(), glm::vec3(2, 1.5f, 1), 1e-3f); });
+}
+
+namespace {
+const glm::vec3 kBladeStart(2, -1.0f / 3.0f, 0), kBladeTip(2, 2.0f / 3.0f, 0);
+
+// The pillar (its scale is (1, 3, 1)) with a thick blade beside it, from (2, 0.5, 1) to (2, 3.5, 1) and 0.6 thick in
+// the world, its Tip picked (in this small view the Start is a few pixels from the radius dot)
+Entity bladeScene(Engine &engine, testing::Steps &steps) {
+  const Entity id = pillarScene(engine).pillar.id();
+  Hitbox blade;
+  blade.start = kBladeStart;
+  blade.tip = kBladeTip;
+  blade.radius = 0.2f;
+  engine.getComponentManager().addInPlace<Hitbox>(id, blade);
+  steps.step(2, [&engine, id]() {
+    editorOf(engine).setSelection({id});
+    editorOf(engine).editOffset(OffsetHandle::HitboxTip);
+  });
+  return id;
+}
+} // namespace
+
+// A press on another point's dot picks it and drags it in the same go; the middle's takes the whole blade
+TEST_CASE(docked_editor_dot_is_picked_and_dragged_input) {
+  const Entity id = bladeScene(engine, steps);
+  dragFrom(engine, steps, glm::vec3(2, 2, 1), glm::vec3(3, 2, 2));
+  steps.step(3, [&engine, id]() {
+    CHECK_EQ(editorOf(engine).selectedEntity, id);
+    CHECK(editorOf(engine).offsetHandle(engine) == OffsetHandle::HitboxCenter);
+    const Hitbox &blade = engine.get<Hitbox>(id);
+    CHECK_NEAR(blade.tip - blade.start, kBladeTip - kBladeStart, 1e-3f);
+    CHECK(glm::distance(blade.start, kBladeStart) > 0.5f);
+    const glm::vec3 middle = glm::vec3(TransformSystem::calculateModelMatrix(engine.get<Transform>(id)) *
+                                       glm::vec4((blade.start + blade.tip) * 0.5f, 1.0f));
+    CHECK(glm::distance(screenOf(engine, middle), screenOf(engine, glm::vec3(3, 2, 2))) < 4.0f);
+    CHECK_NEAR(engine.get<Transform>(id).position, glm::vec3(0, 1.5f, 1), 1e-3f);
+    engine.editing().undo();
+  });
+  steps.step(2, [&engine, id]() { CHECK_NEAR(engine.get<Hitbox>(id).start, kBladeStart, 1e-3f); });
+}
+
+// Snap on: whole steps of these handles' own, not of the gizmo for whole objects
+TEST_CASE(docked_editor_handles_snap_by_their_own_step_input) {
+  const Entity id = bladeScene(engine, steps);
+  steps.step(1, [&engine]() {
+    editorOf(engine).setGizmoSnap(true);
+    editorOf(engine).componentHandles().setSteps(0.3f, 15.0f);
+  });
+  const glm::vec3 from(2.0f, 1.25f, 1.0f);
+  const glm::vec3 side = glm::normalize(glm::cross(glm::vec3(0, 1, 0), glm::vec3(0, 7, 7) - from));
+  dragFrom(engine, steps, from + side * 0.6f, from + side * 1.15f);
+  steps.step(3, [&engine, id]() {
+    const float taken = engine.get<Hitbox>(id).radius * 3.0f / 0.3f; // steps, in the world
+    CHECK_NEAR(taken, std::round(taken), 1e-3f);
+    CHECK(taken > 2.5f); // it was at 2
+    editorOf(engine).setGizmoSnap(false);
+    editorOf(engine).componentHandles().setSteps(0.05f, 15.0f);
+  });
+}
+
+// The dot on the capsule's side makes it thicker and nothing else
+TEST_CASE(docked_editor_radius_dot_is_dragged_input) {
+  const Entity id = bladeScene(engine, steps);
+  // A quarter of the way up, across the blade and the view from the camera at (0, 7, 7)
+  const glm::vec3 from(2, 1.25f, 1);
+  const glm::vec3 side = glm::normalize(glm::cross(glm::vec3(0, 1, 0), glm::vec3(0, 7, 7) - from));
+  dragFrom(engine, steps, from + side * 0.6f, from + side * 1.1f);
+  steps.step(3, [&engine, id]() {
+    const Hitbox &blade = engine.get<Hitbox>(id);
+    CHECK_NEAR(blade.radius * 3.0f, 1.1f, 0.15f); // a pixel of this small view is about 0.1
+    CHECK_NEAR(blade.start, kBladeStart, 1e-4f);
+    CHECK_NEAR(blade.tip, kBladeTip, 1e-4f);
+    CHECK_EQ(editorOf(engine).selectedEntity, id);
+    engine.editing().undo();
+  });
+  steps.step(2, [&engine, id]() { CHECK_NEAR(engine.get<Hitbox>(id).radius, 0.2f, 1e-4f); });
+}
+
+namespace {
+void clickAt(testing::Steps &steps, const std::function<glm::vec2()> &at) {
+  steps.step(6, [at]() { mouseEvent(at(), SDL_EVENT_MOUSE_MOTION); });
+  steps.step(3, [at]() { mouseEvent(at(), SDL_EVENT_MOUSE_BUTTON_DOWN); });
+  steps.step(3, [at]() { mouseEvent(at(), SDL_EVENT_MOUSE_BUTTON_UP); });
+}
+
+// The pillar as a directional light along +X, its direction being edited
+Entity sunScene(Engine &engine, testing::Steps &steps) {
+  const Entity id = pillarScene(engine).pillar.id();
+  engine.getComponentManager().addInPlace<Light>(id, Light::directional(glm::vec3(1, 0, 0)));
+  steps.step(2, [&engine, id]() {
+    editorOf(engine).setSelection({id});
+    editorOf(engine).editOffset(OffsetHandle::LightDirection);
+  });
+  return id;
+}
+} // namespace
+
+// The dot of a direction already picked is away from its gizmo: a press on it is still not for what is behind it
+TEST_CASE(docked_editor_picked_direction_dot_keeps_the_selection_input) {
+  const Entity id = sunScene(engine, steps);
+  clickAt(steps, [&engine, id]() {
+    const Light &light = engine.get<Light>(id);
+    const Transform &transform = engine.get<Transform>(id);
+    return screenOf(engine, lightWorldPosition(light, &transform) +
+                                lightWorldDirection(light, &transform) * lightArrowLength(light));
+  });
+  steps.step(2, [&engine, id]() {
+    CHECK_EQ(editorOf(engine).selectedEntity, id);
+    CHECK(editorOf(engine).offsetHandle(engine) == OffsetHandle::LightDirection);
+    CHECK_NEAR(engine.get<Light>(id).direction, glm::vec3(1, 0, 0), 1e-6f);
+  });
+}
+
+// A direction turned with Snap on lands on whole steps, and gets past the first
+TEST_CASE(docked_editor_direction_is_turned_in_steps_input) {
+  const Entity id = sunScene(engine, steps);
+  const auto at = std::make_shared<glm::vec2>(0.0f);
+  const auto found = std::make_shared<bool>(false);
+  const auto center = [&engine, id]() { return screenOf(engine, engine.get<Transform>(id).position); };
+  steps.step(1, [&engine]() { editorOf(engine).setGizmoSnap(true); });
+  for (int reach = 4; reach < 48; ++reach) // out from the middle to the first ring
+    steps.step(2, [at, found, center, reach]() {
+      *found = *found || (reach > 5 && ImGuizmo::IsOver());
+      if (!*found) {
+        *at = center() + glm::vec2(0.0f, -static_cast<float>(reach));
+        mouseEvent(*at, SDL_EVENT_MOUSE_MOTION);
+      }
+    });
+  steps.step(2, [at, found]() {
+    CHECK(*found);
+    mouseEvent(*at, SDL_EVENT_MOUSE_BUTTON_DOWN);
+  });
+  for (int part = 1; part <= 6; ++part)
+    steps.step(2, [at, center, part]() {
+      const float angle = glm::radians(12.0f * static_cast<float>(part));
+      const glm::vec2 arm = *at - center();
+      mouseEvent(center() + glm::vec2(arm.x * std::cos(angle) - arm.y * std::sin(angle),
+                                      arm.x * std::sin(angle) + arm.y * std::cos(angle)),
+                 SDL_EVENT_MOUSE_MOTION);
+    });
+  steps.step(3, [center]() { mouseEvent(center(), SDL_EVENT_MOUSE_BUTTON_UP); });
+  steps.step(2, [&engine, id]() {
+    const glm::vec3 now = glm::normalize(engine.get<Light>(id).direction);
+    CHECK(glm::degrees(std::acos(glm::clamp(now.x, -1.0f, 1.0f))) > 20.0f);
+    CHECK_NEAR(snappedDirection(now, 15.0f), now, 1e-3f);
+    CHECK_EQ(editorOf(engine).selectedEntity, id);
+    editorOf(engine).setGizmoSnap(false);
+  });
+}
+
+// A press that does not move the mouse only picks: with Snap on it would round the radius
+TEST_CASE(docked_editor_click_on_the_radius_dot_changes_nothing_input) {
+  const Entity id = bladeScene(engine, steps);
+  steps.step(1, [&engine]() {
+    editorOf(engine).setGizmoSnap(true);
+    editorOf(engine).componentHandles().setSteps(0.25f, 15.0f); // 0.6 is not on a step
+  });
+  const glm::vec3 from(2.0f, 1.25f, 1.0f);
+  const glm::vec3 dot = from + glm::normalize(glm::cross(glm::vec3(0, 1, 0), glm::vec3(0, 7, 7) - from)) * 0.6f;
+  clickAt(steps, [&engine, dot]() { return screenOf(engine, dot); });
+  steps.step(2, [&engine, id]() {
+    CHECK_NEAR(engine.get<Hitbox>(id).radius, 0.2f, 1e-7f);
+    CHECK_EQ(editorOf(engine).selectedEntity, id);
+    editorOf(engine).setGizmoSnap(false);
+    editorOf(engine).componentHandles().setSteps(0.05f, 15.0f);
+  });
+}
+
+TEST_CASE(docked_editor_handle_steps_are_kept_with_the_settings) {
+  pillarScene(engine);
+  steps.step(3, [&engine]() {
+    ComponentHandles &handles = editorOf(engine).componentHandles();
+    handles.setSteps(0.125f, 7.5f);
+    const std::string saved = ImGui::SaveIniSettingsToMemory();
+    handles.setSteps(1.0f, 45.0f);
+    ImGui::LoadIniSettingsFromMemory(saved.c_str(), saved.size());
+    CHECK_NEAR(handles.step(), 0.125f, 1e-4f);
+    CHECK_NEAR(handles.angle(), 7.5f, 1e-4f);
+    handles.setSteps(0.05f, 15.0f);
+  });
+}
+
+namespace {
+// A knight twice its size with thicker hurtboxes, which are being edited (no bone picked yet)
+Entity knightScene(Engine &engine, testing::Steps &steps) {
+  pillarScene(engine);
+  GameEntity body = engine.create("Knight", Desc().at(3, 1.9f, 1).character());
+  GameEntity model = engine.create("Knight Model", Desc("models/knight/knight.glb").at(3, 0.1f, 1).size(1.6f));
+  model.setParent(body);
+  model.setAnimator("../tests/fixtures/animators/footik_none.json");
+  body.setHurtboxes();
+  const Entity id = body.id();
+  engine.get<Hurtboxes>(id).scale = 1.5f;
+  steps.step(5, [&engine, id]() {
+    editorOf(engine).setSelection({id});
+    editorOf(engine).editOffset(OffsetHandle::HurtboxStart);
+  });
+  return id;
+}
+
+RagdollSystem::HurtCapsule hurtboxOf(Engine &engine, Entity id, const std::string &bone) {
+  std::vector<RagdollSystem::HurtCapsule> capsules;
+  engine.getSystemManager().getSystem<RagdollSystem>().hurtCapsules(id, capsules);
+  for (const RagdollSystem::HurtCapsule &capsule : capsules)
+    if (capsule.bone == bone)
+      return capsule;
+  CHECK(false);
+  return {};
+}
+} // namespace
+
+// With "Edit in viewport" on, a click on a bone's capsule picks that bone, the first one included; one on a dot picks
+// the dot. Neither changes the capsule
+TEST_CASE(docked_editor_click_picks_a_hurtbox_input) {
+  const Entity id = knightScene(engine, steps);
+  const auto middle = [&engine, id]() {
+    const RagdollSystem::HurtCapsule head = hurtboxOf(engine, id, "head");
+    return screenOf(engine, (head.a + head.b) * 0.5f);
+  };
+  steps.step(2, [&engine]() { CHECK(editorOf(engine).offsetHandle(engine) == OffsetHandle::None); });
+  clickAt(steps, middle);
+  steps.step(2, [&engine, id]() {
+    CHECK_EQ(editorOf(engine).selectedEntity, id);
+    CHECK_EQ(editorOf(engine).hurtboxBone(), std::string("head"));
+    CHECK(editorOf(engine).offsetHandle(engine) == OffsetHandle::HurtboxStart);
+    CHECK(engine.get<Hurtboxes>(id).bones.empty()); // picked, not changed
+  });
+  clickAt(steps, middle);
+  steps.step(2, [&engine, id]() {
+    CHECK_EQ(editorOf(engine).selectedEntity, id);
+    CHECK(engine.get<Hurtboxes>(id).bones.empty());
+  });
+}
+
+// What the drags write, through the bone's space, the model's size and the thickness of all: what the world shows
+TEST_CASE(hurtbox_center_and_radius_are_set_in_the_world) {
+  const Entity id = knightScene(engine, steps);
+  steps.step(2, [&engine, id]() {
+    EditorUISystem &editor = editorOf(engine);
+    ComponentManager &components = engine.getComponentManager();
+    SystemManager &systems = engine.getSystemManager();
+    editor.pickHurtboxBone("head");
+    const RagdollSystem::HurtCapsule before = hurtboxOf(engine, id, "head");
+    const std::optional<glm::mat4> place = editor.hurtboxHandleMatrix(systems, components, OffsetHandle::HurtboxCenter);
+    CHECK(place.has_value());
+    if (!place)
+      return;
+    CHECK_NEAR(glm::vec3((*place)[3]), (before.a + before.b) * 0.5f, 1e-4f);
+    const glm::vec3 moved(0.2f, -0.1f, 0.3f);
+    editor.setHurtboxHandle(systems, components, OffsetHandle::HurtboxCenter, glm::vec3((*place)[3]) + moved);
+    editor.setHurtboxRadius(systems, components, 0.42f);
+    const RagdollSystem::HurtCapsule after = hurtboxOf(engine, id, "head");
+    CHECK_NEAR(after.a, before.a + moved, 1e-3f);
+    CHECK_NEAR(after.b, before.b + moved, 1e-3f);
+    CHECK_NEAR(after.radius, 0.42f, 1e-3f);
+  });
 }
 
 TEST_CASE(docked_editor_body_drag_top_grab_holds_the_spot_in_the_air_input) {

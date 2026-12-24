@@ -438,7 +438,7 @@ TEST_CASE(hurtbox_section_turns_a_bone_off_and_edits_its_capsule) {
   });
   steps.step(3, []() {
     testing::widgets::press("PropertiesScroll",
-                            {"offsetHandles", static_cast<int>(OffsetHandleOwner::Hurtbox), "Edit in viewport"});
+                            {"offsetHandles", static_cast<int>(OffsetHandleOwner::Hurtbox), "###editInViewport"});
   });
   steps.step(3, [&editor, &engine]() {
     CHECK(editor.offsetHandle(engine) == OffsetHandle::HurtboxStart);

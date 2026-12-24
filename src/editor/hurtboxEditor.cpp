@@ -4,11 +4,11 @@
 #include "editor/editorUISystem.h"
 
 #include "components/hurtboxes.h"
+#include "editor/jointHandles.h"
 #include "engine/engine.h"
 #include "systems/physics/ragdollSystem.h"
 #include <algorithm>
 #include <cmath>
-#include <glm/gtc/matrix_transform.hpp>
 
 namespace {
 const HurtboxShape *shapeNamed(const std::vector<HurtboxShape> &shapes, const std::string &bone) {
@@ -50,6 +50,8 @@ void EditorUISystem::drawHurtboxes(Engine &engine, Entity entity, Hurtboxes &hur
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("How thick all of them are, against their fit to the mesh");
 
+  drawOffsetHandlePicker(engine, engine.getComponentManager(), OffsetHandleOwner::Hurtbox);
+
   // A tick per bone, indented by how far down the skeleton it is; clicking a name shows its capsule's numbers
   ImGui::BeginChild("##hurtboxBones",
                     ImVec2(0, std::min(200.0f, 26.0f * static_cast<float>(shapes.size())) * m_uiScale),
@@ -73,11 +75,10 @@ void EditorUISystem::drawHurtboxes(Engine &engine, Entity entity, Hurtboxes &hur
 
   const HurtboxShape *fitted = shapeNamed(shapes, m_hurtboxBone);
   if (!fitted) {
-    ImGui::TextDisabled("Select a bone to edit its capsule");
+    ImGui::TextDisabled("Select a bone to edit its capsule (or click it in the view, with Edit in viewport)");
     return;
   }
   ImGui::SeparatorText(fitted->name.c_str());
-  drawOffsetHandlePicker(engine, engine.getComponentManager(), OffsetHandleOwner::Hurtbox);
   const HurtboxShape now = withSettings(*fitted, hurtboxes);
   glm::vec3 start = now.start, tip = now.tip;
   float radius = now.radius / std::max(hurtboxes.scale, 0.01f);
@@ -100,32 +101,54 @@ void EditorUISystem::drawHurtboxes(Engine &engine, Entity entity, Hurtboxes &hur
   ImGui::TextDisabled("All drawn by Settings > Debug views > Show hitboxes");
 }
 
-std::optional<glm::mat4> EditorUISystem::hurtboxHandleMatrix(SystemManager &systemManager,
-                                                             ComponentManager &componentManager, OffsetHandle handle) {
-  const Hurtboxes *hurtboxes = componentManager.tryGet<Hurtboxes>(selectedEntity);
+std::optional<EditorUISystem::PickedHurtbox> EditorUISystem::pickedHurtbox(SystemManager &systemManager,
+                                                                           ComponentManager &componentManager) {
+  Hurtboxes *hurtboxes = componentManager.tryGet<Hurtboxes>(selectedEntity);
   auto &ragdolls = systemManager.getSystem<RagdollSystem>();
   const std::optional<glm::mat4> frame =
       hurtboxes ? ragdolls.hurtboxFrame(selectedEntity, m_hurtboxBone) : std::optional<glm::mat4>{};
   if (!frame)
     return std::nullopt;
   const std::vector<HurtboxShape> shapes = ragdolls.hurtboxShapesOf(selectedEntity);
-  const HurtboxShape now = withSettings(*shapeNamed(shapes, m_hurtboxBone), *hurtboxes);
-  const glm::vec3 &end = handle == OffsetHandle::HurtboxStart ? now.start : now.tip;
-  return glm::translate(glm::mat4(1.0f), glm::vec3(*frame * glm::vec4(end, 1.0f)));
+  return PickedHurtbox{hurtboxes, *shapeNamed(shapes, m_hurtboxBone), *frame};
+}
+
+std::optional<glm::mat4> EditorUISystem::hurtboxHandleMatrix(SystemManager &systemManager,
+                                                             ComponentManager &componentManager, OffsetHandle handle) {
+  const std::optional<PickedHurtbox> picked = pickedHurtbox(systemManager, componentManager);
+  if (!picked)
+    return std::nullopt;
+  const HurtboxShape now = withSettings(picked->fitted, *picked->hurtboxes);
+  const glm::vec3 end = handle == OffsetHandle::HurtboxStart ? now.start
+                        : handle == OffsetHandle::HurtboxTip ? now.tip
+                                                             : (now.start + now.tip) * 0.5f;
+  const glm::vec3 along = glm::length(now.tip - now.start) > 1e-5f ? now.tip - now.start : now.axis;
+  return jointAxisHandle(glm::vec3(picked->frame * glm::vec4(end, 1.0f)),
+                         glm::normalize(glm::mat3(picked->frame) * along));
 }
 
 void EditorUISystem::setHurtboxHandle(SystemManager &systemManager, ComponentManager &componentManager,
                                       OffsetHandle handle, const glm::vec3 &point) {
-  Hurtboxes *hurtboxes = componentManager.tryGet<Hurtboxes>(selectedEntity);
-  auto &ragdolls = systemManager.getSystem<RagdollSystem>();
-  const std::optional<glm::mat4> frame =
-      hurtboxes ? ragdolls.hurtboxFrame(selectedEntity, m_hurtboxBone) : std::optional<glm::mat4>{};
-  if (!frame)
+  const std::optional<PickedHurtbox> picked = pickedHurtbox(systemManager, componentManager);
+  if (!picked)
     return;
-  const glm::vec3 local(glm::inverse(*frame) * glm::vec4(point, 1.0f));
+  const glm::vec3 local(glm::inverse(picked->frame) * glm::vec4(point, 1.0f));
   if (!std::isfinite(local.x) || !std::isfinite(local.y) || !std::isfinite(local.z))
     return;
-  const std::vector<HurtboxShape> shapes = ragdolls.hurtboxShapesOf(selectedEntity);
-  HurtboxBone &own = setByHand(*hurtboxes, *shapeNamed(shapes, m_hurtboxBone));
-  (handle == OffsetHandle::HurtboxStart ? own.start : own.tip) = local;
+  HurtboxBone &own = setByHand(*picked->hurtboxes, picked->fitted);
+  if (handle == OffsetHandle::HurtboxCenter) {
+    const glm::vec3 moved = local - (own.start + own.tip) * 0.5f;
+    own.start += moved;
+    own.tip += moved;
+  } else {
+    (handle == OffsetHandle::HurtboxStart ? own.start : own.tip) = local;
+  }
+}
+
+void EditorUISystem::setHurtboxRadius(SystemManager &systemManager, ComponentManager &componentManager, float radius) {
+  const std::optional<PickedHurtbox> picked = pickedHurtbox(systemManager, componentManager);
+  const float scale =
+      picked ? glm::length(glm::vec3(picked->frame[0])) * std::max(picked->hurtboxes->scale, 0.01f) : 0.0f;
+  if (scale > 0.0f && std::isfinite(radius / scale))
+    setByHand(*picked->hurtboxes, picked->fitted).radius = std::max(radius / scale, 1e-4f);
 }

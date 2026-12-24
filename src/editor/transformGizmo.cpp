@@ -111,10 +111,10 @@ void TransformGizmo::begin(const EditorView &view) {
   ImGuizmo::Enable(view.forEditor);
 }
 
-bool TransformGizmo::hovered() const { return (m_shown && ImGuizmo::IsOver()) || m_resizeHovered; }
+bool TransformGizmo::hovered() const { return (m_shown && ImGuizmo::IsOver()) || m_resizeHovered || m_claimed; }
 
 bool TransformGizmo::takesPress() const {
-  return (m_shown && (ImGuizmo::IsOver() || ImGuizmo::IsUsing())) || m_resizeHovered || resizing();
+  return (m_shown && (ImGuizmo::IsOver() || ImGuizmo::IsUsing())) || m_resizeHovered || m_claimed || resizing();
 }
 
 void TransformGizmo::letGo() {

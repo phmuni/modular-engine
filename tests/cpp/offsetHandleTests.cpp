@@ -3,11 +3,14 @@
 // docked_editor_light_offset_is_dragged_input.
 
 #include "components/hitbox.h"
+#include "components/joint.h"
 #include "components/light.h"
 #include "components/lightPlacement.h"
+#include "components/navLink.h"
 #include "components/particleEmitter.h"
 #include "components/transform.h"
 #include "describe.h"
+#include "editor/componentHandles.h"
 #include "editor/editorUISystem.h"
 #include "editor/jointHandles.h"
 #include "editor/offsetHandles.h"
@@ -118,6 +121,66 @@ TEST_CASE(offset_handles_are_the_ones_the_component_uses) {
   CHECK_NEAR(components.get<Hitbox>(id).tip, tip, 1e-6f);
 }
 
+// The middle of a blade takes both ends with it, and the handles' own axes follow the blade
+TEST_CASE(offset_handle_of_the_middle_moves_the_whole_blade) {
+  GameEntity entity = turnedEntity(engine);
+  const Entity id = entity.id();
+  ComponentManager &components = engine.getComponentManager();
+  components.addInPlace<Hitbox>(id);
+  const Hitbox before = components.get<Hitbox>(id);
+  const auto at = [&](OffsetHandle handle) { return *offsetHandleMatrix(components, id, handle); };
+  const glm::vec3 start(at(OffsetHandle::HitboxStart)[3]), tip(at(OffsetHandle::HitboxTip)[3]);
+  CHECK_NEAR(glm::vec3(at(OffsetHandle::HitboxCenter)[3]), (start + tip) * 0.5f, 1e-4f);
+  for (const OffsetHandle handle : offsetHandlesOf(components, id, OffsetHandleOwner::Hitbox))
+    CHECK_NEAR(glm::vec3(at(handle)[1]), glm::normalize(tip - start), 1e-4f);
+
+  const glm::vec3 moved(0.5f, -1.0f, 2.0f);
+  CHECK(setOffsetHandle(components, id, OffsetHandle::HitboxCenter,
+                        glm::translate(glm::mat4(1.0f), (start + tip) * 0.5f + moved)));
+  CHECK_NEAR(glm::vec3(at(OffsetHandle::HitboxStart)[3]), start + moved, 1e-4f);
+  CHECK_NEAR(glm::vec3(at(OffsetHandle::HitboxTip)[3]), tip + moved, 1e-4f);
+  CHECK_NEAR(components.get<Hitbox>(id).tip - components.get<Hitbox>(id).start, before.tip - before.start, 1e-4f);
+}
+
+TEST_CASE(handle_directions_snap_to_whole_steps) {
+  const glm::vec3 near45 = glm::normalize(glm::vec3(0.68f, 0.03f, 0.73f));
+  CHECK_NEAR(snappedDirection(near45, 15.0f), glm::normalize(glm::vec3(1, 0, 1)), 1e-4f);
+  CHECK_NEAR(snappedDirection(glm::vec3(0.02f, -5.0f, 0.03f), 15.0f), glm::vec3(0, -1, 0), 1e-4f);
+  CHECK_NEAR(snappedDirection(glm::vec3(0, -1, 0), 7.0f), glm::vec3(0, -1, 0), 0.02f); // 90 is no multiple of 7
+  CHECK_NEAR(snappedDirection(near45, 0.0f), near45, 1e-6f);                           // no step: as it is
+  CHECK_NEAR(snappedDirection(glm::vec3(0.0f), 15.0f), glm::vec3(0.0f), 1e-6f);
+}
+
+TEST_CASE(handle_ray_hits_a_capsule) {
+  const glm::vec3 a(0, 0, 0), b(0, 2, 0), ahead(0, 0, -1);
+  const auto hit = [&](const glm::vec3 &from, const glm::vec3 &along) {
+    return rayHitsCapsule(from, along, a, b, 0.5f);
+  };
+  CHECK_NEAR(hit(glm::vec3(0, 1, 5), ahead).value_or(-1.0f), 4.5f, 1e-4f);               // the side
+  CHECK_NEAR(hit(glm::vec3(0, 2.3f, 5), ahead).value_or(-1.0f), 4.6f, 1e-4f);            // the round end
+  CHECK_NEAR(hit(glm::vec3(0, 5, 0), glm::vec3(0, -1, 0)).value_or(-1.0f), 2.5f, 1e-4f); // along the axis
+  CHECK_NEAR(hit(glm::vec3(0.1f, 1, 0), ahead).value_or(-1.0f), 0.0f, 1e-6f);            // from inside
+  CHECK(!hit(glm::vec3(0, 2.6f, 5), ahead));
+  CHECK(!hit(glm::vec3(0.6f, 1, 5), ahead));
+  CHECK(!hit(glm::vec3(0, 1, -5), ahead));                                                        // behind
+  CHECK_NEAR(rayHitsCapsule(glm::vec3(0, 0, 5), ahead, a, a, 0.5f).value_or(-1.0f), 4.5f, 1e-4f); // a ball
+}
+
+// The steps stay usable whatever a settings file has
+TEST_CASE(handle_steps_are_kept_in_range) {
+  ComponentHandles &handles = engine.getSystemManager().getSystem<EditorUISystem>().componentHandles();
+  const float step = handles.step(), angle = handles.angle();
+  handles.setSteps(0.02f, 5.0f);
+  CHECK_NEAR(handles.step(), 0.02f, 1e-6f);
+  CHECK_NEAR(handles.angle(), 5.0f, 1e-6f);
+  handles.setSteps(0.0f, -3.0f);
+  CHECK(handles.step() > 0.0f && handles.angle() > 0.0f);
+  handles.setSteps(std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity());
+  CHECK_NEAR(handles.step(), 0.05f, 1e-6f);
+  CHECK_NEAR(handles.angle(), 15.0f, 1e-6f);
+  handles.setSteps(step, angle);
+}
+
 // The light goes to a child in the same place and along the same direction, which can then move by itself
 TEST_CASE(light_moves_to_a_child_and_back) {
   GameEntity entity = turnedEntity(engine);
@@ -189,6 +252,11 @@ TEST_CASE(offset_handles_give_way_to_the_others) {
   CHECK(editor.offsetHandle(engine) == OffsetHandle::LightOffset);
   editor.editNavLink(true);
   CHECK(editor.offsetHandle(engine) == OffsetHandle::None);
+  CHECK(editor.viewportEditOn());
+  editor.editJoint(true);
+  editor.editNavLink(true);
+  editor.editNavLink(false);
+  CHECK(!editor.viewportEditOn()); // the joint's went off as the link's came on
   editor.editOffset(OffsetHandle::LightOffset);
   editor.selectOnly(otherId);
   CHECK(editor.offsetHandle(engine) == OffsetHandle::None);
@@ -196,7 +264,48 @@ TEST_CASE(offset_handles_give_way_to_the_others) {
   CHECK(editor.offsetHandle(engine) == OffsetHandle::None); // not on again by coming back
 }
 
-// The section's own widgets: the checkbox, and the button, which selects the child
+// The same button in each section, in a mode of its own: "Done" ends it, and so does Escape
+TEST_CASE(viewport_edit_buttons_start_and_end_the_mode) {
+  GameEntity entity = engine.create("Holder", Desc("box").at(0, 1, 0));
+  const Entity id = entity.id();
+  ComponentManager &components = engine.getComponentManager();
+  components.addInPlace<Joint>(id);
+  components.addInPlace<NavLink>(id);
+  components.addInPlace<ParticleEmitter>(id);
+  components.addInPlace<Hitbox>(id);
+  engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
+  engine.time().setPaused(true);
+  EditorUISystem &editor = engine.getSystemManager().getSystem<EditorUISystem>();
+  steps.step(3, [&editor, id]() { editor.selectOnly(id); });
+  const testing::widgets::Path joint{"jointHandles", "###editInViewport"}, link{"navLinkHandles", "###editInViewport"},
+      emitter{"offsetHandles", static_cast<int>(OffsetHandleOwner::Emitter), "###editInViewport"},
+      hitbox{"offsetHandles", static_cast<int>(OffsetHandleOwner::Hitbox), "###editInViewport"};
+  for (const testing::widgets::Path &button : {joint, link, emitter, hitbox}) {
+    steps.step(3, [&editor, button]() {
+      CHECK(!editor.viewportEditOn());
+      testing::widgets::press("PropertiesScroll", button);
+    });
+    steps.step(3, [&editor, button]() {
+      CHECK(editor.viewportEditOn());
+      testing::widgets::press("PropertiesScroll", button);
+    });
+  }
+  // From one section straight to another
+  steps.step(3, [link]() { testing::widgets::press("PropertiesScroll", link); });
+  steps.step(3, [hitbox]() { testing::widgets::press("PropertiesScroll", hitbox); });
+  const auto escape = [](bool down) { ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, down); };
+  steps.step(3, [&editor, &engine, escape]() {
+    CHECK(editor.offsetHandle(engine) == OffsetHandle::HitboxStart);
+    escape(true);
+  });
+  steps.step(3, [&editor, id, escape]() {
+    CHECK(!editor.viewportEditOn());
+    CHECK_EQ(editor.selectedEntity, id);
+    escape(false);
+  });
+}
+
+// The section's own widgets: the button that edits, and the one that makes the child, which it selects
 TEST_CASE(light_section_edits_in_the_viewport_and_moves_to_a_child) {
   GameEntity entity = engine.create("Lantern", Desc("box").at(0, 1, 0));
   engine.getComponentManager().addInPlace<Light>(entity.id(),
@@ -209,7 +318,7 @@ TEST_CASE(light_section_edits_in_the_viewport_and_moves_to_a_child) {
   steps.step(3, [&editor, id]() { editor.selectOnly(id); });
   steps.step(3, [&editor, &engine]() {
     CHECK(editor.offsetHandle(engine) == OffsetHandle::None);
-    testing::widgets::press("PropertiesScroll", {"offsetHandles", 0, "Edit in viewport"});
+    testing::widgets::press("PropertiesScroll", {"offsetHandles", 0, "###editInViewport"});
   });
   steps.step(3, [&editor, &engine]() {
     CHECK(editor.offsetHandle(engine) == OffsetHandle::LightOffset);

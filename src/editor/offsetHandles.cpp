@@ -21,6 +21,10 @@ glm::mat4 along(const glm::vec3 &origin, const glm::vec3 &direction) {
 bool finite(const glm::vec3 &v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
 } // namespace
 
+float lightArrowLength(const Light &light) {
+  return light.type == LightType::Spot ? std::clamp(light.range * 0.25f, 1.5f, 6.0f) : 3.0f;
+}
+
 OffsetHandleOwner offsetHandleOwner(OffsetHandle handle) {
   switch (handle) {
   case OffsetHandle::EmitterOffset:
@@ -29,9 +33,11 @@ OffsetHandleOwner offsetHandleOwner(OffsetHandle handle) {
     return OffsetHandleOwner::Emitter;
   case OffsetHandle::HitboxStart:
   case OffsetHandle::HitboxTip:
+  case OffsetHandle::HitboxCenter:
     return OffsetHandleOwner::Hitbox;
   case OffsetHandle::HurtboxStart:
   case OffsetHandle::HurtboxTip:
+  case OffsetHandle::HurtboxCenter:
     return OffsetHandleOwner::Hurtbox;
   default:
     return OffsetHandleOwner::Light;
@@ -54,6 +60,9 @@ const char *offsetHandleName(OffsetHandle handle) {
   case OffsetHandle::HitboxTip:
   case OffsetHandle::HurtboxTip:
     return "Tip";
+  case OffsetHandle::HitboxCenter:
+  case OffsetHandle::HurtboxCenter:
+    return "Center";
   default:
     return "";
   }
@@ -77,11 +86,13 @@ std::vector<OffsetHandle> offsetHandlesOf(ComponentManager &components, Entity e
     return {OffsetHandle::LightOffset, OffsetHandle::LightDirection};
   }
   if (owner == OffsetHandleOwner::Hitbox)
-    return components.has<Hitbox>(entity) ? std::vector{OffsetHandle::HitboxStart, OffsetHandle::HitboxTip}
-                                          : std::vector<OffsetHandle>{};
+    return components.has<Hitbox>(entity)
+               ? std::vector{OffsetHandle::HitboxStart, OffsetHandle::HitboxTip, OffsetHandle::HitboxCenter}
+               : std::vector<OffsetHandle>{};
   if (owner == OffsetHandleOwner::Hurtbox)
-    return components.has<Hurtboxes>(entity) ? std::vector{OffsetHandle::HurtboxStart, OffsetHandle::HurtboxTip}
-                                             : std::vector<OffsetHandle>{};
+    return components.has<Hurtboxes>(entity)
+               ? std::vector{OffsetHandle::HurtboxStart, OffsetHandle::HurtboxTip, OffsetHandle::HurtboxCenter}
+               : std::vector<OffsetHandle>{};
   const ParticleEmitter *emitter = components.tryGet<ParticleEmitter>(entity);
   if (!emitter)
     return {};
@@ -104,7 +115,9 @@ std::optional<glm::mat4> offsetHandleMatrix(ComponentManager &components, Entity
   case OffsetHandleOwner::Light: {
     const Light &light = components.get<Light>(entity);
     const glm::vec3 origin = lightWorldPosition(light, &transform);
-    return handle == OffsetHandle::LightOffset ? at(origin) : along(origin, lightWorldDirection(light, &transform));
+    glm::mat4 own(jointRotation(modelMatrixOf(transform)));
+    own[3] = glm::vec4(origin, 1.0f);
+    return handle == OffsetHandle::LightOffset ? own : along(origin, lightWorldDirection(light, &transform));
   }
   case OffsetHandleOwner::Emitter: {
     // The simulation neither turns nor scales them with the entity (see ParticleSystem)
@@ -117,8 +130,12 @@ std::optional<glm::mat4> offsetHandleMatrix(ComponentManager &components, Entity
   }
   default: {
     const Hitbox &hitbox = components.get<Hitbox>(entity);
-    const glm::vec3 &end = handle == OffsetHandle::HitboxStart ? hitbox.start : hitbox.tip;
-    return at(glm::vec3(modelMatrixOf(transform) * glm::vec4(end, 1.0f)));
+    const glm::mat4 model = modelMatrixOf(transform);
+    const glm::vec3 start(model * glm::vec4(hitbox.start, 1.0f)), tip(model * glm::vec4(hitbox.tip, 1.0f));
+    return along(handle == OffsetHandle::HitboxStart ? start
+                 : handle == OffsetHandle::HitboxTip ? tip
+                                                     : (start + tip) * 0.5f,
+                 tip - start);
   }
   }
 }
@@ -169,7 +186,13 @@ bool setOffsetHandle(ComponentManager &components, Entity entity, OffsetHandle h
     break;
   default: {
     Hitbox &hitbox = components.get<Hitbox>(entity);
-    (handle == OffsetHandle::HitboxStart ? hitbox.start : hitbox.tip) = value;
+    if (handle == OffsetHandle::HitboxCenter) {
+      const glm::vec3 moved = value - (hitbox.start + hitbox.tip) * 0.5f;
+      hitbox.start += moved;
+      hitbox.tip += moved;
+    } else {
+      (handle == OffsetHandle::HitboxStart ? hitbox.start : hitbox.tip) = value;
+    }
     hitbox.hasPrevious = false; // the next sweep starts from the new blade, not from the old one to it
   }
   }

@@ -18,9 +18,11 @@ enum class OffsetHandle {
   EmitterAttractPoint,
   HitboxStart,
   HitboxTip,
-  // On a bone, in the pose: the editor places these two (editor/hurtboxEditor.cpp), not offsetHandleMatrix
+  HitboxCenter, // both ends together
+  // On a bone, in the pose: the editor places these (editor/hurtboxEditor.cpp), not offsetHandleMatrix
   HurtboxStart,
-  HurtboxTip
+  HurtboxTip,
+  HurtboxCenter
 };
 
 enum class OffsetHandleOwner { Light, Emitter, Hitbox, Hurtbox };
@@ -34,7 +36,12 @@ bool offsetHandleTurns(OffsetHandle handle); // a direction: a rotate handle, wi
 // a Transform.
 std::vector<OffsetHandle> offsetHandlesOf(ComponentManager &components, Entity entity, OffsetHandleOwner owner);
 
-// The matrix the handle is drawn with; nothing when offsetHandlesOf does not have it
+// How long a light's arrow is drawn: the dot of its direction is at the end of it
+float lightArrowLength(const struct Light &light);
+constexpr float kEmitterArrowLength = 1.5f;
+
+// The matrix the handle is drawn with, its axes the component's own (a blade's Y is along it); nothing when
+// offsetHandlesOf does not have it
 std::optional<glm::mat4> offsetHandleMatrix(ComponentManager &components, Entity entity, OffsetHandle handle);
 // Writes where the handle was dragged to in the component's own terms. False, with nothing changed, when they cannot
 // say it (an entity scaled to zero).

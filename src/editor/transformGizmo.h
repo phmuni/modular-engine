@@ -22,15 +22,20 @@ public:
 
   Operation operation() const { return m_operation; }
   void setOperation(Operation operation) { m_operation = operation; }
-  void drawControls();   // in the Properties panel
-  bool snapping() const; // the Snap option, or Ctrl held
+  void drawControls();                   // in the Properties panel
+  bool snapping() const;                 // the Snap option, or Ctrl held
+  bool local() const { return m_local; } // the Local axes option
+  void setLocal(bool local) { m_local = local; }
+  void setSnap(bool snap) { m_snap = snap; }
   // Moving, turning and resizing stop against other models
   void setSolid(bool enabled) { m_solid = enabled; }
   bool align() const { return m_align; }
   void setAlign(bool enabled) { m_align = enabled; }
 
   // Once a frame, before any gizmo is drawn
-  void newFrame() { m_shown = false; }
+  void newFrame() { m_shown = m_claimed = false; }
+  // A handle drawn beside the gizmo (ComponentHandles) is under the cursor: a press there is not for what is behind it
+  void claimPress() { m_claimed = true; }
   // Makes the ImGuizmo calls that follow draw in the view, taking the mouse only while its clicks are the editor's
   void begin(const EditorView &view);
   // The selection's gizmo: move (W), rotate (E), scale (R) or resize (T), in world or local axes. It acts on one entity
@@ -127,5 +132,6 @@ private:
     float applied = 0.0f;            // how far the face has moved so far (world units, outward)
     glm::vec3 low{0.0f}, high{0.0f}; // the box resized (its models, hierarchyBounds) when the drag began
   } m_resize;
+  bool m_claimed = false;       // see claimPress
   bool m_resizeHovered = false; // the cursor is on a handle this frame (a click there drags, not selects)
 };
