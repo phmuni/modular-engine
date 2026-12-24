@@ -2,6 +2,7 @@
 // selection of an entity the game destroyed. Each must be refused or shrugged off, the engine going on.
 
 #include "components/camera.h"
+#include "components/characterController.h"
 #include "components/light.h"
 #include "components/lightPlacement.h"
 #include "components/model.h"
@@ -17,6 +18,7 @@
 #include "foundation/config.h"
 #include "foundation/fileCache.h"
 #include "foundation/jsonFile.h"
+#include "foundation/logger.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/textureUploader.h"
 #include "systems/app/cameraSystem.h"
@@ -652,6 +654,83 @@ TEST_CASE(physics_survives_a_nan_time_step) {
   GameEntity box = engine.create("Box", Desc("box").at(0, 5, 0).body(BodyType::Dynamic));
   steps.step(1, [&engine]() { engine.getSystemManager().getSystem<PhysicsSystem>().update(NAN); });
   steps.step(30, [box]() { CHECK(box.position().y < 4.9f); }); // still falling
+}
+
+// Ignored, with one warning per entity and kind, whether or not the body exists yet: a NaN would spread to all it
+// touches
+TEST_CASE(physics_ignores_values_that_are_not_finite_and_warns_once) {
+  const glm::vec3 bad[] = {glm::vec3(NAN, 0, 0), glm::vec3(0, INFINITY, 0), glm::vec3(0, 0, -INFINITY)};
+  auto spoil = [bad](GameEntity box) {
+    for (const glm::vec3 &value : bad) {
+      box.setVelocity(value);
+      box.setAngularVelocity(value);
+      box.impulse(value);
+      box.force(value);
+      box.torque(value);
+      box.angularImpulse(value);
+      box.impulseAt(value, glm::vec3(0));
+      box.impulseAt(glm::vec3(1), value);
+      box.forceAt(value, glm::vec3(0));
+      box.forceAt(glm::vec3(1), value);
+    }
+  };
+  auto warnings = [](uint64_t after, const std::string &text) {
+    size_t count = 0;
+    for (const Logger::Line &line : Logger::recent(after, Logger::Level::Warn))
+      count += line.text.find("[Physics] Ignored a") != std::string::npos && line.text.find(text) != std::string::npos;
+    return count;
+  };
+  engine.physics().setGravity(glm::vec3(0));
+  GameEntity box = engine.create("Spoiled", Desc("box").at(0, 5, 0).body(BodyType::Dynamic));
+  GameEntity neighbour = engine.create("Neighbour", Desc("box").at(3, 5, 0).body(BodyType::Dynamic));
+  const uint64_t start = Logger::lastSequence();
+  box.setVelocity(glm::vec3(0, 0, 2)); // the body does not exist yet
+  spoil(box);
+  CHECK_EQ(warnings(start, "'Spoiled'"), 8u); // six kinds and the two points
+  steps.step(10, [&engine, box, spoil, warnings, start]() {
+    CHECK_NEAR(box.velocity(), glm::vec3(0, 0, 2), 0.05f); // the good velocity stayed
+    CHECK_NEAR(box.angularVelocity(), glm::vec3(0), 1e-3f);
+    spoil(box);
+    engine.physics().setGravity(glm::vec3(0, NAN, 0));
+    engine.physics().setGravity(glm::vec3(0, INFINITY, 0));
+    CHECK_EQ(engine.physics().gravity(), glm::vec3(0));
+    CHECK_EQ(warnings(start, "'Spoiled'"), 8u); // no more than before
+    CHECK_EQ(warnings(start, "gravity"), 1u);
+  });
+  steps.step(10, [box, neighbour]() mutable {
+    CHECK(finite(box.position()) && box.position().z > 0.1f);
+    CHECK_NEAR(box.velocity(), glm::vec3(0, 0, 2), 0.05f);
+    CHECK_NEAR(box.position().x, 0.0f, 1e-3f);
+    CHECK_NEAR(neighbour.position(), glm::vec3(3, 5, 0), 1e-3f);
+    box.impulse(glm::vec3(0, 50, 0)); // a good one still works
+  });
+  steps.step(5, [box]() { CHECK(box.velocity().y > 0.0f); });
+}
+
+TEST_CASE(character_with_values_that_are_not_finite_stands_still_and_recovers) {
+  engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(20, 1, 20).body(BodyType::Static));
+  GameEntity hero = engine.create("Hero", Desc().at(0, 1, 0).character());
+  steps.step(60, [&engine, hero]() {
+    auto &controller = engine.get<CharacterController>(hero.id());
+    CHECK(controller.onGround);
+    controller.move = glm::vec3(NAN, 0, INFINITY);
+    controller.jump = INFINITY;
+    controller.gravityScale = NAN;
+  });
+  const uint64_t start = Logger::lastSequence();
+  steps.step(10, [&engine, hero, start]() {
+    size_t warnings = 0; // for the move, the jump and the gravity scale, over ten frames
+    for (const Logger::Line &line : Logger::recent(start, Logger::Level::Warn))
+      warnings += line.text.find("[Physics] Ignored a") != std::string::npos;
+    CHECK_EQ(warnings, 3u);
+    CHECK(finite(hero.position()));
+    CHECK_NEAR(hero.position().x, 0.0f, 0.01f);
+    CHECK(hero.position().y < 1.5f);
+    auto &controller = engine.get<CharacterController>(hero.id());
+    controller.gravityScale = 1.0f;
+    controller.move = glm::vec3(3, 0, 0);
+  });
+  steps.step(30, [hero]() { CHECK(hero.position().x > 0.5f); });
 }
 
 TEST_CASE(nan_numbers_from_a_script_are_refused_or_ignored) {

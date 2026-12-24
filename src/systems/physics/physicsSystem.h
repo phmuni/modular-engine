@@ -99,7 +99,8 @@ public:
   glm::vec3 getGravity() const;
   void setGravity(const glm::vec3 &gravity);
 
-  // Dynamic bodies (no effect on others, or before the body exists: at the latest one update after the component)
+  // Dynamic bodies (no effect on others, or before the body exists: at the latest one update after the component). A
+  // NaN or infinite value is ignored, with a warning in the log: one per entity and kind of value.
   glm::vec3 getLinearVelocity(Entity entity) const;
   void setLinearVelocity(Entity entity, const glm::vec3 &velocity);
   glm::vec3 getAngularVelocity(Entity entity) const;

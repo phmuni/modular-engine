@@ -125,6 +125,20 @@ TEST_CASE(ragdoll_falls_comes_to_rest_and_the_skeleton_follows_the_bodies) {
   });
 }
 
+TEST_CASE(ragdoll_ignores_an_impulse_that_is_not_finite) {
+  makeFloor(engine);
+  Knight k = makeKnight(engine, "K", 0, 1.0f);
+  steps.step(20, [&engine, k]() mutable {
+    engine.get<CharacterController>(k.body.id()).velocity = glm::vec3(NAN, 0, 0); // what the pieces would start with
+    CHECK(k.model.ragdoll(true));
+    const int id = ragdolls(engine).physicsId(k.model.id());
+    physics(engine).ragdollImpulse(id, glm::vec3(NAN, 0, 0), glm::vec3(0, 1, 0));
+    physics(engine).ragdollImpulse(id, glm::vec3(0, 0, 50), glm::vec3(0, INFINITY, 0));
+  });
+  steps.step(20,
+             [&engine, k]() { CHECK(physics(engine).ragdollSane(ragdolls(engine).physicsId(k.model.id()), 100.0f)); });
+}
+
 TEST_CASE(ragdoll_an_impulse_pushes_it_the_way_it_points) {
   makeFloor(engine);
   Knight pushed = makeKnight(engine, "Pushed", 0, 1.0f);

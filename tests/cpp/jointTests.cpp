@@ -6,6 +6,7 @@
 #include "describe.h"
 #include "editor/editorUISystem.h"
 #include "engine/engine.h"
+#include "foundation/logger.h"
 #include "systems/app/stateSystem.h"
 #include "systems/scene/sceneSerializer.h"
 #include "testing.h"
@@ -104,6 +105,34 @@ TEST_CASE(joint_hinge_limits_stop_the_motor) {
   steps.step(0, [wall]() mutable { wall.setJointMotorSpeed(-90.0f); });
   steps.seconds(2.5f, [wall]() mutable { CHECK_NEAR(wall.jointAngle(), -30.0f, 2.0f); });
   steps.seconds(1.0f, [wall]() mutable { CHECK(wall.jointAngle() >= -32.0f); });
+}
+
+// A motor steered by a script that divided by zero keeps going as it was, and says so once
+TEST_CASE(joint_motor_ignores_numbers_that_are_not_finite) {
+  engine.physics().setGravity(glm::vec3(0));
+  GameEntity wall = makeWall(engine);
+  const uint64_t start = Logger::lastSequence();
+  auto before = std::make_shared<float>(0.0f);
+  steps.step(20, [&engine, wall, before]() mutable {
+    *before = wall.jointAngle();
+    Joint &joint = jointOf(engine, wall);
+    joint.motorSpeed = joint.motorTarget = joint.springFrequency = joint.springDamping = NAN;
+    joint.maxMotorForce = NAN;
+  });
+  steps.step(20, [&engine, wall, before, start]() mutable {
+    CHECK(wall.jointAngle() > *before + 10.0f); // 60 degrees per second, as before
+    CHECK_NEAR(wall.angularVelocity().y, 60.0f, 3.0f);
+    size_t warnings = 0;
+    for (const Logger::Line &line : Logger::recent(start, Logger::Level::Warn))
+      warnings += line.text.find("[Physics] Ignored a") != std::string::npos;
+    CHECK_EQ(warnings, 5u);
+    Joint &joint = jointOf(engine, wall);
+    joint.motorSpeed = -60.0f;
+    joint.motorTarget = 0.0f;
+    joint.springFrequency = joint.springDamping = 0.0f;
+    joint.maxMotorForce = INFINITY; // no limit: allowed
+  });
+  steps.step(30, [wall]() { CHECK_NEAR(wall.angularVelocity().y, -60.0f, 3.0f); });
 }
 
 TEST_CASE(joint_position_motor_and_spring_door) {

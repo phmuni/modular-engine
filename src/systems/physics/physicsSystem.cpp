@@ -62,6 +62,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
@@ -335,6 +336,7 @@ private:
 JPH::Vec3 toJolt(const glm::vec3 &v) { return JPH::Vec3(v.x, v.y, v.z); }
 glm::vec3 toGlm(const JPH::Vec3 &v) { return glm::vec3(v.GetX(), v.GetY(), v.GetZ()); }
 JPH::Quat toJolt(const glm::quat &q) { return JPH::Quat(q.x, q.y, q.z, q.w); }
+bool isFinite(const glm::vec3 &v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
 glm::quat toGlm(const JPH::Quat &q) { return glm::quat(q.GetW(), q.GetX(), q.GetY(), q.GetZ()); }
 
 // The same order as TransformSystem::calculateModelMatrix: Y, then X, then Z
@@ -575,6 +577,20 @@ struct PhysicsSystem::Impl {
           system->GetBodyInterface().ActivateBody(each.id);
     });
   }
+
+  // Whether the physics can take what game code asked for: one NaN would spread to every body it touches. What it
+  // cannot is ignored, and said once per entity and kind (`what`, a literal): a script may well ask for it every frame.
+  bool usable(Entity entity, const char *what, const glm::vec3 &value) {
+    if (isFinite(value))
+      return true;
+    if (refused[entity].insert(what).second) {
+      const Name *name = componentManager.tryGet<Name>(entity);
+      LOG_W("[Physics] Ignored a %s that is not finite (%g, %g, %g) on '%s' (entity %d)", what, value.x, value.y,
+            value.z, name ? name->name.c_str() : "", entity);
+    }
+    return false;
+  }
+  std::unordered_map<Entity, std::unordered_set<std::string>> refused; // what `usable` has already warned about
 
   // Velocity and impulse set on an entity whose body Jolt does not have yet (created this frame): applied when
   // sync builds it. Empty almost always, so it costs nothing per frame.
@@ -1191,6 +1207,26 @@ struct PhysicsSystem::Impl {
     return {toGlm(JPH::Vec3(position)), toGlm(rotation), record.scale};
   }
 
+  // The joint with each motor and spring number the physics cannot take replaced by the last good one (`last`), or
+  // nothing when all are fine, as they almost always are. An infinite force is fine: a motor without a limit.
+  std::optional<Joint> withUsableMotor(Entity owner, const Joint &joint, const Joint &last) {
+    if (std::isfinite(joint.motorSpeed) && std::isfinite(joint.motorTarget) && !std::isnan(joint.maxMotorForce) &&
+        std::isfinite(joint.springFrequency) && std::isfinite(joint.springDamping))
+      return std::nullopt;
+    Joint good = joint;
+    if (!usable(owner, "motor speed", glm::vec3(joint.motorSpeed)))
+      good.motorSpeed = last.motorSpeed;
+    if (!usable(owner, "motor target", glm::vec3(joint.motorTarget)))
+      good.motorTarget = last.motorTarget;
+    if (std::isnan(joint.maxMotorForce) && !usable(owner, "motor force", glm::vec3(joint.maxMotorForce)))
+      good.maxMotorForce = last.maxMotorForce;
+    if (!usable(owner, "spring frequency", glm::vec3(joint.springFrequency)))
+      good.springFrequency = last.springFrequency;
+    if (!usable(owner, "spring damping", glm::vec3(joint.springDamping)))
+      good.springDamping = last.springDamping;
+    return good;
+  }
+
   // Pushes the motor, spring and force limit onto the live constraint, and wakes the bodies when it changes (a sleeping
   // body would not feel a motor that was just switched on)
   void applyJointMotor(Entity owner, JointRecord &record, const Joint &joint, bool wake) {
@@ -1473,10 +1509,12 @@ struct PhysicsSystem::Impl {
         ++it;
       }
     }
-    componentManager.forEachComponent<Joint>([&](Entity owner, Joint &joint) {
+    componentManager.forEachComponent<Joint>([&](Entity owner, Joint &asked) {
       if (!componentManager.has<Transform>(owner))
         return;
       JointRecord &record = joints[owner];
+      const std::optional<Joint> repaired = withUsableMotor(owner, asked, record.built);
+      const Joint &joint = repaired ? *repaired : asked;
       if (record.broken) {
         if (record.built == joint)
           return;              // stays apart
@@ -1529,18 +1567,22 @@ struct PhysicsSystem::Impl {
       // vertical speed. Gravity pulls either way, and it goes where the game asks horizontally.
       JPH::Vec3 velocity =
           onGround ? character.GetGroundVelocity() : JPH::Vec3(0.0f, character.GetLinearVelocity().GetY(), 0.0f);
-      if (onGround && controller.jump > 0.0f)
+      if (onGround && usable(entity, "jump", glm::vec3(controller.jump)) && controller.jump > 0.0f)
         velocity += JPH::Vec3(0.0f, controller.jump, 0.0f);
       controller.jump = 0.0f;
-      velocity += gravity * controller.gravityScale * stepTime;
-      velocity += JPH::Vec3(controller.move.x, 0.0f, controller.move.z);
+      const float gravityScale =
+          usable(entity, "gravity scale", glm::vec3(controller.gravityScale)) ? controller.gravityScale : 1.0f;
+      velocity += gravity * gravityScale * stepTime;
+      const glm::vec3 move(controller.move.x, 0.0f, controller.move.z);
+      if (usable(entity, "move", move))
+        velocity += toJolt(move);
       character.SetLinearVelocity(velocity);
 
       JPH::CharacterVirtual::ExtendedUpdateSettings update;
       update.mWalkStairsStepUp = JPH::Vec3(0.0f, controller.stepHeight, 0.0f);
       // A ragdoll is not ground or a wall to it: it walks through the bodies lying there (as in the souls games), and
       // its inner body, which moves with it, shoves the pieces it meets out of the way
-      character.ExtendedUpdate(stepTime, gravity * controller.gravityScale, update,
+      character.ExtendedUpdate(stepTime, gravity * gravityScale, update,
                                system->GetDefaultBroadPhaseLayerFilter(objectLayer),
                                system->GetDefaultLayerFilter(objectLayer), notRagdoll, {}, *tempAllocator);
     }
@@ -1675,6 +1717,7 @@ void PhysicsSystem::reset() {
   m_impl->accumulator = 0.0f;
   m_impl->frameForces.clear();
   m_impl->stepForces.clear();
+  m_impl->refused.clear();
   m_impl->contacts.clear();
   m_impl->contactEnds.clear();
   m_impl->jointBreaks.clear();
@@ -1682,7 +1725,12 @@ void PhysicsSystem::reset() {
 }
 
 glm::vec3 PhysicsSystem::getGravity() const { return toGlm(m_impl->system->GetGravity()); }
-void PhysicsSystem::setGravity(const glm::vec3 &gravity) { m_impl->system->SetGravity(toJolt(gravity)); }
+void PhysicsSystem::setGravity(const glm::vec3 &gravity) {
+  if (isFinite(gravity))
+    m_impl->system->SetGravity(toJolt(gravity));
+  else if (m_impl->refused[-1].insert("gravity").second) // no entity's
+    LOG_W("[Physics] Ignored a gravity that is not finite (%g, %g, %g)", gravity.x, gravity.y, gravity.z);
+}
 
 glm::vec3 PhysicsSystem::getLinearVelocity(Entity entity) const {
   if (const auto *record = m_impl->dynamicBody(entity))
@@ -1692,6 +1740,8 @@ glm::vec3 PhysicsSystem::getLinearVelocity(Entity entity) const {
 }
 
 void PhysicsSystem::setLinearVelocity(Entity entity, const glm::vec3 &velocity) {
+  if (!m_impl->usable(entity, "velocity", velocity))
+    return;
   if (const auto *record = m_impl->dynamicBody(entity)) {
     m_impl->system->GetBodyInterface().SetLinearVelocity(record->id, toJolt(velocity));
   } else if (auto *pending = m_impl->pendingFor(entity)) {
@@ -1717,6 +1767,8 @@ void PhysicsSystem::stopCharacter(Entity entity) {
 }
 
 void PhysicsSystem::setAngularVelocity(Entity entity, const glm::vec3 &velocity) {
+  if (!m_impl->usable(entity, "angular velocity", velocity))
+    return;
   if (const auto *record = m_impl->dynamicBody(entity))
     m_impl->system->GetBodyInterface().SetAngularVelocity(record->id, toJolt(velocity));
   else if (auto *pending = m_impl->pendingFor(entity)) {
@@ -1726,6 +1778,8 @@ void PhysicsSystem::setAngularVelocity(Entity entity, const glm::vec3 &velocity)
 }
 
 void PhysicsSystem::addImpulse(Entity entity, const glm::vec3 &impulse) {
+  if (!m_impl->usable(entity, "impulse", impulse))
+    return;
   if (const auto *record = m_impl->dynamicBody(entity))
     m_impl->system->GetBodyInterface().AddImpulse(record->id, toJolt(impulse));
   else if (auto *pending = m_impl->pendingFor(entity))
@@ -1733,14 +1787,20 @@ void PhysicsSystem::addImpulse(Entity entity, const glm::vec3 &impulse) {
 }
 
 void PhysicsSystem::addForce(Entity entity, const glm::vec3 &force) {
+  if (!m_impl->usable(entity, "force", force))
+    return;
   m_impl->addForce(entity, Impl::Force::Kind::Center, force);
 }
 
 void PhysicsSystem::addTorque(Entity entity, const glm::vec3 &torque) {
+  if (!m_impl->usable(entity, "torque", torque))
+    return;
   m_impl->addForce(entity, Impl::Force::Kind::Torque, torque);
 }
 
 void PhysicsSystem::addAngularImpulse(Entity entity, const glm::vec3 &impulse) {
+  if (!m_impl->usable(entity, "angular impulse", impulse))
+    return;
   if (const auto *record = m_impl->dynamicBody(entity))
     m_impl->system->GetBodyInterface().AddAngularImpulse(record->id, toJolt(impulse));
   else if (auto *pending = m_impl->pendingFor(entity))
@@ -1748,6 +1808,8 @@ void PhysicsSystem::addAngularImpulse(Entity entity, const glm::vec3 &impulse) {
 }
 
 void PhysicsSystem::addImpulseAt(Entity entity, const glm::vec3 &impulse, const glm::vec3 &worldPoint) {
+  if (!m_impl->usable(entity, "impulse", impulse) || !m_impl->usable(entity, "impulse's point", worldPoint))
+    return;
   if (const auto *record = m_impl->dynamicBody(entity)) {
     JPH::BodyInterface &bodyInterface = m_impl->system->GetBodyInterface();
     bodyInterface.AddImpulse(record->id, toJolt(impulse),
@@ -1757,6 +1819,8 @@ void PhysicsSystem::addImpulseAt(Entity entity, const glm::vec3 &impulse, const 
 }
 
 void PhysicsSystem::addForceAt(Entity entity, const glm::vec3 &force, const glm::vec3 &worldPoint) {
+  if (!m_impl->usable(entity, "force", force) || !m_impl->usable(entity, "force's point", worldPoint))
+    return;
   m_impl->addForce(entity, Impl::Force::Kind::AtPoint, force, m_impl->offsetOf(entity, worldPoint));
 }
 
@@ -2174,6 +2238,7 @@ int PhysicsSystem::createRagdoll(Entity owner, const std::vector<RagdollBody> &b
   record.owner = owner;
   record.specs = bodies;
   const JPH::ObjectLayer layer = Layers::objectLayer(impl.layers.resolve("ragdoll"), true);
+  const bool carries = impl.usable(owner, "ragdoll velocity", velocity);
 
   // Which pieces collide with each other: all but a piece and the one it hangs from, two hanging from the same one (the
   // thighs at the hips, the arms and the head at the chest), and two that start deep in each other (more than half
@@ -2233,7 +2298,8 @@ int PhysicsSystem::createRagdoll(Entity owner, const std::vector<RagdollBody> &b
     if (id.IsInvalid())
       return fail();
     record.ids.push_back(id);
-    bodyInterface.SetLinearVelocity(id, toJolt(velocity));
+    if (carries)
+      bodyInterface.SetLinearVelocity(id, toJolt(velocity));
   }
 
   record.constraints.resize(bodies.size());
@@ -2345,8 +2411,11 @@ void PhysicsSystem::ragdollImpulse(int id, const glm::vec3 &impulse, const glm::
   const auto it = m_impl->ragdolls.find(id);
   if (it == m_impl->ragdolls.end() || it->second.ids.empty())
     return;
-  JPH::BodyInterface &bodyInterface = m_impl->system->GetBodyInterface();
   const Impl::RagdollRecord &record = it->second;
+  if (!m_impl->usable(record.owner, "ragdoll impulse", impulse) ||
+      !m_impl->usable(record.owner, "ragdoll impulse's point", point))
+    return;
+  JPH::BodyInterface &bodyInterface = m_impl->system->GetBodyInterface();
   float total = 0.0f;
   size_t nearest = 0;
   float nearestDistance = 1e30f;

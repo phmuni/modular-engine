@@ -42,6 +42,10 @@ auto hitAnything = engine.physics().raycast(origin, direction, 50.0f, options);
 std::vector<Entity> near = engine.physics().overlapSphere(center, 2.0f, options);  // also overlapBox(center, half, degrees)
 ```
 
+A force, impulse, velocity, gravity or character `move` that is NaN or infinite (a division by zero in a script) is ignored,
+and the log says which entity it was for, once per entity and kind of value. A character's `gravityScale` counts as 1 then,
+and a joint's motor and spring keep the last good number.
+
 A contact starts once per pair of bodies, however many parts of their shapes touch, and ends when the last part lets go
 (`onContactEnd(self, other)` in a Lua script, `forEachContactEnd` in C++). Bodies that rest long enough fall asleep, and
 that is not the end of a contact; a body that is destroyed (or rebuilt) while touching ends without a report.
