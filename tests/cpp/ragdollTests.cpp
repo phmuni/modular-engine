@@ -280,3 +280,24 @@ TEST_CASE(ragdoll_a_character_walks_through_it_and_shoves_the_pieces) {
     CHECK(physics(engine).ragdollSane(ragdolls(engine).physicsId(k.model.id()), 1000.0f));
   });
 }
+
+// What the ragdoll was made from may be gone when it is asked to stand up, in the frame it went
+TEST_CASE(ragdoll_ends_without_the_character_it_had) {
+  makeFloor(engine);
+  Knight plain = makeKnight(engine, "Plain", 0.0f), orphan = makeKnight(engine, "Orphan", 5.0f);
+  steps.step(5, [plain, orphan]() mutable {
+    CHECK(plain.model.ragdoll(true));
+    CHECK(orphan.model.ragdoll(true));
+  });
+  steps.step(20, [&engine, plain, orphan]() mutable {
+    engine.removeComponent<CharacterController>(plain.body.id());
+    plain.model.ragdoll(false);
+    orphan.model.setParent(GameEntity());
+    orphan.body.destroy();
+    orphan.model.ragdoll(false);
+  });
+  steps.step(5, [plain, orphan] {
+    CHECK(!plain.model.isRagdoll());
+    CHECK(!orphan.model.isRagdoll());
+  });
+}

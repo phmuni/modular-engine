@@ -389,7 +389,8 @@ void RagdollSystem::turnOff(Entity model, const RagdollOptions &options) {
     return;
   Ragdoll &ragdoll = it->second;
   std::vector<glm::mat4> frames;
-  if (!m_physics.ragdollFrames(ragdoll.physics, frames)) { // the bodies are gone already
+  if (!m_physics.ragdollFrames(ragdoll.physics, frames) || !m_components.has<Transform>(ragdoll.followed) ||
+      !m_components.has<Transform>(model)) { // the bodies are gone already, or who would stand up
     drop(model, true);
     return;
   }
@@ -428,10 +429,8 @@ void RagdollSystem::turnOff(Entity model, const RagdollOptions &options) {
     followed.rotation.y += glm::degrees(yawOf(heading) - yawOf(modelFront));
   // Standing: a character's origin is the middle of its capsule; a model alone has its feet at its origin
   float lift = 0.0f;
-  if (ragdoll.character >= 0) {
-    const CharacterController &controller = m_components.get<CharacterController>(ragdoll.character);
-    lift = characterCapsule(controller, followed.scale).height * 0.5f + 0.05f;
-  }
+  if (const CharacterController *controller = m_components.tryGet<CharacterController>(ragdoll.character))
+    lift = characterCapsule(*controller, followed.scale).height * 0.5f + 0.05f;
   followed.position = glm::vec3(hips.x, groundY + lift, hips.z);
 
   // The new model matrix, which is not there until the transforms update: the character's, and the links down to it
