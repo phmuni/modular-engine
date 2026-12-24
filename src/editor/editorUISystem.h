@@ -10,6 +10,7 @@
 #include "editor/frameStats.h"
 #include "editor/imguiRenderer.h"
 #include "editor/materialFiles.h"
+#include "editor/offsetHandles.h"
 #include "editor/prefabTools.h"
 #include "editor/profilerPanel.h"
 #include "editor/sceneDialogs.h"
@@ -203,7 +204,13 @@ public:
   void editNavLink(bool on, bool farEnd = true) {
     m_navLinkEdit = on;
     m_navLinkFarEnd = farEnd;
+    if (on)
+      m_offsetHandle = OffsetHandle::None;
   }
+  // The handle on a point or a direction of the selected entity's Light, Particle Emitter or Hitbox in place of its
+  // gizmo ("Edit in viewport" of their sections; None: the gizmo again)
+  void editOffset(OffsetHandle handle);
+  OffsetHandle offsetHandle(Engine &engine); // the one over the scene now, None for the entity's gizmo
   // Gives every selected light a mode (Light::mode)
   void setSelectedLightModes(ComponentManager &componentManager, LightMode mode);
   void selectOnly(Entity entity);
@@ -380,7 +387,7 @@ private:
   void drawOcclusionBuffer(SystemManager &systemManager);
   void drawAgents(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   // Each Hitbox's capsule, and the volume its last sweep covered while a swing is active (Settings: Show hitboxes)
-  void drawHitboxes(SystemManager &systemManager, ComponentManager &componentManager);
+  void drawHitboxes(SystemManager &systemManager, ComponentManager &componentManager, Entity only = -1);
   // Listener-to-sound rays and wall hit markers for spatial audio voices (Settings: Show audio occlusion)
   void drawAudioOcclusion(SystemManager &systemManager, ComponentManager &componentManager);
   // Every ReverbZone's sphere, or only the one on `only` (the selection) when it is not -1
@@ -421,6 +428,11 @@ private:
   bool m_navLinkFarEnd = true;
   bool navLinkEditActive(Engine &engine, ComponentManager &componentManager);
   void renderNavLinkGizmo(SystemManager &systemManager, ComponentManager &componentManager);
+  // The same for a light's, an emitter's and a hitbox's own points and directions (editor/offsetEditor.cpp)
+  OffsetHandle m_offsetHandle = OffsetHandle::None;
+  // The checkbox of a component's section, and which of its handles
+  void drawOffsetHandlePicker(Engine &engine, ComponentManager &componentManager, OffsetHandleOwner owner);
+  void renderOffsetGizmo(SystemManager &systemManager, ComponentManager &componentManager, OffsetHandle handle);
   // Every NavLink, or only the one on `only` (the selection) when it is not -1
   void drawNavLinks(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager, Entity only);
   bool renderNavLinkSection(Engine &engine, ComponentManager &componentManager); // true when it removed the component
@@ -493,6 +505,7 @@ private:
                               SDL_Window *window);
   void drawTransform(ComponentManager &componentManager);
   void drawLight(Engine &engine, Entity entity, Light &light);
+  Entity m_lightToChild = -1; // "Move to child entity" was pressed: done once its section is drawn
   void drawAnimator(Engine &engine, Entity entity, struct Animator &animator);
 
   // --- Assets (editor/editorAssets.cpp; linked prefabs are in editor/prefabTools.h)
@@ -528,7 +541,7 @@ private:
 
   bool renderCameraInspector(Entity entity, SystemManager &systemManager, ComponentManager &componentManager,
                              ResourceSystem &resourceSystem, SDL_Window *window);
-  bool renderParticleInspector(Entity entity, ComponentManager &componentManager);
+  bool renderParticleInspector(Engine &engine, Entity entity, ComponentManager &componentManager);
   struct ModelInspector; // modelInspector.cpp
   void drawModelFile(const std::string &file);
   bool renderModelInspector(Engine &engine, Entity entity, ComponentManager &componentManager,

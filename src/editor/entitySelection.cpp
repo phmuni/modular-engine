@@ -143,6 +143,7 @@ void EditorUISystem::setSelection(std::vector<Entity> entities) {
   selectedEntity = m_selection.empty() ? -1 : m_selection.back();
   if (selectedEntity != previous) {
     m_navLinkEdit = false;
+    m_offsetHandle = OffsetHandle::None;
     m_jointEdit = false; // the joint handles are for the entity they were turned on for, not the next one with a Joint
     // A face being resized belongs to the entity that was selected: let go, or the edit's undo step never closes
     m_gizmo.letGo();

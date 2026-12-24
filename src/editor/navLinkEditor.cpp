@@ -127,7 +127,8 @@ bool EditorUISystem::renderNavLinkSection(Engine &engine, ComponentManager &comp
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("The far end, in this entity's own space. The near end is the entity's position.");
   ImGui::BeginDisabled(engine.editing().isTesting());
-  ImGui::Checkbox("Edit in viewport##navlink", &m_navLinkEdit);
+  if (ImGui::Checkbox("Edit in viewport##navlink", &m_navLinkEdit) && m_navLinkEdit)
+    m_offsetHandle = OffsetHandle::None;
   ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
     ImGui::SetTooltip(engine.editing().isTesting()

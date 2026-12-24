@@ -305,7 +305,8 @@ void EditorUISystem::drawJoint(Engine &engine, Entity entity, Joint &joint) {
                       "Scaled with the entity.");
   // Edit in viewport: handles over the scene replace the entity's gizmo (editor/jointEditor.cpp); not while playing
   ImGui::BeginDisabled(engine.editing().isTesting());
-  ImGui::Checkbox("Edit in viewport##joint", &m_jointEdit);
+  if (ImGui::Checkbox("Edit in viewport##joint", &m_jointEdit) && m_jointEdit)
+    m_offsetHandle = OffsetHandle::None;
   ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
     ImGui::SetTooltip(engine.editing().isTesting()
@@ -538,7 +539,7 @@ bool EditorUISystem::renderCameraInspector(Entity entity, SystemManager &systemM
 }
 
 // Returns true if the component was removed (caller should set earlyOut).
-bool EditorUISystem::renderParticleInspector(Entity entity, ComponentManager &componentManager) {
+bool EditorUISystem::renderParticleInspector(Engine &engine, Entity entity, ComponentManager &componentManager) {
   if (!ImGui::CollapsingHeader("Particle Emitter", ImGuiTreeNodeFlags_DefaultOpen))
     return false;
 
@@ -590,6 +591,7 @@ bool EditorUISystem::renderParticleInspector(Entity entity, ComponentManager &co
   }
 
   ImGui::DragFloat3("Offset##pe", &p.offset.x, 0.05f);
+  drawOffsetHandlePicker(engine, componentManager, OffsetHandleOwner::Emitter);
   ImGui::DragFloat3("Gravity##pe", &p.gravity.x, 0.05f);
   ImGui::Checkbox("Emit Tangentially##pe", &p.emitTangentially);
   ImGui::DragFloat("Tangent Variance##pe", &p.tangentVariance, 0.01f, 0.0f, 10.0f);

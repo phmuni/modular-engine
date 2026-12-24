@@ -465,6 +465,9 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   } else if (navLinkEditActive(engine, componentManager)) {
     drawSelectionBoxes(systemManager, componentManager);
     renderNavLinkGizmo(systemManager, componentManager);
+  } else if (const OffsetHandle handle = offsetHandle(engine); handle != OffsetHandle::None) {
+    drawSelectionBoxes(systemManager, componentManager);
+    renderOffsetGizmo(systemManager, componentManager, handle);
   } else if (m_terrain.sculpting()) {
     m_gizmo.hideHandles(); // the brush's turn: a gizmo would be in its way
   } else if (selectedEntity != -1) {

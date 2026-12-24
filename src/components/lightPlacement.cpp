@@ -22,3 +22,11 @@ glm::vec3 lightWorldDirection(const Light &light, const Transform *transform) {
   const float length = glm::length(direction);
   return std::isfinite(length) && length > 1e-6f ? direction : glm::vec3(0.0f, -1.0f, 0.0f);
 }
+
+glm::vec3 lightLocalPosition(const glm::vec3 &world, const Transform &transform) {
+  return glm::transpose(rotationOf(transform)) * (world - transform.position);
+}
+
+glm::vec3 lightLocalDirection(const glm::vec3 &world, const Transform &transform) {
+  return glm::transpose(rotationOf(transform)) * world;
+}

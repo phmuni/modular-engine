@@ -59,6 +59,16 @@ void EditorUISystem::drawLight(Engine &engine, Entity entity, Light &light) {
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Where the light shines, relative to the entity: rotate the entity (or its parent) to aim it. "
                       "Default (0, -1, 0): straight down.");
+  drawOffsetHandlePicker(engine, componentManager, OffsetHandleOwner::Light);
+  ImGui::BeginDisabled(engine.editing().isTesting());
+  const bool toChild = componentManager.has<Transform>(entity) && ImGui::Button("Move to child entity##light");
+  ImGui::EndDisabled();
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+    ImGui::SetTooltip("Takes the light off this entity and gives it to a new child in the same place, with a\n"
+                      "Transform of its own. A script that reads self.light here no longer finds it, and baked\n"
+                      "light needs another bake.");
+  if (toChild)
+    m_lightToChild = entity;
   ImGui::ColorEdit3("Color##lc", &light.color.x);
   ImGui::DragFloat("Intensity", &light.intensity, 0.1f, 0.0f, 50.0f);
   int flicker = static_cast<int>(light.flicker);

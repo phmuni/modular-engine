@@ -6,6 +6,7 @@ Play and Stop, undo, hierarchy, prefabs, assets. Part of the [documentation](REA
 - [Undo and redo](#undo-and-redo)
 - [Hierarchy and prefabs](#hierarchy-and-prefabs)
 - [Assets and selection in the editor](#assets-and-selection-in-the-editor)
+- [Editing a light, an emitter or a hitbox in the view](#editing-a-light-an-emitter-or-a-hitbox-in-the-view)
 - [Editing joints and ragdolls in the editor](#editing-joints-and-ragdolls-in-the-editor)
 
 ## Play and Stop
@@ -207,6 +208,23 @@ once; the `.fbx` stays where it was (keep it: the way back does not exist). One 
   of before PBR are an approximation: check their roughness.
 - An animation alone (Mixamo's "without skin") is a `.glb` with no mesh: give it to a character by dropping it on the
   Animator section (see [Clips shared between models](animation.md#clips-shared-between-models)).
+
+## Editing a light, an emitter or a hitbox in the view
+
+A light, a particle emitter and a hitbox keep points of their own, apart from the entity's position. **Edit in viewport** in
+their section replaces the entity's gizmo with a handle on one of them, and the entity stays in its place:
+
+| Section | Handles |
+|---|---|
+| Light | Offset (point and spot lights), Direction (spot and directional) |
+| Particle Emitter | Offset, Direction (cone and box shapes), Attract point (with Attract Mode or Distance-Based Color on) |
+| Hitbox | Start and Tip of the blade; its capsule is drawn meanwhile |
+
+Each drag is one undo step, and the snap of the gizmo counts for the ones that move. Not while playing. Selecting another entity turns it off.
+
+A light that should move by itself is easier as an entity of its own: Add Child > Light in the entity's menu, or, for one
+that is already there, **Move to child entity** in the Light section. It lights the same as before, from a child with its
+own Transform; a script that read `self.light` has to look for it in the child, and baked light needs another bake.
 
 ## Editing joints and ragdolls in the editor
 

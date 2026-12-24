@@ -557,7 +557,7 @@ void EditorUISystem::drawAgents(Engine &engine, SystemManager &systemManager, Co
 }
 
 // Each Hitbox's capsule over the scene, and the volume its last sweep covered (Debug views > Show hitboxes)
-void EditorUISystem::drawHitboxes(SystemManager &systemManager, ComponentManager &componentManager) {
+void EditorUISystem::drawHitboxes(SystemManager &systemManager, ComponentManager &componentManager, Entity only) {
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
   const Entity cameraEntity = cameraSystem.getActiveCamera();
   const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
@@ -622,7 +622,7 @@ void EditorUISystem::drawHitboxes(SystemManager &systemManager, ComponentManager
 
   componentManager.forEachComponent<Hitbox>([&](Entity entity, Hitbox &hitbox) {
     const Transform *transform = componentManager.tryGet<Transform>(entity);
-    if (!transform)
+    if (!transform || (only != -1 && entity != only))
       return;
     const glm::mat4 world = TransformSystem::calculateModelMatrix(*transform);
     const glm::vec3 start = glm::vec3(world * glm::vec4(hitbox.start, 1.0f));
@@ -648,6 +648,8 @@ void EditorUISystem::drawHitboxes(SystemManager &systemManager, ComponentManager
     }
   });
 
+  if (only != -1)
+    return;
   // Hurtboxes (RagdollSettings::hurtboxes), in yellow: the capsules on the bones that weapons hit
   auto &ragdolls = systemManager.getSystem<RagdollSystem>();
   std::vector<RagdollSystem::HurtCapsule> capsules;

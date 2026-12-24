@@ -5,6 +5,7 @@
 #include "components/decal.h"
 #include "components/farModel.h"
 #include "components/light.h"
+#include "components/lightPlacement.h"
 #include "components/model.h"
 #include "components/navLink.h"
 #include "components/terrain.h"
@@ -628,6 +629,33 @@ TEST_CASE(docked_editor_nav_link_ends_are_dragged_input) {
     CHECK(glm::distance(engine.find("Link").position(), glm::vec3(-3, 0, 1)) > 0.5f);
     CHECK_NEAR(farEnd(), glm::vec3(2, 0, 1), 1e-2f);
   });
+}
+
+// "Edit in viewport" of a light kept off its entity: the handle moves the light alone, under the cursor, in one step
+TEST_CASE(docked_editor_light_offset_is_dragged_input) {
+  Pillar scene = pillarScene(engine);
+  const Entity id = scene.pillar.id();
+  scene.pillar.setRotation(glm::vec3(0, 90, 0));
+  Light lamp = Light::point(glm::vec3(1.0f), 2.0f);
+  lamp.position = glm::vec3(0, 0, 2); // turned: at (2, 1.5, 1) in the world, out of the pillar
+  engine.getComponentManager().addInPlace<Light>(id, lamp);
+  const auto lampAt = [&engine, id]() {
+    return lightWorldPosition(engine.get<Light>(id), engine.tryGet<Transform>(id));
+  };
+  CHECK_NEAR(lampAt(), glm::vec3(2, 1.5f, 1), 1e-3f);
+  steps.step(2, [&engine, id]() {
+    editorOf(engine).setSelection({id});
+    editorOf(engine).editOffset(OffsetHandle::LightOffset);
+  });
+  dragFrom(engine, steps, glm::vec3(2, 1.5f, 1), glm::vec3(3, 2, 2));
+  steps.step(3, [&engine, id, scene, lampAt]() {
+    CHECK_EQ(editorOf(engine).selectedEntity, id);
+    CHECK_NEAR(scene.pillar.position(), glm::vec3(0, 1.5f, 1), 1e-3f);
+    CHECK(glm::distance(lampAt(), glm::vec3(2, 1.5f, 1)) > 0.5f);
+    CHECK(glm::distance(screenOf(engine, lampAt()), screenOf(engine, glm::vec3(3, 2, 2))) < 4.0f);
+    engine.editing().undo();
+  });
+  steps.step(2, [lampAt]() { CHECK_NEAR(lampAt(), glm::vec3(2, 1.5f, 1), 1e-3f); });
 }
 
 TEST_CASE(docked_editor_body_drag_top_grab_holds_the_spot_in_the_air_input) {

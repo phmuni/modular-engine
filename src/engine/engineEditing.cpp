@@ -3,8 +3,11 @@
 #include "engine/engine.h"
 
 #include "components/camera.h"
+#include "components/light.h"
+#include "components/lightPlacement.h"
 #include "components/model.h"
 #include "components/terrain.h"
+#include "components/transform.h"
 #include "editor/editorUISystem.h"
 #include "engine/engineEditing.h"
 #include "engine/gameProgress.h"
@@ -97,6 +100,47 @@ Entity EngineEditing::createTerrain(std::string_view name, const glm::vec3 &posi
   ground.data = std::make_shared<TerrainData>(samples);
   ground.path = m_engine.getSceneSerializer().freeTerrainPath(); // written when the scene is saved
   return entity;
+}
+
+Entity EngineEditing::moveLightToChild(Entity entity) {
+  if (isTesting() || !m_engine.entity(entity).valid() || !m_engine.has<Light>(entity) ||
+      !m_engine.has<Transform>(entity))
+    return -1;
+  const bool ownStep = !m_openCheckpoint; // the click on the editor's button has one open already
+  if (ownStep)
+    beginCheckpoint();
+  Light light = m_engine.get<Light>(entity);
+  const Transform parent = m_engine.get<Transform>(entity);
+  Transform local;
+  // The offset is not scaled with the entity, and a child's place is
+  const glm::vec3 scale = parent.scale;
+  for (int axis = 0; axis < 3; ++axis)
+    local.position[axis] = std::abs(scale[axis]) > 1e-6f ? light.position[axis] / scale[axis] : 0.0f;
+  const glm::vec3 place = lightWorldPosition(light, &parent), direction = lightWorldDirection(light, &parent);
+  light.position = glm::vec3(0.0f);
+
+  auto &lights = m_engine.m_systemManager.getSystem<LightSystem>();
+  lights.destroyLight(entity);
+  m_engine.m_componentManager.removeComponent<Light>(entity);
+  const std::string name = m_engine.entity(entity).name();
+  const Entity child = m_engine.entities()
+                           .create(name.empty() ? "Light" : name + " Light")
+                           .withTransform(parent.position)
+                           .withLight(light)
+                           .build();
+  m_engine.m_systemManager.getSystem<TransformSystem>().setParent(m_engine.m_componentManager, child, entity);
+  setLocalTransform(child, local);
+  // A parent that is mirrored or flat gives its child another rotation, or no place for the offset: the light makes up
+  // for the difference
+  const Transform now = m_engine.get<Transform>(child);
+  Light &moved = m_engine.get<Light>(child);
+  if (glm::distance(lightWorldPosition(moved, &now), place) > 1e-3f)
+    moved.position = lightLocalPosition(place, now);
+  if (glm::distance(lightWorldDirection(moved, &now), direction) > 1e-3f)
+    moved.direction = lightLocalDirection(direction, now);
+  if (ownStep)
+    endCheckpoint();
+  return child;
 }
 
 EngineEditing::SceneSnapshot EngineEditing::captureScene() {

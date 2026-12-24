@@ -53,6 +53,11 @@ public:
   Entity createTerrain(std::string_view name, const glm::vec3 &position, float size = 256.0f, float height = 80.0f,
                        int samples = 257);
 
+  // Takes the Light off an entity and gives it to a new child ("<name> Light") that is where the light was, turned as
+  // the entity is, so that it can be moved by itself: it lights as before. The child, or -1 (no Light or Transform, or
+  // the editor is testing). One undo step.
+  Entity moveLightToChild(Entity entity);
+
   // Scenes (JSON). Saving writes every entity of the scene (not the ones the game created, see isRuntime) with
   // components that have a serializer; see SceneSerializer.
   //

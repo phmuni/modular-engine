@@ -46,6 +46,7 @@
 #include <glm/glm.hpp>
 #include <imgui/imgui.h>
 #include <string>
+#include <utility>
 
 namespace {
 // A component's part of the panel, when the entity has it: its header, Remove and what `fields` draws of it. True once
@@ -161,9 +162,14 @@ bool EditorUISystem::renderComponentSections(Engine &engine, SystemManager &syst
           components, entity, "Light", "light", [&](Light &light) { drawLight(engine, entity, light); }, true,
           [&] { systemManager.getSystem<LightSystem>().destroyLight(entity); }))
     return true;
+  if (m_lightToChild != -1) {
+    if (const Entity child = engine.editing().moveLightToChild(std::exchange(m_lightToChild, -1)); child != -1)
+      selectAndReveal(child);
+    return true;
+  }
   if (components.has<Model>(entity) && renderModelInspector(engine, entity, components, resourceSystem, window))
     return true;
-  if (components.has<ParticleEmitter>(entity) && renderParticleInspector(entity, components))
+  if (components.has<ParticleEmitter>(entity) && renderParticleInspector(engine, entity, components))
     return true;
   if (section<Trail>(components, entity, "Trail", "trail",
                      [&](Trail &trail) { draw(trail, components.tryGet<Hitbox>(entity)); }))
@@ -192,7 +198,10 @@ bool EditorUISystem::renderComponentSections(Engine &engine, SystemManager &syst
           [&](SpringBones &springs) { draw(springs, engine, entity); }, true,
           [&] { engine.entity(entity).removeSpringBones(); }))
     return true;
-  if (section<Hitbox>(components, entity, "Hitbox", "hitbox", [&](Hitbox &hitbox) { draw(hitbox, engine, entity); }))
+  if (section<Hitbox>(components, entity, "Hitbox", "hitbox", [&](Hitbox &hitbox) {
+        draw(hitbox, engine, entity);
+        drawOffsetHandlePicker(engine, components, OffsetHandleOwner::Hitbox);
+      }))
     return true;
   if (section<Script>(components, entity, "Script", "script", [&](Script &script) { draw(script, engine, entity); }))
     return true;
