@@ -44,18 +44,22 @@ vec3 lampsLight(vec3 at, vec3 ray, float depth) {
   vec3 sum = vec3(0.0);
   const uvec2 cluster = clusterAt(gl_FragCoord.xy * 2.0, depth);
   for (uint k = 0u; k < cluster.y; ++k) {
-    const LightData light = frame.lights.at[frame.clusterLights.at[cluster.x + k]];
-    const vec3 away = light.position - at;
-    const float square = dot(away, away), ratio2 = square * light.inverseRange * light.inverseRange;
+    const uint lamp = frame.clusterLamps.at[cluster.x + k];
+    const vec4 place = frame.lamps.at[lamp & LAMP_NUMBER].place;
+    const vec3 away = place.xyz - at;
+    const float square = dot(away, away), ratio2 = square * place.w * place.w;
     if (ratio2 >= 1.0)
       continue;
     const vec3 toLight = away * inversesqrt(max(square, 1e-8));
-    float left = float(lightLeft(light, toLight, half(ratio2)));
+    float left = float(lampLeft(lamp, toLight, half(ratio2)));
     if (left <= 0.0)
       continue;
-    if (light.shadowSlot >= 0 && square < light.shadowFar * light.shadowFar)
-      left *= pointLit(light, -away);
-    sum += light.radiance / (4.0 * PI) * left * turned(dot(ray, toLight));
+    if ((lamp & LAMP_HAS_SHADOW) != 0u) {
+      const LightData light = frame.lampDetails.at[lamp & LAMP_NUMBER];
+      if (light.shadowSlot >= 0 && square < light.shadowFar * light.shadowFar)
+        left *= pointLit(light, -away);
+    }
+    sum += frame.lamps.at[lamp & LAMP_NUMBER].radiance.rgb / (4.0 * PI) * left * turned(dot(ray, toLight));
   }
   return sum;
 }

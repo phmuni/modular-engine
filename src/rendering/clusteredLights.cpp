@@ -147,14 +147,22 @@ void ClusteredLights::build(const glm::mat4 &view, const glm::mat4 &projection, 
   auto *entries = static_cast<uint32_t *>(list.data);
   for (const uint32_t pair : m_pairs) {
     glm::uvec2 &cluster = m_grid[pair >> kLightBits];
-    entries[cluster.x + cluster.y++] = pair & ((1u << kLightBits) - 1u);
+    const uint32_t number = pair & ((1u << kLightBits) - 1u);
+    const shaders::LightData &light = lights[number];
+    entries[cluster.x + cluster.y++] = number | (light.coneScale != 0.0f ? shaders::kLampHasCone : 0) |
+                                       (light.shadowSlot >= 0 || light.bakedShadow >= 0 ? shaders::kLampHasShadow : 0);
   }
 
   frame.directionalLights = gpu::allocate(directional.data(), directional.size()).address;
   frame.directionalCount = static_cast<int>(directional.size());
-  frame.lights = gpu::allocate(lights.data(), lights.size()).address;
+  const gpu::Slice lamps = gpu::allocate(std::max<size_t>(lights.size(), 1) * sizeof(shaders::LampData));
+  for (size_t i = 0; i < lights.size(); ++i)
+    static_cast<shaders::LampData *>(lamps.data)[i] = {glm::vec4(lights[i].position, lights[i].inverseRange),
+                                                       glm::vec4(lights[i].radiance, 0.0f)};
+  frame.lamps = lamps.address;
+  frame.lampDetails = gpu::allocate(lights.data(), lights.size()).address;
   frame.clusters = gpu::allocate(m_grid.data(), m_grid.size()).address;
-  frame.clusterLights = list.address;
+  frame.clusterLamps = list.address;
   frame.clusterTiles = glm::vec2(gx, gy) / glm::vec2(glm::max(size, 1));
   frame.clusterSlices = glm::vec2(m_zScale, m_zBias);
 

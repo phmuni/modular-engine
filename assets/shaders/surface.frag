@@ -110,7 +110,7 @@ vec3 lit(Look look, vec3 toEye, out vec3 specular) {
   for (int i = 0; i < frame.directionalCount; ++i)
     light += directionalLight(frame.directionalLights.at[i], s, map, i == 0); // the first one is the sun
   for (uint k = 0u; k < cluster.y; ++k)
-    light += lampLight(frame.lights.at[frame.clusterLights.at[cluster.x + k]], s, map);
+    light += lampLight(frame.clusterLamps.at[cluster.x + k], s, map);
   if (frame.plainAmbient > 0.0)
     light = mix(light, ambientLight(vec3(0.7), s), frame.plainAmbient);
 

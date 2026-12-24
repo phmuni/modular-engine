@@ -14,6 +14,9 @@ std::string constants() {
   define("CLUSTER_GRID_X", EngineConfig::CLUSTER_GRID_X);
   define("CLUSTER_GRID_Y", EngineConfig::CLUSTER_GRID_Y);
   define("CLUSTER_GRID_Z", EngineConfig::CLUSTER_GRID_Z);
+  define("LAMP_HAS_CONE", std::to_string(kLampHasCone) + 'u');
+  define("LAMP_HAS_SHADOW", std::to_string(kLampHasShadow) + 'u');
+  define("LAMP_NUMBER", std::to_string(kLampHasShadow - 1) + 'u'); // the bits below them
   define("MAX_LIGHT_VOLUMES", kMaxLightVolumes);
   define("MAX_LIGHTMAPS", kMaxLightmaps);
   define("MAX_LIGHT_FLICKERS", kMaxLightFlickers);

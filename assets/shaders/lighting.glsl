@@ -50,11 +50,15 @@ uvec2 clusterAt(vec2 pixel, float depth) {
 
 // How much of a point or spot light is left at the square of (distance / range), below 1, along `toLight`, without its
 // shadow: 1 / (1 + (d / (range / 25))^2), taken to exactly 0 at its range by (1 - (d / range)^4)^2, and its cone
-// (lightAttenuation of clusteredLights.h does the same)
-half lightLeft(LightData light, vec3 toLight, half ratio2) {
+// (lightAttenuation of clusteredLights.h does the same). `lamp`: from a cluster's list.
+half lampLeft(uint lamp, vec3 toLight, half ratio2) {
   const half window = half(1.0) - ratio2 * ratio2;
-  const float cone = clamp(dot(toLight, light.toLight) * light.coneScale + light.coneOffset, 0.0, 1.0);
-  return window * window / (half(1.0) + ratio2 * half(LIGHT_CORES * LIGHT_CORES)) * half(cone);
+  half left = window * window / (half(1.0) + ratio2 * half(LIGHT_CORES * LIGHT_CORES));
+  if ((lamp & LAMP_HAS_CONE) != 0u) {
+    const LightData light = frame.lampDetails.at[lamp & LAMP_NUMBER];
+    left *= half(clamp(dot(toLight, light.toLight) * light.coneScale + light.coneOffset, 0.0, 1.0));
+  }
+  return left;
 }
 
 // The reflected share of a light from `toLight`, times its cosine. The vector between the light and the eye is never
@@ -74,19 +78,23 @@ half3 reflectedLight(Surfel s, vec3 toLight, float NdotL) {
 }
 
 // Faces away, out of range, out of the cone: only what is left has its shadow, the costly part, looked up
-vec3 lampLight(LightData light, Surfel s, Lightmap map) {
-  const vec3 ray = light.position - s.at;
-  const float square = dot(ray, ray), ratio2 = square * light.inverseRange * light.inverseRange;
+vec3 lampLight(uint lamp, Surfel s, Lightmap map) {
+  const vec4 place = frame.lamps.at[lamp & LAMP_NUMBER].place;
+  const vec3 ray = place.xyz - s.at;
+  const float square = dot(ray, ray), ratio2 = square * place.w * place.w;
   const float facing = dot(s.normal, ray);
   if (ratio2 >= 1.0 || facing <= 0.0)
     return vec3(0.0);
   const float inverse = inversesqrt(max(square, 1e-12));
   const vec3 toLight = ray * inverse;
-  const half left = lightLeft(light, toLight, half(ratio2));
+  const half left = lampLeft(lamp, toLight, half(ratio2));
   if (left <= half(0.0))
     return vec3(0.0);
-  return vec3(reflectedLight(s, toLight, facing * inverse) * left) * light.radiance *
-         (1.0 - pointShadow(light, s.at, s.flatNormal, square * inverse, map));
+  vec3 light = vec3(reflectedLight(s, toLight, facing * inverse) * left) *
+               frame.lamps.at[lamp & LAMP_NUMBER].radiance.rgb;
+  if ((lamp & LAMP_HAS_SHADOW) != 0u)
+    light *= 1.0 - pointShadow(frame.lampDetails.at[lamp & LAMP_NUMBER], s.at, s.flatNormal, square * inverse, map);
+  return light;
 }
 
 // `sun`: the directional light the cascades are of. Another one has only what was baked

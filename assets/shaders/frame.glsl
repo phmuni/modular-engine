@@ -12,6 +12,13 @@ struct LightData {
   int bakedShadow;             // which lightmap * 4 + the channel its baked shadow is in, -1: none
 };
 
+// What every pixel in reach of a point or spot light reads of it. The less that is the better: most of what a light
+// costs is reading it.
+struct LampData {
+  vec4 place;    // the position, and in w 1 / the distance where it ends
+  vec4 radiance; // rgb the light's
+};
+
 struct CascadeData {
   mat4 matrix;
   float end;   // how far from the camera it reaches, along the view
@@ -60,6 +67,7 @@ struct LightmapData {
 };
 
 layout(buffer_reference, scalar) readonly buffer LightList { LightData at[]; };
+layout(buffer_reference, scalar) readonly buffer LampList { LampData at[]; };
 layout(buffer_reference, scalar) readonly buffer ClusterList { uvec2 at[]; }; // where its lights begin, and how many
 layout(buffer_reference, scalar) readonly buffer IndexList { uint at[]; };    // of the clusters' lights
 layout(buffer_reference, scalar) readonly buffer ProbeList { ProbeData at[]; };
@@ -113,9 +121,10 @@ struct FrameData {
 
   // Lights (see clusteredLights.h)
   LightList directionalLights;
-  LightList lights;
+  LampList lamps;        // the point and spot lights
+  LightList lampDetails; // the same ones
   ClusterList clusters;
-  IndexList clusterLights;
+  IndexList clusterLamps; // their numbers, and what they have (LAMP_HAS_CONE, LAMP_HAS_SHADOW)
   JointList joints;
   ProbeList probes;
   int directionalCount;

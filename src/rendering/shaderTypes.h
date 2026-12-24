@@ -18,6 +18,8 @@ constexpr int kTerrainGrid = 32; // squares along a side of the grid the ground 
 constexpr float kPointShadowNear = 0.05f;
 constexpr int kImpostorViews = 8; // pictures of a far model along each side of their map (systems/render/impostors.h)
 constexpr float kImpostorPadding = 1.0f / 16.0f; // empty around each, of its size
+// With a lamp's number in a cluster's list: what it has besides a LampData, which only then is read
+constexpr uint32_t kLampHasCone = 1u << 31, kLampHasShadow = 1u << 30;
 
 // Those numbers and EngineConfig's, as the lines every shader begins with
 std::string constants();
@@ -33,6 +35,11 @@ struct LightData {
   float shadowFar = 0.0f;
   int shadowSlot = -1;
   int bakedShadow = -1; // which lightmap * 4 + the channel
+};
+
+struct LampData {
+  glm::vec4 place{0.0f};    // the position, and in w 1 / the distance where it ends
+  glm::vec4 radiance{0.0f}; // rgb the light's
 };
 
 struct CascadeData {
@@ -102,9 +109,10 @@ struct FrameData {
   glm::vec2 pixel{1.0f};
 
   uint64_t directionalLights = 0; // LightData
-  uint64_t lights = 0;            // LightData
+  uint64_t lamps = 0;             // LampData: the point and spot lights
+  uint64_t lampDetails = 0;       // LightData: the same ones
   uint64_t clusters = 0;          // glm::uvec2: where its lights begin, and how many
-  uint64_t clusterLights = 0;     // uint32_t
+  uint64_t clusterLamps = 0;      // uint32_t: their numbers, and what they have (kLampHasCone, kLampHasShadow)
   uint64_t joints = 0;            // glm::mat3x4
   uint64_t probes = 0;            // ProbeData
   int directionalCount = 0;
