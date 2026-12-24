@@ -87,6 +87,7 @@ private:
   std::unordered_map<int, SceneAssets> m_sceneAssets;
   SceneAssets m_releasable;
   bool m_releaseWanted = false;
+  size_t m_colorsMade = 0;                               // since the last releaseUnusedColors
   std::unordered_set<std::string> m_keptModels;          // by normalized path
   std::unordered_set<std::string> m_editedMaterialFiles; // changed in memory: the file may not say the same
   bool m_hasBlendMaterials = false;
@@ -277,6 +278,10 @@ public:
     size_t meshes = 0, textures = 0;
   };
   Released releaseUnused(const std::function<void(const std::function<void(gpu::Texture)> &)> &alsoUsed);
+  // The colors made for materials (setSolidColor) are a texture each: once kColorsMade new ones were (a color that
+  // changes every frame), frees those nothing draws with, or they would fill the GPU's texture table. Once per frame.
+  static constexpr size_t kColorsMade = 256;
+  void releaseUnusedColors(const std::function<void(const std::function<void(gpu::Texture)> &)> &alsoUsed);
   bool hasMesh(uint32_t handle) const { return m_meshes.count(handle) > 0; }
   size_t getMeshCount() const { return m_meshes.size(); }
 

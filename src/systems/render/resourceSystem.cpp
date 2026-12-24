@@ -680,6 +680,27 @@ void ResourceSystem::sceneClosed(int scene) {
   m_releaseWanted = true;
 }
 
+void ResourceSystem::releaseUnusedColors(
+    const std::function<void(const std::function<void(gpu::Texture)> &)> &alsoUsed) {
+  if (m_colorsMade < kColorsMade)
+    return;
+  m_colorsMade = 0;
+  std::unordered_set<gpu::Texture> used;
+  const auto use = [&used](gpu::Texture texture) { used.insert(texture); };
+  for (const auto &[handle, material] : m_materials)
+    material->forEachTexture(use);
+  alsoUsed(use);
+  for (auto it = m_textures.begin(); it != m_textures.end();) {
+    if (it->first.rfind("solid_", 0) != 0 || used.count(it->second) > 0) {
+      ++it;
+      continue;
+    }
+    TextureUploader::cancel(it->second);
+    gpu::destroy(it->second);
+    it = m_textures.erase(it);
+  }
+}
+
 ResourceSystem::Released
 ResourceSystem::releaseUnused(const std::function<void(const std::function<void(gpu::Texture)> &)> &alsoUsed) {
   m_releaseWanted = false;
@@ -1048,8 +1069,10 @@ gpu::Texture ResourceSystem::getOrCreateSolidColorTexture(const glm::vec3 &color
   std::array<unsigned char, 3> rgb = {static_cast<unsigned char>(r), static_cast<unsigned char>(g),
                                       static_cast<unsigned char>(b)};
   gpu::Texture tex = Material::createSolidColorTexture(rgb);
-  if (tex)
+  if (tex) {
     m_textures[std::move(key)] = tex;
+    ++m_colorsMade;
+  }
   return tex;
 }
 

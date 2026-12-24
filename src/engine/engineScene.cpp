@@ -354,15 +354,18 @@ std::vector<int> Engine::noteOpenScenes() {
 
 void Engine::releaseClosedScenes() {
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
+  auto &renderSystem = m_systemManager.getSystem<RenderSystem>();
+  const auto held = [&renderSystem](const std::function<void(gpu::Texture)> &use) {
+    renderSystem.forEachHeldTexture(use);
+  };
+  resources.releaseUnusedColors(held); // (these are made again from the materials' values, whatever refers to them)
   // Not while a scene is on its way (it may have found these loaded), the editor is open (it shows assets), or a copy
   // of the scene that can come back refers to them: the wish stays for later
   if (!resources.releaseWanted() || !m_pendingScenes.empty() || m_newScenePending || m_editing.m_playSnapshot ||
       m_editing.m_openCheckpoint || !m_editing.m_undoStack.empty() || !m_editing.m_redoStack.empty() ||
       m_systemManager.getSystem<EditorUISystem>().m_renderUI)
     return;
-  auto &renderSystem = m_systemManager.getSystem<RenderSystem>();
-  const ResourceSystem::Released released = resources.releaseUnused(
-      [&renderSystem](const std::function<void(gpu::Texture)> &use) { renderSystem.forEachHeldTexture(use); });
+  const ResourceSystem::Released released = resources.releaseUnused(held);
   renderSystem.forgetReleasedImpostors(resources);
   if (released.meshes + released.textures > 0)
     LOG_I("[Resources] Let go of %zu models and %zu textures no scene uses", released.meshes, released.textures);

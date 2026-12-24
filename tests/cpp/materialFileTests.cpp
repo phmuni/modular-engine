@@ -388,3 +388,25 @@ TEST_CASE(material_file_created_after_a_failed_try_loads) {
   CHECK(a.setMaterial(file));
   CHECK_NEAR(materialOf(engine, a).getRoughness(), 0.35f, 1e-6f);
 }
+
+// A color is a texture, and the GPU's table of them has an end: a color that changes every frame does not fill it
+TEST_CASE(colors_nothing_uses_any_more_are_let_go) {
+  GameEntity kept = engine.create("Kept", Desc("box"));
+  kept.setColor(glm::vec3(1.0f, 0.0f, 0.0f));
+  GameEntity box = engine.create("Box", Desc("box"));
+  const size_t before = resourcesOf(engine).getTextureCount();
+  constexpr int kPerFrame = 8;
+  for (int frame = 0; frame < 100; ++frame)
+    steps.step(1, [box, frame]() mutable {
+      for (int i = frame * kPerFrame; i < (frame + 1) * kPerFrame; ++i)
+        box.setColor(glm::vec3(static_cast<float>(i % 256) / 255.0f, static_cast<float>(i / 256) / 255.0f, 0.5f));
+    });
+  steps.step(2, [&engine, kept, box, before]() mutable {
+    CHECK(resourcesOf(engine).getTextureCount() <= before + ResourceSystem::kColorsMade + kPerFrame);
+    // Those in use stay, and one that went can come back
+    CHECK_EQ(gpu::descOf(materialOf(engine, kept).getDiffuse()).width, 1);
+    CHECK_EQ(gpu::descOf(materialOf(engine, box).getDiffuse()).width, 1);
+    box.setColor(glm::vec3(0.0f, 0.0f, 0.5f));
+    CHECK_EQ(gpu::descOf(materialOf(engine, box).getDiffuse()).width, 1);
+  });
+}
