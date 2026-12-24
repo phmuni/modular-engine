@@ -109,13 +109,13 @@ Median frame time of a Release build on an Apple M5:
 
 | Scene | 1280×720 | 2560×1440 |
 | --- | ---: | ---: |
-| Stress (2500 boxes) | 0.76 ms | 1.43 ms |
-| Black Hole | 0.99 ms | 1.66 ms |
-| `dungeon.json` | 0.80 ms | 2.62 ms |
-| `ssr.json` | 1.26 ms | 4.74 ms |
-| `many_lights.json` | 1.34 ms | 4.50 ms |
+| Stress (2500 boxes) | 0.53 ms | 1.30 ms |
+| Black Hole | 0.94 ms | 1.51 ms |
+| `dungeon.json` | 0.72 ms | 2.50 ms |
+| `ssr.json` | 1.16 ms | 4.39 ms |
+| `many_lights.json` | 1.26 ms | 4.32 ms |
 
-The time goes mostly to the GPU, and there to the pixels: it follows the render scale. What keeps the rest small: alike models drawn as instances of one draw, each model's place worked out only when it moves, frustum and occlusion culling, lights kept in clusters, and the lamps' shadow maps drawn again only when something in them moved.
+The time goes mostly to the GPU, and there to the pixels: it follows the render scale. What keeps the rest small: alike models drawn as instances of one draw, each model's place worked out only when it moves, frustum and occlusion culling, lights kept in clusters, and shadow maps drawn again only when something in them moved (the sun's also when the view does), each with only what casts into what the camera sees.
 
 `tools/compare_builds.py` measures two builds in alternating rounds, which is how to tell whether a change made the engine faster ([above](#regression-tests)).
 

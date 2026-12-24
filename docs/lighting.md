@@ -289,8 +289,8 @@ How finely it is drawn, or not at all, is the player's: `engine.setVolumetricFog
 the default, or `"high"`), `"graphics": { "volumetricFog": "low" }` in `project.json`, the pause menu's Options, kept in the
 save data as `engine.volumetricFog`. For each pixel of a picture half the size the ray to what is seen there is walked
 in 16, 28 or 48 steps, each adding the light that reaches it; the picture is then blurred, keeping to edges, and blended
-over the scene ([`volumetricFog.cpp`](../src/rendering/volumetricFog.cpp), and `VOLUMETRIC_FOG` in the lit shader). It costs
-3 to 6 ms a frame at 3024x1834 on an M5, so it is for scenes that are about it.
+over the scene ([`volumetricFog.cpp`](../src/rendering/volumetricFog.cpp)). At 2560x1440 on an M5 it costs about 1.5 ms a
+frame with the sun alone, 3 ms in a dungeon of torches and 8 ms among 200 lamps, so it is for scenes that are about it.
 
 Limits: baked lights do not show in it (their light is not there at run time); see-through surfaces are fogged as what is
 behind them is; areas cannot have their own; and reflections do not have it.
