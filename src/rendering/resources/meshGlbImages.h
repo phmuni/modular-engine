@@ -96,7 +96,7 @@ inline std::vector<uint8_t> extractImageBytes(const tg3_model &model, const tg3_
       const tg3_buffer &buffer = model.buffers[bufferView.buffer];
       size_t offset = static_cast<size_t>(bufferView.byte_offset);
       size_t length = static_cast<size_t>(bufferView.byte_length);
-      if (buffer.data.data && offset + length <= buffer.data.count) {
+      if (buffer.data.data && offset <= buffer.data.count && length <= buffer.data.count - offset) {
         return std::vector<uint8_t>(buffer.data.data + offset, buffer.data.data + offset + length);
       }
     }

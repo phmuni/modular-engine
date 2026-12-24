@@ -1328,7 +1328,7 @@ inline tinygltf_json::iterator tinygltf_json::find(const char *key) {
         if (m) return iterator(m);
         return iterator(obj_data_ + obj_size_);
     }
-    return iterator((tinygltf_json *)NULL);
+    return end(); /* Keep: a null iterator is not an array's end(), and callers would read through it */
 }
 inline tinygltf_json::iterator tinygltf_json::find(const char *key) const {
     return const_cast<tinygltf_json *>(this)->find(key);

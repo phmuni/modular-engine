@@ -147,11 +147,11 @@ const uint8_t *getAccessorBase(const tg3_model &model, const tg3_accessor &acces
   if (baseOffset > bufferSize)
     return nullptr;
 
-  size_t lastByte = baseOffset;
   if (accessor.count > 0) {
-    size_t count = static_cast<size_t>(accessor.count);
-    lastByte = baseOffset + (count - 1) * stride + componentCount * static_cast<size_t>(componentSize);
-    if (lastByte > bufferSize)
+    const size_t element = componentCount * static_cast<size_t>(componentSize);
+    // Without multiplying the count, which can be anything, by the stride: the product could wrap around
+    if (element > bufferSize - baseOffset ||
+        static_cast<size_t>(accessor.count) - 1 > (bufferSize - baseOffset - element) / stride)
       return nullptr;
   }
 
@@ -490,7 +490,8 @@ std::shared_ptr<MeshAnimation> readAnimation(const tg3_model *gltf, std::vector<
       skeleton.jointNodes.push_back(jointNode >= 0 && jointNode < static_cast<int32_t>(gltf->nodes_count) ? jointNode
                                                                                                           : 0);
       glm::mat4 inverseBind(1.0f);
-      if (binds.valid() && j < binds.count && binds.componentType == TG3_COMPONENT_TYPE_FLOAT) {
+      if (binds.valid() && j < binds.count && binds.componentType == TG3_COMPONENT_TYPE_FLOAT &&
+          binds.componentCount == 16) {
         const uint8_t *element = binds.base + j * binds.stride;
         for (int k = 0; k < 16; ++k)
           inverseBind[k / 4][k % 4] = readPod<float>(element + k * sizeof(float));
@@ -530,13 +531,15 @@ std::shared_ptr<MeshAnimation> readAnimation(const tg3_model *gltf, std::vector<
                                                                : AnimationChannel::Interpolation::Linear;
       const AccessorView times = makeAccessorView(*gltf, &gltf->accessors[sampler.input]);
       const AccessorView values = makeAccessorView(*gltf, &gltf->accessors[sampler.output]);
+      if (!times.valid()) // its count could be anything
+        continue;
+      const size_t perKey = channel.interpolation == AnimationChannel::Interpolation::CubicSpline ? 3 : 1;
       std::vector<float> keyTimes;
       keyTimes.reserve(times.count);
       for (size_t k = 0; k < times.count; ++k)
         keyTimes.push_back(times.read<1>(k).x);
-      for (size_t k = 0; k < values.count; ++k)
+      for (size_t k = 0; k < std::min(values.count, keyTimes.size() * perKey); ++k)
         channel.values.push_back(values.read<4>(k));
-      const size_t perKey = channel.interpolation == AnimationChannel::Interpolation::CubicSpline ? 3 : 1;
       if (keyTimes.empty() || channel.values.size() < keyTimes.size() * perKey)
         continue;
       clip.addChannel(std::move(channel), std::move(keyTimes));

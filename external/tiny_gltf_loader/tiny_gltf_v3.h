@@ -1800,7 +1800,8 @@ static int tg3__parse_uint64(tg3__parse_ctx *ctx, const tg3__json &o,
         int64_t v = it->get<int64_t>();
         *out = (v >= 0) ? (uint64_t)v : 0;
     } else {
-        *out = (uint64_t)it->get<double>();
+        double d = it->get<double>(); /* Keep: a cast of what does not fit is undefined */
+        *out = (d >= 0.0 && d < 18446744073709551616.0) ? (uint64_t)d : 0;
     }
     return 1;
 }

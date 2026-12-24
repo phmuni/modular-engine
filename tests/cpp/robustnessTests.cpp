@@ -386,6 +386,67 @@ TEST_CASE(glb_primitive_whose_indices_are_outside_their_buffer_is_skipped) {
   CHECK_EQ(data.submeshes.size(), size_t(1));
 }
 
+TEST_CASE(glb_accessor_count_that_wraps_around_gives_no_mesh) {
+  // 2^62 + 1 vertices of 12 bytes: the size of all but the last is 3 * 2^64, which is 0 in 64 bits
+  const std::string path = writeGlb("wraps.glb", R"({"asset": {"version": "2.0"}, "scene": 0,
+    "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
+    "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}], "buffers": [{"byteLength": 48}],
+    "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 36}],
+    "accessors": [{"bufferView": 0, "componentType": 5126, "count": 4611686018427387905, "type": "VEC3"}]})",
+                                    triangleBytes());
+  const MeshData data = Mesh::parse(path);
+  forgetCachedMesh(path);
+  CHECK(data.vertices.empty());
+}
+
+TEST_CASE(glb_animation_and_skin_data_of_the_wrong_size_is_left_out) {
+  // Clips whose times or values say more keys than there is data for (two billion would take 32 GB), and inverse bind
+  // matrices of one number each, at the end of the buffer
+  const std::string path = writeGlb("badclips.glb",
+                                    std::string(R"({"asset": {"version": "2.0"}, "scene": 0,
+    "scenes": [{"nodes": [0, 1]}], "nodes": [{"mesh": 0, "skin": 0}, {"name": "bone"}],
+    "skins": [{"joints": [1], "inverseBindMatrices": 5}],
+    "animations": [{"name": "values", "channels": [{"sampler": 0, "target": {"node": 1, "path": "translation"}}],
+                    "samplers": [{"input": 2, "output": 3}]},
+                   {"name": "times", "channels": [{"sampler": 0, "target": {"node": 1, "path": "translation"}}],
+                    "samplers": [{"input": 4, "output": 0}]}], )") +
+                                        kTriangleMesh +
+                                        R"(, "buffers": [{"byteLength": 48}],
+    "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 36}, {"buffer": 0, "byteOffset": 36, "byteLength": 12},
+                    {"buffer": 0, "byteOffset": 44, "byteLength": 4}],
+    "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0]},
+                  {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"},
+                  {"bufferView": 0, "componentType": 5126, "count": 2, "type": "SCALAR"},
+                  {"bufferView": 0, "componentType": 5126, "count": 2000000000, "type": "VEC3"},
+                  {"bufferView": 0, "componentType": 5126, "count": 2000000000, "type": "SCALAR"},
+                  {"bufferView": 2, "componentType": 5126, "count": 1, "type": "SCALAR"}]})",
+                                    triangleBytes());
+  const MeshData data = Mesh::parse(path);
+  CHECK(data.animation != nullptr);
+  if (!data.animation)
+    return;
+  CHECK_EQ(data.animation->clips.size(), size_t(2));
+  size_t keys = 0;
+  for (const AnimationClip &clip : data.animation->clips) {
+    for (const AnimationChannel &channel : clip.channels)
+      keys += channel.values.size();
+    for (const AnimationTrack &track : clip.tracks)
+      keys += track.times.size();
+  }
+  CHECK(keys < 100);
+  CHECK_EQ(data.animation->skeleton.inverseBind.size(), size_t(1));
+  CHECK(data.animation->skeleton.inverseBind[0] == glm::mat4(1.0f));
+}
+
+TEST_CASE(gltf_with_lists_where_objects_go_is_refused) {
+  for (const char *part : {R"("nodes": [["x"]])", R"("meshes": [{"primitives": [[1, 2]]}])", R"("materials": [[1]])",
+                           R"("animations": [{"channels": [], "samplers": [[1, "x"]]}])"}) {
+    const std::string path = testing::tempDir("robust_glb") + "/lists.gltf";
+    std::ofstream(path) << R"({"asset": {"version": "2.0"}, "scenes": [{"nodes": [0]}], )" << part << "}";
+    CHECK(Mesh::parse(path).vertices.empty());
+  }
+}
+
 TEST_CASE(compressed_texture_with_a_short_level_is_not_uploaded) {
   // 5x3 in BC5 (16 bytes per 4x4 block): levels of 2, 1 and 1 blocks
   DecodedImage good;
