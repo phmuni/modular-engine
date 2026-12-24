@@ -96,7 +96,10 @@ jobs:
       # Without a display or a Vulkan driver (here, ones that do not exist) the engine stops with a message, not a crash
       - name: Clean stop without a window or Vulkan
         if: runner.os == 'Linux'
-        run: python3 tools/check_startup_failure.py
+        env:
+          SDL_VIDEODRIVER: x11
+        # With a virtual screen: the check for Vulkan comes after the window's, whose own case asks for no screen
+        run: xvfb-run -a -s "-screen 0 1280x720x24" python3 tools/check_startup_failure.py
 
       # One test first: if it fails, its output shows whether a window opens and which driver the engine reports
       - name: Behavior tests, one first (Windows)
