@@ -527,6 +527,23 @@ TEST_CASE(camera_looking_at_itself_or_straight_down_keeps_a_view) {
   CHECK(camera.viewUp() == glm::vec3(1, 1, 0));
 }
 
+// The frame drawn next asked the entity for its camera, and the game ended there
+TEST_CASE(active_camera_that_goes_leaves_the_game_running) {
+  auto &cameras = engine.getSystemManager().getSystem<CameraSystem>();
+  const Entity lamp = engine.createCameraEntity("Eye with a lamp", glm::vec3(0, 1, 5), 0.0f, 0.0f, 60.0f, true);
+  engine.getComponentManager().addInPlace<Light>(lamp) = Light::point(glm::vec3(1.0f), 2.0f);
+  steps.step(3, [&engine, &cameras, lamp] {
+    CHECK_EQ(cameras.getActiveCamera(), lamp);
+    engine.entity(lamp).destroy();
+    CHECK_EQ(cameras.getActiveCamera(), -1);
+  });
+  steps.step(3, [&engine] {
+    const Entity eye = engine.createCameraEntity("Eye", glm::vec3(0, 1, 5), 0.0f, 0.0f, 60.0f, true);
+    engine.removeComponent<Camera>(eye);
+  });
+  steps.step(3, [&engine] { CHECK(engine.find("Eye").valid()); });
+}
+
 TEST_CASE(light_with_no_direction_points_down) {
   Light light;
   light.direction = glm::vec3(0.0f);

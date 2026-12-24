@@ -48,7 +48,7 @@ bool RenderSystem::Frame::begin() {
 
   // A probe's capture sees from its own camera: 90 degrees, one face of the cube at a time (set below)
   cameraEntity = capture ? Entity(-1) : cameraSystem.getActiveCamera();
-  if (cameraEntity == -1 && !capture)
+  if (!capture && !componentManager.has<Camera>(cameraEntity)) // none, or its component was removed
     return false;
   shadowsEnabled = state.isToggled(Toggle::Shadows);
   gammaCorrect = state.isToggled(Toggle::GammaCorrect);

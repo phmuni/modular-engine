@@ -26,8 +26,8 @@ void SceneSystem::destroySingle(Entity entity) {
   if (m_componentManager.has<Light>(entity)) {
     auto &lightSystem = m_systemManager.getSystem<LightSystem>();
     lightSystem.destroyLight(entity);
-
-  } else if (m_componentManager.has<Camera>(entity)) {
+  }
+  if (m_componentManager.has<Camera>(entity)) {
     auto &cameraSystem = m_systemManager.getSystem<CameraSystem>();
     if (cameraSystem.getActiveCamera() == entity) {
       cameraSystem.removeActiveCamera();
