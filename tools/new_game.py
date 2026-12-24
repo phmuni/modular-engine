@@ -149,7 +149,6 @@ def create(folder, name, kind, empty=False):
         copy_template("common/lua", folder)  # the editor's Lua settings and API definitions
         copy_template("common/all", folder)  # how AI assistants reach the open editor (its MCP server)
         assign_mcp_port(folder)
-    assign_mcp_port(folder)
         fill_placeholders(folder, name)
         install_runner(folder, name)
         return [f"./bin/{name}"]
