@@ -95,12 +95,11 @@ void InputSystem::update(bool *running, SystemManager &systemManager) {
   clearFrameState();
   // A drop counts in the frame it lands (the editor takes it then); simulated ones join the frame after they were made
   m_dropped = std::exchange(m_simulatedDrops, {});
-  if (!m_editorFlyAllowed)
-    m_editorFlying = false; // the editor lost the camera (Play, F2) with the button still down
-
   // Text input is SDL's own switch, and something else (a game UI text field) may turn it off: asked again each frame
   // while the game wants it, at no cost otherwise
   m_window = windowSystem.getWindow();
+  if (!m_editorFlyAllowed)
+    stopEditorFlight(); // the editor lost the camera (Play, F2) with the button still down
   if (m_textInputWanted != m_textInputApplied) {
     m_textInputApplied = m_textInputWanted;
     if (m_textInputWanted)
@@ -121,6 +120,13 @@ void InputSystem::update(bool *running, SystemManager &systemManager) {
     return got;
   };
   while (poll()) {
+    // While the editor's camera flies the mouse only turns it: the cursor stays where the button went down, for the
+    // panels too, which would light up as it went by
+    if (m_editorFlying && event.type == SDL_EVENT_MOUSE_MOTION) {
+      m_mouseXOffset += event.motion.xrel;
+      m_mouseYOffset += event.motion.yrel;
+      continue;
+    }
     ImGui_ImplSDL3_ProcessEvent(&event);
 
     // The game UI gets what the debug panels do not want; with the cursor locked, the mouse belongs to the camera
@@ -207,6 +213,7 @@ void InputSystem::update(bool *running, SystemManager &systemManager) {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
       if (event.button.button == SDL_BUTTON_RIGHT && takesFlyButton) {
         m_editorFlying = true;
+        m_flyCursor = {event.button.x, event.button.y};
         break;
       }
       if (mouseForGame && !m_editorFlying && event.button.button < kMouseButtons) {
@@ -217,7 +224,7 @@ void InputSystem::update(bool *running, SystemManager &systemManager) {
 
     case SDL_EVENT_MOUSE_BUTTON_UP:
       if (event.button.button == SDL_BUTTON_RIGHT && m_editorFlying) {
-        m_editorFlying = false;
+        stopEditorFlight();
         break;
       }
       if (event.button.button < kMouseButtons) {
@@ -291,6 +298,17 @@ void InputSystem::update(bool *running, SystemManager &systemManager) {
     held.second = held.first;
     held.first = readAction(bindings);
   }
+}
+
+void InputSystem::stopEditorFlight() {
+  if (!m_editorFlying)
+    return;
+  m_editorFlying = false;
+  // The mouse is still held (relative mode, see CameraSystem::update): this moves nothing yet, but says where the
+  // cursor comes back when it is let go. SDL would put it where the movement added up to. Not without the focus: the
+  // cursor is another program's then.
+  if (SDL_GetWindowRelativeMouseMode(m_window) && SDL_GetKeyboardFocus() == m_window)
+    SDL_WarpMouseInWindow(m_window, m_flyCursor.x, m_flyCursor.y);
 }
 
 void InputSystem::typeText(const char *utf8) {

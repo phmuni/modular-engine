@@ -1,6 +1,7 @@
 // The editor's docked layout: with it open the game is drawn into the Game panel (its rectangle is the game view for
 // picking, the camera's aspect, the render size and the mouse position), closed or maximized it fills the window.
 
+#include "components/camera.h"
 #include "components/decal.h"
 #include "components/farModel.h"
 #include "components/light.h"
@@ -317,6 +318,62 @@ void clickTheBox(Engine &engine, testing::Steps &steps, bool paused, bool alt, b
   steps.step(2, [&engine, target, selects]() { CHECK_EQ(editorOf(engine).selectedEntity == target.id(), selects); });
 }
 } // namespace
+
+// While the right button flies the editor's camera the mouse turns it and nothing else: the cursor stays where the
+// button went down, for the game and for ImGui (the panels would light up as it went by)
+TEST_CASE(docked_editor_flight_keeps_the_cursor_in_place_input) {
+  showEditor(engine, true);
+  engine.setToggle(Toggle::FreeCamera, true); // as while editing, when a test's frames do not run
+  auto center = std::make_shared<glm::vec2>(0.0f);
+  auto before = std::make_shared<glm::vec2>(0.0f);
+  auto pitchYaw = std::make_shared<glm::vec3>(0.0f);
+  const auto frontOf = [&engine]() { return engine.get<Camera>(engine.find("TestCamera").id()).front; };
+  const auto button = [center](bool down) {
+    SDL_Event event{};
+    event.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+    event.button.windowID = windowId();
+    event.button.button = SDL_BUTTON_RIGHT;
+    event.button.down = down;
+    event.button.clicks = 1;
+    event.button.x = center->x;
+    event.button.y = center->y;
+    SDL_PushEvent(&event);
+  };
+  steps.step(6, [&engine, center]() {
+    const glm::vec4 rect = editorOf(engine).gameViewRect();
+    *center = glm::vec2(rect.x + rect.z * 0.5f, rect.y + rect.w * 0.5f);
+    mouseEvent(*center, SDL_EVENT_MOUSE_MOTION);
+  });
+  steps.step(2, [button]() { button(true); });
+  steps.step(2, [&engine, before, pitchYaw, frontOf]() {
+    CHECK(engine.getSystemManager().getSystem<InputSystem>().isEditorFlying());
+    *before = engine.input().mousePosition();
+    *pitchYaw = frontOf();
+    SDL_Event move{};
+    move.type = SDL_EVENT_MOUSE_MOTION;
+    move.motion.windowID = windowId();
+    move.motion.which = kTestMouse;
+    move.motion.x = 5.0f; // over the left panel
+    move.motion.y = 60.0f;
+    move.motion.xrel = 80.0f;
+    move.motion.yrel = 20.0f;
+    SDL_PushEvent(&move);
+  });
+  const auto stays = [&engine, center, before]() {
+    CHECK_NEAR(engine.input().mousePosition(), *before, 1.0f);
+    CHECK_NEAR(ImGui::GetIO().MousePos.x, center->x, 1.0f);
+    CHECK_NEAR(ImGui::GetIO().MousePos.y, center->y, 1.0f);
+  };
+  steps.step(2, [stays, pitchYaw, frontOf, button]() {
+    CHECK(glm::length(frontOf() - *pitchYaw) > 0.01f); // it did turn the camera
+    stays();
+    button(false);
+  });
+  steps.step(2, [&engine, stays]() {
+    CHECK(!engine.getSystemManager().getSystem<InputSystem>().isEditorFlying());
+    stays();
+  });
+}
 
 TEST_CASE(docked_editor_click_selects_while_paused_input) { clickTheBox(engine, steps, true, false, true, false); }
 TEST_CASE(docked_editor_click_is_the_games_while_playing_input) {

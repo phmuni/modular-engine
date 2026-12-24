@@ -192,6 +192,8 @@ private:
   bool m_gameUIAllowed = true;
   bool m_editorFlying = false; // the right button is held for the editor camera
   float m_flyWheel = 0.0f;     // this frame
+  glm::vec2 m_flyCursor{0.0f}; // where the button went down, in window units: the cursor comes back there
+  void stopEditorFlight();
   // What the game may not read: a menu has the input, or the editor's camera does
   bool gameBlocked() const { return m_gameInputBlocked || m_editorFlying; }
   bool m_escapePressed = false; // this frame
