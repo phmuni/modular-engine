@@ -5,7 +5,7 @@ name: Build
 
 on:
   push:
-    branches: [main, ci]
+    branches: [main, staging]
   pull_request:
 
 # A new push to a branch (or pull request) cancels the run still going for an older one: only the latest is of interest
