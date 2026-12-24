@@ -34,7 +34,7 @@ public:
         m_transforms(transforms) {}
 
   // Turns the ragdoll of `entity`'s model on or off. `entity` is the animated model, the character that has the
-  // CharacterController, or a parent of either. False (and a warning) when there is no skinned humanoid model to be
+  // CharacterController, or a parent of either. False (and a warning) when there is no skinned model to be
   // made limp.
   bool set(Entity entity, bool on, const RagdollOptions &options);
   // Whether the physical ragdoll is there (not while the pose is blending back)

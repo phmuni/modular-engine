@@ -250,13 +250,12 @@ TEST_CASE(hurtbox_shapes_fit_any_skeleton) {
   CHECK(hurtboxShapes(animal).size() >= 3);
 }
 
-// The tentacle has no hips or arms: no ragdoll, but weapons find its bones as the animation poses them
+// The tentacle has no hips or arms: weapons find its bones as the animation poses them
 TEST_CASE(hurtboxes_of_a_model_that_is_not_a_humanoid) {
   GameEntity beast = engine.create("Beast", Desc("models/tentacle/tentacle.glb").at(0, 1, 0).character());
   GameEntity needle = needleOf(engine);
   steps.step(10, [&engine, beast, needle]() mutable {
     beast.setHurtboxes();
-    CHECK(!beast.ragdoll(true));
     const std::vector<std::string> bones = beast.hurtboxBones();
     CHECK(bones.size() >= 2);
     Capsules capsules;

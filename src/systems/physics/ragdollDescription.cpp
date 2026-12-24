@@ -46,6 +46,25 @@ RoleSettings settingsOf(Role role) {
   return {0.03f, 0.02f, J::SwingTwist, 45, 45, -30, 30, 0, 0};
 }
 
+// The joint limits the model's file gives a bone
+void readLimits(RagdollBoneDescription &bone, const nlohmann::json &custom) {
+  if (custom.contains("swing")) {
+    bone.swingNormal = bone.swingPlane = custom.value("swing", 45.0f);
+  }
+  if (custom.contains("swingNormal") && custom["swingNormal"].is_number())
+    bone.swingNormal = custom["swingNormal"].get<float>();
+  if (custom.contains("swingPlane") && custom["swingPlane"].is_number())
+    bone.swingPlane = custom["swingPlane"].get<float>();
+  if (custom.contains("twist") && custom["twist"].is_array() && custom["twist"].size() == 2) {
+    bone.twistMin = custom["twist"][0].get<float>();
+    bone.twistMax = custom["twist"][1].get<float>();
+  }
+  if (custom.contains("flex") && custom["flex"].is_array() && custom["flex"].size() == 2) {
+    bone.flexMin = custom["flex"][0].get<float>();
+    bone.flexMax = custom["flex"][1].get<float>();
+  }
+}
+
 struct Candidate {
   int node;
   int parentNode; // the node of the bone it hangs from (-1: the root)
@@ -158,6 +177,7 @@ RagdollDescription describeUnchecked(const Skeleton &skeleton, const glm::vec3 &
                         "shin, foot) and two arms (upper arm, forearm), found by name";
     return description;
   }
+  description.humanoid = true;
   const bool wantFeet = !overrides || overrides->value("feet", true);
 
   // The bones in the order parents come first, each with where its capsule ends
@@ -258,21 +278,7 @@ RagdollDescription describeUnchecked(const Skeleton &skeleton, const glm::vec3 &
     bone.twistMax = role.twistMax;
     bone.flexMin = role.flexMin;
     bone.flexMax = role.flexMax;
-    if (custom.contains("swing")) {
-      bone.swingNormal = bone.swingPlane = custom.value("swing", 45.0f);
-    }
-    if (custom.contains("swingNormal") && custom["swingNormal"].is_number())
-      bone.swingNormal = custom["swingNormal"].get<float>();
-    if (custom.contains("swingPlane") && custom["swingPlane"].is_number())
-      bone.swingPlane = custom["swingPlane"].get<float>();
-    if (custom.contains("twist") && custom["twist"].is_array() && custom["twist"].size() == 2) {
-      bone.twistMin = custom["twist"][0].get<float>();
-      bone.twistMax = custom["twist"][1].get<float>();
-    }
-    if (custom.contains("flex") && custom["flex"].is_array() && custom["flex"].size() == 2) {
-      bone.flexMin = custom["flex"][0].get<float>();
-      bone.flexMax = custom["flex"][1].get<float>();
-    }
+    readLimits(bone, custom);
 
     if (bone.joint == RagdollBoneDescription::Joint::Hinge) {
       // The joint bends the limb toward the front of the model: forearms toward +Z, shins toward -Z (a knee), about
@@ -289,16 +295,154 @@ RagdollDescription describeUnchecked(const Skeleton &skeleton, const glm::vec3 &
   fitHurtboxes(description, skeleton, body, overrides, position, rotation);
   return description;
 }
-} // namespace
 
-RagdollDescription describeRagdoll(const Skeleton &skeleton, const glm::vec3 &boundsMin, const glm::vec3 &boundsMax,
-                                   const nlohmann::json *overrides, const std::vector<BodyPoint> *body) {
+// The shapes with a single root, the one with the most below it: any other (a second skeleton in the file, a rigid
+// piece of its own) hangs from that one. Parents still come first.
+std::vector<HurtboxShape> withOneRoot(const std::vector<HurtboxShape> &shapes, const std::vector<float> &volumes) {
+  std::vector<int> rootOf(shapes.size(), -1);
+  std::vector<float> below(shapes.size(), 0.0f);
+  for (size_t i = 0; i < shapes.size(); ++i) {
+    rootOf[i] = shapes[i].parent < 0 ? static_cast<int>(i) : rootOf[static_cast<size_t>(shapes[i].parent)];
+    below[static_cast<size_t>(rootOf[i])] += volumes[i];
+  }
+  const int root = static_cast<int>(std::max_element(below.begin(), below.end()) - below.begin());
+  std::vector<HurtboxShape> ordered;
+  std::vector<int> newIndex(shapes.size(), -1);
+  for (const bool main : {true, false})
+    for (size_t i = 0; i < shapes.size(); ++i)
+      if ((rootOf[i] == root) == main) {
+        newIndex[i] = static_cast<int>(ordered.size());
+        ordered.push_back(shapes[i]);
+        const int parent = shapes[i].parent;
+        ordered.back().parent = parent >= 0 ? newIndex[static_cast<size_t>(parent)] : main ? -1 : 0;
+      }
+  return ordered;
+}
+
+RagdollDescription describeAnySkeleton(const MeshAnimation &animation, const glm::vec3 &boundsMin,
+                                       const glm::vec3 &boundsMax, const nlohmann::json *overrides) {
+  constexpr float kThinner =
+      0.85f; // than the hurtbox, which is as thick as the mesh: a limp body would catch on itself
+  constexpr float kLeastShare = 0.02f; // of the heaviest bone's mass: joints between very unlike bodies are not stable
+  constexpr float kSwing = 40.0f, kTwist = 25.0f;   // degrees, of every joint
+  constexpr float kFold = 145.0f, kUnfolded = 5.0f; // a hinge folds up to this, and barely past straight
+  const Skeleton &skeleton = animation.skeleton;
+  const float size = std::max(glm::length(boundsMax - boundsMin), 1e-3f);
+
+  RagdollDescription description;
+  description.feet = false;
+  description.mass = overrides ? overrides->value("mass", 70.0f) : 70.0f;
+  const auto volumeOf = [](float length, float radius) { // of a capsule `length` long, its caps included
+    return 3.1415927f * radius * radius * std::max(length - radius * 2.0f / 3.0f, 0.0f);
+  };
+  std::vector<HurtboxShape> shapes = hurtboxShapes(animation);
+  if (shapes.empty()) {
+    description.error = "no joint of its skeleton moves enough of the mesh to be a body";
+    return description;
+  }
+  std::vector<float> volumes;
+  for (const HurtboxShape &shape : shapes)
+    volumes.push_back(volumeOf(glm::length(shape.tip - shape.start) + shape.radius * 2.0f, shape.radius));
+  shapes = withOneRoot(shapes, volumes);
+
+  std::vector<glm::mat4> globals, joints;
+  SkeletonPose::jointMatrices(skeleton, SkeletonPose::rest(skeleton), globals, joints);
+  const auto turnOf = [&](int node) {
+    glm::mat3 basis(globals[static_cast<size_t>(node)]);
+    for (int c = 0; c < 3; ++c)
+      basis[c] = glm::length(basis[c]) > 1e-8f ? glm::normalize(basis[c]) : glm::mat3(1.0f)[c];
+    return glm::normalize(glm::quat_cast(basis));
+  };
+  const nlohmann::json empty = nlohmann::json::object();
+  const nlohmann::json bonesJson = overrides && overrides->contains("bones") ? (*overrides)["bones"] : empty;
+  const auto customOf = [&](const std::string &name) -> const nlohmann::json & {
+    return bonesJson.contains(name) && bonesJson[name].is_object() ? bonesJson[name] : empty;
+  };
+
+  std::vector<int> boneOf(shapes.size(), -1); // of each shape, or of the one above when it is skipped
+  std::vector<float> shares;
+  for (size_t i = 0; i < shapes.size(); ++i) {
+    const HurtboxShape &shape = shapes[i];
+    const nlohmann::json &custom = customOf(shape.name);
+    const int parent = shape.parent >= 0 ? boneOf[static_cast<size_t>(shape.parent)] : -1;
+    if (parent >= 0 && custom.value("skip", false)) {
+      boneOf[i] = parent;
+      continue;
+    }
+    RagdollBoneDescription bone;
+    bone.node = shape.node;
+    bone.parent = parent;
+    bone.name = shape.name;
+    bone.direction = shape.axis;
+    bone.offset = shape.start - shape.axis * shape.radius;
+    bone.length = std::max(glm::length(shape.tip - shape.start) + shape.radius * 2.0f, 0.005f * size);
+    if (custom.contains("length") && custom["length"].is_number())
+      bone.length = std::max(custom["length"].get<float>(), 0.005f * size);
+    bone.radius =
+        std::max(std::min(custom.value("radius", shape.radius * kThinner), 0.5f * bone.length), 0.0025f * size);
+    bone.swingNormal = bone.swingPlane = kSwing;
+    bone.twistMin = -kTwist;
+    bone.twistMax = kTwist;
+    if (parent >= 0) {
+      const std::string joint = custom.value("joint", "ball");
+      bone.joint = joint == "hinge" ? RagdollBoneDescription::Joint::Hinge : RagdollBoneDescription::Joint::SwingTwist;
+      if (joint != "hinge" && joint != "ball")
+        LOG_W("[Ragdoll] %s.joint is \"%s\", neither \"ball\" nor \"hinge\"; a ball is used", bone.name.c_str(),
+              joint.c_str());
+      // A hinge folds the way the limb is bent already at rest, as an animal's legs are; a straight one, across the
+      // model
+      const RagdollBoneDescription &above = description.bones[static_cast<size_t>(parent)];
+      const glm::quat turn = turnOf(bone.node);
+      const glm::vec3 from = turnOf(above.node) * above.direction, to = turn * bone.direction;
+      glm::vec3 axis = glm::cross(from, to);
+      const float bent = glm::degrees(std::atan2(glm::length(axis), glm::dot(from, to)));
+      if (bent < kUnfolded || bent > 180.0f - kUnfolded) {
+        const glm::vec3 side = std::abs(to.x) < 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
+        axis = side - to * glm::dot(side, to);
+      }
+      bone.hingeAxis = glm::inverse(turn) * glm::normalize(axis);
+      bone.flexMin = -std::max(bent, kUnfolded);
+      bone.flexMax = std::max(kFold - bent, kUnfolded);
+    }
+    readLimits(bone, custom);
+    boneOf[i] = static_cast<int>(description.bones.size());
+    shares.push_back(volumeOf(bone.length, bone.radius));
+    description.bones.push_back(std::move(bone));
+  }
+
+  const float heaviest = std::max(*std::max_element(shares.begin(), shares.end()), 1e-12f);
+  float total = 0.0f;
+  for (float &share : shares)
+    total += share = std::max(share / heaviest, kLeastShare);
+  for (size_t i = 0; i < description.bones.size(); ++i) {
+    RagdollBoneDescription &bone = description.bones[i];
+    bone.mass = customOf(bone.name).value("mass", shares[i] / total * description.mass);
+  }
+  return description;
+}
+
+// A value of the wrong type in the overrides file (an edit by hand): no ragdoll, said why, not the engine stopped
+template <typename Describe> RagdollDescription described(Describe describe) {
   try {
-    return describeUnchecked(skeleton, boundsMin, boundsMax, overrides, body);
+    return describe();
   } catch (const nlohmann::json::exception &error) {
-    // A value of the wrong type in the overrides file (an edit by hand): no ragdoll, said why, not the engine stopped
     RagdollDescription description;
     description.error = std::string("the ragdoll file has a value of the wrong type: ") + error.what();
     return description;
   }
+}
+} // namespace
+
+RagdollDescription describeRagdoll(const Skeleton &skeleton, const glm::vec3 &boundsMin, const glm::vec3 &boundsMax,
+                                   const nlohmann::json *overrides, const std::vector<BodyPoint> *body) {
+  return described([&]() { return describeUnchecked(skeleton, boundsMin, boundsMax, overrides, body); });
+}
+
+RagdollDescription describeRagdoll(const MeshAnimation &animation, const glm::vec3 &boundsMin,
+                                   const glm::vec3 &boundsMax, const nlohmann::json *overrides) {
+  return described([&]() {
+    RagdollDescription humanoid =
+        describeUnchecked(animation.skeleton, boundsMin, boundsMax, overrides, &animation.bodyPoints);
+    return humanoid.humanoid ? humanoid : describeAnySkeleton(animation, boundsMin, boundsMax, overrides);
+  });
 }

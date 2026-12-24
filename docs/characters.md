@@ -210,15 +210,19 @@ if knight.model:isRagdoll() then ... end           -- true while the bodies are 
   head, upper and lower arms and legs and feet (hands are left to the forearm). Each capsule runs from its bone to the next
   one's joint; the radius is a share of the model's height by the bone's role, the mass a share of 70 kg; the joints are swing-twist
   (shoulders, hips, spine, head, ankles) or hinge (elbows and knees, which bend the way they do on a person: forearms forward,
-  shins back, about 145 degrees) with the limits a person has, measured from the pose the ragdoll starts in. A skeleton that is not a humanoid the
-  names say (no hips, head, two legs and two arms) cannot go limp: the call returns false and logs why.
+  shins back, about 145 degrees) with the limits a person has, measured from the pose the ragdoll starts in.
+- **Any other skeleton** (an animal, a tentacle; one whose names do not say hips, head, two legs and two arms) goes limp too, made from
+  the mesh each joint moves: the capsules of its [hurtboxes](#hurtboxes) a little thinner, the 70 kg shared by their volume, and every joint a
+  ball that swings 40 degrees and twists 25, since nothing says which one is a knee. A knee can therefore bend the wrong way until its
+  bone's **Joint** is set to **Hinge** (`"joint": "hinge"` in the file): it then folds the way the limb is bent at rest, up to 145 degrees, and
+  straightens but no further (`flex` changes both, in degrees from the rest pose). It gets up with its root bone where it lay.
 - **`assets/ragdolls/<model file name>.json`** changes it: `{ "mass": 70, "feet": true, "bones": { "upperarm.l": { "radius": 0.07,
   "mass": 3, "swing": 80, "twist": [-40, 40] }, "lowerleg.l": { "flex": [0, 140] }, "head": { "skip": true } } }`
   (names are the skeleton's nodes; radius in model units; `skip` leaves a bone to the one above). A bone also takes `length`
   (its capsule's length), `swingNormal` and `swingPlane` (the swing cone's two half-angles, degrees; `swing` sets both).
-  The editor's **Ragdoll** section (Properties, for an entity with a skinned humanoid model) writes this file: Save writes what
+  The editor's **Ragdoll** section (Properties, for an entity with an animated model; closed at first when it is not a humanoid) writes this file: Save writes what
   the file had (skipped bones included) with the values changed in the panel on top, Revert reads it again. Go limp and Get up work in Play.
-- **Ragdoll settings** (`RagdollSettings`; `entity:setRagdollSettings{ asset, massScale, startLimp, blendBack }`, `entity:removeRagdollSettings()`, `engine.create{ ragdoll = {...} }`; in the editor the Ragdoll section's "This character" fields, stored on the first change, Reset drops them): one character's settings, saved in scenes and prefabs. `asset` names another ragdoll file under `assets/` for this character only, so two characters sharing a model can differ; `massScale` multiplies every body's mass; `startLimp` makes it go limp as the game runs (a corpse placed in the level, not while editing); `blendBack` is the get-up blend when `ragdoll(false)` gets no `blendBack`. It sits on the character or on its model (the one nearer the model wins). Without it a humanoid still goes limp from script, with the model's file and the defaults.
+- **Ragdoll settings** (`RagdollSettings`; `entity:setRagdollSettings{ asset, massScale, startLimp, blendBack }`, `entity:removeRagdollSettings()`, `engine.create{ ragdoll = {...} }`; in the editor the Ragdoll section's "This character" fields, stored on the first change, Reset drops them): one character's settings, saved in scenes and prefabs. `asset` names another ragdoll file under `assets/` for this character only, so two characters sharing a model can differ; `massScale` multiplies every body's mass; `startLimp` makes it go limp as the game runs (a corpse placed in the level, not while editing); `blendBack` is the get-up blend when `ragdoll(false)` gets no `blendBack`. It sits on the character or on its model (the one nearer the model wins). Without it a character still goes limp from script, with the model's file and the defaults.
 - **Editor**: the Ragdoll section's bones are the file the character uses, shared by every entity naming it (the label says which). Asset edits are undone with Ctrl+Z, interleaved with the scene's undo in the order they happened; Undo does not touch the file, Save does. The component's fields are scene edits.
 - **Physics**: the bodies are dynamic, on their own `ragdoll` collision layer (so `setLayersCollide("ragdoll", "enemy", false)`
   keeps corpses out of the way), collide with the world and not with each other nor with their character, and give no

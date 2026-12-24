@@ -606,6 +606,22 @@ void AnimationSystem::update(float deltaTime) {
     if (!kept)
       m_poseJobs.push_back(job);
   });
+  // A model that nothing animates still takes a pose from outside, over its rest one: it goes limp as any other
+  for (const auto &[entity, external] : m_overrides) {
+    const Model *model = m_componentManager.has<Animator>(entity) ? nullptr : m_componentManager.tryGet<Model>(entity);
+    const MeshAnimation *animation = model ? m_resourceSystem.getMesh(model->meshHandle).getAnimation() : nullptr;
+    if (!animation)
+      continue;
+    PoseJob job;
+    job.entity = entity;
+    job.animation = animation;
+    job.globals = &m_nodeGlobals[entity];
+    job.joints = &m_joints[entity];
+    job.deltaTime = deltaTime;
+    job.external = &external;
+    m_posed[entity] = {nullptr, 0.0f, 0.0f, m_updates};
+    m_poseJobs.push_back(job);
+  }
   runPoseJobs();
   for (const PoseJob &job : m_poseJobs)
     if (job.look && !job.look->targeted && InverseKinematics::angleOf(job.look->applied) < 1e-3f)
@@ -624,7 +640,9 @@ void AnimationSystem::update(float deltaTime) {
   for (auto it = m_lookAts.begin(); it != m_lookAts.end();)
     it = m_componentManager.has<Animator>(it->first) ? std::next(it) : m_lookAts.erase(it);
   for (auto it = m_overrides.begin(); it != m_overrides.end();)
-    it = m_componentManager.has<Animator>(it->first) ? std::next(it) : m_overrides.erase(it);
+    it = m_componentManager.has<Animator>(it->first) || m_componentManager.has<Model>(it->first)
+             ? std::next(it)
+             : m_overrides.erase(it);
   m_previews.clear();                                             // one update each
   for (auto it = m_footStates.begin(); it != m_footStates.end();) // an entity foot IK did not look at is done with it
     it = it->second.seen ? std::next(it) : m_footStates.erase(it);

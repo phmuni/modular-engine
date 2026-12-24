@@ -8,6 +8,9 @@
 // share of 70 kg, and its joint is a swing-twist (shoulders, hips, spine, head) or a hinge (elbows, knees) with limits
 // a human has. assets/ragdolls/<name>.json, <name> being the model file's name, changes any of it: see
 // docs/characters.md.
+//
+// Any other skeleton (an animal, a tentacle) has one capsule per hurtbox (hurtboxShapes.h), a little thinner, with a
+// share of the mass by its volume and joints that are all alike, since nothing says which one is a knee.
 
 #include "rendering/resources/mesh.h"
 #include <glm/glm.hpp>
@@ -21,7 +24,8 @@ struct RagdollBoneDescription {
   int parent = -1; // index in the description's bones of the bone it hangs from; -1 for the root
   std::string name;
   glm::vec3 direction{0.0f, 1.0f, 0.0f}; // along the bone, in the node's own space, unit
-  float length = 0.1f;                   // model units, from the node to where the next bone starts
+  glm::vec3 offset{0.0f}; // where the capsule starts, from the node (its own space, model units); zero in a humanoid
+  float length = 0.1f;    // model units, from there to where the next bone starts
   float radius = 0.03f;
   float mass = 1.0f; // kg
   Joint joint = Joint::None;
@@ -44,6 +48,7 @@ struct RagdollBoneDescription {
 struct RagdollDescription {
   std::vector<RagdollBoneDescription> bones; // parents before their children; the first is the root
   std::string error;                         // why there are no bones
+  bool humanoid = false;                     // made from the roles of a person's bones
   float mass = 70.0f;                        // kg, the whole (what the bones' shares of it add up to by default)
   bool feet = true;                          // whether the feet have a capsule
   bool valid() const { return !bones.empty(); }
@@ -54,3 +59,7 @@ struct RagdollDescription {
 // `body`, when given, is the model's vertices at rest (MeshAnimation::bodyPoints), which the hurtboxes are fitted to.
 RagdollDescription describeRagdoll(const Skeleton &skeleton, const glm::vec3 &boundsMin, const glm::vec3 &boundsMax,
                                    const nlohmann::json *overrides, const std::vector<BodyPoint> *body = nullptr);
+
+// Of any skeleton: as above for a humanoid, else from the mesh each joint moves
+RagdollDescription describeRagdoll(const MeshAnimation &animation, const glm::vec3 &boundsMin,
+                                   const glm::vec3 &boundsMax, const nlohmann::json *overrides);

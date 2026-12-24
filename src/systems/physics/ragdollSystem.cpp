@@ -124,7 +124,7 @@ void RagdollSystem::startLimp() {
   });
   for (Entity entity : starting) {
     const Entity model = animatedModelOf(entity);
-    if (model < 0) { // not a humanoid: nothing to make limp, so it is not retried every frame
+    if (model < 0) { // nothing to make limp, so it is not retried every frame
       LOG_W("[Ragdoll] entity %d has startLimp but no skinned model", entity);
       m_components.get<RagdollSettings>(entity).started = true;
       continue;
@@ -235,8 +235,7 @@ std::shared_ptr<const RagdollDescription> RagdollSystem::describe(uint32_t meshH
   }
   const nlohmann::json overrides = overridesOf(meshHandle, asset);
   auto description = std::make_shared<RagdollDescription>(
-      describeRagdoll(mesh.getAnimation()->skeleton, mesh.getBoundsMin(), mesh.getBoundsMax(), &overrides,
-                      &mesh.getAnimation()->bodyPoints));
+      describeRagdoll(*mesh.getAnimation(), mesh.getBoundsMin(), mesh.getBoundsMax(), &overrides));
   return m_descriptions[key] = description;
 }
 
@@ -320,7 +319,7 @@ bool RagdollSystem::turnOn(Entity model, const RagdollOptions &options) {
     const float length = bone.length * scale, radius = std::min(bone.radius * scale, length * 0.5f);
     body.radius = radius;
     body.halfHeight = std::max(length * 0.5f - radius, 0.005f);
-    body.shapeCenter = bone.direction * (length * 0.5f);
+    body.shapeCenter = bone.offset * scale + bone.direction * (length * 0.5f);
     body.shapeRotation = InverseKinematics::rotationBetween(glm::vec3(0, 1, 0), bone.direction);
     body.mass = bone.mass * massScale;
     body.parent = bone.parent;
@@ -417,9 +416,10 @@ void RagdollSystem::turnOff(Entity model, const RagdollOptions &options) {
   const glm::vec3 hips(frames[0][3]);
   QueryOptions query;
   query.layerMask = CollisionLayers::kAllLayers;
-  query.accept = [this](Entity entity) {
+  query.accept = [this,
+                  own = ragdoll.followed](Entity entity) { // its own pieces are not the ground: they are still there
     const RigidBody *body = m_components.tryGet<RigidBody>(entity);
-    return !(body && body->sensor);
+    return entity != own && !(body && body->sensor);
   };
   const std::optional<RayHit> ground =
       m_physics.raycast(hips + glm::vec3(0, 0.5f, 0), glm::vec3(0, -1, 0), 4.0f, query);
@@ -446,8 +446,10 @@ void RagdollSystem::turnOff(Entity model, const RagdollOptions &options) {
   followed.position = glm::vec3(hips.x, groundY + lift, hips.z);
 
   // The new model matrix, which is not there until the transforms update: the character's, and the links down to it
-  glm::mat4 modelNow = TransformSystem::calculateModelMatrix(followed);
-  if (ragdoll.followed != model) {
+  const auto modelMatrix = [&]() {
+    const glm::mat4 top = TransformSystem::calculateModelMatrix(followed);
+    if (ragdoll.followed == model)
+      return top;
     glm::mat4 links(1.0f);
     Entity e = model;
     for (int hops = 0; e >= 0 && e != ragdoll.followed && hops < 64; ++hops) {
@@ -457,7 +459,26 @@ void RagdollSystem::turnOff(Entity model, const RagdollOptions &options) {
       links = TransformSystem::calculateModelMatrix(parent->local) * links;
       e = parent->entity;
     }
-    modelNow = e == ragdoll.followed ? modelNow * links : world;
+    return e == ragdoll.followed ? top * links : world;
+  };
+  glm::mat4 modelNow = modelMatrix();
+  if (!ragdoll.description->humanoid) {
+    // A person's hips are above its feet; an animal's root may be at one end of it, and that is what stays in place
+    const glm::vec3 root(modelNow * glm::vec4(glm::vec3(restGlobals[bones[0].node][3]), 1.0f));
+    const glm::vec3 shift(hips.x - root.x, 0.0f, hips.z - root.z);
+    const float distance = glm::length(shift);
+    // Unless there is a wall in the way, which a character would stand up inside of
+    float radius = 0.0f;
+    if (const CharacterController *controller = m_components.tryGet<CharacterController>(ragdoll.character))
+      radius = characterCapsule(*controller, followed.scale).radius;
+    const glm::vec3 from(hips.x, groundY + std::max(lift, 0.1f), hips.z);
+    if (distance > 1e-4f && !m_physics.raycast(from, shift / distance, distance + radius, query)) {
+      followed.position += shift;
+      if (const std::optional<RayHit> there =
+              m_physics.raycast(from + shift + glm::vec3(0, 0.5f, 0), glm::vec3(0, -1, 0), 4.0f, query))
+        followed.position.y = there->point.y + lift; // on a slope or a step it is not as high
+      modelNow = modelMatrix();
+    }
   }
   const glm::mat4 modelInverse = glm::inverse(modelNow);
 
@@ -611,9 +632,9 @@ const std::vector<HurtboxShape> &RagdollSystem::shapesOf(Entity model) {
   const std::string asset = assetOf(model), key = cacheKey(mesh, asset);
   if (const auto it = m_shapes.find(key); it != m_shapes.end())
     return it->second;
-  const std::shared_ptr<const RagdollDescription> humanoid = describe(mesh, asset);
-  return m_shapes[key] =
-             humanoid->valid() ? hurtboxShapes(*humanoid) : hurtboxShapes(*m_resources.getMesh(mesh).getAnimation());
+  const std::shared_ptr<const RagdollDescription> description = describe(mesh, asset);
+  return m_shapes[key] = description->humanoid ? hurtboxShapes(*description)
+                                               : hurtboxShapes(*m_resources.getMesh(mesh).getAnimation());
 }
 
 std::vector<HurtboxShape> RagdollSystem::hurtboxShapesOf(Entity entity) {

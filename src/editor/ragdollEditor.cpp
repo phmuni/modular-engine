@@ -77,7 +77,7 @@ AssetHistory::Step ragdollStep(uint32_t mesh, const std::string &asset, const nl
 }
 } // namespace
 
-// The Ragdoll section of the Properties panel, for an entity with a skinned humanoid model (its own or a child's). In
+// The Ragdoll section of the Properties panel, for an entity with an animated model (its own or a child's). In
 // order: the character's ragdoll settings (components/ragdoll.h), Go limp / Get up, then the bones of the file the
 // character uses, which every entity naming that file shares.
 void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
@@ -97,7 +97,9 @@ void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
     return;
   const bool dirty = m_ragdollDirty.count(key) > 0;
   const std::string title = dirty ? "Ragdoll*" : "Ragdoll";
-  if (!ImGui::CollapsingHeader((title + "##ragdoll").c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+  // Closed at first for what is not a person and has no settings: a door or a chest is animated too
+  if (!ImGui::CollapsingHeader((title + "##ragdoll").c_str(),
+                               description->humanoid || settings ? ImGuiTreeNodeFlags_DefaultOpen : 0))
     return;
 
   // The component's fields are scene edits: a click or a drag is one undo step (the checkpoint opens on the press)
@@ -197,13 +199,15 @@ void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
     ragdolls.setOverrides(mesh, overrides, asset);
     m_ragdollDirty.insert(key);
   };
-  bool feet = description->feet;
-  if (ImGui::Checkbox("Feet##ragdoll", &feet)) {
-    overrides["feet"] = feet;
-    changed();
+  if (description->humanoid) {
+    bool feet = description->feet;
+    if (ImGui::Checkbox("Feet##ragdoll", &feet)) {
+      overrides["feet"] = feet;
+      changed();
+    }
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Whether the feet have capsules of their own (off: the shins end the legs)");
   }
-  if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("Whether the feet have capsules of their own (off: the shins end the legs)");
   float mass = description->mass;
   if (ImGui::DragFloat("Total mass##ragdoll", &mass, 0.5f, 1.0f, 1000.0f, "%.1f kg")) {
     overrides["mass"] = rounded(mass);
@@ -246,6 +250,17 @@ void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
     edit("Radius##ragdoll", "radius", radius, 0.002f, 0.001f, 10.0f);
     edit("Length##ragdoll", "length", length, 0.002f, 0.001f, 10.0f);
     edit("Mass##ragdoll", "mass", boneMass, 0.05f, 0.01f, 1000.0f);
+    if (!description->humanoid && bone.parent >= 0) {
+      int joint = bone.joint == RagdollBoneDescription::Joint::Hinge ? 1 : 0;
+      if (ImGui::Combo("Joint##ragdoll", &joint, "Ball\0Hinge\0")) {
+        boneOverrides(overrides, bone.name)["joint"] = joint == 1 ? "hinge" : "ball";
+        changed();
+      }
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip(
+            "Ball: swings and twists every way. Hinge: a knee or an elbow, which folds the way the limb is\n"
+            "bent at rest (a straight one, about the model's X axis). Flex says how far, each way");
+    }
     if (bone.joint == RagdollBoneDescription::Joint::SwingTwist) {
       float swingNormal = bone.swingNormal, swingPlane = bone.swingPlane;
       edit("Swing normal##ragdoll", "swingNormal", swingNormal, 0.5f, 0.0f, 180.0f);
@@ -262,7 +277,7 @@ void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
         changed();
       }
     } else {
-      ImGui::TextDisabled("The hips: no joint of its own");
+      ImGui::TextDisabled("The root: no joint of its own");
     }
   }
 
@@ -341,8 +356,9 @@ void EditorUISystem::drawRagdolls(SystemManager &systemManager, ComponentManager
       if (i >= frames.size())
         break;
       const glm::mat4 &frame = frames[i]; // a body's frame, or the node's in model space (world applied below)
-      const glm::vec3 origin = bodies ? glm::vec3(frame[3]) : glm::vec3(world * glm::vec4(glm::vec3(frame[3]), 1.0f));
       const glm::mat3 basis = bodies ? unitBasis(frame) : unitBasis(world) * unitBasis(frame);
+      const glm::vec3 node = bodies ? glm::vec3(frame[3]) : glm::vec3(world * glm::vec4(glm::vec3(frame[3]), 1.0f));
+      const glm::vec3 origin = node + basis * bone.offset * scale;
       const glm::vec3 tip = origin + basis * bone.direction * (bone.length * scale);
       const bool selected = bone.name == m_ragdollBone;
       const unsigned color = selected ? selectedColor : (bodies ? bodyColor : boneColor);
@@ -377,7 +393,7 @@ void EditorUISystem::drawRagdolls(SystemManager &systemManager, ComponentManager
   const Transform *transform = model >= 0 ? componentManager.tryGet<Transform>(model) : nullptr;
   if (!modelComponent || !transform || ragdolls.isRagdoll(model))
     return;
-  const auto description = ragdolls.descriptionOf(modelComponent->meshHandle);
+  const auto description = ragdolls.descriptionOf(modelComponent->meshHandle, ragdolls.assetOf(model));
   std::vector<glm::mat4> nodes;
   if (!description->valid() || !systemManager.getSystem<AnimationSystem>().currentGlobals(model, nodes))
     return;

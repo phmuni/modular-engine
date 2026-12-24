@@ -5,7 +5,7 @@
 // between two characters that share a model.
 //
 // It sits on the character (the entity with the CharacterController) or on its model; the one nearer to the model wins.
-// Without it a humanoid still goes limp from script, with the defaults.
+// Without it a character still goes limp from script, with the defaults.
 
 #include <string>
 

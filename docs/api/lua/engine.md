@@ -20,7 +20,7 @@ Options for engine.create. Everything is optional.
 | `mass` | `number` (optional) |  |
 | `collision` | `boolean` (optional) | Adds collision from its model |
 | `hitbox` | `HitboxOptions\|boolean` (optional) | Adds a swept weapon capsule hitbox (true fits it to the model) |
-| `ragdoll` | `RagdollSettings\|boolean` (optional) | Adds the ragdoll settings of a humanoid (true: the defaults) |
+| `ragdoll` | `RagdollSettings\|boolean` (optional) | Adds the ragdoll settings (true: the defaults) |
 | `hurtboxes` | `HurtboxesOptions\|boolean` (optional) | Lets weapons hit the bones of its animated model (true: as fitted to the mesh) |
 | `springBones` | `SpringBonesOptions` (optional) | Adds spring bone chains and colliders to an animated model |
 | `socket` | `SocketOptions` (optional) | Follows a bone of another entity's skeleton; `position`, `rotation` and `scale` are then relative to the bone |

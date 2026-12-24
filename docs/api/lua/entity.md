@@ -813,7 +813,7 @@ Returns `boolean`.
 
 ### `Entity:ragdoll(on, options)`
 
-Makes the character go limp and fall by physics (`true`), or gets it up again (`false`): the pose blends back to the animation over `blendBack` seconds, with the character standing where the hips ended. The entity is the character (with the CharacterController), its animated model, or a parent of them. Returns false when there is no skinned humanoid model (hips, head, legs and arms, found by name) to do it to. Nothing of it is saved.
+Makes the character go limp and fall by physics (`true`), or gets it up again (`false`): the pose blends back to the animation over `blendBack` seconds, with the character standing where the hips ended. The entity is the character (with the CharacterController), its animated model, or a parent of them. Returns false when there is no animated model to do it to. Nothing of it is saved.
 
 | Argument | Type | |
 | --- | --- | --- |
@@ -860,7 +860,7 @@ Options for Entity:setRagdollSettings (and `ragdoll` in engine.create): the char
 
 ### `Entity:setRagdollSettings(settings)`
 
-Adds or updates the character's ragdoll settings. The component sits on the character or its model; without it a humanoid still goes limp from script, with the defaults.
+Adds or updates the character's ragdoll settings. The component sits on the character or its model; without it a character still goes limp from script, with the defaults.
 
 | Argument | Type | |
 | --- | --- | --- |

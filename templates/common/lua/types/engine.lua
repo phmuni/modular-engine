@@ -769,8 +769,8 @@ function Entity:isLookingAt() end
 
 ---Makes the character go limp and fall by physics (`true`), or gets it up again (`false`): the pose blends back to the
 ---animation over `blendBack` seconds, with the character standing where the hips ended. The entity is the character (with
----the CharacterController), its animated model, or a parent of them. Returns false when there is no skinned humanoid
----model (hips, head, legs and arms, found by name) to do it to. Nothing of it is saved.
+---the CharacterController), its animated model, or a parent of them. Returns false when there is no animated model
+---to do it to. Nothing of it is saved.
 ---@param on boolean
 ---@param options? RagdollOptions
 ---@return boolean
@@ -804,7 +804,7 @@ function Entity:teleport(position, options) end
 ---@field blendBack? number Seconds the get-up blend takes when ragdoll(false) is given no blendBack. Defaults to 0.5
 ---@field hurtboxes? boolean Where the switch was before Entity:setHurtboxes: true adds the hurtboxes as fitted (unless it has them), false removes them
 
----Adds or updates the character's ragdoll settings. The component sits on the character or its model; without it a humanoid still goes limp from script, with the defaults.
+---Adds or updates the character's ragdoll settings. The component sits on the character or its model; without it a character still goes limp from script, with the defaults.
 ---@param settings RagdollSettings
 function Entity:setRagdollSettings(settings) end
 
@@ -941,7 +941,7 @@ function Entity:sound(path, volume, pitch) end
 ---@field mass? number
 ---@field collision? boolean Adds collision from its model
 ---@field hitbox? HitboxOptions|boolean Adds a swept weapon capsule hitbox (true fits it to the model)
----@field ragdoll? RagdollSettings|boolean Adds the ragdoll settings of a humanoid (true: the defaults)
+---@field ragdoll? RagdollSettings|boolean Adds the ragdoll settings (true: the defaults)
 ---@field hurtboxes? HurtboxesOptions|boolean Lets weapons hit the bones of its animated model (true: as fitted to the mesh)
 ---@field springBones? SpringBonesOptions Adds spring bone chains and colliders to an animated model
 ---@field socket? SocketOptions Follows a bone of another entity's skeleton; `position`, `rotation` and `scale` are then relative to the bone

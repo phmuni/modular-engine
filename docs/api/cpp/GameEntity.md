@@ -569,7 +569,7 @@ bool isLookingAt() const;
 
 ### `ragdoll`, `isRagdoll`
 
-Makes the character go limp and fall by physics (on), with a push `options.impulse` at `options.at`; or gets it up again (off), blending from the ragdoll's pose to the animation over `options.blendBack` seconds with the character standing where the hips ended (see docs/characters.md, "Ragdoll"). False when there is no skinned humanoid model to do it to.
+Makes the character go limp and fall by physics (on), with a push `options.impulse` at `options.at`; or gets it up again (off), blending from the ragdoll's pose to the animation over `options.blendBack` seconds with the character standing where the hips ended (see docs/characters.md, "Ragdoll"). False when there is no skinned model to do it to.
 
 ```cpp
 bool ragdoll(bool on, const RagdollOptions &options = RagdollOptions());
@@ -586,7 +586,7 @@ bool teleport(const glm::vec3 &position, const TeleportOptions &options = Telepo
 
 ### `setRagdollSettings`, `removeRagdollSettings`
 
-The character's ragdoll settings (components/ragdoll.h): adds or updates the component, or removes it. Without it a humanoid still goes limp, with the defaults.
+The character's ragdoll settings (components/ragdoll.h): adds or updates the component, or removes it. Without it a character still goes limp, with the defaults.
 
 ```cpp
 void setRagdollSettings(const RagdollSettings &settings);
@@ -681,7 +681,7 @@ BodyShape shape = BodyShape::Box;
 float mass = 0.0f;
 bool collision = false; // a Collision box that hugs the model (see GameEntity::fitCollision)
 std::optional<HitboxOptions> hitbox; // a swept weapon capsule (see GameEntity::setHitbox)
-std::optional<RagdollSettings> ragdoll; // ragdoll settings for a humanoid (see GameEntity::setRagdollSettings)
+std::optional<RagdollSettings> ragdoll; // ragdoll settings (see GameEntity::setRagdollSettings)
 std::optional<Hurtboxes> hurtboxes; // a capsule per bone for weapons to hit (see GameEntity::setHurtboxes)
 std::optional<SpringBones> springBones; // spring bone chains and colliders (see GameEntity::setSpringBones)
 std::optional<SocketDesc> socket; // follows a bone; position, rotation and scale are relative to it
