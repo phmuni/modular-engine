@@ -266,6 +266,10 @@ TEST_CASE(shader_graph_links_and_file) {
   CHECK_EQ(odd.nodes.size(), size_t(3)); // the two abs and an output
   CHECK(outputId(odd) > 6);
   CHECK_EQ(odd.links.size(), size_t(1));
+  // Values of the wrong type, and an id that leaves none for the next node
+  CHECK(shaderGraphFromJson(R"({"blend":"yes","castShadows":3,"nodes":[{"id":2147483647,"kind":"abs"}]})", odd, error));
+  CHECK(!odd.blend && odd.castShadows);
+  CHECK(odd.add("abs", glm::vec2(0.0f)) > 0);
   CHECK(!shaderGraphFromJson("[1, 2]", odd, error));
   CHECK(isShaderGraphPath("shaders/Water.ShaderGraph.json"));
   CHECK(!isShaderGraphPath("shaders/water.json"));

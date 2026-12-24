@@ -705,6 +705,9 @@ std::string shaderGraphToJson(const ShaderGraph &graph) {
   return file.dump(1) + "\n";
 }
 
+// Leaves room for the ids of nodes added later (ShaderGraph::nextId)
+constexpr int kMaxNodeId = 1 << 30;
+
 bool shaderGraphFromJson(const std::string &text, ShaderGraph &graph, std::string &error) {
   const json file = json::parse(text, nullptr, false);
   if (file.is_discarded() || !file.is_object()) {
@@ -712,7 +715,8 @@ bool shaderGraphFromJson(const std::string &text, ShaderGraph &graph, std::strin
     return false;
   }
   ShaderGraph out;
-  out.blend = file.value("blend", false) == true;
+  if (file.contains("blend") && file["blend"].is_boolean())
+    out.blend = file["blend"].get<bool>();
   if (file.contains("castShadows") && file["castShadows"].is_boolean())
     out.castShadows = file["castShadows"].get<bool>();
   int maxId = 0;
@@ -726,7 +730,7 @@ bool shaderGraphFromJson(const std::string &text, ShaderGraph &graph, std::strin
       node.id = item["id"].get<int>();
       node.kind = item["kind"].get<std::string>();
       const ShaderGraphSpec *spec = shaderGraphSpec(node.kind);
-      if (!spec || node.id <= 0 || out.find(node.id) || (node.kind == "output" && hasOutput))
+      if (!spec || node.id <= 0 || node.id > kMaxNodeId || out.find(node.id) || (node.kind == "output" && hasOutput))
         continue;
       hasOutput = hasOutput || node.kind == "output";
       if (item.contains("x") && item["x"].is_number())
