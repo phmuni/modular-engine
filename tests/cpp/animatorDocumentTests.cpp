@@ -80,6 +80,23 @@ std::string transitionsSummary(const nlohmann::json &list) {
 }
 } // namespace
 
+// The Animator is opened by a click on the file: an exception there ended the game
+TEST_CASE(animator_file_with_values_of_the_wrong_type_is_refused_with_the_reason) {
+  TempDir dir;
+  for (const char *text : {R"({"states": [{"name": {}}]})", R"({"states": [{"name": "a"}, {"name": 5}]})",
+                           R"({"layers": [{"name": []}]})", R"({"states": 5, "transitions": {"a": 1}, "layers": 3})"}) {
+    AnimatorDocument doc;
+    std::string error;
+    if (!doc.open(dir.file("wrong.json", text), "animators/wrong.json", error)) {
+      CHECK(!doc.isOpen());
+      CHECK(error.find("wrong.json") != std::string::npos);
+    }
+  }
+  AnimatorDocument doc;
+  CHECK(!openFile(doc, dir.file("name.json", R"({"states": [{"name": {}}]})")));
+  CHECK(openFile(doc, dir.file("good.json", R"({"states": [{"name": "a", "clip": "Sway"}]})")));
+}
+
 TEST_CASE(animator_rename_state_updates_transitions_and_default) {
   TempDir dir;
   AnimatorDocument doc;

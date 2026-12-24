@@ -193,8 +193,14 @@ bool AnimatorDocument::open(const std::string &file, const std::string &asset, s
   m_doc = std::move(data);
   m_file = file;
   m_asset = asset;
-  for (const std::string &name : layerNames())
-    layoutMissing(name);
+  try {
+    for (const std::string &name : layerNames())
+      layoutMissing(name);
+  } catch (const std::exception &failure) { // edited by hand: a value of another type, such as a name that is a list
+    close();
+    error = file + " is not an animator: " + failure.what();
+    return false;
+  }
   // The laid-out positions are not an edit: the file as read is the saved state
   m_saved = m_doc;
   m_dirty = false;
