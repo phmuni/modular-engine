@@ -14,14 +14,15 @@ bool GameTime::isPaused() const { return m_engine.isToggled(Toggle::Paused); }
 
 void GameTime::setPaused(bool paused) { m_engine.setToggle(Toggle::Paused, paused); }
 
+// In the calls to std::max below the seconds come second: NaN then gives the other, not a timer kept for good
 int GameTime::after(float seconds, std::function<void()> action, Entity owner) {
-  m_timers.push_back({m_nextId, std::max(seconds, 0.0f), 0.0f, std::move(action), owner});
+  m_timers.push_back({m_nextId, std::max(0.0f, seconds), 0.0f, std::move(action), owner});
   return m_nextId++;
 }
 
 int GameTime::every(float seconds, std::function<void()> action, Entity owner) {
   // Not 0: that would run it every frame, and more than once if the clock allowed
-  const float interval = std::max(seconds, 0.001f);
+  const float interval = std::max(0.001f, seconds);
   m_timers.push_back({m_nextId, interval, interval, std::move(action), owner});
   return m_nextId++;
 }

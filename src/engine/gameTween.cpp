@@ -158,18 +158,19 @@ int GameTween::to(const GameEntity &entity, TweenProperty property, const glm::v
     }
   };
   m_items.push_back(
-      std::make_shared<Item>(Item{m_nextId, 0.0f, std::max(seconds, 0.0f), ease, entity.id(),
+      std::make_shared<Item>(Item{m_nextId, 0.0f, std::max(0.0f, seconds), ease, entity.id(),
                                   static_cast<int>(property), std::move(apply), std::move(onComplete), false}));
   return m_nextId++;
 }
 
+// (Below and above, the seconds second in std::max: NaN is then no time, not a tween kept for good)
 int GameTween::value(float from, float to, float seconds, Ease ease, std::function<void(float)> onValue,
                      std::function<void()> onComplete, Entity owner) {
   auto apply = [from, to, onValue = std::move(onValue)](float progress) {
     if (onValue)
       onValue(from + (to - from) * progress);
   };
-  m_items.push_back(std::make_shared<Item>(Item{m_nextId, 0.0f, std::max(seconds, 0.0f), ease, -1, -1, std::move(apply),
+  m_items.push_back(std::make_shared<Item>(Item{m_nextId, 0.0f, std::max(0.0f, seconds), ease, -1, -1, std::move(apply),
                                                 std::move(onComplete), false, owner}));
   return m_nextId++;
 }

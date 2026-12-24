@@ -7,6 +7,7 @@
 #include "systems/app/timeSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "testing.h"
+#include <cmath>
 #include <memory>
 
 namespace {
@@ -75,6 +76,20 @@ TEST_CASE(time_scale_and_pause) {
     time.setPaused(false);
   });
   steps.step(30, [&time, elapsed]() { CHECK_NEAR(time.elapsed() - *elapsed, 0.5f, 2 * kFrame); });
+}
+
+// A time worked out as 0 / 0 is no time to wait, not a timer or a tween that never ends
+TEST_CASE(timers_and_tweens_of_seconds_that_are_not_a_number_end) {
+  auto fired = std::make_shared<int>(0);
+  const float seconds = std::nanf("");
+  engine.time().after(seconds, [fired]() { *fired += 1; });
+  engine.tween().value(0.0f, 1.0f, seconds, Ease::Linear, {}, [fired]() { *fired += 10; });
+  const int every = engine.time().every(seconds, [fired]() { *fired += 100; });
+  steps.step(5, [&engine, fired, every]() {
+    engine.time().cancel(every);
+    CHECK_EQ(*fired % 100, 11);
+    CHECK(*fired >= 111);
+  });
 }
 
 TEST_CASE(tween_easings) {
