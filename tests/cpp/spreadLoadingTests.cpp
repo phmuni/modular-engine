@@ -280,6 +280,30 @@ TEST_CASE(spread_impostor_pictures_are_the_same) {
   });
 }
 
+// A model destroyed while its pictures are taken: its own materials go with it at the end of the frame
+TEST_CASE(spread_impostor_pictures_stop_when_the_material_goes) {
+  GameEntity ship = engine.create("Ship", Desc("models/spaceship/spaceship.obj").at(0, 0, -5));
+  ship.setColor(glm::vec3(1.0f, 0.0f, 0.0f)); // a material of its own
+  steps.step(3, [&engine, ship]() mutable {
+    ResourceSystem &resources = engine.getSystemManager().getSystem<ResourceSystem>();
+    Renderer &renderer = engine.getSystemManager().getSystem<RenderSystem>().getRenderer();
+    SceneShaders shaders;
+    const Shader &shader = shaders.get(SceneShader::ImpostorPictures);
+    const uint32_t material = engine.get<Model>(ship.id()).materialHandles[0];
+    Impostors impostors;
+    impostors.setSpread(true);
+    impostors.beginFrame();
+    impostors.request(engine.get<Model>(ship.id()), resources, 0, true);
+    CHECK(impostors.captureWanted(shader, renderer, resources));
+    ship.destroy();
+    resources.collectUnusedMaterials();
+    CHECK(!resources.hasMaterial(material));
+    impostors.beginFrame();
+    CHECK(!impostors.captureWanted(shader, renderer, resources));
+    CHECK(!impostors.hasWanted());
+  });
+}
+
 TEST_CASE(navigation_tiles_made_on_another_thread_are_the_same) {
   engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(60, 1, 60).body(BodyType::Static));
   steps.step(3, [&engine] {

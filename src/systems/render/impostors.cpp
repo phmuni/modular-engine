@@ -201,7 +201,10 @@ bool Impostors::captureWanted(const Shader &shader, Renderer &renderer, Resource
   if (m_capture) {
     // What it is of may have gone or changed since: it starts over if it is still wanted
     const Atlas &atlas = *m_capture->atlas;
-    if (!atlas.eligible || !resources.hasMesh(atlas.mesh) || atlas.materialHash != m_capture->materialHash ||
+    const bool materialsGone = std::any_of(atlas.materials.begin(), atlas.materials.end(),
+                                           [&](uint32_t material) { return !resources.hasMaterial(material); });
+    if (!atlas.eligible || !resources.hasMesh(atlas.mesh) || materialsGone ||
+        atlas.materialHash != m_capture->materialHash ||
         resources.getMesh(atlas.mesh).revision() != m_capture->meshRevision) {
       dropCapture();
       return false;
