@@ -2,6 +2,7 @@
 // leaves nothing behind; it knows what moved; and it can be turned on and off with the other options as frames are
 // drawn.
 
+#include "components/animator.h"
 #include "components/camera.h"
 #include "components/skybox.h"
 #include "components/transform.h"
@@ -184,11 +185,18 @@ TEST_CASE(taa_knows_animated_models_move) {
   steps.step(0, [&engine]() {
     ballScene(engine);
     engine.graphics().setTaa(true);
-    engine.create("Knight", Desc("models/knight/knight.glb").at(0, -1, -5));
+    engine.create("Knight", Desc("models/knight/knight.glb").at(0, -1, -5)).play("Walking_A");
   });
   steps.step(10, [&engine]() {
     CHECK_EQ(renderOf(engine).taaMovingModels(), 1); // the knight; the ball stands still
+    engine.get<Animator>(engine.find("Knight").id()).speed = 0.0f;
   });
+  steps.step(3, [&engine]() {
+    CHECK_EQ(renderOf(engine).taaMovingModels(), 0); // held in its pose, it has nothing to follow
+    engine.find("Knight").setPosition(glm::vec3(0.5f, -1.0f, -5.0f));
+  });
+  steps.step(1, [&engine]() { CHECK_EQ(renderOf(engine).taaMovingModels(), 1); }); // moved, in the same pose
+  steps.step(2, [&engine]() { CHECK_EQ(renderOf(engine).taaMovingModels(), 0); });
 }
 
 TEST_CASE(taa_with_the_other_options) {
@@ -262,6 +270,14 @@ TEST_CASE(taa_follows_what_vertex_moves) {
   steps.step(5, [&engine]() { CHECK_EQ(renderOf(engine).taaMovingModels(), 1); });
   steps.step(1, [&engine]() { CHECK_EQ(renderOf(engine).taaMovingModels(), 1); });
   steps.step(1, [&engine]() { CHECK_EQ(renderOf(engine).taaMovingModels(), 1); });
+  // An animated model held in its pose is still moved by its shader
+  steps.step(0, [&engine, file]() {
+    GameEntity knight = engine.create("Knight", Desc("models/knight/knight.glb").at(0, -1, -5));
+    knight.play("Walking_A");
+    knight.setShader(file);
+  });
+  steps.step(10, [&engine]() { engine.get<Animator>(engine.find("Knight").id()).speed = 0.0f; });
+  steps.step(3, [&engine]() { CHECK_EQ(renderOf(engine).taaMovingModels(), 2); });
 }
 
 TEST_CASE(taa_vertex_motion_leaves_no_trail) {

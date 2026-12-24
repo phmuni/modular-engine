@@ -22,6 +22,8 @@ public:
   // Around Rml::Context::Render(): the UI is drawn over what the frame has in the renderer's view
   void begin(Renderer &renderer);
   void end();
+  // How many clips were drawn, not found kept, since it was made
+  uint64_t clipsDrawn() const { return m_clipsDrawn; }
 
   Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex> vertices,
                                               Rml::Span<const int> indices) override;
@@ -73,14 +75,38 @@ private:
   std::optional<size_t> m_open; // the layer whose pass is open
   // Where a layer goes through its filters, from one to the next, and the mask of SaveLayerAsMaskImage
   gpu::OwnedTexture m_filtered, m_spare, m_blurred, m_mask, m_frame;
-  gpu::OwnedTexture m_clip, m_nextClip;
   bool m_clipped = false; // m_clip counts
+
+  // Clips are kept while they are drawn the same, as most are from one frame to the next: drawing one takes a pass of
+  // its own, and breaks the one it is for in two
+  struct ClipShape {
+    Rml::ClipMaskOperation operation;
+    uint64_t geometry; // Geometry::id
+    glm::vec2 translation;
+    glm::mat4 transform;
+    bool operator==(const ClipShape &other) const {
+      return operation == other.operation && geometry == other.geometry && translation == other.translation &&
+             transform == other.transform;
+    }
+  };
+  struct Clip {
+    gpu::OwnedTexture texture;
+    std::vector<ClipShape> shapes; // all that it is made of, in order
+    uint64_t lastUsed = 0;         // the frame
+  };
+  static constexpr size_t kNoClip = ~size_t(0), kMostClips = 8;
+  std::vector<Clip> m_clips;
+  size_t m_clip = kNoClip; // the last one set
+  uint64_t m_frameCount = 0, m_geometryCount = 0, m_clipsDrawn = 0;
+  gpu::Texture clipTexture() const;
+  size_t nextClip();
 
   glm::mat4 m_toClip{1.0f};    // of the UI's pixels
   glm::mat4 m_transform{1.0f}; // with the element's own transform
   std::optional<Region> m_scissor;
 
   void openLayer(size_t layer);
+  void startLayer(size_t layer) const;
   void closePass();
   gpu::Texture layerTexture(size_t layer);
   void ensureTarget(gpu::OwnedTexture &texture, const char *name, gpu::Format format = gpu::Format::RGBA8);

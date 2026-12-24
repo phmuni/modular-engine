@@ -16,6 +16,7 @@ namespace {
 struct Geometry {
   gpu::OwnedBuffer buffer;
   uint32_t indexCount = 0;
+  uint64_t id = 0; // no other ever has it, not even one made where this was
 };
 
 struct Filter {
@@ -107,18 +108,25 @@ void UiRenderer::begin(Renderer &renderer) {
   const glm::ivec2 size(view.width, view.height);
   if (size != m_size) {
     m_layers.clear();
-    for (gpu::OwnedTexture *texture : {&m_filtered, &m_spare, &m_blurred, &m_mask, &m_frame, &m_clip, &m_nextClip})
+    for (gpu::OwnedTexture *texture : {&m_filtered, &m_spare, &m_blurred, &m_mask, &m_frame})
       texture->reset();
+    m_clips.clear();
   }
   m_size = size;
   m_layers.resize(std::max<size_t>(m_layers.size(), 1));
   m_layerCount = 1;
   m_clipped = false;
+  m_clip = kNoClip;
+  ++m_frameCount;
   m_scissor.reset();
   // RmlUi's elements may be turned out of the plane: nothing of them is cut away by how deep they are
   const glm::vec2 pixels(m_size);
   m_toClip = glm::ortho(0.0f, pixels.x, pixels.y, 0.0f, -10000.0f, 10000.0f);
   m_transform = m_toClip;
+  if (renderer.takeScreenPass()) {
+    m_open = 0;
+    startLayer(0);
+  }
 }
 
 void UiRenderer::end() {
@@ -138,15 +146,21 @@ void UiRenderer::openLayer(size_t layer) {
   Layer &into = m_layers[layer];
   if (layer == 0) {
     gpu::beginPass({{m_renderer->screenTarget()}, {}, "game ui"});
-    gpu::setViewport(m_corner.x, m_corner.y, m_size.x, m_size.y);
   } else {
     ensureTarget(into.texture, "ui layer");
     gpu::Target target{into.texture};
     target.load = std::exchange(into.drawn, true) ? gpu::Load::Keep : gpu::Load::Clear;
     gpu::beginPass({{target}, {}, "game ui layer"});
   }
-  gpu::setCulling(false);
   m_open = layer;
+  startLayer(layer);
+}
+
+// What all that is drawn in a layer's pass, just opened, has in common
+void UiRenderer::startLayer(size_t layer) const {
+  if (layer == 0)
+    gpu::setViewport(m_corner.x, m_corner.y, m_size.x, m_size.y);
+  gpu::setCulling(false);
 }
 
 // As a texture to read. The frame itself is copied: what is behind an element is the game too
@@ -201,6 +215,7 @@ Rml::CompiledGeometryHandle UiRenderer::CompileGeometry(Rml::Span<const Rml::Ver
   gpu::upload(geometry.buffer, indices.data(), indexBytes);
   gpu::upload(geometry.buffer, vertices.data(), vertexBytes, indexBytes);
   geometry.indexCount = static_cast<uint32_t>(indices.size());
+  geometry.id = ++m_geometryCount;
   return handleOf(std::move(geometry));
 }
 
@@ -226,7 +241,7 @@ void UiRenderer::RenderGeometry(Rml::CompiledGeometryHandle geometry, Rml::Vecto
   setScissor(region());
   shaders::UiPush push;
   push.picture.id = static_cast<uint32_t>(texture);
-  push.clip = m_clipped ? m_clip.get() : gpu::Texture();
+  push.clip = m_clipped ? clipTexture() : gpu::Texture();
   draw(m_plain, geometry, push, translation, gpu::Blend::Premultiplied);
 }
 
@@ -251,20 +266,54 @@ void UiRenderer::RenderToClipMask(Rml::ClipMaskOperation operation, Rml::Compile
                                   Rml::Vector2f translation) {
   if (!m_renderer || !geometry)
     return;
+  std::vector<ClipShape> shapes;
+  if (operation == Rml::ClipMaskOperation::Intersect && m_clip != kNoClip)
+    shapes = m_clips[m_clip].shapes;
+  shapes.push_back({operation, from<Geometry>(geometry)->id, toGlm(translation), m_transform});
+  const auto same = std::find_if(m_clips.begin(), m_clips.end(),
+                                 [&](const Clip &clip) { return clip.texture && clip.shapes == shapes; });
+  if (same != m_clips.end()) { // drawn before, in this frame or an earlier one
+    same->lastUsed = m_frameCount;
+    m_clip = static_cast<size_t>(same - m_clips.begin());
+    return;
+  }
+
   closePass();
-  ensureTarget(m_nextClip, "ui clip", gpu::Format::R8);
+  const gpu::Texture within = operation == Rml::ClipMaskOperation::Intersect ? clipTexture() : gpu::Texture();
+  const size_t next = nextClip();
+  Clip &clip = m_clips[next];
+  ensureTarget(clip.texture, "ui clip", gpu::Format::R8);
+  clip.shapes = std::move(shapes);
+  clip.lastUsed = m_frameCount;
+  ++m_clipsDrawn;
   const bool inverse = operation == Rml::ClipMaskOperation::SetInverse;
-  gpu::Target target{m_nextClip};
+  gpu::Target target{clip.texture};
   target.clear = glm::vec4(inverse ? 1.0f : 0.0f);
   gpu::beginPass({{target}, {}, "game ui clip"});
   gpu::setCulling(false);
   shaders::UiPush push;
   push.inside = inverse ? 0.0f : 1.0f;
-  if (operation == Rml::ClipMaskOperation::Intersect)
-    push.clip = m_clip;
+  push.clip = within;
   draw(m_clipShape, geometry, push, translation, gpu::Blend::None);
   gpu::endPass();
-  std::swap(m_clip, m_nextClip);
+  m_clip = next;
+}
+
+gpu::Texture UiRenderer::clipTexture() const {
+  return m_clip == kNoClip ? gpu::Texture() : m_clips[m_clip].texture.get();
+}
+
+// Where to draw a clip not kept: over one that neither this frame nor the last used, as one that moves leaves behind,
+// else a new one, and with no room for more over the one unused for longest
+size_t UiRenderer::nextClip() {
+  size_t oldest = kNoClip;
+  for (size_t i = 0; i < m_clips.size(); ++i)
+    if (i != m_clip && (oldest == kNoClip || m_clips[i].lastUsed < m_clips[oldest].lastUsed))
+      oldest = i;
+  if (oldest != kNoClip && (m_clips[oldest].lastUsed + 1 < m_frameCount || m_clips.size() >= kMostClips))
+    return oldest;
+  m_clips.emplace_back();
+  return m_clips.size() - 1;
 }
 
 // --- Textures ---
@@ -351,7 +400,7 @@ void UiRenderer::RenderShader(Rml::CompiledShaderHandle shader, Rml::CompiledGeo
   setScissor(region());
   shaders::UiPush push;
   push.gradient = gpu::allocateValue(*from<shaders::UiGradient>(shader));
-  push.clip = m_clipped ? m_clip.get() : gpu::Texture();
+  push.clip = m_clipped ? clipTexture() : gpu::Texture();
   draw(m_gradient, geometry, push, translation, gpu::Blend::Premultiplied);
 }
 
@@ -398,7 +447,7 @@ void UiRenderer::CompositeLayers(Rml::LayerHandle source, Rml::LayerHandle desti
   setScissor(region());
   shaders::UiCopyPush push;
   push.source = m_filtered;
-  push.clip = m_clipped ? m_clip.get() : gpu::Texture();
+  push.clip = m_clipped ? clipTexture() : gpu::Texture();
   // The frame has the game in it: nothing of the UI's replaces that
   const bool replaces = blend == Rml::BlendMode::Replace && destination != 0;
   drawFullscreen(m_copy, push, replaces ? gpu::Blend::None : gpu::Blend::Premultiplied);

@@ -4,6 +4,7 @@
 #include "rendering/fullscreen.h"
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace {
 constexpr int kMinShifts = 8;
@@ -76,7 +77,10 @@ void Taa::beginMotion() {
   gpu::beginPass({{motion}, {}, "taa motion"});
 }
 
-void Taa::endMotion() { gpu::endPass(); }
+void Taa::endMotion() {
+  gpu::endPass();
+  m_anyMotion = true;
+}
 
 shaders::MotionData Taa::motionData() const {
   shaders::MotionData data;
@@ -92,7 +96,8 @@ gpu::Texture Taa::resolve(gpu::Texture scene, gpu::Texture depth, gpu::Texture p
   push.reproject = glm::mat4(glm::dmat4(m_beforeViewProjection) * glm::inverse(glm::dmat4(m_drawnViewProjection)));
   push.scene = scene;
   push.depth = depth;
-  push.motion = m_motion;
+  if (std::exchange(m_anyMotion, false))
+    push.motion = m_motion;
   if (m_hasHistory) {
     push.history = m_color[m_latest];
     push.previousDepth = previousDepth;

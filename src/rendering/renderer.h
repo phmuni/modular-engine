@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <glm/glm.hpp>
 #include <string>
+#include <utility>
 #include <vector>
 
 class Mesh;
@@ -35,6 +36,12 @@ public:
   void endFrame();
   // The window's picture, for a pass that draws over what the frame has put there (the first one, over black)
   gpu::Target screenTarget();
+  // The pass that put the scene on the window can be left open for the game's UI, which comes next, to go on in: ending
+  // it writes the whole window out, and the next pass reads it all back. keepScreenPass() leaves the open pass,
+  // takeScreenPass() hands it over (false when there is none), and endScreenPass() ends it if nobody took it.
+  void keepScreenPass() { m_screenPassKept = true; }
+  bool takeScreenPass() { return std::exchange(m_screenPassKept, false); }
+  void endScreenPass();
 
   // The scene's targets, and the passes between them and the screen
   PostProcess &postProcess() { return m_postProcess; }
@@ -125,6 +132,7 @@ private:
   glm::ivec2 m_renderSize{1280, 720};
   bool m_ready = false;       // between init and shutdown
   bool m_screenDrawn = false; // this frame has drawn onto the screen
+  bool m_screenPassKept = false;
   AntialiasingSettings m_antialiasing;
   PostProcess m_postProcess;
 

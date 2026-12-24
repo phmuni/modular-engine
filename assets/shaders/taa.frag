@@ -12,7 +12,7 @@ layout(push_constant, scalar) uniform Push {
   mat4 reproject; // from this frame's picture (its shift included) to the last one's
   Texture scene;
   Texture depth;
-  Texture motion;        // what moved on its own (motion.frag); past 100 where nothing did
+  Texture motion;        // what moved on its own (motion.frag); past 100 where nothing did. None: nothing did at all
   Texture history;       // the picture so far; none: this is the first
   Texture previousDepth; // the last frame's scene depth, to know what was hidden then; none: not known
   vec2 depthInfo;        // viewDepth's, for this frame and the last one
@@ -100,8 +100,8 @@ void main() {
       nearest = at;
     }
   }
-  vec2 motion = texelFetch(sampler2DOf(push.motion), nearest, 0).rg;
-  bool cameraOnly = abs(motion.x) > 100.0;
+  vec2 motion = push.motion.id == 0u ? vec2(0.0) : texelFetch(sampler2DOf(push.motion), nearest, 0).rg;
+  bool cameraOnly = push.motion.id == 0u || abs(motion.x) > 100.0;
   if (cameraOnly) { // only the camera's
     vec2 uv = (vec2(nearest) + 0.5) / vec2(renderSize);
     vec4 before = push.reproject * vec4(uv * 2.0 - 1.0, depth, 1.0);

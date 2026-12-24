@@ -428,13 +428,20 @@ private:
   // temporal antialiasing, the last frame's too.
   struct Joints {
     std::vector<glm::mat3x4> matrices; // rows of affine matrices
-    std::unordered_map<Entity, int> firstOf;
-    int of(Entity entity) const { // -1: it is not skinned, or has no pose
-      const auto found = firstOf.find(entity);
-      return found == firstOf.end() ? -1 : found->second;
+    struct Pose {
+      int first = -1; // -1: it is not skinned, or has no pose
+      size_t count = 0;
+    };
+    std::unordered_map<Entity, Pose> poses;
+    Pose poseOf(Entity entity) const {
+      const auto found = poses.find(entity);
+      return found == poses.end() ? Pose() : found->second;
     }
+    int of(Entity entity) const { return poseOf(entity).first; }
   };
   Joints m_joints, m_beforeJoints;
+  // Where the entity's joints start in the last frame's, if any of them has moved since; else -1
+  int poseBefore(Entity entity) const;
 
   // What each point shadow slot's cube map shows (see pointShadowSignature); 0 when it shows nothing yet.
   // A light renders its cube map again only when this changes, so still lights in a still scene cost nothing.

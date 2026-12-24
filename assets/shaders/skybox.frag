@@ -5,7 +5,7 @@
 #include "numbers.glsl"
 #include "panorama.glsl"
 
-layout(location = 0) in vec2 ndc;
+layout(location = 0) noperspective in vec3 along;
 layout(location = 0) out vec4 outColor;
 
 struct Sky {
@@ -20,18 +20,15 @@ layout(push_constant, scalar) uniform Push {
   int gammaCorrect;
 } push;
 
-vec3 colorOf(Sky sky, vec3 direction) {
-  const float c = cos(sky.rotation), s = sin(sky.rotation);
-  const vec3 turned = vec3(c * direction.x + s * direction.z, direction.y, -s * direction.x + c * direction.z);
-  const vec3 seen = panoramaColor(sky.panorama, turned); // white without one
+vec3 colorOf(Sky sky, PanoramaPlace place) {
+  const vec3 seen = panoramaColor(sky.panorama, place, sky.rotation / (2.0 * PI)); // white without one
   return (push.gammaCorrect == 1 ? pow(seen, vec3(2.2)) : seen) * sky.color;
 }
 
 void main() {
-  const vec4 far = push.inverseViewProjection * vec4(ndc, 1.0, 1.0);
-  const vec3 direction = normalize(far.xyz / far.w);
-  vec3 color = colorOf(push.skies[0], direction);
+  const PanoramaPlace place = panoramaPlace(normalize(along)); // the same in both: they are only turned
+  vec3 color = colorOf(push.skies[0], place);
   if (push.blend > 0.0)
-    color = mix(color, colorOf(push.skies[1], direction), push.blend);
+    color = mix(color, colorOf(push.skies[1], place), push.blend);
   outColor = vec4(color, 1.0);
 }

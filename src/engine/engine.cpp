@@ -645,6 +645,7 @@ void Engine::render() {
       // Not while the editor edits: a main menu would cover the scene
       if (m_editing.m_playMode != EngineEditing::PlayMode::Editing)
         m_systemManager.getSystem<GameUISystem>().render(renderer);
+      renderer.endScreenPass();
     }
 
     {

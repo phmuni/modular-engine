@@ -69,6 +69,15 @@ void RenderSystem::Frame::gatherOpaque() {
   list.place(system.m_opaqueRuns);
 }
 
+int RenderSystem::poseBefore(Entity entity) const {
+  const Joints::Pose now = m_joints.poseOf(entity), before = m_beforeJoints.poseOf(entity);
+  if (now.first < 0 || before.first < 0 || now.count != before.count)
+    return before.first;
+  const auto from = m_joints.matrices.begin() + now.first;
+  const bool same = std::equal(from, from + now.count, m_beforeJoints.matrices.begin() + before.first);
+  return same ? -1 : before.first;
+}
+
 // Where the model was in the last frame, if it moved since
 void RenderSystem::Frame::addMotion(const SceneModel &placed, const shaders::Instance &instance) {
   const Model &model = *placed.model;
@@ -83,7 +92,7 @@ void RenderSystem::Frame::addMotion(const SceneModel &placed, const shaders::Ins
   shaders::Before before;
   before.model = drawn.before;
   if (instance.firstJoint >= 0)
-    before.firstJoint = system.m_beforeJoints.of(placed.entity);
+    before.firstJoint = system.poseBefore(placed.entity);
   const bool moved = drawn.before != instance.model || before.firstJoint >= 0;
 
   DrawPart part;
@@ -116,24 +125,25 @@ void RenderSystem::Frame::addMotion(const SceneModel &placed, const shaders::Ins
 void RenderSystem::Frame::drawMotion(shaders::FrameData data) {
   std::vector<uint32_t> order;
   system.m_moving.place(system.m_movingRuns, &order);
-  uint64_t before = 0;
+  if (order.empty())
+    return;
   shaders::MotionData motion = system.m_taa.motionData();
-  if (!order.empty()) {
-    const gpu::Slice slice = gpu::allocate(order.size() * sizeof(shaders::Before));
-    auto *placed = static_cast<shaders::Before *>(slice.data);
-    for (uint32_t instance : order)
-      *placed++ = system.m_movingBefore[instance];
-    before = slice.address;
-    const std::vector<glm::mat3x4> &poses = system.m_beforeJoints.matrices;
-    if (!poses.empty())
-      motion.beforeJoints = gpu::allocate(poses.data(), poses.size()).address;
-    motion.beforeTime = system.m_beforeShaderTime;
-  }
+  const gpu::Slice slice = gpu::allocate(order.size() * sizeof(shaders::Before));
+  auto *placed = static_cast<shaders::Before *>(slice.data);
+  for (uint32_t instance : order)
+    *placed++ = system.m_movingBefore[instance];
+  const uint64_t before = slice.address;
+  const std::vector<glm::mat3x4> &poses = system.m_beforeJoints.matrices;
+  if (!poses.empty())
+    motion.beforeJoints = gpu::allocate(poses.data(), poses.size()).address;
+  motion.beforeTime = system.m_beforeShaderTime;
   data.opaqueDepth = renderer.postProcess().sceneDepth();
   shaders::Draw draw;
   draw.pass = gpu::allocateValue(data);
 
   system.m_taa.beginMotion();
+  // The back faces too: where a front one's depth is not quite what the scene shows, one close behind it answers. Left
+  // out, some pixels of the edges change, no closer to the true picture.
   gpu::setCulling(false);
   const Shader *bound = nullptr;
   for (const DrawRun &run : system.m_movingRuns) {

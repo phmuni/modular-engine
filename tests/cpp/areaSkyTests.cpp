@@ -658,3 +658,48 @@ TEST_CASE(area_sky_near_the_focus_is_never_evicted) {
     CHECK_EQ(renderOf(engine).areaSkyBuildCount(), 10); // none evicted and built again
   });
 }
+
+// Each of two skies that are blended is seen turned by its own rotation
+TEST_CASE(area_sky_panoramas_are_turned_apart) {
+  const std::string dir = testing::tempDir("area_sky_turned");
+  // White in the quarter around -Z (the middle of the picture), black elsewhere
+  std::string ppm = "P6\n64 32\n255\n";
+  for (int y = 0; y < 32; ++y)
+    for (int x = 0; x < 64; ++x)
+      ppm.append(3, x >= 24 && x < 40 ? '\xff' : '\0');
+  const std::string picture = writeFile(dir, "quarter.ppm", ppm);
+  const std::string areaFile =
+      writeFile(dir, "area.json", R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
+  const std::string mainFile = writeFile(dir, "main.json", kMainSceneJson);
+
+  engine.loadScene(mainFile);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "main scene loaded", 300);
+  steps.step(0, [&engine, mainFile, areaFile, picture] {
+    engine.entities().create("Sky").withSkybox(picture, 1.0f).build();
+    engine.get<Skybox>(engine.find("Sky").id()).rotation = 90.0f;
+    // Halfway through the area's edge, both are seen
+    SceneWorld world = makeSingleAreaWorld(areaFile, glm::vec3(-5.0f), glm::vec3(5.0f), 4.0f, picture);
+    world.areas[0].environment.skyRotation = 180.0f;
+    CHECK(engine.editing().setSceneWorld(mainFile, world));
+  });
+  steps.until([&engine, picture] { return renderOf(engine).areaSkyReady(picture); }, "area sky ready", 300);
+  // Looking to -Z, +X, +Z and -X: a quarter turn puts the white at +X, and half a turn at +Z
+  for (int where = 0; where < 2; ++where) // outside, the scene's own alone; at the edge, both
+    for (int side = 0; side < 4; ++side) {
+      const std::string shot = dir + "/" + std::to_string(where) + std::to_string(side) + ".bmp";
+      steps.step(where == 1 && side == 0 ? 2 : 1, [&engine, where, side] {
+        const glm::vec3 at(where == 0 ? 20.0f : 7.0f, 0.0f, 0.0f);
+        const float turn = glm::radians(90.0f * static_cast<float>(side));
+        engine.camera().lookAt(at, at + glm::vec3(std::sin(turn), 0.0f, -std::cos(turn)));
+      });
+      steps.step(where == 1 && side == 0 ? 40 : 3, [&engine, shot] { engine.captureScreenshot(shot, 0.0f, false); });
+      steps.step(2, [shot, where, side] {
+        const float light = centerOf(shot).x;
+        printf("[sky] %s, side %d: %.0f\n", where == 0 ? "outside" : "at the edge", side, light);
+        if (side == 1 || (where == 1 && side == 2))
+          CHECK(light > 60.0f);
+        else
+          CHECK(light < 5.0f);
+      });
+    }
+}

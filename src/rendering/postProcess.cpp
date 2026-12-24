@@ -245,7 +245,7 @@ gpu::Texture PostProcess::drawBloom(const Settings &settings) {
   return shown;
 }
 
-void PostProcess::finish(const Settings &settings, const gpu::Target &screen) {
+void PostProcess::finish(const Settings &settings, const gpu::Target &screen, bool staysOpen) {
   const gpu::Texture bloom = drawBloom(settings);
   const bool straight = straightToScreen(settings);
 
@@ -285,5 +285,6 @@ void PostProcess::finish(const Settings &settings, const gpu::Target &screen) {
   else
     drawFullscreen(m_composite,
                    shaders::CompositePush{image, bloom, settings.bloomStrength, settings.gammaCorrect ? 1 : 0});
-  gpu::endPass();
+  if (!staysOpen)
+    gpu::endPass();
 }

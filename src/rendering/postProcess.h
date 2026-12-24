@@ -79,8 +79,9 @@ public:
   void endDisplay();
   // The display target's size: the render size, or the display's when TAAU replaced the scene
   glm::ivec2 displayTargetSize() const;
-  // Bloom of the HDR scene and the display image's filters (FXAA, FSR), composed onto `screen`
-  void finish(const Settings &settings, const gpu::Target &screen);
+  // Bloom of the HDR scene and the display image's filters (FXAA, FSR), composed onto `screen`. `staysOpen`: the caller
+  // ends that pass (gpu::endPass), after drawing more over it.
+  void finish(const Settings &settings, const gpu::Target &screen, bool staysOpen = false);
 
 private:
   glm::ivec2 m_size{0};

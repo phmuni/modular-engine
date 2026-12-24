@@ -16,7 +16,7 @@ layout(push_constant, scalar) uniform Push {
 } push;
 
 void main() {
-  vec3 color = panoramaColor(push.panorama, faceDirection(push.face, uv));
+  vec3 color = panoramaColor(push.panorama, panoramaPlace(faceDirection(push.face, uv)), 0.0);
   if (push.toLinear == 1)
     color = pow(color, vec3(2.2));
   outColor = vec4(min(color, vec3(60000.0)), 1.0); // a half float holds up to 65504

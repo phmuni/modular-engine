@@ -33,7 +33,8 @@ public:
   glm::ivec2 historySize() const { return m_historySize; }
   // How many times accumulated history has been dropped (display resize, camera change, or invalidation)
   int historyResets() const { return m_historyResets; }
-  // Opens the pass that what moved is drawn into (SurfacePass::Motion). The rest of it stands still.
+  // Opens the pass that what moved is drawn into (SurfacePass::Motion). The rest of it stands still, and all of it does
+  // in a frame without this pass.
   void beginMotion();
   void endMotion();
   // The cameras of the two frames, for what motion.vert is given
@@ -58,6 +59,7 @@ private:
   gpu::OwnedTexture m_color[2]; // the picture so far, and the one being made
   int m_latest = 0;
   gpu::OwnedTexture m_motion; // at the render size
+  bool m_anyMotion = false;   // m_motion has this frame's
   glm::vec2 m_shift{0.0f};    // in render pixels
   glm::mat4 m_viewProjection{1.0f}, m_drawnViewProjection{1.0f}, m_projection{1.0f}, m_beforeViewProjection{1.0f};
   glm::mat4 m_beforeProjection{1.0f}, m_nextBeforeProjection{1.0f};

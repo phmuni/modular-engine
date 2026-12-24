@@ -92,7 +92,7 @@ bool RenderSystem::Frame::begin() {
 void RenderSystem::Frame::placeJoints() {
   Joints &all = system.m_joints;
   all.matrices.clear();
-  all.firstOf.clear();
+  all.poses.clear();
   if (!systemManager.hasSystem<AnimationSystem>())
     return;
   const AnimationSystem &animation = systemManager.getSystem<AnimationSystem>();
@@ -107,7 +107,7 @@ void RenderSystem::Frame::placeJoints() {
     if (isNew)
       for (const glm::mat4 &matrix : *pose)
         all.matrices.push_back(glm::mat3x4(glm::transpose(matrix)));
-    all.firstOf[placed.entity] = place->second;
+    all.poses[placed.entity] = {place->second, pose->size()};
   }
   if (!all.matrices.empty())
     joints = gpu::allocate(all.matrices.data(), all.matrices.size()).address;
@@ -422,5 +422,9 @@ void RenderSystem::Frame::finish(const shaders::FrameData &data) {
     }
   }
   PROFILE_GPU("post");
-  post.finish(settings, renderer.screenTarget());
+  // The GPU's time is marked between passes, so measured passes are not joined
+  const bool joined = !Profiler::global().active();
+  post.finish(settings, renderer.screenTarget(), joined);
+  if (joined)
+    renderer.keepScreenPass();
 }

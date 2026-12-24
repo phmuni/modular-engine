@@ -54,7 +54,13 @@ void Renderer::beginFrame() {
   m_screenDrawn = false;
 }
 
+void Renderer::endScreenPass() {
+  if (takeScreenPass())
+    gpu::endPass();
+}
+
 void Renderer::endFrame() {
+  endScreenPass();
   if (!m_screenDrawn) {
     gpu::beginPass({{screenTarget()}, {}, "nothing drawn"});
     gpu::endPass();
@@ -120,6 +126,7 @@ void Renderer::applyAntialiasing(PostProcess::Settings &settings) const {
 
 std::vector<uint8_t> Renderer::readScreen(int &width, int &height) {
   const gpu::Texture screen = gpu::screen();
+  endScreenPass();
   if (!m_screenDrawn) {
     gpu::beginPass({{screenTarget()}, {}, "nothing drawn"});
     gpu::endPass();
