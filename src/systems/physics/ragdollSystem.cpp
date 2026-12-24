@@ -20,6 +20,7 @@
 #include "systems/scene/transformSystem.h"
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <glm/gtc/matrix_transform.hpp>
@@ -305,6 +306,11 @@ bool RagdollSystem::turnOn(Entity model, const RagdollOptions &options) {
     PhysicsSystem::RagdollBody body;
     body.position = glm::vec3(frame[3]);
     body.rotation = rotationOf(frame);
+    // (Jolt never comes back from the limits of a joint between bodies turned by no number)
+    if (!std::isfinite(glm::dot(body.position, body.position) + glm::dot(body.rotation, body.rotation) + scale)) {
+      LOG_W("[Ragdoll] entity %d: its place in the world is not made of finite numbers", model);
+      return false;
+    }
     const float length = bone.length * scale, radius = std::min(bone.radius * scale, length * 0.5f);
     body.radius = radius;
     body.halfHeight = std::max(length * 0.5f - radius, 0.005f);

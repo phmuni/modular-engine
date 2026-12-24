@@ -14,6 +14,7 @@
 #include "systems/scene/transformSystem.h"
 #include "testing.h"
 #include <cmath>
+#include <limits>
 #include <memory>
 
 namespace {
@@ -300,4 +301,31 @@ TEST_CASE(ragdoll_ends_without_the_character_it_had) {
     CHECK(!plain.model.isRagdoll());
     CHECK(!orphan.model.isRagdoll());
   });
+}
+
+// A character turned, sized or placed by 0/0: the physics looked for the nearest pose inside the joints' limits for
+// good
+TEST_CASE(ragdoll_of_a_model_that_is_nowhere_does_not_freeze_the_game) {
+  makeFloor(engine);
+  const float nan = std::nanf(""), inf = std::numeric_limits<float>::infinity();
+  int at = 0;
+  for (const glm::vec3 &odd : {glm::vec3(nan), glm::vec3(inf, 1, 1), glm::vec3(1e30f)})
+    for (int what = 0; what < 3; ++what, ++at) {
+      GameEntity model = makeKnight(engine, "Odd" + std::to_string(at), 3.0f * static_cast<float>(at)).model;
+      model.setParent(GameEntity());
+      const bool finite = std::isfinite(glm::dot(odd, glm::vec3(1.0f)));
+      steps.step(2, [model, odd, what]() mutable {
+        if (what == 0)
+          model.setRotation(odd);
+        else if (what == 1)
+          model.setScale(odd);
+        else
+          model.setPosition(odd);
+      });
+      steps.step(2, [model, finite]() mutable {
+        const bool limp = model.ragdoll(true);
+        CHECK(finite || !limp);
+      });
+    }
+  steps.step(10, []() {});
 }
