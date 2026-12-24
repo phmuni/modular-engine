@@ -231,7 +231,8 @@ screen. Under the cursor it lights up and says the entity's name.
 - **A light or an emitter kept off the model it is on** has its marker where it really is. A press there turns **Edit in
   viewport** on, and the drag moves the light alone, not the model.
 - **A camera** is moved by its own position; the one being looked through has no marker.
-- **Behind a model** a marker is dim and a click goes to the model. A light inside the model it is on is not behind it.
+- **Behind a model** a marker is dim and a click goes to the model. A light inside the model it is on is not behind it,
+  and a directional light never is: its place changes nothing, and it is often in the floor.
 - What a click on a model already gets has none (a parent of models, a decal), nor what is hidden, the sky or a terrain.
 
 The **Markers** button beside **Grid** hides them all, and is kept between sessions. They are not there while playing.

@@ -279,6 +279,8 @@ std::vector<EditorUISystem::PlacedMarker> EditorUISystem::placedMarkers(Engine &
 }
 
 bool EditorUISystem::markerBehind(Engine &engine, const ViewportMarker &marker) const {
+  if (marker.kind == MarkerKind::Sun)
+    return false; // where it is does not matter to its light, and it is often left at the origin, in the floor
   const auto &cameraSystem = engine.getSystemManager().getSystem<CameraSystem>();
   const Camera *camera = cameraSystem.viewCamera();
   if (!camera)

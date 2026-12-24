@@ -1593,6 +1593,18 @@ TEST_CASE(docked_editor_marker_behind_a_wall_is_not_clicked_input) {
   });
 }
 
+// But the sun is wherever it was left, in the floor as often as not: nothing hides it
+TEST_CASE(docked_editor_marker_of_the_sun_is_never_hidden_input) {
+  pillarScene(engine);
+  GameEntity sun = engine.create("Sun", Desc().at(-2, -0.5f, 1)); // inside the floor
+  engine.getComponentManager().addInPlace<Light>(sun.id(), Light::directional(glm::vec3(0, -1, 0)));
+  clickAt(steps, [&engine]() { return screenOf(engine, glm::vec3(-2, -0.5f, 1)); });
+  steps.step(2, [&engine]() {
+    CHECK_EQ(editorOf(engine).selectedEntity, engine.find("Sun").id());
+    CHECK_NEAR(engine.find("Sun").position(), glm::vec3(-2, -0.5f, 1), 1e-5f);
+  });
+}
+
 // A light kept off the model it is on: its marker moves the light alone, by its handles
 TEST_CASE(docked_editor_marker_moves_a_light_off_its_model_input) {
   const Entity id = pillarScene(engine).pillar.id();
