@@ -5,6 +5,7 @@
 #include <SDL3/SDL_video.h>
 #include <glm/glm.hpp>
 #include <optional>
+#include <string>
 #include <vector>
 
 class Renderer;
@@ -19,6 +20,7 @@ private:
   static inline bool s_sizeRequested = false;
   static inline bool s_unattended = false;
   static inline bool s_validation = false;
+  static inline bool s_dialogs = true;
 
 public:
   // The engine's icon on a window (and in macOS's Dock); a game with an assets/brand/icon.png of its own gets that one
@@ -36,6 +38,11 @@ public:
   // the ~300 ms the first window waits for the system to bring it to the front. Before SDL starts, which is when the
   // window system is created.
   static void setUnattended(bool enabled) { s_unattended = enabled; }
+
+  // Whether an error that ends the program opens a window that waits for an answer. Off in the tests, which write it to
+  // stderr instead: nobody answers them.
+  static void setDialogs(bool enabled) { s_dialogs = enabled; }
+  static void showError(const std::string &message, SDL_Window *window);
 
   // Whether Vulkan's validation layer checks everything the GPU is told, where it is installed (--validation)
   static void setValidation(bool enabled) { s_validation = enabled; }

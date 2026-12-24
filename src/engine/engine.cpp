@@ -98,8 +98,7 @@ void Engine::reportFatalError(const std::string &message) {
   if (m_screenshot || m_benchmark || m_sceneSave)
     return;
   std::string text = message + "\n\nThe engine will close. Details are in the log.";
-  SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Keep", text.c_str(),
-                           m_systemManager.getSystem<WindowSystem>().getWindow());
+  WindowSystem::showError(text, m_systemManager.getSystem<WindowSystem>().getWindow());
 }
 
 void Engine::shutdown() {

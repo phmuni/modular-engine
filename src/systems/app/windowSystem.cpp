@@ -11,6 +11,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 #include <algorithm>
+#include <cstdio>
 #include <stb_image/stb_image.h>
 
 WindowSystem::WindowSystem(float screenWidth, float screenHeight) { initialize(screenWidth, screenHeight); }
@@ -65,6 +66,13 @@ SDL_Window *WindowSystem::createWindow(const char *title, int width, int height,
   return window;
 }
 
+void WindowSystem::showError(const std::string &message, SDL_Window *window) {
+  if (s_dialogs)
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Keep", message.c_str(), window);
+  else
+    std::fprintf(stderr, "[Keep] %s\n", message.c_str());
+}
+
 bool WindowSystem::startGpu(SDL_Window *window, bool vsync) {
   gpu::StartOptions options;
   options.window = window;
@@ -79,7 +87,7 @@ bool WindowSystem::startGpu(SDL_Window *window, bool vsync) {
                                                     " (a Mac with Apple silicon, on macOS 26 or newer)"
 #endif
                                                     ".";
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Keep", message.c_str(), window);
+    showError(message, window);
   }
   return false;
 }
