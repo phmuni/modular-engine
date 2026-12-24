@@ -58,7 +58,7 @@ In the black hole example and the model viewer the camera orbits on its own: `â†
 | `F12` | Screenshot (`bin/screenshot.bmp`) |
 | `Escape` | The pause menu, in games that enable it |
 | `Right Alt` / `Right Option` | Cursor lock |
-| Hold the right mouse button in the view | Editor camera, while editing (**Edit**): the mouse looks, `W` `A` `S` `D` fly (`Q` up, `E` or `Ctrl` down, `Shift` faster, the wheel changes the speed). The game gets none of it, and `W` `E` `R` `T` keep their gizmo meaning off the button. With the free camera on (Settings) it works in any mode |
+| Hold the right mouse button in the view | Editor camera, while editing (**Edit**): the mouse looks, `W` `A` `S` `D` fly (`Q` up, `E` or `Ctrl` down, `Shift` faster, the wheel changes the speed). The cursor stays where the button went down. The game gets none of it, and `W` `E` `R` `T` keep their gizmo meaning off the button. With the free camera on (Settings) it works in any mode |
 | `W` `A` `S` `D`, `Q` up, `E` down, `Shift` faster + mouse | Free camera with the cursor locked (`Right Alt`), when it is on in Settings or while editing |
 | `Tab` | Editor: hide or show every panel; the editor stays on (selecting, the gizmo, the camera). Settings > Interface has the UI scale (75 % to 200 %, automatic from the display by default, kept in `imgui.ini`) |
 | Left click in the scene | Editor: select the model under the cursor (empty space clears the selection; debug UI shown, cursor unlocked) |

@@ -31,7 +31,7 @@ library. Read this file before changing the project.
 ## Building
 
 ```bash
-cmake -B build && cmake --build build -j 8
+cmake -B build && cmake --build build --config Release -j 8
 ```
 
 Always give `-j` a number: a bare `-j` starts a compiler per file and can freeze the computer. The first configure

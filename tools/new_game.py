@@ -110,7 +110,7 @@ def ensure_runner():
     print("Building the Lua runner (once)...")
     build = ENGINE_DIR / "build"
     steps = [["cmake", "-S", str(ENGINE_DIR), "-B", str(build)],
-             ["cmake", "--build", str(build), "--target", "runner", "-j", BUILD_JOBS]]
+             ["cmake", "--build", str(build), "--target", "runner", "--config", "Release", "-j", BUILD_JOBS]]
     for step in steps:
         if subprocess.run(step).returncode != 0:
             return False
@@ -144,7 +144,7 @@ def create(folder, name, kind, empty=False):
     """Creates the project; returns the commands that build and run it."""
     if kind == "lua":
         if not ensure_runner():
-            sys.exit("Could not build the Lua runner; build the engine first (cmake -B build && cmake --build build)")
+            sys.exit("Could not build the Lua runner; build the engine first (cmake -B build && cmake --build build --config Release)")
         copy_project_files(kind, folder, empty)
         copy_template("common/lua", folder)  # the editor's Lua settings and API definitions
         copy_template("common/all", folder)  # how AI assistants reach the open editor (its MCP server)
@@ -158,7 +158,7 @@ def create(folder, name, kind, empty=False):
     copy_template("common/all", folder)  # how AI assistants reach the open editor (its MCP server)
     assign_mcp_port(folder)
     fill_placeholders(folder, name)
-    return ["cmake -B build && cmake --build build -j 8", f"./bin/{name}"]
+    return ["cmake -B build && cmake --build build --config Release -j 8", f"./bin/{name}"]
 
 
 def main():

@@ -9,6 +9,8 @@ pause menu, visit Options and Resume. Space Aliens (a Lua game under examples/as
 is played the same way by tools/smoke/aliens.lua, after the projects. A game fails the test when it exits with an error, hangs (timeout), logs an
 error (ERR or FTL lines, which include script errors) or never reaches the script's "SMOKE OK" line.
 
+Before it is played, each project is made to look like one of an older engine and brought back with `launcher --update`.
+
 The C++ and mixed projects are built against this checkout first (the same cmake calls as CI: a full engine build in
 the project's own build folder, so it takes minutes). A folder that already holds the project is used as it is: CI's
 "Create a project of each kind" and "Build the C++ + Lua game" steps leave theirs in $RUNNER_TEMP, and one that is
@@ -120,6 +122,65 @@ def build(folder, name, cmake_args, jobs):
         raise RuntimeError(f"the build left no bin/{name}{EXE_SUFFIX}")
 
 
+def age_and_update(folder, name, kind, env):
+    """Makes the project look like one of an older engine and brings it back with `launcher --update`; the problems
+    found: the engine's part has to come back, and the game's to stay as it was."""
+    program = os.path.join(folder, "bin", name + EXE_SUFFIX)
+    types = os.path.join(folder, "types", "engine.lua")
+    cmake = os.path.join(folder, "CMakeLists.txt")
+
+    def read(path):
+        with open(path, encoding="utf-8") as file:
+            return file.read()
+
+    def write(path, text):
+        with open(path, "w", encoding="utf-8") as file:
+            file.write(text)
+
+    for changed in ("AGENTS.md", os.path.join("assets", "game.json")):  # the developer's own changes
+        write(os.path.join(folder, changed), read(os.path.join(folder, changed)) + "\n")
+
+    def of_the_game():
+        files = [os.path.join(folder, name) for name in ("project.json", "README.md", "AGENTS.md", "CLAUDE.md", ".mcp.json")]
+        for part in ("assets", "src"):
+            for where, _, names in os.walk(os.path.join(folder, part)):
+                files += [os.path.join(where, name) for name in names]
+        contents = {}
+        for path in files:
+            if os.path.exists(path):
+                with open(path, "rb") as file:
+                    contents[path] = file.read()
+        return contents
+
+    before = of_the_game()
+    if kind == "lua":
+        write(program, "an old runner")
+    else:  # from before the engine was Keep, at a place that is gone
+        text = re.sub(r'set\(KEEP_DIR "[^"]*"', 'set(MODULAR_ENGINE_DIR "/gone/modular-engine"', read(cmake))
+        text = text.replace("keep_add_game(", "modular_engine_add_game(")
+        write(cmake, text.replace("${KEEP_DIR}", "${MODULAR_ENGINE_DIR}").replace("(KEEP_DIR AND", "(MODULAR_ENGINE_DIR AND"))
+    if kind != "cpp":
+        write(types, "-- old\n")
+        os.remove(os.path.join(folder, ".luarc.json"))
+
+    launcher = os.path.join(BIN, "launcher", "launcher" + EXE_SUFFIX)
+    done = run([launcher, "--update", folder], env=env, timeout=1800)
+    if done.returncode != 0:
+        return ["launcher --update failed:\n" + tail(done.stdout + done.stderr)]
+    after = of_the_game()
+    problems = [f"--update changed {path}" for path in sorted(before.keys() | after.keys()) if before.get(path) != after.get(path)]
+    if not os.path.exists(program) or os.path.getsize(program) < 100000:
+        problems.append(f"--update put no program in {program}")
+    if kind != "lua" and "/gone/" in read(cmake):
+        problems.append("--update left CMakeLists.txt pointing at the old engine")
+    if kind != "cpp":
+        if read(types) != read(os.path.join(ROOT, "templates", "common", "lua", "types", "engine.lua")):
+            problems.append("--update left the old types/engine.lua")
+        if not os.path.exists(os.path.join(folder, ".luarc.json")):
+            problems.append("--update did not add the missing .luarc.json")
+    return problems
+
+
 def play(folder, name, empty, env):
     """Runs the game with the driver script; returns the problems found (empty when it passed)."""
     script = os.path.join(SCRIPTS, "empty.lua" if empty else "example.lua")
@@ -222,7 +283,7 @@ def run_all(chosen, aliens, options, work_dir, env):
             if kind != "lua":
                 build(folder, name, options.cmake_arg, options.jobs)
             built_seconds = time.time() - built
-            problems = play(folder, name, empty, env)
+            problems = age_and_update(folder, name, kind, env) or play(folder, name, empty, env)
         except Exception as error:  # a failed creation or build is this project's failure, the others still run
             problems = [str(error)]
             built_seconds = 0.0

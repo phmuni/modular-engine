@@ -15,12 +15,12 @@ A game is its own project, in one of three kinds:
 The **launcher** creates, builds and opens them. Build the engine once, then open it:
 
 ```bash
-cmake -B build && cmake --build build -j 8
+cmake -B build && cmake --build build --config Release -j 8
 ./bin/launcher/launcher
 ```
 
 **New project** asks for a name, a folder, the kind and what to start from (the example game or an empty project); each project in the list then has **Open** (the editor, with
-the game stopped until Play; a C++ project builds what changed first), **Build**, **VS Code** and **Folder**. From a terminal, the same:
+the game stopped until Play; a C++ project builds what changed first), **Build**, **Export**, **Update engine**, **VS Code** and **Folder**. From a terminal, the same:
 
 ```bash
 ./bin/launcher/launcher --create ~/Games/Asteroids lua     # or cpp, mixed
@@ -65,6 +65,16 @@ SDL says an app's files are); elsewhere a `<Name>/` folder with `bin/` and `asse
 The texture and mesh caches normally go in `bin/cache`; inside an `.app` they go to
 `~/Library/Application Support/Keep/<Name>/cache` instead. The app is signed ad hoc, enough to run on this
 Mac; to give it to others it needs your own Apple signing and notarization.
+
+**Update engine** (a button per project, or `./bin/launcher/launcher --update ~/Games/Asteroids`) brings a project made
+with an older engine to the launcher's. A Lua project gets the new runner, SDL's library and `engine-assets` in `bin/`
+and the API's definitions in `types/` (in a checkout the runner is built first); a C++ one has its `CMakeLists.txt`
+pointed at this checkout (from a package, it keeps the engine it had) and is built again. Your `assets/`, `src/`,
+`project.json` and documents are never written. Close the game first: Windows does not replace a program that is running.
+
+On Windows, `--config Release` matters: Visual Studio's build folders hold every configuration, and `cmake --build`
+without it makes a Debug one, which runs many times slower. The launcher always asks for Release. A game opened from the
+launcher has no console window; to read its log, start it from a terminal (`bin\Asteroids.exe --edit`).
 
 **Without a compiler**: `python3 tools/package_engine.py` builds the launcher and runner in Release and gathers
 `dist/keep-<platform>/` (`bin/launcher`, `bin/runner`, `bin/runner-player`, `templates`, `examples/assets`, `docs`, the

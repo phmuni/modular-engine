@@ -227,7 +227,7 @@ Registered components can be named in `EntityDesc::components`, are saved in sce
 Build and run it:
 
 ```bash
-cmake -B build && cmake --build build -j 8 && ./bin/Dodge
+cmake -B build && cmake --build build --config Release -j 8 && ./bin/Dodge
 ```
 
 Walk with `W` `A` `S` `D`, and press `Space` after you are hit.

@@ -243,7 +243,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug     # Debug, without optimizations
 **2. Compile the engine:**
 
 ```bash
-cmake --build build
+cmake --build build --config Release
 ```
 
 **3. Run:**

@@ -37,6 +37,9 @@
 namespace fs = std::filesystem;
 
 #ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
 #define popen _popen
 #define pclose _pclose
 #endif
@@ -165,7 +168,7 @@ std::string readProjectName(const fs::path &folder) {
   if (std::ifstream file{folder / "CMakeLists.txt"}) {
     const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
     std::smatch match;
-    if (std::regex_search(text, match, std::regex("keep_add_game\\(\\s*([A-Za-z_][A-Za-z0-9_]*)")))
+    if (std::regex_search(text, match, std::regex("(?:keep|modular_engine)_add_game\\(\\s*([A-Za-z_][A-Za-z0-9_]*)")))
       return match[1];
   }
   return name;
@@ -174,11 +177,23 @@ std::string readProjectName(const fs::path &folder) {
 // Starts a program without waiting for it
 void launch(const std::string &command) {
 #ifdef _WIN32
-  const int failed = std::system(("start \"\" " + command).c_str());
+  // Not with std::system("start ..."): a game in development is a console program, for its log in a terminal, and
+  // Windows opens a console window for one started that way. Here the console it gets has no window. Through cmd for
+  // what is not an .exe (VS Code's `code` is a script).
+  std::string line = "cmd.exe /S /C \"" + command + "\"";
+  STARTUPINFOA startup{};
+  startup.cb = sizeof(startup);
+  PROCESS_INFORMATION process{};
+  const bool failed = !CreateProcessA(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr,
+                                      &startup, &process);
+  if (!failed) {
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+  }
 #else
-  const int failed = std::system((command + " > /dev/null 2>&1 &").c_str());
+  const bool failed = std::system((command + " > /dev/null 2>&1 &").c_str()) != 0;
 #endif
-  if (failed != 0)
+  if (failed)
     LOG_W("[Launcher] Could not start: %s", command.c_str());
 }
 
@@ -291,6 +306,10 @@ private:
   std::function<void()> m_finished;
 };
 
+// What a build is asked for: Visual Studio's build folders hold every configuration and make a Debug one when not told,
+// which runs the engine many times slower. Elsewhere the folder has its own, and this changes nothing.
+const char *const kRelease = " --config Release";
+
 // How many files to compile at once. Never a bare -j: with Makefiles it means no limit, and a compiler per source file
 // (over a hundred, of 100 MB and more each) takes all the memory and freezes the computer.
 std::string parallelJobs() {
@@ -317,12 +336,12 @@ struct ProjectFiles {
   std::vector<std::string> buildRunnerCommands(const Toolchain &toolchain) const {
     const fs::path build = engineDir / "build";
     return {toolchain.command("-S " + quoted(engineDir) + " -B " + quoted(build)),
-            toolchain.command("--build " + quoted(build) + " --target runner" + parallelJobs())};
+            toolchain.command("--build " + quoted(build) + " --target runner" + kRelease + parallelJobs())};
   }
   std::vector<std::string> buildPlayerRunnerCommands(const Toolchain &toolchain) const {
     const fs::path build = engineDir / "build";
     return {toolchain.command("-S " + quoted(engineDir) + " -B " + quoted(build)),
-            toolchain.command("--build " + quoted(build) + " --target runner-player" + parallelJobs())};
+            toolchain.command("--build " + quoted(build) + " --target runner-player" + kRelease + parallelJobs())};
   }
 
   // The template's files into the project (a C++ + Lua project is the C++ template with the mixed one over it),
@@ -518,18 +537,115 @@ struct ProjectFiles {
       text.replace(at, from.size(), to);
   }
 
+  // --- Updating a project made with an older engine ---
+  // The engine's part of it, and nothing else: the program and its libraries, engine-assets, the Lua API's definitions
+  // (types/). What the game is made of (assets/, src/, project.json, the README, the instructions for AI assistants)
+  // stays as it is; settings that newer projects have are added when they are missing.
+  //
+  // prepareUpdate, then updateCommands (one after the other), then finishUpdate. The first and the last throw on
+  // failure.
+
+  // A C++ project is built with the engine its CMakeLists.txt points at: this one from now on. The packaged engine has
+  // no sources to point at, so the project keeps the one it has (GitHub's newest, when it downloads it).
+  void prepareUpdate(const Project &project) const {
+    if (!project.compiled() || !hasSources())
+      return;
+    const fs::path file = project.path / "CMakeLists.txt";
+    std::ifstream in(file, std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    in.close();
+    std::smatch match;
+    if (!std::regex_search(text, match, engineDirLine()))
+      throw std::runtime_error(file.string() + " has no set(KEEP_DIR \"...\") line saying where the engine is");
+    std::string updated = match.prefix().str() + "set(" + match[1].str() + " \"" + engineDir.generic_string() + "\"" +
+                          match.suffix().str();
+    // Its name from before the engine was Keep, which this one does not have
+    replaceAll(updated, "modular_engine_add_game(", "keep_add_game(");
+    if (updated == text)
+      return;
+    std::ofstream out(file, std::ios::binary);
+    out << updated;
+    if (!out.flush())
+      throw std::runtime_error("cannot write " + file.string());
+  }
+
+  // Lua: the runner, from the sources when there are any and a compiler; the one already built otherwise. C++: the
+  // game.
+  std::vector<std::string> updateCommands(const Project &project, const Toolchain &toolchain) const {
+    if (!project.compiled())
+      return hasSources() && toolchain.problem().empty() ? buildRunnerCommands(toolchain) : std::vector<std::string>{};
+    const fs::path build = project.path / "build";
+    std::string engine; // the build folder remembers where the engine was, over what CMakeLists.txt says
+    if (hasSources()) {
+      std::ifstream in(project.path / "CMakeLists.txt");
+      const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+      std::smatch match;
+      if (std::regex_search(text, match, engineDirLine()))
+        engine = " -D" + match[1].str() + "=\"" + engineDir.generic_string() + "\"";
+    }
+    return {toolchain.command("-S " + quoted(project.path) + " -B " + quoted(build) + engine),
+            toolchain.command("--build " + quoted(build) + kRelease + parallelJobs())};
+  }
+
+  // What to say of an update that could not have the newest runner; empty when it has
+  std::string updateWarning(const Project &project, const Toolchain &toolchain) const {
+    if (project.compiled() || !hasSources() || toolchain.problem().empty())
+      return "";
+    return "Without CMake and a compiler the runner could not be built again: the one already built was used, which may "
+           "be older than the engine's sources\n";
+  }
+
+  void finishUpdate(const Project &project) const {
+    if (!project.compiled()) {
+      if (!fs::exists(runner()))
+        throw std::runtime_error("this engine has no Lua runner (" + runner().string() + ")");
+      installRunner(project);
+    }
+    if (project.type != ProjectType::Cpp) {
+      copyTemplate("common/lua", project.path, {"types"});
+      for (const char *name : {".luarc.json", ".vscode/extensions.json"})
+        if (!fs::exists(project.path / name))
+          copyTemplate("common/lua", project.path, {name});
+    }
+    // All of them or none: they share the project's port
+    const std::vector<std::string> assistants = {".mcp.json", ".vscode/mcp.json", ".cursor/mcp.json"};
+    if (std::none_of(assistants.begin(), assistants.end(),
+                     [&](const std::string &name) { return fs::exists(project.path / name); })) {
+      copyTemplate("common/all", project.path);
+      assignMcpPort(project.path);
+    }
+  }
+
+  // Where a project's CMakeLists.txt says the engine is; the variable had another name before the engine was Keep
+  static std::regex engineDirLine() { return std::regex("set\\(\\s*(KEEP_DIR|MODULAR_ENGINE_DIR)\\s+\"[^\"]*\""); }
+
   void installRunner(const Project &project) const {
     const fs::path bin = project.path / "bin";
     fs::create_directories(bin);
+    // What a running game holds goes first, the libraries and then the program: Windows does not let go of them, and
+    // then nothing was changed yet
+    std::vector<fs::path> held;
+    for (const auto &entry : fs::directory_iterator(runner().parent_path()))
+      if (entry.is_regular_file() && entry.path() != runner())
+        held.push_back(bin / entry.path().filename());
+    held.push_back(project.executable());
+    for (const fs::path &file : held) {
+      std::error_code busy;
+      fs::remove(file, busy);
+      if (busy)
+        throw std::runtime_error(file.string() + " is in use: close the game and try again");
+    }
     for (const auto &entry : fs::recursive_directory_iterator(runner().parent_path())) {
       const fs::path relative = fs::relative(entry.path(), runner().parent_path());
       if (relative.begin()->string() == "cache" || entry.path().filename() == ".DS_Store")
         continue;
       const fs::path target = bin / relative;
-      if (entry.is_directory())
+      if (entry.is_directory()) {
         fs::create_directories(target);
-      else
-        fs::copy_file(entry.path(), target, fs::copy_options::overwrite_existing);
+      } else {
+        fs::remove(target); // a new file, not new contents: macOS stops a program whose signed library changed under it
+        fs::copy_file(entry.path(), target);
+      }
     }
     fs::rename(bin / runner().filename(), project.executable());
     fs::permissions(project.executable(), fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec |
@@ -557,7 +673,7 @@ struct Exporter {
     return {toolchain.command("-S " + quoted(project.path) + " -B " + quoted(build) +
                               " -DCMAKE_BUILD_TYPE=Release -DKEEP_DEVELOPER_TOOLS=OFF" +
                               " -DKEEP_GAME_OUTPUT_DIR=" + quoted(build / "bin")),
-            toolchain.command("--build " + quoted(build) + " --config Release" + parallelJobs())};
+            toolchain.command("--build " + quoted(build) + kRelease + parallelJobs())};
   }
 
   // The runner a Lua game is exported with: the player one; the developer's if the engine has no player one (its
@@ -875,7 +991,7 @@ private:
       ImGui::TableSetupColumn("Project", ImGuiTableColumnFlags_WidthStretch, 1.0f);
       ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 80.0f);
       ImGui::TableSetupColumn("Folder", ImGuiTableColumnFlags_WidthStretch, 2.0f);
-      ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 440.0f);
+      ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 570.0f);
       ImGui::TableHeadersRow();
       int remove = -1;
       for (size_t i = 0; i < m_projects.size(); ++i) {
@@ -910,6 +1026,16 @@ private:
         }
         if (ImGui::IsItemHovered())
           ImGui::SetTooltip("Makes the game to give to players (an app on macOS), in a folder you choose");
+        ImGui::SameLine();
+        if (ImGui::Button("Update engine"))
+          updateEngine(project);
+        if (ImGui::IsItemHovered())
+          ImGui::SetTooltip("%s",
+                            project.compiled()
+                                ? "For a project made with an older engine: points it at this one and builds it.\n"
+                                  "Your code and assets are not touched."
+                                : "For a project made with an older engine: puts this one's runner, engine-assets\n"
+                                  "and Lua definitions in it. Your scripts and assets are not touched.");
         ImGui::EndDisabled();
         ImGui::BeginDisabled(!exists);
         ImGui::SameLine();
@@ -1144,7 +1270,7 @@ private:
     std::vector<std::string> commands;
     if (!fs::exists(buildDir / "CMakeCache.txt"))
       commands.push_back(toolchain.command("-S " + quoted(project.path) + " -B " + quoted(buildDir)));
-    commands.push_back(toolchain.command("--build " + quoted(buildDir) + parallelJobs()));
+    commands.push_back(toolchain.command("--build " + quoted(buildDir) + kRelease + parallelJobs()));
     m_tasks.run("Building " + project.name, commands, [this, project, thenOpen](bool ok) {
       if (!ok) {
         say("The build of " + project.name + " failed; the output shows why", true);
@@ -1154,6 +1280,34 @@ private:
       if (thenOpen)
         start(project);
     });
+  }
+
+  // Brings a project made with an older engine to this one
+  void updateEngine(const Project &project) {
+    const Toolchain toolchain = Toolchain::locate();
+    if ((project.compiled() || (m_files.hasSources() && !fs::exists(m_files.runner()))) && !requireToolchain(toolchain))
+      return;
+    try {
+      m_files.prepareUpdate(project);
+    } catch (const std::exception &exception) {
+      say("Could not update " + project.name + ": " + exception.what(), true);
+      return;
+    }
+    m_tasks.run("Updating the engine of " + project.name, m_files.updateCommands(project, toolchain),
+                [this, project, warning = m_files.updateWarning(project, toolchain)](bool ok) {
+                  if (!ok) {
+                    say("Could not update " + project.name + ": the build failed; the output shows why", true);
+                    return;
+                  }
+                  try {
+                    m_files.finishUpdate(project);
+                    if (!warning.empty())
+                      m_tasks.append("Warning: " + warning);
+                    say("Updated the engine of " + project.name);
+                  } catch (const std::exception &exception) {
+                    say("Could not update " + project.name + ": " + exception.what(), true);
+                  }
+                });
   }
 
   // Opens the game in the editor
@@ -1298,7 +1452,7 @@ int createFromCommandLine(const fs::path &engineDir, int argc, char **argv) {
   std::printf("Created %s (%s%s) in %s\n\n  cd %s\n", name.c_str(), typeName(project.type), empty ? ", empty" : "",
               folder.string().c_str(), folder.string().c_str());
   if (project.compiled())
-    std::printf("  cmake -B build && cmake --build build -j 8\n");
+    std::printf("  cmake -B build && cmake --build build --config Release -j 8\n");
   std::printf("  ./bin/%s\n", name.c_str());
   return 0;
 }
@@ -1347,6 +1501,48 @@ int exportFromCommandLine(const fs::path &engineDir, int argc, char **argv) {
   return 0;
 }
 
+// launcher --update <projectDir>: the same as the window's Update engine
+int updateFromCommandLine(const fs::path &engineDir, int argc, char **argv) {
+  if (argc < 3) {
+    std::fprintf(stderr, "usage: launcher --update <projectDir>\n");
+    return 1;
+  }
+  const fs::path folder = fs::absolute(argv[2]).lexically_normal();
+  if (!fs::exists(folder / "project.json") && !fs::exists(folder / "CMakeLists.txt")) {
+    std::fprintf(stderr, "launcher: %s is not a game project (no project.json or CMakeLists.txt)\n",
+                 folder.string().c_str());
+    return 1;
+  }
+  const ProjectFiles files{engineDir};
+  const Project project{readProjectName(folder), folder, detectType(folder)};
+  const Toolchain toolchain = Toolchain::locate();
+  if (project.compiled() || (files.hasSources() && !fs::exists(files.runner()))) {
+    if (const std::string problem = toolchain.problem(); !problem.empty()) {
+      std::fprintf(stderr, "launcher: C++ needs CMake and a compiler\n%s", problem.c_str());
+      return 1;
+    }
+  }
+  try {
+    files.prepareUpdate(project);
+    for (const std::string &command : files.updateCommands(project, toolchain)) {
+      std::printf("$ %s\n", command.c_str());
+      std::fflush(stdout);
+      if (std::system(command.c_str()) != 0) {
+        std::fprintf(stderr, "launcher: could not update %s: the build failed\n", project.name.c_str());
+        return 1;
+      }
+    }
+    files.finishUpdate(project);
+    if (const std::string warning = files.updateWarning(project, toolchain); !warning.empty())
+      std::fprintf(stderr, "launcher: warning: %s", warning.c_str());
+  } catch (const std::exception &exception) {
+    std::fprintf(stderr, "launcher: could not update %s: %s\n", project.name.c_str(), exception.what());
+    return 1;
+  }
+  std::printf("Updated the engine of %s\n", project.name.c_str());
+  return 0;
+}
+
 // What the window is about to show, as a BMP
 void saveScreenshot(const std::string &path) {
   const glm::ivec2 size = gpu::screenSize();
@@ -1367,6 +1563,8 @@ int main(int argc, char **argv) {
     return fs::exists(engineDir / "templates") ? createFromCommandLine(engineDir, argc, argv) : 1;
   if (argc > 1 && std::string(argv[1]) == "--export")
     return fs::exists(engineDir / "templates") ? exportFromCommandLine(engineDir, argc, argv) : 1;
+  if (argc > 1 && std::string(argv[1]) == "--update")
+    return fs::exists(engineDir / "templates") ? updateFromCommandLine(engineDir, argc, argv) : 1;
   std::string screenshot; // --screenshot <file.bmp>: saves the window after a few frames and quits
   if (argc > 2 && std::string(argv[1]) == "--screenshot")
     screenshot = fs::absolute(argv[2]).string();

@@ -3,7 +3,7 @@
 An empty game on [Keep](https://github.com/phmuni/keep), in C++ and Lua.
 
 ```bash
-cmake -B build && cmake --build build -j 8   # Release; add -DCMAKE_BUILD_TYPE=Debug to debug
+cmake -B build && cmake --build build --config Release -j 8   # Release; add -DCMAKE_BUILD_TYPE=Debug to debug
 ./bin/MyGame
 ```
 

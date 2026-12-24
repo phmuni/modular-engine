@@ -6,7 +6,7 @@ You need CMake, git and a C++17 compiler ([what to install on each system](../RE
 engine's folder:
 
 ```bash
-cmake -B build && cmake --build build -j 8
+cmake -B build && cmake --build build --config Release -j 8
 ```
 
 The first build downloads the dependencies and takes several minutes.
@@ -42,7 +42,7 @@ cd ~/Games/Dodge && ./bin/Dodge
 A C++ one is built first, also after each change:
 
 ```bash
-cd ~/Games/Dodge && cmake -B build && cmake --build build -j 8 && ./bin/Dodge
+cd ~/Games/Dodge && cmake -B build && cmake --build build --config Release -j 8 && ./bin/Dodge
 ```
 
 ## 4. Look around the editor
