@@ -179,28 +179,33 @@ TEST_CASE(lightmap_shadows_baked_and_masked) {
     // Its real-time shadow ends before the floor: what is left is the mask's
     engine.get<Light>(engine.find("Lamp").id()).shadowRange = 0.5f;
   });
-  shoot(engine, steps, dir, "mask", shots); // 1
+  shoot(engine, steps, dir, "mask", shots);                                 // 1
+  steps.step(0, [&engine]() { engine.setToggle(Toggle::Shadows, false); }); // the mask is all there is
+  shoot(engine, steps, dir, "maskAlone", shots);                            // 2
   steps.step(0, [&engine]() {
+    engine.setToggle(Toggle::Shadows, true);
     engine.get<Light>(engine.find("Lamp").id()).mode = LightMode::Realtime; // no mask, no shadow
   });
-  shoot(engine, steps, dir, "none", shots); // 2
+  shoot(engine, steps, dir, "none", shots); // 3
   steps.step(0, [&engine]() {
     engine.get<Light>(engine.find("Lamp").id()).mode = LightMode::Baked;
     CHECK_EQ(engine.bakeLighting(), 1);
   });
-  shoot(engine, steps, dir, "baked", shots); // 3
+  shoot(engine, steps, dir, "baked", shots); // 4
   steps.step(0, [shots]() {
-    CHECK_EQ(shots->size(), size_t(4));
-    if (shots->size() < 4)
+    CHECK_EQ(shots->size(), size_t(5));
+    if (shots->size() < 5)
       return;
     const glm::vec2 spot(0.72f, 0.72f); // on the floor, behind the pillar from the lamp
-    float s[4];
-    for (int i = 0; i < 4; ++i)
+    float s[5];
+    for (int i = 0; i < 5; ++i)
       s[i] = sum((*shots)[i].at(spot.x, spot.y));
-    printf("[lightmap shadows] real time %.0f, mask %.0f, none %.0f, baked %.0f\n", s[0], s[1], s[2], s[3]);
-    CHECK(s[2] > s[0] + 40.0f);
+    printf("[lightmap shadows] real time %.0f, mask %.0f and alone %.0f, none %.0f, baked %.0f\n", s[0], s[1], s[2],
+           s[3], s[4]);
+    CHECK(s[3] > s[0] + 40.0f);
     CHECK_NEAR(s[1], s[0], 15.0f);
-    CHECK_NEAR(s[3], s[0], 25.0f);
+    CHECK_NEAR(s[2], s[0], 15.0f);
+    CHECK_NEAR(s[4], s[0], 25.0f);
   });
 }
 

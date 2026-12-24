@@ -89,6 +89,25 @@ TEST_CASE(volumetric_fog_shows_the_cone_of_a_lamp) {
   });
 }
 
+TEST_CASE(volumetric_fog_shows_the_shadow_of_a_lamp) {
+  const std::string dir = testing::tempDir("fog_lamp_shadow");
+  steps.step(0, [&engine]() {
+    darkScene(engine);
+    addLight(engine, Light::point(glm::vec3(1.0f), 40.0f).withShadows(), glm::vec3(0.0f, 3.0f, -10.0f));
+    engine.create("Plate", Desc("box").at(0, 1.5f, -10).size(3, 0.2f, 3));
+    engine.graphics().setVolumetricFog(evenFog(0.05f));
+  });
+  steps.step(5, [&engine, dir]() { engine.captureScreenshot(dir + "/shadow.bmp"); });
+  steps.step(2, [&engine]() { engine.get<Light>(engine.find("Light").id()).castShadows = false; });
+  steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/none.bmp"); });
+  steps.step(2, [dir]() {
+    const Picture shadow = readPicture(dir + "/shadow.bmp"), none = readPicture(dir + "/none.bmp");
+    CHECK(none.brightness(0.5f, 0.6f) > 20.0f);
+    CHECK(shadow.brightness(0.5f, 0.6f) < none.brightness(0.5f, 0.6f) * 0.7f);    // under the plate
+    CHECK_NEAR(shadow.brightness(0.5f, 0.1f), none.brightness(0.5f, 0.1f), 3.0f); // above the lamp
+  });
+}
+
 TEST_CASE(volumetric_fog_hides_what_is_far_and_thins_out_above) {
   const std::string dir = testing::tempDir("fog_far");
   auto shot = [&engine, &steps, dir](const std::string &name, const VolumetricFog &fog) {
