@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <condition_variable>
 #include <deque>
+#include <filesystem>
 #include <mutex>
 #include <thread>
 
@@ -46,6 +47,7 @@ struct DescHash {
 };
 
 std::string g_cachePath;
+size_t g_cacheMaxBytes = 0;
 
 struct Pipelines {
   Table<ShaderEntry> shaders;
@@ -270,6 +272,11 @@ void saveCache() {
   size_t size = 0;
   if (g_cachePath.empty() || vkGetPipelineCacheData(context().device, p.cache, &size, nullptr) != VK_SUCCESS)
     return;
+  if (size > g_cacheMaxBytes) {
+    std::error_code error;
+    std::filesystem::remove(g_cachePath, error);
+    return;
+  }
   std::vector<uint8_t> data(size);
   if (vkGetPipelineCacheData(context().device, p.cache, &size, data.data()) != VK_SUCCESS)
     return;
@@ -329,7 +336,10 @@ bool PipelineDesc::operator==(const PipelineDesc &other) const {
          alphaToCoverage == other.alphaToCoverage;
 }
 
-void setPipelineCachePath(const std::string &path) { g_cachePath = path; }
+void setPipelineCachePath(const std::string &path, size_t maxBytes) {
+  g_cachePath = path;
+  g_cacheMaxBytes = maxBytes;
+}
 
 Shader createShader(Stage stage, const std::vector<uint32_t> &spirv, const char *name) {
   ShaderEntry shader;

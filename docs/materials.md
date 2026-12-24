@@ -195,7 +195,8 @@ long (`[Shaders] n shaders, ms compiling (n from the cache)`).
 
 They are compiled to SPIR-V and kept in `bin/cache/shaders`, under everything they were made from (the text, what it
 includes and the compiler's version), so the next start skips that. What the graphics driver makes of them is kept beside it
-(`bin/cache/pipelines.bin`). Entries not used for 30 days are removed, and the cache stays under 64 MB.
+(`bin/cache/pipelines.bin`, which starts over past 64 MB). Entries not used for 30 days are removed, and the cache stays
+under 64 MB.
 `--no-shader-cache` compiles every shader again.
 
 ## Decals

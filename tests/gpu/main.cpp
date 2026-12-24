@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 
@@ -102,6 +103,9 @@ int main(int argc, char **argv) {
     return 2;
   }
   options.window = window();
+  const std::filesystem::path pipelines =
+      std::filesystem::temp_directory_path() / ("gpu_tests_pipelines" + std::to_string(SDL_GetTicksNS()) + ".bin");
+  gpu::setPipelineCachePath(pipelines.string());
   if (!gpu::start(options)) {
     std::printf("gpu_tests: %s\n", gpu::startError().c_str());
     return 2;
@@ -133,6 +137,11 @@ int main(int argc, char **argv) {
     std::printf("FAIL shutdown: validation messages (see the log)\n");
     ++failed;
   }
+  if (!std::filesystem::exists(pipelines)) {
+    std::printf("FAIL shutdown: the compiled pipelines were not kept\n");
+    ++failed;
+  }
+  gpu::setPipelineCachePath(pipelines.string(), 1);
   // As a program that starts it again: nothing is left of the first time
   if (gpu::start(options)) {
     const Color green{0, 255, 0, 255};
@@ -146,6 +155,11 @@ int main(int argc, char **argv) {
     }
   } else {
     std::printf("FAIL the second start: %s\n", gpu::startError().c_str());
+    ++failed;
+  }
+  if (std::filesystem::exists(pipelines)) {
+    std::printf("FAIL shutdown: compiled pipelines past the limit were kept\n");
+    std::filesystem::remove(pipelines);
     ++failed;
   }
   if (window()) {

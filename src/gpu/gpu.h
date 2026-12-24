@@ -144,8 +144,9 @@ size_t pipelinesWaiting();
 // How many pipeline() has made itself so far, holding the frame back: each is one that preparePipeline() was not told
 // of
 size_t pipelinesUnprepared();
-// Where the driver's compiled pipelines are kept between runs; set before start(), empty for nowhere
-void setPipelineCachePath(const std::string &path);
+// Where the driver's compiled pipelines are kept between runs; set before start(), empty for nowhere. The driver never
+// lets go of those of shaders that changed since: past `maxBytes` the file goes, and the next run starts it over.
+void setPipelineCachePath(const std::string &path, size_t maxBytes = 64 * 1024 * 1024);
 
 // --- Drawing ---
 
