@@ -69,33 +69,29 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
   };
 
   if (ImGui::CollapsingHeader("Performance")) {
-    const RenderStats &stats = renderSystem.getRenderer().getStats();
-    ImGui::Text("%.0f FPS  |  %.2f ms frame", m_frameStats.shown().fps, m_frameStats.shown().frameMs);
-    ImGui::Text("Work before swap: %.2f ms", m_frameStats.shown().workMs);
-    ImGui::Text("Draw calls: %d", stats.drawCalls);
-    ImGui::Text("Meshes drawn: %d  (culled: %d, occluded: %d)", stats.meshesDrawn, renderSystem.getCulledCount(),
-                stats.occlusionCulled);
-    ImGui::Text("Triangles: %d  (shadow passes: %d)", stats.triangles, renderSystem.getShadowTriangles());
-    if (int pointShadows = renderSystem.getPointShadowCount())
-      ImGui::Text("Point shadows: %d  (re-rendered this frame: %d)", pointShadows,
-                  renderSystem.getPointShadowUpdates());
+    using Count = FrameStats::Count;
+    const FrameStats::Shown &frames = m_frameStats.shown();
+    const FrameStats::Counts &counts = frames.counts;
+    ImGui::Text("%.0f FPS  |  %.2f ms frame", frames.fps, frames.frameMs);
+    ImGui::Text("Work before swap: %.2f ms", frames.workMs);
+    ImGui::Text("Draw calls: %.0f", counts[Count::DrawCalls]);
+    ImGui::Text("Meshes drawn: %.0f  (culled: %.0f, occluded: %.0f)", counts[Count::MeshesDrawn], counts[Count::Culled],
+                counts[Count::Occluded]);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Includes the shadow pass; culled meshes were outside the camera, occluded ones behind others");
-    {
-      const RenderSystem::OcclusionStats &occlusion = renderSystem.occlusionStats();
-      if (occlusion.active)
-        ImGui::Text("Occlusion: %d occluders (%d triangles, %.0f%% of the view), %d tested, %d hidden (%.2f ms)",
-                    occlusion.occluders, occlusion.occluderTriangles, occlusion.coverage * 100.0f, occlusion.tested,
-                    occlusion.culled, occlusion.milliseconds);
-      else
-        ImGui::TextDisabled("Occlusion: off");
-    }
-    {
-      const ClusteredLights::Stats &lights = renderSystem.lightStats();
-      ImGui::Text("Lights: %d point/spot, %d directional (cluster build %.2f ms)", lights.lights, lights.directional,
-                  lights.buildMs);
-    }
-    ImGui::Text("Particles: %d", stats.particles);
+    ImGui::Text("Triangles: %.0f  (shadow passes: %.0f)", counts[Count::Triangles], counts[Count::ShadowTriangles]);
+    if (int pointShadows = renderSystem.getPointShadowCount())
+      ImGui::Text("Point shadows: %d  (rendered again per frame: %.1f)", pointShadows,
+                  counts[Count::PointShadowUpdates]);
+    if (renderSystem.occlusionStats().active)
+      ImGui::Text("Occlusion: %.0f occluders (%.0f triangles, %.0f%% of the view), %.0f tested, %.0f hidden (%.2f ms)",
+                  counts[Count::Occluders], counts[Count::OccluderTriangles], counts[Count::OccluderCoverage] * 100.0,
+                  counts[Count::OcclusionTested], counts[Count::Occluded], counts[Count::OcclusionMs]);
+    else
+      ImGui::TextDisabled("Occlusion: off");
+    ImGui::Text("Lights: %.0f point/spot, %.0f directional (cluster build %.2f ms)", counts[Count::Lights],
+                counts[Count::DirectionalLights], counts[Count::LightBuildMs]);
+    ImGui::Text("Particles: %.0f", counts[Count::Particles]);
     ImGui::Text("Entities: %zu", entityManager.count());
     auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
     ImGui::Text("Materials: %zu  |  Cached textures: %zu", resourceSystem.getMaterialCount(),

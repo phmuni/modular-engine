@@ -102,6 +102,7 @@ public:
   ~RenderSystem() override;
   void renderPipeline(SystemManager &systemManager, ComponentManager &componentManager);
   Renderer &getRenderer() { return m_renderer; }
+  const Renderer &getRenderer() const { return m_renderer; }
   // Lets go of everything on the GPU
   void shutdown();
   void setEditorGridEnabled(bool enabled) { m_editorGridEnabled = enabled; }

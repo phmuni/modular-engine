@@ -662,7 +662,8 @@ void Engine::render() {
 
     // Everything this frame did before the swap, which may wait on vsync
     float workSeconds = static_cast<float>(static_cast<double>(SDL_GetTicksNS() - m_frameStartNs) / 1e9);
-    editorUI.recordFrame(m_systemManager.getSystem<TimeSystem>().getUnscaledDeltaTime(), workSeconds);
+    editorUI.recordFrame(m_systemManager.getSystem<TimeSystem>().getUnscaledDeltaTime(), workSeconds,
+                         m_systemManager.getSystem<RenderSystem>());
 
     if (m_editing.m_mcp)
       m_editing.m_mcp->afterDraw();

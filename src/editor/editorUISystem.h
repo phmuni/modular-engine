@@ -20,6 +20,7 @@
 #include "engine/streamingSystem.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
+#include "foundation/profiler.h"
 #include "rendering/viewRect.h"
 #include "systems/render/materialPreview.h"
 #include <SDL3/SDL.h>
@@ -245,8 +246,11 @@ public:
   MaterialFiles &materials() { return m_materials; }
   AssetBrowser &assets() { return m_assets; }
 
-  // Feeds the performance overlay: the whole frame, and the part spent in update + render before the buffer swap
-  void recordFrame(float frameSeconds, float workSeconds) { m_frameStats.record(frameSeconds, workSeconds); }
+  // Feeds the performance overlay and Settings > Performance: the whole frame, the part spent in update + render before
+  // the buffer swap, and what `render` counted in it
+  void recordFrame(float frameSeconds, float workSeconds, const RenderSystem &render);
+  // The averages they show
+  const FrameStats::Shown &frameStats() const { return m_frameStats.shown(); }
 
   // The fields of a Skybox's volumetric fog
   static void drawVolumetricFog(struct VolumetricFog &fog);
@@ -443,6 +447,7 @@ private:
   char m_sceneFilter[128] = "";     // the scene list's search box
 
   FrameStats m_frameStats;
+  std::optional<std::vector<ProfileEntry>> m_overlayProfile; // what the stats overlay shows of the profiler
   void renderStatsOverlay(Engine &engine, SystemManager &systemManager);
   ProfilerPanel m_profiler;
   bool m_showProfiler = false;

@@ -66,6 +66,32 @@ void EditorUISystem::renderViewportHint(SystemManager &systemManager) {
   ImGui::End();
 }
 
+void EditorUISystem::recordFrame(float frameSeconds, float workSeconds, const RenderSystem &render) {
+  using Count = FrameStats::Count;
+  const RenderStats &drawn = render.getRenderer().getStats();
+  const RenderSystem::OcclusionStats &occlusion = render.occlusionStats();
+  const ClusteredLights::Stats &lights = render.lightStats();
+  FrameStats::Counts counts;
+  counts[Count::DrawCalls] = drawn.drawCalls;
+  counts[Count::MeshesDrawn] = drawn.meshesDrawn;
+  counts[Count::Culled] = render.getCulledCount();
+  counts[Count::Occluded] = drawn.occlusionCulled;
+  counts[Count::Triangles] = drawn.triangles;
+  counts[Count::ShadowTriangles] = render.getShadowTriangles();
+  counts[Count::PointShadowUpdates] = render.getPointShadowUpdates();
+  counts[Count::Occluders] = occlusion.occluders;
+  counts[Count::OccluderTriangles] = occlusion.occluderTriangles;
+  counts[Count::OccluderCoverage] = occlusion.coverage;
+  counts[Count::OcclusionTested] = occlusion.tested;
+  counts[Count::OcclusionMs] = occlusion.milliseconds;
+  counts[Count::Lights] = lights.lights;
+  counts[Count::DirectionalLights] = lights.directional;
+  counts[Count::LightBuildMs] = lights.buildMs;
+  counts[Count::Particles] = drawn.particles;
+  if (m_frameStats.record(frameSeconds, workSeconds, counts))
+    m_overlayProfile.reset();
+}
+
 void EditorUISystem::renderStatsOverlay(Engine &engine, SystemManager &systemManager) {
   constexpr float kMargin = 10.0f;
   ImGui::SetNextWindowPos(ImVec2(m_viewRect.x + m_viewRect.z - kMargin, m_viewRect.y + kMargin), ImGuiCond_Always,
@@ -81,13 +107,15 @@ void EditorUISystem::renderStatsOverlay(Engine &engine, SystemManager &systemMan
     ImGui::Text("frame  %6.2f ms", frames.frameMs);
     ImGui::Text("work   %6.2f ms", frames.workMs);
     ImGui::Text("max    %6.2f ms", frames.maxMs);
-    const int triangles = systemManager.getSystem<RenderSystem>().getRenderer().getStats().triangles;
-    ImGui::Text("tris   %6.2f M", static_cast<double>(triangles) * 1e-6);
-    const RenderSystem::OcclusionStats &occlusion = systemManager.getSystem<RenderSystem>().occlusionStats();
-    if (occlusion.active)
-      ImGui::Text("occl   %6d hidden (%.2f ms)", occlusion.culled, occlusion.milliseconds);
+    ImGui::Text("tris   %6.2f M", frames.counts[FrameStats::Count::Triangles] * 1e-6);
+    if (systemManager.getSystem<RenderSystem>().occlusionStats().active)
+      ImGui::Text("occl   %6.0f hidden (%.2f ms)", frames.counts[FrameStats::Count::Occluded],
+                  frames.counts[FrameStats::Count::OcclusionMs]);
     // The profiler records while this overlay is up: the frame's CPU work, the GPU's span, and the dearest passes
-    const std::vector<ProfileEntry> profile = engine.profile();
+    // (read again with the averages above, to change with them)
+    if (!m_overlayProfile || m_overlayProfile->empty())
+      m_overlayProfile = engine.profile();
+    const std::vector<ProfileEntry> &profile = *m_overlayProfile;
     if (const ProfileEntry *frame = Profiler::find(profile, "frame")) {
       const ProfileEntry *swap = Profiler::find(profile, "swap");
       ImGui::Separator();
