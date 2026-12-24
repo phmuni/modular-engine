@@ -34,8 +34,10 @@ struct CustomShaderCode {
   bool cutsHoles = false;        // the fragment stage may cut parts away: its depth is not just its triangles'
   bool castsShadow = true;       // false with `#pragma noshadow`: parts using it cast no shadow
   bool screenReflections = true; // false with `#pragma noscreenreflections`: transparent parts skip SSR
-  bool usesRefraction = false;   // true when surface() references `refraction`: needs the opaque copy even with SSR off
-  std::string error;             // why the file cannot be used (empty when it can)
+  bool usesRefraction =
+      false; // surface() references `refraction`, or `#pragma refracts`: needs the opaque copy even with SSR off
+  bool refracts = false; // `#pragma refracts`: every pixel of it does, so it needs no blending (see drawTransparent)
+  std::string error;     // why the file cannot be used (empty when it can)
 };
 
 // The file's text is Vulkan GLSL, with at least one of the two functions; the rest is optional:
@@ -51,6 +53,7 @@ struct CustomShaderCode {
 //   #pragma blend                         // draw with alpha blending (the transparent pass)
 //   #pragma noshadow                      // the part casts no shadow (otherwise vertex() and discard show in it)
 //   #pragma noscreenreflections           // transparent parts using it do not trace screen-space reflections
+//   #pragma refracts                      // every pixel of a transparent part refracts: cheaper to draw with MSAA
 // `time` (seconds of game time) is the engine's.
 CustomShaderCode parseCustomShader(const std::string &text);
 

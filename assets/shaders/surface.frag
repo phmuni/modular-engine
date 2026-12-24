@@ -189,7 +189,12 @@ void main() {
   vec3 color = max(mix(frame.fog.color, lit(look, toEye, specular), seen), 0.0);
   float alpha = (draw.coverage == 1 ? coverage : look.alpha) * draw.opacity;
 #ifdef TRANSPARENT
-  if (frame.opaqueColor.id != 0u && look.refraction > 0.0) {
+#ifdef CUSTOM_REFRACTS
+  const bool refracts = true; // it is not blended, so it shows what is behind it even where it bends nothing
+#else
+  const bool refracts = look.refraction > 0.0;
+#endif
+  if (frame.opaqueColor.id != 0u && refracts) {
     // The reflections stay whole and the rest covers what is behind as the blend would have: the surface's own color is
     // its alpha's share, so the background is not tinted again (tinting it by the albedo turned dark water opaque)
     const float body = clamp(alpha, 0.0, 1.0);

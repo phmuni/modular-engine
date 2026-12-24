@@ -657,6 +657,97 @@ TEST_CASE(refraction_of_almost_nothing_looks_like_blending) {
   }
 }
 
+// `#pragma refracts` turns the blending off, not the look: over opaque things a shader gives the picture it gives
+// without it, also where it does not refract after all, and on a model that is see-through itself
+TEST_CASE(refraction_pragma_changes_no_picture) {
+  const std::string dir = testing::tempDir("ssr_refract_pragma");
+  auto pane = std::make_shared<GameEntity>();
+  const auto shader = [dir](bool promises, const char *refraction) {
+    const std::string path = dir + "/" + (promises ? "promises" : "plain") + refraction + ".glsl";
+    writeFile(path, std::string("#pragma blend\n") + (promises ? "#pragma refracts\n" : "") +
+                        "void surface(inout Surface s) {\n  s.albedo = vec3(0.2, 0.5, 1.0);\n  s.alpha = 0.4;\n"
+                        "  s.roughness = 0.9;\n  s.refraction = " +
+                        refraction + ";\n}\n");
+    return path;
+  };
+  const std::vector<std::string> paths = {shader(false, "0.3"), shader(true, "0.3"), shader(false, "0.0"),
+                                          shader(true, "0.0")};
+  steps.step(0, [&engine, pane]() {
+    engine.setWindowSize(640, 360);
+    engine.setToggle(Toggle::Bloom, false);
+    engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(0.0f, 3.0f, 5.5f), glm::vec3(0.0f));
+    for (int i = -3; i <= 3; ++i)
+      engine.create("Tile" + std::to_string(i), Desc("box")
+                                                    .at(static_cast<float>(i) * 1.5f, -1.5f, 0.0f)
+                                                    .size(1.5f, 0.1f, 12.0f)
+                                                    .color(i & 1 ? 0.9f : 0.1f, 0.4f, 0.2f));
+    *pane = engine.create("Pane", Desc("box").at(0, 0, 0).size(4.0f, 0.05f, 4.0f));
+  });
+  for (const int samples : {0, 4}) {
+    const std::string name = dir + "/" + std::to_string(samples) + "_";
+    steps.step(0, [&engine, pane, samples]() {
+      engine.graphics().setMsaa(samples);
+      engine.get<Model>(pane->id()).opacity = samples > 0 ? 0.6f : 1.0f;
+    });
+    for (size_t i = 0; i < paths.size(); ++i) {
+      steps.step(3, [pane, path = paths[i]]() { pane->setShader(path); });
+      steps.step(3, [&engine, name, i]() { engine.captureScreenshot(name + std::to_string(i) + ".bmp"); });
+    }
+    steps.step(1, [name]() {
+      const auto farthest = [&name](int a, int b) {
+        const Picture one = readPicture(name + std::to_string(a) + ".bmp"),
+                      other = readPicture(name + std::to_string(b) + ".bmp");
+        float most = 0.0f;
+        for (float y = 0.40f; y <= 0.60f; y += 0.02f)
+          for (float x = 0.35f; x <= 0.65f; x += 0.02f) {
+            const glm::vec3 off = glm::abs(one.at(x, y) - other.at(x, y));
+            most = std::max({most, off.r, off.g, off.b});
+          }
+        return most;
+      };
+      CHECK(farthest(0, 1) <= 1.0f);
+      CHECK(farthest(2, 3) <= 3.0f);
+      CHECK(farthest(0, 2) > 10.0f); // and it does refract
+    });
+  }
+}
+
+// What does not read the picture behind it goes on blending: the variant of a masked material, and the standard shader
+// in place of a custom one that does not compile, whatever that one promised
+TEST_CASE(refraction_what_does_not_read_behind_still_blends) {
+  const std::string dir = testing::tempDir("ssr_refract_mask");
+  auto pane = std::make_shared<GameEntity>();
+  steps.step(0, [&engine, pane]() {
+    engine.setWindowSize(640, 360);
+    engine.setToggle(Toggle::Bloom, false);
+    engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(0.0f, 3.0f, 5.5f), glm::vec3(0.0f));
+    engine.create("Ground", Desc("box").at(0, -1.5f, 0).size(12.0f, 0.1f, 12.0f).color(1.0f, 0.0f, 0.0f));
+    *pane = engine.create("Pane", Desc("box").at(0, 0, 0).size(4.0f, 0.05f, 4.0f).color(0.0f, 0.0f, 1.0f));
+    pane->setRoughness(0.9f);
+    engine.get<Model>(pane->id()).opacity = 0.3f;
+    resourcesOf(engine).getMaterial(engine.get<Model>(pane->id()).materialHandles[0]).setAlphaMode(AlphaMode::Mask);
+  });
+  steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/plain.bmp"); });
+  steps.step(3, [pane]() { pane->setRefraction(0.2f); });
+  steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/refracting.bmp"); });
+  steps.step(3, [&engine, pane, dir]() {
+    writeFile(dir + "/broken.glsl",
+              "#pragma blend\n#pragma refracts\nvoid surface(inout Surface s) { s.albedo = nothing; }\n");
+    pane->setRefraction(0.0f);
+    resourcesOf(engine).getMaterial(engine.get<Model>(pane->id()).materialHandles[0]).setAlphaMode(AlphaMode::Opaque);
+    pane->setShader(dir + "/broken.glsl");
+  });
+  steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/broken.bmp"); });
+  steps.step(1, [dir]() {
+    CHECK_NEAR(averagePatch(readPicture(dir + "/broken.bmp"), 0.5f, 0.5f),
+               averagePatch(readPicture(dir + "/plain.bmp"), 0.5f, 0.5f), 3.0f);
+    const glm::vec3 plain = averagePatch(readPicture(dir + "/plain.bmp"), 0.5f, 0.5f);
+    const glm::vec3 refracting = averagePatch(readPicture(dir + "/refracting.bmp"), 0.5f, 0.5f);
+    CHECK(plain.r > 40.0f); // the ground shows through
+    CHECK_NEAR(refracting, plain, 3.0f);
+  });
+}
+
 TEST_CASE(refraction_keeps_the_reflection) {
   const std::string dir = testing::tempDir("ssr_refract_refl");
   auto floor = std::make_shared<GameEntity>();
@@ -717,8 +808,8 @@ TEST_CASE(water_and_glass_examples_compile) {
 
     const CustomShader *w = resourcesOf(engine).findCustomShader("../examples/assets/shaders/examples/water.glsl");
     const CustomShader *g = resourcesOf(engine).findCustomShader("../examples/assets/shaders/examples/glass.glsl");
-    CHECK(w && w->ok && w->code.usesRefraction);
-    CHECK(g && g->ok && g->code.usesRefraction);
+    CHECK(w && w->ok && w->code.usesRefraction && w->code.refracts);
+    CHECK(g && g->ok && g->code.usesRefraction && g->code.refracts);
   });
   // Draw with SSR off
   steps.step(3, [&engine]() { setSceneSsr(engine, true); });

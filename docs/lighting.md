@@ -248,7 +248,8 @@ no SSR). `engine.setSsr` changes only the player flag and never modifies the sce
 reflections** and its parameters, the Material inspector exposes **Screen reflections** and **Refraction**, and Debug
 views has **Show SSR** to inspect the raw reflected radiance times confidence.
 
-With SSR off and no refracting transparent material, the extra cost is 0 ms.
+With SSR off and no refracting transparent material, the extra cost is 0 ms. A custom shader whose every pixel refracts
+says so with `#pragma refracts`, which is cheaper with MSAA (see [materials.md](materials.md#custom-surface-shaders)).
 
 **Limits (out of scope):**
 - Transparent refraction samples the opaque copy, so transparent surfaces behind a refracting one are not seen through

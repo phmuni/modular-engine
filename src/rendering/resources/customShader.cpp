@@ -319,6 +319,7 @@ CustomShaderCode parseCustomShader(const std::string &text) {
   code.blend = hasPragma(bare, "blend");
   code.castsShadow = !hasPragma(bare, "noshadow");
   code.screenReflections = !hasPragma(bare, "noscreenreflections");
+  const bool refracts = hasPragma(bare, "refracts");
 
   size_t surfaceBegin = 0, surfaceEnd = 0, vertexBegin = 0, vertexEnd = 0;
   code.hasSurface = findFunction(bare, "surface", surfaceBegin, surfaceEnd);
@@ -332,6 +333,7 @@ CustomShaderCode parseCustomShader(const std::string &text) {
   code.vertexStage = code.hasSurface ? eraseKeepingLines(source, surfaceBegin, surfaceEnd) : source;
   code.fragmentStage = code.hasVertex ? eraseKeepingLines(source, vertexBegin, vertexEnd) : source;
   const std::string fragBare = withoutComments(code.fragmentStage);
+  code.refracts = code.usesRefraction = refracts && code.hasSurface;
   const bool cuts = findCall(fragBare, "cutBelow") != std::string::npos;
   code.cutout = !code.blend && cuts;
   code.cutsHoles = cuts || fragBare.find("discard") != std::string::npos ||

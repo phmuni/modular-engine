@@ -14,6 +14,8 @@ std::string SurfaceShaders::definesFor(const CustomShaderCode &code) {
     defines += "#define CUSTOM_HAS_VERTEX\n";
   if (code.blend)
     defines += "#define CUSTOM_BLEND\n";
+  if (code.refracts)
+    defines += "#define CUSTOM_REFRACTS\n";
   return defines;
 }
 

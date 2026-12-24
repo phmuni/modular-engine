@@ -366,6 +366,13 @@ void RenderSystem::Frame::drawImpostors(uint64_t pass, const Shader &shader, boo
   gpu::setCulling(true);
 }
 
+bool RenderSystem::alwaysRefracts(ResourceSystem &resourceSystem, const Material &material, bool ownShader) {
+  if (material.getAlphaMode() == AlphaMode::Mask)
+    return false; // the cut-out variant does not read what is behind it
+  const CustomShader *custom = resourceSystem.customShader(material.getSurface());
+  return ownShader && custom && custom->code.hasSurface ? custom->code.refracts : material.getRefraction() > 0.0f;
+}
+
 bool RenderSystem::Frame::wantsRefraction(uint32_t handle) {
   const Material &material = resourceSystem.getMaterial(handle);
   const CustomShader *custom = resourceSystem.customShader(material.getSurface());
@@ -462,9 +469,10 @@ void RenderSystem::Frame::drawTransparent(std::vector<TransparentDraw> &draws, u
     if (!shader.isValid())
       continue;
     // One that refracts has what is behind it in its own color already (surface.frag). Blending it all the same would
-    // have a tile-based GPU light every sample of a pixel instead of the pixel. A surface shader may turn it off.
-    const bool refracts = opaqueCopyWanted && prepassRan && first.part.surface == 0 && material.getRefraction() > 0.0f;
-    const gpu::Blend blend = refracts ? gpu::Blend::None : gpu::Blend::Alpha;
+    // have a tile-based GPU light every sample of a pixel instead of the pixel.
+    const bool own = &shader != &resourceSystem.surfaceShader(0, SurfacePass::Transparent);
+    const bool whole = opaqueCopyWanted && prepassRan && alwaysRefracts(resourceSystem, material, own);
+    const gpu::Blend blend = whole ? gpu::Blend::None : gpu::Blend::Alpha;
     if (&shader != bound || blend != boundBlend)
       shader.use(blend, false, wireframe ? gpu::Topology::Lines : gpu::Topology::Triangles);
     bound = &shader;

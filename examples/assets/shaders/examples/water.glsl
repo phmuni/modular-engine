@@ -1,6 +1,7 @@
 // Water: waves that move the surface (vertex), a see-through tint that turns bright and opaque at glancing angles
 // (surface). Put it on a flat, finely divided plane: the vertices need to be there to move.
 #pragma blend
+#pragma refracts
 #pragma noshadow // see-through water casts no shadow; without this line the waves would show in it
 
 struct Params {

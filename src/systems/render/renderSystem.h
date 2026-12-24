@@ -242,6 +242,9 @@ public:
   }
   // Compiles what the loaded scene needs, and has its pipelines made on other threads, ahead of its first frame
   void prepareSceneShaders(ComponentManager &componentManager, ResourceSystem &resourceSystem);
+  // Whether every pixel of a transparent material has what is behind it mixed in already. `ownShader`: it is drawn with
+  // its custom shader, if it has one, not with the standard one in its place
+  static bool alwaysRefracts(ResourceSystem &resourceSystem, const Material &material, bool ownShader);
   const TerrainRenderer &terrains() const { return m_terrains; }
   // Triangles the shadow passes (sun and points) sent in the last frame; Renderer's stats have the frame's whole count
   int getShadowTriangles() const { return m_shadowTriangles; }

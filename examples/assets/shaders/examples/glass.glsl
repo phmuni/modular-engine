@@ -1,5 +1,6 @@
 // Glass: clear, glossy pane with slight refraction and cool tint. Reflects what is on screen when SSR is on.
 #pragma blend
+#pragma refracts // even with glassRefraction at 0 it shows the opaque scene behind it, not other glass or water
 #pragma noshadow
 
 struct Params {

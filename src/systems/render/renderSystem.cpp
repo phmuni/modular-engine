@@ -727,7 +727,7 @@ void RenderSystem::prepareSceneShaders(ComponentManager &componentManager, Resou
 
   // Each way a surface is drawn, once: which it is, whether its material's alpha cuts it out, whether it blends
   std::set<std::tuple<uint32_t, bool, bool>> looks;
-  bool refracting[2] = {}; // without a shader of their own, by whether they are cut out
+  std::set<uint32_t> refracting; // surfaces drawn without blending where they are transparent (see drawTransparent)
   bool impostors = false;
   componentManager.forEachComponent<Model>([&](Entity, Model &model) {
     // The same models updateImpostors may turn into pictures when far (by the full mesh here: maybe one too many)
@@ -741,8 +741,8 @@ void RenderSystem::prepareSceneShaders(ComponentManager &componentManager, Resou
       const AlphaMode mode = material.getAlphaMode();
       const bool blends = mode == AlphaMode::Blend || model.opacity < kSoftOpacityEnter;
       looks.emplace(material.getSurface(), mode == AlphaMode::Mask, blends);
-      if (blends && material.getSurface() == 0 && material.getRefraction() > 0.0f)
-        refracting[mode == AlphaMode::Mask] = true;
+      if (alwaysRefracts(resourceSystem, material, true))
+        refracting.insert(material.getSurface());
     }
   });
   componentManager.forEachComponent<FarModel>([&](Entity, FarModel &) { impostors = true; });
@@ -762,8 +762,8 @@ void RenderSystem::prepareSceneShaders(ComponentManager &componentManager, Resou
       prepare(shaderOf(SurfacePass::Motion), motion);
     if (blends) {
       prepare(shaderOf(cutOut ? SurfacePass::LitCutOut : SurfacePass::Transparent), scene, gpu::Blend::Alpha);
-      if (surface == 0 && refracting[cutOut]) // see drawTransparent
-        prepare(shaderOf(cutOut ? SurfacePass::LitCutOut : SurfacePass::Transparent), scene);
+      if (!cutOut && refracting.count(surface) > 0)
+        prepare(shaderOf(SurfacePass::Transparent), scene);
       continue;
     }
     if (reflections || cutOut || (custom && custom->code.cutsHoles))

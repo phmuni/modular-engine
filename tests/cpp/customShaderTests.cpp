@@ -106,6 +106,14 @@ TEST_CASE(custom_shader_file_format) {
   // Line numbers in compile errors stay those of the file
   CHECK_EQ(std::count(both.fragmentStage.begin(), both.fragmentStage.end(), '\n'), std::ptrdiff_t(6));
 
+  // `#pragma refracts` is about what surface() writes, and asks for the picture behind even if it names no refraction
+  const CustomShaderCode glass =
+      parseCustomShader("#pragma blend\n#pragma refracts\nvoid surface(inout Surface s) {}\n");
+  CHECK(glass.error.empty() && glass.refracts && glass.usesRefraction);
+  CHECK(!both.refracts);
+  CHECK(!parseCustomShader("#pragma refracts\nvoid vertex(inout VertexData v) {}\n").refracts);
+  CHECK(!parseCustomShader("// #pragma refracts\nvoid surface(inout Surface s) { s.refraction = 0.1; }\n").refracts);
+
   CHECK(!parseCustomShader("float nothing() { return 1.0; }").error.empty());
   CHECK(!parseCustomShader("").error.empty());
 
