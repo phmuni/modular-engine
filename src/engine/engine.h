@@ -775,6 +775,7 @@ private:
   void runFrameInEventPump();
   bool m_loopRunning = false;
   bool m_inLiveFrame = false;
+  uint64_t m_liveSinceNs = 0;          // when the first since the main loop's last frame began; 0: none
   std::exception_ptr m_liveFrameError; // thrown in the watch, which SDL's C code must not unwind through
 };
 

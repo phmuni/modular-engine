@@ -156,6 +156,8 @@ bool SDLCALL Engine::onSdlEvent(void *userdata, SDL_Event *event) {
 
 void Engine::runFrameInEventPump() {
   m_inLiveFrame = true;
+  if (m_liveSinceNs == 0)
+    m_liveSinceNs = SDL_GetTicksNS();
   try {
     bool running = true;
     update(running, false);
@@ -540,7 +542,20 @@ void Engine::update(bool &isRunning, bool pollInput) {
   updateClock();
 
   auto &state = m_systemManager.getSystem<StateSystem>();
-  m_systemManager.getSystem<WindowSystem>().setVSync(state.isToggled(Toggle::VSync));
+  // While Windows moves the window the frames come from inside its loop, and one that waits for the display holds the
+  // window back from the cursor: no vsync then (its timer sets the pace). Not at once, as a frame or two from there may
+  // be only repaints. The first frame of the main loop has it back.
+#ifdef _WIN32
+  constexpr bool kWaitingHoldsTheWindow = true;
+#else
+  constexpr bool kWaitingHoldsTheWindow = false;
+#endif
+  constexpr uint64_t kRepaintNs = 50'000'000;
+  if (!m_inLiveFrame)
+    m_liveSinceNs = 0;
+  const bool moving = m_inLiveFrame && SDL_GetTicksNS() - m_liveSinceNs > kRepaintNs;
+  m_systemManager.getSystem<WindowSystem>().setVSync(state.isToggled(Toggle::VSync) &&
+                                                     !(kWaitingHoldsTheWindow && moving));
 
   auto &timeSystem = m_systemManager.getSystem<TimeSystem>();
   // Particle simulation (update phase, not render)
