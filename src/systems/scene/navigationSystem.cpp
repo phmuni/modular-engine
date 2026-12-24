@@ -32,9 +32,10 @@ namespace {
 constexpr int kTileVoxels = 64;
 // The polygon reference of Detour holds the tile and the polygon in 22 bits: 2^11 tiles of up to 2^11 polygons each
 constexpr int kMaxTiles = 2048;
-constexpr int kMaxRadiusVoxels = 1024; // every tile is made with a border as wide as the agent around it
-constexpr int kMaxVoxelHeight = 8000;  // a span's top is 13 bits in Recast
-constexpr float kSnapDistance = 1.0f;  // how far findPath moves an end point that is not on walkable ground
+// Every tile is made with a border as wide as the agent around it: a much wider one takes minutes
+constexpr int kMaxRadiusVoxels = 256;
+constexpr int kMaxVoxelHeight = 8000; // a span's top is 13 bits in Recast
+constexpr float kSnapDistance = 1.0f; // how far findPath moves an end point that is not on walkable ground
 constexpr int kMaxPathPolys = 4096;
 constexpr int kMaxStraightPoints = 8192;
 constexpr unsigned short kFlagWalk = 1;     // a polygon without it is left out of every query (a dropped island)
