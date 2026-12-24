@@ -88,7 +88,7 @@ TEST_CASE(coin_spins) {
 
 `src/gpu/` is the only place that knows Vulkan: textures, buffers, pipelines, passes, compute and the window's images, behind [`gpu.h`](../src/gpu/gpu.h). Its own tests are in `tests/gpu` and need nothing of the engine: `bin/gpu_tests` runs them without a window, `bin/gpu_tests --window` with one, and `run_tests.py` runs both. They turn on Vulkan's validation layer, and any message from it is a failure (`--no-validation` runs without it).
 
-On macOS the build needs the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home#mac), found in `~/VulkanSDK`, in `$VULKAN_SDK` or where `-DKEEP_VULKAN_SDK=<sdk>/macOS` says; its KosmicKrisp driver is copied next to each program, so players need nothing installed. On Linux and Windows the driver is the graphics card's own; the validation layer comes from the SDK or, on Linux, from the `vulkan-validationlayers` package.
+On macOS the build needs the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home#mac), found in `~/VulkanSDK`, in `$VULKAN_SDK` or where `-DKEEP_VULKAN_SDK=<sdk>/macOS` says (a game built against a checkout also looks where the checkout's `build/` found it); its KosmicKrisp driver is copied next to each program, so players need nothing installed. On Linux and Windows the driver is the graphics card's own; the validation layer comes from the SDK or, on Linux, from the `vulkan-validationlayers` package.
 
 ### Layers
 
@@ -96,22 +96,28 @@ The folders of `src/` are layers: `foundation` ← `gpu` ← `components` ← `r
 
 ## Benchmarking
 
-`--benchmark [seconds]` (10 by default) turns vsync off, skips a 1 s warm-up and logs frame-time statistics before exiting:
+`--benchmark [seconds]` (10 by default) draws without showing the frames, so the display does not hold them back, skips a 1 s warm-up and logs frame-time statistics before exiting:
 
 ```bash
-./bin/engine stress --benchmark 8
-# [Benchmark] 21040 frames | avg 0.380 ms (2630 FPS) | p50 0.346 | p95 0.400 | p99 1.164 | max 3.526 ms
+./bin/engine stress --deterministic --benchmark 8
+# [Benchmark] 11821 frames | avg 0.677 ms (1477 FPS) | p50 0.711 | p95 0.812 | p99 0.866 | max 1.913 ms
 ```
 
-Average frame time on an Apple M5 at 1280×720, 8 s runs:
+`--deterministic` also gives the window the same 1280×720 pixels every time. Without it the window has the size it was left at, in the display's real pixels, several times as many on a Retina screen.
 
-| Scene | Debug | Release | Release + optimizations |
-| --- | ---: | ---: | ---: |
-| Space Aliens | 0.50 ms | 0.27 ms | 0.27 ms |
-| Black Hole | 16.04 ms | 0.98 ms | 0.78 ms |
-| Stress | 24.18 ms | 6.32 ms | 0.38 ms |
+Median frame time of a Release build on an Apple M5:
 
-The optimizations are instanced drawing for opaque models and shadows, sparse-set component storage, frustum culling, hardware shadow PCF and reused particle buffers.
+| Scene | 1280×720 | 2560×1440 |
+| --- | ---: | ---: |
+| Stress (2500 boxes) | 0.76 ms | 1.43 ms |
+| Black Hole | 0.99 ms | 1.66 ms |
+| `dungeon.json` | 0.80 ms | 2.62 ms |
+| `ssr.json` | 1.26 ms | 4.74 ms |
+| `many_lights.json` | 1.34 ms | 4.50 ms |
+
+The time goes mostly to the GPU, and there to the pixels: it follows the render scale. What keeps the rest small: alike models drawn as instances of one draw, each model's place worked out only when it moves, frustum and occlusion culling, lights kept in clusters, and the lamps' shadow maps drawn again only when something in them moved.
+
+`tools/compare_builds.py` measures two builds in alternating rounds, which is how to tell whether a change made the engine faster ([above](#regression-tests)).
 
 ## Profiling
 
@@ -125,11 +131,12 @@ The frame profiler times the CPU side of every stage of the frame (input, script
 ```bash
 ./bin/engine scene ../examples/assets/games/knight/scenes/character.json --deterministic --benchmark 4 --profile-cpu
 # [Profile]                                  cpu avg   cpu max   gpu avg   gpu max
-# [Profile] frame                              1.211     6.536         -         -
-# [Profile]   update                           0.090     0.374         -         -
-# [Profile]   render                           0.460     0.640         -         -
-# [Profile]     game ui                        0.108     0.230         -         -
-# [Profile]   swap                             0.610     3.200         -         -
+# [Profile] frame                              0.760     2.829         -         -
+# [Profile]   update                           0.113     2.555         -         -
+# [Profile]   render                           0.243     0.529         -         -
+# [Profile]     occlusion                      0.089     0.138         -         -
+# [Profile]     post                           0.064     0.175         -         -
+# [Profile]   swap                             0.404     1.458         -         -
 ```
 
 GPU times are read when the frame they time has finished, a couple of frames later, never waited for, so the newest rows lag. A GPU row is the time between the GPU reaching a pass's first command and finishing its last. On a tile-based GPU (every Mac) the passes of a frame overlap, vertices of one beside pixels of another, so the rows can add up to more than the `render` row that holds them. Where a row has no GPU time (it is not a pass) the GPU columns show `-` (`gpuMs` is nil in Lua).

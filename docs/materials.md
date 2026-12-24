@@ -7,7 +7,7 @@ Materials, custom shaders, the shader graph, decals. Part of the [documentation]
 - [Height maps (parallax)](#height-maps-parallax)
 - [Custom surface shaders](#custom-surface-shaders)
 - [Shader graph](#shader-graph)
-- [Shader variants and the shader cache](#shader-variants-and-the-shader-cache)
+- [Shader compilation and the shader cache](#shader-compilation-and-the-shader-cache)
 - [Decals](#decals)
 
 ## Material & Resource Management

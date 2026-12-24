@@ -74,7 +74,8 @@ made from it has an empty `KEEP_DIR`, so it downloads the engine from GitHub whe
 
 C++ builds need CMake and a compiler. The launcher looks for `cmake` on the `PATH`, then in the usual places (Homebrew,
 CMake.app, `C:\Program Files\CMake`), so it also works when opened from the Finder, which does not pass the shell's
-`PATH`. If something is missing, it says what to install (macOS: `xcode-select --install` and `brew install cmake`;
+`PATH`. If something is missing, it says what to install (macOS: `xcode-select --install`, `brew install cmake` and the
+[Vulkan SDK](https://vulkan.lunarg.com/sdk/home#mac), which the engine's own build may have found already;
 Windows: Visual Studio Build Tools with C++ and CMake; Linux: compiler, git and cmake from the package manager). Lua
 projects need none of it.
 

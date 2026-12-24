@@ -33,12 +33,16 @@ else()
 endif()
 
 # --- The driver a macOS game carries ---
-# KEEP_VULKAN_SDK: the SDK's macOS folder. Looked for in VULKAN_SDK and in ~/VulkanSDK, where its installer puts it.
+# KEEP_VULKAN_SDK: the SDK's macOS folder. Looked for in VULKAN_SDK, in ~/VulkanSDK, where its installer puts it, and
+# where this checkout's own build (build/) found it, for a game built against the checkout.
 if(APPLE)
   if(NOT KEEP_VULKAN_SDK)
     file(GLOB KEEP_VULKAN_SDKS "$ENV{HOME}/VulkanSDK/*/macOS")
     list(SORT KEEP_VULKAN_SDKS COMPARE NATURAL ORDER DESCENDING)
-    foreach(folder "$ENV{VULKAN_SDK}" ${KEEP_VULKAN_SDKS})
+    if(EXISTS "${ENGINE_DIR}/build/CMakeCache.txt")
+      load_cache("${ENGINE_DIR}/build" READ_WITH_PREFIX KEEP_CHECKOUT_ KEEP_VULKAN_SDK)
+    endif()
+    foreach(folder "$ENV{VULKAN_SDK}" ${KEEP_VULKAN_SDKS} "${KEEP_CHECKOUT_KEEP_VULKAN_SDK}")
       if(folder AND EXISTS "${folder}/lib/libvulkan_kosmickrisp.dylib")
         set(KEEP_VULKAN_SDK "${folder}" CACHE PATH "The macOS folder of LunarG's Vulkan SDK" FORCE)
         break()
