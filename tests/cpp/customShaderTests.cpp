@@ -208,7 +208,7 @@ TEST_CASE(custom_shader_per_part_and_per_entity) {
   const size_t parts = engine.get<Model>(a.id()).materialHandles.size();
   CHECK(parts >= 2);
   auto &resources = resourcesOf(engine);
-  constexpr uint32_t standard = 0;
+  static constexpr uint32_t standard = 0;
   CHECK_EQ(a.shader(), std::string());
   CHECK_EQ(surfaceOf(engine, a, 0), standard);
 
@@ -320,7 +320,7 @@ TEST_CASE(custom_shader_that_does_not_compile_falls_back) {
                      "void surface(inout Surface s) { s.albedo = vec3(nonsense); }\n");
 
   auto &resources = resourcesOf(engine);
-  constexpr uint32_t standard = 0;
+  static constexpr uint32_t standard = 0;
   GameEntity a = engine.create("A", Desc("box"));
   GameEntity b = engine.create("B", Desc("box"));
   GameEntity c = engine.create("C", Desc("box"));

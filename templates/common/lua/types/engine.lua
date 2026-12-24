@@ -1255,7 +1255,8 @@ function engine.profile() end
 function engine.renderResolution() end
 
 ---Multisample antialiasing of the 3D scene: 0 (off), 2, 4 or 8 samples per pixel. Other numbers snap down to one of
----these (1 and below mean off) and the GPU's maximum caps it. 2 by default. Changing it remakes the scene targets;
+---these (1 and below mean off). A GPU without that count gives the next one up it has, or its most: every GPU has 4, a
+---few have no 2. 2 by default. Changing it remakes the scene targets;
 ---`engine.renderResolution()` and shadow maps are not affected. While it is on, the edges of cut-out surfaces
 ---(alpha-mask materials, custom shaders that call `cutBelow`) are smoothed too.
 ---@param samples integer

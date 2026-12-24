@@ -35,7 +35,7 @@ public:
 
   // (Re)creates the targets: the scene and its depth at `size` (the render size), and the final pass onto the screen at
   // `displaySize`, which is only different when the render scale is not 1. Cheap when neither size nor the sample count
-  // has changed. `samples` is the MSAA sample count (0 or 1 for none), clamped to what the GPU offers; samples() tells
+  // has changed. `samples` is the MSAA sample count (0 or 1 for none), or the next count the GPU has; samples() tells
   // what was used.
   void resize(glm::ivec2 size, glm::ivec2 displaySize, int samples);
   // Where the final pass draws on the screen: the lower-left corner of the display's rectangle, in pixels. 0, 0 for the

@@ -64,7 +64,7 @@
 					<input type="range" min="0.5" max="2" step="0.05" data-value="settings.renderScale"/>
 					<div class="value">{{ labels.renderScale }}</div>
 				</div>
-				<!-- Antialiasing: MSAA off, 2x, 4x, 8x (the GPU's maximum caps it), then the FXAA filter -->
+				<!-- Antialiasing: MSAA off, 2x, 4x, 8x (a GPU without that count gives the next one it has), then the FXAA filter -->
 				<div class="row">
 					<div class="name">AA</div>
 					<button class="step" data-event-click="step('msaa', -1)">&lt;</button>

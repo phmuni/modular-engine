@@ -14,14 +14,10 @@ namespace {
 constexpr int kBloomLevels = 5;
 constexpr gpu::Format kSceneFormat = gpu::Format::RGBA16F;
 
-// 0 (off) or a power of two from 2 up to what the GPU offers
+// 0 (off) or a count the GPU has
 int effectiveSamples(int requested) {
-  int samples = std::min(requested, gpu::limits().maxSamples);
-  if (samples < 2)
-    return 0;
-  while (samples & (samples - 1)) // down to a power of two
-    samples &= samples - 1;
-  return samples;
+  const int samples = requested < 2 ? 1 : gpu::samplesFor(requested);
+  return samples < 2 ? 0 : samples;
 }
 
 void ensureTarget(gpu::OwnedTexture &target, const char *name, gpu::Format format, glm::ivec2 size,

@@ -56,12 +56,16 @@ const char *libraryPath();
 struct Limits {
   std::string device, driver;
   int maxTextureSize = 0;
-  int maxSamples = 1; // of color and depth together
+  int sampleCounts = 1; // the counts of samples a target can have, color and depth together: a bit each (1, 2, 4, 8)
   float maxAnisotropy = 1.0f;
   bool compressedTextures = false; // BC1, BC3 and BC5
   bool halfFloats = false;         // 16-bit arithmetic in shaders (HALF_FLOATS is defined for them)
 };
 const Limits &limits();
+
+// The samples to ask for: as many as wanted or the next count up of `counts`, else the most there is. Every GPU has 1
+// and 4; 2 and 8 not all do.
+int samplesFor(int wanted, int counts = limits().sampleCounts);
 
 // Whether the validation layer is checking, and how much it has complained about since the start
 bool validating();

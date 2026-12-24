@@ -561,7 +561,7 @@ bool PlayerSettings::set(const std::string &name, const Value &value) {
   }
   m_impl->captureDefaults();
   setting->apply(*coerced);
-  m_impl->persist(*setting); // what took effect (the GPU may cap MSAA), not what was asked for
+  m_impl->persist(*setting); // what took effect (the GPU may have another MSAA count), not what was asked for
   return true;
 }
 

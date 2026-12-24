@@ -146,8 +146,9 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
       if (ImGui::Combo("MSAA", &msaaIndex, kMsaaNames, 4))
         engine.graphics().setMsaa(msaaIndex == 0 ? 0 : 1 << msaaIndex);
       if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Multisampling of the 3D scene (the GPU's maximum caps it). Also smooths the edges of "
-                          "cut-out materials.");
+        ImGui::SetTooltip(
+            "Multisampling of the 3D scene (a GPU without that count gives the next one it has). Also smooths the edges of "
+            "cut-out materials.");
       bool fxaa = engine.graphics().fxaa();
       if (ImGui::Checkbox("FXAA", &fxaa))
         engine.graphics().setFxaa(fxaa);

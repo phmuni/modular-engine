@@ -306,10 +306,8 @@ void readLimits() {
   c.limits.device = properties.properties.deviceName;
   c.limits.driver = std::string(v12.driverName) + " " + v12.driverInfo;
   c.limits.maxTextureSize = static_cast<int>(limits.maxImageDimension2D);
-  const VkSampleCountFlags samples = limits.framebufferColorSampleCounts & limits.framebufferDepthSampleCounts;
-  for (int candidate = 2; candidate <= 8; candidate *= 2)
-    if (samples & static_cast<VkSampleCountFlags>(candidate))
-      c.limits.maxSamples = candidate;
+  c.limits.sampleCounts =
+      static_cast<int>(limits.framebufferColorSampleCounts & limits.framebufferDepthSampleCounts & 0xF);
   c.nanosecondsPerTick = queueFamiliesOf(c.physical)[c.queueFamily].timestampValidBits ? limits.timestampPeriod : 0.0f;
 }
 
@@ -544,6 +542,18 @@ const char *libraryPath() { return carriedLibrary().empty() ? nullptr : carriedL
 bool running() { return g_context != nullptr; }
 const std::string &startError() { return g_startError; }
 const Limits &limits() { return context().limits; }
+
+int samplesFor(int wanted, int counts) {
+  int most = 1;
+  for (int count = 1; count <= 8; count *= 2)
+    if (counts & count) {
+      most = count;
+      if (count >= wanted)
+        break;
+    }
+  return most;
+}
+
 bool validating() { return running() && context().messenger; }
 int validationMessages() { return g_validationMessages; }
 

@@ -67,7 +67,7 @@
 					<div class="choice">{{ labels.targetFps }}</div>
 					<button class="step" data-event-click="step('targetFps', 1)">&gt;</button>
 				</div>
-				<!-- Antialiasing: MSAA off, 2x, 4x, 8x (the GPU's maximum caps it), then the FXAA filter -->
+				<!-- Antialiasing: MSAA off, 2x, 4x, 8x (a GPU without that count gives the next one it has), then the FXAA filter -->
 				<div class="row">
 					<div class="name">AA</div>
 					<button class="step" data-event-click="step('msaa', -1)">&lt;</button>

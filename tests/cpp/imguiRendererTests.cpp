@@ -10,7 +10,7 @@
 #include <vector>
 
 TEST_CASE(imgui_renderer_places_cuts_and_pictures) {
-  constexpr int kSize = 64;
+  static constexpr int kSize = 64;
   using Pixel = std::array<uint8_t, 4>;
   steps.step(0, [] {
     ImGuiContext *before = ImGui::GetCurrentContext(), *own = ImGui::CreateContext();

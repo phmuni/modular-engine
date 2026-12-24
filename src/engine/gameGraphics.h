@@ -75,7 +75,8 @@ public:
   float currentRenderScale();
 
   // Antialiasing and upscaling (graphicsSettings.h). Defaults: MSAA 2x on, FXAA off, FSR off.
-  // MSAA samples: 0 (off), 2, 4 or 8; other numbers snap down (1 and below are off) and the GPU's maximum caps it.
+  // MSAA samples: 0 (off), 2, 4 or 8; other numbers snap down (1 and below are off). A GPU without that count
+  // gives the next one up it has, or its most: every GPU has 4, a few have no 2.
   // Changing it remakes the scene targets; msaa() is what is in use. The scene's size (renderResolution) is not
   // affected, and neither are shadow maps (single-sample). Cut-out edges (alpha-mask materials, custom shaders that
   // call cutBelow) are smoothed with alpha-to-coverage while it is on.

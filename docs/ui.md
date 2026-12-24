@@ -302,7 +302,7 @@ under the key it has always had, so saves from before keep working.
 | `renderScale` | number | 0.5 to 2, step 0.05 | `engine.renderScale` |
 | `dynamicResolution` | bool | | `engine.dynamicResolution` |
 | `targetFps` | choice | `30`, `60`, `90`, `120`, `144`: dynamic resolution's frame rate | `engine.targetFps` |
-| `msaa` | choice | `0`, `2`, `4`, `8` (`Off`, `MSAA 2x`...; the GPU may cap it) | `engine.msaa` |
+| `msaa` | choice | `0`, `2`, `4`, `8` (`Off`, `MSAA 2x`...; a GPU without that count gives the next one it has) | `engine.msaa` |
 | `fxaa`, `fsr` | bool | | `engine.fxaa`, `engine.fsr` |
 | `fsrSharpness` | number | 0 to 2, step 0.05 | `engine.fsrSharpness` |
 | `ssao` | bool | | `engine.ssao` |

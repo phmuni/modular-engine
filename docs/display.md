@@ -75,7 +75,7 @@ In `project.json` every field is optional (a C++ game calls `engine.graphics().c
 `setup`). At run time:
 
 ```cpp
-engine.graphics().setMsaa(4);          // 0 (off), 2, 4 or 8; other numbers snap down, the GPU's limit caps it; engine.graphics().msaa()
+engine.graphics().setMsaa(4);          // 0 (off), 2, 4 or 8; other numbers snap down; msaa() is what the GPU gave, the next count it has
 engine.graphics().setFxaa(true);       // engine.graphics().fxaa()
 engine.graphics().setTaa(true);        // engine.graphics().taa()
 engine.graphics().setTaaSharpness(0.5f); // engine.graphics().taaSharpness(): 0 (none) to 1

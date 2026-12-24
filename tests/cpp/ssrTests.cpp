@@ -725,7 +725,7 @@ TEST_CASE(ssr_not_in_probe_captures) {
 // A material's shader reads as many textures as it likes, here twenty, screen reflections on
 TEST_CASE(ssr_custom_shader_with_many_textures) {
   const std::string dir = testing::tempDir("ssr_custom_tex");
-  constexpr int kTextures = 20;
+  static constexpr int kTextures = 20;
   steps.step(0, [&engine, dir]() {
     engine.setWindowSize(640, 360);
     engine.setToggle(Toggle::Bloom, false);

@@ -24,10 +24,41 @@ runs:
           libxinerama-dev libxfixes-dev libxtst-dev libwayland-dev libxkbcommon-dev libdecor-0-dev libasound2-dev \
           libpulse-dev libdbus-1-dev libudev-dev
 
-    - name: Linux packages (a virtual screen, and Vulkan with its validation layer)
+    - name: Linux packages (a virtual screen, and Vulkan)
       if: runner.os == 'Linux' && inputs.tests == 'true'
       shell: bash
-      run: sudo apt-get install -y xvfb xauth libvulkan1 mesa-vulkan-drivers vulkan-validationlayers
+      run: sudo apt-get install -y xvfb xauth libvulkan1 mesa-vulkan-drivers
+
+    # The validation layer of the Vulkan SDK: Ubuntu 24.04's is of 2024, and reports hazards where there are none (it does
+    # not follow timeline semaphores)
+    - id: validation
+      if: runner.os == 'Linux' && inputs.tests == 'true'
+      uses: actions/cache@v4
+      with:
+        path: ~/vulkan-validation
+        key: vulkan-validation-1.4.370.0
+
+    - name: Vulkan's validation layer (Linux)
+      if: runner.os == 'Linux' && inputs.tests == 'true' && steps.validation.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        VULKAN_VERSION: "1.4.370.0"
+        VULKAN_SHA256: bb620dd5874ca198e07aebaff9a5824af6dc15074927dc93c43dc525bf42fdc4
+      run: |
+        cd "$RUNNER_TEMP"
+        archive="vulkansdk-linux-x86_64-${VULKAN_VERSION}.tar.xz"
+        curl -fsSL -O "https://sdk.lunarg.com/sdk/download/${VULKAN_VERSION}/linux/$archive"
+        echo "$VULKAN_SHA256  $archive" | sha256sum -c -
+        mkdir -p "$HOME/vulkan-validation"
+        tar -xJf "$archive" -C "$HOME/vulkan-validation" --strip-components=2 \
+          "$VULKAN_VERSION/x86_64/lib/libVkLayer_khronos_validation.so" \
+          "$VULKAN_VERSION/x86_64/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json"
+        rm "$archive"
+
+    - name: Where Vulkan finds the validation layer (Linux)
+      if: runner.os == 'Linux' && inputs.tests == 'true'
+      shell: bash
+      run: echo "VK_LAYER_PATH=$HOME/vulkan-validation/share/vulkan/explicit_layer.d" >> "$GITHUB_ENV"
 
     # Windows Server has neither Vulkan's loader nor a driver
     - name: Vulkan's loader and Mesa's driver (Windows)
@@ -49,7 +80,9 @@ runs:
         curl -fsSL -O "https://github.com/pal1000/mesa-dist-win/releases/download/${MESA_VERSION}/$mesa"
         echo "$MESA_SHA256  $mesa" | sha256sum -c -
         7z x -y -omesa "$mesa" > /dev/null
-        echo "VK_DRIVER_FILES=$(cygpath -w "$RUNNER_TEMP/mesa/x64/lvp_icd.x86_64.json")" >> "$GITHUB_ENV"
+        # In the registry: the loader ignores VK_DRIVER_FILES in a program run as administrator, as a runner's are
+        MSYS_NO_PATHCONV=1 reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' \
+          /v "$(cygpath -w "$RUNNER_TEMP/mesa/x64/lvp_icd.x86_64.json")" /t REG_DWORD /d 0 /f
 
     # Of the Vulkan SDK (2.6 GB installed), the driver and the loader that a macOS game carries: cmake/vulkan.cmake looks
     # for them there

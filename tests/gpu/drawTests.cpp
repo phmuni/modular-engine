@@ -126,10 +126,20 @@ GPU_TEST(depth_is_tested_written_and_read) {
   gpu::destroy(depth);
 }
 
+GPU_TEST(samples_are_a_count_the_gpu_has) {
+  const int all = 1 | 2 | 4 | 8, noTwo = 1 | 4; // the second is what Mesa's software driver has
+  CHECK_EQ(gpu::samplesFor(2, all), 2);
+  CHECK_EQ(gpu::samplesFor(8, all), 8);
+  CHECK_EQ(gpu::samplesFor(2, noTwo), 4);
+  CHECK_EQ(gpu::samplesFor(8, noTwo), 4);
+  CHECK_EQ(gpu::samplesFor(1, noTwo), 1);
+  CHECK_EQ(gpu::samplesFor(4, 1), 1);
+}
+
 GPU_TEST(multisampled_targets_are_resolved) {
   Rectangles rectangles;
-  const int samples = std::min(gpu::limits().maxSamples, 4);
-  CHECK(samples == 4);
+  const int samples = gpu::samplesFor(4);
+  CHECK_EQ(samples, 4); // every GPU has it
   gpu::TextureDesc desc;
   desc.width = desc.height = 8;
   desc.samples = samples;

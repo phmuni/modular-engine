@@ -101,8 +101,8 @@ public:
 
   // --- Antialiasing and upscaling (see graphicsSettings.h) ---
 
-  // The sample count is 0 (off), 2, 4 or 8, capped by the GPU: changing it remakes the scene targets. getMsaa() is
-  // what is in use.
+  // The sample count is 0 (off), 2, 4 or 8, or the next one the GPU has: changing it remakes the scene targets.
+  // getMsaa() is what is in use.
   void setMsaa(int samples);
   int getMsaa() const { return m_antialiasing.msaa; }
   void setFxaa(bool enabled) { m_antialiasing.fxaa = enabled; }

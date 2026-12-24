@@ -47,7 +47,7 @@ cmake --build build-asan -j 8 --target engine_tests gpu_tests
 python3 tools/run_tests.py --binary build-asan/engine_tests --timeout 240
 ```
 
-They need a window with Vulkan 1.3, but not a GPU: on Linux without a screen, install `xvfb` and Mesa's software driver (`mesa-vulkan-drivers`) and run `xvfb-run -a -s "-screen 0 1280x720x24" python3 tools/run_tests.py`, as CI does. On Windows, CI uses the same driver (lavapipe, from pal1000/mesa-dist-win) through `VK_DRIVER_FILES`. The engine's systems all start together with the window and the GPU, so there is no logic-only mode. Tests keep the save data in memory or in a temporary folder, never in the real save folder.
+They need a window with Vulkan 1.3, but not a GPU: on Linux without a screen, install `xvfb` and Mesa's software driver (`mesa-vulkan-drivers`) and run `xvfb-run -a -s "-screen 0 1280x720x24" python3 tools/run_tests.py`, as CI does. On Windows, CI uses the same driver (lavapipe, from pal1000/mesa-dist-win), named in the registry (`HKLM\SOFTWARE\Khronos\Vulkan\Drivers`), since Vulkan ignores `VK_DRIVER_FILES` in a program run as administrator. The engine's systems all start together with the window and the GPU, so there is no logic-only mode. Tests keep the save data in memory or in a temporary folder, never in the real save folder.
 
 They run with Vulkan's validation layer on, and any message from it fails the test, as does not having it installed ([where it comes from](#the-gpu-layer)); `--no-validation` runs without it. Any program of the engine takes `--validation` to log what the layer says.
 
@@ -88,7 +88,7 @@ TEST_CASE(coin_spins) {
 
 `src/gpu/` is the only place that knows Vulkan: textures, buffers, pipelines, passes, compute and the window's images, behind [`gpu.h`](../src/gpu/gpu.h). Its own tests are in `tests/gpu` and need nothing of the engine: `bin/gpu_tests` runs them without a window, `bin/gpu_tests --window` with one, and `run_tests.py` runs both. They turn on Vulkan's validation layer, and any message from it is a failure (`--no-validation` runs without it).
 
-On macOS the build needs the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home#mac), found in `~/VulkanSDK`, in `$VULKAN_SDK` or where `-DKEEP_VULKAN_SDK=<sdk>/macOS` says (a game built against a checkout also looks where the checkout's `build/` found it); its KosmicKrisp driver is copied next to each program, so players need nothing installed. On Linux and Windows the driver is the graphics card's own; the validation layer comes from the SDK or, on Linux, from the `vulkan-validationlayers` package.
+On macOS the build needs the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home#mac), found in `~/VulkanSDK`, in `$VULKAN_SDK` or where `-DKEEP_VULKAN_SDK=<sdk>/macOS` says (a game built against a checkout also looks where the checkout's `build/` found it); its KosmicKrisp driver is copied next to each program, so players need nothing installed. On Linux and Windows the driver is the graphics card's own; the validation layer comes from the SDK. On Linux the `vulkan-validationlayers` package also has it, but Ubuntu 24.04's is too old and reports hazards where there are none: CI takes the SDK's and points `VK_LAYER_PATH` at it.
 
 ### Layers
 

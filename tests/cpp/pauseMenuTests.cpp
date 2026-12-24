@@ -7,6 +7,7 @@
 #include "engine/pauseMenu.h"
 #include "engine/playerSettings.h"
 #include "foundation/config.h"
+#include "gpu/gpu.h"
 #include "scripting/scriptSystem.h"
 #include "systems/app/inputSystem.h"
 #include "systems/app/stateSystem.h"
@@ -65,7 +66,7 @@ TEST_CASE(pause_menu_events) {
     Rml::Element *label = element(*game, "msaa_label");
     CHECK(label != nullptr);
     if (label)
-      CHECK_EQ(label->GetInnerRML(), std::string("MSAA 2x")); // labels.msaa
+      CHECK_EQ(label->GetInnerRML(), "MSAA " + std::to_string(gpu::samplesFor(2)) + "x"); // labels.msaa
     click(*game, "set_msaa");
   });
   steps.step(2, [game] {
@@ -346,7 +347,7 @@ STARTUP(settings_at_startup) {
   engine.graphics().setFsr(true);
   engine.graphics().setFxaa(false);
   // What the player chose, under the keys saves have always used
-  save.set("engine.msaa", 2);
+  save.set("engine.msaa", 0); // a choice every GPU has
   save.set("engine.fxaa", true);
   save.set("engine.volume.master", 0.3);
   save.set("engine.volume.music", 0.2);
@@ -359,7 +360,7 @@ STARTUP(settings_at_startup) {
 TEST_CASE(settings_at_startup) {
   CHECK(!engine.getSystemManager().getSystem<MenuSystem>().pauseMenu().isEnabled()); // no menu involved
   // The saved choice wins over the game's default...
-  CHECK_EQ(engine.graphics().msaa(), 2);
+  CHECK_EQ(engine.graphics().msaa(), 0);
   CHECK(engine.graphics().fxaa());
   CHECK_NEAR(static_cast<float>(engine.graphics().renderScale()), 0.75f, 1e-6f);
   CHECK_NEAR(engine.graphics().fsrSharpness(), 0.5f, 1e-6f);
@@ -389,12 +390,12 @@ TEST_CASE(settings_at_startup) {
 // defaults where the new one has no choice
 STARTUP(settings_game_name) {
   engine.graphics().setMsaa(4);
-  save.set("engine.msaa", 2);
+  save.set("engine.msaa", 0); // a choice every GPU has
   save.set("engine.fxaa", true);
 }
 
 TEST_CASE(settings_game_name) {
-  CHECK_EQ(engine.graphics().msaa(), 2);
+  CHECK_EQ(engine.graphics().msaa(), 0);
   CHECK(engine.graphics().fxaa());
   engine.setGameName("OtherEngineTestGame"); // no saved choices: the game's defaults
   CHECK_EQ(engine.graphics().msaa(), 4);

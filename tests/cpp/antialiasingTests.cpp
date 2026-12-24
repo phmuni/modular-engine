@@ -5,6 +5,7 @@
 #include "components/camera.h"
 #include "describe.h"
 #include "engine/engine.h"
+#include "gpu/gpu.h"
 #include "picture.h"
 #include "rendering/graphicsSettings.h"
 #include "rendering/resources/customShader.h"
@@ -20,7 +21,8 @@ TEST_CASE(antialiasing_defaults_and_clamping) {
   CHECK(!defaults.fsr);
   CHECK_NEAR(defaults.fsrSharpness, 0.2f, 1e-6f);
 
-  CHECK_EQ(engine.graphics().msaa(), 2);
+  const int two = gpu::samplesFor(2); // 4 on a GPU without 2
+  CHECK_EQ(engine.graphics().msaa(), two);
   CHECK(!engine.graphics().fxaa());
   CHECK(!engine.graphics().fsr());
   CHECK_NEAR(engine.graphics().fsrSharpness(), 0.2f, 1e-6f);
@@ -28,7 +30,7 @@ TEST_CASE(antialiasing_defaults_and_clamping) {
   engine.graphics().setMsaa(0);
   CHECK_EQ(engine.graphics().msaa(), 0);
   engine.graphics().setMsaa(3);
-  CHECK_EQ(engine.graphics().msaa(), 2);
+  CHECK_EQ(engine.graphics().msaa(), two);
   engine.graphics().setMsaa(64);
   CHECK(engine.graphics().msaa() >= 2 && engine.graphics().msaa() <= 8);
   engine.graphics().setFsrSharpness(5.0f);
