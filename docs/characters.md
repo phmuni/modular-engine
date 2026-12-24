@@ -257,7 +257,9 @@ enemy:setHurtboxEnabled("lowerarm.l", false)           -- behind the shield: the
   `CharacterController`, on the entity that has the body. The section has the thickness, a
   tick per bone and the picked bone's Start, Tip and Radius; **Edit in viewport** puts handles on its ends, middle and
   radius and picks a bone by a click on its capsule ([how](editor.md#editing-a-light-an-emitter-or-a-hitbox-in-the-view)), and **Back to the fit** drops what
-  was set by hand (`*` in the list). Settings > Debug views > **Show hitboxes** draws them all, in yellow, the ones that are off in gray.
+  was set by hand (`*` in the list). A bone with a pair on the other side, by its name (`upperarm.l`, `LeftArm`, `L Thigh`, `ThighL`), has **Copy to**
+  that one, which gives it the capsule in a mirror and the same on or off, and a button for all the bones of its side (a fitted one
+  makes its pair fitted). The mirror is the model's rest pose, so it is exact when that is the same on both sides. Settings > Debug views > **Show hitboxes** draws them all, in yellow, the ones that are off in gray.
 - **Only sweeps see them** (`Hitbox`, `entity:sweep`): rays, overlap queries and physics contacts still find the capsule or the body, and no
   physics bodies are made. The hitbox must hit characters (`characters`, on by default) for a limb outside the capsule to count.
 - **C++**: `GameEntity::setHurtboxes(Hurtboxes)`, `removeHurtboxes()`, `setHurtboxEnabled(bone, on)`, `isHurtboxEnabled(bone)`,

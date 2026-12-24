@@ -98,6 +98,26 @@ void EditorUISystem::drawHurtboxes(Engine &engine, Entity entity, Hurtboxes &hur
   } else {
     ImGui::TextDisabled(fitted->fitted ? "Fitted to the mesh" : "The ragdoll's capsule (too few vertices to fit)");
   }
+  // The same on the other side, for a bone whose name has one
+  if (const HurtboxTwin twin = hurtboxTwin(shapes, fitted->name); twin.index >= 0) {
+    const auto copyFrom = [&](const std::string &bone) {
+      const std::optional<HurtboxBone> other = ragdolls.mirroredHurtbox(entity, hurtboxes, bone);
+      // One that is as every bone is by default needs no entry
+      if (other && (!other->enabled || other->custom || hurtboxes.find(other->bone)))
+        hurtboxes.edit(other->bone) = *other;
+    };
+    if (ImGui::Button(("Copy to " + shapes[static_cast<size_t>(twin.index)].name + "###mirrorBone").c_str()))
+      copyFrom(fitted->name);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Gives the bone on the other side this capsule, mirrored, and the same on or off");
+    if (ImGui::Button(twin.left ? "Copy the whole left side to the right###mirrorSide"
+                                : "Copy the whole right side to the left###mirrorSide"))
+      for (const HurtboxShape &shape : shapes)
+        if (const HurtboxTwin pair = hurtboxTwin(shapes, shape.name); pair.index >= 0 && pair.left == twin.left)
+          copyFrom(shape.name);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("The same for every bone of this side that has a pair; a fitted one leaves its pair fitted");
+  }
   ImGui::TextDisabled("All drawn by Settings > Debug views > Show hitboxes");
 }
 

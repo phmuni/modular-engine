@@ -94,6 +94,8 @@ public:
   Entity hurtboxOwner(Entity entity) const;
   // The shapes of `entity`'s animated model as they are fitted, before the component's settings; empty without one
   std::vector<HurtboxShape> hurtboxShapesOf(Entity entity);
+  // What the pair of one of its bones, on the other side, is to have to be alike (hurtboxShapes.h)
+  std::optional<HurtboxBone> mirroredHurtbox(Entity entity, const Hurtboxes &settings, const std::string &bone);
   // From a bone's own space (HurtboxShape's, HurtboxBone's) to the world, in the pose it has now
   std::optional<glm::mat4> hurtboxFrame(Entity entity, const std::string &bone);
 

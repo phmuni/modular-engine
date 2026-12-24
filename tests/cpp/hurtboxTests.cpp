@@ -13,6 +13,8 @@
 #include "editorWidgets.h"
 #include "engine/engine.h"
 #include "engine/engineEditing.h"
+#include "rendering/resources/skeletonPose.h"
+#include "rendering/resources/skeletonRoles.h"
 #include "systems/app/stateSystem.h"
 #include "systems/physics/hurtboxShapes.h"
 #include "systems/physics/ragdollSystem.h"
@@ -478,4 +480,140 @@ TEST_CASE(hurtbox_section_turns_a_bone_off_and_edits_its_capsule) {
     engine.getComponentManager().removeComponent<Hurtboxes>(id);
     CHECK(editor.offsetHandle(engine) == OffsetHandle::None);
   });
+}
+
+// The pair of a bone is the one named the same but for the side
+TEST_CASE(hurtbox_twins_are_found_by_name) {
+  const auto twinOf = [](const std::string &bone, std::vector<std::string> names) {
+    names.push_back(bone);
+    std::vector<HurtboxShape> shapes;
+    for (const std::string &name : names)
+      shapes.emplace_back().name = name;
+    const HurtboxTwin twin = hurtboxTwin(shapes, bone);
+    return twin.index < 0 ? std::string() : (twin.left ? "left of " : "right of ") + names[size_t(twin.index)];
+  };
+  CHECK_EQ(twinOf("upperarm.l", {"head", "upperarm.r"}), std::string("left of upperarm.r"));
+  CHECK_EQ(twinOf("upperarm.r", {"head", "upperarm.l"}), std::string("right of upperarm.l"));
+  CHECK_EQ(twinOf("mixamorig:LeftArm", {"mixamorig:RightArm"}), std::string("left of mixamorig:RightArm"));
+  CHECK_EQ(twinOf("Bip001 R Thigh", {"Bip001 L Thigh"}), std::string("right of Bip001 L Thigh"));
+  CHECK_EQ(twinOf("ThighL", {"ThighR"}), std::string("left of ThighR"));
+  CHECK_EQ(twinOf("LThigh", {"RThigh"}), std::string("left of RThigh"));
+  CHECK_EQ(twinOf("rShldr", {"lShldr"}), std::string("right of lShldr"));
+  CHECK_EQ(twinOf("leg_l_01", {"leg_r_01", "leg_l_02"}), std::string("left of leg_r_01"));
+  CHECK_EQ(twinOf("tail", {"tair", "taiR"}), std::string()); // no side in it
+  CHECK_EQ(twinOf("hand_l", {"head"}), std::string());       // its pair is not there
+}
+
+// A capsule set by hand on the left arm, copied: the mirror image at rest, whatever way each bone's own axes point
+TEST_CASE(hurtbox_mirrored_to_the_other_side) {
+  GameEntity body = knightAt(engine, "Knight", 0.0f);
+  body.setHurtboxes();
+  const Entity id = body.id();
+  const std::vector<HurtboxShape> shapes = ragdolls(engine).hurtboxShapesOf(id);
+  const Entity model = engine.find("Knight Model").id();
+  const Skeleton &skeleton = engine.getSystemManager()
+                                 .getSystem<ResourceSystem>()
+                                 .getMesh(engine.get<Model>(model).meshHandle)
+                                 .getAnimation()
+                                 ->skeleton;
+  std::vector<glm::mat4> globals, joints;
+  SkeletonPose::jointMatrices(skeleton, SkeletonPose::rest(skeleton), globals, joints);
+  const auto atRest = [&](const std::string &bone, const glm::vec3 &point) {
+    return glm::vec3(globals[static_cast<size_t>(findSkeletonNode(skeleton, bone))] * glm::vec4(point, 1.0f));
+  };
+  const auto mirror = [](const glm::vec3 &at) { return glm::vec3(-at.x, at.y, at.z); };
+
+  Hurtboxes &hurtboxes = engine.get<Hurtboxes>(id);
+  for (const std::string limb : {"upperarm", "lowerleg"}) {
+    HurtboxBone &left = hurtboxes.edit(limb + ".l");
+    left.custom = true;
+    left.enabled = false;
+    left.start = glm::vec3(0.05f, 0.1f, -0.02f);
+    left.tip = glm::vec3(-0.03f, 0.3f, 0.08f);
+    left.radius = 0.123f;
+    const HurtboxBone own = left;
+    const std::optional<HurtboxBone> right = ragdolls(engine).mirroredHurtbox(id, hurtboxes, limb + ".l");
+    CHECK(right.has_value());
+    if (!right)
+      return;
+    CHECK_EQ(right->bone, limb + ".r");
+    CHECK(right->custom && !right->enabled);
+    CHECK_NEAR(right->radius, 0.123f, 1e-6f);
+    CHECK_NEAR(atRest(right->bone, right->start), mirror(atRest(own.bone, own.start)), 5e-3f);
+    CHECK_NEAR(atRest(right->bone, right->tip), mirror(atRest(own.bone, own.tip)), 5e-3f);
+    // And back: as it was
+    hurtboxes.edit(right->bone) = *right;
+    const std::optional<HurtboxBone> back = ragdolls(engine).mirroredHurtbox(id, hurtboxes, limb + ".r");
+    CHECK(back.has_value());
+    if (back)
+      CHECK_NEAR(back->tip, own.tip, 1e-4f);
+  }
+  CHECK(!ragdolls(engine).mirroredHurtbox(id, hurtboxes, "head")); // in the middle
+  // One that is fitted leaves its pair fitted
+  hurtboxes.edit("upperarm.l").custom = false;
+  CHECK(!ragdolls(engine).mirroredHurtbox(id, hurtboxes, "upperarm.l")->custom);
+}
+
+// Two wings on one joint, turned apart: no pair says which way is across, so it is the model's X
+TEST_CASE(hurtbox_mirrored_between_bones_that_start_at_one_point) {
+  Skeleton skeleton;
+  std::vector<HurtboxShape> shapes;
+  for (const char *name : {"body", "wing_l", "wing_r"}) {
+    SkeletonNode node;
+    node.name = name;
+    node.parent = shapes.empty() ? -1 : 0;
+    if (!shapes.empty()) // the right one's own axes point elsewhere
+      node.rotation = glm::angleAxis(glm::radians(shapes.size() == 1 ? 30.0f : -75.0f), glm::vec3(0, 0, 1));
+    skeleton.nodes.push_back(node);
+    skeleton.order.push_back(static_cast<int>(shapes.size()));
+    HurtboxShape &shape = shapes.emplace_back();
+    shape.node = static_cast<int>(shapes.size()) - 1;
+    shape.name = name;
+  }
+  Hurtboxes settings;
+  HurtboxBone &left = settings.edit("wing_l");
+  left.custom = true;
+  left.start = glm::vec3(0.1f, 0.2f, 0.3f);
+  left.tip = glm::vec3(1.0f, 0.5f, -0.2f);
+  const std::optional<HurtboxBone> right = mirroredHurtbox(skeleton, shapes, settings, "wing_l");
+  CHECK(right.has_value());
+  if (!right)
+    return;
+  const glm::vec3 there = skeleton.nodes[1].rotation * left.tip, here = skeleton.nodes[2].rotation * right->tip;
+  CHECK_NEAR(here, glm::vec3(-there.x, there.y, there.z), 1e-4f);
+}
+
+// The section's buttons: one bone, and then the whole side
+TEST_CASE(hurtbox_section_copies_to_the_other_side) {
+  GameEntity body = knightAt(engine, "Knight", 0.0f);
+  body.setHurtboxes();
+  body.setHurtboxEnabled("lowerarm.l", false);
+  engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
+  engine.time().setPaused(true);
+  EditorUISystem &editor = engine.getSystemManager().getSystem<EditorUISystem>();
+  const Entity id = body.id();
+  HurtboxBone &arm = engine.get<Hurtboxes>(id).edit("upperarm.l");
+  arm.custom = true;
+  arm.tip = glm::vec3(0, 0.3f, 0);
+  steps.step(3, [&editor, id]() {
+    editor.selectOnly(id);
+    editor.pickHurtboxBone("upperarm.l");
+  });
+  steps.step(3, []() { testing::widgets::press("PropertiesScroll", {"###mirrorBone"}); });
+  steps.step(3, [&engine, id]() {
+    const Hurtboxes &hurtboxes = engine.get<Hurtboxes>(id);
+    const HurtboxBone *other = hurtboxes.find("upperarm.r");
+    CHECK(other && other->custom);
+    CHECK(!hurtboxes.find("lowerarm.r")); // only that bone
+    testing::widgets::press("PropertiesScroll", {"###mirrorSide"});
+  });
+  steps.step(3, [&engine, id]() {
+    const Hurtboxes &hurtboxes = engine.get<Hurtboxes>(id);
+    const HurtboxBone *other = hurtboxes.find("lowerarm.r");
+    CHECK(other && !other->enabled && !other->custom);
+    CHECK_EQ(hurtboxes.bones.size(), size_t(4)); // nothing for the bones that are as they come
+    engine.get<Hurtboxes>(id).edit("upperarm.l").custom = false;
+    testing::widgets::press("PropertiesScroll", {"###mirrorBone"});
+  });
+  steps.step(3, [&engine, id]() { CHECK(!engine.get<Hurtboxes>(id).find("upperarm.r")->custom); }); // fitted again
 }

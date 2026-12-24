@@ -7,9 +7,11 @@
 
 #include "rendering/resources/mesh.h"
 #include <glm/glm.hpp>
+#include <optional>
 #include <string>
 #include <vector>
 
+struct HurtboxBone;
 struct Hurtboxes;
 struct RagdollDescription;
 
@@ -38,3 +40,15 @@ std::vector<HurtboxShape> hurtboxShapes(const MeshAnimation &animation);
 // The shape with what the component says of it: a capsule set by hand, and the scale of all. A shape set by hand that
 // is not finite is left out (the fitted one stands).
 HurtboxShape withSettings(HurtboxShape shape, const Hurtboxes &settings);
+
+// The bone's pair on the other side of the body, by name: the same but for the side ("upperarm.l", "LeftArm",
+// "Bip001 L Thigh", "ThighL")
+struct HurtboxTwin {
+  int index = -1;    // in the list; -1 for none
+  bool left = false; // whether the bone asked about is the left one
+};
+HurtboxTwin hurtboxTwin(const std::vector<HurtboxShape> &shapes, const std::string &bone);
+// What the pair of `bone` is to have for the two to be alike: on or off, and the capsule set by hand seen in a mirror
+// across the skeleton at rest (or the fitted one). Nothing without a pair.
+std::optional<HurtboxBone> mirroredHurtbox(const Skeleton &skeleton, const std::vector<HurtboxShape> &shapes,
+                                           const Hurtboxes &settings, const std::string &bone);

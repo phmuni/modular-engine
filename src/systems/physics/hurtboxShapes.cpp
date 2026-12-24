@@ -4,8 +4,10 @@
 #include "rendering/resources/skeletonPose.h"
 #include "systems/physics/ragdollDescription.h"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <glm/gtc/quaternion.hpp>
+#include <utility>
 
 namespace {
 constexpr float kRadiusShare = 0.95f; // the radius holds this share of the bone's vertices (a lone spike stays out)
@@ -54,6 +56,14 @@ glm::vec3 longestAxis(const std::vector<glm::vec3> &points, const glm::vec3 &mea
   for (int i = 0; i < 48; ++i)
     axis = glm::normalize(spread * axis);
   return glm::vec3(axis);
+}
+
+// A node's turn alone: a hurtbox is in its space without the scale
+glm::quat turnOf(const glm::mat4 &global) {
+  glm::mat3 basis(global);
+  for (int c = 0; c < 3; ++c)
+    basis[c] = glm::length(basis[c]) > 1e-8f ? glm::normalize(basis[c]) : glm::mat3(1.0f)[c];
+  return glm::normalize(glm::quat_cast(basis));
 }
 } // namespace
 
@@ -158,10 +168,7 @@ std::vector<HurtboxShape> hurtboxShapes(const MeshAnimation &animation) {
     shapeAbove[n] = parent >= 0 ? shapeAbove[static_cast<size_t>(parent)] : -1;
     if (points[n].empty())
       continue;
-    glm::mat3 basis(globals[n]);
-    for (int c = 0; c < 3; ++c)
-      basis[c] = glm::length(basis[c]) > 1e-8f ? glm::normalize(basis[c]) : glm::mat3(1.0f)[c];
-    const glm::quat toNode = glm::inverse(glm::normalize(glm::quat_cast(basis)));
+    const glm::quat toNode = glm::inverse(turnOf(globals[n]));
     const glm::vec3 origin(globals[n][3]), mean = meanOf(points[n]);
     glm::vec3 axis = longestAxis(points[n], mean);
     if (glm::dot(axis, mean - origin) < 0.0f) // away from the joint
@@ -203,4 +210,85 @@ HurtboxShape withSettings(HurtboxShape shape, const Hurtboxes &settings) {
   shape.start = low + shape.axis * inset;
   shape.tip = high - shape.axis * inset;
   return shape;
+}
+
+HurtboxTwin hurtboxTwin(const std::vector<HurtboxShape> &shapes, const std::string &bone) {
+  const auto indexOf = [&](const std::string &name) {
+    for (size_t i = 0; i < shapes.size(); ++i)
+      if (shapes[i].name == name)
+        return static_cast<int>(i);
+    return -1;
+  };
+  // The name with each side in it turned into the other: only one that another bone has counts, so a word that
+  // merely has a "left" in it does no harm
+  static constexpr std::pair<const char *, const char *> kWords[] = {
+      {"left", "right"}, {"Left", "Right"}, {"LEFT", "RIGHT"}, {"right", "left"}, {"Right", "Left"}, {"RIGHT", "LEFT"}};
+  for (const auto &[from, to] : kWords)
+    for (size_t at = bone.find(from); at != std::string::npos; at = bone.find(from, at + 1)) {
+      std::string other = bone;
+      other.replace(at, std::string(from).size(), to);
+      if (const int index = indexOf(other); index >= 0)
+        return {index, std::tolower(static_cast<unsigned char>(from[0])) == 'l'};
+    }
+  const auto is = [&bone](size_t at, int (*kind)(int)) { return kind(static_cast<unsigned char>(bone[at])) != 0; };
+  for (size_t i = 0; i < bone.size(); ++i) {
+    const char letter = static_cast<char>(std::tolower(static_cast<unsigned char>(bone[i])));
+    if (letter != 'l' && letter != 'r')
+      continue;
+    // On its own ("arm_l", "L Thigh"), or a capital where a word ends or begins ("ThighL", "LThigh"), or before one
+    // that opens the name ("lThigh")
+    const bool upper = is(i, std::isupper);
+    const bool opens = i == 0 || !is(i - 1, std::isalpha) || (upper && is(i - 1, std::islower));
+    const bool closes =
+        i + 1 == bone.size() || !is(i + 1, std::isalpha) || ((upper || i == 0) && is(i + 1, std::isupper));
+    if (!opens || !closes)
+      continue;
+    std::string other = bone;
+    other[i] = letter == 'l' ? (upper ? 'R' : 'r') : (upper ? 'L' : 'l');
+    if (const int index = indexOf(other); index >= 0)
+      return {index, letter == 'l'};
+  }
+  return {};
+}
+
+std::optional<HurtboxBone> mirroredHurtbox(const Skeleton &skeleton, const std::vector<HurtboxShape> &shapes,
+                                           const Hurtboxes &settings, const std::string &bone) {
+  const HurtboxTwin twin = hurtboxTwin(shapes, bone);
+  if (twin.index < 0)
+    return std::nullopt;
+  const HurtboxBone *own = settings.find(bone);
+  HurtboxBone result = own ? *own : HurtboxBone();
+  result.bone = shapes[static_cast<size_t>(twin.index)].name;
+  if (!result.custom)
+    return result;
+
+  std::vector<glm::mat4> globals, joints;
+  SkeletonPose::jointMatrices(skeleton, SkeletonPose::rest(skeleton), globals, joints);
+  const auto placed = [&](const HurtboxShape &shape) {
+    return shape.node >= 0 && static_cast<size_t>(shape.node) < globals.size();
+  };
+  // Which way is across: from the right bones to the left ones, all the pairs together
+  glm::vec3 across(0.0f);
+  const HurtboxShape *from = nullptr;
+  for (const HurtboxShape &shape : shapes) {
+    if (!from && shape.name == bone) // the first of that name, as hurtboxFrame
+      from = &shape;
+    const HurtboxTwin pair = hurtboxTwin(shapes, shape.name);
+    if (pair.index < 0 || !pair.left || !placed(shape) || !placed(shapes[static_cast<size_t>(pair.index)]))
+      continue;
+    across += glm::vec3(globals[static_cast<size_t>(shape.node)][3]) -
+              glm::vec3(globals[static_cast<size_t>(shapes[static_cast<size_t>(pair.index)].node)][3]);
+  }
+  const HurtboxShape &to = shapes[static_cast<size_t>(twin.index)];
+  if (!from || !placed(*from) || !placed(to))
+    return std::nullopt;
+  // Pairs that all start at the same point (two wings on one joint) do not say: the side a model faces +Z with
+  across = glm::length(across) > 1e-6f ? glm::normalize(across) : glm::vec3(1.0f, 0.0f, 0.0f);
+  // Around each bone's own joint, so a pair that is not quite even at rest still has it at the same place on the limb
+  const glm::quat outOf = turnOf(globals[static_cast<size_t>(from->node)]);
+  const glm::quat into = glm::inverse(turnOf(globals[static_cast<size_t>(to.node)]));
+  const auto mirrored = [&](const glm::vec3 &point) { return into * glm::reflect(outOf * point, across); };
+  result.start = mirrored(result.start);
+  result.tip = mirrored(result.tip);
+  return result;
 }

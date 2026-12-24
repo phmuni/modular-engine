@@ -621,6 +621,16 @@ std::vector<HurtboxShape> RagdollSystem::hurtboxShapesOf(Entity entity) {
   return model >= 0 ? shapesOf(model) : std::vector<HurtboxShape>{};
 }
 
+std::optional<HurtboxBone> RagdollSystem::mirroredHurtbox(Entity entity, const Hurtboxes &settings,
+                                                          const std::string &bone) {
+  const Entity model = animatedModelOf(entity);
+  if (model < 0)
+    return std::nullopt;
+  const std::vector<HurtboxShape> &shapes = shapesOf(model);
+  return ::mirroredHurtbox(m_resources.getMesh(m_components.get<Model>(model).meshHandle).getAnimation()->skeleton,
+                           shapes, settings, bone);
+}
+
 namespace {
 // Placed as the ragdoll's bodies are (turnOn): the node's place and turn in the world, and the model's scale
 glm::mat4 boneFrame(const glm::mat4 &world, const glm::mat4 &node) {
