@@ -16,6 +16,7 @@
 #include "engine/playerSettings.h"
 #include "foundation/config.h"
 #include "foundation/fileCache.h"
+#include "foundation/jsonFile.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/textureUploader.h"
 #include "systems/app/cameraSystem.h"
@@ -27,6 +28,7 @@
 #include "systems/render/lightSystem.h"
 #include "systems/render/renderSystem.h"
 #include "systems/scene/saveData.h"
+#include "systems/scene/sceneSerializer.h"
 #include "testing.h"
 #include <chrono>
 #include <cmath>
@@ -35,6 +37,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <vector>
 
@@ -145,6 +148,24 @@ TEST_CASE(paths_too_long_for_the_system_are_files_not_found) {
   engine.loadScene(scene);
   steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene", 120);
   steps.step(3, [&engine]() { CHECK(engine.find("Long").valid()); });
+}
+
+// Text from a script can hold any byte, and JSON only takes UTF-8: writing it threw, also while the game was closing
+TEST_CASE(text_that_is_not_utf8_is_saved_with_the_bad_bytes_replaced) {
+  const std::string folder = testing::tempDir("robust_utf8"), bad = "caf\xe9";
+  SaveData save;
+  save.setFolder(folder);
+  save.set("name", bad);
+  save.set("score", 7);
+  CHECK(save.write());
+  SaveData again;
+  again.setFolder(folder);
+  CHECK_EQ(again.getNumber("score"), 7.0);
+  CHECK_EQ(again.getString("name"), std::string("caf\xef\xbf\xbd"));
+  CHECK(JsonFile::write(folder + "/file.json", nlohmann::json{{"name", bad}}));
+  engine.create(bad, Desc("box"));
+  CHECK(testing::saveWholeScene(engine, folder + "/scene.json"));
+  engine.getSceneSerializer().fingerprint();
 }
 
 // A part number the model does not have (a box has one part): skipped, not a hidden-parts list billions long

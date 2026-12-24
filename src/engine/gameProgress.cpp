@@ -360,7 +360,7 @@ bool GameProgress::write(const std::string &scene) {
   const std::filesystem::path temporary = file.string() + ".tmp";
   {
     std::ofstream stream(temporary, std::ios::trunc);
-    stream << impl.data.dump(2) << '\n';
+    stream << impl.data.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
     stream.flush();
     if (!stream) {
       LOG_W("[Save] Could not write %s", temporary.generic_string().c_str());

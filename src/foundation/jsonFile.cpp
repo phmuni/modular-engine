@@ -14,7 +14,7 @@ bool JsonFile::write(const std::string &diskPath, const nlohmann::json &data) {
   const std::string tmp = diskPath + ".tmp";
   {
     std::ofstream out(tmp, std::ios::binary);
-    if (!out || !(out << data.dump(2) << '\n')) {
+    if (!out || !(out << data.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) << '\n')) {
       LOG_W("[File] Cannot write %s", diskPath.c_str());
       fs::remove(tmp, ec);
       return false;

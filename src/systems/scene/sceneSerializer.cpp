@@ -1079,7 +1079,7 @@ bool SceneSerializer::writeFile(const std::string &path, json entities, const st
     LOG_E("[Scene] Could not write %s", resolved.c_str());
     return false;
   }
-  file << compactNumberArrays(scene.dump(2)) << '\n';
+  file << compactNumberArrays(scene.dump(2, ' ', false, json::error_handler_t::replace)) << '\n';
   LOG_I("[Scene] Saved %zu entities to %s", scene["entities"].size(), resolved.c_str());
   return static_cast<bool>(file);
 }
@@ -1180,7 +1180,7 @@ std::string SceneSerializer::fingerprint(int scene) const {
   std::sort(entities.begin(), entities.end());
   json list = entitiesToJson(entities, -1);
   withoutDerivedState(list);
-  std::string text = list.dump();
+  std::string text = list.dump(-1, ' ', false, json::error_handler_t::replace);
   if (scene == -1) { // moving an entity to another scene is a change, though what each holds may not differ
     for (Entity entity : entities)
       text += ',' + std::to_string(m_entityManager.sceneOf(entity));
@@ -1202,7 +1202,7 @@ std::string SceneSerializer::fingerprint(int scene) const {
                 std::to_string(area.unloadDistance) + ":" + (area.autoBounds ? "1" : "0") + ":" +
                 std::to_string(area.margin);
         if (area.environment.enabled)
-          text += ":" + environmentJson(area.environment).dump();
+          text += ":" + environmentJson(area.environment).dump(-1, ' ', false, json::error_handler_t::replace);
       }
     }
   }
@@ -1258,7 +1258,7 @@ std::string SceneSerializer::copyToJson(const std::vector<Entity> &roots) const 
       list[i]["components"].erase("PrefabPart");
   json scene = {{"format", kFormat}, {"version", kVersion}, {"entities", std::move(list)}};
   roundFloats(scene);
-  return scene.dump();
+  return scene.dump(-1, ' ', false, json::error_handler_t::replace);
 }
 
 std::vector<Entity> SceneSerializer::pasteFromJson(const std::string &text) {
