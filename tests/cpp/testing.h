@@ -6,6 +6,7 @@
 #include "gpu/types.h"
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <glm/glm.hpp>
 #include <sstream>
@@ -45,6 +46,10 @@ public:
              std::function<void()> action = {}) {
     m_steps.push_back({maxFrames, std::move(action), std::move(condition), std::move(description)});
   }
+  // Waits `ms` of real time, which the audio runs on and the frames do not. One frame can take all of it (a first draw
+  // that makes its pipelines), so the clock starts once the previous step's frame is over, and the engine gets frames
+  // after it to catch up
+  void realTime(uint64_t ms);
   // Runs the steps that are due this frame; true once there are none left
   bool tick();
 

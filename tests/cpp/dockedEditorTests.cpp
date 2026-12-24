@@ -223,17 +223,26 @@ TEST_CASE(docked_editor_reset_layout_rebuilds_the_default) {
 // panel's width off); while the game plays they are the game's; with Alt held they select and the game does not see
 // them. "input": run alone.
 namespace {
+constexpr SDL_MouseID kTestMouse = 77; // tells the moves pushed here from the system's
+
+// While the button is held, only the pushed moves count: the system reports the real pointer late and in whole pixels
+// (a warp's echo on Windows can come many frames after it), and one after the last pushed move would take a drag back
+bool SDLCALL keepsEvent(void *held, SDL_Event *event) {
+  return !*static_cast<bool *>(held) || event->type != SDL_EVENT_MOUSE_MOTION || event->motion.which == kTestMouse;
+}
+
 void mouseEvent(glm::vec2 at, Uint32 type) {
+  static bool held = false;
+  SDL_EventFilter current = nullptr;
+  if (!SDL_GetEventFilter(&current, nullptr) || current != keepsEvent)
+    SDL_SetEventFilter(keepsEvent, &held);
+  if (type == SDL_EVENT_MOUSE_BUTTON_DOWN || type == SDL_EVENT_MOUSE_BUTTON_UP)
+    held = type == SDL_EVENT_MOUSE_BUTTON_DOWN;
 #if defined(__linux__) || defined(_WIN32)
   // ImGui's SDL backend reads the real pointer's place every frame while the window has the focus and no button is
   // down, over what the pushed events said: on Linux (Xvfb in CI) and on a Windows runner the window has it, so the
   // real pointer goes there too. Not on macOS, where it would move the user's own pointer (and the test window, in the
-  // background, lacks the focus). Not while the button is held either: the backend does not read it then, and the
-  // system's own report of the move comes a frame or two late in whole pixels (Windows truncates the warp), so it
-  // could land after the last pushed move and drop a drag up to a pixel off its target
-  static bool held = false;
-  if (type == SDL_EVENT_MOUSE_BUTTON_DOWN || type == SDL_EVENT_MOUSE_BUTTON_UP)
-    held = type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+  // background, lacks the focus). Not while the button is held either: the backend does not read it then
   if (type == SDL_EVENT_MOUSE_MOTION && !held)
     SDL_WarpMouseInWindow(SDL_GetWindowFromID(windowId()), at.x, at.y);
   // The real pointer is on whole pixels (SDL rounds the warp, and the system's position is in pixels), and until the
@@ -244,6 +253,7 @@ void mouseEvent(glm::vec2 at, Uint32 type) {
     SDL_Event move{};
     move.type = SDL_EVENT_MOUSE_MOTION;
     move.motion.windowID = windowId();
+    move.motion.which = kTestMouse;
     move.motion.x = at.x;
     move.motion.y = at.y;
     SDL_PushEvent(&move);
@@ -253,6 +263,7 @@ void mouseEvent(glm::vec2 at, Uint32 type) {
   event.type = type;
   if (type == SDL_EVENT_MOUSE_MOTION) {
     event.motion.windowID = windowId();
+    event.motion.which = kTestMouse;
     event.motion.x = at.x;
     event.motion.y = at.y;
   } else {
@@ -795,6 +806,14 @@ TEST_CASE(docked_editor_resize_handles_of_a_root_input) {
     steps.step(2, [&engine, top, to, part]() {
       mouseEvent(screenOf(engine, glm::mix(top, to, part / 3.0f)), SDL_EVENT_MOUSE_MOTION);
     });
+  steps.step(1, [&engine, top]() { // the system's late report of where the real pointer was
+    SDL_Event late{};
+    late.type = SDL_EVENT_MOUSE_MOTION;
+    late.motion.windowID = windowId();
+    late.motion.x = screenOf(engine, top).x;
+    late.motion.y = screenOf(engine, top).y;
+    SDL_PushEvent(&late);
+  });
   steps.step(4, [&engine, to]() { mouseEvent(screenOf(engine, to), SDL_EVENT_MOUSE_BUTTON_UP); });
   steps.step(3, [&engine, character]() {
     CHECK_EQ(editorOf(engine).selectedEntity, character.root.id());

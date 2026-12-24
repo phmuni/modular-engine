@@ -26,12 +26,6 @@ std::optional<MusicState> track(Engine &engine, uint32_t handle) {
 
 size_t count(Engine &engine) { return engine.sound().musicStack().size(); }
 
-void waitMs(testing::Steps &steps, Uint64 ms) {
-  auto start = std::make_shared<Uint64>(0);
-  steps.step(0, [start] { *start = SDL_GetTicks(); });
-  steps.until([start, ms] { return SDL_GetTicks() - *start >= ms; }, "time passes", kFrames);
-}
-
 struct Handles {
   uint32_t base = 0, a = 0, b = 0, c = 0;
   uint64_t mark = 0;
@@ -81,7 +75,7 @@ TEST_CASE(music_stack_priority_holds_the_base_and_pop_resumes_it) {
     CHECK(h->a != 0);
     CHECK_EQ(game->sound().currentMusic(), h->a);
   });
-  waitMs(steps, 500); // the crossfade (0.2 s) is over
+  steps.realTime(500); // the crossfade (0.2 s) is over
   steps.step(0, [game, h] {
     auto base = track(*game, h->base);
     auto a = track(*game, h->a);
@@ -96,7 +90,7 @@ TEST_CASE(music_stack_priority_holds_the_base_and_pop_resumes_it) {
     CHECK(game->sound().isMusicPlaying(h->base)); // paused, not gone
     h->mark = base->cursor;
   });
-  waitMs(steps, 200);
+  steps.realTime(200);
   steps.step(0, [game, h] {
     CHECK_EQ(track(*game, h->base)->cursor, h->mark); // it stood still under the other track
     CHECK(track(*game, h->a)->cursor > 0);
@@ -105,7 +99,7 @@ TEST_CASE(music_stack_priority_holds_the_base_and_pop_resumes_it) {
     auto leaving = track(*game, h->a);
     CHECK(leaving.has_value() && leaving->leaving); // fading out while the base fades in
   });
-  waitMs(steps, 500);
+  steps.realTime(500);
   steps.step(0, [game, h] {
     CHECK(!track(*game, h->a).has_value()); // gone once faded
     auto base = track(*game, h->base);
@@ -131,7 +125,7 @@ TEST_CASE(music_stack_crossfade_progress) {
     h->a = game->sound().pushMusic(kOther, options);
     CHECK_EQ(track(*game, h->a)->gain, 0.0f); // starts silent, over the base
   });
-  waitMs(steps, 350);
+  steps.realTime(350);
   steps.step(0, [game, h] {
     const float a = track(*game, h->a)->gain;
     const float base = track(*game, h->base)->gain;
@@ -140,7 +134,8 @@ TEST_CASE(music_stack_crossfade_progress) {
     CHECK(track(*game, h->base)->playing); // still playing: not parked before it is silent
     h->gain = a;
   });
-  waitMs(steps, 700);
+  steps.until([=] { return track(*game, h->a)->gain >= 1.0f; }, "the crossfade ends", kFrames);
+  steps.step(2, {});
   steps.step(0, [game, h] {
     CHECK_EQ(track(*game, h->a)->gain, 1.0f);
     CHECK_EQ(track(*game, h->base)->gain, 0.0f);
@@ -217,7 +212,7 @@ TEST_CASE(music_stack_new_base_waits_under_a_pushed_track) {
     game->sound().popMusic(h->a);
     CHECK_EQ(game->sound().currentMusic(), h->b);
   });
-  waitMs(steps, 400);
+  steps.realTime(400);
   steps.step(0, [game, h] {
     CHECK(track(*game, h->b)->playing);
     CHECK_EQ(track(*game, h->b)->gain, 1.0f);
@@ -238,22 +233,22 @@ TEST_CASE(music_stack_pauses_with_the_game) {
     options.fade = 1.5f;
     h->a = game->sound().pushMusic(kOther, options);
   });
-  waitMs(steps, 300);
+  steps.realTime(300);
   steps.step(0, [game] { game->setToggle(Toggle::Paused, true); });
-  waitMs(steps, kSettleMs);
+  steps.realTime(kSettleMs);
   steps.step(0, [game, h] {
     h->gain = track(*game, h->a)->gain;
     h->mark = track(*game, h->base)->cursor;
     CHECK(h->gain > 0.0f && h->gain < 1.0f);
     CHECK(!game->getSystemManager().getSystem<AudioSystem>().isBusRunning(AudioSystem::Bus::Music));
   });
-  waitMs(steps, 300);
+  steps.realTime(300);
   steps.step(0, [game, h] {
     CHECK_EQ(track(*game, h->a)->gain, h->gain); // the crossfade stood still
     CHECK_EQ(track(*game, h->base)->cursor, h->mark);
     game->setToggle(Toggle::Paused, false);
   });
-  waitMs(steps, 300);
+  steps.realTime(300);
   steps.step(0, [game, h] {
     CHECK(track(*game, h->a)->gain > h->gain); // and goes on
     CHECK(game->getSystemManager().getSystem<AudioSystem>().isBusRunning(AudioSystem::Bus::Music));
@@ -280,7 +275,7 @@ TEST_CASE(music_stack_track_of_an_entity_pops_with_it) {
     auto popped = track(*game, h->a);
     CHECK(!popped.has_value() || popped->leaving); // it fades out, or already has
   });
-  waitMs(steps, 500);
+  steps.realTime(500);
   steps.step(0, [game, h] {
     CHECK_EQ(count(*game), static_cast<size_t>(1));
     CHECK_EQ(track(*game, h->base)->gain, 1.0f);

@@ -3,7 +3,9 @@
 #include "testing.h"
 #include "engine/engine.h"
 #include "systems/scene/sceneSerializer.h"
+#include <SDL3/SDL_timer.h>
 #include <filesystem>
+#include <memory>
 #include <random>
 #include <system_error>
 
@@ -28,6 +30,13 @@ std::vector<std::pair<std::string, StartupFunction>> &startups() {
 
 void fail(const char *file, int line, const std::string &message) {
   context().fail(std::string(file) + ":" + std::to_string(line) + ": " + message);
+}
+
+void Steps::realTime(uint64_t ms) {
+  auto start = std::make_shared<uint64_t>(0);
+  step(2, [start] { *start = SDL_GetTicks(); });
+  until([start, ms] { return SDL_GetTicks() - *start >= ms; }, "time passes", 100000); // a frame can be very short
+  step(2, {});
 }
 
 bool Steps::tick() {

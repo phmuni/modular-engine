@@ -34,13 +34,6 @@ uint64_t cursor(Engine &engine, const Watch &watch) {
   return watch.music ? audio(engine).musicCursor(watch.handle) : audio(engine).voiceCursor(watch.handle);
 }
 
-// Waits `ms` of real time (the audio runs on the clock, the frames do not)
-void waitMs(testing::Steps &steps, Uint64 ms) {
-  auto start = std::make_shared<Uint64>(0);
-  steps.step(0, [start] { *start = SDL_GetTicks(); });
-  steps.until([start, ms] { return SDL_GetTicks() - *start >= ms; }, "time passes", kFrames);
-}
-
 // Adds steps that wait for the sound to play, apply `pause`, and check the cursor stands (or goes on) meanwhile, then
 // that it moves again after `resume`
 void checkPausing(Engine &engine, testing::Steps &steps, std::shared_ptr<Watch> watch, bool stands,
@@ -48,9 +41,9 @@ void checkPausing(Engine &engine, testing::Steps &steps, std::shared_ptr<Watch> 
   Engine *game = &engine;
   steps.until([=] { return cursor(*game, *watch) > 0; }, "the sound plays", kFrames);
   steps.step(0, [=] { pause(); });
-  waitMs(steps, kSettleMs);
+  steps.realTime(kSettleMs);
   steps.step(0, [=] { watch->mark = cursor(*game, *watch); });
-  waitMs(steps, kSpanMs);
+  steps.realTime(kSpanMs);
   steps.step(0, [=] {
     if (stands)
       CHECK_EQ(cursor(*game, *watch), watch->mark);
@@ -240,18 +233,18 @@ TEST_CASE(audio_music_started_while_paused) {
   auto watch = std::make_shared<Watch>();
   watch->music = true;
   engine.setToggle(Toggle::Paused, true);
-  waitMs(steps, kSettleMs);
+  steps.realTime(kSettleMs);
   steps.step(0, [game, watch] {
     CHECK(!audio(*game).isBusRunning(AudioSystem::Bus::Music));
     watch->handle = game->sound().playMusic(kSound);
     CHECK(watch->handle != 0);
   });
-  waitMs(steps, kSpanMs);
+  steps.realTime(kSpanMs);
   steps.step(0, [game, watch] {
     CHECK_EQ(cursor(*game, *watch), uint64_t(0));    // not audible: nothing was pulled
     watch->handle = game->sound().playMusic(kSound); // replaced while paused
   });
-  waitMs(steps, kSpanMs);
+  steps.realTime(kSpanMs);
   steps.step(0, [game, watch] {
     CHECK_EQ(cursor(*game, *watch), uint64_t(0));
     game->setToggle(Toggle::Paused, false);
@@ -265,7 +258,7 @@ TEST_CASE(audio_music_started_while_paused_option_off) {
   auto watch = std::make_shared<Watch>();
   watch->music = true;
   engine.setToggle(Toggle::Paused, true);
-  waitMs(steps, kSettleMs);
+  steps.realTime(kSettleMs);
   steps.step(0, [game, watch] { watch->handle = game->sound().playMusic(kSound); });
   steps.until([=] { return cursor(*game, *watch) > 0; }, "the music plays through the pause", kFrames);
 }
@@ -281,14 +274,14 @@ TEST_CASE(audio_time_scale_zero_keeps_music) {
   Engine *game = &engine;
   steps.until([=] { return cursor(*game, *music) > 0 && cursor(*game, *effect) > 0; }, "both play", kFrames);
   steps.step(0, [game] { game->time().setScale(0.0f); });
-  waitMs(steps, kSettleMs);
+  steps.realTime(kSettleMs);
   steps.step(0, [=] {
     music->mark = cursor(*game, *music);
     effect->mark = cursor(*game, *effect);
     CHECK(audio(*game).isBusRunning(AudioSystem::Bus::Music));
     CHECK(!audio(*game).isBusRunning(AudioSystem::Bus::Effects));
   });
-  waitMs(steps, kSpanMs);
+  steps.realTime(kSpanMs);
   steps.step(0, [=] {
     CHECK(cursor(*game, *music) > music->mark);
     CHECK_EQ(cursor(*game, *effect), effect->mark);
@@ -368,12 +361,12 @@ void checkSpeeds(Engine &engine, testing::Steps &steps, std::shared_ptr<Watch> f
                  float ratio) {
   Engine *game = &engine;
   steps.until([=] { return cursor(*game, *fast) > 0 && cursor(*game, *slow) > 0; }, "both play", kFrames);
-  waitMs(steps, kSettleMs);
+  steps.realTime(kSettleMs);
   steps.step(0, [=] {
     fast->mark = cursor(*game, *fast);
     slow->mark = cursor(*game, *slow);
   });
-  waitMs(steps, 600);
+  steps.realTime(600);
   steps.step(0, [=] {
     const float a = float(cursor(*game, *fast) - fast->mark), b = float(cursor(*game, *slow) - slow->mark);
     CHECK(b > 0.0f);
@@ -455,7 +448,7 @@ TEST_CASE(audio_source_ends_and_plays_again) {
     radio.playAudio();
   });
   steps.step(2, [=] { CHECK(radio.isAudioPlaying()); }); // not ended at once by where it was
-  waitMs(steps, 100);
+  steps.realTime(100);
   steps.step(0, [=]() mutable {
     CHECK(radioCursor(*game, radio) > 0);
     CHECK(radio.isAudioPlaying());
@@ -487,7 +480,7 @@ TEST_CASE(audio_source_loops) {
   Engine *game = &engine;
   GameEntity radio = makeRadio(engine, "sounds/laser.wav", true);
   steps.until([=] { return radioCursor(*game, radio) > 0; }, "it plays", kFrames);
-  waitMs(steps, 600); // over three times its length
+  steps.realTime(600); // over three times its length
   steps.step(0, [=]() mutable {
     CHECK(radio.isAudioPlaying());
     CHECK_EQ(audio(*game).getVoiceCount(), size_t(1));
@@ -501,12 +494,12 @@ TEST_CASE(audio_source_pause_resume_and_stop) {
   GameEntity radio = makeRadio(engine, kSound, true);
   auto mark = std::make_shared<uint64_t>(0);
   steps.until([=] { return radioCursor(*game, radio) > 0; }, "it plays", kFrames);
-  waitMs(steps, 300); // well into it
+  steps.realTime(300); // well into it
   steps.step(0, [=]() mutable { radio.pauseAudio(); });
   steps.step(2, [=] { CHECK(!radio.isAudioPlaying()); });
-  waitMs(steps, kSettleMs);
+  steps.realTime(kSettleMs);
   steps.step(0, [=] { *mark = radioCursor(*game, radio); });
-  waitMs(steps, kSpanMs);
+  steps.realTime(kSpanMs);
   steps.step(0, [=]() mutable {
     CHECK(*mark > 0);
     CHECK_EQ(radioCursor(*game, radio), *mark);
@@ -519,7 +512,7 @@ TEST_CASE(audio_source_pause_resume_and_stop) {
     radio.stopAudio();
     CHECK(!radio.isAudioPlaying());
   });
-  waitMs(steps, kSettleMs);
+  steps.realTime(kSettleMs);
   steps.step(0, [=]() mutable {
     radio.pauseAudio(); // a sound that is not playing is not held: the next play starts it over
     radio.playAudio();
@@ -534,7 +527,7 @@ TEST_CASE(audio_source_started_over_while_playing) {
   GameEntity radio = makeRadio(engine, kSound, true);
   auto mark = std::make_shared<uint64_t>(0);
   steps.until([=] { return radioCursor(*game, radio) > 0; }, "it plays", kFrames);
-  waitMs(steps, 300);
+  steps.realTime(300);
   steps.step(0, [=]() mutable {
     *mark = radioCursor(*game, radio);
     radio.playAudio();
@@ -559,7 +552,7 @@ TEST_CASE(audio_source_toggled_quickly) {
     steps.step(1, [=] { game->setToggle(Toggle::Paused, true); });
     steps.step(1, [=] { game->setToggle(Toggle::Paused, false); });
   }
-  waitMs(steps, kSettleMs); // past the last scheduled stop
+  steps.realTime(kSettleMs); // past the last scheduled stop
   steps.step(0, [=] {
     CHECK(radio.isAudioPlaying());
     CHECK(audio(*game).isBusRunning(AudioSystem::Bus::Effects));
