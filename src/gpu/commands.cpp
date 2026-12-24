@@ -82,11 +82,12 @@ bool attach(const char *pass, const Target &target, VkRenderingAttachmentInfo &i
     take(*resolved, target.resolveLayer, 0, false, before);
     // Resolving is done by the color stage, for depth too: it reads the samples there and writes the result
     std::vector<VkImageMemoryBarrier2> &after = c.pass.after;
-    for (VkImageMemoryBarrier2 *side : {&before.end()[-2], &before.back(), &after.end()[-2], &after.back()}) {
-      side->srcStageMask |= VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-      side->dstStageMask |= VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-    }
-    before.end()[-2].dstAccessMask |= VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT;
+    for (std::vector<VkImageMemoryBarrier2> *side : {&before, &after})
+      for (size_t i = side->size() - 2; i < side->size(); ++i) { // the image's own and the resolved one's
+        (*side)[i].srcStageMask |= VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+        (*side)[i].dstStageMask |= VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+      }
+    before[before.size() - 2].dstAccessMask |= VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT;
     before.back().dstAccessMask |= VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
     after.back().srcAccessMask |= VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
   }
