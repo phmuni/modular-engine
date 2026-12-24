@@ -32,6 +32,12 @@ inline std::vector<std::string> &appSceneLoadedLog() {
   return log;
 }
 
+// Whether the game goes on by itself after a Stop, as the steps need; off for a test of what the editor does then
+inline bool &resumesAfterStop() {
+  static bool resumes = true;
+  return resumes;
+}
+
 // Checks to run on later frames, in order: step(n, fn) runs fn n frames after the previous step ran (0: in the same
 // frame). The test is over when the last one has run. State between steps lives in captured shared_ptrs.
 class Steps {

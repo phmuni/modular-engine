@@ -322,8 +322,7 @@ void EditorUISystem::drawRagdollSection(Engine &engine, Entity entity) {
 // (when it is not limp), the bodies of every limp one, and the selected bone brighter
 void EditorUISystem::drawRagdolls(SystemManager &systemManager, ComponentManager &componentManager) {
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   if (!camera)
     return;
   auto &ragdolls = systemManager.getSystem<RagdollSystem>();

@@ -372,7 +372,7 @@ void EditorUISystem::ExplorerList::sceneMenu(const Scene &scene) {
   addEntityMenu(!testing, scene.path);
   ImGui::Separator();
   if (ImGui::MenuItem("New Area", nullptr, false, !testing))
-    editor.createNewArea(engine, systems, components);
+    editor.createNewArea(engine, systems);
   if (ImGui::BeginMenu("Add Scene as Area", !testing)) {
     addAreaMenu(scene);
     ImGui::EndMenu();
@@ -405,7 +405,7 @@ void EditorUISystem::ExplorerList::addAreaMenu(const Scene &scene) {
       continue;
     any = true;
     if (ImGui::MenuItem(std::filesystem::path(candidate).filename().string().c_str()))
-      editor.addSceneArea(engine, systems, components, candidate);
+      editor.addSceneArea(engine, systems, candidate);
   }
   if (!any)
     ImGui::TextDisabled("No scene available");
@@ -421,7 +421,7 @@ void EditorUISystem::ExplorerList::sceneDrop(const Scene &scene) {
   if (asset && asset->IsDataType(AssetBrowser::kPayload) && asset->Data &&
       AssetBrowser::classify(static_cast<const char *>(asset->Data)) == AssetBrowser::Kind::Scene)
     if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload(AssetBrowser::kPayload))
-      editor.addSceneArea(engine, systems, components,
+      editor.addSceneArea(engine, systems,
                           std::string(EngineConfig::ASSETS_PREFIX) + static_cast<const char *>(payload->Data));
   ImGui::EndDragDropTarget();
 }

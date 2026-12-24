@@ -19,12 +19,8 @@
 void CameraSystem::update(float deltaTime, SystemManager &systemManager) {
 
   m_navigating = false;
-  Entity entity = getActiveCamera();
-  if (entity == -1 || !m_componentManager.has<Camera>(entity)) {
+  if (!viewCamera())
     return;
-  }
-
-  auto &cam = m_componentManager.get<Camera>(entity);
   auto &state = systemManager.getSystem<StateSystem>();
   auto &windowSystem = systemManager.getSystem<WindowSystem>();
 
@@ -33,23 +29,102 @@ void CameraSystem::update(float deltaTime, SystemManager &systemManager) {
   windowSystem.setCursor(cursorLocked || flying);
 
   m_navigating = canNavigate(state) && (cursorLocked || flying);
+  followLens();
   if (m_navigating) {
+    Camera &cam = *movableView();
     updateOrientation(cam);
     if (flying)
       updateEditorFlight(cam, deltaTime, state);
     else
       updatePositionFromInput(cam, deltaTime, state);
     m_editorOverridesRig = m_editorOverridesRig || (m_editing && m_editorShown);
+    updateFrontVector(cam);
   }
+  if (Camera *active = m_componentManager.tryGet<Camera>(getActiveCamera()))
+    updateFrontVector(*active);
+}
 
-  updateFrontVector(cam);
+const Camera *CameraSystem::viewCamera() const {
+  if (const Camera *own = ownView())
+    return own;
+  return m_activeCamera != -1 ? m_componentManager.tryGet<Camera>(m_activeCamera) : nullptr;
+}
+
+namespace {
+// A camera placed relative to its Transform, as one in the world
+Camera inTheWorld(Camera camera, const Transform *transform) {
+  if (camera.isRelative && transform)
+    camera.position += transform->position;
+  camera.isRelative = false;
+  return camera;
+}
+} // namespace
+
+Camera *CameraSystem::movableView() {
+  if (!m_editing || !m_editorShown)
+    return m_activeCamera != -1 ? m_componentManager.tryGet<Camera>(m_activeCamera) : nullptr;
+  if (!m_ownView) {
+    const Camera *seen = viewCamera();
+    if (!seen)
+      return nullptr;
+    m_ownView = inTheWorld(*seen, m_componentManager.tryGet<Transform>(m_activeCamera));
+    followLens();
+  }
+  return &*m_ownView;
+}
+
+void CameraSystem::followLens() {
+  if (!m_ownView)
+    return;
+  const Camera *active = m_activeCamera != -1 ? m_componentManager.tryGet<Camera>(m_activeCamera) : nullptr;
+  Camera &own = *m_ownView;
+  const Camera &from = active ? *active : own;
+  own.moveSpeed = viewSettings.speed > 0.0f ? viewSettings.speed : from.moveSpeed;
+  own.mouseSensitivity = viewSettings.sensitivity > 0.0f ? viewSettings.sensitivity : from.mouseSensitivity;
+  own.fov = viewSettings.fov > 0.0f ? viewSettings.fov : from.fov;
+  own.smoothFactor = from.smoothFactor;
+  own.aspectRatio = from.aspectRatio;
+  own.viewDistance = from.viewDistance;
+  own.shadowDistance = from.shadowDistance;
+}
+
+void CameraSystem::lookThrough(Entity camera) {
+  const Camera *through = m_componentManager.tryGet<Camera>(camera);
+  if (!through)
+    return;
+  if (camera == m_activeCamera) {
+    m_ownView.reset();
+    m_editorOverridesRig = false; // its rig places it again, as in the game
+  } else {
+    m_ownView = inTheWorld(*through, m_componentManager.tryGet<Transform>(camera));
+    followLens();
+  }
+}
+
+void CameraSystem::alignWithView(Entity camera) {
+  const Camera *seen = viewCamera();
+  Camera *placed = m_componentManager.tryGet<Camera>(camera);
+  if (!seen || !placed || seen == placed)
+    return;
+  const Camera view = inTheWorld(*seen, m_componentManager.tryGet<Transform>(m_activeCamera));
+  placed->position = view.position;
+  if (const Transform *transform = placed->isRelative ? m_componentManager.tryGet<Transform>(camera) : nullptr)
+    placed->position -= transform->position;
+  placed->yaw = view.yaw;
+  placed->pitch = view.pitch;
+  placed->front = view.front;
+  placed->up = view.up;
+  if (camera == m_activeCamera)
+    m_editorOverridesRig = true; // else its rig would put it back in the next frame
 }
 
 void CameraSystem::setEditorNavigation(bool editing, bool editorShown) {
   m_editing = editing;
   m_editorShown = editorShown;
-  if (!editing)
+  if (!editing) {
     m_editorOverridesRig = false;
+    m_ownView.reset(); // the game's camera is what is seen; paused, the view starts from there (see EngineEditing)
+  }
 }
 
 bool CameraSystem::canNavigate(const StateSystem &state) const {

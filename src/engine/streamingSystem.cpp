@@ -357,10 +357,7 @@ bool StreamingSystem::focusPosition(glm::vec3 &position) const {
       return true;
     }
   auto &cameraSystem = m_engine.getSystemManager().getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  if (cameraEntity == -1)
-    return false;
-  if (const Camera *camera = m_engine.getComponentManager().tryGet<Camera>(cameraEntity)) {
+  if (const Camera *camera = cameraSystem.viewCamera()) {
     position = camera->position;
     return true;
   }

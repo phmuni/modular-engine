@@ -670,13 +670,12 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
   impl.lastUpdate = now;
   impl.updateMusic(impl.musicPaused ? 0.0f : seconds);
 
-  // Listener at the active camera
+  // Listener where the picture is seen from
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  Entity cameraEntity = cameraSystem.getActiveCamera();
-  if (auto *camera = cameraEntity != -1 ? m_componentManager.tryGet<Camera>(cameraEntity) : nullptr) {
+  if (const Camera *camera = cameraSystem.viewCamera()) {
     glm::vec3 position = camera->position;
     if (camera->isRelative)
-      if (auto *transform = m_componentManager.tryGet<Transform>(cameraEntity))
+      if (auto *transform = m_componentManager.tryGet<Transform>(cameraSystem.getActiveCamera()))
         position += transform->position;
     impl.listenerPosition = position;
     impl.hasListener = true;

@@ -13,6 +13,7 @@
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/texturePicture.h"
+#include "systems/app/cameraSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/sceneSerializer.h"
 #include "systems/scene/transformSystem.h"
@@ -372,7 +373,7 @@ void Engine::updateFarModels() {
   for (auto it = m_farModelParts.begin(); it != m_farModelParts.end();)
     it = std::find(all.begin(), all.end(), it->first) == all.end() ? m_farModelParts.erase(it) : std::next(it);
 
-  const Camera *camera = activeCamera();
+  const Camera *camera = m_systemManager.getSystem<CameraSystem>().viewCamera();
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
   for (Entity entity : all) {
     FarModel &far = get<FarModel>(entity);

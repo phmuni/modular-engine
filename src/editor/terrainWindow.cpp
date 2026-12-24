@@ -286,7 +286,7 @@ void TerrainWindow::updateGroundBrush(Engine &engine, SystemManager &systemManag
                                              : IM_COL32(110, 230, 120, 230);
   const float radius = m_tool.radius;
   drawBrushCircle(
-      view, viewToClip(systemManager, componentManager),
+      view, viewToClip(systemManager),
       [&](float angle) {
         glm::vec3 point = hit->point + radius * glm::vec3(std::cos(angle), 0.0f, std::sin(angle));
         point.y = terrain::heightAt(*ground, transform->position, point.x, point.z).value_or(hit->point.y);

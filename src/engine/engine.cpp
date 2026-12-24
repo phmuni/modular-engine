@@ -424,7 +424,7 @@ void Engine::updateAnimation() {
   {
     PROFILE_SCOPE("animation");
     AnimationSystem::View view;
-    if (const Camera *camera = activeCamera())
+    if (const Camera *camera = m_systemManager.getSystem<CameraSystem>().viewCamera())
       view = {camera->position, 1.0f / std::tan(glm::radians(camera->fov) * 0.5f), graphics().lodBias()};
     animationSystem.setView(view);
     animationSystem.update(timeSystem.getDeltaTime());
@@ -942,7 +942,7 @@ void Engine::updateAreaEnvironment() {
       hasPoint = streaming.focusPosition(point);
   }
   if (!hasPoint) {
-    if (const Camera *cam = activeCamera()) {
+    if (const Camera *cam = m_systemManager.getSystem<CameraSystem>().viewCamera()) {
       point = cam->position;
       hasPoint = true;
     }

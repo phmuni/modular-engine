@@ -37,7 +37,7 @@ private:
   const ResolvedAreaEnvironment &areas; // what the areas around the camera change
 
   // The view. A capture sets it for each face of its cube
-  Entity cameraEntity = -1;
+  Entity cameraEntity = -1; // CameraSystem::viewId: another is another view
   Camera camera;
   glm::mat4 view{1.0f}, projection{1.0f};
   glm::mat4 unjitteredProjection{1.0f};

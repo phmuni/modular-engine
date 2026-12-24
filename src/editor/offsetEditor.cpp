@@ -63,8 +63,7 @@ void EditorUISystem::drawOffsetHandlePicker(Engine &engine, ComponentManager &co
 void EditorUISystem::renderOffsetGizmo(SystemManager &systemManager, ComponentManager &componentManager,
                                        OffsetHandle handle) {
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   const std::optional<glm::mat4> place = offsetHandleMatrix(componentManager, selectedEntity, handle);
   if (!camera || !place)
     return;

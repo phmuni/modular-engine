@@ -47,8 +47,9 @@ bool RenderSystem::Frame::begin() {
   system.m_occlusionStats = {};
 
   // A probe's capture sees from its own camera: 90 degrees, one face of the cube at a time (set below)
-  cameraEntity = capture ? Entity(-1) : cameraSystem.getActiveCamera();
-  if (!capture && !componentManager.has<Camera>(cameraEntity)) // none, or its component was removed
+  cameraEntity = capture ? Entity(-1) : cameraSystem.viewId();
+  const Camera *seenWith = capture ? nullptr : cameraSystem.viewCamera();
+  if (!capture && !seenWith) // none, or its component was removed
     return false;
   shadowsEnabled = state.isToggled(Toggle::Shadows);
   gammaCorrect = state.isToggled(Toggle::GammaCorrect);
@@ -67,7 +68,7 @@ bool RenderSystem::Frame::begin() {
     camera.aspectRatio = 1.0f;
     size = glm::ivec2(capture->resolution);
   } else {
-    camera = componentManager.get<Camera>(cameraEntity);
+    camera = *seenWith;
     view = cameraSystem.getViewMatrix(camera);
     projection = cameraSystem.getProjectionMatrix(camera);
     size = renderer.renderSize();

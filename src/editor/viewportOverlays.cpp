@@ -160,15 +160,49 @@ void EditorUISystem::drawSelectionBoxes(SystemManager &systemManager, ComponentM
     drawLightProbeGizmo(systemManager, componentManager, entity);
     drawJointGizmo(systemManager, componentManager, entity);
     drawLightGizmo(systemManager, componentManager, entity);
+    drawCameraGizmo(systemManager, componentManager, entity);
   }
+}
+
+void EditorUISystem::drawCameraGizmo(SystemManager &systemManager, ComponentManager &componentManager, Entity entity) {
+  const Camera *shown = componentManager.tryGet<Camera>(entity);
+  const auto &cameraSystem = systemManager.getSystem<CameraSystem>();
+  const Camera *camera = cameraSystem.viewCamera();
+  if (!shown || !camera || shown == camera)
+    return;
+  const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);
+  glm::vec3 from = shown->position;
+  if (const Transform *transform = shown->isRelative ? componentManager.tryGet<Transform>(entity) : nullptr)
+    from += transform->position;
+  const glm::vec3 front = glm::normalize(shown->front);
+  const glm::vec3 right = glm::normalize(glm::cross(front, shown->viewUp()));
+  const glm::vec3 up = glm::cross(right, front);
+  // What it sees, 1.5 units ahead
+  constexpr float kAhead = 1.5f;
+  const float aspect = cameraSystem.viewAspect() > 0.0f ? cameraSystem.viewAspect() : shown->aspectRatio;
+  const float halfHeight = std::tan(glm::radians(std::clamp(shown->fov, 1.0f, 170.0f)) * 0.5f) * kAhead;
+  const glm::vec3 center = from + front * kAhead;
+  const glm::vec3 x = right * (halfHeight * aspect), y = up * halfHeight;
+  const glm::vec3 corners[] = {center - x - y, center + x - y, center + x + y, center - x + y};
+  ImDrawList *drawList = ImGui::GetBackgroundDrawList();
+  const auto line = [&](const glm::vec3 &a, const glm::vec3 &b) {
+    const glm::vec4 start = toClip * glm::vec4(a, 1.0f), end = toClip * glm::vec4(b, 1.0f);
+    if (start.w > 0.01f && end.w > 0.01f)
+      drawList->AddLine(fromClip(start), fromClip(end), IM_COL32(230, 230, 240, 230), 1.5f);
+  };
+  for (int i = 0; i < 4; ++i) {
+    line(from, corners[i]);
+    line(corners[i], corners[(i + 1) % 4]);
+  }
+  line(corners[3], center + y * 1.4f); // the side that is up
+  line(corners[2], center + y * 1.4f);
 }
 
 void EditorUISystem::drawLightGizmo(SystemManager &systemManager, ComponentManager &componentManager, Entity entity) {
   const auto *light = componentManager.tryGet<Light>(entity);
   const auto *transform = componentManager.tryGet<Transform>(entity);
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   if (!light || !camera)
     return;
   const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);
@@ -220,8 +254,7 @@ void EditorUISystem::drawProbeBox(SystemManager &systemManager, ComponentManager
   const auto *probe = componentManager.tryGet<Cubemap>(entity);
   const auto *transform = componentManager.tryGet<Transform>(entity);
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   if (!probe || !transform || !camera)
     return;
   const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);
@@ -253,8 +286,7 @@ void EditorUISystem::drawDecalBox(SystemManager &systemManager, ComponentManager
   const auto *decal = componentManager.tryGet<Decal>(entity);
   const auto *transform = componentManager.tryGet<Transform>(entity);
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   if (!decal || !transform || !camera)
     return;
   const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera) *
@@ -284,8 +316,7 @@ void EditorUISystem::drawLightProbeGizmo(SystemManager &systemManager, Component
   const auto *volume = componentManager.tryGet<LightProbeVolume>(entity);
   const auto *transform = componentManager.tryGet<Transform>(entity);
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   if (!volume || !transform || !camera)
     return;
   const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);
@@ -320,8 +351,7 @@ void EditorUISystem::drawJointGizmo(SystemManager &systemManager, ComponentManag
   const auto *joint = componentManager.tryGet<Joint>(entity);
   const auto *transform = componentManager.tryGet<Transform>(entity);
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   if (!joint || !transform || !camera)
     return;
   auto &transformSystem = systemManager.getSystem<TransformSystem>();
@@ -410,8 +440,7 @@ void EditorUISystem::drawBox(SystemManager &systemManager, ComponentManager &com
   const auto *model = componentManager.tryGet<Model>(entity);
   const auto *transform = componentManager.tryGet<Transform>(entity);
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   if (!model || !transform || !camera)
     return;
 
@@ -435,11 +464,10 @@ void EditorUISystem::drawBox(SystemManager &systemManager, ComponentManager &com
     }
 }
 
-void EditorUISystem::drawNavigation(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
+void EditorUISystem::drawNavigation(Engine &engine, SystemManager &systemManager) {
   const NavigationSystem &navigation = engine.getSystemManager().getSystem<NavigationSystem>();
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   if (!navigation.isBuilt() || !camera)
     return;
 
@@ -477,11 +505,10 @@ void EditorUISystem::drawNavigation(Engine &engine, SystemManager &systemManager
   }
 }
 
-void EditorUISystem::drawAgents(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
+void EditorUISystem::drawAgents(Engine &engine, SystemManager &systemManager) {
   const NavigationSystem &navigation = engine.getSystemManager().getSystem<NavigationSystem>();
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   if (!camera)
     return;
   const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);
@@ -559,8 +586,7 @@ void EditorUISystem::drawAgents(Engine &engine, SystemManager &systemManager, Co
 // Each Hitbox's capsule over the scene, and the volume its last sweep covered (Debug views > Show hitboxes)
 void EditorUISystem::drawHitboxes(SystemManager &systemManager, ComponentManager &componentManager, Entity only) {
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   if (!camera)
     return;
   const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);
@@ -665,8 +691,7 @@ void EditorUISystem::drawHitboxes(SystemManager &systemManager, ComponentManager
 // the audio system reads it.
 void EditorUISystem::drawReverbZones(SystemManager &systemManager, ComponentManager &componentManager, Entity only) {
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   if (!camera)
     return;
   const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);
@@ -713,10 +738,9 @@ void EditorUISystem::drawReverbZones(SystemManager &systemManager, ComponentMana
 }
 
 // Listener-to-voice rays and wall hit dots for spatial sounds within range (Debug views > Show audio occlusion)
-void EditorUISystem::drawAudioOcclusion(SystemManager &systemManager, ComponentManager &componentManager) {
+void EditorUISystem::drawAudioOcclusion(SystemManager &systemManager) {
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   if (!camera)
     return;
   const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);
@@ -780,8 +804,7 @@ void EditorUISystem::drawAudioOcclusion(SystemManager &systemManager, ComponentM
 // Each SpringBones component's simulated bone segments and colliders (Debug views > Show spring bones)
 void EditorUISystem::drawSpringBones(SystemManager &systemManager, ComponentManager &componentManager) {
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   if (!camera)
     return;
   const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);
@@ -879,10 +902,9 @@ void EditorUISystem::drawOcclusionBuffer(SystemManager &systemManager) {
   draw->AddText(ImVec2(low.x + 4.0f, low.y + 2.0f), IM_COL32(255, 255, 0, 255), label);
 }
 
-void EditorUISystem::drawStreaming(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
+void EditorUISystem::drawStreaming(Engine &engine, SystemManager &systemManager) {
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   if (!engine.streaming().isActive() || !camera)
     return;
   const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);

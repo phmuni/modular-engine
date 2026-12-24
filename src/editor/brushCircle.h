@@ -10,7 +10,7 @@ class SystemManager;
 struct EditorView;
 
 // World to clip space, of the camera the view shows; nothing without one
-std::optional<glm::mat4> viewToClip(SystemManager &systemManager, ComponentManager &componentManager);
+std::optional<glm::mat4> viewToClip(SystemManager &systemManager);
 
 // `at` gives the circle's point at an angle (radians), in world space; `color` is an ImU32
 void drawBrushCircle(const EditorView &view, const std::optional<glm::mat4> &toClip,

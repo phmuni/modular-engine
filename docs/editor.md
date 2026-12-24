@@ -40,6 +40,16 @@ handles taken before Play are valid again after Stop; state an app keeps in its 
 for Play and brings them back on Stop. While the game runs a click in the Game window is the game's (`Alt` + click
 selects); editing or paused, it selects. With the editor open, `mousePosition`, `screenRay` and `pickModel` are relative to the Game window.
 
+**The editor's view.** While editing, the picture is seen through the scene's active camera until the view is moved: by the
+right mouse button, `F` on an entity, or a double click in the Explorer. From then on the editor looks from a view of its
+own, and the scene's camera, which is what gets saved, stays where the game has it. Select a camera to see its outline over
+the scene. In its section **Align with view** puts it where the editor is looking from, and **Look through** shows what it
+sees. Play always starts from the game's camera, and Stop brings the view back to where it was.
+
+Settings > Camera > **Editor view** has the view's own FOV, move speed and sensitivity. They start as the active camera's, and
+once changed they are kept between sessions and never written to the scene. How far the view sees, and the sun's shadows, are
+always the active camera's, so that its settings show as they are edited.
+
 ## Undo and redo
 
 With the editor open, `Ctrl` + `Z` undoes the last edit and `Ctrl` + `Shift` + `Z` (or `Ctrl` + `Y`) does it again; the
@@ -50,7 +60,7 @@ before each edit, the same way Play does, so the last 50 steps cost 50 copies of
 memory. Notes:
 
 - Undo does not restart scripts: Lua state on `self` and `game` stays, and entity scripts follow their restored
-  `Script` components. The free camera stays where it is, unless the camera being edited is selected.
+  `Script` components. The editor's view stays where it is.
 - Undo works while editing and while the game runs, but not between Play and Stop. The history survives Play and Stop
   (Stop restores the scene as it was at Play, so the steps before it still apply), and loading a scene clears it.
 - While the game runs, a step also contains whatever the game changed during the edit, and undoing takes that back too.

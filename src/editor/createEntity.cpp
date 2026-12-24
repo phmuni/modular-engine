@@ -45,7 +45,7 @@ using namespace EditorShared;
 namespace {
 // The surface in the middle of the view, where something new made from a menu goes
 std::optional<RayHit> viewCenterSurface(Engine &engine) {
-  if (const Camera *camera = engine.activeCamera())
+  if (const Camera *camera = engine.getSystemManager().getSystem<CameraSystem>().viewCamera())
     return engine.physics().raycastModels(camera->position, glm::normalize(camera->front), 100.0f);
   return std::nullopt;
 }
@@ -53,7 +53,7 @@ std::optional<RayHit> viewCenterSurface(Engine &engine) {
 glm::vec3 spawnPositionFor(Engine &engine, Entity parent) {
   if (parent != -1)
     return glm::vec3(0.0f);
-  if (const Camera *camera = engine.activeCamera())
+  if (const Camera *camera = engine.getSystemManager().getSystem<CameraSystem>().viewCamera())
     return camera->position + glm::normalize(camera->front) * 5.0f;
   return glm::vec3(0.0f);
 }
@@ -163,7 +163,7 @@ void EditorUISystem::pollPendingFileCreate(Engine &engine, SystemManager &system
 Transform EditorUISystem::newDecalPlace(Engine &engine) {
   Transform place;
   place.position = spawnPositionFor(engine, -1);
-  if (const Camera *camera = engine.activeCamera())
+  if (const Camera *camera = engine.getSystemManager().getSystem<CameraSystem>().viewCamera())
     if (const auto hit = engine.physics().raycastModels(camera->position, glm::normalize(camera->front), 100.0f)) {
       place.position = hit->point;
       place.rotation = eulerOf(surfacePlacement::pictureRotation(hit->normal, 0.0f));

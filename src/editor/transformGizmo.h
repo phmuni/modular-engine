@@ -72,8 +72,8 @@ private:
                       bool snapped, const glm::vec3 &grab = glm::vec3(0.0f));
   // The grabbed spot onto the cursor's ray, on the plane through it facing the camera; `snapped` puts it on the Snap
   // grid. `point` is the grabbed spot now (world), `local` the same in the entity's own frame
-  void moveGrabFreely(SystemManager &systemManager, ComponentManager &componentManager, Transform &transform,
-                      const glm::vec3 &point, const glm::vec3 &local, bool snapped = false);
+  void moveGrabFreely(SystemManager &systemManager, Transform &transform, const glm::vec3 &point,
+                      const glm::vec3 &local, bool snapped = false);
 
   void drawResizeHandles(SystemManager &systemManager, ComponentManager &componentManager, Transform &transform,
                          const glm::mat4 &view, const glm::mat4 &projection);

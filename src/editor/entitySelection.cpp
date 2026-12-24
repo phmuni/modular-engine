@@ -99,7 +99,7 @@ void EditorUISystem::focusEntity(Engine &engine, SystemManager &systemManager, C
                                  Entity entity) {
   if (!engine.editing().isFrozen()) // while the game runs, the camera is the game's
     return;
-  Camera *cam = engine.activeCamera();
+  Camera *cam = systemManager.getSystem<CameraSystem>().movableView();
   if (!cam || entity == -1 || !engine.getEntityManager().isAlive(entity))
     return;
   glm::vec3 target(0.0f);
@@ -478,8 +478,7 @@ void EditorUISystem::updateMarquee(SystemManager &systemManager, ComponentManage
     return;
 
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   if (!camera || m_viewRect.z <= 0.0f || m_viewRect.w <= 0.0f)
     return;
   const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);

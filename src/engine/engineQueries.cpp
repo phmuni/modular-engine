@@ -30,8 +30,7 @@
 
 std::optional<Engine::Ray> Engine::screenRay(glm::vec2 windowPosition) {
   auto &cameraSystem = m_systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   // The picture the game is drawn in: the editor's Game panel when it is open, else the window
   float width = 0.0f, height = 0.0f;
   const auto &editorUI = m_systemManager.getSystem<EditorUISystem>();

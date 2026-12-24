@@ -3,6 +3,7 @@
 // undo and redo, which scenes have unsaved changes and saving them, the bakes' progress, the debug views and the MCP
 // server. Reached as engine.editing(). Games do not need it, and it is not bound to Lua.
 
+#include "components/camera.h"
 #include "components/light.h"
 #include "components/transform.h"
 #include "engine/streamingSystem.h"
@@ -302,6 +303,7 @@ private:
   PlayMode m_playMode = PlayMode::Running;
   std::optional<PlayMode> m_requestedPlayMode;
   std::unique_ptr<SceneSnapshot> m_playSnapshot;
+  std::optional<Camera> m_playView; // where the editor was looking from at Play (CameraSystem::editorView)
   std::unique_ptr<Checkpoint> m_openCheckpoint;
   std::unique_ptr<McpService> m_mcp;
   bool m_pendingApplySceneWorld = false;

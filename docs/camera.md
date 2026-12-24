@@ -20,7 +20,8 @@ engine.camera().follow(player, rig);
 ```
 
 CameraSystem moves the camera after physics and the game's update, so it never trails a frame behind a character. Who
-wins: the free camera (Settings, off by default) switches the rig off, like it does `lookAt` (so does flying the camera by hand while editing, until the game runs again), and a `lookAt` in a frame wins over the
+wins: the free camera (Settings, off by default) switches the rig off, like it does `lookAt` (so does flying the editor's view while editing, until the game runs again: see
+[the editor's view](editor.md#play-and-stop), which leaves the scene's camera alone), and a `lookAt` in a frame wins over the
 rig for that frame (the rig takes over again, from where it should be, when `lookAt` stops). A scene load replaces the
 camera entity: call `follow` again in `onSceneLoaded`, or keep the rig in the scene file.
 

@@ -97,7 +97,7 @@ void EditorUISystem::selectSceneArea(int index) {
   m_selectedSceneArea = index;
 }
 
-bool EditorUISystem::createNewArea(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
+bool EditorUISystem::createNewArea(Engine &engine, SystemManager &systemManager) {
   if (engine.editing().isTesting())
     return false;
   EntityManager &entities = engine.getEntityManager();
@@ -127,7 +127,7 @@ bool EditorUISystem::createNewArea(Engine &engine, SystemManager &systemManager,
   const std::string key = SceneSerializer::sceneKey(relPath);
   const int areaId = entities.openScene(relPath, key);
   entities.setSceneKind(areaId, "area");
-  if (!addSceneArea(engine, systemManager, componentManager, relPath)) {
+  if (!addSceneArea(engine, systemManager, relPath)) {
     entities.closeScene(areaId);
     return false;
   }
@@ -135,8 +135,7 @@ bool EditorUISystem::createNewArea(Engine &engine, SystemManager &systemManager,
   return true;
 }
 
-bool EditorUISystem::addSceneArea(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
-                                  const std::string &scenePath) {
+bool EditorUISystem::addSceneArea(Engine &engine, SystemManager &systemManager, const std::string &scenePath) {
   if (engine.editing().isTesting())
     return false;
   const EntityManager &entities = engine.getEntityManager();
@@ -170,7 +169,7 @@ bool EditorUISystem::addSceneArea(Engine &engine, SystemManager &systemManager, 
   } else {
     glm::vec3 centre(0.0f);
     auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-    if (const Camera *camera = componentManager.tryGet<Camera>(cameraSystem.getActiveCamera()))
+    if (const Camera *camera = cameraSystem.viewCamera())
       centre = camera->position + glm::normalize(camera->front) * 10.0f;
     area.min = centre - glm::vec3(5.0f);
     area.max = centre + glm::vec3(5.0f);
@@ -222,8 +221,7 @@ void EditorUISystem::renderSceneGizmo(Engine &engine, SystemManager &systemManag
     return;
   const EntityManager::Scene *scene = sceneWithId(engine, m_selectedSceneId);
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   if (!camera)
     return;
   // W and E as for an entity (not while a text field has the keyboard, or the camera is being flown)
@@ -328,7 +326,7 @@ void EditorUISystem::renderSceneSection(Engine &engine, SystemManager &systemMan
   ImGui::Text("Areas (%zu)", scene->world.areas.size());
   ImGui::BeginDisabled(testing || !active);
   if (ImGui::Button("+ New Area##sceneSection"))
-    createNewArea(engine, systemManager, componentManager);
+    createNewArea(engine, systemManager);
   ImGui::EndDisabled();
 }
 

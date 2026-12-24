@@ -23,6 +23,7 @@
 #include "foundation/ecs/systemManager.h"
 #include "foundation/profiler.h"
 #include "rendering/viewRect.h"
+#include "systems/app/cameraSystem.h"
 #include "systems/render/materialPreview.h"
 #include <SDL3/SDL.h>
 #include <functional>
@@ -214,6 +215,8 @@ public:
   // Gives every selected light a mode (Light::mode)
   void setSelectedLightModes(ComponentManager &componentManager, LightMode mode);
   void selectOnly(Entity entity);
+  // Frames the editor's view on the entity (F or double-click in Explorer)
+  void focusEntity(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager, Entity entity);
   void selectAndReveal(Entity entity); // the Scene Explorer scrolls to it too
   // What the Explorer's Environment row holds: the active scene's roots that are only a sky or a sun (a Skybox or a
   // directional Light, no Model, no children), in creation order. A group the list makes: nothing is saved for it.
@@ -241,7 +244,7 @@ public:
   // Moves an entity (and its subtree) to another open scene/layer with editor status messages (D5/D6).
   bool moveEntityToScene(Engine &engine, Entity entity, const std::string &targetPath);
   // Creates a new in-memory area under the active scene (written to disk when the parent scene is saved).
-  bool createNewArea(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  bool createNewArea(Engine &engine, SystemManager &systemManager);
   void setStatus(const std::string &message, bool isError = false) { m_status.set(message, isError); }
   const std::string &statusMessage() const { return m_status.text(); }
   // Writes a part's current material to a new file under `folder` (default "materials") and assigns that file to the
@@ -293,6 +296,8 @@ private:
   // framebuffer's pixel density too, so they stay sharp on high density screens.
   static constexpr float kMinUiScale = 0.75f, kMaxUiScale = 2.0f;
   SDL_Window *m_window = nullptr;
+  CameraSystem::ViewSettings m_viewSettings; // CameraSystem's, as kept in imgui.ini
+  bool m_viewSettingsRead = false;           // it was just read from there
   float m_uiScaleUser = 0.0f;
   float m_uiScale = 1.0f; // the one in effect, in window units
   float m_appliedScale = 0.0f;
@@ -375,21 +380,23 @@ private:
   // A selected light over the scene: a dot where it is, and for a directional or spot light an arrow along its world
   // direction (the entity's rotation turns it); a spot light also gets its cone
   void drawLightGizmo(SystemManager &systemManager, ComponentManager &componentManager, Entity entity);
+  // A selected camera that the picture is not seen with: where it is and what it sees
+  void drawCameraGizmo(SystemManager &systemManager, ComponentManager &componentManager, Entity entity);
   // The Joint section of the Properties panel (type, target, anchor, limits, motor, spring)
   void drawJoint(Engine &engine, Entity entity, struct Joint &joint);
   void drawBox(SystemManager &systemManager, ComponentManager &componentManager, Entity entity, unsigned color,
                float thickness);
   // The navigation map's walkable cells and the last path found, over the scene (Settings: Show navigation)
-  void drawNavigation(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  void drawNavigation(Engine &engine, SystemManager &systemManager);
   bool m_showNavigation = false;
   // Each streaming area's box, colored by its state (Settings: Show streaming areas)
-  void drawStreaming(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  void drawStreaming(Engine &engine, SystemManager &systemManager);
   void drawOcclusionBuffer(SystemManager &systemManager);
-  void drawAgents(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  void drawAgents(Engine &engine, SystemManager &systemManager);
   // Each Hitbox's capsule, and the volume its last sweep covered while a swing is active (Settings: Show hitboxes)
   void drawHitboxes(SystemManager &systemManager, ComponentManager &componentManager, Entity only = -1);
   // Listener-to-sound rays and wall hit markers for spatial audio voices (Settings: Show audio occlusion)
-  void drawAudioOcclusion(SystemManager &systemManager, ComponentManager &componentManager);
+  void drawAudioOcclusion(SystemManager &systemManager);
   // Every ReverbZone's sphere, or only the one on `only` (the selection) when it is not -1
   void drawReverbZones(SystemManager &systemManager, ComponentManager &componentManager, Entity only);
   bool m_showAudioOcclusion = false;
@@ -448,8 +455,7 @@ private:
   bool sceneSelected(Engine &engine); // the selected scene is still open (else the selection is dropped)
   void selectEnvironment();
   void selectSceneArea(int index);
-  bool addSceneArea(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
-                    const std::string &scenePath);
+  bool addSceneArea(Engine &engine, SystemManager &systemManager, const std::string &scenePath);
 
   void renderSceneGizmo(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   void renderSceneSection(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
@@ -552,8 +558,6 @@ private:
   bool m_explorerFocused = false; // last frame: Enter renames only there
   char m_renameBuf[128] = "";
   void beginRename(ComponentManager &componentManager, Entity entity);
-  // Frame the active camera on the selected entity (F or double-click in Explorer)
-  void focusEntity(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager, Entity entity);
 
   struct PendingFileCreate {
     enum class Kind { None, Model, Prefab, AttachModel } kind = Kind::None;

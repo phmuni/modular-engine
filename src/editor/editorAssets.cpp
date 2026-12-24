@@ -18,6 +18,7 @@
 #include "foundation/logger.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
+#include "systems/app/cameraSystem.h"
 #include "systems/physics/modelQueries.h"
 #include "systems/render/materialFile.h"
 #include "systems/render/modelExtract.h"
@@ -203,7 +204,7 @@ void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManag
     // On the surface in the middle of the view, else in front of the camera, as Add Entity > Prefab does
     glm::vec3 position(0.0f);
     std::optional<glm::vec3> normal;
-    if (const Camera *camera = engine.activeCamera()) {
+    if (const Camera *camera = engine.getSystemManager().getSystem<CameraSystem>().viewCamera()) {
       position = camera->position + glm::normalize(camera->front) * 5.0f;
       if (const auto hit = engine.physics().raycastModels(camera->position, glm::normalize(camera->front), 100.0f)) {
         position = hit->point;

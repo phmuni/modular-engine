@@ -228,7 +228,7 @@ void EditorUISystem::acceptSceneDrop(Engine &engine, ImVec2 min, ImVec2 max) {
     return;
   if (ImGui::BeginDragDropTargetCustom(ImRect(min, max), ImGui::GetID("##sceneAddDrop"))) {
     if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload(AssetBrowser::kPayload))
-      addSceneArea(engine, engine.getSystemManager(), engine.getComponentManager(),
+      addSceneArea(engine, engine.getSystemManager(),
                    std::string(EngineConfig::ASSETS_PREFIX) + static_cast<const char *>(payload->Data));
     ImGui::EndDragDropTarget();
   }

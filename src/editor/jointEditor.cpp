@@ -45,8 +45,7 @@ void EditorUISystem::renderJointGizmo(Engine &engine, SystemManager &systemManag
   const Entity entity = selectedEntity;
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
   auto &transforms = systemManager.getSystem<TransformSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   if (!camera)
     return;
   const Joint joint = componentManager.get<Joint>(entity); // read now; written below only when a handle moved

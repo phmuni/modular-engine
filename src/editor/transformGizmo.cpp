@@ -207,8 +207,7 @@ void TransformGizmo::drawOn(SystemManager &systemManager, ComponentManager &comp
   if (!transform || componentManager.has<Camera>(m_entity))
     return;
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   if (!camera)
     return;
 
@@ -298,10 +297,10 @@ void TransformGizmo::drawOn(SystemManager &systemManager, ComponentManager &comp
     // on the plane through it facing the camera, keeping its rotation, stopped by other models when Solid is on
     if (!m_align) {
       Transform wanted = *transform;
-      moveGrabFreely(systemManager, componentManager, wanted, m_bodyGrab.point, m_bodyGrab.local, snapping);
+      moveGrabFreely(systemManager, wanted, m_bodyGrab.point, m_bodyGrab.local, snapping);
       apply(systemManager, componentManager, *transform, wanted, true);
     } else if (!alignToSurface(systemManager, componentManager, *transform, snapping, m_bodyGrab.local)) {
-      moveGrabFreely(systemManager, componentManager, *transform, m_bodyGrab.point, m_bodyGrab.local);
+      moveGrabFreely(systemManager, *transform, m_bodyGrab.point, m_bodyGrab.local);
     }
     m_bodyGrab.point = transform->position + rotationOf(*transform) * m_bodyGrab.local;
     return;
@@ -711,8 +710,7 @@ glm::vec3 TransformGizmo::snappedRotation(const glm::quat &dragged) const {
 bool TransformGizmo::alignToSurface(SystemManager &systemManager, ComponentManager &componentManager,
                                     Transform &transform, bool snapped, const glm::vec3 &grab) {
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   const ImGuiIO &io = ImGui::GetIO();
   glm::vec3 boundsMin, boundsMax; // the whole of it: a character selected by its root rests on its feet
   if (!camera || m_view.rect.z <= 0.0f || m_view.rect.w <= 0.0f)
@@ -833,12 +831,10 @@ bool TransformGizmo::alignToSurface(SystemManager &systemManager, ComponentManag
 
 // No surface under the cursor: the grabbed spot goes where the cursor's ray meets the plane facing the camera through
 // where the spot was
-void TransformGizmo::moveGrabFreely(SystemManager &systemManager, ComponentManager &componentManager,
-                                    Transform &transform, const glm::vec3 &point, const glm::vec3 &local,
-                                    bool snapped) {
+void TransformGizmo::moveGrabFreely(SystemManager &systemManager, Transform &transform, const glm::vec3 &point,
+                                    const glm::vec3 &local, bool snapped) {
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   if (!camera || m_view.rect.z <= 0.0f || m_view.rect.w <= 0.0f)
     return;
   const glm::mat4 cameraToWorld = glm::inverse(cameraSystem.getViewMatrix(*camera));

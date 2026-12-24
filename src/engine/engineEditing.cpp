@@ -222,6 +222,7 @@ void EngineEditing::applyPlayModeRequest() {
     m_openCheckpoint.reset();
     m_historyRequest.reset();
     m_playSnapshot = std::make_unique<SceneSnapshot>(captureScene());
+    m_playView = m_engine.m_systemManager.getSystem<CameraSystem>().editorView();
     m_playSlot = m_engine.m_systemManager.getSystem<GameProgress>().slot();
     // Its materials stay alive, and count as used: a game changing one during play changes a copy
     refreshPinnedMaterials();
@@ -263,6 +264,7 @@ void EngineEditing::applyPlayModeRequest() {
     refreshPinnedMaterials();
     LOG_I("[Engine] Stop: %zu entities restored", m_engine.m_entityManager.count());
     m_playMode = PlayMode::Editing;
+    m_engine.m_systemManager.getSystem<CameraSystem>().setEditorView(std::exchange(m_playView, std::nullopt));
     if (m_engine.m_app)
       m_engine.m_app->onPlayStopped(m_engine);
     return;
@@ -335,11 +337,14 @@ void EngineEditing::applyHistoryRequest() {
       m_undoStack.pop_front();
   }
 
-  // The viewport camera stays where it is (flying around is not an edit), unless it is the camera being edited
+  // A camera flown in the running game (the free camera) stays where it is, unless it is the camera being edited:
+  // flying around is not an edit. While editing it is a view apart that flies (CameraSystem::movableView), and the
+  // scene's camera is as edited as the rest.
   auto &cameraSystem = m_engine.m_systemManager.getSystem<CameraSystem>();
   const Entity cameraEntity = cameraSystem.getActiveCamera();
   std::optional<Camera> view;
-  if (cameraEntity != -1 && cameraEntity != m_engine.m_systemManager.getSystem<EditorUISystem>().selectedEntity)
+  if (!isFrozen() && cameraEntity != -1 &&
+      cameraEntity != m_engine.m_systemManager.getSystem<EditorUISystem>().selectedEntity)
     if (const Camera *camera = m_engine.m_componentManager.tryGet<Camera>(cameraEntity))
       view = *camera;
 

@@ -450,14 +450,39 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     toggleCheckbox("Cursor lock", Toggle::CursorLock,
                    "Holds the mouse for looking around (with the free camera on or while editing)");
 
-    Entity cameraEntity = cameraSystem.getActiveCamera();
-    if (auto *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr) {
-      ImGui::SliderFloat("FOV", &camera->fov, 20.0f, 120.0f, "%.0f deg");
-      ImGui::SliderFloat("Move speed", &camera->moveSpeed, 0.5f, 50.0f, "%.1f", ImGuiSliderFlags_Logarithmic);
-      ImGui::SliderFloat("Sensitivity", &camera->mouseSensitivity, 0.1f, 5.0f, "%.2f");
-    } else {
-      ImGui::TextDisabled("No active camera");
+    // How the editor's own view flies and sees: never the scene's camera (Properties > Camera has that one)
+    const Entity cameraEntity = cameraSystem.getActiveCamera();
+    const Camera *active = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+    ImGui::SeparatorText("Editor view");
+    CameraSystem::ViewSettings &view = cameraSystem.viewSettings;
+    const auto slider = [&](const char *label, float &own, float ofActive, float low, float high, const char *format,
+                            ImGuiSliderFlags flags = 0) {
+      float value = own > 0.0f ? own : ofActive;
+      if (!ImGui::SliderFloat(label, &value, low, high, format, flags | ImGuiSliderFlags_AlwaysClamp))
+        return false;
+      own = value;
+      ImGui::MarkIniSettingsDirty();
+      return true;
+    };
+    const Camera defaults;
+    const Camera &from = active ? *active : defaults;
+    if (slider("FOV##view", view.fov, from.fov, 20.0f, 120.0f, "%.0f deg") && engine.editing().isFrozen())
+      cameraSystem.movableView(); // seen at once
+    slider("Move speed##view", view.speed, from.moveSpeed, 0.5f, 50.0f, "%.1f", ImGuiSliderFlags_Logarithmic);
+    slider("Sensitivity##view", view.sensitivity, from.mouseSensitivity, 0.1f, 5.0f, "%.2f");
+    const bool changed = view.fov > 0.0f || view.speed > 0.0f || view.sensitivity > 0.0f;
+    ImGui::BeginDisabled(!changed);
+    if (ImGui::Button("As the game's camera##view")) {
+      view = {};
+      ImGui::MarkIniSettingsDirty();
     }
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+      ImGui::SetTooltip("The editor's view goes back to the FOV, speed and sensitivity of the active camera");
+    if (!active)
+      ImGui::TextDisabled("No active camera");
+    else if (cameraSystem.editorHasOwnView() && ImGui::Button("Look through the game's camera##view"))
+      cameraSystem.lookThrough(cameraEntity);
   }
 
   if (ImGui::CollapsingHeader("Audio")) {

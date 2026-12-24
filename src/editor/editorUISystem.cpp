@@ -127,19 +127,27 @@ void EditorUISystem::registerSettings() {
   handler.ReadLineFn = [](ImGuiContext *, ImGuiSettingsHandler *handler, void *, const char *line) {
     float scale = 0.0f;
     int maximizeOnPlay = 0;
+    CameraSystem::ViewSettings view;
     auto *editor = static_cast<EditorUISystem *>(handler->UserData);
     if (std::sscanf(line, "Scale=%f", &scale) == 1)
       editor->m_uiScaleUser = scale > 0.0f ? std::clamp(scale, kMinUiScale, kMaxUiScale) : 0.0f;
     else if (std::sscanf(line, "MaximizeOnPlay=%d", &maximizeOnPlay) == 1)
       editor->m_maximizeOnPlay = maximizeOnPlay != 0;
-    else if (std::strncmp(line, "Recent=", 7) == 0 && line[7] != '\0' &&
-             editor->m_scenes.recent().size() < sceneFiles::kMaxRecent)
+    else if (std::sscanf(line, "View=%f,%f,%f", &view.fov, &view.speed, &view.sensitivity) == 3) {
+      editor->m_viewSettings = {view.speed > 0.0f ? std::clamp(view.speed, 0.5f, 50.0f) : 0.0f,
+                                view.sensitivity > 0.0f ? std::clamp(view.sensitivity, 0.1f, 5.0f) : 0.0f,
+                                view.fov > 0.0f ? std::clamp(view.fov, 20.0f, 120.0f) : 0.0f};
+      editor->m_viewSettingsRead = true;
+    } else if (std::strncmp(line, "Recent=", 7) == 0 && line[7] != '\0' &&
+               editor->m_scenes.recent().size() < sceneFiles::kMaxRecent)
       editor->m_scenes.recent().emplace_back(line + 7); // written newest first
   };
   handler.WriteAllFn = [](ImGuiContext *, ImGuiSettingsHandler *handler, ImGuiTextBuffer *out) {
     const auto *editor = static_cast<EditorUISystem *>(handler->UserData);
     out->appendf("[%s][UI]\nScale=%.3f\nMaximizeOnPlay=%d\n", handler->TypeName, editor->m_uiScaleUser,
                  editor->m_maximizeOnPlay ? 1 : 0);
+    const CameraSystem::ViewSettings &view = editor->m_viewSettings;
+    out->appendf("View=%.1f,%.2f,%.2f\n", view.fov, view.speed, view.sensitivity);
     for (const std::string &scene : editor->m_scenes.recent())
       out->appendf("Recent=%s\n", scene.c_str());
     out->append("\n");
@@ -402,6 +410,11 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   m_altPicking = playing && io.KeyAlt;
   m_viewForEditor = !playing || io.KeyAlt;
 
+  CameraSystem::ViewSettings &view = systemManager.getSystem<CameraSystem>().viewSettings;
+  if (std::exchange(m_viewSettingsRead, false))
+    view = m_viewSettings;
+  m_viewSettings = view; // for imgui.ini, which is written with no system at hand
+
   handleSceneShortcuts(engine, systemManager);
   handleHistoryShortcuts(engine, systemManager);
   handleEditShortcuts(engine, systemManager, componentManager);
@@ -410,19 +423,19 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   if (panels)
     renderSettingsPanel(engine, entityManager, systemManager, componentManager);
   if (m_showNavigation) {
-    drawNavigation(engine, systemManager, componentManager);
+    drawNavigation(engine, systemManager);
     drawNavLinks(engine, systemManager, componentManager, -1);
   } else if (selectedEntity != -1 && componentManager.has<NavLink>(selectedEntity)) {
     drawNavLinks(engine, systemManager, componentManager, selectedEntity);
   }
   if (m_showAgents)
-    drawAgents(engine, systemManager, componentManager);
+    drawAgents(engine, systemManager);
   if (m_showStreaming)
-    drawStreaming(engine, systemManager, componentManager);
+    drawStreaming(engine, systemManager);
   if (m_showHitboxes)
     drawHitboxes(systemManager, componentManager);
   if (m_showAudioOcclusion) {
-    drawAudioOcclusion(systemManager, componentManager);
+    drawAudioOcclusion(systemManager);
     drawReverbZones(systemManager, componentManager, -1);
   } else if (selectedEntity != -1 && componentManager.has<ReverbZone>(selectedEntity)) {
     drawReverbZones(systemManager, componentManager, selectedEntity);

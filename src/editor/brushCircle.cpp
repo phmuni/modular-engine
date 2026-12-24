@@ -7,10 +7,9 @@
 #include "systems/app/cameraSystem.h"
 #include <glm/gtc/constants.hpp>
 
-std::optional<glm::mat4> viewToClip(SystemManager &systemManager, ComponentManager &componentManager) {
+std::optional<glm::mat4> viewToClip(SystemManager &systemManager) {
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   if (!camera)
     return std::nullopt;
   return cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);

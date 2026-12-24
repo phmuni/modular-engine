@@ -6,6 +6,7 @@
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/systemManager.h"
 #include "systems/app/inputSystem.h"
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -24,9 +25,32 @@ public:
   void updateFrontVector(Camera &cam);
 
   // Where the editor has the camera: the game is frozen for editing (Edit) and the editor is shown. There the camera
-  // flies by the right mouse button held in the view (see InputSystem::isEditorFlying) or the cursor lock, and keeps
-  // where it was flown instead of going back to its CameraRig, until the game runs again (Play, Resume).
+  // flies by the right mouse button held in the view (see InputSystem::isEditorFlying) or the cursor lock. What flies
+  // is a view of the editor's own: the scene's Camera stays where the game has it, and is what is seen again once the
+  // game runs (Play, Resume), or by lookThrough.
   void setEditorNavigation(bool editing, bool editorShown);
+  // The camera the picture is seen with: the editor's own view once it was moved there, else the active one. Null
+  // without either.
+  const Camera *viewCamera() const;
+  // The same for the editor to move: while editing its own view, which starts from where the picture is seen now;
+  // otherwise the active camera's component.
+  Camera *movableView();
+  // Another number is another view, whose earlier frames say nothing about this one
+  Entity viewId() const { return ownView() ? kOwnViewId : m_activeCamera; }
+  bool editorHasOwnView() const { return ownView() != nullptr; }
+  // The editor sees what this camera sees, until it flies away from there
+  void lookThrough(Entity camera);
+  // The other way around: puts a camera where the picture is seen from, looking the same way
+  void alignWithView(Entity camera);
+  // Kept across Play and Stop by EngineEditing; nothing: the active camera's view
+  const std::optional<Camera> &editorView() const { return m_ownView; }
+  void setEditorView(std::optional<Camera> view) { m_ownView = std::move(view); }
+  // How the editor's own view flies and sees, 0 for as the active camera does (the Settings panel, imgui.ini)
+  struct ViewSettings {
+    float speed = 0.0f, sensitivity = 0.0f, fov = 0.0f;
+  };
+  ViewSettings viewSettings;
+
   // Whether the camera can be flown by hand now: in the editor as above, or with the free camera on (Settings)
   bool canNavigate(const StateSystem &state) const;
   // The camera is being flown by hand this frame (locked cursor or right button): the editor keeps its shortcuts quiet
@@ -81,6 +105,10 @@ private:
   bool m_manualPlacement = false;
   bool m_editing = false;
   bool m_editorShown = false;
+  std::optional<Camera> m_ownView; // the editor's, in the world; seen only while editing with the editor shown
+  static constexpr Entity kOwnViewId = -2;
+  const Camera *ownView() const { return m_editing && m_editorShown && m_ownView ? &*m_ownView : nullptr; }
+  void followLens();                 // what the own view takes from the active camera and `viewSettings`
   bool m_editorOverridesRig = false; // flown by hand in the editor: the rig stays off until the game runs again
   bool m_navigating = false;
   float m_flySpeedScale = 1.0f;

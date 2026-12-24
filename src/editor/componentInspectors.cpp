@@ -516,7 +516,18 @@ bool EditorUISystem::renderCameraInspector(Entity entity, SystemManager &systemM
   ImGui::SameLine();
   ImGui::Checkbox("Relative to Transform##ce", &cam.isRelative);
   ImGui::DragFloat3("Position##ce", &cam.position.x, 0.1f);
-  ImGui::DragFloat("FOV##ce", &cam.fov, 0.5f, 30.0f, 120.0f);
+  // The editor sees through a view of its own once it is flown (CameraSystem::movableView)
+  if (ImGui::Button("Align with view##ce"))
+    camSys.alignWithView(entity);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Puts this camera where the editor sees from now, looking the same way.\n"
+                      "A Camera Rig that follows something places it again when the game runs.");
+  ImGui::SameLine();
+  if (ImGui::Button("Look through##ce"))
+    camSys.lookThrough(entity);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("The editor sees what this camera sees, until it flies away from there");
+  ImGui::DragFloat("FOV##ce", &cam.fov, 0.5f, 20.0f, 120.0f);
   ImGui::DragFloat("View distance##ce", &cam.viewDistance, 1.0f, 1.0f, 20000.0f, "%.0f");
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("How far the camera sees; nothing further is drawn");
@@ -524,7 +535,10 @@ bool EditorUISystem::renderCameraInspector(Entity entity, SystemManager &systemM
                    ImGuiSliderFlags_AlwaysClamp);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("How far the sun's shadows go: farther is less sharp up close");
-  ImGui::DragFloat("Move Speed##ce", &cam.moveSpeed, 0.1f, 0.5f, 20.0f);
+  ImGui::DragFloat("Move speed##ce", &cam.moveSpeed, 0.1f, 0.5f, 50.0f);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Of the free camera, when the game is flown through (Settings > Camera).\n"
+                      "The editor's own is in Settings > Camera > Editor view.");
   ImGui::DragFloat("Sensitivity##ce", &cam.mouseSensitivity, 0.05f, 0.1f, 5.0f);
   ImGui::DragFloat("Yaw##ce", &cam.yaw, 0.5f);
   ImGui::DragFloat("Pitch##ce", &cam.pitch, 0.5f, -89.0f, 89.0f);

@@ -152,7 +152,7 @@ void ScatterTool::update(Engine &engine, SystemManager &systemManager, Component
   const bool erase = io.KeyShift;
   const ImU32 color = erase ? IM_COL32(255, 90, 80, 230) : IM_COL32(110, 230, 120, 230);
   const float radius = m_options.settings.radius;
-  const std::optional<glm::mat4> toClip = viewToClip(systemManager, componentManager);
+  const std::optional<glm::mat4> toClip = viewToClip(systemManager);
   drawBrushCircle(
       view, toClip,
       [&](float angle) { return hit->point + radius * glm::vec3(std::cos(angle), 0.0f, std::sin(angle)); }, color);

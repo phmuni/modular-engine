@@ -23,8 +23,7 @@ bool EditorUISystem::navLinkEditActive(Engine &engine, ComponentManager &compone
 
 void EditorUISystem::renderNavLinkGizmo(SystemManager &systemManager, ComponentManager &componentManager) {
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   if (!camera)
     return;
   Transform &transform = componentManager.get<Transform>(selectedEntity);
@@ -51,8 +50,7 @@ void EditorUISystem::renderNavLinkGizmo(SystemManager &systemManager, ComponentM
 void EditorUISystem::drawNavLinks(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
                                   Entity only) {
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   if (!camera)
     return;
   const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);

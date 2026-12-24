@@ -68,8 +68,7 @@ void EditorUISystem::renderWorldAreaGizmo(Engine &engine, SystemManager &systemM
   if (sa.load != AreaLoadMode::Distance && !sa.hasBounds)
     return;
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
-  const Entity cameraEntity = cameraSystem.getActiveCamera();
-  const Camera *camera = cameraEntity != -1 ? componentManager.tryGet<Camera>(cameraEntity) : nullptr;
+  const Camera *camera = cameraSystem.viewCamera();
   if (!camera)
     return;
   const glm::mat4 view = cameraSystem.getViewMatrix(*camera);
