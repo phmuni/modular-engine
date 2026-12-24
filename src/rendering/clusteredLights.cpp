@@ -8,6 +8,8 @@
 #include <utility>
 
 namespace {
+// Not in the function that uses them: MSVC does not take a local constant as an array's size in a generic lambda
+constexpr uint32_t kTiles = EngineConfig::CLUSTER_GRID_X * EngineConfig::CLUSTER_GRID_Y, kNone = ~0u;
 constexpr int kClusterCount =
     EngineConfig::CLUSTER_GRID_X * EngineConfig::CLUSTER_GRID_Y * EngineConfig::CLUSTER_GRID_Z;
 static_assert(EngineConfig::MAX_CLUSTERED_LIGHTS <= shaders::kLampHasShadow); // the bits below are a lamp's number
@@ -194,7 +196,6 @@ void ClusteredLights::build(const glm::mat4 &view, const glm::mat4 &projection, 
 }
 
 ClusteredLights::Tiles ClusteredLights::tiles(const std::vector<shaders::LightData> &lights) {
-  constexpr uint32_t kTiles = EngineConfig::CLUSTER_GRID_X * EngineConfig::CLUSTER_GRID_Y, kNone = ~0u;
   glm::uvec2 grid[kTiles] = {};
   // The runs come a light at a time, so one that is in a tile already was the last to be put there
   const auto forEach = [&](auto &&visit) {
