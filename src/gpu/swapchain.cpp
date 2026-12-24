@@ -216,7 +216,7 @@ glm::ivec2 screenSize() {
 
 Texture screen() {
   Context &c = context();
-  if (c.surface && c.presenting && !c.imageAcquired) {
+  if (c.surface && c.presenting && !c.imageAcquired && failure() == Failure::None) {
     const glm::ivec2 size = windowSize();
     if (size != glm::ivec2(static_cast<int>(c.screenExtent.width), static_cast<int>(c.screenExtent.height)))
       c.swapchainOutdated = true;
@@ -237,8 +237,10 @@ void endFrame() {
     toShow.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
     recordBarriers(c.commands, {toShow});
   }
-  submit(present);
-  if (present) {
+  const bool sent = submit(present);
+  if (present && !sent) {
+    c.imageAcquired = false; // nothing was drawn into it, and nothing will be
+  } else if (present) {
     VkPresentInfoKHR info{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
     info.waitSemaphoreCount = 1;
     info.pWaitSemaphores = &c.rendered[c.imageIndex];

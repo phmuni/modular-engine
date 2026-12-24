@@ -50,6 +50,14 @@ const std::string &startError();
 void shutdown();
 bool running();
 
+// Why the GPU cannot go on: it stopped answering, or there is no memory left to draw a frame with. From then on nothing
+// is sent to it: every call still returns, so that the frame can be ended, and then the program should end too.
+enum class Failure { None, Lost, OutOfMemory };
+Failure failure();
+const char *describe(Failure failure); // for whoever is at the computer
+// For the tests: from now on the GPU behaves as if it had failed so
+void simulateFailure(Failure failure);
+
 // The Vulkan library the windows must be made for (SDL_Vulkan_LoadLibrary); null: the system's own
 const char *libraryPath();
 
@@ -118,6 +126,7 @@ void destroy(Buffer &buffer);
 void upload(Buffer buffer, const void *data, size_t bytes, size_t offset = 0);
 uint64_t address(Buffer buffer);
 std::vector<uint8_t> read(Buffer buffer, size_t bytes, size_t offset = 0); // waits for the GPU
+// Always gives memory to write into: when the GPU has none left, failure() says so and the frame is not drawn
 Slice allocate(size_t bytes, size_t alignment = 16);
 template <typename T> Slice allocate(const T *items, size_t count) {
   static_assert(std::is_trivially_copyable_v<T>);

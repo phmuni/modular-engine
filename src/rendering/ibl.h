@@ -86,6 +86,8 @@ public:
   double lastGpuMs() const { return m_gpuMs; }
 
 private:
+  static DecodedImage decodeFile(const std::string &imagePath, int maxSize);
+
   std::string m_image; // what the maps show
   bool m_gamma = true;
   bool m_failed = false; // the image could not be read: do not try again until it changes

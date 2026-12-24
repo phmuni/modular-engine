@@ -4,10 +4,12 @@
 #include "rendering/resources/material.h"
 #include "foundation/config.h"
 #include "foundation/fileCache.h"
+#include "foundation/guarded.h"
 #include "foundation/logger.h"
 #include "gpu/gpu.h"
 #include "rendering/resources/textureProcessing.h"
 #include "rendering/resources/textureUploader.h"
+#include <memory>
 #include <stb_image/stb_image.h>
 
 static const std::vector<std::string> kSupportedExtensions = {".png", ".jpg", ".jpeg", ".bmp", ".tga"};
@@ -116,7 +118,8 @@ DecodedImage decodeFile(const std::string &foundPath, TextureKind kind) {
     wanted = 3;
 
   int channels = 0;
-  unsigned char *data = stbi_load(foundPath.c_str(), &width, &height, &channels, wanted);
+  const std::unique_ptr<stbi_uc, void (*)(void *)> data(
+      stbi_load(foundPath.c_str(), &width, &height, &channels, wanted), stbi_image_free);
   if (!data) {
     LOG_E("[Material] Failed to load %s: %s", foundPath.c_str(), stbi_failure_reason());
     return image;
@@ -125,13 +128,18 @@ DecodedImage decodeFile(const std::string &foundPath, TextureKind kind) {
   image.width = width;
   image.height = height;
   image.channels = wanted;
-  image.pixels.assign(data, data + static_cast<size_t>(width) * height * wanted);
-  stbi_image_free(data);
+  image.pixels.assign(data.get(), data.get() + static_cast<size_t>(width) * height * wanted);
   return image;
 }
 } // namespace
 
 DecodedImage Material::decodeTexture(const std::filesystem::path &path, TextureKind kind) {
+  DecodedImage missing;
+  missing.kind = kind;
+  return Guarded::read("the texture " + path.string(), [&] { return decodeTextureFile(path, kind); }, missing);
+}
+
+DecodedImage Material::decodeTextureFile(const std::filesystem::path &path, TextureKind kind) {
   std::string normalized = PathUtils::normalizeSeparators(path.string());
   std::string foundPath = findTextureFile(normalized);
   if (foundPath.empty()) {

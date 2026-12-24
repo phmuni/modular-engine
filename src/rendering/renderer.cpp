@@ -136,6 +136,10 @@ std::vector<uint8_t> Renderer::readScreen(int &width, int &height) {
 bool Renderer::saveScreenshot(const std::string &path) {
   int width = 0, height = 0;
   std::vector<uint8_t> pixels = readScreen(width, height);
+  if (pixels.empty()) {
+    LOG_E("[Renderer] No memory to read the screen back for %s", path.c_str());
+    return false;
+  }
   SDL_Surface *surface = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_RGBA32, pixels.data(), width * 4);
   if (!surface) {
     LOG_E("[Renderer] Failed to create screenshot surface: %s", SDL_GetError());

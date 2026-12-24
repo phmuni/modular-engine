@@ -17,6 +17,7 @@
 #include <future>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <memory>
 #include <stb_image/stb_image.h>
 #include <tiny_gltf_loader/tiny_gltf_v3.h>
 
@@ -292,16 +293,16 @@ DecodedImage decodeImage(const tg3_model &model, const tg3_image &image) {
 
   stbi_set_flip_vertically_on_load_thread(1);
   int width = 0, height = 0, channels = 0;
-  stbi_uc *pixels =
-      stbi_load_from_memory(encoded.data(), static_cast<int>(encoded.size()), &width, &height, &channels, 0);
+  const std::unique_ptr<stbi_uc, void (*)(void *)> pixels(
+      stbi_load_from_memory(encoded.data(), static_cast<int>(encoded.size()), &width, &height, &channels, 0),
+      stbi_image_free);
   if (!pixels)
     return decoded;
 
   decoded.width = width;
   decoded.height = height;
   decoded.channels = channels;
-  decoded.pixels.assign(pixels, pixels + static_cast<size_t>(width) * height * channels);
-  stbi_image_free(pixels);
+  decoded.pixels.assign(pixels.get(), pixels.get() + static_cast<size_t>(width) * height * channels);
   return decoded;
 }
 

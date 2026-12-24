@@ -2,6 +2,7 @@
 // ibl.h).
 
 #include "rendering/ibl.h"
+#include "foundation/guarded.h"
 #include "foundation/logger.h"
 #include "rendering/fullscreen.h"
 #include "rendering/hdrReader.h"
@@ -12,6 +13,7 @@
 #include <cmath>
 #include <cstring>
 #include <glm/gtc/packing.hpp>
+#include <memory>
 #include <stb_image/stb_image.h>
 
 namespace {
@@ -109,6 +111,12 @@ void Ibl::update(const std::string &imagePath, bool gammaCorrect) {
 }
 
 Ibl::DecodedImage Ibl::decode(const std::string &imagePath, int maxSize) {
+  DecodedImage failed;
+  failed.error = "it could not be read";
+  return Guarded::read("the sky " + imagePath, [&] { return decodeFile(imagePath, maxSize); }, failed);
+}
+
+Ibl::DecodedImage Ibl::decodeFile(const std::string &imagePath, int maxSize) {
   DecodedImage out;
   const auto start = Clock::now();
   stbi_set_flip_vertically_on_load_thread(1); // bottom row first, like the other textures
@@ -131,12 +139,12 @@ Ibl::DecodedImage Ibl::decode(const std::string &imagePath, int maxSize) {
   int fullWidth = 0, fullHeight = 0;
   const auto takeFitting = [&](auto *pixels, int perPixel) {
     using Value = std::remove_pointer_t<decltype(pixels)>;
+    const std::unique_ptr<Value, void (*)(void *)> freed(pixels, stbi_image_free);
     fullWidth = out.width;
     fullHeight = out.height;
     std::vector<Value> fitting = TextureProcessing::shrunkToFit(pixels, out.width, out.height, perPixel, maxSize);
     if (fitting.empty())
       fitting.assign(pixels, pixels + static_cast<size_t>(out.width) * out.height * perPixel);
-    stbi_image_free(pixels);
     return fitting;
   };
   if (out.hdr) {

@@ -162,6 +162,55 @@ int main(int argc, char **argv) {
     std::filesystem::remove(pipelines);
     ++failed;
   }
+  // The GPU fails in the middle of a frame: every call still returns, nothing waits for good, and it can start again
+  for (const gpu::Failure failure : {gpu::Failure::Lost, gpu::Failure::OutOfMemory}) {
+    g_failures = 0;
+    const int before = failed;
+    if (!gpu::start(options)) {
+      std::printf("FAIL the start before '%s': %s\n", gpu::describe(failure), gpu::startError().c_str());
+      ++failed;
+      continue;
+    }
+    if (gpu::failure() != gpu::Failure::None)
+      fail("failure", __LINE__, "a new start remembers the last failure");
+    gpu::Texture texture = target(16, 16);
+    gpu::Buffer buffer = gpu::createBuffer(64);
+    gpu::endFrame(); // one the GPU does
+    gpu::beginPass({{{gpu::screen()}}, {}, "the last"});
+    gpu::endPass();
+    gpu::simulateFailure(failure);
+    std::vector<uint8_t> bytes(6 * 1024 * 1024, 7);
+    if (failure == gpu::Failure::OutOfMemory) { // an upload there is no memory for is only left out
+      gpu::Buffer large = gpu::createBuffer(bytes.size());
+      gpu::upload(large, bytes.data(), bytes.size());
+      gpu::destroy(large);
+      if (gpu::failure() != gpu::Failure::None)
+        fail("failure", __LINE__, "an upload without memory is taken for the end");
+    }
+    for (int i = 0; i < 4; ++i) {
+      const gpu::Slice small = gpu::allocate(1000, 256), large = gpu::allocate(bytes.size());
+      if (!small.data || !large.data || reinterpret_cast<uintptr_t>(small.data) % 16 != 0)
+        fail("failure", __LINE__, "no memory to write into");
+      else
+        std::memcpy(large.data, bytes.data(), bytes.size());
+      gpu::upload(buffer, bytes.data(), 64);
+      gpu::beginPass({{{texture}}, {}, "after it"});
+      gpu::endPass();
+      if (!gpu::read(texture).empty())
+        fail("failure", __LINE__, "something was read back from work that was not done");
+      gpu::beginPass({{{gpu::screen()}}, {}, "after it"});
+      gpu::endPass();
+      gpu::endFrame();
+    }
+    if (gpu::failure() != failure)
+      fail("failure", __LINE__, "failure() does not say what happened");
+    gpu::destroy(texture);
+    gpu::shutdown();
+    if (gpu::validationMessages() != 0)
+      fail("failure", __LINE__, "validation messages (see the log)");
+    failed += g_failures ? 1 : 0;
+    std::printf("%s ending after: %s\n", failed == before ? "PASS" : "FAIL", gpu::describe(failure));
+  }
   if (window()) {
     SDL_DestroyWindow(window());
     SDL_Quit();

@@ -1,6 +1,7 @@
 // Engine: scenes, prefabs, the sky, fog and ambient light, play mode, undo and redo.
 
 #include "engine/engine.h"
+#include "foundation/guarded.h"
 
 #include "components/camera.h"
 #include "components/saveId.h"
@@ -152,7 +153,8 @@ void Engine::queueScene(PendingScene request) {
     request.read = std::make_shared<SceneRead>();
     request.read->future = std::async(
         std::launch::async, [serializer = &getSceneSerializer(), path = request.path, needs = &request.read->needs] {
-          auto scene = serializer->read(path);
+          auto scene = Guarded::read(
+              "the scene " + path, [&] { return serializer->read(path); }, std::optional<SceneSerializer::json>());
           if (scene) {
             try {
               *needs = SceneSerializer::needsOf(*scene);

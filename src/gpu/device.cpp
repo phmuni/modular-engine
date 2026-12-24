@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
+#include <stdexcept>
 
 namespace gpu {
 
@@ -17,6 +18,7 @@ namespace {
 
 std::string g_startError;
 std::atomic<int> g_validationMessages{0};
+std::atomic<Failure> g_failure{Failure::None}; // pipelines are made on other threads
 SDL_SharedObject *g_library = nullptr;
 
 bool fail(const std::string &reason) {
@@ -373,7 +375,10 @@ VkCommandBuffer nextCommandBuffer() {
     info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
     info.commandBufferCount = 1;
     VkCommandBuffer commands = VK_NULL_HANDLE;
-    check(vkAllocateCommandBuffers(c.device, &info, &commands), "vkAllocateCommandBuffers");
+    if (!check(vkAllocateCommandBuffers(c.device, &info, &commands), "vkAllocateCommandBuffers")) {
+      setFailure(Failure::OutOfMemory);
+      throw std::runtime_error(describe(failure())); // there is nothing to record into
+    }
     frame.commandBuffers.push_back(commands);
   }
   VkCommandBuffer commands = frame.commandBuffers[frame.used++];
@@ -454,12 +459,19 @@ bool createFrames() {
 bool check(VkResult result, const char *what) {
   if (result >= VK_SUCCESS)
     return true;
+  if (result == VK_ERROR_DEVICE_LOST)
+    setFailure(Failure::Lost);
   LOG_E("[GPU] %s failed (%s)", what,
         result == VK_ERROR_DEVICE_LOST            ? "the GPU stopped answering"
         : result == VK_ERROR_OUT_OF_DEVICE_MEMORY ? "out of the GPU's memory"
         : result == VK_ERROR_OUT_OF_HOST_MEMORY   ? "out of memory"
                                                   : ("VkResult " + std::to_string(result)).c_str());
   return false;
+}
+
+void setFailure(Failure failure) {
+  Failure none = Failure::None;
+  g_failure.compare_exchange_strong(none, failure);
 }
 
 void setName(VkObjectType type, uint64_t handle, const std::string &name) {
@@ -493,6 +505,7 @@ bool outsidePass(const char *what) {
 
 void waitFor(uint64_t work) {
   Context &c = context();
+  work = std::min(work, c.submitted); // (what a failure kept from being sent is never done)
   if (work == 0)
     return;
   VkSemaphoreWaitInfo info{VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO};
@@ -502,10 +515,13 @@ void waitFor(uint64_t work) {
   check(vkWaitSemaphores(c.device, &info, UINT64_MAX), "vkWaitSemaphores");
 }
 
-void submit(bool present) {
+bool submit(bool present) {
   Context &c = context();
-  check(vkEndCommandBuffer(c.early), "vkEndCommandBuffer");
-  check(vkEndCommandBuffer(c.commands), "vkEndCommandBuffer");
+  const bool early = check(vkEndCommandBuffer(c.early), "vkEndCommandBuffer");
+  if (!check(vkEndCommandBuffer(c.commands), "vkEndCommandBuffer") || !early)
+    setFailure(Failure::OutOfMemory); // the only other reason there is
+  if (failure() != Failure::None)
+    return false;
 
   std::array<VkCommandBufferSubmitInfo, 2> commands{};
   commands[0].sType = commands[1].sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO;
@@ -517,7 +533,7 @@ void submit(bool present) {
   std::array<VkSemaphoreSubmitInfo, 2> signals{};
   signals[0].sType = signals[1].sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
   signals[0].semaphore = c.done;
-  signals[0].value = ++c.submitted;
+  signals[0].value = c.submitted + 1;
   signals[0].stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
   if (present) {
     signals[1].semaphore = c.rendered[c.imageIndex];
@@ -530,9 +546,15 @@ void submit(bool present) {
   info.pWaitSemaphoreInfos = &wait;
   info.signalSemaphoreInfoCount = present ? 2 : 1;
   info.pSignalSemaphoreInfos = signals.data();
-  check(vkQueueSubmit2(c.queue, 1, &info, VK_NULL_HANDLE), "vkQueueSubmit2");
+  const VkResult sent =
+      c.simulated == Failure::Lost ? VK_ERROR_DEVICE_LOST : vkQueueSubmit2(c.queue, 1, &info, VK_NULL_HANDLE);
+  if (!check(sent, "vkQueueSubmit2")) {
+    setFailure(Failure::OutOfMemory); // unless it is lost: what waits for this work would wait for good
+    return false;
+  }
   c.waitsForImage = false;
-  c.frame().work = c.submitted;
+  c.frame().work = ++c.submitted;
+  return true;
 }
 
 // --- The public functions ---
@@ -541,6 +563,24 @@ const char *libraryPath() { return carriedLibrary().empty() ? nullptr : carriedL
 
 bool running() { return g_context != nullptr; }
 const std::string &startError() { return g_startError; }
+
+Failure failure() { return g_failure; }
+
+const char *describe(Failure failure) {
+  switch (failure) {
+  case Failure::Lost:
+    return "The graphics card stopped answering. Its driver may have been updated or restarted, or a frame was too "
+           "much for it";
+  case Failure::OutOfMemory:
+    return "There is no memory left to draw with. Closing other programs or lowering the graphics settings may help";
+  case Failure::None:
+    break;
+  }
+  return "";
+}
+
+void simulateFailure(Failure failure) { context().simulated = failure; }
+
 const Limits &limits() { return context().limits; }
 
 int samplesFor(int wanted, int counts) {
@@ -562,6 +602,7 @@ bool start(const StartOptions &options) {
     return true;
   g_startError.clear();
   g_validationMessages = 0;
+  g_failure = Failure::None;
   if (!loadLibrary())
     return fail("Vulkan is not installed on this computer: install or update the graphics driver");
   g_context = new Context;
@@ -633,7 +674,7 @@ uint64_t recorded() { return context().submitted + 1; }
 bool isDone(uint64_t work) {
   Context &c = context();
   uint64_t value = 0;
-  return vkGetSemaphoreCounterValue(c.device, c.done, &value) == VK_SUCCESS && value >= work;
+  return check(vkGetSemaphoreCounterValue(c.device, c.done, &value), "vkGetSemaphoreCounterValue") && value >= work;
 }
 
 // --- Timing and captures ---

@@ -129,6 +129,8 @@ public:
   std::map<std::string, ShaderParam> &shaderParams() { return m_shaderParams; }
 
 private:
+  static DecodedImage decodeTextureFile(const std::filesystem::path &path, TextureKind kind);
+
   gpu::Texture m_diffuse;
   gpu::Texture m_metallicRoughness; // G = roughness, B = metallic (glTF)
   gpu::Texture m_occlusion;         // R = ambient occlusion (glTF; an ORM texture can be both)

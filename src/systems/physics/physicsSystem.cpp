@@ -1,6 +1,7 @@
 // Jolt-backed physics: bodies and characters kept in step with the ECS.
 
 #include "systems/physics/physicsSystem.h"
+#include "foundation/guarded.h"
 
 #include "components/characterController.h"
 #include "components/joint.h"
@@ -2127,10 +2128,15 @@ std::unique_ptr<PhysicsSystem::PreparedShapes> PhysicsSystem::prepareShapes(cons
     prepared->m_threads.push_back(std::async(std::launch::async, [work = prepared->m_work] {
       for (size_t each = work->next++; each < work->items.size() && !work->cancelled; each = work->next++) {
         PreparedShapes::Work::Item &item = work->items[each];
-        const auto result =
-            buildModelShape(item.key.shape, item.geometry->vertices, item.geometry->indices, item.key.scale);
-        if (!result.HasError())
-          item.shape = result.Get();
+        // One that fails is built where it is used, like those nobody prepared
+        item.shape = Guarded::read(
+            "a model's shape",
+            [&] {
+              const auto result =
+                  buildModelShape(item.key.shape, item.geometry->vertices, item.geometry->indices, item.key.scale);
+              return result.HasError() ? JPH::ShapeRefC() : JPH::ShapeRefC(result.Get());
+            },
+            JPH::ShapeRefC());
       }
     }));
   return prepared;

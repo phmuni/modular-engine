@@ -7,6 +7,7 @@
 #include <array>
 #include <deque>
 #include <functional>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vk_mem_alloc.h>
@@ -89,7 +90,8 @@ struct Frame {
   uint64_t work = 0; // the number of its last submission
   std::vector<Buffer> blocks;
   size_t block = 0, blockUsed = 0;
-  std::vector<Buffer> largeBlocks; // destroyed when the frame is done
+  std::vector<Buffer> largeBlocks;                  // destroyed when the frame is done
+  std::vector<std::unique_ptr<uint8_t[]>> standIns; // what allocate() gives once the GPU has no memory: goes nowhere
   // Its own copy of the texture table: a place is never written while the GPU may be reading it
   VkDescriptorSet table = VK_NULL_HANDLE;
   std::unordered_map<uint32_t, TableWrite> tableWrites; // to make when its turn comes: the last one of each place
@@ -153,6 +155,7 @@ struct Context {
   bool swapchainOutdated = false;
   bool vsync = true;
   bool presenting = true;
+  Failure simulated = Failure::None; // see simulateFailure()
   glm::ivec2 offscreenSize{1, 1};
   Texture offscreen; // in place of the window's image
 
@@ -163,6 +166,7 @@ inline Context &context() { return *g_context; }
 
 // Logs what failed; true when nothing did
 bool check(VkResult result, const char *what);
+void setFailure(Failure failure); // the first one stays
 void setName(VkObjectType type, uint64_t handle, const std::string &name);
 // `action` runs when the GPU is done with everything recorded so far
 void whenDone(std::function<void()> action);
@@ -171,9 +175,12 @@ void runDeletions(bool all = false);
 bool outsidePass(const char *what);
 
 // device.cpp
-void submit(bool present);
+bool submit(bool present); // false when it was not sent: the GPU has failed
 void nextFrame();
 void waitFor(uint64_t work);
+
+// memory.cpp
+Slice allocateIfAny(size_t bytes, size_t alignment = 16); // allocate(), but none when there is no memory
 
 // textures.cpp
 bool startTextures();

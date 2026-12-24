@@ -3,6 +3,7 @@
 #include "foundation/logger.h"
 #include "gpu/context.h"
 #include <algorithm>
+#include <memory>
 
 namespace gpu {
 namespace {
@@ -56,6 +57,38 @@ void destroyNow(uint32_t id) {
   }
 }
 
+void destroyLargeBlocks(Frame &frame) {
+  for (Buffer block : frame.largeBlocks)
+    destroyNow(block.id);
+  frame.largeBlocks.clear();
+}
+
+Buffer createBlock(size_t bytes, const char *name) {
+  Context &c = context();
+  const auto create = [&] {
+    return Buffer{c.simulated == Failure::OutOfMemory ? 0 : createEntry(bytes, Use::FrameBlock, name)};
+  };
+  if (const Buffer block = create())
+    return block;
+  // Once more, with what waits for the GPU to be done with it let go of
+  waitFor(c.submitted);
+  runDeletions();
+  for (Frame &frame : c.frames)
+    if (&frame != &c.frame())
+      destroyLargeBlocks(frame);
+  return create();
+}
+
+// The GPU has no memory for it: the frame will not be drawn, but whoever asked writes into something
+Slice standIn(size_t bytes, size_t alignment) {
+  setFailure(Failure::OutOfMemory);
+  size_t space = bytes + alignment;
+  void *data = context().frame().standIns.emplace_back(new uint8_t[space]).get();
+  Slice slice;
+  slice.data = std::align(alignment, bytes, data, space);
+  return slice;
+}
+
 } // namespace
 
 void stopMemory() {
@@ -64,9 +97,8 @@ void stopMemory() {
 }
 
 void recycleMemory(Frame &frame) {
-  for (Buffer block : frame.largeBlocks)
-    destroyNow(block.id);
-  frame.largeBlocks.clear();
+  destroyLargeBlocks(frame);
+  frame.standIns.clear();
   frame.block = 0;
   frame.blockUsed = 0;
 }
@@ -133,8 +165,8 @@ void upload(Buffer buffer, const void *data, size_t bytes, size_t offset) {
           entry->size);
     return;
   }
-  const Slice staging = allocate(bytes);
-  if (!staging.data)
+  const Slice staging = allocateIfAny(bytes);
+  if (!staging.buffer)
     return;
   std::memcpy(staging.data, data, bytes);
   VkMemoryBarrier2 around{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
@@ -179,7 +211,8 @@ std::vector<uint8_t> finishReading(Reading &reading) {
   if (entry) {
     if (!isDone(reading.work))
       finish();
-    bytes.assign(entry->data, entry->data + reading.bytes);
+    if (failure() == Failure::None) // else it was never copied there
+      bytes.assign(entry->data, entry->data + reading.bytes);
     if (reading.blueFirst)
       for (size_t i = 0; i + 3 < bytes.size(); i += 4)
         std::swap(bytes[i], bytes[i + 2]);
@@ -189,7 +222,7 @@ std::vector<uint8_t> finishReading(Reading &reading) {
   return bytes;
 }
 
-Slice allocate(size_t bytes, size_t alignment) {
+Slice allocateIfAny(size_t bytes, size_t alignment) {
   Context &c = context();
   Frame &frame = c.frame();
   const auto sliceOf = [&](Buffer block, size_t offset) {
@@ -197,7 +230,7 @@ Slice allocate(size_t bytes, size_t alignment) {
     return Slice{entry.data + offset, entry.address + offset, block, offset};
   };
   if (bytes > kBlockSize) {
-    const Buffer block{createEntry(bytes, Use::FrameBlock, "frame memory (large)")};
+    const Buffer block = createBlock(bytes, "frame memory (large)");
     if (!block)
       return {};
     frame.largeBlocks.push_back(block);
@@ -213,7 +246,7 @@ Slice allocate(size_t bytes, size_t alignment) {
     offset = 0;
   }
   if (frame.block == frame.blocks.size()) {
-    const Buffer block{createEntry(kBlockSize, Use::FrameBlock, "frame memory")};
+    const Buffer block = createBlock(kBlockSize, "frame memory");
     if (!block)
       return {};
     frame.blocks.push_back(block);
@@ -221,6 +254,11 @@ Slice allocate(size_t bytes, size_t alignment) {
   }
   frame.blockUsed = offset + bytes;
   return sliceOf(frame.blocks[frame.block], offset);
+}
+
+Slice allocate(size_t bytes, size_t alignment) {
+  const Slice slice = allocateIfAny(bytes, alignment);
+  return slice.data ? slice : standIn(bytes, alignment);
 }
 
 } // namespace gpu

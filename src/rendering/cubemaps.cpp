@@ -1,6 +1,7 @@
 // Cubemaps at run time: the baked files, their cube maps and the choice of them (see cubemaps.h).
 
 #include "rendering/cubemaps.h"
+#include "foundation/guarded.h"
 
 #include "components/hidden.h"
 #include "components/transform.h"
@@ -129,8 +130,17 @@ ProbeFileResult readProbeFile(const std::string &path, ProbeData &data, std::str
 
 Cubemaps::FileRead Cubemaps::readFile(const std::string &path) {
   const auto start = std::chrono::steady_clock::now();
-  FileRead read;
-  read.result = readProbeFile(path, read.data, read.why);
+  FileRead failed;
+  failed.result = ProbeFileResult::Invalid;
+  failed.why = "it could not be read";
+  FileRead read = Guarded::read(
+      "the baked probe " + path,
+      [&] {
+        FileRead file;
+        file.result = readProbeFile(path, file.data, file.why);
+        return file;
+      },
+      failed);
   read.ms = millisecondsSince(start);
   return read;
 }

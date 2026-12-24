@@ -3,6 +3,7 @@
 #include "components/lightPlacement.h"
 #include "components/model.h"
 #include "foundation/config.h"
+#include "foundation/guarded.h"
 #include "foundation/logger.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/transformSystem.h"
@@ -462,9 +463,16 @@ int Lightmaps::textureCount() const {
 // ---- Files read ahead ----
 
 Lightmaps::FileRead Lightmaps::readFile(const std::string &path) {
-  FileRead file;
-  file.ok = readLightmapFile(EngineConfig::resolveAsset(path), file.data, file.why);
-  return file;
+  FileRead failed;
+  failed.why = "it could not be read";
+  return Guarded::read(
+      "the lightmap " + path,
+      [&] {
+        FileRead file;
+        file.ok = readLightmapFile(EngineConfig::resolveAsset(path), file.data, file.why);
+        return file;
+      },
+      failed);
 }
 
 void Lightmaps::preload(const std::string &path) {

@@ -3,6 +3,7 @@
 
 #include "components/camera.h"
 #include "components/characterController.h"
+#include "components/cubemap.h"
 #include "components/light.h"
 #include "components/lightPlacement.h"
 #include "components/model.h"
@@ -17,8 +18,10 @@
 #include "engine/playerSettings.h"
 #include "foundation/config.h"
 #include "foundation/fileCache.h"
+#include "foundation/guarded.h"
 #include "foundation/jsonFile.h"
 #include "foundation/logger.h"
+#include "gpu/gpu.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/textureUploader.h"
 #include "systems/app/cameraSystem.h"
@@ -648,6 +651,75 @@ TEST_CASE(nav_nearest_with_a_huge_radius_or_a_nan_point_answers_at_once) {
   CHECK(!nan.has_value());
   CHECK(!outside.has_value());
   CHECK(!beyond.has_value());
+}
+
+// The engine stops with a message, as on any error, instead of drawing on, waiting for good or crashing
+TEST_CASE(gpu_that_stops_answering_ends_the_game) {
+  engine.create("Box", Desc("box"));
+  testing::context().expectsEnd = true;
+  const GameEntity probe = engine.create("Probe", Desc().at(0, 1, 0));
+  engine.getComponentManager().addInPlace<Cubemap>(probe.id()).resolution = 64;
+  steps.step(3, [&engine, probe] {
+    auto &render = engine.getSystemManager().getSystem<RenderSystem>();
+    gpu::simulateFailure(gpu::Failure::Lost);
+    // What is read back from it is nothing, not a black picture that would replace a good file
+    const auto captured = render.captureProbe(engine.getSystemManager(), engine.getComponentManager(), probe.id());
+    CHECK(!captured || !captured->valid());
+    CHECK(!render.getRenderer().saveScreenshot(testing::tempDir("robust_lost") + "/black.bmp"));
+  });
+  steps.step(3, [] {});
+}
+
+TEST_CASE(gpu_without_memory_for_a_frame_ends_the_game) {
+  engine.create("Box", Desc("box"));
+  engine.create("Fx").addParticles();
+  const GameEntity lamp = engine.create("Lamp", Desc().at(0, 2, 0));
+  engine.getComponentManager().addInPlace<Light>(lamp.id()) = Light::point(glm::vec3(1.0f), 2.0f);
+  testing::context().expectsEnd = true;
+  steps.step(3, [] {
+    gpu::simulateFailure(gpu::Failure::OutOfMemory);
+    // More than the blocks the frame has already: everything it draws with is asked for after this
+    for (int i = 0; i < 64; ++i) {
+      const gpu::Slice slice = gpu::allocate(4 * 1024 * 1024);
+      CHECK(slice.data != nullptr);
+      if (slice.data)
+        std::memset(slice.data, 1, 4 * 1024 * 1024);
+    }
+    CHECK(gpu::failure() == gpu::Failure::OutOfMemory);
+  });
+  steps.step(3, [] {});
+}
+
+// An exception while a file is read, on whatever thread, is a file that could not be read
+TEST_CASE(files_there_is_no_memory_to_read_leave_the_game_running) {
+  auto &resources = engine.getSystemManager().getSystem<ResourceSystem>();
+  const std::string dir = testing::tempDir("robust_memory");
+  const std::string scene = writeScene("memory.json", R"({"format": "keep-scene", "version": 2, "entities": []})");
+  Guarded::s_outOfMemory = true;
+  const uint64_t start = Logger::lastSequence();
+  resources.preloadModel("../assets/models/box.obj?ahead"); // (names nothing has loaded yet)
+  resources.preloadTextures({{"../assets/textures/ahead.png", TextureKind::Color}});
+  CHECK(resources.loadTexture("../assets/textures/ahead.png", TextureKind::Color)); // the magenta of a missing one
+  GameEntity model = engine.create("Model", Desc("../assets/models/now.glb"));
+  engine.loadScene(scene);
+  steps.step(30, [&engine, model, start]() {
+    CHECK(model.valid()); // (the scene that could not be read left what was there)
+    size_t said = 0;
+    for (const Logger::Line &line : Logger::recent(start, Logger::Level::Error))
+      said += line.text.find("There is not enough memory to read") != std::string::npos;
+    CHECK(said >= 4u);
+    Guarded::s_outOfMemory = false;
+    engine.create("Later", Desc("box"));
+  });
+  steps.step(3, [&engine]() { CHECK(engine.find("Later").valid()); });
+}
+
+TEST_CASE(guarded_read_gives_the_failure_and_says_why) {
+  const uint64_t start = Logger::lastSequence();
+  CHECK_EQ(Guarded::read("a", [] { return 5; }, -1), 5);
+  CHECK_EQ(Guarded::read("the thing", []() -> int { throw std::runtime_error("odd bytes"); }, -1), -1);
+  const auto lines = Logger::recent(start, Logger::Level::Error);
+  CHECK(!lines.empty() && lines.back().text.find("Could not read the thing: odd bytes") != std::string::npos);
 }
 
 TEST_CASE(physics_survives_a_nan_time_step) {

@@ -8,6 +8,7 @@
 #include "components/parent.h"
 #include "components/transform.h"
 #include "engine/engine.h"
+#include "foundation/guarded.h"
 #include "rendering/farModelBaker.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
@@ -270,8 +271,13 @@ bool EngineEditing::startFarModelBake(Entity entity) {
   bake->path = stem + suffix;
   bake->done =
       std::async(std::launch::async, [source = std::move(source), file = EngineConfig::resolveAsset(bake->path)] {
-        const FarModelResult result = makeFarModel(source);
-        return Engine::FarModelBake::Done{writeFarModel(file, result), result.indices.size() / 3};
+        return Guarded::read(
+            "what the far model is made of",
+            [&] {
+              const FarModelResult result = makeFarModel(source);
+              return Engine::FarModelBake::Done{writeFarModel(file, result), result.indices.size() / 3};
+            },
+            Engine::FarModelBake::Done());
       });
   m_engine.m_farModelBake = std::move(bake);
   return true;

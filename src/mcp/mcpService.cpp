@@ -719,6 +719,8 @@ json McpService::screenshot(const json &arguments) {
   int width = 0, height = 0;
   std::vector<uint8_t> pixels =
       m_engine.getSystemManager().getSystem<RenderSystem>().getRenderer().readScreen(width, height);
+  if (pixels.empty())
+    return fail("there is no memory to read the picture back");
   // The Game panel, when the editor is docked around it
   int x0 = 0, y0 = 0, w = width, h = height;
   const ViewRect &view = m_engine.getSystemManager().getSystem<EditorUISystem>().gameViewPixels();

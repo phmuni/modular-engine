@@ -681,6 +681,9 @@ void Engine::render() {
     renderer.endFrame();
   }
   Profiler::global().endFrame();
+  // Nothing more can be drawn: the game ends as on any error, saying why, with the player's progress saved
+  if (const gpu::Failure failure = gpu::failure(); failure != gpu::Failure::None)
+    throw std::runtime_error(gpu::describe(failure));
 }
 
 Camera *Engine::activeCamera() {

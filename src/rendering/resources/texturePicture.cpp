@@ -25,6 +25,8 @@ TexturePicture readPicture(gpu::Texture texture, int maxSize) {
   gpu::copy(texture, plain, gpu::Filter::Nearest, 0, level);
   const std::vector<uint8_t> bytes = gpu::read(plain);
 
+  if (bytes.empty())
+    return {};
   TexturePicture picture{desc.width, desc.height, {}};
   picture.pixels.resize(bytes.size() / sizeof(glm::u8vec4));
   std::memcpy(picture.pixels.data(), bytes.data(), picture.pixels.size() * sizeof(glm::u8vec4));

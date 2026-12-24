@@ -3,6 +3,7 @@
 #include "components/lightPlacement.h"
 #include "components/transform.h"
 #include "foundation/config.h"
+#include "foundation/guarded.h"
 #include "foundation/logger.h"
 #include <algorithm>
 #include <chrono>
@@ -161,10 +162,17 @@ void LightProbes::update(ComponentManager &componentManager) {
       slot.hasData = false;
       slot.reading = std::async(m_spread ? std::launch::async : std::launch::deferred,
                                 [path = EngineConfig::resolveAsset(volume.bakedPath)] {
-                                  FileRead read;
-                                  bool missing = false;
-                                  read.ok = readLightProbeFile(path, read.data, read.why, missing);
-                                  return read;
+                                  FileRead failed;
+                                  failed.why = "it could not be read";
+                                  return Guarded::read(
+                                      "the baked light " + path,
+                                      [&] {
+                                        FileRead read;
+                                        bool missing = false;
+                                        read.ok = readLightProbeFile(path, read.data, read.why, missing);
+                                        return read;
+                                      },
+                                      failed);
                                 });
     }
     if (!slot.reading.valid())

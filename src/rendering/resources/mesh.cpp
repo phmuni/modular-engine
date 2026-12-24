@@ -3,6 +3,7 @@
 #include "rendering/resources/mesh.h"
 #include "foundation/config.h"
 #include "foundation/fileCache.h"
+#include "foundation/guarded.h"
 #include "foundation/logger.h"
 #include "rendering/resources/clipSharing.h"
 #include "rendering/resources/material.h"
@@ -33,6 +34,10 @@ Mesh::Mesh(std::string filename) {
 }
 
 MeshData Mesh::parse(std::string filename) {
+  return Guarded::read("the model " + filename, [&] { return parseFile(filename); }, MeshData());
+}
+
+MeshData Mesh::parseFile(std::string filename) {
   MeshData data;
   const std::string originalFilename = filename;
   std::string normalized = PathUtils::normalizeSeparators(std::move(filename));

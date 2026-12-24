@@ -23,6 +23,7 @@ namespace testing {
 // The failures of the test being run
 struct Context {
   std::vector<std::string> failures;
+  bool expectsEnd = false; // the engine is to stop by itself, on an error, before the steps are over
   void fail(const std::string &message);
 };
 Context &context();

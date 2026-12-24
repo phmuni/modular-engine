@@ -79,7 +79,9 @@ int main(int argc, char **argv) {
                 engine.save().values()); // before run(): what the game would have configured, and what was saved
     engine.run(*host);
   }
-  if (!host->finished()) // not a pass: what was left to check never ran
+  if (testing::context().expectsEnd && host->finished())
+    testing::context().fail("the engine went on after an error that ends it");
+  if (!testing::context().expectsEnd && !host->finished()) // not a pass: what was left to check never ran
     testing::context().fail("the engine stopped before the test was over (an error out of a frame: see the log)");
 
   if (const int messages = gpu::validationMessages(); messages > 0) // those of shutting down included

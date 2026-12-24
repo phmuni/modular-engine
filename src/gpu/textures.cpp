@@ -472,8 +472,8 @@ void upload(Texture texture, const void *data, size_t bytes, int level, int laye
           bytesOf(entry->desc.format, size.x, rows));
     return;
   }
-  const Slice staging = allocate(bytes);
-  if (!staging.data)
+  const Slice staging = allocateIfAny(bytes);
+  if (!staging.buffer)
     return;
   std::memcpy(staging.data, data, bytes);
 

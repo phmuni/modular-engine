@@ -244,6 +244,8 @@ struct MeshGeometry {
 
 class Mesh {
 private:
+  static MeshData parseFile(std::string filename);
+
   gpu::OwnedBuffer m_vertices, m_indices;
   gpu::OwnedBuffer m_skin;        // of a skinned mesh: a VertexSkin for each vertex
   gpu::OwnedBuffer m_lightmapUvs; // where a mesh with a lightmap has it: a glm::vec2 for each vertex
