@@ -22,18 +22,17 @@ void main() {
   const mat3 basis = mat3(tangent, cross(normal, tangent), normal);
 
   const float bias = 0.025 + 0.002 * abs(position.z); // depth gets coarser with distance
+  const mat3 reach = basis * push.radius;
+  const vec2 toScreen = 0.5 / push.projInfo.xy;
   float occlusion = 0.0;
   for (int i = 0; i < push.sampleCount; ++i) {
-    const vec3 at = position + basis * push.samples.at[i] * push.radius;
-    if (at.z >= 0.0)
-      continue;
-    const vec2 uv = at.xy / (push.projInfo.xy * -at.z) * 0.5 + 0.5;
-    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))))
-      continue;
-    const float there = positionAt(ivec2(uv * vec2(size)), size).z;
-    // A surface that is much nearer than the point is not what shades it
-    if (there >= at.z + bias)
-      occlusion += smoothstep(0.0, 1.0, push.radius / abs(position.z - there));
+    const vec3 at = position + reach * push.samples.at[i];
+    const vec2 uv = at.xy * toScreen / -at.z + 0.5;
+    const float there = -viewDepth(push.projInfo.zw, textureLod(sampler2DOf(push.depth), uv, 0.0).r);
+    // Behind the camera or outside the screen there is nothing to ask. A surface that is much nearer than the point is
+    // not what shades it.
+    const bool counts = at.z < 0.0 && uv == clamp(uv, vec2(0.0), vec2(1.0)) && there >= at.z + bias;
+    occlusion += counts ? smoothstep(0.0, 1.0, push.radius / abs(position.z - there)) : 0.0;
   }
   outOcclusion.x = pow(clamp(1.0 - occlusion / float(push.sampleCount), 0.0, 1.0), push.intensity);
 }
