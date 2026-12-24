@@ -90,7 +90,7 @@ vec3 heatOf(uint lights) {
 vec3 lit(Look look, vec3 toEye, out vec3 specular) {
   const vec3 albedo = toLinear(frame.gammaCorrect, look.color);
   specular = vec3(0.0);
-#ifndef IMPOSTOR
+#if !defined(TERRAIN) && !defined(IMPOSTOR) // the ground has no material (a null address), an impostor is always lit
   if ((draw.material.data.flags & UNLIT) != 0u)
     return look.emission + albedo;
 #endif
