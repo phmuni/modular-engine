@@ -40,8 +40,10 @@ void blendPoses(std::vector<NodePose> &into, const std::vector<NodePose> &from, 
 // Moves `time` on by `delta` within the clip: around when looping, stopping at an end otherwise
 float advance(float time, float delta, float duration, bool loop, bool &finished) {
   finished = false;
-  if (delta == 0.0f)
-    return time; // standing still (a pause, speed 0) ends nothing, not even at the clip's very start
+  // Standing still (a pause, speed 0) ends nothing, not even at the clip's very start; nor does a speed that is not a
+  // number, which would stay in the clock for good (as a loop of infinite speed)
+  if (delta == 0.0f || std::isnan(delta) || (loop && std::isinf(delta)))
+    return time;
   time += delta;
   if (duration <= 0.0f)
     return 0.0f;
@@ -108,7 +110,7 @@ void blendPair(const AnimationGraph::State &state, float value, const AnimationG
                const AnimationGraph::BlendPoint *&second, float &weight) {
   const auto &points = state.blend;
   weight = 0.0f;
-  if (value <= points.front().at) {
+  if (!(value > points.front().at)) { // (a value that is not a number too)
     first = second = &points.front();
   } else if (value >= points.back().at) {
     first = second = &points.back();
@@ -1285,7 +1287,7 @@ void AnimationSystem::validateWindows(Entity entity, const AnimationStateMachine
 // counts as reached by the first move of a state, so a moment at 0 is heard (the end of a clip before it is not).
 void AnimationSystem::moveEvents(Entity entity, const EventSource &source, bool loop, float before, float after,
                                  float travel) {
-  if (travel == 0.0f)
+  if (travel == 0.0f || !std::isfinite(travel))
     return;
   const bool first = !*source.clockMoved;
   float from = loop ? before - std::floor(before) : std::clamp(before, 0.0f, 1.0f);

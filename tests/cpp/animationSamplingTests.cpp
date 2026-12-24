@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <glm/gtc/matrix_transform.hpp>
+#include <limits>
 
 namespace {
 constexpr float kTolerance = 1e-5f;
@@ -342,4 +343,34 @@ TEST_CASE(sampling_some_nodes_equals_sampling_all_on_those_nodes) {
       }
     }
   });
+}
+
+// Read past the keys: a clip played at a speed of 0/0 crashed or posed the model with whatever was there
+TEST_CASE(sampling_at_a_time_that_is_not_a_number_takes_the_first_key) {
+  size_t key = 9;
+  float blend = 1.0f, interval = 1.0f;
+  ClipSampling::locate({0.0f, 1.0f, 2.0f}, std::nanf(""), key, blend, interval);
+  CHECK_EQ(key, size_t(0));
+  CHECK_EQ(blend, 0.0f);
+  CHECK_EQ(interval, 0.0f);
+
+  GameEntity knight = engine.create("Knight", Desc("models/knight/knight.glb"));
+  const Entity id = knight.id();
+  const std::string clip = engine.getSystemManager()
+                               .getSystem<ResourceSystem>()
+                               .getMesh(engine.get<Model>(id).meshHandle)
+                               .getAnimation()
+                               ->clips[0]
+                               .name;
+  knight.play(clip, 0.0f);
+  engine.get<Animator>(id).speed = std::nanf("");
+  steps.step(3, [&engine, id]() {
+    CHECK(std::isfinite(engine.get<Animator>(id).time));
+    engine.get<Animator>(id).speed = std::numeric_limits<float>::infinity();
+  });
+  steps.step(3, [&engine, id]() {
+    CHECK(std::isfinite(engine.get<Animator>(id).time));
+    engine.get<Animator>(id).speed = 1.0f;
+  });
+  steps.step(3, [&engine, id]() { CHECK(engine.get<Animator>(id).time > 0.0f); }); // a good speed plays it again
 }

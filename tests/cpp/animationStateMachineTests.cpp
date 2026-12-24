@@ -7,6 +7,7 @@
 #include "engine/engine.h"
 #include "systems/scene/sceneSerializer.h"
 #include "testing.h"
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -78,6 +79,15 @@ TEST_CASE(animator_blend_state_mixes_two_clips_by_a_parameter) {
     CHECK_NEAR(animator.blendWeight, 0.25f, 1e-5f);
     CHECK(animator.time >= 0.0f && animator.time <= 1.0f); // a phase while blending
   });
+}
+
+// A speed worked out as 0/0: neither side of any clip of the blend, it looked for one before the first
+TEST_CASE(animator_blend_by_a_parameter_that_is_not_a_number_plays_the_first_clip) {
+  GameEntity entity = engine.create("Tentacle", Desc(kModel));
+  entity.setAnimator("../tests/fixtures/animators/blend.json");
+  const Entity id = entity.id();
+  entity.setParam("speed", std::nanf(""));
+  steps.step(3, [&engine, id]() { CHECK_EQ(engine.get<Animator>(id).clip, std::string("Sway")); });
 }
 
 TEST_CASE(animator_listener_hears_state_changes) {

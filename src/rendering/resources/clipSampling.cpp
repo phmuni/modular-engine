@@ -24,7 +24,7 @@ void layConstants(const AnimationClip &clip, std::vector<NodePose> &pose) {
 } // namespace
 
 void ClipSampling::locate(const std::vector<float> &times, float t, size_t &key, float &blend, float &interval) {
-  if (t <= times.front() || times.size() == 1) {
+  if (!(t > times.front()) || times.size() == 1) { // (a t that is not a number too: no key is past it)
     key = 0;
     blend = 0.0f;
     interval = 0.0f;
