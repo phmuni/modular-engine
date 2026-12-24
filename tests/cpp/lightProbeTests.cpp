@@ -9,7 +9,9 @@
 #include "components/transform.h"
 #include "describe.h"
 #include "editor/editorUISystem.h"
+#include "editorWidgets.h"
 #include "engine/engine.h"
+#include "foundation/config.h"
 #include "rendering/lightProbes.h"
 #include "systems/app/stateSystem.h"
 #include "systems/render/renderSystem.h"
@@ -419,3 +421,76 @@ TEST_CASE(light_modes_of_all_and_of_the_selected) {
       CHECK(engine.get<Light>(engine.find(name).id()).mode == LightMode::Baked);
   });
 }
+
+// The editor says that a bake is going on, and how it ended
+TEST_CASE(lighting_bake_shows_in_the_editor) {
+  const std::string file = testing::tempDir("light_probes_shown") + "/room.lightprobes";
+  const auto shown = []() {
+    const ImGuiWindow *window = ImGui::FindWindowByName("Baking");
+    return window && window->WasActive;
+  };
+  const auto status = [&engine]() { return engine.getSystemManager().getSystem<EditorUISystem>().statusMessage(); };
+  steps.step(0, [&engine]() { engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true); });
+  steps.step(3, [&engine, file, shown]() {
+    CHECK(!shown());
+    makeRoom(engine);
+    makeVolume(engine, file, 0.25f); // far more points than a few frames can bake
+    CHECK(engine.editing().startLightingBake());
+  });
+  steps.step(3, [&engine, shown]() {
+    CHECK(engine.editing().lightingBakeProgress() >= 0.0f);
+    CHECK(shown());
+    testing::widgets::press("Baking", {"Cancel"});
+  });
+  steps.step(3, [&engine, shown, status]() {
+    CHECK_NEAR(engine.editing().lightingBakeProgress(), -1.0f, 1e-6f);
+    CHECK(!shown());
+    CHECK(status().find("cancelled") != std::string::npos);
+    engine.get<LightProbeVolume>(engine.find("Volume").id()).spacing = 8.0f;
+    CHECK(engine.editing().startLightingBake());
+  });
+  steps.until([status]() { return status().find("Lighting baked in") != std::string::npos; }, "the end to be told",
+              600);
+  // The ones that take no time are only told
+  steps.step(1, [&engine]() { CHECK_EQ(engine.bakeCubemaps(), 0); });
+  steps.step(2, [&engine, status]() {
+    CHECK(status().find("No cubemaps") != std::string::npos);
+    engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false);
+  });
+}
+
+// Bake All takes the cubemaps after a lighting bake that ended well; one that was stopped is told, and ends it
+static void bakeAll(Engine &engine, testing::Steps &steps, bool stopped) {
+  const std::string file = testing::tempDir("light_probes_all") + "/room.lightprobes";
+  const auto status = [&engine]() { return engine.getSystemManager().getSystem<EditorUISystem>().statusMessage(); };
+  const auto probePath = [&engine]() { return engine.get<Cubemap>(engine.find("Probe").id()).bakedPath; };
+  steps.step(0, [&engine, file, stopped]() {
+    engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
+    makeRoom(engine);
+    makeVolume(engine, file, stopped ? 0.25f : 8.0f);
+    const Entity probe = engine.create("Probe", Desc().at(0, 3, 0)).id();
+    engine.getComponentManager().addInPlace<Cubemap>(probe).resolution = 64;
+  });
+  steps.step(3, []() { testing::widgets::press("##MainMenuBar", {"##MenuBar", "Lighting"}); });
+  steps.step(3, []() { testing::widgets::press("##Menu_00", {"Bake All"}); });
+  if (stopped) {
+    steps.until([&engine]() { return engine.editing().lightingBakeProgress() >= 0.0f; }, "the bake to start", 10,
+                [&engine]() { engine.entity(engine.find("Volume").id()).destroy(); });
+    steps.step(4, [status, probePath]() {
+      CHECK(status().find("stopped") != std::string::npos);
+      CHECK(probePath().empty());
+    });
+  } else {
+    steps.until([status]() { return status().find("Lighting and cubemaps baked") != std::string::npos; },
+                "both to be baked", 600,
+                [probePath]() {
+                  CHECK(!probePath().empty());
+                  std::error_code error;
+                  std::filesystem::remove(EngineConfig::resolveAsset(probePath()), error);
+                });
+  }
+  steps.step(1, [&engine]() { engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false); });
+}
+
+TEST_CASE(lighting_bake_all_goes_on_to_the_cubemaps) { bakeAll(engine, steps, false); }
+TEST_CASE(lighting_bake_all_ends_with_a_stopped_bake) { bakeAll(engine, steps, true); }

@@ -27,6 +27,7 @@
 #include <cctype>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <glm/gtc/packing.hpp>
@@ -822,7 +823,8 @@ int Engine::finishLightingBake() {
     keep(component.bakedPath, path);
     renderSystem.lightmaps().setData(map.entity, std::move(data), component.bakedPath);
   }
-  for (size_t i = 0; i < bake->volumes.size() && !failed; ++i) {
+  const bool mapsFailed = failed;
+  for (size_t i = 0; i < bake->volumes.size() && !mapsFailed; ++i) {
     LightingBake::Volume &volume = bake->volumes[i];
     LightProbeVolume &component = m_componentManager.get<LightProbeVolume>(volume.entity);
     volume.data.points = bake->baker->points(i);
@@ -832,6 +834,7 @@ int Engine::finishLightingBake() {
     const std::string path = lightingFile(volume.entity, component.bakedPath, ".lightprobes");
     if (!writeLightProbeFile(EngineConfig::resolveAsset(path), volume.data)) {
       LOG_E("[Lighting] Cannot write %s", EngineConfig::resolveAsset(path).c_str());
+      failed = true; // the other volumes are still written
       continue;
     }
     keep(component.bakedPath, path);
@@ -841,8 +844,13 @@ int Engine::finishLightingBake() {
   renderSystem.lightmaps().update(m_componentManager, m_systemManager.getSystem<ResourceSystem>());
   if (undoable)
     m_editing.endCheckpoint();
-  LOG_I("[Lighting] Baked %d texels and %d light probes in %.1f s", texels, points,
-        std::chrono::duration<double>(std::chrono::steady_clock::now() - bake->start).count());
+  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - bake->start).count();
+  LOG_I("[Lighting] Baked %d texels and %d light probes in %.1f s", texels, points, seconds);
+  char message[96];
+  std::snprintf(message, sizeof(message), "Lighting baked in %.1f s: save the scene to keep it", seconds);
+  m_editing.m_bakeReport = failed
+                               ? EngineEditing::BakeReport{"The baked lighting could not be written: see the log", true}
+                               : EngineEditing::BakeReport{message, false};
   return written;
 }
 
@@ -869,6 +877,7 @@ void Engine::updateLightingBake() {
     LOG_W("[Lighting] The bake was stopped: %s",
           m_editing.isTesting() ? "the game started" : "what it was for is gone");
     m_editing.cancelLightingBake();
+    m_editing.m_bakeReport = EngineEditing::BakeReport{"The lighting bake was stopped", true};
   } else if (m_lightingBake->baker->done()) {
     finishLightingBake();
   }

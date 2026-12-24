@@ -22,6 +22,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 class Engine;
@@ -199,6 +200,14 @@ public:
   bool startFarModelBake(Entity entity);
   bool isBakingFarModel() const;
 
+  // How the last bake of any kind ended (lighting, cubemaps, a far model), for the editor to say so; once, and nothing
+  // when none ended since
+  struct BakeReport {
+    std::string message;
+    bool failed = false;
+  };
+  std::optional<BakeReport> takeBakeReport() { return std::exchange(m_bakeReport, std::nullopt); }
+
   // Whether what it stands for changed since
   bool isFarModelStale(Entity entity);
 
@@ -254,6 +263,8 @@ private:
     SceneSnapshot snapshot;
     std::string fingerprint;
   };
+
+  std::optional<BakeReport> m_bakeReport;
 
   enum class HistoryRequest { Undo, Redo };
 

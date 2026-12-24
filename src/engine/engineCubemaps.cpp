@@ -97,6 +97,8 @@ bool Engine::bakeCubemap(Entity entity) {
   const bool baked = captureCubemap(entity, true);
   if (undoable)
     m_editing.endCheckpoint();
+  m_editing.m_bakeReport = baked ? EngineEditing::BakeReport{"Cubemap baked: save the scene to keep it", false}
+                                 : EngineEditing::BakeReport{"The cubemap could not be baked: see the log", true};
   return baked;
 }
 
@@ -114,6 +116,12 @@ int Engine::bakeCubemaps() {
   if (undoable)
     m_editing.endCheckpoint();
   LOG_I("[Probes] Baked %d of %d cubemaps", baked, static_cast<int>(all.size()));
+  const std::string count = std::to_string(baked) + " of " + std::to_string(all.size());
+  m_editing.m_bakeReport =
+      all.empty() ? EngineEditing::BakeReport{"No cubemaps to bake in the open scenes", false}
+      : baked < static_cast<int>(all.size())
+          ? EngineEditing::BakeReport{"Cubemaps baked: " + count + "; see the log for the others", true}
+          : EngineEditing::BakeReport{"Cubemaps baked: " + count + "; save the scene to keep them", false};
   return baked;
 }
 

@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <future>
 #include <map>
@@ -295,10 +296,12 @@ bool Engine::finishFarModelBake() {
           m_editing.isTesting() ? "the game started" : "what it was for is gone");
     std::error_code error;
     std::filesystem::remove(EngineConfig::resolveAsset(bake->path), error);
+    m_editing.m_bakeReport = EngineEditing::BakeReport{"The far model's bake was stopped", true};
     return false;
   }
   if (!done.ok) {
     LOG_E("[FarModel] Nothing came of the bake of entity %d", entity);
+    m_editing.m_bakeReport = EngineEditing::BakeReport{"The far model could not be baked: see the log", true};
     return false;
   }
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
@@ -337,9 +340,12 @@ bool Engine::finishFarModelBake() {
     if (!used && name.rfind(stem, 0) == 0)
       std::filesystem::remove(file.path(), ignored);
   }
+  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - bake->start).count();
   LOG_I("[FarModel] %s: %d models, %zu triangles into %zu, in %.1f s", bake->path.c_str(), bake->models,
-        bake->trianglesBefore, done.triangles,
-        std::chrono::duration<double>(std::chrono::steady_clock::now() - bake->start).count());
+        bake->trianglesBefore, done.triangles, seconds);
+  char message[96];
+  std::snprintf(message, sizeof(message), "Far model baked in %.1f s: save the scene to keep it", seconds);
+  m_editing.m_bakeReport = EngineEditing::BakeReport{message, false};
   return true;
 }
 

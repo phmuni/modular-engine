@@ -241,6 +241,9 @@ void EditorUISystem::beginDockSpace(Engine &engine) {
   m_viewRect = glm::vec4(0.0f, 0.0f, io.DisplaySize.x, io.DisplaySize.y);
   m_viewPixels = ViewRect();
 
+  if (!m_renderUI && !m_bakeCubemapsNext)
+    engine.editing().takeBakeReport(); // the game's own, nobody asked here: not news when the editor opens
+
   if (!(m_renderUI && !m_panelsHidden)) {
     if (ImGui::DockBuilderGetNode(dockSpace))
       ImGui::DockSpaceOverViewport(dockSpace, viewport,

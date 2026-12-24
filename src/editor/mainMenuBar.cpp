@@ -125,26 +125,7 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
     ImGui::EndMenu();
   }
 
-  // The bake's progress, over everything until it ends
-  const float bakeProgress = engine.editing().lightingBakeProgress();
-  if (bakeProgress >= 0.0f) {
-    const ImGuiViewport *viewport = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    if (ImGui::Begin("Baking lighting", nullptr,
-                     ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse |
-                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking)) {
-      ImGui::ProgressBar(bakeProgress, ImVec2(320.0f, 0.0f));
-      if (ImGui::Button("Cancel")) {
-        engine.editing().cancelLightingBake();
-        m_bakeCubemapsNext = false;
-      }
-    }
-    ImGui::End();
-  } else if (m_bakeCubemapsNext) {
-    m_bakeCubemapsNext = false;
-    if (!testing) // else the game starting is what stopped the bake
-      engine.bakeCubemaps();
-  }
+  drawBakeProgress(engine);
 
   if (ImGui::BeginMenu("View")) {
     bool profiler = engine.isToggled(Toggle::ShowProfiler);
@@ -186,6 +167,58 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
     }
   }
   ImGui::EndMainMenuBar();
+}
+
+// What is being baked, over everything until it ends, and then how it went in the menu bar. The cubemaps have no part
+// in the window: they take a few milliseconds each.
+void EditorUISystem::drawBakeProgress(Engine &engine) {
+  const float lighting = engine.editing().lightingBakeProgress();
+  const bool farModel = engine.editing().isBakingFarModel();
+  auto report = engine.editing().takeBakeReport();
+  if (m_bakeCubemapsNext && lighting < 0.0f) {
+    m_bakeCubemapsNext = false;
+    // Only after a bake that ended well: one that failed, or was stopped as another scene opened, is what to tell
+    if (report && !report->failed) {
+      const bool any = engine.bakeCubemaps() > 0;
+      const auto cubemaps = engine.editing().takeBakeReport();
+      if (cubemaps && cubemaps->failed)
+        report = cubemaps;
+      else if (any)
+        report->message = "Lighting and cubemaps baked: save the scene to keep them";
+    }
+  }
+  if (report)
+    setStatus(report->message, report->failed);
+
+  const double now = ImGui::GetTime();
+  if (lighting < 0.0f)
+    m_lightingBakeStart = now;
+  if (!farModel)
+    m_farModelBakeStart = now;
+  if (lighting < 0.0f && !farModel)
+    return;
+
+  const ImGuiViewport *viewport = ImGui::GetMainViewport();
+  ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+  if (ImGui::Begin("Baking", nullptr,
+                   ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
+                       ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoFocusOnAppearing)) {
+    const ImVec2 bar(320.0f, 0.0f);
+    if (lighting >= 0.0f) {
+      ImGui::Text("Lighting, %.0f s", now - m_lightingBakeStart);
+      ImGui::ProgressBar(lighting, bar);
+      if (ImGui::Button("Cancel")) {
+        engine.editing().cancelLightingBake();
+        m_bakeCubemapsNext = false;
+        setStatus("The lighting bake was cancelled");
+      }
+    }
+    if (farModel) {
+      ImGui::Text("Far model, %.0f s", now - m_farModelBakeStart);
+      ImGui::ProgressBar(-static_cast<float>(now), bar, ""); // how long it takes is not known: a bar that goes by
+    }
+  }
+  ImGui::End();
 }
 
 void EditorUISystem::acceptSceneDrop(Engine &engine, ImVec2 min, ImVec2 max) {

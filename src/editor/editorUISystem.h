@@ -518,6 +518,8 @@ private:
   MaterialFiles m_materials{*this, m_assetHistory, m_assets};
   PrefabTools m_prefabs{*this};
   void renderMainMenuBar(Engine &engine);
+  void drawBakeProgress(Engine &engine);
+  double m_lightingBakeStart = 0.0, m_farModelBakeStart = 0.0; // ImGui's clock
   void handleSceneShortcuts(Engine &engine, SystemManager &systemManager);
   // A scene dragged from the Assets panel onto the Scene Explorer is added to the open ones
   void acceptSceneDrop(Engine &engine, ImVec2 min, ImVec2 max);

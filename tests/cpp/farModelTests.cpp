@@ -9,8 +9,11 @@
 #include "components/model.h"
 #include "components/parent.h"
 #include "components/transform.h"
+#include "editor/editorUISystem.h"
+#include "editorWidgets.h"
 #include "engine/engine.h"
 #include "rendering/farModelBaker.h"
+#include "systems/app/stateSystem.h"
 #include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "testing.h"
@@ -19,6 +22,7 @@
 #include <cmath>
 #include <filesystem>
 #include <glm/gtc/matrix_transform.hpp>
+#include <memory>
 
 namespace {
 const RenderStats &statsOf(Engine &engine) {
@@ -288,4 +292,28 @@ TEST_CASE(far_model_of_an_area_and_scene_files) {
                   CHECK(!engine.editing().isFarModelStale(far.id()));
                 }
               });
+}
+
+// The editor shows a bake in the background as it goes on, and says how it ended
+TEST_CASE(far_model_bake_shows_in_the_editor) {
+  const auto status = [&engine]() { return engine.getSystemManager().getSystem<EditorUISystem>().statusMessage(); };
+  auto seen = std::make_shared<bool>(false);
+  steps.step(0, [&engine]() { engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true); });
+  steps.step(3, [&engine]() {
+    const Village village = makeVillage(engine);
+    CHECK(engine.editing().startFarModelBake(village.far));
+    CHECK(engine.editing().isBakingFarModel());
+  });
+  // A small one may be over before the next frame draws it: what is checked is that one still going on is shown
+  steps.until(
+      [&engine, status, seen]() {
+        if (engine.editing().isBakingFarModel() && *seen) {
+          const ImGuiWindow *window = ImGui::FindWindowByName("Baking");
+          CHECK(window && window->Active); // drawn in the frame before this one
+        }
+        *seen = engine.editing().isBakingFarModel();
+        return status().find("Far model baked in") != std::string::npos;
+      },
+      "the end to be told", 600);
+  steps.step(1, [&engine]() { engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false); });
 }

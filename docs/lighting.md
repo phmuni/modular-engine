@@ -108,7 +108,7 @@ looks like a real-time one.
    what moves and for the models with no lightmap. It takes the place of the sky's and the cubemaps' diffuse light inside
    its box, fading in over `blendDistance` from its faces; where volumes overlap the smallest wins. The 8 nearest the
    camera are used.
-5. Lighting > **Bake Lighting** (Bake All also bakes the cubemaps afterwards), then save the scene. The files go to
+5. Lighting > **Bake Lighting** (Bake All also bakes the cubemaps afterwards), then save the scene. A window shows how far it is and can cancel it, and the menu bar says when it is done. The files go to
    `assets/lighting/<scene file name>/<entity name>.lightmap` and `.lightprobes`.
 
 A bake also remembers where the mixed lights' shadows fall on the lightmapped models, and uses it past the distance of the
