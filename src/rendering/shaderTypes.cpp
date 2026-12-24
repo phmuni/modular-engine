@@ -8,6 +8,8 @@ std::string constants() {
   lines.setf(std::ios::showpoint); // a GLSL float has a point
   const auto define = [&lines](const char *name, auto value) { lines << "#define " << name << ' ' << value << '\n'; };
   define("SHADOW_CASCADES", EngineConfig::SHADOW_CASCADES);
+  define("SHADOW_CASCADE_SIZE", EngineConfig::SHADOW_CASCADE_SIZE);
+  define("MAX_FOG_STEPS", kMaxFogSteps);
   define("SHADOW_CASCADE_BLEND", EngineConfig::SHADOW_CASCADE_BLEND);
   define("POINT_SHADOW_NEAR", kPointShadowNear);
   define("LIGHT_CORES", 1.0f / EngineConfig::LIGHT_CORE_FRACTION);

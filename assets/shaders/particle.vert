@@ -1,9 +1,9 @@
 #version 460
-// A particle is a square that faces the camera, two triangles. Drawn after tone mapping, where the fog's color is not
+// A particle is a square that faces the camera, a strip of two triangles. Drawn after tone mapping, where the fog's color is not
 // theirs to mix toward, so they fade out into the fogged scene behind them instead.
 //
-// With a point-mass gravitational lens (see GravityLens) they are drawn twice: instance 0 is the primary image,
-// instance 1 the secondary one on the opposite side of the lens.
+// With a point-mass gravitational lens (see GravityLens) they are drawn twice: all the primary images, then
+// all the secondary ones on the opposite side of the lens.
 
 #include "textures.glsl"
 #include "frame.glsl"
@@ -25,16 +25,16 @@ layout(push_constant, scalar) uniform Push {
   float lensRadius; // Schwarzschild radius, 0: no lens
   vec3 lensPosition;
   float lensMaxMagnification;
+  int count; // of particles
 } push;
 #define frame push.pass.data
 
 const float LARGEST = 511.0; // in pixels
 
 void main() {
-  const Particle particle = push.particles.at[gl_VertexIndex / 6];
-  const int corner = gl_VertexIndex % 6; // 0 1 2, 2 1 3
-  const int which = corner < 3 ? corner : corner == 3 ? 2 : corner == 4 ? 1 : 3;
-  vCorner = vec2(which & 1, which >> 1) * 2.0 - 1.0;
+  const Particle particle = push.particles.at[gl_InstanceIndex % push.count];
+  const bool secondary = gl_InstanceIndex >= push.count;
+  vCorner = vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1) * 2.0 - 1.0;
   vColor = vec4(0.0);
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // nowhere
 
@@ -50,13 +50,13 @@ void main() {
 
       // Thin-lens Einstein radius on the lens plane: grows with the distance behind the lens
       const float einstein2 = 2.0 * push.lensRadius * (depth - lensDepth) * lensDepth / depth;
-      const float root = sqrt(b * b + 4.0 * einstein2), side = gl_InstanceIndex == 0 ? 1.0 : -1.0;
+      const float root = sqrt(b * b + 4.0 * einstein2), side = secondary ? -1.0 : 1.0;
       const float u = b / max(sqrt(einstein2), 1e-4);
       magnification = min((u * u + 2.0) / (2.0 * u * sqrt(u * u + 4.0)) + 0.5 * side, push.lensMaxMagnification);
 
       // Back from the lens plane to the particle's own depth, so depth testing still works
       seen.xy = (lens.xy + beta / b * 0.5 * (b + root * side)) * (depth / lensDepth);
-    } else if (gl_InstanceIndex != 0) {
+    } else if (secondary) {
       return; // not behind the lens: there is no secondary image
     }
   }

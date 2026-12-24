@@ -368,6 +368,11 @@ size_t bytesOf(Format format, int width, int height) {
 
 bool isCompressed(Format format) { return infoOf(format).compressed; }
 bool isDepth(Format format) { return format == Format::Depth; }
+bool isWritable(Format format) {
+  VkFormatProperties properties;
+  vkGetPhysicalDeviceFormatProperties(context().physical, vulkanFormat(format), &properties);
+  return properties.optimalTilingFeatures & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT;
+}
 
 Texture createTexture(const TextureDesc &desc) {
   if (!isSensible(desc))

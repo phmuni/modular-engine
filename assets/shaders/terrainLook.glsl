@@ -14,14 +14,16 @@ vec3 terrainNormal(vec2 uv) {
   if (lod <= 0.0) {
     // Up close, between the samples to the bit: what the GPU's own reading rounds to would show as rings
     const vec2 place = uv * terrain.samples - 0.5, part = fract(place);
-    const ivec2 at = ivec2(floor(place)), last = ivec2(terrain.samples) - 1;
-    float h[16];
-    for (int i = 0; i < 16; ++i)
-      h[i] = texelFetch(sampler2DOf(terrain.heights), clamp(at + ivec2(i & 3, i >> 2) - 1, ivec2(0), last), 0).r;
-    left = mix(mix(h[4], h[5], part.x), mix(h[8], h[9], part.x), part.y);
-    right = mix(mix(h[6], h[7], part.x), mix(h[10], h[11], part.x), part.y);
-    back = mix(mix(h[1], h[2], part.x), mix(h[5], h[6], part.x), part.y);
-    front = mix(mix(h[9], h[10], part.x), mix(h[13], h[14], part.x), part.y);
+    const vec2 at = floor(place), one = vec2(1.0 / terrain.samples, 0.0), corner = at * one.x;
+    // The 4 by 4 around, by fours (each w z, and x y in the row after)
+    const vec4 a = textureGather(sampler2DOf(terrain.heights), corner);
+    const vec4 b = textureGather(sampler2DOf(terrain.heights), corner + 2.0 * one.xy);
+    const vec4 c = textureGather(sampler2DOf(terrain.heights), corner + 2.0 * one.yx);
+    const vec4 d = textureGather(sampler2DOf(terrain.heights), corner + 2.0 * one.xx);
+    left = mix(mix(a.x, a.y, part.x), mix(c.w, c.z, part.x), part.y);
+    right = mix(mix(b.x, b.y, part.x), mix(d.w, d.z, part.x), part.y);
+    back = mix(mix(a.z, b.w, part.x), mix(a.y, b.x, part.x), part.y);
+    front = mix(mix(c.z, d.w, part.x), mix(c.y, d.x, part.x), part.y);
   } else {
     const vec2 off = vec2(apart / terrain.samples, 0.0);
     left = textureLod(sampler2DOf(terrain.heights), uv - off.xy, lod).r;
@@ -40,16 +42,18 @@ Look readLook() {
   look.flatNormal = terrainNormal(vUv);
   vec4 weights = texture(sampler2DOf(terrain.weights), vUv);
   weights /= max(weights.x + weights.y + weights.z + weights.w, 1e-3);
-  look.color = vec3(0.0);
-  look.roughness = 0.0;
-  vec2 bumps = vec2(0.0);
-  for (int i = 0; i < 4; ++i) {
-    const vec3 place = vec3(vPosition.xz * terrain.tiles[i] * vec2(1.0, -1.0), float(i));
-    look.color += weights[i] * texture(sampler2DArrayOf(terrain.colors), place, frame.textureBias).rgb *
-                  terrain.layers[i].rgb;
-    bumps += weights[i] * (texture(sampler2DArrayOf(terrain.normals), place, frame.textureBias).rg * 2.0 - 1.0);
-    look.roughness += weights[i] * terrain.layers[i].a;
-  }
+  TerrainData ground = terrain;
+  const vec2 across = vPosition.xz * vec2(1.0, -1.0);
+  // Written out: in a loop each read would wait for the one before it
+#define GROUND_PLACE(i) vec3(across * ground.tiles[i], float(i))
+#define GROUND_COLOR(i) (texture(sampler2DArrayOf(ground.colors), GROUND_PLACE(i), frame.textureBias).rgb * ground.layers[i].rgb)
+#define GROUND_BUMP(i) (texture(sampler2DArrayOf(ground.normals), GROUND_PLACE(i), frame.textureBias).rg * 2.0 - 1.0)
+  look.color = weights.x * GROUND_COLOR(0) + weights.y * GROUND_COLOR(1) + weights.z * GROUND_COLOR(2) + weights.w * GROUND_COLOR(3);
+  const vec2 bumps = weights.x * GROUND_BUMP(0) + weights.y * GROUND_BUMP(1) + weights.z * GROUND_BUMP(2) + weights.w * GROUND_BUMP(3);
+  look.roughness = dot(weights, vec4(ground.layers[0].a, ground.layers[1].a, ground.layers[2].a, ground.layers[3].a));
+#undef GROUND_PLACE
+#undef GROUND_COLOR
+#undef GROUND_BUMP
   // Uneven, so that large ground is not flat paint, and what repeats shows less
   look.color *= 0.86 + 0.16 * terrainNoise(vPosition.xz * 0.9) + 0.12 * terrainNoise(vPosition.xz * 0.07);
   look.normal = normalize(look.flatNormal + vec3(bumps.x, 0.0, -bumps.y));

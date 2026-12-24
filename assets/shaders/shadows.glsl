@@ -67,12 +67,16 @@ vec3 cascadePlace(int cascade, vec3 at) {
 float cascadeShadow(int cascade, vec3 at, vec3 normal) {
   // Off the surface by a couple of texels, against acne; they grow from cascade to cascade, and so does this
   const vec3 place = cascadePlace(cascade, at + normal * frame.cascades[cascade].texel * 1.5);
-  // 3x3 taps, each a filtered 2x2 comparison
-  const vec2 texel = 1.5 / vec2(textureSize(sampler2DArrayShadowOf(frame.sunShadows), 0).xy);
-  float lit = 0.0;
-  for (int x = -1; x <= 1; ++x)
-    for (int y = -1; y <= 1; ++y)
-      lit += cascadeLit(cascade, place + vec3(vec2(x, y) * texel, 0.0));
+  if (place.z > 1.0)
+    return 0.0;
+  // 3x3 taps, each a filtered 2x2 comparison. Written out: in a loop each would wait for the one before it
+  const float off = 1.5 / float(SHADOW_CASCADE_SIZE);
+#define TAP(x, y)                                                                                                      \
+  texture(sampler2DArrayShadowOf(frame.sunShadows),                                                                    \
+          vec4(place.xy + vec2(x, y) * off, float(cascade), place.z - kBias))
+  const float lit = TAP(-1, -1) + TAP(-1, 0) + TAP(-1, 1) + TAP(0, -1) + TAP(0, 0) + TAP(0, 1) + TAP(1, -1) +
+                    TAP(1, 0) + TAP(1, 1);
+#undef TAP
   return 1.0 - lit / 9.0;
 }
 
@@ -108,8 +112,8 @@ float cubeFaceDepth(vec3 ray, float far) {
 }
 
 float pointLit(LightData light, vec3 ray) {
-  return texture(samplerCubeArrayShadowOf(frame.pointShadows), vec4(ray, float(light.shadowSlot)),
-                 cubeFaceDepth(ray, light.shadowFar));
+  return textureLod(samplerCubeArrayShadowOf(frame.pointShadows), vec4(ray, float(light.shadowSlot)),
+                    cubeFaceDepth(ray, light.shadowFar), 0.0);
 }
 
 float pointShadow(LightData light, vec3 at, vec3 normal, float dist, Lightmap map) {

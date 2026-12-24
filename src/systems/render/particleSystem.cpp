@@ -297,9 +297,10 @@ void ParticleSystem::draw(Renderer &renderer, uint64_t pass, float scale) {
     if (count == 0)
       continue;
     push.particles = slice.address;
-    m_shader->use(additive ? gpu::Blend::Add : gpu::Blend::Alpha);
+    push.count = static_cast<int>(count);
+    m_shader->use(additive ? gpu::Blend::Add : gpu::Blend::Alpha, false, gpu::Topology::TriangleStrip);
     gpu::push(push);
-    gpu::draw(static_cast<uint32_t>(count) * 6, images); // a square each
+    gpu::draw(4, static_cast<uint32_t>(count) * images); // a square each
     renderer.countDraw();
     renderer.countParticles(static_cast<int>(count));
   }

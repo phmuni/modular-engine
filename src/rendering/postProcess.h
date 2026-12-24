@@ -54,8 +54,8 @@ public:
   };
   // Opens it, cleared to `clearColor` (linear)
   void beginScene(const glm::vec3 &clearColor, const SceneUse &use);
-  // Closes it for what is drawn so far to be read (sceneColor), and goes on where it was
-  void interruptScene();
+  // Closes it, and goes on where it was. In between and after, what it returns is the color of what was drawn so far.
+  gpu::Texture interruptScene();
   void resumeScene();
   void endScene();
   // The formats and samples it draws with, for pipelines made ahead
@@ -92,6 +92,7 @@ private:
 
   gpu::OwnedTexture m_sceneColor, m_sceneDepth;     // what the scene is drawn into, or resolved to
   gpu::OwnedTexture m_previousDepth;                // takes turns with m_sceneDepth
+  gpu::OwnedTexture m_sceneSoFar;                   // as it was when interrupted; takes turns with m_sceneColor
   gpu::OwnedTexture m_samplesColor, m_samplesDepth; // with MSAA, what it is drawn into
   gpu::Texture m_shown;                             // see replaceScene
 
@@ -99,7 +100,7 @@ private:
   gpu::OwnedTexture m_display;      // 8-bit, display values, of the size of what is shown
   gpu::OwnedTexture m_displayDepth; // when that is not the scene's
   gpu::OwnedTexture m_fxaa, m_upscaled, m_sharpened;
-  std::vector<gpu::OwnedTexture> m_bloom; // half size, quarter size...
+  std::vector<gpu::OwnedTexture> m_bloomDown, m_bloomUp; // half size, quarter size...
 
   Shader m_tonemap, m_composite, m_bloomDownsample, m_bloomUpsample, m_fxaaShader, m_easu, m_rcas;
 

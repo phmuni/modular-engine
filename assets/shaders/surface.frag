@@ -109,8 +109,10 @@ vec3 lit(Look look, vec3 toEye, out vec3 specular) {
   vec3 light = ambientLight(frame.ambient, s);
   for (int i = 0; i < frame.directionalCount; ++i)
     light += directionalLight(frame.directionalLights.at[i], s, map, i == 0); // the first one is the sun
-  for (uint k = 0u; k < cluster.y; ++k)
-    light += lampLight(frame.clusterLamps.at[cluster.x + k], s, map);
+  readonly IndexList around = frame.clusterLamps;
+  LampList lamps = frame.lamps;
+  for (uint k = cluster.x; k < cluster.x + cluster.y; ++k)
+    light += lampLight(around.at[k], lamps, s, map);
   if (frame.plainAmbient > 0.0)
     light = mix(light, ambientLight(vec3(0.7), s), frame.plainAmbient);
 
@@ -120,7 +122,7 @@ vec3 lit(Look look, vec3 toEye, out vec3 specular) {
     reflection = traceReflection(look.at, look.normal, look.roughness);
 #elif !defined(DECAL)
   if (frame.reflections.id != 0u)
-    reflection = texture(sampler2DOf(frame.reflections), gl_FragCoord.xy * frame.pixel);
+    reflection = textureLod(sampler2DOf(frame.reflections), gl_FragCoord.xy * frame.pixel, 0.0);
 #endif
 #if defined(TERRAIN)
   const uint probes = 0xffffffffu;

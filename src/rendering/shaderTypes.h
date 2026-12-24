@@ -259,6 +259,7 @@ struct ParticlePush {
   float lensRadius = 0.0f;
   glm::vec3 lensPosition{0.0f};
   float lensMaxMagnification = 1.0f;
+  int count = 1;
 };
 struct TrailPush {
   uint64_t pass = 0;     // FrameData
@@ -387,8 +388,12 @@ struct TaaPush {
   glm::vec2 shift{0.0f};
   glm::vec2 size{1.0f};
 };
+constexpr int kMaxFogSteps = 48; // the counts are multiples of 4: they are walked in groups (volumetricFog.frag)
+static_assert(EngineConfig::SHADOW_CASCADES == 3); // volumetricFog.frag chooses between these
 struct VolumetricFogPush {
-  uint64_t pass = 0; // FrameData
+  uint64_t pass = 0;      // FrameData
+  uint64_t tiles = 0;     // glm::uvec2 for each
+  uint64_t tileLamps = 0; // uint32_t
   gpu::Texture depth;
   int steps = 0;
   glm::vec3 color{1.0f};
@@ -404,14 +409,19 @@ struct VolumetricFogBlurPush {
 };
 struct BloomDownsamplePush {
   gpu::Texture source;
+  gpu::Texture target;
   glm::vec2 texel{0.0f};
+  glm::vec2 pixel{0.0f};
   int prefilter = 0;
   float threshold = 0.0f;
   float knee = 0.0f;
 };
 struct BloomUpsamplePush {
   gpu::Texture source;
+  gpu::Texture larger;
+  gpu::Texture target;
   glm::vec2 texel{0.0f};
+  glm::vec2 pixel{0.0f};
 };
 struct TonemapPush {
   gpu::Texture scene;

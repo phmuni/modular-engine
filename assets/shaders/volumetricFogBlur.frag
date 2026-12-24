@@ -38,17 +38,24 @@ void main() {
 
   vec4 sum = vec4(0.0);
   float weights = 0.0;
-  for (int y = 0; y < across; ++y) {
-    for (int x = 0; x < across; ++x) {
-      ivec2 tap = clamp(first + ivec2(x, y), ivec2(0), size - 1);
-      float weight = 1.0;
-      if (toScene)
-        weight = (x == 0 ? 1.0 - part.x : part.x) * (y == 0 ? 1.0 - part.y : part.y) + 1e-3;
-      float apart = (texelFetch(sampler2DOf(push.fogDepth), tap, 0).r - z) / tolerance;
-      weight *= exp(-apart * apart) + 1e-4;
-      sum += texelFetch(sampler2DOf(push.fog), tap, 0) * weight;
-      weights += weight;
-    }
+#define TAP(x, y, share)                                                                                               \
+  {                                                                                                                    \
+    const ivec2 tap = clamp(first + ivec2(x, y), ivec2(0), size - 1);                                                  \
+    const float apart = (texelFetch(sampler2DOf(push.fogDepth), tap, 0).r - z) / tolerance;                            \
+    const float weight = (share) * (exp(-apart * apart) + 1e-4);                                                       \
+    sum += texelFetch(sampler2DOf(push.fog), tap, 0) * weight;                                                         \
+    weights += weight;                                                                                                 \
   }
+#define ROW(y) TAP(0, y, 1.0) TAP(1, y, 1.0) TAP(2, y, 1.0) TAP(3, y, 1.0)
+  if (toScene) {
+    TAP(0, 0, (1.0 - part.x) * (1.0 - part.y) + 1e-3)
+    TAP(1, 0, part.x * (1.0 - part.y) + 1e-3)
+    TAP(0, 1, (1.0 - part.x) * part.y + 1e-3)
+    TAP(1, 1, part.x * part.y + 1e-3)
+  } else {
+    ROW(0) ROW(1) ROW(2) ROW(3)
+  }
+#undef ROW
+#undef TAP
   outColor = sum / weights;
 }

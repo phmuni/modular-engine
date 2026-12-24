@@ -7,6 +7,7 @@
 #include "rendering/shaderTypes.h"
 #include <SDL3/SDL_timer.h>
 #include <algorithm>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -115,6 +116,9 @@ struct Shader::Program {
   gpu::OwnedShader vertex, fragment;
 
   Program() { all().push_back(this); }
+  gpu::Stage firstStage() const {
+    return std::filesystem::path(vertexFile).extension() == ".comp" ? gpu::Stage::Compute : gpu::Stage::Vertex;
+  }
   ~Program() {
     std::vector<Program *> &programs = all();
     programs.erase(std::find(programs.begin(), programs.end(), this));
@@ -132,7 +136,7 @@ struct Shader::Program {
     PROFILE_SCOPE("shader compile");
     const uint64_t start = SDL_GetTicksNS();
     StageText vertexText, fragmentText;
-    if (!vertexText.read(gpu::Stage::Vertex, vertexFile, defines, custom ? &custom->vertex : nullptr))
+    if (!vertexText.read(firstStage(), vertexFile, defines, custom ? &custom->vertex : nullptr))
       return false;
     if (!fragmentFile.empty() &&
         !fragmentText.read(gpu::Stage::Fragment, fragmentFile, defines, custom ? &custom->fragment : nullptr))
@@ -175,6 +179,13 @@ Shader::Shader(std::string_view vertexFile, std::string_view fragmentFile, std::
 }
 
 bool Shader::isValid() const { return m_program && m_program->vertex; }
+
+gpu::Shader Shader::first() const { return m_program ? gpu::Shader(m_program->vertex) : gpu::Shader(); }
+
+void Shader::prepareCompute() const {
+  if (isValid())
+    gpu::prepareComputePipeline(first());
+}
 
 int Shader::reloadChanged() {
   int changed = 0;

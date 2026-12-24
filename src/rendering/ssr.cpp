@@ -80,12 +80,3 @@ void Ssr::drawDebug() {
     m_debug = fullscreenShader("ssrDebug.frag", {gpu::Format::Screen});
   drawFullscreen(m_debug, shaders::TexturePush{m_final});
 }
-
-gpu::Texture Ssr::copyOpaqueColor(gpu::Texture scene) {
-  PROFILE_GPU("opaque copy");
-  const glm::ivec2 size = sizeOf(scene);
-  if (!m_opaqueCopy || sizeOf(m_opaqueCopy) != size)
-    m_opaqueCopy = makeTarget("opaque copy", gpu::Format::RGBA16F, size, gpu::Filter::Linear);
-  gpu::copy(scene, m_opaqueCopy);
-  return m_opaqueCopy;
-}

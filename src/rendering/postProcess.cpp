@@ -25,6 +25,19 @@ void ensureTarget(gpu::OwnedTexture &target, const char *name, gpu::Format forma
   if (!target || sizeOf(target) != size)
     target = makeTarget(name, format, size, filter);
 }
+
+gpu::OwnedTexture makeBloomLevel(glm::ivec2 size) {
+  gpu::TextureDesc desc;
+  desc.name = "bloom";
+  // Half the memory of the other, which every GPU can write to
+  desc.format = gpu::isWritable(gpu::Format::RG11B10F) ? gpu::Format::RG11B10F : gpu::Format::RGBA16F;
+  desc.width = size.x;
+  desc.height = size.y;
+  desc.storage = true;
+  desc.sampling.filter = gpu::Filter::Linear;
+  desc.sampling.wrap = gpu::Wrap::Clamp;
+  return gpu::createTexture(desc);
+}
 } // namespace
 
 void PostProcess::init() {
@@ -35,8 +48,10 @@ void PostProcess::init() {
   display.depth = gpu::Format::Depth; // with particles over it
   m_tonemap.prepare(display);
   m_composite = fullscreenShader("composite.frag", {gpu::Format::Screen});
-  m_bloomDownsample = fullscreenShader("bloomDownsample.frag", {gpu::Format::RG11B10F});
-  m_bloomUpsample = fullscreenShader("bloomUpsample.frag", {gpu::Format::RG11B10F}, gpu::Blend::Add);
+  m_bloomDownsample = Shader("bloomDownsample.comp");
+  m_bloomUpsample = Shader("bloomUpsample.comp");
+  m_bloomDownsample.prepareCompute();
+  m_bloomUpsample.prepareCompute();
 }
 
 void PostProcess::shutdown() { *this = PostProcess(); }
@@ -54,6 +69,7 @@ void PostProcess::resize(glm::ivec2 size, glm::ivec2 displaySize, int samples) {
   m_previousDepth.reset();
   m_samplesColor.reset();
   m_samplesDepth.reset();
+  m_sceneSoFar.reset();
   // 16-bit float color (alpha too, for blending) and depth. With MSAA these are what the samples resolve into.
   m_sceneColor = makeTarget("scene", kSceneFormat, size, gpu::Filter::Linear);
   m_sceneDepth = makeTarget("scene depth", gpu::Format::Depth, size);
@@ -105,10 +121,23 @@ void PostProcess::beginScene(const glm::vec3 &clearColor, const SceneUse &use) {
     m_previousDepth.reset();
   }
   m_use = use;
+  if (!use.interrupted)
+    m_sceneSoFar.reset();
   beginScenePass(gpu::Load::Clear, clearColor, !use.interrupted);
 }
 
-void PostProcess::interruptScene() { gpu::endPass(); }
+gpu::Texture PostProcess::interruptScene() {
+  gpu::endPass();
+  if (!m_sceneSoFar)
+    m_sceneSoFar = makeTarget("scene so far", kSceneFormat, m_size, gpu::Filter::Linear);
+  if (m_samples) { // the samples go on, and are resolved into the other of the two: nothing to copy
+    std::swap(m_sceneColor, m_sceneSoFar);
+  } else {
+    PROFILE_GPU("opaque copy");
+    gpu::copy(m_sceneColor, m_sceneSoFar);
+  }
+  return m_sceneSoFar;
+}
 
 void PostProcess::resumeScene() { beginScenePass(gpu::Load::Keep, {}, true); }
 
@@ -172,37 +201,48 @@ gpu::Texture PostProcess::drawBloom(const Settings &settings) {
   if (!settings.bloom)
     return {};
   glm::ivec2 size = shownSize();
-  if (m_bloom.empty() || sizeOf(m_bloom[0]) != glm::max(size / 2, 1)) {
-    m_bloom.clear();
+  if (m_bloomDown.empty() || sizeOf(m_bloomDown[0]) != glm::max(size / 2, 1)) {
+    m_bloomDown.clear();
+    m_bloomUp.clear();
     for (int i = 0; i < kBloomLevels && size.x > 2 && size.y > 2; ++i) {
       size = glm::max(size / 2, 1);
-      m_bloom.push_back(makeTarget("bloom", gpu::Format::RG11B10F, size, gpu::Filter::Linear));
+      if (i > 0)
+        m_bloomUp.push_back(makeBloomLevel(sizeOf(m_bloomDown.back())));
+      m_bloomDown.push_back(makeBloomLevel(size));
     }
   }
-  if (m_bloom.empty())
+  if (m_bloomDown.empty())
     return {};
   PROFILE_GPU("bloom");
 
-  // Down: scene -> half -> quarter..., the first pass keeping only highlights
+  // One of `target` for each of its pixels, in groups of 8 by 8
+  const auto step = [](const Shader &shader, auto push, gpu::Texture target) {
+    push.target = target;
+    push.texel = 1.0f / glm::vec2(sizeOf(push.source));
+    push.pixel = 1.0f / glm::vec2(sizeOf(target));
+    shader.dispatch(push, glm::uvec3((sizeOf(target) + 7) / 8, 1), {target});
+  };
+  // Down: scene -> half -> quarter..., the first step keeping only highlights
   shaders::BloomDownsamplePush down;
   down.threshold = settings.bloomThreshold;
   down.knee = settings.bloomThreshold * 0.25f;
   down.source = sceneColor();
   down.prefilter = 1;
-  for (const gpu::OwnedTexture &level : m_bloom) {
-    down.texel = 1.0f / glm::vec2(sizeOf(down.source));
-    fullscreenPass("bloom down", level, m_bloomDownsample, down);
+  for (const gpu::OwnedTexture &level : m_bloomDown) {
+    step(m_bloomDownsample, down, level);
     down.source = level;
     down.prefilter = 0;
   }
-  // Up: each level added onto the next larger one, ending in the half-size level
-  for (size_t i = m_bloom.size() - 1; i > 0; --i) {
+  // Up: each level added to the next larger one, ending in the half-size level
+  gpu::Texture shown = m_bloomDown.back();
+  for (size_t i = m_bloomUp.size(); i > 0; --i) {
     shaders::BloomUpsamplePush up;
-    up.source = m_bloom[i];
-    up.texel = 1.0f / glm::vec2(sizeOf(up.source));
-    fullscreenPass("bloom up", m_bloom[i - 1], m_bloomUpsample, up, gpu::Blend::Add);
+    up.source = shown;
+    up.larger = m_bloomDown[i - 1];
+    shown = m_bloomUp[i - 1];
+    step(m_bloomUpsample, up, shown);
   }
-  return m_bloom[0];
+  return shown;
 }
 
 void PostProcess::finish(const Settings &settings, const gpu::Target &screen) {

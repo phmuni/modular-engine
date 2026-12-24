@@ -104,6 +104,7 @@ struct TextureDesc {
 size_t bytesOf(Format format, int width, int height);
 bool isCompressed(Format format);
 bool isDepth(Format format);
+bool isWritable(Format format); // by a compute shader, on this GPU (TextureDesc::storage)
 
 enum class Load : uint8_t { Keep, Clear, Discard }; // Discard: every pixel is about to be drawn over
 

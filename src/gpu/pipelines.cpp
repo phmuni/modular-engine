@@ -399,10 +399,11 @@ Pipeline computePipeline(Shader shader) {
   return readyPipeline(entryFor(desc, true));
 }
 
-void preparePipeline(const PipelineDesc &desc) {
+namespace {
+void prepare(const PipelineDesc &desc, bool compute) {
   Pipelines &p = *g_pipelines;
   const size_t known = p.byDesc.size();
-  PipelineEntry *entry = p.entries.find(entryFor(desc, false));
+  PipelineEntry *entry = p.entries.find(entryFor(desc, compute));
   if (!entry || p.byDesc.size() == known) // asked for before
     return;
   {
@@ -410,6 +411,15 @@ void preparePipeline(const PipelineDesc &desc) {
     p.queue.push_back(entry);
   }
   p.work.notify_one();
+}
+} // namespace
+
+void preparePipeline(const PipelineDesc &desc) { prepare(desc, false); }
+
+void prepareComputePipeline(Shader shader) {
+  PipelineDesc desc;
+  desc.vertex = shader;
+  prepare(desc, true);
 }
 
 bool isReady(const PipelineDesc &desc) {

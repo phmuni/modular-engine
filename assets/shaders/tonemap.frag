@@ -37,10 +37,10 @@ vec3 sharpened(vec3 color) {
 }
 
 void main() {
-  vec3 color = displayed(push.gammaCorrect, texture(sampler2DOf(push.scene), uv).rgb);
+  vec3 color = displayed(push.gammaCorrect, textureLod(sampler2DOf(push.scene), uv, 0.0).rgb);
   if (push.sharpening > 0.0)
     color = sharpened(color);
   if (push.bloom.id != 0u)
-    color = withBloom(push.gammaCorrect, color, texture(sampler2DOf(push.bloom), uv).rgb * push.bloomStrength);
+    color = withBloom(push.gammaCorrect, color, textureLod(sampler2DOf(push.bloom), uv, 0.0).rgb * push.bloomStrength);
   outColor = vec4(color, 1.0);
 }

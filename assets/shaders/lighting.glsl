@@ -51,9 +51,17 @@ uvec2 clusterAt(vec2 pixel, float depth) {
 // How much of a point or spot light is left at the square of (distance / range), below 1, along `toLight`, without its
 // shadow: 1 / (1 + (d / (range / 25))^2), taken to exactly 0 at its range by (1 - (d / range)^4)^2, and its cone
 // (lightAttenuation of clusteredLights.h does the same). `lamp`: from a cluster's list.
-half lampLeft(uint lamp, vec3 toLight, half ratio2) {
+half4 lampFalloff(half4 ratio2) {
+  const half4 window = half(1.0) - ratio2 * ratio2;
+  return window * window / (half(1.0) + ratio2 * half(LIGHT_CORES * LIGHT_CORES));
+}
+half lampFalloff(half ratio2) {
   const half window = half(1.0) - ratio2 * ratio2;
-  half left = window * window / (half(1.0) + ratio2 * half(LIGHT_CORES * LIGHT_CORES));
+  return window * window / (half(1.0) + ratio2 * half(LIGHT_CORES * LIGHT_CORES));
+}
+
+half lampLeft(uint lamp, vec3 toLight, half ratio2) {
+  half left = lampFalloff(ratio2);
   if ((lamp & LAMP_HAS_CONE) != 0u) {
     const LightData light = frame.lampDetails.at[lamp & LAMP_NUMBER];
     left *= half(clamp(dot(toLight, light.toLight) * light.coneScale + light.coneOffset, 0.0, 1.0));
@@ -78,8 +86,9 @@ half3 reflectedLight(Surfel s, vec3 toLight, float NdotL) {
 }
 
 // Faces away, out of range, out of the cone: only what is left has its shadow, the costly part, looked up
-vec3 lampLight(uint lamp, Surfel s, Lightmap map) {
-  const vec4 place = frame.lamps.at[lamp & LAMP_NUMBER].place;
+// `lamps`: frame.lamps, read once for the whole loop: the driver reads it again for each lamp otherwise
+vec3 lampLight(uint lamp, LampList lamps, Surfel s, Lightmap map) {
+  const vec4 place = lamps.at[lamp & LAMP_NUMBER].place;
   const vec3 ray = place.xyz - s.at;
   const float square = dot(ray, ray), ratio2 = square * place.w * place.w;
   const float facing = dot(s.normal, ray);
@@ -91,7 +100,7 @@ vec3 lampLight(uint lamp, Surfel s, Lightmap map) {
   if (left <= half(0.0))
     return vec3(0.0);
   vec3 light = vec3(reflectedLight(s, toLight, facing * inverse) * left) *
-               frame.lamps.at[lamp & LAMP_NUMBER].radiance.rgb;
+               lamps.at[lamp & LAMP_NUMBER].radiance.rgb;
   if ((lamp & LAMP_HAS_SHADOW) != 0u)
     light *= 1.0 - pointShadow(frame.lampDetails.at[lamp & LAMP_NUMBER], s.at, s.flatNormal, square * inverse, map);
   return light;

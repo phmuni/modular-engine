@@ -620,6 +620,43 @@ TEST_CASE(refraction_bends_what_is_behind) {
   });
 }
 
+// What refracts reads what is behind it instead of blending over it: bending next to nothing, it looks the same
+TEST_CASE(refraction_of_almost_nothing_looks_like_blending) {
+  const std::string dir = testing::tempDir("ssr_refract_none");
+  auto pane = std::make_shared<GameEntity>();
+  steps.step(0, [&engine, pane]() {
+    engine.setWindowSize(640, 360);
+    engine.setToggle(Toggle::Bloom, false);
+    engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(0.0f, 3.0f, 5.5f), glm::vec3(0.0f));
+    for (int i = -3; i <= 3; ++i)
+      engine.create("Tile" + std::to_string(i), Desc("box")
+                                                    .at(static_cast<float>(i) * 1.5f, -1.5f, 0.0f)
+                                                    .size(1.5f, 0.1f, 12.0f)
+                                                    .color(i & 1 ? 0.9f : 0.1f, 0.4f, 0.2f));
+    *pane = engine.create("Pane", Desc("box").at(0, 0, 0).size(4.0f, 0.05f, 4.0f).color(0.2f, 0.5f, 1.0f));
+    pane->setRoughness(0.9f);
+    engine.get<Model>(pane->id()).opacity = 0.4f;
+  });
+  for (const int samples : {0, 4}) {
+    const std::string name = dir + "/" + std::to_string(samples);
+    steps.step(3, [&engine, pane, samples]() {
+      engine.graphics().setMsaa(samples);
+      pane->setRefraction(0.0f);
+    });
+    steps.step(3, [&engine, name]() { engine.captureScreenshot(name + "blended.bmp"); });
+    steps.step(3, [pane]() { pane->setRefraction(0.0001f); });
+    steps.step(3, [&engine, name]() { engine.captureScreenshot(name + "refracted.bmp"); });
+    steps.step(1, [name]() {
+      const Picture blended = readPicture(name + "blended.bmp"), refracted = readPicture(name + "refracted.bmp");
+      for (float y = 0.40f; y <= 0.60f; y += 0.02f)
+        for (float x = 0.35f; x <= 0.65f; x += 0.02f) {
+          const glm::vec3 off = glm::abs(blended.at(x, y) - refracted.at(x, y));
+          CHECK(std::max({off.r, off.g, off.b}) <= 3.0f);
+        }
+    });
+  }
+}
+
 TEST_CASE(refraction_keeps_the_reflection) {
   const std::string dir = testing::tempDir("ssr_refract_refl");
   auto floor = std::make_shared<GameEntity>();

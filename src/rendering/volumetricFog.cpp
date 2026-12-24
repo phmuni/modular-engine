@@ -59,7 +59,11 @@ void VolumetricFogRenderer::draw(const View &view, const VolumetricFog &fog, Vol
   shaders::VolumetricFogPush march;
   march.pass = view.pass;
   march.depth = view.depth;
-  march.steps = quality == VolumetricFogQuality::Low ? 16 : quality == VolumetricFogQuality::High ? 48 : 28;
+  march.tiles = view.lamps.tiles;
+  march.tileLamps = view.lamps.list;
+  march.steps = quality == VolumetricFogQuality::Low    ? 16
+                : quality == VolumetricFogQuality::High ? shaders::kMaxFogSteps
+                                                        : 28;
   march.color = fog.color;
   march.forward = fog.anisotropy;
   march.ambient = view.ambient * fog.ambient;

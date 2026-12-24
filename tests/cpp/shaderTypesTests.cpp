@@ -80,7 +80,7 @@ std::vector<Layout> layouts() {
       LAYOUT(Particle, "particle.vert", "Particle", "", MEMBER(position), MEMBER(color), MEMBER(size)),
       LAYOUT(TrailVertex, "trail.vert", "TrailVertex", "", MEMBER(position), MEMBER(color), MEMBER(across)),
       LAYOUT(ParticlePush, "particle.vert", "Push", "", MEMBER(pass), MEMBER(particles), MEMBER(scale),
-             MEMBER(lensRadius), MEMBER(lensPosition), MEMBER(lensMaxMagnification)),
+             MEMBER(lensRadius), MEMBER(lensPosition), MEMBER(lensMaxMagnification), MEMBER(count)),
       LAYOUT(TrailPush, "trail.vert", "Push", "", MEMBER(pass), MEMBER(vertices)),
       LAYOUT(WindowPush, "imgui.vert", "Push", "", MEMBER(vertices), MEMBER(origin), MEMBER(size), MEMBER(picture)),
       LAYOUT(UiGradient, "ui.frag", "UiGradient", "GRADIENT", MEMBER(kind), MEMBER(repeats), MEMBER(from),
@@ -111,13 +111,14 @@ std::vector<Layout> layouts() {
       LAYOUT(TaaPush, "taa.frag", "Push", "", MEMBER(reproject), MEMBER(scene), MEMBER(depth), MEMBER(motion),
              MEMBER(history), MEMBER(previousDepth), MEMBER(depthInfo), MEMBER(previousDepthInfo), MEMBER(shift),
              MEMBER(size)),
-      LAYOUT(VolumetricFogPush, "volumetricFog.frag", "Push", "", MEMBER(pass), MEMBER(depth), MEMBER(steps),
-             MEMBER(color), MEMBER(forward), MEMBER(ambient), MEMBER(turn)),
+      LAYOUT(VolumetricFogPush, "volumetricFog.frag", "Push", "", MEMBER(pass), MEMBER(tiles), MEMBER(tileLamps),
+             MEMBER(depth), MEMBER(steps), MEMBER(color), MEMBER(forward), MEMBER(ambient), MEMBER(turn)),
       LAYOUT(VolumetricFogBlurPush, "volumetricFogBlur.frag", "Push", "", MEMBER(fog), MEMBER(fogDepth),
              MEMBER(sceneDepth), MEMBER(depthInfo)),
-      LAYOUT(BloomDownsamplePush, "bloomDownsample.frag", "Push", "", MEMBER(source), MEMBER(texel), MEMBER(prefilter),
-             MEMBER(threshold), MEMBER(knee)),
-      LAYOUT(BloomUpsamplePush, "bloomUpsample.frag", "Push", "", MEMBER(source), MEMBER(texel)),
+      LAYOUT(BloomDownsamplePush, "bloomDownsample.comp", "Push", "", MEMBER(source), MEMBER(target), MEMBER(texel),
+             MEMBER(pixel), MEMBER(prefilter), MEMBER(threshold), MEMBER(knee)),
+      LAYOUT(BloomUpsamplePush, "bloomUpsample.comp", "Push", "", MEMBER(source), MEMBER(larger), MEMBER(target),
+             MEMBER(texel), MEMBER(pixel)),
       LAYOUT(TonemapPush, "tonemap.frag", "Push", "", MEMBER(scene), MEMBER(bloom), MEMBER(bloomStrength),
              MEMBER(sharpening), MEMBER(gammaCorrect)),
       LAYOUT(CompositePush, "composite.frag", "Push", "", MEMBER(display), MEMBER(bloom), MEMBER(bloomStrength),
@@ -208,7 +209,9 @@ TEST_CASE(shader_types_are_laid_out_as_the_shaders_read_them) {
     const std::string key = std::string(layout.file) + " " + layout.defines;
     if (!compiled.count(key)) {
       gpu::ShaderSource source;
-      source.stage = key.find(".vert") != std::string::npos ? gpu::Stage::Vertex : gpu::Stage::Fragment;
+      source.stage = key.find(".vert") != std::string::npos   ? gpu::Stage::Vertex
+                     : key.find(".comp") != std::string::npos ? gpu::Stage::Compute
+                                                              : gpu::Stage::Fragment;
       source.name = layout.file;
       source.defines = shaders::constants() + (*layout.defines ? std::string("#define ") + layout.defines + "\n" : "");
       CHECK(readShaderFile(layout.file, source.text));

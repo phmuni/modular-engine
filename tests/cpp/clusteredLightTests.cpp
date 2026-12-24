@@ -7,6 +7,7 @@
 #include "engine/engine.h"
 #include "foundation/config.h"
 #include "foundation/logger.h"
+#include "gpu/gpu.h"
 #include "rendering/clusteredLights.h"
 #include "systems/app/cameraSystem.h"
 #include "systems/render/lightSystem.h"
@@ -15,7 +16,10 @@
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>
+#include <glm/ext/matrix_clip_space.hpp>
+#include <glm/ext/matrix_transform.hpp>
 #include <memory>
+#include <random>
 #include <set>
 #include <vector>
 
@@ -315,6 +319,90 @@ TEST_CASE(clustered_light_shadows_off_and_cube_array_size) {
     CHECK_EQ(desc.layers, EngineConfig::MAX_POINT_SHADOWS);
     CHECK_EQ(desc.width, EngineConfig::POINT_SHADOW_SIZE);
   });
+}
+
+TEST_CASE(clustered_lights_are_in_the_lists_of_every_place_they_reach) {
+  constexpr int gx = EngineConfig::CLUSTER_GRID_X, gy = EngineConfig::CLUSTER_GRID_Y, gz = EngineConfig::CLUSTER_GRID_Z;
+  std::mt19937 random(7);
+  std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+  std::vector<shaders::LightData> lights(60);
+  for (size_t i = 0; i < lights.size(); ++i) {
+    lights[i] = {};
+    lights[i].position = glm::vec3(unit(random) * 30.0f, unit(random) * 15.0f, unit(random) * 40.0f);
+    lights[i].inverseRange = 1.0f / (5.0f + 4.0f * unit(random));
+    lights[i].coneScale = i % 3 == 0 ? 2.0f : 0.0f;
+    lights[i].shadowSlot = lights[i].bakedShadow = -1;
+  }
+  const glm::mat4 view = glm::lookAt(glm::vec3(3.0f, 2.0f, 30.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+  const glm::mat4 projection = glm::perspectiveRH_ZO(glm::radians(60.0f), 16.0f / 9.0f, 0.1f, 100.0f);
+
+  // What build() gives the shaders is in the frame's memory: read from an allocation before it, in the same block
+  ClusteredLights clusters;
+  shaders::FrameData frame{};
+  ClusteredLights::Tiles tiles;
+  gpu::Slice before;
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    before = gpu::allocate(16);
+    clusters.build(view, projection, {1600, 900}, {}, lights, frame);
+    tiles = clusters.tiles(lights);
+    if (gpu::allocate(16).buffer.id == before.buffer.id)
+      break;
+    before = {};
+  }
+  CHECK(before.data != nullptr);
+  if (!before.data)
+    return;
+  const auto listsAt = [&](uint64_t gridAddress, uint64_t listAddress, int count) {
+    const auto at = [&](uint64_t address) {
+      return static_cast<const uint8_t *>(before.data) + (address - before.address);
+    };
+    const auto *grid = reinterpret_cast<const glm::uvec2 *>(at(gridAddress));
+    const auto *entries = reinterpret_cast<const uint32_t *>(at(listAddress));
+    std::vector<std::set<uint32_t>> lists(count);
+    for (int i = 0; i < count; ++i) {
+      lists[i].insert(entries + grid[i].x, entries + grid[i].x + grid[i].y);
+      CHECK_EQ(lists[i].size(), size_t(grid[i].y)); // none twice
+    }
+    return lists;
+  };
+  const auto ofCluster = listsAt(frame.clusters, frame.clusterLamps, gx * gy * gz);
+  const auto ofTile = listsAt(tiles.tiles, tiles.list, gx * gy);
+
+  // A tile has the lights of its clusters, and those only
+  size_t pairs = 0;
+  for (int tile = 0; tile < gx * gy; ++tile) {
+    std::set<uint32_t> together;
+    for (int z = 0; z < gz; ++z) {
+      const auto &list = ofCluster[z * gx * gy + tile];
+      together.insert(list.begin(), list.end());
+      pairs += list.size();
+    }
+    CHECK(together == ofTile[tile]);
+  }
+  CHECK_EQ(clusters.stats().pairs, static_cast<int>(pairs));
+  CHECK(pairs < lights.size() * gx * gy * gz / 10); // and most clusters are out of a light's reach
+
+  // Places in reach of a light: the cluster the shader finds for each has it
+  int seen = 0, missing = 0;
+  for (uint32_t i = 0; i < lights.size(); ++i)
+    for (int sample = 0; sample < 500; ++sample) {
+      const glm::vec3 offset(unit(random), unit(random), unit(random));
+      if (glm::length(offset) > 0.999f)
+        continue;
+      const glm::vec4 inView = view * glm::vec4(lights[i].position + offset / lights[i].inverseRange, 1.0f);
+      const glm::vec4 clip = projection * inView;
+      const glm::vec3 ndc = glm::vec3(clip) / clip.w;
+      if (clip.w <= 0.1f || clip.w >= 100.0f || std::fabs(ndc.x) >= 1.0f || std::fabs(ndc.y) >= 1.0f)
+        continue;
+      const int x = static_cast<int>((ndc.x * 0.5f + 0.5f) * gx), y = static_cast<int>((ndc.y * 0.5f + 0.5f) * gy);
+      const int z =
+          std::clamp(static_cast<int>(std::log2(clip.w) * frame.clusterSlices.x + frame.clusterSlices.y), 0, gz - 1);
+      ++seen;
+      const uint32_t entry = i | (lights[i].coneScale != 0.0f ? shaders::kLampHasCone : 0);
+      missing += ofCluster[(z * gy + y) * gx + x].count(entry) == 0;
+    }
+  CHECK(seen > 1000);
+  CHECK_EQ(missing, 0);
 }
 
 TEST_CASE(clustered_lights_dungeon_scene_with_256_lights) {

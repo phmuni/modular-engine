@@ -209,8 +209,7 @@ void RenderSystem::Frame::drawScene(const shaders::FrameData &data, uint64_t pas
   over.ambientOcclusion = over.reflections = {}; // of what is behind them
   if (opaqueCopyWanted && prepassRan) {
     PostProcess &post = renderer.postProcess();
-    post.interruptScene();
-    over.opaqueColor = system.m_ssr.copyOpaqueColor(post.sceneColor());
+    over.opaqueColor = post.interruptScene();
     over.opaqueDepth = system.m_depthPrepass.depth();
     over.reflectionReach = ssr.maxDistance;
     over.reflectionThickness = ssr.thickness;
@@ -450,6 +449,7 @@ void RenderSystem::Frame::drawTransparent(std::vector<TransparentDraw> &draws, u
   draw.pass = pass;
   gpu::setDepth(gpu::Compare::LessEqual, writesDepth);
   const Shader *bound = nullptr;
+  gpu::Blend boundBlend = gpu::Blend::Alpha;
   for (size_t i = 0, end; i < draws.size(); i = end) {
     const TransparentDraw &first = draws[i];
     end = i + 1;
@@ -461,9 +461,14 @@ void RenderSystem::Frame::drawTransparent(std::vector<TransparentDraw> &draws, u
         resourceSystem.surfaceShader(first.part.surface, holes ? SurfacePass::LitCutOut : SurfacePass::Transparent);
     if (!shader.isValid())
       continue;
-    if (&shader != bound)
-      shader.use(gpu::Blend::Alpha, false, wireframe ? gpu::Topology::Lines : gpu::Topology::Triangles);
+    // One that refracts has what is behind it in its own color already (surface.frag). Blending it all the same would
+    // have a tile-based GPU light every sample of a pixel instead of the pixel. A surface shader may turn it off.
+    const bool refracts = opaqueCopyWanted && prepassRan && first.part.surface == 0 && material.getRefraction() > 0.0f;
+    const gpu::Blend blend = refracts ? gpu::Blend::None : gpu::Blend::Alpha;
+    if (&shader != bound || blend != boundBlend)
+      shader.use(blend, false, wireframe ? gpu::Topology::Lines : gpu::Topology::Triangles);
     bound = &shader;
+    boundBlend = blend;
     gpu::setCulling(!material.isDoubleSided());
     const MaterialTable::Place &place = system.m_materials.of(first.part.material);
     draw.instances = slice.address + i * sizeof(shaders::Instance);

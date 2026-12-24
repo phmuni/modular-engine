@@ -208,8 +208,6 @@ void RenderSystem::Frame::prepareDepth(shaders::FrameData &data) {
   const bool aoWanted = system.m_ssaoEnabled && ssao.intensity > 0.0f;
   if (!ssrWanted)
     system.m_ssr.releaseReflections();
-  if (!opaqueCopyWanted)
-    system.m_ssr.releaseOpaqueCopy();
   if (!aoWanted && !ssrWanted && !refractionWanted) {
     system.m_depthPrepass.shutdown();
     return;
@@ -364,6 +362,7 @@ void RenderSystem::Frame::drawFog(uint64_t pass) {
   seen.color = renderer.postProcess().sceneColor();
   seen.depth = renderer.postProcess().sceneDepth();
   seen.ambient = ambient + skyAverage();
+  seen.lamps = system.m_clusters.tiles(lightSystem.clusterLights());
   seen.frame = taa ? system.m_taa.frame() : 0;
   system.m_fog.draw(seen, air, system.m_fogQuality);
 }

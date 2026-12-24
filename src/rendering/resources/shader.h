@@ -1,11 +1,12 @@
 #pragma once
-// A vertex and a fragment shader that draw together, from the GLSL files of assets/shaders. What they are given is in
-// rendering/shaderTypes.h.
+// A vertex and a fragment shader that draw together, or a compute shader, from the GLSL files of assets/shaders. What
+// they are given is in rendering/shaderTypes.h.
 
 #include "gpu/owned.h"
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // A material's own shader (customShader.h) for the two stages, included where their files say "the material's shader".
 // `path` names its file in errors.
@@ -36,6 +37,14 @@ public:
   // Has the pipeline for this made on another thread, so that its first draw does not wait for it
   void prepare(gpu::PipelineDesc desc) const;
 
+  // One made of a compute shader's file (.comp) alone: runs it, outside a pass, with these constants (gpu::dispatch)
+  template <typename Push>
+  void dispatch(const Push &constants, glm::uvec3 groups, const std::vector<gpu::Texture> &writes = {}) const {
+    if (isValid())
+      gpu::dispatch(gpu::computePipeline(first()), constants, groups, writes);
+  }
+  void prepareCompute() const; // as prepare()
+
   // Compiles again every shader there is whose files, or what they include, changed. One that no longer compiles stays
   // as it was. How many changed.
   static int reloadChanged();
@@ -51,5 +60,6 @@ public:
 
 private:
   struct Program;
+  gpu::Shader first() const;          // the vertex or the compute one
   std::unique_ptr<Program> m_program; // none: made without files
 };

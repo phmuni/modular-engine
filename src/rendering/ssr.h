@@ -32,10 +32,6 @@ public:
   bool hasHistory() const { return m_hasHistory; }
   // The upsampled SSR result at the render size (RGBA16F: rgb radiance, a confidence), none before the first compute
   gpu::Texture texture() const { return m_final; }
-  // Copies the opaque scene's color, for transparent surfaces to reflect and refract while they are drawn into it.
-  // Outside a pass.
-  gpu::Texture copyOpaqueColor(gpu::Texture scene);
-  void releaseOpaqueCopy() { m_opaqueCopy.reset(); }
   // For a frame without reflections: frees what they take, and forgets the last ones
   void releaseReflections() {
     m_raw.reset();
@@ -55,6 +51,5 @@ private:
   gpu::OwnedTexture m_raw;      // RGBA16F, as traced
   gpu::OwnedTexture m_rawDepth; // the view depth and roughness of each of its pixels
   gpu::OwnedTexture m_final;    // RGBA16F, upsampled to the render size
-  gpu::OwnedTexture m_opaqueCopy;
   Shader m_trace, m_upsample, m_debug;
 };

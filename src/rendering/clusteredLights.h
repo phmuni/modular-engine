@@ -10,6 +10,7 @@
 
 #include "foundation/config.h"
 #include "rendering/shaderTypes.h"
+#include <algorithm>
 #include <glm/glm.hpp>
 #include <vector>
 
@@ -41,21 +42,37 @@ public:
              shaders::FrameData &frame);
   const Stats &stats() const { return m_stats; }
 
+  // For what looks along a whole ray instead of at a place: the lights of each screen tile's clusters together, in the
+  // frame's memory. After build(), with the same lights.
+  struct Tiles {
+    uint64_t tiles = 0; // a glm::uvec2 for each: where its lights begin, and how many
+    uint64_t list = 0;  // as FrameData::clusterLamps
+  };
+  Tiles tiles(const std::vector<shaders::LightData> &lights);
+
 private:
   void updateClusterBounds(const glm::mat4 &projection);
   int sliceOf(float depth) const;
 
-  // The view-space box of every cluster, made again when the projection changes
-  struct Bounds {
-    glm::vec3 min, max;
+  // The view-space box of every cluster, an axis at a time: a slice's along z, and in it each column's along x and each
+  // row's along y. Made again when the projection changes.
+  struct Span {
+    float low, high;
+    float squareTo(float at) const { // of the distance
+      const float away = std::clamp(at, low, high) - at;
+      return away * away;
+    }
   };
-  std::vector<Bounds> m_bounds;
+  std::vector<Span> m_slices, m_columns, m_rows;
   glm::vec4 m_boundsKey{0.0f}; // P[0][0], P[1][1], near, far the bounds were made for
   float m_near = 0.1f, m_far = 100.0f, m_p00 = 1.0f, m_p11 = 1.0f;
   float m_zScale = 1.0f, m_zBias = 0.0f;
 
   // Scratch, kept between builds
-  std::vector<uint32_t> m_pairs;
+  struct Run { // of clusters next to each other that a light touches
+    uint32_t cluster, count, light;
+  };
+  std::vector<Run> m_runs;
   std::vector<glm::uvec2> m_grid; // a cluster's first entry and how many
   Stats m_stats;
 };

@@ -8,6 +8,7 @@
 // not at all, is the player's (VolumetricFogQuality).
 
 #include "gpu/owned.h"
+#include "rendering/clusteredLights.h"
 #include "rendering/resources/shader.h"
 #include "rendering/shaderTypes.h"
 #include <glm/glm.hpp>
@@ -29,7 +30,8 @@ public:
     gpu::Texture color;      // the scene's, to blend the fog over
     gpu::Texture depth;      // and its depth
     glm::vec3 ambient{0.0f}; // the light from everywhere
-    int frame = 0;           // turns the pattern of the steps while the image is gathered over several frames (TAA)
+    ClusteredLights::Tiles lamps;
+    int frame = 0; // turns the pattern of the steps while the image is gathered over several frames (TAA)
   };
   // `fog` as VolumetricFog::clamped gives it
   void draw(const View &view, const VolumetricFog &fog, VolumetricFogQuality quality);

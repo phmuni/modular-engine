@@ -361,17 +361,22 @@ TEST_CASE(scenes_load_with_the_pipelines_they_draw_with) {
   engine.setWindowSize(640, 360);
   engine.graphics().setTaa(true);
   steps.step(4, [] {});
-  for (const char *scene : {"custom_shaders", "decals", "dungeon", "open_world", "ssr", "reflection_probes"}) {
+  const std::string glass = writeTempScene("glass", R"({"format":"keep-scene","version":2,"entities":[
+        {"name": "Cam", "components": {"Transform": {"position": [0, 1, 8]}, "Camera": {"active": true}}},
+        {"name": "Pane", "components": {"Transform": {"position": [0, 1, 0]}, "Model": {"path": "models/box/box.obj",
+                         "opacity": 0.4, "parts": [{"part": 0, "refraction": 0.5}]}}}]})");
+  for (const std::string scene :
+       {"custom_shaders", "decals", "dungeon", "open_world", "ssr", "reflection_probes", ""}) {
     const auto before = std::make_shared<size_t>(0);
-    steps.step(1, [&engine, scene, before] {
+    steps.step(1, [&engine, scene, before, glass] {
       *before = gpu::pipelinesUnprepared();
-      engine.loadScene("../examples/assets/scenes/" + std::string(scene) + ".json");
+      engine.loadScene(scene.empty() ? glass : "../examples/assets/scenes/" + scene + ".json");
     });
     steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene to load", 600);
     steps.step(8, [scene, before] {
       const size_t made = gpu::pipelinesUnprepared() - *before;
       if (made != 0)
-        testing::context().fail(std::string(scene) + ": " + std::to_string(made) +
+        testing::context().fail((scene.empty() ? "glass" : scene) + ": " + std::to_string(made) +
                                 " pipelines were made as it was drawn");
     });
   }

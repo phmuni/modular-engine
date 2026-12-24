@@ -25,14 +25,25 @@ void main() {
   const mat3 reach = basis * push.radius;
   const vec2 toScreen = 0.5 / push.projInfo.xy;
   float occlusion = 0.0;
-  for (int i = 0; i < push.sampleCount; ++i) {
-    const vec3 at = position + reach * push.samples.at[i];
-    const vec2 uv = at.xy * toScreen / -at.z + 0.5;
-    const float there = -viewDepth(push.projInfo.zw, textureLod(sampler2DOf(push.depth), uv, 0.0).r);
+  // Four at a time (the counts are multiples of it), whose reads go out together: one by one each waits for the last
+  for (int i = 0; i < push.sampleCount; i += 4) {
+    vec4 depth, z;
+    bvec4 onScreen;
+#define LOOK(k)                                                                                                        \
+  {                                                                                                                    \
+    const vec3 at = position + reach * push.samples.at[i + k];                                                         \
+    const vec2 uv = at.xy * toScreen / -at.z + 0.5;                                                                    \
+    depth[k] = textureLod(sampler2DOf(push.depth), uv, 0.0).r;                                                         \
+    z[k] = at.z;                                                                                                       \
+    onScreen[k] = at.z < 0.0 && uv == clamp(uv, vec2(0.0), vec2(1.0));                                                 \
+  }
+    LOOK(0) LOOK(1) LOOK(2) LOOK(3)
+#undef LOOK
+    const vec4 there = -push.projInfo.w / min(depth + push.projInfo.z, -1e-7); // viewDepth's
     // Behind the camera or outside the screen there is nothing to ask. A surface that is much nearer than the point is
     // not what shades it.
-    const bool counts = at.z < 0.0 && uv == clamp(uv, vec2(0.0), vec2(1.0)) && there >= at.z + bias;
-    occlusion += counts ? smoothstep(0.0, 1.0, push.radius / abs(position.z - there)) : 0.0;
+    const vec4 near = smoothstep(0.0, 1.0, push.radius / abs(position.z - there));
+    occlusion += dot(mix(vec4(0.0), near, greaterThanEqual(there, z + bias)), vec4(onScreen));
   }
   outOcclusion.x = pow(clamp(1.0 - occlusion / float(push.sampleCount), 0.0, 1.0), push.intensity);
 }

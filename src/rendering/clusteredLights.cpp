@@ -5,12 +5,12 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <utility>
 
 namespace {
 constexpr int kClusterCount =
     EngineConfig::CLUSTER_GRID_X * EngineConfig::CLUSTER_GRID_Y * EngineConfig::CLUSTER_GRID_Z;
-constexpr int kLightBits = 16; // of a pair; the cluster has the others
-static_assert(EngineConfig::MAX_CLUSTERED_LIGHTS <= 1 << kLightBits && kClusterCount <= 1 << (32 - kLightBits));
+static_assert(EngineConfig::MAX_CLUSTERED_LIGHTS <= shaders::kLampHasShadow); // the bits below are a lamp's number
 } // namespace
 
 float lightRange(float constant, float linear, float quadratic, float brightness) {
@@ -55,26 +55,27 @@ void ClusteredLights::updateClusterBounds(const glm::mat4 &projection) {
   m_far = std::max(key.w, m_near * 1.001f);
   m_zScale = static_cast<float>(EngineConfig::CLUSTER_GRID_Z) / std::log2(m_far / m_near);
   m_zBias = -std::log2(m_near) * m_zScale;
-  if (key == m_boundsKey && !m_bounds.empty())
+  if (key == m_boundsKey && !m_slices.empty())
     return;
   m_boundsKey = key;
   constexpr int gx = EngineConfig::CLUSTER_GRID_X, gy = EngineConfig::CLUSTER_GRID_Y, gz = EngineConfig::CLUSTER_GRID_Z;
-  m_bounds.resize(kClusterCount);
+  m_slices.resize(gz);
+  m_columns.resize(gz * gx);
+  m_rows.resize(gz * gy);
   for (int z = 0; z < gz; ++z) {
     const float d0 = m_near * std::pow(m_far / m_near, static_cast<float>(z) / gz);
     const float d1 = m_near * std::pow(m_far / m_near, static_cast<float>(z + 1) / gz);
-    for (int y = 0; y < gy; ++y) {
-      const float y0 = -1.0f + 2.0f * y / gy, y1 = -1.0f + 2.0f * (y + 1) / gy;
-      for (int x = 0; x < gx; ++x) {
-        const float x0 = -1.0f + 2.0f * x / gx, x1 = -1.0f + 2.0f * (x + 1) / gx;
-        // A point at depth d and screen position n is at n * d / P in view space: the extremes are at the corners
-        const float xs[4] = {x0 * d0, x0 * d1, x1 * d0, x1 * d1};
-        const float ys[4] = {y0 * d0, y0 * d1, y1 * d0, y1 * d1};
-        Bounds &box = m_bounds[(z * gy + y) * gx + x];
-        box.min = glm::vec3(*std::min_element(xs, xs + 4) / m_p00, *std::min_element(ys, ys + 4) / m_p11, -d1);
-        box.max = glm::vec3(*std::max_element(xs, xs + 4) / m_p00, *std::max_element(ys, ys + 4) / m_p11, -d0);
-      }
-    }
+    m_slices[z] = {-d1, -d0};
+    // A point at depth d and screen position n is at n * d / P in view space: the extremes are at the corners
+    const auto across = [&](int tile, int tiles, float scale) {
+      const float n0 = -1.0f + 2.0f * tile / tiles, n1 = -1.0f + 2.0f * (tile + 1) / tiles;
+      const auto [low, high] = std::minmax({n0 * d0, n0 * d1, n1 * d0, n1 * d1});
+      return Span{low / scale, high / scale};
+    };
+    for (int x = 0; x < gx; ++x)
+      m_columns[z * gx + x] = across(x, gx, m_p00);
+    for (int y = 0; y < gy; ++y)
+      m_rows[z * gy + y] = across(y, gy, m_p11);
   }
 }
 
@@ -101,6 +102,15 @@ bool tileRange(float offset, float depth, float radius, float scale, int tiles, 
 }
 } // namespace
 
+namespace {
+// What the clusters' lists have of a light: its number, and what there is to read of it
+uint32_t entryOf(const std::vector<shaders::LightData> &lights, uint32_t number) {
+  const shaders::LightData &light = lights[number];
+  return number | (light.coneScale != 0.0f ? shaders::kLampHasCone : 0) |
+         (light.shadowSlot >= 0 || light.bakedShadow >= 0 ? shaders::kLampHasShadow : 0);
+}
+} // namespace
+
 void ClusteredLights::build(const glm::mat4 &view, const glm::mat4 &projection, glm::ivec2 size,
                             const std::vector<shaders::LightData> &directional,
                             const std::vector<shaders::LightData> &lights, shaders::FrameData &frame) {
@@ -108,7 +118,7 @@ void ClusteredLights::build(const glm::mat4 &view, const glm::mat4 &projection, 
   updateClusterBounds(projection);
   constexpr int gx = EngineConfig::CLUSTER_GRID_X, gy = EngineConfig::CLUSTER_GRID_Y;
 
-  m_pairs.clear();
+  m_runs.clear();
   m_grid.assign(kClusterCount, glm::uvec2(0));
   for (size_t i = 0; i < lights.size(); ++i) {
     const float radius = 1.0f / lights[i].inverseRange;
@@ -123,17 +133,30 @@ void ClusteredLights::build(const glm::mat4 &view, const glm::mat4 &projection, 
     const int z0 = sliceOf(std::max(depth - radius, m_near));
     const int z1 = sliceOf(std::min(depth + radius, m_far));
     const float radiusSquared = radius * radius;
-    for (int z = z0; z <= z1; ++z)
-      for (int y = y0; y <= y1; ++y)
-        for (int x = x0; x <= x1; ++x) {
-          const int cluster = (z * gy + y) * gx + x;
-          const Bounds &box = m_bounds[cluster];
-          const glm::vec3 nearest = glm::clamp(center, box.min, box.max) - center;
-          if (glm::dot(nearest, nearest) > radiusSquared)
-            continue;
-          m_pairs.push_back((static_cast<uint32_t>(cluster) << kLightBits) | static_cast<uint32_t>(i));
-          ++m_grid[cluster].y;
-        }
+    // The square of the distance to a cluster's box is a sum of one term for each axis, and a term is the same for a
+    // whole slice, row or column. Along a row it falls and then rises: the clusters in reach are next to each other.
+    for (int z = z0; z <= z1; ++z) {
+      const float alongZ = m_slices[z].squareTo(center.z);
+      float alongX[gx];
+      for (int x = x0; x <= x1; ++x)
+        alongX[x] = m_columns[z * gx + x].squareTo(center.x);
+      for (int y = y0; y <= y1; ++y) {
+        const float alongY = m_rows[z * gy + y].squareTo(center.y);
+        const auto tooFar = [&](int x) { return alongX[x] + alongY + alongZ > radiusSquared; };
+        int first = x0, last = x1;
+        while (first <= last && tooFar(first))
+          ++first;
+        while (last > first && tooFar(last))
+          --last;
+        if (first > last)
+          continue;
+        const int row = (z * gy + y) * gx;
+        m_runs.push_back(
+            {static_cast<uint32_t>(row + first), static_cast<uint32_t>(last - first + 1), static_cast<uint32_t>(i)});
+        for (int x = first; x <= last; ++x)
+          ++m_grid[row + x].y;
+      }
+    }
   }
 
   // Each cluster's list starts where the previous one ends
@@ -143,14 +166,12 @@ void ClusteredLights::build(const glm::mat4 &view, const glm::mat4 &projection, 
     used += cluster.y;
     cluster.y = 0; // counted again as it fills
   }
-  const gpu::Slice list = gpu::allocate(std::max<size_t>(m_pairs.size(), 1) * sizeof(uint32_t));
+  const gpu::Slice list = gpu::allocate(std::max<size_t>(used, 1) * sizeof(uint32_t));
   auto *entries = static_cast<uint32_t *>(list.data);
-  for (const uint32_t pair : m_pairs) {
-    glm::uvec2 &cluster = m_grid[pair >> kLightBits];
-    const uint32_t number = pair & ((1u << kLightBits) - 1u);
-    const shaders::LightData &light = lights[number];
-    entries[cluster.x + cluster.y++] = number | (light.coneScale != 0.0f ? shaders::kLampHasCone : 0) |
-                                       (light.shadowSlot >= 0 || light.bakedShadow >= 0 ? shaders::kLampHasShadow : 0);
+  for (const Run &run : m_runs) {
+    const uint32_t entry = entryOf(lights, run.light);
+    for (uint32_t cluster = run.cluster; cluster < run.cluster + run.count; ++cluster)
+      entries[m_grid[cluster].x + m_grid[cluster].y++] = entry;
   }
 
   frame.directionalLights = gpu::allocate(directional.data(), directional.size()).address;
@@ -168,6 +189,31 @@ void ClusteredLights::build(const glm::mat4 &view, const glm::mat4 &projection, 
 
   m_stats.lights = static_cast<int>(lights.size());
   m_stats.directional = frame.directionalCount;
-  m_stats.pairs = static_cast<int>(m_pairs.size());
+  m_stats.pairs = static_cast<int>(used);
   m_stats.buildMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+}
+
+ClusteredLights::Tiles ClusteredLights::tiles(const std::vector<shaders::LightData> &lights) {
+  constexpr uint32_t kTiles = EngineConfig::CLUSTER_GRID_X * EngineConfig::CLUSTER_GRID_Y, kNone = ~0u;
+  glm::uvec2 grid[kTiles] = {};
+  // The runs come a light at a time, so one that is in a tile already was the last to be put there
+  const auto forEach = [&](auto &&visit) {
+    uint32_t latest[kTiles];
+    std::fill(std::begin(latest), std::end(latest), kNone);
+    for (const Run &run : m_runs)
+      for (uint32_t cluster = run.cluster; cluster < run.cluster + run.count; ++cluster)
+        if (const uint32_t tile = cluster % kTiles; std::exchange(latest[tile], run.light) != run.light)
+          visit(tile, run.light);
+  };
+  forEach([&](uint32_t tile, uint32_t) { ++grid[tile].y; });
+  uint32_t used = 0;
+  for (glm::uvec2 &tile : grid) {
+    tile.x = used;
+    used += std::exchange(tile.y, 0);
+  }
+  const gpu::Slice list = gpu::allocate(std::max<size_t>(used, 1) * sizeof(uint32_t));
+  forEach([&](uint32_t tile, uint32_t light) {
+    static_cast<uint32_t *>(list.data)[grid[tile].x + grid[tile].y++] = entryOf(lights, light);
+  });
+  return {gpu::allocate(grid, kTiles).address, list.address};
 }

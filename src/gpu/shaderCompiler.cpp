@@ -18,7 +18,8 @@ constexpr const char *kPreamble = "#extension GL_GOOGLE_include_directive : requ
                                   "#extension GL_EXT_nonuniform_qualifier : require\n"
                                   "#extension GL_EXT_samplerless_texture_functions : require\n"
                                   "#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require\n"
-                                  "#extension GL_EXT_shader_image_load_formatted : require\n";
+                                  "#extension GL_EXT_shader_image_load_formatted : require\n"
+                                  "#extension GL_EXT_texture_shadow_lod : require\n";
 
 class Includer : public glslang::TShader::Includer {
 public:

@@ -67,7 +67,7 @@ struct LightmapData {
 };
 
 layout(buffer_reference, scalar) readonly buffer LightList { LightData at[]; };
-layout(buffer_reference, scalar) readonly buffer LampList { LampData at[]; };
+layout(buffer_reference, scalar) buffer LampList { readonly LampData at[]; }; // (so that a function can be given one)
 layout(buffer_reference, scalar) readonly buffer ClusterList { uvec2 at[]; }; // where its lights begin, and how many
 layout(buffer_reference, scalar) readonly buffer IndexList { uint at[]; };    // of the clusters' lights
 layout(buffer_reference, scalar) readonly buffer ProbeList { ProbeData at[]; };

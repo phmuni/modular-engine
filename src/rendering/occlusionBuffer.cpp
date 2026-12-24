@@ -49,11 +49,6 @@ int OcclusionBuffer::addTriangles(const glm::mat4 &model, const std::vector<glm:
   if (!m_active || glm::determinant(glm::mat3(model)) <= 0.0f)
     return 0;
 
-  const glm::mat4 viewModel = m_view * model;
-  m_viewVertices.resize(positions.size());
-  for (size_t i = 0; i < positions.size(); ++i)
-    m_viewVertices[i] = glm::vec3(viewModel * glm::vec4(positions[i], 1.0f));
-
   const double halfWidth = 0.5 * m_width, halfHeight = 0.5 * m_height;
   // View space to buffer pixels and nearness (1 / distance)
   auto project = [&](const glm::vec3 &v) {
@@ -61,6 +56,17 @@ int OcclusionBuffer::addTriangles(const glm::mat4 &model, const std::vector<glm:
     const double w = clip.w;
     return glm::dvec3((clip.x / w + 1.0) * halfWidth, (clip.y / w + 1.0) * halfHeight, 1.0 / w);
   };
+
+  // Every vertex once: about six triangles share each
+  const glm::mat4 viewModel = m_view * model;
+  const float limit = -m_near;
+  m_viewVertices.resize(positions.size());
+  m_projected.resize(positions.size());
+  for (size_t i = 0; i < positions.size(); ++i) {
+    m_viewVertices[i] = glm::vec3(viewModel * glm::vec4(positions[i], 1.0f));
+    if (m_viewVertices[i].z <= limit)
+      m_projected[i] = project(m_viewVertices[i]);
+  }
 
   int drawn = 0;
   for (size_t i = 0; i + 2 < indices.size(); i += 3) {
@@ -71,11 +77,16 @@ int OcclusionBuffer::addTriangles(const glm::mat4 &model, const std::vector<glm:
     if (glm::dot(glm::cross(b - a, c - a), a) >= 0.0f)
       continue;
 
+    if (a.z <= limit && b.z <= limit && c.z <= limit) {
+      ++drawn;
+      drawTriangle(m_projected[indices[i]], m_projected[indices[i + 1]], m_projected[indices[i + 2]]);
+      continue;
+    }
+
     // The part in front of the near plane (distance is -z): a corner behind it has no screen position
     glm::vec3 polygon[4];
     int count = 0;
     const glm::vec3 corners[3] = {a, b, c};
-    const float limit = -m_near;
     for (int k = 0; k < 3; ++k) {
       const glm::vec3 &from = corners[k];
       const glm::vec3 &to = corners[(k + 1) % 3];

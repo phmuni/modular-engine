@@ -15,8 +15,8 @@ layout(push_constant, scalar) uniform Push {
 } push;
 
 void main() {
-  vec3 color = texture(sampler2DOf(push.display), uv).rgb;
+  vec3 color = textureLod(sampler2DOf(push.display), uv, 0.0).rgb;
   if (push.bloom.id != 0u)
-    color = withBloom(push.gammaCorrect, color, texture(sampler2DOf(push.bloom), uv).rgb * push.bloomStrength);
+    color = withBloom(push.gammaCorrect, color, textureLod(sampler2DOf(push.bloom), uv, 0.0).rgb * push.bloomStrength);
   outColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }

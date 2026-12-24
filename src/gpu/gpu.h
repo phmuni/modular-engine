@@ -137,8 +137,9 @@ void destroy(Shader &shader);
 // The pipeline for a description: made the first time it is asked for, which can take a tenth of a second
 Pipeline pipeline(const PipelineDesc &desc);
 Pipeline computePipeline(Shader shader);
-// Makes it on another thread, for pipeline() to find
+// Make it on another thread, for pipeline() and computePipeline() to find
 void preparePipeline(const PipelineDesc &desc);
+void prepareComputePipeline(Shader shader);
 bool isReady(const PipelineDesc &desc);
 size_t pipelinesWaiting();
 // How many pipeline() has made itself so far, holding the frame back: each is one that preparePipeline() was not told

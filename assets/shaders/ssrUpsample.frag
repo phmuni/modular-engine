@@ -33,14 +33,17 @@ void main() {
 
   vec4 sum = vec4(0.0); // the colors by how sure they are, and how sure
   float weights = 0.0;
-  for (int i = 0; i < 4; ++i) {
-    const ivec2 tap = clamp(base + ivec2(i & 1, i >> 1) * stride, ivec2(0), last);
-    const vec4 found = texelFetch(sampler2DOf(push.reflections), tap, 0);
-    const float apart = (texelFetch(sampler2DOf(push.depthRoughness), tap, 0).r - z) / tolerance;
-    const float weight = across[i & 1] * up[i >> 1] / (1.0 + apart * apart);
-    sum += vec4(found.rgb * found.a, found.a) * weight;
-    weights += weight;
+#define TAP(x, y)                                                                                                      \
+  {                                                                                                                    \
+    const ivec2 tap = clamp(base + ivec2(x, y) * stride, ivec2(0), last);                                              \
+    const vec4 found = texelFetch(sampler2DOf(push.reflections), tap, 0);                                              \
+    const float apart = (texelFetch(sampler2DOf(push.depthRoughness), tap, 0).r - z) / tolerance;                      \
+    const float weight = across[x] * up[y] / (1.0 + apart * apart);                                                    \
+    sum += vec4(found.rgb * found.a, found.a) * weight;                                                                \
+    weights += weight;                                                                                                 \
   }
+  TAP(0, 0) TAP(1, 0) TAP(0, 1) TAP(1, 1)
+#undef TAP
   if (sum.a > 1e-5 && weights > 1e-5)
     outColor = vec4(sum.rgb / sum.a, clamp(sum.a / weights, 0.0, 1.0));
 }

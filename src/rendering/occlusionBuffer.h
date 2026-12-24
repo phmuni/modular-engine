@@ -64,4 +64,5 @@ private:
   int m_levelCount = 0;
   float m_coverage = 0.0f;
   std::vector<glm::vec3> m_viewVertices;
+  std::vector<glm::dvec3> m_projected; // of those in front of the near plane: buffer pixels, and 1 / distance
 };
