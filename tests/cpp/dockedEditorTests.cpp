@@ -12,6 +12,7 @@
 #include "editor/editorUISystem.h"
 #include "editorWidgets.h"
 #include "engine/engine.h"
+#include "foundation/config.h"
 #include "rendering/renderer.h"
 #include "systems/app/cameraSystem.h"
 #include "systems/app/inputSystem.h"
@@ -23,6 +24,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <filesystem>
 #include <imgui/imgui_internal.h>
 #include <memory>
 #include <optional>
@@ -683,6 +685,53 @@ TEST_CASE(docked_editor_step_down_scrolls_the_explorer_input) {
   steps.step(1, [&engine, last, scrolled]() {
     CHECK_EQ(editorOf(engine).selectedEntity, last.id());
     CHECK(scrolled() > 2000.0f); // past the 300 rows before it
+  });
+}
+
+// The Assets panel: a model's arrow opens it on its materials, and one is dragged from there. Let go over nothing, no
+// file is made.
+TEST_CASE(docked_editor_drags_a_material_out_of_a_model_input) {
+  showEditor(engine, true);
+  engine.setWindowSize(1500, 1100);
+  engine.time().setPaused(true);
+  const std::string oak = "models/tree/oak_b.glb";
+  steps.step(4, [&engine, oak]() { editorOf(engine).revealAsset(oak); });
+  steps.step(4, [oak]() {
+    const ImGuiWindow *panel = ImGui::FindWindowByName("Assets");
+    CHECK(panel != nullptr);
+    if (!panel)
+      return;
+    ImGuiID arrow = panel->ID;
+    for (const std::string &id : {std::string("##assetRows"), oak, std::string("##open")})
+      arrow = ImHashStr(id.c_str(), 0, arrow);
+    ImGui::ActivateItemByID(arrow);
+  });
+  // The rows: the header, "..", oak_a, oak_b and, once it is read, its bark and leaves
+  auto leaves = std::make_shared<glm::vec2>(0.0f);
+  steps.step(60, [leaves]() {
+    const ImGuiWindow *rows = testing::widgets::window("##assetRows");
+    if (!rows)
+      return;
+    const float height = ImGui::GetTextLineHeight() + 2.0f * ImGui::GetStyle().CellPadding.y;
+    *leaves = {rows->InnerRect.Min.x + 80.0f, rows->InnerRect.Min.y + height * 5.5f - rows->Scroll.y};
+    mouseEvent(*leaves, SDL_EVENT_MOUSE_MOTION);
+  });
+  steps.step(2, [leaves]() { mouseEvent(*leaves, SDL_EVENT_MOUSE_BUTTON_DOWN); });
+  steps.step(2, [&engine]() {
+    const glm::vec4 view = editorOf(engine).gameViewRect();
+    mouseEvent({view.x + view.z * 0.5f, view.y + view.w * 0.5f}, SDL_EVENT_MOUSE_MOTION);
+  });
+  steps.step(3, [&engine, oak]() {
+    const ImGuiPayload *payload = ImGui::GetDragDropPayload();
+    CHECK(payload != nullptr);
+    if (payload)
+      CHECK_EQ(std::string(static_cast<const char *>(payload->Data)), oak + "#1");
+    const glm::vec4 view = editorOf(engine).gameViewRect();
+    mouseEvent({view.x + view.z * 0.5f, view.y + view.w * 0.5f}, SDL_EVENT_MOUSE_BUTTON_UP);
+  });
+  steps.step(2, [&engine]() {
+    CHECK_EQ(editorOf(engine).statusMessage(), std::string("Drop it on a model"));
+    CHECK(!std::filesystem::exists(EngineConfig::resolveAsset("models/tree/oak_b_materials")));
   });
 }
 

@@ -6,7 +6,9 @@
 #include "components/model.h"
 #include "engine/engine.h"
 #include "foundation/config.h"
+#include "rendering/resources/material.h"
 #include "systems/render/materialFile.h"
+#include "systems/render/modelExtract.h"
 #include "systems/render/resourceSystem.h"
 
 #include <cstdio>
@@ -15,13 +17,58 @@
 #include <string>
 #include <utility>
 
+namespace {
+// The material as a file can hold it: itself, or a copy whose textures inside the model are files now (a file names
+// its textures by their paths). Nothing when one could not be written.
+std::optional<uint32_t> withTextureFiles(ResourceSystem &resources, uint32_t mesh, uint32_t material) {
+  std::vector<gpu::Texture> textures;
+  resources.getMaterial(material).forEachTexture([&](gpu::Texture texture) { textures.push_back(texture); });
+  const auto files = extractTextures(resources, mesh, textures);
+  if (files.empty())
+    return material;
+  const uint32_t copy = resources.createMaterial(); // used by nothing: it goes with the unused ones
+  resources.getMaterial(copy) = resources.getMaterial(material);
+  for (const auto &[texture, extracted] : files) {
+    const gpu::Texture loaded =
+        extracted.file.empty() ? gpu::Texture() : resources.loadTexture(extracted.file, extracted.kind);
+    if (!loaded)
+      return std::nullopt;
+    resources.getMaterial(copy).replaceTexture(texture, loaded);
+  }
+  return copy;
+}
+} // namespace
+
+bool MaterialFiles::assign(Engine &engine, Entity entity, int part, const std::string &asset) {
+  if (entity == -1 || !engine.has<Model>(entity))
+    return false;
+  std::string file = asset;
+  if (const auto source = AssetBrowser::modelMaterialOf(asset)) {
+    file = extractMaterial(engine.getSystemManager().getSystem<ResourceSystem>(), source->model, source->index);
+    if (file.empty()) {
+      m_editor.setStatus("Could not take the material out of " + source->model + " (see the log)", true);
+      return false;
+    }
+    m_assets.refresh();
+    m_editor.setStatus("Uses " + file);
+  }
+  engine.editing().beginCheckpoint();
+  if (GameEntity(engine, entity).setMaterial(file, part))
+    return true;
+  m_editor.setStatus("Could not use " + file + " (see the log)", true);
+  return false;
+}
+
 std::string MaterialFiles::savePart(Engine &engine, Entity entity, int part, const std::string &name,
                                     const std::string &folder) {
   const Model *model = engine.tryGet<Model>(entity);
   if (!model || part < 0 || static_cast<size_t>(part) >= model->materialHandles.size())
     return {};
   auto &resourceSystem = engine.getSystemManager().getSystem<ResourceSystem>();
-  const uint32_t handle = model->materialHandles[static_cast<size_t>(part)];
+  const std::optional<uint32_t> handle =
+      withTextureFiles(resourceSystem, model->meshHandle, model->materialHandles[static_cast<size_t>(part)]);
+  if (!handle)
+    return {};
   const bool isAbs = !folder.empty() && std::filesystem::path(folder).is_absolute();
   const std::string folderDisk = isAbs ? folder : EngineConfig::resolveAsset(folder);
   const std::string diskPath = MaterialFile::uniquePath(folderDisk, name, ".mat.json");
@@ -35,7 +82,7 @@ std::string MaterialFiles::savePart(Engine &engine, Entity entity, int part, con
     const std::string filename = std::filesystem::path(diskPath).filename().generic_string();
     savePath = relFolder.empty() ? filename : (relFolder + "/" + filename);
   }
-  if (!resourceSystem.saveMaterialFile(handle, savePath))
+  if (!resourceSystem.saveMaterialFile(*handle, savePath))
     return {};
   engine.editing().beginCheckpoint();
   if (!GameEntity(engine, entity).setMaterial(savePath, part))
@@ -54,9 +101,6 @@ void MaterialFiles::drawSaveDialog(Engine &engine) {
     return;
 
   ImGui::TextDisabled("Saved in assets/materials/");
-  if (m_save.hasEmbeddedTextures)
-    ImGui::TextColored(ImVec4(1.0f, 0.78f, 0.3f, 1.0f),
-                       "Some textures are inside the model file: use Extract on the model first");
   if (ImGui::IsWindowAppearing())
     ImGui::SetKeyboardFocusHere();
   const bool entered = ImGui::InputText("Name", m_save.name, sizeof(m_save.name), ImGuiInputTextFlags_EnterReturnsTrue);
@@ -75,7 +119,7 @@ void MaterialFiles::drawSaveDialog(Engine &engine) {
       m_editor.setStatus("Saved " + written);
       ImGui::CloseCurrentPopup();
     } else {
-      m_save.error = "Could not write the material file";
+      m_save.error = "Could not write the material file (see the log)";
     }
   }
   ImGui::SameLine();
@@ -162,11 +206,10 @@ void MaterialFiles::setDirty(const std::string &file, bool dirty) {
     m_dirty.erase(file);
 }
 
-void MaterialFiles::askSave(Entity entity, int part, const std::string &suggestedName, bool embedded) {
+void MaterialFiles::askSave(Entity entity, int part, const std::string &suggestedName) {
   m_save.request = true;
   m_save.entity = entity;
   m_save.part = part;
-  m_save.hasEmbeddedTextures = embedded;
   m_save.error.clear();
   std::snprintf(m_save.name, sizeof(m_save.name), "%s", suggestedName.c_str());
 }

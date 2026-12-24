@@ -6,16 +6,20 @@
 #include "editor/editorUISystem.h"
 #include "editorWidgets.h"
 #include "engine/engine.h"
+#include "foundation/config.h"
 #include "foundation/ecs/componentManager.h"
 #include "rendering/resources/material.h"
 #include "systems/app/stateSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "testing.h"
 
+#include <algorithm>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <string>
+#include <vector>
 
 using testing::widgets::Path;
 
@@ -113,6 +117,33 @@ TEST_CASE(model_inspector_buttons_change_the_right_material) {
     CHECK(engine.getComponentManager().has<Model>(other.id()));
     engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false);
   });
+}
+
+// "Show in Assets" goes to the model's folder, with the model open on its materials; a file outside the project has no
+// such button
+TEST_CASE(model_inspector_shows_the_model_in_assets) {
+  GameEntity pine = engine.create("Pine", Desc("models/tree/pine.glb"));
+  const std::string outside = testing::tempDir("model_inspector_outside") + "/box.obj";
+  std::filesystem::copy_file(EngineConfig::resolveAsset("models/box/box.obj"), outside,
+                             std::filesystem::copy_options::overwrite_existing);
+  GameEntity box = engine.create("Outside", Desc(outside).at(3, 0, 0));
+  steps.step(0, [&engine] {
+    engine.setWindowSize(1500, 1300);
+    engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
+  });
+  auto browser = [&engine]() -> AssetBrowser & {
+    return engine.getSystemManager().getSystem<EditorUISystem>().assets();
+  };
+  show(steps, engine, box, "outside");
+  pressAnd(steps, {std::string("Show in Assets##model")}, [=] { CHECK_EQ(browser().currentFolder(), ""); });
+  show(steps, engine, pine, "pine");
+  pressAnd(steps, {std::string("Show in Assets##model")}, [=] {
+    CHECK_EQ(browser().currentFolder(), "models/tree");
+    const std::vector<std::string> rows = browser().shownRows("models/tree", -1);
+    CHECK(std::find(rows.begin(), rows.end(), "models/tree/pine.glb#0") != rows.end());
+  });
+  show(steps, engine, pine, "shown");
+  steps.step(0, [&engine] { engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false); });
 }
 
 // An edit to a shared material file is an undo step of the asset's, "Revert" too, and one to another file is its own

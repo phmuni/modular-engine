@@ -455,8 +455,8 @@ void EditorUISystem::ModelInspector::revertMaterialFile(const std::string &file)
   editor.m_materials.setDirty(file, false);
 }
 
-// A material file dropped on a Material field (or typed in it) gives the part, or every part (-1), the file's shared
-// material; X gives back the model file's own. A scene edit.
+// A material dropped on a Material field (or a file typed in it) gives the part, or every part (-1), its file's shared
+// material; X, or no text, gives back the model file's own. A scene edit.
 void EditorUISystem::ModelInspector::materialField(const char *id, const std::string &current, int part) {
   ImGui::PushID(id);
   std::string typed;
@@ -464,30 +464,26 @@ void EditorUISystem::ModelInspector::materialField(const char *id, const std::st
   const bool entered = pathField("##material", current, typed);
   const std::optional<std::string> dropped = acceptAssetDrop(AssetBrowser::Kind::Material);
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("A material file (.mat.json): drop one from the asset browser, or type its path.\n"
+    ImGui::SetTooltip("A material file (.mat.json): drop one from the asset browser, or a material inside a model\n"
+                      "(open the model there with its arrow), or type a file's path.\n"
                       "Every part using a file shares its material: changing it changes them all.");
   if (!current.empty())
     ImGui::SameLine();
   const bool clear = !current.empty() && ImGui::Button("X");
   if (clear && ImGui::IsItemHovered())
     ImGui::SetTooltip("Back to the model file's own material");
-  if (dropped || (entered && typed != current) || clear) {
+  if (dropped || (entered && typed != current && !typed.empty())) {
+    editor.m_materials.assign(engine, entity, part, dropped ? *dropped : typed);
+  } else if (clear || (entered && typed != current)) {
     engine.editing().beginCheckpoint();
-    GameEntity(engine, entity).setMaterial(clear ? std::string() : dropped ? *dropped : typed, part);
+    GameEntity(engine, entity).setMaterial("", part);
   }
   ImGui::PopID();
 }
 
 void EditorUISystem::ModelInspector::saveAsFileButton(int part, const std::string &suggestedName) {
-  if (!ImGui::Button("Save as material file..."))
-    return;
-  bool embedded = false;
-  for (TextureSlot slot : kSlots) {
-    const gpu::Texture texture = textureOf(materialOf(part), slot);
-    if (texture && assetPathOf(texture).empty())
-      embedded = true;
-  }
-  editor.m_materials.askSave(entity, part, suggestedName, embedded);
+  if (ImGui::Button("Save as material file..."))
+    editor.m_materials.askSave(entity, part, suggestedName);
 }
 
 // The standard shader, or a custom surface shader file (listed when the list opens) with its own values
@@ -737,11 +733,43 @@ std::string EditorUISystem::ModelInspector::assetPathOf(gpu::Texture texture) co
   return path;
 }
 
+// The model's file by name, and a button that shows it in the Assets panel, open on its materials
+void EditorUISystem::drawModelFile(const std::string &file) {
+  if (file.empty())
+    return; // made by the engine: a terrain
+  std::string asset = EngineConfig::relativePath(file);
+  const bool inAssets = asset.rfind(EngineConfig::ASSETS_PREFIX, 0) == 0;
+  if (inAssets)
+    asset.erase(0, EngineConfig::ASSETS_PREFIX.size());
+  ImGui::AlignTextToFramePadding();
+  ImGui::TextUnformatted(std::filesystem::path(asset).filename().string().c_str());
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("%s", asset.c_str());
+  // The buttons go below a name that leaves them no room
+  const ImGuiStyle &style = ImGui::GetStyle();
+  auto widthOf = [&style](const char *label) {
+    return ImGui::CalcTextSize(label).x + 2.0f * style.FramePadding.x + style.ItemSpacing.x;
+  };
+  const float buttons = widthOf("Remove") + (inAssets ? widthOf("Show in Assets") : 0.0f);
+  if (ImGui::GetItemRectSize().x + buttons <= ImGui::GetContentRegionAvail().x)
+    ImGui::SameLine();
+  if (!inAssets)
+    return;
+  if (ImGui::SmallButton("Show in Assets##model")) {
+    m_assets.setOpen(asset, true);
+    revealAsset(asset);
+  }
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Finds the file in the Assets panel, open on its materials");
+  ImGui::SameLine();
+}
+
 // Returns true if the component was removed
 bool EditorUISystem::renderModelInspector(Engine &engine, Entity entity, ComponentManager &componentManager,
                                           ResourceSystem &resourceSystem, SDL_Window *window) {
   if (!ImGui::CollapsingHeader("Model", ImGuiTreeNodeFlags_DefaultOpen))
     return false;
+  drawModelFile(resourceSystem.getMeshPath(componentManager.get<Model>(entity).meshHandle));
   if (ImGui::SmallButton("Remove##model")) {
     componentManager.removeComponent<Model>(entity);
     return true;

@@ -80,6 +80,12 @@ public:
         visit(param.texture);
   }
 
+  // Every slot with `from` gets `to`, all else as it is
+  void replaceTexture(gpu::Texture from, gpu::Texture to) {
+    for (gpu::Texture *texture : {&m_diffuse, &m_metallicRoughness, &m_occlusion, &m_normal, &m_emission, &m_height})
+      if (*texture == from)
+        *texture = to;
+  }
   void setDiffuseTexture(gpu::Texture texture);
   void setMetallicRoughnessTexture(gpu::Texture texture) { m_metallicRoughness = texture; }
   void setOcclusionTexture(gpu::Texture texture) { m_occlusion = texture; }

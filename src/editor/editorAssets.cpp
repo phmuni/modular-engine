@@ -30,6 +30,7 @@
 #include <filesystem>
 #include <imgui/imgui.h>
 #include <limits>
+#include <unordered_map>
 
 namespace {
 std::string nameOfAsset(const std::string &asset) { return std::filesystem::path(asset).stem().string(); }
@@ -62,22 +63,45 @@ void EditorUISystem::renderAssetPanel(Engine &engine, SystemManager &systemManag
   const bool open = ImGui::Begin("Assets");
   if (open) {
     const bool focused = (SDL_GetWindowFlags(m_window) & SDL_WINDOW_INPUT_FOCUS) != 0;
-    // Material files in view get a preview; one not loaded yet is read when its row shows, one a frame
+    // Materials in view get a preview; a file not loaded yet is read when its row shows, one a frame
     auto &resources = systemManager.getSystem<ResourceSystem>();
     bool loadedOne = false;
+    std::unordered_map<std::string, std::vector<SourceMaterial>> inModels; // this frame's, by model
     m_assets.materialIcon = [&](const std::string &path, float side) {
-      std::optional<uint32_t> handle = resources.loadedMaterialFile(path);
-      if (!handle && !loadedOne && !resources.materialFileFailed(path)) {
-        loadedOne = true;
-        handle = resources.loadMaterialFile(path);
+      std::optional<uint32_t> handle;
+      if (const auto source = AssetBrowser::modelMaterialOf(path)) {
+        const auto [model, isNew] = inModels.try_emplace(source->model);
+        if (isNew)
+          model->second = sourceMaterials(resources, source->model);
+        for (const SourceMaterial &material : model->second)
+          if (material.index == source->index)
+            handle = material.handle;
+      } else {
+        handle = resources.loadedMaterialFile(path);
+        if (!handle && !loadedOne && !resources.materialFileFailed(path)) {
+          loadedOne = true;
+          handle = resources.loadMaterialFile(path);
+        }
       }
       if (handle)
         materialPreviewImage(*handle, side);
       else
         ImGui::Dummy(ImVec2(side, side));
     };
+    // A model opened there is read in the background first
+    m_assets.modelMaterials = [&](const std::string &model) -> std::optional<std::vector<AssetBrowser::MaterialName>> {
+      const std::string path = EngineConfig::resolveAsset(model);
+      resources.preloadModel(path);
+      if (resources.isModelPending(path))
+        return std::nullopt;
+      std::vector<AssetBrowser::MaterialName> names;
+      for (const SourceMaterial &material : sourceMaterials(resources, model))
+        names.push_back({material.index, material.name});
+      return names;
+    };
     const AssetBrowser::Event event = m_assets.draw(focused);
     m_assets.materialIcon = nullptr;
+    m_assets.modelMaterials = nullptr;
     if (event.type != AssetBrowser::Event::Type::None)
       handleAssetEvent(engine, systemManager, event);
   }
@@ -129,6 +153,14 @@ void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManag
       return;
     }
     auto &resources = systemManager.getSystem<ResourceSystem>();
+    if (const auto source = AssetBrowser::modelMaterialOf(event.path)) {
+      const std::string file = extractMaterial(resources, source->model, source->index);
+      m_assets.refresh();
+      if (!file.empty())
+        m_assets.reveal(file);
+      setStatus(file.empty() ? "Could not extract it (see the log)" : "Extracted " + file, file.empty());
+      return;
+    }
     const ExtractResult res = extractModel(resources, event.path);
     resources.applyModelImport(event.path);
     m_assets.refresh();
@@ -247,17 +279,6 @@ Entity EditorUISystem::placeAsset(Engine &engine, const std::string &asset, cons
   return placed;
 }
 
-bool EditorUISystem::applyMaterialDrop(Engine &engine, Entity entity, int submesh, const std::string &path,
-                                       bool allParts) {
-  if (entity == -1 || !engine.has<Model>(entity))
-    return false;
-  const int part = allParts ? -1 : submesh;
-  if (!allParts && part < 0)
-    return false;
-  engine.editing().beginCheckpoint();
-  return GameEntity(engine, entity).setMaterial(path, part);
-}
-
 void EditorUISystem::handleAssetDrop(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
   using Kind = AssetBrowser::Kind;
   const ImGuiPayload *payload = ImGui::GetDragDropPayload();
@@ -295,11 +316,12 @@ void EditorUISystem::handleAssetDrop(Engine &engine, SystemManager &systemManage
     }
   } else if (kind == Kind::Material) {
     const auto hit = engine.pickModel(inView);
-    const bool onModel = hit && componentManager.has<Model>(hit->entity);
+    const bool onModel = hit && hit->submesh >= 0 && componentManager.has<Model>(hit->entity);
     if (onModel) {
       drawBox(systemManager, componentManager, hit->entity, IM_COL32(255, 140, 140, 240), 2.0f);
       if (released) {
-        if (!engine.editing().isTesting() && applyMaterialDrop(engine, hit->entity, hit->submesh, asset, io.KeyShift))
+        if (!engine.editing().isTesting() &&
+            m_materials.assign(engine, hit->entity, io.KeyShift ? -1 : hit->submesh, asset))
           selectOnly(hit->entity);
       } else {
         setStatus("Drop on a part to give it this material (Shift: every part)");

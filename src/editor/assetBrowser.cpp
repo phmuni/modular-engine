@@ -57,10 +57,24 @@ ImVec4 colorOf(AssetBrowser::Kind kind) {
 }
 } // namespace
 
+std::optional<AssetBrowser::ModelMaterial> AssetBrowser::modelMaterialOf(const std::string &path) {
+  const size_t mark = path.rfind('#');
+  if (mark == std::string::npos || mark + 1 == path.size() || path.size() - mark > 7 ||
+      !std::all_of(path.begin() + static_cast<std::ptrdiff_t>(mark) + 1, path.end(),
+                   [](unsigned char c) { return std::isdigit(c) != 0; }))
+    return std::nullopt;
+  const std::string model = path.substr(0, mark);
+  if (classify(model) != Kind::Model)
+    return std::nullopt;
+  return ModelMaterial{model, std::stoi(path.substr(mark + 1))};
+}
+
 AssetBrowser::Kind AssetBrowser::classify(const std::string &relativePath) {
   const std::string extension = lower(fs::path(relativePath).extension().generic_string());
   if (extension == ".obj" || extension == ".glb" || extension == ".gltf")
     return Kind::Model;
+  if (modelMaterialOf(relativePath))
+    return Kind::Material;
   if (extension == ".json") {
     const std::string name = lower(fs::path(relativePath).filename().generic_string());
     if (name.size() > 17 && name.compare(name.size() - 17, 17, ".shadergraph.json") == 0)
@@ -240,28 +254,69 @@ void AssetBrowser::rebuildRows() {
     const bool kindShown = m_filter < 0 || static_cast<int>(entry.kind) == m_filter;
     if (searching) {
       if (entry.kind != Kind::Folder && kindShown && lower(entry.path).find(needle) != std::string::npos)
-        m_rows.push_back(static_cast<int>(i));
+        m_rows.push_back({static_cast<int>(i)});
     } else if (filtering) {
       // A kind alone: every file of it in this folder and the ones below (the Folder column tells where)
       const bool below = m_folder.empty() || entry.folder == m_folder ||
                          entry.folder.compare(0, m_folder.size() + 1, m_folder + "/") == 0;
       if (entry.kind != Kind::Folder && kindShown && below)
-        m_rows.push_back(static_cast<int>(i));
+        m_rows.push_back({static_cast<int>(i)});
     } else if (entry.folder == m_folder) {
-      m_rows.push_back(static_cast<int>(i));
+      m_rows.push_back({static_cast<int>(i)});
     }
   }
   const bool flat = searching || filtering;
-  std::sort(m_rows.begin(), m_rows.end(), [&](int a, int b) {
-    const Entry &x = m_entries[a], &y = m_entries[b];
+  std::sort(m_rows.begin(), m_rows.end(), [&](const Row &a, const Row &b) {
+    const Entry &x = m_entries[a.entry], &y = m_entries[b.entry];
     if ((x.kind == Kind::Folder) != (y.kind == Kind::Folder))
       return x.kind == Kind::Folder;
     return lower(flat ? x.path : x.name) < lower(flat ? y.path : y.name);
   });
+  m_shownFiles = m_rows.size();
+  if (!m_open.empty()) {
+    std::vector<Row> files;
+    files.swap(m_rows);
+    for (const Row &file : files) {
+      m_rows.push_back(file);
+      const auto open = m_open.find(m_entries[file.entry].path);
+      for (size_t i = 0; open != m_open.end() && i < open->second.materials.size(); ++i)
+        m_rows.push_back({file.entry, static_cast<int>(i)});
+    }
+  }
   m_rowsFolder = m_folder;
   m_rowsSearch = m_search;
   m_rowsFilter = m_filter;
   m_rowsGeneration = m_generation;
+}
+
+void AssetBrowser::setOpen(const std::string &model, bool open) {
+  if (open)
+    m_open.try_emplace(model);
+  else
+    m_open.erase(model);
+  m_rowsFilter = -2; // the rows change
+}
+
+// The materials of the models just opened, once their files are read
+void AssetBrowser::readOpenModels() {
+  if (!modelMaterials)
+    return;
+  for (auto &[model, open] : m_open) {
+    if (open.read)
+      continue;
+    if (std::optional<std::vector<MaterialName>> materials = modelMaterials(model)) {
+      open.materials = std::move(*materials);
+      open.read = true;
+      m_rowsFilter = -2;
+    }
+  }
+}
+
+std::string AssetBrowser::pathOf(const Row &row) const {
+  const std::string &path = m_entries[row.entry].path;
+  const auto open = m_open.find(path);
+  return row.material < 0 || open == m_open.end() ? path
+                                                  : modelMaterialPath(path, open->second.materials[row.material].index);
 }
 
 std::vector<std::string> AssetBrowser::shownRows(const std::string &folder, int filter, const std::string &search) {
@@ -272,10 +327,11 @@ std::vector<std::string> AssetBrowser::shownRows(const std::string &folder, int 
   m_folder = folder;
   m_filter = filter;
   std::snprintf(m_search, sizeof(m_search), "%s", search.c_str());
+  readOpenModels();
   rebuildRows();
   std::vector<std::string> paths;
-  for (int row : m_rows)
-    paths.push_back(m_entries[row].path);
+  for (const Row &row : m_rows)
+    paths.push_back(pathOf(row));
   return paths;
 }
 
@@ -297,6 +353,7 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
   m_wasFocused = appFocused;
   if (!m_scanned || m_dirty || ImGui::GetTime() - m_lastScanTime > std::max(5.0, m_scanSeconds * 50.0))
     scan();
+  readOpenModels();
 
   if (ImGui::SmallButton("Refresh"))
     m_dirty = true;
@@ -337,7 +394,7 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
     rebuildRows();
   const bool searching = m_search[0] != '\0';
   if (searching) {
-    ImGui::TextDisabled("%zu result(s) in all folders", m_rows.size());
+    ImGui::TextDisabled("%zu result(s) in all folders", m_shownFiles);
   } else {
     // Breadcrumbs: each part goes back to that folder
     if (ImGui::SmallButton("assets"))
@@ -361,7 +418,7 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
     }
     if (m_filter >= 0) {
       ImGui::SameLine();
-      ImGui::TextDisabled("%zu here and in the folders below", m_rows.size());
+      ImGui::TextDisabled("%zu here and in the folders below", m_shownFiles);
     }
   }
 
@@ -395,112 +452,10 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
   clipper.Begin(static_cast<int>(m_rows.size()));
   while (clipper.Step()) {
     for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row) {
-      const Entry &entry = m_entries[m_rows[row]];
-      ImGui::PushID(m_rows[row]);
+      ImGui::PushID(pathOf(m_rows[row]).c_str()); // the same while other rows open and close
       ImGui::TableNextRow();
       ImGui::TableNextColumn();
-      if (entry.kind == Kind::Material && materialIcon) {
-        materialIcon(entry.path, ImGui::GetTextLineHeight());
-        ImGui::SameLine(0.0f, 4.0f);
-      }
-      ImGui::PushStyleColor(ImGuiCol_Text, colorOf(entry.kind));
-      const bool selected = entry.path == m_selected;
-      if (ImGui::Selectable(entry.name.c_str(), selected,
-                            ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick)) {
-        m_selected = entry.path;
-        if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-          if (entry.kind == Kind::Folder) {
-            m_folder = entry.path;
-            m_search[0] = '\0';
-          } else {
-            event = {Event::Type::Open, entry.path, entry.kind};
-          }
-        }
-      }
-      ImGui::PopStyleColor();
-      if (m_scrollTo == entry.path) {
-        ImGui::SetScrollHereY();
-        m_scrollTo.clear();
-      }
-
-      if (entry.kind != Kind::Folder && ImGui::BeginDragDropSource()) {
-        ImGui::SetDragDropPayload(kPayload, entry.path.c_str(), entry.path.size() + 1);
-        ImGui::Text("%s  (%s)", entry.name.c_str(), kindName(entry.kind));
-        switch (entry.kind) {
-        case Kind::Model:
-        case Kind::Prefab:
-          ImGui::TextDisabled("Drop in the view to place it");
-          break;
-        case Kind::Script:
-          ImGui::TextDisabled("Drop on an entity to give it this script");
-          break;
-        case Kind::Sound:
-          ImGui::TextDisabled("Drop on an entity to give it this sound");
-          break;
-        case Kind::Shader:
-          ImGui::TextDisabled(isShaderGraphPath(entry.path) ? "Double-click to edit; drop on a part's Shader field"
-                                                            : "Drop on a part's Shader field (Material section)");
-          break;
-        case Kind::Material:
-          ImGui::TextDisabled("Drop on a model in the view, or on a part's Material field");
-          break;
-        case Kind::Texture:
-          ImGui::TextDisabled("Drop on a texture slot of a part (Material section)");
-          break;
-        case Kind::Scene:
-          ImGui::TextDisabled("Drop in the view to load it");
-          break;
-        default:
-          ImGui::TextDisabled("Nothing to do with it in the scene");
-          break;
-        }
-        ImGui::EndDragDropSource();
-      }
-
-      if (ImGui::BeginPopupContextItem("##assetMenu")) {
-        m_selected = entry.path;
-        const char *openLabel = entry.kind == Kind::Folder   ? "Open"
-                                : entry.kind == Kind::Scene  ? "Load scene"
-                                : entry.kind == Kind::Script ? "Open in editor"
-                                : (entry.kind == Kind::Model || entry.kind == Kind::Prefab)
-                                    ? "Place in front of the camera"
-                                    : "Open";
-        if (ImGui::MenuItem(openLabel)) {
-          if (entry.kind == Kind::Folder) {
-            m_folder = entry.path;
-            m_search[0] = '\0';
-          } else {
-            event = {Event::Type::Open, entry.path, entry.kind};
-          }
-        }
-        if (entry.kind == Kind::Prefab && ImGui::MenuItem("Select instances"))
-          event = {Event::Type::SelectInstances, entry.path, entry.kind};
-        if (entry.kind == Kind::Model && ImGui::MenuItem("Extract materials and textures"))
-          event = {Event::Type::Extract, entry.path, entry.kind};
-        if (entry.kind == Kind::Texture && ImGui::MenuItem("Create material from texture set"))
-          event = {Event::Type::CreateMaterialFromTextureSet, entry.path, entry.kind};
-        if (entry.kind == Kind::Folder) {
-          ImGui::Separator();
-          if (ImGui::BeginMenu("Create")) {
-            if (ImGui::MenuItem("Material"))
-              event = {Event::Type::CreateMaterial, entry.path, Kind::Material};
-            if (ImGui::MenuItem("Shader Graph"))
-              event = {Event::Type::CreateShaderGraph, entry.path, Kind::Shader};
-            ImGui::EndMenu();
-          }
-        }
-        ImGui::Separator();
-        if (ImGui::MenuItem("Reveal in file manager"))
-          revealInFileManager(EngineConfig::resolveAsset(entry.path));
-        if (ImGui::MenuItem("Copy relative path"))
-          SDL_SetClipboardText(entry.path.c_str());
-        ImGui::EndPopup();
-      }
-
-      ImGui::TableNextColumn();
-      ImGui::TextColored(colorOf(entry.kind), "%s", kindName(entry.kind));
-      ImGui::TableNextColumn();
-      ImGui::TextDisabled("%s", entry.folder.c_str());
+      drawRow(row, event);
       ImGui::PopID();
     }
   }
@@ -525,4 +480,171 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
   }
   ImGui::EndTable();
   return event;
+}
+
+// The arrow of a model's row, which opens it on its materials
+void AssetBrowser::drawArrow(const Entry &model) {
+  const auto found = m_open.find(model.path);
+  const bool open = found != m_open.end();
+  const bool none = open && found->second.read && found->second.materials.empty();
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f)); // as tall as the text
+  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+  if (ImGui::ArrowButton("##open", open ? ImGuiDir_Down : ImGuiDir_Right))
+    setOpen(model.path, !open);
+  ImGui::PopStyleColor();
+  ImGui::PopStyleVar();
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("%s", none   ? "It has no materials of its own"
+                            : open ? "Hide its materials"
+                                   : "Show its materials");
+}
+
+void AssetBrowser::drawRow(int index, Event &event) {
+  const Entry &entry = m_entries[m_rows[index].entry];
+  if (m_rows[index].material >= 0) {
+    // (none when the row was closed just above, in this frame)
+    if (const auto open = m_open.find(entry.path); open != m_open.end())
+      drawMaterialRow(entry, open->second.materials[m_rows[index].material], event);
+    return;
+  }
+  const float side = ImGui::GetTextLineHeight();
+  // A slot before every name, so they line up: a model's arrow, a material's sphere
+  if (entry.kind == Kind::Model && modelMaterials)
+    drawArrow(entry);
+  else if (entry.kind == Kind::Material && materialIcon)
+    materialIcon(entry.path, side);
+  else
+    ImGui::Dummy(ImVec2(side, side));
+  ImGui::SameLine(0.0f, 4.0f);
+  ImGui::PushStyleColor(ImGuiCol_Text, colorOf(entry.kind));
+  const bool selected = entry.path == m_selected;
+  if (ImGui::Selectable(entry.name.c_str(), selected,
+                        ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick)) {
+    m_selected = entry.path;
+    if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+      if (entry.kind == Kind::Folder) {
+        m_folder = entry.path;
+        m_search[0] = '\0';
+      } else {
+        event = {Event::Type::Open, entry.path, entry.kind};
+      }
+    }
+  }
+  ImGui::PopStyleColor();
+  if (m_scrollTo == entry.path) {
+    ImGui::SetScrollHereY();
+    m_scrollTo.clear();
+  }
+
+  if (entry.kind != Kind::Folder && ImGui::BeginDragDropSource()) {
+    ImGui::SetDragDropPayload(kPayload, entry.path.c_str(), entry.path.size() + 1);
+    ImGui::Text("%s  (%s)", entry.name.c_str(), kindName(entry.kind));
+    switch (entry.kind) {
+    case Kind::Model:
+    case Kind::Prefab:
+      ImGui::TextDisabled("Drop in the view to place it");
+      break;
+    case Kind::Script:
+      ImGui::TextDisabled("Drop on an entity to give it this script");
+      break;
+    case Kind::Sound:
+      ImGui::TextDisabled("Drop on an entity to give it this sound");
+      break;
+    case Kind::Shader:
+      ImGui::TextDisabled(isShaderGraphPath(entry.path) ? "Double-click to edit; drop on a part's Shader field"
+                                                        : "Drop on a part's Shader field (Material section)");
+      break;
+    case Kind::Material:
+      ImGui::TextDisabled("Drop on a model in the view, or on a part's Material field");
+      break;
+    case Kind::Texture:
+      ImGui::TextDisabled("Drop on a texture slot of a part (Material section)");
+      break;
+    case Kind::Scene:
+      ImGui::TextDisabled("Drop in the view to load it");
+      break;
+    default:
+      ImGui::TextDisabled("Nothing to do with it in the scene");
+      break;
+    }
+    ImGui::EndDragDropSource();
+  }
+
+  if (ImGui::BeginPopupContextItem("##assetMenu")) {
+    m_selected = entry.path;
+    const char *openLabel = entry.kind == Kind::Folder                                  ? "Open"
+                            : entry.kind == Kind::Scene                                 ? "Load scene"
+                            : entry.kind == Kind::Script                                ? "Open in editor"
+                            : (entry.kind == Kind::Model || entry.kind == Kind::Prefab) ? "Place in front of the camera"
+                                                                                        : "Open";
+    if (ImGui::MenuItem(openLabel)) {
+      if (entry.kind == Kind::Folder) {
+        m_folder = entry.path;
+        m_search[0] = '\0';
+      } else {
+        event = {Event::Type::Open, entry.path, entry.kind};
+      }
+    }
+    if (entry.kind == Kind::Prefab && ImGui::MenuItem("Select instances"))
+      event = {Event::Type::SelectInstances, entry.path, entry.kind};
+    if (entry.kind == Kind::Model && ImGui::MenuItem("Extract materials and textures"))
+      event = {Event::Type::Extract, entry.path, entry.kind};
+    if (entry.kind == Kind::Texture && ImGui::MenuItem("Create material from texture set"))
+      event = {Event::Type::CreateMaterialFromTextureSet, entry.path, entry.kind};
+    if (entry.kind == Kind::Folder) {
+      ImGui::Separator();
+      if (ImGui::BeginMenu("Create")) {
+        if (ImGui::MenuItem("Material"))
+          event = {Event::Type::CreateMaterial, entry.path, Kind::Material};
+        if (ImGui::MenuItem("Shader Graph"))
+          event = {Event::Type::CreateShaderGraph, entry.path, Kind::Shader};
+        ImGui::EndMenu();
+      }
+    }
+    ImGui::Separator();
+    if (ImGui::MenuItem("Reveal in file manager"))
+      revealInFileManager(EngineConfig::resolveAsset(entry.path));
+    if (ImGui::MenuItem("Copy relative path"))
+      SDL_SetClipboardText(entry.path.c_str());
+    ImGui::EndPopup();
+  }
+
+  ImGui::TableNextColumn();
+  ImGui::TextColored(colorOf(entry.kind), "%s", kindName(entry.kind));
+  ImGui::TableNextColumn();
+  ImGui::TextDisabled("%s", entry.folder.c_str());
+}
+
+// A material inside a model: dragged like a file, which it becomes where it is dropped
+void AssetBrowser::drawMaterialRow(const Entry &model, const MaterialName &material, Event &event) {
+  const std::string path = modelMaterialPath(model.path, material.index);
+  const float side = ImGui::GetTextLineHeight();
+  ImGui::Dummy(ImVec2(side, side));
+  ImGui::SameLine(0.0f, 4.0f);
+  if (materialIcon) {
+    materialIcon(path, side);
+    ImGui::SameLine(0.0f, 4.0f);
+  }
+  ImGui::PushStyleColor(ImGuiCol_Text, colorOf(Kind::Material));
+  if (ImGui::Selectable(material.name.c_str(), path == m_selected, ImGuiSelectableFlags_SpanAllColumns))
+    m_selected = path;
+  ImGui::PopStyleColor();
+  if (ImGui::BeginDragDropSource()) {
+    ImGui::SetDragDropPayload(kPayload, path.c_str(), path.size() + 1);
+    ImGui::Text("%s  (%s of %s)", material.name.c_str(), kindName(Kind::Material), model.name.c_str());
+    ImGui::TextDisabled("Drop on a model in the view, or on a part's Material field");
+    ImGui::EndDragDropSource();
+  }
+  if (ImGui::BeginPopupContextItem("##assetMenu")) {
+    m_selected = path;
+    if (ImGui::MenuItem("Extract this material"))
+      event = {Event::Type::Extract, path, Kind::Material};
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Writes it and its textures as files beside the model, which then uses them");
+    ImGui::EndPopup();
+  }
+  ImGui::TableNextColumn();
+  ImGui::TextColored(colorOf(Kind::Material), "%s", kindName(Kind::Material));
+  ImGui::TableNextColumn();
+  ImGui::TextDisabled("%s", model.path.c_str());
 }

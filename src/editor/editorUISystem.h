@@ -236,8 +236,6 @@ public:
   bool createNewArea(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
   void setStatus(const std::string &message, bool isError = false) { m_status.set(message, isError); }
   const std::string &statusMessage() const { return m_status.text(); }
-  // Applies a material file dropped on a model in the view (allParts = Shift held: every part)
-  static bool applyMaterialDrop(Engine &engine, Entity entity, int submesh, const std::string &path, bool allParts);
   // Writes a part's current material to a new file under `folder` (default "materials") and assigns that file to the
   // part (scene edit with checkpoint). Returns the written path (asset-relative when under assets/), or "" on failure.
   static std::string savePartAsMaterialFile(Engine &engine, Entity entity, int part, const std::string &name,
@@ -245,6 +243,7 @@ public:
     return MaterialFiles::savePart(engine, entity, part, name, folder);
   }
   MaterialFiles &materials() { return m_materials; }
+  AssetBrowser &assets() { return m_assets; }
 
   // Feeds the performance overlay: the whole frame, and the part spent in update + render before the buffer swap
   void recordFrame(float frameSeconds, float workSeconds) { m_frameStats.record(frameSeconds, workSeconds); }
@@ -520,6 +519,7 @@ private:
                              ResourceSystem &resourceSystem, SDL_Window *window);
   bool renderParticleInspector(Entity entity, ComponentManager &componentManager);
   struct ModelInspector; // modelInspector.cpp
+  void drawModelFile(const std::string &file);
   bool renderModelInspector(Engine &engine, Entity entity, ComponentManager &componentManager,
                             ResourceSystem &resourceSystem, SDL_Window *window);
   // Inline rename in Scene Explorer (Enter or right-click > Rename)

@@ -173,6 +173,9 @@ by how long a listing takes); nothing is read while it is closed or the editor i
 |---|---|
 | Drag a model or a prefab into the view | It is placed at the surface under the cursor (its lowest point on it), selected, as one undo step |
 | Drag a script or a sound onto an entity (in the view, or its row in the Scene Explorer) | It gets that `Script` (replacing one, keeping its property values) or `AudioSource` |
+| Select a model in the scene and press **Show in Assets** (Properties, Model section) | Its file is shown here, open on its materials |
+| Click a model's arrow | It opens on its materials, each with its preview |
+| Drag a material onto a model in the view (`Shift`: every part), or onto a part's Material field | The part under the cursor uses it. One from inside a model becomes a file beside that model first, with its textures (see [Material files](materials.md#material-files)) |
 | Drag a scene into the view, or double-click it | It loads; with unsaved edits it asks first (Save and load, Load without saving, Cancel) |
 | Double-click a model or a prefab | It is placed in front of the camera |
 | Double-click a script | It opens in the system's editor for `.lua` files |
