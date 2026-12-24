@@ -206,6 +206,7 @@ public:
   // Gives every selected light a mode (Light::mode)
   void setSelectedLightModes(ComponentManager &componentManager, LightMode mode);
   void selectOnly(Entity entity);
+  void selectAndReveal(Entity entity); // the Scene Explorer scrolls to it too
   // What the Explorer's Environment row holds: the active scene's roots that are only a sky or a sun (a Skybox or a
   // directional Light, no Model, no children), in creation order. A group the list makes: nothing is saved for it.
   // `hasChildren`, when given, answers for the TransformSystem (the Explorer has the children of the frame at hand).

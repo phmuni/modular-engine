@@ -10,6 +10,7 @@
 #include "components/transform.h"
 #include "describe.h"
 #include "editor/editorUISystem.h"
+#include "editorWidgets.h"
 #include "engine/engine.h"
 #include "rendering/renderer.h"
 #include "systems/app/cameraSystem.h"
@@ -656,6 +657,33 @@ TEST_CASE(docked_editor_click_picks_the_root_then_steps_down_input) {
   steps.step(1, [&engine]() { CHECK_EQ(engine.entity(editorOf(engine).selectedEntity).name(), "Pillar"); });
   clickAt(engine, steps, glm::vec3(0, 0.3f, 1.5f));
   steps.step(1, [&engine, character]() { CHECK_EQ(editorOf(engine).selectedEntity, character.root.id()); });
+}
+
+// Every step down is shown in the Scene Explorer too: the list opens the group and scrolls to the entity, here the last
+// of many
+TEST_CASE(docked_editor_step_down_scrolls_the_explorer_input) {
+  Character character = characterScene(engine);
+  engine.setWindowSize(1500, 1100); // room for the list
+  for (int i = 0; i < 300; ++i)
+    engine.create("Sibling").setParent(character.root);
+  character.sword.destroy(); // the last one takes its place
+  GameEntity last = engine.create("Last", Desc("box").at(-1.6f, 0.3f, 1.5f).size(2, 0.4f, 0.4f));
+  CHECK(last.setParent(character.root));
+  const glm::vec3 onLast(-2.2f, 0.3f, 1.7f); // away from the gizmo, which sits on the root
+  auto scrolled = [] {
+    const ImGuiWindow *list = testing::widgets::window("/Hierarchy");
+    return list ? list->Scroll.y : 0.0f;
+  };
+  clickAt(engine, steps, onLast);
+  steps.step(1, [&engine, character, scrolled]() {
+    CHECK_EQ(editorOf(engine).selectedEntity, character.root.id());
+    CHECK(scrolled() < 1000.0f); // the group's own row is near the top
+  });
+  clickAt(engine, steps, onLast);
+  steps.step(1, [&engine, last, scrolled]() {
+    CHECK_EQ(editorOf(engine).selectedEntity, last.id());
+    CHECK(scrolled() > 2000.0f); // past the 300 rows before it
+  });
 }
 
 // A drag by the body of an unselected character moves the whole character, the mesh kept on its root

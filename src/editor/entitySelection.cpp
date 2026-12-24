@@ -154,6 +154,11 @@ void EditorUISystem::selectOnly(Entity entity) {
   m_selectionAnchor = entity;
 }
 
+void EditorUISystem::selectAndReveal(Entity entity) {
+  selectOnly(entity);
+  m_scrollToSelection = true;
+}
+
 void EditorUISystem::toggleSelected(Entity entity) {
   std::vector<Entity> entities = m_selection;
   auto it = std::find(entities.begin(), entities.end(), entity);
