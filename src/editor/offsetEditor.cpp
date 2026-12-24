@@ -8,6 +8,7 @@
 #include "components/hitbox.h"
 #include "components/hurtboxes.h"
 #include "components/light.h"
+#include "components/lightPlacement.h"
 #include "editor/jointHandles.h"
 #include "engine/engine.h"
 #include "systems/app/cameraSystem.h"
@@ -15,6 +16,7 @@
 #include "systems/scene/transformSystem.h"
 #include <algorithm>
 #include <cfloat>
+#include <cmath>
 #include <glm/gtc/matrix_transform.hpp>
 #include <imgui/imgui_internal.h>
 
@@ -93,6 +95,21 @@ bool EditorUISystem::hurtboxEditActive(Engine &engine) const {
          engine.getComponentManager().has<Hurtboxes>(selectedEntity);
 }
 
+namespace {
+// The blade in the world, as thick as its sweep is
+std::optional<ComponentHandles::Capsule> hitboxCapsule(ComponentManager &components, Entity entity) {
+  const Hitbox *hitbox = components.tryGet<Hitbox>(entity);
+  const Transform *transform = components.tryGet<Transform>(entity);
+  if (!hitbox || !transform)
+    return std::nullopt;
+  const glm::mat4 model = TransformSystem::calculateModelMatrix(*transform);
+  const float scale =
+      std::max({glm::length(glm::vec3(model[0])), glm::length(glm::vec3(model[1])), glm::length(glm::vec3(model[2]))});
+  return ComponentHandles::Capsule{glm::vec3(model * glm::vec4(hitbox->start, 1.0f)),
+                                   glm::vec3(model * glm::vec4(hitbox->tip, 1.0f)), hitbox->radius * scale};
+}
+} // namespace
+
 void EditorUISystem::renderOffsetGizmo(SystemManager &systemManager, ComponentManager &componentManager,
                                        OffsetHandle handle) {
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
@@ -137,38 +154,52 @@ void EditorUISystem::renderOffsetGizmo(SystemManager &systemManager, ComponentMa
       if (handles[i] == handle)
         active = static_cast<int>(i);
     }
-    // The capsule whose radius has a dot, and what its own radius is multiplied by in the world
-    std::optional<ComponentHandles::Capsule> capsule;
+    // The lengths with a dot of their own: a capsule's radius (in the world `scale` times the component's), a light's
+    // range and a spot's angles
+    std::vector<ComponentHandles::Slider> sliders;
     float scale = 1.0f;
     if (hurtbox) {
       if (const std::optional<PickedHurtbox> bone = pickedHurtbox(systemManager, componentManager)) {
         const HurtboxShape now = withSettings(bone->fitted, *bone->hurtboxes);
-        capsule = {glm::vec3(bone->frame * glm::vec4(now.start, 1.0f)),
-                   glm::vec3(bone->frame * glm::vec4(now.tip, 1.0f)),
-                   now.radius * glm::length(glm::vec3(bone->frame[0]))};
+        sliders = {m_handles.thickness({glm::vec3(bone->frame * glm::vec4(now.start, 1.0f)),
+                                        glm::vec3(bone->frame * glm::vec4(now.tip, 1.0f)),
+                                        now.radius * glm::length(glm::vec3(bone->frame[0]))})};
       }
-    } else if (owner == OffsetHandleOwner::Hitbox) {
-      const Hitbox &hitbox = componentManager.get<Hitbox>(selectedEntity);
-      const glm::mat4 model = TransformSystem::calculateModelMatrix(componentManager.get<Transform>(selectedEntity));
-      scale = std::max(
-          {glm::length(glm::vec3(model[0])), glm::length(glm::vec3(model[1])), glm::length(glm::vec3(model[2]))});
-      if (scale > 1e-6f)
-        capsule = {glm::vec3(model * glm::vec4(hitbox.start, 1.0f)), glm::vec3(model * glm::vec4(hitbox.tip, 1.0f)),
-                   hitbox.radius * scale};
+    } else if (const std::optional<ComponentHandles::Capsule> blade = hitboxCapsule(componentManager, selectedEntity);
+               blade && owner == OffsetHandleOwner::Hitbox) {
+      scale = blade->radius / componentManager.get<Hitbox>(selectedEntity).radius;
+      if (std::isfinite(scale) && scale > 1e-6f)
+        sliders = {m_handles.thickness(*blade)};
+    } else if (owner == OffsetHandleOwner::Light) {
+      sliders = lightSliders(componentManager);
     }
-    if (const int picked = m_handles.points(points, active, capsule); picked != active) {
+    if (const int picked = m_handles.points(points, active, sliders); picked != active) {
       handle = handles[static_cast<size_t>(picked)];
       editOffset(handle);
     }
-    if (const std::optional<float> radius = capsule ? m_handles.radius(*capsule) : std::nullopt) {
+    if (const std::optional<ComponentHandles::Slid> slid = m_handles.slide(sliders)) {
       if (hurtbox) {
-        setHurtboxRadius(systemManager, componentManager, *radius);
-      } else {
+        setHurtboxRadius(systemManager, componentManager, slid->value);
+      } else if (owner == OffsetHandleOwner::Hitbox) {
         Hitbox &hitbox = componentManager.get<Hitbox>(selectedEntity);
-        hitbox.radius = std::max(*radius / scale, 0.001f);
+        hitbox.radius = std::max(slid->value / scale, 0.001f);
         hitbox.hasPrevious = false;
+      } else {
+        setLightSlider(componentManager, *slid);
       }
     }
+    // Dragged by the body, it is the whole of it that goes, whichever point is picked
+    const OffsetHandle whole = owner == OffsetHandleOwner::Light     ? OffsetHandle::LightOffset
+                               : owner == OffsetHandleOwner::Emitter ? OffsetHandle::EmitterOffset
+                               : hurtbox                             ? OffsetHandle::HurtboxCenter
+                                                                     : OffsetHandle::HitboxCenter;
+    if (const std::optional<glm::mat4> body = m_handles.grabbing() ? placeOf(whole) : std::nullopt)
+      if (const std::optional<glm::vec3> to = m_handles.grabbed(glm::vec3((*body)[3]))) {
+        if (hurtbox)
+          setHurtboxHandle(systemManager, componentManager, whole, *to);
+        else
+          setOffsetHandle(componentManager, selectedEntity, whole, glm::translate(glm::mat4(1.0f), *to));
+      }
     const std::optional<glm::mat4> place = placeOf(handle);
     if (!place)
       return;
@@ -183,18 +214,69 @@ void EditorUISystem::renderOffsetGizmo(SystemManager &systemManager, ComponentMa
     }
   }
 
-  // A click on another bone's capsule picks that bone
+  // A press on a capsule grabs it by the body, and picks its bone
   m_hurtboxHovered.clear();
-  if (!hurtbox)
-    return;
+  m_hitboxHovered = false;
   std::vector<RagdollSystem::HurtCapsule> bones;
-  systemManager.getSystem<RagdollSystem>().hurtCapsules(selectedEntity, bones, true);
   std::vector<ComponentHandles::Capsule> capsules;
-  for (const RagdollSystem::HurtCapsule &bone : bones)
-    capsules.push_back({bone.a, bone.b, bone.radius});
-  if (const int under = m_handles.capsuleUnderCursor(capsules); under >= 0) {
+  if (hurtbox) {
+    systemManager.getSystem<RagdollSystem>().hurtCapsules(selectedEntity, bones, true);
+    for (const RagdollSystem::HurtCapsule &bone : bones)
+      capsules.push_back({bone.a, bone.b, bone.radius});
+  } else if (owner == OffsetHandleOwner::Hitbox) {
+    if (const std::optional<ComponentHandles::Capsule> blade = hitboxCapsule(componentManager, selectedEntity))
+      capsules.push_back(*blade);
+  }
+  const int under = m_handles.capsuleUnderCursor(capsules);
+  if (under < 0)
+    return;
+  m_hitboxHovered = !hurtbox;
+  if (hurtbox)
     m_hurtboxHovered = bones[static_cast<size_t>(under)].bone;
-    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+  if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    if (hurtbox)
       m_hurtboxBone = m_hurtboxHovered;
+    m_handles.grab(m_handles.hitPoint());
+  }
+}
+
+std::vector<ComponentHandles::Slider> EditorUISystem::lightSliders(ComponentManager &componentManager) const {
+  const Light &light = componentManager.get<Light>(selectedEntity);
+  const Transform *transform = componentManager.tryGet<Transform>(selectedEntity);
+  if (light.type == LightType::Directional)
+    return {};
+  const glm::vec3 at = lightWorldPosition(light, transform);
+  if (light.type == LightType::Point)
+    return {{at, m_handles.across(at, glm::vec3(0.0f)), light.range, "Range"}};
+  glm::vec3 direction = lightWorldDirection(light, transform);
+  if (!(glm::length(direction) > 1e-6f))
+    return {};
+  direction = glm::normalize(direction);
+  // The angles where the arrow ends, on either side of it
+  const float ahead = lightArrowLength(light);
+  const glm::vec3 middle = at + direction * ahead, side = m_handles.across(middle, direction);
+  const auto rim = [ahead](float cosine) { return ahead * std::tan(std::acos(glm::clamp(cosine, 0.02f, 1.0f))); };
+  return {{at, direction, light.range, "Range"},
+          {middle, side, rim(light.outerCutOff), "Outer angle", false},
+          {middle, -side, rim(light.cutOff), "Inner angle", false}};
+}
+
+void EditorUISystem::setLightSlider(ComponentManager &componentManager, const ComponentHandles::Slid &slid) {
+  Light &light = componentManager.get<Light>(selectedEntity);
+  if (slid.index == 0) {
+    light.range = std::max(slid.value, 0.01f);
+    return;
+  }
+  // The inner one never goes past the outer: the other gives way
+  float degrees = glm::degrees(std::atan2(slid.value, lightArrowLength(light)));
+  if (m_gizmo.snapping())
+    degrees = std::round(degrees / m_handles.angle()) * m_handles.angle();
+  const float cosine = std::cos(glm::radians(glm::clamp(degrees, 0.5f, 88.0f)));
+  if (slid.index == 1) {
+    light.outerCutOff = cosine;
+    light.cutOff = std::max(light.cutOff, cosine);
+  } else {
+    light.cutOff = cosine;
+    light.outerCutOff = std::min(light.outerCutOff, cosine);
   }
 }

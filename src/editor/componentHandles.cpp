@@ -6,6 +6,7 @@
 #include <cmath>
 #include <glm/gtc/type_ptr.hpp>
 #include <imgui/imgui_internal.h>
+#include <tuple>
 
 namespace {
 constexpr float kDot = 5.0f, kReach = 10.0f; // pixels: a dot's radius, and how near the cursor has to be
@@ -87,21 +88,31 @@ void ComponentHandles::begin(const EditorView &view, const glm::mat4 &viewMatrix
   m_viewMatrix = viewMatrix;
   m_projection = projection;
   m_toClip = projection * viewMatrix;
-  m_onDot = m_onRadius = m_gizmoOff = false;
-  const glm::vec2 ndc = view.toNdc(ImGui::GetIO().MousePos);
-  const glm::mat4 inverse = glm::inverse(m_toClip);
-  const glm::vec4 from = inverse * glm::vec4(ndc, 0.0f, 1.0f), to = inverse * glm::vec4(ndc, 1.0f, 1.0f);
-  m_rayOrigin = glm::vec3(from) / from.w;
-  const glm::vec3 ahead = glm::vec3(to) / to.w - m_rayOrigin;
-  m_rayDirection = glm::length(ahead) > 1e-9f ? glm::normalize(ahead) : glm::vec3(0.0f, 0.0f, -1.0f);
+  m_onDot = false;
+  m_onSlider = -1;
   const glm::vec2 mouse(ImGui::GetIO().MousePos.x, ImGui::GetIO().MousePos.y);
+  std::tie(m_rayOrigin, m_rayDirection) = rayAt(mouse);
   if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
-    m_radius.active = false;
+    release();
   if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
     m_press = mouse;
     m_dragged = false;
   }
+  m_gizmoOff = m_grab.active;
   m_dragged = m_dragged || glm::distance(mouse, m_press) >= kDragStart;
+}
+
+void ComponentHandles::release() {
+  m_slide.index = -1;
+  m_grab.active = false;
+}
+
+std::pair<glm::vec3, glm::vec3> ComponentHandles::rayAt(const glm::vec2 &mouse) const {
+  const glm::vec2 ndc = m_view.toNdc(ImVec2(mouse.x, mouse.y));
+  const glm::mat4 inverse = glm::inverse(m_toClip);
+  const glm::vec4 from = inverse * glm::vec4(ndc, 0.0f, 1.0f), to = inverse * glm::vec4(ndc, 1.0f, 1.0f);
+  const glm::vec3 origin = glm::vec3(from) / from.w, ahead = glm::vec3(to) / to.w - origin;
+  return {origin, glm::length(ahead) > 1e-9f ? glm::normalize(ahead) : glm::vec3(0.0f, 0.0f, -1.0f)};
 }
 
 std::optional<ImVec2> ComponentHandles::toScreen(const glm::vec3 &world) const {
@@ -110,25 +121,22 @@ std::optional<ImVec2> ComponentHandles::toScreen(const glm::vec3 &world) const {
 }
 
 bool ComponentHandles::free() const {
-  return m_view.forEditor && m_view.mouseInside() && !m_radius.active && !ImGuizmo::IsUsing();
+  return m_view.forEditor && m_view.mouseInside() && m_slide.index < 0 && !m_grab.active && !ImGuizmo::IsUsing();
 }
 
-glm::vec3 ComponentHandles::radiusDot(const Capsule &capsule) {
+glm::vec3 ComponentHandles::across(const glm::vec3 &from, const glm::vec3 &axis) const {
+  const glm::mat4 eye = glm::inverse(m_viewMatrix);
+  const glm::vec3 side = glm::cross(glm::length(axis) > 1e-6f ? axis : glm::vec3(eye[1]), glm::vec3(eye[3]) - from);
+  return glm::normalize(glm::length(side) > 1e-6f ? side : glm::vec3(eye[0])); // seen along its axis: to the right
+}
+
+ComponentHandles::Slider ComponentHandles::thickness(const Capsule &capsule) const {
   // Not at the middle, where the dot that moves the whole capsule is: a thin one would have both under the cursor
   const glm::vec3 from = glm::mix(capsule.a, capsule.b, 0.25f);
-  if (!m_radius.active) {
-    // Across the capsule and across the view, so it is on the outline
-    const glm::mat4 eye = glm::inverse(m_viewMatrix);
-    const glm::vec3 axis = capsule.b - capsule.a;
-    glm::vec3 side = glm::cross(glm::length(axis) > 1e-6f ? axis : glm::vec3(eye[1]), glm::vec3(eye[3]) - from);
-    if (!(glm::length(side) > 1e-6f)) // seen along its axis
-      side = glm::vec3(eye[0]);
-    m_radius.side = glm::normalize(side);
-  }
-  return from + m_radius.side * capsule.radius;
+  return {from, across(from, capsule.b - capsule.a), capsule.radius, "Radius"};
 }
 
-int ComponentHandles::points(const std::vector<Point> &points, int active, const std::optional<Capsule> &thick) {
+int ComponentHandles::points(const std::vector<Point> &points, int active, const std::vector<Slider> &sliders) {
   int hovered = -1;
   if (free()) {
     const auto away = [this](const glm::vec3 &world) {
@@ -148,11 +156,13 @@ int ComponentHandles::points(const std::vector<Point> &points, int active, const
         nearest = distance;
         hovered = static_cast<int>(i);
       }
-    if (thick && away(radiusDot(*thick)) < nearest) {
-      m_onRadius = true;
-      hovered = -1;
-    }
-    m_onDot = m_onDot || m_onRadius || hovered >= 0;
+    for (size_t i = 0; i < sliders.size(); ++i)
+      if (const float distance = away(sliders[i].from + sliders[i].side * sliders[i].value); distance < nearest) {
+        nearest = distance;
+        m_onSlider = static_cast<int>(i);
+        hovered = -1;
+      }
+    m_onDot = m_onDot || m_onSlider >= 0 || hovered >= 0;
     if (m_onDot) // the picked one too: a direction's is away from its gizmo
       m_gizmo.claimPress();
   }
@@ -166,39 +176,79 @@ int ComponentHandles::points(const std::vector<Point> &points, int active, const
   return picked;
 }
 
-std::optional<float> ComponentHandles::radius(const Capsule &capsule) {
-  const glm::vec3 from = radiusDot(capsule) - m_radius.side * capsule.radius;
-  // Where the cursor is along the line from the capsule's segment out through the dot
-  const auto along = [&]() -> std::optional<float> {
+std::optional<ComponentHandles::Slid> ComponentHandles::slide(const std::vector<Slider> &sliders) {
+  if (m_slide.index >= static_cast<int>(sliders.size()))
+    m_slide.index = -1; // it is gone
+  // Where the cursor is along the line from the slider's start out through its dot
+  const auto along = [this](const glm::vec3 &from, const glm::vec3 &side) -> std::optional<float> {
     const glm::vec3 apart = from - m_rayOrigin;
-    const float across = glm::dot(m_radius.side, m_rayDirection), denominator = 1.0f - across * across;
+    const float across = glm::dot(side, m_rayDirection), denominator = 1.0f - across * across;
     if (!(denominator > 1e-4f))
       return std::nullopt;
-    return (across * glm::dot(m_rayDirection, apart) - glm::dot(m_radius.side, apart)) / denominator;
+    return (across * glm::dot(m_rayDirection, apart) - glm::dot(side, apart)) / denominator;
   };
-  if (m_onRadius && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-    if (const std::optional<float> at = along()) {
-      m_radius.active = true;
-      m_radius.offset = capsule.radius - *at;
-    }
-  std::optional<float> result;
-  if (m_radius.active && m_dragged)
-    if (const std::optional<float> at = along()) {
-      float wanted = *at + m_radius.offset;
-      if (m_gizmo.snapping())
+  if (m_onSlider >= 0 && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    const Slider &pressed = sliders[static_cast<size_t>(m_onSlider)];
+    if (const std::optional<float> at = along(pressed.from, pressed.side))
+      m_slide = {m_onSlider, pressed.side, pressed.value - *at};
+  }
+  std::optional<Slid> result;
+  if (m_slide.index >= 0 && m_dragged) {
+    const Slider &dragged = sliders[static_cast<size_t>(m_slide.index)];
+    if (const std::optional<float> at = along(dragged.from, m_slide.side)) {
+      float wanted = *at + m_slide.offset;
+      if (m_gizmo.snapping() && dragged.snaps)
         wanted = std::max(std::round(wanted / m_step), 1.0f) * m_step; // never down to nothing
       wanted = std::max(wanted, 0.001f);
-      if (std::isfinite(wanted) && wanted != capsule.radius)
-        result = wanted;
+      if (std::isfinite(wanted) && wanted != dragged.value)
+        result = Slid{m_slide.index, wanted};
     }
-  const bool lit = m_onRadius || m_radius.active;
-  if (lit) {
+  }
+  const int lit = m_slide.index >= 0 ? m_slide.index : m_onSlider;
+  if (lit >= 0) {
     m_onDot = m_gizmoOff = true;
     m_gizmo.claimPress();
   }
-  if (const std::optional<ImVec2> at = toScreen(from + m_radius.side * result.value_or(capsule.radius)))
-    drawDot(*at, lit ? kHoveredColor : IM_COL32(120, 220, 255, 230), lit ? "Radius" : nullptr);
+  for (size_t i = 0; i < sliders.size(); ++i) {
+    const Slider &slider = sliders[i];
+    const bool dragged = static_cast<int>(i) == m_slide.index, bright = static_cast<int>(i) == lit;
+    const float value = result && dragged ? result->value : slider.value;
+    if (const std::optional<ImVec2> at = toScreen(slider.from + (dragged ? m_slide.side : slider.side) * value))
+      drawDot(*at, bright ? kHoveredColor : IM_COL32(120, 220, 255, 230), bright ? slider.name : nullptr);
+  }
   return result;
+}
+
+void ComponentHandles::grab(const glm::vec3 &point) {
+  m_grab = {true, point, std::nullopt};
+  m_press = glm::vec2(ImGui::GetIO().MousePos.x, ImGui::GetIO().MousePos.y);
+  m_dragged = false;
+}
+
+std::optional<glm::vec3> ComponentHandles::grabbed(const glm::vec3 &place, float step) {
+  if (!m_grab.active)
+    return std::nullopt;
+  if (!m_grab.origin)
+    m_grab.origin = place;
+  // From where the press was to where the cursor is, both on that plane
+  const glm::vec3 forward = -glm::vec3(glm::inverse(m_viewMatrix)[2]);
+  const auto onPlane = [&](const glm::vec2 &mouse) -> std::optional<glm::vec3> {
+    const auto [origin, direction] = rayAt(mouse);
+    const float facing = glm::dot(direction, forward);
+    const float along = std::abs(facing) > 1e-4f ? glm::dot(m_grab.point - origin, forward) / facing : -1.0f;
+    return along > 0.0f ? std::optional<glm::vec3>(origin + direction * along) : std::nullopt;
+  };
+  const std::optional<glm::vec3> from = onPlane(m_press);
+  const std::optional<glm::vec3> now = onPlane(glm::vec2(ImGui::GetIO().MousePos.x, ImGui::GetIO().MousePos.y));
+  if (!m_dragged || !from || !now)
+    return std::nullopt;
+  glm::vec3 moved = *now - *from;
+  if (m_gizmo.snapping()) {
+    const float by = step > 0.0f ? step : m_step;
+    moved = glm::round(moved / by) * by;
+  }
+  const glm::vec3 to = *m_grab.origin + moved;
+  return to != place ? std::optional<glm::vec3>(to) : std::nullopt;
 }
 
 int ComponentHandles::capsuleUnderCursor(const std::vector<Capsule> &capsules) {
@@ -213,8 +263,10 @@ int ComponentHandles::capsuleUnderCursor(const std::vector<Capsule> &capsules) {
       nearest = static_cast<int>(i);
       distance = *hit;
     }
-  if (nearest >= 0)
+  if (nearest >= 0) {
+    m_hitPoint = m_rayOrigin + m_rayDirection * distance;
     m_gizmo.claimPress();
+  }
   return nearest;
 }
 

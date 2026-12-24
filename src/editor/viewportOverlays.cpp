@@ -218,8 +218,25 @@ void EditorUISystem::drawLightGizmo(SystemManager &systemManager, ComponentManag
   const glm::vec4 clip = toClip * glm::vec4(origin, 1.0f);
   if (clip.w > 0.01f)
     drawList->AddCircleFilled(fromClip(clip), 5.0f, color);
-  if (light->type == LightType::Point)
+  // How far it reaches, where it is exactly 0, dimmer
+  const unsigned reach = IM_COL32(255, 235, 90, 110);
+  const auto ring = [&](const glm::vec3 &center, const glm::vec3 &x, const glm::vec3 &y, unsigned ringColor) {
+    constexpr int kSegments = 48;
+    glm::vec3 previous = center + x;
+    for (int i = 1; i <= kSegments; ++i) {
+      const float angle = glm::two_pi<float>() * static_cast<float>(i) / kSegments;
+      const glm::vec3 point = center + x * std::cos(angle) + y * std::sin(angle);
+      line(previous, point, ringColor, 1.2f);
+      previous = point;
+    }
+  };
+  if (light->type == LightType::Point) {
+    const glm::vec3 x(light->range, 0, 0), y(0, light->range, 0), z(0, 0, light->range);
+    ring(origin, x, y, reach);
+    ring(origin, x, z, reach);
+    ring(origin, y, z, reach);
     return;
+  }
   glm::vec3 direction = lightWorldDirection(*light, transform);
   if (glm::length(direction) < 1e-6f)
     return;
@@ -234,18 +251,31 @@ void EditorUISystem::drawLightGizmo(SystemManager &systemManager, ComponentManag
   for (const glm::vec3 &offset : {side, -side, up, -up})
     line(tip, tip - direction * 0.3f + offset * 0.12f, color, 2.0f);
   if (light->type == LightType::Spot) {
-    // The cone where the light ends (outerCutOff is its cosine)
-    const float outerCos = std::clamp(light->outerCutOff, 0.05f, 0.9999f);
-    const float radius = length * std::sqrt(1.0f - outerCos * outerCos) / outerCos;
-    glm::vec3 previous = tip + side * radius;
-    for (int i = 1; i <= 24; ++i) {
-      const float angle = glm::two_pi<float>() * static_cast<float>(i) / 24.0f;
-      const glm::vec3 point = tip + (side * std::cos(angle) + up * std::sin(angle)) * radius;
-      line(previous, point, IM_COL32(255, 235, 90, 150), 1.2f);
-      previous = point;
+    // The cones where the light ends and where it starts to fade (their cosines), across the arrow's tip, and on to
+    // where the light stops reaching
+    const float outer = std::acos(std::clamp(light->outerCutOff, 0.05f, 0.9999f));
+    const float inner = std::acos(std::clamp(light->cutOff, 0.05f, 0.9999f));
+    const unsigned cone = IM_COL32(255, 235, 90, 150);
+    const float radius = length * std::tan(outer), faded = length * std::tan(inner);
+    ring(tip, side * radius, up * radius, cone);
+    ring(tip, side * faded, up * faded, reach);
+    const glm::vec3 end = origin + direction * (light->range * std::cos(outer));
+    const float endRadius = light->range * std::sin(outer);
+    ring(end, side * endRadius, up * endRadius, reach);
+    for (const glm::vec3 &offset : {side, -side, up, -up}) {
+      line(origin, tip + offset * radius, cone, 1.2f);
+      line(origin, end + offset * endRadius, reach, 1.2f);
     }
-    for (const glm::vec3 &offset : {side, -side, up, -up})
-      line(origin, tip + offset * radius, IM_COL32(255, 235, 90, 150), 1.2f);
+    // The cap over it: every point of it is as far from the light
+    for (const glm::vec3 &across : {side, up}) {
+      constexpr int kSegments = 16;
+      const auto onCap = [&](int i) {
+        const float angle = outer * (2.0f * static_cast<float>(i) / kSegments - 1.0f);
+        return origin + (direction * std::cos(angle) + across * std::sin(angle)) * light->range;
+      };
+      for (int i = 0; i < kSegments; ++i)
+        line(onCap(i), onCap(i + 1), reach, 1.2f);
+    }
   }
 }
 
@@ -670,8 +700,14 @@ void EditorUISystem::drawHitboxes(SystemManager &systemManager, ComponentManager
       capsule(hitbox.sweptFromStart, hitbox.sweptFromTip, hitbox.sweptRadius, IM_COL32(255, 150, 60, 200), 1.0f);
       capsule(start, tip, radius, edge, 2.0f);
     } else {
-      capsule(start, tip, radius, selected ? IM_COL32(90, 230, 255, 255) : IM_COL32(60, 170, 210, 170),
-              selected ? 2.0f : 1.0f);
+      const bool lit = entity == selectedEntity && m_hitboxHovered;
+      capsule(start, tip, radius,
+              lit        ? IM_COL32(190, 250, 255, 255)
+              : selected ? IM_COL32(90, 230, 255, 255)
+                         : IM_COL32(60, 170, 210, 170),
+              lit        ? 3.0f
+              : selected ? 2.0f
+                         : 1.0f);
     }
   });
 

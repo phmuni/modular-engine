@@ -19,6 +19,7 @@
 #include "editor/statusMessage.h"
 #include "editor/terrainWindow.h"
 #include "editor/transformGizmo.h"
+#include "editor/viewportMarkers.h"
 #include "engine/streamingSystem.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
@@ -34,6 +35,7 @@
 #include <imgui/imgui.h>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -182,6 +184,7 @@ public:
   // The horizontal XZ ground grid (y = 0), shown only while editing
   bool editorGridShown() const { return m_renderUI && m_showEditorGrid; }
   bool m_showEditorGrid = true;
+  bool m_showMarkers = true; // while editing, of what has no model to click
   // The Animator window (editor/animatorWindow.cpp): opens a state machine file in it (asks first about unsaved edits
   // of the file shown); `preview` is the entity whose machine the canvas follows (-1 none)
   void openAnimator(const std::string &asset, Entity preview) { m_animator.open(asset, preview); }
@@ -234,6 +237,9 @@ public:
   void setHurtboxHandle(SystemManager &systemManager, ComponentManager &componentManager, OffsetHandle handle,
                         const glm::vec3 &point);
   void setHurtboxRadius(SystemManager &systemManager, ComponentManager &componentManager, float radius); // in the world
+  // The dots of the selected light: its range, and a spot's outer and inner angle, in this order
+  std::vector<ComponentHandles::Slider> lightSliders(ComponentManager &componentManager) const;
+  void setLightSlider(ComponentManager &componentManager, const ComponentHandles::Slid &slid);
   // Whether clicks in the view pick the selected entity's hurtboxes ("Edit in viewport" on, with a bone or none yet)
   bool hurtboxEditActive(Engine &engine) const;
   const std::string &hurtboxBone() const { return m_hurtboxBone; }
@@ -315,7 +321,7 @@ private:
     bool dragging = false; // moved far enough to be a box
     glm::vec2 start{0.0f};
   } m_marquee;
-  void updateMarquee(SystemManager &systemManager, ComponentManager &componentManager);
+  void updateMarquee(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
 
   // Interface scale. Automatic (from the display: 1 on macOS, the content scale on Windows) until the user picks
   // one in Settings (0 = automatic); kept in imgui.ini. Panels and fonts are drawn at it, and the fonts at the
@@ -381,6 +387,20 @@ private:
   // Clicking a model in the scene selects it, clicking empty space clears the selection (debug UI shown, cursor
   // unlocked, not over a panel or the gizmo). The selected model's box is outlined.
   void handleClickSelection(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  // The markers of what has no model (viewportMarkers.h): those in the view now, drawn once a frame after the gizmo,
+  // which goes first, and what a press on one does
+  struct PlacedMarker {
+    ViewportMarker marker;
+    glm::vec2 screen; // window units
+  };
+  std::vector<PlacedMarker> placedMarkers(Engine &engine);
+  bool markerBehind(Engine &engine, const ViewportMarker &marker) const; // a model is in front of it
+  void updateMarkers(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager);
+  void pressMarker(const ViewportMarker &marker);
+  std::optional<ViewportMarker> m_markerHovered;
+  std::set<std::pair<Entity, OffsetHandle>> m_markersBehind; // drawn dim
+  size_t m_markerRay = 0;                                    // the last one looked at for that
+  Entity m_markerCamera = -1;                                // the camera being dragged by its marker
   void drawSelectionBoxes(SystemManager &systemManager, ComponentManager &componentManager);
   void drawDecalBox(SystemManager &systemManager, ComponentManager &componentManager, Entity entity);
   void drawDecal(Engine &engine, struct Decal &decal);
@@ -434,6 +454,7 @@ private:
   // The Hurtboxes section of the Properties panel (editor/hurtboxEditor.cpp)
   void drawHurtboxes(Engine &engine, Entity entity, struct Hurtboxes &hurtboxes);
   std::string m_hurtboxBone;    // the bone picked in it, by name ("" none)
+  bool m_hitboxHovered = false; // the blade being edited is under the cursor, to be dragged
   std::string m_hurtboxHovered; // the one under the cursor in the view, which a click picks
   // The picked bone's: the component, its shape as fitted and its space in the world
   struct PickedHurtbox {

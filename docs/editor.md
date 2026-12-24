@@ -6,6 +6,7 @@ Play and Stop, undo, hierarchy, prefabs, assets. Part of the [documentation](REA
 - [Undo and redo](#undo-and-redo)
 - [Hierarchy and prefabs](#hierarchy-and-prefabs)
 - [Assets and selection in the editor](#assets-and-selection-in-the-editor)
+- [Markers: what has no model](#markers-what-has-no-model)
 - [Editing a light, an emitter or a hitbox in the view](#editing-a-light-an-emitter-or-a-hitbox-in-the-view)
 - [Editing joints and ragdolls in the editor](#editing-joints-and-ragdolls-in-the-editor)
 
@@ -194,7 +195,7 @@ by how long a listing takes); nothing is read while it is closed or the editor i
 | Right-click | Reveal in file manager, Copy relative path (`prefabs/coin.json`, as games write it), and **Select instances** for a prefab |
 
 **Multi-select.** `Ctrl` (`Cmd` on macOS) + click toggles an entity in the Scene Explorer or the view, `Shift` + click
-selects a range in a list, and dragging a box over empty space in the view selects the models whose center is inside
+selects a range in a list, and dragging a box over empty space in the view selects the models and markers whose center is inside
 (`Ctrl` keeps the earlier selection). The last one clicked is the primary: the Properties panel shows it, and position,
 rotation and scale edits there are made on all of them as changes. The gizmo (move, rotate, scale) acts on the primary
 and the rest follow as one body around it; only roots move, so a parent and its selected child move once (Resize and
@@ -219,6 +220,22 @@ once; the `.fbx` stays where it was (keep it: the way back does not exist). One 
 - An animation alone (Mixamo's "without skin") is a `.glb` with no mesh: give it to a character by dropping it on the
   Animator section (see [Clips shared between models](animation.md#clips-shared-between-models)).
 
+## Markers: what has no model
+
+A light, a camera, a particle emitter, a sound, a cubemap, a light probe volume, a reverb zone, a Nav Link and an empty
+entity have no model to click, so the editor draws a small wireframe where each one is, always the same size on the
+screen. Under the cursor it lights up and says the entity's name.
+
+- **Click** it to select the entity, **drag** it to move it as a model is moved: with **Align to surface** on it goes over
+  the surfaces under the cursor, off it follows the cursor on the plane facing the camera. One drag is one undo step.
+- **A light or an emitter kept off the model it is on** has its marker where it really is. A press there turns **Edit in
+  viewport** on, and the drag moves the light alone, not the model.
+- **A camera** is moved by its own position; the one being looked through has no marker.
+- **Behind a model** a marker is dim and a click goes to the model. A light inside the model it is on is not behind it.
+- What a click on a model already gets has none (a parent of models, a decal), nor what is hidden, the sky or a terrain.
+
+The **Markers** button beside **Grid** hides them all, and is kept between sessions. They are not there while playing.
+
 ## Editing a light, an emitter or a hitbox in the view
 
 A light, a particle emitter, a hitbox and a character's hurtboxes keep points of their own, apart from the entity's
@@ -228,7 +245,7 @@ a time.
 
 | Section | Handles |
 |---|---|
-| Light | Offset (point and spot lights), Direction (spot and directional) |
+| Light | Offset (point and spot lights), Direction (spot and directional), Range (point and spot), Outer angle and Inner angle (spot) |
 | Particle Emitter | Offset, Direction (cone and box shapes), Attract point (with Attract Mode or Distance-Based Color on) |
 | Hitbox | Start and Tip of the blade, Center (both together) and Radius; its capsule is drawn meanwhile |
 | [Hurtboxes](characters.md#hurtboxes) | The same four, on the capsule of the bone picked; all the capsules are drawn meanwhile |
@@ -236,7 +253,11 @@ a time.
 - **Every point is a dot.** The one picked has the gizmo; click another to pick it, or drag it right away. A direction's
   dot is at the end of its arrow: click it, then turn it with the rings. The section has the same choice.
 - **Radius** is the blue dot on the capsule's side: pull it out to make the capsule thicker.
-- **Hurtboxes:** click a capsule in the view to pick its bone; the one under the cursor is brighter.
+- **The capsule itself** can be dragged: press on its body, away from the dots, and the whole of it follows the cursor on
+  the plane facing the camera, whichever point is picked. A click without a drag moves nothing.
+- **Hurtboxes:** a click or a drag on a capsule picks its bone; the one under the cursor is brighter.
+- **A light's Range** is the blue dot on its limit, where the light ends: the selected light shows it as a sphere, or as a
+  cone with its inner and outer angle, whose dots are where the arrow ends. The inner angle never goes past the outer.
 - **Local axes** (the gizmo's option) lines the arrows up with the component: along the blade or the bone, or turned with
   the light's entity. An emitter's are always the world's, since its offset does not turn with the entity.
 - **Snap** (the gizmo's option, or `Ctrl` held) goes by these handles' own **Snap step** and **Snap angle**, shown in

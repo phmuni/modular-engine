@@ -757,6 +757,55 @@ Entity sunScene(Engine &engine, testing::Steps &steps) {
 }
 } // namespace
 
+// The body of the capsule itself drags the whole blade, whichever point is picked; a click alone changes nothing
+TEST_CASE(docked_editor_blade_is_dragged_by_its_body_input) {
+  const Entity id = bladeScene(engine, steps);
+  steps.step(1, [&engine]() { editorOf(engine).editOffset(OffsetHandle::HitboxStart); });
+  // From nearer, for the blade to be longer than its dots are wide
+  engine.tryGet<Camera>(engine.getSystemManager().getSystem<CameraSystem>().getActiveCamera())
+      ->lookAt(glm::vec3(2, 2, 4.2f), glm::vec3(2, 2, 1));
+  const glm::vec3 grab(2, 2.6f, 1.6f); // on its front, between the dots of its middle and its tip
+  clickAt(steps, [&engine, grab]() { return screenOf(engine, grab); });
+  steps.step(2, [&engine, id]() {
+    CHECK_NEAR(engine.get<Hitbox>(id).start, kBladeStart, 1e-6f);
+    CHECK(editorOf(engine).offsetHandle(engine) == OffsetHandle::HitboxStart);
+  });
+  dragFrom(engine, steps, grab, grab - glm::vec3(1, 0, 0));
+  steps.step(3, [&engine, id]() {
+    const Hitbox &blade = engine.get<Hitbox>(id);
+    CHECK_NEAR(blade.tip - blade.start, kBladeTip - kBladeStart, 1e-3f);
+    CHECK_NEAR(blade.start.x, kBladeStart.x - 1.0f, 0.15f);
+    CHECK_NEAR(blade.start.z, kBladeStart.z, 1e-3f); // on the plane that faces the camera
+    CHECK_NEAR(blade.radius, 0.2f, 1e-5f);
+    CHECK_NEAR(engine.get<Transform>(id).position, glm::vec3(0, 1.5f, 1), 1e-3f);
+    engine.editing().undo();
+  });
+  steps.step(2, [&engine, id]() {
+    CHECK_NEAR(engine.get<Hitbox>(id).start, kBladeStart, 1e-3f);
+    editorOf(engine).stopViewportEdit(); // the blade is nothing to press on now
+  });
+  dragFrom(engine, steps, grab, grab - glm::vec3(1, 0, 0));
+  steps.step(3, [&engine, id]() { CHECK_NEAR(engine.get<Hitbox>(id).start, kBladeStart, 1e-3f); });
+}
+
+// How far a light reaches, by its dot
+TEST_CASE(docked_editor_light_range_is_dragged_input) {
+  const Entity id = pillarScene(engine).pillar.id();
+  engine.getComponentManager().addInPlace<Light>(id, Light::point().withRange(2.0f));
+  steps.step(2, [&engine, id]() {
+    editorOf(engine).setSelection({id});
+    editorOf(engine).editOffset(OffsetHandle::LightOffset);
+  });
+  const glm::vec3 at(0, 1.5f, 1), right(1, 0, 0); // across the view of the camera at x = 0
+  dragFrom(engine, steps, at + right * 2.0f, at + right * 3.0f);
+  steps.step(3, [&engine, id]() {
+    CHECK_NEAR(engine.get<Light>(id).range, 3.0f, 0.3f);
+    CHECK_NEAR(engine.get<Light>(id).position, glm::vec3(0.0f), 1e-6f);
+    engine.editing().undo();
+  });
+  steps.step(2, [&engine, id]() { CHECK_NEAR(engine.get<Light>(id).range, 2.0f, 1e-4f); });
+}
+
 // The dot of a direction already picked is away from its gizmo: a press on it is still not for what is behind it
 TEST_CASE(docked_editor_picked_direction_dot_keeps_the_selection_input) {
   const Entity id = sunScene(engine, steps);
@@ -1501,5 +1550,214 @@ TEST_CASE(docked_editor_environment_panel_picks_the_mode_of_the_fog_input) {
   steps.step(0, [&engine] {
     CHECK(engine.graphics().fog().mode == FogMode::Exponential);
     engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false);
+  });
+}
+
+// A light with no model: its marker selects it and moves it, as a model's body does (Align to surface: see
+// docked_editor_lamp_drag_aligns_to_surfaces_input)
+TEST_CASE(docked_editor_marker_selects_and_moves_a_light_input) {
+  pillarScene(engine, false);
+  GameEntity lamp = engine.create("Lamp", Desc().at(-2, 2, 1));
+  const Entity id = lamp.id();
+  engine.getComponentManager().addInPlace<Light>(id, Light::point());
+  dragFrom(engine, steps, glm::vec3(-2, 2, 1), glm::vec3(-3, 3, 1));
+  steps.step(3, [&engine, id]() {
+    CHECK_EQ(editorOf(engine).selectedEntity, id);
+    const glm::vec3 now = engine.get<Transform>(id).position;
+    CHECK(glm::distance(screenOf(engine, now), screenOf(engine, glm::vec3(-3, 3, 1))) < 4.0f);
+    // On the plane that faces the camera, which looks from (0, 7, 7) at (0, 0, -1)
+    CHECK_NEAR(glm::dot(now - glm::vec3(-2, 2, 1), glm::normalize(glm::vec3(0, 7, 8))), 0.0f, 0.05f);
+    engine.editing().undo();
+  });
+  steps.step(3, [&engine]() {
+    CHECK_NEAR(engine.find("Lamp").position(), glm::vec3(-2, 2, 1), 1e-3f);
+    editorOf(engine).setSelection({});
+    editorOf(engine).m_showMarkers = false;
+  });
+  clickAt(steps, [&engine]() { return screenOf(engine, glm::vec3(-2, 2, 1)); });
+  steps.step(2, [&engine]() {
+    CHECK(editorOf(engine).selectedEntity != engine.find("Lamp").id()); // hidden, there is nothing to click
+    editorOf(engine).m_showMarkers = true;
+  });
+}
+
+// What is behind a model is not what a click there means
+TEST_CASE(docked_editor_marker_behind_a_wall_is_not_clicked_input) {
+  pillarScene(engine);
+  GameEntity lamp = engine.create("Lamp", Desc().at(-2, 1, -6)); // the wall is at z = -3
+  engine.getComponentManager().addInPlace<Light>(lamp.id(), Light::point());
+  clickAt(steps, [&engine]() { return screenOf(engine, glm::vec3(-2, 1, -6)); });
+  steps.step(2, [&engine]() {
+    CHECK(editorOf(engine).selectedEntity != -1);
+    CHECK(editorOf(engine).selectedEntity != engine.find("Lamp").id());
+  });
+}
+
+// A light kept off the model it is on: its marker moves the light alone, by its handles
+TEST_CASE(docked_editor_marker_moves_a_light_off_its_model_input) {
+  const Entity id = pillarScene(engine).pillar.id();
+  Light lamp = Light::point();
+  lamp.position = glm::vec3(-2, 1, 0); // (-2, 2.5, 1) in the world
+  engine.getComponentManager().addInPlace<Light>(id, lamp);
+  dragFrom(engine, steps, glm::vec3(-2, 2.5f, 1), glm::vec3(-3, 3, 1));
+  steps.step(3, [&engine, id]() {
+    CHECK_EQ(editorOf(engine).selectedEntity, id);
+    CHECK(editorOf(engine).offsetHandle(engine) == OffsetHandle::LightOffset);
+    CHECK_NEAR(engine.get<Transform>(id).position, glm::vec3(0, 1.5f, 1), 1e-4f);
+    const glm::vec3 now = lightWorldPosition(engine.get<Light>(id), engine.tryGet<Transform>(id));
+    CHECK(glm::distance(screenOf(engine, now), screenOf(engine, glm::vec3(-3, 3, 1))) < 4.0f);
+    engine.editing().undo();
+  });
+  steps.step(2, [&engine, id]() { CHECK_NEAR(engine.get<Light>(id).position, glm::vec3(-2, 1, 0), 1e-3f); });
+}
+
+// A camera is placed by its own component, which has no gizmo: its marker moves that
+TEST_CASE(docked_editor_marker_moves_a_camera_input) {
+  pillarScene(engine);
+  GameEntity shot = engine.create("Shot", Desc());
+  const Entity id = shot.id();
+  engine.getComponentManager().addInPlace<Camera>(id);
+  engine.get<Camera>(id).lookAt(glm::vec3(-2, 2, 1), glm::vec3(0, 1, -2));
+  dragFrom(engine, steps, glm::vec3(-2, 2, 1), glm::vec3(-3, 3, 1));
+  steps.step(3, [&engine, id]() {
+    CHECK_EQ(editorOf(engine).selectedEntity, id);
+    const glm::vec3 now = engine.get<Camera>(id).position;
+    CHECK(glm::distance(screenOf(engine, now), screenOf(engine, glm::vec3(-3, 3, 1))) < 4.0f);
+    engine.editing().undo();
+  });
+  steps.step(2, [&engine, id]() { CHECK_NEAR(engine.get<Camera>(id).position, glm::vec3(-2, 2, 1), 1e-3f); });
+}
+
+// What was being dragged goes away with the button still down: the other markers answer to the next click
+TEST_CASE(docked_editor_marker_dragged_and_deleted_input) {
+  pillarScene(engine, false);
+  for (const auto &[name, x] : {std::pair{"Shot", -2.0f}, std::pair{"Shot 2", 2.0f}}) {
+    GameEntity shot = engine.create(name, Desc());
+    engine.getComponentManager().addInPlace<Camera>(shot.id());
+    engine.get<Camera>(shot.id()).lookAt(glm::vec3(x, 2, 1), glm::vec3(0, 1, -2));
+  }
+  const glm::vec3 first(-2, 2, 1), second(2, 2, 1);
+  steps.step(6, [&engine, first]() { mouseEvent(screenOf(engine, first), SDL_EVENT_MOUSE_MOTION); });
+  steps.step(2, [&engine, first]() { mouseEvent(screenOf(engine, first), SDL_EVENT_MOUSE_BUTTON_DOWN); });
+  steps.step(3,
+             [&engine, first]() { mouseEvent(screenOf(engine, first + glm::vec3(-1, 1, 0)), SDL_EVENT_MOUSE_MOTION); });
+  steps.step(3, [&engine]() {
+    CHECK_EQ(editorOf(engine).selectedEntity, engine.find("Shot").id());
+    engine.find("Shot").destroy();
+  });
+  steps.step(3, [&engine, first]() { mouseEvent(screenOf(engine, first), SDL_EVENT_MOUSE_BUTTON_UP); });
+  clickAt(steps, [&engine, second]() { return screenOf(engine, second); });
+  steps.step(2, [&engine]() { CHECK_EQ(editorOf(engine).selectedEntity, engine.find("Shot 2").id()); });
+}
+
+// A box takes the markers too, and a camera in it is not the one whose gizmo moves them all
+TEST_CASE(docked_editor_box_takes_markers_input) {
+  const Entity pillar = pillarScene(engine, false).pillar.id();
+  engine.find("Floor").destroy(); // for the box to start over nothing
+  engine.find("Wall").destroy();
+  GameEntity lamp = engine.create("Lamp", Desc().at(-2, 2, 1)), shot = engine.create("Shot", Desc());
+  engine.getComponentManager().addInPlace<Light>(lamp.id(), Light::point());
+  engine.getComponentManager().addInPlace<Camera>(shot.id());
+  engine.get<Camera>(shot.id()).lookAt(glm::vec3(2, 2, 1), glm::vec3(0, 1, -2));
+  steps.step(2, [&engine]() { editorOf(engine).setSelection({}); });
+  const auto at = [&engine](float x, float y) {
+    const glm::vec4 rect = editorOf(engine).gameViewRect();
+    return glm::vec2(rect.x + rect.z * x, rect.y + rect.w * y);
+  };
+  const glm::vec2 from(0.04f, 0.94f), to(0.96f, 0.30f);
+  steps.step(4, [at, from]() { mouseEvent(at(from.x, from.y), SDL_EVENT_MOUSE_MOTION); });
+  steps.step(2, [at, from]() { mouseEvent(at(from.x, from.y), SDL_EVENT_MOUSE_BUTTON_DOWN); });
+  for (const float part : {0.5f, 1.0f})
+    steps.step(3, [at, from, to, part]() {
+      const glm::vec2 now = glm::mix(from, to, part);
+      mouseEvent(at(now.x, now.y), SDL_EVENT_MOUSE_MOTION);
+    });
+  steps.step(4, [at, to]() { mouseEvent(at(to.x, to.y), SDL_EVENT_MOUSE_BUTTON_UP); });
+  steps.step(3, [&engine, pillar]() {
+    EditorUISystem &editor = editorOf(engine);
+    CHECK_EQ(editor.selection().size(), size_t(3));
+    CHECK(editor.isSelected(pillar));
+    CHECK(editor.isSelected(engine.find("Lamp").id()));
+    CHECK(editor.isSelected(engine.find("Shot").id()));
+    CHECK(editor.selectedEntity != engine.find("Shot").id());
+  });
+}
+
+// A bone's capsule is dragged by its body, in one go with picking it, and one undo puts it back
+TEST_CASE(docked_editor_hurtbox_is_dragged_by_its_body_input) {
+  const Entity id = knightScene(engine, steps);
+  auto before = std::make_shared<RagdollSystem::HurtCapsule>();
+  auto from = std::make_shared<glm::vec2>();
+  steps.step(6, [&engine, id, before, from]() {
+    *before = hurtboxOf(engine, id, "head");
+    *from = screenOf(engine, (before->a + before->b) * 0.5f);
+    mouseEvent(*from, SDL_EVENT_MOUSE_MOTION);
+  });
+  steps.step(2, [from]() { mouseEvent(*from, SDL_EVENT_MOUSE_BUTTON_DOWN); });
+  for (const float part : {0.5f, 1.0f})
+    steps.step(3, [from, part]() { mouseEvent(*from + glm::vec2(-14, 0) * part, SDL_EVENT_MOUSE_MOTION); });
+  steps.step(3, [from]() { mouseEvent(*from + glm::vec2(-14, 0), SDL_EVENT_MOUSE_BUTTON_UP); });
+  steps.step(3, [&engine, id, before]() {
+    CHECK_EQ(editorOf(engine).selectedEntity, id);
+    CHECK_EQ(editorOf(engine).hurtboxBone(), std::string("head"));
+    const RagdollSystem::HurtCapsule after = hurtboxOf(engine, id, "head");
+    CHECK(after.a.x < before->a.x - 0.5f);
+    CHECK_NEAR(after.b - after.a, before->b - before->a, 2e-2f); // whole
+    CHECK_NEAR(after.radius, before->radius, 2e-2f);
+    CHECK_NEAR(engine.find("Knight").position().x, 3.0f, 1e-3f);
+    engine.editing().undo();
+  });
+  steps.step(3, [&engine]() { CHECK(engine.get<Hurtboxes>(engine.find("Knight").id()).bones.empty()); });
+}
+
+// The angles of a spot light: pushed past the other, a cone takes it along
+TEST_CASE(light_sliders_set_the_range_and_the_angles) {
+  const Entity id = pillarScene(engine).pillar.id();
+  engine.getComponentManager().addInPlace<Light>(id, Light::point());
+  Light &light = engine.get<Light>(id);
+  light.type = LightType::Spot;
+  light.range = 5.0f;
+  light.cutOff = std::cos(glm::radians(20.0f));
+  light.outerCutOff = std::cos(glm::radians(30.0f));
+  steps.step(2, [&engine, id]() {
+    EditorUISystem &editor = editorOf(engine);
+    ComponentManager &components = engine.getComponentManager();
+    Light &light = engine.get<Light>(id);
+    editor.setSelection({id});
+    const std::vector<ComponentHandles::Slider> sliders = editor.lightSliders(components);
+    CHECK_EQ(sliders.size(), size_t(3));
+    if (sliders.size() != 3)
+      return;
+    CHECK_NEAR(sliders[0].value, 5.0f, 1e-5f);
+    const float ahead = sliders[1].value / std::tan(glm::radians(30.0f)); // how far along the light the angles are read
+    const auto angle = [](float cosine) { return glm::degrees(std::acos(cosine)); };
+    const auto rim = [ahead](float degrees) { return ahead * std::tan(glm::radians(degrees)); };
+    CHECK_NEAR(sliders[2].value, rim(20.0f), 1e-3f);
+    editor.setLightSlider(components, {1, sliders[1].value}); // to where it is: the same angle
+    CHECK_NEAR(angle(light.outerCutOff), 30.0f, 0.05f);
+    editor.setLightSlider(components, {2, rim(40.0f)});
+    CHECK_NEAR(angle(light.cutOff), 40.0f, 0.05f);
+    CHECK_NEAR(angle(light.outerCutOff), 40.0f, 0.05f);
+    editor.setLightSlider(components, {1, rim(10.0f)});
+    CHECK_NEAR(angle(light.cutOff), 10.0f, 0.05f);
+    CHECK_NEAR(angle(light.outerCutOff), 10.0f, 0.05f);
+    editor.setLightSlider(components, {0, 7.0f});
+    CHECK_NEAR(light.range, 7.0f, 1e-5f);
+    light.type = LightType::Point;
+    CHECK_EQ(editor.lightSliders(components).size(), size_t(1));
+    light.type = LightType::Directional;
+    CHECK(editor.lightSliders(components).empty());
+  });
+}
+
+TEST_CASE(docked_editor_markers_option_is_kept_with_the_settings) {
+  pillarScene(engine);
+  steps.step(3, [&engine]() {
+    editorOf(engine).m_showMarkers = false;
+    const std::string saved = ImGui::SaveIniSettingsToMemory();
+    editorOf(engine).m_showMarkers = true;
+    ImGui::LoadIniSettingsFromMemory(saved.c_str(), saved.size());
+    CHECK(!editorOf(engine).m_showMarkers);
+    editorOf(engine).m_showMarkers = true;
   });
 }

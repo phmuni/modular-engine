@@ -133,6 +133,8 @@ void EditorUISystem::registerSettings() {
       editor->m_uiScaleUser = scale > 0.0f ? std::clamp(scale, kMinUiScale, kMaxUiScale) : 0.0f;
     else if (std::sscanf(line, "MaximizeOnPlay=%d", &maximizeOnPlay) == 1)
       editor->m_maximizeOnPlay = maximizeOnPlay != 0;
+    else if (int markers = 1; std::sscanf(line, "Markers=%d", &markers) == 1)
+      editor->m_showMarkers = markers != 0;
     else if (std::sscanf(line, "View=%f,%f,%f", &view.fov, &view.speed, &view.sensitivity) == 3) {
       editor->m_viewSettings = {view.speed > 0.0f ? std::clamp(view.speed, 0.5f, 50.0f) : 0.0f,
                                 view.sensitivity > 0.0f ? std::clamp(view.sensitivity, 0.1f, 5.0f) : 0.0f,
@@ -151,6 +153,7 @@ void EditorUISystem::registerSettings() {
     const CameraSystem::ViewSettings &view = editor->m_viewSettings;
     out->appendf("View=%.1f,%.2f,%.2f\n", view.fov, view.speed, view.sensitivity);
     out->appendf("Handles=%.3f,%.1f\n", editor->m_handles.step(), editor->m_handles.angle());
+    out->appendf("Markers=%d\n", editor->m_showMarkers ? 1 : 0);
     for (const std::string &scene : editor->m_scenes.recent())
       out->appendf("Recent=%s\n", scene.c_str());
     out->append("\n");
@@ -493,6 +496,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   } else if (m_selectedSceneId != -1) {
     renderSceneGizmo(engine, systemManager, componentManager); // the selected scene: moves its roots
   }
+  updateMarkers(engine, systemManager, componentManager);
   // The models of the Far Model whose count the Properties panel has under the mouse this frame
   for (Entity part : m_farModelHighlight)
     if (engine.entity(part).valid() && componentManager.has<Transform>(part))
@@ -627,6 +631,21 @@ void EditorUISystem::renderPlayToolbar(Engine &engine, SystemManager &systemMana
   ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
     ImGui::SetTooltip("Shows the horizontal XZ ground grid (y = 0) while editing");
+  ImGui::SameLine();
+  const bool markersShown = m_showMarkers && !engine.editing().isTesting();
+  ImGui::BeginDisabled(engine.editing().isTesting());
+  if (markersShown)
+    ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+  if (ImGui::Button("Markers")) {
+    m_showMarkers = !m_showMarkers;
+    ImGui::MarkIniSettingsDirty();
+  }
+  if (markersShown)
+    ImGui::PopStyleColor();
+  ImGui::EndDisabled();
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+    ImGui::SetTooltip("Shows a marker on each light, camera, emitter, sound, zone and empty entity while editing:\n"
+                      "click it to select, drag it to move. Dim: something is in front of it");
   ImGui::SameLine();
   ImGui::TextDisabled("|");
   ImGui::SameLine();

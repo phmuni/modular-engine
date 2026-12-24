@@ -88,7 +88,7 @@ void TransformGizmo::drawControls() {
 }
 
 namespace {
-constexpr float kSnapStep = 0.5f, kSnapAngle = 15.0f; // the Snap option: units and degrees
+constexpr float kSnapAngle = 15.0f; // the Snap option, in degrees (kSnapStep: in units)
 // The turn around +Y left in a rotation once its tilt (the shortest turn taking +Y to where its up went) is taken
 // out: the heading it keeps on a slope, in degrees. The twist of a swing-twist split.
 float headingAround(const glm::quat &rotation) { return glm::degrees(2.0f * std::atan2(rotation.y, rotation.w)); }

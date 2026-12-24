@@ -381,14 +381,19 @@ void EditorUISystem::handleClickSelection(Engine &engine, SystemManager &systemM
     m_marquee.active = false;
     return;
   }
-  updateMarquee(systemManager, componentManager);
+  updateMarquee(engine, systemManager, componentManager);
   if (!ImGui::IsMouseClicked(ImGuiMouseButton_Left) || mouseOnPanels() ||
       systemManager.getSystem<StateSystem>().isToggled(Toggle::CursorLock))
     return;
-  if (m_gizmo.takesPress())
+  // A marker is only under the cursor when the gizmo is not, though it may claim the press itself
+  if (m_gizmo.takesPress() && !m_markerHovered)
     return; // the click grabs the gizmo or a resize handle
   if (const Rml::Context *gameUI = engine.uiContext(); gameUI && gameUI->IsMouseInteracting())
     return; // a button of the game's UI (a pause menu over the scene) is not a pick of what is behind it
+  if (m_markerHovered) {
+    pressMarker(*m_markerHovered);
+    return;
+  }
   const glm::vec2 mouse(io.MousePos.x, io.MousePos.y);
   auto hit = engine.pickModel(viewMouse());
   if (hit) {
@@ -458,8 +463,9 @@ EditorUISystem::ClickPick EditorUISystem::clickPick(Engine &engine, Entity hit) 
   return pick;
 }
 
-// A drag that began on empty space draws a box and, when released, selects the models whose center is inside it
-void EditorUISystem::updateMarquee(SystemManager &systemManager, ComponentManager &componentManager) {
+// A drag that began on empty space draws a box and, when released, selects the models whose center is inside it, and
+// what has a marker there
+void EditorUISystem::updateMarquee(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager) {
   if (!m_marquee.active)
     return;
   const ImGuiIO &io = ImGui::GetIO();
@@ -502,7 +508,14 @@ void EditorUISystem::updateMarquee(SystemManager &systemManager, ComponentManage
     if (screen.x >= low.x && screen.x <= high.x && screen.y >= low.y && screen.y <= high.y)
       inside.push_back(entity);
   });
+  for (const PlacedMarker &each : placedMarkers(engine))
+    if (each.marker.handle == OffsetHandle::None && each.screen.x >= low.x && each.screen.x <= high.x &&
+        each.screen.y >= low.y && each.screen.y <= high.y)
+      inside.push_back(each.marker.entity);
   std::sort(inside.begin(), inside.end());
+  // The last is the primary, whose gizmo moves them all: not a camera, which has none
+  std::stable_partition(inside.begin(), inside.end(),
+                        [&](Entity entity) { return componentManager.has<Camera>(entity); });
   if (io.KeyCtrl)
     for (Entity entity : m_selection)
       if (std::find(inside.begin(), inside.end(), entity) == inside.end())

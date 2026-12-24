@@ -22,9 +22,10 @@ public:
 
   Operation operation() const { return m_operation; }
   void setOperation(Operation operation) { m_operation = operation; }
-  void drawControls();                   // in the Properties panel
-  bool snapping() const;                 // the Snap option, or Ctrl held
-  bool local() const { return m_local; } // the Local axes option
+  void drawControls();                     // in the Properties panel
+  static constexpr float kSnapStep = 0.5f; // of the Snap option, in units
+  bool snapping() const;                   // the Snap option, or Ctrl held
+  bool local() const { return m_local; }   // the Local axes option
   void setLocal(bool local) { m_local = local; }
   void setSnap(bool snap) { m_snap = snap; }
   // Moving, turning and resizing stop against other models
