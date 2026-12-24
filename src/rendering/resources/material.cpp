@@ -75,7 +75,7 @@ gpu::Texture Material::createSolidColorTexture(const std::array<unsigned char, 3
 namespace {
 // The requested file if it exists; otherwise the same name with another supported extension
 std::string findTextureFile(const std::string &normalized) {
-  if (std::filesystem::is_regular_file(normalized))
+  if (PathUtils::isFile(normalized))
     return normalized;
 
   std::string basePath = std::string(PathUtils::stripExtension(normalized));
@@ -83,7 +83,7 @@ std::string findTextureFile(const std::string &normalized) {
     return {};
   for (const auto &ext : kSupportedExtensions) {
     std::string candidate = basePath + ext;
-    if (std::filesystem::exists(candidate)) {
+    if (PathUtils::exists(candidate)) {
       LOG_W("[Material] %s not found, using %s", normalized.c_str(), candidate.c_str());
       return candidate;
     }

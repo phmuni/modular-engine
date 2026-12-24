@@ -128,12 +128,12 @@ bool parseWorld(const json &file, StreamingWorld &world, std::string &error) {
     return false;
   }
   for (const std::string &scene : world.always)
-    if (!std::filesystem::exists(EngineConfig::resolveAsset(scene))) {
+    if (!PathUtils::exists(EngineConfig::resolveAsset(scene))) {
       error = "the scene " + scene + " does not exist";
       return false;
     }
   for (const StreamingArea &area : world.areas)
-    if (!std::filesystem::exists(EngineConfig::resolveAsset(area.scene))) {
+    if (!PathUtils::exists(EngineConfig::resolveAsset(area.scene))) {
       error = "the scene " + area.scene + " does not exist";
       return false;
     }
@@ -179,14 +179,14 @@ bool validateWorld(const StreamingWorld &world, std::string &error) {
         return false;
       }
     }
-    if (!std::filesystem::exists(EngineConfig::resolveAsset(area.scene))) {
+    if (!PathUtils::exists(EngineConfig::resolveAsset(area.scene))) {
       error = "the scene " + area.scene + " does not exist";
       return false;
     }
     keys.push_back(SceneSerializer::sceneKey(area.scene));
   }
   for (const std::string &scene : world.always) {
-    if (!std::filesystem::exists(EngineConfig::resolveAsset(scene))) {
+    if (!PathUtils::exists(EngineConfig::resolveAsset(scene))) {
       error = "the scene " + scene + " does not exist";
       return false;
     }

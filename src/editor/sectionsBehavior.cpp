@@ -174,11 +174,12 @@ void ComponentSections::draw(Script &script, Engine &engine, Entity entity) {
     file = "../assets/" + file;
   file = EngineConfig::resolvePath(file);
   ImGui::SameLine();
-  if (std::filesystem::exists(file)) {
+  if (PathUtils::exists(file)) {
     if (ImGui::Button("Open##script"))
       openInEditor(file);
   } else if (!script.path.empty() && ImGui::Button("Create##script")) {
-    std::filesystem::create_directories(std::filesystem::path(file).parent_path());
+    std::error_code error; // (the file then is not written either)
+    std::filesystem::create_directories(std::filesystem::path(file).parent_path(), error);
     std::ofstream out(file);
     out << "-- " << std::filesystem::path(file).filename().string() << "\n\n"
         << "function onStart(self)\nend\n\n"

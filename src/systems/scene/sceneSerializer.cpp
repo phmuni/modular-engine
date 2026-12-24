@@ -1000,7 +1000,7 @@ bool SceneSerializer::writeFile(const std::string &path, json entities, const st
   json scene;
   const std::string resolved = EngineConfig::resolveAsset(path);
   // Preserve unknown top-level keys of the file being rewritten (and for game.json, keys loadGameLayer ignores)
-  if (std::filesystem::exists(resolved)) {
+  if (PathUtils::exists(resolved)) {
     std::ifstream existingFile(resolved);
     if (existingFile) {
       try {
@@ -1950,7 +1950,7 @@ std::vector<std::string> SceneSerializer::listScenes(const std::string &director
   std::error_code error;
   for (const std::string &folder : EngineConfig::resolveFolders(directory))
     for (const auto &entry : std::filesystem::directory_iterator(folder, error))
-      if (entry.is_regular_file() && entry.path().extension() == ".json")
+      if (entry.is_regular_file(error) && entry.path().extension() == ".json")
         scenes.push_back(EngineConfig::relativePath(entry.path().string()));
   std::sort(scenes.begin(), scenes.end());
   scenes.erase(std::unique(scenes.begin(), scenes.end()), scenes.end());

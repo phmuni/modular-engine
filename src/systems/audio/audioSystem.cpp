@@ -448,7 +448,7 @@ struct AudioSystem::Impl {
 
   // Checked up front: an asynchronous load would otherwise fail silently later
   bool exists(const std::string &path) {
-    if (std::filesystem::exists(path))
+    if (PathUtils::exists(path))
       return true;
     if (missing.insert(path).second)
       LOG_W("[AudioSystem] Sound not found: %s", path.c_str());

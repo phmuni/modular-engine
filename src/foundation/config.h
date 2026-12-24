@@ -30,6 +30,16 @@ inline std::string_view stripExtension(std::string_view path) {
 
 inline bool hasExtension(std::string_view path) { return stripExtension(path).size() < path.size(); }
 
+// std::filesystem's own throw on a path the system refuses (longer than it takes): to the engine that file is not there
+inline bool exists(const std::string &path) {
+  std::error_code error;
+  return std::filesystem::exists(path, error);
+}
+inline bool isFile(const std::string &path) {
+  std::error_code error;
+  return std::filesystem::is_regular_file(path, error);
+}
+
 } // namespace PathUtils
 
 namespace EngineConfig {

@@ -116,8 +116,7 @@ bool EditorUISystem::createNewArea(Engine &engine, SystemManager &systemManager,
     const std::string ckey = SceneSerializer::sceneKey(candidate);
     const bool inAreas = std::any_of(active->world.areas.begin(), active->world.areas.end(),
                                      [&](const SceneArea &a) { return SceneSerializer::sceneKey(a.scene) == ckey; });
-    if (!inAreas && entities.findSceneByKey(ckey) == -1 &&
-        !std::filesystem::exists(EngineConfig::resolveAsset(candidate))) {
+    if (!inAreas && entities.findSceneByKey(ckey) == -1 && !PathUtils::exists(EngineConfig::resolveAsset(candidate))) {
       relPath = candidate;
       break;
     }

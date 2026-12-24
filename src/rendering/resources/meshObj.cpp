@@ -34,9 +34,9 @@ bool Mesh::parseOBJ(std::string filename, MeshData &data) {
 
   std::string normalized = PathUtils::normalizeSeparators(std::move(filename));
 
-  if (!PathUtils::hasExtension(normalized) || !std::filesystem::exists(normalized)) {
+  if (!PathUtils::hasExtension(normalized) || !PathUtils::exists(normalized)) {
     std::string withObj = std::string(PathUtils::stripExtension(normalized)) + ".obj";
-    if (std::filesystem::exists(withObj))
+    if (PathUtils::exists(withObj))
       normalized = std::move(withObj);
   }
 

@@ -420,7 +420,7 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     }
     // Lua projects keep their layers in project.json
     const std::string projectPath = EngineConfig::resolvePath("../project.json");
-    if (std::filesystem::exists(projectPath)) {
+    if (PathUtils::exists(projectPath)) {
       if (ImGui::Button("Save to project.json") && !layers.saveToProjectFile(projectPath))
         LOG_W("[Editor] Could not write the layers to %s", projectPath.c_str());
       if (ImGui::IsItemHovered())

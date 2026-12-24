@@ -352,18 +352,18 @@ void freeExternalFile(uint8_t *data, uint64_t, void *) { std::free(data); }
 // outlive `model`.
 bool openGltf(std::string &normalized, std::string &baseDir, std::vector<uint8_t> &fileData, tinygltf3::Model &model) {
   normalized = PathUtils::normalizeSeparators(std::move(normalized));
-  if (!PathUtils::hasExtension(normalized) || !std::filesystem::exists(normalized)) {
+  if (!PathUtils::hasExtension(normalized) || !PathUtils::exists(normalized)) {
     std::string base = std::string(PathUtils::stripExtension(normalized));
     std::string withGlb = base + ".glb";
     std::string withGltf = base + ".gltf";
-    if (std::filesystem::exists(withGlb)) {
+    if (PathUtils::exists(withGlb)) {
       normalized = std::move(withGlb);
-    } else if (std::filesystem::exists(withGltf)) {
+    } else if (PathUtils::exists(withGltf)) {
       normalized = std::move(withGltf);
     }
   }
 
-  if (!std::filesystem::exists(normalized)) {
+  if (!PathUtils::exists(normalized)) {
     LOG_W("[Mesh] glTF file not found: %s", normalized.c_str());
     return false;
   }

@@ -154,7 +154,7 @@ struct ScriptSystem::Impl : LuaHost {
 
   bool load(Instance &instance) {
     instance.loadedTime = modifiedTime(instance.path);
-    if (!std::filesystem::exists(instance.path)) {
+    if (!PathUtils::exists(instance.path)) {
       report(instance.path, displayName(instance.path) + ": file not found");
       instance.broken = true;
       return false;
@@ -246,7 +246,7 @@ struct ScriptSystem::Impl : LuaHost {
     if (running != instances.end() && running->second.written == script->path && !running->second.broken)
       return running->second.properties;
     const std::string path = EngineConfig::resolveAsset(script->path);
-    if (!std::filesystem::exists(path))
+    if (!PathUtils::exists(path))
       return {};
     Instance &instance = declared[path];
     if (instance.path.empty() || modifiedTime(path) != instance.loadedTime) {

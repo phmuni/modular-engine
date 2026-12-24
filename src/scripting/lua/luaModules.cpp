@@ -217,7 +217,7 @@ void LuaModules::addSearcher() {
          {scripts + file + ".lua", scripts + file + "/init.lua", EngineConfig::resolveAsset(file + ".lua")}) {
       const auto time = modifiedTime(path); // before it is read: a change meanwhile is seen as one
       std::string source;
-      if (!std::filesystem::is_regular_file(path) || !read(path, source)) {
+      if (!PathUtils::isFile(path) || !read(path, source)) {
         looked += (looked.empty() ? "no file '" : "\n\tno file '") + path + "'";
         continue;
       }

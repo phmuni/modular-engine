@@ -14,6 +14,7 @@
 #include "engine/engine.h"
 #include "engine/gameProgress.h"
 #include "engine/playerSettings.h"
+#include "foundation/config.h"
 #include "foundation/fileCache.h"
 #include "rendering/resources/mesh.h"
 #include "rendering/resources/textureUploader.h"
@@ -117,6 +118,33 @@ TEST_CASE(scene_file_with_entries_of_the_wrong_type_loads_what_it_can) {
     if (ok.valid())
       CHECK_NEAR(ok.position(), glm::vec3(1, 2, 3), 1e-4f);
   });
+}
+
+// A path longer than the system takes is a file that is not there: asking for it threw, and ended the game
+TEST_CASE(paths_too_long_for_the_system_are_files_not_found) {
+  const std::string endless(5000, 'x');
+  CHECK(!PathUtils::exists(endless));
+  CHECK(!PathUtils::isFile(endless));
+  GameEntity box = engine.create("Box", Desc("box"));
+  for (const char *ending : {"", ".glb", ".gltf", ".obj", ".fbx", ".png", ".json", ".mat.json", ".lua", ".wav"}) {
+    const std::string path = endless + ending;
+    engine.create("Model", Desc(path.c_str()));
+    engine.preloadModel(path);
+    CHECK(!engine.spawn(path).valid());
+    CHECK(!box.setMaterial(path));
+    box.setTexture(TextureSlot::Diffuse, path);
+    box.setAnimator(path);
+    engine.sound().play(path);
+    engine.getComponentManager().addInPlace<Script>(engine.create("Scripted", Desc()).id(), path);
+    engine.loadScene(path);
+    steps.step(3, []() {});
+  }
+  const std::string scene = writeScene("long.json", R"({"format": "keep-scene", "version": 2, "entities": [
+    {"name": "Long", "components": {"Transform": {}, "Model": {"path": ")" +
+                                                        endless + R"(.glb"}, "Script": ")" + endless + R"(.lua"}}]})");
+  engine.loadScene(scene);
+  steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene", 120);
+  steps.step(3, [&engine]() { CHECK(engine.find("Long").valid()); });
 }
 
 // A part number the model does not have (a box has one part): skipped, not a hidden-parts list billions long
