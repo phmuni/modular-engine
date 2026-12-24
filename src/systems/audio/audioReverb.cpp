@@ -152,7 +152,10 @@ void ZoneReverb::process(const float *in, float *out, unsigned frames) {
       std::memmove(out, in, samples * sizeof(float));
     return;
   }
-  verblib_process(&m_state->verb, in, out, frames);
+  // A sample that is not a number (a damaged sound file) would go round the echoes for good, and all sound with it
+  for (size_t i = 0; i < samples; ++i)
+    out[i] = std::isfinite(in[i]) ? in[i] : 0.0f;
+  verblib_process(&m_state->verb, out, out, frames);
   if (m_mix.wet <= 0.0f) {
     // Off: the echo rings out, then the sound goes past untouched
     m_silentFrames += frames;

@@ -165,6 +165,25 @@ TEST_CASE(zone_reverb_passes_through_dry_and_rings_when_wet) {
   CHECK(stale < 1e-6f);
 }
 
+TEST_CASE(zone_reverb_recovers_from_a_sample_that_is_not_a_number) {
+  // One would go round the echoes for good, and every effect would be silent while the listener is in the zone
+  ZoneReverb reverb;
+  CHECK(reverb.init(48000, 2));
+  ReverbMix mix;
+  mix.wet = 0.5f;
+  reverb.set(mix);
+  std::vector<float> sound(2 * 4800, 0.25f), out(sound.size());
+  sound[10] = std::nanf("");
+  sound[21] = INFINITY;
+  reverb.process(sound.data(), out.data(), 4800);
+  std::fill(sound.begin(), sound.end(), 0.25f);
+  reverb.process(sound.data(), out.data(), 4800);
+  bool finite = true;
+  for (float value : out)
+    finite = finite && std::isfinite(value);
+  CHECK(finite);
+}
+
 TEST_CASE(zone_reverb_keeps_the_dry_sound_level) {
   // Not bypassed but wet 0 (the tail ringing out): the dry signal comes through at its own level
   ZoneReverb reverb;

@@ -54,6 +54,7 @@ constexpr ma_uint32 kLpfOrder = 2;
 constexpr int kStaggerBuckets = 6;
 
 bool isFiniteVec3(const glm::vec3 &v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
+float usablePitch(float pitch) { return std::isfinite(pitch) ? std::max(pitch, 0.01f) : 1.0f; }
 
 // Thread-safe low-pass filter node: miniaudio's ma_lpf_node_reinit writes biquad coefficients directly while the audio
 // thread runs ma_lpf_node_process_pcm_frames. This node instead passes cutoff updates through an atomic and calls
@@ -679,7 +680,8 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
         position += transform->position;
     impl.listenerPosition = position;
     impl.hasListener = true;
-    ma_engine_listener_set_position(&impl.engine, 0, position.x, position.y, position.z);
+    if (isFiniteVec3(position))
+      ma_engine_listener_set_position(&impl.engine, 0, position.x, position.y, position.z);
     ma_engine_listener_set_direction(&impl.engine, 0, camera->front.x, camera->front.y, camera->front.z);
     const glm::vec3 up = camera->viewUp(); // never along the direction, which would leave left and right undefined
     ma_engine_listener_set_world_up(&impl.engine, 0, up.x, up.y, up.z);
@@ -748,7 +750,7 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
 
     voice.baseVolume = source.volume > 0.0f ? source.volume : 0.0f;
     ma_sound_set_volume(sound, voice.baseVolume * (1.0f - voice.occlusion * kOcclusionVolumeScale));
-    ma_sound_set_pitch(sound, std::max(source.pitch, 0.01f));
+    ma_sound_set_pitch(sound, usablePitch(source.pitch));
     ma_sound_set_looping(sound, source.loop);
 
     auto *transform = m_componentManager.tryGet<Transform>(entity);
@@ -759,7 +761,8 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
     ma_sound_set_spatialization_enabled(sound, spatial);
     if (spatial) {
       voice.position = transform->position;
-      ma_sound_set_position(sound, transform->position.x, transform->position.y, transform->position.z);
+      if (isFiniteVec3(voice.position)) // or it is heard from where it was
+        ma_sound_set_position(sound, voice.position.x, voice.position.y, voice.position.z);
       ma_sound_set_min_distance(sound, source.minDistance);
       ma_sound_set_max_distance(sound, source.maxDistance);
       ma_sound_set_rolloff(sound, source.rolloff);
@@ -903,11 +906,13 @@ uint32_t AudioSystem::playOneShot(const std::string &path, std::optional<glm::ve
   auto sound = impl.ready ? impl.createEffect(EngineConfig::resolveAsset(path)) : nullptr;
   if (!sound)
     return 0;
+  if (position && !isFiniteVec3(*position))
+    position.reset(); // its samples would not be numbers either
 
   const float cleanVolume = volume > 0.0f ? volume : 0.0f;
   const AudioSource defaults;
   ma_sound_set_volume(sound.get(), cleanVolume);
-  ma_sound_set_pitch(sound.get(), std::max(pitch, 0.01f));
+  ma_sound_set_pitch(sound.get(), usablePitch(pitch));
   ma_sound_set_spatialization_enabled(sound.get(), position.has_value());
   if (position) {
     ma_sound_set_position(sound.get(), position->x, position->y, position->z);
