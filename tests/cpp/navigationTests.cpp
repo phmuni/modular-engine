@@ -471,6 +471,15 @@ TEST_CASE(navigation_empty_absurd_and_deterministic) {
   NavigationSettings tiny;
   tiny.cellSize = 0.001f; // clamped to the smallest voxel, and then too many tiles for 400 x 400
   CHECK(!nav.build(glm::vec3(-200, -1, -200), glm::vec3(200, 5, 200), tiny));
+  for (const float absurd : {1e30f, kInf}) { // more voxels than an int counts
+    NavigationSettings giant;
+    giant.agentRadius = absurd;
+    CHECK(!nav.build(glm::vec3(-10, -1, -10), glm::vec3(10, 5, 10), giant));
+    giant.agentRadius = 0.4f;
+    giant.agentHeight = giant.stepHeight = absurd;
+    nav.build(glm::vec3(-10, -1, -10), glm::vec3(10, 5, 10), giant);
+    nav.clear();
+  }
   CHECK(!nav.isBuilt());
 
   CHECK(nav.buildFromScene());

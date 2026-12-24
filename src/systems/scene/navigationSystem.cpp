@@ -32,8 +32,9 @@ namespace {
 constexpr int kTileVoxels = 64;
 // The polygon reference of Detour holds the tile and the polygon in 22 bits: 2^11 tiles of up to 2^11 polygons each
 constexpr int kMaxTiles = 2048;
-constexpr int kMaxVoxelHeight = 8000; // a span's top is 13 bits in Recast
-constexpr float kSnapDistance = 1.0f; // how far findPath moves an end point that is not on walkable ground
+constexpr int kMaxRadiusVoxels = 1024; // every tile is made with a border as wide as the agent around it
+constexpr int kMaxVoxelHeight = 8000;  // a span's top is 13 bits in Recast
+constexpr float kSnapDistance = 1.0f;  // how far findPath moves an end point that is not on walkable ground
 constexpr int kMaxPathPolys = 4096;
 constexpr int kMaxStraightPoints = 8192;
 constexpr unsigned short kFlagWalk = 1;     // a polygon without it is left out of every query (a dropped island)
@@ -147,9 +148,13 @@ struct NavigationSystem::Impl {
     voxel = s.cellSize;
     voxelHeight = voxel * 0.25f;
     tileWorld = voxel * static_cast<float>(kTileVoxels);
-    walkableHeight = std::max(static_cast<int>(std::ceil(s.agentHeight / voxelHeight)), 3);
-    walkableClimb = std::max(static_cast<int>(std::ceil(s.stepHeight / voxelHeight)), 0);
-    walkableRadius = std::max(static_cast<int>(std::ceil(s.agentRadius / voxel)), 0);
+    // At most 65535: past what a tile can be tall (kMaxVoxelHeight), and Recast can still add to it
+    const auto voxels = [](float length, float each, float least) {
+      return static_cast<int>(std::min(std::max(least, std::ceil(length / each)), 65535.0f));
+    };
+    walkableHeight = voxels(s.agentHeight, voxelHeight, 3.0f);
+    walkableClimb = voxels(s.stepHeight, voxelHeight, 0.0f);
+    walkableRadius = voxels(s.agentRadius, voxel, 0.0f);
     borderSize = walkableRadius + 3;
     const glm::vec3 size = max - min;
     const double countX = std::ceil(static_cast<double>(size.x) / tileWorld);
@@ -690,6 +695,12 @@ bool NavigationSystem::build(const glm::vec3 &min, const glm::vec3 &max, const N
     LOG_W("[Navigation] Not building: the bounds hold %.0f tiles of %.1f units (at most %d); use a smaller area or a "
           "bigger cell size",
           tiles, m_impl->tileWorld, kMaxTiles);
+    return false;
+  }
+
+  if (m_impl->walkableRadius > kMaxRadiusVoxels) {
+    LOG_W("[Navigation] Not building: an agent of radius %g is too wide for a cell size of %g", m_settings.agentRadius,
+          m_settings.cellSize);
     return false;
   }
 
