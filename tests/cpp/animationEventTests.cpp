@@ -135,6 +135,25 @@ TEST_CASE(events_a_frame_that_goes_round_more_than_once_fires_for_every_lap) {
   });
 }
 
+// More laps in a frame than an int counts: none was heard, or it never came back
+TEST_CASE(events_a_clip_of_absurd_speed_fires_the_last_laps) {
+  auto log = listen(engine);
+  const std::string folder = testing::tempDir("event_speed");
+  auto heard = std::make_shared<size_t>(0);
+  for (const char *speed : {"1e30", "-1e30", "1e39"}) { // (the last is infinite as a float: the clock stands still)
+    const std::string file = folder + "/" + speed + ".json";
+    std::ofstream(file) << R"({"states": [{"name": "a", "clip": "Sway", "speed": )" << speed
+                        << R"(, "events": [{"name": "quarter", "at": 0.25}]}]})";
+    steps.step(1, [&engine, file]() {
+      engine.find("Tentacle").destroy();
+      tentacle(engine, file);
+    });
+    steps.step(3, [log, heard]() { *heard = log->count("quarter:fire@base"); });
+    const size_t each = std::string(speed) == "1e39" ? 0 : 256;
+    steps.step(1, [log, heard, each]() { CHECK_EQ(log->count("quarter:fire@base") - *heard, each); });
+  }
+}
+
 TEST_CASE(events_a_clip_that_plays_backwards_fires_what_it_crosses) {
   auto log = listen(engine);
   GameEntity entity = tentacle(engine);

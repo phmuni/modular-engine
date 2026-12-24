@@ -1304,8 +1304,10 @@ void AnimationSystem::moveEvents(Entity entity, const EventSource &source, bool 
   if (events.empty() && m_windows.empty())
     return;
   constexpr float kMostLaps = 256.0f; // a frame of absurd length hears what the last laps would
-  if (std::fabs(to - from) > kMostLaps)
-    from = to - std::copysign(kMostLaps, to - from);
+  if (const float laps = to - from; std::fabs(laps) > kMostLaps) {
+    from = after; // counted from 0 again: an int must hold the number of a lap
+    to = after + std::copysign(kMostLaps, laps);
+  }
   const bool forward = to > from;
   const float low = std::min(from, to), high = std::max(from, to);
   const std::string &layer = *source.layer;
