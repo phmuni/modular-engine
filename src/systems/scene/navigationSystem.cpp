@@ -611,7 +611,8 @@ struct NavigationSystem::Impl {
     const float climb = static_cast<float>(walkableClimb) * voxelHeight;
     const float below = settings.agentHeight, above = climb;
     const float tolerance = voxelHeight * 0.5f;
-    if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) || std::isnan(snap))
+    // (its square: Detour compares squared distances, and with only infinite ones it finds no edge and reads a null)
+    if (!std::isfinite(glm::dot(p, p)) || std::isnan(snap))
       return false;
     // The search box, cut to the tiles' grid: Detour walks every tile cell the box covers, built or not, so a huge
     // `snap` (nav.nearest(p, 1e9)) would loop for minutes over empty cells

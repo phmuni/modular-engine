@@ -637,6 +637,7 @@ TEST_CASE(nav_nearest_with_a_huge_radius_or_a_nan_point_answers_at_once) {
   const auto far = engine.navigation().nearestWalkable(glm::vec3(500, 0, 0), 1e9f);
   const auto nan = engine.navigation().nearestWalkable(glm::vec3(NAN, 0, 0), 5.0f);
   const auto outside = engine.navigation().nearestWalkable(glm::vec3(500, 0, 0), 5.0f);
+  const auto beyond = engine.navigation().nearestWalkable(glm::vec3(0, 0, 1e33f), INFINITY); // its square is infinite
   const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   CHECK(seconds < 1.0);
   CHECK(far.has_value());
@@ -644,6 +645,7 @@ TEST_CASE(nav_nearest_with_a_huge_radius_or_a_nan_point_answers_at_once) {
     CHECK(far->x > 9.0f && far->x <= 10.01f); // the floor's edge nearest to it
   CHECK(!nan.has_value());
   CHECK(!outside.has_value());
+  CHECK(!beyond.has_value());
 }
 
 TEST_CASE(physics_survives_a_nan_time_step) {
