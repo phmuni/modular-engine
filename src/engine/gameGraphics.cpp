@@ -165,7 +165,13 @@ bool GameGraphics::ssrActive() {
   return false; // a scene without a Skybox does not ask for SSR
 }
 
-void GameGraphics::setSsrSettings(const SsrSettings &settings) { renderSystem().setSsrSettings(settings.clamped()); }
+void GameGraphics::setSsrSettings(const SsrSettings &settings) {
+  const SsrSettings clamped = settings.clamped();
+  renderSystem().setSsrSettings(clamped);
+  // The scene is drawn with its Skybox's, which is also what ssrSettings gives back. None is made for a scene without
+  if (findSceneSky())
+    sceneSky().ssr = clamped;
+}
 
 SsrSettings GameGraphics::ssrSettings() {
   if (const Skybox *sky = findSceneSky())

@@ -252,8 +252,12 @@ public:
   // The averages they show
   const FrameStats::Shown &frameStats() const { return m_frameStats.shown(); }
 
-  // The fields of a Skybox's volumetric fog
+  // Fields of a Skybox, the same in its section and in the Environment panel
+  static void drawFog(struct Fog &fog);
   static void drawVolumetricFog(struct VolumetricFog &fog);
+  static void drawScreenReflections(struct Skybox &sky);
+  // Those of the reflections alone, for Settings too; true when one changed
+  static bool drawSsrSettings(struct SsrSettings &ssr);
   // A "..." button beside a path's field, which opens a file dialog and writes what was picked into `buf`
   static void pickFileButton(const char *id, char *buf, int bufSize, SDL_Window *window,
                              const SDL_DialogFileFilter *filters = nullptr, int nfilters = 0);

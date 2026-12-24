@@ -517,12 +517,12 @@ bool EditorUISystem::renderCameraInspector(Entity entity, SystemManager &systemM
   ImGui::DragFloat3("Position##ce", &cam.position.x, 0.1f);
   ImGui::DragFloat("FOV##ce", &cam.fov, 0.5f, 30.0f, 120.0f);
   ImGui::DragFloat("View distance##ce", &cam.viewDistance, 1.0f, 1.0f, 20000.0f, "%.0f");
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("How far the camera sees; nothing further is drawn");
   ImGui::DragFloat("Shadow distance##ce", &cam.shadowDistance, 1.0f, 1.0f, 2000.0f, "%.0f",
                    ImGuiSliderFlags_AlwaysClamp);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("How far the sun's shadows go: farther is less sharp up close");
-  if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("How far the camera sees; nothing further is drawn");
   ImGui::DragFloat("Move Speed##ce", &cam.moveSpeed, 0.1f, 0.5f, 20.0f);
   ImGui::DragFloat("Sensitivity##ce", &cam.mouseSensitivity, 0.05f, 0.1f, 5.0f);
   ImGui::DragFloat("Yaw##ce", &cam.yaw, 0.5f);
@@ -539,7 +539,7 @@ bool EditorUISystem::renderCameraInspector(Entity entity, SystemManager &systemM
 
 // Returns true if the component was removed (caller should set earlyOut).
 bool EditorUISystem::renderParticleInspector(Entity entity, ComponentManager &componentManager) {
-  if (!ImGui::CollapsingHeader("ParticleEmitter Emitter", ImGuiTreeNodeFlags_DefaultOpen))
+  if (!ImGui::CollapsingHeader("Particle Emitter", ImGuiTreeNodeFlags_DefaultOpen))
     return false;
 
   if (ImGui::SmallButton("Remove##pe")) {
@@ -561,20 +561,30 @@ bool EditorUISystem::renderParticleInspector(Entity entity, ComponentManager &co
 
   ImGui::Text("Motion");
   int shape = static_cast<int>(p.emissionShape);
-  if (ImGui::Combo("Emitter Shape##pe", &shape, "Cone\0Sphere\0Box\0")) {
+  if (ImGui::Combo("Emitter Shape##pe", &shape, "Cone\0Sphere\0Box\0Ring\0")) {
     p.emissionShape = static_cast<EmissionShape>(shape);
   }
 
   if (p.emissionShape == EmissionShape::Sphere) {
     ImGui::DragFloat("Sphere Radius##pe", &p.sphereRadius, 0.05f, 0.0f, 100.0f);
+    ImGui::Checkbox("Surface Only##pe", &p.sphereSurfaceOnly);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Particles start on the sphere's surface instead of inside it");
   } else if (p.emissionShape == EmissionShape::Box) {
     ImGui::DragFloat3("Box Half Extents##pe", &p.boxHalfExtents.x, 0.05f, 0.0f, 100.0f);
+  } else if (p.emissionShape == EmissionShape::Ring) {
+    ImGui::DragFloat("Inner Radius##pe", &p.ringInnerRadius, 0.05f, 0.0f, 100.0f);
+    ImGui::DragFloat("Outer Radius##pe", &p.ringOuterRadius, 0.05f, 0.0f, 100.0f);
+    ImGui::DragFloat("Ring Thickness##pe", &p.ringThickness, 0.01f, 0.0f, 100.0f);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Half of the ring's height");
   }
 
   ImGui::DragFloat("Speed", &p.speed, 0.1f, 0.0f, 100.0f);
   ImGui::DragFloat("Speed Variance", &p.speedVariance, 0.1f, 0.0f, 50.0f);
 
-  if (p.emissionShape != EmissionShape::Sphere) {
+  // Of a sphere and a ring they leave outward
+  if (p.emissionShape == EmissionShape::Cone || p.emissionShape == EmissionShape::Box) {
     ImGui::DragFloat3("Direction##pe", &p.emitDirection.x, 0.01f);
     ImGui::DragFloat("Spread", &p.spread, 0.01f, 0.0f, 10.0f);
   }

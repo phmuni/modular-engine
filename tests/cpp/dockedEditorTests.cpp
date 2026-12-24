@@ -17,6 +17,7 @@
 #include "systems/app/cameraSystem.h"
 #include "systems/app/inputSystem.h"
 #include "systems/app/stateSystem.h"
+#include "systems/scene/sceneSerializer.h"
 #include "systems/scene/transformSystem.h"
 #include "testing.h"
 #include "uiHelpers.h"
@@ -25,6 +26,7 @@
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <imgui/imgui_internal.h>
 #include <memory>
 #include <optional>
@@ -1117,5 +1119,42 @@ TEST_CASE(docked_editor_terrain_window_tabs) {
   steps.step(3, [&editor]() {
     CHECK(editor.terrainTab() == EditorUISystem::TerrainTab::Paint);
     CHECK(!editor.scatter().painting);
+  });
+}
+
+// The Environment panel has the whole fog, its mode too
+TEST_CASE(docked_editor_environment_panel_picks_the_mode_of_the_fog_input) {
+  auto at = std::make_shared<glm::vec2>(0.0f);
+  const std::string level = testing::tempDir("environment_panel") + "/level.json";
+  std::ofstream(level) << R"({"format":"keep-scene","version":3,"entities":[
+    {"name":"Sky","components":{"Transform":{},"Skybox":{"fog":{"enabled":true}}}},
+    {"name":"Eye","components":{"Transform":{"position":[0,0,5]},"Camera":{"active":true}}}]})";
+  steps.step(0, [&engine, level] { engine.loadScene(level); });
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.find("Sky").id() != -1; }, "the level to load",
+              300);
+  steps.step(0, [&engine] {
+    engine.setWindowSize(1500, 1100);
+    engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
+  });
+  // Pressed by its id the row only closes, but ImGui then knows where it is, to click it
+  steps.step(6, [&engine, level] {
+    const int scene = engine.getEntityManager().findSceneByKey(SceneSerializer::sceneKey(level));
+    testing::widgets::press("/Hierarchy", {"Scene: level###scene" + std::to_string(scene), "Environment##sceneEnv"});
+  });
+  steps.step(4, [at] {
+    ImGuiWindow *list = testing::widgets::window("/Hierarchy");
+    const ImRect row = ImGui::WindowRectRelToAbs(list, list->NavRectRel[0]);
+    *at = {row.Min.x + 60.0f, row.GetCenter().y};
+    mouseEvent(*at, SDL_EVENT_MOUSE_MOTION);
+  });
+  steps.step(2, [at] { mouseEvent(*at, SDL_EVENT_MOUSE_BUTTON_DOWN); });
+  steps.step(2, [at] { mouseEvent(*at, SDL_EVENT_MOUSE_BUTTON_UP); });
+  steps.step(3, [] {});
+  steps.step(1, [] { testing::widgets::press("Properties", {std::string("fog"), std::string("Mode")}); });
+  steps.step(4, [] { testing::widgets::press("##Combo_", {1, std::string("Exponential")}); });
+  steps.step(4, [] {});
+  steps.step(0, [&engine] {
+    CHECK(engine.graphics().fog().mode == FogMode::Exponential);
+    engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false);
   });
 }

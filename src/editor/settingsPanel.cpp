@@ -238,24 +238,13 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
       engine.graphics().setSsr(ssrOn);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Reflects what is on the screen in glossy opaque surfaces (wet floors, polished metal) instead "
-                        "of only the sky and baked probes.");
+                        "of only the sky and baked probes. This is the player's setting: a scene's Skybox has "
+                        "to ask for them too.");
     if (ssrOn) {
+      if (!engine.graphics().ssrActive())
+        ImGui::TextDisabled("Off in this scene: its Skybox turns them on");
       SsrSettings ssr = engine.graphics().ssrSettings();
-      bool changed = false;
-      int quality = static_cast<int>(ssr.quality);
-      if (ImGui::Combo("Quality##ssr", &quality, "Low\0Medium\0High\0")) {
-        ssr.quality = static_cast<SsrQuality>(quality);
-        changed = true;
-      }
-      changed |= ImGui::Checkbox("Half resolution##ssr", &ssr.halfResolution);
-      changed |= ImGui::DragFloat("Max distance##ssr", &ssr.maxDistance, 0.5f, SsrSettings::kMinMaxDistance,
-                                  SsrSettings::kMaxMaxDistance, "%.1f");
-      changed |= ImGui::DragFloat("Thickness##ssr", &ssr.thickness, 0.01f, SsrSettings::kMinThickness,
-                                  SsrSettings::kMaxThickness, "%.2f");
-      changed |= ImGui::DragFloat("Max roughness##ssr", &ssr.maxRoughness, 0.01f, SsrSettings::kMinMaxRoughness,
-                                  SsrSettings::kMaxMaxRoughness, "%.2f");
-      changed |= ImGui::DragFloat("Intensity##ssr", &ssr.intensity, 0.01f, 0.0f, SsrSettings::kMaxIntensity, "%.2f");
-      if (changed)
+      if (drawSsrSettings(ssr))
         engine.graphics().setSsrSettings(ssr);
     }
     int fogQuality = static_cast<int>(engine.graphics().volumetricFogQuality());

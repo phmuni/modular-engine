@@ -355,15 +355,9 @@ void EditorUISystem::renderEnvironmentSection(Engine &engine, SystemManager &sys
       ImGui::DragFloat("IBL intensity##env", &sky.environmentIntensity, 0.05f, 0.0f, 10.0f);
       ImGui::ColorEdit3("Ambient color##env", &sky.ambientColor.x);
       ImGui::DragFloat("Ambient intensity##env", &sky.ambientIntensity, 0.02f, 0.0f, 5.0f);
-      ImGui::Checkbox("Fog##env", &sky.fog.enabled);
-      if (sky.fog.enabled) {
-        ImGui::Checkbox("Match sky##env", &sky.fog.matchSky);
-        if (!sky.fog.matchSky)
-          ImGui::ColorEdit3("Fog color##env", &sky.fog.color.x);
-        ImGui::DragFloat("Fog start##env", &sky.fog.start, 0.5f, 0.0f, 10000.0f);
-        ImGui::DragFloat("Fog finish##env", &sky.fog.finish, 0.5f, 0.0f, 10000.0f);
-      }
+      drawFog(sky.fog);
       drawVolumetricFog(sky.volumetricFog);
+      drawScreenReflections(sky);
     }
   } else {
     ImGui::TextDisabled("No Skybox in this scene");
@@ -635,6 +629,59 @@ void EditorUISystem::renderSceneAreaSection(Engine &engine) {
 
   if (edited != active->world)
     engine.editing().setSceneWorld(active->path, edited);
+}
+
+void EditorUISystem::drawFog(Fog &fog) {
+  ImGui::PushID("fog");
+  ImGui::Checkbox("Fog", &fog.enabled);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Lit things blend toward the fog color with distance from the camera");
+  if (fog.enabled) {
+    int mode = static_cast<int>(fog.mode);
+    if (ImGui::Combo("Mode", &mode, "Linear\0Exponential\0"))
+      fog.mode = static_cast<FogMode>(mode);
+    ImGui::Checkbox("Match sky color", &fog.matchSky);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Distant things fade into the sky color; a panorama is not matched, pick its color");
+    if (!fog.matchSky)
+      ImGui::ColorEdit3("Fog color", &fog.color.x);
+    if (fog.mode == FogMode::Linear) {
+      ImGui::DragFloat("Start", &fog.start, 0.5f, 0.0f, 10000.0f, "%.1f");
+      ImGui::DragFloat("Finish", &fog.finish, 0.5f, 0.0f, 10000.0f, "%.1f");
+    } else {
+      ImGui::DragFloat("Density", &fog.density, 0.0005f, 0.0f, 1.0f, "%.4f");
+    }
+  }
+  ImGui::PopID();
+}
+
+void EditorUISystem::drawScreenReflections(Skybox &sky) {
+  ImGui::PushID("ssr");
+  ImGui::Checkbox("Screen-space reflections", &sky.ssrEnabled);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Glossy surfaces of this scene reflect what is on the screen, not only the sky and the baked\n"
+                      "cubemaps. The player's setting (Settings, Rendering) can still turn it off.");
+  if (sky.ssrEnabled)
+    drawSsrSettings(sky.ssr);
+  ImGui::PopID();
+}
+
+bool EditorUISystem::drawSsrSettings(SsrSettings &ssr) {
+  bool changed = false;
+  int quality = static_cast<int>(ssr.quality);
+  if (ImGui::Combo("Quality##ssr", &quality, "Low\0Medium\0High\0")) {
+    ssr.quality = static_cast<SsrQuality>(quality);
+    changed = true;
+  }
+  changed |= ImGui::Checkbox("Half resolution##ssr", &ssr.halfResolution);
+  changed |= ImGui::DragFloat("Max distance##ssr", &ssr.maxDistance, 0.5f, SsrSettings::kMinMaxDistance,
+                              SsrSettings::kMaxMaxDistance, "%.1f");
+  changed |= ImGui::DragFloat("Thickness##ssr", &ssr.thickness, 0.01f, SsrSettings::kMinThickness,
+                              SsrSettings::kMaxThickness, "%.2f");
+  changed |= ImGui::DragFloat("Max roughness##ssr", &ssr.maxRoughness, 0.01f, SsrSettings::kMinMaxRoughness,
+                              SsrSettings::kMaxMaxRoughness, "%.2f");
+  changed |= ImGui::DragFloat("Intensity##ssr", &ssr.intensity, 0.01f, 0.0f, SsrSettings::kMaxIntensity, "%.2f");
+  return changed;
 }
 
 void EditorUISystem::drawVolumetricFog(VolumetricFog &fog) {

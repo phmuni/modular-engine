@@ -244,9 +244,11 @@ The scene's `Skybox` component stores whether the scene wants SSR (`ssrEnabled`,
 in the scene JSON under `Skybox.ssr`). The player setting `"ssr"` (`engine.ssr` in save data, on by default) only
 permits SSR: SSR is active when **the scene's Skybox wants it AND the player setting allows it** (a scene without a Skybox has
 no SSR). `engine.setSsr` changes only the player flag and never modifies the scene's Skybox;
-`engine.ssrActive()` returns the effective state. In the editor, Settings > Interface exposes **Screen-space
-reflections** and its parameters, the Material inspector exposes **Screen reflections** and **Refraction**, and Debug
-views has **Show SSR** to inspect the raw reflected radiance times confidence.
+`engine.ssrActive()` returns the effective state. `engine.setSsrSettings` writes into the scene's Skybox when there is
+one. In the editor, the Skybox (its section, or the Environment panel) turns **Screen-space reflections** on for the
+scene and has their parameters, Settings > Rendering has the player's setting, the Material inspector exposes **Screen
+reflections** and **Refraction**, and Debug views has **Show SSR** to inspect the raw reflected radiance times
+confidence.
 
 With SSR off and no refracting transparent material, the extra cost is 0 ms. A custom shader whose every pixel refracts
 says so with `#pragma refracts`, which is cheaper with MSAA (see [materials.md](materials.md#custom-surface-shaders)).

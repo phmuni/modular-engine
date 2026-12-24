@@ -926,6 +926,48 @@ TEST_CASE(ssr_precedence_and_no_scene_dirty) {
   });
 }
 
+TEST_CASE(ssr_settings_go_into_the_skybox_the_scene_uses) {
+  engine.graphics().setSkyColor(glm::vec3(0.05f)); // makes the scene's Skybox
+  const Entity hidden = engine.createEntity();
+  engine.getComponentManager().addInPlace<Skybox>(hidden);
+  engine.getComponentManager().addInPlace<Hidden>(hidden);
+
+  SsrSettings settings = engine.graphics().ssrSettings();
+  settings.maxDistance = 45.0f;
+  settings.thickness = -5.0f;
+  settings.quality = SsrQuality::High;
+  engine.graphics().setSsrSettings(settings);
+
+  const SsrSettings now = engine.graphics().ssrSettings();
+  CHECK_NEAR(now.maxDistance, 45.0f, 1e-6f);
+  CHECK_NEAR(now.thickness, SsrSettings::kMinThickness, 1e-6f);
+  CHECK(now.quality == SsrQuality::High);
+  CHECK(!engine.graphics().ssrActive()); // the settings do not turn it on
+  CHECK_NEAR(engine.getComponentManager().get<Skybox>(hidden).ssr.maxDistance, 30.0f, 1e-6f);
+}
+
+// The Game layer's Skybox stays for every scene: the place gets its own, as with the fog
+TEST_CASE(ssr_settings_leave_the_game_layers_skybox_alone) {
+  const std::string dir = testing::tempDir("ssr_game_layer");
+  writeFile(dir + "/game.json", R"({"format":"keep-scene","version":3,"entities":[
+    {"name":"GameSky","components":{"Transform":{},"Skybox":{"ssr":{"enabled":true,"maxDistance":20}}}}]})");
+  writeFile(dir + "/level.json", R"({"format":"keep-scene","version":3,"entities":[
+    {"name":"Prop","components":{"Transform":{}}}]})");
+  CHECK(engine.loadGameLayer(dir + "/game.json"));
+  engine.loadScene(dir + "/level.json");
+  steps.until([&engine]() { return !engine.isLoadingScene() && engine.find("Prop").id() != -1; }, "the level", 300);
+  steps.step(1, [&engine]() {
+    CHECK_NEAR(engine.graphics().ssrSettings().maxDistance, 20.0f, 1e-4f);
+    SsrSettings settings = engine.graphics().ssrSettings();
+    settings.maxDistance = 80.0f;
+    engine.graphics().setSsrSettings(settings);
+    CHECK_NEAR(engine.graphics().ssrSettings().maxDistance, 80.0f, 1e-4f);
+    CHECK(engine.graphics().ssrActive()); // the place's copy asks for them as the Game layer's does
+    const Entity gameSky = engine.find("GameSky").id();
+    CHECK_NEAR(engine.getComponentManager().get<Skybox>(gameSky).ssr.maxDistance, 20.0f, 1e-4f);
+  });
+}
+
 TEST_CASE(ssr_stays_off_in_a_scene_without_a_skybox) {
   steps.step(0, [&engine]() {
     std::vector<Entity> skies;

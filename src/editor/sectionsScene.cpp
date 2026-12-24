@@ -138,25 +138,7 @@ void ComponentSections::draw(Skybox &sky, Engine &engine, Entity entity, SDL_Win
   ImGui::ColorEdit3("Sky color##sky", &sky.color.x); // the background; the panorama draws over it
 
   ImGui::Separator();
-  ImGui::Checkbox("Fog##sky", &sky.fog.enabled);
-  if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("Lit things blend toward the fog color with distance from the camera");
-  if (sky.fog.enabled) {
-    int mode = static_cast<int>(sky.fog.mode);
-    ImGui::Combo("Mode##fog", &mode, "Linear\0Exponential\0");
-    sky.fog.mode = static_cast<FogMode>(mode);
-    ImGui::Checkbox("Match sky color##fog", &sky.fog.matchSky);
-    if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("Distant things fade into the sky color; a panorama is not matched, pick its color");
-    if (!sky.fog.matchSky)
-      ImGui::ColorEdit3("Fog color##fog", &sky.fog.color.x);
-    if (sky.fog.mode == FogMode::Linear) {
-      ImGui::DragFloat("Start##fog", &sky.fog.start, 0.5f, 0.0f, 10000.0f, "%.1f");
-      ImGui::DragFloat("Finish##fog", &sky.fog.finish, 0.5f, 0.0f, 10000.0f, "%.1f");
-    } else {
-      ImGui::DragFloat("Density##fog", &sky.fog.density, 0.0005f, 0.0f, 1.0f, "%.4f");
-    }
-  }
+  EditorUISystem::drawFog(sky.fog);
   EditorUISystem::drawVolumetricFog(sky.volumetricFog);
   ImGui::Text("Ambient occlusion");
   ImGui::DragFloat("Radius##ssao", &sky.ssaoRadius, 0.01f, SsaoSettings::kMinRadius, SsaoSettings::kMaxRadius, "%.2f");
@@ -164,6 +146,7 @@ void ComponentSections::draw(Skybox &sky, Engine &engine, Entity entity, SDL_Win
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("How far geometry shades a point (world units) and how dark; saved with the scene. "
                       "Whether it is on is the player's setting.");
+  EditorUISystem::drawScreenReflections(sky);
   ImGui::DragFloat("Sky lighting##environment", &sky.environmentIntensity, 0.01f, 0.0f, 10.0f, "%.2f");
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("How strongly the sky lights things: diffuse light and reflections from the panorama "

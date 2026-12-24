@@ -163,3 +163,65 @@ TEST_CASE(properties_panel_leaves_what_it_draws_unchanged) {
     engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false);
   });
 }
+
+namespace {
+constexpr const char *kProperties = "PropertiesScroll";
+
+// An entity with a T, selected in the editor
+template <typename T> std::shared_ptr<Entity> selectWith(testing::Steps &steps, Engine &engine) {
+  auto entity = std::make_shared<Entity>(-1);
+  steps.step(0, [&engine, entity] {
+    *entity = engine.createEntity();
+    engine.getComponentManager().addInPlace<T>(*entity);
+    engine.setWindowSize(1500, 1300);
+    engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
+    engine.getSystemManager().getSystem<EditorUISystem>().selectedEntity = *entity;
+  });
+  steps.step(5, [] {});
+  return entity;
+}
+
+// Opens a dropdown and picks one of its items, by its place in the list
+void choose(testing::Steps &steps, const char *window, const testing::widgets::Path &combo, int index,
+            const std::string &label) {
+  steps.step(1, [window, combo] { testing::widgets::press(window, combo); });
+  steps.step(4, [index, label] { testing::widgets::press("##Combo_", {index, label}); });
+  steps.step(4, [] {});
+}
+} // namespace
+
+TEST_CASE(properties_panel_picks_a_ring_emitter_and_the_surface_of_a_sphere) {
+  auto entity = selectWith<ParticleEmitter>(steps, engine);
+  const auto emitter = [&engine, entity]() -> ParticleEmitter & {
+    return engine.getComponentManager().get<ParticleEmitter>(*entity);
+  };
+  choose(steps, kProperties, {std::string("Emitter Shape##pe")}, 3, "Ring");
+  steps.step(0, [emitter] { CHECK(emitter().emissionShape == EmissionShape::Ring); });
+  choose(steps, kProperties, {std::string("Emitter Shape##pe")}, 1, "Sphere");
+  steps.step(0, [emitter] {
+    CHECK(emitter().emissionShape == EmissionShape::Sphere);
+    CHECK(!emitter().sphereSurfaceOnly);
+    testing::widgets::press(kProperties, {std::string("Surface Only##pe")});
+  });
+  steps.step(3, [&engine, emitter] {
+    CHECK(emitter().sphereSurfaceOnly);
+    engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false);
+  });
+}
+
+TEST_CASE(properties_panel_turns_on_the_reflections_of_a_scene) {
+  auto entity = selectWith<Skybox>(steps, engine);
+  steps.step(0, [&engine] {
+    CHECK(!engine.graphics().ssrActive());
+    testing::widgets::press(kProperties, {std::string("ssr"), std::string("Screen-space reflections")});
+  });
+  steps.step(3, [&engine, entity] {
+    CHECK(engine.getComponentManager().get<Skybox>(*entity).ssrEnabled);
+    CHECK(engine.graphics().ssrActive());
+    testing::widgets::press(kProperties, {std::string("ssr"), std::string("Half resolution##ssr")});
+  });
+  steps.step(3, [&engine, entity] {
+    CHECK(!engine.getComponentManager().get<Skybox>(*entity).ssr.halfResolution);
+    engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false);
+  });
+}

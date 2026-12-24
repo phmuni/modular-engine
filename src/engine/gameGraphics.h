@@ -123,9 +123,10 @@ public:
   SsaoSettings ssaoSettings();
 
   // Screen-space reflections (see rendering/ssr.h): glossy surfaces reflect what is on the screen instead of only the
-  // sky and baked probes. SSR runs only when the scene's Skybox enables it AND the player setting allows it (without a
-  // Skybox, the player setting alone decides). setSsr sets only the player setting (default on) and never modifies the
-  // scene's Skybox; ssrActive reports whether SSR is effectively on for the current scene.
+  // sky and baked probes. SSR runs only when the scene's Skybox enables it AND the player setting allows it (a scene
+  // without a Skybox has none). setSsr sets only the player setting (default on) and never modifies the scene's Skybox;
+  // ssrActive reports whether SSR is effectively on for the current scene. setSsrSettings writes the settings into the
+  // scene's Skybox when there is one, so a level carries its own.
   void setSsr(bool enabled);
   bool ssr();
   bool ssrActive();
