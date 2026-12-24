@@ -45,7 +45,12 @@ endif()
 # --- CPM ---
 include("${ENGINE_DIR}/cmake/CPM.cmake")
 
-CPMAddPackage("gh:libsdl-org/SDL#release-3.2.14")
+CPMAddPackage(
+  NAME SDL
+  GITHUB_REPOSITORY libsdl-org/SDL
+  GIT_TAG release-3.2.14
+  OPTIONS "SDL_OPENGL OFF" "SDL_OPENGLES OFF" # the engine draws with Vulkan only
+)
 
 # --- Sanitizers ---
 # Address in everything built from here on, the libraries too: a container one of them grew and the engine reads must be
